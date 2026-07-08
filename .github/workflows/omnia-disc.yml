@@ -31,6 +31,9 @@
 # rebuilds both so they can never drift apart again.
 #
 # Required repo secrets: CLOUDFLARE_API_TOKEN (R2 read/write), CLOUDFLARE_ACCOUNT_ID.
+# The Images disc is multi-GB (> wrangler's 300 MiB `object put` cap), so it
+# uploads via rclone → R2's S3 endpoint instead; that needs two more secrets:
+# R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY (an R2 API token, Object Read&Write).
 
 name: Rebuild Omnia disc
 
@@ -97,9 +100,7 @@ jobs:
         with:
           path: |
             data/omnia-images/encyclopedia
-            data/omnia-images/anatomy
             data/omnia/encyclopedia/_images.json
-            data/omnia/anatomy/_images.json
           key: omnia-images-v1-${{ github.run_id }}
           restore-keys: |
             omnia-images-v1-
@@ -150,7 +151,6 @@ jobs:
           bun scripts/omnia/fetch-nation-flags.mjs
           bun scripts/omnia/fetch-nation-maps.mjs
           bun scripts/omnia/ingest-factbook.mjs
-          bun scripts/omnia/ingest-gray.mjs
           bun scripts/omnia/ingest-cookbook.mjs    # Boston Cooking-School Cook Book (1896)
           bun scripts/omnia/ingest-chronicle.mjs   # Hone's Every-Day Book (1826)
 
@@ -230,17 +230,14 @@ jobs:
           echo "Verifying pointer…"
           curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/omnia/latest.json"
 
-      # ── Optional second disc: plate scans (#291 EB1911, #323 Gray) ───
-      # The ingests above already wrote data/omnia/encyclopedia/_images.json and
-      # data/omnia/anatomy/_images.json (the referenced plates). Fetch both sets
-      # from Commons, pack the "Omnia Images" disc, upload, and record its digest.
+      # ── Optional second disc: plate scans (#291 EB1911) ───
+      # The ingest above already wrote data/omnia/encyclopedia/_images.json (the
+      # referenced plates). Fetch them from Commons, pack the "Omnia Images" disc,
+      # upload, and record its digest. (Gray's Anatomy #323 was dropped — no clean
+      # source; see build-omnia-images-iso-package.mjs.)
       - name: Fetch EB1911 plates from Commons
         if: ${{ steps.params.outputs.build_images == 'true' }}
         run: bun scripts/omnia/fetch-eb1911-images.mjs
-
-      - name: Fetch Gray's Anatomy plates from Commons
-        if: ${{ steps.params.outputs.build_images == 'true' }}
-        run: bun scripts/omnia/fetch-gray-images.mjs
 
       # Gate: a partial fetch must NOT pass as success. The fetchers exit 0 even
       # when downloads are throttled (so both run and the cache still saves their
@@ -256,7 +253,6 @@ jobs:
             const fs = require("node:fs");
             const sets = [
               ["EB1911", "data/omnia-images/encyclopedia/_manifest.json"],
-              ["Gray", "data/omnia-images/anatomy/_manifest.json"],
             ];
             let errors = 0;
             for (const [label, p] of sets) {
@@ -286,17 +282,29 @@ jobs:
           cat data/omnia-images/_dist/omnia-images.iso.json >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload Images disc to R2
+      # The Images disc is multi-gigabyte (the full EB1911 plate set at original
+      # resolution), which EXCEEDS wrangler's 300 MiB `r2 object put` cap — so it
+      # can't use the wrangler path the corpus disc does. Upload it via rclone
+      # against R2's S3 endpoint, which does multipart automatically. Needs the
+      # R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY repo secrets (an R2 API token with
+      # Object Read & Write) in addition to CLOUDFLARE_ACCOUNT_ID.
+      - name: Upload Images disc to R2 (multipart via rclone)
         if: ${{ steps.params.outputs.build_images == 'true' }}
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           IMAGES_VERSION: ${{ steps.params.outputs.images_version }}
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACL: private
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: "true"
         run: |
-          bunx wrangler r2 object put \
-            "pc-previews/packages/omnia-images/${IMAGES_VERSION}.iso" \
-            --file data/omnia-images/_dist/omnia-images.iso \
-            --content-type application/x-iso9660-image --remote
+          sudo apt-get update && sudo apt-get install -y rclone
+          rclone copyto data/omnia-images/_dist/omnia-images.iso \
+            "r2:pc-previews/packages/omnia-images/${IMAGES_VERSION}.iso" \
+            --header-upload "Content-Type: application/x-iso9660-image" \
+            --s3-chunk-size 64M --s3-upload-concurrency 4 --stats-one-line
           echo "Verifying live URL…"
           curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/omnia-images/${IMAGES_VERSION}.iso" | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
 

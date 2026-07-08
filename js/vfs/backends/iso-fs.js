@@ -9,33 +9,9 @@
 // Ids: 'iso:<key>:<subPath>' — stable for the lifetime of the mount,
 // gone after eject (the disc has no persistent identity).
 
+import { mimeForName as mimeFor } from "../mime.js";
+
 const SECTOR = 2048;
-
-const MIME_BY_EXT = {
-  txt: "text/plain",
-  md: "text/markdown",
-  html: "text/html",
-  htm: "text/html",
-  json: "application/json",
-  pdf: "application/pdf",
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  svg: "image/svg+xml",
-  mid: "audio/midi",
-  mp3: "audio/mpeg",
-  wav: "audio/wav",
-  ogg: "audio/ogg",
-  mp4: "video/mp4",
-};
-
-function mimeFor(name) {
-  const dot = name.lastIndexOf(".");
-  const ext = dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
-  return MIME_BY_EXT[ext] || "application/octet-stream";
-}
 
 /**
  * @param {{ blob: Blob, parsed: { volumeLabel: string, root: any }, key: string, rootName: string, icon?: string }} cfg

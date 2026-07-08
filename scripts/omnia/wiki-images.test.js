@@ -135,6 +135,37 @@ test("a non-image positional arg is NOT mistaken for a file", () => {
   expect(refs).toEqual([]);
 });
 
+test("a djvu per-page pseudo-ref is dropped, not emitted as an unresolvable figure", () => {
+  const refs = [];
+  // The exact malformed shape from issue #412 — a per-page pseudo-file derived
+  // from the multipage scan source; no such standalone file exists on Commons.
+  const html = extractFigures(
+    "pre [[File:EB1911 - Volume 20.djvu-694.png|thumb|A scan page]] post",
+    (r) => refs.push(r),
+  );
+  expect(refs).toEqual([]);
+  expect(html).not.toContain("data-omnia-img");
+  expect(html.startsWith("pre")).toBe(true);
+  expect(html.endsWith("post")).toBe(true);
+});
+
+test("a bare djvu scan-source ref is dropped too (link, template param, gallery)", () => {
+  const refs = [];
+  const src =
+    "[[File:EB1911 - Volume 20.djvu|page=694|thumb|Scan]]\n" +
+    "{{Img float|file=EB1911 - Volume 3.djvu-12.jpg|cap=Also bogus}}\n" +
+    "<gallery>\nFile:EB1911 - Volume 5.djvu-7.png|Page seven\n</gallery>";
+  const html = extractFigures(src, (r) => refs.push(r));
+  expect(refs).toEqual([]);
+  expect(html).not.toContain("data-omnia-img");
+});
+
+test("a real plate whose name merely contains 'djvu' is NOT dropped", () => {
+  const refs = [];
+  extractFigures("[[File:Djvu history diagram.png|thumb|Fine]]", (r) => refs.push(r));
+  expect(refs.map((r) => r.name)).toEqual(["Djvu_history_diagram.png"]);
+});
+
 test("a File ref commented out is NOT extracted", () => {
   const refs = [];
   const html = extractFigures("keep <!-- [[File:Hidden.png|x]] --> me", (r) => refs.push(r));

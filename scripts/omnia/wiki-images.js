@@ -150,9 +150,17 @@ function captionForImageKey(params, key) {
   return "";
 }
 
+// A DjVu/PDF multipage scan source is not a fetchable plate: neither the bare
+// index ("EB1911 - Volume 20.djvu") nor a per-page pseudo-file derived from it
+// ("EB1911 - Volume 20.djvu-694.png") exists as a standalone Commons original —
+// MediaWiki renders those page thumbnails on the fly. Emitting a figure for one
+// yields a permanently unresolvable ref in the image manifest (issue #412), so
+// drop the figure entirely; the article keeps its prose.
+const SCAN_SOURCE_REF = /\.(djvu|pdf)(-\d+\.(png|jpe?g|gif))?$/i;
+
 // Build <figure> markup for a canonical file + caption, and record the ref.
 function figureMarkup(canonical, caption, collect) {
-  if (!canonical) return "";
+  if (!canonical || SCAN_SOURCE_REF.test(canonical)) return "";
   const name = safeName(canonical);
   if (collect) collect({ file: canonical, name });
   const alt = caption ? ` alt="${escapeHtml(caption)}"` : "";

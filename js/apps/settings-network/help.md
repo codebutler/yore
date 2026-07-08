@@ -5,6 +5,7 @@ settings you'd find in a real operating system's TCP/IP control panel.
 
 ## Enabling the network
 
+- The virtual network is enabled by default.
 - Use the enable checkbox to turn the virtual network on or off.
 - The badge shows whether it's currently Online or Offline.
 

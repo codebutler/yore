@@ -112,11 +112,11 @@ async function startSession() {
   // the tray container exists.
   initNetwork();
 
-  // Virtual network (vnet): if the user left it enabled in the TCP/IP control
-  // panel, bring it back up automatically. Gate on the persisted flag here so a
-  // boot that never used networking doesn't pull in the tcpip stack at all.
-  // (Key mirrors ENABLED_KEY in js/vnet/index.js.) Fire-and-forget.
-  if (localStorage.getItem("cb.vnet.enabled") === "1") {
+  // Virtual network (vnet): enabled by default, unless the user explicitly
+  // turned it off in the TCP/IP control panel. Gate on the persisted flag here
+  // so a boot where the user turned it off doesn't pull in the tcpip stack at
+  // all. (Key mirrors ENABLED_KEY in js/vnet/index.js.) Fire-and-forget.
+  if (localStorage.getItem("cb.vnet.enabled") !== "0") {
     import("./vnet/index.js").then((vnet) => vnet.restore());
   }
 

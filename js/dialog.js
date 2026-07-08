@@ -201,7 +201,13 @@ function openDialog({
 }
 
 export function alertDialog(message, opts = {}) {
-  return openDialog({ ...opts, message, mode: "alert" });
+  const p = openDialog({ ...opts, message, mode: "alert" });
+  // Talking Alerts (Speech control panel): announce the alert through the
+  // system voice. The module reads its own prefs and no-ops when disabled;
+  // dynamic import keeps the tts service out of the dialog path until an
+  // alert actually fires. Passing `p` cancels the announcement on dismiss.
+  import("./tts/alerts.js").then((m) => m.announceAlert(message, p)).catch(() => {});
+  return p;
 }
 
 export function confirmDialog(message, opts = {}) {

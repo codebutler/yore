@@ -35,6 +35,33 @@ export function setPreferredEngine(id) {
   } catch {}
 }
 
+// System-wide speaking rate (0.5–2, 1 = the engine's natural pace).
+// Applied as the buffer source's playbackRate — pitch shifts with it,
+// which suits the retro synths. Same persistence story as the engine.
+const RATE_KEY = "cb.tts.rate";
+export const RATE_MIN = 0.5;
+export const RATE_MAX = 2;
+
+export function clampRate(r) {
+  const n = Number(r);
+  if (!Number.isFinite(n)) return 1;
+  return Math.min(RATE_MAX, Math.max(RATE_MIN, n));
+}
+
+export function preferredRate() {
+  try {
+    const raw = localStorage.getItem(RATE_KEY);
+    if (raw != null) return clampRate(raw);
+  } catch {}
+  return 1;
+}
+
+export function setPreferredRate(r) {
+  try {
+    localStorage.setItem(RATE_KEY, String(clampRate(r)));
+  } catch {}
+}
+
 export function createVoice() {
   let ctx = /** @type {AudioContext | null} */ (null);
   let analyser = /** @type {AnalyserNode | null} */ (null);
@@ -76,6 +103,9 @@ export function createVoice() {
 
   let engineId = DEFAULT_ENGINE;
   let enginePromise = /** @type {Promise<any> | null} */ (null);
+  // Playback rate for the NEXT utterance (applied per speak(); an in-flight
+  // one keeps the rate it started with). Apps sync it from preferredRate().
+  let rate = 1;
 
   function ensureCtx() {
     if (ctx) return ctx;
@@ -132,6 +162,10 @@ export function createVoice() {
     return engineId;
   }
 
+  function setRate(r) {
+    rate = clampRate(r);
+  }
+
   // Speak `text`. Resolves true once playback ends, false if there was
   // nothing to render (caller then reveals the text instantly). onStart
   // (durationSeconds) fires when audio begins so the caller can pace a
@@ -171,9 +205,12 @@ export function createVoice() {
     buf.getChannelData(0).set(pcm);
     const src = audio.createBufferSource();
     src.buffer = buf;
+    src.playbackRate.value = rate;
     src.connect(/** @type {BiquadFilterNode} */ (lowpass));
     source = src;
-    const duration = pcm.length / sampleRate;
+    // Wall-clock duration — rate stretches/shrinks it, and progress()/the
+    // fallback timer pace off this, so both stay in sync with what's heard.
+    const duration = pcm.length / sampleRate / rate;
 
     return new Promise((resolve) => {
       let done = false;
@@ -277,5 +314,6 @@ export function createVoice() {
     dispose,
     setEngine,
     currentEngineId,
+    setRate,
   };
 }

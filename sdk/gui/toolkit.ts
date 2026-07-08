@@ -1019,6 +1019,39 @@ export class Radio extends Widget {
   }
 }
 
+// A slider (<input type=range> — track/thumb styled by the adopted base
+// sheet). Numeric contract: min/max/step at construction, value()/getValue()
+// or bindValue() for the position, onInput() fires live while dragging.
+export class Slider extends Widget {
+  constructor(opts: { min: number; max: number; step?: number } = { min: 0, max: 100 }) {
+    super("input");
+    this.field.type = "range";
+    this.field.min = String(opts.min);
+    this.field.max = String(opts.max);
+    if (opts.step != null) this.field.step = String(opts.step);
+  }
+  private get field(): HTMLInputElement {
+    return this.el as HTMLInputElement;
+  }
+  value(v: number): this {
+    this.field.value = String(v);
+    return this;
+  }
+  getValue(): number {
+    return Number(this.field.value);
+  }
+  bindValue(src: ReadSignal<number>): this {
+    return this.own(
+      effect(() => {
+        this.field.value = String(src.get());
+      }),
+    );
+  }
+  onInput(fn: (value: number) => void): this {
+    return this.on("input", () => fn(Number(this.field.value)));
+  }
+}
+
 // A tab strip, wrapping the OS's <cb-tabs>/<cb-tab> chrome and adapting its
 // event contract to a Signal: clicking a tab sets the signal; setting the
 // signal programmatically updates the active tab silently. The host (gui-app)

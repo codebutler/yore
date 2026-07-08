@@ -40,6 +40,7 @@ import {
   VOICE_ENGINES,
   preferredEngine,
   setPreferredEngine,
+  preferredRate,
 } from "../../tts/index.js";
 import { splitSpeechChunks } from "../../tts/chunk.js";
 import { makeShareInfo } from "../../collab/share-dialogs.js";
@@ -172,6 +173,7 @@ export function create() {
     if (!chunks.length) return;
     if (!voice) voice = createVoice();
     voice.setEngine(preferredEngine());
+    voice.setRate(preferredRate());
     // Menu click = user gesture; prime the AudioContext so the first
     // utterance isn't muted by autoplay policy.
     voice.unlock();

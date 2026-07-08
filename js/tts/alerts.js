@@ -1,0 +1,90 @@
+// Talking Alerts — the Speech control panel's alert announcer (modeled on
+// the classic Mac OS one): when enabled, alert dialogs are announced by
+// speaking a phrase and/or the alert text, after an optional delay.
+//
+// js/dialog.js calls announceAlert(message, until) on every alertDialog;
+// this module reads its own prefs and no-ops when disabled, so the dialog
+// path stays cheap. One module-level voice — alerts are a system-wide
+// stream, not per-app state (the same service-registry carve-out as
+// Mail's preview renderers), and only one alert announcement plays at a
+// time (a new alert supersedes the previous announcement).
+
+import { createVoice, preferredEngine, preferredRate } from "./index.js";
+
+const PREFS_KEY = "cb.tts.alerts";
+
+// The classic phrase list; "random" picks one per alert.
+export const ALERT_PHRASES = ["Alert!", "Attention!", "Excuse me!", "Pardon me!"];
+export const DEFAULT_ALERT_PREFS = Object.freeze({
+  phraseOn: false,
+  phrase: "random", // "random" | one of ALERT_PHRASES
+  textOn: false,
+  delaySeconds: 0,
+});
+
+export function alertPrefs() {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (raw) return { ...DEFAULT_ALERT_PREFS, ...JSON.parse(raw) };
+  } catch {}
+  return { ...DEFAULT_ALERT_PREFS };
+}
+
+export function setAlertPrefs(patch) {
+  const next = { ...alertPrefs(), ...patch };
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(next));
+  } catch {}
+  return next;
+}
+
+let voice = null;
+let delayTimer = 0;
+let announceToken = 0;
+
+function pickPhrase(prefs) {
+  if (prefs.phrase !== "random" && ALERT_PHRASES.includes(prefs.phrase)) return prefs.phrase;
+  return ALERT_PHRASES[Math.floor(Math.random() * ALERT_PHRASES.length)];
+}
+
+export function stopAnnouncement() {
+  announceToken++;
+  if (delayTimer) {
+    clearTimeout(delayTimer);
+    delayTimer = 0;
+  }
+  voice?.stop();
+}
+
+// Announce `message` per the Talking Alerts prefs. `until` (a promise —
+// the dialog's own) cancels the announcement when it settles, so a
+// dismissed alert stops talking mid-sentence instead of finishing.
+// Returns true when an announcement was scheduled (false = disabled/no-op).
+export function announceAlert(message, until) {
+  const prefs = alertPrefs();
+  if (!prefs.phraseOn && !prefs.textOn) return false;
+  const parts = [];
+  if (prefs.phraseOn) parts.push(pickPhrase(prefs));
+  if (prefs.textOn && message) parts.push(String(message));
+  const text = parts.join(" ").trim();
+  if (!text) return false;
+
+  stopAnnouncement();
+  const token = announceToken;
+  const speakNow = () => {
+    delayTimer = 0;
+    if (token !== announceToken) return;
+    if (!voice) voice = createVoice();
+    voice.setEngine(preferredEngine());
+    voice.setRate(preferredRate());
+    voice.speak(text).catch(() => {});
+  };
+  const delayMs = Math.max(0, Number(prefs.delaySeconds) || 0) * 1000;
+  if (delayMs > 0) delayTimer = setTimeout(speakNow, delayMs);
+  else speakNow();
+
+  until?.finally?.(() => {
+    if (token === announceToken) stopAnnouncement();
+  });
+  return true;
+}

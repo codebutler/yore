@@ -1,0 +1,29 @@
+// Speech settings (control panel) — lifecycle-only; the UI lives in
+// ./view.ts (DOM-free, gate-checked). Singleton, fixed-size. onShow re-reads
+// the tts prefs so reopening reflects changes made elsewhere (e.g. the voice
+// picked from Text's Voice submenu); onHide stops any test utterance.
+
+import { toolkitApp } from "../../gui-app.ts";
+import { buildSpeechView, type SpeechView } from "./view.ts";
+
+export function create() {
+  const app = toolkitApp<SpeechView>(
+    {
+      app: "settings-speech",
+      title: "Speech",
+      label: "Speech",
+      singleton: true,
+      minimized: true,
+      // No width/height: noResize windows shrink-to-fit their content.
+      noResize: true,
+      noMaximize: true,
+    },
+    (chrome) => buildSpeechView(chrome),
+    {
+      onShow: (view) => view.refresh(),
+      onHide: (view) => view.stop(),
+      onQuit: (view) => view.dispose(),
+    },
+  );
+  return app;
+}

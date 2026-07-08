@@ -23,6 +23,13 @@ vendor/bun.lock
 # linux-wasm rebuild workspace (toolchain + kernel/userspace trees).
 vendor/linux-wasm/.build/
 
+# linux-wasm guest nix binary cache — a heavy build artifact (nars/narinfos),
+# NOT source. It's served at runtime from Cachix via the Worker's /cachix/*
+# route, so it must never be committed (it leaked into a PR once). The runtime
+# CLIENT module vendor/linux-wasm/runtime/nix-cache.js is a different path and
+# stays tracked.
+vendor/linux-wasm/nix-cache/
+
 # Isolated workspaces for subagent-driven development.
 .worktrees/
 

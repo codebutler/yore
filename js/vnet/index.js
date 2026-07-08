@@ -5,7 +5,10 @@
 // Do NOT import app code here, and do NOT import this from vendor/linux-wasm.
 import { createStack, createDhcp, createDns } from "../../vendor/tcpip/tcpip.mjs";
 import { DEFAULT_CONFIG, parseCidr, dhcpServeOptions, validateConfig } from "./config.js";
+import * as services from "./services.js";
 import { emit } from "../bus.js";
+
+export { registerService } from "./services.js";
 
 export const TOPIC_VNET_STATE = "vnet:state";
 const GW_MAC = "52:54:00:cb:00:01";
@@ -144,6 +147,18 @@ export async function enable({ persist: persistPref = true } = {}) {
     await attachPort(p);
   }
 
+  // Host services (the 9P VFS export, the /Ctl desktop-control bridge, …):
+  // make sure the built-ins are registered, then start their listeners on the
+  // fresh stack. Best-effort — a service failure must not take the LAN down.
+  // guest-services is dynamic-imported so this module stays importable without
+  // dragging the desktop seams (clipboard/notify/vfs) in at load time.
+  try {
+    await (await import("../guest-services.js")).ensureGuestServices();
+    await services.attachAll(stack);
+  } catch (err) {
+    console.warn("vnet: host services failed to attach:", err);
+  }
+
   announce();
 }
 
@@ -161,6 +176,10 @@ export async function disable({ persist: persistPref = true } = {}) {
     p.tap = null;
     p.abort = null;
   }
+
+  // Host-service listeners (like the DHCP/DNS servers below) have no close();
+  // they die with the stack. Detach so status reflects it.
+  services.detachAll();
 
   // DhcpServer and DnsServer have no stop()/close() in the public API —
   // tearing down the stack disposes the underlying UDP sockets.
@@ -293,6 +312,7 @@ export function getStatus() {
     gateway: enabled ? parseCidr(config.gatewayCidr).ip : null,
     cidr: config.gatewayCidr,
     ports: [...ports.values()].map((p) => ({ id: p.id, mac: p.mac })),
+    services: services.listServices(),
     // leases is Map<string, DhcpLease> where DhcpLease = { ip, mac, expiresAt }
     leases: dhcpServer?.leases ? [...dhcpServer.leases.values()].map(leaseShape) : [],
   };

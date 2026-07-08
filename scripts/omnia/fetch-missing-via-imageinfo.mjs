@@ -1,12 +1,20 @@
-// Resolve + fetch the handful of referenced plates whose deterministic md5 URL
-// 404s — these are Commons REDIRECTS (renamed files), so the real bytes live at
-// a different path. imageinfo with redirects=1 follows the rename and returns
-// the authoritative ORIGINAL url (no iiurlwidth → full resolution). Only runs on
-// the small missing set, so API load is a couple of calls.
+// Resolve + fetch the referenced plates whose deterministic md5 URL 404'd (or
+// were still throttled) in the paced pass — 404s are Commons REDIRECTS (renamed
+// files), so the real bytes live at a different path. imageinfo with
+// redirects=1 follows the rename and returns the authoritative ORIGINAL url
+// (no iiurlwidth → full resolution). Normally only runs on the small missing
+// set, so API load is a couple of calls.
+//
+// Runs LAST in the paced pipeline (urllist-from-manifest → fetch-images-paced
+// → this), so it also writes the per-section `_manifest.json` coverage summary
+// the omnia-disc.yml gate reads: { referenced, cached, fetched, missing,
+// errors }. `missing` = confirmed not on Commons (doesn't block the gate);
+// `errors` = transient/throttled/unresolved (blocks — re-run to resume).
+// Always exits 0 so the workflow reaches the gate and the cache saves progress.
 //
 //   bun scripts/omnia/fetch-missing-via-imageinfo.mjs <dir:manifest> [<dir:manifest> …]
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 
 const OUT_DIR = "data/omnia-images";
@@ -25,6 +33,9 @@ function loadManifest(path) {
   return JSON.parse(raw.toString("utf8"));
 }
 
+// One API query. Returns the parsed JSON, or null after exhausting retries —
+// callers count the batch as errors instead of crashing the pipeline (a crash
+// would skip the manifest write and the workflow's coverage gate).
 async function apiGet(params) {
   const url = `${API}?${new URLSearchParams({ action: "query", format: "json", maxlag: "5", ...params })}`;
   let wait = 2000;
@@ -52,16 +63,24 @@ async function apiGet(params) {
     }
     return json;
   }
-  throw new Error("apiGet failed after retries");
+  return null;
 }
 
-// Resolve canonical files → original URL, following redirects. Returns Map(file → url).
+// Resolve canonical files → original URL, following redirects. Returns
+// { urls: Map(file → url), unresolved: Set(file) } — `unresolved` holds files
+// whose batch query failed outright (transient), as opposed to files the API
+// answered for but reported no page (genuinely absent → not in either).
 async function resolveOriginals(files) {
-  const out = new Map();
+  const urls = new Map();
+  const unresolved = new Set();
   for (let i = 0; i < files.length; i += 40) {
     const batch = files.slice(i, i + 40);
     const titles = batch.map((f) => `File:${f}`).join("|");
     const data = await apiGet({ prop: "imageinfo", iiprop: "url", redirects: "1", titles });
+    if (!data) {
+      for (const f of batch) unresolved.add(f);
+      continue;
+    }
     const q = data.query ?? {};
     const alias = new Map();
     for (const n of q.normalized ?? []) alias.set(n.to, n.from);
@@ -69,10 +88,10 @@ async function resolveOriginals(files) {
     for (const page of Object.values(q.pages ?? {})) {
       const requested = (alias.get(page.title) ?? page.title).replace(/^File:/, "");
       const ii = page.imageinfo?.[0];
-      if (ii) out.set(requested, ii.url);
+      if (ii) urls.set(requested, ii.url);
     }
   }
-  return out;
+  return { urls, unresolved };
 }
 
 const sources = process.argv.slice(2).map((a) => {
@@ -83,33 +102,59 @@ const sources = process.argv.slice(2).map((a) => {
 const stillMissing = [];
 for (const { dir, path } of sources) {
   const entries = loadManifest(path);
-  const missing = entries.filter((e) => !existsSync(`${OUT_DIR}/${dir}/${e.name}`));
-  if (!missing.length) {
-    console.log(`${dir}: nothing missing`);
-    continue;
-  }
-  console.log(`${dir}: resolving ${missing.length} missing via imageinfo …`);
-  const urlByFile = await resolveOriginals(missing.map((e) => e.file));
-  mkdirSync(`${OUT_DIR}/${dir}`, { recursive: true });
-  for (const e of missing) {
-    const url = urlByFile.get(e.file) || urlByFile.get(e.file[0].toUpperCase() + e.file.slice(1));
-    if (!url) {
-      stillMissing.push(`${dir}/${e.name} (file=${e.file}) — no imageinfo (deleted?)`);
-      continue;
-    }
-    try {
-      const res = await fetch(url, { headers: HEADERS });
-      if (!res.ok) {
-        stillMissing.push(`${dir}/${e.name} — HTTP ${res.status} at ${url}`);
+  // Same present-check as fetch-images-paced's skip: a zero-byte file is a
+  // failed write, not coverage.
+  const have = (p) => existsSync(p) && statSync(p).size > 0;
+  const absent = entries.filter((e) => !have(`${OUT_DIR}/${dir}/${e.name}`));
+  const cached = entries.length - absent.length;
+  let fetched = 0;
+  let missing = 0; // confirmed not on Commons — fine, doesn't block the gate
+  let errors = 0; // transient (throttled / unresolved / network) — blocks
+
+  if (absent.length) {
+    console.log(`${dir}: resolving ${absent.length} missing via imageinfo …`);
+    const { urls, unresolved } = await resolveOriginals(absent.map((e) => e.file));
+    mkdirSync(`${OUT_DIR}/${dir}`, { recursive: true });
+    for (const e of absent) {
+      if (unresolved.has(e.file)) {
+        errors++;
+        stillMissing.push(`${dir}/${e.name} — imageinfo query failed (throttled?)`);
         continue;
       }
-      writeFileSync(`${OUT_DIR}/${dir}/${e.name}`, new Uint8Array(await res.arrayBuffer()));
-      console.log(`  ok: ${e.name}  ← ${url.split("/").pop()}`);
-    } catch (err) {
-      stillMissing.push(`${dir}/${e.name} — ${err.message}`);
+      const url = urls.get(e.file) || urls.get(e.file[0].toUpperCase() + e.file.slice(1));
+      if (!url) {
+        missing++;
+        stillMissing.push(`${dir}/${e.name} (file=${e.file}) — no imageinfo (deleted?)`);
+        continue;
+      }
+      try {
+        const res = await fetch(url, { headers: HEADERS });
+        if (res.status === 404) {
+          // The API's own authoritative URL 404s — the file is gone, not throttled.
+          missing++;
+          stillMissing.push(`${dir}/${e.name} — 404 at resolved ${url}`);
+        } else if (!res.ok) {
+          errors++;
+          stillMissing.push(`${dir}/${e.name} — HTTP ${res.status} at ${url}`);
+        } else {
+          writeFileSync(`${OUT_DIR}/${dir}/${e.name}`, new Uint8Array(await res.arrayBuffer()));
+          fetched++;
+          console.log(`  ok: ${e.name}  ← ${url.split("/").pop()}`);
+        }
+      } catch (err) {
+        errors++;
+        stillMissing.push(`${dir}/${e.name} — ${err.message}`);
+      }
+      await sleep(700);
     }
-    await sleep(700);
   }
+
+  const summary = { referenced: entries.length, cached, fetched, missing, errors };
+  writeFileSync(`${OUT_DIR}/${dir}/_manifest.json`, JSON.stringify(summary, null, 2) + "\n");
+  console.log(
+    `${dir}: ${cached + fetched}/${entries.length} on disk (${fetched} fetched here), ` +
+      `${missing} missing, ${errors} errors → ${OUT_DIR}/${dir}/_manifest.json`,
+  );
 }
 
 console.log(`\nstill missing: ${stillMissing.length}`);

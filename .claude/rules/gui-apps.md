@@ -157,6 +157,62 @@ HTMLElement — using it fails the gate). What you use instead:
   parks (all tiles dispose → resources released), show unparks and re-renders
   from the same state (glyphs).
 
+## Porting a legacy app (learned the hard way — settings-* ports)
+
+The playbook for converting a template.html + style.css app, in order. The
+settings control panels (screensaver, packages, sharing, network) are the
+worked examples; every rule below cost a byte-diff to learn.
+
+- **Baseline FIRST, from the pre-port rev.** Screenshot the classic app
+  (worktree on a second dev-server port) before touching anything. **Pin
+  nondeterministic data before shooting** — anything seeded per browser
+  profile (the random `net-fs` hostname, RNG content) differs between fresh
+  Playwright launches and shows up as a false diff. Pin it identically on
+  both revs (`setHostname("Buttercup")` style) via `page.evaluate`.
+- **Port what PAINTED, not what the stylesheet declares.** Classic app
+  sheets are full of DEAD rules: base.css control selectors out-specify a
+  single class — `input[type="text"]` (0-1-1) beats `.my-input` (0-1-0), so
+  the "13px font: inherit, 5px 8px padding" declarations never applied and
+  the input really rendered the base face (14px VT323, 4px 6px). Same trap
+  on compound rules: `.sn-leases-table td` (0-1-1) beat `.sn-leases-empty`
+  (0-1-0). And `input:focus`/`textarea:focus` (0-1-1) paint base.css's inset
+  accent outline THROUGH a class-level `outline: none` (0-1-0). When the
+  byte-diff flags a control, `getComputedStyle` it on the CLASSIC rev before
+  "fixing" the port — the classic values are the spec, not the classic CSS.
+  Leave a comment at each mirrored dead-rule so nobody "restores" it later.
+- **The adopted base sheet still styles toolkit widgets.** Inline styles
+  override base.css per property; everything you DON'T set inline (input
+  letter-spacing .03em, button letter-spacing .05em, checkbox look) comes
+  from base.css. So reason about base.css + your inline styles together —
+  e.g. the Input default's focus `outline: none` must be overridden back to
+  base's inset outline when the classic control showed it.
+- **`font: inherit` (the shorthand) recipe**: it resets font-size AND
+  line-height to the inherited values (typically 13px / normal) but NOT
+  letter-spacing. The classic per-app button translates to
+  `.size(13).lineHeight("normal")` + its bg/border/padding/hover — see
+  `sharingBtn`/`snBtn` in the settings ports.
+- **Compare interaction states, not just rest**: if the app focuses a field
+  on open (sharing's select-all hostname), shoot focused AND blurred on both
+  revs; shoot each tab; shoot :focus-within composites (the IP octet group).
+- **Behavior parity beats probe expectations.** When a functional probe
+  "fails" (Escape didn't add `.minimized`), run the SAME probe against the
+  classic rev before changing the port — often the classic behaves
+  identically and the probe's assumption is wrong (hideWindowGroup sets
+  `dataset.closed` synchronously; `.minimized` lands only after the
+  fade-out). Use real keys (`page.keyboard`) on the focused element.
+- **Mechanics checklist**: write view.ts + index.ts; manifest `module: () =>
+  import("./index.ts")`; `git rm` index.js/template.html/style.css; register
+  BOTH .ts files in `tsconfig.nodom.json`; pass through the classic
+  mountWindow flags (`utility`/`noMinimize`/…) via toolkitApp opts; for
+  `noResize` windows omit width/height when the classic had none (they
+  shrink-to-fit — the 600×420 fallback only hits resizable windows); if the
+  app owned rules in a shared `css/` file, trim what moved into the view.
+- **Empty-state rows inside an `each()` list**: drive the list from a
+  computed that substitutes a module-level sentinel item when empty and
+  branch in the render fn (folders/ports/leases in the settings ports).
+  `each(items, render, host)` takes a custom host widget when the container
+  can't be a div (a reactive `<tbody>`).
+
 ## Verification (not optional)
 
 - Run all four gates; `bun run typecheck` includes the no-DOM gate.
@@ -181,3 +237,7 @@ HTMLElement — using it fails the gate). What you use instead:
   reveal rows; Segmented/StatusBar/EmptyState; document-style editing row.
 - **glyphs** — Sidebar; lazy tile grid (hydrator + contentVisibility); derived
   selection; keymap with modifier chords + inText context; park/unpark.
+- **settings-{screensaver,packages,sharing,network}** — the legacy-port
+  worked examples (see "Porting a legacy app"): dead-CSS archaeology,
+  base-sheet interplay, Tabs/Radio/TextArea/bare-Input/focusWithin, empty-
+  state sentinels, reactive `<tbody>`, IpInput composite field (network).

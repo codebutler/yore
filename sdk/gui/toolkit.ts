@@ -329,6 +329,9 @@ export class Widget {
   preWrap(): this {
     return this.set("white-space", "pre-wrap");
   }
+  whiteSpace(v: "pre" | "pre-wrap" | "pre-line" | "nowrap" | "normal"): this {
+    return this.set("white-space", v);
+  }
   /** Width — number = px; string passes through raw CSS (`"min(78vw, 320px)"`,
    *  `"50%"`) for responsive values the numeric form can't express. */
   w(v: number | string): this {
@@ -384,6 +387,33 @@ export class Widget {
   ellipsis(): this {
     this.set("text-overflow", "ellipsis");
     return this.nowrap();
+  }
+  /** ESCAPE HATCH: hand the widget's element to a DOM-owning .js module
+   *  (a playback backend, an emscripten engine) as an OPAQUE `unknown` —
+   *  the receiving module casts on its side. App .ts must never cast it
+   *  back to a DOM type (the no-DOM gate has no such types anyway); this
+   *  is the seam for "the module renders into my box". */
+  hostEl(fn: (el: unknown) => void): this {
+    fn(this.el);
+    return this;
+  }
+  /** ESCAPE HATCH: adopt a host-created element (an OS component like the
+   *  seek bar) as a child, with optional inline styles applied here at the
+   *  DOM boundary (the classic per-app CSS that styled the adopted child
+   *  has no toolkit home). */
+  adoptEl(el: unknown, css?: Record<string, string>): this {
+    const node = el as HTMLElement;
+    if (css) for (const [k, v] of Object.entries(css)) node.style.setProperty(k, v);
+    this.el.appendChild(node);
+    return this;
+  }
+  /** Observe the widget's CSS box: `fn(w, h)` fires on layout changes
+   *  (ResizeObserver — content-box CSS px), disposed with the widget. */
+  onResize(fn: (w: number, h: number) => void): this {
+    const ro = new ResizeObserver(() => fn(this.el.clientWidth, this.el.clientHeight));
+    ro.observe(this.el);
+    this.disposers.push(() => ro.disconnect());
+    return this;
   }
   /** display:inline-flex + centered items — a button/chip sitting in text
    *  flow (inside a table cell etc.), where block-level flex would inflate

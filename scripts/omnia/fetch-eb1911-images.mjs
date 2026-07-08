@@ -8,9 +8,12 @@
 // and saves each rendition under data/omnia-images/encyclopedia/<name>. The
 // batched-imageinfo resolve + download loop lives in fetch-commons-images.js.
 //
-// This is a BUILD-TIME script — the ONLY image fetch (the app never reaches
-// the network). The fetched tree is large and NOT committed; the "Rebuild
-// Omnia disc" workflow runs it, packs the disc, and uploads.
+// This is a BUILD-TIME script (the app never reaches the network). The fetched
+// tree is large and NOT committed. NOTE: the "Rebuild Omnia disc" workflow no
+// longer runs this — its concurrency-3 crawl trips upload.wikimedia.org's
+// per-second throttle on the full-res originals (#411); CI uses the paced
+// pipeline instead (urllist-from-manifest.mjs → fetch-images-paced.mjs →
+// fetch-missing-via-imageinfo.mjs). This stays as a manual/local alternative.
 //
 //   bun scripts/omnia/fetch-eb1911-images.mjs            # fetch all (originals)
 //   bun scripts/omnia/fetch-eb1911-images.mjs --width 1024   # downscaled (unused)

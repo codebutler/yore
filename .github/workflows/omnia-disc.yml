@@ -232,20 +232,37 @@ jobs:
 
       # ── Optional second disc: plate scans (#291 EB1911) ───
       # The ingest above already wrote data/omnia/encyclopedia/_images.json (the
-      # referenced plates). Fetch them from Commons, pack the "Omnia Images" disc,
-      # upload, and record its digest. (Gray's Anatomy #323 was dropped — no clean
-      # source; see build-omnia-images-iso-package.mjs.)
-      - name: Fetch EB1911 plates from Commons
+      # referenced plates). Fetch them from Commons via the PACED pipeline
+      # (#387/#411): upload.wikimedia.org throttles by requests-per-second, so
+      # the old concurrency-3 crawl (fetch-eb1911-images.mjs) needed several
+      # resume runs for the ~10k full-res originals. The paced pipeline — one
+      # request at a time, ~700ms apart — is what reliably pulled the full set
+      # without tripping the throttle:
+      #   1. urllist-from-manifest.mjs  → deterministic md5 URLs for every
+      #      referenced plate (data/omnia-images/urls.txt),
+      #   2. fetch-images-paced.mjs     → the bulk download (resumable: skips
+      #      files already on disk from the cache restore above),
+      #   3. fetch-missing-via-imageinfo.mjs → resolves the leftovers (renamed
+      #      files whose md5 URL 404'd, plus any still-throttled stragglers)
+      #      through the imageinfo API, and writes the _manifest.json coverage
+      #      summary the gate below reads.
+      # (Gray's Anatomy #323 was dropped — no clean source; see
+      # build-omnia-images-iso-package.mjs.)
+      - name: Fetch EB1911 plates from Commons (paced)
         if: ${{ steps.params.outputs.build_images == 'true' }}
-        run: bun scripts/omnia/fetch-eb1911-images.mjs
+        run: |
+          bun scripts/omnia/urllist-from-manifest.mjs encyclopedia:data/omnia/encyclopedia/_images.json
+          bun scripts/omnia/fetch-images-paced.mjs
+          bun scripts/omnia/fetch-missing-via-imageinfo.mjs encyclopedia:data/omnia/encyclopedia/_images.json
 
-      # Gate: a partial fetch must NOT pass as success. The fetchers exit 0 even
-      # when downloads are throttled (so both run and the cache still saves their
-      # progress), but if any plates are still erroring (HTTP 429), the disc is
-      # incomplete — fail the job here so green ⟺ complete, and the disc below is
-      # NOT published. `missing` (genuinely not on Commons) is fine and does not
-      # block; only `errors` (transient/throttled) do. Re-run images_only to
-      # resume from cache until this passes.
+      # Gate: a partial fetch must NOT pass as success. The pipeline scripts exit
+      # 0 even when downloads are throttled (so every stage runs and the cache
+      # still saves their progress), but if any plates are still erroring
+      # (throttled / unresolved), the disc is incomplete — fail the job here so
+      # green ⟺ complete, and the disc below is NOT published. `missing`
+      # (confirmed not on Commons) is fine and does not block; only `errors`
+      # (transient/throttled) do. Re-run images_only to resume from cache until
+      # this passes.
       - name: Verify image coverage
         if: ${{ steps.params.outputs.build_images == 'true' }}
         run: |

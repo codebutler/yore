@@ -67,3 +67,6 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 - [Resurrecting MacinTalk](./2026-07-08-resurrecting-macintalk.md) — bringing
   the real 1994 Mac voices into Butler by emulating the 68k synthesizer.
+- [TTS grows up: from Butler's voice box to a system service](./2026-07-08-tts-becomes-a-system-service.md) —
+  hoisting speech synthesis into js/tts, Speak in Text, and a classic-Mac
+  Speech control panel with Talking Alerts.

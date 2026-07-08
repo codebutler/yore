@@ -163,6 +163,19 @@ versioned in the path so the immutable cache is safe.
 
 - **`wrangler r2 object put` defaults to the LOCAL sim.** Always pass `--remote`.
   Run from the repo root so the relative `--file` path resolves.
+- **`wrangler r2 object put` hard-caps at 300 MiB — it CANNOT upload a large
+  disc.** The Omnia Images disc at full plate resolution is multi-GB, so the
+  wrangler path (both local and in `omnia-disc.yml`) fails with "Wrangler only
+  supports uploading files up to 300 MiB". Upload big `.iso`s via **rclone
+  against R2's S3 endpoint** (multipart is automatic). It needs an R2 API token's
+  **S3 access keys** (Access Key ID + Secret) — a *different* credential from the
+  wrangler OAuth token / `CLOUDFLARE_API_TOKEN`, which has NO r2 scope and can't
+  even mint temp S3 creds. Local: `rclone config create r2 s3 provider=Cloudflare
+  access_key_id=… secret_access_key=… endpoint=https://<account>.r2.cloudflarestorage.com`
+  then `rclone copyto <iso> r2:pc-previews/packages/<id>/<v>.iso --header-upload
+  "Content-Type: application/x-iso9660-image" --s3-chunk-size 64M`. CI: the
+  `RCLONE_CONFIG_R2_*` env vars from `R2_ACCESS_KEY_ID`/`R2_SECRET_ACCESS_KEY`
+  repo secrets. The tiny `latest.json` still goes via wrangler (well under 300 MiB).
 - **The Worker must be deployed from a branch that has the `/packages` route.**
   Deploying from `main` (or a stale checkout) ships a Worker without the route,
   and every package URL 404s. Tell-tale: the 404 body is `"Not found\n"` (the

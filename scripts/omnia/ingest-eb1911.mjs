@@ -111,13 +111,15 @@ function esc(t) {
 function wikiToHtml(wt, collect) {
   let s = wt;
   s = s.replace(/<!--[\s\S]*?-->/g, ""); // HTML comments
-  s = s.replace(/\{\|[\s\S]*?\|\}/g, ""); // wiki tables (markup we don't render)
-  s = stripTemplates(s);
-  // Pull [[File:…]]/[[Image:…]] plates out into <figure> markup keyed by a
-  // stable name, recording each referenced file for the image-disc fetcher
-  // (#291). Done before the generic [[…]] link regexes below, which otherwise
-  // drop File:/Image: refs entirely.
+  // Pull [[File:…]]/[[Image:…]] plates out into <figure> markup FIRST — via the
+  // wikitext tokenizer (extractFigures), which lifts plates out of any {{…}} /
+  // {| … |} / <gallery> wrapper. This MUST run before the table/template strips
+  // below (and before the generic [[…]] link regexes) — otherwise a plate
+  // nested in a {{center|…}} template or a table is deleted with its wrapper,
+  // which silently dropped ~20% of EB1911 plates (measured vs live Wikisource).
   s = extractFigures(s, collect);
+  s = s.replace(/\{\|[\s\S]*?\|\}/g, ""); // remaining (plate-less) wiki tables
+  s = stripTemplates(s); // remaining (plate-less) templates
   // Residual ProofreadPage / section tags and magic words.
   s = s.replace(/<\/?pages\b[^>]*>/gi, "");
   s = s.replace(/<section\s+(?:begin|end)\s*=\s*"?[^"/>]+"?\s*\/>/gi, "");

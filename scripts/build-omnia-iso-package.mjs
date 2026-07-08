@@ -26,7 +26,6 @@ const SECTIONS = [
   "thesaurus",
   "quotations",
   "nations",
-  "anatomy",
   "cookbook",
   "chronicle",
 ];

@@ -47,3 +47,97 @@ test("non-file wikilinks are left untouched", () => {
   const src = "see [[Aorta]] and [[Heart|the heart]]";
   expect(extractFigures(src)).toBe(src);
 });
+
+// ── the ~20% the old regex ingest dropped: plates nested in a container ──
+
+test("a plate wrapped in {{center|…}} is lifted out and recorded (real Reaping fixture)", () => {
+  const refs = [];
+  const src =
+    "{{center|[[File:EB1911 - Reaping - Fig 1.png|400px|Fig. 1.—The Hornsby String-binder.]]<br>\n" +
+    "{{Fs|92%|{{sc|Fig}}. 1.—The Hornsby String-binder.}}}}";
+  const html = extractFigures(src, (r) => refs.push(r));
+  expect(refs).toEqual([
+    { file: "EB1911_-_Reaping_-_Fig_1.png", name: "EB1911_-_Reaping_-_Fig_1.png" },
+  ]);
+  expect(html).toContain('data-omnia-img="EB1911_-_Reaping_-_Fig_1.png"');
+  expect(html).toContain("<figcaption>Fig. 1.—The Hornsby String-binder.</figcaption>");
+  // the template chrome is gone — no stray braces to survive into the HTML
+  expect(html).not.toContain("{{");
+});
+
+test("a plate inside a {| table |} is lifted out, not deleted with the table", () => {
+  const refs = [];
+  const src = "pre\n{|\n|-\n| [[File:Plate.png|A plate]] || some cell text\n|}\npost";
+  const html = extractFigures(src, (r) => refs.push(r));
+  expect(refs.map((r) => r.name)).toEqual(["Plate.png"]);
+  expect(html).toContain('data-omnia-img="Plate.png"');
+  expect(html.startsWith("pre")).toBe(true);
+  expect(html.endsWith("post")).toBe(true);
+});
+
+test("gallery entries each become a recorded figure", () => {
+  const refs = [];
+  const src =
+    "<gallery>\n" +
+    "EB1911 Iron and Steel - Fig. 32.jpg|Fig. 32\n" +
+    "File:EB1911 Iron and Steel - Fig. 33.jpg|Fig. 33\n" +
+    "</gallery>";
+  const html = extractFigures(src, (r) => refs.push(r));
+  expect(refs.map((r) => r.name)).toEqual([
+    "EB1911_Iron_and_Steel_-_Fig._32.jpg",
+    "EB1911_Iron_and_Steel_-_Fig._33.jpg",
+  ]);
+  expect(html).toContain("<figcaption>Fig. 32</figcaption>");
+});
+
+test("a plate-less template is preserved verbatim for the downstream stripper", () => {
+  const refs = [];
+  const html = extractFigures("text {{clear}} more {{sc|Small caps}}", (r) => refs.push(r));
+  expect(refs).toEqual([]);
+  expect(html).toBe("text {{clear}} more {{sc|Small caps}}");
+});
+
+test("a param-based image template ({{Img float|file=…}}) is extracted (real Steam Engine fixture)", () => {
+  const refs = [];
+  const src =
+    "{{Img float\n | file     = EB1911 Steam Engine - Fig. 1.jpg\n" +
+    " | cap      = {{sc|Fig.}} 1.—Hero’s Apparatus, 130 {{asc|B.C.}}\n | width = 200px\n}}";
+  const html = extractFigures(src, (r) => refs.push(r));
+  expect(refs).toEqual([
+    { file: "EB1911_Steam_Engine_-_Fig._1.jpg", name: "EB1911_Steam_Engine_-_Fig._1.jpg" },
+  ]);
+  // caption templates ({{sc}}, {{asc}}) reduce to their visible text
+  expect(html).toContain("<figcaption>Fig. 1.—Hero’s Apparatus, 130 B.C.</figcaption>");
+});
+
+test("{{multiple image}} with image1/image2 params yields both, with matched captions", () => {
+  const refs = [];
+  const src =
+    "{{multiple image|image1=A.png|caption1=First|image2=B.jpg|caption2=Second|link=ignored.png}}";
+  const html = extractFigures(src, (r) => refs.push(r));
+  expect(refs.map((r) => r.name)).toEqual(["A.png", "B.jpg"]);
+  expect(html).toContain("<figcaption>First</figcaption>");
+  expect(html).toContain("<figcaption>Second</figcaption>");
+  // a link= param that happens to look like a file is NOT treated as an image
+  expect(html).not.toContain("ignored");
+});
+
+test("a positional-filename template ({{raw image|X.jpg}}) is extracted (real Weir fixture)", () => {
+  const refs = [];
+  const html = extractFigures("{{raw image|EB1911 Weir, Fig. 6.jpg}}", (r) => refs.push(r));
+  expect(refs).toEqual([{ file: "EB1911_Weir,_Fig._6.jpg", name: "EB1911_Weir_Fig._6.jpg" }]);
+  expect(html).toContain('data-omnia-img="EB1911_Weir_Fig._6.jpg"');
+});
+
+test("a non-image positional arg is NOT mistaken for a file", () => {
+  const refs = [];
+  extractFigures("{{convert|5|mi|km}} and {{val|3.4}}", (r) => refs.push(r));
+  expect(refs).toEqual([]);
+});
+
+test("a File ref commented out is NOT extracted", () => {
+  const refs = [];
+  const html = extractFigures("keep <!-- [[File:Hidden.png|x]] --> me", (r) => refs.push(r));
+  expect(refs).toEqual([]);
+  expect(html).not.toContain("data-omnia-img");
+});

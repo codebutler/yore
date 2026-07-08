@@ -107,14 +107,20 @@ HTMLElement — using it fails the gate). What you use instead:
 ## Widgets: use the defaults, grow the toolkit
 
 - **Don't re-declare what the defaults already do.** `Window` is flexCol +
-  border-box. `Button` ships the standard hover/press wash (accent .1/.18) and
-  focus ring — only override `.hover()`/`.active()` when the button has its
-  own state colors. Chromeless icon affordances are `GhostButton` (pair with
-  `.reveal()` — the 0.35 → row-hover 0.6 → self-hover 1 cascade — inside a
-  `.group()` row).
+  border-box. `Button` IS the OS-standard button: the base.css face (square,
+  3px/12px padding), the dialog-chrome `min-width: 72px` (cb-dialog-btn's —
+  "OK"/"Close" shouldn't shrink to stamps), the standard hover/press wash
+  (accent .1/.18), and the focus ring. Override per property only when the
+  button genuinely differs — grid-track keys and classic-parity port recipes
+  pin `.minW(0)` (calc, the settings ports); own state colors override
+  `.hover()`/`.active()`. Chromeless icon affordances are `GhostButton`
+  (minW already reset; pair with `.reveal()` — the 0.35 → row-hover 0.6 →
+  self-hover 1 cascade — inside a `.group()` row).
 - Components before hand-rolling: `Segmented` (filter tabs on a Signal),
   `StatusBar` (the cb-statusbar recipe), `EmptyState` (overlay placeholder),
   `Sidebar` (cb-sidebar on a Signal), `Link`, `Img`, `Icon`, `Input`,
+  `Checkbox(label?)` (labeled = the clickable label+input+span row),
+  `Button.tint()` (the settings panels' tinted secondary face),
   `each`/`bindWidget`/`virtualList`/`viewportHydrator`, `Canvas`.
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
@@ -228,6 +234,26 @@ worked examples; every rule below cost a byte-diff to learn.
   via computed styles with a real `mouse.move`, not just the rest state.
 - Screenshots per CLAUDE.md workflow (committed under `.screenshots/<branch>/`
   with sidecars).
+- **Screenshot-harness traps (a "0 differing pixels" can be vacuously true —
+  each of these shipped a broken tips port past a byte-diff):**
+  - **Never remove `.fade-in` from the cb-window.** cb-window rests at
+    `opacity: 0`; the `.fade-in.visible` class PAIR is what makes it paint.
+    Strip `.fade-in` and the window goes invisible — both revs then
+    screenshot bare wallpaper and diff 0. Freeze animations/transitions via
+    the adopted sheet only; leave the classes alone.
+  - **Hide every other cb-window before an element screenshot.** Boot
+    auto-opens the welcome sticky AND Tips (seeded startup alias) ABOVE your
+    target; `element.screenshot()` captures whatever composites on top of
+    its box, identically on both revs. `display: none` the non-target
+    windows in the same evaluate that freezes animations.
+  - **Eyeball at least one shot per run** (Read the PNG). A diff of two
+    wrong screenshots still reads 0 — the number alone proves nothing.
+  - Assert the target paints (`getComputedStyle(win).opacity === "1"`)
+    before shooting.
+- **`flexRow()` also sets `align-items: center`** — a later `.items(...)`
+  wins, an earlier one is silently clobbered. Call `flexRow()` FIRST, then
+  `items("start"/"stretch")` when the row shouldn't center (a stretch-to-
+  height sidebar band needs `items("stretch")` explicitly).
 
 ## Reference apps
 

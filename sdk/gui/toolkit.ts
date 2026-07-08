@@ -943,58 +943,42 @@ export class Glyph extends Widget {
 }
 
 // A checkbox (<input type=checkbox> — styled by the adopted base sheet).
-// Inside a clickable row, add `.on("click", (e) => e.stopPropagation())` so
-// toggling doesn't double as a row click.
+// With a label, it renders the OS-standard clickable
+// <label><input><span>…</span></label> row (clicking the text toggles the
+// box); without one it's the bare input. Inside a clickable row, add
+// `.on("click", (e) => e.stopPropagation())` so toggling doesn't double as
+// a row click.
 export class Checkbox extends Widget {
-  constructor() {
-    super("input");
-    (this.el as HTMLInputElement).type = "checkbox";
+  private input: HTMLInputElement;
+  constructor(label?: string) {
+    super(label == null ? "input" : "label");
+    if (label == null) {
+      this.input = this.el as HTMLInputElement;
+    } else {
+      this.flexRow().gap(6);
+      this.input = document.createElement("input");
+      this.el.appendChild(this.input);
+      this.child(new Widget("span").text(label));
+    }
+    this.input.type = "checkbox";
     this.cursor("pointer");
   }
   checked(on: boolean): this {
-    (this.el as HTMLInputElement).checked = on;
+    this.input.checked = on;
     return this;
   }
   isChecked(): boolean {
-    return (this.el as HTMLInputElement).checked;
+    return this.input.checked;
   }
   bindChecked(src: ReadSignal<boolean>): this {
     return this.own(
       effect(() => {
-        (this.el as HTMLInputElement).checked = src.get();
+        this.input.checked = src.get();
       }),
     );
   }
   onChange(fn: (checked: boolean) => void): this {
-    return this.on("change", () => fn((this.el as HTMLInputElement).checked));
-  }
-}
-
-// A checkbox with its clickable text label — the OS-standard
-// <label><input type=checkbox><span>…</span></label> row (clicking the text
-// toggles the box). Delegates checked/onChange to the inner Checkbox.
-export class LabeledCheckbox extends Widget {
-  private box: Checkbox;
-  constructor(label: string) {
-    super("label");
-    this.flexRow().gap(6).cursor("pointer");
-    this.box = new Checkbox();
-    this.child(this.box).child(new Widget("span").text(label));
-  }
-  checked(on: boolean): this {
-    this.box.checked(on);
-    return this;
-  }
-  isChecked(): boolean {
-    return this.box.isChecked();
-  }
-  bindChecked(src: ReadSignal<boolean>): this {
-    this.box.bindChecked(src);
-    return this;
-  }
-  onChange(fn: (checked: boolean) => void): this {
-    this.box.onChange(fn);
-    return this;
+    return this.on("change", () => fn(this.input.checked));
   }
 }
 

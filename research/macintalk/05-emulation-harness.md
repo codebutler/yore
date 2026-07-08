@@ -297,3 +297,78 @@ load ✓, emit/capture/WAV ✓ — the single missing component is the per-frame
 sequencer (phoneme → formant target + gate), which only runs when the engine's
 full interrupt/buffer state machine advances. Reproducing that faithfully (or
 running the engine in a real Mac OS) is the remaining work.
+
+
+## UPDATE 3 — COMPLETE pipeline map (static disasm of the runtime heap)
+
+New asset: user supplied the **PlainTalk 1.2 Speech Manager** (fat 68k+PPC, 1994;
+its `thng` registers the `mtk3` synth subtype; musician voices Bach…Mozart). Kept
+in `~/macintalk-re/speechmgr/` (out of repo — licensing).
+
+Method that cracked it: dump the live **heap** after Speak (`DUMPRAM` env → the
+289KB region at `HEAP_BASE=0x100000` where the engine loads its real code) and
+**capstone-disassemble it**, searching for the workarea-relative displacements
+(`(d16,An)` — position-independent, so grep-able). The mtk3 component at
+`CODE_BASE` (`ttvi 10`, 9416B) is just a **loader stub**; the real engine runs at
+`0x102000–0x110000` in the heap, and the **actual formant DSP is voice code inside
+the ttvd**, called through function pointers in the voice-state.
+
+### The full synthesis pipeline (addresses are runtime heap PCs)
+
+```
+text →[Speak sel7 = vtable+0xac = 0x102a2a]
+        └ jsr 0x1026a0: set text-input pointers ($5de8=start,$5dec=len,
+          $5df0=end,$5df4=cursor) then RETURN.  (Speak branches OVER the
+          conversion — the engine is fully ASYNC; nothing else runs sync.)
+
+        ── real-time loop (interrupt/deferred, self-clocked by Sound Manager) ──
+[Sound Mgr callback userRoutine 0x11a5e]  (fires when a buffer finishes playing)
+   subq #1,$f2 (buffers-in-flight--); set $6e (generating); jsr 0x118a0 (emit);
+   _DTInstall a deferred task: dtAddr=chan+$70=cb2(0x119ec), dtParam=chan
+[deferred task cb2 0x119ec]
+   if $8e==0: push chan+$ac(=workarea); call vtable+0x70 (0x10ece2) = GENERATE
+   loops while pending flag $78 set
+[GENERATE vtable+0x70 = 0x10ece2]
+   jsr 0x10ec8c (per-buffer sample loop) ; voice+0x14 (param feed) ; 0x10ec60 (dbl-buf swap)
+[per-buffer loop 0x10ec8c]  (runs up to 0x14=20 sub-steps)
+   each step: jsr 0x10f0c2 (prep) ; if phase $5c36==3 → call vtable+0x10
+   (VOICE sample-gen) & emit ; else jsr 0x10e022 (SEQUENCER) ; loop
+[SEQUENCER 0x10e022]  — phase machine on $5c36:
+   phase 1: jsr 0x10a928 LoadNextFrame (→ target formant $5746 from staging $5732,
+            via ComputeFrame 0x1083cc table lookup $1162[]) ; $5c36=2 ; voice+0xc
+   phase 2: interpolate (0x10acbc,0x10afac,0x108548) ; voice+0x8 ; $56b8++ (subframe);
+            at frame bound $56b6++ ; at segment end → jsr 0x10d7e2 GET-NEXT-PHONEME
+            (letter-to-sound, reads text cursor $5df4 via vtable+0xd8=0x102760) ;
+            got one → $5c36=1 ; none → $5c36=3 (done)
+[SYNTH vtable+0x40 = 0x107bc0]  gated $5c3c!=0 && $5e4e==1 → latch target $5746 →
+   active $575a → jsr 0x10e0f8 (which sets $5c36=1 to (re)start the phase machine)
+[emit 0x118a0] → extSH (encode 0xFF) at channel+0x20 from voice-state sample ptr
+   $92/count $9e → bufferCmd (81) via SndDoImmediate  [PCM capture wired here]
+```
+
+Param banks (all workarea-relative): **staging `$5732` → target `$5746` → active
+`$575a` → DSP**. Gate-open = `$5c3c=1,$5e4e=1` (set by `0x107b2c` TriggerSynth /
+`0x107b0c`). Phase-start `$5c36=1` = `0x10e10c` inside `0x10e0f8`.
+
+### Root cause of silence (finally precise)
+After `Speak`, **all downstream buffers are zero** (word array `wa+$26`→all-zero,
+phoneme buffer `wa+$962`→all-zero, phase `$5c36=0`, `$56a2`/`$56bc` frames/subframes
+per segment = 0). The text pointers ARE set (`$5de8`=text, len 12), but the
+**word→phoneme letter-to-sound never runs**, because it lives entirely in the
+interrupt-driven loop and is clocked by **real Sound Manager buffer-playback
+completion**. Hand-calling the internal functions can't reproduce it: the phase
+machine races 1→2→3 in a single call (segment counters are 0 → "segment done"
+immediately) and `0x10d7e2` finds an empty text/phoneme cursor state because the
+utterance hasn't been "started" by a real buffer-play cycle.
+
+### The definitive remaining work
+A **faithful async driver** in the harness: model Sound-Manager buffer *playback*
+(queue bufferCmd+callBackCmd; when a buffer "finishes," fire its `callBackCmd`
+userRoutine `0x11a5e`) + Time Manager + deferred-task manager, maintaining the
+`$f2`/`$6e`/`$78`/`$8e`/`$90`/`$f0` flag invariants, so the engine's OWN
+utterance-start and real-time state machine run the letter-to-sound → sequencer →
+formant DSP → buffer fill. Every seam (callback replay, cb2 fire, bufferCmd
+capture, WAV writer, phase/gate/bank offsets, all 0x40 vtable methods, the DSP at
+0x10e0f8, letter-to-sound 0x102760, get-next-phoneme 0x10d7e2) is now mapped and
+instrumented in `harness.c`. Disasm tooling: `emulator/disasm/` (capstone scripts
++ heap-dump via `DUMPRAM`).

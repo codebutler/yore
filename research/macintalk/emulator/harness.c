@@ -134,6 +134,7 @@ static u32 g_tmPrimed=0, g_tmCount=0;
 static u32 g_lastCodePC=0, g_trapSitePC=0, g_watchAddr=0, g_workarea=0, g_voiceTtvd=0;
 static unsigned long long g_micros=0; static unsigned long long g_microStep=10000;
 static u32 g_dtAddr=0,g_dtParam=0; static int g_dtPending=0; static int g_synthRuns=0;
+static int g_hitPhon=0,g_hitSeq=0,g_hitLoad=0;
 
 /* ---- trap servicing ---- */
 static u32 g_unhandled[64]; static int g_nu=0;
@@ -363,6 +364,9 @@ void instr_hook(unsigned int pc){
         return;
     }
     if(pc==0x107bc0) g_synthRuns++;
+    if(pc==0x10d7e2) g_hitPhon++;      /* get-next-phoneme (letter-to-sound consumer) */
+    if(pc==0x10e022) g_hitSeq++;       /* per-frame sequencer */
+    if(pc==0x10a928) g_hitLoad++;      /* LoadNextFrame */
     if(pc==DONE_ADDR){ g_finished=1; m68k_end_timeslice(); return; }
     if(pc==CRASH_ADDR){ g_crashed=1; g_crashfrom=g_lastpc; m68k_end_timeslice(); return; }
     /* catch the instruction that first sets A6 to a garbage value */
@@ -447,6 +451,20 @@ static void call_pascal1(u32 addr, u32 arg){
     m68k_set_reg(M68K_REG_PC,addr);
     g_finished=g_crashed=0;
     for(int g=0;g<6000 && !g_finished && !g_crashed;g++) m68k_execute(50000);
+}
+/* call a C-style proc with one pointer arg at 8(a6) (link a6 frame): push arg, return */
+static void call_func1(u32 addr, u32 arg){
+    if(!addr) return;
+    u32 sp=USP_TOP-0x5000;
+    sp-=4; wr32(sp,arg);          /* 8(a6) after link: arg0 */
+    sp-=4; wr32(sp,DONE_ADDR);    /* 4(a6): return */
+    m68k_set_reg(M68K_REG_SR,0x0000);
+    m68k_set_reg(M68K_REG_ISP,SSP_TOP);
+    m68k_set_reg(M68K_REG_USP,sp);
+    m68k_set_reg(M68K_REG_SP,sp);
+    m68k_set_reg(M68K_REG_PC,addr);
+    g_finished=g_crashed=0;
+    for(int g=0;g<8000 && !g_finished && !g_crashed;g++) m68k_execute(50000);
 }
 /* run a bare 68k subroutine (e.g. a Time Manager task or sound callback) */
 static void call_sub(u32 addr, u32 a0, u32 a1){
@@ -591,8 +609,36 @@ int main(int argc,char**argv){
         g_watchA=rd32(chan+0xac)+0x5746; printf("  watching formant-param $5746 @%06x\n",g_watchA);
         u32 sp4[4]={sizeVar, th, n, td};
         if(getenv("TRACE")) g_trace=1;
+        g_seqOn=1; g_seqBest=0; g_seqLen=0;        /* find the largest buffer Speak writes (phoneme stream) */
         call_component(CODE_BASE, 7, sp4, 4, chan);
+        g_seqOn=0;
+        printf("  [Speak's largest write run: %d bytes @ %06x]\n",g_seqBest,g_seqBestStart);
         g_trace=0;
+        if(getenv("DUMPRAM")){ /* dump heap region for offline capstone disasm */
+            const char*dp=getenv("DUMPRAM"); FILE*df=fopen(dp,"wb");
+            if(df){ fwrite(RAM+HEAP_BASE,1,g_heap-HEAP_BASE,df); fclose(df);
+                printf("  [DUMPRAM] wrote %u bytes of heap (base=%06x) to %s\n",g_heap-HEAP_BASE,HEAP_BASE,dp); }
+        }
+        if(getenv("SEQTEST")){
+            u32 wa=rd32(chan+0xac);
+            u32 INITPH=0x10e0f8, GENERATE=0x10ece2; /* 0x10e0f8 sets phase $5c36=1; 0x10ece2 = vtable+0x70 generate */
+            #define BANK(b) rd32(wa+(b))
+            printf("\n=== SEQTEST v2: init phase ($5c36=1) then drive generate (vtable+0x70) ===\n");
+            printf("  pre-init: phase$5c36=%u frameIdx$56b6=%u target$5746=%08x amp$5752=%04x\n",
+                   rd16(wa+0x5c36),rd16(wa+0x56b6),BANK(0x5746),rd16(wa+0x5752));
+            g_hitPhon=g_hitSeq=g_hitLoad=0;
+            call_func1(INITPH,wa);
+            printf("  after 0x10e0f8: phase$5c36=%u  (want 1)\n",rd16(wa+0x5c36));
+            for(int t=0;t<24;t++){
+                u32 pcm0=g_pcmLen; int ph0=g_hitPhon,sq0=g_hitSeq,ld0=g_hitLoad;
+                call_func1(GENERATE,wa);
+                printf("  t%02d: phase$5c36=%u frameIdx$56b6=%u | seq+=%d load+=%d phon+=%d | target$5746=%08x amp$5752=%04x active$575a=%08x | pcm+=%u crashed=%d\n",
+                       t,rd16(wa+0x5c36),rd16(wa+0x56b6),g_hitSeq-sq0,g_hitLoad-ld0,g_hitPhon-ph0,
+                       BANK(0x5746),rd16(wa+0x5752),BANK(0x575a),g_pcmLen-pcm0,g_crashed);
+                if(g_crashed){ printf("  (crashed, stop)\n"); break; }
+            }
+            if(g_pcmLen>0){ g_pcmBPS=1; write_wav("zarvox_seq.wav"); printf("  -> wrote zarvox_seq.wav (%u bytes)\n",g_pcmLen); }
+        }
         printf("  sizeVar now = %u\n", rd32(sizeVar));
         printf("  textHandle=%06x  channel+0xf0=%04x\n",th,rd16(chan+0xf0));
         { u32 wa=rd32(chan+0xac);

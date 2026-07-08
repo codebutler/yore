@@ -103,6 +103,15 @@
 //                 Read via appPackages(id); reverse lookup is
 //                 ownerOfPackage(pkgId). Apps still call ensureDisc /
 //                 installApp to actually install.
+//   verbs       — cross-app scripting dictionary (the verb SCHEMA). See
+//                 docs/cross-app-scripting.md §7.
+//   scripting   — optional thunk returning a dynamic import of a module
+//                 that exports the verb HANDLERS. The dispatcher loads it
+//                 lazily on the first `tell` and resolves a verb there
+//                 before falling back to the create() instance — so a
+//                 verb's implementation can live out of the instance
+//                 (calc's press/display/clear), while intent methods that
+//                 double as verbs (Mail.openCompose) stay on the instance.
 
 // ── Lazy app windows ─────────────────────────────────────────────────
 import { manifest as surfManifest } from "./apps/surf/manifest.js";

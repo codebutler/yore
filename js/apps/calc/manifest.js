@@ -1,3 +1,8 @@
+// "Calc" — a four-function calculator built on the sdk/gui fluent widget
+// toolkit (./calc.ts: typed GPUI-style widgets + signal reactivity, no CSS in
+// app code). A normal trusted pc app; also the reference app for the toolkit.
+//
+// Entry is index.ts; sw.js transpiles the .ts on fetch.
 export const manifest = {
   label: "Calc",
   kind: "app",
@@ -6,23 +11,21 @@ export const manifest = {
   description: "Calculator.",
   keywords: ["calculator", "math", "arithmetic", "compute", "numbers", "add", "subtract"],
   help: "js/apps/calc/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 
-  // Scriptable surface — see docs/cross-app-scripting.md §7.
+  // Scriptable surface — verb names/descriptions here; the Zod arg SCHEMAS and
+  // the HANDLERS live in ./scripting.ts (loaded lazily by the dispatcher, which
+  // validates against `schemas.<verb>`). See docs/cross-app-scripting.md §7.
+  scripting: () => import("./scripting.ts"),
   verbs: {
     press: {
       description:
         "Press one key on the calculator. `key` is a digit 0-9, an operator (+ - * /), '=' or 'enter', '.', 'C' or 'clear', '±' or 'negate', or '%' or 'percent'.",
-      args: { key: { type: "string" } },
     },
     display: {
       description: "Return the calculator's current display as a string.",
-      args: {},
       returns: { type: "string" },
     },
-    clear: {
-      description: "Reset the calculator to 0.",
-      args: {},
-    },
+    clear: { description: "Reset the calculator to 0." },
   },
 };

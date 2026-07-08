@@ -12,7 +12,7 @@
     "strict": false,
     "noImplicitAny": false,
     "strictNullChecks": false,
-    "allowImportingTsExtensions": false,
+    "allowImportingTsExtensions": true,
     "resolveJsonModule": true
   },
   "include": ["js/**/*.js", "js/types/**/*.d.ts"],

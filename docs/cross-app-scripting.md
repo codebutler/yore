@@ -556,6 +556,46 @@ under `bun test` constraints):
 `optional: true` defaults to `null` if omitted. `default: <value>` sets a
 non-null default.
 
+### Where verb handlers live
+
+By default the dispatcher resolves a verb to a method on the app's
+`create()` instance (`mod[jsMethod || verb]`) — this is right for verbs
+that double as cross-app **intent methods** (`Mail.openCompose`,
+`Pager.openIm`), which other apps call directly via `loadAppModule`.
+
+For verbs that are **only** ever invoked by scripts (e.g. Calc's
+`press` / `display` / `clear`), the manifest points `scripting:` at a
+separate module that exports the handlers **and** their Zod arg schemas:
+
+```js
+// js/apps/calc/manifest.js
+scripting: () => import("./scripting.ts"),
+verbs: { press: { description }, display: { description, returns }, clear: { description } },
+```
+
+```ts
+// js/apps/calc/scripting.ts
+import { z } from "../../../vendor/zod/zod.mjs";
+export const schemas = { press: z.object({ key: z.string().min(1) }), display: z.object({}), clear: z.object({}) };
+export async function press(args: z.infer<typeof schemas.press>) { … }
+```
+
+The dispatcher loads that module lazily on the first `tell` (cached
+thereafter), **validates the args against `schemas.<verb>`** (a failed
+`safeParse` → `BAD_ARGS`; the dispatcher never imports zod — it's
+duck-typed), then resolves the verb there before falling back to the
+instance. So `create()` stays lifecycle-only (`show`/`hide`/`isVisible`),
+validation is declarative (Zod, with `z.infer` typing the handler), and
+the scripting surface is its own file fetched only when scripted. The
+handler reaches live app state through the app instance's `active()`
+(Calc → the most-recently-focused window's engine), not the DOM.
+
+The manifest's `verbs:` block keeps the verb **names + descriptions** (the
+Wren codegen + Dictionary listing read those); the arg **schema** lives in
+the Zod object. Apps that haven't migrated keep declaring `args` in the
+manifest `{ type: … }` form — the dispatcher validates those with the
+built-in `validateArgs` when no Zod schema is present.
+
 ### Standard verbs are NOT declared
 
 The Standard Suite (§8) is implicit on every app — apps don't list it in

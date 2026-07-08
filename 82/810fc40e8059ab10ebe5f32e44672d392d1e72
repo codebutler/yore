@@ -1,0 +1,19 @@
+.screenshots/claude/butler-macintalk/voice-picker.md
+  s_d1cc044e620963::t_4e22bf4fe3dcc4 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "82810fc40e8059ab10ebe5f32e44672d392d1e72",
+  "prompts": {},
+  "sessions": {
+    "s_d1cc044e620963": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7de9f7e7-ee50-4acb-9815-f99d7901a16d",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

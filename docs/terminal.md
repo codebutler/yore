@@ -129,12 +129,12 @@ scratch:
 The kernel service plugs into exactly this: `registerService('kernel', …)`,
 and (Phase 3+) the kernel's process table can feed a richer Internals view.
 
-### 2.2 A working WASI runtime (`vendor/flite/`, `js/apps/butler/voices/flite.js`)
+### 2.2 A working WASI runtime (`vendor/flite/`, `js/tts/voices/flite.js`)
 
 The Flite voice **already runs a real `wasm32-wasi` CLI binary in-browser**:
 
 ```js
-// js/apps/butler/voices/flite.js (paraphrased)
+// js/tts/voices/flite.js (paraphrased)
 const { WASI, WASIProcExit, File, OpenFile, PreopenDirectory, ConsoleStdout }
   = await import("../../../../vendor/flite/flite.mjs");
 const root = new PreopenDirectory(".", new Map());

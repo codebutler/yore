@@ -2373,6 +2373,106 @@
       ]
     },
     {
+      "id": "js/tts",
+      "label": "js/tts",
+      "modules": [
+        {
+          "path": "js/tts/alerts.js",
+          "title": "alerts",
+          "blurb": "Talking Alerts — the Speech control panel's alert announcer (modeled on the classic Mac OS one): when enabled, alert …",
+          "exports": [
+            "ALERT_PHRASES",
+            "DEFAULT_ALERT_PREFS",
+            "alertPrefs",
+            "setAlertPrefs",
+            "stopAnnouncement",
+            "announceAlert"
+          ]
+        },
+        {
+          "path": "js/tts/chunk.js",
+          "title": "chunk",
+          "blurb": "Split long text into speakable chunks.",
+          "exports": ["splitSpeechChunks"]
+        },
+        {
+          "path": "js/tts/index.js",
+          "title": "index",
+          "blurb": "System text-to-speech service — any app can speak.",
+          "exports": [
+            "preferredEngine",
+            "setPreferredEngine",
+            "RATE_MIN",
+            "RATE_MAX",
+            "clampRate",
+            "preferredRate",
+            "setPreferredRate",
+            "createVoice"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js/tts/voices",
+      "label": "js/tts/voices",
+      "modules": [
+        {
+          "path": "js/tts/voices/dectalk.js",
+          "title": "dectalk",
+          "blurb": "DECtalk voice engine — the classic '90s Klatt synth (\"Perfect Paul\", the Stephen Hawking voice), via @dectalk/dectalk…",
+          "exports": []
+        },
+        {
+          "path": "js/tts/voices/espeak.js",
+          "title": "espeak",
+          "blurb": "eSpeak voice engine — meSpeak (asm.js eSpeak).",
+          "exports": []
+        },
+        {
+          "path": "js/tts/voices/flite.js",
+          "title": "flite",
+          "blurb": "Flite voice engine — Festival Lite (festvox/flite), a diphone/clustergen synth that sounds more natural than the form…",
+          "exports": []
+        },
+        {
+          "path": "js/tts/voices/index.js",
+          "title": "index",
+          "blurb": "Registry of the system's selectable voice engines.",
+          "exports": ["VOICE_ENGINES", "DEFAULT_ENGINE", "engineEntry", "groupedEngines"]
+        },
+        {
+          "path": "js/tts/voices/macintalk.js",
+          "title": "macintalk",
+          "blurb": "MacinTalk 3 voice engine — the REAL classic-Mac novelty voices (Zarvox, Trinoids, Cellos, Pipe Organ, …, PlainTalk 1.…",
+          "exports": []
+        },
+        {
+          "path": "js/tts/voices/pico.js",
+          "title": "pico",
+          "blurb": "SVOX Pico voice engine — the early-Android TTS, noticeably more natural than the formant synths.",
+          "exports": []
+        },
+        {
+          "path": "js/tts/voices/sam.js",
+          "title": "sam",
+          "blurb": "SAM voice engine — the 1982 Software Automatic Mouth.",
+          "exports": ["sanitizeForSam"]
+        },
+        {
+          "path": "js/tts/voices/text.js",
+          "title": "text",
+          "blurb": "Shared text prep for the voice engines.",
+          "exports": ["stripMarkup"]
+        },
+        {
+          "path": "js/tts/voices/wav.js",
+          "title": "wav",
+          "blurb": "Decode a PCM WAV container into mono Float32 samples + sample rate.",
+          "exports": ["parseWav"]
+        }
+      ]
+    },
+    {
       "id": "js/vfs/backends",
       "label": "js/vfs/backends",
       "modules": [

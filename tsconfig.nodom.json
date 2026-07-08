@@ -35,6 +35,8 @@
     "js/apps/settings-sharing/view.ts",
     "js/apps/settings-network/index.ts",
     "js/apps/settings-network/view.ts",
+    "js/apps/settings-speech/index.ts",
+    "js/apps/settings-speech/view.ts",
     "js/apps/tips/index.ts",
     "js/apps/tips/view.ts",
     "js/apps/tips/tips.ts"

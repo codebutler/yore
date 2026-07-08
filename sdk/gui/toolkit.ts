@@ -1096,8 +1096,18 @@ export class Tree extends Widget {
   constructor() {
     super("cb-tree");
   }
-  private get host(): HTMLElement & { nodes: TreeNode[]; expanded: Set<string>; value: string } {
-    return this.el as HTMLElement & { nodes: TreeNode[]; expanded: Set<string>; value: string };
+  private get host(): HTMLElement & {
+    nodes: TreeNode[];
+    expanded: Set<string>;
+    value: string | null;
+    dnd: boolean;
+  } {
+    return this.el as HTMLElement & {
+      nodes: TreeNode[];
+      expanded: Set<string>;
+      value: string | null;
+      dnd: boolean;
+    };
   }
   nodes(nodes: TreeNode[]): this {
     this.host.nodes = nodes;
@@ -1107,8 +1117,14 @@ export class Tree extends Widget {
     this.host.expanded = new Set(ids);
     return this;
   }
-  value(id: string): this {
+  /** Select a node (null clears the selection). */
+  value(id: string | null): this {
     this.host.value = id;
+    return this;
+  }
+  /** Enable cb-tree's drag-drop moves (pair with onMove). */
+  dnd(): this {
+    this.host.dnd = true;
     return this;
   }
   onSelect(fn: (id: string, kind: "branch" | "leaf") => void): this {
@@ -1122,6 +1138,244 @@ export class Tree extends Widget {
       const d = (e as CustomEvent<{ id: string; expanded: boolean }>).detail;
       if (d) fn(d.id, d.expanded);
     });
+  }
+  /** Right-click on a row (or the empty space below — kind "empty"). */
+  onContext(fn: (d: { kind: string; id: string; x: number; y: number }) => void): this {
+    return this.on("tree-context", (e) => {
+      const d = (e as CustomEvent<{ kind: string; id: string; x: number; y: number }>).detail;
+      if (d) fn(d);
+    });
+  }
+  /** A dnd drop: source node onto a target branch (null = the root). */
+  onMove(fn: (sourceId: string, targetId: string | null) => void): this {
+    return this.on("tree-move", (e) => {
+      const d = (e as CustomEvent<{ sourceId: string; targetId: string | null }>).detail;
+      if (d) fn(d.sourceId, d.targetId);
+    });
+  }
+  /** Keyboard on the focused tree (Delete/F2/Enter shortcuts acting on the
+   *  current selection) — receives the key and a preventDefault. */
+  onKeys(fn: (key: string, preventDefault: () => void) => void): this {
+    return this.on("keydown", (e) => {
+      const ke = e as Event & { key: string };
+      fn(ke.key, () => e.preventDefault());
+    });
+  }
+}
+
+// A two-pane split with a draggable hairline divider — the OS splitter recipe
+// (1px fg-.18 line, accent wash on hover/drag, a ±4px invisible grab strip)
+// that surf and weave previously hand-rolled per app. Two sizing modes:
+//   px:    pane A keeps a fixed pixel basis; a drag writes flex "0 0 <px>px" +
+//          width, clamped to [min, max]. Persisted under the SAME
+//          "cb-splitter.<persistKey>" localStorage key js/splitter.js uses,
+//          so widths saved by the classic apps carry over.
+//   ratio: pane A takes a fraction of the SplitView's own width (flex basis
+//          %), pane B the remainder; the fraction is clamped to [min, max]
+//          and persisted under the RAW persistKey. Pane A's resting flex
+//          (1 1 0) lives in the component sheet so clearing the inline value
+//          (hideB) falls back to it — the layering weave's classic sheet used.
+// Collapsible sides: bindShowA/bindShowB hide the pane + divider together.
+const SPLIT_CSS = `
+.tk-split-divider { background: rgb(var(--c-fg) / 0.18); }
+.tk-split-divider::before { content: ""; position: absolute; inset: 0 -4px; }
+.tk-split-divider:hover,
+.tk-split-divider.is-dragging { background: rgb(var(--c-accent) / 0.6); }
+.tk-split-ratio-a { flex: 1 1 0; }`;
+
+export interface SplitViewOpts {
+  mode?: "px" | "ratio";
+  persistKey?: string;
+  min?: number;
+  max?: number;
+  defaultRatio?: number;
+}
+export class SplitView extends Box {
+  private readonly paneA: Widget;
+  private readonly divider: Box;
+  private readonly mode: "px" | "ratio";
+  private readonly sizeOpts: SplitViewOpts;
+
+  constructor(a: Widget, b: Widget, opts: SplitViewOpts = {}) {
+    super();
+    this.paneA = a;
+    this.mode = opts.mode ?? "px";
+    this.sizeOpts = opts;
+    this.flexRow().items("stretch");
+    this.divider = new Box()
+      .cls("tk-split-divider")
+      .flexNone()
+      .w(1)
+      .relative()
+      .cursor("col-resize")
+      .z(1)
+      .rootCss(SPLIT_CSS);
+    if (this.mode === "ratio") a.cls("tk-split-ratio-a");
+    else this.applyPx(this.storedPx());
+    this.child(a).child(this.divider).child(b);
+    this.wireDrag();
+  }
+
+  private storedPx(): number | null {
+    const { persistKey, min, max } = this.sizeOpts;
+    if (!persistKey) return null;
+    try {
+      const raw = localStorage.getItem("cb-splitter." + persistKey);
+      const px = raw != null ? parseFloat(raw) : NaN;
+      if (!Number.isFinite(px)) return null;
+      return Math.min(max ?? Infinity, Math.max(min ?? 0, px));
+    } catch {
+      return null;
+    }
+  }
+  /** The persisted pane-A fraction (ratio mode), clamped; defaultRatio/0.5
+   *  when unset. Callers re-apply it when un-collapsing pane B. */
+  storedRatio(): number {
+    const { persistKey, defaultRatio } = this.sizeOpts;
+    try {
+      const raw = persistKey ? localStorage.getItem(persistKey) : null;
+      const r = raw != null ? parseFloat(raw) : NaN;
+      return Number.isFinite(r) ? this.clampRatio(r) : (defaultRatio ?? 0.5);
+    } catch {
+      return defaultRatio ?? 0.5;
+    }
+  }
+  private clampRatio(r: number): number {
+    const { min, max } = this.sizeOpts;
+    return Math.min(max ?? 1, Math.max(min ?? 0, r));
+  }
+  private applyPx(px: number | null): void {
+    if (px == null) return;
+    this.paneA.el.style.flex = `0 0 ${px}px`;
+    this.paneA.el.style.width = px + "px";
+  }
+  /** Set pane A's fraction of the row (inline, over the sheet default). */
+  applyRatio(r: number): void {
+    this.paneA.el.style.flex = `0 0 ${(this.clampRatio(r) * 100).toFixed(2)}%`;
+  }
+  /** Drop the inline split — pane A falls back to the sheet's flex 1 1 0. */
+  clearRatio(): void {
+    this.paneA.el.style.flex = "";
+  }
+
+  /** Collapse pane A (a toggleable rail): hides it and the divider. */
+  bindShowA(src: ReadSignal<boolean>): this {
+    this.paneA.bindVisible(src);
+    this.divider.bindVisible(src);
+    return this;
+  }
+  /** Collapse pane B (a toggleable preview). In ratio mode, showing re-applies
+   *  the stored fraction and hiding clears it so pane A retakes the row. */
+  bindShowB(src: ReadSignal<boolean>): this {
+    const b = this.el.children.length ? (this.el.lastElementChild as HTMLElement) : null;
+    this.divider.bindVisible(src);
+    this.disposers.push(
+      effect(() => {
+        const on = src.get();
+        if (b) b.style.display = on ? "" : "none";
+        if (this.mode === "ratio") {
+          if (on) this.applyRatio(this.storedRatio());
+          else this.clearRatio();
+        }
+      }),
+    );
+    return this;
+  }
+
+  private persist(): void {
+    const { persistKey } = this.sizeOpts;
+    if (!persistKey) return;
+    try {
+      if (this.mode === "px") {
+        const px = this.paneA.el.getBoundingClientRect().width;
+        localStorage.setItem("cb-splitter." + persistKey, String(px));
+      } else {
+        localStorage.setItem(persistKey, this.currentRatio().toFixed(4));
+      }
+    } catch {
+      /* preference just won't persist */
+    }
+  }
+  private currentRatio(): number {
+    const total = this.el.getBoundingClientRect().width;
+    if (total <= 0) return this.storedRatio();
+    return this.clampRatio(this.paneA.el.getBoundingClientRect().width / total);
+  }
+
+  private wireDrag(): void {
+    const el = this.divider.el;
+    el.addEventListener("pointerdown", (e) => {
+      const pe = e as PointerEvent;
+      if (pe.button !== 0) return;
+      pe.preventDefault();
+      el.setPointerCapture(pe.pointerId);
+      el.classList.add("is-dragging");
+      const startX = pe.clientX;
+      const startW = this.paneA.el.getBoundingClientRect().width;
+      const move = (ev: PointerEvent) => {
+        const px = startW + ev.clientX - startX;
+        if (this.mode === "px") {
+          const { min, max } = this.sizeOpts;
+          this.applyPx(Math.min(max ?? Infinity, Math.max(min ?? 0, px)));
+        } else {
+          const total = this.el.getBoundingClientRect().width;
+          if (total > 0) this.applyRatio(px / total);
+        }
+      };
+      const finish = () => {
+        el.classList.remove("is-dragging");
+        el.removeEventListener("pointermove", move);
+        this.persist();
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", finish, { once: true });
+      el.addEventListener("pointercancel", finish, { once: true });
+    });
+  }
+}
+
+// The chromeless statusbar toggle button (surf's sidebar eye, weave's pages/
+// preview toggles): a bare icon that tints accent while pressed, with
+// aria-pressed and swap-on-state tooltips. Clicking flips the signal.
+export class StatusToggle extends Widget {
+  constructor(
+    pressed: Signal<boolean>,
+    opts: { icon: string | ((on: boolean) => string); tipOn: string; tipOff: string },
+  ) {
+    super("button");
+    this.attr("type", "button")
+      .inlineFlex()
+      .justify("center")
+      .flexNone()
+      .padY(1)
+      .padX(3)
+      .noBorder()
+      .bg("transparent")
+      .color("inherit")
+      .cursor("pointer")
+      .hover((s) => s.color(fg(0.85)))
+      .selected(
+        computed(() => pressed.get()),
+        (s) => s.color(accent(1)),
+      )
+      .bindAttr(
+        "aria-pressed",
+        computed(() => (pressed.get() ? "true" : "false")),
+      )
+      .onClick(() => pressed.set(!pressed.get()));
+    const { icon } = opts;
+    if (typeof icon === "string") this.child(new Icon(icon).w(15).h(15));
+    else this.child(bindWidget(() => new Icon(icon(pressed.get())).w(15).h(15)).inlineFlex());
+    this.own(effect(() => this.tooltip(pressed.get() ? opts.tipOn : opts.tipOff)));
+  }
+}
+
+// A flexible gap that pushes toolbar neighbors apart (the classic
+// .weave-spacer / margin-left:auto idiom).
+export class Spacer extends Widget {
+  constructor() {
+    super("span");
+    this.flex("1 1 auto");
   }
 }
 
@@ -1344,6 +1598,11 @@ export class ToolButton extends Widget {
   constructor(label?: string) {
     super("cb-tool-button");
     if (label != null) this.text(label);
+  }
+  /** Icon-mode tool button: sets the `icon` attribute (square face from the
+   *  adopted toolbar chrome) and paints the glyph. */
+  icon(name: string): this {
+    return this.attr("icon", "").child(new Icon(name));
   }
   disabled(on = true): this {
     if (on) this.el.setAttribute("disabled", "");

@@ -4,7 +4,6 @@
 // splitter, cb-sidebar's imperative `.value` setter, and the classic
 // "self-cleaning while connected" subscription guard.
 
-import { wireSplitter } from "../../splitter.js";
 import { wireIframeNav } from "../../net-web/iframe-nav.js";
 
 // srcdoc content gets allow-same-origin (but NOT allow-scripts) so the page
@@ -36,23 +35,6 @@ export function setFrameDoc(frameEl, html) {
  */
 export function wireFrame(frameEl, handlers) {
   wireIframeNav(/** @type {HTMLIFrameElement} */ (frameEl), handlers);
-}
-
-/** Resizable sidebar (persisted px width, shared across windows).
- *  @param {any} splitterEl @param {any} sidebarEl */
-export function wireSidebarSplitter(splitterEl, sidebarEl) {
-  const sidebar = /** @type {HTMLElement} */ (sidebarEl);
-  wireSplitter(/** @type {HTMLElement} */ (splitterEl), {
-    axis: "x",
-    getSize: () => sidebar.getBoundingClientRect().width,
-    setSize: (px) => {
-      sidebar.style.flex = `0 0 ${px}px`;
-      sidebar.style.width = px + "px";
-    },
-    min: 120,
-    max: 360,
-    persistKey: "surf.sidebar.w",
-  });
 }
 
 /** cb-sidebar's imperative selection setter (the `value` property applies

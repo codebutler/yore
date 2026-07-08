@@ -24,6 +24,8 @@ import {
   Icon,
   Input,
   StatusBar,
+  StatusToggle,
+  SplitView,
   Toolbar,
   ToolButton,
   Widget,
@@ -56,7 +58,6 @@ import {
   setFrameSrc,
   setFrameDoc,
   wireFrame,
-  wireSidebarSplitter,
   setSidebarValue,
   subscribeWhileConnected,
 } from "./dom-host.js";
@@ -115,8 +116,7 @@ interface PageResult {
 }
 
 // The classic per-app rules inline styles can't express: the throbber's
-// spin keyframes and hover-driven animation, and the splitter's hit-area
-// pseudo-element + `.is-dragging` state (a class js/splitter.js toggles).
+// spin keyframes and hover-driven animation.
 const THROBBER_CSS = `
 .surf-throbber { perspective: 80px; }
 .surf-throbber .px-icon { transform-style: preserve-3d; }
@@ -128,14 +128,6 @@ const THROBBER_CSS = `
   from { transform: rotateX(-12deg) rotateY(0deg); }
   to { transform: rotateX(-12deg) rotateY(360deg); }
 }`;
-// Background lives here (not inline) so the hover/dragging class rules can
-// override it — an inline background would always win.
-const SPLITTER_CSS = `
-.surf-splitter { background: rgb(var(--c-fg) / 0.18); }
-.surf-splitter::before { content: ""; position: absolute; inset: 0 -4px; }
-.surf-splitter:hover,
-.surf-splitter.is-dragging { background: rgb(var(--c-accent) / 0.6); }`;
-
 export interface SurfView {
   navigate(url: string): Promise<void>;
   goBack(): Promise<void>;
@@ -296,7 +288,7 @@ function surfView(cx: ViewCx): {
   });
   // The bindWidget wrapper is the flex item the splitter resizes (classic:
   // flex 0 0 168px on the rail itself). cb-sidebar fills it.
-  const railWrap = rail.flexNone().w(168).minW(0).bindVisible(sidebarShown);
+  const railWrap = rail.flexNone().w(168).minW(0);
 
   // Statusbar count of discovered servers (peers, excluding your own site),
   // mirroring the sidebar's "Servers" section.
@@ -305,51 +297,12 @@ function surfView(cx: ViewCx): {
     return servers().filter((s) => !s.isSelf).length;
   });
 
-  const splitter = new Box()
-    .cls("surf-splitter")
-    .flexNone()
-    .w(1)
-    .relative()
-    .cursor("col-resize")
-    .z(1)
-    .rootCss(SPLITTER_CSS)
-    .bindVisible(sidebarShown);
-  splitter.hostEl((sEl) =>
-    railWrap.hostEl((wEl) => {
-      wireSidebarSplitter(sEl, wEl);
-    }),
-  );
-
-  const toggleBtn = new Widget("button")
-    .attr("type", "button")
-    .inlineFlex()
-    .justify("center")
-    .flexNone()
-    .mR(6)
-    .padY(1)
-    .padX(3)
-    .noBorder()
-    .bg("transparent")
-    .color("inherit")
-    .cursor("pointer")
-    .hover((s) => s.color(fg(0.85)))
-    .selected(
-      computed(() => sidebarShown.get()),
-      (s) => s.color(accent(1)),
-    )
-    .bindAttr(
-      "aria-pressed",
-      computed(() => (sidebarShown.get() ? "true" : "false")),
-    )
-    .child(new Icon("sidebar").w(15).h(15))
-    .onClick(() => {
-      const next = !sidebarShown.get();
-      sidebarShown.set(next);
-      storage.set(SIDEBAR_SHOWN_KEY, next ? "1" : "0");
-    });
-  toggleBtn.own(
-    effect(() => toggleBtn.tooltip(sidebarShown.get() ? "Hide sidebar" : "Show sidebar")),
-  );
+  const toggleBtn = new StatusToggle(sidebarShown, {
+    icon: "sidebar",
+    tipOn: "Hide sidebar",
+    tipOff: "Show sidebar",
+  }).mR(6);
+  toggleBtn.own(effect(() => storage.set(SIDEBAR_SHOWN_KEY, sidebarShown.get() ? "1" : "0")));
 
   // ── Loading ─────────────────────────────────────────────────────────
 
@@ -845,14 +798,14 @@ function surfView(cx: ViewCx): {
     .child(statusText);
 
   const main = new Box().grow().minW(0).flexCol().child(topbar).child(frame);
-  const content = new Box()
+  const content = new SplitView(railWrap, main, {
+    persistKey: "surf.sidebar.w",
+    min: 120,
+    max: 360,
+  })
     .grow()
     .minH(0)
-    .flexRow()
-    .items("stretch")
-    .child(railWrap)
-    .child(splitter)
-    .child(main);
+    .bindShowA(sidebarShown);
 
   const root = new Window(cx.chrome).fill().minW(320).minH(220).child(content).child(status);
 

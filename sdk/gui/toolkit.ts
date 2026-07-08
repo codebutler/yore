@@ -281,8 +281,20 @@ export class Widget {
   borderRight(v: string, px = 1): this {
     return this.set("border-right", `${px}px solid ${v}`);
   }
-  rounded(px = 2): this {
-    return this.set("border-radius", `${px}px`);
+  /** Border radius — number = px; string passes through (`"50%"`). */
+  rounded(v: number | string = 2): this {
+    return this.set("border-radius", typeof v === "number" ? `${v}px` : v);
+  }
+  shadow(v: string): this {
+    return this.set("box-shadow", v);
+  }
+  /** position: sticky pinned to the scroll container's top (table headers). */
+  sticky(topPx = 0): this {
+    this.set("position", "sticky");
+    return this.set("top", `${topPx}px`);
+  }
+  wordBreak(v: "break-all" | "break-word" | "normal"): this {
+    return this.set("word-break", v);
   }
   p(px: number): this {
     return this.set("padding", `${px}px`);
@@ -306,8 +318,16 @@ export class Widget {
   padR(px: number): this {
     return this.set("padding-right", `${px}px`);
   }
-  gap(px: number): this {
-    return this.set("gap", `${px}px`);
+  /** Gap — number = px; string passes through (`"4px 16px"` row/column). */
+  gap(v: number | string): this {
+    return this.set("gap", typeof v === "number" ? `${v}px` : v);
+  }
+  /** vertical-align for table cells / inline boxes. */
+  vAlign(v: "top" | "middle" | "bottom" | "baseline"): this {
+    return this.set("vertical-align", v);
+  }
+  preWrap(): this {
+    return this.set("white-space", "pre-wrap");
   }
   /** Width — number = px; string passes through raw CSS (`"min(78vw, 320px)"`,
    *  `"50%"`) for responsive values the numeric form can't express. */
@@ -364,6 +384,13 @@ export class Widget {
   ellipsis(): this {
     this.set("text-overflow", "ellipsis");
     return this.nowrap();
+  }
+  /** display:inline-flex + centered items — a button/chip sitting in text
+   *  flow (inside a table cell etc.), where block-level flex would inflate
+   *  the line. Inside a flex/grid parent use flexRow (items blockify). */
+  inlineFlex(): this {
+    this.set("display", "inline-flex");
+    return this.set("align-items", "center");
   }
   flexRow(): this {
     this.set("display", "flex");
@@ -918,11 +945,19 @@ export class Sidebar extends Widget {
     super("cb-sidebar");
     for (const group of groups) {
       const section = new Widget("cb-sidebar-section");
-      if (group.header) section.attr("header", group.header);
+      // != null, not truthy: an EMPTY header ("") still renders the section's
+      // ::before heading strip (content: attr(header)) — its padding is part
+      // of the layout (server's rail shifts without it).
+      if (group.header != null) section.attr("header", group.header);
       for (const item of group.items) {
         const it = new Widget("cb-sidebar-item").attr("value", item.id);
-        it.child(new Label().text(item.label));
-        if (item.count != null) {
+        // Plain text content like the classic markup — a wrapping div changes
+        // the item's line layout (caught by server's byte-diff). The count
+        // variant needs the flex pair, so only that case wraps.
+        if (item.count == null) {
+          it.text(item.label);
+        } else {
+          it.child(new Label().text(item.label));
           it.child(new Label().text(String(item.count)).opacity(0.55).tabularNums().size(11));
         }
         section.child(it);
@@ -938,6 +973,49 @@ export class Sidebar extends Widget {
         (this.el as HTMLElement & { value: string }).value = current.get();
       }),
     );
+  }
+}
+
+// Hierarchical view — wraps the OS <cb-tree> (expand/collapse + selection;
+// the host registers the custom element). Data-driven like the raw element:
+// set nodes/expanded/value, listen via onSelect/onToggle.
+export interface TreeNode {
+  id: string;
+  label: string;
+  icon?: string;
+  count?: number;
+  children?: TreeNode[];
+}
+export class Tree extends Widget {
+  constructor() {
+    super("cb-tree");
+  }
+  private get host(): HTMLElement & { nodes: TreeNode[]; expanded: Set<string>; value: string } {
+    return this.el as HTMLElement & { nodes: TreeNode[]; expanded: Set<string>; value: string };
+  }
+  nodes(nodes: TreeNode[]): this {
+    this.host.nodes = nodes;
+    return this;
+  }
+  expanded(ids: Iterable<string>): this {
+    this.host.expanded = new Set(ids);
+    return this;
+  }
+  value(id: string): this {
+    this.host.value = id;
+    return this;
+  }
+  onSelect(fn: (id: string, kind: "branch" | "leaf") => void): this {
+    return this.on("tree-select", (e) => {
+      const d = (e as CustomEvent<{ id: string; kind: "branch" | "leaf" }>).detail;
+      if (d) fn(d.id, d.kind);
+    });
+  }
+  onToggle(fn: (id: string, expanded: boolean) => void): this {
+    return this.on("tree-toggle", (e) => {
+      const d = (e as CustomEvent<{ id: string; expanded: boolean }>).detail;
+      if (d) fn(d.id, d.expanded);
+    });
   }
 }
 

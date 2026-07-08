@@ -43,6 +43,8 @@
     "js/apps/installer/index.ts",
     "js/apps/installer/view.ts",
     "js/apps/groove/index.ts",
-    "js/apps/groove/view.ts"
+    "js/apps/groove/view.ts",
+    "js/apps/server/index.ts",
+    "js/apps/server/view.ts"
   ]
 }

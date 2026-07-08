@@ -28,6 +28,7 @@ import "./components/cb-sidebar.js";
 import "./components/cb-select.js";
 import "./components/cb-tabs.js";
 import "./components/cb-toolbar.js";
+import "./components/cb-tree.js";
 
 // Route the toolkit's `Widget.tooltip(text)` through pc's tooltip manager once,
 // and its `Glyph` widget through the icon painter.

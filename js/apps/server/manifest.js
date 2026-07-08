@@ -29,5 +29,5 @@ export const manifest = {
     "host",
   ],
   help: "js/apps/server/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

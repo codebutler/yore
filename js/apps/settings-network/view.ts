@@ -1,0 +1,615 @@
+// settings-network view — virtual-network control panel on the sdk/gui
+// toolkit (DOM-free). XP-style "Internet Protocol (TCP/IP) Properties"
+// layout: General (IP address + DNS group boxes) and DHCP (server range +
+// DNS records + Status) tabs, enable checkbox, OK / Cancel / Apply row, and
+// a live status bar driven by the vnet bus topic.
+
+import {
+  Window,
+  Box,
+  Label,
+  Widget,
+  Grid,
+  Button,
+  Checkbox,
+  Radio,
+  Tabs,
+  Input,
+  TextArea,
+  Icon,
+  StatusBar,
+  each,
+  signal,
+  computed,
+  accent,
+  fg,
+  type ReadSignal,
+  type WindowChrome,
+} from "../../../sdk/gui/toolkit.ts";
+import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
+import { on } from "../../bus.js";
+import {
+  getConfig,
+  setConfig,
+  enable,
+  disable,
+  isEnabled,
+  getStatus,
+  TOPIC_VNET_STATE,
+} from "../../vnet/index.js";
+import { validateConfig, parseCidr } from "../../vnet/config.js";
+
+// vnet is an inferred-typed .js module — widen its shapes once at the boundary.
+interface VnetPort {
+  id: string;
+  mac: string;
+}
+interface VnetLease {
+  ip: string;
+  mac: string;
+  hostname?: string | null;
+}
+interface VnetStatus {
+  enabled: boolean;
+  gateway: string;
+  ports: VnetPort[];
+  leases: VnetLease[];
+}
+interface DnsRecord {
+  name: string;
+  ip: string;
+}
+interface VnetConfig {
+  gatewayCidr: string;
+  dhcpStart?: string;
+  dhcpEnd?: string;
+  dnsServers?: string[];
+  dnsRecords?: DnsRecord[];
+}
+const readStatus = (): VnetStatus => getStatus() as VnetStatus;
+
+/** Convert a dotted-quad subnet mask to a prefix length. */
+function maskToPrefix(dottedMask: string): number {
+  const parts = dottedMask.split(".").map(Number);
+  let bits = 0;
+  for (const p of parts) {
+    let b = p;
+    while (b & 0x80) {
+      bits++;
+      b = (b << 1) & 0xff;
+    }
+  }
+  return bits;
+}
+
+// A four-octet IP input: the container span is the visual text box; the four
+// bare inputs are chromeless cells. "." or a third digit advances the caret.
+class IpInput {
+  readonly root: Widget;
+  private octets: Input[];
+
+  constructor(initial: string) {
+    this.root = new Widget("span")
+      .flexRow()
+      .border(accent(0.4))
+      .bg("var(--bg-input)")
+      .padY(2)
+      .padX(4)
+      .focusWithin((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
+    this.octets = [0, 1, 2, 3].map((i) =>
+      new Input({ bare: true })
+        .size(12)
+        .color(fg(0.95))
+        .bg("transparent")
+        .borderNone()
+        .outline("none")
+        .w(30)
+        .align("center")
+        .padY(1)
+        .padX(0)
+        .maxLen(3)
+        .attr("inputmode", "numeric")
+        .attr("aria-label", `octet ${i + 1}`)
+        .onKey((key, preventDefault) => {
+          if (key === ".") {
+            preventDefault();
+            this.octets[i + 1]?.focus();
+          }
+        })
+        .onInput((v) => {
+          const clean = v.replace(/\D/g, "");
+          if (clean !== v) this.octets[i].value(clean);
+          if (clean.length === 3) this.octets[i + 1]?.focus();
+        }),
+    );
+    this.octets.forEach((inp, i) => {
+      this.root.child(inp);
+      if (i < 3) {
+        this.root.child(
+          new Widget("span").size(12).color(fg(0.6)).padY(0).padX(1).noSelect().text("."),
+        );
+      }
+    });
+    this.setValue(initial || "");
+  }
+
+  getValue(): string {
+    return this.octets.map((o) => o.getValue() || "0").join(".");
+  }
+
+  setValue(s: string): void {
+    const parts = String(s).split(".");
+    this.octets.forEach((inp, i) => inp.value(parts[i] !== undefined ? parts[i] : ""));
+  }
+}
+
+export interface NetworkView {
+  refresh(): void;
+  dispose(): void;
+}
+
+interface Hooks {
+  // OK / Cancel close the window; the app instance wires this to its hide().
+  requestHide(): void;
+}
+
+function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkView, "dispose"> {
+  const tab = signal("general");
+  const vstatus = signal<VnetStatus>(readStatus());
+  const validation = signal("");
+  const saveStatus = signal("");
+
+  const ipInput = new IpInput("0.0.0.0");
+  const subnetMaskInput = new IpInput("0.0.0.0");
+  const preferredDnsInput = new IpInput("0.0.0.0");
+  const alternateDnsInput = new IpInput("0.0.0.0");
+  const dhcpStartInput = new IpInput("0.0.0.0");
+  const dhcpEndInput = new IpInput("0.0.0.0");
+
+  // ── helpers ──
+
+  /** XP-style group box (fieldset + legend). */
+  function groupBox(caption: string): Widget {
+    return new Widget("fieldset")
+      .border(fg(0.4))
+      .padT(6)
+      .padX(10)
+      .padB(8)
+      .m(0)
+      .flexCol()
+      .gap(4)
+      .child(new Widget("legend").size(11).color(fg(0.7)).padY(0).padX(4).text(caption));
+  }
+
+  /** Radio row — always visually checked or unchecked; functionally disabled. */
+  function radioRow(label: string, checked: boolean): Widget {
+    return new Widget("label")
+      .flexRow()
+      .gap(6)
+      .size(12)
+      .cursor("default")
+      .noSelect()
+      .when(!checked, (w) => w.opacity(0.45))
+      .child(new Radio().m(0).cursor("default").disabled(true).checked(checked))
+      .child(new Widget("span").text(label));
+  }
+
+  /** Two-column aligned-rows grid. */
+  function alignedRows(rows: Array<[string, Widget]>, indented = false): Box {
+    const grid = new Box().flexCol().gap(3);
+    if (indented) grid.padL(14).mT(2);
+    for (const [labelText, inputW] of rows) {
+      grid.child(
+        new Grid()
+          .gridCols("160px 1fr")
+          .items("center")
+          .gap(6)
+          .child(new Widget("span").align("right").size(12).color(fg(0.8)).nowrap().text(labelText))
+          .child(inputW),
+      );
+    }
+    return grid;
+  }
+
+  /** The classic sheet's button recipe (`font: inherit` reset the base
+   *  control sizing back to the body's 13px/normal). */
+  function snBtn(label: string, onClick: () => void): Button {
+    return new Button(label)
+      .size(13)
+      .lineHeight("normal")
+      .bg(accent(0.08))
+      .border(accent(0.35))
+      .rounded(0)
+      .padY(4)
+      .padX(14)
+      .nowrap()
+      .hover((s) => s.bg(accent(0.18)))
+      .active((s) => s.bg(accent(0.18)))
+      .onClick(onClick);
+  }
+
+  // ── data ──
+
+  function parseDnsRecords(): DnsRecord[] {
+    return dnsRecordsArea
+      .getValue()
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line): DnsRecord | null => {
+        const eqIdx = line.indexOf("=");
+        if (eqIdx === -1) return null;
+        return { name: line.slice(0, eqIdx).trim(), ip: line.slice(eqIdx + 1).trim() };
+      })
+      .filter((r): r is DnsRecord => r !== null);
+  }
+
+  /** Read current form values into a config object. */
+  function readForm(): VnetConfig {
+    const prefix = maskToPrefix(subnetMaskInput.getValue());
+    return {
+      gatewayCidr: `${ipInput.getValue()}/${prefix}`,
+      dhcpStart: dhcpStartInput.getValue(),
+      dhcpEnd: dhcpEndInput.getValue(),
+      dnsServers: [preferredDnsInput.getValue(), alternateDnsInput.getValue()]
+        .map((s) => s.trim())
+        .filter((s) => s && s !== "0.0.0.0"),
+      dnsRecords: parseDnsRecords(),
+    };
+  }
+
+  function refresh(): void {
+    const cfg = getConfig() as VnetConfig;
+    let cidrIp = "0.0.0.0";
+    let cidrMask = "0.0.0.0";
+    try {
+      const parsed = parseCidr(cfg.gatewayCidr) as { ip: string; netmask: string };
+      cidrIp = parsed.ip;
+      cidrMask = parsed.netmask;
+    } catch {
+      // leave defaults
+    }
+    ipInput.setValue(cidrIp);
+    subnetMaskInput.setValue(cidrMask);
+
+    const dns = cfg.dnsServers || [];
+    preferredDnsInput.setValue(dns[0] || "0.0.0.0");
+    alternateDnsInput.setValue(dns[1] || "");
+
+    dhcpStartInput.setValue(cfg.dhcpStart || "0.0.0.0");
+    dhcpEndInput.setValue(cfg.dhcpEnd || "0.0.0.0");
+
+    dnsRecordsArea.value((cfg.dnsRecords || []).map((r) => `${r.name}=${r.ip}`).join("\n"));
+    enableCheck.checked(isEnabled());
+    validation.set("");
+    saveStatus.set("");
+    renderStatus();
+  }
+
+  function renderStatus(): void {
+    const status = readStatus();
+    vstatus.set(status);
+    enableCheck.checked(status.enabled);
+  }
+
+  // ── event handlers ──
+
+  async function onToggleEnabled(next: boolean): Promise<void> {
+    try {
+      if (next) await enable();
+      else await disable();
+    } catch (err) {
+      enableCheck.checked(!next);
+      validation.set(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** Validate + save the form. Returns true on success. */
+  async function applyConfig(): Promise<boolean> {
+    validation.set("");
+    saveStatus.set("");
+    const cfg = readForm();
+    const v = validateConfig(cfg) as { ok: boolean; error?: string };
+    if (!v.ok) {
+      validation.set(v.error || "Invalid configuration.");
+      return false;
+    }
+    try {
+      await setConfig(cfg);
+      saveStatus.set("Saved.");
+      return true;
+    } catch (err) {
+      validation.set(err instanceof Error ? err.message : String(err));
+      return false;
+    }
+  }
+
+  // ── General tab ──
+
+  const enableCheck = new Checkbox().m(0).onChange((on) => void onToggleEnabled(on));
+
+  const generalPanel = new Box()
+    .flexCol()
+    .gap(8)
+    .grow()
+    .scrollY()
+    .padT(8)
+    .padX(12)
+    .padB(0)
+    .bindVisible(computed(() => tab.get() === "general"))
+    .child(
+      new Widget("label")
+        .flexRow()
+        .gap(7)
+        .cursor("pointer")
+        .child(enableCheck)
+        .child(new Widget("span").text("Enable virtual network")),
+    )
+    .child(
+      groupBox("IP address")
+        .child(radioRow("Obtain an IP address automatically", false))
+        .child(radioRow("Use the following IP address:", true))
+        .child(
+          alignedRows(
+            [
+              ["IP address:", ipInput.root],
+              ["Subnet mask:", subnetMaskInput.root],
+            ],
+            true,
+          ),
+        ),
+    )
+    .child(
+      groupBox("DNS server addresses")
+        .child(radioRow("Obtain DNS server address automatically", false))
+        .child(radioRow("Use the following DNS server addresses:", true))
+        .child(
+          alignedRows(
+            [
+              ["Preferred DNS server:", preferredDnsInput.root],
+              ["Alternate DNS server:", alternateDnsInput.root],
+            ],
+            true,
+          ),
+        ),
+    );
+
+  // ── DHCP tab ──
+
+  const dnsRecordsArea = new TextArea()
+    .rows(3)
+    .spellcheck(false)
+    .placeholder("gateway.cb=10.0.2.1")
+    .size(12)
+    .color(fg(0.95))
+    .bg(accent(0.06))
+    .border(accent(0.3))
+    .padY(4)
+    .padX(7)
+    .outline("none")
+    .resize("vertical")
+    .minH(52)
+    // base.css textarea:focus (0-1-1) also paints its inset accent outline
+    // over the classic sheet's lower-specificity outline:none — restore it.
+    .focusStyle((s) =>
+      s
+        .border(accent(0.65))
+        .bg(accent(0.1))
+        .outline(`1px solid ${accent(0.6)}`)
+        .outlineOffset(-1),
+    );
+
+  const PORTS_EMPTY: VnetPort = { id: " empty", mac: "" };
+  const portsList = each(
+    computed(() => {
+      const s = vstatus.get();
+      return s.ports.length ? s.ports : [PORTS_EMPTY];
+    }),
+    (p) =>
+      p === PORTS_EMPTY
+        ? new Widget("span")
+            .size(12)
+            .opacity(0.55)
+            .italic()
+            .bindText(
+              computed(() => (vstatus.get().enabled ? "No ports attached." : "Network offline.")),
+            )
+        : new Box()
+            .flexRow()
+            .gap(5)
+            .size(12)
+            .padY(1)
+            .padX(3)
+            .child(new Icon("server").w(14).h(14).opacity(0.7))
+            .child(new Widget("span").text(`${p.id}  ${p.mac}`)),
+  )
+    .flexCol()
+    .gap(2)
+    .minH(16);
+
+  const LEASES_EMPTY: VnetLease = { ip: " empty", mac: "" };
+  const leasesTbody = each(
+    computed(() => {
+      const s = vstatus.get();
+      return s.leases.length ? s.leases : [LEASES_EMPTY];
+    }),
+    (lease) => {
+      const tr = new Widget("tr");
+      if (lease === LEASES_EMPTY) {
+        // The classic .sn-leases-empty padding (6px 0) was dead — the
+        // .sn-leases-table td rule (0-1-1) outranked it — so the real row
+        // renders with the normal td padding, color, and bottom border.
+        return tr.child(
+          new Widget("td")
+            .attr("colspan", "3")
+            .opacity(0.5)
+            .italic()
+            .align("center")
+            .padT(2)
+            .padR(5)
+            .padB(2)
+            .padL(0)
+            .color(fg(0.9))
+            .borderBottom(accent(0.08))
+            .text("No leases."),
+        );
+      }
+      for (const val of [lease.ip, lease.mac, lease.hostname ?? "—"]) {
+        tr.child(
+          new Widget("td")
+            .padT(2)
+            .padR(5)
+            .padB(2)
+            .padL(0)
+            .color(fg(0.9))
+            .borderBottom(accent(0.08))
+            .text(val),
+        );
+      }
+      return tr;
+    },
+    new Widget("tbody"),
+  );
+
+  const leasesTable = new Widget("table")
+    .wFull()
+    .borderCollapse()
+    .size(12)
+    .child(
+      new Widget("thead").child(
+        new Widget("tr").children(
+          ["IP", "MAC", "Hostname"].map((col) =>
+            new Widget("th")
+              .align("left")
+              .size(11)
+              .opacity(0.6)
+              .weight(400)
+              .borderBottom(accent(0.2))
+              .padT(1)
+              .padR(5)
+              .padB(2)
+              .padL(0)
+              .text(col),
+          ),
+        ),
+      ),
+    )
+    .child(leasesTbody);
+
+  const dhcpPanel = new Box()
+    .flexCol()
+    .gap(8)
+    .grow()
+    .scrollY()
+    .padT(8)
+    .padX(12)
+    .padB(0)
+    .bindVisible(computed(() => tab.get() === "dhcp"))
+    .child(
+      groupBox("DHCP server").child(
+        alignedRows([
+          ["Start address:", dhcpStartInput.root],
+          ["End address:", dhcpEndInput.root],
+        ]),
+      ),
+    )
+    .child(groupBox("DNS records").child(dnsRecordsArea))
+    .child(
+      groupBox("Status")
+        .child(portsList)
+        .child(new Label().size(11).opacity(0.6).mT(4).text("DHCP Leases"))
+        .child(leasesTable),
+    );
+
+  // ── button row + status bar ──
+
+  const btnRow = new Box()
+    .flexRow()
+    .justify("end")
+    .gap(6)
+    .padY(8)
+    .padX(12)
+    .borderTop(accent(0.15))
+    .flexNone()
+    .child(
+      new Widget("span")
+        .color(accent(1))
+        .size(11)
+        .bg(accent(0.06))
+        .borderLeft(accent(0.8), 2)
+        .padY(2)
+        .padX(6)
+        .grow()
+        .mR(4)
+        .bindText(validation)
+        .bindVisible(computed(() => !!validation.get())),
+    )
+    .child(
+      new Widget("span")
+        .size(11)
+        .opacity(0.75)
+        .color(accent(0.9))
+        .grow()
+        .mR(4)
+        .bindText(saveStatus)
+        .bindVisible(computed(() => !!saveStatus.get())),
+    )
+    .child(
+      snBtn("OK", () => {
+        void applyConfig().then((ok) => {
+          if (ok) hooks.requestHide();
+        });
+      }),
+    )
+    .child(
+      snBtn("Cancel", () => {
+        validation.set("");
+        saveStatus.set("");
+        refresh();
+        hooks.requestHide();
+      }),
+    )
+    .child(snBtn("Apply", () => void applyConfig()));
+
+  const statusBarText: ReadSignal<string> = computed(() => {
+    const s = vstatus.get();
+    if (!s.enabled) return "Virtual network disabled";
+    const portCount = s.ports.length;
+    const leaseCount = s.leases.length;
+    return `Gateway ${s.gateway} — ${portCount} port${portCount !== 1 ? "s" : ""}, ${leaseCount} lease${leaseCount !== 1 ? "s" : ""}`;
+  });
+
+  const root = new Window(cx.chrome)
+    .title("TCP/IP")
+    .fill()
+    .clip()
+    .size(13)
+    .color(fg(0.9))
+    .child(
+      new Tabs(
+        [
+          { value: "general", label: "General" },
+          { value: "dhcp", label: "DHCP" },
+        ],
+        tab,
+      )
+        .flexNone()
+        .padT(8)
+        .padX(12)
+        .padB(0),
+    )
+    .child(generalPanel)
+    .child(dhcpPanel)
+    .child(btnRow)
+    .child(new StatusBar().flexNone().wFull().child(new Widget("span").bindText(statusBarText)));
+
+  onCleanup(on(TOPIC_VNET_STATE, () => renderStatus()));
+  refresh();
+
+  return { root, refresh };
+}
+
+export function buildNetworkView(chrome: WindowChrome, hooks: Hooks): NetworkView {
+  const { refresh, dispose } = mountView(chrome, (cx) => networkView(cx, hooks));
+  return { refresh, dispose };
+}

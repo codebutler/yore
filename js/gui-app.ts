@@ -21,6 +21,7 @@ import { setTooltipProvider, setGlyphProvider, type WindowChrome } from "../sdk/
 // import keeps this bridge self-contained.)
 import "./components/cb-sidebar.js";
 import "./components/cb-select.js";
+import "./components/cb-tabs.js";
 
 // Route the toolkit's `Widget.tooltip(text)` through pc's tooltip manager once,
 // and its `Glyph` widget through the icon painter.

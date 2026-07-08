@@ -147,10 +147,18 @@ export class Widget {
   private _press?: StyleMap;
   private _selected?: StyleMap;
   private _focus?: StyleMap;
+  private _focusWithin?: StyleMap;
   private _groupHover?: StyleMap;
   private _target: StyleMap | null = null;
   private _managed = new Set<string>();
-  private _st = { hover: false, press: false, selected: false, focus: false, group: false };
+  private _st = {
+    hover: false,
+    press: false,
+    selected: false,
+    focus: false,
+    focusWithin: false,
+    group: false,
+  };
   private _wired = false;
 
   constructor(tag: string) {
@@ -174,6 +182,7 @@ export class Widget {
     if (this._st.hover && this._hover) Object.assign(eff, this._hover);
     if (this._st.press && this._press) Object.assign(eff, this._press);
     if (this._st.selected && this._selected) Object.assign(eff, this._selected);
+    if (this._st.focusWithin && this._focusWithin) Object.assign(eff, this._focusWithin);
     if (this._st.focus && this._focus) Object.assign(eff, this._focus);
     for (const k of this._managed) if (!(k in eff)) this.el.style.removeProperty(k);
     for (const k in eff) {
@@ -236,11 +245,17 @@ export class Widget {
   border(v: string): this {
     return this.set("border", `1px solid ${v}`);
   }
+  borderNone(): this {
+    return this.set("border", "none");
+  }
   borderTop(v: string): this {
     return this.set("border-top", `1px solid ${v}`);
   }
   borderBottom(v: string): this {
     return this.set("border-bottom", `1px solid ${v}`);
+  }
+  borderLeft(v: string, px = 1): this {
+    return this.set("border-left", `${px}px solid ${v}`);
   }
   rounded(px = 2): this {
     return this.set("border-radius", `${px}px`);
@@ -253,6 +268,18 @@ export class Widget {
   }
   padY(px: number): this {
     return this.set("padding-block", `${px}px`);
+  }
+  padT(px: number): this {
+    return this.set("padding-top", `${px}px`);
+  }
+  padB(px: number): this {
+    return this.set("padding-bottom", `${px}px`);
+  }
+  padL(px: number): this {
+    return this.set("padding-left", `${px}px`);
+  }
+  padR(px: number): this {
+    return this.set("padding-right", `${px}px`);
   }
   gap(px: number): this {
     return this.set("gap", `${px}px`);
@@ -282,6 +309,11 @@ export class Widget {
   cols(n: number): this {
     this.set("display", "grid");
     return this.set("grid-template-columns", `repeat(${n}, 1fr)`);
+  }
+  /** Grid with an explicit column track list (e.g. "160px 1fr"). */
+  gridCols(template: string): this {
+    this.set("display", "grid");
+    return this.set("grid-template-columns", template);
   }
   colSpan(n: number): this {
     return this.set("grid-column", `span ${n}`);
@@ -317,6 +349,12 @@ export class Widget {
   }
   mY(px: number): this {
     return this.set("margin-block", `${px}px`);
+  }
+  mT(px: number): this {
+    return this.set("margin-top", `${px}px`);
+  }
+  mR(px: number): this {
+    return this.set("margin-right", `${px}px`);
   }
   minW(px: number): this {
     return this.set("min-width", `${px}px`);
@@ -418,6 +456,23 @@ export class Widget {
   scroll(): this {
     this.set("overflow", "auto");
     return this.set("min-height", "0");
+  }
+  /** Clip overflowing content (overflow: hidden) without touching wrapping. */
+  clip(): this {
+    return this.set("overflow", "hidden");
+  }
+  noSelect(): this {
+    this.set("-webkit-user-select", "none");
+    return this.set("user-select", "none");
+  }
+  wFull(): this {
+    return this.set("width", "100%");
+  }
+  borderCollapse(): this {
+    return this.set("border-collapse", "collapse");
+  }
+  resize(v: "vertical" | "horizontal" | "both" | "none"): this {
+    return this.set("resize", v);
   }
   tabularNums(): this {
     return this.set("font-variant-numeric", "tabular-nums");
@@ -548,6 +603,25 @@ export class Widget {
         this.flush();
       }),
     );
+    return this;
+  }
+  /** Style applied while any descendant (or the widget itself) has focus —
+   *  CSS :focus-within. The composite-field pattern: a bordered container
+   *  showing the focus ring for the bare inputs inside it. */
+  focusWithin(fn: (s: StyleRefinement) => void): this {
+    this._focusWithin ??= {};
+    this.capture(this._focusWithin, fn);
+    this.on("focusin", () => ((this._st.focusWithin = true), this.flush()));
+    this.on("focusout", () => {
+      // focusout fires before the next element gains focus; only clear when
+      // focus actually left this subtree.
+      queueMicrotask(() => {
+        this._st.focusWithin = this.el.contains(
+          (this.el.getRootNode() as unknown as { activeElement: Element | null }).activeElement,
+        );
+        this.flush();
+      });
+    });
     return this;
   }
   /** Style applied while the widget has focus. `visible: true` restricts it to
@@ -892,6 +966,81 @@ export class Checkbox extends Widget {
   }
 }
 
+// A radio button (<input type=radio> — styled by the adopted base sheet).
+// The display-only usage (an XP dialog's "always checked" option row) pairs
+// `.disabled(true)` with `.checked(...)`.
+export class Radio extends Widget {
+  constructor() {
+    super("input");
+    (this.el as HTMLInputElement).type = "radio";
+  }
+  checked(on: boolean): this {
+    (this.el as HTMLInputElement).checked = on;
+    return this;
+  }
+  disabled(on = true): this {
+    (this.el as HTMLInputElement).disabled = on;
+    return this;
+  }
+}
+
+// A tab strip, wrapping the OS's <cb-tabs>/<cb-tab> chrome and adapting its
+// event contract to a Signal: clicking a tab sets the signal; setting the
+// signal programmatically updates the active tab silently. The host (gui-app)
+// registers the custom elements.
+export class Tabs extends Widget {
+  constructor(options: ReadonlyArray<SelectOption>, current: Signal<string>) {
+    super("cb-tabs");
+    for (const { value, label } of options) {
+      this.child(new Widget("cb-tab").attr("value", value).text(label));
+    }
+    this.on("tab-change", (e) => {
+      const value = (e as CustomEvent<{ value: string }>).detail?.value;
+      if (value != null) current.set(value);
+    });
+    this.own(
+      effect(() => {
+        (this.el as HTMLElement & { value: string }).value = current.get();
+      }),
+    );
+  }
+}
+
+// A multi-line text field. Ships only the near-universal box defaults (full
+// width, border-box); face/behavior styling is the caller's (the adopted base
+// sheet already gives it the OS control look).
+export class TextArea extends Widget {
+  constructor() {
+    super("textarea");
+    this.wFull().boxBorder();
+  }
+  private get field(): HTMLTextAreaElement {
+    return this.el as HTMLTextAreaElement;
+  }
+  rows(n: number): this {
+    this.field.rows = n;
+    return this;
+  }
+  placeholder(s: string): this {
+    this.field.placeholder = s;
+    return this;
+  }
+  spellcheck(on: boolean): this {
+    this.field.spellcheck = on;
+    return this;
+  }
+  value(s: string): this {
+    this.field.value = s;
+    return this;
+  }
+  getValue(): string {
+    return this.field.value;
+  }
+  onInput(fn: (value: string) => void): this {
+    return this.on("input", () => fn(this.field.value));
+  }
+}
+
 // A dropdown, wrapping the OS's <cb-select> (renders as a styled button whose
 // popup goes through openMenu, matching system chrome). Value is a string;
 // `change` carries detail.value.
@@ -924,9 +1073,13 @@ export class Select extends Widget {
 }
 
 export class Input extends Widget {
-  constructor() {
+  /** `bare: true` skips the default single-field chrome — for composite
+   *  fields (an IP octet group) where the CONTAINER is the visual text box
+   *  and each inner input is a chromeless cell. */
+  constructor(opts: { bare?: boolean } = {}) {
     super("input");
     this.field.type = "text";
+    if (opts.bare) return;
     this.grow()
       .minW(0)
       .h(26)
@@ -981,6 +1134,14 @@ export class Input extends Widget {
   }
   onBlur(fn: (value: string) => void): this {
     return this.on("blur", () => fn(this.field.value));
+  }
+  /** Raw key hook for editing behaviors the semantic hooks don't cover
+   *  (auto-advance on "."). Receives the key string and a preventDefault. */
+  onKey(fn: (key: string, preventDefault: () => void) => void): this {
+    return this.on("keydown", (e) => {
+      const ke = e as Event & { key: string };
+      fn(ke.key, () => e.preventDefault());
+    });
   }
   focus(): this {
     this.field.focus();
@@ -1100,8 +1261,12 @@ export class Canvas extends Widget {
 // removed items dispose. The model must return stable object references for the
 // same logical item (re-sort/re-filter the same objects, don't recreate them) —
 // which is the norm for a store-backed list. For huge lists use `virtualList`.
-export function each<T>(items: ReadSignal<T[]>, render: (item: T) => Widget): Box {
-  const box = new Box();
+export function each<T, W extends Widget = Box>(
+  items: ReadSignal<T[]>,
+  render: (item: T) => Widget,
+  host?: W,
+): W {
+  const box = host ?? (new Box() as Widget as W);
   box.own(
     root((dispose) => {
       // Retained per-item scope: onCleanup disposes that row's Widget when its

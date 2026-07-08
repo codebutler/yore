@@ -34,6 +34,8 @@
     "js/apps/settings-sharing/index.ts",
     "js/apps/settings-sharing/view.ts",
     "js/apps/settings-network/index.ts",
-    "js/apps/settings-network/view.ts"
+    "js/apps/settings-network/view.ts",
+    "js/apps/tips/index.ts",
+    "js/apps/tips/view.ts"
   ]
 }

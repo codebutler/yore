@@ -257,6 +257,9 @@ export class Widget {
   borderLeft(v: string, px = 1): this {
     return this.set("border-left", `${px}px solid ${v}`);
   }
+  borderRight(v: string, px = 1): this {
+    return this.set("border-right", `${px}px solid ${v}`);
+  }
   rounded(px = 2): this {
     return this.set("border-radius", `${px}px`);
   }

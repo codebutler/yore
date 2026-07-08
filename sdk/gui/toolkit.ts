@@ -638,6 +638,18 @@ export class Widget {
     this.el.setAttribute(name, value);
     return this;
   }
+  /** Reactive attribute: string sets, null removes (disabled/hidden-style
+   *  boolean attrs bind with `cond ? "" : null`). */
+  bindAttr(name: string, src: ReadSignal<string | null>): this {
+    this.disposers.push(
+      effect(() => {
+        const v = src.get();
+        if (v == null) this.el.removeAttribute(name);
+        else this.el.setAttribute(name, v);
+      }),
+    );
+    return this;
+  }
   /** Give the element a stable identity — GPUI's stateful-element `.id()`.
    *  Recorded as `data-id` (queryable, no CSS-escaping traps for labels like
    *  "=" or "%"). In GPUI an id also persists interaction state across

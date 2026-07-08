@@ -37,6 +37,7 @@ Desktop-metaphor SPA. Vanilla ES modules served as static files — no build ste
 
 ## App model
 - **Three runtime kinds**: *windowed apps* (Start menu + dock), *wallpapers* (mutually exclusive, behind windows, registered via `registerLayer` in `canvas-grid.js` at z-index 0), *screensavers* (passive, non-interactive, distinct from wallpapers).
+- **Expensive compute runs in a Worker, never on the main thread.** Anything that can block >~50ms in one go (wasm synthesis/emulation/encoding, large-buffer parsing) freezes the whole desktop — `await` doesn't help if the work itself is synchronous CPU. Use the thin-async-client + module-worker pattern (reference: `js/apps/butler/voices/macintalk{,-worker}.js`); full rule + existing off-thread homes: `.claude/rules/workers.md`.
 - **Registration is lazy** — `app-registry.js` entries are `() => import(...)` thunks; code fetches on first launch. Don't eagerly import app modules.
 - **Never put app code in `index.html`.** Apps live in `js/apps/<name>/`. Dock/menu/taskbar UI iterates the registry — never hard-code app lists.
 - Every app is a cb-window mounted via `mountWindow()` in `js/app-mount.js` and registered in `js/app-registry.js`.

@@ -1,0 +1,91 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>drawElementImage renderer crash: sandboxed iframe drawn during the canvas paint event</title>
+<!--
+  Chromium renderer-process crash ("Aw, Snap!") in the experimental
+  HTML-in-Canvas API (drawElementImage).
+
+  REQUIRES the flag:
+    chrome://flags/#enable-experimental-web-platform-features  (Enabled)
+    - or launch with:  --enable-features=CanvasDrawElement
+
+  Reproduced on Chromium 149 (headless and headed). Open this page with the
+  flag on: the renderer crashes within ~1 second (usually on the first loop
+  iteration).
+
+  What it does (in a loop, since the crash is a race that usually hits on
+  iteration 0): create a sandboxed <iframe> inside a shadow root, in a
+  display:none wrapper; then reparent the iframe under a small
+  <canvas layoutsubtree> and call ctx.drawElementImage(iframe) inside the
+  canvas's `paint` event.
+
+  Notes from bisecting a real app (a desktop-metaphor SPA whose window
+  "genie" animation captures windows this way):
+  - Drawing the same subtree OUTSIDE the paint event (e.g. two rAFs after
+    reparenting) never crashes.
+  - Removing the iframe from the captured subtree never crashes.
+  - The iframe being sandboxed (opaque origin) is the observed real-world
+    case (an <iframe sandbox> markdown-preview pane).
+-->
+<body>
+<p>With the experimental flag on, this tab's renderer crashes within ~1s.</p>
+<p id="status"></p>
+<script>
+  const status = document.getElementById("status");
+  if (!("drawElementImage" in CanvasRenderingContext2D.prototype)) {
+    status.textContent = "drawElementImage unavailable — enable chrome://flags/#enable-experimental-web-platform-features (or launch with --enable-features=CanvasDrawElement).";
+    status.style.color = "red";
+  } else {
+    (async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      for (let i = 0; i < 60; i++) {
+        status.textContent = "iteration " + i + " (crash expected around iteration 0-2)";
+        // A sandboxed iframe in a display:none wrapper inside a shadow root.
+        const host = document.createElement("div");
+        host.style.cssText = "position:fixed;left:60px;top:60px;width:320px;height:200px";
+        const sr = host.attachShadow({ mode: "open" });
+        const wrap = document.createElement("div");
+        wrap.hidden = true;
+        const ifr = document.createElement("iframe");
+        ifr.setAttribute("sandbox", "");
+        wrap.appendChild(ifr);
+        sr.appendChild(wrap);
+        document.body.appendChild(host);
+
+        // Vary how settled the iframe is before capture (it's a race).
+        await sleep((i % 9) * 25);
+
+        // Reparent the iframe under a tiny <canvas layoutsubtree> and draw it
+        // during the canvas paint event.
+        const rect = ifr.getBoundingClientRect(); // 0x0 (hidden) -> 1x1 canvas
+        const dpr = window.devicePixelRatio || 1;
+        const canvas = document.createElement("canvas");
+        canvas.setAttribute("layoutsubtree", "");
+        canvas.width = Math.max(1, Math.ceil(rect.width * dpr));
+        canvas.height = Math.max(1, Math.ceil(rect.height * dpr));
+        canvas.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;margin:0;pointer-events:none";
+        const placeholder = document.createComment("x");
+        document.body.appendChild(canvas);
+        ifr.replaceWith(placeholder);
+        ifr.style.position = "static";
+        canvas.appendChild(ifr);
+        const ctx = canvas.getContext("2d");
+        await new Promise((res) => {
+          let done = false;
+          canvas.onpaint = () => {
+            if (done) return;
+            done = true;
+            try { ctx.drawElementImage(ifr, 0, 0); } catch (e) {} // <- renderer crash here
+            res();
+          };
+          canvas.requestPaint();
+          setTimeout(() => { if (!done) { done = true; res(); } }, 400);
+        });
+        canvas.remove();
+        host.remove();
+      }
+      status.textContent = "completed 60 iterations without crashing (not reproduced on this build)";
+    })();
+  }
+</script>
+</body>

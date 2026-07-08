@@ -64,11 +64,15 @@ export async function captureElement(el, opts = {}) {
   // made the capture "zoom in".)
   canvas.width = Math.ceil(w * dpr);
   canvas.height = Math.ceil(h * dpr);
-  // The capture canvas must actually paint for drawElementImage to have a
-  // cached paint record (an opacity:0 / off-screen / visibility:hidden canvas
-  // all yield no record), so we lay it exactly over the element — same size,
-  // same place — and pull it out of the DOM the moment we're done. Two frames
-  // of a pixel-identical overlay read as no change at all.
+  // The capture canvas must actually be laid out + on-screen for
+  // drawElementImage to settle a cached paint record (an opacity:0 / off-screen
+  // / visibility:hidden canvas all yield no record), so we lay it exactly over
+  // the element — same size, same place. NOTE: the `layoutsubtree` canvas lays
+  // out its child but does NOT paint it on screen, so for the ~2 frames the
+  // element is detached here it is INVISIBLE at its old spot. Callers animating
+  // a fully-visible element (genie minimize, the desktop cube) must lay an
+  // opaque cover over that footprint first, or the element visibly blinks out
+  // before the effect starts — see makeWindowCover / makeDesktopCover.
   // z-index defaults to the top of the stack (fine for a small window capture).
   // Callers capturing a full-screen layer pass a lower z (e.g. below the
   // taskbar) so the brief on-screen capture doesn't cover other chrome.

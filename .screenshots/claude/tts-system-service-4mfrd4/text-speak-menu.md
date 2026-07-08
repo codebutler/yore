@@ -1,6 +1,6 @@
 # Text — Speak + Voice submenu
 
-**Shows:** The Text document menu with the new Speak item and the Voice radio submenu listing all 28 system voice engines (SAM, eSpeak, DECtalk, Pico, Flite, the 19 MacinTalk voices), current voice marked.
+**Shows:** The Text document menu with the new Speak item and the Voice radio submenu grouped by engine family (SAM, eSpeak, DECtalk, SVOX Pico, Flite, MacinTalk) with header rows, current voice marked.
 **Area:** js/apps/text/ · js/tts/
 **Used in:** PR #421 · commit 7a3c1997
 **Captured:** 2026-07-08

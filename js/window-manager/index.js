@@ -379,6 +379,18 @@ export function activeWindow() {
   return null;
 }
 
+// The most-recently-active (focus order) still-connected window of one app.
+// Scoped to `app` and — unlike activeWindow() — includes minimized windows, so
+// a script driving e.g. Calc targets the window the user last focused even if
+// it's currently minimized. Returns null when the app has no live window.
+export function frontmostWindow(app) {
+  for (let i = activeStack.length - 1; i >= 0; i--) {
+    const w = activeStack[i];
+    if (document.body.contains(w) && w.getAttribute("app") === app) return w;
+  }
+  return null;
+}
+
 // Back-compat alias used by the dock animation + various apps.
 export { bringToFront as activateWindow };
 

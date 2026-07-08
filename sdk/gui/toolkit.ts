@@ -1,0 +1,1420 @@
+// toolkit.ts — a GPUI-style typed fluent widget toolkit that builds real DOM.
+//
+// There is ZERO CSS — in the toolkit, apps, or a stylesheet. Styling is typed
+// fluent methods (`.bg(accent(.12))`, `.padX(12)`, `.rounded()`), GPUI-style.
+// Static props resolve to inline `el.style`. Pseudo-states (hover / press /
+// focus / selected) are style REFINEMENTS composed in JS — GPUI's model: a
+// widget keeps a base style plus overlay layers and re-merges them inline on
+// the matching pointer/focus state (see the layer machinery on Widget below).
+// Reactivity is the TC39-shaped signal seam (reactive.ts), re-exported so apps
+// import only the toolkit. Model: Solid-style fine-grained + retained tree.
+//
+// The toolkit talks to the DOM directly — widgets own their element. The single
+// seam to the host window is `WindowChrome` (mount root + title + key routing),
+// which the app fills from its cb-window; the toolkit never imports app chrome.
+
+import {
+  signal,
+  computed,
+  effect,
+  root,
+  onCleanup,
+  mapArray,
+  type ReadSignal,
+  type Signal,
+} from "./reactive.ts";
+import {
+  Virtualizer,
+  elementScroll,
+  observeElementRect,
+  observeElementOffset,
+} from "../../vendor/tanstack-virtual/tanstack-virtual.mjs";
+
+export { signal, computed, effect } from "./reactive.ts";
+export type { Signal, ReadSignal } from "./reactive.ts";
+
+type Dispose = () => void;
+
+// Host-provided tooltip wiring. The toolkit can't import the host's tooltip
+// module without coupling sdk/gui to the js/ tree, so the host registers one
+// at boot (gui-app.ts) and `Widget.tooltip(text)` routes through it.
+let tooltipProvider: ((el: HTMLElement, text: string) => void) | null = null;
+export function setTooltipProvider(fn: (el: HTMLElement, text: string) => void): void {
+  tooltipProvider = fn;
+}
+
+// Host-provided glyph painter (js/icon-glyph.js paintGlyph) — same seam shape
+// as tooltips. `spec` is whatever the host's glyph vocabulary accepts (a px-
+// class string, an app glyph spec from glyphForApp, …); the app treats it as
+// opaque data.
+let glyphProvider: ((el: HTMLElement, spec: unknown) => void) | null = null;
+export function setGlyphProvider(fn: (el: HTMLElement, spec: unknown) => void): void {
+  glyphProvider = fn;
+}
+
+// Typed token colors → CSS values. Theme-driven, so dark mode flips for free.
+export const accent = (a = 1): string => `rgb(var(--c-accent) / ${a})`;
+export const fg = (a = 1): string => `rgb(var(--c-fg) / ${a})`;
+export const warn = (a = 1): string => `rgb(var(--c-warn) / ${a})`;
+export const bgButton = (): string => "var(--bg-button)";
+export const bgInput = (): string => "var(--bg-input)";
+export const bgWindow = (): string => "var(--bg-window)";
+
+export interface KeyInfo {
+  readonly key: string;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly alt: boolean;
+  readonly shift: boolean;
+  /** True when a text-entry control has focus — so list/grid keyboard nav can
+   *  step aside while the user is typing (the host computes this; apps can't
+   *  read the DOM's activeElement). */
+  readonly inText: boolean;
+}
+
+// What a click handler receives — GPUI's ClickEvent analog. Carries the pointer
+// position and the clicked element's viewport bounds, so an app can anchor a
+// popup (menu/dialog) from the event instead of holding an element reference.
+export interface ClickInfo {
+  readonly x: number;
+  readonly y: number;
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+// The seam between the toolkit and the host window. The app builds one from its
+// cb-window: `root` is where the widget tree mounts (a shadow-root element),
+// `setTitle` retitles the window, `onKey` registers a window-level key handler.
+export interface WindowChrome {
+  readonly root: HTMLElement;
+  setTitle(title: string): void;
+  onKey(handler: (e: KeyInfo) => boolean | void): void;
+  /** Bring the window to front (the host's activateWindow) — call from
+   *  interactions that should also claim focus, e.g. clicking app content. */
+  activate(): void;
+}
+
+// No stylesheet. Pseudo-states (hover / press / focus / selected) are style
+// REFINEMENTS composed in JS — GPUI's model — not CSS rules. A widget keeps a
+// base style plus optional overlay layers; on the matching pointer/focus state
+// it re-merges base → groupHover → hover → press → selected → focus and writes
+// the result inline. This is why the toolkit ships zero global CSS.
+type StyleMap = Record<string, string>;
+
+// What a pseudo-state callback (.hover/.active/.selected/.focusStyle/.groupHover)
+// receives — GPUI's `|style| style.bg(...)`: the visual setters ONLY, so a
+// refinement can't accidentally add a child, wire a handler, or nest a state.
+// Chaining stays within the refinement (each setter returns a StyleRefinement).
+type StyleKey =
+  | "bg"
+  | "color"
+  | "border"
+  | "borderTop"
+  | "borderBottom"
+  | "rounded"
+  | "opacity"
+  | "weight"
+  | "size"
+  | "outline"
+  | "outlineOffset"
+  | "p"
+  | "padX"
+  | "padY"
+  | "w"
+  | "h"
+  | "cursor"
+  | "align"
+  | "font"
+  | "italic"
+  | "strike"
+  | "nowrap"
+  | "wrapAnywhere"
+  | "lineHeight";
+export type StyleRefinement = {
+  [K in StyleKey]: (...args: Parameters<Widget[K]>) => StyleRefinement;
+};
+
+export class Widget {
+  readonly el: HTMLElement;
+  protected disposers: Dispose[] = [];
+
+  // Style layers. `set()` writes to `_target` (the base, or an overlay while a
+  // .hover()/.active()/… callback is being captured). `_flush()` composes them.
+  private _base: StyleMap = {};
+  private _hover?: StyleMap;
+  private _press?: StyleMap;
+  private _selected?: StyleMap;
+  private _focus?: StyleMap;
+  private _focusWithin?: StyleMap;
+  private _groupHover?: StyleMap;
+  private _target: StyleMap | null = null;
+  private _managed = new Set<string>();
+  private _st = {
+    hover: false,
+    press: false,
+    selected: false,
+    focus: false,
+    focusWithin: false,
+    group: false,
+  };
+  private _wired = false;
+
+  constructor(tag: string) {
+    this.el = document.createElement(tag);
+    // Backref so a hover group can reach descendant widgets from their elements.
+    (this.el as unknown as { __tk: Widget }).__tk = this;
+  }
+
+  // Run `fn`'s style setters against an overlay layer instead of the base. `fn`
+  // sees a StyleRefinement (setters only) — same object, narrowed type.
+  private capture(layer: StyleMap, fn: (s: StyleRefinement) => void): void {
+    const prev = this._target;
+    this._target = layer;
+    fn(this as unknown as StyleRefinement);
+    this._target = prev;
+  }
+  // Compose the active layers (low → high priority) and apply inline.
+  private flush(): void {
+    const eff: StyleMap = { ...this._base };
+    if (this._st.group && this._groupHover) Object.assign(eff, this._groupHover);
+    if (this._st.hover && this._hover) Object.assign(eff, this._hover);
+    if (this._st.press && this._press) Object.assign(eff, this._press);
+    if (this._st.selected && this._selected) Object.assign(eff, this._selected);
+    if (this._st.focusWithin && this._focusWithin) Object.assign(eff, this._focusWithin);
+    if (this._st.focus && this._focus) Object.assign(eff, this._focus);
+    for (const k of this._managed) if (!(k in eff)) this.el.style.removeProperty(k);
+    for (const k in eff) {
+      this.el.style.setProperty(k, eff[k]);
+      this._managed.add(k);
+    }
+  }
+  private wirePointer(): void {
+    if (this._wired) return;
+    this._wired = true;
+    // Disabled controls get no hover/press feedback (matches CSS :hover
+    // semantics, where the :disabled rule outranks the wash).
+    const live = () => !this.el.matches(":disabled");
+    this.on("pointerenter", () => ((this._st.hover = live()), this.flush()));
+    this.on("pointerleave", () => ((this._st.hover = this._st.press = false), this.flush()));
+    this.on("pointerdown", () => ((this._st.press = live()), this.flush()));
+    this.on("pointerup", () => ((this._st.press = false), this.flush()));
+  }
+
+  // ── structure ──
+  text(s: string): this {
+    this.el.textContent = s;
+    return this;
+  }
+  child(w: Widget): this {
+    this.el.appendChild(w.el);
+    this.disposers.push(() => w.dispose());
+    return this;
+  }
+  children(ws: Widget[]): this {
+    for (const w of ws) this.child(w);
+    return this;
+  }
+  cls(name: string): this {
+    this.el.classList.add(name);
+    return this;
+  }
+
+  when(cond: boolean, fn: (w: this) => void): this {
+    if (cond) fn(this);
+    return this;
+  }
+  whenSome<T>(value: T | null | undefined, fn: (w: this, value: T) => void): this {
+    if (value != null) fn(this, value);
+    return this;
+  }
+
+  // ── GPUI-style styling → inline ──
+  protected set(prop: string, value: string): this {
+    (this._target ?? this._base)[prop] = value;
+    this.flush();
+    return this;
+  }
+  bg(v: string): this {
+    return this.set("background", v);
+  }
+  color(v: string): this {
+    return this.set("color", v);
+  }
+  border(v: string): this {
+    return this.set("border", `1px solid ${v}`);
+  }
+  borderNone(): this {
+    return this.set("border", "none");
+  }
+  borderTop(v: string): this {
+    return this.set("border-top", `1px solid ${v}`);
+  }
+  borderBottom(v: string): this {
+    return this.set("border-bottom", `1px solid ${v}`);
+  }
+  borderLeft(v: string, px = 1): this {
+    return this.set("border-left", `${px}px solid ${v}`);
+  }
+  rounded(px = 2): this {
+    return this.set("border-radius", `${px}px`);
+  }
+  p(px: number): this {
+    return this.set("padding", `${px}px`);
+  }
+  padX(px: number): this {
+    return this.set("padding-inline", `${px}px`);
+  }
+  padY(px: number): this {
+    return this.set("padding-block", `${px}px`);
+  }
+  padT(px: number): this {
+    return this.set("padding-top", `${px}px`);
+  }
+  padB(px: number): this {
+    return this.set("padding-bottom", `${px}px`);
+  }
+  padL(px: number): this {
+    return this.set("padding-left", `${px}px`);
+  }
+  padR(px: number): this {
+    return this.set("padding-right", `${px}px`);
+  }
+  gap(px: number): this {
+    return this.set("gap", `${px}px`);
+  }
+  w(px: number): this {
+    return this.set("width", `${px}px`);
+  }
+  size(px: number): this {
+    return this.set("font-size", `${px}px`);
+  }
+  weight(n: number): this {
+    return this.set("font-weight", `${n}`);
+  }
+  align(a: "left" | "right" | "center"): this {
+    return this.set("text-align", a);
+  }
+  font(family: string): this {
+    return this.set("font-family", family);
+  }
+  cursor(name: string): this {
+    return this.set("cursor", `var(--cursor-${name})`);
+  }
+  flexCol(): this {
+    this.set("display", "flex");
+    return this.set("flex-direction", "column");
+  }
+  cols(n: number): this {
+    this.set("display", "grid");
+    return this.set("grid-template-columns", `repeat(${n}, 1fr)`);
+  }
+  /** Grid with an explicit column track list (e.g. "160px 1fr"). */
+  gridCols(template: string): this {
+    this.set("display", "grid");
+    return this.set("grid-template-columns", template);
+  }
+  colSpan(n: number): this {
+    return this.set("grid-column", `span ${n}`);
+  }
+  boxBorder(): this {
+    return this.set("box-sizing", "border-box");
+  }
+  nowrap(): this {
+    this.set("white-space", "nowrap");
+    return this.set("overflow", "hidden");
+  }
+  /** Single-line with an ellipsis when clipped (nowrap + text-overflow). */
+  ellipsis(): this {
+    this.set("text-overflow", "ellipsis");
+    return this.nowrap();
+  }
+  flexRow(): this {
+    this.set("display", "flex");
+    return this.set("align-items", "center");
+  }
+  grow(n = 1): this {
+    return this.set("flex", `${n} 1 0`);
+  }
+  /** Opt out of flex sizing — keep the widget's own width/height in a flex row. */
+  flexNone(): this {
+    return this.set("flex", "none");
+  }
+  h(px: number | "auto"): this {
+    return this.set("height", px === "auto" ? "auto" : `${px}px`);
+  }
+  m(px: number): this {
+    return this.set("margin", `${px}px`);
+  }
+  mY(px: number): this {
+    return this.set("margin-block", `${px}px`);
+  }
+  mT(px: number): this {
+    return this.set("margin-top", `${px}px`);
+  }
+  mR(px: number): this {
+    return this.set("margin-right", `${px}px`);
+  }
+  minW(px: number): this {
+    return this.set("min-width", `${px}px`);
+  }
+  minH(px: number): this {
+    return this.set("min-height", `${px}px`);
+  }
+  maxH(px: number): this {
+    return this.set("max-height", `${px}px`);
+  }
+  upper(): this {
+    return this.set("text-transform", "uppercase");
+  }
+  letterSpacing(em: number): this {
+    return this.set("letter-spacing", `${em}em`);
+  }
+  items(v: "start" | "center" | "end" | "stretch"): this {
+    return this.set("align-items", v);
+  }
+  justify(v: "start" | "center" | "end" | "between"): this {
+    return this.set("justify-content", v === "between" ? "space-between" : v);
+  }
+  opacity(n: number): this {
+    return this.set("opacity", `${n}`);
+  }
+  scrollY(): this {
+    this.set("overflow-y", "auto");
+    return this.set("min-height", "0");
+  }
+  relative(): this {
+    return this.set("position", "relative");
+  }
+  absolute(): this {
+    return this.set("position", "absolute");
+  }
+  inset(px = 0): this {
+    return this.set("inset", `${px}px`);
+  }
+  fill(): this {
+    this.set("width", "100%");
+    return this.set("height", "100%");
+  }
+  strike(): this {
+    return this.set("text-decoration", "line-through");
+  }
+  italic(): this {
+    return this.set("font-style", "italic");
+  }
+  noPointer(): this {
+    return this.set("pointer-events", "none");
+  }
+  wrapAnywhere(): this {
+    return this.set("overflow-wrap", "anywhere");
+  }
+  lineHeight(n: number | "normal"): this {
+    return this.set("line-height", `${n}`);
+  }
+  /** CSS transition shorthand (e.g. "opacity 120ms ease"). */
+  transition(v: string): this {
+    return this.set("transition", v);
+  }
+  outline(v: string): this {
+    return this.set("outline", v);
+  }
+  outlineOffset(px: number): this {
+    return this.set("outline-offset", `${px}px`);
+  }
+  /** Monochrome-icon rendering: paint the element currentColor through an SVG
+   *  mask (theme-aware glyphs). Pass null to drop the mask reference so the
+   *  browser can evict the decoded bitmap (lazy dehydration). */
+  mask(url: string | null): this {
+    this.set("background-color", url ? "currentColor" : "transparent");
+    this.set("-webkit-mask", url ? `url(${encodeURI(url)}) center/contain no-repeat` : "none");
+    return this.set("mask", url ? `url(${encodeURI(url)}) center/contain no-repeat` : "none");
+  }
+  aspectRatio(n: number): this {
+    return this.set("aspect-ratio", `${n}`);
+  }
+  /** Layout/style containment — stops outer reflows from walking a huge
+   *  subtree (a 2000-tile grid would otherwise join every page layout pass). */
+  containLayout(): this {
+    return this.set("contain", "layout style");
+  }
+  /** Skip layout/paint for the element while off-screen, reserving w×h so the
+   *  scrollbar stays accurate (content-visibility + contain-intrinsic-size). */
+  contentVisibility(w: number, h: number): this {
+    this.set("content-visibility", "auto");
+    return this.set("contain-intrinsic-size", `${w}px ${h}px`);
+  }
+  /** Grid with as many fixed-width tracks per row as fit (auto-fill). */
+  colsAutoFill(px: number): this {
+    this.set("display", "grid");
+    return this.set("grid-template-columns", `repeat(auto-fill, ${px}px)`);
+  }
+  alignContent(v: "start" | "center" | "end"): this {
+    return this.set("align-content", v);
+  }
+  /** Scroll container on both axes (overflow: auto). */
+  scroll(): this {
+    this.set("overflow", "auto");
+    return this.set("min-height", "0");
+  }
+  /** Clip overflowing content (overflow: hidden) without touching wrapping. */
+  clip(): this {
+    return this.set("overflow", "hidden");
+  }
+  noSelect(): this {
+    this.set("-webkit-user-select", "none");
+    return this.set("user-select", "none");
+  }
+  wFull(): this {
+    return this.set("width", "100%");
+  }
+  borderCollapse(): this {
+    return this.set("border-collapse", "collapse");
+  }
+  resize(v: "vertical" | "horizontal" | "both" | "none"): this {
+    return this.set("resize", v);
+  }
+  tabularNums(): this {
+    return this.set("font-variant-numeric", "tabular-nums");
+  }
+  pixelated(): this {
+    return this.set("image-rendering", "pixelated");
+  }
+  /** Scroll the nearest scrollable ancestor just enough to show this widget. */
+  scrollIntoView(): this {
+    this.el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return this;
+  }
+  /** Scroll the i-th child into view — index-based, so list/grid keyboard nav
+   *  doesn't need to hold references to child widgets (they're owned by the
+   *  container; the model index is the address). */
+  scrollChildIntoView(i: number): this {
+    this.el.children[i]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return this;
+  }
+  /** Live grid column count — reads the RESOLVED tracks, so it stays correct
+   *  through window resizes/zoom (keyboard nav's ArrowUp/Down stride). 1 when
+   *  the widget isn't a grid. */
+  trackCount(): number {
+    const cols = getComputedStyle(this.el).gridTemplateColumns;
+    if (!cols || cols === "none") return 1;
+    return Math.max(1, cols.split(" ").filter(Boolean).length);
+  }
+
+  // ── events (auto-disposed) ──
+  on(event: string, handler: (e: Event) => void): this {
+    this.el.addEventListener(event, handler);
+    this.disposers.push(() => this.el.removeEventListener(event, handler));
+    return this;
+  }
+  onClick(fn: (e: ClickInfo) => void): this {
+    return this.on("click", (ev) => {
+      const me = ev as MouseEvent;
+      const r = this.el.getBoundingClientRect();
+      fn({
+        x: me.clientX,
+        y: me.clientY,
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+      });
+    });
+  }
+  /** Tie an external disposer (an effect, a subscription) to this widget's
+   *  lifecycle — run when the widget is disposed. */
+  own(d: Dispose): this {
+    this.disposers.push(d);
+    return this;
+  }
+
+  /** Set a DOM attribute (ARIA roles/labels, autocomplete, …). */
+  attr(name: string, value: string): this {
+    this.el.setAttribute(name, value);
+    return this;
+  }
+  /** Give the element a stable identity — GPUI's stateful-element `.id()`.
+   *  Recorded as `data-id` (queryable, no CSS-escaping traps for labels like
+   *  "=" or "%"). In GPUI an id also persists interaction state across
+   *  re-renders; here the tree is retained so it's an identity/anchor hook. */
+  id(name: string): this {
+    this.el.setAttribute("data-id", name);
+    return this;
+  }
+  /** Attach a hover tooltip via the host-registered provider (see
+   *  `setTooltipProvider`). No-op until a provider is registered, so the
+   *  toolkit stays decoupled from any host tooltip implementation. */
+  tooltip(text: string): this {
+    tooltipProvider?.(this.el, text);
+    return this;
+  }
+  // ── pseudo-state style refinements (GPUI model — JS-composed, no CSS) ──
+  /** Style applied while the pointer is over the widget. */
+  hover(fn: (s: StyleRefinement) => void): this {
+    this._hover ??= {};
+    this.capture(this._hover, fn);
+    this.wirePointer();
+    return this;
+  }
+  /** Style applied while the widget is pressed (pointer down). */
+  active(fn: (s: StyleRefinement) => void): this {
+    this._press ??= {};
+    this.capture(this._press, fn);
+    this.wirePointer();
+    return this;
+  }
+  /** Mark this widget a hover group: while it's hovered, every descendant that
+   *  declared `.groupHover()` gets that refinement — GPUI's group()/group_hover.
+   *  Lets an app express "reveal on row hover" with no shared signal. */
+  group(): this {
+    const set = (on: boolean) => {
+      for (const el of this.el.querySelectorAll<HTMLElement>("[data-tk-group-hover]")) {
+        const w = (el as unknown as { __tk?: Widget }).__tk;
+        if (w) ((w._st.group = on), w.flush());
+      }
+    };
+    this.on("pointerenter", () => set(true));
+    this.on("pointerleave", () => set(false));
+    return this;
+  }
+  /** Style applied while this widget's nearest `.group()` ancestor is hovered. */
+  groupHover(fn: (s: StyleRefinement) => void): this {
+    this._groupHover ??= {};
+    this.capture(this._groupHover, fn);
+    this.el.setAttribute("data-tk-group-hover", "");
+    return this;
+  }
+  /** A faint affordance that brightens with context: rests at 0.35 opacity,
+   *  0.6 while its `.group()` ancestor (a list row) is hovered, 1 on its own
+   *  hover. The standard treatment for per-row secondary actions. */
+  reveal(): this {
+    return this.opacity(0.35)
+      .groupHover((s) => s.opacity(0.6))
+      .hover((s) => s.opacity(1));
+  }
+  /** Highest-priority style, toggled by a signal (a selected/pending state).
+   *  Beats hover/press — a selected item stays selected-styled while hovered. */
+  selected(src: ReadSignal<boolean>, fn: (s: StyleRefinement) => void): this {
+    this._selected ??= {};
+    this.capture(this._selected, fn);
+    this.disposers.push(
+      effect(() => {
+        this._st.selected = src.get();
+        this.flush();
+      }),
+    );
+    return this;
+  }
+  /** Style applied while any descendant (or the widget itself) has focus —
+   *  CSS :focus-within. The composite-field pattern: a bordered container
+   *  showing the focus ring for the bare inputs inside it. */
+  focusWithin(fn: (s: StyleRefinement) => void): this {
+    this._focusWithin ??= {};
+    this.capture(this._focusWithin, fn);
+    this.on("focusin", () => ((this._st.focusWithin = true), this.flush()));
+    this.on("focusout", () => {
+      // focusout fires before the next element gains focus; only clear when
+      // focus actually left this subtree.
+      queueMicrotask(() => {
+        this._st.focusWithin = this.el.contains(
+          (this.el.getRootNode() as unknown as { activeElement: Element | null }).activeElement,
+        );
+        this.flush();
+      });
+    });
+    return this;
+  }
+  /** Style applied while the widget has focus. `visible: true` restricts it to
+   *  `:focus-visible` (keyboard nav — the accessibility ring); default is any
+   *  focus (e.g. an input border on click or tab). */
+  focusStyle(fn: (s: StyleRefinement) => void, opts: { visible?: boolean } = {}): this {
+    this._focus ??= {};
+    this.capture(this._focus, fn);
+    const on = () => {
+      this._st.focus = !opts.visible || this.el.matches(":focus-visible");
+      this.flush();
+    };
+    this.on("focus", on);
+    this.on("blur", () => ((this._st.focus = false), this.flush()));
+    return this;
+  }
+
+  // ── reactivity (Solid model: fine-grained, retained) ──
+  bindText(src: ReadSignal<string>): this {
+    this.disposers.push(
+      effect(() => {
+        this.el.textContent = src.get();
+      }),
+    );
+    return this;
+  }
+  bindClass(name: string, src: ReadSignal<boolean>): this {
+    this.disposers.push(
+      effect(() => {
+        this.el.classList.toggle(name, src.get());
+      }),
+    );
+    return this;
+  }
+  /** Reactively drive one inline style property (e.g. a bespoke highlight the
+   *  shared pseudo-state classes don't cover). */
+  bindStyle(prop: string, src: ReadSignal<string>): this {
+    this.disposers.push(
+      effect(() => {
+        this.set(prop, src.get());
+      }),
+    );
+    return this;
+  }
+  /** Show/hide reactively (toggles `display: none`, restoring the base display).
+   *  Routes through the layer so a later state flush can't clobber it. */
+  bindVisible(src: ReadSignal<boolean>): this {
+    const shown = this._base["display"] ?? "";
+    this.disposers.push(
+      effect(() => {
+        this.set("display", src.get() ? shown : "none");
+      }),
+    );
+    return this;
+  }
+
+  dispose(): void {
+    for (const d of this.disposers) d();
+    this.disposers = [];
+    this.el.remove();
+  }
+}
+
+export class Window extends Widget {
+  constructor(private chrome: WindowChrome) {
+    super("div");
+    // Every app root wants these; override per app if a window truly differs.
+    this.flexCol().boxBorder();
+    chrome.root.appendChild(this.el);
+  }
+  title(t: string): this {
+    this.chrome.setTitle(t);
+    return this;
+  }
+  onKey(handler: (e: KeyInfo) => boolean | void): this {
+    this.chrome.onKey(handler);
+    return this;
+  }
+}
+
+// A plain container (`<div>`) — layout via the fluent methods (flexRow/flexCol/…).
+export class Box extends Widget {
+  constructor() {
+    super("div");
+  }
+}
+
+export class Label extends Widget {
+  constructor() {
+    super("div");
+  }
+}
+
+export class Grid extends Widget {
+  constructor() {
+    super("div");
+  }
+}
+
+// An external hyperlink (new tab, noopener). Inherits the surrounding text
+// color by default so a link inside running text (a statusbar line) doesn't
+// jump out in accent — pass `accented: true` for the browser-y look.
+export class Link extends Widget {
+  constructor(href: string, text: string, opts: { accented?: boolean } = {}) {
+    super("a");
+    const a = this.el as HTMLAnchorElement;
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.textContent = text;
+    if (!opts.accented) this.color("inherit");
+  }
+}
+
+// An image. `src(null)` detaches the resource (removeAttribute — the
+// conventional way to let the browser evict the decoded bitmap) for lazy
+// grids; contain + pixelated by default (chunky pixel art scales crisply).
+export class Img extends Widget {
+  constructor() {
+    super("img");
+    (this.el as HTMLImageElement).alt = "";
+    (this.el as HTMLImageElement).loading = "lazy";
+    this.fill().pixelated();
+    this.set("object-fit", "contain");
+  }
+  src(url: string | null): this {
+    if (url == null) this.el.removeAttribute("src");
+    else (this.el as HTMLImageElement).src = url;
+    return this;
+  }
+}
+
+export class Button extends Widget {
+  constructor(label?: string) {
+    super("button");
+    // Built-in look + pseudo-state refinements (no CSS — composed in JS):
+    // base face, keyboard focus ring, and the STANDARD hover/press wash
+    // (accent .1 / .18 — the feedback calc's plain keys established). A
+    // button with its own state colors overrides `.hover()`/`.active()`
+    // (calc's operator/equals keys); a chromeless one uses GhostButton.
+    this.font("inherit")
+      .bg(bgButton())
+      .color(fg(0.9))
+      .border(accent(0.4))
+      .rounded(2)
+      .padX(12)
+      .padY(8)
+      .cursor("pointer")
+      .hover((b) => b.bg(accent(0.1)))
+      .active((b) => b.bg(accent(0.18)))
+      .focusStyle((b) => b.outline(`2px solid ${accent()}`).outlineOffset(-2), { visible: true });
+    if (label != null) this.text(label);
+  }
+  disabled(on = true): this {
+    (this.el as HTMLButtonElement).disabled = on;
+    return this;
+  }
+  bindDisabled(src: ReadSignal<boolean>): this {
+    return this.own(
+      effect(() => {
+        (this.el as HTMLButtonElement).disabled = src.get();
+      }),
+    );
+  }
+}
+
+// A chromeless button — transparent face and border, no hover wash. The shape
+// for inline icon affordances (a row's toggle/delete/due chip): pair with
+// `.reveal()` or a color change for feedback. Padding is the caller's business;
+// these are usually tightly-fitted glyph buttons.
+export class GhostButton extends Button {
+  constructor(label?: string) {
+    super(label);
+    this.bg("transparent")
+      .border("transparent")
+      .hover((b) => b.bg("transparent"))
+      .active((b) => b.bg("transparent"));
+  }
+}
+
+// A segmented control (filter tabs): one strip of flat buttons, exactly one
+// selected, driven by a Signal — the OS-standard look (centered, hairline
+// bottom border, selected segment washed in accent). Clicking a segment sets
+// the signal; the selected style tracks it reactively.
+export class Segmented<T> extends Box {
+  constructor(options: ReadonlyArray<{ value: T; label: string }>, current: Signal<T>) {
+    super();
+    this.flexRow()
+      .justify("center")
+      .borderBottom(accent(0.25))
+      .children(
+        options.map(({ value, label }) =>
+          new Button(label)
+            .bg("transparent")
+            .border("transparent")
+            .rounded(0)
+            .padX(14)
+            .padY(5)
+            .selected(
+              computed(() => current.get() === value),
+              (b) => b.bg(accent(0.45)),
+            )
+            .onClick(() => current.set(value)),
+        ),
+      );
+  }
+}
+
+// A left-rail category nav, wrapping the OS's self-contained <cb-sidebar>
+// chrome (sections with headers, items with optional count badges) and
+// adapting its event contract to a Signal: clicking an item sets the signal;
+// setting the signal programmatically updates the active row silently.
+// The host (gui-app) registers the cb-sidebar custom elements.
+export interface SidebarGroup {
+  readonly header?: string;
+  readonly items: ReadonlyArray<{ id: string; label: string; count?: number }>;
+}
+export class Sidebar extends Widget {
+  constructor(groups: ReadonlyArray<SidebarGroup>, current: Signal<string>) {
+    super("cb-sidebar");
+    for (const group of groups) {
+      const section = new Widget("cb-sidebar-section");
+      if (group.header) section.attr("header", group.header);
+      for (const item of group.items) {
+        const it = new Widget("cb-sidebar-item").attr("value", item.id);
+        it.child(new Label().text(item.label));
+        if (item.count != null) {
+          it.child(new Label().text(String(item.count)).opacity(0.55).tabularNums().size(11));
+        }
+        section.child(it);
+      }
+      this.child(section);
+    }
+    this.on("sidebar-change", (e) => {
+      const value = (e as CustomEvent<{ value: string }>).detail?.value;
+      if (value != null) current.set(value);
+    });
+    this.own(
+      effect(() => {
+        (this.el as HTMLElement & { value: string }).value = current.get();
+      }),
+    );
+  }
+}
+
+// The OS-standard window footer — the EXACT <cb-statusbar> recipe from
+// css/cb-window.css (26px min-height, 4px 10px padding, hairline accent-.3
+// top border, accent-.06 tint, dim fg-.5 14px text, never wraps). Put
+// counts/actions inside; add `.cls("cb-selectable")` on a Label child if its
+// text should be copyable. Keep this in sync with cb-window.css — an earlier
+// version drifted (tasks' bespoke values) and no longer matched real
+// cb-statusbar elements sitting in neighboring windows.
+export class StatusBar extends Box {
+  constructor() {
+    super();
+    this.flexRow()
+      .minH(26)
+      .padY(4)
+      .padX(10)
+      .borderTop(accent(0.3))
+      .bg(accent(0.06))
+      .size(14)
+      .color(fg(0.5))
+      .nowrap()
+      .boxBorder();
+  }
+}
+
+// Centered dim italic placeholder — the toolkit's <cb-empty>. Overlay style:
+// absolutely fills a `position:relative` parent (a list wrap) and ignores the
+// pointer, so rows beneath stay clickable. Drive with bindText/bindVisible.
+export class EmptyState extends Label {
+  constructor() {
+    super();
+    this.absolute()
+      .inset(0)
+      .flexCol()
+      .items("center")
+      .justify("center")
+      .p(20)
+      .align("center")
+      .color(fg(0.5))
+      .italic()
+      .noPointer();
+  }
+}
+
+// A px-icon glyph (`<span class="px-icon px-NAME">`). icons.css is auto-adopted
+// into every cb-window shadow root, so the glyph resolves without the app
+// importing it.
+export class Icon extends Widget {
+  constructor(name: string) {
+    super("span");
+    this.el.classList.add("px-icon", `px-${name}`);
+  }
+  name(n: string): this {
+    for (const c of [...this.el.classList]) {
+      if (c.startsWith("px-") && c !== "px-icon") this.el.classList.remove(c);
+    }
+    this.el.classList.add(`px-${n}`);
+    return this;
+  }
+  bindName(src: ReadSignal<string>): this {
+    return this.own(effect(() => this.name(src.get())));
+  }
+}
+
+// A host-painted icon glyph (paintGlyph specs — richer than the px-class-only
+// Icon): the app passes the spec opaquely; the registered provider draws it.
+export class Glyph extends Widget {
+  constructor(spec: unknown) {
+    super("span");
+    glyphProvider?.(this.el, spec);
+  }
+}
+
+// A checkbox (<input type=checkbox> — styled by the adopted base sheet).
+// Inside a clickable row, add `.on("click", (e) => e.stopPropagation())` so
+// toggling doesn't double as a row click.
+export class Checkbox extends Widget {
+  constructor() {
+    super("input");
+    (this.el as HTMLInputElement).type = "checkbox";
+    this.cursor("pointer");
+  }
+  checked(on: boolean): this {
+    (this.el as HTMLInputElement).checked = on;
+    return this;
+  }
+  isChecked(): boolean {
+    return (this.el as HTMLInputElement).checked;
+  }
+  bindChecked(src: ReadSignal<boolean>): this {
+    return this.own(
+      effect(() => {
+        (this.el as HTMLInputElement).checked = src.get();
+      }),
+    );
+  }
+  onChange(fn: (checked: boolean) => void): this {
+    return this.on("change", () => fn((this.el as HTMLInputElement).checked));
+  }
+}
+
+// A radio button (<input type=radio> — styled by the adopted base sheet).
+// The display-only usage (an XP dialog's "always checked" option row) pairs
+// `.disabled(true)` with `.checked(...)`.
+export class Radio extends Widget {
+  constructor() {
+    super("input");
+    (this.el as HTMLInputElement).type = "radio";
+  }
+  checked(on: boolean): this {
+    (this.el as HTMLInputElement).checked = on;
+    return this;
+  }
+  disabled(on = true): this {
+    (this.el as HTMLInputElement).disabled = on;
+    return this;
+  }
+}
+
+// A tab strip, wrapping the OS's <cb-tabs>/<cb-tab> chrome and adapting its
+// event contract to a Signal: clicking a tab sets the signal; setting the
+// signal programmatically updates the active tab silently. The host (gui-app)
+// registers the custom elements.
+export class Tabs extends Widget {
+  constructor(options: ReadonlyArray<SelectOption>, current: Signal<string>) {
+    super("cb-tabs");
+    for (const { value, label } of options) {
+      this.child(new Widget("cb-tab").attr("value", value).text(label));
+    }
+    this.on("tab-change", (e) => {
+      const value = (e as CustomEvent<{ value: string }>).detail?.value;
+      if (value != null) current.set(value);
+    });
+    this.own(
+      effect(() => {
+        (this.el as HTMLElement & { value: string }).value = current.get();
+      }),
+    );
+  }
+}
+
+// A multi-line text field. Ships only the near-universal box defaults (full
+// width, border-box); face/behavior styling is the caller's (the adopted base
+// sheet already gives it the OS control look).
+export class TextArea extends Widget {
+  constructor() {
+    super("textarea");
+    this.wFull().boxBorder();
+  }
+  private get field(): HTMLTextAreaElement {
+    return this.el as HTMLTextAreaElement;
+  }
+  rows(n: number): this {
+    this.field.rows = n;
+    return this;
+  }
+  placeholder(s: string): this {
+    this.field.placeholder = s;
+    return this;
+  }
+  spellcheck(on: boolean): this {
+    this.field.spellcheck = on;
+    return this;
+  }
+  value(s: string): this {
+    this.field.value = s;
+    return this;
+  }
+  getValue(): string {
+    return this.field.value;
+  }
+  onInput(fn: (value: string) => void): this {
+    return this.on("input", () => fn(this.field.value));
+  }
+}
+
+// A dropdown, wrapping the OS's <cb-select> (renders as a styled button whose
+// popup goes through openMenu, matching system chrome). Value is a string;
+// `change` carries detail.value.
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+export class Select extends Widget {
+  constructor(options: ReadonlyArray<SelectOption>) {
+    super("cb-select");
+    (this.el as HTMLElement & { options: ReadonlyArray<SelectOption> }).options = options;
+  }
+  value(v: string): this {
+    (this.el as HTMLElement & { value: string }).value = v;
+    return this;
+  }
+  bindValue(src: ReadSignal<string>): this {
+    return this.own(
+      effect(() => {
+        (this.el as HTMLElement & { value: string }).value = src.get();
+      }),
+    );
+  }
+  onChange(fn: (value: string) => void): this {
+    return this.on("change", (e) => {
+      const detail = (e as CustomEvent<{ value?: string }>).detail;
+      fn(detail?.value ?? (this.el as HTMLElement & { value: string }).value);
+    });
+  }
+}
+
+export class Input extends Widget {
+  /** `bare: true` skips the default single-field chrome — for composite
+   *  fields (an IP octet group) where the CONTAINER is the visual text box
+   *  and each inner input is a chromeless cell. */
+  constructor(opts: { bare?: boolean } = {}) {
+    super("input");
+    this.field.type = "text";
+    if (opts.bare) return;
+    this.grow()
+      .minW(0)
+      .h(26)
+      .boxBorder()
+      .padX(8)
+      .bg("var(--bg-input)")
+      .color(fg())
+      .border(accent(0.4))
+      .size(16)
+      .focusStyle((i) => i.outline("none").border(accent(0.8)));
+  }
+  private get field(): HTMLInputElement {
+    return this.el as HTMLInputElement;
+  }
+  placeholder(s: string): this {
+    this.field.placeholder = s;
+    return this;
+  }
+  value(s: string): this {
+    this.field.value = s;
+    return this;
+  }
+  getValue(): string {
+    return this.field.value;
+  }
+  clear(): this {
+    this.field.value = "";
+    return this;
+  }
+  maxLen(n: number): this {
+    this.field.maxLength = n;
+    return this;
+  }
+  onInput(fn: (value: string) => void): this {
+    return this.on("input", () => fn(this.field.value));
+  }
+  onEnter(fn: (value: string) => void): this {
+    return this.on("keydown", (e) => {
+      if ((e as KeyboardEvent).key === "Enter") {
+        e.preventDefault();
+        fn(this.field.value);
+      }
+    });
+  }
+  onEscape(fn: () => void): this {
+    return this.on("keydown", (e) => {
+      if ((e as KeyboardEvent).key === "Escape") {
+        e.preventDefault();
+        fn();
+      }
+    });
+  }
+  onBlur(fn: (value: string) => void): this {
+    return this.on("blur", () => fn(this.field.value));
+  }
+  /** Raw key hook for editing behaviors the semantic hooks don't cover
+   *  (auto-advance on "."). Receives the key string and a preventDefault. */
+  onKey(fn: (key: string, preventDefault: () => void) => void): this {
+    return this.on("keydown", (e) => {
+      const ke = e as Event & { key: string };
+      fn(ke.key, () => e.preventDefault());
+    });
+  }
+  focus(): this {
+    this.field.focus();
+    return this;
+  }
+  /** Focus and select the whole value (the "rename this" affordance). */
+  selectAll(): this {
+    this.field.focus();
+    this.field.select();
+    return this;
+  }
+  /** Focus + caret-to-end on the next microtask (after the element mounts). */
+  autofocus(): this {
+    queueMicrotask(() => {
+      this.field.focus();
+      const v = this.field.value;
+      this.field.setSelectionRange(v.length, v.length);
+    });
+    return this;
+  }
+}
+
+// A 2D drawing surface — GPUI's `canvas()` element (a paint closure, not a
+// retained child tree). The imperative-handle problem is solved WITHOUT leaking
+// the DOM into app code: the toolkit owns the <canvas> element and immediately
+// `transferControlToOffscreen()`s it, so the context the app draws with is a
+// real OffscreenCanvasRenderingContext2D — a WebWorker-lib type, legal under
+// the app no-DOM gate (tsconfig.nodom.json compiles against es2022+webworker).
+//
+// Sizing: the widget's CSS box is the source of truth (size it with the normal
+// fluent methods — .w()/.h()/.grow()/.fill()). A ResizeObserver mirrors the CSS
+// size into the offscreen bitmap at devicePixelRatio and pre-scales the
+// transform, so paint callbacks draw in CSS pixels and stay crisp on HiDPI.
+//
+// Two callback styles, composable:
+//   .paint(fn)   — reactive: runs now and re-runs whenever a signal it reads
+//                  changes (and on resize). GPUI's canvas paint closure.
+//   .onFrame(fn) — a rAF loop (dt seconds) for continuous animation; starts
+//                  when the widget connects, stops on dispose.
+// The ctx handed to callbacks is stable for the widget's lifetime, so an app
+// that truly wants a held reference can capture it from the first paint.
+export interface CanvasSize {
+  readonly w: number;
+  readonly h: number;
+}
+export class Canvas extends Widget {
+  #off: OffscreenCanvas;
+  #ctx: OffscreenCanvasRenderingContext2D;
+  #size = signal<CanvasSize>({ w: 0, h: 0 });
+
+  constructor() {
+    super("canvas");
+    // Kill the inline-element baseline gap; ride the style layer so a later
+    // state flush can't clobber it.
+    this.set("display", "block");
+    this.#off = (this.el as HTMLCanvasElement).transferControlToOffscreen();
+    const ctx = this.#off.getContext("2d");
+    if (!ctx) throw new Error("Canvas: 2d context unavailable");
+    this.#ctx = ctx;
+    const ro = new ResizeObserver(() => this.#measure());
+    ro.observe(this.el);
+    this.disposers.push(() => ro.disconnect());
+  }
+
+  #measure(): void {
+    const dpr = globalThis.devicePixelRatio || 1;
+    const w = this.el.clientWidth;
+    const h = this.el.clientHeight;
+    if (!w || !h) return;
+    this.#off.width = Math.round(w * dpr);
+    this.#off.height = Math.round(h * dpr);
+    this.#size.set({ w, h });
+  }
+
+  /** Reactive paint: runs once the widget has a size, and again whenever a
+   *  signal read inside `fn` changes — or the widget resizes. Draw in CSS
+   *  pixels; the dpr transform is pre-applied. */
+  paint(fn: (ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void): this {
+    return this.own(
+      effect(() => {
+        const size = this.#size.get();
+        if (!size.w) return;
+        const dpr = globalThis.devicePixelRatio || 1;
+        this.#ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        fn(this.#ctx, size);
+      }),
+    );
+  }
+
+  /** Animation loop: `fn(dt, ctx, size)` per frame (dt in seconds) while the
+   *  widget lives; cancelled on dispose. Skips frames until sized. */
+  onFrame(
+    fn: (dt: number, ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void,
+  ): this {
+    let raf = 0;
+    let last = performance.now();
+    const loop = (t: number) => {
+      const dt = Math.min((t - last) / 1000, 0.1);
+      last = t;
+      const size = this.#size.get();
+      if (size.w) {
+        const dpr = globalThis.devicePixelRatio || 1;
+        this.#ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        fn(dt, this.#ctx, size);
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    this.disposers.push(() => cancelAnimationFrame(raf));
+    return this;
+  }
+}
+
+// A reactive list backed by Solid's mapArray — GPUI's keyed list, retained.
+// Each item kept by REFERENCE across updates keeps its rendered Widget (and
+// thus its live DOM: hover, focus, caret, scroll); only new items render, only
+// removed items dispose. The model must return stable object references for the
+// same logical item (re-sort/re-filter the same objects, don't recreate them) —
+// which is the norm for a store-backed list. For huge lists use `virtualList`.
+export function each<T, W extends Widget = Box>(
+  items: ReadSignal<T[]>,
+  render: (item: T) => Widget,
+  host?: W,
+): W {
+  const box = host ?? (new Box() as Widget as W);
+  box.own(
+    root((dispose) => {
+      // Retained per-item scope: onCleanup disposes that row's Widget when its
+      // item leaves the list (or the whole list tears down).
+      const rows = mapArray(
+        () => items.get(),
+        (item) => {
+          const w = render(item);
+          onCleanup(() => w.dispose());
+          return w;
+        },
+      );
+      // Re-assert child order on every change. appendChild MOVES an existing
+      // node (cheap, state-preserving) and inserts new ones in list order;
+      // removed rows already detached themselves via their onCleanup/dispose.
+      effect(() => {
+        for (const w of rows()) box.el.appendChild(w.el);
+      });
+      return dispose;
+    }),
+  );
+  return box;
+}
+
+// A virtualized reactive list — GPUI's `uniform_list`, on @tanstack/virtual-core.
+// Only the visible index window is rendered (fixed row height), so a huge list
+// stays a few dozen DOM nodes. Returns the scroll container; `items` drives the
+// count, and scrolling re-derives the window. `scrollToIndex` jumps to a row.
+export function virtualList<T>(
+  items: ReadSignal<T[]>,
+  opts: { estimateSize: number; overscan?: number },
+  render: (item: T, index: number) => Widget,
+): Box & { scrollToIndex(i: number): void } {
+  const scroll = new Box().scrollY().relative();
+  const spacer = new Box().relative();
+  spacer.el.style.width = "100%";
+  scroll.child(spacer);
+
+  let data: T[] = [];
+  let rows: Widget[] = [];
+  let virt: Virtualizer | null = null;
+  let cleanup: Dispose | null = null;
+  const clearRows = () => {
+    for (const w of rows) w.dispose();
+    rows = [];
+  };
+  const paint = () => {
+    if (!virt) return;
+    spacer.el.style.height = `${virt.getTotalSize()}px`;
+    clearRows();
+    for (const vi of virt.getVirtualItems()) {
+      const w = render(data[vi.index], vi.index);
+      Object.assign(w.el.style, {
+        position: "absolute",
+        top: "0",
+        left: "0",
+        right: "0",
+        transform: `translateY(${vi.start}px)`,
+      });
+      spacer.el.appendChild(w.el);
+      rows.push(w);
+    }
+  };
+  const rebuild = () => {
+    cleanup?.();
+    clearRows();
+    virt = new Virtualizer({
+      count: data.length,
+      getScrollElement: () => scroll.el,
+      estimateSize: () => opts.estimateSize,
+      scrollToFn: elementScroll,
+      observeElementRect,
+      observeElementOffset,
+      overscan: opts.overscan ?? 8,
+      onChange: paint,
+    });
+    cleanup = virt._didMount();
+    virt._willUpdate();
+    paint();
+  };
+  scroll.own(
+    effect(() => {
+      data = items.get();
+      rebuild();
+    }),
+  );
+  scroll.own(() => {
+    cleanup?.();
+    clearRows();
+  });
+  return Object.assign(scroll, {
+    scrollToIndex: (i: number) => virt?.scrollToIndex(i, { align: "start" }),
+  });
+}
+
+// Lazy resource loading for big scrollable collections: ONE IntersectionObserver
+// (per hydrator, not per tile) tells each observed widget when it enters/leaves
+// the viewport (+margin), so tiles fetch their image/mask on demand and release
+// it when scrolled away — the browser's image cache stays bounded to roughly
+// "visible + buffer" instead of accumulating everything the user scrolled past.
+// A widget is auto-unobserved when it disposes; the whole hydrator dies with
+// `scrollRoot`.
+export interface ViewportHydrator {
+  observe(w: Widget, onShow: () => void, onHide: () => void): void;
+}
+export function viewportHydrator(scrollRoot: Widget, marginPx = 200): ViewportHydrator {
+  const handlers = new Map<Element, { onShow: () => void; onHide: () => void }>();
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const h = handlers.get(entry.target);
+        if (!h) continue;
+        if (entry.isIntersecting) h.onShow();
+        else h.onHide();
+      }
+    },
+    { root: scrollRoot.el, rootMargin: `${marginPx}px 0px` },
+  );
+  scrollRoot.own(() => {
+    io.disconnect();
+    handlers.clear();
+  });
+  return {
+    observe(w, onShow, onHide) {
+      handlers.set(w.el, { onShow, onHide });
+      io.observe(w.el);
+      w.own(() => {
+        io.unobserve(w.el);
+        handlers.delete(w.el);
+      });
+    },
+  };
+}
+
+// A reactive single-child slot: re-runs `render` (and swaps the child) whenever
+// a signal it reads changes — the localized analog of GPUI re-rendering one
+// element. Use for a per-item conditional (editor↔label) so toggling it touches
+// only that slot, not the whole list.
+export function bindWidget(render: () => Widget): Box {
+  const box = new Box();
+  let current: Widget | null = null;
+  box.own(
+    effect(() => {
+      current?.dispose();
+      current = render();
+      box.el.appendChild(current.el);
+    }),
+  );
+  box.own(() => current?.dispose());
+  return box;
+}

@@ -37,6 +37,17 @@ const fail = (code, message) => {
   throw new DispatchError(code, message);
 };
 
+// Format a Zod parse error into a one-line BAD_ARGS message. Duck-typed on the
+// `.issues` shape so we don't import zod here (the scripting module owns it).
+function formatZodIssues(error) {
+  const issues = error?.issues || [];
+  return (
+    issues
+      .map((i) => (i.path?.length ? `${i.path.join(".")}: ${i.message}` : i.message))
+      .join("; ") || "invalid arguments"
+  );
+}
+
 function entryOrThrow(registry, id) {
   const entry = registry.APPS[id];
   if (!entry) fail("UNKNOWN_APP", `no app "${id}"`);
@@ -144,6 +155,19 @@ export function createAppDispatcher({
   async function gate(id, verb) {
     if (!checkPermission) return;
     await checkPermission(id, verb, registry.APPS[id]?.label || id);
+  }
+
+  // Verb handlers may live in a module the manifest points at via
+  // `scripting: () => import("./scripting.ts")` — loaded lazily on the first
+  // tell and cached, so a verb's implementation stays out of the create()
+  // instance. Intent methods that double as verbs (Mail.openCompose) keep
+  // resolving off the instance via the fallback in intentCall.
+  const scriptingModules = new Map();
+  function loadScripting(id) {
+    const thunk = registry.APPS[id]?.scripting;
+    if (!thunk) return Promise.resolve(null);
+    if (!scriptingModules.has(id)) scriptingModules.set(id, Promise.resolve(thunk()));
+    return scriptingModules.get(id);
   }
   // ── Registry queries ───────────────────────────────────────────────
   function listApps() {
@@ -396,25 +420,30 @@ export function createAppDispatcher({
     // the app module so a denied script doesn't even boot the target.
     await gate(id, verb);
     const mod = await registry.loadAppModule(id);
+    const handlers = await loadScripting(id);
+    const pick = (name) => (typeof handlers?.[name] === "function" ? handlers[name] : mod[name]);
     const decl = dictionary?.getVerbDecl ? dictionary.getVerbDecl(registry.APPS, id, verb) : null;
-    let fn;
+    const jsMethod = decl?.jsMethod || verb;
+    const fn = pick(jsMethod);
+    if (typeof fn !== "function") {
+      fail(
+        decl ? "VERB_NOT_IMPLEMENTED" : "UNKNOWN_VERB",
+        decl
+          ? `${id}'s manifest declares "${verb}" but neither its scripting module nor instance exports ${jsMethod}()`
+          : `${id} doesn't respond to "${verb}"`,
+      );
+    }
+    // Validate args: a Zod schema on the scripting module (`schemas.<verb>`)
+    // wins; else the manifest's verb declaration. Duck-typed so the dispatcher
+    // never imports zod (the scripting module owns it, lazily).
+    const schema = handlers?.schemas?.[verb];
     let validatedArgs = args;
-    if (decl) {
-      const jsMethod = decl.jsMethod || verb;
-      fn = mod[jsMethod];
-      if (typeof fn !== "function") {
-        fail(
-          "VERB_NOT_IMPLEMENTED",
-          `${id}'s manifest declares "${verb}" but instance doesn't export ${jsMethod}()`,
-        );
-      }
+    if (schema && typeof schema.safeParse === "function") {
+      const r = schema.safeParse(args ?? {});
+      if (!r.success) fail("BAD_ARGS", `${id}.${verb}: ${formatZodIssues(r.error)}`);
+      validatedArgs = r.data;
+    } else if (decl) {
       validatedArgs = dictionary.validateArgs(decl, args, `${id}.${verb}`);
-    } else {
-      // Back-compat path — preserves PR A behaviour.
-      fn = mod[verb];
-      if (typeof fn !== "function") {
-        fail("UNKNOWN_VERB", `${id} doesn't respond to "${verb}"`);
-      }
     }
     const result = await fn(validatedArgs);
     return serialize(result);

@@ -1,10 +1,16 @@
-// scripts/e2e/atlas-vintage-shot.mjs — render a vintage TIGER edition disc.
-// node scripts/e2e/atlas-vintage-shot.mjs http://localhost:8127 <iso-fixture> <out.png>
+// scripts/e2e/atlas-vintage-shot.mjs — render a vintage TIGER edition disc
+// through the real edition-menu flow (streaming PMTiles fixture).
+// node scripts/e2e/atlas-vintage-shot.mjs http://localhost:8127 <iso-fixture> <out.png> <edition-id>
 import { chromium } from "playwright";
 
 const BASE = process.argv[2] || "http://localhost:8127";
 const FIX = process.argv[3] || "/test-fixtures/atlas-1992-ct.iso";
 const OUT = process.argv[4] || "/tmp/atlas-shots/atlas-1992.png";
+const EDITION = process.argv[5] || "atlas-1992";
+// Mirrors EDITIONS in js/apps/atlas/data-source.js + registry isoName/volumeName.
+const LABELS = { "atlas-1992": "1992 Edition", "atlas-2000": "2000 Edition", "atlas-2006": "2006 Edition" };
+const LABEL = LABELS[EDITION];
+if (!LABEL) throw new Error(`unknown edition id: ${EDITION}`);
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 900, height: 640 } });
@@ -26,25 +32,31 @@ const canvas = page.locator('cb-window[app="atlas"] .atlas-canvas');
 await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(900);
 
-const info = await page.evaluate(async ({ base, fix }) => {
+// Pre-install the fixture under the edition's real package identity so the
+// menu's entry mounts it offline (the channel fetch fails fast via the shim).
+const info = await page.evaluate(async ({ base, fix, edition, label }) => {
   const { installCore } = await import("/js/packages/install.js");
   const { verifyBytes, sha256Hex } = await import("/js/packages/verify.js");
   const vfs = await import("/js/vfs/index.js");
   const { mountIso, ejectIso } = await import("/js/vfs/iso-mount.js");
   const buf = new Uint8Array(await (await fetch(base + fix)).arrayBuffer());
   const entry = {
-    pkgId: "atlas-data", title: "Atlas Data", isoName: "atlas-data.iso",
-    url: base + fix, bytes: buf.length, sha256: await sha256Hex(buf), version: 1, volumeName: "Atlas Data",
+    pkgId: edition, title: `Atlas USA ${label.split(" ")[0]}`, isoName: `${edition}.iso`,
+    url: base + fix, bytes: buf.length, sha256: await sha256Hex(buf), version: 1,
+    volumeName: `Atlas Data ${label.split(" ")[0]}`,
   };
   const mkdirp = async (d) => { const ps = d.split("/").filter(Boolean); let c = ""; for (const x of ps) { c += "/" + x; if (!(await vfs.stat(c))) await vfs.mkdir(c); } };
   const ui = { begin: () => ({ signal: new AbortController().signal }), progress() {}, async fail() { return "cancel"; }, async confirmUpdate() { return "update"; }, async finish() {} };
   const mp = await installCore(entry, { stat: vfs.stat, mkdirp, write: vfs.write, mountIso, verify: verifyBytes, ui });
   ejectIso(mp);
   return { mp };
-}, { base: BASE, fix: FIX });
+}, { base: BASE, fix: FIX, edition: EDITION, label: LABEL });
 
+// Pick the edition from the toolbar menu — selectEdition emits "<label> loaded.".
 await win.locator(".atlas-detail").click();
-await page.locator('cb-window[app="atlas"] .atlas-msg').filter({ hasText: "Detailed map installed" }).waitFor({ timeout: 20000 });
+await page.locator(".cb-context-menu").waitFor({ state: "visible", timeout: 5000 });
+await page.locator(".cb-context-menu").getByText(LABEL).click();
+await page.locator('cb-window[app="atlas"] .atlas-msg').filter({ hasText: `${LABEL} loaded` }).waitFor({ timeout: 20000 });
 await page.waitForTimeout(500);
 await win.screenshot({ path: OUT });
 console.log("mounted:", info.mp, "| out:", OUT, "| errors:", errors.length, errors.slice(0, 2));

@@ -6,7 +6,7 @@ export const manifest = {
   description: "To-do list with due dates and reminders.",
   keywords: ["todo", "to-do", "tasks", "reminders", "checklist", "list", "chores", "errands"],
   help: "js/apps/tasks/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. Store-backed:
   // verbs work whether or not the window is open.

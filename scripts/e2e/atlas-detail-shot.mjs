@@ -66,12 +66,18 @@ const installed = await page.evaluate(async (base) => {
   return { mountPath };
 }, BASE);
 
-// 3. Click the toolbar's detail button — the genuine user flow: ensureDetail()
-//    installs/mounts the disc and reloads the detailed dataset.
+// 3. Pick "Detailed" from the edition menu — the genuine user flow: the
+//    toolbar button opens the edition shelf (body-mounted .cb-context-menu);
+//    selecting an edition mounts the installed disc and reloads the dataset
+//    (js/apps/atlas/index.js selectEdition → "<label> loaded.").
 await win.locator(".atlas-detail").click();
-await page.locator('cb-window[app="atlas"] .atlas-msg').filter({ hasText: "Detailed map installed" }).waitFor({ timeout: 20000 });
+await page.locator(".cb-context-menu").waitFor({ state: "visible", timeout: 5000 });
+await page.locator(".cb-context-menu").getByText("Detailed — Natural Earth").click();
+await page.locator('cb-window[app="atlas"] .atlas-msg').filter({ hasText: "Detailed loaded" }).waitFor({ timeout: 20000 });
 await page.waitForTimeout(400);
-const isDetailed = await page.evaluate(() => import("/js/apps/atlas/data-source.js").then((m) => m.detailInstalled()));
+const isDetailed = await page.evaluate(() =>
+  import("/js/apps/atlas/data-source.js").then((m) => m.editionInstalled("atlas-data")),
+);
 await win.screenshot({ path: `${OUT}/atlas-detailed.png` });
 
 // 4. Zoomed-in detail (Northeast corridor) to show the denser road network.

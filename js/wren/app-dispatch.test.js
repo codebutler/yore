@@ -304,6 +304,78 @@ test("tell calls the named method on the app's instance", async () => {
   expect(result).toBe("draft-123");
 });
 
+test("tell resolves a verb from the manifest's scripting module, loaded once", async () => {
+  const calls = [];
+  const handlers = {
+    press: (args) => {
+      calls.push(args);
+      return "pressed";
+    },
+  };
+  let loaded = 0;
+  const { dispatch } = makeFixture({
+    apps: {
+      calc: {
+        label: "Calc",
+        kind: "app",
+        scripting: () => {
+          loaded++;
+          return Promise.resolve(handlers);
+        },
+      },
+    },
+    instances: { calc: {} }, // lifecycle-only instance, no press()
+  });
+  expect(await dispatch.tell("calc", "press", { key: "2" })).toBe("pressed");
+  await dispatch.tell("calc", "press", { key: "3" });
+  expect(calls).toEqual([{ key: "2" }, { key: "3" }]);
+  expect(loaded).toBe(1); // lazily loaded once, then cached
+});
+
+test("tell validates args against the scripting module's Zod schema", async () => {
+  // Duck-typed schema (a real zod schema exposes the same safeParse shape).
+  const pressSchema = {
+    safeParse: (a) =>
+      a && typeof a.key === "string" && a.key.length > 0
+        ? { success: true, data: { key: a.key } }
+        : {
+            success: false,
+            error: { issues: [{ path: ["key"], message: "expected a non-empty string" }] },
+          },
+  };
+  let received = null;
+  const { dispatch } = makeFixture({
+    apps: {
+      calc: {
+        label: "Calc",
+        kind: "app",
+        scripting: () =>
+          Promise.resolve({ schemas: { press: pressSchema }, press: (a) => (received = a) }),
+      },
+    },
+    instances: { calc: {} },
+  });
+  await dispatch.tell("calc", "press", { key: "2", extra: "dropped" });
+  expect(received).toEqual({ key: "2" }); // handler gets the PARSED args
+  await expect(dispatch.tell("calc", "press", { key: "" })).rejects.toMatchObject({
+    code: "BAD_ARGS",
+  });
+});
+
+test("tell falls back to the instance when the scripting module lacks the verb", async () => {
+  const { dispatch } = makeFixture({
+    apps: {
+      mail: {
+        label: "Mail",
+        kind: "app",
+        scripting: () => Promise.resolve({ somethingElse() {} }),
+      },
+    },
+    instances: { mail: { openCompose: (args) => `to:${args?.to}` } },
+  });
+  expect(await dispatch.tell("mail", "openCompose", { to: "bob" })).toBe("to:bob");
+});
+
 test("tell with unknown verb throws UNKNOWN_VERB", async () => {
   const { dispatch } = makeFixture({
     apps: { mail: { label: "Mail", kind: "app" } },

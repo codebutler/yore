@@ -19,7 +19,7 @@
 
 import { buildIso } from "../js/vfs/iso-builder.js";
 import { sha256Hex } from "../js/packages/verify.js";
-import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // Each entry is a section dir holding the section's image files (flat): the
@@ -30,19 +30,34 @@ import { fileURLToPath } from "node:url";
 // numbers), so its figures degrade to caption-only rather than ship wrong plates.
 const SECTIONS = ["encyclopedia"];
 const dataDir = fileURLToPath(new URL("../data/omnia-images/", import.meta.url));
+const corpusDir = fileURLToPath(new URL("../data/omnia/", import.meta.url));
 
+// Pack EXACTLY the images the articles reference — the section's _images.json
+// manifest is that list. A file present on disk but absent from the manifest
+// (leftover from an earlier bulk category fetch) is NOT shipped; a referenced
+// file missing from disk is reported. So the disc is precisely the article set.
 const files = {};
 let count = 0;
+let missing = 0;
 for (const section of SECTIONS) {
   const dir = `${dataDir}${section}`;
-  if (!existsSync(dir)) continue;
-  const names = readdirSync(dir)
-    .filter((n) => !n.startsWith("_") && !n.startsWith("."))
-    .sort();
+  const manifestPath = `${corpusDir}${section}/_images.json`;
+  if (!existsSync(manifestPath)) {
+    console.error(`no manifest for section "${section}" at ${manifestPath}`);
+    process.exit(1);
+  }
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const names = [...new Set(manifest.map((e) => e.name))].sort();
   for (const name of names) {
-    files[`/${section}/${name}`] = new Uint8Array(readFileSync(`${dir}/${name}`));
+    const path = `${dir}/${name}`;
+    if (!existsSync(path)) {
+      missing++;
+      continue;
+    }
+    files[`/${section}/${name}`] = new Uint8Array(readFileSync(path));
     count++;
   }
+  console.log(`${section}: ${count} plates packed, ${missing} referenced-but-absent`);
 }
 
 if (count === 0) {

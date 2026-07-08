@@ -11,6 +11,12 @@
 //   System APIs  — every shared module in the js/ tree, grouped by directory
 //                  from the committed sdk-index.json; each page is generated
 //                  from the module's own source at view time (api-doc.js).
+//
+// The data model — the SDK index loader, the Contents outline build, markdown
+// page resolution, and the back/forward navigation history — lives in
+// store.ts (pure, headless-importable); this file is UI only: widget
+// construction, signal wiring, and the render calls that consume store
+// results — see .claude/rules/gui-apps.md "Views are UI-only" (issue #438 W4).
 
 import {
   Window,
@@ -27,146 +33,30 @@ import {
   bindWidget,
   accent,
   fg,
-  type TreeNode,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { APPS as APPS_RAW, loadAppModule } from "../../app-registry.js";
+import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
+import { linkifyInlineCode } from "./api-doc.js";
+import { wireFrameLinks, setFrameContent } from "./frame-links.js";
+import {
+  TITLE,
+  ICON_PAGE,
+  createHelpIndex,
+  loadMarkdown,
+  buildOutline,
+  outlineToTreeNodes,
+  ancestors,
+  breadcrumb,
+  createHelpHistory,
+  type AppsMap,
+  type Outline,
+} from "./store.ts";
 
 // The registry's inferred literal type has no string index — the help pages
 // look apps up dynamically by id.
-const APPS = APPS_RAW as Record<
-  string,
-  { label?: string; help?: string; verbs?: object; category?: string; kind?: string }
->;
-import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
-import {
-  appsWithHelp,
-  appIndexMarkdown,
-  scriptingRefMarkdown,
-  welcomeMarkdown,
-} from "./content.js";
-import { linkifyInlineCode, moduleApiMarkdown, systemApiIndexMarkdown } from "./api-doc.js";
-import { wireFrameLinks, setFrameContent } from "./frame-links.js";
-
-const TITLE = "Help";
-
-// Tree icons — the MSDN book metaphor: open book for an expanded section,
-// closed book for a collapsed one, a page for each topic.
-const ICON_OPEN = "px-book";
-const ICON_CLOSED = "px-notebook";
-const ICON_PAGE = "px-file-text";
-
-// Common verbs that aren't useful as unique cross-reference targets.
-const LINK_STOPWORDS = new Set([
-  "show",
-  "hide",
-  "create",
-  "start",
-  "stop",
-  "open",
-  "close",
-  "load",
-  "save",
-  "update",
-  "remove",
-  "render",
-  "reset",
-  "init",
-  "mount",
-]);
-
-// Curated developer docs surfaced from the repo's markdown. Paths are
-// relative (previews/Pages serve from a subpath — no leading slash).
-const DEV_DOCS = [
-  { value: "doc:README.md", title: "Overview (README)" },
-  { value: "doc:docs/cross-app-scripting.md", title: "Cross-App Scripting" },
-  { value: "doc:docs/pager-scripting.md", title: "Pager Bot Scripting" },
-  { value: "doc:docs/terminal.md", title: "Terminal Protocol" },
-  { value: "doc:docs/linux.md", title: "Linux Runtime" },
-  { value: "doc:docs/dosbox-fs.md", title: "DOSBox Filesystem" },
-];
-
-// App categories mirror the Start menu's /Apps folders (see CATEGORY_PATHS
-// in app-registry.js). Ordered for display; `game`/`game-beta` are handled
-// specially so Beta nests under Games like /Apps/Games/Beta.
-const APP_CATEGORY_LABELS: Record<string, string> = {
-  app: "Accessories",
-  internet: "Internet",
-  media: "Media",
-  studio: "Studio",
-  desk: "Desk",
-  personal: "Personal",
-  tool: "Tools",
-  system: "System",
-  setting: "Settings",
-  game: "Games",
-  "game-beta": "Beta",
-};
-const APP_CATEGORY_ORDER = [
-  "app",
-  "internet",
-  "media",
-  "studio",
-  "desk",
-  "personal",
-  "tool",
-  "system",
-  "setting",
-];
-
-interface OutlineNode {
-  id: string;
-  label: string;
-  leafIcon?: string;
-  children?: OutlineNode[];
-}
-interface AppEntry {
-  id: string;
-  label?: string;
-  category?: string;
-  kind?: string;
-}
-
-// Build the Applications subtree grouped by category, matching the Start
-// menu's folder organization.
-function appsByCategoryTree(): OutlineNode[] {
-  const byCat = new Map<string, AppEntry[]>();
-  for (const a of appsWithHelp(APPS) as AppEntry[]) {
-    const cat = a.category || a.kind || "app";
-    if (!byCat.has(cat)) byCat.set(cat, []);
-    byCat.get(cat)!.push(a);
-  }
-  const leafNodes = (list: AppEntry[]): OutlineNode[] =>
-    [...list]
-      .sort((x, y) => (x.label || x.id).localeCompare(y.label || y.id))
-      .map((a) => ({ id: "app:" + a.id, label: a.label || a.id }));
-  const catLabel = (cat: string) =>
-    APP_CATEGORY_LABELS[cat] || cat.charAt(0).toUpperCase() + cat.slice(1);
-
-  const out: OutlineNode[] = [];
-  const seen = new Set(["game", "game-beta"]);
-  const ordered = [...APP_CATEGORY_ORDER, ...[...byCat.keys()].filter((c) => !seen.has(c))];
-  for (const cat of ordered) {
-    if (seen.has(cat)) continue;
-    seen.add(cat);
-    const list = byCat.get(cat);
-    if (list?.length) {
-      out.push({ id: "grp:appcat:" + cat, label: catLabel(cat), children: leafNodes(list) });
-    }
-  }
-  // Games, with the Beta toys nested underneath (mirrors /Apps/Games/Beta).
-  const games = byCat.get("game");
-  const beta = byCat.get("game-beta");
-  if (games?.length || beta?.length) {
-    const children = games ? leafNodes(games) : [];
-    if (beta?.length) {
-      children.push({ id: "grp:appcat:game-beta", label: "Beta", children: leafNodes(beta) });
-    }
-    out.push({ id: "grp:appcat:game", label: "Games", children });
-  }
-  return out;
-}
+const APPS = APPS_RAW as AppsMap;
 
 export interface HelpView {
   /** Deep-link into a topic (null → welcome, or keep the current page). */
@@ -174,217 +64,20 @@ export interface HelpView {
   dispose(): void;
 }
 
-interface SdkModule {
-  path: string;
-  title: string;
-  blurb?: string;
-  exports?: string[];
-}
-interface SdkGroup {
-  id: string;
-  label: string;
-  modules: SdkModule[];
-}
-
 function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): Promise<void> } {
-  // Loaded once from the committed SDK catalog. Derived lookups are rebuilt
-  // alongside it.
-  let sdkIndex: { groups: SdkGroup[] } | null = null;
-  const sysapiTitle = new Map<string, string>();
-  const sysapiGroupOf = new Map<string, SdkGroup>();
-  const linkMap = new Map<string, string>(); // token → help value (cross-links)
+  const helpIndex = createHelpIndex();
+  const helpHistory = createHelpHistory();
 
-  let outline: OutlineNode[] = [];
-  const labelOf = new Map<string, string>();
-  const parentOf = new Map<string, string>();
-  let leaves: OutlineNode[] = [];
+  let outline: Outline = { nodes: [], labelOf: new Map(), parentOf: new Map(), leaves: [] };
 
   const expanded = new Set<string>(["grp:apps", "grp:dev", "grp:sysapi"]);
-  const back: string[] = [];
-  const forward: string[] = [];
-  let current: string | null = null;
 
-  const currentSig = signal<string | null>(null); // mirrors `current` for bindings
+  const currentSig = signal<string | null>(null); // mirrors helpHistory.current() for bindings
   const canBack = signal(false);
   const canForward = signal(false);
   const locatorText = signal("");
   const pane = signal("contents");
   const outlineTick = signal(0);
-
-  async function fetchText(path: string): Promise<string> {
-    const res = await fetch(path);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.text();
-  }
-
-  async function ensureIndex(): Promise<void> {
-    if (sdkIndex) return;
-    try {
-      sdkIndex = await (await fetch("js/apps/help/sdk-index.json")).json();
-    } catch {
-      sdkIndex = { groups: [] };
-    }
-    const nameCount = new Map<string, number>();
-    for (const group of sdkIndex!.groups) {
-      for (const mod of group.modules) {
-        sysapiTitle.set(mod.path, mod.title);
-        sysapiGroupOf.set(mod.path, group);
-        for (const name of mod.exports || []) nameCount.set(name, (nameCount.get(name) || 0) + 1);
-      }
-    }
-    for (const group of sdkIndex!.groups) {
-      for (const mod of group.modules) {
-        const value = "sysapi:" + mod.path;
-        const base = mod.path.slice(mod.path.lastIndexOf("/") + 1);
-        linkMap.set(base, value); // foo.js
-        linkMap.set(mod.path, value); // js/foo.js
-        for (const name of mod.exports || []) {
-          // Only unambiguous, API-shaped names become links.
-          if (nameCount.get(name) === 1 && name.length >= 4 && !LINK_STOPWORDS.has(name)) {
-            linkMap.set(name, value);
-          }
-        }
-      }
-    }
-  }
-
-  // Cross-references for a System API page: a few sibling modules in the same
-  // directory group, plus the scripting guide — the MSDN "See also" web.
-  function sysapiSeeAlso(path: string) {
-    const group = sysapiGroupOf.get(path);
-    const refs: { title: string; value: string }[] = (group?.modules || [])
-      .filter((m) => m.path !== path)
-      .slice(0, 8)
-      .map((m) => ({ title: m.title, value: "sysapi:" + m.path }));
-    refs.push({ title: "Cross-App Scripting", value: "doc:docs/cross-app-scripting.md" });
-    return refs;
-  }
-
-  function seeAlsoFooter(refs: { title: string; value: string }[]): string {
-    if (!refs.length) return "";
-    return (
-      "\n\n## See also\n\n" + refs.map((r) => `- [${r.title}](help://${r.value})`).join("\n") + "\n"
-    );
-  }
-
-  function sysapiCatalog() {
-    return (sdkIndex?.groups || []).map((g) => ({
-      group: g.label,
-      items: g.modules.map((m) => ({
-        title: m.title,
-        value: "sysapi:" + m.path,
-        blurb: m.blurb,
-      })),
-    }));
-  }
-
-  // value → Promise<markdown string>
-  async function loadMarkdown(value: string): Promise<string> {
-    if (value === "welcome") return welcomeMarkdown(appsWithHelp(APPS).length);
-    if (value === "app-index") {
-      return (
-        appIndexMarkdown(APPS) +
-        seeAlsoFooter([
-          { title: "Scripting Reference", value: "scripting-ref" },
-          { title: "System APIs", value: "system-apis" },
-        ])
-      );
-    }
-    if (value === "scripting-ref") {
-      return (
-        scriptingRefMarkdown(APPS) +
-        seeAlsoFooter([
-          { title: "Cross-App Scripting", value: "doc:docs/cross-app-scripting.md" },
-          { title: "Application Index", value: "app-index" },
-        ])
-      );
-    }
-    if (value === "system-apis") return systemApiIndexMarkdown(sysapiCatalog());
-    if (value.startsWith("app:")) {
-      const id = value.slice(4);
-      const help = APPS[id]?.help;
-      if (!help) return `# ${APPS[id]?.label || id}\n\nNo help available for this app yet.`;
-      const refs = [{ title: "Application Index", value: "app-index" }];
-      if (APPS[id]?.verbs) refs.unshift({ title: "Scripting Reference", value: "scripting-ref" });
-      return (await fetchText(help)) + seeAlsoFooter(refs);
-    }
-    if (value.startsWith("doc:")) return fetchText(value.slice(4));
-    if (value.startsWith("sysapi:")) {
-      const path = value.slice("sysapi:".length);
-      const source = await fetchText(path);
-      return moduleApiMarkdown({
-        title: sysapiTitle.get(path) || path,
-        path,
-        source,
-        // api-doc.js's JSDoc default (`seeAlso = []`) infers never[] — cast.
-        seeAlso: sysapiSeeAlso(path) as never,
-      });
-    }
-    return `# Not found\n\nNo help topic named \`${value}\`.`;
-  }
-
-  // The Contents outline. Branch nodes (with `children`) are non-navigable —
-  // clicking expands them; only leaves load a page.
-  function buildOutline(): void {
-    outline = [
-      { id: "welcome", label: "Welcome", leafIcon: "px-home" },
-      { id: "grp:apps", label: "Applications", children: appsByCategoryTree() },
-      {
-        id: "grp:dev",
-        label: "Developer Reference",
-        children: [
-          { id: "app-index", label: "Application Index" },
-          { id: "scripting-ref", label: "Scripting Reference" },
-          {
-            id: "grp:guides",
-            label: "Guides",
-            children: DEV_DOCS.map((d) => ({ id: d.value, label: d.title })),
-          },
-        ],
-      },
-      {
-        id: "grp:sysapi",
-        label: "System APIs",
-        children: [
-          { id: "system-apis", label: "Overview" },
-          ...(sdkIndex?.groups || []).map((g) => ({
-            id: "grp:sysapi:" + g.id,
-            label: g.label,
-            children: g.modules.map((m) => ({ id: "sysapi:" + m.path, label: m.title })),
-          })),
-        ],
-      },
-    ];
-
-    labelOf.clear();
-    parentOf.clear();
-    leaves = [];
-    (function walk(nodes: OutlineNode[], parent: string | null) {
-      for (const n of nodes) {
-        labelOf.set(n.id, n.label);
-        if (parent) parentOf.set(n.id, parent);
-        if (Array.isArray(n.children)) walk(n.children, n.id);
-        else leaves.push(n);
-      }
-    })(outline, null);
-    outlineTick.set(outlineTick.get() + 1);
-  }
-
-  // Build cb-tree nodes from the outline, choosing the book/page glyph from
-  // the current expanded state so collapsed sections show a closed book.
-  function toNodes(nodes: OutlineNode[]): TreeNode[] {
-    return nodes.map((n) => {
-      if (Array.isArray(n.children)) {
-        return {
-          id: n.id,
-          label: n.label,
-          icon: expanded.has(n.id) ? ICON_OPEN : ICON_CLOSED,
-          children: toNodes(n.children),
-        };
-      }
-      return { id: n.id, label: n.label, icon: n.leafIcon || ICON_PAGE };
-    });
-  }
 
   const tree = new Tree()
     .padY(4)
@@ -398,25 +91,9 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     });
 
   function renderTree(): void {
-    tree.nodes(toNodes(outline)).expanded(expanded);
-    if (current != null) tree.value(current);
-  }
-
-  function ancestors(value: string): string[] {
-    const chain: string[] = [];
-    let p = parentOf.get(value);
-    while (p) {
-      chain.push(p);
-      p = parentOf.get(p);
-    }
-    return chain;
-  }
-
-  function breadcrumb(value: string): string {
-    return [...ancestors(value).reverse(), value]
-      .map((id) => labelOf.get(id))
-      .filter(Boolean)
-      .join(" › ");
+    tree.nodes(outlineToTreeNodes(outline.nodes, expanded)).expanded(expanded);
+    const cur = helpHistory.current();
+    if (cur != null) tree.value(cur);
   }
 
   const frame = new Widget("iframe")
@@ -441,60 +118,55 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
   async function renderContent(value: string): Promise<void> {
     let md: string;
     try {
-      md = await loadMarkdown(value);
+      md = await loadMarkdown(value, APPS, helpIndex);
     } catch (err) {
       md = `# Couldn't load this page\n\n\`\`\`\n${String(err)}\n\`\`\``;
     }
     // Stale-guard: a faster click may have moved on while we awaited.
-    if (current !== value) return;
-    setFrameContent(frameEl as never, wrapMarkdownHtml(mdToHtml(linkifyInlineCode(md, linkMap))));
+    if (helpHistory.current() !== value) return;
+    setFrameContent(
+      frameEl as never,
+      wrapMarkdownHtml(mdToHtml(linkifyInlineCode(md, helpIndex.linkMap()))),
+    );
   }
 
   // Reflect the active topic in the tree, the Index list, the window title,
   // and the locator.
   function syncSelection(value: string): void {
-    for (const id of ancestors(value)) expanded.add(id);
+    for (const id of ancestors(outline.parentOf, value)) expanded.add(id);
     renderTree();
     currentSig.set(value);
-    const label = labelOf.get(value);
+    const label = outline.labelOf.get(value);
     cx.chrome.setTitle(label && value !== "welcome" ? `Help — ${label}` : TITLE);
-    locatorText.set(breadcrumb(value));
+    locatorText.set(breadcrumb(outline.labelOf, outline.parentOf, value));
   }
 
   // Central navigation. `push` records history (off for back/forward replay).
   function select(value: string, push = true): void {
-    if (value === current) return;
-    if (push && current != null) {
-      back.push(current);
-      forward.length = 0;
-    }
-    current = value;
-    syncSelection(value);
-    updateNav();
-    void renderContent(value);
-  }
-
-  function replay(value: string): void {
-    current = value;
+    if (!helpHistory.push(value, push)) return;
     syncSelection(value);
     updateNav();
     void renderContent(value);
   }
 
   function updateNav(): void {
-    canBack.set(back.length > 0);
-    canForward.set(forward.length > 0);
+    canBack.set(helpHistory.canBack());
+    canForward.set(helpHistory.canForward());
   }
 
   cx.action("back", () => {
-    if (!back.length) return;
-    forward.push(current!);
-    replay(back.pop()!);
+    const next = helpHistory.goBack();
+    if (next == null) return;
+    syncSelection(next);
+    updateNav();
+    void renderContent(next);
   });
   cx.action("forward", () => {
-    if (!forward.length) return;
-    back.push(current!);
-    replay(forward.pop()!);
+    const next = helpHistory.goForward();
+    if (next == null) return;
+    syncSelection(next);
+    updateNav();
+    void renderContent(next);
   });
   cx.action("home", () => select("welcome"));
 
@@ -527,7 +199,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
   const indexList = bindWidget(() => {
     outlineTick.get();
     const col = new Box().flexCol().padY(4);
-    for (const leaf of [...leaves].sort((a, b) => a.label.localeCompare(b.label))) {
+    for (const leaf of [...outline.leaves].sort((a, b) => a.label.localeCompare(b.label))) {
       const row = new Box()
         .flexRow()
         .items("center")
@@ -588,10 +260,11 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     );
 
   async function navigate(value: string | null): Promise<void> {
-    await ensureIndex();
-    buildOutline();
+    await helpIndex.ensureLoaded();
+    outline = buildOutline(APPS, helpIndex);
+    outlineTick.set(outlineTick.get() + 1);
     renderTree();
-    select(value || current || "welcome");
+    select(value || helpHistory.current() || "welcome");
   }
 
   return { root, navigate };

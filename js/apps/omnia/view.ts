@@ -4,11 +4,14 @@
 // Three-pane layout: a sections sidebar (Encyclopedia, Dictionary, …), a
 // results list filtered by the search box, and a reading pane. Section
 // logic (index/search/loadEntry over the disc volumes) lives in sections.ts
-// (pure); the reading pane's content DOM — article innerHTML, figure
-// hydration, click/dblclick delegation, the definition popover — lives in
-// reader-host.js (the DOM boundary). The article/splash/popover styling is
-// content-driven (rendered corpus HTML), so it rides a rootCss micro-sheet
-// rather than fluent methods.
+// (pure); the surrounding data model — Home/section/entry navigation
+// history, the Article of the Day picker, list status/hint formatting, and
+// the Home splash HTML — lives in store.ts (also pure; see .claude/rules/
+// gui-apps.md "Views are UI-only", issue #438 W4). The reading pane's
+// content DOM — article innerHTML, figure hydration, click/dblclick
+// delegation, the definition popover — lives in reader-host.js (the DOM
+// boundary). The article/splash/popover styling is content-driven (rendered
+// corpus HTML), so it rides a rootCss micro-sheet rather than fluent methods.
 
 import {
   Window,
@@ -28,34 +31,28 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { now } from "../../time.js";
 import {
   LETTERS,
   buildSections,
   corpusBase,
   corpusInstalled,
-  escapeHtml,
   type Entry,
   type Section,
 } from "./sections.ts";
 import { CancelError } from "../../packages/install.js";
 import { createReaderHost } from "./reader-host.js";
-
-// Faint engraving-style backdrop for the Contents splash — a ringed planet
-// and a few line flourishes, à la the Encarta woodcut collage. Stroke-only
-// so it inherits the foreground token (adapts to light/dark) at low opacity.
-const SPLASH_ART = `
-  <svg class="omnia-splash-art" viewBox="0 0 400 400" aria-hidden="true" fill="none"
-       stroke="currentColor" stroke-width="2">
-    <circle cx="150" cy="220" r="92"/>
-    <ellipse cx="150" cy="220" rx="150" ry="34" transform="rotate(-20 150 220)"/>
-    <circle cx="150" cy="220" r="60" stroke-dasharray="3 7"/>
-    <path d="M120 150 q30 -40 60 0"/>
-    <path d="M40 330 h220" stroke-dasharray="2 10"/>
-    <circle cx="300" cy="90" r="5"/>
-    <circle cx="340" cy="150" r="3"/>
-    <circle cx="70" cy="110" r="3"/>
-  </svg>`;
+import {
+  createOmniaHistory,
+  pickOfTheDay,
+  sectionSupportsFullText,
+  FULL_TEXT_UNAVAILABLE_HINT,
+  searchingFullTextStatus,
+  fullTextFallbackStatus,
+  listStatus,
+  listHint,
+  homeSplashHtml,
+  type HistoryView,
+} from "./store.ts";
 
 // Content-driven styling the fluent methods can't express: the main grid's
 // is-home / mobile states, :disabled nav buttons, and everything inside the
@@ -300,11 +297,6 @@ const OMNIA_CSS = `
   grid-template-rows: auto auto 1fr;
 }`;
 
-type HistoryView =
-  | { type: "home" }
-  | { type: "section"; key: string }
-  | { type: "entry"; sectionKey: string; entry: Entry };
-
 export interface OmniaView {
   /** Post-show hook: install the corpus disc and refresh Home once mounted. */
   onShown(): void;
@@ -335,10 +327,9 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   let listToken = 0; // guards async (full-text) list renders
 
   // Browser-style navigation history. User actions record a view;
-  // Back/Forward replay one without re-recording (guarded by `restoring`).
-  const history: HistoryView[] = [];
-  let hIndex = -1;
-  let restoring = false;
+  // Back/Forward replay one without re-recording (guarded internally by
+  // omniaHistory while a go() replay is in flight).
+  const omniaHistory = createOmniaHistory();
 
   // ── Search box ──────────────────────────────────────────────────────
   const searchInput = new Input({ bare: true })
@@ -602,20 +593,16 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
 
   // ── List rendering ──────────────────────────────────────────────────
 
-  function supportsFullText(): boolean {
-    return active === encyclopedia;
-  }
-
   async function renderList(): Promise<void> {
     const q = query.get().trim();
     scopeSel.set(searchMode.get());
     selectedLetter.set(q ? null : activeLetter.get());
-    const fullText = !!q && supportsFullText() && searchMode.get() === "fulltext";
+    const fullText = !!q && sectionSupportsFullText(active) && searchMode.get() === "fulltext";
     const token = ++listToken;
 
     let results: Entry[];
     if (fullText) {
-      status.set(`Searching full text for “${q}”…`);
+      status.set(searchingFullTextStatus(q));
       const r = await active.searchFull!(q);
       if (token !== listToken) return; // superseded by a newer keystroke
       if (r === null) {
@@ -625,9 +612,9 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
         scopeSel.set("titles");
         results = active.search(q);
         hintShown.set(results.length === 0);
-        hintText.set("Full-text index isn’t on this disc — searching titles.");
+        hintText.set(FULL_TEXT_UNAVAILABLE_HINT);
         items.set(results);
-        status.set(`${results.length.toLocaleString()} title matches for “${q}”`);
+        status.set(fullTextFallbackStatus(results.length, q));
         return;
       }
       results = r;
@@ -637,20 +624,17 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     if (token !== listToken) return;
 
     items.set(results);
-    hintShown.set(results.length === 0);
-    hintText.set(
-      q ? (fullText ? `No articles mention “${q}”.` : `No results for “${q}”.`) : active.hint,
-    );
+    const hint = listHint({ results, query: q, fullText, sectionHint: active.hint });
+    hintShown.set(hint.shown);
+    hintText.set(hint.text);
     status.set(
-      results.length
-        ? fullText
-          ? `${results.length.toLocaleString()} article${
-              results.length === 1 ? "" : "s"
-            } mention “${q}”`
-          : `${results.length.toLocaleString()} ${q ? "result" : "article"}${
-              results.length === 1 ? "" : "s"
-            }${q ? ` for “${q}”` : ` under ${activeLetter.get()}`}`
-        : `${active.label}: ready`,
+      listStatus({
+        results,
+        query: q,
+        fullText,
+        letter: activeLetter.get(),
+        sectionLabel: active.label,
+      }),
     );
   }
 
@@ -678,19 +662,12 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
 
   // ── Navigation history ──────────────────────────────────────────────
   function recordView(view: HistoryView): void {
-    if (restoring) return;
-    // Collapse consecutive duplicates (e.g. Home → Home).
-    const top = history[hIndex];
-    if (top && top.type === view.type && top.type === "home") return;
-    history.length = hIndex + 1; // drop any forward entries
-    history.push(view);
-    hIndex = history.length - 1;
-    updateNavButtons();
+    if (omniaHistory.record(view)) updateNavButtons();
   }
 
   function updateNavButtons(): void {
-    canBack.set(hIndex > 0);
-    canForward.set(hIndex < history.length - 1);
+    canBack.set(omniaHistory.canBack());
+    canForward.set(omniaHistory.canForward());
   }
 
   async function applyView(view: HistoryView): Promise<void> {
@@ -710,14 +687,13 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   }
 
   async function go(delta: number): Promise<void> {
-    const next = hIndex + delta;
-    if (next < 0 || next >= history.length) return;
-    hIndex = next;
-    restoring = true;
+    const view = omniaHistory.go(delta);
+    if (!view) return;
+    omniaHistory.setRestoring(true);
     try {
-      await applyView(history[hIndex]);
+      await applyView(view);
     } finally {
-      restoring = false;
+      omniaHistory.setRestoring(false);
     }
     updateNavButtons();
   }
@@ -747,16 +723,6 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     if (modeSig.get() !== "home") void selectSection("home");
   }
 
-  // Deterministic "Article of the Day": same article for everyone on a given
-  // calendar day, derived from the date so it rotates without storing state.
-  function pickOfTheDay(list: Entry[]): Entry {
-    const d = new Date(now());
-    const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-    let h = 0;
-    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-    return list[h % list.length];
-  }
-
   async function renderHome(): Promise<void> {
     modeSig.set("home");
 
@@ -765,40 +731,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     const idx = (await corpusInstalled()) ? await encyclopedia.ensureIndex() : [];
     const aotd = idx.length ? pickOfTheDay(idx) : null;
 
-    // Encarta-style "Contents" splash: serif wordmark + edition mark, a faint
-    // engraving-style backdrop, and a column of bold-label / italic-descriptor
-    // links. The art is line-only and inherits the fg token so it adapts to
-    // light/dark instead of hard-coding the sepia parchment palette.
-    host.renderHome(`
-      <div class="omnia-splash">
-        ${SPLASH_ART}
-        <header class="omnia-splash-head">
-          <div class="omnia-wordmark">OMNIA<span class="omnia-edition">1911</span></div>
-          <div class="omnia-subtitle">encyclopedia</div>
-        </header>
-        <nav class="omnia-contents">
-          <a class="omnia-link" data-section="encyclopedia">
-            <strong>encyclopedia articles</strong>
-            <em>find and view ${idx.length.toLocaleString()} articles</em>
-          </a>
-          <a class="omnia-link" data-section="dictionary">
-            <strong>dictionary</strong>
-            <em>look up word definitions</em>
-          </a>
-          ${
-            aotd
-              ? `<a class="omnia-link" data-xref="${escapeHtml(aotd.title)}">
-                  <strong>article of the day</strong>
-                  <em>${escapeHtml(aotd.title)}</em>
-                </a>`
-              : ""
-          }
-          <a class="omnia-link" data-random>
-            <strong>surprise me</strong>
-            <em>jump to a random article</em>
-          </a>
-        </nav>
-      </div>`);
+    host.renderHome(homeSplashHtml(idx.length, aotd));
     status.set("Contents");
     recordView({ type: "home" });
   }

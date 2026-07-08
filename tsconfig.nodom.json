@@ -60,6 +60,8 @@
     "js/apps/omnia/index.ts",
     "js/apps/omnia/view.ts",
     "js/apps/omnia/sections.ts",
+    "js/apps/omnia/store.ts",
+    "js/apps/help/store.ts",
     "js/apps/weave/index.ts",
     "js/apps/weave/view.ts"
   ]

@@ -123,9 +123,24 @@ install source must be same-origin or a host we control that sets both. It
 project-wide.
 
 **Host:** the existing preview Worker over R2. `infra/preview-worker/src/index.js`
-serves `GET /packages/<id>/<version>.iso` straight from the `pc-previews`
-bucket with CORP + `Access-Control-Allow-Origin: *` + immutable cache. ISOs are
-versioned in the path so the immutable cache is safe.
+serves `GET /packages/<id>/<version>.iso` (and the `/cachix/*` linux nix index
+files) from the **`pc-packages`** bucket with CORP + `Access-Control-Allow-Origin: *`
++ immutable cache. ISOs are versioned in the path so the immutable cache is safe.
+The public URL host stays `pc-previews.<sub>.workers.dev` (one Worker, two
+bindings) — only the backing bucket differs per route.
+
+### The two R2 buckets (account `ec6b5e4b…`, both fronted by the one Worker)
+
+| Bucket | Worker route → key | Holds | Written by |
+|---|---|---|---|
+| **`pc-previews`** | `/base/*`, `/pr-<N>/*` → `base/<path>`, `pr-<N>/<path>` | The site preview overlay: one shared `base/` mirror of `main` + per-PR diff layers. Thousands of small files, ~0.5 GB. | `preview-base-sync.yml` (base/), `pr-preview.yml` (pr-<N>/) |
+| **`pc-packages`** | `/packages/*` → `<id>/<version>.iso`; `/cachix/<v>/{pkgs,paths}.nix` → `linux/<v>/nix-cache/…` | Disc-package ISOs, **flattened to the root** (`<id>/<version>.iso` + `<id>/latest.json`). A few big ISOs, ~12 GB. | the disc workflows (`omnia-disc.yml`, `atlas-*-disc.yml`) + the linux cross-repo channel |
+
+Bindings in `wrangler.toml`: `PREVIEWS → pc-previews`, `PACKAGES → pc-packages`.
+The disc `.iso`/`latest.json` keys carry **no `packages/` prefix** — the bucket is
+already dedicated, so the `/packages/<id>/…` URL maps to the bucket key `<id>/…`.
+(The heavy nars/narinfos are NOT in R2 at all — they proxy Cachix; only the tiny
+`pkgs.nix`/`paths.nix` index files live in `pc-packages` under `linux/<v>/nix-cache/`.)
 
 ## Adding a new package
 
@@ -141,7 +156,7 @@ versioned in the path so the immutable cache is safe.
 3. **Upload to R2** — `--remote` is MANDATORY (without it wrangler 4.x writes to
    the local simulator, and the live URL 404s):
    ```sh
-   bunx wrangler r2 object put pc-previews/packages/<id>/<version>.iso \
+   bunx wrangler r2 object put pc-packages/<id>/<version>.iso \
      --file <path-to-iso> --content-type application/x-iso9660-image --remote
    ```
    Verify: `curl -I https://pc-previews.eric-c6b.workers.dev/packages/<id>/<version>.iso`
@@ -151,7 +166,7 @@ versioned in the path so the immutable cache is safe.
 
 **Republishing a rebuilt disc:**
 - **Channel package** (`omnia`/`omnia-images`): build → upload the new
-  `packages/<id>/<version>.iso` → overwrite `packages/<id>/latest.json`
+  `pc-packages/<id>/<version>.iso` → overwrite `pc-packages/<id>/latest.json`
   (`{version, image:{url,bytes,sha256}}`). All R2 writes — no repo commit, no
   redeploy. The "Rebuild Omnia disc" workflow does this automatically (version
   auto-bumps from the live `latest.json`). Installed clients see "Update
@@ -172,15 +187,15 @@ versioned in the path so the immutable cache is safe.
   wrangler OAuth token / `CLOUDFLARE_API_TOKEN`, which has NO r2 scope and can't
   even mint temp S3 creds. Local: `rclone config create r2 s3 provider=Cloudflare
   access_key_id=… secret_access_key=… endpoint=https://<account>.r2.cloudflarestorage.com`
-  then `rclone copyto <iso> r2:pc-previews/packages/<id>/<v>.iso --header-upload
+  then `rclone copyto <iso> r2:pc-packages/<id>/<v>.iso --header-upload
   "Content-Type: application/x-iso9660-image" --s3-chunk-size 64M`. CI: the
   `RCLONE_CONFIG_R2_*` env vars from `R2_ACCESS_KEY_ID`/`R2_SECRET_ACCESS_KEY`
   repo secrets. The tiny `latest.json` still goes via wrangler (well under 300 MiB).
 - **The Worker must be deployed from a branch that has the `/packages` route.**
   Deploying from `main` (or a stale checkout) ships a Worker without the route,
   and every package URL 404s. Tell-tale: the 404 body is `"Not found\n"` (the
-  generic layer-404) instead of `"Not found: packages/<id>/<version>.iso\n"`.
-  Deploy with `cd infra/preview-worker && bunx wrangler deploy`.
+  generic layer-404) instead of `"Not found: <id>/<version>.iso\n"` (the flattened
+  `pc-packages` key). Deploy with `cd infra/preview-worker && bunx wrangler deploy`.
 - The Worker deploy is **separate** from the app deploy — merging to `main`
   publishes the site to gh-pages but does NOT deploy the Worker. The Worker is
   a strict superset of `main`'s (adds the `/packages` route only), so PR

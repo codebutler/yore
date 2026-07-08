@@ -228,6 +228,26 @@ worked examples; every rule below cost a byte-diff to learn.
   via computed styles with a real `mouse.move`, not just the rest state.
 - Screenshots per CLAUDE.md workflow (committed under `.screenshots/<branch>/`
   with sidecars).
+- **Screenshot-harness traps (a "0 differing pixels" can be vacuously true —
+  each of these shipped a broken tips port past a byte-diff):**
+  - **Never remove `.fade-in` from the cb-window.** cb-window rests at
+    `opacity: 0`; the `.fade-in.visible` class PAIR is what makes it paint.
+    Strip `.fade-in` and the window goes invisible — both revs then
+    screenshot bare wallpaper and diff 0. Freeze animations/transitions via
+    the adopted sheet only; leave the classes alone.
+  - **Hide every other cb-window before an element screenshot.** Boot
+    auto-opens the welcome sticky AND Tips (seeded startup alias) ABOVE your
+    target; `element.screenshot()` captures whatever composites on top of
+    its box, identically on both revs. `display: none` the non-target
+    windows in the same evaluate that freezes animations.
+  - **Eyeball at least one shot per run** (Read the PNG). A diff of two
+    wrong screenshots still reads 0 — the number alone proves nothing.
+  - Assert the target paints (`getComputedStyle(win).opacity === "1"`)
+    before shooting.
+- **`flexRow()` also sets `align-items: center`** — a later `.items(...)`
+  wins, an earlier one is silently clobbered. Call `flexRow()` FIRST, then
+  `items("start"/"stretch")` when the row shouldn't center (a stretch-to-
+  height sidebar band needs `items("stretch")` explicitly).
 
 ## Reference apps
 

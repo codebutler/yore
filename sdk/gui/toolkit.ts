@@ -760,18 +760,19 @@ export class Img extends Widget {
 export class Button extends Widget {
   constructor(label?: string) {
     super("button");
-    // Built-in look + pseudo-state refinements (no CSS — composed in JS):
-    // base face, keyboard focus ring, and the STANDARD hover/press wash
-    // (accent .1 / .18 — the feedback calc's plain keys established). A
-    // button with its own state colors overrides `.hover()`/`.active()`
-    // (calc's operator/equals keys); a chromeless one uses GhostButton.
+    // Built-in look + pseudo-state refinements (no CSS — composed in JS): the
+    // OS-STANDARD base.css button face (square, 3px/12px padding — what every
+    // classic app's bare <button> painted), keyboard focus ring, and the
+    // standard hover/press wash (accent .1 / .18 — identical to base.css's
+    // :hover/:active). A button with its own geometry or state colors
+    // overrides per property (calc's keys); a chromeless one uses GhostButton.
     this.font("inherit")
       .bg(bgButton())
       .color(fg(0.9))
       .border(accent(0.4))
-      .rounded(2)
+      .rounded(0)
       .padX(12)
-      .padY(8)
+      .padY(3)
       .cursor("pointer")
       .hover((b) => b.bg(accent(0.1)))
       .active((b) => b.bg(accent(0.18)))
@@ -966,6 +967,34 @@ export class Checkbox extends Widget {
   }
   onChange(fn: (checked: boolean) => void): this {
     return this.on("change", () => fn((this.el as HTMLInputElement).checked));
+  }
+}
+
+// A checkbox with its clickable text label — the OS-standard
+// <label><input type=checkbox><span>…</span></label> row (clicking the text
+// toggles the box). Delegates checked/onChange to the inner Checkbox.
+export class LabeledCheckbox extends Widget {
+  private box: Checkbox;
+  constructor(label: string) {
+    super("label");
+    this.flexRow().gap(6).cursor("pointer");
+    this.box = new Checkbox();
+    this.child(this.box).child(new Widget("span").text(label));
+  }
+  checked(on: boolean): this {
+    this.box.checked(on);
+    return this;
+  }
+  isChecked(): boolean {
+    return this.box.isChecked();
+  }
+  bindChecked(src: ReadSignal<boolean>): this {
+    this.box.bindChecked(src);
+    return this;
+  }
+  onChange(fn: (checked: boolean) => void): this {
+    this.box.onChange(fn);
+    return this;
   }
 }
 

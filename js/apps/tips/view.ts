@@ -15,9 +15,8 @@ import {
   Window,
   Box,
   Label,
-  Widget,
   Button,
-  Checkbox,
+  LabeledCheckbox,
   Icon,
   signal,
   computed,
@@ -103,24 +102,23 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
     startup.set(await isStartupEnabled());
   }
 
-  const check = new Checkbox().bindChecked(startup).onChange(async (on) => {
-    try {
-      await setStartupEnabled(on);
-      startup.set(on);
-    } catch (e) {
-      console.error("[tips] failed to update startup item", e);
-      // Re-sync the box to the real filesystem state on failure.
-      await refresh();
-    }
-  });
+  const check = new LabeledCheckbox("Show Tips on StartUp")
+    .bindChecked(startup)
+    .onChange(async (on) => {
+      try {
+        await setStartupEnabled(on);
+        startup.set(on);
+      } catch (e) {
+        console.error("[tips] failed to update startup item", e);
+        // Re-sync the box to the real filesystem state on failure.
+        await refresh();
+      }
+    });
 
-  // The classic buttons were the plain base.css face + a min-width — undo the
-  // toolkit Button's own padY(8)/rounded(2) back to the base recipe.
-  function tipsBtn(label: string): Button {
-    return new Button(label).minW(84).padY(3).rounded(0);
-  }
-
+  // flexRow() FIRST — it also sets align-items:center, which items() then
+  // overrides (the bulb hangs at the top of the full-height accent band).
   const banner = new Box()
+    .flexRow()
     .flexNone()
     .w(96)
     .items("start")
@@ -130,7 +128,6 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
     .bg(accent(0.1))
     .borderRight(fg(0.15))
     .child(new Icon("lightbulb").w(44).h(44).bg(accent(0.95)));
-  banner.flexRow(); // display:flex on the Box (row is the flex default)
 
   const content = new Box()
     .flexCol()
@@ -157,26 +154,20 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
     .padY(10)
     .padX(14)
     .borderTop(fg(0.15))
-    .child(
-      new Widget("label")
-        .flexRow()
-        .items("center")
-        .gap(6)
-        .cursor("pointer")
-        .child(check)
-        .child(new Widget("span").text("Show Tips on StartUp")),
-    )
+    .child(check)
     .child(
       new Box()
         .flexRow()
         .gap(8)
-        .child(tipsBtn("Next Tip").onClick(nextTip))
-        .child(tipsBtn("Close").onClick(() => hooks.requestClose())),
+        .child(new Button("Next Tip").minW(84).onClick(nextTip))
+        .child(new Button("Close").minW(84).onClick(() => hooks.requestClose())),
     );
 
+  // items("stretch") undoes flexRow()'s align-items:center so the banner
+  // column stretches to the row's full height (the classic layout).
   const root = new Window(cx.chrome)
     .fill()
-    .child(new Box().flexRow().grow().minH(0).child(banner).child(content))
+    .child(new Box().flexRow().items("stretch").grow().minH(0).child(banner).child(content))
     .child(footer);
 
   return { root, nextTip, refresh };

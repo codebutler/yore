@@ -1,18 +1,68 @@
-// Butler's voice. The browser's speechSynthesis plays straight to the
-// audio device and can't be routed into an AudioContext, so there's no way
-// to read a real waveform from it. Instead each voice engine renders text
-// to a PCM buffer we play through Web Audio (source → analyser → gain →
-// destination), which lets the robot's mouth draw the actual waveform.
+// System text-to-speech service — any app can speak. The browser's
+// speechSynthesis plays straight to the audio device and can't be routed
+// into an AudioContext, so there's no way to read a real waveform from it.
+// Instead each voice engine renders text to a PCM buffer played through
+// Web Audio (source → lowpass → analyser → gain → destination), which
+// exposes the live waveform (Butler's mouth) and real progress pacing.
 //
 // The engine is pluggable — see voices/index.js for the registry (SAM,
-// eSpeak, DECtalk). createButlerVoice() owns the audio graph + the
-// currently-selected engine; setEngine() lazily loads a different one. The
-// app holds the returned object in its closure state (built in setup,
-// dropped in onQuit). No module-level mutable state here.
+// eSpeak, DECtalk, MacinTalk, …). createVoice() owns the audio graph + the
+// currently-selected engine; setEngine() lazily loads a different one.
+// Apps hold the returned object in their closure state (built on first
+// use, dispose()d in onQuit) — no module-level mutable state here, so
+// several apps can speak independently (hoisted from js/apps/butler/).
 
-import { engineEntry, DEFAULT_ENGINE } from "./voices/index.js";
+import { engineEntry, DEFAULT_ENGINE, VOICE_ENGINES } from "./voices/index.js";
 
-export function createButlerVoice() {
+export { engineEntry, DEFAULT_ENGINE, VOICE_ENGINES };
+
+// System-wide default voice, shared by apps that don't keep their own
+// per-app engine preference (Butler does; Text uses this). localStorage —
+// same persistence class as other lightweight UI prefs.
+const PREF_KEY = "cb.tts.engine";
+
+export function preferredEngine() {
+  try {
+    const id = localStorage.getItem(PREF_KEY);
+    if (id) return engineEntry(id).id; // normalizes unknown ids
+  } catch {}
+  return DEFAULT_ENGINE;
+}
+
+export function setPreferredEngine(id) {
+  try {
+    localStorage.setItem(PREF_KEY, engineEntry(id).id);
+  } catch {}
+}
+
+// System-wide speaking rate (0.5–2, 1 = the engine's natural pace).
+// Applied as the buffer source's playbackRate — pitch shifts with it,
+// which suits the retro synths. Same persistence story as the engine.
+const RATE_KEY = "cb.tts.rate";
+export const RATE_MIN = 0.5;
+export const RATE_MAX = 2;
+
+export function clampRate(r) {
+  const n = Number(r);
+  if (!Number.isFinite(n)) return 1;
+  return Math.min(RATE_MAX, Math.max(RATE_MIN, n));
+}
+
+export function preferredRate() {
+  try {
+    const raw = localStorage.getItem(RATE_KEY);
+    if (raw != null) return clampRate(raw);
+  } catch {}
+  return 1;
+}
+
+export function setPreferredRate(r) {
+  try {
+    localStorage.setItem(RATE_KEY, String(clampRate(r)));
+  } catch {}
+}
+
+export function createVoice() {
   let ctx = /** @type {AudioContext | null} */ (null);
   let analyser = /** @type {AnalyserNode | null} */ (null);
   let lowpass = /** @type {BiquadFilterNode | null} */ (null);
@@ -53,6 +103,9 @@ export function createButlerVoice() {
 
   let engineId = DEFAULT_ENGINE;
   let enginePromise = /** @type {Promise<any> | null} */ (null);
+  // Playback rate for the NEXT utterance (applied per speak(); an in-flight
+  // one keeps the rate it started with). Apps sync it from preferredRate().
+  let rate = 1;
 
   function ensureCtx() {
     if (ctx) return ctx;
@@ -109,6 +162,10 @@ export function createButlerVoice() {
     return engineId;
   }
 
+  function setRate(r) {
+    rate = clampRate(r);
+  }
+
   // Speak `text`. Resolves true once playback ends, false if there was
   // nothing to render (caller then reveals the text instantly). onStart
   // (durationSeconds) fires when audio begins so the caller can pace a
@@ -131,7 +188,7 @@ export function createButlerVoice() {
       const engine = await enginePromise;
       result = await engine.render(text);
     } catch (e) {
-      console.warn("[butler] voice render failed", e);
+      console.warn("[tts] voice render failed", e);
     }
     if (!result || !result.pcm || !result.pcm.length) {
       onEnd?.();
@@ -148,9 +205,12 @@ export function createButlerVoice() {
     buf.getChannelData(0).set(pcm);
     const src = audio.createBufferSource();
     src.buffer = buf;
+    src.playbackRate.value = rate;
     src.connect(/** @type {BiquadFilterNode} */ (lowpass));
     source = src;
-    const duration = pcm.length / sampleRate;
+    // Wall-clock duration — rate stretches/shrinks it, and progress()/the
+    // fallback timer pace off this, so both stay in sync with what's heard.
+    const duration = pcm.length / sampleRate / rate;
 
     return new Promise((resolve) => {
       let done = false;
@@ -254,5 +314,6 @@ export function createButlerVoice() {
     dispose,
     setEngine,
     currentEngineId,
+    setRate,
   };
 }

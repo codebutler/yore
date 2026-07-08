@@ -4,7 +4,7 @@
 // is rendered (history persists invisibly for model context).
 //
 // When voice is on, replies are spoken with SAM (a retro 1982 software
-// speech synth, see ./tts.js) routed through Web Audio, so the robot's
+// speech synth, see js/tts/) routed through Web Audio, so the robot's
 // mouth can draw the real waveform while it talks. Text is revealed in
 // sync with playback.
 //
@@ -41,9 +41,9 @@ import { makeFreshChat } from "./storage.js";
 import { streamText, stepCountIs } from "../../../vendor/web-llm/web-llm.mjs";
 import { TOOLS } from "./tools.js";
 import * as llm from "./llm.js";
-import { createButlerVoice } from "./tts.js";
+import { createVoice } from "../../tts/index.js";
 import { createAgent, STANDARD_ANIMATIONS } from "./agent.js";
-import { VOICE_ENGINES } from "./voices/index.js";
+import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.js";
 import { now } from "../../time.js";
 
 const TRAY_ID = "butler";
@@ -165,7 +165,7 @@ export function create() {
       chat: /** @type {import('./storage.js').Chat|null} */ (null),
       generating: false,
       loading: false,
-      voice: createButlerVoice(),
+      voice: createVoice(),
       mouthRaf: 0,
       synth: false,
       els: {
@@ -912,10 +912,14 @@ export function create() {
     const engineLabelText = document.createElement("span");
     engineLabelText.textContent = "Voice";
     const engineSel = /** @type {any} */ (document.createElement("cb-select"));
-    engineSel.options = VOICE_ENGINES.map((e) => ({
-      value: e.id,
-      label: e.label,
-    }));
+    engineSel.options = groupedEngines().flatMap(({ group, engines }) => [
+      { header: group },
+      ...engines.map((e) => ({
+        value: e.id,
+        label: e.short,
+        trailingIcon: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
+      })),
+    ]);
     engineSel.value = state.voice.currentEngineId();
     engineSel.addEventListener("change", () => applyEngine(engineSel.value));
     engineLabel.append(engineLabelText, engineSel);

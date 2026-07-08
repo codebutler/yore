@@ -21,7 +21,7 @@ export default {
   // Pull in the heavy meSpeak bundle once, on first use.
   async load() {
     if (!speakToWav) {
-      ({ speakToWav } = await import("../../../../vendor/mespeak/mespeak.mjs"));
+      ({ speakToWav } = await import("../../../vendor/mespeak/mespeak.mjs"));
     }
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number } | null>} */

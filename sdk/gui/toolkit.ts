@@ -365,6 +365,9 @@ export class Widget {
   minH(px: number): this {
     return this.set("min-height", `${px}px`);
   }
+  maxW(px: number): this {
+    return this.set("max-width", `${px}px`);
+  }
   maxH(px: number): this {
     return this.set("max-height", `${px}px`);
   }
@@ -1019,6 +1022,39 @@ export class Radio extends Widget {
   }
 }
 
+// A slider (<input type=range> — track/thumb styled by the adopted base
+// sheet). Numeric contract: min/max/step at construction, value()/getValue()
+// or bindValue() for the position, onInput() fires live while dragging.
+export class Slider extends Widget {
+  constructor(opts: { min: number; max: number; step?: number } = { min: 0, max: 100 }) {
+    super("input");
+    this.field.type = "range";
+    this.field.min = String(opts.min);
+    this.field.max = String(opts.max);
+    if (opts.step != null) this.field.step = String(opts.step);
+  }
+  private get field(): HTMLInputElement {
+    return this.el as HTMLInputElement;
+  }
+  value(v: number): this {
+    this.field.value = String(v);
+    return this;
+  }
+  getValue(): number {
+    return Number(this.field.value);
+  }
+  bindValue(src: ReadSignal<number>): this {
+    return this.own(
+      effect(() => {
+        this.field.value = String(src.get());
+      }),
+    );
+  }
+  onInput(fn: (value: number) => void): this {
+    return this.on("input", () => fn(Number(this.field.value)));
+  }
+}
+
 // A tab strip, wrapping the OS's <cb-tabs>/<cb-tab> chrome and adapting its
 // event contract to a Signal: clicking a tab sets the signal; setting the
 // signal programmatically updates the active tab silently. The host (gui-app)
@@ -1078,15 +1114,24 @@ export class TextArea extends Widget {
 
 // A dropdown, wrapping the OS's <cb-select> (renders as a styled button whose
 // popup goes through openMenu, matching system chrome). Value is a string;
-// `change` carries detail.value.
+// `change` carries detail.value. A `{ header: "Section" }` entry renders as a
+// display-only group header row between options (openMenu's header rows —
+// same look the terminal/mail menus use).
 export interface SelectOption {
   value: string;
   label: string;
+  /** px- class rendered right-aligned in the option's menu row (e.g. a
+   *  star marking the factory default). */
+  trailingIcon?: string;
 }
+export interface SelectHeader {
+  header: string;
+}
+export type SelectEntry = SelectOption | SelectHeader;
 export class Select extends Widget {
-  constructor(options: ReadonlyArray<SelectOption>) {
+  constructor(options: ReadonlyArray<SelectEntry>) {
     super("cb-select");
-    (this.el as HTMLElement & { options: ReadonlyArray<SelectOption> }).options = options;
+    (this.el as HTMLElement & { options: ReadonlyArray<SelectEntry> }).options = options;
   }
   value(v: string): this {
     (this.el as HTMLElement & { value: string }).value = v;

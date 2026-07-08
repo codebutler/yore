@@ -4,7 +4,7 @@
 compiled to `wasm32-wasi`, copied verbatim from
 `node_modules/@echogarden/flite-wasi/` (like `vendor/doom`'s wasm). ~21MB —
 voices + lexicon are compiled in. The engine fetches + compiles it at
-runtime (`js/apps/butler/voices/flite.js`).
+runtime (`js/tts/voices/flite.js`).
 
 **This subvendor ships only the wasm.** It has no `build.json` / `entry.mjs`,
 so `vendor/build.sh` skips it. The WASI runtime it runs on — the pure-JS

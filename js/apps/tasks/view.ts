@@ -183,6 +183,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     );
 
   const status = new StatusBar()
+    .gap(6)
     .child(
       new Label()
         .cls("cb-selectable")

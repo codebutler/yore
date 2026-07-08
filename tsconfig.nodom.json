@@ -28,6 +28,8 @@
     "js/apps/tasks/dates.ts",
     "js/apps/tasks/tray.ts",
     "js/apps/settings-screensaver/index.ts",
-    "js/apps/settings-screensaver/view.ts"
+    "js/apps/settings-screensaver/view.ts",
+    "js/apps/settings-packages/index.ts",
+    "js/apps/settings-packages/view.ts"
   ]
 }

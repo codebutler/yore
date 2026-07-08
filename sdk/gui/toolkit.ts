@@ -184,9 +184,12 @@ export class Widget {
   private wirePointer(): void {
     if (this._wired) return;
     this._wired = true;
-    this.on("pointerenter", () => ((this._st.hover = true), this.flush()));
+    // Disabled controls get no hover/press feedback (matches CSS :hover
+    // semantics, where the :disabled rule outranks the wash).
+    const live = () => !this.el.matches(":disabled");
+    this.on("pointerenter", () => ((this._st.hover = live()), this.flush()));
     this.on("pointerleave", () => ((this._st.hover = this._st.press = false), this.flush()));
-    this.on("pointerdown", () => ((this._st.press = true), this.flush()));
+    this.on("pointerdown", () => ((this._st.press = live()), this.flush()));
     this.on("pointerup", () => ((this._st.press = false), this.flush()));
   }
 
@@ -775,20 +778,26 @@ export class Sidebar extends Widget {
   }
 }
 
-// The OS-standard window footer — mirrors <cb-statusbar> (26px, hairline top
-// border, accent-tinted background, dim 14px text). Put counts/actions inside;
-// add `.cls("cb-selectable")` on a Label child if its text should be copyable.
+// The OS-standard window footer — the EXACT <cb-statusbar> recipe from
+// css/cb-window.css (26px min-height, 4px 10px padding, hairline accent-.3
+// top border, accent-.06 tint, dim fg-.5 14px text, never wraps). Put
+// counts/actions inside; add `.cls("cb-selectable")` on a Label child if its
+// text should be copyable. Keep this in sync with cb-window.css — an earlier
+// version drifted (tasks' bespoke values) and no longer matched real
+// cb-statusbar elements sitting in neighboring windows.
 export class StatusBar extends Box {
   constructor() {
     super();
     this.flexRow()
-      .gap(6)
+      .minH(26)
+      .padY(4)
       .padX(10)
-      .h(26)
-      .borderTop(accent(0.2))
-      .bg(accent(0.04))
+      .borderTop(accent(0.3))
+      .bg(accent(0.06))
       .size(14)
-      .color(fg(0.7));
+      .color(fg(0.5))
+      .nowrap()
+      .boxBorder();
   }
 }
 

@@ -111,6 +111,20 @@ export function buildToolDecisionPrompt(specs, appVerbs = "") {
   if (names.has("get_time")) {
     examples.push(`User: what time is it?\n[{"name":"get_time","arguments":{}}]`);
   }
+  if (names.has("tell_app")) {
+    // The whole ordered sequence in ONE array — the pattern for driving an
+    // app step by step (repeats allowed: "1" is pressed twice).
+    examples.push(
+      `User: what's 1+1 on the calculator\n` +
+        `[{"name":"open_app","arguments":{"app":"calc"}},` +
+        `{"name":"tell_app","arguments":{"app":"calc","verb":"clear"}},` +
+        `{"name":"tell_app","arguments":{"app":"calc","verb":"press","args":{"key":"1"}}},` +
+        `{"name":"tell_app","arguments":{"app":"calc","verb":"press","args":{"key":"+"}}},` +
+        `{"name":"tell_app","arguments":{"app":"calc","verb":"press","args":{"key":"1"}}},` +
+        `{"name":"tell_app","arguments":{"app":"calc","verb":"press","args":{"key":"="}}},` +
+        `{"name":"tell_app","arguments":{"app":"calc","verb":"display"}}]`,
+    );
+  }
   examples.push(`User: how are you today?\n[]`);
   return (
     `You are the tool-dispatch step for an assistant on "pc", a simulated ` +
@@ -122,9 +136,15 @@ export function buildToolDecisionPrompt(specs, appVerbs = "") {
     `array of calls, each {"name": <tool name>, "arguments": <object>}. Use [] ` +
     `ONLY for pure conversation that needs no tool, or once the previous ` +
     `results already answer the request.\n\n` +
-    `Call each tool at most once per request. open_app already opens AND ` +
-    `focuses the app — never follow it with show, activate, or launch. As soon ` +
-    `as the request is done, respond with [].` +
+    `open_app already opens AND focuses the app — never follow it with show, ` +
+    `activate, or launch. As soon as the request is done, respond with [].\n\n` +
+    `When a task takes SEVERAL steps on one app (e.g. driving the calculator), ` +
+    `emit the COMPLETE ordered sequence of tell_app calls in a SINGLE array — ` +
+    `do NOT do one action per turn. Start by clearing state if relevant, then ` +
+    `each step in order. A calculator has no "type the whole sum" verb; you ` +
+    `press one key at a time, so 1+1 is: clear, press 1, press +, press 1, ` +
+    `press =, then display to read the result. Repeat a call as many times as ` +
+    `the task needs (pressing "1" twice is two separate calls).` +
     `${verbSection}\n\nExamples:\n${examples.join("\n")}`
   );
 }

@@ -825,16 +825,49 @@ export function create() {
     return target;
   }
 
-  function insertText({ text }) {
+  // The frontmost window, verified writable — the target for every editing
+  // verb (scripting has no per-window addressing; it always drives the
+  // focused window). Throws EROFS on a read-only doc.
+  function writableFront() {
     const entry = frontEntry();
-    if (!entry.editor) return;
+    if (!entry.editor) return null;
     if (!entry.isPeer && !isWritablePath(entry.path)) {
       const err = new Error("the frontmost Text window is read only");
       /** @type {any} */ (err).code = "EROFS";
       throw err;
     }
+    return entry;
+  }
+
+  function insertText({ text }) {
+    const entry = writableFront();
+    if (!entry) return;
     const view = entry.editor.view;
     view.dispatch(view.state.replaceSelection(text));
+    markDocumentEdited(entry.win);
+  }
+
+  // Append text as a NEW LINE at the end of the document (the LLM-friendly
+  // "add a line that says …" — insertText writes at the caret instead).
+  function appendLine({ text }) {
+    const entry = writableFront();
+    if (!entry) return;
+    const view = entry.editor.view;
+    const end = view.state.doc.length;
+    const insert = (end > 0 ? "\n" : "") + text;
+    view.dispatch({
+      changes: { from: end, insert },
+      selection: { anchor: end + insert.length },
+    });
+    markDocumentEdited(entry.win);
+  }
+
+  // Replace the ENTIRE document with `text` ("write …" / "set the document to …").
+  function setContent({ text }) {
+    const entry = writableFront();
+    if (!entry) return;
+    const view = entry.editor.view;
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
     markDocumentEdited(entry.win);
   }
 
@@ -846,5 +879,18 @@ export function create() {
     await flushSave(frontEntry());
   }
 
-  return { show, hide, isVisible, openFile, openUrl, onQuit, newDoc, insertText, content, save };
+  return {
+    show,
+    hide,
+    isVisible,
+    openFile,
+    openUrl,
+    onQuit,
+    newDoc,
+    insertText,
+    appendLine,
+    setContent,
+    content,
+    save,
+  };
 }

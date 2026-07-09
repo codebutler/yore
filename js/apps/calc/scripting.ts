@@ -26,6 +26,7 @@ export const schemas = {
   press: z.object({ key: z.string().min(1) }),
   display: z.object({}),
   clear: z.object({}),
+  evaluate: z.object({ expression: z.string().min(1) }),
 };
 
 export async function press(args: z.infer<typeof schemas.press>): Promise<void> {
@@ -42,4 +43,26 @@ export async function display(): Promise<string> {
 
 export async function clear(): Promise<void> {
   (await targetEngine()).clear();
+}
+
+// High-level "do the whole sum" verb — the right altitude for an LLM (or any
+// script) that thinks in expressions, not keypresses. Feeds the expression
+// through the SAME engine the keypad drives (clear → each char → =), so the
+// result is exactly what the calculator computes (left-to-right, no operator
+// precedence — a four-function calculator) and the window shows it happen.
+export async function evaluate(args: z.infer<typeof schemas.evaluate>): Promise<string> {
+  const eng = await targetEngine();
+  eng.clear();
+  for (const ch of args.expression) {
+    if (ch === " " || ch === "=") continue; // ignore spaces; we press = ourselves
+    if (!dispatchKey(eng, ch)) {
+      const err = new Error(
+        `Calc.evaluate: unsupported character "${ch}" (digits, . and + - * / only)`,
+      );
+      (err as Error & { code?: string }).code = "BAD_ARGS";
+      throw err;
+    }
+  }
+  dispatchKey(eng, "=");
+  return eng.display.get();
 }

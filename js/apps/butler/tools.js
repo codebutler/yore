@@ -9,12 +9,17 @@
 // model and runtime validation of arguments before execute() fires.
 
 import { tool, z } from "../../../vendor/web-llm/web-llm.mjs";
+import { now } from "../../time.js";
 
 export const TOOLS = {
   get_time: tool({
     description: "Return the current date and time as a human-readable string.",
+    // Use the mockable, era-pinned clock (now() is fixed to 2003 to match
+    // Butler's early-2000s persona) — NOT real `new Date()`, which returns
+    // the actual year and contradicts the system prompt, confusing the model
+    // into "the date isn't available" spirals.
     inputSchema: z.object({}),
-    execute: async () => new Date().toString(),
+    execute: async () => now().toString(),
   }),
 
   list_apps: tool({
@@ -32,6 +37,24 @@ export const TOOLS = {
           keywords: m.keywords || [],
         }));
       return JSON.stringify(entries);
+    },
+  }),
+
+  list_open: tool({
+    description:
+      "List what is CURRENTLY OPEN on the desktop — each running app with its open windows (and document titles). Call this to see the current state before opening or editing something, so you don't open a second window or duplicate work. Returns [] when nothing is open.",
+    inputSchema: z.object({}),
+    execute: async () => {
+      const { listRunningProcesses, appWindows } = await import("../../app-registry.js");
+      const open = listRunningProcesses()
+        .filter((p) => p.id !== "butler" && p.windowCount > 0)
+        .map((p) => {
+          const windows = appWindows(p.id)
+            .filter((w) => w.isConnected && !w.dataset.closed)
+            .map((w) => w.getAttribute("name") || p.label);
+          return { app: p.id, label: p.label, windows };
+        });
+      return JSON.stringify(open);
     },
   }),
 

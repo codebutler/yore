@@ -75,7 +75,18 @@ export const manifest = {
       jsMethod: "newDoc", // `new` is a Wren keyword-adjacent name kept off the instance
     },
     insertText: {
-      description: "Insert text at the caret of the frontmost text window.",
+      description:
+        "Insert text at the CARET of the frontmost text window (mid-document). For 'add a line', prefer appendLine; for 'write …', prefer setContent.",
+      args: { text: { type: "string" } },
+    },
+    appendLine: {
+      description:
+        "Append text as a NEW LINE at the end of the frontmost text window (starts a new line unless the document is empty). Use for 'add a line that says …'.",
+      args: { text: { type: "string" } },
+    },
+    setContent: {
+      description:
+        "Replace the ENTIRE text of the frontmost window with `text`. Use for 'write …' or 'set the document to …'.",
       args: { text: { type: "string" } },
     },
     content: {

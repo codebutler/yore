@@ -35,6 +35,7 @@ import {
   Badge,
   Sidebar,
   SplitView,
+  Dot,
   type SidebarGroup,
   type SidebarItemSpec,
   Widget,
@@ -439,15 +440,7 @@ function beaconView(
     const name = new Span().clip().ellipsis().nowrap();
     if (f.online) {
       name.child(
-        new Span()
-          .inlineFlex()
-          .w(6)
-          .h(6)
-          .rounded("50%")
-          .mR(5)
-          .vAlign("middle")
-          .bg(accent(1))
-          .tooltip("online now"),
+        new Dot(6).inlineFlex().mR(5).vAlign("middle").bg(accent(1)).tooltip("online now"),
       );
     }
     name.child(new Span(nameForAuthor(f.pubkey)));
@@ -539,7 +532,7 @@ function beaconView(
       return !readIds.has(ev.id);
     });
 
-    const dot = new Box().flexNone().w(7).h(7).rounded("50%").mT(6);
+    const dot = new Dot(7).mT(6);
     dot.own(effect(() => void dot.bg(isUnread.get() ? accent(1) : "transparent")));
 
     const title = new Label()

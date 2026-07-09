@@ -136,6 +136,26 @@ view.ts are the counter-examples being unwound.)
   `.hover()`/`.active()`. Chromeless icon affordances are `GhostButton`
   (minW already reset; pair with `.reveal()` — the 0.35 → row-hover 0.6 →
   self-hover 1 cascade — inside a `.group()` row).
+- **The authoritative widget list is the `export`s of `sdk/gui/toolkit.ts` —
+  grep it before hand-rolling ANYTHING; this prose list lags the code.** Every
+  widget below shipped from a real caller, so the thing you're about to build
+  by hand almost certainly exists: a `<cb-table>` wrapper (`DataTable`), a tree
+  (`Tree`), a resizable split (`SplitView`), a tabbed pane (`TabbedPane`), a
+  search field (`SearchField`), a select-list (`SelectList`), a sidebar rail
+  (`Sidebar`), a sandboxed iframe (`ContentFrame`) or in-process HTML host
+  (`WebView`). Hand-rolling one that exists is a defect (internals' first port
+  hand-rolled a `TreeView` + a bespoke table that both already existed — it was
+  rejected and redone). If it genuinely doesn't exist, ADD it to the toolkit
+  with your caller — never work around the gate with a raw `Box`/`.cls()`.
+- **Sidebars, left rails, master/detail, and any pair of adjacent panes MUST be
+  a resizable `SplitView`** (draggable divider, persisted width, collapsible
+  side) — NEVER a fixed-width `Box` + a show/hide toggle, and never a hand-rolled
+  `.cls("…-split")`. Eric's standing rule: "apps with a sidebar like Help should
+  have resizable panes." The Wave-A batch (help/glyphs/server/omnia/beacon/surf/
+  weave/scribe) and filer hold this; viewer/machines/internals regressed to
+  fixed panels and had to be redone. A collapsible rail pairs `SplitView` with
+  `bindShowA`/`bindShowB` (it hides the pane AND the divider); persist the width
+  with `persistKey`.
 - Components before hand-rolling: `SplitView` (two panes + draggable
   divider, px/ratio modes, persisted, collapsible sides), `Tree` (the full
   TreeView surface: nodes/expanded/value, dnd, context menu, keyboard),
@@ -152,7 +172,10 @@ view.ts are the counter-examples being unwound.)
   `Sidebar` (cb-sidebar on a Signal; item spec takes a Widget label,
   `trailing` for a Badge, `disabled` placeholder rows, nullable value
   signal — beacon/surf/omnia's rails), `Slider`, `Progress` (+ `.chunky()`),
-  `Select`, `TextArea`, `Link`, `Img`, `Icon`, `Input`, the semantic
+  `Select`, `TextArea`, `Link`, `Img`, `Icon`, `Glyph` (a bare `px-` sprite
+  span), `Input`, `AudioPlayer`/`VideoPlayer` (chrome'd `<audio>`/`<video>` —
+  groove/flick), `Label` (a plain styled `<div>` text node — the non-semantic
+  fallback when `Para`/`Span`/`Heading` don't fit), the semantic
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
@@ -169,8 +192,18 @@ view.ts are the counter-examples being unwound.)
   a Grid `"Wpx 1fr"` layout via `flexRow()` + `.grow()` on a lone control —
   Grid's implicit column-stretch has no flexbox default, so a caller
   porting FROM a Grid-based row must add `.grow()` explicitly, proven by
-  settings-network's byte-diff). The remaining missing-widget roadmap
-  (NavGroup, SelectList, Table, Popover, SearchField) is issue #438.
+  settings-network's byte-diff), `DataTable` (the `<cb-table>` engine wrapped —
+  `columns`/`data`/`bindData`/`persist`/`rowClass`/`onRowClick`/`onRowDblClick`;
+  sort/resize/column-reorder/localStorage-persist all carry over. Adopts
+  `cb-table.css` itself, so a zero-CSS app gets it for free — filer/archiver/
+  internals' six tables ride it, do NOT hand-roll a `<cb-table>` or a Box list),
+  `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the
+  scrolling single-select list — cards), `WebView` (an in-process own-content
+  HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
+  `.onIntent(fn)`; for NON-UI HTML content you render yourself, as opposed to
+  `ContentFrame`'s sandboxed iframe for foreign/untrusted content — omnia's
+  reader). The remaining missing-widget roadmap (NavGroup, Popover) is issue
+  #438 — build them for mail/calendar's folder rail + date popover.
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
   that's how everything in the list above got there. Visual fidelity is

@@ -2,7 +2,7 @@
   "name": "pc",
   "private": true,
   "scripts": {
-    "typecheck": "tsc -p jsconfig.json && tsc -p tsconfig.json && bun scripts/check-app-nodom.mjs && bun scripts/check-toolkit-purity.mjs",
+    "typecheck": "tsc -p jsconfig.json && tsc -p tsconfig.json && bun scripts/check-app-nodom.mjs && bun scripts/check-toolkit-purity.mjs && bun scripts/check-widget-docs.mjs",
     "lint": "oxlint --max-warnings 0 js",
     "lint:fix": "oxlint --fix js",
     "format": "oxfmt --write --threads=1 js && oxfmt --write --threads=1 js",

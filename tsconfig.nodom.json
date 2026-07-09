@@ -82,6 +82,10 @@
     "js/apps/scribe/store.ts",
     "js/apps/filer/index.ts",
     "js/apps/filer/view.ts",
-    "js/apps/filer/store.ts"
+    "js/apps/filer/store.ts",
+    "js/apps/archiver/index.ts",
+    "js/apps/archiver/view.ts",
+    "js/apps/archiver/store.ts",
+    "js/apps/archiver/tree.ts"
   ]
 }

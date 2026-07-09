@@ -1,13 +1,30 @@
 // Pure archive-tree helpers for the Archiver app. No DOM / Worker / Blob
-// here so it imports cleanly under `bun test` (see tree.test.js). The
+// here so it imports cleanly under `bun test` (see tree.test.ts). The
 // engine (engine.js) produces a flat list of leaf entries:
 //   { name, size, mtime, dir, path, ref }
 // where `dir` is the archive-relative folder path ("" at root, e.g.
 // "src/lib"). These helpers turn that flat list into the WinRAR-style
 // folder navigation the UI renders.
 
+export interface ArchiveEntry {
+  name: string;
+  size?: number;
+  mtime?: number;
+  dir: string;
+  path: string;
+  // The engine's per-entry extractable ref — opaque here, unused by the
+  // pure tree helpers.
+  ref?: unknown;
+}
+
+export interface FolderRollup {
+  name: string;
+  count: number;
+  size: number;
+}
+
 // Split a folder path into clean segments ("" / "/" → []).
-export function segs(dir) {
+export function segs(dir: string | null | undefined): string[] {
   return String(dir || "")
     .split("/")
     .filter(Boolean);
@@ -17,10 +34,13 @@ export function segs(dir) {
 // Returns folders (aggregated: file count + total uncompressed size of
 // everything beneath them) and the files that live directly in `cwd`.
 // Folder + file names are each sorted case-insensitively.
-export function childrenOf(entries, cwd) {
+export function childrenOf(
+  entries: ArchiveEntry[],
+  cwd: string[],
+): { folders: FolderRollup[]; files: ArchiveEntry[] } {
   const prefix = cwd.length ? cwd.join("/") + "/" : "";
-  const folders = new Map(); // name → { name, count, size }
-  const files = [];
+  const folders = new Map<string, FolderRollup>();
+  const files: ArchiveEntry[] = [];
   for (const e of entries) {
     const full = e.path;
     if (!full.startsWith(prefix)) continue;
@@ -41,7 +61,8 @@ export function childrenOf(entries, cwd) {
       f.size += e.size || 0;
     }
   }
-  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  const byName = (a: { name: string }, b: { name: string }) =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
   return {
     folders: [...folders.values()].sort(byName),
     files: files.sort(byName),
@@ -49,14 +70,14 @@ export function childrenOf(entries, cwd) {
 }
 
 // Whole-archive rollup for the status bar.
-export function summarize(entries) {
+export function summarize(entries: ArchiveEntry[]): { count: number; size: number } {
   let size = 0;
   for (const e of entries) size += e.size || 0;
   return { count: entries.length, size };
 }
 
 // Human-readable byte size (1023 B, 4.2 KB, 1.5 MB, …).
-export function formatSize(bytes) {
+export function formatSize(bytes: number): string {
   const n = Number(bytes) || 0;
   if (n < 1024) return `${n} B`;
   const units = ["KB", "MB", "GB", "TB"];
@@ -70,7 +91,7 @@ export function formatSize(bytes) {
 }
 
 // Coarse file-type label from the extension, WinZip "Type" column style.
-export function typeLabel(name) {
+export function typeLabel(name: string): string {
   const m = /\.([^.]+)$/.exec(name);
   if (!m) return "File";
   return `${m[1].toUpperCase()} File`;

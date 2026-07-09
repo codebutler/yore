@@ -1,10 +1,9 @@
-// @ts-nocheck
 import { test, expect } from "bun:test";
-import { segs, childrenOf, summarize, formatSize, typeLabel } from "./tree.js";
+import { segs, childrenOf, summarize, formatSize, typeLabel, type ArchiveEntry } from "./tree.ts";
 
 // A small archive: README at root, src/main.js, src/lib/util.js,
 // src/lib/deep/x.bin, docs/guide.md
-const entries = [
+const entries: ArchiveEntry[] = [
   { name: "README.md", size: 100, dir: "", path: "README.md" },
   { name: "main.js", size: 200, dir: "src", path: "src/main.js" },
   { name: "util.js", size: 300, dir: "src/lib", path: "src/lib/util.js" },
@@ -27,8 +26,8 @@ test("childrenOf at root lists top folders + root files", () => {
 test("folder rollup aggregates count + size beneath it", () => {
   const { folders } = childrenOf(entries, []);
   const src = folders.find((f) => f.name === "src");
-  expect(src.count).toBe(3); // main.js, util.js, x.bin
-  expect(src.size).toBe(900);
+  expect(src?.count).toBe(3); // main.js, util.js, x.bin
+  expect(src?.size).toBe(900);
 });
 
 test("childrenOf descends into a subfolder", () => {

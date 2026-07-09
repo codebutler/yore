@@ -1087,6 +1087,37 @@ export class Img extends Widget {
   }
 }
 
+// An audio player — a thin typed wrapper over `<audio controls>` (Archiver's
+// in-archive preview is the reference caller). Controls default on since the
+// widget has no purpose without a visible transport.
+export class AudioPlayer extends Widget {
+  constructor() {
+    super("audio");
+    (this.el as HTMLAudioElement).controls = true;
+  }
+  src(url: string | null): this {
+    if (url == null) this.el.removeAttribute("src");
+    else (this.el as HTMLAudioElement).src = url;
+    return this;
+  }
+}
+
+// A video player — `<video controls>`, contain + pixelated by default like
+// Img (Archiver's in-archive preview is the reference caller).
+export class VideoPlayer extends Widget {
+  constructor() {
+    super("video");
+    (this.el as HTMLVideoElement).controls = true;
+    this.fill().pixelated();
+    this.set("object-fit", "contain");
+  }
+  src(url: string | null): this {
+    if (url == null) this.el.removeAttribute("src");
+    else (this.el as HTMLVideoElement).src = url;
+    return this;
+  }
+}
+
 export class Button extends Widget {
   constructor(label?: string) {
     super("button");

@@ -1090,7 +1090,13 @@ export function create() {
     const sel = /** @type {any} */ (document.createElement("cb-select"));
     sel.options = MODELS.map((m) => ({
       value: m.id,
-      label: `${m.label} — ${formatSize(m.sizeMb)}`,
+      // Show the GPU-memory need for the heavy models. WebGPU deliberately
+      // doesn't expose total VRAM (so we can't auto-gate), so surface the
+      // requirement and let the user judge against their hardware.
+      label:
+        m.vramMb && m.vramMb >= 4000
+          ? `${m.label} — ${formatSize(m.sizeMb)} · needs ~${(m.vramMb / 1024).toFixed(1)} GB GPU`
+          : `${m.label} — ${formatSize(m.sizeMb)}`,
     }));
     sel.value = state.chat.model;
     sel.addEventListener("change", () => applyModel(sel.value));

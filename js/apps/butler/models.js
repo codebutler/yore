@@ -45,19 +45,21 @@ export const MODELS = [
   {
     // Qwen 3.5 4B — current-generation (two gens past Qwen 2.5). Best
     // balance for tool calling: only ~0.5 GB more than the 3B tier but a
-    // markedly stronger router, and runs on ordinary hardware (~3.9 GB VRAM).
+    // markedly stronger router, and runs on ordinary hardware.
     id: "Qwen3.5-4B-q4f16_1-MLC",
     label: "Qwen 3.5 4B",
     sizeMb: 2400,
+    vramMb: 3868,
     pkgId: "butler-qwen3.5-4b",
   },
   {
     // Qwen 3.5 9B — above the ~7B function-calling reliability threshold, so
     // it should drive multi-step tool chains (discover → act) that the ≤4B
-    // models can't. Needs a real GPU (~6.4 GB VRAM); large first download.
+    // models can't. Needs a real GPU; large first download.
     id: "Qwen3.5-9B-q4f16_1-MLC",
     label: "Qwen 3.5 9B",
     sizeMb: 5100,
+    vramMb: 6433,
     pkgId: "butler-qwen3.5-9b",
   },
 ];

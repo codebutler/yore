@@ -33,6 +33,14 @@ import {
   Badge,
   Notice,
   Widget,
+  FieldLabel,
+  InlineCode,
+  Para,
+  Span,
+  Table,
+  TableRow,
+  TableCell,
+  Button,
   signal,
   computed,
   effect,
@@ -155,8 +163,9 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
 
   // ── Store inspector ─────────────────────────────────────────────────
   const storeBtn = (label: string, icon: string, onClick: () => void) => {
-    const b = new Widget("button")
+    const b = new Button()
       .attr("type", "button")
+      .minW("auto") // no dialog minimum, but keep flex items' auto content-min (unset had it)
       .inlineFlex()
       .gap(4)
       .padY(2)
@@ -170,7 +179,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       .hover((s) => s.bg(accent(0.12)))
       .child(new Icon(icon))
       .onClick(onClick);
-    if (label) b.child(new Widget("span").text(label));
+    if (label) b.child(new Span().text(label));
     else b.tooltip("Delete");
     return b;
   };
@@ -223,10 +232,10 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       return box;
     }
 
-    const table = new Widget("table").wFull().borderCollapse();
+    const table = new Table().wFull().borderCollapse();
     for (const k of keys) {
-      const td = () => new Widget("td").borderBottom(fg(0.1)).padY(4).padX(6).vAlign("top");
-      const tr = new Widget("tr")
+      const td = () => new TableCell().borderBottom(fg(0.1)).padY(4).padX(6).vAlign("top");
+      const tr = new TableRow()
         .child(td().weight(600).nowrap().color(accent(1)).text(k))
         .child(
           td()
@@ -300,29 +309,29 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .placeholder("entry=Hello")
     .onInput(() => schedulePreview());
   const reqRow = (name: string, control: Widget, area = false) =>
-    new Widget("label")
+    new FieldLabel()
       .flexRow()
       .items(area ? "start" : "center")
       .gap(8)
       .mB(8)
-      .child(new Widget("span").flex("0 0 70px").color(fg(0.7)).text(name))
+      .child(new Span().flex("0 0 70px").color(fg(0.7)).text(name))
       .child(control);
-  const code = (t: string) => new Widget("code").bg(accent(0.1)).padX(3).padY(0).rounded(2).text(t);
-  const reqHint = new Widget("p")
+  const code = (t: string) => new InlineCode().bg(accent(0.1)).padX(3).padY(0).rounded(2).text(t);
+  const reqHint = new Para()
     .color(fg(0.6))
     .size(12)
     .lineHeight(1.5)
-    .child(new Widget("span").text("Read by "))
+    .child(new Span().text("Read by "))
     .child(code("Req.method"))
-    .child(new Widget("span").text(" / "))
+    .child(new Span().text(" / "))
     .child(code("Req.path"))
-    .child(new Widget("span").text(" / "))
+    .child(new Span().text(" / "))
     .child(code('Req.query("…")'))
-    .child(new Widget("span").text(" / "))
+    .child(new Span().text(" / "))
     .child(code('Req.post("…")'))
-    .child(new Widget("span").text(". Persistence (toolbar above) decides whether "))
+    .child(new Span().text(". Persistence (toolbar above) decides whether "))
     .child(code("Store.set"))
-    .child(new Widget("span").text(" writes hit the real store."));
+    .child(new Span().text(" writes hit the real store."));
   const requestPane = devViewBox()
     .child(reqRow("Method", reqMethod))
     .child(reqRow("Path", reqPath))
@@ -457,8 +466,14 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
 
   // ── Toolbar ─────────────────────────────────────────────────────────
   const publishingSig = signal(false);
-  const publishBtn = new Widget("button")
+  // Button's defaults (72px min-width, .1/.18 hover/active wash) are the
+  // dialog-chrome face, not the cb-toolbar face — reset to the cb-toolbar >
+  // button values (base.css) this control actually painted.
+  const publishBtn = new Button()
     .cls("weave-publish")
+    .minW(0)
+    .hover((s) => s.bg(accent(0.12)))
+    .active((s) => s.bg(accent(0.2)))
     .inlineFlex()
     .gap(4)
     .padY(0)
@@ -470,7 +485,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       computed(() => (publishingSig.get() ? "" : null)),
     )
     .child(new Icon("upload"))
-    .child(new Widget("span").cls("weave-publish-label").text("Publish"))
+    .child(new Span().cls("weave-publish-label").text("Publish"))
     .onClick(() => void publishSite());
   const toolBtn = (icon: string, tip: string, onClick: () => void) =>
     new ToolButton().attr("icon", "").tooltip(tip).child(new Icon(icon)).onClick(onClick);
@@ -478,7 +493,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .flexNone()
     .child(toolBtn("plus", "New page", () => void newPage(targetDir())))
     .child(toolBtn("folder", "New folder", () => void newFolder(targetDir())))
-    .child(new Widget("span").flex("1 1 auto"))
+    .child(new Span().flex("1 1 auto"))
     .child(publishBtn)
     .child(toolBtn("external-link", "Open in Surf", () => void viewInSurf()));
 

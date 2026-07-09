@@ -14,7 +14,7 @@ import {
   Label,
   Button,
   Icon,
-  Widget,
+  CodeBlock,
   signal,
   computed,
   effect,
@@ -102,7 +102,7 @@ function flickView(
   let screenEl: unknown = null;
 
   // ── Stage ───────────────────────────────────────────────────────────
-  const screen = new Widget("pre")
+  const screen = new CodeBlock()
     .m(0)
     .color("#b6ffb6")
     // Courier is what Simon Jansen built ASCIImation in — Courier New (the

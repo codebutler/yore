@@ -508,8 +508,8 @@ export class Widget {
   mR(px: number): this {
     return this.set("margin-right", `${px}px`);
   }
-  minW(px: number): this {
-    return this.set("min-width", `${px}px`);
+  minW(v: number | "auto"): this {
+    return this.set("min-width", typeof v === "number" ? `${v}px` : v);
   }
   minH(px: number): this {
     return this.set("min-height", `${px}px`);

@@ -27,7 +27,8 @@ import {
   ContentFrame,
   Toolbar,
   Tree,
-  Widget,
+  Span,
+  Button,
   signal,
   computed,
   effect,
@@ -172,7 +173,14 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
   // Plain buttons in cb-toolbar (base face + CSS hover); the [disabled]
   // opacity/cursor treatment was app CSS — expressed reactively here.
   const navBtn = (icon: string, tip: string, action: string, enabled: () => boolean) => {
-    const b = new Widget("button")
+    // Button's defaults (72px min-width, 12px padX, .1/.18 hover/active wash)
+    // are the dialog-chrome face, not the cb-toolbar face — reset to the
+    // cb-toolbar > button values (base.css) this control actually painted.
+    const b = new Button()
+      .minW(0)
+      .padX(10)
+      .hover((s) => s.bg(accent(0.12)))
+      .active((s) => s.bg(accent(0.2)))
       .tooltip(tip)
       .child(new Icon(icon))
       .bindAttr(
@@ -212,7 +220,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
           (s) => s.bg(accent(0.18)),
         )
         .child(new Icon((leaf.leafIcon || ICON_PAGE).replace(/^px-/, "")).w(14).h(14).opacity(0.7))
-        .child(new Widget("span").text(leaf.label))
+        .child(new Span().text(leaf.label))
         .onClick(() => select(leaf.id));
       col.child(row);
     }

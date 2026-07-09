@@ -14,6 +14,7 @@ import {
   Icon,
   Progress,
   Widget,
+  FieldLabel,
   signal,
   computed,
   effect,
@@ -229,7 +230,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       const check = new Checkbox().disabled(c.locked);
       check.checked(c.checked.get());
       check.onChange((on) => c.checked.set(on));
-      const row = new Widget("label")
+      const row = new FieldLabel()
         .flexRow()
         .items("center")
         .gap(8)

@@ -17,6 +17,7 @@ import {
   Box,
   Input,
   Widget,
+  Span,
   Link,
   Img,
   Sidebar,
@@ -360,22 +361,22 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   // One inline line rebuilt on selection/filter/set change; the set label is
   // a hyperlink to its upstream source when one is configured.
   function sep(): Widget {
-    return new Widget("span").text("  ·  ");
+    return new Span().text("  ·  ");
   }
   function setLabelWidget(set: IconSet): Widget {
-    return set.source ? new Link(set.source, set.label) : new Widget("span").text(set.label);
+    return set.source ? new Link(set.source, set.label) : new Span().text(set.label);
   }
   function nounCredit(d: GlyphData, file: string): Widget {
     const a = d.nounAttribution[file];
-    const span = new Widget("span");
+    const span = new Span();
     if (!a) return span.text("(attribution missing — add to noun-project/attribution.json)");
-    span.child(new Widget("span").text(`"${a.name}" icon by ${a.creator} from `));
-    span.child(a.url ? new Link(a.url, "Noun Project") : new Widget("span").text("Noun Project"));
-    span.child(new Widget("span").text(" CC BY 3.0"));
+    span.child(new Span().text(`"${a.name}" icon by ${a.creator} from `));
+    span.child(a.url ? new Link(a.url, "Noun Project") : new Span().text("Noun Project"));
+    span.child(new Span().text(" CC BY 3.0"));
     return span;
   }
   const statusLine = bindWidget(() => {
-    const line = new Widget("span");
+    const line = new Span();
     const d = data.get();
     if (!d) return line;
     const sel = activeSelection.get();
@@ -384,9 +385,9 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       const set = SET_BY_ID[sel.setId];
       const stem = sel.file.replace(/\.svg$/, "");
       const emoji = set.id === "dotto" ? d.dottoFileToEmoji[sel.file] || "" : "";
-      parts.push(setLabelWidget(set), new Widget("span").text(stem));
+      parts.push(setLabelWidget(set), new Span().text(stem));
       if (emoji) {
-        parts.push(new Widget("span").text(emoji), new Widget("span").text(codepointLabel(emoji)));
+        parts.push(new Span().text(emoji), new Span().text(codepointLabel(emoji)));
       }
       if (set.id === "noun-project") parts.push(nounCredit(d, sel.file));
     } else {
@@ -398,8 +399,8 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
         : `${totalCount} icons`;
       const isAll = active.get() === ALL_SET_ID;
       parts.push(
-        isAll ? new Widget("span").text("all sets") : setLabelWidget(SET_BY_ID[active.get()]),
-        new Widget("span").text(summary),
+        isAll ? new Span().text("all sets") : setLabelWidget(SET_BY_ID[active.get()]),
+        new Span().text(summary),
       );
     }
     parts.forEach((p, i) => {

@@ -14,6 +14,8 @@ import {
   Toolbar,
   ToolButton,
   Widget,
+  Span,
+  FieldLabel,
   signal,
   computed,
   effect,
@@ -250,14 +252,14 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void } {
     .child(playBtn)
     .child(
       // Classic was inline-flex, but flex items blockify — identical here.
-      new Widget("label")
+      new FieldLabel()
         .tooltip("Beats per minute")
         .flexRow()
         .items("center")
         .gap(4)
         .size(14)
         .letterSpacing(0.04)
-        .child(new Widget("span").text("BPM"))
+        .child(new Span().text("BPM"))
         .child(bpmInput),
     )
     .child(

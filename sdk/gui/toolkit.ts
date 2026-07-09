@@ -29,6 +29,10 @@ import {
   observeElementRect,
   observeElementOffset,
 } from "../../vendor/tanstack-virtual/tanstack-virtual.mjs";
+// Type-only — erased at runtime, so CodeMirror is NOT pulled into the shared
+// toolkit bundle. CodeEditor loads js/code-editor.js via dynamic import() at
+// mount time (see #mount), so apps that never use an editor pay nothing.
+import type { createCodeEditor } from "../../js/code-editor.js";
 
 export { signal, computed, effect } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
@@ -78,9 +82,17 @@ export function setGlyphProvider(fn: (el: HTMLElement, spec: unknown) => void): 
 export const accent = (a = 1): string => `rgb(var(--c-accent) / ${a})`;
 export const fg = (a = 1): string => `rgb(var(--c-fg) / ${a})`;
 export const warn = (a = 1): string => `rgb(var(--c-warn) / ${a})`;
+export const success = (a = 1): string => `rgb(var(--c-success) / ${a})`;
+export const danger = (a = 1): string => `rgb(var(--c-danger) / ${a})`;
 export const bgButton = (): string => "var(--bg-button)";
 export const bgInput = (): string => "var(--bg-input)";
 export const bgWindow = (): string => "var(--bg-window)";
+
+// The canonical monospace code stack — for code blocks, log/console output,
+// and other content that wants a fixed-width face distinct from the default
+// UI font. Callers use `.font(monoFont())` rather than hand-rolling the stack
+// per app (the same drift risk as a hex color).
+export const monoFont = (): string => '"Geist Mono", monospace';
 
 // Reactive dark-mode flag — for CANVAS paint closures, which need concrete
 // colors (a ctx fillStyle can't resolve `var(--c-fg)`). Style properties
@@ -1003,7 +1015,9 @@ export class Bold extends Widget {
     if (text !== undefined) this.text(text);
   }
 }
-/** Inline code — the `<code>`. */
+/** Inline code — the `<code>`. (Unification #420: the "chip" default — tinted
+ *  bg + tight pad + small radius that server/weave hand-roll — lands in Wave 2
+ *  as a verified pixel diff, not here, to keep this additive commit zero-diff.) */
 export class InlineCode extends Widget {
   constructor(text?: string) {
     super("code");
@@ -1208,6 +1222,16 @@ export class Button extends Widget {
       .padY(4)
       .hover((b) => b.bg(accent(0.18)))
       .active((b) => b.bg(accent(0.18)));
+  }
+  /** The tinted icon+label action button (server/weave's icon-row recipe):
+   *  the tint() secondary face plus a leading Icon and, if `label` is given,
+   *  a trailing Span. Icon-only when `label` is omitted (weave's bare-icon
+   *  tint buttons). Layout is baked in (flexRow + gap) so callers stop
+   *  hand-rolling `.tint().flexRow().gap(6).child(new Icon(...))…`. */
+  icon(name: string, label?: string): this {
+    this.tint().flexRow().gap(6).child(new Icon(name));
+    if (label != null) this.child(new Span(label));
+    return this;
   }
 }
 
@@ -1886,6 +1910,44 @@ export class SplitView extends Box {
   }
 }
 
+export interface ListDetailOpts extends SplitViewOpts {
+  /** Optional widget above the list pane (e.g. a SearchField/Toolbar). */
+  listHeader?: Widget;
+  /** Optional widget above the detail pane (e.g. a title/actions row). */
+  detailHeader?: Widget;
+  /** Tint the detail pane's background (default `accent(0.04)`) — pass `"none"`
+   *  for a bare pane when the detail widget paints its own bg (e.g. a
+   *  DataTable). */
+  detailBg?: string | "none";
+}
+
+/** Master/detail frame: a resizable `SplitView` (pane A = a caller-supplied
+ *  list/table/tree, pane B = a caller-supplied detail region) with the
+ *  OS-standard framing — a divider, minW/minH(0) so both panes scroll instead
+ *  of blowing out the window, and an accent-tinted detail pane so the split
+ *  reads as list-vs-detail at a glance. Defaults to a proportional `ratio`
+ *  split with the list pane at 35% (applied from first paint) — pass a
+ *  `persistKey` to remember a drag, or `mode: "px"` + a stored width for a
+ *  fixed-width master list. Replaces hand-rolled master/detail panes
+ *  (internals' `detailSplit` CSS-grid Box, machines' fixed `flex("0 0 200px")`
+ *  sidebar) — any app pairing a list with a detail view should use this. */
+export class ListDetail extends SplitView {
+  constructor(list: Widget, detail: Widget, opts: ListDetailOpts = {}) {
+    const { listHeader, detailHeader, detailBg, ...splitOpts } = opts;
+
+    const listPane = new Box().flexCol().minW(0).minH(0).grow();
+    if (listHeader) listPane.child(listHeader);
+    listPane.child(list.grow().minH(0));
+
+    const detailPane = new Box().flexCol().minW(0).minH(0).grow();
+    if (detailBg !== "none") detailPane.bg(detailBg ?? accent(0.04));
+    if (detailHeader) detailPane.child(detailHeader);
+    detailPane.child(detail.grow().minH(0));
+
+    super(listPane, detailPane, { mode: "ratio", defaultRatio: 0.35, ...splitOpts });
+  }
+}
+
 // The chromeless statusbar toggle button (surf's sidebar eye, weave's pages/
 // preview toggles): a bare icon that tints accent while pressed, with
 // aria-pressed and swap-on-state tooltips. Clicking flips the signal.
@@ -1958,7 +2020,15 @@ export class StatusBar extends Box {
 // absolutely fills a `position:relative` parent (a list wrap) and ignores the
 // pointer, so rows beneath stay clickable. Drive with bindText/bindVisible.
 export class EmptyState extends Label {
-  constructor() {
+  /** `new EmptyState("No X yet")` is the easy path for the inline dim-italic
+   *  note apps kept hand-rolling instead of finding this widget
+   *  (`.color(fg(0.55)).italic()…` at server/weave/surf/scribe) — it's sugar
+   *  for `new EmptyState().osStyle(opts).text(text)`, defaulting to the INLINE
+   *  variant (`overlay` omitted — no absolute positioning, so a plain `hidden`
+   *  attribute keeps working). Pass `{ overlay: true }` for the absolute-fill
+   *  placeholder. Omit `text` to fall back to the raw overlay constructor for
+   *  callers that compose `.osStyle()`/`.text()`/`.bindText()` themselves. */
+  constructor(text?: string, opts?: { overlay?: boolean }) {
     super();
     this.absolute()
       .inset(0)
@@ -1970,6 +2040,7 @@ export class EmptyState extends Label {
       .color(fg(0.5))
       .italic()
       .noPointer();
+    if (text !== undefined) this.osStyle(opts).text(text);
   }
   /** Match the real OS `<cb-empty>` component exactly (css/cb-empty.css) —
    *  for a widget replacing a raw `<cb-empty>` where surrounding layout
@@ -2224,6 +2295,41 @@ export class ToolButton extends Widget {
   }
 }
 
+// A standalone icon-only toolbar affordance that does NOT depend on <cb-toolbar>
+// chrome (unlike ToolButton, which wraps <cb-tool-button> and needs the adopted
+// toolbar sheet) — the borderless/ghost icon square with a hover wash, for app
+// toolbars that build their own row (viewer's page-nav/zoom/find strip,
+// archiver's extract/add strip). A GhostButton composition: inline-flex centered
+// square, 16px icon child, tooltip + aria-label wired from `label` when given.
+export class IconButton extends GhostButton {
+  constructor(icon: string, label?: string) {
+    super();
+    this.inlineFlex()
+      .justify("center")
+      .minW(28)
+      .padX(4)
+      .padY(3)
+      .border("transparent")
+      .rounded(3)
+      .color(fg(0.9))
+      .cursor("pointer")
+      .hover((b) => b.bg(fg(0.08)))
+      .active((b) => b.bg(accent(0.18)))
+      .child(new Icon(icon).w(16).h(16));
+    if (label != null) this.tooltip(label).attr("aria-label", label);
+  }
+}
+
+// A 1px vertical rule for grouping IconButton/ToolButton clusters inside a
+// hand-rolled toolbar row (the `divider()` helper hand-rolled per app —
+// viewer/archiver's toolbars share this shape now).
+export class ToolbarSeparator extends Box {
+  constructor() {
+    super();
+    this.flexNone().w(1).h(20).bg(fg(0.2));
+  }
+}
+
 // A slider (<input type=range> — track/thumb styled by the adopted base
 // sheet). Numeric contract: min/max/step at construction, value()/getValue()
 // or bindValue() for the position, onInput() fires live while dragging.
@@ -2459,19 +2565,19 @@ export class Badge extends Label {
   }
 }
 
-// The strong (non-token) error red used by console/log error rows — a
-// distinct color from the amber `warn()` token (--c-warn, "attention/
-// disconnected"), so it's kept as its own literal rather than reusing that
-// helper. Channels only (no alpha) so callers compose `rgb(${NOTICE_ERROR} /
-// a)` the same way the accent()/fg() token helpers do.
+// The strong (non-token) error red used by console/log error rows — a distinct
+// color from the amber `warn()` token. NOTE (unification #420): the new
+// `danger()` token (--c-danger) is the canonical replacement, but Notice keeps
+// this literal until Wave 2 normalizes it there (a verified, logged pixel diff
+// — switching now would silently shift every existing error banner).
 const NOTICE_ERROR = "220 60 60";
 
 // An inline info/error banner — a bordered-left, tinted box for a persistent
 // hint or error line (server's KV/files/log panel banners, weave's preview-
-// store hint and console error rows). Bakes in only the tone-to-color
-// mapping every real caller agreed on (accent(.5) border / accent(.06) tint
-// for info; the error-red tint for error — both real error borders differ
-// in alpha, so that one stays a per-caller override same as Badge's colors).
+// store hint and console error rows). Bakes in only the tone-to-color mapping
+// every real caller agreed on (accent(.5) border / accent(.06) tint for info;
+// the error-red tint for error — both real error borders differ in alpha, so
+// that one stays a per-caller override same as Badge's colors).
 export class Notice extends Box {
   constructor(tone: "info" | "error" = "info") {
     super();
@@ -2512,6 +2618,166 @@ export class FormRow extends Box {
       .text(labelText);
     this.child(this.labelWidget);
     for (const w of Array.isArray(control) ? control : [control]) this.child(w);
+  }
+}
+
+// A single selectable row inside a list/tree/table-alike (beacon's feed rows,
+// tasks' task rows, the settings-screensaver/settings-packages/installer
+// component rows, help's Contents/Index rows, viewer's file rows, omnia's
+// result rows — the one recipe every one of them hand-rolled). Bakes in the
+// archetype look (help's Index row is the canonical instance): flexRow +
+// centered items, an 8px gap, 6px/10px padding, pointer cursor, the standard
+// hover wash (accent(0.1)); `selected` layers the stronger accent(0.2) wash on
+// top. `leading`/`trailing` are optional icon/accessory slots either side of
+// whatever `.child(...)` body the caller adds — `child()` is overridden so body
+// content always lands BETWEEN leading and trailing regardless of call order.
+// Density/padding stay per-property overridable; works as an each()/virtualList
+// render row like any other Box.
+export class ListRow extends Box {
+  private _trailing?: Widget;
+
+  constructor(
+    opts: {
+      leading?: Widget;
+      trailing?: Widget;
+      selected?: ReadSignal<boolean>;
+      onClick?: (e: ClickInfo) => void;
+      borderBottom?: boolean;
+    } = {},
+  ) {
+    super();
+    this.flexRow()
+      .items("center")
+      .gap(8)
+      .padY(6)
+      .padX(10)
+      .cursor("pointer")
+      .hover((s) => s.bg(accent(0.1)));
+    if (opts.borderBottom) this.borderBottom(accent(0.15));
+    if (opts.leading) super.child(opts.leading);
+    if (opts.selected) this.selected(opts.selected, (s) => s.bg(accent(0.2)));
+    if (opts.onClick) this.onClick(opts.onClick);
+    if (opts.trailing) {
+      this._trailing = opts.trailing;
+      super.child(opts.trailing);
+    }
+  }
+
+  override child(w: Widget): this {
+    if (this._trailing) {
+      this.el.insertBefore(w.el, this._trailing.el);
+      this.disposers.push(() => w.dispose());
+      return this;
+    }
+    return super.child(w);
+  }
+}
+
+// A small round status indicator — an online/unread/serving LED (cards' online
+// dot, beacon's unread/online dots, server's status LED). Bakes in only the
+// shared shape (flex-none square, fully rounded); color is always a per-caller
+// override — static `.bg(success())`/`.bg(danger())` or reactive `.bindColor()`
+// — since callers disagree on every state's tint. `.ring()` adds the inset
+// "hollow LED" look; `.glow()` adds the outer blurred halo "lit LED" look.
+export class Dot extends Box {
+  constructor(size = 8) {
+    super();
+    this.flexNone().w(size).h(size).rounded("50%");
+  }
+  /** Reactively drive the dot's fill color (e.g.
+   *  `.bindColor(computed(() => online.get() ? success() : fg(0.25)))`).
+   *  For a static color use the inherited `.bg(c)`. */
+  bindColor(src: ReadSignal<string>): this {
+    return this.bindStyle("background", src);
+  }
+  /** A thin inset ring around the dot (cards' hollow "tracked but offline"
+   *  look) — `inset 0 0 0 1px <color>`. */
+  ring(c: string): this {
+    return this.shadow(`inset 0 0 0 1px ${c}`);
+  }
+  /** An outer blurred halo for a "lit LED" glow (server's status panel) — a
+   *  soft blur plus a tight solid ring. Pass fully-resolved colors since the
+   *  two layers usually want different alphas. */
+  glow(blurColor: string, ringColor = blurColor): this {
+    return this.shadow(`0 0 6px ${blurColor}, 0 0 0 2px ${ringColor}`);
+  }
+}
+
+// Titled bordered panel — the toolkit's `.cb-panel` (css/base.css): uppercase
+// dim title band + content below, in an accent-tinted bordered box. Used for
+// stat cards, sidebar sections, monitor panels (internals' perf meters, VFS
+// storage usage; machines' summary panels). `titleWidget` is exposed for
+// per-caller overrides (same "override what differs" contract as Badge/Notice/
+// FormRow); pass no title to omit the band entirely.
+export class Panel extends Box {
+  /** The title label — undefined when constructed without a `title`. */
+  readonly titleWidget?: Label;
+  constructor(title?: string) {
+    super();
+    this.flexCol().gap(6).border(accent(0.3)).bg(accent(0.04)).padX(10).padY(8);
+    if (title !== undefined) {
+      this.titleWidget = new Label()
+        .size(12)
+        .upper()
+        .letterSpacing(0.06)
+        .color(fg(0.6))
+        .text(title);
+      this.child(this.titleWidget);
+    }
+  }
+  /** `.cb-panel[data-flush]` — drop the border + bg + padding, keeping just
+   *  the title-on-content look (no chrome). */
+  borderless(): this {
+    this.borderNone().bg("transparent").padX(0).padY(0);
+    return this;
+  }
+  /** Accent-tinted header band across the full width (machines' summary panel
+   *  head — icon + title on a solid accent wash, bottom-divided from the body).
+   *  Pass the row's own children (e.g. an Icon + Span); the constructor
+   *  `title` is ignored when this is used. */
+  headerBand(children: Widget | Widget[], color = accent(0.16)): this {
+    const band = new Box()
+      .flexRow()
+      .gap(6)
+      .m(0)
+      .padX(8)
+      .padY(4)
+      .size("0.95em")
+      .weight(700)
+      .bg(color)
+      .borderBottom(fg(0.12));
+    for (const w of Array.isArray(children) ? children : [children]) band.child(w);
+    this.el.insertBefore(band.el, this.el.firstChild);
+    this.disposers.push(() => band.dispose());
+    return this;
+  }
+}
+
+// A label-above-value stat cell: a small dim upper-case label with a larger
+// value beneath, on a faint tinted face. Extracted from internals' perf panel
+// stat rows and server's status-panel info rows (`infoRow`), which both
+// hand-rolled the identical two-line shape. `value` accepts a plain string/
+// number or a signal for a live-updating stat.
+export class StatTile extends Box {
+  /** The value line — exposed so a caller can bump size/color for a headline
+   *  stat (per-caller override, same contract as Badge/Notice). */
+  readonly valueWidget: Label;
+  constructor(label: string, value: string | number | ReadSignal<string>) {
+    super();
+    this.flexCol().gap(2).padY(6).padX(8).bg(fg(0.04));
+    const labelWidget = new Label()
+      .color(fg(0.6))
+      .size(11)
+      .upper()
+      .letterSpacing(0.06)
+      .text(label);
+    this.valueWidget = new Label().tabularNums().size(16);
+    if (typeof value === "string" || typeof value === "number") {
+      this.valueWidget.text(String(value));
+    } else {
+      this.valueWidget.bindText(value);
+    }
+    this.child(labelWidget).child(this.valueWidget);
   }
 }
 
@@ -2557,6 +2823,121 @@ export class TextArea extends Widget {
    *  not the default both-axes handle. */
   resizable(mode: "both" | "horizontal" | "vertical" | "none"): this {
     return this.set("resize", mode);
+  }
+}
+
+// A CodeMirror 6 source editor — wraps js/code-editor.js's createCodeEditor
+// (markdown/html/wren grammars, our token-driven theme, undo history) as a
+// toolkit widget. js/code-editor.js stays a plain DOM-touching .js module
+// (outside the no-DOM gate, like the custom-element registrations gui-app.ts
+// owns); this widget is now its ONE caller, loaded lazily via dynamic import()
+// so CodeMirror never enters the shared toolkit bundle. CodeMirror's EditorView
+// measures itself at construction, so it must mount only once this element is
+// connected AND sized in the window's shadow root — weave/scribe hand-rolled
+// that ordering per app; this widget owns the deferral via the same "wait for
+// first live layout" ResizeObserver trick Canvas uses.
+export class CodeEditor extends Widget {
+  #handle: ReturnType<typeof createCodeEditor> | null = null;
+  #doc = "";
+  #language: string | null = null;
+  #ro = false;
+  #onChange: ((value: string) => void) | null = null;
+  #onUserEdit: (() => void) | null = null;
+  #mounted = false;
+
+  constructor() {
+    super("div");
+    this.set("height", "100%").set("min-height", "0").set("min-width", "0");
+    const ro = new ResizeObserver(() => {
+      if (this.#mounted || !this.el.isConnected) return;
+      if (!this.el.clientWidth || !this.el.clientHeight) return;
+      ro.disconnect();
+      void this.#mount();
+    });
+    ro.observe(this.el);
+    this.disposers.push(() => ro.disconnect());
+    this.disposers.push(() => this.#handle?.destroy());
+  }
+
+  async #mount(): Promise<void> {
+    if (this.#mounted) return;
+    this.#mounted = true;
+    const { createCodeEditor } = await import("../../js/code-editor.js");
+    this.#handle = createCodeEditor({
+      parent: this.el,
+      doc: this.#doc,
+      language: this.#language,
+      readOnly: this.#ro,
+      onChange: (v: string) => this.#onChange?.(v),
+      onUserEdit: () => this.#onUserEdit?.(),
+    });
+  }
+
+  /** Set the INITIAL document text. Only takes effect before the editor has
+   *  mounted; once mounted, call `.setValue()` instead. */
+  doc(text: string): this {
+    this.#doc = text;
+    return this;
+  }
+
+  /** 'markdown' | 'html' | 'wren' | null (plain) — live-updatable after mount. */
+  language(lang: string | null): this {
+    this.#language = lang;
+    this.#handle?.setLanguage(lang ?? undefined);
+    return this;
+  }
+
+  readOnly(ro: boolean): this {
+    this.#ro = ro;
+    this.#handle?.setReadOnly(ro);
+    return this;
+  }
+
+  /** Fires on EVERY doc change that wasn't a `.setValue()` call (incl. remote
+   *  collab edits). */
+  onChange(fn: (value: string) => void): this {
+    this.#onChange = fn;
+    return this;
+  }
+
+  /** Fires only on a LOCAL user input/delete transaction — the subset of
+   *  onChange safe to drive a "dirty" flag from. */
+  onUserEdit(fn: () => void): this {
+    this.#onUserEdit = fn;
+    return this;
+  }
+
+  /** Current document text — the pending initial doc before mount, the live
+   *  CodeMirror doc after. */
+  getValue(): string {
+    return this.#handle ? this.#handle.getValue() : this.#doc;
+  }
+
+  /** Replace the document (doesn't count as a user edit). */
+  setValue(text: string): this {
+    this.#doc = text;
+    this.#handle?.setValue(text);
+    return this;
+  }
+
+  focus(): this {
+    this.#handle?.focus();
+    return this;
+  }
+
+  canUndo(): boolean {
+    return this.#handle?.canUndo() ?? false;
+  }
+  canRedo(): boolean {
+    return this.#handle?.canRedo() ?? false;
+  }
+  undo(): this {
+    this.#handle?.undo();
+    return this;
+  }
+  redo(): this {
+    this.#handle?.redo();
+    return this;
   }
 }
 

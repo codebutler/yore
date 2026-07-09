@@ -13,6 +13,8 @@
   --c-fg: 40 60 120;
   --c-warn: 184 78 20;        /* amber — attention/disconnected states */
   --c-share: 16 138 96;       /* teal-green — live sharing session */
+  --c-success: 24 130 70;     /* green — success/positive state */
+  --c-danger: 200 45 45;      /* red — error/destructive state, distinct from amber --c-warn */
 
   --bg-window: #f2f6fa;
   --bg-button: #e4ecf5;
@@ -40,6 +42,8 @@
     --c-fg: 180 215 255;
     --c-warn: 255 176 84;       /* amber — attention/disconnected states */
     --c-share: 80 214 162;      /* teal-green — live sharing session */
+    --c-success: 100 210 130;   /* green — success/positive state */
+    --c-danger: 255 110 110;    /* red — error/destructive state, distinct from amber --c-warn */
 
     --bg-window: #151e2c;
     --bg-button: #070e1a;

@@ -7,7 +7,8 @@
 // themselves stay DOM-free (the no-DOM gate, tsconfig.nodom.json).
 
 import { mountWindow } from "./app-mount.js";
-import { showWindowGroup, hideWindowGroup } from "./window-actions.js";
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "./window-actions.js";
+import { on as busOn } from "./bus.js";
 import { appWindows } from "./app-registry.js";
 import { frontmostWindow } from "./window-manager/index.js";
 import { activateWindow } from "./windows.js";
@@ -241,4 +242,58 @@ export async function mountToolkitInstanceWindow<T>(
     win: win as unknown as Element,
     value: instanceValues.get(win as unknown as Element) as T,
   };
+}
+
+// A filtered, fire-once, idempotent wrapper over TOPIC_BEFORE_CLOSE. Apps with
+// lifecycle toolkitApp doesn't cover (custom mountWindow calls — archiver,
+// machines, scribe, filer) otherwise hand-roll the exact same shape: subscribe
+// to the bus-wide close event, filter to THIS window, self-unsubscribe once it
+// fires. `onWindowClose(win, fn)` wires it once — a second call for the SAME win
+// is a no-op (WeakSet-tracked), so a cache-hit re-open of an instanceKey/
+// singleton window never double-subscribes — and `fn` runs at most once, right
+// before that window's teardown proceeds (TOPIC_BEFORE_CLOSE only fires when the
+// close wasn't cancelled, so a dismissed close-confirmation never triggers `fn`).
+const closeWired = new WeakSet<Element>();
+
+export function onWindowClose(win: Element, fn: (win: Element) => void): void {
+  if (closeWired.has(win)) return;
+  closeWired.add(win);
+  const off = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
+    if (closingWin !== win) return;
+    off();
+    fn(win);
+  });
+}
+
+// A generic toolkit-mount + WindowChrome bridge for AD-HOC / sheet / secondary
+// windows that neither toolkitApp's singleton path nor mountToolkitInstanceWindow's
+// instanceKey path cover — e.g. Machines' "New Virtual Machine" gallery sheet
+// (mountWindow's `sheet` option, no instanceKey) and Scribe's per-window editor+
+// REPL panes. Both hand-roll the same tk-mount div + querySelector + windowChrome
+// dance inline; this factors it into one call. `manifest` is passed straight to
+// mountWindow (any option works) minus body/setup, which this owns; `build(chrome)`
+// runs against the mount point like toolkitApp's body callback. Unlike
+// mountToolkitInstanceWindow it does NOT remember `build`'s value across a cache
+// hit — use that one when the built value must survive caching. Returns
+// `{ win, value }` — same DOM-boundary contract (raw win for the caller's own
+// dom-host sibling, value for app .ts).
+export async function mountToolkitWindow<T>(
+  manifest: Record<string, unknown>,
+  build: (chrome: WindowChrome) => T,
+): Promise<{ win: Element; value: T | undefined }> {
+  let value: T | undefined;
+  const win = await mountWindow({
+    ...manifest,
+    body: () => {
+      const mount = document.createElement("div");
+      mount.className = "tk-mount";
+      mount.style.cssText = "width:100%;height:100%;min-width:0;min-height:0;";
+      return mount;
+    },
+    setup(win: CbWindow, root: ParentNode) {
+      const mount = root.querySelector(".tk-mount");
+      if (mount instanceof HTMLElement) value = build(windowChrome(win, mount));
+    },
+  });
+  return { win: win as unknown as Element, value };
 }

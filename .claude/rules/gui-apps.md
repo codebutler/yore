@@ -202,8 +202,21 @@ view.ts are the counter-examples being unwound.)
   HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
   `.onIntent(fn)`; for NON-UI HTML content you render yourself, as opposed to
   `ContentFrame`'s sandboxed iframe for foreign/untrusted content — omnia's
-  reader). The remaining missing-widget roadmap (NavGroup, Popover) is issue
-  #438 — build them for mail/calendar's folder rail + date popover.
+  reader). **Unification-pass primitives (audit #420):** `ListRow` (the one
+  selectable-row recipe — leading/trailing slots, baked hover+selected+pointer;
+  the ~8-app row hand-roll), `ListDetail` (a `SplitView`-based master/detail
+  frame — list pane + detail pane, replaces internals' `detailSplit` and
+  machines' fixed sidebar), `Panel` (titled bordered box + `.headerBand()` —
+  replaces `.cls('cb-panel')` reaches), `StatTile` (label-above-value cell),
+  `Dot` (round status/LED indicator — `.fill()`/`.bindColor()`/`.ring()`/
+  `.glow()`), `IconButton` (icon-only toolbar affordance, no cb-toolbar
+  dependency), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,
+  lazy-loaded), `Button.icon(name,label?)` (tinted icon+label action);
+  `success()`/`danger()`/`monoFont()` token helpers (no raw status rgb()/hex);
+  the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
+  `textFieldDialog` (js/dialog.js). The remaining missing-widget roadmap
+  (NavGroup, Popover) is issue #438 — build them for mail/calendar's folder
+  rail + date popover.
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
   that's how everything in the list above got there. Visual fidelity is

@@ -7,7 +7,7 @@ equivalent (a byte-diff shows only sub-4px toolbar-height drift from reusing the
 shared `SearchField` widget's fixed recipe instead of the classic's ad hoc
 auto-height input — see the PR description).
 **Area:** js/apps/atlas/
-**Used in:** PR TBD · commit TBD
+**Used in:** PR #430 · epic #420 Wave 3 (atlas toolkit port)
 **Captured:** 2026-07-09
 
 <table>

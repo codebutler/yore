@@ -7,7 +7,7 @@ via highways") all render correctly, driven end-to-end through the toolkit toolb
 buttons (ToolButton `data-active` binding) into the DOM-owning canvas engine in
 `dom-host.js`.
 **Area:** js/apps/atlas/
-**Used in:** PR TBD · commit TBD
+**Used in:** PR #430 · epic #420 Wave 3 (atlas toolkit port)
 **Captured:** 2026-07-09
 
 ![Atlas route planner with a dropped pushpin and a computed highway route](./atlas-port-route.png)

@@ -1,27 +1,16 @@
-// Atlas — a road atlas of the continental US rendered to a 2D canvas. The base
-// map is a single vendored data file (us.json, built from public-domain Natural
-// Earth data by scripts/build-mapdata.mjs): ~330KB of simplified vector geometry
-// fetched once, no tiles, no network.
-//
-// The dataset is resolved by ./data-source.js, which transparently upgrades to
-// the optional, higher-resolution "Atlas Data" disc (issue #288) when the user
-// installs it — every US state + territory, far more lakes/roads/places, read
-// off the mounted volume. The renderer is agnostic to which backing is active.
-//
-// Four features: pan/zoom with decluttered city labels, pushpins (saved to the
-// VFS), a highway route planner (Dijkstra over the road network, with mileage),
-// and city search. Modes are chosen from the toolbar; the canvas is the scope.
+// dom-host.js — Atlas's DOM-owning map engine: the <canvas>, pan/zoom pointer
+// handling, the road/tile/overlay renderer, the highway routing graph search,
+// pushpin persistence, city search, and the edition/layers menu. This is the
+// "map-rendering machinery" CLAUDE.md carves out to stay DOM-owning (canvas +
+// third-party tile decoding aren't expressible through the no-DOM toolkit
+// gate); the toolbar/search/statusbar CHROME lives in view.ts as real
+// widgets, and drives/reads this engine only through the plain function below
+// plus the reactive `AtlasState` signals it writes into (store.ts).
 
-import { importCss } from "../../css-import.js";
-const styleSheet = importCss(import.meta.url, "./style.css");
-
-import { mountWindow, getSingletonWindow } from "../../app-mount.js";
-import { loadTemplate } from "../../template-loader.js";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { tooltip } from "../../tooltip.js";
 import { promptDialog } from "../../dialog.js";
 import * as vfs from "../../vfs/index.js";
 import { openMenu } from "../../menu.js";
+import { worldX, worldY, haversine, matchCities, bestCityMatch } from "./store.ts";
 import {
   loadActive,
   loadEdition,
@@ -38,62 +27,45 @@ import {
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 
-// Equirectangular projection: scale longitude by cos(midlat) so the lower-48
-// keeps roughly true proportions. World units are degrees; y points down.
-const K = Math.cos((38 * Math.PI) / 180);
-const worldX = (lon) => lon * K;
-const worldY = (lat) => -lat;
+/**
+ * Mount the map engine into `hostEl` (the DOM element behind view.ts's
+ * `Box().hostEl()` stage widget) and wire it to `state` (store.ts's
+ * AtlasState signals). Returns `{ onQuit }` for index.ts's lifecycle hook.
+ * @param {any} hostEl
+ * @param {import("./store.ts").AtlasState} state
+ */
+export function mountAtlasEngine(hostEl, state) {
+  /** @type {HTMLElement} */
+  const host = hostEl;
+  const canvas = document.createElement("canvas");
+  canvas.className = "atlas-canvas";
+  canvas.style.cssText =
+    "display:block;width:100%;height:100%;cursor:var(--cursor-grab);touch-action:none;" +
+    // The map palette derives from the shared theme tokens so it flips with
+    // light/dark mode automatically (classic style.css set these same custom
+    // properties on .atlas-root; the toolkit is zero-CSS, so dom-host.js sets
+    // them inline on the canvas it owns instead). draw()'s css() reads them
+    // back via getComputedStyle. Pin/route marker colors stay fixed semantic
+    // accents (like game-piece highlights), set directly in draw().
+    "--atlas-water: rgb(var(--c-accent) / 0.2);" +
+    "--atlas-land: var(--bg-window);" +
+    "--atlas-border: rgb(var(--c-fg) / 0.35);" +
+    "--atlas-road: rgb(var(--c-accent) / 0.85);" +
+    "--atlas-ink: rgb(var(--c-fg));";
+  host.appendChild(canvas);
 
-const EARTH_MI = 3958.8;
-function haversine(aLon, aLat, bLon, bLat) {
-  const toRad = Math.PI / 180;
-  const dLat = (bLat - aLat) * toRad;
-  const dLon = (bLon - aLon) * toRad;
-  const s =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(aLat * toRad) * Math.cos(bLat * toRad) * Math.sin(dLon / 2) ** 2;
-  return EARTH_MI * 2 * Math.asin(Math.min(1, Math.sqrt(s)));
-}
-
-export function create() {
-  let root = null;
-  let canvas = null;
-  let ctx = null;
+  const ctx = canvas.getContext("2d");
   let data = null;
   let ro = null;
 
   const view = { scale: 1, cx: 0, cy: 0 }; // cx/cy = world coords at canvas center
-  let mode = "pan";
   let pins = []; // { lon, lat, label }
   let routePts = []; // up to 2 { lon, lat }
   let routePath = null; // { coords:[[lon,lat]...], miles } | null
   let graph = null; // lazily built road network
 
-  function atlasWin() {
-    return getSingletonWindow("atlas");
-  }
-  function isVisible() {
-    const w = atlasWin();
-    return !!(w && !w.classList.contains("minimized"));
-  }
-
-  async function show() {
-    const win = await mountWindow({
-      app: "atlas",
-      title: "Atlas",
-      singleton: true,
-      width: 820,
-      height: 580,
-      isolated: true,
-      styles: [styleSheet],
-      body: () => loadTemplate("js/apps/atlas/template.html", "tpl-atlas"),
-      setup: wireUp,
-    });
-    showWindowGroup(win);
-  }
-  function hide() {
-    const w = atlasWin();
-    if (w) hideWindowGroup(w);
+  function mode() {
+    return state.mode.get();
   }
 
   // ---- projection <-> screen ------------------------------------------------
@@ -106,6 +78,7 @@ export function create() {
     ];
   }
   function unproject(sx, sy) {
+    const K = Math.cos((38 * Math.PI) / 180);
     const W = canvas.clientWidth;
     const H = canvas.clientHeight;
     const wx = (sx - W / 2) / view.scale + view.cx;
@@ -282,15 +255,13 @@ export function create() {
       strokeRoads(roadsToDraw, 1);
     }
 
-    drawRoute(road, ink);
+    drawRoute();
     drawCities(ink);
     drawPins(ink);
     drawRouteEndpoints();
   }
 
   function drawRings(rings, fill) {
-    const W = canvas.clientWidth;
-    const H = canvas.clientHeight;
     ctx.beginPath();
     for (const ring of rings) {
       for (let i = 0; i < ring.length; i++) {
@@ -302,8 +273,6 @@ export function create() {
     }
     if (fill) ctx.fill("evenodd");
     ctx.stroke();
-    void W;
-    void H;
   }
 
   function drawCities(ink) {
@@ -381,7 +350,7 @@ export function create() {
     }
   }
 
-  function drawRoute(road, ink) {
+  function drawRoute() {
     if (!routePath) return;
     const coords = routePath.coords;
     ctx.strokeStyle = "#2b6cd4";
@@ -395,8 +364,6 @@ export function create() {
       else ctx.lineTo(sx, sy);
     }
     ctx.stroke();
-    void road;
-    void ink;
   }
 
   function drawRouteEndpoints() {
@@ -502,7 +469,7 @@ export function create() {
   function computeRoute() {
     if (routePts.length < 2) return;
     if (!graph) buildGraph();
-    setMsg("Calculating route…");
+    state.message.set("Calculating route…");
     // defer so the message paints before the (synchronous) search
     setTimeout(() => {
       const a = nearestNode(routePts[0].lon, routePts[0].lat);
@@ -517,10 +484,10 @@ export function create() {
             [routePts[1].lon, routePts[1].lat],
           ],
         };
-        setMsg(`Route: ${Math.round(res.miles).toLocaleString()} mi via highways`);
+        state.message.set(`Route: ${Math.round(res.miles).toLocaleString()} mi via highways`);
       } else {
         routePath = null;
-        setMsg("No highway route found between those points.");
+        state.message.set("No highway route found between those points.");
       }
       draw();
     }, 16);
@@ -542,18 +509,15 @@ export function create() {
     try {
       await vfs.write(PINS_PATH, { type: "note", body: JSON.stringify(pins), creator: "atlas" });
     } catch (err) {
-      console.warn("maps: could not save pushpins", err);
+      console.warn("atlas: could not save pushpins", err);
     }
   }
 
-  // ---- UI wiring ------------------------------------------------------------
+  // ---- mode / message / coords (chrome reads these via state) --------------
   function setMode(m) {
-    mode = m;
-    root
-      .querySelectorAll(".atlas-mode")
-      .forEach((b) => b.classList.toggle("is-active", b.dataset.mode === m));
+    state.mode.set(m);
     canvas.style.cursor = m === "pan" ? "var(--cursor-grab)" : "var(--cursor-crosshair)";
-    setMsg(
+    state.message.set(
       m === "pin"
         ? "Click the map to drop a pushpin."
         : m === "route"
@@ -561,14 +525,10 @@ export function create() {
           : "",
     );
   }
-  function setMsg(t) {
-    const el = root.querySelector(".atlas-msg");
-    if (el) el.textContent = t || "";
-  }
   function setCoords(lon, lat) {
-    const el = root.querySelector(".atlas-coords");
-    if (el)
-      el.textContent = `${Math.abs(lat).toFixed(3)}°${lat >= 0 ? "N" : "S"}  ${Math.abs(lon).toFixed(3)}°${lon >= 0 ? "E" : "W"}`;
+    state.coords.set(
+      `${Math.abs(lat).toFixed(3)}°${lat >= 0 ? "N" : "S"}  ${Math.abs(lon).toFixed(3)}°${lon >= 0 ? "E" : "W"}`,
+    );
   }
 
   function zoomAt(sx, sy, factor) {
@@ -585,166 +545,7 @@ export function create() {
     draw();
   }
 
-  function wireUp(win, contentRoot) {
-    root = contentRoot;
-    canvas = root.querySelector(".atlas-canvas");
-    ctx = canvas.getContext("2d");
-
-    root.querySelectorAll("[data-tip]").forEach((el) => tooltip(el, el.dataset.tip));
-    root
-      .querySelectorAll(".atlas-mode")
-      .forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
-    root
-      .querySelectorAll(".atlas-zoom")
-      .forEach((b) =>
-        b.addEventListener("click", () =>
-          zoomAt(
-            canvas.clientWidth / 2,
-            canvas.clientHeight / 2,
-            b.dataset.z === "in" ? 1.4 : 1 / 1.4,
-          ),
-        ),
-      );
-    root.querySelector(".atlas-clear").addEventListener("click", () => {
-      pins = [];
-      routePts = [];
-      routePath = null;
-      savePins();
-      setMsg("Cleared.");
-      draw();
-    });
-    wireSearch();
-    wirePointer();
-    wireEditions();
-
-    ro = new ResizeObserver(() => resize());
-    ro.observe(root.querySelector(".atlas-stage"));
-
-    loadActive()
-      .then(async (d) => {
-        adoptData(d);
-        await loadPins();
-        resize();
-        fitView();
-        draw();
-        updateEditionButton();
-      })
-      .catch(() => setMsg("Failed to load map data."));
-    void win;
-  }
-
-  // ---- editions (the optional disc "shelf") ---------------------------------
-  // One toolbar button opens a menu: the vendored Base map plus each edition
-  // disc (Detailed/Natural Earth + the vintage TIGER years). Picking an edition
-  // installs its disc on demand, mounts it, and switches the map.
-  function updateEditionButton() {
-    const btn = root && root.querySelector(".atlas-detail");
-    if (!btn) return;
-    const active = data && data.detailed;
-    btn.classList.toggle("is-active", !!active);
-    tooltip(btn, "Map layers");
-  }
-
-  // The layers menu is generated straight from the LAYER_SOURCES catalog: a
-  // "Roads" radio group (mutually exclusive network sources — the shared
-  // land/water base always stays underneath) and a checkable "Overlays" group.
-  // A future dataset (another country's roads or hydrography) shows up here by
-  // adding a catalog row — no menu code changes.
-  function wireEditions() {
-    const btn = root.querySelector(".atlas-detail");
-    if (!btn) return;
-    btn.addEventListener("click", async () => {
-      const installed = await installedEditionIds();
-      const activeId = data?.edition || getActiveEditionId();
-      // A not-yet-installed source shows a right-aligned download glyph
-      // (installing happens on first pick, via the Setup wizard).
-      const needsInstall = (has) => (has ? undefined : "px-download");
-      const items = [
-        { header: "Roads" },
-        ...ROAD_SOURCES.map((s) => ({
-          label: s.builtin ? s.label : `${s.label} — ${s.sub}`,
-          indicator: "radio",
-          current: activeId === s.id,
-          trailingIcon: s.builtin ? undefined : needsInstall(installed.has(s.id)),
-          action: () => selectEdition(s.id),
-        })),
-        // No explicit separator here — a non-first .cb-context-menu-header
-        // draws its own top border (css/cb-menu.css), so adding one doubles it.
-        { header: "Overlays" },
-        ...(await Promise.all(
-          OVERLAY_SOURCES.map(async (s) => {
-            const has = await overlayInstalled(s.id);
-            return {
-              label: `${s.label} — ${s.sub}`,
-              indicator: "check",
-              current: overlayEnabled(s.id) && has,
-              trailingIcon: needsInstall(has),
-              action: () => toggleOverlay(s.id),
-            };
-          }),
-        )),
-      ];
-      const r = btn.getBoundingClientRect();
-      openMenu({ x: r.left, y: r.bottom, items });
-    });
-  }
-
-  // Toggle a streamed overlay on/off by catalog id.
-  async function toggleOverlay(id) {
-    const meta = OVERLAY_SOURCES.find((s) => s.id === id);
-    if (overlayEnabled(id)) {
-      disableOverlay(id);
-      if (data && data.overlays) data.overlays = data.overlays.filter((o) => o.id !== id);
-      setMsg(`${meta.label} off.`);
-      draw();
-      return;
-    }
-    try {
-      setMsg(`Loading ${meta.label.toLowerCase()}…`);
-      const rec = await installOverlay(id); // Setup wizard if not yet installed
-      if (data) {
-        // Splice at the catalog position so coarse→fine provider order holds.
-        const order = (x) => OVERLAY_SOURCES.findIndex((s) => s.id === x.id);
-        data.overlays = [...(data.overlays || []), rec].sort((a, b) => order(a) - order(b));
-        rec.src.onLoad = scheduleDraw;
-      }
-      draw();
-      setMsg(`${meta.label} on.`);
-    } catch (err) {
-      if (err instanceof CancelError) {
-        setMsg("");
-        return;
-      }
-      console.warn(`atlas: ${id} overlay load failed`, err);
-      setMsg(`Could not load ${meta.label.toLowerCase()}.`);
-    }
-  }
-
-  async function selectEdition(id) {
-    if (id === (data?.edition || "base")) return;
-    try {
-      setMsg("Loading roads…");
-      const ds = await loadEdition(id);
-      adoptData(ds);
-      graph = null; // road network changed — rebuild lazily on next route
-      routePath = null;
-      fitView();
-      draw();
-      updateEditionButton();
-      const label = ROAD_SOURCES.find((s) => s.id === id)?.label || id;
-      setMsg(`${label} loaded.`);
-    } catch (err) {
-      if (err instanceof CancelError) {
-        setMsg("");
-        return;
-      }
-      console.warn("atlas: edition load failed", err);
-      setMsg("Could not load that edition.");
-    }
-  }
-
   function resize() {
-    if (!canvas) return;
     const dpr = window.devicePixelRatio || 1;
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
@@ -765,7 +566,7 @@ export function create() {
       moved = false;
       lastX = e.offsetX;
       lastY = e.offsetY;
-      if (mode === "pan") canvas.style.cursor = "var(--cursor-grabbing)";
+      if (mode() === "pan") canvas.style.cursor = "var(--cursor-grabbing)";
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener("pointermove", (e) => {
@@ -777,7 +578,7 @@ export function create() {
       const dx = e.offsetX - lastX;
       const dy = e.offsetY - lastY;
       if (Math.abs(dx) > 2 || Math.abs(dy) > 2) moved = true;
-      if (mode === "pan" && moved) {
+      if (mode() === "pan" && moved) {
         view.cx -= dx / view.scale;
         view.cy -= dy / view.scale;
         lastX = e.offsetX;
@@ -787,7 +588,7 @@ export function create() {
     });
     canvas.addEventListener("pointerup", (e) => {
       dragging = false;
-      if (mode === "pan") canvas.style.cursor = "var(--cursor-grab)";
+      if (mode() === "pan") canvas.style.cursor = "var(--cursor-grab)";
       if (!moved) handleClick(e.offsetX, e.offsetY);
     });
     canvas.addEventListener(
@@ -803,7 +604,7 @@ export function create() {
   async function handleClick(sx, sy) {
     if (!data) return;
     const [lon, lat] = unproject(sx, sy);
-    if (mode === "pin") {
+    if (mode() === "pin") {
       const label = await promptDialog("Pushpin label", {
         title: "Drop Pushpin",
         defaultValue: "",
@@ -813,7 +614,7 @@ export function create() {
       pins.push({ lon, lat, label: label.trim() });
       savePins();
       draw();
-    } else if (mode === "route") {
+    } else if (mode() === "route") {
       if (routePts.length >= 2) {
         routePts = [];
         routePath = null;
@@ -821,72 +622,166 @@ export function create() {
       routePts.push({ lon, lat });
       draw();
       if (routePts.length === 2) computeRoute();
-      else setMsg("Now click a destination.");
+      else state.message.set("Now click a destination.");
     }
   }
 
-  function wireSearch() {
-    const input = root.querySelector(".atlas-search-input");
-    const suggest = root.querySelector(".atlas-suggest");
-    const render = (matches) => {
-      if (!matches.length) {
-        suggest.hidden = true;
-        suggest.innerHTML = "";
-        return;
-      }
-      suggest.innerHTML = "";
-      for (const c of matches) {
-        const row = document.createElement("div");
-        row.className = "atlas-suggest-row";
-        row.textContent = c.state ? `${c.name}, ${c.state}` : c.name;
-        row.addEventListener("click", () => {
-          goToCity(c);
-          input.value = c.name;
-          suggest.hidden = true;
-        });
-        suggest.appendChild(row);
-      }
-      suggest.hidden = false;
-    };
-    input.addEventListener("input", () => {
-      if (!data) return;
-      const q = input.value.trim().toLowerCase();
-      if (q.length < 2) return render([]);
-      const matches = data.cities
-        .filter((c) => c.name.toLowerCase().includes(q))
-        .sort((a, b) => b.pop - a.pop)
-        .slice(0, 8);
-      render(matches);
-    });
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && data) {
-        const q = input.value.trim().toLowerCase();
-        const hit = data.cities
-          .filter((c) => c.name.toLowerCase().includes(q))
-          .sort((a, b) => b.pop - a.pop)[0];
-        if (hit) {
-          goToCity(hit);
-          suggest.hidden = true;
-        }
-      } else if (e.key === "Escape") {
-        suggest.hidden = true;
-      }
-    });
-    input.addEventListener("blur", () => setTimeout(() => (suggest.hidden = true), 150));
+  // ---- editions (the optional disc "shelf") ---------------------------------
+  // The layers menu is generated straight from the LAYER_SOURCES catalog: a
+  // "Roads" radio group (mutually exclusive network sources — the shared
+  // land/water base always stays underneath) and a checkable "Overlays" group.
+  // A future dataset (another country's roads or hydrography) shows up here by
+  // adding a catalog row — no menu code changes.
+  async function openEditionMenu(x, y) {
+    const installed = await installedEditionIds();
+    const activeId = data?.edition || getActiveEditionId();
+    // A not-yet-installed source shows a right-aligned download glyph
+    // (installing happens on first pick, via the Setup wizard).
+    const needsInstall = (has) => (has ? undefined : "px-download");
+    const items = [
+      { header: "Roads" },
+      ...ROAD_SOURCES.map((s) => ({
+        label: s.builtin ? s.label : `${s.label} — ${s.sub}`,
+        indicator: "radio",
+        current: activeId === s.id,
+        trailingIcon: s.builtin ? undefined : needsInstall(installed.has(s.id)),
+        action: () => selectEdition(s.id),
+      })),
+      // No explicit separator here — a non-first .cb-context-menu-header
+      // draws its own top border (css/cb-menu.css), so adding one doubles it.
+      { header: "Overlays" },
+      ...(await Promise.all(
+        OVERLAY_SOURCES.map(async (s) => {
+          const has = await overlayInstalled(s.id);
+          return {
+            label: `${s.label} — ${s.sub}`,
+            indicator: "check",
+            current: overlayEnabled(s.id) && has,
+            trailingIcon: needsInstall(has),
+            action: () => toggleOverlay(s.id),
+          };
+        }),
+      )),
+    ];
+    openMenu({ x, y, items });
   }
 
+  // Toggle a streamed overlay on/off by catalog id.
+  async function toggleOverlay(id) {
+    const meta = OVERLAY_SOURCES.find((s) => s.id === id);
+    if (overlayEnabled(id)) {
+      disableOverlay(id);
+      if (data && data.overlays) data.overlays = data.overlays.filter((o) => o.id !== id);
+      state.message.set(`${meta.label} off.`);
+      draw();
+      return;
+    }
+    try {
+      state.message.set(`Loading ${meta.label.toLowerCase()}…`);
+      const rec = await installOverlay(id); // Setup wizard if not yet installed
+      if (data) {
+        // Splice at the catalog position so coarse→fine provider order holds.
+        const order = (x) => OVERLAY_SOURCES.findIndex((s) => s.id === x.id);
+        data.overlays = [...(data.overlays || []), rec].sort((a, b) => order(a) - order(b));
+        rec.src.onLoad = scheduleDraw;
+      }
+      draw();
+      state.message.set(`${meta.label} on.`);
+    } catch (err) {
+      if (err instanceof CancelError) {
+        state.message.set("");
+        return;
+      }
+      console.warn(`atlas: ${id} overlay load failed`, err);
+      state.message.set(`Could not load ${meta.label.toLowerCase()}.`);
+    }
+  }
+
+  async function selectEdition(id) {
+    if (id === (data?.edition || "base")) return;
+    try {
+      state.message.set("Loading roads…");
+      const ds = await loadEdition(id);
+      adoptData(ds);
+      graph = null; // road network changed — rebuild lazily on next route
+      routePath = null;
+      fitView();
+      draw();
+      updateEditionButton();
+      const label = ROAD_SOURCES.find((s) => s.id === id)?.label || id;
+      state.message.set(`${label} loaded.`);
+    } catch (err) {
+      if (err instanceof CancelError) {
+        state.message.set("");
+        return;
+      }
+      console.warn("atlas: edition load failed", err);
+      state.message.set("Could not load that edition.");
+    }
+  }
+
+  function updateEditionButton() {
+    state.editionActive.set(!!(data && data.detailed));
+  }
+
+  // ---- city search (toolbar SearchField, driven from view.ts) --------------
+  function searchCities(query) {
+    state.suggestions.set(data ? matchCities(data.cities, query) : []);
+  }
+  function searchEnter(query) {
+    if (!data) return;
+    const hit = bestCityMatch(data.cities, query);
+    if (hit) goToCity(hit);
+    state.suggestions.set([]);
+  }
   function goToCity(c) {
     view.scale = Math.max(view.scale, 220);
     view.cx = worldX(c.lon);
     view.cy = worldY(c.lat);
-    setMsg(`${c.name}${c.state ? ", " + c.state : ""} — pop. ${c.pop.toLocaleString()}`);
+    state.message.set(`${c.name}${c.state ? ", " + c.state : ""} — pop. ${c.pop.toLocaleString()}`);
+    state.suggestions.set([]);
     draw();
   }
+
+  function clearAll() {
+    pins = [];
+    routePts = [];
+    routePath = null;
+    savePins();
+    state.message.set("Cleared.");
+    draw();
+  }
+
+  // ---- boot -------------------------------------------------------------
+  wirePointer();
+  ro = new ResizeObserver(() => resize());
+  ro.observe(host);
+
+  loadActive()
+    .then(async (d) => {
+      adoptData(d);
+      await loadPins();
+      resize();
+      fitView();
+      draw();
+      updateEditionButton();
+    })
+    .catch(() => state.message.set("Failed to load map data."));
 
   function onQuit() {
     if (ro) ro.disconnect();
     ro = null;
   }
 
-  return { show, hide, isVisible, onQuit };
+  return {
+    setMode,
+    zoomAt: (dir) =>
+      zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, dir === "in" ? 1.4 : 1 / 1.4),
+    clearAll,
+    openEditionMenu,
+    searchCities,
+    searchEnter,
+    goToCity,
+    onQuit,
+  };
 }

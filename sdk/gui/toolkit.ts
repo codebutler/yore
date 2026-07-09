@@ -592,6 +592,22 @@ export class Widget {
   inset(px = 0): this {
     return this.set("inset", `${px}px`);
   }
+  /** Individual absolute/relative offsets — for a positioned widget that
+   *  anchors to ONE or TWO edges (a dropdown hanging below-right of its
+   *  anchor) rather than covering all four via `.inset()`. `v` accepts a
+   *  raw CSS length string ("100%") alongside a px number. */
+  top(v: number | string): this {
+    return this.set("top", typeof v === "number" ? `${v}px` : v);
+  }
+  right(v: number | string): this {
+    return this.set("right", typeof v === "number" ? `${v}px` : v);
+  }
+  bottom(v: number | string): this {
+    return this.set("bottom", typeof v === "number" ? `${v}px` : v);
+  }
+  left(v: number | string): this {
+    return this.set("left", typeof v === "number" ? `${v}px` : v);
+  }
   fill(): this {
     this.set("width", "100%");
     return this.set("height", "100%");
@@ -2770,6 +2786,12 @@ export class SearchField extends Box {
   }
   onEscape(fn: () => void): this {
     this.input.onEscape(fn);
+    return this;
+  }
+  /** Fires on blur — e.g. dismissing a live suggestion dropdown shortly
+   *  after focus leaves (Atlas's city search). */
+  onBlur(fn: (value: string) => void): this {
+    this.input.onBlur(fn);
     return this;
   }
   /** Focus + select-all — the "reveal and let them type" affordance. */

@@ -32,5 +32,5 @@ export const manifest = {
     { id: "atlas-2000", optional: true },
     { id: "atlas-2006", optional: true },
   ],
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

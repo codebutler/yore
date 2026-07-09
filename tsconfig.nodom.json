@@ -106,6 +106,9 @@
     "js/apps/internals/view-catalog.ts",
     "js/apps/internals/view-registry.ts",
     "js/apps/internals/store.ts",
-    "js/apps/internals/catalog.ts"
+    "js/apps/internals/catalog.ts",
+    "js/apps/atlas/index.ts",
+    "js/apps/atlas/view.ts",
+    "js/apps/atlas/store.ts"
   ]
 }

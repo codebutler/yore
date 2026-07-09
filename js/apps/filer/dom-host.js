@@ -13,16 +13,19 @@ import { importCss } from "../../css-import.js";
 // Adopted into this window's shadow root (mountToolkitInstanceWindow's
 // `styles` passthrough — see js/gui-app.ts). cb-path-bar/cb-folder-view/
 // cb-desktop-icon style the adopted path-bar.js / folder-view.js DOM.
-// NOT included: css/cb-table.css. folder-view.js's list mode embeds a
-// <cb-table> (the same element DataTable wraps — see its doc comment in
-// sdk/gui/toolkit.ts for the "apps must adopt cb-table.css" contract), but
-// the CLASSIC filer never adopted it either — a pre-existing omission this
-// port intentionally preserves for pixel parity rather than silently
-// fixing as a drive-by (it would change list view's real column-width/
-// resize/sort chrome, which is out of scope here).
+// cb-table.css: folder-view.js's list mode embeds a <cb-table> (the same
+// element the toolkit DataTable wraps — see its doc comment in
+// sdk/gui/toolkit.ts for the "apps must adopt cb-table.css" contract). The
+// classic filer never adopted it, so its list view rendered as an unstyled
+// grid (no header band, no row/column separators, headers colliding). That
+// was a pre-existing bug, NOT a look worth preserving — adopting the sheet
+// converges filer's detail/column list onto the SAME table chrome internals
+// and every other cb-table consumer already use (header band, sort/resize
+// affordances, proper cell padding).
 const pathBarSheet = importCss(import.meta.url, "../../../css/cb-path-bar.css");
 const folderSheet = importCss(import.meta.url, "../../../css/cb-folder-view.css");
 const desktopIconSheet = importCss(import.meta.url, "../../../css/cb-desktop-icon.css");
+const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
 
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
 import { appWindows } from "../../app-registry.js";
@@ -125,9 +128,14 @@ export async function openFiler(path = "/") {
       instanceKey: start.id,
       title: "Filer",
       label: pathLabel(start.path),
-      width: 420,
-      height: 320,
-      styles: [pathBarSheet, folderSheet, desktopIconSheet],
+      // Roomier default than the classic 420×320 — the detail/list view is a
+      // 4-column table (Name/Kind/Size/Modified) that needs width to breathe,
+      // and the sidebar tree eats ~1/3 of it; 420 left only the Name column
+      // visible on first open. 640×440 shows the full listing while staying a
+      // compact single-pane browser (the sidebar/content split is resizable).
+      width: 640,
+      height: 440,
+      styles: [pathBarSheet, folderSheet, desktopIconSheet, tableSheet],
     },
     (chrome) =>
       buildFilerView(chrome, {

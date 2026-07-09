@@ -1259,6 +1259,79 @@ export class Sidebar extends Widget {
   }
 }
 
+// A single-column selectable row list — the bare OS "list box" recipe (Cards'
+// address list is the reference: `<ul><li>` rows, 3px/10px padding, 16px VT323,
+// hover wash, `.is-active` bg+fg). Unlike Sidebar (which wraps the cb-sidebar
+// rail chrome — section headers, left-nav styling), SelectList is undecorated:
+// no rail treatment, sized by its container. Reach for it when an app needs a
+// plain reactive listbox (a card index, a message list) rather than a category
+// nav. Rows come from a REACTIVE items signal (via `each()`), so add/remove/
+// reorder (e.g. Cards' alphabetical re-sort on rename) just re-renders the
+// list — callers don't hand-roll their own diffing. An empty `items` array
+// renders one dim, non-interactive empty-state row (`opts.empty`).
+export interface SelectListItem<T = string> {
+  readonly id: T;
+  readonly label: string;
+  /** Rendered before the label — e.g. a presence dot (Cards' online indicator). */
+  readonly leading?: Widget;
+}
+export interface SelectListOpts<T> {
+  onChange?: (id: T) => void;
+  /** Empty-state placeholder text. Default "(no items)". */
+  empty?: string;
+}
+export class SelectList<T = string> extends Widget {
+  constructor(
+    items: ReadSignal<SelectListItem<T>[]>,
+    current: ReadSignal<T | null>,
+    opts: SelectListOpts<T> = {},
+  ) {
+    super("ul");
+    this.set("margin", "0");
+    this.set("list-style", "none");
+    this.p(0);
+    this.size(16);
+    type Row = SelectListItem<T> & { readonly empty?: true };
+    const rows = computed<Row[]>(() => {
+      const list = items.get();
+      if (list.length) return list;
+      return [{ id: null as unknown as T, label: opts.empty ?? "(no items)", empty: true }];
+    });
+    each<Row>(
+      rows,
+      (item) => {
+        if (item.empty) {
+          return new Widget("li")
+            .italic()
+            .color(fg(0.5))
+            .padX(10)
+            .padY(3)
+            .align("center")
+            .text(item.label);
+        }
+        const row = new Widget("li")
+          .flexRow()
+          .gap(6)
+          .padX(10)
+          .padY(3)
+          .cursor("pointer")
+          .color(fg(0.85))
+          .ellipsis()
+          .hover((s) => s.bg(accent(0.1)))
+          .selected(
+            computed(() => current.get() === item.id),
+            (s) => s.bg(accent(0.28)).color(fg(1)),
+          )
+          .onClick(() => opts.onChange?.(item.id));
+        if (item.leading) row.child(item.leading);
+        row.child(new Span(item.label).ellipsis());
+        return row;
+      },
+      this,
+    );
+  }
+}
+
 // Hierarchical view — wraps the OS <cb-tree> (expand/collapse + selection;
 // the host registers the custom element). Data-driven like the raw element:
 // set nodes/expanded/value, listen via onSelect/onToggle.

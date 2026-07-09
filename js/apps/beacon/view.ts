@@ -28,6 +28,7 @@ import {
   Toolbar,
   Badge,
   Sidebar,
+  SplitView,
   type SidebarGroup,
   type SidebarItemSpec,
   Widget,
@@ -519,15 +520,19 @@ function beaconView(
     // pick logic runs off `onChange` (fires on every click, even a re-click,
     // matching the classic's unconditional sidebar-change → onSidebarPick).
     const railValue = signal(active);
-    // The rail itself carries the classic .bc-sidebar styling (full-height
-    // divider + its own scroll); its :host default border would otherwise
-    // paint at content height inside the wrapper.
+    // The rail itself carries the classic .bc-sidebar full-height scroll.
+    // cb-sidebar's own component CSS always paints a 1px border-right
+    // (css/cb-sidebar.css) — the classic app overrode its color via an
+    // inline .borderRight(fg(0.15)) rather than removing it. .noBorder()
+    // kills that built-in border so there isn't a second (1px-narrower-
+    // content) line underneath the outer SplitView's divider (see the
+    // `main` assembly below), which is now the boundary line.
     return new Sidebar(groups, railValue, { onChange: (v) => void onSidebarPick(v) })
       .wFull()
       .h("100%")
-      .borderRight(fg(0.15))
       .scrollY()
-      .boxBorder();
+      .boxBorder()
+      .noBorder();
   });
 
   async function onSidebarPick(value: string): Promise<void> {
@@ -613,9 +618,7 @@ function beaconView(
       col.child(row);
     }
     return col;
-  })
-    .borderRight(fg(0.15))
-    .scrollY();
+  }).scrollY(); // no border-right — the inner SplitView's divider replaces it
 
   // ---- reader pane ----------------------------------------------------
   function articlePane(ev: BeaconEvent): Widget {
@@ -767,6 +770,7 @@ function beaconView(
   const reader = new Box()
     .relative()
     .scrollY()
+    .grow() // fills the remaining row width as the inner SplitView's pane B
     .minW(0)
     .child(
       bindWidget(() => {
@@ -845,12 +849,32 @@ function beaconView(
   void startNetwork().catch((e: unknown) => console.warn("[beacon] start:", e));
 
   // ---- assembly ---------------------------------------------------------
+  // Two nested SplitViews (rail outer, list inner) replace the classic's
+  // fixed 3-column grid ("180px 240px 1fr"). Each pane's default width is
+  // 1px less than its old grid-track width — the SplitView's 1px divider
+  // makes up the difference, so the list|reader boundary lands at the same
+  // x as before; the divider replaces each border-right, not adds to it.
+  const listSlot = list.flexNone().w(239).minW(0);
+  const listSplit = new SplitView(listSlot, reader, {
+    persistKey: "beacon.list.w",
+    min: 180,
+    max: 520,
+  })
+    .grow()
+    .minH(0);
+  const railSlot = sidebar.flexNone().w(179).minW(0);
+  const mainSplit = new SplitView(railSlot, listSplit, {
+    persistKey: "beacon.sidebar.w",
+    min: 140,
+    max: 340,
+  })
+    .grow()
+    .minH(0);
+
   const root = new Window(cx.chrome)
     .fill()
     .child(toolbar.flexNone())
-    .child(
-      new Box().grow().minH(0).gridCols("180px 240px 1fr").child(sidebar).child(list).child(reader),
-    )
+    .child(mainSplit)
     .child(new StatusBar().cls("cb-selectable").child(new Label().bindText(statusText)));
 
   function cleanup(): void {

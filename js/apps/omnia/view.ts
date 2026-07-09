@@ -26,6 +26,7 @@ import {
   Article,
   EmptyState,
   Sidebar,
+  SplitView,
   type SidebarGroup,
   signal,
   computed,
@@ -36,6 +37,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { isMobile } from "../../mobile.js";
 import {
   LETTERS,
   buildSections,
@@ -62,7 +64,10 @@ import {
 // Content-driven styling the fluent methods can't express: the main grid's
 // is-home / mobile states, :disabled nav buttons, and everything inside the
 // rendered article HTML (corpus markup, splash, figures, popover) — a
-// straight carry of the classic sheet's content rules.
+// straight carry of the classic sheet's content rules. `.omnia-main` (a true
+// CSS grid) is only used on mobile, where the 3 panes stack vertically — see
+// the mobile branch below. On desktop the rail is a resizable SplitView pane
+// (flex, not grid), so the list|reader pair gets its own grid, `.omnia-rest`.
 const OMNIA_CSS = `
 .omnia-main {
   display: grid;
@@ -73,6 +78,17 @@ const OMNIA_CSS = `
   grid-template-columns: 170px 0 1fr;
 }
 .omnia-main.is-home .omnia-list {
+  border-right: none;
+}
+.omnia-rest {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  min-height: 0;
+}
+.omnia-rest.is-home {
+  grid-template-columns: 0 1fr;
+}
+.omnia-rest.is-home .omnia-list {
   border-right: none;
 }
 .omnia-navbtn:disabled {
@@ -407,6 +423,10 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     .child(searchInput);
 
   // ── Sidebar ─────────────────────────────────────────────────────────
+  // Mobile keeps the 3-pane grid (`.omnia-main`) stacked vertically, so its
+  // rail still needs its own CSS border; desktop's rail is a SplitView pane
+  // whose divider replaces that border (see the `main` assembly below).
+  const MOBILE = isMobile();
   const sidebar = bindWidget(() => {
     const mode = modeSig.get();
     const ak = activeKeySig.get();
@@ -419,11 +439,19 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     // matching the classic's unconditional sidebar-change → selectSection,
     // which resets the list/search back to defaults even on a re-click).
     const railValue = signal(mode === "home" ? "home" : ak);
-    return new Sidebar(groups, railValue, { onChange: (v) => void selectSection(v) })
+    const rail = new Sidebar(groups, railValue, { onChange: (v) => void selectSection(v) })
       .wFull()
       .h("100%")
-      .scrollY()
-      .borderRight(fg(0.15));
+      .scrollY();
+    // cb-sidebar's own component CSS always paints a 1px border-right
+    // (css/cb-sidebar.css); the classic app overrode its color via an
+    // inline .borderRight(fg(0.15)) rather than removing it. On desktop the
+    // SplitView divider is that boundary line — .noBorder() kills the
+    // component's built-in border so there isn't a second (1px-narrower-
+    // content) line underneath it. Mobile keeps the classic override as-is.
+    if (MOBILE) rail.borderRight(fg(0.15));
+    else rail.noBorder();
+    return rail;
   }).minH(0);
 
   // ── List column: scope toggle, A–Z strip, virtual list ──────────────
@@ -573,17 +601,47 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   const article = new Article().cls("omnia-article").attr("hidden", "");
   const reader = new Box().relative().scrollY().padY(18).padX(24).child(empty).child(article);
 
-  const main = new Box()
-    .cls("omnia-main")
-    .grow()
-    .rootCss(OMNIA_CSS)
-    .bindClass(
-      "is-home",
-      computed(() => modeSig.get() === "home"),
-    )
-    .child(sidebar)
-    .child(listCol)
-    .child(reader);
+  // Desktop: the rail is a resizable SplitView pane (persisted width); the
+  // list|reader boundary stays a plain CSS grid (`.omnia-rest`) — it isn't a
+  // SplitView, since the list column deliberately collapses to 0 width on
+  // Home (a draggable divider there would fight that collapse). Mobile keeps
+  // the original single 3-column/3-row grid (`.omnia-main`) unchanged — a
+  // SplitView forces `display:flex` inline, which can't be overridden by the
+  // `:host([mobile])` grid-row-stacking rules below, so mobile never adopts
+  // SplitView at all.
+  const isHome = computed(() => modeSig.get() === "home");
+  let main: Box;
+  if (MOBILE) {
+    main = new Box()
+      .cls("omnia-main")
+      .grow()
+      .rootCss(OMNIA_CSS)
+      .bindClass("is-home", isHome)
+      .child(sidebar)
+      .child(listCol)
+      .child(reader);
+  } else {
+    // 169 (not 170) + the SplitView's 1px divider = the classic's 170px rail
+    // column, so the list|reader boundary lands at the same x as before —
+    // the divider replaces the rail's border-right, not adds to it.
+    const railPane = sidebar.flexNone().w(169).minW(0);
+    const restPane = new Box()
+      .cls("omnia-rest")
+      .grow()
+      .minW(0)
+      .minH(0)
+      .bindClass("is-home", isHome)
+      .child(listCol)
+      .child(reader);
+    main = new SplitView(railPane, restPane, {
+      persistKey: "omnia.sidebar.w",
+      min: 120,
+      max: 320,
+    })
+      .grow()
+      .minH(0)
+      .rootCss(OMNIA_CSS);
+  }
 
   const statusbar = new StatusBar().flexNone().child(new Label().bindText(status));
 

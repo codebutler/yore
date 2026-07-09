@@ -884,7 +884,12 @@ export function create() {
           response_format: { type: "json_object", schema },
           ...extra,
         });
-        const text = (res?.choices?.[0]?.message?.content ?? "").trim();
+        // Strip Qwen3/3.5 <think>…</think> (present even with enable_thinking
+        // off) before parsing — otherwise the leading think block makes
+        // JSON.parse fail and every decision reads as [].
+        const text = (res?.choices?.[0]?.message?.content ?? "")
+          .replace(/<think>[\s\S]*?<\/think>\s*/g, "")
+          .trim();
         console.log(`[butler] tool decision ${step}:`, text);
         const calls = parseToolCalls(text);
         if (!calls.length) break;

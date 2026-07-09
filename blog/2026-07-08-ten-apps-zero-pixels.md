@@ -182,6 +182,18 @@ remaining roadmap widgets (Table, Popover, SearchField…) were audited and
 deliberately *not* built: no second caller exists yet, and speculative
 widgets are how toolkits rot.
 
+Then Eric read a `new Widget("cb-sidebar-item")` and drew the harder line:
+*no* app code constructs an element by tag name, ever — spans included.
+That was ~120 call sites across 14 apps. The toolkit grew the boring-but-
+missing surface (`Span`, `Para`, `Heading`, the `Table` family, a widened
+`Sidebar` spec that finally absorbed the three hand-rolled rails), every
+site was swapped and re-verified at 0 pixels (42 more A/B states), and —
+the part that makes it stick — a purity gate now fails `bun run typecheck`
+on any `new Widget(tag)` under `js/apps/`. The gate also paid for itself
+immediately: porting `EmptyState` off the raw `<cb-empty>` exposed that an
+inline `display` style permanently defeats the `hidden` attribute, which
+became `Widget.unset()` instead of another app workaround.
+
 ## Lessons
 
 1. **Byte-diffing is a truth serum for CSS.** Dead rules, specificity

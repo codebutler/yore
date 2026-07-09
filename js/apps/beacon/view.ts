@@ -36,6 +36,7 @@ import {
   Sidebar,
   SplitView,
   Dot,
+  ListRow,
   type SidebarGroup,
   type SidebarItemSpec,
   Widget,
@@ -556,23 +557,18 @@ function beaconView(
     );
 
     const main = new Box().minW(0).grow().child(title).child(meta);
-    const row = new Box()
-      .flexRow()
+    // items("start") overrides ListRow's centered default: this row's body
+    // is a two-line title+meta stack, so the leading unread dot aligns to
+    // the top (near the title's baseline via its own .mT(6)) rather than
+    // centering against the full two-line height.
+    const row = new ListRow({
+      leading: dot,
+      selected: isSelected,
+      borderBottom: true,
+      onClick: () => void openPost(ev.id),
+    })
       .items("start")
-      .gap(6)
-      .padY(8)
-      .padX(10)
-      .borderBottom(fg(0.1))
-      .cursor("pointer")
-      .bg("transparent")
-      .hover((s) => s.bg(fg(0.06)))
-      // .selected() is the highest-priority style layer — it wins over
-      // .hover() while active, matching the classic's `if (!selected)
-      // row.hover(...)` guard (a selected row never showed the hover wash).
-      .selected(isSelected, (s) => s.bg(accent(0.16)))
-      .child(dot)
       .child(main);
-    row.onClick(() => void openPost(ev.id));
     row.on("contextmenu", (e) => {
       e.preventDefault();
       const p = e as Pointerish;

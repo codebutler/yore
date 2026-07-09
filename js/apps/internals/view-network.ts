@@ -9,6 +9,7 @@ import {
   EmptyState,
   DataTable,
   TabbedPane,
+  ListDetail,
   signal,
   computed,
   bindWidget,
@@ -38,14 +39,7 @@ import {
   type NetLogEvent,
   type NetBreakdownRow,
 } from "./store.ts";
-import {
-  monToolbar,
-  monToggleIconBtn,
-  monIconBtn,
-  monFilterInput,
-  detailPanel,
-  detailSplit,
-} from "./chrome.ts";
+import { monToolbar, monToggleIconBtn, monIconBtn, monFilterInput, detailPanel } from "./chrome.ts";
 import { networkStatus, onNetworkChange } from "./sys-host.js";
 
 const NET_LOG_CAP = 500;
@@ -332,7 +326,20 @@ function buildMessagesSub(
     }),
   );
 
-  const split = detailSplit(list, detail);
+  // Same fixed-width payload pane as Bus (see view-bus.ts comment):
+  // `defaultPx: 320` reproduces the classic `.cb-detail-split` grid's
+  // resolved `minmax(220px, 320px)` column on a fresh/unpersisted profile.
+  const split = new ListDetail(list, detail, {
+    mode: "px",
+    fixedPane: "b",
+    min: 220,
+    max: 320,
+    defaultPx: 320,
+    persistKey: "internals.network.messages.split",
+    detailBg: "none",
+  })
+    .grow()
+    .minH(0);
 
   return new Box().flexCol().grow().minH(0).child(toolbar).child(split);
 }

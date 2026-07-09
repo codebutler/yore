@@ -417,17 +417,6 @@ button[data-kind="ghost"]:hover  { background: rgb(var(--c-accent) / 0.1); borde
   font-variant-numeric: tabular-nums;
 }
 
-/* Master/detail split — scrollable list on the left, detail pane
-   pinned to the right. Used by Internals Bus/Network log+payload,
-   and similar paired-pane patterns. */
-.cb-detail-split {
-  flex: 1 1 auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 320px);
-  gap: 8px;
-  min-height: 0;
-}
-
 /* Flat retro progress bar — accent-tinted track and value. Mirrors the
    network module's div-based bar but works on real <progress> elements
    so a11y semantics stay intact. Apps can override width/height locally

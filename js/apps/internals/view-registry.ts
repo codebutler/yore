@@ -10,6 +10,7 @@ import {
   TextArea,
   EmptyState,
   Tree,
+  ListDetail,
   signal,
   computed,
   effect,
@@ -46,10 +47,12 @@ export function buildRegistryTab(): Box {
     }
   }
 
-  // cb-tree.mon-reg-tree — fixed 220px rail with an accent gutter.
+  // cb-tree.mon-reg-tree — 220px rail with an accent gutter (now a resizable
+  // ListDetail pane A instead of a fixed-width Box — `defaultPx: 220` keeps
+  // the classic width on a fresh/unpersisted profile; the tree's own flex
+  // basis is superseded by ListDetail's wrapper, so no `.flexNone().w(220)`
+  // here).
   const treeView = new Tree()
-    .flexNone()
-    .w(220)
     .boxBorder()
     .borderRight(accent(0.3))
     .bg(accent(0.03))
@@ -110,15 +113,20 @@ export function buildRegistryTab(): Box {
     .padX(10)
     .gap(8);
 
-  // .mon-reg-panes
-  const panes = new Box()
-    .flexRow()
-    .items("stretch")
+  // .mon-reg-panes — a resizable master/detail split (was a fixed-220px
+  // Box pair): `defaultPx: 220` matches the classic rail width on a
+  // fresh/unpersisted profile; `detailBg: "none"` since the classic detail
+  // pane painted no background of its own.
+  const panes = new ListDetail(treeView, detail, {
+    mode: "px",
+    min: 160,
+    max: 400,
+    defaultPx: 220,
+    persistKey: "internals.registry.split",
+    detailBg: "none",
+  })
     .grow()
-    .minH(0)
-    .minW(0)
-    .child(treeView)
-    .child(detail);
+    .minH(0);
 
   const root = new Box().flexCol().fill().minH(0).child(toolbar).child(panes);
 

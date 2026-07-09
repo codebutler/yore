@@ -160,8 +160,3 @@ export function detailPanel(text: ReadSignal<string>, isEmpty: ReadSignal<boolea
       computed(() => (isEmpty.get() ? "italic" : "normal")),
     );
 }
-
-/** .cb-detail-split — the base.css master/detail grid (log + payload pane). */
-export function detailSplit(list: Box, detail: CodeBlock): Box {
-  return new Box().cls("cb-detail-split").child(list).child(detail);
-}

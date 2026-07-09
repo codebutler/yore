@@ -10,6 +10,7 @@ import {
   StatusBar,
   EmptyState,
   TabbedPane,
+  ListDetail,
   signal,
   computed,
   bindWidget,
@@ -28,14 +29,14 @@ import {
   busEventMatchesFilter,
   type BusLogEvent,
 } from "./store.ts";
-import {
-  monToolbar,
-  monToggleIconBtn,
-  monIconBtn,
-  monFilterInput,
-  detailPanel,
-  detailSplit,
-} from "./chrome.ts";
+import { monToolbar, monToggleIconBtn, monIconBtn, monFilterInput, detailPanel } from "./chrome.ts";
+
+// Both Bus sub-splits pair a scrollable log/list (pane A) with a fixed-width
+// payload pane (pane B, clamped 220-320px — the classic `.cb-detail-split`
+// grid's `minmax(220px, 320px)` column) that now resizes via a drag handle
+// instead of being pinned. `defaultPx: 320` reproduces the classic grid's
+// resolved width (the column always maxed out at 320px at the app's default
+// window size) on a fresh/unpersisted profile.
 
 const LOG_CAP = 500;
 
@@ -138,7 +139,17 @@ function buildEventsSub(
     }),
   );
 
-  const split = detailSplit(list, detail);
+  const split = new ListDetail(list, detail, {
+    mode: "px",
+    fixedPane: "b",
+    min: 220,
+    max: 320,
+    defaultPx: 320,
+    persistKey: "internals.bus.events.split",
+    detailBg: "none",
+  })
+    .grow()
+    .minH(0);
 
   // .mon-events-sub
   return new Box().flexCol().grow().minH(0).child(toolbar).child(split);
@@ -209,7 +220,17 @@ function buildPropertiesSub(propsVersion: ReadSignal<number>): Box {
     }),
   );
 
-  const split = detailSplit(list, detail);
+  const split = new ListDetail(list, detail, {
+    mode: "px",
+    fixedPane: "b",
+    min: 220,
+    max: 320,
+    defaultPx: 320,
+    persistKey: "internals.bus.properties.split",
+    detailBg: "none",
+  })
+    .grow()
+    .minH(0);
 
   // .mon-props-sub
   return new Box().flexCol().grow().minH(0).child(split);

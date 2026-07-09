@@ -17,7 +17,6 @@ import {
   CodeBlock,
   signal,
   computed,
-  effect,
   accent,
   bgButton,
   bgWindow,
@@ -41,7 +40,6 @@ const PROGRESS_MODE_KEY = "cb-flick-progress-mode"; // 'time' | 'frames'
 const DEFAULT_TITLE = "Star Wars";
 const DEFAULT_FILE = "movies/starwars";
 const chrome40 = accent(0.4); // --flick-chrome
-const ACCENT = "rgb(var(--c-accent))";
 
 interface Backend {
   kind: string;
@@ -202,12 +200,15 @@ function flickView(
   cx.action("restart", restart);
   cx.bindKeys({ " ": "toggle-play", home: "restart" });
 
+  // Standard button face (default hover/press wash); the is-playing
+  // indicator uses the shared toolstate convention (Sheet/Write's
+  // Bold/Italic pressed-down look), not a hand-rolled recipe — same
+  // shape as groove's play button.
   const playBtn = new Button()
     .minW(0)
     .h(22)
     .padY(0)
     .padX(10)
-    .border(chrome40)
     .size(14)
     .letterSpacing(0.04)
     .lineHeight(1)
@@ -220,17 +221,8 @@ function flickView(
         .lineHeight(1)
         .bindName(computed(() => (playing.get() ? "pause" : "play"))),
     )
-    .hover((s) => s.bg(accent(0.18)))
-    .active((s) => s.bg(chrome40).color(bgWindow()))
+    .selected(playing, (s) => s.bg(accent(0.22)).border(accent(0.7)))
     .onClick(() => cx.dispatch("toggle-play"));
-  // is-playing face on the BASE layer so hover keeps winning (classic
-  // specificity — same shape as groove's play button).
-  playBtn.own(
-    effect(() => {
-      if (playing.get()) playBtn.bg(chrome40).color(bgWindow());
-      else playBtn.bg(bgWindow()).color(ACCENT);
-    }),
-  );
 
   const transport = new Box()
     .flexRow()

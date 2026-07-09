@@ -162,6 +162,8 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     new Box().cls("weave-dev-view").grow().wFull().minH(0).boxBorder().padY(8).padX(10).size(13);
 
   // ── Store inspector ─────────────────────────────────────────────────
+  // Standard button face, just compact — the default border/hover wash
+  // (accent, not a hand-rolled neutral one) and default bg/color.
   const storeBtn = (label: string, icon: string, onClick: () => void) => {
     const b = new Button()
       .attr("type", "button")
@@ -170,13 +172,8 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       .gap(4)
       .padY(2)
       .padX(8)
-      .border(fg(0.2))
       .rounded(3)
-      .bg("var(--bg-button)")
-      .color(fg())
-      .cursor("pointer")
       .size(12)
-      .hover((s) => s.bg(accent(0.12)))
       .child(new Icon(icon))
       .onClick(onClick);
     if (label) b.child(new Span().text(label));
@@ -466,19 +463,10 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
 
   // ── Toolbar ─────────────────────────────────────────────────────────
   const publishingSig = signal(false);
-  // Button's defaults (72px min-width, .1/.18 hover/active wash) are the
-  // dialog-chrome face, not the cb-toolbar face — reset to the cb-toolbar >
-  // button values (base.css) this control actually painted.
-  const publishBtn = new Button()
+  // ToolButton self-classes `.cb-toolbar-btn` on connect — the standard
+  // cb-toolbar face, no hand-rolled hover/press recipe needed.
+  const publishBtn = new ToolButton()
     .cls("weave-publish")
-    .minW(0)
-    .hover((s) => s.bg(accent(0.12)))
-    .active((s) => s.bg(accent(0.2)))
-    .inlineFlex()
-    .gap(4)
-    .padY(0)
-    .padL(6)
-    .padR(8)
     .tooltip("Publish to the live site")
     .bindAttr(
       "disabled",

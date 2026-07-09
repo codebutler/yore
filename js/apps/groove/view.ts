@@ -20,7 +20,6 @@ import {
   computed,
   effect,
   accent,
-  bgButton,
   bgWindow,
   type Signal,
   type WindowChrome,
@@ -192,34 +191,19 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void } {
   globalThis.addEventListener("pagehide", stop);
 
   // ── Toolbar ─────────────────────────────────────────────────────────
-  // Groove-specific accents over the shared cb-toolbar chrome. Hover/press
-  // are JS refinements (inline styles override the base :hover rules), and
-  // the is-playing face writes the BASE layer so hover still wins over it —
-  // matching the classic rule specificity.
-  const grooveBtn = (btn: ToolButton): ToolButton =>
-    btn
-      .bg(bgWindow())
-      .color(ACCENT)
-      .hover((s) => s.bg(accent(0.18)))
-      .active((s) => s.bg(chrome40).color(bgWindow()));
-
-  const playBtn = grooveBtn(
-    new ToolButton()
-      .tooltip("Play/Stop")
-      .child(
-        new Icon("play")
-          .size(11)
-          .lineHeight(1)
-          .bindName(computed(() => (playing.get() ? "stop" : "play"))),
-      )
-      .onClick(() => cx.dispatch("toggle-play")),
-  );
-  playBtn.own(
-    effect(() => {
-      if (playing.get()) playBtn.bg(chrome40).color(bgWindow());
-      else playBtn.bg(bgWindow()).color(ACCENT);
-    }),
-  );
+  // Standard cb-toolbar chrome — the play button's is-playing indicator uses
+  // the shared toolstate convention (Sheet/Write's Bold/Italic pressed-down
+  // look), not a hand-rolled hover/press recipe.
+  const playBtn = new ToolButton()
+    .tooltip("Play/Stop")
+    .child(
+      new Icon("play")
+        .size(11)
+        .lineHeight(1)
+        .bindName(computed(() => (playing.get() ? "stop" : "play"))),
+    )
+    .selected(playing, (s) => s.bg(accent(0.22)).border(accent(0.7)))
+    .onClick(() => cx.dispatch("toggle-play"));
 
   const bpmInput = new Input({ bare: true })
     .attr("type", "number")
@@ -243,12 +227,6 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void } {
     .on("change", () => bpmInput.value(String(bpm)));
 
   const toolbar = new Toolbar()
-    .gap(6)
-    .padY(4)
-    .padX(8)
-    .borderBottom(chrome40)
-    .bg(bgButton())
-    .color(ACCENT)
     .child(playBtn)
     .child(
       // Classic was inline-flex, but flex items blockify — identical here.
@@ -259,13 +237,14 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void } {
         .gap(4)
         .size(14)
         .letterSpacing(0.04)
+        .color(ACCENT)
         .child(new Span().text("BPM"))
         .child(bpmInput),
     )
     .child(
-      grooveBtn(new ToolButton("CLEAR").tooltip("Clear all steps")).onClick(() =>
-        cx.dispatch("clear-pattern"),
-      ),
+      new ToolButton("CLEAR")
+        .tooltip("Clear all steps")
+        .onClick(() => cx.dispatch("clear-pattern")),
     )
     .child(new Box().grow())
     .child(

@@ -230,6 +230,8 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     );
 
   // ── Month calendar ───────────────────────────────────────────────────
+  // Standard button face, just compact (no dialog-min-width) for a small
+  // icon-only nav control — default border/hover wash, not a hand-rolled one.
   const navBtn = (icon: string, action: string, tip: string) =>
     new Button()
       .minW(0)
@@ -237,9 +239,6 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
       .padX(6)
       .size(14)
       .lineHeight(1)
-      .color(fg(0.85))
-      .border(accent(0.5))
-      .hover((s) => s.bg(accent(0.15)))
       .tooltip(tip)
       .child(new Icon(icon))
       .onClick(() => cx.dispatch(action));

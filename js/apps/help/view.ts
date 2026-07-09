@@ -26,13 +26,12 @@ import {
   TabbedPane,
   ContentFrame,
   Toolbar,
+  ToolButton,
   Tree,
   Span,
-  Button,
   SplitView,
   signal,
   computed,
-  effect,
   bindWidget,
   accent,
   fg,
@@ -171,17 +170,11 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
   cx.action("home", () => select("welcome"));
 
   // ── Toolbar ─────────────────────────────────────────────────────────
-  // Plain buttons in cb-toolbar (base face + CSS hover); the [disabled]
-  // opacity/cursor treatment was app CSS — expressed reactively here.
-  const navBtn = (icon: string, tip: string, action: string, enabled: () => boolean) => {
-    // Button's defaults (72px min-width, 12px padX, .1/.18 hover/active wash)
-    // are the dialog-chrome face, not the cb-toolbar face — reset to the
-    // cb-toolbar > button values (base.css) this control actually painted.
-    const b = new Button()
-      .minW(0)
-      .padX(10)
-      .hover((s) => s.bg(accent(0.12)))
-      .active((s) => s.bg(accent(0.2)))
+  // ToolButton self-classes `.cb-toolbar-btn` on connect — the standard
+  // cb-toolbar face (hover/press wash + the `[disabled]` opacity/cursor
+  // treatment) comes free from the adopted base sheet, no JS recipe needed.
+  const navBtn = (icon: string, tip: string, action: string, enabled: () => boolean) =>
+    new ToolButton()
       .tooltip(tip)
       .child(new Icon(icon))
       .bindAttr(
@@ -189,10 +182,6 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
         computed(() => (enabled() ? null : "")),
       )
       .onClick(() => cx.dispatch(action));
-    b.own(effect(() => void b.opacity(enabled() ? 1 : 0.4)));
-    b.own(effect(() => void b.cursor(enabled() ? "pointer" : "not-allowed")));
-    return b;
-  };
   const toolbar = new Toolbar()
     .gap(2)
     .child(navBtn("arrow-left", "Back", "back", () => canBack.get()))

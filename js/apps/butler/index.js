@@ -41,7 +41,13 @@ import {
   appsByKind,
   listRunningProcesses,
 } from "../../app-registry.js";
-import { MODELS, DEFAULT_MODEL_ID, TOOL_CONTEXT_WINDOW, modelById } from "./models.js";
+import {
+  MODELS,
+  DEFAULT_MODEL_ID,
+  TOOL_CONTEXT_WINDOW,
+  modelById,
+  modelSupportsNativeTools,
+} from "./models.js";
 import { makeFreshChat } from "./storage.js";
 import { streamText, z } from "../../../vendor/web-llm/web-llm.mjs";
 import { TOOLS } from "./tools.js";
@@ -847,7 +853,34 @@ export function create() {
     else into.push({ role, content });
   }
 
-  // The two-phase tool turn (see tool-protocol.js header):
+  // ── Tool-calling strategy seam ──────────────────────────────────────
+  // Butler gets tool calls from the model ONE of two ways; runToolTurn picks:
+  //
+  //   • GRAMMAR (runGrammarToolTurn) — the DEFAULT today. Sub-7B models don't
+  //     reliably emit function calls, so we CONSTRAIN the output with WebLLM's
+  //     XGrammar (response_format json_object + schema) and parse the
+  //     guaranteed-valid JSON ourselves. This is bespoke decoding
+  //     (tool-protocol.js) — the state of the art for this model tier (see
+  //     PR #432 / the session blog post), but code WE maintain.
+  //
+  //   • NATIVE (runNativeToolTurn) — the DROP-IN for when models catch up.
+  //     Passes `tools` to the engine and reads structured `message.tool_calls`
+  //     back (WebLLM's OpenAI-compatible function-calling). No schema, no
+  //     prompt engineering, no custom parser — the model does it.
+  //
+  // A model routes to NATIVE when its models.js entry sets `nativeTools:true`
+  // (none do today — WebLLM's native FC is WIP + whitelisted to 8B Hermes).
+  // ►► TO DROP THE CUSTOM DECODER once every supported model is native: flip
+  // those flags, then delete runGrammarToolTurn + tool-protocol.js + the
+  // schema/verb-catalog plumbing in toolSpecs/appVerbCatalog. runNativeToolTurn
+  // and this dispatcher are all that need to remain. ◄◄
+  function runToolTurn(persona, history, signal) {
+    return modelSupportsNativeTools(state.chat.model)
+      ? runNativeToolTurn(persona, history, signal)
+      : runGrammarToolTurn(persona, history, signal);
+  }
+
+  // GRAMMAR strategy — the two-phase tool turn (see tool-protocol.js header):
   //   1. DECISION — generate under a JSON-array schema (grammar-constrained
   //      via WebLLM's Structured JSON Generation), so the output is valid by
   //      construction; parseToolCalls is just JSON.parse. Execute, feed
@@ -855,7 +888,7 @@ export function create() {
   //   2. REPLY — one UNCONSTRAINED generation for the natural-language answer.
   // Non-streaming create() is fine: Butler never paints deltas — the reply is
   // accumulated in full and then revealed by revealAndSpeak.
-  async function runToolTurn(persona, history, signal) {
+  async function runGrammarToolTurn(persona, history, signal) {
     const engine = llm.getRawEngine();
     if (!engine) throw new Error("model not loaded");
     const specs = toolSpecs();
@@ -938,10 +971,67 @@ export function create() {
     }
   }
 
+  // NATIVE strategy — pass `tools` to the engine and drive the standard
+  // OpenAI function-calling loop off `message.tool_calls`. No schema, no
+  // decision prompt, no custom parser: the model emits calls, we execute and
+  // feed results back as role:"tool" messages (per tool_call_id), repeat until
+  // it answers in prose. This is deliberately minimal — it's the path that
+  // SURVIVES when the custom grammar decoder is dropped. Unreached until a
+  // model sets `nativeTools:true` (see the strategy-seam note above).
+  async function runNativeToolTurn(persona, history, signal) {
+    const engine = llm.getRawEngine();
+    if (!engine) throw new Error("model not loaded");
+    const tools = toolSpecs().map((s) => ({
+      type: "function",
+      function: { name: s.name, description: s.description, parameters: s.parameters },
+    }));
+    const extra = state.chat.model.startsWith("Qwen3")
+      ? { extra_body: { enable_thinking: false } }
+      : {};
+    const messages = [{ role: "system", content: persona }];
+    for (const m of history) appendMerged(messages, m.role, m.content);
+    let lastToolResult = /** @type {string|null} */ (null);
+    const onAbort = () => engine.interruptGenerate?.();
+    signal.addEventListener("abort", onAbort);
+    try {
+      for (let step = 0; step < MAX_TOOL_STEPS; step++) {
+        if (signal.aborted) break;
+        const res = await engine.chat.completions.create({
+          messages,
+          tools,
+          tool_choice: "auto",
+          ...extra,
+        });
+        const msg = res?.choices?.[0]?.message ?? {};
+        const toolCalls = msg.tool_calls ?? [];
+        if (!toolCalls.length) {
+          const text = (msg.content ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
+          return { text, lastToolResult };
+        }
+        messages.push({ role: "assistant", content: msg.content ?? "", tool_calls: toolCalls });
+        for (const tc of toolCalls) {
+          let args = {};
+          try {
+            args = JSON.parse(tc.function?.arguments ?? "{}");
+          } catch {
+            args = {};
+          }
+          const r = await execToolCall({ name: tc.function?.name, arguments: args });
+          console.log("[butler] tool (native):", tc.function?.name, args, "→", r.result);
+          lastToolResult = r.result;
+          messages.push({ role: "tool", tool_call_id: tc.id, content: r.result });
+        }
+      }
+      return { text: "", lastToolResult };
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+    }
+  }
+
   // Run a chat turn. Plain chat goes through Vercel AI SDK's streamText;
-  // tool-enabled turns go through runToolTurn (native per-family tool
-  // protocol against the raw WebLLM engine). Either way we collect the
-  // final visible text and speak it.
+  // tool-enabled turns go through runToolTurn (the strategy dispatcher —
+  // grammar-constrained today, native function-calling when a model supports
+  // it). Either way we collect the final visible text and speak it.
   async function streamReply() {
     if (!state?.chat) return;
     state.generating = true;

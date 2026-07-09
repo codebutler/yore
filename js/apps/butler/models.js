@@ -87,6 +87,18 @@ export function modelById(id) {
   return MODELS.find((m) => m.id === id) || null;
 }
 
+// Does this model reliably do NATIVE function calling (structured tool_calls),
+// so Butler can skip the custom grammar-constrained decoder and use the
+// engine's `tools` API directly? Driven by a per-model `nativeTools:true` flag
+// (none set today — sub-7B models need constrained decoding, and WebLLM's
+// native FC is WIP + whitelisted). When a capable model is added, set the flag
+// on its entry and Butler routes it through runNativeToolTurn. See the
+// "Tool-calling strategy seam" note in index.js for how to drop the custom
+// decoder entirely once every supported model is native.
+export function modelSupportsNativeTools(id) {
+  return !!modelById(id)?.nativeTools;
+}
+
 // Context window (KV-cache tokens) to request when tool calling is on.
 // Every MLC prebuilt defaults to 4096, which the tool-schema-laden prompt
 // overflows (ContextWindowSizeExceededError). 8192 doubles the KV cache

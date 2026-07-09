@@ -14,7 +14,7 @@ import {
   Icon,
   Progress,
   Widget,
-  FieldLabel,
+  ListRow,
   signal,
   computed,
   effect,
@@ -230,12 +230,14 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       const check = new Checkbox().disabled(c.locked);
       check.checked(c.checked.get());
       check.onChange((on) => c.checked.set(on));
-      const row = new FieldLabel()
-        .flexRow()
-        .items("center")
-        .gap(8)
-        .padY(4)
-        .padX(6)
+      // The native <label>-wraps-<input> click-to-toggle the classic row got
+      // for free is replicated explicitly here since ListRow is a plain div;
+      // the checkbox's own click is stopped from also bubbling into the
+      // row's onClick (which would otherwise double-toggle it back off).
+      check.on("click", (e) => e.stopPropagation());
+      const row = new ListRow({
+        onClick: c.locked ? undefined : () => c.checked.set(!c.checked.get()),
+      })
         .cursor(c.locked ? "default" : "pointer")
         .child(check)
         .child(new Label().grow().minW(0).text(c.title))

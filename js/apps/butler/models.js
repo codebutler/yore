@@ -28,10 +28,39 @@ export const MODELS = [
     pkgId: "butler-llama-3.2-1b",
   },
   {
+    // Qwen 2.5 3B is a markedly better tool-caller than Llama 3.2 3B at the
+    // same ~1.8 GB tier (Qwen's small models top the sub-7B function-calling
+    // benchmarks), so it's the recommended pick when tool calling is on.
+    id: "Qwen2.5-3B-Instruct-q4f16_1-MLC",
+    label: "Qwen 2.5 3B",
+    sizeMb: 1750,
+    pkgId: "butler-qwen2.5-3b",
+  },
+  {
     id: "Llama-3.2-3B-Instruct-q4f16_1-MLC",
     label: "Llama 3.2 3B",
     sizeMb: 2200,
     pkgId: "butler-llama-3.2-3b",
+  },
+  {
+    // Qwen 3.5 4B — current-generation (two gens past Qwen 2.5). Best
+    // balance for tool calling: only ~0.5 GB more than the 3B tier but a
+    // markedly stronger router, and runs on ordinary hardware.
+    id: "Qwen3.5-4B-q4f16_1-MLC",
+    label: "Qwen 3.5 4B",
+    sizeMb: 2400,
+    vramMb: 3868,
+    pkgId: "butler-qwen3.5-4b",
+  },
+  {
+    // Qwen 3.5 9B — above the ~7B function-calling reliability threshold, so
+    // it should drive multi-step tool chains (discover → act) that the ≤4B
+    // models can't. Needs a real GPU; large first download.
+    id: "Qwen3.5-9B-q4f16_1-MLC",
+    label: "Qwen 3.5 9B",
+    sizeMb: 5100,
+    vramMb: 6433,
+    pkgId: "butler-qwen3.5-9b",
   },
 ];
 
@@ -57,3 +86,22 @@ export const DEFAULT_MODEL_ID = isMobileDevice()
 export function modelById(id) {
   return MODELS.find((m) => m.id === id) || null;
 }
+
+// Does this model reliably do NATIVE function calling (structured tool_calls),
+// so Butler can skip the custom grammar-constrained decoder and use the
+// engine's `tools` API directly? Driven by a per-model `nativeTools:true` flag
+// (none set today — sub-7B models need constrained decoding, and WebLLM's
+// native FC is WIP + whitelisted). When a capable model is added, set the flag
+// on its entry and Butler routes it through runNativeToolTurn. See the
+// "Tool-calling strategy seam" note in index.js for how to drop the custom
+// decoder entirely once every supported model is native.
+export function modelSupportsNativeTools(id) {
+  return !!modelById(id)?.nativeTools;
+}
+
+// Context window (KV-cache tokens) to request when tool calling is on.
+// Every MLC prebuilt defaults to 4096, which the tool-schema-laden prompt
+// overflows (ContextWindowSizeExceededError). 8192 doubles the KV cache
+// (~0.45 GB extra on the 3B) but clears the tool path with headroom; plain
+// chat stays on the 4096 default. See llm.js appConfigWithContext.
+export const TOOL_CONTEXT_WINDOW = 8192;

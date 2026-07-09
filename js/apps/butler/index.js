@@ -35,11 +35,23 @@ import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { openMenu } from "../../menu.js";
 import { customDialog } from "../../dialog.js";
 import * as tray from "../../taskbar/tray.js";
-import { toggleAppVisibility, quitApp } from "../../app-registry.js";
-import { MODELS, DEFAULT_MODEL_ID, modelById } from "./models.js";
+import {
+  toggleAppVisibility,
+  quitApp,
+  appsByKind,
+  listRunningProcesses,
+} from "../../app-registry.js";
+import {
+  MODELS,
+  DEFAULT_MODEL_ID,
+  TOOL_CONTEXT_WINDOW,
+  modelById,
+  modelSupportsNativeTools,
+} from "./models.js";
 import { makeFreshChat } from "./storage.js";
-import { streamText, stepCountIs } from "../../../vendor/web-llm/web-llm.mjs";
+import { streamText, z } from "../../../vendor/web-llm/web-llm.mjs";
 import { TOOLS } from "./tools.js";
+import { runGrammarToolTurn, runNativeToolTurn } from "./tool-loop.js";
 import * as llm from "./llm.js";
 import { createVoice } from "../../tts/index.js";
 import { createAgent, STANDARD_ANIMATIONS } from "./agent.js";
@@ -690,12 +702,19 @@ export function create() {
       // timeElapsed }. We use it just to drive the UI label — the
       // per-file status text floods the console, so it's not logged.
       // The user-visible "Loading NN%" indicator is enough.
-      await llm.loadModel(entry.id, (data) => {
-        if (typeof data?.progress === "number") {
-          state.loadProgress = Math.round(data.progress * 100);
-          updateStatus();
-        }
-      });
+      // Tool calling injects the tool schemas into every prompt, overflowing
+      // the model's default 4096-token window — request a larger context
+      // when tools are on (costs extra KV-cache VRAM, so only then).
+      await llm.loadModel(
+        entry.id,
+        (data) => {
+          if (typeof data?.progress === "number") {
+            state.loadProgress = Math.round(data.progress * 100);
+            updateStatus();
+          }
+        },
+        { contextWindowSize: state.chat.tools ? TOOL_CONTEXT_WINDOW : undefined },
+      );
     } catch (e) {
       const msg = `Couldn't wake up: ${e?.message ?? e}. WebGPU required.`;
       console.error("[butler] load failed —", msg, e);
@@ -754,11 +773,115 @@ export function create() {
     }
   }
 
-  // Run a chat turn via Vercel AI SDK's streamText. The SDK handles
-  // the multi-step tool loop natively (stopWhen: stepCountIs(8)):
-  // each step generates → may emit tool calls → SDK dispatches via
-  // each tool's execute() → result fed back as 'tool' message → next
-  // step generates. We just collect the final visible text and speak.
+  // ── native tool loop ──────────────────────────────────────────────
+  // Plain-JSON tool specs for the system prompt + grammar, derived from TOOLS.
+  // zod 4's own JSON-schema export keeps tools.js the single source of truth;
+  // the $schema banner is stripped as prompt noise. Any string `app` param is
+  // constrained to the real windowed-app ids (an enum), so the grammar makes
+  // it impossible for the model to invent one (e.g. "calculator" for "calc").
+  function toolSpecs() {
+    const appIds = appsByKind("app").map((a) => a.id);
+    return Object.entries(TOOLS).map(([name, t]) => {
+      const parameters = /** @type {any} */ (z).toJSONSchema(t.inputSchema);
+      delete parameters.$schema;
+      const appProp = parameters?.properties?.app;
+      if (appProp && appProp.type === "string" && appIds.length) {
+        appProp.enum = appIds;
+      }
+      return { name, description: t.description ?? "", parameters };
+    });
+  }
+
+  // Compact "appId: verb(args), …" catalog of every app's real scriptable
+  // surface, inlined into the decision prompt so the model uses real verbs
+  // (calc: press/display/clear) instead of inventing them and never has to
+  // spend a discovery step calling list_app_dictionary. Same data that tool
+  // returns, placed where a weak model can't skip it.
+  async function appVerbCatalog() {
+    try {
+      const { APPS } = await import("../../app-registry.js");
+      const { listDictionaries } = await import("../../scripting/dictionary.js");
+      return listDictionaries(APPS)
+        .filter((d) => Object.keys(d.verbs).length)
+        .map((d) => {
+          const verbs = Object.entries(d.verbs).map(([n, decl]) => {
+            const args = Object.keys(/** @type {any} */ (decl).args || {});
+            return args.length ? `${n}(${args.join(",")})` : n;
+          });
+          return `${d.appId}: ${verbs.join(", ")}`;
+        })
+        .join("\n");
+    } catch (e) {
+      console.warn("[butler] verb catalog failed", e);
+      return "";
+    }
+  }
+
+  // Execute one parsed tool call, zod-validating args first. Never throws —
+  // errors come back as result strings so the model can react in-context.
+  async function execToolCall(/** @type {{name: string, arguments: object}} */ call) {
+    const t = /** @type {any} */ (TOOLS)[call.name];
+    if (!t) return { name: call.name, result: `Error: unknown tool "${call.name}".` };
+    try {
+      const args = t.inputSchema?.parse
+        ? t.inputSchema.parse(call.arguments ?? {})
+        : call.arguments;
+      const out = await t.execute(args);
+      return { name: call.name, result: String(out ?? "OK") };
+    } catch (e) {
+      return { name: call.name, result: `Error: ${e?.message ?? e}` };
+    }
+  }
+
+  // Merge consecutive same-role turns into `into` — the engine's conversation
+  // ── Tool-calling strategy seam ──────────────────────────────────────
+  // The two tool-turn loops live in tool-loop.js (dependency-injected so a
+  // scripted mock engine can drive them in tool-loop.test.js — the model
+  // needs a GPU we can't get in CI, but the loop is where the bugs are).
+  // runToolTurn wires the real deps and picks the strategy per model:
+  //
+  //   • GRAMMAR (default) — sub-7B models don't reliably emit function calls,
+  //     so we CONSTRAIN the decision output with WebLLM's XGrammar
+  //     (response_format json_object + schema) and parse guaranteed-valid JSON
+  //     (tool-protocol.js) — state of the art for this tier, but code WE own.
+  //   • NATIVE (drop-in for capable models) — pass `tools` to the engine and
+  //     read structured message.tool_calls. No schema, no custom parser.
+  //
+  // A model routes to NATIVE when its models.js entry sets `nativeTools:true`
+  // (none do today). ►► TO DROP THE CUSTOM DECODER once every supported model
+  // is native: flip those flags, then delete runGrammarToolTurn + tool-protocol.js
+  // + the schema/verb-catalog plumbing here. ◄◄
+  async function runToolTurn(persona, history, signal) {
+    const engine = llm.getRawEngine();
+    if (!engine) throw new Error("model not loaded");
+    // Qwen3/3.5 thinking mode off, matching butlerProviderOptions.
+    const extra = state.chat.model.startsWith("Qwen3")
+      ? { extra_body: { enable_thinking: false } }
+      : {};
+    const deps = {
+      engine,
+      execToolCall,
+      specs: toolSpecs(),
+      extra,
+      log: (/** @type {any[]} */ ...a) => console.log("[butler]", ...a),
+    };
+    if (modelSupportsNativeTools(state.chat.model)) {
+      return runNativeToolTurn(persona, history, deps, signal);
+    }
+    deps.appVerbs = await appVerbCatalog();
+    // Apps with a window already open (excluding Butler) — so the model
+    // controls them instead of re-opening (calc is multi-window).
+    deps.runningApps = listRunningProcesses()
+      .filter((p) => p.id !== "butler" && p.windowCount > 0)
+      .map((p) => p.id)
+      .join(", ");
+    return runGrammarToolTurn(persona, history, deps, signal);
+  }
+
+  // Run a chat turn. Plain chat goes through Vercel AI SDK's streamText;
+  // tool-enabled turns go through runToolTurn (the strategy dispatcher —
+  // grammar-constrained today, native function-calling when a model supports
+  // it). Either way we collect the final visible text and speak it.
   async function streamReply() {
     if (!state?.chat) return;
     state.generating = true;
@@ -768,6 +891,19 @@ export function create() {
 
     let acc = "";
     let lastError = null;
+    // Fallback confirmation when the reply phase comes back empty but a tool
+    // ran (see below).
+    let lastToolResult = /** @type {string|null} */ (null);
+    // WebLLM's inference worker can throw on an internal promise we don't hold
+    // (e.g. a grammar-compile error), which escapes as an unhandledrejection
+    // instead of rejecting the create() we await — the turn would otherwise
+    // hang with the error only in the console. Race the work against this
+    // guard so any escaped engine failure surfaces in the Butler window.
+    let onRejection = /** @type {((e: any) => void) | null} */ (null);
+    const engineFailed = new Promise((_, reject) => {
+      onRejection = (ev) => reject(ev?.reason ?? new Error("inference engine error"));
+      globalThis.addEventListener?.("unhandledrejection", onRejection);
+    });
     try {
       const messagesForModel = state.chat.messages.map((m) => ({
         role: m.role,
@@ -776,44 +912,52 @@ export function create() {
       const systemForModel = buildSystemContent();
       console.log("[butler] → system:", systemForModel);
       console.log("[butler] → messages:", messagesForModel);
-      // Plain streaming chat — no tools. Without tools the AI SDK's
-      // per-chunk processToolCallStream / detectStreamingFence
-      // overhead is skipped, so the for-await on textStream doesn't
-      // hammer the main thread the way it did when tools were live.
       const toolsEnabled = !!state.chat.tools;
-      const result = /** @type {any} */ (streamText)({
-        model: llm.getModel(),
-        system: systemForModel,
-        messages: messagesForModel,
-        abortSignal: state.abort.signal,
-        providerOptions: butlerProviderOptions(),
-        ...(toolsEnabled && {
-          tools: TOOLS,
-          stopWhen: stepCountIs(8),
-          onStepFinish: ({ toolCalls, toolResults, text }) => {
-            if (text) console.log("[butler] step text:", text);
-            for (let i = 0; i < (toolCalls?.length ?? 0); i++) {
-              console.log(
-                "[butler] tool:",
-                toolCalls[i].toolName,
-                toolCalls[i].input,
-                "→",
-                toolResults?.[i]?.output,
-              );
-            }
-          },
-        }),
-      });
-      for await (const delta of result.textStream) acc += delta;
+      const generate = async () => {
+        if (toolsEnabled) {
+          // Grammar-constrained two-phase tool turn (tool-protocol.js): a
+          // JSON-schema-constrained decision loop, then an unconstrained
+          // prose reply. Replaces the AI-SDK provider's text-fence tool
+          // protocol, which injected a competing persona + fence examples
+          // small models parroted and role-played against.
+          const turn = await runToolTurn(systemForModel, messagesForModel, state.abort.signal);
+          lastToolResult = turn.lastToolResult;
+          return turn.text;
+        }
+        // Plain streaming chat — no tools. Without tools the AI SDK's
+        // per-chunk processToolCallStream / detectStreamingFence overhead is
+        // skipped, so the for-await on textStream doesn't hammer the main
+        // thread the way it did when tools were live.
+        const result = /** @type {any} */ (streamText)({
+          model: llm.getModel(),
+          system: systemForModel,
+          messages: messagesForModel,
+          abortSignal: state.abort.signal,
+          providerOptions: butlerProviderOptions(),
+        });
+        let out = "";
+        for await (const delta of result.textStream) out += delta;
+        return out;
+      };
+      acc = await Promise.race([generate(), engineFailed]);
       console.log("[butler] ← raw:", acc);
       // Strip Qwen3's <think>…</think> blocks. With enable_thinking
       // disabled they come through empty, but they're still in the
       // raw output — different inference stacks handle them
       // differently; WebLLM passes them through verbatim.
       acc = acc.replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
+      // The tool reply phase is an unconstrained prose generation, so it no
+      // longer emits tool-fence envelopes — the old ```tool_result strip is
+      // gone. Keep a minimal safety net: if the reply came back empty but a
+      // tool ran, surface the last tool result as the confirmation.
+      if (!acc && lastToolResult) {
+        acc = /^\s*[[{]/.test(lastToolResult) ? "Done." : lastToolResult.trim();
+      }
     } catch (e) {
       console.error("[butler] stream failed", e);
       lastError = e;
+    } finally {
+      if (onRejection) globalThis.removeEventListener?.("unhandledrejection", onRejection);
     }
 
     if (state) {
@@ -843,9 +987,10 @@ export function create() {
   // out of the 2000s-era PC framing. Built fresh per request so the
   // date stays accurate even on long-running sessions.
   //
-  // Tools are injected into the chat template by AI SDK using the
-  // model's native function-calling format — no explicit prompt about
-  // them needed here.
+  // Tool instructions are NOT here: when tools are on, runToolTurn's decision
+  // phase wraps this persona with the tool catalog + a JSON-array instruction
+  // (grammar-constrained), and the reply phase uses it plain (see
+  // tool-protocol.js). Plain chat never mentions tools it doesn't have.
   function buildSystemContent() {
     const date = now().toLocaleDateString(undefined, {
       weekday: "long",
@@ -885,7 +1030,13 @@ export function create() {
     const sel = /** @type {any} */ (document.createElement("cb-select"));
     sel.options = MODELS.map((m) => ({
       value: m.id,
-      label: `${m.label} — ${formatSize(m.sizeMb)}`,
+      // Show the GPU-memory need for the heavy models. WebGPU deliberately
+      // doesn't expose total VRAM (so we can't auto-gate), so surface the
+      // requirement and let the user judge against their hardware.
+      label:
+        m.vramMb && m.vramMb >= 4000
+          ? `${m.label} — ${formatSize(m.sizeMb)} · needs ~${(m.vramMb / 1024).toFixed(1)} GB GPU`
+          : `${m.label} — ${formatSize(m.sizeMb)}`,
     }));
     sel.value = state.chat.model;
     sel.addEventListener("change", () => applyModel(sel.value));
@@ -964,6 +1115,10 @@ export function create() {
 
     function applyModel(newModel) {
       if (newModel === state.chat.model) return;
+      console.log(
+        `[butler] model changed: ${state.chat.model} → ${newModel}` +
+          ` (native tools: ${modelSupportsNativeTools(newModel) ? "yes" : "no, grammar-constrained"})`,
+      );
       resetChatTo(newModel);
       persist();
       // Reload under the new model; loadActiveModel re-greets on success.
@@ -973,11 +1128,23 @@ export function create() {
 
     function applyTools(newTools) {
       if (newTools === !!state.chat.tools) return;
-      // Tools changed but model didn't — reset the chat, keep the model
-      // loaded (no reload), just refresh the status line.
+      console.log(
+        `[butler] tool calling ${newTools ? "enabled" : "disabled"} (model ${state.chat.model})`,
+      );
       resetChatTo(state.chat.model);
       persist();
-      updateStatus();
+      // The context window is chosen at load time from the tools flag (tools
+      // need a bigger KV cache — see loadActiveModel), so toggling tools must
+      // reload the engine, not just refresh the status line. If asleep, the
+      // next wake picks up the new flag on its own.
+      if (llm.isLoaded()) {
+        llm.unload();
+        loadActiveModel().catch((e) =>
+          console.error("[butler] reload after tools change failed", e),
+        );
+      } else {
+        updateStatus();
+      }
     }
 
     function applyEngine(id) {

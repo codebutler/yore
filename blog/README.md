@@ -74,3 +74,6 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
   putting pc's 9P file server and /Ctl desktop control on the virtual LAN for
   Machines guests, and the lwIP timeout-pool corruption that had left the LAN's
   TCP dead since birth.
+- ["Whatever is getting into the prompt is throwing it off"](./2026-07-09-butler-tool-calling.md)
+  — a Butler tool-calling context crash that turned out to be a symptom of the
+  AI-SDK provider injecting a tool protocol no sub-7B model was trained on.

@@ -27,5 +27,11 @@ export const manifest = {
       returns: { type: "string" },
     },
     clear: { description: "Reset the calculator to 0." },
+    evaluate: {
+      description:
+        "Compute a whole arithmetic expression in one call and return the result, e.g. evaluate({expression: '1+1'}) → '2'. Use this instead of pressing keys one at a time. Supports digits, '.', and + - * / (left-to-right, like a four-function calculator; no parentheses).",
+      args: { expression: { type: "string" } },
+      returns: { type: "string" },
+    },
   },
 };

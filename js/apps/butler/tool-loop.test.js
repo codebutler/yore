@@ -1,0 +1,163 @@
+// Harness for the tool-turn loop, driven by a SCRIPTED MOCK ENGINE — no
+// WebGPU, no weights, no model. The model's judgment can't be tested without a
+// GPU, but every bug this loop has actually had was in OUR code (dropping a
+// legitimately-repeated call, passing the grammar schema as an object instead
+// of a string, not stripping <think>, mis-threading the native tool loop), and
+// a canned engine exercises all of it. Each test below pins one of those.
+
+import { describe, expect, test } from "bun:test";
+import { runGrammarToolTurn, runNativeToolTurn } from "./tool-loop.js";
+
+const SPECS = [
+  {
+    name: "open_app",
+    description: "Launch an app.",
+    parameters: { type: "object", properties: { app: { type: "string" } }, required: ["app"] },
+  },
+  {
+    name: "tell_app",
+    description: "Drive an app.",
+    parameters: {
+      type: "object",
+      properties: { app: { type: "string" }, verb: { type: "string" } },
+    },
+  },
+];
+
+// A mock engine whose create() returns the next scripted message and records
+// every request it received (so a test can assert on what the loop sent).
+function mockEngine(messages) {
+  let i = 0;
+  const requests = [];
+  return {
+    requests,
+    chat: {
+      completions: {
+        create: async (req) => {
+          requests.push(req);
+          const msg = messages[i++] ?? { content: "" };
+          return { choices: [{ message: msg }] };
+        },
+      },
+    },
+  };
+}
+
+// Records executed calls; returns a canned result per call.
+function recorder(/** @type {(call: any) => string} */ resultFor = () => "OK") {
+  const calls = [];
+  const execToolCall = async (call) => {
+    calls.push(call);
+    return { name: call.name, result: resultFor(call) };
+  };
+  return { calls, execToolCall };
+}
+
+const dec = (obj) => ({ content: JSON.stringify(obj) }); // a decision message
+const signal = () => new AbortController().signal;
+
+describe("runGrammarToolTurn", () => {
+  test("single call → executes, then replies; schema is passed as a STRING", async () => {
+    const engine = mockEngine([
+      dec([{ name: "open_app", arguments: { app: "calc" } }]),
+      dec([]),
+      { content: "The calculator is open." },
+    ]);
+    const { calls, execToolCall } = recorder(() => "Opened calc.");
+    const out = await runGrammarToolTurn(
+      "persona",
+      [],
+      { engine, execToolCall, specs: SPECS },
+      signal(),
+    );
+
+    expect(calls).toEqual([{ name: "open_app", arguments: { app: "calc" } }]);
+    expect(out.text).toBe("The calculator is open.");
+    expect(out.lastToolResult).toBe("Opened calc.");
+    // Regression: WebLLM's compileJSONSchema throws on an object — must be a string.
+    expect(typeof engine.requests[0].response_format.schema).toBe("string");
+    expect(engine.requests[0].response_format.type).toBe("json_object");
+  });
+
+  test("a legitimately REPEATED call is NOT deduped (calc 1+1 presses '1' twice)", async () => {
+    const plan = [
+      { name: "tell_app", arguments: { app: "calc", verb: "1" } },
+      { name: "tell_app", arguments: { app: "calc", verb: "+" } },
+      { name: "tell_app", arguments: { app: "calc", verb: "1" } }, // same as first — must still run
+      { name: "tell_app", arguments: { app: "calc", verb: "=" } },
+    ];
+    const engine = mockEngine([dec(plan), dec([]), { content: "2" }]);
+    const { calls, execToolCall } = recorder();
+    await runGrammarToolTurn("p", [], { engine, execToolCall, specs: SPECS }, signal());
+    expect(calls.length).toBe(4); // all four, including BOTH "1" presses
+    expect(calls.filter((c) => c.arguments.verb === "1").length).toBe(2);
+  });
+
+  test("<think> block before the decision JSON still parses (not read as [])", async () => {
+    const engine = mockEngine([
+      { content: '<think>\n\n</think>\n[{"name":"open_app","arguments":{"app":"calc"}}]' },
+      dec([]),
+      { content: "done" },
+    ]);
+    const { calls, execToolCall } = recorder();
+    await runGrammarToolTurn("p", [], { engine, execToolCall, specs: SPECS }, signal());
+    expect(calls).toEqual([{ name: "open_app", arguments: { app: "calc" } }]);
+  });
+
+  test("identical whole plan two steps running → stops (no re-execute)", async () => {
+    const plan = [{ name: "open_app", arguments: { app: "calc" } }];
+    const engine = mockEngine([dec(plan), dec(plan), { content: "done" }]);
+    const { calls, execToolCall } = recorder();
+    await runGrammarToolTurn("p", [], { engine, execToolCall, specs: SPECS }, signal());
+    expect(calls.length).toBe(1); // executed once, the repeat is the stuck-loop stop
+  });
+
+  test("empty decision → no tools, reply only", async () => {
+    const engine = mockEngine([dec([]), { content: "Hello!" }]);
+    const { calls, execToolCall } = recorder();
+    const out = await runGrammarToolTurn("p", [], { engine, execToolCall, specs: SPECS }, signal());
+    expect(calls).toEqual([]);
+    expect(out.text).toBe("Hello!");
+  });
+
+  test("tool errors flow back as results and the loop still replies", async () => {
+    const engine = mockEngine([
+      dec([{ name: "tell_app", arguments: { app: "calc", verb: "bogus" } }]),
+      dec([]),
+      { content: "That verb doesn't exist." },
+    ]);
+    const { execToolCall } = recorder(() => "Error: UNKNOWN_VERB");
+    const out = await runGrammarToolTurn("p", [], { engine, execToolCall, specs: SPECS }, signal());
+    expect(out.lastToolResult).toBe("Error: UNKNOWN_VERB");
+    expect(out.text).toBe("That verb doesn't exist.");
+  });
+});
+
+describe("runNativeToolTurn", () => {
+  test("drives the OpenAI tool_calls loop and threads role:'tool' results", async () => {
+    const engine = mockEngine([
+      {
+        content: "",
+        tool_calls: [{ id: "c1", function: { name: "open_app", arguments: '{"app":"calc"}' } }],
+      },
+      { content: "Opened the calculator." },
+    ]);
+    const { calls, execToolCall } = recorder(() => "Opened calc.");
+    const out = await runNativeToolTurn(
+      "persona",
+      [],
+      { engine, execToolCall, specs: SPECS },
+      signal(),
+    );
+
+    expect(calls).toEqual([{ name: "open_app", arguments: { app: "calc" } }]);
+    expect(out.text).toBe("Opened the calculator.");
+    // Native path passes `tools` + tool_choice, never a grammar schema.
+    expect(engine.requests[0].tools[0].function.name).toBe("open_app");
+    expect(engine.requests[0].tool_choice).toBe("auto");
+    expect(engine.requests[0].response_format).toBeUndefined();
+    // The executed result is fed back as a role:"tool" message keyed by id.
+    const toolMsg = engine.requests[1].messages.find((m) => m.role === "tool");
+    expect(toolMsg).toMatchObject({ tool_call_id: "c1", content: "Opened calc." });
+  });
+});

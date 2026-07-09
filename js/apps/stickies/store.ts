@@ -3,10 +3,71 @@
 // and VFS listing helpers. No window/DOM references here so it stays
 // headless-importable (bun-test rule).
 
-import { list as vfsList } from "../../vfs/index.js";
+import {
+  list as vfsList,
+  stat as vfsStat,
+  remove as vfsRemove,
+  mkdir as vfsMkdir,
+  move as vfsMove,
+  patchById,
+} from "../../vfs/index.js";
 import { CELL } from "../../state.js";
 
 export const STICKIES_DIR = "/Home/Library/Stickies";
+export const LEGACY_DIR = "/Home/Documents/Notes";
+
+// ── Migration ──────────────────────────────────────────────────────────
+// Runs once on first launch (whatever the trigger — startup folder, Start
+// menu, file open). Moves every record under /Home/Documents/Notes/ to
+// /Home/Library/Stickies/ and updates the creator. Best-effort: per-record
+// failures are logged but don't stop the rest. (Carried over verbatim from
+// the classic app — dropping it would strand pre-Stickies notes.)
+export async function migrateLegacyNotes(dirIcon: unknown): Promise<void> {
+  const legacy = await vfsStat(LEGACY_DIR).catch(() => null);
+  if (!legacy || (legacy as { type?: string }).type !== "folder") return;
+  const children = (await vfsList(LEGACY_DIR).catch(() => [])) as Array<{
+    type?: string;
+    name: string;
+    path: string;
+    id: string;
+  }>;
+  if (!children.length) {
+    try {
+      await vfsRemove(LEGACY_DIR);
+    } catch {
+      /* may not be writable */
+    }
+    return;
+  }
+  try {
+    await vfsMkdir(STICKIES_DIR, { icon: dirIcon });
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code !== "EEXIST" && code !== "EISDIR") {
+      console.warn("[stickies] mkdir failed:", err);
+    }
+  }
+  for (const child of children) {
+    // Migrate every non-folder child. The old Notes app saved with
+    // `writeById(id, { body })` which stripped `type` off the record, so
+    // some legitimate notes no longer report `type: 'note'` — a type
+    // filter here would silently leave them stranded.
+    if (child.type === "folder") continue;
+    const dst = STICKIES_DIR + "/" + child.name;
+    try {
+      await vfsMove(child.path, dst);
+      await patchById(child.id, { type: "note", creator: "stickies" });
+    } catch (e) {
+      console.warn("[stickies] migrate failed for", child.path, e);
+    }
+  }
+  try {
+    const remaining = await vfsList(LEGACY_DIR);
+    if (!remaining.length) await vfsRemove(LEGACY_DIR);
+  } catch {
+    /* leave non-empty legacy folder alone */
+  }
+}
 export const DEFAULT_W = 220;
 export const DEFAULT_H = 180;
 export const SAVE_DEBOUNCE_MS = 400;

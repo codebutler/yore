@@ -61,6 +61,7 @@ import {
   isUnloved,
   nextStickyName,
   pickPlacement,
+  migrateLegacyNotes,
 } from "./store.ts";
 
 const STICKIES_DIR_ICON = appFolderIcon("px-sticker");
@@ -74,6 +75,10 @@ export function isWinVisible(win) {
 }
 
 export async function ensureStickiesDir() {
+  // One-time legacy migration first (idempotent — instant no-op once
+  // /Home/Documents/Notes is gone): every launch path funnels through
+  // here, matching the classic app's run-on-first-launch behavior.
+  await migrateLegacyNotes(STICKIES_DIR_ICON);
   try {
     await vfsMkdir(STICKIES_DIR, { icon: STICKIES_DIR_ICON });
   } catch (err) {

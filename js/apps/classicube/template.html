@@ -1,0 +1,17 @@
+<template id="tpl-classicube">
+  <div class="cc-stage" data-state="idle">
+    <!-- ClassiCube resolves the canvas via emscripten's "#canvas" selector
+         (routed to this element by adaptShadowCanvas); the id is a stable
+         backstop. It also reads canvas.width/height as its render resolution
+         (engine.js keeps that in sync with the window size). -->
+    <canvas class="cc-canvas" id="classicube-canvas" width="800" height="480" tabindex="0"></canvas>
+    <div class="cc-overlay" data-when="idle">
+      <span class="px-icon px-image cc-bigicon"></span>
+      <p class="cc-msg">Loading ClassiCube…</p>
+    </div>
+    <div class="cc-overlay" data-when="error" hidden>
+      <span class="px-icon px-info-box cc-bigicon"></span>
+      <p class="cc-msg cc-errmsg">ClassiCube failed to start.</p>
+    </div>
+  </div>
+</template>

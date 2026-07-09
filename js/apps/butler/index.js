@@ -1265,6 +1265,10 @@ export function create() {
 
     function applyModel(newModel) {
       if (newModel === state.chat.model) return;
+      console.log(
+        `[butler] model changed: ${state.chat.model} → ${newModel}` +
+          ` (native tools: ${modelSupportsNativeTools(newModel) ? "yes" : "no, grammar-constrained"})`,
+      );
       resetChatTo(newModel);
       persist();
       // Reload under the new model; loadActiveModel re-greets on success.
@@ -1274,6 +1278,9 @@ export function create() {
 
     function applyTools(newTools) {
       if (newTools === !!state.chat.tools) return;
+      console.log(
+        `[butler] tool calling ${newTools ? "enabled" : "disabled"} (model ${state.chat.model})`,
+      );
       resetChatTo(state.chat.model);
       persist();
       // The context window is chosen at load time from the tools flag (tools

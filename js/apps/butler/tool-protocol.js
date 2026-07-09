@@ -58,24 +58,29 @@ export function buildToolCallSchema(specs) {
 }
 
 /**
- * Decision-phase system prompt: persona + the tool catalog + the instruction
- * to emit a JSON array of calls. The OUTPUT shape is enforced by the schema
- * (buildToolCallSchema), so the prompt only conveys intent + each tool's
- * name/description/params — it is model-agnostic (no per-family output syntax).
- * @param {string} persona   Butler's system prompt (buildSystemContent()).
+ * Decision-phase system prompt: a focused TOOL ROUTER — deliberately NOT the
+ * chat persona. Feeding the "friendly chatbot, reply briefly" persona here
+ * biases a small model toward chatting instead of routing (it returns [] and
+ * then role-plays the action in prose). This step's only job is to pick tools;
+ * the persona is applied in the reply phase (buildReplyPrompt). The OUTPUT
+ * shape is enforced by the schema (buildToolCallSchema), so the prompt only
+ * conveys intent + each tool's name/description/params.
  * @param {ToolSpec[]} specs
  */
-export function buildToolDecisionPrompt(persona, specs) {
+export function buildToolDecisionPrompt(specs) {
   const catalog = specs
     .map((s) => `- ${s.name}: ${s.description}\n  parameters: ${JSON.stringify(s.parameters)}`)
     .join("\n");
   return (
-    `${persona}\n\n` +
-    `You can call tools to help answer the user. Available tools:\n${catalog}\n\n` +
-    `Decide which tools to call for the user's latest message. Respond with a JSON ` +
-    `array of calls, each {"name": <tool name>, "arguments": <object>}. ` +
-    `Respond with [] if no tool is needed, or once you already have enough ` +
-    `information to answer.`
+    `You are the tool-dispatch step for an assistant on "pc", a simulated ` +
+    `computer. Decide which tools to call to carry out the user's latest ` +
+    `message.\n\nAvailable tools:\n${catalog}\n\n` +
+    `If the user asks you to DO something a tool can do — open or control an ` +
+    `app, look something up, check the time — you MUST call the matching tool ` +
+    `(call list_apps first if you're unsure of an app id). Respond with a JSON ` +
+    `array of calls, each {"name": <tool name>, "arguments": <object>}. Use [] ` +
+    `ONLY for pure conversation that needs no tool, or once the previous ` +
+    `results already answer the request.`
   );
 }
 

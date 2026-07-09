@@ -15,11 +15,11 @@ let shimP = /** @type {Promise<any> | null} */ (null);
 let moduleP = /** @type {Promise<WebAssembly.Module> | null} */ (null);
 
 function ensureShim() {
-  return (shimP ||= import("../../../../vendor/wasi/wasi.mjs"));
+  return (shimP ||= import("../../../vendor/wasi/wasi.mjs"));
 }
 function ensureModule() {
   return (moduleP ||= (async () => {
-    const url = new URL("../../../../vendor/flite/flite.wasm", import.meta.url).href;
+    const url = new URL("../../../vendor/flite/flite.wasm", import.meta.url).href;
     return WebAssembly.compileStreaming(fetch(url));
   })());
 }

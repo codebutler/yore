@@ -1,0 +1,135 @@
+// ninep-tcp.js — 9P2000.L over TCP on the virtual LAN.
+//
+// Binds the existing 9P server (vendor/linux-wasm/runtime/ninep/server.js —
+// bytes-in/bytes-out over injected VFS backends, already cid-multiplexed) to a
+// vnet TCP listener on the standard 9pfs port (564). Any Linux guest in
+// Machines then mounts pc's real VFS with the STOCK tcp transport — no
+// paravirtual device model needed:
+//
+//   mount -t 9p -o trans=tcp,port=564,version=9p2000.L,msize=65536 <gateway> /mnt/pc
+//
+// (The wasm Linux guest keeps its virtio-9p mount — same server code, different
+// transport binding; see vendor/linux-wasm/runtime/virtio/ninep-device.js.)
+//
+// Framing: 9P messages are already self-delimiting — size[4] (LE, inclusive)
+// type[1] tag[2] … — and a TCP stream carries them back-to-back, so the only
+// transport work is a splitter that accumulates stream bytes into whole frames
+// and feeds them to server.handle(bytes, cid). One cid per TCP connection keeps
+// each mount's fid namespace + negotiated msize isolated (the same isolation
+// the per-device cid gives virtio mounts).
+//
+// The frame splitter (`createNinePFramer`) is pure and bun-tested; the service
+// registration (`serveNinePTcp`) takes the server via injection so this module
+// stays importable headless.
+
+import { registerService, connSurface } from "./vnet/services.js";
+
+export const NINEP_TCP_PORT = 564; // standard 9pfs port
+
+// A 9P frame can't be smaller than its 7-byte header. Anything claiming less
+// is a desync; anything absurdly large is garbage (the server caps msize at
+// 512 KiB — allow headroom, reject beyond 2 MiB).
+const MIN_FRAME = 7;
+const MAX_FRAME = 2 * 1024 * 1024;
+
+/**
+ * Accumulate stream chunks into whole 9P frames.
+ * @param {(frame: Uint8Array) => void} onFrame  called with each complete frame
+ *   (size header included — that's what server.handle expects)
+ * @param {(reason: string) => void} onError  unrecoverable desync — caller
+ *   should close the connection
+ * @returns {(chunk: Uint8Array) => void} feed
+ */
+export function createNinePFramer(onFrame, onError) {
+  /** @type {Uint8Array} */
+  let buf = new Uint8Array(0);
+  let dead = false;
+  return function feed(chunk) {
+    if (dead) return;
+    if (buf.length === 0) {
+      buf = chunk;
+    } else {
+      const next = new Uint8Array(buf.length + chunk.length);
+      next.set(buf, 0);
+      next.set(chunk, buf.length);
+      buf = next;
+    }
+    for (;;) {
+      if (buf.length < 4) return;
+      const size = buf[0] | (buf[1] << 8) | (buf[2] << 16) | (buf[3] << 24);
+      if (size < MIN_FRAME || size > MAX_FRAME) {
+        dead = true;
+        onError(`9p/tcp: bad frame size ${size}`);
+        return;
+      }
+      if (buf.length < size) return;
+      const frame = buf.slice(0, size);
+      buf = buf.slice(size);
+      onFrame(frame);
+    }
+  };
+}
+
+/**
+ * Register the 9P service on the virtual LAN. The listener starts when the LAN
+ * is up (now, if already enabled).
+ * @param {{ handle: (bytes: Uint8Array, cid: number) => Promise<Uint8Array> | Uint8Array }} server
+ *   a createNinePServer instance (or anything speaking its handle contract)
+ * @param {{ port?: number }} [opts]
+ * @returns {{ port: number, unregister: () => void }}
+ */
+export function serveNinePTcp(server, opts = {}) {
+  const port = opts.port ?? NINEP_TCP_PORT;
+  let nextCid = 1;
+  return registerService({
+    port,
+    label: "9P file sharing",
+    onConnection(conn) {
+      const cid = nextCid++;
+      const surface = connSurface(conn);
+      // Requests are answered strictly in arrival order per connection (a 9P
+      // client may pipeline by tag; ordered replies are always legal).
+      /** @type {Uint8Array[]} */
+      const queue = [];
+      let draining = false;
+      let closed = false;
+      surface.onClose(() => {
+        closed = true;
+      });
+      async function drain() {
+        if (draining) return;
+        draining = true;
+        try {
+          while (!closed && queue.length) {
+            const frame = /** @type {Uint8Array} */ (queue.shift());
+            let reply;
+            try {
+              reply = await server.handle(frame, cid);
+            } catch (err) {
+              // server.handle already maps VFS errors to Rlerror; reaching here
+              // means a protocol-level failure — the stream is not recoverable.
+              console.warn("9p/tcp: handle threw:", err);
+              surface.close();
+              return;
+            }
+            if (closed) return;
+            if (reply) surface.write(reply);
+          }
+        } finally {
+          draining = false;
+        }
+      }
+      const feed = createNinePFramer(
+        (frame) => {
+          queue.push(frame);
+          drain();
+        },
+        (reason) => {
+          console.warn(reason);
+          surface.close();
+        },
+      );
+      surface.onData(feed);
+    },
+  });
+}

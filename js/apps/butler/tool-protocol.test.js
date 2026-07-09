@@ -41,13 +41,16 @@ describe("buildToolCallSchema", () => {
 });
 
 describe("buildToolDecisionPrompt", () => {
-  test("persona first, then the tool catalog + JSON-array instruction", () => {
-    const p = buildToolDecisionPrompt("You are B.U.T.L.E.R.", SPECS);
-    expect(p.startsWith("You are B.U.T.L.E.R.")).toBe(true);
+  test("focused router — the tool catalog + JSON-array instruction, NO chat persona", () => {
+    const p = buildToolDecisionPrompt(SPECS);
+    expect(p).toContain("tool-dispatch");
     expect(p).toContain("open_app: Launch a pc app by id.");
     expect(p).toContain("get_time: Current time.");
     expect(p).toContain("JSON");
     expect(p).toContain("[]");
+    // The chat persona must NOT leak into the router — that biases small
+    // models toward chatting instead of calling tools.
+    expect(p).not.toContain("friendly chatbot");
     // No per-family output syntax — the grammar enforces the shape.
     expect(p).not.toContain("<tool_call>");
     expect(p).not.toContain("```tool");

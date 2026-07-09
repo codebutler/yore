@@ -223,7 +223,7 @@ export async function openDocumentMenu(win, documentCfg, anchorEl) {
     const extras = documentCfg.extraMenuItems(win);
     for (const item of extras) {
       if (item.type === "separator" || item.separator) items.push({ separator: true });
-      else items.push({ label: item.label, action: item.action, disabled: item.disabled });
+      else items.push(item); // openMenu row schema (label/action/items/current/…)
     }
   }
   openMenu({ x: rect.left, y: rect.bottom, items });

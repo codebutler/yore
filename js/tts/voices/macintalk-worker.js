@@ -8,9 +8,9 @@
 //   out: { id, pcm: ArrayBuffer, rate }    — Float32 PCM (transferred)
 //        { id, error: string }             — failure (engine stays alive)
 
-import createMacinTalk from "../../../../vendor/macintalk/macintalk.mjs";
+import createMacinTalk from "../../../vendor/macintalk/macintalk.mjs";
 
-const VENDOR = new URL("../../../../vendor/macintalk/", import.meta.url);
+const VENDOR = new URL("../../../vendor/macintalk/", import.meta.url);
 
 let modulePromise = /** @type {Promise<any> | null} */ (null);
 let voicesPromise = /** @type {Promise<any> | null} */ (null);

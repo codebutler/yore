@@ -67,6 +67,13 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 - [Resurrecting MacinTalk](./2026-07-08-resurrecting-macintalk.md) — bringing
   the real 1994 Mac voices into Butler by emulating the 68k synthesizer.
+- [TTS grows up: from Butler's voice box to a system service](./2026-07-08-tts-becomes-a-system-service.md) —
+  hoisting speech synthesis into js/tts, Speak in Text, and a classic-Mac
+  Speech control panel with Talking Alerts.
+- [The VM That Opened the Calculator](./2026-07-08-guests-on-the-lan.md) —
+  putting pc's 9P file server and /Ctl desktop control on the virtual LAN for
+  Machines guests, and the lwIP timeout-pool corruption that had left the LAN's
+  TCP dead since birth.
 - ["Whatever is getting into the prompt is throwing it off"](./2026-07-09-butler-tool-calling.md)
   — a Butler tool-calling context crash that turned out to be a symptom of the
   AI-SDK provider injecting a tool protocol no sub-7B model was trained on.

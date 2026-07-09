@@ -27,7 +27,7 @@ export function create() {
   // /Ctl desktop-control seams (ticket #74 §10): read generates, write acts.
   // The guest drives these over AF_VSOCK via the `pcctl` agent: `pcctl open calc`
   // launches an app, `pcctl clipget` reads pc's clipboard, `pcctl notify hi`
-  // posts a toast (see js/linux/ctl-vsock.js).
+  // posts a toast (see js/guest-ctl).
   const ctl = {
     openApp: (id) => openApp(id),
     openPath: async (p) => {

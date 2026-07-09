@@ -160,3 +160,79 @@ export function toolkitApp<T>(
   }
   return { show, hide, isVisible, active, onQuit };
 }
+
+// ── Instance-keyed multi-window bridge (Stickies' shape) ──
+//
+// toolkitApp above assumes ONE cached window per app (singleton). Some
+// toolkit apps need pc's OTHER caching mode — one cached window per
+// (app, instanceKey) — with per-window DOM lifecycle (geometry
+// persistence, custom chrome CSS, a close-confirmation flow) too
+// bespoke to generalize into toolkitApp itself. mountToolkitInstanceWindow
+// is the minimal seam for that shape: it wraps ONE mountWindow call (any
+// instanceKey-bearing options — sticky/noTaskButton/onClose/rememberGeom/
+// styles/etc. all pass through) and runs `build(chrome)` against the
+// toolkit mount point, exactly like toolkitApp's body callback.
+//
+// mountWindow's instanceKey cache runs `setup` (and therefore `build`)
+// only on the FIRST mount for a given key — a cache hit returns the
+// existing window without rebuilding. So the built value is remembered
+// per window element (instanceValues, shared across every app using this
+// bridge — keyed by the unique win, never collides) and replayed on a
+// cache hit instead of re-running `build`.
+//
+// Returns `{ win, value }` — the value for app .ts code (DOM-free per the
+// no-DOM gate), the raw win for the DOM-owning `dom-host.js` sibling that
+// actually needs it (geometry observers, dataset colors, contextmenu
+// wiring — see js/apps/stickies/dom-host.js for the reference caller).
+// This file is the sanctioned DOM boundary (same contract as toolkitApp
+// above), so returning a raw DOM element here is intentional — just never
+// import gui-app.ts's raw-win return from an app's DOM-free .ts source.
+const instanceValues = new WeakMap<Element, unknown>();
+
+export interface ToolkitInstanceWindowOpts {
+  app: string;
+  instanceKey: string | number;
+  title: string;
+  label?: string;
+  width?: number;
+  height?: number;
+  minimized?: boolean;
+  noMaximize?: boolean;
+  noMinimize?: boolean;
+  noTaskButton?: boolean;
+  sticky?: boolean;
+  rememberGeom?: boolean;
+  /** Shadow-adopted sheets (mountWindow's `styles`) — for the rare
+   *  instance-window app that still needs real CSS (pseudo-elements a
+   *  toolkit widget can't express — Stickies' scrollbar thumb color). */
+  styles?: unknown[];
+  /** Override the × button (mountWindow's `onClose`) — e.g. Stickies
+   *  routes it through a delete-confirmation flow instead of destroying
+   *  the window outright. */
+  onClose?: (win: unknown) => void | Promise<void>;
+}
+
+export async function mountToolkitInstanceWindow<T>(
+  opts: ToolkitInstanceWindowOpts,
+  build: (chrome: WindowChrome) => T,
+): Promise<{ win: Element; value: T }> {
+  const win = await mountWindow({
+    ...opts,
+    body: () => {
+      const mount = document.createElement("div");
+      mount.className = "tk-mount";
+      mount.style.cssText = "width:100%;height:100%;min-width:0;min-height:0;";
+      return mount;
+    },
+    setup(win: CbWindow, root: ParentNode) {
+      const mount = root.querySelector(".tk-mount");
+      if (mount instanceof HTMLElement) {
+        instanceValues.set(win as unknown as Element, build(windowChrome(win, mount)));
+      }
+    },
+  });
+  return {
+    win: win as unknown as Element,
+    value: instanceValues.get(win as unknown as Element) as T,
+  };
+}

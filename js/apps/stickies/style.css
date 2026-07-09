@@ -24,9 +24,14 @@
    properties (`--c-accent`, `--sticky-paper`, `--sticky-ink`,
    `--sticky-line-color`, `--sticky-thumb`): they're declared on the
    cb-window host by the global rules below and inherit through the shadow
-   boundary for free (custom properties are inherited), so the body rules
-   inside the shadow read them with `var(...)` without needing to see the
-   host's `data-color` attribute. */
+   boundary for free (custom properties are inherited). Since the toolkit
+   port, the BODY (banner + textarea) is built by view.ts as inline-styled
+   toolkit widgets reading these same custom properties with `var(...)` —
+   this sheet only needs the shadow adoption anymore for what inline
+   styles genuinely can't express: the `::-webkit-scrollbar` pseudo-
+   element rules near the bottom. Everything else here is light-DOM
+   window CHROME (titlebar/close/context-menu swatches), needing only
+   the global adoption. */
 
 /* Frame accent — overrides the global --c-accent so cb-window's border,
    titlebar stripes, box-shadow, and bottom rule all inherit a tone that
@@ -242,67 +247,4 @@ cb-window[app="stickies"][data-color="gray"]    { --sticky-thumb: #8a8a8a; }
   background-color: transparent;
   background-image: none;
   border-color: transparent;
-}
-
-/* ── Body (shadow-root content) ──────────────────────────────────────
-   No `cb-window[app="stickies"]` prefix and no @scope wrapper: the
-   shadow boundary IS the scope. Reads the inherited paper custom
-   properties declared on the host above. */
-.sticky-body {
-  width: 100%;
-  height: 100%;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  background-color: var(--sticky-paper);
-  color: var(--sticky-ink);
-}
-
-.sticky-banner {
-  flex: 0 0 auto;
-  padding: 4px 10px;
-  background-color: rgb(0 0 0 / 0.08);
-  border-bottom: 1px solid rgb(0 0 0 / 0.2);
-  color: inherit;
-  font-family: 'VT323', monospace;
-  font-size: 13px;
-  line-height: 1.2;
-}
-
-.sticky-area {
-  --sticky-pad-y: 8px;
-  --sticky-line-height: 1.5em;
-  flex: 1 1 auto;
-  width: 100%;
-  border: 0;
-  outline: 0;
-  resize: none;
-  box-sizing: border-box;
-  padding: var(--sticky-pad-y) 12px;
-  font-family: 'Comic Neue', cursive;
-  font-size: 16px;
-  line-height: var(--sticky-line-height);
-  background-color: inherit;
-  color: inherit;
-  cursor: var(--cursor-text);
-  /* Faint ruled lines, offset to align with the first text row. The
-     line tint comes from --sticky-line-color (set on the host, flips
-     with the theme). */
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent calc(var(--sticky-line-height) - 1px),
-    var(--sticky-line-color) calc(var(--sticky-line-height) - 1px),
-    var(--sticky-line-color) var(--sticky-line-height)
-  );
-  background-position: 0 var(--sticky-pad-y);
-  background-repeat: repeat;
-  background-attachment: local;
-}
-.sticky-area:focus { outline: 0; }
-.sticky-area::selection { background: rgb(0 0 0 / 0.2); }
-
-@media (prefers-color-scheme: dark) {
-  .sticky-area::selection { background: rgb(255 255 255 / 0.2); }
 }

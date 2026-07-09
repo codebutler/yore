@@ -67,3 +67,6 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 - [Resurrecting MacinTalk](./2026-07-08-resurrecting-macintalk.md) — bringing
   the real 1994 Mac voices into Butler by emulating the 68k synthesizer.
+- ["Whatever is getting into the prompt is throwing it off"](./2026-07-09-butler-tool-calling.md)
+  — a Butler tool-calling context crash that turned out to be a symptom of the
+  AI-SDK provider injecting a tool protocol no sub-7B model was trained on.

@@ -2,7 +2,7 @@
 
 **Shows:** live bus event log with pause/clear/filter toolbar and the payload detail pane.
 **Area:** js/apps/internals/
-**Used in:** epic #420 Wave 2 internals port (branch work-internals)
+**Used in:** PR #430 · epic #420 Wave 2 (internals toolkit port)
 **Captured:** 2026-07-09 — pixel-diffed against the pre-port classic app (FETCH_HEAD worktree, pixelmatch threshold 0): 0 differing pixels
 
 ![Internals Bus → Events sub-tab](./bus-events.png)

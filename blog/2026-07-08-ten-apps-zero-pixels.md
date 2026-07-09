@@ -194,6 +194,41 @@ immediately: porting `EmptyState` off the raw `<cb-empty>` exposed that an
 inline `display` style permanently defeats the `hidden` attribute, which
 became `Widget.unset()` instead of another app workaround.
 
+## The overnight shift
+
+Eric went to bed with "don't stop for any reason," and the night ran the
+same dispatch-review-land loop through seven more ports: cards, stickies,
+scribe, then filer (the Wave 2 opener, which earned the toolkit a real
+`DataTable` and `SearchField`), archiver, viewer, and machines. The night
+also stress-tested the process itself, and the process mostly won:
+
+- **Parallel agents share more git than you think.** Two agents both ran
+  `git checkout -B work FETCH_HEAD` — and since worktrees share branches,
+  one agent's commit silently moved everyone's `work`, including the main
+  checkout's HEAD. A landing evaporated into a no-op push before the
+  cause was found. The rule now baked into every dispatch prompt: unique
+  branch per agent, git only inside your own worktree.
+- **Dev servers die and get hijacked.** An agent's server took port 8091
+  serving its own frozen worktree, which turned several of my "verify the
+  landed branch" A/Bs into pre-vs-pre comparisons that diffed a perfect,
+  meaningless zero. Every probe since starts by curling a changed file
+  through the port and checking the server process's cwd.
+- **Review is still where the bugs die.** The viewer port shipped with
+  green gates, a functional probe transcript, and a sidecar that
+  *rationalized* its 5.93% pixel diff as sub-pixel toolbar drift. The
+  eyeball said otherwise: the page-number field was stretched across the
+  toolbar (`Input`'s default `grow()` beating `.w(46)` in a flex row) and
+  Fit width overflowed the page ~200px past the window edge — flex
+  `min-width: auto` had pinned the scroll pane at the rendered page
+  width, so the sidebar opening never resized it and the ResizeObserver
+  never re-fit. Two one-line fixes (`flexNone()`, `minW(0)`), and the
+  "unexplainable" 5.93% collapsed to the classic's exact scale. The
+  sidecar now records the real root cause.
+- Stickies nearly lost the classic app's legacy-notes migration — the
+  port dropped it, the restore's first wiring point sat off the common
+  launch path, and only a smoke test asserting `{legacyGone: true}`
+  caught both.
+
 ## Lessons
 
 1. **Byte-diffing is a truth serum for CSS.** Dead rules, specificity
@@ -217,6 +252,11 @@ became `Widget.unset()` instead of another app workaround.
    landed had two hand-rolled instances to extract from; every widget
    that didn't have them stayed unbuilt, on purpose.
 
-Ten apps down. The registry's classic-app count keeps shrinking, and the
-toolkit keeps getting sharper edges filed off — which is the actual point
-of doing the migration one byte-perfect app at a time.
+7. **A pixel diff explained is not a pixel diff excused.** Viewer's 5.93%
+   came with a plausible paragraph of rationale — and the rationale was
+   wrong. If the residual has a percentage and a story instead of a root
+   cause you can point at in code, the story is where the bug is hiding.
+
+Seventeen apps down. The registry's classic-app count keeps shrinking, and
+the toolkit keeps getting sharper edges filed off — which is the actual
+point of doing the migration one byte-perfect app at a time.

@@ -49,6 +49,14 @@ export function getModel() {
   return model;
 }
 
+// The raw (WebWorker)MLCEngine behind the AI-SDK provider wrapper, for
+// paths that must drive WebLLM's OpenAI-style API directly — Butler's
+// native tool-calling loop (see tool-protocol.js) bypasses the provider's
+// text-fence tool protocol entirely. Null until loadModel resolves.
+export function getRawEngine() {
+  return /** @type {any} */ (model)?.engine ?? null;
+}
+
 // Build the WebLLM provider's LanguageModelV2 instance for `modelId`
 // and eagerly init its engine. Eagerness matters for UX: without it,
 // the engine init runs lazily during the first streamText() call —

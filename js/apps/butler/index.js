@@ -38,8 +38,14 @@ import * as tray from "../../taskbar/tray.js";
 import { toggleAppVisibility, quitApp } from "../../app-registry.js";
 import { MODELS, DEFAULT_MODEL_ID, TOOL_CONTEXT_WINDOW, modelById } from "./models.js";
 import { makeFreshChat } from "./storage.js";
-import { streamText, stepCountIs } from "../../../vendor/web-llm/web-llm.mjs";
+import { streamText, z } from "../../../vendor/web-llm/web-llm.mjs";
 import { TOOLS } from "./tools.js";
+import {
+  buildToolSystemPrompt,
+  familyOf,
+  parseToolCalls,
+  toolResultMessages,
+} from "./tool-protocol.js";
 import * as llm from "./llm.js";
 import { createButlerVoice } from "./tts.js";
 import { createAgent, STANDARD_ANIMATIONS } from "./agent.js";
@@ -761,11 +767,100 @@ export function create() {
     }
   }
 
-  // Run a chat turn via Vercel AI SDK's streamText. The SDK handles
-  // the multi-step tool loop natively (stopWhen: stepCountIs(8)):
-  // each step generates → may emit tool calls → SDK dispatches via
-  // each tool's execute() → result fed back as 'tool' message → next
-  // step generates. We just collect the final visible text and speak.
+  // ── native tool loop ──────────────────────────────────────────────
+  // Multi-step cap. Each step is a full generation; 4 covers the deepest
+  // real chain (list_apps → open_app → confirmation) with one to spare.
+  const MAX_TOOL_STEPS = 4;
+
+  // Plain-JSON tool specs for the system prompt, derived from TOOLS.
+  // zod 4's own JSON-schema export keeps tools.js the single source of
+  // truth; the $schema banner is stripped as prompt noise.
+  function toolSpecs() {
+    return Object.entries(TOOLS).map(([name, t]) => {
+      const parameters = /** @type {any} */ (z).toJSONSchema(t.inputSchema);
+      delete parameters.$schema;
+      return { name, description: t.description ?? "", parameters };
+    });
+  }
+
+  // Execute one parsed tool call, zod-validating args first. Never throws —
+  // errors come back as result strings so the model can react in-context.
+  async function execToolCall(/** @type {{name: string, arguments: object}} */ call) {
+    const t = /** @type {any} */ (TOOLS)[call.name];
+    if (!t) return { name: call.name, result: `Error: unknown tool "${call.name}".` };
+    try {
+      const args = t.inputSchema?.parse
+        ? t.inputSchema.parse(call.arguments ?? {})
+        : call.arguments;
+      const out = await t.execute(args);
+      return { name: call.name, result: String(out ?? "OK") };
+    } catch (e) {
+      return { name: call.name, result: `Error: ${e?.message ?? e}` };
+    }
+  }
+
+  // The loop: generate → parse the model's native tool-call format →
+  // execute → feed results back in the trained format → repeat until the
+  // model answers in prose (or the step cap / abort hits). Non-streaming
+  // create() is fine here: Butler never paints deltas — the reply is
+  // accumulated in full and then revealed by revealAndSpeak.
+  async function runToolTurn(persona, history, signal) {
+    const engine = llm.getRawEngine();
+    if (!engine) throw new Error("model not loaded");
+    const family = familyOf(state.chat.model);
+    // Tool-mode-only behavioral nudge — kept out of buildSystemContent so
+    // plain chat never mentions tools it doesn't have (sub-3B models
+    // attend to whatever you mention).
+    persona += " After using a tool, tell the user what you did in plain words.";
+    // Qwen3's thinking mode off, matching butlerProviderOptions.
+    const extra = state.chat.model.startsWith("Qwen3")
+      ? { extra_body: { enable_thinking: false } }
+      : {};
+    // The engine's conversation builder is strict about ordering — merge
+    // any consecutive same-role turns (a failed generation can leave two
+    // user messages back to back in chat history).
+    const messages = [
+      { role: "system", content: buildToolSystemPrompt(family, persona, toolSpecs()) },
+    ];
+    for (const m of history) {
+      const prev = messages[messages.length - 1];
+      if (prev.role === m.role) prev.content += `\n\n${m.content}`;
+      else messages.push({ role: m.role, content: m.content });
+    }
+    let lastToolResult = /** @type {string|null} */ (null);
+    const onAbort = () => engine.interruptGenerate?.();
+    signal.addEventListener("abort", onAbort);
+    try {
+      for (let step = 0; step < MAX_TOOL_STEPS; step++) {
+        if (signal.aborted) break;
+        const res = await engine.chat.completions.create({ messages, ...extra });
+        let text = res?.choices?.[0]?.message?.content ?? "";
+        text = text.replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
+        console.log(`[butler] tool step ${step}:`, text);
+        const { calls, prose } = parseToolCalls(family, text);
+        if (!calls.length || signal.aborted) return { text: prose, lastToolResult };
+        messages.push({ role: "assistant", content: text });
+        const results = [];
+        for (const call of calls) {
+          const r = await execToolCall(call);
+          console.log("[butler] tool:", call.name, call.arguments, "→", r.result);
+          results.push(r);
+          lastToolResult = r.result;
+        }
+        messages.push(...toolResultMessages(family, results));
+      }
+      // Step cap hit with the model still calling tools — surface the last
+      // result via the fallback path rather than nothing.
+      return { text: "", lastToolResult };
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+    }
+  }
+
+  // Run a chat turn. Plain chat goes through Vercel AI SDK's streamText;
+  // tool-enabled turns go through runToolTurn (native per-family tool
+  // protocol against the raw WebLLM engine). Either way we collect the
+  // final visible text and speak it.
   async function streamReply() {
     if (!state?.chat) return;
     state.generating = true;
@@ -786,38 +881,30 @@ export function create() {
       const systemForModel = buildSystemContent();
       console.log("[butler] → system:", systemForModel);
       console.log("[butler] → messages:", messagesForModel);
-      // Plain streaming chat — no tools. Without tools the AI SDK's
-      // per-chunk processToolCallStream / detectStreamingFence
-      // overhead is skipped, so the for-await on textStream doesn't
-      // hammer the main thread the way it did when tools were live.
       const toolsEnabled = !!state.chat.tools;
-      const result = /** @type {any} */ (streamText)({
-        model: llm.getModel(),
-        system: systemForModel,
-        messages: messagesForModel,
-        abortSignal: state.abort.signal,
-        providerOptions: butlerProviderOptions(),
-        ...(toolsEnabled && {
-          tools: TOOLS,
-          stopWhen: stepCountIs(8),
-          onStepFinish: ({ toolCalls, toolResults, text }) => {
-            if (text) console.log("[butler] step text:", text);
-            for (let i = 0; i < (toolCalls?.length ?? 0); i++) {
-              console.log(
-                "[butler] tool:",
-                toolCalls[i].toolName,
-                toolCalls[i].input,
-                "→",
-                toolResults?.[i]?.output,
-              );
-            }
-            // Remember the last tool's result as a fallback reply.
-            const out = toolResults?.[toolResults.length - 1]?.output;
-            if (out != null) lastToolResult = String(out);
-          },
-        }),
-      });
-      for await (const delta of result.textStream) acc += delta;
+      if (toolsEnabled) {
+        // Native tool loop — drives WebLLM's OpenAI-style API directly,
+        // speaking the model family's TRAINED tool format (tool-protocol.js)
+        // instead of the AI-SDK provider's text-fence protocol, which
+        // injected a competing persona + fence examples that small models
+        // parroted and role-played against. See tool-protocol.js header.
+        const turn = await runToolTurn(systemForModel, messagesForModel, state.abort.signal);
+        acc = turn.text;
+        lastToolResult = turn.lastToolResult;
+      } else {
+        // Plain streaming chat — no tools. Without tools the AI SDK's
+        // per-chunk processToolCallStream / detectStreamingFence
+        // overhead is skipped, so the for-await on textStream doesn't
+        // hammer the main thread the way it did when tools were live.
+        const result = /** @type {any} */ (streamText)({
+          model: llm.getModel(),
+          system: systemForModel,
+          messages: messagesForModel,
+          abortSignal: state.abort.signal,
+          providerOptions: butlerProviderOptions(),
+        });
+        for await (const delta of result.textStream) acc += delta;
+      }
       console.log("[butler] ← raw:", acc);
       // Strip Qwen3's <think>…</think> blocks. With enable_thinking
       // disabled they come through empty, but they're still in the
@@ -868,9 +955,10 @@ export function create() {
   // out of the 2000s-era PC framing. Built fresh per request so the
   // date stays accurate even on long-running sessions.
   //
-  // Tools are injected into the chat template by AI SDK using the
-  // model's native function-calling format — no explicit prompt about
-  // them needed here.
+  // Tool instructions are NOT here: when tools are on, runToolTurn wraps
+  // this persona with the model family's own trained tool section (see
+  // tool-protocol.js). (The AI SDK provider's tool path was abandoned —
+  // it injected a generic fence protocol no small model was trained on.)
   function buildSystemContent() {
     const date = now().toLocaleDateString(undefined, {
       weekday: "long",
@@ -883,7 +971,7 @@ export function create() {
     // ("don't say coffee") prime the bad behavior instead of
     // preventing it. The name "Butler" is intentionally absent here:
     // the word alone reliably triggers valet/concierge roleplay.
-    return `You are B.U.T.L.E.R. (Basic User Tool for Lookup, Explanation & Reference), a friendly chatbot inside pc, a retro simulation of an early-2000s personal computer. Today is ${date}. Reply briefly, in one or two short sentences. After using a tool, tell the user what you did in plain words — never show the raw tool output.`;
+    return `You are B.U.T.L.E.R. (Basic User Tool for Lookup, Explanation & Reference), a friendly chatbot inside pc, a retro simulation of an early-2000s personal computer. Today is ${date}. Reply briefly, in one or two short sentences.`;
   }
 
   // ── settings ──────────────────────────────────────────────────────

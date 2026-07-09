@@ -14,11 +14,16 @@
 // The sidebar lists your own site plus every server discovered on the
 // network (live). Authoring lives in a separate editor app — Surf is the
 // read side. Multi-instance: every launch is a fresh window with its own
-// history + sidebar (index.ts). DOM-owning wiring (iframe src/srcdoc,
-// splitter, cb-sidebar.value, connected-guarded subs) lives in dom-host.js.
-// The data model (URL helpers, history stack, VFS/net-web page loading)
-// lives in store.ts — this file is UI only: widget construction, mapping
-// store results to show* render calls, and iframe/urlbar/title writes.
+// history + sidebar (index.ts). The iframe's src/srcdoc/sandbox juggling is
+// the toolkit's ContentFrame widget (below, SRCDOC_SANDBOX/ASSET_SANDBOX);
+// its genuine DOM-owning link/form interception is wired off ContentFrame's
+// `.hostEl()` escape hatch into the tiny typed driver iframe-driver.ts (the
+// third-party contentDocument access a DOM-free view can't do itself). The
+// sidebar selection and the live-subscription cleanup are plain toolkit/
+// reactive seams (a Signal + onCleanup) — no DOM needed for either. The data
+// model (URL helpers, history stack, VFS/net-web page loading) lives in
+// store.ts — this file is UI only: widget construction, mapping store
+// results to show* render calls, and iframe/urlbar/title writes.
 
 import {
   Window,
@@ -46,7 +51,7 @@ import {
   fg,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { isMobile } from "../../mobile.js";
 import { storage } from "../../app-state.js";
 import { escapeHtml, wrapPageDoc } from "../../markdown.js";
@@ -69,7 +74,7 @@ import {
   type ServerInfo,
   type NetError,
 } from "./store.ts";
-import { wireFrame, setSidebarValue, subscribeWhileConnected } from "./dom-host.js";
+import { wireFrameNav } from "./iframe-driver.ts";
 
 // srcdoc content gets allow-same-origin (but NOT allow-scripts) so the page
 // can't run JS yet we can still read its DOM to intercept in-page link
@@ -107,9 +112,11 @@ function surfView(cx: ViewCx): {
   // web becomes reachable (see the onReady / networkState subscriptions).
   let pendingReload: string | null = null;
   let editing = false;
-  let activeValue: string | null = null; // sidebar selection: <pubkey>
-  let railEl: unknown = null; // the live cb-sidebar (re-captured per rebuild)
-  let frameEl: unknown = null;
+  // Sidebar selection: <pubkey>. A Signal (not a plain var) so it can be both
+  // the Sidebar widget's `current` binding (its own effect keeps the live
+  // cb-sidebar's `.value` in sync — no imperative DOM setter needed) and the
+  // thing navigate() writes to.
+  const activeValue = signal<string | null>(null);
 
   const loading = signal(false);
   const canBack = signal(false);
@@ -191,10 +198,10 @@ function surfView(cx: ViewCx): {
     };
   }
 
-  // Rebuilds on server changes only; the current selection is applied
-  // imperatively at navigation time (setSidebarValue), matching the classic
-  // renderSidebar / sidebar.value split — the `current` signal below only
-  // seeds the initial [active] highlight.
+  // Rebuilds on server changes only; the current selection is a shared Signal
+  // (`activeValue`, updated by navigate()/syncSidebarSelection) so a rebuild
+  // never loses the active highlight — Sidebar's own internal effect keeps
+  // the live cb-sidebar's `.value` painted from it.
   const rail = bindWidget(() => {
     serversTick.get();
 
@@ -222,16 +229,11 @@ function surfView(cx: ViewCx): {
           : undefined,
     });
 
-    const railValue = signal(activeValue);
-    const sb = new Sidebar(groups, railValue, {
+    return new Sidebar(groups, activeValue, {
       onChange: (value) => void navigate("surf://" + value + "/"),
     })
       .wFull()
       .h("100%");
-    sb.hostEl((el) => {
-      railEl = el;
-    });
-    return sb;
   });
   // The bindWidget wrapper is the flex item the splitter resizes (classic:
   // flex 0 0 168px on the rail itself). cb-sidebar fills it.
@@ -409,7 +411,7 @@ function surfView(cx: ViewCx): {
     urlInput.value("");
     setLabel(null);
     history.clear();
-    activeValue = null;
+    activeValue.set(null);
     updateNavButtons();
   }
 
@@ -442,10 +444,10 @@ function surfView(cx: ViewCx): {
   }
 
   // Highlight the matching sidebar item for the current URL. (Like the
-  // classic, a null selection is not cleared until the next rebuild.)
+  // classic, a null selection is not cleared until the next resolved host.)
   function syncSidebarSelection(url: string): void {
-    activeValue = resolveSurfHost(url);
-    if (activeValue && railEl) setSidebarValue(railEl, activeValue);
+    const host = resolveSurfHost(url);
+    if (host) activeValue.set(host);
   }
 
   // ── Frame ───────────────────────────────────────────────────────────
@@ -458,12 +460,35 @@ function surfView(cx: ViewCx): {
     .minH(0)
     .noBorder()
     .bg("var(--bg-window)");
+  // Route in-page navigation through Surf: links go through the navigator,
+  // POST forms POST to the same peer, GET forms reload with a query string.
+  // onLinkClick/submitPost are function declarations (hoisted), so this can
+  // wire before their definitions below.
   frame.hostEl((el) => {
-    frameEl = el;
+    wireFrameNav(el, {
+      onLink: onLinkClick,
+      onPost: (fields: Record<string, string>) => void submitPost(fields),
+      onGet: (fields: Record<string, string>) => {
+        // GET form: re-load the current page with the fields as the query
+        // string (a safe, bookmarkable read — script sees them via
+        // Req.query("…")).
+        const current = history.current();
+        if (!current || !current.url) return;
+        let u: URL;
+        try {
+          u = new URL(current.url);
+        } catch {
+          return;
+        }
+        const params = new URLSearchParams();
+        for (const [k, v] of Object.entries(fields)) params.set(k, v);
+        u.search = params.toString();
+        void navigate(u.href);
+      },
+    });
   });
 
   // Clear the loading indicator when the iframe's new srcdoc has been parsed.
-  // Link/form interception is wired separately via wireFrame below.
   frame.on("load", () => {
     setLoading(false);
     if (pendingLoad) pendingLoad = false;
@@ -514,29 +539,6 @@ function surfView(cx: ViewCx): {
     }
     void navigate(resolved);
   }
-
-  // Route in-page navigation through Surf: links go through the navigator,
-  // POST forms POST to the same peer, GET forms reload with a query string.
-  wireFrame(frameEl, {
-    onLink: onLinkClick,
-    onPost: (fields: Record<string, string>) => void submitPost(fields),
-    onGet: (fields: Record<string, string>) => {
-      // GET form: re-load the current page with the fields as the query string
-      // (a safe, bookmarkable read — script sees them via Req.query("…")).
-      const current = history.current();
-      if (!current || !current.url) return;
-      let u: URL;
-      try {
-        u = new URL(current.url);
-      } catch {
-        return;
-      }
-      const params = new URLSearchParams();
-      for (const [k, v] of Object.entries(fields)) params.set(k, v);
-      u.search = params.toString();
-      void navigate(u.href);
-    },
-  });
 
   // ── Toolbar ─────────────────────────────────────────────────────────
 
@@ -635,31 +637,30 @@ function surfView(cx: ViewCx): {
 
   const root = new Window(cx.chrome).fill().minW(320).minH(220).child(content).child(status);
 
-  // Live sidebar/server updates + connectivity retries, self-cleaning once
-  // this window leaves the DOM (Surf is multi-instance — sibling windows
-  // keep their own subscriptions).
-  root.hostEl((el) => {
-    subscribeWhileConnected(el, onServersChanged, () => serversTick.set(serversTick.get() + 1));
-    // Auto-retry a pending load when the web becomes reachable (room joined
-    // or a peer appeared).
-    subscribeWhileConnected(el, onReady, () => {
+  // Live sidebar/server updates + connectivity retries. Surf is multi-instance
+  // (each window has its own subscriptions), so cleanup rides the view's own
+  // ownership root (mountView's `dispose`, called from index.ts's onQuit) —
+  // no DOM "still connected" check needed.
+  onCleanup(onServersChanged(() => serversTick.set(serversTick.get() + 1)));
+  // Auto-retry a pending load when the web becomes reachable (room joined or
+  // a peer appeared).
+  onCleanup(
+    onReady(() => {
       if (pendingReload) void load(pendingReload);
-    });
-    // A cancelled/failed dial turns a pending "Connecting…" into a real
-    // offline error; coming online retries the pending load.
-    subscribeWhileConnected(
-      el,
-      (fn) => networkState.on(fn),
-      (next: string, prev: string | undefined) => {
-        if (prev === undefined) return;
-        if (next === "online" && pendingReload) void load(pendingReload);
-        else if (next === "offline" && pendingReload) {
-          pendingReload = null;
-          showOffline();
-        }
-      },
-    );
-  });
+    }),
+  );
+  // A cancelled/failed dial turns a pending "Connecting…" into a real offline
+  // error; coming online retries the pending load.
+  onCleanup(
+    networkState.on((next: string, prev: string | undefined) => {
+      if (prev === undefined) return;
+      if (next === "online" && pendingReload) void load(pendingReload);
+      else if (next === "offline" && pendingReload) {
+        pendingReload = null;
+        showOffline();
+      }
+    }),
+  );
 
   updateNavButtons();
   setBlank();

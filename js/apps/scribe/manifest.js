@@ -16,5 +16,5 @@ export const manifest = {
       defaultRecord: { type: "wren", creator: "scribe", body: "" },
     },
   ],
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

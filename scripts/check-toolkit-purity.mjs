@@ -27,6 +27,7 @@ for (const file of tsFiles(APPS_DIR)) {
   const src = readFileSync(file, "utf8");
   const lines = src.split("\n");
   for (let i = 0; i < lines.length; i++) {
+    if (/^\s*(\/\/|\*)/.test(lines[i])) continue; // comments aren't calls
     // Raw tag construction — every element comes from a named component.
     if (/new\s+Widget\s*\(/.test(lines[i])) {
       offenders.push(`${file.slice(ROOT.length)}:${i + 1}: ${lines[i].trim()}`);

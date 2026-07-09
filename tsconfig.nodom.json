@@ -76,6 +76,9 @@
     "js/apps/cards/store.ts",
     "js/apps/stickies/view.ts",
     "js/apps/stickies/index.ts",
-    "js/apps/stickies/store.ts"
+    "js/apps/stickies/store.ts",
+    "js/apps/scribe/index.ts",
+    "js/apps/scribe/view.ts",
+    "js/apps/scribe/store.ts"
   ]
 }

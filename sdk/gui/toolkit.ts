@@ -305,8 +305,10 @@ export class Widget {
   borderNone(): this {
     return this.set("border", "none");
   }
-  borderTop(v: string): this {
-    return this.set("border-top", `1px solid ${v}`);
+  /** `style` defaults to "solid"; pass "dashed" for a dashed rule (scribe's
+   *  REPL prompt-row divider — the one caller so far that isn't solid). */
+  borderTop(v: string, style: "solid" | "dashed" = "solid"): this {
+    return this.set("border-top", `1px ${style} ${v}`);
   }
   borderBottom(v: string, px = 1, style: "solid" | "dashed" | "dotted" = "solid"): this {
     return this.set("border-bottom", `${px}px ${style} ${v}`);
@@ -1438,26 +1440,47 @@ export class Tree extends Widget {
 //          and persisted under the RAW persistKey. Pane A's resting flex
 //          (1 1 0) lives in the component sheet so clearing the inline value
 //          (hideB) falls back to it — the layering weave's classic sheet used.
+// Axis: "x" (default) lays panes side-by-side with a vertical col-resize
+// divider; "y" stacks them with a horizontal row-resize divider (scribe's
+// editor/REPL split — the one caller so far that isn't a left/right rail).
 // Collapsible sides: bindShowA/bindShowB hide the pane + divider together.
+// The divider's fill/hover color and thickness go through the ORDINARY
+// hover()/active() state composition (not a static CSS rule) so a caller can
+// override them (dividerColor/dividerHoverColor/dividerPx) without fighting
+// inline-style-vs-stylesheet specificity — scribe's two splitters use the
+// classic fg-.15/accent-.4/5px recipe instead of the fg-.18/accent-.6/1px
+// default. Only the invisible ±4px grab-strip (paints nothing) stays a
+// shared static rule since it never needs to vary.
 const SPLIT_CSS = `
-.tk-split-divider { background: rgb(var(--c-fg) / 0.18); }
 .tk-split-divider::before { content: ""; position: absolute; inset: 0 -4px; }
-.tk-split-divider:hover,
-.tk-split-divider.is-dragging { background: rgb(var(--c-accent) / 0.6); }
+.tk-split-divider.tk-split-y::before { inset: -4px 0; }
 .tk-split-ratio-a { flex: 1 1 0; }`;
 
 export interface SplitViewOpts {
   mode?: "px" | "ratio";
+  axis?: "x" | "y";
   persistKey?: string;
   min?: number;
   max?: number;
   defaultRatio?: number;
+  /** Divider thickness in px (default 1). */
+  dividerPx?: number;
+  /** Divider resting fill (default `fg(0.18)`). */
+  dividerColor?: string;
+  /** Divider hover/drag fill (default `accent(0.6)`). */
+  dividerHoverColor?: string;
+  /** px mode only: which pane carries the fixed px basis (default "a" — the
+   *  near/left/top pane, a left rail). Pass "b" for a fixed RIGHT/bottom
+   *  panel (a toggleable sidebar like scribe's Dictionary pane) whose
+   *  neighbor should fill the remainder instead. */
+  fixedPane?: "a" | "b";
 }
 export class SplitView extends Box {
   private readonly paneA: Widget;
   private readonly paneB: Widget;
   private readonly divider: Box;
   private readonly mode: "px" | "ratio";
+  private readonly axis: "x" | "y";
   private readonly sizeOpts: SplitViewOpts;
 
   constructor(a: Widget, b: Widget, opts: SplitViewOpts = {}) {
@@ -1465,18 +1488,36 @@ export class SplitView extends Box {
     this.paneA = a;
     this.paneB = b;
     this.mode = opts.mode ?? "px";
+    this.axis = opts.axis ?? "x";
     this.sizeOpts = opts;
-    this.flexRow().items("stretch");
+    if (this.axis === "x") this.flexRow().items("stretch");
+    else this.flexCol().items("stretch");
+    const divColor = opts.dividerColor ?? fg(0.18);
+    const divHover = opts.dividerHoverColor ?? accent(0.6);
     this.divider = new Box()
       .cls("tk-split-divider")
       .flexNone()
-      .w(1)
       .relative()
-      .cursor("col-resize")
       .z(1)
+      .bg(divColor)
+      .hover((s) => s.bg(divHover))
+      .active((s) => s.bg(divHover))
       .rootCss(SPLIT_CSS);
-    if (this.mode === "ratio") a.cls("tk-split-ratio-a");
-    else this.applyPx(this.storedPx());
+    if (this.axis === "x") this.divider.w(opts.dividerPx ?? 1).cursor("col-resize");
+    else this.divider.cls("tk-split-y").h(opts.dividerPx ?? 1).cursor("row-resize");
+    if (this.mode === "ratio") {
+      // "1 1 0" (equal-ish, growable) lives in the class as the pre-ratio
+      // resting look; apply the real stored/default ratio ("0 0 X%", fixed)
+      // immediately too, so an always-visible ratio split (no bindShowB —
+      // scribe's editor/REPL split) gets the correct basis from first paint,
+      // not just callers that pair ratio mode with a collapsible pane B
+      // (whose bindShowB effect applies it a tick later, redundantly but
+      // harmlessly, since it runs synchronously right after construction).
+      a.cls("tk-split-ratio-a");
+      this.applyRatio(this.storedRatio());
+    } else {
+      this.applyPx(this.storedPx());
+    }
     this.child(a).child(this.divider).child(b);
     this.wireDrag();
   }
@@ -1516,9 +1557,15 @@ export class SplitView extends Box {
   // (Found the hard way: a px SplitView whose pane A used bindShowA lost
   // its PERSISTED width on reload — the visibility effect's first flush
   // restored the pane's declared default over the restored width.)
+  private fixedPane(): Widget {
+    return this.sizeOpts.fixedPane === "b" ? this.paneB : this.paneA;
+  }
   private applyPx(px: number | null): void {
     if (px == null) return;
-    this.paneA.flex(`0 0 ${px}px`).w(px);
+    const pane = this.fixedPane();
+    pane.flex(`0 0 ${px}px`);
+    if (this.axis === "x") pane.w(px);
+    else pane.h(px);
   }
   /** Set pane A's fraction of the row (over the sheet default). */
   applyRatio(r: number): void {
@@ -1554,13 +1601,25 @@ export class SplitView extends Box {
     return this;
   }
 
+  private paneASize(): number {
+    const r = this.paneA.el.getBoundingClientRect();
+    return this.axis === "x" ? r.width : r.height;
+  }
+  private fixedPaneSize(): number {
+    const r = this.fixedPane().el.getBoundingClientRect();
+    return this.axis === "x" ? r.width : r.height;
+  }
+  private ownSize(): number {
+    const r = this.el.getBoundingClientRect();
+    return this.axis === "x" ? r.width : r.height;
+  }
+
   private persist(): void {
     const { persistKey } = this.sizeOpts;
     if (!persistKey) return;
     try {
       if (this.mode === "px") {
-        const px = this.paneA.el.getBoundingClientRect().width;
-        localStorage.setItem("cb-splitter." + persistKey, String(px));
+        localStorage.setItem("cb-splitter." + persistKey, String(this.fixedPaneSize()));
       } else {
         localStorage.setItem(persistKey, this.currentRatio().toFixed(4));
       }
@@ -1569,28 +1628,33 @@ export class SplitView extends Box {
     }
   }
   private currentRatio(): number {
-    const total = this.el.getBoundingClientRect().width;
+    const total = this.ownSize();
     if (total <= 0) return this.storedRatio();
-    return this.clampRatio(this.paneA.el.getBoundingClientRect().width / total);
+    return this.clampRatio(this.paneASize() / total);
   }
 
   private wireDrag(): void {
     const el = this.divider.el;
+    // When the FIXED pane is B (a right/bottom panel), dragging the divider
+    // toward the far edge should GROW it — the opposite sign from A, whose
+    // near edge tracks the pointer directly.
+    const sign = this.sizeOpts.fixedPane === "b" ? -1 : 1;
     el.addEventListener("pointerdown", (e) => {
       const pe = e as PointerEvent;
       if (pe.button !== 0) return;
       pe.preventDefault();
       el.setPointerCapture(pe.pointerId);
       el.classList.add("is-dragging");
-      const startX = pe.clientX;
-      const startW = this.paneA.el.getBoundingClientRect().width;
+      const start = this.axis === "x" ? pe.clientX : pe.clientY;
+      const startSize = this.mode === "px" ? this.fixedPaneSize() : this.paneASize();
       const move = (ev: PointerEvent) => {
-        const px = startW + ev.clientX - startX;
+        const cur = this.axis === "x" ? ev.clientX : ev.clientY;
+        const px = startSize + sign * (cur - start);
         if (this.mode === "px") {
           const { min, max } = this.sizeOpts;
           this.applyPx(Math.min(max ?? Infinity, Math.max(min ?? 0, px)));
         } else {
-          const total = this.el.getBoundingClientRect().width;
+          const total = this.ownSize();
           if (total > 0) this.applyRatio(px / total);
         }
       };

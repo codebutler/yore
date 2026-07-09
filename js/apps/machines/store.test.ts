@@ -1,6 +1,5 @@
-// @ts-nocheck
 import { test, expect } from "bun:test";
-import { dedupeName, makeVmRecord } from "./store.js";
+import { dedupeName, makeVmRecord } from "./store.ts";
 
 test("dedupeName returns base when free", () => {
   expect(dedupeName("FreeDOS", [])).toBe("FreeDOS");

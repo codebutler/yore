@@ -360,6 +360,16 @@ export class Widget {
   gap(v: number | string): this {
     return this.set("gap", typeof v === "number" ? `${v}px` : v);
   }
+  /** Grid/flex column-gap only, leaving row-gap untouched — for a grid whose
+   *  two axes need different values (machines' VM-list row: 8px column gap,
+   *  0 row gap between the stacked name/state cells). */
+  columnGap(v: number | string): this {
+    return this.set("column-gap", typeof v === "number" ? `${v}px` : v);
+  }
+  /** Grid/flex row-gap only — columnGap's row-axis counterpart. */
+  rowGap(v: number | string): this {
+    return this.set("row-gap", typeof v === "number" ? `${v}px` : v);
+  }
   /** vertical-align for table cells / inline boxes. */
   vAlign(v: "top" | "middle" | "bottom" | "baseline"): this {
     return this.set("vertical-align", v);
@@ -420,6 +430,11 @@ export class Widget {
   }
   colSpan(n: number): this {
     return this.set("grid-column", `span ${n}`);
+  }
+  /** Explicit grid-row placement (e.g. "1 / 3" to span two rows) — colSpan's
+   *  row-axis counterpart (machines' VM-list icon spans both stacked rows). */
+  gridRow(v: string): this {
+    return this.set("grid-row", v);
   }
   boxBorder(): this {
     return this.set("box-sizing", "border-box");

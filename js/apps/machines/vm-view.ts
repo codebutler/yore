@@ -1,0 +1,90 @@
+// vm-view.ts — the per-running-VM window: a bare icon toolbar (pause/reset/
+// power off), the guest screen host, and a status bar. The guest's actual
+// display (a <canvas> the backend mounts — SDL/v86/minivmac paint directly
+// into it) is genuinely DOM-owning machinery, so this view only builds the
+// HOST box and hands its raw element out via `hostEl` for dom-host.js to
+// hand to `backend.boot(host, profile, savedState)`, same escape-hatch
+// pattern as Filer's folder-view adoption.
+//
+// The three toolbar buttons are ICON-ONLY, direct children of `<cb-toolbar>`
+// with no app-specific class (the classic `.vm-toolbar` rule carries no
+// declarations beyond the adopted cb-toolbar/base.css chrome) — so `Button`'s
+// defaults plus the adopted `cb-toolbar > button` sheet already reproduce the
+// classic face; only `minW(0)`/`padX(10)`/the hover-active tint need restating
+// (see the manager view.ts comment for the same base-sheet derivation).
+
+import {
+  Window,
+  Box,
+  Icon,
+  Button,
+  StatusBar,
+  Label,
+  Toolbar,
+  signal,
+  accent,
+  type Signal,
+  type WindowChrome,
+} from "../../../sdk/gui/toolkit.ts";
+
+export interface VmViewHandle {
+  root: Window;
+  statusText: Signal<string>;
+  /** Opaque host element (see `Widget.hostEl`) — dom-host.js mounts the
+   *  backend's guest screen (a `<canvas>` etc.) into this. Never read/cast
+   *  in .ts app code — pass straight through to dom-host.js. */
+  screenHost: unknown;
+}
+
+export interface VmViewOpts {
+  onPause: () => void;
+  onReset: () => void;
+  onPowerOff: () => void;
+}
+
+function vmToolBtn(icon: string, tip: string, onClick: () => void): Button {
+  return new Button()
+    .minW(0)
+    .padX(10)
+    .hover((s) => s.bg(accent(0.12)))
+    .active((s) => s.bg(accent(0.2)))
+    .tooltip(tip)
+    .child(new Icon(icon))
+    .onClick(onClick);
+}
+
+export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandle {
+  const statusText = signal("");
+
+  const toolbar = new Toolbar();
+  toolbar.children([
+    vmToolBtn("pause", "Pause", opts.onPause),
+    vmToolBtn("reload", "Reset", opts.onReset),
+    vmToolBtn("power", "Power Off", opts.onPowerOff),
+  ]);
+
+  // "vm-screen-host" is required by style.css's `.vm-screen-host >
+  // .machines-mock-canvas` centering rule (the mock backend's canvas isn't
+  // wrapped in `.machines-v86-screen`, so it needs this ancestor-scoped
+  // selector to center instead).
+  const screenHostBox = new Box()
+    .cls("vm-screen-host")
+    .flex("1 1 auto")
+    .minH(0)
+    .minW(0)
+    .relative()
+    .bg("#000")
+    .clip();
+  let screenHost: unknown = null;
+  screenHostBox.hostEl((el) => {
+    screenHost = el;
+  });
+
+  const statusLabel = new Label().cls("cb-selectable").bindText(statusText);
+  const status = new StatusBar().child(statusLabel);
+
+  const root = new Window(chrome).fill().minH(0);
+  root.children([toolbar, screenHostBox, status]);
+
+  return { root, statusText, screenHost };
+}

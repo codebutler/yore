@@ -89,6 +89,11 @@
     "js/apps/archiver/tree.ts",
     "js/apps/viewer/index.ts",
     "js/apps/viewer/view.ts",
-    "js/apps/viewer/store.ts"
+    "js/apps/viewer/store.ts",
+    "js/apps/machines/index.ts",
+    "js/apps/machines/view.ts",
+    "js/apps/machines/gallery-view.ts",
+    "js/apps/machines/vm-view.ts",
+    "js/apps/machines/store.ts"
   ]
 }

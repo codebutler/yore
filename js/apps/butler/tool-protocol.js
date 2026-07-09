@@ -91,10 +91,14 @@ function withNoExtraProps(params) {
  * to CALL list_app_dictionary to discover verbs (a discovery step small models
  * skip) and can't hallucinate verbs like calc's non-existent "add"/"number" —
  * the real verbs (press/display/clear) are right there.
+ * `runningApps` (optional) is a comma-list of apps that already have an open
+ * window, so the model doesn't re-open one (calc is multi-window — a stray
+ * open_app spawns a SECOND calculator).
  * @param {ToolSpec[]} specs
- * @param {string} [appVerbs]
+ * @param {{ appVerbs?: string, runningApps?: string }} [ctx]
  */
-export function buildToolDecisionPrompt(specs, appVerbs = "") {
+export function buildToolDecisionPrompt(specs, ctx = {}) {
+  const { appVerbs = "", runningApps = "" } = ctx;
   const names = new Set(specs.map((s) => s.name));
   const catalog = specs
     .map((s) => `- ${s.name}: ${s.description}\n  parameters: ${JSON.stringify(s.parameters)}`)
@@ -103,6 +107,10 @@ export function buildToolDecisionPrompt(specs, appVerbs = "") {
     ? `\n\nApp verbs for tell_app — use ONLY these exact verb names, never invent ` +
       `one; every app also supports the Standard Suite (launch, activate, quit, ` +
       `show, hide, windows):\n${appVerbs}\n`
+    : "";
+  const runningSection = runningApps
+    ? `\n\nAlready open (do NOT open_app these again — control them directly with ` +
+      `tell_app): ${runningApps}\n`
     : "";
   const examples = [];
   if (names.has("open_app")) {
@@ -125,12 +133,16 @@ export function buildToolDecisionPrompt(specs, appVerbs = "") {
     `You are the tool-dispatch step for an assistant on "pc", a simulated ` +
     `computer. Decide which tools to call to carry out the user's latest ` +
     `message.\n\nAvailable tools:\n${catalog}\n\n` +
-    `If the user asks you to DO something a tool can do — open or control an ` +
-    `app, look something up, check the time — you MUST call the matching tool ` +
-    `(call list_apps first if you're unsure of an app id). Respond with a JSON ` +
-    `array of calls, each {"name": <tool name>, "arguments": <object>}. Use [] ` +
-    `ONLY for pure conversation that needs no tool, or once the previous ` +
-    `results already answer the request.\n\n` +
+    `Answer directly WITHOUT tools when you can — greetings, general knowledge, ` +
+    `arithmetic you already know. Only call a tool for something you genuinely ` +
+    `cannot do yourself: opening or controlling an app, the real current time, ` +
+    `listing this computer's apps. If the user explicitly names an app ("on the ` +
+    `calculator", "in Mail") they want the app, so use it.\n\n` +
+    `When a tool IS needed: call the matching one (call list_apps first if ` +
+    `you're unsure of an app id). Respond with a JSON array of calls, each ` +
+    `{"name": <tool name>, "arguments": <object>}. Use [] ONLY for pure ` +
+    `conversation that needs no tool, or once the previous results already ` +
+    `answer the request.\n\n` +
     `open_app already opens AND focuses the app — never follow it with show, ` +
     `activate, or launch. As soon as the request is done, respond with [].\n\n` +
     `Prefer a high-level verb when the app offers one (e.g. calc's evaluate ` +
@@ -139,7 +151,7 @@ export function buildToolDecisionPrompt(specs, appVerbs = "") {
     `sequence of tell_app calls in a SINGLE array — not one action per turn — ` +
     `clearing state first if relevant, and repeating a call as many times as ` +
     `the task needs (the same key pressed twice is two separate calls).` +
-    `${verbSection}\n\nExamples:\n${examples.join("\n")}`
+    `${runningSection}${verbSection}\n\nExamples:\n${examples.join("\n")}`
   );
 }
 

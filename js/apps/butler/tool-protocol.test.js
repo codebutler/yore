@@ -70,13 +70,25 @@ describe("buildToolDecisionPrompt", () => {
     expect(p).not.toContain("friendly chatbot");
   });
 
+  test("answers directly without tools when it can (anti-overuse)", () => {
+    const p = buildToolDecisionPrompt(SPECS);
+    expect(p).toContain("Answer directly WITHOUT tools");
+  });
+
   test("inlines the app verb catalog so tell_app verbs can't be invented", () => {
-    const p = buildToolDecisionPrompt(SPECS, "calc: press(key), display, clear");
+    const p = buildToolDecisionPrompt(SPECS, { appVerbs: "calc: press(key), display, clear" });
     expect(p).toContain("App verbs for tell_app");
     expect(p).toContain("calc: press(key), display, clear");
     expect(p).toContain("Standard Suite");
     // Omitted cleanly when no catalog is supplied.
     expect(buildToolDecisionPrompt(SPECS)).not.toContain("App verbs for tell_app");
+  });
+
+  test("lists already-open apps so it doesn't re-open them", () => {
+    const p = buildToolDecisionPrompt(SPECS, { runningApps: "calc, mail" });
+    expect(p).toContain("Already open");
+    expect(p).toContain("calc, mail");
+    expect(buildToolDecisionPrompt(SPECS)).not.toContain("Already open");
     // No per-family output syntax — the grammar enforces the shape.
     expect(p).not.toContain("<tool_call>");
     expect(p).not.toContain("```tool");

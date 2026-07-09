@@ -35,7 +35,12 @@ import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { openMenu } from "../../menu.js";
 import { customDialog } from "../../dialog.js";
 import * as tray from "../../taskbar/tray.js";
-import { toggleAppVisibility, quitApp, appsByKind } from "../../app-registry.js";
+import {
+  toggleAppVisibility,
+  quitApp,
+  appsByKind,
+  listRunningProcesses,
+} from "../../app-registry.js";
 import { MODELS, DEFAULT_MODEL_ID, TOOL_CONTEXT_WINDOW, modelById } from "./models.js";
 import { makeFreshChat } from "./storage.js";
 import { streamText, z } from "../../../vendor/web-llm/web-llm.mjs";
@@ -868,7 +873,15 @@ export function create() {
     try {
       // ── Phase 1: decision loop (grammar-constrained JSON) ──────────────
       const appVerbs = await appVerbCatalog();
-      const decision = [{ role: "system", content: buildToolDecisionPrompt(specs, appVerbs) }];
+      // Apps with a window already open (excluding Butler itself) — so the
+      // model controls them instead of re-opening (calc is multi-window).
+      const runningApps = listRunningProcesses()
+        .filter((p) => p.id !== "butler" && p.windowCount > 0)
+        .map((p) => p.id)
+        .join(", ");
+      const decision = [
+        { role: "system", content: buildToolDecisionPrompt(specs, { appVerbs, runningApps }) },
+      ];
       for (const m of history) appendMerged(decision, m.role, m.content);
       const allResults = [];
       let lastToolResult = /** @type {string|null} */ (null);

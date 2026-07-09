@@ -35,7 +35,7 @@ import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { openMenu } from "../../menu.js";
 import { customDialog } from "../../dialog.js";
 import * as tray from "../../taskbar/tray.js";
-import { toggleAppVisibility, quitApp } from "../../app-registry.js";
+import { toggleAppVisibility, quitApp, appsByKind } from "../../app-registry.js";
 import { MODELS, DEFAULT_MODEL_ID, TOOL_CONTEXT_WINDOW, modelById } from "./models.js";
 import { makeFreshChat } from "./storage.js";
 import { streamText, z } from "../../../vendor/web-llm/web-llm.mjs";
@@ -773,13 +773,20 @@ export function create() {
   // real chain (list_apps → open_app → confirmation) with one to spare.
   const MAX_TOOL_STEPS = 4;
 
-  // Plain-JSON tool specs for the system prompt, derived from TOOLS.
-  // zod 4's own JSON-schema export keeps tools.js the single source of
-  // truth; the $schema banner is stripped as prompt noise.
+  // Plain-JSON tool specs for the system prompt + grammar, derived from TOOLS.
+  // zod 4's own JSON-schema export keeps tools.js the single source of truth;
+  // the $schema banner is stripped as prompt noise. Any string `app` param is
+  // constrained to the real windowed-app ids (an enum), so the grammar makes
+  // it impossible for the model to invent one (e.g. "calculator" for "calc").
   function toolSpecs() {
+    const appIds = appsByKind("app").map((a) => a.id);
     return Object.entries(TOOLS).map(([name, t]) => {
       const parameters = /** @type {any} */ (z).toJSONSchema(t.inputSchema);
       delete parameters.$schema;
+      const appProp = parameters?.properties?.app;
+      if (appProp && appProp.type === "string" && appIds.length) {
+        appProp.enum = appIds;
+      }
       return { name, description: t.description ?? "", parameters };
     });
   }

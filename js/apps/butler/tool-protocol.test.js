@@ -25,14 +25,26 @@ const SPECS = [
 ];
 
 describe("buildToolCallSchema", () => {
-  test("array of {name(enum), arguments(object)} — the grammar seam", () => {
+  test("array of per-tool anyOf branches — the grammar seam", () => {
     const s = buildToolCallSchema(SPECS);
     expect(s.type).toBe("array");
-    expect(s.items.type).toBe("object");
-    expect(s.items.required).toEqual(["name", "arguments"]);
-    // name is locked to the real tool set so the model can't invent one.
-    expect(s.items.properties.name.enum).toEqual(["open_app", "get_time"]);
-    expect(s.items.properties.arguments.type).toBe("object");
+    const branches = s.items.anyOf;
+    expect(branches.length).toBe(2);
+    // Each branch locks name to ONE tool and arguments to that tool's schema.
+    const open = branches.find((b) => b.properties.name.enum[0] === "open_app");
+    expect(open.required).toEqual(["name", "arguments"]);
+    expect(open.additionalProperties).toBe(false);
+    // arguments carries the tool's own properties + additionalProperties:false
+    // so a mangled/extra key (Qwen's "app: ") can't pass the grammar.
+    expect(open.properties.arguments.properties.app.type).toBe("string");
+    expect(open.properties.arguments.additionalProperties).toBe(false);
+    expect(open.properties.arguments.required).toEqual(["app"]);
+  });
+
+  test("no-arg tool → empty-object arguments schema, no extra keys", () => {
+    const s = buildToolCallSchema(SPECS);
+    const time = s.items.anyOf.find((b) => b.properties.name.enum[0] === "get_time");
+    expect(time.properties.arguments.additionalProperties).toBe(false);
   });
 
   test("is JSON-serializable (it's handed to XGrammar as a schema)", () => {
@@ -48,6 +60,11 @@ describe("buildToolDecisionPrompt", () => {
     expect(p).toContain("get_time: Current time.");
     expect(p).toContain("JSON");
     expect(p).toContain("[]");
+    // Few-shot examples built from the real tools drive the call rate on
+    // small models far more than instructions alone.
+    expect(p).toContain("Examples:");
+    expect(p).toContain('[{"name":"open_app","arguments":{"app":"calc"}}]');
+    expect(p).toContain('[{"name":"get_time","arguments":{}}]');
     // The chat persona must NOT leak into the router — that biases small
     // models toward chatting instead of calling tools.
     expect(p).not.toContain("friendly chatbot");

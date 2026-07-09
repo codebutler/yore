@@ -33,28 +33,43 @@
  */
 
 /**
- * JSON schema constraining the DECISION output: an array of tool calls, each
- * with a `name` locked to a real tool (enum) and an `arguments` object.
- * XGrammar enforces this token-by-token, so the model cannot emit an unknown
- * tool name, a non-object arguments field, or non-JSON. An empty array is
- * valid — it's how the model says "no tool needed / done". Per-tool argument
- * shapes are validated at execution (zod), not baked into the grammar, which
- * keeps the schema to the widely-supported `enum` + `object` subset rather
- * than relying on `anyOf`/`const` grammar support.
+ * JSON schema constraining the DECISION output: an array of tool calls. Each
+ * call is a per-tool `anyOf` branch — `name` locked to that one tool (enum),
+ * `arguments` locked to that tool's OWN parameter schema with
+ * additionalProperties:false. XGrammar enforces this token-by-token, so the
+ * model cannot emit an unknown tool, an argument object with a mangled/extra
+ * key, or non-JSON. (A weaker `arguments: {type:"object"}` schema let Qwen
+ * emit `{"app: ": "calculator"}` — a garbage key that then failed zod; the
+ * per-tool schema makes the correct `{"app": …}` key the ONLY legal shape.)
+ * An empty array is valid — it's how the model says "no tool needed / done".
  * @param {ToolSpec[]} specs
  */
 export function buildToolCallSchema(specs) {
   return {
     type: "array",
     items: {
-      type: "object",
-      properties: {
-        name: { type: "string", enum: specs.map((s) => s.name) },
-        arguments: { type: "object" },
-      },
-      required: ["name", "arguments"],
+      anyOf: specs.map((s) => ({
+        type: "object",
+        properties: {
+          name: { enum: [s.name] },
+          arguments: withNoExtraProps(s.parameters),
+        },
+        required: ["name", "arguments"],
+        additionalProperties: false,
+      })),
     },
   };
+}
+
+/**
+ * Force additionalProperties:false on an arguments schema so the grammar
+ * rejects extra/mangled keys. Falls back to an empty-object schema for a
+ * no-arg tool.
+ * @param {object | undefined} params
+ */
+function withNoExtraProps(params) {
+  const base = params && typeof params === "object" ? params : { type: "object", properties: {} };
+  return { ...base, additionalProperties: false };
 }
 
 /**
@@ -64,13 +79,27 @@ export function buildToolCallSchema(specs) {
  * then role-plays the action in prose). This step's only job is to pick tools;
  * the persona is applied in the reply phase (buildReplyPrompt). The OUTPUT
  * shape is enforced by the schema (buildToolCallSchema), so the prompt only
- * conveys intent + each tool's name/description/params.
+ * conveys intent + each tool's name/description/params. FEW-SHOT examples are
+ * included because instructions alone don't reliably trigger tool calls on
+ * ≤3B models (Llama 3.2 3B in particular returned [] and role-played the
+ * action instead) — a couple of concrete request→array pairs move the call
+ * rate far more than any wording. The examples are built from the real tool
+ * set so they stay valid if tools change.
  * @param {ToolSpec[]} specs
  */
 export function buildToolDecisionPrompt(specs) {
+  const names = new Set(specs.map((s) => s.name));
   const catalog = specs
     .map((s) => `- ${s.name}: ${s.description}\n  parameters: ${JSON.stringify(s.parameters)}`)
     .join("\n");
+  const examples = [];
+  if (names.has("open_app")) {
+    examples.push(`User: open the calculator\n[{"name":"open_app","arguments":{"app":"calc"}}]`);
+  }
+  if (names.has("get_time")) {
+    examples.push(`User: what time is it?\n[{"name":"get_time","arguments":{}}]`);
+  }
+  examples.push(`User: how are you today?\n[]`);
   return (
     `You are the tool-dispatch step for an assistant on "pc", a simulated ` +
     `computer. Decide which tools to call to carry out the user's latest ` +
@@ -80,7 +109,7 @@ export function buildToolDecisionPrompt(specs) {
     `(call list_apps first if you're unsure of an app id). Respond with a JSON ` +
     `array of calls, each {"name": <tool name>, "arguments": <object>}. Use [] ` +
     `ONLY for pure conversation that needs no tool, or once the previous ` +
-    `results already answer the request.`
+    `results already answer the request.\n\nExamples:\n${examples.join("\n")}`
   );
 }
 

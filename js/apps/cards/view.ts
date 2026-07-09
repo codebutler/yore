@@ -51,14 +51,6 @@ export interface CardsView {
   dispose(): void;
 }
 
-// A dashed title-row underline + its :focus-within color change — no fluent
-// equivalent (Widget.borderBottom() only emits `solid`), so this is the
-// documented rootCss escape hatch (a single fixed-token rule, no per-instance
-// interpolation needed).
-const TITLE_ROW_CSS = `
-.cards-title-row { border-bottom: 1px dashed ${accent(0.4)}; }
-.cards-title-row:focus-within { border-bottom-color: ${accent(0.8)}; }`;
-
 function onlineDot(tracked: () => boolean, online: () => boolean): Label {
   return new Label()
     .w(10)
@@ -253,8 +245,8 @@ function cardsView(cx: ViewCx): {
   );
 
   const titleRow = new Box()
-    .cls("cards-title-row")
-    .rootCss(TITLE_ROW_CSS)
+    .borderBottom(accent(0.4), 1, "dashed")
+    .focusWithin((s) => s.borderBottom(accent(0.8), 1, "dashed"))
     .flexRow()
     .gap(8)
     .mB(8)

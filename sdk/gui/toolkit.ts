@@ -308,8 +308,8 @@ export class Widget {
   borderTop(v: string): this {
     return this.set("border-top", `1px solid ${v}`);
   }
-  borderBottom(v: string): this {
-    return this.set("border-bottom", `1px solid ${v}`);
+  borderBottom(v: string, px = 1, style: "solid" | "dashed" | "dotted" = "solid"): this {
+    return this.set("border-bottom", `${px}px ${style} ${v}`);
   }
   borderLeft(v: string, px = 1): this {
     return this.set("border-left", `${px}px solid ${v}`);

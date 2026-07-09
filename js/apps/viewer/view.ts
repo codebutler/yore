@@ -148,6 +148,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   const sidebarToggle = toolBtn("list-box", "Show / hide panel", h.onToggleSidebar);
   const prevBtn = toolBtn("chevron-up", "Previous page (↑)", h.onPrev);
   const pageInput = new Input()
+    .flexNone() // Input defaults to grow(); a Toolbar flex row would stretch it past w(46)
     .w(46)
     .minW(0)
     .h(22)
@@ -338,6 +339,8 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
 
   const scrollWrap = new Box()
     .grow()
+    .minW(0) // flex min-width:auto would pin the pane at the rendered page width,
+    // so the sidebar opening never shrinks the scroll host (→ stale fit scale)
     .minH(0)
     .relative()
     .child(scrollHostBox)

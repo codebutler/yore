@@ -6,7 +6,7 @@ toolbar, in-archive breadcrumb, entry table, status bar. Left: classic
 port.
 
 **Area:** `js/apps/archiver/`
-**Used in:** epic #420 Wave 2 · commit (see branch `work-archview`)
+**Used in:** PR #430 · epic #420 Wave 2
 **Captured:** 2026-07-09
 
 <table>

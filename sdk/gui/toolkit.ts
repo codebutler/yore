@@ -283,7 +283,7 @@ export class Widget {
    *  later recipe (EmptyState's non-overlay `osStyle`) must NOT carry an
    *  inline value at all, not even a "reset" one (an inline `display`, of
    *  any value, permanently beats a plain `hidden` attribute toggle). */
-  protected unset(prop: string): this {
+  unset(prop: string): this {
     delete (this._target ?? this._base)[prop];
     this.flush();
     return this;
@@ -1423,18 +1423,24 @@ export class SplitView extends Box {
     const { min, max } = this.sizeOpts;
     return Math.min(max ?? 1, Math.max(min ?? 0, r));
   }
+  // Size application goes THROUGH the widget layer (flex()/w()/unset()),
+  // never el.style directly: pane A's own fluent styles live in its _base
+  // map, and any later set()/bindVisible flush re-applies that whole map —
+  // a raw el.style write would be silently clobbered by the next flush.
+  // (Found the hard way: a px SplitView whose pane A used bindShowA lost
+  // its PERSISTED width on reload — the visibility effect's first flush
+  // restored the pane's declared default over the restored width.)
   private applyPx(px: number | null): void {
     if (px == null) return;
-    this.paneA.el.style.flex = `0 0 ${px}px`;
-    this.paneA.el.style.width = px + "px";
+    this.paneA.flex(`0 0 ${px}px`).w(px);
   }
-  /** Set pane A's fraction of the row (inline, over the sheet default). */
+  /** Set pane A's fraction of the row (over the sheet default). */
   applyRatio(r: number): void {
-    this.paneA.el.style.flex = `0 0 ${(this.clampRatio(r) * 100).toFixed(2)}%`;
+    this.paneA.flex(`0 0 ${(this.clampRatio(r) * 100).toFixed(2)}%`);
   }
-  /** Drop the inline split — pane A falls back to the sheet's flex 1 1 0. */
+  /** Drop the split — pane A falls back to the sheet's flex 1 1 0. */
   clearRatio(): void {
-    this.paneA.el.style.flex = "";
+    this.paneA.unset("flex");
   }
 
   /** Collapse pane A (a toggleable rail): hides it and the divider. */

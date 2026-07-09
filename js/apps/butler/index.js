@@ -51,13 +51,7 @@ import {
 import { makeFreshChat } from "./storage.js";
 import { streamText, z } from "../../../vendor/web-llm/web-llm.mjs";
 import { TOOLS } from "./tools.js";
-import {
-  buildReplyPrompt,
-  buildToolCallSchema,
-  buildToolDecisionPrompt,
-  formatToolResults,
-  parseToolCalls,
-} from "./tool-protocol.js";
+import { runGrammarToolTurn, runNativeToolTurn } from "./tool-loop.js";
 import * as llm from "./llm.js";
 import { createVoice } from "../../tts/index.js";
 import { createAgent, STANDARD_ANIMATIONS } from "./agent.js";
@@ -780,10 +774,6 @@ export function create() {
   }
 
   // ── native tool loop ──────────────────────────────────────────────
-  // Multi-step cap. Each step is a full generation; 4 covers the deepest
-  // real chain (list_apps → open_app → confirmation) with one to spare.
-  const MAX_TOOL_STEPS = 4;
-
   // Plain-JSON tool specs for the system prompt + grammar, derived from TOOLS.
   // zod 4's own JSON-schema export keeps tools.js the single source of truth;
   // the $schema banner is stripped as prompt noise. Any string `app` param is
@@ -844,188 +834,48 @@ export function create() {
   }
 
   // Merge consecutive same-role turns into `into` — the engine's conversation
-  // builder is strict about ordering (a failed generation can leave two user
-  // turns back to back, and two-phase tool turns append results as a user
-  // turn after the user's question).
-  function appendMerged(into, role, content) {
-    const prev = into[into.length - 1];
-    if (prev && prev.role === role) prev.content += `\n\n${content}`;
-    else into.push({ role, content });
-  }
-
   // ── Tool-calling strategy seam ──────────────────────────────────────
-  // Butler gets tool calls from the model ONE of two ways; runToolTurn picks:
+  // The two tool-turn loops live in tool-loop.js (dependency-injected so a
+  // scripted mock engine can drive them in tool-loop.test.js — the model
+  // needs a GPU we can't get in CI, but the loop is where the bugs are).
+  // runToolTurn wires the real deps and picks the strategy per model:
   //
-  //   • GRAMMAR (runGrammarToolTurn) — the DEFAULT today. Sub-7B models don't
-  //     reliably emit function calls, so we CONSTRAIN the output with WebLLM's
-  //     XGrammar (response_format json_object + schema) and parse the
-  //     guaranteed-valid JSON ourselves. This is bespoke decoding
-  //     (tool-protocol.js) — the state of the art for this model tier (see
-  //     PR #432 / the session blog post), but code WE maintain.
-  //
-  //   • NATIVE (runNativeToolTurn) — the DROP-IN for when models catch up.
-  //     Passes `tools` to the engine and reads structured `message.tool_calls`
-  //     back (WebLLM's OpenAI-compatible function-calling). No schema, no
-  //     prompt engineering, no custom parser — the model does it.
+  //   • GRAMMAR (default) — sub-7B models don't reliably emit function calls,
+  //     so we CONSTRAIN the decision output with WebLLM's XGrammar
+  //     (response_format json_object + schema) and parse guaranteed-valid JSON
+  //     (tool-protocol.js) — state of the art for this tier, but code WE own.
+  //   • NATIVE (drop-in for capable models) — pass `tools` to the engine and
+  //     read structured message.tool_calls. No schema, no custom parser.
   //
   // A model routes to NATIVE when its models.js entry sets `nativeTools:true`
-  // (none do today — WebLLM's native FC is WIP + whitelisted to 8B Hermes).
-  // ►► TO DROP THE CUSTOM DECODER once every supported model is native: flip
-  // those flags, then delete runGrammarToolTurn + tool-protocol.js + the
-  // schema/verb-catalog plumbing in toolSpecs/appVerbCatalog. runNativeToolTurn
-  // and this dispatcher are all that need to remain. ◄◄
-  function runToolTurn(persona, history, signal) {
-    return modelSupportsNativeTools(state.chat.model)
-      ? runNativeToolTurn(persona, history, signal)
-      : runGrammarToolTurn(persona, history, signal);
-  }
-
-  // GRAMMAR strategy — the two-phase tool turn (see tool-protocol.js header):
-  //   1. DECISION — generate under a JSON-array schema (grammar-constrained
-  //      via WebLLM's Structured JSON Generation), so the output is valid by
-  //      construction; parseToolCalls is just JSON.parse. Execute, feed
-  //      results back, repeat until the model returns [] (or the cap/abort).
-  //   2. REPLY — one UNCONSTRAINED generation for the natural-language answer.
-  // Non-streaming create() is fine: Butler never paints deltas — the reply is
-  // accumulated in full and then revealed by revealAndSpeak.
-  async function runGrammarToolTurn(persona, history, signal) {
+  // (none do today). ►► TO DROP THE CUSTOM DECODER once every supported model
+  // is native: flip those flags, then delete runGrammarToolTurn + tool-protocol.js
+  // + the schema/verb-catalog plumbing here. ◄◄
+  async function runToolTurn(persona, history, signal) {
     const engine = llm.getRawEngine();
     if (!engine) throw new Error("model not loaded");
-    const specs = toolSpecs();
-    // WebLLM's grammar compiler (compileJSONSchema) takes the schema as a
-    // JSON *string*, not an object (its native path stores the schema as a
-    // string too) — passing an object throws "Cannot pass non-string to
-    // std::string".
-    const schema = JSON.stringify(buildToolCallSchema(specs));
-    // Qwen3's thinking mode off, matching butlerProviderOptions.
+    // Qwen3/3.5 thinking mode off, matching butlerProviderOptions.
     const extra = state.chat.model.startsWith("Qwen3")
       ? { extra_body: { enable_thinking: false } }
       : {};
-    const onAbort = () => engine.interruptGenerate?.();
-    signal.addEventListener("abort", onAbort);
-    try {
-      // ── Phase 1: decision loop (grammar-constrained JSON) ──────────────
-      const appVerbs = await appVerbCatalog();
-      // Apps with a window already open (excluding Butler itself) — so the
-      // model controls them instead of re-opening (calc is multi-window).
-      const runningApps = listRunningProcesses()
-        .filter((p) => p.id !== "butler" && p.windowCount > 0)
-        .map((p) => p.id)
-        .join(", ");
-      const decision = [
-        { role: "system", content: buildToolDecisionPrompt(specs, { appVerbs, runningApps }) },
-      ];
-      for (const m of history) appendMerged(decision, m.role, m.content);
-      const allResults = [];
-      let lastToolResult = /** @type {string|null} */ (null);
-      // Stop only when the model repeats the EXACT SAME whole plan two steps
-      // running (a genuine stuck loop). We do NOT dedupe individual calls —
-      // legitimate sequences repeat a call (calc 1+1 presses "1" twice), and
-      // an earlier per-call dedupe silently dropped the second press.
-      let lastPlan = "";
-      for (let step = 0; step < MAX_TOOL_STEPS; step++) {
-        if (signal.aborted) break;
-        const res = await engine.chat.completions.create({
-          messages: decision,
-          response_format: { type: "json_object", schema },
-          ...extra,
-        });
-        // Strip Qwen3/3.5 <think>…</think> (present even with enable_thinking
-        // off) before parsing — otherwise the leading think block makes
-        // JSON.parse fail and every decision reads as [].
-        const text = (res?.choices?.[0]?.message?.content ?? "")
-          .replace(/<think>[\s\S]*?<\/think>\s*/g, "")
-          .trim();
-        console.log(`[butler] tool decision ${step}:`, text);
-        const calls = parseToolCalls(text);
-        if (!calls.length) break;
-        const plan = JSON.stringify(calls);
-        if (plan === lastPlan) break; // identical plan again → stuck, stop
-        lastPlan = plan;
-        decision.push({ role: "assistant", content: text });
-        const results = [];
-        for (const call of calls) {
-          const r = await execToolCall(call);
-          console.log("[butler] tool:", call.name, call.arguments, "→", r.result);
-          results.push(r);
-          lastToolResult = r.result;
-        }
-        allResults.push(...results);
-        appendMerged(decision, "user", formatToolResults(results));
-      }
-      if (signal.aborted) return { text: "", lastToolResult };
-
-      // ── Phase 2: natural-language reply (unconstrained) ───────────────
-      const usedTools = allResults.length > 0;
-      const reply = [{ role: "system", content: buildReplyPrompt(persona, usedTools) }];
-      for (const m of history) appendMerged(reply, m.role, m.content);
-      if (usedTools) {
-        appendMerged(reply, "user", `[Tool results]\n${formatToolResults(allResults)}`);
-      }
-      const res = await engine.chat.completions.create({ messages: reply, ...extra });
-      let text = res?.choices?.[0]?.message?.content ?? "";
-      text = text.replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
-      return { text, lastToolResult };
-    } finally {
-      signal.removeEventListener("abort", onAbort);
+    const deps = {
+      engine,
+      execToolCall,
+      specs: toolSpecs(),
+      extra,
+      log: (/** @type {any[]} */ ...a) => console.log("[butler]", ...a),
+    };
+    if (modelSupportsNativeTools(state.chat.model)) {
+      return runNativeToolTurn(persona, history, deps, signal);
     }
-  }
-
-  // NATIVE strategy — pass `tools` to the engine and drive the standard
-  // OpenAI function-calling loop off `message.tool_calls`. No schema, no
-  // decision prompt, no custom parser: the model emits calls, we execute and
-  // feed results back as role:"tool" messages (per tool_call_id), repeat until
-  // it answers in prose. This is deliberately minimal — it's the path that
-  // SURVIVES when the custom grammar decoder is dropped. Unreached until a
-  // model sets `nativeTools:true` (see the strategy-seam note above).
-  async function runNativeToolTurn(persona, history, signal) {
-    const engine = llm.getRawEngine();
-    if (!engine) throw new Error("model not loaded");
-    const tools = toolSpecs().map((s) => ({
-      type: "function",
-      function: { name: s.name, description: s.description, parameters: s.parameters },
-    }));
-    const extra = state.chat.model.startsWith("Qwen3")
-      ? { extra_body: { enable_thinking: false } }
-      : {};
-    const messages = [{ role: "system", content: persona }];
-    for (const m of history) appendMerged(messages, m.role, m.content);
-    let lastToolResult = /** @type {string|null} */ (null);
-    const onAbort = () => engine.interruptGenerate?.();
-    signal.addEventListener("abort", onAbort);
-    try {
-      for (let step = 0; step < MAX_TOOL_STEPS; step++) {
-        if (signal.aborted) break;
-        const res = await engine.chat.completions.create({
-          messages,
-          tools,
-          tool_choice: "auto",
-          ...extra,
-        });
-        const msg = res?.choices?.[0]?.message ?? {};
-        const toolCalls = msg.tool_calls ?? [];
-        if (!toolCalls.length) {
-          const text = (msg.content ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
-          return { text, lastToolResult };
-        }
-        messages.push({ role: "assistant", content: msg.content ?? "", tool_calls: toolCalls });
-        for (const tc of toolCalls) {
-          let args = {};
-          try {
-            args = JSON.parse(tc.function?.arguments ?? "{}");
-          } catch {
-            args = {};
-          }
-          const r = await execToolCall({ name: tc.function?.name, arguments: args });
-          console.log("[butler] tool (native):", tc.function?.name, args, "→", r.result);
-          lastToolResult = r.result;
-          messages.push({ role: "tool", tool_call_id: tc.id, content: r.result });
-        }
-      }
-      return { text: "", lastToolResult };
-    } finally {
-      signal.removeEventListener("abort", onAbort);
-    }
+    deps.appVerbs = await appVerbCatalog();
+    // Apps with a window already open (excluding Butler) — so the model
+    // controls them instead of re-opening (calc is multi-window).
+    deps.runningApps = listRunningProcesses()
+      .filter((p) => p.id !== "butler" && p.windowCount > 0)
+      .map((p) => p.id)
+      .join(", ");
+    return runGrammarToolTurn(persona, history, deps, signal);
   }
 
   // Run a chat turn. Plain chat goes through Vercel AI SDK's streamText;

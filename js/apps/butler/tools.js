@@ -40,6 +40,24 @@ export const TOOLS = {
     },
   }),
 
+  list_open: tool({
+    description:
+      "List what is CURRENTLY OPEN on the desktop — each running app with its open windows (and document titles). Call this to see the current state before opening or editing something, so you don't open a second window or duplicate work. Returns [] when nothing is open.",
+    inputSchema: z.object({}),
+    execute: async () => {
+      const { listRunningProcesses, appWindows } = await import("../../app-registry.js");
+      const open = listRunningProcesses()
+        .filter((p) => p.id !== "butler" && p.windowCount > 0)
+        .map((p) => {
+          const windows = appWindows(p.id)
+            .filter((w) => w.isConnected && !w.dataset.closed)
+            .map((w) => w.getAttribute("name") || p.label);
+          return { app: p.id, label: p.label, windows };
+        });
+      return JSON.stringify(open);
+    },
+  }),
+
   open_app: tool({
     description: "Launch a pc app by id. If you do not know the exact id, call list_apps first.",
     inputSchema: z.object({

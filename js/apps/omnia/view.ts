@@ -19,12 +19,14 @@ import {
   Window,
   Box,
   Label,
+  Span,
   Icon,
   Input,
   StatusBar,
   Toolbar,
   ToolButton,
   GhostButton,
+  ListRow,
   Sidebar,
   SplitView,
   type SidebarGroup,
@@ -277,23 +279,24 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     );
   }
 
+  // ListRow (sdk/gui/toolkit.ts) is the canonical selectable-row recipe —
+  // flexRow + centered items + 8px gap + 6px/10px padding + pointer cursor +
+  // the standard hover(accent(0.1))/selected(accent(0.2)) washes. The hand-
+  // rolled row this replaced had drifted from that archetype (padY 4 not 6,
+  // a bespoke fg(0.06) hover/border-bottom instead of the shared accent
+  // washes, accent(0.25) instead of accent(0.2) for selected) — converging
+  // onto ListRow is the fix, not something to preserve.
   const vlist = virtualList(items, { estimateSize: 26 }, (entry) =>
-    new Box()
-      .text(entry.label)
+    new ListRow({
+      selected: computed(() => selectedId.get() === (entry.id ?? entry.word)),
+      onClick: () => void openEntry(entry),
+      borderBottom: true,
+    })
       .h(26)
       .boxBorder()
       .lineHeight("17px")
-      .padY(4)
-      .padX(10)
-      .cursor("pointer")
       .ellipsis()
-      .borderBottom(fg(0.06))
-      .hover((s) => s.bg(fg(0.06)))
-      .selected(
-        computed(() => selectedId.get() === (entry.id ?? entry.word)),
-        (s) => s.bg(accent(0.25)),
-      )
-      .onClick(() => void openEntry(entry)),
+      .child(new Span().text(entry.label).ellipsis()),
   ).grow();
   const hint = new Box().p(10).color(fg(0.6)).italic().bindText(hintText).bindVisible(hintShown);
   vlist.child(hint);

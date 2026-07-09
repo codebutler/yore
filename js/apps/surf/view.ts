@@ -35,6 +35,7 @@ import {
   Form,
   Sidebar,
   Throbber,
+  EmptyState,
   type SidebarGroup,
   type SidebarItemSpec,
   signal,
@@ -208,7 +209,16 @@ function surfView(cx: ViewCx): {
       items: peers.map((s) => makeItem(s.pubkey, s.hostname)),
       extra:
         peers.length === 0
-          ? new Box().padY(4).padX(12).size(12).italic().color(fg(0.5)).text("No servers found.")
+          ? // Byte-identical structural swap onto the shared EmptyState widget:
+            // its default inline (`osStyle`) recipe uses different padding/size/
+            // align than this hint needed, so the differing properties are
+            // overridden back to the original values (see retrofit ledger).
+            new EmptyState("No servers found.")
+              .padY(4)
+              .padX(12)
+              .size(12)
+              .color(fg(0.5))
+              .align("left")
           : undefined,
     });
 

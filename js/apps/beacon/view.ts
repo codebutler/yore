@@ -692,7 +692,6 @@ function beaconView(
     body.onInput(sync);
 
     const publish = new Button("Publish")
-      .minW(0) // classic footer buttons had no dialog minimum
       .bindDisabled(computed(() => !canPublish.get()))
       .onClick(async () => {
         const title = titleInput.getValue().trim();
@@ -750,7 +749,7 @@ function beaconView(
           .flexRow()
           .justify("end")
           .gap(8)
-          .child(new Button("Cancel").minW(0).onClick(() => closeComposer()))
+          .child(new Button("Cancel").onClick(() => closeComposer()))
           .child(publish),
       );
     queueMicrotask(() => titleInput.focus());

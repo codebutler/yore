@@ -226,17 +226,10 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
 
   // ── Shared bits ─────────────────────────────────────────────────────
 
-  // Small icon+text action button (classic pads, no dialog minimum).
-  const barBtn = (icon: string, text: string, pad: [number, number], size: number) =>
-    new Button()
-      .minW(0)
-      .flexRow()
-      .gap(size <= 12 ? 4 : 6)
-      .padY(pad[0])
-      .padX(pad[1])
-      .size(size)
-      .child(new Icon(icon))
-      .child(new Span().text(text));
+  // Icon+text in-panel action button — the standard tinted secondary face
+  // (Button.tint()); only the icon-row layout is app-specific.
+  const barBtn = (icon: string, text: string) =>
+    new Button().tint().flexRow().gap(6).child(new Icon(icon)).child(new Span().text(text));
 
   const codeChip = (text: string) =>
     new InlineCode().bg(accent(0.1)).padY(0).padX(4).rounded(2).text(text);
@@ -360,11 +353,7 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
       new Box()
         .flexRow()
         .gap(8)
-        .child(
-          barBtn("external-link", "Visit live site", [4, 10], 14).onClick(() =>
-            cx.dispatch("visit-site"),
-          ),
-        ),
+        .child(barBtn("external-link", "Visit live site").onClick(() => cx.dispatch("visit-site"))),
     );
   }
 
@@ -451,9 +440,9 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
       new Box()
         .flexRow()
         .gap(6)
-        .child(barBtn("reload", "Refresh", [2, 8], 12).onClick(() => void refreshKv()))
+        .child(barBtn("reload", "Refresh").onClick(() => void refreshKv()))
         .child(
-          barBtn("trash", "Clear all", [2, 8], 12).onClick(async () => {
+          barBtn("trash", "Clear all").onClick(async () => {
             if (await confirmDialog("Clear the entire live store? Visitors lose all data.")) {
               await kvClear();
             }
@@ -494,7 +483,7 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
       new Box()
         .flexRow()
         .gap(6)
-        .child(barBtn("reload", "Refresh", [2, 8], 12).onClick(() => void refreshFiles())),
+        .child(barBtn("reload", "Refresh").onClick(() => void refreshFiles())),
       new Box()
         .grow()
         .scroll()
@@ -584,9 +573,9 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
       new Box()
         .flexRow()
         .gap(6)
-        .child(barBtn("reload", "Refresh", [2, 8], 12).onClick(() => refreshLog()))
+        .child(barBtn("reload", "Refresh").onClick(() => refreshLog()))
         .child(
-          barBtn("trash", "Clear log", [2, 8], 12).onClick(() => {
+          barBtn("trash", "Clear log").onClick(() => {
             clearLog();
             refreshLog();
             refreshStats();

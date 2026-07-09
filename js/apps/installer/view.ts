@@ -275,7 +275,6 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
     return (
       new Button(defLabel)
         .cls(`setup-${key}`) // inert hook for external wizard drivers
-        .padX(10)
         // Absent AND false both hide (classic setFooter semantics).
         .bindHidden(computed(() => !cfg.get()))
         .bindDisabled(computed(() => (cfg.get() || {}).enabled === false))

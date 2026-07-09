@@ -162,18 +162,14 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     new Box().cls("weave-dev-view").grow().wFull().minH(0).boxBorder().padY(8).padX(10).size(13);
 
   // ── Store inspector ─────────────────────────────────────────────────
-  // Standard button face, just compact — the default border/hover wash
-  // (accent, not a hand-rolled neutral one) and default bg/color.
+  // Standard tinted secondary face (Button.tint()) — the in-panel action
+  // button; only layout (inline-flex + gap for the icon) is app-specific.
   const storeBtn = (label: string, icon: string, onClick: () => void) => {
     const b = new Button()
       .attr("type", "button")
-      .minW("auto") // no dialog minimum, but keep flex items' auto content-min (unset had it)
+      .tint()
       .inlineFlex()
       .gap(4)
-      .padY(2)
-      .padX(8)
-      .rounded(3)
-      .size(12)
       .child(new Icon(icon))
       .onClick(onClick);
     if (label) b.child(new Span().text(label));
@@ -463,8 +459,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
 
   // ── Toolbar ─────────────────────────────────────────────────────────
   const publishingSig = signal(false);
-  // ToolButton self-classes `.cb-toolbar-btn` on connect — the standard
-  // cb-toolbar face, no hand-rolled hover/press recipe needed.
+  // Standard toolbar button (ToolButton = the shared .cb-toolbar-btn face).
   const publishBtn = new ToolButton()
     .cls("weave-publish")
     .tooltip("Publish to the live site")
@@ -476,7 +471,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .child(new Span().cls("weave-publish-label").text("Publish"))
     .onClick(() => void publishSite());
   const toolBtn = (icon: string, tip: string, onClick: () => void) =>
-    new ToolButton().attr("icon", "").tooltip(tip).child(new Icon(icon)).onClick(onClick);
+    new ToolButton().icon(icon).tooltip(tip).onClick(onClick);
   const toolbar = new Toolbar()
     .flexNone()
     .child(toolBtn("plus", "New page", () => void newPage(targetDir())))

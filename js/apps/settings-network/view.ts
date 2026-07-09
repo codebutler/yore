@@ -216,10 +216,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     return grid;
   }
 
-  /** The classic sheet's button recipe (`font: inherit` reset the base
-   *  control sizing back to the body's 13px/normal). */
+  // The standard tinted secondary face (Button.tint()).
   function snBtn(label: string, onClick: () => void): Button {
-    return new Button(label).tint().padX(14).nowrap().onClick(onClick);
+    return new Button(label).tint().nowrap().onClick(onClick);
   }
 
   // ── data ──

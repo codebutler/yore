@@ -62,7 +62,7 @@ import {
 } from "./store.ts";
 
 // Content-driven styling the fluent methods can't express: the main grid's
-// is-home / mobile states, :disabled nav buttons, and everything inside the
+// is-home / mobile states, and everything inside the
 // rendered article HTML (corpus markup, splash, figures, popover) — a
 // straight carry of the classic sheet's content rules. `.omnia-main` (a true
 // CSS grid) is only used on mobile, where the 3 panes stack vertically — see
@@ -90,10 +90,6 @@ const OMNIA_CSS = `
 }
 .omnia-rest.is-home .omnia-list {
   border-right: none;
-}
-.omnia-navbtn:disabled {
-  opacity: 0.4;
-  cursor: var(--cursor-not-allowed);
 }
 .omnia-article,
 .omnia-article * {
@@ -376,38 +372,19 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   });
 
   // ── Nav buttons ─────────────────────────────────────────────────────
-  // ToolButton self-classes `.cb-toolbar-btn` (the same shared face plain
-  // `cb-toolbar > button` children get). `.omnia-navbtn:disabled`'s
-  // not-allowed cursor targets a REAL `:disabled` pseudo-class, which never
-  // matches a custom element — a bindStyle reproduces it explicitly instead
-  // (empty string clears the inline override, restoring the CSS pointer).
-  const navBtn = (icon: string, tip: string) =>
-    new ToolButton()
-      .cls("omnia-navbtn")
-      .minW(28)
-      .h(24)
-      .inlineFlex()
-      .justify("center")
-      .tooltip(tip)
-      .child(new Icon(icon));
+  // Standard toolbar buttons (ToolButton = the shared .cb-toolbar-btn face);
+  // base.css's [disabled] rule supplies the dimmed/inert treatment.
+  const navBtn = (icon: string, tip: string) => new ToolButton().tooltip(tip).child(new Icon(icon));
   const backBtn = navBtn("chevron-left", "Back (Alt+←)")
     .bindAttr(
       "disabled",
       computed(() => (canBack.get() ? null : "")),
-    )
-    .bindStyle(
-      "cursor",
-      computed(() => (canBack.get() ? "" : "var(--cursor-not-allowed)")),
     )
     .onClick(() => void go(-1));
   const fwdBtn = navBtn("chevron-right", "Forward (Alt+→)")
     .bindAttr(
       "disabled",
       computed(() => (canForward.get() ? null : "")),
-    )
-    .bindStyle(
-      "cursor",
-      computed(() => (canForward.get() ? "" : "var(--cursor-not-allowed)")),
     )
     .onClick(() => void go(1));
   const homeBtn = navBtn("home", "Home (Alt+Home)").onClick(() => goHome());

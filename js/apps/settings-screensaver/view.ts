@@ -148,12 +148,10 @@ function screensaverView(
         .bindVisible(computed(() => !anyEnabled.get())),
     );
 
-  // ── preview + timeout rows (original window button look, not the default) ──
+  // ── preview + timeout rows ──
+  // Standard tinted secondary face (Button.tint()).
   const previewBtn = new Button("Preview")
     .tint()
-    // classic parity: the original's `font: inherit` line-height computed to
-    // 1 (VT323), one px tighter than tint()'s "normal".
-    .lineHeight(1)
     .bindDisabled(computed(() => selected.get() == null))
     .bindStyle(
       "opacity",

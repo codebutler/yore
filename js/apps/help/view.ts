@@ -170,9 +170,10 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
   cx.action("home", () => select("welcome"));
 
   // ── Toolbar ─────────────────────────────────────────────────────────
-  // ToolButton self-classes `.cb-toolbar-btn` on connect — the standard
-  // cb-toolbar face (hover/press wash + the `[disabled]` opacity/cursor
-  // treatment) comes free from the adopted base sheet, no JS recipe needed.
+  // ToolButton (<cb-tool-button>) self-classes `.cb-toolbar-btn` on connect —
+  // the shared base-sheet rule already supplies the hover/press wash AND the
+  // [disabled] opacity/cursor/pointer-events treatment, so no inline style
+  // overrides are needed here.
   const navBtn = (icon: string, tip: string, action: string, enabled: () => boolean) =>
     new ToolButton()
       .tooltip(tip)

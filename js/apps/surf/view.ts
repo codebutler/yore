@@ -543,16 +543,8 @@ function surfView(cx: ViewCx): {
 
   // ── Toolbar ─────────────────────────────────────────────────────────
 
-  // The classic .browser-nav font rules ride along for parity (the glyphs
-  // themselves are svg masks, so they mostly size the button line box).
-  const navBtn = (icon: string, tip: string) =>
-    new ToolButton()
-      .attr("icon", "")
-      .font('"Geist Mono", monospace')
-      .size(16)
-      .lineHeight(1)
-      .tooltip(tip)
-      .child(new Icon(icon));
+  // Standard icon tool buttons (the shared .cb-toolbar-btn--icon face).
+  const navBtn = (icon: string, tip: string) => new ToolButton().icon(icon).tooltip(tip);
 
   const backBtn = navBtn("arrow-left", "Back")
     .attr("act", "back")

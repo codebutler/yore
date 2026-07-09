@@ -165,13 +165,9 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     }
   }
 
-  // Square base.css-look buttons (the classic rows used bare <button>s).
+  // Standard Button face; danger rows tint the label accent.
   function actionBtn(label: string, onClick: () => void, danger = false): Button {
     return new Button(label)
-      .rounded(0)
-      .minW(64)
-      .padX(10)
-      .padY(3)
       .when(danger, (b) => b.color(accent(1)))
       .bindDisabled(busy as ReadSignal<boolean>)
       .onClick(onClick);

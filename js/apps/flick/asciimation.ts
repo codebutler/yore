@@ -13,13 +13,19 @@
 export const FRAME_ROWS = 13;
 export const TICK_MS = 67; // ~15fps, matching Jansen's player
 
-export function parseAsciimation(text) {
+export interface AsciimationFrame {
+  delay: number;
+  body: string;
+  startMs: number;
+}
+
+export function parseAsciimation(text: string): AsciimationFrame[] {
   // Normalize line endings; trim any trailing newline so the final
   // record doesn't pick up an empty frame.
   const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
   while (lines.length && lines[lines.length - 1] === "") lines.pop();
 
-  const frames = [];
+  const frames: AsciimationFrame[] = [];
   const stride = 1 + FRAME_ROWS;
   let cumulativeMs = 0;
   for (let i = 0; i + stride <= lines.length; i += stride) {
@@ -35,7 +41,7 @@ export function parseAsciimation(text) {
 }
 
 // Total runtime in milliseconds — sum of every frame's dwell.
-export function totalDurationMs(frames) {
+export function totalDurationMs(frames: AsciimationFrame[]): number {
   if (!frames.length) return 0;
   const last = frames[frames.length - 1];
   return last.startMs + last.delay * TICK_MS;

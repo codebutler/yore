@@ -27,7 +27,7 @@ import { createSeekBar } from "../../components/seek-bar.js";
 import { storage } from "../../app-state.js";
 import { readURL as vfsReadURL } from "../../vfs/index.js";
 import { isMobile } from "../../mobile.js";
-import { FRAME_ROWS } from "./asciimation.js";
+import { FRAME_ROWS } from "./asciimation.ts";
 import { createAsciimationBackend } from "./asciimation-backend.js";
 import { createVideoBackend } from "./video-backend.js";
 

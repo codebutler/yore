@@ -12,7 +12,8 @@ import {
   appIndexMarkdown,
   scriptingRefMarkdown,
   welcomeMarkdown,
-} from "./content.js";
+  type VerbSpec,
+} from "./content.ts";
 import { moduleApiMarkdown, systemApiIndexMarkdown } from "./api-doc.js";
 
 export const TITLE = "Help";
@@ -96,7 +97,7 @@ export interface AppEntry {
 export interface AppManifest {
   label?: string;
   help?: string;
-  verbs?: object;
+  verbs?: Record<string, VerbSpec>;
   category?: string;
   kind?: string;
 }

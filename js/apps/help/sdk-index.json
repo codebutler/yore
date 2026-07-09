@@ -1963,7 +1963,14 @@
           "path": "js/vnet/config.js",
           "title": "config",
           "blurb": "pure config + validation for the virtual network (js/vnet).",
-          "exports": ["DEFAULT_CONFIG", "parseCidr", "validateConfig", "dhcpServeOptions"]
+          "exports": [
+            "DEFAULT_CONFIG",
+            "parseCidr",
+            "validateConfig",
+            "dhcpServeOptions",
+            "maskToPrefix",
+            "parseDnsRecords"
+          ]
         },
         {
           "path": "js/vnet/index.js",
@@ -2133,6 +2140,21 @@
       "id": "js/beacon",
       "label": "js/beacon",
       "modules": [
+        {
+          "path": "js/beacon/feed-store.js",
+          "title": "feed-store",
+          "blurb": "js/beacon/feed-store.js Beacon's feed data model — DOM-free filtering/counting/discovery over the reader's known-even…",
+          "exports": [
+            "parseFollowTarget",
+            "eventsForFeed",
+            "discoveredFeeds",
+            "unreadCountFor",
+            "totalUnread",
+            "lastTsForAuthor",
+            "maybeBackfill",
+            "refreshAll"
+          ]
+        },
         {
           "path": "js/beacon/net.js",
           "title": "net",

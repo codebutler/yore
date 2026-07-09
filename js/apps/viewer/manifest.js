@@ -9,5 +9,5 @@ export const manifest = {
   openMimes: ["application/pdf"],
   openExts: ["pdf"],
   help: "js/apps/viewer/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

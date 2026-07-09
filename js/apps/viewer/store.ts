@@ -2,7 +2,7 @@
 // parsing, and search match-finding over already-extracted page text.
 // Kept dependency-light (no pdf.js / DOM imports) so it unit-tests under
 // `bun test`; everything that touches pdf.js or the DOM lives in
-// pdf-engine.js / index.js.
+// pdf-engine.js / dom-host.js. Typed port of the classic viewer-util.js.
 
 export const MIN_SCALE = 0.1;
 export const MAX_SCALE = 10;
@@ -11,7 +11,7 @@ export const MAX_SCALE = 10;
 // arbitrary scale off these; the stepper jumps to the neighbouring stop.
 export const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2, 3, 4, 6];
 
-export function clampScale(scale) {
+export function clampScale(scale: number): number {
   if (Number.isNaN(scale)) return 1;
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
 }
@@ -20,7 +20,7 @@ export function clampScale(scale) {
 // larger stop), dir < 0 zooms out (next smaller). When the current scale
 // sits between stops (e.g. after a fit calculation), snaps to the nearest
 // stop in the requested direction.
-export function nextZoom(scale, dir) {
+export function nextZoom(scale: number, dir: number): number {
   const EPS = 1e-4;
   if (dir > 0) {
     for (const s of ZOOM_STEPS) if (s > scale + EPS) return s;
@@ -34,7 +34,7 @@ export function nextZoom(scale, dir) {
 
 // Parse a user-typed page number into a 1-based page in [1, numPages], or
 // null when it isn't a usable number.
-export function parsePageInput(raw, numPages) {
+export function parsePageInput(raw: string, numPages: number): number | null {
   const n = parseInt(String(raw).trim(), 10);
   if (!Number.isFinite(n)) return null;
   return Math.min(numPages, Math.max(1, n));
@@ -43,8 +43,8 @@ export function parsePageInput(raw, numPages) {
 // All (case-insensitive) occurrence start-indices of `query` in `text`.
 // Non-overlapping, left-to-right — the same order the DOM highlighter
 // walks the rendered text layer, so the k-th hit lines up across both.
-export function findMatches(text, query) {
-  const out = [];
+export function findMatches(text: string, query: string): number[] {
+  const out: number[] = [];
   if (!text || !query) return out;
   const hay = text.toLowerCase();
   const needle = query.toLowerCase();
@@ -56,10 +56,16 @@ export function findMatches(text, query) {
   return out;
 }
 
+export interface Snippet {
+  before: string;
+  match: string;
+  after: string;
+}
+
 // A short before/match/after window around a match, for the results list.
 // Collapses runs of whitespace and adds ellipses when the context is cut.
-export function snippet(text, at, len, ctx = 32) {
-  const clean = (s) => s.replace(/\s+/g, " ");
+export function snippet(text: string, at: number, len: number, ctx = 32): Snippet {
+  const clean = (s: string) => s.replace(/\s+/g, " ");
   const beforeRaw = text.slice(Math.max(0, at - ctx), at);
   const matchRaw = text.slice(at, at + len);
   const afterRaw = text.slice(at + len, at + len + ctx);
@@ -71,6 +77,22 @@ export function snippet(text, at, len, ctx = 32) {
 }
 
 // Format the zoom label shown in the toolbar / status bar.
-export function formatZoom(scale) {
+export function formatZoom(scale: number): string {
   return Math.round(scale * 100) + "%";
+}
+
+// ── Toolkit-facing session types (dom-host.js writes, view.ts reads) ──────
+
+export type FitMode = "width" | "page" | null;
+
+export interface OutlineNode {
+  id: string;
+  label: string;
+  children?: OutlineNode[];
+}
+
+export interface SearchMatch {
+  page: number;
+  occ: number;
+  snip: Snippet;
 }

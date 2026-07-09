@@ -86,6 +86,9 @@
     "js/apps/archiver/index.ts",
     "js/apps/archiver/view.ts",
     "js/apps/archiver/store.ts",
-    "js/apps/archiver/tree.ts"
+    "js/apps/archiver/tree.ts",
+    "js/apps/viewer/index.ts",
+    "js/apps/viewer/view.ts",
+    "js/apps/viewer/store.ts"
   ]
 }

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { test, expect } from "bun:test";
 import {
   clampScale,
@@ -9,7 +8,7 @@ import {
   formatZoom,
   MIN_SCALE,
   MAX_SCALE,
-} from "./viewer-util.js";
+} from "./store.ts";
 
 test("clampScale bounds the scale and tolerates garbage", () => {
   expect(clampScale(1)).toBe(1);

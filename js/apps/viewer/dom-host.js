@@ -1,36 +1,20 @@
-// Viewer — a PDF document viewer. Continuous vertical scroll of lazily
-// rendered pages (IntersectionObserver-driven), with a collapsible side
-// panel offering page thumbnails, the document outline, and find-in-
-// document. Read-only, single-window: opening another PDF retargets the
-// one window (Flick's model). pdf.js lives behind pdf-engine.js; pure
-// zoom/search math lives in viewer-util.js.
+// Viewer's DOM-side rendering engine — the toolkit port's counterpart to the
+// classic index.js's page-rendering machinery. Continuous vertical scroll of
+// lazily rendered pages (IntersectionObserver-driven), thumbnails, and the
+// DOM text-layer search-highlight walk are genuinely DOM/pdf.js-bound (per
+// .claude/rules/gui-apps.md's porting playbook: "pdfjs machinery stays in
+// dom-host") — this file owns all of it, adopting the `scrollHost`/
+// `thumbsHost` opaque elements view.ts exposes via `hostEl`. Everything
+// else (toolbar state, outline tree, search results, empty/loading
+// overlays) is toolkit-native and driven by writing the view's signals —
+// this file never builds or styles a widget itself.
 
-import { importCss } from "../../css-import.js";
-import { tooltip } from "../../tooltip.js";
-// Adopted into this window's shadow root by mountWindow (via the manifest's
-// `styles`), not the global document — the window is isolated, so the page's
-// CSS can't leak in and ours can't leak out. Tokens/cursor vars still inherit
-// through the boundary. Kept as a promise; resolveAppSheets awaits it.
-const styleSheet = importCss(import.meta.url, "./style.css");
-
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { mountWindow, getSingletonWindow } from "../../app-mount.js";
-import { loadTemplate } from "../../template-loader.js";
 import { readBlob, stat } from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
 import { alertDialog, promptDialog } from "../../dialog.js";
-import { isTextInput } from "../../keyboard.js";
 import { loadDocument, TextLayer } from "./pdf-engine.js";
-import {
-  clampScale,
-  nextZoom,
-  parsePageInput,
-  findMatches,
-  snippet,
-  formatZoom,
-} from "./viewer-util.js";
+import { clampScale, nextZoom, parsePageInput, findMatches, snippet, formatZoom } from "./store.ts";
 
-const APP_ID = "viewer";
 const THUMB_WIDTH = 116; // px; thumbnails render at this CSS width
 const RENDER_MARGIN = "150% 0px"; // prerender pages within ~1.5 viewports
 const MAX_DPR = 2; // cap canvas backing scale to bound memory
@@ -52,9 +36,80 @@ function debounce(fn, ms) {
   };
 }
 
-export function create() {
+// Build the rendering engine for one Viewer window. `chrome` is the
+// toolkit's WindowChrome (title/key handler); `view` is the handle
+// `buildViewerView` returned (signals + the scrollHost/thumbsHost opaque
+// elements). Returns `{ loadPath, openViaPicker, ...every handler
+// view.ts's ViewerViewHandlers calls, dispose }`.
+// pdf.js's TextLayer.render() positions each span with INLINE styles that
+// only make sense combined with pdf.js's own base rules (per-span
+// `--font-height`/`--scale-x`/`--rotate` custom props, consumed by a
+// `calc()`/`transform` rule on the PARENT selector) — this is the toolkit's
+// one sanctioned "third party's own injected DOM the toolkit doesn't own"
+// case (.claude/rules/gui-apps.md's `rootCss` note, CodeMirror's `.cm-editor`
+// is the other). Adapted verbatim from pdf.js's web/pdf_viewer.css (the
+// classic app's style.css copied the same block). dom-host.js is the DOM
+// boundary (plain .js, outside the no-DOM/toolkit-purity gates), so it's the
+// legitimate place to inject a real `<style>` — scoped to this window's
+// shadow root (appended once per window, alongside the pages it styles).
+const TEXT_LAYER_CSS = `
+.textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 2;
+  --total-scale-factor: 1;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: var(--cursor-text);
+  transform-origin: 0 0;
+}
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.textLayer .markedContent { display: contents; }
+.textLayer ::selection { background: rgb(var(--c-accent) / 0.3); }
+.textLayer mark.viewer-hit {
+  background-color: rgb(var(--c-accent) / 0.35);
+  color: transparent;
+  border-radius: 2px;
+}
+.textLayer mark.viewer-hit.is-current {
+  background-color: rgb(var(--c-accent) / 0.65);
+}
+`;
+
+export function wireViewerEngine(chrome, view) {
+  const scroll = /** @type {any} */ (view.scrollHost);
+  const thumbsWrap = /** @type {any} */ (view.thumbsHost);
+
+  const styleEl = document.createElement("style");
+  styleEl.textContent = TEXT_LAYER_CSS;
+  scroll.getRootNode().appendChild(styleEl);
+
+  const pages = document.createElement("div");
+  pages.style.cssText =
+    "display:flex;flex-direction:column;align-items:center;gap:14px;padding:16px;min-height:100%;box-sizing:border-box;";
+  scroll.appendChild(pages);
+
   const v = {
-    els: null,
     ready: false,
     pdf: null,
     numPages: 0,
@@ -73,7 +128,6 @@ export function create() {
     thumbObserver: null,
     resizeObserver: null,
     outlineDest: new Map(),
-    title: "Viewer",
     loadSeq: 0,
     searchSeq: 0,
     scrollRaf: 0,
@@ -81,144 +135,39 @@ export function create() {
   };
 
   const dpr = () => Math.min(MAX_DPR, window.devicePixelRatio || 1);
-  const win = () => getSingletonWindow(APP_ID);
 
-  function isVisible() {
-    const w = win();
-    return !!(w && !w.classList.contains("minimized"));
-  }
+  // ── Zoom select sync ─────────────────────────────────────────────
 
-  async function show(path) {
-    const w = await mountWindow({
-      app: APP_ID,
-      title: "Viewer",
-      singleton: true,
-      width: 880,
-      height: 680,
-      minWidth: 480,
-      minHeight: 360,
-      isolated: true,
-      styles: [styleSheet],
-      body: () => loadTemplate("js/apps/viewer/template.html", "tpl-viewer"),
-      setup: wireUp,
-    });
-    showWindowGroup(w);
-    if (path) loadPath(path);
-  }
-
-  function hide() {
-    const w = win();
-    if (w) hideWindowGroup(w);
-  }
-
-  function openFile(entry) {
-    return show(entry?.path);
-  }
-
-  function onQuit() {
-    teardownDoc();
-    v.resizeObserver?.disconnect();
-    v.resizeObserver = null;
-  }
-
-  // ── Setup / wiring ──────────────────────────────────────────────
-
-  function wireUp(w, root) {
-    const q = (s) => root.querySelector(s);
-    v.els = {
-      win: w,
-      root,
-      scroll: q(".viewer-scroll"),
-      pages: q(".viewer-pages"),
-      sidebar: q(".viewer-sidebar"),
-      tabs: q(".viewer-tabs"),
-      panels: root.querySelectorAll(".viewer-panel"),
-      thumbs: q(".viewer-thumbs"),
-      outline: q(".viewer-outline"),
-      outlineEmpty: q(".viewer-outline-empty"),
-      searchInput: q(".viewer-search-input"),
-      searchSummary: q(".viewer-search-summary"),
-      results: q(".viewer-results"),
-      searchEmpty: q(".viewer-search-empty"),
-      pageInput: q(".viewer-page-input"),
-      pageTotal: q(".viewer-page-total"),
-      zoomSelect: q(".viewer-zoom-select"),
-      statusPage: q(".viewer-status-page"),
-      statusZoom: q(".viewer-status-zoom"),
-      empty: q(".viewer-empty"),
-      emptyMsg: q(".viewer-empty-msg"),
-      loading: q(".viewer-loading"),
-    };
-
-    const sidebarToggle = q(".viewer-sidebar-toggle");
-    const prevBtn = q(".viewer-prev");
-    const nextBtn = q(".viewer-next");
-    const zoomOutBtn = q(".viewer-zoom-out");
-    const zoomInBtn = q(".viewer-zoom-in");
-    const findBtn = q(".viewer-find-btn");
-    sidebarToggle.addEventListener("click", toggleSidebar);
-    prevBtn.addEventListener("click", () => goToPage(v.currentPage - 1));
-    nextBtn.addEventListener("click", () => goToPage(v.currentPage + 1));
-    zoomOutBtn.addEventListener("click", zoomOut);
-    zoomInBtn.addEventListener("click", zoomIn);
-    findBtn.addEventListener("click", openFind);
-    q(".viewer-open-btn").addEventListener("click", openViaPicker);
-
-    // Tooltips: the global data-tooltip scraper can't see into the shadow
-    // root (pointer events retarget to the host), so wire each per-element.
-    tooltip(sidebarToggle, "Show / hide panel");
-    tooltip(prevBtn, "Previous page (↑)");
-    tooltip(v.els.pageInput, "Page number");
-    tooltip(nextBtn, "Next page (↓)");
-    tooltip(zoomOutBtn, "Zoom out (−)");
-    tooltip(v.els.zoomSelect, "Zoom");
-    tooltip(zoomInBtn, "Zoom in (+)");
-    tooltip(findBtn, "Find (Ctrl/⌘+F)");
-
-    v.els.pageInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        commitPageInput();
-        v.els.pageInput.blur();
+  function syncZoomSelect() {
+    const opts = [
+      { value: "fit-width", label: "Fit width" },
+      { value: "fit-page", label: "Fit page" },
+    ];
+    let cur;
+    if (v.fitMode) {
+      cur = `fit-${v.fitMode}`;
+    } else {
+      const match = ZOOM_PRESETS.find((p) => Math.abs(p - v.scale) < 1e-3);
+      if (match != null) cur = String(match);
+      else {
+        opts.push({ value: String(v.scale), label: formatZoom(v.scale) });
+        cur = String(v.scale);
       }
-    });
-    v.els.pageInput.addEventListener("blur", () => {
-      v.els.pageInput.value = String(v.currentPage + 1);
-    });
-
-    v.els.zoomSelect.addEventListener("change", (e) => {
-      const val = e.detail?.value ?? v.els.zoomSelect.value;
-      if (val === "fit-width") setFit("width");
-      else if (val === "fit-page") setFit("page");
-      else setScalePreset(parseFloat(val));
-    });
-
-    v.els.tabs.addEventListener("tab-change", (e) => switchPanel(e.detail.value));
-    v.els.outline.addEventListener("tree-select", onOutlineSelect);
-
-    const onSearchInput = debounce(() => runSearch(v.els.searchInput.value), 200);
-    v.els.searchInput.addEventListener("input", onSearchInput);
-    v.els.searchInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        if (v.search.matches.length) gotoMatch(v.search.current + (e.shiftKey ? -1 : 1));
-      }
-    });
-
-    v.els.scroll.addEventListener("scroll", onScroll, { passive: true });
-    v.resizeObserver = new ResizeObserver(() => scheduleFit());
-    v.resizeObserver.observe(v.els.scroll);
-
-    w.setKeyHandler(onKey);
-    syncZoomSelect();
+    }
+    for (const p of ZOOM_PRESETS) opts.push({ value: String(p), label: formatZoom(p) });
+    view.zoomOptions.set(opts);
+    view.zoomValue.set(cur);
+  }
+  function updateZoomStatus() {
+    view.statusZoomText.set(formatZoom(v.scale));
   }
 
   // ── Open / load ─────────────────────────────────────────────────
 
   async function loadPath(path) {
-    if (!v.els) return;
     const seq = ++v.loadSeq;
-    showLoading(true);
+    view.loadingVisible.set(true);
+    view.emptyVisible.set(false);
     let task = null;
     try {
       const blob = await readBlob(path);
@@ -239,10 +188,10 @@ export function create() {
       if (seq !== v.loadSeq) return;
       console.warn("[viewer] open failed", err);
       showError(
-        err?.message ? `Couldn’t open this PDF — ${err.message}` : "Couldn’t open this PDF.",
+        err?.message ? `Couldn't open this PDF — ${err.message}` : "Couldn't open this PDF.",
       );
     } finally {
-      if (seq === v.loadSeq) showLoading(false);
+      if (seq === v.loadSeq) view.loadingVisible.set(false);
     }
   }
 
@@ -259,7 +208,7 @@ export function create() {
         try {
           task?.destroy();
         } catch {}
-        showLoading(false);
+        view.loadingVisible.set(false);
         showError("This document is password-protected.");
       } else {
         update(pw);
@@ -274,7 +223,7 @@ export function create() {
     const isPdf =
       st && (st.mime === "application/pdf" || /\.pdf$/i.test(st.origName || st.name || path));
     if (!isPdf) {
-      await alertDialog("That file isn’t a PDF.", { title: "Can’t open" });
+      await alertDialog("That file isn't a PDF.", { title: "Can't open" });
       return;
     }
     loadPath(path);
@@ -287,30 +236,30 @@ export function create() {
     v.baseDims = await computeBaseDims(pdf);
     v.currentPage = 0;
     v.search = { query: "", matches: [], current: -1 };
-    if (v.els.searchInput) v.els.searchInput.value = "";
+    view.searchQuery.set("");
     renderResults();
 
-    setTitle(basename(path));
+    chrome.setTitle(basename(path));
 
-    v.els.pages.replaceChildren();
+    pages.replaceChildren();
     v.slots = [];
     v.pageObserver?.disconnect();
     v.pageObserver = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
-          if (e.isIntersecting)
-            ensureRendered(Number(/** @type {HTMLElement} */ (e.target).dataset.index));
+          if (e.isIntersecting) ensureRendered(Number(/** @type {any} */ (e.target).dataset.index));
         }
       },
-      { root: v.els.scroll, rootMargin: RENDER_MARGIN },
+      { root: scroll, rootMargin: RENDER_MARGIN },
     );
 
     for (let i = 0; i < v.numPages; i++) {
       const slot = document.createElement("div");
-      slot.className = "viewer-page";
+      slot.style.cssText =
+        "position:relative;background:#fff;box-shadow:0 2px 8px rgb(0 0 0 / 0.35);flex:0 0 auto;";
       slot.dataset.index = String(i);
       slot.dataset.state = "";
-      v.els.pages.appendChild(slot);
+      pages.appendChild(slot);
       v.slots.push(slot);
     }
 
@@ -319,10 +268,10 @@ export function create() {
 
     v.ready = true;
     applyScale(); // sizes slots, renders the visible range
-    v.els.scroll.scrollTop = 0;
-    showEmpty(false);
+    scroll.scrollTop = 0;
+    view.emptyVisible.set(false);
     setCurrentPage(0);
-    v.els.pageTotal.textContent = `of ${v.numPages}`;
+    view.pageTotalText.set(`of ${v.numPages}`);
     v.slots.forEach((s) => v.pageObserver.observe(s));
   }
 
@@ -401,7 +350,7 @@ export function create() {
     const vp = page.getViewport({ scale });
     const ratio = dpr();
     const canvas = document.createElement("canvas");
-    canvas.className = "viewer-canvas";
+    canvas.style.display = "block";
     canvas.width = Math.max(1, Math.floor(vp.width * ratio));
     canvas.height = Math.max(1, Math.floor(vp.height * ratio));
     canvas.style.width = `${vp.width}px`;
@@ -429,6 +378,8 @@ export function create() {
 
     const textDiv = document.createElement("div");
     textDiv.className = "textLayer";
+    textDiv.style.cssText =
+      "position:absolute;inset:0;overflow:clip;line-height:1;transform-origin:0 0;z-index:2;";
     textDiv.style.width = `${vp.width}px`;
     textDiv.style.height = `${vp.height}px`;
     textDiv.style.setProperty("--scale-factor", String(scale));
@@ -439,9 +390,7 @@ export function create() {
         slot.dataset.state = "";
         return;
       }
-      const tl = new TextLayer(
-        /** @type {any} */ ({ textContentSource: tc, container: textDiv, viewport: vp }),
-      );
+      const tl = new TextLayer({ textContentSource: tc, container: textDiv, viewport: vp });
       await tl.render();
     } catch (e) {
       console.warn("[viewer] textlayer", idx, e);
@@ -453,8 +402,7 @@ export function create() {
   }
 
   function renderVisible() {
-    if (!v.els) return;
-    const root = v.els.scroll.getBoundingClientRect();
+    const root = scroll.getBoundingClientRect();
     const margin = root.height;
     for (const slot of v.slots) {
       const r = slot.getBoundingClientRect();
@@ -510,10 +458,10 @@ export function create() {
   function computeFitScale(mode) {
     const pad = 24;
     const base = v.baseDims[v.currentPage] || v.baseDims[0] || { w: 612, h: 792 };
-    const availW = v.els.scroll.clientWidth - pad;
+    const availW = scroll.clientWidth - pad;
     let s = availW / base.w;
     if (mode === "page") {
-      const availH = v.els.scroll.clientHeight - pad;
+      const availH = scroll.clientHeight - pad;
       s = Math.min(s, availH / base.h);
     }
     return s;
@@ -544,31 +492,6 @@ export function create() {
     if (v.fitMode && v.ready) applyScale();
   }, 120);
 
-  function syncZoomSelect() {
-    const opts = [
-      { value: "fit-width", label: "Fit width" },
-      { value: "fit-page", label: "Fit page" },
-    ];
-    let cur;
-    if (v.fitMode) {
-      cur = `fit-${v.fitMode}`;
-    } else {
-      const match = ZOOM_PRESETS.find((p) => Math.abs(p - v.scale) < 1e-3);
-      if (match != null) cur = String(match);
-      else {
-        opts.push({ value: String(v.scale), label: formatZoom(v.scale) });
-        cur = String(v.scale);
-      }
-    }
-    for (const p of ZOOM_PRESETS) opts.push({ value: String(p), label: formatZoom(p) });
-    v.els.zoomSelect.options = opts;
-    v.els.zoomSelect.value = cur;
-  }
-
-  function updateZoomStatus() {
-    if (v.els) v.els.statusZoom.textContent = formatZoom(v.scale);
-  }
-
   // ── Navigation / current page ───────────────────────────────────
 
   function goToPage(idx, { behavior = "smooth" } = {}) {
@@ -582,16 +505,15 @@ export function create() {
   function setCurrentPage(idx) {
     idx = Math.max(0, Math.min(v.numPages - 1, idx));
     v.currentPage = idx;
-    if (!v.els) return;
-    if (v.els.root.activeElement !== v.els.pageInput) v.els.pageInput.value = String(idx + 1);
-    v.els.statusPage.textContent = `Page ${idx + 1} of ${v.numPages}`;
+    if (!view.pageInputFocused.get()) view.pageInputValue.set(String(idx + 1));
+    view.statusPageText.set(`Page ${idx + 1} of ${v.numPages}`);
     updateThumbActive();
   }
 
-  function commitPageInput() {
-    const n = parsePageInput(v.els.pageInput.value, v.numPages);
+  function commitPageInput(raw) {
+    const n = parsePageInput(raw, v.numPages);
     if (n == null) {
-      v.els.pageInput.value = String(v.currentPage + 1);
+      view.pageInputValue.set(String(v.currentPage + 1));
       return;
     }
     goToPage(n - 1);
@@ -607,7 +529,7 @@ export function create() {
 
   function updateCurrentPage() {
     if (!v.slots.length) return;
-    const root = v.els.scroll.getBoundingClientRect();
+    const root = scroll.getBoundingClientRect();
     const mid = root.top + root.height / 2;
     let best = v.currentPage,
       bestD = Infinity;
@@ -627,35 +549,33 @@ export function create() {
   // ── Thumbnails ──────────────────────────────────────────────────
 
   function buildThumbs() {
-    const wrap = v.els.thumbs;
-    wrap.replaceChildren();
+    thumbsWrap.replaceChildren();
     v.thumbSlots = [];
     v.thumbObserver?.disconnect();
     v.thumbObserver = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
-          if (e.isIntersecting)
-            renderThumb(Number(/** @type {HTMLElement} */ (e.target).dataset.index));
+          if (e.isIntersecting) renderThumb(Number(/** @type {any} */ (e.target).dataset.index));
         }
       },
-      { root: wrap, rootMargin: "200% 0px" },
+      { root: thumbsWrap, rootMargin: "200% 0px" },
     );
 
     for (let i = 0; i < v.numPages; i++) {
       const d = v.baseDims[i];
       const t = document.createElement("button");
-      t.className = "viewer-thumb";
+      t.style.cssText =
+        "appearance:none;background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:var(--cursor-pointer);color:inherit;";
       t.dataset.index = String(i);
       t.dataset.state = "";
-      t.style.setProperty("--thumb-h", `${Math.round(THUMB_WIDTH * (d.h / d.w))}px`);
       const holder = document.createElement("span");
-      holder.className = "viewer-thumb-canvas";
+      holder.style.cssText = `width:${THUMB_WIDTH}px;height:${Math.round(THUMB_WIDTH * (d.h / d.w))}px;background:#fff;border:1px solid rgb(var(--c-fg) / 0.3);box-shadow:0 1px 3px rgb(0 0 0 / 0.25);display:block;overflow:hidden;`;
       const num = document.createElement("span");
-      num.className = "viewer-thumb-num";
+      num.style.cssText = "font-size:0.85em;opacity:0.7;";
       num.textContent = String(i + 1);
       t.append(holder, num);
       t.addEventListener("click", () => goToPage(i));
-      wrap.appendChild(t);
+      thumbsWrap.appendChild(t);
       v.thumbSlots.push(t);
       v.thumbObserver.observe(t);
     }
@@ -674,8 +594,8 @@ export function create() {
       return;
     }
     const d = v.baseDims[idx];
-    const scale = THUMB_WIDTH / d.w;
-    const vp = page.getViewport({ scale });
+    const scaleT = THUMB_WIDTH / d.w;
+    const vp = page.getViewport({ scale: scaleT });
     const ratio = dpr();
     const c = document.createElement("canvas");
     c.width = Math.max(1, Math.floor(vp.width * ratio));
@@ -691,12 +611,19 @@ export function create() {
       t.dataset.state = "";
       return;
     }
-    t.querySelector(".viewer-thumb-canvas").replaceChildren(c);
+    t.firstElementChild.replaceChildren(c);
   }
 
   function updateThumbActive() {
     for (let i = 0; i < v.thumbSlots.length; i++) {
-      v.thumbSlots[i].classList.toggle("is-selected", i === v.currentPage);
+      const on = i === v.currentPage;
+      v.thumbSlots[i].style.borderColor = "";
+      const holder = v.thumbSlots[i].firstElementChild;
+      holder.style.borderColor = on ? "rgb(var(--c-accent))" : "rgb(var(--c-fg) / 0.3)";
+      holder.style.outline = on ? "2px solid rgb(var(--c-accent) / 0.7)" : "";
+      const num = v.thumbSlots[i].lastElementChild;
+      num.style.opacity = on ? "1" : "0.7";
+      num.style.color = on ? "rgb(var(--c-accent))" : "";
     }
     v.thumbSlots[v.currentPage]?.scrollIntoView({ block: "nearest" });
   }
@@ -710,9 +637,7 @@ export function create() {
     } catch {}
     v.outlineDest.clear();
     if (!outline || !outline.length) {
-      v.els.outline.nodes = [];
-      v.els.outline.hidden = true;
-      v.els.outlineEmpty.hidden = false;
+      view.outlineNodes.set([]);
       return;
     }
     let id = 0;
@@ -720,19 +645,18 @@ export function create() {
       items.map((it) => {
         const nid = `o${id++}`;
         v.outlineDest.set(nid, it.dest);
+        /** @type {any} */
         const node = { id: nid, label: it.title || "Untitled" };
         if (it.items && it.items.length) node.children = toNodes(it.items);
         return node;
       });
     const nodes = toNodes(outline);
-    v.els.outline.hidden = false;
-    v.els.outlineEmpty.hidden = true;
-    v.els.outline.nodes = nodes;
-    v.els.outline.expanded = new Set(nodes.map((n) => n.id));
+    view.outlineExpanded.set(new Set(nodes.map((n) => n.id)));
+    view.outlineNodes.set(nodes);
   }
 
-  async function onOutlineSelect(e) {
-    const dest = v.outlineDest.get(e.detail.id);
+  async function onOutlineSelect(id) {
+    const dest = v.outlineDest.get(id);
     const pi = await resolveDest(dest);
     if (pi != null) goToPage(pi, { behavior: "auto" });
   }
@@ -749,6 +673,12 @@ export function create() {
   }
 
   // ── Search ──────────────────────────────────────────────────────
+
+  function countLabel(matches) {
+    return matches.length
+      ? `${matches.length} match${matches.length === 1 ? "" : "es"}`
+      : "No matches";
+  }
 
   async function runSearch(raw) {
     const query = raw.trim();
@@ -778,51 +708,30 @@ export function create() {
       if (slot.dataset.state === "rendered") applyHighlights(+slot.dataset.index);
     if (v.search.current >= 0) gotoMatch(0);
   }
+  const scheduleSearch = debounce((raw) => runSearch(raw), 200);
 
-  function renderResults() {
-    if (!v.els) return;
-    const { matches, query } = v.search;
-    v.els.searchSummary.hidden = !query;
-    if (query) {
-      v.els.searchSummary.textContent = matches.length
-        ? `${matches.length} match${matches.length === 1 ? "" : "es"}`
-        : "No matches";
-    }
-    v.els.searchEmpty.hidden = !(query && matches.length === 0);
-
-    const list = v.els.results;
-    list.replaceChildren();
-    const shown = matches.slice(0, RESULT_CAP);
-    shown.forEach((m, k) => {
-      const b = document.createElement("button");
-      b.className = "viewer-result";
-      b.dataset.k = String(k);
-      const pageTag = document.createElement("span");
-      pageTag.className = "viewer-result-page";
-      pageTag.textContent = `p.${m.page + 1}`;
-      const text = document.createElement("span");
-      text.className = "viewer-result-text";
-      text.append(document.createTextNode(m.snip.before));
-      const mk = document.createElement("mark");
-      mk.textContent = m.snip.match;
-      text.append(mk, document.createTextNode(m.snip.after));
-      b.append(pageTag, text);
-      if (k === v.search.current) b.classList.add("is-current");
-      b.addEventListener("click", () => gotoMatch(k));
-      list.appendChild(b);
-    });
-    if (matches.length > RESULT_CAP) {
-      const more = document.createElement("div");
-      more.className = "viewer-result-more";
-      more.textContent = `+ ${matches.length - RESULT_CAP} more`;
-      list.appendChild(more);
-    }
+  function onSearchInput(raw) {
+    view.searchQuery.set(raw);
+    scheduleSearch(raw);
+  }
+  function onSearchEnter(shift) {
+    if (v.search.matches.length) gotoMatch(v.search.current + (shift ? -1 : 1));
   }
 
-  function markCurrentResult() {
-    for (const b of v.els.results.querySelectorAll(".viewer-result")) {
-      b.classList.toggle("is-current", Number(b.dataset.k) === v.search.current);
-    }
+  function renderResults() {
+    const { matches, query } = v.search;
+    view.searchSummaryVisible.set(!!query);
+    if (query) view.searchSummary.set(countLabel(matches));
+    view.searchEmptyVisible.set(!!query && matches.length === 0);
+    const shown = matches.slice(0, RESULT_CAP).map((m, k) => ({
+      k,
+      page: m.page,
+      before: m.snip.before,
+      match: m.snip.match,
+      after: m.snip.after,
+    }));
+    view.searchMatches.set(shown);
+    view.searchCurrent.set(v.search.current);
   }
 
   async function gotoMatch(k) {
@@ -831,7 +740,7 @@ export function create() {
     k = ((k % matches.length) + matches.length) % matches.length;
     const prev = v.search.current;
     v.search.current = k;
-    markCurrentResult();
+    view.searchCurrent.set(k);
     const m = matches[k];
     if (prev >= 0 && matches[prev] && matches[prev].page !== m.page)
       applyHighlights(matches[prev].page);
@@ -840,9 +749,10 @@ export function create() {
     applyHighlights(m.page);
     const cur = v.slots[m.page]?.querySelector(".viewer-hit.is-current");
     if (cur) cur.scrollIntoView({ block: "center" });
-    v.els.results
-      .querySelector(`.viewer-result[data-k="${k}"]`)
-      ?.scrollIntoView({ block: "nearest" });
+  }
+
+  function onMatchClick(k) {
+    gotoMatch(k);
   }
 
   // Highlighting: wrap each query occurrence in the rendered text layer in
@@ -875,7 +785,10 @@ export function create() {
     if (!v.search.query) return;
     const marks = wrapAll(layer, v.search.query);
     const cm = v.search.current >= 0 ? v.search.matches[v.search.current] : null;
-    if (cm && cm.page === pageIdx && marks[cm.occ]) marks[cm.occ].classList.add("is-current");
+    if (cm && cm.page === pageIdx && marks[cm.occ]) {
+      marks[cm.occ].classList.add("is-current");
+      marks[cm.occ].style.backgroundColor = "rgb(var(--c-accent) / 0.65)";
+    }
   }
 
   function wrapAll(layer, query) {
@@ -894,6 +807,8 @@ export function create() {
       const mark = wrapRange(nodes, offs[r], offs[r] + qlen);
       if (mark) {
         mark.className = "viewer-hit";
+        mark.style.cssText =
+          "background-color:rgb(var(--c-accent) / 0.35);color:transparent;border-radius:2px;";
         marks[r] = mark;
       }
     }
@@ -937,51 +852,41 @@ export function create() {
   // ── Panels / chrome ─────────────────────────────────────────────
 
   function toggleSidebar() {
-    v.els.sidebar.classList.toggle("is-collapsed");
+    view.sidebarCollapsed.set(!view.sidebarCollapsed.get());
   }
-
-  function switchPanel(val) {
-    for (const p of v.els.panels) p.hidden = p.dataset.panel !== val;
-    if (val === "search") setTimeout(() => v.els.searchInput.focus(), 0);
+  function onTabChange(val) {
+    // Deferred a tick so the pane is visible (unhidden) before focus lands
+    // — matches the classic's setTimeout(…, 0) in switchPanel().
+    if (val === "search") setTimeout(() => view.focusSearch(), 0);
   }
-
   function openFind() {
-    v.els.sidebar.classList.remove("is-collapsed");
-    v.els.tabs.value = "search";
-    switchPanel("search");
-  }
-
-  function showLoading(on) {
-    if (!v.els) return;
-    v.els.loading.hidden = !on;
-    if (on) v.els.empty.hidden = true;
-  }
-
-  function showEmpty(on) {
-    if (v.els) v.els.empty.hidden = !on;
+    view.sidebarCollapsed.set(false);
+    view.activeTab.set("search");
   }
 
   function showError(msg) {
-    if (!v.els) return;
-    v.els.emptyMsg.textContent = msg;
-    showEmpty(true);
+    view.emptyMsg.set(msg);
+    view.emptyVisible.set(true);
   }
 
-  function setTitle(name) {
-    v.title = name;
-    const w = v.els?.win;
-    if (!w) return;
-    w.setTitle(name);
-  }
+  // ── Wiring ────────────────────────────────────────────────────────
+
+  scroll.addEventListener("scroll", onScroll, { passive: true });
+  const resizeObserver = new ResizeObserver(() => scheduleFit());
+  resizeObserver.observe(scroll);
+  v.resizeObserver = resizeObserver;
+
+  chrome.onKey(onKey);
+  syncZoomSelect();
 
   function onKey(e) {
-    if (isTextInput(e)) return false;
-    if ((e.metaKey || e.ctrlKey) && (e.key === "f" || e.key === "F")) {
+    if (e.inText) return false;
+    if ((e.meta || e.ctrl) && (e.key === "f" || e.key === "F")) {
       openFind();
       return true;
     }
-    if (e.altKey) return false;
-    if (e.metaKey || e.ctrlKey) {
+    if (e.alt) return false;
+    if (e.meta || e.ctrl) {
       if (e.key === "+" || e.key === "=") {
         zoomIn();
         return true;
@@ -1018,5 +923,39 @@ export function create() {
     return false;
   }
 
-  return { show, hide, isVisible, openFile, onQuit };
+  function onZoomChange(val) {
+    if (val === "fit-width") setFit("width");
+    else if (val === "fit-page") setFit("page");
+    else setScalePreset(parseFloat(val));
+  }
+
+  function onOutlineSelectHandler(id) {
+    void onOutlineSelect(id);
+  }
+
+  function dispose() {
+    teardownDoc();
+    v.resizeObserver?.disconnect();
+    v.resizeObserver = null;
+  }
+
+  return {
+    loadPath,
+    openViaPicker,
+    toggleSidebar,
+    onTabChange,
+    openFind,
+    zoomIn,
+    zoomOut,
+    goToPage: (idx) => goToPage(idx),
+    goPrev: () => goToPage(v.currentPage - 1),
+    goNext: () => goToPage(v.currentPage + 1),
+    commitPageInput,
+    onZoomChange,
+    onOutlineSelect: onOutlineSelectHandler,
+    onSearchInput,
+    onSearchEnter,
+    onMatchClick,
+    dispose,
+  };
 }

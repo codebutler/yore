@@ -2532,6 +2532,21 @@ export class Select extends Widget {
     super("cb-select");
     (this.el as HTMLElement & { options: ReadonlyArray<SelectEntry> }).options = options;
   }
+  /** Replace the option list imperatively (e.g. after an async load). */
+  options(entries: ReadonlyArray<SelectEntry>): this {
+    (this.el as HTMLElement & { options: ReadonlyArray<SelectEntry> }).options = entries;
+    return this;
+  }
+  /** Track a reactive option list — re-sets `.options` whenever the signal
+   *  changes (Viewer's zoom dropdown: the preset list gains an ad hoc
+   *  "custom %" entry whenever the scale isn't one of the presets). */
+  bindOptions(src: ReadSignal<ReadonlyArray<SelectEntry>>): this {
+    return this.own(
+      effect(() => {
+        (this.el as HTMLElement & { options: ReadonlyArray<SelectEntry> }).options = src.get();
+      }),
+    );
+  }
   value(v: string): this {
     (this.el as HTMLElement & { value: string }).value = v;
     return this;
@@ -2580,6 +2595,18 @@ export class Input extends Widget {
   value(s: string): this {
     this.field.value = s;
     return this;
+  }
+  /** Track a reactive value — re-sets the field whenever the signal changes
+   *  (Viewer's page-number field: dom-host.js drives it off the current
+   *  page). Skips the write when already equal so typing doesn't fight
+   *  itself if the caller also echoes input back through the same signal. */
+  bindValue(src: ReadSignal<string>): this {
+    return this.own(
+      effect(() => {
+        const v = src.get();
+        if (this.field.value !== v) this.field.value = v;
+      }),
+    );
   }
   getValue(): string {
     return this.field.value;

@@ -27,14 +27,22 @@ for (const file of tsFiles(APPS_DIR)) {
   const src = readFileSync(file, "utf8");
   const lines = src.split("\n");
   for (let i = 0; i < lines.length; i++) {
-    const m = lines[i].match(/new\s+Widget\s*\(/);
-    if (m) offenders.push(`${file.slice(ROOT.length)}:${i + 1}: ${lines[i].trim()}`);
+    // Raw tag construction — every element comes from a named component.
+    if (/new\s+Widget\s*\(/.test(lines[i])) {
+      offenders.push(`${file.slice(ROOT.length)}:${i + 1}: ${lines[i].trim()}`);
+    }
+    // App-side CSS strings — rootCss is a TOOLKIT-internal escape hatch
+    // (see gui-apps.md); apps express styling through fluent methods or a
+    // widget that owns its micro-sheet internally (Throbber, SplitView).
+    if (/\.rootCss\s*\(/.test(lines[i])) {
+      offenders.push(`${file.slice(ROOT.length)}:${i + 1}: ${lines[i].trim()} (app-side rootCss)`);
+    }
   }
 }
 
 if (offenders.length) {
-  console.error("✗ toolkit-purity gate: raw `new Widget(tag)` in app code — use a named toolkit component instead (add one to sdk/gui/toolkit.ts if it's missing):");
+  console.error("✗ toolkit-purity gate: raw `new Widget(tag)` / app-side `.rootCss()` in app code — use a named toolkit component instead (add one to sdk/gui/toolkit.ts if it's missing):");
   for (const o of offenders) console.error("  " + o);
   process.exit(1);
 }
-console.log("✓ toolkit-purity gate: no raw new Widget(tag) in js/apps.");
+console.log("✓ toolkit-purity gate: no raw new Widget(tag) or app rootCss in js/apps.");

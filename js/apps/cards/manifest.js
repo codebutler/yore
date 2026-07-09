@@ -7,7 +7,7 @@ export const manifest = {
   keywords: ["contacts", "address book", "cards", "people", "rolodex", "phonebook", "addresses"],
   opens: ["card"],
   help: "js/apps/cards/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7.
   verbs: {

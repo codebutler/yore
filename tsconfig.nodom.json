@@ -66,6 +66,9 @@
     "js/apps/help/store.ts",
     "js/apps/weave/index.ts",
     "js/apps/weave/view.ts",
-    "js/apps/weave/store.ts"
+    "js/apps/weave/store.ts",
+    "js/apps/cards/view.ts",
+    "js/apps/cards/index.ts",
+    "js/apps/cards/store.ts"
   ]
 }

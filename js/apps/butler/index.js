@@ -775,6 +775,9 @@ export function create() {
 
     let acc = "";
     let lastError = null;
+    // Fallback confirmation when a small model echoes the tool result
+    // instead of speaking (see the tool-fence strip below).
+    let lastToolResult = /** @type {string|null} */ (null);
     try {
       const messagesForModel = state.chat.messages.map((m) => ({
         role: m.role,
@@ -808,6 +811,9 @@ export function create() {
                 toolResults?.[i]?.output,
               );
             }
+            // Remember the last tool's result as a fallback reply.
+            const out = toolResults?.[toolResults.length - 1]?.output;
+            if (out != null) lastToolResult = String(out);
           },
         }),
       });
@@ -818,6 +824,18 @@ export function create() {
       // raw output — different inference stacks handle them
       // differently; WebLLM passes them through verbatim.
       acc = acc.replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
+      // Small tool-calling models (esp. Llama 3.2 3B) often echo the
+      // tool-result envelope back as a ```tool_result / ```tool_call
+      // fence instead of speaking. Strip those (closed or dangling); if
+      // nothing conversational is left, fall back to the tool's own
+      // result string so the user sees a real confirmation, not JSON.
+      acc = acc
+        .replace(/```tool[\w-]*\s*[\s\S]*?```/g, "")
+        .replace(/```tool[\w-]*[\s\S]*$/g, "")
+        .trim();
+      if (!acc && lastToolResult) {
+        acc = /^\s*[[{]/.test(lastToolResult) ? "Done." : lastToolResult.trim();
+      }
     } catch (e) {
       console.error("[butler] stream failed", e);
       lastError = e;
@@ -865,7 +883,7 @@ export function create() {
     // ("don't say coffee") prime the bad behavior instead of
     // preventing it. The name "Butler" is intentionally absent here:
     // the word alone reliably triggers valet/concierge roleplay.
-    return `You are B.U.T.L.E.R. (Basic User Tool for Lookup, Explanation & Reference), a friendly chatbot inside pc, a retro simulation of an early-2000s personal computer. Today is ${date}. Reply briefly, in one or two short sentences.`;
+    return `You are B.U.T.L.E.R. (Basic User Tool for Lookup, Explanation & Reference), a friendly chatbot inside pc, a retro simulation of an early-2000s personal computer. Today is ${date}. Reply briefly, in one or two short sentences. After using a tool, tell the user what you did in plain words — never show the raw tool output.`;
   }
 
   // ── settings ──────────────────────────────────────────────────────

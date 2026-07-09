@@ -9,12 +9,17 @@
 // model and runtime validation of arguments before execute() fires.
 
 import { tool, z } from "../../../vendor/web-llm/web-llm.mjs";
+import { now } from "../../time.js";
 
 export const TOOLS = {
   get_time: tool({
     description: "Return the current date and time as a human-readable string.",
+    // Use the mockable, era-pinned clock (now() is fixed to 2003 to match
+    // Butler's early-2000s persona) — NOT real `new Date()`, which returns
+    // the actual year and contradicts the system prompt, confusing the model
+    // into "the date isn't available" spirals.
     inputSchema: z.object({}),
-    execute: async () => new Date().toString(),
+    execute: async () => now().toString(),
   }),
 
   list_apps: tool({

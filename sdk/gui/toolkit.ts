@@ -168,6 +168,8 @@ type StyleKey =
   | "border"
   | "borderTop"
   | "borderBottom"
+  | "borderLeft"
+  | "borderRight"
   | "rounded"
   | "opacity"
   | "weight"
@@ -1680,9 +1682,15 @@ export class DataTable<T = unknown> extends Widget {
 // divider; "y" stacks them with a horizontal row-resize divider (scribe's
 // editor/REPL split — the one caller so far that isn't a left/right rail).
 // Collapsible sides: bindShowA/bindShowB hide the pane + divider together.
-// The divider's fill/hover color and thickness go through the ORDINARY
-// hover()/active() state composition (not a static CSS rule) so a caller can
-// override them (dividerColor/dividerHoverColor/dividerPx) without fighting
+// The divider draws its rule as a solid BORDER on the separating side
+// (border-left for a vertical col-resize split, border-bottom for a
+// horizontal row-resize split) rather than a background fill: a border snaps
+// to the device pixel grid, so the 1px line stays a crisp hairline even when
+// the flex layout lands the divider slot on a fractional boundary (a bg-filled
+// 1px flex item antialiases to a soft grey stripe there). The rest/hover/active
+// colors and thickness go through the ORDINARY hover()/active() state
+// composition (not a static CSS rule) so a caller can override them
+// (dividerColor/dividerHoverColor/dividerPx) without fighting
 // inline-style-vs-stylesheet specificity — scribe's two splitters use the
 // classic fg-.15/accent-.4/5px recipe instead of the fg-.18/accent-.6/1px
 // default. Only the invisible ±4px grab-strip (paints nothing) stays a
@@ -1737,21 +1745,26 @@ export class SplitView extends Box {
     else this.flexCol().items("stretch");
     const divColor = opts.dividerColor ?? fg(0.18);
     const divHover = opts.dividerHoverColor ?? accent(0.6);
+    const divPx = opts.dividerPx ?? 1;
     this.divider = new Box()
       .cls("tk-split-divider")
       .flexNone()
       .relative()
       .z(1)
-      .bg(divColor)
-      .hover((s) => s.bg(divHover))
-      .active((s) => s.bg(divHover))
       .rootCss(SPLIT_CSS);
-    if (this.axis === "x") this.divider.w(opts.dividerPx ?? 1).cursor("col-resize");
+    if (this.axis === "x")
+      this.divider
+        .borderLeft(divColor, divPx)
+        .cursor("col-resize")
+        .hover((s) => s.borderLeft(divHover, divPx))
+        .active((s) => s.borderLeft(divHover, divPx));
     else
       this.divider
         .cls("tk-split-y")
-        .h(opts.dividerPx ?? 1)
-        .cursor("row-resize");
+        .borderBottom(divColor, divPx)
+        .cursor("row-resize")
+        .hover((s) => s.borderBottom(divHover, divPx))
+        .active((s) => s.borderBottom(divHover, divPx));
     if (this.mode === "ratio") {
       // "1 1 0" (equal-ish, growable) lives in the class as the pre-ratio
       // resting look; apply the real stored/default ratio ("0 0 X%", fixed)

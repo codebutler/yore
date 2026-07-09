@@ -19,6 +19,7 @@ import {
   Button,
   Icon,
   Sidebar,
+  SplitView,
   StatusBar,
   Tree,
   Notice,
@@ -619,8 +620,12 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
     ],
     view,
   )
+    // 139, not 140: SplitView's divider is an extra 1px sibling next to this
+    // pane, so pane A's own width drops by that 1px to keep the total
+    // sidebar-column width — and therefore the views pane's width —
+    // pixel-identical to the classic layout.
     .flexNone()
-    .w(140)
+    .w(139)
     .minW(0);
 
   const views = bindWidget(() => {
@@ -643,11 +648,19 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
 
   const statusBarText = new Label().bindText(computed(() => (serving.get() ? "Online" : "Off")));
 
+  const split = new SplitView(sidebar, views, {
+    persistKey: "server.sidebar.w",
+    min: 110,
+    max: 300,
+  })
+    .grow()
+    .minH(0);
+
   const root = new Window(cx.chrome)
     .fill()
     .minW(360)
     .minH(240)
-    .child(new Box().grow().minH(0).flexRow().items("stretch").child(sidebar).child(views))
+    .child(split)
     .child(new StatusBar().cls("cb-selectable").child(statusBarText));
 
   function cleanup(): void {

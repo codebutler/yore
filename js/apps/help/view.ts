@@ -29,6 +29,7 @@ import {
   Tree,
   Span,
   Button,
+  SplitView,
   signal,
   computed,
   effect,
@@ -240,30 +241,31 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     .pane("contents", tree)
     .pane("index", indexList);
 
+  // 209, not 210: the classic leftPane's declared 210px border-box WIDTH
+  // included its now-removed 1px borderRight, so the visible content area
+  // was really 209px. SplitView's divider is a separate 1px sibling (not a
+  // border baked into pane A's box), so pane A's own width must drop by
+  // that 1px to keep the total sidebar-column width — and therefore the
+  // article pane's width — pixel-identical to the classic layout.
   const leftPane = new Box()
     .flexNone()
-    .w(210)
+    .w(209)
     .flexCol()
     .minH(0)
-    .borderRight(fg(0.18))
     .bg(accent(0.04))
     .child(paneTabs)
     .child(new Box().grow().scrollY().child(tree).child(indexList));
 
   // ── Assembly ────────────────────────────────────────────────────────
-  const root = new Window(cx.chrome)
-    .fill()
-    .minH(0)
-    .child(toolbar.flexNone())
-    .child(
-      new Box()
-        .grow()
-        .minH(0)
-        .flexRow()
-        .items("stretch")
-        .child(leftPane)
-        .child(new Box().grow().minW(0).flexRow().items("stretch").child(frame)),
-    );
+  const split = new SplitView(
+    leftPane,
+    new Box().grow().minW(0).flexRow().items("stretch").child(frame),
+    { persistKey: "help.sidebar.w", min: 150, max: 420 },
+  )
+    .grow()
+    .minH(0);
+
+  const root = new Window(cx.chrome).fill().minH(0).child(toolbar.flexNone()).child(split);
 
   async function navigate(value: string | null): Promise<void> {
     await helpIndex.ensureLoaded();

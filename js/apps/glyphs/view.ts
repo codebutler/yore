@@ -21,6 +21,7 @@ import {
   Link,
   Img,
   Sidebar,
+  SplitView,
   StatusBar,
   EmptyState,
   each,
@@ -283,7 +284,11 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     }
     return new Sidebar(groups, active).grow();
   });
-  sidebarSlot.flexCol().w(160).minW(160).flexNone();
+  // 159, not 160: SplitView's divider is an extra 1px sibling next to this
+  // pane (not baked into a border like help's), so pane A's own width drops
+  // by that 1px to keep the total sidebar-column width — and therefore the
+  // grid pane's width — pixel-identical to the classic layout.
+  sidebarSlot.flexCol().w(159).minW(159).flexNone();
 
   // ── the grid ──
   // Structure: an outer scroll pane (also the hydrator's viewport root and the
@@ -349,13 +354,13 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       .bindVisible(computed(() => data.get() !== null && !parked.get() && !filtered.get().length)),
   );
 
-  const main = new Box()
+  const main = new SplitView(sidebarSlot, scrollPane, {
+    persistKey: "glyphs.sidebar.w",
+    min: 120,
+    max: 320,
+  })
     .grow()
-    .flexRow()
-    .items("stretch")
-    .minH(0)
-    .child(sidebarSlot)
-    .child(scrollPane);
+    .minH(0);
 
   // ── statusbar ──
   // One inline line rebuilt on selection/filter/set change; the set label is

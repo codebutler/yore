@@ -53,7 +53,7 @@ doesn't have a story, don't manufacture one — tell the user and stop.
 4. **Add media — show, don't just tell.** A post about UI wants a screenshot; a
    post about audio wants a clip; a post about data wants a chart. Gather from
    *any* source, not just this session's transcript:
-   - screenshots the PR uploaded to R2 via `scripts/screenshot-upload.py` (the
+   - screenshots the PR uploaded to R2 via `scripts/screenshot-upload.sh` (the
      `https://pub-<hash>.r2.dev/<key>` URLs in the PR body);
    - files the user shared or you produced during the session (Playwright
      captures, generated figures, rendered output);

@@ -69,6 +69,10 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
   finishing the sdk/gui migration by driving `dom-host.js` to zero, the Filer
   bug a byte-diff faithfully preserved, and what happens when a background agent
   moves into your main checkout.
+- [A voxel world on the desktop: porting ClassiCube](./2026-07-09-classicube-on-the-desktop.md) —
+  building the Minecraft Classic engine from source, the classic-glue relaunch
+  trap that forced a MODULARIZE rebuild, and teaching a 3D engine to find its
+  canvas inside a shadow root.
 - [Resurrecting MacinTalk](./2026-07-08-resurrecting-macintalk.md) — bringing
   the real 1994 Mac voices into Butler by emulating the 68k synthesizer.
 - [TTS grows up: from Butler's voice box to a system service](./2026-07-08-tts-becomes-a-system-service.md) —

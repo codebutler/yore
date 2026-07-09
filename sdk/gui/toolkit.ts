@@ -172,6 +172,7 @@ type StyleKey =
   | "font"
   | "italic"
   | "strike"
+  | "underline"
   | "nowrap"
   | "wrapAnywhere"
   | "lineHeight";
@@ -370,9 +371,10 @@ export class Widget {
   rowGap(v: number | string): this {
     return this.set("row-gap", typeof v === "number" ? `${v}px` : v);
   }
-  /** vertical-align for table cells / inline boxes. */
-  vAlign(v: "top" | "middle" | "bottom" | "baseline"): this {
-    return this.set("vertical-align", v);
+  /** vertical-align for table cells / inline boxes. A number is an em
+   *  offset (e.g. -0.2 → "-0.2em" — inline icon baseline nudges). */
+  vAlign(v: "top" | "middle" | "bottom" | "baseline" | number): this {
+    return this.set("vertical-align", typeof v === "number" ? `${v}em` : v);
   }
   preWrap(): this {
     return this.set("white-space", "pre-wrap");
@@ -559,7 +561,7 @@ export class Widget {
   letterSpacing(em: number): this {
     return this.set("letter-spacing", `${em}em`);
   }
-  items(v: "start" | "center" | "end" | "stretch"): this {
+  items(v: "start" | "center" | "end" | "stretch" | "baseline"): this {
     return this.set("align-items", v);
   }
   justify(v: "start" | "center" | "end" | "between" | "around"): this {
@@ -596,6 +598,14 @@ export class Widget {
   }
   strike(): this {
     return this.set("text-decoration", "line-through");
+  }
+  /** Underline, optionally with a decoration color — the link-style text
+   *  affordance (Internals' Catalog launch cells). In a hover() refinement,
+   *  re-calling with a brighter color re-tints the decoration. */
+  underline(color?: string): this {
+    this.set("text-decoration-line", "underline");
+    if (color) this.set("text-decoration-color", color);
+    return this;
   }
   italic(): this {
     return this.set("font-style", "italic");
@@ -1436,6 +1446,14 @@ export class Tree extends Widget {
   /** Enable cb-tree's drag-drop moves (pair with onMove). */
   dnd(): this {
     this.host.dnd = true;
+    return this;
+  }
+  /** Programmatically expand one branch by id (cb-tree's imperative
+   *  `.expand(id)`) — reveal a just-created leaf's ancestors without
+   *  clobbering the user's other expand/collapse state (Internals'
+   *  Registry "New Key" flow). */
+  expand(id: string): this {
+    (this.el as HTMLElement & { expand: (id: string) => void }).expand(id);
     return this;
   }
   onSelect(fn: (id: string, kind: "branch" | "leaf") => void): this {

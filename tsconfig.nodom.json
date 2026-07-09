@@ -94,6 +94,18 @@
     "js/apps/machines/view.ts",
     "js/apps/machines/gallery-view.ts",
     "js/apps/machines/vm-view.ts",
-    "js/apps/machines/store.ts"
+    "js/apps/machines/store.ts",
+    "js/apps/internals/index.ts",
+    "js/apps/internals/chrome.ts",
+    "js/apps/internals/view.ts",
+    "js/apps/internals/view-processes.ts",
+    "js/apps/internals/view-performance.ts",
+    "js/apps/internals/view-vfs.ts",
+    "js/apps/internals/view-bus.ts",
+    "js/apps/internals/view-network.ts",
+    "js/apps/internals/view-catalog.ts",
+    "js/apps/internals/view-registry.ts",
+    "js/apps/internals/store.ts",
+    "js/apps/internals/catalog.ts"
   ]
 }

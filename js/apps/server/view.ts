@@ -47,7 +47,7 @@ import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openApp } from "../../app-registry.js";
 import { confirmDialog, promptDialog } from "../../dialog.js";
 import { openMenu } from "../../menu.js";
-import { stat as vfsStat, list as vfsList } from "../../vfs/index.js";
+import { stat as vfsStat } from "../../vfs/index.js";
 import { on as busOn } from "../../bus.js";
 import {
   PUBLIC_ROOT,
@@ -57,17 +57,16 @@ import {
   servingEnabledProp,
 } from "../../net-web/config.js";
 import {
-  kvSnapshot,
   kvSet,
   kvDelete,
   kvClear,
   kvVersions,
-  kvVersionedKeys,
   kvRestore,
   TOPIC_KV_CHANGED,
 } from "../../net-web/storage.js";
 import { getLog, getStats, clearLog, subscribe as subLog } from "../../net-web/request-log.js";
 import { KIND_INFO, KIND_GET, KIND_POST } from "../../net-web/protocol.js";
+import { buildFileNodes, loadKvRows } from "./store.ts";
 
 const KIND_LABEL: Record<string, string> = {
   [KIND_INFO]: "INFO",
@@ -129,52 +128,7 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
   }
 
   async function refreshKv(): Promise<void> {
-    let snap: Record<string, unknown> = {};
-    try {
-      snap = { ...(await kvSnapshot()) };
-    } catch {}
-    // Keys with history but no live value (deleted / cleared) render as
-    // dimmed recovery rows — history is the whole point of keeping them
-    // visible after a misclicked Delete.
-    let versionedKeys: string[] = [];
-    try {
-      versionedKeys = await kvVersionedKeys();
-    } catch {}
-    const live = Object.keys(snap);
-    const deleted = versionedKeys.filter((k) => !(k in snap));
-    kvRows.set(
-      [...live, ...deleted].sort().map((k) => ({
-        k,
-        val: k in snap ? String(snap[k]) : "(deleted)",
-        deleted: !(k in snap),
-      })),
-    );
-  }
-
-  async function buildFileNodes(dir: string): Promise<TreeNode[]> {
-    let entries: { type: string; path: string; name: string; icon?: string }[] = [];
-    try {
-      entries = await vfsList(dir);
-    } catch {}
-    const folders = entries
-      .filter((e) => e.type === "folder")
-      .sort((a, b) => a.name.localeCompare(b.name));
-    const files = entries
-      .filter((e) => e.type !== "folder")
-      .sort((a, b) => a.name.localeCompare(b.name));
-    const nodes: TreeNode[] = [];
-    for (const f of folders) {
-      nodes.push({
-        id: f.path,
-        label: f.name,
-        icon: "px-folder",
-        children: await buildFileNodes(f.path),
-      });
-    }
-    for (const p of files) {
-      nodes.push({ id: p.path, label: p.name, icon: p.icon || "px-file-text" });
-    }
-    return nodes;
+    kvRows.set(await loadKvRows());
   }
 
   async function refreshFiles(): Promise<void> {

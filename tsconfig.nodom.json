@@ -50,6 +50,7 @@
     "js/apps/groove/store.ts",
     "js/apps/server/index.ts",
     "js/apps/server/view.ts",
+    "js/apps/server/store.ts",
     "js/apps/flick/index.ts",
     "js/apps/flick/view.ts",
     "js/apps/flick/asciimation.ts",

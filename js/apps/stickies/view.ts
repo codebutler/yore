@@ -1,10 +1,10 @@
 // Stickies body view — the toolkit widgets for ONE sticky window's content
 // (the read-only banner + the note textarea). Everything ELSE about a
 // sticky (mounting, geometry persistence, the color/pin/rename/delete
-// context menu, dual-adopted chrome CSS) is DOM-owning window lifecycle
-// that lives in dom-host.js, outside the no-DOM gate — this file only
-// builds the body and exposes a small imperative handle for dom-host.js
-// to drive.
+// context menu, dual-adopted chrome CSS) is window lifecycle driven by
+// index.ts (DOM-free) + stickies-window.ts (the typed DOM driver) — this
+// file only builds the body and exposes a small imperative handle for
+// index.ts to drive.
 //
 // Colors: the paper/ink/line custom properties (--sticky-paper,
 // --sticky-ink, --sticky-line-color) are declared on the cb-window HOST

@@ -1,6 +1,6 @@
-// Stickies store — DOM-free helpers shared by dom-host.js (the DOM-owning
-// window lifecycle) and view.ts: the paper palette, path/placement math,
-// and VFS listing helpers. No window/DOM references here so it stays
+// Stickies store — DOM-free helpers shared by index.ts (the window
+// lifecycle) and view.ts: the paper palette, path/placement math, and VFS
+// listing helpers. No window/DOM references here so it stays
 // headless-importable (bun-test rule).
 
 import {

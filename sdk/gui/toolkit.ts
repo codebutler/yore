@@ -902,6 +902,128 @@ export class Label extends Widget {
   }
 }
 
+// ── Semantic primitives ────────────────────────────────────────────────
+// Every HTML tag an app renders comes from the toolkit — app code never
+// passes a tag name (`new Widget("span")` is banned in js/apps, enforced by
+// scripts/check-toolkit-purity.mjs). These are deliberately thin: a typed
+// name for the tag plus an optional constructor text, nothing else — styling
+// stays fluent, and anything with real behavior (Button, Input, ContentFrame,
+// Table below…) is its own component. Box is the "div" of this family.
+
+/** Inline text/container — the `<span>`. */
+export class Span extends Widget {
+  constructor(text?: string) {
+    super("span");
+    if (text !== undefined) this.text(text);
+  }
+}
+/** A paragraph of flowing text. */
+export class Para extends Widget {
+  constructor(text?: string) {
+    super("p");
+    if (text !== undefined) this.text(text);
+  }
+}
+/** A heading — `level` picks h1…h6. */
+export class Heading extends Widget {
+  constructor(level: 1 | 2 | 3 | 4 | 5 | 6, text?: string) {
+    super("h" + level);
+    if (text !== undefined) this.text(text);
+  }
+}
+/** Bold inline text — the `<b>`. */
+export class Bold extends Widget {
+  constructor(text?: string) {
+    super("b");
+    if (text !== undefined) this.text(text);
+  }
+}
+/** Inline code — the `<code>`. */
+export class InlineCode extends Widget {
+  constructor(text?: string) {
+    super("code");
+    if (text !== undefined) this.text(text);
+  }
+}
+/** A preformatted block — the `<pre>`. */
+export class CodeBlock extends Widget {
+  constructor(text?: string) {
+    super("pre");
+    if (text !== undefined) this.text(text);
+  }
+}
+/** A self-contained content region — the `<article>` (omnia's reader). */
+export class Article extends Widget {
+  constructor() {
+    super("article");
+  }
+}
+/** A form container — the `<form>`. Submission handling stays the caller's
+ *  (surf's GET/POST routing intercepts at the document level). */
+export class Form extends Widget {
+  constructor() {
+    super("form");
+  }
+}
+/** A fieldset group, with its `<legend>` sibling below. */
+export class Fieldset extends Widget {
+  constructor() {
+    super("fieldset");
+  }
+}
+export class Legend extends Widget {
+  constructor(text?: string) {
+    super("legend");
+    if (text !== undefined) this.text(text);
+  }
+}
+/** A form-control caption — the `<label>`. (Label, the div, predates this;
+ *  use FieldLabel when the element should BE a label for a control.) */
+export class FieldLabel extends Widget {
+  constructor(text?: string) {
+    super("label");
+    if (text !== undefined) this.text(text);
+  }
+}
+
+// The `<table>` family — server's KV/leases tables, settings-network's DHCP
+// table, weave's request-context table. Thin typed wrappers (styling stays
+// fluent; `each(items, render, host)` takes a TableBody as its reactive
+// host). A sortable/resizable DATA table is a different animal — that's the
+// OS <cb-table>, still on the #438 roadmap for a toolkit wrapper.
+export class Table extends Widget {
+  constructor() {
+    super("table");
+  }
+}
+export class TableHead extends Widget {
+  constructor() {
+    super("thead");
+  }
+}
+export class TableBody extends Widget {
+  constructor() {
+    super("tbody");
+  }
+}
+export class TableRow extends Widget {
+  constructor() {
+    super("tr");
+  }
+}
+export class TableHeaderCell extends Widget {
+  constructor(text?: string) {
+    super("th");
+    if (text !== undefined) this.text(text);
+  }
+}
+export class TableCell extends Widget {
+  constructor(text?: string) {
+    super("td");
+    if (text !== undefined) this.text(text);
+  }
+}
+
 export class Grid extends Widget {
   constructor() {
     super("div");
@@ -1042,12 +1164,25 @@ export class Segmented<T> extends Box {
 // adapting its event contract to a Signal: clicking an item sets the signal;
 // setting the signal programmatically updates the active row silently.
 // The host (gui-app) registers the cb-sidebar custom elements.
+export interface SidebarItemSpec {
+  readonly id: string;
+  /** Plain text, or a Widget for custom label content (e.g. an ellipsized
+   *  Span) — a Widget label is placed as a child, so pair it with `trailing`
+   *  when the row needs a flex pair. */
+  readonly label: string | Widget;
+  readonly count?: number;
+  /** Rendered after the label inside the item (e.g. a Badge). */
+  readonly trailing?: Widget;
+  /** Non-selectable placeholder row (beacon's "No feeds yet"). */
+  readonly disabled?: boolean;
+}
 export interface SidebarGroup {
   readonly header?: string;
-  readonly items: ReadonlyArray<{ id: string; label: string; count?: number }>;
+  readonly items: ReadonlyArray<SidebarItemSpec>;
 }
 export class Sidebar extends Widget {
-  constructor(groups: ReadonlyArray<SidebarGroup>, current: Signal<string>) {
+  // Accepts a nullable-value signal too (beacon clears its selection).
+  constructor(groups: ReadonlyArray<SidebarGroup>, current: Signal<string> | Signal<string | null>) {
     super("cb-sidebar");
     for (const group of groups) {
       const section = new Widget("cb-sidebar-section");
@@ -1057,15 +1192,19 @@ export class Sidebar extends Widget {
       if (group.header != null) section.attr("header", group.header);
       for (const item of group.items) {
         const it = new Widget("cb-sidebar-item").attr("value", item.id);
+        if (item.disabled) it.attr("disabled", "");
         // Plain text content like the classic markup — a wrapping div changes
         // the item's line layout (caught by server's byte-diff). The count
         // variant needs the flex pair, so only that case wraps.
-        if (item.count == null) {
+        if (typeof item.label !== "string") {
+          it.child(item.label);
+        } else if (item.count == null) {
           it.text(item.label);
         } else {
           it.child(new Label().text(item.label));
           it.child(new Label().text(String(item.count)).opacity(0.55).tabularNums().size(11));
         }
+        if (item.trailing) it.child(item.trailing);
         section.child(it);
       }
       this.child(section);
@@ -1076,7 +1215,7 @@ export class Sidebar extends Widget {
     });
     this.own(
       effect(() => {
-        (this.el as HTMLElement & { value: string }).value = current.get();
+        (this.el as HTMLElement & { value: string | null }).value = current.get();
       }),
     );
   }

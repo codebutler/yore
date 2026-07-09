@@ -4,7 +4,7 @@
 (the `.cb-detail-split` CSS grid) and after (resizable `ListDetail`,
 `mode: "px"`, `fixedPane: "b"`, `min: 220`, `max: 320`, `defaultPx: 320`).
 **Area:** js/apps/internals/view-network.ts
-**Used in:** PR TBD (branch `wf-internals-listdetail`)
+**Used in:** PR #430 · epic #420 Wave 2a (ListDetail)
 **Captured:** 2026-07-09
 
 <table>

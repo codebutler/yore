@@ -5,7 +5,7 @@ state, before (fixed 224px collapsible `Box`) and after (resizable
 `SplitView` + `bindShowA`). The two renders are byte-identical — 0 differing
 pixels at pixelmatch threshold 0.
 **Area:** js/apps/viewer/
-**Used in:** wf-viewer-splitview · commit (see PR)
+**Used in:** PR #430 · epic #420 Wave 2a (SplitView)
 **Captured:** 2026-07-09
 
 <table>

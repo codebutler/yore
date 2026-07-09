@@ -4,7 +4,7 @@
 220px `Box` pair) and after (resizable `ListDetail`, `mode: "px"`,
 `defaultPx: 220`, `persistKey: "internals.registry.split"`).
 **Area:** js/apps/internals/view-registry.ts
-**Used in:** PR TBD (branch `wf-internals-listdetail`)
+**Used in:** PR #430 · epic #420 Wave 2a (ListDetail)
 **Captured:** 2026-07-09
 
 <table>

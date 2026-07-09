@@ -41,10 +41,11 @@ import { makeFreshChat } from "./storage.js";
 import { streamText, z } from "../../../vendor/web-llm/web-llm.mjs";
 import { TOOLS } from "./tools.js";
 import {
-  buildToolSystemPrompt,
-  familyOf,
+  buildReplyPrompt,
+  buildToolCallSchema,
+  buildToolDecisionPrompt,
+  formatToolResults,
   parseToolCalls,
-  toolResultMessages,
 } from "./tool-protocol.js";
 import * as llm from "./llm.js";
 import { createButlerVoice } from "./tts.js";
@@ -799,47 +800,53 @@ export function create() {
     }
   }
 
-  // The loop: generate → parse the model's native tool-call format →
-  // execute → feed results back in the trained format → repeat until the
-  // model answers in prose (or the step cap / abort hits). Non-streaming
-  // create() is fine here: Butler never paints deltas — the reply is
+  // Merge consecutive same-role turns into `into` — the engine's conversation
+  // builder is strict about ordering (a failed generation can leave two user
+  // turns back to back, and two-phase tool turns append results as a user
+  // turn after the user's question).
+  function appendMerged(into, role, content) {
+    const prev = into[into.length - 1];
+    if (prev && prev.role === role) prev.content += `\n\n${content}`;
+    else into.push({ role, content });
+  }
+
+  // The two-phase tool turn (see tool-protocol.js header):
+  //   1. DECISION — generate under a JSON-array schema (grammar-constrained
+  //      via WebLLM's Structured JSON Generation), so the output is valid by
+  //      construction; parseToolCalls is just JSON.parse. Execute, feed
+  //      results back, repeat until the model returns [] (or the cap/abort).
+  //   2. REPLY — one UNCONSTRAINED generation for the natural-language answer.
+  // Non-streaming create() is fine: Butler never paints deltas — the reply is
   // accumulated in full and then revealed by revealAndSpeak.
   async function runToolTurn(persona, history, signal) {
     const engine = llm.getRawEngine();
     if (!engine) throw new Error("model not loaded");
-    const family = familyOf(state.chat.model);
-    // Tool-mode-only behavioral nudge — kept out of buildSystemContent so
-    // plain chat never mentions tools it doesn't have (sub-3B models
-    // attend to whatever you mention).
-    persona += " After using a tool, tell the user what you did in plain words.";
+    const specs = toolSpecs();
+    const schema = buildToolCallSchema(specs);
     // Qwen3's thinking mode off, matching butlerProviderOptions.
     const extra = state.chat.model.startsWith("Qwen3")
       ? { extra_body: { enable_thinking: false } }
       : {};
-    // The engine's conversation builder is strict about ordering — merge
-    // any consecutive same-role turns (a failed generation can leave two
-    // user messages back to back in chat history).
-    const messages = [
-      { role: "system", content: buildToolSystemPrompt(family, persona, toolSpecs()) },
-    ];
-    for (const m of history) {
-      const prev = messages[messages.length - 1];
-      if (prev.role === m.role) prev.content += `\n\n${m.content}`;
-      else messages.push({ role: m.role, content: m.content });
-    }
-    let lastToolResult = /** @type {string|null} */ (null);
     const onAbort = () => engine.interruptGenerate?.();
     signal.addEventListener("abort", onAbort);
     try {
+      // ── Phase 1: decision loop (grammar-constrained JSON) ──────────────
+      const decision = [{ role: "system", content: buildToolDecisionPrompt(persona, specs) }];
+      for (const m of history) appendMerged(decision, m.role, m.content);
+      const allResults = [];
+      let lastToolResult = /** @type {string|null} */ (null);
       for (let step = 0; step < MAX_TOOL_STEPS; step++) {
         if (signal.aborted) break;
-        const res = await engine.chat.completions.create({ messages, ...extra });
-        let text = res?.choices?.[0]?.message?.content ?? "";
-        text = text.replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
-        console.log(`[butler] tool step ${step}:`, text);
-        const { calls, prose } = parseToolCalls(family, text);
-        if (!calls.length || signal.aborted) return { text: prose, lastToolResult };
-        messages.push({ role: "assistant", content: text });
+        const res = await engine.chat.completions.create({
+          messages: decision,
+          response_format: { type: "json_object", schema },
+          ...extra,
+        });
+        const text = (res?.choices?.[0]?.message?.content ?? "").trim();
+        console.log(`[butler] tool decision ${step}:`, text);
+        const calls = parseToolCalls(text);
+        if (!calls.length) break;
+        decision.push({ role: "assistant", content: text });
         const results = [];
         for (const call of calls) {
           const r = await execToolCall(call);
@@ -847,11 +854,22 @@ export function create() {
           results.push(r);
           lastToolResult = r.result;
         }
-        messages.push(...toolResultMessages(family, results));
+        allResults.push(...results);
+        appendMerged(decision, "user", formatToolResults(results));
       }
-      // Step cap hit with the model still calling tools — surface the last
-      // result via the fallback path rather than nothing.
-      return { text: "", lastToolResult };
+      if (signal.aborted) return { text: "", lastToolResult };
+
+      // ── Phase 2: natural-language reply (unconstrained) ───────────────
+      const usedTools = allResults.length > 0;
+      const reply = [{ role: "system", content: buildReplyPrompt(persona, usedTools) }];
+      for (const m of history) appendMerged(reply, m.role, m.content);
+      if (usedTools) {
+        appendMerged(reply, "user", `[Tool results]\n${formatToolResults(allResults)}`);
+      }
+      const res = await engine.chat.completions.create({ messages: reply, ...extra });
+      let text = res?.choices?.[0]?.message?.content ?? "";
+      text = text.replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
+      return { text, lastToolResult };
     } finally {
       signal.removeEventListener("abort", onAbort);
     }
@@ -883,11 +901,11 @@ export function create() {
       console.log("[butler] → messages:", messagesForModel);
       const toolsEnabled = !!state.chat.tools;
       if (toolsEnabled) {
-        // Native tool loop — drives WebLLM's OpenAI-style API directly,
-        // speaking the model family's TRAINED tool format (tool-protocol.js)
-        // instead of the AI-SDK provider's text-fence protocol, which
-        // injected a competing persona + fence examples that small models
-        // parroted and role-played against. See tool-protocol.js header.
+        // Grammar-constrained two-phase tool turn (tool-protocol.js): a
+        // JSON-schema-constrained decision loop, then an unconstrained prose
+        // reply. Replaces the AI-SDK provider's text-fence tool protocol,
+        // which injected a competing persona + fence examples that small
+        // models parroted and role-played against. See tool-protocol.js.
         const turn = await runToolTurn(systemForModel, messagesForModel, state.abort.signal);
         acc = turn.text;
         lastToolResult = turn.lastToolResult;
@@ -911,15 +929,10 @@ export function create() {
       // raw output — different inference stacks handle them
       // differently; WebLLM passes them through verbatim.
       acc = acc.replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
-      // Small tool-calling models (esp. Llama 3.2 3B) often echo the
-      // tool-result envelope back as a ```tool_result / ```tool_call
-      // fence instead of speaking. Strip those (closed or dangling); if
-      // nothing conversational is left, fall back to the tool's own
-      // result string so the user sees a real confirmation, not JSON.
-      acc = acc
-        .replace(/```tool[\w-]*\s*[\s\S]*?```/g, "")
-        .replace(/```tool[\w-]*[\s\S]*$/g, "")
-        .trim();
+      // The tool reply phase is an unconstrained prose generation, so it no
+      // longer emits tool-fence envelopes — the old ```tool_result strip is
+      // gone. Keep a minimal safety net: if the reply came back empty but a
+      // tool ran, surface the last tool result as the confirmation.
       if (!acc && lastToolResult) {
         acc = /^\s*[[{]/.test(lastToolResult) ? "Done." : lastToolResult.trim();
       }
@@ -955,10 +968,10 @@ export function create() {
   // out of the 2000s-era PC framing. Built fresh per request so the
   // date stays accurate even on long-running sessions.
   //
-  // Tool instructions are NOT here: when tools are on, runToolTurn wraps
-  // this persona with the model family's own trained tool section (see
-  // tool-protocol.js). (The AI SDK provider's tool path was abandoned —
-  // it injected a generic fence protocol no small model was trained on.)
+  // Tool instructions are NOT here: when tools are on, runToolTurn's decision
+  // phase wraps this persona with the tool catalog + a JSON-array instruction
+  // (grammar-constrained), and the reply phase uses it plain (see
+  // tool-protocol.js). Plain chat never mentions tools it doesn't have.
   function buildSystemContent() {
     const date = now().toLocaleDateString(undefined, {
       weekday: "long",

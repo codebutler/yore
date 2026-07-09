@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
-  buildToolSystemPrompt,
-  familyOf,
+  buildReplyPrompt,
+  buildToolCallSchema,
+  buildToolDecisionPrompt,
+  formatToolResults,
   parseToolCalls,
-  toolResultMessages,
 } from "./tool-protocol.js";
 
 const SPECS = [
@@ -23,183 +24,95 @@ const SPECS = [
   },
 ];
 
-describe("familyOf", () => {
-  test("maps Butler's picker models", () => {
-    expect(familyOf("Llama-3.2-3B-Instruct-q4f16_1-MLC")).toBe("llama");
-    expect(familyOf("Llama-3.2-1B-Instruct-q4f16_1-MLC")).toBe("llama");
-    expect(familyOf("Qwen2.5-3B-Instruct-q4f16_1-MLC")).toBe("hermes");
-    expect(familyOf("Qwen3-0.6B-q4f16_1-MLC")).toBe("hermes");
-    expect(familyOf("Hermes-3-Llama-3.2-3B-q4f16_1-MLC")).toBe("hermes");
+describe("buildToolCallSchema", () => {
+  test("array of {name(enum), arguments(object)} — the grammar seam", () => {
+    const s = buildToolCallSchema(SPECS);
+    expect(s.type).toBe("array");
+    expect(s.items.type).toBe("object");
+    expect(s.items.required).toEqual(["name", "arguments"]);
+    // name is locked to the real tool set so the model can't invent one.
+    expect(s.items.properties.name.enum).toEqual(["open_app", "get_time"]);
+    expect(s.items.properties.arguments.type).toBe("object");
   });
 
-  test("unknown models default to hermes (the common convention)", () => {
-    expect(familyOf("SomeFuture-2B-MLC")).toBe("hermes");
+  test("is JSON-serializable (it's handed to XGrammar as a schema)", () => {
+    expect(() => JSON.stringify(buildToolCallSchema(SPECS))).not.toThrow();
   });
 });
 
-describe("buildToolSystemPrompt", () => {
-  test("hermes: persona first, then the Qwen-template tools section", () => {
-    const p = buildToolSystemPrompt("hermes", "You are B.U.T.L.E.R.", SPECS);
+describe("buildToolDecisionPrompt", () => {
+  test("persona first, then the tool catalog + JSON-array instruction", () => {
+    const p = buildToolDecisionPrompt("You are B.U.T.L.E.R.", SPECS);
     expect(p.startsWith("You are B.U.T.L.E.R.")).toBe(true);
-    expect(p).toContain("<tools>");
-    expect(p).toContain('"type":"function"');
-    expect(p).toContain('"name":"open_app"');
-    expect(p).toContain("<tool_call>");
-    // No competing persona from the old provider protocol.
-    expect(p).not.toContain("helpful AI assistant");
-    expect(p).not.toContain("```tool");
-  });
-
-  test("llama: persona first, then Meta's format instruction + function JSON", () => {
-    const p = buildToolSystemPrompt("llama", "You are B.U.T.L.E.R.", SPECS);
-    expect(p.startsWith("You are B.U.T.L.E.R.")).toBe(true);
-    expect(p).toContain('{"name": function name, "parameters":');
-    expect(p).toContain('"name":"open_app"');
-    expect(p).not.toContain("<tools>");
+    expect(p).toContain("open_app: Launch a pc app by id.");
+    expect(p).toContain("get_time: Current time.");
+    expect(p).toContain("JSON");
+    expect(p).toContain("[]");
+    // No per-family output syntax — the grammar enforces the shape.
+    expect(p).not.toContain("<tool_call>");
     expect(p).not.toContain("```tool");
   });
 });
 
-describe("parseToolCalls — hermes", () => {
-  test("single call, no prose", () => {
-    const { calls, prose } = parseToolCalls(
-      "hermes",
-      '<tool_call>\n{"name": "open_app", "arguments": {"app": "calc"}}\n</tool_call>',
-    );
-    expect(calls).toEqual([{ name: "open_app", arguments: { app: "calc" } }]);
-    expect(prose).toBe("");
+describe("buildReplyPrompt", () => {
+  test("no tools used → plain persona (identical to tools-off chat)", () => {
+    expect(buildReplyPrompt("You are B.", false)).toBe("You are B.");
   });
 
-  test("prose around the call is kept as prose", () => {
-    const { calls, prose } = parseToolCalls(
-      "hermes",
-      'Sure, opening it!\n<tool_call>{"name":"open_app","arguments":{"app":"calc"}}</tool_call>',
-    );
-    expect(calls.length).toBe(1);
-    expect(prose).toBe("Sure, opening it!");
-  });
-
-  test("multiple calls", () => {
-    const { calls } = parseToolCalls(
-      "hermes",
-      '<tool_call>{"name":"get_time","arguments":{}}</tool_call>\n' +
-        '<tool_call>{"name":"open_app","arguments":{"app":"calc"}}</tool_call>',
-    );
-    expect(calls.map((c) => c.name)).toEqual(["get_time", "open_app"]);
-  });
-
-  test("dangling open tag from truncated generation still parses", () => {
-    const { calls, prose } = parseToolCalls(
-      "hermes",
-      'On it.\n<tool_call>\n{"name": "open_app", "arguments": {"app": "calc"}}',
-    );
-    expect(calls).toEqual([{ name: "open_app", arguments: { app: "calc" } }]);
-    expect(prose).toBe("On it.");
-  });
-
-  test("unparseable block is stripped, not shown to the user", () => {
-    const { calls, prose } = parseToolCalls("hermes", "Hi!\n<tool_call>not json</tool_call>");
-    expect(calls).toEqual([]);
-    expect(prose).toBe("Hi!");
-  });
-
-  test("stringified arguments are unpacked", () => {
-    const { calls } = parseToolCalls(
-      "hermes",
-      '<tool_call>{"name":"open_app","arguments":"{\\"app\\":\\"calc\\"}"}</tool_call>',
-    );
-    expect(calls[0].arguments).toEqual({ app: "calc" });
-  });
-
-  test("plain reply passes through untouched", () => {
-    const { calls, prose } = parseToolCalls("hermes", "The capital of France is Paris.");
-    expect(calls).toEqual([]);
-    expect(prose).toBe("The capital of France is Paris.");
+  test("tools used → persona + speak-plainly nudge, no JSON", () => {
+    const p = buildReplyPrompt("You are B.", true);
+    expect(p.startsWith("You are B.")).toBe(true);
+    expect(p).toContain("plain words");
+    expect(p).toContain("Do not output JSON");
   });
 });
 
-describe("parseToolCalls — llama", () => {
-  test("whole-message JSON call (Meta's instructed shape)", () => {
-    const { calls, prose } = parseToolCalls(
-      "llama",
-      '{"name": "open_app", "parameters": {"app": "calc"}}',
+describe("parseToolCalls", () => {
+  test("grammar-constrained array parses straight through", () => {
+    const calls = parseToolCalls(
+      '[{"name":"get_time","arguments":{}},{"name":"open_app","arguments":{"app":"calc"}}]',
     );
-    expect(calls).toEqual([{ name: "open_app", arguments: { app: "calc" } }]);
-    expect(prose).toBe("");
+    expect(calls).toEqual([
+      { name: "get_time", arguments: {} },
+      { name: "open_app", arguments: { app: "calc" } },
+    ]);
   });
 
-  test("accepts arguments key too", () => {
-    const { calls } = parseToolCalls("llama", '{"name": "get_time", "arguments": {}}');
-    expect(calls).toEqual([{ name: "get_time", arguments: {} }]);
+  test("empty array (the model's 'no tool needed' answer)", () => {
+    expect(parseToolCalls("[]")).toEqual([]);
   });
 
-  test("markdown-fenced call is unwrapped", () => {
-    const { calls } = parseToolCalls(
-      "llama",
-      '```json\n{"name": "open_app", "parameters": {"app": "calc"}}\n```',
-    );
-    expect(calls.length).toBe(1);
+  test("single call", () => {
+    expect(parseToolCalls('[{"name":"open_app","arguments":{"app":"calc"}}]')).toEqual([
+      { name: "open_app", arguments: { app: "calc" } },
+    ]);
   });
 
-  test("array of calls", () => {
-    const { calls } = parseToolCalls(
-      "llama",
-      '[{"name":"get_time","parameters":{}},{"name":"open_app","parameters":{"app":"calc"}}]',
-    );
-    expect(calls.map((c) => c.name)).toEqual(["get_time", "open_app"]);
+  test("non-object arguments are coerced to {}", () => {
+    expect(parseToolCalls('[{"name":"get_time","arguments":null}]')).toEqual([
+      { name: "get_time", arguments: {} },
+    ]);
   });
 
-  test("prose with an embedded call splits both out", () => {
-    const { calls, prose } = parseToolCalls(
-      "llama",
-      'Let me open that for you. {"name": "open_app", "parameters": {"app": "calc"}}',
-    );
-    expect(calls.length).toBe(1);
-    expect(prose).toBe("Let me open that for you.");
+  test("items without a name are dropped", () => {
+    expect(parseToolCalls('[{"arguments":{}},{"name":"get_time","arguments":{}}]')).toEqual([
+      { name: "get_time", arguments: {} },
+    ]);
   });
 
-  test("plain prose is not mistaken for a call", () => {
-    const { calls, prose } = parseToolCalls("llama", "I can open apps for you — just ask!");
-    expect(calls).toEqual([]);
-    expect(prose).toBe("I can open apps for you — just ask!");
-  });
-
-  test("JSON that is not a tool call stays prose", () => {
-    const text = 'Here is some data: {"foo": 1}';
-    const { calls, prose } = parseToolCalls("llama", text);
-    expect(calls).toEqual([]);
-    expect(prose).toBe(text);
+  test("non-array / unparseable → no calls (schema precludes this at runtime)", () => {
+    expect(parseToolCalls("not json")).toEqual([]);
+    expect(parseToolCalls('{"name":"open_app"}')).toEqual([]);
   });
 });
 
-describe("toolResultMessages", () => {
-  test("hermes: one user turn with <tool_response> blocks", () => {
-    const msgs = toolResultMessages("hermes", [
+describe("formatToolResults", () => {
+  test("plain 'Result of <name>: <result>' lines, role-agnostic", () => {
+    const block = formatToolResults([
       { name: "open_app", result: "Opened calc." },
       { name: "get_time", result: "Tue Jul 08 2003" },
     ]);
-    expect(msgs.length).toBe(1);
-    expect(msgs[0].role).toBe("user");
-    expect(msgs[0].content).toBe(
-      "<tool_response>\nOpened calc.\n</tool_response>\n<tool_response>\nTue Jul 08 2003\n</tool_response>",
-    );
-  });
-
-  test("llama: single result → one tool turn with the bare result", () => {
-    const msgs = toolResultMessages("llama", [{ name: "open_app", result: "Opened calc." }]);
-    expect(msgs).toEqual([{ role: "tool", content: "Opened calc." }]);
-  });
-
-  test("llama: multiple results collapse into ONE tool turn (never consecutive tool messages)", () => {
-    const msgs = toolResultMessages("llama", [
-      { name: "get_time", result: "Tue Jul 08 2003" },
-      { name: "open_app", result: "Opened calc." },
-    ]);
-    expect(msgs.length).toBe(1);
-    expect(msgs[0].role).toBe("tool");
-    expect(JSON.parse(msgs[0].content)).toEqual([
-      { name: "get_time", result: "Tue Jul 08 2003" },
-      { name: "open_app", result: "Opened calc." },
-    ]);
+    expect(block).toBe("Result of open_app: Opened calc.\nResult of get_time: Tue Jul 08 2003");
+    expect(block).not.toContain("<tool_response>");
   });
 });

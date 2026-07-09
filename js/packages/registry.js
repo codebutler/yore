@@ -241,6 +241,24 @@ const PACKAGES = {
     version: 1,
     manifest: () => import("./manifests/butler-qwen2.5-3b.js"),
   },
+  "butler-qwen3.5-4b": {
+    pkgId: "butler-qwen3.5-4b",
+    title: "Butler Model — Qwen 3.5 4B",
+    kind: "files",
+    icon: "px-robot",
+    bytes: 2397230323,
+    version: 1,
+    manifest: () => import("./manifests/butler-qwen3.5-4b.js"),
+  },
+  "butler-qwen3.5-9b": {
+    pkgId: "butler-qwen3.5-9b",
+    title: "Butler Model — Qwen 3.5 9B",
+    kind: "files",
+    icon: "px-robot",
+    bytes: 5068202910,
+    version: 1,
+    manifest: () => import("./manifests/butler-qwen3.5-9b.js"),
+  },
 };
 
 /** @param {string} pkgId */

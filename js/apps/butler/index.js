@@ -791,6 +791,31 @@ export function create() {
     });
   }
 
+  // Compact "appId: verb(args), …" catalog of every app's real scriptable
+  // surface, inlined into the decision prompt so the model uses real verbs
+  // (calc: press/display/clear) instead of inventing them and never has to
+  // spend a discovery step calling list_app_dictionary. Same data that tool
+  // returns, placed where a weak model can't skip it.
+  async function appVerbCatalog() {
+    try {
+      const { APPS } = await import("../../app-registry.js");
+      const { listDictionaries } = await import("../../scripting/dictionary.js");
+      return listDictionaries(APPS)
+        .filter((d) => Object.keys(d.verbs).length)
+        .map((d) => {
+          const verbs = Object.entries(d.verbs).map(([n, decl]) => {
+            const args = Object.keys(/** @type {any} */ (decl).args || {});
+            return args.length ? `${n}(${args.join(",")})` : n;
+          });
+          return `${d.appId}: ${verbs.join(", ")}`;
+        })
+        .join("\n");
+    } catch (e) {
+      console.warn("[butler] verb catalog failed", e);
+      return "";
+    }
+  }
+
   // Execute one parsed tool call, zod-validating args first. Never throws —
   // errors come back as result strings so the model can react in-context.
   async function execToolCall(/** @type {{name: string, arguments: object}} */ call) {
@@ -842,7 +867,8 @@ export function create() {
     signal.addEventListener("abort", onAbort);
     try {
       // ── Phase 1: decision loop (grammar-constrained JSON) ──────────────
-      const decision = [{ role: "system", content: buildToolDecisionPrompt(specs) }];
+      const appVerbs = await appVerbCatalog();
+      const decision = [{ role: "system", content: buildToolDecisionPrompt(specs, appVerbs) }];
       for (const m of history) appendMerged(decision, m.role, m.content);
       const allResults = [];
       let lastToolResult = /** @type {string|null} */ (null);

@@ -85,13 +85,25 @@ function withNoExtraProps(params) {
  * action instead) — a couple of concrete request→array pairs move the call
  * rate far more than any wording. The examples are built from the real tool
  * set so they stay valid if tools change.
+ *
+ * `appVerbs` (optional) is a pre-formatted "appId: verb(args), …" catalog of
+ * every app's real scriptable surface. Inlining it means the model never has
+ * to CALL list_app_dictionary to discover verbs (a discovery step small models
+ * skip) and can't hallucinate verbs like calc's non-existent "add"/"number" —
+ * the real verbs (press/display/clear) are right there.
  * @param {ToolSpec[]} specs
+ * @param {string} [appVerbs]
  */
-export function buildToolDecisionPrompt(specs) {
+export function buildToolDecisionPrompt(specs, appVerbs = "") {
   const names = new Set(specs.map((s) => s.name));
   const catalog = specs
     .map((s) => `- ${s.name}: ${s.description}\n  parameters: ${JSON.stringify(s.parameters)}`)
     .join("\n");
+  const verbSection = appVerbs
+    ? `\n\nApp verbs for tell_app — use ONLY these exact verb names, never invent ` +
+      `one; every app also supports the Standard Suite (launch, activate, quit, ` +
+      `show, hide, windows):\n${appVerbs}\n`
+    : "";
   const examples = [];
   if (names.has("open_app")) {
     examples.push(`User: open the calculator\n[{"name":"open_app","arguments":{"app":"calc"}}]`);
@@ -112,7 +124,8 @@ export function buildToolDecisionPrompt(specs) {
     `results already answer the request.\n\n` +
     `Call each tool at most once per request. open_app already opens AND ` +
     `focuses the app — never follow it with show, activate, or launch. As soon ` +
-    `as the request is done, respond with [].\n\nExamples:\n${examples.join("\n")}`
+    `as the request is done, respond with [].` +
+    `${verbSection}\n\nExamples:\n${examples.join("\n")}`
   );
 }
 

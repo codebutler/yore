@@ -42,6 +42,8 @@ const MODELS = [
   { pkgId: "butler-llama-3.2-1b", modelId: "Llama-3.2-1B-Instruct-q4f16_1-MLC" },
   { pkgId: "butler-llama-3.2-3b", modelId: "Llama-3.2-3B-Instruct-q4f16_1-MLC" },
   { pkgId: "butler-qwen2.5-3b", modelId: "Qwen2.5-3B-Instruct-q4f16_1-MLC" },
+  { pkgId: "butler-qwen3.5-4b", modelId: "Qwen3.5-4B-q4f16_1-MLC" },
+  { pkgId: "butler-qwen3.5-9b", modelId: "Qwen3.5-9B-q4f16_1-MLC" },
 ];
 
 // Repo housekeeping files WebLLM never requests.

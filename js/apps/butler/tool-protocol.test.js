@@ -68,6 +68,15 @@ describe("buildToolDecisionPrompt", () => {
     // The chat persona must NOT leak into the router — that biases small
     // models toward chatting instead of calling tools.
     expect(p).not.toContain("friendly chatbot");
+  });
+
+  test("inlines the app verb catalog so tell_app verbs can't be invented", () => {
+    const p = buildToolDecisionPrompt(SPECS, "calc: press(key), display, clear");
+    expect(p).toContain("App verbs for tell_app");
+    expect(p).toContain("calc: press(key), display, clear");
+    expect(p).toContain("Standard Suite");
+    // Omitted cleanly when no catalog is supplied.
+    expect(buildToolDecisionPrompt(SPECS)).not.toContain("App verbs for tell_app");
     // No per-family output syntax — the grammar enforces the shape.
     expect(p).not.toContain("<tool_call>");
     expect(p).not.toContain("```tool");

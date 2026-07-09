@@ -65,7 +65,16 @@ js/apps/<name>/
 Apps must not touch `document`, `HTMLElement`, or a widget's `.el` (typed as
 HTMLElement — using it fails the gate). What you use instead:
 
-- **Body content** → widgets. Generic inline text/containers: `new Widget("span")`.
+- **Body content** → NAMED widgets only. App code never passes a tag name —
+  `new Widget("span")` / `new Widget("cb-sidebar-item")` are banned in
+  `js/apps/**/*.ts` (the toolkit-purity gate, `scripts/check-toolkit-purity.mjs`,
+  wired into `bun run typecheck`). Generic containers are `Box` (div) and
+  `Span` (inline); text semantics are `Para`, `Heading(level)`, `Bold`,
+  `InlineCode`, `CodeBlock`, `Article`; forms are `Form`/`Fieldset`/`Legend`/
+  `FieldLabel`; tabular markup is the `Table` family (Table/TableHead/
+  TableBody/TableRow/TableHeaderCell/TableCell — `each()` takes a `TableBody`
+  as its reactive host). If the element you need has no named widget, ADD ONE
+  to the toolkit — never work around the gate.
 - **Window title / keys / focus-raise** → `WindowChrome` (`cx.chrome`):
   `setTitle`, `onKey` (KeyInfo carries `shift` + `inText` — the host computes
   "is a text input focused" so apps never read activeElement), `activate()`.
@@ -140,8 +149,11 @@ view.ts are the counter-examples being unwound.)
   the inherited `.hostEl()` escape hatch; weave/help/surf's preview,
   article, and page frames), `Segmented` (filter tabs on a Signal),
   `StatusBar` (the cb-statusbar recipe), `EmptyState` (overlay placeholder),
-  `Sidebar` (cb-sidebar on a Signal), `Slider`, `Progress` (+ `.chunky()`),
-  `Select`, `TextArea`, `Link`, `Img`, `Icon`, `Input`,
+  `Sidebar` (cb-sidebar on a Signal; item spec takes a Widget label,
+  `trailing` for a Badge, `disabled` placeholder rows, nullable value
+  signal — beacon/surf/omnia's rails), `Slider`, `Progress` (+ `.chunky()`),
+  `Select`, `TextArea`, `Link`, `Img`, `Icon`, `Input`, the semantic
+  primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
   `each`/`bindWidget`/`virtualList`/`viewportHydrator`, `Canvas`, `Badge`

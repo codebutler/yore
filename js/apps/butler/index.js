@@ -822,7 +822,11 @@ export function create() {
     const engine = llm.getRawEngine();
     if (!engine) throw new Error("model not loaded");
     const specs = toolSpecs();
-    const schema = buildToolCallSchema(specs);
+    // WebLLM's grammar compiler (compileJSONSchema) takes the schema as a
+    // JSON *string*, not an object (its native path stores the schema as a
+    // string too) — passing an object throws "Cannot pass non-string to
+    // std::string".
+    const schema = JSON.stringify(buildToolCallSchema(specs));
     // Qwen3's thinking mode off, matching butlerProviderOptions.
     const extra = state.chat.model.startsWith("Qwen3")
       ? { extra_body: { enable_thinking: false } }
@@ -888,9 +892,19 @@ export function create() {
 
     let acc = "";
     let lastError = null;
-    // Fallback confirmation when a small model echoes the tool result
-    // instead of speaking (see the tool-fence strip below).
+    // Fallback confirmation when the reply phase comes back empty but a tool
+    // ran (see below).
     let lastToolResult = /** @type {string|null} */ (null);
+    // WebLLM's inference worker can throw on an internal promise we don't hold
+    // (e.g. a grammar-compile error), which escapes as an unhandledrejection
+    // instead of rejecting the create() we await — the turn would otherwise
+    // hang with the error only in the console. Race the work against this
+    // guard so any escaped engine failure surfaces in the Butler window.
+    let onRejection = /** @type {((e: any) => void) | null} */ (null);
+    const engineFailed = new Promise((_, reject) => {
+      onRejection = (ev) => reject(ev?.reason ?? new Error("inference engine error"));
+      globalThis.addEventListener?.("unhandledrejection", onRejection);
+    });
     try {
       const messagesForModel = state.chat.messages.map((m) => ({
         role: m.role,
@@ -900,20 +914,21 @@ export function create() {
       console.log("[butler] → system:", systemForModel);
       console.log("[butler] → messages:", messagesForModel);
       const toolsEnabled = !!state.chat.tools;
-      if (toolsEnabled) {
-        // Grammar-constrained two-phase tool turn (tool-protocol.js): a
-        // JSON-schema-constrained decision loop, then an unconstrained prose
-        // reply. Replaces the AI-SDK provider's text-fence tool protocol,
-        // which injected a competing persona + fence examples that small
-        // models parroted and role-played against. See tool-protocol.js.
-        const turn = await runToolTurn(systemForModel, messagesForModel, state.abort.signal);
-        acc = turn.text;
-        lastToolResult = turn.lastToolResult;
-      } else {
+      const generate = async () => {
+        if (toolsEnabled) {
+          // Grammar-constrained two-phase tool turn (tool-protocol.js): a
+          // JSON-schema-constrained decision loop, then an unconstrained
+          // prose reply. Replaces the AI-SDK provider's text-fence tool
+          // protocol, which injected a competing persona + fence examples
+          // small models parroted and role-played against.
+          const turn = await runToolTurn(systemForModel, messagesForModel, state.abort.signal);
+          lastToolResult = turn.lastToolResult;
+          return turn.text;
+        }
         // Plain streaming chat — no tools. Without tools the AI SDK's
-        // per-chunk processToolCallStream / detectStreamingFence
-        // overhead is skipped, so the for-await on textStream doesn't
-        // hammer the main thread the way it did when tools were live.
+        // per-chunk processToolCallStream / detectStreamingFence overhead is
+        // skipped, so the for-await on textStream doesn't hammer the main
+        // thread the way it did when tools were live.
         const result = /** @type {any} */ (streamText)({
           model: llm.getModel(),
           system: systemForModel,
@@ -921,8 +936,11 @@ export function create() {
           abortSignal: state.abort.signal,
           providerOptions: butlerProviderOptions(),
         });
-        for await (const delta of result.textStream) acc += delta;
-      }
+        let out = "";
+        for await (const delta of result.textStream) out += delta;
+        return out;
+      };
+      acc = await Promise.race([generate(), engineFailed]);
       console.log("[butler] ← raw:", acc);
       // Strip Qwen3's <think>…</think> blocks. With enable_thinking
       // disabled they come through empty, but they're still in the
@@ -939,6 +957,8 @@ export function create() {
     } catch (e) {
       console.error("[butler] stream failed", e);
       lastError = e;
+    } finally {
+      if (onRejection) globalThis.removeEventListener?.("unhandledrejection", onRejection);
     }
 
     if (state) {

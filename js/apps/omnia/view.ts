@@ -21,7 +21,12 @@ import {
   Input,
   StatusBar,
   Toolbar,
-  Widget,
+  ToolButton,
+  GhostButton,
+  Article,
+  EmptyState,
+  Sidebar,
+  type SidebarGroup,
   signal,
   computed,
   bindWidget,
@@ -355,8 +360,13 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   });
 
   // ── Nav buttons ─────────────────────────────────────────────────────
+  // ToolButton self-classes `.cb-toolbar-btn` (the same shared face plain
+  // `cb-toolbar > button` children get). `.omnia-navbtn:disabled`'s
+  // not-allowed cursor targets a REAL `:disabled` pseudo-class, which never
+  // matches a custom element — a bindStyle reproduces it explicitly instead
+  // (empty string clears the inline override, restoring the CSS pointer).
   const navBtn = (icon: string, tip: string) =>
-    new Widget("button")
+    new ToolButton()
       .cls("omnia-navbtn")
       .minW(28)
       .h(24)
@@ -369,11 +379,19 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
       "disabled",
       computed(() => (canBack.get() ? null : "")),
     )
+    .bindStyle(
+      "cursor",
+      computed(() => (canBack.get() ? "" : "var(--cursor-not-allowed)")),
+    )
     .onClick(() => void go(-1));
   const fwdBtn = navBtn("chevron-right", "Forward (Alt+→)")
     .bindAttr(
       "disabled",
       computed(() => (canForward.get() ? null : "")),
+    )
+    .bindStyle(
+      "cursor",
+      computed(() => (canForward.get() ? "" : "var(--cursor-not-allowed)")),
     )
     .onClick(() => void go(1));
   const homeBtn = navBtn("home", "Home (Alt+Home)").onClick(() => goHome());
@@ -392,24 +410,20 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   const sidebar = bindWidget(() => {
     const mode = modeSig.get();
     const ak = activeKeySig.get();
-    const sb = new Widget("cb-sidebar").wFull().h("100%").scrollY().borderRight(fg(0.15));
-    sb.on("sidebar-change", (e) => {
-      const value = (e as CustomEvent<{ value: string }>).detail?.value;
-      if (value) void selectSection(value);
-    });
-    const top = new Widget("cb-sidebar-section");
-    const home = new Widget("cb-sidebar-item").attr("value", "home").text("Home");
-    if (mode === "home") home.attr("active", "");
-    top.child(home);
-    sb.child(top);
-    const lib = new Widget("cb-sidebar-section").attr("header", "Library");
-    for (const s of SECTIONS) {
-      const item = new Widget("cb-sidebar-item").attr("value", s.key).text(s.label);
-      if (mode === "section" && s.key === ak) item.attr("active", "");
-      lib.child(item);
-    }
-    sb.child(lib);
-    return sb;
+    const groups: SidebarGroup[] = [
+      { items: [{ id: "home", label: "Home" }] },
+      { header: "Library", items: SECTIONS.map((s) => ({ id: s.key, label: s.label })) },
+    ];
+    // Throwaway signal — just seeds the initial [active] highlight; the real
+    // pick logic runs off `onChange` (fires on every click, even a re-click,
+    // matching the classic's unconditional sidebar-change → selectSection,
+    // which resets the list/search back to defaults even on a re-click).
+    const railValue = signal(mode === "home" ? "home" : ak);
+    return new Sidebar(groups, railValue, { onChange: (v) => void selectSection(v) })
+      .wFull()
+      .h("100%")
+      .scrollY()
+      .borderRight(fg(0.15));
   }).minH(0);
 
   // ── List column: scope toggle, A–Z strip, virtual list ──────────────
@@ -421,8 +435,11 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // immediately but the buttons keep their old face until the next render.
   const scopeSel = signal<"titles" | "fulltext">("titles");
   const scopeBtn = (label: string, key: "titles" | "fulltext", last: boolean) => {
-    const b = new Widget("button")
-      .text(label)
+    // GhostButton (minW reset to 0) — every property the classic bare
+    // <button> painted with is set explicitly below, overriding the
+    // component's own defaults; base.css's element-selector `button{}`
+    // rule (font-family/letter-spacing) still applies underneath.
+    const b = new GhostButton(label)
       .grow()
       .padY(2)
       .padX(0)
@@ -484,8 +501,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     .borderBottom(fg(0.15));
   for (const L of LETTERS) {
     letters.child(
-      new Widget("button")
-        .text(L)
+      new GhostButton(L)
         .growAuto()
         .minW(18)
         .padY(1)
@@ -510,7 +526,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   }
 
   const vlist = virtualList(items, { estimateSize: 26 }, (entry) =>
-    new Widget("div")
+    new Box()
       .text(entry.label)
       .h(26)
       .boxBorder()
@@ -549,8 +565,12 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     .child(vlist);
 
   // ── Reader pane ─────────────────────────────────────────────────────
-  const empty = new Widget("cb-empty").text("Select an entry to read.");
-  const article = new Widget("article").cls("omnia-article").attr("hidden", "");
+  // osStyle() (no overlay) matches the real OS <cb-empty>'s plain/inline look
+  // pixel-for-pixel AND — unlike the default EmptyState recipe, which sets an
+  // inline flex display — leaves `display` alone, so reader-host.js's plain
+  // `empty.hidden = …` toggle (no signal involved) keeps working.
+  const empty = new EmptyState().osStyle().text("Select an entry to read.");
+  const article = new Article().cls("omnia-article").attr("hidden", "");
   const reader = new Box().relative().scrollY().padY(18).padX(24).child(empty).child(article);
 
   const main = new Box()

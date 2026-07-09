@@ -32,7 +32,11 @@ import {
   Toolbar,
   ToolButton,
   ContentFrame,
-  Widget,
+  Span,
+  Form,
+  Sidebar,
+  type SidebarGroup,
+  type SidebarItemSpec,
   signal,
   computed,
   effect,
@@ -189,52 +193,44 @@ function surfView(cx: ViewCx): {
 
   // ── Sidebar (server discovery) ──────────────────────────────────────
 
-  function makeItem(value: string, label: string, active: string | null): Widget {
-    const item = new Widget("cb-sidebar-item")
-      .attr("value", value)
+  function makeItem(value: string, label: string): SidebarItemSpec {
+    return {
+      id: value,
+      label: new Span(label).ellipsis().maxW("100%"),
       // Server rows stack name-over-host (classic flex-direction override on
       // the light-DOM host element).
-      .flexCol()
-      .items("start")
-      .gap(0);
-    if (value === active) item.attr("active", "");
-    item.child(new Widget("span").ellipsis().maxW("100%").text(label));
-    return item;
+      style: (w) => void w.flexCol().items("start").gap(0),
+    };
   }
 
   // Rebuilds on server changes only; the current selection is applied
   // imperatively at navigation time (setSidebarValue), matching the classic
-  // renderSidebar / sidebar.value split.
+  // renderSidebar / sidebar.value split — the `current` signal below only
+  // seeds the initial [active] highlight.
   const rail = bindWidget(() => {
     serversTick.get();
-    const sb = new Widget("cb-sidebar").wFull().h("100%");
-    sb.on("sidebar-change", (e) => {
-      const value = (e as CustomEvent<{ value: string }>).detail?.value;
-      if (value) void navigate("surf://" + value + "/");
-    });
 
     const all = servers();
     const me = all.find((s) => s.isSelf);
     const peers = all.filter((s) => !s.isSelf).sort((a, b) => a.hostname.localeCompare(b.hostname));
 
-    if (me) {
-      sb.child(
-        new Widget("cb-sidebar-section")
-          .attr("header", "My Site")
-          .child(makeItem(me.pubkey, me.hostname, activeValue)),
-      );
-    }
+    const groups: SidebarGroup[] = [];
+    if (me) groups.push({ header: "My Site", items: [makeItem(me.pubkey, me.hostname)] });
+    groups.push({
+      header: "Servers",
+      items: peers.map((s) => makeItem(s.pubkey, s.hostname)),
+      extra:
+        peers.length === 0
+          ? new Box().padY(4).padX(12).size(12).italic().color(fg(0.5)).text("No servers found.")
+          : undefined,
+    });
 
-    const sec = new Widget("cb-sidebar-section").attr("header", "Servers");
-    if (peers.length === 0) {
-      sec.child(
-        new Box().padY(4).padX(12).size(12).italic().color(fg(0.5)).text("No servers found."),
-      );
-    } else {
-      for (const s of peers) sec.child(makeItem(s.pubkey, s.hostname, activeValue));
-    }
-    sb.child(sec);
-
+    const railValue = signal(activeValue);
+    const sb = new Sidebar(groups, railValue, {
+      onChange: (value) => void navigate("surf://" + value + "/"),
+    })
+      .wFull()
+      .h("100%");
     sb.hostEl((el) => {
       railEl = el;
     });
@@ -584,7 +580,7 @@ function surfView(cx: ViewCx): {
     .attr("act", "go")
     .onClick(() => submit());
 
-  const urlForm = new Widget("form")
+  const urlForm = new Form()
     .grow()
     .flexRow()
     .items("stretch")

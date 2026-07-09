@@ -279,6 +279,15 @@ export class Widget {
     this.flush();
     return this;
   }
+  /** Remove a property a constructor/earlier call set — the rare case where a
+   *  later recipe (EmptyState's non-overlay `osStyle`) must NOT carry an
+   *  inline value at all, not even a "reset" one (an inline `display`, of
+   *  any value, permanently beats a plain `hidden` attribute toggle). */
+  protected unset(prop: string): this {
+    delete (this._target ?? this._base)[prop];
+    this.flush();
+    return this;
+  }
   bg(v: string): this {
     return this.set("background", v);
   }
@@ -1175,14 +1184,37 @@ export interface SidebarItemSpec {
   readonly trailing?: Widget;
   /** Non-selectable placeholder row (beacon's "No feeds yet"). */
   readonly disabled?: boolean;
+  /** Per-item override applied to the constructed `cb-sidebar-item` host
+   *  before its content (e.g. surf's name-over-host flex-column rows) —
+   *  an escape hatch for the rare item whose OWN layout differs from the
+   *  shared row shape, not per-app restyling (use a light-tree CSS override
+   *  for that, same as every other self-contained component). */
+  readonly style?: (item: Widget) => void;
+  /** Right-click on the item (a context menu, etc.) — receives the raw
+   *  event (beacon's per-feed "Mark read"/"Unsubscribe" menu). */
+  readonly onContext?: (e: Event) => void;
 }
 export interface SidebarGroup {
   readonly header?: string;
   readonly items: ReadonlyArray<SidebarItemSpec>;
+  /** Extra content appended after the items, NOT wrapped as a
+   *  cb-sidebar-item (surf's "No servers found." placeholder message —
+   *  a different shape than a disabled item row). */
+  readonly extra?: Widget;
 }
 export class Sidebar extends Widget {
   // Accepts a nullable-value signal too (beacon clears its selection).
-  constructor(groups: ReadonlyArray<SidebarGroup>, current: Signal<string> | Signal<string | null>) {
+  // `onChange` fires on EVERY click (even re-clicking the already-active
+  // item) — unlike the `current` signal, which is equality-memoized and
+  // won't re-notify on a same-value set. Callers whose click handling must
+  // always run (beacon/omnia/surf's async pick logic, which resets state
+  // on every click including a re-click) drive off `onChange`, not effects
+  // on `current`.
+  constructor(
+    groups: ReadonlyArray<SidebarGroup>,
+    current: Signal<string> | Signal<string | null>,
+    opts: { onChange?: (value: string) => void } = {},
+  ) {
     super("cb-sidebar");
     for (const group of groups) {
       const section = new Widget("cb-sidebar-section");
@@ -1192,6 +1224,7 @@ export class Sidebar extends Widget {
       if (group.header != null) section.attr("header", group.header);
       for (const item of group.items) {
         const it = new Widget("cb-sidebar-item").attr("value", item.id);
+        if (item.style) item.style(it);
         if (item.disabled) it.attr("disabled", "");
         // Plain text content like the classic markup — a wrapping div changes
         // the item's line layout (caught by server's byte-diff). The count
@@ -1205,13 +1238,18 @@ export class Sidebar extends Widget {
           it.child(new Label().text(String(item.count)).opacity(0.55).tabularNums().size(11));
         }
         if (item.trailing) it.child(item.trailing);
+        if (item.onContext) it.on("contextmenu", item.onContext);
         section.child(it);
       }
+      if (group.extra) section.child(group.extra);
       this.child(section);
     }
     this.on("sidebar-change", (e) => {
       const value = (e as CustomEvent<{ value: string }>).detail?.value;
-      if (value != null) current.set(value);
+      if (value != null) {
+        current.set(value);
+        opts.onChange?.(value);
+      }
     });
     this.own(
       effect(() => {
@@ -1560,6 +1598,36 @@ export class EmptyState extends Label {
       .color(fg(0.5))
       .italic()
       .noPointer();
+  }
+  /** Match the real OS `<cb-empty>` component exactly (css/cb-empty.css) —
+   *  for a widget replacing a raw `<cb-empty>` where surrounding layout
+   *  needs byte-identical pixels (beacon/omnia, ported off the raw element).
+   *  `overlay` mirrors its `[data-overlay]` variant (absolute-fill,
+   *  centered, no padding); the default matches its inline/block variant
+   *  (18px/14px padding, no absolute positioning — so a plain `hidden`
+   *  toggle on the element keeps working, unlike the flex-based default
+   *  above, which sets an inline `display` a bare `hidden` attribute can't
+   *  beat). */
+  osStyle(opts: { overlay?: boolean } = {}): this {
+    this.italic().color(fg(0.55)).size(13).align("center").noPointer();
+    if (opts.overlay) {
+      this.absolute().inset(0).flexCol().items("center").justify("center").p(0);
+    } else {
+      // Undo the constructor's absolute+flex overlay defaults. Crucially,
+      // UNSET `display` (not even reset to "block") — a bare `hidden`
+      // attribute can't beat ANY inline `display` value, only the browser's
+      // own UA default (a <div> is block already), so this variant must
+      // carry no inline `display` at all.
+      this.unset("position")
+        .unset("inset")
+        .unset("display")
+        .unset("flex-direction")
+        .unset("align-items")
+        .unset("justify-content")
+        .padY(18)
+        .padX(14);
+    }
+    return this;
   }
 }
 

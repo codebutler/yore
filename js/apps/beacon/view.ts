@@ -5,16 +5,21 @@
 // Three-pane reader: subscription sidebar, headline list, reading pane.
 // You can also publish to your own feed.
 //
-// The sidebar composes the OS cb-sidebar-* elements directly (richer per-item
-// content — unread pills, online dots, discover add-glyphs — than the static
-// Sidebar widget models); post bodies render in sandboxed iframes because
-// they come from untrusted peers.
+// The sidebar drives the OS cb-sidebar-* chrome through the toolkit's Sidebar
+// component (richer per-item content — unread pills, online dots, discover
+// add-glyphs — via its Widget-label/trailing/onContext spec); post bodies
+// render in sandboxed iframes because they come from untrusted peers.
 
 import {
   Window,
   Box,
   Label,
+  Span,
+  Heading,
   Button,
+  ToolButton,
+  ContentFrame,
+  EmptyState,
   Icon,
   Input,
   TextArea,
@@ -22,6 +27,9 @@ import {
   StatusBar,
   Toolbar,
   Badge,
+  Sidebar,
+  type SidebarGroup,
+  type SidebarItemSpec,
   Widget,
   signal,
   computed,
@@ -392,11 +400,12 @@ function beaconView(
   cx.action("share-feed", () => void shareMyFeed());
 
   // ---- toolbar --------------------------------------------------------
-  // Plain <button>s inside <cb-toolbar> pick up the shared face from the
-  // adopted base sheet (`cb-toolbar > button`) — no inline overrides, so the
-  // CSS :hover/:active states keep painting exactly like the classic app.
+  // ToolButton (<cb-tool-button>) self-classes as `.cb-toolbar-btn` on
+  // connect — the SAME shared base-sheet rule plain `cb-toolbar > button`
+  // children pick up (base.css joins both selectors) — so this paints
+  // identically to the classic app without any inline overrides.
   const tbBtn = (icon: string, tip: string, action: string) =>
-    new Widget("button")
+    new ToolButton()
       .tooltip(tip)
       .child(new Icon(icon))
       .onClick(() => cx.dispatch(action));
@@ -409,110 +418,116 @@ function beaconView(
     .child(tbBtn("link", "Copy a link to your feed", "share-feed"));
 
   // ---- sidebar --------------------------------------------------------
+  // Per-item context menu: mark read / unsubscribe (subscriptions only).
+  // Shared by every non-discover item (top items + subscriptions).
+  function feedContextMenu(value: string): (e: Event) => void {
+    return (e) => {
+      e.preventDefault();
+      const p = e as Pointerish;
+      const items: unknown[] = [{ label: "Mark feed read", action: () => markFeedRead(value) }];
+      if (subSet.has(value)) {
+        items.push({ separator: true });
+        items.push({
+          label: "Unsubscribe",
+          action: async () => {
+            const ok = await confirmDialog(`Unsubscribe from “${nameForAuthor(value)}”?`, {
+              title: "Unsubscribe",
+            });
+            if (!ok) return;
+            await doUnsubscribe(value);
+            if (selectedFeed.get() === value) {
+              selectedFeed.set("all");
+              clearArticle();
+            }
+          },
+        });
+      }
+      openContextMenu(p.clientX, p.clientY, items);
+    };
+  }
+  function mkItem(value: string, label: string, count: number): SidebarItemSpec {
+    return {
+      id: value,
+      label: new Span(label).clip().ellipsis().nowrap(),
+      trailing:
+        count > 0
+          ? new Badge()
+              .mL("auto")
+              .tabularNums()
+              .bg(accent(0.2))
+              .color(accent(1))
+              .padX(6)
+              .size("0.85em")
+              .text(String(count))
+          : undefined,
+      onContext: feedContextMenu(value),
+    };
+  }
+  function mkDiscoverItem(f: { pubkey: string; online: boolean }): SidebarItemSpec {
+    const name = new Span().clip().ellipsis().nowrap();
+    if (f.online) {
+      name.child(
+        new Span()
+          .inlineFlex()
+          .w(6)
+          .h(6)
+          .rounded("50%")
+          .mR(5)
+          .vAlign("middle")
+          .bg(accent(1))
+          .tooltip("online now"),
+      );
+    }
+    name.child(new Span(nameForAuthor(f.pubkey)));
+    return {
+      id: "discover:" + f.pubkey,
+      label: name,
+      trailing: new Icon("plus").mL("auto").w(14).h(14).opacity(0.6),
+    };
+  }
+
   const sidebar = bindWidget(() => {
     dataTick.get(); // rebuild on data change
     const active = selectedFeed.get();
-    const rail = new Widget("cb-sidebar");
-    rail.on("sidebar-change", (e) => {
-      const value = (e as CustomEvent<{ value: string }>).detail?.value;
-      if (value != null) void onSidebarPick(value);
-    });
 
-    const mkItem = (value: string, label: string, count: number) => {
-      const item = new Widget("cb-sidebar-item").attr("value", value);
-      if (value === active) item.attr("active", "");
-      item.child(new Widget("span").clip().ellipsis().nowrap().text(label));
-      if (count > 0) {
-        item.child(
-          new Badge()
-            .mL("auto")
-            .tabularNums()
-            .bg(accent(0.2))
-            .color(accent(1))
-            .padX(6)
-            .size("0.85em")
-            .text(String(count)),
-        );
-      }
-      // Right-click: mark read / unsubscribe (subscriptions only).
-      item.on("contextmenu", (e) => {
-        if (value.startsWith("discover:")) return; // discover items aren't feeds yet
-        e.preventDefault();
-        const p = e as Pointerish;
-        const items: unknown[] = [{ label: "Mark feed read", action: () => markFeedRead(value) }];
-        if (subSet.has(value)) {
-          items.push({ separator: true });
-          items.push({
-            label: "Unsubscribe",
-            action: async () => {
-              const ok = await confirmDialog(`Unsubscribe from “${nameForAuthor(value)}”?`, {
-                title: "Unsubscribe",
-              });
-              if (!ok) return;
-              await doUnsubscribe(value);
-              if (selectedFeed.get() === value) {
-                selectedFeed.set("all");
-                clearArticle();
-              }
-            },
-          });
-        }
-        openContextMenu(p.clientX, p.clientY, items);
-      });
-      return item;
-    };
-
-    // Top (no header): All Items + Public Feeds + My Feed
-    const top = new Widget("cb-sidebar-section")
-      .child(mkItem("all", "All Items", unreadCountFor("all")))
-      .child(mkItem("public", "Public Feeds", unreadCountFor("public")))
-      .child(mkItem("mine", "My Feed", 0));
-    rail.child(top);
-
-    // Subscriptions
-    const subSec = new Widget("cb-sidebar-section").attr("header", "Subscriptions");
-    if (subs.length === 0) {
-      subSec.child(new Widget("cb-sidebar-item").attr("disabled", "").text("No feeds yet"));
-    } else {
-      for (const s of subs) {
-        subSec.child(mkItem(s.pubkey, nameForAuthor(s.pubkey), unreadCountFor(s.pubkey)));
-      }
-    }
-    rail.child(subSec);
+    const groups: SidebarGroup[] = [
+      {
+        // Top (no header): All Items + Public Feeds + My Feed
+        items: [
+          mkItem("all", "All Items", unreadCountFor("all")),
+          mkItem("public", "Public Feeds", unreadCountFor("public")),
+          mkItem("mine", "My Feed", 0),
+        ],
+      },
+      {
+        header: "Subscriptions",
+        items:
+          subs.length === 0
+            ? [{ id: "no-feeds", label: "No feeds yet", disabled: true }]
+            : subs.map((s) => mkItem(s.pubkey, nameForAuthor(s.pubkey), unreadCountFor(s.pubkey))),
+      },
+    ];
 
     // Discover — auto-built directory of every feed seen on the network
     // that you don't already follow. Online feeds float to the top.
     const discoverable = discoveredFeeds().filter((f) => !subSet.has(f.pubkey));
     if (discoverable.length) {
-      const disc = new Widget("cb-sidebar-section").attr("header", "Discover");
-      for (const f of discoverable) {
-        const item = new Widget("cb-sidebar-item").attr("value", "discover:" + f.pubkey);
-        const name = new Widget("span").clip().ellipsis().nowrap();
-        if (f.online) {
-          name.child(
-            new Widget("span")
-              .inlineFlex()
-              .w(6)
-              .h(6)
-              .rounded("50%")
-              .mR(5)
-              .vAlign("middle")
-              .bg(accent(1))
-              .tooltip("online now"),
-          );
-        }
-        name.child(new Widget("span").text(nameForAuthor(f.pubkey)));
-        item.child(name);
-        item.child(new Icon("plus").mL("auto").w(14).h(14).opacity(0.6));
-        disc.child(item);
-      }
-      rail.child(disc);
+      groups.push({ header: "Discover", items: discoverable.map(mkDiscoverItem) });
     }
+
+    // Throwaway signal — just seeds the initial [active] highlight; the real
+    // pick logic runs off `onChange` (fires on every click, even a re-click,
+    // matching the classic's unconditional sidebar-change → onSidebarPick).
+    const railValue = signal(active);
     // The rail itself carries the classic .bc-sidebar styling (full-height
     // divider + its own scroll); its :host default border would otherwise
     // paint at content height inside the wrapper.
-    rail.wFull().h("100%").borderRight(fg(0.15)).scrollY().boxBorder();
-    return rail;
+    return new Sidebar(groups, railValue, { onChange: (v) => void onSidebarPick(v) })
+      .wFull()
+      .h("100%")
+      .borderRight(fg(0.15))
+      .scrollY()
+      .boxBorder();
   });
 
   async function onSidebarPick(value: string): Promise<void> {
@@ -605,11 +620,11 @@ function beaconView(
   // ---- reader pane ----------------------------------------------------
   function articlePane(ev: BeaconEvent): Widget {
     const metaRow = new Box().m("0 14px 8px").opacity(0.6).borderBottom(fg(0.15)).padB(8);
-    metaRow.child(new Widget("span").text(`${nameForAuthor(ev.author)} · ${fullTime(ev.ts)}`));
+    metaRow.child(new Span(`${nameForAuthor(ev.author)} · ${fullTime(ev.ts)}`));
     // Offer a one-click subscribe when reading an unfollowed author (e.g.
     // from the Public Feeds firehose).
     if (ev.author !== myPubkey() && !subSet.has(ev.author)) {
-      metaRow.child(new Widget("span").text(" "));
+      metaRow.child(new Span(" "));
       metaRow.child(
         new Button("Subscribe")
           .minW(0)
@@ -624,7 +639,7 @@ function beaconView(
     }
     // Render Markdown in a sandboxed iframe (no scripts) — post bodies come
     // from untrusted peers, so raw-HTML passthrough must not execute.
-    const frame = new Widget("iframe")
+    const frame = new ContentFrame()
       .attr("sandbox", "")
       .attr("srcdoc", wrapMarkdownHtml(mdToHtml(ev.body || "")))
       .grow()
@@ -635,12 +650,7 @@ function beaconView(
       new Box()
         .flexCol()
         .h("100%")
-        .child(
-          new Widget("h1")
-            .m("12px 14px 4px")
-            .size("1.4em")
-            .text(ev.title || "(untitled)"),
-        )
+        .child(new Heading(1, ev.title || "(untitled)").m("12px 14px 4px").size("1.4em"))
         .child(metaRow)
         // items("stretch") undoes flexRow's align-items:center — the classic
         // .bc-article-body stretched the iframe to the full remaining height.
@@ -666,7 +676,7 @@ function beaconView(
       .minH(0)
       .resize("none")
       .placeholder("Write your post… Markdown supported.");
-    const preview = new Widget("iframe")
+    const preview = new ContentFrame()
       .attr("sandbox", "")
       .grow()
       .minH(0)
@@ -769,9 +779,10 @@ function beaconView(
           const ev = sel ? knownEvents.get(sel) : null;
           if (ev) return articlePane(ev);
         }
-        // The real OS <cb-empty> (self-contained shadow + its own CSS) — the
-        // toolkit EmptyState recipe isn't byte-identical to it.
-        return new Widget("cb-empty").attr("data-overlay", "").text("Select a post to read.");
+        // osStyle({overlay:true}) matches the real OS <cb-empty>[data-overlay]
+        // pixel-for-pixel — the plain EmptyState recipe above is a different,
+        // toolkit-native look.
+        return new EmptyState().osStyle({ overlay: true }).text("Select a post to read.");
       })
         .flexCol()
         .h("100%"),

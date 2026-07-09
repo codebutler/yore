@@ -1,7 +1,8 @@
 // Atlas — a road atlas of the continental US (sdk/gui toolkit). Lifecycle-
 // only: the toolbar/search/statusbar chrome lives in view.ts, the canvas map
-// engine (pan/zoom, tile streaming, routing, pushpins) in dom-host.js, and
-// the pure projection/distance math + reactive UI state in store.ts.
+// engine (pan/zoom, tile streaming, pushpins) in map-canvas.ts, and the pure
+// projection/distance math + routing graph search + reactive UI state in
+// store.ts.
 //
 // The base map (us.json/world.json, vendored) is always available offline;
 // the optional "Atlas Data" / vintage TIGER editions and terrain/hydrography

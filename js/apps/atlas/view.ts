@@ -1,13 +1,12 @@
 // view.ts — Atlas's toolbar/search/statusbar CHROME (sdk/gui toolkit). The
 // map itself — canvas drawing, pan/zoom pointer handling, tiled-data
-// streaming, the highway routing search, pushpins, and the edition/layers
-// menu — is DOM-owning engine machinery that stays in dom-host.js per
-// CLAUDE.md ("Map-rendering machinery ... stays in a dom-host.js — port the
-// CHROME (toolbars, sidebars, search, layers UI) to widgets"). This file
-// owns only the toolbar/search/statusbar widgets, wires their clicks straight
-// to the engine's plain methods (mirroring weave's dom-host wiring), and
-// hands dom-host.js the map's mount element through the stage Box's
-// `.hostEl()` escape hatch — an opaque handle this DOM-free file never reads.
+// streaming, pushpins, and the edition/layers menu — is DOM-owning engine
+// machinery that stays in map-canvas.ts (the routing graph search itself is
+// pure and lives in store.ts). This file owns only the toolbar/search/
+// statusbar widgets, wires their clicks straight to the engine's plain
+// methods, and hands map-canvas.ts the map's mount element through the stage
+// Box's `.hostEl()` escape hatch — an opaque handle this DOM-free file never
+// reads.
 
 import {
   Window,
@@ -26,7 +25,7 @@ import {
   type ReadSignal,
 } from "../../../sdk/gui/toolkit.ts";
 import { createAtlasState, type AtlasMode, type CitySuggestion } from "./store.ts";
-import { mountAtlasEngine } from "./dom-host.js";
+import { mountAtlasEngine } from "./map-canvas.ts";
 
 type AtlasEngine = ReturnType<typeof mountAtlasEngine>;
 

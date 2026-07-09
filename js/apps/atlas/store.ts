@@ -2,14 +2,15 @@
 // UI-facing state the toolbar/search/statusbar chrome (view.ts) binds to.
 //
 // The map ENGINE — canvas drawing, pan/zoom pointer handling, tiled-data
-// streaming, the routing graph search, pushpin persistence — is DOM-owning
-// machinery that stays in dom-host.js per CLAUDE.md ("Map-rendering
-// machinery ... stays in a dom-host.js — port the CHROME ... to widgets").
-// This file holds the two things that ARE portable: the pure projection/
-// distance math dom-host.js's renderer and route search use (bun-tested
-// below), and the plain signals dom-host.js writes into so view.ts's
-// widgets can react to mode/message/coords/edition/search-suggestion
-// changes without reaching into the engine's internals.
+// streaming, pushpin persistence — is DOM-owning machinery that lives in
+// map-canvas.ts (the one DOM-owning module the no-DOM toolkit gate can't
+// reach — canvas + third-party tile decoding aren't expressible through the
+// toolkit). This file holds everything that IS portable: the pure
+// projection/distance math and the highway-routing graph search (Dijkstra)
+// map-canvas.ts's renderer uses (bun-tested below), and the plain signals
+// map-canvas.ts writes into so view.ts's widgets can react to mode/message/
+// coords/edition/search-suggestion changes without reaching into the
+// engine's internals.
 
 import { signal, type Signal } from "../../../sdk/gui/toolkit.ts";
 
@@ -33,6 +34,115 @@ export function haversine(aLon: number, aLat: number, bLon: number, bLat: number
     Math.sin(dLat / 2) ** 2 +
     Math.cos(aLat * toRad) * Math.cos(bLat * toRad) * Math.sin(dLon / 2) ** 2;
   return EARTH_MI * 2 * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+
+// ── Highway routing graph (Dijkstra) ──────────────────────────────────────
+// Pure graph-search logic the map engine's "route" mode drives: build a
+// junction graph from the loaded road network, snap a click to the nearest
+// node, and shortest-path between two nodes. No DOM, no canvas — the engine
+// (map-canvas.ts) only supplies the road list and reads the result back.
+
+export interface RoadFeature {
+  pts: [number, number][];
+  cls?: string;
+}
+
+export interface GraphNode {
+  lon: number;
+  lat: number;
+  edges: { to: string; w: number }[];
+}
+
+export interface RoadGraph {
+  nodes: Map<string, GraphNode>;
+}
+
+export interface RouteResult {
+  coords: [number, number][];
+  miles: number;
+}
+
+/** Merge road vertices that round to the same ~1km cell into shared nodes so
+ *  separate road features that meet at a junction connect in the graph. */
+export function buildRoadGraph(roads: ReadonlyArray<RoadFeature>): RoadGraph {
+  const key = (lon: number, lat: number) => `${lon.toFixed(2)},${lat.toFixed(2)}`;
+  const nodes = new Map<string, GraphNode>();
+  const nodeOf = (lon: number, lat: number) => {
+    const k = key(lon, lat);
+    let n = nodes.get(k);
+    if (!n) {
+      n = { lon, lat, edges: [] };
+      nodes.set(k, n);
+    }
+    return k;
+  };
+  for (const r of roads) {
+    const pts = r.pts;
+    for (let i = 1; i < pts.length; i++) {
+      const ak = nodeOf(pts[i - 1][0], pts[i - 1][1]);
+      const bk = nodeOf(pts[i][0], pts[i][1]);
+      if (ak === bk) continue;
+      const a = nodes.get(ak)!;
+      const b = nodes.get(bk)!;
+      const w = haversine(a.lon, a.lat, b.lon, b.lat);
+      a.edges.push({ to: bk, w });
+      b.edges.push({ to: ak, w });
+    }
+  }
+  return { nodes };
+}
+
+/** Closest graph node (by squared lon/lat distance) to a lon/lat point. */
+export function nearestGraphNode(graph: RoadGraph, lon: number, lat: number): string | null {
+  let best: string | null = null;
+  let bestD = Infinity;
+  for (const [k, n] of graph.nodes) {
+    const d = (n.lon - lon) ** 2 + (n.lat - lat) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = k;
+    }
+  }
+  return best;
+}
+
+/** Shortest path between two graph nodes (simple lazy-deletion Dijkstra). */
+export function findRoute(graph: RoadGraph, startKey: string, goalKey: string): RouteResult | null {
+  const dist = new Map<string, number>();
+  const prev = new Map<string, string>();
+  dist.set(startKey, 0);
+  const pq: [number, string][] = [[0, startKey]];
+  const visited = new Set<string>();
+  while (pq.length) {
+    let mi = 0;
+    for (let i = 1; i < pq.length; i++) if (pq[i][0] < pq[mi][0]) mi = i;
+    const [d, k] = pq.splice(mi, 1)[0]!;
+    if (visited.has(k)) continue;
+    visited.add(k);
+    if (k === goalKey) break;
+    const node = graph.nodes.get(k);
+    if (!node) continue;
+    for (const e of node.edges) {
+      if (visited.has(e.to)) continue;
+      const nd = d + e.w;
+      if (nd < (dist.get(e.to) ?? Infinity)) {
+        dist.set(e.to, nd);
+        prev.set(e.to, k);
+        pq.push([nd, e.to]);
+      }
+    }
+  }
+  if (!dist.has(goalKey)) return null;
+  const coords: [number, number][] = [];
+  let cur: string | undefined = goalKey;
+  while (cur) {
+    const n = graph.nodes.get(cur);
+    if (!n) break;
+    coords.push([n.lon, n.lat]);
+    cur = prev.get(cur);
+  }
+  coords.reverse();
+  return { coords, miles: dist.get(goalKey)! };
 }
 
 export type AtlasMode = "pan" | "pin" | "route";
@@ -72,7 +182,7 @@ export function bestCityMatch(
 }
 
 // ── Reactive UI-facing state ──────────────────────────────────────────────
-// dom-host.js (the canvas engine) writes into these; view.ts (the chrome)
+// map-canvas.ts (the canvas engine) writes into these; view.ts (the chrome)
 // reads/binds them. Kept as plain data here so the shape is independent of
 // any widget.
 export interface AtlasState {

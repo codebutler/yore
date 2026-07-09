@@ -4,7 +4,7 @@
 porting `js/apps/machines` from template.html/style.css to the `sdk/gui/`
 toolkit. Pixel-diffed 0 differing pixels (excluding the live taskbar clock).
 **Area:** js/apps/machines/
-**Used in:** epic #420 Wave 2 · machines toolkit port
+**Used in:** PR #430 · epic #420 Wave 2 (machines toolkit port)
 **Captured:** 2026-07-09
 
 <table>

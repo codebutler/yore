@@ -8,7 +8,7 @@ decorations (a spurious cycle/trash glyph pair, visible faintly in the
 matching the project's "never use browser-native chrome" rule. Structural
 layout (tile grid, header, footer) is otherwise pixel-identical.
 **Area:** js/apps/machines/
-**Used in:** epic #420 Wave 2 · machines toolkit port
+**Used in:** PR #430 · epic #420 Wave 2 (machines toolkit port)
 **Captured:** 2026-07-09
 
 <table>

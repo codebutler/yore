@@ -16,6 +16,7 @@ import {
   Label,
   EmptyState,
   Toolbar,
+  ListDetail,
   signal,
   computed,
   accent,
@@ -225,13 +226,12 @@ export function buildMachinesView(
     // wins.
     .bindVisible(computed(() => vms.get().length === 0));
 
-  const sidebar = new Box()
-    .relative()
-    .flex("0 0 200px")
-    .minW(150)
-    .scroll()
-    .borderRight(fg(0.18))
-    .bg(fg(0.03));
+  // NORMALIZATION: the classic sidebar carried its own `borderRight(fg(0.18))`
+  // separator; ListDetail's divider (resting fg(0.18), 1px) now draws that
+  // exact same line between the panes, so the sidebar's own border is
+  // dropped here to avoid doubling it — a convergence onto the canonical
+  // widget, not a visual change (same color/thickness at rest).
+  const sidebar = new Box().relative().scroll().bg(fg(0.03));
   sidebar.children([list, listEmpty]);
 
   // ── Details pane ──
@@ -335,11 +335,29 @@ export function buildMachinesView(
     .bindVisible(computed(() => !!selectedVm.get()));
   detailBody.children([sections, preview]);
 
-  const details = new Box().relative().flex("1 1 auto").minW(0).scroll().p(10);
+  const details = new Box().relative().scroll().p(10);
   details.children([detailEmpty, detailBody]);
 
-  const main = new Box().flex("1 1 auto").minH(0).flexRow().items("stretch");
-  main.children([sidebar, details]);
+  // Sidebar VM list ↔ detail pane, now a resizable ListDetail split
+  // (replaces the classic fixed `flex("0 0 200px")` sidebar — the mandatory
+  // sdk/gui/toolkit.ts widget for any list/detail pairing). px mode (NOT the
+  // default ratio mode) matches the classic's behavior of a fixed-width rail
+  // that doesn't grow/shrink proportionally with the window — only the
+  // divider drag changes it now, and that width is persisted. `defaultPx:
+  // 200` reproduces the classic's exact initial width; `detailBg: "none"`
+  // keeps the detail pane transparent (the classic `details` box set no
+  // background — ListDetail's own default is an accent(0.04) tint, which
+  // would be a real visual change if left in).
+  const main = new ListDetail(sidebar, details, {
+    mode: "px",
+    persistKey: "machines.sidebar.w",
+    defaultPx: 200,
+    min: 150,
+    max: 400,
+    detailBg: "none",
+  })
+    .flex("1 1 auto")
+    .minH(0);
 
   const statusLabel = new Label().cls("cb-selectable").bindText(statusText);
   const status = new StatusBar().child(statusLabel);

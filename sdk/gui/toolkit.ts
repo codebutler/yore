@@ -1699,6 +1699,13 @@ export interface SplitViewOpts {
   min?: number;
   max?: number;
   defaultRatio?: number;
+  /** px mode only: the initial fixed-pane width (px) before any persisted
+   *  drag exists — the analogue of `defaultRatio` for ratio mode. Without
+   *  it, an unpersisted px split has no basis and falls back to the pane's
+   *  own `flex: 1 1 0` (an even split), which is wrong for a genuinely
+   *  fixed-width rail (a caller porting a classic `flex("0 0 200px")`
+   *  sidebar — machines' VM list). */
+  defaultPx?: number;
   /** Divider thickness in px (default 1). */
   dividerPx?: number;
   /** Divider resting fill (default `fg(0.18)`). */
@@ -1763,16 +1770,18 @@ export class SplitView extends Box {
   }
 
   private storedPx(): number | null {
-    const { persistKey, min, max } = this.sizeOpts;
-    if (!persistKey) return null;
-    try {
-      const raw = localStorage.getItem("cb-splitter." + persistKey);
-      const px = raw != null ? parseFloat(raw) : NaN;
-      if (!Number.isFinite(px)) return null;
-      return Math.min(max ?? Infinity, Math.max(min ?? 0, px));
-    } catch {
-      return null;
+    const { persistKey, min, max, defaultPx } = this.sizeOpts;
+    const clamp = (px: number) => Math.min(max ?? Infinity, Math.max(min ?? 0, px));
+    if (persistKey) {
+      try {
+        const raw = localStorage.getItem("cb-splitter." + persistKey);
+        const px = raw != null ? parseFloat(raw) : NaN;
+        if (Number.isFinite(px)) return clamp(px);
+      } catch {
+        /* fall through to defaultPx */
+      }
     }
+    return defaultPx != null ? clamp(defaultPx) : null;
   }
   /** The persisted pane-A fraction (ratio mode), clamped; defaultRatio/0.5
    *  when unset. Callers re-apply it when un-collapsing pane B. */

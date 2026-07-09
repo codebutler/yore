@@ -47,7 +47,7 @@ import {
   getStatus,
   TOPIC_VNET_STATE,
 } from "../../vnet/index.js";
-import { validateConfig, parseCidr } from "../../vnet/config.js";
+import { validateConfig, parseCidr, maskToPrefix, parseDnsRecords } from "../../vnet/config.js";
 
 // vnet is an inferred-typed .js module — widen its shapes once at the boundary.
 interface VnetPort {
@@ -77,20 +77,6 @@ interface VnetConfig {
   dnsRecords?: DnsRecord[];
 }
 const readStatus = (): VnetStatus => getStatus() as VnetStatus;
-
-/** Convert a dotted-quad subnet mask to a prefix length. */
-function maskToPrefix(dottedMask: string): number {
-  const parts = dottedMask.split(".").map(Number);
-  let bits = 0;
-  for (const p of parts) {
-    let b = p;
-    while (b & 0x80) {
-      bits++;
-      b = (b << 1) & 0xff;
-    }
-  }
-  return bits;
-}
 
 // A four-octet IP input: the container span is the visual text box; the four
 // bare inputs are chromeless cells. "." or a third digit advances the caret.
@@ -223,20 +209,6 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
 
   // ── data ──
 
-  function parseDnsRecords(): DnsRecord[] {
-    return dnsRecordsArea
-      .getValue()
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line): DnsRecord | null => {
-        const eqIdx = line.indexOf("=");
-        if (eqIdx === -1) return null;
-        return { name: line.slice(0, eqIdx).trim(), ip: line.slice(eqIdx + 1).trim() };
-      })
-      .filter((r): r is DnsRecord => r !== null);
-  }
-
   /** Read current form values into a config object. */
   function readForm(): VnetConfig {
     const prefix = maskToPrefix(subnetMaskInput.getValue());
@@ -247,7 +219,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       dnsServers: [preferredDnsInput.getValue(), alternateDnsInput.getValue()]
         .map((s) => s.trim())
         .filter((s) => s && s !== "0.0.0.0"),
-      dnsRecords: parseDnsRecords(),
+      dnsRecords: parseDnsRecords(dnsRecordsArea.getValue()) as DnsRecord[],
     };
   }
 

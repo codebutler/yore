@@ -10,6 +10,9 @@ import {
   Box,
   Label,
   Widget,
+  Span,
+  Bold,
+  FieldLabel,
   Button,
   GhostButton,
   Checkbox,
@@ -88,18 +91,18 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
   }
 
   function sectionLabel(text: string): Widget {
-    return new Widget("span").opacity(0.7).size(12).text(text);
+    return new Span().opacity(0.7).size(12).text(text);
   }
 
   function blurb(parts: Array<string | Widget>): Label {
     const l = new Label().opacity(0.75).lineHeight(1.4);
     for (const part of parts) {
-      l.child(typeof part === "string" ? new Widget("span").text(part) : part);
+      l.child(typeof part === "string" ? new Span().text(part) : part);
     }
     return l;
   }
 
-  const bold = (text: string) => new Widget("b").text(text);
+  const bold = (text: string) => new Bold().text(text);
 
   // Empty-state placeholder row (base.css's .empty-state look, inline).
   function emptyRow(text: string): Widget {
@@ -221,7 +224,7 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
   }
 
   // ── master switch ──
-  const enabledRow = new Widget("label")
+  const enabledRow = new FieldLabel()
     .flexRow()
     .gap(8)
     .cursor("pointer")
@@ -235,7 +238,7 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
           setStatus(on ? "Sharing on." : "Sharing off.");
         }),
     )
-    .child(new Widget("span").text("Enable file sharing"));
+    .child(new Span().text("Enable file sharing"));
 
   // ── computer name ──
   // NOTE the classic sheet's `.cb-sharing-hostname` face rules (13px inherit
@@ -275,7 +278,7 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     .onClick(() => shuffleHostname())
     .child(new Icon("reload").w(16).h(16));
 
-  const hostRow = new Widget("label")
+  const hostRow = new FieldLabel()
     .flexCol()
     .gap(4)
     .child(sectionLabel("Computer Name"))
@@ -301,7 +304,7 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
             .padY(2)
             .padX(4)
             .hover((s) => s.bg(accent(0.08)))
-            .child(new Widget("span").grow().color(fg(0.95)).ellipsis().text(path))
+            .child(new Span().grow().color(fg(0.95)).ellipsis().text(path))
             .child(
               new GhostButton()
                 .size(13)
@@ -362,12 +365,12 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
     setServingEnabled(on);
     setStatus(on ? "Web site on." : "Web site off.");
   });
-  const webRow = new Widget("label")
+  const webRow = new FieldLabel()
     .flexRow()
     .gap(8)
     .cursor("pointer")
     .child(webCheck)
-    .child(new Widget("span").text("Serve my web site"));
+    .child(new Span().text("Serve my web site"));
 
   const divider = () => new Box().borderTop(accent(0.25)).mY(2);
 
@@ -386,7 +389,7 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
             .padX(4)
             .hover((s) => s.bg(accent(0.08)))
             .child(
-              new Widget("span")
+              new Span()
                 .grow()
                 .color(fg(0.95))
                 .ellipsis()

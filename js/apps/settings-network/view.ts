@@ -9,6 +9,16 @@ import {
   Box,
   Label,
   Widget,
+  Span,
+  FieldLabel,
+  Fieldset,
+  Legend,
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableHeaderCell,
+  TableCell,
   FormRow,
   Button,
   Checkbox,
@@ -89,7 +99,7 @@ class IpInput {
   private octets: Input[];
 
   constructor(initial: string) {
-    this.root = new Widget("span")
+    this.root = new Span()
       .flexRow()
       .border(accent(0.4))
       .bg("var(--bg-input)")
@@ -125,9 +135,7 @@ class IpInput {
     this.octets.forEach((inp, i) => {
       this.root.child(inp);
       if (i < 3) {
-        this.root.child(
-          new Widget("span").size(12).color(fg(0.6)).padY(0).padX(1).noSelect().text("."),
-        );
+        this.root.child(new Span().size(12).color(fg(0.6)).padY(0).padX(1).noSelect().text("."));
       }
     });
     this.setValue(initial || "");
@@ -170,7 +178,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
 
   /** XP-style group box (fieldset + legend). */
   function groupBox(caption: string): Widget {
-    return new Widget("fieldset")
+    return new Fieldset()
       .border(fg(0.4))
       .padT(6)
       .padX(10)
@@ -178,12 +186,12 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       .m(0)
       .flexCol()
       .gap(4)
-      .child(new Widget("legend").size(11).color(fg(0.7)).padY(0).padX(4).text(caption));
+      .child(new Legend().size(11).color(fg(0.7)).padY(0).padX(4).text(caption));
   }
 
   /** Radio row — always visually checked or unchecked; functionally disabled. */
   function radioRow(label: string, checked: boolean): Widget {
-    return new Widget("label")
+    return new FieldLabel()
       .flexRow()
       .gap(6)
       .size(12)
@@ -191,7 +199,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       .noSelect()
       .when(!checked, (w) => w.opacity(0.45))
       .child(new Radio().m(0).cursor("default").disabled(true).checked(checked))
-      .child(new Widget("span").text(label));
+      .child(new Span().text(label));
   }
 
   /** Two-column aligned-rows grid. */
@@ -324,12 +332,12 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .padB(0)
     .bindVisible(computed(() => tab.get() === "general"))
     .child(
-      new Widget("label")
+      new FieldLabel()
         .flexRow()
         .gap(7)
         .cursor("pointer")
         .child(enableCheck)
-        .child(new Widget("span").text("Enable virtual network")),
+        .child(new Span().text("Enable virtual network")),
     )
     .child(
       groupBox("IP address")
@@ -393,7 +401,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     }),
     (p) =>
       p === PORTS_EMPTY
-        ? new Widget("span")
+        ? new Span()
             .size(12)
             .opacity(0.55)
             .italic()
@@ -407,7 +415,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .padY(1)
             .padX(3)
             .child(new Icon("server").w(14).h(14).opacity(0.7))
-            .child(new Widget("span").text(`${p.id}  ${p.mac}`)),
+            .child(new Span().text(`${p.id}  ${p.mac}`)),
   )
     .flexCol()
     .gap(2)
@@ -420,13 +428,13 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       return s.leases.length ? s.leases : [LEASES_EMPTY];
     }),
     (lease) => {
-      const tr = new Widget("tr");
+      const tr = new TableRow();
       if (lease === LEASES_EMPTY) {
         // The classic .sn-leases-empty padding (6px 0) was dead — the
         // .sn-leases-table td rule (0-1-1) outranked it — so the real row
         // renders with the normal td padding, color, and bottom border.
         return tr.child(
-          new Widget("td")
+          new TableCell()
             .attr("colspan", "3")
             .opacity(0.5)
             .italic()
@@ -442,7 +450,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       }
       for (const val of [lease.ip, lease.mac, lease.hostname ?? "—"]) {
         tr.child(
-          new Widget("td")
+          new TableCell()
             .padT(2)
             .padR(5)
             .padB(2)
@@ -454,18 +462,18 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       }
       return tr;
     },
-    new Widget("tbody"),
+    new TableBody(),
   );
 
-  const leasesTable = new Widget("table")
+  const leasesTable = new Table()
     .wFull()
     .borderCollapse()
     .size(12)
     .child(
-      new Widget("thead").child(
-        new Widget("tr").children(
+      new TableHead().child(
+        new TableRow().children(
           ["IP", "MAC", "Hostname"].map((col) =>
-            new Widget("th")
+            new TableHeaderCell()
               .align("left")
               .size(11)
               .opacity(0.6)
@@ -518,7 +526,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .borderTop(accent(0.15))
     .flexNone()
     .child(
-      new Widget("span")
+      new Span()
         .color(accent(1))
         .size(11)
         .bg(accent(0.06))
@@ -531,7 +539,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         .bindVisible(computed(() => !!validation.get())),
     )
     .child(
-      new Widget("span")
+      new Span()
         .size(11)
         .opacity(0.75)
         .color(accent(0.9))
@@ -587,7 +595,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .child(generalPanel)
     .child(dhcpPanel)
     .child(btnRow)
-    .child(new StatusBar().flexNone().wFull().child(new Widget("span").bindText(statusBarText)));
+    .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));
 
   onCleanup(on(TOPIC_VNET_STATE, () => renderStatus()));
   refresh();

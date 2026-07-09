@@ -23,6 +23,14 @@ import {
   Tree,
   Notice,
   Widget,
+  Span,
+  InlineCode,
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableHeaderCell,
+  TableCell,
   signal,
   computed,
   effect,
@@ -227,10 +235,10 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
       .padX(pad[1])
       .size(size)
       .child(new Icon(icon))
-      .child(new Widget("span").text(text));
+      .child(new Span().text(text));
 
   const codeChip = (text: string) =>
-    new Widget("code").bg(accent(0.1)).padY(0).padX(4).rounded(2).text(text);
+    new InlineCode().bg(accent(0.1)).padY(0).padX(4).rounded(2).text(text);
 
   function banner(parts: (string | Widget)[], warn = false): Widget {
     const p = new Notice(warn ? "error" : "info")
@@ -242,7 +250,7 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
     // The real error border is a softer 0.7 alpha, not Notice's opaque default.
     if (warn) p.borderLeft("rgb(220 60 60 / 0.7)", 3);
     for (const part of parts) {
-      p.child(typeof part === "string" ? new Widget("span").text(part) : part);
+      p.child(typeof part === "string" ? new Span().text(part) : part);
     }
     return p;
   }
@@ -382,9 +390,9 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
     new Button().minW(0).inlineFlex().padY(1).padX(4).child(new Icon(icon));
 
   function kvTable(rows: { k: string; val: string; deleted: boolean }[]): Widget {
-    const table = new Widget("table").wFull().borderCollapse().size(13);
+    const table = new Table().wFull().borderCollapse().size(13);
     for (const row of rows) {
-      const td = () => new Widget("td").borderBottom(fg(0.1)).padY(4).padX(6).vAlign("top");
+      const td = () => new TableCell().borderBottom(fg(0.1)).padY(4).padX(6).vAlign("top");
       const tdKey = td()
         .weight(600)
         .nowrap()
@@ -428,7 +436,7 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
             .onClick(() => void kvDelete(row.k)),
         );
       }
-      table.child(new Widget("tr").child(tdKey).child(tdVal).child(tdHist).child(tdDel));
+      table.child(new TableRow().child(tdKey).child(tdVal).child(tdHist).child(tdDel));
     }
     return table;
   }
@@ -502,7 +510,7 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
   // ── Request log panel ───────────────────────────────────────────────
   function logTable(rows: LogEntry[]): Widget {
     const th = (text: string) =>
-      new Widget("th")
+      new TableHeaderCell()
         .sticky(0)
         .bg(bgWindow())
         .weight(600)
@@ -517,16 +525,16 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
         .nowrap()
         .text(text);
     const td = (text: string) =>
-      new Widget("td").padY(3).padX(6).align("left").borderBottom(fg(0.08)).nowrap().text(text);
-    const table = new Widget("table").wFull().borderCollapse().size(12).font(MONO);
-    const thead = new Widget("thead").child(
-      new Widget("tr").children(["Time", "Peer", "Kind", "Path", "Status", "ms"].map(th)),
+      new TableCell().padY(3).padX(6).align("left").borderBottom(fg(0.08)).nowrap().text(text);
+    const table = new Table().wFull().borderCollapse().size(12).font(MONO);
+    const thead = new TableHead().child(
+      new TableRow().children(["Time", "Peer", "Kind", "Path", "Status", "ms"].map(th)),
     );
-    const tbody = new Widget("tbody");
+    const tbody = new TableBody();
     // Newest first — easier to scan after a flurry of activity.
     for (let i = rows.length - 1; i >= 0; i--) {
       const e = rows[i];
-      const tr = new Widget("tr");
+      const tr = new TableRow();
       if (!e.ok) tr.color(ERR_RED);
       tr.child(td(fmtTime(e.time)))
         .child(
@@ -543,13 +551,13 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
             .maxW(240),
         )
         .child(
-          new Widget("td")
+          new TableCell()
             .padY(3)
             .padX(6)
             .borderBottom(fg(0.08))
             .nowrap()
             .child(
-              new Widget("span")
+              new Span()
                 .color(e.ok ? "rgb(60 160 80)" : ERR_RED)
                 .text(e.ok ? "ok" : e.error || "err"),
             ),

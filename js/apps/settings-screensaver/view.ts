@@ -10,6 +10,7 @@ import {
   Box,
   Label,
   Widget,
+  Span,
   Button,
   Checkbox,
   Select,
@@ -164,7 +165,7 @@ function screensaverView(
     .flexRow()
     .justify("between")
     .gap(8)
-    .child(new Widget("span").text("Start after"))
+    .child(new Span().text("Start after"))
     .child(
       new Select(
         TIMEOUT_OPTIONS.map(([val, label]) => ({

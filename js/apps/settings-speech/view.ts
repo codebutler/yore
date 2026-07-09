@@ -11,6 +11,7 @@ import {
   Box,
   Label,
   Widget,
+  Span,
   Button,
   Checkbox,
   Select,
@@ -155,9 +156,9 @@ function speechView(
           .justify("between")
           .size(12)
           .opacity(0.65)
-          .child(new Widget("span").text("Slower"))
-          .child(new Widget("span").text("Default"))
-          .child(new Widget("span").text("Faster")),
+          .child(new Span().text("Slower"))
+          .child(new Span().text("Default"))
+          .child(new Span().text("Faster")),
       ),
     { align: "start" },
   );
@@ -216,7 +217,7 @@ function speechView(
     .justify("between")
     .size(12)
     .opacity(0.65)
-    .children(DELAY_STEPS.map((s) => new Widget("span").text(String(s))));
+    .children(DELAY_STEPS.map((s) => new Span().text(String(s))));
 
   const delayRow = new Box()
     .flexRow()

@@ -9,7 +9,7 @@ never reaches the changed code path). The row-level diff lives in
 
 **Area:** js/apps/omnia/
 
-**Used in:** wf-omnia-listrow branch
+**Used in:** PR #430 · epic #420 Wave 2c (ListRow)
 
 **Captured:** 2026-07-09
 

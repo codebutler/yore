@@ -11,7 +11,7 @@ legibility).
 **Area:** js/apps/omnia/view.ts (result-list rows only — dom-host/reader-host
 and the scope segmented control are untouched, per this wave's scope).
 
-**Used in:** wf-omnia-listrow branch
+**Used in:** PR #430 · epic #420 Wave 2c (ListRow)
 
 **Captured:** 2026-07-09
 

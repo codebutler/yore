@@ -4,7 +4,7 @@
 after replacing the hand-rolled `Box` row recipe with the shared `ListRow`
 widget.
 **Area:** js/apps/beacon/view.ts (feed rows)
-**Used in:** wf-beacon-listrow
+**Used in:** PR #430 · epic #420 Wave 2c (ListRow)
 **Captured:** 2026-07-09
 
 ## Rest state

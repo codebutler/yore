@@ -4,7 +4,7 @@
 `FieldLabel`-as-row-container) and after (canonical `ListRow`), plus the new
 hover-wash state the canonical row adds.
 **Area:** js/apps/installer/view.ts (componentsPage)
-**Used in:** ListRow retrofit wave, branch wf-installer-listrow
+**Used in:** PR #430 · epic #420 Wave 2c (ListRow)
 **Captured:** 2026-07-09
 
 <table>
@@ -15,4 +15,4 @@ hover-wash state the canonical row adds.
 </tr>
 </table>
 
-![After: hovering the unlocked "Omnia Extras" row shows the canonical accent(0.1) hover wash, absent before](./components-hover.png)
+![After: hovering the unlocked "Omnia Extras" row shows the canonical accent(0.1) hover wash, absent before](./installer-listrow-components-hover.png)

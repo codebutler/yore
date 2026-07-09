@@ -15,12 +15,15 @@ import {
   ToolButton,
   Icon,
   SelectList,
+  Dot,
   signal,
   computed,
   effect,
   accent,
   fg,
   bgWindow,
+  success,
+  danger,
   type SelectListItem,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -51,22 +54,13 @@ export interface CardsView {
   dispose(): void;
 }
 
-function onlineDot(tracked: () => boolean, online: () => boolean): Label {
-  return new Label()
-    .w(10)
-    .h(10)
-    .rounded("50%")
-    .flexNone()
-    .bg(fg(0.25))
-    .shadow(`inset 0 0 0 1px ${fg(0.15)}`)
+function onlineDot(tracked: () => boolean, online: () => boolean): Dot {
+  return new Dot(10)
     .bindStyle(
       "display",
       computed(() => (tracked() ? "block" : "none")),
     )
-    .bindStyle(
-      "background",
-      computed(() => (online() ? "rgb(60 200 100 / 0.95)" : fg(0.25))),
-    )
+    .bindColor(computed(() => (online() ? success(0.95) : fg(0.25))))
     .bindStyle(
       "box-shadow",
       computed(() =>
@@ -96,15 +90,9 @@ function cardsView(cx: ViewCx): {
       id: c.id,
       label: (c.title || "").trim() || "(untitled)",
       leading: c.buddiesPubkey
-        ? new Label()
-            .w(7)
-            .h(7)
-            .rounded("50%")
-            .flexNone()
-            .bindStyle(
-              "background",
-              computed(() => (isOnline(c.buddiesPubkey) ? "rgb(60 200 100 / 0.95)" : fg(0.25))),
-            )
+        ? new Dot(7).bindColor(
+            computed(() => (isOnline(c.buddiesPubkey) ? success(0.95) : fg(0.25))),
+          )
         : undefined,
     })),
   );
@@ -294,7 +282,7 @@ function cardsView(cx: ViewCx): {
         const id = activeId.get();
         if (!id) return;
         const ok = updatePubkeyField(id, field, v);
-        input.border(ok ? accent(0.4) : "rgb(220 80 80 / 0.7)");
+        input.border(ok ? accent(0.4) : danger(0.7));
       })
       .on("blur", () => {
         const id = activeId.get();

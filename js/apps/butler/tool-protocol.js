@@ -109,8 +109,11 @@ export function buildToolDecisionPrompt(specs, ctx = {}) {
       `show, hide, windows):\n${appVerbs}\n`
     : "";
   const runningSection = runningApps
-    ? `\n\nAlready open (do NOT open_app these again — control them directly with ` +
-      `tell_app): ${runningApps}\n`
+    ? `\n\nAlready open — the user is WORKING with these, so keep using them with ` +
+      `tell_app rather than answering in your head, and do NOT open_app them ` +
+      `again: ${runningApps}. (E.g. the calculator is open showing a result and ` +
+      `the user says "add 20" → call evaluate IN the calculator, don't just ` +
+      `reply with the number.)\n`
     : "";
   const examples = [];
   if (names.has("open_app")) {
@@ -134,10 +137,12 @@ export function buildToolDecisionPrompt(specs, ctx = {}) {
     `computer. Decide which tools to call to carry out the user's latest ` +
     `message.\n\nAvailable tools:\n${catalog}\n\n` +
     `Answer directly WITHOUT tools when you can — greetings, general knowledge, ` +
-    `arithmetic you already know. Only call a tool for something you genuinely ` +
-    `cannot do yourself: opening or controlling an app, the real current time, ` +
-    `listing this computer's apps. If the user explicitly names an app ("on the ` +
-    `calculator", "in Mail") they want the app, so use it.\n\n` +
+    `standalone arithmetic. Only call a tool for something you genuinely cannot ` +
+    `do yourself: opening or controlling an app, the real current time, listing ` +
+    `this computer's apps. BUT if the user names an app ("on the calculator", ` +
+    `"in Mail") OR is continuing to work in an app that's already open (see ` +
+    `"Already open" below), use the app — e.g. once the calculator is open, do ` +
+    `the arithmetic IN it, don't compute in your head.\n\n` +
     `When a tool IS needed: call the matching one (call list_apps first if ` +
     `you're unsure of an app id). Respond with a JSON array of calls, each ` +
     `{"name": <tool name>, "arguments": <object>}. Use [] ONLY for pure ` +

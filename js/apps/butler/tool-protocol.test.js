@@ -86,9 +86,10 @@ describe("buildToolDecisionPrompt", () => {
 
   test("lists already-open apps so it doesn't re-open them", () => {
     const p = buildToolDecisionPrompt(SPECS, { runningApps: "calc, mail" });
-    expect(p).toContain("Already open");
+    expect(p).toContain("Already open — the user is WORKING");
     expect(p).toContain("calc, mail");
-    expect(buildToolDecisionPrompt(SPECS)).not.toContain("Already open");
+    // No running-apps list injected when none are open.
+    expect(buildToolDecisionPrompt(SPECS)).not.toContain("calc, mail");
     // No per-family output syntax — the grammar enforces the shape.
     expect(p).not.toContain("<tool_call>");
     expect(p).not.toContain("```tool");

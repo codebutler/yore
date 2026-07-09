@@ -25,40 +25,8 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { list, write, remove } from "../../vfs/index.js";
 import { TIPS } from "./tips.ts";
-
-const STARTUP_DIR = "/Home/Library/Startup";
-const STARTUP_NAME = "Tips";
-const STARTUP_PATH = STARTUP_DIR + "/" + STARTUP_NAME;
-const STARTUP_TARGET = "tips:startup";
-
-// ── Startup-folder backing for the checkbox ─────────────────────────────
-
-// True when the Startup alias exists. We list the parent rather than stat
-// the path: the boot orchestrator (js/startup.js) decides what auto-launches
-// by listing this folder, so listing is the authoritative "will Tips open at
-// startup" check — it mirrors boot behavior exactly.
-async function isStartupEnabled(): Promise<boolean> {
-  try {
-    const items = await list(STARTUP_DIR);
-    return items.some((it: { name: string }) => it.name === STARTUP_NAME);
-  } catch {
-    return false;
-  }
-}
-
-async function setStartupEnabled(on: boolean): Promise<void> {
-  if (on) {
-    await write(STARTUP_PATH, { type: "shortcut", target: STARTUP_TARGET, icon: "px-lightbulb" });
-  } else {
-    try {
-      await remove(STARTUP_PATH);
-    } catch (err) {
-      if ((err as { code?: string })?.code !== "ENOENT") throw err;
-    }
-  }
-}
+import { isStartupEnabled, setStartupEnabled } from "./store.ts";
 
 export interface TipsView {
   /** Advance to the next tip (the Next Tip button's action). */

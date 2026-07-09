@@ -74,11 +74,17 @@ export function isWinVisible(win) {
   return !win.classList.contains("minimized") && !win.dataset.closed;
 }
 
+// One-time legacy migration, kicked off at module load exactly like the
+// classic app (the registry loads this module lazily on first launch, so
+// "module load" IS "first launch"). Launch entries await it so freshly
+// migrated notes appear in the same open. Idempotent — instant no-op once
+// /Home/Documents/Notes is gone.
+const legacyMigration = migrateLegacyNotes(STICKIES_DIR_ICON).catch((e) =>
+  console.warn("[stickies] legacy migration failed:", e),
+);
+
 export async function ensureStickiesDir() {
-  // One-time legacy migration first (idempotent — instant no-op once
-  // /Home/Documents/Notes is gone): every launch path funnels through
-  // here, matching the classic app's run-on-first-launch behavior.
-  await migrateLegacyNotes(STICKIES_DIR_ICON);
+  await legacyMigration;
   try {
     await vfsMkdir(STICKIES_DIR, { icon: STICKIES_DIR_ICON });
   } catch (err) {
@@ -126,6 +132,7 @@ function openStickyPositions() {
 // creates a fresh one only when the dir is empty.
 export async function showStickies(runtime, path) {
   runtime.bindLifecycleListeners();
+  await legacyMigration;
   let target = path;
   if (!target) {
     const existing = await vfsList(STICKIES_DIR).catch(() => []);

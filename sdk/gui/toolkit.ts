@@ -1428,6 +1428,138 @@ export class Tree extends Widget {
   }
 }
 
+// A sortable, resizable data grid — wraps the OS <cb-table> (sort, column
+// resize/drag-reorder, sticky thead, optional `persist` localStorage state;
+// the tanstack-table-core engine under vendor/tanstack-table/). js/gui-app.ts
+// registers the custom element for every toolkit app; unlike the other OS
+// chrome elements cb-table is NOT self-contained, so a consuming app must
+// also adopt its stylesheet — pass `styles: [importCss(import.meta.url,
+// "../../../css/cb-table.css")]` in the app's `toolkitApp`/
+// `mountToolkitInstanceWindow` opts (mirrors the classic-app contract in
+// CLAUDE.md's "Data table" bullet).
+//
+// Declarative like the raw element: `.columns([...])` + `.data(rows)` (or
+// `.bindData(signal)` to track a reactive list). Row interaction reports
+// VALUES, not DOM (`onRowClick`/`onRowDblClick` get the row + index + a
+// plain click-info record, never a `<tr>`), matching the toolkit's "no held
+// references" contract. `.rowClass(fn)` is the `.is-selected` seam — drive
+// it from a selection Set/computed, same shape as cb-table's raw `rowClass`
+// property. A column's `cell` MAY return a Widget (unwrapped to its
+// element) alongside the raw element/string the host component already
+// accepts, so a rendered cell can use ordinary toolkit children (an icon +
+// label pair) without the app reaching for DOM.
+//
+// `.onRowEl(fn)` is an ESCAPE HATCH mirroring cb-table's own `onRowEl` (an
+// opaque per-`<tr>` hook for DOM-owning wiring a declarative API can't
+// express — drag sources, folder-drop targets) — same contract as
+// `Widget.hostEl`: the receiving module casts the opaque handle itself:
+//   table.onRowEl((trEl, row, i) => wireDomOnlyDrag(trEl, row));
+export interface DataTableColumn<T> {
+  readonly id: string;
+  readonly header: string;
+  readonly accessor: (row: T) => string | number;
+  /** Custom cell content — a Widget (unwrapped), a raw DOM Node, or a
+   *  string (the host component's default when omitted is the accessor
+   *  value, stringified). */
+  readonly cell?: (row: T) => string | Node | Widget;
+  readonly sortable?: boolean;
+  readonly resizable?: boolean;
+  readonly width?: number;
+  readonly minWidth?: number;
+  readonly align?: "left" | "right" | "center";
+}
+export interface DataTableRowClickInfo {
+  readonly shift: boolean;
+  readonly ctrlOrMeta: boolean;
+}
+interface CbTableEl<T> extends HTMLElement {
+  columns: unknown[];
+  data: T[];
+  rowClass: ((row: T, i: number) => string | null) | null;
+  onRowEl: ((tr: HTMLTableRowElement, row: T, i: number) => void) | null;
+  refresh(): void;
+}
+export class DataTable<T = unknown> extends Widget {
+  constructor() {
+    super("cb-table");
+    this.grow().minH(0);
+  }
+  private get host(): CbTableEl<T> {
+    return this.el as unknown as CbTableEl<T>;
+  }
+  /** Column definitions (host component's declarative `columns` setter). A
+   *  Widget `cell` result is unwrapped to its element at the boundary. */
+  columns(cols: ReadonlyArray<DataTableColumn<T>>): this {
+    this.host.columns = cols.map((c) => ({
+      id: c.id,
+      header: c.header,
+      accessor: c.accessor,
+      sortable: c.sortable,
+      resizable: c.resizable,
+      width: c.width,
+      minWidth: c.minWidth,
+      align: c.align,
+      cell: c.cell
+        ? (row: T): string | Node => {
+            const out = c.cell?.(row);
+            return out instanceof Widget ? out.el : (out ?? "");
+          }
+        : undefined,
+    }));
+    return this;
+  }
+  /** Row data (imperative — call again to replace). */
+  data(rows: T[]): this {
+    this.host.data = rows;
+    return this;
+  }
+  /** Track a reactive row list — re-sets `data` whenever the signal changes. */
+  bindData(src: ReadSignal<T[]>): this {
+    return this.own(
+      effect(() => {
+        this.host.data = src.get();
+      }),
+    );
+  }
+  /** localStorage column-state key (sort/widths/order) — the host
+   *  component's `persist` attribute. */
+  persist(key: string): this {
+    return this.attr("persist", key);
+  }
+  /** Per-row extra class — the `.is-selected` seam. Called with the row's
+   *  original value + its rendered index. */
+  rowClass(fn: (row: T, i: number) => string | null): this {
+    this.host.rowClass = fn;
+    return this;
+  }
+  /** ESCAPE HATCH: per-row DOM wiring the declarative API can't express
+   *  (drag sources, drop targets) — see the class doc. */
+  onRowEl(fn: (trEl: unknown, row: T, i: number) => void): this {
+    this.host.onRowEl = fn as CbTableEl<T>["onRowEl"];
+    return this;
+  }
+  onRowClick(fn: (row: T, index: number, info: DataTableRowClickInfo) => void): this {
+    return this.on("row-click", (e) => {
+      const d = (e as CustomEvent<{ row: T; index: number; originalEvent?: MouseEvent }>).detail;
+      if (!d) return;
+      const oe = d.originalEvent;
+      fn(d.row, d.index, { shift: !!oe?.shiftKey, ctrlOrMeta: !!(oe?.ctrlKey || oe?.metaKey) });
+    });
+  }
+  onRowDblClick(fn: (row: T, index: number) => void): this {
+    return this.on("row-dblclick", (e) => {
+      const d = (e as CustomEvent<{ row: T; index: number }>).detail;
+      if (d) fn(d.row, d.index);
+    });
+  }
+  /** Force a re-render without changing data (e.g. after mutating rowClass
+   *  inputs out-of-band). */
+  refresh(): this {
+    this.host.refresh();
+    return this;
+  }
+}
+
 // A two-pane split with a draggable hairline divider — the OS splitter recipe
 // (1px fg-.18 line, accent wash on hover/drag, a ±4px invisible grab strip)
 // that surf and weave previously hand-rolled per app. Two sizing modes:
@@ -1504,7 +1636,11 @@ export class SplitView extends Box {
       .active((s) => s.bg(divHover))
       .rootCss(SPLIT_CSS);
     if (this.axis === "x") this.divider.w(opts.dividerPx ?? 1).cursor("col-resize");
-    else this.divider.cls("tk-split-y").h(opts.dividerPx ?? 1).cursor("row-resize");
+    else
+      this.divider
+        .cls("tk-split-y")
+        .h(opts.dividerPx ?? 1)
+        .cursor("row-resize");
     if (this.mode === "ratio") {
       // "1 1 0" (equal-ish, growable) lives in the class as the pre-ratio
       // resting look; apply the real stored/default ratio ("0 0 X%", fixed)
@@ -2289,7 +2425,11 @@ export class FormRow extends Box {
     this.flexRow();
     if (opts.align) this.items(opts.align);
     this.gap(opts.gap ?? 8);
-    this.labelWidget = new Label().w(opts.labelWidth ?? 64).flexNone().align("right").text(labelText);
+    this.labelWidget = new Label()
+      .w(opts.labelWidth ?? 64)
+      .flexNone()
+      .align("right")
+      .text(labelText);
     this.child(this.labelWidget);
     for (const w of Array.isArray(control) ? control : [control]) this.child(w);
   }
@@ -2468,6 +2608,82 @@ export class Input extends Widget {
       const v = this.field.value;
       this.field.setSelectionRange(v.length, v.length);
     });
+    return this;
+  }
+}
+
+// A find/filter bar — the "search glyph + text field + optional trailing
+// count + clear affordance" recipe every in-window find bar agrees on
+// (Filer's recursive-name find, Mail/Atlas-style live filters). Bakes in
+// only the shared shape (a chromeless inset row, borderless input, a
+// GhostButton clear icon that appears once there's text to clear) — the
+// scoping text ("in <folder>"), the match count, and the search LOGIC
+// (walk/filter/debounce) all stay app-specific, wired through `store.ts`.
+//
+// Value is a two-way Signal: typing updates it (debounce, if any, is the
+// caller's — wire an effect off the signal), and `.value(s)`/imperative
+// clear via the built-in button both flow back through it. `onEnter`/
+// `onEscape` mirror Input's — Escape is normally wired to close the bar.
+export class SearchField extends Box {
+  private input: Input;
+  constructor(value: Signal<string>, opts: { placeholder?: string } = {}) {
+    super();
+    this.flexRow().gap(6).padX(8).padY(4).items("center");
+    this.child(new Icon("search").w(14).h(14).opacity(0.6));
+    this.input = new Input({ bare: true })
+      .grow()
+      .minW(0)
+      .h(20)
+      .boxBorder()
+      .bg("transparent")
+      .border("transparent")
+      .color(fg())
+      .size(14)
+      .focusStyle((i) => i.outline("none"))
+      .placeholder(opts.placeholder ?? "Find")
+      .attr("aria-label", opts.placeholder ?? "Find")
+      .onInput((v) => value.set(v));
+    this.own(
+      effect(() => {
+        const v = value.get();
+        if (this.input.getValue() !== v) this.input.value(v);
+      }),
+    );
+    this.child(this.input);
+    const clear = new GhostButton()
+      .p(0)
+      .minW(0)
+      .w(16)
+      .h(16)
+      .inlineFlex()
+      .justify("center")
+      .color(fg(0.6))
+      .tooltip("Clear")
+      .attr("aria-label", "Clear")
+      .bindVisible(computed(() => value.get().length > 0))
+      .child(new Icon("close").w(11).h(11))
+      .onClick(() => {
+        value.set("");
+        this.input.focus();
+      });
+    this.child(clear);
+  }
+  /** Trailing content after the input/clear button — a match-count Label. */
+  trailing(w: Widget): this {
+    this.child(w);
+    return this;
+  }
+  onEnter(fn: (value: string) => void): this {
+    this.input.onEnter(fn);
+    return this;
+  }
+  onEscape(fn: () => void): this {
+    this.input.onEscape(fn);
+    return this;
+  }
+  /** Focus + select-all — the "reveal and let them type" affordance. */
+  focus(): this {
+    this.input.selectAll();
     return this;
   }
 }

@@ -30,6 +30,7 @@ import {
   Tree,
   Span,
   SplitView,
+  ListRow,
   signal,
   computed,
   bindWidget,
@@ -197,22 +198,16 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     outlineTick.get();
     const col = new Box().flexCol().padY(4);
     for (const leaf of [...outline.leaves].sort((a, b) => a.label.localeCompare(b.label))) {
-      const row = new Box()
-        .flexRow()
-        .items("center")
-        .gap(6)
-        .padY(3)
-        .padX(10)
-        .cursor("pointer")
+      const row = new ListRow({
+        leading: new Icon((leaf.leafIcon || ICON_PAGE).replace(/^px-/, ""))
+          .w(14)
+          .h(14)
+          .opacity(0.7),
+        selected: computed(() => currentSig.get() === leaf.id),
+        onClick: () => select(leaf.id),
+      })
         .nowrap()
-        .hover((s) => s.bg(accent(0.1)))
-        .selected(
-          computed(() => currentSig.get() === leaf.id),
-          (s) => s.bg(accent(0.18)),
-        )
-        .child(new Icon((leaf.leafIcon || ICON_PAGE).replace(/^px-/, "")).w(14).h(14).opacity(0.7))
-        .child(new Span().text(leaf.label))
-        .onClick(() => select(leaf.id));
+        .child(new Span().text(leaf.label));
       col.child(row);
     }
     return col;

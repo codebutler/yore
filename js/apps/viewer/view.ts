@@ -25,6 +25,7 @@ import {
   Icon,
   EmptyState,
   Progress,
+  SplitView,
   each,
   effect,
   computed,
@@ -290,19 +291,14 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .child(outlinePane)
     .child(searchPane);
 
-  const sidebar = new Box()
-    .flexCol()
-    .minH(0)
-    .clip()
-    .transition("flex-basis 0.12s ease, width 0.12s ease")
-    .child(tabbedPane)
-    .child(panesWrap);
-  effect(() => {
-    const collapsed = sidebarCollapsed.get();
-    sidebar.w(collapsed ? 0 : 224).flex(collapsed ? "0 0 0" : "0 0 224px");
-    if (collapsed) sidebar.borderRight("transparent");
-    else sidebar.borderRight(fg(0.18));
-  });
+  // 223, not 224: the classic sidebar's declared 224px border-box WIDTH
+  // included its own 1px borderRight, so the visible content area was
+  // really 223px. SplitView's divider is a separate 1px sibling (not a
+  // border baked into pane A's box, and it defaults to the same fg(0.18)
+  // fill the classic border used), so pane A's own width drops by that
+  // 1px to keep the total sidebar-column width pixel-identical to the
+  // classic layout (same recipe as help's leftPane -1px).
+  const sidebar = new Box().flexCol().minH(0).w(223).flexNone().child(tabbedPane).child(panesWrap);
 
   // ── Page scroll area (real DOM owned by dom-host.js) ────────────────
   const scrollHostBox = new Box().grow().relative().scrollY().bg(fg(0.1));
@@ -347,10 +343,19 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .child(emptyOverlay)
     .child(loadingOverlay);
 
-  // flexRow() defaults align-items to "center" — override to "stretch" so
-  // the sidebar/scroll pane fill the full row height instead of centering
-  // at their (shorter) content height (the gui-apps.md flexRow() gotcha).
-  const main = new Box().grow().minH(0).flexRow().items("stretch").child(sidebar).child(scrollWrap);
+  // Resizable collapsible rail (gui-apps.md: "sidebars … MUST be a resizable
+  // SplitView … never a fixed-width Box + a show/hide toggle"). bindShowA
+  // hides pane A AND the divider together, wired to the existing
+  // sidebarCollapsed signal (inverted — bindShowA takes a "show" signal, and
+  // sidebarCollapsed's true means hidden).
+  const main = new SplitView(sidebar, scrollWrap, {
+    persistKey: "viewer.sidebar.w",
+    min: 150,
+    max: 420,
+  })
+    .grow()
+    .minH(0)
+    .bindShowA(computed(() => !sidebarCollapsed.get()));
 
   // ── Status bar ───────────────────────────────────────────────────
   const status = new StatusBar()

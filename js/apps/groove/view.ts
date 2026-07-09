@@ -26,53 +26,23 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.js";
-import { storage } from "../../app-state.js";
 import { isMobile } from "../../mobile.js";
 import { VOICES } from "./drums.js";
+import { STEP_COUNT, clampBpm, loadState, saveState as persistState } from "./store.ts";
 
-const STEP_COUNT = 16;
 const LOOKAHEAD_MS = 25; // scheduler tick interval
 const SCHEDULE_AHEAD_S = 0.1; // how far ahead we queue (100ms)
-const STORAGE_KEY = "cb-groove-state";
 const CELL = 28; // --groove-cell
 const LABEL_W = 64; // --groove-label-w
 const chrome40 = accent(0.4); // --groove-chrome
 const ACCENT = "rgb(var(--c-accent))";
-
-function clampBpm(v: number): number {
-  if (!Number.isFinite(v)) return 120;
-  return Math.max(40, Math.min(240, Math.round(v)));
-}
-
-function blankPattern(): boolean[][] {
-  return VOICES.map(() => Array(STEP_COUNT).fill(false));
-}
-
-function loadState(): { pattern: boolean[][]; bpm: number } {
-  const parsed = storage.getJson(STORAGE_KEY) as {
-    pattern?: unknown[][];
-    bpm?: number;
-  } | null;
-  if (!parsed) return { pattern: blankPattern(), bpm: 120 };
-  const pattern = blankPattern();
-  if (Array.isArray(parsed.pattern)) {
-    for (let v = 0; v < VOICES.length && v < parsed.pattern.length; v++) {
-      const src = parsed.pattern[v];
-      if (!Array.isArray(src)) continue;
-      for (let s = 0; s < STEP_COUNT && s < src.length; s++) {
-        pattern[v][s] = !!src[s];
-      }
-    }
-  }
-  return { pattern, bpm: clampBpm(parsed.bpm ?? NaN) || 120 };
-}
 
 export interface GrooveView {
   stopTransport(): void;
   dispose(): void;
 }
 
-function grooveView(cx: ViewCx): { root: Window; stopTransport(): void } {
+function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(): void } {
   const saved = loadState();
   // Cell on/off state — one signal per cell so a toggle repaints one cell.
   const pattern: Signal<boolean>[][] = saved.pattern.map((row) => row.map((on) => signal(on)));
@@ -84,7 +54,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void } {
   );
 
   function saveState(): void {
-    storage.setJson(STORAGE_KEY, {
+    persistState({
       pattern: pattern.map((row) => row.map((s) => s.get())),
       bpm,
     });
@@ -188,7 +158,11 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void } {
 
   // Stop the transport if the page is going away (bfcache restore must not
   // resume a phantom groove). Worker-lib-legal: globalThis.addEventListener.
-  globalThis.addEventListener("pagehide", stop);
+  // Removed at dispose (mirrors flick's onPagehide) — otherwise a quit +
+  // relaunch stacks a new listener on every mount, each stale one calling
+  // into a torn-down view's closure.
+  const onPagehide = () => stop();
+  globalThis.addEventListener("pagehide", onPagehide);
 
   // ── Toolbar ─────────────────────────────────────────────────────────
   // Standard cb-toolbar chrome — the play button's is-playing indicator uses
@@ -336,15 +310,20 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void } {
   // grid (overflow:auto) scrolls horizontally instead of clipping.
   if (!isMobile()) root.minW(LABEL_W + 16 * CELL + 24);
 
-  return { root, stopTransport: stop };
+  return {
+    root,
+    stopTransport: stop,
+    cleanup: () => globalThis.removeEventListener("pagehide", onPagehide),
+  };
 }
 
 export function buildGrooveView(chrome: WindowChrome): GrooveView {
-  const { stopTransport, dispose } = mountView(chrome, grooveView);
+  const { stopTransport, cleanup, dispose } = mountView(chrome, grooveView);
   return {
     stopTransport,
     dispose: () => {
       stopTransport();
+      cleanup();
       dispose();
     },
   };

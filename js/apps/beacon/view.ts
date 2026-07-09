@@ -9,6 +9,12 @@
 // component (richer per-item content — unread pills, online dots, discover
 // add-glyphs — via its Widget-label/trailing/onContext spec); post bodies
 // render in sandboxed iframes because they come from untrusted peers.
+//
+// The feed filtering/counting/discovery/backfill data model lives in
+// js/beacon/feed-store.js (issue #438 W3 "views are UI-only" cleanup) — this
+// file keeps only the mutable `knownEvents`/`backfilled` state (tightly
+// wired to the network callbacks + dataTick bump) and thin wrappers that
+// hand that state to the pure feed-store functions.
 
 import {
   Window,
@@ -36,6 +42,7 @@ import {
   computed,
   effect,
   bindWidget,
+  each,
   accent,
   fg,
   bgWindow,
@@ -62,6 +69,15 @@ import {
   markManyRead,
   deleteMyEvent,
 } from "../../beacon/store.js";
+import {
+  parseFollowTarget as parseFollowTargetPure,
+  eventsForFeed as eventsForFeedPure,
+  discoveredFeeds as discoveredFeedsPure,
+  unreadCountFor as unreadCountForPure,
+  totalUnread as totalUnreadPure,
+  maybeBackfill as maybeBackfillPure,
+  refreshAll as refreshAllPure,
+} from "../../beacon/feed-store.js";
 import { promptDialog, alertDialog, confirmDialog } from "../../dialog.js";
 import { openContextMenu } from "../../context-menu.js";
 import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
@@ -93,15 +109,10 @@ export interface BeaconView {
   dispose(): void;
 }
 
+// Re-exported for API compatibility — the implementation moved to
+// js/beacon/feed-store.js.
 export function parseFollowTarget(raw: string | null | undefined): string | null {
-  const s = String(raw || "").trim();
-  if (!s) return null;
-  // Bare 64-hex pubkey.
-  if (/^[0-9a-fA-F]{64}$/.test(s)) return s.toLowerCase();
-  // beacon:follow?k=<hex> (optionally wrapped as a web #link=).
-  const m = /[?&]k=([0-9a-fA-F]{64})/.exec(s);
-  if (m) return m[1].toLowerCase();
-  return null;
+  return parseFollowTargetPure(raw);
 }
 
 function beaconView(
@@ -160,51 +171,26 @@ function beaconView(
   }
 
   // ---- feed selection / filtering -----------------------------------
+  // Multiply-iterable snapshot of the known-events cache — feed-store.js
+  // functions may walk it more than once per call (maybeBackfill/refreshAll
+  // ask lastTsForAuthor once per roster peer), so a single-use Map iterator
+  // isn't safe to share; each wrapper below takes its own fresh snapshot.
+  const eventsSnapshot = (): BeaconEvent[] => [...knownEvents.values()];
+
   function eventsForFeed(feed: string): BeaconEvent[] {
-    const me = myPubkey();
-    let list = [...knownEvents.values()];
-    if (feed === "mine") {
-      list = list.filter((e) => e.author === me);
-    } else if (feed === "all") {
-      list = list.filter((e) => e.author === me || subSet.has(e.author));
-    } else if (feed === "public") {
-      // Firehose: every post seen on the network, regardless of who you follow.
-    } else {
-      list = list.filter((e) => e.author === feed);
-    }
-    return list.sort((a, b) => b.ts - a.ts);
+    return eventsForFeedPure(eventsSnapshot(), feed, myPubkey(), subSet);
   }
 
   // Distinct authors we've ever seen on the network (from cached posts +
   // live presence), excluding ourselves — the auto-built feed directory.
   function discoveredFeeds(): { pubkey: string; online: boolean }[] {
-    const me = myPubkey();
-    const seen = new Map<string, { pubkey: string; online: boolean }>();
-    for (const e of knownEvents.values()) {
-      if (e.author === me) continue;
-      if (!seen.has(e.author)) seen.set(e.author, { pubkey: e.author, online: false });
-    }
-    for (const r of rosterRef) {
-      if (r.pubkey === me) continue;
-      const rec = seen.get(r.pubkey) || { pubkey: r.pubkey, online: false };
-      rec.online = true;
-      seen.set(r.pubkey, rec);
-    }
-    return [...seen.values()].sort((a, b) => {
-      if (a.online !== b.online) return a.online ? -1 : 1; // online first
-      return nameForAuthor(a.pubkey).localeCompare(nameForAuthor(b.pubkey));
-    });
+    return discoveredFeedsPure(eventsSnapshot(), myPubkey(), rosterRef, nameForAuthor);
   }
   function unreadCountFor(feed: string): number {
-    return eventsForFeed(feed).filter((e) => !readIds.has(e.id)).length;
+    return unreadCountForPure(eventsSnapshot(), feed, myPubkey(), subSet, readIds);
   }
   function totalUnread(): number {
-    let n = 0;
-    for (const e of knownEvents.values()) {
-      if (readIds.has(e.id)) continue;
-      if (e.author === myPubkey() || subSet.has(e.author)) n++;
-    }
-    return n;
+    return totalUnreadPure(eventsSnapshot(), myPubkey(), subSet, readIds);
   }
 
   // ---- status / tray -------------------------------------------------
@@ -312,27 +298,12 @@ function beaconView(
     updateStatus();
     void maybeBackfill(r);
   }
-  function lastTsForAuthor(pubkey: string): number {
-    let max = 0;
-    for (const e of knownEvents.values()) if (e.author === pubkey && e.ts > max) max = e.ts;
-    return max;
-  }
   async function maybeBackfill(roster: RosterPeer[]): Promise<void> {
-    for (const r of roster) {
-      if (!subSet.has(r.pubkey)) continue;
-      if (backfilled.has(r.pubkey)) continue;
-      backfilled.add(r.pubkey);
-      await netBackfillFrom(r.pubkey, lastTsForAuthor(r.pubkey));
-    }
+    await maybeBackfillPure(roster, subSet, eventsSnapshot(), backfilled, netBackfillFrom);
   }
   async function refreshAll(): Promise<number> {
     // Re-backfill every subscribed feed currently online.
-    let total = 0;
-    for (const r of rosterRef) {
-      if (!subSet.has(r.pubkey)) continue;
-      total += await netBackfillFrom(r.pubkey, lastTsForAuthor(r.pubkey));
-    }
-    return total;
+    return refreshAllPure(rosterRef, subSet, eventsSnapshot(), netBackfillFrom);
   }
 
   // ---- subscriptions ------------------------------------------------
@@ -551,74 +522,95 @@ function beaconView(
   }
 
   // ---- headline list --------------------------------------------------
-  const list = bindWidget(() => {
+  // Renders one headline row. Event objects served out of `knownEvents` keep
+  // stable identity across renders (onEvent only inserts once, never
+  // mutates), so `each()` below only creates/disposes rows for events that
+  // actually enter/leave the current feed — a mark-read elsewhere, a roster
+  // tick, or an unrelated subscribe no longer rebuilds all ~500 rows (was a
+  // bindWidget keyed on the same `dataTick` the whole app bumps on any
+  // change). Per-row state that DOES need to react to those unrelated ticks
+  // (unread dot/weight, the "who · when" meta line, which can change as the
+  // roster/subs update author names) is wired with its own effect scoped to
+  // this row's widgets, so only that row's DOM updates in place.
+  function renderRow(ev: BeaconEvent): Widget {
+    const isSelected = computed(() => selectedPostId.get() === ev.id);
+    const isUnread = computed(() => {
+      dataTick.get();
+      return !readIds.has(ev.id);
+    });
+
+    const dot = new Box().flexNone().w(7).h(7).rounded("50%").mT(6);
+    dot.own(effect(() => void dot.bg(isUnread.get() ? accent(1) : "transparent")));
+
+    const title = new Label()
+      .clip()
+      .ellipsis()
+      .nowrap()
+      .text(ev.title || "(untitled)");
+    title.own(
+      effect(() => {
+        if (isUnread.get()) title.weight(700);
+        else title.unset("font-weight");
+      }),
+    );
+
+    const meta = new Label().opacity(0.55).size("0.9em").clip().ellipsis().nowrap();
+    meta.own(
+      effect(() => {
+        dataTick.get(); // roster/subs changes can update the author's display name
+        meta.text(`${nameForAuthor(ev.author)} · ${relTime(ev.ts)}`);
+      }),
+    );
+
+    const main = new Box().minW(0).grow().child(title).child(meta);
+    const row = new Box()
+      .flexRow()
+      .items("start")
+      .gap(6)
+      .padY(8)
+      .padX(10)
+      .borderBottom(fg(0.1))
+      .cursor("pointer")
+      .bg("transparent")
+      .hover((s) => s.bg(fg(0.06)))
+      // .selected() is the highest-priority style layer — it wins over
+      // .hover() while active, matching the classic's `if (!selected)
+      // row.hover(...)` guard (a selected row never showed the hover wash).
+      .selected(isSelected, (s) => s.bg(accent(0.16)))
+      .child(dot)
+      .child(main);
+    row.onClick(() => void openPost(ev.id));
+    row.on("contextmenu", (e) => {
+      e.preventDefault();
+      const p = e as Pointerish;
+      openPostMenu(p.clientX, p.clientY, ev);
+    });
+    return row;
+  }
+
+  const feedEvents = computed(() => {
     dataTick.get();
-    const sel = selectedPostId.get();
+    return eventsForFeed(selectedFeed.get());
+  });
+  const listEmpty = computed(() => feedEvents.get().length === 0);
+  const emptyMessage = computed(() => {
     const feed = selectedFeed.get();
-    const events = eventsForFeed(feed);
-    if (!events.length) {
-      return new Box()
-        .p(12)
-        .opacity(0.6)
-        .text(
-          feed === "mine"
-            ? "You haven't posted yet. Use the compose button to publish."
-            : feed === "public"
-              ? "No public posts seen yet. They'll appear here as peers broadcast."
-              : "No posts yet. Subscribe to a feed or wait for posts to arrive.",
-        );
-    }
-    const col = new Box().flexCol();
-    for (const ev of events) {
-      const unread = !readIds.has(ev.id);
-      const selected = ev.id === sel;
-      const row = new Box()
-        .flexRow()
-        .items("start")
-        .gap(6)
-        .padY(8)
-        .padX(10)
-        .borderBottom(fg(0.1))
-        .cursor("pointer")
-        .bg(selected ? accent(0.16) : "transparent");
-      if (!selected) row.hover((s) => s.bg(fg(0.06)));
-      row.child(
-        new Box()
-          .flexNone()
-          .w(7)
-          .h(7)
-          .rounded("50%")
-          .mT(6)
-          .bg(unread ? accent(1) : "transparent"),
-      );
-      const main = new Box().minW(0).grow();
-      const title = new Label()
-        .clip()
-        .ellipsis()
-        .nowrap()
-        .text(ev.title || "(untitled)");
-      if (unread) title.weight(700);
-      main.child(title);
-      main.child(
-        new Label()
-          .opacity(0.55)
-          .size("0.9em")
-          .clip()
-          .ellipsis()
-          .nowrap()
-          .text(`${nameForAuthor(ev.author)} · ${relTime(ev.ts)}`),
-      );
-      row.child(main);
-      row.onClick(() => void openPost(ev.id));
-      row.on("contextmenu", (e) => {
-        e.preventDefault();
-        const p = e as Pointerish;
-        openPostMenu(p.clientX, p.clientY, ev);
-      });
-      col.child(row);
-    }
-    return col;
-  }).scrollY(); // no border-right — the inner SplitView's divider replaces it
+    return feed === "mine"
+      ? "You haven't posted yet. Use the compose button to publish."
+      : feed === "public"
+        ? "No public posts seen yet. They'll appear here as peers broadcast."
+        : "No posts yet. Subscribe to a feed or wait for posts to arrive.";
+  });
+  const listEmptyBox = new Box()
+    .p(12)
+    .opacity(0.6)
+    .bindText(emptyMessage)
+    .bindHidden(computed(() => !listEmpty.get()));
+  const listRows = each(feedEvents, renderRow, new Box().flexCol());
+  const list = new Box()
+    .scrollY() // no border-right — the inner SplitView's divider replaces it
+    .child(listEmptyBox)
+    .child(listRows);
 
   // ---- reader pane ----------------------------------------------------
   function articlePane(ev: BeaconEvent): Widget {

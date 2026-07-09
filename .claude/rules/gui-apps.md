@@ -175,6 +175,29 @@ view.ts are the counter-examples being unwound.)
   bake it into the toolkit** (a default on the widget, or a new component) —
   that's how everything in the list above got there. Visual fidelity is
   provable: take byte-identical screenshots before/after (see Verification).
+- **Default styling should work in most cases.** When a per-app override
+  represents a common case — not a one-off oddity — promote it into the
+  widget's default instead of repeating it at the call site. The bar isn't
+  "used twice"; it's "is this a shape other apps will plausibly need." A
+  widget default that only one caller ever needed is still a win over that
+  caller hand-rolling it.
+- **`Widget.rootCss` is an ESCAPE HATCH for the TOOLKIT, not for apps.** It
+  exists so a widget's OWN implementation can adopt the one CSS-only thing
+  inline styles can't express — `@keyframes`, pseudo-elements, rules keyed on
+  a DOM-owning class toggle (`SplitView`'s `.tk-split-divider:hover`,
+  `Throbber`'s spin keyframes). App code (`js/apps/**/*.ts`) must not define
+  its own CSS string and call `.rootCss()` directly — that's the classic
+  per-app stylesheet creeping back in through a side door. If a feature needs
+  a keyframe animation or a hover-driven pseudo-selector, add a widget method
+  or component that owns a `rootCss` micro-sheet internally (`Throbber.
+  bindLoading`, `TextArea.resizable`, `SplitView`'s divider) so the app only
+  ever calls fluent methods. The one class of rule that's legitimately
+  inexpressible even at the toolkit level is a selector into a THIRD PARTY's
+  own injected DOM the toolkit doesn't own (e.g. CodeMirror's `.cm-editor`)
+  — and even then, check first whether the third party already sizes itself
+  (CodeMirror's own `EditorView.theme` baseTheme already sets `.cm-editor {
+  height: 100% }`, so weave's local copy of that rule was dead weight, not a
+  necessary escape hatch) before reaching for a rule of your own.
 - Colors come from the token helpers (`accent(a)`, `fg(a)`, `warn(a)`,
   `bgWindow()` …) — never hex; dark mode flips through the tokens.
 - Widening the toolkit/reactive surface: only when a real caller appears

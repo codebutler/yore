@@ -84,15 +84,6 @@ import {
 const PREVIEW_DEBOUNCE_MS = 250;
 const TREE_SHOWN_KEY = "cb.weave.treeShown";
 
-// The classic per-app rules inline styles can't express: two one-off control
-// tweaks. (The splitters' hit-area/hover/drag styling now lives once in the
-// toolkit's SplitView component.)
-const WEAVE_CSS = `
-.weave-dev-view { overflow: auto; }
-.weave-req-post { resize: vertical; }
-.weave-publish-label { font-size: 12px; letter-spacing: 0.02em; }
-.weave-text .cm-editor { height: 100%; }`;
-
 export interface WeaveView {
   onShown(): Promise<void>;
   dispose(): void;
@@ -125,7 +116,11 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   const storeTick = signal(0);
 
   // ── Editor ──────────────────────────────────────────────────────────
-  const editorHost = new Box().cls("weave-text").grow().minW(0).minH(0).clip();
+  // No local CSS for the mount point: CodeMirror's own EditorView.theme
+  // (`&: { height: "100%" }` in js/code-editor.js) already sizes .cm-editor
+  // to fill it — the classic `.weave-text .cm-editor { height: 100% }` rule
+  // this used to carry was dead weight duplicating that.
+  const editorHost = new Box().grow().minW(0).minH(0).clip();
   let editorHostEl: unknown = null;
   editorHost.hostEl((el) => (editorHostEl = el));
   // Mounted on first show, NOT at build: CodeMirror injects its theme into
@@ -159,7 +154,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   previewFrame.hostEl((el) => (frameEl = el));
 
   const devViewBox = () =>
-    new Box().cls("weave-dev-view").grow().wFull().minH(0).boxBorder().padY(8).padX(10).size(13);
+    new Box().scroll().grow().wFull().minH(0).boxBorder().padY(8).padX(10).size(13);
 
   // ── Store inspector ─────────────────────────────────────────────────
   // Standard tinted secondary face (Button.tint()) — the in-panel action
@@ -292,7 +287,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .placeholder("name=World&sort=asc")
     .onInput(() => schedulePreview());
   const reqPost = new TextArea()
-    .cls("weave-req-post")
+    .resizable("vertical")
     .growAuto()
     .minW(0)
     .minH(60)
@@ -468,7 +463,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       computed(() => (publishingSig.get() ? "" : null)),
     )
     .child(new Icon("upload"))
-    .child(new Span().cls("weave-publish-label").text("Publish"))
+    .child(new Span().size(12).letterSpacing(0.02).text("Publish"))
     .onClick(() => void publishSite());
   const toolBtn = (icon: string, tip: string, onClick: () => void) =>
     new ToolButton().icon(icon).tooltip(tip).onClick(onClick);
@@ -514,8 +509,6 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   })
     .grow()
     .minW(0)
-    .cls("weave-edit")
-    .rootCss(WEAVE_CSS)
     .bindShowB(previewingSig);
 
   const main = new SplitView(tree, edit, {

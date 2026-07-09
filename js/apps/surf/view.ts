@@ -24,7 +24,6 @@ import {
   Window,
   Box,
   Label,
-  Icon,
   Input,
   StatusBar,
   StatusToggle,
@@ -35,6 +34,7 @@ import {
   Span,
   Form,
   Sidebar,
+  Throbber,
   type SidebarGroup,
   type SidebarItemSpec,
   signal,
@@ -81,19 +81,6 @@ const ASSET_SANDBOX = "";
 // own `persistKey`.
 const SIDEBAR_SHOWN_KEY = "cb.surf.sidebarShown";
 
-// The classic per-app rules inline styles can't express: the throbber's
-// spin keyframes and hover-driven animation.
-const THROBBER_CSS = `
-.surf-throbber { perspective: 80px; }
-.surf-throbber .px-icon { transform-style: preserve-3d; }
-.surf-throbber.is-loading .px-icon,
-.surf-throbber:hover .px-icon { animation: surf-throbber-spin 1.6s linear infinite; }
-.surf-throbber:hover:not(.is-loading) .px-icon { animation-duration: 0.9s; }
-.surf-throbber:hover { cursor: var(--cursor-pointer); }
-@keyframes surf-throbber-spin {
-  from { transform: rotateX(-12deg) rotateY(0deg); }
-  to { transform: rotateX(-12deg) rotateY(360deg); }
-}`;
 export interface SurfView {
   navigate(url: string): Promise<void>;
   goBack(): Promise<void>;
@@ -583,10 +570,7 @@ function surfView(cx: ViewCx): {
       submit();
     });
 
-  const throbber = new Box()
-    .cls("surf-throbber")
-    .inlineFlex()
-    .justify("center")
+  const throbber = new Throbber("globe")
     .flexNone()
     .padX(10)
     .color(accent(0.85))
@@ -594,12 +578,7 @@ function surfView(cx: ViewCx): {
     .borderLeft(accent(0.4))
     .borderBottom(accent(0.3))
     .boxBorder()
-    .rootCss(THROBBER_CSS)
-    .bindClass(
-      "is-loading",
-      computed(() => loading.get()),
-    )
-    .child(new Icon("globe").w(18).h(18));
+    .bindLoading(computed(() => loading.get()));
   throbber.own(effect(() => throbber.tooltip(loading.get() ? "Loading…" : "Idle")));
 
   const topbar = new Box()

@@ -1730,6 +1730,37 @@ export class Icon extends Widget {
   }
 }
 
+// Throbber's spin keyframes + hover-driven animation — a toolkit-internal
+// micro-sheet (rootCss). Keyframes and the "peek-spin on hover while idle"
+// state can't be inline styles; the mechanism stays here so app code never
+// writes CSS (only Throbber itself calls .rootCss()).
+const THROBBER_CSS = `
+.tk-throbber { perspective: 80px; }
+.tk-throbber .px-icon { transform-style: preserve-3d; }
+.tk-throbber.is-loading .px-icon,
+.tk-throbber:hover .px-icon { animation: tk-throbber-spin 1.6s linear infinite; }
+.tk-throbber:hover:not(.is-loading) .px-icon { animation-duration: 0.9s; }
+.tk-throbber:hover { cursor: var(--cursor-pointer); }
+@keyframes tk-throbber-spin {
+  from { transform: rotateX(-12deg) rotateY(0deg); }
+  to { transform: rotateX(-12deg) rotateY(360deg); }
+}`;
+
+// A centered icon badge that does a 3D peek-spin on hover, and spins
+// continuously while `bindLoading` is active (Surf's URL-bar globe). Layout/
+// paint chrome around it (padding, background, borders) is the caller's —
+// Throbber owns only the CSS-only spin mechanism + the icon child.
+export class Throbber extends Box {
+  constructor(icon: string) {
+    super();
+    this.cls("tk-throbber").inlineFlex().justify("center").rootCss(THROBBER_CSS);
+    this.child(new Icon(icon).w(18).h(18));
+  }
+  bindLoading(src: ReadSignal<boolean>): this {
+    return this.bindClass("is-loading", src);
+  }
+}
+
 // A host-painted icon glyph (paintGlyph specs — richer than the px-class-only
 // Icon): the app passes the spec opaquely; the registered provider draws it.
 export class Glyph extends Widget {
@@ -2140,6 +2171,12 @@ export class TextArea extends Widget {
   focus(): this {
     this.field.focus();
     return this;
+  }
+  /** The browser's drag-to-resize handle direction (CSS `resize`) — a
+   *  request-body editor that should only grow vertically wants "vertical",
+   *  not the default both-axes handle. */
+  resizable(mode: "both" | "horizontal" | "vertical" | "none"): this {
+    return this.set("resize", mode);
   }
 }
 

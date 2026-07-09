@@ -25,6 +25,8 @@ import {
   busEventMatchesFilter,
   netEventMatchesFilter,
   netBreakdownRows,
+  PerfBucketTracker,
+  PERF_FRAME_BUF,
 } from "./store.ts";
 
 describe("formatTs", () => {
@@ -194,5 +196,52 @@ describe("bus/network log filters", () => {
     const rows = netBreakdownRows(log);
     expect(rows[0]).toEqual({ action: "join", tx: 1, rx: 1, txBytes: 10, rxBytes: 20 });
     expect(rows[1]).toEqual({ action: "leave", tx: 1, rx: 0, txBytes: 5, rxBytes: 0 });
+  });
+});
+
+describe("PerfBucketTracker", () => {
+  test("commitBucket reports the worst-case frame time in the bucket", () => {
+    const t = new PerfBucketTracker();
+    t.recordFrame(5);
+    t.recordFrame(16.7);
+    t.recordFrame(8);
+    const sample = t.commitBucket(0.25);
+    expect(sample.shownFrameTime).toBeCloseTo(16.7);
+    expect(sample.shownHeapPct).toBe(0.25);
+    expect(sample.frameCount).toBe(1);
+    expect(sample.frameIdx).toBe(1);
+    expect(t.lastFrameMs).toBe(8);
+  });
+
+  test("bucketMax resets after commit", () => {
+    const t = new PerfBucketTracker();
+    t.recordFrame(50);
+    t.commitBucket(0);
+    t.recordFrame(4);
+    const sample = t.commitBucket(0);
+    expect(sample.shownFrameTime).toBe(4);
+  });
+
+  test("frameIdx wraps around the ring buffer", () => {
+    const t = new PerfBucketTracker();
+    let sample = t.commitBucket(0);
+    for (let i = 1; i < PERF_FRAME_BUF; i++) sample = t.commitBucket(0);
+    expect(sample.frameIdx).toBe(0);
+    expect(sample.frameCount).toBe(PERF_FRAME_BUF);
+    // One more commit wraps back into slot 0, overwriting the oldest bucket.
+    sample = t.commitBucket(0);
+    expect(sample.frameIdx).toBe(1);
+    expect(sample.frameCount).toBe(PERF_FRAME_BUF + 1);
+  });
+
+  test("peak() is the max committed frame time within the ring buffer", () => {
+    const t = new PerfBucketTracker();
+    t.recordFrame(10);
+    t.commitBucket(0);
+    t.recordFrame(40);
+    t.commitBucket(0);
+    t.recordFrame(20);
+    t.commitBucket(0);
+    expect(t.peak()).toBe(40);
   });
 });

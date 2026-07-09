@@ -1,7 +1,7 @@
 // view-registry.ts — the Registry tab: a localStorage key/value browser +
 // editor. The tree shaping is store.ts's pure dotted/colon/slash-path
 // splitter over the flat key list; the localStorage reads/writes and the
-// cross-tab `storage` event live in sys-host.js (the no-DOM gate's
+// cross-tab `storage` event live in sys-driver.ts (the no-DOM gate's
 // webworker lib doesn't type `localStorage` — a Window-only API).
 
 import {
@@ -20,7 +20,7 @@ import {
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
-import { readAllKeys, getItem, setItem, removeItem, onStorageChange } from "./sys-host.js";
+import { readAllKeys, getItem, setItem, removeItem, onStorageChange } from "./sys-driver.ts";
 import {
   buildRegTree,
   regLeavesUnder,
@@ -33,13 +33,13 @@ import { monBtn, monToolbar } from "./chrome.ts";
 type Selection = { kind: "leaf"; key: string } | { kind: "branch"; path: string } | null;
 
 export function buildRegistryTab(): Box {
-  const keys = signal<string[]>(readAllKeys() as string[]);
+  const keys = signal<string[]>(readAllKeys());
   const tree = computed(() => buildRegTree(keys.get()));
   const selection = signal<Selection>(null);
   const editing = signal(false);
 
   function refresh(): void {
-    keys.set(readAllKeys() as string[]);
+    keys.set(readAllKeys());
     const sel = selection.get();
     if (sel?.kind === "leaf" && getItem(sel.key) == null) {
       selection.set(null);
@@ -183,7 +183,7 @@ export function buildRegistryTab(): Box {
   }
 
   function renderLeafDetail(key: string): Widget {
-    const raw = getItem(key) as string | null;
+    const raw = getItem(key);
     const wrap = new Box().flexCol().gap(8).grow().minH(0);
     wrap.child(keyPath(key));
     if (raw == null) {
@@ -293,7 +293,7 @@ export function buildRegistryTab(): Box {
   root.own(
     onStorageChange(() => {
       if (editing.get()) {
-        keys.set(readAllKeys() as string[]);
+        keys.set(readAllKeys());
         return;
       }
       refresh();

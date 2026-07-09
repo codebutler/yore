@@ -40,7 +40,7 @@ import {
   type NetBreakdownRow,
 } from "./store.ts";
 import { monToolbar, monToggleIconBtn, monIconBtn, monFilterInput, detailPanel } from "./chrome.ts";
-import { networkStatus, onNetworkChange } from "./sys-host.js";
+import { networkStatus, onNetworkChange } from "./sys-driver.ts";
 
 const NET_LOG_CAP = 500;
 
@@ -117,7 +117,7 @@ export function buildNetworkTab(): Box {
 }
 
 function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEvent[]>): Box {
-  const netStatus = signal<NetStatus>(networkStatus() as NetStatus);
+  const netStatus = signal<NetStatus>(networkStatus());
   const connections = signal<Conn[]>(getConnections() as Conn[]);
   const now = signal(Date.now());
 
@@ -209,7 +209,7 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
     now.set(Date.now());
   }, 1000);
   root.own(() => clearInterval(tick));
-  root.own(onNetworkChange(() => netStatus.set(networkStatus() as NetStatus)));
+  root.own(onNetworkChange(() => netStatus.set(networkStatus())));
 
   return root;
 }

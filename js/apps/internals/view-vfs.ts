@@ -15,7 +15,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { vfsMountRows, vfsFooter, type VfsMountRow } from "./catalog.ts";
 import { formatBytes } from "./store.ts";
-import { storageEstimate } from "./sys-host.js";
+import { storageEstimate } from "./sys-driver.ts";
 
 export function buildVfsTab(): Box {
   const usage = signal(0);
@@ -92,10 +92,7 @@ export function buildVfsTab(): Box {
   const root = new Box().flexCol().fill().minH(0).child(storagePanel).child(table).child(footer);
 
   async function refreshStorage(): Promise<void> {
-    const est = (await storageEstimate()) as
-      | { usage: number; quota: number }
-      | { error: string }
-      | null;
+    const est = await storageEstimate();
     if (!est) {
       unavailable.set(true);
       return;

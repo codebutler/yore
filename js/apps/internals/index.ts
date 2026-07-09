@@ -7,7 +7,12 @@
 
 import { toolkitApp } from "../../gui-app.ts";
 import { buildInternalsView, type InternalsView } from "./view.ts";
-import { tableSheet } from "./sys-host.js";
+import { importCss } from "../../css-import.js";
+
+// DataTable wraps the shared <cb-table> component, which isn't
+// self-contained (see its doc comment in sdk/gui/toolkit.ts) — the
+// consuming app must adopt its stylesheet itself.
+const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
 
 export function create() {
   return toolkitApp<InternalsView>(

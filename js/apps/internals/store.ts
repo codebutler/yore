@@ -92,7 +92,7 @@ export function schemeIsExplicit(app: AppManifest | undefined, scheme: string): 
 // ── Registry (localStorage) key tree ─────────────────────────────────────
 //
 // Pure tree-shaping over a plain key list (the actual localStorage read
-// lives in sys-host.js — this only ever sees the array it's handed).
+// lives in sys-driver.ts — this only ever sees the array it's handed).
 
 export interface RegTreeNode {
   branches: Map<string, RegTreeNode>;
@@ -241,6 +241,83 @@ export function tryParseJson(s: string): unknown {
     return JSON.parse(t);
   } catch {
     return undefined;
+  }
+}
+
+// ── Performance sampling — pure bucketing math ────────────────────────────
+//
+// The Performance tab drives a rAF loop + 500ms bucket commits
+// (worst-case-per-bucket, so brief spikes stay visible). The loop itself
+// (requestAnimationFrame, performance.now, PerformanceObserver) is a
+// platform API the no-DOM gate blocks, so it lives in sys-driver.ts; this
+// class only does the pure ring-buffer bookkeeping, driven by plain numbers
+// the driver hands it.
+
+export const PERF_FRAME_BUF = 120;
+export const PERF_BUCKET_MS = 500;
+
+export interface PerfSample {
+  frames: Float32Array;
+  memHist: Float32Array;
+  frameIdx: number;
+  frameCount: number;
+  shownFrameTime: number;
+  shownHeapPct: number;
+}
+
+export interface PerfNumbers {
+  lastFrame: number;
+  fps: number;
+  peak: number;
+  cores: number;
+  longTaskCount: number;
+  heap: { used: number; total: number; limit: number } | null;
+  deviceMemory: number | null;
+}
+
+export class PerfBucketTracker {
+  private frames = new Float32Array(PERF_FRAME_BUF);
+  private memHist = new Float32Array(PERF_FRAME_BUF);
+  private frameIdx = 0;
+  private frameCount = 0;
+  private bucketMax = 0;
+  private lastFrame = 0;
+
+  /** Record one rAF tick's frame delta (ms); tracks the bucket's running max. */
+  recordFrame(dt: number): void {
+    this.lastFrame = dt;
+    if (dt > this.bucketMax) this.bucketMax = dt;
+  }
+
+  get lastFrameMs(): number {
+    return this.lastFrame;
+  }
+
+  /** Commit the current bucket (worst-case-per-bucket) with the given heap
+   *  fraction, resetting the running max, and return the sample to publish. */
+  commitBucket(heapPct: number): PerfSample {
+    this.frames[this.frameIdx] = this.bucketMax;
+    this.memHist[this.frameIdx] = heapPct;
+    this.frameIdx = (this.frameIdx + 1) % PERF_FRAME_BUF;
+    this.frameCount++;
+    this.bucketMax = 0;
+    return {
+      frames: this.frames.slice(),
+      memHist: this.memHist.slice(),
+      frameIdx: this.frameIdx,
+      frameCount: this.frameCount,
+      shownFrameTime: this.frames[(this.frameIdx - 1 + PERF_FRAME_BUF) % PERF_FRAME_BUF],
+      shownHeapPct: heapPct,
+    };
+  }
+
+  /** 60s peak frame time across the committed buckets. */
+  peak(): number {
+    let peak = 0;
+    for (let i = 0; i < this.frameCount && i < PERF_FRAME_BUF; i++) {
+      if (this.frames[i] > peak) peak = this.frames[i];
+    }
+    return peak;
   }
 }
 

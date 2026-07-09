@@ -1,9 +1,9 @@
 // view-performance.ts — the Performance tab: two Task-Manager-style panels
 // (CPU frame time, JS heap): a 72px vertical live meter + a scrolling 60s
 // spark bar-chart + a numeric strip. Sampling (rAF loop, PerformanceObserver
-// longtask entries, performance.memory) lives in sys-host.js — none of those
-// resolve under the no-DOM gate's webworker lib — so this file only receives
-// plain sample objects and draws them via the Canvas widget.
+// longtask entries, performance.memory) lives in sys-driver.ts — none of
+// those resolve under the no-DOM gate's webworker lib — so this file only
+// receives plain sample objects and draws them via the Canvas widget.
 
 import {
   Box,
@@ -16,29 +16,14 @@ import {
   fg,
   type CanvasSize,
 } from "../../../sdk/gui/toolkit.ts";
-import { formatBytes } from "./store.ts";
-import { startPerfMonitor } from "./sys-host.js";
+import { formatBytes, PERF_FRAME_BUF, type PerfSample, type PerfNumbers } from "./store.ts";
+import { startPerfMonitor } from "./sys-driver.ts";
 
-const FRAME_BUF = 120;
+const FRAME_BUF = PERF_FRAME_BUF;
 const CPU_MAX_MS = 50;
 
-interface Sample {
-  frames: Float32Array;
-  memHist: Float32Array;
-  frameIdx: number;
-  frameCount: number;
-  shownFrameTime: number;
-  shownHeapPct: number;
-}
-interface Numbers {
-  lastFrame: number;
-  fps: number;
-  peak: number;
-  cores: number;
-  longTaskCount: number;
-  heap: { used: number; total: number; limit: number } | null;
-  deviceMemory: number | null;
-}
+type Sample = PerfSample;
+type Numbers = PerfNumbers;
 
 export function buildPerformanceTab(): Box {
   const sample = signal<Sample>({
@@ -144,7 +129,7 @@ export function buildPerformanceTab(): Box {
   const stop = startPerfMonitor({
     onSample: (s: Sample) => sample.set(s),
     onNumbers: (n: Numbers) => numbers.set(n),
-  }) as () => void;
+  });
   root.own(stop);
 
   return root;

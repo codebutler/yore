@@ -10,9 +10,9 @@ The printed `![](https://pub-<hash>.r2.dev/<key>)` renders inline in a GitHub PR
 (GitHub proxies the public image), so paste it straight into the PR body.
 NOTHING is committed to the repo.
 
-Credentials come from the environment — a WRITE-ONLY, this-bucket-only R2 API
-token (S3 access keys), NEVER a GitHub credential, so a leak can only write PNGs
-into one public bucket:
+Credentials come from the environment — a single-bucket R2 API token (Object
+Read & Write on `pc-screenshots` only; R2 has no write-without-read preset),
+NEVER a GitHub credential, so a leak is confined to one already-public bucket:
     R2_SCREENSHOTS_ACCESS_KEY_ID
     R2_SCREENSHOTS_SECRET_ACCESS_KEY
     R2_SCREENSHOTS_ACCOUNT_ID          # R2 account id → <id>.r2.cloudflarestorage.com
@@ -154,7 +154,7 @@ def main(argv):
     if missing:
         print(
             "error: missing required env var(s): " + ", ".join(missing) + "\n"
-            "These come from a write-only, pc-screenshots-only R2 API token — see the\n"
+            "These come from a pc-screenshots-only R2 API token (Object R&W) — see the\n"
             "screenshot rule in CLAUDE.md. (Local runs: export them; CI: an env secret.)",
             file=sys.stderr,
         )

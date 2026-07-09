@@ -79,6 +79,9 @@
     "js/apps/stickies/store.ts",
     "js/apps/scribe/index.ts",
     "js/apps/scribe/view.ts",
-    "js/apps/scribe/store.ts"
+    "js/apps/scribe/store.ts",
+    "js/apps/filer/index.ts",
+    "js/apps/filer/view.ts",
+    "js/apps/filer/store.ts"
   ]
 }

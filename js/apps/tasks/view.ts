@@ -8,6 +8,7 @@ import {
   Label,
   Button,
   GhostButton,
+  ListRow,
   Segmented,
   StatusBar,
   EmptyState,
@@ -215,24 +216,22 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     .child(status);
 
   // A row is one expression: toggle · (editor when editing, else label) · due ·
-  // delete. `.group()` makes the row a hover group so the reveal affordances
-  // brighten on row hover. The middle cell is a reactive slot keyed on this
-  // row's own `isEditing` — toggling edit mode swaps only that cell, and only
-  // for the affected row (the computed's value changes for no one else).
+  // delete, built on the canonical `ListRow` shell (leading = toggle, trailing
+  // = delete). `.group()` makes the row a hover group so the reveal
+  // affordances brighten on row hover. The middle cell is a reactive slot
+  // keyed on this row's own `isEditing` — toggling edit mode swaps only that
+  // cell, and only for the affected row (the computed's value changes for no
+  // one else).
   function renderRow(t: Task): Box {
     const isEditing = computed(() => editing.get() === t.id);
-    return new Box()
+    return new ListRow({
+      leading: toggleView(t),
+      trailing: deleteView(t),
+      borderBottom: true,
+    })
       .group()
-      .flexRow()
-      .gap(8)
-      .padY(5)
-      .padX(8)
-      .borderBottom(accent(0.12))
-      .hover((r) => r.bg(accent(0.06)))
-      .child(toggleView(t))
       .child(bindWidget(() => (isEditing.get() ? editorView(t) : labelView(t))))
-      .child(dueView(t))
-      .child(deleteView(t));
+      .child(dueView(t));
   }
 
   function toggleView(t: Task): Button {

@@ -32,6 +32,9 @@ import {
   TableRow,
   TableHeaderCell,
   TableCell,
+  Dot,
+  StatTile,
+  EmptyState,
   signal,
   computed,
   effect,
@@ -40,6 +43,10 @@ import {
   fg,
   bgInput,
   bgWindow,
+  success,
+  danger,
+  monoFont,
+  type ReadSignal,
   type TreeNode,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -73,9 +80,6 @@ const KIND_LABEL: Record<string, string> = {
   [KIND_GET]: "GET",
   [KIND_POST]: "POST",
 };
-const MONO = '"Geist Mono", monospace';
-const ERR_RED = "rgb(200 60 60)";
-
 function fmtAgo(ms: number): string {
   if (!ms) return "never";
   const diff = Date.now() - ms;
@@ -180,11 +184,6 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
 
   // ── Shared bits ─────────────────────────────────────────────────────
 
-  // Icon+text in-panel action button — the standard tinted secondary face
-  // (Button.tint()); only the icon-row layout is app-specific.
-  const barBtn = (icon: string, text: string) =>
-    new Button().tint().flexRow().gap(6).child(new Icon(icon)).child(new Span().text(text));
-
   const codeChip = (text: string) =>
     new InlineCode().bg(accent(0.1)).padY(0).padX(4).rounded(2).text(text);
 
@@ -196,14 +195,22 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
       .size(13)
       .lineHeight(1.45);
     // The real error border is a softer 0.7 alpha, not Notice's opaque default.
-    if (warn) p.borderLeft("rgb(220 60 60 / 0.7)", 3);
+    if (warn) p.borderLeft(danger(0.7), 3);
     for (const part of parts) {
       p.child(typeof part === "string" ? new Span().text(part) : part);
     }
     return p;
   }
 
-  const emptyNote = (text: string) => new Label().color(fg(0.55)).italic().text(text);
+  const emptyNote = (text: string) => new EmptyState(text);
+
+  // Status-panel stat cell: label-above-value (StatTile), plus the app's
+  // monospace/break-all value styling every info row here shares.
+  const statTile = (label: string, value: string | ReadSignal<string>): StatTile => {
+    const t = new StatTile(label, value);
+    t.valueWidget.font(monoFont()).wordBreak("break-all");
+    return t;
+  };
 
   const panel = (...children: Widget[]) => {
     const b = new Box().grow().minH(0).padY(12).padX(16).flexCol().gap(12);
@@ -213,32 +220,29 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
 
   // ── Status panel ────────────────────────────────────────────────────
   function statusPanel(): Widget {
-    const led = new Box().flexNone().w(12).h(12).rounded("50%");
+    const led = new Dot(12);
     led.own(
       effect(() => {
         if (serving.get()) {
-          led
-            .bg("rgb(60 200 80)")
-            .shadow("0 0 6px rgb(60 200 80 / 0.6), 0 0 0 2px rgb(60 200 80 / 0.2)");
+          led.bg(success()).glow(success(0.6), success(0.2));
         } else {
           led.bg("rgb(120 120 120 / 0.5)").shadow("0 0 0 2px rgb(var(--c-fg) / 0.1)");
         }
       }),
     );
-    const infoRow = (label: string, value: Widget) =>
-      new Box()
-        .flexCol()
-        .padY(6)
-        .padX(8)
-        .bg(fg(0.04))
-        .child(new Label().color(fg(0.6)).size(11).upper().letterSpacing(0.06).text(label))
-        .child(value.mT(2).font(MONO).wordBreak("break-all"));
-    const statValue = (src: () => string) =>
-      new Label().tabularNums().size(16).bindText(computed(src));
 
-    const pubkeyEl = new Label()
+    // Hostname/Pubkey/Docroot inherit the row's 13px context in the classic
+    // layout (only the numeric stats row below opts into StatTile's own
+    // 16px headline size), so these three override it back down.
+    const identityTile = (label: string, value: string | ReadSignal<string>): StatTile => {
+      const t = statTile(label, value);
+      t.valueWidget.size(13);
+      return t;
+    };
+
+    const pubkeyTile = identityTile("Pubkey", pubkey);
+    pubkeyTile.valueWidget
       .cls("cb-selectable")
-      .bindText(pubkey)
       .tooltip("Click to copy")
       .cursor("pointer")
       .onClick(() => {
@@ -279,35 +283,41 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
         .cols(2)
         .gap("4px 16px")
         .size(13)
-        .child(infoRow("Hostname", new Label().bindText(hostname)))
-        .child(infoRow("Pubkey", pubkeyEl))
-        .child(infoRow("Docroot", new Label().text("/Home/Library/Web/Public"))),
+        // These three inherit the row's 13px context (StatTile's own
+        // default is a headline 16px, sized for the numeric stats below).
+        .child(identityTile("Hostname", hostname))
+        .child(pubkeyTile)
+        .child(identityTile("Docroot", "/Home/Library/Web/Public")),
       new Box()
         .cols(2)
         .gap("4px 16px")
         .size(13)
         .child(
-          infoRow(
+          statTile(
             "Total requests",
-            statValue(() => String(stats.get().total)),
+            computed(() => String(stats.get().total)),
           ),
         )
         .child(
-          infoRow(
+          statTile(
             "Unique peers",
-            statValue(() => String(stats.get().peers)),
+            computed(() => String(stats.get().peers)),
           ),
         )
         .child(
-          infoRow(
+          statTile(
             "Last request",
-            statValue(() => stats.get().last),
+            computed(() => stats.get().last),
           ),
         ),
       new Box()
         .flexRow()
         .gap(8)
-        .child(barBtn("external-link", "Visit live site").onClick(() => cx.dispatch("visit-site"))),
+        .child(
+          new Button()
+            .icon("external-link", "Visit live site")
+            .onClick(() => cx.dispatch("visit-site")),
+        ),
     );
   }
 
@@ -394,9 +404,9 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
       new Box()
         .flexRow()
         .gap(6)
-        .child(barBtn("reload", "Refresh").onClick(() => void refreshKv()))
+        .child(new Button().icon("reload", "Refresh").onClick(() => void refreshKv()))
         .child(
-          barBtn("trash", "Clear all").onClick(async () => {
+          new Button().icon("trash", "Clear all").onClick(async () => {
             if (await confirmDialog("Clear the entire live store? Visitors lose all data.")) {
               await kvClear();
             }
@@ -437,7 +447,7 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
       new Box()
         .flexRow()
         .gap(6)
-        .child(barBtn("reload", "Refresh").onClick(() => void refreshFiles())),
+        .child(new Button().icon("reload", "Refresh").onClick(() => void refreshFiles())),
       new Box()
         .grow()
         .scroll()
@@ -470,7 +480,7 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
         .text(text);
     const td = (text: string) =>
       new TableCell().padY(3).padX(6).align("left").borderBottom(fg(0.08)).nowrap().text(text);
-    const table = new Table().wFull().borderCollapse().size(12).font(MONO);
+    const table = new Table().wFull().borderCollapse().size(12).font(monoFont());
     const thead = new TableHead().child(
       new TableRow().children(["Time", "Peer", "Kind", "Path", "Status", "ms"].map(th)),
     );
@@ -479,17 +489,17 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
     for (let i = rows.length - 1; i >= 0; i--) {
       const e = rows[i];
       const tr = new TableRow();
-      if (!e.ok) tr.color(ERR_RED);
+      if (!e.ok) tr.color(danger());
       tr.child(td(fmtTime(e.time)))
         .child(
           td(shortPeer(e.peer))
-            .font(MONO)
-            .color(e.ok ? fg(0.7) : ERR_RED),
+            .font(monoFont())
+            .color(e.ok ? fg(0.7) : danger()),
         )
         .child(td(KIND_LABEL[e.kind] || String(e.kind)))
         .child(
           td(e.path || "—")
-            .font(MONO)
+            .font(monoFont())
             .clip()
             .ellipsis()
             .maxW(240),
@@ -501,16 +511,14 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
             .borderBottom(fg(0.08))
             .nowrap()
             .child(
-              new Span()
-                .color(e.ok ? "rgb(60 160 80)" : ERR_RED)
-                .text(e.ok ? "ok" : e.error || "err"),
+              new Span().color(e.ok ? success() : danger()).text(e.ok ? "ok" : e.error || "err"),
             ),
         )
         .child(
           td(String(e.ms))
             .align("right")
             .tabularNums()
-            .color(e.ok ? fg(0.55) : ERR_RED),
+            .color(e.ok ? fg(0.55) : danger()),
         );
       tbody.child(tr);
     }
@@ -527,9 +535,9 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
       new Box()
         .flexRow()
         .gap(6)
-        .child(barBtn("reload", "Refresh").onClick(() => refreshLog()))
+        .child(new Button().icon("reload", "Refresh").onClick(() => refreshLog()))
         .child(
-          barBtn("trash", "Clear log").onClick(() => {
+          new Button().icon("trash", "Clear log").onClick(() => {
             clearLog();
             refreshLog();
             refreshStats();

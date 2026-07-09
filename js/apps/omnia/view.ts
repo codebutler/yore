@@ -8,10 +8,12 @@
 // history, the Article of the Day picker, list status/hint formatting, and
 // the Home splash HTML — lives in store.ts (also pure; see .claude/rules/
 // gui-apps.md "Views are UI-only", issue #438 W4). The reading pane's
-// content DOM — article innerHTML, figure hydration, click/dblclick
-// delegation, the definition popover — lives in reader-host.js (the DOM
-// boundary). The article/splash/popover styling is content-driven (rendered
-// corpus HTML), so it rides a rootCss micro-sheet rather than fluent methods.
+// content itself — a WebView widget rendering rendered corpus/splash HTML
+// inside its own nested shadow root, styled by a content-scoped stylesheet —
+// lives in content.ts; its raw-DOM work (figure hydration, the definition
+// popover, dblclick word lookup) lives in reader-host.js. This file keeps
+// ONLY widget construction, signal wiring, and consuming what those modules
+// expose (issue #438).
 
 import {
   Window,
@@ -23,8 +25,6 @@ import {
   Toolbar,
   ToolButton,
   GhostButton,
-  Article,
-  EmptyState,
   Sidebar,
   SplitView,
   type SidebarGroup,
@@ -48,6 +48,7 @@ import {
 } from "./sections.ts";
 import { CancelError } from "../../packages/install.js";
 import { createReaderHost } from "./reader-host.js";
+import { createOmniaContent, homeSplashHtml } from "./content.ts";
 import {
   createOmniaHistory,
   pickOfTheDay,
@@ -57,262 +58,8 @@ import {
   fullTextFallbackStatus,
   listStatus,
   listHint,
-  homeSplashHtml,
   type HistoryView,
 } from "./store.ts";
-
-// Content-driven styling the fluent methods can't express: the main grid's
-// is-home / mobile states, and everything inside the
-// rendered article HTML (corpus markup, splash, figures, popover) — a
-// straight carry of the classic sheet's content rules. `.omnia-main` (a true
-// CSS grid) is only used on mobile, where the 3 panes stack vertically — see
-// the mobile branch below. On desktop the rail is a resizable SplitView pane
-// (flex, not grid), so the list|reader pair gets its own grid, `.omnia-rest`.
-const OMNIA_CSS = `
-.omnia-main {
-  display: grid;
-  grid-template-columns: 170px 240px 1fr;
-  min-height: 0;
-}
-.omnia-main.is-home {
-  grid-template-columns: 170px 0 1fr;
-}
-.omnia-main.is-home .omnia-list {
-  border-right: none;
-}
-.omnia-rest {
-  display: grid;
-  grid-template-columns: 240px 1fr;
-  min-height: 0;
-}
-.omnia-rest.is-home {
-  grid-template-columns: 0 1fr;
-}
-.omnia-rest.is-home .omnia-list {
-  border-right: none;
-}
-.omnia-article,
-.omnia-article * {
-  -webkit-user-select: text;
-  user-select: text;
-}
-.omnia-article h1 {
-  font-size: 22px;
-  margin: 0 0 10px;
-  border-bottom: 1px solid rgb(var(--c-fg) / 0.2);
-  padding-bottom: 6px;
-}
-.omnia-article p {
-  margin: 0 0 10px;
-  line-height: 1.5;
-  max-width: 62ch;
-}
-.omnia-article a[data-xref] {
-  color: rgb(var(--c-accent) / 1);
-  cursor: var(--cursor-pointer);
-  text-decoration: underline;
-  text-decoration-style: dotted;
-}
-.omnia-fig {
-  margin: 0 0 14px;
-  max-width: 62ch;
-  text-align: center;
-}
-.omnia-fig img {
-  max-width: 100%;
-  height: auto;
-  border: 1px solid rgb(var(--c-fg) / 0.25);
-  background: rgb(var(--c-fg) / 0.04);
-}
-.omnia-fig figcaption {
-  margin-top: 4px;
-  font-size: 13px;
-  font-style: italic;
-  color: rgb(var(--c-fg) / 0.7);
-  text-align: center;
-}
-.omnia-fig-missing img {
-  display: none;
-}
-.omnia-fig-note {
-  margin-top: 4px;
-  font-size: 12px;
-  font-style: italic;
-  color: rgb(var(--c-fg) / 0.5);
-}
-.omnia-fig-cta {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: 0 0 14px;
-  padding: 8px 10px;
-  max-width: 62ch;
-  border: 1px solid rgb(var(--c-accent) / 0.4);
-  background: rgb(var(--c-accent) / 0.08);
-}
-.omnia-fig-cta span {
-  color: rgb(var(--c-fg) / 0.8);
-}
-.omnia-nation-media {
-  float: right;
-  width: 200px;
-  margin: 0 0 12px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.omnia-nation-media img {
-  width: 100%;
-  height: auto;
-  border: 1px solid rgb(var(--c-fg) / 0.25);
-  background: rgb(var(--c-fg) / 0.04);
-}
-.omnia-nation-media .omnia-flag {
-  max-height: 134px;
-  object-fit: contain;
-}
-.omnia-defn {
-  margin: 0 0 12px;
-  line-height: 1.5;
-  max-width: 62ch;
-}
-.omnia-quote {
-  margin: 0 0 8px;
-  line-height: 1.5;
-  max-width: 62ch;
-  font-size: 17px;
-}
-.omnia-source {
-  margin: 0;
-  color: rgb(var(--c-fg) / 0.65);
-  font-style: italic;
-  max-width: 62ch;
-}
-.omnia-ingredients {
-  margin: 0 0 14px;
-  padding: 10px 14px 10px 30px;
-  max-width: 62ch;
-  list-style: square;
-  background: rgb(var(--c-accent) / 0.07);
-  border-left: 3px solid rgb(var(--c-accent) / 0.5);
-}
-.omnia-ingredients li {
-  margin: 2px 0;
-  line-height: 1.4;
-}
-.omnia-chronicle-head {
-  margin: 16px 0 4px;
-}
-.omnia-splash {
-  position: relative;
-  height: 100%;
-  padding: 40px 44px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-.omnia-splash-art {
-  position: absolute;
-  right: -40px;
-  bottom: -30px;
-  width: min(58%, 420px);
-  height: auto;
-  color: rgb(var(--c-fg) / 1);
-  opacity: 0.1;
-  pointer-events: none;
-}
-.omnia-splash-head {
-  position: relative;
-  z-index: 1;
-  margin-bottom: 34px;
-}
-.omnia-wordmark {
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 64px;
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 4px;
-  color: rgb(var(--c-fg) / 0.92);
-}
-.omnia-edition {
-  font-size: 64px;
-  letter-spacing: 0;
-  margin-left: 10px;
-  color: rgb(var(--c-accent) / 1);
-}
-.omnia-subtitle {
-  font-family: Georgia, "Times New Roman", serif;
-  font-style: italic;
-  font-size: 26px;
-  letter-spacing: 6px;
-  color: rgb(var(--c-fg) / 0.6);
-  margin-top: 2px;
-}
-.omnia-contents {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  max-width: 60ch;
-}
-.omnia-link {
-  display: block;
-  padding-left: 12px;
-  border-left: 3px solid rgb(var(--c-fg) / 0.35);
-  cursor: var(--cursor-pointer);
-  text-decoration: none;
-  color: inherit;
-}
-.omnia-link:hover {
-  border-left-color: rgb(var(--c-accent) / 1);
-}
-.omnia-link strong {
-  display: block;
-  font-size: 19px;
-  font-weight: 700;
-  color: rgb(var(--c-fg) / 0.92);
-}
-.omnia-link:hover strong {
-  color: rgb(var(--c-accent) / 1);
-}
-.omnia-link em {
-  font-style: italic;
-  font-size: 15px;
-  color: rgb(var(--c-fg) / 0.65);
-}
-:host([mobile]) .omnia-main.is-home {
-  grid-template-columns: 1fr;
-}
-:host([mobile]) .omnia-wordmark,
-:host([mobile]) .omnia-edition {
-  font-size: 44px;
-}
-.omnia-defn-pop {
-  position: fixed;
-  z-index: 50;
-  max-height: 260px;
-  overflow-y: auto;
-  padding: 10px 12px;
-  background: var(--bg-window);
-  border: 1px solid rgb(var(--c-fg) / 0.4);
-  box-shadow: 2px 2px 0 rgb(var(--c-fg) / 0.25);
-}
-.omnia-defn-pop-word {
-  font-weight: 700;
-  font-size: 16px;
-  margin-bottom: 4px;
-  color: rgb(var(--c-accent) / 1);
-}
-.omnia-defn-pop .omnia-defn {
-  margin: 0;
-  font-size: 14px;
-}
-:host([mobile]) .omnia-main {
-  grid-template-columns: 1fr;
-  grid-template-rows: auto auto 1fr;
-}`;
 
 export interface OmniaView {
   /** Post-show hook: install the corpus disc and refresh Home once mounted. */
@@ -366,7 +113,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
       modeSig.set("section");
       active = encyclopedia;
       activeKeySig.set(active.key);
-      host.showEmpty();
+      content.showEmpty();
     }
     void renderList();
   });
@@ -570,54 +317,75 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     .child(vlist);
 
   // ── Reader pane ─────────────────────────────────────────────────────
-  // osStyle() (no overlay) matches the real OS <cb-empty>'s plain/inline look
-  // pixel-for-pixel AND — unlike the default EmptyState recipe, which sets an
-  // inline flex display — leaves `display` alone, so reader-host.js's plain
-  // `empty.hidden = …` toggle (no signal involved) keeps working.
-  const empty = new EmptyState().osStyle().text("Select an entry to read.");
-  const article = new Article().cls("omnia-article").attr("hidden", "");
-  const reader = new Box().relative().scrollY().padY(18).padX(24).child(empty).child(article);
+  // content.ts owns the WebView + empty-placeholder pane; this view only
+  // consumes it (mount + render calls) and hands reader-host.js the raw DOM
+  // handle it needs for figure/nation-media hydration, the definition
+  // popover, and dblclick word lookup.
+  const content = createOmniaContent({
+    onSection: (key: string) => void selectSection(key),
+    onRandom: () => void openRandom(),
+    onXref: (title: string) => void openXref(title),
+  });
+  let webviewEl: unknown = null;
+  content.hostEl((el) => (webviewEl = el));
+  const host = createReaderHost(webviewEl, {
+    lookup: (word: string) => byKey.get("dictionary")!.lookup!(word),
+    isCurrent: (token: number) => token === reqToken,
+    activeKey: () => active.key,
+    isHome: () => modeSig.get() === "home",
+  });
 
   // Desktop: the rail is a resizable SplitView pane (persisted width); the
   // list|reader boundary stays a plain CSS grid (`.omnia-rest`) — it isn't a
   // SplitView, since the list column deliberately collapses to 0 width on
   // Home (a draggable divider there would fight that collapse). Mobile keeps
   // the original single 3-column/3-row grid (`.omnia-main`) unchanged — a
-  // SplitView forces `display:flex` inline, which can't be overridden by the
-  // `:host([mobile])` grid-row-stacking rules below, so mobile never adopts
-  // SplitView at all.
+  // SplitView forces `display:flex` inline, which can't be overridden by a
+  // grid-row-stacking override, so mobile never adopts SplitView at all.
+  // `.omnia-list`'s border-right (dropped for both grids on Home) is ALREADY
+  // reactive inline (`listCol`'s own `bindStyle` below), so it needs no grid-
+  // level rule here — an inline style always beats a class-selector one.
   const isHome = computed(() => modeSig.get() === "home");
   let main: Box;
   if (MOBILE) {
+    // On mobile the 3 panes always stack in a single column regardless of
+    // Home/section — the classic sheet's `.omnia-main`/`.omnia-main.is-home`
+    // desktop-column tracks (170px 240px 1fr / 170px 0 1fr) never actually
+    // painted here: this branch only ever runs on mobile, where the mobile
+    // override (was `:host([mobile]) .omnia-main`) unconditionally wins with
+    // the SAME 1fr columns for both is-home states — so there's nothing left
+    // to toggle.
     main = new Box()
-      .cls("omnia-main")
       .grow()
-      .rootCss(OMNIA_CSS)
-      .bindClass("is-home", isHome)
+      .minH(0)
+      .gridCols("1fr")
+      .gridRows("auto auto 1fr")
       .child(sidebar)
       .child(listCol)
-      .child(reader);
+      .child(content.pane);
   } else {
     // 169 (not 170) + the SplitView's 1px divider = the classic's 170px rail
     // column, so the list|reader boundary lands at the same x as before —
     // the divider replaces the rail's border-right, not adds to it.
     const railPane = sidebar.flexNone().w(169).minW(0);
     const restPane = new Box()
-      .cls("omnia-rest")
       .grow()
       .minW(0)
       .minH(0)
-      .bindClass("is-home", isHome)
+      .gridCols("240px 1fr")
+      .bindStyle(
+        "grid-template-columns",
+        computed(() => (isHome.get() ? "0 1fr" : "240px 1fr")),
+      )
       .child(listCol)
-      .child(reader);
+      .child(content.pane);
     main = new SplitView(railPane, restPane, {
       persistKey: "omnia.sidebar.w",
       min: 120,
       max: 320,
     })
       .grow()
-      .minH(0)
-      .rootCss(OMNIA_CSS);
+      .minH(0);
   }
 
   const statusbar = new StatusBar().flexNone().child(new Label().bindText(status));
@@ -628,23 +396,6 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     .child(toolbar)
     .child(main)
     .child(statusbar);
-
-  // The reader host owns the content DOM (innerHTML, hydration, delegation).
-  let readerEl: unknown = null;
-  let articleEl: unknown = null;
-  let emptyEl: unknown = null;
-  reader.hostEl((el) => (readerEl = el));
-  article.hostEl((el) => (articleEl = el));
-  empty.hostEl((el) => (emptyEl = el));
-  const host = createReaderHost(readerEl, articleEl, emptyEl, {
-    onSection: (key: string) => void selectSection(key),
-    onRandom: () => void openRandom(),
-    onXref: (title: string) => void openXref(title),
-    lookup: (word: string) => byKey.get("dictionary")!.lookup!(word),
-    isCurrent: (token: number) => token === reqToken,
-    activeKey: () => active.key,
-    isHome: () => modeSig.get() === "home",
-  });
 
   // ── List rendering ──────────────────────────────────────────────────
 
@@ -699,7 +450,8 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     const token = ++reqToken;
     const { title, html } = await active.loadEntry(entry);
     if (token !== reqToken) return; // superseded
-    host.renderEntry(title, html, token);
+    content.loadEntry(title, html);
+    host.hydrateEntry(token);
     recordView({ type: "entry", sectionKey: active.key, entry });
   }
 
@@ -767,7 +519,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     selectedId.set(null);
     searchMode.set("titles");
     setQuery("");
-    host.showEmpty();
+    content.showEmpty();
     status.set(`Loading ${active.label}…`);
     await active.ensureIndex();
     void renderList();
@@ -786,7 +538,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     const idx = (await corpusInstalled()) ? await encyclopedia.ensureIndex() : [];
     const aotd = idx.length ? pickOfTheDay(idx) : null;
 
-    host.renderHome(homeSplashHtml(idx.length, aotd));
+    content.loadHome(homeSplashHtml(idx.length, aotd));
     status.set("Contents");
     recordView({ type: "home" });
   }
@@ -803,26 +555,25 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     void openEntry(pick);
   }
 
-  // Keyboard navigation. Alt+←/→ walk history; Alt+Home returns to
-  // Contents; Escape dismisses the definition popover.
+  // Alt+←/→/Home are named actions (so scripting can dispatch them too);
+  // the Escape-dismisses-popover branch needs the live "is a popover open?"
+  // check the keymap's chord table can't express, so the actual key routing
+  // stays a single raw chrome.onKey handler — `win.setKeyHandler` is a
+  // one-slot seam (js/window-manager/index.js), so a separate `cx.bindKeys`
+  // call here would silently steal it back from this handler (or vice
+  // versa) rather than composing with it.
+  cx.action("nav-back", () => void go(-1));
+  cx.action("nav-forward", () => void go(1));
+  cx.action("nav-home", () => goHome());
   cx.chrome.onKey((e) => {
     if (e.key === "Escape" && host.hasPopover()) {
       host.closePopover();
       return true;
     }
     if (!e.alt || e.ctrl || e.meta) return false;
-    if (e.key === "ArrowLeft") {
-      void go(-1);
-      return true;
-    }
-    if (e.key === "ArrowRight") {
-      void go(1);
-      return true;
-    }
-    if (e.key === "Home") {
-      goHome();
-      return true;
-    }
+    if (e.key === "ArrowLeft") return cx.dispatch("nav-back");
+    if (e.key === "ArrowRight") return cx.dispatch("nav-forward");
+    if (e.key === "Home") return cx.dispatch("nav-home");
     return false;
   });
 

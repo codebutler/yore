@@ -1,33 +1,30 @@
-// omnia/reader-host.js — DOM-side owner of the reading pane. The toolkit view
-// hands the reader/article/empty elements over as opaque hostEl handles; this
-// module (plain .js — outside the no-DOM gate) owns article innerHTML, the
-// figure/nation-media hydration off the disc volumes, reader click/dblclick
-// delegation (Home tiles, cross-references, the double-click definition
-// popover), and the popover lifecycle.
+// omnia/reader-host.js — DOM-side owner of the reading pane's raw-DOM work.
+// content.ts renders HTML into the WebView's own nested shadow root and maps
+// its delegated click intents (section/random/xref) to navigation callbacks;
+// this module handles what that click/HTML model can't express: figure/
+// nation-media hydration off the disc volumes, the double-click definition
+// popover (both its DOM lifecycle and — since it's appended straight into
+// the WebView's nested content root — its CSS, adopted there by content.ts),
+// and dblclick word lookup. Plain .js (outside the no-DOM gate) — the
+// toolkit view hands it the WebView's host element as an opaque handle;
+// `el.shadowRoot` is the content root to query/mutate/append into.
 
 import { readURL } from "../../vfs/index.js";
 import { CancelError } from "../../packages/install.js";
 import { corpusBase, imagesBase, imagesInstalled, escapeHtml } from "./sections.ts";
 
 /**
- * @param {any} readerEl   the scrolling reader pane
- * @param {any} articleEl  the <article> content host
- * @param {any} emptyEl    the <cb-empty> placeholder
+ * @param {any} webviewEl  the WebView widget's host element (`.hostEl`)
  * @param {{
- *   onSection: (key: string) => void,
- *   onRandom: () => void,
- *   onXref: (title: string) => void,
  *   lookup: (word: string) => Promise<{ html: string } | null>,
  *   isCurrent: (token: number) => boolean,
  *   activeKey: () => string,
  *   isHome: () => boolean,
  * }} hooks
  */
-export function createReaderHost(readerEl, articleEl, emptyEl, hooks) {
-  const reader = /** @type {HTMLElement} */ (readerEl);
-  const article = /** @type {HTMLElement} */ (articleEl);
-  const empty = /** @type {HTMLElement} */ (emptyEl);
-  const root = /** @type {any} */ (reader.getRootNode());
+export function createReaderHost(webviewEl, hooks) {
+  const host = /** @type {HTMLElement} */ (webviewEl);
+  const root = /** @type {any} */ (host.shadowRoot);
 
   function closePopover() {
     root?.querySelector(".omnia-defn-pop")?.remove();
@@ -36,34 +33,13 @@ export function createReaderHost(readerEl, articleEl, emptyEl, hooks) {
     return !!root?.querySelector(".omnia-defn-pop");
   }
 
-  function showEmpty() {
-    article.hidden = true;
-    empty.hidden = false;
-  }
-
-  function renderEntry(title, html, token) {
-    article.innerHTML = `<h1>${escapeHtml(title)}</h1>${html}`;
-    article.hidden = false;
-    empty.hidden = true;
-    reader.scrollTop = 0;
-    hydrateFigures(token);
-    hydrateNationMedia(token);
-  }
-
-  function renderHome(html) {
-    empty.hidden = true;
-    article.hidden = false;
-    article.scrollTop = 0;
-    article.innerHTML = html;
-  }
-
   // World Nations profiles (#291) carry a flag + locator map that live on the
   // MAIN Omnia disc at /nations-media/. Resolve each <img data-omnia-nation>
   // off the mounted volume; hide any asset that isn't on this disc (e.g. a map
   // when the disc was built flags-only) so the header stays tidy.
   async function hydrateNationMedia(token) {
     const imgs = /** @type {HTMLImageElement[]} */ ([
-      ...article.querySelectorAll("img[data-omnia-nation]"),
+      ...root.querySelectorAll("img[data-omnia-nation]"),
     ]);
     if (!imgs.length) return;
     let base;
@@ -109,7 +85,7 @@ export function createReaderHost(readerEl, articleEl, emptyEl, hooks) {
   // async resolves outlive the call.
   async function hydrateFigures(token) {
     const imgs = /** @type {HTMLImageElement[]} */ ([
-      ...article.querySelectorAll("img[data-omnia-img]"),
+      ...root.querySelectorAll("img[data-omnia-img]"),
     ]);
     if (!imgs.length) return;
     const dir = hooks.activeKey();
@@ -121,7 +97,7 @@ export function createReaderHost(readerEl, articleEl, emptyEl, hooks) {
         return; // install cancelled mid-flight
       }
       if (!hooks.isCurrent(token)) return;
-      article.querySelector(".omnia-fig-cta")?.remove(); // drop the install banner if present
+      root.querySelector(".omnia-fig-cta")?.remove(); // drop the install banner if present
       for (const img of imgs) {
         const name = img.dataset.omniaImg;
         readURL(`${base}/${dir}/${name}`)
@@ -165,33 +141,30 @@ export function createReaderHost(readerEl, articleEl, emptyEl, hooks) {
     });
     banner.appendChild(btn);
     // Place the banner just before the first figure. insertBefore requires the
-    // reference node to be a DIRECT child of `article`, but a rendered figure is
-    // usually nested inside a block from the markdown — so walk up to its
-    // top-level ancestor (and fall back to appending if there isn't one).
-    const firstFig = article.querySelector(".omnia-fig");
+    // reference node to be a DIRECT child of the article, but a rendered
+    // figure is usually nested inside a block from the markdown — so walk up
+    // to its top-level ancestor (and fall back to appending if there isn't one).
+    const article = root.querySelector(".omnia-article");
+    const firstFig = root.querySelector(".omnia-fig");
     let ref = /** @type {Node | null} */ (firstFig);
     while (ref && ref.parentNode !== article) ref = ref.parentNode;
-    article.insertBefore(banner, ref ?? null);
+    (article ?? root).insertBefore(banner, ref ?? null);
   }
 
-  // Reader-pane clicks: Home tiles/random, and in-article cross-references.
-  reader.addEventListener("click", (e) => {
+  // Runs after content.ts renders a section entry — resolves the figure/
+  // nation-media plates its raw HTML referenced.
+  function hydrateEntry(token) {
+    hydrateFigures(token);
+    hydrateNationMedia(token);
+  }
+
+  // Any click in the content root that ISN'T inside the popover dismisses it
+  // (content.ts's WebView.onIntent handles section/random/xref navigation
+  // separately, off the same clicks).
+  root.addEventListener("click", (e) => {
     const t = /** @type {HTMLElement} */ (e.target);
     if (t.closest(".omnia-defn-pop")) return; // clicks inside the popover
     closePopover();
-    const tile = t.closest("[data-section]");
-    if (tile) {
-      hooks.onSection(/** @type {HTMLElement} */ (tile).dataset.section);
-      return;
-    }
-    if (t.closest("[data-random]")) {
-      hooks.onRandom();
-      return;
-    }
-    const x = t.closest("[data-xref]");
-    if (!x) return;
-    e.preventDefault();
-    hooks.onXref(/** @type {HTMLElement} */ (x).dataset.xref);
   });
 
   // ── In-article dictionary popover ────────────────────────────────────
@@ -212,7 +185,7 @@ export function createReaderHost(readerEl, articleEl, emptyEl, hooks) {
     return text.slice(s, end).replace(/^['-]+|['-]+$/g, "");
   }
 
-  reader.addEventListener("dblclick", async (e) => {
+  root.addEventListener("dblclick", async (e) => {
     if (hooks.isHome()) return; // not on the Home splash
     let word = wordAtPoint(e.clientX, e.clientY);
     if (!word) {
@@ -227,7 +200,7 @@ export function createReaderHost(readerEl, articleEl, emptyEl, hooks) {
     pop.innerHTML = `<div class="omnia-defn-pop-word">${escapeHtml(word)}</div>${
       res ? res.html : `<p class="omnia-defn">Not in Webster's 1913.</p>`
     }`;
-    reader.appendChild(pop);
+    root.appendChild(pop);
     // Clamp to the window viewport.
     const w = 280;
     const x = Math.min(e.clientX, window.innerWidth - w - 12);
@@ -236,5 +209,5 @@ export function createReaderHost(readerEl, articleEl, emptyEl, hooks) {
     pop.style.width = `${w}px`;
   });
 
-  return { renderEntry, renderHome, showEmpty, closePopover, hasPopover };
+  return { hydrateEntry, closePopover, hasPopover };
 }

@@ -1,8 +1,9 @@
 // view.ts — Scribe's UI: toolbar, editor/REPL vertical split, Dictionary
 // sidebar (a SplitView, per the toolkit-app-porting rule), statusbar. Widget
 // construction + signal wiring only — the VM/REPL/save lifecycle lives in
-// index.ts, the Dictionary panel's data model in store.ts, and the CodeMirror
-// mount + window-chrome bootstrap (real DOM) in dom-host.js.
+// index.ts, the Dictionary panel's data model in store.ts. The editor is the
+// toolkit's own `CodeEditor` widget (CodeMirror wrapped, DOM-free from this
+// file's point of view) — no app-local DOM driver needed.
 
 import {
   Window,
@@ -16,6 +17,7 @@ import {
   StatusBar,
   SplitView,
   EmptyState,
+  CodeEditor,
   signal,
   computed,
   effect,
@@ -31,7 +33,6 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { mountEditor as domMountEditor } from "./dom-host.js";
 import {
   buildDictionaryTree,
   DICT_MIN_PX,
@@ -61,15 +62,6 @@ export interface ScribeViewOpts {
   onHistoryDown(): string | null;
   onEditorChange(value: string): void;
   onEditorUserEdit(): void;
-}
-
-interface EditorHandle {
-  getValue(): string;
-  setValue(text: string): void;
-  focus(): void;
-  setReadOnly(ro: boolean): void;
-  destroy(): void;
-  insertSnippet(text: string, cursorOffset: number | null): void;
 }
 
 // ── Dictionary panel ─────────────────────────────────────────────────────
@@ -222,8 +214,13 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   const statusLineText = signal("Line 1, Col 1");
   const outputLines = signal<OutputLine[]>([]);
 
-  let editorHostEl: unknown = null;
-  let editor: EditorHandle | null = null;
+  const editor = new CodeEditor()
+    .flex("1 1 0")
+    .minH(0)
+    .language("wren")
+    .onChange((v) => opts.onEditorChange(v))
+    .onUserEdit(() => opts.onEditorUserEdit())
+    .onSelectionChange(({ line, col }) => statusLineText.set(`Line ${line}, Col ${col}`));
 
   cx.action("run", () => opts.onRun());
   cx.action("reset-vm", () => opts.onResetVm());
@@ -235,7 +232,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     // editor (a fixed delay, not a microtask, so it wins the race against
     // the browser's own click→focus-the-button default) so the user can
     // keep typing while browsing snippets.
-    if (opening) setTimeout(() => editor?.focus(), 50);
+    if (opening) setTimeout(() => editor.focus(), 50);
   });
   cx.bindKeys({ "mod+r": "run" });
 
@@ -252,13 +249,9 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // CodeMirror's own baseTheme already sizes `.cm-editor` to fill its host
   // (checked against the classic before reaching for a toolkit-internal CSS escape
   // hatch — see `.claude/rules/gui-apps.md`'s note on weave's dead copy of
-  // the same rule); a flex row host is enough, no extra selector needed.
-  const editorHost = new Box()
-    .flexRow()
-    .flex("1 1 0")
-    .minH(0)
-    .hostEl((el) => (editorHostEl = el));
-  const editorPane = new Box().flexCol().flex("1 1 60%").minH(60).clip().child(editorHost);
+  // the same rule); the CodeEditor widget's flex/min-height above is enough,
+  // no extra wrapper needed.
+  const editorPane = new Box().flexCol().flex("1 1 60%").minH(60).clip().child(editor);
 
   const output = each(
     outputLines as ReadSignal<OutputLine[]>,
@@ -368,7 +361,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .bg("var(--bg-input, var(--bg-window))");
 
   const dictPane = dictionaryPaneView((snippet) => {
-    editor?.insertSnippet(snippet.text, snippet.cursorOffset);
+    editor.insertAtEnd(snippet.text, snippet.cursorOffset);
   });
 
   const mainSplit = new SplitView(verticalSplit, dictPane, {
@@ -400,27 +393,20 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   return {
     root,
     mountEditor(doc: string, readOnly: boolean) {
-      if (editor || !editorHostEl) return;
-      editor = domMountEditor(editorHostEl, {
-        doc,
-        readOnly,
-        onChange: opts.onEditorChange,
-        onUserEdit: opts.onEditorUserEdit,
-        onLineCol: (text: string) => statusLineText.set(text),
-      });
+      editor.setValue(doc);
+      editor.readOnly(readOnly);
     },
     getEditorValue(): string {
-      return editor?.getValue() ?? "";
+      return editor.getValue();
     },
     setEditorReadOnly(ro: boolean) {
-      editor?.setReadOnly(ro);
+      editor.readOnly(ro);
     },
     focusEditor() {
-      editor?.focus();
+      editor.focus();
     },
     destroyEditor() {
-      editor?.destroy();
-      editor = null;
+      editor.dispose();
     },
     setVmStatus(label: string, state: "running" | "error" | null) {
       vmLabel.set(label);

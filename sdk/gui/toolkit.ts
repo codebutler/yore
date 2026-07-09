@@ -2845,6 +2845,11 @@ export class TextArea extends Widget {
 // connected AND sized in the window's shadow root — weave/scribe hand-rolled
 // that ordering per app; this widget owns the deferral via the same "wait for
 // first live layout" ResizeObserver trick Canvas uses.
+export interface CodeEditorSelection {
+  line: number;
+  col: number;
+}
+
 export class CodeEditor extends Widget {
   #handle: ReturnType<typeof createCodeEditor> | null = null;
   #doc = "";
@@ -2852,6 +2857,7 @@ export class CodeEditor extends Widget {
   #ro = false;
   #onChange: ((value: string) => void) | null = null;
   #onUserEdit: (() => void) | null = null;
+  #onSelectionChange: ((sel: CodeEditorSelection) => void) | null = null;
   #mounted = false;
 
   constructor() {
@@ -2879,7 +2885,16 @@ export class CodeEditor extends Widget {
       readOnly: this.#ro,
       onChange: (v: string) => this.#onChange?.(v),
       onUserEdit: () => this.#onUserEdit?.(),
+      onSelectionChange: () => this.#emitSelection(),
     });
+  }
+
+  #emitSelection(): void {
+    if (!this.#onSelectionChange || !this.#handle) return;
+    const state = this.#handle.view.state;
+    const sel = state.selection.main;
+    const line = state.doc.lineAt(sel.head);
+    this.#onSelectionChange({ line: line.number, col: sel.head - line.from + 1 });
   }
 
   /** Set the INITIAL document text. Only takes effect before the editor has
@@ -2916,6 +2931,13 @@ export class CodeEditor extends Widget {
     return this;
   }
 
+  /** Fires with the current caret's 1-based line/col on every selection
+   *  change — a status-bar caret readout (Scribe). */
+  onSelectionChange(fn: (sel: CodeEditorSelection) => void): this {
+    this.#onSelectionChange = fn;
+    return this;
+  }
+
   /** Current document text — the pending initial doc before mount, the live
    *  CodeMirror doc after. */
   getValue(): string {
@@ -2946,6 +2968,30 @@ export class CodeEditor extends Widget {
   }
   redo(): this {
     this.#handle?.redo();
+    return this;
+  }
+
+  /** Append `text` on its own line at the end of the document (inserting a
+   *  leading newline first unless the doc already ends with one), place the
+   *  caret at `cursorOffset` inside the inserted text (or its end when
+   *  omitted), and focus — the "insert a Dictionary snippet at the cursor"
+   *  recipe (Scribe). No-op before the editor has mounted. */
+  insertAtEnd(text: string, cursorOffset: number | null = null): this {
+    const view = this.#handle?.view;
+    if (!view) return this;
+    const docEnd = view.state.doc.length;
+    const lastChar = docEnd === 0 ? "\n" : view.state.doc.sliceString(docEnd - 1, docEnd);
+    const prefix = lastChar === "\n" ? "" : "\n";
+    const insert = prefix + text + "\n";
+    const cursorAt =
+      cursorOffset != null
+        ? docEnd + prefix.length + cursorOffset
+        : docEnd + prefix.length + text.length;
+    view.dispatch({
+      changes: { from: docEnd, insert },
+      selection: { anchor: cursorAt, head: cursorAt },
+    });
+    view.focus();
     return this;
   }
 }

@@ -1,8 +1,8 @@
 // store.ts — Scribe's pure, headless-importable logic: the Dictionary panel's
 // data model (built from js/scripting/dictionary.js — no DOM) and small pure
 // helpers (path labels, split-ratio clamping). The VM/REPL/save lifecycle and
-// window mounting stay in index.ts / dom-host.js since they own real I/O and
-// (respectively) real DOM — this module is the part that's cheap to unit-test.
+// window mounting stay in index.ts, which owns real I/O and the toolkit's
+// DOM-free window seams — this module is the part that's cheap to unit-test.
 
 import { listDictionaries, verbSnippet, eventSnippet } from "../../scripting/dictionary.js";
 

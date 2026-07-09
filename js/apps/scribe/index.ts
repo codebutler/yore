@@ -10,14 +10,16 @@
 // Window cache keyed by inode so a rename in Filer doesn't lose the live VM.
 //
 // Multi-window + `document:` opt-in isn't something `toolkitApp` (js/gui-
-// app.ts) supports, so this app mounts its own windows via dom-host.js's
-// `mountScribeWindow` (the same `windowChrome()` escape hatch toolkitApp
-// itself is built on) instead. The window handle (`win`) this file holds
-// per entry is an opaque host object — passed only into loosely-typed .js
-// helpers (showWindowGroup, hideWindowGroup, followById, the document-
-// window titlebar menu) and never introspected as a DOM type, which is what
-// keeps this file compiling under the no-DOM gate despite orchestrating
-// real cb-windows.
+// app.ts) supports, so this app mounts its own windows via gui-app.ts's
+// `mountToolkitWindow` seam (the same `windowChrome()` escape hatch
+// toolkitApp itself is built on — and, per its own doc comment, the exact
+// seam built for Scribe's per-window editor+REPL panes) instead. Per-window
+// close cleanup goes through gui-app.ts's `onWindowClose`. The window
+// handle (`win`) this file holds per entry is an opaque host object — passed
+// only into loosely-typed .js helpers (showWindowGroup, hideWindowGroup,
+// followById, the document-window titlebar menu) and never introspected as
+// a DOM type, which is what keeps this file compiling under the no-DOM gate
+// despite orchestrating real cb-windows.
 
 import {
   stat as vfsStat,
@@ -28,13 +30,12 @@ import {
   isWritablePath,
 } from "../../vfs/index.js";
 import { followById } from "../../follow-by-id.js";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
-import { on as busOn } from "../../bus.js";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { getAllInstanceWindows } from "../../app-mount.js";
 import { markDocumentEdited, restoreDrafts, createDraft } from "../../document-window.js";
 import { createVM } from "../../wren/index.js";
 import { needsMore, buildInterpretSource, createHistory } from "../../wren/repl.js";
-import { mountScribeWindow } from "./dom-host.js";
+import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import { pathLabel } from "./store.ts";
 
@@ -117,17 +118,18 @@ export function create() {
     ],
   };
 
-  let beforeCloseUnsub: (() => void) | null = null;
-
   function isVisible(): boolean {
     return liveScribes().some(isWinVisible);
   }
 
-  function bindLifecycleListeners(): void {
-    if (beforeCloseUnsub) return;
-    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: any) => {
-      const entry: ScribeEntry | undefined = win._instance;
-      if (!entry || win.getAttribute("app") !== "scribe") return;
+  // Per-window close cleanup, wired once per freshly-mounted window (see
+  // `show()`). `onWindowClose` is self-idempotent per `win` and fires at
+  // most once, right before that window's teardown — the replacement for
+  // the old shared TOPIC_BEFORE_CLOSE subscription filtered by app id.
+  function wireCloseCleanup(win: any): void {
+    onWindowClose(win, (closingWin: any) => {
+      const entry: ScribeEntry | undefined = closingWin._instance;
+      if (!entry) return;
       flushSave(entry);
       entry.unfollow?.();
       if (entry.saveTimer) {
@@ -145,7 +147,6 @@ export function create() {
   }
 
   async function show(path?: string): Promise<void> {
-    bindLifecycleListeners();
     let target = path;
     if (!target) {
       if (getAllInstanceWindows("scribe").length === 0) {
@@ -166,7 +167,7 @@ export function create() {
     const id = entryStat.id;
 
     let entry: ScribeEntry | null = null;
-    const win = await mountScribeWindow(
+    const { win, value: view } = await mountToolkitWindow(
       {
         app: "scribe",
         instanceKey: id,
@@ -176,24 +177,6 @@ export function create() {
         minimized: true,
         width: 640,
         height: 520,
-        onInstance: (mountedWin: any, view: ScribeView) => {
-          entry = {
-            win: mountedWin,
-            view,
-            id,
-            path: entryStat.path,
-            creator: entryStat.creator || null,
-            vm: null,
-            vmBusy: false,
-            replBuffer: "",
-            replCounter: 0,
-            history: createHistory(),
-            saveTimer: null,
-            unfollow: null,
-            ready: null,
-          };
-          mountedWin._instance = entry;
-        },
       },
       (chrome) =>
         buildScribeView(chrome, {
@@ -207,17 +190,34 @@ export function create() {
           onEditorUserEdit: () => entry && markDocumentEdited(entry.win),
         }),
     );
-    // `onInstance` (above) runs synchronously inside mountScribeWindow's
-    // internal `setup()`, which completes before the awaited promise
-    // resolves — so `entry` is always assigned by this point. TS's control-
-    // flow analysis can't see across that closure boundary (it keeps
-    // narrowing `entry` to its literal `null` initializer), hence the cast.
-    const opened = entry as ScribeEntry | null;
-    if (!opened) return;
+    // `mountToolkitWindow` only calls `build()` (above) on a fresh mount —
+    // a cache hit (same instanceKey already mounted) skips it, so `view` is
+    // `undefined` and there's nothing new to wire (matches the pre-toolkit
+    // behavior of the raw `mountWindow` instanceKey cache this seam wraps).
+    const mountedWin: any = win;
+    if (!view) return;
+    entry = {
+      win: mountedWin,
+      view,
+      id,
+      path: entryStat.path,
+      creator: entryStat.creator || null,
+      vm: null,
+      vmBusy: false,
+      replBuffer: "",
+      replCounter: 0,
+      history: createHistory(),
+      saveTimer: null,
+      unfollow: null,
+      ready: null,
+    };
+    mountedWin._instance = entry;
+    wireCloseCleanup(mountedWin);
+    const opened = entry;
     const ready = wireScribeWindow(opened);
     opened.ready = ready;
     await ready;
-    showWindowGroup(win);
+    showWindowGroup(mountedWin);
     setTimeout(() => opened.view.focusEditor(), 80);
   }
 
@@ -232,15 +232,6 @@ export function create() {
 
   function openFile(entry: { path?: string } | null | undefined): void {
     if (entry?.path) void show(entry.path);
-  }
-
-  function onQuit(): void {
-    try {
-      beforeCloseUnsub?.();
-    } catch {
-      /* already unsubscribed */
-    }
-    beforeCloseUnsub = null;
   }
 
   async function wireScribeWindow(entry: ScribeEntry): Promise<void> {
@@ -393,5 +384,5 @@ export function create() {
     }
   }
 
-  return { show, hide, isVisible, openFile, onQuit };
+  return { show, hide, isVisible, openFile };
 }

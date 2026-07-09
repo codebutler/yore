@@ -10,7 +10,7 @@ except `flex-shrink` (1 → 0, from `Dot`'s baked-in `.flexNone()` — inert her
 since the dot has an explicit fixed width and isn't inside a squeezing flex
 container). Screenshots are 4x nearest-neighbor scaled from a 60×40 crop.
 **Area:** js/apps/beacon/view.ts (`mkDiscoverItem`)
-**Used in:** wf-beacon-retrofit branch retrofit (Wave 2 toolkit-primitive adoption)
+**Used in:** PR #430 · epic #420 Wave 2b (Dot retrofit)
 **Captured:** 2026-07-09
 
 <table>

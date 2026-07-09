@@ -6,7 +6,7 @@ widget) the retrofit. Byte-identical at pixelmatch threshold 0 (0/10516 px
 changed) — screenshots are 3x nearest-neighbor scaled from a precise 239×44
 crop around the composed test row.
 **Area:** js/apps/beacon/view.ts (`renderRow`)
-**Used in:** wf-beacon-retrofit branch retrofit (Wave 2 toolkit-primitive adoption)
+**Used in:** PR #430 · epic #420 Wave 2b (Dot retrofit)
 **Captured:** 2026-07-09
 
 <table>

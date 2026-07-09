@@ -109,7 +109,10 @@ export function buildToolDecisionPrompt(specs) {
     `(call list_apps first if you're unsure of an app id). Respond with a JSON ` +
     `array of calls, each {"name": <tool name>, "arguments": <object>}. Use [] ` +
     `ONLY for pure conversation that needs no tool, or once the previous ` +
-    `results already answer the request.\n\nExamples:\n${examples.join("\n")}`
+    `results already answer the request.\n\n` +
+    `Call each tool at most once per request. open_app already opens AND ` +
+    `focuses the app — never follow it with show, activate, or launch. As soon ` +
+    `as the request is done, respond with [].\n\nExamples:\n${examples.join("\n")}`
   );
 }
 

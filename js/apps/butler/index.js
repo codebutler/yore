@@ -846,6 +846,11 @@ export function create() {
       for (const m of history) appendMerged(decision, m.role, m.content);
       const allResults = [];
       let lastToolResult = /** @type {string|null} */ (null);
+      // Dedupe identical calls across the whole turn. Small models re-issue
+      // the same call every step until the cap (Qwen re-ran `tell_app calc
+      // show` 3× → 4 calc windows). A step that produces only already-seen
+      // calls is the model's "done" signal — stop instead of re-executing.
+      const seen = new Set();
       for (let step = 0; step < MAX_TOOL_STEPS; step++) {
         if (signal.aborted) break;
         const res = await engine.chat.completions.create({
@@ -857,9 +862,16 @@ export function create() {
         console.log(`[butler] tool decision ${step}:`, text);
         const calls = parseToolCalls(text);
         if (!calls.length) break;
+        const fresh = calls.filter((c) => {
+          const key = `${c.name}:${JSON.stringify(c.arguments)}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        if (!fresh.length) break;
         decision.push({ role: "assistant", content: text });
         const results = [];
-        for (const call of calls) {
+        for (const call of fresh) {
           const r = await execToolCall(call);
           console.log("[butler] tool:", call.name, call.arguments, "→", r.result);
           results.push(r);

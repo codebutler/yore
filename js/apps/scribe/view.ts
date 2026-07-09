@@ -15,6 +15,7 @@ import {
   Input,
   StatusBar,
   SplitView,
+  EmptyState,
   signal,
   computed,
   effect,
@@ -23,6 +24,7 @@ import {
   fg,
   warn,
   bgWindow,
+  monoFont,
   type Signal,
   type ReadSignal,
   type Widget,
@@ -95,7 +97,7 @@ function dictRowView(
     .active((s) => s.bg(accent(0.12)))
     .focusStyle((s) => s.bg(accent(0.12)).outline("none"), { visible: true })
     .onClick(() => onInsert(item.snippet))
-    .child(new Span(item.sig).font("'Geist Mono', monospace").size(12).color(accent(1)).ellipsis());
+    .child(new Span(item.sig).font(monoFont()).size(12).color(accent(1)).ellipsis());
   if (item.desc) {
     btn.child(new Span(item.desc).size(11).color(fg(0.6)).ellipsis()).tooltip(item.desc);
   }
@@ -144,9 +146,7 @@ function dictGroupView(group: DictGroup, onInsert: (s: Snippet) => void): Box {
     .child(new Icon(group.icon))
     .child(new Span(group.label).weight(700));
   if (group.idLabel) {
-    head.child(
-      new Span(group.idLabel).mL("auto").color(fg(0.45)).size(12).font("'Geist Mono', monospace"),
-    );
+    head.child(new Span(group.idLabel).mL("auto").color(fg(0.45)).size(12).font(monoFont()));
   }
   const body = new Box().padB(6).bindVisible(open);
   for (const item of group.items) body.child(dictItemView(item, onInsert));
@@ -158,14 +158,7 @@ function dictionaryPaneView(onInsert: (s: Snippet) => void): Box {
   const list = new Box().flex("1 1 0").minH(0).scrollY();
   for (const group of tree) list.child(dictGroupView(group, onInsert));
   if (tree.length <= 1) {
-    list.child(
-      new Box()
-        .padX(10)
-        .padY(12)
-        .color(fg(0.55))
-        .italic()
-        .text("No app has declared a scriptable surface yet."),
-    );
+    list.child(new EmptyState("No app has declared a scriptable surface yet."));
   }
   const header = new Box()
     .padX(10)
@@ -276,7 +269,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
       .scrollY()
       .padX(10)
       .padY(8)
-      .font("'Geist Mono', monospace")
+      .font(monoFont())
       .size(13)
       .lineHeight(1.5)
       .whiteSpace("pre-wrap")
@@ -291,7 +284,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   );
 
   const promptSpan = new Span()
-    .font("'Geist Mono', monospace")
+    .font(monoFont())
     .size(13)
     .bindText(computed(() => (promptCont.get() ? "…" : ">")))
     .bindStyle(

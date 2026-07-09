@@ -15,6 +15,7 @@ import {
   Button,
   Glyph,
   StatusBar,
+  ListRow,
   each,
   signal,
   accent,
@@ -146,20 +147,23 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
       if (state === "stale") actions.child(actionBtn("Update", () => void doInstall(pkg)));
       actions.child(actionBtn("Remove", () => void doUninstall(pkg, rec), true));
     }
-    return new Box()
-      .flexRow()
-      .gap(10)
-      .padY(8)
-      .padX(10)
+    // ListRow (sdk/gui/toolkit.ts) bakes the canonical selectable-row recipe:
+    // flexRow + centered items, 8px gap, 6px/10px padding, pointer cursor,
+    // accent(0.1) hover wash. This row's card look (border + bg) is an
+    // app-specific extra layered on top, not part of the shared recipe.
+    // Normalization ledger vs the pre-ListRow hand-roll: gap 10→8, padY 8→6
+    // (converged onto the canonical density instead of reproducing the
+    // one-off values); padX was already 10, unchanged.
+    return new ListRow({
+      leading: new Box()
+        .w(28)
+        .h(28)
+        .flexNone()
+        .child(new Glyph(pkg.icon || "px-cd")),
+      trailing: actions,
+    })
       .border(fg(0.18))
       .bg(bgInput())
-      .child(
-        new Box()
-          .w(28)
-          .h(28)
-          .flexNone()
-          .child(new Glyph(pkg.icon || "px-cd")),
-      )
       .child(
         new Box()
           .grow()
@@ -173,8 +177,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
                 `${ownerLabel(pkg.pkgId)} · ${fmtSize(pkg.bytes)} · ${statusText}${installedVer}`,
               ),
           ),
-      )
-      .child(actions);
+      );
   }
 
   void refresh();

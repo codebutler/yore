@@ -7,12 +7,16 @@
 // "create" step. Pages live directly in /Home/Site as `webpage` records.
 // Edits auto-save. A live preview runs the page through the same renderer
 // the host uses, so scripts (e.g. the hit counter) execute as a visitor
-// sees. DOM-owning wiring (CodeMirror, iframe, the New Page dialog body)
-// lives in dom-host.js; the pages/preview splitters and the tree's dnd are
-// the toolkit's SplitView + Tree widgets. The data model (preview-store
-// observer, site seeding, tree walk, publish/mirror, page/folder VFS ops)
-// lives in store.ts — this file is UI only: widget construction, tree/
-// editor/dialog orchestration, and the actual DOM writes.
+// sees. The editor is the toolkit's `CodeEditor` widget (CodeMirror,
+// lazily mounted); the New Page dialog is `textFieldDialog` (js/dialog.js);
+// the preview iframe's form/link interception is genuine raw-DOM work on a
+// third party's document, so it lives in the focused typed driver
+// `frame-nav.ts` (excluded from the no-DOM gate), driven through
+// ContentFrame's `.hostEl` escape hatch. The pages/preview splitters and the
+// tree's dnd are the toolkit's SplitView + Tree widgets. The data model
+// (preview-store observer, site seeding, tree walk, publish/mirror,
+// page/folder VFS ops) lives in store.ts — this file is UI only: widget
+// construction and tree/editor/dialog orchestration.
 
 import {
   Window,
@@ -42,6 +46,7 @@ import {
   TableCell,
   Button,
   EmptyState,
+  CodeEditor,
   signal,
   computed,
   effect,
@@ -53,13 +58,13 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { storage } from "../../app-state.js";
-import { promptDialog, confirmDialog, alertDialog } from "../../dialog.js";
+import { promptDialog, confirmDialog, alertDialog, textFieldDialog } from "../../dialog.js";
 import { openMenu } from "../../menu.js";
 import { openApp } from "../../app-registry.js";
 import { getIdentity } from "../../net-fs/identity.js";
 import { SITE_ROOT } from "../../net-web/config.js";
 import { wrapPageDoc, isHtmlPath } from "../../markdown.js";
-import { mountEditor, wireFrame, promptNewPage } from "./dom-host.js";
+import { wireFrame } from "./frame-nav.ts";
 import {
   EventMap,
   ensureSite,
@@ -118,23 +123,27 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   const storeTick = signal(0);
 
   // ── Editor ──────────────────────────────────────────────────────────
-  // No local CSS for the mount point: CodeMirror's own EditorView.theme
-  // (`&: { height: "100%" }` in js/code-editor.js) already sizes .cm-editor
-  // to fill it — the classic `.weave-text .cm-editor { height: 100% }` rule
-  // this used to carry was dead weight duplicating that.
-  const editorHost = new Box().grow().minW(0).minH(0).clip();
-  let editorHostEl: unknown = null;
-  editorHost.hostEl((el) => (editorHostEl = el));
-  // Mounted on first show, NOT at build: CodeMirror injects its theme into
-  // the mount point's containing root, and at build time the widget isn't in
-  // the window's shadow root yet — a premature mount styles the document
-  // instead and the editor renders bare.
-  let editor!: ReturnType<typeof mountEditor>;
+  // CodeEditor (CodeMirror) owns its own deferred-mount ordering (waits for
+  // its element to be connected + sized in the window's shadow root before
+  // constructing the EditorView — a premature mount would style the
+  // document instead of the widget and render bare) — no local mount timing
+  // to hand-roll here anymore. No local CSS for it either: CodeMirror's own
+  // EditorView.theme (`&: { height: "100%" }` in js/code-editor.js) already
+  // sizes .cm-editor to fill it.
+  const editor = new CodeEditor()
+    .grow()
+    .minW(0)
+    .minH(0)
+    .clip()
+    .onChange(() => {
+      scheduleSave();
+      schedulePreview();
+    });
 
   // The SplitView's ratio mode gives pane A (this wrap) the sheet-backed
   // resting `flex: 1 1 0` itself (its `tk-split-ratio-a` class) — no local
   // micro-sheet needed here anymore.
-  const areaWrap = new Box().flexRow().items("stretch").minW(0).child(editorHost);
+  const areaWrap = new Box().flexRow().items("stretch").minW(0).child(editor);
 
   // ── Preview pane (tabs + views) ─────────────────────────────────────
   const errorCount = computed(() => consoleEntries.get().filter((e) => e.kind === "error").length);
@@ -568,7 +577,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       else {
         currentPath = null;
         editor.setValue("");
-        editor.setReadOnly(true);
+        editor.readOnly(true);
       }
     }
     updateStatus();
@@ -590,8 +599,8 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     treeSel = path;
     const rec = await loadPageRecord(path);
     editor.setValue(rec && typeof rec.body === "string" ? rec.body : "");
-    editor.setLanguage(isHtmlPath(path) ? "html" : "markdown");
-    editor.setReadOnly(false);
+    editor.language(isHtmlPath(path) ? "html" : "markdown");
+    editor.readOnly(false);
     // Page-specific simulator state doesn't apply to the new page — reset so
     // the preview starts as a plain GET of it.
     resetSimulator();
@@ -621,10 +630,23 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   }
 
   async function newPage(dir = SITE_ROOT): Promise<void> {
-    const res = await promptNewPage();
+    const res = await textFieldDialog({
+      title: "New Page",
+      label: "Page title",
+      okLabel: "Create",
+      extraField: {
+        label: "Format",
+        defaultValue: "md",
+        options: [
+          { value: "md", label: "Markdown" },
+          { value: "html", label: "HTML" },
+        ],
+      },
+    });
     if (!res) return;
+    const ext: ".md" | ".html" = res.extra === "html" ? ".html" : ".md";
     await doSave();
-    const created = await createPage(dir, res.title, res.ext);
+    const created = await createPage(dir, res.value, ext);
     if (!created) return;
     if (dir !== SITE_ROOT) expanded.add(dir);
     await renderPageList();
@@ -721,7 +743,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       if (idx) await selectPage(idx.path);
       else {
         editor.setValue("");
-        editor.setReadOnly(true);
+        editor.readOnly(true);
         tree.value(null);
         treeSel = null;
       }
@@ -860,17 +882,11 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     clearTimeout(saveTimer);
     clearTimeout(statusTimer);
     clearTimeout(previewTimer);
-    editor?.destroy();
+    editor.dispose();
     unsubPreviewStore();
   }
 
   async function onShown(): Promise<void> {
-    if (!editor) {
-      editor = mountEditor(editorHostEl, () => {
-        scheduleSave();
-        schedulePreview();
-      });
-    }
     await refresh();
   }
 

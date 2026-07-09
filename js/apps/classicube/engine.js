@@ -104,6 +104,26 @@ export async function bootEngine({ canvas, onStatus = null } = {}) {
     // itself is handled by the glue codemod → Module.canvas).
     adaptShadowCanvas(canvas);
 
+    // ClassiCube re-requests pointer lock for mouse-look. Chrome rejects
+    // requestPointerLock() for ~1s after the user exits a lock (Esc), and
+    // emscripten doesn't catch the returned promise — so the SecurityError
+    // surfaces as an unhandled rejection, which the desktop turns into a BSOD.
+    // Swallow the rejection (the next click re-acquires the lock normally).
+    const origRPL = canvas.requestPointerLock?.bind(canvas);
+    if (origRPL) {
+      /** @param {any[]} args */
+      canvas.requestPointerLock = (...args) => {
+        let r;
+        try {
+          r = origRPL(...args);
+        } catch {
+          return undefined;
+        }
+        if (r && typeof r.then === "function") r.catch(() => {});
+        return r;
+      };
+    }
+
     const cleanups = [];
     let readyResolve, bootReject;
     const ready = new Promise((res, rej) => {

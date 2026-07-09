@@ -25,44 +25,22 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { listPackages } from "../../packages/registry.js";
-import { resolvePackageEntry } from "../../packages/channel.js";
 import { ensurePackage, CancelError } from "../../packages/install.js";
-import { filesStatus, removeFiles, readReceipt } from "../../packages/files-install.js";
+import { removeFiles } from "../../packages/files-install.js";
 import { cacheFileStore } from "../../packages/file-store.js";
+import {
+  loadPackageRows,
+  type Pkg,
+  type PkgEntry,
+  type DiscRec,
+  type Row,
+} from "../../packages/status.ts";
 import { ownerOfPackage, APPS } from "../../app-registry.js";
-import { stat, moveToTrash } from "../../vfs/index.js";
+import { moveToTrash } from "../../vfs/index.js";
 import { ejectBySourceId } from "../../vfs/iso-mount.js";
 import { confirmDialog } from "../../dialog.js";
 
 const DISCS_DIR = "/Home/Library/Discs";
-
-// Registry/VFS are inferred-typed .js modules — widen once at the boundary.
-interface Pkg {
-  pkgId: string;
-  title: string;
-  isoName?: string;
-  bytes?: number;
-  version?: number | string;
-  channel?: boolean;
-  icon?: string;
-  kind?: "files";
-  manifest?: () => Promise<{ default: FilesManifest }>;
-}
-type FilesManifest = Parameters<typeof removeFiles>[1];
-// files-install's PackageEntry param is the registry's jsdoc type; Pkg is
-// its structural subset, so widen through it at the two call boundaries.
-type PkgEntry = Parameters<typeof filesStatus>[0];
-interface DiscRec {
-  id?: string;
-  pkgVersion?: number | string;
-}
-type PkgState = "missing" | "current" | "stale";
-interface Row {
-  pkg: Pkg;
-  state: PkgState;
-  rec: DiscRec | null;
-}
 const APP_LABELS = APPS as Record<string, { label?: string } | undefined>;
 
 function fmtSize(bytes?: number): string {
@@ -77,20 +55,6 @@ function fmtVersion(v: number | string | undefined | null): string {
   if (v === undefined || v === null || v === "") return "";
   const s = String(v);
   return s.length > 16 ? `${s.slice(0, 12)}…` : s;
-}
-
-async function pkgStatus(pkg: Pkg): Promise<{ state: PkgState; rec: DiscRec | null }> {
-  if (pkg.kind === "files" && pkg.manifest) {
-    const manifest = (await pkg.manifest()).default;
-    const store = cacheFileStore();
-    const st = await filesStatus(pkg as PkgEntry, manifest, store);
-    // Surface the installed version like an iso's recorded pkgVersion.
-    const receipt = st.state === "missing" ? null : await readReceipt(store, pkg.pkgId);
-    return { state: st.state, rec: receipt ? { pkgVersion: receipt.version } : null };
-  }
-  const rec = (await stat(`${DISCS_DIR}/${pkg.isoName}`)) as DiscRec | null;
-  if (!rec) return { state: "missing", rec: null };
-  return { state: rec.pkgVersion === pkg.version ? "current" : "stale", rec };
 }
 
 function ownerLabel(pkgId: string): string {
@@ -109,18 +73,12 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
   const status = signal("");
 
   async function refresh(): Promise<void> {
-    // Resolve channel packages (omnia, linux) to their live version/size from
-    // latest.json so "Update available" + size are accurate (#297); offline
-    // falls back to the installed/seed row.
-    const pkgs = (await Promise.all(
-      (listPackages() as Pkg[]).map((p) =>
-        p.channel ? resolvePackageEntry(p.pkgId, { stat }) : p,
-      ),
-    )) as Pkg[];
-    const statuses = await Promise.all(pkgs.map(pkgStatus));
-    rows.set(pkgs.map((pkg, i) => ({ pkg, ...statuses[i] })));
-    const installed = statuses.filter((s) => s.state !== "missing").length;
-    status.set(`${pkgs.length} package${pkgs.length === 1 ? "" : "s"} · ${installed} installed`);
+    const loaded = await loadPackageRows();
+    rows.set(loaded);
+    const installed = loaded.filter((r) => r.state !== "missing").length;
+    status.set(
+      `${loaded.length} package${loaded.length === 1 ? "" : "s"} · ${installed} installed`,
+    );
   }
 
   async function doInstall(pkg: Pkg): Promise<void> {

@@ -41,12 +41,14 @@ import {
   TableRow,
   TableCell,
   Button,
+  EmptyState,
   signal,
   computed,
   effect,
   bindWidget,
   accent,
   fg,
+  monoFont,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -157,18 +159,15 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     new Box().scroll().grow().wFull().minH(0).boxBorder().padY(8).padX(10).size(13);
 
   // ── Store inspector ─────────────────────────────────────────────────
-  // Standard tinted secondary face (Button.tint()) — the in-panel action
-  // button; only layout (inline-flex + gap for the icon) is app-specific.
+  // The tinted icon+label action button (Button.icon) — the shared
+  // server/weave icon-row recipe (tint face + leading Icon + optional
+  // trailing Span), no local flex/gap/icon-child wiring needed.
   const storeBtn = (label: string, icon: string, onClick: () => void) => {
     const b = new Button()
       .attr("type", "button")
-      .tint()
-      .inlineFlex()
-      .gap(4)
-      .child(new Icon(icon))
+      .icon(icon, label || undefined)
       .onClick(onClick);
-    if (label) b.child(new Span().text(label));
-    else b.tooltip("Delete");
+    if (!label) b.tooltip("Delete");
     return b;
   };
 
@@ -216,7 +215,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
 
     const keys = Object.keys(snap).sort();
     if (keys.length === 0) {
-      box.child(new Box().color(fg(0.55)).italic().text("Store is empty."));
+      box.child(new EmptyState("Store is empty."));
       return box;
     }
 
@@ -277,7 +276,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     new Input({ bare: true })
       .growAuto()
       .minW(0)
-      .font('"Geist Mono", monospace')
+      .font(monoFont())
       .size(12)
       .attr("spellcheck", "false");
   const reqPath = reqField()
@@ -291,7 +290,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .growAuto()
     .minW(0)
     .minH(60)
-    .font('"Geist Mono", monospace')
+    .font(monoFont())
     .size(12)
     .spellcheck(false)
     .placeholder("entry=Hello")
@@ -333,12 +332,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       const entries = consoleEntries.get();
       const box = new Box();
       if (entries.length === 0) {
-        box.child(
-          new Box()
-            .color(fg(0.55))
-            .italic()
-            .text("No output yet — call Console.log(…) in a script to print here."),
-        );
+        box.child(new EmptyState("No output yet — call Console.log(…) in a script to print here."));
         return box;
       }
       for (const e of entries) {
@@ -352,12 +346,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
                 .text(
                   `${e.type === 0 ? "compile" : e.type === 1 ? "runtime" : "trace"} error · line ${e.line}\n${e.message}`,
                 );
-        row
-          .font('"Geist Mono", monospace')
-          .size(12)
-          .lineHeight(1.5)
-          .preWrap()
-          .wordBreak("break-word");
+        row.font(monoFont()).size(12).lineHeight(1.5).preWrap().wordBreak("break-word");
         box.child(row);
       }
       return box;

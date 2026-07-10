@@ -70,3 +70,35 @@ export function dhcpServeOptions(cfg) {
     dnsServers: cfg.dnsServers,
   };
 }
+
+/** Convert a dotted-quad subnet mask to a prefix length. */
+export function maskToPrefix(dottedMask) {
+  const parts = dottedMask.split(".").map(Number);
+  let bits = 0;
+  for (const p of parts) {
+    let b = p;
+    while (b & 0x80) {
+      bits++;
+      b = (b << 1) & 0xff;
+    }
+  }
+  return bits;
+}
+
+/**
+ * Parse the DHCP DNS-records textarea (one `name=ip` per line) into records.
+ * @param {string} text
+ * @returns {{ name: string, ip: string }[]}
+ */
+export function parseDnsRecords(text) {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const eqIdx = line.indexOf("=");
+      if (eqIdx === -1) return null;
+      return { name: line.slice(0, eqIdx).trim(), ip: line.slice(eqIdx + 1).trim() };
+    })
+    .filter((r) => r !== null);
+}

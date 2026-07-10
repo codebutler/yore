@@ -7,14 +7,20 @@
 // themselves stay DOM-free (the no-DOM gate, tsconfig.nodom.json).
 
 import { mountWindow } from "./app-mount.js";
-import { showWindowGroup, hideWindowGroup } from "./window-actions.js";
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "./window-actions.js";
+import { on as busOn } from "./bus.js";
 import { appWindows } from "./app-registry.js";
 import { frontmostWindow } from "./window-manager/index.js";
 import { activateWindow } from "./windows.js";
 import { isTextInput } from "./keyboard.js";
 import { tooltip } from "./tooltip.js";
 import { paintGlyph } from "./icon-glyph.js";
-import { setTooltipProvider, setGlyphProvider, type WindowChrome } from "../sdk/gui/toolkit.ts";
+import {
+  setTooltipProvider,
+  setGlyphProvider,
+  signal,
+  type WindowChrome,
+} from "../sdk/gui/toolkit.ts";
 // Register the OS chrome custom elements toolkit widgets wrap (Sidebar →
 // cb-sidebar, Select → cb-select): the toolkit constructs the tags but can't
 // import js/. (cb-select is also registered by app-mount at boot; the explicit
@@ -22,6 +28,9 @@ import { setTooltipProvider, setGlyphProvider, type WindowChrome } from "../sdk/
 import "./components/cb-sidebar.js";
 import "./components/cb-select.js";
 import "./components/cb-tabs.js";
+import "./components/cb-toolbar.js";
+import "./components/cb-tree.js";
+import "./components/cb-table.js";
 
 // Route the toolkit's `Widget.tooltip(text)` through pc's tooltip manager once,
 // and its `Glyph` widget through the icon painter.
@@ -52,6 +61,12 @@ export interface ToolkitWindowOpts {
   // Tray-resident apps: the × hides the window (keeping services alive) rather
   // than quitting. The toolkit app supplies no DOM — gui-app wires it.
   hideOnClose?: boolean;
+  /** Shadow-adopted sheets (mountWindow's `styles`). Toolkit apps normally
+   *  pass nothing here — widgets that need a shared component sheet adopt it
+   *  themselves (`DataTable` self-adopts cb-table.css). The escape hatch
+   *  remains for DOM-owning drivers that host classic shared components
+   *  (filer-window.ts's folder-view/path-bar sheets). */
+  styles?: unknown[];
 }
 
 // Per-app lifecycle hooks, each receiving the per-window value `build` returned.
@@ -66,6 +81,16 @@ export interface ToolkitAppHooks<T> {
 // Build a WindowChrome from a cb-window + the toolkit mount element. Exported
 // so apps with custom lifecycle can mount a toolkit view themselves.
 export function windowChrome(win: CbWindow, mount: HTMLElement): WindowChrome {
+  // Reactive visibility for the view (chrome.visible): mirror the cb-window's
+  // minimized/closed state so a view can pause its tickers in an effect
+  // instead of a MutationObserver it isn't allowed to own (no-DOM gate).
+  const el = win as unknown as HTMLElement;
+  const isShown = () => el.isConnected && !el.classList.contains("minimized") && !el.dataset.closed;
+  const visible = signal(isShown());
+  new MutationObserver(() => visible.set(isShown())).observe(el, {
+    attributes: true,
+    attributeFilter: ["class", "data-closed"],
+  });
   return {
     root: mount,
     setTitle: (title) => win.setTitle(title),
@@ -81,6 +106,7 @@ export function windowChrome(win: CbWindow, mount: HTMLElement): WindowChrome {
         }),
       ),
     activate: () => activateWindow(win as unknown as Element),
+    visible,
   };
 }
 
@@ -141,4 +167,136 @@ export function toolkitApp<T>(
     }
   }
   return { show, hide, isVisible, active, onQuit };
+}
+
+// ── Instance-keyed multi-window bridge (Stickies' shape) ──
+//
+// toolkitApp above assumes ONE cached window per app (singleton). Some
+// toolkit apps need pc's OTHER caching mode — one cached window per
+// (app, instanceKey) — with per-window DOM lifecycle (geometry
+// persistence, custom chrome CSS, a close-confirmation flow) too
+// bespoke to generalize into toolkitApp itself. mountToolkitInstanceWindow
+// is the minimal seam for that shape: it wraps ONE mountWindow call (any
+// instanceKey-bearing options — sticky/noTaskButton/onClose/rememberGeom/
+// styles/etc. all pass through) and runs `build(chrome)` against the
+// toolkit mount point, exactly like toolkitApp's body callback.
+//
+// mountWindow's instanceKey cache runs `setup` (and therefore `build`)
+// only on the FIRST mount for a given key — a cache hit returns the
+// existing window without rebuilding. So the built value is remembered
+// per window element (instanceValues, shared across every app using this
+// bridge — keyed by the unique win, never collides) and replayed on a
+// cache hit instead of re-running `build`.
+//
+// Returns `{ win, value }` — the value for app .ts code (DOM-free per the
+// no-DOM gate), the raw win for the DOM-owning `dom-host.js` sibling that
+// actually needs it (geometry observers, dataset colors, contextmenu
+// wiring — see js/apps/stickies/dom-host.js for the reference caller).
+// This file is the sanctioned DOM boundary (same contract as toolkitApp
+// above), so returning a raw DOM element here is intentional — just never
+// import gui-app.ts's raw-win return from an app's DOM-free .ts source.
+const instanceValues = new WeakMap<Element, unknown>();
+
+export interface ToolkitInstanceWindowOpts {
+  app: string;
+  instanceKey: string | number;
+  title: string;
+  label?: string;
+  width?: number;
+  height?: number;
+  minWidth?: number;
+  minHeight?: number;
+  minimized?: boolean;
+  noMaximize?: boolean;
+  noMinimize?: boolean;
+  noTaskButton?: boolean;
+  sticky?: boolean;
+  rememberGeom?: boolean;
+  /** Shadow-adopted sheets (mountWindow's `styles`) — for the rare
+   *  instance-window app that still needs real CSS (pseudo-elements a
+   *  toolkit widget can't express — Stickies' scrollbar thumb color). */
+  styles?: unknown[];
+  /** Override the × button (mountWindow's `onClose`) — e.g. Stickies
+   *  routes it through a delete-confirmation flow instead of destroying
+   *  the window outright. */
+  onClose?: (win: unknown) => void | Promise<void>;
+}
+
+export async function mountToolkitInstanceWindow<T>(
+  opts: ToolkitInstanceWindowOpts,
+  build: (chrome: WindowChrome) => T,
+): Promise<{ win: Element; value: T }> {
+  const win = await mountWindow({
+    ...opts,
+    body: () => {
+      const mount = document.createElement("div");
+      mount.className = "tk-mount";
+      mount.style.cssText = "width:100%;height:100%;min-width:0;min-height:0;";
+      return mount;
+    },
+    setup(win: CbWindow, root: ParentNode) {
+      const mount = root.querySelector(".tk-mount");
+      if (mount instanceof HTMLElement) {
+        instanceValues.set(win as unknown as Element, build(windowChrome(win, mount)));
+      }
+    },
+  });
+  return {
+    win: win as unknown as Element,
+    value: instanceValues.get(win as unknown as Element) as T,
+  };
+}
+
+// A filtered, fire-once, idempotent wrapper over TOPIC_BEFORE_CLOSE. Apps with
+// lifecycle toolkitApp doesn't cover (custom mountWindow calls — archiver,
+// machines, scribe, filer) otherwise hand-roll the exact same shape: subscribe
+// to the bus-wide close event, filter to THIS window, self-unsubscribe once it
+// fires. `onWindowClose(win, fn)` wires it once — a second call for the SAME win
+// is a no-op (WeakSet-tracked), so a cache-hit re-open of an instanceKey/
+// singleton window never double-subscribes — and `fn` runs at most once, right
+// before that window's teardown proceeds (TOPIC_BEFORE_CLOSE only fires when the
+// close wasn't cancelled, so a dismissed close-confirmation never triggers `fn`).
+const closeWired = new WeakSet<Element>();
+
+export function onWindowClose(win: Element, fn: (win: Element) => void): void {
+  if (closeWired.has(win)) return;
+  closeWired.add(win);
+  const off = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
+    if (closingWin !== win) return;
+    off();
+    fn(win);
+  });
+}
+
+// A generic toolkit-mount + WindowChrome bridge for AD-HOC / sheet / secondary
+// windows that neither toolkitApp's singleton path nor mountToolkitInstanceWindow's
+// instanceKey path cover — e.g. Machines' "New Virtual Machine" gallery sheet
+// (mountWindow's `sheet` option, no instanceKey) and Scribe's per-window editor+
+// REPL panes. Both hand-roll the same tk-mount div + querySelector + windowChrome
+// dance inline; this factors it into one call. `manifest` is passed straight to
+// mountWindow (any option works) minus body/setup, which this owns; `build(chrome)`
+// runs against the mount point like toolkitApp's body callback. Unlike
+// mountToolkitInstanceWindow it does NOT remember `build`'s value across a cache
+// hit — use that one when the built value must survive caching. Returns
+// `{ win, value }` — same DOM-boundary contract (raw win for the caller's own
+// dom-host sibling, value for app .ts).
+export async function mountToolkitWindow<T>(
+  manifest: Record<string, unknown>,
+  build: (chrome: WindowChrome) => T,
+): Promise<{ win: Element; value: T | undefined }> {
+  let value: T | undefined;
+  const win = await mountWindow({
+    ...manifest,
+    body: () => {
+      const mount = document.createElement("div");
+      mount.className = "tk-mount";
+      mount.style.cssText = "width:100%;height:100%;min-width:0;min-height:0;";
+      return mount;
+    },
+    setup(win: CbWindow, root: ParentNode) {
+      const mount = root.querySelector(".tk-mount");
+      if (mount instanceof HTMLElement) value = build(windowChrome(win, mount));
+    },
+  });
+  return { win: win as unknown as Element, value };
 }

@@ -349,3 +349,71 @@ export async function promptDate(opts = {}) {
   if (!ok) return null;
   return input.value;
 }
+
+// textFieldDialog — like promptDialog, but for the richer text-input shapes
+// promptDialog can't cover: a labeled primary text field PLUS one optional
+// secondary field (a <cb-select> of choices). Weave's "New Page" title+format
+// dialog and Stickies' rename dialog hand-roll this today with near-identical
+// `.cb-prompt-body` markup. Resolves `{ value, extra }` on OK (`extra` is the
+// secondary field's value, or undefined when `extraField` wasn't passed) or
+// `null` on Cancel/Escape/backdrop — same dismiss contract as promptDialog.
+/**
+ * @param {{ title?: string, label?: string, defaultValue?: string,
+ *           placeholder?: string, okLabel?: string, cancelLabel?: string,
+ *           trim?: boolean, parent?: any,
+ *           extraField?: { label: string, defaultValue?: string,
+ *                          options: { value: string, label: string }[] } }} [opts]
+ * @returns {Promise<{ value: string, extra?: string } | null>}
+ */
+export async function textFieldDialog(opts = {}) {
+  const body = document.createElement("div");
+  body.className = "cb-prompt-body";
+  if (opts.label) {
+    const label = document.createElement("div");
+    label.className = "cb-prompt-label";
+    label.textContent = opts.label;
+    body.appendChild(label);
+  }
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "cb-input-flat";
+  if (opts.placeholder) input.placeholder = opts.placeholder;
+  if (opts.defaultValue != null) input.value = String(opts.defaultValue);
+  input.style.width = "100%";
+  input.style.boxSizing = "border-box";
+  body.appendChild(input);
+
+  /** @type {any} */
+  let select = null;
+  if (opts.extraField) {
+    const row = document.createElement("label");
+    row.style.cssText = "display:flex;align-items:center;gap:8px;margin-top:10px;";
+    const fieldLabel = document.createElement("span");
+    fieldLabel.textContent = opts.extraField.label;
+    select = document.createElement("cb-select");
+    for (const { value, label: optLabel } of opts.extraField.options) {
+      const opt = document.createElement("option");
+      opt.value = value;
+      opt.textContent = optLabel;
+      select.appendChild(opt);
+    }
+    if (opts.extraField.defaultValue != null) select.value = opts.extraField.defaultValue;
+    row.append(fieldLabel, select);
+    body.appendChild(row);
+  }
+  setTimeout(() => {
+    input.focus();
+    input.select();
+  }, 0);
+
+  const ok = await customDialog({
+    title: opts.title,
+    body,
+    okLabel: opts.okLabel,
+    cancelLabel: opts.cancelLabel,
+    parent: opts.parent,
+  });
+  if (!ok) return null;
+  const value = opts.trim === false ? input.value : input.value.trim();
+  return { value, extra: select ? select.value : undefined };
+}

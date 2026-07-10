@@ -6,7 +6,7 @@ export const manifest = {
   description: "Analog and digital clock with a month calendar.",
   keywords: ["clock", "time", "calendar", "date", "month", "watch", "analog", "digital"],
   help: "js/apps/clock/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. The system
   // clock pins the year via js/time.js, so scripts read it from here

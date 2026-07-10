@@ -1,0 +1,173 @@
+// catalog.ts — the Internals row builders that read the LIVE app-registry /
+// url-schemes / vfs service modules (Processes, Catalog, File System tabs).
+// Split out from store.ts because these modules pull in DOM-touching
+// transitive deps (js/keyboard.js et al.) that can't load headless — so this
+// file is exercised via Playwright, not bun test, while store.ts's pure
+// formatting/tree/filter helpers stay leaf-module-light and unit-tested.
+
+import { APPS, listRunningProcesses, listActiveServices } from "../../app-registry.js";
+import { listSchemes, appForScheme } from "../../url-schemes.js";
+import { listMounts as listVfsMounts } from "../../vfs/index.js";
+import { explicitSchemes, schemeIsExplicit, type AppManifest } from "./store.ts";
+
+type AppsCatalog = Record<string, AppManifest>;
+const appsCatalog = APPS as unknown as AppsCatalog;
+
+// ── Processes tab ─────────────────────────────────────────────────────────
+
+export interface ProcessRow {
+  id: string;
+  label: string;
+  icon: string | null;
+  kind: string;
+  isVisual: boolean;
+  windowCount: number;
+  hasTray: boolean;
+  isService: boolean;
+  serviceQuit?: () => void;
+}
+
+export function listProcessRows(): ProcessRow[] {
+  const apps = listRunningProcesses() as Array<{
+    id: string;
+    label: string;
+    icon: string | null;
+    kind: string;
+    isVisual: boolean;
+    windowCount: number;
+    hasTray: boolean;
+  }>;
+  const services = listActiveServices() as Array<{
+    id: string;
+    label: string;
+    quit: () => void;
+  }>;
+  return [
+    ...apps.map((a) => ({ ...a, isService: false }) as ProcessRow),
+    ...services.map(
+      (s) =>
+        ({
+          id: "service:" + s.id,
+          label: s.label,
+          icon: null,
+          kind: "service",
+          isVisual: false,
+          windowCount: 0,
+          hasTray: false,
+          isService: true,
+          serviceQuit: s.quit,
+        }) as ProcessRow,
+    ),
+  ];
+}
+
+export function processSummary(rows: ProcessRow[]): string {
+  const apps = rows.filter((r) => !r.isService);
+  const services = rows.filter((r) => r.isService);
+  const appStr = `${apps.length} process${apps.length === 1 ? "" : "es"}`;
+  const svcStr = services.length
+    ? `, ${services.length} service${services.length === 1 ? "" : "s"}`
+    : "";
+  return `${appStr}${svcStr} running.`;
+}
+
+// ── Catalog tab (Apps / File types / URL schemes) ─────────────────────────
+
+export interface CatalogAppRow {
+  id: string;
+  icon: string | null;
+  label: string;
+  kind: string;
+  category: string;
+  opensStr: string;
+  schemesStr: string;
+}
+export function catalogAppRows(): CatalogAppRow[] {
+  return Object.keys(appsCatalog)
+    .sort()
+    .map((id) => {
+      const app = appsCatalog[id]!;
+      return {
+        id,
+        icon: app.icon || null,
+        label: app.label || id,
+        kind: app.kind || "",
+        category: app.category || "",
+        opensStr: Array.isArray(app.opens) ? app.opens.join(", ") : "",
+        schemesStr: explicitSchemes(app),
+      };
+    });
+}
+
+export function collectFileTypeHandlers(): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const [id, app] of Object.entries(appsCatalog)) {
+    if (!Array.isArray(app.opens)) continue;
+    for (const t of app.opens) {
+      if (!out.has(t)) out.set(t, []);
+      out.get(t)!.push(id);
+    }
+  }
+  return out;
+}
+
+export interface FileTypeRow {
+  type: string;
+  handler: string;
+  others: string;
+}
+export function fileTypeRows(): FileTypeRow[] {
+  const handlers = collectFileTypeHandlers();
+  return [...handlers.keys()].sort().map((type) => {
+    const ids = handlers.get(type)!;
+    return { type, handler: ids[0]!, others: ids.slice(1).join(", ") };
+  });
+}
+
+export interface SchemeRow {
+  scheme: string;
+  handler: string;
+  source: "declared" | "implicit" | "";
+}
+export function schemeRows(): SchemeRow[] {
+  return (listSchemes() as string[])
+    .slice()
+    .sort()
+    .map((scheme) => {
+      const appId = appForScheme(scheme) as string | null;
+      const explicit = !!(appId && schemeIsExplicit(appsCatalog[appId], scheme));
+      return {
+        scheme: scheme + ":",
+        handler: appId || "",
+        source: appId ? (explicit ? "declared" : "implicit") : "",
+      };
+    });
+}
+
+export function catalogFooter(): string {
+  const appCount = Object.keys(appsCatalog).length;
+  const typeCount = collectFileTypeHandlers().size;
+  const schemeCount = (listSchemes() as string[]).length;
+  return (
+    `${appCount} app${appCount === 1 ? "" : "s"} · ` +
+    `${typeCount} file type${typeCount === 1 ? "" : "s"} · ` +
+    `${schemeCount} URL scheme${schemeCount === 1 ? "" : "s"}`
+  );
+}
+
+// ── File System tab (VFS mounts) ───────────────────────────────────────────
+
+export interface VfsMountRow {
+  path: string;
+  backend: string;
+  /** "yes" | "no" | "partial" — listVfsMounts()'s own vocabulary. */
+  writable: string;
+}
+export function vfsMountRows(): VfsMountRow[] {
+  return (listVfsMounts() as VfsMountRow[]).slice().sort((a, b) => a.path.localeCompare(b.path));
+}
+export function vfsFooter(mounts: VfsMountRow[]): string {
+  const backendCount = mounts.filter((m) => m.backend !== "listing").length;
+  const listingCount = mounts.length - backendCount;
+  return `${mounts.length} mount${mounts.length === 1 ? "" : "s"} · ${backendCount} backend · ${listingCount} listing`;
+}

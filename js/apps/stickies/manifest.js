@@ -16,12 +16,12 @@ export const manifest = {
       // /Home/Documents/Stickies/ no matter where the menu fired,
       // and opens it immediately on the desktop layer.
       create: async (parentPath, extras) => {
-        const mod = await import("./index.js");
+        const mod = await import("./index.ts");
         return mod.createSticky(parentPath, extras);
       },
     },
   ],
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7.
   verbs: {

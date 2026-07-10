@@ -65,6 +65,10 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [The last dom-host (and the bug we ported on purpose)](./2026-07-10-last-dom-host.md) —
+  finishing the sdk/gui migration by driving `dom-host.js` to zero, the Filer
+  bug a byte-diff faithfully preserved, and what happens when a background agent
+  moves into your main checkout.
 - [Resurrecting MacinTalk](./2026-07-08-resurrecting-macintalk.md) — bringing
   the real 1994 Mac voices into Butler by emulating the 68k synthesizer.
 - [TTS grows up: from Butler's voice box to a system service](./2026-07-08-tts-becomes-a-system-service.md) —
@@ -77,3 +81,5 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 - ["Whatever is getting into the prompt is throwing it off"](./2026-07-09-butler-tool-calling.md)
   — a Butler tool-calling context crash that turned out to be a symptom of the
   AI-SDK provider injecting a tool protocol no sub-7B model was trained on.
+- [Ten apps, zero pixels](./2026-07-08-ten-apps-zero-pixels.md) — Wave A of the
+  toolkit migration, and everything the byte-diff caught that eyes missed.

@@ -3,6 +3,7 @@
 // vendored ROM + disk (or a restored snapshot), and maps the harness handle
 // onto the Machines VmHandle contract.
 import { MINIVMAC_PROFILES } from "./minivmac-catalog.js";
+import { mountGuestScreen } from "./screen.js";
 import { startEngine } from "../../../wasm-worker/worker-host.js";
 import { acquireSlot, releaseSlot } from "../../../emscripten-slot.js";
 /** @typedef {import("./backend-types.js").Backend} Backend */
@@ -42,15 +43,10 @@ export const minivmacBackend = {
     // Acquire before any await so two near-simultaneous launches can't both pass.
     acquireSlot("minivmac", "Mini vMac");
     try {
-      // Mirror v86's screen-wrapper so the existing .machines-v86-screen
-      // letterbox/fit CSS applies to the Mac canvas without extra rules.
-      const screen = document.createElement("div");
-      screen.className = "machines-v86-screen";
       const canvas = document.createElement("canvas");
       canvas.width = 512;
       canvas.height = 342; // native Mac Plus resolution
-      screen.appendChild(canvas);
-      container.appendChild(screen);
+      const screen = mountGuestScreen(container, canvas);
 
       const romBytes = await bytesOf(profile.config.rom);
       // savedState (a Blob) overrides the vendored disk so the VM restores

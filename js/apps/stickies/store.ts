@@ -1,0 +1,152 @@
+// Stickies store — DOM-free helpers shared by index.ts (the window
+// lifecycle) and view.ts: the paper palette, path/placement math, and VFS
+// listing helpers. No window/DOM references here so it stays
+// headless-importable (bun-test rule).
+
+import {
+  list as vfsList,
+  stat as vfsStat,
+  remove as vfsRemove,
+  mkdir as vfsMkdir,
+  move as vfsMove,
+  patchById,
+} from "../../vfs/index.js";
+import { CELL } from "../../state.js";
+
+export const STICKIES_DIR = "/Home/Library/Stickies";
+export const LEGACY_DIR = "/Home/Documents/Notes";
+
+// ── Migration ──────────────────────────────────────────────────────────
+// Runs once on first launch (whatever the trigger — startup folder, Start
+// menu, file open). Moves every record under /Home/Documents/Notes/ to
+// /Home/Library/Stickies/ and updates the creator. Best-effort: per-record
+// failures are logged but don't stop the rest. (Carried over verbatim from
+// the classic app — dropping it would strand pre-Stickies notes.)
+export async function migrateLegacyNotes(dirIcon: unknown): Promise<void> {
+  const legacy = await vfsStat(LEGACY_DIR).catch(() => null);
+  if (!legacy || (legacy as { type?: string }).type !== "folder") return;
+  const children = (await vfsList(LEGACY_DIR).catch(() => [])) as Array<{
+    type?: string;
+    name: string;
+    path: string;
+    id: string;
+  }>;
+  if (!children.length) {
+    try {
+      await vfsRemove(LEGACY_DIR);
+    } catch {
+      /* may not be writable */
+    }
+    return;
+  }
+  try {
+    await vfsMkdir(STICKIES_DIR, { icon: dirIcon });
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code !== "EEXIST" && code !== "EISDIR") {
+      console.warn("[stickies] mkdir failed:", err);
+    }
+  }
+  for (const child of children) {
+    // Migrate every non-folder child. The old Notes app saved with
+    // `writeById(id, { body })` which stripped `type` off the record, so
+    // some legitimate notes no longer report `type: 'note'` — a type
+    // filter here would silently leave them stranded.
+    if (child.type === "folder") continue;
+    const dst = STICKIES_DIR + "/" + child.name;
+    try {
+      await vfsMove(child.path, dst);
+      await patchById(child.id, { type: "note", creator: "stickies" });
+    } catch (e) {
+      console.warn("[stickies] migrate failed for", child.path, e);
+    }
+  }
+  try {
+    const remaining = await vfsList(LEGACY_DIR);
+    if (!remaining.length) await vfsRemove(LEGACY_DIR);
+  } catch {
+    /* leave non-empty legacy folder alone */
+  }
+}
+export const DEFAULT_W = 220;
+export const DEFAULT_H = 180;
+export const SAVE_DEBOUNCE_MS = 400;
+export const PLACEMENT_BASE_X = 80;
+export const PLACEMENT_BASE_Y = 80;
+export const PLACEMENT_STEP = 30;
+// Height of the top "titlebar zone" (× button + drag region) that only
+// shows while the sticky is active — the window grows upward by this
+// amount on activation so the bottom edge and textarea contents stay
+// pinned to their current screen position.
+export const TITLEBAR_H = 14;
+
+export interface StickyColor {
+  id: string;
+  label: string;
+}
+
+// Sticky color ids. Keys are stable record values; the per-color palette
+// (light + dark) lives as data in colors.ts, applied per window by
+// stickies-window.ts as inline custom properties. "yellow" is the default —
+// applied implicitly when no color is set so existing records keep their look.
+export const COLORS: readonly StickyColor[] = [
+  { id: "yellow", label: "Yellow" },
+  { id: "pink", label: "Pink" },
+  { id: "green", label: "Green" },
+  { id: "blue", label: "Blue" },
+  { id: "purple", label: "Purple" },
+  { id: "gray", label: "Gray" },
+];
+
+export function snap(v: number): number {
+  return Math.round(v / CELL) * CELL;
+}
+
+export function pathLabel(path: string | null | undefined): string {
+  if (!path) return "Sticky";
+  const base = path.slice(path.lastIndexOf("/") + 1);
+  return base || "Sticky";
+}
+
+export function normalizeColor(color: string | undefined): string | undefined {
+  const valid = COLORS.find((c) => c.id === color);
+  return valid && valid.id !== "yellow" ? valid.id : undefined;
+}
+
+/** A note that hasn't been touched — empty body AND still carrying the
+ *  default "Sticky N" name — deletes without a confirmation prompt.
+ *  The regex matches what nextStickyName produces; a manual rename to
+ *  e.g. "Sticky 5" is a false-negative, same tradeoff as the classic app. */
+export function isUnloved(name: string, body: string): boolean {
+  return !body.trim() && /^Sticky \d+$/.test(name);
+}
+
+// Pick a fresh name for a new sticky inside STICKIES_DIR.
+export async function nextStickyName(): Promise<string> {
+  let items: Array<{ name: string }> = [];
+  try {
+    items = await vfsList(STICKIES_DIR);
+  } catch {
+    /* folder not there yet */
+  }
+  const names = new Set(items.map((i) => i.name));
+  let n = 1;
+  while (names.has("Sticky " + n)) n++;
+  return "Sticky " + n;
+}
+
+// Pick a cascade placement that doesn't directly overlap any already-open
+// sticky (given as a list of their current {x,y}). Falls back to the
+// cascade base if nothing else fits.
+export function pickPlacement(taken: ReadonlyArray<{ x: number; y: number }>): {
+  x: number;
+  y: number;
+} {
+  const occupied = new Set(taken.map((p) => p.x + "," + p.y));
+  for (let i = 0; i < 12; i++) {
+    const x = snap(PLACEMENT_BASE_X + i * PLACEMENT_STEP);
+    const y = snap(PLACEMENT_BASE_Y + i * PLACEMENT_STEP);
+    if (!occupied.has(x + "," + y)) return { x, y };
+  }
+  return { x: snap(PLACEMENT_BASE_X), y: snap(PLACEMENT_BASE_Y) };
+}

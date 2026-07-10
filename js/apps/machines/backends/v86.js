@@ -15,6 +15,7 @@
 // emscripten-slot: exclusive = false (multiple VMs may run at once).
 import { V86_PROFILES } from "./v86-catalog.js";
 import { createKeyTranslator } from "./v86-keymap.js";
+import { mountGuestScreen } from "./screen.js";
 import { createNetBridge } from "./v86-net-bridge.js";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.js";
@@ -48,16 +49,13 @@ export const v86Backend = {
     return V86_PROFILES;
   },
   async boot(container, profile, savedState) {
-    const screen = document.createElement("div");
-    screen.className = "machines-v86-screen";
     const canvas = document.createElement("canvas");
     // Seed an initial size so fitWindowToGuest has dimensions before the first
     // frame; the worker reports the real resolution on the first ImageBitmap.
     canvas.width = 720;
     canvas.height = 400;
     canvas.tabIndex = 0;
-    screen.appendChild(canvas);
-    container.appendChild(screen);
+    const screen = mountGuestScreen(container, canvas);
     const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
 
     // The worker runs as a Blob URL (not the http-served script directly) so it

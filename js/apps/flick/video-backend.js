@@ -13,6 +13,10 @@
 export function createVideoBackend({ stage, callbacks }) {
   const el = document.createElement("video");
   el.className = "flick-video";
+  // Inline (was .flick-video in the classic app stylesheet — the toolkit
+  // window has no app CSS): fill the stage, letterbox with contain.
+  el.style.cssText =
+    "display:block;max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;background:#000";
   el.playsInline = true;
   el.preload = "metadata";
   stage.appendChild(el);

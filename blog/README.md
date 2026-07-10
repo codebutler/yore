@@ -65,6 +65,10 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [The last dom-host (and the bug we ported on purpose)](./2026-07-10-last-dom-host.md) —
+  finishing the sdk/gui migration by driving `dom-host.js` to zero, the Filer
+  bug a byte-diff faithfully preserved, and what happens when a background agent
+  moves into your main checkout.
 - [Resurrecting MacinTalk](./2026-07-08-resurrecting-macintalk.md) — bringing
   the real 1994 Mac voices into Butler by emulating the 68k synthesizer.
 - [TTS grows up: from Butler's voice box to a system service](./2026-07-08-tts-becomes-a-system-service.md) —

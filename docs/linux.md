@@ -8,7 +8,28 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-26 (**terminal resize wired**, nix-wasm#83 follow-up —
+> **Last updated:** 2026-07-10 (**ABI match is now exact + graceful boot-failure
+> surfacing**). The guest image and the vendored engine must share the EXACT SAME
+> ABI — every `ENGINE_ABI` bump is an incompatible guest↔engine change, so there is
+> no forward/backward compat. `ensureLinuxImage` (`js/packages/linux-channel.js`)
+> now guards BOTH directions: image ABI **>** engine → `EngineTooOldError` ("reload
+> pc"); image ABI **<** engine → the new `ImageTooOldError` ("the Linux image is out
+> of date — rebuild it"). The image's ABI is persisted in the channel sidecar so an
+> offline reboot re-checks it. This is exactly what the pr-426 fallout needed: an
+> ABI-10 engine paired with the still-published minEngine-7 image sailed past the
+> old one-directional guard, then the kernel worker died with an opaque
+> `[object Event]`. Relatedly, `kernel-service.js` now watches the engine's `onLog`
+> for `[worker error]` and rejects the boot with a real message (shown in the
+> Terminal tab) instead of hanging forever on a dead worker. Re-vendored the engine
+> from **nix-wasm@50edd3b, `ENGINE_ABI` 9→10** (the #125 MMU-native `fork()` epic),
+> which also carries the source-side fix for the opaque `[object Event]`: the worker
+> now posts its real uncaught error (message + stack) to the host as a `fatal`
+> message (browser-only; the Node smoke harness's `self` shim has no
+> `addEventListener`). ⚠️ **Gated (ABI rule):** deploy this to pc, then dispatch
+> nix-wasm's `publish-linux-channel` workflow to republish the `linux` image at
+> minEngine 10 — exact-match means the interim shows "image out of date", not a crash.
+>
+> _Earlier, 2026-06-26:_ (**terminal resize wired**, nix-wasm#83 follow-up —
 > the guest tty now honours window-size changes). A single-port virtio-console has
 > no control vq, so resize rides the stock driver's `VIRTIO_CONSOLE_F_SIZE` config
 > space + a **config-change interrupt** the `virtio_wasm` transport gained: a second

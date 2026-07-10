@@ -132,16 +132,34 @@ export function createKernelService(opts = {}) {
       // separate lazy R2 cache (nixCacheBaseUrl). An incompatible (stale-cached)
       // pc throws EngineTooOldError here instead of crashing mid-boot. (#315)
       const img = await ensureLinuxImage();
-      return bootNixSystem({
+      // Turn a kernel-worker death during boot into a real, surfaced error. The
+      // vendored kernel-host's worker.onerror can only see a detail-less
+      // ErrorEvent (blob-URL module worker) — it logs an opaque "[object Event]"
+      // and the boot promise would otherwise hang forever. It ALSO forwards the
+      // event through onLog as "[worker error] <detail>", so we watch that and
+      // reject the boot, which surfaces in the Terminal tab that awaited it.
+      let bootDone = false;
+      /** @type {(e: Error) => void} */
+      let rejectBoot = () => {};
+      const bootFailed = new Promise((_resolve, reject) => {
+        rejectBoot = reject;
+      });
+      const booted = bootNixSystem({
         vmlinux: img.vmlinux,
         initramfs: img.initramfs,
         squashfs: img.squashfs,
         nixCacheBaseUrl: img.nixCacheBaseUrl,
         vfs: baseVfs,
-        onLog:
-          typeof window !== "undefined" && /** @type {any} */ (window).__linuxWlDebug
-            ? (t) => console.debug(t)
-            : undefined,
+        onLog: (t) => {
+          if (typeof window !== "undefined" && /** @type {any} */ (window).__linuxWlDebug) {
+            console.debug(t);
+          }
+          if (!bootDone && typeof t === "string" && t.startsWith("[worker error]")) {
+            rejectBoot(
+              new Error("Linux kernel worker crashed during boot — " + t.slice(15).trim()),
+            );
+          }
+        },
         onModuleCached: onCompiled,
         wayland: {
           sendOut: (clientId, buffer, fds) => {
@@ -180,42 +198,46 @@ export function createKernelService(opts = {}) {
               },
             }
           : undefined,
-      }).then(async (h) => {
-        handle = h;
-        // Wayland Phase 4f: wire the SINGLE async server→guest IN sink. EVERY event
-        // Greenfield emits — replies, configure, pointer/keyboard, frame callbacks,
-        // wl_buffer.release, and server→client fds (the keymap) — goes over the IN
-        // vring + IRQ via the boot handle's `pushIn`, which wakes the parked guest.
-        const wire = (c) =>
-          c.setPushIn((clientId, bytes, fds) => h.pushIn(Number(clientId) >>> 0, bytes, fds));
-        if (compositorReady && typeof h.pushIn === "function") {
-          wire(compositorReady);
-        } else {
-          // Compositor may resolve slightly after boot; install when it's ready.
-          getWaylandCompositor()
-            .then((c) => {
-              if (typeof h.pushIn === "function") wire(c);
-            })
-            .catch(() => {});
-        }
-        // vnet: attach the guest virtio-net NIC to the virtual network bridge.
-        // Bring the LAN up with the guest, but transiently (persist:false) so a
-        // guest launch doesn't overwrite the user's saved enabled-preference —
-        // that's owned by the TCP/IP control panel and restored at boot.
-        if (h.net) {
-          // Best-effort: a vnet/tcpip init failure must degrade to "no guest
-          // network", never reject bootPromise (which would look like a boot fail).
-          try {
-            if (!vnet.isEnabled()) await vnet.enable({ persist: false });
-            netPort = vnet.addPort(h.net, { mac: "52:54:00:cb:00:02" });
-            h.net.setLinkUp(vnet.isEnabled());
-          } catch (e) {
-            console.warn("[linux] vnet attach failed — guest will have no network:", e);
-            h.net.setLinkUp(false);
-          }
-        }
-        return h;
       });
+      // If [worker error] fails the boot first, a later bootNixSystem rejection
+      // must not surface as an unhandled rejection (→ global error handler).
+      booted.catch(() => {});
+      const h = await Promise.race([booted, bootFailed]);
+      bootDone = true; // boot settled — later per-task worker errors aren't boot failures
+      handle = h;
+      // Wayland Phase 4f: wire the SINGLE async server→guest IN sink. EVERY event
+      // Greenfield emits — replies, configure, pointer/keyboard, frame callbacks,
+      // wl_buffer.release, and server→client fds (the keymap) — goes over the IN
+      // vring + IRQ via the boot handle's `pushIn`, which wakes the parked guest.
+      const wire = (c) =>
+        c.setPushIn((clientId, bytes, fds) => h.pushIn(Number(clientId) >>> 0, bytes, fds));
+      if (compositorReady && typeof h.pushIn === "function") {
+        wire(compositorReady);
+      } else {
+        // Compositor may resolve slightly after boot; install when it's ready.
+        getWaylandCompositor()
+          .then((c) => {
+            if (typeof h.pushIn === "function") wire(c);
+          })
+          .catch(() => {});
+      }
+      // vnet: attach the guest virtio-net NIC to the virtual network bridge.
+      // Bring the LAN up with the guest, but transiently (persist:false) so a
+      // guest launch doesn't overwrite the user's saved enabled-preference —
+      // that's owned by the TCP/IP control panel and restored at boot.
+      if (h.net) {
+        // Best-effort: a vnet/tcpip init failure must degrade to "no guest
+        // network", never reject bootPromise (which would look like a boot fail).
+        try {
+          if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+          netPort = vnet.addPort(h.net, { mac: "52:54:00:cb:00:02" });
+          h.net.setLinkUp(vnet.isEnabled());
+        } catch (e) {
+          console.warn("[linux] vnet attach failed — guest will have no network:", e);
+          h.net.setLinkUp(false);
+        }
+      }
+      return h;
     })();
     return bootPromise;
   }

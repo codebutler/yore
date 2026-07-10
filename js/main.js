@@ -79,11 +79,28 @@ if ("serviceWorker" in navigator) {
   swControlled = navigator.serviceWorker
     .register(new URL("../sw.js", import.meta.url), { type: "module", updateViaCache: "none" })
     .then(() => {
-      if (navigator.serviceWorker.controller) return;
+      // Wait for OUR transpiler (sw.js) to control the page — NOT merely "some
+      // SW". On GitHub Pages coi-serviceworker (the COOP/COEP isolation SW,
+      // registered first in index.html) reloads the page to take control BEFORE
+      // this runs, so `controller` is already set to IT, not sw.js. Resolving on
+      // any controller (the old bug) let startSession() import a .ts before sw.js
+      // had claimed the page; coi-serviceworker passes .ts through unchanged, so
+      // gh-pages serves it as `video/mp2t` and the module load fails. (On the
+      // dev-server there's no coi-serviceworker — real COOP/COEP headers — so
+      // sw.js is the only, and correct, controller; this never reproduces there.)
+      const ours = () => navigator.serviceWorker.controller?.scriptURL.endsWith("/sw.js");
+      if (ours()) return;
       return new Promise((resolve) => {
-        navigator.serviceWorker.addEventListener("controllerchange", () => resolve(), {
-          once: true,
-        });
+        const onChange = () => {
+          if (!ours()) return;
+          navigator.serviceWorker.removeEventListener("controllerchange", onChange);
+          resolve();
+        };
+        navigator.serviceWorker.addEventListener("controllerchange", onChange);
+        // Never hang the boot if sw.js can't claim the page: proceed after a short
+        // grace period (degrades to the old behaviour — a .ts import may fail —
+        // rather than a stuck boot).
+        setTimeout(resolve, 3000);
       });
     })
     .catch(() => {});

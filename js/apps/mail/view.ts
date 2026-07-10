@@ -217,7 +217,10 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
     defaultPx: 200,
     min: 80,
     max: 600,
-  });
+  })
+    .grow()
+    .minW(0)
+    .minH(0);
   const main = new SplitView(folders, listOverPreview, {
     mode: "px",
     axis: "x",
@@ -225,7 +228,9 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
     defaultPx: 140,
     min: 100,
     max: 360,
-  });
+  })
+    .grow()
+    .minH(0);
 
   // ── statusbar (identity) ─────────────────────────────────────────────────────
   const idValue = new Span()

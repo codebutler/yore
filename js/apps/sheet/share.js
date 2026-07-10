@@ -11,7 +11,6 @@
 
 import { createDocCollab } from "../../collab/doc-collab.js";
 import { snapshotUnits, pushUnits, readUnits } from "../../collab/model-diff.js";
-import { applyCollabState } from "./index.js";
 
 const cloneJson = (v) => JSON.parse(JSON.stringify(v));
 const metaOf = (state) => ({ cols: state.cols, rows: state.rows, images: state.images });
@@ -35,7 +34,7 @@ const collab = createDocCollab({
         entry.state.cols = meta.cols ? cloneJson(meta.cols) : {};
         entry.state.rows = meta.rows ? cloneJson(meta.rows) : {};
         entry.state.images = Array.isArray(meta.images) ? cloneJson(meta.images) : [];
-        applyCollabState(entry); // recalc + re-render (no save)
+        entry.applyCollab(); // recalc + re-render (no save)
         // Snapshot AFTER recalc so recomputed formula values don't read as
         // local changes on the next push.
         cellsSnap = snapshotUnits(entry.state.cells);

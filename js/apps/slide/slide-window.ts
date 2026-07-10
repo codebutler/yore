@@ -1,0 +1,1237 @@
+// slide-window.ts — Slide's DOM driver. The view (view.ts) builds the toolbar,
+// paint sub-toolbar, play bar, and statusbar as toolkit widgets and hands out
+// ONE empty host box (the stage) via `.hostEl()`; this file owns that element
+// and everything genuinely DOM about a stack window: the card stage/frame, card
+// rendering, the author controller (tool select, drag-to-place, move/resize,
+// inline rich-text editing + format bar, button/shape dialogs, delete), the
+// paint sub-tool controller (draw onto the current layer's canvas + commit), the
+// undo history, file load/save, windowed Play, and the card-content CSS adopted
+// into the window's shadow root. It is DOM-free-*typed* (in the no-DOM gate) the
+// same way stickies/cam/paint are — every DOM global comes off
+// `const g: any = globalThis` and every element/context is `any`, so no DOM type
+// is ever named. Pure data lives in model.js; pure helpers in slide-model.ts;
+// index.ts drives the lifecycle over this driver + the shared mutable `entry`
+// (which share.js reads: entry.stack/applyCollab/win). Rendering (render.js),
+// links (link.js), transitions (transition.js), scripting (script.js), the
+// fullscreen present overlay (present.js), and collab (share.js) stay .js.
+
+import { renderCard } from "./render.js";
+import {
+  parseStack,
+  serializeStack,
+  newObject,
+  bgForCard,
+  addCardAfter,
+  addBackgroundAfter,
+  deleteCard as modelDeleteCard,
+  duplicateCard as modelDuplicateCard,
+  assignBg,
+  TRANSITIONS,
+} from "./model.js";
+import { stampLine, strokeRect, strokeEllipse, floodFill } from "../../pixel-draw.js";
+import { createHistory, historyKeydown } from "../../undo-history.js";
+import { markDocumentEdited } from "../../document-window.js";
+import { readById, writeById, isWritablePath } from "../../vfs/index.js";
+import { savedRangeWithin, restoreRange } from "../../shadow-selection.js";
+import { tooltip } from "../../tooltip.js";
+import type { SlideViewHandle } from "./view.ts";
+import { SAVE_DEBOUNCE_MS, UNDO_MAX, stripSlideNav, truncate } from "./slide-model.ts";
+
+const g: any = globalThis;
+const ERASER = "#ffffff";
+
+// Flush pending debounced saves when the page unloads (reload/tab close). The
+// one genuine `window` global Slide needs, parked here behind a callback (same
+// as text-window.ts / paint-window.ts) so index.ts stays free of it.
+export function bindPageHide(fn: () => void): () => void {
+  g.addEventListener("pagehide", fn);
+  return () => g.removeEventListener("pagehide", fn);
+}
+
+// The shared mutable per-window record. DOM-bearing fields are `any` (the
+// no-DOM gate forbids naming HTMLCanvasElement etc). share.js reads
+// .stack/.applyCollab/.win; play/present/link read .stack/.goto/.win/.root.
+export interface SlideEntry {
+  win: any;
+  view: SlideViewHandle;
+  driver: SlideDriver | null;
+  id: string | null;
+  path: string | null;
+  stack: any;
+  saveTimer: ReturnType<typeof setTimeout> | null;
+  editLayer: "card" | "bg";
+  isPeer: boolean;
+  history: any;
+  shareMod: any;
+  shareInfo: any;
+  unfollow: (() => void) | null;
+  root: any;
+  goto: (i: number) => void;
+  applyCollab?: () => Promise<void>;
+  updateStatusLabel?: () => void;
+  playState: { stop: () => void } | null;
+  ready?: Promise<void>;
+}
+
+export interface SlideDriver {
+  ready: Promise<void>;
+  gotoCard(index: number): void;
+  updateStatusLabel(): void;
+  scheduleSave(): void;
+  flushSave(): void;
+  newCard(): void;
+  newBackground(): void;
+  duplicateCard(): void;
+  deleteCard(): void;
+  prev(): void;
+  next(): void;
+  setTool(tool: string): void;
+  toggleLayer(): void;
+  insertClipart(): void;
+  setPaintTool(tool: string): void;
+  setPaintColor(hex: string): void;
+  setPaintSize(size: number): void;
+  openJumpMenu(bounds: { left: number; bottom: number }): void;
+  startPlay(): void;
+  startPresentation(): void;
+  exportPdf(): Promise<any>;
+  applyCollab(): Promise<void>;
+}
+
+// Card-content CSS adopted into the window's shadow root (once). Styles the
+// driver's raw stage/card DOM — the exact rules the classic style.css carried
+// for card content, minus the toolbar/statusbar chrome (now toolkit widgets).
+// The classic `:host(...)` state toggles (edit-bg / paint-active / play-active)
+// are rewritten as classes on the stage container the driver owns.
+const CARD_CSS = `
+.slide-stage {
+  flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center;
+  background: rgb(var(--c-fg) / 0.06); padding: 20px;
+}
+.slide-card-frame {
+  position: relative; background: var(--bg-input);
+  border: 1px solid rgb(var(--c-fg) / 0.3); box-shadow: 0 4px 12px rgb(0 0 0 / 0.2);
+}
+.slide-text-format {
+  position: absolute; display: none; z-index: 20; gap: 2px; padding: 2px;
+  background: var(--bg-window); border: 1px solid rgb(var(--c-fg) / 0.4);
+  border-radius: 4px; box-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
+}
+.slide-text-format button {
+  width: 26px; height: 22px; display: flex; align-items: center; justify-content: center; padding: 0;
+}
+.slide-card { position: relative; overflow: hidden; }
+.slide-obj.is-selected { outline: 1px dashed rgb(var(--c-accent)); outline-offset: 2px; }
+.slide-obj-text[contenteditable="true"] {
+  background: var(--bg-input); box-shadow: 0 0 0 1px rgb(var(--c-accent)); outline: none;
+}
+.slide-obj .slide-resize {
+  position: absolute; right: -4px; bottom: -4px; width: 8px; height: 8px;
+  background: rgb(var(--c-accent)); cursor: var(--cursor-nwse-resize); display: none;
+}
+.slide-obj.is-selected .slide-resize { display: block; }
+.slide-edit-bg .slide-card .slide-obj[data-layer="card"],
+.slide-edit-bg .slide-card canvas.slide-paint[data-layer="card"] { opacity: 0.35; }
+.slide-card .slide-obj[data-layer="card"],
+.slide-card canvas.slide-paint[data-layer="card"] { opacity: 1; }
+.slide-card .slide-obj[data-layer="bg"],
+.slide-card canvas.slide-paint[data-layer="bg"] { opacity: 0.55; }
+.slide-edit-bg .slide-card .slide-obj[data-layer="bg"],
+.slide-edit-bg .slide-card canvas.slide-paint[data-layer="bg"] { opacity: 1; }
+.slide-card[data-tool="text"], .slide-card[data-tool="button"],
+.slide-card[data-tool="image"], .slide-card[data-tool="shape"] { cursor: var(--cursor-crosshair); }
+.slide-paint-active .slide-obj { pointer-events: none; }
+.slide-paint-active .slide-card { cursor: var(--cursor-crosshair); }
+.slide-stage.slide-play-active { padding: 0; background: #000; }
+.slide-stage.slide-play-active .slide-card-frame { border: 0; box-shadow: none; }
+.slide-card canvas.slide-paint { position: absolute; inset: 0; image-rendering: pixelated; }
+.slide-obj { position: absolute; box-sizing: border-box; }
+.slide-obj-text { padding: 4px 6px; font: 14px/1.3 'VT323', monospace; color: rgb(var(--c-fg)); overflow: hidden; }
+.slide-obj-button {
+  display: flex; align-items: center; justify-content: center; background: var(--bg-button);
+  border: 1px solid rgb(var(--c-fg) / 0.4); border-radius: 4px; font: 14px/1 'VT323', monospace;
+  color: rgb(var(--c-fg)); user-select: none;
+}
+.slide-obj-shape > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+`;
+
+const adoptedRoots = new WeakSet<any>();
+function adoptCardSheet(rootNode: any): void {
+  if (adoptedRoots.has(rootNode)) return;
+  adoptedRoots.add(rootNode);
+  const sheet = new g.CSSStyleSheet();
+  sheet.replaceSync(CARD_CSS);
+  rootNode.adoptedStyleSheets = [...rootNode.adoptedStyleSheets, sheet];
+}
+
+export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver {
+  const stage: any = host;
+  const view = entry.view;
+
+  // Build the stage → frame → card DOM inside the view's host box.
+  stage.className = "slide-stage";
+  const frame = g.document.createElement("div");
+  frame.className = "slide-card-frame";
+  const cardEl = g.document.createElement("div");
+  cardEl.className = "slide-card";
+  cardEl.dataset.role = "card";
+  cardEl.setAttribute("tabindex", "0"); // hold keyboard focus after a pointer drag
+  frame.appendChild(cardEl);
+  stage.append(frame);
+
+  const rootNode: any = stage.getRootNode();
+  entry.root = rootNode;
+  adoptCardSheet(rootNode);
+
+  // Driver-owned paint color input (a known toolkit gap). Lives in the view's
+  // paint color slot; drives the paint tool's stroke color.
+  let paintColor = "#000000";
+  view.withPaintColorHost((el) => {
+    const input = g.document.createElement("input");
+    input.type = "color";
+    input.value = paintColor;
+    input.style.cssText = "width:28px;height:22px;padding:1px;";
+    input.addEventListener("input", () => (paintColor = input.value));
+    (el as any).appendChild(input);
+  });
+
+  // ── author + paint tool state ────────────────────────────────────────────
+  let tool = "pointer";
+  let selectedId: string | null = null;
+  // paint sub-tool state
+  let ptool = "pencil";
+  let psize = 1;
+  let pactive = false;
+  let pctx: any = null;
+  let pdrawing = false;
+  let plastX = 0;
+  let plastY = 0;
+  let pstartX = 0;
+  let pstartY = 0;
+  let psnapshot: any = null;
+  let editingEl: any = null;
+  let formatBar: any = null;
+
+  function currentCard(): any {
+    return entry.stack.cards[entry.stack.current];
+  }
+  // The container whose `.objects` array author edits mutate — driven by
+  // editLayer on the entry.
+  function currentLayer(): any {
+    if (entry.editLayer === "bg") return bgForCard(entry.stack, currentCard());
+    return currentCard();
+  }
+  function findObj(id: string | null): any {
+    if (!id) return undefined;
+    return currentLayer().objects.find((o: any) => o.id === id);
+  }
+
+  function renderCurrent(mode: "author" | "present"): void {
+    const stack = entry.stack;
+    const card = currentCard();
+    renderCard(cardEl, card, bgForCard(stack, card), {
+      mode,
+      width: stack.width,
+      height: stack.height,
+    });
+  }
+
+  function rerender(): void {
+    renderCurrent("author");
+    if (selectedId) select(selectedId);
+  }
+
+  function select(id: string | null): void {
+    selectedId = id;
+    const activeLayer = entry.editLayer;
+    cardEl.querySelectorAll(".slide-obj").forEach((el: any) => {
+      el.classList.toggle("is-selected", el.dataset.id === id && el.dataset.layer === activeLayer);
+    });
+  }
+
+  // ── tool selection ────────────────────────────────────────────────────────
+  function setTool(name: string): void {
+    const prev = tool;
+    tool = name;
+    cardEl.dataset.tool = name;
+    view.setActiveTool(name);
+    if (name !== "pointer") select(null);
+    if (name === "paint") activatePaint();
+    else if (prev === "paint") {
+      deactivatePaint();
+      rerender();
+    }
+  }
+
+  function toggleLayer(): void {
+    if (entry.playState) return;
+    // Order matters with paint active: deactivate FIRST (commits the OLD
+    // layer's canvas), THEN flip, THEN reactivate against the NEW layer.
+    if (tool === "paint") deactivatePaint();
+    entry.editLayer = entry.editLayer === "bg" ? "card" : "bg";
+    syncLayerUI();
+    select(null);
+    if (tool === "paint") activatePaint();
+    updateStatusLabel();
+  }
+
+  function syncLayerUI(): void {
+    const bg = entry.editLayer === "bg";
+    stage.classList.toggle("slide-edit-bg", bg);
+    view.setBgActive(bg);
+  }
+
+  async function insertClipart(): Promise<void> {
+    if (entry.playState) return;
+    setTool("pointer");
+    const { openClipartPicker } = await import("../../clipart.js");
+    const result = await openClipartPicker();
+    if (!result) return;
+    const stack = entry.stack;
+    const dim = await imgDimensions(result.dataUrl);
+    const w = Math.min(dim.w, stack.width);
+    const h = Math.min(dim.h, stack.height);
+    const x = Math.max(0, Math.round((stack.width - w) / 2));
+    const y = Math.max(0, Math.round((stack.height - h) / 2));
+    const obj = newObject("image", { x, y, w, h, src: result.dataUrl });
+    currentLayer().objects.push(obj);
+    rerender();
+    select(obj.id);
+    scheduleSave();
+  }
+
+  // ── author pointer: place / select / move / resize ────────────────────────
+  cardEl.addEventListener("pointerdown", (e: any) => {
+    if (entry.playState) return;
+    if (tool === "paint") {
+      paintPointerDown(e);
+      return;
+    }
+    // Let the browser handle caret placement inside an editing text field.
+    if (e.target.closest?.('[contenteditable="true"]')) return;
+    cardEl.focus();
+    const activeLayer = entry.editLayer;
+    const objEl = e.target.closest?.(".slide-obj");
+    const handle = e.target.closest?.(".slide-resize");
+    if (objEl && objEl.dataset.layer !== activeLayer) {
+      select(null);
+      return;
+    }
+
+    if (tool === "pointer") {
+      if (handle && objEl) beginResize(objEl, e);
+      else if (objEl) {
+        select(objEl.dataset.id);
+        beginMove(objEl, e);
+      } else select(null);
+      return;
+    }
+
+    if (tool === "image") {
+      e.preventDefault();
+      placeImage(e);
+      return;
+    }
+
+    const r = cardEl.getBoundingClientRect();
+    const x = Math.round(e.clientX - r.left);
+    const y = Math.round(e.clientY - r.top);
+    const obj = newObject(tool, { x, y, w: 1, h: 1 });
+    currentLayer().objects.push(obj);
+    rerender();
+    select(obj.id);
+    const newEl = cardEl.querySelector(`.slide-obj[data-id="${obj.id}"]`);
+    beginResize(newEl, e, true);
+  });
+
+  async function placeImage(e: any): Promise<void> {
+    const { pickPath } = await import("../../file-picker.js");
+    const path = await pickPath({ mode: "open", accept: ["image"] });
+    if (!path) {
+      setTool("pointer");
+      return;
+    }
+    const { readBlob } = await import("../../vfs/index.js");
+    const blob = await readBlob(path);
+    const src = await blobToDataURL(blob);
+    const dim = await imgDimensions(src);
+    const stack = entry.stack;
+    const r = cardEl.getBoundingClientRect();
+    const x = Math.round(e.clientX - r.left);
+    const y = Math.round(e.clientY - r.top);
+    const w = Math.min(dim.w, stack.width - x);
+    const h = Math.min(dim.h, stack.height - y);
+    const obj = newObject("image", { x, y, w, h, src });
+    currentLayer().objects.push(obj);
+    rerender();
+    select(obj.id);
+    setTool("pointer");
+    scheduleSave();
+  }
+
+  function beginMove(objEl: any, downEv: any): void {
+    const obj = findObj(objEl.dataset.id);
+    const startX = downEv.clientX;
+    const startY = downEv.clientY;
+    const ox = obj.x;
+    const oy = obj.y;
+    const stack = entry.stack;
+    const move = (ev: any) => {
+      obj.x = clamp(ox + ev.clientX - startX, 0, stack.width - obj.w);
+      obj.y = clamp(oy + ev.clientY - startY, 0, stack.height - obj.h);
+      objEl.style.left = obj.x + "px";
+      objEl.style.top = obj.y + "px";
+    };
+    const up = () => {
+      g.removeEventListener("pointermove", move);
+      g.removeEventListener("pointerup", up);
+      scheduleSave();
+    };
+    g.addEventListener("pointermove", move);
+    g.addEventListener("pointerup", up);
+  }
+
+  function beginResize(objEl: any, downEv: any, fromZero = false): void {
+    const obj = findObj(objEl.dataset.id);
+    const r = cardEl.getBoundingClientRect();
+    const ow = obj.w;
+    const oh = obj.h;
+    const startX = downEv.clientX;
+    const startY = downEv.clientY;
+    const move = (ev: any) => {
+      if (fromZero) {
+        obj.w = Math.max(10, Math.round(ev.clientX - r.left - obj.x));
+        obj.h = Math.max(10, Math.round(ev.clientY - r.top - obj.y));
+      } else {
+        obj.w = Math.max(10, ow + ev.clientX - startX);
+        obj.h = Math.max(10, oh + ev.clientY - startY);
+      }
+      objEl.style.width = obj.w + "px";
+      objEl.style.height = obj.h + "px";
+    };
+    const up = () => {
+      g.removeEventListener("pointermove", move);
+      g.removeEventListener("pointerup", up);
+      if (fromZero && tool !== "pointer") setTool("pointer");
+      rerender();
+      scheduleSave();
+    };
+    g.addEventListener("pointermove", move);
+    g.addEventListener("pointerup", up);
+  }
+
+  // ── inline rich-text editing + format bar ────────────────────────────────
+  cardEl.addEventListener("dblclick", (e: any) => {
+    if (entry.playState) return;
+    const objEl = e.target.closest?.(".slide-obj-text");
+    if (!objEl) return;
+    const obj = findObj(objEl.dataset.id);
+    if (!obj) return;
+    objEl.setAttribute("contenteditable", "true");
+    objEl.focus();
+    editingEl = objEl;
+    showFormatBar(obj);
+    const endEdit = async () => {
+      objEl.removeEventListener("blur", endEdit);
+      objEl.removeAttribute("contenteditable");
+      if (editingEl === objEl) editingEl = null;
+      hideFormatBar();
+      const { serializeRich, hasFormatting, richToPlain } = await import("./rich.js");
+      const rich = serializeRich(objEl);
+      obj.content = richToPlain(rich) || objEl.textContent || "";
+      if (hasFormatting(rich)) obj.rich = rich;
+      else delete obj.rich;
+      rerender();
+      select(obj.id);
+      scheduleSave();
+    };
+    objEl.addEventListener("blur", endEdit);
+  });
+
+  function ensureFormatBar(): any {
+    if (formatBar) return formatBar;
+    const bar = g.document.createElement("div");
+    bar.className = "slide-text-format";
+    const mkBtn = (cmd: string, icon: string, tip: string) => {
+      const b = g.document.createElement("button");
+      b.type = "button";
+      const ic = g.document.createElement("span");
+      ic.className = "px-icon " + icon;
+      b.appendChild(ic);
+      tooltip(b, tip);
+      b.addEventListener("mousedown", (ev: any) => {
+        ev.preventDefault();
+        if (editingEl) {
+          const range = savedRangeWithin(rootNode, editingEl);
+          editingEl.focus();
+          restoreRange(rootNode, range);
+        }
+        g.document.execCommand(cmd);
+      });
+      return b;
+    };
+    bar.append(
+      mkBtn("bold", "px-bold-solid", "Bold"),
+      mkBtn("italic", "px-italics-solid", "Italic"),
+      mkBtn("underline", "px-underline-solid", "Underline"),
+    );
+    frame.appendChild(bar);
+    formatBar = bar;
+    return bar;
+  }
+  function showFormatBar(obj: any): void {
+    const bar = ensureFormatBar();
+    bar.style.left = obj.x + "px";
+    bar.style.top = (obj.y >= 28 ? obj.y - 28 : obj.y + obj.h + 4) + "px";
+    bar.style.display = "flex";
+  }
+  function hideFormatBar(): void {
+    if (formatBar) formatBar.style.display = "none";
+  }
+
+  // ── dblclick a button / shape → properties dialog ─────────────────────────
+  cardEl.addEventListener("dblclick", async (e: any) => {
+    if (entry.playState) return;
+    const btnEl = e.target.closest?.(".slide-obj-button");
+    if (btnEl) {
+      const obj = findObj(btnEl.dataset.id);
+      if (obj) {
+        e.stopPropagation();
+        await openButtonDialog(obj);
+      }
+      return;
+    }
+    const shapeEl = e.target.closest?.(".slide-obj-shape");
+    if (shapeEl) {
+      const obj = findObj(shapeEl.dataset.id);
+      if (obj) {
+        e.stopPropagation();
+        await openShapeDialog(obj);
+      }
+    }
+  });
+
+  async function openShapeDialog(obj: any): Promise<void> {
+    const { customDialog } = await import("../../dialog.js");
+    const wrap = g.document.createElement("div");
+    wrap.className = "slide-shape-dialog";
+
+    const typeRow = g.document.createElement("label");
+    typeRow.append("Shape");
+    typeRow.appendChild(g.document.createElement("br"));
+    const typeSel = g.document.createElement("cb-select");
+    typeSel.style.width = "100%";
+    typeSel.options = [
+      { value: "rect", label: "Rectangle" },
+      { value: "ellipse", label: "Ellipse" },
+      { value: "line", label: "Line" },
+    ];
+    typeSel.value = obj.shape || "rect";
+    typeRow.appendChild(typeSel);
+    wrap.appendChild(typeRow);
+    wrap.appendChild(g.document.createElement("br"));
+
+    const strokeRow = g.document.createElement("label");
+    strokeRow.append("Stroke");
+    strokeRow.appendChild(g.document.createElement("br"));
+    const strokeColor = g.document.createElement("input");
+    strokeColor.type = "color";
+    strokeColor.value = obj.stroke || "#000000";
+    const strokeWidth = g.document.createElement("input");
+    strokeWidth.type = "range";
+    strokeWidth.min = "1";
+    strokeWidth.max = "20";
+    strokeWidth.value = String(obj.strokeWidth ?? 2);
+    strokeWidth.style.marginLeft = "8px";
+    strokeWidth.style.verticalAlign = "middle";
+    strokeRow.appendChild(strokeColor);
+    strokeRow.appendChild(strokeWidth);
+    wrap.appendChild(strokeRow);
+    wrap.appendChild(g.document.createElement("br"));
+
+    const fillRow = g.document.createElement("label");
+    fillRow.append("Fill");
+    fillRow.appendChild(g.document.createElement("br"));
+    const fillSel = g.document.createElement("cb-select");
+    fillSel.options = [
+      { value: "none", label: "No fill" },
+      { value: "solid", label: "Solid" },
+    ];
+    const hasFill = obj.fill && obj.fill !== "none";
+    fillSel.value = hasFill ? "solid" : "none";
+    const fillColor = g.document.createElement("input");
+    fillColor.type = "color";
+    fillColor.value = hasFill ? obj.fill : "#cccccc";
+    fillColor.style.marginLeft = "8px";
+    fillRow.appendChild(fillSel);
+    fillRow.appendChild(fillColor);
+    wrap.appendChild(fillRow);
+
+    const syncFill = () => {
+      const isLine = typeSel.value === "line";
+      fillRow.hidden = isLine;
+      fillColor.style.display = fillSel.value === "solid" && !isLine ? "" : "none";
+    };
+    typeSel.addEventListener("change", syncFill);
+    fillSel.addEventListener("change", syncFill);
+    syncFill();
+
+    const ok = await customDialog({
+      title: "Shape",
+      body: wrap,
+      okLabel: "OK",
+      cancelLabel: "Cancel",
+    });
+    if (!ok) return;
+    obj.shape = typeSel.value;
+    obj.stroke = strokeColor.value;
+    obj.strokeWidth = Number(strokeWidth.value) || 1;
+    obj.fill = fillSel.value === "solid" ? fillColor.value : "none";
+    rerender();
+    scheduleSave();
+  }
+
+  async function openButtonDialog(obj: any): Promise<void> {
+    let draft = {
+      label: obj.label || "",
+      linkKey: linkToKey(obj.link),
+      url: obj.link?.kind === "url" ? obj.link.url : "",
+      path: obj.link?.kind === "file" ? obj.link.path : "",
+      script: obj.link?.kind === "script" ? obj.link.src : "",
+    };
+    while (true) {
+      const result = await runButtonDialog(draft);
+      if (result.action === "cancel") return;
+      if (result.action === "pickFile") {
+        draft = result.draft;
+        const { pickPath } = await import("../../file-picker.js");
+        const p = await pickPath({ mode: "open" });
+        if (p) draft.path = p;
+        continue;
+      }
+      draft = result.draft;
+      obj.label = draft.label;
+      if (draft.linkKey === "url") obj.link = { kind: "url", url: draft.url };
+      else if (draft.linkKey === "file") obj.link = { kind: "file", path: draft.path };
+      else if (draft.linkKey === "script") obj.link = { kind: "script", src: draft.script };
+      else obj.link = parseLinkKey(draft.linkKey);
+      rerender();
+      scheduleSave();
+      return;
+    }
+  }
+
+  async function runButtonDialog(draft: {
+    label: string;
+    linkKey: string;
+    url: string;
+    path: string;
+    script: string;
+  }): Promise<{ action: "ok" | "cancel" | "pickFile"; draft: typeof draft }> {
+    const { customDialog } = await import("../../dialog.js");
+    const stack = entry.stack;
+
+    const wrap = g.document.createElement("div");
+    wrap.className = "slide-button-dialog";
+
+    const labelRow = g.document.createElement("label");
+    labelRow.append("Label");
+    labelRow.appendChild(g.document.createElement("br"));
+    const labelInput = g.document.createElement("input");
+    labelInput.type = "text";
+    labelInput.value = draft.label;
+    labelInput.style.width = "100%";
+    labelRow.appendChild(labelInput);
+    wrap.appendChild(labelRow);
+    wrap.appendChild(g.document.createElement("br"));
+
+    const linkRow = g.document.createElement("label");
+    linkRow.append("Link to");
+    linkRow.appendChild(g.document.createElement("br"));
+    const linkSel = g.document.createElement("cb-select");
+    linkSel.style.width = "100%";
+    linkSel.options = [
+      { value: "rel:next", label: "Next card" },
+      { value: "rel:prev", label: "Previous card" },
+      { value: "rel:first", label: "First card" },
+      { value: "rel:last", label: "Last card" },
+      ...stack.cards.map((_: any, i: number) => ({ value: "card:" + i, label: `Card ${i + 1}` })),
+      { value: "url", label: "Open URL…" },
+      { value: "file", label: "Open file…" },
+      { value: "script", label: "Run script…" },
+    ];
+    linkSel.value = draft.linkKey;
+    linkRow.appendChild(linkSel);
+    wrap.appendChild(linkRow);
+
+    const urlRow = g.document.createElement("div");
+    urlRow.hidden = true;
+    const urlLab = g.document.createElement("label");
+    urlLab.append("URL");
+    urlLab.appendChild(g.document.createElement("br"));
+    const urlInput = g.document.createElement("input");
+    urlInput.type = "url";
+    urlInput.placeholder = "https://…";
+    urlInput.style.width = "100%";
+    urlInput.value = draft.url;
+    urlLab.appendChild(urlInput);
+    urlRow.appendChild(urlLab);
+    wrap.appendChild(urlRow);
+
+    const fileRow = g.document.createElement("div");
+    fileRow.hidden = true;
+    const fileLab = g.document.createElement("label");
+    fileLab.append("File");
+    fileLab.appendChild(g.document.createElement("br"));
+    const fileInput = g.document.createElement("input");
+    fileInput.type = "text";
+    fileInput.readOnly = true;
+    fileInput.style.width = "80%";
+    fileInput.value = draft.path;
+    const filePick = g.document.createElement("button");
+    filePick.type = "button";
+    filePick.textContent = "Choose…";
+    let pickRequested = false;
+    filePick.addEventListener("click", () => {
+      pickRequested = true;
+      // customDialog is body-mounted, so its primary button lives in the
+      // light document — click it to force-resolve, then run pickPath.
+      g.document.querySelector(".cb-dialog .cb-dialog-btn.primary")?.click();
+    });
+    fileLab.appendChild(fileInput);
+    fileLab.appendChild(filePick);
+    fileRow.appendChild(fileLab);
+    wrap.appendChild(fileRow);
+
+    const scriptRow = g.document.createElement("div");
+    scriptRow.hidden = true;
+    const scriptLab = g.document.createElement("label");
+    scriptLab.append("Script (Wren)");
+    scriptLab.appendChild(g.document.createElement("br"));
+    const scriptArea = g.document.createElement("textarea");
+    scriptArea.rows = 6;
+    scriptArea.spellcheck = false;
+    scriptArea.placeholder =
+      'Slide.next()\nSlide.answer("Hello!")\nG["n"] = (G["n"] || 0) + 1  // persists across clicks';
+    scriptArea.value = draft.script;
+    scriptArea.style.width = "100%";
+    scriptArea.style.fontFamily = "'VT323', monospace";
+    scriptArea.style.resize = "vertical";
+    scriptLab.appendChild(scriptArea);
+    scriptRow.appendChild(scriptLab);
+    wrap.appendChild(scriptRow);
+
+    const syncRows = () => {
+      urlRow.hidden = linkSel.value !== "url";
+      fileRow.hidden = linkSel.value !== "file";
+      scriptRow.hidden = linkSel.value !== "script";
+    };
+    linkSel.addEventListener("change", syncRows);
+    syncRows();
+
+    const ok = await customDialog({
+      title: "Button",
+      body: wrap,
+      okLabel: "OK",
+      cancelLabel: "Cancel",
+    });
+
+    const snapshot = {
+      label: labelInput.value,
+      linkKey: linkSel.value,
+      url: urlInput.value,
+      path: fileInput.value,
+      script: scriptArea.value,
+    };
+    if (pickRequested) return { action: "pickFile", draft: snapshot };
+    if (!ok) return { action: "cancel", draft: snapshot };
+    return { action: "ok", draft: snapshot };
+  }
+
+  function linkToKey(link: any): string {
+    if (!link) return "rel:next";
+    if (link.kind === "rel") return "rel:" + link.dir;
+    if (link.kind === "card") return "card:" + link.index;
+    if (link.kind === "url") return "url";
+    if (link.kind === "file") return "file";
+    if (link.kind === "script") return "script";
+    return "rel:next";
+  }
+  function parseLinkKey(key: string): any {
+    if (key.startsWith("rel:")) return { kind: "rel", dir: key.slice(4) };
+    if (key.startsWith("card:")) return { kind: "card", index: Number(key.slice(5)) };
+    return { kind: "rel", dir: "next" };
+  }
+
+  // ── paint sub-tool controller ─────────────────────────────────────────────
+  function paintCanvas(): any {
+    return cardEl.querySelector(`canvas.slide-paint[data-layer="${entry.editLayer}"]`);
+  }
+  function activatePaint(): void {
+    if (pactive) return;
+    const canvas = paintCanvas();
+    if (!canvas) return;
+    pactive = true;
+    stage.classList.add("slide-paint-active");
+    pctx = canvas.getContext("2d");
+    view.setPaintActive(true);
+    view.setActivePaintTool(ptool);
+  }
+  function deactivatePaint(): void {
+    if (!pactive) return;
+    pactive = false;
+    stage.classList.remove("slide-paint-active");
+    view.setPaintActive(false);
+    commitPaint();
+  }
+  async function commitPaint(): Promise<void> {
+    const canvas = paintCanvas();
+    if (!canvas) return;
+    const dataURL = canvas.toDataURL("image/png");
+    const stack = entry.stack;
+    if (entry.editLayer === "bg") {
+      bgForCard(stack, stack.cards[stack.current]).paint = dataURL;
+    } else {
+      stack.cards[stack.current].paint = dataURL;
+    }
+    scheduleSave();
+  }
+  function setPaintTool(t: string): void {
+    ptool = t;
+    view.setActivePaintTool(t);
+  }
+  function setPaintColor(hex: string): void {
+    paintColor = hex;
+  }
+  function setPaintSize(n: number): void {
+    psize = n;
+  }
+  function paintPointerDown(e: any): void {
+    if (!pactive || !pctx) return;
+    const r = cardEl.getBoundingClientRect();
+    const x = Math.round(e.clientX - r.left);
+    const y = Math.round(e.clientY - r.top);
+    pdrawing = true;
+    plastX = pstartX = x;
+    plastY = pstartY = y;
+    const c = ptool === "eraser" ? ERASER : paintColor;
+    if (ptool === "pencil" || ptool === "brush" || ptool === "eraser") {
+      const s = ptool === "pencil" ? 1 : psize;
+      stampLine(pctx, x, y, x, y, c, s);
+    } else if (ptool === "line" || ptool === "rect" || ptool === "ellipse") {
+      psnapshot = pctx.getImageData(0, 0, pctx.canvas.width, pctx.canvas.height);
+    } else if (ptool === "fill") {
+      floodFill(pctx, x, y, c);
+      pdrawing = false;
+      commitPaint();
+    }
+  }
+  const onPaintMove = (e: any) => {
+    if (!pdrawing || !pactive || !pctx) return;
+    const r = cardEl.getBoundingClientRect();
+    const x = Math.round(e.clientX - r.left);
+    const y = Math.round(e.clientY - r.top);
+    const c = ptool === "eraser" ? ERASER : paintColor;
+    if (ptool === "pencil" || ptool === "brush" || ptool === "eraser") {
+      const s = ptool === "pencil" ? 1 : psize;
+      stampLine(pctx, plastX, plastY, x, y, c, s);
+      plastX = x;
+      plastY = y;
+    } else if (ptool === "line" || ptool === "rect" || ptool === "ellipse") {
+      pctx.putImageData(psnapshot, 0, 0);
+      if (ptool === "line") stampLine(pctx, pstartX, pstartY, x, y, c, psize);
+      if (ptool === "rect") strokeRect(pctx, pstartX, pstartY, x, y, c, psize);
+      if (ptool === "ellipse") strokeEllipse(pctx, pstartX, pstartY, x, y, c, psize);
+    }
+  };
+  const onPaintUp = () => {
+    if (!pdrawing) return;
+    pdrawing = false;
+    psnapshot = null;
+    commitPaint();
+  };
+  g.addEventListener("pointermove", onPaintMove);
+  g.addEventListener("pointerup", onPaintUp);
+
+  // ── navigation + status ───────────────────────────────────────────────────
+  function gotoCard(index: number): void {
+    const stack = entry.stack;
+    stack.current = Math.max(0, Math.min(index, stack.cards.length - 1));
+    renderCurrent("author");
+    select(null);
+    updateStatusLabel();
+    scheduleSave();
+  }
+  entry.goto = gotoCard;
+
+  function updateStatusLabel(): void {
+    const stack = entry.stack;
+    view.setCardLabel(`Card ${stack.current + 1} of ${stack.cards.length}`);
+    view.setLayerChip(entry.editLayer === "bg" ? "Background" : "");
+  }
+  entry.updateStatusLabel = updateStatusLabel;
+
+  function prev(): void {
+    if (entry.stack.current > 0) gotoCard(entry.stack.current - 1);
+  }
+  function next(): void {
+    if (entry.stack.current < entry.stack.cards.length - 1) gotoCard(entry.stack.current + 1);
+  }
+  function newCard(): void {
+    addCardAfter(entry.stack, entry.stack.current);
+    gotoCard(entry.stack.current);
+  }
+  function newBackground(): void {
+    addBackgroundAfter(entry.stack, entry.stack.current);
+    gotoCard(entry.stack.current);
+  }
+  function duplicateCard(): void {
+    modelDuplicateCard(entry.stack, entry.stack.current);
+    gotoCard(entry.stack.current);
+  }
+  async function deleteCard(): Promise<void> {
+    if (entry.stack.cards.length <= 1) return;
+    const { confirmDialog } = await import("../../dialog.js");
+    const ok = await confirmDialog(`Delete card ${entry.stack.current + 1}?`);
+    if (!ok) return;
+    modelDeleteCard(entry.stack, entry.stack.current);
+    gotoCard(entry.stack.current);
+  }
+
+  async function openJumpMenu(bounds: { left: number; bottom: number }): Promise<void> {
+    const { openMenu } = await import("../../menu.js");
+    const stack = entry.stack;
+    const items: any[] = stack.cards.map((c: any, i: number) => {
+      const firstText = c.objects.find((o: any) => o.kind === "text" && o.content);
+      const hint = firstText ? ` — ${truncate(firstText.content, 30)}` : "";
+      return {
+        label: `Card ${i + 1}${hint}`,
+        indicator: "radio",
+        current: i === stack.current,
+        action: () => gotoCard(i),
+      };
+    });
+
+    if (stack.backgrounds.length > 1) {
+      const curCard = stack.cards[stack.current];
+      const bgItems = stack.backgrounds.map((bg: any, i: number) => {
+        const count = stack.cards.filter((c: any) => c.bgId === bg.id).length;
+        return {
+          label: `Background ${i + 1} (${count} card${count === 1 ? "" : "s"})`,
+          indicator: "radio",
+          current: bg.id === curCard.bgId,
+          action: () => {
+            assignBg(stack, stack.current, bg.id);
+            gotoCard(stack.current);
+          },
+        };
+      });
+      items.push({ separator: true });
+      items.push({ label: `Background of Card ${stack.current + 1}`, items: bgItems });
+    }
+
+    const curCard = stack.cards[stack.current];
+    const transItems = TRANSITIONS.map((t: any) => ({
+      label: t.label,
+      indicator: "radio",
+      current: (curCard.transition || "none") === t.id,
+      action: () => {
+        curCard.transition = t.id;
+        scheduleSave();
+      },
+    }));
+    items.push({ separator: true });
+    items.push({ label: `Transition entering Card ${stack.current + 1}`, items: transItems });
+
+    openMenu({ x: bounds.left, y: bounds.bottom, items });
+  }
+
+  // ── save + history ────────────────────────────────────────────────────────
+  function scheduleSave(): void {
+    // Push live edits to collab peers first (works for fileless peer windows).
+    if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
+    if (!isWritablePath(entry.path)) return;
+    markDocumentEdited(entry.win);
+    entry.history?.commit();
+    if (entry.saveTimer) clearTimeout(entry.saveTimer);
+    entry.saveTimer = setTimeout(() => flushSave(), SAVE_DEBOUNCE_MS);
+  }
+
+  function flushSave(): void {
+    if (entry.saveTimer) {
+      clearTimeout(entry.saveTimer);
+      entry.saveTimer = null;
+    }
+    if (!isWritablePath(entry.path)) return;
+    writeById(entry.id, {
+      type: "slide",
+      creator: "slide",
+      body: serializeStack(entry.stack),
+    }).catch((e: unknown) => console.error("[slide] save failed:", e));
+  }
+
+  // Re-render the current card after a remote collab change lands (share.js
+  // rebuilds entry.stack, then calls this).
+  async function applyCollab(): Promise<void> {
+    const stack = entry.stack;
+    const card = stack.cards[stack.current];
+    if (!card) return;
+    renderCurrent("author");
+    select(null);
+    updateStatusLabel();
+  }
+  entry.applyCollab = applyCollab;
+
+  // ── windowed Play mode ────────────────────────────────────────────────────
+  function startPlay(): void {
+    if (entry.playState) return;
+    const { stack } = entry;
+    if (tool === "paint") deactivatePaint();
+
+    const prevSize = {
+      width: entry.win.style.width || entry.win.offsetWidth + "px",
+      height: entry.win.style.height || entry.win.offsetHeight + "px",
+    };
+    const padPx = 8;
+    const titleBarPx = 28;
+    entry.win.style.width = stack.width + padPx * 2 + "px";
+    entry.win.style.height = stack.height + padPx * 2 + titleBarPx + "px";
+
+    stage.classList.add("slide-play-active");
+    view.setPlayActive(true);
+
+    let scriptsSession: any = null;
+    const scriptsPromise = import("./script.js").then(({ createScriptSession }) => {
+      scriptsSession = createScriptSession({
+        go: (i: number) => gotoIndex(i),
+        count: stack.cards.length,
+        current: () => stack.current,
+      });
+      return scriptsSession;
+    });
+
+    renderCurrent("present");
+
+    const onClick = async (e: any) => {
+      const btnEl = e.target.closest?.(".slide-obj-button");
+      if (!btnEl) return;
+      const layer = btnEl.dataset.layer;
+      const card = stack.cards[stack.current];
+      const objs = layer === "bg" ? bgForCard(stack, card).objects : card.objects;
+      const obj = objs.find((o: any) => o.id === btnEl.dataset.id);
+      if (!obj?.link) return;
+      if (obj.link.kind === "rel") {
+        gotoIndex(relTarget(obj.link.dir, stack.current, stack.cards.length));
+      } else if (obj.link.kind === "card") {
+        gotoIndex(obj.link.index);
+      } else if (obj.link.kind === "script") {
+        (await scriptsPromise).run(obj.link.src);
+      } else {
+        const { executeLink } = await import("./link.js");
+        executeLink(entry.win, obj.link);
+      }
+    };
+    cardEl.addEventListener("click", onClick);
+
+    const onKey = (e: any) => {
+      const inThisWindow =
+        rootNode.activeElement != null ||
+        entry.win.contains(g.document.activeElement) ||
+        g.document.activeElement === g.document.body;
+      if (!inThisWindow) return;
+      if (e.key === "ArrowRight" || e.key === " ") gotoIndex(stack.current + 1);
+      else if (e.key === "ArrowLeft") gotoIndex(stack.current - 1);
+      else if (e.key === "Home") gotoIndex(0);
+      else if (e.key === "End") gotoIndex(stack.cards.length - 1);
+      else if (e.key === "Escape") stop();
+    };
+    g.addEventListener("keydown", onKey);
+
+    async function gotoIndex(i: number): Promise<void> {
+      const p = stack.current;
+      stack.current = Math.max(0, Math.min(i, stack.cards.length - 1));
+      const card = stack.cards[stack.current];
+      renderCard(cardEl, card, bgForCard(stack, card), {
+        mode: "present",
+        width: stack.width,
+        height: stack.height,
+      });
+      if (stack.current !== p) {
+        const { playTransition } = await import("./transition.js");
+        playTransition(cardEl, card.transition);
+      }
+    }
+
+    function stop(): void {
+      if (!entry.playState) return;
+      cardEl.removeEventListener("click", onClick);
+      g.removeEventListener("keydown", onKey);
+      scriptsSession?.dispose();
+      scriptsPromise.then((s: any) => s?.dispose()).catch(() => {});
+      stage.classList.remove("slide-play-active");
+      view.setPlayActive(false);
+      entry.win.style.width = prevSize.width;
+      entry.win.style.height = prevSize.height;
+      renderCurrent("author");
+      entry.playState = null;
+    }
+
+    entry.playState = { stop };
+  }
+
+  async function startPresentation(): Promise<void> {
+    const { startPresentation: run } = await import("./present.js");
+    run(entry.win);
+  }
+
+  // Render the whole deck to a PDF (one card per page). Cards render into a
+  // hidden holder INSIDE the stage (shadow root) so the adopted .slide-card /
+  // .slide-obj CSS applies; present mode drops the author resize handles.
+  async function exportPdf(): Promise<any> {
+    const stack = entry.stack;
+    if (!stack) return null;
+    const { bgForCard: bgFor } = await import("./model.js");
+    const { pdfFromElementPages } = await import("../../export-pdf.js");
+    const holder = g.document.createElement("div");
+    holder.style.cssText = "position:absolute;left:-100000px;top:0;pointer-events:none;";
+    stage.appendChild(holder);
+    try {
+      const els: any[] = [];
+      for (const card of stack.cards) {
+        const bg = bgFor(stack, card);
+        const el = g.document.createElement("div");
+        el.className = "slide-card";
+        holder.appendChild(el);
+        renderCard(el, card, bg, { mode: "present", width: stack.width, height: stack.height });
+        await drawPaintLayer(el, "bg", bg?.paint);
+        await drawPaintLayer(el, "card", card.paint);
+        els.push(el);
+      }
+      return await pdfFromElementPages(els, { background: "#ffffff" });
+    } finally {
+      holder.remove();
+    }
+  }
+
+  // ── keyboard: undo/redo + delete selected object ──────────────────────────
+  entry.win.addEventListener("keydown", (e: any) => {
+    if (entry.playState) return; // play mode owns its keys
+    // Inline text editing owns its keys.
+    if (e.composedPath?.().some((el: any) => el?.matches?.('[contenteditable="true"]'))) return;
+    if (historyKeydown(entry.history, e)) return;
+    if (e.key === "Delete" || e.key === "Backspace") {
+      if (!selectedId) return;
+      const layer = currentLayer();
+      layer.objects = layer.objects.filter((o: any) => o.id !== selectedId);
+      select(null);
+      rerender();
+      scheduleSave();
+    }
+  });
+
+  // ── boot: load stack, render, build history ───────────────────────────────
+  const ready = (async () => {
+    if (entry.isPeer) {
+      entry.stack = parseStack(""); // empty until the session syncs
+    } else {
+      const rec = await readById(entry.id).catch(() => null);
+      entry.stack = parseStack(rec?.body || "");
+    }
+    setTool("pointer");
+    syncLayerUI();
+    renderCurrent("author");
+    updateStatusLabel();
+
+    entry.history = createHistory({
+      snapshot: () => serializeStack(entry.stack),
+      restore: (json: string) => {
+        entry.stack = parseStack(json);
+        gotoCard(entry.stack.current);
+      },
+      equals: (a: string, b: string) => stripSlideNav(a) === stripSlideNav(b),
+      enabled: () => !entry.shareMod?.isSharing(entry),
+      max: UNDO_MAX,
+    });
+    entry.history.sync();
+  })();
+
+  const driver: SlideDriver = {
+    ready,
+    gotoCard,
+    updateStatusLabel,
+    scheduleSave,
+    flushSave,
+    newCard,
+    newBackground,
+    duplicateCard,
+    deleteCard,
+    prev,
+    next,
+    setTool,
+    toggleLayer,
+    insertClipart,
+    setPaintTool,
+    setPaintColor,
+    setPaintSize,
+    openJumpMenu,
+    startPlay,
+    startPresentation,
+    exportPdf,
+    applyCollab,
+  };
+  return driver;
+}
+
+function drawPaintLayer(cardEl: any, layer: string, dataURL: string | undefined): Promise<void> {
+  if (!dataURL) return Promise.resolve();
+  const canvas = cardEl.querySelector(`canvas.slide-paint[data-layer="${layer}"]`);
+  if (!canvas) return Promise.resolve();
+  return new Promise((resolve) => {
+    const img = new g.Image();
+    img.onload = () => {
+      try {
+        canvas.getContext("2d").drawImage(img, 0, 0);
+      } catch {
+        /* ignore */
+      }
+      resolve();
+    };
+    img.onerror = () => resolve();
+    img.src = dataURL;
+  });
+}
+
+// ── helpers ─────────────────────────────────────────────────────────────────
+function relTarget(dir: string, i: number, len: number): number {
+  return dir === "next"
+    ? Math.min(i + 1, len - 1)
+    : dir === "prev"
+      ? Math.max(i - 1, 0)
+      : dir === "first"
+        ? 0
+        : dir === "last"
+          ? len - 1
+          : i;
+}
+
+function clamp(n: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, n));
+}
+
+function blobToDataURL(blob: any): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new g.FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = reject;
+    r.readAsDataURL(blob);
+  });
+}
+
+function imgDimensions(src: string): Promise<{ w: number; h: number }> {
+  return new Promise((resolve) => {
+    const i = new g.Image();
+    i.onload = () => resolve({ w: i.naturalWidth, h: i.naturalHeight });
+    i.onerror = () => resolve({ w: 200, h: 150 });
+    i.src = src;
+  });
+}

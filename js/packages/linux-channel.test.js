@@ -1,5 +1,11 @@
 import { test, expect } from "bun:test";
-import { resolveLinuxChannel, ensureLinuxImage, EngineTooOldError } from "./linux-channel.js";
+import {
+  resolveLinuxChannel,
+  ensureLinuxImage,
+  EngineTooOldError,
+  ImageTooOldError,
+} from "./linux-channel.js";
+import { ENGINE_ABI } from "../../vendor/linux-wasm/runtime/abi.js";
 
 const LATEST = {
   version: 2,
@@ -56,27 +62,86 @@ test("resolveLinuxChannel (offline, nothing installed) rethrows", async () => {
   );
 });
 
-test("ensureLinuxImage throws EngineTooOldError when minEngine > ENGINE_ABI", async () => {
-  const resolve = /** @type {typeof resolveLinuxChannel} */ (
-    /** @type {unknown} */ (
-      async () => ({
-        entry: { pkgId: "linux", isoName: "linux.iso", version: 9 },
-        minEngine: 99999,
-        nixCacheBaseUrl: "https://h/nc",
-        offline: false,
-      })
-    )
-  );
-  // vfs is now loaded before resolve() is called, so inject a minimal fake to
-  // avoid triggering the real vfs's browser imports in this headless test env.
+// vfs is loaded before resolve() is called, so inject a minimal fake to avoid
+// triggering the real vfs's browser imports in this headless test env.
+const minimalVfs = () => ({
+  stat: async () => null,
+  readBlob: async () => new Blob([]),
+  write: async () => {},
+});
+const resolveWith =
+  (minEngine, offline = false) =>
+  /** @type {typeof resolveLinuxChannel} */ /** @type {unknown} */
+  async () => ({
+    entry: { pkgId: "linux", isoName: "linux.iso", version: 9 },
+    minEngine,
+    nixCacheBaseUrl: "https://h/nc",
+    offline,
+  });
+
+test("ensureLinuxImage throws EngineTooOldError when image ABI > ENGINE_ABI (pc behind)", async () => {
+  await expect(
+    ensureLinuxImage({ _resolve: resolveWith(ENGINE_ABI + 1), vfs: minimalVfs() }),
+  ).rejects.toBeInstanceOf(EngineTooOldError);
+});
+
+test("ensureLinuxImage throws ImageTooOldError when image ABI < ENGINE_ABI (image behind)", async () => {
+  // The pr-426 scenario: a newer engine paired with the old published image.
+  await expect(
+    ensureLinuxImage({ _resolve: resolveWith(ENGINE_ABI - 1), vfs: minimalVfs() }),
+  ).rejects.toBeInstanceOf(ImageTooOldError);
+});
+
+test("ensureLinuxImage: exact ABI match boots and persists the image ABI to the sidecar", async () => {
+  /** @type {Record<string, any>} */
+  const written = {};
   const fakeVfs = {
-    stat: async () => null,
-    readBlob: async () => new Blob([]),
-    write: async () => {},
+    // Existing install whose pkgVersion matches entry.version (9) → installCore
+    // takes the instant-remount path (no download), so no fetch is needed.
+    stat: /** @type {(p:string)=>Promise<any>} */ (
+      async (p) => {
+        if (p.endsWith("linux.iso")) return { id: "x", pkgVersion: 9, size: 10 };
+        if (p === "/Home/Library/Discs" || p === "/Home" || p === "/Home/Library") return {};
+        if (p.endsWith("linux.channel.json")) return { id: "sc" };
+        return null;
+      }
+    ),
+    readBlob: async () => new Blob([new Uint8Array([1, 2, 3])]),
+    write: /** @type {(p:string,rec:any)=>Promise<void>} */ (
+      async (p, rec) => {
+        written[p] = rec;
+      }
+    ),
+    mkdir: async () => {},
   };
-  await expect(ensureLinuxImage({ _resolve: resolve, vfs: fakeVfs })).rejects.toBeInstanceOf(
-    EngineTooOldError,
-  );
+  const result = await ensureLinuxImage({
+    _resolve: resolveWith(ENGINE_ABI),
+    vfs: fakeVfs,
+    fetchImpl: /** @type {typeof fetch} */ (
+      /** @type {unknown} */ (
+        async () => {
+          throw new Error("no fetch expected on instant-remount");
+        }
+      )
+    ),
+    mountIso: async () => "/Discs/Linux System",
+    ejectBySourceId: () => false,
+    verify: async () => true,
+    installer: {
+      installerUI: () => ({
+        begin: async () => ({ signal: new AbortController().signal }),
+        progress: () => {},
+        finish: async () => {},
+        fail: async () => "cancel",
+        confirmUpdate: async () => "keep",
+        close: () => {},
+      }),
+    },
+  });
+  expect(typeof result.squashfs.byteLength).toBe("number");
+  // The sidecar records the image's ABI so an offline reboot can re-check it.
+  const sidecar = JSON.parse(await written["/Home/Library/Discs/linux.channel.json"].blob.text());
+  expect(sidecar.minEngine).toBe(ENGINE_ABI);
 });
 
 // Regression test: offline boot via ensureLinuxImage (not _resolve bypass).

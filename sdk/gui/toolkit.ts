@@ -2587,13 +2587,6 @@ export class Badge extends Label {
   }
 }
 
-// The strong (non-token) error red used by console/log error rows — a distinct
-// color from the amber `warn()` token. NOTE (unification #420): the new
-// `danger()` token (--c-danger) is the canonical replacement, but Notice keeps
-// this literal until Wave 2 normalizes it there (a verified, logged pixel diff
-// — switching now would silently shift every existing error banner).
-const NOTICE_ERROR = "220 60 60";
-
 // An inline info/error banner — a bordered-left, tinted box for a persistent
 // hint or error line (server's KV/files/log panel banners, weave's preview-
 // store hint and console error rows). Bakes in only the tone-to-color mapping
@@ -2604,7 +2597,7 @@ export class Notice extends Box {
   constructor(tone: "info" | "error" = "info") {
     super();
     if (tone === "error") {
-      this.borderLeft(`rgb(${NOTICE_ERROR})`, 3).bg(`rgb(${NOTICE_ERROR} / 0.08)`);
+      this.borderLeft(danger(), 3).bg(danger(0.08));
     } else {
       this.borderLeft(accent(0.5), 3).bg(accent(0.06));
     }

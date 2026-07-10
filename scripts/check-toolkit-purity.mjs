@@ -46,4 +46,26 @@ if (offenders.length) {
   for (const o of offenders) console.error("  " + o);
   process.exit(1);
 }
+
+// No-dom-host gate: the classic `dom-host.js` DOM-bridge file is fully retired
+// (the unification pass converted every one into a typed app-local `.ts`
+// driver over the `.hostEl()` escape hatch — atlas/viewer/machines/filer/…).
+// A reappearing `dom-host.js` means an app is smuggling untyped DOM code back
+// in, invisible to the strict `.ts` typecheck — fail loudly so it becomes a
+// typed driver instead.
+const domHosts = [];
+for (const name of readdirSync(APPS_DIR)) {
+  const appDir = join(APPS_DIR, name);
+  if (!statSync(appDir).isDirectory()) continue;
+  for (const f of readdirSync(appDir)) {
+    if (f === "dom-host.js") domHosts.push(`js/apps/${name}/${f}`);
+  }
+}
+if (domHosts.length) {
+  console.error("✗ no-dom-host gate: classic dom-host.js DOM bridges are retired — convert to a typed app-local .ts driver over `.hostEl()` (see js/apps/filer/filer-window.ts):");
+  for (const d of domHosts) console.error("  " + d);
+  process.exit(1);
+}
+
 console.log("✓ toolkit-purity gate: no raw new Widget(tag) or app rootCss in js/apps.");
+console.log("✓ no-dom-host gate: no classic dom-host.js DOM bridges remain.");

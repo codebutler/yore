@@ -13,7 +13,7 @@ import {
   Span,
   Toolbar,
   ToolButton,
-  Tabs,
+  Segmented,
   Checkbox,
   SplitView,
   SectionHeader,
@@ -54,15 +54,18 @@ export function buildCalendarView(
   const viewSig = signal<string>("month");
 
   // ── toolbar ──────────────────────────────────────────────────────────────
-  const tabs = new Tabs(
+  // A segmented control (joined pill group) for the four views — sets the
+  // signal on click and mirrors that into the app action via onChange.
+  const tabs = new Segmented<string>(
     VIEW_NAMES.map((v) => ({ value: v, label: VIEW_LABELS[v] })),
     viewSig,
-  );
-  // Tabs sets the signal on click; mirror that into the app action.
-  tabs.on("tab-change", (e) => {
-    const value = (e as CustomEvent<{ value: string }>).detail?.value;
-    if (value) opts.onSelectView(value as ViewName);
-  });
+    { variant: "pill", onChange: (value) => opts.onSelectView(value as ViewName) },
+  )
+    // Fixed width so the four pill segments render equal (they `.grow()`),
+    // and a hair of left margin so the strip isn't flush against the frame.
+    .w(300)
+    .flexNone()
+    .mL(2);
   const title = new Span().weight(700).size(16).color(fg(0.9)).align("center");
   const todayBtn = new ToolButton()
     .icon("calendar-2")

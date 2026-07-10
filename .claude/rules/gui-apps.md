@@ -85,6 +85,26 @@ HTMLElement — using it fails the gate). What you use instead:
   `OffscreenCanvasRenderingContext2D` (a webworker-lib type — legal under the
   gate). `.paint(fn)` is reactive (re-runs on signal change + resize, draws in
   CSS px, dpr pre-scaled); `.onFrame(fn)` is the rAF loop.
+- **An irreducibly-DOM body → ONE `.hostEl()` host + an app-local `-window.ts`
+  driver.** When a window's body is a big imperative surface the toolkit
+  doesn't model — a raw multi-canvas paint stack, an emscripten engine canvas,
+  a getUserMedia video pipeline, a live contenteditable with Range surgery — do
+  NOT try to express it as widgets. The view builds the CHROME as widgets
+  (toolbar, palette, statusbar) and hands out *one* empty host `Box` via
+  `.hostEl((el) => …)` (the element is typed `unknown`; never read/cast it in
+  the view). An app-local **`<name>-window.ts` driver** owns that element and
+  all its DOM. The driver stays DOM-free-*typed* — it's in `js/apps/**` so the
+  no-DOM gate checks it, and it passes the SAME way stickies/cam/machines do:
+  reach every DOM global off `const g: any = globalThis` and treat every
+  element as `any`, so no DOM type is ever named. Register it in
+  `tsconfig.nodom.json` like every other `.ts`; the gate type-checks it
+  transitively from the view/index without complaint. This is the seam for the
+  heavy imperative half of a port — reference drivers: `cam/cam-window.ts`
+  (canvas + video), `classicube/{view,engine}.ts` (WebGL engine),
+  `machines/screen-host.ts` (guest screen), `text/text-window.ts` (the `window`
+  pagehide residue). The `.hostEl()` boundary is where "toolkit widgets" ends
+  and "the app's own DOM" begins — draw it at the single region that genuinely
+  can't be widgets, not around chrome that can.
 - **OS chrome custom elements** (cb-sidebar etc.) → wrapped by toolkit widgets;
   the custom-element *registration* import lives in `js/gui-app.ts` (the DOM
   boundary), never in sdk/ or the app.
@@ -351,6 +371,68 @@ worked examples; every rule below cost a byte-diff to learn.
   `each(items, render, host)` takes a custom host widget when the container
   can't be a div (a reactive `<tbody>`).
 
+## Porting a file-backed document editor (the toolkit spine)
+
+Text, Page, Sheet, Paint, and Burst share ONE shape on the toolkit — a
+DOM-free `index.ts` lifecycle over the shared document-window machinery, a
+`view.ts` that builds the chrome as widgets, and (when the body is heavy) a
+`<name>-window.ts` driver behind a `.hostEl()` host. **`js/apps/text/` is the
+reference**; a new editor mirrors it almost line-for-line, only the body
+differs. Don't re-derive this — copy the spine and swap the body.
+
+- **`index.ts` is DOM-free and mirrors `text/index.ts`.** Every `cb-window`
+  handle it touches is an opaque `any` (never a DOM type), same posture as
+  stickies. It owns: the `<app>DocumentCfg` literal (`type`/`appLabel`/
+  `fileIcon`/`draftBody`/`open`/`exporter`/`extraMenuItems`), `create()`
+  returning `{ show, hide, isVisible, openFile, openUrl?, onQuit }`, the
+  draft flow (`restoreDrafts` on cold launch → `createDraft` only if it
+  returned 0), the mount, and the collab orchestration.
+- **Mount with `mountToolkitInstanceWindow`, NOT `toolkitApp`.** Document
+  editors are one-window-per-file (`instanceKey: <inode>`), so use
+  `mountToolkitInstanceWindow({ app, instanceKey: id, title, label,
+  document: <cfg>, isolated: true, minimized: true, width, height }, (chrome)
+  => build<App>View(chrome, viewOpts(...)))`. The `document:` + `isolated`
+  passthrough is what stamps the shared titlebar menu / drafts / rename-follow
+  chrome (see `.claude/rules/document-windows.md`); the toolkit treats
+  `document` as opaque and app-mount wires it. Cache hits skip re-init: guard
+  first-mount work on `if (!mountedWin._instance)`.
+- **The circular-inference trap.** The view's callbacks must resolve the entry
+  off a mutable holder, NOT the still-initializing `win`: `let entryRef; … (chrome)
+  => buildView(chrome, viewOpts(() => entryRef))`, then set `entryRef = entry`
+  after mount. Referencing `win` inside `build` tangles TS7022/7024 inference.
+- **`markDocumentEdited(win)` on the FIRST local mutation only** (the dirty
+  flag / close-prompt driver). Remote collab applies must NOT flip it — gate on
+  a real user-edit signal (Text: CodeMirror's `userEvent`; Paint:
+  `scheduleSave`, which only local strokes reach).
+- **`win._history` + `win._revert`** are installed by index.ts's per-window
+  wiring over the opaque win, driving the document menu's Undo/Redo + "Revert
+  to ▸". Both gate `enabled` on `!isSharing(entry) && isWritablePath(path)` — a
+  whole-doc restore during a live session would clobber peers. `_revert.apply`
+  reloads through the SAME sanitize/load path as a normal open, then
+  re-baselines history.
+- **`followById(inode, { onPath, onGone })`** keeps the label + save target in
+  sync across Filer/menu/peer renames; `onGone` hides the window. Peer windows
+  (no file) skip it.
+- **Collab is the same for every editor**: lazy-import `./share.js`, mint the
+  invite via `buildJoinUrl({ scheme: "<app>", … })`, show `makeShareInfo({ app,
+  role, link, parentWin, onStop })`, and narrate status through a `ShareStatus`
+  widget in the statusbar (`.show(info)` / `.clear()`, `.onClick` toggles the
+  share-info dialog). Peers join in a **transient fileless window** (fresh
+  mount, no `instanceKey`, no `document:` cfg) that goes read-only until a
+  verified host is present. Forward the WHOLE status payload — never
+  destructure-and-rebuild (drops `hostDocName`/`participants`; see
+  `.claude/rules/collab.md`).
+- **Lifecycle teardown**: `TOPIC_BEFORE_CLOSE` (filtered to this app) flushes
+  the save, unfollows, clears timers, and stops any active share; a
+  `pagehide` flush (the one genuine `window` global — park it in
+  `<name>-window.ts` behind a callback) covers reload/tab-close. Register both
+  once in a `bindLifecycleListeners()` guarded by a module-instance flag.
+- **The body split**: plain-text (Text) uses the `CodeEditor` widget +
+  `.setCollab()` directly — no driver. A heavy body (Paint's canvas stack,
+  Page's contenteditable) goes in a `<name>-window.ts` driver behind one
+  `.hostEl()` host (see the ".hostEl() host + driver" seam above); the view
+  still owns the toolbar/palette/statusbar as widgets.
+
 ## Verification (not optional)
 
 - Run all four gates; `bun run typecheck` includes the no-DOM gate.
@@ -358,6 +440,13 @@ worked examples; every rule below cost a byte-diff to learn.
   the real features — clicks, keyboard (dispatch keydown ON the focused
   element, where real keys originate — dispatching on the root gives a wrong
   `inText`), state changes.
+- **Query rendered widgets by their REAL tag, not the classic one.** A toolkit
+  `ToolButton` renders `<cb-tool-button>`, not `<button>`; `Glyph` is a
+  `<span>`; the canvas host is whatever the driver mounts. A Playwright locator
+  copied from the classic app (`…button`) silently matches nothing after the
+  port — grep the widget's constructor in `sdk/gui/toolkit.ts` for its tag
+  (this cost a bogus "feature broken" during the Cam port when the app was
+  fine). Pierce the shadow via `win.$root` — `win.querySelector` can't.
 - **Conversions must prove visual fidelity**: serve the pre-change rev from a
   `git worktree` on a second port and byte-compare window screenshots. Make
   the harness deterministic: `await document.fonts.ready` (a late-loading
@@ -399,3 +488,22 @@ worked examples; every rule below cost a byte-diff to learn.
   worked examples (see "Porting a legacy app"): dead-CSS archaeology,
   base-sheet interplay, Tabs/Radio/TextArea/bare-Input/focusWithin, empty-
   state sentinels, reactive `<tbody>`, IpInput composite field (network).
+- **text** — THE file-backed document-editor spine (see "Porting a file-backed
+  document editor"): DOM-free index.ts, `mountToolkitInstanceWindow` +
+  `document:`/`isolated`, drafts, `win._history`/`_revert`, followById,
+  collab via `ShareStatus` + peer windows. Copy it for Page/Sheet/Slide/Paint/
+  Burst; only the body changes.
+- **cam / classicube / machines** — the `.hostEl()` + `<name>-window.ts`
+  DOM-driver pattern for a body the toolkit can't model (video/canvas pipeline,
+  WebGL engine, guest screen): chrome as widgets, the one irreducible surface
+  behind a single host handed to an `any`-typed driver in `tsconfig.nodom.json`.
+
+## Prioritization (Eric's standing directive)
+
+Order ports by **downstream leverage, not ease** — port the thing that makes
+the most *later* ports mechanical (a shared spine, a reusable widget, a
+documented recipe), even when it's the harder bite. When a port reveals a
+recipe used a second time, **bake the primitive into the toolkit AND its first
+real consumer in the SAME PR** — never a standalone "two types that do nothing"
+infra PR (that got a WTF). Capture the learning in this file as you go: the
+next agent should inherit the recipe, not rediscover it.

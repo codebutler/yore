@@ -124,9 +124,9 @@ async function runInstall(entry, deps, isUpdate) {
 }
 
 /**
- * Install (or re-mount) a single package, driving the full Welcome →
+ * Install (or re-mount) a single package, driving the Choose Components →
  * progress → Finish wizard. Re-mounts instantly if the current version is
- * already present; prompts Update/Keep on a stale version.
+ * already present; a stale version goes straight to the update flow.
  * @param {import('./registry.js').PackageEntry} entry
  * @param {InstallDeps} deps
  * @returns {Promise<string>}
@@ -144,14 +144,34 @@ export async function installCore(entry, deps) {
     if (existing.pkgVersion === entry.version) {
       return mountIso(existing, { base: "/Discs" });
     }
-    // Stale version: go straight to the update flow. begin() shows the same
-    // Welcome page as a fresh install (with update copy); Next starts the
-    // download — no separate Update/Keep confirmation screen.
+    // Stale version: go straight to the update flow. No separate Update/Keep
+    // confirmation screen — the Choose Components page below shows the disc as
+    // "Update available" and Next starts the download.
     isUpdate = true;
     // Drop any stale session mount before re-downloading, since mountIso dedups
     // by source id and would otherwise return the old blob.
     await unmountExisting?.(existing.id);
   }
+
+  // Always show the Choose Components page, even for this lone disc — the
+  // install should be a deliberate, confirmed choice. The single component is
+  // required, so the wizard renders it pre-checked and locked (it can't be
+  // unchecked); the user proceeds with Next or backs out with Cancel.
+  // chooseComponents also latches the wizard's Welcome page, so runInstall's
+  // begin() goes straight to the progress page.
+  const selected = await ui.chooseComponents({
+    appTitle: entry.title,
+    components: [
+      {
+        pkgId: entry.pkgId,
+        title: entry.title,
+        optional: false,
+        state: isUpdate ? "stale" : "missing",
+        totalBytes: entry.bytes,
+      },
+    ],
+  });
+  if (!selected || !selected.includes(entry.pkgId)) throw new CancelError(entry.pkgId);
 
   // Mount happens inside runInstall before finish() so the Finish screen
   // truthfully reflects a mounted disc (finish() may block on the click).
@@ -359,8 +379,9 @@ export function ensureApp(appId) {
     const specs = appPackages(appId);
     if (!specs.length) return {};
 
-    // Fast path: one required component behaves exactly like ensureDisc, so
-    // launching Omnia shows the normal one-package wizard, not a checklist.
+    // Fast path: one required component behaves exactly like ensureDisc, which
+    // now shows a single-row Choose Components page of its own (installCore) —
+    // so this still surfaces the component checklist, just built for one disc.
     if (specs.length === 1 && !specs[0].optional) {
       const path = await ensureDisc(specs[0].id);
       return { [specs[0].id]: path };

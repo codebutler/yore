@@ -1,0 +1,52 @@
+import { test, expect } from "bun:test";
+import {
+  pathLabel,
+  previewKindForPath,
+  languageForPath,
+  statusCounts,
+  lineColLabel,
+  wordsLabel,
+  charsLabel,
+} from "./text-model.ts";
+
+test("pathLabel takes the basename, falls back to 'Text'", () => {
+  expect(pathLabel("/Home/Documents/notes.md")).toBe("notes.md");
+  expect(pathLabel("/Home/a/b/README")).toBe("README");
+  expect(pathLabel("")).toBe("Text");
+  expect(pathLabel(null)).toBe("Text");
+});
+
+test("previewKindForPath keys off the extension (path or bare name)", () => {
+  expect(previewKindForPath("/x/notes.md")).toBe("md");
+  expect(previewKindForPath("notes.MD")).toBe("md"); // case-insensitive
+  expect(previewKindForPath("page.html")).toBe("html");
+  expect(previewKindForPath("readme.txt")).toBe(null);
+  expect(previewKindForPath("")).toBe(null);
+  expect(previewKindForPath(null)).toBe(null);
+});
+
+test("languageForPath mirrors the preview kind", () => {
+  expect(languageForPath("a.md")).toBe("markdown");
+  expect(languageForPath("a.html")).toBe("html");
+  expect(languageForPath("a.txt")).toBe(null);
+});
+
+test("statusCounts counts words + chars, keeps the caret", () => {
+  const c = statusCounts("Hello toolkit Text. This is a plain draft.", 1, 43);
+  expect(c).toEqual({ line: 1, col: 43, words: 8, chars: 42 });
+  const empty = statusCounts("", 1, 1);
+  expect(empty.words).toBe(0);
+  expect(empty.chars).toBe(0);
+  // Whitespace-only is zero words but real chars.
+  const ws = statusCounts("   \n ", 2, 2);
+  expect(ws.words).toBe(0);
+  expect(ws.chars).toBe(5);
+});
+
+test("count labels pluralize", () => {
+  expect(lineColLabel(statusCounts("x", 3, 5))).toBe("Line 3, Col 5");
+  expect(wordsLabel(statusCounts("one", 1, 1))).toBe("1 word");
+  expect(wordsLabel(statusCounts("one two", 1, 1))).toBe("2 words");
+  expect(charsLabel(statusCounts("x", 1, 1))).toBe("1 char");
+  expect(charsLabel(statusCounts("xy", 1, 1))).toBe("2 chars");
+});

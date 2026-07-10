@@ -212,7 +212,10 @@ view.ts are the counter-examples being unwound.)
   letter-spaced caption band for a group/list/panel section — `.divider()` adds
   the bottom hairline; scribe's dictionary/sidebar heads),
   `Dot` (round status/LED indicator — `.fill()`/`.bindColor()`/`.ring()`/
-  `.glow()`), `IconButton` (icon-only toolbar affordance, no cb-toolbar
+  `.glow()`), `ShareStatus` (the collab-session chip wrapping the self-
+  contained `<cb-share-status>` — `.show(info)`/`.clear()`; the owning app
+  attaches `.onClick` to toggle its share-info dialog; every document editor's
+  collab UI — Text now, Page/Sheet/Paint next), `IconButton` (icon-only toolbar affordance, no cb-toolbar
   dependency), `LabeledToolButton` (its vertical icon-over-label counterpart
   — archiver's Open/Extract/View/Up strip + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,
   lazy-loaded), `Button.icon(name,label?)` (tinted icon+label action);

@@ -3095,6 +3095,17 @@ export class CodeEditor extends Widget {
     return this.#handle ? this.#handle.getValue() : this.#doc;
   }
 
+  /** The caret's current 1-based line/col (a status-bar readout that needs the
+   *  position on a doc change, not just on selection change). `{line:1,col:1}`
+   *  before the editor has mounted. */
+  getSelection(): CodeEditorSelection {
+    const view = this.#handle?.view;
+    if (!view) return { line: 1, col: 1 };
+    const sel = view.state.selection.main;
+    const line = view.state.doc.lineAt(sel.head);
+    return { line: line.number, col: sel.head - line.from + 1 };
+  }
+
   /** Replace the document (doesn't count as a user edit). */
   setValue(text: string): this {
     this.#doc = text;
@@ -3143,6 +3154,75 @@ export class CodeEditor extends Widget {
       selection: { anchor: cursorAt, head: cursorAt },
     });
     view.focus();
+    return this;
+  }
+
+  /** Install (array) or clear (null) a collab extension — the editor↔Yjs
+   *  binding a document app's share.js builds (yCollab + undo keymap). The
+   *  extension is opaque here; code-editor.js reconfigures its collab
+   *  compartment with it. No-op before the editor has mounted. */
+  setCollab(ext: unknown[] | null): this {
+    this.#handle?.setCollab(ext);
+    return this;
+  }
+
+  /** Insert `text` at the caret (replacing any selection) — the scriptable
+   *  "insert at cursor" edit. Counts as a doc change (fires onChange). No-op
+   *  before mount. */
+  insertAtCursor(text: string): this {
+    const view = this.#handle?.view;
+    if (!view) return this;
+    view.dispatch(view.state.replaceSelection(text));
+    return this;
+  }
+
+  /** Append `text` as a new line at the END of the document (a leading
+   *  newline unless the doc is empty; no trailing newline) and place the
+   *  caret after it — the scriptable "add a line" edit. No-op before mount. */
+  appendLine(text: string): this {
+    const view = this.#handle?.view;
+    if (!view) return this;
+    const end = view.state.doc.length;
+    const insert = (end > 0 ? "\n" : "") + text;
+    view.dispatch({ changes: { from: end, insert }, selection: { anchor: end + insert.length } });
+    return this;
+  }
+
+  /** Replace the ENTIRE document with `text` as an editing transaction (fires
+   *  onChange — unlike setValue, which is a silent file-load reset). The
+   *  scriptable "set the document to …" edit. No-op before mount. */
+  replaceAll(text: string): this {
+    const view = this.#handle?.view;
+    if (!view) return this;
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+    return this;
+  }
+}
+
+// The collaborative-session status chip — wraps the self-contained
+// <cb-share-status> custom element (people glyph + short state label, right-
+// aligned in a StatusBar). Self-styling (adopts its own sheet), so a zero-CSS
+// app gets it for free. Driven by set()/clear(); the owning app attaches the
+// click (via the inherited .onClick) to toggle its share-info dialog. Shared
+// by every document editor's collab UI (Text now; Page/Sheet/Paint next).
+export interface ShareStatusInfo {
+  role?: "host" | "peer";
+  state?: string;
+  memberCount?: number;
+  hostName?: string;
+}
+export class ShareStatus extends Widget {
+  constructor() {
+    super("cb-share-status");
+  }
+  /** Show the chip for the given session status. */
+  show(info: ShareStatusInfo): this {
+    (this.el as HTMLElement & { set(o: ShareStatusInfo): void }).set(info);
+    return this;
+  }
+  /** Hide the chip (no active session). */
+  clear(): this {
+    (this.el as HTMLElement & { clear(): void }).clear();
     return this;
   }
 }

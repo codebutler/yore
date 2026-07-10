@@ -12,7 +12,7 @@
 // '#VALUE', '#DIV/0', '#CIRCULAR'. paintCell in index.js styles cells
 // whose value starts with '#' as errors.
 
-import { cellRef, parseRef } from "./index.js";
+import { cellRef, parseRef } from "./sheet-model.ts";
 
 // ── Tokenizer ──────────────────────────────────────────────────────────
 

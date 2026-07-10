@@ -20,5 +20,5 @@ export const manifest = {
       },
     },
   ],
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

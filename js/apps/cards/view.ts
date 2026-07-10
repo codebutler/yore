@@ -15,6 +15,7 @@ import {
   ToolButton,
   Icon,
   SelectList,
+  SplitView,
   Dot,
   signal,
   computed,
@@ -64,7 +65,7 @@ function onlineDot(tracked: () => boolean, online: () => boolean): Dot {
     .bindStyle(
       "box-shadow",
       computed(() =>
-        online() ? "inset 0 0 0 1px rgb(20 100 50 / 0.5)" : `inset 0 0 0 1px ${fg(0.15)}`,
+        online() ? `inset 0 0 0 1px ${success(0.5)}` : `inset 0 0 0 1px ${fg(0.15)}`,
       ),
     );
 }
@@ -166,12 +167,10 @@ function cardsView(cx: ViewCx): {
     .child(new ToolButton("Add Card").onClick(() => cx.dispatch("add-card")))
     .child(new ToolButton("Delete Card").onClick(() => cx.dispatch("delete-card")));
 
-  // ── list pane ──
+  // ── list pane ── (width/divider come from the SplitView below)
   const listPane = new Box()
-    .w(180)
-    .flexNone()
+    .minW(0)
     .scrollY()
-    .borderRight(accent(0.25))
     .bg(accent(0.03))
     .boxBorder()
     .child(
@@ -396,7 +395,12 @@ function cardsView(cx: ViewCx): {
     .padX(14)
     .padB(12)
     .boxBorder()
-    .bg(`linear-gradient(${fg(0.04)}, ${fg(0.04)}), rgb(var(--c-bg) / 0.95)`)
+    // A faint fg wash over the window bg — the "paper card" face. (This used
+    // to reference the nonexistent `--c-bg` token, which invalidated the whole
+    // background declaration; `bgWindow()` is the real token. Opaque is right:
+    // nothing meaningful sits under the card, so a 95% wash would paint
+    // identically.)
+    .bg(`linear-gradient(${fg(0.04)}, ${fg(0.04)}), ${bgWindow()}`)
     .border(accent(0.35))
     .rounded(6)
     .shadow(`0 1px 0 ${fg(0.05)}, 0 4px 12px rgb(0 0 0 / 0.18)`)
@@ -411,16 +415,20 @@ function cardsView(cx: ViewCx): {
     .minW(0)
     .scrollY()
     .p(14)
-    .bg("rgb(var(--c-bg) / 0.4)")
+    // Window background (the old `rgb(var(--c-bg) / 0.4)` referenced a token
+    // that doesn't exist — the style was dead and the pane showed the
+    // Window's own bgWindow anyway, so the opaque token preserves the look).
+    .bg(bgWindow())
     .child(cardBox);
 
-  const split = new Box()
-    .flexRow()
-    .items("stretch")
+  const split = new SplitView(listPane, editorPane, {
+    persistKey: "cards.list.w",
+    min: 120,
+    max: 360,
+    defaultPx: 180,
+  })
     .grow()
-    .minH(0)
-    .child(listPane)
-    .child(editorPane);
+    .minH(0);
 
   const win = new Window(cx.chrome).fill().bg(bgWindow()).color(fg()).child(toolbar).child(split);
 

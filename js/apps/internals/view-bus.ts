@@ -118,7 +118,7 @@ function buildEventsSub(
         selectedId.set(null);
       }),
     )
-    .child(monFilterInput("filter topic…", filterText).value(filterText.get()));
+    .child(monFilterInput("filter topic…", filterText));
 
   // .mon-bus-log
   const list = each(

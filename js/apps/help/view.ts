@@ -36,6 +36,7 @@ import {
   bindWidget,
   accent,
   fg,
+  bgWindow,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -106,7 +107,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     .wFull()
     .h("100%")
     .borderNone()
-    .bg("var(--bg-window, #f2f6fa)");
+    .bg(bgWindow());
   let frameEl: unknown = null;
   frame.hostEl((el) => (frameEl = el));
   // help:// links inside the rendered page route back into the tree; http(s)

@@ -4,15 +4,17 @@
 // truth for the app's chrome. View-layer helpers only — no data-model code.
 
 import {
-  Box,
   Button,
   CodeBlock,
   Icon,
-  Input,
+  SearchField,
+  Toolbar,
   accent,
+  danger,
   fg,
   computed,
   effect,
+  signal,
   type ReadSignal,
   type Signal,
 } from "../../../sdk/gui/toolkit.ts";
@@ -36,11 +38,11 @@ export function monBtn(label: string): Button {
  *  classic sibling spacing). */
 export function monKillBtn(label: string): Button {
   return monBtn(label)
-    .border("rgb(220 80 80 / 0.7)")
-    .bg("rgb(220 80 80 / 0.12)")
-    .color("rgb(220 80 80 / 0.95)")
-    .hover((s) => s.bg("rgb(220 80 80 / 0.25)"))
-    .active((s) => s.bg("rgb(220 80 80 / 0.4)"));
+    .border(danger(0.7))
+    .bg(danger(0.12))
+    .color(danger(0.95))
+    .hover((s) => s.bg(danger(0.25)))
+    .active((s) => s.bg(danger(0.4)));
 }
 
 /** .mon-iconbtn — a 24×24 bordered icon button (Pause/Clear). `active`
@@ -107,29 +109,20 @@ export function monToggleIconBtn(
   return btn;
 }
 
-/** .mon-bus-toolbar / .mon-reg-toolbar — the accent-tinted header strip. */
-export function monToolbar(): Box {
-  return new Box()
-    .flexRow()
-    .items("center")
-    .flexNone()
-    .gap(6)
-    .padX(8)
-    .padY(4)
-    .bg(accent(0.08))
-    .borderBottom(accent(0.3));
+/** .mon-bus-toolbar / .mon-reg-toolbar — the OS toolbar strip. cb-toolbar
+ *  owns the band chrome (min-height, gap, padding, accent border + tint). */
+export function monToolbar(): Toolbar {
+  return new Toolbar();
 }
 
-/** .mon-bus-filter — a bare input (base.css supplies the OS control face,
- *  exactly what the classic <input type=text class=mon-bus-filter> painted)
- *  that grows to fill the toolbar. */
-export function monFilterInput(placeholder: string, value: Signal<string>): Input {
-  return new Input({ bare: true })
-    .grow()
-    .minW(80)
-    .placeholder(placeholder)
-    .attr("spellcheck", "false")
-    .onInput((v) => value.set(v.trim().toLowerCase()));
+/** .mon-bus-filter — the OS search field, grown to fill the toolbar. The
+ *  bound `value` signal keeps the classic normalized contract (trimmed +
+ *  lowercased — the store matchers compare against lowercased fields). */
+export function monFilterInput(placeholder: string, value: Signal<string>): SearchField {
+  const raw = signal(value.get());
+  const field = new SearchField(raw, { placeholder }).grow().minW(80).attr("spellcheck", "false");
+  field.own(effect(() => value.set(raw.get().trim().toLowerCase())));
+  return field;
 }
 
 /** .mon-bus-detail-panel / .mon-net-detail-panel — the payload <pre>:

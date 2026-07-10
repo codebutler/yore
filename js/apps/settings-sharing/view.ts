@@ -19,6 +19,7 @@ import {
   Select,
   Input,
   Icon,
+  EmptyState,
   signal,
   computed,
   each,
@@ -104,17 +105,8 @@ function sharingView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SharingV
 
   const bold = (text: string) => new Bold().text(text);
 
-  // Empty-state placeholder row (base.css's .empty-state look, inline).
-  function emptyRow(text: string): Widget {
-    return new Label()
-      .italic()
-      .color(fg(0.55))
-      .align("center")
-      .padY(18)
-      .padX(14)
-      .noPointer()
-      .text(text);
-  }
+  // Empty-state placeholder row — the toolkit's inline EmptyState variant.
+  const emptyRow = (text: string): Widget => new EmptyState(text);
 
   function setStatus(text: string): void {
     status.set(text);

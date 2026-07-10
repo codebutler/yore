@@ -17,10 +17,12 @@ import {
   EmptyState,
   Toolbar,
   ListDetail,
+  Panel,
   signal,
   computed,
   accent,
   fg,
+  success,
   bgWindow,
   each,
   bindWidget,
@@ -107,19 +109,7 @@ function toolbarBtn(opts: {
   return b;
 }
 
-function detailSection(icon: string, title: string, rows: [string, string][]): Box {
-  const head = new Box()
-    .flexRow()
-    .gap(6)
-    .m(0)
-    .padX(8)
-    .padY(4)
-    .size("0.95em")
-    .weight(700)
-    .bg(accent(0.16))
-    .borderBottom(fg(0.12))
-    .child(new Icon(icon).w(16).h(16))
-    .child(new Span(title));
+function detailSection(icon: string, title: string, rows: [string, string][]): Panel {
   // Each label/value pair are TWO separate grid children (matching the
   // classic's flat <dl><dt/dd>×N children) so the grid's auto-placement
   // actually alternates them across the "auto 1fr" column tracks, one row
@@ -129,7 +119,20 @@ function detailSection(icon: string, title: string, rows: [string, string][]): B
     rowsBox.child(new Span(k).opacity(0.7).nowrap());
     rowsBox.child(new Span(v).minW(0).wordBreak("break-word"));
   }
-  return new Box().border(fg(0.15)).rounded(3).clip().bg(bgWindow()).child(head).child(rowsBox);
+  // Panel + headerBand IS this section shape (the band's defaults were
+  // extracted from this head). The overrides keep the classic detail-section
+  // frame: fg border, rounded/clipped corners, window bg, and no outer
+  // padding/gap — the band spans full width and the rows grid pads itself.
+  return new Panel()
+    .gap(0)
+    .padX(0)
+    .padY(0)
+    .border(fg(0.15))
+    .rounded(3)
+    .clip()
+    .bg(bgWindow())
+    .headerBand([new Icon(icon).w(16).h(16), new Span(title)])
+    .child(rowsBox);
 }
 
 export function buildMachinesView(
@@ -141,18 +144,9 @@ export function buildMachinesView(
   const runningIds = signal<Set<string>>(new Set());
   const statusText = signal("No machines");
 
-  const toolbar = new Toolbar()
-    .flexRow()
-    .flexNone()
-    .minH(30)
-    .gap(2)
-    .padX(6)
-    .padY(4)
-    .borderBottom(accent(0.3))
-    .bg(accent(0.04))
-    .boxBorder()
-    .minW(0)
-    .clip();
+  // Bare Toolbar — the strip layout (row, min-height, gap, padding, border,
+  // tint, clip) all comes from the widget's cb-toolbar chrome.
+  const toolbar = new Toolbar();
   toolbar.children([
     toolbarBtn({ icon: "plus", label: "New", tip: "New machine", onClick: opts.onNew }),
     toolbarBtn({
@@ -196,7 +190,9 @@ export function buildMachinesView(
         "color",
         computed(() => {
           if (!isRunning.get()) return "";
-          return isSelected.get() ? "#cffccf" : "rgb(64 180 64)";
+          // Selected keeps its own light-on-accent tint (part of the solid
+          // selection treatment); unselected uses the success token.
+          return isSelected.get() ? "#cffccf" : success();
         }),
       );
     return new Box()
@@ -258,6 +254,8 @@ export function buildMachinesView(
     .justify("center")
     .align("center")
     .p(6)
+    // Deliberate non-theme hex: a hardware "monitor" bezel/screen look (dark
+    // glass + light phosphor text), not UI chrome — do not tokenize.
     .bg("linear-gradient(160deg, #2a2a2a, #050505)")
     .border(fg(0.3))
     .rounded(4)

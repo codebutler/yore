@@ -147,10 +147,12 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
           .flexRow()
           .items("center")
           .justify("center")
-          .bg("linear-gradient(160deg, rgb(var(--c-accent) / 0.85), rgb(var(--c-accent) / 0.45))")
+          .bg(`linear-gradient(160deg, ${accent(0.85)}, ${accent(0.45)})`)
           // The glyph uses the window background colour so it reads light on
           // the accent band in light mode (and flips with the theme).
-          .child(new Icon("cd").w(56).h(56).color("rgb(var(--c-bg))")),
+          // (Was `rgb(var(--c-bg))` — a nonexistent token, and --bg-* tokens
+          // are full colors so wrapping in rgb() is malformed anyway.)
+          .child(new Icon("cd").w(56).h(56).color(bgWindow())),
       )
       .child(
         new Box()

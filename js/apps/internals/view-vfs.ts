@@ -8,6 +8,7 @@ import {
   Label,
   StatusBar,
   DataTable,
+  Panel,
   signal,
   computed,
   accent,
@@ -57,17 +58,15 @@ export function buildVfsTab(): Box {
       }),
     );
 
-  // .cb-panel with the .mon-vfs-storage overrides (flush border, header-strip
+  // Panel with the .mon-vfs-storage overrides (flush border, header-strip
   // bottom divider, 8px/12px padding, 4px gap).
-  const storagePanel = new Box()
-    .cls("cb-panel")
+  const storagePanel = new Panel("Storage usage")
     .flexNone()
     .gap(4)
     .borderNone()
     .borderBottom(accent(0.3))
     .padY(8)
     .padX(12)
-    .child(new Label().cls("cb-panel-title").text("Storage usage"))
     .child(bar)
     .child(stats);
 

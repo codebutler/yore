@@ -21,6 +21,7 @@ import {
   SearchField,
   StatusToggle,
   StatusBar,
+  Toolbar,
   Icon,
   signal,
   computed,
@@ -156,15 +157,12 @@ export function buildFilerView(
     pathBarHost = el;
   });
 
-  // .cb-filer-toolbar: stretch-height row, 6px gap/padding, accent(.3)
-  // bottom border.
-  const toolbar = new Box()
-    .flexRow()
+  // The standard cb-toolbar band (gap/padding/border/tint come from the
+  // widget). items("stretch") is a deliberate override of the toolbar's
+  // centered default — the path bar and mode toggle fill the row height
+  // (the classic .cb-filer-toolbar was a stretch row).
+  const toolbar = new Toolbar()
     .items("stretch")
-    .gap(6)
-    .p(6)
-    .flexNone()
-    .borderBottom(accent(0.3))
     .child(pathBarHostBox)
     .child(modeToggle)
     .child(findButton);
@@ -185,17 +183,9 @@ export function buildFilerView(
     .nowrap()
     .bindText(findCountText);
   const findField = new SearchField(findQuery, { placeholder: "Find" }).grow();
-  // .cb-filer-find: 4px/6px padding, 6px gap, accent(.3) bottom border,
-  // accent(.04) tint.
-  const findBar = new Box()
-    .flexRow()
-    .items("center")
-    .gap(6)
-    .padX(6)
-    .padY(4)
-    .flexNone()
-    .borderBottom(accent(0.3))
-    .bg(accent(0.04))
+  // The find band is a standard cb-toolbar strip too (padding/border/tint
+  // from the widget), toggled by findVisible.
+  const findBar = new Toolbar()
     .bindVisible(findVisible)
     .child(findField)
     .child(findScope)

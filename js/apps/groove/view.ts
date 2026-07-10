@@ -35,7 +35,6 @@ const SCHEDULE_AHEAD_S = 0.1; // how far ahead we queue (100ms)
 const CELL = 28; // --groove-cell
 const LABEL_W = 64; // --groove-label-w
 const chrome40 = accent(0.4); // --groove-chrome
-const ACCENT = "rgb(var(--c-accent))";
 
 export interface GrooveView {
   stopTransport(): void;
@@ -191,7 +190,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
     .padX(4)
     .border(chrome40)
     .bg(bgWindow())
-    .color(ACCENT)
+    .color(accent())
     .size(14)
     .align("right")
     .onInput((v) => {
@@ -211,7 +210,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
         .gap(4)
         .size(14)
         .letterSpacing(0.04)
-        .color(ACCENT)
+        .color(accent())
         .child(new Span().text("BPM"))
         .child(bpmInput),
     )
@@ -292,7 +291,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
                 : bgWindow(),
         );
         w.border(isOn ? accent(0.85) : chrome40);
-        w.outline(cur ? `1px solid ${ACCENT}` : "none");
+        w.outline(cur ? `1px solid ${accent()}` : "none");
         if (cur) w.outlineOffset(-1);
       }),
     );

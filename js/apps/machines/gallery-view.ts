@@ -11,8 +11,9 @@ import {
   Span,
   Icon,
   Button,
-  Input,
   Label,
+  SearchField,
+  Toolbar,
   signal,
   computed,
   accent,
@@ -60,30 +61,16 @@ export function buildGalleryView(chrome: WindowChrome, opts: GalleryViewOpts): G
   const count = computed(() => filtered.get().length);
   const countText = computed(() => `${count.get()} system${count.get() === 1 ? "" : "s"}`);
 
-  const searchInput = new Input()
-    .flex("1 1 auto")
-    // The classic was a bare `<input type="search">` painting base.css's
-    // generic control face (14px, 4px 6px padding) — Input()'s own default
-    // (16px, 26px tall, 8px inline padding) is a different, taller face
-    // for apps that want the bigger toolkit look; restate the base.css
-    // values here for byte-identical sizing.
-    .size(14)
-    .padX(6)
-    .padY(4)
-    .h("auto")
-    .placeholder("Search systems…")
-    .attr("autocomplete", "off")
-    .attr("spellcheck", "false")
-    .attr("aria-label", "Search systems…")
-    .onInput((v) => query.set(v));
+  const searchField = new SearchField(query, { placeholder: "Search systems…" }).grow();
   const countLabel = new Label()
     .opacity(0.6)
     .size("0.85em")
     .flexNone()
     .nowrap()
     .bindText(countText);
-  const head = new Box().flexRow().gap(8).padX(10).padY(8).borderBottom(fg(0.15));
-  head.children([searchInput, countLabel]);
+  // Standard cb-toolbar band — gap/padding/border/tint come from the widget.
+  const head = new Toolbar();
+  head.children([searchField, countLabel]);
 
   const grid = each<GalleryEntry>(filtered, (entry) => {
     const isSelected = computed(() => selected.get() === entry);

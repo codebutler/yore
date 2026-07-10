@@ -16,14 +16,15 @@ import {
   Label,
   Span,
   Button,
-  GhostButton,
+  IconButton,
   Toolbar,
+  ToolbarSeparator,
   Input,
+  SearchField,
   Select,
   TabbedPane,
   Tree,
   StatusBar,
-  Icon,
   EmptyState,
   Progress,
   SplitView,
@@ -127,28 +128,8 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   const pageInputFocused = signal(false);
 
   // ── Toolbar ──────────────────────────────────────────────────────
-  function toolBtn(icon: string, label: string, onClick: () => void): GhostButton {
-    return new GhostButton()
-      .inlineFlex()
-      .justify("center")
-      .minW(28)
-      .padX(4)
-      .padY(3)
-      .border("transparent")
-      .rounded(3)
-      .color(fg(0.9))
-      .cursor("pointer")
-      .hover((b) => b.bg(fg(0.08)))
-      .active((b) => b.bg(accent(0.18)))
-      .tooltip(label)
-      .attr("aria-label", label)
-      .child(new Icon(icon).w(16).h(16))
-      .onClick(onClick);
-  }
-  const divider = () => new Box().flexNone().w(1).h(20).bg(fg(0.2));
-
-  const sidebarToggle = toolBtn("list-box", "Show / hide panel", h.onToggleSidebar);
-  const prevBtn = toolBtn("chevron-up", "Previous page (↑)", h.onPrev);
+  const sidebarToggle = new IconButton("list-box", "Show / hide panel").onClick(h.onToggleSidebar);
+  const prevBtn = new IconButton("chevron-up", "Previous page (↑)").onClick(h.onPrev);
   const pageInput = new Input()
     .flexNone() // Input defaults to grow(); a Toolbar flex row would stretch it past w(46)
     .w(46)
@@ -164,8 +145,8 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   pageInput.on("focus", () => pageInputFocused.set(true));
   pageInput.on("blur", () => pageInputFocused.set(false));
   const pageTotal = new Label().opacity(0.7).nowrap().bindText(pageTotalText);
-  const nextBtn = toolBtn("chevron-down", "Next page (↓)", h.onNext);
-  const zoomOutBtn = toolBtn("minus", "Zoom out (−)", h.onZoomOut);
+  const nextBtn = new IconButton("chevron-down", "Next page (↓)").onClick(h.onNext);
+  const zoomOutBtn = new IconButton("minus", "Zoom out (−)").onClick(h.onZoomOut);
   const zoomSelect = new Select([])
     .minW(104)
     .tooltip("Zoom")
@@ -173,17 +154,17 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .bindOptions(zoomOptions)
     .bindValue(zoomValue)
     .onChange(h.onZoomChange);
-  const zoomInBtn = toolBtn("plus", "Zoom in (+)", h.onZoomIn);
-  const findBtn = toolBtn("search", "Find (Ctrl/⌘+F)", h.onFind);
+  const zoomInBtn = new IconButton("plus", "Zoom in (+)").onClick(h.onZoomIn);
+  const findBtn = new IconButton("search", "Find (Ctrl/⌘+F)").onClick(h.onFind);
 
   const toolbar = new Toolbar()
     .child(sidebarToggle)
-    .child(divider())
+    .child(new ToolbarSeparator())
     .child(prevBtn)
     .child(pageInput)
     .child(pageTotal)
     .child(nextBtn)
-    .child(divider())
+    .child(new ToolbarSeparator())
     .child(zoomOutBtn)
     .child(zoomSelect)
     .child(zoomInBtn)
@@ -208,17 +189,16 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   outlineEmpty.bindVisible(computed(() => outlineNodes.get().length === 0));
   const outlinePane = new Box().grow().minH(0).scrollY().child(outlineTree).child(outlineEmpty);
 
-  const searchInput = new Input()
-    .placeholder("Find in document…")
-    .attr("aria-label", "Find in document")
-    .bindValue(searchQuery)
-    .onInput(h.onSearchInput)
-    .onEnter(() => h.onSearchEnter(false));
-  searchInput.on("keydown", (e) => {
+  const searchField = new SearchField(searchQuery, { placeholder: "Find in document…" });
+  // The field's own two-way Signal already keeps searchQuery current on every
+  // keystroke (including its built-in clear button) — drive the engine's
+  // debounced search off it (same recipe as Atlas's city search).
+  searchField.own(effect(() => h.onSearchInput(searchQuery.get())));
+  searchField.on("keydown", (e) => {
     const ke = e as Event & { key: string; shiftKey: boolean };
-    if (ke.key === "Enter" && ke.shiftKey) h.onSearchEnter(true);
+    if (ke.key === "Enter") h.onSearchEnter(ke.shiftKey);
   });
-  const searchBar = new Box().flexNone().p(8).child(searchInput);
+  const searchBar = new Box().flexNone().p(8).child(searchField);
   const searchSummaryLabel = new Label().opacity(0.7).size(13).padX(10).bindText(searchSummary);
   searchSummaryLabel.bindVisible(searchSummaryVisible);
   const resultsBox = each(
@@ -228,6 +208,9 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
       const textEl = new Span(item.before).grow();
       const markEl = new Span(item.match).bg(accent(0.35)).rounded(2);
       const afterEl = new Span(item.after);
+      // Deliberately a Button (a real <button>), NOT a ListRow: result rows
+      // are keyboard-focusable (Tab + Enter jumps to the match), and ListRow
+      // is a plain div with no focus/tabindex support in the toolkit.
       const row = new Button()
         .flexRow()
         .items("center")
@@ -392,7 +375,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     loadingVisible,
     pageInputFocused,
     focusSearch: () => {
-      searchInput.focus();
+      searchField.focus();
     },
   };
 }

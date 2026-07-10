@@ -28,6 +28,7 @@ import {
   TextArea,
   Icon,
   StatusBar,
+  Notice,
   each,
   signal,
   computed,
@@ -497,11 +498,11 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .borderTop(accent(0.15))
     .flexNone()
     .child(
-      new Span()
+      // Inline validation banner — Notice bakes the info tone (accent border-
+      // left + tint); size/padding/grow stay per-caller layout overrides.
+      new Notice("info")
         .color(accent(1))
         .size(11)
-        .bg(accent(0.06))
-        .borderLeft(accent(0.8), 2)
         .padY(2)
         .padX(6)
         .grow()

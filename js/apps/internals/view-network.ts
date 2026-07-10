@@ -8,6 +8,7 @@ import {
   StatusBar,
   EmptyState,
   DataTable,
+  StatTile,
   TabbedPane,
   ListDetail,
   signal,
@@ -140,7 +141,7 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
   });
   const summary = each(
     summaryCells,
-    ([label, value]) => statCell(label, value),
+    ([label, value]) => new StatTile(label, value),
     new Box().gridCols("repeat(auto-fit, minmax(120px, 1fr))").gap(6),
   );
 
@@ -214,14 +215,6 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
   return root;
 }
 
-// .cb-stat / .cb-stat-label / .cb-stat-value — base.css chrome.
-function statCell(label: string, value: string): Box {
-  return new Box()
-    .cls("cb-stat")
-    .child(new Label().cls("cb-stat-label").text(label))
-    .child(new Label().cls("cb-stat-value").text(value));
-}
-
 // .mon-net-conn card.
 function connCard(c: Conn, now: ReadSignal<number>): Box {
   const head = new Box()
@@ -293,9 +286,7 @@ function buildMessagesSub(
         selectedId.set(null);
       }),
     )
-    .child(
-      monFilterInput("filter action / room / peer / tx|rx…", filterText).value(filterText.get()),
-    );
+    .child(monFilterInput("filter action / room / peer / tx|rx…", filterText));
 
   // .mon-net-log — a shared-track grid; rows are subgrid slices so the
   // auto-sized action/who columns align across the whole log.

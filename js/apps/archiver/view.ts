@@ -8,6 +8,8 @@ import {
   Label,
   Span,
   GhostButton,
+  Toolbar,
+  ToolbarSeparator,
   DataTable,
   StatusBar,
   Icon,
@@ -79,19 +81,13 @@ export function buildArchiverView(chrome: WindowChrome, store: ArchiverStore): A
     const sel = store.selected.get();
     if (sel && sel.kind === "file") void store.openView(sel.entry);
   });
-  const sep = new Box().flexNone().w(1).h(28).bg(fg(0.18));
+  const sep = new ToolbarSeparator();
   const upBtn = toolButton("arrow-up", "Up", () => store.goUp());
   extractBtn.bindDisabled(computed(() => !store.canExtract.get()));
   viewBtn.bindDisabled(computed(() => !store.canView.get()));
   upBtn.bindDisabled(computed(() => !store.canGoUp.get()));
 
-  const toolbar = new Box()
-    .flexRow()
-    .items("stretch")
-    .gap(2)
-    .padX(6)
-    .padY(4)
-    .flexNone()
+  const toolbar = new Toolbar()
     .child(openBtn)
     .child(extractBtn)
     .child(viewBtn)
@@ -305,6 +301,9 @@ export function buildArchiverView(chrome: WindowChrome, store: ArchiverStore): A
     .w("100%")
     .preWrap()
     .wordBreak("break-word")
+    // Load-bearing, not a re-declared inherited default: the UA styles <pre>
+    // as `font-family: monospace`, which beats inheritance — VT323 must be
+    // set explicitly (CodeBlock itself sets no font).
     .font('"VT323", monospace')
     .size(15)
     .color(fg(0.92));

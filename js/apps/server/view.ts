@@ -226,7 +226,9 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
         if (serving.get()) {
           led.bg(success()).glow(success(0.6), success(0.2));
         } else {
-          led.bg("rgb(120 120 120 / 0.5)").shadow("0 0 0 2px rgb(var(--c-fg) / 0.1)");
+          // Neutral "off" LED — a dim fg wash tracks the theme in both modes
+          // (the old literal gray ignored dark mode).
+          led.bg(fg(0.35)).shadow(`0 0 0 2px ${fg(0.1)}`);
         }
       }),
     );
@@ -350,7 +352,7 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
       const tdKey = td()
         .weight(600)
         .nowrap()
-        .color(row.deleted ? fg(0.45) : "rgb(var(--c-accent))")
+        .color(row.deleted ? fg(0.45) : accent())
         .text(row.k);
       const tdVal = td().wFull().preWrap().wordBreak("break-word");
       if (row.deleted) {

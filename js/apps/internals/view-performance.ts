@@ -10,6 +10,7 @@ import {
   Label,
   StatusBar,
   Canvas,
+  Panel,
   signal,
   computed,
   accent,
@@ -135,7 +136,7 @@ export function buildPerformanceTab(): Box {
   return root;
 }
 
-interface Panel {
+interface PerfPanel {
   panel: Box;
   stats: Label;
 }
@@ -143,7 +144,7 @@ function buildPanel(
   title: string,
   paintMeter: (ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void,
   paintSpark: (ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void,
-): Panel {
+): PerfPanel {
   // .mon-perf-vmeter / .mon-perf-spark — accent-.06 face, accent-.2 border.
   const vmeter = new Canvas()
     .w(72)
@@ -163,11 +164,7 @@ function buildPanel(
   const row = new Box().gridCols("72px 1fr").gap(8).items("stretch").child(vmeter).child(spark);
   // .mon-perf-stats
   const stats = new Label().size(14).tabularNums().color(fg(0.9));
-  const panel = new Box()
-    .cls("cb-panel")
-    .child(new Label().cls("cb-panel-title").text(title))
-    .child(row)
-    .child(stats);
+  const panel = new Panel(title).child(row).child(stats);
   return { panel, stats };
 }
 

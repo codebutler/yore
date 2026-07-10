@@ -15,20 +15,22 @@
 import {
   Window,
   Box,
-  Input,
   Widget,
   Span,
   Link,
   Img,
   Sidebar,
   SplitView,
+  SearchField,
   StatusBar,
+  Toolbar,
   EmptyState,
   each,
   bindWidget,
   viewportHydrator,
   signal,
   computed,
+  effect,
   accent,
   type SidebarGroup,
   type WindowChrome,
@@ -243,27 +245,22 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   }
 
   // ── widgets ──
-  const searchBox = new Input()
-    .placeholder("Filter by name…")
-    .attr("autocomplete", "off")
-    .attr("spellcheck", "false")
-    .attr("aria-label", "Filter icons");
+  // The raw field text lives in its own signal; `search` (what filtering
+  // reads) trails it through the debounce below.
+  const searchText = signal("");
+  const searchBox = new SearchField(searchText, { placeholder: "Filter by name…" }).grow();
   // Debounce — rebuilding 2000+ tiles per keystroke makes typing feel like
   // quicksand; 120ms is the typeahead sweet spot.
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
-  searchBox.onInput((v) => {
+  effect(() => {
+    const v = searchText.get();
     if (searchTimer) clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       searchTimer = null;
       search.set(v.trim().toLowerCase());
     }, 120);
   });
-  const toolbar = new Box()
-    .flexRow()
-    .p(8)
-    .borderBottom(accent(0.35))
-    .bg(accent(0.04))
-    .child(searchBox);
+  const toolbar = new Toolbar().child(searchBox);
 
   // Sidebar rebuilds when the manifest lands (counts) — the signal keeps the
   // active row in sync both ways.

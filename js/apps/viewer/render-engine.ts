@@ -20,7 +20,7 @@ import { pickPath } from "../../file-picker.js";
 import { alertDialog, promptDialog } from "../../dialog.js";
 import { loadDocument, TextLayer } from "./pdf-engine.js";
 import { clampScale, nextZoom, parsePageInput, findMatches, snippet, formatZoom } from "./store.ts";
-import type { WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { accent, fg, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import type { ViewerViewHandle, SearchMatchItem } from "./view.ts";
 
 const THUMB_WIDTH = 116; // px; thumbnails render at this CSS width
@@ -285,6 +285,8 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
 
     for (let i = 0; i < v.numPages; i++) {
       const slot: any = doc.createElement("div");
+      // background:#fff + black drop shadow are deliberate — the print-paper
+      // look, identical in dark mode — NOT theme tokens.
       slot.style.cssText =
         "position:relative;background:#fff;box-shadow:0 2px 8px rgb(0 0 0 / 0.35);flex:0 0 auto;";
       slot.dataset.index = String(i);
@@ -609,7 +611,10 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
       t.dataset.index = String(i);
       t.dataset.state = "";
       const holder: any = doc.createElement("span");
-      holder.style.cssText = `width:${THUMB_WIDTH}px;height:${Math.round(THUMB_WIDTH * (d.h / d.w))}px;background:#fff;border:1px solid rgb(var(--c-fg) / 0.3);box-shadow:0 1px 3px rgb(0 0 0 / 0.25);display:block;overflow:hidden;`;
+      // background:#fff + black drop shadow are deliberate (print-paper look,
+      // same in dark mode); the border color IS the theme token (mirrors
+      // updateThumbActive's inactive state).
+      holder.style.cssText = `width:${THUMB_WIDTH}px;height:${Math.round(THUMB_WIDTH * (d.h / d.w))}px;background:#fff;border:1px solid ${fg(0.3)};box-shadow:0 1px 3px rgb(0 0 0 / 0.25);display:block;overflow:hidden;`;
       const num: any = doc.createElement("span");
       num.style.cssText = "font-size:0.85em;opacity:0.7;";
       num.textContent = String(i + 1);
@@ -659,11 +664,11 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
       const on = i === v.currentPage;
       v.thumbSlots[i].style.borderColor = "";
       const holder = v.thumbSlots[i].firstElementChild;
-      holder.style.borderColor = on ? "rgb(var(--c-accent))" : "rgb(var(--c-fg) / 0.3)";
-      holder.style.outline = on ? "2px solid rgb(var(--c-accent) / 0.7)" : "";
+      holder.style.borderColor = on ? accent() : fg(0.3);
+      holder.style.outline = on ? `2px solid ${accent(0.7)}` : "";
       const num = v.thumbSlots[i].lastElementChild;
       num.style.opacity = on ? "1" : "0.7";
-      num.style.color = on ? "rgb(var(--c-accent))" : "";
+      num.style.color = on ? accent() : "";
     }
     v.thumbSlots[v.currentPage]?.scrollIntoView({ block: "nearest" });
   }
@@ -828,7 +833,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     const cm = v.search.current >= 0 ? v.search.matches[v.search.current] : null;
     if (cm && cm.page === pageIdx && marks[cm.occ]) {
       marks[cm.occ].classList.add("is-current");
-      marks[cm.occ].style.backgroundColor = "rgb(var(--c-accent) / 0.65)";
+      marks[cm.occ].style.backgroundColor = accent(0.65);
     }
   }
 

@@ -380,6 +380,16 @@ export function blankDoc(): string {
   );
 }
 
+// COLOR LITERALS — MUST stay in sync with css/tokens.css (the source of
+// truth). This doc renders inside a sandboxed ContentFrame srcdoc iframe: a
+// separate document, so the desktop's :root custom properties (--c-fg,
+// --c-accent, --bg-window) do NOT inherit into it and `var(...)` would
+// resolve to nothing. And this module is headless-importable (no DOM), so it
+// can't read the live values via getComputedStyle either. Hence the inlined
+// light/dark values below, paired token-for-token:
+//   light: --c-fg 40 60 120 · --c-accent 40 70 140  · --bg-window #f2f6fa
+//   dark:  --c-fg 180 215 255 · --c-accent 120 180 255 · --bg-window #151e2c
+// If tokens.css changes, update BOTH blocks here.
 export function messageDoc(heading: string, html: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
     body { font-family: 'Geist Mono', monospace; padding: 32px 40px; color: rgb(40 60 120 / 0.75); background: #f2f6fa; line-height: 1.5; max-width: 640px; }

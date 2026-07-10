@@ -27,5 +27,5 @@ export const manifest = {
       defaultRecord: { type: "image", creator: "paint", body: "" },
     },
   ],
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

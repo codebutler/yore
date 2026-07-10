@@ -29,7 +29,14 @@ import {
   busEventMatchesFilter,
   type BusLogEvent,
 } from "./store.ts";
-import { monToolbar, monToggleIconBtn, monIconBtn, monFilterInput, detailPanel } from "./chrome.ts";
+import {
+  monToolbar,
+  monToggleIconBtn,
+  monIconBtn,
+  monFilterInput,
+  monSelectableRow,
+  detailPanel,
+} from "./chrome.ts";
 
 // Both Bus sub-splits pair a scrollable log/list (pane A) with a fixed-width
 // payload pane (pane B, clamped 220-320px — the classic `.cb-detail-split`
@@ -157,21 +164,15 @@ function buildEventsSub(
 
 // .mon-bus-row — ts / kind / topic / preview on a 64|40|auto|1fr grid.
 function buildLogRow(evt: BusLogEvent, selectedId: Signal<number | null>): Widget {
-  return new Box()
+  return monSelectableRow(
+    computed(() => selectedId.get() === evt.id),
+    () => selectedId.set(evt.id),
+  )
     .gridCols("64px 40px auto 1fr")
     .gap(6)
     .padY(2)
-    .padX(8)
-    .cursor("pointer")
-    .borderBottom(accent(0.12), 1, "dotted")
     .items("baseline")
     .whiteSpace("nowrap")
-    .hover((s) => s.bg(accent(0.08)))
-    .selected(
-      computed(() => selectedId.get() === evt.id),
-      (s) => s.bg(accent(0.18)),
-    )
-    .onClick(() => selectedId.set(evt.id))
     .child(new Label().color(fg(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
     .child(
       new Label()
@@ -242,17 +243,11 @@ function buildPropRow(
   snap: ReadSignal<Record<string, unknown>>,
   selectedTopic: Signal<string | null>,
 ): Widget {
-  return new Box()
+  return monSelectableRow(
+    computed(() => selectedTopic.get() === topic),
+    () => selectedTopic.set(topic),
+  )
     .padY(4)
-    .padX(8)
-    .borderBottom(accent(0.12), 1, "dotted")
-    .cursor("pointer")
-    .hover((s) => s.bg(accent(0.08)))
-    .selected(
-      computed(() => selectedTopic.get() === topic),
-      (s) => s.bg(accent(0.18)),
-    )
-    .onClick(() => selectedTopic.set(topic))
     .child(new Label().color(fg(0.95)).weight(600).lineHeight(1.2).text(topic))
     .child(
       new Label()

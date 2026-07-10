@@ -65,13 +65,7 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
 
   // The guest screen (backends/screen.js's centered letterbox wrapper) is
   // absolute-positioned, so this host stays `relative` and clipped.
-  const screenHostBox = new Box()
-    .flex("1 1 auto")
-    .minH(0)
-    .minW(0)
-    .relative()
-    .bg("#000")
-    .clip();
+  const screenHostBox = new Box().flex("1 1 auto").minH(0).minW(0).relative().bg("#000").clip();
   let screenHost: unknown = null;
   screenHostBox.hostEl((el) => {
     screenHost = el;

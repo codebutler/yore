@@ -300,6 +300,16 @@ export type RenameResult =
   | { kind: "error" }
   | { kind: "done"; from: string; to: string };
 
+// Re-parent a path after a rename/move: `current` itself, or any descendant
+// of `from`, follows to the corresponding path under `to`; anything else is
+// returned unchanged. The one recipe the rename/move (and delete, with
+// to=null semantics inlined) handlers share.
+export function reparentPath(current: string | null, from: string, to: string): string | null {
+  if (current === from) return to;
+  if (current && current.startsWith(from + "/")) return to + current.slice(from.length);
+  return current;
+}
+
 // Rename a page or folder in place (within its parent). `beforeRename` fires
 // exactly where the classic code called doSave() — after the conflict check
 // passes, before the actual rename — so a caller can flush pending editor

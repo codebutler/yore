@@ -210,7 +210,8 @@ view.ts are the counter-examples being unwound.)
   replaces `.cls('cb-panel')` reaches), `StatTile` (label-above-value cell),
   `Dot` (round status/LED indicator — `.fill()`/`.bindColor()`/`.ring()`/
   `.glow()`), `IconButton` (icon-only toolbar affordance, no cb-toolbar
-  dependency), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,
+  dependency), `LabeledToolButton` (its vertical icon-over-label counterpart
+  — archiver's Open/Extract/View/Up strip + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,
   lazy-loaded), `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`monoFont()` token helpers (no raw status rgb()/hex);
   the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and

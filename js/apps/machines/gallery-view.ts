@@ -17,6 +17,7 @@ import {
   signal,
   computed,
   accent,
+  bgWindow,
   fg,
   bgButton,
   each,
@@ -86,7 +87,8 @@ export function buildGalleryView(chrome: WindowChrome, opts: GalleryViewOpts): G
       .cursor("pointer")
       .align("center")
       .hover((s) => s.bg(accent(0.14)).border(accent(0.5)))
-      .selected(isSelected, (s) => s.bg(accent(0.85)).border(accent(1)).color("#fff"))
+      .selectedSolid(isSelected)
+      .selected(isSelected, (s) => s.border(accent(1)))
       .onClick(() => selected.set(entry));
     tile.on("dblclick", () => {
       selected.set(entry);
@@ -107,7 +109,7 @@ export function buildGalleryView(chrome: WindowChrome, opts: GalleryViewOpts): G
       .lineHeight("18px");
     desc.bindStyle(
       "color",
-      computed(() => (isSelected.get() ? "#fff" : "")),
+      computed(() => (isSelected.get() ? bgWindow() : "")),
     );
     desc.bindStyle(
       "opacity",

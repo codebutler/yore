@@ -1,9 +1,8 @@
 // Groove view (sdk/gui toolkit, DOM-free) — drum-machine step sequencer.
-// 8 voices × 16 sixteenth-notes, scheduled via the standard Chris-Wilson
-// lookahead pattern so timing stays sample-accurate even when the main
-// thread stutters: a setInterval runs every 25ms, looks 100ms ahead, and
-// queues any step boundaries that fall inside that window at exact
-// audioCtx.currentTime values.
+// 8 voices × 16 sixteenth-notes. UI-only per .claude/rules/gui-apps.md: the
+// real-time transport (the Chris-Wilson lookahead scheduler + rAF playhead)
+// lives in sequencer.ts; the view wires widgets to its signals and dispatches
+// actions into it.
 
 import {
   Window,
@@ -28,10 +27,9 @@ import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.js";
 import { isMobile } from "../../mobile.js";
 import { VOICES } from "./drums.js";
+import { createSequencer } from "./sequencer.ts";
 import { STEP_COUNT, clampBpm, loadState, saveState as persistState } from "./store.ts";
 
-const LOOKAHEAD_MS = 25; // scheduler tick interval
-const SCHEDULE_AHEAD_S = 0.1; // how far ahead we queue (100ms)
 const CELL = 28; // --groove-cell
 const LABEL_W = 64; // --groove-label-w
 const chrome40 = accent(0.4); // --groove-chrome
@@ -46,8 +44,17 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
   // Cell on/off state — one signal per cell so a toggle repaints one cell.
   const pattern: Signal<boolean>[][] = saved.pattern.map((row) => row.map((on) => signal(on)));
   let bpm = saved.bpm;
-  const playing = signal(false);
-  const currentStep = signal(-1); // audible playhead column (-1 = stopped)
+  // Transport engine (sequencer.ts) — the view reads its playing/playhead
+  // signals and injects the audio seams it schedules through.
+  const seq = createSequencer({
+    pattern,
+    voices: VOICES,
+    getBpm: () => bpm,
+    ensureAudio,
+    getAudioCtx,
+    getMasterGain,
+  });
+  const { playing, playhead: currentStep } = seq;
   const readout = computed(() =>
     playing.get() && currentStep.get() >= 0 ? `${currentStep.get() + 1}/16` : "1/16",
   );
@@ -59,79 +66,9 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
     });
   }
 
-  // ── Transport / scheduler ──────────────────────────────────────────
-  let nextNoteTime = 0;
-  let schedStep = 0;
-  let schedTimer: ReturnType<typeof setInterval> | null = null;
-  let uiTimer: number | null = null;
-
-  function secondsPerStep(): number {
-    // 16th-notes: a quarter note is 60/BPM seconds; sixteenth = /4.
-    return 60 / Math.max(1, bpm) / 4;
-  }
-
-  function scheduleStep(step: number, when: number): void {
-    const dest = getMasterGain();
-    const ctx = getAudioCtx();
-    for (let v = 0; v < VOICES.length; v++) {
-      if (pattern[v][step].get()) VOICES[v].play(ctx, dest, when, 1);
-    }
-  }
-
-  function scheduler(): void {
-    const ctx = getAudioCtx();
-    if (!ctx) return;
-    const horizon = ctx.currentTime + SCHEDULE_AHEAD_S;
-    while (nextNoteTime < horizon) {
-      scheduleStep(schedStep, nextNoteTime);
-      nextNoteTime += secondsPerStep();
-      schedStep = (schedStep + 1) % STEP_COUNT;
-    }
-  }
-
-  // The scheduler runs ahead of audible time. To paint the playhead in sync
-  // with what the listener actually hears, derive the displayed step from
-  // audioCtx.currentTime each animation frame.
-  function startPlayheadLoop(): void {
-    const startTime = nextNoteTime - secondsPerStep(); // step 0's audible moment
-    const loop = () => {
-      if (!playing.get()) return;
-      const ctx = getAudioCtx();
-      const elapsed = ctx.currentTime - startTime;
-      const stepIdx = Math.max(0, Math.floor(elapsed / secondsPerStep())) % STEP_COUNT;
-      currentStep.set(stepIdx);
-      uiTimer = requestAnimationFrame(loop);
-    };
-    uiTimer = requestAnimationFrame(loop);
-  }
-
-  function start(): void {
-    ensureAudio();
-    const ctx = getAudioCtx();
-    if (ctx.state === "suspended") ctx.resume();
-    playing.set(true);
-    schedStep = 0;
-    nextNoteTime = ctx.currentTime + 0.05;
-    schedTimer = setInterval(scheduler, LOOKAHEAD_MS);
-    startPlayheadLoop();
-  }
-
-  function stop(): void {
-    playing.set(false);
-    if (schedTimer) {
-      clearInterval(schedTimer);
-      schedTimer = null;
-    }
-    if (uiTimer != null) {
-      cancelAnimationFrame(uiTimer);
-      uiTimer = null;
-    }
-    currentStep.set(-1);
-  }
-
   function togglePlay(): void {
-    if (playing.get()) stop();
-    else start();
+    if (playing.get()) seq.stop();
+    else seq.start();
   }
 
   function clearPattern(): void {
@@ -143,12 +80,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
     const on = !pattern[v][s].get();
     pattern[v][s].set(on);
     saveState();
-    // Audition the voice when turning it on — instant feedback while the
-    // transport isn't running, otherwise rely on the next step trigger.
-    if (on && !playing.get()) {
-      ensureAudio();
-      VOICES[v].play(getAudioCtx(), getMasterGain(), getAudioCtx().currentTime, 1);
-    }
+    seq.toggleStepAudition(v, on);
   }
 
   cx.action("toggle-play", togglePlay);
@@ -160,7 +92,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
   // Removed at dispose (mirrors flick's onPagehide) — otherwise a quit +
   // relaunch stacks a new listener on every mount, each stale one calling
   // into a torn-down view's closure.
-  const onPagehide = () => stop();
+  const onPagehide = () => seq.stop();
   globalThis.addEventListener("pagehide", onPagehide);
 
   // ── Toolbar ─────────────────────────────────────────────────────────
@@ -311,7 +243,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
 
   return {
     root,
-    stopTransport: stop,
+    stopTransport: () => seq.stop(),
     cleanup: () => globalThis.removeEventListener("pagehide", onPagehide),
   };
 }

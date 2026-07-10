@@ -75,6 +75,7 @@ import {
   createPage,
   createFolder,
   renamePath,
+  reparentPath,
   duplicatePath,
   deletePath,
   movePath,
@@ -312,7 +313,8 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       .mB(8)
       .child(new Span().flex("0 0 70px").color(fg(0.7)).text(name))
       .child(control);
-  const code = (t: string) => new InlineCode().bg(accent(0.1)).padX(3).padY(0).rounded(2).text(t);
+  // padX 3→4: the chip() widget default (logged normalization, #420).
+  const code = (t: string) => new InlineCode(t).chip();
   const reqHint = new Para()
     .color(fg(0.6))
     .size(12)
@@ -700,10 +702,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       return;
     }
     // Keep the open page / expansion pointed at the new path.
-    if (currentPath === path) currentPath = result.to;
-    else if (currentPath && currentPath.startsWith(path + "/")) {
-      currentPath = result.to + currentPath.slice(path.length);
-    }
+    currentPath = reparentPath(currentPath, path, result.to);
     if (expanded.delete(path)) expanded.add(result.to);
     await renderPageList();
     if (currentPath) {
@@ -758,10 +757,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       await alertDialog(`"${result.to.split("/").pop()}" already exists there.`);
       return;
     }
-    if (currentPath === sourceId) currentPath = result.to;
-    else if (currentPath && currentPath.startsWith(sourceId + "/")) {
-      currentPath = result.to + currentPath.slice(sourceId.length);
-    }
+    currentPath = reparentPath(currentPath, sourceId, result.to);
     if (expanded.delete(sourceId)) expanded.add(result.to);
     if (targetId) expanded.add(targetId);
     await renderPageList();

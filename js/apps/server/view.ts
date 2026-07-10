@@ -47,6 +47,7 @@ import {
   danger,
   monoFont,
   type ReadSignal,
+  treeBranchIds,
   type TreeNode,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -184,8 +185,7 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
 
   // ── Shared bits ─────────────────────────────────────────────────────
 
-  const codeChip = (text: string) =>
-    new InlineCode().bg(accent(0.1)).padY(0).padX(4).rounded(2).text(text);
+  const codeChip = (text: string) => new InlineCode(text).chip();
 
   function banner(parts: (string | Widget)[], warn = false): Widget {
     const p = new Notice(warn ? "error" : "info")
@@ -428,16 +428,6 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
   }
 
   // ── Files panel ─────────────────────────────────────────────────────
-  function collectAllFolderIds(nodes: TreeNode[]): string[] {
-    const out: string[] = [];
-    for (const n of nodes) {
-      if (n.children) {
-        out.push(n.id);
-        out.push(...collectAllFolderIds(n.children));
-      }
-    }
-    return out;
-  }
 
   function filesPanel(): Widget {
     return panel(
@@ -457,7 +447,7 @@ function serverView(cx: ViewCx): { root: Window; cleanup(): void } {
           bindWidget(() => {
             const nodes = fileNodes.get();
             if (!nodes) return emptyNote("Nothing published yet.");
-            return new Tree().wFull().nodes(nodes).expanded(collectAllFolderIds(nodes));
+            return new Tree().wFull().nodes(nodes).expanded(treeBranchIds(nodes));
           }),
         ),
     );

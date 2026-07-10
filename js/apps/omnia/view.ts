@@ -27,6 +27,7 @@ import {
   ToolButton,
   GhostButton,
   ListRow,
+  Segmented,
   Sidebar,
   SplitView,
   type SidebarGroup,
@@ -34,7 +35,6 @@ import {
   computed,
   bindWidget,
   virtualList,
-  accent,
   fg,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -174,62 +174,23 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
 
   // ── List column: scope toggle, A–Z strip, virtual list ──────────────
 
-  // Titles ↔ Full text scope toggle (issue #287) — shown only for the
-  // Encyclopedia section.
-  // The VISIBLE scope selection updates only where the classic called
-  // updateScope (renderList) — switching sections resets `searchMode`
-  // immediately but the buttons keep their old face until the next render.
-  const scopeSel = signal<"titles" | "fulltext">("titles");
-  const scopeBtn = (label: string, key: "titles" | "fulltext", last: boolean) => {
-    // GhostButton (minW reset to 0) — every property the classic bare
-    // <button> painted with is set explicitly below, overriding the
-    // component's own defaults; base.css's element-selector `button{}`
-    // rule (font-family/letter-spacing) still applies underneath.
-    const b = new GhostButton(label)
-      .grow()
-      .padY(2)
-      .padX(0)
-      .size(13)
-      .lineHeight(1.2)
-      .border(fg(0.2))
-      .bg("transparent")
-      .color(fg(0.7))
-      .cursor("pointer")
-      .rounded(last ? "0 3px 3px 0" : "3px 0 0 3px")
-      .hover((s) => s.bg(fg(0.1)))
-      .selected(
-        computed(() => scopeSel.get() === key),
-        (s) => s.bg(accent(0.85)).color("rgb(var(--bg-window))"),
-      )
-      // Border-color tracks selection separately from the shorthand so the
-      // last button's removed left border survives the selected state (the
-      // classic .is-selected rule set border-color only).
-      .bindStyle(
-        "border-color",
-        computed(() => (scopeSel.get() === key ? accent(0.85) : fg(0.2))),
-      )
-      .onClick(() => {
-        if (searchMode.get() === key) return;
-        searchMode.set(key);
-        void renderList();
-      });
-    if (last) b.borderLeft("transparent", 0);
-    return b;
-  };
-  // ALWAYS visible — bug-compatible with the classic: its updateScope toggled
-  // the `hidden` attribute, but `.omnia-scope { display: flex }` (an author
-  // rule) beats the UA [hidden] rule, so the toggle in fact never hid. On
-  // Home the collapsed 0-width middle column hides it anyway.
-  const scopeRow = new Box()
-    .flexRow()
-    .items("stretch") // classic row had no align-items → buttons stretch
+  // Titles ↔ Full text scope toggle (issue #287) — the Segmented widget's
+  // pill variant, bound straight to `searchMode` (the buttons now reflect a
+  // programmatic mode reset immediately — the classic delayed the face until
+  // the next render, a quirk not worth keeping). Always visible; on Home the
+  // collapsed 0-width middle column hides it anyway.
+  const scopeRow = new Segmented(
+    [
+      { value: "titles" as const, label: "Titles" },
+      { value: "fulltext" as const, label: "Full text" },
+    ],
+    searchMode,
+    { variant: "pill", onChange: () => void renderList() },
+  )
     .flexNone()
-    .gap(1)
     .padX(4)
     .padT(4)
-    .padB(0)
-    .child(scopeBtn("Titles", "titles", false))
-    .child(scopeBtn("Full text", "fulltext", true));
+    .padB(0);
 
   // The A–Z (+ '#') jump strip. Browsing a letter shows ALL of its entries
   // (the list is virtualized, so size is a non-issue).
@@ -259,10 +220,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
         .color(fg(0.7))
         .cursor("pointer")
         .hover((s) => s.bg(fg(0.1)))
-        .selected(
-          computed(() => selectedLetter.get() === L),
-          (s) => s.bg(accent(0.85)).color("rgb(var(--bg-window))"),
-        )
+        .selectedSolid(computed(() => selectedLetter.get() === L))
         .onClick(() => {
           setQuery("");
           activeLetter.set(L);
@@ -388,7 +346,6 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
 
   async function renderList(): Promise<void> {
     const q = query.get().trim();
-    scopeSel.set(searchMode.get());
     selectedLetter.set(q ? null : activeLetter.get());
     const fullText = !!q && sectionSupportsFullText(active) && searchMode.get() === "fulltext";
     const token = ++listToken;
@@ -402,7 +359,6 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
         // This disc predates the full-text index — fall back to titles and
         // tell the user why.
         searchMode.set("titles");
-        scopeSel.set("titles");
         results = active.search(q);
         hintShown.set(results.length === 0);
         hintText.set(FULL_TEXT_UNAVAILABLE_HINT);

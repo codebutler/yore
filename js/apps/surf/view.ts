@@ -58,6 +58,7 @@ import { escapeHtml, wrapPageDoc } from "../../markdown.js";
 import { getServers, onServersChanged, onReady } from "../../net-web/index.js";
 import { networkState } from "../../network/index.js";
 import {
+  buildGetFormUrl,
   fileUrlToVfs,
   isSurf,
   isHttp,
@@ -469,21 +470,10 @@ function surfView(cx: ViewCx): {
       onLink: onLinkClick,
       onPost: (fields: Record<string, string>) => void submitPost(fields),
       onGet: (fields: Record<string, string>) => {
-        // GET form: re-load the current page with the fields as the query
-        // string (a safe, bookmarkable read — script sees them via
-        // Req.query("…")).
         const current = history.current();
         if (!current || !current.url) return;
-        let u: URL;
-        try {
-          u = new URL(current.url);
-        } catch {
-          return;
-        }
-        const params = new URLSearchParams();
-        for (const [k, v] of Object.entries(fields)) params.set(k, v);
-        u.search = params.toString();
-        void navigate(u.href);
+        const href = buildGetFormUrl(current.url, fields);
+        if (href) void navigate(href);
       },
     });
   });

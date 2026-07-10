@@ -40,7 +40,14 @@ import {
   type NetLogEvent,
   type NetBreakdownRow,
 } from "./store.ts";
-import { monToolbar, monToggleIconBtn, monIconBtn, monFilterInput, detailPanel } from "./chrome.ts";
+import {
+  monSelectableRow,
+  monToolbar,
+  monToggleIconBtn,
+  monIconBtn,
+  monFilterInput,
+  detailPanel,
+} from "./chrome.ts";
 import { networkStatus, onNetworkChange } from "./sys-driver.ts";
 
 const NET_LOG_CAP = 500;
@@ -343,23 +350,17 @@ function buildNetLogRow(evt: NetLogEvent, selectedId: Signal<number | null>): Wi
         ? "to " + shortPeer(evt.target)
         : "(broadcast)"
       : "from " + shortPeer(evt.peerId);
-  return new Box()
+  return monSelectableRow(
+    computed(() => evt.id != null && selectedId.get() === evt.id),
+    () => {
+      if (evt.id != null) selectedId.set(evt.id);
+    },
+  )
     .gridCols("subgrid")
     .colSpan(6)
     .padY(2)
-    .padX(8)
-    .cursor("pointer")
-    .borderBottom(accent(0.12), 1, "dotted")
     .items("baseline")
     .whiteSpace("nowrap")
-    .hover((s) => s.bg(accent(0.08)))
-    .selected(
-      computed(() => evt.id != null && selectedId.get() === evt.id),
-      (s) => s.bg(accent(0.18)),
-    )
-    .onClick(() => {
-      if (evt.id != null) selectedId.set(evt.id);
-    })
     .child(new Label().color(fg(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
     .child(
       new Label()

@@ -373,6 +373,22 @@ export async function submitSurfPost(
 
 // ── Message screen HTML templates ───────────────────────────────────────
 
+// GET-form navigation: rebuild the current page URL with the submitted
+// fields as its query string (a safe, bookmarkable read — script sees them
+// via Req.query(...)). Returns null when the base URL doesn't parse.
+export function buildGetFormUrl(currentUrl: string, fields: Record<string, string>): string | null {
+  let u: URL;
+  try {
+    u = new URL(currentUrl);
+  } catch {
+    return null;
+  }
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(fields)) params.set(k, v);
+  u.search = params.toString();
+  return u.href;
+}
+
 export function blankDoc(): string {
   return messageDoc(
     "The in-world web",

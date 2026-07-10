@@ -34,7 +34,7 @@ import {
 // mount time (see #mount), so apps that never use an editor pay nothing.
 import type { createCodeEditor } from "../../js/code-editor.js";
 
-export { signal, computed, effect } from "./reactive.ts";
+export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
 
 type Dispose = () => void;
@@ -861,6 +861,13 @@ export class Widget {
     );
     return this;
   }
+  /** The strong "solid accent, inverted text" selection treatment —
+   *  accent(0.85) fill with window-bg text. The classic list-highlight look
+   *  shared by machines' VM rows, the OS-gallery tiles, and omnia's scope
+   *  pills + A-Z strip (vs ListRow's subtle accent(0.2) wash). */
+  selectedSolid(src: ReadSignal<boolean>): this {
+    return this.selected(src, (s) => s.bg(accent(0.85)).color(bgWindow()));
+  }
   /** Style applied while any descendant (or the widget itself) has focus —
    *  CSS :focus-within. The composite-field pattern: a bordered container
    *  showing the focus ring for the bare inputs inside it. */
@@ -1017,13 +1024,16 @@ export class Bold extends Widget {
     if (text !== undefined) this.text(text);
   }
 }
-/** Inline code — the `<code>`. (Unification #420: the "chip" default — tinted
- *  bg + tight pad + small radius that server/weave hand-roll — lands in Wave 2
- *  as a verified pixel diff, not here, to keep this additive commit zero-diff.) */
+/** Inline code — the `<code>`. */
 export class InlineCode extends Widget {
   constructor(text?: string) {
     super("code");
     if (text !== undefined) this.text(text);
+  }
+  /** The "chip" face — tinted bg + tight pad + small radius (server's
+   *  codeChip / weave's code hint chips, unification #420). */
+  chip(): this {
+    return this.bg(accent(0.1)).padY(0).padX(4).rounded(2);
   }
 }
 /** A preformatted block — the `<pre>`. */
@@ -1252,13 +1262,93 @@ export class GhostButton extends Button {
   }
 }
 
+/** A vertical icon-over-label toolbar action — the labeled counterpart of
+ *  IconButton (archiver's Open/Extract/View/Up strip, machines' manager
+ *  toolbar; unification #420 promotion). Ghost face: chromeless at rest,
+ *  hairline-bordered wash on hover, accent wash while pressed. The tooltip
+ *  defaults to the label — call .tooltip() after construction to override. */
+export class LabeledToolButton extends GhostButton {
+  constructor(icon: string, label: string) {
+    super();
+    this.flexCol()
+      .items("center")
+      .justify("center")
+      .gap(3)
+      .minW(56)
+      .padX(8)
+      .padY(5)
+      .rounded(4)
+      .color(fg(0.9))
+      .cursor("pointer")
+      .hover((b) => b.border(fg(0.2)).bg(fg(0.06)))
+      .active((b) => b.bg(accent(0.18)).border(accent(0.4)))
+      .tooltip(label)
+      .attr("aria-label", label)
+      .child(new Icon(icon).w(22).h(22))
+      .child(new Label().text(label).size(12));
+  }
+}
+
 // A segmented control (filter tabs): one strip of flat buttons, exactly one
 // selected, driven by a Signal — the OS-standard look (centered, hairline
 // bottom border, selected segment washed in accent). Clicking a segment sets
 // the signal; the selected style tracks it reactively.
+export interface SegmentedOpts<T> {
+  /** "tabs" (default): the borderless underline-tab strip. "pill": a joined
+   *  bordered pill group — rounded outer corners, 1px gaps, solid-accent
+   *  selected segment (omnia's Titles/Full-text scope toggle). */
+  variant?: "tabs" | "pill";
+  /** Fires after the signal updates when the USER picks a segment (not on
+   *  programmatic .set) — omnia re-renders its list here. */
+  onChange?: (value: T) => void;
+}
 export class Segmented<T> extends Box {
-  constructor(options: ReadonlyArray<{ value: T; label: string }>, current: Signal<T>) {
+  constructor(
+    options: ReadonlyArray<{ value: T; label: string }>,
+    current: Signal<T>,
+    opts: SegmentedOpts<T> = {},
+  ) {
     super();
+    const pick = (value: T) => {
+      if (current.get() === value) return;
+      current.set(value);
+      opts.onChange?.(value);
+    };
+    if (opts.variant === "pill") {
+      this.flexRow()
+        .items("stretch")
+        .gap(1)
+        .children(
+          options.map(({ value, label }, i) => {
+            const first = i === 0;
+            const last = i === options.length - 1;
+            const b = new GhostButton(label)
+              .grow()
+              .padY(2)
+              .padX(0)
+              .size(13)
+              .lineHeight(1.2)
+              .border(fg(0.2))
+              .bg("transparent")
+              .color(fg(0.7))
+              .cursor("pointer")
+              .rounded(first ? "3px 0 0 3px" : last ? "0 3px 3px 0" : 0)
+              .hover((s) => s.bg(fg(0.1)))
+              .selectedSolid(computed(() => current.get() === value))
+              // Border-color tracks selection separately from the shorthand
+              // so the non-first segments' removed left border survives the
+              // selected state.
+              .bindStyle(
+                "border-color",
+                computed(() => (current.get() === value ? accent(0.85) : fg(0.2))),
+              )
+              .onClick(() => pick(value));
+            if (!first) b.borderLeft("transparent", 0);
+            return b;
+          }),
+        );
+      return;
+    }
     this.flexRow()
       .justify("center")
       .borderBottom(accent(0.25))
@@ -1275,7 +1365,7 @@ export class Segmented<T> extends Box {
               computed(() => current.get() === value),
               (b) => b.bg(accent(0.45)),
             )
-            .onClick(() => current.set(value)),
+            .onClick(() => pick(value)),
         ),
       );
   }
@@ -1455,6 +1545,19 @@ export interface TreeNode {
   count?: number;
   children?: TreeNode[];
 }
+/** Every branch id (nodes with children) in a TreeNode forest, depth-first —
+ *  the "expand all" recipe (server's Files panel). */
+export function treeBranchIds(nodes: TreeNode[]): string[] {
+  const out: string[] = [];
+  for (const n of nodes) {
+    if (n.children) {
+      out.push(n.id);
+      out.push(...treeBranchIds(n.children));
+    }
+  }
+  return out;
+}
+
 export class Tree extends Widget {
   constructor() {
     super("cb-tree");

@@ -3,6 +3,7 @@
 // from store.ts; this file only builds widgets and wires clicks/signals.
 
 import {
+  LabeledToolButton,
   Window,
   Box,
   Label,
@@ -21,7 +22,6 @@ import {
   each,
   effect,
   computed,
-  accent,
   fg,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -32,26 +32,8 @@ export interface ArchiverViewHandle {
   root: Window;
 }
 
-function toolButton(icon: string, label: string, onClick: () => void): GhostButton {
-  return new GhostButton()
-    .flexCol()
-    .items("center")
-    .justify("center")
-    .gap(3)
-    .minW(56)
-    .padX(8)
-    .padY(5)
-    .rounded(4)
-    .border("transparent")
-    .color(fg(0.9))
-    .cursor("pointer")
-    .hover((b) => b.border(fg(0.2)).bg(fg(0.06)))
-    .active((b) => b.bg(accent(0.18)).border(accent(0.4)))
-    .tooltip(label)
-    .attr("aria-label", label)
-    .child(new Icon(icon).w(22).h(22))
-    .child(new Label().text(label).size(12))
-    .onClick(onClick);
+function toolButton(icon: string, label: string, onClick: () => void): LabeledToolButton {
+  return new LabeledToolButton(icon, label).onClick(onClick);
 }
 
 function crumbButton(label: string, icon: string | null, onClick: () => void): GhostButton {

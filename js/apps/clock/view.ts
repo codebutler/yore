@@ -26,6 +26,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { buildMonthGrid } from "./month-grid.ts";
 import { now } from "../../time.js";
 import { isMobile } from "../../mobile.js";
 
@@ -267,39 +268,24 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
   };
 
   // The grid recomputes wholesale on month nav / day change — rebuild-all via
-  // bindWidget is deliberate (tiny list, no retained per-cell state).
+  // bindWidget is deliberate (tiny list, no retained per-cell state). The
+  // month math lives in month-grid.ts (pure, headless).
   const calGrid = bindWidget(() => {
-    const year = viewYear.get();
-    const month = viewMonth.get();
-    const stamp = todayStamp.get();
     const grid = new Grid().cols(7).gap(1).size(13);
     for (const d of DOW) {
       const el = cell(d).color(accent(0.8)).letterSpacing(0.05);
       el.size(mobile ? 14 : 11);
       grid.child(el);
     }
-    const firstDow = new Date(year, month, 1).getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const daysInPrev = new Date(year, month, 0).getDate();
-    // Leading days from the previous month.
-    for (let i = firstDow - 1; i >= 0; i--) {
-      grid.child(cell(String(daysInPrev - i)).color(fg(0.3)));
-    }
-    // Current month.
-    for (let d = 1; d <= daysInMonth; d++) {
-      const el = cell(String(d));
-      if (stamp === year * 10000 + month * 100 + d) {
+    for (const c of buildMonthGrid(viewYear.get(), viewMonth.get(), todayStamp.get())) {
+      const el = cell(c.label);
+      if (c.adjacent) el.color(fg(0.3));
+      if (c.today) {
         el.bg(accent(0.25))
           .color(accent(1))
           .outline(`1px dashed ${accent(0.6)}`);
       }
       grid.child(el);
-    }
-    // Trailing days from the next month to round out the last week.
-    const totalCells = firstDow + daysInMonth;
-    const trailing = (7 - (totalCells % 7)) % 7;
-    for (let d = 1; d <= trailing; d++) {
-      grid.child(cell(String(d)).color(fg(0.3)));
     }
     return grid;
   });

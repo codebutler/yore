@@ -7,6 +7,7 @@
 // calling this, exactly like buildFilerView's onTreeSelect/onTreeToggle).
 
 import {
+  LabeledToolButton,
   Window,
   Box,
   Span,
@@ -20,7 +21,6 @@ import {
   Panel,
   signal,
   computed,
-  accent,
   fg,
   success,
   bgWindow,
@@ -81,6 +81,9 @@ export interface MachinesViewOpts {
 // defaults already give font/bg/color/border/rounded/cursor; only the
 // structural + hover/press + spacing properties that the classic `.tb-btn`
 // class actually overrode need restating here.
+// LabeledToolButton is the shared vertical icon-over-label face (archiver's
+// strip is the co-owner) — the old hand-roll's bordered Button base / 20px
+// icon / 0.82em label normalized onto the widget defaults (#420).
 function toolbarBtn(opts: {
   icon: string;
   label: string;
@@ -88,22 +91,9 @@ function toolbarBtn(opts: {
   onClick: () => void;
   disabled?: ReadSignal<boolean>;
 }): Button {
-  const b = new Button()
-    .flexCol()
-    .items("center")
-    .justify("center")
-    .gap(2)
-    .padX(6)
-    .padY(4)
-    .lineHeight(1)
-    .minW(52)
-    .letterSpacing(0.04)
-    .flex("0 0 auto")
-    .hover((s) => s.bg(accent(0.12)))
-    .active((s) => s.bg(accent(0.2)))
+  const b = new LabeledToolButton(opts.icon, opts.label)
+    .flexNone()
     .tooltip(opts.tip)
-    .child(new Icon(opts.icon).w(20).h(20))
-    .child(new Span(opts.label).size("0.82em"))
     .onClick(opts.onClick);
   if (opts.disabled) b.bindDisabled(opts.disabled);
   return b;
@@ -192,7 +182,7 @@ export function buildMachinesView(
           if (!isRunning.get()) return "";
           // Selected keeps its own light-on-accent tint (part of the solid
           // selection treatment); unselected uses the success token.
-          return isSelected.get() ? "#cffccf" : success();
+          return isSelected.get() ? bgWindow() : success();
         }),
       );
     return new Box()
@@ -205,7 +195,7 @@ export function buildMachinesView(
       .cursor("pointer")
       .borderBottom(fg(0.06), 1)
       .hover((s) => s.bg(fg(0.05)))
-      .selected(isSelected, (s) => s.bg(accent(0.85)).color("#fff"))
+      .selectedSolid(isSelected)
       .child(new Icon(bareIcon(vm.icon)).gridRow("1 / 3").w(24).h(24))
       .child(new Span(vm.name).weight(700).ellipsis())
       .child(stateRow)

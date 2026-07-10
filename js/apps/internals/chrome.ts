@@ -4,6 +4,8 @@
 // truth for the app's chrome. View-layer helpers only — no data-model code.
 
 import {
+  Box,
+  untrack,
   Button,
   CodeBlock,
   Icon,
@@ -119,10 +121,29 @@ export function monToolbar(): Toolbar {
  *  bound `value` signal keeps the classic normalized contract (trimmed +
  *  lowercased — the store matchers compare against lowercased fields). */
 export function monFilterInput(placeholder: string, value: Signal<string>): SearchField {
-  const raw = signal(value.get());
+  // untrack the seed read: this helper is constructed inside a sub-tab's
+  // bindWidget build, and a TRACKED read of `value` there subscribes the
+  // whole sub-tab to the filter signal — rebuilding it (and dropping the
+  // field's focus) on every keystroke.
+  const raw = signal(untrack(() => value.get()));
   const field = new SearchField(raw, { placeholder }).grow().minW(80).attr("spellcheck", "false");
   field.own(effect(() => value.set(raw.get().trim().toLowerCase())));
   return field;
+}
+
+/** The selectable log/property grid row shared by the Bus + Network views:
+ *  pointer cursor + dotted hairline + hover wash + accent selection —
+ *  ListRow's interaction recipe, but ListRow (a flexRow) can't participate
+ *  in the shared grid column tracks these tables need, so the recipe lives
+ *  once here and callers add their own gridCols/cells. */
+export function monSelectableRow(on: ReadSignal<boolean>, pick: () => void): Box {
+  return new Box()
+    .padX(8)
+    .cursor("pointer")
+    .borderBottom(accent(0.12), 1, "dotted")
+    .hover((s) => s.bg(accent(0.08)))
+    .selected(on, (s) => s.bg(accent(0.18)))
+    .onClick(pick);
 }
 
 /** .mon-bus-detail-panel / .mon-net-detail-panel — the payload <pre>:

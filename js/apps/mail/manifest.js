@@ -8,7 +8,7 @@ export const manifest = {
   keywords: ["email", "mail", "inbox", "messages", "gmail", "outlook"],
   opens: ["mail"],
   help: "js/apps/mail/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7.
   verbs: {

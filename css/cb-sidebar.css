@@ -17,7 +17,9 @@
   overflow-y: auto;
   padding: 6px 0;
   background: rgb(var(--c-accent) / 0.03);
-  border-right: 1px solid rgb(var(--c-accent) / 0.3);
+  /* No own border: a rail is ALWAYS the fixed pane of a resizable SplitView,
+     whose divider is the separator. A border here would stack against that
+     divider into a doubled 2px line (every Sidebar app had this). */
   user-select: none;
   flex: 0 0 auto;
   min-width: 0;

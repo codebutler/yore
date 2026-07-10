@@ -101,6 +101,15 @@ function bsod({ name, message, stack, source }) {
 }
 
 window.addEventListener("error", (e) => {
+  // "ResizeObserver loop completed with undelivered notifications" is a benign
+  // browser notice (not an error — `e.error` is null), fired when a RO callback
+  // resizes its own observed element so not all notifications land in one frame;
+  // the browser silently defers the rest to the next frame and recovers. It is
+  // NOT a fault, so it must never trigger the screen of death — CodeMirror
+  // measuring itself inside a freshly-sized SplitView pane (Text/Weave) trips it.
+  if (!e.error && typeof e.message === "string" && e.message.includes("ResizeObserver loop")) {
+    return;
+  }
   try {
     bsod(
       format(

@@ -63,7 +63,7 @@ export const manifest = {
       defaultRecord: { type: "txt", creator: "text", body: "" },
     },
   ],
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. Editing verbs
   // (insertText / content / save) act on the frontmost open text window.

@@ -31,6 +31,7 @@ import "./components/cb-tabs.js";
 import "./components/cb-toolbar.js";
 import "./components/cb-tree.js";
 import "./components/cb-table.js";
+import "./components/cb-share-status.js";
 
 // Route the toolkit's `Widget.tooltip(text)` through pc's tooltip manager once,
 // and its `Glyph` widget through the icon painter.

@@ -147,7 +147,6 @@ function cardsView(cx: ViewCx): {
     }
   });
   const toolbar = new Toolbar()
-    .cls("cards-toolbar")
     .gap(6)
     .p(6)
     .child(

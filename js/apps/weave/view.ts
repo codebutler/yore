@@ -454,7 +454,6 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   const publishingSig = signal(false);
   // Standard toolbar button (ToolButton = the shared .cb-toolbar-btn face).
   const publishBtn = new ToolButton()
-    .cls("weave-publish")
     .tooltip("Publish to the live site")
     .bindAttr(
       "disabled",

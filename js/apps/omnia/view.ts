@@ -138,15 +138,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     .onClick(() => void go(1));
   const homeBtn = navBtn("home", "Home (Alt+Home)").onClick(() => goHome());
 
-  const toolbar = new Box()
-    .flexRow()
-    .gap(8)
-    .padY(6)
-    .padX(8)
-    .borderBottom(fg(0.15))
-    .flexNone()
-    .child(new Toolbar().flexNone().child(backBtn).child(fwdBtn).child(homeBtn))
-    .child(searchInput);
+  const toolbar = new Toolbar().child(backBtn).child(fwdBtn).child(homeBtn).child(searchInput);
 
   // ── Sidebar ─────────────────────────────────────────────────────────
   // Mobile keeps the 3-pane grid (`.omnia-main`) stacked vertically, so its
@@ -302,15 +294,14 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   vlist.child(hint);
 
   const listCol = new Box()
-    .cls("omnia-list")
     .flexCol()
     .minH(0)
     // DELIBERATE divergence from the classic: clip the column so the A–Z
     // strip doesn't bleed over the Home splash when the middle column
     // collapses to 0 width (a long-standing classic-app glitch).
     .clip()
-    // Bound (not static inline) so the classic `.is-home .omnia-list
-    // { border-right: none }` collapse still applies on Home.
+    // Bound (not static) so the border drops on Home, where the list
+    // column collapses to 0 width.
     .bindStyle(
       "border-right",
       computed(() => (modeSig.get() === "home" ? "none" : `1px solid ${fg(0.15)}`)),
@@ -339,25 +330,18 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   });
 
   // Desktop: the rail is a resizable SplitView pane (persisted width); the
-  // list|reader boundary stays a plain CSS grid (`.omnia-rest`) — it isn't a
-  // SplitView, since the list column deliberately collapses to 0 width on
-  // Home (a draggable divider there would fight that collapse). Mobile keeps
-  // the original single 3-column/3-row grid (`.omnia-main`) unchanged — a
-  // SplitView forces `display:flex` inline, which can't be overridden by a
-  // grid-row-stacking override, so mobile never adopts SplitView at all.
-  // `.omnia-list`'s border-right (dropped for both grids on Home) is ALREADY
-  // reactive inline (`listCol`'s own `bindStyle` below), so it needs no grid-
-  // level rule here — an inline style always beats a class-selector one.
+  // list|reader boundary is a grid, NOT a SplitView — the list column
+  // deliberately collapses to 0 width on Home, and a draggable divider would
+  // fight that collapse. Mobile stacks all three panes in one grid column and
+  // never adopts SplitView (it forces `display:flex` inline, which a
+  // row-stacking layout can't override). listCol's border-right is reactive
+  // inline (its `bindStyle` above) and drops on Home for both layouts.
   const isHome = computed(() => modeSig.get() === "home");
   let main: Box;
   if (MOBILE) {
-    // On mobile the 3 panes always stack in a single column regardless of
-    // Home/section — the classic sheet's `.omnia-main`/`.omnia-main.is-home`
-    // desktop-column tracks (170px 240px 1fr / 170px 0 1fr) never actually
-    // painted here: this branch only ever runs on mobile, where the mobile
-    // override (was `:host([mobile]) .omnia-main`) unconditionally wins with
-    // the SAME 1fr columns for both is-home states — so there's nothing left
-    // to toggle.
+    // The 3 panes always stack in a single column regardless of Home/section
+    // (the classic app's mobile layout behaved the same — one 1fr column for
+    // both states), so there's nothing to toggle here.
     main = new Box()
       .grow()
       .minH(0)

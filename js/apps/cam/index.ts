@@ -1,0 +1,68 @@
+// Cam — webcam piped through a selectable retro filter. Single-instance
+// window. DOM-free lifecycle (the no-DOM gate): the view (view.ts) builds the
+// toolkit chrome, the driver (cam-window.ts) owns all the webcam DOM (canvas /
+// video / getUserMedia / render loop / segmenter). The camera stream is
+// acquired on show() (a user gesture, so the browser prompt fires) and released
+// whenever the window hides/quits — keeps the hardware indicator honest.
+
+import { toolkitApp } from "../../gui-app.ts";
+import { openMenu } from "../../menu.js";
+import { FILTERS } from "./filters.js";
+import { buildCamView } from "./view.ts";
+import { createCamDriver, type CamDriver } from "./cam-window.ts";
+
+export function create() {
+  return toolkitApp(
+    {
+      app: "cam",
+      title: "Cam",
+      label: "Cam",
+      minimized: true,
+      noMaximize: true,
+      width: 420,
+      height: 360,
+      minWidth: 420,
+      minHeight: 320,
+    },
+    (chrome) => {
+      let driver: CamDriver;
+
+      function openFilterMenu(bounds: { left: number; bottom: number }): void {
+        const items: any[] = FILTERS.map((f: any, i: number) => ({
+          label: f.label,
+          indicator: "radio",
+          current: i === driver.filterIdx(),
+          action: () => driver.selectFilter(i),
+        }));
+        items.push({ separator: true });
+        items.push({
+          label: "NO BG",
+          indicator: "check",
+          current: driver.noBg(),
+          action: () => driver.toggleNoBg(),
+        });
+        openMenu({ x: bounds.left, y: bounds.bottom, items });
+      }
+
+      const view = buildCamView(chrome, {
+        onFilterClick: openFilterMenu,
+        onSnapshot: () => driver.snapshot(),
+        onDetail: (v) => driver.setDetail(v),
+      });
+      // hostEl runs synchronously — driver is assigned before build returns.
+      view.withHost((el) => {
+        driver = createCamDriver(el, {
+          onStatus: (m) => view.setStatus(m),
+          onFilterLabel: (l) => view.setFilterLabel(l),
+        });
+      });
+
+      return { driver: () => driver };
+    },
+    {
+      onShow: (inst) => inst.driver().start(),
+      onHide: (inst) => inst.driver().stop(),
+      onQuit: (inst) => inst.driver().teardown(),
+    },
+  );
+}

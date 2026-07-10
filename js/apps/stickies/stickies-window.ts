@@ -3,11 +3,10 @@
 // menus, VFS, tray, dialogs) now lives in index.ts, which stays on the
 // no-DOM gate by treating every cb-window handle as an opaque value. What's
 // left here is real DOM: reading/writing a cb-window's inline style
-// (geometry), dual-adopting the chrome stylesheet onto document
-// (borderless note colors need to reach the light-DOM titlebar — see
-// style.css's header comment + CLAUDE.md "App-specific titlebar CHROME"),
-// window-level events (pagehide, viewport width), and the per-window
-// contextmenu/geom-changed/active-class wiring.
+// (geometry + the paper palette custom properties — the system paper-skin
+// chrome in css/cb-window.css reads them, see colors.ts), window-level
+// events (pagehide, viewport width, the dark-scheme flip), and the
+// per-window contextmenu/geom-changed/active-class wiring.
 //
 // Note the no-DOM app gate (tsconfig.nodom.json via check-app-nodom.mjs)
 // still type-checks this file: it's reached transitively from index.ts, so
@@ -21,29 +20,44 @@
 // resolves to real DOM behavior under the root tsconfig.json (which has the
 // "dom" lib) — both configs type-check it clean.
 
-import { importCss } from "../../css-import.js";
 import { getAllInstanceWindows } from "../../app-mount.js";
 import { on as busOn, emit as busEmit } from "../../bus.js";
 import { bringToFront, TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.js";
 import { isMobile } from "../../mobile.js";
 import { TITLEBAR_H, DEFAULT_W, DEFAULT_H } from "./store.ts";
+import { paperPalette, PAPER_LINE } from "./colors.ts";
 
 // Never spell `window`/`document` as bare globals (they don't exist under
 // the no-DOM lib) — reach them off `globalThis` cast to `any` instead.
 const g: any = globalThis;
 
-// Adopted in TWO places — see the long note at the top of style.css. The
-// shadow-root copy is passed to mountToolkitInstanceWindow via `styles`
-// (index.ts imports `styleSheet` for that); this side effect handles the
-// light-DOM half (titlebar chrome: borderless note colors, × button).
-export const styleSheet: Promise<any> = importCss(import.meta.url, "./style.css");
-styleSheet
-  .then((sheet: any) => {
-    if (!g.document.adoptedStyleSheets.includes(sheet)) {
-      g.document.adoptedStyleSheets = [...g.document.adoptedStyleSheets, sheet];
-    }
-  })
-  .catch((e: unknown) => console.error("[stickies] chrome stylesheet adopt failed:", e));
+// The paper look rides the SYSTEM paper skin (css/cb-window.css,
+// `cb-window[skin="paper"]`) — structural chrome only; all color comes from
+// the inline custom properties applied here per window. Inline properties
+// inherit into the shadow root, so view.ts's widgets (var(--sticky-paper)
+// etc.) and the skin's scrollbar rules (var(--paper-thumb)) both see them.
+// The dark flip is a live matchMedia listener (inline styles can't carry a
+// media query) re-applying every open sticky's palette on scheme change.
+const darkMq: any = g.matchMedia ? g.matchMedia("(prefers-color-scheme: dark)") : null;
+darkMq?.addEventListener?.("change", () => {
+  for (const win of liveStickyWindows()) applyPaperProps(win);
+});
+
+function applyPaperProps(win: any): void {
+  const dark = !!darkMq?.matches;
+  const pal = paperPalette(win.dataset.color, dark);
+  win.style.setProperty("--c-accent", pal.accent);
+  win.style.setProperty("--sticky-paper", pal.paper);
+  win.style.setProperty("--sticky-ink", pal.ink);
+  win.style.setProperty("--sticky-line-color", dark ? PAPER_LINE.dark : PAPER_LINE.light);
+  win.style.setProperty("--paper-thumb", pal.thumb);
+}
+
+/** The current-scheme paper fill for a color id — the context menu's
+ *  swatch chips (resolved at menu-open time; menus are transient). */
+export function paperSwatch(colorId: string): string {
+  return paperPalette(colorId, !!darkMq?.matches).paper;
+}
 
 export interface Geom {
   x: number;
@@ -98,6 +112,8 @@ export function placeStickyWindow(win: any, geom: Geom): void {
 export function applyColor(win: any, color: string | undefined): void {
   if (color) win.dataset.color = color;
   else delete win.dataset.color;
+  win.setAttribute("skin", "paper");
+  applyPaperProps(win);
 }
 
 export function isPinned(win: any): boolean {

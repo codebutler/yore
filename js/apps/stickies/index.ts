@@ -53,7 +53,6 @@ import {
   migrateLegacyNotes,
 } from "./store.ts";
 import {
-  styleSheet,
   liveStickyWindows,
   isWinVisible,
   viewportWidth,
@@ -68,6 +67,7 @@ import {
   removeWindow,
   wireStickyWindowEvents,
   bindPageHide,
+  paperSwatch,
   bringWindowToFront,
 } from "./stickies-window.ts";
 
@@ -323,7 +323,7 @@ export function create() {
     const pinned = isPinned(entry.win);
     const items: unknown[] = COLORS.map((c) => ({
       label: c.label,
-      icon: "sticky-swatch sticky-swatch-" + c.id,
+      swatch: paperSwatch(c.id),
       indicator: "radio",
       current: c.id === current,
       action: () => setColor(entry, c.id),
@@ -410,7 +410,6 @@ export function create() {
         width: initialW,
         height: initialH,
         rememberGeom: false,
-        styles: [styleSheet],
         onClose: (closedWin: unknown) => confirmDelete(closedWin),
       },
       (chrome) =>

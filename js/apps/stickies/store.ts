@@ -85,9 +85,10 @@ export interface StickyColor {
   label: string;
 }
 
-// Sticky paper palette. Keys are stable record values; the chrome CSS
-// reads them via `data-color`. "yellow" is the default — applied
-// implicitly when no color is set so existing records keep their look.
+// Sticky color ids. Keys are stable record values; the per-color palette
+// (light + dark) lives as data in colors.ts, applied per window by
+// stickies-window.ts as inline custom properties. "yellow" is the default —
+// applied implicitly when no color is set so existing records keep their look.
 export const COLORS: readonly StickyColor[] = [
   { id: "yellow", label: "Yellow" },
   { id: "pink", label: "Pink" },

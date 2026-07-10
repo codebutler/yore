@@ -15,6 +15,8 @@
 //   openMenu({ x, y, items, className?, onClose? })
 //     items: [{
 //       label, icon?, action?, items?,
+//       swatch?,        // a CSS color rendered as a flat chip in the icon
+//                       // slot (Stickies' paper picker) — instead of icon
 //       current?, disabled?, separator?, header?,
 //       indicator?: 'radio' | 'check',
 //       trailingIcon?,  // px- class rendered right-aligned (before the
@@ -113,6 +115,14 @@ function buildRow(it, ctrl) {
   if (it.icon) {
     const ico = document.createElement("span");
     ico.className = "cb-context-menu-icon px-icon " + it.icon;
+    el.appendChild(ico);
+  } else if (it.swatch) {
+    // Flat color chip in the icon slot (no px-icon mask) — the caller
+    // passes a resolved CSS color, e.g. Stickies' paper palette.
+    const ico = document.createElement("span");
+    ico.className = "cb-context-menu-icon";
+    ico.style.background = it.swatch;
+    ico.style.border = "1px solid rgb(0 0 0 / 0.25)";
     el.appendChild(ico);
   }
   const labelEl = document.createElement("span");

@@ -7,18 +7,18 @@
 // index.ts to drive.
 //
 // Colors: the paper/ink/line custom properties (--sticky-paper,
-// --sticky-ink, --sticky-line-color) are declared on the cb-window HOST
-// by the dual-adopted style.css and inherit through the shadow boundary
-// for free (custom properties cross shadow roots), so these widgets read
-// them with plain `var(...)` — no shadow-adopted body CSS needed anymore
-// (the classic .sticky-body/.sticky-banner/.sticky-area rules are
-// replaced by these inline styles).
+// --sticky-ink, --sticky-line-color) are set INLINE on the cb-window HOST
+// by stickies-window.ts (palette data in colors.ts) and inherit through
+// the shadow boundary for free (custom properties cross shadow roots), so
+// these widgets read them with plain `var(...)` — no app stylesheet at all
+// (the window chrome rides the system paper skin in css/cb-window.css).
 
 import {
   Window,
   Label,
   TextArea,
   computed,
+  fg,
   type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -43,8 +43,11 @@ export function buildStickyBody(chrome: WindowChrome, opts: StickyBodyOpts): Sti
     .flexNone()
     .padX(10)
     .padY(4)
-    .bg("rgb(0 0 0 / 0.08)")
-    .borderBottom("rgb(0 0 0 / 0.2)")
+    // fg-tinted wash, not raw black: the sticky paper flips DARK in dark
+    // mode (--sticky-paper, style.css), so the banner tint must flip with
+    // the theme to stay visible on the dark paper.
+    .bg(fg(0.08))
+    .borderBottom(fg(0.2))
     .color("inherit")
     .size(13)
     .lineHeight(1.2)

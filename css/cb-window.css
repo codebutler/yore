@@ -200,6 +200,128 @@ cb-window[sticky] {
     z-index: var(--z-sticky);
 }
 
+/* ---- Paper-skin windows (skin="paper") ----
+   Borderless "physical object" chrome for note-like windows (Stickies is
+   the first owner). The skin is STRUCTURAL only — every color routes
+   through custom properties the owning app sets INLINE on the cb-window
+   host: `--c-accent` (rgb components, overriding the global token so the
+   frame border/stripes/shadow all pick up the paper's tone) and
+   `--paper-thumb` (the scrollbar thumb). Inline custom properties inherit
+   into the shadow root for free, which is what lets the shadow-adopted
+   copy of this sheet color the scrollbar below. Generic: any app opts in
+   with the attribute + the properties (Stickies' palette lives as data in
+   js/apps/stickies/colors.ts, applied by its window driver). */
+
+/* Quiet chrome: an inactive paper window reads as paper, not chrome —
+   titlebar and resize grabber appear only while active. The owning app
+   offsets the window's top edge on activation (Stickies' applyActiveOffset)
+   so content doesn't shift when the titlebar appears. */
+cb-window[skin="paper"]:not(.active) cb-titlebar {
+    display: none;
+}
+cb-window[skin="paper"]:not(.active) cb-resize {
+    opacity: 0;
+    pointer-events: none;
+}
+cb-window[skin="paper"].active cb-resize {
+    opacity: 1;
+}
+
+/* Compact titlebar — same 14px/11px form the group-cluster subordinates
+   wear; paper windows don't minimize/maximize/collapse. */
+cb-window[skin="paper"] cb-titlebar {
+    height: 14px;
+    font-size: 11px;
+    padding: 0 4px;
+    justify-content: flex-start;
+}
+cb-window[skin="paper"] cb-collapse {
+    display: none;
+}
+cb-window[skin="paper"] cb-close {
+    width: 8px;
+    height: 8px;
+    border-color: rgb(var(--c-accent) / 0.75);
+    background: color-mix(in srgb, rgb(var(--c-accent)) 18%, white);
+}
+cb-window[skin="paper"] cb-close::before,
+cb-window[skin="paper"] cb-close::after {
+    background: rgb(var(--c-accent));
+}
+
+/* Active titlebar: punch the stripe pattern up from the system 0.25 to 0.5
+   so the accent reads as a clearly colored header strip. */
+cb-window[skin="paper"].active cb-titlebar {
+    background: repeating-linear-gradient(
+        0deg,
+        transparent 0px, transparent 1px,
+        rgb(var(--c-accent) / 0.5) 1px, rgb(var(--c-accent) / 0.5) 2px
+    );
+    border-bottom-color: rgb(var(--c-accent) / 0.75);
+}
+
+/* Title pill — solid (not alpha-blended, so the striped bar behind doesn't
+   chew up contrast), centered absolutely because cb-close on the left would
+   otherwise shove the chip off-center in the flex layout; max-width leaves
+   room for cb-close so a long name truncates instead of overlapping. */
+cb-window[skin="paper"] .cb-title {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 32px);
+    font-size: 11px;
+    height: 12px;
+    line-height: 12px;
+    padding: 0 6px;
+    pointer-events: none;
+    background: color-mix(in srgb, rgb(var(--c-accent)) 22%, white);
+    color: rgb(var(--c-accent));
+}
+@media (prefers-color-scheme: dark) {
+    cb-window[skin="paper"] .cb-title {
+        background: color-mix(in srgb, rgb(var(--c-accent)) 28%, black);
+        color: color-mix(in srgb, rgb(var(--c-accent)) 60%, white);
+    }
+    cb-window[skin="paper"] cb-close {
+        background: color-mix(in srgb, rgb(var(--c-accent)) 28%, black);
+    }
+}
+
+/* Paper scrollbar — these rules act through this sheet's SHADOW adoption
+   (cb-window.css is in every app root's base sheets); :host-context reads
+   the skin attribute off the light-DOM host. Same 10px shrink as the
+   group-cluster subordinates; the thumb color is the inherited
+   --paper-thumb. Inactive papers paint the scrollbar transparent (not
+   display:none) so the 10px gutter stays reserved and content doesn't
+   reflow when the window toggles active. */
+:host-context(cb-window[skin="paper"]) ::-webkit-scrollbar {
+    width: 10px;
+}
+:host-context(cb-window[skin="paper"]) ::-webkit-scrollbar-button:vertical:start:decrement,
+:host-context(cb-window[skin="paper"]) ::-webkit-scrollbar-button:vertical:end:increment {
+    height: 10px;
+}
+:host-context(cb-window[skin="paper"]) ::-webkit-scrollbar-thumb {
+    background: var(--paper-thumb);
+}
+:host-context(cb-window[skin="paper"]) ::-webkit-scrollbar-thumb:hover {
+    background: var(--paper-thumb);
+    filter: brightness(0.9);
+}
+:host-context(cb-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-track,
+:host-context(cb-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-corner {
+    background: transparent;
+    border-color: transparent;
+}
+:host-context(cb-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-thumb {
+    background: transparent;
+}
+:host-context(cb-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-button:vertical {
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
+}
+
 /* ---- Group-clustered windows ----
    Any `cb-window[group="X"]` that doesn't carry `group-lead` is a
    subordinate of its cluster: the lead owns the dock icon and chrome,

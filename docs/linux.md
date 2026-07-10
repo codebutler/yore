@@ -20,7 +20,14 @@
 > old one-directional guard, then the kernel worker died with an opaque
 > `[object Event]`. Relatedly, `kernel-service.js` now watches the engine's `onLog`
 > for `[worker error]` and rejects the boot with a real message (shown in the
-> Terminal tab) instead of hanging forever on a dead worker.
+> Terminal tab) instead of hanging forever on a dead worker. Re-vendored the engine
+> from **nix-wasm@50edd3b, `ENGINE_ABI` 9→10** (the #125 MMU-native `fork()` epic),
+> which also carries the source-side fix for the opaque `[object Event]`: the worker
+> now posts its real uncaught error (message + stack) to the host as a `fatal`
+> message (browser-only; the Node smoke harness's `self` shim has no
+> `addEventListener`). ⚠️ **Gated (ABI rule):** deploy this to pc, then dispatch
+> nix-wasm's `publish-linux-channel` workflow to republish the `linux` image at
+> minEngine 10 — exact-match means the interim shows "image out of date", not a crash.
 >
 > _Earlier, 2026-06-26:_ (**terminal resize wired**, nix-wasm#83 follow-up —
 > the guest tty now honours window-size changes). A single-port virtio-console has

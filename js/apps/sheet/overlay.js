@@ -11,15 +11,18 @@
 // One popover per Sheet window, lazy-created on first selection.
 
 import {
-  scheduleSave,
-  recordHistory,
   colLetter,
   DEFAULT_COLS,
   DEFAULT_ROWS,
   DEFAULT_COL_WIDTH,
   DEFAULT_ROW_HEIGHT,
-} from "./index.js";
+} from "./sheet-model.ts";
 import { tooltip } from "../../tooltip.js";
+
+// scheduleSave / recordHistory are exposed on the Sheet `entry` by the
+// sheet-window.ts driver (this module no longer imports index.js).
+const scheduleSave = (entry) => entry.scheduleSave();
+const recordHistory = (entry) => entry.recordHistory();
 
 const HEADER_COL_WIDTH = 36;
 const HEADER_ROW_HEIGHT = 22; // matches DEFAULT_ROW_HEIGHT for the header

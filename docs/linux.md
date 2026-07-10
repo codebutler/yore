@@ -8,6 +8,17 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-07-10 (**vendored the ABI-10 engine's missing modules**).
+> The #448 engine sync shipped a `kernel-worker.js` that imports `./asyncify.js`
+> (the #129 fork seam) and `./softmmu-pass.js` (the #128 MMU instrumentation) —
+> but nix-wasm's `sync-to-pc.sh` copies a hardcoded file list that predated both,
+> so neither was vendored. The kernel worker's module graph 404'd and the worker
+> died before ANY code ran — a detail-less `[object Event]` at `worker.onerror`
+> (too early even for the #134 in-worker fatal reporter). This, not the ABI
+> mismatch, was the "kernel worker error" seen on the pr-426 preview and prod.
+> Both files are now vendored (from the same nix-wasm@50edd3b engine); the sync
+> script gains the missing files + an import-graph completeness check upstream.
+>
 > **Last updated:** 2026-07-10 (**ABI match is now exact + graceful boot-failure
 > surfacing**). The guest image and the vendored engine must share the EXACT SAME
 > ABI — every `ENGINE_ABI` bump is an incompatible guest↔engine change, so there is

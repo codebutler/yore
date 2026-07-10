@@ -1,0 +1,118 @@
+// ClassiCube — the open-source Minecraft Classic engine (classicube.net),
+// compiled to WebAssembly and vendored under vendor/classicube/. Single
+// cb-window that boots into ClassiCube's launcher; Singleplayer generates a
+// voxel world you can build in. Worlds + settings persist to IndexedDB inside
+// the engine (CCFS) — ClassiCube uses its own filesystem, not emscripten's
+// MEMFS, so there's no VFS mirror here.
+//
+// This is a sdk/gui toolkit app: index.ts (lifecycle, DOM-free) + view.ts (the
+// window UI, DOM-free) + engine.js (the genuinely DOM-owning wasm host, a .js
+// module dynamically imported so it stays outside the no-DOM gate — same split
+// as Machines' typed views vs its .js backends). index.ts treats the view's
+// `screenHost` as an opaque value and hands it straight to engine.js.
+//
+// The app holds the shared emscripten emulator slot (only one classic-glue
+// SDL/emscripten engine — DOOM/ScummVM/TIC-80/ClassiCube — can run at a time;
+// they share emscripten's window globals). The slot is claimed SYNCHRONOUSLY
+// at the top of show(), before any await, so two near-simultaneous launches
+// can't both boot an engine.
+
+import { toolkitApp } from "../../gui-app.ts";
+import { alertDialog } from "../../dialog.js";
+import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.js";
+import { buildClassicubeView, type ClassicubeView } from "./view.ts";
+
+export function create() {
+  let view: ClassicubeView | null = null;
+
+  const app = toolkitApp<ClassicubeView>(
+    {
+      app: "classicube",
+      title: "ClassiCube",
+      singleton: true,
+      width: 860,
+      height: 560,
+      minWidth: 420,
+      minHeight: 320,
+    },
+    (chrome) => {
+      view = buildClassicubeView(chrome);
+      return view;
+    },
+    {
+      onShow: () => void boot(),
+      onQuit: () => void teardown(),
+    },
+  );
+
+  // Boot the wasm host into the view's stage (no-op when already running). The
+  // slot is already held (claimed in show() below). engine.js is a .js module,
+  // dynamically imported so it stays outside the no-DOM gate; its exports are
+  // untyped here (that's fine — this is the DOM boundary).
+  async function boot(): Promise<void> {
+    if (!view) return;
+    // engine.js is the DOM-owning wasm host — untyped at this boundary.
+    const engine: any = await import("./engine.js");
+    if (engine.getInstance()) return; // already running (re-show)
+
+    const v = view;
+    v.state.set("idle");
+    v.statusText.set("Loading ClassiCube…");
+    try {
+      await engine.bootEngine({
+        host: v.screenHost,
+        onStatus: (t: string) => {
+          if (t) v.statusText.set(t);
+        },
+      });
+      v.state.set("ready");
+    } catch (err) {
+      console.warn("[classicube] boot failed:", err);
+      const msg = (err as { message?: string } | undefined)?.message ?? err;
+      v.state.set("error");
+      v.statusText.set("ClassiCube failed to start: " + msg);
+      releaseSlot("classicube");
+    }
+  }
+
+  async function teardown(): Promise<void> {
+    const engine = await import("./engine.js").catch(() => null);
+    try {
+      engine?.shutdownEngine();
+    } catch (e) {
+      console.warn("[classicube] teardown failed:", e);
+    }
+  }
+
+  return {
+    ...app,
+    // Tear the engine down unconditionally on quit. toolkitApp's own onQuit
+    // gates the hook on appWindows() being non-empty, but the registry has
+    // usually removed the singleton window by the time onQuit runs — so the
+    // engine (and the emulator slot) would leak, blocking the next launch.
+    // ClassiCube is a singleton with one engine, so an unconditional teardown
+    // is correct.
+    onQuit(): void {
+      void teardown();
+      app.onQuit();
+    },
+    async show(): Promise<void> {
+      // Claim the emulator slot SYNCHRONOUSLY (before any await). No-op if we
+      // already hold it (re-show of the running engine); throws EngineBusyError
+      // if another engine holds it.
+      try {
+        acquireSlot("classicube", "ClassiCube");
+      } catch (e) {
+        if (e instanceof EngineBusyError) {
+          await alertDialog(
+            `Only one game engine can run at a time. Quit ${e.holderLabel} first.`,
+            { title: "Can't start ClassiCube", parent: null },
+          );
+          return;
+        }
+        throw e;
+      }
+      await app.show();
+    },
+  };
+}

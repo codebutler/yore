@@ -43,6 +43,8 @@
     "js/apps/tips/view.ts",
     "js/apps/tips/tips.ts",
     "js/apps/tips/store.ts",
+    "js/apps/classicube/index.ts",
+    "js/apps/classicube/view.ts",
     "js/apps/clock/index.ts",
     "js/apps/clock/month-grid.ts",
     "js/apps/clock/view.ts",

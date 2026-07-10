@@ -1,0 +1,97 @@
+// Cam body view — the toolkit chrome for the webcam window: a Toolbar (filter
+// picker + SNAP + a DETAIL slider) over the `.cam-view` host and a cb-statusbar.
+// The host is an empty Box handed to cam-window.ts (the DOM driver) via
+// `.hostEl()`, which fills it with the output <canvas>, source <video>, and
+// no-signal overlay. Zero app CSS: fluent widget styles + token colors only.
+
+import {
+  Window,
+  Box,
+  Label,
+  Glyph,
+  Toolbar,
+  ToolButton,
+  Spacer,
+  Slider,
+  StatusBar,
+  accent,
+  type WindowChrome,
+} from "../../../sdk/gui/toolkit.ts";
+
+export interface CamViewOpts {
+  /** The filter button was clicked — open the filter menu anchored at these
+   *  toolbar-button bounds. */
+  onFilterClick: (bounds: { left: number; bottom: number }) => void;
+  onSnapshot: () => void;
+  onDetail: (value: number) => void;
+}
+
+export interface CamViewHandle {
+  root: Window;
+  /** Hand the `.cam-view` host element to the DOM driver. */
+  withHost(fn: (el: unknown) => void): void;
+  setStatus(msg: string): void;
+  setFilterLabel(label: string): void;
+}
+
+export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHandle {
+  // The filter picker reads as a menu-button: a label + a ▾ chevron pushed to
+  // the right (space-between), so it's clear the button opens the filter menu.
+  const filterLabel = new Label().text("ASCII");
+  const filterBtn = new ToolButton()
+    .minW(100)
+    .justify("between")
+    .gap(6)
+    .tooltip("Filter")
+    .child(filterLabel)
+    .child(new Glyph("px-chevron-down").color(accent(0.7)))
+    .onClick((e) => opts.onFilterClick({ left: e.left, bottom: e.bottom }));
+
+  const snapBtn = new ToolButton("SNAP")
+    .tooltip("Save snapshot to Desktop")
+    .onClick(() => opts.onSnapshot());
+
+  const detail = new Box()
+    .flexRow()
+    .gap(6)
+    .color(accent(0.85))
+    .size(13)
+    .letterSpacing(0.04)
+    .child(new Label().text("DETAIL"))
+    .child(
+      new Slider({ min: 40, max: 160, step: 4 })
+        .value(96)
+        .w(80)
+        .onInput((v) => opts.onDetail(v)),
+    );
+
+  const toolbar = new Toolbar()
+    .borderBottom(accent(0.4))
+    .child(filterBtn)
+    .child(snapBtn)
+    .child(new Spacer())
+    .child(detail);
+
+  // The live-video host: relative + black, filled by the driver. grow so the
+  // window resize flows into it (toolbar/status are flexNone).
+  const host = new Box().grow().relative().clip().bg("#000").minH(0);
+
+  const status = new Label().text("—");
+  const statusbar = new StatusBar().child(status);
+
+  const root = new Window(chrome)
+    .flexCol()
+    .boxBorder()
+    .fill()
+    .bg("var(--bg-window)")
+    .child(toolbar)
+    .child(host)
+    .child(statusbar);
+
+  return {
+    root,
+    withHost: (fn) => host.hostEl(fn),
+    setStatus: (msg) => status.text(msg),
+    setFilterLabel: (label) => filterLabel.text(label),
+  };
+}

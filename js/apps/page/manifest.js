@@ -26,5 +26,5 @@ export const manifest = {
       defaultRecord: { type: "page", creator: "page", body: "<p></p>" },
     },
   ],
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

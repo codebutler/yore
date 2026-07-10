@@ -61,10 +61,11 @@ export interface ToolkitWindowOpts {
   // Tray-resident apps: the × hides the window (keeping services alive) rather
   // than quitting. The toolkit app supplies no DOM — gui-app wires it.
   hideOnClose?: boolean;
-  /** Shadow-adopted sheets (mountWindow's `styles`) — for the one shared
-   *  component that isn't self-contained: an app using the `DataTable`
-   *  widget passes `importCss(import.meta.url, "../../../css/cb-table.css")`
-   *  here (cb-table.js itself is registered once by this module, above). */
+  /** Shadow-adopted sheets (mountWindow's `styles`). Toolkit apps normally
+   *  pass nothing here — widgets that need a shared component sheet adopt it
+   *  themselves (`DataTable` self-adopts cb-table.css). The escape hatch
+   *  remains for DOM-owning drivers that host classic shared components
+   *  (filer-window.ts's folder-view/path-bar sheets). */
   styles?: unknown[];
 }
 

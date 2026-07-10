@@ -14,14 +14,8 @@ import { appWindows } from "../../app-registry.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { activateWindow } from "../../window-manager/index.js";
 import { stat as vfsStat } from "../../vfs/index.js";
-import { importCss } from "../../css-import.js";
 import { createArchiverStore } from "./store.ts";
 import { buildArchiverView } from "./view.ts";
-
-// DataTable wraps the shared <cb-table> component, which isn't
-// self-contained (see its doc comment in sdk/gui/toolkit.ts) — the
-// consuming app must adopt its stylesheet itself.
-const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
 
 let bareLaunchCounter = 0;
 
@@ -49,7 +43,6 @@ async function openArchiver(path?: string): Promise<unknown> {
       title: "Archiver",
       width: 660,
       height: 480,
-      styles: [tableSheet],
     },
     (chrome) => {
       const s = createArchiverStore();

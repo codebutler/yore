@@ -1537,12 +1537,12 @@ export class Tree extends Widget {
 // A sortable, resizable data grid — wraps the OS <cb-table> (sort, column
 // resize/drag-reorder, sticky thead, optional `persist` localStorage state;
 // the tanstack-table-core engine under vendor/tanstack-table/). js/gui-app.ts
-// registers the custom element for every toolkit app; unlike the other OS
-// chrome elements cb-table is NOT self-contained, so a consuming app must
-// also adopt its stylesheet — pass `styles: [importCss(import.meta.url,
-// "../../../css/cb-table.css")]` in the app's `toolkitApp`/
-// `mountToolkitInstanceWindow` opts (mirrors the classic-app contract in
-// CLAUDE.md's "Data table" bullet).
+// registers the custom element for every toolkit app; cb-table's sheet isn't
+// part of the adopted base, so the widget SELF-ADOPTS css/cb-table.css into
+// its containing root (fetched once, adopted per root via the rootCss
+// machinery) — a DataTable caller stays zero-CSS, no importCss/styles:
+// plumbing. (Classic apps using the raw <cb-table> element still adopt the
+// sheet themselves per CLAUDE.md's "Data table" bullet.)
 //
 // Declarative like the raw element: `.columns([...])` + `.data(rows)` (or
 // `.bindData(signal)` to track a reactive list). Row interaction reports
@@ -1585,10 +1585,19 @@ interface CbTableEl<T> extends HTMLElement {
   onRowEl: ((tr: HTMLTableRowElement, row: T, i: number) => void) | null;
   refresh(): void;
 }
+// cb-table.css text, fetched once on first DataTable construction (module-
+// relative URL, so it resolves under subpath deploys) and adopted into each
+// containing root through rootCss's per-root micro-sheet machinery.
+let cbTableCssText: Promise<string> | null = null;
+
 export class DataTable<T = unknown> extends Widget {
   constructor() {
     super("cb-table");
     this.grow().minH(0);
+    cbTableCssText ??= fetch(new URL("../../css/cb-table.css", import.meta.url)).then((r) =>
+      r.text(),
+    );
+    void cbTableCssText.then((css) => this.rootCss(css));
   }
   private get host(): CbTableEl<T> {
     return this.el as unknown as CbTableEl<T>;

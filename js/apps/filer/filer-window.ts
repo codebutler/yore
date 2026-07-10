@@ -26,9 +26,9 @@ import { importCss } from "../../css-import.js";
 // Adopted into this window's shadow root (mountToolkitInstanceWindow's
 // `styles` passthrough — see js/gui-app.ts). cb-path-bar/cb-folder-view/
 // cb-desktop-icon style the adopted path-bar.js / folder-view.js DOM.
-// cb-table.css: folder-view.js's list mode embeds a <cb-table> (the same
-// element the toolkit DataTable wraps — see its doc comment in
-// sdk/gui/toolkit.ts for the "apps must adopt cb-table.css" contract). The
+// cb-table.css: folder-view.js's list mode embeds a raw <cb-table> (the
+// element the toolkit DataTable wraps; DataTable self-adopts this sheet, but
+// a classic component hosting the raw element adopts it here instead). The
 // classic filer never adopted it, so its list view rendered as an unstyled
 // grid (no header band, no row/column separators, headers colliding). That
 // was a pre-existing bug, NOT a look worth preserving — adopting the sheet

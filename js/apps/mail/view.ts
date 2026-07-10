@@ -114,10 +114,7 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
   ];
   const folders = new Sidebar(folderGroups, folderSig, {
     onChange: (v) => opts.onSelectFolder(v),
-  })
-    // The SplitView divider is the separator; drop cb-sidebar's own right
-    // border so the two 1px hairlines don't stack into a 2px line.
-    .borderRight("transparent", 0);
+  });
 
   // ── message list ────────────────────────────────────────────────────────────
   const emptyShown = signal(false);

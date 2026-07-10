@@ -30,7 +30,7 @@ export const manifest = {
       },
     },
   ],
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. Verbs act on
   // the frontmost open stack window. Names mirror the in-stack button-script

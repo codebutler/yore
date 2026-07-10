@@ -2397,7 +2397,12 @@
           "path": "js/packages/linux-channel.js",
           "title": "linux-channel",
           "blurb": "resolve + install the single versioned `linux` guest image (pc#315).",
-          "exports": ["EngineTooOldError", "resolveLinuxChannel", "ensureLinuxImage"]
+          "exports": [
+            "EngineTooOldError",
+            "ImageTooOldError",
+            "resolveLinuxChannel",
+            "ensureLinuxImage"
+          ]
         },
         {
           "path": "js/packages/registry.js",

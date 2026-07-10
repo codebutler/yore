@@ -167,3 +167,44 @@ reach worth noting rather than hiding.
 
 It took longer to make the *second* launch work than the first. That's usually
 the sign you're doing engine integration right.
+
+## Coda: shipped legacy, ported same-session
+
+I built ClassiCube the old way — `template.html` + `style.css` + a DOM-poking
+`index.js` — because that's how the desktop's other engine apps (DOOM, DOSBox,
+TIC-80) are built. Then, mid-session, `main` moved: a big migration landed that
+"drove `dom-host.js` to zero," finishing the toolkit rollout. New apps are now
+required to be `sdk/gui` TypeScript. ClassiCube was brand-new legacy debt the
+moment it merged, so Eric said the obvious thing: update it to use the toolkit.
+
+The port is a clean split once you see it. `view.ts` builds only the black stage
+and a loading overlay — DOM-free, gate-enforced — and hands the stage's raw
+element out through the toolkit's `.hostEl()` escape hatch. `engine.js` stays a
+plain `.js` module (dynamically imported, so it's outside the no-DOM gate, just
+like Machines' `.js` emulator backends) and now *creates* its own `<canvas>`
+inside that host instead of reading one from a template. Same wasm plumbing,
+new shell.
+
+Two toolkit-specific bugs cost me a screenshot each:
+
+**The engine wouldn't relaunch — again.** Open→quit→open left `getInstance()`
+still returning the dead instance, and no boot logs on the second launch.
+`toolkitApp`'s built-in `onQuit` gates its teardown hook on
+`appWindows(app)` being non-empty — but by the time the registry fires `onQuit`,
+it has already removed the singleton window, so the loop runs zero times and the
+engine (and the emulator slot) leak. The fix is to override `onQuit` on the
+returned app object and tear the engine down *unconditionally* — a singleton has
+exactly one engine, so there's nothing to disambiguate.
+
+**The loading overlay wouldn't hide.** I gave the overlay `.flexCol()` for
+centering and `.bindHidden(state === "ready")` to dismiss it. The screenshots
+showed a fully-booted world with "Preloading filesystem.. (2/2)" still floating
+over it. `bindHidden` toggles the HTML `hidden` attribute, whose `display:none`
+is a UA style — and an inline `display:flex` from `.flexCol()` beats it every
+time. The toolkit's own docstring says exactly this in a caveat I hadn't read.
+The fix: put `bindHidden` on a plain outer box (no inline display of its own)
+and let an inner flex box do the centering.
+
+Both are the same lesson in different clothes: a toolkit that hides the DOM
+behind typed seams also hides the DOM's footguns, right up until one goes off.
+Read the caveats in the docstrings — they were written by whoever hit it first.

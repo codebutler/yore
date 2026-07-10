@@ -2,31 +2,14 @@
 // Wave 2). Single window (singleton, like the classic): opening another PDF
 // retargets the one window. Lifecycle-only here — the reactive chrome is
 // view.ts, the pdf.js/canvas/IntersectionObserver rendering engine is
-// dom-host.js (both DOM-bound per the porting playbook, so this file stays
-// thin and DOM-free — the no-DOM gate, tsconfig.nodom.json).
+// render-engine.ts (both DOM-bound per the porting playbook, so this file
+// stays thin and DOM-free — the no-DOM gate, tsconfig.nodom.json — while
+// render-engine.ts is a real DOM-owning `.ts` driver reached through the
+// `hostEl()` escape hatch, same pattern as atlas/map-canvas.ts).
 
 import { toolkitApp } from "../../gui-app.ts";
 import { buildViewerView, type ViewerViewHandle } from "./view.ts";
-import { wireViewerEngine } from "./dom-host.js";
-
-interface ViewerEngine {
-  loadPath(path: string): Promise<void>;
-  openViaPicker(): Promise<void>;
-  toggleSidebar(): void;
-  onTabChange(val: string): void;
-  openFind(): void;
-  zoomIn(): void;
-  zoomOut(): void;
-  goPrev(): void;
-  goNext(): void;
-  commitPageInput(raw: string): void;
-  onZoomChange(val: string): void;
-  onOutlineSelect(id: string): void;
-  onSearchInput(v: string): void;
-  onSearchEnter(shift: boolean): void;
-  onMatchClick(k: number): void;
-  dispose(): void;
-}
+import { mountViewerEngine, type ViewerEngine } from "./render-engine.ts";
 
 interface ViewerInstance {
   view: ViewerViewHandle;
@@ -67,7 +50,7 @@ export function create() {
         onSearchEnter: (shift) => engine?.onSearchEnter(shift),
         onMatchClick: (k) => engine?.onMatchClick(k),
       });
-      engine = wireViewerEngine(chrome, view) as ViewerEngine;
+      engine = mountViewerEngine(chrome, view);
       return { view, engine };
     },
     {

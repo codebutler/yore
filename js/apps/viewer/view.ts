@@ -3,11 +3,12 @@
 // canvas rendering, IntersectionObserver-driven lazy paint, thumbnails, and
 // DOM text-layer search highlighting are genuinely DOM-bound machinery (per
 // .claude/rules/gui-apps.md's porting playbook: "pdfjs machinery stays in
-// dom-host") — dom-host.js owns those, adopting the `pagesHost`/`thumbsHost`
-// opaque host elements this file exposes via the `hostEl` escape hatch.
-// Everything else (toolbar state, outline tree, search results list, empty/
-// loading overlays) is toolkit-native and reactive off the signals this
-// file returns; dom-host.js writes them, never touches their DOM.
+// dom-host") — render-engine.ts owns all of it, adopting the
+// `scrollHost`/`thumbsHost` opaque host elements this file exposes via the
+// `hostEl` escape hatch. Everything else (toolbar state, outline tree,
+// search results list, empty/loading overlays) is toolkit-native and
+// reactive off the signals this file returns; render-engine.ts writes them,
+// never touches their DOM.
 
 import {
   Window,
@@ -65,9 +66,9 @@ export interface ViewerViewHandlers {
 
 export interface ViewerViewHandle {
   root: Window;
-  /** Opaque host elements — dom-host.js appends the real pdf.js canvas/
+  /** Opaque host elements — render-engine.ts appends the real pdf.js canvas/
    *  IntersectionObserver-driven DOM into these. Never read/cast in .ts app
-   *  code — pass straight through to dom-host.js (see `Widget.hostEl`). */
+   *  code — pass straight through to render-engine.ts (see `Widget.hostEl`). */
   scrollHost: unknown;
   thumbsHost: unknown;
 
@@ -92,12 +93,12 @@ export interface ViewerViewHandle {
   emptyMsg: Signal<string>;
   loadingVisible: Signal<boolean>;
 
-  /** True while the page-number field is being edited — dom-host must not
+  /** True while the page-number field is being edited — render-engine.ts must not
    *  clobber it mid-type (mirrors the classic's `activeElement !== input`
    *  guard). */
   pageInputFocused: Signal<boolean>;
 
-  /** Focus the Find field — dom-host calls this when the "search" tab
+  /** Focus the Find field — render-engine.ts calls this when the "search" tab
    *  becomes active (classic's `switchPanel`'s `setTimeout(…focus…)`). */
   focusSearch(): void;
 }
@@ -276,7 +277,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   tabbedPane.pane("outline", outlinePane);
   tabbedPane.pane("search", searchPane);
   // Fires once on mount (with the initial "thumbs") too, matching the
-  // classic's own initial switchPanel() call — dom-host.js's handler is a
+  // classic's own initial switchPanel() call — render-engine.ts's handler is a
   // no-op for that case (it only acts on "search", to focus the field).
   effect(() => h.onTabChange(activeTab.get()));
 
@@ -300,7 +301,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   // classic layout (same recipe as help's leftPane -1px).
   const sidebar = new Box().flexCol().minH(0).w(223).flexNone().child(tabbedPane).child(panesWrap);
 
-  // ── Page scroll area (real DOM owned by dom-host.js) ────────────────
+  // ── Page scroll area (real DOM owned by render-engine.ts) ────────────────
   const scrollHostBox = new Box().grow().relative().scrollY().bg(fg(0.1));
   let scrollHost: unknown = null;
   scrollHostBox.hostEl((el) => {

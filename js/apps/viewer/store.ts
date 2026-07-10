@@ -2,7 +2,7 @@
 // parsing, and search match-finding over already-extracted page text.
 // Kept dependency-light (no pdf.js / DOM imports) so it unit-tests under
 // `bun test`; everything that touches pdf.js or the DOM lives in
-// pdf-engine.js / dom-host.js. Typed port of the classic viewer-util.js.
+// pdf-engine.js / render-engine.ts. Typed port of the classic viewer-util.js.
 
 export const MIN_SCALE = 0.1;
 export const MAX_SCALE = 10;
@@ -81,7 +81,7 @@ export function formatZoom(scale: number): string {
   return Math.round(scale * 100) + "%";
 }
 
-// ── Toolkit-facing session types (dom-host.js writes, view.ts reads) ──────
+// ── Toolkit-facing session types (render-engine.ts writes, view.ts reads) ──
 
 export type FitMode = "width" | "page" | null;
 

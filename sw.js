@@ -32,6 +32,32 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+// Cross-origin isolation — this SW must SUSTAIN it, not just coexist with it.
+// gh-pages can't send COOP/COEP, so isolation is bootstrapped by
+// coi-serviceworker.js (the first <script> in index.html). But a scope holds
+// exactly ONE service-worker registration: registering THIS worker replaces
+// coi's. If the documents this worker serves lack the isolation headers, the
+// next reload's page has crossOriginIsolated === false, coi's bootstrap
+// re-registers itself (replacing us) and force-reloads — and the two workers
+// flap forever. Symptoms of the flap: loads where sw.js controls but the page
+// is NOT isolated (SharedArrayBuffer gone → the Linux/Terminal wasm workers
+// die opaquely), and loads where the first startup `.ts` import races the
+// takeover (gh-pages serves raw `.ts` as `video/mp2t` → module load fails).
+// Stamping the same headers coi-serviceworker injects (and dev-server.py
+// sends natively) keeps every page served by this worker isolated, so coi's
+// bootstrap stays dormant and the registration is stable.
+// `status 0` / opaqueredirect responses pass through untouched (navigation
+// redirects — reconstructing them breaks redirect semantics; same guard as
+// coi-serviceworker).
+function withIsolationHeaders(res) {
+  if (res.status === 0 || res.type === "opaqueredirect") return res;
+  const headers = new Headers(res.headers);
+  headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+  headers.set("Cross-Origin-Opener-Policy", "same-origin");
+  headers.set("Cross-Origin-Resource-Policy", "cross-origin");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
@@ -46,7 +72,7 @@ self.addEventListener("fetch", (event) => {
     // program with a host-controlled require, not a browser ESM import). Unused
     // today but harmless — kept for the later SES extraction.
     if (url.searchParams.has("raw")) {
-      event.respondWith(fetch(req, { cache: "no-cache" }));
+      event.respondWith(fetch(req, { cache: "no-cache" }).then(withIsolationHeaders));
       return;
     }
     event.respondWith(transpileAndServe(req, url.pathname));
@@ -65,10 +91,10 @@ self.addEventListener("fetch", (event) => {
   // by that max-age and self-heals on the next reload; an engine↔guest ABI
   // mismatch is independently caught by the linux channel's minEngine guard.
   if (url.pathname.includes("/vendor/linux-wasm/runtime/")) {
-    event.respondWith(fetch(req));
+    event.respondWith(fetch(req).then(withIsolationHeaders));
     return;
   }
-  event.respondWith(fetch(req, { cache: "no-cache" }));
+  event.respondWith(fetch(req, { cache: "no-cache" }).then(withIsolationHeaders));
 });
 
 async function transpileAndServe(req, pathname) {
@@ -98,6 +124,14 @@ async function transpileAndServe(req, pathname) {
     code = "throw new SyntaxError(" + JSON.stringify("[transpile] " + pathname + ": " + msg) + ");";
   }
   return new Response(code, {
-    headers: { "Content-Type": "text/javascript", "Cache-Control": "no-store" },
+    headers: {
+      "Content-Type": "text/javascript",
+      "Cache-Control": "no-store",
+      // Same isolation stamp as withIsolationHeaders — a transpiled module is
+      // still a same-origin subresource under the require-corp document.
+      "Cross-Origin-Embedder-Policy": "require-corp",
+      "Cross-Origin-Opener-Policy": "same-origin",
+      "Cross-Origin-Resource-Policy": "cross-origin",
+    },
   });
 }

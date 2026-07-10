@@ -16,7 +16,10 @@ export const manifest = {
   packages: [
     { id: "butler-qwen3-0.6b", optional: true },
     { id: "butler-llama-3.2-1b", optional: true },
+    { id: "butler-qwen2.5-3b", optional: true },
     { id: "butler-llama-3.2-3b", optional: true },
+    { id: "butler-qwen3.5-4b", optional: true },
+    { id: "butler-qwen3.5-9b", optional: true },
   ],
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. These verbs

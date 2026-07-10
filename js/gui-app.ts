@@ -31,6 +31,7 @@ import "./components/cb-tabs.js";
 import "./components/cb-toolbar.js";
 import "./components/cb-tree.js";
 import "./components/cb-table.js";
+import "./components/cb-share-status.js";
 
 // Route the toolkit's `Widget.tooltip(text)` through pc's tooltip manager once,
 // and its `Glyph` widget through the icon painter.
@@ -220,6 +221,18 @@ export interface ToolkitInstanceWindowOpts {
    *  routes it through a delete-confirmation flow instead of destroying
    *  the window outright. */
   onClose?: (win: unknown) => void | Promise<void>;
+  /** File-backed document editors (Text, Page, Sheet, Paint) opt into the
+   *  shared document-window chrome + lifecycle (titlebar menu, drafts,
+   *  promotion, recents, rename-follow, close prompts). Passed straight to
+   *  `mountWindow` (app-mount.js wires the chrome from it — see
+   *  `.claude/rules/document-windows.md`); the toolkit treats it as opaque.
+   *  The view drives the lifecycle (markDocumentEdited/followById/
+   *  win._history/win._revert) through its typed app-local driver over the
+   *  opaque win handle, same seam as filer/machines. */
+  document?: unknown;
+  /** Isolated-window flag passed through to mountWindow (document editors
+   *  always isolate). */
+  isolated?: boolean;
 }
 
 export async function mountToolkitInstanceWindow<T>(

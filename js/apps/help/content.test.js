@@ -5,7 +5,7 @@ import {
   listedApps,
   scriptingRefMarkdown,
   welcomeMarkdown,
-} from "./content.js";
+} from "./content.ts";
 
 const FIXTURE = {
   calc: {

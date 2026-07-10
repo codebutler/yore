@@ -1,0 +1,87 @@
+// Archiver — WinRAR-inspired archive opener, ported to the sdk/gui toolkit
+// (epic #420 Wave 2). Like Filer (the Wave 2 instanceKey reference), each
+// opened archive gets its own window keyed by inode, so this file has no
+// `create()` factory: the module itself is the registry's instance. This
+// file is DOM-free (windowing goes through mountToolkitInstanceWindow, the
+// rest through store.ts/view.ts — see the no-DOM gate, tsconfig.nodom.json).
+// There is no dom-host.js: the instance-window mount here has zero real DOM
+// ops (it's pure seam plumbing — mountToolkitInstanceWindow/showWindowGroup/
+// vfs.stat/on(TOPIC_BEFORE_CLOSE)), so it belongs directly in this file
+// rather than behind a DOM-boundary module.
+
+import { mountToolkitInstanceWindow, onWindowClose } from "../../gui-app.ts";
+import { appWindows } from "../../app-registry.js";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { activateWindow } from "../../window-manager/index.js";
+import { stat as vfsStat } from "../../vfs/index.js";
+import { createArchiverStore } from "./store.ts";
+import { buildArchiverView } from "./view.ts";
+
+let bareLaunchCounter = 0;
+
+// Open `path` (a VFS path to an archive file) in Archiver, or a bare empty
+// window when `path` is omitted (Start-menu launch — matches the classic's
+// "no path" contract). Re-uses an existing window for the same archive
+// file (matched by inode via mountToolkitInstanceWindow's instanceKey cache).
+async function openArchiver(path?: string): Promise<unknown> {
+  let instanceKey: string;
+  if (path) {
+    const entry = await vfsStat(path).catch(() => null);
+    instanceKey = `arc:${entry ? entry.id : path}`;
+  } else {
+    instanceKey = `arc:bare:${Date.now()}:${++bareLaunchCounter}`;
+  }
+
+  // NOTE: ToolkitInstanceWindowOpts has no minWidth/minHeight (unlike
+  // ToolkitWindowOpts) — a small parity gap vs. the classic's 380×240
+  // floor; the window is resizable smaller than before until the toolkit
+  // bridge grows that field.
+  const { win, value: store } = await mountToolkitInstanceWindow(
+    {
+      app: "archiver",
+      instanceKey,
+      title: "Archiver",
+      width: 660,
+      height: 480,
+    },
+    (chrome) => {
+      const s = createArchiverStore();
+      s.setOnTitle((name: string) => chrome.setTitle(name));
+      buildArchiverView(chrome, s);
+      return s;
+    },
+  );
+
+  // Lifecycle: the × destroys the window by default — free the archive
+  // handle + any preview blob URL just before it goes. onWindowClose is
+  // idempotent per window, so a cache-hit re-open of the same instanceKey
+  // never double-subscribes.
+  onWindowClose(win, () => store.dispose());
+
+  showWindowGroup(win);
+  if (path) await store.loadArchive(path);
+  activateWindow(win);
+  return win;
+}
+
+function findVisibleWin() {
+  return appWindows("archiver").find((w) => !w.classList.contains("minimized")) || null;
+}
+
+export function show(path?: string): Promise<unknown> {
+  return openArchiver(path);
+}
+
+export function hide(): void {
+  const w = findVisibleWin();
+  if (w) hideWindowGroup(w);
+}
+
+export function isVisible(): boolean {
+  return !!findVisibleWin();
+}
+
+// File-handler entry point (manifest secondaryOpens + file-opener routing).
+export function openFile(entry: { path?: string } | null | undefined): Promise<unknown> {
+  return openArchiver(entry?.path);
+}

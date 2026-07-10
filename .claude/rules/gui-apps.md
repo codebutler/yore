@@ -65,7 +65,16 @@ js/apps/<name>/
 Apps must not touch `document`, `HTMLElement`, or a widget's `.el` (typed as
 HTMLElement — using it fails the gate). What you use instead:
 
-- **Body content** → widgets. Generic inline text/containers: `new Widget("span")`.
+- **Body content** → NAMED widgets only. App code never passes a tag name —
+  `new Widget("span")` / `new Widget("cb-sidebar-item")` are banned in
+  `js/apps/**/*.ts` (the toolkit-purity gate, `scripts/check-toolkit-purity.mjs`,
+  wired into `bun run typecheck`). Generic containers are `Box` (div) and
+  `Span` (inline); text semantics are `Para`, `Heading(level)`, `Bold`,
+  `InlineCode`, `CodeBlock`, `Article`; forms are `Form`/`Fieldset`/`Legend`/
+  `FieldLabel`; tabular markup is the `Table` family (Table/TableHead/
+  TableBody/TableRow/TableHeaderCell/TableCell — `each()` takes a `TableBody`
+  as its reactive host). If the element you need has no named widget, ADD ONE
+  to the toolkit — never work around the gate.
 - **Window title / keys / focus-raise** → `WindowChrome` (`cx.chrome`):
   `setTitle`, `onKey` (KeyInfo carries `shift` + `inText` — the host computes
   "is a text input focused" so apps never read activeElement), `activate()`.
@@ -81,6 +90,17 @@ HTMLElement — using it fails the gate). What you use instead:
   boundary), never in sdk/ or the app.
 - Network (`fetch`), timers, `js/` service modules (stores, bus, vfs) — fine,
   they're not DOM. Keep stores importable headless per the bun-test rule.
+
+## Views are UI-only — NO data-model code in view.ts
+
+view.ts contains widget construction, signal wiring, and event → action
+dispatch. NOTHING else. Anything you could review without knowing a widget
+exists belongs in `store.ts` (per-app state + operations, headless-importable
+per the bun-test rule) or a shared `js/` service: history stacks, URL
+normalization, VFS walks, publish/mirror logic, corpus lookups, persistence.
+The store exposes plain functions/signals; the view consumes them. (Issue
+#438 is the cleanup ledger — weave's mirrorTree and omnia's history living in
+view.ts are the counter-examples being unwound.)
 
 ## State & reactivity
 
@@ -116,16 +136,118 @@ HTMLElement — using it fails the gate). What you use instead:
   `.hover()`/`.active()`. Chromeless icon affordances are `GhostButton`
   (minW already reset; pair with `.reveal()` — the 0.35 → row-hover 0.6 →
   self-hover 1 cascade — inside a `.group()` row).
-- Components before hand-rolling: `Segmented` (filter tabs on a Signal),
+- **The authoritative widget list is the `export`s of `sdk/gui/toolkit.ts` —
+  grep it before hand-rolling ANYTHING; this prose list lags the code.** Every
+  widget below shipped from a real caller, so the thing you're about to build
+  by hand almost certainly exists: a `<cb-table>` wrapper (`DataTable`), a tree
+  (`Tree`), a resizable split (`SplitView`), a tabbed pane (`TabbedPane`), a
+  search field (`SearchField`), a select-list (`SelectList`), a sidebar rail
+  (`Sidebar`), a sandboxed iframe (`ContentFrame`) or in-process HTML host
+  (`WebView`). Hand-rolling one that exists is a defect (internals' first port
+  hand-rolled a `TreeView` + a bespoke table that both already existed — it was
+  rejected and redone). If it genuinely doesn't exist, ADD it to the toolkit
+  with your caller — never work around the gate with a raw `Box`/`.cls()`.
+- **Sidebars, left rails, master/detail, and any pair of adjacent panes MUST be
+  a resizable `SplitView`** (draggable divider, persisted width, collapsible
+  side) — NEVER a fixed-width `Box` + a show/hide toggle, and never a hand-rolled
+  `.cls("…-split")`. Eric's standing rule: "apps with a sidebar like Help should
+  have resizable panes." The Wave-A batch (help/glyphs/server/omnia/beacon/surf/
+  weave/scribe) and filer hold this; viewer/machines/internals regressed to
+  fixed panels and had to be redone. A collapsible rail pairs `SplitView` with
+  `bindShowA`/`bindShowB` (it hides the pane AND the divider); persist the width
+  with `persistKey`.
+- Components before hand-rolling: `SplitView` (two panes + draggable
+  divider, px/ratio modes, persisted, collapsible sides), `Tree` (the full
+  TreeView surface: nodes/expanded/value, dnd, context menu, keyboard),
+  `Toolbar`/`ToolButton` (+ `.icon()`), `StatusToggle` (statusbar icon
+  toggle), `Spacer`, `Tabs`, `TabbedPane` (a `Tabs` strip built from a spec
+  array — trailing per-tab widget for badges — plus `.pane(value, widget)`
+  to wire that pane's `bindVisible` to the strip's signal; weave's devtabs
+  and help's Contents/Index are the reference uses), `ContentFrame` (a
+  sandboxed iframe owning `.sandbox()`/`.src()`/`.srcdoc()` — link/form
+  interception that needs `contentDocument` stays app-specific, wired off
+  the inherited `.hostEl()` escape hatch; weave/help/surf's preview,
+  article, and page frames), `Segmented` (filter tabs on a Signal),
   `StatusBar` (the cb-statusbar recipe), `EmptyState` (overlay placeholder),
-  `Sidebar` (cb-sidebar on a Signal), `Link`, `Img`, `Icon`, `Input`,
+  `Sidebar` (cb-sidebar on a Signal; item spec takes a Widget label,
+  `trailing` for a Badge, `disabled` placeholder rows, nullable value
+  signal — beacon/surf/omnia's rails), `Slider`, `Progress` (+ `.chunky()`),
+  `Select`, `TextArea`, `Link`, `Img`, `Icon`, `Glyph` (a bare `px-` sprite
+  span), `Input`, `AudioPlayer`/`VideoPlayer` (chrome'd `<audio>`/`<video>` —
+  groove/flick), `Label` (a plain styled `<div>` text node — the non-semantic
+  fallback when `Para`/`Span`/`Heading` don't fit), the semantic
+  primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
-  `each`/`bindWidget`/`virtualList`/`viewportHydrator`, `Canvas`.
+  `each`/`bindWidget`/`virtualList`/`viewportHydrator`, `Canvas`, `Badge`
+  (a small rounded count/status pill — weave's console-error tally and
+  beacon's sidebar unread pill share the shape, not the colors: only
+  rounded/padX/padY/size/bg/color defaults are baked in, everything else is
+  a per-caller override), `Notice` (an inline bordered-left, tinted info/
+  error banner — server's KV/files/log panel banners and weave's preview-
+  store hint + console error rows; the tone→color mapping is baked in,
+  padding/size/line-height stay overrides), `FormRow` (a fixed-width right-
+  aligned label + one-or-more control widgets in a flex row — settings-
+  network's `alignedRows` and settings-speech's `labelCol` rows; reproduces
+  a Grid `"Wpx 1fr"` layout via `flexRow()` + `.grow()` on a lone control —
+  Grid's implicit column-stretch has no flexbox default, so a caller
+  porting FROM a Grid-based row must add `.grow()` explicitly, proven by
+  settings-network's byte-diff), `DataTable` (the `<cb-table>` engine wrapped —
+  `columns`/`data`/`bindData`/`persist`/`rowClass`/`onRowClick`/`onRowDblClick`;
+  sort/resize/column-reorder/localStorage-persist all carry over. `cb-table.css`
+  is a base sheet (adopted into every app root — `js/app-styles.js`), so a
+  zero-CSS app gets it for free — filer/archiver/internals' six tables ride it,
+  do NOT hand-roll a `<cb-table>` or a Box list),
+  `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the
+  scrolling single-select list — cards), `WebView` (an in-process own-content
+  HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
+  `.onIntent(fn)`; for NON-UI HTML content you render yourself, as opposed to
+  `ContentFrame`'s sandboxed iframe for foreign/untrusted content — omnia's
+  reader). **Unification-pass primitives (audit #420):** `ListRow` (the one
+  selectable-row recipe — leading/trailing slots, baked hover+selected+pointer;
+  the ~8-app row hand-roll), `ListDetail` (a `SplitView`-based master/detail
+  frame — list pane + detail pane, replaces internals' `detailSplit` and
+  machines' fixed sidebar), `Panel` (titled bordered box + `.headerBand()` —
+  replaces `.cls('cb-panel')` reaches), `StatTile` (label-above-value cell), `SectionHeader` (the uppercase dim
+  letter-spaced caption band for a group/list/panel section — `.divider()` adds
+  the bottom hairline; scribe's dictionary/sidebar heads),
+  `Dot` (round status/LED indicator — `.fill()`/`.bindColor()`/`.ring()`/
+  `.glow()`), `IconButton` (icon-only toolbar affordance, no cb-toolbar
+  dependency), `LabeledToolButton` (its vertical icon-over-label counterpart
+  — archiver's Open/Extract/View/Up strip + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,
+  lazy-loaded), `Button.icon(name,label?)` (tinted icon+label action);
+  `success()`/`danger()`/`monoFont()` token helpers (no raw status rgb()/hex);
+  the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
+  `textFieldDialog` (js/dialog.js). The remaining missing-widget roadmap
+  (NavGroup, Popover) is issue #438 — build them for mail/calendar's folder
+  rail + date popover.
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
   that's how everything in the list above got there. Visual fidelity is
   provable: take byte-identical screenshots before/after (see Verification).
+- **Default styling should work in most cases.** When a per-app override
+  represents a common case — not a one-off oddity — promote it into the
+  widget's default instead of repeating it at the call site. The bar isn't
+  "used twice"; it's "is this a shape other apps will plausibly need." A
+  widget default that only one caller ever needed is still a win over that
+  caller hand-rolling it.
+- **`Widget.rootCss` is an ESCAPE HATCH for the TOOLKIT, not for apps.** It
+  exists so a widget's OWN implementation can adopt the one CSS-only thing
+  inline styles can't express — `@keyframes`, pseudo-elements, rules keyed on
+  a DOM-owning class toggle (`SplitView`'s `.tk-split-divider:hover`,
+  `Throbber`'s spin keyframes). App code (`js/apps/**/*.ts`) must not define
+  its own CSS string and call `.rootCss()` directly — that's the classic
+  per-app stylesheet creeping back in through a side door. If a feature needs
+  a keyframe animation or a hover-driven pseudo-selector, add a widget method
+  or component that owns a `rootCss` micro-sheet internally (`Throbber.
+  bindLoading`, `TextArea.resizable`, `SplitView`'s divider) so the app only
+  ever calls fluent methods. The one class of rule that's legitimately
+  inexpressible even at the toolkit level is a selector into a THIRD PARTY's
+  own injected DOM the toolkit doesn't own (e.g. CodeMirror's `.cm-editor`)
+  — and even then, check first whether the third party already sizes itself
+  (CodeMirror's own `EditorView.theme` baseTheme already sets `.cm-editor {
+  height: 100% }`, so weave's local copy of that rule was dead weight, not a
+  necessary escape hatch) before reaching for a rule of your own.
 - Colors come from the token helpers (`accent(a)`, `fg(a)`, `warn(a)`,
   `bgWindow()` …) — never hex; dark mode flips through the tokens.
 - Widening the toolkit/reactive surface: only when a real caller appears

@@ -1,0 +1,267 @@
+// index.ts — Machines lifecycle + orchestration: the singleton manager
+// window (via toolkitApp), the "New Virtual Machine" gallery sheet (via
+// gui-app.ts's mountToolkitWindow — the generic ad-hoc/sheet mount seam),
+// per-VM instance-keyed windows (via mountToolkitInstanceWindow), catalog
+// resolution, and persistence wiring. This file is DOM-free (the no-DOM
+// gate) — every cb-window handle it touches is treated as an opaque value
+// (never typed/introspected as a DOM element), which is what keeps it
+// compiling under tsconfig.nodom.json despite orchestrating real cb-windows
+// (same pattern as stickies'/scribe's index.ts). The one thing that
+// genuinely needs DOM (mounting the backend's guest screen into vm-view's
+// host element, fitting the window to the guest's resolution, and finding
+// the manager window by its `name` attribute) lives in the typed
+// screen-host.ts driver, excluded from the gate. The reactive chrome lives
+// in view.ts/gallery-view.ts/vm-view.ts.
+
+import { toolkitApp, mountToolkitWindow, mountToolkitInstanceWindow } from "../../gui-app.ts";
+import { showWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
+import { on as busOn } from "../../bus.js";
+import { confirmDialog } from "../../dialog.js";
+import { listVms, deleteVm, createVm, loadSnapshot, saveSnapshot, markBooted } from "./store.ts";
+import { GALLERY_BACKEND_IDS, getBackend } from "./backends/registry.js";
+import { buildMachinesView, type MachinesViewHandle, type Profile } from "./view.ts";
+import { buildGalleryView, type GalleryEntry } from "./gallery-view.ts";
+import { buildVmView } from "./vm-view.ts";
+import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
+
+export function createMachines() {
+  let view: MachinesViewHandle | null = null;
+  let catalog: Map<string, Profile> | null = null; // `${backendId}:${profileId}` -> Profile
+  const running = new Map<string, { win: unknown; handle: () => any }>();
+
+  // Resolve every gallery backend's catalog once so the list/details can show
+  // each VM's OS icon + specs. Keyed by `${backendId}:${profileId}` so profile
+  // ids can't collide across backends.
+  async function ensureCatalog(): Promise<Map<string, Profile>> {
+    if (!catalog) {
+      catalog = new Map();
+      for (const id of GALLERY_BACKEND_IDS) {
+        const backend = await getBackend(id);
+        // Backends' Profile typedef (backend-types.js, JSDoc) and view.ts's
+        // Profile interface describe the same shape but `config` differs by
+        // declaration style (`Object` vs `Record<string, unknown>`) — cast at
+        // this catalog boundary rather than widening either type.
+        for (const p of backend.catalog()) catalog.set(`${id}:${p.id}`, p as unknown as Profile);
+      }
+    }
+    return catalog;
+  }
+
+  async function refresh(): Promise<void> {
+    if (!view) return;
+    const [vms, cat] = await Promise.all([listVms(), ensureCatalog()]);
+    const curSel = view.selectedId.get();
+    if (curSel && !vms.some((v) => v.id === curSel)) view.selectedId.set(null);
+    const enriched = vms.map((vm) => {
+      const profile = cat.get(`${vm.backendId}:${vm.profileId}`);
+      return { ...vm, profile, icon: profile?.icon };
+    });
+    view.vms.set(enriched);
+    view.runningIds.set(new Set(running.keys()));
+    view.statusText.set(
+      vms.length ? `${vms.length} machine${vms.length === 1 ? "" : "s"}` : "No machines",
+    );
+  }
+
+  // "New" opens a modal window with the searchable OS gallery, attached as a
+  // sheet to the manager window (mountWindow's `sheet` + `noTaskButton`
+  // options — gui-app.ts's mountToolkitWindow is the generic ad-hoc/sheet
+  // mount seam for exactly this shape).
+  async function openGallery(): Promise<void> {
+    // appWindows("machines") includes running-VM windows too (same app id,
+    // instance-keyed) — the manager is the one titled "Machines" (mountWindow
+    // sets the `name` attr from the manifest title). screen-host.ts owns the
+    // DOM lookup.
+    const managerWin = findManagerWindow();
+    if (!managerWin) return;
+    const entries: GalleryEntry[] = [];
+    for (const id of GALLERY_BACKEND_IDS) {
+      const backend = await getBackend(id);
+      for (const profile of backend.catalog())
+        entries.push({ backendId: id, profile: profile as unknown as Profile });
+    }
+
+    async function confirm(entry: GalleryEntry | null | undefined): Promise<void> {
+      if (!entry) return;
+      const rec = await createVm({
+        name: entry.profile.name,
+        backendId: entry.backendId,
+        profileId: entry.profile.id,
+      });
+      view?.selectedId.set(rec.id);
+      closeWindow(win);
+      refresh();
+    }
+
+    const { win, value: galleryView } = await mountToolkitWindow(
+      {
+        app: "machines",
+        title: "New Virtual Machine",
+        sheet: managerWin,
+        noTaskButton: true,
+        width: 560,
+        height: 400,
+        minWidth: 360,
+        minHeight: 280,
+      },
+      (chrome) =>
+        buildGalleryView(chrome, {
+          entries,
+          onCancel: () => closeWindow(win),
+          onConfirm: (entry) => confirm(entry),
+          onOk: () => confirm(galleryView?.selected.get()),
+        }),
+    );
+  }
+
+  async function bootVm(id: string | null): Promise<void> {
+    if (!id || running.has(id)) return;
+    const vms = await listVms();
+    const vm = vms.find((v) => v.id === id);
+    if (!vm) return;
+    const backend = await getBackend(vm.backendId);
+    const profile = backend.catalog().find((p: { id: string }) => p.id === vm.profileId);
+    if (!profile) return;
+    const savedState = await loadSnapshot(id);
+
+    let handle: any = null;
+    let paused = false;
+
+    const { win, value: vmView } = await mountToolkitInstanceWindow(
+      {
+        app: "machines",
+        instanceKey: vm.id,
+        title: "machines:" + vm.id,
+        label: vm.name,
+        minimized: true,
+        width: 720,
+        height: 460,
+        minWidth: 360,
+        minHeight: 280,
+      },
+      (chrome) =>
+        buildVmView(chrome, {
+          onPause: () => {
+            if (!handle) return;
+            paused = !paused;
+            if (paused) handle.pause();
+            else handle.resume();
+            vmView.statusText.set(`${vm.name} — ${paused ? "paused" : "running"}`);
+          },
+          onReset: () => handle?.reset(),
+          onPowerOff: () => closeWindow(win),
+        }),
+    );
+
+    vmView.statusText.set(`${vm.name} — booting…`);
+    try {
+      // vmView.screenHost is Widget.hostEl's opaque `unknown` — cast at this
+      // DOM boundary (screen-host.ts), same as filer's pathBarHost/bodyHost
+      // casts.
+      handle = await bootGuestScreen(vmView.screenHost, win, backend, profile, savedState);
+    } catch (err) {
+      console.error("[machines] boot failed", err);
+      const msg = (err as { message?: string } | undefined)?.message ?? err;
+      vmView.statusText.set(`${vm.name} — failed to start: ${msg}`);
+      return;
+    }
+    vmView.statusText.set(`${vm.name} — running`);
+
+    running.set(id, { win, handle: () => handle });
+    await markBooted(id, Date.now());
+
+    // Two ordered TOPIC_BEFORE_CLOSE handlers per running VM, registered in
+    // this order so the first always runs before the second (bus dispatches
+    // in subscription order): snapshot + destroy the emulator FIRST (needs
+    // `running`'s entry still present via `handle()`), THEN drop it from
+    // `running` and refresh the manager. Fires on both the × button and a
+    // programmatic closeWindow(win) (Power Off).
+    const unsubSnapshot = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
+      if (closingWin !== win) return;
+      unsubSnapshot();
+      (async () => {
+        try {
+          if (handle) {
+            const blob = await handle.saveState();
+            await saveSnapshot(id, blob);
+            await handle.destroy();
+          }
+        } catch (err) {
+          console.error("[machines] power-off failed", err);
+        }
+      })();
+    });
+    const unsubRunning = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
+      if (closingWin !== win) return;
+      unsubRunning();
+      running.delete(id);
+      refresh();
+    });
+    refresh();
+
+    showWindowGroup(win);
+  }
+
+  function powerOffSelected(): void {
+    const id = view?.selectedId.get();
+    const rec = id && running.get(id);
+    if (rec) closeWindow(rec.win);
+  }
+
+  async function removeSelected(): Promise<void> {
+    const id = view?.selectedId.get();
+    if (!id || running.has(id)) return;
+    const ok = await confirmDialog("Remove this virtual machine and its saved state?");
+    if (!ok) return;
+    await deleteVm(id);
+    view?.selectedId.set(null);
+    refresh();
+  }
+
+  const app = toolkitApp(
+    {
+      app: "machines",
+      title: "Machines",
+      singleton: true,
+      minimized: true,
+      width: 720,
+      height: 440,
+      minWidth: 480,
+      minHeight: 300,
+    },
+    (chrome) => {
+      view = buildMachinesView(chrome, {
+        onNew: () => openGallery(),
+        onStart: () => bootVm(view?.selectedId.get() ?? null),
+        onPowerOff: () => powerOffSelected(),
+        onRemove: () => removeSelected(),
+        onSelect: (id) => view?.selectedId.set(id),
+      });
+      refresh();
+      return view;
+    },
+    {
+      onShow: () => refresh(),
+      onQuit: () => {
+        // Force-quit / kill path. The registry does NOT await onQuit, so a
+        // reliable (async) snapshot can't be taken here. Normal closes (× /
+        // Power Off) snapshot via the shared TOPIC_BEFORE_CLOSE handler above
+        // and usually drain `running`; here we just stop each emulator
+        // synchronously so its audio/timers/wasm don't leak.
+        for (const { handle } of running.values()) {
+          try {
+            handle?.()?.destroy();
+          } catch {
+            /* ignore */
+          }
+        }
+        running.clear();
+      },
+    },
+  );
+  return app;
+}
+
+export function create() {
+  return createMachines();
+}

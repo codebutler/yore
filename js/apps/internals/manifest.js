@@ -19,5 +19,5 @@ export const manifest = {
     "activity",
   ],
   help: "js/apps/internals/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

@@ -10,10 +10,12 @@ import {
   Box,
   Label,
   Widget,
+  Span,
   Button,
   Checkbox,
   Select,
   Glyph,
+  ListRow,
   signal,
   computed,
   accent,
@@ -87,40 +89,37 @@ function screensaverView(
 
   // ── saver pool ──
   function saverRow(id: string): Widget {
-    return new Box()
-      .flexRow()
-      .gap(8)
-      .padY(5)
-      .padX(7)
-      .border("transparent")
-      .cursor("pointer")
-      .hover((s) => s.bg(accent(0.1)))
-      .selected(
-        computed(() => selected.get() === id),
-        (s) => s.bg(accent(0.2)).border(accent(0.45)),
-      )
-      .onClick(() => selected.set(id))
-      .on("dblclick", () => preview(id))
-      .child(
-        new Checkbox()
+    const isSelected = computed(() => selected.get() === id);
+    return (
+      new ListRow({
+        leading: new Checkbox()
           .bindChecked(computed(() => !!enabledMap.get()[id]))
           .on("click", (e) => e.stopPropagation())
           .onChange((on) => {
             setConfig({ enabled: { [id]: on } });
             enabledMap.set({ ...enabledMap.get(), [id]: on });
           }),
-      )
-      .child(
-        // .px-icon sizes at 1em — pin the box's font-size to 16 so the glyph
-        // fills it (the classic CSS forced .px-icon to 16px explicitly).
-        new Box()
-          .w(16)
-          .h(16)
-          .size(16)
-          .flexNone()
-          .child(new Glyph(glyphForApp(id) || "px-image")),
-      )
-      .child(new Label().grow().text(APP_LABELS[id].label));
+        selected: isSelected,
+        onClick: () => selected.set(id),
+      })
+        // App-specific extra: a 1px accent ring around the selected row (on top
+        // of ListRow's baked bg wash). `.border("transparent")` at rest reserves
+        // the same width so selecting/deselecting doesn't shift layout.
+        .border("transparent")
+        .selected(isSelected, (s) => s.border(accent(0.45)))
+        .on("dblclick", () => preview(id))
+        .child(
+          // .px-icon sizes at 1em — pin the box's font-size to 16 so the glyph
+          // fills it (the classic CSS forced .px-icon to 16px explicitly).
+          new Box()
+            .w(16)
+            .h(16)
+            .size(16)
+            .flexNone()
+            .child(new Glyph(glyphForApp(id) || "px-image")),
+        )
+        .child(new Label().grow().text(APP_LABELS[id].label))
+    );
   }
 
   const pool = new Box()
@@ -147,12 +146,10 @@ function screensaverView(
         .bindVisible(computed(() => !anyEnabled.get())),
     );
 
-  // ── preview + timeout rows (original window button look, not the default) ──
+  // ── preview + timeout rows ──
+  // Standard tinted secondary face (Button.tint()).
   const previewBtn = new Button("Preview")
     .tint()
-    // classic parity: the original's `font: inherit` line-height computed to
-    // 1 (VT323), one px tighter than tint()'s "normal".
-    .lineHeight(1)
     .bindDisabled(computed(() => selected.get() == null))
     .bindStyle(
       "opacity",
@@ -164,7 +161,7 @@ function screensaverView(
     .flexRow()
     .justify("between")
     .gap(8)
-    .child(new Widget("span").text("Start after"))
+    .child(new Span().text("Start after"))
     .child(
       new Select(
         TIMEOUT_OPTIONS.map(([val, label]) => ({

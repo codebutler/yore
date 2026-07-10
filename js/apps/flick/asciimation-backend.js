@@ -3,7 +3,7 @@
 // index.js. Constructed once per loaded movie and disposed when the
 // movie changes.
 
-import { parseAsciimation, totalDurationMs, TICK_MS } from "./asciimation.js";
+import { parseAsciimation, totalDurationMs, TICK_MS } from "./asciimation.ts";
 
 /**
  * @param {{ stage: HTMLElement, screen: HTMLElement, callbacks: {

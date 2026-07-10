@@ -15,149 +15,41 @@
 import {
   Window,
   Box,
-  Input,
   Widget,
+  Span,
   Link,
   Img,
   Sidebar,
+  SplitView,
+  SearchField,
   StatusBar,
+  Toolbar,
   EmptyState,
   each,
   bindWidget,
   viewportHydrator,
   signal,
   computed,
+  effect,
   accent,
   type SidebarGroup,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import {
+  ICONS_ROOT,
+  ALL_SET_ID,
+  SETS,
+  SET_BY_ID,
+  SIDEBAR_GROUPS,
+  loadGlyphData,
+  joinPairs,
+  filterPairs,
+  type IconSet,
+  type GlyphData,
+  type Pair,
+} from "./store.ts";
 
-const ICONS_ROOT = "img/icons/";
-const ALL_SET_ID = "all";
-
-interface IconSet {
-  id: string;
-  label: string;
-  dir: string;
-  root?: string;
-  mono: boolean;
-  source?: string;
-}
-
-// Per-set metadata — label, directory, render mode, upstream source (linked
-// from the statusbar). `root` overrides ICONS_ROOT for sets vendored elsewhere
-// (the cursor pack). `mono: false` keeps multi-color art (cursors carry black
-// fill + white outline, which a mask would collapse).
-const SETS: IconSet[] = [
-  {
-    id: "pixelarticons",
-    label: "Pixelarticons v2",
-    dir: "pixelarticons",
-    mono: true,
-    source: "https://pixelarticons.com/",
-  },
-  {
-    id: "pixelarticons-v1",
-    label: "Pixelarticons v1",
-    dir: "pixelarticons/v1",
-    mono: true,
-    source: "https://github.com/halfmage/pixelarticons/tree/v1.8.2",
-  },
-  {
-    id: "pixelarticons-cursors",
-    label: "Pixelarticons Cursors",
-    dir: "pixelarticons/svg",
-    root: "img/cursors/",
-    mono: false,
-    source: "https://pixelarticons.com/free/svg-cursors/",
-  },
-  {
-    id: "hackernoon-regular",
-    label: "HackerNoon Reg.",
-    dir: "hackernoon/regular",
-    mono: true,
-    source: "https://github.com/hackernoon/pixel-icon-library",
-  },
-  {
-    id: "hackernoon-solid",
-    label: "HackerNoon Solid",
-    dir: "hackernoon/solid",
-    mono: true,
-    source: "https://github.com/hackernoon/pixel-icon-library",
-  },
-  {
-    id: "hackernoon-brands",
-    label: "HackerNoon Brands",
-    dir: "hackernoon/brands",
-    mono: true,
-    source: "https://github.com/hackernoon/pixel-icon-library",
-  },
-  {
-    id: "hackernoon-purcats",
-    label: "HackerNoon Purcats",
-    dir: "hackernoon/purcats",
-    mono: true,
-    source: "https://github.com/hackernoon/pixel-icon-library",
-  },
-  {
-    id: "noun-project",
-    label: "Noun Project",
-    dir: "noun-project",
-    mono: true,
-    source: "https://thenounproject.com/",
-  },
-  { id: "pc", label: "Custom", dir: "pc", mono: true },
-  {
-    id: "dotto",
-    label: "Dotto Emoji",
-    dir: "dotto",
-    mono: false,
-    source: "https://github.com/meritite-union/dotto-emoji",
-  },
-];
-const SET_BY_ID = Object.fromEntries(SETS.map((s) => [s.id, s]));
-
-// Sidebar groupings — header → set ids with short variant labels. Zero-count
-// sets are skipped at render.
-const SIDEBAR_GROUPS = [
-  { header: undefined, items: [{ id: ALL_SET_ID, label: "All" }] },
-  {
-    header: "Pixelarticons",
-    items: [
-      { id: "pixelarticons-v1", label: "Icons v1" },
-      { id: "pixelarticons", label: "Icons v2" },
-      { id: "pixelarticons-cursors", label: "Cursors" },
-    ],
-  },
-  {
-    header: "HackerNoon",
-    items: [
-      { id: "hackernoon-regular", label: "Regular" },
-      { id: "hackernoon-solid", label: "Solid" },
-      { id: "hackernoon-brands", label: "Brands" },
-      { id: "hackernoon-purcats", label: "Purcats" },
-    ],
-  },
-  {
-    header: "Other",
-    items: [
-      { id: "noun-project", label: "Noun Project" },
-      { id: "pc", label: "Custom" },
-      { id: "dotto", label: "Dotto Emoji" },
-    ],
-  },
-];
-
-interface GlyphData {
-  manifest: Record<string, string[]>;
-  dottoFileToEmoji: Record<string, string>;
-  nounAttribution: Record<string, { name: string; creator: string; url?: string }>;
-}
-interface Pair {
-  set: IconSet;
-  file: string;
-}
 interface Selection {
   setId: string;
   file: string;
@@ -185,41 +77,13 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   const selection = signal<Selection | null>(null);
   const parked = signal(false);
 
-  // Load manifest + dotto emoji map + noun-project attribution in parallel;
+  // Load manifest + dotto emoji map + noun-project attribution (store);
   // everything renders reactively once `data` lands.
-  void (async () => {
-    const json = (url: string) =>
-      fetch(url)
-        .then((r) => r.json())
-        .catch(() => ({}));
-    const [manifest, dottoMap, nounAttribution] = await Promise.all([
-      json(ICONS_ROOT + "manifest.json"),
-      json(ICONS_ROOT + "dotto/emoji-map.json"),
-      json(ICONS_ROOT + "noun-project/attribution.json"),
-    ]);
-    const dottoFileToEmoji: Record<string, string> = {};
-    for (const [emoji, file] of Object.entries(dottoMap as Record<string, string>)) {
-      dottoFileToEmoji[file] = emoji;
-    }
-    data.set({ manifest, dottoFileToEmoji, nounAttribution });
-  })();
+  void loadGlyphData().then((d) => data.set(d));
 
-  // ── derived ──
-  const pairs = computed<Pair[]>(() => {
-    const d = data.get();
-    if (!d) return [];
-    const ids = active.get() === ALL_SET_ID ? SETS.map((s) => s.id) : [active.get()];
-    const out: Pair[] = [];
-    for (const id of ids) {
-      const set = SET_BY_ID[id];
-      for (const file of d.manifest[id] || []) out.push({ set, file });
-    }
-    return out;
-  });
-  const filtered = computed<Pair[]>(() => {
-    const q = search.get();
-    return q ? pairs.get().filter((p) => p.file.toLowerCase().includes(q)) : pairs.get();
-  });
+  // ── derived (the join/filter logic lives in the store) ──
+  const pairs = computed<Pair[]>(() => joinPairs(data.get(), active.get()));
+  const filtered = computed<Pair[]>(() => filterPairs(pairs.get(), search.get()));
   // What the grid actually renders: nothing while parked (hidden window), so
   // every tile disposes and its mask/img resource is released.
   const visible = computed<Pair[]>(() => (parked.get() ? [] : filtered.get()));
@@ -241,27 +105,22 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   }
 
   // ── widgets ──
-  const searchBox = new Input()
-    .placeholder("Filter by name…")
-    .attr("autocomplete", "off")
-    .attr("spellcheck", "false")
-    .attr("aria-label", "Filter icons");
+  // The raw field text lives in its own signal; `search` (what filtering
+  // reads) trails it through the debounce below.
+  const searchText = signal("");
+  const searchBox = new SearchField(searchText, { placeholder: "Filter by name…" }).grow();
   // Debounce — rebuilding 2000+ tiles per keystroke makes typing feel like
   // quicksand; 120ms is the typeahead sweet spot.
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
-  searchBox.onInput((v) => {
+  effect(() => {
+    const v = searchText.get();
     if (searchTimer) clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       searchTimer = null;
       search.set(v.trim().toLowerCase());
     }, 120);
   });
-  const toolbar = new Box()
-    .flexRow()
-    .p(8)
-    .borderBottom(accent(0.35))
-    .bg(accent(0.04))
-    .child(searchBox);
+  const toolbar = new Toolbar().child(searchBox);
 
   // Sidebar rebuilds when the manifest lands (counts) — the signal keeps the
   // active row in sync both ways.
@@ -282,7 +141,11 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     }
     return new Sidebar(groups, active).grow();
   });
-  sidebarSlot.flexCol().w(160).minW(160).flexNone();
+  // 159, not 160: SplitView's divider is an extra 1px sibling next to this
+  // pane (not baked into a border like help's), so pane A's own width drops
+  // by that 1px to keep the total sidebar-column width — and therefore the
+  // grid pane's width — pixel-identical to the classic layout.
+  sidebarSlot.flexCol().w(159).minW(159).flexNone();
 
   // ── the grid ──
   // Structure: an outer scroll pane (also the hydrator's viewport root and the
@@ -348,34 +211,34 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       .bindVisible(computed(() => data.get() !== null && !parked.get() && !filtered.get().length)),
   );
 
-  const main = new Box()
+  const main = new SplitView(sidebarSlot, scrollPane, {
+    persistKey: "glyphs.sidebar.w",
+    min: 120,
+    max: 320,
+  })
     .grow()
-    .flexRow()
-    .items("stretch")
-    .minH(0)
-    .child(sidebarSlot)
-    .child(scrollPane);
+    .minH(0);
 
   // ── statusbar ──
   // One inline line rebuilt on selection/filter/set change; the set label is
   // a hyperlink to its upstream source when one is configured.
   function sep(): Widget {
-    return new Widget("span").text("  ·  ");
+    return new Span().text("  ·  ");
   }
   function setLabelWidget(set: IconSet): Widget {
-    return set.source ? new Link(set.source, set.label) : new Widget("span").text(set.label);
+    return set.source ? new Link(set.source, set.label) : new Span().text(set.label);
   }
   function nounCredit(d: GlyphData, file: string): Widget {
     const a = d.nounAttribution[file];
-    const span = new Widget("span");
+    const span = new Span();
     if (!a) return span.text("(attribution missing — add to noun-project/attribution.json)");
-    span.child(new Widget("span").text(`"${a.name}" icon by ${a.creator} from `));
-    span.child(a.url ? new Link(a.url, "Noun Project") : new Widget("span").text("Noun Project"));
-    span.child(new Widget("span").text(" CC BY 3.0"));
+    span.child(new Span().text(`"${a.name}" icon by ${a.creator} from `));
+    span.child(a.url ? new Link(a.url, "Noun Project") : new Span().text("Noun Project"));
+    span.child(new Span().text(" CC BY 3.0"));
     return span;
   }
   const statusLine = bindWidget(() => {
-    const line = new Widget("span");
+    const line = new Span();
     const d = data.get();
     if (!d) return line;
     const sel = activeSelection.get();
@@ -384,9 +247,9 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       const set = SET_BY_ID[sel.setId];
       const stem = sel.file.replace(/\.svg$/, "");
       const emoji = set.id === "dotto" ? d.dottoFileToEmoji[sel.file] || "" : "";
-      parts.push(setLabelWidget(set), new Widget("span").text(stem));
+      parts.push(setLabelWidget(set), new Span().text(stem));
       if (emoji) {
-        parts.push(new Widget("span").text(emoji), new Widget("span").text(codepointLabel(emoji)));
+        parts.push(new Span().text(emoji), new Span().text(codepointLabel(emoji)));
       }
       if (set.id === "noun-project") parts.push(nounCredit(d, sel.file));
     } else {
@@ -398,8 +261,8 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
         : `${totalCount} icons`;
       const isAll = active.get() === ALL_SET_ID;
       parts.push(
-        isAll ? new Widget("span").text("all sets") : setLabelWidget(SET_BY_ID[active.get()]),
-        new Widget("span").text(summary),
+        isAll ? new Span().text("all sets") : setLabelWidget(SET_BY_ID[active.get()]),
+        new Span().text(summary),
       );
     }
     parts.forEach((p, i) => {

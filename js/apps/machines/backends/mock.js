@@ -1,6 +1,8 @@
 // mock.js — test/screenshot backend. No network, no wasm: paints a static
 // "MOCK VM" canvas so Playwright can exercise the manager + VM-window shell
 // deterministically. Hidden from the production gallery (see registry.js).
+import { mountGuestScreen } from "./screen.js";
+
 /** @typedef {import("./backend-types.js").Backend} Backend */
 /** @typedef {import("./backend-types.js").VmHandle} VmHandle */
 
@@ -24,7 +26,6 @@ export const mockBackend = {
     const canvas = document.createElement("canvas");
     canvas.width = 320;
     canvas.height = 200;
-    canvas.className = "machines-mock-canvas";
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("mock backend: 2d canvas context unavailable");
     ctx.fillStyle = "#000";
@@ -32,7 +33,7 @@ export const mockBackend = {
     ctx.fillStyle = "#3f6";
     ctx.font = "16px monospace";
     ctx.fillText(`MOCK VM: ${profile.name}`, 12, 30);
-    container.appendChild(canvas);
+    const screen = mountGuestScreen(container, canvas);
     let paused = false;
     return {
       pause() {
@@ -53,7 +54,7 @@ export const mockBackend = {
         return new Blob([new Uint8Array([paused ? 1 : 0])]);
       },
       async destroy() {
-        canvas.remove();
+        screen.remove();
       },
     };
   },

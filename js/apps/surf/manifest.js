@@ -8,7 +8,7 @@ export const manifest = {
   keywords: ["browser", "web", "internet", "url", "website", "surf"],
   opens: ["webpage"],
   help: "js/apps/surf/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. Navigation
   // verbs act on the frontmost Surf window; `open` reuses it (or opens a

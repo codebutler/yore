@@ -24,7 +24,7 @@ export const manifest = {
       defaultRecord: { type: "folder" },
     },
   ],
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. Class name
   // is overridden to "Filer" (the registry label "PC" would synthesize

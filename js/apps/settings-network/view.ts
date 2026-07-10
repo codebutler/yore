@@ -9,7 +9,17 @@ import {
   Box,
   Label,
   Widget,
-  Grid,
+  Span,
+  FieldLabel,
+  Fieldset,
+  Legend,
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableHeaderCell,
+  TableCell,
+  FormRow,
   Button,
   Checkbox,
   Radio,
@@ -18,6 +28,7 @@ import {
   TextArea,
   Icon,
   StatusBar,
+  Notice,
   each,
   signal,
   computed,
@@ -37,7 +48,7 @@ import {
   getStatus,
   TOPIC_VNET_STATE,
 } from "../../vnet/index.js";
-import { validateConfig, parseCidr } from "../../vnet/config.js";
+import { validateConfig, parseCidr, maskToPrefix, parseDnsRecords } from "../../vnet/config.js";
 
 // vnet is an inferred-typed .js module — widen its shapes once at the boundary.
 interface VnetPort {
@@ -68,20 +79,6 @@ interface VnetConfig {
 }
 const readStatus = (): VnetStatus => getStatus() as VnetStatus;
 
-/** Convert a dotted-quad subnet mask to a prefix length. */
-function maskToPrefix(dottedMask: string): number {
-  const parts = dottedMask.split(".").map(Number);
-  let bits = 0;
-  for (const p of parts) {
-    let b = p;
-    while (b & 0x80) {
-      bits++;
-      b = (b << 1) & 0xff;
-    }
-  }
-  return bits;
-}
-
 // A four-octet IP input: the container span is the visual text box; the four
 // bare inputs are chromeless cells. "." or a third digit advances the caret.
 class IpInput {
@@ -89,7 +86,7 @@ class IpInput {
   private octets: Input[];
 
   constructor(initial: string) {
-    this.root = new Widget("span")
+    this.root = new Span()
       .flexRow()
       .border(accent(0.4))
       .bg("var(--bg-input)")
@@ -125,9 +122,7 @@ class IpInput {
     this.octets.forEach((inp, i) => {
       this.root.child(inp);
       if (i < 3) {
-        this.root.child(
-          new Widget("span").size(12).color(fg(0.6)).padY(0).padX(1).noSelect().text("."),
-        );
+        this.root.child(new Span().size(12).color(fg(0.6)).padY(0).padX(1).noSelect().text("."));
       }
     });
     this.setValue(initial || "");
@@ -170,7 +165,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
 
   /** XP-style group box (fieldset + legend). */
   function groupBox(caption: string): Widget {
-    return new Widget("fieldset")
+    return new Fieldset()
       .border(fg(0.4))
       .padT(6)
       .padX(10)
@@ -178,12 +173,12 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       .m(0)
       .flexCol()
       .gap(4)
-      .child(new Widget("legend").size(11).color(fg(0.7)).padY(0).padX(4).text(caption));
+      .child(new Legend().size(11).color(fg(0.7)).padY(0).padX(4).text(caption));
   }
 
   /** Radio row — always visually checked or unchecked; functionally disabled. */
   function radioRow(label: string, checked: boolean): Widget {
-    return new Widget("label")
+    return new FieldLabel()
       .flexRow()
       .gap(6)
       .size(12)
@@ -191,7 +186,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       .noSelect()
       .when(!checked, (w) => w.opacity(0.45))
       .child(new Radio().m(0).cursor("default").disabled(true).checked(checked))
-      .child(new Widget("span").text(label));
+      .child(new Span().text(label));
   }
 
   /** Two-column aligned-rows grid. */
@@ -199,39 +194,21 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     const grid = new Box().flexCol().gap(3);
     if (indented) grid.padL(14).mT(2);
     for (const [labelText, inputW] of rows) {
-      grid.child(
-        new Grid()
-          .gridCols("160px 1fr")
-          .items("center")
-          .gap(6)
-          .child(new Widget("span").align("right").size(12).color(fg(0.8)).nowrap().text(labelText))
-          .child(inputW),
-      );
+      // Grid's implicit column-stretch (the classic layout) has no flexbox
+      // equivalent by default — grow() reproduces it explicitly.
+      const row = new FormRow(labelText, inputW.grow(), { labelWidth: 160, gap: 6 });
+      row.labelWidget.size(12).color(fg(0.8)).nowrap();
+      grid.child(row);
     }
     return grid;
   }
 
-  /** The classic sheet's button recipe (`font: inherit` reset the base
-   *  control sizing back to the body's 13px/normal). */
+  // The standard tinted secondary face (Button.tint()).
   function snBtn(label: string, onClick: () => void): Button {
-    return new Button(label).tint().padX(14).nowrap().onClick(onClick);
+    return new Button(label).tint().nowrap().onClick(onClick);
   }
 
   // ── data ──
-
-  function parseDnsRecords(): DnsRecord[] {
-    return dnsRecordsArea
-      .getValue()
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line): DnsRecord | null => {
-        const eqIdx = line.indexOf("=");
-        if (eqIdx === -1) return null;
-        return { name: line.slice(0, eqIdx).trim(), ip: line.slice(eqIdx + 1).trim() };
-      })
-      .filter((r): r is DnsRecord => r !== null);
-  }
 
   /** Read current form values into a config object. */
   function readForm(): VnetConfig {
@@ -243,7 +220,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       dnsServers: [preferredDnsInput.getValue(), alternateDnsInput.getValue()]
         .map((s) => s.trim())
         .filter((s) => s && s !== "0.0.0.0"),
-      dnsRecords: parseDnsRecords(),
+      dnsRecords: parseDnsRecords(dnsRecordsArea.getValue()) as DnsRecord[],
     };
   }
 
@@ -327,12 +304,12 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .padB(0)
     .bindVisible(computed(() => tab.get() === "general"))
     .child(
-      new Widget("label")
+      new FieldLabel()
         .flexRow()
         .gap(7)
         .cursor("pointer")
         .child(enableCheck)
-        .child(new Widget("span").text("Enable virtual network")),
+        .child(new Span().text("Enable virtual network")),
     )
     .child(
       groupBox("IP address")
@@ -396,7 +373,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     }),
     (p) =>
       p === PORTS_EMPTY
-        ? new Widget("span")
+        ? new Span()
             .size(12)
             .opacity(0.55)
             .italic()
@@ -410,7 +387,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .padY(1)
             .padX(3)
             .child(new Icon("server").w(14).h(14).opacity(0.7))
-            .child(new Widget("span").text(`${p.id}  ${p.mac}`)),
+            .child(new Span().text(`${p.id}  ${p.mac}`)),
   )
     .flexCol()
     .gap(2)
@@ -423,13 +400,13 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       return s.leases.length ? s.leases : [LEASES_EMPTY];
     }),
     (lease) => {
-      const tr = new Widget("tr");
+      const tr = new TableRow();
       if (lease === LEASES_EMPTY) {
         // The classic .sn-leases-empty padding (6px 0) was dead — the
         // .sn-leases-table td rule (0-1-1) outranked it — so the real row
         // renders with the normal td padding, color, and bottom border.
         return tr.child(
-          new Widget("td")
+          new TableCell()
             .attr("colspan", "3")
             .opacity(0.5)
             .italic()
@@ -445,7 +422,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       }
       for (const val of [lease.ip, lease.mac, lease.hostname ?? "—"]) {
         tr.child(
-          new Widget("td")
+          new TableCell()
             .padT(2)
             .padR(5)
             .padB(2)
@@ -457,18 +434,18 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       }
       return tr;
     },
-    new Widget("tbody"),
+    new TableBody(),
   );
 
-  const leasesTable = new Widget("table")
+  const leasesTable = new Table()
     .wFull()
     .borderCollapse()
     .size(12)
     .child(
-      new Widget("thead").child(
-        new Widget("tr").children(
+      new TableHead().child(
+        new TableRow().children(
           ["IP", "MAC", "Hostname"].map((col) =>
-            new Widget("th")
+            new TableHeaderCell()
               .align("left")
               .size(11)
               .opacity(0.6)
@@ -521,11 +498,11 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .borderTop(accent(0.15))
     .flexNone()
     .child(
-      new Widget("span")
+      // Inline validation banner — Notice bakes the info tone (accent border-
+      // left + tint); size/padding/grow stay per-caller layout overrides.
+      new Notice("info")
         .color(accent(1))
         .size(11)
-        .bg(accent(0.06))
-        .borderLeft(accent(0.8), 2)
         .padY(2)
         .padX(6)
         .grow()
@@ -534,7 +511,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         .bindVisible(computed(() => !!validation.get())),
     )
     .child(
-      new Widget("span")
+      new Span()
         .size(11)
         .opacity(0.75)
         .color(accent(0.9))
@@ -590,7 +567,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .child(generalPanel)
     .child(dhcpPanel)
     .child(btnRow)
-    .child(new StatusBar().flexNone().wFull().child(new Widget("span").bindText(statusBarText)));
+    .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));
 
   onCleanup(on(TOPIC_VNET_STATE, () => renderStatus()));
   refresh();

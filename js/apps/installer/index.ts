@@ -1,0 +1,184 @@
+// Setup wizard — an NSIS-style multi-page installer driven by
+// js/packages/install.js. ensureDisc() loads this app via the registry and
+// calls installerUI() to get the controller (begin/progress/fail/finish).
+// The flow is Welcome → install → Finish:
+//   - begin() shows the Welcome page first and WAITS for Next (or Cancel),
+//     then switches to the progress page and returns the abort signal. An
+//     update reuses this same Welcome page (update copy via isUpdate) — there
+//     is no separate Update/Keep confirmation screen.
+//   - finish() shows the Finish page and WAITS for Finish, then closes.
+// Both are awaited by installCore, so the install gates on the user's clicks.
+
+import { toolkitApp } from "../../gui-app.ts";
+import { buildInstallerView, type ComponentSpec, type InstallerView } from "./view.ts";
+
+interface BeginOpts {
+  title: string;
+  totalBytes: number;
+  isUpdate?: boolean;
+}
+
+export function create() {
+  const app = toolkitApp<InstallerView>(
+    {
+      app: "installer",
+      title: "Setup",
+      singleton: true,
+      noResize: true,
+      noMaximize: true,
+      width: 480,
+      height: 320,
+    },
+    (chrome) => buildInstallerView(chrome),
+    { onQuit: (view) => view.dispose() },
+  );
+
+  // The controller drives the app's single window; show() mounts it (or
+  // reveals the existing one) and hands back that window's view.
+  async function ensureView(): Promise<InstallerView> {
+    await app.show();
+    const view = app.active();
+    if (!view) throw new Error("installer: window failed to mount");
+    return view;
+  }
+
+  function installerUI() {
+    let welcomed = false;
+    let pkgTitle = "";
+    return {
+      async begin({ title, totalBytes, isUpdate = false }: BeginOpts) {
+        const view = await ensureView();
+        pkgTitle = title;
+        const verb = isUpdate ? "Update" : "Install";
+        view.retitle(`${title} Setup`);
+        const controller = new AbortController();
+
+        // Welcome page (first attempt only — retries skip straight to install).
+        if (!welcomed) {
+          view.showBanner(
+            "welcome",
+            `Welcome to the ${title} Setup`,
+            `This will ${verb.toLowerCase()} ${title} on your computer.\n\n` +
+              "Click Next to continue, or Cancel to exit Setup.",
+          );
+          view.setFooter({
+            back: { enabled: false },
+            next: { enabled: true },
+            cancel: { enabled: true },
+          });
+          const choice = await view.awaitClick({ next: "next", cancel: "cancel" });
+          if (choice === "cancel") {
+            // Hand installCore an already-aborted signal → its downloadStream
+            // throws AbortError → CancelError, the normal cancel path.
+            controller.abort();
+            app.hide();
+            return { signal: controller.signal };
+          }
+          welcomed = true;
+        }
+
+        // Install (progress) page.
+        view.showProgress(
+          isUpdate ? "Updating" : "Installing",
+          `Please wait while ${title} is ${isUpdate ? "updated" : "installed"}…`,
+          false,
+        );
+        view.beginProgress(totalBytes);
+        view.setFooter({
+          back: { enabled: false },
+          next: { enabled: false },
+          cancel: { enabled: true },
+        });
+        // Cancel now aborts the in-flight download instead of resolving a wait.
+        void view.awaitClick({ cancel: "cancel" }).then(() => controller.abort());
+        return { signal: controller.signal };
+      },
+
+      progress(loaded: number) {
+        app.active()?.progress(loaded);
+      },
+
+      async fail(message: string) {
+        const view = await ensureView();
+        view.showProgress("Error", `Couldn't install: ${message}`, true);
+        view.freezeProgress();
+        view.setFooter({
+          back: { enabled: false },
+          next: { enabled: false },
+          cancel: { enabled: true },
+        });
+        await view.awaitClick({ cancel: "cancel" });
+        app.hide();
+        return "cancel";
+      },
+
+      // NSIS-style "Choose Components" page. Required components are checked
+      // and locked; optional ones are user-toggleable. Resolves to the list
+      // of checked pkgIds (null on Cancel). Sets the welcome latch so the
+      // per-component begin() calls go straight to the progress page.
+      async chooseComponents({
+        appTitle,
+        components,
+      }: {
+        appTitle: string;
+        components: ComponentSpec[];
+      }) {
+        const view = await ensureView();
+        pkgTitle = appTitle;
+        view.retitle(`${appTitle} Setup`);
+        view.showComponents(
+          "Choose Components",
+          `Choose which features of ${appTitle} to install.`,
+          components,
+        );
+        view.setFooter({
+          back: { enabled: false },
+          next: { enabled: true },
+          cancel: { enabled: true },
+        });
+        const choice = await view.awaitClick({ next: "next", cancel: "cancel" });
+        if (choice === "cancel") {
+          app.hide();
+          return null;
+        }
+        const picked = view.checkedComponents();
+        welcomed = true; // skip the per-component Welcome page
+        return picked;
+      },
+
+      // Close the wizard without a Finish page (used when a component
+      // selection required no actual download).
+      close() {
+        app.hide();
+      },
+
+      async finish({ isUpdate = false }: { isUpdate?: boolean } = {}) {
+        const view = await ensureView();
+        view.showBanner(
+          "finish",
+          `Completed the ${pkgTitle} Setup`,
+          `${pkgTitle} has been ${isUpdate ? "updated" : "installed"} and mounted.\n\n` +
+            "Click Finish to close Setup.",
+        );
+        view.setFooter({ back: { enabled: false }, next: { enabled: true, label: "Finish" } });
+        await view.awaitClick({ next: "finish" });
+        app.hide();
+      },
+    };
+  }
+
+  async function show() {
+    const view = await ensureView();
+    // Direct launch (Start menu): a benign idle Welcome page, not a half-built
+    // progress view. When ensureDisc drives the wizard, begin() takes over.
+    view.showBanner("welcome", "Setup", "No installation in progress.");
+    view.setFooter({
+      back: { enabled: false },
+      next: false,
+      cancel: { enabled: true, label: "Close" },
+    });
+    void view.awaitClick({ cancel: "close" }).then(() => app.hide());
+  }
+
+  return { ...app, show, installerUI };
+}

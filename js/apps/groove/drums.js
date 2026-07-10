@@ -3,6 +3,12 @@
 // schedules whatever oscillators/noise + envelopes the voice needs. The
 // scheduler in index.js queues these ahead of time using audioCtx.currentTime
 // so timing is sample-accurate regardless of main-thread jitter.
+//
+// Stays .js (not ported to the strict no-DOM .ts gate, #438 F3 audit): every
+// export takes a live AudioContext/AudioBuffer/AudioNode — lib-dom types the
+// no-DOM tsconfig (tsconfig.nodom.json, lib es2022+webworker) deliberately
+// excludes — so this module can't join that gate without faking the Web
+// Audio API's types. It's still checked loosely via jsconfig.json.
 
 let noiseBuffer = null;
 function getNoiseBuffer(ctx) {

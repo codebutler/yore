@@ -17,5 +17,5 @@ export const manifest = {
     "compose",
     "author",
   ],
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

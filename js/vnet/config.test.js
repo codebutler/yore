@@ -1,6 +1,13 @@
 // @ts-nocheck
 import { test, expect } from "bun:test";
-import { DEFAULT_CONFIG, parseCidr, validateConfig, dhcpServeOptions } from "./config.js";
+import {
+  DEFAULT_CONFIG,
+  parseCidr,
+  validateConfig,
+  dhcpServeOptions,
+  maskToPrefix,
+  parseDnsRecords,
+} from "./config.js";
 
 test("parseCidr computes netmask + network", () => {
   const r = parseCidr("10.0.2.1/24");
@@ -47,4 +54,23 @@ test("dhcpServeOptions maps to the @tcpip/dhcp shape", () => {
     router: "10.0.2.1",
     dnsServers: ["10.0.2.1"],
   });
+});
+
+test("maskToPrefix converts a dotted-quad mask to a prefix length", () => {
+  expect(maskToPrefix("255.255.255.0")).toBe(24);
+  expect(maskToPrefix("255.255.0.0")).toBe(16);
+  expect(maskToPrefix("255.255.255.252")).toBe(30);
+  expect(maskToPrefix("0.0.0.0")).toBe(0);
+  expect(maskToPrefix("255.255.255.255")).toBe(32);
+});
+
+test("parseDnsRecords parses name=ip lines, skipping blanks and malformed ones", () => {
+  expect(parseDnsRecords("gateway.cb=10.0.2.1\nfoo.cb=10.0.2.5")).toEqual([
+    { name: "gateway.cb", ip: "10.0.2.1" },
+    { name: "foo.cb", ip: "10.0.2.5" },
+  ]);
+  expect(parseDnsRecords("  gateway.cb = 10.0.2.1  \n\nnoequals\n")).toEqual([
+    { name: "gateway.cb", ip: "10.0.2.1" },
+  ]);
+  expect(parseDnsRecords("")).toEqual([]);
 });

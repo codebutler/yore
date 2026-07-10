@@ -6,5 +6,5 @@ export const manifest = {
   description: "P2P feed reader — follow people's feeds, publish your own.",
   keywords: ["rss", "news", "feed", "reader", "subscribe", "blog", "posts", "beacon"],
   help: "js/apps/beacon/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

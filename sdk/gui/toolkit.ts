@@ -29,11 +29,37 @@ import {
   observeElementRect,
   observeElementOffset,
 } from "../../vendor/tanstack-virtual/tanstack-virtual.mjs";
+// Type-only — erased at runtime, so CodeMirror is NOT pulled into the shared
+// toolkit bundle. CodeEditor loads js/code-editor.js via dynamic import() at
+// mount time (see #mount), so apps that never use an editor pay nothing.
+import type { createCodeEditor } from "../../js/code-editor.js";
 
-export { signal, computed, effect } from "./reactive.ts";
+export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
 
 type Dispose = () => void;
+
+// Per-root adopted micro-sheets (Widget.rootCss). Keyed by css text; each
+// sheet is constructed once and adopted at most once per shadow root (or the
+// document, for body-mounted floaters).
+const microSheets = new Map<string, CSSStyleSheet>();
+const microAdopted = new WeakMap<Node, Set<string>>();
+function adoptMicroSheet(el: Element, css: string): void {
+  const root = el.getRootNode();
+  if (!(root instanceof ShadowRoot) && root !== document) return;
+  let seen = microAdopted.get(root);
+  if (!seen) microAdopted.set(root, (seen = new Set()));
+  if (seen.has(css)) return;
+  seen.add(css);
+  let sheet = microSheets.get(css);
+  if (!sheet) {
+    sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    microSheets.set(css, sheet);
+  }
+  const target = root instanceof ShadowRoot ? root : document;
+  target.adoptedStyleSheets = [...target.adoptedStyleSheets, sheet];
+}
 
 // Host-provided tooltip wiring. The toolkit can't import the host's tooltip
 // module without coupling sdk/gui to the js/ tree, so the host registers one
@@ -56,9 +82,33 @@ export function setGlyphProvider(fn: (el: HTMLElement, spec: unknown) => void): 
 export const accent = (a = 1): string => `rgb(var(--c-accent) / ${a})`;
 export const fg = (a = 1): string => `rgb(var(--c-fg) / ${a})`;
 export const warn = (a = 1): string => `rgb(var(--c-warn) / ${a})`;
+export const success = (a = 1): string => `rgb(var(--c-success) / ${a})`;
+export const danger = (a = 1): string => `rgb(var(--c-danger) / ${a})`;
 export const bgButton = (): string => "var(--bg-button)";
 export const bgInput = (): string => "var(--bg-input)";
 export const bgWindow = (): string => "var(--bg-window)";
+
+// The canonical monospace code stack — for code blocks, log/console output,
+// and other content that wants a fixed-width face distinct from the default
+// UI font. Callers use `.font(monoFont())` rather than hand-rolling the stack
+// per app (the same drift risk as a hex color).
+export const monoFont = (): string => '"Geist Mono", monospace';
+
+// Reactive dark-mode flag — for CANVAS paint closures, which need concrete
+// colors (a ctx fillStyle can't resolve `var(--c-fg)`). Style properties
+// should keep using the token helpers above; reach for this only when
+// painting pixels. Reading it inside `.paint(fn)` re-paints on theme flip.
+// The matchMedia wiring lives here because toolkit.ts IS the DOM boundary —
+// apps can't touch matchMedia under the no-DOM gate.
+let darkSignal: Signal<boolean> | null = null;
+export function prefersDark(): boolean {
+  if (!darkSignal) {
+    const mq = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
+    darkSignal = signal(mq?.matches ?? false);
+    mq?.addEventListener("change", (e) => darkSignal?.set(e.matches));
+  }
+  return darkSignal.get();
+}
 
 export interface KeyInfo {
   readonly key: string;
@@ -94,6 +144,11 @@ export interface WindowChrome {
   /** Bring the window to front (the host's activateWindow) — call from
    *  interactions that should also claim focus, e.g. clicking app content. */
   activate(): void;
+  /** Reactive window visibility — false while minimized/hidden/closed. Read
+   *  it in an effect to pause tickers/animations without touching the DOM
+   *  (the host watches the cb-window's classes; clock's 1s tick is the
+   *  reference user). */
+  readonly visible: ReadSignal<boolean>;
 }
 
 // No stylesheet. Pseudo-states (hover / press / focus / selected) are style
@@ -113,6 +168,8 @@ type StyleKey =
   | "border"
   | "borderTop"
   | "borderBottom"
+  | "borderLeft"
+  | "borderRight"
   | "rounded"
   | "opacity"
   | "weight"
@@ -129,6 +186,7 @@ type StyleKey =
   | "font"
   | "italic"
   | "strike"
+  | "underline"
   | "nowrap"
   | "wrapAnywhere"
   | "lineHeight";
@@ -236,6 +294,15 @@ export class Widget {
     this.flush();
     return this;
   }
+  /** Remove a property a constructor/earlier call set — the rare case where a
+   *  later recipe (EmptyState's non-overlay `osStyle`) must NOT carry an
+   *  inline value at all, not even a "reset" one (an inline `display`, of
+   *  any value, permanently beats a plain `hidden` attribute toggle). */
+  unset(prop: string): this {
+    delete (this._target ?? this._base)[prop];
+    this.flush();
+    return this;
+  }
   bg(v: string): this {
     return this.set("background", v);
   }
@@ -245,14 +312,21 @@ export class Widget {
   border(v: string): this {
     return this.set("border", `1px solid ${v}`);
   }
+  /** Remove the element's border entirely (a UA/base.css face reset — a
+   *  chromeless statusbar button, a borderless iframe). */
+  noBorder(): this {
+    return this.set("border", "0");
+  }
   borderNone(): this {
     return this.set("border", "none");
   }
-  borderTop(v: string): this {
-    return this.set("border-top", `1px solid ${v}`);
+  /** `style` defaults to "solid"; pass "dashed" for a dashed rule (scribe's
+   *  REPL prompt-row divider — the one caller so far that isn't solid). */
+  borderTop(v: string, style: "solid" | "dashed" = "solid"): this {
+    return this.set("border-top", `1px ${style} ${v}`);
   }
-  borderBottom(v: string): this {
-    return this.set("border-bottom", `1px solid ${v}`);
+  borderBottom(v: string, px = 1, style: "solid" | "dashed" | "dotted" = "solid"): this {
+    return this.set("border-bottom", `${px}px ${style} ${v}`);
   }
   borderLeft(v: string, px = 1): this {
     return this.set("border-left", `${px}px solid ${v}`);
@@ -260,8 +334,20 @@ export class Widget {
   borderRight(v: string, px = 1): this {
     return this.set("border-right", `${px}px solid ${v}`);
   }
-  rounded(px = 2): this {
-    return this.set("border-radius", `${px}px`);
+  /** Border radius — number = px; string passes through (`"50%"`). */
+  rounded(v: number | string = 2): this {
+    return this.set("border-radius", typeof v === "number" ? `${v}px` : v);
+  }
+  shadow(v: string): this {
+    return this.set("box-shadow", v);
+  }
+  /** position: sticky pinned to the scroll container's top (table headers). */
+  sticky(topPx = 0): this {
+    this.set("position", "sticky");
+    return this.set("top", `${topPx}px`);
+  }
+  wordBreak(v: "break-all" | "break-word" | "normal"): this {
+    return this.set("word-break", v);
   }
   p(px: number): this {
     return this.set("padding", `${px}px`);
@@ -275,7 +361,8 @@ export class Widget {
   padT(px: number): this {
     return this.set("padding-top", `${px}px`);
   }
-  padB(px: number): this {
+  padB(px: number | string): this {
+    if (typeof px === "string") return this.set("padding-bottom", px);
     return this.set("padding-bottom", `${px}px`);
   }
   padL(px: number): this {
@@ -284,14 +371,43 @@ export class Widget {
   padR(px: number): this {
     return this.set("padding-right", `${px}px`);
   }
-  gap(px: number): this {
-    return this.set("gap", `${px}px`);
+  /** Gap — number = px; string passes through (`"4px 16px"` row/column). */
+  gap(v: number | string): this {
+    return this.set("gap", typeof v === "number" ? `${v}px` : v);
   }
-  w(px: number): this {
-    return this.set("width", `${px}px`);
+  /** Grid/flex column-gap only, leaving row-gap untouched — for a grid whose
+   *  two axes need different values (machines' VM-list row: 8px column gap,
+   *  0 row gap between the stacked name/state cells). */
+  columnGap(v: number | string): this {
+    return this.set("column-gap", typeof v === "number" ? `${v}px` : v);
   }
-  size(px: number): this {
-    return this.set("font-size", `${px}px`);
+  /** Grid/flex row-gap only — columnGap's row-axis counterpart. */
+  rowGap(v: number | string): this {
+    return this.set("row-gap", typeof v === "number" ? `${v}px` : v);
+  }
+  /** vertical-align for table cells / inline boxes. A number is an em
+   *  offset (e.g. -0.2 → "-0.2em" — inline icon baseline nudges). */
+  vAlign(v: "top" | "middle" | "bottom" | "baseline" | number): this {
+    return this.set("vertical-align", typeof v === "number" ? `${v}em` : v);
+  }
+  preWrap(): this {
+    return this.set("white-space", "pre-wrap");
+  }
+  whiteSpace(v: "pre" | "pre-wrap" | "pre-line" | "nowrap" | "normal"): this {
+    return this.set("white-space", v);
+  }
+  /** Width — number = px; string passes through raw CSS (`"min(78vw, 320px)"`,
+   *  `"50%"`) for responsive values the numeric form can't express. */
+  w(v: number | string): this {
+    return this.set("width", typeof v === "number" ? `${v}px` : v);
+  }
+  /** Font size — number = px; string passes through (`"1.4em"`). */
+  size(v: number | string): this {
+    return this.set("font-size", typeof v === "number" ? `${v}px` : v);
+  }
+  /** Honor \n as line breaks in bound/plain text (white-space: pre-line). */
+  preLine(): this {
+    return this.set("white-space", "pre-line");
   }
   weight(n: number): this {
     return this.set("font-weight", `${n}`);
@@ -318,8 +434,23 @@ export class Widget {
     this.set("display", "grid");
     return this.set("grid-template-columns", template);
   }
+  /** Grid with an explicit row track list (e.g. "auto auto 1fr") — gridCols's
+   *  row-axis counterpart, for a grid whose row sizing (not just columns)
+   *  needs to be pinned rather than left to content/auto-fr defaults. */
+  gridRows(template: string): this {
+    this.set("display", "grid");
+    return this.set("grid-template-rows", template);
+  }
+  gridAutoRows(v: number | string): this {
+    return this.set("grid-auto-rows", typeof v === "number" ? `${v}px` : v);
+  }
   colSpan(n: number): this {
     return this.set("grid-column", `span ${n}`);
+  }
+  /** Explicit grid-row placement (e.g. "1 / 3" to span two rows) — colSpan's
+   *  row-axis counterpart (machines' VM-list icon spans both stacked rows). */
+  gridRow(v: string): this {
+    return this.set("grid-row", v);
   }
   boxBorder(): this {
     return this.set("box-sizing", "border-box");
@@ -333,6 +464,56 @@ export class Widget {
     this.set("text-overflow", "ellipsis");
     return this.nowrap();
   }
+  /** ESCAPE HATCH: hand the widget's element to a DOM-owning .js module
+   *  (a playback backend, an emscripten engine) as an OPAQUE `unknown` —
+   *  the receiving module casts on its side. App .ts must never cast it
+   *  back to a DOM type (the no-DOM gate has no such types anyway); this
+   *  is the seam for "the module renders into my box". */
+  hostEl(fn: (el: unknown) => void): this {
+    fn(this.el);
+    return this;
+  }
+  /** ESCAPE HATCH: adopt a host-created element (an OS component like the
+   *  seek bar) as a child, with optional inline styles applied here at the
+   *  DOM boundary (the classic per-app CSS that styled the adopted child
+   *  has no toolkit home). */
+  adoptEl(el: unknown, css?: Record<string, string>): this {
+    const node = el as HTMLElement;
+    if (css) for (const [k, v] of Object.entries(css)) node.style.setProperty(k, v);
+    this.el.appendChild(node);
+    return this;
+  }
+  /** Observe the widget's CSS box: `fn(w, h)` fires on layout changes
+   *  (ResizeObserver — content-box CSS px), disposed with the widget. */
+  onResize(fn: (w: number, h: number) => void): this {
+    const ro = new ResizeObserver(() => fn(this.el.clientWidth, this.el.clientHeight));
+    ro.observe(this.el);
+    this.disposers.push(() => ro.disconnect());
+    return this;
+  }
+  /** ESCAPE HATCH: adopt a micro-sheet into the widget's containing shadow
+   *  root — for the few CSS-only features inline styles can't express:
+   *  `@keyframes`, pseudo-elements, and rules keyed on classes a DOM-owning
+   *  js module toggles (a splitter's `.is-dragging`). Pair with `.cls()`
+   *  class hooks. The containing root isn't known until the widget lands in
+   *  one, so adoption happens on first layout (Progress.chunky's trick);
+   *  sheets are deduped per css text and adopted once per root. */
+  rootCss(css: string): this {
+    const ro = new ResizeObserver(() => {
+      ro.disconnect();
+      adoptMicroSheet(this.el, css);
+    });
+    ro.observe(this.el);
+    this.disposers.push(() => ro.disconnect());
+    return this;
+  }
+  /** display:inline-flex + centered items — a button/chip sitting in text
+   *  flow (inside a table cell etc.), where block-level flex would inflate
+   *  the line. Inside a flex/grid parent use flexRow (items blockify). */
+  inlineFlex(): this {
+    this.set("display", "inline-flex");
+    return this.set("align-items", "center");
+  }
   flexRow(): this {
     this.set("display", "flex");
     return this.set("align-items", "center");
@@ -340,15 +521,29 @@ export class Widget {
   grow(n = 1): this {
     return this.set("flex", `${n} 1 0`);
   }
+  /** flex: 1 1 auto — grow from the CONTENT size (a wrapping strip of
+   *  intrinsic-width buttons), where grow()'s 0 basis would equalize them. */
+  growAuto(): this {
+    return this.set("flex", "1 1 auto");
+  }
+  /** Raw flex shorthand for the shapes the named helpers don't cover
+   *  (a fixed-basis rail: "0 0 168px"). */
+  flex(v: string): this {
+    return this.set("flex", v);
+  }
   /** Opt out of flex sizing — keep the widget's own width/height in a flex row. */
   flexNone(): this {
     return this.set("flex", "none");
   }
-  h(px: number | "auto"): this {
-    return this.set("height", px === "auto" ? "auto" : `${px}px`);
+  h(v: number | string): this {
+    return this.set("height", typeof v === "number" ? `${v}px` : v);
   }
-  m(px: number): this {
-    return this.set("margin", `${px}px`);
+  /** Margin — number = px; string passes through (`"12px 14px 4px"`). */
+  m(v: number | string): this {
+    return this.set("margin", typeof v === "number" ? `${v}px` : v);
+  }
+  mL(v: number | "auto"): this {
+    return this.set("margin-left", v === "auto" ? "auto" : `${v}px`);
   }
   mY(px: number): this {
     return this.set("margin-block", `${px}px`);
@@ -356,17 +551,20 @@ export class Widget {
   mT(px: number): this {
     return this.set("margin-top", `${px}px`);
   }
+  mB(px: number): this {
+    return this.set("margin-bottom", `${px}px`);
+  }
   mR(px: number): this {
     return this.set("margin-right", `${px}px`);
   }
-  minW(px: number): this {
-    return this.set("min-width", `${px}px`);
+  minW(v: number | "auto"): this {
+    return this.set("min-width", typeof v === "number" ? `${v}px` : v);
   }
   minH(px: number): this {
     return this.set("min-height", `${px}px`);
   }
-  maxW(px: number): this {
-    return this.set("max-width", `${px}px`);
+  maxW(v: number | string): this {
+    return this.set("max-width", typeof v === "number" ? `${v}px` : v);
   }
   maxH(px: number): this {
     return this.set("max-height", `${px}px`);
@@ -377,11 +575,14 @@ export class Widget {
   letterSpacing(em: number): this {
     return this.set("letter-spacing", `${em}em`);
   }
-  items(v: "start" | "center" | "end" | "stretch"): this {
+  items(v: "start" | "center" | "end" | "stretch" | "baseline"): this {
     return this.set("align-items", v);
   }
-  justify(v: "start" | "center" | "end" | "between"): this {
-    return this.set("justify-content", v === "between" ? "space-between" : v);
+  justify(v: "start" | "center" | "end" | "between" | "around"): this {
+    return this.set(
+      "justify-content",
+      v === "between" ? "space-between" : v === "around" ? "space-around" : v,
+    );
   }
   opacity(n: number): this {
     return this.set("opacity", `${n}`);
@@ -393,11 +594,33 @@ export class Widget {
   relative(): this {
     return this.set("position", "relative");
   }
+  z(n: number): this {
+    return this.set("z-index", `${n}`);
+  }
+  flexWrap(v: "wrap" | "nowrap"): this {
+    return this.set("flex-wrap", v);
+  }
   absolute(): this {
     return this.set("position", "absolute");
   }
   inset(px = 0): this {
     return this.set("inset", `${px}px`);
+  }
+  /** Individual absolute/relative offsets — for a positioned widget that
+   *  anchors to ONE or TWO edges (a dropdown hanging below-right of its
+   *  anchor) rather than covering all four via `.inset()`. `v` accepts a
+   *  raw CSS length string ("100%") alongside a px number. */
+  top(v: number | string): this {
+    return this.set("top", typeof v === "number" ? `${v}px` : v);
+  }
+  right(v: number | string): this {
+    return this.set("right", typeof v === "number" ? `${v}px` : v);
+  }
+  bottom(v: number | string): this {
+    return this.set("bottom", typeof v === "number" ? `${v}px` : v);
+  }
+  left(v: number | string): this {
+    return this.set("left", typeof v === "number" ? `${v}px` : v);
   }
   fill(): this {
     this.set("width", "100%");
@@ -405,6 +628,14 @@ export class Widget {
   }
   strike(): this {
     return this.set("text-decoration", "line-through");
+  }
+  /** Underline, optionally with a decoration color — the link-style text
+   *  affordance (Internals' Catalog launch cells). In a hover() refinement,
+   *  re-calling with a brighter color re-tints the decoration. */
+  underline(color?: string): this {
+    this.set("text-decoration-line", "underline");
+    if (color) this.set("text-decoration-color", color);
+    return this;
   }
   italic(): this {
     return this.set("font-style", "italic");
@@ -415,7 +646,8 @@ export class Widget {
   wrapAnywhere(): this {
     return this.set("overflow-wrap", "anywhere");
   }
-  lineHeight(n: number | "normal"): this {
+  /** Unitless number, or a raw string for px values ("17px") / "normal". */
+  lineHeight(n: number | string): this {
     return this.set("line-height", `${n}`);
   }
   /** CSS transition shorthand (e.g. "opacity 120ms ease"). */
@@ -498,6 +730,12 @@ export class Widget {
     this.el.children[i]?.scrollIntoView({ block: "nearest", inline: "nearest" });
     return this;
   }
+  /** Set this widget's own scroll position directly — e.g. snapping a reader
+   *  pane back to the top when its content is swapped for something new. */
+  resetScroll(top = 0): this {
+    this.el.scrollTop = top;
+    return this;
+  }
   /** Live grid column count — reads the RESOLVED tracks, so it stays correct
    *  through window resizes/zoom (keyboard nav's ArrowUp/Down stride). 1 when
    *  the widget isn't a grid. */
@@ -537,6 +775,18 @@ export class Widget {
   /** Set a DOM attribute (ARIA roles/labels, autocomplete, …). */
   attr(name: string, value: string): this {
     this.el.setAttribute(name, value);
+    return this;
+  }
+  /** Reactive attribute: string sets, null removes (disabled/hidden-style
+   *  boolean attrs bind with `cond ? "" : null`). */
+  bindAttr(name: string, src: ReadSignal<string | null>): this {
+    this.disposers.push(
+      effect(() => {
+        const v = src.get();
+        if (v == null) this.el.removeAttribute(name);
+        else this.el.setAttribute(name, v);
+      }),
+    );
     return this;
   }
   /** Give the element a stable identity — GPUI's stateful-element `.id()`.
@@ -611,6 +861,18 @@ export class Widget {
     );
     return this;
   }
+  /** The strong "solid accent, inverted text" selection treatment —
+   *  accent(0.85) fill with window-bg text. The classic list-highlight look
+   *  shared by machines' VM rows, the OS-gallery tiles, and omnia's scope
+   *  pills + A-Z strip (vs ListRow's subtle accent(0.2) wash). Pass `extra`
+   *  to fold an additional selected-only refinement (a border, say) into the
+   *  SAME selected bag — one effect, not a second `.selected()` call. */
+  selectedSolid(src: ReadSignal<boolean>, extra?: (s: StyleRefinement) => void): this {
+    return this.selected(src, (s) => {
+      s.bg(accent(0.85)).color(bgWindow());
+      extra?.(s);
+    });
+  }
   /** Style applied while any descendant (or the widget itself) has focus —
    *  CSS :focus-within. The composite-field pattern: a bordered container
    *  showing the focus ring for the bare inputs inside it. */
@@ -650,6 +912,16 @@ export class Widget {
     this.disposers.push(
       effect(() => {
         this.el.textContent = src.get();
+      }),
+    );
+    return this;
+  }
+  /** Reactive `hidden` attribute (UA display:none — works on widgets that
+   *  don't set their own display; a flex/grid widget needs bindWidget/when). */
+  bindHidden(src: ReadSignal<boolean>): this {
+    this.disposers.push(
+      effect(() => {
+        (this.el as HTMLElement).hidden = src.get();
       }),
     );
     return this;
@@ -721,6 +993,140 @@ export class Label extends Widget {
   }
 }
 
+// ── Semantic primitives ────────────────────────────────────────────────
+// Every HTML tag an app renders comes from the toolkit — app code never
+// passes a tag name (`new Widget("span")` is banned in js/apps, enforced by
+// scripts/check-toolkit-purity.mjs). These are deliberately thin: a typed
+// name for the tag plus an optional constructor text, nothing else — styling
+// stays fluent, and anything with real behavior (Button, Input, ContentFrame,
+// Table below…) is its own component. Box is the "div" of this family.
+
+/** Inline text/container — the `<span>`. */
+export class Span extends Widget {
+  constructor(text?: string) {
+    super("span");
+    if (text !== undefined) this.text(text);
+  }
+}
+/** A paragraph of flowing text. */
+export class Para extends Widget {
+  constructor(text?: string) {
+    super("p");
+    if (text !== undefined) this.text(text);
+  }
+}
+/** A heading — `level` picks h1…h6. */
+export class Heading extends Widget {
+  constructor(level: 1 | 2 | 3 | 4 | 5 | 6, text?: string) {
+    super("h" + level);
+    if (text !== undefined) this.text(text);
+  }
+}
+/** Bold inline text — the `<b>`. */
+export class Bold extends Widget {
+  constructor(text?: string) {
+    super("b");
+    if (text !== undefined) this.text(text);
+  }
+}
+/** Inline code — the `<code>`. */
+export class InlineCode extends Widget {
+  constructor(text?: string) {
+    super("code");
+    if (text !== undefined) this.text(text);
+  }
+  /** The "chip" face — tinted bg + tight pad + small radius (server's
+   *  codeChip / weave's code hint chips, unification #420). */
+  chip(): this {
+    return this.bg(accent(0.1)).padY(0).padX(4).rounded(2);
+  }
+}
+/** A preformatted block — the `<pre>`. */
+export class CodeBlock extends Widget {
+  constructor(text?: string) {
+    super("pre");
+    // The UA styles <pre> as `font-family: monospace`, which OVERRIDES the
+    // inherited UI typeface (VT323) — so an un-styled CodeBlock rendered in
+    // Courier while the rest of the app is VT323, and every caller re-learned
+    // this and set the font by hand (archiver's comment). Reset to inherit so
+    // a code block looks like the app by default; a caller that wants a
+    // distinct face (flick's phosphor Courier) still overrides with `.font()`.
+    this.font("inherit");
+    if (text !== undefined) this.text(text);
+  }
+}
+/** A self-contained content region — the `<article>` (omnia's reader). */
+export class Article extends Widget {
+  constructor() {
+    super("article");
+  }
+}
+/** A form container — the `<form>`. Submission handling stays the caller's
+ *  (surf's GET/POST routing intercepts at the document level). */
+export class Form extends Widget {
+  constructor() {
+    super("form");
+  }
+}
+/** A fieldset group, with its `<legend>` sibling below. */
+export class Fieldset extends Widget {
+  constructor() {
+    super("fieldset");
+  }
+}
+export class Legend extends Widget {
+  constructor(text?: string) {
+    super("legend");
+    if (text !== undefined) this.text(text);
+  }
+}
+/** A form-control caption — the `<label>`. (Label, the div, predates this;
+ *  use FieldLabel when the element should BE a label for a control.) */
+export class FieldLabel extends Widget {
+  constructor(text?: string) {
+    super("label");
+    if (text !== undefined) this.text(text);
+  }
+}
+
+// The `<table>` family — server's KV/leases tables, settings-network's DHCP
+// table, weave's request-context table. Thin typed wrappers (styling stays
+// fluent; `each(items, render, host)` takes a TableBody as its reactive
+// host). A sortable/resizable DATA table is a different animal — that's the
+// OS <cb-table>, still on the #438 roadmap for a toolkit wrapper.
+export class Table extends Widget {
+  constructor() {
+    super("table");
+  }
+}
+export class TableHead extends Widget {
+  constructor() {
+    super("thead");
+  }
+}
+export class TableBody extends Widget {
+  constructor() {
+    super("tbody");
+  }
+}
+export class TableRow extends Widget {
+  constructor() {
+    super("tr");
+  }
+}
+export class TableHeaderCell extends Widget {
+  constructor(text?: string) {
+    super("th");
+    if (text !== undefined) this.text(text);
+  }
+}
+export class TableCell extends Widget {
+  constructor(text?: string) {
+    super("td");
+    if (text !== undefined) this.text(text);
+  }
+}
+
 export class Grid extends Widget {
   constructor() {
     super("div");
@@ -756,6 +1162,37 @@ export class Img extends Widget {
   src(url: string | null): this {
     if (url == null) this.el.removeAttribute("src");
     else (this.el as HTMLImageElement).src = url;
+    return this;
+  }
+}
+
+// An audio player — a thin typed wrapper over `<audio controls>` (Archiver's
+// in-archive preview is the reference caller). Controls default on since the
+// widget has no purpose without a visible transport.
+export class AudioPlayer extends Widget {
+  constructor() {
+    super("audio");
+    (this.el as HTMLAudioElement).controls = true;
+  }
+  src(url: string | null): this {
+    if (url == null) this.el.removeAttribute("src");
+    else (this.el as HTMLAudioElement).src = url;
+    return this;
+  }
+}
+
+// A video player — `<video controls>`, contain + pixelated by default like
+// Img (Archiver's in-archive preview is the reference caller).
+export class VideoPlayer extends Widget {
+  constructor() {
+    super("video");
+    (this.el as HTMLVideoElement).controls = true;
+    this.fill().pixelated();
+    this.set("object-fit", "contain");
+  }
+  src(url: string | null): this {
+    if (url == null) this.el.removeAttribute("src");
+    else (this.el as HTMLVideoElement).src = url;
     return this;
   }
 }
@@ -810,6 +1247,16 @@ export class Button extends Widget {
       .hover((b) => b.bg(accent(0.18)))
       .active((b) => b.bg(accent(0.18)));
   }
+  /** The tinted icon+label action button (server/weave's icon-row recipe):
+   *  the tint() secondary face plus a leading Icon and, if `label` is given,
+   *  a trailing Span. Icon-only when `label` is omitted (weave's bare-icon
+   *  tint buttons). Layout is baked in (flexRow + gap) so callers stop
+   *  hand-rolling `.tint().flexRow().gap(6).child(new Icon(...))…`. */
+  icon(name: string, label?: string): this {
+    this.tint().flexRow().gap(6).child(new Icon(name));
+    if (label != null) this.child(new Span(label));
+    return this;
+  }
 }
 
 // A chromeless button — transparent face and border, no hover wash. The shape
@@ -827,13 +1274,93 @@ export class GhostButton extends Button {
   }
 }
 
+/** A vertical icon-over-label toolbar action — the labeled counterpart of
+ *  IconButton (archiver's Open/Extract/View/Up strip, machines' manager
+ *  toolbar; unification #420 promotion). Ghost face: chromeless at rest,
+ *  hairline-bordered wash on hover, accent wash while pressed. The tooltip
+ *  defaults to the label — call .tooltip() after construction to override. */
+export class LabeledToolButton extends GhostButton {
+  constructor(icon: string, label: string) {
+    super();
+    this.flexCol()
+      .items("center")
+      .justify("center")
+      .gap(3)
+      .minW(56)
+      .padX(8)
+      .padY(5)
+      .rounded(4)
+      .color(fg(0.9))
+      .cursor("pointer")
+      .hover((b) => b.border(fg(0.2)).bg(fg(0.06)))
+      .active((b) => b.bg(accent(0.18)).border(accent(0.4)))
+      .tooltip(label)
+      .attr("aria-label", label)
+      .child(new Icon(icon).w(22).h(22))
+      .child(new Label().text(label).size(12));
+  }
+}
+
 // A segmented control (filter tabs): one strip of flat buttons, exactly one
 // selected, driven by a Signal — the OS-standard look (centered, hairline
 // bottom border, selected segment washed in accent). Clicking a segment sets
 // the signal; the selected style tracks it reactively.
+export interface SegmentedOpts<T> {
+  /** "tabs" (default): the borderless underline-tab strip. "pill": a joined
+   *  bordered pill group — rounded outer corners, 1px gaps, solid-accent
+   *  selected segment (omnia's Titles/Full-text scope toggle). */
+  variant?: "tabs" | "pill";
+  /** Fires after the signal updates when the USER picks a segment (not on
+   *  programmatic .set) — omnia re-renders its list here. */
+  onChange?: (value: T) => void;
+}
 export class Segmented<T> extends Box {
-  constructor(options: ReadonlyArray<{ value: T; label: string }>, current: Signal<T>) {
+  constructor(
+    options: ReadonlyArray<{ value: T; label: string }>,
+    current: Signal<T>,
+    opts: SegmentedOpts<T> = {},
+  ) {
     super();
+    const pick = (value: T) => {
+      if (current.get() === value) return;
+      current.set(value);
+      opts.onChange?.(value);
+    };
+    if (opts.variant === "pill") {
+      this.flexRow()
+        .items("stretch")
+        .gap(1)
+        .children(
+          options.map(({ value, label }, i) => {
+            const first = i === 0;
+            const last = i === options.length - 1;
+            const b = new GhostButton(label)
+              .grow()
+              .padY(2)
+              .padX(0)
+              .size(13)
+              .lineHeight(1.2)
+              .border(fg(0.2))
+              .bg("transparent")
+              .color(fg(0.7))
+              .cursor("pointer")
+              .rounded(first ? "3px 0 0 3px" : last ? "0 3px 3px 0" : 0)
+              .hover((s) => s.bg(fg(0.1)))
+              .selectedSolid(computed(() => current.get() === value))
+              // Border-color tracks selection separately from the shorthand
+              // so the non-first segments' removed left border survives the
+              // selected state.
+              .bindStyle(
+                "border-color",
+                computed(() => (current.get() === value ? accent(0.85) : fg(0.2))),
+              )
+              .onClick(() => pick(value));
+            if (!first) b.borderLeft("transparent", 0);
+            return b;
+          }),
+        );
+      return;
+    }
     this.flexRow()
       .justify("center")
       .borderBottom(accent(0.25))
@@ -850,7 +1377,7 @@ export class Segmented<T> extends Box {
               computed(() => current.get() === value),
               (b) => b.bg(accent(0.45)),
             )
-            .onClick(() => current.set(value)),
+            .onClick(() => pick(value)),
         ),
       );
   }
@@ -861,35 +1388,744 @@ export class Segmented<T> extends Box {
 // adapting its event contract to a Signal: clicking an item sets the signal;
 // setting the signal programmatically updates the active row silently.
 // The host (gui-app) registers the cb-sidebar custom elements.
+export interface SidebarItemSpec {
+  readonly id: string;
+  /** Plain text, or a Widget for custom label content (e.g. an ellipsized
+   *  Span) — a Widget label is placed as a child, so pair it with `trailing`
+   *  when the row needs a flex pair. */
+  readonly label: string | Widget;
+  readonly count?: number;
+  /** Rendered after the label inside the item (e.g. a Badge). */
+  readonly trailing?: Widget;
+  /** Non-selectable placeholder row (beacon's "No feeds yet"). */
+  readonly disabled?: boolean;
+  /** Per-item override applied to the constructed `cb-sidebar-item` host
+   *  before its content (e.g. surf's name-over-host flex-column rows) —
+   *  an escape hatch for the rare item whose OWN layout differs from the
+   *  shared row shape, not per-app restyling (use a light-tree CSS override
+   *  for that, same as every other self-contained component). */
+  readonly style?: (item: Widget) => void;
+  /** Right-click on the item (a context menu, etc.) — receives the raw
+   *  event (beacon's per-feed "Mark read"/"Unsubscribe" menu). */
+  readonly onContext?: (e: Event) => void;
+}
 export interface SidebarGroup {
   readonly header?: string;
-  readonly items: ReadonlyArray<{ id: string; label: string; count?: number }>;
+  readonly items: ReadonlyArray<SidebarItemSpec>;
+  /** Extra content appended after the items, NOT wrapped as a
+   *  cb-sidebar-item (surf's "No servers found." placeholder message —
+   *  a different shape than a disabled item row). */
+  readonly extra?: Widget;
 }
 export class Sidebar extends Widget {
-  constructor(groups: ReadonlyArray<SidebarGroup>, current: Signal<string>) {
+  // Accepts a nullable-value signal too (beacon clears its selection).
+  // `onChange` fires on EVERY click (even re-clicking the already-active
+  // item) — unlike the `current` signal, which is equality-memoized and
+  // won't re-notify on a same-value set. Callers whose click handling must
+  // always run (beacon/omnia/surf's async pick logic, which resets state
+  // on every click including a re-click) drive off `onChange`, not effects
+  // on `current`.
+  constructor(
+    groups: ReadonlyArray<SidebarGroup>,
+    current: Signal<string> | Signal<string | null>,
+    opts: { onChange?: (value: string) => void } = {},
+  ) {
     super("cb-sidebar");
     for (const group of groups) {
       const section = new Widget("cb-sidebar-section");
-      if (group.header) section.attr("header", group.header);
+      // != null, not truthy: an EMPTY header ("") still renders the section's
+      // ::before heading strip (content: attr(header)) — its padding is part
+      // of the layout (server's rail shifts without it).
+      if (group.header != null) section.attr("header", group.header);
       for (const item of group.items) {
         const it = new Widget("cb-sidebar-item").attr("value", item.id);
-        it.child(new Label().text(item.label));
-        if (item.count != null) {
+        if (item.style) item.style(it);
+        if (item.disabled) it.attr("disabled", "");
+        // Plain text content like the classic markup — a wrapping div changes
+        // the item's line layout (caught by server's byte-diff). The count
+        // variant needs the flex pair, so only that case wraps.
+        if (typeof item.label !== "string") {
+          it.child(item.label);
+        } else if (item.count == null) {
+          it.text(item.label);
+        } else {
+          it.child(new Label().text(item.label));
           it.child(new Label().text(String(item.count)).opacity(0.55).tabularNums().size(11));
         }
+        if (item.trailing) it.child(item.trailing);
+        if (item.onContext) it.on("contextmenu", item.onContext);
         section.child(it);
       }
+      if (group.extra) section.child(group.extra);
       this.child(section);
     }
     this.on("sidebar-change", (e) => {
       const value = (e as CustomEvent<{ value: string }>).detail?.value;
-      if (value != null) current.set(value);
+      if (value != null) {
+        current.set(value);
+        opts.onChange?.(value);
+      }
     });
     this.own(
       effect(() => {
-        (this.el as HTMLElement & { value: string }).value = current.get();
+        (this.el as HTMLElement & { value: string | null }).value = current.get();
       }),
     );
+  }
+}
+
+// A single-column selectable row list — the bare OS "list box" recipe (Cards'
+// address list is the reference: `<ul><li>` rows, 3px/10px padding, 16px VT323,
+// hover wash, `.is-active` bg+fg). Unlike Sidebar (which wraps the cb-sidebar
+// rail chrome — section headers, left-nav styling), SelectList is undecorated:
+// no rail treatment, sized by its container. Reach for it when an app needs a
+// plain reactive listbox (a card index, a message list) rather than a category
+// nav. Rows come from a REACTIVE items signal (via `each()`), so add/remove/
+// reorder (e.g. Cards' alphabetical re-sort on rename) just re-renders the
+// list — callers don't hand-roll their own diffing. An empty `items` array
+// renders one dim, non-interactive empty-state row (`opts.empty`).
+export interface SelectListItem<T = string> {
+  readonly id: T;
+  readonly label: string;
+  /** Rendered before the label — e.g. a presence dot (Cards' online indicator). */
+  readonly leading?: Widget;
+}
+export interface SelectListOpts<T> {
+  onChange?: (id: T) => void;
+  /** Empty-state placeholder text. Default "(no items)". */
+  empty?: string;
+}
+export class SelectList<T = string> extends Widget {
+  constructor(
+    items: ReadSignal<SelectListItem<T>[]>,
+    current: ReadSignal<T | null>,
+    opts: SelectListOpts<T> = {},
+  ) {
+    super("ul");
+    this.set("margin", "0");
+    this.set("list-style", "none");
+    this.p(0);
+    this.size(16);
+    type Row = SelectListItem<T> & { readonly empty?: true };
+    const rows = computed<Row[]>(() => {
+      const list = items.get();
+      if (list.length) return list;
+      return [{ id: null as unknown as T, label: opts.empty ?? "(no items)", empty: true }];
+    });
+    each<Row>(
+      rows,
+      (item) => {
+        if (item.empty) {
+          return new Widget("li")
+            .italic()
+            .color(fg(0.5))
+            .padX(10)
+            .padY(3)
+            .align("center")
+            .text(item.label);
+        }
+        const row = new Widget("li")
+          .flexRow()
+          .gap(6)
+          .padX(10)
+          .padY(3)
+          .cursor("pointer")
+          .color(fg(0.85))
+          .ellipsis()
+          .hover((s) => s.bg(accent(0.1)))
+          .selected(
+            computed(() => current.get() === item.id),
+            (s) => s.bg(accent(0.28)).color(fg(1)),
+          )
+          .onClick(() => opts.onChange?.(item.id));
+        if (item.leading) row.child(item.leading);
+        row.child(new Span(item.label).ellipsis());
+        return row;
+      },
+      this,
+    );
+  }
+}
+
+// Hierarchical view — wraps the OS <cb-tree> (expand/collapse + selection;
+// the host registers the custom element). Data-driven like the raw element:
+// set nodes/expanded/value, listen via onSelect/onToggle.
+export interface TreeNode {
+  id: string;
+  label: string;
+  icon?: string;
+  count?: number;
+  children?: TreeNode[];
+}
+/** Every branch id (nodes with children) in a TreeNode forest, depth-first —
+ *  the "expand all" recipe (server's Files panel). */
+export function treeBranchIds(nodes: TreeNode[]): string[] {
+  const out: string[] = [];
+  for (const n of nodes) {
+    if (n.children) {
+      out.push(n.id);
+      out.push(...treeBranchIds(n.children));
+    }
+  }
+  return out;
+}
+
+export class Tree extends Widget {
+  constructor() {
+    super("cb-tree");
+  }
+  private get host(): HTMLElement & {
+    nodes: TreeNode[];
+    expanded: Set<string>;
+    value: string | null;
+    dnd: boolean;
+  } {
+    return this.el as HTMLElement & {
+      nodes: TreeNode[];
+      expanded: Set<string>;
+      value: string | null;
+      dnd: boolean;
+    };
+  }
+  nodes(nodes: TreeNode[]): this {
+    this.host.nodes = nodes;
+    return this;
+  }
+  expanded(ids: Iterable<string>): this {
+    this.host.expanded = new Set(ids);
+    return this;
+  }
+  /** Select a node (null clears the selection). */
+  value(id: string | null): this {
+    this.host.value = id;
+    return this;
+  }
+  /** Enable cb-tree's drag-drop moves (pair with onMove). */
+  dnd(): this {
+    this.host.dnd = true;
+    return this;
+  }
+  /** Programmatically expand one branch by id (cb-tree's imperative
+   *  `.expand(id)`) — reveal a just-created leaf's ancestors without
+   *  clobbering the user's other expand/collapse state (Internals'
+   *  Registry "New Key" flow). */
+  expand(id: string): this {
+    (this.el as HTMLElement & { expand: (id: string) => void }).expand(id);
+    return this;
+  }
+  onSelect(fn: (id: string, kind: "branch" | "leaf") => void): this {
+    return this.on("tree-select", (e) => {
+      const d = (e as CustomEvent<{ id: string; kind: "branch" | "leaf" }>).detail;
+      if (d) fn(d.id, d.kind);
+    });
+  }
+  onToggle(fn: (id: string, expanded: boolean) => void): this {
+    return this.on("tree-toggle", (e) => {
+      const d = (e as CustomEvent<{ id: string; expanded: boolean }>).detail;
+      if (d) fn(d.id, d.expanded);
+    });
+  }
+  /** Right-click on a row (or the empty space below — kind "empty"). */
+  onContext(fn: (d: { kind: string; id: string; x: number; y: number }) => void): this {
+    return this.on("tree-context", (e) => {
+      const d = (e as CustomEvent<{ kind: string; id: string; x: number; y: number }>).detail;
+      if (d) fn(d);
+    });
+  }
+  /** A dnd drop: source node onto a target branch (null = the root). */
+  onMove(fn: (sourceId: string, targetId: string | null) => void): this {
+    return this.on("tree-move", (e) => {
+      const d = (e as CustomEvent<{ sourceId: string; targetId: string | null }>).detail;
+      if (d) fn(d.sourceId, d.targetId);
+    });
+  }
+  /** Keyboard on the focused tree (Delete/F2/Enter shortcuts acting on the
+   *  current selection) — receives the key and a preventDefault. */
+  onKeys(fn: (key: string, preventDefault: () => void) => void): this {
+    return this.on("keydown", (e) => {
+      const ke = e as Event & { key: string };
+      fn(ke.key, () => e.preventDefault());
+    });
+  }
+}
+
+// A sortable, resizable data grid — wraps the OS <cb-table> (sort, column
+// resize/drag-reorder, sticky thead, optional `persist` localStorage state;
+// the tanstack-table-core engine under vendor/tanstack-table/). js/gui-app.ts
+// registers the custom element for every toolkit app; css/cb-table.css is one
+// of the base sheets adopted into every app root (js/app-styles.js), so a
+// DataTable caller stays zero-CSS — no importCss/styles: plumbing, no async
+// fetch. (Classic apps hosting the raw <cb-table> element get the same base
+// sheet for free.)
+//
+// Declarative like the raw element: `.columns([...])` + `.data(rows)` (or
+// `.bindData(signal)` to track a reactive list). Row interaction reports
+// VALUES, not DOM (`onRowClick`/`onRowDblClick` get the row + index + a
+// plain click-info record, never a `<tr>`), matching the toolkit's "no held
+// references" contract. `.rowClass(fn)` is the `.is-selected` seam — drive
+// it from a selection Set/computed, same shape as cb-table's raw `rowClass`
+// property. A column's `cell` MAY return a Widget (unwrapped to its
+// element) alongside the raw element/string the host component already
+// accepts, so a rendered cell can use ordinary toolkit children (an icon +
+// label pair) without the app reaching for DOM.
+//
+// `.onRowEl(fn)` is an ESCAPE HATCH mirroring cb-table's own `onRowEl` (an
+// opaque per-`<tr>` hook for DOM-owning wiring a declarative API can't
+// express — drag sources, folder-drop targets) — same contract as
+// `Widget.hostEl`: the receiving module casts the opaque handle itself:
+//   table.onRowEl((trEl, row, i) => wireDomOnlyDrag(trEl, row));
+export interface DataTableColumn<T> {
+  readonly id: string;
+  readonly header: string;
+  readonly accessor: (row: T) => string | number;
+  /** Custom cell content — a Widget (unwrapped), a raw DOM Node, or a
+   *  string (the host component's default when omitted is the accessor
+   *  value, stringified). */
+  readonly cell?: (row: T) => string | Node | Widget;
+  readonly sortable?: boolean;
+  readonly resizable?: boolean;
+  readonly width?: number;
+  readonly minWidth?: number;
+  readonly align?: "left" | "right" | "center";
+}
+export interface DataTableRowClickInfo {
+  readonly shift: boolean;
+  readonly ctrlOrMeta: boolean;
+}
+interface CbTableEl<T> extends HTMLElement {
+  columns: unknown[];
+  data: T[];
+  rowClass: ((row: T, i: number) => string | null) | null;
+  onRowEl: ((tr: HTMLTableRowElement, row: T, i: number) => void) | null;
+  refresh(): void;
+}
+export class DataTable<T = unknown> extends Widget {
+  constructor() {
+    super("cb-table");
+    this.grow().minH(0);
+  }
+  private get host(): CbTableEl<T> {
+    return this.el as unknown as CbTableEl<T>;
+  }
+  /** Column definitions (host component's declarative `columns` setter). A
+   *  Widget `cell` result is unwrapped to its element at the boundary. */
+  columns(cols: ReadonlyArray<DataTableColumn<T>>): this {
+    this.host.columns = cols.map((c) => ({
+      id: c.id,
+      header: c.header,
+      accessor: c.accessor,
+      sortable: c.sortable,
+      resizable: c.resizable,
+      width: c.width,
+      minWidth: c.minWidth,
+      align: c.align,
+      cell: c.cell
+        ? (row: T): string | Node => {
+            const out = c.cell?.(row);
+            return out instanceof Widget ? out.el : (out ?? "");
+          }
+        : undefined,
+    }));
+    return this;
+  }
+  /** Row data (imperative — call again to replace). */
+  data(rows: T[]): this {
+    this.host.data = rows;
+    return this;
+  }
+  /** Track a reactive row list — re-sets `data` whenever the signal changes. */
+  bindData(src: ReadSignal<T[]>): this {
+    return this.own(
+      effect(() => {
+        this.host.data = src.get();
+      }),
+    );
+  }
+  /** localStorage column-state key (sort/widths/order) — the host
+   *  component's `persist` attribute. */
+  persist(key: string): this {
+    return this.attr("persist", key);
+  }
+  /** Per-row extra class — the `.is-selected` seam. Called with the row's
+   *  original value + its rendered index. */
+  rowClass(fn: (row: T, i: number) => string | null): this {
+    this.host.rowClass = fn;
+    return this;
+  }
+  /** ESCAPE HATCH: per-row DOM wiring the declarative API can't express
+   *  (drag sources, drop targets) — see the class doc. */
+  onRowEl(fn: (trEl: unknown, row: T, i: number) => void): this {
+    this.host.onRowEl = fn as CbTableEl<T>["onRowEl"];
+    return this;
+  }
+  onRowClick(fn: (row: T, index: number, info: DataTableRowClickInfo) => void): this {
+    return this.on("row-click", (e) => {
+      const d = (e as CustomEvent<{ row: T; index: number; originalEvent?: MouseEvent }>).detail;
+      if (!d) return;
+      const oe = d.originalEvent;
+      fn(d.row, d.index, { shift: !!oe?.shiftKey, ctrlOrMeta: !!(oe?.ctrlKey || oe?.metaKey) });
+    });
+  }
+  onRowDblClick(fn: (row: T, index: number) => void): this {
+    return this.on("row-dblclick", (e) => {
+      const d = (e as CustomEvent<{ row: T; index: number }>).detail;
+      if (d) fn(d.row, d.index);
+    });
+  }
+  /** Force a re-render without changing data (e.g. after mutating rowClass
+   *  inputs out-of-band). */
+  refresh(): this {
+    this.host.refresh();
+    return this;
+  }
+}
+
+// A two-pane split with a draggable hairline divider — the OS splitter recipe
+// (1px fg-.18 line, accent wash on hover/drag, a ±4px invisible grab strip)
+// that surf and weave previously hand-rolled per app. Two sizing modes:
+//   px:    pane A keeps a fixed pixel basis; a drag writes flex "0 0 <px>px" +
+//          width, clamped to [min, max]. Persisted under the SAME
+//          "cb-splitter.<persistKey>" localStorage key js/splitter.js uses,
+//          so widths saved by the classic apps carry over.
+//   ratio: pane A takes a fraction of the SplitView's own width (flex basis
+//          %), pane B the remainder; the fraction is clamped to [min, max]
+//          and persisted under the RAW persistKey. Pane A's resting flex
+//          (1 1 0) lives in the component sheet so clearing the inline value
+//          (hideB) falls back to it — the layering weave's classic sheet used.
+// Axis: "x" (default) lays panes side-by-side with a vertical col-resize
+// divider; "y" stacks them with a horizontal row-resize divider (scribe's
+// editor/REPL split — the one caller so far that isn't a left/right rail).
+// Collapsible sides: bindShowA/bindShowB hide the pane + divider together.
+// The divider draws its rule as a solid BORDER on the separating side
+// (border-left for a vertical col-resize split, border-bottom for a
+// horizontal row-resize split) rather than a background fill: a border snaps
+// to the device pixel grid, so the 1px line stays a crisp hairline even when
+// the flex layout lands the divider slot on a fractional boundary (a bg-filled
+// 1px flex item antialiases to a soft grey stripe there). The rest/hover/active
+// colors and thickness go through the ORDINARY hover()/active() state
+// composition (not a static CSS rule) so a caller can override them
+// (dividerColor/dividerHoverColor/dividerPx) without fighting
+// inline-style-vs-stylesheet specificity — scribe's two splitters use the
+// classic fg-.15/accent-.4/5px recipe instead of the fg-.18/accent-.6/1px
+// default. Only the invisible ±4px grab-strip (paints nothing) stays a
+// shared static rule since it never needs to vary.
+const SPLIT_CSS = `
+.tk-split-divider::before { content: ""; position: absolute; inset: 0 -4px; }
+.tk-split-divider.tk-split-y::before { inset: -4px 0; }
+.tk-split-ratio-a { flex: 1 1 0; }`;
+
+export interface SplitViewOpts {
+  mode?: "px" | "ratio";
+  axis?: "x" | "y";
+  persistKey?: string;
+  min?: number;
+  max?: number;
+  defaultRatio?: number;
+  /** px mode only: the initial fixed-pane width (px) before any persisted
+   *  drag exists — the analogue of `defaultRatio` for ratio mode. Without
+   *  it, an unpersisted px split has no basis and falls back to the pane's
+   *  own `flex: 1 1 0` (an even split), which is wrong for a genuinely
+   *  fixed-width rail (a caller porting a classic `flex("0 0 200px")`
+   *  sidebar — machines' VM list). */
+  defaultPx?: number;
+  /** Divider thickness in px (default 1). */
+  dividerPx?: number;
+  /** Divider resting fill (default `fg(0.18)`). */
+  dividerColor?: string;
+  /** Divider hover/drag fill (default `accent(0.6)`). */
+  dividerHoverColor?: string;
+  /** px mode only: which pane carries the fixed px basis (default "a" — the
+   *  near/left/top pane, a left rail). Pass "b" for a fixed RIGHT/bottom
+   *  panel (a toggleable sidebar like scribe's Dictionary pane) whose
+   *  neighbor should fill the remainder instead. */
+  fixedPane?: "a" | "b";
+}
+export class SplitView extends Box {
+  private readonly paneA: Widget;
+  private readonly paneB: Widget;
+  private readonly divider: Box;
+  private readonly mode: "px" | "ratio";
+  private readonly axis: "x" | "y";
+  private readonly sizeOpts: SplitViewOpts;
+
+  constructor(a: Widget, b: Widget, opts: SplitViewOpts = {}) {
+    super();
+    this.paneA = a;
+    this.paneB = b;
+    this.mode = opts.mode ?? "px";
+    this.axis = opts.axis ?? "x";
+    this.sizeOpts = opts;
+    if (this.axis === "x") this.flexRow().items("stretch");
+    else this.flexCol().items("stretch");
+    const divColor = opts.dividerColor ?? fg(0.18);
+    const divHover = opts.dividerHoverColor ?? accent(0.6);
+    const divPx = opts.dividerPx ?? 1;
+    this.divider = new Box()
+      .cls("tk-split-divider")
+      .flexNone()
+      .relative()
+      .z(1)
+      .rootCss(SPLIT_CSS);
+    if (this.axis === "x")
+      this.divider
+        .borderLeft(divColor, divPx)
+        .cursor("col-resize")
+        .hover((s) => s.borderLeft(divHover, divPx))
+        .active((s) => s.borderLeft(divHover, divPx));
+    else
+      this.divider
+        .cls("tk-split-y")
+        .borderBottom(divColor, divPx)
+        .cursor("row-resize")
+        .hover((s) => s.borderBottom(divHover, divPx))
+        .active((s) => s.borderBottom(divHover, divPx));
+    if (this.mode === "ratio") {
+      // "1 1 0" (equal-ish, growable) lives in the class as the pre-ratio
+      // resting look; apply the real stored/default ratio ("0 0 X%", fixed)
+      // immediately too, so an always-visible ratio split (no bindShowB —
+      // scribe's editor/REPL split) gets the correct basis from first paint,
+      // not just callers that pair ratio mode with a collapsible pane B
+      // (whose bindShowB effect applies it a tick later, redundantly but
+      // harmlessly, since it runs synchronously right after construction).
+      a.cls("tk-split-ratio-a");
+      this.applyRatio(this.storedRatio());
+    } else {
+      this.applyPx(this.storedPx());
+    }
+    this.child(a).child(this.divider).child(b);
+    this.wireDrag();
+  }
+
+  private storedPx(): number | null {
+    const { persistKey, min, max, defaultPx } = this.sizeOpts;
+    const clamp = (px: number) => Math.min(max ?? Infinity, Math.max(min ?? 0, px));
+    if (persistKey) {
+      try {
+        const raw = localStorage.getItem("cb-splitter." + persistKey);
+        const px = raw != null ? parseFloat(raw) : NaN;
+        if (Number.isFinite(px)) return clamp(px);
+      } catch {
+        /* fall through to defaultPx */
+      }
+    }
+    return defaultPx != null ? clamp(defaultPx) : null;
+  }
+  /** The persisted pane-A fraction (ratio mode), clamped; defaultRatio/0.5
+   *  when unset. Callers re-apply it when un-collapsing pane B. */
+  storedRatio(): number {
+    const { persistKey, defaultRatio } = this.sizeOpts;
+    try {
+      const raw = persistKey ? localStorage.getItem(persistKey) : null;
+      const r = raw != null ? parseFloat(raw) : NaN;
+      return Number.isFinite(r) ? this.clampRatio(r) : (defaultRatio ?? 0.5);
+    } catch {
+      return defaultRatio ?? 0.5;
+    }
+  }
+  private clampRatio(r: number): number {
+    const { min, max } = this.sizeOpts;
+    return Math.min(max ?? 1, Math.max(min ?? 0, r));
+  }
+  // Size application goes THROUGH the widget layer (flex()/w()/unset()),
+  // never el.style directly: pane A's own fluent styles live in its _base
+  // map, and any later set()/bindVisible flush re-applies that whole map —
+  // a raw el.style write would be silently clobbered by the next flush.
+  // (Found the hard way: a px SplitView whose pane A used bindShowA lost
+  // its PERSISTED width on reload — the visibility effect's first flush
+  // restored the pane's declared default over the restored width.)
+  private fixedPane(): Widget {
+    return this.sizeOpts.fixedPane === "b" ? this.paneB : this.paneA;
+  }
+  private applyPx(px: number | null): void {
+    if (px == null) return;
+    const pane = this.fixedPane();
+    pane.flex(`0 0 ${px}px`);
+    if (this.axis === "x") pane.w(px);
+    else pane.h(px);
+  }
+  /** Set pane A's fraction of the row (over the sheet default). */
+  applyRatio(r: number): void {
+    this.paneA.flex(`0 0 ${(this.clampRatio(r) * 100).toFixed(2)}%`);
+  }
+  /** Drop the split — pane A falls back to the sheet's flex 1 1 0. */
+  clearRatio(): void {
+    this.paneA.unset("flex");
+  }
+
+  /** Collapse pane A (a toggleable rail): hides it and the divider. */
+  bindShowA(src: ReadSignal<boolean>): this {
+    this.paneA.bindVisible(src);
+    this.divider.bindVisible(src);
+    return this;
+  }
+  /** Collapse pane B (a toggleable preview). In ratio mode, showing re-applies
+   *  the stored fraction and hiding clears it so pane A retakes the row.
+   *  Visibility goes through paneB.bindVisible so an inline base display
+   *  (e.g. flexCol's `flex`) is restored on show, not dropped to the tag
+   *  default. */
+  bindShowB(src: ReadSignal<boolean>): this {
+    this.paneB.bindVisible(src);
+    this.divider.bindVisible(src);
+    if (this.mode === "ratio") {
+      this.disposers.push(
+        effect(() => {
+          if (src.get()) this.applyRatio(this.storedRatio());
+          else this.clearRatio();
+        }),
+      );
+    }
+    return this;
+  }
+
+  private paneASize(): number {
+    const r = this.paneA.el.getBoundingClientRect();
+    return this.axis === "x" ? r.width : r.height;
+  }
+  private fixedPaneSize(): number {
+    const r = this.fixedPane().el.getBoundingClientRect();
+    return this.axis === "x" ? r.width : r.height;
+  }
+  private ownSize(): number {
+    const r = this.el.getBoundingClientRect();
+    return this.axis === "x" ? r.width : r.height;
+  }
+
+  private persist(): void {
+    const { persistKey } = this.sizeOpts;
+    if (!persistKey) return;
+    try {
+      if (this.mode === "px") {
+        localStorage.setItem("cb-splitter." + persistKey, String(this.fixedPaneSize()));
+      } else {
+        localStorage.setItem(persistKey, this.currentRatio().toFixed(4));
+      }
+    } catch {
+      /* preference just won't persist */
+    }
+  }
+  private currentRatio(): number {
+    const total = this.ownSize();
+    if (total <= 0) return this.storedRatio();
+    return this.clampRatio(this.paneASize() / total);
+  }
+
+  private wireDrag(): void {
+    const el = this.divider.el;
+    // When the FIXED pane is B (a right/bottom panel), dragging the divider
+    // toward the far edge should GROW it — the opposite sign from A, whose
+    // near edge tracks the pointer directly.
+    const sign = this.sizeOpts.fixedPane === "b" ? -1 : 1;
+    el.addEventListener("pointerdown", (e) => {
+      const pe = e as PointerEvent;
+      if (pe.button !== 0) return;
+      pe.preventDefault();
+      el.setPointerCapture(pe.pointerId);
+      el.classList.add("is-dragging");
+      const start = this.axis === "x" ? pe.clientX : pe.clientY;
+      const startSize = this.mode === "px" ? this.fixedPaneSize() : this.paneASize();
+      const move = (ev: PointerEvent) => {
+        const cur = this.axis === "x" ? ev.clientX : ev.clientY;
+        const px = startSize + sign * (cur - start);
+        if (this.mode === "px") {
+          const { min, max } = this.sizeOpts;
+          this.applyPx(Math.min(max ?? Infinity, Math.max(min ?? 0, px)));
+        } else {
+          const total = this.ownSize();
+          if (total > 0) this.applyRatio(px / total);
+        }
+      };
+      const finish = () => {
+        el.classList.remove("is-dragging");
+        el.removeEventListener("pointermove", move);
+        this.persist();
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", finish, { once: true });
+      el.addEventListener("pointercancel", finish, { once: true });
+    });
+  }
+}
+
+export interface ListDetailOpts extends SplitViewOpts {
+  /** Optional widget above the list pane (e.g. a SearchField/Toolbar). */
+  listHeader?: Widget;
+  /** Optional widget above the detail pane (e.g. a title/actions row). */
+  detailHeader?: Widget;
+  /** Tint the detail pane's background (default `accent(0.04)`) — pass `"none"`
+   *  for a bare pane when the detail widget paints its own bg (e.g. a
+   *  DataTable). */
+  detailBg?: string | "none";
+}
+
+/** Master/detail frame: a resizable `SplitView` (pane A = a caller-supplied
+ *  list/table/tree, pane B = a caller-supplied detail region) with the
+ *  OS-standard framing — a divider, minW/minH(0) so both panes scroll instead
+ *  of blowing out the window, and an accent-tinted detail pane so the split
+ *  reads as list-vs-detail at a glance. Defaults to a proportional `ratio`
+ *  split with the list pane at 35% (applied from first paint) — pass a
+ *  `persistKey` to remember a drag, or `mode: "px"` + a stored width for a
+ *  fixed-width master list. Replaces hand-rolled master/detail panes
+ *  (internals' `detailSplit` CSS-grid Box, machines' fixed `flex("0 0 200px")`
+ *  sidebar) — any app pairing a list with a detail view should use this. */
+export class ListDetail extends SplitView {
+  constructor(list: Widget, detail: Widget, opts: ListDetailOpts = {}) {
+    const { listHeader, detailHeader, detailBg, ...splitOpts } = opts;
+
+    const listPane = new Box().flexCol().minW(0).minH(0).grow();
+    if (listHeader) listPane.child(listHeader);
+    listPane.child(list.grow().minH(0));
+
+    const detailPane = new Box().flexCol().minW(0).minH(0).grow();
+    if (detailBg !== "none") detailPane.bg(detailBg ?? accent(0.04));
+    if (detailHeader) detailPane.child(detailHeader);
+    detailPane.child(detail.grow().minH(0));
+
+    super(listPane, detailPane, { mode: "ratio", defaultRatio: 0.35, ...splitOpts });
+  }
+}
+
+// The chromeless statusbar toggle button (surf's sidebar eye, weave's pages/
+// preview toggles): a bare icon that tints accent while pressed, with
+// aria-pressed and swap-on-state tooltips. Clicking flips the signal.
+export class StatusToggle extends Widget {
+  constructor(
+    pressed: Signal<boolean>,
+    opts: { icon: string | ((on: boolean) => string); tipOn: string; tipOff: string },
+  ) {
+    super("button");
+    this.attr("type", "button")
+      .inlineFlex()
+      .justify("center")
+      .flexNone()
+      .padY(1)
+      .padX(3)
+      .noBorder()
+      .bg("transparent")
+      .color("inherit")
+      .cursor("pointer")
+      .hover((s) => s.color(fg(0.85)))
+      .selected(
+        computed(() => pressed.get()),
+        (s) => s.color(accent(1)),
+      )
+      .bindAttr(
+        "aria-pressed",
+        computed(() => (pressed.get() ? "true" : "false")),
+      )
+      .onClick(() => pressed.set(!pressed.get()));
+    const { icon } = opts;
+    if (typeof icon === "string") this.child(new Icon(icon).w(15).h(15));
+    else this.child(bindWidget(() => new Icon(icon(pressed.get())).w(15).h(15)).inlineFlex());
+    this.own(effect(() => this.tooltip(pressed.get() ? opts.tipOn : opts.tipOff)));
+  }
+}
+
+// A flexible gap that pushes toolbar neighbors apart (the classic
+// .weave-spacer / margin-left:auto idiom).
+export class Spacer extends Widget {
+  constructor() {
+    super("span");
+    this.flex("1 1 auto");
   }
 }
 
@@ -920,7 +2156,15 @@ export class StatusBar extends Box {
 // absolutely fills a `position:relative` parent (a list wrap) and ignores the
 // pointer, so rows beneath stay clickable. Drive with bindText/bindVisible.
 export class EmptyState extends Label {
-  constructor() {
+  /** `new EmptyState("No X yet")` is the easy path for the inline dim-italic
+   *  note apps kept hand-rolling instead of finding this widget
+   *  (`.color(fg(0.55)).italic()…` at server/weave/surf/scribe) — it's sugar
+   *  for `new EmptyState().osStyle(opts).text(text)`, defaulting to the INLINE
+   *  variant (`overlay` omitted — no absolute positioning, so a plain `hidden`
+   *  attribute keeps working). Pass `{ overlay: true }` for the absolute-fill
+   *  placeholder. Omit `text` to fall back to the raw overlay constructor for
+   *  callers that compose `.osStyle()`/`.text()`/`.bindText()` themselves. */
+  constructor(text?: string, opts?: { overlay?: boolean }) {
     super();
     this.absolute()
       .inset(0)
@@ -932,6 +2176,37 @@ export class EmptyState extends Label {
       .color(fg(0.5))
       .italic()
       .noPointer();
+    if (text !== undefined) this.osStyle(opts).text(text);
+  }
+  /** Match the real OS `<cb-empty>` component exactly (css/cb-empty.css) —
+   *  for a widget replacing a raw `<cb-empty>` where surrounding layout
+   *  needs byte-identical pixels (beacon/omnia, ported off the raw element).
+   *  `overlay` mirrors its `[data-overlay]` variant (absolute-fill,
+   *  centered, no padding); the default matches its inline/block variant
+   *  (18px/14px padding, no absolute positioning — so a plain `hidden`
+   *  toggle on the element keeps working, unlike the flex-based default
+   *  above, which sets an inline `display` a bare `hidden` attribute can't
+   *  beat). */
+  osStyle(opts: { overlay?: boolean } = {}): this {
+    this.italic().color(fg(0.55)).size(13).align("center").noPointer();
+    if (opts.overlay) {
+      this.absolute().inset(0).flexCol().items("center").justify("center").p(0);
+    } else {
+      // Undo the constructor's absolute+flex overlay defaults. Crucially,
+      // UNSET `display` (not even reset to "block") — a bare `hidden`
+      // attribute can't beat ANY inline `display` value, only the browser's
+      // own UA default (a <div> is block already), so this variant must
+      // carry no inline `display` at all.
+      this.unset("position")
+        .unset("inset")
+        .unset("display")
+        .unset("flex-direction")
+        .unset("align-items")
+        .unset("justify-content")
+        .padY(18)
+        .padX(14);
+    }
+    return this;
   }
 }
 
@@ -952,6 +2227,37 @@ export class Icon extends Widget {
   }
   bindName(src: ReadSignal<string>): this {
     return this.own(effect(() => this.name(src.get())));
+  }
+}
+
+// Throbber's spin keyframes + hover-driven animation — a toolkit-internal
+// micro-sheet (rootCss). Keyframes and the "peek-spin on hover while idle"
+// state can't be inline styles; the mechanism stays here so app code never
+// writes CSS (only Throbber itself calls .rootCss()).
+const THROBBER_CSS = `
+.tk-throbber { perspective: 80px; }
+.tk-throbber .px-icon { transform-style: preserve-3d; }
+.tk-throbber.is-loading .px-icon,
+.tk-throbber:hover .px-icon { animation: tk-throbber-spin 1.6s linear infinite; }
+.tk-throbber:hover:not(.is-loading) .px-icon { animation-duration: 0.9s; }
+.tk-throbber:hover { cursor: var(--cursor-pointer); }
+@keyframes tk-throbber-spin {
+  from { transform: rotateX(-12deg) rotateY(0deg); }
+  to { transform: rotateX(-12deg) rotateY(360deg); }
+}`;
+
+// A centered icon badge that does a 3D peek-spin on hover, and spins
+// continuously while `bindLoading` is active (Surf's URL-bar globe). Layout/
+// paint chrome around it (padding, background, borders) is the caller's —
+// Throbber owns only the CSS-only spin mechanism + the icon child.
+export class Throbber extends Box {
+  constructor(icon: string) {
+    super();
+    this.cls("tk-throbber").inlineFlex().justify("center").rootCss(THROBBER_CSS);
+    this.child(new Icon(icon).w(18).h(18));
+  }
+  bindLoading(src: ReadSignal<boolean>): this {
+    return this.bindClass("is-loading", src);
   }
 }
 
@@ -1002,6 +2308,11 @@ export class Checkbox extends Widget {
   onChange(fn: (checked: boolean) => void): this {
     return this.on("change", () => fn(this.input.checked));
   }
+  disabled(on = true): this {
+    this.input.disabled = on;
+    if (on) this.cursor("default");
+    return this;
+  }
 }
 
 // A radio button (<input type=radio> — styled by the adopted base sheet).
@@ -1019,6 +2330,139 @@ export class Radio extends Widget {
   disabled(on = true): this {
     (this.el as HTMLInputElement).disabled = on;
     return this;
+  }
+}
+
+// Native <progress> — the OS-standard bar (flat retro track + the marching
+// indeterminate hatch come from the adopted base sheet). `chunky()` opts into
+// the Win9x/NSIS segmented block fill (solid accent blocks with thin gaps —
+// the Setup wizard's bar). The segment fill lives on ::-webkit-progress-value /
+// ::-moz-progress-bar, which inline styles can't reach, so chunky() adopts a
+// tiny shared sheet into the widget's containing shadow root on first layout.
+const CHUNK_PX = 13; // solid block period: 11px block + 2px gap
+let chunkySheet: CSSStyleSheet | null = null;
+const chunkyRoots = new WeakSet<Node>();
+function ensureChunkySheet(el: Element): void {
+  const root = el.getRootNode();
+  if (chunkyRoots.has(root)) return;
+  if (!(root instanceof ShadowRoot) && root !== document) return;
+  if (!chunkySheet) {
+    chunkySheet = new CSSStyleSheet();
+    chunkySheet.replaceSync(
+      `progress.tk-chunky::-webkit-progress-bar{background:var(--bg-input);}
+progress.tk-chunky::-webkit-progress-value{background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / 0.85) 0 11px, transparent 11px 13px);transition:width 0.2s linear;}
+progress.tk-chunky::-moz-progress-bar{background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / 0.85) 0 11px, transparent 11px 13px);}`,
+    );
+  }
+  chunkyRoots.add(root);
+  const target = root instanceof ShadowRoot ? root : document;
+  target.adoptedStyleSheets = [...target.adoptedStyleSheets, chunkySheet];
+}
+export class Progress extends Widget {
+  constructor() {
+    super("progress");
+    (this.el as HTMLProgressElement).max = 100;
+  }
+  /** Set the value (0..max); null → indeterminate (the marching hatch). */
+  value(v: number | null): this {
+    const el = this.el as HTMLProgressElement;
+    if (v == null) el.removeAttribute("value");
+    else el.value = v;
+    return this;
+  }
+  /** True while no determinate value is set. */
+  isIndeterminate(): boolean {
+    return (this.el as HTMLProgressElement).position < 0;
+  }
+  currentValue(): number {
+    return (this.el as HTMLProgressElement).value;
+  }
+  /** NSIS segmented block fill (18px tall, fg-.4 border, accent blocks). */
+  chunky(): this {
+    this.el.classList.add("tk-chunky");
+    this.h(18).border(fg(0.4));
+    // The containing root isn't known until the widget lands in one — adopt
+    // the pseudo-element sheet on first layout (same trick as Canvas sizing).
+    const ro = new ResizeObserver(() => {
+      ensureChunkySheet(this.el);
+      ro.disconnect();
+    });
+    ro.observe(this.el);
+    this.disposers.push(() => ro.disconnect());
+    return this;
+  }
+  /** Set the fill as a fraction 0..1, snapped DOWN to whole chunky blocks so
+   *  the bar grows one block at a time (no half-drawn trailing block). */
+  fraction(frac: number): this {
+    const inner = (this.el as HTMLElement).clientWidth;
+    let value = Math.min(1, frac) * 100;
+    if (frac < 1 && inner > 0) {
+      const blocks = Math.floor((Math.min(1, frac) * inner) / CHUNK_PX);
+      value = Math.min(100, ((blocks * CHUNK_PX) / inner) * 100);
+    }
+    return this.value(value);
+  }
+}
+
+// OS toolbar chrome — wraps <cb-toolbar>/<cb-tool-button> (the strip layout +
+// button face come from the adopted cb-window.css/base.css; cb-tool-button
+// self-classes as .cb-toolbar-btn on connect). The classic `toolbar-action`
+// act-delegation event is NOT carried over: toolkit buttons wire onClick →
+// cx.dispatch directly. The host (gui-app) registers the custom elements.
+export class Toolbar extends Widget {
+  constructor() {
+    super("cb-toolbar");
+  }
+}
+export class ToolButton extends Widget {
+  constructor(label?: string) {
+    super("cb-tool-button");
+    if (label != null) this.text(label);
+  }
+  /** Icon-mode tool button: sets the `icon` attribute (square face from the
+   *  adopted toolbar chrome) and paints the glyph. */
+  icon(name: string): this {
+    return this.attr("icon", "").child(new Icon(name));
+  }
+  disabled(on = true): this {
+    if (on) this.el.setAttribute("disabled", "");
+    else this.el.removeAttribute("disabled");
+    return this;
+  }
+}
+
+// A standalone icon-only toolbar affordance that does NOT depend on <cb-toolbar>
+// chrome (unlike ToolButton, which wraps <cb-tool-button> and needs the adopted
+// toolbar sheet) — the borderless/ghost icon square with a hover wash, for app
+// toolbars that build their own row (viewer's page-nav/zoom/find strip,
+// archiver's extract/add strip). A GhostButton composition: inline-flex centered
+// square, 16px icon child, tooltip + aria-label wired from `label` when given.
+export class IconButton extends GhostButton {
+  constructor(icon: string, label?: string) {
+    super();
+    this.inlineFlex()
+      .justify("center")
+      .minW(28)
+      .padX(4)
+      .padY(3)
+      .border("transparent")
+      .rounded(3)
+      .color(fg(0.9))
+      .cursor("pointer")
+      .hover((b) => b.bg(fg(0.08)))
+      .active((b) => b.bg(accent(0.18)))
+      .child(new Icon(icon).w(16).h(16));
+    if (label != null) this.tooltip(label).attr("aria-label", label);
+  }
+}
+
+// A 1px vertical rule for grouping IconButton/ToolButton clusters inside a
+// hand-rolled toolbar row (the `divider()` helper hand-rolled per app —
+// viewer/archiver's toolbars share this shape now).
+export class ToolbarSeparator extends Box {
+  constructor() {
+    super();
+    this.flexNone().w(1).h(20).bg(fg(0.2));
   }
 }
 
@@ -1077,6 +2521,426 @@ export class Tabs extends Widget {
   }
 }
 
+// A tab strip that also owns pane visibility — the tabs+bound-panes pattern
+// weave (devtabs) and help (Contents/Index) hand-rolled: a cb-tabs strip
+// built from a spec array (STABLE tab count — like Tabs/Segmented, the
+// children are built once at construction, before the reactive `.value =`
+// effect runs, so cb-tabs' querySelector-based activation finds them; this
+// is why the strip is array-based rather than a fluent `.tab()` builder that
+// could run its effect before any tabs exist), each tab optionally carrying a
+// `trailing` widget (weave's Console error-count badge). `.pane(value, w)`
+// wires `w.bindVisible(computed(() => current.get() === value))` — the
+// widget itself is NOT attached here (panes commonly live in a sibling
+// container with their own flex layout, as in weave's devtabs-above/
+// panes-beside split), so callers place panes wherever the layout needs.
+export interface TabbedPaneTab {
+  value: string;
+  label: string;
+  /** Rendered after the label inside the tab (e.g. an error-count badge). */
+  trailing?: Widget;
+}
+export class TabbedPane extends Widget {
+  private readonly current: Signal<string>;
+  constructor(
+    tabs: ReadonlyArray<TabbedPaneTab>,
+    current: Signal<string>,
+    opts: { variant?: "subtle" } = {},
+  ) {
+    super("cb-tabs");
+    this.current = current;
+    if (opts.variant) this.attr("variant", opts.variant);
+    for (const t of tabs) {
+      const tab = new Widget("cb-tab").attr("value", t.value).text(t.label);
+      if (t.trailing) tab.child(t.trailing);
+      this.child(tab);
+    }
+    this.on("tab-change", (e) => {
+      const value = (e as CustomEvent<{ value: string }>).detail?.value;
+      if (value != null) current.set(value);
+    });
+    this.own(
+      effect(() => {
+        (this.el as HTMLElement & { value: string }).value = current.get();
+      }),
+    );
+  }
+  /** Bind a pane's visibility to this strip's value — register once per
+   *  tab value. Returns `this` (not the pane) so registrations chain. */
+  pane(value: string, widget: Widget): this {
+    widget.bindVisible(computed(() => this.current.get() === value));
+    return this;
+  }
+}
+
+// A sandboxed iframe — owns the src/srcdoc/sandbox juggling every app that
+// embeds untrusted or generated HTML (weave's live preview, help's article
+// pane, surf's page frame) hand-rolled as a pair of tiny dom-host.js setters.
+// `.src`/`.srcdoc` each clear the OTHER attribute first (an iframe can't hold
+// both — setting one while the other is stale is a classic footgun). Document
+// wiring that needs real DOM access (link/form interception reading
+// `contentDocument`, as in surf/weave's `wireFrame` and help's
+// `wireFrameLinks`) stays app-specific and OUT of this widget — hand the
+// element to that DOM-owning helper via the inherited `.hostEl(fn)` escape
+// hatch, same as before. This widget only owns the three iframe-level knobs
+// that are pure attribute/property sets, no contentDocument reach-in.
+export class ContentFrame extends Widget {
+  constructor() {
+    super("iframe");
+  }
+  /** Set the `sandbox` attribute (e.g. "allow-same-origin allow-forms"). */
+  sandbox(value: string): this {
+    return this.attr("sandbox", value);
+  }
+  /** Navigate to a real URL — clears any `srcdoc`. */
+  src(url: string): this {
+    this.el.removeAttribute("srcdoc");
+    (this.el as HTMLIFrameElement).src = url;
+    return this;
+  }
+  /** Load inline HTML (no real URL) — clears any `src`. */
+  srcdoc(html: string): this {
+    this.el.removeAttribute("src");
+    (this.el as HTMLIFrameElement).srcdoc = html;
+    return this;
+  }
+}
+
+// A widget that renders externally-produced (non-UI) HTML DOCUMENT content —
+// rendered article bodies, corpus entries, generated previews — inside a
+// SECOND, NESTED shadow root of its own. Unlike ContentFrame's real
+// `<iframe>` (a genuine document boundary: separate browsing context, its own
+// script/navigation, for content that might run scripts or needs real
+// navigation/history), WebView renders in-process: no separate browsing
+// context, no navigation — just a second shadow boundary around plain markup
+// you already trust enough to parse in-process (your own app's rendered
+// corpus/preview HTML). Reach for ContentFrame instead when the content is
+// untrusted, needs real navigation, or must run its own scripts.
+//
+// The nested shadow root seals the surrounding app's own shadow-scoped CSS
+// (and base.css/icons.css/cb-window.css) OUT, and the content's own selector
+// rules IN — a content stylesheet full of bare `h1`/`p`/`.my-class` selectors
+// can't leak onto the rest of the app, and the app's own rules can't leak
+// onto rendered content. Theme tokens and the inherited UI font still cross
+// a NESTED boundary same as a single one (custom properties on `:root`
+// inherit through any number of shadow roots), so content styled with the
+// `accent()`/`fg()` token helpers still flips with light/dark mode. `:host(…)`
+// rules in the content stylesheet address THIS widget's own host element
+// (e.g. `.attr("mobile", "")` + `:host([mobile]) …` mirrors the app-shadow
+// `mobile` convention one level in).
+//
+// `.css(sheetText)` adopts a content stylesheet into the nested root (call
+// once, at construction — unlike `Widget.rootCss`, the nested root exists
+// from the constructor, so there's no "wait for the widget to land somewhere"
+// step). `.loadHtml(html)` replaces the nested root's entire content.
+// `.onIntent(fn)` is a delegated click listener scoped to the nested root: it
+// walks up from the click target to the nearest ancestor (within this
+// content) carrying a `data-*` attribute and reports `{ name, value }` — e.g.
+// a rendered `<a data-xref="Rome">` click reports `{ name: "xref", value:
+// "Rome" }`. Handlers get VALUES, never elements — content an app didn't
+// build itself (or DID build, as raw HTML) never hands back a live reference.
+//
+// For DOM work the click/HTML model can't express — image hydration off a
+// disc, a floating popover, dblclick word lookup — the inherited `.hostEl(fn)`
+// escape hatch hands a DOM-side host module this widget's host element;
+// `el.shadowRoot` IS the nested content root to query/mutate/append into
+// (omnia's reader-host.js is the reference: it renders figures/popovers
+// straight into the WebView's own content root, so both the DOM and the CSS
+// that styles it live inside the same isolated boundary).
+export class WebView extends Widget {
+  private content: ShadowRoot;
+  constructor() {
+    super("div");
+    this.content = this.el.attachShadow({ mode: "open" });
+  }
+  /** Adopt a content stylesheet into the nested shadow root. */
+  css(sheetText: string): this {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(sheetText);
+    this.content.adoptedStyleSheets = [...this.content.adoptedStyleSheets, sheet];
+    return this;
+  }
+  /** Replace the nested root's content with rendered HTML. */
+  loadHtml(html: string): this {
+    this.content.innerHTML = html;
+    return this;
+  }
+  /** Delegated click → `{ name, value }` for the nearest ancestor (within
+   *  this content root) carrying a `data-*` attribute — e.g. `data-xref="Rome"`
+   *  reports `{ name: "xref", value: "Rome" }`. Consumes the click
+   *  (preventDefault) once a match is found, same as a real link handler. */
+  onIntent(fn: (intent: { name: string; value: string }) => void): this {
+    const handler = (ev: Event): void => {
+      let el = ev.target as Element | null;
+      while (el && el !== this.content.host) {
+        for (const attr of el.attributes) {
+          if (attr.name.startsWith("data-")) {
+            ev.preventDefault();
+            fn({ name: attr.name.slice(5), value: attr.value });
+            return;
+          }
+        }
+        el = el.parentElement;
+      }
+    };
+    this.content.addEventListener("click", handler);
+    this.disposers.push(() => this.content.removeEventListener("click", handler));
+    return this;
+  }
+}
+
+// A small rounded pill for a count/status readout next to a label (a
+// sidebar unread count, a devtools error tally). Bakes in only the shared
+// pill shape (rounded, small text, a light accent tint) — extracted from
+// weave's console-error badge and beacon's sidebar unread pill, which agree
+// on the shape but differ on every color/spacing/text detail, so those stay
+// per-caller overrides (same "override what differs" contract as Button).
+export class Badge extends Label {
+  constructor() {
+    super();
+    this.rounded(8).padX(5).padY(0).size(11).bg(accent(0.25)).color(fg());
+  }
+}
+
+// An inline info/error banner — a bordered-left, tinted box for a persistent
+// hint or error line (server's KV/files/log panel banners, weave's preview-
+// store hint and console error rows). Bakes in only the tone-to-color mapping
+// every real caller agreed on (accent(.5) border / accent(.06) tint for info;
+// the error-red tint for error — both real error borders differ in alpha, so
+// that one stays a per-caller override same as Badge's colors).
+export class Notice extends Box {
+  constructor(tone: "info" | "error" = "info") {
+    super();
+    if (tone === "error") {
+      this.borderLeft(danger(), 3).bg(danger(0.08));
+    } else {
+      this.borderLeft(accent(0.5), 3).bg(accent(0.06));
+    }
+  }
+}
+
+// A label+control row: a fixed-width, right-aligned label followed by one or
+// more control widgets in a flex row (`flexRow()`'s default center-alignment
+// applies unless `opts.align` overrides it — a row whose control is taller
+// than the label, e.g. a slider stack, wants `"start"`). Extracted from
+// settings-network's `alignedRows` (Grid-based: a `FormRow` per array entry
+// reproduces it — `flexRow()`'s centering + a flex-none fixed-width label
+// matches the Grid's `"Wpx 1fr"` + `items("center")` visually) and settings-
+// speech's `labelCol` rows (already flex-based, 2-3 children per row).
+export class FormRow extends Box {
+  /** The label cell — exposed for per-caller overrides (color/size/nowrap)
+   *  that differ between real callers, same "override what differs"
+   *  contract as Badge/Notice above. */
+  readonly labelWidget: Label;
+  constructor(
+    labelText: string,
+    control: Widget | Widget[],
+    opts: { labelWidth?: number; gap?: number; align?: "center" | "start" } = {},
+  ) {
+    super();
+    this.flexRow();
+    if (opts.align) this.items(opts.align);
+    this.gap(opts.gap ?? 8);
+    this.labelWidget = new Label()
+      .w(opts.labelWidth ?? 64)
+      .flexNone()
+      .align("right")
+      .text(labelText);
+    this.child(this.labelWidget);
+    for (const w of Array.isArray(control) ? control : [control]) this.child(w);
+  }
+}
+
+// A single selectable row inside a list/tree/table-alike (beacon's feed rows,
+// tasks' task rows, the settings-screensaver/settings-packages/installer
+// component rows, help's Contents/Index rows, viewer's file rows, omnia's
+// result rows — the one recipe every one of them hand-rolled). Bakes in the
+// archetype look (help's Index row is the canonical instance): flexRow +
+// centered items, an 8px gap, 6px/10px padding, pointer cursor, the standard
+// hover wash (accent(0.1)); `selected` layers the stronger accent(0.2) wash on
+// top. `leading`/`trailing` are optional icon/accessory slots either side of
+// whatever `.child(...)` body the caller adds — `child()` is overridden so body
+// content always lands BETWEEN leading and trailing regardless of call order.
+// Density/padding stay per-property overridable; works as an each()/virtualList
+// render row like any other Box.
+export class ListRow extends Box {
+  private _trailing?: Widget;
+
+  constructor(
+    opts: {
+      leading?: Widget;
+      trailing?: Widget;
+      selected?: ReadSignal<boolean>;
+      onClick?: (e: ClickInfo) => void;
+      borderBottom?: boolean;
+    } = {},
+  ) {
+    super();
+    this.flexRow()
+      .items("center")
+      .gap(8)
+      .padY(6)
+      .padX(10)
+      .cursor("pointer")
+      .hover((s) => s.bg(accent(0.1)));
+    if (opts.borderBottom) this.borderBottom(accent(0.15));
+    if (opts.leading) super.child(opts.leading);
+    if (opts.selected) this.selected(opts.selected, (s) => s.bg(accent(0.2)));
+    if (opts.onClick) this.onClick(opts.onClick);
+    if (opts.trailing) {
+      this._trailing = opts.trailing;
+      super.child(opts.trailing);
+    }
+  }
+
+  override child(w: Widget): this {
+    if (this._trailing) {
+      this.el.insertBefore(w.el, this._trailing.el);
+      this.disposers.push(() => w.dispose());
+      return this;
+    }
+    return super.child(w);
+  }
+}
+
+// A small round status indicator — an online/unread/serving LED (cards' online
+// dot, beacon's unread/online dots, server's status LED). Bakes in only the
+// shared shape (flex-none square, fully rounded); color is always a per-caller
+// override — static `.bg(success())`/`.bg(danger())` or reactive `.bindColor()`
+// — since callers disagree on every state's tint. `.ring()` adds the inset
+// "hollow LED" look; `.glow()` adds the outer blurred halo "lit LED" look.
+export class Dot extends Box {
+  constructor(size = 8) {
+    super();
+    this.flexNone().w(size).h(size).rounded("50%");
+  }
+  /** Reactively drive the dot's fill color (e.g.
+   *  `.bindColor(computed(() => online.get() ? success() : fg(0.25)))`).
+   *  For a static color use the inherited `.bg(c)`. */
+  bindColor(src: ReadSignal<string>): this {
+    return this.bindStyle("background", src);
+  }
+  /** A thin inset ring around the dot (cards' hollow "tracked but offline"
+   *  look) — `inset 0 0 0 1px <color>`. */
+  ring(c: string): this {
+    return this.shadow(`inset 0 0 0 1px ${c}`);
+  }
+  /** Reactive counterpart of `.ring()` — drive the inset ring color from a
+   *  signal (cards' dot rings success(0.5) online / fg(0.15) offline). Pass
+   *  the resolved color; the `inset 0 0 0 1px` geometry is owned here. */
+  bindRing(src: ReadSignal<string>): this {
+    return this.bindStyle(
+      "box-shadow",
+      computed(() => `inset 0 0 0 1px ${src.get()}`),
+    );
+  }
+  /** An outer blurred halo for a "lit LED" glow (server's status panel) — a
+   *  soft blur plus a tight solid ring. Pass fully-resolved colors since the
+   *  two layers usually want different alphas. */
+  glow(blurColor: string, ringColor = blurColor): this {
+    return this.shadow(`0 0 6px ${blurColor}, 0 0 0 2px ${ringColor}`);
+  }
+}
+
+// Titled bordered panel — the toolkit's `.cb-panel` (css/base.css): uppercase
+// dim title band + content below, in an accent-tinted bordered box. Used for
+// stat cards, sidebar sections, monitor panels (internals' perf meters, VFS
+// storage usage; machines' summary panels). `titleWidget` is exposed for
+// per-caller overrides (same "override what differs" contract as Badge/Notice/
+// FormRow); pass no title to omit the band entirely.
+export class Panel extends Box {
+  /** The title label — undefined when constructed without a `title`. */
+  readonly titleWidget?: Label;
+  constructor(title?: string) {
+    super();
+    this.flexCol().gap(6).border(accent(0.3)).bg(accent(0.04)).padX(10).padY(8);
+    if (title !== undefined) {
+      this.titleWidget = new Label()
+        .size(12)
+        .upper()
+        .letterSpacing(0.06)
+        .color(fg(0.6))
+        .text(title);
+      this.child(this.titleWidget);
+    }
+  }
+  /** `.cb-panel[data-flush]` — drop the border + bg + padding, keeping just
+   *  the title-on-content look (no chrome). */
+  borderless(): this {
+    this.borderNone().bg("transparent").padX(0).padY(0);
+    return this;
+  }
+  /** Accent-tinted header band across the full width (machines' summary panel
+   *  head — icon + title on a solid accent wash, bottom-divided from the body).
+   *  Pass the row's own children (e.g. an Icon + Span); the constructor
+   *  `title` is ignored when this is used. */
+  headerBand(children: Widget | Widget[], color = accent(0.16)): this {
+    const band = new Box()
+      .flexRow()
+      .gap(6)
+      .m(0)
+      .padX(8)
+      .padY(4)
+      .size("0.95em")
+      .weight(700)
+      .bg(color)
+      .borderBottom(fg(0.12));
+    for (const w of Array.isArray(children) ? children : [children]) band.child(w);
+    this.el.insertBefore(band.el, this.el.firstChild);
+    this.disposers.push(() => band.dispose());
+    return this;
+  }
+}
+
+// A section caption band — the small uppercase dim letter-spaced header that
+// labels a group/list/panel section (scribe's dictionary panel head + sidebar
+// group labels; the shape mail folders / calendar categories / settings rails
+// will want). Defaults to the common 12px / 0.06em / fg(0.55) values; callers
+// override size/color/padding for a tighter sidebar-group variant, and add
+// `.divider()` for the bottom hairline a panel header carries. This is the
+// caption ONLY — a Box/Label sits above `.upper()` styling that other
+// semantically-different uses (row tags, status pills, table column headers,
+// the non-theme monitor caption) deliberately do NOT share.
+export class SectionHeader extends Label {
+  constructor(text?: string) {
+    super();
+    this.size(12).upper().letterSpacing(0.06).color(fg(0.55));
+    if (text !== undefined) this.text(text);
+  }
+  /** The bottom hairline that separates a panel/section header from its
+   *  body (vs a bare inline group label, which has none). */
+  divider(c = fg(0.12)): this {
+    return this.borderBottom(c);
+  }
+}
+
+// A label-above-value stat cell: a small dim upper-case label with a larger
+// value beneath, on a faint tinted face. Extracted from internals' perf panel
+// stat rows and server's status-panel info rows (`infoRow`), which both
+// hand-rolled the identical two-line shape. `value` accepts a plain string/
+// number or a signal for a live-updating stat.
+export class StatTile extends Box {
+  /** The value line — exposed so a caller can bump size/color for a headline
+   *  stat (per-caller override, same contract as Badge/Notice). */
+  readonly valueWidget: Label;
+  constructor(label: string, value: string | number | ReadSignal<string>) {
+    super();
+    this.flexCol().gap(2).padY(6).padX(8).bg(fg(0.04));
+    const labelWidget = new Label()
+      .color(fg(0.6))
+      .size(11)
+      .upper()
+      .letterSpacing(0.06)
+      .text(label);
+    this.valueWidget = new Label().tabularNums().size(16);
+    if (typeof value === "string" || typeof value === "number") {
+      this.valueWidget.text(String(value));
+    } else {
+      this.valueWidget.bindText(value);
+    }
+    this.child(labelWidget).child(this.valueWidget);
+  }
+}
+
 // A multi-line text field. Ships only the near-universal box defaults (full
 // width, border-box); face/behavior styling is the caller's (the adopted base
 // sheet already gives it the OS control look).
@@ -1110,6 +2974,177 @@ export class TextArea extends Widget {
   onInput(fn: (value: string) => void): this {
     return this.on("input", () => fn(this.field.value));
   }
+  focus(): this {
+    this.field.focus();
+    return this;
+  }
+  /** The browser's drag-to-resize handle direction (CSS `resize`) — a
+   *  request-body editor that should only grow vertically wants "vertical",
+   *  not the default both-axes handle. */
+  resizable(mode: "both" | "horizontal" | "vertical" | "none"): this {
+    return this.set("resize", mode);
+  }
+}
+
+// A CodeMirror 6 source editor — wraps js/code-editor.js's createCodeEditor
+// (markdown/html/wren grammars, our token-driven theme, undo history) as a
+// toolkit widget. js/code-editor.js stays a plain DOM-touching .js module
+// (outside the no-DOM gate, like the custom-element registrations gui-app.ts
+// owns); this widget is now its ONE caller, loaded lazily via dynamic import()
+// so CodeMirror never enters the shared toolkit bundle. CodeMirror's EditorView
+// measures itself at construction, so it must mount only once this element is
+// connected AND sized in the window's shadow root — weave/scribe hand-rolled
+// that ordering per app; this widget owns the deferral via the same "wait for
+// first live layout" ResizeObserver trick Canvas uses.
+export interface CodeEditorSelection {
+  line: number;
+  col: number;
+}
+
+export class CodeEditor extends Widget {
+  #handle: ReturnType<typeof createCodeEditor> | null = null;
+  #doc = "";
+  #language: string | null = null;
+  #ro = false;
+  #onChange: ((value: string) => void) | null = null;
+  #onUserEdit: (() => void) | null = null;
+  #onSelectionChange: ((sel: CodeEditorSelection) => void) | null = null;
+  #mounted = false;
+
+  constructor() {
+    super("div");
+    this.set("height", "100%").set("min-height", "0").set("min-width", "0");
+    const ro = new ResizeObserver(() => {
+      if (this.#mounted || !this.el.isConnected) return;
+      if (!this.el.clientWidth || !this.el.clientHeight) return;
+      ro.disconnect();
+      void this.#mount();
+    });
+    ro.observe(this.el);
+    this.disposers.push(() => ro.disconnect());
+    this.disposers.push(() => this.#handle?.destroy());
+  }
+
+  async #mount(): Promise<void> {
+    if (this.#mounted) return;
+    this.#mounted = true;
+    const { createCodeEditor } = await import("../../js/code-editor.js");
+    this.#handle = createCodeEditor({
+      parent: this.el,
+      doc: this.#doc,
+      language: this.#language,
+      readOnly: this.#ro,
+      onChange: (v: string) => this.#onChange?.(v),
+      onUserEdit: () => this.#onUserEdit?.(),
+      onSelectionChange: () => this.#emitSelection(),
+    });
+  }
+
+  #emitSelection(): void {
+    if (!this.#onSelectionChange || !this.#handle) return;
+    const state = this.#handle.view.state;
+    const sel = state.selection.main;
+    const line = state.doc.lineAt(sel.head);
+    this.#onSelectionChange({ line: line.number, col: sel.head - line.from + 1 });
+  }
+
+  /** Set the INITIAL document text. Only takes effect before the editor has
+   *  mounted; once mounted, call `.setValue()` instead. */
+  doc(text: string): this {
+    this.#doc = text;
+    return this;
+  }
+
+  /** 'markdown' | 'html' | 'wren' | null (plain) — live-updatable after mount. */
+  language(lang: string | null): this {
+    this.#language = lang;
+    this.#handle?.setLanguage(lang ?? undefined);
+    return this;
+  }
+
+  readOnly(ro: boolean): this {
+    this.#ro = ro;
+    this.#handle?.setReadOnly(ro);
+    return this;
+  }
+
+  /** Fires on EVERY doc change that wasn't a `.setValue()` call (incl. remote
+   *  collab edits). */
+  onChange(fn: (value: string) => void): this {
+    this.#onChange = fn;
+    return this;
+  }
+
+  /** Fires only on a LOCAL user input/delete transaction — the subset of
+   *  onChange safe to drive a "dirty" flag from. */
+  onUserEdit(fn: () => void): this {
+    this.#onUserEdit = fn;
+    return this;
+  }
+
+  /** Fires with the current caret's 1-based line/col on every selection
+   *  change — a status-bar caret readout (Scribe). */
+  onSelectionChange(fn: (sel: CodeEditorSelection) => void): this {
+    this.#onSelectionChange = fn;
+    return this;
+  }
+
+  /** Current document text — the pending initial doc before mount, the live
+   *  CodeMirror doc after. */
+  getValue(): string {
+    return this.#handle ? this.#handle.getValue() : this.#doc;
+  }
+
+  /** Replace the document (doesn't count as a user edit). */
+  setValue(text: string): this {
+    this.#doc = text;
+    this.#handle?.setValue(text);
+    return this;
+  }
+
+  focus(): this {
+    this.#handle?.focus();
+    return this;
+  }
+
+  canUndo(): boolean {
+    return this.#handle?.canUndo() ?? false;
+  }
+  canRedo(): boolean {
+    return this.#handle?.canRedo() ?? false;
+  }
+  undo(): this {
+    this.#handle?.undo();
+    return this;
+  }
+  redo(): this {
+    this.#handle?.redo();
+    return this;
+  }
+
+  /** Append `text` on its own line at the end of the document (inserting a
+   *  leading newline first unless the doc already ends with one), place the
+   *  caret at `cursorOffset` inside the inserted text (or its end when
+   *  omitted), and focus — the "insert a Dictionary snippet at the cursor"
+   *  recipe (Scribe). No-op before the editor has mounted. */
+  insertAtEnd(text: string, cursorOffset: number | null = null): this {
+    const view = this.#handle?.view;
+    if (!view) return this;
+    const docEnd = view.state.doc.length;
+    const lastChar = docEnd === 0 ? "\n" : view.state.doc.sliceString(docEnd - 1, docEnd);
+    const prefix = lastChar === "\n" ? "" : "\n";
+    const insert = prefix + text + "\n";
+    const cursorAt =
+      cursorOffset != null
+        ? docEnd + prefix.length + cursorOffset
+        : docEnd + prefix.length + text.length;
+    view.dispatch({
+      changes: { from: docEnd, insert },
+      selection: { anchor: cursorAt, head: cursorAt },
+    });
+    view.focus();
+    return this;
+  }
 }
 
 // A dropdown, wrapping the OS's <cb-select> (renders as a styled button whose
@@ -1132,6 +3167,21 @@ export class Select extends Widget {
   constructor(options: ReadonlyArray<SelectEntry>) {
     super("cb-select");
     (this.el as HTMLElement & { options: ReadonlyArray<SelectEntry> }).options = options;
+  }
+  /** Replace the option list imperatively (e.g. after an async load). */
+  options(entries: ReadonlyArray<SelectEntry>): this {
+    (this.el as HTMLElement & { options: ReadonlyArray<SelectEntry> }).options = entries;
+    return this;
+  }
+  /** Track a reactive option list — re-sets `.options` whenever the signal
+   *  changes (Viewer's zoom dropdown: the preset list gains an ad hoc
+   *  "custom %" entry whenever the scale isn't one of the presets). */
+  bindOptions(src: ReadSignal<ReadonlyArray<SelectEntry>>): this {
+    return this.own(
+      effect(() => {
+        (this.el as HTMLElement & { options: ReadonlyArray<SelectEntry> }).options = src.get();
+      }),
+    );
   }
   value(v: string): this {
     (this.el as HTMLElement & { value: string }).value = v;
@@ -1181,6 +3231,18 @@ export class Input extends Widget {
   value(s: string): this {
     this.field.value = s;
     return this;
+  }
+  /** Track a reactive value — re-sets the field whenever the signal changes
+   *  (Viewer's page-number field: dom-host.js drives it off the current
+   *  page). Skips the write when already equal so typing doesn't fight
+   *  itself if the caller also echoes input back through the same signal. */
+  bindValue(src: ReadSignal<string>): this {
+    return this.own(
+      effect(() => {
+        const v = src.get();
+        if (this.field.value !== v) this.field.value = v;
+      }),
+    );
   }
   getValue(): string {
     return this.field.value;
@@ -1244,6 +3306,88 @@ export class Input extends Widget {
   }
 }
 
+// A find/filter bar — the "search glyph + text field + optional trailing
+// count + clear affordance" recipe every in-window find bar agrees on
+// (Filer's recursive-name find, Mail/Atlas-style live filters). Bakes in
+// only the shared shape (a chromeless inset row, borderless input, a
+// GhostButton clear icon that appears once there's text to clear) — the
+// scoping text ("in <folder>"), the match count, and the search LOGIC
+// (walk/filter/debounce) all stay app-specific, wired through `store.ts`.
+//
+// Value is a two-way Signal: typing updates it (debounce, if any, is the
+// caller's — wire an effect off the signal), and `.value(s)`/imperative
+// clear via the built-in button both flow back through it. `onEnter`/
+// `onEscape` mirror Input's — Escape is normally wired to close the bar.
+export class SearchField extends Box {
+  private input: Input;
+  constructor(value: Signal<string>, opts: { placeholder?: string } = {}) {
+    super();
+    this.flexRow().gap(6).padX(8).padY(4).items("center");
+    this.child(new Icon("search").w(14).h(14).opacity(0.6));
+    this.input = new Input({ bare: true })
+      .grow()
+      .minW(0)
+      .h(20)
+      .boxBorder()
+      .bg("transparent")
+      .border("transparent")
+      .color(fg())
+      .size(14)
+      .focusStyle((i) => i.outline("none"))
+      .placeholder(opts.placeholder ?? "Find")
+      .attr("aria-label", opts.placeholder ?? "Find")
+      .onInput((v) => value.set(v));
+    this.own(
+      effect(() => {
+        const v = value.get();
+        if (this.input.getValue() !== v) this.input.value(v);
+      }),
+    );
+    this.child(this.input);
+    const clear = new GhostButton()
+      .p(0)
+      .minW(0)
+      .w(16)
+      .h(16)
+      .inlineFlex()
+      .justify("center")
+      .color(fg(0.6))
+      .tooltip("Clear")
+      .attr("aria-label", "Clear")
+      .bindVisible(computed(() => value.get().length > 0))
+      .child(new Icon("close").w(11).h(11))
+      .onClick(() => {
+        value.set("");
+        this.input.focus();
+      });
+    this.child(clear);
+  }
+  /** Trailing content after the input/clear button — a match-count Label. */
+  trailing(w: Widget): this {
+    this.child(w);
+    return this;
+  }
+  onEnter(fn: (value: string) => void): this {
+    this.input.onEnter(fn);
+    return this;
+  }
+  onEscape(fn: () => void): this {
+    this.input.onEscape(fn);
+    return this;
+  }
+  /** Fires on blur — e.g. dismissing a live suggestion dropdown shortly
+   *  after focus leaves (Atlas's city search). */
+  onBlur(fn: (value: string) => void): this {
+    this.input.onBlur(fn);
+    return this;
+  }
+  /** Focus + select-all — the "reveal and let them type" affordance. */
+  focus(): this {
+    this.input.selectAll();
+    return this;
+  }
+}
+
 // A 2D drawing surface — GPUI's `canvas()` element (a paint closure, not a
 // retained child tree). The imperative-handle problem is solved WITHOUT leaking
 // the DOM into app code: the toolkit owns the <canvas> element and immediately
@@ -1271,6 +3415,7 @@ export class Canvas extends Widget {
   #off: OffscreenCanvas;
   #ctx: OffscreenCanvasRenderingContext2D;
   #size = signal<CanvasSize>({ w: 0, h: 0 });
+  #fixed: CanvasSize | null = null;
 
   constructor() {
     super("canvas");
@@ -1286,7 +3431,21 @@ export class Canvas extends Widget {
     this.disposers.push(() => ro.disconnect());
   }
 
+  /** Fixed-resolution backing store: the bitmap stays exactly w×h device
+   *  pixels regardless of CSS size or dpr, and paint callbacks draw in
+   *  BACKING pixels (identity transform). Pair with `.pixelated()` + a larger
+   *  CSS box for the deliberate low-res retro upscale (clock's analog face).
+   *  Without this, the bitmap tracks the CSS box at devicePixelRatio. */
+  backing(w: number, h: number): this {
+    this.#fixed = { w, h };
+    this.#off.width = w;
+    this.#off.height = h;
+    this.#size.set({ w, h });
+    return this;
+  }
+
   #measure(): void {
+    if (this.#fixed) return; // bitmap is pinned; the CSS box only scales it
     const dpr = globalThis.devicePixelRatio || 1;
     const w = this.el.clientWidth;
     const h = this.el.clientHeight;
@@ -1296,16 +3455,20 @@ export class Canvas extends Widget {
     this.#size.set({ w, h });
   }
 
+  #applyTransform(): void {
+    const dpr = this.#fixed ? 1 : globalThis.devicePixelRatio || 1;
+    this.#ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
   /** Reactive paint: runs once the widget has a size, and again whenever a
    *  signal read inside `fn` changes — or the widget resizes. Draw in CSS
-   *  pixels; the dpr transform is pre-applied. */
+   *  pixels (backing pixels under `.backing()`); the transform is pre-applied. */
   paint(fn: (ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void): this {
     return this.own(
       effect(() => {
         const size = this.#size.get();
         if (!size.w) return;
-        const dpr = globalThis.devicePixelRatio || 1;
-        this.#ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.#applyTransform();
         fn(this.#ctx, size);
       }),
     );
@@ -1323,8 +3486,7 @@ export class Canvas extends Widget {
       last = t;
       const size = this.#size.get();
       if (size.w) {
-        const dpr = globalThis.devicePixelRatio || 1;
-        this.#ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.#applyTransform();
         fn(dt, this.#ctx, size);
       }
       raf = requestAnimationFrame(loop);

@@ -18,10 +18,13 @@ const text = await readBlob(`${mountPath}/some/file.txt`); // normal VFS reads
 - If the disc is already installed (its `.iso` is in `/Home/Library/Discs/`
   and its recorded `pkgVersion` matches the registry), it mounts and returns
   the `/Discs/<Volume Name>` path — instant, offline, no wizard.
-- Otherwise it runs the **Setup wizard** (Welcome → install → Finish): fetch
-  → sha256-verify → write the `.iso` under `/Home/Library/Discs/` → mount at
-  `/Discs/<Volume Name>`. On a stale version the wizard prompts Update/Keep and
-  the wording switches Install→Update throughout.
+- Otherwise it runs the **Setup wizard** (Choose Components → install → Finish):
+  fetch → sha256-verify → write the `.iso` under `/Home/Library/Discs/` → mount
+  at `/Discs/<Volume Name>`. The wizard **always** shows the Choose Components
+  page, even for this lone disc — the single component is required, so it renders
+  pre-checked and disabled (can't be unchecked); Next starts the download, Cancel
+  backs out. On a stale version the disc shows as "Update available" and the
+  wording switches Install→Update throughout (no separate Update/Keep screen).
 - Rejects with `CancelError` if the user cancels.
 - Concurrent calls for the same `pkgId` share one in-flight download (module
   `inflight` Map). Concurrent calls for *different* pkgIds share the single
@@ -29,10 +32,10 @@ const text = await readBlob(`${mountPath}/some/file.txt`); // normal VFS reads
 
 `ensureApp(appId)` — install/mount **all the discs an app declares** via its
 `packages` manifest field (see "Manifest packages field" below). A single
-required component delegates straight to `ensureDisc` (no extra UI — the Omnia
-path). Two-or-more components, or any optional one, show an NSIS-style **Choose
-Components** checklist first, then install each selected disc sequentially with
-one shared Finish. Returns a `{ pkgId → mountPath }` map; `CancelError` on
+required component delegates straight to `ensureDisc`, which shows its own
+single-row Choose Components page (the Omnia path). Two-or-more components, or
+any optional one, show a multi-row NSIS-style **Choose Components** checklist
+first, then install each selected disc sequentially with one shared Finish. Returns a `{ pkgId → mountPath }` map; `CancelError` on
 cancel. Its own `inflightApps` Map dedups concurrent calls per appId.
 Iso-only: files-kind components (below) install via `ensurePackage` per
 package, not through the checklist.

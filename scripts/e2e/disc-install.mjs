@@ -31,6 +31,9 @@ const result = await page.evaluate(async (base) => {
   let fetches = 0;
   const countingFetch = (...a) => { fetches++; return fetch(...a); };
   const recordingUi = {
+    // installCore now always shows a single-row Choose Components page; the lone
+    // component is required, so simulate Next with it checked.
+    async chooseComponents(o) { return o.components.map((c) => c.pkgId); },
     begin: () => ({ signal: new AbortController().signal }),
     progress: () => {}, async fail() { return "cancel"; },
     async confirmUpdate() { return "update"; }, async finish() {},

@@ -70,6 +70,12 @@ function bytesResponse(arr) {
 function fakeUi() {
   return {
     events: [],
+    // installCore now always shows a single-row Choose Components page; the
+    // lone component is required, so simulate Next with it checked.
+    async chooseComponents(o) {
+      this.events.push(["chooseComponents", o.components.map((c) => c.pkgId)]);
+      return o.components.map((c) => c.pkgId);
+    },
     begin(o) {
       this.events.push(["begin", o.title]);
       return { signal: new AbortController().signal };
@@ -104,7 +110,12 @@ test("fresh install: fetch → verify → write → mount", async () => {
   const deps = baseDeps();
   const path = await installCore(ENTRY, deps);
   expect(path).toBe("/Discs/Sample Disc");
-  expect(deps.ui.events.map((e) => e[0])).toEqual(["begin", "progress", "finish"]);
+  expect(deps.ui.events.map((e) => e[0])).toEqual([
+    "chooseComponents",
+    "begin",
+    "progress",
+    "finish",
+  ]);
 });
 
 test("already installed, same version: mounts without fetching", async () => {
@@ -159,8 +170,32 @@ test("stale version: goes straight to update (no confirm screen), unmount + fetc
   expect(unmountCalledWith).toBe("id1");
   expect(fetched).toBe(true);
   expect(wrote).toBe(true);
-  // No confirmUpdate step — Welcome (begin) → progress → finish, same as fresh.
-  expect(deps.ui.events.map((e) => e[0])).toEqual(["begin", "progress", "finish"]);
+  // No confirmUpdate step — Choose Components → progress → finish, same as fresh.
+  expect(deps.ui.events.map((e) => e[0])).toEqual([
+    "chooseComponents",
+    "begin",
+    "progress",
+    "finish",
+  ]);
+});
+
+test("cancel on the Choose Components page rejects with CancelError, nothing fetched", async () => {
+  let fetched = false;
+  const ui = fakeUi();
+  ui.chooseComponents = async function () {
+    this.events.push(["chooseComponents"]);
+    return null; // user hit Cancel
+  };
+  const deps = baseDeps({
+    ui,
+    fetchImpl: async () => {
+      fetched = true;
+      return bytesResponse([1, 2, 3]);
+    },
+  });
+  await expect(installCore(ENTRY, deps)).rejects.toBeInstanceOf(CancelError);
+  expect(fetched).toBe(false);
+  expect(ui.events.map((e) => e[0])).toEqual(["chooseComponents"]);
 });
 
 // ── Multi-package component flow ─────────────────────────────────────────

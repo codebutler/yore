@@ -18,8 +18,17 @@ const DISCS_DIR = "/Home/Library/Discs";
 // guest data, not the channel metadata).
 const SIDECAR = `${DISCS_DIR}/linux.channel.json`;
 
+// The guest image and the vendored engine must speak the EXACT SAME ABI: every
+// ENGINE_ABI bump is an incompatible change to the guest↔engine contract (see
+// vendor/linux-wasm/runtime/abi.js), so there is no forward/backward compat — an
+// image built at ABI N boots ONLY on an engine at ABI N. A mismatch is reported
+// in the direction that names the stale side: the image's ABI HIGHER than the
+// engine's → pc is behind (reload); LOWER → the published image is behind
+// (needs a rebuild/republish). The image stamps its ABI as `minEngine`.
+
+/** Image needs a NEWER engine than this build ships → the user reloads pc. */
 export class EngineTooOldError extends Error {
-  /** @param {number} have @param {number} need */
+  /** @param {number} have engine ABI @param {number} need image ABI */
   constructor(have, need) {
     super(
       `A newer Linux system is available — reload pc to update. ` +
@@ -28,6 +37,20 @@ export class EngineTooOldError extends Error {
     this.name = "EngineTooOldError";
     this.have = have;
     this.need = need;
+  }
+}
+
+/** Image is OLDER than this build's engine → the channel image must be rebuilt. */
+export class ImageTooOldError extends Error {
+  /** @param {number} have engine ABI @param {number} imageAbi */
+  constructor(have, imageAbi) {
+    super(
+      `The Linux system image is out of date for this version of pc and needs to ` +
+        `be rebuilt — please try again later. (engine ABI ${have}, image ABI ${imageAbi})`,
+    );
+    this.name = "ImageTooOldError";
+    this.have = have;
+    this.imageAbi = imageAbi;
   }
 }
 
@@ -106,8 +129,22 @@ export async function ensureLinuxImage(deps = {}) {
 
   const ch = await resolve({ fetchImpl, stat: vfs.stat });
 
-  // ABI guard (online only; offline minEngine is 0 — see resolveLinuxChannel).
-  if (ch.minEngine > ENGINE_ABI) throw new EngineTooOldError(ENGINE_ABI, ch.minEngine);
+  // Exact-match ABI guard (see the EngineTooOldError/ImageTooOldError note above).
+  // Online: the image's ABI is `ch.minEngine` (from latest.json). Offline: resolve
+  // returns the sentinel 0, so read the ABI persisted in the sidecar at install;
+  // a legacy sidecar predates it → unknown → skip the check (best-effort, boots).
+  let imageAbi = ch.minEngine;
+  if (ch.offline) {
+    try {
+      imageAbi = JSON.parse(await (await vfs.readBlob(SIDECAR)).text()).minEngine ?? null;
+    } catch {
+      imageAbi = null;
+    }
+  }
+  if (imageAbi != null) {
+    if (imageAbi > ENGINE_ABI) throw new EngineTooOldError(ENGINE_ABI, imageAbi);
+    if (imageAbi < ENGINE_ABI) throw new ImageTooOldError(ENGINE_ABI, imageAbi);
+  }
 
   // Load iso-mount unless BOTH are injected (tests pass both/neither) — guarding
   // on only mountIso would null `isoMount` yet still deref it for ejectBySourceId.
@@ -146,9 +183,10 @@ export async function ensureLinuxImage(deps = {}) {
   if (!ch.offline) {
     await vfs.write(SIDECAR, {
       type: "file",
-      blob: new Blob([JSON.stringify({ version: ch.entry.version, nixCacheBaseUrl })], {
-        type: "application/json",
-      }),
+      blob: new Blob(
+        [JSON.stringify({ version: ch.entry.version, minEngine: ch.minEngine, nixCacheBaseUrl })],
+        { type: "application/json" },
+      ),
       mime: "application/json",
       versioning: false,
     });

@@ -8,7 +8,21 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-06-26 (**terminal resize wired**, nix-wasm#83 follow-up —
+> **Last updated:** 2026-07-10 (**ABI match is now exact + graceful boot-failure
+> surfacing**). The guest image and the vendored engine must share the EXACT SAME
+> ABI — every `ENGINE_ABI` bump is an incompatible guest↔engine change, so there is
+> no forward/backward compat. `ensureLinuxImage` (`js/packages/linux-channel.js`)
+> now guards BOTH directions: image ABI **>** engine → `EngineTooOldError` ("reload
+> pc"); image ABI **<** engine → the new `ImageTooOldError` ("the Linux image is out
+> of date — rebuild it"). The image's ABI is persisted in the channel sidecar so an
+> offline reboot re-checks it. This is exactly what the pr-426 fallout needed: an
+> ABI-10 engine paired with the still-published minEngine-7 image sailed past the
+> old one-directional guard, then the kernel worker died with an opaque
+> `[object Event]`. Relatedly, `kernel-service.js` now watches the engine's `onLog`
+> for `[worker error]` and rejects the boot with a real message (shown in the
+> Terminal tab) instead of hanging forever on a dead worker.
+>
+> _Earlier, 2026-06-26:_ (**terminal resize wired**, nix-wasm#83 follow-up —
 > the guest tty now honours window-size changes). A single-port virtio-console has
 > no control vq, so resize rides the stock driver's `VIRTIO_CONSOLE_F_SIZE` config
 > space + a **config-change interrupt** the `virtio_wasm` transport gained: a second

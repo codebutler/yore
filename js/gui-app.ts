@@ -203,6 +203,8 @@ export interface ToolkitInstanceWindowOpts {
   label?: string;
   width?: number;
   height?: number;
+  minWidth?: number;
+  minHeight?: number;
   minimized?: boolean;
   noMaximize?: boolean;
   noMinimize?: boolean;

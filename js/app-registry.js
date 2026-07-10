@@ -163,6 +163,7 @@ import { manifest as retroManifest } from "./apps/retro/manifest.js";
 import { manifest as pinballManifest } from "./apps/pinball/manifest.js";
 import { manifest as gliderManifest } from "./apps/glider/manifest.js";
 import { manifest as chopperManifest } from "./apps/chopper/manifest.js";
+import { manifest as classicubeManifest } from "./apps/classicube/manifest.js";
 import { manifest as doomManifest } from "./apps/doom/manifest.js";
 import { manifest as dosboxManifest } from "./apps/dosbox/manifest.js";
 import { manifest as scummvmManifest } from "./apps/scummvm/manifest.js";
@@ -292,6 +293,7 @@ export const APPS = {
   pinball: pinballManifest,
   glider: gliderManifest,
   chopper: chopperManifest,
+  classicube: classicubeManifest,
   doom: doomManifest,
   dosbox: dosboxManifest,
   scummvm: scummvmManifest,

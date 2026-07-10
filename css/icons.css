@@ -300,6 +300,8 @@
 .px-cpu           { --icon: url(../img/icons/pixelarticons/cpu.svg); }
 /* MS-DOS wordmark redrawn as a B&W pixel sprite — DOSBox app icon. */
 .px-dosbox        { --icon: url(../img/icons/pc/dosbox.svg); }
+/* Isometric voxel cube wireframe — ClassiCube app icon. */
+.px-classicube    { --icon: url(../img/icons/pc/classicube.svg); }
 /* Linux Tux silhouette — Linux app icon. */
 .px-linux         { --icon: url(../img/icons/pc/linux.svg); }
 /* Painter's easel — the Studio app group icon. */

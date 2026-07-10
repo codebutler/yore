@@ -1,0 +1,17 @@
+diff --git a/src/webclient/interop_web.js b/src/webclient/interop_web.js
+index 807939a..b287c12 100644
+--- a/src/webclient/interop_web.js
++++ b/src/webclient/interop_web.js
+@@ -196,7 +196,11 @@ mergeInto(LibraryManager.library, {
+   interop_AsyncDownloadTexturePack__deps: ['fetchTexturePackAsync'],
+   interop_AsyncDownloadTexturePack: function (rawPath) {
+     var path = UTF8ToString(rawPath);
+-    var url  = '/static/default.zip';
++    // pc: default texture pack is seeded into CCFS during preRun from the
++    // vendored default.zip (fully offline). If already present, skip the
++    // network fetch (classicube.net is unreachable + COEP-blocked here).
++    try { if (CCFS.readFile(path)) { _interop_callVoidFunc('main_phase1'); return; } } catch (e) { }
++    var url  = (Module.ccTexturePackUrl || '/static/default.zip');
+     Module.setStatus('Downloading textures.. (1/2)');
+     
+     _fetchTexturePackAsync(url, 

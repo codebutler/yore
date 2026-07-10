@@ -1,16 +1,18 @@
 // Filer — single-pane folder browser. Multi-window (new window per launch
-// unless one already shows the target folder — see dom-host.js's
+// unless one already shows the target folder — see filer-window.ts's
 // `openFiler`), so this file has no `create()` factory: like the classic
 // app, the module itself is the registry's instance (module-level
 // show/hide/isVisible/openFile). Every DOM-owning piece (mounting,
 // path-bar/folder-view adoption, followById, the key handler, Find) lives
-// in dom-host.js; the reactive chrome lives in view.ts.
+// in filer-window.ts (the typed successor to the retired dom-host.js — the
+// last plain-.js dom-host in the codebase); the reactive chrome lives in
+// view.ts.
 
 import {
   openFiler,
   moveToTrash as domMoveToTrash,
   showDesktop as domShowDesktop,
-} from "./dom-host.js";
+} from "./filer-window.ts";
 import { openEntry as openFileEntry } from "../../file-opener.js";
 
 // Generic file-open dispatch (folder-view.js calls the real file-opener

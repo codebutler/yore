@@ -13,8 +13,6 @@
 // screen-host.ts driver, excluded from the gate. The reactive chrome lives
 // in view.ts/gallery-view.ts/vm-view.ts.
 
-import { importCss } from "../../css-import.js";
-const styleSheet = importCss(import.meta.url, "./style.css");
 import { toolkitApp, mountToolkitWindow, mountToolkitInstanceWindow } from "../../gui-app.ts";
 import { showWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 import { on as busOn } from "../../bus.js";
@@ -105,7 +103,6 @@ export function createMachines() {
         height: 400,
         minWidth: 360,
         minHeight: 280,
-        styles: [styleSheet],
       },
       (chrome) =>
         buildGalleryView(chrome, {
@@ -141,7 +138,6 @@ export function createMachines() {
         height: 460,
         minWidth: 360,
         minHeight: 280,
-        styles: [styleSheet],
       },
       (chrome) =>
         buildVmView(chrome, {

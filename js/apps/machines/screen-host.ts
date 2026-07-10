@@ -39,9 +39,10 @@ export function findManagerWindow(): any {
 // Size the VM window to the guest's native screen resolution (capped to the
 // viewport) so it opens at a sensible size instead of a fixed default with
 // scrollbars. v86 sets the <canvas> width/height attributes when the guest
-// changes video mode, so we watch those and re-fit; style.css's max-*/auto
-// sizing scales the screen to contain within the host, so it's never clipped
-// or scrolled. Ported verbatim from the classic vm-window.js.
+// changes video mode, so we watch those and re-fit; the inline letterbox
+// sizing from backends/screen.js scales the screen to contain within the
+// host, so it's never clipped or scrolled. Ported from the classic
+// vm-window.js.
 function fitWindowToGuest(winEl: unknown, hostEl: unknown): void {
   const win: any = winEl;
   const host: any = hostEl;

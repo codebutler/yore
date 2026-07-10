@@ -2,7 +2,7 @@
 // power off), the guest screen host, and a status bar. The guest's actual
 // display (a <canvas> the backend mounts — SDL/v86/minivmac paint directly
 // into it) is genuinely DOM-owning machinery, so this view only builds the
-// HOST box and hands its raw element out via `hostEl` for dom-host.js to
+// HOST box and hands its raw element out via `hostEl` for screen-host.ts to
 // hand to `backend.boot(host, profile, savedState)`, same escape-hatch
 // pattern as Filer's folder-view adoption.
 //
@@ -63,12 +63,9 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
     vmToolBtn("power", "Power Off", opts.onPowerOff),
   ]);
 
-  // "vm-screen-host" is required by style.css's `.vm-screen-host >
-  // .machines-mock-canvas` centering rule (the mock backend's canvas isn't
-  // wrapped in `.machines-v86-screen`, so it needs this ancestor-scoped
-  // selector to center instead).
+  // The guest screen (backends/screen.js's centered letterbox wrapper) is
+  // absolute-positioned, so this host stays `relative` and clipped.
   const screenHostBox = new Box()
-    .cls("vm-screen-host")
     .flex("1 1 auto")
     .minH(0)
     .minW(0)

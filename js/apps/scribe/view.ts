@@ -6,6 +6,7 @@
 // file's point of view) — no app-local DOM driver needed.
 
 import {
+  SectionHeader,
   Window,
   Box,
   Span,
@@ -109,16 +110,14 @@ function dictItemView(item: DictItem, onInsert: (s: Snippet) => void): Widget {
       .text(item.text);
   }
   if (item.kind === "grouphead") {
-    return new Box()
+    return new SectionHeader(item.text)
       .padT(4)
       .padR(10)
       .padB(2)
       .padL(18)
       .size(11)
-      .upper()
       .letterSpacing(0.04)
-      .color(fg(0.45))
-      .text(item.text);
+      .color(fg(0.45));
   }
   return dictRowView(item, onInsert);
 }
@@ -152,15 +151,7 @@ function dictionaryPaneView(onInsert: (s: Snippet) => void): Box {
   if (tree.length <= 1) {
     list.child(new EmptyState("No app has declared a scriptable surface yet."));
   }
-  const header = new Box()
-    .padX(10)
-    .padY(6)
-    .size(12)
-    .upper()
-    .letterSpacing(0.06)
-    .color(fg(0.55))
-    .borderBottom(fg(0.12))
-    .text("Dictionary");
+  const header = new SectionHeader("Dictionary").padX(10).padY(6).divider();
   return new Box()
     .flexCol()
     .flexNone()

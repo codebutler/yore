@@ -87,8 +87,7 @@ export function buildGalleryView(chrome: WindowChrome, opts: GalleryViewOpts): G
       .cursor("pointer")
       .align("center")
       .hover((s) => s.bg(accent(0.14)).border(accent(0.5)))
-      .selectedSolid(isSelected)
-      .selected(isSelected, (s) => s.border(accent(1)))
+      .selectedSolid(isSelected, (s) => s.border(accent(1)))
       .onClick(() => selected.set(entry));
     tile.on("dblclick", () => {
       selected.set(entry);

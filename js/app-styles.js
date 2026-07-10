@@ -19,18 +19,32 @@
 //                        also carries (scrollbars, .cb-body-inner, .cb-scroll,
 //                        .filter-btn) does. Adopting the whole file keeps a
 //                        single source of truth instead of a fragile extract.
+//   - css/cb-table.css — the <cb-table> data grid is light-DOM (it renders a
+//                        real <table> into the app's shadow, not its own),
+//                        so like cb-window.css it needs adopting rather than
+//                        being self-contained. Adopting it here (once, by
+//                        reference, into every app root) means the DataTable
+//                        widget and the raw element are BOTH styled with no
+//                        per-app plumbing and no async fetch/FOUC — its
+//                        `cb-table`-scoped rules are inert in windows without
+//                        a table.
 //
 // What's NOT here (on purpose):
 //   - Theme tokens + cursor vars (css/tokens.css, css/cursors.css) are
 //     custom properties declared on :root. Custom properties are inherited,
 //     so they cross the shadow boundary for free — re-adopting them would
 //     be dead weight.
-//   - Self-contained components (cb-table, cb-tabs, …) carry their own CSS
-//     in their own shadow roots, so apps don't adopt those either.
+//   - Truly self-contained components (cb-tabs, cb-tree, cb-sidebar, …) carry
+//     their own CSS in their OWN nested shadow root, so apps don't adopt those.
 
 import { importCss } from "./css-import.js";
 
-const BASE_FILES = ["../css/base.css", "../css/icons.css", "../css/cb-window.css"];
+const BASE_FILES = [
+  "../css/base.css",
+  "../css/icons.css",
+  "../css/cb-window.css",
+  "../css/cb-table.css",
+];
 
 let basePromise = null;
 

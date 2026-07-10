@@ -864,9 +864,14 @@ export class Widget {
   /** The strong "solid accent, inverted text" selection treatment —
    *  accent(0.85) fill with window-bg text. The classic list-highlight look
    *  shared by machines' VM rows, the OS-gallery tiles, and omnia's scope
-   *  pills + A-Z strip (vs ListRow's subtle accent(0.2) wash). */
-  selectedSolid(src: ReadSignal<boolean>): this {
-    return this.selected(src, (s) => s.bg(accent(0.85)).color(bgWindow()));
+   *  pills + A-Z strip (vs ListRow's subtle accent(0.2) wash). Pass `extra`
+   *  to fold an additional selected-only refinement (a border, say) into the
+   *  SAME selected bag — one effect, not a second `.selected()` call. */
+  selectedSolid(src: ReadSignal<boolean>, extra?: (s: StyleRefinement) => void): this {
+    return this.selected(src, (s) => {
+      s.bg(accent(0.85)).color(bgWindow());
+      extra?.(s);
+    });
   }
   /** Style applied while any descendant (or the widget itself) has focus —
    *  CSS :focus-within. The composite-field pattern: a bordered container
@@ -1040,6 +1045,13 @@ export class InlineCode extends Widget {
 export class CodeBlock extends Widget {
   constructor(text?: string) {
     super("pre");
+    // The UA styles <pre> as `font-family: monospace`, which OVERRIDES the
+    // inherited UI typeface (VT323) — so an un-styled CodeBlock rendered in
+    // Courier while the rest of the app is VT323, and every caller re-learned
+    // this and set the font by hand (archiver's comment). Reset to inherit so
+    // a code block looks like the app by default; a caller that wants a
+    // distinct face (flick's phosphor Courier) still overrides with `.font()`.
+    this.font("inherit");
     if (text !== undefined) this.text(text);
   }
 }
@@ -1640,12 +1652,11 @@ export class Tree extends Widget {
 // A sortable, resizable data grid — wraps the OS <cb-table> (sort, column
 // resize/drag-reorder, sticky thead, optional `persist` localStorage state;
 // the tanstack-table-core engine under vendor/tanstack-table/). js/gui-app.ts
-// registers the custom element for every toolkit app; cb-table's sheet isn't
-// part of the adopted base, so the widget SELF-ADOPTS css/cb-table.css into
-// its containing root (fetched once, adopted per root via the rootCss
-// machinery) — a DataTable caller stays zero-CSS, no importCss/styles:
-// plumbing. (Classic apps using the raw <cb-table> element still adopt the
-// sheet themselves per CLAUDE.md's "Data table" bullet.)
+// registers the custom element for every toolkit app; css/cb-table.css is one
+// of the base sheets adopted into every app root (js/app-styles.js), so a
+// DataTable caller stays zero-CSS — no importCss/styles: plumbing, no async
+// fetch. (Classic apps hosting the raw <cb-table> element get the same base
+// sheet for free.)
 //
 // Declarative like the raw element: `.columns([...])` + `.data(rows)` (or
 // `.bindData(signal)` to track a reactive list). Row interaction reports
@@ -1688,19 +1699,10 @@ interface CbTableEl<T> extends HTMLElement {
   onRowEl: ((tr: HTMLTableRowElement, row: T, i: number) => void) | null;
   refresh(): void;
 }
-// cb-table.css text, fetched once on first DataTable construction (module-
-// relative URL, so it resolves under subpath deploys) and adopted into each
-// containing root through rootCss's per-root micro-sheet machinery.
-let cbTableCssText: Promise<string> | null = null;
-
 export class DataTable<T = unknown> extends Widget {
   constructor() {
     super("cb-table");
     this.grow().minH(0);
-    cbTableCssText ??= fetch(new URL("../../css/cb-table.css", import.meta.url)).then((r) =>
-      r.text(),
-    );
-    void cbTableCssText.then((css) => this.rootCss(css));
   }
   private get host(): CbTableEl<T> {
     return this.el as unknown as CbTableEl<T>;
@@ -2822,6 +2824,15 @@ export class Dot extends Box {
   ring(c: string): this {
     return this.shadow(`inset 0 0 0 1px ${c}`);
   }
+  /** Reactive counterpart of `.ring()` — drive the inset ring color from a
+   *  signal (cards' dot rings success(0.5) online / fg(0.15) offline). Pass
+   *  the resolved color; the `inset 0 0 0 1px` geometry is owned here. */
+  bindRing(src: ReadSignal<string>): this {
+    return this.bindStyle(
+      "box-shadow",
+      computed(() => `inset 0 0 0 1px ${src.get()}`),
+    );
+  }
   /** An outer blurred halo for a "lit LED" glow (server's status panel) — a
    *  soft blur plus a tight solid ring. Pass fully-resolved colors since the
    *  two layers usually want different alphas. */
@@ -2877,6 +2888,28 @@ export class Panel extends Box {
     this.el.insertBefore(band.el, this.el.firstChild);
     this.disposers.push(() => band.dispose());
     return this;
+  }
+}
+
+// A section caption band — the small uppercase dim letter-spaced header that
+// labels a group/list/panel section (scribe's dictionary panel head + sidebar
+// group labels; the shape mail folders / calendar categories / settings rails
+// will want). Defaults to the common 12px / 0.06em / fg(0.55) values; callers
+// override size/color/padding for a tighter sidebar-group variant, and add
+// `.divider()` for the bottom hairline a panel header carries. This is the
+// caption ONLY — a Box/Label sits above `.upper()` styling that other
+// semantically-different uses (row tags, status pills, table column headers,
+// the non-theme monitor caption) deliberately do NOT share.
+export class SectionHeader extends Label {
+  constructor(text?: string) {
+    super();
+    this.size(12).upper().letterSpacing(0.06).color(fg(0.55));
+    if (text !== undefined) this.text(text);
+  }
+  /** The bottom hairline that separates a panel/section header from its
+   *  body (vs a bare inline group label, which has none). */
+  divider(c = fg(0.12)): this {
+    return this.borderBottom(c);
   }
 }
 

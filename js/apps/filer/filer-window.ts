@@ -26,19 +26,13 @@ import { importCss } from "../../css-import.js";
 // Adopted into this window's shadow root (mountToolkitInstanceWindow's
 // `styles` passthrough — see js/gui-app.ts). cb-path-bar/cb-folder-view/
 // cb-desktop-icon style the adopted path-bar.js / folder-view.js DOM.
-// cb-table.css: folder-view.js's list mode embeds a raw <cb-table> (the
-// element the toolkit DataTable wraps; DataTable self-adopts this sheet, but
-// a classic component hosting the raw element adopts it here instead). The
-// classic filer never adopted it, so its list view rendered as an unstyled
-// grid (no header band, no row/column separators, headers colliding). That
-// was a pre-existing bug, NOT a look worth preserving — adopting the sheet
-// converges filer's detail/column list onto the SAME table chrome internals
-// and every other cb-table consumer already use (header band, sort/resize
-// affordances, proper cell padding).
+// folder-view.js's list mode embeds a raw <cb-table>; cb-table.css is a base
+// sheet adopted into every app root (js/app-styles.js), so no per-window
+// adoption is needed for it — only path-bar/folder-view/desktop-icon (the
+// classic shared components this window hosts) are adopted here.
 const pathBarSheet = importCss(import.meta.url, "../../../css/cb-path-bar.css");
 const folderSheet = importCss(import.meta.url, "../../../css/cb-folder-view.css");
 const desktopIconSheet = importCss(import.meta.url, "../../../css/cb-desktop-icon.css");
-const tableSheet = importCss(import.meta.url, "../../../css/cb-table.css");
 
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
 import { appWindows } from "../../app-registry.js";
@@ -151,7 +145,7 @@ export async function openFiler(path = "/"): Promise<any> {
       // compact single-pane browser (the sidebar/content split is resizable).
       width: 640,
       height: 440,
-      styles: [pathBarSheet, folderSheet, desktopIconSheet, tableSheet],
+      styles: [pathBarSheet, folderSheet, desktopIconSheet],
     },
     (chrome: any) =>
       buildFilerView(chrome, {

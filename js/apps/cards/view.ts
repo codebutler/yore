@@ -62,12 +62,7 @@ function onlineDot(tracked: () => boolean, online: () => boolean): Dot {
       computed(() => (tracked() ? "block" : "none")),
     )
     .bindColor(computed(() => (online() ? success(0.95) : fg(0.25))))
-    .bindStyle(
-      "box-shadow",
-      computed(() =>
-        online() ? `inset 0 0 0 1px ${success(0.5)}` : `inset 0 0 0 1px ${fg(0.15)}`,
-      ),
-    );
+    .bindRing(computed(() => (online() ? success(0.5) : fg(0.15))));
 }
 
 function cardsView(cx: ViewCx): {

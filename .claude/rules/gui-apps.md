@@ -194,9 +194,10 @@ view.ts are the counter-examples being unwound.)
   porting FROM a Grid-based row must add `.grow()` explicitly, proven by
   settings-network's byte-diff), `DataTable` (the `<cb-table>` engine wrapped —
   `columns`/`data`/`bindData`/`persist`/`rowClass`/`onRowClick`/`onRowDblClick`;
-  sort/resize/column-reorder/localStorage-persist all carry over. Adopts
-  `cb-table.css` itself, so a zero-CSS app gets it for free — filer/archiver/
-  internals' six tables ride it, do NOT hand-roll a `<cb-table>` or a Box list),
+  sort/resize/column-reorder/localStorage-persist all carry over. `cb-table.css`
+  is a base sheet (adopted into every app root — `js/app-styles.js`), so a
+  zero-CSS app gets it for free — filer/archiver/internals' six tables ride it,
+  do NOT hand-roll a `<cb-table>` or a Box list),
   `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the
   scrolling single-select list — cards), `WebView` (an in-process own-content
   HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
@@ -207,7 +208,9 @@ view.ts are the counter-examples being unwound.)
   the ~8-app row hand-roll), `ListDetail` (a `SplitView`-based master/detail
   frame — list pane + detail pane, replaces internals' `detailSplit` and
   machines' fixed sidebar), `Panel` (titled bordered box + `.headerBand()` —
-  replaces `.cls('cb-panel')` reaches), `StatTile` (label-above-value cell),
+  replaces `.cls('cb-panel')` reaches), `StatTile` (label-above-value cell), `SectionHeader` (the uppercase dim
+  letter-spaced caption band for a group/list/panel section — `.divider()` adds
+  the bottom hairline; scribe's dictionary/sidebar heads),
   `Dot` (round status/LED indicator — `.fill()`/`.bindColor()`/`.ring()`/
   `.glow()`), `IconButton` (icon-only toolbar affordance, no cb-toolbar
   dependency), `LabeledToolButton` (its vertical icon-over-label counterpart

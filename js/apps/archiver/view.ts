@@ -283,10 +283,6 @@ export function buildArchiverView(chrome: WindowChrome, store: ArchiverStore): A
     .w("100%")
     .preWrap()
     .wordBreak("break-word")
-    // Load-bearing, not a re-declared inherited default: the UA styles <pre>
-    // as `font-family: monospace`, which beats inheritance — VT323 must be
-    // set explicitly (CodeBlock itself sets no font).
-    .font('"VT323", monospace')
     .size(15)
     .color(fg(0.92));
   textPre.bindVisible(computed(() => store.preview.get().kind === "text"));

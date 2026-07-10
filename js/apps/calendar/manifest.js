@@ -6,7 +6,7 @@ export const manifest = {
   description: "Calendar with events and reminders.",
   keywords: ["calendar", "schedule", "events", "dates", "agenda", "appointments", "ical"],
   help: "js/apps/calendar/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. Store-backed:
   // verbs work whether or not the window is open. Times are ISO strings

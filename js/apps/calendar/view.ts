@@ -1,0 +1,141 @@
+// Calendar main-window view — the toolkit chrome for the singleton calendar:
+// the toolbar (view Tabs Month/Week/Day/Agenda + a period title + Today/New
+// buttons), a resizable SplitView of the left rail (a driver-owned mini-month
+// host + a category-filter checklist built as widgets) against the view host,
+// where the classic views/*.js grids render. The two irreducibly-DOM regions —
+// the mini-month picker and the grid host — are `.hostEl()` handoffs the
+// calendar-window.ts driver fills; everything else here is toolkit widgets.
+// All store/navigation/editor logic lives in index.ts. Zero app CSS.
+
+import {
+  Window,
+  Box,
+  Span,
+  Toolbar,
+  ToolButton,
+  Tabs,
+  Checkbox,
+  SplitView,
+  SectionHeader,
+  Spacer,
+  signal,
+  accent,
+  fg,
+  type WindowChrome,
+} from "../../../sdk/gui/toolkit.ts";
+import { CATEGORIES } from "./categories.js";
+import { VIEW_NAMES, VIEW_LABELS, type ViewName } from "./calendar-model.ts";
+
+export interface CalendarViewOpts {
+  onSelectView: (name: ViewName) => void;
+  onToday: () => void;
+  onNewEvent: () => void;
+  onFilterChange: (active: Set<string>) => void;
+}
+
+export interface CalendarViewHandle {
+  root: Window;
+  /** Sync the toolbar period label (headerFor). */
+  setTitle: (text: string) => void;
+  /** Reflect the active view in the tab strip. */
+  setActiveView: (name: ViewName) => void;
+  /** Hand the mini-month host to the driver. */
+  withMiniMonthHost: (fn: (el: unknown) => void) => void;
+  /** Hand the grid host to the driver (the views render their DOM into it). */
+  withViewHost: (fn: (el: unknown) => void) => void;
+  /** A fresh copy of the currently-active category keys. */
+  getActiveCategories: () => Set<string>;
+}
+
+export function buildCalendarView(
+  chrome: WindowChrome,
+  opts: CalendarViewOpts,
+): CalendarViewHandle {
+  const viewSig = signal<string>("month");
+
+  // ── toolbar ──────────────────────────────────────────────────────────────
+  const tabs = new Tabs(
+    VIEW_NAMES.map((v) => ({ value: v, label: VIEW_LABELS[v] })),
+    viewSig,
+  );
+  // Tabs sets the signal on click; mirror that into the app action.
+  tabs.on("tab-change", (e) => {
+    const value = (e as CustomEvent<{ value: string }>).detail?.value;
+    if (value) opts.onSelectView(value as ViewName);
+  });
+  const title = new Span().weight(700).size(16).color(fg(0.9)).align("center");
+  const todayBtn = new ToolButton()
+    .icon("calendar-2")
+    .tooltip("Jump to today")
+    .onClick(() => opts.onToday());
+  const newBtn = new ToolButton()
+    .icon("plus")
+    .tooltip("New event")
+    .onClick(() => opts.onNewEvent());
+  const toolbar = new Toolbar().children([
+    tabs,
+    new Spacer(),
+    title,
+    new Spacer(),
+    todayBtn,
+    newBtn,
+  ]);
+
+  // ── left rail: mini-month host + category checklist ──────────────────────
+  const miniMonthHost = new Box();
+  const activeCategories = new Set<string>(CATEGORIES.map((c) => c.key));
+  const catRows = CATEGORIES.map((cat) => {
+    const box = new Checkbox().checked(true).onChange((on) => {
+      if (on) activeCategories.add(cat.key);
+      else activeCategories.delete(cat.key);
+      opts.onFilterChange(new Set(activeCategories));
+    });
+    const swatch = new Box().w(10).h(10).rounded(2).flexNone().bg(cat.color);
+    const name = new Span().text(cat.label);
+    return new Box().flexRow().items("center").gap(6).padY(2).children([box, swatch, name]);
+  });
+  const catHeading = new SectionHeader("Categories");
+  const catSection = new Box()
+    .flexCol()
+    .gap(4)
+    .children([catHeading, ...catRows]);
+  const leftRail = new Box()
+    .flexCol()
+    .gap(14)
+    .p(8)
+    .minH(0)
+    .scroll()
+    .bg(accent(0.03))
+    .children([miniMonthHost, catSection]);
+
+  // ── view host (the grid) ─────────────────────────────────────────────────
+  const viewHost = new Box().flexRow().items("stretch").grow().minW(0).minH(0).scroll();
+
+  const split = new SplitView(leftRail, viewHost, {
+    mode: "px",
+    axis: "x",
+    persistKey: "calendar.rail.w",
+    defaultPx: 200,
+    min: 150,
+    max: 360,
+  })
+    .grow()
+    .minW(0)
+    .minH(0);
+
+  const root = new Window(chrome)
+    .flexCol()
+    .fill()
+    .bg("var(--bg-window)")
+    .color(fg())
+    .children([toolbar, split]);
+
+  return {
+    root,
+    setTitle: (text) => void title.text(text),
+    setActiveView: (name) => viewSig.set(name),
+    withMiniMonthHost: (fn) => miniMonthHost.hostEl(fn),
+    withViewHost: (fn) => viewHost.hostEl(fn),
+    getActiveCategories: () => new Set(activeCategories),
+  };
+}

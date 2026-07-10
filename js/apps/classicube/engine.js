@@ -1,5 +1,9 @@
 // ClassiCube engine host — loads vendor/classicube/ClassiCube.js (a MODULARIZE'd
-// Emscripten factory) and binds the wasm to the cb-window's <canvas>.
+// Emscripten factory), creates the WebGL <canvas> inside the toolkit view's
+// stage host element, and binds the wasm to it. This is the genuinely
+// DOM-owning residue of the app (a .js module dynamically imported by index.ts,
+// so it stays outside the sdk/gui no-DOM gate — same split as Machines' typed
+// views vs its .js backends).
 //
 // ClassiCube's web build is single-threaded and WebGL-rendered. It runs on the
 // MAIN THREAD: its interop is deeply DOM-coupled — 2D-canvas font rendering,
@@ -29,7 +33,7 @@
 // interop patch also short-circuits when the pack is already in CCFS. Worlds +
 // settings persist to IndexedDB via CCFS, inside the engine.
 
-import { adaptShadowCanvas } from "../../wasm-canvas.js";
+import { adaptShadowCanvas, installCanvasRefocus } from "../../wasm-canvas.js";
 import { releaseSlot } from "../../emscripten-slot.js";
 
 // Absolute (base-path-safe) URL of the vendored engine — engine.js is 3 dirs
@@ -68,16 +72,27 @@ function loadFactory() {
 }
 
 /**
- * Boot ClassiCube onto `canvas`. Dedup'd: concurrent callers share one boot.
- * @param {{ canvas?: HTMLCanvasElement, onStatus?: (text: string) => void }} [opts]
+ * Boot ClassiCube into `host` (the toolkit view's stage element). Creates the
+ * <canvas> inside it. Dedup'd: concurrent callers share one boot.
+ * @param {{ host?: HTMLElement, onStatus?: (text: string) => void }} [opts]
  */
-export async function bootEngine({ canvas, onStatus = null } = {}) {
+export async function bootEngine({ host, onStatus = null } = {}) {
   if (instance) return instance;
   if (bootPromise) return bootPromise;
-  if (!canvas) throw new Error("bootEngine: canvas is required");
+  if (!host) throw new Error("bootEngine: host is required");
 
   bootPromise = (async () => {
     const createClassiCube = await loadFactory();
+
+    // The toolkit view hands us the raw stage element (Widget.hostEl); create
+    // the WebGL <canvas> ClassiCube renders into and mount it there. No app CSS
+    // (toolkit apps are zero-CSS), so the canvas carries its own inline style.
+    const stage = host;
+    const canvas = document.createElement("canvas");
+    canvas.id = "classicube-canvas";
+    canvas.tabIndex = 0;
+    canvas.style.cssText = "display:block;width:100%;height:100%;background:#000;outline:0;";
+    stage.appendChild(canvas);
 
     // Vendored default texture pack → same-origin blob URL the launcher XHRs
     // (fully offline; no classicube.net fetch).
@@ -86,7 +101,6 @@ export async function bootEngine({ canvas, onStatus = null } = {}) {
 
     // ClassiCube reads canvas.width/height as its render resolution; size the
     // backing store to the stage up front (dpr-scaled, capped at 2×).
-    const stage = /** @type {HTMLElement} */ (canvas.parentElement);
     const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
     const syncSize = () => {
       const w = Math.max(320, stage?.clientWidth || 800);
@@ -169,6 +183,10 @@ export async function bootEngine({ canvas, onStatus = null } = {}) {
     });
 
     await ready;
+
+    // SDL reads keys off the focused canvas; pointer activity on the window
+    // chrome steals focus, so re-grab it (gated off after teardown).
+    installCanvasRefocus(canvas, { isLive: () => instance !== null });
 
     instance = { canvas, module: mod, texturePackUrl, cleanups };
     canvas.focus?.({ preventScroll: true });

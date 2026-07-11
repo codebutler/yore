@@ -18,7 +18,7 @@ export const manifest = {
     "talk",
   ],
   help: "js/apps/pager/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7.
   verbs: {

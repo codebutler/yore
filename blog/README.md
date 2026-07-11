@@ -65,6 +65,12 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [Seven bugs, one error message: the night Linux wouldn't boot](./2026-07-11-seven-bugs-one-error-message.md) —
+  a stale bot PR unravels into seven bugs across two repos — a one-way ABI
+  guard, a release pipeline publishing into a dead bucket, two service workers
+  fighting over one registration, a vendored engine missing two files, and two
+  browser-only dynamic-linker crashes — plus the browser guest-boot rig that
+  ended the streak.
 - [The last dom-host (and the bug we ported on purpose)](./2026-07-10-last-dom-host.md) —
   finishing the sdk/gui migration by driving `dom-host.js` to zero, the Filer
   bug a byte-diff faithfully preserved, and what happens when a background agent

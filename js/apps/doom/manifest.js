@@ -11,5 +11,5 @@ export const manifest = {
   description: "DOOM (chocolate-doom WASM port).",
   keywords: ["doom", "fps", "shooter", "first person", "demons", "id software", "game"],
   help: "js/apps/doom/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

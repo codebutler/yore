@@ -8,5 +8,5 @@ export const manifest = {
   description: "Virtual pet you raise from an egg.",
   keywords: ["pet", "tamagotchi", "egg", "virtual pet", "creature", "game"],
   help: "js/apps/egg/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

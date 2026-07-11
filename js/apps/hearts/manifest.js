@@ -6,5 +6,5 @@ export const manifest = {
   description: "Hearts card game.",
   keywords: ["hearts", "cards", "trick-taking", "card game", "game"],
   help: "js/apps/hearts/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

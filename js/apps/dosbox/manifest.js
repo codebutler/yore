@@ -16,5 +16,5 @@ export const manifest = {
   openExts: ["exe", "com", "bat"],
   secondaryOpens: [{ type: "file", ext: ["zip"] }],
   help: "js/apps/dosbox/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

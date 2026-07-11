@@ -61,6 +61,9 @@ export interface ToolkitWindowOpts {
   noTaskButton?: boolean;
   /** Center the window on first mount. */
   center?: boolean;
+  /** Lock the window body to a fixed aspect ratio (e.g. "1/1" for WASM-4's
+   *  square 160×160 console) — passed straight through to mountWindow. */
+  aspectBody?: string;
   width?: number;
   height?: number;
   minWidth?: number;

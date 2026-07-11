@@ -1,37 +1,21 @@
-// Custom-physics pinball — no Matter.js. The previous Matter-based
-// build was fighting constraint instability and tunneling; this is a
-// hand-rolled arcade engine that's deterministic, easy to tune, and
-// matches the toy aesthetic of the other grid games.
+// pinball-window.ts — the DOM-owning driver for Pinball. The toolkit view
+// (view.ts) builds the chrome (New Game toolbar + SCORE/BALL statusbar) and hands
+// this file the empty stage host element via `.hostEl()`; everything genuinely
+// DOM or per-frame — the 2D canvas, the game-over overlay, the hand-rolled arcade
+// physics, the rAF loop, and the keyboard input — lives here. Same seam as
+// tuxracer-window.ts / cam-window.ts: a typed `.ts` driver reached from index.ts,
+// kept off the no-DOM gate by never spelling a DOM lib type (every DOM value is
+// `any` off globalThis or the already-`any` host).
 //
-// World model:
-//   - one circular ball (position + velocity, gravity adds to vy each frame)
-//   - static walls: line segments, reflect velocity along the contact normal
-//   - static bumpers: circles with high restitution + score on hit
-//   - static slingshots: short segments above the flippers with extra kick
-//   - two flippers: line segments rotating around a fixed pivot. Holding the
-//     arrow rotates the flipper toward FLIPPER_UP_ANGLE; releasing tweens it
-//     back to FLIPPER_REST. On contact while active, the ball gets a
-//     directional impulse scaled by contact distance from the pivot.
-//
-// Physics is sub-stepped 6x per frame so the ball can't tunnel through
-// walls/flippers at high speed. After each sub-step the ball speed is
-// clamped to MAX_BALL_SPEED.
-//
-// Controls:
-//   Left / Right arrow — flippers (hold)
-//   Space              — hold to charge plunger, release to launch
+// Custom-physics pinball — no Matter.js. A hand-rolled arcade engine that's
+// deterministic and matches the toy aesthetic of the other grid games. World:
+// one circular ball (gravity adds to vy per frame), static wall segments (reflect
+// along the contact normal), bumpers (high restitution + score), slingshots, and
+// two flippers (line segments rotating around a fixed pivot). Physics is
+// sub-stepped 6× per frame so the ball can't tunnel; ball speed is clamped after
+// each sub-step.
 
-import { importCss } from "../../css-import.js";
-// Adopted into the window's shadow root by mountWindow (manifest `styles`),
-// not the global document — the window is isolated.
-const styleSheet = importCss(import.meta.url, "./style.css");
-
-import { mountWindow, getSingletonWindow } from "../../app-mount.js";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { loadTemplate } from "../../template-loader.js";
-import { isTextInput } from "../../keyboard.js";
-
-const TITLE = "Pinball";
+const g: any = globalThis;
 
 // ── Geometry / tuning ──────────────────────────────────────────────
 const PF_W = 360;
@@ -44,7 +28,7 @@ const PLUNGER_GAP_TOP = 130; // gap-top in the lane divider
 const GRAVITY = 0.3; // px/frame^2 (at 60fps)
 const SUB_STEPS = 6;
 const MAX_BALL_SPEED = 22; // px/frame — also the plunger ceiling
-const AIR_DRAG = 0.9998; // per sub-step (was clamping too hard before)
+const AIR_DRAG = 0.9998; // per sub-step
 
 const FLIPPER_LEN = 60;
 const FLIPPER_THICKNESS = 12;
@@ -65,65 +49,183 @@ const PLUNGER_CHARGE_MS = 600;
 const LEFT_PIVOT = { x: 95, y: 540 };
 const RIGHT_PIVOT = { x: PLUNGER_LANE_X - 95, y: 540 };
 
-function seg(ax, ay, bx, by) {
+interface Seg {
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+}
+function seg(ax: number, ay: number, bx: number, by: number): Seg {
   return { ax, ay, bx, by };
 }
 
-// ── Geometry helpers ───────────────────────────────────────────────
+interface Hit {
+  nx: number;
+  ny: number;
+  depth: number;
+  cx: number;
+  cy: number;
+}
 
-// Closest point on segment AB to point P, returned with the squared
-// distance and the contact normal direction (unit vector from contact
-// point toward P). Returns null if P is more than `r` away.
-function circleSegment(px, py, r, ax, ay, bx, by) {
-  const dx = bx - ax,
-    dy = by - ay;
+// Closest point on segment AB to point P — contact normal (unit vector from
+// contact point toward P) + penetration depth. Null if P is more than `r` away.
+function circleSegment(
+  px: number,
+  py: number,
+  r: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): Hit | null {
+  const dx = bx - ax;
+  const dy = by - ay;
   const len2 = dx * dx + dy * dy || 1e-6;
   let t = ((px - ax) * dx + (py - ay) * dy) / len2;
   if (t < 0) t = 0;
   else if (t > 1) t = 1;
   const cx = ax + t * dx;
   const cy = ay + t * dy;
-  const ndx = px - cx,
-    ndy = py - cy;
+  const ndx = px - cx;
+  const ndy = py - cy;
   const d2 = ndx * ndx + ndy * ndy;
   if (d2 > r * r) return null;
   const d = Math.sqrt(d2) || 1e-6;
   return { nx: ndx / d, ny: ndy / d, depth: r - d, cx, cy };
 }
 
-function circleCircle(px, py, r, cx, cy, cr) {
-  const dx = px - cx,
-    dy = py - cy;
+function circleCircle(
+  px: number,
+  py: number,
+  r: number,
+  cx: number,
+  cy: number,
+  cr: number,
+): Hit | null {
+  const dx = px - cx;
+  const dy = py - cy;
   const d2 = dx * dx + dy * dy;
   const total = r + cr;
   if (d2 > total * total) return null;
   const d = Math.sqrt(d2) || 1e-6;
-  return { nx: dx / d, ny: dy / d, depth: total - d };
+  return { nx: dx / d, ny: dy / d, depth: total - d, cx, cy };
 }
 
-// Flipper-tip world coordinate given pivot, current angle, and which
-// side. Left flipper's tip extends toward +x when angle is 0; right
-// flipper's tip extends toward -x.
-function flipperTip(pivot, angle, leftSide) {
+// Flipper-tip world coordinate. Left flipper's tip extends toward +x at angle 0;
+// right flipper's toward -x.
+function flipperTip(
+  pivot: { x: number; y: number },
+  angle: number,
+  leftSide: boolean,
+): { x: number; y: number } {
   const dx = (leftSide ? 1 : -1) * Math.cos(angle) * FLIPPER_LEN;
   const dy = Math.sin(angle) * FLIPPER_LEN;
   return { x: pivot.x + dx, y: pivot.y + dy };
 }
 
-export function create() {
-  // ── Mutable state ──────────────────────────────────────────────────
-  let win = null;
-  let canvas = null;
-  let ctx = null;
-  let scoreEl = null;
-  let ballsEl = null;
-  let overlayEl = null;
-  let rafId = null;
+// The classic style.css stage/canvas/overlay rules, verbatim (bare selectors —
+// the shadow root is the scope). Adopted into the host's root once per root.
+const STAGE_CSS = `
+@keyframes pinball-overlay-pulse {
+  0%, 100% { opacity: 0.85; }
+  50%      { opacity: 1;    }
+}
+.pinball-stage {
+  position: relative;
+  width: 360px;
+  height: 600px;
+  background: rgb(var(--c-fg) / 0.04);
+}
+.pinball-canvas {
+  display: block;
+  width: 360px;
+  height: 600px;
+  background:
+    radial-gradient(circle at 50% 35%, rgb(var(--c-accent) / 0.10), rgb(var(--c-accent) / 0.02) 70%),
+    rgb(var(--c-fg) / 0.03);
+}
+.pinball-overlay {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
+  font-family: 'VT323', monospace;
+  color: rgb(var(--c-fg) / 0.95);
+  text-shadow: 0 0 6px rgb(var(--c-accent) / 0.6);
+  background: rgb(var(--c-accent) / 0.10);
+  backdrop-filter: blur(1px);
+  text-align: center;
+  cursor: var(--cursor-pointer);
+}
+.pinball-overlay.is-visible {
+  display: flex;
+  animation: pinball-overlay-pulse 1.6s ease-in-out infinite;
+}
+.pinball-overlay .pinball-overlay-title {
+  font-size: 42px;
+  letter-spacing: 0.04em;
+}
+.pinball-overlay .pinball-overlay-sub {
+  font-size: 18px;
+  color: rgb(var(--c-fg) / 0.7);
+}
+`;
+
+const styledRoots = new WeakSet<any>();
+function ensureStyles(rootNode: any): void {
+  if (!rootNode || styledRoots.has(rootNode)) return;
+  styledRoots.add(rootNode);
+  const sheet = new g.CSSStyleSheet();
+  sheet.replaceSync(STAGE_CSS);
+  rootNode.adoptedStyleSheets = [...(rootNode.adoptedStyleSheets || []), sheet];
+}
+
+export interface PinballKey {
+  key: string;
+  ctrl: boolean;
+  meta: boolean;
+  alt: boolean;
+  inText: boolean;
+}
+
+export interface PinballSink {
+  setScore(n: number): void;
+  setBalls(text: string): void;
+  /** True while the window is shown (not minimized/closed) — gates the loop. */
+  isActive(): boolean;
+}
+
+export interface PinballDriver {
+  onKeyDown(e: PinballKey): boolean;
+  newGame(): void;
+  start(): void;
+  stop(): void;
+}
+
+export function createPinballDriver(host: unknown, sink: PinballSink): PinballDriver {
+  const stage: any = host;
+  ensureStyles(stage.getRootNode?.());
+  stage.className = "pinball-stage";
+
+  const canvas: any = g.document.createElement("canvas");
+  canvas.className = "pinball-canvas";
+  canvas.width = PF_W;
+  canvas.height = PF_H;
+  const overlayEl: any = g.document.createElement("div");
+  overlayEl.className = "pinball-overlay";
+  stage.appendChild(canvas);
+  stage.appendChild(overlayEl);
+  const ctx: any = canvas.getContext("2d");
+
+  let rafId: any = null;
   let lastT = 0;
-  let palette = null;
+  let palette: any = null;
 
   const state = {
-    phase: "ready", // 'ready' | 'plunger' | 'play' | 'gameover'
+    phase: "ready" as "ready" | "plunger" | "play" | "gameover",
     score: 0,
     ball: 1,
     ballsTotal: 3,
@@ -139,16 +241,14 @@ export function create() {
     vx: 0,
     vy: 0,
     stuckMs: 0,
-    // flash entries: { x, y, r, until } — drawn as a brief ring around the
-    // hit object so the player sees what they bounced off
-    flashes: [],
+    flashes: [] as Array<{ x: number; y: number; r: number; until: number }>,
   };
 
-  const walls = [];
-  const bumpers = [];
-  const slings = [];
+  const walls: Seg[] = [];
+  const bumpers: Array<{ x: number; y: number; r: number }> = [];
+  const slings: Seg[] = [];
 
-  function buildPlayfield() {
+  function buildPlayfield(): void {
     walls.length = 0;
     bumpers.length = 0;
     slings.length = 0;
@@ -160,10 +260,7 @@ export function create() {
 
     // Plunger lane divider with a gap near the top so the ball can exit
     walls.push(seg(PLUNGER_LANE_X, PF_H, PLUNGER_LANE_X, PLUNGER_GAP_TOP));
-    // Deflector that closes off the upper-right corner and redirects the
-    // plunger shot into the playfield. Anchored to the top wall at the
-    // left end so there's no gap for the ball to thread through into the
-    // dead triangle above.
+    // Deflector closing the upper-right corner, redirecting the plunger shot.
     walls.push(seg(PF_W, 100, 260, 0));
 
     // Side gutters — angled walls below the slingshots
@@ -180,10 +277,9 @@ export function create() {
     slings.push(seg(PLUNGER_LANE_X - 35, 470, PLUNGER_LANE_X - 90, 500));
   }
 
-  // Resolve a ball-vs-static collision: push the ball out along the
-  // contact normal and reflect the inward velocity component with the
-  // given restitution. Returns true if a reflection actually happened.
-  function resolve(hit, restitution) {
+  // Push the ball out along the contact normal and reflect the inward velocity
+  // component with the given restitution. Returns true if a reflection happened.
+  function resolve(hit: Hit, restitution: number): boolean {
     state.bx += hit.nx * (hit.depth + 0.01);
     state.by += hit.ny * (hit.depth + 0.01);
     const vDotN = state.vx * hit.nx + state.vy * hit.ny;
@@ -196,11 +292,14 @@ export function create() {
     return false;
   }
 
-  // Collide ball vs flipper. The flipper is treated as a thick line
-  // segment (capsule), so we widen the collision radius by half the
-  // flipper thickness. If `active` and we're swinging up, we also apply
-  // a directional impulse scaled by contact distance from pivot.
-  function collideFlipper(pivot, angle, leftSide, active) {
+  // Collide ball vs flipper (a thick capsule). If active + swinging up, apply a
+  // directional impulse scaled by contact distance from the pivot.
+  function collideFlipper(
+    pivot: { x: number; y: number },
+    angle: number,
+    leftSide: boolean,
+    active: boolean,
+  ): boolean {
     const tip = flipperTip(pivot, angle, leftSide);
     const hit = circleSegment(
       state.bx,
@@ -215,13 +314,11 @@ export function create() {
     const restitution = active ? 0.5 : FLIPPER_REST_R;
     const hitOcc = resolve(hit, restitution);
     if (active && hitOcc) {
-      // Distance from pivot to contact point (along the flipper)
-      const dx = hit.cx - pivot.x,
-        dy = hit.cy - pivot.y;
+      const dx = hit.cx - pivot.x;
+      const dy = hit.cy - pivot.y;
       const d = Math.hypot(dx, dy);
       const t = Math.min(1, d / FLIPPER_LEN);
       const kick = FLIPPER_KICK_BASE + FLIPPER_KICK_TIP * t;
-      // Push the ball upward and slightly toward center
       state.vy -= kick;
       state.vx += (leftSide ? 1 : -1) * kick * 0.25;
     }
@@ -230,15 +327,15 @@ export function create() {
 
   // ── Game flow ──────────────────────────────────────────────────────
 
-  function startNewGame() {
+  function startNewGame(): void {
     state.score = 0;
     state.ball = 1;
-    setOverlay(null);
+    setOverlay(false);
     spawnBall();
     updateScore();
   }
 
-  function spawnBall() {
+  function spawnBall(): void {
     state.bx = PLUNGER_LANE_X + PLUNGER_LANE_W / 2;
     state.by = PF_H - 30;
     state.vx = 0;
@@ -249,10 +346,10 @@ export function create() {
     state.stuckMs = 0;
   }
 
-  function loseBall() {
+  function loseBall(): void {
     if (state.ball >= state.ballsTotal) {
       state.phase = "gameover";
-      setOverlay("GAMEOVER");
+      setOverlay(true);
       return;
     }
     state.ball++;
@@ -260,53 +357,47 @@ export function create() {
     spawnBall();
   }
 
-  function addScore(n) {
+  function addScore(n: number): void {
     state.score += n;
     updateScore();
   }
 
-  function flashAt(x, y, r) {
+  function flashAt(x: number, y: number, r: number): void {
     state.flashes.push({ x, y, r, until: performance.now() + 140 });
   }
 
-  function setOverlay(kind) {
-    if (!overlayEl) return;
-    if (!kind) {
+  function setOverlay(on: boolean): void {
+    while (overlayEl.firstChild) overlayEl.removeChild(overlayEl.firstChild);
+    if (!on) {
       overlayEl.classList.remove("is-visible");
-      while (overlayEl.firstChild) overlayEl.removeChild(overlayEl.firstChild);
-    } else {
-      while (overlayEl.firstChild) overlayEl.removeChild(overlayEl.firstChild);
-      const title = document.createElement("div");
-      title.className = "pinball-overlay-title";
-      title.textContent = "GAME OVER";
-      const sub = document.createElement("div");
-      sub.className = "pinball-overlay-sub";
-      sub.textContent = "Click to play again";
-      overlayEl.appendChild(title);
-      overlayEl.appendChild(sub);
-      overlayEl.classList.add("is-visible");
+      return;
     }
+    const title = g.document.createElement("div");
+    title.className = "pinball-overlay-title";
+    title.textContent = "GAME OVER";
+    const sub = g.document.createElement("div");
+    sub.className = "pinball-overlay-sub";
+    sub.textContent = "Click to play again";
+    overlayEl.appendChild(title);
+    overlayEl.appendChild(sub);
+    overlayEl.classList.add("is-visible");
   }
 
-  function updateScore() {
-    if (scoreEl) scoreEl.textContent = String(state.score);
-    if (ballsEl) ballsEl.textContent = `${state.ball} / ${state.ballsTotal}`;
+  function updateScore(): void {
+    sink.setScore(state.score);
+    sink.setBalls(`${state.ball} / ${state.ballsTotal}`);
   }
 
   // ── Physics step ───────────────────────────────────────────────────
 
-  function step(dtMs) {
-    // Cap dt so a long tab-pause doesn't catapult the ball.
-    if (dtMs > 50) dtMs = 50;
+  function step(dtMs: number): void {
+    if (dtMs > 50) dtMs = 50; // cap dt so a tab-pause doesn't catapult the ball
 
-    // Animate flipper angles toward target.
     tweenFlipper("left", state.leftActive, dtMs);
     tweenFlipper("right", state.rightActive, dtMs);
 
     if (state.phase === "gameover") return;
 
-    // Plunger phase: ball is pinned in the lane. Charging shifts the
-    // visual position down a bit so the user sees the "compress".
     if (state.phase === "plunger") {
       if (state.spaceHeld) {
         state.chargeT = Math.min(PLUNGER_CHARGE_MS, state.chargeT + dtMs);
@@ -317,15 +408,12 @@ export function create() {
       return;
     }
 
-    // Play phase: sub-stepped integration + collision resolution.
     const sub = SUB_STEPS;
     for (let s = 0; s < sub; s++) {
       state.vy += GRAVITY / sub;
       state.vx *= AIR_DRAG;
       state.vy *= AIR_DRAG;
 
-      // Clamp speed before integrating so we never travel more than ~2px
-      // per sub-step at MAX_BALL_SPEED. (14/6 ≈ 2.3px.)
       const sp = Math.hypot(state.vx, state.vy);
       if (sp > MAX_BALL_SPEED) {
         const k = MAX_BALL_SPEED / sp;
@@ -333,42 +421,30 @@ export function create() {
         state.vy *= k;
       }
 
-      // Velocity is in px/frame; advance by v/sub each sub-step so the
-      // total per-frame motion stays right at any sub-step count.
       state.bx += state.vx / sub;
       state.by += state.vy / sub;
 
-      // Static walls
       for (const w of walls) {
         const hit = circleSegment(state.bx, state.by, BALL_R, w.ax, w.ay, w.bx, w.by);
         if (hit) resolve(hit, WALL_R);
       }
 
-      // Bumpers (score + flash on hit; only count once per sub-step)
       for (const b of bumpers) {
         const hit = circleCircle(state.bx, state.by, BALL_R, b.x, b.y, b.r);
-        if (hit) {
-          const reflected = resolve(hit, BUMPER_R);
-          if (reflected) {
-            addScore(100);
-            flashAt(b.x, b.y, b.r);
-          }
+        if (hit && resolve(hit, BUMPER_R)) {
+          addScore(100);
+          flashAt(b.x, b.y, b.r);
         }
       }
 
-      // Slingshots
       for (const s2 of slings) {
         const hit = circleSegment(state.bx, state.by, BALL_R, s2.ax, s2.ay, s2.bx, s2.by);
-        if (hit) {
-          const reflected = resolve(hit, SLING_R);
-          if (reflected) {
-            addScore(25);
-            flashAt(hit.cx, hit.cy, 6);
-          }
+        if (hit && resolve(hit, SLING_R)) {
+          addScore(25);
+          flashAt(hit.cx, hit.cy, 6);
         }
       }
 
-      // Flippers (active state captured per sub-step from key state)
       collideFlipper(LEFT_PIVOT, state.leftAngle, true, state.leftActive);
       collideFlipper(RIGHT_PIVOT, state.rightAngle, false, state.rightActive);
     }
@@ -392,25 +468,21 @@ export function create() {
     }
   }
 
-  function tweenFlipper(side, active, dtMs) {
+  function tweenFlipper(side: "left" | "right", active: boolean, dtMs: number): void {
     const key = side === "left" ? "leftAngle" : "rightAngle";
     const target = active ? FLIPPER_UP_ANGLE : FLIPPER_REST;
     const speed = active ? FLIPPER_UP_SPEED : FLIPPER_DOWN_SPEED;
     const cur = state[key];
     const diff = target - cur;
-    const step = speed * (dtMs / 16.6667);
-    if (Math.abs(diff) < step) {
-      state[key] = target;
-    } else {
-      state[key] = cur + Math.sign(diff) * step;
-    }
+    const step2 = speed * (dtMs / 16.6667);
+    if (Math.abs(diff) < step2) state[key] = target;
+    else state[key] = cur + Math.sign(diff) * step2;
   }
 
   // ── Render ─────────────────────────────────────────────────────────
 
-  function readPalette() {
-    if (!win) return null;
-    const cs = getComputedStyle(win);
+  function readPalette(): any {
+    const cs = g.getComputedStyle(stage);
     const accent = cs.getPropertyValue("--c-accent").trim() || "180 180 200";
     const fg = cs.getPropertyValue("--c-fg").trim() || "230 230 230";
     return {
@@ -423,18 +495,16 @@ export function create() {
     };
   }
 
-  function render() {
+  function render(): void {
     if (!ctx) return;
     if (!palette) palette = readPalette();
     const p = palette;
 
     ctx.clearRect(0, 0, PF_W, PF_H);
 
-    // Plunger-lane background tint
     ctx.fillStyle = p.accentSoft;
     ctx.fillRect(PLUNGER_LANE_X, 0, PLUNGER_LANE_W, PF_H);
 
-    // Walls
     ctx.strokeStyle = p.accent;
     ctx.lineWidth = 3;
     ctx.lineCap = "round";
@@ -445,7 +515,6 @@ export function create() {
       ctx.stroke();
     }
 
-    // Slings
     ctx.strokeStyle = p.fg;
     ctx.lineWidth = 6;
     for (const s of slings) {
@@ -455,7 +524,6 @@ export function create() {
       ctx.stroke();
     }
 
-    // Bumpers
     for (const b of bumpers) {
       ctx.fillStyle = p.accentSoft;
       ctx.beginPath();
@@ -466,7 +534,6 @@ export function create() {
       ctx.stroke();
     }
 
-    // Flash rings (transient)
     const now = performance.now();
     state.flashes = state.flashes.filter((f) => f.until > now);
     for (const f of state.flashes) {
@@ -480,22 +547,18 @@ export function create() {
       ctx.globalAlpha = 1;
     }
 
-    // Flippers
     drawFlipper(LEFT_PIVOT, state.leftAngle, true);
     drawFlipper(RIGHT_PIVOT, state.rightAngle, false);
 
-    // Ball
     ctx.fillStyle = p.fg;
     ctx.beginPath();
     ctx.arc(state.bx, state.by, BALL_R, 0, Math.PI * 2);
     ctx.fill();
-    // Ball highlight
     ctx.fillStyle = p.accentSoft;
     ctx.beginPath();
     ctx.arc(state.bx - 2, state.by - 2, BALL_R * 0.45, 0, Math.PI * 2);
     ctx.fill();
 
-    // Plunger indicator
     if (state.phase === "plunger") {
       const x = PLUNGER_LANE_X + PLUNGER_LANE_W / 2;
       ctx.strokeStyle = p.fgDim;
@@ -507,7 +570,7 @@ export function create() {
     }
   }
 
-  function drawFlipper(pivot, angle, leftSide) {
+  function drawFlipper(pivot: { x: number; y: number }, angle: number, leftSide: boolean): void {
     const tip = flipperTip(pivot, angle, leftSide);
     ctx.strokeStyle = palette.fg;
     ctx.lineWidth = FLIPPER_THICKNESS;
@@ -516,7 +579,6 @@ export function create() {
     ctx.moveTo(pivot.x, pivot.y);
     ctx.lineTo(tip.x, tip.y);
     ctx.stroke();
-    // Pivot dot
     ctx.fillStyle = palette.accent;
     ctx.beginPath();
     ctx.arc(pivot.x, pivot.y, 3, 0, Math.PI * 2);
@@ -525,9 +587,9 @@ export function create() {
 
   // ── Input ──────────────────────────────────────────────────────────
 
-  function onKeyDown(e) {
-    if (isTextInput(e)) return false;
-    if (e.metaKey || e.ctrlKey || e.altKey) return false;
+  function onKeyDown(e: PinballKey): boolean {
+    if (e.inText) return false;
+    if (e.meta || e.ctrl || e.alt) return false;
     const k = e.key;
     if (k === "ArrowLeft") {
       state.leftActive = true;
@@ -548,8 +610,8 @@ export function create() {
     return false;
   }
 
-  function onDocumentKeyUp(e) {
-    if (!win || win.classList.contains("minimized")) return;
+  function onDocumentKeyUp(e: any): void {
+    if (!sink.isActive()) return;
     const k = e.key;
     if (k === "ArrowLeft") state.leftActive = false;
     if (k === "ArrowRight") state.rightActive = false;
@@ -567,65 +629,13 @@ export function create() {
     }
   }
 
-  function onOverlayClick() {
+  overlayEl.addEventListener("click", () => {
     if (state.phase === "gameover") startNewGame();
-  }
+  });
 
-  // ── Lifecycle ──────────────────────────────────────────────────────
-
-  function isVisible() {
-    const w = win || getSingletonWindow("pinball");
-    return !!(w && !w.classList.contains("minimized") && !w.dataset.closed);
-  }
-
-  async function show() {
-    const mountedWin = await mountWindow({
-      app: "pinball",
-      title: TITLE,
-      singleton: true,
-      minimized: true,
-      noResize: true,
-      noMaximize: true,
-      isolated: true,
-      styles: [styleSheet],
-      minWidth: PF_W,
-      minHeight: PF_H + 60,
-      body: () => loadTemplate("js/apps/pinball/template.html", "tpl-pinball"),
-      setup: wireUp,
-    });
-    showWindowGroup(mountedWin);
-    if (state.phase === "ready" || state.phase === "gameover") {
-      startNewGame();
-    }
-    if (rafId === null) {
-      document.addEventListener("keyup", onDocumentKeyUp, true);
-      lastT = performance.now();
-      rafId = requestAnimationFrame(loop);
-    }
-  }
-
-  function hide() {
-    if (win) hideWindowGroup(win);
-  }
-
-  // Side-effect teardown. The cb-window stays in DOM (hideWindowGroup
-  // just toggles data-closed); on next show() we restart the raf loop
-  // and the existing playfield.
-  function onQuit() {
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
-    }
-    document.removeEventListener("keyup", onDocumentKeyUp, true);
-    state.leftActive = false;
-    state.rightActive = false;
-    state.spaceHeld = false;
-    state.phase = "ready";
-  }
-
-  function loop(now) {
+  function loop(now: number): void {
     rafId = requestAnimationFrame(loop);
-    if (!win || win.classList.contains("minimized")) {
+    if (!sink.isActive()) {
       lastT = now;
       return;
     }
@@ -635,21 +645,32 @@ export function create() {
     render();
   }
 
-  function wireUp(mountedWin, root) {
-    win = mountedWin;
-    canvas = /** @type {HTMLCanvasElement} */ (root.querySelector("#pinball-canvas"));
-    ctx = canvas.getContext("2d");
-    scoreEl = root.querySelector("#pinball-score");
-    ballsEl = root.querySelector("#pinball-balls");
-    overlayEl = root.querySelector("#pinball-overlay");
+  buildPlayfield();
+  palette = readPalette();
 
-    overlayEl.addEventListener("click", onOverlayClick);
-    root.querySelector('[data-act="new-game"]')?.addEventListener("click", () => startNewGame());
-    win.setKeyHandler(onKeyDown);
-
-    buildPlayfield();
-    palette = readPalette();
-  }
-
-  return { show, hide, isVisible, onQuit };
+  return {
+    onKeyDown,
+    newGame(): void {
+      startNewGame();
+    },
+    start(): void {
+      if (state.phase === "ready" || state.phase === "gameover") startNewGame();
+      if (rafId === null) {
+        g.document.addEventListener("keyup", onDocumentKeyUp, true);
+        lastT = performance.now();
+        rafId = requestAnimationFrame(loop);
+      }
+    },
+    stop(): void {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      g.document.removeEventListener("keyup", onDocumentKeyUp, true);
+      state.leftActive = false;
+      state.rightActive = false;
+      state.spaceHeld = false;
+      state.phase = "ready";
+    },
+  };
 }

@@ -236,7 +236,10 @@ view.ts are the counter-examples being unwound.)
   contained `<cb-share-status>` — `.show(info)`/`.clear()`; the owning app
   attaches `.onClick` to toggle its share-info dialog; every document editor's
   collab UI — Text now, Page/Sheet/Paint next), `IconButton` (icon-only toolbar affordance, no cb-toolbar
-  dependency), `LabeledToolButton` (its vertical icon-over-label counterpart
+  dependency), `MenuButton` (a classic menubar item wrapping the OS
+  `<cb-menu-button>` — `.menu(fn)` sets the imperative item source, re-evaluated
+  on every open; drop these in a `Toolbar` for a Win32 File/Emulation/Help
+  menubar — retro), `LabeledToolButton` (its vertical icon-over-label counterpart
   — archiver's Open/Extract/View/Up strip + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,
   lazy-loaded), `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`monoFont()` token helpers (no raw status rgb()/hex);

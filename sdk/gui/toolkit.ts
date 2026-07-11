@@ -2452,6 +2452,26 @@ export class ToolButton extends Widget {
   }
 }
 
+// A classic menubar item — wraps the OS <cb-menu-button> (registered in
+// js/gui-app.ts alongside cb-toolbar). It owns its own popup: on click it
+// resolves `.items(fn)` (a sync or async array of menu.js item specs) and opens
+// the OS menu anchored to itself, so the caller never touches openMenu. Drop
+// these into a `Toolbar` for a Win32-style File/Edit/Help menubar (retro).
+export class MenuButton extends Widget {
+  constructor(label?: string) {
+    super("cb-menu-button");
+    if (label != null) this.text(label);
+  }
+  /** Imperative item source — a function returning the menu.js item specs
+   *  (sync or async), re-evaluated on every open so the menu reflects live
+   *  state (recent files, running/paused flags). Named `menu()` (not `items`)
+   *  since `Widget.items` is the align-items helper. */
+  menu(fn: () => unknown[] | Promise<unknown[]>): this {
+    (this.el as unknown as { items: unknown }).items = fn;
+    return this;
+  }
+}
+
 // A standalone icon-only toolbar affordance that does NOT depend on <cb-toolbar>
 // chrome (unlike ToolButton, which wraps <cb-tool-button> and needs the adopted
 // toolbar sheet) — the borderless/ghost icon square with a hover wash, for app

@@ -52,5 +52,5 @@ export const manifest = {
   openExts: ROM_EXTS,
   secondaryOpens: [{ type: "file", ext: ROM_EXTS }],
   help: "js/apps/retro/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

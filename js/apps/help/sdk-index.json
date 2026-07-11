@@ -2118,6 +2118,12 @@
       "label": "Linux runtime",
       "modules": [
         {
+          "path": "js/linux/desktop-entries.js",
+          "title": "desktop-entries",
+          "blurb": "freedesktop .desktop parsing for the guest app launcher.",
+          "exports": ["parseDesktopEntry", "execToCommand", "collectApplications"]
+        },
+        {
           "path": "js/linux/kernel-service.js",
           "title": "kernel-service",
           "blurb": "the singleton linux-wasm kernel behind the Linux app (ticket #74, docs/linux.md §13.1).",

@@ -6,5 +6,5 @@ export const manifest = {
   description: "Reversi (Othello) board game.",
   keywords: ["reversi", "othello", "board game", "strategy", "game"],
   help: "js/apps/reversi/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

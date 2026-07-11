@@ -6,7 +6,7 @@ export const manifest = {
   description: "AI assistant that can open apps and answer questions.",
   keywords: ["ai", "assistant", "chat", "chatbot", "llm", "agent", "helper", "gpt", "claude"],
   help: "js/apps/butler/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 
   // The LLM model weights, as "files"-kind packages (one per picker entry —
   // see js/apps/butler/models.js + js/packages/registry.js). All optional:

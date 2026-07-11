@@ -516,6 +516,9 @@ export class Widget {
   }
   flexRow(): this {
     this.set("display", "flex");
+    // Explicit row so flexRow() reverses a prior flexCol() (e.g. Window's
+    // constructor default) instead of inheriting its `flex-direction: column`.
+    this.set("flex-direction", "row");
     return this.set("align-items", "center");
   }
   grow(n = 1): this {
@@ -2971,6 +2974,13 @@ export class TextArea extends Widget {
   getValue(): string {
     return this.field.value;
   }
+  /** Clear the field and collapse any auto-grow height back to one row. */
+  clear(): this {
+    this.field.value = "";
+    this.field.style.height = "auto";
+    this.field.style.overflowY = "hidden";
+    return this;
+  }
   onInput(fn: (value: string) => void): this {
     return this.on("input", () => fn(this.field.value));
   }
@@ -2983,6 +2993,49 @@ export class TextArea extends Widget {
    *  not the default both-axes handle. */
   resizable(mode: "both" | "horizontal" | "vertical" | "none"): this {
     return this.set("resize", mode);
+  }
+  disabled(on = true): this {
+    this.field.disabled = on;
+    return this;
+  }
+  bindDisabled(src: ReadSignal<boolean>): this {
+    return this.own(
+      effect(() => {
+        this.field.disabled = src.get();
+      }),
+    );
+  }
+  /** Read-only keeps focus styling (not the greyed disabled look) — a chat
+   *  input that should reject edits while a reply streams but stay "live". */
+  bindReadOnly(src: ReadSignal<boolean>): this {
+    return this.own(
+      effect(() => {
+        this.field.readOnly = src.get();
+      }),
+    );
+  }
+  /** Keydown as a DOM-free info object (key + shift + preventDefault) — for a
+   *  chat input's Enter-to-send / Shift+Enter-newline / Escape-cancel. */
+  onKeyDown(fn: (info: { key: string; shift: boolean; preventDefault: () => void }) => void): this {
+    return this.on("keydown", (e) => {
+      const ke = e as KeyboardEvent;
+      fn({ key: ke.key, shift: ke.shiftKey, preventDefault: () => ke.preventDefault() });
+    });
+  }
+  /** Grow the textarea with its content up to `maxRows` lines, then scroll —
+   *  the classic auto-growing single-line-to-multiline chat input. */
+  autoGrow(maxRows = 5): this {
+    const grow = () => {
+      const el = this.field;
+      el.style.height = "auto";
+      const line = parseFloat(getComputedStyle(el).lineHeight) || 18;
+      const maxPx = line * maxRows + 8;
+      const target = Math.min(el.scrollHeight, maxPx);
+      el.style.height = target + "px";
+      el.style.overflowY = el.scrollHeight > maxPx ? "auto" : "hidden";
+    };
+    this.on("input", grow);
+    return this;
   }
 }
 

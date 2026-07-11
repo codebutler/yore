@@ -55,6 +55,12 @@ export interface ToolkitWindowOpts {
   noMinimize?: boolean;
   /** Compact-titlebar utility window (settings panels etc.). */
   utility?: boolean;
+  /** Sticky z-band companion (Butler): stays above ordinary windows. */
+  alwaysOnTop?: boolean;
+  /** Omit the taskbar button (tray-resident companions like Butler). */
+  noTaskButton?: boolean;
+  /** Center the window on first mount. */
+  center?: boolean;
   width?: number;
   height?: number;
   minWidth?: number;

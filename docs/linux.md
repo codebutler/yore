@@ -8,6 +8,21 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-07-11 (**dlopen works in browsers — canonical dynSlot
+> thunks + SAB-safe decode re-vendored**, nix-wasm@3ce6d50). Two engine bugs the
+> Node smokes could never see killed every in-browser `dlopen`/`dlsym`
+> (gtk3-demo exit 132 on prod): browsers reject SAB-backed views in
+> `TextDecoder.decode()` while the loader parsed straight out of shared kernel
+> memory (nix-wasm#137), and `functionAddress` installed dlsym'd never-address-
+> taken exports RAW while fpcast'd callers call_indirect with the canonical
+> (i64×128)->i64 convention (nix-wasm#139 — runtime-generated canonical thunks,
+> the twin of FuncCastEmulation's build-time elem rewrite). Both verified on a
+> local BROWSER guest-boot rig (nix-wasm demo/web + headless Chromium): pre-fix
+> reproduces the exact prod crashes; post-fix gtk3-demo renders its full UI.
+> The synced files are byte-identical to the rig-validated tree. Host-JS only —
+> ENGINE_ABI unchanged, no image republish. CI follow-up: nix-wasm#138 (browser
+> boot+dlopen smoke).
+>
 > **Last updated:** 2026-07-10 (**vendored the ABI-10 engine's missing modules**).
 > The #448 engine sync shipped a `kernel-worker.js` that imports `./asyncify.js`
 > (the #129 fork seam) and `./softmmu-pass.js` (the #128 MMU instrumentation) —

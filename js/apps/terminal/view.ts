@@ -1,0 +1,141 @@
+// view.ts — the Terminal window chrome as toolkit widgets: the tab strip (an
+// `each()` row of tab widgets over the store's reactive tab list, each with a
+// glyph + live-title label + close affordance) and a "+" button, above ONE
+// `.hostEl()` panes host that terminal-window.ts (the DOM driver) fills with the
+// per-tab renderer screens. Zero app CSS — fluent widget styles + token colors
+// only. The heavy half (renderers, WASI sessions, keyboard, focus, gutter) lives
+// in the driver behind the host; this file only renders the store + dispatches
+// intents.
+
+import {
+  Window,
+  Box,
+  Label,
+  Icon,
+  GhostButton,
+  fg,
+  bgButton,
+  bgInput,
+  bgWindow,
+  each,
+  computed,
+  type WindowChrome,
+  type Widget,
+} from "../../../sdk/gui/toolkit.ts";
+import { tabGlyph, rendererLabel, providerById } from "./terminal-model.ts";
+import type { TerminalStore, TerminalTab } from "./store.ts";
+
+export interface MenuBounds {
+  left: number;
+  bottom: number;
+}
+
+export interface TerminalViewOpts {
+  onActivate(id: string): void;
+  onCloseTab(id: string): void;
+  /** "+" left-click — open the new-tab provider menu at these bounds. */
+  onNewTab(bounds: MenuBounds): void;
+  /** "+" right-click — open the persisted defaults menu at these bounds. */
+  onNewTabDefaults(bounds: MenuBounds): void;
+}
+
+export interface TerminalViewHandle {
+  root: Window;
+  /** Hand the panes host element to the DOM driver (terminal-window.ts). */
+  withHost(fn: (el: unknown) => void): void;
+}
+
+export function buildTerminalView(
+  chrome: WindowChrome,
+  store: TerminalStore,
+  opts: TerminalViewOpts,
+): TerminalViewHandle {
+  function renderTab(tab: TerminalTab): Widget {
+    const active = computed(() => store.activeId.get() === tab.id);
+    const label = new Label().bindText(tab.title).size(15).maxW("16ch").ellipsis();
+    const closeBtn = new GhostButton()
+      .w(16)
+      .h(16)
+      .padX(0)
+      .rounded(3)
+      .inlineFlex()
+      .justify("center")
+      .color("inherit")
+      .opacity(0.55)
+      .hover((s) => s.opacity(1).bg(fg(0.15)))
+      .attr("tabindex", "-1")
+      .attr("aria-label", "Close tab")
+      .child(new Icon("close").size(12))
+      // pointerdown (not click) so the tab isn't activated first.
+      .on("pointerdown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        opts.onCloseTab(tab.id);
+      });
+
+    const provider = providerById(tab.shell);
+    return new Box()
+      .flexRow()
+      .gap(6)
+      .padL(10)
+      .padR(8)
+      .padY(4)
+      .flexNone()
+      .borderRight(fg(0.15))
+      .color(fg(0.55))
+      .cursor("pointer")
+      .tooltip(`${provider?.label ?? tab.shell} · ${rendererLabel(tab.rendererKind)}`)
+      .child(new Icon(tabGlyph(tab.shell)).size(13).opacity(0.7))
+      .child(label)
+      .child(closeBtn)
+      .hover((s) => s.color(fg(0.85)).bg(fg(0.05)))
+      .selected(active, (s) => s.color(fg(1)).bg(bgInput()))
+      .onClick(() => opts.onActivate(tab.id));
+  }
+
+  // The tab strip: an each()-driven row of tab widgets that grows to fill, with
+  // the "+" button pinned at its right. items("stretch") so tabs fill the bar
+  // height and their right dividers run full-height.
+  const tabsHost = new Box().flexRow().grow().minW(0).clip();
+  each(store.tabs, renderTab, tabsHost);
+
+  const newBtn = new GhostButton()
+    .flexNone()
+    .w(30)
+    .inlineFlex()
+    .justify("center")
+    .borderLeft(fg(0.1))
+    .color(fg(0.6))
+    .cursor("pointer")
+    .hover((s) => s.color(fg(1)).bg(fg(0.08)))
+    .attr("aria-label", "New tab")
+    .child(new Icon("plus").size(15))
+    .onClick((e) => opts.onNewTab({ left: e.left, bottom: e.bottom }))
+    .onRightClick((e) => opts.onNewTabDefaults({ left: e.left, bottom: e.bottom }));
+
+  const tabbar = new Box()
+    .flexRow()
+    .items("stretch")
+    .flexNone()
+    .bg(bgButton())
+    .borderBottom(fg(0.15))
+    .child(tabsHost)
+    .child(newBtn);
+
+  // The panes host — the driver mounts each tab's renderer screen absolutely
+  // inside it. grow + minH(0) so the window resize flows into the terminal.
+  const panesHost = new Box().grow().relative().minH(0).bg(bgInput());
+
+  const root = new Window(chrome)
+    .flexCol()
+    .boxBorder()
+    .fill()
+    .bg(bgWindow())
+    .child(tabbar)
+    .child(panesHost);
+
+  return {
+    root,
+    withHost: (fn) => panesHost.hostEl(fn),
+  };
+}

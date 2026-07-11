@@ -768,6 +768,24 @@ export class Widget {
       });
     });
   }
+  /** Right-click handler with preventDefault, carrying the same bounds as
+   *  onClick — the seam for a widget whose context menu anchors to its own box
+   *  (Terminal's "+" defaults menu). */
+  onRightClick(fn: (e: ClickInfo) => void): this {
+    return this.on("contextmenu", (ev) => {
+      ev.preventDefault();
+      const me = ev as MouseEvent;
+      const r = this.el.getBoundingClientRect();
+      fn({
+        x: me.clientX,
+        y: me.clientY,
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+      });
+    });
+  }
   /** Tie an external disposer (an effect, a subscription) to this widget's
    *  lifecycle — run when the widget is disposed. */
   own(d: Dispose): this {

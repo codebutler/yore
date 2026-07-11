@@ -271,7 +271,9 @@ js/shell/
   job-control.js    foreground/background, ^Z/^C, jobs/fg/bg/wait
 
 js/apps/terminal/
-  manifest.js  index.js  template.html  style.css
+  manifest.js                       registry literal (the one .js)
+  index.ts  view.ts  store.ts  terminal-model.ts  terminal-window.ts
+                                    sdk/gui toolkit port (no template.html/style.css)
   renderer-ghostty.js   GhosttyTerminal impl over vendor/ghostty (Phase 2)
   renderer-xterm.js     xterm.js dev-harness renderer (Phase 1, §6)
 
@@ -1285,22 +1287,34 @@ programs* it spawns interactive- and stream-capable from v1, not just filters.
 
 ## 16. The terminal app
 
-Standard windowed app (`js/apps/terminal/`), factory pattern, shadow-DOM
-isolated, mounted via `mountWindow`. Per the app model:
+An **sdk/gui toolkit app** (`js/apps/terminal/`, all-TypeScript — ported off the
+classic template.html/style.css path), factory pattern, shadow-DOM isolated.
+The chrome (tab strip + "+" button) is toolkit widgets in `view.ts` over the
+reactive tab model in `store.ts`; the irreducibly-DOM/WebGL half (renderer
+screens, WASI sessions, keyboard focus, the OSC-133 gutter, the visual bell)
+lives behind ONE `.hostEl()` panes host in the `terminal-window.ts` driver — the
+same cam/machines seam. Pure metadata + the defaults parser are the bun-tested
+`terminal-model.ts`. Per the app model:
 
 - **Manifest** (`manifest.js`): `{ label: "Terminal", kind: "app", category:
-  "tool", icon: "px-terminal", keywords: ["shell","cli","bash","console"],
-  module: () => import("./index.js") }`. Registered in `app-registry.js`.
+  "system", icon: "px-terminal", keywords: ["shell","cli","bash","console"],
+  module: () => import("./index.ts") }`. Registered in `app-registry.js`.
   (`px-terminal` glyph already exists.)
 - **Caching:** *no* singleton/instanceKey — each launch opens a **new**
-  terminal window (new pty + new shell on the shared kernel), like Filer's
+  terminal window (its own tab set), via `mountToolkitWindow`, like Filer's
   new-folder-per-launch. Multiple terminals are independent sessions.
-- **`create()`** returns `{ show, hide, isVisible, onQuit }`:
-  - `show()` → `mountWindow({ app:"terminal", width:720, height:440,
-    styles:[sheet], setup })`; `setup(win, root)` builds the renderer, opens a
-    **`TerminalSession`** backend, and wires renderer↔session (§6).
-  - `onQuit()` → `session.kill()` + dispose the renderer. **Audio/timers/wasm
-    teardown belongs here, not `hide()`.**
+- **`create()`** (in the DOM-free `index.ts`) returns `{ show, hide, isVisible,
+  onQuit, openWith }`:
+  - `show()` → `mountToolkitWindow({ app:"terminal", width:720, height:440 },
+    buildTerminalView)`; the driver opens each tab's renderer over a
+    **`TerminalSession`** backend and wires renderer↔session (§6). The driver
+    adopts `vendor/xterm/xterm.css` into the shadow root itself (a toolkit
+    window adopts only the base sheets) — without it xterm's off-screen
+    `.xterm-char-measure-element` renders as visible garbage.
+  - `openWith({ shell })` → published intent (the Linux app opens a `linux` tab).
+  - `onQuit()` → per-window `driver.teardown()` (`session.kill()` + dispose the
+    renderer); the per-close SIGHUP runs on `TOPIC_BEFORE_CLOSE`. **Audio/timers/
+    wasm teardown belongs here, not `hide()`.**
 - **Renderer *and* backend are both swappable.** The app is backend-agnostic
   plumbing over a byte-duplex `TerminalSession { write, onData, resize, kill }`.
   The V1 backend opens a pty + starts the JS shell (`session` = the pty

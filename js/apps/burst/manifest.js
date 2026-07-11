@@ -15,5 +15,5 @@ export const manifest = {
       defaultRecord: { type: "burst", creator: "burst", body: "" },
     },
   ],
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

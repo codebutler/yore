@@ -1,0 +1,611 @@
+// index.ts — Butler's DOM-free orchestrator (toolkit). Owns the app lifecycle
+// (a tray-resident singleton companion window), the persisted-for-context
+// conversation, the LLM turn orchestration (plain streamText + the grammar/
+// native tool loops, all off the main thread via the existing worker in
+// llm.js), the model + TTS-engine selection, the tray icon + context menu +
+// settings window, and the Microsoft Agent character verbs (play/speak/think/
+// moveTo/gestureAt/stop/animations) — exported from create() so scripting and
+// Butler's own tell_app can drive the character.
+//
+// The toolkit split: view.ts builds the chrome (state label, input, statusbar)
+// as widgets; butler-window.ts (the `any`-typed DOM driver) owns the irreducibly
+// imperative half — the robot sprite, the mouth-waveform canvas, and the
+// playback-synced reply reveal; store.ts holds the reactive UI state. agent.js,
+// llm.js, tool-loop.js, tool-protocol.js, tools.js, models.js, storage.js, and
+// worker.js are shared DOM-free service modules, imported unchanged. No
+// module-level mutable state — create() builds a fresh instance per launch.
+
+import { toolkitApp, mountToolkitWindow } from "../../gui-app.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { openMenu } from "../../menu.js";
+import * as tray from "../../taskbar/tray.js";
+import {
+  toggleAppVisibility,
+  quitApp,
+  appsByKind,
+  listRunningProcesses,
+} from "../../app-registry.js";
+import {
+  MODELS,
+  DEFAULT_MODEL_ID,
+  TOOL_CONTEXT_WINDOW,
+  modelById,
+  modelSupportsNativeTools,
+} from "./models.js";
+import { streamText, z } from "../../../vendor/web-llm/web-llm.mjs";
+import { TOOLS } from "./tools.js";
+import { runGrammarToolTurn, runNativeToolTurn } from "./tool-loop.js";
+import * as llm from "./llm.js";
+import { STANDARD_ANIMATIONS } from "./agent.js";
+import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.js";
+import { now } from "../../time.js";
+import { createButlerStore } from "./store.ts";
+import { formatSize } from "./butler-model.ts";
+import { buildButlerView, buildButlerSettingsView } from "./view.ts";
+import { createButlerDriver, type ButlerDriver } from "./butler-window.ts";
+import type { ButlerViewHandle, ButlerSettingsHandle } from "./view.ts";
+
+const g: any = globalThis;
+const TRAY_ID = "butler";
+
+export function create() {
+  const store = createButlerStore();
+  let driver: ButlerDriver | null = null;
+  let viewHandle: (ButlerViewHandle & { dispose?: () => void }) | null = null;
+  let abort: AbortController | null = null;
+
+  let settingsWin: any = null;
+  let settingsHandle: ButlerSettingsHandle | null = null;
+  let settingsPromise: Promise<void> | null = null;
+
+  const app = toolkitApp(
+    {
+      app: "butler",
+      title: "B.U.T.L.E.R.",
+      label: "B.U.T.L.E.R.",
+      singleton: true,
+      utility: true,
+      alwaysOnTop: true,
+      noTaskButton: true,
+      noMinimize: true,
+      noMaximize: true,
+      center: true,
+      minimized: true,
+      hideOnClose: true,
+      width: 360,
+      height: 120,
+      minWidth: 360,
+      minHeight: 120,
+    },
+    (chrome) => {
+      const handle = buildButlerView(chrome, {
+        store,
+        onSend: (t) => void onSendClicked(t),
+        onEscape: () => onEscClicked(),
+        makeDriver: (charEl, replyEl) => {
+          driver = createButlerDriver(charEl, replyEl, {
+            store,
+            onSettingsMenu: (x, y) => openSettingsMenu(x, y),
+            onCharacterClick: () => onCharacterClick(),
+          });
+        },
+      });
+      viewHandle = handle;
+      return handle;
+    },
+    {
+      onShow: () => void onShow(),
+      onHide: () => driver?.stopSpeaking(),
+      onQuit: (h) => onQuitWindow(h),
+    },
+  );
+
+  // ── lifecycle ──────────────────────────────────────────────────────────
+  async function onShow(): Promise<void> {
+    ensureTrayIcon();
+    if (!store.chat) {
+      const prefs = store.loadPrefs();
+      store.newChat({ model: prefs.model, voice: prefs.voice, tools: prefs.tools });
+      if (prefs.engine) driver?.setEngine(prefs.engine);
+    }
+    store.loaded.set(llm.isLoaded());
+    // Auto-wake on launch (and on first show after a quit-induced unload).
+    if (store.chat && !llm.isLoaded() && !store.loading.get()) {
+      loadActiveModel().catch((e) => console.error("[butler] auto-wake failed", e));
+    }
+  }
+
+  function onQuitWindow(h: ButlerViewHandle & { dispose?: () => void }): void {
+    stopSpeaking();
+    driver?.teardown();
+    h.dispose?.();
+    store.dispose();
+    tray.remove(TRAY_ID);
+    void llm.unload();
+    driver = null;
+    viewHandle = null;
+  }
+
+  function ensureTrayIcon(): void {
+    tray.add({
+      id: TRAY_ID,
+      label: "B.U.T.L.E.R.",
+      icon: "px-robot",
+      onClick: () => toggleAppVisibility("butler"),
+      onContextMenu: (e: any) => {
+        e.preventDefault();
+        openSettingsMenu(e.clientX, e.clientY);
+      },
+    });
+  }
+
+  // ── character / input actions ────────────────────────────────────────────
+  function onCharacterClick(): void {
+    if (store.loading.get()) return;
+    // Prime audio inside the click gesture — the greeting speaks much later.
+    driver?.unlockVoice();
+    if (!llm.isLoaded()) {
+      void loadActiveModel();
+      return;
+    }
+    void greet({ poked: true });
+  }
+
+  // Esc — cancel speech first, then in-flight generation.
+  function onEscClicked(): void {
+    if (store.speaking.get()) {
+      stopSpeaking();
+      return;
+    }
+    if (store.generating.get()) abort?.abort();
+  }
+
+  function stopSpeaking(): void {
+    driver?.stopSpeaking();
+  }
+
+  // ── settings menu ──────────────────────────────────────────────────────
+  function openSettingsMenu(x: number, y: number): void {
+    openMenu({
+      x,
+      y,
+      items: [
+        { label: "Voice", indicator: "check", current: store.voiceOn(), action: toggleVoice },
+        { separator: true },
+        { label: "Reset", action: resetChat },
+        { label: "Settings…", action: () => void openSettings() },
+        { separator: true },
+        { label: "Quit", action: () => quitApp("butler") },
+      ],
+    });
+  }
+
+  function toggleVoice(): void {
+    if (!store.chat) return;
+    store.setVoice(!store.voiceOn());
+    store.savePrefs({ ...store.loadPrefs(), voice: store.voiceOn() });
+    if (!store.voiceOn()) stopSpeaking();
+  }
+
+  function resetChat(): void {
+    if (!store.chat) return;
+    abort?.abort();
+    stopSpeaking();
+    const model = store.model();
+    const voice = store.voiceOn();
+    const tools = store.toolsOn();
+    store.newChat({ model, voice: voice ? undefined : false, tools });
+    driver?.clearReply();
+    viewHandle?.clearInput();
+    if (llm.isLoaded() && !store.generating.get()) {
+      greet({ poked: false }).catch((e) => console.error("[butler] reset greet failed", e));
+    }
+  }
+
+  // ── settings window ──────────────────────────────────────────────────────
+  function modelSelectOptions() {
+    return MODELS.map((m: any) => ({
+      value: m.id,
+      label:
+        m.vramMb && m.vramMb >= 4000
+          ? `${m.label} — ${formatSize(m.sizeMb)} · needs ~${(m.vramMb / 1024).toFixed(1)} GB GPU`
+          : `${m.label} — ${formatSize(m.sizeMb)}`,
+    }));
+  }
+  function engineSelectOptions() {
+    return groupedEngines().flatMap(({ group, engines }: any) => [
+      { header: group },
+      ...engines.map((e: any) => ({
+        value: e.id,
+        label: e.short,
+        trailingIcon: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
+      })),
+    ]);
+  }
+
+  async function ensureSettings(): Promise<void> {
+    if (settingsHandle) return;
+    if (settingsPromise) return settingsPromise;
+    settingsPromise = (async () => {
+      const { win, value } = await mountToolkitWindow(
+        {
+          app: "butler",
+          title: "B.U.T.L.E.R. Settings",
+          label: "B.U.T.L.E.R. Settings",
+          minimized: true,
+          utility: true,
+          noMinimize: true,
+          noMaximize: true,
+          noTaskButton: true,
+          noResize: true,
+          width: 320,
+          onClose: () => hideWindowGroup(settingsWin),
+        },
+        (chrome) =>
+          buildButlerSettingsView(chrome, {
+            modelOptions: modelSelectOptions(),
+            engineOptions: engineSelectOptions(),
+            onModel: applyModel,
+            onTools: applyTools,
+            onEngine: applyEngine,
+            onVoice: applyVoiceOn,
+            onClose: () => hideWindowGroup(settingsWin),
+          }),
+      );
+      settingsWin = win;
+      settingsHandle = value as ButlerSettingsHandle;
+    })();
+    return settingsPromise;
+  }
+
+  async function openSettings(): Promise<void> {
+    if (!store.chat) return;
+    await ensureSettings();
+    settingsHandle?.refresh({
+      model: store.model(),
+      tools: store.toolsOn(),
+      engine: driver?.currentEngineId() ?? DEFAULT_ENGINE,
+      voice: store.voiceOn(),
+    });
+    showWindowGroup(settingsWin);
+  }
+
+  function persistPrefs(): void {
+    store.savePrefs({
+      model: store.model(),
+      voice: store.chat?.voice,
+      tools: store.toolsOn(),
+      engine: driver?.currentEngineId(),
+    });
+  }
+
+  // Changing model/tools makes mid-conversation continuity meaningless (the
+  // history was produced under a different setup), so swap in a fresh chat.
+  function resetChatTo(model: string): void {
+    abort?.abort();
+    stopSpeaking();
+    const tools = store.toolsOn();
+    const voice = store.voiceOn();
+    store.newChat({ model, tools, voice: voice ? undefined : false });
+    driver?.clearReply();
+  }
+
+  function applyModel(newModel: string): void {
+    if (newModel === store.model()) return;
+    resetChatTo(newModel);
+    persistPrefs();
+    if (llm.isLoaded()) void llm.unload();
+    loadActiveModel().catch((e) => console.error("[butler] reload after model change failed", e));
+  }
+
+  function applyTools(newTools: boolean): void {
+    if (newTools === store.toolsOn()) return;
+    resetChatTo(store.model());
+    persistPrefs();
+    // Context window is chosen at load time from the tools flag, so toggling
+    // must reload the engine (bigger KV cache).
+    if (llm.isLoaded()) {
+      void llm.unload();
+      loadActiveModel().catch((e) => console.error("[butler] reload after tools change failed", e));
+    }
+  }
+
+  function applyEngine(id: string): void {
+    driver?.setEngine(id); // loads lazily on the next utterance
+    persistPrefs();
+  }
+
+  function applyVoiceOn(on: boolean): void {
+    store.setVoice(on);
+    if (!on) stopSpeaking();
+    persistPrefs();
+  }
+
+  // ── model loading ──────────────────────────────────────────────────────
+  async function loadActiveModel(): Promise<void> {
+    if (!store.chat) return;
+    let entry = modelById(store.model());
+    if (!entry) {
+      store.chat.model = DEFAULT_MODEL_ID;
+      entry = modelById(DEFAULT_MODEL_ID);
+    }
+    if (!entry) {
+      driver?.setLoadingMessage(`Unknown model: ${store.model()}`);
+      return;
+    }
+    store.loading.set(true);
+    store.loadProgress.set(null);
+    console.log("[butler] waking up:", entry.id);
+    // The model's weights are a "files"-kind package: first use runs the Setup
+    // wizard; once installed this resolves instantly (100% cache hits).
+    if (entry.pkgId) {
+      try {
+        const { ensurePackage } = await import("../../packages/install.js");
+        await ensurePackage(entry.pkgId);
+      } catch (e: any) {
+        const cancelled = e?.name === "CancelError";
+        console.warn("[butler] model install did not complete:", e);
+        store.loading.set(false);
+        store.loadProgress.set(null);
+        driver?.setLoadingMessage(
+          cancelled ? "Model install cancelled." : `Couldn't install model: ${e?.message ?? e}`,
+        );
+        return;
+      }
+    }
+    try {
+      await llm.loadModel(
+        entry.id,
+        (data: any) => {
+          if (typeof data?.progress === "number") {
+            store.loadProgress.set(Math.round(data.progress * 100));
+          }
+        },
+        { contextWindowSize: store.toolsOn() ? TOOL_CONTEXT_WINDOW : undefined },
+      );
+    } catch (e: any) {
+      const msg = `Couldn't wake up: ${e?.message ?? e}. WebGPU required.`;
+      console.error("[butler] load failed —", msg, e);
+      store.loading.set(false);
+      store.loadProgress.set(null);
+      store.loaded.set(false);
+      driver?.setLoadingMessage(msg);
+      return;
+    }
+    store.loading.set(false);
+    store.loadProgress.set(null);
+    store.loaded.set(true);
+    viewHandle?.focusInput();
+    await greet({ poked: false });
+  }
+
+  // First wake-up uses *hello*; clicking pokes ("*poke*"). Both push a user
+  // turn and stream a reaction so later turns can reference them.
+  async function greet({ poked }: { poked: boolean }): Promise<void> {
+    if (!store.chat || !llm.isLoaded() || store.generating.get()) return;
+    store.pushUser(poked ? "*poke*" : "*hello*");
+    driver?.clearReply();
+    await streamReply();
+  }
+
+  // ── send / stream ──────────────────────────────────────────────────────
+  async function onSendClicked(text: string): Promise<void> {
+    if (store.generating.get()) {
+      abort?.abort();
+      return;
+    }
+    const trimmed = text.trim();
+    if (!trimmed || !store.chat) return;
+    store.pushUser(trimmed);
+    driver?.clearReply();
+    try {
+      await streamReply();
+    } finally {
+      viewHandle?.clearInput();
+    }
+  }
+
+  // Provider options for the current model. enable_thinking is Qwen3-specific.
+  function butlerProviderOptions(): any {
+    const id = store.model();
+    if (id.startsWith("Qwen3")) {
+      return { "web-llm": { extra_body: { enable_thinking: false } } };
+    }
+    return undefined;
+  }
+
+  // Plain-JSON tool specs for the prompt + grammar, derived from TOOLS. Any
+  // string `app` param is constrained to the real windowed-app ids (an enum).
+  function toolSpecs(): any[] {
+    const appIds = appsByKind("app").map((a: any) => a.id);
+    return Object.entries(TOOLS).map(([name, t]: [string, any]) => {
+      const parameters = (z as any).toJSONSchema(t.inputSchema);
+      delete parameters.$schema;
+      const appProp = parameters?.properties?.app;
+      if (appProp && appProp.type === "string" && appIds.length) appProp.enum = appIds;
+      return { name, description: t.description ?? "", parameters };
+    });
+  }
+
+  // Compact "appId: verb(args), …" catalog inlined into the decision prompt.
+  async function appVerbCatalog(): Promise<string> {
+    try {
+      const { APPS } = await import("../../app-registry.js");
+      const { listDictionaries } = await import("../../scripting/dictionary.js");
+      return listDictionaries(APPS)
+        .filter((d: any) => Object.keys(d.verbs).length)
+        .map((d: any) => {
+          const verbs = Object.entries(d.verbs).map(([n, decl]: [string, any]) => {
+            const args = Object.keys(decl.args || {});
+            return args.length ? `${n}(${args.join(",")})` : n;
+          });
+          return `${d.appId}: ${verbs.join(", ")}`;
+        })
+        .join("\n");
+    } catch (e) {
+      console.warn("[butler] verb catalog failed", e);
+      return "";
+    }
+  }
+
+  // Execute one parsed tool call, zod-validating args first. Never throws.
+  async function execToolCall(call: { name: string; arguments: object }): Promise<any> {
+    const t = (TOOLS as any)[call.name];
+    if (!t) return { name: call.name, result: `Error: unknown tool "${call.name}".` };
+    try {
+      const args = t.inputSchema?.parse
+        ? t.inputSchema.parse(call.arguments ?? {})
+        : call.arguments;
+      const out = await t.execute(args);
+      return { name: call.name, result: String(out ?? "OK") };
+    } catch (e: any) {
+      return { name: call.name, result: `Error: ${e?.message ?? e}` };
+    }
+  }
+
+  async function runToolTurn(persona: string, history: any[], signal: any): Promise<any> {
+    const engine = llm.getRawEngine();
+    if (!engine) throw new Error("model not loaded");
+    const extra = store.model().startsWith("Qwen3")
+      ? { extra_body: { enable_thinking: false } }
+      : {};
+    const deps: any = {
+      engine,
+      execToolCall,
+      specs: toolSpecs(),
+      extra,
+      log: (...a: any[]) => console.log("[butler]", ...a),
+    };
+    if (modelSupportsNativeTools(store.model())) {
+      return runNativeToolTurn(persona, history, deps, signal);
+    }
+    deps.appVerbs = await appVerbCatalog();
+    deps.runningApps = listRunningProcesses()
+      .filter((p: any) => p.id !== "butler" && p.windowCount > 0)
+      .map((p: any) => p.id)
+      .join(", ");
+    return runGrammarToolTurn(persona, history, deps, signal);
+  }
+
+  // Run a chat turn. Plain chat goes through streamText; tool-enabled turns go
+  // through runToolTurn (the strategy dispatcher). Either way collect the final
+  // visible text and speak it.
+  async function streamReply(): Promise<void> {
+    if (!store.chat) return;
+    store.setGenerating(true);
+    abort = new AbortController();
+    stopSpeaking();
+
+    let acc = "";
+    let lastError: any = null;
+    let onRejection: ((e: any) => void) | null = null;
+    const engineFailed = new Promise<never>((_, reject) => {
+      onRejection = (ev: any) => reject(ev?.reason ?? new Error("inference engine error"));
+      g.addEventListener?.("unhandledrejection", onRejection);
+    });
+    try {
+      const messagesForModel = store.messagesForModel();
+      const systemForModel = buildSystemContent();
+      console.log("[butler] → system:", systemForModel);
+      console.log("[butler] → messages:", messagesForModel);
+      const toolsEnabled = store.toolsOn();
+      const generate = async (): Promise<{ text: string; toolResult: string | null }> => {
+        if (toolsEnabled) {
+          const turn = await runToolTurn(systemForModel, messagesForModel, abort!.signal);
+          return { text: turn.text, toolResult: turn.lastToolResult ?? null };
+        }
+        const result = (streamText as any)({
+          model: llm.getModel(),
+          system: systemForModel,
+          messages: messagesForModel,
+          abortSignal: abort!.signal,
+          providerOptions: butlerProviderOptions(),
+        });
+        let out = "";
+        for await (const delta of result.textStream) out += delta;
+        return { text: out, toolResult: null };
+      };
+      const res = await Promise.race([generate(), engineFailed]);
+      console.log("[butler] ← raw:", res.text);
+      acc = res.text.replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
+      // Fallback confirmation when the reply phase came back empty but a tool ran.
+      if (!acc && res.toolResult) {
+        acc = /^\s*[[{]/.test(res.toolResult) ? "Done." : res.toolResult.trim();
+      }
+    } catch (e: any) {
+      console.error("[butler] stream failed", e);
+      lastError = e;
+    } finally {
+      if (onRejection) g.removeEventListener?.("unhandledrejection", onRejection);
+    }
+
+    store.setGenerating(false);
+    abort = null;
+    if (lastError) {
+      driver?.setError(`[error: ${lastError?.message ?? lastError}]`);
+      return;
+    }
+    if (acc.trim() && store.chat) {
+      store.pushAssistant(acc);
+      await driver?.revealAndSpeak(acc);
+    }
+  }
+
+  // Single hard-coded system prompt (not user-editable). The year is pinned to
+  // 2003 via time.js so the model can't drift out of the 2000s-era PC framing.
+  function buildSystemContent(): string {
+    const date = now().toLocaleDateString(undefined, {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
+    return `You are B.U.T.L.E.R. (Basic User Tool for Lookup, Explanation & Reference), a friendly chatbot inside pc, a retro simulation of an early-2000s personal computer. Today is ${date}. Reply briefly, in one or two short sentences.`;
+  }
+
+  // ── Microsoft Agent scripting surface ──────────────────────────────────
+  async function play({ animation }: { animation?: string } = {}): Promise<any> {
+    await app.show();
+    return driver?.play(animation);
+  }
+  async function speak({ text }: { text?: string } = {}): Promise<any> {
+    await app.show();
+    return driver?.speak(text);
+  }
+  async function think({ text }: { text?: string } = {}): Promise<any> {
+    await app.show();
+    return driver?.think(text);
+  }
+  async function moveTo({
+    x,
+    y,
+    speed,
+  }: { x?: number; y?: number; speed?: number } = {}): Promise<any> {
+    await app.show();
+    return driver?.moveTo(x, y, speed);
+  }
+  async function gestureAt({ x, y }: { x?: number; y?: number } = {}): Promise<any> {
+    await app.show();
+    return driver?.gestureAt(x, y);
+  }
+  function stopAgent(): void {
+    driver?.stopAgent();
+  }
+  function animations(): string[] {
+    return STANDARD_ANIMATIONS;
+  }
+
+  return {
+    show: app.show,
+    hide: app.hide,
+    isVisible: app.isVisible,
+    onQuit: app.onQuit,
+    play,
+    speak,
+    think,
+    moveTo,
+    gestureAt,
+    stop: stopAgent,
+    animations,
+  };
+}

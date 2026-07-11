@@ -1,0 +1,1003 @@
+// chopper-window.ts — the DOM-owning driver for Chopper (Armor Alley homage).
+// The toolkit view (view.ts) builds the Window frame + one full-bleed
+// `.hostEl()` host; this file owns the ENTIRE game surface — the toolbar HUD
+// (New Game / Pause / Mute / FUNDS / alert bar), the radar canvas, the main
+// battlefield canvas, the order panel, the pause menu, the Net Battle lobby, the
+// end-of-game / countdown overlay, and the HP/FUEL/AMMO/BASE statusbar — because
+// every piece is live game HUD, not generic window chrome. Same seam as
+// cam-window.ts / machines' screen-host: a typed `.ts` driver reached from
+// index.ts, kept off the no-DOM gate by never spelling a DOM lib type (every DOM
+// value is `any` off globalThis or the already-`any` host).
+//
+// The simulation (game.js), AI (ai.js), rendering (render.js), input (input.js),
+// alerts (alerts.js), sound (sound.js), lobby (lobby.js), and P2P transport
+// (net.js) live unchanged; this driver only wires them to the DOM + rAF loop.
+// The logic below mirrors the classic index.js wireUp + loop verbatim.
+
+import { getProc } from "../../app-registry.js";
+import { hideWindowGroup } from "../../window-actions.js";
+import { createGame, WORLD_H, WORLD_W } from "./game.js";
+import { createAI } from "./ai.js";
+import { renderFrame, readTheme, renderRadar } from "./render.js";
+import { attachInput } from "./input.js";
+import { createAlerts } from "./alerts.js";
+import * as sound from "./sound.js";
+import { openLobby } from "./lobby.js";
+import {
+  hostMatch,
+  joinMatch,
+  leaveLobby,
+  leaveMatch,
+  sendState,
+  sendInput,
+  onState,
+  onInput,
+  onPeerJoined,
+  onPeerLeft,
+} from "./net.js";
+
+const g: any = globalThis;
+const STATE_HZ = 20;
+
+// The classic style.css, verbatim (bare selectors — the shadow root is the
+// scope). Adopted into the host's root once per root.
+const STAGE_CSS = `
+.chopper-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 640px;
+  min-height: 400px;
+}
+.chopper-toolbar { gap: 6px; }
+.chopper-funds {
+  font-family: 'Bitcount Single Ink', 'VT323', monospace;
+  font-size: 13px;
+  color: rgb(var(--c-fg) / 0.85);
+  letter-spacing: 0.06em;
+}
+.chopper-alert-bar {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: 'VT323', monospace;
+  font-size: 13px;
+  color: rgb(var(--c-accent) / 0.95);
+  text-shadow: 0 0 4px rgb(var(--c-accent) / 0.4);
+}
+.chopper-radar {
+  height: 28px;
+  background: rgb(var(--c-fg) / 0.06);
+  border-bottom: 1px solid rgb(var(--c-fg) / 0.18);
+}
+.chopper-radar-canvas {
+  display: block;
+  width: 100%;
+  height: 28px;
+}
+.chopper-stage {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  background:
+    linear-gradient(
+      to bottom,
+      rgb(var(--c-accent) / 0.08) 0%,
+      rgb(var(--c-fg) / 0.04) 70%,
+      rgb(var(--c-fg) / 0.18) 100%
+    );
+}
+.chopper-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.chopper-statusbar { gap: 12px; }
+.chopper-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'VT323', monospace;
+  font-size: 12px;
+  color: rgb(var(--c-fg) / 0.7);
+  letter-spacing: 0.1em;
+}
+.chopper-stat-label { font-size: 10px; letter-spacing: 0.18em; }
+.chopper-stat-val {
+  font-family: 'Bitcount Single Ink', 'VT323', monospace;
+  font-size: 13px;
+  color: rgb(var(--c-fg) / 0.95);
+}
+.chopper-bar {
+  display: inline-block;
+  width: 80px;
+  height: 8px;
+  background: rgb(var(--c-fg) / 0.12);
+  border: 1px solid rgb(var(--c-fg) / 0.3);
+  position: relative;
+}
+.chopper-bar-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: rgb(var(--c-fg) / 0.85);
+  transition: width 120ms linear;
+}
+.chopper-overlay {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  background: rgb(var(--c-bg) / 0.65);
+  backdrop-filter: blur(2px);
+  font-family: 'VT323', monospace;
+  color: rgb(var(--c-fg) / 0.95);
+  cursor: var(--cursor-pointer);
+  z-index: 5;
+}
+.chopper-overlay.is-visible { display: flex; }
+.chopper-overlay-title { font-size: 56px; letter-spacing: 0.06em; }
+.chopper-overlay-sub { font-size: 18px; color: rgb(var(--c-fg) / 0.7); }
+.chopper-overlay.is-countdown { cursor: var(--cursor-default); pointer-events: none; }
+.chopper-overlay-count { font-size: 120px; letter-spacing: 0.04em; line-height: 1; }
+.chopper-overlay-actions { display: flex; gap: 12px; margin-top: 8px; }
+.chopper-overlay-btn {
+  appearance: none;
+  background: rgb(var(--c-bg) / 0.7);
+  color: rgb(var(--c-fg) / 0.95);
+  border: 1px solid rgb(var(--c-fg) / 0.4);
+  padding: 6px 18px;
+  font-family: 'VT323', monospace;
+  font-size: 22px;
+  letter-spacing: 0.1em;
+  cursor: var(--cursor-pointer);
+}
+.chopper-overlay-btn:hover { background: rgb(var(--c-fg) / 0.15); }
+.chopper-overlay-btn[data-voted="true"] {
+  border-color: rgb(var(--c-fg) / 0.85);
+  color: rgb(var(--c-fg) / 0.6);
+}
+.chopper-overlay-vote {
+  font-size: 16px;
+  color: rgb(var(--c-fg) / 0.7);
+  margin-top: 4px;
+  min-height: 1.2em;
+}
+.chopper-order-panel {
+  position: absolute;
+  top: 12px; right: 12px;
+  width: 220px;
+  padding: 8px 10px;
+  background: rgb(var(--c-bg) / 0.88);
+  border: 1px solid rgb(var(--c-fg) / 0.3);
+  font-family: 'VT323', monospace;
+  color: rgb(var(--c-fg) / 0.95);
+  z-index: 4;
+}
+.chopper-order-title {
+  font-size: 14px;
+  letter-spacing: 0.18em;
+  text-align: center;
+  border-bottom: 1px solid rgb(var(--c-fg) / 0.18);
+  padding-bottom: 4px;
+  margin-bottom: 6px;
+}
+.chopper-order-list { display: flex; flex-direction: column; gap: 2px; }
+.chopper-order-row {
+  display: grid;
+  grid-template-columns: 22px 1fr 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: transparent;
+  border: 1px solid rgb(var(--c-fg) / 0.2);
+  color: inherit;
+  font-family: inherit;
+  font-size: 13px;
+  cursor: var(--cursor-pointer);
+  text-align: left;
+}
+.chopper-order-row:hover:not([disabled]) { background: rgb(var(--c-accent) / 0.16); }
+.chopper-order-row[disabled] { opacity: 0.4; cursor: var(--cursor-default); }
+.chopper-order-row .hk  { color: rgb(var(--c-accent) / 0.9); }
+.chopper-order-row .cost { text-align: right; color: rgb(var(--c-fg) / 0.7); }
+.chopper-order-hint {
+  margin-top: 6px;
+  font-size: 11px;
+  text-align: center;
+  color: rgb(var(--c-fg) / 0.45);
+}
+.chopper-pause-menu {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgb(var(--c-bg) / 0.7);
+  z-index: 6;
+  font-family: 'VT323', monospace;
+}
+.chopper-pause-menu.is-visible { display: flex; }
+.chopper-menu-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 20px;
+  background: rgb(var(--c-bg) / 0.95);
+  border: 1px solid rgb(var(--c-fg) / 0.3);
+  min-width: 260px;
+}
+.chopper-menu-title {
+  font-size: 22px;
+  letter-spacing: 0.06em;
+  text-align: center;
+  margin-bottom: 6px;
+  color: rgb(var(--c-accent) / 0.95);
+}
+.chopper-menu-btn {
+  font-family: inherit;
+  font-size: 14px;
+  padding: 6px 10px;
+  background: transparent;
+  border: 1px solid rgb(var(--c-fg) / 0.25);
+  color: rgb(var(--c-fg) / 0.95);
+  cursor: var(--cursor-pointer);
+  text-align: left;
+}
+.chopper-menu-btn:hover { background: rgb(var(--c-accent) / 0.15); }
+.chopper-lobby {
+  position: absolute;
+  inset: 0;
+  display: none;
+  background: rgb(var(--c-bg) / 0.85);
+  align-items: center;
+  justify-content: center;
+  z-index: 7;
+  font-family: 'VT323', monospace;
+}
+.chopper-lobby.is-visible { display: flex; }
+.chopper-lobby-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+  background: rgb(var(--c-bg) / 0.95);
+  border: 1px solid rgb(var(--c-fg) / 0.3);
+  min-width: 420px;
+}
+.chopper-lobby-title {
+  font-size: 22px;
+  letter-spacing: 0.06em;
+  text-align: center;
+  color: rgb(var(--c-accent) / 0.95);
+}
+.chopper-lobby-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.chopper-lobby-col-title {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: rgb(var(--c-fg) / 0.6);
+  margin-bottom: 4px;
+}
+.chopper-lobby-peers,
+.chopper-lobby-matches {
+  list-style: none;
+  margin: 0; padding: 0;
+  height: 120px;
+  overflow-y: auto;
+  border: 1px solid rgb(var(--c-fg) / 0.15);
+}
+.chopper-lobby-peers li,
+.chopper-lobby-matches li {
+  padding: 4px 6px;
+  font-size: 13px;
+  border-bottom: 1px solid rgb(var(--c-fg) / 0.08);
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+.chopper-lobby-matches li button {
+  background: transparent;
+  border: 1px solid rgb(var(--c-accent) / 0.5);
+  color: rgb(var(--c-accent) / 0.95);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 2px 6px;
+  cursor: var(--cursor-pointer);
+}
+.chopper-lobby-actions { display: flex; gap: 6px; justify-content: center; }
+.chopper-lobby-status {
+  font-size: 12px;
+  text-align: center;
+  color: rgb(var(--c-fg) / 0.6);
+}
+`;
+
+const styledRoots = new WeakSet<any>();
+function ensureStyles(rootNode: any): void {
+  if (!rootNode || styledRoots.has(rootNode)) return;
+  styledRoots.add(rootNode);
+  const sheet = new g.CSSStyleSheet();
+  sheet.replaceSync(STAGE_CSS);
+  rootNode.adoptedStyleSheets = [...(rootNode.adoptedStyleSheets || []), sheet];
+}
+
+// ── DOM builders ────────────────────────────────────────────────────
+function mk(tag: string, className?: string, text?: string): any {
+  const el = g.document.createElement(tag);
+  if (className) el.className = className;
+  if (text != null) el.textContent = text;
+  return el;
+}
+
+const ORDER_ROWS: Array<[string, string, string, string]> = [
+  // [data-unit, hotkey, label, cost]
+  ["infantry", "1", "Infantry", "5"],
+  ["engineer", "2", "Engineer", "5"],
+  ["missile-van", "3", "Van (radar)", "8"],
+  ["tank", "4", "Tank", "4"],
+  ["missile-launcher", "5", "Missile Launcher", "3"],
+  ["smart-missile", "6", "Smart Missile", "8"],
+];
+
+export interface ChopperDriver {
+  stop(): void;
+}
+
+export function createChopperDriver(hostEl: unknown): ChopperDriver {
+  const proc = getProc("chopper");
+  const body: any = hostEl;
+  const rootNode = body.getRootNode?.();
+  ensureStyles(rootNode);
+  body.className = "chopper-body";
+  // The cb-window element: input.js needs win.setKeyHandler, render.js's
+  // readTheme reads --c-fg/--c-accent off it. It's the shadow host's
+  // enclosing window.
+  const win: any = rootNode?.host?.closest?.("cb-window") ?? null;
+
+  // ── Build the classic template DOM ────────────────────────────────
+  const toolbar = mk("cb-toolbar", "chopper-toolbar");
+  const newBtn = mk("button", "cb-toolbar-btn");
+  newBtn.setAttribute("data-act", "new-game");
+  newBtn.append("New Game ", mk("span", "px-icon px-chevron-down"));
+  const pauseBtn = mk("button", "cb-toolbar-btn", "Pause");
+  pauseBtn.setAttribute("data-act", "pause");
+  pauseBtn.hidden = true;
+  const muteBtn = mk("button", "cb-toolbar-btn chopper-mute");
+  muteBtn.setAttribute("data-act", "mute");
+  muteBtn.setAttribute("data-tooltip", "Mute (M)");
+  const spacer1 = mk("span", "spacer");
+  const fundsWrap = mk("span", "chopper-funds");
+  const fundsEl = mk("span", "chopper-funds-val", "0");
+  fundsWrap.append("FUNDS ", fundsEl);
+  const alertBarEl = mk("span", "chopper-alert-bar");
+  toolbar.append(newBtn, pauseBtn, muteBtn, spacer1, fundsWrap, alertBarEl);
+
+  const radarWrap = mk("div", "chopper-radar");
+  const radarCanvas = mk("canvas", "chopper-radar-canvas");
+  radarCanvas.width = 640;
+  radarCanvas.height = 28;
+  radarWrap.append(radarCanvas);
+
+  const stage = mk("div", "chopper-stage");
+  const canvas = mk("canvas", "chopper-canvas");
+  canvas.width = 640;
+  canvas.height = 360;
+
+  const orderPanelEl = mk("div", "chopper-order-panel");
+  orderPanelEl.hidden = true;
+  orderPanelEl.append(mk("div", "chopper-order-title", "ORDER UNITS"));
+  const orderList = mk("div", "chopper-order-list");
+  for (const [unit, hk, lbl, cost] of ORDER_ROWS) {
+    const row = mk("button", "chopper-order-row");
+    row.setAttribute("data-unit", unit);
+    row.append(mk("span", "hk", hk), mk("span", "lbl", lbl), mk("span", "cost", cost));
+    orderList.append(row);
+  }
+  orderPanelEl.append(orderList, mk("div", "chopper-order-hint", "Tab to close"));
+
+  const menuEl = mk("div", "chopper-pause-menu");
+  menuEl.hidden = true;
+  const menuCard = mk("div", "chopper-menu-card");
+  const menuTitle = mk("div", "chopper-menu-title");
+  const resumeBtn = mk("button", "chopper-menu-btn", "Resume");
+  resumeBtn.setAttribute("data-act", "resume");
+  const mkMenuBtn = (act: string, label: string): any => {
+    const b = mk("button", "chopper-menu-btn", label);
+    b.setAttribute("data-act", act);
+    return b;
+  };
+  menuCard.append(
+    menuTitle,
+    resumeBtn,
+    mkMenuBtn("new-tutorial", "New Game — Tutorial"),
+    mkMenuBtn("new-armor-alley", "New Game — Armor Alley"),
+    mkMenuBtn("new-net-battle", "New Game — Net Battle"),
+    mkMenuBtn("quit", "Close Window"),
+  );
+  menuEl.append(menuCard);
+
+  const lobbyEl = mk("div", "chopper-lobby");
+  lobbyEl.hidden = true;
+  const lobbyCard = mk("div", "chopper-lobby-card");
+  lobbyCard.append(mk("div", "chopper-lobby-title", "NET BATTLE LOBBY"));
+  const lobbyCols = mk("div", "chopper-lobby-cols");
+  const peersCol = mk("div", "chopper-lobby-col");
+  peersCol.append(
+    mk("div", "chopper-lobby-col-title", "PLAYERS ONLINE"),
+    mk("ul", "chopper-lobby-peers"),
+  );
+  const matchesCol = mk("div", "chopper-lobby-col");
+  matchesCol.append(
+    mk("div", "chopper-lobby-col-title", "OPEN MATCHES"),
+    mk("ul", "chopper-lobby-matches"),
+  );
+  lobbyCols.append(peersCol, matchesCol);
+  const lobbyActions = mk("div", "chopper-lobby-actions");
+  lobbyActions.append(mkMenuBtn("host", "Host a match"), mkMenuBtn("leave", "Back to menu"));
+  const lobbyStatus = mk("div", "chopper-lobby-status");
+  lobbyCard.append(lobbyCols, lobbyActions, lobbyStatus);
+  lobbyEl.append(lobbyCard);
+
+  const overlayEl = mk("div", "chopper-overlay");
+
+  stage.append(canvas, orderPanelEl, menuEl, lobbyEl, overlayEl);
+
+  const statusbar = mk("cb-statusbar", "chopper-statusbar cb-selectable");
+  const mkBarStat = (label: string, bar: string): any => {
+    const stat = mk("span", "chopper-stat");
+    const barWrap = mk("span", "chopper-bar");
+    const fill = mk("span", "chopper-bar-fill");
+    fill.setAttribute("data-bar", bar);
+    barWrap.append(fill);
+    stat.append(mk("span", "chopper-stat-label", label), barWrap);
+    return { stat, fill };
+  };
+  const mkValStat = (label: string, stat: string, initial: string): any => {
+    const s = mk("span", "chopper-stat");
+    const val = mk("span", "chopper-stat-val", initial);
+    val.setAttribute("data-stat", stat);
+    s.append(mk("span", "chopper-stat-label", label), val);
+    return { s, val };
+  };
+  const hpStat = mkBarStat("HP", "hp");
+  const fuelStat = mkBarStat("FUEL", "fuel");
+  const ammoStat = mkValStat("AMMO", "ammo", "64 / 4 / 2");
+  const baseStat = mkValStat("BASE", "base-hp", "1000");
+  const statSpacer = mk("span", "spacer");
+  statusbar.append(hpStat.stat, fuelStat.stat, ammoStat.s, statSpacer, baseStat.s);
+
+  body.append(toolbar, radarWrap, stage, statusbar);
+
+  // Cached statusbar refs (classic cacheStatusEls).
+  const hpBarFill: any = hpStat.fill;
+  const fuelBarFill: any = fuelStat.fill;
+  const ammoEl: any = ammoStat.val;
+  const baseHpEl: any = baseStat.val;
+
+  // ── State (mirrors classic index.js create() closure) ─────────────
+  let ctx: any = canvas.getContext("2d");
+  let radarCtx: any = radarCanvas.getContext("2d");
+  let game: any = null;
+  let ai: any = null;
+  let rafId: any = null;
+  let lastT = 0;
+  const camera = { x: 0, y: 0, w: 640, h: WORLD_H };
+  let theme: any = null;
+  let input: any = null;
+  let alerts: any = null;
+  let paused = false;
+  let currentDifficulty = "armor-alley";
+
+  let mp: any = null; // null | { role: 'host'|'joiner' }
+  let mpInputOff: any = null;
+  let mpStateOff: any = null;
+  let mpPeerLeftOff: any = null;
+  let lastStateSentMs = 0;
+  let gameStartAt = 0;
+  let rematchTimeoutId: any = null;
+  let rematchWatchId: any = null;
+
+  // ── Menu / pause ──────────────────────────────────────────────────
+  menuEl.addEventListener("click", async (e: any) => {
+    const act = e.target.closest("button")?.dataset.act;
+    if (!act) return;
+    if (act === "resume") {
+      closeMenu();
+      return;
+    }
+    if (act === "quit") {
+      closeMenu();
+      hide();
+      return;
+    }
+    if (act.startsWith("new-")) {
+      const diff = act.slice(4);
+      if (diff === "net-battle") {
+        if (mp) endMatch();
+        closeMenu();
+        const result = await openLobby(lobbyEl, lobbyStatus);
+        if (result.kind === "cancel") {
+          leaveLobby();
+          openMenu(true);
+          return;
+        }
+        if (result.kind === "host") {
+          const m = await hostMatch();
+          menuTitle.textContent = `Hosting ${m.matchId} — waiting for opponent…`;
+          resumeBtn.hidden = true;
+          menuEl.classList.add("is-visible");
+          menuEl.hidden = false;
+          paused = true;
+          const off = onPeerJoined(async () => {
+            off();
+            menuEl.classList.remove("is-visible");
+            menuEl.hidden = true;
+            lobbyEl.classList.remove("is-visible");
+            lobbyEl.hidden = true;
+            paused = false;
+            await startMatchGame("host");
+          });
+          return;
+        }
+        if (result.kind === "join") {
+          await joinMatch(result.matchId);
+          lobbyEl.classList.remove("is-visible");
+          lobbyEl.hidden = true;
+          await startMatchGame("joiner");
+          return;
+        }
+        return;
+      }
+      closeMenu();
+      if (mp) endMatch();
+      currentDifficulty = diff;
+      if (overlayEl) overlayEl.classList.remove("is-visible");
+      game = createGame({ difficulty: diff });
+      ai = createAI(game, diff);
+    }
+  });
+
+  newBtn.addEventListener("click", () => openMenu(true));
+  pauseBtn.hidden = false;
+  pauseBtn.addEventListener("click", () => togglePause());
+
+  function openMenu(initial = false): void {
+    menuTitle.textContent = initial ? "CHOPPER" : "PAUSED";
+    resumeBtn.hidden = initial;
+    menuEl.classList.add("is-visible");
+    menuEl.hidden = false;
+    paused = true;
+  }
+  function closeMenu(): void {
+    menuEl.classList.remove("is-visible");
+    menuEl.hidden = true;
+    paused = false;
+  }
+  function togglePause(): void {
+    if (mp) return;
+    if (paused) closeMenu();
+    else openMenu(false);
+  }
+  function setPauseButtonVisibility(): void {
+    pauseBtn.hidden = !!mp;
+  }
+
+  // ── Mute button ───────────────────────────────────────────────────
+  function renderMute(): void {
+    const cls = sound.isMuted() ? "px-volume-x" : "px-volume-2";
+    muteBtn.replaceChildren(mk("span", `px-icon ${cls}`));
+  }
+  renderMute();
+  muteBtn.addEventListener("click", () => {
+    sound.setMuted(!sound.isMuted());
+    renderMute();
+  });
+
+  // ── Order panel ───────────────────────────────────────────────────
+  for (const row of orderPanelEl.querySelectorAll(".chopper-order-row")) {
+    (row as any).addEventListener("click", () => {
+      game.queueOrder("player", (row as any).dataset.unit);
+      refreshOrderPanel();
+    });
+  }
+  function refreshOrderPanel(viewSide = "player"): void {
+    const funds = game.state.funds[viewSide] ?? 0;
+    for (const row of orderPanelEl.querySelectorAll(".chopper-order-row")) {
+      const cost = +(row as any).querySelector(".cost").textContent;
+      (row as any).disabled = funds < cost;
+    }
+  }
+
+  // ── Canvas sizing ─────────────────────────────────────────────────
+  function sizeCanvas(): void {
+    const r = canvas.getBoundingClientRect();
+    canvas.width = Math.max(1, Math.round(r.width));
+    canvas.height = Math.max(1, Math.round(r.height));
+    camera.w = canvas.width;
+    camera.h = canvas.height * (WORLD_H / 360);
+  }
+  function sizeRadar(): void {
+    const r = radarCanvas.getBoundingClientRect();
+    radarCanvas.width = Math.max(1, Math.round(r.width));
+    radarCanvas.height = 28;
+  }
+
+  // ── Statusbar ─────────────────────────────────────────────────────
+  function updateStatusbar(viewSide = "player"): void {
+    const h = game.state.helicopters.find((x: any) => x.side === viewSide);
+    if (!h) return;
+    hpBarFill.style.width = Math.max(0, h.hp / 25) * 100 + "%";
+    fuelBarFill.style.width = Math.max(0, h.fuel) * 100 + "%";
+    ammoEl.textContent = `${Math.floor(h.ammo.gun)} / ${Math.floor(h.ammo.bomb)} / ${Math.floor(h.ammo.missile)}`;
+    const myBase = game.state.bases.find((b: any) => b.side === viewSide);
+    baseHpEl.textContent = String(Math.max(0, Math.floor(myBase?.hp ?? 0)));
+    fundsEl.textContent = String(game.state.funds[viewSide] ?? 0);
+    refreshOrderPanel(viewSide);
+  }
+
+  // ── Camera ────────────────────────────────────────────────────────
+  function updateCamera(viewSide = "player"): void {
+    const heli = game.state.helicopters.find((h: any) => h.side === viewSide);
+    if (!heli) return;
+    let cx = heli.x - camera.w / 2;
+    cx = Math.max(0, Math.min(WORLD_W - camera.w, cx));
+    camera.x = cx;
+  }
+
+  // ── Overlays ──────────────────────────────────────────────────────
+  function showGameOverOverlay(won: boolean): void {
+    overlayEl.textContent = "";
+    overlayEl.append(
+      mk("div", "chopper-overlay-title", won ? "VICTORY" : "DEFEAT"),
+      mk("div", "chopper-overlay-sub", "Click to play again"),
+    );
+    overlayEl.classList.add("is-visible");
+    overlayEl.addEventListener("click", restart, { once: true });
+  }
+
+  function restart(): void {
+    overlayEl.classList.remove("is-visible");
+    if (mp) {
+      endMatch();
+      currentDifficulty = "armor-alley";
+    }
+    game = createGame({ difficulty: currentDifficulty });
+    ai = createAI(game, currentDifficulty);
+  }
+
+  async function startMatchGame(role: string): Promise<void> {
+    if (mpInputOff) {
+      mpInputOff();
+      mpInputOff = null;
+    }
+    if (mpStateOff) {
+      mpStateOff();
+      mpStateOff = null;
+    }
+    if (mpPeerLeftOff) {
+      mpPeerLeftOff();
+      mpPeerLeftOff = null;
+    }
+    clearRematchTimers();
+
+    mp = { role };
+    setPauseButtonVisibility();
+    if (overlayEl) overlayEl.classList.remove("is-visible");
+    currentDifficulty = "net-battle";
+    game = createGame({ difficulty: "net-battle" });
+    ai = null;
+    lastStateSentMs = 0;
+    if (role === "host") {
+      mpInputOff = onInput((p: any) => {
+        if (!game) return;
+        if (p && p.rematch === true) {
+          game.state.joinerRematchVote = true;
+        } else {
+          game.input("enemy", p);
+        }
+      });
+    } else {
+      mpStateOff = onState((snap: any) => game.applySnapshot(snap));
+    }
+    mpPeerLeftOff = onPeerLeft(() => {
+      if (!game) return;
+      const myView = role === "joiner" ? "enemy" : "player";
+      game.state.over = myView;
+      game.state.alerts.push("Opponent disconnected");
+    });
+    runCountdown();
+  }
+
+  function runCountdown(): void {
+    gameStartAt = performance.now() + 3200;
+    if (!overlayEl) return;
+    const STEP_MS = 800;
+    const steps = ["3", "2", "1", "GO!"];
+    overlayEl.classList.add("is-countdown");
+    const showStep = (i: number): void => {
+      if (i >= steps.length) {
+        overlayEl.classList.remove("is-visible");
+        overlayEl.classList.remove("is-countdown");
+        overlayEl.textContent = "";
+        return;
+      }
+      overlayEl.textContent = "";
+      overlayEl.append(mk("div", "chopper-overlay-count", steps[i]));
+      overlayEl.classList.add("is-visible");
+      g.setTimeout(() => showStep(i + 1), STEP_MS);
+    };
+    showStep(0);
+  }
+
+  function showMpGameOverOverlay(won: boolean): void {
+    if (!overlayEl) return;
+    overlayEl.textContent = "";
+    overlayEl.classList.remove("is-countdown");
+    const title = mk("div", "chopper-overlay-title", won ? "VICTORY" : "DEFEAT");
+    const actions = mk("div", "chopper-overlay-actions");
+    const rematchBtn = mk("button", "chopper-overlay-btn", "REMATCH");
+    rematchBtn.dataset.role = "rematch";
+    rematchBtn.addEventListener("click", onClickRematch);
+    const exitBtn = mk("button", "chopper-overlay-btn", "EXIT");
+    exitBtn.dataset.role = "exit";
+    exitBtn.addEventListener("click", onClickExitMatch);
+    actions.append(rematchBtn, exitBtn);
+    const voteLine = mk("div", "chopper-overlay-vote");
+    overlayEl.append(title, actions, voteLine);
+    overlayEl.classList.add("is-visible");
+    rematchTimeoutId = g.setTimeout(() => {
+      rematchTimeoutId = null;
+      if (rematchWatchId) {
+        g.clearInterval(rematchWatchId);
+        rematchWatchId = null;
+      }
+      const vl = overlayEl.querySelector(".chopper-overlay-vote");
+      if (vl) vl.textContent = "Rematch window closed.";
+    }, 10000);
+    rematchWatchId = g.setInterval(() => {
+      if (!game || !mp) return;
+      if (mp.role === "host") {
+        if (game.state.hostRematchVote && game.state.joinerRematchVote) {
+          clearRematchTimers();
+          startMatchGame("host");
+        }
+      } else {
+        if (!game.state.over) {
+          clearRematchTimers();
+          if (overlayEl) overlayEl.classList.remove("is-visible");
+          runCountdown();
+        }
+      }
+    }, 100);
+  }
+
+  function clearRematchTimers(): void {
+    if (rematchTimeoutId) {
+      g.clearTimeout(rematchTimeoutId);
+      rematchTimeoutId = null;
+    }
+    if (rematchWatchId) {
+      g.clearInterval(rematchWatchId);
+      rematchWatchId = null;
+    }
+  }
+
+  function refreshRematchVoteUI(): void {
+    if (!overlayEl || !game || !mp) return;
+    const myVote =
+      mp.role === "host" ? !!game.state.hostRematchVote : !!game.state.joinerRematchVote;
+    const otherVote =
+      mp.role === "host" ? !!game.state.joinerRematchVote : !!game.state.hostRematchVote;
+    const btn = overlayEl.querySelector('[data-role="rematch"]');
+    if (btn) {
+      btn.dataset.voted = myVote ? "true" : "false";
+      btn.disabled = myVote;
+    }
+    const vl = overlayEl.querySelector(".chopper-overlay-vote");
+    if (!vl) return;
+    if (!rematchTimeoutId && !rematchWatchId) return;
+    if (myVote && otherVote) vl.textContent = "Restarting…";
+    else if (myVote) vl.textContent = "Waiting for opponent…";
+    else if (otherVote) vl.textContent = "Opponent wants a rematch.";
+    else vl.textContent = "";
+  }
+
+  function onClickRematch(): void {
+    if (!game || !mp) return;
+    if (mp.role === "host") {
+      game.state.hostRematchVote = true;
+    } else {
+      game.state.joinerRematchVote = true;
+      sendInput({ rematch: true });
+    }
+  }
+
+  function onClickExitMatch(): void {
+    clearRematchTimers();
+    if (overlayEl) overlayEl.classList.remove("is-visible");
+    endMatch();
+    currentDifficulty = "armor-alley";
+    game = createGame({ difficulty: currentDifficulty });
+    ai = createAI(game, currentDifficulty);
+    openMenu(true);
+  }
+
+  function endMatch(): void {
+    if (mpInputOff) {
+      mpInputOff();
+      mpInputOff = null;
+    }
+    if (mpStateOff) {
+      mpStateOff();
+      mpStateOff = null;
+    }
+    if (mpPeerLeftOff) {
+      mpPeerLeftOff();
+      mpPeerLeftOff = null;
+    }
+    clearRematchTimers();
+    leaveMatch();
+    mp = null;
+    setPauseButtonVisibility();
+  }
+
+  function hide(): void {
+    if (win) hideWindowGroup(win);
+  }
+
+  // ── RAF loop ──────────────────────────────────────────────────────
+  function startLoop(): void {
+    if (rafId !== null) return;
+    lastT = performance.now();
+    const tick = (now: number): void => {
+      rafId = proc.rAF(tick);
+      if (!win || win.classList.contains("minimized")) {
+        lastT = now;
+        return;
+      }
+      const dt = Math.min(50, now - lastT);
+      lastT = now;
+      let inputPacket: any = null;
+      if (input) {
+        input.updateWorldAim();
+        inputPacket = {
+          aimX: input.state.aimX,
+          aimY: input.state.aimY,
+          firing: input.state.firing,
+          bombing: input.state.bombing,
+        };
+      }
+      const counting = now < gameStartAt;
+      if (mp) {
+        if (mp.role === "host") {
+          if (inputPacket && !counting) game.input("player", inputPacket);
+          if (!counting) {
+            game.tick(dt);
+            lastStateSentMs += dt;
+            if (lastStateSentMs >= 1000 / STATE_HZ) {
+              lastStateSentMs = 0;
+              sendState(game.serialize());
+            }
+          }
+        } else {
+          if (inputPacket && !counting) sendInput(inputPacket);
+        }
+      } else {
+        if (inputPacket) game.input("player", inputPacket);
+        if (!paused) {
+          ai?.tick(dt);
+          game.tick(dt);
+        }
+      }
+      const viewSide = mp?.role === "joiner" ? "enemy" : "player";
+      updateCamera(viewSide);
+      renderFrame(ctx, game, camera, theme, viewSide);
+      renderRadar(radarCtx, game, camera, theme, viewSide);
+      updateStatusbar(viewSide);
+      if (game.state.alerts && game.state.alerts.length) {
+        for (const a of game.state.alerts) alerts.push(a);
+        game.state.alerts.length = 0;
+      }
+      alerts.tick(now);
+      const myHeli = game.state.helicopters.find((h: any) => h.side === viewSide);
+      if (myHeli?.alive) {
+        sound.startRotor();
+        sound.setRotorIntensity(Math.min(1, Math.hypot(myHeli.vx, myHeli.vy) * 4));
+      } else {
+        sound.stopRotor();
+      }
+      if (game.state.sfx && game.state.sfx.length) {
+        for (const k of game.state.sfx) {
+          const fn = (sound as any)[k];
+          if (typeof fn === "function") fn();
+        }
+        game.state.sfx.length = 0;
+      }
+      if (game.state.over && overlayEl && !overlayEl.classList.contains("is-visible")) {
+        const won = game.state.over === viewSide;
+        if (mp) showMpGameOverOverlay(won);
+        else showGameOverOverlay(won);
+      }
+      if (mp && game.state.over && overlayEl.classList.contains("is-visible")) {
+        refreshRematchVoteUI();
+      }
+    };
+    rafId = proc.rAF(tick);
+  }
+
+  function stopLoop(): void {
+    if (rafId !== null) {
+      proc.cancelRAF(rafId);
+      rafId = null;
+    }
+  }
+
+  // ── Boot (classic wireUp tail) ────────────────────────────────────
+  alerts = createAlerts(alertBarEl, { onPush: () => sound.pip() });
+  sizeCanvas();
+  sizeRadar();
+  const ro = new g.ResizeObserver(() => {
+    sizeCanvas();
+    sizeRadar();
+  });
+  proc.observe(ro);
+  ro.observe(canvas);
+  ro.observe(radarCanvas);
+
+  game = createGame({ difficulty: currentDifficulty });
+  ai = createAI(game, currentDifficulty);
+  theme = readTheme(win);
+  camera.x = 0;
+  camera.y = 0;
+
+  input = attachInput(win, canvas, {
+    getCamera: () => camera,
+    getCanvasSize: () => ({ cw: canvas.width, ch: canvas.height }),
+    onMissileLaunch: () => game.launchSmartMissile("player"),
+    onOrderToggle: (open: boolean) => {
+      orderPanelEl.hidden = !open;
+      if (open) refreshOrderPanel();
+    },
+    onOrderUnit: (id: string) => {
+      game.queueOrder("player", id);
+      refreshOrderPanel();
+    },
+    onPauseToggle: () => togglePause(),
+  });
+
+  openMenu(true);
+
+  proc.registerTeardown(() => sound.stopRotor());
+  proc.registerTeardown(() => {
+    if (mp) {
+      leaveMatch();
+      leaveLobby();
+    }
+  });
+  proc.registerTeardown(() => {
+    if (input) {
+      input.teardown();
+      input = null;
+    }
+  });
+
+  startLoop();
+
+  return {
+    stop(): void {
+      stopLoop();
+      sound.stopRotor();
+      if (input) {
+        input.teardown();
+        input = null;
+      }
+      if (mp) endMatch();
+      game = null;
+      ai = null;
+      ctx = null;
+      radarCtx = null;
+    },
+  };
+}

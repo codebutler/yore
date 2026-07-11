@@ -117,7 +117,7 @@ export async function resolveLinuxChannel({ fetchImpl = fetch, stat } = {}) {
  * @param {any} [deps.ejectBySourceId]
  * @param {any} [deps.verify]
  * @param {typeof fetch} [deps.fetchImpl]
- * @returns {Promise<{vmlinux: Blob, initramfs: Blob, squashfs: ArrayBuffer, nixCacheBaseUrl: string|null}>}
+ * @returns {Promise<{vmlinux: Blob, initramfs: Blob, squashfs: ArrayBuffer, nixCacheBaseUrl: string|null, applications: { name: string, comment: string, icon: string, cmd: string, file: string }[]}>}
  */
 export async function ensureLinuxImage(deps = {}) {
   // Load vfs first so its stat is available for the offline fallback in
@@ -203,5 +203,28 @@ export async function ensureLinuxImage(deps = {}) {
   const vmlinux = await read("vmlinux.wasm");
   const initramfs = await read("initramfs.cpio.gz");
   const squashfs = await (await read("base.squashfs")).arrayBuffer();
-  return { vmlinux, initramfs, squashfs, nixCacheBaseUrl };
+
+  // Launcher surface: the image carries the guest profile's share/applications
+  // as real files at /applications (raw freedesktop .desktop data — see
+  // nix-wasm userspace/linux-image.nix). Parse them into launcher entries for
+  // the Linux tray menu. Best-effort: images published before the member
+  // existed have no /applications directory → empty list, no launcher entries.
+  /** @type {{ name: string, comment: string, icon: string, cmd: string, file: string }[]} */
+  let applications = [];
+  try {
+    const { collectApplications } = await import("../linux/desktop-entries.js");
+    const entries = (await vfs.list(`${mountPath}/applications`)) || [];
+    const files = [];
+    for (const e of entries) {
+      if (!e?.name?.endsWith(".desktop")) continue;
+      files.push({
+        file: e.name,
+        text: await (await vfs.readBlob(`${mountPath}/applications/${e.name}`)).text(),
+      });
+    }
+    applications = collectApplications(files);
+  } catch {
+    applications = [];
+  }
+  return { vmlinux, initramfs, squashfs, nixCacheBaseUrl, applications };
 }

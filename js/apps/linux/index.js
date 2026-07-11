@@ -103,6 +103,28 @@ export function create() {
       y: e.clientY,
       items: [
         { label: "New Terminal", action: openTerminal },
+        // Guest app launcher: the image carries the guest profile's .desktop
+        // entries (parsed by ensureLinuxImage → kernel.getApplications). Lazy
+        // submenu — rebuilt on every open, so it fills in the moment the first
+        // boot captures the list. Each entry routes through launchGuestApp
+        // (boots on demand, starts the Wayland proxy, maps the window).
+        {
+          label: "Applications",
+          items: async () => {
+            const apps = kernel.getApplications();
+            if (!apps.length) {
+              return [
+                {
+                  label: kernel.isBooted()
+                    ? "No applications in this image"
+                    : "Start Linux to load applications",
+                  disabled: true,
+                },
+              ];
+            }
+            return apps.map((a) => ({ label: a.name, action: () => launchGuestApp(a.cmd) }));
+          },
+        },
         { separator: true },
         { label: "Shut Down Linux", action: () => quitApp(TRAY_ID) },
       ],

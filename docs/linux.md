@@ -8,6 +8,19 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-07-11 (**guest app launcher in the tray menu**). The
+> Linux tray menu grew an **Applications** submenu listing the guest's GUI apps
+> (the GNOME games, gcalctool, galculator…) — click to launch, boots on demand.
+> Filesystem-based end to end: the image carries the guest profile's
+> `share/applications/*.desktop` as REAL FILES at `/applications` on the
+> mounted ISO (nix-wasm `userspace/linux-image.nix` grafts them; no generated
+> manifest), `ensureLinuxImage` parses them via the pure bun-tested
+> `js/linux/desktop-entries.js`, `kernel-service` captures the list at boot
+> (`getApplications()`), and each menu entry routes through the existing
+> `launchGuestApp`. Images published before the `/applications` member simply
+> show no entries (best-effort). Pends the nix-wasm games-tier image republish
+> to light up end-to-end.
+>
 > **Last updated:** 2026-07-11 (**dlopen works in browsers — canonical dynSlot
 > thunks + SAB-safe decode re-vendored**, nix-wasm@3ce6d50). Two engine bugs the
 > Node smokes could never see killed every in-browser `dlopen`/`dlsym`
@@ -373,11 +386,12 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 > wiring, kernel host/worker) lives in `vendor/linux-wasm/runtime/`, synced from
 > the [nix-wasm](https://github.com/codebutler/nix-wasm) repo's `runtime/` package
 > via `nix-wasm/runtime/sync-to-pc.sh`. pc does **not** build or hand-edit this JS.
-> pc's own `js/linux/` contains only the two files below.
+> pc's own `js/linux/` contains only the files below.
 
 | File | Role |
 |---|---|
 | `js/linux/kernel-service.js` | Thin boot orchestrator for the pc app. Calls `bootNixSystem({ vfs, baseUrl, vsock })` from the vendored engine entry (`vendor/linux-wasm/runtime/index.js`); the `vsock.onReady` hook wires `serveCtlVsock` for the /Ctl bridge. Holds the singleton kernel service + tray, publishes `openConsole()`. |
+| `js/linux/desktop-entries.js` | Pure freedesktop `.desktop` parsing (bun-tested leaf): `parseDesktopEntry` / `execToCommand` (field-code stripping) / `collectApplications` (Type=Application, not NoDisplay/Terminal, sorted). Feeds the tray-menu launcher from the image's `/applications` member. |
 | `js/guest-ctl (protocol.js + vsock.js)` | pc's `/Ctl` desktop-control bridge over AF_VSOCK — `serveCtlVsock(device, seams)` runs the open/clipboard/notify seams over the guest's vsock stream (the guest agent is `pcctl`). Owned by pc (not by the engine). |
 
 The engine files (previously `js/linux/boot.js`, `js/linux/session.js`, and the

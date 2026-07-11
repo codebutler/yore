@@ -96,6 +96,16 @@ export function createKernelService(opts = {}) {
     return handle != null;
   }
 
+  // Launcher surface (guest .desktop entries, parsed by ensureLinuxImage from
+  // the image's /applications member). Captured at boot; empty until then —
+  // the tray menu's lazy submenu re-reads it on every open, so it fills in the
+  // moment the first boot completes.
+  /** @type {{ name: string, comment: string, icon: string, cmd: string, file: string }[]} */
+  let applications = [];
+  function getApplications() {
+    return applications;
+  }
+
   /** How many hvc consoles user Terminal windows may bind — every console
    *  EXCEPT the one reserved for the Wayland control shell (the last index).
    *  Reserving it unconditionally (whether or not Wayland is in use yet) keeps a
@@ -132,6 +142,7 @@ export function createKernelService(opts = {}) {
       // separate lazy R2 cache (nixCacheBaseUrl). An incompatible (stale-cached)
       // pc throws EngineTooOldError here instead of crashing mid-boot. (#315)
       const img = await ensureLinuxImage();
+      applications = img.applications || [];
       // Turn a kernel-worker death during boot into a real, surfaced error. The
       // vendored kernel-host's worker.onerror can only see a detail-less
       // ErrorEvent (blob-URL module worker) — it logs an opaque "[object Event]"
@@ -389,5 +400,6 @@ export function createKernelService(opts = {}) {
     onActivity,
     ensureWaylandProxy,
     launchGuestApp,
+    getApplications,
   };
 }

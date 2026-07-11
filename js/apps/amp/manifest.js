@@ -21,5 +21,5 @@ export const manifest = {
   ],
   opens: ["music"],
   help: "js/apps/amp/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

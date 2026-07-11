@@ -11,5 +11,5 @@ export const manifest = {
   description: "Tux Racer — race a penguin down icy mountain slopes.",
   keywords: ["tux", "racer", "racing", "penguin", "ski", "snow", "downhill", "game"],
   help: "js/apps/tuxracer/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

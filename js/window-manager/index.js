@@ -543,6 +543,11 @@ export const snap = (v) => Math.round(v / CELL) * CELL;
 // Amp cluster has its own "Timeline" desktop app distinct from the
 // dock Timeline app — both carry title="Timeline" but Amp's
 // lives inside group="amp").
+/**
+ * @param {string} title
+ * @param {{ left?: number, top?: number, width?: number, height?: number }} opts
+ * @param {string|null} [group]
+ */
 export function setWindowGeom(title, opts, group = null) {
   const sel = group ? `cb-window[name="${title}"][group="${group}"]` : `cb-window[name="${title}"]`;
   const el = /** @type {HTMLElement | null} */ (document.querySelector(sel));
@@ -577,6 +582,11 @@ export function getWindowsInGroup(groupId, { includeDetached = false } = {}) {
 // Seed a size only when none is set yet. Used for cluster subordinates
 // so a browser-resize layout pass doesn't overwrite the user's manual
 // resize or redock — initial values are still seeded on first layout.
+/**
+ * @param {string} title
+ * @param {{ width?: number, height?: number }} opts
+ * @param {string|null} [group]
+ */
 export function seedWindowSize(title, opts, group = null) {
   const sel = group ? `cb-window[name="${title}"][group="${group}"]` : `cb-window[name="${title}"]`;
   const el = /** @type {HTMLElement | null} */ (document.querySelector(sel));

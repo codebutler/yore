@@ -1,0 +1,77 @@
+import { expect, test } from "bun:test";
+import {
+  BACKEND_OPTIONS,
+  currentBackendKey,
+  formatTime,
+  libraryFromEntries,
+  nowPlayingTitle,
+  pickAdjacentIndex,
+  secondsToMs,
+} from "./amp-model.ts";
+
+test("formatTime clamps and pads", () => {
+  expect(formatTime(0)).toBe("0:00");
+  expect(formatTime(9)).toBe("0:09");
+  expect(formatTime(65)).toBe("1:05");
+  expect(formatTime(-5)).toBe("0:00");
+  expect(formatTime(3599)).toBe("59:59");
+});
+
+test("secondsToMs rounds", () => {
+  expect(secondsToMs(1.2344)).toBe(1234);
+  expect(secondsToMs(0)).toBe(0);
+});
+
+test("libraryFromEntries keeps music, formats Artist · Title", () => {
+  const lib = libraryFromEntries([
+    { type: "music", file: "a.mid", title: "My Immortal", artist: "Evanescence" },
+    { type: "music", file: "b.mid", title: "Solo" },
+    { type: "image", file: "c.png", title: "nope" },
+    { type: "music", title: "no-file" },
+  ]);
+  expect(lib).toEqual([
+    { file: "a.mid", title: "Evanescence · My Immortal" },
+    { file: "b.mid", title: "Solo" },
+  ]);
+});
+
+test("nowPlayingTitle prefers artist · title then falls back", () => {
+  expect(nowPlayingTitle({ artist: "Aqua", title: "Barbie Girl" })).toBe("Aqua · Barbie Girl");
+  expect(nowPlayingTitle({ title: "Just Title" })).toBe("Just Title");
+  expect(nowPlayingTitle({ name: "clip.mp3" })).toBe("clip.mp3");
+  expect(nowPlayingTitle({})).toBe("Audio");
+});
+
+test("pickAdjacentIndex steps and wraps", () => {
+  const base = { total: 3, shuffle: false };
+  expect(pickAdjacentIndex({ ...base, current: 0, direction: 1, wrap: false })).toBe(1);
+  expect(pickAdjacentIndex({ ...base, current: 2, direction: 1, wrap: false })).toBe(-1);
+  expect(pickAdjacentIndex({ ...base, current: 2, direction: 1, wrap: true })).toBe(0);
+  expect(pickAdjacentIndex({ ...base, current: 0, direction: -1, wrap: true })).toBe(2);
+  expect(pickAdjacentIndex({ ...base, current: -1, direction: 1, wrap: false })).toBe(0);
+  expect(
+    pickAdjacentIndex({ total: 0, current: -1, shuffle: false, direction: 1, wrap: true }),
+  ).toBe(-1);
+});
+
+test("pickAdjacentIndex shuffle avoids current", () => {
+  // rng forces index 1 first (== current), then 2.
+  const seq = [1 / 3, 2 / 3];
+  let i = 0;
+  const rng = () => seq[i++];
+  expect(
+    pickAdjacentIndex({ total: 3, current: 1, shuffle: true, direction: 1, wrap: true, rng }),
+  ).toBe(2);
+});
+
+test("currentBackendKey maps backend + soundfont", () => {
+  expect(currentBackendKey("fluidsynth", "soundfonts/GeneralUser-GS.sf3")).toBe(
+    "fluidsynth:GeneralUser-GS",
+  );
+  expect(currentBackendKey("fluidsynth", "soundfonts/Meowsic-Cat.sf3")).toBe(
+    "fluidsynth:Meowsic-Cat",
+  );
+  expect(currentBackendKey("hybrid", "")).toBe("hybrid");
+  expect(currentBackendKey("soundfont", "")).toBe("soundfont");
+  expect(BACKEND_OPTIONS.map((o) => o.key)).toContain("hybrid");
+});

@@ -19,5 +19,5 @@ export const manifest = {
     "game",
   ],
   help: "js/apps/scummvm/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

@@ -1,0 +1,67 @@
+// TIC-80 — the nesbox fantasy console, official Emscripten build vendored under
+// vendor/tic80/. Single cb-window that boots straight into the TIC-80 console.
+// This is an sdk/gui toolkit app: index.ts (lifecycle, DOM-free), view.ts
+// (window UI, DOM-free — just the letterboxed stage host), and tic80-window.ts
+// (the DOM-owning wasm host + VFS-mirror driver behind the view's `.hostEl()`
+// host). engine.js / tic80-worker.js / fs-snapshot.js stay `.js` modules.
+//
+// The console's filesystem is bridged to the VFS folder /Home/TIC-80 (seeded at
+// boot, mirrored live both ways). Opening a .tic cartridge routes to openFile,
+// which reboots the runtime and loads+runs the cart. The classic-script SDL glue
+// is shared with DOOM/ScummVM, so boot claims the emscripten slot (see
+// js/emscripten-slot.js) — enforced in the driver's boot().
+
+import { toolkitApp } from "../../gui-app.ts";
+import { buildTic80View } from "./view.ts";
+import { createTic80Driver, type Tic80Driver } from "./tic80-window.ts";
+
+export function create() {
+  // Held in the create() closure (not module-level) so openFile / onQuit reach
+  // the live driver without touching the DOM, and so teardown runs even after
+  // the registry drops the singleton window from appWindows() (toolkitApp's own
+  // onQuit iterates appWindows and would miss it — leaking the emulator + a
+  // half-flushed VFS mirror + the held emulator slot). Same reasoning as DOSBox.
+  let driver: Tic80Driver | null = null;
+
+  const app = toolkitApp<{ driver: () => Tic80Driver }>(
+    {
+      app: "tic80",
+      title: "TIC-80",
+      singleton: true,
+      // Body is locked to TIC-80's full 256×144 frame ratio (aspectBody) so the
+      // picture always fills it edge to edge — freeform height would letterbox
+      // or squash. Default 3× (768×432) + cb-window chrome (2px borders, 21px
+      // titlebar).
+      aspectBody: "256/144",
+      width: 770,
+      height: 453,
+      minWidth: 258,
+      minHeight: 165,
+    },
+    (chrome) => {
+      const view = buildTic80View(chrome);
+      // hostEl runs synchronously — driver is assigned before build returns.
+      view.withHost((el) => {
+        driver = createTic80Driver(el);
+      });
+      return { driver: () => driver! };
+    },
+    {
+      onShow: (inst) => void inst.driver().boot(),
+    },
+  );
+
+  return {
+    ...app,
+    async openFile(entry: any): Promise<void> {
+      if (!entry?.path) return;
+      await app.show();
+      await driver?.openFile(entry);
+    },
+    onQuit(): void {
+      void driver?.teardown();
+      driver = null;
+      app.onQuit();
+    },
+  };
+}

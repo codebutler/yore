@@ -157,6 +157,11 @@
     "js/apps/chirp/view.ts",
     "js/apps/chirp/store.ts",
     "js/apps/chirp/chirp-model.ts",
-    "js/apps/chirp/chirp-window.ts"
+    "js/apps/chirp/chirp-window.ts",
+    "js/apps/wire/index.ts",
+    "js/apps/wire/view.ts",
+    "js/apps/wire/store.ts",
+    "js/apps/wire/wire-model.ts",
+    "js/apps/wire/browse-window.ts"
   ]
 }

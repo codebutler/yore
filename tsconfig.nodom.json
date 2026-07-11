@@ -162,6 +162,15 @@
     "js/apps/wire/view.ts",
     "js/apps/wire/store.ts",
     "js/apps/wire/wire-model.ts",
-    "js/apps/wire/browse-window.ts"
+    "js/apps/wire/browse-window.ts",
+    "js/apps/pager/index.ts",
+    "js/apps/pager/store.ts",
+    "js/apps/pager/pager-model.ts",
+    "js/apps/pager/pager-window.ts",
+    "js/apps/pager/buddy-list-view.ts",
+    "js/apps/pager/im-window-view.ts",
+    "js/apps/pager/chat-room-view.ts",
+    "js/apps/pager/signon-view.ts",
+    "js/apps/pager/dialogs.ts"
   ]
 }

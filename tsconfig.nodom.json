@@ -152,6 +152,11 @@
     "js/apps/internals/catalog.ts",
     "js/apps/atlas/index.ts",
     "js/apps/atlas/view.ts",
-    "js/apps/atlas/store.ts"
+    "js/apps/atlas/store.ts",
+    "js/apps/chirp/index.ts",
+    "js/apps/chirp/view.ts",
+    "js/apps/chirp/store.ts",
+    "js/apps/chirp/chirp-model.ts",
+    "js/apps/chirp/chirp-window.ts"
   ]
 }

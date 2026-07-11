@@ -1,0 +1,1345 @@
+// view.ts — Chirp's toolkit UI. The window chrome (7-tab strip + statusbar) and
+// the whole multi-view body (composer, feeds, profile, thread, hashtag, lists,
+// search, relay, notifications) are toolkit widgets driven by the reactive
+// store (store.ts). The feed is a signal-backed `each()` list of post-card
+// widgets — retention keyed on the (immutable) event objects, so a live prepend
+// keeps every existing row's scroll/hover. The only DOM the toolkit can't model
+// — the media file <input> and the caret-aware @mention popover — lives in the
+// chirp-window.ts driver, reached through a TextArea's `.hostEl()`.
+
+import {
+  Bold,
+  Box,
+  Button,
+  Checkbox,
+  computed,
+  each,
+  effect,
+  EmptyState,
+  Icon,
+  Img,
+  Input,
+  Label,
+  Para,
+  signal,
+  Span,
+  StatusBar,
+  Tabs,
+  TextArea,
+  VideoPlayer,
+  AudioPlayer,
+  Window,
+  accent,
+  bindWidget,
+  fg,
+  type ReadSignal,
+  type WindowChrome,
+} from "../../../sdk/gui/toolkit.ts";
+import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
+import { openMenu } from "../../menu.js";
+import * as tray from "../../taskbar/tray.js";
+import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
+import { loadAppModule } from "../../app-registry.js";
+import { networkState } from "../../network/index.js";
+import { now } from "../../time.js";
+import { setLastReadTs } from "../../chirp/store.js";
+import { getMedia, hasMedia, putMedia } from "../../chirp/store.js";
+import {
+  like as netLike,
+  post as netPost,
+  reply as netReply,
+  repost as netRepost,
+  requestMedia as netRequestMedia,
+  resolveMention,
+  search as netSearch,
+  setRelayMode,
+  isRelayMode,
+} from "../../chirp/net.js";
+import { MAX_MEDIA_BYTES, MediaTooLargeError, mediaKind, prepareMedia } from "../../chirp/media.js";
+import {
+  addToList,
+  createList,
+  deleteList,
+  getLists,
+  removeFromList,
+  renameList,
+  follow as doFollow,
+  unfollow as doUnfollow,
+  block as doBlock,
+  unblock as doUnblock,
+  mute as doMute,
+  unmute as doUnmute,
+} from "../../chirp/lists.js";
+import { getRelayStats } from "../../chirp/store.js";
+import {
+  linkLabel,
+  MAX_CHARS,
+  NOTIF_GLYPH,
+  NOTIF_VERB,
+  relTime,
+  shortPubkey,
+  snippet,
+} from "./chirp-model.ts";
+import { attachAutocomplete, openEditProfile, openFilePicker } from "./chirp-window.ts";
+import type { ChirpEvent, ChirpStore, Notification } from "./store.ts";
+
+const TABS = [
+  { value: "firehose", label: "Firehose" },
+  { value: "following", label: "Following" },
+  { value: "lists", label: "Lists" },
+  { value: "search", label: "Search" },
+  { value: "notifications", label: "Notifications" },
+  { value: "profile", label: "Profile" },
+  { value: "relay", label: "Relay" },
+];
+
+// Linkify token regex — a mention/hashtag not preceded by a word char.
+const TOKEN_RE = /(^|[^\w])([@#])([A-Za-z0-9_]{1,32})/g;
+
+const TRAY_ID = "chirp";
+
+export interface ChirpViewOpts {
+  store: ChirpStore;
+}
+
+export interface ChirpViewHandle {
+  root: Window;
+  dispose(): void;
+  openNotifications(): void;
+  openProfileByPk(pk: string): void;
+  bumpStatus(): void;
+  refreshLists(): void;
+}
+
+export function buildChirpView(chrome: WindowChrome, opts: ChirpViewOpts): ChirpViewHandle {
+  const h = mountView(chrome, (cx) => chirpView(cx, opts));
+  return {
+    root: h.root,
+    dispose: h.dispose,
+    openNotifications: h.openNotifications,
+    openProfileByPk: h.openProfileByPk,
+    bumpStatus: h.bumpStatus,
+    refreshLists: h.refreshLists,
+  };
+}
+
+interface ChirpViewInternal {
+  root: Window;
+  openNotifications(): void;
+  openProfileByPk(pk: string): void;
+  bumpStatus(): void;
+  refreshLists(): void;
+}
+
+function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
+  const store = opts.store;
+  const coverSig = computed(() => "cover");
+  const mediaUrls = new Set<string>(); // post <video>/<audio> URLs, revoked on dispose
+
+  // ---- Navigation state -----------------------------------------------------
+  const tabSel = signal("firehose"); // the highlighted top-level tab
+  const bodyView = signal("firehose"); // which of the 10 views is shown
+  const profilePk = signal<string | null>(null);
+  const threadRoot = signal<ChirpEvent | null>(null);
+  const hashtagTag = signal<string | null>(null);
+  const openListId = signal<string | null>(null);
+  const listMeta = signal<any>(null); // { id, name, members: [{pubkey, screenName}] }
+  const listMembers = computed(
+    () => new Set<string>((listMeta.get()?.members ?? []).map((m: any) => m.pubkey)),
+  );
+  const listsSig = signal<any[]>([]);
+  const relayMode = signal(false);
+  const statusVersion = signal(0);
+  const relayStats = signal({ events: 0, authors: 0, media: 0 });
+
+  let returnView = "firehose"; // tab to return to from a thread/hashtag drill-down
+
+  function me() {
+    return store.me();
+  }
+
+  // ---- Small builders -------------------------------------------------------
+  function avatar(pk: string, size: number, onClick?: () => void): Img {
+    const img = new Img()
+      .w(size)
+      .h(size)
+      .flexNone()
+      .rounded("50%")
+      .bg(fg(0.08))
+      .bindStyle("object-fit", coverSig);
+    // The default is a deterministic identicon (instant, offline), upgraded to
+    // the author's uploaded avatar once their profile carries one. Both async
+    // resolutions run against the raw element off the toolkit's `.hostEl()`
+    // escape hatch (never `.el`, which is a DOM type the gate forbids naming).
+    img.hostEl((raw) => {
+      const el = raw as any;
+      let custom = false;
+      store.identiconDataUri(pk, size).then((uri) => {
+        if (!custom) el.src = uri;
+      });
+      const stop = effect(() => {
+        store.profilesVersion.get();
+        store.customAvatarUrl(pk).then((url) => {
+          if (url) {
+            custom = true;
+            el.src = url;
+          }
+        });
+      });
+      onCleanup(stop);
+    });
+    if (onClick) img.cursor("var(--cursor-pointer)").onClick(() => onClick());
+    return img;
+  }
+
+  // Linkified text → inline spans with clickable mention/hashtag tokens.
+  function linkify(str: string): Box {
+    const box = new Box().whiteSpace("pre-wrap").wordBreak("break-word");
+    if (str) {
+      TOKEN_RE.lastIndex = 0;
+      let last = 0;
+      let m: RegExpExecArray | null;
+      while ((m = TOKEN_RE.exec(str)) !== null) {
+        const pre = m[1];
+        const sigil = m[2];
+        const word = m[3];
+        const start = m.index + pre.length;
+        if (start > last) box.child(new Span(str.slice(last, start)));
+        if (sigil === "@") {
+          const pk = resolveMention(word) || "";
+          const span = new Span("@" + word).color(accent(1));
+          if (pk) {
+            span
+              .cursor("var(--cursor-pointer)")
+              .hover((s) => s.underline())
+              .onClick(() => openProfile(pk, word));
+          }
+          box.child(span);
+        } else {
+          const tag = word.toLowerCase();
+          box.child(
+            new Span("#" + word)
+              .color(accent(1))
+              .cursor("var(--cursor-pointer)")
+              .hover((s) => s.underline())
+              .onClick(() => openHashtag(tag)),
+          );
+        }
+        last = m.index + m[0].length;
+      }
+      if (last < str.length) box.child(new Span(str.slice(last)));
+    }
+    return box;
+  }
+
+  // A post's media attachment — an <img>/<video>/<audio> loaded on demand.
+  function mediaWidget(ev: ChirpEvent): Box {
+    const slot = new Box().mT(6);
+    const media = ev.media;
+    if (!media || !media.hash) return slot;
+    const kind = mediaKind(media.mime) || "image";
+    (async () => {
+      let rec = (await hasMedia(media.hash)) ? await getMedia(media.hash) : null;
+      if (!rec) rec = await netRequestMedia(ev.author, media.hash);
+      if (!rec || !rec.blob) return;
+      const url = URL.createObjectURL(rec.blob);
+      if (kind === "video") {
+        slot.child(new VideoPlayer().src(url).maxW("100%").maxH(320).rounded(4));
+        mediaUrls.add(url);
+      } else if (kind === "audio") {
+        slot.child(new AudioPlayer().src(url).w("100%").maxW(360));
+        mediaUrls.add(url);
+      } else {
+        const img = new Img()
+          .src(url)
+          .maxW("100%")
+          .maxH(320)
+          .rounded(4)
+          .cursor("var(--cursor-zoom-in)");
+        // An <img> decodes once; reclaim its object URL as soon as it loads.
+        img.hostEl((raw) => {
+          const el = raw as any;
+          el.addEventListener("load", () => URL.revokeObjectURL(url), { once: true });
+          el.addEventListener("error", () => URL.revokeObjectURL(url), { once: true });
+        });
+        slot.child(img);
+      }
+    })();
+    return slot;
+  }
+
+  function quoteCard(target: ChirpEvent | undefined): Box {
+    const card = new Box().border(fg(0.2)).rounded(4).p(6).mT(4);
+    if (!target) return card.opacity(0.5).child(new Span("post unavailable"));
+    const name = store.nameForAuthor(target.author) || shortPubkey(target.author);
+    return card
+      .child(
+        new Box()
+          .flexRow()
+          .gap(6)
+          .child(avatar(target.author, 24))
+          .child(new Bold(name))
+          .child(new Span("@" + shortPubkey(target.author)).opacity(0.55))
+          .child(new Span(relTime(target.ts, now().getTime())).opacity(0.55).mL("auto")),
+      )
+      .child(linkify(target.text || "").mT(2));
+  }
+
+  function actionButton(
+    glyph: string,
+    count: ReadSignal<string>,
+    active?: ReadSignal<string>,
+  ): Box {
+    const btn = new Box()
+      .inlineFlex()
+      .items("center")
+      .gap(4)
+      .padX(4)
+      .padY(2)
+      .cursor("var(--cursor-pointer)")
+      .color(fg(0.6))
+      .hover((s) => s.color(fg(0.9)))
+      .child(new Icon(glyph).w(16).h(16))
+      .child(new Span().tabularNums().bindText(count));
+    if (active) btn.bindStyle("color", active);
+    return btn;
+  }
+
+  function postCard(ev: ChirpEvent): Box {
+    const card = new Box().p(8).borderBottom(fg(0.1)).flexCol();
+    const displayName = store.nameForAuthor(ev.author) || shortPubkey(ev.author);
+
+    if (ev.kind === "repost") {
+      card.child(
+        new Box()
+          .flexRow()
+          .gap(4)
+          .opacity(0.6)
+          .size("0.9em")
+          .child(new Icon("repeat").w(14).h(14))
+          .child(new Span(" " + displayName + " reposted")),
+      );
+      if (ev.comment) card.child(new Box().whiteSpace("pre-wrap").child(new Span(ev.comment)));
+      card.child(quoteCard(store.knownEvents.get(ev.target || "")));
+    } else {
+      card.child(
+        new Box()
+          .flexRow()
+          .gap(6)
+          .child(avatar(ev.author, 36, () => openProfile(ev.author, displayName)))
+          .child(
+            new Bold(displayName)
+              .cursor("var(--cursor-pointer)")
+              .onClick(() => openProfile(ev.author, displayName)),
+          )
+          .child(new Span("@" + shortPubkey(ev.author)).opacity(0.55))
+          .child(new Span(relTime(ev.ts, now().getTime())).opacity(0.55).mL("auto")),
+      );
+      card.child(linkify(ev.text || "").mT(2));
+      if (ev.media) card.child(mediaWidget(ev));
+    }
+
+    // Action row engages the ORIGINAL post for a repost card; omit if uncached.
+    const target = ev.kind === "repost" ? store.knownEvents.get(ev.target || "") : ev;
+    if (!target) return card;
+    const id = target.id;
+    const likeColor = computed(() => (store.likedByMe(id) ? accent(1) : fg(0.6)));
+    card.child(
+      new Box()
+        .flexRow()
+        .gap(16)
+        .mT(6)
+        .child(
+          actionButton(
+            "message",
+            computed(() => String(store.replyCount(id))),
+          ).onClick(() => openThread(target)),
+        )
+        .child(
+          actionButton(
+            "repeat",
+            computed(() => String(store.repostCount(id))),
+          ).onClick(() => openRepost(target)),
+        )
+        .child(
+          actionButton(
+            "heart",
+            computed(() => String(store.likeCount(id))),
+            likeColor,
+          ).onClick(async () => {
+            if (store.likedByMe(id)) return; // one like
+            await netLike(id, target.author);
+          }),
+        ),
+    );
+    return card;
+  }
+
+  // ---- Feed view shells -----------------------------------------------------
+  function feedList(feedSig: ReadSignal<ChirpEvent[]>): Box {
+    return new Box()
+      .grow()
+      .minH(0)
+      .scrollY()
+      .child(each(feedSig, postCard, new Box().flexCol()));
+  }
+
+  function feedWithEmpty(feedSig: ReadSignal<ChirpEvent[]>, emptyText: string): Box {
+    return new Box()
+      .grow()
+      .minH(0)
+      .relative()
+      .child(feedList(feedSig))
+      .child(
+        new EmptyState(emptyText, { overlay: true }).bindVisible(
+          computed(() => feedSig.get().length === 0),
+        ),
+      );
+  }
+
+  function viewShell(key: string): Box {
+    return new Box()
+      .absolute()
+      .inset(0)
+      .flexCol()
+      .bindVisible(computed(() => bodyView.get() === key));
+  }
+
+  // ---- Composer -------------------------------------------------------------
+  const composeText = signal("");
+  const pendingMedia = signal<any>(null); // { hash, mime, w?, h?, url }
+
+  function autocompleteCandidates(fragment: string): string[] {
+    const frag = fragment.toLowerCase();
+    const seen = new Set<string>();
+    const names: string[] = [];
+    const add = (sn: string | undefined) => {
+      const s = (sn || "").trim();
+      if (s && s.toLowerCase().startsWith(frag) && !seen.has(s.toLowerCase())) {
+        seen.add(s.toLowerCase());
+        names.push(s);
+      }
+    };
+    for (const r of store.getRosterList()) add(r.screenName);
+    for (const f of store.getFollowsList()) add(f.screenName);
+    return names.slice(0, 6);
+  }
+
+  async function attachMediaFromPicker(): Promise<void> {
+    openFilePicker("image/*,video/*,audio/*", async (file) => {
+      try {
+        const prepared: any = await prepareMedia(file);
+        await putMedia(prepared.hash, {
+          blob: prepared.blob,
+          mime: prepared.mime,
+          w: prepared.w,
+          h: prepared.h,
+        });
+        const prev = pendingMedia.get();
+        if (prev && prev.url) URL.revokeObjectURL(prev.url);
+        pendingMedia.set({
+          hash: prepared.hash,
+          mime: prepared.mime,
+          w: prepared.w,
+          h: prepared.h,
+          url: URL.createObjectURL(prepared.blob),
+        });
+      } catch (e) {
+        if (e instanceof MediaTooLargeError) {
+          await alertDialog(
+            `That file is too large to attach. The limit is ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB.`,
+            { title: "Attachment too large" },
+          );
+        } else {
+          console.error("[Chirp] media attach failed", e);
+          await alertDialog("Sorry, that file couldn't be attached.", { title: "Attach failed" });
+        }
+      }
+    });
+  }
+
+  function clearAttachment(): void {
+    const prev = pendingMedia.get();
+    if (prev && prev.url) URL.revokeObjectURL(prev.url);
+    pendingMedia.set(null);
+  }
+
+  function mediaPreviewEl(mime: string, url: string): Box {
+    const kind = mediaKind(mime);
+    if (kind === "video")
+      return new Box().child(new VideoPlayer().src(url).maxW(120).maxH(120).border(fg(0.2)));
+    if (kind === "audio") return new Box().child(new AudioPlayer().src(url).w(200).maxW(200));
+    return new Box().child(new Img().src(url).maxW(120).maxH(120).border(fg(0.2)));
+  }
+
+  function composer(): Box {
+    const ta = new TextArea()
+      .attr("maxlength", String(MAX_CHARS))
+      .placeholder("What's happening?")
+      .resizable("vertical")
+      .minH(56)
+      .wFull()
+      .onInput((v) => composeText.set(v));
+    ta.hostEl((el) => onCleanup(attachAutocomplete(el, { getCandidates: autocompleteCandidates })));
+
+    const preview = new Box()
+      .relative()
+      .mY(4)
+      .child(
+        bindWidget(() => {
+          const m = pendingMedia.get();
+          return m && m.url ? mediaPreviewEl(m.mime, m.url) : new Box();
+        }),
+      )
+      .child(
+        new Box()
+          .absolute()
+          .top(2)
+          .right(2)
+          .inlineFlex()
+          .items("center")
+          .cursor("var(--cursor-pointer)")
+          .color(fg(0.6))
+          .hover((s) => s.color(accent(1)))
+          .tooltip("Remove attachment")
+          .child(new Icon("close").w(14).h(14))
+          .onClick(() => clearAttachment()),
+      )
+      .bindVisible(computed(() => pendingMedia.get() != null));
+
+    const postBtn = new Button("Chirp")
+      .bindDisabled(
+        computed(() => composeText.get().trim().length === 0 && pendingMedia.get() == null),
+      )
+      .onClick(async () => {
+        const text = composeText.get().trim();
+        const media = pendingMedia.get();
+        if (!text && !media) return;
+        try {
+          await netPost(
+            text,
+            media ? { hash: media.hash, mime: media.mime, w: media.w, h: media.h } : undefined,
+          );
+          ta.value("");
+          composeText.set("");
+          clearAttachment();
+        } catch (e) {
+          console.error("[Chirp] post failed", e);
+        }
+      });
+
+    const row = new Box()
+      .flexRow()
+      .justify("between")
+      .items("center")
+      .mT(4)
+      .child(
+        new Box()
+          .inlineFlex()
+          .items("center")
+          .gap(6)
+          .child(
+            new Box()
+              .inlineFlex()
+              .items("center")
+              .cursor("var(--cursor-pointer)")
+              .color(fg(0.6))
+              .hover((s) => s.color(accent(1)))
+              .tooltip("Attach image, video, or audio")
+              .child(new Icon("image").w(18).h(18))
+              .onClick(() => attachMediaFromPicker()),
+          ),
+      )
+      .child(
+        new Span()
+          .opacity(0.6)
+          .tabularNums()
+          .bindText(computed(() => String(MAX_CHARS - composeText.get().length))),
+      )
+      .child(postBtn);
+
+    return new Box()
+      .flexNone()
+      .p(8)
+      .borderBottom(fg(0.15))
+      .flexCol()
+      .child(ta)
+      .child(preview)
+      .child(row);
+  }
+
+  // ---- Navigation actions ---------------------------------------------------
+  function showTopLevel(key: string): void {
+    returnView = key;
+    bodyView.set(key);
+  }
+
+  function openProfile(pk: string, _name: string): void {
+    profilePk.set(pk);
+    bodyView.set("profile");
+    returnView = "profile";
+    if (tabSel.get() !== "profile") {
+      applyingTab = true;
+      tabSel.set("profile");
+      applyingTab = false;
+    }
+  }
+
+  function openThread(ev: ChirpEvent): void {
+    returnView = bodyView.get();
+    threadRoot.set(ev);
+    bodyView.set("thread");
+    replyText.set("");
+    if (replyTA) replyTA.value("");
+  }
+
+  function openHashtag(tag: string): void {
+    returnView = bodyView.get();
+    hashtagTag.set(tag);
+    bodyView.set("hashtag");
+  }
+
+  async function openRepost(ev: ChirpEvent): Promise<void> {
+    const comment = await promptDialog("Add a comment (optional) and repost:", {
+      title: "Repost",
+      okLabel: "Repost",
+      defaultValue: "",
+    });
+    if (comment === null) return;
+    await netRepost(ev.id, ev.author, comment.trim());
+  }
+
+  function markNotificationsRead(): void {
+    const t = now().getTime();
+    store.lastReadTs.set(t);
+    setLastReadTs(t);
+  }
+
+  // A user tab pick (vs. a programmatic highlight from openProfile/openListFeed)
+  // is distinguished by this guard — see the tab effect near "Assemble".
+  let applyingTab = false;
+
+  // ---- Views ----------------------------------------------------------------
+  const firehoseView = viewShell("firehose")
+    .child(composer())
+    .child(feedList(computed(() => store.firehose())));
+
+  const followingView = viewShell("following").child(
+    feedWithEmpty(
+      computed(() => store.following()),
+      "No posts from people you follow yet.",
+    ),
+  );
+
+  const notificationsView = viewShell("notifications").child(
+    new Box()
+      .grow()
+      .minH(0)
+      .relative()
+      .child(
+        new Box()
+          .grow()
+          .minH(0)
+          .scrollY()
+          .child(
+            each(
+              computed(() => store.notifications()),
+              notifRow,
+              new Box().flexCol(),
+            ),
+          ),
+      )
+      .child(
+        new EmptyState("No notifications yet.", { overlay: true }).bindVisible(
+          computed(() => store.notifications().length === 0),
+        ),
+      ),
+  );
+
+  function notifRow(n: Notification): Box {
+    const unread = computed(() => n.event.ts > store.lastReadTs.get());
+    const row = new Box()
+      .p(8)
+      .borderBottom(fg(0.1))
+      .flexRow()
+      .items("start")
+      .gap(8)
+      .cursor("var(--cursor-pointer)")
+      .bindStyle(
+        "background",
+        computed(() => (unread.get() ? accent(0.08) : "transparent")),
+      )
+      .onClick(() => openThread(store.knownEvents.get(n.targetId) || n.event));
+    row.child(
+      new Box().child(new Icon(glyphName(NOTIF_GLYPH[n.kind])).w(16).h(16).color(accent(1))),
+    );
+    const body = new Box().grow().minW(0);
+    const line = new Box()
+      .wordBreak("break-word")
+      .child(new Bold(store.nameForAuthor(n.event.author) || shortPubkey(n.event.author)))
+      .child(new Span(" " + (NOTIF_VERB[n.kind] || "")))
+      .child(new Span(relTime(n.event.ts, now().getTime())).opacity(0.55).mL(6));
+    body.child(line);
+    if (n.event.text)
+      body.child(
+        new Box()
+          .opacity(0.7)
+          .whiteSpace("pre-wrap")
+          .child(new Span(snippet(n.event.text))),
+      );
+    row.child(body);
+    return row;
+  }
+
+  // Profile view: reactive header + the author's own feed.
+  const profileHeaderSlot = bindWidget(() => {
+    const pk = profilePk.get();
+    store.profilesVersion.get();
+    store.filtersVersion.get();
+    store.rosterVersion.get();
+    return pk ? profileHeader(pk) : new Box();
+  }).flexNone();
+  const profileView = viewShell("profile")
+    .child(profileHeaderSlot)
+    .child(
+      feedList(
+        computed(() => (profilePk.get() ? store.profileFeed(profilePk.get() as string) : [])),
+      ),
+    );
+
+  function profileHeader(pk: string): Box {
+    const box = new Box().p(10).borderBottom(fg(0.15)).flexCol();
+    const m = me();
+    const isMe = !!(m && m.signingPubkey === pk);
+    const prof = store.profileFor(pk);
+    const name = store.nameForAuthor(pk) || shortPubkey(pk);
+    box.child(
+      new Box()
+        .flexRow()
+        .gap(12)
+        .child(avatar(pk, 64))
+        .child(
+          new Box()
+            .flexCol()
+            .minW(0)
+            .child(new Bold(name).size("1.2em"))
+            .child(new Span("@" + shortPubkey(pk)).opacity(0.55)),
+        ),
+    );
+    if (prof && prof.bio)
+      box.child(
+        new Box().mT(8).whiteSpace("pre-wrap").wordBreak("break-word").child(new Span(prof.bio)),
+      );
+    if (prof && Array.isArray(prof.links) && prof.links.length) {
+      const links = new Box().flexCol().items("start").gap(2).mT(8);
+      for (const url of prof.links) {
+        links.child(
+          new Box()
+            .inlineFlex()
+            .items("center")
+            .gap(5)
+            .maxW("100%")
+            .cursor("var(--cursor-pointer)")
+            .color(accent(1))
+            .hover((s) => s.underline())
+            .child(new Icon("link").w(14).h(14))
+            .child(new Span(linkLabel(url)).ellipsis())
+            .onClick(() => openExternal(url)),
+        );
+      }
+      box.child(links);
+    }
+    const actions = new Box().flexRow().flexWrap("wrap").gap(8).mT(10);
+    if (isMe) {
+      actions.child(
+        new Button("Edit Profile").onClick(() =>
+          openEditProfile({
+            profile: store.profileFor(pk),
+            parentWin: cx.chrome.root,
+            onSaved: () => store.touchProfiles(),
+          }),
+        ),
+      );
+    } else {
+      const following = store.followSetHas(pk);
+      const muted = store.muteSetHas(pk);
+      const blocked = store.blockSetHas(pk);
+      actions.child(
+        new Button(following ? "Unfollow" : "Follow").onClick(async () => {
+          if (store.followSetHas(pk)) await doUnfollow(pk);
+          else await doFollow(pk, name);
+        }),
+      );
+      actions.child(
+        new Button(muted ? "Unmute" : "Mute").onClick(async () => {
+          if (store.muteSetHas(pk)) await doUnmute(pk);
+          else await doMute(pk, name);
+        }),
+      );
+      actions.child(
+        new Button(blocked ? "Unblock" : "Block").onClick(async () => {
+          if (store.blockSetHas(pk)) await doUnblock(pk);
+          else await doBlock(pk, name);
+        }),
+      );
+      actions.child(
+        new Button("Add to List").onClick((e) => openAddToListMenu(e.left, e.bottom, pk, name)),
+      );
+    }
+    box.child(actions);
+    return box;
+  }
+
+  async function openExternal(url: string): Promise<void> {
+    if (!/^https?:\/\//i.test(url)) return;
+    const surf: any = await loadAppModule("surf");
+    if (surf && surf.openUrl) await surf.openUrl(url);
+    else if (surf && surf.show) await surf.show();
+  }
+
+  async function openAddToListMenu(x: number, y: number, pk: string, name: string): Promise<void> {
+    const lists = await getLists();
+    const items: any[] = lists.map((l: any) => ({
+      label: l.name,
+      indicator: "check",
+      current: l.members.some((mm: any) => mm.pubkey === pk),
+      keepOpen: true,
+      action: async () => {
+        const fresh = (await getLists()).find((x2: any) => x2.id === l.id);
+        if (fresh && fresh.members.some((mm: any) => mm.pubkey === pk))
+          await removeFromList(l.id, pk);
+        else await addToList(l.id, pk, name);
+      },
+    }));
+    if (items.length) items.push({ separator: true });
+    items.push({
+      label: "New List…",
+      icon: "px-plus",
+      action: async () => {
+        const listName = await promptDialog("Name the new list:", { title: "New List" });
+        if (listName == null || !listName.trim()) return;
+        const rec = await createList(listName);
+        await addToList(rec.id, pk, name);
+      },
+    });
+    openMenu({ x, y, items });
+  }
+
+  // ---- Thread view ----------------------------------------------------------
+  const replyText = signal("");
+  let replyTA: TextArea | null = null;
+  const threadParentSlot = bindWidget(() => {
+    const r = threadRoot.get();
+    store.profilesVersion.get();
+    return r ? new Box().borderBottom(fg(0.2), 2).child(postCard(r)) : new Box();
+  }).flexNone();
+
+  function replyComposer(): Box {
+    const ta = new TextArea()
+      .attr("maxlength", String(MAX_CHARS))
+      .placeholder("Post your reply")
+      .resizable("vertical")
+      .minH(48)
+      .grow()
+      .onInput((v) => replyText.set(v));
+    replyTA = ta;
+    ta.hostEl((el) => onCleanup(attachAutocomplete(el, { getCandidates: autocompleteCandidates })));
+    const btn = new Button("Reply")
+      .bindDisabled(computed(() => replyText.get().trim().length === 0))
+      .onClick(async () => {
+        const root = threadRoot.get();
+        const text = replyText.get().trim();
+        if (!root || !text) return;
+        try {
+          await netReply(text, root.id, root.author);
+          ta.value("");
+          replyText.set("");
+        } catch (e) {
+          console.error("[Chirp] reply failed", e);
+        }
+      });
+    return new Box().flexNone().p(8).flexRow().gap(6).borderBottom(fg(0.15)).child(ta).child(btn);
+  }
+
+  const threadView = viewShell("thread")
+    .child(backButton(() => showTopLevel(returnView)))
+    .child(threadParentSlot)
+    .child(replyComposer())
+    .child(
+      feedList(computed(() => (threadRoot.get() ? store.threadReplies(threadRoot.get()!.id) : []))),
+    );
+
+  // ---- Hashtag view ---------------------------------------------------------
+  const hashtagView = viewShell("hashtag")
+    .child(backButton(() => showTopLevel(returnView)))
+    .child(
+      new Box()
+        .weight(700)
+        .size("1.1em")
+        .padX(10)
+        .padT(4)
+        .padB(6)
+        .borderBottom(fg(0.2), 2)
+        .child(new Span().bindText(computed(() => "#" + (hashtagTag.get() || "")))),
+    )
+    .child(
+      feedWithEmpty(
+        computed(() => (hashtagTag.get() ? store.hashtagFeed(hashtagTag.get() as string) : [])),
+        "No cached posts with that tag yet.",
+      ),
+    );
+
+  // ---- Search view ----------------------------------------------------------
+  const searchQuery = signal("");
+  const searchResults = signal<ChirpEvent[]>([]);
+  const searchStatus = signal("");
+  const searchStatusShown = signal(false);
+  let searchToken = 0;
+  const searchInput = new Input()
+    .placeholder("Search posts or #hashtags")
+    .maxLen(80)
+    .onEnter((v) => runSearch(v))
+    .onInput((v) => searchQuery.set(v));
+
+  async function runSearch(query: string): Promise<void> {
+    const q = String(query || "").trim();
+    const token = ++searchToken;
+    const shown = new Set<string>();
+    if (!q) {
+      searchResults.set([]);
+      searchStatusShown.set(false);
+      return;
+    }
+    const local = store.searchLocal(q);
+    for (const ev of local) shown.add(ev.id);
+    searchResults.set(local);
+    searchStatusShown.set(true);
+    searchStatus.set("Searching the network…");
+    await netSearch(q, {
+      onResult: (ev: ChirpEvent) => {
+        if (token !== searchToken) return;
+        if (shown.has(ev.id) || store.feedHidden(ev.author)) return;
+        shown.add(ev.id);
+        searchResults.set([...searchResults.get(), ev]);
+      },
+    });
+    if (token !== searchToken) return;
+    searchStatus.set(
+      shown.size
+        ? `${shown.size} ${shown.size === 1 ? "result" : "results"}`
+        : "No matching posts found.",
+    );
+  }
+
+  const searchView = viewShell("search")
+    .child(
+      new Box()
+        .flexNone()
+        .flexRow()
+        .gap(6)
+        .p(8)
+        .borderBottom(fg(0.12))
+        .child(searchInput.grow())
+        .child(
+          new Button()
+            .icon("search")
+            .tooltip("Search")
+            .onClick(() => runSearch(searchQuery.get())),
+        ),
+    )
+    .child(
+      new Box()
+        .flexNone()
+        .padX(10)
+        .padY(6)
+        .opacity(0.6)
+        .borderBottom(fg(0.1))
+        .bindVisible(searchStatusShown)
+        .child(new Span().bindText(searchStatus)),
+    )
+    .child(
+      feedWithEmpty(
+        computed(() => searchResults.get()),
+        "No matching posts found.",
+      ),
+    );
+
+  // ---- Lists overview -------------------------------------------------------
+  async function refreshLists(): Promise<void> {
+    listsSig.set(await getLists());
+    const id = openListId.get();
+    if (id) {
+      const l = (await getLists()).find((x: any) => x.id === id);
+      listMeta.set(l || null);
+      if (!l) {
+        openListId.set(null);
+        showTopLevel("lists");
+      }
+    }
+  }
+
+  const listsView = viewShell("lists")
+    .child(
+      new Box()
+        .flexNone()
+        .p(8)
+        .borderBottom(fg(0.12))
+        .child(
+          new Button().icon("plus", "New List").onClick(async () => {
+            const name = await promptDialog("Name the new list:", { title: "New List" });
+            if (name == null || !name.trim()) return;
+            await createList(name);
+          }),
+        ),
+    )
+    .child(
+      new Box()
+        .grow()
+        .minH(0)
+        .relative()
+        .child(
+          new Box()
+            .grow()
+            .minH(0)
+            .scrollY()
+            .child(
+              each(
+                computed(() => listsSig.get()),
+                listRow,
+                new Box().flexCol(),
+              ),
+            ),
+        )
+        .child(
+          new EmptyState("No lists yet. Create one to group authors into a timeline.", {
+            overlay: true,
+          }).bindVisible(computed(() => listsSig.get().length === 0)),
+        ),
+    );
+
+  function listRow(list: any): Box {
+    const n = list.members.length;
+    return new Box()
+      .flexRow()
+      .items("baseline")
+      .gap(8)
+      .padX(12)
+      .padY(10)
+      .borderBottom(fg(0.1))
+      .cursor("var(--cursor-pointer)")
+      .hover((s) => s.bg(fg(0.06)))
+      .child(new Bold(list.name))
+      .child(
+        new Span(`${n} ${n === 1 ? "member" : "members"}`).opacity(0.55).mL("auto").tabularNums(),
+      )
+      .onClick(() => openListFeed(list.id));
+  }
+
+  // ---- List feed ------------------------------------------------------------
+  async function openListFeed(id: string): Promise<void> {
+    const list = (await getLists()).find((l: any) => l.id === id);
+    if (!list) return;
+    openListId.set(id);
+    listMeta.set(list);
+    returnView = "listfeed";
+    bodyView.set("listfeed");
+    if (tabSel.get() !== "lists") {
+      applyingTab = true;
+      tabSel.set("lists");
+      applyingTab = false;
+    }
+  }
+
+  const listMembersSlot = bindWidget(() => {
+    const list = listMeta.get();
+    store.profilesVersion.get();
+    store.rosterVersion.get();
+    const box = new Box().flexWrap("wrap").flexRow().gap(6).padX(10).padY(8).borderBottom(fg(0.12));
+    if (!list) return box;
+    if (!list.members.length) {
+      return box.child(
+        new Span("No members yet — add people from their profile.").opacity(0.55).italic(),
+      );
+    }
+    for (const mm of list.members) {
+      const chip = new Box()
+        .inlineFlex()
+        .items("center")
+        .gap(4)
+        .padL(2)
+        .padR(4)
+        .padY(2)
+        .border(fg(0.2))
+        .rounded(12);
+      chip
+        .child(
+          new Box()
+            .inlineFlex()
+            .items("center")
+            .gap(5)
+            .cursor("var(--cursor-pointer)")
+            .child(avatar(mm.pubkey, 20))
+            .child(
+              new Span(store.nameForAuthor(mm.pubkey) || mm.screenName || shortPubkey(mm.pubkey)),
+            )
+            .onClick(() => openProfile(mm.pubkey, mm.screenName || "")),
+        )
+        .child(
+          new Box()
+            .inlineFlex()
+            .items("center")
+            .cursor("var(--cursor-pointer)")
+            .color(fg(0.5))
+            .hover((s) => s.color(accent(1)))
+            .tooltip("Remove from list")
+            .child(new Icon("close").w(12).h(12))
+            .onClick(async () => {
+              await removeFromList(list.id, mm.pubkey);
+            }),
+        );
+      box.child(chip);
+    }
+    return box;
+  }).flexNone();
+
+  const listFeedView = viewShell("listfeed")
+    .child(backButton(() => showTopLevel("lists")))
+    .child(
+      new Box()
+        .flexNone()
+        .flexRow()
+        .items("center")
+        .gap(8)
+        .padX(10)
+        .padT(2)
+        .padB(6)
+        .borderBottom(fg(0.2), 2)
+        .child(new Bold().size("1.1em").bindText(computed(() => listMeta.get()?.name || "")))
+        .child(
+          new Box()
+            .mL("auto")
+            .inlineFlex()
+            .items("center")
+            .cursor("var(--cursor-pointer)")
+            .color(fg(0.6))
+            .hover((s) => s.color(accent(1)))
+            .tooltip("List options")
+            .child(new Icon("more-h").w(18).h(18))
+            .onClick((e) => openListMenu(e.left, e.bottom)),
+        ),
+    )
+    .child(listMembersSlot)
+    .child(
+      feedWithEmpty(
+        computed(() => store.listFeed(listMembers.get())),
+        "No posts from this list's members yet.",
+      ),
+    );
+
+  function openListMenu(x: number, y: number): void {
+    const id = openListId.get();
+    if (!id) return;
+    openMenu({
+      x,
+      y,
+      items: [
+        {
+          label: "Rename list…",
+          icon: "px-edit",
+          action: async () => {
+            const list = (await getLists()).find((l: any) => l.id === id);
+            const name = await promptDialog("Rename list:", {
+              title: "Rename List",
+              defaultValue: list ? list.name : "",
+            });
+            if (name != null && name.trim()) await renameList(id, name);
+          },
+        },
+        {
+          label: "Delete list",
+          icon: "px-trash",
+          action: async () => {
+            const list = (await getLists()).find((l: any) => l.id === id);
+            const ok = await confirmDialog(
+              `Delete the list "${list ? list.name : ""}"? Its members aren't unfollowed — only the list is removed.`,
+              { title: "Delete List", okLabel: "Delete" },
+            );
+            if (!ok) return;
+            await deleteList(id);
+            openListId.set(null);
+            showTopLevel("lists");
+          },
+        },
+      ],
+    });
+  }
+
+  // ---- Relay view -----------------------------------------------------------
+  async function loadRelayStats(): Promise<void> {
+    relayMode.set(isRelayMode());
+    relayStats.set(await getRelayStats());
+  }
+
+  const relayView = viewShell("relay").child(
+    new Box()
+      .grow()
+      .minH(0)
+      .scrollY()
+      .child(
+        new Box()
+          .p(14)
+          .flexCol()
+          .gap(12)
+          .child(
+            new Checkbox("Be a relay").bindChecked(relayMode).onChange(async (on) => {
+              await setRelayMode(on, () => loadRelayStats());
+              relayMode.set(on);
+              bumpStatus();
+              loadRelayStats();
+            }),
+          )
+          .child(
+            new Para(
+              "A relay aggregates and re-serves everyone's signed posts in the feed, so followers can catch up on a person's posts even while that person is offline. Because every post is signed, a relay can't forge or alter content — it only stores and re-serves. Leave this on while your computer stays online to help the network.",
+            )
+              .opacity(0.75)
+              .lineHeight(1.35),
+          )
+          .child(
+            new Box()
+              .gridCols("auto 1fr")
+              .gap("4px 14px")
+              .padT(8)
+              .borderTop(fg(0.12))
+              .child(new Span("Events cached").opacity(0.65))
+              .child(
+                new Span().tabularNums().bindText(computed(() => String(relayStats.get().events))),
+              )
+              .child(new Span("Authors").opacity(0.65))
+              .child(
+                new Span().tabularNums().bindText(computed(() => String(relayStats.get().authors))),
+              )
+              .child(new Span("Media cached").opacity(0.65))
+              .child(
+                new Span().tabularNums().bindText(computed(() => String(relayStats.get().media))),
+              ),
+          ),
+      ),
+  );
+
+  // ---- Shared bits ----------------------------------------------------------
+  function backButton(onClick: () => void): Box {
+    return new Box()
+      .flexNone()
+      .inlineFlex()
+      .items("center")
+      .gap(6)
+      .padX(10)
+      .padY(6)
+      .m(4)
+      .border(fg(0.25))
+      .cursor("var(--cursor-pointer)")
+      .hover((s) => s.bg(fg(0.07)))
+      .child(new Icon("arrow-left").w(14).h(14))
+      .child(new Span("Back"))
+      .onClick(() => onClick());
+  }
+
+  function glyphName(cls: string): string {
+    return (cls || "px-message").replace(/^px-/, "");
+  }
+
+  // ---- Status bar -----------------------------------------------------------
+  const statusText = computed(() => {
+    statusVersion.get();
+    const base = (networkState.get() as string) || "offline";
+    return relayMode.get() ? `${base} · relaying` : base;
+  });
+  function bumpStatus(): void {
+    statusVersion.set(statusVersion.get() + 1);
+  }
+
+  // Tray attention while unread + window not foreground is wired in index.ts's
+  // effect over store.unread(); here we just expose openNotifications.
+  function openNotifications(): void {
+    applyingTab = true;
+    tabSel.set("notifications");
+    applyingTab = false;
+    bodyView.set("notifications");
+    returnView = "notifications";
+    markNotificationsRead();
+  }
+
+  // ---- Tab side-effects -----------------------------------------------------
+  // Reacting to tabSel drives which body view shows + per-tab side effects. A
+  // programmatic highlight (openProfile/openListFeed set tabSel with
+  // applyingTab=true) is skipped so it doesn't clobber the drilled-in target.
+  effect(() => {
+    const t = tabSel.get();
+    if (applyingTab) return;
+    bodyView.set(t);
+    returnView = t;
+    if (t === "profile") {
+      const m = me();
+      profilePk.set(m ? m.signingPubkey : null);
+    } else if (t === "notifications") {
+      markNotificationsRead();
+    } else if (t === "lists") {
+      openListId.set(null);
+      refreshLists();
+    } else if (t === "search") {
+      queueMicrotask(() => searchInput.focus());
+    } else if (t === "relay") {
+      loadRelayStats();
+    }
+  });
+
+  // ---- Assemble -------------------------------------------------------------
+  relayMode.set(isRelayMode());
+
+  const body = new Box()
+    .grow()
+    .minH(0)
+    .relative()
+    .child(firehoseView)
+    .child(followingView)
+    .child(listsView)
+    .child(listFeedView)
+    .child(searchView)
+    .child(notificationsView)
+    .child(profileView)
+    .child(relayView)
+    .child(hashtagView)
+    .child(threadView);
+
+  const root = new Window(cx.chrome)
+    .flexCol()
+    .fill()
+    .bg("var(--bg-window)")
+    .child(new Tabs(TABS, tabSel))
+    .child(body)
+    .child(new StatusBar().cls("cb-selectable").child(new Label().bindText(statusText)));
+
+  // Tray attention: badge while unread accumulates AND the window isn't the
+  // foreground view (index.ts owns tray add/remove; the badge is reactive here).
+  effect(() => {
+    const n = store.unread();
+    const vis = cx.chrome.visible.get();
+    if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { attention: n > 0 && !vis });
+  });
+
+  onCleanup(() => {
+    for (const u of mediaUrls) URL.revokeObjectURL(u);
+    mediaUrls.clear();
+    const m = pendingMedia.get();
+    if (m && m.url) URL.revokeObjectURL(m.url);
+  });
+
+  return {
+    root,
+    openNotifications,
+    openProfileByPk: (pk: string) => openProfile(pk, ""),
+    bumpStatus,
+    refreshLists,
+  };
+}

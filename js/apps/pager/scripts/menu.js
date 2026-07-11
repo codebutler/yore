@@ -32,7 +32,10 @@ export async function openScriptsMenu(anchor) {
       });
     }
   }
-  const rect = anchor.getBoundingClientRect();
+  // `anchor` may be a DOM element (classic callers) or a plain
+  // { left, bottom } bounds object (the toolkit buddy-list view, which has no
+  // element to hand us — it anchors from the click's ClickInfo bounds).
+  const rect = anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : anchor;
   openMenu({
     x: rect.left,
     y: rect.bottom,

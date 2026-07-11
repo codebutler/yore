@@ -211,10 +211,12 @@ export async function loadScript(name, source) {
         consoleAppend(name, `query: no peer named "${nick}"`, true);
         return "null";
       }
-      // Lazy import: im-window-view pulls in the app boot graph, so a static
-      // import here would create a load-time cycle through index.js.
-      const { openFor } = await import("../im-window-view.js");
-      openFor(match.pubkey);
+      // Route through the running app instance's openIm verb (the registry
+      // seam) rather than reaching into a view module — the toolkit views own
+      // no cross-module entry points.
+      const { loadAppModule } = await import("../../../app-registry.js");
+      const pager = await loadAppModule("pager");
+      pager.openIm(match.pubkey);
       return "null";
     },
     "chat.registerTransform": () => {

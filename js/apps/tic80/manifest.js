@@ -14,5 +14,5 @@ export const manifest = {
   // .tic cartridges auto-route here (loaded + run in the console).
   openExts: ["tic"],
   help: "js/apps/tic80/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

@@ -59,6 +59,9 @@ export interface ToolkitWindowOpts {
   alwaysOnTop?: boolean;
   /** Omit the taskbar button (tray-resident companions like Butler). */
   noTaskButton?: boolean;
+  /** Tray icon id this window's minimize animation flies toward (tray-resident
+   *  apps that still allow minimize, e.g. Egg). Passed through to mountWindow. */
+  trayId?: string;
   /** Center the window on first mount. */
   center?: boolean;
   /** Lock the window body to a fixed aspect ratio (e.g. "1/1" for WASM-4's

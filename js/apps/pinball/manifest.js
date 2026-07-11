@@ -6,5 +6,5 @@ export const manifest = {
   description: "Pinball arcade game.",
   keywords: ["pinball", "arcade", "flippers", "ball", "game"],
   help: "js/apps/pinball/help.md",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

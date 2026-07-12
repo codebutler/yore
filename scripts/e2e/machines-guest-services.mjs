@@ -74,33 +74,45 @@ const localImage = existsSync(new URL("./.cache/buildroot-bzimage68.bin", import
   ? `${BASE}/scripts/e2e/.cache/buildroot-bzimage68.bin`
   : null;
 if (!localImage) console.warn("no cached image — falling back to i.copy.sh (may fail behind a proxy)");
-// Boot through the REAL VM window (openVmWindow) rather than a bare div: a
-// focused cb-window is what makes the desktop's keyboard-broker handlers
-// (desktop-icons type-select etc.) yield — typing into a naked canvas gets
-// letters eaten by desktop shortcuts, exactly as a real user's VM does not.
+// Boot through the REAL VM window rather than a bare div: a focused cb-window
+// is what makes the desktop's keyboard-broker handlers (desktop-icons
+// type-select etc.) yield — typing into a naked canvas gets letters eaten by
+// desktop shortcuts, exactly as a real user's VM does not.
+//
+// Machines is a toolkit app now (no vm-window.js/openVmWindow): patch the v86
+// backend's catalog so the buildroot6 profile boots the local image, create a
+// VM record, then drive the manager UI (select row → Start) like a user would.
 await page.evaluate(async (imageUrl) => {
   const { v86Backend } = await import("/js/apps/machines/backends/v86.js");
-  const { openVmWindow } = await import("/js/apps/machines/vm-window.js");
-  const profile = v86Backend.catalog().find((p) => p.id === "buildroot6");
-  if (!profile) throw new Error("buildroot6 profile missing");
-  const boot = imageUrl
-    ? {
-        ...profile,
-        config: { ...profile.config, bzimage: { url: imageUrl, async: false } },
-      }
-    : profile;
-  const { win, handle } = await openVmWindow({
-    vm: { id: "e2e-buildroot", name: "E2E Buildroot" },
-    profile: boot,
-    backend: v86Backend,
-    savedState: null,
-    onClosed: () => {},
-  });
-  window.__vmWin = win;
-  window.__vmHandle = handle;
-  window.__vmCanvas = win.$root.querySelector("canvas");
-  if (!window.__vmCanvas) throw new Error("no canvas in VM window");
+  if (!v86Backend.catalog().some((p) => p.id === "buildroot6"))
+    throw new Error("buildroot6 profile missing");
+  if (imageUrl) {
+    const orig = v86Backend.catalog.bind(v86Backend);
+    v86Backend.catalog = () =>
+      orig().map((p) =>
+        p.id === "buildroot6"
+          ? { ...p, config: { ...p.config, bzimage: { url: imageUrl, async: false } } }
+          : p,
+      );
+  }
+  const store = await import("/js/apps/machines/store.ts");
+  await store.createVm({ name: "E2E Buildroot", backendId: "v86", profileId: "buildroot6" });
+  const reg = await import("/js/app-registry.js");
+  await reg.openApp("machines");
 }, localImage);
+const manager = page.locator('cb-window[app="machines"][name="Machines"]');
+await manager.getByText("E2E Buildroot").first().click();
+await manager.getByText("Start", { exact: true }).click();
+// The VM window mounts with the guest canvas in its shadow root.
+await page.locator('cb-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
+await page.evaluate(() => {
+  const vm = [...document.querySelectorAll('cb-window[app="machines"]')].find((w) =>
+    w.$root?.querySelector("canvas"),
+  );
+  if (!vm) throw new Error("no canvas in VM window");
+  window.__vmWin = vm;
+  window.__vmCanvas = vm.$root.querySelector("canvas");
+});
 console.log("v86 worker constructed; waiting for guest boot…");
 
 // Wait for the console to settle (buildroot boots to an autologin shell).

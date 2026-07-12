@@ -1,0 +1,45 @@
+#!/bin/sh
+# pcctl — drive the pc desktop from a guest over the /Ctl bridge (pc#427).
+#
+# Wire protocol (pc js/guest-ctl/protocol.js): length-prefixed frames over a
+# plain TCP stream to the gateway —
+#   request : "<VERB> <payloadLen>\n" + payload bytes
+#   response: "<OK|ERR> <payloadLen>\n" + payload bytes
+#
+# POSIX sh + busybox nc only. Known v1 limit: trailing newlines of a clipget
+# payload are eaten by command substitution; multi-line content is otherwise
+# preserved.
+
+usage() {
+  echo "usage: pcctl open <app|path> | notify <text> | clipget | clipset [text]" >&2
+  exit 2
+}
+
+GW="${PC_GATEWAY:-$(ip route 2>/dev/null | awk '/^default/ {print $3; exit}')}"
+GW="${GW:-10.0.2.1}"
+PORT="${PC_CTL_PORT:-1024}"
+
+[ $# -ge 1 ] || usage
+cmd=$1
+shift
+case "$cmd" in
+  open)   verb=OPEN;    payload="$*"; [ -n "$payload" ] || usage ;;
+  notify) verb=NOTIFY;  payload="$*"; [ -n "$payload" ] || usage ;;
+  clipget) verb=CLIPGET; payload="" ;;
+  clipset)
+    verb=CLIPSET
+    if [ $# -gt 0 ]; then payload="$*"; else payload=$(cat); fi
+    ;;
+  *) usage ;;
+esac
+
+len=$(printf %s "$payload" | wc -c)
+out=$({ printf '%s %s\n' "$verb" "$len"; printf %s "$payload"; } | nc -w 3 "$GW" "$PORT")
+
+hdr=$(printf '%s\n' "$out" | head -n 1)
+body=$(printf '%s\n' "$out" | sed 1d)
+case "$hdr" in
+  OK*)  [ -n "$body" ] && printf '%s\n' "$body"; exit 0 ;;
+  ERR*) echo "pcctl: ${body:-error}" >&2; exit 1 ;;
+  *)    echo "pcctl: no response from $GW:$PORT (is the virtual network up?)" >&2; exit 1 ;;
+esac

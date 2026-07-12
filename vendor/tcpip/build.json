@@ -1,6 +1,6 @@
 {
+  "$comment": "tcpip.wasm is NOT copied from node_modules — it is a locally source-rebuilt artifact carrying the pc#433 bridge-teardown fix (bun patch can't carry a binary wasm). Rebuild it with vendor/tcpip/build-wasm.sh; see vendor/tcpip/WASM-PATCH.md.",
   "packages": ["tcpip", "@tcpip/dhcp", "@tcpip/dns", "@tcpip/v86"],
   "expects": ["createStack", "createDhcp", "createDns", "createV86NetworkStream"],
-  "tsNoCheck": true,
-  "copy": [["tcpip/tcpip.wasm", "../tcpip.wasm"]]
+  "tsNoCheck": true
 }

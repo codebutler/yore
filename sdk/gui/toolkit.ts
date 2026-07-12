@@ -1622,6 +1622,13 @@ export class LabeledToolButton extends GhostButton {
       .rounded(4)
       .color(fg(0.9))
       .cursor("pointer")
+      // line-height:1 used to leak in from base-sheet.js's `cb-toolbar >
+      // button` descendant selector (a plain <button> direct child of the
+      // old <cb-toolbar> tag) — now that Toolbar renders a <div>, that
+      // selector no longer matches, so pin the same value explicitly to
+      // keep the icon-over-label column the same height (archiver's
+      // Open/Extract/View/Up strip, machines' manager toolbar).
+      .lineHeight(1)
       .hover((b) => b.border(fg(0.2)).bg(fg(0.06)))
       .active((b) => b.bg(accent(0.18)).border(accent(0.4)))
       .tooltip(label)
@@ -2753,25 +2760,49 @@ export class Progress extends Widget {
   }
 }
 
-// OS toolbar chrome — wraps <cb-toolbar>/<cb-tool-button> (the strip layout +
-// button face come from the adopted cb-window.css/base.css; cb-tool-button
-// self-classes as .cb-toolbar-btn on connect). The classic `toolbar-action`
-// act-delegation event is NOT carried over: toolkit buttons wire onClick →
-// cx.dispatch directly. The host (gui-app) registers the custom elements.
+// OS toolbar chrome — the EXACT <cb-toolbar> recipe from css/cb-window.css
+// (flex row, 30px min-height, 4px 6px padding, hairline accent-.3 bottom
+// border, accent-.04 tint, overflow clipped), reproduced as fluent inline
+// styles so the strip no longer depends on the <cb-toolbar> custom element
+// or its adopted-sheet tag selector. Keep this in sync with cb-window.css —
+// the <cb-toolbar> tag itself stays registered for legacy/driver consumers
+// (toy-shell, chopper, wasm4, page's print-hide rule) that still construct
+// it directly; this widget just stops being one of them.
 export class Toolbar extends Widget {
   constructor() {
-    super("cb-toolbar");
+    super("div");
+    this.flexRow()
+      .minH(30)
+      .gap(4)
+      .padY(4)
+      .padX(6)
+      .borderBottom(accent(0.3))
+      .bg(accent(0.04))
+      .boxBorder()
+      .minW(0)
+      .clip();
   }
 }
+// A real <button> self-classed `.cb-toolbar-btn` (the same class the old
+// <cb-tool-button> custom element added on connect) — the button FACE
+// (border, hover/active wash, `[data-active]` pressed state, disabled
+// dimming) is a class selector in base-sheet.js, not a tag selector, so it
+// applies unchanged. Using a real <button> also gives Enter/Space
+// activation and focusability for free — the custom element's
+// role="button"/tabindex/keydown shim is no longer needed. The classic
+// `toolbar-action` act-delegation event is NOT carried over: toolkit
+// buttons wire onClick → cx.dispatch directly.
 export class ToolButton extends Widget {
   constructor(label?: string) {
-    super("cb-tool-button");
+    super("button");
+    this.attr("type", "button").cls("cb-toolbar-btn");
     if (label != null) this.text(label);
   }
-  /** Icon-mode tool button: sets the `icon` attribute (square face from the
-   *  adopted toolbar chrome) and paints the glyph. */
+  /** Icon-mode tool button: the borderless/transparent square face (was the
+   *  `icon` attribute → `.cb-toolbar-btn--icon` class translation the custom
+   *  element performed on connect; applied directly now) and paints the glyph. */
   icon(name: string): this {
-    return this.attr("icon", "").child(new Icon(name));
+    return this.cls("cb-toolbar-btn--icon").child(new Icon(name));
   }
   disabled(on = true): this {
     if (on) this.el.setAttribute("disabled", "");
@@ -2780,23 +2811,70 @@ export class ToolButton extends Widget {
   }
 }
 
-// A classic menubar item — wraps the OS <cb-menu-button> (registered in
-// js/gui-app.ts alongside cb-toolbar). It owns its own popup: on click it
-// resolves `.items(fn)` (a sync or async array of menu.js item specs) and opens
-// the OS menu anchored to itself, so the caller never touches openMenu. Drop
-// these into a `Toolbar` for a Win32-style File/Edit/Help menubar (retro).
+// A classic menubar item — a real <button> that owns its own popup: on
+// click it resolves `.menu(fn)` (a sync or async array of menu.js-shaped
+// item specs) and opens the toolkit's own `openMenu` (sdk/gui/surface.ts)
+// anchored to itself, so the caller never touches openMenu directly. Drop
+// these into a `Toolbar` for a Win32-style File/Edit/Help menubar (retro,
+// the sole consumer). Previously wrapped the OS <cb-menu-button> custom
+// element, which opened through js/menu.js; retro's item specs (label,
+// action, separator, disabled, `indicator: "check"`, current) are a strict
+// subset of surface.ts's `MenuItem` shape — `current` alone already renders
+// the checkmark look there, so the js/menu.js-only `indicator`/`radioGroup`/
+// `keepOpen` fields are simply unused, not silently dropped behavior. The
+// caret glyph (`::after` content on the old cb-menu-button tag) is now a
+// real child span, since the widget no longer renders that tag.
 export class MenuButton extends Widget {
+  private _menuFn: (() => unknown[] | Promise<unknown[]>) | null = null;
+  private _open = signal<boolean>(false);
+  private _handle: { close(): void } | null = null;
+
   constructor(label?: string) {
-    super("cb-menu-button");
+    super("button");
+    this.attr("type", "button").cls("cb-toolbar-btn");
     if (label != null) this.text(label);
+    this.child(new Span("▾").inlineFlex().mL(4).size(11).lineHeight("1").opacity(0.7));
+    this.bindAttr(
+      "aria-expanded",
+      computed(() => (this._open.get() ? "true" : "false")),
+    );
+    this.onClick(() => void this._toggle());
+    this.own(() => this._handle?.close());
   }
-  /** Imperative item source — a function returning the menu.js item specs
-   *  (sync or async), re-evaluated on every open so the menu reflects live
-   *  state (recent files, running/paused flags). Named `menu()` (not `items`)
-   *  since `Widget.items` is the align-items helper. */
+
+  /** Imperative item source — a function returning the menu.js-shaped item
+   *  specs (sync or async), re-evaluated on every open so the menu reflects
+   *  live state (recent files, running/paused flags). Named `menu()` (not
+   *  `items`) since `Widget.items` is the align-items helper. */
   menu(fn: () => unknown[] | Promise<unknown[]>): this {
-    (this.el as unknown as { items: unknown }).items = fn;
+    this._menuFn = fn;
     return this;
+  }
+
+  private async _toggle(): Promise<void> {
+    if (this._open.get()) {
+      this._handle?.close();
+      return;
+    }
+    if (this.el.hasAttribute("disabled") || !this._menuFn) return;
+    const items = await this._menuFn();
+    if (!items || items.length === 0) return;
+    const r = this.el.getBoundingClientRect();
+    const anchor = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    this._open.set(true);
+    // Dynamic import breaks the toolkit↔surface static cycle — same pattern
+    // as Select's dropdown (surface.ts statically imports toolkit widgets;
+    // this open path is the only reverse edge, and it's lazy/user-triggered).
+    const { openMenu } = await import("./surface.ts");
+    if (!this._open.get()) return; // toggled shut again before this resolved
+    this._handle = openMenu({
+      anchor,
+      items: items as import("./surface.ts").MenuItem[],
+      onDismiss: () => {
+        this._open.set(false);
+        this._handle = null;
+      },
+    });
   }
 }
 

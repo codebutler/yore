@@ -1,0 +1,74 @@
+# vendor/tcpip.wasm — locally patched (pc#433)
+
+`vendor/tcpip.wasm` is **NOT** the pristine wasm shipped in the `tcpip` npm
+package. It is rebuilt from upstream source with a fix for a real lwIP bug, the
+same way `vendor/doom` and `vendor/wren` are self-built wasm artifacts. The
+JS bundle (`vendor/tcpip/tcpip.mjs`) is unchanged — only the wasm differs.
+
+## The bug (pc#433)
+
+`stack.interfaces.remove(bridge)` corrupted lwIP's `MEMP_SYS_TIMEOUT` pool:
+after ONE bridge remove+recreate, the first inbound TCP SYN trapped the wasm
+(`Assertion "sys_timeout: timeout != NULL, pool MEMP_SYS_TIMEOUT is empty"
+failed at lwip/src/core/timeouts.c` → `unreachable`), and a second remove
+killed `create_bridge_interface` outright.
+
+**Root cause:** lwIP's `bridgeif_fdb_init()` arms a self-rearming
+`sys_timeout(BRIDGEIF_AGE_TIMER_MS, bridgeif_age_tmr, fdb)` for the bridge's
+forwarding-DB aging, and lwIP has **no bridge teardown** — `netif_remove()`
+never cancels it. The tcpip.js `lwipopts.h` sizes the pool with headroom for
+exactly one bridge (`MEMP_NUM_SYS_TIMEOUT = LWIP_NUM_SYS_TIMEOUT_INTERNAL + 1`),
+so a single leaked bridge timer exhausts the pool (and the orphaned timer keeps
+firing on freed FDB memory). DHCP/DNS/ICMP kept working because nothing on those
+paths arms a *new* `sys_timeout`; the corruption stayed latent until TCP armed a
+timer on an inbound connection.
+
+## The fix
+
+Add the missing teardown (mirrors lwIP's own init structure) and call it from
+the shim's `remove_bridge_interface`:
+
+- `bridgeif_fdb_deinit(fdb)` — `sys_untimeout(bridgeif_age_tmr, fdb)` + free FDB.
+- `bridgeif_deinit(netif)` — free the FDB (via the above) + the bridge private
+  state, null `netif->state`.
+- `remove_bridge_interface()` calls `bridgeif_deinit(netif)` before
+  `netif_remove()` + `free()`.
+
+The two source patches are in `wasm-patches/`:
+- `0001-lwip-STABLE-2_2_0-bridge-teardown.patch` (lwIP `bridgeif.c/.h` + `bridgeif_fdb.c`)
+- `0002-shim-remove_bridge_interface-deinit.patch` (tcpip.js `wasm/bridge_interface.c`)
+
+## Why not `bun patch`?
+
+`bun patch` cannot carry this fix. The leak is C compiled into `tcpip.wasm`, and
+bun's patch format does not encode binary files — a committed binary patch
+reinstalls as the *pristine* wasm (verified: the extracted, patch-hashed cache
+entry is byte-identical to upstream). And there is no JS-layer lever: the binding
+only calls the `remove_bridge_interface` export; lwIP exposes no `sys_untimeout`
+to JS. So the wasm is a source-rebuilt committed artifact, and
+`vendor/tcpip/build.json` no longer `copy`s the pristine wasm out of
+`node_modules` (which would clobber this fix on the next `vendor/build.sh`).
+
+## Rebuild
+
+Toolchain (not in the default dev container — install per session, like
+emscripten for doom/wren):
+
+```sh
+sudo apt-get install -y clang lld llvm wasi-libc libclang-rt-18-dev-wasm32
+bash vendor/tcpip/build-wasm.sh          # clones upstream + lwIP, patches, builds
+cd vendor && bun test ../js/vnet/tap-pool.test.js   # regression gate (real stack)
+```
+
+`build-wasm.sh` pins the upstream shim rev (`cc24c1a`) and lwIP tag
+(`STABLE-2_2_0_RELEASE`) it was built from. ABI compatibility with
+`tcpip.mjs@0.4.0` is proven by `js/vnet/tap-pool.test.js`, which drives a real
+Linux TCP handshake through the vendored `.mjs` + this wasm.
+
+## On a `tcpip` version bump
+
+Bumping the `tcpip` dependency regenerates `tcpip.mjs` but **not** this wasm
+(build.json no longer copies it). You MUST re-run `build-wasm.sh` against the new
+version's matching upstream rev, re-check the two patches still apply (or
+re-derive them), and re-run the regression gate — otherwise the committed wasm
+is stale relative to the bundled `.mjs`.

@@ -40,7 +40,7 @@ jobs:
   # a JS action), so the e2e status check still reports on every PR even when the
   # heavy jobs are skipped — no "expected — waiting" limbo on a required check.
   changes:
-    runs-on: namespace-profile-default
+    runs-on: namespace-profile-xs # trivial: checkout + paths-filter
     outputs:
       atlas: ${{ steps.filter.outputs.atlas }}
       guest: ${{ steps.filter.outputs.guest }}
@@ -86,7 +86,7 @@ jobs:
   atlas:
     needs: changes
     if: ${{ needs.changes.outputs.atlas == 'true' }}
-    runs-on: namespace-profile-default
+    runs-on: namespace-profile-md # Playwright + disc install, isolated pool
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4.2.2
@@ -131,7 +131,7 @@ jobs:
   guest-services:
     needs: changes
     if: ${{ needs.changes.outputs.guest == 'true' }}
-    runs-on: namespace-profile-default
+    runs-on: namespace-profile-md # v86 emulator + Playwright, isolated pool
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4.2.2

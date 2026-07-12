@@ -34,24 +34,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Five gates, five parallel jobs — each on a runner SIZED to its work. oxfmt is
+  # single-threaded and trivial (xxs = 1 vCPU); lint + help-index are light (xs);
+  # typecheck and test (test shells out to xorriso) get sm. fail-fast:false so a
+  # PR still surfaces every problem at once across the five check rows. Sizing
+  # spreads the gates across the xxs/xs/sm pools, and moving e2e / previews /
+  # disc-builds onto their own md / lg pools means a long build or a burst of
+  # preview deploys can no longer starve PR CI — that per-profile pool contention
+  # is what stuck PRs in the queue for hours.
   check:
-    runs-on: namespace-profile-default
+    runs-on: namespace-profile-${{ matrix.profile }}
     strategy:
-      # Run every gate even if one fails, so a PR shows all problems at once.
       fail-fast: false
       matrix:
-        # Each maps to a script in package.json:
-        #   typecheck = tsc -p jsconfig.json (checked-JS)
-        #   lint = oxlint (zero warnings tolerated)
-        #   format:check = oxfmt --check
-        #   test = bun test (pure-logic unit tests)
-        #   check:help-index = Help app's sdk-index.json is up to date
-        task:
-          - "typecheck"
-          - "lint"
-          - "format:check"
-          - "test"
-          - "check:help-index"
+        # task = a package.json script; profile = the t-shirt-sized Namespace
+        # runner it runs on (namespace-profile-<profile>).
+        include:
+          - task: "format:check" # oxfmt --check
+            profile: xxs
+          - task: "lint" # oxlint (zero warnings tolerated)
+            profile: xs
+          - task: "check:help-index" # Help app's sdk-index.json is up to date
+            profile: xs
+          - task: "typecheck" # tsc -p jsconfig.json (checked-JS)
+            profile: sm
+          - task: "test" # bun test (pure-logic unit tests)
+            profile: sm
     steps:
       - uses: actions/checkout@v4.2.2
         with:

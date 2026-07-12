@@ -165,8 +165,11 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   const seekHost = new Box().w("100%");
 
   // ── transport row ─────────────────────────────────────────────────────────
+  // Icon child, NOT ToolButton.icon(): the `icon` attribute mode maps to the
+  // borderless .cb-toolbar-btn--icon face — the classic .amp-btn transport was
+  // bordered, same as the mute/VZ/PL/SQ buttons above.
   const iconBtn = (icon: string, tip: string, onClick: () => void): ToolButton =>
-    new ToolButton().icon(icon).tooltip(tip).minW(32).onClick(onClick);
+    new ToolButton().child(new Icon(icon)).tooltip(tip).minW(32).onClick(onClick);
 
   const playBtn = iconBtn("play-solid", "Play", () => cb.onPlay()).bindVisible(
     computed(() => !store.playing.get()),
@@ -174,7 +177,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   const pauseBtn = iconBtn("pause", "Pause", () => cb.onPause()).bindVisible(store.playing);
 
   const shuffleBtn = new ToolButton()
-    .icon("shuffle")
+    .child(new Icon("shuffle"))
     .minW(32)
     .bindAttr("data-active", activeAttr(store.shuffle))
     .bindAttr(
@@ -189,7 +192,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .color(fg(0.95))
     .bindVisible(computed(() => store.repeatMode.get() === "one"));
   const repeatBtn = new ToolButton()
-    .icon("repeat")
+    .child(new Icon("repeat"))
     .minW(32)
     .child(repeatOne)
     .bindAttr("data-active", activeAttr(computed(() => store.repeatMode.get() !== "off")))
@@ -200,7 +203,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .onClick(() => cb.onCycleRepeat());
 
   const catBtn = new ToolButton()
-    .icon("cat-pixel")
+    .child(new Icon("cat-pixel"))
     .minW(32)
     .tooltip("Cat Mode")
     .bindAttr("data-active", activeAttr(store.isCatMode))

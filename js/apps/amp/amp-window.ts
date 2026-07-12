@@ -151,6 +151,26 @@ const BODY_CSS = `
 @keyframes amp-loading-pulse {
   0%, 100% { opacity: 0.25; } 50% { opacity: 1; }
 }
+
+/* Compact scrollbars across the cluster. The generic
+   \`cb-window[group]:not([group-lead]) ::-webkit-scrollbar\` override in
+   cb-window.css is a light-DOM host selector that can't reach our
+   shadow-rooted bodies (the body lives in cb-body's shadow root), so the
+   panels regress to the default 16px scrollbar without this. Restate it
+   scoped to :host — the cb-body shadow host — so it applies inside every
+   Amp window's shadow root this sheet is adopted into. */
+:host ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+:host ::-webkit-scrollbar-button:vertical:start:decrement,
+:host ::-webkit-scrollbar-button:vertical:end:increment {
+  height: 10px;
+}
+:host ::-webkit-scrollbar-button:horizontal:start:decrement,
+:host ::-webkit-scrollbar-button:horizontal:end:increment {
+  width: 10px;
+}
 `;
 
 let chromeAdopted = false;

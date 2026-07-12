@@ -65,6 +65,9 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [Real CSS, hidden from apps: seven PRs of shell-epic foundation in one sitting](./2026-07-12-the-shell-epic-phase-1.md) —
+  Phase 1 of the shell-migration epic: the spec argued into shape, seven delegated-and-reviewed
+  PRs, two CSS cascade dead ends caught by the pixel harness, and the first css/ files deleted.
 - [Teaching VMs to shut down politely (and other #427 follow-ups)](./2026-07-12-teaching-vms-to-shut-down-politely.md) —
   the guest/host integration sweep: a qemu-guest-agent client over v86's
   long-dormant COM2, the tap-pool waiting queue, a Guest Tools CD, and the

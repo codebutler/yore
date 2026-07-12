@@ -1,6 +1,14 @@
+/* base.css and icons.css used to @import here (right after tokens/cursors,
+   respectively near the end before boot-session.css). They now live in
+   js/base-sheet.js, adopted into `document.adoptedStyleSheets` at the very
+   top of js/main.js (installDocumentBaseSheets()) — see that module's
+   header for why base.css/icons.css specifically were safe to move off a
+   real <link>, while tokens.css/cursors.css were not. adoptedStyleSheets
+   always sort AFTER every sheet in this file regardless of where this
+   comment sits, so this isn't a source-order placeholder — it's just where
+   the two @imports used to be, for anyone diffing history. */
 @import "tokens.css";
 @import "cursors.css";
-@import "base.css";
 @import "cb-window.css";
 @import "cb-table.css";
 @import "cb-shareinfo.css";
@@ -20,5 +28,4 @@
 @import "cb-properties.css";
 @import "cb-quick-look.css";
 @import "bsod.css";
-@import "icons.css";
 @import "boot-session.css";

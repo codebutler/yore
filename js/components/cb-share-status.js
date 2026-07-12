@@ -20,12 +20,13 @@
 // handler (it opens the share-info dialog).
 
 import { importCss } from "../css-import.js";
+import { iconsSheet } from "../base-sheet.js";
 
-// Own styling + the glyph sheet, both adopted into the shadow root. icons.css
-// is needed because the handshake indicator is a mask-based .px-icon whose
-// rule wouldn't otherwise cross into the shadow.
+// Own styling + the glyph sheet, both adopted into the shadow root. icons
+// (js/base-sheet.js) is needed because the handshake indicator is a
+// mask-based .px-icon whose rule wouldn't otherwise cross into the shadow.
 const sheets = await Promise.all([
-  importCss(import.meta.url, "../../css/icons.css"),
+  iconsSheet(),
   importCss(import.meta.url, "../../css/cb-share-status.css"),
 ]);
 

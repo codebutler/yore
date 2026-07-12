@@ -18,7 +18,7 @@ const cache = new Map();
 // (the stylesheet's own URL). Already-absolute refs are left untouched:
 // any `scheme:` (data:, blob:, http:, https:), protocol-relative `//`,
 // root-absolute `/`, and `#fragment` (in-document SVG paint/filter refs).
-function absolutizeUrls(cssText, base) {
+export function absolutizeUrls(cssText, base) {
   return cssText.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (match, quote, ref) => {
     const target = ref.trim();
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#)/i.test(target)) return match;
@@ -69,7 +69,9 @@ export function importCss(metaUrl, relPath) {
 // separately-adopted stylesheet that declares (and thus outranks) that layer
 // name can win the cascade over this file's otherwise-unlayered rules,
 // without needing `!important` anywhere. Used ONLY for toolkit windows (see
-// js/app-styles.js `layeredBaseSheets()`) — classic apps keep importing
+// js/app-styles.js `layeredBaseSheets()`, which layers cb-window.css/
+// cb-table.css through this helper and base.css/icons.css through
+// js/base-sheet.js's own layered variants) — classic apps keep importing
 // these files unlayered via `importCss` above, unaffected. None of
 // base.css/icons.css/cb-window.css/cb-table.css declare their own `@layer`,
 // `@import`, or `@charset` (verified — those are order-sensitive at-rules

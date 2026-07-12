@@ -46,12 +46,22 @@ import { stat as vfsStat, resolveAlias } from "./vfs/index.js";
 //   1. entry.iconImg → { img } (shortcut-style raster logos)
 //   2. entry.icon    → class string or composed spec set by the entry
 //   3. registry's    → type → fileIcon mapping
-// Returns null when nothing applies — callers can chain their own
-// last-resort fallback.
+//   4. generic default by type — a folder falls back to the plain
+//      pixelarticons folder glyph, everything else to the plain file
+//      glyph. Only `null` entries return null now, so renderers'
+//      mini-window `fallbackClass` is a true last resort (an entry with
+//      no type at all), not what a generic `type:'file'` record shows.
 export function glyphForEntry(entry) {
   if (!entry) return null;
   if (entry.iconImg) return { img: entry.iconImg };
-  return entry.icon || iconForType(entry.type) || null;
+  return entry.icon || iconForType(entry.type) || defaultGlyphForType(entry.type);
+}
+
+// The last-resort generic glyph when nothing more specific is known.
+// Folders read as a folder; any other (or unknown) type reads as a
+// plain file rather than the anonymous mini-window placeholder.
+function defaultGlyphForType(type) {
+  return type === "folder" ? "px-folder" : "px-file";
 }
 
 // Launcher glyph for a registry app id. Returns null for unknown ids

@@ -66,11 +66,9 @@ cb-window.cb-file-picker-dialog cb-body {
   background: rgb(var(--c-accent) / 0.06);
   overflow-y: auto;
 }
-/* Slim 10px scrollbar (same as Amp's clustered subordinates / Butler) instead
-   of the default 16px — the narrow places rail can't spare the width. */
-.cb-file-picker-sidebar::-webkit-scrollbar { width: 10px; height: 10px; }
-.cb-file-picker-sidebar::-webkit-scrollbar-button:vertical:start:decrement,
-.cb-file-picker-sidebar::-webkit-scrollbar-button:vertical:end:increment { height: 10px; }
+/* Slim 10px scrollbar — the narrow places rail can't spare the default 16px.
+   Delivered by the shared `.cb-scroll-thin` class (css/scrollbar.css), added
+   to the sidebar element in js/file-picker.js. */
 
 /* Each place is a single-column variant of the grid-view tile: glyph
    stacked over a centered label (classic Windows "Places bar" look). */

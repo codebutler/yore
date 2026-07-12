@@ -217,7 +217,7 @@ export function buildMachinesView(
   // exact same line between the panes, so the sidebar's own border is
   // dropped here to avoid doubling it — a convergence onto the canonical
   // widget, not a visual change (same color/thickness at rest).
-  const sidebar = new Box().relative().scroll().bg(fg(0.03));
+  const sidebar = new Box().relative().scroll().cls("cb-scroll-thin").bg(fg(0.03));
   sidebar.children([list, listEmpty]);
 
   // ── Details pane ──

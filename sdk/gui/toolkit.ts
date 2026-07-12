@@ -1842,6 +1842,11 @@ export class Sidebar extends Widget {
     super("div");
     this.flexCol()
       .scrollY()
+      // A sidebar is a narrow nav rail by definition — use the smaller 10px
+      // scrollbar (css/scrollbar.css) so it doesn't spend rail width on the
+      // default 16px bar. Every Sidebar consumer (glyphs/beacon/surf/omnia/
+      // mail/server) inherits it.
+      .cls("cb-scroll-thin")
       .padY(6)
       .bg(accent(0.03))
       .noSelect()
@@ -1985,6 +1990,9 @@ export class Tree extends Widget {
     super("div");
     this.set("display", "block")
       .set("overflow", "auto")
+      // Trees are folder/nav rails (filer/weave/internals) — narrow by
+      // nature, so use the smaller 10px scrollbar (css/scrollbar.css).
+      .cls("cb-scroll-thin")
       .font("'VT323', monospace")
       .size(14)
       .noSelect()

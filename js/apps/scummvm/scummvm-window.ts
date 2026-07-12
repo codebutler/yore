@@ -2,10 +2,10 @@
 // (view.ts) builds the black stage host and hands it here via `.hostEl()`;
 // everything that genuinely needs DOM — the emscripten <canvas>, the
 // loading/error overlays, and the boot + external-sizing (user-resizable
-// window) lifecycle — lives here. Same seam as dosbox/dosbox-window.ts: a typed
-// `.ts` driver reached from index.ts, kept off the no-DOM gate by never spelling
-// a DOM lib type by name (every DOM value is `any` off `globalThis` or the
-// already-`any` host). engine.js / scummvm-worker.js / games.js stay `.js`
+// window) lifecycle — lives here. Same seam as dosbox/dosbox-window.ts. DOM-typed
+// driver: checked with the real `dom` lib by tsconfig.drivers.json (whose
+// `files` list also exempts it from the no-DOM gate), zero `any` — the
+// `.hostEl()` element arrives as `unknown` and is cast once. engine.js / scummvm-worker.js / games.js stay `.js`
 // modules (the wasm host + worker + bundled-game seeding).
 //
 // engine.js transfers the canvas to the worker as an OffscreenCanvas; ScummVM
@@ -17,8 +17,6 @@
 import { isMobile } from "../../mobile.js";
 import { alertDialog } from "../../dialog.js";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.js";
-
-const g: any = globalThis;
 
 // The classic template.html stage, verbatim (SDL/emscripten looks the canvas up
 // by id; keep it stable).
@@ -76,12 +74,12 @@ cb-body { padding: 0; }
 .svm-progress { width: 280px; }
 .svm-progress-label { min-height: 20px; }`;
 
-const styledRoots = new WeakSet<any>();
-function ensureStyles(host: any): void {
-  const root = host.getRootNode?.();
+const styledRoots = new WeakSet<Node>();
+function ensureStyles(host: HTMLElement): void {
+  const root = host.getRootNode() as ShadowRoot | Document | null;
   if (!root || styledRoots.has(root)) return;
   styledRoots.add(root);
-  const sheet = new g.CSSStyleSheet();
+  const sheet = new CSSStyleSheet();
   sheet.replaceSync(STAGE_CSS);
   root.adoptedStyleSheets = [...(root.adoptedStyleSheets || []), sheet];
 }
@@ -92,14 +90,15 @@ export interface ScummvmDriver {
   teardown(): void;
 }
 
-export function createScummvmDriver(host: any): ScummvmDriver {
+export function createScummvmDriver(hostEl: unknown): ScummvmDriver {
+  const host = hostEl as HTMLElement;
   ensureStyles(host);
   host.innerHTML = STAGE_HTML;
 
   // The owning cb-window (found via the shadow host) — used for the
   // user-resize (cb-window-geom-changed) coupling below.
-  const canvasRoot = host.getRootNode?.();
-  const win = (canvasRoot?.host || host).closest?.("cb-window");
+  const canvasRoot = host.getRootNode() as ShadowRoot | null;
+  const win = ((canvasRoot?.host || host) as HTMLElement).closest<HTMLElement>("cb-window");
 
   let bootStarted = false;
 
@@ -115,7 +114,7 @@ export function createScummvmDriver(host: any): ScummvmDriver {
     try {
       acquireSlot("scummvm", "ScummVM");
       acquired = true;
-    } catch (e: any) {
+    } catch (e) {
       if (e instanceof EngineBusyError) {
         await alertDialog(`Only one emulator can run at a time. Quit ${e.holderLabel} first.`, {
           title: "Can't start ScummVM",
@@ -131,8 +130,8 @@ export function createScummvmDriver(host: any): ScummvmDriver {
     // bail-out. A live engine is released later by onQuit → shutdownEngine.
     let running = false;
     try {
-      const stage = host.querySelector(".svm-stage");
-      const canvas = host.querySelector(".svm-canvas");
+      const stage = host.querySelector<HTMLElement>(".svm-stage");
+      const canvas = host.querySelector<HTMLCanvasElement>(".svm-canvas");
       if (!stage || !canvas) {
         bootStarted = false;
         return false;
@@ -140,7 +139,7 @@ export function createScummvmDriver(host: any): ScummvmDriver {
 
       // Vendor probe — show the "not vendored" placeholder instead of a cryptic
       // fetch error if the artifacts are missing.
-      let probe: any;
+      let probe: Response | null;
       try {
         probe = await fetch("vendor/scummvm/scummvm.wasm", { method: "HEAD" });
       } catch {
@@ -158,13 +157,19 @@ export function createScummvmDriver(host: any): ScummvmDriver {
       canvas.style.height = "480px";
 
       stage.setAttribute("data-mode", "loading");
-      const label = stage.querySelector(".svm-progress-label");
-      const bar = stage.querySelector(".svm-progress");
+      const label = stage.querySelector<HTMLElement>(".svm-progress-label");
+      const bar = stage.querySelector<HTMLProgressElement>(".svm-progress");
       try {
-        const engine: any = await import("./engine.js");
-        await engine.bootEngine({
+        const engine = await import("./engine.js");
+        // engine.js's un-JSDoc'd `{ canvas = null, onProgress = null } = {}`
+        // destructure infers null-only fields — widen at the seam.
+        const bootEngine = engine.bootEngine as unknown as (opts: {
+          canvas: HTMLCanvasElement;
+          onProgress: (p: { label: string; received: number; total: number }) => void;
+        }) => Promise<unknown>;
+        await bootEngine({
           canvas,
-          onProgress: ({ label: text, received, total }: any) => {
+          onProgress: ({ label: text, received, total }) => {
             if (label) label.textContent = text;
             if (bar && total) bar.value = Math.min(100, Math.round((received / total) * 100));
           },
@@ -172,8 +177,8 @@ export function createScummvmDriver(host: any): ScummvmDriver {
         stage.setAttribute("data-mode", "ready");
         // Track the engine-driven display box; keep the cb-window snug around
         // it. Skip while fullscreened (the canvas overlays the page).
-        const ro = new g.ResizeObserver(() => {
-          if (g.document.fullscreenElement) return;
+        const ro = new ResizeObserver(() => {
+          if (document.fullscreenElement) return;
           const cw = canvas.offsetWidth;
           const ch = canvas.offsetHeight;
           if (cw < 320 || ch < 200) return;
@@ -197,7 +202,7 @@ export function createScummvmDriver(host: any): ScummvmDriver {
           canvas.style.width = cw + "px";
           canvas.style.height = ch + "px";
         });
-        g.queueMicrotask(() => canvas.focus({ preventScroll: true }));
+        queueMicrotask(() => canvas.focus({ preventScroll: true }));
         running = true;
         return true;
       } catch (e) {
@@ -214,7 +219,7 @@ export function createScummvmDriver(host: any): ScummvmDriver {
   function teardown(): void {
     // shutdownEngine releases the emulator slot internally (see engine.js).
     import("./engine.js")
-      .then((engine: any) => engine.shutdownEngine())
+      .then((engine) => engine.shutdownEngine())
       .catch((e) => console.warn("[scummvm] quit teardown failed:", e));
     bootStarted = false;
   }

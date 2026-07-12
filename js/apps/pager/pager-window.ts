@@ -8,14 +8,13 @@
 //   2. the <input type=color> (no color widget in the toolkit yet), and
 //   3. the smiley-picker + @mention autocomplete popovers, body-mounted
 //      floaters that need caret / anchor geometry.
-// Same seam as cam/chirp/machines: DOM-free-*typed* — every DOM value is `any`
-// off `globalThis`, so no DOM lib type is ever named and the no-DOM gate passes.
+// Same seam as cam/chirp/machines. DOM-typed driver: checked with the real
+// `dom` lib by tsconfig.drivers.json (whose `files` list also exempts it from
+// the no-DOM gate), zero `any` — `.hostEl()` elements are cast once at entry.
 // The body-mounted floater CSS lives in popover-styles.css, adopted globally.
 
 import { PICKER_EMOJI } from "./pager-model.ts";
 import { identiconSvg } from "../../identicon.js";
-
-const g: any = globalThis;
 
 // popover-styles.css is a document.body floater sheet (the documented global
 // exception): fetch + adopt it once so the smiley picker / mention popover /
@@ -23,13 +22,12 @@ const g: any = globalThis;
 let popoverSheetPromise: Promise<void> | null = null;
 function ensurePopoverCss(): Promise<void> {
   if (!popoverSheetPromise) {
-    popoverSheetPromise = g
-      .fetch(new URL("./popover-styles.css", import.meta.url))
-      .then((r: any) => r.text())
+    popoverSheetPromise = fetch(new URL("./popover-styles.css", import.meta.url))
+      .then((r) => r.text())
       .then((css: string) => {
-        const sheet = new g.CSSStyleSheet();
+        const sheet = new CSSStyleSheet();
         sheet.replaceSync(css);
-        g.document.adoptedStyleSheets = [...g.document.adoptedStyleSheets, sheet];
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
       })
       .catch(() => {});
   }
@@ -37,15 +35,19 @@ function ensurePopoverCss(): Promise<void> {
 }
 
 // ── single-active body-mounted popover ──────────────────────────────────
-let activePopover: { root: any; anchorEl: any; onDismiss: (() => void) | null } | null = null;
+let activePopover: {
+  root: HTMLElement;
+  anchorEl: EventTarget | null;
+  onDismiss: (() => void) | null;
+} | null = null;
 
 export function closePopover(): void {
   if (!activePopover) return;
   const { root, onDismiss } = activePopover;
   activePopover = null;
   root.remove();
-  g.document.removeEventListener("click", onDocClick, true);
-  g.document.removeEventListener("keydown", onPopoverKey, true);
+  document.removeEventListener("click", onDocClick, true);
+  document.removeEventListener("keydown", onPopoverKey, true);
   if (onDismiss) {
     try {
       onDismiss();
@@ -53,14 +55,14 @@ export function closePopover(): void {
   }
 }
 
-function onDocClick(e: any): void {
+function onDocClick(e: MouseEvent): void {
   if (!activePopover) return;
   const path = e.composedPath();
   if (path.includes(activePopover.root)) return;
   if (activePopover.anchorEl && path.includes(activePopover.anchorEl)) return;
   closePopover();
 }
-function onPopoverKey(e: any): void {
+function onPopoverKey(e: KeyboardEvent): void {
   if (e.key === "Escape" && activePopover) {
     e.stopPropagation();
     closePopover();
@@ -68,10 +70,10 @@ function onPopoverKey(e: any): void {
 }
 
 interface PopoverOpts {
-  content: any;
+  content: HTMLElement;
   at?: { x: number; y: number };
   anchor?: { left: number; top: number; bottom: number };
-  anchorEl?: any;
+  anchorEl?: EventTarget | null;
   placement?: "above" | "below";
   className?: string;
   onDismiss?: () => void;
@@ -79,7 +81,7 @@ interface PopoverOpts {
 
 function openPopover(opts: PopoverOpts): { close: () => void } {
   closePopover();
-  const root = g.document.createElement("div");
+  const root = document.createElement("div");
   root.className = "cb-popup" + (opts.className ? " " + opts.className : "");
   root.style.position = "fixed";
   root.style.zIndex = "10000";
@@ -90,14 +92,14 @@ function openPopover(opts: PopoverOpts): { close: () => void } {
   } else if (opts.anchor) {
     root.style.left = Math.max(8, opts.anchor.left) + "px";
     if (opts.placement === "below") root.style.top = opts.anchor.bottom + 4 + "px";
-    else root.style.bottom = g.innerHeight - opts.anchor.top + 4 + "px";
+    else root.style.bottom = window.innerHeight - opts.anchor.top + 4 + "px";
   }
-  g.document.body.appendChild(root);
+  document.body.appendChild(root);
   activePopover = { root, anchorEl: opts.anchorEl ?? null, onDismiss: opts.onDismiss ?? null };
-  g.setTimeout(() => {
+  setTimeout(() => {
     if (!activePopover) return;
-    g.document.addEventListener("click", onDocClick, true);
-    g.document.addEventListener("keydown", onPopoverKey, true);
+    document.addEventListener("click", onDocClick, true);
+    document.addEventListener("keydown", onPopoverKey, true);
   }, 0);
   return { close: closePopover };
 }
@@ -132,7 +134,7 @@ export interface ComposerHandle {
 }
 
 // Detect an in-progress `@mention` at the caret; returns { start, query } or null.
-function mentionContext(el: any): { start: number; query: string } | null {
+function mentionContext(el: HTMLTextAreaElement): { start: number; query: string } | null {
   const value = el.value || "";
   const caret = el.selectionStart ?? value.length;
   let i = caret;
@@ -150,11 +152,11 @@ function mentionContext(el: any): { start: number; query: string } | null {
 
 export function createComposer(opts: ComposerOpts): ComposerHandle {
   void ensurePopoverCss();
-  let ta: any = null;
-  let colorEl: any = null;
+  let ta: HTMLTextAreaElement | null = null;
+  let colorEl: HTMLInputElement | null = null;
 
   // — @mention autocomplete state —
-  let menu: { close: () => void; list: any; ctxStart: number } | null = null;
+  let menu: { close: () => void; list: HTMLElement; ctxStart: number } | null = null;
   let activeIndex = 0;
   let candidates: Array<{ pubkey: string; screenName: string }> = [];
 
@@ -181,19 +183,19 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     if (!menu) return;
     menu.list.textContent = "";
     candidates.forEach((c, i) => {
-      const li = g.document.createElement("li");
+      const li = document.createElement("li");
       li.className = "cb-pager-mention-item" + (i === activeIndex ? " active" : "");
-      const img = g.document.createElement("img");
+      const img = document.createElement("img");
       img.width = 16;
       img.height = 16;
       identiconSvg(c.pubkey, 16).then((svg: string) => {
         img.src = "data:image/svg+xml;utf8," + encodeURIComponent(svg);
       });
       li.appendChild(img);
-      const name = g.document.createElement("span");
+      const name = document.createElement("span");
       name.textContent = c.screenName || "(unknown)";
       li.appendChild(name);
-      li.addEventListener("mousedown", (e: any) => {
+      li.addEventListener("mousedown", (e: MouseEvent) => {
         e.preventDefault();
         pickCandidate(i);
       });
@@ -207,9 +209,9 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
       renderMentionList();
       return;
     }
-    const list = g.document.createElement("ul");
+    const list = document.createElement("ul");
     list.className = "cb-pager-mention-menu";
-    const rect = ta.getBoundingClientRect();
+    const rect = ta!.getBoundingClientRect();
     const handle = openPopover({
       content: list,
       anchor: { left: rect.left, top: rect.top, bottom: rect.bottom },
@@ -230,18 +232,18 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     const start = menu.ctxStart;
     menu.close();
     menu = null;
-    const value = ta.value || "";
-    const caret = ta.selectionStart ?? value.length;
+    const value = ta!.value || "";
+    const caret = ta!.selectionStart ?? value.length;
     const ins = "@" + c.screenName + " ";
-    ta.value = value.slice(0, start) + ins + value.slice(caret);
+    ta!.value = value.slice(0, start) + ins + value.slice(caret);
     const next = start + ins.length;
-    ta.setSelectionRange(next, next);
-    ta.focus();
+    ta!.setSelectionRange(next, next);
+    ta!.focus();
   }
 
   function refreshMention(): void {
     if (!opts.mentionCandidates) return;
-    const ctx = mentionContext(ta);
+    const ctx = mentionContext(ta!);
     if (!ctx) {
       if (menu) {
         menu.close();
@@ -263,13 +265,13 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
   }
 
   function bindTextarea(raw: unknown): void {
-    ta = raw as any;
+    ta = raw as HTMLTextAreaElement;
     ta.rows = opts.rows ?? 3;
     // Capture-phase keydown for the mention popover so it runs before the
     // enter-to-send handler and can intercept Enter/Tab/Arrows while open.
     ta.addEventListener(
       "keydown",
-      (e: any) => {
+      (e: KeyboardEvent) => {
         if (!menu) return;
         if (e.key === "ArrowDown") {
           e.preventDefault();
@@ -295,7 +297,7 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
       true,
     );
     // Enter-to-send + typing pulse.
-    ta.addEventListener("keydown", (e: any) => {
+    ta.addEventListener("keydown", (e: KeyboardEvent) => {
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         opts.onSend();
@@ -308,7 +310,7 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
         activeIndex = 0;
         refreshMention();
       });
-      ta.addEventListener("keyup", (e: any) => {
+      ta.addEventListener("keyup", (e: KeyboardEvent) => {
         if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) refreshMention();
       });
       ta.addEventListener("blur", () => {
@@ -323,16 +325,16 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
   function bindColor(host: unknown): void {
     // The toolkit has no color widget; create the <input type=color> inside the
     // host slot the view hands us and inline-style it to the classic swatch.
-    colorEl = g.document.createElement("input");
+    colorEl = document.createElement("input");
     colorEl.type = "color";
     colorEl.value = opts.format().color || "#000000";
     colorEl.style.cssText =
       "border:0;padding:0;height:20px;width:24px;cursor:var(--cursor-pointer);background:transparent;";
     colorEl.addEventListener("input", () => {
-      if (opts.onColor) opts.onColor(colorEl.value);
+      if (opts.onColor) opts.onColor(colorEl!.value);
       applyPreview();
     });
-    (host as any).appendChild(colorEl);
+    (host as HTMLElement).appendChild(colorEl);
   }
 
   function openSmileyPicker(
@@ -344,13 +346,13 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
       return;
     }
     void ensurePopoverCss();
-    const grid = g.document.createElement("div");
+    const grid = document.createElement("div");
     for (const item of PICKER_EMOJI) {
-      const choice = g.document.createElement("button");
+      const choice = document.createElement("button");
       choice.type = "button";
       choice.className = "cb-pager-smiley-choice";
       choice.title = item.label + "   " + item.code;
-      const img = g.document.createElement("img");
+      const img = document.createElement("img");
       img.src = item.src;
       img.alt = item.code;
       img.width = 16;
@@ -365,7 +367,7 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     openPopover({
       content: grid,
       anchor,
-      anchorEl,
+      anchorEl: anchorEl as EventTarget | null | undefined,
       placement: "above",
       className: "cb-pager-smiley-popover",
     });
@@ -398,6 +400,6 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
 
 // Scroll a log container (captured via `.hostEl()`) to the bottom.
 export function scrollToBottom(raw: unknown): void {
-  const el = raw as any;
+  const el = raw as HTMLElement | null;
   if (el) el.scrollTop = el.scrollHeight;
 }

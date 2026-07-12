@@ -51,9 +51,26 @@ let basePromise = null;
 // The shared base sheets, constructed once and shared by reference across
 // every app shadow root (constructable stylesheets can be adopted into any
 // number of roots).
+//
+// The toolkit's `styleRule` sheet (sdk/gui/style-rule.ts) rides along here
+// too: a single CSSStyleSheet instance, adopted by reference into every
+// window's base list — including a window mounted BEFORE any widget ever
+// calls `styleRule` (the reference is adopted empty and just grows in
+// place — no re-adoption needed later) and a cache-hit window that reuses
+// an already-mounted shadow root (its adoptedStyleSheets array already
+// holds this same reference, so it picks up every rule inserted since,
+// live). Loaded via dynamic `import()` (not a static one) so a page that
+// never mounts a toolkit app never pays for it, and so this module —
+// reachable only via app-mount.js's OWN dynamic import, never a static
+// chain from js/main.js — never has to load a `.ts` file before the
+// service worker is controlling the page (see CLAUDE.md's TypeScript
+// section: "a page must be SW-controlled before it imports .ts").
 export function appBaseSheets() {
   if (!basePromise) {
-    basePromise = Promise.all(BASE_FILES.map((f) => importCss(import.meta.url, f)));
+    basePromise = Promise.all([
+      ...BASE_FILES.map((f) => importCss(import.meta.url, f)),
+      import("../sdk/gui/style-rule.ts").then((m) => m.styleSheet()),
+    ]);
   }
   return basePromise;
 }

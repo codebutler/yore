@@ -49,7 +49,8 @@
     "tcpip": "0.4.0",
     "@tcpip/dhcp": "0.3.0",
     "@tcpip/dns": "0.3.0",
-    "@tcpip/v86": "0.2.4"
+    "@tcpip/v86": "0.2.4",
+    "stylis": "4.4.0"
   },
   "patchedDependencies": {
     "@echogarden/svoxpico-wasm@0.2.0": "patches/@echogarden%2Fsvoxpico-wasm@0.2.0.patch",

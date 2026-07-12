@@ -55,6 +55,19 @@ export class ImageTooOldError extends Error {
 }
 
 /**
+ * Exact-match engine↔image ABI guard (see the note above). Throws
+ * EngineTooOldError / ImageTooOldError on a mismatch, returns on a match.
+ * Shared by the boot path (ensureLinuxImage) and the `linux` registry row's
+ * install-time preflight hook (#401), so Add/Remove installs surface the
+ * mismatch before the download instead of at first boot.
+ * @param {number} imageAbi
+ */
+export function checkImageAbi(imageAbi) {
+  if (imageAbi > ENGINE_ABI) throw new EngineTooOldError(ENGINE_ABI, imageAbi);
+  if (imageAbi < ENGINE_ABI) throw new ImageTooOldError(ENGINE_ABI, imageAbi);
+}
+
+/**
  * Resolve the channel pointer → a disc-installer entry + boot metadata. Online:
  * fetch latest.json. Offline (fetch fails): reuse the installed version so a
  * previously installed guest still boots; rethrow if nothing is installed.
@@ -141,10 +154,7 @@ export async function ensureLinuxImage(deps = {}) {
       imageAbi = null;
     }
   }
-  if (imageAbi != null) {
-    if (imageAbi > ENGINE_ABI) throw new EngineTooOldError(ENGINE_ABI, imageAbi);
-    if (imageAbi < ENGINE_ABI) throw new ImageTooOldError(ENGINE_ABI, imageAbi);
-  }
+  if (imageAbi != null) checkImageAbi(imageAbi);
 
   // Load iso-mount unless BOTH are injected (tests pass both/neither) — guarding
   // on only mountIso would null `isoMount` yet still deref it for ejectBySourceId.

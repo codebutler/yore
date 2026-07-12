@@ -7,33 +7,29 @@
 // that needs a live DOM attribute read (finding the "Machines" manager
 // window among `appWindows("machines")` by its `name` attribute, for the
 // gallery sheet's `sheet:` anchor). index.ts stays DOM-free by treating
-// every cb-window handle this file returns as an opaque value (same
-// contract as atlas's map-canvas.ts / stickies' stickies-window.ts).
+// every cb-window handle this file returns as an opaque value.
 //
-// Note the no-DOM app gate (tsconfig.nodom.json via check-app-nodom.mjs)
-// still type-checks this file: it's reached transitively from index.ts, so
-// the file not being named in the "files" list does not exempt it (see
-// atlas's map-canvas.ts / stickies' stickies-window.ts for the established
-// precedent). This file survives that gate the same way those do — by never
-// spelling a DOM lib type/global by name (`document`, `HTMLElement`,
-// `MutationObserver`, …). Every DOM value crossing the `.hostEl()` boundary
-// is `any` from there on, so the file degrades to `any`-typed plumbing under
-// the no-dom lib and resolves to real DOM behavior under the root
-// tsconfig.json (which has the "dom" lib) — both configs type-check it clean.
+// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
+// (whose `files` list also exempts it from the no-DOM gate), zero `any`.
+// Values crossing the `.hostEl()` boundary arrive as `unknown` and are cast
+// ONCE at entry to their real DOM type.
 
 import { appWindows } from "../../app-registry.js";
 
-// Never spell `window`/`MutationObserver` as bare globals (they don't exist
-// under the no-DOM lib) — reach them off `globalThis` cast to `any` instead.
-const g: any = globalThis;
+// The VM backend seam (js/apps/machines/backends/*.js — checkJs:false, so the
+// inferred surface is loose). Typed structurally to what this file calls.
+interface VmBackend {
+  boot(host: HTMLElement, profile: unknown, savedState: unknown): Promise<unknown>;
+}
 
 /** The one "Machines" manager cb-window among `appWindows("machines")` —
  *  which also includes every running-VM window (same app id, instance-
  *  keyed). `mountWindow` sets a window's `name` attr from its manifest
  *  title, so the manager is the one titled "Machines". Used as the gallery
- *  sheet's `sheet:` anchor. */
-export function findManagerWindow(): any {
-  return appWindows("machines").find((w: any) => w.getAttribute("name") === "Machines") ?? null;
+ *  sheet's `sheet:` anchor. Returned as `unknown` so DOM-free callers keep
+ *  treating the handle as opaque. */
+export function findManagerWindow(): unknown {
+  return appWindows("machines").find((w) => w.getAttribute("name") === "Machines") ?? null;
 }
 
 // Size the VM window to the guest's native screen resolution (capped to the
@@ -43,9 +39,7 @@ export function findManagerWindow(): any {
 // sizing from backends/screen.js scales the screen to contain within the
 // host, so it's never clipped or scrolled. Ported from the classic
 // vm-window.js.
-function fitWindowToGuest(winEl: unknown, hostEl: unknown): void {
-  const win: any = winEl;
-  const host: any = hostEl;
+function fitWindowToGuest(win: HTMLElement, host: HTMLElement): void {
   const canvas = host.querySelector("canvas");
   if (!canvas) return;
   const CHROME_W = 6; // borders
@@ -54,14 +48,14 @@ function fitWindowToGuest(winEl: unknown, hostEl: unknown): void {
     const gw = canvas.width;
     const gh = canvas.height;
     if (!gw || !gh) return;
-    const w = Math.min(gw + CHROME_W, Math.round(g.innerWidth * 0.95));
-    const h = Math.min(gh + CHROME_H, Math.round(g.innerHeight * 0.92));
+    const w = Math.min(gw + CHROME_W, Math.round(window.innerWidth * 0.95));
+    const h = Math.min(gh + CHROME_H, Math.round(window.innerHeight * 0.92));
     win.style.width = w + "px";
     win.style.height = h + "px";
   };
   apply();
   // Re-fit when the guest switches resolution (e.g. text → graphical).
-  new g.MutationObserver(apply).observe(canvas, {
+  new MutationObserver(apply).observe(canvas, {
     attributes: true,
     attributeFilter: ["width", "height"],
   });
@@ -70,17 +64,17 @@ function fitWindowToGuest(winEl: unknown, hostEl: unknown): void {
 /**
  * Boot `backend` into `hostEl` (vm-view's `screenHost` — a `Box().hostEl()`
  * element) and fit `winEl` (the cb-window) to the guest's resolution once
- * booted. Returns the backend's `VmHandle`.
+ * booted. Returns the backend's `VmHandle` (opaque to the DOM-free caller).
  */
 export async function bootGuestScreen(
   hostEl: unknown,
   winEl: unknown,
-  backend: any,
-  profile: any,
+  backend: unknown,
+  profile: unknown,
   savedState: unknown,
-): Promise<any> {
-  const host: any = hostEl;
-  const handle = await backend.boot(host, profile, savedState);
-  fitWindowToGuest(winEl, host);
+): Promise<unknown> {
+  const host = hostEl as HTMLElement;
+  const handle = await (backend as VmBackend).boot(host, profile, savedState);
+  fitWindowToGuest(winEl as HTMLElement, host);
   return handle;
 }

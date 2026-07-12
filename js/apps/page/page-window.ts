@@ -4,9 +4,10 @@
 // everything genuinely DOM about a page window: the `.write-editor`
 // contenteditable, all execCommand formatting, selection/Range surgery, the
 // paste sanitizer, the link dialog, FancyText/Clipart insertion, print, and the
-// find/float wiring. It's DOM-free-*typed* (in the no-DOM gate) the same way
-// cam/stickies are — every DOM global comes off `const g: any = globalThis` and
-// every element is `any`. The rich-text CONTENT styling is adopted here as a
+// find/float wiring. DOM-typed driver: checked with the real `dom` lib by
+// tsconfig.drivers.json (whose `files` list also exempts it from the no-DOM
+// gate), zero `any` — `.hostEl()` elements are cast once at entry.
+// The rich-text CONTENT styling is adopted here as a
 // shadow micro-sheet (the machines/stickies driver-owned-styles pattern); a
 // generic RichTextBody widget is a future extraction once slide-text/burst
 // reuse it. Pure logic is in page-model.ts; find.js/float.js/export.js/share.js
@@ -34,7 +35,33 @@ import {
   isAllowedClipartSrc,
 } from "./page-model.ts";
 
-const g: any = globalThis;
+// The cb-window handle as this app uses it (setTitle/_history/_revert are
+// stamped by app-mount / index.ts; see js/types/globals.d.ts for the shared
+// optional declarations).
+export interface PageWin extends HTMLElement {
+  setTitle(label: string): void;
+  // Declared explicitly (not just inherited) so the DOM-free index.ts — which
+  // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
+  // fails to resolve — still sees the members it drives on the opaque handle.
+  dataset: Record<string, string | undefined>;
+  _history?: unknown;
+  _revert?: unknown;
+}
+
+// Structural slices of the .js seams (share.js / share-dialogs.js /
+// undo-history.js are checkJs:false).
+export interface PageShareModule {
+  isSharing(entry: PageEntry): boolean;
+  stopSharing(entry: PageEntry): unknown;
+  pushLocal(entry: PageEntry): void;
+}
+export interface PageShareInfo {
+  open(): void;
+  toggle(): void;
+  update(s: unknown): void;
+  close(): void;
+}
+export type PageHistory = ReturnType<typeof createHistory>;
 
 const sanitizeLinkUrl = (raw: string): string | null =>
   modelSanitizeLinkUrl(raw, (u) => {
@@ -58,19 +85,19 @@ const STATE_CMDS = [
 ];
 
 export interface PageEntry {
-  win: any;
+  win: PageWin;
   view: PageViewHandle;
   driver: PageDriver | null;
   id: string | null;
   path: string | null;
-  editor: any;
-  root: any; // shadow content root (for shadow-selection)
-  history: any;
+  editor: HTMLElement | null;
+  root: (Node & { host?: HTMLElement }) | null; // shadow content root (for shadow-selection)
+  history: PageHistory | null;
   saveTimer: ReturnType<typeof setTimeout> | null;
   writable: boolean;
   isPeer: boolean;
-  shareMod: any;
-  shareInfo: any;
+  shareMod: PageShareModule | null;
+  shareInfo: PageShareInfo | null;
   unfollow: (() => void) | null;
   // Consumed by share.js / find.js / float.js:
   collabRead: () => string;
@@ -228,10 +255,10 @@ export function createPageDriver(
   colorHost: unknown,
   entry: PageEntry,
 ): PageDriver {
-  const host: any = editorHost;
+  const host = editorHost as HTMLElement;
   const view = entry.view;
 
-  const editor = g.document.createElement("div");
+  const editor = document.createElement("div");
   editor.className = "write-editor";
   editor.setAttribute("contenteditable", "true");
   editor.setAttribute("spellcheck", "false");
@@ -240,46 +267,46 @@ export function createPageDriver(
   entry.root = host.getRootNode();
 
   // Adopt the rich-text content sheet into this window's shadow root (once).
-  const rootNode: any = host.getRootNode();
-  const sheet = new g.CSSStyleSheet();
+  const rootNode = host.getRootNode() as ShadowRoot | Document;
+  const sheet = new CSSStyleSheet();
   sheet.replaceSync(CONTENT_CSS);
   rootNode.adoptedStyleSheets = [...rootNode.adoptedStyleSheets, sheet];
 
   // Color picker (a known toolkit gap) — driver-owned in the view's slot.
-  const colorInput = g.document.createElement("input");
+  const colorInput = document.createElement("input");
   colorInput.type = "color";
   colorInput.value = "#000000";
   colorInput.style.cssText = "width:30px;height:22px;padding:1px;";
   tooltip(colorInput, "Color");
-  (colorHost as any).appendChild(colorInput);
+  (colorHost as HTMLElement).appendChild(colorInput);
   colorInput.addEventListener("input", () => {
     editor.focus();
-    g.document.execCommand("foreColor", false, colorInput.value);
+    document.execCommand("foreColor", false, colorInput.value);
   });
 
   // ── persistence + status ────────────────────────────────────────────────
   function serializeBody(): string {
     if (!editor.querySelector("span.write-find-hit")) return editor.innerHTML;
-    const clone = editor.cloneNode(true);
+    const clone = editor.cloneNode(true) as HTMLElement;
     for (const span of clone.querySelectorAll("span.write-find-hit")) {
-      const parent = span.parentNode;
+      const parent = span.parentNode!;
       while (span.firstChild) parent.insertBefore(span.firstChild, span);
       parent.removeChild(span);
     }
     return clone.innerHTML;
   }
 
-  function sanitizeBody(body: any): void {
+  function sanitizeBody(body: HTMLElement): void {
     for (const node of body.querySelectorAll("script, iframe, object, embed, link, meta, style"))
       node.remove();
     for (const img of body.querySelectorAll("img")) {
       if (!isAllowedClipartSrc(img.getAttribute("src"))) img.remove();
     }
     for (const a of body.querySelectorAll("a[href]")) {
-      if (!sanitizeLinkUrl(a.getAttribute("href"))) a.removeAttribute("href");
+      if (!sanitizeLinkUrl(a.getAttribute("href")!)) a.removeAttribute("href");
     }
     for (const el of body.querySelectorAll("*")) {
-      for (const attr of Array.from(el.attributes) as any[]) {
+      for (const attr of Array.from(el.attributes)) {
         const name = attr.name.toLowerCase();
         if (name.startsWith("on")) {
           el.removeAttribute(attr.name);
@@ -295,15 +322,15 @@ export function createPageDriver(
   function setEditorContent(html: string): void {
     while (editor.firstChild) editor.removeChild(editor.firstChild);
     if (!html) return;
-    const doc = new g.DOMParser().parseFromString(html, "text/html");
+    const doc = new DOMParser().parseFromString(html, "text/html");
     sanitizeBody(doc.body);
     for (const node of Array.from(doc.body.childNodes)) editor.appendChild(node);
   }
 
-  function sanitizeFragment(html: string): any {
-    const doc = new g.DOMParser().parseFromString(html, "text/html");
+  function sanitizeFragment(html: string): DocumentFragment {
+    const doc = new DOMParser().parseFromString(html, "text/html");
     sanitizeBody(doc.body);
-    const frag = g.document.createDocumentFragment();
+    const frag = document.createDocumentFragment();
     for (const node of Array.from(doc.body.childNodes)) frag.appendChild(node);
     return frag;
   }
@@ -316,7 +343,7 @@ export function createPageDriver(
   async function loadInto(): Promise<void> {
     let body = "";
     try {
-      const rec = await readById(entry.id);
+      const rec = await readById(entry.id!);
       body = rec?.body || "";
     } catch {
       body = "";
@@ -331,7 +358,7 @@ export function createPageDriver(
     }
     if (!entry.id || entry.writable === false) return;
     return writeById(entry.id, { type: "page", creator: "page", body: serializeBody() }).catch(
-      (err: any) => {
+      (err: { code?: string } | null) => {
         console.error("[page] save failed:", err);
         const msg =
           err && err.code === "EROFS"
@@ -352,27 +379,27 @@ export function createPageDriver(
   // ── formatting (execCommand) ──────────────────────────────────────────────
   function exec(cmd: string): void {
     editor.focus();
-    g.document.execCommand(cmd, false, null);
+    document.execCommand(cmd, false, undefined);
     refreshActiveState();
   }
   function formatBlock(tag: string): void {
     editor.focus();
-    g.document.execCommand("formatBlock", false, "<" + tag + ">");
+    document.execCommand("formatBlock", false, "<" + tag + ">");
   }
   function fontName(name: string): void {
     editor.focus();
-    g.document.execCommand("fontName", false, name);
+    document.execCommand("fontName", false, name);
   }
   function fontSize(size: string): void {
     editor.focus();
-    g.document.execCommand("fontSize", false, size);
+    document.execCommand("fontSize", false, size);
   }
 
   function refreshActiveState(): void {
     const active = new Set<string>();
     for (const cmd of STATE_CMDS) {
       try {
-        if (g.document.queryCommandState(cmd)) active.add(cmd);
+        if (document.queryCommandState(cmd)) active.add(cmd);
       } catch {
         /* unsupported */
       }
@@ -380,7 +407,7 @@ export function createPageDriver(
     view.setActiveCmds(active);
     let cur = "";
     try {
-      cur = (g.document.queryCommandValue("formatBlock") || "").toUpperCase();
+      cur = (document.queryCommandValue("formatBlock") || "").toUpperCase();
     } catch {
       /* swallow */
     }
@@ -390,29 +417,29 @@ export function createPageDriver(
   }
 
   // ── Range-based insertion (FancyText / Clipart / links) ──────────────────
-  function insertNodeAtRange(node: any, range: any): void {
+  function insertNodeAtRange(node: Node, range: Range | null): void {
     const useRange = range && editor.contains(range.startContainer) ? range : null;
     const sel = editorSelection(entry.root);
     if (useRange) {
       sel.removeAllRanges();
       sel.addRange(useRange);
     } else {
-      const fallback = g.document.createRange();
+      const fallback = document.createRange();
       fallback.selectNodeContents(editor);
       fallback.collapse(false);
       sel.removeAllRanges();
       sel.addRange(fallback);
     }
-    const before = g.document.createTextNode("​");
-    const after = g.document.createTextNode("​");
-    const frag = g.document.createDocumentFragment();
+    const before = document.createTextNode("​");
+    const after = document.createTextNode("​");
+    const frag = document.createDocumentFragment();
     frag.appendChild(before);
     frag.appendChild(node);
     frag.appendChild(after);
     const r = sel.getRangeAt(0);
     r.deleteContents();
     r.insertNode(frag);
-    const place = g.document.createRange();
+    const place = document.createRange();
     place.setStartAfter(after);
     place.collapse(true);
     sel.removeAllRanges();
@@ -449,7 +476,7 @@ export function createPageDriver(
       editor.focus();
       return;
     }
-    const img = g.document.createElement("img");
+    const img = document.createElement("img");
     img.src = result.dataUrl;
     img.alt = result.title;
     img.className = "clipart";
@@ -460,10 +487,10 @@ export function createPageDriver(
     updateStatus();
   }
 
-  function findAncestorAnchor(node: any): any {
-    let cur = node;
+  function findAncestorAnchor(node: Node | null): HTMLAnchorElement | null {
+    let cur: Node | null = node;
     while (cur && cur !== editor) {
-      if (cur.nodeType === 1 && cur.tagName === "A") return cur;
+      if (cur.nodeType === 1 && (cur as Element).tagName === "A") return cur as HTMLAnchorElement;
       cur = cur.parentNode;
     }
     return null;
@@ -474,13 +501,13 @@ export function createPageDriver(
     const anchor = savedRange ? findAncestorAnchor(savedRange.startContainer) : null;
     const selectionText = savedRange ? savedRange.toString() : "";
 
-    const wrap = g.document.createElement("div");
+    const wrap = document.createElement("div");
     wrap.className = "write-link-dialog";
     const mk = (labelText: string, type: string, value: string, ph: string) => {
-      const label = g.document.createElement("label");
+      const label = document.createElement("label");
       label.textContent = labelText;
       label.className = "write-link-label";
-      const input = g.document.createElement("input");
+      const input = document.createElement("input");
       input.type = type;
       input.className = "write-link-input";
       input.value = value;
@@ -488,18 +515,23 @@ export function createPageDriver(
       wrap.append(label, input);
       return input;
     };
-    const textInput = mk("Text", "text", anchor ? anchor.textContent : selectionText, "Link text");
+    const textInput = mk(
+      "Text",
+      "text",
+      anchor ? anchor.textContent || "" : selectionText,
+      "Link text",
+    );
     const urlInput = mk("URL", "url", anchor?.getAttribute("href") || "", "https://…");
 
     let removeRequested = false;
     if (anchor) {
-      const remove = g.document.createElement("button");
+      const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "write-link-remove";
       remove.textContent = "Remove link";
       remove.addEventListener("click", () => {
         removeRequested = true;
-        (g.document.querySelector(".cb-dialog .cb-dialog-btn.primary") as any)?.click();
+        document.querySelector<HTMLButtonElement>(".cb-dialog .cb-dialog-btn.primary")?.click();
       });
       wrap.appendChild(remove);
     }
@@ -510,7 +542,7 @@ export function createPageDriver(
       return;
     }
     if (anchor && removeRequested) {
-      anchor.replaceWith(g.document.createTextNode(anchor.textContent));
+      anchor.replaceWith(document.createTextNode(anchor.textContent || ""));
       scheduleSave();
       return;
     }
@@ -528,7 +560,7 @@ export function createPageDriver(
       anchor.setAttribute("rel", "noopener noreferrer");
       if (text && text !== anchor.textContent) anchor.textContent = text;
     } else {
-      const a = g.document.createElement("a");
+      const a = document.createElement("a");
       a.href = url;
       a.setAttribute("target", "_blank");
       a.setAttribute("rel", "noopener noreferrer");
@@ -546,11 +578,11 @@ export function createPageDriver(
   }
 
   function ensurePrintStyle(): void {
-    if (g.document.getElementById(PRINT_STYLE_ID)) return;
-    const style = g.document.createElement("style");
+    if (document.getElementById(PRINT_STYLE_ID)) return;
+    const style = document.createElement("style");
     style.id = PRINT_STYLE_ID;
     style.textContent = PRINT_DOC_CSS;
-    g.document.head.appendChild(style);
+    document.head.appendChild(style);
   }
 
   function print(): void {
@@ -558,16 +590,16 @@ export function createPageDriver(
     const shadowHost = entry.root?.host || null;
     entry.win.classList.add("printing");
     shadowHost?.classList.add("printing");
-    g.document.documentElement.classList.add("write-printing");
+    document.documentElement.classList.add("write-printing");
     const cleanup = () => {
       entry.win.classList.remove("printing");
       shadowHost?.classList.remove("printing");
-      g.document.documentElement.classList.remove("write-printing");
-      g.removeEventListener("afterprint", cleanup);
+      document.documentElement.classList.remove("write-printing");
+      window.removeEventListener("afterprint", cleanup);
     };
-    g.addEventListener("afterprint", cleanup);
+    window.addEventListener("afterprint", cleanup);
     try {
-      g.print();
+      window.print();
     } catch (err) {
       console.error("[page] print failed:", err);
       cleanup();
@@ -591,8 +623,8 @@ export function createPageDriver(
   });
   editor.addEventListener("blur", () => flushSave());
 
-  editor.addEventListener("keydown", async (e: any) => {
-    if (historyKeydown(entry.history, e)) return;
+  editor.addEventListener("keydown", async (e: KeyboardEvent) => {
+    if (historyKeydown(entry.history!, e)) return;
     if (e.key === "Backspace" || e.key === "Delete") {
       const sel = editor.querySelector("svg.fancytext.selected, img.clipart.selected");
       if (sel) {
@@ -615,14 +647,17 @@ export function createPageDriver(
     }
   });
 
-  editor.addEventListener("paste", (e: any) => {
+  editor.addEventListener("paste", (evt: Event) => {
+    // ClipboardEvent carries shiftKey at runtime (it's a UIEvent subclass in
+    // practice for paste triggered by keyboard) — the lib type omits it.
+    const e = evt as ClipboardEvent & { shiftKey?: boolean };
     if (entry.writable === false) return;
     const cd = e.clipboardData;
     if (!cd) return;
     if (e.shiftKey) {
       e.preventDefault();
       const text = cd.getData("text/plain");
-      if (text) g.document.execCommand("insertText", false, text);
+      if (text) document.execCommand("insertText", false, text);
       scheduleSave();
       updateStatus();
       return;
@@ -645,10 +680,11 @@ export function createPageDriver(
     updateStatus();
   });
 
-  editor.addEventListener("click", async (e: any) => {
-    const anchor = e.target.closest("a[href]");
+  editor.addEventListener("click", async (e: MouseEvent) => {
+    const target = e.target as HTMLElement | null;
+    const anchor = target?.closest("a[href]");
     if (anchor) {
-      const href = anchor.getAttribute("href");
+      const href = anchor.getAttribute("href")!;
       const parsed = parseSchemeUrl(href);
       if (parsed && hasScheme(parsed.scheme)) {
         e.preventDefault();
@@ -656,7 +692,7 @@ export function createPageDriver(
         return;
       }
     }
-    const floatable = e.target.closest("svg.fancytext, img.clipart");
+    const floatable = target?.closest("svg.fancytext, img.clipart");
     clearImageSelection();
     if (floatable) {
       floatable.classList.add("selected");
@@ -668,14 +704,14 @@ export function createPageDriver(
     }
   });
 
-  editor.addEventListener("dblclick", async (e: any) => {
-    const ft = e.target.closest("svg.fancytext");
+  editor.addEventListener("dblclick", async (e: MouseEvent) => {
+    const ft = (e.target as HTMLElement | null)?.closest("svg.fancytext");
     if (!ft) return;
     e.preventDefault();
     const { openFancyTextPicker, renderFancyText } = await import("../../fancytext.js");
     const result = await openFancyTextPicker({
       initialText: ft.getAttribute("data-text") || "",
-      initialStyle: (Number(ft.getAttribute("data-style")) || null) as any,
+      initialStyle: (Number(ft.getAttribute("data-style")) || null) as null,
     });
     if (!result) {
       editor.focus();
@@ -689,7 +725,7 @@ export function createPageDriver(
     updateStatus();
   });
 
-  g.document.addEventListener("selectionchange", () => {
+  document.addEventListener("selectionchange", () => {
     if (!editor.isConnected) return;
     if (!selectionInside(entry.root, editor)) return;
     refreshActiveState();
@@ -730,7 +766,7 @@ export function createPageDriver(
     }
     applyWritability();
     updateStatus();
-    entry.history.sync();
+    entry.history!.sync();
   })();
 
   const driver: PageDriver = {
@@ -761,6 +797,6 @@ export function createPageDriver(
 
 // pagehide flush residue (the one genuine `window` global), parked here.
 export function bindPageHide(fn: () => void): () => void {
-  g.addEventListener("pagehide", fn);
-  return () => g.removeEventListener("pagehide", fn);
+  window.addEventListener("pagehide", fn);
+  return () => window.removeEventListener("pagehide", fn);
 }

@@ -105,7 +105,10 @@ Components page, and the **Add/Remove Programs** control panel
 (`js/apps/settings-packages/`, in `/System/Settings`), which lists every
 catalog package with its owning app / size / version / status and offers
 Install / Update / Remove. Remove = `ejectBySourceId(rec.id)` then
-`moveToTrash` of the `.iso` (same effect as deleting it in Filer).
+`moveToTrash` of the `.iso` (same effect as deleting it in Filer), plus any
+paths the row lists in `removeAlso` (#401 — linux's channel sidecar). If the
+owning app is currently running (process or service roster), Remove first
+offers "Shut Down & Remove" and quits the app via `quitApp` (#401).
 
 ## Where things live
 
@@ -291,8 +294,11 @@ accepts both). What stays linux-specific:
 - **Boot resolution** goes through `js/packages/linux-channel.js`
   (`resolveLinuxChannel` / `ensureLinuxImage`) — it runs the ABI guard and reads
   `nixCacheBaseUrl` the generic registry row doesn't model. Installing from
-  Add/Remove uses the generic `ensureDisc` path (no ABI guard there — boot still
-  guards, surfacing `EngineTooOldError` → "reload pc"). The pointer is served
+  Add/Remove uses the generic `ensureDisc` path, which ALSO guards (#401):
+  `channel.js` carries the channel's `minEngine` onto the resolved entry, and
+  the linux row's generic `preflight` hook (run by `installCore` before any
+  wizard/download) calls the shared `checkImageAbi` — so a mismatch fails at
+  install time too, not just at first boot. The pointer is served
   `no-cache` so a republish is picked up without a pc deploy.
 - **Republished** per the runbook in
   `vendor/linux-wasm/SOURCE.md` § "Republish the guest (end-to-end runbook)":

@@ -18,16 +18,25 @@ import { showWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from "../../window-a
 import { on as busOn } from "../../bus.js";
 import { confirmDialog } from "../../dialog.js";
 import { listVms, deleteVm, createVm, loadSnapshot, saveSnapshot, markBooted } from "./store.ts";
+import { createQgaClient } from "../../guest-agent/qga.js";
 import { GALLERY_BACKEND_IDS, getBackend } from "./backends/registry.js";
 import { buildMachinesView, type MachinesViewHandle, type Profile } from "./view.ts";
 import { buildGalleryView, type GalleryEntry } from "./gallery-view.ts";
 import { buildVmView } from "./vm-view.ts";
 import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
 
+// How long a clean guest-shutdown gets to halt the guest before the hard stop
+// (snapshot + destroy) proceeds. v86 has no ACPI power-off event to observe,
+// so the grace period is fixed; a second Power Off click skips it.
+const QGA_SHUTDOWN_GRACE_MS = 8000;
+// How long the qemu-ga probe (guest-sync-delimited) waits before concluding
+// no agent is running and falling back to the hard stop.
+const QGA_PROBE_TIMEOUT_MS = 1500;
+
 export function createMachines() {
   let view: MachinesViewHandle | null = null;
   let catalog: Map<string, Profile> | null = null; // `${backendId}:${profileId}` -> Profile
-  const running = new Map<string, { win: unknown; handle: () => any }>();
+  const running = new Map<string, { win: unknown; handle: () => any; powerOff: () => void }>();
 
   // Resolve every gallery backend's catalog once so the list/details can show
   // each VM's OS icon + specs. Keyed by `${backendId}:${profileId}` so profile
@@ -149,9 +158,43 @@ export function createMachines() {
             vmView.statusText.set(`${vm.name} — ${paused ? "paused" : "running"}`);
           },
           onReset: () => handle?.reset(),
-          onPowerOff: () => closeWindow(win),
+          onPowerOff: () => powerOff(),
         }),
     );
+
+    // Power Off (#436): try a CLEAN qemu-guest-agent shutdown first — probe
+    // the agent on the backend's serial channel (v86: COM2/ttyS1); when it
+    // answers, issue guest-shutdown and give the guest a grace period to halt
+    // before the hard stop (closeWindow → snapshot + destroy). No agent / no
+    // serial channel (Mini vMac) → hard stop immediately, exactly as before.
+    // A second click during the grace period hard-stops at once.
+    let poweringOff = false;
+    const powerOff = (): void => {
+      if (poweringOff || !handle?.serial) {
+        closeWindow(win);
+        return;
+      }
+      const chan = handle.serial(1);
+      if (!chan) {
+        closeWindow(win);
+        return;
+      }
+      poweringOff = true;
+      void (async () => {
+        const qga = createQgaClient(chan);
+        try {
+          await qga.sync({ timeoutMs: QGA_PROBE_TIMEOUT_MS });
+          vmView.statusText.set(`${vm.name} — shutting down…`);
+          await qga.shutdown("powerdown");
+          await new Promise((r) => setTimeout(r, QGA_SHUTDOWN_GRACE_MS));
+        } catch {
+          // no agent (probe timeout) or shutdown refused — hard stop
+        } finally {
+          qga.dispose();
+        }
+        closeWindow(win);
+      })();
+    };
 
     vmView.statusText.set(`${vm.name} — booting…`);
     try {
@@ -167,7 +210,7 @@ export function createMachines() {
     }
     vmView.statusText.set(`${vm.name} — running`);
 
-    running.set(id, { win, handle: () => handle });
+    running.set(id, { win, handle: () => handle, powerOff });
     await markBooted(id, Date.now());
 
     // Two ordered TOPIC_BEFORE_CLOSE handlers per running VM, registered in
@@ -205,7 +248,7 @@ export function createMachines() {
   function powerOffSelected(): void {
     const id = view?.selectedId.get();
     const rec = id && running.get(id);
-    if (rec) closeWindow(rec.win);
+    if (rec) rec.powerOff();
   }
 
   async function removeSelected(): Promise<void> {

@@ -23,6 +23,7 @@ export const manifest = {
       description: "Return the frontmost window's current URL (null on the blank page).",
       args: {},
       returns: { type: "string" },
+      raises: false, // read-only query — don't raise the window (issue #440)
     },
     back: {
       description: "Go back one entry in the frontmost window's history.",

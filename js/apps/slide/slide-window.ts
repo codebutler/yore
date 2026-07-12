@@ -6,10 +6,10 @@
 // inline rich-text editing + format bar, button/shape dialogs, delete), the
 // paint sub-tool controller (draw onto the current layer's canvas + commit), the
 // undo history, file load/save, windowed Play, and the card-content CSS adopted
-// into the window's shadow root. It is DOM-free-*typed* (in the no-DOM gate) the
-// same way stickies/cam/paint are — every DOM global comes off
-// `const g: any = globalThis` and every element/context is `any`, so no DOM type
-// is ever named. Pure data lives in model.js; pure helpers in slide-model.ts;
+// into the window's shadow root. DOM-typed driver: checked with the real `dom`
+// lib by tsconfig.drivers.json (whose `files` list also exempts it from the
+// no-DOM gate), zero `any` — `.hostEl()` elements are cast once at entry.
+// Pure data lives in model.js; pure helpers in slide-model.ts;
 // index.ts drives the lifecycle over this driver + the shared mutable `entry`
 // (which share.js reads: entry.stack/applyCollab/win). Rendering (render.js),
 // links (link.js), transitions (transition.js), scripting (script.js), the
@@ -37,35 +37,100 @@ import { tooltip } from "../../tooltip.js";
 import type { SlideViewHandle } from "./view.ts";
 import { SAVE_DEBOUNCE_MS, UNDO_MAX, stripSlideNav, truncate } from "./slide-model.ts";
 
-const g: any = globalThis;
 const ERASER = "#ffffff";
 
 // Flush pending debounced saves when the page unloads (reload/tab close). The
 // one genuine `window` global Slide needs, parked here behind a callback (same
 // as text-window.ts / paint-window.ts) so index.ts stays free of it.
 export function bindPageHide(fn: () => void): () => void {
-  g.addEventListener("pagehide", fn);
-  return () => g.removeEventListener("pagehide", fn);
+  window.addEventListener("pagehide", fn);
+  return () => window.removeEventListener("pagehide", fn);
 }
 
-// The shared mutable per-window record. DOM-bearing fields are `any` (the
-// no-DOM gate forbids naming HTMLCanvasElement etc). share.js reads
+// The cb-window handle as Slide uses it (setTitle/_history/_revert are stamped
+// by app-mount / index.ts; shared optional declarations in js/types/globals.d.ts).
+export interface SlideWin extends HTMLElement {
+  setTitle(label: string): void;
+  // Declared explicitly (not just inherited) so the DOM-free index.ts — which
+  // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
+  // fails to resolve — still sees the members it drives on the opaque handle.
+  dataset: Record<string, string | undefined>;
+  _history?: unknown;
+  _revert?: unknown;
+}
+
+// ── structural slices of model.js's stack shapes (checkJs:false) ──
+export type SlideLink =
+  | { kind: "rel"; dir: string }
+  | { kind: "card"; index: number }
+  | { kind: "url"; url: string }
+  | { kind: "file"; path: string }
+  | { kind: "script"; src: string };
+export interface SlideObj {
+  id: string;
+  kind: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  content?: string;
+  rich?: unknown;
+  label?: string;
+  link?: SlideLink | null;
+  shape?: string;
+  stroke?: string;
+  strokeWidth?: number;
+  fill?: string;
+}
+export interface SlideCard {
+  objects: SlideObj[];
+  bgId?: string;
+  paint?: string;
+  transition?: string;
+}
+export interface SlideBackground {
+  id: string;
+  objects: SlideObj[];
+  paint?: string;
+}
+export interface SlideStack {
+  cards: SlideCard[];
+  backgrounds: SlideBackground[];
+  current: number;
+  width: number;
+  height: number;
+}
+
+// Structural slices of the .js seams (share.js / share-dialogs.js).
+export interface SlideShareModule {
+  isSharing(entry: SlideEntry): boolean;
+  pushLocal(entry: SlideEntry): void;
+  stopSharing(entry: SlideEntry): unknown;
+}
+export interface SlideShareInfo {
+  open(): void;
+  toggle(): void;
+  update(s: unknown): void;
+  close(): void;
+}
+
+// The shared mutable per-window record. share.js reads
 // .stack/.applyCollab/.win; play/present/link read .stack/.goto/.win/.root.
 export interface SlideEntry {
-  win: any;
+  win: SlideWin;
   view: SlideViewHandle;
   driver: SlideDriver | null;
   id: string | null;
   path: string | null;
-  stack: any;
+  stack: SlideStack | null;
   saveTimer: ReturnType<typeof setTimeout> | null;
   editLayer: "card" | "bg";
   isPeer: boolean;
-  history: any;
-  shareMod: any;
-  shareInfo: any;
+  history: ReturnType<typeof createHistory> | null;
+  shareMod: SlideShareModule | null;
+  shareInfo: SlideShareInfo | null;
   unfollow: (() => void) | null;
-  root: any;
+  root: (Node & { host?: Element | null; activeElement?: Element | null }) | null;
   goto: (i: number) => void;
   applyCollab?: () => Promise<void>;
   updateStatusLabel?: () => void;
@@ -94,7 +159,7 @@ export interface SlideDriver {
   openJumpMenu(bounds: { left: number; bottom: number }): void;
   startPlay(): void;
   startPresentation(): void;
-  exportPdf(): Promise<any>;
+  exportPdf(): Promise<unknown>;
   applyCollab(): Promise<void>;
 }
 
@@ -155,31 +220,31 @@ const CARD_CSS = `
 .slide-obj-shape > svg { display: block; width: 100%; height: 100%; overflow: visible; }
 `;
 
-const adoptedRoots = new WeakSet<any>();
-function adoptCardSheet(rootNode: any): void {
+const adoptedRoots = new WeakSet<Node>();
+function adoptCardSheet(rootNode: ShadowRoot | Document): void {
   if (adoptedRoots.has(rootNode)) return;
   adoptedRoots.add(rootNode);
-  const sheet = new g.CSSStyleSheet();
+  const sheet = new CSSStyleSheet();
   sheet.replaceSync(CARD_CSS);
   rootNode.adoptedStyleSheets = [...rootNode.adoptedStyleSheets, sheet];
 }
 
 export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver {
-  const stage: any = host;
+  const stage = host as HTMLElement;
   const view = entry.view;
 
   // Build the stage → frame → card DOM inside the view's host box.
   stage.className = "slide-stage";
-  const frame = g.document.createElement("div");
+  const frame = document.createElement("div");
   frame.className = "slide-card-frame";
-  const cardEl = g.document.createElement("div");
+  const cardEl = document.createElement("div");
   cardEl.className = "slide-card";
   cardEl.dataset.role = "card";
   cardEl.setAttribute("tabindex", "0"); // hold keyboard focus after a pointer drag
   frame.appendChild(cardEl);
   stage.append(frame);
 
-  const rootNode: any = stage.getRootNode();
+  const rootNode = stage.getRootNode() as ShadowRoot;
   entry.root = rootNode;
   adoptCardSheet(rootNode);
 
@@ -187,12 +252,12 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   // paint color slot; drives the paint tool's stroke color.
   let paintColor = "#000000";
   view.withPaintColorHost((el) => {
-    const input = g.document.createElement("input");
+    const input = document.createElement("input");
     input.type = "color";
     input.value = paintColor;
     input.style.cssText = "width:28px;height:22px;padding:1px;";
     input.addEventListener("input", () => (paintColor = input.value));
-    (el as any).appendChild(input);
+    (el as HTMLElement).appendChild(input);
   });
 
   // ── author + paint tool state ────────────────────────────────────────────
@@ -202,32 +267,32 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   let ptool = "pencil";
   let psize = 1;
   let pactive = false;
-  let pctx: any = null;
+  let pctx: CanvasRenderingContext2D | null = null;
   let pdrawing = false;
   let plastX = 0;
   let plastY = 0;
   let pstartX = 0;
   let pstartY = 0;
-  let psnapshot: any = null;
-  let editingEl: any = null;
-  let formatBar: any = null;
+  let psnapshot: ImageData | null = null;
+  let editingEl: HTMLElement | null = null;
+  let formatBar: HTMLElement | null = null;
 
-  function currentCard(): any {
-    return entry.stack.cards[entry.stack.current];
+  function currentCard(): SlideCard {
+    return entry.stack!.cards[entry.stack!.current];
   }
   // The container whose `.objects` array author edits mutate — driven by
   // editLayer on the entry.
-  function currentLayer(): any {
-    if (entry.editLayer === "bg") return bgForCard(entry.stack, currentCard());
+  function currentLayer(): SlideCard | SlideBackground {
+    if (entry.editLayer === "bg") return bgForCard(entry.stack!, currentCard()) as SlideBackground;
     return currentCard();
   }
-  function findObj(id: string | null): any {
+  function findObj(id: string | null): SlideObj | undefined {
     if (!id) return undefined;
-    return currentLayer().objects.find((o: any) => o.id === id);
+    return currentLayer().objects.find((o) => o.id === id);
   }
 
   function renderCurrent(mode: "author" | "present"): void {
-    const stack = entry.stack;
+    const stack = entry.stack!;
     const card = currentCard();
     renderCard(cardEl, card, bgForCard(stack, card), {
       mode,
@@ -244,7 +309,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   function select(id: string | null): void {
     selectedId = id;
     const activeLayer = entry.editLayer;
-    cardEl.querySelectorAll(".slide-obj").forEach((el: any) => {
+    cardEl.querySelectorAll<HTMLElement>(".slide-obj").forEach((el) => {
       el.classList.toggle("is-selected", el.dataset.id === id && el.dataset.layer === activeLayer);
     });
   }
@@ -287,13 +352,13 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     const { openClipartPicker } = await import("../../clipart.js");
     const result = await openClipartPicker();
     if (!result) return;
-    const stack = entry.stack;
+    const stack = entry.stack!;
     const dim = await imgDimensions(result.dataUrl);
     const w = Math.min(dim.w, stack.width);
     const h = Math.min(dim.h, stack.height);
     const x = Math.max(0, Math.round((stack.width - w) / 2));
     const y = Math.max(0, Math.round((stack.height - h) / 2));
-    const obj = newObject("image", { x, y, w, h, src: result.dataUrl });
+    const obj = newObject("image", { x, y, w, h, src: result.dataUrl }) as SlideObj;
     currentLayer().objects.push(obj);
     rerender();
     select(obj.id);
@@ -301,18 +366,19 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   }
 
   // ── author pointer: place / select / move / resize ────────────────────────
-  cardEl.addEventListener("pointerdown", (e: any) => {
+  cardEl.addEventListener("pointerdown", (e: PointerEvent) => {
     if (entry.playState) return;
     if (tool === "paint") {
       paintPointerDown(e);
       return;
     }
+    const target = e.target as HTMLElement;
     // Let the browser handle caret placement inside an editing text field.
-    if (e.target.closest?.('[contenteditable="true"]')) return;
+    if (target.closest?.('[contenteditable="true"]')) return;
     cardEl.focus();
     const activeLayer = entry.editLayer;
-    const objEl = e.target.closest?.(".slide-obj");
-    const handle = e.target.closest?.(".slide-resize");
+    const objEl = target.closest<HTMLElement>(".slide-obj");
+    const handle = target.closest<HTMLElement>(".slide-resize");
     if (objEl && objEl.dataset.layer !== activeLayer) {
       select(null);
       return;
@@ -321,7 +387,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     if (tool === "pointer") {
       if (handle && objEl) beginResize(objEl, e);
       else if (objEl) {
-        select(objEl.dataset.id);
+        select(objEl.dataset.id!);
         beginMove(objEl, e);
       } else select(null);
       return;
@@ -336,15 +402,15 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     const r = cardEl.getBoundingClientRect();
     const x = Math.round(e.clientX - r.left);
     const y = Math.round(e.clientY - r.top);
-    const obj = newObject(tool, { x, y, w: 1, h: 1 });
+    const obj = newObject(tool, { x, y, w: 1, h: 1 }) as SlideObj;
     currentLayer().objects.push(obj);
     rerender();
     select(obj.id);
-    const newEl = cardEl.querySelector(`.slide-obj[data-id="${obj.id}"]`);
+    const newEl = cardEl.querySelector<HTMLElement>(`.slide-obj[data-id="${obj.id}"]`)!;
     beginResize(newEl, e, true);
   });
 
-  async function placeImage(e: any): Promise<void> {
+  async function placeImage(e: PointerEvent): Promise<void> {
     const { pickPath } = await import("../../file-picker.js");
     const path = await pickPath({ mode: "open", accept: ["image"] });
     if (!path) {
@@ -355,13 +421,13 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     const blob = await readBlob(path);
     const src = await blobToDataURL(blob);
     const dim = await imgDimensions(src);
-    const stack = entry.stack;
+    const stack = entry.stack!;
     const r = cardEl.getBoundingClientRect();
     const x = Math.round(e.clientX - r.left);
     const y = Math.round(e.clientY - r.top);
     const w = Math.min(dim.w, stack.width - x);
     const h = Math.min(dim.h, stack.height - y);
-    const obj = newObject("image", { x, y, w, h, src });
+    const obj = newObject("image", { x, y, w, h, src }) as SlideObj;
     currentLayer().objects.push(obj);
     rerender();
     select(obj.id);
@@ -369,36 +435,36 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     scheduleSave();
   }
 
-  function beginMove(objEl: any, downEv: any): void {
-    const obj = findObj(objEl.dataset.id);
+  function beginMove(objEl: HTMLElement, downEv: PointerEvent): void {
+    const obj = findObj(objEl.dataset.id!)!;
     const startX = downEv.clientX;
     const startY = downEv.clientY;
     const ox = obj.x;
     const oy = obj.y;
-    const stack = entry.stack;
-    const move = (ev: any) => {
+    const stack = entry.stack!;
+    const move = (ev: PointerEvent) => {
       obj.x = clamp(ox + ev.clientX - startX, 0, stack.width - obj.w);
       obj.y = clamp(oy + ev.clientY - startY, 0, stack.height - obj.h);
       objEl.style.left = obj.x + "px";
       objEl.style.top = obj.y + "px";
     };
     const up = () => {
-      g.removeEventListener("pointermove", move);
-      g.removeEventListener("pointerup", up);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
       scheduleSave();
     };
-    g.addEventListener("pointermove", move);
-    g.addEventListener("pointerup", up);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
   }
 
-  function beginResize(objEl: any, downEv: any, fromZero = false): void {
-    const obj = findObj(objEl.dataset.id);
+  function beginResize(objEl: HTMLElement, downEv: PointerEvent, fromZero = false): void {
+    const obj = findObj(objEl.dataset.id!)!;
     const r = cardEl.getBoundingClientRect();
     const ow = obj.w;
     const oh = obj.h;
     const startX = downEv.clientX;
     const startY = downEv.clientY;
-    const move = (ev: any) => {
+    const move = (ev: PointerEvent) => {
       if (fromZero) {
         obj.w = Math.max(10, Math.round(ev.clientX - r.left - obj.x));
         obj.h = Math.max(10, Math.round(ev.clientY - r.top - obj.y));
@@ -410,22 +476,22 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       objEl.style.height = obj.h + "px";
     };
     const up = () => {
-      g.removeEventListener("pointermove", move);
-      g.removeEventListener("pointerup", up);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
       if (fromZero && tool !== "pointer") setTool("pointer");
       rerender();
       scheduleSave();
     };
-    g.addEventListener("pointermove", move);
-    g.addEventListener("pointerup", up);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
   }
 
   // ── inline rich-text editing + format bar ────────────────────────────────
-  cardEl.addEventListener("dblclick", (e: any) => {
+  cardEl.addEventListener("dblclick", (e: MouseEvent) => {
     if (entry.playState) return;
-    const objEl = e.target.closest?.(".slide-obj-text");
+    const objEl = (e.target as HTMLElement).closest<HTMLElement>(".slide-obj-text");
     if (!objEl) return;
-    const obj = findObj(objEl.dataset.id);
+    const obj = findObj(objEl.dataset.id!);
     if (!obj) return;
     objEl.setAttribute("contenteditable", "true");
     objEl.focus();
@@ -448,25 +514,25 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     objEl.addEventListener("blur", endEdit);
   });
 
-  function ensureFormatBar(): any {
+  function ensureFormatBar(): HTMLElement {
     if (formatBar) return formatBar;
-    const bar = g.document.createElement("div");
+    const bar = document.createElement("div");
     bar.className = "slide-text-format";
     const mkBtn = (cmd: string, icon: string, tip: string) => {
-      const b = g.document.createElement("button");
+      const b = document.createElement("button");
       b.type = "button";
-      const ic = g.document.createElement("span");
+      const ic = document.createElement("span");
       ic.className = "px-icon " + icon;
       b.appendChild(ic);
       tooltip(b, tip);
-      b.addEventListener("mousedown", (ev: any) => {
+      b.addEventListener("mousedown", (ev: MouseEvent) => {
         ev.preventDefault();
         if (editingEl) {
           const range = savedRangeWithin(rootNode, editingEl);
           editingEl.focus();
           restoreRange(rootNode, range);
         }
-        g.document.execCommand(cmd);
+        document.execCommand(cmd);
       });
       return b;
     };
@@ -479,7 +545,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     formatBar = bar;
     return bar;
   }
-  function showFormatBar(obj: any): void {
+  function showFormatBar(obj: SlideObj): void {
     const bar = ensureFormatBar();
     bar.style.left = obj.x + "px";
     bar.style.top = (obj.y >= 28 ? obj.y - 28 : obj.y + obj.h + 4) + "px";
@@ -490,20 +556,21 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   }
 
   // ── dblclick a button / shape → properties dialog ─────────────────────────
-  cardEl.addEventListener("dblclick", async (e: any) => {
+  cardEl.addEventListener("dblclick", async (e: MouseEvent) => {
     if (entry.playState) return;
-    const btnEl = e.target.closest?.(".slide-obj-button");
+    const target = e.target as HTMLElement;
+    const btnEl = target.closest<HTMLElement>(".slide-obj-button");
     if (btnEl) {
-      const obj = findObj(btnEl.dataset.id);
+      const obj = findObj(btnEl.dataset.id!);
       if (obj) {
         e.stopPropagation();
         await openButtonDialog(obj);
       }
       return;
     }
-    const shapeEl = e.target.closest?.(".slide-obj-shape");
+    const shapeEl = target.closest<HTMLElement>(".slide-obj-shape");
     if (shapeEl) {
-      const obj = findObj(shapeEl.dataset.id);
+      const obj = findObj(shapeEl.dataset.id!);
       if (obj) {
         e.stopPropagation();
         await openShapeDialog(obj);
@@ -511,15 +578,22 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     }
   });
 
-  async function openShapeDialog(obj: any): Promise<void> {
+  // <cb-select> is a pc custom element (js/components/cb-select.js) with an
+  // imperative options/value surface — typed structurally where created.
+  interface CbSelect extends HTMLElement {
+    options: Array<{ value: string; label: string }>;
+    value: string;
+  }
+
+  async function openShapeDialog(obj: SlideObj): Promise<void> {
     const { customDialog } = await import("../../dialog.js");
-    const wrap = g.document.createElement("div");
+    const wrap = document.createElement("div");
     wrap.className = "slide-shape-dialog";
 
-    const typeRow = g.document.createElement("label");
+    const typeRow = document.createElement("label");
     typeRow.append("Shape");
-    typeRow.appendChild(g.document.createElement("br"));
-    const typeSel = g.document.createElement("cb-select");
+    typeRow.appendChild(document.createElement("br"));
+    const typeSel = document.createElement("cb-select") as CbSelect;
     typeSel.style.width = "100%";
     typeSel.options = [
       { value: "rect", label: "Rectangle" },
@@ -529,15 +603,15 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     typeSel.value = obj.shape || "rect";
     typeRow.appendChild(typeSel);
     wrap.appendChild(typeRow);
-    wrap.appendChild(g.document.createElement("br"));
+    wrap.appendChild(document.createElement("br"));
 
-    const strokeRow = g.document.createElement("label");
+    const strokeRow = document.createElement("label");
     strokeRow.append("Stroke");
-    strokeRow.appendChild(g.document.createElement("br"));
-    const strokeColor = g.document.createElement("input");
+    strokeRow.appendChild(document.createElement("br"));
+    const strokeColor = document.createElement("input");
     strokeColor.type = "color";
     strokeColor.value = obj.stroke || "#000000";
-    const strokeWidth = g.document.createElement("input");
+    const strokeWidth = document.createElement("input");
     strokeWidth.type = "range";
     strokeWidth.min = "1";
     strokeWidth.max = "20";
@@ -547,21 +621,21 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     strokeRow.appendChild(strokeColor);
     strokeRow.appendChild(strokeWidth);
     wrap.appendChild(strokeRow);
-    wrap.appendChild(g.document.createElement("br"));
+    wrap.appendChild(document.createElement("br"));
 
-    const fillRow = g.document.createElement("label");
+    const fillRow = document.createElement("label");
     fillRow.append("Fill");
-    fillRow.appendChild(g.document.createElement("br"));
-    const fillSel = g.document.createElement("cb-select");
+    fillRow.appendChild(document.createElement("br"));
+    const fillSel = document.createElement("cb-select") as CbSelect;
     fillSel.options = [
       { value: "none", label: "No fill" },
       { value: "solid", label: "Solid" },
     ];
     const hasFill = obj.fill && obj.fill !== "none";
     fillSel.value = hasFill ? "solid" : "none";
-    const fillColor = g.document.createElement("input");
+    const fillColor = document.createElement("input");
     fillColor.type = "color";
-    fillColor.value = hasFill ? obj.fill : "#cccccc";
+    fillColor.value = hasFill ? obj.fill! : "#cccccc";
     fillColor.style.marginLeft = "8px";
     fillRow.appendChild(fillSel);
     fillRow.appendChild(fillColor);
@@ -591,7 +665,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     scheduleSave();
   }
 
-  async function openButtonDialog(obj: any): Promise<void> {
+  async function openButtonDialog(obj: SlideObj): Promise<void> {
     let draft = {
       label: obj.label || "",
       linkKey: linkToKey(obj.link),
@@ -629,33 +703,33 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     script: string;
   }): Promise<{ action: "ok" | "cancel" | "pickFile"; draft: typeof draft }> {
     const { customDialog } = await import("../../dialog.js");
-    const stack = entry.stack;
+    const stack = entry.stack!;
 
-    const wrap = g.document.createElement("div");
+    const wrap = document.createElement("div");
     wrap.className = "slide-button-dialog";
 
-    const labelRow = g.document.createElement("label");
+    const labelRow = document.createElement("label");
     labelRow.append("Label");
-    labelRow.appendChild(g.document.createElement("br"));
-    const labelInput = g.document.createElement("input");
+    labelRow.appendChild(document.createElement("br"));
+    const labelInput = document.createElement("input");
     labelInput.type = "text";
     labelInput.value = draft.label;
     labelInput.style.width = "100%";
     labelRow.appendChild(labelInput);
     wrap.appendChild(labelRow);
-    wrap.appendChild(g.document.createElement("br"));
+    wrap.appendChild(document.createElement("br"));
 
-    const linkRow = g.document.createElement("label");
+    const linkRow = document.createElement("label");
     linkRow.append("Link to");
-    linkRow.appendChild(g.document.createElement("br"));
-    const linkSel = g.document.createElement("cb-select");
+    linkRow.appendChild(document.createElement("br"));
+    const linkSel = document.createElement("cb-select") as CbSelect;
     linkSel.style.width = "100%";
     linkSel.options = [
       { value: "rel:next", label: "Next card" },
       { value: "rel:prev", label: "Previous card" },
       { value: "rel:first", label: "First card" },
       { value: "rel:last", label: "Last card" },
-      ...stack.cards.map((_: any, i: number) => ({ value: "card:" + i, label: `Card ${i + 1}` })),
+      ...stack.cards.map((_, i) => ({ value: "card:" + i, label: `Card ${i + 1}` })),
       { value: "url", label: "Open URL…" },
       { value: "file", label: "Open file…" },
       { value: "script", label: "Run script…" },
@@ -664,12 +738,12 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     linkRow.appendChild(linkSel);
     wrap.appendChild(linkRow);
 
-    const urlRow = g.document.createElement("div");
+    const urlRow = document.createElement("div");
     urlRow.hidden = true;
-    const urlLab = g.document.createElement("label");
+    const urlLab = document.createElement("label");
     urlLab.append("URL");
-    urlLab.appendChild(g.document.createElement("br"));
-    const urlInput = g.document.createElement("input");
+    urlLab.appendChild(document.createElement("br"));
+    const urlInput = document.createElement("input");
     urlInput.type = "url";
     urlInput.placeholder = "https://…";
     urlInput.style.width = "100%";
@@ -678,17 +752,17 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     urlRow.appendChild(urlLab);
     wrap.appendChild(urlRow);
 
-    const fileRow = g.document.createElement("div");
+    const fileRow = document.createElement("div");
     fileRow.hidden = true;
-    const fileLab = g.document.createElement("label");
+    const fileLab = document.createElement("label");
     fileLab.append("File");
-    fileLab.appendChild(g.document.createElement("br"));
-    const fileInput = g.document.createElement("input");
+    fileLab.appendChild(document.createElement("br"));
+    const fileInput = document.createElement("input");
     fileInput.type = "text";
     fileInput.readOnly = true;
     fileInput.style.width = "80%";
     fileInput.value = draft.path;
-    const filePick = g.document.createElement("button");
+    const filePick = document.createElement("button");
     filePick.type = "button";
     filePick.textContent = "Choose…";
     let pickRequested = false;
@@ -696,19 +770,19 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       pickRequested = true;
       // customDialog is body-mounted, so its primary button lives in the
       // light document — click it to force-resolve, then run pickPath.
-      g.document.querySelector(".cb-dialog .cb-dialog-btn.primary")?.click();
+      document.querySelector<HTMLButtonElement>(".cb-dialog .cb-dialog-btn.primary")?.click();
     });
     fileLab.appendChild(fileInput);
     fileLab.appendChild(filePick);
     fileRow.appendChild(fileLab);
     wrap.appendChild(fileRow);
 
-    const scriptRow = g.document.createElement("div");
+    const scriptRow = document.createElement("div");
     scriptRow.hidden = true;
-    const scriptLab = g.document.createElement("label");
+    const scriptLab = document.createElement("label");
     scriptLab.append("Script (Wren)");
-    scriptLab.appendChild(g.document.createElement("br"));
-    const scriptArea = g.document.createElement("textarea");
+    scriptLab.appendChild(document.createElement("br"));
+    const scriptArea = document.createElement("textarea");
     scriptArea.rows = 6;
     scriptArea.spellcheck = false;
     scriptArea.placeholder =
@@ -748,7 +822,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     return { action: "ok", draft: snapshot };
   }
 
-  function linkToKey(link: any): string {
+  function linkToKey(link: SlideLink | null | undefined): string {
     if (!link) return "rel:next";
     if (link.kind === "rel") return "rel:" + link.dir;
     if (link.kind === "card") return "card:" + link.index;
@@ -757,15 +831,17 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     if (link.kind === "script") return "script";
     return "rel:next";
   }
-  function parseLinkKey(key: string): any {
+  function parseLinkKey(key: string): SlideLink {
     if (key.startsWith("rel:")) return { kind: "rel", dir: key.slice(4) };
     if (key.startsWith("card:")) return { kind: "card", index: Number(key.slice(5)) };
     return { kind: "rel", dir: "next" };
   }
 
   // ── paint sub-tool controller ─────────────────────────────────────────────
-  function paintCanvas(): any {
-    return cardEl.querySelector(`canvas.slide-paint[data-layer="${entry.editLayer}"]`);
+  function paintCanvas(): HTMLCanvasElement | null {
+    return cardEl.querySelector<HTMLCanvasElement>(
+      `canvas.slide-paint[data-layer="${entry.editLayer}"]`,
+    );
   }
   function activatePaint(): void {
     if (pactive) return;
@@ -788,9 +864,9 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     const canvas = paintCanvas();
     if (!canvas) return;
     const dataURL = canvas.toDataURL("image/png");
-    const stack = entry.stack;
+    const stack = entry.stack!;
     if (entry.editLayer === "bg") {
-      bgForCard(stack, stack.cards[stack.current]).paint = dataURL;
+      (bgForCard(stack, stack.cards[stack.current]) as SlideBackground).paint = dataURL;
     } else {
       stack.cards[stack.current].paint = dataURL;
     }
@@ -806,7 +882,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   function setPaintSize(n: number): void {
     psize = n;
   }
-  function paintPointerDown(e: any): void {
+  function paintPointerDown(e: PointerEvent): void {
     if (!pactive || !pctx) return;
     const r = cardEl.getBoundingClientRect();
     const x = Math.round(e.clientX - r.left);
@@ -826,7 +902,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       commitPaint();
     }
   }
-  const onPaintMove = (e: any) => {
+  const onPaintMove = (e: PointerEvent) => {
     if (!pdrawing || !pactive || !pctx) return;
     const r = cardEl.getBoundingClientRect();
     const x = Math.round(e.clientX - r.left);
@@ -838,7 +914,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       plastX = x;
       plastY = y;
     } else if (ptool === "line" || ptool === "rect" || ptool === "ellipse") {
-      pctx.putImageData(psnapshot, 0, 0);
+      pctx.putImageData(psnapshot!, 0, 0);
       if (ptool === "line") stampLine(pctx, pstartX, pstartY, x, y, c, psize);
       if (ptool === "rect") strokeRect(pctx, pstartX, pstartY, x, y, c, psize);
       if (ptool === "ellipse") strokeEllipse(pctx, pstartX, pstartY, x, y, c, psize);
@@ -850,12 +926,12 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     psnapshot = null;
     commitPaint();
   };
-  g.addEventListener("pointermove", onPaintMove);
-  g.addEventListener("pointerup", onPaintUp);
+  window.addEventListener("pointermove", onPaintMove);
+  window.addEventListener("pointerup", onPaintUp);
 
   // ── navigation + status ───────────────────────────────────────────────────
   function gotoCard(index: number): void {
-    const stack = entry.stack;
+    const stack = entry.stack!;
     stack.current = Math.max(0, Math.min(index, stack.cards.length - 1));
     renderCurrent("author");
     select(null);
@@ -865,45 +941,53 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   entry.goto = gotoCard;
 
   function updateStatusLabel(): void {
-    const stack = entry.stack;
+    const stack = entry.stack!;
     view.setCardLabel(`Card ${stack.current + 1} of ${stack.cards.length}`);
     view.setLayerChip(entry.editLayer === "bg" ? "Background" : "");
   }
   entry.updateStatusLabel = updateStatusLabel;
 
   function prev(): void {
-    if (entry.stack.current > 0) gotoCard(entry.stack.current - 1);
+    if (entry.stack!.current > 0) gotoCard(entry.stack!.current - 1);
   }
   function next(): void {
-    if (entry.stack.current < entry.stack.cards.length - 1) gotoCard(entry.stack.current + 1);
+    if (entry.stack!.current < entry.stack!.cards.length - 1) gotoCard(entry.stack!.current + 1);
   }
   function newCard(): void {
-    addCardAfter(entry.stack, entry.stack.current);
-    gotoCard(entry.stack.current);
+    addCardAfter(entry.stack!, entry.stack!.current);
+    gotoCard(entry.stack!.current);
   }
   function newBackground(): void {
-    addBackgroundAfter(entry.stack, entry.stack.current);
-    gotoCard(entry.stack.current);
+    addBackgroundAfter(entry.stack!, entry.stack!.current);
+    gotoCard(entry.stack!.current);
   }
   function duplicateCard(): void {
-    modelDuplicateCard(entry.stack, entry.stack.current);
-    gotoCard(entry.stack.current);
+    modelDuplicateCard(entry.stack!, entry.stack!.current);
+    gotoCard(entry.stack!.current);
   }
   async function deleteCard(): Promise<void> {
-    if (entry.stack.cards.length <= 1) return;
+    if (entry.stack!.cards.length <= 1) return;
     const { confirmDialog } = await import("../../dialog.js");
-    const ok = await confirmDialog(`Delete card ${entry.stack.current + 1}?`);
+    const ok = await confirmDialog(`Delete card ${entry.stack!.current + 1}?`);
     if (!ok) return;
-    modelDeleteCard(entry.stack, entry.stack.current);
-    gotoCard(entry.stack.current);
+    modelDeleteCard(entry.stack!, entry.stack!.current);
+    gotoCard(entry.stack!.current);
   }
 
   async function openJumpMenu(bounds: { left: number; bottom: number }): Promise<void> {
     const { openMenu } = await import("../../menu.js");
-    const stack = entry.stack;
-    const items: any[] = stack.cards.map((c: any, i: number) => {
-      const firstText = c.objects.find((o: any) => o.kind === "text" && o.content);
-      const hint = firstText ? ` — ${truncate(firstText.content, 30)}` : "";
+    const stack = entry.stack!;
+    interface JumpMenuItem {
+      label?: string;
+      indicator?: string;
+      current?: boolean;
+      action?: () => void;
+      separator?: boolean;
+      items?: JumpMenuItem[];
+    }
+    const items: JumpMenuItem[] = stack.cards.map((c, i) => {
+      const firstText = c.objects.find((o) => o.kind === "text" && o.content);
+      const hint = firstText ? ` — ${truncate(firstText.content!, 30)}` : "";
       return {
         label: `Card ${i + 1}${hint}`,
         indicator: "radio",
@@ -914,8 +998,8 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
 
     if (stack.backgrounds.length > 1) {
       const curCard = stack.cards[stack.current];
-      const bgItems = stack.backgrounds.map((bg: any, i: number) => {
-        const count = stack.cards.filter((c: any) => c.bgId === bg.id).length;
+      const bgItems = stack.backgrounds.map((bg, i) => {
+        const count = stack.cards.filter((c) => c.bgId === bg.id).length;
         return {
           label: `Background ${i + 1} (${count} card${count === 1 ? "" : "s"})`,
           indicator: "radio",
@@ -931,7 +1015,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     }
 
     const curCard = stack.cards[stack.current];
-    const transItems = TRANSITIONS.map((t: any) => ({
+    const transItems = (TRANSITIONS as Array<{ id: string; label: string }>).map((t) => ({
       label: t.label,
       indicator: "radio",
       current: (curCard.transition || "none") === t.id,
@@ -963,7 +1047,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       entry.saveTimer = null;
     }
     if (!isWritablePath(entry.path)) return;
-    writeById(entry.id, {
+    writeById(entry.id!, {
       type: "slide",
       creator: "slide",
       body: serializeStack(entry.stack),
@@ -973,7 +1057,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   // Re-render the current card after a remote collab change lands (share.js
   // rebuilds entry.stack, then calls this).
   async function applyCollab(): Promise<void> {
-    const stack = entry.stack;
+    const stack = entry.stack!;
     const card = stack.cards[stack.current];
     if (!card) return;
     renderCurrent("author");
@@ -985,7 +1069,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   // ── windowed Play mode ────────────────────────────────────────────────────
   function startPlay(): void {
     if (entry.playState) return;
-    const { stack } = entry;
+    const stack = entry.stack!;
     if (tool === "paint") deactivatePaint();
 
     const prevSize = {
@@ -1000,7 +1084,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     stage.classList.add("slide-play-active");
     view.setPlayActive(true);
 
-    let scriptsSession: any = null;
+    let scriptsSession: { dispose(): void; run(src: string): unknown } | null = null;
     const scriptsPromise = import("./script.js").then(({ createScriptSession }) => {
       scriptsSession = createScriptSession({
         go: (i: number) => gotoIndex(i),
@@ -1012,13 +1096,14 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
 
     renderCurrent("present");
 
-    const onClick = async (e: any) => {
-      const btnEl = e.target.closest?.(".slide-obj-button");
+    const onClick = async (e: MouseEvent) => {
+      const btnEl = (e.target as HTMLElement).closest<HTMLElement>(".slide-obj-button");
       if (!btnEl) return;
       const layer = btnEl.dataset.layer;
       const card = stack.cards[stack.current];
-      const objs = layer === "bg" ? bgForCard(stack, card).objects : card.objects;
-      const obj = objs.find((o: any) => o.id === btnEl.dataset.id);
+      const objs =
+        layer === "bg" ? (bgForCard(stack, card) as SlideBackground).objects : card.objects;
+      const obj = objs.find((o) => o.id === btnEl.dataset.id);
       if (!obj?.link) return;
       if (obj.link.kind === "rel") {
         gotoIndex(relTarget(obj.link.dir, stack.current, stack.cards.length));
@@ -1033,11 +1118,11 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     };
     cardEl.addEventListener("click", onClick);
 
-    const onKey = (e: any) => {
+    const onKey = (e: KeyboardEvent) => {
       const inThisWindow =
         rootNode.activeElement != null ||
-        entry.win.contains(g.document.activeElement) ||
-        g.document.activeElement === g.document.body;
+        entry.win.contains(document.activeElement) ||
+        document.activeElement === document.body;
       if (!inThisWindow) return;
       if (e.key === "ArrowRight" || e.key === " ") gotoIndex(stack.current + 1);
       else if (e.key === "ArrowLeft") gotoIndex(stack.current - 1);
@@ -1045,7 +1130,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       else if (e.key === "End") gotoIndex(stack.cards.length - 1);
       else if (e.key === "Escape") stop();
     };
-    g.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey);
 
     async function gotoIndex(i: number): Promise<void> {
       const p = stack.current;
@@ -1065,9 +1150,9 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     function stop(): void {
       if (!entry.playState) return;
       cardEl.removeEventListener("click", onClick);
-      g.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey);
       scriptsSession?.dispose();
-      scriptsPromise.then((s: any) => s?.dispose()).catch(() => {});
+      scriptsPromise.then((s: { dispose(): void } | null) => s?.dispose()).catch(() => {});
       stage.classList.remove("slide-play-active");
       view.setPlayActive(false);
       entry.win.style.width = prevSize.width;
@@ -1087,19 +1172,19 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   // Render the whole deck to a PDF (one card per page). Cards render into a
   // hidden holder INSIDE the stage (shadow root) so the adopted .slide-card /
   // .slide-obj CSS applies; present mode drops the author resize handles.
-  async function exportPdf(): Promise<any> {
+  async function exportPdf(): Promise<unknown> {
     const stack = entry.stack;
     if (!stack) return null;
     const { bgForCard: bgFor } = await import("./model.js");
     const { pdfFromElementPages } = await import("../../export-pdf.js");
-    const holder = g.document.createElement("div");
+    const holder = document.createElement("div");
     holder.style.cssText = "position:absolute;left:-100000px;top:0;pointer-events:none;";
     stage.appendChild(holder);
     try {
-      const els: any[] = [];
+      const els: HTMLElement[] = [];
       for (const card of stack.cards) {
-        const bg = bgFor(stack, card);
-        const el = g.document.createElement("div");
+        const bg = bgFor(stack, card) as SlideBackground | null;
+        const el = document.createElement("div");
         el.className = "slide-card";
         holder.appendChild(el);
         renderCard(el, card, bg, { mode: "present", width: stack.width, height: stack.height });
@@ -1114,15 +1199,18 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   }
 
   // ── keyboard: undo/redo + delete selected object ──────────────────────────
-  entry.win.addEventListener("keydown", (e: any) => {
+  entry.win.addEventListener("keydown", (e: KeyboardEvent) => {
     if (entry.playState) return; // play mode owns its keys
     // Inline text editing owns its keys.
-    if (e.composedPath?.().some((el: any) => el?.matches?.('[contenteditable="true"]'))) return;
-    if (historyKeydown(entry.history, e)) return;
+    if (
+      e.composedPath?.().some((el) => (el as Element | null)?.matches?.('[contenteditable="true"]'))
+    )
+      return;
+    if (historyKeydown(entry.history!, e)) return;
     if (e.key === "Delete" || e.key === "Backspace") {
       if (!selectedId) return;
       const layer = currentLayer();
-      layer.objects = layer.objects.filter((o: any) => o.id !== selectedId);
+      layer.objects = layer.objects.filter((o) => o.id !== selectedId);
       select(null);
       rerender();
       scheduleSave();
@@ -1132,10 +1220,10 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   // ── boot: load stack, render, build history ───────────────────────────────
   const ready = (async () => {
     if (entry.isPeer) {
-      entry.stack = parseStack(""); // empty until the session syncs
+      entry.stack = parseStack("") as SlideStack; // empty until the session syncs
     } else {
-      const rec = await readById(entry.id).catch(() => null);
-      entry.stack = parseStack(rec?.body || "");
+      const rec = await readById(entry.id!).catch(() => null);
+      entry.stack = parseStack(rec?.body || "") as SlideStack;
     }
     setTool("pointer");
     syncLayerUI();
@@ -1145,14 +1233,14 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     entry.history = createHistory({
       snapshot: () => serializeStack(entry.stack),
       restore: (json: string) => {
-        entry.stack = parseStack(json);
+        entry.stack = parseStack(json) as SlideStack;
         gotoCard(entry.stack.current);
       },
       equals: (a: string, b: string) => stripSlideNav(a) === stripSlideNav(b),
       enabled: () => !entry.shareMod?.isSharing(entry),
       max: UNDO_MAX,
     });
-    entry.history.sync();
+    entry.history!.sync();
   })();
 
   const driver: SlideDriver = {
@@ -1182,15 +1270,21 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   return driver;
 }
 
-function drawPaintLayer(cardEl: any, layer: string, dataURL: string | undefined): Promise<void> {
+function drawPaintLayer(
+  cardEl: HTMLElement,
+  layer: string,
+  dataURL: string | undefined,
+): Promise<void> {
   if (!dataURL) return Promise.resolve();
-  const canvas = cardEl.querySelector(`canvas.slide-paint[data-layer="${layer}"]`);
+  const canvas = cardEl.querySelector<HTMLCanvasElement>(
+    `canvas.slide-paint[data-layer="${layer}"]`,
+  );
   if (!canvas) return Promise.resolve();
   return new Promise((resolve) => {
-    const img = new g.Image();
+    const img = new Image();
     img.onload = () => {
       try {
-        canvas.getContext("2d").drawImage(img, 0, 0);
+        canvas.getContext("2d")!.drawImage(img, 0, 0);
       } catch {
         /* ignore */
       }
@@ -1218,10 +1312,10 @@ function clamp(n: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, n));
 }
 
-function blobToDataURL(blob: any): Promise<string> {
+function blobToDataURL(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
-    const r = new g.FileReader();
-    r.onload = () => resolve(r.result);
+    const r = new FileReader();
+    r.onload = () => resolve(r.result as string);
     r.onerror = reject;
     r.readAsDataURL(blob);
   });
@@ -1229,7 +1323,7 @@ function blobToDataURL(blob: any): Promise<string> {
 
 function imgDimensions(src: string): Promise<{ w: number; h: number }> {
   return new Promise((resolve) => {
-    const i = new g.Image();
+    const i = new Image();
     i.onload = () => resolve({ w: i.naturalWidth, h: i.naturalHeight });
     i.onerror = () => resolve({ w: 200, h: 150 });
     i.src = src;

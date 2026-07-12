@@ -62,11 +62,13 @@ export const manifest = {
       description: "Return the number of cards in the frontmost stack.",
       args: {},
       returns: { type: "int" },
+      raises: false, // read-only query — don't raise the window (issue #440)
     },
     current: {
       description: "Return the 1-based number of the card currently shown.",
       args: {},
       returns: { type: "int" },
+      raises: false, // read-only query — don't raise the window (issue #440)
     },
   },
 };

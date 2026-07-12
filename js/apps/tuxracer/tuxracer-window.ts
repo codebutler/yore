@@ -4,8 +4,10 @@
 // the speedometer/touch-stick canvases, the loading overlay, the getElementById
 // shim the engine needs, and the RAF-loop lifecycle — lives here. Same seam as
 // cam/cam-window.ts + machines/screen-host.ts: a typed `.ts` driver reached from
-// index.ts, kept off the no-DOM gate by never spelling a DOM lib type by name
-// (every DOM value is `any` off `globalThis` or the already-`any` host).
+// index.ts. DOM-typed driver: checked with the real `dom` lib by
+// tsconfig.drivers.json (whose `files` list also exempts it from the no-DOM
+// gate), zero `any` — the `.hostEl()` element arrives as `unknown` and is
+// cast once at entry.
 //
 // The vendored TuxRacer.js WebGL2 engine (vendor/tuxracer/) resolves its DOM by
 // element id (document.getElementById), which can't pierce the window's shadow
@@ -13,8 +15,6 @@
 // ids against the shadow root, then restore it.
 
 import { installCanvasRefocus } from "../../wasm-canvas.js";
-
-const g: any = globalThis;
 
 // The engine's DOM element ids (see the stage markup below).
 const GAME_IDS = [
@@ -89,12 +89,12 @@ cb-body { padding: 0; }
 .loading-overlay[hidden] { display: none; }`;
 
 // Adopt the stage CSS into the host's shadow root exactly once per root.
-const styledRoots = new WeakSet<any>();
-function ensureStyles(host: any): void {
-  const root = host.getRootNode?.();
+const styledRoots = new WeakSet<Node>();
+function ensureStyles(host: HTMLElement): void {
+  const root = host.getRootNode() as ShadowRoot | Document | null;
   if (!root || styledRoots.has(root)) return;
   styledRoots.add(root);
-  const sheet = new g.CSSStyleSheet();
+  const sheet = new CSSStyleSheet();
   sheet.replaceSync(STAGE_CSS);
   root.adoptedStyleSheets = [...(root.adoptedStyleSheets || []), sheet];
 }
@@ -104,47 +104,52 @@ export interface TuxRacerDriver {
   teardown(): void;
 }
 
-export function createTuxRacerDriver(host: any): TuxRacerDriver {
-  const doc = g.document;
+export function createTuxRacerDriver(hostEl: unknown): TuxRacerDriver {
+  const host = hostEl as HTMLElement;
   ensureStyles(host);
   host.innerHTML = STAGE_HTML;
 
   let gameHandle: { stop(): void } | null = null;
   let booting = false;
-  let origGetElementById: ((id: string) => any) | null = null;
+  let origGetElementById: typeof document.getElementById | null = null;
 
   function installIdShim(): void {
-    origGetElementById = doc.getElementById.bind(doc);
-    doc.getElementById = (id: string) =>
-      GAME_IDS.includes(id) ? host.querySelector("#" + id) : origGetElementById!(id);
+    origGetElementById = document.getElementById.bind(document);
+    document.getElementById = ((id: string) =>
+      GAME_IDS.includes(id)
+        ? host.querySelector("#" + id)
+        : origGetElementById!(id)) as typeof document.getElementById;
   }
   function restoreIdShim(): void {
-    if (origGetElementById) doc.getElementById = origGetElementById;
+    if (origGetElementById) document.getElementById = origGetElementById;
     origGetElementById = null;
   }
 
   async function boot(): Promise<void> {
     if (gameHandle || booting) {
       // Already running — just re-grab canvas focus on re-show.
-      host.querySelector(".game-canvas")?.focus?.({ preventScroll: true });
+      host.querySelector<HTMLCanvasElement>(".game-canvas")?.focus({ preventScroll: true });
       return;
     }
     booting = true;
-    const canvas = host.querySelector(".game-canvas");
-    const overlay = host.querySelector(".loading-overlay");
+    const canvas = host.querySelector<HTMLCanvasElement>(".game-canvas");
+    const overlay = host.querySelector<HTMLElement>(".loading-overlay");
 
-    installCanvasRefocus(canvas, { isLive: () => !!gameHandle });
-    canvas?.focus?.({ preventScroll: true });
+    // STAGE_HTML always contains .game-canvas — assert rather than guard.
+    installCanvasRefocus(canvas!, { isLive: () => !!gameHandle });
+    canvas?.focus({ preventScroll: true });
 
     installIdShim();
     try {
       const { startGame } = await import("../../../vendor/tuxracer/tuxracer.mjs");
       gameHandle = await startGame({ assetBase: "vendor/tuxracer/" });
       if (overlay) overlay.hidden = true;
-    } catch (err: any) {
+    } catch (err) {
       console.warn("[tuxracer] boot failed:", err);
       const span = overlay?.querySelector("span");
-      if (span) span.textContent = "Failed to load: " + (err?.message || err);
+      if (span)
+        span.textContent =
+          "Failed to load: " + String((err as { message?: unknown } | null)?.message || err);
     } finally {
       restoreIdShim();
       booting = false;
@@ -162,7 +167,7 @@ export function createTuxRacerDriver(host: any): TuxRacerDriver {
     // The bundled howler exposes its global as globalThis.Howler; unload() stops
     // every sound and frees the buffers (a fresh launch re-inits its own Howls).
     try {
-      g.Howler?.unload?.();
+      (globalThis as { Howler?: { unload?: () => void } }).Howler?.unload?.();
     } catch (e) {
       console.warn("[tuxracer] audio teardown failed:", e);
     }

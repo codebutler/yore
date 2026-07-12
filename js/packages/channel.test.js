@@ -77,3 +77,27 @@ test("malformed latest.json falls back (does not crash)", async () => {
   });
   expect(entry).toEqual(ROW);
 });
+
+test("channel latest.json minEngine is carried onto the resolved entry (#401)", async () => {
+  const latest = {
+    version: "abc123",
+    minEngine: 9,
+    image: {
+      url: "https://host/packages/linux/abc123/linux.iso",
+      bytes: 5,
+      sha256: "d".repeat(64),
+    },
+  };
+  const entry = await resolvePackageEntry("linux", {
+    getPackage: () => ({ ...ROW, pkgId: "linux" }),
+    fetchImpl: async () => jsonResp(latest),
+  });
+  expect(entry.minEngine).toBe(9);
+  // Channels that don't publish minEngine stay untouched.
+  const plain = await resolvePackageEntry("omnia", {
+    getPackage: () => ROW,
+    fetchImpl: async () =>
+      jsonResp({ version: 3, image: { url: "u", bytes: 1, sha256: "e".repeat(64) } }),
+  });
+  expect("minEngine" in plain).toBe(false);
+});

@@ -1,6 +1,72 @@
-// backend-types.js — the contract every Machines backend implements.
-// The manager/index never see emulator specifics; they only call
-// catalog() + boot() and use the returned VmHandle.
+// backend-types.js — the contract every Machines backend implements. This
+// header is the AUTHORITATIVE spec (#428-A); the manager/index never see
+// emulator specifics — they only call catalog() + boot() and use the returned
+// VmHandle.
+//
+// ── The contract ────────────────────────────────────────────────────────────
+//
+// A backend is a self-contained adapter for one emulator (v86, Mini vMac, a
+// future qemu-wasm/TinyEMU). It is lazy-loaded by id via registry.js — never
+// import a backend module eagerly, and never import one backend from another.
+//
+// catalog() — synchronous, cheap, side-effect free. Returns the gallery
+//   Profiles this backend can boot. Profile.config is BACKEND-PRIVATE: the
+//   manager persists it opaquely on the VM record and hands it back to boot();
+//   nothing outside the backend may interpret it (store.ts's bootSource() is
+//   the one tolerated read, display-only).
+//
+// boot(container, profile, savedState?) — mounts the guest's screen into the
+//   given container element and resolves to a VmHandle once the emulator is
+//   constructed (NOT necessarily once the guest OS is up — boot progress
+//   beyond construction has no reporting seam yet; a heavy backend that
+//   streams multi-hundred-MB images should surface its own progress UI inside
+//   `container` until then). Rejects on construction failure — the caller
+//   shows the error in the VM window's status bar. `savedState` is a Blob
+//   previously produced by THIS backend's saveState(); a backend must
+//   tolerate a stale/incompatible snapshot by rejecting cleanly (not hanging).
+//
+// Threading: emulation MUST run off the main thread (the workers rule —
+//   .claude/rules/workers.md). v86 is the reference (v86-worker.js); a new
+//   heavy backend follows the same thin-client + worker shape. `exclusive`
+//   exists for engines built on the emscripten classic-glue globals (acquire
+//   js/emscripten-slot.js in boot, release in destroy); plain JS+wasm engines
+//   set exclusive:false and may run several instances at once.
+//
+// Networking: a backend with a guest NIC bridges it onto the vnet virtual LAN
+//   (js/vnet addPort) — see v86.js's netBridge wiring. vnet attach must be
+//   best-effort: a vnet failure degrades to "no network", never a boot
+//   failure. When the tap pool is exhausted the port queues and attaches when
+//   a slot frees (#434) — the backend does nothing special.
+//
+// Assets: OS images either stream from a CORS+CORP-clean host the project has
+//   blessed (v86's i.copy.sh — the documented remote-content exception) or
+//   ship as disc packages (.claude/rules/disc-packages.md) for anything heavy
+//   we host ourselves. A new backend's engine wasm is vendored per the no-CDN
+//   rules (vendor/build.sh).
+//
+// Save-state: saveState() Blobs are stored per-VM in IndexedDB (store.ts) and
+//   round-tripped verbatim. There is no cross-version migration seam — a
+//   backend that changes its snapshot format must reject old blobs cleanly in
+//   boot() (falls back to a cold boot at the caller's discretion). Snapshots
+//   can be large (v86: full guest RAM); don't call saveState() on a cadence.
+//
+// Input: the host side of a backend owns pointer/keyboard capture on its own
+//   canvas (pointer lock, key translation) — see v86.js. The manager never
+//   forwards input.
+//
+// ── VmHandle notes ──────────────────────────────────────────────────────────
+//
+// pause/resume/reset are fire-and-forget. destroy() must be idempotent-safe
+// under a wedged emulator (bound-time teardown with a timeout — see v86.js)
+// and release every host resource: vnet port, pointer lock, DOM listeners,
+// workers, the screen mount.
+//
+// serial(uart) is OPTIONAL: a byte channel ({ write(bytes), onData(cb) }) to
+// an emulated serial port, or null when that uart isn't bridged. v86 bridges
+// uart 1 (COM2 → guest /dev/ttyS1) as the qemu-guest-agent transport (#436;
+// js/guest-agent/qga.js) and leaves COM1 free for a guest serial console.
+// Backends without serial hardware (Mini vMac) simply omit the method —
+// callers must feature-test (`handle.serial?.(1)`).
 
 /** @typedef {Object} Profile
  *  @property {string} id            stable gallery key
@@ -10,10 +76,13 @@
  *  @property {Object} config        backend-private boot config
  */
 
+/** @typedef {{ write(bytes: Uint8Array): void, onData(cb: (b: Uint8Array) => void): void }} SerialChannel */
+
 /** @typedef {Object} VmHandle
  *  @property {() => void} pause
  *  @property {() => void} resume
  *  @property {() => void} reset
+ *  @property {(uart: number) => SerialChannel | null} [serial]  optional serial byte channel (see header)
  *  @property {() => Promise<Blob>} saveState   snapshot for persistence
  *  @property {() => Promise<void>} destroy     full power-off teardown
  */

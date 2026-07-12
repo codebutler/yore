@@ -46,7 +46,12 @@ let nextPortId = 1;
 
 // How many guests can be bridged at once. Each pool slot is an lwIP tap netif
 // created at enable; a guest leases one for its lifetime on the LAN. v86 VMs
-// are heavyweight — eight concurrent guests is generous headroom.
+// are heavyweight — eight concurrent guests is generous headroom, and each
+// extra netif costs only a small fixed lwIP allocation (a netif struct + the
+// slot's persistent pumps; no per-slot buffers until frames flow), so 8 is a
+// deliberate size, not a guess (#434). A port added past the pool WAITS
+// (p.waiting) and attaches automatically when a slot frees — see attachPort/
+// pumpWaiting.
 const POOL_SIZE = 8;
 /** @type {Array<ReturnType<typeof makeSlot>>} */
 let tapPool = [];
@@ -232,14 +237,20 @@ function buildDnsRequestHandler(cfg) {
 /**
  * Lease a free pool slot for a port. No bridge mutation — every pool tap is
  * already a bridge member; the slot's persistent pumps just start forwarding.
+ * With the pool exhausted the port is queued (`p.waiting`) instead of being
+ * silently dropped, and pumpWaiting() attaches it when a slot frees (#434).
  * @param {any} p port record from addPort
  */
 function attachPort(p) {
   const slot = tapPool.find((s) => !s.leased());
   if (!slot) {
-    console.warn(`vnet: no free tap slot for ${p.id} (pool of ${POOL_SIZE} in use)`);
+    p.waiting = true;
+    console.warn(
+      `vnet: no free tap slot for ${p.id} (pool of ${POOL_SIZE} in use) — queued for the next free slot`,
+    );
     return;
   }
+  p.waiting = false;
   p.release = slot.lease(p.stream);
 }
 
@@ -247,6 +258,21 @@ function attachPort(p) {
 function detachFromSlot(p) {
   p.release?.();
   p.release = null;
+  p.waiting = false;
+}
+
+/**
+ * Attach queued ports to freed slots, FIFO by registration order (the ports
+ * Map preserves insertion order). Called after any slot release while the
+ * stack is up.
+ */
+function pumpWaiting() {
+  if (!enabled) return;
+  for (const p of ports.values()) {
+    if (!p.waiting) continue;
+    if (!tapPool.some((s) => !s.leased())) break;
+    attachPort(p);
+  }
 }
 
 /**
@@ -259,7 +285,7 @@ export function addPort(stream, opts = {}) {
   const n = nextPortId++;
   const id = `port${n}`;
   const mac = opts.mac || `52:54:00:cb:01:${String(n).padStart(2, "0")}`;
-  const p = { id, stream, mac, release: null };
+  const p = { id, stream, mac, release: null, waiting: false };
   ports.set(id, p);
   if (enabled) {
     attachPort(p);
@@ -270,9 +296,11 @@ export function addPort(stream, opts = {}) {
     detach() {
       // Release the slot lease; the tap stays in the bridge (removing a live
       // interface corrupts the stack — see the TAP POOL header note) and is
-      // reused by the next guest.
+      // reused by the next guest — starting with any port queued on pool
+      // exhaustion (#434).
       detachFromSlot(p);
       ports.delete(id);
+      pumpWaiting();
       announce();
     },
   };
@@ -283,7 +311,14 @@ export function getStatus() {
     enabled,
     gateway: enabled ? parseCidr(config.gatewayCidr).ip : null,
     cidr: config.gatewayCidr,
-    ports: [...ports.values()].map((p) => ({ id: p.id, mac: p.mac })),
+    // attached = holds a tap-slot lease; waiting = registered while the pool
+    // was exhausted, auto-attaches when a slot frees (#434).
+    ports: [...ports.values()].map((p) => ({
+      id: p.id,
+      mac: p.mac,
+      attached: !!p.release,
+      waiting: !!p.waiting,
+    })),
     services: services.listServices(),
     // leases is Map<string, DhcpLease> where DhcpLease = { ip, mac, expiresAt }
     leases: dhcpServer?.leases ? [...dhcpServer.leases.values()].map(leaseShape) : [],

@@ -117,16 +117,23 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .padX(5)
     .padY(5)
     .minW(0)
+    .grow()
     .border(accent(0.4))
     .bg(accent(0.06))
     .child(nowPlayingHost);
 
   const muteIcon = (name: string, muted: boolean): Widget =>
     new Icon(name)
-      .w(14)
-      .h(14)
+      .w(12)
+      .h(12)
       .bindVisible(computed(() => store.muted.get() === muted));
-  const muteBtn = new ToolButton()
+  // The volume row (mute + VZ/PL/SQ) uses the classic .cb-mini-btn metrics —
+  // the full ToolButton face (14px / 3px 10px / minW 28) overflows the lead
+  // window's fixed width and clips the SQ button.
+  const miniBtn = (b: ToolButton): ToolButton =>
+    b.size(11).letterSpacing(0.05).padX(6).padY(2).minW(0).lineHeight(1).bg("var(--bg-window)");
+
+  const muteBtn = miniBtn(new ToolButton())
     .tooltip("Mute")
     .bindAttr("data-active", activeAttr(store.muted))
     .child(muteIcon("volume", false))
@@ -140,9 +147,13 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .onInput((v) => cb.onVolume(v / 100));
 
   const panelToggle = (id: PanelId, label: string, tip: string): Widget =>
-    new ToolButton(label)
+    miniBtn(new ToolButton(label))
       .tooltip(tip)
-      .minW(28)
+      // classic .cb-mini-btn--toggle: dim when the panel is closed
+      .bindStyle(
+        "opacity",
+        computed(() => (store.panelOpen[id].get() ? "1" : "0.55")),
+      )
       .bindAttr("data-active", activeAttr(store.panelOpen[id]))
       .onClick(() => cb.onTogglePanel(id));
 
@@ -158,15 +169,28 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(panelToggle("playlist", "PL", "Toggle Playlist"))
     .child(panelToggle("sequencer", "SQ", "Toggle Sequencer"));
 
+  // .grow() so the display panels absorb any body height beyond the rows'
+  // natural size — the transport row then rests at the bottom with the
+  // body's own 6px padding instead of a dead gap below it.
   const rightCol = new Box().flexCol().grow().minW(0).gap(3).child(trackBox).child(volRow);
-  const displayGrid = new Box().flexRow().items("stretch").gap(6).child(timeBox).child(rightCol);
+  const displayGrid = new Box()
+    .flexRow()
+    .items("stretch")
+    .gap(6)
+    .grow()
+    .minH(0)
+    .child(timeBox)
+    .child(rightCol);
 
   // ── seek bar (driver-filled host) ─────────────────────────────────────────
   const seekHost = new Box().w("100%");
 
   // ── transport row ─────────────────────────────────────────────────────────
+  // Icon child, NOT ToolButton.icon(): the `icon` attribute mode maps to the
+  // borderless .cb-toolbar-btn--icon face — the classic .amp-btn transport was
+  // bordered, same as the mute/VZ/PL/SQ buttons above.
   const iconBtn = (icon: string, tip: string, onClick: () => void): ToolButton =>
-    new ToolButton().icon(icon).tooltip(tip).minW(32).onClick(onClick);
+    new ToolButton().child(new Icon(icon)).tooltip(tip).minW(32).onClick(onClick);
 
   const playBtn = iconBtn("play-solid", "Play", () => cb.onPlay()).bindVisible(
     computed(() => !store.playing.get()),
@@ -174,7 +198,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   const pauseBtn = iconBtn("pause", "Pause", () => cb.onPause()).bindVisible(store.playing);
 
   const shuffleBtn = new ToolButton()
-    .icon("shuffle")
+    .child(new Icon("shuffle"))
     .minW(32)
     .bindAttr("data-active", activeAttr(store.shuffle))
     .bindAttr(
@@ -189,7 +213,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .color(fg(0.95))
     .bindVisible(computed(() => store.repeatMode.get() === "one"));
   const repeatBtn = new ToolButton()
-    .icon("repeat")
+    .child(new Icon("repeat"))
     .minW(32)
     .child(repeatOne)
     .bindAttr("data-active", activeAttr(computed(() => store.repeatMode.get() !== "off")))
@@ -200,7 +224,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .onClick(() => cb.onCycleRepeat());
 
   const catBtn = new ToolButton()
-    .icon("cat-pixel")
+    .child(new Icon("cat-pixel"))
     .minW(32)
     .tooltip("Cat Mode")
     .bindAttr("data-active", activeAttr(store.isCatMode))

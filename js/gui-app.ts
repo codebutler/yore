@@ -21,6 +21,7 @@ import {
   signal,
   type WindowChrome,
 } from "../sdk/gui/toolkit.ts";
+import { styleSheet } from "../sdk/gui/style-rule.ts";
 // Register the OS chrome custom elements toolkit widgets wrap (Sidebar →
 // cb-sidebar, Select → cb-select): the toolkit constructs the tags but can't
 // import js/. (cb-select is also registered by app-mount at boot; the explicit
@@ -37,6 +38,20 @@ import "./components/cb-share-status.js";
 // and its `Glyph` widget through the icon painter.
 setTooltipProvider((el, text) => void tooltip(el, text));
 setGlyphProvider((el, spec) => paintGlyph(el, spec as Parameters<typeof paintGlyph>[1]));
+
+// Adopt the toolkit's shared styleRule sheet into the DOCUMENT too (not just
+// every app shadow root — see js/app-styles.js `appBaseSheets()`), so a
+// body-mounted floater built from toolkit widgets one day (a menu, a
+// dialog — the CLAUDE.md "App isolation" floaters that stay in
+// document.body) can use `styleRule`-backed classes without any per-floater
+// plumbing. This module runs once (ES module caching) the first time any
+// toolkit app mounts, which is always well after the service worker has
+// taken control of the page (gui-app.ts is only ever reached via a
+// manifest's lazy `module: () => import("./index.ts")` thunk, never a
+// static import from js/main.js — see CLAUDE.md's TypeScript section).
+if (!document.adoptedStyleSheets.includes(styleSheet())) {
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, styleSheet()];
+}
 
 interface CbWindow {
   setTitle(title: string): void;

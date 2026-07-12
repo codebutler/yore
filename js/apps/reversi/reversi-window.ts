@@ -3,8 +3,9 @@
 // file the empty board host element via `.hostEl()`; everything genuinely DOM —
 // the 8×8 grid of cells + discs, the click handling, the AI-move timer, and the
 // legal-move hover affordance — lives here. Same seam as hearts-window.ts: a
-// typed `.ts` driver reached from index.ts, kept off the no-DOM gate by never
-// spelling a DOM lib type (every DOM value is `any` off globalThis or the host).
+// typed `.ts` driver reached from index.ts. DOM-typed: checked with the real
+// `dom` lib by tsconfig.drivers.json (whose `files` list also exempts it from
+// the no-DOM gate), zero `any` — the `.hostEl()` element is cast once at entry.
 // The pure board rules live in reversi-model.ts (bun-tested).
 
 import {
@@ -22,8 +23,6 @@ import {
   pickAIMove,
   initialBoard,
 } from "./reversi-model.ts";
-
-const g: any = globalThis;
 
 const AI_DELAY_MS = 350;
 
@@ -83,11 +82,11 @@ const REVERSI_CSS = `
 }
 `;
 
-const adoptedRoots = new WeakSet<any>();
-function adoptSheet(rootNode: any): void {
+const adoptedRoots = new WeakSet<Node>();
+function adoptSheet(rootNode: ShadowRoot | Document | null): void {
   if (!rootNode || adoptedRoots.has(rootNode)) return;
   adoptedRoots.add(rootNode);
-  const sheet = new g.CSSStyleSheet();
+  const sheet = new CSSStyleSheet();
   sheet.replaceSync(REVERSI_CSS);
   rootNode.adoptedStyleSheets = [...rootNode.adoptedStyleSheets, sheet];
 }
@@ -104,8 +103,8 @@ export interface ReversiDriver {
 }
 
 export function createReversiDriver(host: unknown, sink: ReversiSink): ReversiDriver {
-  const boardEl: any = host;
-  adoptSheet(boardEl.getRootNode?.());
+  const boardEl = host as HTMLElement;
+  adoptSheet(boardEl.getRootNode() as ShadowRoot | Document | null);
   boardEl.className = "reversi-board";
 
   const state = {
@@ -115,17 +114,17 @@ export function createReversiDriver(host: unknown, sink: ReversiSink): ReversiDr
     thinking: false, // true while an AI move is queued / animating
   };
 
-  const cellEls: any[] = Array.from({ length: 64 });
-  const discEls: any[] = Array.from({ length: 64 });
-  let aiTimer: any = null;
+  const cellEls: HTMLElement[] = Array.from({ length: 64 });
+  const discEls: HTMLElement[] = Array.from({ length: 64 });
+  let aiTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Build the 64 cells once. Discs are always-present children so flips can
   // transition via background-color rather than being added/removed.
   for (let i = 0; i < 64; i++) {
-    const cell = g.document.createElement("div");
+    const cell = document.createElement("div");
     cell.className = "reversi-cell";
     cell.dataset.idx = String(i);
-    const disc = g.document.createElement("div");
+    const disc = document.createElement("div");
     disc.className = "reversi-disc";
     cell.appendChild(disc);
     boardEl.appendChild(cell);
@@ -208,8 +207,8 @@ export function createReversiDriver(host: unknown, sink: ReversiSink): ReversiDr
     }, AI_DELAY_MS);
   }
 
-  function onCellClick(e: any): void {
-    const cell = e.target.closest(".reversi-cell");
+  function onCellClick(e: MouseEvent): void {
+    const cell = (e.target as HTMLElement | null)?.closest<HTMLElement>(".reversi-cell");
     if (!cell) return;
     sink.activate();
     if (state.gameOver || state.turn !== HUMAN || state.thinking) return;

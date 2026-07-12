@@ -4,10 +4,11 @@
 // PROXY_TO_PTHREAD build resolves the pthread-owned OffscreenCanvas by that id),
 // the mode-picker overlay + its click handling, the live match-list scanning,
 // and the boot/teardown lifecycle — lives here. Same seam as dosbox/
-// dosbox-window.ts: a typed `.ts` driver reached from index.ts, kept off the
-// no-DOM gate by never spelling a DOM lib type by name (every DOM value is `any`
-// off `globalThis` or the already-`any` host). engine.js (wasm), net.js
-// (Trystero + WebSocket polyfill), and pager-bridge.js stay `.js` modules.
+// dosbox-window.ts: a typed `.ts` driver reached from index.ts. DOM-typed:
+// checked with the real `dom` lib by tsconfig.drivers.json (whose `files` list
+// also exempts it from the no-DOM gate), zero `any` — the `.hostEl()` element
+// is cast once at entry. engine.js (wasm), net.js (Trystero + WebSocket
+// polyfill), and pager-bridge.js stay `.js` modules.
 //
 // The picker has three steps (root → mp → join). Network connection only fires
 // when the user clicks Host/Join (or enters the join sub-screen, which begins
@@ -17,7 +18,15 @@ import { alertDialog } from "../../dialog.js";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.js";
 import * as net from "./net.js";
 
-const g: any = globalThis;
+// One lobby match row (net.js is checkJs:false — typed at the seam).
+interface LobbyMatch {
+  matchId: string;
+  hostPeerId?: string;
+  hostPubkey?: string;
+  label?: string;
+  currentPlayers?: number | null;
+  maxPlayers?: number | null;
+}
 
 // The classic template.html stage, verbatim (canvas id "canvas" is load-bearing
 // for the off-thread build — see the file header). Scoped to this shadow root.
@@ -123,12 +132,12 @@ cb-body { padding: 0; }
 .doom-btn--secondary { background: transparent; border-color: rgb(255 255 255 / 0.25); opacity: 0.75; }
 .doom-btn--secondary:hover:not(:disabled) { background: rgb(255 255 255 / 0.08); opacity: 1; }`;
 
-const styledRoots = new WeakSet<any>();
-function ensureStyles(host: any): void {
-  const root = host.getRootNode?.();
+const styledRoots = new WeakSet<Node>();
+function ensureStyles(host: HTMLElement): void {
+  const root = host.getRootNode() as ShadowRoot | Document | null;
   if (!root || styledRoots.has(root)) return;
   styledRoots.add(root);
-  const sheet = new g.CSSStyleSheet();
+  const sheet = new CSSStyleSheet();
   sheet.replaceSync(STAGE_CSS);
   root.adoptedStyleSheets = [...(root.adoptedStyleSheets || []), sheet];
 }
@@ -139,7 +148,8 @@ export interface DoomDriver {
   teardown(): Promise<void>;
 }
 
-export function createDoomDriver(host: any): DoomDriver {
+export function createDoomDriver(hostEl: unknown): DoomDriver {
+  const host = hostEl as HTMLElement;
   ensureStyles(host);
   host.innerHTML = STAGE_HTML;
 
@@ -151,20 +161,20 @@ export function createDoomDriver(host: any): DoomDriver {
   let joinScanStop: (() => void) | null = null;
 
   // Listen on the host (all picker buttons + match list live inside it).
-  host.addEventListener("click", (e: any) => {
-    const target = e.target as any;
-    const btn = target.closest?.(".doom-btn");
-    if (btn && !btn.disabled) return void onPickerButton(btn.dataset.action);
-    const matchLi = target.closest?.(".doom-modes-matches li:not(.doom-modes-empty)");
+  host.addEventListener("click", (e: MouseEvent) => {
+    const target = e.target as HTMLElement | null;
+    const btn = target?.closest<HTMLButtonElement>(".doom-btn");
+    if (btn && !btn.disabled) return void onPickerButton(btn.dataset.action!);
+    const matchLi = target?.closest<HTMLElement>(".doom-modes-matches li:not(.doom-modes-empty)");
     if (matchLi) return void onJoinPick(matchLi);
   });
 
   // Dev hooks — useful for devtools testing without going through the UI.
-  g.doomHost = (matchId?: string) => hostMatch(matchId);
-  g.doomJoin = (matchId: string, routerPubkey?: string) => joinMatch(matchId, routerPubkey);
+  window.doomHost = (matchId?: string) => hostMatch(matchId);
+  window.doomJoin = (matchId: string, routerPubkey?: string) => joinMatch(matchId, routerPubkey);
 
-  function stage(): any {
-    return host.querySelector(".doom-stage");
+  function stage(): HTMLElement | null {
+    return host.querySelector<HTMLElement>(".doom-stage");
   }
 
   function setModesState(modesState: string): void {
@@ -185,7 +195,7 @@ export function createDoomDriver(host: any): DoomDriver {
         setModesState("mp");
         // Pre-warm the lobby as soon as the user opts into MP (Trystero needs
         // ~15s/peer for tracker handshakes + WebRTC). Soft-fired.
-        net.joinLobby?.()?.catch((err: any) => {
+        net.joinLobby?.()?.catch((err: unknown) => {
           console.warn("[doom] lobby pre-warm failed:", err);
         });
         return;
@@ -208,7 +218,7 @@ export function createDoomDriver(host: any): DoomDriver {
     }
   }
 
-  async function onJoinPick(li: any): Promise<void> {
+  async function onJoinPick(li: HTMLElement): Promise<void> {
     const matchId = li.dataset.matchId;
     const hostPub = li.dataset.hostPubkey || null;
     if (!matchId) return;
@@ -226,7 +236,7 @@ export function createDoomDriver(host: any): DoomDriver {
     await bootEngineWhenReady("sp");
   }
 
-  async function hostMatch(matchId: string = randomMatchId()): Promise<any> {
+  async function hostMatch(matchId: string = randomMatchId()): Promise<unknown> {
     if (bootStarted) {
       console.warn("[doom] hostMatch: engine already booted as", bootMode);
       return null;
@@ -236,7 +246,7 @@ export function createDoomDriver(host: any): DoomDriver {
     return m;
   }
 
-  async function joinMatch(matchId: string, routerPubkey?: string | null): Promise<any> {
+  async function joinMatch(matchId: string, routerPubkey?: string | null): Promise<unknown> {
     if (bootStarted) {
       console.warn("[doom] joinMatch: engine already booted as", bootMode);
       return null;
@@ -251,18 +261,23 @@ export function createDoomDriver(host: any): DoomDriver {
   // out (stopJoinScan) without ever joining anything.
   async function startJoinScan(): Promise<void> {
     stopJoinScan();
-    const status = host.querySelector('.doom-modes [data-when="join"] .doom-modes-label');
-    const matchesUl = host.querySelector('.doom-modes [data-when="join"] .doom-modes-matches');
+    const status = host.querySelector<HTMLElement>(
+      '.doom-modes [data-when="join"] .doom-modes-label',
+    );
+    const matchesUl = host.querySelector<HTMLElement>(
+      '.doom-modes [data-when="join"] .doom-modes-matches',
+    );
     if (!status || !matchesUl) return;
 
     status.textContent = "Connecting…";
     status.setAttribute("data-status", "connecting");
 
-    let lobbyState: any;
+    let lobbyState: { matches: Map<string, LobbyMatch> } | null;
     try {
-      lobbyState = await net.joinLobby();
-    } catch (err: any) {
-      status.textContent = "Offline (" + (err?.code || err?.message || "error") + ")";
+      lobbyState = (await net.joinLobby()) as { matches: Map<string, LobbyMatch> } | null;
+    } catch (err) {
+      const e = err as { code?: string; message?: string } | null;
+      status.textContent = "Offline (" + (e?.code || e?.message || "error") + ")";
       status.setAttribute("data-status", "error");
       return;
     }
@@ -278,7 +293,7 @@ export function createDoomDriver(host: any): DoomDriver {
     const tick = () => {
       if (!alive || !host.isConnected) return;
       const matches = lobbyState ? [...lobbyState.matches.values()] : [];
-      const key = matches.map((m: any) => m.matchId + ":" + m.hostPeerId).join("|");
+      const key = matches.map((m) => m.matchId + ":" + m.hostPeerId).join("|");
       if (key !== lastKey) {
         lastKey = key;
         renderMatches(matchesUl, matches);
@@ -295,17 +310,17 @@ export function createDoomDriver(host: any): DoomDriver {
     }
   }
 
-  function renderMatches(ul: any, matches: any[]): void {
+  function renderMatches(ul: HTMLElement, matches: LobbyMatch[]): void {
     ul.replaceChildren();
     if (matches.length === 0) {
-      const empty = g.document.createElement("li");
+      const empty = document.createElement("li");
       empty.className = "doom-modes-empty";
       empty.textContent = "No matches yet…";
       ul.appendChild(empty);
       return;
     }
     for (const m of matches) {
-      const li = g.document.createElement("li");
+      const li = document.createElement("li");
       li.dataset.matchId = m.matchId;
       if (m.hostPubkey) li.dataset.hostPubkey = m.hostPubkey;
       li.textContent = m.label || "match " + m.matchId;
@@ -323,7 +338,7 @@ export function createDoomDriver(host: any): DoomDriver {
     // synchronously so a concurrent launch is refused, not booted over us.
     try {
       acquireSlot("doom", "DOOM");
-    } catch (e: any) {
+    } catch (e) {
       if (e instanceof EngineBusyError) {
         await alertDialog(`Only one emulator can run at a time. Quit ${e.holderLabel} first.`, {
           title: "Can't start DOOM",
@@ -344,10 +359,10 @@ export function createDoomDriver(host: any): DoomDriver {
       stopJoinScan();
 
       const s = stage();
-      const canvas = host.querySelector(".doom-canvas");
+      const canvas = host.querySelector<HTMLCanvasElement>(".doom-canvas");
       if (!s || !canvas) return;
 
-      let probe: any;
+      let probe: Response;
       try {
         probe = await fetch("vendor/doom/doom.wasm", { method: "HEAD" });
       } catch {
@@ -361,13 +376,20 @@ export function createDoomDriver(host: any): DoomDriver {
       if (mode === "host") extraArgs = ["-server", "-wss", "ws://router/"];
       if (mode === "join") extraArgs = ["-connect", "1", "-wss", "ws://router/"];
 
-      const engine: any = await import("./engine.js");
+      const engine = (await import("./engine.js")) as unknown as {
+        bootEngine(opts: {
+          canvas: HTMLCanvasElement;
+          stage: HTMLElement;
+          extraArgs: string[];
+          useUserWads: boolean;
+        }): Promise<unknown>;
+      };
       // User WADs from /Home/Games only in single-player — netplay peers must
       // agree on game data, so MP always boots the shareware WAD.
       await engine.bootEngine({ canvas, stage: s, extraArgs, useUserWads: mode === "sp" });
       s.setAttribute("data-engine", "ready");
       // Pull focus to the canvas so SDL2 sees the very next keydown.
-      g.queueMicrotask(() => canvas.focus({ preventScroll: true }));
+      queueMicrotask(() => canvas.focus({ preventScroll: true }));
       running = true;
     } finally {
       if (!running) {

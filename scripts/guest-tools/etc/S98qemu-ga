@@ -1,0 +1,27 @@
+#!/bin/sh
+# S98qemu-ga — busybox-init service: run the qemu guest agent on /dev/ttyS1
+# (COM2), the serial channel the pc Machines app probes for a clean shutdown
+# on Power Off (pc#436). Installed by the Guest Tools installer when qemu-ga
+# is present; harmless if the port is idle.
+
+DAEMON=$(command -v qemu-ga)
+PORT=/dev/ttyS1
+
+case "$1" in
+  start)
+    [ -n "$DAEMON" ] && [ -e "$PORT" ] || exit 0
+    echo "Starting qemu-ga on $PORT"
+    $DAEMON -m isa-serial -p "$PORT" -d
+    ;;
+  stop)
+    killall qemu-ga 2>/dev/null
+    ;;
+  restart)
+    "$0" stop
+    "$0" start
+    ;;
+  *)
+    echo "usage: $0 {start|stop|restart}" >&2
+    exit 1
+    ;;
+esac

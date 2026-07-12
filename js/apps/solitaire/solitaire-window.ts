@@ -4,9 +4,9 @@
 // Widget.hostEl); everything genuinely DOM — the felt board, every card/pile,
 // the pointer/drag interaction, and the lifetime-stats popover — lives here or
 // inside the game modules (games/*.js, unchanged). Same seam as cam/machines/
-// burst: a typed .ts driver reached from index.ts, kept off the no-DOM gate by
-// never spelling a DOM lib type (every DOM value is `any` off globalThis or the
-// already-`any` host). Menu wiring, keyboard shortcuts, and reactive chrome
+// burst: a typed .ts driver reached from index.ts. DOM-typed: checked with the
+// real `dom` lib by tsconfig.drivers.json (whose `files` list also exempts it
+// from the no-DOM gate), zero `any`. Menu wiring, keyboard shortcuts, and reactive chrome
 // state stay in index.ts/view.ts; this file owns game load/undo/persist/mute
 // and the difficulty selector, mirroring the classic index.js.
 
@@ -27,9 +27,35 @@ import {
 import { notify } from "../../notify.js";
 import { GAME_ORDER, GAME_LABELS, isGameId, cycleDifficulty, formatStatsValue } from "./store.ts";
 
-const g: any = globalThis;
+// Structural slice of a games/*.js module + its mounted handle (checkJs:false).
+interface GameHandle {
+  serialize(): unknown;
+  unmount(): void;
+  newGame(): void;
+  canUndo?(): boolean;
+  undo?(): boolean;
+  getDifficulty?(): number;
+  setDifficulty?(n: number): void;
+}
+interface GameModule {
+  MIN_W?: number;
+  MIN_H?: number;
+  mount(board: HTMLElement, ctx: GameCtx): GameHandle;
+}
+interface GameCtx {
+  history: ReturnType<typeof makeHistory>;
+  markDirty(): void;
+  onWin(): void;
+  onLose(): void;
+  restore: unknown;
+}
 
-const GAMES: Record<string, any> = { klondike, freecell, spider, pyramid };
+const GAMES: Record<string, GameModule> = {
+  klondike,
+  freecell,
+  spider,
+  pyramid,
+} as unknown as Record<string, GameModule>;
 
 // The classic style.css board rules, verbatim minus the `.solitaire-app`/
 // `.solitaire-menu*` chrome (now toolkit widgets). The felt gradient lived on
@@ -161,11 +187,11 @@ const SOLITAIRE_CSS = `
 }
 `;
 
-const adoptedRoots = new WeakSet<any>();
-function adoptSheet(rootNode: any): void {
+const adoptedRoots = new WeakSet<Node>();
+function adoptSheet(rootNode: ShadowRoot | Document | null): void {
   if (!rootNode || adoptedRoots.has(rootNode)) return;
   adoptedRoots.add(rootNode);
-  const sheet = new g.CSSStyleSheet();
+  const sheet = new CSSStyleSheet();
   sheet.replaceSync(SOLITAIRE_CSS);
   rootNode.adoptedStyleSheets = [...rootNode.adoptedStyleSheets, sheet];
 }
@@ -196,19 +222,18 @@ export interface SolitaireDriver {
 // Mount the Solitaire board into `host` (the empty board Box handed over by the
 // view) and return the driver. Mirrors the classic index.js wireUp.
 export function createSolitaireDriver(host: unknown, opts: SolitaireDriverOpts): SolitaireDriver {
-  const board: any = host;
-  const root: any = board.getRootNode?.();
+  const board = host as HTMLElement;
+  const root = board.getRootNode() as ShadowRoot | Document | null;
   adoptSheet(root);
   board.className = "solitaire-board";
 
   let activeGameId: string | null = null;
-  let activeHandle: any = null;
+  let activeHandle: GameHandle | null = null;
   let resumeToast: (() => void) | null = null;
 
   // Stats popover — appended to the shadow root (like the classic app) so the
   // adopted sheet reaches it and it floats over the board.
-  const doc = g.document;
-  const statsPanel: any = doc.createElement("div");
+  const statsPanel = document.createElement("div");
   statsPanel.className = "solitaire-stats-panel";
   statsPanel.hidden = true;
   if (root && root.appendChild) root.appendChild(statsPanel);
@@ -228,7 +253,7 @@ export function createSolitaireDriver(host: unknown, opts: SolitaireDriverOpts):
     if (!statsPanel.hidden) renderStatsPanel();
   }
 
-  function makeCtx(gameId: string): any {
+  function makeCtx(gameId: string): GameCtx {
     return {
       history: makeHistory(200),
       markDirty(): void {
@@ -308,17 +333,17 @@ export function createSolitaireDriver(host: unknown, opts: SolitaireDriverOpts):
     const meta = getMeta();
     const stats = meta.stats || {};
     statsPanel.replaceChildren();
-    const title = doc.createElement("div");
+    const title = document.createElement("div");
     title.className = "solitaire-stats-title";
     title.textContent = "Lifetime stats";
     statsPanel.appendChild(title);
     for (const id of GAME_ORDER) {
-      const row = doc.createElement("div");
+      const row = document.createElement("div");
       row.className = "solitaire-stats-row";
-      const name = doc.createElement("span");
+      const name = document.createElement("span");
       name.className = "solitaire-stats-name";
       name.textContent = GAME_LABELS[id];
-      const val = doc.createElement("span");
+      const val = document.createElement("span");
       val.className = "solitaire-stats-val";
       val.textContent = formatStatsValue(stats[id]);
       row.appendChild(name);
@@ -355,7 +380,7 @@ export function createSolitaireDriver(host: unknown, opts: SolitaireDriverOpts):
     },
     cycleDifficulty(): void {
       if (activeGameId !== "spider" || !activeHandle?.setDifficulty) return;
-      activeHandle.setDifficulty(cycleDifficulty(activeHandle.getDifficulty()));
+      activeHandle.setDifficulty(cycleDifficulty(activeHandle.getDifficulty!()));
       saveActive();
       refreshChrome();
     },
@@ -373,19 +398,19 @@ export function createSolitaireDriver(host: unknown, opts: SolitaireDriverOpts):
         // Dismiss on the next outside pointerdown. e.target retargets to the
         // shadow host at the document level, so walk the composed path.
         setTimeout(() => {
-          const off = (ev: any): void => {
+          const off = (ev: Event): void => {
             const path = ev.composedPath();
             // Ignore clicks inside the panel or on the trophy toggle (tagged by
             // the view) — the trophy's own click handles closing.
             if (
               path.includes(statsPanel) ||
-              path.some((n: any) => n?.classList?.contains?.("solitaire-stats-btn"))
+              path.some((n) => (n as Element | null)?.classList?.contains?.("solitaire-stats-btn"))
             )
               return;
             statsPanel.hidden = true;
-            doc.removeEventListener("pointerdown", off, true);
+            document.removeEventListener("pointerdown", off, true);
           };
-          doc.addEventListener("pointerdown", off, true);
+          document.addEventListener("pointerdown", off, true);
         }, 0);
       } else {
         statsPanel.hidden = true;

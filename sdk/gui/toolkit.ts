@@ -33,7 +33,7 @@ import {
 // toolkit bundle. CodeEditor loads js/code-editor.js via dynamic import() at
 // mount time (see #mount), so apps that never use an editor pay nothing.
 import type { createCodeEditor } from "../../js/code-editor.js";
-import { styleRule } from "./style-rule.ts";
+import { styleRule, type StyleMap as RuleStyleMap } from "./style-rule.ts";
 import { snapWithElastic } from "./drag-math.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
@@ -237,70 +237,116 @@ export type StyleRefinement = {
   [K in StyleKey]: (...args: Parameters<Widget[K]>) => StyleRefinement;
 };
 
+// The DOM class stamped on a `.group()` container — deliberately literal
+// "group" (not a `tk-`-prefixed name): style-rule.ts's LAYER_MARKERS table
+// routes a nested key into the "groupHover" @layer only when its selector
+// text contains the literal substring ".group:hover", so the ancestor
+// marker class and this constant must match exactly.
+const GROUP_CLASS = "group";
+
 export class Widget {
   readonly el: HTMLElement;
   protected disposers: Dispose[] = [];
 
-  // Style layers. `set()` writes to `_target` (the base, or an overlay while a
-  // .hover()/.active()/… callback is being captured). `_flush()` composes them.
+  // Style layers — same shape/capture mechanism as before (a flat prop→value
+  // bag per pseudo-state, populated by `.hover(s => s.bg(...))` etc.), but
+  // COMPILED to real CSS via styleRule() instead of JS-recomposed inline on
+  // every pointer/focus event. `_base` still applies directly as inline
+  // style for the common case (no state layer touches that property); a
+  // property that's ALSO painted by a state layer is promoted to a
+  // `--tk-v-<prop>` custom property (see `promoteStateful`/`set`) so the
+  // compiled class's base bucket can read it via `var()` while still letting
+  // a later plain `.bg(...)`/`.bindStyle(...)` update it with no class churn.
   private _base: StyleMap = {};
   private _hover?: StyleMap;
   private _press?: StyleMap;
   private _selected?: StyleMap;
   private _focus?: StyleMap;
+  private _focusVisible = false; // focusStyle({visible:true}) → &:focus-visible, else &:focus
   private _focusWithin?: StyleMap;
   private _groupHover?: StyleMap;
   private _target: StyleMap | null = null;
-  private _managed = new Set<string>();
-  private _st = {
-    hover: false,
-    press: false,
-    selected: false,
-    focus: false,
-    focusWithin: false,
-    group: false,
-  };
-  private _wired = false;
+  private _statefulProps = new Set<string>();
+  private _stateClass: string | null = null;
 
   constructor(tag: string) {
     this.el = document.createElement(tag);
-    // Backref so a hover group can reach descendant widgets from their elements.
-    (this.el as unknown as { __tk: Widget }).__tk = this;
   }
 
-  // Run `fn`'s style setters against an overlay layer instead of the base. `fn`
-  // sees a StyleRefinement (setters only) — same object, narrowed type.
+  // Run `fn`'s style setters against an overlay layer instead of the base.
+  // `fn` sees a StyleRefinement (setters only) — same object, narrowed type.
+  // Layer values captured this way are always STATIC (call-time literals —
+  // no signal-bound value has ever been passed to a .hover()/.active()/…
+  // refinement anywhere in this codebase; inventoried at the time this
+  // routed onto CSS, PR "re-back widget states onto CSS"), so they compile
+  // straight into the rule text. Only the widget's OWN resting/base value
+  // for a property a state layer also paints needs the var() indirection
+  // (`promoteStateful`) — that's the genuinely dynamic (bindStyle-able) half.
   private capture(layer: StyleMap, fn: (s: StyleRefinement) => void): void {
     const prev = this._target;
     this._target = layer;
     fn(this as unknown as StyleRefinement);
     this._target = prev;
+    if (!prev) this.recomputeStateClass();
   }
-  // Compose the active layers (low → high priority) and apply inline.
-  private flush(): void {
-    const eff: StyleMap = { ...this._base };
-    if (this._st.group && this._groupHover) Object.assign(eff, this._groupHover);
-    if (this._st.hover && this._hover) Object.assign(eff, this._hover);
-    if (this._st.press && this._press) Object.assign(eff, this._press);
-    if (this._st.selected && this._selected) Object.assign(eff, this._selected);
-    if (this._st.focusWithin && this._focusWithin) Object.assign(eff, this._focusWithin);
-    if (this._st.focus && this._focus) Object.assign(eff, this._focus);
-    for (const k of this._managed) if (!(k in eff)) this.el.style.removeProperty(k);
-    for (const k in eff) {
-      this.el.style.setProperty(k, eff[k]);
-      this._managed.add(k);
+  // The first time a property gets a state-layer entry, its resting value
+  // (if any was already set on `_base`) moves off plain inline and onto a
+  // `--tk-v-<prop>` custom property instead — inline beats ANY class rule
+  // (layered or not), so leaving it plain would permanently mask the
+  // compiled hover/press/selected/… rule for that property.
+  private promoteStateful(prop: string): void {
+    if (this._statefulProps.has(prop)) return;
+    this._statefulProps.add(prop);
+    if (prop in this._base) {
+      this.el.style.removeProperty(prop);
+      this.el.style.setProperty(`--tk-v-${prop}`, this._base[prop]);
     }
   }
-  private wirePointer(): void {
-    if (this._wired) return;
-    this._wired = true;
-    // Disabled controls get no hover/press feedback (matches CSS :hover
-    // semantics, where the :disabled rule outranks the wash).
-    const live = () => !this.el.matches(":disabled");
-    this.on("pointerenter", () => ((this._st.hover = live()), this.flush()));
-    this.on("pointerleave", () => ((this._st.hover = this._st.press = false), this.flush()));
-    this.on("pointerdown", () => ((this._st.press = live()), this.flush()));
-    this.on("pointerup", () => ((this._st.press = false), this.flush()));
+  // Rebuild (or drop) this widget's compiled pseudo-state class from the
+  // current layer contents. Cheap no-op for the overwhelming common case (no
+  // state layer at all) — bails before touching styleRule. Idempotent by
+  // content (styleRule dedups), so re-running this on every layer edit
+  // during construction is safe, just occasionally redundant.
+  private recomputeStateClass(): void {
+    if (
+      !this._groupHover &&
+      !this._hover &&
+      !this._press &&
+      !this._selected &&
+      !this._focusWithin &&
+      !this._focus
+    ) {
+      return;
+    }
+    const styleObj: RuleStyleMap = {};
+    // Base bucket: the var() indirection for every property a state layer
+    // also paints, so the resting value participates in the SAME cascade
+    // layer as the overrides (base < groupHover < ... < focus) rather than
+    // permanently winning via inline-style precedence.
+    for (const prop of this._statefulProps) styleObj[prop] = `var(--tk-v-${prop})`;
+    // Disabled controls get no hover/press feedback — matches the pre-CSS
+    // JS behavior, which gated pointerenter/pointerdown on
+    // `!this.el.matches(":disabled")` (the identical check CSS `:disabled`
+    // performs, so this reproduces it exactly, not just approximates it).
+    // `.group:hover &` is the exact substring style-rule.ts's LAYER_MARKERS
+    // table matches for the "groupHover" layer.
+    if (this._groupHover) styleObj[`.${GROUP_CLASS}:hover &`] = { ...this._groupHover };
+    if (this._hover) styleObj["&:hover:not(:disabled)"] = { ...this._hover };
+    if (this._press) styleObj["&:active:not(:disabled)"] = { ...this._press };
+    // "Selected" is not a pseudo-class — it's an app-state toggle (a signal),
+    // so it stays a class flip (`.is-selected`, matching the project-wide
+    // selection convention — see CLAUDE.md's CSS conventions), just now
+    // painted by a compiled rule instead of a JS-recomposed inline merge.
+    if (this._selected) styleObj["&.is-selected"] = { ...this._selected };
+    if (this._focusWithin) styleObj["&:focus-within"] = { ...this._focusWithin };
+    if (this._focus)
+      styleObj[this._focusVisible ? "&:focus-visible" : "&:focus"] = { ...this._focus };
+
+    const cls = styleRule(styleObj);
+    if (cls === this._stateClass) return;
+    if (this._stateClass) this.el.classList.remove(this._stateClass);
+    this.el.classList.add(cls);
+    this._stateClass = cls;
   }
 
   // ── structure ──
@@ -331,10 +377,31 @@ export class Widget {
     return this;
   }
 
-  // ── GPUI-style styling → inline ──
+  // ── GPUI-style styling → inline (or, for a property a state layer also
+  // paints, a `--tk-v-<prop>` custom property the compiled class reads) ──
   protected set(prop: string, value: string): this {
-    (this._target ?? this._base)[prop] = value;
-    this.flush();
+    if (this._target) {
+      // Writing into a state-layer overlay (inside a .hover()/.active()/…
+      // capture) — always a static literal (see `capture`'s doc comment);
+      // `capture()` recomputes the compiled class once the whole refinement
+      // callback returns, so no per-property class rebuild here.
+      this._target[prop] = value;
+      this.promoteStateful(prop);
+      return this;
+    }
+    this._base[prop] = value;
+    if (this._statefulProps.has(prop)) {
+      // A property already painted by some state layer — keep it off plain
+      // inline (which would permanently beat the compiled rule) and update
+      // the custom property the compiled base bucket reads instead. No
+      // class churn: the class's CONTENT (`var(--tk-v-<prop>)`) never
+      // changes, only the var's live value does — this is what makes a
+      // later `bindStyle`-driven update (e.g. Dot.bindColor) work exactly
+      // like a plain inline write would have, even for a stateful prop.
+      this.el.style.setProperty(`--tk-v-${prop}`, value);
+    } else {
+      this.el.style.setProperty(prop, value);
+    }
     return this;
   }
   /** Remove a property a constructor/earlier call set — the rare case where a
@@ -342,8 +409,14 @@ export class Widget {
    *  inline value at all, not even a "reset" one (an inline `display`, of
    *  any value, permanently beats a plain `hidden` attribute toggle). */
   unset(prop: string): this {
-    delete (this._target ?? this._base)[prop];
-    this.flush();
+    if (this._target) {
+      delete this._target[prop];
+      this.recomputeStateClass();
+      return this;
+    }
+    delete this._base[prop];
+    if (this._statefulProps.has(prop)) this.el.style.removeProperty(`--tk-v-${prop}`);
+    else this.el.style.removeProperty(prop);
     return this;
   }
   bg(v: string): this {
@@ -955,43 +1028,41 @@ export class Widget {
     tooltipProvider?.(this.el, text);
     return this;
   }
-  // ── pseudo-state style refinements (GPUI model — JS-composed, no CSS) ──
-  /** Style applied while the pointer is over the widget. */
+  // ── pseudo-state style refinements — real CSS, compiled via styleRule() ──
+  // (GPUI's `.hover()`/`.active()`/`.selected()`/… authoring model is
+  // unchanged; only what's UNDER it changed — see the class-level comment on
+  // the layer fields above. No JS pointer/focus listeners fire per-frame or
+  // per-hover anymore: the browser's own `:hover`/`:active`/`:focus-within`/
+  // `:focus-visible` do the state tracking, and `.selected()`'s app-driven
+  // signal just flips a `.is-selected` class.)
+  /** Style applied while the pointer is over the widget (real CSS `:hover`,
+   *  suppressed on a disabled control exactly like the old JS gate). */
   hover(fn: (s: StyleRefinement) => void): this {
     this._hover ??= {};
     this.capture(this._hover, fn);
-    this.wirePointer();
     return this;
   }
-  /** Style applied while the widget is pressed (pointer down). */
+  /** Style applied while the widget is pressed (real CSS `:active`). */
   active(fn: (s: StyleRefinement) => void): this {
     this._press ??= {};
     this.capture(this._press, fn);
-    this.wirePointer();
     return this;
   }
-  /** Mark this widget a hover group: while it's hovered, every descendant that
-   *  declared `.groupHover()` gets that refinement — GPUI's group()/group_hover.
-   *  Lets an app express "reveal on row hover" with no shared signal. */
+  /** Mark this widget a hover group: every descendant that declared
+   *  `.groupHover()` gets that refinement while THIS element is hovered —
+   *  GPUI's group()/group_hover. Lets an app express "reveal on row hover"
+   *  with no shared signal. Pure CSS (`.group:hover <descendant-class>`) —
+   *  stamps the literal `group` class, no listeners. */
   group(): this {
-    const set = (on: boolean) => {
-      for (const el of this.el.querySelectorAll<HTMLElement>("[data-tk-group-hover]")) {
-        const w = (el as unknown as { __tk?: Widget }).__tk;
-        if (w) {
-          w._st.group = on;
-          w.flush();
-        }
-      }
-    };
-    this.on("pointerenter", () => set(true));
-    this.on("pointerleave", () => set(false));
+    this.el.classList.add(GROUP_CLASS);
     return this;
   }
-  /** Style applied while this widget's nearest `.group()` ancestor is hovered. */
+  /** Style applied while this widget's nearest `.group()` ancestor is hovered
+   *  (real CSS, via the `.group:hover &` marker style-rule.ts routes into the
+   *  groupHover @layer). */
   groupHover(fn: (s: StyleRefinement) => void): this {
     this._groupHover ??= {};
     this.capture(this._groupHover, fn);
-    this.el.setAttribute("data-tk-group-hover", "");
     return this;
   }
   /** A faint affordance that brightens with context: rests at 0.35 opacity,
@@ -1003,14 +1074,16 @@ export class Widget {
       .hover((s) => s.opacity(1));
   }
   /** Highest-priority style, toggled by a signal (a selected/pending state).
-   *  Beats hover/press — a selected item stays selected-styled while hovered. */
+   *  Beats hover/press — a selected item stays selected-styled while hovered.
+   *  Not a pseudo-class: the signal drives a `.is-selected` class flip (the
+   *  project-wide selection convention), painted by a compiled rule in the
+   *  "selected" @layer — same priority guarantee as before, just CSS now. */
   selected(src: ReadSignal<boolean>, fn: (s: StyleRefinement) => void): this {
     this._selected ??= {};
     this.capture(this._selected, fn);
     this.disposers.push(
       effect(() => {
-        this._st.selected = src.get();
-        this.flush();
+        this.el.classList.toggle("is-selected", src.get());
       }),
     );
     return this;
@@ -1028,36 +1101,23 @@ export class Widget {
     });
   }
   /** Style applied while any descendant (or the widget itself) has focus —
-   *  CSS :focus-within. The composite-field pattern: a bordered container
-   *  showing the focus ring for the bare inputs inside it. */
+   *  real CSS `:focus-within`. The composite-field pattern: a bordered
+   *  container showing the focus ring for the bare inputs inside it. */
   focusWithin(fn: (s: StyleRefinement) => void): this {
     this._focusWithin ??= {};
     this.capture(this._focusWithin, fn);
-    this.on("focusin", () => ((this._st.focusWithin = true), this.flush()));
-    this.on("focusout", () => {
-      // focusout fires before the next element gains focus; only clear when
-      // focus actually left this subtree.
-      queueMicrotask(() => {
-        this._st.focusWithin = this.el.contains(
-          (this.el.getRootNode() as unknown as { activeElement: Element | null }).activeElement,
-        );
-        this.flush();
-      });
-    });
     return this;
   }
   /** Style applied while the widget has focus. `visible: true` restricts it to
-   *  `:focus-visible` (keyboard nav — the accessibility ring); default is any
-   *  focus (e.g. an input border on click or tab). */
+   *  real CSS `:focus-visible` (keyboard nav — the accessibility ring);
+   *  default is real CSS `:focus` (any focus, e.g. an input border on click
+   *  or tab) — the same on/off semantics the old JS `focus`/`blur` listeners
+   *  drove (`:focus-visible` vs plain `:focus` is exactly what the DOM's own
+   *  focus-visible heuristic already computed; no divergence). */
   focusStyle(fn: (s: StyleRefinement) => void, opts: { visible?: boolean } = {}): this {
+    this._focusVisible = !!opts.visible;
     this._focus ??= {};
     this.capture(this._focus, fn);
-    const on = () => {
-      this._st.focus = !opts.visible || this.el.matches(":focus-visible");
-      this.flush();
-    };
-    this.on("focus", on);
-    this.on("blur", () => ((this._st.focus = false), this.flush()));
     return this;
   }
 

@@ -10,6 +10,7 @@
 
 import { bootNixSystem, makeConsoleSession } from "../../vendor/linux-wasm/runtime/index.js";
 import { serveCtlVsock } from "../guest-ctl/vsock.js";
+import { createGuestAudioSink } from "./guest-audio.js";
 import { serveGuestFs } from "./guest-fs.js";
 import { getWaylandCompositor } from "./wayland-compositor.js";
 import * as vfs from "../vfs/index.js";
@@ -36,6 +37,8 @@ export function createKernelService(opts = {}) {
   // image (mirroring how trans_cb was retired only after virtio-9p booted).
   /** @type {(() => void) | null} teardown for the vsock /Ctl listener */
   let ctlVsockStop = null;
+  /** @type {ReturnType<typeof createGuestAudioSink> | null} */
+  let guestAudio = null;
   // Reverse 9P (issue #472): the guest's read-only 9P server (`ninepd`)
   // connects out over vsock and pc mounts the running guest's filesystem at
   // /Linux (removable volume — appears when ninepd dials in after boot, ejects
@@ -212,6 +215,21 @@ export function createKernelService(opts = {}) {
             }
           },
         },
+        // nix-wasm#145: the guest's virtio-snd sound card. Attach the
+        // AudioWorklet PCM sink (js/linux/guest-audio.js) so guest ALSA sound
+        // (libcanberra game events, aplay) plays through the desktop's shared
+        // audio context + master gain. Everything downstream is lazy — the
+        // AudioContext/worklet only spin up on the first PCM the guest plays.
+        snd: {
+          onReady: (device) => {
+            try {
+              guestAudio = createGuestAudioSink();
+              device.setSink(guestAudio.sink);
+            } catch (e) {
+              console.error("[linux] guest audio sink failed", e);
+            }
+          },
+        },
       });
       // If [worker error] fails the boot first, a later bootNixSystem rejection
       // must not surface as an unhandled rejection (→ global error handler).
@@ -378,6 +396,10 @@ export function createKernelService(opts = {}) {
       ctlVsockStop?.();
     } catch {}
     ctlVsockStop = null;
+    try {
+      guestAudio?.stop();
+    } catch {}
+    guestAudio = null;
     try {
       guestFsStop?.(); // unlisten + eject /Linux
     } catch {}

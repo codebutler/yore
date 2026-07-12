@@ -6,8 +6,9 @@
 // pointerenter/pointerleave). That model can't express things inline styles
 // fundamentally can't do: real `:hover`/`:focus-visible` (so devtools/print/
 // forced-colors see the state), CSS transitions, and `@keyframes`. This file
-// is the escape hatch — `Widget.rootCss` (see toolkit.ts) is the ONLY caller
-// contract for it; app code never touches this module directly.
+// is the escape hatch — TOOLKIT WIDGETS are the only callers (`styleRule`
+// replaces the per-widget `rootCss` micro-sheets, SplitView first); app code
+// never touches this module directly.
 //
 // A style OBJECT (nested, `&`-prefixed keys for pseudo-selectors/compound
 // selectors, `@media` keys for breakpoints) compiles to real CSS text via

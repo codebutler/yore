@@ -1897,7 +1897,7 @@ export class SplitView extends Box {
     });
     this.divider = new Box().flexNone().relative().z(1).cls(dividerClass);
     if (this.axis === "x") this.divider.cursor("col-resize");
-    else this.divider.cls("tk-split-y").cursor("row-resize");
+    else this.divider.cursor("row-resize");
     if (this.mode === "ratio") {
       // "1 1 0" (equal-ish, growable) lives in the class as the pre-ratio
       // resting look; apply the real stored/default ratio ("0 0 X%", fixed)

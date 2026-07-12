@@ -49,7 +49,7 @@ export const v86Backend = {
   catalog() {
     return V86_PROFILES;
   },
-  async boot(container, profile, savedState) {
+  async boot(container, profile, savedState, onProgress) {
     const canvas = document.createElement("canvas");
     // Seed an initial size so fitWindowToGuest has dimensions before the first
     // frame; the worker reports the real resolution on the first ImageBitmap.
@@ -102,6 +102,22 @@ export const v86Backend = {
           break;
         case "worker-log":
           console.warn("[v86 worker]", m.message);
+          break;
+        case "download-progress":
+          // Boot asset-download progress → the optional BootProgress seam
+          // (#428-A). Fires while boot images stream and once with done:true
+          // when the guest has loaded — after boot() has already resolved, so
+          // the host keeps this callback live (the manager renders it in the VM
+          // status bar). Normalize v86's URL file_name to a basename.
+          if (onProgress) {
+            if (m.done) onProgress({ loaded: 0, done: true });
+            else
+              onProgress({
+                loaded: m.loaded || 0,
+                total: m.total,
+                fileName: m.fileName ? m.fileName.split("/").pop() : undefined,
+              });
+          }
           break;
         case "frame": {
           const bmp = m.bitmap;

@@ -271,6 +271,32 @@ self.onmessage = async (e) => {
             }
           });
         }
+        // Boot asset-download progress → host (the BootProgress seam, #428-A).
+        // v86 emits `download-progress` per fetched asset (wasm/BIOS/OS image)
+        // with per-file loaded/total, and `emulator-loaded` once the guest has
+        // finished loading + autostarted. The OS image is the slow one on a
+        // real Linux profile (streamed from i.copy.sh); this lets the manager
+        // show a live percentage in the VM window instead of a blank canvas.
+        // Registered right after construction — the fetches happen async in
+        // v86's post-wasm init, so no event is missed. `download-error` is
+        // logged (a COEP-blocked / 403 image surfaces here).
+        emulator.add_listener("download-progress", (e) => {
+          self.postMessage({
+            type: "download-progress",
+            loaded: e.loaded || 0,
+            total: e.lengthComputable ? e.total : undefined,
+            fileName: e.file_name,
+          });
+        });
+        emulator.add_listener("download-error", (e) => {
+          self.postMessage({
+            type: "worker-log",
+            message: "download-error: " + (e?.file_name || ""),
+          });
+        });
+        emulator.add_listener("emulator-loaded", () => {
+          self.postMessage({ type: "download-progress", done: true });
+        });
         startShipping();
         self.postMessage({ type: "ready" });
       } catch (err) {

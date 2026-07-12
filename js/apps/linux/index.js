@@ -19,6 +19,8 @@ import { openEntry } from "../../file-opener.js";
 import { copyText, getClipboardText } from "../../clipboard.js";
 import { notify, notifyProgress } from "../../notify.js";
 import { createKernelService } from "../../linux/kernel-service.js";
+import { collectApplications, groupApplications } from "../../linux/desktop-entries.js";
+import { GUEST_FS_MOUNT } from "../../linux/guest-fs.js";
 import { HVC_CONSOLES } from "../../../vendor/linux-wasm/runtime/index.js";
 
 const TRAY_ID = "linux";
@@ -96,6 +98,60 @@ export function create() {
     registerService(TRAY_ID, { isActive: kernel.isBooted });
   }
 
+  // ── Guest app launcher (issue #472) ────────────────────────────────────
+  // The running guest's filesystem is mounted LIVE at /Linux (reverse 9P —
+  // js/linux/guest-fs.js), so the Applications submenu reads the guest system
+  // profile's .desktop entries off that mount on every open: a `nix-env -iA`
+  // install in the guest appears the next time the menu opens, no reboot, no
+  // image republish. Entries group into classic GNOME/KDE category subfolders.
+  const APPLICATIONS_DIR = GUEST_FS_MOUNT + "/run/current-system/sw/share/applications";
+  /** Category folder → px- glyph (menu items must never fall back to text). */
+  const CATEGORY_ICONS = {
+    Games: "px-gamepad",
+    Accessories: "px-toolcase",
+    Graphics: "px-image",
+    "Sound & Video": "px-music",
+    Internet: "px-globe",
+    Office: "px-briefcase",
+    Programming: "px-notebook",
+    Education: "px-book",
+    Science: "px-book",
+    Settings: "px-settings-cog",
+    "System Tools": "px-cpu",
+    Other: "px-blocks",
+  };
+
+  async function applicationItems() {
+    if (!kernel.isBooted()) {
+      return [{ label: "Start Linux to load applications", disabled: true }];
+    }
+    /** @type {any[]} */
+    let entries;
+    try {
+      entries = await vfs.list(APPLICATIONS_DIR);
+    } catch {
+      // Booted but /Linux (or the profile dir) isn't there — the image
+      // predates the guest's ninepd file server, or it hasn't dialed in yet.
+      return [{ label: "Guest filesystem not available in this image", disabled: true }];
+    }
+    const files = [];
+    for (const e of entries) {
+      if (!e?.name?.endsWith(".desktop")) continue;
+      try {
+        files.push({ file: e.name, text: await (await vfs.readBlob(e.path)).text() });
+      } catch {
+        /* entry vanished between list and read — skip */
+      }
+    }
+    const groups = groupApplications(collectApplications(files));
+    if (!groups.length) return [{ label: "No applications installed", disabled: true }];
+    return groups.map((g) => ({
+      label: g.category,
+      icon: CATEGORY_ICONS[g.category] || "px-blocks",
+      items: g.apps.map((a) => ({ label: a.name, action: () => launchGuestApp(a.cmd) })),
+    }));
+  }
+
   /** @param {MouseEvent} e */
   function openTrayMenu(e) {
     openMenu({
@@ -103,6 +159,8 @@ export function create() {
       y: e.clientY,
       items: [
         { label: "New Terminal", action: openTerminal },
+        // Lazy submenu — rebuilt from the live /Linux mount on every open.
+        { label: "Applications", icon: "px-linux", items: applicationItems },
         { separator: true },
         { label: "Shut Down Linux", action: () => quitApp(TRAY_ID) },
       ],

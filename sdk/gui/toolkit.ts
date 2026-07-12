@@ -1720,11 +1720,13 @@ export class Segmented<T> extends Box {
   }
 }
 
-// A left-rail category nav, wrapping the OS's self-contained <cb-sidebar>
-// chrome (sections with headers, items with optional count badges) and
-// adapting its event contract to a Signal: clicking an item sets the signal;
-// setting the signal programmatically updates the active row silently.
-// The host (gui-app) registers the cb-sidebar custom elements.
+// A left-rail category nav — renders the OS rail look directly (sections
+// with headers, items with optional count badges), no wrapped custom
+// element (the classic `<cb-sidebar>`/`-section`/`-item` chrome this once
+// wrapped is retired). Adapts to a Signal: clicking an item sets the
+// signal; setting the signal programmatically re-derives every item's
+// `.is-selected` state from the SAME `.selected()` binding driving the
+// click path.
 export interface SidebarItemSpec {
   readonly id: string;
   /** Plain text, or a Widget for custom label content (e.g. an ellipsized
@@ -1754,6 +1756,74 @@ export interface SidebarGroup {
    *  a different shape than a disabled item row). */
   readonly extra?: Widget;
 }
+// A section header caption — the classic component's `[header]::before`
+// content-generated strip, rendered here as a real label (styling
+// identical: uppercase, 11px, 0.06em tracking, dim, "8px 12px 2px" pad).
+function sidebarSectionHeader(header: string): Widget {
+  return new Widget("div")
+    .text(header)
+    .size(11)
+    .upper()
+    .letterSpacing(0.06)
+    .color(fg(0.55))
+    .padT(8)
+    .padX(12)
+    .padB(2);
+}
+function sidebarItem(
+  item: SidebarItemSpec,
+  current: Signal<string> | Signal<string | null>,
+  onPick: (id: string) => void,
+): Widget {
+  const it = new Widget("div")
+    .attr("value", item.id)
+    .attr("role", "button")
+    .flexRow()
+    .justify("between")
+    .gap(8)
+    .padY(3)
+    .padX(12)
+    .cursor("pointer")
+    .color(fg(0.85))
+    .size(13)
+    .outline("none");
+  if (item.style) item.style(it);
+  if (item.disabled) {
+    it.opacity(0.4).noPointer();
+  } else {
+    it.attr("tabindex", "0")
+      .hover((s) => s.bg(accent(0.08)))
+      .focusStyle((s) => s.outline(`1px dotted ${accent(0.85)}`).outlineOffset(-3), {
+        visible: true,
+      })
+      .selected(
+        computed(() => current.get() === item.id),
+        (s) => s.bg(accent(0.22)).color(fg(1)).weight(600),
+      )
+      .onClick(() => onPick(item.id))
+      .on("keydown", (e) => {
+        const ke = e as KeyboardEvent;
+        if ((ke.key === "Enter" || ke.key === " ") && !ke.repeat) {
+          ke.preventDefault();
+          (it.el as HTMLElement).click();
+        }
+      });
+  }
+  // Plain text content like the classic markup — a wrapping div changes
+  // the item's line layout (caught by server's byte-diff). The count
+  // variant needs the flex pair, so only that case wraps.
+  if (typeof item.label !== "string") {
+    it.child(item.label);
+  } else if (item.count == null) {
+    it.text(item.label);
+  } else {
+    it.child(new Label().text(item.label));
+    it.child(new Label().text(String(item.count)).opacity(0.55).tabularNums().size(11));
+  }
+  if (item.trailing) it.child(item.trailing);
+  if (item.onContext) it.on("contextmenu", item.onContext);
+  return it;
+}
 export class Sidebar extends Widget {
   // Accepts a nullable-value signal too (beacon clears its selection).
   // `onChange` fires on EVERY click (even re-clicking the already-active
@@ -1767,47 +1837,31 @@ export class Sidebar extends Widget {
     current: Signal<string> | Signal<string | null>,
     opts: { onChange?: (value: string) => void } = {},
   ) {
-    super("cb-sidebar");
+    super("div");
+    this.flexCol()
+      .scrollY()
+      .padY(6)
+      .bg(accent(0.03))
+      .noSelect()
+      .flex("0 0 auto")
+      .minW(0)
+      .attr("role", "navigation");
+    const onPick = (id: string): void => {
+      current.set(id);
+      opts.onChange?.(id);
+    };
     for (const group of groups) {
-      const section = new Widget("cb-sidebar-section");
+      const section = new Widget("div").flexCol();
       // != null, not truthy: an EMPTY header ("") still renders the section's
-      // ::before heading strip (content: attr(header)) — its padding is part
-      // of the layout (server's rail shifts without it).
-      if (group.header != null) section.attr("header", group.header);
+      // heading strip — its padding is part of the layout (server's rail
+      // shifts without it).
+      if (group.header != null) section.child(sidebarSectionHeader(group.header));
       for (const item of group.items) {
-        const it = new Widget("cb-sidebar-item").attr("value", item.id);
-        if (item.style) item.style(it);
-        if (item.disabled) it.attr("disabled", "");
-        // Plain text content like the classic markup — a wrapping div changes
-        // the item's line layout (caught by server's byte-diff). The count
-        // variant needs the flex pair, so only that case wraps.
-        if (typeof item.label !== "string") {
-          it.child(item.label);
-        } else if (item.count == null) {
-          it.text(item.label);
-        } else {
-          it.child(new Label().text(item.label));
-          it.child(new Label().text(String(item.count)).opacity(0.55).tabularNums().size(11));
-        }
-        if (item.trailing) it.child(item.trailing);
-        if (item.onContext) it.on("contextmenu", item.onContext);
-        section.child(it);
+        section.child(sidebarItem(item, current, onPick));
       }
       if (group.extra) section.child(group.extra);
       this.child(section);
     }
-    this.on("sidebar-change", (e) => {
-      const value = (e as CustomEvent<{ value: string }>).detail?.value;
-      if (value != null) {
-        current.set(value);
-        opts.onChange?.(value);
-      }
-    });
-    this.own(
-      effect(() => {
-        (this.el as HTMLElement & { value: string | null }).value = current.get();
-      }),
-    );
   }
 }
 
@@ -1884,9 +1938,13 @@ export class SelectList<T = string> extends Widget {
   }
 }
 
-// Hierarchical view — wraps the OS <cb-tree> (expand/collapse + selection;
-// the host registers the custom element). Data-driven like the raw element:
-// set nodes/expanded/value, listen via onSelect/onToggle.
+// Hierarchical view — renders the OS tree look directly (no wrapped custom
+// element; the classic `<cb-tree>` chrome this once wrapped is retired).
+// Data-driven, imperative like the classic element: `.nodes()`/`.expanded()`/
+// `.value()` mutate internal state and fully re-render (matching the classic
+// component's own re-render-on-mutation contract — no reactive signals
+// inside Tree itself, so callers keep driving it the same way: wrap the
+// calls in an `effect()` at the call site, as every consumer already does).
 export interface TreeNode {
   id: string;
   label: string;
@@ -1907,74 +1965,143 @@ export function treeBranchIds(nodes: TreeNode[]): string[] {
   return out;
 }
 
+type TreeDropTarget = string | null | undefined; // undefined = invalid drop
+
 export class Tree extends Widget {
+  private _nodes: TreeNode[] = [];
+  private _expanded = new Set<string>();
+  private _value: string | null = null;
+  private _dndEnabled = false;
+  private _dragId: string | null = null;
+  private _rowEls = new Map<string, HTMLElement>();
+  private _selectCbs: Array<(id: string, kind: "branch" | "leaf") => void> = [];
+  private _toggleCbs: Array<(id: string, expanded: boolean) => void> = [];
+  private _contextCbs: Array<(d: { kind: string; id: string; x: number; y: number }) => void> = [];
+  private _moveCbs: Array<(sourceId: string, targetId: string | null) => void> = [];
+
   constructor() {
-    super("cb-tree");
+    super("div");
+    this.set("display", "block")
+      .set("overflow", "auto")
+      .font("'VT323', monospace")
+      .size(14)
+      .noSelect()
+      .attr("role", "tree")
+      .attr("tabindex", "0");
+    this.el.addEventListener("contextmenu", (e) => {
+      const rowEl = this._rowAt(e.target);
+      const node = rowEl ? this._find(rowEl.dataset.nodeId ?? "") : null;
+      e.preventDefault();
+      const me = e as MouseEvent;
+      const detail = {
+        id: node ? node.id : "",
+        node,
+        kind: node ? (Array.isArray(node.children) ? "branch" : "leaf") : "root",
+        x: me.clientX,
+        y: me.clientY,
+      };
+      for (const fn of this._contextCbs) fn(detail);
+    });
+    this.el.addEventListener("dragover", (e) => {
+      if (!this._dndEnabled || this._dragId == null) return;
+      const de = e as DragEvent;
+      const target = this._dropTarget(this._rowAt(de.target));
+      if (target === undefined) return; // invalid → no drop here
+      de.preventDefault();
+      if (de.dataTransfer) de.dataTransfer.dropEffect = "move";
+      this._highlightDrop(target);
+    });
+    this.el.addEventListener("dragleave", (e) => {
+      const de = e as DragEvent;
+      if (de.target === this.el || !this.el.contains(de.relatedTarget as Node | null)) {
+        this._clearDrop();
+      }
+    });
+    this.el.addEventListener("drop", (e) => {
+      if (!this._dndEnabled || this._dragId == null) return;
+      const de = e as DragEvent;
+      const target = this._dropTarget(this._rowAt(de.target));
+      this._clearDrop();
+      const source = this._dragId;
+      this._dragId = null;
+      if (target === undefined) return;
+      de.preventDefault();
+      for (const fn of this._moveCbs) fn(source, target);
+    });
+    this._render();
   }
-  private get host(): HTMLElement & {
-    nodes: TreeNode[];
-    expanded: Set<string>;
-    value: string | null;
-    dnd: boolean;
-  } {
-    return this.el as HTMLElement & {
-      nodes: TreeNode[];
-      expanded: Set<string>;
-      value: string | null;
-      dnd: boolean;
-    };
+
+  private _rowAt(target: EventTarget | null): HTMLElement | null {
+    const el = target as HTMLElement | null;
+    return (el?.closest?.(".tk-tree-row") as HTMLElement | null) ?? null;
   }
+
+  private _find(id: string, nodes: TreeNode[] = this._nodes): TreeNode | null {
+    for (const n of nodes) {
+      if (n.id === id) return n;
+      if (Array.isArray(n.children)) {
+        const hit = this._find(id, n.children);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  }
+
   nodes(nodes: TreeNode[]): this {
-    this.host.nodes = nodes;
+    this._nodes = nodes;
+    this._render();
     return this;
   }
   expanded(ids: Iterable<string>): this {
-    this.host.expanded = new Set(ids);
+    this._expanded = new Set(ids);
+    this._render();
     return this;
   }
   /** Select a node (null clears the selection). */
   value(id: string | null): this {
-    this.host.value = id;
+    const next = id == null ? null : String(id);
+    if (this._value === next) return this;
+    this._value = next;
+    this._render();
     return this;
   }
-  /** Enable cb-tree's drag-drop moves (pair with onMove). */
+  /** Enable drag-drop moves (pair with onMove). */
   dnd(): this {
-    this.host.dnd = true;
+    this._dndEnabled = true;
+    this._render();
     return this;
   }
-  /** Programmatically expand one branch by id (cb-tree's imperative
-   *  `.expand(id)`) — reveal a just-created leaf's ancestors without
-   *  clobbering the user's other expand/collapse state (Internals'
-   *  Registry "New Key" flow). */
+  /** Programmatically expand one branch by id — reveal a just-created leaf's
+   *  ancestors without clobbering the user's other expand/collapse state
+   *  (Internals' Registry "New Key" flow). */
   expand(id: string): this {
-    (this.el as HTMLElement & { expand: (id: string) => void }).expand(id);
+    if (this._expanded.has(id)) return this;
+    this._expanded.add(id);
+    this._render();
     return this;
+  }
+  private collapse(id: string): void {
+    if (!this._expanded.has(id)) return;
+    this._expanded.delete(id);
+    this._render();
   }
   onSelect(fn: (id: string, kind: "branch" | "leaf") => void): this {
-    return this.on("tree-select", (e) => {
-      const d = (e as CustomEvent<{ id: string; kind: "branch" | "leaf" }>).detail;
-      if (d) fn(d.id, d.kind);
-    });
+    this._selectCbs.push(fn);
+    return this;
   }
   onToggle(fn: (id: string, expanded: boolean) => void): this {
-    return this.on("tree-toggle", (e) => {
-      const d = (e as CustomEvent<{ id: string; expanded: boolean }>).detail;
-      if (d) fn(d.id, d.expanded);
-    });
+    this._toggleCbs.push(fn);
+    return this;
   }
   /** Right-click on a row (or the empty space below — kind "empty"). */
   onContext(fn: (d: { kind: string; id: string; x: number; y: number }) => void): this {
-    return this.on("tree-context", (e) => {
-      const d = (e as CustomEvent<{ kind: string; id: string; x: number; y: number }>).detail;
-      if (d) fn(d);
-    });
+    this._contextCbs.push(fn);
+    return this;
   }
   /** A dnd drop: source node onto a target branch (null = the root). */
   onMove(fn: (sourceId: string, targetId: string | null) => void): this {
-    return this.on("tree-move", (e) => {
-      const d = (e as CustomEvent<{ sourceId: string; targetId: string | null }>).detail;
-      if (d) fn(d.sourceId, d.targetId);
-    });
+    this._moveCbs.push(fn);
+    return this;
   }
   /** Keyboard on the focused tree (Delete/F2/Enter shortcuts acting on the
    *  current selection) — receives the key and a preventDefault. */
@@ -1983,6 +2110,151 @@ export class Tree extends Widget {
       const ke = e as Event & { key: string };
       fn(ke.key, () => e.preventDefault());
     });
+  }
+
+  private _toggle(node: TreeNode): void {
+    const willExpand = !this._expanded.has(node.id);
+    if (willExpand) this._expanded.add(node.id);
+    else this._expanded.delete(node.id);
+    this._render();
+    for (const fn of this._toggleCbs) fn(node.id, willExpand);
+  }
+
+  // The folder a drop would land in, given the row under the cursor (or
+  // null): a branch id, null for the root background, or undefined when
+  // invalid (onto a leaf, or onto the dragged node itself / its subtree).
+  private _dropTarget(rowEl: HTMLElement | null): TreeDropTarget {
+    if (!rowEl) return null; // background → root
+    const id = rowEl.dataset.nodeId ?? "";
+    const node = this._find(id);
+    if (!node || !Array.isArray(node.children)) return undefined; // leaf
+    if (this._dragId != null && (id === this._dragId || id.startsWith(this._dragId + "/"))) {
+      return undefined; // self/descendant
+    }
+    return id;
+  }
+  private _highlightDrop(target: TreeDropTarget): void {
+    this._clearDrop();
+    if (target == null) {
+      this.cls("is-drop-root");
+      return;
+    }
+    this._rowEls.get(target)?.classList.add("is-drop-target");
+  }
+  private _clearDrop(): void {
+    this.el.classList.remove("is-drop-root");
+    for (const el of this._rowEls.values()) el.classList.remove("is-drop-target");
+  }
+
+  private _render(): void {
+    while (this.el.firstChild) this.el.removeChild(this.el.firstChild);
+    this._rowEls.clear();
+    this._renderNodes(this._nodes, 0);
+  }
+  private _renderNodes(nodes: TreeNode[], depth: number): void {
+    for (const node of nodes) {
+      const isBranch = Array.isArray(node.children);
+      const row = this._buildRow(node, depth, isBranch);
+      this.el.appendChild(row.el);
+      this._rowEls.set(node.id, row.el);
+      if (isBranch && this._expanded.has(node.id)) {
+        this._renderNodes(node.children as TreeNode[], depth + 1);
+      }
+    }
+  }
+  private _buildRow(node: TreeNode, depth: number, isBranch: boolean): Widget {
+    const row = new Widget("div")
+      .cls("tk-tree-row")
+      .cls(isBranch ? "is-branch" : "is-leaf")
+      .flexRow()
+      .gap(4)
+      .padY(1)
+      .padL(4 + depth * 12)
+      .padR(4)
+      .cursor("pointer")
+      .attr("role", "treeitem")
+      .hover((s) => s.bg(accent(0.08)))
+      .selected(
+        computed(() => node.id === this._value),
+        (s) => s.bg(accent(0.22)),
+      );
+    row.el.dataset.nodeId = node.id;
+    if (isBranch) row.attr("aria-expanded", this._expanded.has(node.id) ? "true" : "false");
+    if (this._dndEnabled) {
+      row.attr("draggable", "true");
+      row.el.addEventListener("dragstart", (e) => {
+        this._dragId = node.id;
+        const de = e as DragEvent;
+        if (de.dataTransfer) {
+          de.dataTransfer.effectAllowed = "move";
+          de.dataTransfer.setData("text/plain", node.id);
+        }
+      });
+      row.el.addEventListener("dragend", () => {
+        this._dragId = null;
+        this._clearDrop();
+      });
+    }
+
+    if (isBranch) {
+      const isOpen = this._expanded.has(node.id);
+      const twist = new Widget("span")
+        .cls("px-icon")
+        .cls(isOpen ? "px-chevron-down" : "px-chevron-right")
+        .w(14)
+        .h(14)
+        .flex("0 0 14px")
+        .opacity(0.7)
+        .hover((s) => s.opacity(1));
+      twist.el.dataset.role = "twist";
+      row.child(twist);
+    } else {
+      row.child(new Widget("span").w(14).h(14).flex("0 0 14px"));
+    }
+
+    if (node.icon) {
+      row.child(new Widget("span").cls("px-icon").cls(node.icon).w(16).h(16).flex("0 0 16px"));
+    }
+
+    row.child(
+      new Widget("span")
+        .text(node.label || "")
+        .flex("1 1 auto")
+        .minW(0)
+        .ellipsis()
+        .weight(isBranch ? 600 : 400),
+    );
+
+    if (node.count != null) {
+      row.child(
+        new Widget("span")
+          .text(`(${node.count})`)
+          .opacity(0.55)
+          .size(12)
+          .mL(2)
+          .tabularNums()
+          .flex("0 0 auto"),
+      );
+    }
+
+    row.on("click", (e) => {
+      e.stopPropagation();
+      const target = e.target as HTMLElement | null;
+      const onTwist = target?.dataset?.role === "twist";
+      if (isBranch && onTwist) {
+        this._toggle(node);
+        return;
+      }
+      this.value(node.id);
+      for (const fn of this._selectCbs) fn(node.id, isBranch ? "branch" : "leaf");
+      // Auto-expand a collapsed branch when its label is clicked — the
+      // user's intent is "show me what's in here", same as Finder.
+      if (isBranch && !this._expanded.has(node.id)) {
+        this._toggle(node);
+      }
+    });
+
+    return row;
   }
 }
 
@@ -2477,9 +2749,12 @@ export class StatusBar extends Box {
   }
 }
 
-// Centered dim italic placeholder — the toolkit's <cb-empty>. Overlay style:
-// absolutely fills a `position:relative` parent (a list wrap) and ignores the
-// pointer, so rows beneath stay clickable. Drive with bindText/bindVisible.
+// Centered dim italic placeholder — the OS "empty state" look, rendered
+// directly (no wrapped custom element — the classic `<cb-empty>` this once
+// mirrored is retired; see `osStyle()` below for the exact-match variant).
+// Overlay style: absolutely fills a `position:relative` parent (a list wrap)
+// and ignores the pointer, so rows beneath stay clickable. Drive with
+// bindText/bindVisible.
 export class EmptyState extends Label {
   /** `new EmptyState("No X yet")` is the easy path for the inline dim-italic
    *  note apps kept hand-rolling instead of finding this widget
@@ -2503,10 +2778,11 @@ export class EmptyState extends Label {
       .noPointer();
     if (text !== undefined) this.osStyle(opts).text(text);
   }
-  /** Match the real OS `<cb-empty>` component exactly (css/cb-empty.css) —
-   *  for a widget replacing a raw `<cb-empty>` where surrounding layout
-   *  needs byte-identical pixels (beacon/omnia, ported off the raw element).
-   *  `overlay` mirrors its `[data-overlay]` variant (absolute-fill,
+  /** Match the classic `<cb-empty>` component's look exactly (the retired
+   *  css/cb-empty.css recipe) — for a widget replacing a raw `<cb-empty>`
+   *  where surrounding layout needs byte-identical pixels (beacon/omnia,
+   *  ported off the raw element). `overlay` mirrors its `[data-overlay]`
+   *  variant (absolute-fill,
    *  centered, no padding); the default matches its inline/block variant
    *  (18px/14px padding, no absolute positioning — so a plain `hidden`
    *  toggle on the element keeps working, unlike the flex-based default
@@ -2946,70 +3222,127 @@ export class Slider extends Widget {
   }
 }
 
-// A tab strip, wrapping the OS's <cb-tabs>/<cb-tab> chrome and adapting its
-// event contract to a Signal: clicking a tab sets the signal; setting the
-// signal programmatically updates the active tab silently. The host (gui-app)
-// registers the custom elements.
-export class Tabs extends Widget {
+// A tab strip — renders the OS tab look directly (no wrapped custom
+// element; the classic `<cb-tabs>`/`<cb-tab>` chrome this once wrapped is
+// retired). Adapts to a Signal: clicking a tab sets the signal; setting the
+// signal programmatically re-derives the active tab's `.is-selected` state
+// from the SAME `.selected()` binding driving the click path — there's no
+// separate imperative sync to fall out of step. The strip never wraps
+// (overflow-x scrolls) — same as the classic strip.
+//
+// `TabStripBase` styles `this` (its OWN root element) as the flex tablist
+// container, so a subclass's root IS the strip — no extra wrapper div,
+// matching the classic `<cb-tabs>` host. `TabItem` is its own Widget
+// subclass for the same reason: the inline `padding`/`border-color`/
+// `font-weight` combinations here have no dedicated fluent method, so they
+// need the protected `.set()` escape hatch, which (by design) only a
+// Widget subclass's own constructor can reach.
+abstract class TabStripBase extends Widget {
+  protected constructor(subtle: boolean) {
+    super("div");
+    this.set("display", "flex")
+      .set("flex-wrap", "nowrap")
+      .gap(2)
+      .set("padding", subtle ? "3px 6px 0" : "4px 6px 0")
+      .bg(subtle ? "transparent" : accent(0.08))
+      .set("border-bottom", `1px solid ${accent(subtle ? 0.3 : 0.4)}`)
+      .set("overflow-x", "auto")
+      .set("overflow-y", "hidden")
+      .set("scrollbar-width", "thin")
+      .attr("role", "tablist");
+  }
+}
+class TabItem extends Widget {
+  constructor(
+    value: string,
+    label: string,
+    current: Signal<string>,
+    subtle: boolean,
+    trailing?: Widget,
+  ) {
+    super("div");
+    this.font("'VT323', monospace")
+      .size(subtle ? 13 : 14)
+      .set("padding", subtle ? "2px 10px 3px" : "4px 14px 5px")
+      .border(accent(subtle ? 0.25 : 0.3))
+      .set("border-bottom", "none")
+      .bg(accent(subtle ? 0.03 : 0.04))
+      .color(fg(subtle ? 0.6 : 0.65))
+      .cursor("pointer")
+      .set("margin-bottom", "-1px")
+      .set("white-space", "nowrap")
+      .flex("0 0 auto")
+      .set("display", "inline-block")
+      .noSelect()
+      .set("outline", "none")
+      .attr("role", "tab")
+      .attr("tabindex", "0")
+      .attr("data-value", value)
+      .bindAttr(
+        "aria-selected",
+        computed(() => (current.get() === value ? "true" : "false")),
+      )
+      .text(label)
+      .hover((s) => s.color(fg(0.9)))
+      .focusStyle((s) => s.outline(`1px dotted ${accent(0.85)}`).outlineOffset(-3), {
+        visible: true,
+      })
+      .selected(
+        computed(() => current.get() === value),
+        (s) =>
+          s
+            .bg(accent(subtle ? 0.12 : 0.16))
+            .color(fg(0.95))
+            .border(accent(subtle ? 0.5 : 0.65))
+            .borderBottom(accent(subtle ? 0.12 : 0.16))
+            .weight(600),
+      )
+      .onClick(() => current.set(value))
+      .on("keydown", (e) => {
+        const ke = e as KeyboardEvent;
+        if ((ke.key === "Enter" || ke.key === " ") && !ke.repeat) {
+          ke.preventDefault();
+          this.el.click();
+        }
+      });
+    if (trailing) this.child(trailing);
+  }
+}
+export class Tabs extends TabStripBase {
   constructor(options: ReadonlyArray<SelectOption>, current: Signal<string>) {
-    super("cb-tabs");
+    super(false);
     for (const { value, label } of options) {
-      this.child(new Widget("cb-tab").attr("value", value).text(label));
+      this.child(new TabItem(value, label, current, false));
     }
-    this.on("tab-change", (e) => {
-      const value = (e as CustomEvent<{ value: string }>).detail?.value;
-      if (value != null) current.set(value);
-    });
-    this.own(
-      effect(() => {
-        (this.el as HTMLElement & { value: string }).value = current.get();
-      }),
-    );
   }
 }
 
 // A tab strip that also owns pane visibility — the tabs+bound-panes pattern
-// weave (devtabs) and help (Contents/Index) hand-rolled: a cb-tabs strip
-// built from a spec array (STABLE tab count — like Tabs/Segmented, the
-// children are built once at construction, before the reactive `.value =`
-// effect runs, so cb-tabs' querySelector-based activation finds them; this
-// is why the strip is array-based rather than a fluent `.tab()` builder that
-// could run its effect before any tabs exist), each tab optionally carrying a
-// `trailing` widget (weave's Console error-count badge). `.pane(value, w)`
-// wires `w.bindVisible(computed(() => current.get() === value))` — the
-// widget itself is NOT attached here (panes commonly live in a sibling
-// container with their own flex layout, as in weave's devtabs-above/
-// panes-beside split), so callers place panes wherever the layout needs.
+// weave (devtabs) and help (Contents/Index) hand-rolled, each tab optionally
+// carrying a `trailing` widget (weave's Console error-count badge).
+// `.pane(value, w)` wires `w.bindVisible(computed(() => current.get() ===
+// value))` — the widget itself is NOT attached here (panes commonly live in
+// a sibling container with their own flex layout, as in weave's devtabs-
+// above/panes-beside split), so callers place panes wherever the layout needs.
 export interface TabbedPaneTab {
   value: string;
   label: string;
   /** Rendered after the label inside the tab (e.g. an error-count badge). */
   trailing?: Widget;
 }
-export class TabbedPane extends Widget {
+export class TabbedPane extends TabStripBase {
   private readonly current: Signal<string>;
   constructor(
     tabs: ReadonlyArray<TabbedPaneTab>,
     current: Signal<string>,
     opts: { variant?: "subtle" } = {},
   ) {
-    super("cb-tabs");
+    const subtle = opts.variant === "subtle";
+    super(subtle);
     this.current = current;
-    if (opts.variant) this.attr("variant", opts.variant);
     for (const t of tabs) {
-      const tab = new Widget("cb-tab").attr("value", t.value).text(t.label);
-      if (t.trailing) tab.child(t.trailing);
-      this.child(tab);
+      this.child(new TabItem(t.value, t.label, current, subtle, t.trailing));
     }
-    this.on("tab-change", (e) => {
-      const value = (e as CustomEvent<{ value: string }>).detail?.value;
-      if (value != null) current.set(value);
-    });
-    this.own(
-      effect(() => {
-        (this.el as HTMLElement & { value: string }).value = current.get();
-      }),
-    );
   }
   /** Bind a pane's visibility to this strip's value — register once per
    *  tab value. Returns `this` (not the pane) so registrations chain. */
@@ -3783,7 +4116,10 @@ export class Select extends Widget {
       .selected(this._open, (s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1))
       .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
     this.attr("role", "button").attr("tabindex", "0");
-    this.bindAttr("aria-expanded", computed(() => (this._open.get() ? "true" : null)));
+    this.bindAttr(
+      "aria-expanded",
+      computed(() => (this._open.get() ? "true" : null)),
+    );
 
     this._label = new Span("");
     this.child(this._label);

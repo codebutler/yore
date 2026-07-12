@@ -65,6 +65,12 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [One titlebar too short: teaching a wasm compositor to size GTK windows](./2026-07-12-one-titlebar-too-short.md) —
+  gcalctool and galculator rendered with their bottom button row clipped off the
+  window. The bug wasn't in GTK — our in-browser Wayland compositor sent every
+  window a `0×0` "pick your own size" configure, and GTK picks one titlebar short;
+  the mutter-accurate fix (configure fixed/min-only toplevels), plus the two-repo
+  detour to ship a bundle we couldn't cleanly rebuild.
 - [DOSBox kept renaming the browser tab](./2026-07-12-dosbox-stop-renaming-the-tab.md) —
   a one-line SDL caption hook that clobbered `document.title`, why the existing
   `routeWindowTitle` helper couldn't reach it (everything sealed in a factory

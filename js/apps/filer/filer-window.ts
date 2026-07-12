@@ -10,17 +10,10 @@
 // the toolkit SearchField. view.ts builds the reactive chrome; this file is
 // the only place that creates/destroys the adopted DOM-owning children.
 //
-// Note the no-DOM app gate (tsconfig.nodom.json via check-app-nodom.mjs)
-// still type-checks this file: it's reached transitively from index.ts, so
-// the file not being named in the "files" list does not exempt it (see
-// machines' screen-host.ts / viewer's render-engine.ts for the established
-// precedent). This file survives that gate the same way those do — by never
-// spelling a DOM lib type/global by name (`document`, `Element`,
-// `MutationObserver`, …). Every DOM value crossing the `.hostEl()` boundary
-// (or reached off `globalThis`) is `any` from there on, so the file degrades
-// to `any`-typed plumbing under the no-dom lib and resolves to real DOM
-// behavior under the root tsconfig.json (which has the "dom" lib) — both
-// configs type-check it clean.
+// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
+// (whose `files` list also exempts it from the no-DOM gate), zero `any`.
+// `.hostEl()` handles are cast once where adopted; the cb-window expandos
+// (`_filerCurrentId` etc.) are declared on HTMLElement in js/types/globals.d.ts.
 
 import { importCss } from "../../css-import.js";
 // Adopted into this window's shadow root (mountToolkitInstanceWindow's
@@ -61,14 +54,14 @@ import {
   walkFind,
 } from "./store.ts";
 
-// Never spell `document`/`MutationObserver` as bare globals (they don't
-// exist under the no-DOM lib) — reach them off `globalThis` cast to `any`.
-const g: any = globalThis;
-
 const FIND_DEBOUNCE_MS = 180;
 
-function findFilerForId(id: string): any {
-  for (const win of appWindows("filer") as any[]) {
+// Filer stashes the selected-tile paths on the window element too (the other
+// _filer* expandos live in js/types/globals.d.ts).
+type FilerWin = HTMLElement & { _filerSelectedPaths?: Set<string> };
+
+function findFilerForId(id: string): FilerWin | null {
+  for (const win of appWindows("filer") as FilerWin[]) {
     if (win._filerCurrentId === id) return win;
   }
   return null;
@@ -82,9 +75,9 @@ function countLabel(n: number, capped: boolean): string {
 // Open `path` in Filer. Re-uses an existing window showing the same folder
 // (matched by inode id, so renames don't fork into duplicates) — the exact
 // contract the classic openFiler had.
-export async function openFiler(path = "/"): Promise<any> {
+export async function openFiler(path = "/"): Promise<unknown> {
   path = normalizePath(path);
-  const start: any = await vfsStat(path).catch(() => null);
+  const start = await vfsStat(path).catch(() => null);
   if (!start || start.type !== "folder") {
     if (path !== "/") return openFiler("/");
     return null;
@@ -101,8 +94,8 @@ export async function openFiler(path = "/"): Promise<any> {
   // below, but createTreeStore's initial populate (and any followById
   // callback registered before then) can fire before that `await` returns —
   // guard every callback that touches them.
-  let win: any = null;
-  let view: any = null;
+  let win: FilerWin | null = null;
+  let view: ReturnType<typeof buildFilerView> | null = null;
 
   const tree = createTreeStore({ onChange: () => refreshTree() });
 
@@ -115,7 +108,7 @@ export async function openFiler(path = "/"): Promise<any> {
       onPath: (newPath: string) => {
         if (!win) return;
         win._filerCurrentPath = newPath;
-        refresh(newPath, win._filerCurrentId);
+        refresh(newPath, win._filerCurrentId ?? undefined);
       },
       onGone: () => recoverFromGone(),
     });
@@ -147,7 +140,7 @@ export async function openFiler(path = "/"): Promise<any> {
       height: 440,
       styles: [pathBarSheet, folderSheet, desktopIconSheet],
     },
-    (chrome: any) =>
+    (chrome) =>
       buildFilerView(chrome, {
         treeRoot: () => tree.root(),
         treeExpanded: () => tree.expanded(),
@@ -156,12 +149,10 @@ export async function openFiler(path = "/"): Promise<any> {
         initialPath: start.path,
       }),
   );
-  // handle.win is strictly typed as `Element` by gui-app.ts; Filer, like
-  // stickies' index.ts, hangs ad hoc per-window state off the raw element
-  // (`_filerCurrentId` etc — the same pattern the classic index.js used on
-  // mountWindow's return). `win`'s `any` declaration above carries through
-  // this reassignment.
-  win = handle.win;
+  // Filer, like stickies' index.ts, hangs ad hoc per-window state off the raw
+  // element (`_filerCurrentId` etc — declared on HTMLElement in globals.d.ts,
+  // the same pattern the classic index.js used on mountWindow's return).
+  win = handle.win as FilerWin;
   view = handle.value;
 
   win._filerCurrentId = start.id;
@@ -170,26 +161,28 @@ export async function openFiler(path = "/"): Promise<any> {
 
   function refreshTree(): void {
     if (!view) return;
-    refreshTreeWidget(view.tree, tree.root(), tree.expanded(), win._filerCurrentPath);
+    refreshTreeWidget(view.tree, tree.root(), tree.expanded(), win?._filerCurrentPath ?? "");
   }
 
   function closeFind(): void {
-    if (!view.findVisible.get()) return;
-    view.findVisible.set(false);
-    view.findQuery.set("");
+    if (!view!.findVisible.get()) return;
+    view!.findVisible.set(false);
+    view!.findQuery.set("");
   }
 
-  let pathBar: any = null;
-  let folderView: any = null;
-  let lastFindResults: any[] | null = null;
+  let pathBar: ReturnType<typeof createPathBar> | null = null;
+  let folderView: ReturnType<typeof createFolderView> | null = null;
+  let lastFindResults: unknown[] | null = null;
 
   async function refresh(path: string, id?: string): Promise<void> {
     path = normalizePath(path);
-    const selectedPaths = new Set<string>(win._filerSelectedPaths || []);
-    win._filerCurrentPath = path;
+    const w = win!;
+    const v = view!;
+    const selectedPaths = new Set<string>(w._filerSelectedPaths || []);
+    w._filerCurrentPath = path;
     if (id) {
-      win._filerCurrentId = id;
-      win._geomKey = `filer:${id}`;
+      w._filerCurrentId = id;
+      w._geomKey = `filer:${id}`;
     }
 
     pathBar?.destroy();
@@ -205,42 +198,42 @@ export async function openFiler(path = "/"): Promise<any> {
     });
     // pathBarHost/bodyHost are opaque `unknown` handles (Widget.hostEl) —
     // this is the one place they're cast back to a real Element.
-    const pbHost: any = view.pathBarHost;
+    const pbHost = v.pathBarHost as HTMLElement;
     while (pbHost.firstChild) pbHost.removeChild(pbHost.firstChild);
     pbHost.appendChild(pathBar.el);
 
     folderView?.destroy();
-    const findOpen = view.findVisible.get() && !!view.findQuery.get().trim();
+    const findOpen = v.findVisible.get() && !!v.findQuery.get().trim();
     const findEntries = findOpen ? lastFindResults || [] : null;
     folderView = createFolderView({
       path,
-      viewMode: view.viewMode.get(),
+      viewMode: v.viewMode.get(),
       multi: true,
       selection: selectedPaths,
       entries: findEntries,
-      onOpen: async (entry: any) => {
+      onOpen: async (entry: { type?: string; path: string }) => {
         if (entry.type === "folder") return nav.navigate(entry.path);
         openFileEntry(entry);
       },
-      onSelectionChange: (paths: any) => {
-        win._filerSelectedPaths = paths;
+      onSelectionChange: (paths: Set<string>) => {
+        w._filerSelectedPaths = paths;
       },
-      onListChange: (entries: any[]) => {
-        const showingResults = view.findVisible.get() && !!view.findQuery.get().trim();
+      onListChange: (entries: unknown[]) => {
+        const showingResults = v.findVisible.get() && !!v.findQuery.get().trim();
         const noun = showingResults ? "match" : "item";
-        view.statusText.set(
+        v.statusText.set(
           entries.length + " " + noun + (entries.length === 1 ? "" : noun === "match" ? "es" : "s"),
         );
       },
     });
-    const bodyHost: any = view.bodyHost;
+    const bodyHost = v.bodyHost as HTMLElement;
     while (bodyHost.firstChild) bodyHost.removeChild(bodyHost.firstChild);
     bodyHost.appendChild(folderView.el);
 
-    view.root.title(pathLabel(path));
-    view.findScopeText.set("in " + pathLabel(path));
+    v.root.title(pathLabel(path));
+    v.findScopeText.set("in " + pathLabel(path));
     const winIcon = path === "/" ? "px-computer" : (await glyphForPath(path)) || "px-folder";
-    win.setAttribute("icon", typeof winIcon === "string" ? winIcon : "px-folder");
+    w.setAttribute("icon", typeof winIcon === "string" ? winIcon : "px-folder");
     await tree.setCurrentPath(path);
     refreshTree();
   }
@@ -253,68 +246,70 @@ export async function openFiler(path = "/"): Promise<any> {
   // so the signal read would never happen and the effect would never
   // re-track it, silently freezing the toggle forever.
   effect(() => {
-    const mode = view.viewMode.get();
+    const mode = view!.viewMode.get();
     folderView?.setViewMode(mode);
   });
 
   // Focus + select-all whenever the find bar opens (classic showFn()).
   effect(() => {
-    if (view.findVisible.get()) view.findField?.focus();
+    if (view!.findVisible.get()) view!.findField?.focus();
   });
 
   // Recursive Find — debounced walk driving the folder-view's entries
   // override + the SearchField's trailing count. store.ts's walkFind is
   // the retired find.js walker, unchanged.
-  let findTimer = 0;
+  let findTimer: ReturnType<typeof setTimeout> | 0 = 0;
   let findToken = 0;
   function runSearchNow(): void {
     if (findTimer) {
-      g.clearTimeout(findTimer);
+      clearTimeout(findTimer);
       findTimer = 0;
     }
-    const q = view.findQuery.get().trim().toLowerCase();
-    const open = view.findVisible.get();
+    const v = view!;
+    const q = v.findQuery.get().trim().toLowerCase();
+    const open = v.findVisible.get();
     const token = ++findToken;
     if (!open || !q) {
       lastFindResults = null;
-      view.findCountText.set("");
+      v.findCountText.set("");
       folderView?.setEntries(null);
       return;
     }
-    const root = win._filerCurrentPath;
+    const root = win!._filerCurrentPath ?? "";
     const active = () => token === findToken;
     walkFind(
       root,
       q,
-      (batch: any[]) => {
+      (batch) => {
         if (!active()) return;
         lastFindResults = batch;
         folderView?.setEntries(batch);
-        view.findCountText.set(countLabel(batch.length, false));
+        v.findCountText.set(countLabel(batch.length, false));
       },
       active,
     )
       .then((capped: boolean) => {
         if (!active() || !lastFindResults) return;
-        view.findCountText.set(countLabel(lastFindResults.length, capped));
+        v.findCountText.set(countLabel(lastFindResults.length, capped));
       })
       .catch((err: unknown) => console.error("[filer/find] walk failed:", err));
   }
   effect(() => {
-    const q = view.findQuery.get();
-    const open = view.findVisible.get();
+    const v = view!;
+    const q = v.findQuery.get();
+    const open = v.findVisible.get();
     if (findTimer) {
-      g.clearTimeout(findTimer);
+      clearTimeout(findTimer);
       findTimer = 0;
     }
     if (!open || !q.trim()) {
       findToken++; // invalidate any in-flight walk
       lastFindResults = null;
-      view.findCountText.set("");
+      v.findCountText.set("");
       folderView?.setEntries(null);
       return;
     }
-    findTimer = g.setTimeout(runSearchNow, FIND_DEBOUNCE_MS);
+    findTimer = setTimeout(runSearchNow, FIND_DEBOUNCE_MS);
   });
   view.findField?.onEnter(() => runSearchNow());
 
@@ -324,15 +319,17 @@ export async function openFiler(path = "/"): Promise<any> {
   // Window key handler — arrow-key grid nav, Enter/Space (open / Quick
   // Look), Ctrl/Cmd+F. Ported from the classic index.js key handler,
   // querying the CURRENT folderView instance instead of a static root.
-  win.setKeyHandler((e: any) => {
+  win.setKeyHandler!((e: KeyboardEvent) => {
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === "f" || e.key === "F")) {
-      view.findVisible.set(true);
+      view!.findVisible.set(true);
       return true;
     }
     if (isTextInput(e)) return false;
-    const root = win.$root;
+    const root = win!.$root;
     if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-      const sel = root?.querySelector(".cb-folder-view-tile.is-selected");
+      const sel = root?.querySelector<HTMLElement & { _tileOpen?: () => void }>(
+        ".cb-folder-view-tile.is-selected",
+      );
       if (sel?._tileOpen) {
         sel._tileOpen();
         return true;
@@ -350,12 +347,12 @@ export async function openFiler(path = "/"): Promise<any> {
         closeQuickLook();
         return true;
       }
-      const selected = root?.querySelector(".cb-folder-view-tile.is-selected");
+      const selected = root?.querySelector<HTMLElement>(".cb-folder-view-tile.is-selected");
       if (!selected) return false;
       const p = selected.dataset.path;
       if (!p) return false;
       vfsStat(p)
-        .then((entry: any) => {
+        .then((entry) => {
           if (entry) openQuickLook(entry);
         })
         .catch(() => {});
@@ -363,11 +360,11 @@ export async function openFiler(path = "/"): Promise<any> {
     }
     const consumed = folderView?.handleArrowKey(e) ?? false;
     if (consumed && isQuickLookOpen()) {
-      const sel = root?.querySelector(".cb-folder-view-tile.is-selected");
+      const sel = root?.querySelector<HTMLElement>(".cb-folder-view-tile.is-selected");
       const p = sel?.dataset.path;
       if (p)
         vfsStat(p)
-          .then((entry: any) => {
+          .then((entry) => {
             if (entry) openQuickLook(entry);
           })
           .catch(() => {});
@@ -378,30 +375,35 @@ export async function openFiler(path = "/"): Promise<any> {
   // When the current folder's inode is removed entirely, walk up to the
   // nearest still-existing ancestor and prune dead ids from history.
   async function recoverFromGone(): Promise<void> {
-    const { path: p, history: keep } = await recoverPath(win._filerCurrentPath, nav.historyIds());
-    nav.replaceHistory(keep.length ? keep : [win._filerCurrentId]);
+    const w = win!;
+    const { path: p, history: keep } = await recoverPath(
+      w._filerCurrentPath ?? "",
+      nav.historyIds(),
+    );
+    nav.replaceHistory(keep.length ? keep : [w._filerCurrentId!]);
     nav.navigate(p, { replace: true });
   }
 
   // Broad VFS subscription for child updates inside the visible folder —
   // move events on the current folder itself are handled by followById.
-  const unsub = vfsSubscribe("/", async (evt: any) => {
-    const current = win._filerCurrentPath;
+  const unsub = vfsSubscribe("/", async (evt: { path?: string; kind?: string; id?: string }) => {
+    const w = win!;
+    const current = w._filerCurrentPath;
     if (!current || !evt.path) return;
     if (!evt.path.startsWith(current) && !current.startsWith(evt.path)) return;
-    if (evt.kind === "move" && evt.id === win._filerCurrentId) return;
-    await refresh(current, win._filerCurrentId);
+    if (evt.kind === "move" && evt.id === w._filerCurrentId) return;
+    await refresh(current, w._filerCurrentId ?? undefined);
   });
 
-  const obs = new g.MutationObserver(() => {
-    if (!g.document.body.contains(win)) {
+  const obs = new MutationObserver(() => {
+    if (!document.body.contains(win)) {
       unfollow?.();
       unsub();
       tree.destroy();
       obs.disconnect();
     }
   });
-  obs.observe(g.document.body, { childList: true, subtree: true });
+  obs.observe(document.body, { childList: true, subtree: true });
 
   showWindowGroup(win);
   activateWindow(win);
@@ -413,6 +415,6 @@ export const moveToTrash = vfsMoveToTrash;
 // "Filer.showDesktop()" scripting verb — minimise every visible window.
 export async function showDesktop(): Promise<void> {
   const { minimizeWindow } = await import("../../window-actions.js");
-  const wins = g.document.querySelectorAll("cb-window:not(.minimized)");
+  const wins = document.querySelectorAll<HTMLElement>("cb-window:not(.minimized)");
   for (const w of wins) minimizeWindow(w);
 }

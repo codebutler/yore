@@ -1,31 +1,19 @@
-// sys-driver.ts — Internals' platform-API boundary. DOM-typed and NOT listed
-// in tsconfig.nodom.json's "files" — but the no-DOM gate (scripts/check-app-
-// nodom.mjs) still type-checks it TRANSITIVELY (it's imported by the DOM-free
-// views, and a tsc program shares one `lib` across every file it pulls in,
-// listed or not — see the weave frame-nav.ts precedent). Most of what this
-// file touches (`navigator`, `performance`, `PerformanceObserver`,
-// `requestAnimationFrame`) already resolves under the gate's `webworker` lib,
-// so those are spelled directly. Only `localStorage` and `window` are
-// Window-only globals genuinely absent from `webworker` — those go through
-// `globalScope` (an untyped `globalThis` cast) so the identifiers never
-// appear as bare names, which keeps this file compiling clean under BOTH the
-// no-DOM gate's lib and the root tsconfig's real `dom` lib. What's left is
-// pure platform-API glue — a focused, named, typed driver (the "genuine DOM/
-// imperative machinery" carve-out in gui-apps.md) — driven from the DOM-free
-// views via plain function calls, never a `.hostEl()` escape hatch (the
-// views need no DOM node here, just data + callbacks).
+// sys-driver.ts — Internals' platform-API boundary. A DOM-typed driver:
+// listed in tsconfig.drivers.json (real `dom` lib, strict, zero `any`),
+// which also exempts it from the no-DOM gate — scripts/check-app-nodom.mjs
+// ignores diagnostics in exactly the files tsconfig.drivers.json enumerates.
+// Pure platform-API glue (`localStorage`, `window` listeners, `performance`,
+// `PerformanceObserver`, `navigator`) — a focused, named, typed driver (the
+// "genuine DOM/imperative machinery" carve-out in gui-apps.md) — driven from
+// the DOM-free views via plain function calls, never a `.hostEl()` escape
+// hatch (the views need no DOM node here, just data + callbacks).
 
 import { PerfBucketTracker, type PerfSample, type PerfNumbers } from "./store.ts";
-
-// Untyped on purpose (see file header): never spell `localStorage`/`window`
-// as bare identifiers, so this compiles under both the no-DOM gate's
-// `webworker` lib (where they don't exist) and the root tsconfig's `dom` lib.
-const globalScope = globalThis as any;
 
 // ── Registry (localStorage) ────────────────────────────────────────────
 
 export function readAllKeys(): string[] {
-  const ls = globalScope.localStorage;
+  const ls = localStorage;
   const keys: string[] = [];
   for (let i = 0; i < ls.length; i++) {
     const k = ls.key(i);
@@ -35,21 +23,21 @@ export function readAllKeys(): string[] {
 }
 
 export function getItem(key: string): string | null {
-  return globalScope.localStorage.getItem(key);
+  return localStorage.getItem(key);
 }
 
 export function setItem(key: string, value: string): void {
-  globalScope.localStorage.setItem(key, value);
+  localStorage.setItem(key, value);
 }
 
 export function removeItem(key: string): void {
-  globalScope.localStorage.removeItem(key);
+  localStorage.removeItem(key);
 }
 
 /** Fires on any localStorage mutation (including from other tabs/windows). */
 export function onStorageChange(fn: () => void): () => void {
-  globalScope.addEventListener("storage", fn);
-  return () => globalScope.removeEventListener("storage", fn);
+  window.addEventListener("storage", fn);
+  return () => window.removeEventListener("storage", fn);
 }
 
 // ── Performance sampling ───────────────────────────────────────────────
@@ -186,13 +174,13 @@ export function networkStatus(): {
 }
 
 export function onNetworkChange(fn: () => void): () => void {
-  globalScope.addEventListener("online", fn);
-  globalScope.addEventListener("offline", fn);
+  window.addEventListener("online", fn);
+  window.addEventListener("offline", fn);
   const conn = (navigator as NetworkAwareNavigator).connection;
   conn?.addEventListener?.("change", fn);
   return () => {
-    globalScope.removeEventListener("online", fn);
-    globalScope.removeEventListener("offline", fn);
+    window.removeEventListener("online", fn);
+    window.removeEventListener("offline", fn);
     conn?.removeEventListener?.("change", fn);
   };
 }

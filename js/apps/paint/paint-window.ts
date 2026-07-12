@@ -3,9 +3,9 @@
 // canvas-wrap) via `.hostEl()`; this file owns that element and everything
 // genuinely DOM about a paint window: the stacked base/preview/cursor canvases,
 // the resize handles, pointer drawing, the undo history, file load/save, and
-// the collab canvas prep. It is DOM-free-*typed* (in the no-DOM gate) the same
-// way stickies/cam are — every DOM global comes off `const g: any = globalThis`
-// and every element/context is `any`, so no DOM type is ever named. Pure logic
+// the collab canvas prep. DOM-typed driver: checked with the real `dom` lib
+// by tsconfig.drivers.json (whose `files` list also exempts it from the no-DOM
+// gate), zero `any` — `.hostEl()` elements are cast once at entry. Pure logic
 // lives in paint-model.ts; index.ts drives the lifecycle over this driver + the
 // shared mutable `entry`, which share.js also reads (entry.base/baseCtx/cursors/
 // share) — so share.js stays untouched.
@@ -38,30 +38,66 @@ import {
   TOOL_KEYS,
 } from "./paint-model.ts";
 
-const g: any = globalThis;
-
 // Flush pending debounced saves when the page unloads (reload/tab close). The
 // one genuine `window` global Paint needs, parked here behind a callback (same
 // as text-window.ts) so index.ts stays free of it.
 export function bindPageHide(fn: () => void): () => void {
-  g.addEventListener("pagehide", fn);
-  return () => g.removeEventListener("pagehide", fn);
+  window.addEventListener("pagehide", fn);
+  return () => window.removeEventListener("pagehide", fn);
 }
 
-// The shared mutable per-window record. DOM-bearing fields are `any` (the
-// no-DOM gate forbids naming HTMLCanvasElement etc). share.js reads/writes
+// The cb-window handle as Paint uses it (setTitle/setKeyHandler/_history/
+// _revert are stamped by app-mount / index.ts; the shared optional
+// declarations live in js/types/globals.d.ts).
+export interface PaintWin extends HTMLElement {
+  setTitle(label: string): void;
+  // Declared explicitly (not just inherited) so the DOM-free index.ts — which
+  // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
+  // fails to resolve — still sees the members it drives on the opaque handle.
+  dataset: Record<string, string | undefined>;
+  _history?: unknown;
+  _revert?: unknown;
+}
+
+// Structural slices of the .js seams (share.js / share-dialogs.js /
+// undo-history.js are checkJs:false).
+export interface PaintShareModule {
+  broadcastStroke(entry: PaintEntry, stroke: PaintDraft): void;
+  broadcastCursor(entry: PaintEntry, x: number, y: number): void;
+  stopSharing(entry: PaintEntry): unknown;
+  startCursorLoop(entry: PaintEntry, cursors: HTMLCanvasElement): void;
+  stopCursorLoop(entry: PaintEntry, cursors: HTMLCanvasElement): void;
+}
+export interface PaintShareInfo {
+  open(): void;
+  toggle(): void;
+  update(s: unknown): void;
+  close(): void;
+}
+export interface PaintDraft {
+  strokeId?: string;
+  tool: string;
+  color: string;
+  size: number;
+  points?: Array<{ x: number; y: number }>;
+  start?: { x: number; y: number };
+  end?: { x: number; y: number };
+  point?: { x: number; y: number };
+}
+
+// The shared mutable per-window record. share.js reads/writes
 // .base/.baseCtx/.cursors/.share/.win off this same object.
 export interface PaintEntry {
-  win: any;
+  win: PaintWin;
   view: PaintViewHandle;
   driver: PaintDriver | null;
   id: string | null;
   path: string | null;
-  base: any;
-  baseCtx: any;
-  preview: any;
-  previewCtx: any;
-  cursors: any;
+  base: HTMLCanvasElement | null;
+  baseCtx: CanvasRenderingContext2D | null;
+  preview: HTMLCanvasElement | null;
+  previewCtx: CanvasRenderingContext2D | null;
+  cursors: HTMLCanvasElement | null;
   tool: string;
   size: number;
   fg: string;
@@ -72,14 +108,14 @@ export interface PaintEntry {
   startY: number;
   lastX: number;
   lastY: number;
-  draft: any;
-  history: any;
+  draft: PaintDraft | null;
+  history: ReturnType<typeof createHistory> | null;
   saveTimer: ReturnType<typeof setTimeout> | null;
-  share: any;
-  shareMod: any;
+  share: unknown;
+  shareMod: PaintShareModule | null;
   isPeer: boolean;
   readOnly: boolean;
-  shareInfo: any;
+  shareInfo: PaintShareInfo | null;
   unfollow: (() => void) | null;
   ready?: Promise<void>;
 }
@@ -92,7 +128,7 @@ export interface PaintDriver {
   setBg(hex: string): void;
   swapColors(): void;
   clearAll(): void;
-  onKey(e: any): boolean;
+  onKey(e: KeyboardEvent): boolean;
   flushSave(): Promise<unknown> | void;
   scheduleSave(): void;
   loadInto(): Promise<void>;
@@ -101,20 +137,20 @@ export interface PaintDriver {
   snapshot(): string;
   /** Collab: normalize to the shared board size, keep the artist's pixels. */
   prepCanvas(): void;
-  onShareStart(mod: any): void;
-  onShareStop(mod: any): void;
-  onShareStatus(s: any): void;
+  onShareStart(mod: PaintShareModule): void;
+  onShareStop(mod: PaintShareModule): void;
+  onShareStatus(s: unknown): void;
 }
 
 // Build the canvas machinery into `host` (the view's canvas-wrap) and return
 // the driver. Mirrors the classic wirePaintWindow, minus the chrome (now
 // widgets) — display updates go through `entry.view`, not querySelector.
 export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver {
-  const wrap: any = host;
+  const wrap = host as HTMLElement;
   const view = entry.view;
 
-  const mkCanvas = (extra: string): any => {
-    const c = g.document.createElement("canvas");
+  const mkCanvas = (extra: string): HTMLCanvasElement => {
+    const c = document.createElement("canvas");
     c.width = 480;
     c.height = 320;
     c.style.cssText =
@@ -127,7 +163,7 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
   const cursors = mkCanvas("pointer-events:none;");
   cursors.hidden = true;
 
-  const outline = g.document.createElement("div");
+  const outline = document.createElement("div");
   outline.style.cssText =
     "position:absolute;top:1px;left:1px;border:1px dashed rgb(var(--c-accent));box-sizing:border-box;pointer-events:none;z-index:4;";
   outline.hidden = true;
@@ -142,8 +178,8 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     bottom: "Resize height",
     corner: "Resize canvas",
   };
-  const handles: any[] = ["right", "bottom", "corner"].map((edge) => {
-    const h = g.document.createElement("div");
+  const handles: HTMLElement[] = ["right", "bottom", "corner"].map((edge) => {
+    const h = document.createElement("div");
     h.dataset.edge = edge;
     h.style.cssText =
       "position:absolute;width:7px;height:7px;background:rgb(var(--c-fg) / 0.85);border:1px solid var(--bg-window);" +
@@ -155,18 +191,20 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
 
   wrap.append(base, preview, cursors, outline, ...handles);
 
+  const baseCtx = base.getContext("2d")!;
+  const previewCtx = preview.getContext("2d")!;
   entry.base = base;
-  entry.baseCtx = base.getContext("2d");
+  entry.baseCtx = baseCtx;
   entry.preview = preview;
-  entry.previewCtx = preview.getContext("2d");
+  entry.previewCtx = previewCtx;
   entry.cursors = cursors;
-  entry.baseCtx.imageSmoothingEnabled = false;
-  entry.previewCtx.imageSmoothingEnabled = false;
+  baseCtx.imageSmoothingEnabled = false;
+  previewCtx.imageSmoothingEnabled = false;
 
   // White ground so saves/picks see solid pixels; replaced by loadInto if the
   // file already has bytes.
-  entry.baseCtx.fillStyle = entry.bg;
-  entry.baseCtx.fillRect(0, 0, base.width, base.height);
+  baseCtx.fillStyle = entry.bg;
+  baseCtx.fillRect(0, 0, base.width, base.height);
 
   // ── geometry ────────────────────────────────────────────────────────────
   function positionHandles(): void {
@@ -196,8 +234,8 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     if (cursors.height !== h) cursors.height = h;
     cursors.style.width = w + "px";
     cursors.style.height = h + "px";
-    entry.baseCtx.imageSmoothingEnabled = false;
-    entry.previewCtx.imageSmoothingEnabled = false;
+    baseCtx.imageSmoothingEnabled = false;
+    previewCtx.imageSmoothingEnabled = false;
     entry.history?.clear();
     positionHandles();
   }
@@ -207,11 +245,11 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     pushUndo();
     const oldW = base.width;
     const oldH = base.height;
-    const stash = entry.baseCtx.getImageData(0, 0, oldW, oldH);
+    const stash = baseCtx.getImageData(0, 0, oldW, oldH);
     resizeCanvas(w, h);
-    entry.baseCtx.fillStyle = entry.bg;
-    entry.baseCtx.fillRect(0, 0, w, h);
-    entry.baseCtx.putImageData(stash, 0, 0);
+    baseCtx.fillStyle = entry.bg;
+    baseCtx.fillRect(0, 0, w, h);
+    baseCtx.putImageData(stash, 0, 0);
     scheduleSave();
   }
 
@@ -224,7 +262,7 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
   function wireResize(): void {
     for (const handle of handles) {
       const edge = handle.dataset.edge;
-      handle.addEventListener("pointerdown", (e: any) => {
+      handle.addEventListener("pointerdown", (e: PointerEvent) => {
         e.preventDefault();
         activateWindow(entry.win);
         handle.setPointerCapture(e.pointerId);
@@ -236,7 +274,7 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
         let newH = startH;
         for (const h of handles) h.style.opacity = "1";
         showOutline(newW, newH);
-        const onMove = (ev: any) => {
+        const onMove = (ev: PointerEvent) => {
           const dx = ev.clientX - startX;
           const dy = ev.clientY - startY;
           if (edge === "right" || edge === "corner") newW = clampDim(startW + dx);
@@ -244,7 +282,7 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
           showOutline(newW, newH);
           view.setCoords(`${newW}, ${newH}`);
         };
-        const onUp = (ev: any) => {
+        const onUp = (ev: PointerEvent) => {
           handle.removeEventListener("pointermove", onMove);
           handle.removeEventListener("pointerup", onUp);
           handle.removeEventListener("pointercancel", onUp);
@@ -264,7 +302,7 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
   // replaces the classic `.paint-handle.is-near` CSS with an inline toggle.
   function wireProximity(): void {
     let resizing = false;
-    wrap.addEventListener("pointermove", (e: any) => {
+    wrap.addEventListener("pointermove", (e: PointerEvent) => {
       if (resizing) return;
       for (const h of handles) {
         const r = h.getBoundingClientRect();
@@ -285,7 +323,7 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     // capture, so proximity toggling is paused for that drag).
     for (const h of handles) {
       h.addEventListener("pointerdown", () => (resizing = true));
-      g.addEventListener("pointerup", () => (resizing = false));
+      window.addEventListener("pointerup", () => (resizing = false));
     }
   }
 
@@ -293,20 +331,20 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
   async function loadInto(): Promise<void> {
     let body = "";
     try {
-      const rec = await readById(entry.id);
+      const rec = await readById(entry.id!);
       body = rec.body || "";
     } catch {
       body = "";
     }
     if (!body) return;
     await new Promise<void>((resolve) => {
-      const img = new g.Image();
+      const img = new Image();
       img.onload = () => {
         try {
           resizeCanvas(img.naturalWidth, img.naturalHeight);
-          entry.baseCtx.fillStyle = entry.bg;
-          entry.baseCtx.fillRect(0, 0, base.width, base.height);
-          entry.baseCtx.drawImage(img, 0, 0);
+          baseCtx.fillStyle = entry.bg;
+          baseCtx.fillRect(0, 0, base.width, base.height);
+          baseCtx.drawImage(img, 0, 0);
         } catch (err) {
           console.error("[paint] draw failed:", err);
         }
@@ -346,8 +384,8 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
   function clearAll(): void {
     if (entry.readOnly) return;
     pushUndo();
-    entry.baseCtx.fillStyle = entry.bg;
-    entry.baseCtx.fillRect(0, 0, base.width, base.height);
+    baseCtx.fillStyle = entry.bg;
+    baseCtx.fillRect(0, 0, base.width, base.height);
     if (entry.share && entry.shareMod) {
       entry.shareMod.broadcastStroke(entry, {
         strokeId: newStrokeId(),
@@ -358,11 +396,11 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     }
   }
   function clearPreview(): void {
-    entry.previewCtx.clearRect(0, 0, preview.width, preview.height);
+    previewCtx.clearRect(0, 0, preview.width, preview.height);
   }
 
   // ── pointer drawing ──────────────────────────────────────────────────────
-  function px(e: any): { x: number; y: number } {
+  function px(e: PointerEvent): { x: number; y: number } {
     const r = base.getBoundingClientRect();
     return {
       x: Math.floor(((e.clientX - r.left) * base.width) / r.width),
@@ -372,15 +410,15 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
   function activeColor(): string {
     return entry.button === 2 ? entry.bg : entry.fg;
   }
-  function startDraft(tool: string, color: string, size: number): any {
+  function startDraft(tool: string, color: string, size: number): PaintDraft | null {
     if (!entry.share) return null;
     return { strokeId: newStrokeId(), tool, color, size };
   }
-  function broadcastDraft(draft: any): void {
+  function broadcastDraft(draft: PaintDraft): void {
     if (entry.share && entry.shareMod) entry.shareMod.broadcastStroke(entry, draft);
   }
 
-  function onPointerDown(e: any): void {
+  function onPointerDown(e: PointerEvent): void {
     if (entry.readOnly) return;
     if (e.button !== 0 && e.button !== 2) return;
     base.setPointerCapture(e.pointerId);
@@ -392,7 +430,7 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     const color = activeColor();
 
     if (entry.tool === "picker") {
-      const c = pickColorAtCtx(entry.baseCtx, x, y);
+      const c = pickColorAtCtx(baseCtx, x, y);
       if (entry.button === 2) setBg(c);
       else setFg(c);
       entry.drawing = false;
@@ -400,7 +438,7 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     }
     if (entry.tool === "fill") {
       pushUndo();
-      floodFillCtx(entry.baseCtx, x, y, color);
+      floodFillCtx(baseCtx, x, y, color);
       entry.drawing = false;
       if (entry.share) broadcastDraft({ tool: "fill", color, size: 1, point: { x, y } });
       return;
@@ -409,23 +447,23 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     if (entry.tool === "pencil" || entry.tool === "brush" || entry.tool === "eraser") {
       const size = entry.tool === "pencil" ? 1 : entry.size;
       const c = entry.tool === "eraser" ? entry.bg : color;
-      stampLine(entry.baseCtx, x, y, x, y, c, size);
+      stampLine(baseCtx, x, y, x, y, c, size);
       if (entry.share) {
         entry.draft = startDraft(entry.tool, entry.tool === "eraser" ? "#ffffff" : color, size);
-        entry.draft.points = [{ x, y }];
+        entry.draft!.points = [{ x, y }];
       }
       return;
     }
     if (entry.tool === "line" || entry.tool === "rect" || entry.tool === "ellipse") {
       if (entry.share) {
         entry.draft = startDraft(entry.tool, color, entry.size);
-        entry.draft.start = { x, y };
-        entry.draft.end = { x, y };
+        entry.draft!.start = { x, y };
+        entry.draft!.end = { x, y };
       }
     }
   }
 
-  function onPointerMove(e: any): void {
+  function onPointerMove(e: PointerEvent): void {
     const { x, y } = px(e);
     view.setCoords(`${x}, ${y}`);
     if (entry.share && entry.shareMod) entry.shareMod.broadcastCursor(entry, x, y);
@@ -435,29 +473,29 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     if (entry.tool === "pencil" || entry.tool === "brush" || entry.tool === "eraser") {
       const size = entry.tool === "pencil" ? 1 : entry.size;
       const c = entry.tool === "eraser" ? entry.bg : color;
-      stampLine(entry.baseCtx, entry.lastX, entry.lastY, x, y, c, size);
-      if (entry.draft) entry.draft.points.push({ x, y });
+      stampLine(baseCtx, entry.lastX, entry.lastY, x, y, c, size);
+      if (entry.draft) entry.draft.points!.push({ x, y });
       entry.lastX = x;
       entry.lastY = y;
       return;
     }
     clearPreview();
     if (entry.tool === "line") {
-      stampLine(entry.previewCtx, entry.startX, entry.startY, x, y, color, entry.size);
+      stampLine(previewCtx, entry.startX, entry.startY, x, y, color, entry.size);
     } else if (entry.tool === "rect") {
-      strokeRect(entry.previewCtx, entry.startX, entry.startY, x, y, color, entry.size);
+      strokeRect(previewCtx, entry.startX, entry.startY, x, y, color, entry.size);
     } else if (entry.tool === "ellipse") {
-      strokeEllipse(entry.previewCtx, entry.startX, entry.startY, x, y, color, entry.size);
+      strokeEllipse(previewCtx, entry.startX, entry.startY, x, y, color, entry.size);
     }
     if (entry.draft) entry.draft.end = { x, y };
   }
 
-  function onPointerUp(e: any): void {
+  function onPointerUp(e: PointerEvent): void {
     if (!entry.drawing) return;
     entry.drawing = false;
     base.releasePointerCapture?.(e.pointerId);
     if (entry.tool === "line" || entry.tool === "rect" || entry.tool === "ellipse") {
-      entry.baseCtx.drawImage(preview, 0, 0);
+      baseCtx.drawImage(preview, 0, 0);
       clearPreview();
       scheduleSave();
     }
@@ -498,9 +536,9 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     setBg(t);
   }
 
-  function onKey(e: any): boolean {
+  function onKey(e: KeyboardEvent): boolean {
     if (isTextInput(e)) return false;
-    if (e.metaKey || e.ctrlKey) return historyKeydown(entry.history, e) ? true : false;
+    if (e.metaKey || e.ctrlKey) return historyKeydown(entry.history!, e) ? true : false;
     if (e.altKey) return false;
     const k = e.key.toLowerCase();
     if (TOOL_KEYS[k]) {
@@ -521,14 +559,14 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
 
   function prepCanvas(): void {
     flushSave();
-    const stash = g.document.createElement("canvas");
+    const stash = document.createElement("canvas");
     stash.width = base.width;
     stash.height = base.height;
-    stash.getContext("2d").drawImage(base, 0, 0);
+    stash.getContext("2d")!.drawImage(base, 0, 0);
     resizeCanvas(SHARE_W, SHARE_H);
-    entry.baseCtx.fillStyle = "#ffffff";
-    entry.baseCtx.fillRect(0, 0, base.width, base.height);
-    entry.baseCtx.drawImage(stash, 0, 0);
+    baseCtx.fillStyle = "#ffffff";
+    baseCtx.fillRect(0, 0, base.width, base.height);
+    baseCtx.drawImage(stash, 0, 0);
     clearPreview();
     setBg("#ffffff");
     cursors.width = base.width;
@@ -538,10 +576,10 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     cursors.hidden = false;
   }
 
-  function onShareStart(mod: any): void {
+  function onShareStart(mod: PaintShareModule): void {
     mod.startCursorLoop(entry, cursors);
   }
-  function onShareStop(mod: any): void {
+  function onShareStop(mod: PaintShareModule): void {
     mod.stopCursorLoop(entry, cursors);
     entry.shareMod = null;
     entry.readOnly = false;
@@ -560,7 +598,14 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
       scheduleSave();
     }
   }
-  function onShareStatus(s: any): void {
+  function onShareStatus(sv: unknown): void {
+    const s = sv as {
+      role?: "host" | "peer";
+      state?: string;
+      memberCount?: number;
+      hostName?: string;
+      hostDocName?: string;
+    };
     const { role, state, memberCount, hostName, hostDocName } = s;
     view.setShareStatus({ role, state, memberCount, hostName });
     entry.shareInfo?.update(s);
@@ -570,25 +615,25 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
   }
 
   // ── wire pointer + keyboard, seed defaults, build undo, load ─────────────
-  base.addEventListener("pointerdown", (e: any) => {
+  base.addEventListener("pointerdown", (e: PointerEvent) => {
     activateWindow(entry.win);
     onPointerDown(e);
   });
-  base.addEventListener("pointermove", (e: any) => onPointerMove(e));
-  base.addEventListener("pointerup", (e: any) => onPointerUp(e));
-  base.addEventListener("pointercancel", (e: any) => onPointerUp(e));
-  base.addEventListener("contextmenu", (e: any) => e.preventDefault());
+  base.addEventListener("pointermove", (e: PointerEvent) => onPointerMove(e));
+  base.addEventListener("pointerup", (e: PointerEvent) => onPointerUp(e));
+  base.addEventListener("pointercancel", (e: PointerEvent) => onPointerUp(e));
+  base.addEventListener("contextmenu", (e: MouseEvent) => e.preventDefault());
   wireResize();
   wireProximity();
   positionHandles();
-  entry.win.setKeyHandler((e: any) => onKey(e));
+  entry.win.setKeyHandler!((e: KeyboardEvent) => onKey(e));
 
   const ready = (async () => {
     if (!entry.isPeer) await loadInto();
     entry.history = createHistory({
-      snapshot: () => entry.baseCtx.getImageData(0, 0, base.width, base.height),
-      restore: (img: any) => {
-        entry.baseCtx.putImageData(img, 0, 0);
+      snapshot: () => baseCtx.getImageData(0, 0, base.width, base.height),
+      restore: (img: ImageData) => {
+        baseCtx.putImageData(img, 0, 0);
         clearPreview();
         scheduleSave();
       },

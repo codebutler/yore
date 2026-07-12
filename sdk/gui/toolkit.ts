@@ -847,7 +847,10 @@ export class Widget {
     const set = (on: boolean) => {
       for (const el of this.el.querySelectorAll<HTMLElement>("[data-tk-group-hover]")) {
         const w = (el as unknown as { __tk?: Widget }).__tk;
-        if (w) ((w._st.group = on), w.flush());
+        if (w) {
+          w._st.group = on;
+          w.flush();
+        }
       }
     };
     this.on("pointerenter", () => set(true));
@@ -2240,7 +2243,9 @@ export class Icon extends Widget {
     this.el.classList.add("px-icon", `px-${name}`);
   }
   name(n: string): this {
-    for (const c of [...this.el.classList]) {
+    // Array.from snapshots the live DOMTokenList — we remove classes while
+    // iterating (a bare for…of over classList would skip entries).
+    for (const c of Array.from(this.el.classList)) {
       if (c.startsWith("px-") && c !== "px-icon") this.el.classList.remove(c);
     }
     this.el.classList.add(`px-${n}`);

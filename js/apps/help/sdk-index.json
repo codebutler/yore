@@ -96,7 +96,7 @@
           "path": "js/app-styles.js",
           "title": "app-styles",
           "blurb": "Shared stylesheet bundle adopted into every isolated app's shadow root.",
-          "exports": ["appBaseSheets", "resolveAppSheets"]
+          "exports": ["LEGACY_BASE_LAYER", "appBaseSheets", "layeredBaseSheets", "resolveAppSheets"]
         },
         {
           "path": "js/audio.js",
@@ -177,7 +177,7 @@
           "path": "js/css-import.js",
           "title": "css-import",
           "blurb": "Cross-browser shim for `import sheet from './x.css' with { type: 'css' }`.",
-          "exports": ["importCss"]
+          "exports": ["importCss", "importCssLayered"]
         },
         {
           "path": "js/cursor.js",

@@ -5,6 +5,7 @@ import { execSync } from "node:child_process";
 import { buildGuestToolsIso, collectFiles } from "./build-guest-tools-iso-package.mjs";
 import { parseIso } from "../js/vfs/iso9660.js";
 import { sha256Hex } from "../js/packages/verify.js";
+import { getPackage } from "../js/packages/registry.js";
 
 let hasXorriso = true;
 try {
@@ -35,4 +36,14 @@ test.skipIf(!hasXorriso)("disc carries the installer + tools and parses back", a
   expect(pcctlNode).toBeDefined();
   const bytes = image.subarray(pcctlNode.lba * 2048, pcctlNode.lba * 2048 + pcctlNode.size);
   expect(new TextDecoder().decode(bytes)).toContain("CLIPGET");
+});
+
+test.skipIf(!hasXorriso)("registry guest-tools row is pinned to the built disc", async () => {
+  // The Machines app downloads + sha256-verifies these exact bytes, so editing
+  // the disc content (scripts/guest-tools/) MUST come with a version + sha256 +
+  // bytes bump in js/packages/registry.js (and an R2 republish). This locks it.
+  const image = buildGuestToolsIso();
+  const row = getPackage("guest-tools");
+  expect(row.bytes).toBe(image.length);
+  expect(row.sha256).toBe(await sha256Hex(image));
 });

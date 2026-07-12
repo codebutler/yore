@@ -19,6 +19,7 @@ export const manifest = {
       args: {},
       returns: { type: "record" },
       jsMethod: "currentTime",
+      raises: false, // read-only query — don't raise the window (issue #440)
     },
   },
 };

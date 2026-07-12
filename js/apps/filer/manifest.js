@@ -34,6 +34,9 @@ export const manifest = {
     showDesktop: {
       description: "Minimise every visible window so the desktop is uncovered.",
       args: {},
+      // The dispatcher's raise-after-verb (issue #440) would restore a window
+      // right after this verb minimized everything — opting out IS the verb.
+      raises: false,
     },
   },
 };

@@ -3,7 +3,14 @@ import { test, expect } from "bun:test";
 import { createAppDispatcher, DispatchError, isStandardVerb } from "./app-dispatch.js";
 
 // Build a minimal stub registry/wm. Each test customises as needed.
-function makeFixture({ apps = {}, instances = {}, running = [], windows = {} } = {}) {
+function makeFixture({
+  apps = {},
+  instances = {},
+  running = [],
+  windows = {},
+  wm: wmExtra = {},
+  dictionary = null,
+} = {}) {
   const calls = [];
   const trackedActivations = [];
   const registry = {
@@ -31,11 +38,26 @@ function makeFixture({ apps = {}, instances = {}, running = [], windows = {} } =
     activateWindow: (w) => {
       trackedActivations.push(w);
     },
+    ...wmExtra,
   };
   return {
-    dispatch: createAppDispatcher({ registry, wm }),
+    dispatch: createAppDispatcher({ registry, wm, dictionary }),
     calls,
     activations: trackedActivations,
+  };
+}
+
+// A minimal cb-window stub for the targeting/raise tests. `id` lands on
+// dataset.instanceKey (the stable id ensureWindowId prefers); `label` is the
+// title resolveNamedWindow matches second.
+function stubWin({ id, label = null, minimized = false, active = false } = {}) {
+  return {
+    dataset: id != null ? { instanceKey: id } : {},
+    getAttribute: (k) => ({ label, name: label })[k] ?? null,
+    classList: {
+      contains: (c) => (c === "minimized" ? minimized : c === "active" ? active : false),
+    },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
   };
 }
 
@@ -794,4 +816,182 @@ test("setWindowProp validates before resolving, throws UNKNOWN_WINDOW after", as
   } catch (e) {
     expect(e.code).toBe("UNKNOWN_WINDOW");
   }
+});
+
+// ── Window targeting + raise-after-verb (issue #440) ───────────────────
+
+test("a successful intent verb raises the app's frontmost window", async () => {
+  const w = stubWin({ id: "w1" });
+  const { dispatch, activations } = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    instances: { mail: { openCompose: async () => "draft-1" } },
+    windows: { mail: [w] },
+  });
+  await dispatch.tell("mail", "openCompose", { to: "alice" });
+  expect(activations).toEqual([w]);
+});
+
+test("the raise restores a MINIMIZED frontmost window instead of activating in place", async () => {
+  const w = stubWin({ id: "w1", minimized: true });
+  const restored = [];
+  const { dispatch, activations } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    instances: { text: { appendLine: async () => null } },
+    windows: { text: [w] },
+    wm: { restoreWindow: (win) => restored.push(win) },
+  });
+  await dispatch.tell("text", "appendLine", { text: "hi" });
+  expect(restored).toEqual([w]); // restore un-minimizes AND brings to front
+  expect(activations).toEqual([]);
+});
+
+test("a FAILED intent verb does not raise anything", async () => {
+  const w = stubWin({ id: "w1" });
+  const { dispatch, activations } = makeFixture({
+    apps: { mail: { label: "Mail", kind: "app" } },
+    instances: {
+      mail: {
+        openCompose: async () => {
+          throw new Error("boom");
+        },
+      },
+    },
+    windows: { mail: [w] },
+  });
+  await expect(dispatch.tell("mail", "openCompose", {})).rejects.toThrow("boom");
+  expect(activations).toEqual([]);
+});
+
+test("verbs declared raises:false skip the raise (read-only queries, showDesktop)", async () => {
+  const w = stubWin({ id: "w1" });
+  const { dispatch, activations } = makeFixture({
+    apps: {
+      calc: {
+        label: "Calc",
+        kind: "app",
+        verbs: { display: { description: "", raises: false } },
+      },
+    },
+    instances: { calc: { display: async () => "42" } },
+    windows: { calc: [w] },
+    dictionary: {
+      getVerbDecl: (apps, id, verb) => {
+        const raw = apps[id]?.verbs?.[verb];
+        return raw ? { ...raw, raises: raw.raises !== false } : null;
+      },
+      validateArgs: (_decl, args) => args ?? {},
+    },
+  });
+  expect(await dispatch.tell("calc", "display", null)).toBe("42");
+  expect(activations).toEqual([]);
+});
+
+test("the raise prefers the injected wm.frontmostWindow (focus order)", async () => {
+  const w1 = stubWin({ id: "a" });
+  const w2 = stubWin({ id: "b" });
+  const { dispatch, activations } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    instances: { text: { appendLine: async () => null } },
+    windows: { text: [w1, w2] },
+    wm: { frontmostWindow: (app) => (app === "text" ? w2 : null) },
+  });
+  await dispatch.tell("text", "appendLine", { text: "x" });
+  expect(activations).toEqual([w2]);
+});
+
+test("without wm.frontmostWindow the raise falls back to .active, then last window", async () => {
+  const w1 = stubWin({ id: "a" });
+  const w2 = stubWin({ id: "b", active: true });
+  const { dispatch, activations } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    instances: { text: { appendLine: async () => null } },
+    windows: { text: [w1, w2] },
+  });
+  await dispatch.tell("text", "appendLine", { text: "x" });
+  expect(activations).toEqual([w2]);
+});
+
+test("opts.window targets the named window BY ID and raises it before the verb runs", async () => {
+  const order = [];
+  const w1 = stubWin({ id: "a", label: "Draft 1" });
+  const w2 = stubWin({ id: "b", label: "Draft 3" });
+  const { dispatch } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    instances: {
+      text: {
+        appendLine: async () => {
+          order.push("verb");
+        },
+      },
+    },
+    windows: { text: [w1, w2] },
+    wm: {
+      activateWindow: (w) => order.push(["raise", w.dataset.instanceKey]),
+    },
+  });
+  await dispatch.tell("text", "appendLine", { text: "x" }, { window: "b" });
+  // Raised BEFORE the verb (that's what routes the app's frontmost targeting
+  // at the named window), and only once — no duplicate raise after success.
+  expect(order).toEqual([["raise", "b"], "verb"]);
+});
+
+test("opts.window also matches by window title", async () => {
+  const raised = [];
+  const w1 = stubWin({ id: "a", label: "Draft 1" });
+  const w2 = stubWin({ id: "b", label: "Draft 3", minimized: true });
+  const { dispatch } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    instances: { text: { appendLine: async () => null } },
+    windows: { text: [w1, w2] },
+    wm: { restoreWindow: (w) => raised.push(w) },
+  });
+  await dispatch.tell("text", "appendLine", { text: "x" }, { window: "Draft 3" });
+  expect(raised).toEqual([w2]); // minimized target → restored (not activated in place)
+});
+
+test("opts.window with no match throws UNKNOWN_WINDOW listing what IS open", async () => {
+  const w1 = stubWin({ id: "a", label: "Draft 1" });
+  const { dispatch } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    instances: { text: { appendLine: async () => null } },
+    windows: { text: [w1] },
+  });
+  try {
+    await dispatch.tell("text", "appendLine", { text: "x" }, { window: "Nope.txt" });
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.code).toBe("UNKNOWN_WINDOW");
+    expect(e.message).toContain("Draft 1");
+  }
+});
+
+test("opts.window on a Standard Suite verb throws BAD_ARGS", async () => {
+  const { dispatch } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    instances: { text: { show: async () => {} } },
+  });
+  await expect(dispatch.tell("text", "launch", null, { window: "a" })).rejects.toMatchObject({
+    code: "BAD_ARGS",
+  });
+});
+
+test("a non-string opts.window throws BAD_ARGS", async () => {
+  const { dispatch } = makeFixture({
+    apps: { text: { label: "Text", kind: "app" } },
+    instances: { text: { appendLine: async () => null } },
+  });
+  for (const bad of [42, {}, []]) {
+    await expect(
+      dispatch.tell("text", "appendLine", { text: "x" }, { window: bad }),
+    ).rejects.toMatchObject({ code: "BAD_ARGS" });
+  }
+});
+
+test("raise is a no-op when the app has no windows (headless verbs keep working)", async () => {
+  const { dispatch, activations } = makeFixture({
+    apps: { tasks: { label: "Tasks", kind: "app" } },
+    instances: { tasks: { add: async () => "task-1" } },
+  });
+  expect(await dispatch.tell("tasks", "add", { title: "x" })).toBe("task-1");
+  expect(activations).toEqual([]);
 });

@@ -9,16 +9,21 @@ on:
       # by the Claude GitHub App bot got zero ci.yml runs — issue #437; PRs
       # created via the MCP as a user DO trigger). Also gives pre-PR coverage
       # on session branches. When both events fire for the same commit the
-      # runs are duplicates — accepted cost; the per-ref concurrency group
-      # below still supersedes stale runs within each event type.
+      # duplicate self-cancels via the branch-keyed concurrency group below.
       - "claude/**"
 
 permissions:
   contents: read
 
-# New pushes to the same ref supersede in-flight runs.
+# New pushes to the same branch supersede in-flight runs. Keyed on the HEAD
+# BRANCH NAME — not github.ref, which is refs/heads/<branch> for push but
+# refs/pull/<N>/merge for pull_request, so the push-event and pull_request-event
+# runs of the same commit never shared a group and BOTH ran (double CI per PR
+# push). With the branch-name key they share one group and the duplicate
+# cancels itself; a bot-created PR with no pull_request events (issue #437)
+# still gets its push run, uncontested.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:

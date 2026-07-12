@@ -16,9 +16,11 @@ on:
 permissions:
   contents: read
 
-# New pushes to the same ref supersede in-flight runs.
+# New pushes to the same branch supersede in-flight runs. Keyed on the head
+# branch name so the push-event and pull_request-event runs of the same commit
+# share one group and the duplicate cancels itself (full note in ci.yml).
 concurrency:
-  group: e2e-${{ github.workflow }}-${{ github.ref }}
+  group: e2e-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:

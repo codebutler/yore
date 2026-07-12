@@ -10,8 +10,9 @@ Wrangler requires at least Node.js v22.0.0. You are using v20.20.2.
 ##[error]Process completed with exit code 1.
 ```
 
-Nothing in the repo changed — the `namespace-profile-default` runner's **ambient
-`node` is v20.20.2**, and a wrangler release bumped its floor to **Node ≥22**. Any
+Nothing in the repo changed — the Namespace runners' **ambient `node` is
+v20.20.2** (true of every profile), and a wrangler release bumped its floor to
+**Node ≥22**. Any
 workflow that shells out to `node` / `npx` / `bunx <node-tool>` inherits that v20
 and breaks the moment the tool needs something newer. It bit the Worker deploy
 *and* the Omnia disc upload (the latter only *after* a ~20 min ingest — an
@@ -38,14 +39,42 @@ Put `setup-node` right after `checkout`, before `setup-bun`. Pin the **major**
 jump to 24 and re-break, while still taking 22.x security patches. Bump the major
 deliberately when a tool requires it.
 
-## Every workflow runs on `namespace-profile-default`
+## Every workflow runs on a `namespace-profile-*` runner (t-shirt sized)
 
 pc has no GitHub-hosted runners — `runs-on: ubuntu-latest` does NOT resolve and
 the job **fails at startup** (~4s, no steps run, logs 404). Every pc workflow
-sets `runs-on: namespace-profile-default` (the Namespace runner profile; it's
-also where the v20.20.2 ambient node above comes from). A new workflow MUST use
-it too. (Cost of learning this the slow way: the first `sync-linux-engine.yml`
-dispatch died at startup on `ubuntu-latest`.)
+MUST target a Namespace profile (also where the v20.20.2 ambient node above
+comes from). (Cost of learning this the slow way: the first
+`sync-linux-engine.yml` dispatch died at startup on `ubuntu-latest`.)
+
+**Namespace concurrency is PER-PROFILE**, and the per-profile cap is not easily
+raised — so a single shared profile serializes everything through one small
+pool. That is exactly what stuck PRs in the queue for HOURS: CI, e2e, preview
+deploys, and 40-minute disc builds all contended for the one `default` pool, so
+a long build or a burst of previews starved trivial PR gates (13–30s of real
+work sat QUEUED 14+ min). The fix is **more pools, one per workload size** — a
+t-shirt menu of profiles so different work lands in different pools and the
+long-hold heavy jobs can never block the PR path:
+
+| Profile | Shape (vCPU/GB) | Used by |
+|---|---|---|
+| `namespace-profile-xxs` | 1 / 2  | ci.yml's `format:check` (oxfmt — single-threaded, trivial) |
+| `namespace-profile-xs` | 2 / 4  | ci.yml's `lint` + `check:help-index`; e2e `changes` gate |
+| `namespace-profile-sm` | 4 / 8  | ci.yml's `typecheck` + `test`; previews/deploys (pr-preview, deploy, deploy-preview-worker, preview-base-sync, sync-linux-engine) |
+| `namespace-profile-md` | 8 / 16 | e2e.yml's atlas + guest-services (Playwright / v86 emulator) |
+| `namespace-profile-lg` | 16 / 32 | disc builds (omnia, atlas-*, guest-tools) + busybox-rebuild (CPU-heavy compiles) |
+
+(`namespace-profile-xl` — 32 / 64 — exists as headroom for a future very heavy
+build; nothing routes to it yet.)
+
+ci.yml sizes each gate via a matrix `include` (`profile:` per task →
+`runs-on: namespace-profile-${{ matrix.profile }}`). Rules of thumb for a NEW
+workflow: pick the SMALLEST profile that fits (most jobs are `xs`/`sm`); put
+anything CPU-heavy or long-running (>~5 min) on `md`/`lg` so it stays off the
+PR-path pools; never route a heavy/long job to `xs`/`sm` (it would hold a
+PR-path slot for minutes). The profiles are defined on the Namespace side
+(Profiles page); the label must match a profile name exactly, or jobs queue
+forever waiting for a runner that never provisions.
 
 ## When you do NOT need it
 
@@ -84,7 +113,7 @@ No pin needed (no ambient-node step):
 
 ## apt-package availability — don't assume; the runner is Ubuntu 22.04 (jammy)
 
-The `namespace-profile-default` runner is **Ubuntu 22.04 (jammy)**. Before adding
+The Namespace runners are **Ubuntu 22.04 (jammy)** (every profile). Before adding
 a tool to an `apt-get install` line, confirm jammy actually ships it — a newer
 local Ubuntu having the package proves nothing. **`tippecanoe` is NOT in apt at
 all** (no official deb/PPA; Mapbox/Felt ship it source-only), so `apt-get install

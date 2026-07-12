@@ -100,15 +100,16 @@ if (!postText.includes("hello") || !postText.includes("p2p")) {
 }
 console.log("post appears in hashtag feed: ✓");
 
-// cb-empty should be hidden (there is at least one post)
-const emptyEl = hashtagView.locator("cb-empty");
-const emptyHidden = await emptyEl.evaluate((el) => el.hidden);
-if (!emptyHidden) {
-  console.error("FAIL — cb-empty not hidden when posts exist");
+// The empty-state placeholder should be hidden (there is at least one post).
+// The toolkit EmptyState is a plain div toggled via display:none, so locate
+// it by its text and use Playwright's visibility check.
+const emptyEl = hashtagView.getByText("No cached posts with that tag yet.");
+if (!(await emptyEl.isHidden())) {
+  console.error("FAIL — empty state not hidden when posts exist");
   await browser.close();
   process.exit(1);
 }
-console.log("cb-empty correctly hidden ✓");
+console.log("empty state correctly hidden ✓");
 
 // Take a screenshot of the hashtag view
 await win.evaluate((w) => {
@@ -137,19 +138,20 @@ if (!hashtagHidden) {
 }
 console.log("Back button returns to Firehose ✓");
 
-// Confirm cb-tabs value
+// Confirm the active tab reverted to Firehose. Toolkit tabs are role="tab"
+// divs; the active one carries aria-selected="true" + data-value.
 const tabValue = await win.evaluate((w) => {
   const root = w.$root || w.shadowRoot;
   if (!root) return null;
-  const tabs = root.querySelector("cb-tabs.chirp-tabs");
-  return tabs ? tabs.value : null;
+  const active = root.querySelector('[role="tab"][aria-selected="true"]');
+  return active ? active.getAttribute("data-value") : null;
 });
 if (tabValue !== "firehose") {
-  console.error("FAIL — cb-tabs value not 'firehose' after Back, got: " + tabValue);
+  console.error("FAIL — active tab not 'firehose' after Back, got: " + tabValue);
   await browser.close();
   process.exit(1);
 }
-console.log("cb-tabs restored to firehose ✓");
+console.log("active tab restored to firehose ✓");
 
 if (checkErrors() || (await checkBsod())) {
   await browser.close();

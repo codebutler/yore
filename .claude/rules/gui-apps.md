@@ -256,7 +256,7 @@ view.ts are the counter-examples being unwound.)
   menubar — retro), `LabeledToolButton` (its vertical icon-over-label counterpart
   — archiver's Open/Extract/View/Up strip + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,
   lazy-loaded), `Button.icon(name,label?)` (tinted icon+label action);
-  `success()`/`danger()`/`monoFont()` token helpers (no raw status rgb()/hex);
+  `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
   the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
   `textFieldDialog` (js/dialog.js). **Floating layer (`sdk/gui/surface.ts`):**
   `Surface` (fixed body-mounted host — z-bands per the cb-window scheme,

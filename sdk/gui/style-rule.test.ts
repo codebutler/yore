@@ -4,7 +4,15 @@
 // import cleanly headless per CLAUDE.md's bun-test rule.
 
 import { test, expect } from "bun:test";
-import { cssText, hashRule, keyframesText, LAYER_ORDER } from "./style-rule.ts";
+import {
+  cssText,
+  hashRule,
+  keyframesText,
+  keyframesRegisteredName,
+  splitKeyframesRules,
+  transitionValue,
+  LAYER_ORDER,
+} from "./style-rule.ts";
 
 test("cssText: plain properties serialize as flat declarations", () => {
   const css = cssText(".foo", { color: "red", "font-size": "13px" });
@@ -107,6 +115,57 @@ test("LAYER_ORDER: fixed priority scheme apps depend on", () => {
     "focusWithin",
     "focus",
   ]);
+});
+
+test("splitKeyframesRules: splits the webkit-prefixed and standard @keyframes rules", () => {
+  const css = keyframesText("spin", { "0%": { opacity: 0 }, "100%": { opacity: 1 } });
+  const [webkit, standard] = splitKeyframesRules(css);
+  expect(webkit).toBe("@-webkit-keyframes spin{0%{opacity:0;}100%{opacity:1;}}");
+  expect(standard).toBe("@keyframes spin{0%{opacity:0;}100%{opacity:1;}}");
+  expect(webkit + standard).toBe(css);
+});
+
+test("splitKeyframesRules: throws if no unprefixed @keyframes rule is present", () => {
+  expect(() => splitKeyframesRules("@-webkit-keyframes spin{0%{opacity:0;}}")).toThrow();
+});
+
+test("keyframesRegisteredName: stable for the same name + frames", () => {
+  const frames = { "0%": { opacity: 0 }, "100%": { opacity: 1 } };
+  const a = keyframesRegisteredName("fade", frames);
+  const b = keyframesRegisteredName("fade", frames);
+  expect(a).toBe(b);
+});
+
+test("keyframesRegisteredName: different frames under the same name produce a different registered name", () => {
+  const a = keyframesRegisteredName("fade", { "0%": { opacity: 0 }, "100%": { opacity: 1 } });
+  const b = keyframesRegisteredName("fade", { "0%": { opacity: 0 }, "100%": { opacity: 0.5 } });
+  expect(a).not.toBe(b);
+});
+
+test("keyframesRegisteredName: sanitizes unsafe characters out of the caller name", () => {
+  const name = keyframesRegisteredName("tk throbber/spin!", { "0%": { opacity: 0 } });
+  expect(name).toMatch(/^tk-tk-throbber-spin--[0-9a-z]+$/);
+});
+
+test("keyframesRegisteredName: is prefixed with tk- and ends in a base36 hash", () => {
+  const name = keyframesRegisteredName("spin", { "0%": { opacity: 0 } });
+  expect(name).toMatch(/^tk-spin-[0-9a-z]+$/);
+});
+
+test("transitionValue: single property emits one clause", () => {
+  expect(transitionValue("opacity", 200, "ease")).toBe("opacity 200ms ease");
+});
+
+test("transitionValue: comma-separated properties emit one clause each", () => {
+  expect(transitionValue("opacity, transform", 150, "ease-out")).toBe(
+    "opacity 150ms ease-out, transform 150ms ease-out",
+  );
+});
+
+test("transitionValue: trims whitespace around each property name", () => {
+  expect(transitionValue(" opacity ,  transform ", 100, "linear")).toBe(
+    "opacity 100ms linear, transform 100ms linear",
+  );
 });
 
 test("style-rule.ts imports cleanly headless (no DOM at module load)", () => {

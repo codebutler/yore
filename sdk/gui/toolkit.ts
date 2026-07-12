@@ -33,7 +33,14 @@ import {
 // toolkit bundle. CodeEditor loads js/code-editor.js via dynamic import() at
 // mount time (see #mount), so apps that never use an editor pay nothing.
 import type { createCodeEditor } from "../../js/code-editor.js";
-import { styleRule, type StyleMap as RuleStyleMap } from "./style-rule.ts";
+import {
+  styleRule,
+  styleKeyframes,
+  transitionValue,
+  type StyleMap as RuleStyleMap,
+  type StyleValue,
+  type Keyframes,
+} from "./style-rule.ts";
 import { snapWithElastic } from "./drag-math.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
@@ -61,6 +68,21 @@ function adoptMicroSheet(el: Element, css: string): void {
   }
   const target = root instanceof ShadowRoot ? root : document;
   target.adoptedStyleSheets = [...target.adoptedStyleSheets, sheet];
+}
+
+// ── animation — CSS-backed where CSS is the right tool (Widget.transition/
+// enter/exit/play), imperative (WAAPI/rAF) only for genuinely imperative
+// motion (animate/rafTween below). Central prefers-reduced-motion gate: this
+// module's half is the JS one — it short-circuits enter/exit/play/animate/
+// rafTween straight to their end state; the CSS half (any compiled
+// styleRule/keyframes class, incl. Widget.transition()'s own output and
+// Throbber's hover/loading spin) is neutralized by the one `[class*="tk-"]`
+// override style-rule.ts's `styleSheet()` inserts once, unlayered — see its
+// comment for why a single rule covers every compiled class app-wide.
+let reducedMotionQuery: MediaQueryList | null = null;
+function prefersReducedMotion(): boolean {
+  reducedMotionQuery ??= matchMedia("(prefers-reduced-motion: reduce)");
+  return reducedMotionQuery.matches;
 }
 
 // Host-provided tooltip wiring. The toolkit can't import the host's tooltip
@@ -268,6 +290,13 @@ export class Widget {
   private _target: StyleMap | null = null;
   private _statefulProps = new Set<string>();
   private _stateClass: string | null = null;
+  // Widget.transition()'s compiled class — deliberately its OWN styleRule()
+  // call rather than folded into `_base`/recomputeStateClass: it's a plain
+  // (non-pseudo-state) declaration with no @layer routing need, and keeping
+  // it a separate class means a later inline `el.style.transition = "none"`
+  // (mid-drag suppression) still wins — inline beats ANY class, layered or
+  // not — without this class needing to know about that at all.
+  private _transitionClass: string | null = null;
 
   constructor(tag: string) {
     this.el = document.createElement(tag);
@@ -769,9 +798,96 @@ export class Widget {
   lineHeight(n: number | string): this {
     return this.set("line-height", `${n}`);
   }
-  /** CSS transition shorthand (e.g. "opacity 120ms ease"). */
-  transition(v: string): this {
-    return this.set("transition", v);
+  /** Real CSS `transition` — compiled into its own `styleRule()` class (NOT
+   *  inline; see `_transitionClass`'s doc comment for why). `props` is a
+   *  comma-separated list of CSS property names (e.g. "opacity, transform");
+   *  every listed property gets the same `ms`/`ease` clause. Idempotent by
+   *  content — calling it again with the same args is a no-op class swap. */
+  transition(props: string, ms = 200, ease = "ease"): this {
+    const cls = styleRule({ transition: transitionValue(props, ms, ease) });
+    if (cls === this._transitionClass) return this;
+    if (this._transitionClass) this.el.classList.remove(this._transitionClass);
+    this.el.classList.add(cls);
+    this._transitionClass = cls;
+    return this;
+  }
+  /** Mount at `from` (applied INLINE — always wins over the transition
+   *  class), force a layout flush so the browser commits that state, then
+   *  next frame remove it so the just-installed `.transition()` runs the
+   *  element to its base/resting style — the `.fade-in`/`.visible` open
+   *  shape, generalized. `from`'s keys are plain CSS property names (kebab-
+   *  case), matching every other Widget style setter's convention. Under
+   *  prefers-reduced-motion this is a no-op: the element is simply never
+   *  moved off its resting style, so there's nothing to jump FROM. */
+  enter(from: Record<string, StyleValue>, ms = 200): this {
+    if (prefersReducedMotion()) return this;
+    this.transition(Object.keys(from).join(", "), ms);
+    for (const [prop, val] of Object.entries(from)) this.el.style.setProperty(prop, String(val));
+    void this.el.offsetHeight; // force reflow: commit `from` before clearing it next frame
+    requestAnimationFrame(() => {
+      for (const prop of Object.keys(from)) this.el.style.removeProperty(prop);
+    });
+    return this;
+  }
+  /** Transition from the current/base style to `to` (applied inline next
+   *  frame), resolving once every listed property's `transitionend` has
+   *  fired — or after `ms + 50`ms regardless, so a mid-flight interruption
+   *  (the element going `display: none`, being removed, …) can never leave
+   *  a caller's `await` hanging. Under prefers-reduced-motion, `to` is
+   *  applied immediately with no transition and the promise resolves at
+   *  once — the caller always sees the end state, motion or not. */
+  exit(to: Record<string, StyleValue>, ms = 200): Promise<void> {
+    if (prefersReducedMotion()) {
+      for (const [prop, val] of Object.entries(to)) this.el.style.setProperty(prop, String(val));
+      return Promise.resolve();
+    }
+    const props = Object.keys(to);
+    this.transition(props.join(", "), ms);
+    return new Promise((resolve) => {
+      let remaining = props.length;
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        this.el.removeEventListener("transitionend", onEnd);
+        clearTimeout(timer);
+        resolve();
+      };
+      const onEnd = (e: Event) => {
+        if (!props.includes((e as TransitionEvent).propertyName)) return;
+        if (--remaining <= 0) finish();
+      };
+      this.el.addEventListener("transitionend", onEnd);
+      const timer = setTimeout(finish, ms + 50);
+      requestAnimationFrame(() => {
+        for (const [prop, val] of Object.entries(to)) this.el.style.setProperty(prop, String(val));
+      });
+    });
+  }
+  /** Play a registered `keyframes()` animation once (default) or on `loop`.
+   *  Sets the `animation` shorthand inline and clears it on `animationend`
+   *  for a one-shot (so a later `.play()` call, or plain inline style, isn't
+   *  fighting a stale `animation-name`). Under prefers-reduced-motion, a
+   *  LOOPING play is a pure no-op (no persistent decorative motion); a
+   *  one-shot still plays — it's a brief, usually meaningful state cue
+   *  (a completion pulse), not ambient motion. */
+  play(k: Keyframes, o: { ms?: number; loop?: boolean; ease?: string } = {}): this {
+    const ms = o.ms ?? 800;
+    const ease = o.ease ?? "linear";
+    const loop = o.loop ?? false;
+    if (loop && prefersReducedMotion()) {
+      this.el.style.removeProperty("animation");
+      return this;
+    }
+    if (!loop) {
+      const onEnd = () => {
+        this.el.style.removeProperty("animation");
+        this.el.removeEventListener("animationend", onEnd);
+      };
+      this.el.addEventListener("animationend", onEnd);
+    }
+    this.el.style.setProperty("animation", `${k.name} ${ms}ms ${ease} ${loop ? "infinite" : "1"}`);
+    return this;
   }
   outline(v: string): this {
     return this.set("outline", v);
@@ -2434,21 +2550,50 @@ export class Icon extends Widget {
   }
 }
 
-// Throbber's spin keyframes + hover-driven animation — a toolkit-internal
-// micro-sheet (rootCss). Keyframes and the "peek-spin on hover while idle"
-// state can't be inline styles; the mechanism stays here so app code never
-// writes CSS (only Throbber itself calls .rootCss()).
-const THROBBER_CSS = `
-.tk-throbber { perspective: 80px; }
-.tk-throbber .px-icon { transform-style: preserve-3d; }
-.tk-throbber.is-loading .px-icon,
-.tk-throbber:hover .px-icon { animation: tk-throbber-spin 1.6s linear infinite; }
-.tk-throbber:hover:not(.is-loading) .px-icon { animation-duration: 0.9s; }
-.tk-throbber:hover { cursor: var(--cursor-pointer); }
-@keyframes tk-throbber-spin {
-  from { transform: rotateX(-12deg) rotateY(0deg); }
-  to { transform: rotateX(-12deg) rotateY(360deg); }
-}`;
+// Throbber's spin keyframes + hover-driven animation — the toolkit's first
+// `keyframes()` consumer. This is a CSS-STATE-driven loop (bound to a real
+// `:hover` pseudo-class and an `.is-loading` toggle class), not a JS-started
+// one-shot/loop, so it's expressed as a compiled `styleRule()` class that
+// references the registered animation name directly (the "class-based loop
+// equivalent" `.play()` isn't a fit for: `.play()` is for a JS call site
+// that decides WHEN to start/stop; here CSS itself decides, from hover/
+// loading state, exactly like every other pseudo-state refinement on
+// Widget). Reduced motion is covered by style-rule.ts's shared `[class*=
+// "tk-"]` override — no separate handling needed here.
+// Layer routing note (style-rule.ts's LAYER_MARKERS): any nested key
+// containing ":hover" is routed to the "hover" @layer, one priority above
+// "base" — so `&.is-loading .px-icon` (no ":hover" substring) lands in
+// "base" while `&:hover .px-icon` / `&:hover:not(.is-loading) .px-icon`
+// both land in "hover". That's exactly the priority the original hand-
+// written CSS needed: loading-while-hovered must show the SLOW spin, which
+// falls out here because `:hover:not(.is-loading)` simply never matches
+// while loading (mutual exclusion via `:not()`, not layer/specificity
+// tie-breaking) — the hover-layer rules are ordered internally exactly
+// like plain CSS source order, so the 0.9s override still applies AFTER
+// the 1.6s hover rule when hovering-but-not-loading.
+//
+// Computed LAZILY on first Throbber construction (not at module top level —
+// mirrors Progress.chunky's `ensureChunkySheet`), so importing toolkit.ts
+// doesn't unconditionally touch CSSStyleSheet for apps that never use a
+// Throbber; `styleRule`/`keyframes` are content-deduped internally, so a
+// second Throbber instance's call is a cheap map lookup, not a re-insert.
+let throbberClass: string | null = null;
+function ensureThrobberClass(): string {
+  if (throbberClass) return throbberClass;
+  const spin = keyframes("tk-throbber-spin", {
+    from: { transform: "rotateX(-12deg) rotateY(0deg)" },
+    to: { transform: "rotateX(-12deg) rotateY(360deg)" },
+  });
+  throbberClass = styleRule({
+    perspective: "80px",
+    "& .px-icon": { "transform-style": "preserve-3d" },
+    "&.is-loading .px-icon": { animation: `${spin.name} 1.6s linear infinite` },
+    "&:hover .px-icon": { animation: `${spin.name} 1.6s linear infinite` },
+    "&:hover:not(.is-loading) .px-icon": { "animation-duration": "0.9s" },
+    "&:hover": { cursor: "var(--cursor-pointer)" },
+  });
+  return throbberClass;
+}
 
 // A centered icon badge that does a 3D peek-spin on hover, and spins
 // continuously while `bindLoading` is active (Surf's URL-bar globe). Layout/
@@ -2457,7 +2602,7 @@ const THROBBER_CSS = `
 export class Throbber extends Box {
   constructor(icon: string) {
     super();
-    this.cls("tk-throbber").inlineFlex().justify("center").rootCss(THROBBER_CSS);
+    this.cls("tk-throbber").inlineFlex().justify("center").cls(ensureThrobberClass());
     this.child(new Icon(icon).w(18).h(18));
   }
   bindLoading(src: ReadSignal<boolean>): this {
@@ -4008,4 +4153,82 @@ export function bindWidget(render: () => Widget): Box {
   );
   box.own(() => current?.dispose());
   return box;
+}
+
+// ── animation: the public seams (Widget.transition/enter/exit/play live on
+// the class above; these three are the free-function half of the surface —
+// keyframe REGISTRATION and genuinely imperative motion). No raw CSS string
+// ever crosses into app code: `keyframes()` takes typed frame objects (the
+// same `StyleMap` shape styleRule() itself uses), and `animate`/`rafTween`
+// take plain data, never a DOM `Keyframe`/`KeyframeAnimationOptions` type —
+// deliberately, so a toolkit app (compiled DOM-free under
+// tsconfig.nodom.json's webworker-only lib) can call them without needing
+// lib.dom's Web Animations types to resolve. The DOM types only appear
+// inside this file's OWN implementation, which the no-DOM gate ignores
+// (scripts/check-app-nodom.mjs only fails on diagnostics under js/apps/).
+
+/** Register a typed `@keyframes` block once in the shared styleRule sheet —
+ *  content-deduped (see `keyframesRegisteredName` in style-rule.ts). Returns
+ *  a `Keyframes` handle whose `.name` is the ACTUAL registered animation
+ *  name (content-hashed, not the raw `name` argument) — pass the handle to
+ *  `Widget.play()`, or reference `.name` in a `styleRule()` `animation`
+ *  value for a CSS-state-driven loop (Throbber's hover/loading spin). */
+export function keyframes(name: string, frames: Record<string, RuleStyleMap>): Keyframes {
+  return styleKeyframes(name, frames);
+}
+export type { Keyframes } from "./style-rule.ts";
+
+/** A single Web-Animations keyframe, expressed as plain property → value
+ *  data (no DOM `Keyframe` type — see the section comment above). */
+export type AnimFrame = Record<string, string | number>;
+export interface AnimateOpts {
+  duration: number;
+  easing?: string;
+  iterations?: number;
+  fill?: "none" | "forwards" | "backwards" | "both" | "auto";
+}
+/** Awaitable WAAPI wrapper — genuinely imperative motion the CSS-backed
+ *  surface above can't express (an ad hoc multi-keyframe sequence driven by
+ *  runtime data, not a named, reusable `@keyframes` block). Under
+ *  prefers-reduced-motion, jumps straight to the LAST frame's styles and
+ *  resolves immediately — no animation runs at all. */
+export function animate(w: Widget, frames: AnimFrame[], o: AnimateOpts): Promise<void> {
+  if (prefersReducedMotion()) {
+    const last = frames[frames.length - 1];
+    if (last)
+      for (const [prop, val] of Object.entries(last)) w.el.style.setProperty(prop, `${val}`);
+    return Promise.resolve();
+  }
+  const anim = w.el.animate(frames as Keyframe[], {
+    duration: o.duration,
+    easing: o.easing,
+    iterations: o.iterations,
+    fill: o.fill,
+  });
+  return anim.finished.then(
+    () => undefined,
+    () => undefined, // a cancelled animation rejects .finished — the contract is "resolves", not "resolves unless cancelled"
+  );
+}
+
+/** A raw rAF-driven tween: calls `onFrame(t)` once per frame with `t` going
+ *  0 → 1 over `ms` milliseconds, resolving after the final frame. For
+ *  driving something no CSS/WAAPI primitive fits (a canvas-drawn easing, a
+ *  scroll-position tween coupled to app state). Under prefers-reduced-motion,
+ *  fires `onFrame(1)` once (the settled end state) and resolves immediately. */
+export function rafTween(o: { ms: number; onFrame: (t: number) => void }): Promise<void> {
+  if (prefersReducedMotion()) {
+    o.onFrame(1);
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / o.ms);
+      o.onFrame(t);
+      if (t < 1) requestAnimationFrame(step);
+      else resolve();
+    };
+    requestAnimationFrame(step);
+  });
 }

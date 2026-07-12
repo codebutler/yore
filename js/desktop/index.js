@@ -284,7 +284,6 @@ function renderDesktopIcon(spec) {
       className: "cb-desktop-glyph",
       isAlias: spec.isAlias,
       isShared: spec.isShared,
-      fallbackClass: "cb-desktop-mini-window",
     }),
   );
 

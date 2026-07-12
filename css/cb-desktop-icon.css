@@ -101,29 +101,6 @@ body:has(cb-window.active) cb-desktop-icon.is-selected {
   outline-color: rgb(var(--c-accent) / 1);
 }
 
-/* Fallback glyph: tiny window shape (same vibe as the old dock-icon
-   mini-window). Desktop-specific because the title-stripe gives it
-   more character than the bare .cb-glyph-fallback box. */
-.cb-desktop-mini-window {
-  width: 26px;
-  height: 20px;
-  border: 1px solid rgb(var(--c-accent) / 0.55);
-  background: var(--bg-window);
-  position: relative;
-}
-.cb-desktop-mini-window::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  height: 4px;
-  border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
-  background: repeating-linear-gradient(
-    0deg,
-    transparent 0px, transparent 1px,
-    rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px
-  );
-}
-
 .cb-desktop-name {
   max-width: 88px;
   text-align: center;

@@ -65,6 +65,10 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [Teaching VMs to shut down politely (and other #427 follow-ups)](./2026-07-12-teaching-vms-to-shut-down-politely.md) —
+  the guest/host integration sweep: a qemu-guest-agent client over v86's
+  long-dormant COM2, the tap-pool waiting queue, a Guest Tools CD, and the
+  upstream lwIP bug we could only file on paper.
 - [The last dom-host (and the bug we ported on purpose)](./2026-07-10-last-dom-host.md) —
   finishing the sdk/gui migration by driving `dom-host.js` to zero, the Filer
   bug a byte-diff faithfully preserved, and what happens when a background agent

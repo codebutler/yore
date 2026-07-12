@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   sync:
-    runs-on: namespace-profile-default
+    runs-on: namespace-profile-sm
     steps:
       - name: Checkout pc
         uses: actions/checkout@v4.2.2

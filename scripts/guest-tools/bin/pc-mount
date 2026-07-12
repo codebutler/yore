@@ -1,0 +1,13 @@
+#!/bin/sh
+# pc-mount — mount the pc desktop's filesystem in the guest over 9P/TCP
+# (the gateway's :564 export, pc#427). Usage: pc-mount [mountpoint]
+#
+# Needs kernel 9p support (CONFIG_NET_9P_FD / trans=tcp). The export is pc's
+# real VFS: /Home is writable, system mounts are read-only.
+
+GW="${PC_GATEWAY:-$(ip route 2>/dev/null | awk '/^default/ {print $3; exit}')}"
+GW="${GW:-10.0.2.1}"
+MNT="${1:-/mnt/pc}"
+
+mkdir -p "$MNT" || exit 1
+exec mount -t 9p -o "trans=tcp,port=564,version=9p2000.L" "$GW" "$MNT"

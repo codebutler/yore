@@ -54,17 +54,25 @@ import { validateConfig, parseCidr, maskToPrefix, parseDnsRecords } from "../../
 interface VnetPort {
   id: string;
   mac: string;
+  attached?: boolean;
+  waiting?: boolean;
 }
 interface VnetLease {
   ip: string;
   mac: string;
   hostname?: string | null;
 }
+interface VnetService {
+  port: number;
+  label: string;
+  listening: boolean;
+}
 interface VnetStatus {
   enabled: boolean;
   gateway: string;
   ports: VnetPort[];
   leases: VnetLease[];
+  services: VnetService[];
 }
 interface DnsRecord {
   name: string;
@@ -387,7 +395,57 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .padY(1)
             .padX(3)
             .child(new Icon("server").w(14).h(14).opacity(0.7))
-            .child(new Span().text(`${p.id}  ${p.mac}`)),
+            .child(new Span().text(`${p.id}  ${p.mac}`))
+            // Slot state (#434): a port past the 8-slot tap pool waits and
+            // auto-attaches when a slot frees — surface that instead of the
+            // old silent no-network.
+            .child(
+              new Span()
+                .size(11)
+                .italic()
+                .opacity(0.65)
+                .text(p.waiting ? "— waiting for a network slot" : ""),
+            ),
+  )
+    .flexCol()
+    .gap(2)
+    .minH(16);
+
+  // Host services on the LAN (#434): what a guest can reach at the gateway
+  // (the 9P VFS export on :564, the /Ctl desktop-control bridge on :1024).
+  const SERVICES_EMPTY: VnetService = { port: -1, label: "", listening: false };
+  const servicesList = each(
+    computed(() => {
+      const s = vstatus.get();
+      return s.services?.length ? s.services : [SERVICES_EMPTY];
+    }),
+    (svc) =>
+      svc === SERVICES_EMPTY
+        ? new Span()
+            .size(12)
+            .opacity(0.55)
+            .italic()
+            .bindText(
+              computed(() =>
+                vstatus.get().enabled ? "No host services registered." : "Network offline.",
+              ),
+            )
+        : new Box()
+            .flexRow()
+            .gap(5)
+            .size(12)
+            .padY(1)
+            .padX(3)
+            .child(new Icon("cloud-server").w(14).h(14).opacity(0.7))
+            .child(new Span().text(`${svc.label}`))
+            .child(new Span().opacity(0.65).text(`gateway :${svc.port}`))
+            .child(
+              new Span()
+                .size(11)
+                .italic()
+                .color(svc.listening ? accent(0.9) : fg(0.5))
+                .text(svc.listening ? "listening" : "not listening"),
+            ),
   )
     .flexCol()
     .gap(2)
@@ -480,6 +538,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       ),
     )
     .child(groupBox("DNS records").child(dnsRecordsArea))
+    .child(groupBox("Host services").child(servicesList))
     .child(
       groupBox("Status")
         .child(portsList)
@@ -542,7 +601,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     if (!s.enabled) return "Virtual network disabled";
     const portCount = s.ports.length;
     const leaseCount = s.leases.length;
-    return `Gateway ${s.gateway} — ${portCount} port${portCount !== 1 ? "s" : ""}, ${leaseCount} lease${leaseCount !== 1 ? "s" : ""}`;
+    const waitingCount = s.ports.filter((p) => p.waiting).length;
+    const waitingNote = waitingCount ? `, ${waitingCount} waiting for a slot` : "";
+    return `Gateway ${s.gateway} — ${portCount} port${portCount !== 1 ? "s" : ""}, ${leaseCount} lease${leaseCount !== 1 ? "s" : ""}${waitingNote}`;
   });
 
   const root = new Window(cx.chrome)

@@ -15,6 +15,13 @@ on:
 
 permissions:
   contents: read
+  # dorny/paths-filter (the `changes` gate job) diffs locally from git normally,
+  # but FALLS BACK to the GitHub API (`pulls.listFiles`) when it can't — notably
+  # after a force-push, where the event's before-SHA is no longer on the branch.
+  # That API call needs `pull-requests: read`; without it the gate fails with a
+  # deterministic "Resource not accessible by integration" 403 on every
+  # force-pushed PR (contents:read alone can't read the PR file list).
+  pull-requests: read
 
 # New pushes to the same branch supersede in-flight runs. Keyed on the head
 # branch name so the push-event and pull_request-event runs of the same commit

@@ -213,3 +213,27 @@ test("ensureLinuxImage (offline, iso installed) boots without hitting fetch", as
   expect(typeof result.squashfs.byteLength).toBe("number");
   expect(result.nixCacheBaseUrl).toBe("https://h/nc");
 });
+
+// checkImageAbi — the shared exact-match guard (#401): the boot path and the
+// registry row's install-time preflight both go through it.
+test("checkImageAbi: exact match passes, mismatches throw in the naming direction", async () => {
+  const { checkImageAbi } = await import("./linux-channel.js");
+  expect(() => checkImageAbi(ENGINE_ABI)).not.toThrow();
+  expect(() => checkImageAbi(ENGINE_ABI + 1)).toThrow(EngineTooOldError);
+  expect(() => checkImageAbi(ENGINE_ABI - 1)).toThrow(ImageTooOldError);
+});
+
+test("the linux registry row's preflight runs the ABI guard on entry.minEngine (#401)", async () => {
+  const { getPackage } = await import("./registry.js");
+  const row = getPackage("linux");
+  // No minEngine (offline resolve) → best-effort skip.
+  await expect(row.preflight({ ...row })).resolves.toBeUndefined();
+  // Matching ABI → passes; mismatch → the guard's error surfaces pre-download.
+  await expect(row.preflight({ ...row, minEngine: ENGINE_ABI })).resolves.toBeUndefined();
+  await expect(row.preflight({ ...row, minEngine: ENGINE_ABI + 1 })).rejects.toBeInstanceOf(
+    EngineTooOldError,
+  );
+  await expect(row.preflight({ ...row, minEngine: ENGINE_ABI - 1 })).rejects.toBeInstanceOf(
+    ImageTooOldError,
+  );
+});

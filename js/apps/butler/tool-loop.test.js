@@ -161,3 +161,28 @@ describe("runNativeToolTurn", () => {
     expect(toolMsg).toMatchObject({ tool_call_id: "c1", content: "Opened calc." });
   });
 });
+
+// issue #440 — the loop must pass a window-targeted tell_app through intact:
+// the `window` selector is an ordinary argument, and repeating the same verb
+// against DIFFERENT windows is a distinct plan (not a stuck loop).
+describe("windowed tell_app (issue #440)", () => {
+  test("the window selector rides the call arguments through to execution", async () => {
+    const plan = [
+      {
+        name: "tell_app",
+        arguments: { app: "text", verb: "appendLine", args: { text: "hi" }, window: "Draft 3" },
+      },
+      {
+        name: "tell_app",
+        arguments: { app: "text", verb: "appendLine", args: { text: "hi" }, window: "Draft 1" },
+      },
+    ];
+    const engine = mockEngine([dec(plan), dec([]), { content: "Appended to both drafts." }]);
+    const { calls, execToolCall } = recorder(() => "OK: text.appendLine succeeded.");
+    const out = await runGrammarToolTurn("p", [], { engine, execToolCall, specs: SPECS }, signal());
+    // Both calls execute (same verb, different window ≠ a duplicate) with the
+    // selector intact — nothing in the loop strips or rewrites arguments.
+    expect(calls.map((c) => c.arguments.window)).toEqual(["Draft 3", "Draft 1"]);
+    expect(out.text).toBe("Appended to both drafts.");
+  });
+});

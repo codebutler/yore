@@ -42,16 +42,21 @@ export const TOOLS = {
 
   list_open: tool({
     description:
-      "List what is CURRENTLY OPEN on the desktop — each running app with its open windows (and document titles). Call this to see the current state before opening or editing something, so you don't open a second window or duplicate work. Returns [] when nothing is open.",
+      "List what is CURRENTLY OPEN on the desktop — each running app with its open windows: {id, title, minimized}. Call this to see the current state before opening or editing something, so you don't open a second window or duplicate work. Pass a window's id or title as tell_app's `window` argument to drive that exact window. Returns [] when nothing is open.",
     inputSchema: z.object({}),
     execute: async () => {
       const { listRunningProcesses, appWindows } = await import("../../app-registry.js");
+      const { ensureWindowId } = await import("../../wren/app-dispatch.js");
       const open = listRunningProcesses()
         .filter((p) => p.id !== "butler" && p.windowCount > 0)
         .map((p) => {
           const windows = appWindows(p.id)
             .filter((w) => w.isConnected && !w.dataset.closed)
-            .map((w) => w.getAttribute("name") || p.label);
+            .map((w) => ({
+              id: ensureWindowId(w),
+              title: w.getAttribute("label") || w.getAttribute("name") || p.label,
+              minimized: w.classList.contains("minimized"),
+            }));
           return { app: p.id, label: p.label, windows };
         });
       return JSON.stringify(open);
@@ -134,7 +139,7 @@ export const TOOLS = {
 
   tell_app: tool({
     description:
-      "Invoke a verb on an app (e.g. tell_app('mail', 'compose', {to: 'alice'}) or tell_app('filer', 'showDesktop')). Use list_app_dictionary first to find available verbs and their arg shapes. Standard Suite verbs (launch / activate / quit / show / hide / windows / windowCount / isVisible / isRunning) work on every app. App-specific verbs need to appear in the dictionary.",
+      "Invoke a verb on an app (e.g. tell_app('mail', 'compose', {to: 'alice'}) or tell_app('filer', 'showDesktop')). Use list_app_dictionary first to find available verbs and their arg shapes. Standard Suite verbs (launch / activate / quit / show / hide / windows / windowCount / isVisible / isRunning) work on every app. App-specific verbs need to appear in the dictionary. By default a verb acts on the app's frontmost window (un-minimizing and raising it so the user sees the result); pass `window` to act on a specific window when several are open.",
     inputSchema: z.object({
       app: z
         .string()
@@ -144,16 +149,24 @@ export const TOOLS = {
         .record(z.string(), z.any())
         .optional()
         .describe("Verb arguments as a JSON object. Omit for no-arg verbs."),
+      window: z
+        .string()
+        .optional()
+        .describe(
+          "Target a specific window: its id or title as returned by list_open. Omit to act on the app's frontmost window.",
+        ),
     }),
-    execute: async ({ app, verb, args }) => {
+    execute: async ({ app, verb, args, window: windowSel }) => {
       const registry = await import("../../app-registry.js");
       const { activateWindow } = await import("../../windows.js");
+      const { restoreWindow } = await import("../../window-actions.js");
+      const { frontmostWindow } = await import("../../window-manager/index.js");
       const { createAppDispatcher } = await import("../../wren/app-dispatch.js");
       const dictionary = await import("../../scripting/dictionary.js");
       const { safeJsonable } = await import("../../scripting/safe-jsonable.js");
       const dispatch = createAppDispatcher({
         registry,
-        wm: { activateWindow },
+        wm: { activateWindow, restoreWindow, frontmostWindow },
         serialize: safeJsonable,
         dictionary: {
           getVerbDecl: dictionary.getVerbDecl,
@@ -161,7 +174,12 @@ export const TOOLS = {
         },
       });
       try {
-        const result = await dispatch.tell(app, verb, args || null);
+        const result = await dispatch.tell(
+          app,
+          verb,
+          args || null,
+          windowSel ? { window: windowSel } : null,
+        );
         if (result == null) return `OK: ${app}.${verb} succeeded.`;
         return JSON.stringify(result);
       } catch (e) {

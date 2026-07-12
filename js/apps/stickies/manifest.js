@@ -34,11 +34,13 @@ export const manifest = {
       description: "Return the number of stickies.",
       args: {},
       returns: { type: "int" },
+      raises: false, // read-only query — don't raise the window (issue #440)
     },
     notes: {
       description: "Return every sticky as a record: {path, name, text, color, pinned}.",
       args: {},
       returns: { type: "list", of: "record" },
+      raises: false, // read-only query — don't raise the window (issue #440)
     },
   },
 };

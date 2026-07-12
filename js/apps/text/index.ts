@@ -20,6 +20,7 @@ import {
 } from "../../vfs/index.js";
 import { followById } from "../../follow-by-id.js";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
+import { frontmostWindow } from "../../window-manager/index.js";
 import { on as busOn } from "../../bus.js";
 import { getAllInstanceWindows } from "../../app-mount.js";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
@@ -643,9 +644,18 @@ export function create() {
   }
 
   // ── Scripting verbs (manifest `verbs:`) — act on the frontmost window ─────
+  // Focus order first (frontmostWindow INCLUDES minimized windows — the
+  // dispatcher restores + raises the target after a successful verb, issue
+  // #440), then the .active window, then the most recently opened. A
+  // minimized-only Text is still running — APP_NOT_RUNNING only when there is
+  // truly no live window.
   function frontEntry(): TextEntry {
-    const wins = liveTexts().filter(isWinVisible);
-    const win = wins.find((w) => w.classList.contains("active")) || wins[wins.length - 1];
+    const wins = liveTexts().filter((w) => !w.dataset.closed);
+    const front = frontmostWindow("text");
+    const win =
+      (front && wins.includes(front) ? front : null) ||
+      wins.find((w) => w.classList.contains("active")) ||
+      wins[wins.length - 1];
     if (!win) {
       const err = new Error("no Text window is open") as Error & { code?: string };
       err.code = "APP_NOT_RUNNING";

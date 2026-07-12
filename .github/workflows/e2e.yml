@@ -1,0 +1,116 @@
+name: E2E
+
+# System-level Playwright e2e (issues #400 + #437): everything runs against
+# committed same-origin fixtures or a cached, sha256-pinned artifact — no live
+# Worker/R2 dependency, so green here never depends on production hosting.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      # Same fallback as ci.yml: app-bot-created PRs get no `pull_request`
+      # events (issue #437), so session branches run on push too.
+      - "claude/**"
+
+permissions:
+  contents: read
+
+# New pushes to the same ref supersede in-flight runs.
+concurrency:
+  group: e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Disc install flow + Atlas streaming-edition rendering (issue #400), against
+  # the committed fixtures (test-fixtures/sample-disc.iso, atlas-1992-ct.iso).
+  atlas:
+    runs-on: namespace-profile-default
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4.2.2
+      # Pin Node 22: the e2e scripts run under ambient `node`.
+      # See .claude/rules/ci-workflows.md.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+      - run: bun install --frozen-lockfile
+      - name: Install Playwright Chromium
+        run: bunx playwright install --with-deps chromium
+      - name: Start dev server
+        run: |
+          python3 dev-server.py 8099 &
+          for i in $(seq 1 30); do
+            curl -sf -o /dev/null http://localhost:8099/ && break
+            sleep 1
+          done
+      - name: Disc install e2e
+        run: node scripts/e2e/disc-install.mjs http://localhost:8099
+      - name: Atlas streaming-edition e2e
+        run: node scripts/e2e/atlas-editions-shot.mjs http://localhost:8099 shots
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-e2e-shots
+          path: shots/
+          if-no-files-found: ignore
+
+  # Machines guest ↔ host integration over the virtual LAN (issue #437): boots
+  # the real Buildroot profile in v86 and exercises vnet TCP + /Ctl + a 9P
+  # mount from INSIDE the guest — the only system-level coverage of that path
+  # (the tap-pool lwIP regression is unit-guarded; this catches integration
+  # breakage).
+  guest-services:
+    runs-on: namespace-profile-default
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+      - run: bun install --frozen-lockfile
+      - name: Install Playwright Chromium
+        run: bunx playwright install --with-deps chromium
+      # The 10 MB guest kernel image is content-stable (versioned filename) and
+      # gitignored. Cache it across runs; a cold cache fetches from upstream
+      # with the sha256 pinned so a changed/tampered upstream fails loudly
+      # instead of silently booting a different guest. (Served same-origin by
+      # dev-server.py — the script falls back to i.copy.sh only when the cache
+      # file is absent, which never happens after this step.)
+      - name: Cache Buildroot guest image
+        id: guest-image
+        uses: actions/cache@v4
+        with:
+          path: scripts/e2e/.cache/buildroot-bzimage68.bin
+          key: buildroot-bzimage68-507a759c
+      - name: Fetch Buildroot guest image
+        if: steps.guest-image.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p scripts/e2e/.cache
+          curl -fsSL --retry 3 -o scripts/e2e/.cache/buildroot-bzimage68.bin \
+            https://i.copy.sh/buildroot-bzimage68.bin
+          echo "507a759c70ab7a490a233be454d0b5b88bc667956a410b531cb4edc091e2eb1c  scripts/e2e/.cache/buildroot-bzimage68.bin" \
+            | sha256sum -c -
+      - name: Start dev server
+        run: |
+          python3 dev-server.py 8931 &
+          for i in $(seq 1 30); do
+            curl -sf -o /dev/null http://localhost:8931/ && break
+            sleep 1
+          done
+      - name: Guest-services e2e
+        run: SHOT_DIR=shots node scripts/e2e/machines-guest-services.mjs 8931
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guest-services-shots
+          path: shots/
+          if-no-files-found: ignore

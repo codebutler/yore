@@ -355,6 +355,30 @@ worked examples; every rule below cost a byte-diff to learn.
 - **Compare interaction states, not just rest**: if the app focuses a field
   on open (sharing's select-all hostname), shoot focused AND blurred on both
   revs; shoot each tab; shoot :focus-within composites (the IP octet group).
+- **`ToolButton().icon()` is the BORDERLESS face — a bordered classic button
+  needs an `Icon` child instead.** The `icon` attribute maps to
+  `.cb-toolbar-btn--icon` in base.css (`border-color: transparent; background:
+  transparent`, 24×22 fixed). A classic bordered icon button (Amp's `.amp-btn`
+  transport row) ports as `new ToolButton().child(new Icon(name))`, which
+  keeps the standard bordered `cb-toolbar-btn` face. Ditto sizes: a classic
+  `.cb-mini-btn` row (11px / 2px 6px / min-width 0) ported at the full
+  ToolButton face (14px / 3px 10px / minW 28) overflowed Amp's fixed-width
+  lead window and clipped the last button — mirror the classic metrics.
+- **Port the classic sheet's `:host` blocks too — they're load-bearing, not
+  boilerplate.** A classic shadow-adopted style.css may carry `:host`-scoped
+  restatements of chrome CSS that can't reach into shadow roots (Amp's
+  `:host ::-webkit-scrollbar { width/height: 10px }` compact-scrollbar block,
+  restating a cb-window.css light-DOM rule). Dropping them during the
+  translation into a driver's BODY_CSS silently regresses to browser defaults
+  (16px scrollbars). Related harness trap: the headless shell COMPUTES
+  `::-webkit-scrollbar` styles but never PAINTS them — verifying scrollbar
+  size needs the full build headed under `xvfb-run`, measuring
+  `offsetWidth - clientWidth` (see CLAUDE.md's Playwright notes).
+- **Fixed-height windows: make a flexible region absorb the slack.** Ported
+  rows rarely match classic row heights to the pixel; in a fixed-height
+  manifest window the difference pools as dead space under the last row.
+  Give the dominant panel `.grow()` (Amp's display grid + marquee) so the
+  body padding stays symmetric instead of shrinking the window per re-tweak.
 - **Behavior parity beats probe expectations.** When a functional probe
   "fails" (Escape didn't add `.minimized`), run the SAME probe against the
   classic rev before changing the port — often the classic behaves

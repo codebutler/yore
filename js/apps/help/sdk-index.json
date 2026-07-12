@@ -2019,6 +2019,7 @@
           "title": "app-dispatch",
           "blurb": "Wren↔registry bridge for the `App` namespace — pure JS, easier to test in isolation than wedged into stdlib.js.",
           "exports": [
+            "ensureWindowId",
             "validateWindowSet",
             "STANDARD_VERBS",
             "isStandardVerb",
@@ -2418,6 +2419,7 @@
           "exports": [
             "EngineTooOldError",
             "ImageTooOldError",
+            "checkImageAbi",
             "resolveLinuxChannel",
             "ensureLinuxImage"
           ]

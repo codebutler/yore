@@ -13,7 +13,11 @@
 //
 //   registry  — { APPS, openApp, quitApp, killApp, loadAppModule,
 //                 appWindows, listRunningProcesses, isAppActive }
-//   wm        — { activateWindow }           (window-manager bringToFront)
+//   wm        — { activateWindow,            (window-manager bringToFront)
+//                 restoreWindow?,            (window-actions un-minimize+raise;
+//                                             lazy-imported when not injected)
+//                 frontmostWindow? }         (focus-order lookup; falls back to
+//                                             an appWindows heuristic)
 //   serialize(value) → JSON-able             (drops DOM nodes etc.; falls
 //                                             back to null on cycles)
 //   dictionary — optional { getVerbDecl(apps, appId, verb), validateArgs }
@@ -66,7 +70,7 @@ function assertWindowed(entry, id, verb) {
 // inode); uncached ones (Filer's per-folder, Pager IM windows) get a
 // fresh `w_<random>` stamped lazily on first snapshot. Stable until the
 // element is removed from the DOM.
-function ensureWindowId(winEl) {
+export function ensureWindowId(winEl) {
   if (winEl?.dataset?.instanceKey) return winEl.dataset.instanceKey;
   if (winEl?.dataset?.scriptId) return winEl.dataset.scriptId;
   if (winEl?.dataset) {
@@ -169,6 +173,55 @@ export function createAppDispatcher({
     if (!scriptingModules.has(id)) scriptingModules.set(id, Promise.resolve(thunk()));
     return scriptingModules.get(id);
   }
+  // ── Window targeting (issue #440) ──────────────────────────────────
+  // Un-minimize + raise a window so a verb's effect is visible. restoreWindow
+  // already brings to front, so the two branches never double-raise.
+  async function raiseWindow(winEl) {
+    if (!winEl) return;
+    // dataset.closed covers a hidden window still mid-fade (hideWindowGroup
+    // adds .minimized only after the fade-out completes).
+    if (winEl.classList?.contains("minimized") || winEl.dataset?.closed) {
+      const restore = wm.restoreWindow || (await import("../window-actions.js")).restoreWindow;
+      restore(winEl);
+    } else {
+      wm.activateWindow(winEl);
+    }
+  }
+
+  // The window a windowless tell should show its effect on: focus order
+  // when the WM lookup is injected (matches toolkit apps' active()), else
+  // the .active window, else the most recently opened.
+  function frontWindowOf(id) {
+    if (wm.frontmostWindow) {
+      const w = wm.frontmostWindow(id);
+      if (w && !w.dataset?.closed) return w;
+    }
+    const wins = registry.appWindows(id);
+    return wins.find((w) => w.classList?.contains("active")) || wins[wins.length - 1] || null;
+  }
+
+  // Resolve an explicit `opts.window` selector — a stable window id
+  // (instanceKey / scriptId, as vended by App.windows / Butler's list_open)
+  // or a window title. Throws UNKNOWN_WINDOW listing what IS open so a
+  // caller (or LLM) can self-correct.
+  function resolveNamedWindow(id, selector) {
+    const wins = registry.appWindows(id);
+    for (const w of wins) {
+      if (ensureWindowId(w) === selector) return w;
+    }
+    for (const w of wins) {
+      const title = w.getAttribute?.("label") || w.getAttribute?.("name") || "";
+      if (title === selector) return w;
+    }
+    const open = wins
+      .map((w) => w.getAttribute?.("label") || w.getAttribute?.("name") || ensureWindowId(w))
+      .filter(Boolean);
+    fail(
+      "UNKNOWN_WINDOW",
+      `${id} has no window "${selector}" (open: ${open.join(", ") || "none"})`,
+    );
+  }
+
   // ── Registry queries ───────────────────────────────────────────────
   function listApps() {
     const running = new Set();
@@ -375,11 +428,16 @@ export function createAppDispatcher({
   // route to the JS method (verb name or jsMethod override). Otherwise
   // fall back to PR A's behavior — call any callable method by name —
   // so apps with intent methods but no manifest dictionary still work.
-  // `opts` (optional, 4th arg) currently carries only `timeout` (ms): the
-  // verb call is raced against setTimeout and TIMEOUT is thrown on expiry
-  // (issue #64, AppleScript's `with timeout`). No cancellation — the
-  // underlying JS call still runs to completion; only the caller's fiber
-  // wakes early so the script can react.
+  // `opts` (optional, 4th arg) carries:
+  //   timeout — ms: the verb call is raced against setTimeout and TIMEOUT is
+  //     thrown on expiry (issue #64, AppleScript's `with timeout`). No
+  //     cancellation — the underlying JS call still runs to completion; only
+  //     the caller's fiber wakes early so the script can react.
+  //   window — a window id or title (issue #440): the named window is
+  //     restored + raised BEFORE the verb runs, so the per-app frontmost
+  //     targeting every app already uses picks exactly that window. Omitted →
+  //     today's frontmost behavior. Intent verbs only — Standard Suite verbs
+  //     are app-level (use the Win proxy's focus/minimize for those).
   async function tell(id, verb, args, opts = null) {
     entryOrThrow(registry, id);
     const timeout = opts?.timeout ?? null;
@@ -392,11 +450,24 @@ export function createAppDispatcher({
         `opts.timeout must be a positive number of milliseconds (got ${JSON.stringify(timeout)})`,
       );
     }
+    const windowSel = opts?.window ?? null;
+    if (windowSel != null && typeof windowSel !== "string") {
+      fail(
+        "BAD_ARGS",
+        `opts.window must be a window id or title string (got ${JSON.stringify(windowSel)})`,
+      );
+    }
+    if (windowSel != null && STANDARD_VERBS.has(verb)) {
+      fail(
+        "BAD_ARGS",
+        `opts.window doesn't apply to Standard Suite verb "${verb}" — use the window proxy (focus/minimize/restore/close) to act on one window`,
+      );
+    }
     const call = STANDARD_VERBS.has(verb)
       ? // Mutating standard verbs gate inside their own implementations;
         // read-only ones stay ungated.
         standardCall(id, verb, args)
-      : intentCall(id, verb, args);
+      : intentCall(id, verb, args, windowSel);
     if (timeout == null) return await call;
     let timer;
     const expiry = new Promise((_, reject) => {
@@ -415,10 +486,16 @@ export function createAppDispatcher({
     }
   }
 
-  async function intentCall(id, verb, args) {
+  async function intentCall(id, verb, args, windowSel = null) {
     // Every non-standard tell is a control verb — gate before loading
     // the app module so a denied script doesn't even boot the target.
     await gate(id, verb);
+    // Explicit window targeting: restore + raise the named window FIRST,
+    // making it the app's frontmost — which is exactly what every app's
+    // verb targeting (active() / frontEntry()) drives. Resolved after the
+    // gate so a denied script never mutates window state.
+    const targetWin = windowSel != null ? resolveNamedWindow(id, windowSel) : null;
+    if (targetWin) await raiseWindow(targetWin);
     const mod = await registry.loadAppModule(id);
     const handlers = await loadScripting(id);
     const pick = (name) => (typeof handlers?.[name] === "function" ? handlers[name] : mod[name]);
@@ -446,6 +523,20 @@ export function createAppDispatcher({
       validatedArgs = dictionary.validateArgs(decl, args, `${id}.${verb}`);
     }
     const result = await fn(validatedArgs);
+    // Raise the target so the effect is visible (issue #440) — no invisible
+    // edits into a minimized/background window. Only after SUCCESS (a failed
+    // verb changes nothing worth showing); skipped for verbs declared
+    // `raises: false` (read-only queries, or verbs like filer.showDesktop
+    // whose whole point a raise would undo) and when an explicit target was
+    // already raised before the verb. Best-effort: a raise hiccup must not
+    // fail a verb that already succeeded.
+    if (!targetWin && (!decl || decl.raises !== false)) {
+      try {
+        await raiseWindow(frontWindowOf(id));
+      } catch (e) {
+        console.warn(`[app-dispatch] raise after ${id}.${verb} failed:`, e);
+      }
+    }
     return serialize(result);
   }
 

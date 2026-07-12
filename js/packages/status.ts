@@ -24,6 +24,9 @@ export interface Pkg {
   icon?: string;
   kind?: "files";
   manifest?: () => Promise<{ default: FilesManifest }>;
+  minEngine?: number;
+  preflight?: (entry: Pkg) => Promise<void>;
+  removeAlso?: string[];
 }
 type FilesManifest = Parameters<typeof removeFiles>[1];
 // files-install's PackageEntry param is the registry's jsdoc type; Pkg is

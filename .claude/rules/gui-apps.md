@@ -271,7 +271,17 @@ view.ts are the counter-examples being unwound.)
   popover with js/menu.js-style keyboard nav; `Select`'s dropdown rides it —
   do NOT hand-roll a body-mounted floater or reach for js/menu.js from a
   toolkit widget). The remaining missing-widget roadmap (NavGroup) is issue
-  #438 — build it for mail/calendar's folder rail.
+  #438 — build it for mail/calendar's folder rail. **Window frame
+  (`sdk/gui/window-surface.ts`, shell-migration epic Phase 3a):** `WindowSurface`
+  — a plain-element reproduction of the `cb-window` custom element (frame,
+  titlebar, close/minimize/maximize/collapse buttons, resize handle, drag/
+  resize/collapse/activate behaviors) as a toolkit widget, `Box`-based (not
+  `Surface` — a window mounts into `#content`, not `document.body`). This is a
+  **non-breaking foundation only**: nothing constructs it yet (no
+  `mountWindow` call site is touched); it exists so a later phase (3c) can
+  swap `mountWindow`'s DOM backend without changing any app-facing API. Do
+  not construct it from app code — it's plumbing for the window-manager
+  layer, not an app-facing widget like the ones above.
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
   that's how everything in the list above got there. Visual fidelity is

@@ -7,7 +7,7 @@ the store system profile, `sw/share` → a relative store link), resolved by the
 guest-9p client's symlink-splice walk. 10 `.desktop` entries listed live over
 the reverse-9P connection.
 **Area:** js/vfs/backends/guest-9p.js, js/linux/guest-fs.js
-**Used in:** PR for issue #472 · commit (see PR)
+**Used in:** the issue #472 PR · commit 063ad8c2
 **Captured:** 2026-07-12 · `scripts/e2e/guest-fs-shot.mjs`
 
 ![Filer browsing /Linux/run/current-system/sw/share/applications](./filer-linux-mount.png)

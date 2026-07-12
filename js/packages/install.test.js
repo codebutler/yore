@@ -316,3 +316,65 @@ test("installAppCore: cancel on the components page rejects with CancelError", a
     installAppCore({ appTitle: "App", appId: "app", components }, baseDeps({ ui })),
   ).rejects.toBeInstanceOf(CancelError);
 });
+
+// Generic pre-install hook (#401): a registry row's preflight can veto the
+// install before the wizard shows or anything is fetched.
+test("installCore: a throwing preflight blocks the install before wizard/fetch", async () => {
+  let fetched = false;
+  const deps = baseDeps({
+    fetchImpl: async () => {
+      fetched = true;
+      return bytesResponse([1, 2, 3]);
+    },
+  });
+  const boom = new Error("engine too old");
+  await expect(
+    installCore({ ...ENTRY, preflight: async () => Promise.reject(boom) }, deps),
+  ).rejects.toBe(boom);
+  expect(fetched).toBe(false);
+  expect(deps.ui.events).toEqual([]);
+});
+
+test("installCore: a passing preflight installs normally", async () => {
+  let ran = false;
+  const deps = baseDeps();
+  const path = await installCore(
+    {
+      ...ENTRY,
+      preflight: async () => {
+        ran = true;
+      },
+    },
+    deps,
+  );
+  expect(path).toBe("/Discs/Sample Disc");
+  expect(ran).toBe(true);
+});
+
+test("installAppCore: a picked component's throwing preflight vetoes before ANY download", async () => {
+  let fetched = false;
+  const deps = baseDeps({
+    fetchImpl: async () => {
+      fetched = true;
+      return bytesResponse([1, 2, 3]);
+    },
+  });
+  const boom = new Error("blocked");
+  const mk = (pkgId, preflight) => ({
+    entry: { ...ENTRY, pkgId, preflight },
+    optional: false,
+    state: /** @type {const} */ ("missing"),
+    existing: null,
+  });
+  await expect(
+    installAppCore(
+      {
+        appTitle: "App",
+        appId: "app",
+        components: [mk("a"), mk("b", async () => Promise.reject(boom))],
+      },
+      deps,
+    ),
+  ).rejects.toBe(boom);
+  expect(fetched).toBe(false);
+});

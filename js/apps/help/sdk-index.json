@@ -2400,6 +2400,7 @@
           "exports": [
             "EngineTooOldError",
             "ImageTooOldError",
+            "checkImageAbi",
             "resolveLinuxChannel",
             "ensureLinuxImage"
           ]

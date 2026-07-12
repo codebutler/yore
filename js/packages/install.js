@@ -135,6 +135,11 @@ export async function installCore(entry, deps) {
   const { stat, mountIso, ui, unmountExisting } = deps;
   const isoPath = `${DISCS_DIR}/${entry.isoName}`;
 
+  // Generic pre-install hook (#401): a registry row may veto the install
+  // before any wizard/fetch (linux: the engine-ABI guard). Throws propagate
+  // to the caller (ensureDisc / the Add/Remove panel) with the hook's error.
+  if (entry.preflight) await entry.preflight(entry);
+
   // Whether this run replaces an already-installed older version — drives
   // the wizard's Install→Update wording throughout.
   let isUpdate = false;
@@ -238,6 +243,14 @@ export async function installAppCore(plan, deps) {
   });
   if (!selected || !selected.length) throw new CancelError(appId);
   const picked = new Set(selected);
+
+  // Generic pre-install hook (#401): veto BEFORE any component downloads so
+  // a multi-component install never half-completes past a failed guard.
+  for (const c of components) {
+    if (picked.has(c.entry.pkgId) && c.state !== "current" && c.entry.preflight) {
+      await c.entry.preflight(c.entry);
+    }
+  }
 
   /** @type {Record<string, string>} */
   const out = {};

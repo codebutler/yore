@@ -492,10 +492,12 @@ differs. Don't re-derive this — copy the spine and swap the body.
   element, where real keys originate — dispatching on the root gives a wrong
   `inText`), state changes.
 - **Query rendered widgets by their REAL tag, not the classic one.** A toolkit
-  `ToolButton` renders `<cb-tool-button>`, not `<button>`; `Glyph` is a
-  `<span>`; the canvas host is whatever the driver mounts. A Playwright locator
-  copied from the classic app (`…button`) silently matches nothing after the
-  port — grep the widget's constructor in `sdk/gui/toolkit.ts` for its tag
+  `ToolButton` renders `<button class="cb-toolbar-btn">` (the un-wrap retired
+  the `<cb-tool-button>` element — locate on `.cb-toolbar-btn`, not the tag);
+  `Glyph` is a `<span>`; the canvas host is whatever the driver mounts. A
+  Playwright locator copied from the classic app (or a pre-un-wrap `cb-tool-button`
+  tag) silently matches nothing after the change — grep the widget's constructor
+  in `sdk/gui/toolkit.ts` for its tag/class
   (this cost a bogus "feature broken" during the Cam port when the app was
   fine). Pierce the shadow via `win.$root` — `win.querySelector` can't.
 - **Conversions must prove visual fidelity**: serve the pre-change rev from a

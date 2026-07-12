@@ -177,7 +177,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   thumbsHostBox.hostEl((el) => {
     thumbsHost = el;
   });
-  const thumbsPane = new Box().grow().minH(0).scrollY().child(thumbsHostBox);
+  const thumbsPane = new Box().grow().minH(0).scrollY().cls("cb-scroll-thin").child(thumbsHostBox);
 
   const outlineTree = new Tree().p(4);
   outlineTree.bindVisible(computed(() => outlineNodes.get().length > 0));
@@ -187,7 +187,13 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   outlineTree.onSelect((id) => h.onOutlineSelect(id));
   const outlineEmpty = new EmptyState().text("No contents in this document");
   outlineEmpty.bindVisible(computed(() => outlineNodes.get().length === 0));
-  const outlinePane = new Box().grow().minH(0).scrollY().child(outlineTree).child(outlineEmpty);
+  const outlinePane = new Box()
+    .grow()
+    .minH(0)
+    .scrollY()
+    .cls("cb-scroll-thin")
+    .child(outlineTree)
+    .child(outlineEmpty);
 
   const searchField = new SearchField(searchQuery, { placeholder: "Find in document…" });
   // The field's own two-way Signal already keeps searchQuery current on every
@@ -244,7 +250,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .flexCol()
     .child(searchBar)
     .child(searchSummaryLabel)
-    .child(new Box().grow().minH(0).scrollY().child(resultsBox))
+    .child(new Box().grow().minH(0).scrollY().cls("cb-scroll-thin").child(resultsBox))
     .child(searchEmpty);
 
   const tabbedPane = new TabbedPane(

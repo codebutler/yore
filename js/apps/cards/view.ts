@@ -166,6 +166,7 @@ function cardsView(cx: ViewCx): {
   const listPane = new Box()
     .minW(0)
     .scrollY()
+    .cls("cb-scroll-thin")
     .bg(accent(0.03))
     .boxBorder()
     .child(

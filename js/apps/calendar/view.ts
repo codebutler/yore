@@ -108,6 +108,7 @@ export function buildCalendarView(
     .p(8)
     .minH(0)
     .scroll()
+    .cls("cb-scroll-thin")
     .bg(accent(0.03))
     .children([miniMonthHost, catSection]);
 

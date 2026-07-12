@@ -198,7 +198,7 @@ export async function pickPath({
   }
 
   const sidebar = document.createElement("div");
-  sidebar.className = "cb-file-picker-sidebar";
+  sidebar.className = "cb-file-picker-sidebar cb-scroll-thin";
   body.appendChild(sidebar);
 
   const pane = document.createElement("div");

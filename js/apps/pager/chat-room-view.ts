@@ -366,7 +366,9 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         .borderBottom(accent(0.2))
         .child(new Span().text("In Room")),
     )
-    .child(each(convo.members, memberRow, new Box().flexCol().scrollY().minH(0)));
+    .child(
+      each(convo.members, memberRow, new Box().flexCol().scrollY().cls("cb-scroll-thin").minH(0)),
+    );
 
   const split = new SplitView(mainPane, membersPane, {
     mode: "px",

@@ -158,9 +158,37 @@ export function createMachines() {
             vmView.statusText.set(`${vm.name} — ${paused ? "paused" : "running"}`);
           },
           onReset: () => handle?.reset(),
+          onInsertCd: () => insertGuestToolsCd(),
           onPowerOff: () => powerOff(),
         }),
     );
+
+    // "Insert Guest Tools CD" (#435): fetch the guest-tools disc bytes (the
+    // disc-packages infra downloads + sha256-verifies + persists on first use,
+    // then serves offline) and hot-insert them into the running guest's optical
+    // drive. Only wired up for backends that expose insertCd (v86); the toolbar
+    // button stays hidden otherwise (vmView.canInsertCd).
+    const insertGuestToolsCd = async (): Promise<void> => {
+      if (!handle?.insertCd) return;
+      try {
+        vmView.statusText.set(`${vm.name} — fetching Guest Tools…`);
+        const { ensurePackageBlob } = await import("../../packages/install.js");
+        const blob = await ensurePackageBlob("guest-tools");
+        handle.insertCd(await blob.arrayBuffer());
+        vmView.statusText.set(
+          `${vm.name} — Guest Tools CD inserted (run: mount /dev/sr0 /mnt; sh /mnt/install.sh)`,
+        );
+      } catch (err) {
+        // User cancelled the download wizard — quietly return to running.
+        if ((err as { name?: string } | undefined)?.name === "CancelError") {
+          vmView.statusText.set(`${vm.name} — running`);
+          return;
+        }
+        console.error("[machines] insert Guest Tools CD failed", err);
+        const msg = (err as { message?: string } | undefined)?.message ?? err;
+        vmView.statusText.set(`${vm.name} — Guest Tools CD failed: ${msg}`);
+      }
+    };
 
     // Power Off (#436): try a CLEAN qemu-guest-agent shutdown first — probe
     // the agent on the backend's serial channel (v86: COM2/ttyS1); when it
@@ -209,6 +237,9 @@ export function createMachines() {
       return;
     }
     vmView.statusText.set(`${vm.name} — running`);
+    // Reveal "Insert Guest Tools CD" only when this backend supports removable
+    // media (v86 does; Mini vMac has no optical drive).
+    if (handle?.insertCd) vmView.canInsertCd.set(true);
 
     running.set(id, { win, handle: () => handle, powerOff });
     await markBooted(id, Date.now());

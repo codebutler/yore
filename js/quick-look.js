@@ -273,6 +273,19 @@ async function renderImage(entry) {
   return wrap;
 }
 
+// Inject the token + custom-scrollbar stylesheets into a glimpsed .html page's
+// <head> so it renders with the desktop scrollbar. Relative hrefs resolve
+// against the page (the srcdoc iframe has no <base>), same as wrapMarkdownHtml.
+function injectQuickLookChrome(html) {
+  const inject =
+    '<link rel="stylesheet" href="css/tokens.css">' +
+    '<link rel="stylesheet" href="css/scrollbar.css">';
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + inject);
+  if (/<html[^>]*>/i.test(html))
+    return html.replace(/<html[^>]*>/i, (m) => `${m}<head>${inject}</head>`);
+  return `<head>${inject}</head>${html}`;
+}
+
 async function renderPage(entry) {
   const wrap = document.createElement("div");
   wrap.className = "cb-ql-page";
@@ -300,7 +313,17 @@ async function renderPage(entry) {
     const frame = document.createElement("iframe");
     frame.className = "cb-ql-frame";
     frame.setAttribute("sandbox", "allow-same-origin");
-    frame.src = entry.file;
+    // Render into srcdoc (not src=) so we can inject the shared token +
+    // scrollbar stylesheets — the glimpsed page then gets the desktop's custom
+    // scrollbar instead of the native browser one. Falls back to a direct
+    // src= load if the fetch fails.
+    try {
+      const res = await fetch(entry.file);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      frame.srcdoc = injectQuickLookChrome(await res.text());
+    } catch {
+      frame.src = entry.file;
+    }
     wrap.appendChild(frame);
   }
   return wrap;

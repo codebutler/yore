@@ -407,7 +407,14 @@ export function blankDoc(): string {
 //   dark:  --c-fg 180 215 255 · --c-accent 120 180 255 · --bg-window #151e2c
 // If tokens.css changes, update BOTH blocks here.
 export function messageDoc(heading: string, html: string): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
+  // tokens.css defines the --c-*/--bg-scroll-track custom properties that
+  // scrollbar.css needs (the body/code colors below stay inlined per the note
+  // above, but the shared scrollbar rules can't inline their tokens). Linking
+  // both gives these status pages the same custom scrollbar as real content.
+  return `<!doctype html><html><head><meta charset="utf-8">
+    <link rel="stylesheet" href="css/tokens.css">
+    <link rel="stylesheet" href="css/scrollbar.css">
+    <style>
     body { font-family: 'Geist Mono', monospace; padding: 32px 40px; color: rgb(40 60 120 / 0.75); background: #f2f6fa; line-height: 1.5; max-width: 640px; }
     h2 { font-weight: 600; margin: 0 0 12px; }
     code { background: rgb(40 70 140 / 0.08); padding: 2px 6px; border-radius: 2px; }

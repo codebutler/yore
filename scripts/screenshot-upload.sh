@@ -12,9 +12,13 @@
 # Objects are content-addressed (sha256 of the bytes) so re-uploading the same
 # image is idempotent and never duplicates.
 #
-# Auth: a Cloudflare API token in CLOUDFLARE_API_TOKEN, minted from R2's
-# "Manage R2 API Tokens" flow scoped to the `pc-screenshots` bucket only — NEVER
-# a GitHub credential, and not an account-wide token.
+# Auth (either works; both come from R2's "Manage R2 API Tokens" flow, scoped
+# to the `pc-screenshots` bucket only — NEVER a GitHub credential, and not an
+# account-wide token):
+#   R2_ACCESS_KEY_ID + R2_SECRET_ACCESS_KEY — the S3 keys shown next to the
+#     token value (preferred if set; no verify round-trip), or
+#   CLOUDFLARE_API_TOKEN — the token value itself; the S3 creds are derived
+#     from it (see below).
 #
 # Uploads go through R2's S3 endpoint (curl --aws-sigv4), NOT wrangler:
 # `wrangler r2 object put` drives the account-level REST API, which a
@@ -33,21 +37,28 @@ if [ "$#" -eq 0 ]; then
   echo "usage: scripts/screenshot-upload.sh <image> [image …]" >&2
   exit 2
 fi
-if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-  echo "error: CLOUDFLARE_API_TOKEN is not set — needs a Cloudflare API token" >&2
-  echo "       scoped to the pc-screenshots bucket (see the screenshot rule in" >&2
-  echo "       CLAUDE.md). Falling back to SendUserFile only; never commit shots." >&2
-  exit 1
-fi
 
-# Derive the S3 credentials from the R2 API token (see header comment).
-SECRET="$(printf %s "$CLOUDFLARE_API_TOKEN" | sha256sum | cut -d' ' -f1)"
-KEYID="$(curl -sf "https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/tokens/verify" \
-  -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-  | sed -n 's/.*"id":"\([0-9a-f]\{32\}\)".*/\1/p')"
-if [ -z "$KEYID" ]; then
-  echo "error: could not verify CLOUDFLARE_API_TOKEN against account ${ACCOUNT_ID}" >&2
-  echo "       (token invalid/expired, or wrong account — set CLOUDFLARE_ACCOUNT_ID)" >&2
+if [ -n "${R2_ACCESS_KEY_ID:-}" ] && [ -n "${R2_SECRET_ACCESS_KEY:-}" ]; then
+  # Explicit S3 keys (the R2 token screen shows them next to the token value;
+  # same convention as the CI rclone uploads). Skips the derivation below.
+  KEYID="$R2_ACCESS_KEY_ID"
+  SECRET="$R2_SECRET_ACCESS_KEY"
+elif [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then
+  # Derive the S3 credentials from the R2 API token (see header comment).
+  SECRET="$(printf %s "$CLOUDFLARE_API_TOKEN" | sha256sum | cut -d' ' -f1)"
+  KEYID="$(curl -sf "https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/tokens/verify" \
+    -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+    | sed -n 's/.*"id":"\([0-9a-f]\{32\}\)".*/\1/p')"
+  if [ -z "$KEYID" ]; then
+    echo "error: could not verify CLOUDFLARE_API_TOKEN against account ${ACCOUNT_ID}" >&2
+    echo "       (token invalid/expired, or wrong account — set CLOUDFLARE_ACCOUNT_ID)" >&2
+    exit 1
+  fi
+else
+  echo "error: no R2 credentials — set R2_ACCESS_KEY_ID + R2_SECRET_ACCESS_KEY," >&2
+  echo "       or CLOUDFLARE_API_TOKEN (an R2 API token scoped to the" >&2
+  echo "       pc-screenshots bucket; see the screenshot rule in CLAUDE.md)." >&2
+  echo "       Falling back to SendUserFile only; never commit shots." >&2
   exit 1
 fi
 

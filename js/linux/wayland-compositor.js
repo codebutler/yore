@@ -82,7 +82,7 @@ const wlDebug =
  * @property {HTMLElement | null} win
  * @property {HTMLCanvasElement | null} canvas
  * @property {CanvasRenderingContext2D | null} ctx
- * @property {{ bitmap: ImageBitmap, width: number, height: number }[] | null} pending
+ * @property {{ bitmap: ImageBitmap, width: number, height: number, geometry?: { x: number, y: number, width: number, height: number } }[] | null} pending
  *   Frames received before the window finished mounting (coalesced to the latest).
  *   Set to null once the window's canvas is live.
  * @property {any} [cs] the Greenfield CompositorSurface (for input forwarding).
@@ -103,6 +103,9 @@ const wlDebug =
  * @property {{ w: number, h: number, resizing?: boolean } | null} [_pendingCfg] latest size+state
  *   queued for the rAF-throttled configure during a resize.
  * @property {number} [_cfgRaf] requestAnimationFrame handle for the throttled configure.
+ * @property {boolean} [_geomInset] true while the full-buffer canvas is offset to show the
+ *   client's window geometry inset (CSD shadow-margin crop; see applyWindowGeometry).
+ * @property {string} [_framedSize] last "WxH" body size handed to setBodySize (reframe dedup).
  */
 
 /**
@@ -1048,39 +1051,96 @@ function padTo4(buf) {
 
 /**
  * @param {SurfaceRecord} record
- * @param {{ bitmap: ImageBitmap, width: number, height: number }} content
+ * @param {{ bitmap: ImageBitmap, width: number, height: number, geometry?: { x: number, y: number, width: number, height: number } }} content
  */
 function paintSurface(record, content) {
   const { bitmap, width, height } = content;
   const w = width || bitmap.width;
   const h = height || bitmap.height;
-  const { canvas, ctx, win } = record;
+  const { canvas, ctx } = record;
   if (!canvas || !ctx) return;
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;
-    // Frame the cb-window to the surface's native size — a compositor decorates a
-    // toplevel at its surface/window-geometry size (here the committed buffer).
-    // The window component owns the chrome math (titlebar/borders), so we just
-    // tell it the desired BODY size. The size-change guard means this runs once
-    // per surface size and won't fight a later user resize. Re-assert after a
-    // layout settle: the first buffer can arrive mid-mount (before the body box
-    // is final), so a single measure can land a hair off — setBodySize is
-    // idempotent, so a post-paint re-call converges it exactly.
-    // A maximized window's size is owned by the maximize state (it fills the working
-    // area), not the committed buffer — calling setBodySize here would shrink the
-    // window back to the buffer size and fight the maximize. Same during an interactive
-    // resize (record._resizing): the pointer owns the window size, and the guest was
-    // already told to repaint at it (configureSurfaceSize), so the buffer matches —
-    // just paint it. In both cases skip the reframe.
-    const shellOwnsSize = win && (win.classList.contains("maximized") || record._resizing);
-    if (win && typeof win.setBodySize === "function" && !shellOwnsSize) {
-      win.setBodySize(w, h);
-      requestAnimationFrame(() => {
-        if (!win.classList.contains("maximized") && !record._resizing) win.setBodySize?.(w, h);
-      });
-    }
   }
   ctx.clearRect(0, 0, w, h);
   ctx.drawImage(bitmap, 0, 0);
+  // Frame the cb-window and (for a CSD client) inset it to the window geometry —
+  // owns all the body-sizing so the two paths never fight.
+  applyWindowGeometry(record, content.geometry, w, h);
+}
+
+// Frame the cb-window to a surface, honouring the client's window geometry.
+//
+// A compositor decorates a toplevel at its window-geometry size, not the raw
+// buffer size. A CSD client (GTK headerbar app) draws its own frame, rounded
+// corners, and drop shadow INSIDE its buffer, which therefore carries transparent
+// shadow margins around the actual window; `geometry` (xdg_surface.set_window_
+// geometry, forwarded by greenfield in surfaceContentUpdated) is the shadow-
+// excluded visible rect within that buffer.
+//
+// We match what a real compositor (mutter/kwin) does with such a window: treat
+// the GEOMETRY as the logical window — size the cb-window to it, so the resize
+// grip and drag bounds hug the window's real edge — while STILL painting the
+// whole buffer, so the client's own drop-shadow fans out beyond that edge instead
+// of the grip sitting a shadow-margin (~26px) out in empty space (#143 follow-up).
+// The full-buffer canvas is positioned absolutely and offset by -(x,y) so the
+// geometry rect lands on the body box; cb-body's clip is relaxed so the shadow
+// overflow shows. Pointer mapping is unaffected — surfaceCoords reads the canvas's
+// own bounding rect, which still spans the whole buffer.
+//
+// No geometry (client set none, or a non-CSD app) → body == buffer, exactly the
+// prior behaviour. Requires the greenfield bundle that sends `geometry`; until pc
+// re-vendors it, `content.geometry` is undefined and this is a pure no-op.
+//
+// @param {SurfaceRecord} record
+// @param {{ x: number, y: number, width: number, height: number } | undefined} geometry
+// @param {number} bw  full buffer width
+// @param {number} bh  full buffer height
+function applyWindowGeometry(record, geometry, bw, bh) {
+  const { win, canvas } = record;
+  if (!win || !canvas || record.isPopup) return;
+  const inset =
+    !!geometry &&
+    geometry.width > 0 &&
+    geometry.height > 0 &&
+    (geometry.x > 0 || geometry.y > 0 || geometry.width < bw || geometry.height < bh);
+  // The shell owns the size during maximize (fills the work area) or an interactive
+  // resize (the pointer drives it, and the guest was already told to repaint at that
+  // size). Leave the buffer shown 1:1 and don't reframe — it converges to the inset
+  // on the next idle paint.
+  const shellOwnsSize = win.classList.contains("maximized") || record._resizing;
+  if (shellOwnsSize) return;
+
+  const body = typeof win.querySelector === "function" ? win.querySelector("cb-body") : null;
+  if (inset) {
+    if (body) body.style.overflow = "visible";
+    canvas.style.position = "absolute";
+    canvas.style.flex = "none";
+    canvas.style.left = -geometry.x + "px";
+    canvas.style.top = -geometry.y + "px";
+    canvas.style.width = bw + "px";
+    canvas.style.height = bh + "px";
+    record._geomInset = true;
+  } else if (record._geomInset) {
+    // Geometry grew back to the full buffer (or was cleared) — undo the inset.
+    if (body) body.style.overflow = "";
+    for (const p of ["position", "flex", "left", "top", "width", "height"]) canvas.style[p] = "";
+    record._geomInset = false;
+  }
+
+  const bodyW = inset ? geometry.width : bw;
+  const bodyH = inset ? geometry.height : bh;
+  // Reframe once per target-size change (not per frame) so it never fights a later
+  // user resize; re-assert after a layout settle since the first buffer can arrive
+  // mid-mount, before the body box is final (setBodySize is idempotent).
+  const framed = bodyW + "x" + bodyH;
+  if (record._framedSize !== framed && typeof win.setBodySize === "function") {
+    record._framedSize = framed;
+    win.setBodySize(bodyW, bodyH);
+    requestAnimationFrame(() => {
+      if (!win.classList.contains("maximized") && !record._resizing)
+        win.setBodySize?.(bodyW, bodyH);
+    });
+  }
 }

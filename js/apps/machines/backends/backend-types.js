@@ -67,6 +67,15 @@
 // js/guest-agent/qga.js) and leaves COM1 free for a guest serial console.
 // Backends without serial hardware (Mini vMac) simply omit the method —
 // callers must feature-test (`handle.serial?.(1)`).
+//
+// insertCd(image)/ejectCd() are OPTIONAL removable-media control (#435): hot-swap
+// a CD image (an ArrayBuffer) into the guest's optical drive while it runs, or
+// eject it. v86 provides them (the IDE secondary master is always an ATAPI drive,
+// so any x86 guest can accept media); backends with no optical drive (Mini vMac)
+// omit them — callers feature-test (`handle.insertCd?.(bytes)`). The Machines app
+// uses this for "Insert Guest Tools CD" (fetch the guest-tools disc bytes via
+// ensurePackageBlob, then insertCd). insertCd TAKES OWNERSHIP of the ArrayBuffer
+// (it may be transferred to a worker) — pass a buffer you won't reuse.
 
 /** @typedef {Object} Profile
  *  @property {string} id            stable gallery key
@@ -83,6 +92,8 @@
  *  @property {() => void} resume
  *  @property {() => void} reset
  *  @property {(uart: number) => SerialChannel | null} [serial]  optional serial byte channel (see header)
+ *  @property {(image: ArrayBuffer) => void} [insertCd]  optional: hot-insert a CD image (takes buffer ownership; see header)
+ *  @property {() => void} [ejectCd]  optional: eject the CD (see header)
  *  @property {() => Promise<Blob>} saveState   snapshot for persistence
  *  @property {() => Promise<void>} destroy     full power-off teardown
  */

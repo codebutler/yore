@@ -299,6 +299,33 @@ self.onmessage = async (e) => {
       // Host→guest serial bytes (the qemu-guest-agent channel, #436).
       emulator?.serial_send_bytes(m.uart, m.data);
       break;
+    case "insert-cd":
+    case "eject-cd": {
+      // Hot-swap removable media (#435). v86 always builds the IDE secondary
+      // master as an ATAPI cdrom (empty when no `cdrom` config), so set_cdrom /
+      // eject_cdrom work on ANY x86 guest. BUT restoring a save-state re-points
+      // `cpu.devices.cdrom` to undefined in the normal secondary-cdrom layout
+      // (v86 only re-derives that pointer for the rare primary-master-cdrom
+      // case), while the ATAPI drive itself survives the snapshot — so re-point
+      // it at the secondary master before the public API dereferences it, or a
+      // restored guest would throw on insert/eject.
+      try {
+        const cpu = emulator?.v86?.cpu;
+        if (cpu?.devices && !cpu.devices.cdrom && cpu.devices.ide?.secondary?.master)
+          cpu.devices.cdrom = cpu.devices.ide.secondary.master;
+        if (m.type === "insert-cd")
+          // v86's Ca() requires an ArrayBuffer (not a typed-array view); the
+          // host transfers one in as m.data.
+          await emulator?.set_cdrom({ buffer: m.data });
+        else emulator?.eject_cdrom();
+      } catch (err) {
+        self.postMessage({
+          type: "worker-log",
+          message: m.type + " failed: " + (err?.message || err),
+        });
+      }
+      break;
+    }
     case "pause":
       emulator?.stop();
       break;

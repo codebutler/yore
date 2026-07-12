@@ -15,7 +15,7 @@
 //
 // UI:
 // - Left sidebar: the shared "Locations" tree (js/places-tree.ts, the same
-//   expandable <cb-tree>/toolkit Tree Filer uses) — PC / Network / mounted
+//   expandable toolkit Tree widget Filer uses) — PC / Network / mounted
 //   volumes / a persistent Host slot. Selecting a folder navigates there;
 //   expanding drills in; the Host slot picks + mounts a host folder;
 //   right-click opens the folder's icon menu (Eject, Info, …). It inherits
@@ -44,7 +44,6 @@ import { pushHandler, isTextInput } from "./keyboard.js";
 import { importCss } from "./css-import.js";
 import { createTreeStore } from "./places-tree.ts";
 import { Tree } from "../sdk/gui/toolkit.ts";
-import "./components/cb-tree.js"; // ensure <cb-tree> is registered before use
 
 const VIEW_KEY = "cb.file-picker.view";
 

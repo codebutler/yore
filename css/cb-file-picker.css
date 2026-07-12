@@ -58,11 +58,12 @@ cb-window.cb-file-picker-dialog cb-body {
 }
 
 /* ── Sidebar (the shared "Locations" tree) ───────────────────────── */
-/* The places rail is now the same expandable toolkit Tree Filer uses
-   (js/places-tree.ts → <cb-tree>): PC / Network / volumes / Host, sharing
-   the hierarchy + Host-mount behavior. It fills the rail and scrolls
-   internally (cb-tree owns its own scroll), so the rail is wider than the
-   old 70px tile column and clips its own overflow. */
+/* The places rail is the same expandable toolkit Tree widget Filer uses
+   (js/places-tree.ts): PC / Network / volumes / Host, sharing the hierarchy +
+   Host-mount behavior. The Tree fills the rail (its `.grow().minH(0)` inline
+   styles) and scrolls internally (the widget sets overflow:auto on its root),
+   so the rail is wider than the old 70px tile column and clips its own
+   overflow. */
 .cb-file-picker-sidebar {
   flex: 0 0 168px;
   display: flex;
@@ -72,10 +73,6 @@ cb-window.cb-file-picker-dialog cb-body {
   border: 1px solid rgb(var(--c-accent) / 0.35);
   background: rgb(var(--c-accent) / 0.06);
   overflow: hidden;
-}
-.cb-file-picker-sidebar cb-tree {
-  flex: 1 1 auto;
-  min-height: 0;
 }
 
 /* ── Pane (crumbs + listing) ─────────────────────────────────────── */

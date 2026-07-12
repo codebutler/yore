@@ -134,7 +134,6 @@ function buildBody(entry, { onRestore } = {}) {
       className: "cb-props-icon",
       isAlias: entry.type === "alias" || entry.type === "shortcut",
       isShared: entry.type === "folder" && isSharedPath(entry.path),
-      fallbackClass: "cb-glyph-fallback",
     }),
   );
   const title = document.createElement("div");

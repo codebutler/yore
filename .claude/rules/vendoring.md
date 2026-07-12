@@ -22,4 +22,37 @@ paths:
   - **Self-contained Emscripten WASM builds** (`doom/build.sh`, `wren/build.sh`). Don't fit the bundler model; the orchestrator skips anything without a `build.json`. The committed `.wasm`/`.mjs` artifacts run as-is — you only need the toolchain to *rebuild*. **Rebuilding needs Emscripten (`emcc` on PATH, or `$EMSDK` set so the script can source `emsdk_env.sh`), which is NOT installed in the default dev container / cloud sessions.** Install it first, then build, e.g.: `git clone https://github.com/emscripten-core/emsdk && cd emsdk && ./emsdk install latest && ./emsdk activate latest` then `EMSDK=$PWD bash ../pc/vendor/wren/build.sh` (the script auto-sources `$EMSDK/emsdk_env.sh`). The emsdk install is large and won't persist across containers — reinstall per session. The editable source is the C shim (`wren/wren_host.c` — the foreign-function bridge to `js/wren/index.js`; `doom/` similarly): edit it, then rebuild; **never hand-edit `wren.mjs`/`wren.wasm`**. (`img/clipart/` is a hand-curated SVG bundle for the Write picker — lives under `img/` alongside `img/icons/`, not in `vendor/`.)
   - **linux-wasm kernel/userspace** (`vendor/linux-wasm/` — the Linux app's `vmlinux.wasm` + `initramfs.cpio.gz` + the in-guest Nix/clang toolchain; full spec in its `SOURCE.md`, status in `docs/linux.md`). Artifacts run as-is; **they are built by the separate [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo** (Nix derivations — no in-tree build harness anymore) and copied here. To regenerate one, build the matching `nix build .#…` target there and re-vendor (see `SOURCE.md`). Verify guest changes with the nix-wasm repo's `runtime/node/smoke.mjs` (boots ONCE, asserts mount+read+write+ls — the cheap default loop) and `bun test` in `runtime/` for unit-level 9P/exec coverage.
 - **Behavioral patches to upstream packages**: use `bun patch <pkg>` to open a working copy, edit, then `bun patch --commit <pkg>` to write `patches/<pkg>+<ver>.patch` and add `patchedDependencies` to `vendor/package.json`. Patches auto-apply on every `bun install` so `vendor/build.sh` picks them up on the next run. **Do NOT** post-process the bundled `.mjs` with `sed` — that loses on re-vendor.
+
+## Upstream bug in a vendored dependency → FIX IT IN OUR REPO (don't file/track upstream)
+
+When a vendored third-party package has a bug, the default is to **fix it in our
+tree**, not to open an upstream ticket and wait (Eric's standing call). Vendor a
+corrected build; don't leave a "workaround + upstream tracker" as the end state.
+
+- **Text/JS fix → `bun patch`** (the mechanism above). This is the first choice
+  for anything expressible in the package's shipped JS/TS.
+- **The bug is in compiled wasm (or any binary the package ships) → `bun patch`
+  CANNOT do it.** bun's patch format does not encode binary files — a committed
+  binary patch silently reinstalls the *pristine* file (verified against
+  `tcpip.wasm`: even a `git diff --binary`-format patch extracts byte-identical
+  to upstream). And there's usually no JS lever (the binding just calls the wasm
+  export; the buggy C internals — e.g. an lwIP `sys_untimeout` — aren't reachable
+  from JS). So:
+  - **Rebuild the wasm from source with the fix and commit it as the vendored
+    artifact**, following the `vendor/doom` / `vendor/wren` self-built-wasm
+    pattern: committed `.wasm`, a `build-*.sh` that clones the pinned upstream +
+    applies our source patch(es), the patch files under the subvendor dir, and a
+    `*-PATCH.md` documenting root cause + rebuild + why-not-bun-patch. The build
+    toolchain (wasi-sdk / emscripten) is NOT in the default container — install
+    per session (`apt-get install clang lld llvm wasi-libc libclang-rt-18-dev-wasm32`
+    for wasm32-wasi; emsdk for emscripten).
+  - **Stop `vendor/build.sh` from clobbering it.** If the subvendor's `build.json`
+    `copy`s the artifact out of `node_modules`, REMOVE that copy entry (the
+    pristine file would overwrite your fix on the next re-vendor) and leave a
+    `$comment` pointing at the `*-PATCH.md`. On a version bump the `.mjs`
+    regenerates but the wasm does not — the PATCH.md must say "re-run build-*.sh".
+  - Worked example: `vendor/tcpip/WASM-PATCH.md` + `vendor/tcpip/build-wasm.sh` +
+    `vendor/tcpip/wasm-patches/` (pc#433 — lwIP bridge-remove `MEMP_SYS_TIMEOUT`
+    leak). Prove the fix with the package's real regression test against the
+    rebuilt artifact (`js/vnet/tap-pool.test.js`), not just a unit stub.
 - Trystero (`@trystero-p2p/nostr` — nostr-relay signaling only) is vendored at `vendor/trystero/trystero.mjs` and imported **statically** by `js/network/index.js`. Do not reintroduce CDN imports (`esm.sh`, `jsdelivr`) for it — that path was deliberately removed. The torrent-tracker strategy was dropped in the bun migration; if you need to re-add it, add `@trystero-p2p/torrent` to `vendor/package.json`, extend `trystero/entry.mjs`, and use `bun patch` for any tracker allow/denylist edits.

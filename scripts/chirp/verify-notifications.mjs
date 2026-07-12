@@ -57,7 +57,7 @@ await page.evaluate(async () => {
 });
 await page.waitForSelector('cb-window[app="chirp"]', { timeout: 5000 });
 await page.waitForTimeout(500);
-await page.locator('cb-window[app="chirp"] cb-tab[value="notifications"]').click();
+await page.locator('cb-window[app="chirp"] [role="tab"][data-value="notifications"]').click();
 await page.waitForSelector('cb-window[app="chirp"] .chirp-notif', { timeout: 5000 });
 const rows = await page.locator('cb-window[app="chirp"] .chirp-notif').count();
 if (rows < 2) throw new Error("expected >=2 notification rows, got " + rows);

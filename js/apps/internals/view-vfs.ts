@@ -28,7 +28,7 @@ export function buildVfsTab(): Box {
   const fill = new Box()
     .h(14)
     .bg(accent(0.55))
-    .transition("width 0.4s ease-out")
+    .transition("width", 400, "ease-out")
     .bindStyle(
       "width",
       computed(() => `${(pct(usage.get(), quota.get()) * 100).toFixed(2)}%`),

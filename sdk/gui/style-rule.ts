@@ -160,6 +160,51 @@ export function keyframesText(name: string, frames: Record<string, StyleMap>): s
   return serialize(compile(source), compileMiddleware);
 }
 
+/** Split `keyframesText`'s output into its two individual at-rules —
+ *  `@-webkit-keyframes NAME{...}` and `@keyframes NAME{...}`. The prefixer
+ *  middleware unconditionally duplicates `@keyframes` (part of the mandated
+ *  pipeline — see the `keyframesText` test), so the combined string is TWO
+ *  top-level rules concatenated; `CSSStyleSheet.insertRule()` accepts only
+ *  ONE rule per call, so the DOM half (`styleKeyframes`) needs them apart.
+ *  Pure string split (no DOM) — safe because "@-webkit-keyframes" never
+ *  contains the substring "@keyframes " (the character right after `@` is
+ *  `-`, not `k`), so the first occurrence of that substring is always the
+ *  start of the unprefixed rule. */
+export function splitKeyframesRules(css: string): [webkit: string, standard: string] {
+  const idx = css.indexOf("@keyframes ");
+  if (idx < 0) throw new Error("splitKeyframesRules: no unprefixed @keyframes rule found");
+  return [css.slice(0, idx), css.slice(idx)];
+}
+
+/** The registered animation-name for a `keyframes(name, frames)` call — the
+ *  caller's `name` sanitized to safe class-name characters, suffixed with a
+ *  content hash of the frame body (rendered under a placeholder name so the
+ *  hash is independent of `name` itself). Two calls with the SAME name AND
+ *  the same frames always resolve to the same registered name (so
+ *  `styleKeyframes` only inserts the `@keyframes` rule once); the same name
+ *  with DIFFERENT frames resolves to a DIFFERENT registered name (no stale
+ *  collision if a caller's frame content changes under a reused label).
+ *  Two DIFFERENT names with identical frame content are NOT deduped against
+ *  each other — `name` is treated as part of the identity, not just a
+ *  human-readable label, so callers should reuse the same literal name for
+ *  what is conceptually the same animation. */
+export function keyframesRegisteredName(name: string, frames: Record<string, StyleMap>): string {
+  const safe = name.replace(/[^a-zA-Z0-9_-]/g, "-");
+  const body = keyframesText("k", frames); // name-independent canonical text
+  return `tk-${safe}-${hashRule(body)}`;
+}
+
+/** Build a CSS `transition` shorthand value: one "<prop> <ms>ms <ease>"
+ *  clause per comma-separated property in `props`. Pure string logic,
+ *  extracted so `Widget.transition()`'s output is bun-testable without a
+ *  real CSSStyleSheet. */
+export function transitionValue(props: string, ms: number, ease: string): string {
+  return props
+    .split(",")
+    .map((p) => `${p.trim()} ${ms}ms ${ease}`)
+    .join(", ");
+}
+
 // Split a style object's top-level keys into per-layer buckets. Plain
 // (non-nested) properties collect into `base`; each nested `&`/`@media` key
 // is routed by `layerForKey` (at-rule keys always resolve to `base`).
@@ -207,9 +252,67 @@ export function styleSheet(): CSSStyleSheet {
     // Pre-declares layer PRIORITY (first-mention order), independent of the
     // order rules are later inserted into each layer.
     sheet.insertRule(`@layer ${LAYER_ORDER.join(", ")};`, sheet.cssRules.length);
+    // Central prefers-reduced-motion gate, CSS half (the JS half — enter/
+    // exit/play/animate/rafTween in sdk/gui/toolkit.ts — has its own
+    // matchMedia check for imperative motion). EVERY styleRule/keyframes
+    // class carries the "tk-" prefix, so this one rule neutralizes any
+    // compiled transition/animation duration app-wide — Throbber's
+    // hover/loading spin (pure CSS, no JS Promise to gate) has no other
+    // reduced-motion seam. Matches `[class*="tk-"]` AND its descendants
+    // (`[class*="tk-"] *`) — a compiled rule doesn't always animate the
+    // classed element itself; Throbber's `&.is-loading .px-icon` targets a
+    // CHILD, which carries no "tk-" class of its own, so the plain
+    // self-only selector alone misses it. Deliberately UNLAYERED (not
+    // wrapped in `@layer`): an unlayered rule always outranks every
+    // layered rule regardless of the layer scheme's priority order
+    // (cascade layers make ANY layered declaration lose to an unlayered
+    // one), so this wins over even the "focus" layer without needing
+    // per-layer duplication. `!important` additionally beats a plain
+    // (non-important) inline write, in case something someday sets
+    // `transition`/`animation` inline outside this file's own enter/exit
+    // (which already jump straight to the end state under reduced motion
+    // and never start a transition).
+    sheet.insertRule(
+      `@media (prefers-reduced-motion: reduce) {
+        [class*="tk-"], [class*="tk-"] * {
+          animation-duration: 0.001ms !important;
+          animation-delay: 0ms !important;
+          transition-duration: 0.001ms !important;
+          transition-delay: 0ms !important;
+        }
+      }`,
+      sheet.cssRules.length,
+    );
     orderDeclared = true;
   }
   return sheet;
+}
+
+const registeredKeyframeNames = new Set<string>();
+
+/** Opaque handle for a registered `@keyframes` block — `.name` is the
+ *  content-hashed registered animation-name (see `keyframesRegisteredName`),
+ *  never the caller's raw label. Pass it to `Widget.play()` or reference
+ *  `.name` directly in a `styleRule()` `animation` value (Throbber). */
+export interface Keyframes {
+  readonly name: string;
+}
+
+/** Register (once) a typed `@keyframes` block into the shared styleRule
+ *  sheet. Idempotent by (name, frames) content — see `keyframesRegisteredName`
+ *  for the exact dedup contract. TOOLKIT-INTERNAL: app code never calls this
+ *  directly — `keyframes()` in toolkit.ts is the public seam apps use. */
+export function styleKeyframes(name: string, frames: Record<string, StyleMap>): Keyframes {
+  const registeredName = keyframesRegisteredName(name, frames);
+  if (!registeredKeyframeNames.has(registeredName)) {
+    registeredKeyframeNames.add(registeredName);
+    const css = keyframesText(registeredName, frames);
+    const [webkitRule, standardRule] = splitKeyframesRules(css);
+    const target = styleSheet();
+    target.insertRule(webkitRule, target.cssRules.length);
+    target.insertRule(standardRule, target.cssRules.length);
+  }
+  return { name: registeredName };
 }
 
 /** Compile a style object to a deduped, `@layer`-routed class name and

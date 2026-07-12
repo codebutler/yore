@@ -38,11 +38,11 @@
 //     so they cross the shadow boundary for free — re-adopting them would
 //     be dead weight. (They also each have a hard runtime blocker to ever
 //     becoming a JS-owned sheet — see js/base-sheet.js's header.)
-//   - Truly self-contained components (cb-share-status, seek-bar, …) carry
+//   - Truly self-contained components (seek-bar, …) carry
 //     their own CSS in their OWN nested shadow root, so apps don't adopt
-//     those. (EmptyState/Tabs/TabbedPane/Sidebar/Tree used to be wrapped
-//     custom elements in this category — cb-empty/cb-tabs/cb-sidebar/
-//     cb-tree — but sdk/gui/toolkit.ts now renders them as plain elements
+//     those. (EmptyState/Tabs/TabbedPane/Sidebar/Tree/ShareStatus used to be
+//     wrapped custom elements in this category — cb-empty/cb-tabs/cb-sidebar/
+//     cb-tree/cb-share-status — but sdk/gui/toolkit.ts now renders them as plain elements
 //     with compiled pseudo-state classes, so there's no shadow root left to
 //     adopt CSS into.)
 

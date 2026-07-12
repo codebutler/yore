@@ -69,6 +69,10 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
   giving cross-app scripting one window-targeting contract (raise after verbs,
   minimized windows as targets, an explicit `window` selector), killing calc's
   invisible detached engine, and the window-manager doc comment that lied.
+- [Don't yank the disc out of a running machine](./2026-07-12-remove-while-running.md) —
+  three generic hooks (install-time ABI guard, remove-while-running guard,
+  sidecar cleanup) for the Linux package in Add/Remove, and the deferred-teardown
+  race where `await quitApp()` returns before the app has actually stopped.
 - [The last dom-host (and the bug we ported on purpose)](./2026-07-10-last-dom-host.md) —
   finishing the sdk/gui migration by driving `dom-host.js` to zero, the Filer
   bug a byte-diff faithfully preserved, and what happens when a background agent

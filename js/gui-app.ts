@@ -23,13 +23,16 @@ import {
 } from "../sdk/gui/toolkit.ts";
 import { styleSheet } from "../sdk/gui/style-rule.ts";
 // Register the OS chrome custom elements toolkit widgets wrap (Sidebar →
-// cb-sidebar, Select → cb-select): the toolkit constructs the tags but can't
-// import js/. (cb-select is also registered by app-mount at boot; the explicit
-// import keeps this bridge self-contained.)
+// cb-sidebar, Tabs → cb-tabs, Tree → cb-tree, DataTable → cb-table,
+// ShareStatus → cb-share-status): the toolkit constructs the tags but can't
+// import js/. Toolbar/ToolButton/MenuButton and Select render plain elements
+// with absorbed styling instead of the <cb-toolbar>/<cb-tool-button>/
+// <cb-menu-button>/<cb-select> custom elements now (those tags stay
+// registered elsewhere — app-mount.js/main.js — for legacy/driver
+// consumers that still construct them directly), so this bridge no longer
+// needs to pull in cb-toolbar.js/cb-select.js itself.
 import "./components/cb-sidebar.js";
-import "./components/cb-select.js";
 import "./components/cb-tabs.js";
-import "./components/cb-toolbar.js";
 import "./components/cb-tree.js";
 import "./components/cb-table.js";
 import "./components/cb-share-status.js";

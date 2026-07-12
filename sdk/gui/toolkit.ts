@@ -108,6 +108,7 @@ export const fg = (a = 1): string => `rgb(var(--c-fg) / ${a})`;
 export const warn = (a = 1): string => `rgb(var(--c-warn) / ${a})`;
 export const success = (a = 1): string => `rgb(var(--c-success) / ${a})`;
 export const danger = (a = 1): string => `rgb(var(--c-danger) / ${a})`;
+export const share = (a = 1): string => `rgb(var(--c-share) / ${a})`;
 export const bgButton = (): string => "var(--bg-button)";
 export const bgInput = (): string => "var(--bg-input)";
 export const bgWindow = (): string => "var(--bg-window)";
@@ -4025,11 +4026,19 @@ export class CodeEditor extends Widget {
 }
 
 // The collaborative-session status chip — wraps the self-contained
-// <cb-share-status> custom element (people glyph + short state label, right-
-// aligned in a StatusBar). Self-styling (adopts its own sheet), so a zero-CSS
-// app gets it for free. Driven by set()/clear(); the owning app attaches the
-// click (via the inherited .onClick) to toggle its share-info dialog. Shared
-// by every document editor's collab UI (Text now; Page/Sheet/Paint next).
+// The collab-session status chip (a people/handshake glyph + a short state
+// label, right-aligned in a StatusBar) — a standout tinted badge, not dim
+// status text. Driven by show()/clear(); the owning app attaches the click
+// (via the inherited .onClick) to toggle its share-info dialog. Shared by
+// every document editor's collab UI (Text now; Page/Sheet/Paint next).
+//
+// This renders its OWN DOM (glyph + label) with inline styles — it no longer
+// wraps the retired `<cb-share-status>` custom element (Phase 2a of the shell
+// epic). The per-state emphasis (live teal by default, dim italic while
+// connecting, amber alarm when the host drops) is driven by four CSS custom
+// properties that show() sets per state; the hover wash reads `--chip-hover`
+// so a single compiled `.hover()` rule stays state-aware (the disconnected
+// state hovers amber, the rest teal) without a second rule per state.
 export interface ShareStatusInfo {
   role?: "host" | "peer";
   state?: string;
@@ -4037,17 +4046,65 @@ export interface ShareStatusInfo {
   hostName?: string;
 }
 export class ShareStatus extends Widget {
+  private label: Span;
   constructor() {
-    super("cb-share-status");
+    super("div");
+    this.set("display", "none") // hidden until show()
+      .set("align-items", "center")
+      .gap(5)
+      .set("margin-left", "auto") // flush-right in the statusbar flex row
+      .cursor("pointer")
+      .set("color", "var(--chip-fg)")
+      .set("background", "var(--chip-bg)")
+      .set("border", "1px solid var(--chip-border)")
+      .set("font-style", "var(--chip-style, normal)")
+      .set("padding", "1px 6px")
+      .hover((s) => s.bg("var(--chip-hover)"));
+    this.child(new Icon("handshake").w(14).h(14).attr("aria-hidden", "true"));
+    this.label = new Span().size(12);
+    this.child(this.label);
   }
   /** Show the chip for the given session status. */
   show(info: ShareStatusInfo): this {
-    (this.el as HTMLElement & { set(o: ShareStatusInfo): void }).set(info);
+    const { role = "host", state = "connected", memberCount = 1, hostName = "" } = info;
+    // Only surface a count once someone else has actually joined.
+    const here = memberCount > 1 ? ` · ${memberCount} here` : "";
+    let text: string;
+    if (role === "host") text = `Collab${here}`;
+    else if (state === "connecting") text = "Connecting…";
+    else if (state === "connected")
+      text = (hostName ? `hosted by ${hostName} ✓` : "Connected") + here;
+    else text = "Disconnected";
+    this.label.text(text);
+    // Per-state token palette (mirrors the retired css/cb-share-status.css).
+    const el = this.el as HTMLElement;
+    const disconnected = role === "peer" && state === "disconnected";
+    const connecting = role === "peer" && state === "connecting";
+    if (disconnected) {
+      el.style.setProperty("--chip-fg", warn());
+      el.style.setProperty("--chip-bg", warn(0.15));
+      el.style.setProperty("--chip-border", warn(0.45));
+      el.style.setProperty("--chip-hover", warn(0.25));
+      el.style.setProperty("--chip-style", "normal");
+    } else if (connecting) {
+      el.style.setProperty("--chip-fg", share(0.7));
+      el.style.setProperty("--chip-bg", share(0.08));
+      el.style.setProperty("--chip-border", share(0.25));
+      el.style.setProperty("--chip-hover", share(0.25));
+      el.style.setProperty("--chip-style", "italic");
+    } else {
+      el.style.setProperty("--chip-fg", share());
+      el.style.setProperty("--chip-bg", share(0.15));
+      el.style.setProperty("--chip-border", share(0.45));
+      el.style.setProperty("--chip-hover", share(0.25));
+      el.style.setProperty("--chip-style", "normal");
+    }
+    this.set("display", "inline-flex");
     return this;
   }
   /** Hide the chip (no active session). */
   clear(): this {
-    (this.el as HTMLElement & { clear(): void }).clear();
+    this.set("display", "none");
     return this;
   }
 }

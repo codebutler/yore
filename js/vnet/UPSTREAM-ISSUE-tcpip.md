@@ -42,7 +42,10 @@ const hex = (s) => Uint8Array.from(s.match(/../g).map((b) => parseInt(b, 16)));
 // ARP who-has 10.0.2.1 (teaches the bridge the guest MAC)…
 const ARP_REQ = hex(
   "ffffffffffff00221538b03d08060001080006040001" +
-    "00221538b03d" + "0a000264" + "000000000000" + "0a000201",
+    "00221538b03d" +
+    "0a000264" +
+    "000000000000" +
+    "0a000201",
 );
 // …and a real Linux TCP SYN 10.0.2.100:46040 → 10.0.2.1:1024 (MSS/SACK/TS/WS),
 // captured from a Buildroot guest.
@@ -56,7 +59,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function buildBridge(stack) {
   const tap = await stack.interfaces.createTap({ mac: "52:54:00:cb:02:01" });
   const bridge = await stack.interfaces.createBridge({
-    ports: [tap], mac: "52:54:00:cb:00:01", ip: "10.0.2.1/24",
+    ports: [tap],
+    mac: "52:54:00:cb:00:01",
+    ip: "10.0.2.1/24",
   });
   return { tap, bridge };
 }
@@ -64,7 +69,10 @@ async function buildBridge(stack) {
 const stack = await createStack();
 // One TCP listener for the stack's lifetime — the SYN target.
 const listener = await stack.tcp.listen({ port: 1024 });
-(async () => { for await (const _ of listener) {} })();
+(async () => {
+  for await (const _ of listener) {
+  }
+})();
 
 // Cycle the bridge ONCE.
 const first = await buildBridge(stack);
@@ -73,7 +81,10 @@ await stack.interfaces.remove(first.bridge); // ← the corrupting call
 // Recreate and drive it with a normal handshake start.
 const second = await buildBridge(stack);
 const writer = second.tap.writable.getWriter();
-(async () => { for await (const _ of second.tap.readable) {} })();
+(async () => {
+  for await (const _ of second.tap.readable) {
+  }
+})();
 await writer.write(ARP_REQ);
 await sleep(150);
 await writer.write(SYN); // ← traps: MEMP_SYS_TIMEOUT empty → unreachable
@@ -97,7 +108,7 @@ outside the stack. Works, but it fixes the port count at stack creation.
 
 ---
 
-*(End of draft. After filing: link the upstream issue on pc#433; when a fixed
+_(End of draft. After filing: link the upstream issue on pc#433; when a fixed
 release lands, re-vendor via `vendor/build.sh`, confirm
 `js/vnet/tap-pool.test.js` still passes, and decide whether the tap pool stays
-— it also gives stable slot reuse — or interface add/remove returns.)*
+— it also gives stable slot reuse — or interface add/remove returns.)_

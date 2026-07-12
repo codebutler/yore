@@ -5,6 +5,13 @@ on:
   push:
     branches:
       - main
+      # Fallback for PRs whose `pull_request` events never fire (PRs created
+      # by the Claude GitHub App bot got zero ci.yml runs — issue #437; PRs
+      # created via the MCP as a user DO trigger). Also gives pre-PR coverage
+      # on session branches. When both events fire for the same commit the
+      # runs are duplicates — accepted cost; the per-ref concurrency group
+      # below still supersedes stale runs within each event type.
+      - "claude/**"
 
 permissions:
   contents: read

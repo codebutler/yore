@@ -15,15 +15,22 @@
 //   nothing outside the backend may interpret it (store.ts's bootSource() is
 //   the one tolerated read, display-only).
 //
-// boot(container, profile, savedState?) — mounts the guest's screen into the
-//   given container element and resolves to a VmHandle once the emulator is
-//   constructed (NOT necessarily once the guest OS is up — boot progress
-//   beyond construction has no reporting seam yet; a heavy backend that
-//   streams multi-hundred-MB images should surface its own progress UI inside
-//   `container` until then). Rejects on construction failure — the caller
-//   shows the error in the VM window's status bar. `savedState` is a Blob
-//   previously produced by THIS backend's saveState(); a backend must
-//   tolerate a stale/incompatible snapshot by rejecting cleanly (not hanging).
+// boot(container, profile, savedState?, onProgress?) — mounts the guest's
+//   screen into the given container element and resolves to a VmHandle once the
+//   emulator is CONSTRUCTED (NOT necessarily once the guest OS is up: a backend
+//   that streams its OS image fetches it asynchronously and keeps loading after
+//   boot() resolves). `onProgress` (BootProgress) is the OPTIONAL asset-download
+//   reporting seam: the backend calls it as boot assets download and once more
+//   with `{done:true}` when the guest has finished loading. It may fire BOTH
+//   before AND after boot() resolves (construction ≠ loaded), so the caller
+//   keeps the callback live past the await — the Machines manager renders it in
+//   the VM window's status bar. Backends with nothing to stream (mock, Mini
+//   vMac's vendored disk, a v86 save-state restore) simply never call it, so the
+//   caller must not depend on ever receiving a progress event. Rejects on
+//   construction failure — the caller shows the error in the VM window's status
+//   bar. `savedState` is a Blob previously produced by THIS backend's
+//   saveState(); a backend must tolerate a stale/incompatible snapshot by
+//   rejecting cleanly (not hanging).
 //
 // Threading: emulation MUST run off the main thread (the workers rule —
 //   .claude/rules/workers.md). v86 is the reference (v86-worker.js); a new
@@ -87,6 +94,13 @@
 
 /** @typedef {{ write(bytes: Uint8Array): void, onData(cb: (b: Uint8Array) => void): void }} SerialChannel */
 
+/** @typedef {Object} BootProgress   asset-download progress during boot (see header)
+ *  @property {number} loaded        bytes fetched so far for the current asset
+ *  @property {number} [total]       total bytes when the server sends a length; omitted otherwise
+ *  @property {string} [fileName]    short name of the asset being fetched (basename)
+ *  @property {boolean} [done]       final call — the guest has finished loading (loaded/total meaningless)
+ */
+
 /** @typedef {Object} VmHandle
  *  @property {() => void} pause
  *  @property {() => void} resume
@@ -103,7 +117,7 @@
  *  @property {string} label
  *  @property {boolean} exclusive   true => only one running instance (acquire emscripten-slot)
  *  @property {() => Profile[]} catalog
- *  @property {(container: HTMLElement, profile: Profile, savedState?: Blob) => Promise<VmHandle>} boot
+ *  @property {(container: HTMLElement, profile: Profile, savedState?: Blob, onProgress?: (p: BootProgress) => void) => Promise<VmHandle>} boot
  */
 
 export {};

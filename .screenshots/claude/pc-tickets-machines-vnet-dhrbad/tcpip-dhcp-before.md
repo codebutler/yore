@@ -4,7 +4,7 @@
 "Host services" group listing the /Ctl desktop control bridge on :1024 and
 the 9P file sharing export on :564, both listening).
 **Area:** js/apps/settings-network/ + js/vnet/
-**Used in:** PR TBD · commit TBD
+**Used in:** PR #478 · commit 6bd8eb79
 **Captured:** 2026-07-12
 
 <table>

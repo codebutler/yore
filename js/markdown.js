@@ -33,6 +33,7 @@ export function wrapMarkdownHtml(bodyHtml) {
 <meta charset="utf-8">
 <link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/scrollbar.css">
 <style>
   html, body { margin: 0; padding: 0; }
   body {

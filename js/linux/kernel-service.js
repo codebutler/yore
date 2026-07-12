@@ -10,6 +10,7 @@
 
 import { bootNixSystem, makeConsoleSession } from "../../vendor/linux-wasm/runtime/index.js";
 import { serveCtlVsock } from "../guest-ctl/vsock.js";
+import { serveGuestFs } from "./guest-fs.js";
 import { getWaylandCompositor } from "./wayland-compositor.js";
 import * as vfs from "../vfs/index.js";
 import * as vnet from "../vnet/index.js";
@@ -35,6 +36,12 @@ export function createKernelService(opts = {}) {
   // image (mirroring how trans_cb was retired only after virtio-9p booted).
   /** @type {(() => void) | null} teardown for the vsock /Ctl listener */
   let ctlVsockStop = null;
+  // Reverse 9P (issue #472): the guest's read-only 9P server (`ninepd`)
+  // connects out over vsock and pc mounts the running guest's filesystem at
+  // /Linux (removable volume — appears when ninepd dials in after boot, ejects
+  // on drop/shutdown). Images without ninepd never connect → no mount.
+  /** @type {(() => void) | null} teardown for the /Linux guest-fs listener */
+  let guestFsStop = null;
   /** @type {Promise<any> | null} */
   let bootPromise = null;
   /** @type {{ id: string, detach(): void } | null} active vnet tap port for the guest NIC */
@@ -187,17 +194,24 @@ export function createKernelService(opts = {}) {
         // desktop seams (open/clipboard/notify) over it. Wired whenever the app
         // injects its seams; the guest connects via `pcctl` when it wants to drive
         // the desktop.
-        vsock: opts.ctl
-          ? {
-              onReady: (device) => {
-                try {
-                  ctlVsockStop = serveCtlVsock(device, opts.ctl);
-                } catch (e) {
-                  console.error("[linux] vsock /Ctl serve failed", e);
-                }
-              },
+        vsock: {
+          onReady: (device) => {
+            if (opts.ctl) {
+              try {
+                ctlVsockStop = serveCtlVsock(device, opts.ctl);
+              } catch (e) {
+                console.error("[linux] vsock /Ctl serve failed", e);
+              }
             }
-          : undefined,
+            // /Linux guest-fs mount (issue #472) — mounts into the same VFS
+            // the engine serves to the guest (the real js/vfs in production).
+            try {
+              guestFsStop = serveGuestFs(device, { vfs: baseVfs });
+            } catch (e) {
+              console.error("[linux] guest fs serve failed", e);
+            }
+          },
+        },
       });
       // If [worker error] fails the boot first, a later bootNixSystem rejection
       // must not surface as an unhandled rejection (→ global error handler).
@@ -364,6 +378,10 @@ export function createKernelService(opts = {}) {
       ctlVsockStop?.();
     } catch {}
     ctlVsockStop = null;
+    try {
+      guestFsStop?.(); // unlisten + eject /Linux
+    } catch {}
+    guestFsStop = null;
     netPort?.detach();
     netPort = null;
     handle?.kill();

@@ -25,6 +25,7 @@ export const manifest = {
     display: {
       description: "Return the calculator's current display as a string.",
       returns: { type: "string" },
+      raises: false, // read-only query — don't raise the window (issue #440)
     },
     clear: { description: "Reset the calculator to 0." },
     evaluate: {

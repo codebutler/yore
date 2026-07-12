@@ -4,20 +4,34 @@
 // validates args against `schemas.<verb>`, then calls the matching export.
 //
 // Targets the most-recently-focused window's engine via the app instance's
-// active() (no DOM here), or a detached engine when no window is open.
+// active() (no DOM here). With no window open it OPENS one and drives that —
+// never a detached off-screen engine, whose results the user could never see
+// (issue #440).
 
 import { z } from "../../../vendor/zod/zod.mjs";
 import { loadAppModule } from "../../app-registry.js";
 import { Engine, dispatchKey } from "./calc.ts";
 
 interface CalcApp {
+  show(): Promise<void>;
   active(): Engine | undefined;
 }
 
-let detached: Engine | null = null;
 async function targetEngine(): Promise<Engine> {
   const calc = (await loadAppModule("calc")) as CalcApp;
-  return calc.active() ?? (detached ||= new Engine());
+  let eng = calc.active();
+  if (!eng) {
+    // show() mounts + focuses a fresh Calc window synchronously enough that
+    // active() (frontmostWindow over the focus stack) resolves right after.
+    await calc.show();
+    eng = calc.active();
+  }
+  if (!eng) {
+    const err = new Error("could not open a Calc window") as Error & { code?: string };
+    err.code = "APP_NOT_RUNNING";
+    throw err;
+  }
+  return eng;
 }
 
 // Verb arg schemas — the dispatcher validates against these before the handler

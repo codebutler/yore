@@ -33,6 +33,7 @@ import {
 // toolkit bundle. CodeEditor loads js/code-editor.js via dynamic import() at
 // mount time (see #mount), so apps that never use an editor pay nothing.
 import type { createCodeEditor } from "../../js/code-editor.js";
+import { styleRule } from "./style-rule.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
@@ -1826,17 +1827,16 @@ export class DataTable<T = unknown> extends Widget {
 // to the device pixel grid, so the 1px line stays a crisp hairline even when
 // the flex layout lands the divider slot on a fractional boundary (a bg-filled
 // 1px flex item antialiases to a soft grey stripe there). The rest/hover/active
-// colors and thickness go through the ORDINARY hover()/active() state
-// composition (not a static CSS rule) so a caller can override them
-// (dividerColor/dividerHoverColor/dividerPx) without fighting
-// inline-style-vs-stylesheet specificity — scribe's two splitters use the
-// classic fg-.15/accent-.4/5px recipe instead of the fg-.18/accent-.6/1px
-// default. Only the invisible ±4px grab-strip (paints nothing) stays a
-// shared static rule since it never needs to vary.
-const SPLIT_CSS = `
-.tk-split-divider::before { content: ""; position: absolute; inset: 0 -4px; }
-.tk-split-divider.tk-split-y::before { inset: -4px 0; }
-.tk-split-ratio-a { flex: 1 1 0; }`;
+// colors and thickness are a real `styleRule`-backed class (the toolkit's
+// first `styleRule` consumer — see sdk/gui/style-rule.ts) with genuine
+// `&:hover`/`&:active` CSS pseudo-selectors, built fresh per instance so a
+// caller's dividerColor/dividerHoverColor/dividerPx overrides (scribe's two
+// splitters use the classic fg-.15/accent-.4/5px recipe instead of the
+// fg-.18/accent-.6/1px default) land in the class instead of fighting
+// inline-style-vs-stylesheet specificity. `styleRule` dedups by content, so
+// every default-styled x-axis divider across the app shares ONE class. The
+// invisible ±4px grab-strip (paints nothing, `&::before`) rides in the same
+// class, in the `base` layer (structural, not a state).
 
 export interface SplitViewOpts {
   mode?: "px" | "ratio";
@@ -1884,25 +1884,20 @@ export class SplitView extends Box {
     const divColor = opts.dividerColor ?? fg(0.18);
     const divHover = opts.dividerHoverColor ?? accent(0.6);
     const divPx = opts.dividerPx ?? 1;
-    this.divider = new Box()
-      .cls("tk-split-divider")
-      .flexNone()
-      .relative()
-      .z(1)
-      .rootCss(SPLIT_CSS);
-    if (this.axis === "x")
-      this.divider
-        .borderLeft(divColor, divPx)
-        .cursor("col-resize")
-        .hover((s) => s.borderLeft(divHover, divPx))
-        .active((s) => s.borderLeft(divHover, divPx));
-    else
-      this.divider
-        .cls("tk-split-y")
-        .borderBottom(divColor, divPx)
-        .cursor("row-resize")
-        .hover((s) => s.borderBottom(divHover, divPx))
-        .active((s) => s.borderBottom(divHover, divPx));
+    const borderProp = this.axis === "x" ? "border-left" : "border-bottom";
+    const dividerClass = styleRule({
+      [borderProp]: `${divPx}px solid ${divColor}`,
+      "&::before": {
+        content: '""',
+        position: "absolute",
+        inset: this.axis === "x" ? "0 -4px" : "-4px 0",
+      },
+      "&:hover": { [borderProp]: `${divPx}px solid ${divHover}` },
+      "&:active": { [borderProp]: `${divPx}px solid ${divHover}` },
+    });
+    this.divider = new Box().flexNone().relative().z(1).cls(dividerClass);
+    if (this.axis === "x") this.divider.cursor("col-resize");
+    else this.divider.cls("tk-split-y").cursor("row-resize");
     if (this.mode === "ratio") {
       // "1 1 0" (equal-ish, growable) lives in the class as the pre-ratio
       // resting look; apply the real stored/default ratio ("0 0 X%", fixed)
@@ -1911,7 +1906,7 @@ export class SplitView extends Box {
       // not just callers that pair ratio mode with a collapsible pane B
       // (whose bindShowB effect applies it a tick later, redundantly but
       // harmlessly, since it runs synchronously right after construction).
-      a.cls("tk-split-ratio-a");
+      a.cls(styleRule({ flex: "1 1 0" }));
       this.applyRatio(this.storedRatio());
     } else {
       this.applyPx(this.storedPx());

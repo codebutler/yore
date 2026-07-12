@@ -117,6 +117,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .padX(5)
     .padY(5)
     .minW(0)
+    .grow()
     .border(accent(0.4))
     .bg(accent(0.06))
     .child(nowPlayingHost);
@@ -168,8 +169,18 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(panelToggle("playlist", "PL", "Toggle Playlist"))
     .child(panelToggle("sequencer", "SQ", "Toggle Sequencer"));
 
+  // .grow() so the display panels absorb any body height beyond the rows'
+  // natural size — the transport row then rests at the bottom with the
+  // body's own 6px padding instead of a dead gap below it.
   const rightCol = new Box().flexCol().grow().minW(0).gap(3).child(trackBox).child(volRow);
-  const displayGrid = new Box().flexRow().items("stretch").gap(6).child(timeBox).child(rightCol);
+  const displayGrid = new Box()
+    .flexRow()
+    .items("stretch")
+    .gap(6)
+    .grow()
+    .minH(0)
+    .child(timeBox)
+    .child(rightCol);
 
   // ── seek bar (driver-filled host) ─────────────────────────────────────────
   const seekHost = new Box().w("100%");

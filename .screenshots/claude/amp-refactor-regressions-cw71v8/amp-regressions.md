@@ -24,3 +24,9 @@ Scrollbar painted width measured headed under xvfb (headless shell never paints 
 The volume row (mute + VZ/PL/SQ) was ported as full ToolButton faces (14px font, 3px 10px padding, minW 28) — the classic row used `.cb-mini-btn` (11px, 2px 6px, min-width 0), so the wider buttons overflowed the lead window and clipped SQ. Restored the mini metrics + the `--toggle` dim (0.55 when the panel is closed).
 
 ![Controls with mini volume-row buttons, SQ fully visible](./after2-controls.png)
+
+## Follow-up: dead space below the transport row
+
+The lead window is a fixed 130px tall and the ported rows come up shorter than the classic ones, so the leftover height pooled below the transport row. The display grid (and the marquee panel inside it) now `.grow()` to absorb the slack, leaving the transport row at the bottom with the body's own 6px padding — measured 6px top / 6px bottom / 6px sides.
+
+![Controls with symmetric 6px body padding](./after3-controls.png)

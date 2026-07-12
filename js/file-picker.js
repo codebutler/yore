@@ -14,10 +14,12 @@
 // is selected — see "Enter guard" below).
 //
 // UI:
-// - Left sidebar: fixed shortcuts (PC, Home, Desktop, Documents,
-//   Network) rendered as a single-column stack of square tiles. Click
-//   jumps `currentPath` to that location. A shortcut highlights only
-//   when `currentPath` is exactly that folder (not a descendant).
+// - Left sidebar: the shared "Locations" tree (js/places-tree.ts, the same
+//   expandable <cb-tree>/toolkit Tree Filer uses) — PC / Network / mounted
+//   volumes / a persistent Host slot. Selecting a folder navigates there;
+//   expanding drills in; the Host slot picks + mounts a host folder;
+//   right-click opens the folder's icon menu (Eject, Info, …). It inherits
+//   the hierarchy + Host behavior from the shared store automatically.
 // - Top of right pane: the shared hybrid path bar (Back/Forward/Up +
 //   breadcrumb/type-a-path frame — see js/path-bar.js) plus a list/icons
 //   view-mode toggle. The view choice persists in localStorage under
@@ -37,10 +39,12 @@
 
 import { customDialog } from "./dialog.js";
 import { createFolderView } from "./folder-view.js";
-import { createGlyph } from "./icon-glyph.js";
 import { createPathBar } from "./path-bar.js";
 import { pushHandler, isTextInput } from "./keyboard.js";
 import { importCss } from "./css-import.js";
+import { createTreeStore } from "./places-tree.ts";
+import { Tree } from "../sdk/gui/toolkit.ts";
+import "./components/cb-tree.js"; // ensure <cb-tree> is registered before use
 
 const VIEW_KEY = "cb.file-picker.view";
 
@@ -55,14 +59,6 @@ const pickerSheets = [
   importCss(import.meta.url, "../css/cb-folder-view.css"),
   importCss(import.meta.url, "../css/cb-view-toggle.css"),
   importCss(import.meta.url, "../css/cb-desktop-icon.css"),
-];
-
-const SHORTCUTS = [
-  { path: "/", icon: "px-pc-case", label: "PC" },
-  { path: "/Home", icon: "px-home", label: "Home" },
-  { path: "/Home/Desktop", icon: "px-grid-2x2", label: "Desktop" },
-  { path: "/Home/Documents", icon: "px-file-text", label: "Documents" },
-  { path: "/Network", icon: "px-cloud", label: "Network" },
 ];
 
 function defaultTitleFor(mode) {
@@ -93,13 +89,6 @@ function saveView(v) {
   try {
     localStorage.setItem(VIEW_KEY, v);
   } catch {}
-}
-
-// Exact match only — a shortcut highlights when you're *at* that folder,
-// not when you're somewhere inside it. Returns the shortcut path or null.
-function activeShortcut(currentPath) {
-  const hit = SHORTCUTS.find((sc) => sc.path === currentPath);
-  return hit ? hit.path : null;
 }
 
 /** @param {{ title?: string, mode?: string, startPath?: string, okLabel?: string, accept?: string[], multi?: boolean, defaultName?: string, parent?: any }} [opts] */
@@ -166,7 +155,8 @@ export async function pickPath({
     // cursor within an existing stack).
     selectedPaths = new Set();
     lastSelectedEntry = null;
-    renderSidebar();
+    void treeStore.setCurrentPath(currentPath);
+    syncTree();
     pathBar.setPath(currentPath);
     updatePrimary();
     view.navigate(currentPath);
@@ -200,6 +190,30 @@ export async function pickPath({
   const sidebar = document.createElement("div");
   sidebar.className = "cb-file-picker-sidebar";
   body.appendChild(sidebar);
+
+  // Places rail = the shared "Locations" tree (same store Filer drives).
+  // navigateTo is hoisted; the store's async rebuild fires onChange after
+  // this synchronous setup, so `tree` is always assigned by then.
+  const treeStore = createTreeStore({ onChange: () => syncTree() });
+  const tree = new Tree()
+    .grow()
+    .minH(0)
+    .value(currentPath)
+    .onSelect(async (id) => {
+      // Normal nodes resolve to themselves; the Host slot picks + mounts a
+      // host folder and resolves to the new mount path.
+      const dest = await treeStore.activate(id);
+      if (dest) navigateTo(dest);
+    })
+    .onToggle((id, expanded) => treeStore.toggle(id, expanded))
+    .onContext((d) => {
+      if (d.kind !== "empty" && d.id) treeStore.openNodeMenu(d.x, d.y, d.id, (p) => navigateTo(p));
+    });
+  sidebar.appendChild(tree.el);
+
+  function syncTree() {
+    tree.nodes(treeStore.roots()).expanded(treeStore.expanded()).value(currentPath);
+  }
 
   const pane = document.createElement("div");
   pane.className = "cb-file-picker-pane";
@@ -321,30 +335,11 @@ export async function pickPath({
     pushHistory(next);
     selectedPaths = new Set();
     lastSelectedEntry = null;
-    renderSidebar();
+    void treeStore.setCurrentPath(currentPath);
+    syncTree();
     pathBar.setPath(currentPath);
     updatePrimary();
     view.navigate(currentPath);
-  }
-
-  function renderSidebar() {
-    clear(sidebar);
-    const active = activeShortcut(currentPath);
-    for (const sc of SHORTCUTS) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "cb-file-picker-place";
-      if (sc.path === active) btn.classList.add("is-selected");
-      // Same glyph rendering as the grid-view tiles so the places column
-      // reads as a single-column variant of the icon view.
-      btn.appendChild(createGlyph(sc.icon, { className: "cb-file-picker-place-glyph" }));
-      const label = document.createElement("span");
-      label.className = "cb-file-picker-place-label";
-      label.textContent = sc.label;
-      btn.appendChild(label);
-      btn.addEventListener("click", () => navigateTo(sc.path));
-      sidebar.appendChild(btn);
-    }
   }
 
   function renderViewToggle() {
@@ -372,8 +367,10 @@ export async function pickPath({
     }
   }
 
-  // Initial paint. (Nav buttons + crumbs paint themselves in createPathBar.)
-  renderSidebar();
+  // Initial paint. (Nav buttons + crumbs paint themselves in createPathBar;
+  // the places tree paints from its store's async rebuild via syncTree.)
+  syncTree();
+  void treeStore.setCurrentPath(currentPath);
   renderViewToggle();
 
   // The primary button doesn't exist until customDialog's setup rAF
@@ -409,6 +406,7 @@ export async function pickPath({
   offKeyNav();
   pathBar.destroy(); // pop the path-edit handler if the dialog closed mid-edit
   view.destroy();
+  treeStore.destroy();
 
   // Enter guard: customDialog's Enter handler resolves true even when
   // our primary button is disabled. Treat no-selection as cancel.

@@ -122,17 +122,20 @@ export function create() {
   };
 
   async function applicationItems() {
-    if (!kernel.isBooted()) {
-      return [{ label: "Start Linux to load applications", disabled: true }];
-    }
     /** @type {any[]} */
     let entries;
     try {
+      // The live mount is the source of truth — consult it first, and use the
+      // kernel state only to word the placeholder when it isn't there.
       entries = await vfs.list(APPLICATIONS_DIR);
     } catch {
-      // Booted but /Linux (or the profile dir) isn't there — the image
-      // predates the guest's ninepd file server, or it hasn't dialed in yet.
-      return [{ label: "Guest filesystem not available in this image", disabled: true }];
+      return [
+        kernel.isBooted()
+          ? // Booted but /Linux (or the profile dir) isn't there — the image
+            // predates the guest's ninepd file server, or it hasn't dialed in.
+            { label: "Guest filesystem not available in this image", disabled: true }
+          : { label: "Start Linux to load applications", disabled: true },
+      ];
     }
     const files = [];
     for (const e of entries) {
@@ -152,8 +155,12 @@ export function create() {
     }));
   }
 
-  /** @param {MouseEvent} e */
+  /** Tray-icon click handler; also a published intent (scripting/tests can
+   *  open the real menu with a synthetic position). Idempotently ensures the
+   *  tray icon exists, mirroring a real tray interaction.
+   *  @param {{ clientX: number, clientY: number }} e */
   function openTrayMenu(e) {
+    ensureTray();
     openMenu({
       x: e.clientX,
       y: e.clientY,
@@ -216,5 +223,5 @@ export function create() {
     tray.remove(TRAY_ID);
   }
 
-  return { show, hide, isVisible, onQuit, openConsole, launchGuestApp };
+  return { show, hide, isVisible, onQuit, openConsole, launchGuestApp, openTrayMenu };
 }

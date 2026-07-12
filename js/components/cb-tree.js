@@ -46,9 +46,10 @@
 // component's own glyph sizing overrides win.
 
 import { importCss } from "../css-import.js";
+import { iconsSheet } from "../base-sheet.js";
 
 const sheets = await Promise.all([
-  importCss(import.meta.url, "../../css/icons.css"),
+  iconsSheet(),
   importCss(import.meta.url, "../../css/cb-tree.css"),
 ]);
 

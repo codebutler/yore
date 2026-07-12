@@ -17,6 +17,7 @@ import "./long-press.js";
 // Module-load order = listener-registration order on the same node.
 import "./meta-tracker.js";
 import { installCursorPaths } from "./cursor-paths.js";
+import { installDocumentBaseSheets } from "./base-sheet.js";
 import "./canvas-grid.js";
 import "./keyboard.js";
 import "./anim-speed.js";
@@ -48,6 +49,11 @@ import { initNetwork } from "./network/index.js";
 import { init as initVFS } from "./vfs/index.js";
 import { seedSystemDefaults } from "./system-defaults.js";
 import { finishBootstrap as finishTrayBootstrap } from "./taskbar/tray.js";
+// Install base.css + icons.css into the document FIRST, before anything
+// else runs — synchronous <style> insertion positioned BEFORE the main.css
+// <link>, so the cascade order matches the old @import chain exactly and
+// nothing JS-built can paint without them. See js/base-sheet.js.
+installDocumentBaseSheets();
 // Cover the screen before anything renders; the desktop builds behind it.
 mountBootCurtain();
 // Rewrite the custom cursor URLs to absolute so they survive subpath hosting

@@ -7,12 +7,15 @@
 // adopted into the root explicitly.
 //
 // What's adopted (and why this list, not more):
-//   - css/base.css     — the `*` reset, form-control styling, and the big
-//                        library of shared utility classes (.cb-panel,
-//                        .cb-list-item, .cb-toolbar-btn, .cb-split, …) that
-//                        apps use directly in their markup.
-//   - css/icons.css    — the .px-* glyph classes (mask-image based, so they
-//                        do NOT cross the boundary on their own).
+//   - base.css (js/base-sheet.js) — the `*` reset, form-control styling, and
+//                        the big library of shared utility classes
+//                        (.cb-panel, .cb-list-item, .cb-toolbar-btn,
+//                        .cb-split, …) that apps use directly in their
+//                        markup. Owned by base-sheet.js (not a css/ file
+//                        anymore) — see that module's header for why.
+//   - icons.css (js/base-sheet.js) — the .px-* glyph classes (mask-image
+//                        based, so they do NOT cross the boundary on their
+//                        own). Same shared module as base.css above.
 //   - css/cb-window.css — adopted wholesale: its window-frame selectors
 //                        (cb-window, cb-titlebar, …) simply don't match
 //                        inside the shadow, while the app-body chrome it
@@ -33,18 +36,18 @@
 //   - Theme tokens + cursor vars (css/tokens.css, css/cursors.css) are
 //     custom properties declared on :root. Custom properties are inherited,
 //     so they cross the shadow boundary for free — re-adopting them would
-//     be dead weight.
+//     be dead weight. (They also each have a hard runtime blocker to ever
+//     becoming a JS-owned sheet — see js/base-sheet.js's header.)
 //   - Truly self-contained components (cb-tabs, cb-tree, cb-sidebar, …) carry
 //     their own CSS in their OWN nested shadow root, so apps don't adopt those.
 
 import { importCss, importCssLayered } from "./css-import.js";
+import { baseSheet, iconsSheet, layeredBaseSheet, layeredIconsSheet } from "./base-sheet.js";
 
-const BASE_FILES = [
-  "../css/base.css",
-  "../css/icons.css",
-  "../css/cb-window.css",
-  "../css/cb-table.css",
-];
+// cb-window.css/cb-table.css still live as real css/ files, fetched via
+// importCss — only base.css/icons.css moved into base-sheet.js (see its
+// header for why those two specifically were safe to absorb).
+const REMAINING_BASE_FILES = ["../css/cb-window.css", "../css/cb-table.css"];
 
 let basePromise = null;
 let layeredBasePromise = null;
@@ -78,7 +81,9 @@ export const LEGACY_BASE_LAYER = "legacy-base";
 export function appBaseSheets() {
   if (!basePromise) {
     basePromise = Promise.all([
-      ...BASE_FILES.map((f) => importCss(import.meta.url, f)),
+      baseSheet(),
+      iconsSheet(),
+      ...REMAINING_BASE_FILES.map((f) => importCss(import.meta.url, f)),
       import("../sdk/gui/style-rule.ts").then((m) => m.styleSheet()),
     ]);
   }
@@ -102,7 +107,9 @@ export function appBaseSheets() {
 export function layeredBaseSheets() {
   if (!layeredBasePromise) {
     layeredBasePromise = Promise.all([
-      ...BASE_FILES.map((f) => importCssLayered(import.meta.url, f, LEGACY_BASE_LAYER)),
+      layeredBaseSheet(LEGACY_BASE_LAYER),
+      layeredIconsSheet(LEGACY_BASE_LAYER),
+      ...REMAINING_BASE_FILES.map((f) => importCssLayered(import.meta.url, f, LEGACY_BASE_LAYER)),
       import("../sdk/gui/style-rule.ts").then((m) => m.styleSheet()),
     ]);
   }

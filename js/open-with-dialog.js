@@ -10,9 +10,9 @@ import { APPS } from "./app-registry.js";
 import { customDialog } from "./dialog.js";
 import { openEntryWith, candidateAppsFor } from "./file-opener.js";
 import { paintGlyph } from "./icon-glyph.js";
-import { importCss } from "./css-import.js";
+import { iconsSheet as sharedIconsSheet } from "./base-sheet.js";
 
-const iconsSheet = importCss(import.meta.url, "../css/icons.css");
+const iconsSheet = sharedIconsSheet();
 
 const listSheet = new CSSStyleSheet();
 listSheet.replaceSync(`

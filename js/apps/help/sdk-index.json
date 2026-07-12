@@ -120,6 +120,18 @@
           ]
         },
         {
+          "path": "js/base-sheet.js",
+          "title": "base-sheet",
+          "blurb": "Toolkit-owned base layer — the reset/utility-class library (base.css) and the .px-* glyph library (icons.css), owned …",
+          "exports": [
+            "baseSheet",
+            "iconsSheet",
+            "layeredBaseSheet",
+            "layeredIconsSheet",
+            "installDocumentBaseSheets"
+          ]
+        },
+        {
           "path": "js/boot-session.js",
           "title": "boot-session",
           "blurb": "Boot session: the full-screen curtain shown during boot, plus the mobile-resolution warning and the Win2000-style log…",
@@ -177,7 +189,7 @@
           "path": "js/css-import.js",
           "title": "css-import",
           "blurb": "Cross-browser shim for `import sheet from './x.css' with { type: 'css' }`.",
-          "exports": ["importCss", "importCssLayered"]
+          "exports": ["absolutizeUrls", "importCss", "importCssLayered"]
         },
         {
           "path": "js/cursor.js",

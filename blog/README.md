@@ -65,6 +65,11 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [DOSBox kept renaming the browser tab](./2026-07-12-dosbox-stop-renaming-the-tab.md) —
+  a one-line SDL caption hook that clobbered `document.title`, why the existing
+  `routeWindowTitle` helper couldn't reach it (everything sealed in a factory
+  closure), and reaching in through `Module["canvas"]` with a documented
+  post-fetch codemod.
 - [Real CSS, hidden from apps: seven PRs of shell-epic foundation in one sitting](./2026-07-12-the-shell-epic-phase-1.md) —
   Phase 1 of the shell-migration epic: the spec argued into shape, seven delegated-and-reviewed
   PRs, two CSS cascade dead ends caught by the pixel harness, and the first css/ files deleted.
@@ -84,7 +89,6 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
   three generic hooks (install-time ABI guard, remove-while-running guard,
   sidecar cleanup) for the Linux package in Add/Remove, and the deferred-teardown
   race where `await quitApp()` returns before the app has actually stopped.
->>>>>>> origin/main
 - [The last dom-host (and the bug we ported on purpose)](./2026-07-10-last-dom-host.md) —
   finishing the sdk/gui migration by driving `dom-host.js` to zero, the Filer
   bug a byte-diff faithfully preserved, and what happens when a background agent

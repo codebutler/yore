@@ -5,22 +5,30 @@ name: E2E
 # Worker/R2 dependency, so green here never depends on production hosting.
 
 on:
-  pull_request:
+  # `pull_request_target` (not `pull_request`) so a single run fires for EVERY
+  # PR, including those opened by the Claude GitHub App whose `pull_request`
+  # events GitHub suppresses (issue #437). Full rationale + the SECURITY note on
+  # checking out the PR head lives in ci.yml — the same constraints apply here
+  # (private single-repo, contents:read, no secrets), so keep it that way.
+  pull_request_target:
+    types: [opened, synchronize, reopened]
   push:
     branches:
       - main
-      # Same fallback as ci.yml: app-bot-created PRs get no `pull_request`
-      # events (issue #437), so session branches run on push too.
-      - "claude/**"
 
 permissions:
   contents: read
+  # dorny/paths-filter (the `changes` gate job) resolves the PR's changed files
+  # via the GitHub API (`pulls.listFiles`) under pull_request_target — it can't
+  # diff locally when the checkout is the base ref. That API call needs
+  # `pull-requests: read`; without it the gate fails with a deterministic
+  # "Resource not accessible by integration" 403 (contents:read alone can't
+  # read the PR file list).
+  pull-requests: read
 
-# New pushes to the same branch supersede in-flight runs. Keyed on the head
-# branch name so the push-event and pull_request-event runs of the same commit
-# share one group and the duplicate cancels itself (full note in ci.yml).
+# New pushes to the same PR (or main) supersede in-flight runs.
 concurrency:
-  group: e2e-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: e2e-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -32,12 +40,21 @@ jobs:
   # a JS action), so the e2e status check still reports on every PR even when the
   # heavy jobs are skipped — no "expected — waiting" limbo on a required check.
   changes:
-    runs-on: namespace-profile-default
+    runs-on: namespace-profile-xs # trivial: checkout + paths-filter
     outputs:
       atlas: ${{ steps.filter.outputs.atlas }}
       guest: ${{ steps.filter.outputs.guest }}
     steps:
+      # Check out the PR head with full history so paths-filter's base...head
+      # diff resolves. Under pull_request_target the default checkout is the
+      # base ref (HEAD == base → zero changes detected → both heavy jobs wrongly
+      # skipped); pulling the head restores a real diff. fetch-depth: 0 gives
+      # paths-filter the base commit to diff against (and its API fallback,
+      # granted by pull-requests: read above, still covers force-pushes).
       - uses: actions/checkout@v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
       - uses: dorny/paths-filter@v3.0.2
         id: filter
         with:
@@ -69,10 +86,13 @@ jobs:
   atlas:
     needs: changes
     if: ${{ needs.changes.outputs.atlas == 'true' }}
-    runs-on: namespace-profile-default
+    runs-on: namespace-profile-md # Playwright + disc install, isolated pool
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4.2.2
+        with:
+          # Run the PR's own code (pull_request_target defaults to base).
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       # Pin Node 22: the e2e scripts run under ambient `node`.
       # See .claude/rules/ci-workflows.md.
       - uses: actions/setup-node@v4
@@ -111,10 +131,13 @@ jobs:
   guest-services:
     needs: changes
     if: ${{ needs.changes.outputs.guest == 'true' }}
-    runs-on: namespace-profile-default
+    runs-on: namespace-profile-md # v86 emulator + Playwright, isolated pool
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4.2.2
+        with:
+          # Run the PR's own code (pull_request_target defaults to base).
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

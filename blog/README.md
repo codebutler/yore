@@ -65,6 +65,10 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [Mounting the guest: pc learns to read its own Linux VM's filesystem](./2026-07-12-mounting-the-guest.md) —
+  the reverse of the guest's /mnt/pc mount: pc as a 9P2000.L client over a
+  vsock reverse connection, symlink-splice walks through the Nix tree, and a
+  tray launcher that reads the guest's .desktop entries live.
 - [The last dom-host (and the bug we ported on purpose)](./2026-07-10-last-dom-host.md) —
   finishing the sdk/gui migration by driving `dom-host.js` to zero, the Filer
   bug a byte-diff faithfully preserved, and what happens when a background agent

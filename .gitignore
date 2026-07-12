@@ -84,3 +84,7 @@ data/omnia-images/
 
 # Atlas Data disc (#288): built artifacts (the committed seed lives in test-fixtures/)
 data/atlas/_dist/
+
+# wrangler CLI local state (account cache) — created by any `bunx wrangler` run
+# from the repo root (e.g. scripts/screenshot-upload.sh); never committed.
+.wrangler/

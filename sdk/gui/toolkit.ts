@@ -29,6 +29,7 @@ import {
   observeElementRect,
   observeElementOffset,
 } from "../../vendor/tanstack-virtual/tanstack-virtual.mjs";
+import { createTableGrid, type TableGridController } from "./table-grid.ts";
 // Type-only — erased at runtime, so CodeMirror is NOT pulled into the shared
 // toolkit bundle. CodeEditor loads js/code-editor.js via dynamic import() at
 // mount time (see #mount), so apps that never use an editor pay nothing.
@@ -2259,28 +2260,28 @@ export class Tree extends Widget {
   }
 }
 
-// A sortable, resizable data grid — wraps the OS <cb-table> (sort, column
-// resize/drag-reorder, sticky thead, optional `persist` localStorage state;
-// the tanstack-table-core engine under vendor/tanstack-table/). js/gui-app.ts
-// registers the custom element for every toolkit app; css/cb-table.css is one
-// of the base sheets adopted into every app root (js/app-styles.js), so a
-// DataTable caller stays zero-CSS — no importCss/styles: plumbing, no async
-// fetch. (Classic apps hosting the raw <cb-table> element get the same base
-// sheet for free.)
+// A sortable, resizable data grid — renders the table grid via the
+// extracted engine (sdk/gui/table-grid.ts: sort, column resize/drag-
+// reorder, sticky thead, optional `persist` localStorage state; the
+// tanstack-table-core engine under vendor/tanstack-table/). css/cb-table.css
+// is one of the base sheets adopted into every app root (js/app-styles.js),
+// so a DataTable caller stays zero-CSS — no importCss/styles: plumbing, no
+// async fetch. (js/folder-view.js's raw `createTableGrid` consumer gets the
+// same base sheet for free.)
 //
-// Declarative like the raw element: `.columns([...])` + `.data(rows)` (or
-// `.bindData(signal)` to track a reactive list). Row interaction reports
-// VALUES, not DOM (`onRowClick`/`onRowDblClick` get the row + index + a
-// plain click-info record, never a `<tr>`), matching the toolkit's "no held
-// references" contract. `.rowClass(fn)` is the `.is-selected` seam — drive
-// it from a selection Set/computed, same shape as cb-table's raw `rowClass`
-// property. A column's `cell` MAY return a Widget (unwrapped to its
-// element) alongside the raw element/string the host component already
-// accepts, so a rendered cell can use ordinary toolkit children (an icon +
-// label pair) without the app reaching for DOM.
+// Declarative: `.columns([...])` + `.data(rows)` (or `.bindData(signal)` to
+// track a reactive list). Row interaction reports VALUES, not DOM
+// (`onRowClick`/`onRowDblClick` get the row + index + a plain click-info
+// record, never a `<tr>`), matching the toolkit's "no held references"
+// contract. `.rowClass(fn)` is the `.is-selected` seam — drive it from a
+// selection Set/computed, same shape as the engine's raw `setRowClass`.
+// A column's `cell` MAY return a Widget (unwrapped to its element)
+// alongside the raw element/string the engine already accepts, so a
+// rendered cell can use ordinary toolkit children (an icon + label pair)
+// without the app reaching for DOM.
 //
-// `.onRowEl(fn)` is an ESCAPE HATCH mirroring cb-table's own `onRowEl` (an
-// opaque per-`<tr>` hook for DOM-owning wiring a declarative API can't
+// `.onRowEl(fn)` is an ESCAPE HATCH mirroring the engine's own `setOnRowEl`
+// (an opaque per-`<tr>` hook for DOM-owning wiring a declarative API can't
 // express — drag sources, folder-drop targets) — same contract as
 // `Widget.hostEl`: the receiving module casts the opaque handle itself:
 //   table.onRowEl((trEl, row, i) => wireDomOnlyDrag(trEl, row));
@@ -2289,8 +2290,8 @@ export interface DataTableColumn<T> {
   readonly header: string;
   readonly accessor: (row: T) => string | number;
   /** Custom cell content — a Widget (unwrapped), a raw DOM Node, or a
-   *  string (the host component's default when omitted is the accessor
-   *  value, stringified). */
+   *  string (the engine's default when omitted is the accessor value,
+   *  stringified). */
   readonly cell?: (row: T) => string | Node | Widget;
   readonly sortable?: boolean;
   readonly resizable?: boolean;
@@ -2302,90 +2303,94 @@ export interface DataTableRowClickInfo {
   readonly shift: boolean;
   readonly ctrlOrMeta: boolean;
 }
-interface CbTableEl<T> extends HTMLElement {
-  columns: unknown[];
-  data: T[];
-  rowClass: ((row: T, i: number) => string | null) | null;
-  onRowEl: ((tr: HTMLTableRowElement, row: T, i: number) => void) | null;
-  refresh(): void;
-}
 export class DataTable<T = unknown> extends Widget {
+  private readonly grid: TableGridController<T>;
+  private onRowClickFn: ((row: T, index: number, info: DataTableRowClickInfo) => void) | null =
+    null;
+  private onRowDblClickFn: ((row: T, index: number) => void) | null = null;
+
   constructor() {
-    super("cb-table");
+    super("div");
     this.grow().minH(0);
+    this.grid = createTableGrid<T>(this.el, {
+      onRowClick: (row, index, ev) => {
+        this.onRowClickFn?.(row, index, {
+          shift: ev.shiftKey,
+          ctrlOrMeta: ev.ctrlKey || ev.metaKey,
+        });
+      },
+      onRowDblClick: (row, index) => {
+        this.onRowDblClickFn?.(row, index);
+      },
+    });
+    this.own(() => this.grid.destroy());
   }
-  private get host(): CbTableEl<T> {
-    return this.el as unknown as CbTableEl<T>;
-  }
-  /** Column definitions (host component's declarative `columns` setter). A
-   *  Widget `cell` result is unwrapped to its element at the boundary. */
+  /** Column definitions (the engine's declarative `setColumns`). A Widget
+   *  `cell` result is unwrapped to its element at the boundary. */
   columns(cols: ReadonlyArray<DataTableColumn<T>>): this {
-    this.host.columns = cols.map((c) => ({
-      id: c.id,
-      header: c.header,
-      accessor: c.accessor,
-      sortable: c.sortable,
-      resizable: c.resizable,
-      width: c.width,
-      minWidth: c.minWidth,
-      align: c.align,
-      cell: c.cell
-        ? (row: T): string | Node => {
-            const out = c.cell?.(row);
-            return out instanceof Widget ? out.el : (out ?? "");
-          }
-        : undefined,
-    }));
+    this.grid.setColumns(
+      cols.map((c) => ({
+        id: c.id,
+        header: c.header,
+        accessor: c.accessor,
+        sortable: c.sortable,
+        resizable: c.resizable,
+        width: c.width,
+        minWidth: c.minWidth,
+        align: c.align,
+        cell: c.cell
+          ? (row: T): string | Node => {
+              const out = c.cell?.(row);
+              return out instanceof Widget ? out.el : (out ?? "");
+            }
+          : undefined,
+      })),
+    );
     return this;
   }
   /** Row data (imperative — call again to replace). */
   data(rows: T[]): this {
-    this.host.data = rows;
+    this.grid.setData(rows);
     return this;
   }
   /** Track a reactive row list — re-sets `data` whenever the signal changes. */
   bindData(src: ReadSignal<T[]>): this {
     return this.own(
       effect(() => {
-        this.host.data = src.get();
+        this.grid.setData(src.get());
       }),
     );
   }
-  /** localStorage column-state key (sort/widths/order) — the host
-   *  component's `persist` attribute. */
+  /** localStorage column-state key (sort/widths/order) — the engine's
+   *  `setPersist`. */
   persist(key: string): this {
-    return this.attr("persist", key);
+    this.grid.setPersist(key);
+    return this;
   }
   /** Per-row extra class — the `.is-selected` seam. Called with the row's
    *  original value + its rendered index. */
   rowClass(fn: (row: T, i: number) => string | null): this {
-    this.host.rowClass = fn;
+    this.grid.setRowClass(fn);
     return this;
   }
   /** ESCAPE HATCH: per-row DOM wiring the declarative API can't express
    *  (drag sources, drop targets) — see the class doc. */
   onRowEl(fn: (trEl: unknown, row: T, i: number) => void): this {
-    this.host.onRowEl = fn as CbTableEl<T>["onRowEl"];
+    this.grid.setOnRowEl(fn as (tr: HTMLTableRowElement, row: T, i: number) => void);
     return this;
   }
   onRowClick(fn: (row: T, index: number, info: DataTableRowClickInfo) => void): this {
-    return this.on("row-click", (e) => {
-      const d = (e as CustomEvent<{ row: T; index: number; originalEvent?: MouseEvent }>).detail;
-      if (!d) return;
-      const oe = d.originalEvent;
-      fn(d.row, d.index, { shift: !!oe?.shiftKey, ctrlOrMeta: !!(oe?.ctrlKey || oe?.metaKey) });
-    });
+    this.onRowClickFn = fn;
+    return this;
   }
   onRowDblClick(fn: (row: T, index: number) => void): this {
-    return this.on("row-dblclick", (e) => {
-      const d = (e as CustomEvent<{ row: T; index: number }>).detail;
-      if (d) fn(d.row, d.index);
-    });
+    this.onRowDblClickFn = fn;
+    return this;
   }
   /** Force a re-render without changing data (e.g. after mutating rowClass
    *  inputs out-of-band). */
   refresh(): this {
-    this.host.refresh();
+    this.grid.refresh();
     return this;
   }
 }

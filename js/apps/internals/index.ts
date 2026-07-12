@@ -20,7 +20,6 @@ export function create() {
       height: 480,
       minWidth: 560,
       minHeight: 360,
-      // DataTable wraps <cb-table>, the one shared component that isn't
     },
     (chrome) => buildInternalsView(chrome),
     {

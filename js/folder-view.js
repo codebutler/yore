@@ -28,6 +28,13 @@ import { dropOnFolder } from "./drop-action.js";
 import { extractDropFiles, importDropFilesInto } from "./external-drop.js";
 import { openIconMenu, openFolderMenu } from "./icon-menu.js";
 import { isDropletEntry } from "./scripting/droplet-manifest.js";
+// `sdk/gui/table-grid.ts` is loaded lazily (dynamic import, inside
+// buildListBody below), NOT a static top-level import: this module is
+// reachable from js/main.js's eager static import graph (main.js →
+// run-dialog.js → file-picker.js → folder-view.js), and a page can't parse
+// raw TypeScript before sw.js has claimed it — see CLAUDE.md's TypeScript
+// section ("a page must be SW-controlled before it imports .ts") and
+// js/base-sheet.js's header for the same constraint.
 
 function sortEntries(entries) {
   return entries.slice().sort((a, b) => {
@@ -141,7 +148,7 @@ export function createFolderView(opts) {
     entries = sortEntries(entries);
     onListChange(entries);
     if (mode === "list") {
-      root.appendChild(buildListBody(entries, listErr));
+      root.appendChild(await buildListBody(entries, listErr));
     } else {
       root.appendChild(buildIconBody(entries, listErr));
     }
@@ -344,7 +351,8 @@ export function createFolderView(opts) {
     return tile;
   }
 
-  function buildListBody(entries, listErr) {
+  async function buildListBody(entries, listErr) {
+    const { createTableGrid } = await import("../sdk/gui/table-grid.ts");
     const wrap = document.createElement("div");
     wrap.className = "cb-folder-view-list-wrap";
 
@@ -376,9 +384,64 @@ export function createFolderView(opts) {
       return wrap;
     }
 
-    const table = /** @type {any} */ (document.createElement("cb-table"));
-    table.setAttribute("persist", "folder-view.list");
-    table.columns = [
+    // Row selection. Honors `multi` for range/Cmd; single-pick clears on
+    // every plain click. Declared before the grid so its onRowClick/
+    // onRowDblClick callbacks (passed at construction) can close over it.
+    const entryPaths = new Set(entries.map((e) => e.path));
+    /** @type {Set<string>} */
+    const sel = new Set();
+    for (const p of selectionSet) if (entryPaths.has(p)) sel.add(p);
+    let anch = null;
+    for (const p of sel) {
+      anch = p;
+      break;
+    }
+
+    function commitSelection() {
+      selectionSet = new Set(sel);
+      _anchor = anch;
+      notifySelection();
+      grid.refresh();
+    }
+
+    const tableHost = document.createElement("div");
+    const grid = createTableGrid(tableHost, {
+      onRowClick: (/** @type {any} */ row, index, ev) => {
+        if (
+          row.type === "folder"
+            ? !acceptFolders
+            : selectableTypes && !selectableTypes.includes(row.type)
+        ) {
+          return; // row isn't selectable in this picker mode
+        }
+        const orderedRows = grid.getVisibleRows();
+        if (multi && ev && ev.shiftKey && anch) {
+          const aIdx = orderedRows.findIndex((r) => r.path === anch);
+          const bIdx = orderedRows.findIndex((r) => r.path === row.path);
+          if (aIdx >= 0 && bIdx >= 0) {
+            const [lo, hi] = aIdx < bIdx ? [aIdx, bIdx] : [bIdx, aIdx];
+            sel.clear();
+            for (let i = lo; i <= hi; i++) sel.add(orderedRows[i].path);
+          } else {
+            sel.clear();
+            sel.add(row.path);
+            anch = row.path;
+          }
+        } else if (multi && ev && (ev.metaKey || ev.ctrlKey)) {
+          if (sel.has(row.path)) sel.delete(row.path);
+          else sel.add(row.path);
+          anch = row.path;
+        } else {
+          sel.clear();
+          sel.add(row.path);
+          anch = row.path;
+        }
+        commitSelection();
+      },
+      onRowDblClick: (row) => onOpen(row),
+    });
+    grid.setPersist("folder-view.list");
+    grid.setColumns([
       {
         id: "name",
         header: "Name",
@@ -419,67 +482,12 @@ export function createFolderView(opts) {
         accessor: (r) => r.modifiedAt || 0,
         cell: (r) => (r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : "—"),
       },
-    ];
-    table.data = entries;
+    ]);
+    grid.setData(entries);
 
-    // Row selection. Honors `multi` for range/Cmd; single-pick clears on
-    // every plain click.
-    const entryPaths = new Set(entries.map((e) => e.path));
-    /** @type {Set<string>} */
-    const sel = new Set();
-    for (const p of selectionSet) if (entryPaths.has(p)) sel.add(p);
-    let anch = null;
-    for (const p of sel) {
-      anch = p;
-      break;
-    }
+    grid.setRowClass((r) => (sel.has(r.path) ? "is-selected" : null));
 
-    function commitSelection() {
-      selectionSet = new Set(sel);
-      _anchor = anch;
-      notifySelection();
-      table.refresh();
-    }
-
-    table.rowClass = (r) => (sel.has(r.path) ? "is-selected" : null);
-    table.addEventListener("row-click", (e) => {
-      const row = e.detail.row;
-      const ev = e.detail.originalEvent;
-      if (
-        row.type === "folder"
-          ? !acceptFolders
-          : selectableTypes && !selectableTypes.includes(row.type)
-      ) {
-        return; // row isn't selectable in this picker mode
-      }
-      const orderedRows = (table._table?.getRowModel?.()?.rows || []).map((r) => r.original);
-      if (multi && ev && ev.shiftKey && anch) {
-        const aIdx = orderedRows.findIndex((r) => r.path === anch);
-        const bIdx = orderedRows.findIndex((r) => r.path === row.path);
-        if (aIdx >= 0 && bIdx >= 0) {
-          const [lo, hi] = aIdx < bIdx ? [aIdx, bIdx] : [bIdx, aIdx];
-          sel.clear();
-          for (let i = lo; i <= hi; i++) sel.add(orderedRows[i].path);
-        } else {
-          sel.clear();
-          sel.add(row.path);
-          anch = row.path;
-        }
-      } else if (multi && ev && (ev.metaKey || ev.ctrlKey)) {
-        if (sel.has(row.path)) sel.delete(row.path);
-        else sel.add(row.path);
-        anch = row.path;
-      } else {
-        sel.clear();
-        sel.add(row.path);
-        anch = row.path;
-      }
-      commitSelection();
-    });
-
-    table.addEventListener("row-dblclick", (e) => onOpen(e.detail.row));
-
-    table.addEventListener("contextmenu", (e) => {
+    grid.host.addEventListener("contextmenu", (e) => {
       const trEl = /** @type {HTMLElement} */ (e.target).closest("tbody tr");
       // Consume so the event doesn't reach document-level handlers
       // (e.g. the desktop's Toys/New menu) when hosted outside a window.
@@ -492,8 +500,8 @@ export function createFolderView(opts) {
         return;
       }
       const idx = Array.prototype.indexOf.call(trEl.parentElement.children, trEl);
-      const rows = table._table?.getRowModel?.()?.rows || [];
-      const entry = rows[idx]?.original;
+      const rows = grid.getVisibleRows();
+      const entry = rows[idx];
       if (!entry) return;
       e.preventDefault();
       openIconMenu(e.clientX, e.clientY, entry, {
@@ -502,7 +510,7 @@ export function createFolderView(opts) {
       });
     });
 
-    table.onRowEl = (tr, entry) => {
+    grid.setOnRowEl((tr, entry) => {
       makeDraggable(tr, entry.path, {
         getDragPaths: () => {
           if (!sel.has(entry.path)) return [entry.path];
@@ -512,15 +520,15 @@ export function createFolderView(opts) {
         onDragStart: ({ paths }) => {
           if (paths.length <= 1) return;
           const pathSet = new Set(paths);
-          for (const otherTr of table.querySelectorAll("tbody tr")) {
+          for (const otherTr of grid.host.querySelectorAll("tbody tr")) {
             const idx = Array.prototype.indexOf.call(otherTr.parentElement.children, otherTr);
-            const rows = table._table?.getRowModel?.()?.rows || [];
-            const e = rows[idx]?.original;
+            const rows = grid.getVisibleRows();
+            const e = rows[idx];
             if (e && pathSet.has(e.path)) otherTr.classList.add("dragging");
           }
         },
         onDragEnd: () => {
-          for (const t of table.querySelectorAll("tbody tr.dragging")) {
+          for (const t of grid.host.querySelectorAll("tbody tr.dragging")) {
             t.classList.remove("dragging");
           }
         },
@@ -545,9 +553,9 @@ export function createFolderView(opts) {
           },
         );
       }
-    };
+    });
 
-    wrap.appendChild(table);
+    wrap.appendChild(grid.host);
     return wrap;
   }
 

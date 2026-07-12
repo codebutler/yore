@@ -59,6 +59,14 @@
 //                   (inert), and follows its geometry. Dismiss-on-parent-gone
 //                   routes to win._onDialogDismiss; teardown lands on
 //                   win._sheetTeardown. Mutually exclusive with `modal`.
+//   layeredBase   — toolkit windows only (set by js/gui-app.ts, never by an
+//                   app manifest directly): adopts `layeredBaseSheets()`
+//                   (js/app-styles.js) instead of the default `appBaseSheets()`
+//                   — the shared base.css/icons.css/cb-window.css/cb-table.css
+//                   wrapped in `@layer legacy-base` so sdk/gui/toolkit.ts's
+//                   compiled pseudo-state classes (real :hover/:active/etc.,
+//                   in style-rule.ts's named layers) can outrank base.css's
+//                   unlayered rules — see js/app-styles.js's doc comment.
 //   classNames    — extra space-separated CSS classes added to the
 //                   cb-window (e.g. 'cb-dialog' for dialog styling/sizing).
 //   noActivate    — opt out of the window activation stack (boolean). The
@@ -470,7 +478,7 @@ async function doMountWindow(manifest) {
   // tokens/cursors inherit for free) is prepended to the app's own sheet(s)
   // from manifest.styles; an app with no styles gets just the base.
   const { resolveAppSheets } = await import("./app-styles.js");
-  win._appSheets = await resolveAppSheets(manifest.styles);
+  win._appSheets = await resolveAppSheets(manifest.styles, { layeredBase: manifest.layeredBase });
 
   if (manifest.modal) {
     // Modal: host inside a native <dialog>. cb-window provides chrome; the

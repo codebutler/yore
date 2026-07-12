@@ -155,6 +155,7 @@ export function toolkitApp<T>(
   async function show() {
     const win = await mountWindow({
       ...opts,
+      layeredBase: true,
       onClose: opts.hideOnClose ? hide : undefined,
       body: () => {
         const mount = document.createElement("div");
@@ -268,6 +269,7 @@ export async function mountToolkitInstanceWindow<T>(
 ): Promise<{ win: Element; value: T }> {
   const win = await mountWindow({
     ...opts,
+    layeredBase: true,
     body: () => {
       const mount = document.createElement("div");
       mount.className = "tk-mount";
@@ -327,6 +329,7 @@ export async function mountToolkitWindow<T>(
   let value: T | undefined;
   const win = await mountWindow({
     ...manifest,
+    layeredBase: true,
     body: () => {
       const mount = document.createElement("div");
       mount.className = "tk-mount";

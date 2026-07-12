@@ -32,18 +32,62 @@ function absolutizeUrls(cssText, base) {
   });
 }
 
+const textCache = new Map();
+
+// Fetch + absolutize a CSS file's raw text (shared by importCss and
+// importCssLayered below) — cached per URL, independent of the sheet cache
+// so the two helpers don't duplicate fetches for the same file.
+function fetchCssText(metaUrl, relPath) {
+  const url = new URL(relPath, metaUrl).href;
+  let promise = textCache.get(url);
+  if (!promise) {
+    promise = (async () => {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`importCss ${url}: ${res.status}`);
+      return absolutizeUrls(await res.text(), url);
+    })();
+    textCache.set(url, promise);
+  }
+  return promise;
+}
+
 export function importCss(metaUrl, relPath) {
   const url = new URL(relPath, metaUrl).href;
   let promise = cache.get(url);
   if (!promise) {
     promise = (async () => {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`importCss ${url}: ${res.status}`);
       const sheet = new CSSStyleSheet();
-      await sheet.replace(absolutizeUrls(await res.text(), url));
+      await sheet.replace(await fetchCssText(metaUrl, relPath));
       return sheet;
     })();
     cache.set(url, promise);
+  }
+  return promise;
+}
+
+// Same as importCss, but wraps the file's rules in a named `@layer` so a
+// separately-adopted stylesheet that declares (and thus outranks) that layer
+// name can win the cascade over this file's otherwise-unlayered rules,
+// without needing `!important` anywhere. Used ONLY for toolkit windows (see
+// js/app-styles.js `layeredBaseSheets()`) — classic apps keep importing
+// these files unlayered via `importCss` above, unaffected. None of
+// base.css/icons.css/cb-window.css/cb-table.css declare their own `@layer`,
+// `@import`, or `@charset` (verified — those are order-sensitive at-rules
+// that would need to precede the wrapper), so this is a safe wholesale wrap.
+// Per-file cached (independent of importCss's cache — a different sheet).
+const layeredCache = new Map();
+export function importCssLayered(metaUrl, relPath, layerName) {
+  const url = new URL(relPath, metaUrl).href;
+  const key = `${layerName} ${url}`;
+  let promise = layeredCache.get(key);
+  if (!promise) {
+    promise = (async () => {
+      const text = await fetchCssText(metaUrl, relPath);
+      const sheet = new CSSStyleSheet();
+      await sheet.replace(`@layer ${layerName} {\n${text}\n}`);
+      return sheet;
+    })();
+    layeredCache.set(key, promise);
   }
   return promise;
 }

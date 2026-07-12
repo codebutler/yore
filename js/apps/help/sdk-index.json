@@ -2143,6 +2143,12 @@
           ]
         },
         {
+          "path": "js/linux/guest-audio.js",
+          "title": "guest-audio",
+          "blurb": "the Linux guest's speaker (nix-wasm#145).",
+          "exports": ["createGuestAudioSink"]
+        },
+        {
           "path": "js/linux/guest-fs.js",
           "title": "guest-fs",
           "blurb": "mount the RUNNING Linux guest's filesystem at /Linux (issue #472), the mirror image of the host→guest 9P mount at /mn…",

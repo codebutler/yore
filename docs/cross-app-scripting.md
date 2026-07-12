@@ -255,6 +255,8 @@ App.windows(id)          // → [ Win, Win, ... ]  (see §9 for Win)
 // Verb dispatch — declared verbs from the app's dictionary
 App.tell(id, verb)              // no-arg call
 App.tell(id, verb, args)        // args is a Map literal {"key": value, ...}
+App.tell(id, verb, args, opts)  // opts: {"timeout": ms, "window": idOrTitle}
+                                // — see §8.5 for the window/raise contract
 
 // Sugared per-app classes — synthesised at VM boot from each declared
 // dictionary (see §7). Verbs become static methods on a class named after
@@ -515,6 +517,8 @@ export const manifest = {
       description: "Return all open draft records.",
       args: {},
       returns: { type: "list", of: "record" },
+      raises: false,  // read-only query — the dispatcher's raise-after-verb
+                      // (§8.5) is skipped; default (omitted) is true
     },
   },
 
@@ -636,6 +640,37 @@ These match AppleScript's Standard Suite (`launch`, `activate`, `quit`,
 `count windows`, `properties of front window`). They're NOT overridable
 by an app's `verbs:` block — a declared verb of the same name shadows
 nothing; the dispatcher checks Standard Suite first.
+
+### 8.5 Window targeting & the raise contract (issue #440)
+
+Which window does a verb act on, and does the user see the result? One
+contract, enforced in the dispatcher, shared by Wren scripts, Butler's
+`tell_app`, and any future automation:
+
+- **Default target = the app's frontmost window, INCLUDING minimized
+  ones.** Toolkit apps get this from `active()` (`frontmostWindow` walks
+  the focus stack); legacy apps' `frontEntry()`-style helpers must do the
+  same — Text targets focus order → `.active` → most-recently-opened, and
+  only throws `APP_NOT_RUNNING` when NO live window exists (a
+  minimized-only app is still running). Apps must not invent a detached
+  off-screen engine when no window is open — open a real window instead
+  (Calc's `targetEngine()` does `show()` + `active()`).
+- **After a successful intent verb the dispatcher restores + raises the
+  target** (un-minimizing it), so the effect is always visible — no
+  invisible edits. A FAILED verb raises nothing. Verbs opt out with
+  `raises: false` in their declaration: read-only queries
+  (`calc.display`, `text.content`, `tasks.pending`, …) and verbs a raise
+  would undo (`filer.showDesktop`). Undeclared (back-compat) verbs raise.
+- **Explicit targeting:** `App.tell(id, verb, args, {"window": sel})` /
+  Butler's `tell_app({..., window: sel})` resolves `sel` against the
+  app's windows — first as a stable window id (instanceKey / scriptId,
+  what `App.windows()` / Butler's `list_open` vend), then as a window
+  title — and restores + raises THAT window *before* the verb runs, so
+  the frontmost-based targeting above picks exactly it. No match →
+  `UNKNOWN_WINDOW` (message lists what is open). Omitting `window` keeps
+  the frontmost behavior. `window` applies to intent verbs only —
+  Standard Suite verbs are app-level (`BAD_ARGS`); use the Win proxy
+  (`focus`/`minimize`/`restore`/`close`) to act on one window directly.
 
 ## 9. Window proxies
 

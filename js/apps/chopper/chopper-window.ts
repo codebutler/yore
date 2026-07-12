@@ -6,8 +6,10 @@
 // end-of-game / countdown overlay, and the HP/FUEL/AMMO/BASE statusbar — because
 // every piece is live game HUD, not generic window chrome. Same seam as
 // cam-window.ts / machines' screen-host: a typed `.ts` driver reached from
-// index.ts, kept off the no-DOM gate by never spelling a DOM lib type (every DOM
-// value is `any` off globalThis or the already-`any` host).
+// index.ts. DOM-typed: checked with the real `dom` lib by tsconfig.drivers.json
+// (whose `files` list also exempts it from the no-DOM gate), zero `any` — the
+// `.hostEl()` element is cast once at entry; the .js game modules are typed
+// structurally at the seam below.
 //
 // The simulation (game.js), AI (ai.js), rendering (render.js), input (input.js),
 // alerts (alerts.js), sound (sound.js), lobby (lobby.js), and P2P transport
@@ -36,8 +38,52 @@ import {
   onPeerLeft,
 } from "./net.js";
 
-const g: any = globalThis;
 const STATE_HZ = 20;
+
+// ── structural slices of the .js game modules (checkJs:false) ──
+interface Helicopter {
+  side: string;
+  x: number;
+  vx: number;
+  vy: number;
+  hp: number;
+  fuel: number;
+  alive?: boolean;
+  ammo: { gun: number; bomb: number; missile: number };
+}
+interface ChopperGame {
+  state: {
+    funds: Record<string, number>;
+    helicopters: Helicopter[];
+    bases: Array<{ side: string; hp: number }>;
+    alerts: string[];
+    sfx: string[];
+    over: string | false | null | undefined;
+    hostRematchVote?: boolean;
+    joinerRematchVote?: boolean;
+  };
+  input(side: string, p: unknown): void;
+  tick(dt: number): void;
+  serialize(): unknown;
+  applySnapshot(snap: unknown): void;
+  queueOrder(side: string, unit: string | undefined): void;
+  launchSmartMissile(side: string): void;
+}
+interface ChopperAI {
+  tick(dt: number): void;
+}
+interface ChopperInput {
+  state: { aimX: number; aimY: number; firing: boolean; bombing: boolean };
+  updateWorldAim(): void;
+  teardown(): void;
+}
+interface ChopperAlerts {
+  push(a: string): void;
+  tick(now: number): void;
+}
+const newGame = (opts: { difficulty: string }) => createGame(opts) as unknown as ChopperGame;
+const newAI = (game: ChopperGame, diff: string) =>
+  createAI(game as never, diff) as unknown as ChopperAI;
 
 // The classic style.css, verbatim (bare selectors — the shadow root is the
 // scope). Adopted into the host's root once per root.
@@ -314,18 +360,18 @@ const STAGE_CSS = `
 }
 `;
 
-const styledRoots = new WeakSet<any>();
-function ensureStyles(rootNode: any): void {
+const styledRoots = new WeakSet<Node>();
+function ensureStyles(rootNode: ShadowRoot | Document | null): void {
   if (!rootNode || styledRoots.has(rootNode)) return;
   styledRoots.add(rootNode);
-  const sheet = new g.CSSStyleSheet();
+  const sheet = new CSSStyleSheet();
   sheet.replaceSync(STAGE_CSS);
   rootNode.adoptedStyleSheets = [...(rootNode.adoptedStyleSheets || []), sheet];
 }
 
 // ── DOM builders ────────────────────────────────────────────────────
-function mk(tag: string, className?: string, text?: string): any {
-  const el = g.document.createElement(tag);
+function mk(tag: string, className?: string, text?: string): HTMLElement {
+  const el = document.createElement(tag);
   if (className) el.className = className;
   if (text != null) el.textContent = text;
   return el;
@@ -347,21 +393,21 @@ export interface ChopperDriver {
 
 export function createChopperDriver(hostEl: unknown): ChopperDriver {
   const proc = getProc("chopper");
-  const body: any = hostEl;
-  const rootNode = body.getRootNode?.();
+  const body = hostEl as HTMLElement;
+  const rootNode = body.getRootNode() as ShadowRoot | null;
   ensureStyles(rootNode);
   body.className = "chopper-body";
   // The cb-window element: input.js needs win.setKeyHandler, render.js's
   // readTheme reads --c-fg/--c-accent off it. It's the shadow host's
   // enclosing window.
-  const win: any = rootNode?.host?.closest?.("cb-window") ?? null;
+  const win = rootNode?.host?.closest<HTMLElement>("cb-window") ?? null;
 
   // ── Build the classic template DOM ────────────────────────────────
   const toolbar = mk("cb-toolbar", "chopper-toolbar");
-  const newBtn = mk("button", "cb-toolbar-btn");
+  const newBtn = mk("button", "cb-toolbar-btn") as HTMLButtonElement;
   newBtn.setAttribute("data-act", "new-game");
   newBtn.append("New Game ", mk("span", "px-icon px-chevron-down"));
-  const pauseBtn = mk("button", "cb-toolbar-btn", "Pause");
+  const pauseBtn = mk("button", "cb-toolbar-btn", "Pause") as HTMLButtonElement;
   pauseBtn.setAttribute("data-act", "pause");
   pauseBtn.hidden = true;
   const muteBtn = mk("button", "cb-toolbar-btn chopper-mute");
@@ -375,13 +421,13 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   toolbar.append(newBtn, pauseBtn, muteBtn, spacer1, fundsWrap, alertBarEl);
 
   const radarWrap = mk("div", "chopper-radar");
-  const radarCanvas = mk("canvas", "chopper-radar-canvas");
+  const radarCanvas = mk("canvas", "chopper-radar-canvas") as HTMLCanvasElement;
   radarCanvas.width = 640;
   radarCanvas.height = 28;
   radarWrap.append(radarCanvas);
 
   const stage = mk("div", "chopper-stage");
-  const canvas = mk("canvas", "chopper-canvas");
+  const canvas = mk("canvas", "chopper-canvas") as HTMLCanvasElement;
   canvas.width = 640;
   canvas.height = 360;
 
@@ -390,7 +436,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   orderPanelEl.append(mk("div", "chopper-order-title", "ORDER UNITS"));
   const orderList = mk("div", "chopper-order-list");
   for (const [unit, hk, lbl, cost] of ORDER_ROWS) {
-    const row = mk("button", "chopper-order-row");
+    const row = mk("button", "chopper-order-row") as HTMLButtonElement;
     row.setAttribute("data-unit", unit);
     row.append(mk("span", "hk", hk), mk("span", "lbl", lbl), mk("span", "cost", cost));
     orderList.append(row);
@@ -401,10 +447,10 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   menuEl.hidden = true;
   const menuCard = mk("div", "chopper-menu-card");
   const menuTitle = mk("div", "chopper-menu-title");
-  const resumeBtn = mk("button", "chopper-menu-btn", "Resume");
+  const resumeBtn = mk("button", "chopper-menu-btn", "Resume") as HTMLButtonElement;
   resumeBtn.setAttribute("data-act", "resume");
-  const mkMenuBtn = (act: string, label: string): any => {
-    const b = mk("button", "chopper-menu-btn", label);
+  const mkMenuBtn = (act: string, label: string): HTMLButtonElement => {
+    const b = mk("button", "chopper-menu-btn", label) as HTMLButtonElement;
     b.setAttribute("data-act", act);
     return b;
   };
@@ -445,7 +491,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   stage.append(canvas, orderPanelEl, menuEl, lobbyEl, overlayEl);
 
   const statusbar = mk("cb-statusbar", "chopper-statusbar cb-selectable");
-  const mkBarStat = (label: string, bar: string): any => {
+  const mkBarStat = (label: string, bar: string): { stat: HTMLElement; fill: HTMLElement } => {
     const stat = mk("span", "chopper-stat");
     const barWrap = mk("span", "chopper-bar");
     const fill = mk("span", "chopper-bar-fill");
@@ -454,7 +500,11 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
     stat.append(mk("span", "chopper-stat-label", label), barWrap);
     return { stat, fill };
   };
-  const mkValStat = (label: string, stat: string, initial: string): any => {
+  const mkValStat = (
+    label: string,
+    stat: string,
+    initial: string,
+  ): { s: HTMLElement; val: HTMLElement } => {
     const s = mk("span", "chopper-stat");
     const val = mk("span", "chopper-stat-val", initial);
     val.setAttribute("data-stat", stat);
@@ -471,37 +521,37 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   body.append(toolbar, radarWrap, stage, statusbar);
 
   // Cached statusbar refs (classic cacheStatusEls).
-  const hpBarFill: any = hpStat.fill;
-  const fuelBarFill: any = fuelStat.fill;
-  const ammoEl: any = ammoStat.val;
-  const baseHpEl: any = baseStat.val;
+  const hpBarFill = hpStat.fill;
+  const fuelBarFill = fuelStat.fill;
+  const ammoEl = ammoStat.val;
+  const baseHpEl = baseStat.val;
 
   // ── State (mirrors classic index.js create() closure) ─────────────
-  let ctx: any = canvas.getContext("2d");
-  let radarCtx: any = radarCanvas.getContext("2d");
-  let game: any = null;
-  let ai: any = null;
-  let rafId: any = null;
+  let ctx: CanvasRenderingContext2D | null = canvas.getContext("2d");
+  let radarCtx: CanvasRenderingContext2D | null = radarCanvas.getContext("2d");
+  let game: ChopperGame | null = null;
+  let ai: ChopperAI | null = null;
+  let rafId: number | null = null;
   let lastT = 0;
   const camera = { x: 0, y: 0, w: 640, h: WORLD_H };
-  let theme: any = null;
-  let input: any = null;
-  let alerts: any = null;
+  let theme: ReturnType<typeof readTheme> | null = null;
+  let input: ChopperInput | null = null;
+  let alerts: ChopperAlerts | null = null;
   let paused = false;
   let currentDifficulty = "armor-alley";
 
-  let mp: any = null; // null | { role: 'host'|'joiner' }
-  let mpInputOff: any = null;
-  let mpStateOff: any = null;
-  let mpPeerLeftOff: any = null;
+  let mp: { role: "host" | "joiner" } | null = null;
+  let mpInputOff: (() => void) | null = null;
+  let mpStateOff: (() => void) | null = null;
+  let mpPeerLeftOff: (() => void) | null = null;
   let lastStateSentMs = 0;
   let gameStartAt = 0;
-  let rematchTimeoutId: any = null;
-  let rematchWatchId: any = null;
+  let rematchTimeoutId: ReturnType<typeof setTimeout> | null = null;
+  let rematchWatchId: ReturnType<typeof setInterval> | null = null;
 
   // ── Menu / pause ──────────────────────────────────────────────────
-  menuEl.addEventListener("click", async (e: any) => {
-    const act = e.target.closest("button")?.dataset.act;
+  menuEl.addEventListener("click", async (e: MouseEvent) => {
+    const act = (e.target as HTMLElement | null)?.closest("button")?.dataset.act;
     if (!act) return;
     if (act === "resume") {
       closeMenu();
@@ -554,8 +604,8 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
       if (mp) endMatch();
       currentDifficulty = diff;
       if (overlayEl) overlayEl.classList.remove("is-visible");
-      game = createGame({ difficulty: diff });
-      ai = createAI(game, diff);
+      game = newGame({ difficulty: diff });
+      ai = newAI(game, diff);
     }
   });
 
@@ -596,17 +646,17 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   });
 
   // ── Order panel ───────────────────────────────────────────────────
-  for (const row of orderPanelEl.querySelectorAll(".chopper-order-row")) {
-    (row as any).addEventListener("click", () => {
-      game.queueOrder("player", (row as any).dataset.unit);
+  for (const row of orderPanelEl.querySelectorAll<HTMLButtonElement>(".chopper-order-row")) {
+    row.addEventListener("click", () => {
+      game!.queueOrder("player", row.dataset.unit);
       refreshOrderPanel();
     });
   }
   function refreshOrderPanel(viewSide = "player"): void {
-    const funds = game.state.funds[viewSide] ?? 0;
-    for (const row of orderPanelEl.querySelectorAll(".chopper-order-row")) {
-      const cost = +(row as any).querySelector(".cost").textContent;
-      (row as any).disabled = funds < cost;
+    const funds = game!.state.funds[viewSide] ?? 0;
+    for (const row of orderPanelEl.querySelectorAll<HTMLButtonElement>(".chopper-order-row")) {
+      const cost = +row.querySelector(".cost")!.textContent!;
+      row.disabled = funds < cost;
     }
   }
 
@@ -626,20 +676,21 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
 
   // ── Statusbar ─────────────────────────────────────────────────────
   function updateStatusbar(viewSide = "player"): void {
-    const h = game.state.helicopters.find((x: any) => x.side === viewSide);
+    const gm = game!;
+    const h = gm.state.helicopters.find((x) => x.side === viewSide);
     if (!h) return;
     hpBarFill.style.width = Math.max(0, h.hp / 25) * 100 + "%";
     fuelBarFill.style.width = Math.max(0, h.fuel) * 100 + "%";
     ammoEl.textContent = `${Math.floor(h.ammo.gun)} / ${Math.floor(h.ammo.bomb)} / ${Math.floor(h.ammo.missile)}`;
-    const myBase = game.state.bases.find((b: any) => b.side === viewSide);
+    const myBase = gm.state.bases.find((b) => b.side === viewSide);
     baseHpEl.textContent = String(Math.max(0, Math.floor(myBase?.hp ?? 0)));
-    fundsEl.textContent = String(game.state.funds[viewSide] ?? 0);
+    fundsEl.textContent = String(gm.state.funds[viewSide] ?? 0);
     refreshOrderPanel(viewSide);
   }
 
   // ── Camera ────────────────────────────────────────────────────────
   function updateCamera(viewSide = "player"): void {
-    const heli = game.state.helicopters.find((h: any) => h.side === viewSide);
+    const heli = game!.state.helicopters.find((h) => h.side === viewSide);
     if (!heli) return;
     let cx = heli.x - camera.w / 2;
     cx = Math.max(0, Math.min(WORLD_W - camera.w, cx));
@@ -663,11 +714,11 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
       endMatch();
       currentDifficulty = "armor-alley";
     }
-    game = createGame({ difficulty: currentDifficulty });
-    ai = createAI(game, currentDifficulty);
+    game = newGame({ difficulty: currentDifficulty });
+    ai = newAI(game, currentDifficulty);
   }
 
-  async function startMatchGame(role: string): Promise<void> {
+  async function startMatchGame(role: "host" | "joiner"): Promise<void> {
     if (mpInputOff) {
       mpInputOff();
       mpInputOff = null;
@@ -686,20 +737,20 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
     setPauseButtonVisibility();
     if (overlayEl) overlayEl.classList.remove("is-visible");
     currentDifficulty = "net-battle";
-    game = createGame({ difficulty: "net-battle" });
+    game = newGame({ difficulty: "net-battle" });
     ai = null;
     lastStateSentMs = 0;
     if (role === "host") {
-      mpInputOff = onInput((p: any) => {
+      mpInputOff = onInput((p: unknown) => {
         if (!game) return;
-        if (p && p.rematch === true) {
+        if (p && (p as { rematch?: boolean }).rematch === true) {
           game.state.joinerRematchVote = true;
         } else {
           game.input("enemy", p);
         }
       });
     } else {
-      mpStateOff = onState((snap: any) => game.applySnapshot(snap));
+      mpStateOff = onState((snap: unknown) => game!.applySnapshot(snap));
     }
     mpPeerLeftOff = onPeerLeft(() => {
       if (!game) return;
@@ -726,7 +777,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
       overlayEl.textContent = "";
       overlayEl.append(mk("div", "chopper-overlay-count", steps[i]));
       overlayEl.classList.add("is-visible");
-      g.setTimeout(() => showStep(i + 1), STEP_MS);
+      setTimeout(() => showStep(i + 1), STEP_MS);
     };
     showStep(0);
   }
@@ -737,26 +788,26 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
     overlayEl.classList.remove("is-countdown");
     const title = mk("div", "chopper-overlay-title", won ? "VICTORY" : "DEFEAT");
     const actions = mk("div", "chopper-overlay-actions");
-    const rematchBtn = mk("button", "chopper-overlay-btn", "REMATCH");
+    const rematchBtn = mk("button", "chopper-overlay-btn", "REMATCH") as HTMLButtonElement;
     rematchBtn.dataset.role = "rematch";
     rematchBtn.addEventListener("click", onClickRematch);
-    const exitBtn = mk("button", "chopper-overlay-btn", "EXIT");
+    const exitBtn = mk("button", "chopper-overlay-btn", "EXIT") as HTMLButtonElement;
     exitBtn.dataset.role = "exit";
     exitBtn.addEventListener("click", onClickExitMatch);
     actions.append(rematchBtn, exitBtn);
     const voteLine = mk("div", "chopper-overlay-vote");
     overlayEl.append(title, actions, voteLine);
     overlayEl.classList.add("is-visible");
-    rematchTimeoutId = g.setTimeout(() => {
+    rematchTimeoutId = setTimeout(() => {
       rematchTimeoutId = null;
       if (rematchWatchId) {
-        g.clearInterval(rematchWatchId);
+        clearInterval(rematchWatchId);
         rematchWatchId = null;
       }
       const vl = overlayEl.querySelector(".chopper-overlay-vote");
       if (vl) vl.textContent = "Rematch window closed.";
     }, 10000);
-    rematchWatchId = g.setInterval(() => {
+    rematchWatchId = setInterval(() => {
       if (!game || !mp) return;
       if (mp.role === "host") {
         if (game.state.hostRematchVote && game.state.joinerRematchVote) {
@@ -775,11 +826,11 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
 
   function clearRematchTimers(): void {
     if (rematchTimeoutId) {
-      g.clearTimeout(rematchTimeoutId);
+      clearTimeout(rematchTimeoutId);
       rematchTimeoutId = null;
     }
     if (rematchWatchId) {
-      g.clearInterval(rematchWatchId);
+      clearInterval(rematchWatchId);
       rematchWatchId = null;
     }
   }
@@ -790,7 +841,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
       mp.role === "host" ? !!game.state.hostRematchVote : !!game.state.joinerRematchVote;
     const otherVote =
       mp.role === "host" ? !!game.state.joinerRematchVote : !!game.state.hostRematchVote;
-    const btn = overlayEl.querySelector('[data-role="rematch"]');
+    const btn = overlayEl.querySelector<HTMLButtonElement>('[data-role="rematch"]');
     if (btn) {
       btn.dataset.voted = myVote ? "true" : "false";
       btn.disabled = myVote;
@@ -819,8 +870,8 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
     if (overlayEl) overlayEl.classList.remove("is-visible");
     endMatch();
     currentDifficulty = "armor-alley";
-    game = createGame({ difficulty: currentDifficulty });
-    ai = createAI(game, currentDifficulty);
+    game = newGame({ difficulty: currentDifficulty });
+    ai = newAI(game, currentDifficulty);
     openMenu(true);
   }
 
@@ -859,7 +910,12 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
       }
       const dt = Math.min(50, now - lastT);
       lastT = now;
-      let inputPacket: any = null;
+      let inputPacket: {
+        aimX: number;
+        aimY: number;
+        firing: boolean;
+        bombing: boolean;
+      } | null = null;
       if (input) {
         input.updateWorldAim();
         inputPacket = {
@@ -870,57 +926,58 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
         };
       }
       const counting = now < gameStartAt;
+      const gm = game!;
       if (mp) {
         if (mp.role === "host") {
-          if (inputPacket && !counting) game.input("player", inputPacket);
+          if (inputPacket && !counting) gm.input("player", inputPacket);
           if (!counting) {
-            game.tick(dt);
+            gm.tick(dt);
             lastStateSentMs += dt;
             if (lastStateSentMs >= 1000 / STATE_HZ) {
               lastStateSentMs = 0;
-              sendState(game.serialize());
+              sendState(gm.serialize());
             }
           }
         } else {
           if (inputPacket && !counting) sendInput(inputPacket);
         }
       } else {
-        if (inputPacket) game.input("player", inputPacket);
+        if (inputPacket) gm.input("player", inputPacket);
         if (!paused) {
           ai?.tick(dt);
-          game.tick(dt);
+          gm.tick(dt);
         }
       }
       const viewSide = mp?.role === "joiner" ? "enemy" : "player";
       updateCamera(viewSide);
-      renderFrame(ctx, game, camera, theme, viewSide);
-      renderRadar(radarCtx, game, camera, theme, viewSide);
+      renderFrame(ctx, gm as never, camera, theme, viewSide);
+      renderRadar(radarCtx, gm as never, camera, theme, viewSide);
       updateStatusbar(viewSide);
-      if (game.state.alerts && game.state.alerts.length) {
-        for (const a of game.state.alerts) alerts.push(a);
-        game.state.alerts.length = 0;
+      if (gm.state.alerts && gm.state.alerts.length) {
+        for (const a of gm.state.alerts) alerts!.push(a);
+        gm.state.alerts.length = 0;
       }
-      alerts.tick(now);
-      const myHeli = game.state.helicopters.find((h: any) => h.side === viewSide);
+      alerts!.tick(now);
+      const myHeli = gm.state.helicopters.find((h) => h.side === viewSide);
       if (myHeli?.alive) {
         sound.startRotor();
         sound.setRotorIntensity(Math.min(1, Math.hypot(myHeli.vx, myHeli.vy) * 4));
       } else {
         sound.stopRotor();
       }
-      if (game.state.sfx && game.state.sfx.length) {
-        for (const k of game.state.sfx) {
-          const fn = (sound as any)[k];
+      if (gm.state.sfx && gm.state.sfx.length) {
+        for (const k of gm.state.sfx) {
+          const fn = (sound as unknown as Record<string, unknown>)[k];
           if (typeof fn === "function") fn();
         }
-        game.state.sfx.length = 0;
+        gm.state.sfx.length = 0;
       }
-      if (game.state.over && overlayEl && !overlayEl.classList.contains("is-visible")) {
-        const won = game.state.over === viewSide;
+      if (gm.state.over && overlayEl && !overlayEl.classList.contains("is-visible")) {
+        const won = gm.state.over === viewSide;
         if (mp) showMpGameOverOverlay(won);
         else showGameOverOverlay(won);
       }
-      if (mp && game.state.over && overlayEl.classList.contains("is-visible")) {
+      if (mp && gm.state.over && overlayEl.classList.contains("is-visible")) {
         refreshRematchVoteUI();
       }
     };
@@ -935,10 +992,10 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   }
 
   // ── Boot (classic wireUp tail) ────────────────────────────────────
-  alerts = createAlerts(alertBarEl, { onPush: () => sound.pip() });
+  alerts = createAlerts(alertBarEl, { onPush: () => sound.pip() }) as unknown as ChopperAlerts;
   sizeCanvas();
   sizeRadar();
-  const ro = new g.ResizeObserver(() => {
+  const ro = new ResizeObserver(() => {
     sizeCanvas();
     sizeRadar();
   });
@@ -946,8 +1003,8 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   ro.observe(canvas);
   ro.observe(radarCanvas);
 
-  game = createGame({ difficulty: currentDifficulty });
-  ai = createAI(game, currentDifficulty);
+  game = newGame({ difficulty: currentDifficulty });
+  ai = newAI(game, currentDifficulty);
   theme = readTheme(win);
   camera.x = 0;
   camera.y = 0;
@@ -955,17 +1012,17 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   input = attachInput(win, canvas, {
     getCamera: () => camera,
     getCanvasSize: () => ({ cw: canvas.width, ch: canvas.height }),
-    onMissileLaunch: () => game.launchSmartMissile("player"),
+    onMissileLaunch: () => game!.launchSmartMissile("player"),
     onOrderToggle: (open: boolean) => {
       orderPanelEl.hidden = !open;
       if (open) refreshOrderPanel();
     },
     onOrderUnit: (id: string) => {
-      game.queueOrder("player", id);
+      game!.queueOrder("player", id);
       refreshOrderPanel();
     },
     onPauseToggle: () => togglePause(),
-  });
+  }) as unknown as ChopperInput;
 
   openMenu(true);
 

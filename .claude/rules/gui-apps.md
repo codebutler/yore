@@ -56,7 +56,10 @@ js/apps/<name>/
   list.** That's the no-DOM gate (`scripts/check-app-nodom.mjs`, wired into
   `bun run typecheck`) — it compiles app code with lib `es2022+webworker`
   (no `dom`), so any DOM API use is a compile error. Forgetting this silently
-  exempts your app from the gate.
+  exempts your app from the gate. The ONE exception is a DOM driver
+  (`<name>-window.ts` etc.): it registers in **`tsconfig.drivers.json`**
+  instead (real `dom` lib, strict, zero `any`), and that same `files` list is
+  what exempts it from the no-DOM gate — see the `.hostEl()` bullet below.
 - `index.ts` stays thin: window opts + hooks + scripting verbs. All UI in
   view.ts.
 
@@ -93,18 +96,29 @@ HTMLElement — using it fails the gate). What you use instead:
   (toolbar, palette, statusbar) and hands out *one* empty host `Box` via
   `.hostEl((el) => …)` (the element is typed `unknown`; never read/cast it in
   the view). An app-local **`<name>-window.ts` driver** owns that element and
-  all its DOM. The driver stays DOM-free-*typed* — it's in `js/apps/**` so the
-  no-DOM gate checks it, and it passes the SAME way stickies/cam/machines do:
-  reach every DOM global off `const g: any = globalThis` and treat every
-  element as `any`, so no DOM type is ever named. Register it in
-  `tsconfig.nodom.json` like every other `.ts`; the gate type-checks it
-  transitively from the view/index without complaint. This is the seam for the
+  all its DOM. Drivers are **DOM-typed, zero `any`**: register the file in
+  **`tsconfig.drivers.json`'s `files` list** (a standalone strict unit with the
+  real `dom` lib — the old `const g: any = globalThis` dodge is retired and
+  `typescript/no-explicit-any` is at ERROR for driver files in `.oxlintrc.json`).
+  That same `files` list is the no-DOM gate's exemption list —
+  `scripts/check-app-nodom.mjs` ignores diagnostics in exactly those files, so
+  a driver is exempt from the gate precisely because it's dom-typed and
+  checked by the drivers unit instead (do NOT also list it in
+  `tsconfig.nodom.json`). Inside the driver: cast the `.hostEl()` element ONCE
+  at entry (`const host = hostEl as HTMLElement` — or the specific element
+  type) and use real DOM types (`HTMLCanvasElement`,
+  `CanvasRenderingContext2D`, `PointerEvent`, …) from there on; keep the
+  driver's EXPORTED seam opaque (`unknown` params / structural interfaces) so
+  the DOM-free view/index that import it stay clean under the no-DOM gate.
+  Type `.js` seams (engine glue, model modules) with small structural
+  interfaces at the import site rather than `any`. This is the seam for the
   heavy imperative half of a port — reference drivers: `cam/cam-window.ts`
-  (canvas + video), `classicube/{view,engine}.ts` (WebGL engine),
-  `machines/screen-host.ts` (guest screen), `text/text-window.ts` (the `window`
-  pagehide residue). The `.hostEl()` boundary is where "toolkit widgets" ends
-  and "the app's own DOM" begins — draw it at the single region that genuinely
-  can't be widgets, not around chrome that can.
+  (canvas + video), `machines/screen-host.ts` (guest screen),
+  `text/text-window.ts` (the `window` pagehide residue),
+  `burst/burst-window.ts` (SVG editor + structural model typing). The
+  `.hostEl()` boundary is where "toolkit widgets" ends and "the app's own DOM"
+  begins — draw it at the single region that genuinely can't be widgets, not
+  around chrome that can.
 - **OS chrome custom elements** (cb-sidebar etc.) → wrapped by toolkit widgets;
   the custom-element *registration* import lives in `js/gui-app.ts` (the DOM
   boundary), never in sdk/ or the app.
@@ -387,11 +401,14 @@ worked examples; every rule below cost a byte-diff to learn.
   fade-out). Use real keys (`page.keyboard`) on the focused element.
 - **Mechanics checklist**: write view.ts + index.ts; manifest `module: () =>
   import("./index.ts")`; `git rm` index.js/template.html/style.css; register
-  BOTH .ts files in `tsconfig.nodom.json`; pass through the classic
+  view.ts/index.ts in `tsconfig.nodom.json` (a DOM driver goes in
+  `tsconfig.drivers.json` instead); pass through the classic
   mountWindow flags (`utility`/`noMinimize`/…) via toolkitApp opts; for
   `noResize` windows omit width/height when the classic had none (they
   shrink-to-fit — the 600×420 fallback only hits resizable windows); if the
   app owned rules in a shared `css/` file, trim what moved into the view.
+  A port that adds a DOM driver registers view/index in `tsconfig.nodom.json`
+  but the driver in `tsconfig.drivers.json` (see the `.hostEl()` bullet).
 - **Empty-state rows inside an `each()` list**: drive the list from a
   computed that substitutes a module-level sentinel item when empty and
   branch in the render fn (folders/ports/leases in the settings ports).
@@ -524,7 +541,8 @@ differs. Don't re-derive this — copy the spine and swap the body.
 - **cam / classicube / machines** — the `.hostEl()` + `<name>-window.ts`
   DOM-driver pattern for a body the toolkit can't model (video/canvas pipeline,
   WebGL engine, guest screen): chrome as widgets, the one irreducible surface
-  behind a single host handed to an `any`-typed driver in `tsconfig.nodom.json`.
+  behind a single host handed to a DOM-typed, zero-`any` driver registered in
+  `tsconfig.drivers.json` (which also exempts it from the no-DOM gate).
 
 ## Prioritization (Eric's standing directive)
 

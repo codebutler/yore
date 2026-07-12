@@ -4,8 +4,9 @@
 // genuinely DOM or per-frame — the 512×342 1-bit canvas, the game-over/pause
 // overlay, the physics step, the rAF loop, and the keyboard input — lives here.
 // Same seam as pinball-window.ts / cam-window.ts: a typed `.ts` driver reached
-// from index.ts, kept off the no-DOM gate by never spelling a DOM lib type
-// (every DOM value is `any` off globalThis or the already-`any` host).
+// from index.ts. DOM-typed: checked with the real `dom` lib by
+// tsconfig.drivers.json (whose `files` list also exempts it from the no-DOM
+// gate), zero `any` — the `.hostEl()` element is cast once at entry.
 //
 // The game physics + render live unchanged in ./game.js (createGame / stepGame
 // / renderGame — which internally drive rooms.js / entities.js / sprites.js) and
@@ -13,8 +14,6 @@
 
 import { createGame, stepGame, renderGame } from "./game.js";
 import { play as playFx } from "./sounds.js";
-
-const g: any = globalThis;
 
 const W = 512;
 const H = 342;
@@ -69,11 +68,11 @@ const STAGE_CSS = `
 }
 `;
 
-const styledRoots = new WeakSet<any>();
-function ensureStyles(rootNode: any): void {
+const styledRoots = new WeakSet<Node>();
+function ensureStyles(rootNode: ShadowRoot | Document | null): void {
   if (!rootNode || styledRoots.has(rootNode)) return;
   styledRoots.add(rootNode);
-  const sheet = new g.CSSStyleSheet();
+  const sheet = new CSSStyleSheet();
   sheet.replaceSync(STAGE_CSS);
   rootNode.adoptedStyleSheets = [...(rootNode.adoptedStyleSheets || []), sheet];
 }
@@ -102,33 +101,33 @@ export interface GliderDriver {
 }
 
 export function createGliderDriver(host: unknown, sink: GliderSink): GliderDriver {
-  const stage: any = host;
-  ensureStyles(stage.getRootNode?.());
+  const stage = host as HTMLElement;
+  ensureStyles(stage.getRootNode() as ShadowRoot | Document | null);
   stage.className = "glider-stage";
 
-  const canvas: any = g.document.createElement("canvas");
+  const canvas = document.createElement("canvas");
   canvas.className = "glider-canvas";
   canvas.width = W;
   canvas.height = H;
-  const overlayEl: any = g.document.createElement("div");
+  const overlayEl = document.createElement("div");
   overlayEl.className = "glider-overlay";
   stage.appendChild(canvas);
   stage.appendChild(overlayEl);
-  const ctx: any = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d");
   if (ctx) ctx.imageSmoothingEnabled = false;
 
-  let rafId: any = null;
+  let rafId: number | null = null;
   let lastT = 0;
   // Game state owned by ./game.js; held so input handlers can flip
-  // plane.facing directly. `any` — the driver stays off the no-DOM gate.
-  let game: any = null;
+  // plane.facing directly.
+  let game: ReturnType<typeof createGame> | null = null;
   // Pause is a host-side concept (the step is skipped) so game.js stays
   // oblivious. Toggled via Escape.
   let paused = false;
   const input = { leftHeld: false, rightHeld: false };
 
   function isDarkMode(): boolean {
-    return !!(g.matchMedia && g.matchMedia("(prefers-color-scheme: dark)").matches);
+    return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
   }
 
   function setOverlay(title: string | null, sub?: string): void {
@@ -137,10 +136,10 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
       overlayEl.classList.remove("is-visible");
       return;
     }
-    const t = g.document.createElement("div");
+    const t = document.createElement("div");
     t.className = "glider-overlay-title";
     t.textContent = title;
-    const s = g.document.createElement("div");
+    const s = document.createElement("div");
     s.className = "glider-overlay-sub";
     s.textContent = sub ?? "";
     overlayEl.appendChild(t);
@@ -150,9 +149,9 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
 
   function onPhaseChange(phase: string): void {
     if (phase === "won") {
-      setOverlay("YOU MADE IT!", `Score: ${game.score} · Click for new game`);
+      setOverlay("YOU MADE IT!", `Score: ${game?.score} · Click for new game`);
     } else if (phase === "lost") {
-      setOverlay("GAME OVER", `Score: ${game.score} · Click to play again`);
+      setOverlay("GAME OVER", `Score: ${game?.score} · Click to play again`);
     }
   }
 
@@ -212,7 +211,7 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
     return false;
   }
 
-  function onDocumentKeyUp(e: any): void {
+  function onDocumentKeyUp(e: KeyboardEvent): void {
     if (!sink.isActive()) return;
     const k = e.key;
     if (k === "ArrowLeft") input.leftHeld = false;
@@ -229,7 +228,7 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
     lastT = now;
     if (!game) return;
     if (!paused) stepGame(game, dt, input, onPhaseChange, playFx);
-    renderGame(game, ctx, W, H, isDarkMode());
+    renderGame(game, ctx!, W, H, isDarkMode());
     syncHud();
   }
 
@@ -241,7 +240,7 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
     start(): void {
       if (!game || game.phase === "won" || game.phase === "lost") startNewGame();
       if (rafId === null) {
-        g.document.addEventListener("keyup", onDocumentKeyUp, true);
+        document.addEventListener("keyup", onDocumentKeyUp, true);
         lastT = performance.now();
         rafId = requestAnimationFrame(loop);
       }
@@ -251,7 +250,7 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
         cancelAnimationFrame(rafId);
         rafId = null;
       }
-      g.document.removeEventListener("keyup", onDocumentKeyUp, true);
+      document.removeEventListener("keyup", onDocumentKeyUp, true);
       input.leftHeld = input.rightHeld = false;
       paused = false;
     },

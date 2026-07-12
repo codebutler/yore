@@ -4,9 +4,10 @@
 // `.hostEl()`; everything genuinely DOM — the launch view, the per-game
 // EmulatorJS iframe (player.html, swapped in fresh per ROM since EmulatorJS can't
 // hot-swap), the postMessage handshake, and the recents/menu logic — lives here.
-// Same seam as tuxracer-window.ts: a typed `.ts` driver reached from index.ts,
-// kept off the no-DOM gate by never spelling a DOM lib type (every DOM value is
-// `any` off globalThis or the already-`any` host). player.js stays a classic .js
+// Same seam as tuxracer-window.ts: a typed `.ts` driver reached from index.ts.
+// DOM-typed: checked with the real `dom` lib by tsconfig.drivers.json (whose
+// `files` list also exempts it from the no-DOM gate), zero `any` — the
+// `.hostEl()` element is cast once at entry. player.js stays a classic .js
 // script (it's loaded by player.html and reads EmulatorJS's window globals).
 
 import { alertDialog } from "../../dialog.js";
@@ -15,14 +16,29 @@ import { readBlob, stat } from "../../vfs/index.js";
 import { entryFilename } from "../../file-handlers.js";
 import { SYSTEMS, systemForFilename } from "./manifest.js";
 
-const g: any = globalThis;
+// One row of manifest.js's SYSTEMS table (checkJs:false — typed at the seam).
+interface SystemDef {
+  label: string;
+  core: string;
+  exts: string[];
+}
+
+// The js/menu.js item shape this driver produces (menus are .js — untyped).
+export interface RetroMenuItem {
+  label?: string;
+  action?: () => void;
+  separator?: boolean;
+  disabled?: boolean;
+  indicator?: string;
+  current?: boolean;
+}
 
 const RECENT_KEY = "cb.retro.recent";
 const MAX_RECENT = 8;
 
 function loadRecents(): string[] {
   try {
-    const v = JSON.parse(g.localStorage.getItem(RECENT_KEY) || "[]");
+    const v = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
     return Array.isArray(v) ? v.filter((p: unknown) => typeof p === "string") : [];
   } catch {
     return [];
@@ -31,7 +47,7 @@ function loadRecents(): string[] {
 
 function saveRecents(paths: string[]): void {
   try {
-    g.localStorage.setItem(RECENT_KEY, JSON.stringify(paths.slice(0, MAX_RECENT)));
+    localStorage.setItem(RECENT_KEY, JSON.stringify(paths.slice(0, MAX_RECENT)));
   } catch {
     // Quota / private mode — recents are a nicety, not state.
   }
@@ -88,11 +104,11 @@ const STAGE_CSS = `
 }
 `;
 
-const styledRoots = new WeakSet<any>();
-function ensureStyles(rootNode: any): void {
+const styledRoots = new WeakSet<Node>();
+function ensureStyles(rootNode: ShadowRoot | Document | null): void {
   if (!rootNode || styledRoots.has(rootNode)) return;
   styledRoots.add(rootNode);
-  const sheet = new g.CSSStyleSheet();
+  const sheet = new CSSStyleSheet();
   sheet.replaceSync(STAGE_CSS);
   rootNode.adoptedStyleSheets = [...(rootNode.adoptedStyleSheets || []), sheet];
 }
@@ -110,35 +126,35 @@ export interface RetroSink {
 }
 
 export interface RetroDriver {
-  loadRom(entry: any): Promise<void>;
+  loadRom(entry: unknown): Promise<void>;
   openRomPicker(): Promise<void>;
-  fileMenuItems(): any[];
-  emulationMenuItems(): any[];
-  helpMenuItems(): any[];
+  fileMenuItems(): RetroMenuItem[];
+  emulationMenuItems(): RetroMenuItem[];
+  helpMenuItems(): RetroMenuItem[];
   teardown(): void;
 }
 
 export function createRetroDriver(host: unknown, sink: RetroSink): RetroDriver {
-  const stage: any = host;
-  ensureStyles(stage.getRootNode?.());
+  const stage = host as HTMLElement;
+  ensureStyles(stage.getRootNode() as ShadowRoot | Document | null);
 
   // Build the launch view (no cartridge) inside the stage.
-  const launch: any = g.document.createElement("div");
+  const launch = document.createElement("div");
   launch.className = "retro-launch";
-  const glyph: any = g.document.createElement("span");
+  const glyph = document.createElement("span");
   glyph.className = "px-icon px-gamepad retro-launch-glyph";
-  const title: any = g.document.createElement("div");
+  const title = document.createElement("div");
   title.className = "retro-launch-title";
   title.textContent = "No cartridge loaded";
-  const hint: any = g.document.createElement("div");
+  const hint = document.createElement("div");
   hint.className = "retro-launch-hint";
   hint.textContent = "File > Open ROM… to start a game";
-  const list: any = g.document.createElement("ul");
+  const list = document.createElement("ul");
   list.className = "retro-launch-systems";
-  for (const sys of Object.values(SYSTEMS) as any[]) {
-    const li: any = g.document.createElement("li");
+  for (const sys of Object.values(SYSTEMS) as SystemDef[]) {
+    const li = document.createElement("li");
     li.append(`${sys.label} `);
-    const exts: any = g.document.createElement("span");
+    const exts = document.createElement("span");
     exts.className = "retro-sys-exts";
     exts.textContent = sys.exts.map((e: string) => "." + e).join(" ");
     li.append(exts);
@@ -147,14 +163,14 @@ export function createRetroDriver(host: unknown, sink: RetroSink): RetroDriver {
   launch.append(glyph, title, hint, list);
   stage.append(launch);
 
-  let frame: any = null;
+  let frame: HTMLIFrameElement | null = null;
   let game: Game | null = null;
-  let onMessage: ((e: any) => void) | null = null;
+  let onMessage: ((e: MessageEvent) => void) | null = null;
 
-  function getWin(): any {
+  function getWin(): HTMLElement | null {
     // Resolve the light-DOM cb-window from the shadow-hosted stage: the stage's
     // root node is the shadow root, whose .host is cb-body (light DOM).
-    return stage.getRootNode?.()?.host?.closest?.("cb-window") ?? null;
+    return (stage.getRootNode() as ShadowRoot | null)?.host?.closest?.("cb-window") ?? null;
   }
 
   function refreshStatus(): void {
@@ -163,7 +179,7 @@ export function createRetroDriver(host: unknown, sink: RetroSink): RetroDriver {
     } else if (!game.started) {
       sink.setStatus(`Loading ${game.name}…`);
     } else {
-      const sys = (SYSTEMS as any)[game.system];
+      const sys = (SYSTEMS as Record<string, SystemDef>)[game.system];
       const bits = [game.name, `${sys.label} (${sys.core})`];
       if (game.paused) bits.push("Paused");
       if (game.muted) bits.push("Muted");
@@ -171,8 +187,8 @@ export function createRetroDriver(host: unknown, sink: RetroSink): RetroDriver {
     }
   }
 
-  function post(msg: any, transfer?: any[]): void {
-    frame?.contentWindow?.postMessage(msg, g.location.origin, transfer || []);
+  function post(msg: unknown, transfer?: Transferable[]): void {
+    frame?.contentWindow?.postMessage(msg, location.origin, transfer || []);
   }
 
   function rememberRecent(path: string): void {
@@ -180,13 +196,19 @@ export function createRetroDriver(host: unknown, sink: RetroSink): RetroDriver {
     saveRecents([path, ...rest]);
   }
 
-  async function loadRom(entry: any): Promise<void> {
+  async function loadRom(entryVal: unknown): Promise<void> {
+    const entry = entryVal as {
+      path: string;
+      origName?: string;
+      label?: string;
+      name?: string;
+    };
     const name = entry.origName || entry.label || entry.name || "game";
     const system = systemForFilename(entryFilename(entry));
     if (!system) {
       alertDialog(
         `“${name}” isn’t a ROM Retro recognises. Supported: ` +
-          (Object.values(SYSTEMS) as any[])
+          (Object.values(SYSTEMS) as SystemDef[])
             .map((s) => s.exts.map((e: string) => "." + e).join(" "))
             .join("  "),
         { title: "Unknown ROM type" },
@@ -196,15 +218,18 @@ export function createRetroDriver(host: unknown, sink: RetroSink): RetroDriver {
     let buf: ArrayBuffer;
     try {
       buf = await (await readBlob(entry.path)).arrayBuffer();
-    } catch (e: any) {
-      alertDialog(`Couldn’t read “${name}”: ${e?.message || e}`, { title: "Retro" });
+    } catch (e) {
+      alertDialog(
+        `Couldn’t read “${name}”: ${String((e as { message?: unknown } | null)?.message || e)}`,
+        { title: "Retro" },
+      );
       return;
     }
 
     // Fresh iframe per load — EmulatorJS can't reload a game in place.
     launch.setAttribute("hidden", "");
     frame?.remove();
-    frame = g.document.createElement("iframe");
+    frame = document.createElement("iframe");
     frame.className = "retro-frame";
     frame.src = "js/apps/retro/player.html";
     const myFrame = frame;
@@ -217,15 +242,15 @@ export function createRetroDriver(host: unknown, sink: RetroSink): RetroDriver {
     // The handshake (player-ready → load → game-started) is per-iframe: a fresh
     // listener per load, the old one (bound to the replaced frame's
     // contentWindow) is dropped.
-    if (onMessage) g.removeEventListener("message", onMessage);
+    if (onMessage) window.removeEventListener("message", onMessage);
     const thisGame = game;
-    onMessage = (e: any) => {
-      if (e.origin !== g.location.origin) return;
+    onMessage = (e: MessageEvent) => {
+      if (e.origin !== location.origin) return;
       if (e.source !== myFrame.contentWindow) return;
       if (e.data?.type === "player-ready") {
-        myFrame.contentWindow.postMessage(
+        myFrame.contentWindow!.postMessage(
           { cmd: "load", core: thisGame.system, name: thisGame.name, rom: buf },
-          g.location.origin,
+          location.origin,
           [buf],
         );
       } else if (e.data?.type === "game-started") {
@@ -233,7 +258,7 @@ export function createRetroDriver(host: unknown, sink: RetroSink): RetroDriver {
         refreshStatus();
       }
     };
-    g.addEventListener("message", onMessage);
+    window.addEventListener("message", onMessage);
   }
 
   async function openRomPicker(): Promise<void> {
@@ -250,7 +275,7 @@ export function createRetroDriver(host: unknown, sink: RetroSink): RetroDriver {
   }
 
   async function openRecent(path: string): Promise<void> {
-    let entry: any = null;
+    let entry: Awaited<ReturnType<typeof stat>> | null = null;
     try {
       entry = await stat(path);
     } catch {
@@ -264,8 +289,8 @@ export function createRetroDriver(host: unknown, sink: RetroSink): RetroDriver {
     await loadRom(entry);
   }
 
-  function fileMenuItems(): any[] {
-    const items: any[] = [{ label: "Open ROM…", action: () => void openRomPicker() }];
+  function fileMenuItems(): RetroMenuItem[] {
+    const items: RetroMenuItem[] = [{ label: "Open ROM…", action: () => void openRomPicker() }];
     const recents = loadRecents();
     if (recents.length) {
       items.push({ separator: true });
@@ -278,7 +303,7 @@ export function createRetroDriver(host: unknown, sink: RetroSink): RetroDriver {
     return items;
   }
 
-  function emulationMenuItems(): any[] {
+  function emulationMenuItems(): RetroMenuItem[] {
     const running = !!game?.started;
     return [
       {
@@ -328,14 +353,14 @@ export function createRetroDriver(host: unknown, sink: RetroSink): RetroDriver {
     ];
   }
 
-  function helpMenuItems(): any[] {
+  function helpMenuItems(): RetroMenuItem[] {
     return [
       {
         label: "About Retro",
         action: () =>
           alertDialog(
             "Retro — multi-system console emulator.\n\n" +
-              (Object.values(SYSTEMS) as any[])
+              (Object.values(SYSTEMS) as SystemDef[])
                 .map((s) => `${s.label}: ${s.exts.map((e: string) => "." + e).join(" ")}`)
                 .join("\n") +
               "\n\nPowered by EmulatorJS + libretro cores (vendored).",
@@ -354,7 +379,7 @@ export function createRetroDriver(host: unknown, sink: RetroSink): RetroDriver {
     emulationMenuItems,
     helpMenuItems,
     teardown(): void {
-      if (onMessage) g.removeEventListener("message", onMessage);
+      if (onMessage) window.removeEventListener("message", onMessage);
       onMessage = null;
       frame?.remove();
       frame = null;

@@ -3,9 +3,10 @@
 // this file the empty stage host element via `.hostEl()`; everything genuinely
 // DOM or per-frame — the 2D canvas, the game-over overlay, the hand-rolled arcade
 // physics, the rAF loop, and the keyboard input — lives here. Same seam as
-// tuxracer-window.ts / cam-window.ts: a typed `.ts` driver reached from index.ts,
-// kept off the no-DOM gate by never spelling a DOM lib type (every DOM value is
-// `any` off globalThis or the already-`any` host).
+// tuxracer-window.ts / cam-window.ts: a typed `.ts` driver reached from
+// index.ts. DOM-typed: checked with the real `dom` lib by tsconfig.drivers.json
+// (whose `files` list also exempts it from the no-DOM gate), zero `any` — the
+// `.hostEl()` element is cast once at entry.
 //
 // Custom-physics pinball — no Matter.js. A hand-rolled arcade engine that's
 // deterministic and matches the toy aesthetic of the other grid games. World:
@@ -14,8 +15,6 @@
 // two flippers (line segments rotating around a fixed pivot). Physics is
 // sub-stepped 6× per frame so the ball can't tunnel; ball speed is clamped after
 // each sub-step.
-
-const g: any = globalThis;
 
 // ── Geometry / tuning ──────────────────────────────────────────────
 const PF_W = 360;
@@ -174,13 +173,22 @@ const STAGE_CSS = `
 }
 `;
 
-const styledRoots = new WeakSet<any>();
-function ensureStyles(rootNode: any): void {
+const styledRoots = new WeakSet<Node>();
+function ensureStyles(rootNode: ShadowRoot | Document | null): void {
   if (!rootNode || styledRoots.has(rootNode)) return;
   styledRoots.add(rootNode);
-  const sheet = new g.CSSStyleSheet();
+  const sheet = new CSSStyleSheet();
   sheet.replaceSync(STAGE_CSS);
   rootNode.adoptedStyleSheets = [...(rootNode.adoptedStyleSheets || []), sheet];
+}
+
+interface Palette {
+  accent: string;
+  accentDim: string;
+  accentSoft: string;
+  fg: string;
+  fgDim: string;
+  fgSoft: string;
 }
 
 export interface PinballKey {
@@ -206,23 +214,23 @@ export interface PinballDriver {
 }
 
 export function createPinballDriver(host: unknown, sink: PinballSink): PinballDriver {
-  const stage: any = host;
-  ensureStyles(stage.getRootNode?.());
+  const stage = host as HTMLElement;
+  ensureStyles(stage.getRootNode() as ShadowRoot | Document | null);
   stage.className = "pinball-stage";
 
-  const canvas: any = g.document.createElement("canvas");
+  const canvas = document.createElement("canvas");
   canvas.className = "pinball-canvas";
   canvas.width = PF_W;
   canvas.height = PF_H;
-  const overlayEl: any = g.document.createElement("div");
+  const overlayEl = document.createElement("div");
   overlayEl.className = "pinball-overlay";
   stage.appendChild(canvas);
   stage.appendChild(overlayEl);
-  const ctx: any = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d");
 
-  let rafId: any = null;
+  let rafId: number | null = null;
   let lastT = 0;
-  let palette: any = null;
+  let palette: Palette | null = null;
 
   const state = {
     phase: "ready" as "ready" | "plunger" | "play" | "gameover",
@@ -372,10 +380,10 @@ export function createPinballDriver(host: unknown, sink: PinballSink): PinballDr
       overlayEl.classList.remove("is-visible");
       return;
     }
-    const title = g.document.createElement("div");
+    const title = document.createElement("div");
     title.className = "pinball-overlay-title";
     title.textContent = "GAME OVER";
-    const sub = g.document.createElement("div");
+    const sub = document.createElement("div");
     sub.className = "pinball-overlay-sub";
     sub.textContent = "Click to play again";
     overlayEl.appendChild(title);
@@ -481,8 +489,8 @@ export function createPinballDriver(host: unknown, sink: PinballSink): PinballDr
 
   // ── Render ─────────────────────────────────────────────────────────
 
-  function readPalette(): any {
-    const cs = g.getComputedStyle(stage);
+  function readPalette(): Palette {
+    const cs = getComputedStyle(stage);
     const accent = cs.getPropertyValue("--c-accent").trim() || "180 180 200";
     const fg = cs.getPropertyValue("--c-fg").trim() || "230 230 230";
     return {
@@ -570,19 +578,21 @@ export function createPinballDriver(host: unknown, sink: PinballSink): PinballDr
     }
   }
 
+  // Only called from render(), after its `!ctx`/`!palette` guards — assert.
   function drawFlipper(pivot: { x: number; y: number }, angle: number, leftSide: boolean): void {
     const tip = flipperTip(pivot, angle, leftSide);
-    ctx.strokeStyle = palette.fg;
-    ctx.lineWidth = FLIPPER_THICKNESS;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(pivot.x, pivot.y);
-    ctx.lineTo(tip.x, tip.y);
-    ctx.stroke();
-    ctx.fillStyle = palette.accent;
-    ctx.beginPath();
-    ctx.arc(pivot.x, pivot.y, 3, 0, Math.PI * 2);
-    ctx.fill();
+    const c = ctx!;
+    c.strokeStyle = palette!.fg;
+    c.lineWidth = FLIPPER_THICKNESS;
+    c.lineCap = "round";
+    c.beginPath();
+    c.moveTo(pivot.x, pivot.y);
+    c.lineTo(tip.x, tip.y);
+    c.stroke();
+    c.fillStyle = palette!.accent;
+    c.beginPath();
+    c.arc(pivot.x, pivot.y, 3, 0, Math.PI * 2);
+    c.fill();
   }
 
   // ── Input ──────────────────────────────────────────────────────────
@@ -610,7 +620,7 @@ export function createPinballDriver(host: unknown, sink: PinballSink): PinballDr
     return false;
   }
 
-  function onDocumentKeyUp(e: any): void {
+  function onDocumentKeyUp(e: KeyboardEvent): void {
     if (!sink.isActive()) return;
     const k = e.key;
     if (k === "ArrowLeft") state.leftActive = false;
@@ -656,7 +666,7 @@ export function createPinballDriver(host: unknown, sink: PinballSink): PinballDr
     start(): void {
       if (state.phase === "ready" || state.phase === "gameover") startNewGame();
       if (rafId === null) {
-        g.document.addEventListener("keyup", onDocumentKeyUp, true);
+        document.addEventListener("keyup", onDocumentKeyUp, true);
         lastT = performance.now();
         rafId = requestAnimationFrame(loop);
       }
@@ -666,7 +676,7 @@ export function createPinballDriver(host: unknown, sink: PinballSink): PinballDr
         cancelAnimationFrame(rafId);
         rafId = null;
       }
-      g.document.removeEventListener("keyup", onDocumentKeyUp, true);
+      document.removeEventListener("keyup", onDocumentKeyUp, true);
       state.leftActive = false;
       state.rightActive = false;
       state.spaceHeld = false;

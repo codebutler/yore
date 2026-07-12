@@ -5,8 +5,9 @@
 // where the classic views/*.js grids render. It also adopts the grid + mini-
 // month content CSS (the classic style.css rules that PAINTED, minus the
 // toolbar/sidebar/editor chrome now expressed as widgets) into the window's
-// shadow root. DOM-free-*typed* the same way cam/page/stickies are — every DOM
-// global comes off `const g: any = globalThis` and every element is `any`.
+// shadow root. DOM-typed driver: checked with the real `dom` lib by
+// tsconfig.drivers.json (whose `files` list also exempts it from the no-DOM
+// gate), zero `any` — the `.hostEl()` elements are cast once at entry.
 
 import * as monthView from "./views/month.js";
 import * as weekView from "./views/week.js";
@@ -25,24 +26,22 @@ import {
 import { now } from "../../time.js";
 import type { ViewName } from "./calendar-model.ts";
 
-const g: any = globalThis;
-
 interface ViewModule {
-  render: (host: any, args: any) => void;
+  render: (host: HTMLElement, args: RenderArgs) => void;
   unmount?: () => void;
 }
 const VIEWS: Record<ViewName, ViewModule> = {
-  month: monthView as ViewModule,
-  week: weekView as ViewModule,
-  day: dayView as ViewModule,
-  agenda: agendaView as ViewModule,
+  month: monthView as unknown as ViewModule,
+  week: weekView as unknown as ViewModule,
+  day: dayView as unknown as ViewModule,
+  agenda: agendaView as unknown as ViewModule,
 };
 
 export interface RenderArgs {
   focusDate: Date;
-  events: any[];
+  events: unknown[];
   onCreate: (d: Date) => void;
-  onEdit: (e: any) => void;
+  onEdit: (e: unknown) => void;
 }
 
 export interface CalendarDriverOpts {
@@ -56,12 +55,12 @@ export interface CalendarDriver {
   refreshMini(): void;
 }
 
-const adoptedRoots = new WeakSet<any>();
-function adoptContentSheet(hostEl: any): void {
-  const root = hostEl.getRootNode();
+const adoptedRoots = new WeakSet<Node>();
+function adoptContentSheet(hostEl: HTMLElement): void {
+  const root = hostEl.getRootNode() as ShadowRoot | Document;
   if (adoptedRoots.has(root)) return;
   adoptedRoots.add(root);
-  const sheet = new g.CSSStyleSheet();
+  const sheet = new CSSStyleSheet();
   sheet.replaceSync(MAIN_CONTENT_CSS);
   root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
 }
@@ -71,32 +70,32 @@ export function createCalendarDriver(
   viewHostEl: unknown,
   opts: CalendarDriverOpts,
 ): CalendarDriver {
-  const miniHost: any = miniHostEl;
-  const viewHost: any = viewHostEl;
+  const miniHost = miniHostEl as HTMLElement;
+  const viewHost = viewHostEl as HTMLElement;
   adoptContentSheet(miniHost);
 
   let browsing = startOfMonth(opts.getFocus());
   let currentModule: ViewModule | null = null;
 
   // ── mini-month (ported from sidebar.js) ──────────────────────────────────
-  const mm = g.document.createElement("div");
+  const mm = document.createElement("div");
   mm.className = "cal-minimonth";
-  const head = g.document.createElement("div");
+  const head = document.createElement("div");
   head.className = "cal-mm-head";
-  const prev = g.document.createElement("button");
+  const prev = document.createElement("button");
   prev.type = "button";
   prev.className = "cal-mm-prev";
   prev.title = "Previous month";
   prev.appendChild(pxIcon("px-chevron-left"));
-  const label = g.document.createElement("span");
+  const label = document.createElement("span");
   label.className = "cal-mm-label";
-  const next = g.document.createElement("button");
+  const next = document.createElement("button");
   next.type = "button";
   next.className = "cal-mm-next";
   next.title = "Next month";
   next.appendChild(pxIcon("px-chevron-right"));
   head.append(prev, label, next);
-  const grid = g.document.createElement("div");
+  const grid = document.createElement("div");
   grid.className = "cal-mm-grid";
   mm.append(head, grid);
   miniHost.appendChild(mm);
@@ -114,7 +113,7 @@ export function createCalendarDriver(
     label.textContent = formatMonthYear(browsing);
     grid.replaceChildren();
     for (const lbl of WEEKDAY_SHORT) {
-      const h = g.document.createElement("span");
+      const h = document.createElement("span");
       h.className = "cal-mm-dow";
       h.textContent = lbl;
       grid.appendChild(h);
@@ -123,7 +122,7 @@ export function createCalendarDriver(
     const today = now();
     const focus = opts.getFocus();
     for (const day of days) {
-      const cell = g.document.createElement("button");
+      const cell = document.createElement("button");
       cell.type = "button";
       cell.className = "cal-mm-day";
       cell.textContent = String(day.getDate());
@@ -162,8 +161,8 @@ export function createCalendarDriver(
   };
 }
 
-function pxIcon(cls: string): any {
-  const span = g.document.createElement("span");
+function pxIcon(cls: string): HTMLElement {
+  const span = document.createElement("span");
   span.className = "px-icon " + cls;
   return span;
 }

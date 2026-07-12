@@ -4,17 +4,16 @@
 // all the card/pile elements, the pointer interaction, the status/score/pass/
 // match-over overlays — is created by hearts.js (unchanged .js) inside that
 // host. Same seam as cam/machines/burst: a typed .ts driver reached from
-// index.ts, kept off the no-DOM gate by never spelling a DOM lib type (every
-// DOM value is `any` off globalThis or the already-`any` host). The game logic,
-// card-engine, history/persist/sfx integration all stay untouched.
+// index.ts. DOM-typed: checked with the real `dom` lib by tsconfig.drivers.json
+// (whose `files` list also exempts it from the no-DOM gate), zero `any` — the
+// `.hostEl()` element is cast once at entry. The game logic, card-engine,
+// history/persist/sfx integration all stay untouched.
 
 import * as hearts from "./hearts.js";
 import { makeHistory } from "../../card-engine/history.js";
 import { play as sfx } from "../../card-engine/sfx.js";
 import { getState, setState, recordWin, recordLoss } from "../../card-engine/persist.js";
 import { GAME_ID } from "./store.ts";
-
-const g: any = globalThis;
 
 // The classic style.css board rules, verbatim minus the `.hearts-app`/
 // `.hearts-menu*` chrome (now toolkit widgets). Adopted into the window's
@@ -205,11 +204,11 @@ const HEARTS_CSS = `
 }
 `;
 
-const adoptedRoots = new WeakSet<any>();
-function adoptSheet(rootNode: any): void {
+const adoptedRoots = new WeakSet<Node>();
+function adoptSheet(rootNode: ShadowRoot | Document | null): void {
   if (!rootNode || adoptedRoots.has(rootNode)) return;
   adoptedRoots.add(rootNode);
-  const sheet = new g.CSSStyleSheet();
+  const sheet = new CSSStyleSheet();
   sheet.replaceSync(HEARTS_CSS);
   rootNode.adoptedStyleSheets = [...rootNode.adoptedStyleSheets, sheet];
 }
@@ -224,15 +223,15 @@ export interface HeartsDriver {
 // board sheet, size the board to the game's minimum, build the persist/history
 // ctx, and mount hearts.js.
 export function createHeartsDriver(host: unknown): HeartsDriver {
-  const el: any = host;
-  adoptSheet(el.getRootNode?.());
+  const el = host as HTMLElement;
+  adoptSheet(el.getRootNode() as ShadowRoot | Document | null);
   el.className = "hearts-board";
   const w = hearts.MIN_W || 720;
   const h = hearts.MIN_H || 500;
   el.style.width = w + "px";
   el.style.height = h + "px";
 
-  let handle: any = null;
+  let handle: ReturnType<typeof hearts.mount> | null = null;
 
   function saveState(): void {
     if (!handle) return;

@@ -61,7 +61,8 @@ function newEntry(path: string | null, win: any, view: BurstViewHandle): BurstEn
     root: null,
     path,
     id: null,
-    doc: null,
+    // Populated by the driver's loadDoc before any use (type-only cast).
+    doc: null as unknown as import("./burst-window.ts").BurstDoc,
     canvas: null,
     overlay: null,
     stage: null,

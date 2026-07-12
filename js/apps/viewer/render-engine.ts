@@ -9,11 +9,11 @@
 // results, empty/loading overlays) is toolkit-native and driven by writing
 // the view's signals — this file never builds or styles a widget itself.
 //
-// Not listed in tsconfig.nodom.json (DOM types are legal here, same as
-// atlas/map-canvas.ts and surf/iframe-driver.ts), but it IS covered by the
-// root tsconfig.json's strict `.ts` check like every other file under js/.
-// Every DOM value crossing the `hostEl()` boundary is `any` from there on —
-// this module is genuinely DOM-owning pdf.js integration, not app UI code.
+// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
+// (whose `files` list also exempts it from the no-DOM gate), zero `any` — the
+// `hostEl()` elements are cast once at entry. This module is genuinely
+// DOM-owning pdf.js integration, not app UI code; the pdf.js surface
+// (pdf-engine.js is checkJs:false) is typed structurally below.
 
 import { readBlob, stat } from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
@@ -29,6 +29,56 @@ const MAX_DPR = 2; // cap canvas backing scale to bound memory
 const RESULT_CAP = 300; // most search results to list at once
 
 const ZOOM_PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 2, 4];
+
+// ── structural slices of the pdf.js surface (pdf-engine.js, checkJs:false) ──
+interface PdfViewport {
+  width: number;
+  height: number;
+}
+interface PdfRenderTask {
+  promise: Promise<void>;
+  cancel(): void;
+}
+interface PdfTextContent {
+  items: Array<{ str?: string }>;
+}
+interface PdfPage {
+  getViewport(o: { scale: number }): PdfViewport;
+  render(o: {
+    canvasContext: CanvasRenderingContext2D | null;
+    viewport: PdfViewport;
+    transform?: number[];
+  }): PdfRenderTask;
+  getTextContent(): Promise<PdfTextContent>;
+}
+interface PdfOutlineItem {
+  title?: string;
+  dest?: unknown;
+  items?: PdfOutlineItem[];
+}
+interface PdfDoc {
+  numPages: number;
+  getPage(n: number): Promise<PdfPage>;
+  destroy(): void;
+  getOutline(): Promise<PdfOutlineItem[] | null>;
+  getDestination(s: string): Promise<unknown[] | null>;
+  getPageIndex(ref: unknown): Promise<number>;
+}
+interface PdfLoadTask {
+  promise: Promise<PdfDoc>;
+  destroy(): void;
+}
+interface SearchMatch {
+  page: number;
+  occ: number;
+  snip: { before: string; match: string; after: string };
+}
+interface OutlineNode {
+  id: string;
+  label: string;
+  children?: OutlineNode[];
+}
+type PageSlot = HTMLElement & { dataset: DOMStringMap };
 
 function basename(path: string | undefined | null): string {
   if (!path) return "Viewer";
@@ -121,45 +171,45 @@ const TEXT_LAYER_CSS = `
 `;
 
 export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle): ViewerEngine {
-  const scroll: any = view.scrollHost;
-  const thumbsWrap: any = view.thumbsHost;
-  const doc: any = scroll.ownerDocument;
+  const scroll = view.scrollHost as HTMLElement;
+  const thumbsWrap = view.thumbsHost as HTMLElement;
+  const doc = scroll.ownerDocument;
 
-  const styleEl: any = doc.createElement("style");
+  const styleEl = doc.createElement("style");
   styleEl.textContent = TEXT_LAYER_CSS;
   scroll.getRootNode().appendChild(styleEl);
 
-  const pages: any = doc.createElement("div");
+  const pages = doc.createElement("div");
   pages.style.cssText =
     "display:flex;flex-direction:column;align-items:center;gap:14px;padding:16px;min-height:100%;box-sizing:border-box;";
   scroll.appendChild(pages);
 
-  const v: any = {
+  const v = {
     ready: false,
-    pdf: null,
+    pdf: null as PdfDoc | null,
     numPages: 0,
-    baseDims: [] as any[],
-    slots: [] as any[],
-    thumbSlots: [] as any[],
+    baseDims: [] as Array<{ w: number; h: number }>,
+    slots: [] as PageSlot[],
+    thumbSlots: [] as HTMLButtonElement[],
     scale: 1,
-    fitMode: "width", // 'width' | 'page' | null (explicit %)
+    fitMode: "width" as string | null, // 'width' | 'page' | null (explicit %)
     currentPage: 0,
     renderToken: 0,
-    renderTasks: new Map<number, any>(),
+    renderTasks: new Map<number, PdfRenderTask>(),
     renderPromises: new Map<number, Promise<void>>(),
-    textContentCache: new Map<number, any>(),
+    textContentCache: new Map<number, PdfTextContent>(),
     pageTextCache: new Map<number, string>(),
-    pageObserver: null as any,
-    thumbObserver: null as any,
-    resizeObserver: null as any,
-    outlineDest: new Map<string, any>(),
+    pageObserver: null as IntersectionObserver | null,
+    thumbObserver: null as IntersectionObserver | null,
+    resizeObserver: null as ResizeObserver | null,
+    outlineDest: new Map<string, unknown>(),
     loadSeq: 0,
     searchSeq: 0,
     scrollRaf: 0,
-    search: { query: "", matches: [] as any[], current: -1 },
+    search: { query: "", matches: [] as SearchMatch[], current: -1 },
   };
 
-  const dpr = () => Math.min(MAX_DPR, (globalThis as any).devicePixelRatio || 1);
+  const dpr = () => Math.min(MAX_DPR, devicePixelRatio || 1);
 
   // ── Zoom select sync ─────────────────────────────────────────────
 
@@ -193,7 +243,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     const seq = ++v.loadSeq;
     view.loadingVisible.set(true);
     view.emptyVisible.set(false);
-    let task: any = null;
+    let task: PdfLoadTask | null = null;
     try {
       const blob = await readBlob(path);
       const buf = await blob.arrayBuffer();
@@ -201,7 +251,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
       task = loadDocument(new Uint8Array(buf), {
         onPassword: (update: (pw: string) => void, reason: number) =>
           askPassword(update, reason, task, seq),
-      });
+      }) as unknown as PdfLoadTask;
       const pdf = await task.promise;
       if (seq !== v.loadSeq) {
         try {
@@ -212,18 +262,22 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
         return;
       }
       await buildDocUI(pdf, path);
-    } catch (err: any) {
+    } catch (err) {
       if (seq !== v.loadSeq) return;
       console.warn("[viewer] open failed", err);
-      showError(
-        err?.message ? `Couldn't open this PDF — ${err.message}` : "Couldn't open this PDF.",
-      );
+      const msg = (err as { message?: string } | null)?.message;
+      showError(msg ? `Couldn't open this PDF — ${msg}` : "Couldn't open this PDF.");
     } finally {
       if (seq === v.loadSeq) view.loadingVisible.set(false);
     }
   }
 
-  function askPassword(update: (pw: string) => void, reason: number, task: any, seq: number): void {
+  function askPassword(
+    update: (pw: string) => void,
+    reason: number,
+    task: PdfLoadTask | null,
+    seq: number,
+  ): void {
     if (seq !== v.loadSeq) return;
     const msg =
       reason === 2
@@ -249,7 +303,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
   async function openViaPicker(): Promise<void> {
     const path = await pickPath({ title: "Open PDF", mode: "file", okLabel: "Open" });
     if (!path) return;
-    const st: any = await stat(path).catch(() => null);
+    const st = await stat(path).catch(() => null);
     const isPdf =
       st && (st.mime === "application/pdf" || /\.pdf$/i.test(st.origName || st.name || path));
     if (!isPdf) {
@@ -259,7 +313,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     loadPath(path);
   }
 
-  async function buildDocUI(pdf: any, path: string): Promise<void> {
+  async function buildDocUI(pdf: PdfDoc, path: string): Promise<void> {
     teardownDoc();
     v.pdf = pdf;
     v.numPages = pdf.numPages;
@@ -274,17 +328,17 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     pages.replaceChildren();
     v.slots = [];
     v.pageObserver?.disconnect();
-    v.pageObserver = new (globalThis as any).IntersectionObserver(
-      (entries: any[]) => {
+    v.pageObserver = new IntersectionObserver(
+      (entries) => {
         for (const e of entries) {
-          if (e.isIntersecting) ensureRendered(Number(e.target.dataset.index));
+          if (e.isIntersecting) ensureRendered(Number((e.target as HTMLElement).dataset.index));
         }
       },
       { root: scroll, rootMargin: RENDER_MARGIN },
     );
 
     for (let i = 0; i < v.numPages; i++) {
-      const slot: any = doc.createElement("div");
+      const slot = doc.createElement("div");
       // background:#fff + black drop shadow are deliberate — the print-paper
       // look, identical in dark mode — NOT theme tokens.
       slot.style.cssText =
@@ -304,10 +358,10 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     view.emptyVisible.set(false);
     setCurrentPage(0);
     view.pageTotalText.set(`of ${v.numPages}`);
-    v.slots.forEach((s: any) => v.pageObserver.observe(s));
+    v.slots.forEach((s) => v.pageObserver!.observe(s));
   }
 
-  async function computeBaseDims(pdf: any): Promise<{ w: number; h: number }[]> {
+  async function computeBaseDims(pdf: PdfDoc): Promise<{ w: number; h: number }[]> {
     const dims: { w: number; h: number }[] = Array.from({ length: pdf.numPages });
     for (let i = 0; i < pdf.numPages; i++) {
       const page = await pdf.getPage(i + 1);
@@ -348,7 +402,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
 
   // ── Page rendering ──────────────────────────────────────────────
 
-  function sizeSlot(slot: any, i: number): void {
+  function sizeSlot(slot: PageSlot, i: number): void {
     const d = v.baseDims[i];
     if (!d) return;
     slot.style.width = `${Math.round(d.w * v.scale)}px`;
@@ -359,7 +413,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     const slot = v.slots[idx];
     if (!slot) return Promise.resolve();
     if (slot.dataset.state === "rendered") return Promise.resolve();
-    if (v.renderPromises.has(idx)) return v.renderPromises.get(idx);
+    if (v.renderPromises.has(idx)) return v.renderPromises.get(idx)!;
     const p = renderPage(idx).finally(() => v.renderPromises.delete(idx));
     v.renderPromises.set(idx, p);
     return p;
@@ -370,9 +424,9 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     if (!slot || slot.dataset.state === "rendered" || slot.dataset.state === "rendering") return;
     const token = v.renderToken;
     slot.dataset.state = "rendering";
-    let page: any;
+    let page: PdfPage;
     try {
-      page = await v.pdf.getPage(idx + 1);
+      page = await v.pdf!.getPage(idx + 1);
     } catch {
       slot.dataset.state = "";
       return;
@@ -385,7 +439,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     const scale = v.scale;
     const vp = page.getViewport({ scale });
     const ratio = dpr();
-    const canvas: any = doc.createElement("canvas");
+    const canvas = doc.createElement("canvas");
     canvas.style.display = "block";
     canvas.width = Math.max(1, Math.floor(vp.width * ratio));
     canvas.height = Math.max(1, Math.floor(vp.height * ratio));
@@ -400,10 +454,11 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     v.renderTasks.set(idx, task);
     try {
       await task.promise;
-    } catch (e: any) {
+    } catch (e) {
       v.renderTasks.delete(idx);
       slot.dataset.state = "";
-      if (e && e.name !== "RenderingCancelledException") console.warn("[viewer] render", idx, e);
+      if (e && (e as { name?: string }).name !== "RenderingCancelledException")
+        console.warn("[viewer] render", idx, e);
       return;
     }
     v.renderTasks.delete(idx);
@@ -412,7 +467,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
       return;
     }
 
-    const textDiv: any = doc.createElement("div");
+    const textDiv = doc.createElement("div");
     textDiv.className = "textLayer";
     textDiv.style.cssText =
       "position:absolute;inset:0;overflow:clip;line-height:1;transform-origin:0 0;z-index:2;";
@@ -426,7 +481,12 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
         slot.dataset.state = "";
         return;
       }
-      const tl = new (TextLayer as any)({
+      const TextLayerCtor = TextLayer as unknown as new (o: {
+        textContentSource: PdfTextContent;
+        container: HTMLElement;
+        viewport: PdfViewport;
+      }) => { render(): Promise<void> };
+      const tl = new TextLayerCtor({
         textContentSource: tc,
         container: textDiv,
         viewport: vp,
@@ -447,7 +507,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     for (const slot of v.slots) {
       const r = slot.getBoundingClientRect();
       if (r.bottom >= root.top - margin && r.top <= root.bottom + margin) {
-        ensureRendered(+slot.dataset.index);
+        ensureRendered(+slot.dataset.index!);
       }
     }
   }
@@ -468,9 +528,9 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     }
   }
 
-  async function getTextContentCached(idx: number, page?: any): Promise<any> {
-    if (v.textContentCache.has(idx)) return v.textContentCache.get(idx);
-    const p = page || (await v.pdf.getPage(idx + 1));
+  async function getTextContentCached(idx: number, page?: PdfPage): Promise<PdfTextContent> {
+    if (v.textContentCache.has(idx)) return v.textContentCache.get(idx)!;
+    const p = page || (await v.pdf!.getPage(idx + 1));
     const tc = await p.getTextContent();
     v.textContentCache.set(idx, tc);
     return tc;
@@ -479,7 +539,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
   async function pageText(idx: number): Promise<string> {
     if (v.pageTextCache.has(idx)) return v.pageTextCache.get(idx) as string;
     const tc = await getTextContentCached(idx);
-    const text = tc.items.map((it: any) => ("str" in it ? it.str : "")).join("");
+    const text = tc.items.map((it) => ("str" in it ? it.str : "")).join("");
     v.pageTextCache.set(idx, text);
     return text;
   }
@@ -536,7 +596,10 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
 
   // ── Navigation / current page ───────────────────────────────────
 
-  function goToPage(idx: number, { behavior = "smooth" }: { behavior?: string } = {}): void {
+  function goToPage(
+    idx: number,
+    { behavior = "smooth" }: { behavior?: ScrollBehavior } = {},
+  ): void {
     idx = Math.max(0, Math.min(v.numPages - 1, idx));
     const slot = v.slots[idx];
     if (!slot) return;
@@ -594,10 +657,10 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     thumbsWrap.replaceChildren();
     v.thumbSlots = [];
     v.thumbObserver?.disconnect();
-    v.thumbObserver = new (globalThis as any).IntersectionObserver(
-      (entries: any[]) => {
+    v.thumbObserver = new IntersectionObserver(
+      (entries) => {
         for (const e of entries) {
-          if (e.isIntersecting) renderThumb(Number(e.target.dataset.index));
+          if (e.isIntersecting) renderThumb(Number((e.target as HTMLElement).dataset.index));
         }
       },
       { root: thumbsWrap, rootMargin: "200% 0px" },
@@ -605,24 +668,24 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
 
     for (let i = 0; i < v.numPages; i++) {
       const d = v.baseDims[i];
-      const t: any = doc.createElement("button");
+      const t = doc.createElement("button");
       t.style.cssText =
         "appearance:none;background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:var(--cursor-pointer);color:inherit;";
       t.dataset.index = String(i);
       t.dataset.state = "";
-      const holder: any = doc.createElement("span");
+      const holder = doc.createElement("span");
       // background:#fff + black drop shadow are deliberate (print-paper look,
       // same in dark mode); the border color IS the theme token (mirrors
       // updateThumbActive's inactive state).
       holder.style.cssText = `width:${THUMB_WIDTH}px;height:${Math.round(THUMB_WIDTH * (d.h / d.w))}px;background:#fff;border:1px solid ${fg(0.3)};box-shadow:0 1px 3px rgb(0 0 0 / 0.25);display:block;overflow:hidden;`;
-      const num: any = doc.createElement("span");
+      const num = doc.createElement("span");
       num.style.cssText = "font-size:0.85em;opacity:0.7;";
       num.textContent = String(i + 1);
       t.append(holder, num);
       t.addEventListener("click", () => goToPage(i));
       thumbsWrap.appendChild(t);
       v.thumbSlots.push(t);
-      v.thumbObserver.observe(t);
+      v.thumbObserver!.observe(t);
     }
     updateThumbActive();
   }
@@ -631,9 +694,9 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     const t = v.thumbSlots[idx];
     if (!t || t.dataset.state) return;
     t.dataset.state = "r";
-    let page: any;
+    let page: PdfPage;
     try {
-      page = await v.pdf.getPage(idx + 1);
+      page = await v.pdf!.getPage(idx + 1);
     } catch {
       t.dataset.state = "";
       return;
@@ -642,7 +705,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     const scaleT = THUMB_WIDTH / d.w;
     const vp = page.getViewport({ scale: scaleT });
     const ratio = dpr();
-    const c: any = doc.createElement("canvas");
+    const c = doc.createElement("canvas");
     c.width = Math.max(1, Math.floor(vp.width * ratio));
     c.height = Math.max(1, Math.floor(vp.height * ratio));
     const ctx = c.getContext("2d", { alpha: false });
@@ -656,17 +719,17 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
       t.dataset.state = "";
       return;
     }
-    t.firstElementChild.replaceChildren(c);
+    t.firstElementChild!.replaceChildren(c);
   }
 
   function updateThumbActive(): void {
     for (let i = 0; i < v.thumbSlots.length; i++) {
       const on = i === v.currentPage;
       v.thumbSlots[i].style.borderColor = "";
-      const holder = v.thumbSlots[i].firstElementChild;
+      const holder = v.thumbSlots[i].firstElementChild as HTMLElement;
       holder.style.borderColor = on ? accent() : fg(0.3);
       holder.style.outline = on ? `2px solid ${accent(0.7)}` : "";
-      const num = v.thumbSlots[i].lastElementChild;
+      const num = v.thumbSlots[i].lastElementChild as HTMLElement;
       num.style.opacity = on ? "1" : "0.7";
       num.style.color = on ? accent() : "";
     }
@@ -676,9 +739,9 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
   // ── Outline ─────────────────────────────────────────────────────
 
   async function buildOutline(): Promise<void> {
-    let outline: any = null;
+    let outline: PdfOutlineItem[] | null = null;
     try {
-      outline = await v.pdf.getOutline();
+      outline = await v.pdf!.getOutline();
     } catch {
       /* no outline */
     }
@@ -688,11 +751,11 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
       return;
     }
     let id = 0;
-    const toNodes = (items: any[]): any[] =>
+    const toNodes = (items: PdfOutlineItem[]): OutlineNode[] =>
       items.map((it) => {
         const nid = `o${id++}`;
         v.outlineDest.set(nid, it.dest);
-        const node: any = { id: nid, label: it.title || "Untitled" };
+        const node: OutlineNode = { id: nid, label: it.title || "Untitled" };
         if (it.items && it.items.length) node.children = toNodes(it.items);
         return node;
       });
@@ -707,12 +770,12 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     if (pi != null) goToPage(pi, { behavior: "auto" });
   }
 
-  async function resolveDest(dest: any): Promise<number | null> {
+  async function resolveDest(dest: unknown): Promise<number | null> {
     if (!dest) return null;
     try {
-      const explicit = typeof dest === "string" ? await v.pdf.getDestination(dest) : dest;
+      const explicit = typeof dest === "string" ? await v.pdf!.getDestination(dest) : dest;
       if (!Array.isArray(explicit) || !explicit[0]) return null;
-      return await v.pdf.getPageIndex(explicit[0]);
+      return await v.pdf!.getPageIndex(explicit[0]);
     } catch {
       return null;
     }
@@ -720,7 +783,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
 
   // ── Search ──────────────────────────────────────────────────────
 
-  function countLabel(matches: any[]): string {
+  function countLabel(matches: SearchMatch[]): string {
     return matches.length
       ? `${matches.length} match${matches.length === 1 ? "" : "es"}`
       : "No matches";
@@ -737,7 +800,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
       renderResults();
       return;
     }
-    const matches: any[] = [];
+    const matches: SearchMatch[] = [];
     for (let i = 0; i < v.numPages; i++) {
       const text = await pageText(i);
       if (seq !== v.searchSeq) return;
@@ -751,7 +814,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     v.search.current = matches.length ? 0 : -1;
     renderResults();
     for (const slot of v.slots)
-      if (slot.dataset.state === "rendered") applyHighlights(+slot.dataset.index);
+      if (slot.dataset.state === "rendered") applyHighlights(+slot.dataset.index!);
     if (v.search.current >= 0) gotoMatch(0);
   }
   const scheduleSearch = debounce((raw: string) => runSearch(raw), 200);
@@ -769,7 +832,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     view.searchSummaryVisible.set(!!query);
     if (query) view.searchSummary.set(countLabel(matches));
     view.searchEmptyVisible.set(!!query && matches.length === 0);
-    const shown: SearchMatchItem[] = matches.slice(0, RESULT_CAP).map((m: any, k: number) => ({
+    const shown: SearchMatchItem[] = matches.slice(0, RESULT_CAP).map((m, k) => ({
       k,
       page: m.page,
       before: m.snip.before,
@@ -804,9 +867,9 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
   // Highlighting: wrap each query occurrence in the rendered text layer in
   // a <mark>. Walks the layer's text nodes so it works regardless of how
   // pdf.js split spans; wraps last-to-first so earlier offsets stay valid.
-  function clearMarks(layer: any): void {
+  function clearMarks(layer: HTMLElement): void {
     for (const m of layer.querySelectorAll("mark.viewer-hit")) {
-      const p = m.parentNode;
+      const p = m.parentNode!;
       while (m.firstChild) p.insertBefore(m.firstChild, m);
       p.removeChild(m);
     }
@@ -816,7 +879,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
   function clearAllHighlights(): void {
     for (const slot of v.slots) {
       if (slot.dataset.state === "rendered") {
-        const l = slot.querySelector(".textLayer");
+        const l = slot.querySelector<HTMLElement>(".textLayer");
         if (l) clearMarks(l);
       }
     }
@@ -825,7 +888,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
   function applyHighlights(pageIdx: number): void {
     const slot = v.slots[pageIdx];
     if (!slot || slot.dataset.state !== "rendered") return;
-    const layer = slot.querySelector(".textLayer");
+    const layer = slot.querySelector<HTMLElement>(".textLayer");
     if (!layer) return;
     clearMarks(layer);
     if (!v.search.query) return;
@@ -837,18 +900,18 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     }
   }
 
-  function wrapAll(layer: any, query: string): any[] {
-    const walker = doc.createTreeWalker(layer, (globalThis as any).NodeFilter.SHOW_TEXT);
-    const nodes: { node: any; start: number }[] = [];
+  function wrapAll(layer: HTMLElement, query: string): HTMLElement[] {
+    const walker = doc.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+    const nodes: { node: Text; start: number }[] = [];
     let full = "";
-    let n: any;
+    let n: Node | null;
     while ((n = walker.nextNode())) {
-      nodes.push({ node: n, start: full.length });
+      nodes.push({ node: n as Text, start: full.length });
       full += n.nodeValue;
     }
     const offs = findMatches(full, query);
     const qlen = query.length;
-    const marks: any[] = Array.from({ length: offs.length });
+    const marks: HTMLElement[] = Array.from({ length: offs.length });
     for (let r = offs.length - 1; r >= 0; r--) {
       const mark = wrapRange(nodes, offs[r], offs[r] + qlen);
       if (mark) {
@@ -862,18 +925,22 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
   }
 
   function locate(
-    nodes: { node: any; start: number }[],
+    nodes: { node: Text; start: number }[],
     pos: number,
-  ): { node: any; offset: number } | null {
+  ): { node: Text; offset: number } | null {
     for (const it of nodes) {
-      if (pos <= it.start + it.node.nodeValue.length)
+      if (pos <= it.start + it.node.nodeValue!.length)
         return { node: it.node, offset: pos - it.start };
     }
     const last = nodes[nodes.length - 1];
-    return last ? { node: last.node, offset: last.node.nodeValue.length } : null;
+    return last ? { node: last.node, offset: last.node.nodeValue!.length } : null;
   }
 
-  function wrapRange(nodes: { node: any; start: number }[], s: number, e: number): any {
+  function wrapRange(
+    nodes: { node: Text; start: number }[],
+    s: number,
+    e: number,
+  ): HTMLElement | null {
     const a = locate(nodes, s),
       b = locate(nodes, e);
     if (!a || !b) return null;
@@ -884,7 +951,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     } catch {
       return null;
     }
-    const mark: any = doc.createElement("mark");
+    const mark = doc.createElement("mark");
     try {
       range.surroundContents(mark);
     } catch {
@@ -921,7 +988,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
   // ── Wiring ────────────────────────────────────────────────────────
 
   scroll.addEventListener("scroll", onScroll, { passive: true });
-  const resizeObserver = new (globalThis as any).ResizeObserver(() => scheduleFit());
+  const resizeObserver = new ResizeObserver(() => scheduleFit());
   resizeObserver.observe(scroll);
   v.resizeObserver = resizeObserver;
 

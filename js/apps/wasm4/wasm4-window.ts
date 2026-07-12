@@ -3,9 +3,10 @@
 // needs DOM — the searchable catalog grid, the <wasm4-app> player, the loading /
 // error overlays, the runtime <script> injection, the disk-prefix element, and
 // the boot fetch interceptor — lives here. Same seam as cam/cam-window.ts +
-// machines/screen-host: a typed `.ts` driver reached from index.ts, kept off the
-// no-DOM gate by never spelling a DOM lib type by name (every DOM value is `any`
-// off `globalThis` or the already-`any` host).
+// machines/screen-host: a typed `.ts` driver reached from index.ts. DOM-typed:
+// checked with the real `dom` lib by tsconfig.drivers.json (whose `files` list
+// also exempts it from the no-DOM gate), zero `any` — the `.hostEl()` element
+// is cast once at entry.
 //
 // Shadow DOM notes:
 //  - <wasm4-app> is a Lit custom element that mounts its OWN shadow root; its
@@ -18,7 +19,11 @@
 import { readBlob } from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
 
-const g: any = globalThis;
+// One row of vendor/wasm4/catalog.json.
+interface CatalogGame {
+  label: string;
+  slug: string;
+}
 
 // wasm4.js is a classic IIFE loaded once into the page; loading twice would
 // re-register the custom element and throw. Module-level because it caches a
@@ -27,12 +32,12 @@ const g: any = globalThis;
 let scriptLoadPromise: Promise<unknown> | null = null;
 function loadRuntime(): Promise<unknown> {
   return (scriptLoadPromise ??= new Promise((resolve, reject) => {
-    const doc = g.document;
+    const doc = document;
     // Inject wasm4-font into the document so it's available inside shadow roots.
     // wasm4.css also has an html,body reset we don't want, so fetch and extract
     // only the @font-face rule.
-    g.fetch("vendor/wasm4/wasm4.css")
-      .then((r: any) => r.text())
+    fetch("vendor/wasm4/wasm4.css")
+      .then((r) => r.text())
       .then((css: string) => {
         const match = css.match(/@font-face\{[^}]+\}/);
         if (match && !doc.getElementById("wasm4-font-face")) {
@@ -53,11 +58,10 @@ function loadRuntime(): Promise<unknown> {
 }
 
 // Bundled catalog JSON (same-origin, available offline).
-let catalogPromise: Promise<any[]> | null = null;
-function loadCatalog(): Promise<any[]> {
-  return (catalogPromise ??= g
-    .fetch("vendor/wasm4/catalog.json")
-    .then((r: any) => r.json())
+let catalogPromise: Promise<CatalogGame[]> | null = null;
+function loadCatalog(): Promise<CatalogGame[]> {
+  return (catalogPromise ??= fetch("vendor/wasm4/catalog.json")
+    .then((r) => r.json() as Promise<CatalogGame[]>)
     .catch(() => []));
 }
 
@@ -178,31 +182,33 @@ wasm4-app {
 .w4-errmsg { margin: 0; font-size: 14px; color: #b13e53; max-width: 260px; }
 .w4-err-back-btn { margin-top: 4px; padding: 4px 16px; cursor: var(--cursor-pointer); }`;
 
-const styledRoots = new WeakSet<any>();
-function ensureStyles(host: any): void {
-  const root = host.getRootNode?.();
+const styledRoots = new WeakSet<Node>();
+function ensureStyles(host: HTMLElement): void {
+  const root = host.getRootNode() as ShadowRoot | Document | null;
   if (!root || styledRoots.has(root)) return;
   styledRoots.add(root);
-  const sheet = new g.CSSStyleSheet();
+  const sheet = new CSSStyleSheet();
   sheet.replaceSync(STAGE_CSS);
   root.adoptedStyleSheets = [...(root.adoptedStyleSheets || []), sheet];
 }
 
 export interface Wasm4Driver {
-  openFile(entry: any): Promise<void>;
+  openFile(entry: unknown): Promise<void>;
   teardown(): void;
 }
 
-export function createWasm4Driver(host: any): Wasm4Driver {
-  const doc = g.document;
+export function createWasm4Driver(hostEl: unknown): Wasm4Driver {
+  const host = hostEl as HTMLElement;
+  const doc = document;
   ensureStyles(host);
   host.innerHTML = STAGE_HTML;
 
   // ── Wire the picker chrome ────────────────────────────────────────────
-  const searchEl = host.querySelector(".w4-search");
+  const searchEl = host.querySelector<HTMLInputElement>(".w4-search");
   searchEl?.addEventListener("input", () => filterCatalog(searchEl.value));
 
-  host.querySelector(".w4-toolbar")?.addEventListener("toolbar-action", async (e: any) => {
+  host.querySelector(".w4-toolbar")?.addEventListener("toolbar-action", async (evt: Event) => {
+    const e = evt as CustomEvent<{ act: string }>;
     if (e.detail.act !== "open") return;
     const entry = await pickPath({ title: "Open WASM-4 Cart" });
     if (!entry) return;
@@ -217,7 +223,7 @@ export function createWasm4Driver(host: any): Wasm4Driver {
   // ── Catalog population ────────────────────────────────────────────────
   async function populateCatalog(): Promise<void> {
     const catalog = await loadCatalog();
-    const grid = host.querySelector(".w4-catalog-grid");
+    const grid = host.querySelector<HTMLElement>(".w4-catalog-grid");
     if (!grid || !catalog.length) return;
 
     for (let i = 0; i < catalog.length; i++) {
@@ -261,48 +267,49 @@ export function createWasm4Driver(host: any): Wasm4Driver {
 
   function filterCatalog(query: string): void {
     const q = query.toLowerCase().trim();
-    const tiles = host.querySelectorAll(".w4-catalog-tile");
+    const tiles = host.querySelectorAll<HTMLButtonElement>(".w4-catalog-tile");
     for (const tile of tiles) {
-      tile.hidden = q ? !tile.dataset.label.includes(q) : false;
+      tile.hidden = q ? !tile.dataset.label!.includes(q) : false;
     }
   }
 
   // ── Cart loading ──────────────────────────────────────────────────────
-  async function launchOnlineCart(game: any): Promise<void> {
+  async function launchOnlineCart(game: CatalogGame): Promise<void> {
     setState("loading");
-    host.querySelector(".w4-loading-msg").textContent = `Downloading ${game.label}…`;
+    host.querySelector(".w4-loading-msg")!.textContent = `Downloading ${game.label}…`;
     try {
       const url = `https://wasm4.org/carts/${game.slug}.wasm`;
-      const res = await g.fetch(url);
+      const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const bytes = new Uint8Array(await res.arrayBuffer());
       await startCart(bytes, `wasm4-${game.slug}`);
-    } catch (err: any) {
+    } catch (err) {
       console.error("[wasm4] online cart load failed", err);
-      showError(`Could not load "${game.label}": ${err.message}`);
+      showError(`Could not load "${game.label}": ${(err as Error).message}`);
     } finally {
       const msgEl = host.querySelector(".w4-loading-msg");
       if (msgEl) msgEl.textContent = "Loading…";
     }
   }
 
-  async function launchVfsCart(entry: any): Promise<void> {
+  async function launchVfsCart(entryVal: unknown): Promise<void> {
+    const entry = entryVal as { path: string; origName?: string; name?: string };
     setState("loading");
     try {
       const blob = await readBlob(entry.path);
       const bytes = new Uint8Array(await blob.arrayBuffer());
       const name = (entry.origName ?? entry.name ?? "cart").replace(/\.wasm$/i, "");
       await startCart(bytes, `wasm4-${name}`);
-    } catch (err: any) {
+    } catch (err) {
       console.error("[wasm4] vfs cart load failed", err);
-      showError(err.message);
+      showError((err as Error).message);
     }
   }
 
-  async function startCart(bytes: any, diskName: string): Promise<void> {
+  async function startCart(bytes: Uint8Array, diskName: string): Promise<void> {
     // Load the runtime bundle (idempotent — only happens once per page load).
     await loadRuntime();
-    await g.customElements.whenDefined("wasm4-app");
+    await customElements.whenDefined("wasm4-app");
 
     // Set the disk-prefix element in the main document so the <wasm4-app>
     // component reads the right localStorage key when it connects.
@@ -318,21 +325,24 @@ export function createWasm4Driver(host: any): Wasm4Driver {
     prefixEl.textContent = diskName;
 
     // Remove any previously running <wasm4-app> (disconnects its listeners).
-    const player = host.querySelector(".w4-player");
+    const player = host.querySelector(".w4-player")!;
     player.querySelector("wasm4-app")?.remove();
 
     // Intercept window.fetch so <wasm4-app>'s initial "cart.wasm" boot fetch
     // returns our bytes directly — avoiding a 404 unhandled rejection that would
     // trigger the desktop BSOD handler.
-    const origFetch = g.fetch;
-    g.fetch = (url: any, ...args: any[]) => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = ((url: RequestInfo | URL, ...args: [RequestInit?]) => {
       if (typeof url === "string" && url.endsWith("cart.wasm")) {
         return Promise.resolve(
-          new g.Response(bytes, { status: 200, headers: { "content-type": "application/wasm" } }),
+          new Response(bytes as BodyInit, {
+            status: 200,
+            headers: { "content-type": "application/wasm" },
+          }),
         );
       }
-      return origFetch.call(g, url, ...args);
-    };
+      return origFetch.call(globalThis, url, ...args);
+    }) as typeof fetch;
 
     // Mount a fresh <wasm4-app> — connectedCallback triggers boot, which calls
     // fetch("cart.wasm") and gets our bytes via the interceptor above.
@@ -342,7 +352,7 @@ export function createWasm4Driver(host: any): Wasm4Driver {
     // Wait for the runtime to initialize and load the cart (WebGL, AudioWorklet,
     // wasm instantiation). Restore fetch once the boot fetch has been served.
     await new Promise((res) => setTimeout(res, 600));
-    g.fetch = origFetch;
+    globalThis.fetch = origFetch;
 
     setState("playing");
   }
@@ -355,15 +365,16 @@ export function createWasm4Driver(host: any): Wasm4Driver {
 
   // ── State helpers ─────────────────────────────────────────────────────
   function setState(state: string): void {
-    host.querySelector(".w4-stage").dataset.state = state;
+    host.querySelector<HTMLElement>(".w4-stage")!.dataset.state = state;
   }
   function showError(msg: string): void {
-    host.querySelector(".w4-errmsg").textContent = msg;
+    host.querySelector(".w4-errmsg")!.textContent = msg;
     setState("error");
   }
 
   return {
-    async openFile(entry: any): Promise<void> {
+    async openFile(entryVal: unknown): Promise<void> {
+      const entry = entryVal as { path?: string } | null;
       if (!entry?.path) return;
       await launchVfsCart(entry);
     },

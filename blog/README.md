@@ -70,6 +70,10 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
   `routeWindowTitle` helper couldn't reach it (everything sealed in a factory
   closure), and reaching in through `Module["canvas"]` with a documented
   post-fetch codemod.
+- [Un-wrapping the widgets: Phase 2 of the shell epic, and a war with the CI queue](./2026-07-12-shell-epic-phase-2.md) —
+  retiring every custom element a toolkit widget still wrapped (EmptyState/Tabs/Sidebar/Tree,
+  ShareStatus, DataTable's tanstack engine) across four PRs; a state-aware hover with zero JS,
+  two bugs a delegate caught, and a starved CI runner pool fixed by t-shirt-sized profiles.
 - [Real CSS, hidden from apps: seven PRs of shell-epic foundation in one sitting](./2026-07-12-the-shell-epic-phase-1.md) —
   Phase 1 of the shell-migration epic: the spec argued into shape, seven delegated-and-reviewed
   PRs, two CSS cascade dead ends caught by the pixel harness, and the first css/ files deleted.

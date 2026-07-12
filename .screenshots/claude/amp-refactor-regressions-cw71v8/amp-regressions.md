@@ -2,7 +2,7 @@
 
 **Shows:** Before/after of the two visual regressions from the Amp toolkit port (#463) — transport/toggle buttons rendered borderless (the `icon`-attribute ToolButton mode maps to the borderless `.cb-toolbar-btn--icon` face), and the playlist/companion scrollbars regressed from the classic 10px compact size to the default 16px (the `:host ::-webkit-scrollbar` block was dropped from the ported body sheet).
 **Area:** js/apps/amp/ (view.ts, amp-window.ts)
-**Used in:** PR #TBD · commit TBD
+**Used in:** PR #473 · commit 116e4cf2
 **Captured:** 2026-07-12
 
 Scrollbar painted width measured headed under xvfb (headless shell never paints custom scrollbars): before 16px → after 10px.

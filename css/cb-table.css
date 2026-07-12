@@ -1,7 +1,12 @@
-/* cb-table — shared data-grid component. Backed by @tanstack/table-core
-   for state; the DOM (table/thead/tbody/th/td) is ours. */
+/* cb-table — shared data-grid engine (sdk/gui/table-grid.ts). Backed by
+   @tanstack/table-core for state; the DOM (table/thead/tbody/th/td) is
+   ours. Selectors are keyed on the rendered markup's classes (`.cb-table-
+   host` the scroll container createTableGrid() adds, `.cb-table-el` the
+   <table> it renders) rather than a custom-element tag — there is no
+   <cb-table> element; DataTable and the raw createTableGrid() consumer
+   (js/folder-view.js) both render this same markup. */
 
-cb-table {
+.cb-table-host {
   display: block;
   min-width: 0;
   min-height: 0;
@@ -14,7 +19,7 @@ cb-table {
      short table (Wire roots/downloads, Library page footer, etc.). */
 }
 
-cb-table .cb-table-el {
+.cb-table-el {
   width: 100%;
   border-collapse: collapse;
   font-family: 'VT323', monospace;
@@ -23,7 +28,7 @@ cb-table .cb-table-el {
   table-layout: fixed;
 }
 
-cb-table thead th {
+.cb-table-el thead th {
   /* sticky on its own creates a positioning context for the absolute-
      positioned resize handle child — no separate `position: relative`
      needed. */
@@ -46,20 +51,20 @@ cb-table thead th {
   text-overflow: ellipsis;
   box-sizing: border-box;
 }
-cb-table thead th.cb-table-th-sortable { cursor: var(--cursor-pointer); }
-cb-table thead th.cb-table-th-sortable:hover {
+.cb-table-el thead th.cb-table-th-sortable { cursor: var(--cursor-pointer); }
+.cb-table-el thead th.cb-table-th-sortable:hover {
   background-image: linear-gradient(rgb(var(--c-accent) / 0.22), rgb(var(--c-accent) / 0.22));
 }
-cb-table thead th.cb-table-th-drag-over-left {
+.cb-table-el thead th.cb-table-th-drag-over-left {
   box-shadow: inset 2px 0 0 0 rgb(var(--c-accent));
 }
-cb-table thead th.cb-table-th-drag-over-right {
+.cb-table-el thead th.cb-table-th-drag-over-right {
   box-shadow: inset -2px 0 0 0 rgb(var(--c-accent));
 }
 
-cb-table .cb-table-th-label { display: inline-block; vertical-align: middle; }
+.cb-table-el .cb-table-th-label { display: inline-block; vertical-align: middle; }
 /* Sort indicator: a real SVG glyph from icons.css, not a unicode arrow. */
-cb-table .cb-table-sort-ind {
+.cb-table-el .cb-table-sort-ind {
   display: inline-block;
   margin-left: 4px;
   width: 12px;
@@ -69,7 +74,7 @@ cb-table .cb-table-sort-ind {
 }
 
 /* Resize handle — sits on the right edge of each header cell. */
-cb-table .cb-table-resize-handle {
+.cb-table-el .cb-table-resize-handle {
   position: absolute;
   top: 0;
   right: 0;
@@ -80,16 +85,16 @@ cb-table .cb-table-resize-handle {
   touch-action: none;
   background: transparent;
 }
-cb-table .cb-table-resize-handle:hover,
-cb-table .cb-table-resize-handle.is-resizing {
+.cb-table-el .cb-table-resize-handle:hover,
+.cb-table-el .cb-table-resize-handle.is-resizing {
   background: rgb(var(--c-accent) / 0.5);
 }
 
-cb-table tbody tr               { border-bottom: 1px solid rgb(var(--c-accent) / 0.12); }
-cb-table tbody tr:nth-child(odd){ background: rgb(var(--c-accent) / 0.04); }
-cb-table tbody tr:hover         { background: rgb(var(--c-accent) / 0.1); cursor: var(--cursor-pointer); }
-cb-table tbody tr.is-selected   { background: rgb(var(--c-accent) / 0.22); }
-cb-table tbody td {
+.cb-table-el tbody tr               { border-bottom: 1px solid rgb(var(--c-accent) / 0.12); }
+.cb-table-el tbody tr:nth-child(odd){ background: rgb(var(--c-accent) / 0.04); }
+.cb-table-el tbody tr:hover         { background: rgb(var(--c-accent) / 0.1); cursor: var(--cursor-pointer); }
+.cb-table-el tbody tr.is-selected   { background: rgb(var(--c-accent) / 0.22); }
+.cb-table-el tbody td {
   padding: 4px 10px;
   vertical-align: middle;
   white-space: nowrap;

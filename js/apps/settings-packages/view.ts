@@ -213,10 +213,17 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     // (converged onto the canonical density instead of reproducing the
     // one-off values); padX was already 10, unchanged.
     return new ListRow({
+      // .px-icon masks size at 1em (16px here), so the CD/disc glyphs were
+      // dwarfed by their 28px box. Pin the box font-size so the mask fills it
+      // and center it (raster app icons already fill via cb-blueprint-img).
       leading: new Box()
         .w(28)
         .h(28)
         .flexNone()
+        .flexRow()
+        .items("center")
+        .justify("center")
+        .size(24)
         .child(new Glyph(pkg.icon || "px-cd")),
       trailing: actions,
     })

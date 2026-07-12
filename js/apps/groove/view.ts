@@ -193,7 +193,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
     const isCurrent = computed(() => playing.get() && currentStep.get() === s);
     const w = new Box()
       .cursor("pointer")
-      .transition("background-color 80ms ease")
+      .transition("background-color", 80)
       .on("pointerenter", () => hovered.set(true))
       .on("pointerleave", () => hovered.set(false))
       .on("mousedown", (e) => {

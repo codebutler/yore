@@ -123,10 +123,16 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
 
   const muteIcon = (name: string, muted: boolean): Widget =>
     new Icon(name)
-      .w(14)
-      .h(14)
+      .w(12)
+      .h(12)
       .bindVisible(computed(() => store.muted.get() === muted));
-  const muteBtn = new ToolButton()
+  // The volume row (mute + VZ/PL/SQ) uses the classic .cb-mini-btn metrics —
+  // the full ToolButton face (14px / 3px 10px / minW 28) overflows the lead
+  // window's fixed width and clips the SQ button.
+  const miniBtn = (b: ToolButton): ToolButton =>
+    b.size(11).letterSpacing(0.05).padX(6).padY(2).minW(0).lineHeight(1).bg("var(--bg-window)");
+
+  const muteBtn = miniBtn(new ToolButton())
     .tooltip("Mute")
     .bindAttr("data-active", activeAttr(store.muted))
     .child(muteIcon("volume", false))
@@ -140,9 +146,13 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .onInput((v) => cb.onVolume(v / 100));
 
   const panelToggle = (id: PanelId, label: string, tip: string): Widget =>
-    new ToolButton(label)
+    miniBtn(new ToolButton(label))
       .tooltip(tip)
-      .minW(28)
+      // classic .cb-mini-btn--toggle: dim when the panel is closed
+      .bindStyle(
+        "opacity",
+        computed(() => (store.panelOpen[id].get() ? "1" : "0.55")),
+      )
       .bindAttr("data-active", activeAttr(store.panelOpen[id]))
       .onClick(() => cb.onTogglePanel(id));
 

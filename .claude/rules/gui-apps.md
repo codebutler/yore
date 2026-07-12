@@ -173,7 +173,7 @@ view.ts are the counter-examples being unwound.)
 - **The authoritative widget list is the `export`s of `sdk/gui/toolkit.ts` —
   grep it before hand-rolling ANYTHING; this prose list lags the code.** Every
   widget below shipped from a real caller, so the thing you're about to build
-  by hand almost certainly exists: a `<cb-table>` wrapper (`DataTable`), a tree
+  by hand almost certainly exists: a data grid (`DataTable`), a tree
   (`Tree`), a resizable split (`SplitView`), a tabbed pane (`TabbedPane`), a
   search field (`SearchField`), a select-list (`SelectList`), a sidebar rail
   (`Sidebar`), a sandboxed iframe (`ContentFrame`) or in-process HTML host
@@ -226,12 +226,16 @@ view.ts are the counter-examples being unwound.)
   a Grid `"Wpx 1fr"` layout via `flexRow()` + `.grow()` on a lone control —
   Grid's implicit column-stretch has no flexbox default, so a caller
   porting FROM a Grid-based row must add `.grow()` explicitly, proven by
-  settings-network's byte-diff), `DataTable` (the `<cb-table>` engine wrapped —
+  settings-network's byte-diff), `DataTable` (renders the table grid via the
+  extracted engine — `sdk/gui/table-grid.ts`'s `createTableGrid`, the
+  @tanstack/table-core state engine lifted off the retired `<cb-table>`
+  custom element —
   `columns`/`data`/`bindData`/`persist`/`rowClass`/`onRowClick`/`onRowDblClick`;
   sort/resize/column-reorder/localStorage-persist all carry over. `cb-table.css`
   is a base sheet (adopted into every app root — `js/app-styles.js`), so a
   zero-CSS app gets it for free — filer/archiver/internals' six tables ride it,
-  do NOT hand-roll a `<cb-table>` or a Box list),
+  do NOT hand-roll a data grid or a Box list; js/folder-view.js's list mode is
+  the one raw `createTableGrid` consumer outside the toolkit),
   `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the
   scrolling single-select list — cards), `WebView` (an in-process own-content
   HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/

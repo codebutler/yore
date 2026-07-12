@@ -1,5 +1,5 @@
 {
-  "$comment": "Shared dep manifest for vendor/*/ subdirs that bundle via bun. Each sub-vendor declares its own entry.mjs which re-exports the surface its app code needs; vendor/build.sh runs `bun install` once and then `bun build` per sub-vendor. Bundled output (e.g. web-llm/web-llm.mjs) is checked in — pc has no app-level build step.",
+  "$comment": "Shared dep manifest for vendor/*/ subdirs that bundle via bun. Each sub-vendor declares its own entry.mjs which re-exports the surface its app code needs; vendor/build.sh runs `bun install` once and then `bun build` per sub-vendor. Bundled output (e.g. web-llm/web-llm.mjs) is checked in \u2014 pc has no app-level build step.",
   "name": "pc-vendor",
   "private": true,
   "type": "module",

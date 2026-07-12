@@ -1,11 +1,15 @@
 // tap-pool.js — persistent tap-slot plumbing for the vnet bridge (js/vnet).
 //
-// Why this exists: `stack.interfaces.remove()` on a live tcpip.js stack
-// corrupts lwIP's MEMP_SYS_TIMEOUT pool ("sys_timeout: timeout != NULL, pool
-// MEMP_SYS_TIMEOUT is empty" → wasm unreachable) — ONE bridge remove+recreate
-// permanently kills TCP on the stack (the SYN-ACK send traps), a second kills
-// the stack outright. So the bridge is created once with a fixed pool of taps
-// and nothing is ever removed; a guest LEASES a slot for its time on the LAN.
+// Why this exists: the bridge is created once with a fixed pool of taps and a
+// guest LEASES a slot for its time on the LAN, so the guest side swaps in and
+// out without ever removing an interface. This began as a WORKAROUND for a
+// tcpip.js bug (pc#433) — `stack.interfaces.remove(bridge)` corrupted lwIP's
+// MEMP_SYS_TIMEOUT pool, so one bridge remove+recreate trapped the next TCP
+// SYN. That bug is now FIXED in our vendored wasm (vendor/tcpip/WASM-PATCH.md:
+// lwIP's bridge FDB aging timer is cancelled on remove), so bridge/tap remove
+// is safe again — but the pool stays because it's still the right design:
+// stable slot reuse, and re-piping a web stream after an abort trips its
+// lock/cancel state whereas a persistent pump just switches sinks.
 //
 // A slot holds the tap's writer + reader for the tap's whole life and swaps
 // the guest side in and out — re-piping a web stream after an abort trips its

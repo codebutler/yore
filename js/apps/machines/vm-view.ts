@@ -30,6 +30,10 @@ import {
 export interface VmViewHandle {
   root: Window;
   statusText: Signal<string>;
+  /** Toolbar "Insert Guest Tools CD" button visibility — index.ts flips this to
+   *  true once the booted backend exposes removable-media control (v86). Hidden
+   *  by default so backends without an optical drive (Mini vMac) never show it. */
+  canInsertCd: Signal<boolean>;
   /** Opaque host element (see `Widget.hostEl`) — dom-host.js mounts the
    *  backend's guest screen (a `<canvas>` etc.) into this. Never read/cast
    *  in .ts app code — pass straight through to dom-host.js. */
@@ -39,6 +43,7 @@ export interface VmViewHandle {
 export interface VmViewOpts {
   onPause: () => void;
   onReset: () => void;
+  onInsertCd: () => void;
   onPowerOff: () => void;
 }
 
@@ -55,11 +60,14 @@ function vmToolBtn(icon: string, tip: string, onClick: () => void): Button {
 
 export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandle {
   const statusText = signal("");
+  const canInsertCd = signal(false);
 
   const toolbar = new Toolbar();
   toolbar.children([
     vmToolBtn("pause", "Pause", opts.onPause),
     vmToolBtn("reload", "Reset", opts.onReset),
+    // Removable media — only shown for backends that support it (see canInsertCd).
+    vmToolBtn("cd", "Insert Guest Tools CD", opts.onInsertCd).bindVisible(canInsertCd),
     vmToolBtn("power", "Power Off", opts.onPowerOff),
   ]);
 
@@ -77,5 +85,5 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   const root = new Window(chrome).fill().minH(0);
   root.children([toolbar, screenHostBox, status]);
 
-  return { root, statusText, screenHost };
+  return { root, statusText, canInsertCd, screenHost };
 }

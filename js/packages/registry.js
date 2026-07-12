@@ -94,6 +94,26 @@ const PACKAGES = {
     version: 1,
     volumeName: "Sample Disc",
   },
+  // PC Guest Tools (#435) — the "Insert Guest Tools CD" disc for Linux guests
+  // in the Machines app (9P automount + pcctl over /Ctl, and the qemu-ga ttyS1
+  // autostart that enables clean Power Off, #436). A tiny static disc built by
+  // scripts/build-guest-tools-iso-package.mjs from scripts/guest-tools/; the
+  // Machines app fetches it with ensurePackageBlob("guest-tools") and hot-inserts
+  // the bytes into the running v86 guest's ATAPI drive (never mounted into pc's
+  // VFS). Republish = bump version + sha256 here and upload the new versioned
+  // object (guest-tools-disc.yml). sha256/bytes are pinned to the built disc by
+  // scripts/build-guest-tools-iso-package.test.js.
+  "guest-tools": {
+    pkgId: "guest-tools",
+    title: "PC Guest Tools",
+    isoName: "guest-tools.iso",
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/guest-tools/1.iso",
+    bytes: 458752,
+    sha256: "b76477033dd64cbf95aad144a7f033924b3bfccf8760f2eb5a7c52376c22c937",
+    version: 1,
+    volumeName: "PC Guest Tools",
+    icon: "px-cd",
+  },
   omnia: {
     pkgId: "omnia",
     title: "Omnia Reference",

@@ -24,7 +24,22 @@ curl -sSO https://js-dos.com/6.22/current/js-dos.js
 curl -sSO https://js-dos.com/6.22/current/wdosbox.js
 curl -sSO https://js-dos.com/6.22/current/wdosbox.wasm.js   # raw wasm; js-dos fetches it under this exact name
 curl -sS  https://raw.githubusercontent.com/caiiiycuk/js-dos/6.22/LICENSE -o LICENSE
+node patch-glue.mjs   # REQUIRED post-fetch codemod — see "Patches" below
 ```
+
+## Patches
+
+`patch-glue.mjs` — a required post-fetch codemod (idempotent). The stock glue
+hardcodes its SDL window-title hook to `document.title=title`, so DOSBox calling
+`SDL_WM_SetCaption` (it emits a plain `"DOSBox"` caption at boot) would rename the
+whole **browser tab**. In pc's desktop-in-a-page the emulator's OWN cb-window
+titlebar — the fake PC window — should reflect the engine instead (same intent as
+`js/wasm-canvas.js` `routeWindowTitle` for DOOM/ScummVM). wdosbox wraps everything
+in a `WDOSBOX` factory closure, so its import table / `setWindowTitle` local aren't
+reachable from `globalThis` and `routeWindowTitle` can't reach in; the codemod
+rewrites the hook in place to route through `Module["canvas"]` → its owning
+`cb-window.setTitle`, and never touch `document.title`. Re-run it after any
+re-fetch (a plain re-curl restores the browser-title-clobbering behavior).
 
 ## API used by the app
 

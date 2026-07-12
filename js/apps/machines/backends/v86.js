@@ -266,6 +266,14 @@ export const v86Backend = {
         // callers must handle a backend/uart without a channel).
         return uart === serialBridge.uart ? serialBridge.channel : null;
       },
+      insertCd(image) {
+        // Hot-insert a CD image (#435). Transfer the ArrayBuffer to the worker
+        // (zero-copy) — the contract says insertCd takes buffer ownership.
+        worker.postMessage({ type: "insert-cd", data: image }, [image]);
+      },
+      ejectCd() {
+        worker.postMessage({ type: "eject-cd" });
+      },
       async saveState() {
         const id = ++saveSeq;
         const result = await new Promise((resolve) => {

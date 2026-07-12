@@ -1,29 +1,36 @@
 name: CI
 
+# PR checks run on `pull_request_target`, NOT `pull_request`: GitHub suppresses
+# `pull_request` events for PRs opened by the Claude GitHub App (App-token
+# recursion prevention — issue #437), so those PRs got zero CI. Working around
+# that with a second `push: claude/**` trigger meant every normal PR ran BOTH
+# events and cancelled one via concurrency — the cancelled `(push)` run showed
+# up as a "failing" row on every PR. `pull_request_target` fires exactly once
+# for EVERY PR (app-created and normal alike — it's the event that already ran
+# on the app-created #427 via pr-preview.yml), so there is one CI run per PR and
+# no duplicate to cancel. `push: main` keeps post-merge coverage (catches
+# generated-file cross-merges like #431 that only surface on the main push run).
+#
+# SECURITY: pull_request_target runs the workflow definition from the BASE
+# branch, but the checkout below pulls the PR HEAD, so PR code executes with the
+# base repo's token. That is safe here ONLY because pc is private and
+# single-repo (PRs come from in-repo claude/** branches, never untrusted forks),
+# permissions are contents:read, and no secrets are referenced in this workflow.
+# Do NOT add a secret to this job without revisiting this — it would become a
+# classic "pwn request".
 on:
-  pull_request:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
   push:
     branches:
       - main
-      # Fallback for PRs whose `pull_request` events never fire (PRs created
-      # by the Claude GitHub App bot got zero ci.yml runs — issue #437; PRs
-      # created via the MCP as a user DO trigger). Also gives pre-PR coverage
-      # on session branches. When both events fire for the same commit the
-      # duplicate self-cancels via the branch-keyed concurrency group below.
-      - "claude/**"
 
 permissions:
   contents: read
 
-# New pushes to the same branch supersede in-flight runs. Keyed on the HEAD
-# BRANCH NAME — not github.ref, which is refs/heads/<branch> for push but
-# refs/pull/<N>/merge for pull_request, so the push-event and pull_request-event
-# runs of the same commit never shared a group and BOTH ran (double CI per PR
-# push). With the branch-name key they share one group and the duplicate
-# cancels itself; a bot-created PR with no pull_request events (issue #437)
-# still gets its push run, uncontested.
+# New pushes to the same PR (or main) supersede in-flight runs.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -47,6 +54,11 @@ jobs:
           - "check:help-index"
     steps:
       - uses: actions/checkout@v4.2.2
+        with:
+          # Test the PR's own code: pull_request_target defaults to the base
+          # ref, so pull the PR head explicitly. Falls back to the pushed
+          # commit for push:main (no pull_request payload there).
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       # Pin Node 22 LTS: the runner's ambient node is v20, but the
       # check:help-index gate shells out to `node`. See .claude/rules/ci-workflows.md.
       - uses: actions/setup-node@v4

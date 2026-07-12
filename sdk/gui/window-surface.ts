@@ -364,6 +364,35 @@ export class WindowSurface extends Box {
     if (opts.document) this.el.dataset.document = "1";
     if (opts.resizeY) this.el.dataset.resizeY = "1";
 
+    // ── Bare (non-`data-`) attributes ──
+    // cb-window.js's window-manager/window-actions/cluster-dock queries read
+    // these as PLAIN attributes (`[group="x"]`, `hasAttribute("sticky")`, …),
+    // not `data-*`. Phase 3b generalized those queries to a shared
+    // `:is(cb-window, .tk-window)` selector (js/window-manager/window-el.js),
+    // so a WindowSurface has to carry the same bare attributes a `<cb-window>`
+    // would for that union selector to keep matching identically once a
+    // WindowSurface is actually constructed (Phase 3c) — this is pure
+    // future-proofing today; nothing constructs one yet. Kept ALONGSIDE the
+    // `data-*` mirror above (some callers, e.g. this class's own drag/dock
+    // wiring, read the dataset form) rather than replacing it.
+    this.el.setAttribute("name", opts.name);
+    if (opts.group) this.el.setAttribute("group", opts.group);
+    if (opts.groupLead) this.el.setAttribute("group-lead", "");
+    if (opts.minId) this.el.setAttribute("min-id", opts.minId);
+    if (opts.utility) this.el.setAttribute("utility", "");
+    if (opts.document) this.el.setAttribute("document", "");
+    if (opts.resizeY) this.el.setAttribute("resize-y", "");
+    if (opts.sticky) this.el.setAttribute("sticky", "");
+    if (opts.alwaysOnTop) this.el.setAttribute("always-on-top", "");
+    if (opts.noResize) this.el.setAttribute("no-resize", "");
+    if (opts.noClose) this.el.setAttribute("no-close", "");
+    if (opts.noMinimize) this.el.setAttribute("no-minimize", "");
+    if (opts.noMaximize) this.el.setAttribute("no-maximize", "");
+    if (opts.noTitlebar) this.el.setAttribute("no-titlebar", "");
+    if (opts.noActivate) this.el.setAttribute("no-activate", "");
+    if (opts.dragAnywhere) this.el.setAttribute("drag-anywhere", "");
+    this.el.setAttribute("label", opts.label ?? opts.name);
+
     this.absolute();
     this.flexCol();
     this.boxBorder();
@@ -534,6 +563,7 @@ export class WindowSurface extends Box {
    *  "preserves any .cb-title-suffix"). */
   setTitle(label: string | null | undefined): void {
     const text = label == null ? "" : String(label);
+    this.el.setAttribute("label", text);
     this.titleLabelSpan?.text(text);
   }
 

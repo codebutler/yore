@@ -1,10 +1,61 @@
+// Toolkit-owned base layer — the reset/utility-class library (base.css) and
+// the .px-* glyph library (icons.css), owned here as embedded verbatim text
+// instead of separate css/ files, so both the DOCUMENT (light-DOM system
+// chrome — taskbar, dock, menus, dialogs, desktop) and every isolated app's
+// shadow root adopt exactly the SAME CSSStyleSheet instances (one parsed
+// CSSOM each, not a real <link> sheet for the document plus a separately
+// fetched-and-parsed copy per shadow root as before).
+//
+// Plain .js, NOT sdk/gui/*.ts: this module is imported SYNCHRONOUSLY at boot
+// by js/main.js, and on an uncontrolled first load (before sw.js has claimed
+// the page) the browser cannot parse raw TypeScript — see CLAUDE.md's
+// TypeScript section ("a page must be SW-controlled before it imports .ts").
+// Anything reachable from main.js's static import graph has to stay .js;
+// only lazy, post-SW dynamic imports (like app-styles.js's style-rule.ts
+// pull) are allowed to be .ts.
+//
+// tokens.css and cursors.css are deliberately NOT here — see those files:
+//   - cursors.css is located at runtime BY HREF: js/cursor-paths.js scans
+//     `document.styleSheets` for a sheet whose `.href` ends
+//     "css/cursors.css" so it can rewrite the custom cursors' relative
+//     url()s to absolute (subpath hosting — gh-pages `/pc/`, PR previews).
+//     A constructed/adopted stylesheet has no `.href`, so cursors.css is a
+//     hard requirement to stay a real linked file.
+//   - js/markdown.js's rendered-markdown preview runs in a sandboxed
+//     iframe (a separate document) and links tokens.css by a real
+//     `<link rel="stylesheet" href="css/tokens.css">` — that also requires
+//     tokens.css to exist as a fetchable file at that URL, independent of
+//     the main document's adoptedStyleSheets (which an iframe doesn't see).
+//   - tokens.css's custom properties cross the shadow boundary for free via
+//     inheritance (see app-styles.js), so it never needed shadow-adoption in
+//     the first place — leaving it a plain render-blocking <link> costs
+//     nothing and keeps every themed color available for the very first
+//     paint, with no JS-timing dependency at all.
+//
+// base.css and icons.css have neither blocker, so they move here verbatim
+// (byte-identical rule text — diff this file's embedded text against git
+// history of css/base.css / css/icons.css to confirm) and are exposed as
+// shared CSSStyleSheet instances built with the synchronous
+// `CSSStyleSheet.replaceSync` (no microtask hop before first paint).
+
+import { absolutizeUrls } from "./css-import.js";
+
+// Base URL every relative url() in the embedded text below resolves
+// against — the ORIGINAL location of the source files this text was copied
+// from (css/base.css / css/icons.css). Constructed stylesheets have no
+// location of their own (relative url()s would otherwise resolve against the
+// *document* URL, breaking under a subpath deploy), so every ref is
+// absolutized up front exactly like js/css-import.js does for a real fetch.
+const CSS_DIR = new URL("../css/", import.meta.url).href;
+
+const BASE_CSS = `
 * { box-sizing: border-box; }
 /* Reset UA margins/padding on the HTML elements that actually carry them,
-   rather than a blanket `* { margin:0; padding:0 }`. base.css is adopted into
+   rather than a blanket \`* { margin:0; padding:0 }\`. base.css is adopted into
    every app's shadow root, where a universal reset also zeroes shared web
    components' own padding — cb-tab / cb-sidebar-item set padding from their
-   component sheet, and an outer-tree `*` rule beats that inner-tree
-   `::slotted`/`:host` rule in the cross-tree cascade (regardless of
+   component sheet, and an outer-tree \`*\` rule beats that inner-tree
+   \`::slotted\`/\`:host\` rule in the cross-tree cascade (regardless of
    specificity). Listing the real carriers keeps the reset's intent without
    clobbering components. */
 html, body, h1, h2, h3, h4, h5, h6, p, blockquote, figure, figcaption,
@@ -30,7 +81,7 @@ html, body {
 }
 
 /* The virtual-desktop container groups the on-screen desktop layers (see
-   index.html). `display: contents` means it generates no box and no stacking
+   index.html). \`display: contents\` means it generates no box and no stacking
    context, so its children lay out and stack exactly as if they were direct
    <body> children — it only exists so the cube can enumerate the layers. */
 #cb-screen {
@@ -191,7 +242,7 @@ cb-select[disabled] { opacity: 0.55; cursor: var(--cursor-not-allowed); }
    on check. Checkbox shows the pixelarticons check glyph (mask + accent), radio
    a centered accent dot. Applies everywhere via the adopted base sheet, so apps
    get the styled control for free. Margin zeroed (Chromium ships
-   `margin: 3px 3px 3px 4px`); gaps to the label come from flex/layout. */
+   \`margin: 3px 3px 3px 4px\`); gaps to the label come from flex/layout. */
 input[type="checkbox"], input[type="radio"] {
   appearance: none;
   -webkit-appearance: none;
@@ -359,7 +410,7 @@ button[data-kind="ghost"] {
 button[data-kind="ghost"]:hover  { background: rgb(var(--c-accent) / 0.1); border-color: rgb(var(--c-accent) / 0.3); }
 
 /* Action button row (Save / Cancel / Delete trios). End-aligned by
-   default; flip via `data-align="start"` or `"between"`. Apps add
+   default; flip via \`data-align="start"\` or \`"between"\`. Apps add
    their own class for padding / background / mobile tweaks. */
 .cb-actions {
   display: flex;
@@ -374,7 +425,7 @@ button[data-kind="ghost"]:hover  { background: rgb(var(--c-accent) / 0.1); borde
 
 /* Titled bordered panel — uppercase dim title + content below. Used
    for stat cards, sidebar sections, monitor panels. Compose with
-   `data-flush` to drop the border + bg (just the title-on-content
+   \`data-flush\` to drop the border + bg (just the title-on-content
    look, no chrome). */
 .cb-panel {
   display: flex;
@@ -398,7 +449,7 @@ button[data-kind="ghost"]:hover  { background: rgb(var(--c-accent) / 0.1); borde
 
 /* Labeled stat cell — small bordered box with uppercase dim label and
    a larger numeric value below. Used for status summaries (Network
-   peer/room counts, etc.). Drop into a grid of `repeat(auto-fit, ...)`
+   peer/room counts, etc.). Drop into a grid of \`repeat(auto-fit, ...)\`
    to make a summary row. */
 .cb-stat {
   border: 1px solid rgb(var(--c-accent) / 0.25);
@@ -438,7 +489,7 @@ progress::-webkit-progress-value {
   transition: width 0.2s linear;
 }
 progress::-moz-progress-bar { background: rgb(var(--c-accent) / 0.55); }
-/* Indeterminate progress (no `value`) — a diagonal hatch that marches in one
+/* Indeterminate progress (no \`value\`) — a diagonal hatch that marches in one
    direction. A custom-styled <progress> (appearance:none above) loses the
    browser's native indeterminate animation, so we drive our own. The hatch is a
    single fixed-size tile (background-size) that repeats, and the animation
@@ -576,7 +627,7 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
    Quick Launch, and the Start menu. Surfaces tune dimensions via
    CSS vars; the structural rules (position, flex centering, composed
    overlay positioning, alias/shared corner-badge anchor) all live here.
-   Pair with `createGlyph` in js/icon-glyph.js for the JS side. */
+   Pair with \`createGlyph\` in js/icon-glyph.js for the JS side. */
 .cb-glyph {
   --cb-glyph-size: 28px;
   --cb-glyph-icon: 24px;
@@ -735,7 +786,7 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
    re-declaring the same flex / hover / focus rules per app stylesheet. */
 
 /* Toolbar button. Default is a bordered chrome-style button matching
-   the project's accent vocabulary; the `--icon` modifier drops the
+   the project's accent vocabulary; the \`--icon\` modifier drops the
    border for borderless icon nav buttons (Filer back/forward, Browser
    navigation). Apps may add a per-app modifier class for accent
    color tweaks.
@@ -774,7 +825,7 @@ cb-toolbar > button[data-active="true"] {
   background: rgb(var(--c-accent) / 0.22);
   border-color: rgb(var(--c-accent) / 0.7);
 }
-/* `:disabled` only matches real form elements; `[disabled]` covers custom
+/* \`:disabled\` only matches real form elements; \`[disabled]\` covers custom
    elements like <cb-tool-button>. Pointer-events:none keeps clicks from
    reaching the host (the JS handler short-circuits, but this matches the
    visual affordance). */
@@ -796,7 +847,7 @@ cb-toolbar > button:disabled { opacity: 0.4; cursor: var(--cursor-default); poin
 cb-toolbar > button .px-icon { width: 14px; height: 14px; }
 
 /* <cb-menu-button> — toolbar button that opens a popup menu. Auto-appends
-   a ▾ caret unless `no-caret` is set. Light-DOM <cb-menu-item> and
+   a ▾ caret unless \`no-caret\` is set. Light-DOM <cb-menu-item> and
    <cb-menu-separator> children describe the menu and are not rendered
    themselves. */
 cb-menu-button:not([no-caret])::after {
@@ -809,9 +860,9 @@ cb-menu-button:not([no-caret])::after {
 cb-menu-button > cb-menu-item,
 cb-menu-button > cb-menu-separator { display: none; }
 
-/* Flex spacer. `<div class="spacer">` (or any element) pushes following
+/* Flex spacer. \`<div class="spacer">\` (or any element) pushes following
    siblings to the end of a flex container. Replaces every per-app
-   .X-spacer that's just `flex: 1`. */
+   .X-spacer that's just \`flex: 1\`. */
 .spacer { flex: 1 1 auto; }
 
 /* Flat-until-focus input. Looks like a label at rest, picks up
@@ -872,9 +923,9 @@ cb-menu-button > cb-menu-separator { display: none; }
 }
 
 /* Range slider — tints the native control with the accent color via
-   CSS `accent-color`. Amp has a heavier appearance:none custom
+   CSS \`accent-color\`. Amp has a heavier appearance:none custom
    variant for its scrubber; that stays where it is. New range inputs
-   should add `.cb-slider`. */
+   should add \`.cb-slider\`. */
 .cb-slider {
   accent-color: rgb(var(--c-accent) / 0.9);
 }
@@ -882,7 +933,7 @@ cb-menu-button > cb-menu-separator { display: none; }
 /* Two-pane split layout. Used by Cards (list + editor), Registry (tree
    + detail), and any future app with a fixed-width left rail + flex
    right body. The left pane's width is controlled via the
-   `--cb-split-left-w` custom property — apps override per-cb-window.
+   \`--cb-split-left-w\` custom property — apps override per-cb-window.
    A resizable variant could later layer a JS drag handler on top. */
 .cb-split {
   display: flex;
@@ -966,4 +1017,437 @@ html.mobile button {
    independent. */
 .cb-ws-hidden {
     display: none !important;
+}
+`;
+
+const ICONS_CSS = `
+/* Icon-set mask helper. An inline icon sized to 1em that picks up the
+   surrounding text color via \`currentColor\`. Use:
+       <span class="px-icon px-play"></span>
+   To add a new icon, drop one line in the per-icon block below.
+
+   ── Conventions ──────────────────────────────────────────────────────
+   1. Icons live in img/icons/<set>/ with per-set LICENSE alongside.
+   2. Source preference: Pixelarticons FIRST. Reach for HackerNoon only
+      when Pixelarticons doesn't have the icon you need (brand glyphs,
+      B/I/U formatting, etc.). This keeps the visual language coherent.
+   3. Class naming: .px-<basename>. If the same name exists in both
+      libraries, the Pixelarticons one wins and the HackerNoon variant
+      gets a more specific suffix (-solid, -hn, etc.).
+   4. Sizing: .px-icon defaults to 1em. .px-icon-lg overrides to 22px
+      for action-bar use. .px-mask is the low-level primitive (mask +
+      currentColor only) — pair with another class for sizing.
+   5. Color: never set fill directly; rely on currentColor inherited
+      from the surrounding text context.
+
+   ── Available sets ───────────────────────────────────────────────────
+   - img/icons/pixelarticons/   Pixelarticons v2.1.0 by Gerrit Halfmann
+                                 (https://pixelarticons.com). 24×24,
+                                 outlined pixel-art.
+   - img/icons/pixelarticons/v1/  Backports from Pixelarticons v1.8.2 —
+                                 same author, dropped from v2 (media
+                                 transport: pause/prev/next/volume-x).
+   - img/icons/hackernoon/      Pixel Icon Library by HackerNoon
+                                 (https://pixeliconlibrary.com). 24×24,
+                                 solid + regular + brands + purcats.
+   - img/icons/pc/              In-house sprites — anything we draw
+                                 ourselves. Any new custom icon belongs
+                                 here, never inside one of the vendored
+                                 set folders. */
+
+.px-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+  background-color: currentColor;
+  mask: var(--icon) center/contain no-repeat;
+  -webkit-mask: var(--icon) center/contain no-repeat;
+  flex: 0 0 auto;
+}
+
+/* Lower-level mask primitive — applies the mask + currentColor tint
+   but leaves display/sizing to a partner class (e.g. card-icon). */
+.px-mask {
+  background-color: currentColor;
+  mask: var(--icon) center/contain no-repeat;
+  -webkit-mask: var(--icon) center/contain no-repeat;
+}
+
+/* Sized variant used outside text contexts (action bars, big buttons). */
+.px-icon-lg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Media controls */
+.px-expand        { --icon: url(../img/icons/pixelarticons/expand.svg); }
+.px-play          { --icon: url(../img/icons/pixelarticons/play.svg); }
+.px-pause         { --icon: url(../img/icons/pixelarticons/v1/pause.svg); }
+.px-play-solid    { --icon: url(../img/icons/pc/play-solid.svg); }
+.px-pause-solid   { --icon: url(../img/icons/hackernoon/solid/pause-solid.svg); }
+.px-stop          { --icon: url(../img/icons/pc/stop.svg); }
+.px-eject         { --icon: url(../img/icons/pc/eject.svg); }
+
+/* Window tiling / split-screen (maximize-button right-click menu) */
+.px-snap-left         { --icon: url(../img/icons/pc/snap-left.svg); }
+.px-snap-right        { --icon: url(../img/icons/pc/snap-right.svg); }
+.px-snap-top          { --icon: url(../img/icons/pc/snap-top.svg); }
+.px-snap-bottom       { --icon: url(../img/icons/pc/snap-bottom.svg); }
+.px-snap-top-left     { --icon: url(../img/icons/pc/snap-top-left.svg); }
+.px-snap-top-right    { --icon: url(../img/icons/pc/snap-top-right.svg); }
+.px-snap-bottom-left  { --icon: url(../img/icons/pc/snap-bottom-left.svg); }
+.px-snap-bottom-right { --icon: url(../img/icons/pc/snap-bottom-right.svg); }
+.px-prev          { --icon: url(../img/icons/pixelarticons/v1/prev.svg); }
+.px-next          { --icon: url(../img/icons/pixelarticons/v1/next.svg); }
+.px-shuffle       { --icon: url(../img/icons/pixelarticons/shuffle.svg); }
+.px-shuffle-hn    { --icon: url(../img/icons/hackernoon/regular/shuffle.svg); }
+.px-shapes        { --icon: url(../img/icons/pixelarticons/shapes.svg); }
+.px-repeat        { --icon: url(../img/icons/pixelarticons/repeat.svg); }
+.px-volume        { --icon: url(../img/icons/pixelarticons/volume.svg); }
+.px-volume-1      { --icon: url(../img/icons/pixelarticons/volume-1.svg); }
+.px-volume-2      { --icon: url(../img/icons/pixelarticons/volume-2.svg); }
+.px-volume-3      { --icon: url(../img/icons/pixelarticons/volume-3.svg); }
+.px-volume-x      { --icon: url(../img/icons/pixelarticons/v1/volume-x.svg); }
+.px-settings-cog  { --icon: url(../img/icons/pixelarticons/settings-2.svg); }
+
+/* Status / feedback */
+.px-check         { --icon: url(../img/icons/pixelarticons/check.svg); }
+.px-check-double  { --icon: url(../img/icons/pixelarticons/check-double.svg); }
+.px-checkbox      { --icon: url(../img/icons/pixelarticons/checkbox.svg); }
+.px-checkbox-on   { --icon: url(../img/icons/pixelarticons/checkbox-on.svg); }
+.px-checklist     { --icon: url(../img/icons/pixelarticons/v1/checklist.svg); }
+.px-clock         { --icon: url(../img/icons/pixelarticons/clock.svg); }
+.px-calendar-2    { --icon: url(../img/icons/pixelarticons/calendar-2.svg); }
+.px-calendar      { --icon: url(../img/icons/pixelarticons/calendar.svg); }
+.px-calendar-weeks { --icon: url(../img/icons/pixelarticons/calendar-weeks.svg); }
+.px-more-h        { --icon: url(../img/icons/pixelarticons/more-horizontal.svg); }
+
+/* Chat / rooms */
+.px-crown         { --icon: url(../img/icons/pixelarticons/crown.svg); }
+.px-shield        { --icon: url(../img/icons/pixelarticons/shield.svg); }
+.px-lock          { --icon: url(../img/icons/pixelarticons/lock.svg); }
+.px-unlock        { --icon: url(../img/icons/pixelarticons/unlock.svg); }
+.px-hash          { --icon: url(../img/icons/pixelarticons/hash.svg); }
+
+/* DM action bar */
+.px-zap           { --icon: url(../img/icons/pixelarticons/zap.svg); }
+.px-cancel        { --icon: url(../img/icons/pixelarticons/cancel.svg); }
+.px-user-plus     { --icon: url(../img/icons/pixelarticons/user-plus.svg); }
+.px-user-x        { --icon: url(../img/icons/pixelarticons/user-x.svg); }
+.px-info-box      { --icon: url(../img/icons/pixelarticons/info-box.svg); }
+.px-send          { --icon: url(../img/icons/pixelarticons/send.svg); }
+.px-lightbulb     { --icon: url(../img/icons/pixelarticons/lightbulb.svg); }
+
+/* Buddy-list footer buttons */
+.px-message       { --icon: url(../img/icons/pixelarticons/message.svg); }
+.px-users         { --icon: url(../img/icons/pixelarticons/users.svg); }
+.px-pager         { --icon: url(../img/icons/pc/pager.svg); }
+.px-logout        { --icon: url(../img/icons/pixelarticons/logout.svg); }
+
+/* Navigation / disclosure */
+.px-chevron-down  { --icon: url(../img/icons/pixelarticons/chevron-down.svg); }
+.px-chevron-right { --icon: url(../img/icons/pixelarticons/chevron-right.svg); }
+.px-chevron-left  { --icon: url(../img/icons/pixelarticons/chevron-left.svg); }
+.px-chevron-down-2  { --icon: url(../img/icons/pixelarticons/chevron-down-2.svg); }
+.px-chevron-up-2    { --icon: url(../img/icons/pixelarticons/chevron-up-2.svg); }
+.px-chevron-left-2  { --icon: url(../img/icons/pixelarticons/chevron-left-2.svg); }
+.px-chevron-right-2 { --icon: url(../img/icons/pixelarticons/chevron-right-2.svg); }
+.px-enter-key     { --icon: url(../img/icons/pixelarticons/corner-down-left.svg); }
+.px-icons         { --icon: url(../img/icons/pixelarticons/icons.svg); }
+
+/* Text formatting (HackerNoon — Pixelarticons doesn't ship B/I/U) */
+.px-bold-solid       { --icon: url(../img/icons/hackernoon/solid/bold-solid.svg); }
+.px-italics-solid    { --icon: url(../img/icons/hackernoon/solid/italics-solid.svg); }
+.px-underline-solid  { --icon: url(../img/icons/hackernoon/solid/underline-solid.svg); }
+.px-strike-solid     { --icon: url(../img/icons/hackernoon/solid/strike-through-solid.svg); }
+
+/* Brand glyphs (HackerNoon — Pixelarticons doesn't ship brand logos) */
+.px-github           { --icon: url(../img/icons/hackernoon/brands/github.svg); }
+.px-linkedin         { --icon: url(../img/icons/hackernoon/brands/linkedin.svg); }
+.px-twitter          { --icon: url(../img/icons/hackernoon/brands/twitter.svg); }
+
+/* Apple command symbol (used by Start button) — HackerNoon. */
+.px-command          { --icon: url(../img/icons/hackernoon/solid/command-solid.svg); }
+
+/* Awards / honors (HackerNoon — Pixelarticons has no star) */
+.px-star-solid       { --icon: url(../img/icons/hackernoon/solid/star-solid.svg); }
+
+/* Generic px-* mask icons used via paintGlyph + app registry entries. */
+.px-mail          { --icon: url(../img/icons/pixelarticons/mail.svg); }
+.px-archive       { --icon: url(../img/icons/pixelarticons/archive.svg); }
+.px-at-sign       { --icon: url(../img/icons/pixelarticons/at-sign.svg); }
+.px-cd            { --icon: url(../img/icons/pc/cd.svg); }
+.px-contact       { --icon: url(../img/icons/pixelarticons/contact.svg); }
+.px-arrow-left    { --icon: url(../img/icons/pixelarticons/arrow-left.svg); }
+.px-arrow-right   { --icon: url(../img/icons/pixelarticons/arrow-right.svg); }
+.px-arrow-up      { --icon: url(../img/icons/pixelarticons/arrow-up.svg); }
+.px-file          { --icon: url(../img/icons/pixelarticons/file.svg); }
+.px-file-text     { --icon: url(../img/icons/pixelarticons/file-text.svg); }
+.px-eye           { --icon: url(../img/icons/pixelarticons/eye.svg); }
+.px-eye-off       { --icon: url(../img/icons/pixelarticons/eye-off.svg); }
+.px-megaphone     { --icon: url(../img/icons/pixelarticons/megaphone.svg); }
+.px-trophy        { --icon: url(../img/icons/pixelarticons/trophy.svg); }
+.px-bomb          { --icon: url(../img/icons/noun-project/8-bit-bomb.svg); }
+.px-flag          { --icon: url(../img/icons/pixelarticons/flag.svg); }
+
+/* App / desktop / start-menu icons. */
+.px-ai-user-circle { --icon: url(../img/icons/pixelarticons/ai-user-circle.svg); }
+.px-user          { --icon: url(../img/icons/pixelarticons/user.svg); }
+.px-avatar-square { --icon: url(../img/icons/pixelarticons/avatar-square.svg); }
+.px-briefcase     { --icon: url(../img/icons/pixelarticons/briefcase.svg); }
+.px-book          { --icon: url(../img/icons/pixelarticons/book-open.svg); }
+.px-notebook      { --icon: url(../img/icons/pixelarticons/notebook.svg); }
+.px-bookmark      { --icon: url(../img/icons/pixelarticons/bookmark.svg); }
+.px-folder        { --icon: url(../img/icons/pixelarticons/folder.svg); }
+.px-home          { --icon: url(../img/icons/pixelarticons/home.svg); }
+.px-toolcase      { --icon: url(../img/icons/pixelarticons/tool-case-sharp.svg); }
+.px-sunglasses    { --icon: url(../img/icons/pixelarticons/sunglasses.svg); }
+.px-terminal      { --icon: url(../img/icons/pixelarticons/terminal.svg); }
+.px-script        { --icon: url(../img/icons/pixelarticons/script.svg); }
+.px-list-box      { --icon: url(../img/icons/pixelarticons/list-box-sharp.svg); }
+.px-blocks        { --icon: url(../img/icons/pixelarticons/blocks.svg); }
+.px-grid-2x2      { --icon: url(../img/icons/pixelarticons/grid-2x2-2.svg); }
+.px-sidebar       { --icon: url(../img/icons/pixelarticons/v1/layout-sidebar-left.svg); }
+.px-library       { --icon: url(../img/icons/pixelarticons/library.svg); }
+.px-castle        { --icon: url(../img/icons/pixelarticons/castle.svg); }
+.px-globe         { --icon: url(../img/icons/pixelarticons/globe.svg); }
+.px-external-link { --icon: url(../img/icons/pixelarticons/external-link.svg); }
+.px-server        { --icon: url(../img/icons/pixelarticons/server.svg); }
+.px-cloud-server  { --icon: url(../img/icons/pixelarticons/cloud-server.svg); }
+.px-database      { --icon: url(../img/icons/pixelarticons/database.svg); }
+.px-music         { --icon: url(../img/icons/pixelarticons/music.svg); }
+.px-audio-waveform { --icon: url(../img/icons/pixelarticons/audio-waveform.svg); }
+.px-cat           { --icon: url(../img/icons/noun-project/cat.svg); }
+.px-cat-pixel     { --icon: url(../img/icons/noun-project/cat-pixel.svg); }
+.px-spade         { --icon: url(../img/icons/noun-project/spade.svg); }
+.px-heart         { --icon: url(../img/icons/pixelarticons/heart.svg); }
+.px-pencil        { --icon: url(../img/icons/noun-project/pencil.svg); }
+.px-pencil-hn     { --icon: url(../img/icons/hackernoon/regular/pencil.svg); }
+.px-pen-square    { --icon: url(../img/icons/pixelarticons/pen-square.svg); }
+.px-note          { --icon: url(../img/icons/pixelarticons/note.svg); }
+.px-sticker       { --icon: url(../img/icons/pixelarticons/sticker.svg); }
+.px-media         { --icon: url(../img/icons/hackernoon/purcats/media.svg); }
+.px-calculator    { --icon: url(../img/icons/pixelarticons/calculator.svg); }
+.px-image         { --icon: url(../img/icons/pixelarticons/image.svg); }
+.px-images        { --icon: url(../img/icons/pixelarticons/images.svg); }
+.px-camera        { --icon: url(../img/icons/pixelarticons/camera.svg); }
+.px-video         { --icon: url(../img/icons/pixelarticons/video.svg); }
+.px-video-np      { --icon: url(../img/icons/noun-project/video.svg); }
+.px-clapperboard  { --icon: url(../img/icons/pixelarticons/clapperboard.svg); }
+.px-paint-brush   { --icon: url(../img/icons/hackernoon/regular/paint-brush.svg); }
+.px-brush         { --icon: url(../img/icons/pixelarticons/brush.svg); }
+/* Paint tool icons — pixelarticons doesn't ship eraser / bucket /
+   eyedropper / diagonal-line glyphs, so they live in pc/. */
+.px-paint-eraser     { --icon: url(../img/icons/pc/paint-eraser.svg); }
+.px-fill-half        { --icon: url(../img/icons/pixelarticons/v1/fill-half.svg); }
+.px-paint-eyedropper { --icon: url(../img/icons/pc/paint-eyedropper.svg); }
+.px-paint-line       { --icon: url(../img/icons/pc/paint-line.svg); }
+.px-bug           { --icon: url(../img/icons/pixelarticons/bug.svg); }
+.px-egg           { --icon: url(../img/icons/noun-project/pixel-pet.svg); }
+.px-volleyball    { --icon: url(../img/icons/noun-project/volleyball.svg); }
+.px-spiral        { --icon: url(../img/icons/noun-project/spiral.svg); }
+.px-ghost         { --icon: url(../img/icons/noun-project/ghost.svg); }
+.px-gamepad       { --icon: url(../img/icons/pixelarticons/gamepad.svg); }
+.px-target        { --icon: url(../img/icons/pixelarticons/target.svg); }
+.px-node          { --icon: url(../img/icons/pixelarticons/git-commit.svg); }
+.px-scissors      { --icon: url(../img/icons/pixelarticons/scissors.svg); }
+.px-alien         { --icon: url(../img/icons/pc/alien.svg); }
+.px-asteroid      { --icon: url(../img/icons/pc/asteroid.svg); }
+.px-robot-face-happy { --icon: url(../img/icons/pixelarticons/robot-face-happy.svg); }
+.px-robot         { --icon: url(../img/icons/noun-project/robot.svg); }
+.px-lime          { --icon: url(../img/icons/pc/lime.svg); }
+.px-gun           { --icon: url(../img/icons/noun-project/gun.svg); }
+.px-cloud         { --icon: url(../img/icons/pixelarticons/cloud.svg); }
+.px-upload        { --icon: url(../img/icons/pixelarticons/upload.svg); }
+.px-radio         { --icon: url(../img/icons/pixelarticons/radio.svg); }
+.px-rss           { --icon: url(../img/icons/pixelarticons/rss.svg); }
+.px-radio-on      { --icon: url(../img/icons/pc/radio-on.svg); }
+.px-keyboard-music { --icon: url(../img/icons/pixelarticons/keyboard-music.svg); }
+.px-square        { --icon: url(../img/icons/pixelarticons/square.svg); }
+.px-moon          { --icon: url(../img/icons/pixelarticons/moon.svg); }
+.px-power         { --icon: url(../img/icons/pixelarticons/power.svg); }
+.px-modem         { --icon: url(../img/icons/pixelarticons/modem.svg); }
+.px-monitor       { --icon: url(../img/icons/pixelarticons/monitor.svg); }
+.px-cellular-signal-0 { --icon: url(../img/icons/pixelarticons/cellular-signal-0.svg); }
+.px-cellular-signal-2 { --icon: url(../img/icons/pixelarticons/cellular-signal-2.svg); }
+.px-cellular-signal-3 { --icon: url(../img/icons/pixelarticons/cellular-signal-3.svg); }
+.px-search        { --icon: url(../img/icons/pixelarticons/search.svg); }
+.px-link          { --icon: url(../img/icons/pixelarticons/link.svg); }
+.px-share         { --icon: url(../img/icons/hackernoon/regular/share.svg); }
+.px-handshake     { --icon: url(../img/icons/hackernoon/regular/handshake.svg); }
+.px-printer       { --icon: url(../img/icons/pixelarticons/printer.svg); }
+.px-sparkles      { --icon: url(../img/icons/pixelarticons/sparkles.svg); }
+.px-undo          { --icon: url(../img/icons/pixelarticons/undo.svg); }
+.px-redo          { --icon: url(../img/icons/pixelarticons/redo.svg); }
+.px-forward       { --icon: url(../img/icons/pixelarticons/forward.svg); }
+.px-delete        { --icon: url(../img/icons/pixelarticons/delete.svg); }
+.px-copy          { --icon: url(../img/icons/pixelarticons/copy.svg); }
+.px-reload        { --icon: url(../img/icons/pixelarticons/reload.svg); }
+.px-download      { --icon: url(../img/icons/pixelarticons/download.svg); }
+.px-arrow-down    { --icon: url(../img/icons/pixelarticons/arrow-down.svg); }
+.px-chevron-up    { --icon: url(../img/icons/pixelarticons/chevron-up.svg); }
+.px-plus          { --icon: url(../img/icons/pixelarticons/plus.svg); }
+.px-minus         { --icon: url(../img/icons/pixelarticons/minus.svg); }
+.px-close         { --icon: url(../img/icons/pixelarticons/close.svg); }
+.px-minus-box     { --icon: url(../img/icons/pixelarticons/minus-box.svg); }
+.px-text-align-left   { --icon: url(../img/icons/pixelarticons/text-align-left.svg); }
+.px-text-align-center { --icon: url(../img/icons/pixelarticons/text-align-center.svg); }
+.px-text-align-right  { --icon: url(../img/icons/pixelarticons/text-align-right.svg); }
+/* Object alignment (Burst arrange controls). */
+.px-align-left        { --icon: url(../img/icons/pixelarticons/align-start-vertical.svg); }
+.px-align-middle      { --icon: url(../img/icons/pixelarticons/align-center-vertical.svg); }
+.px-align-right       { --icon: url(../img/icons/pixelarticons/align-end-vertical.svg); }
+.px-align-top         { --icon: url(../img/icons/pixelarticons/align-start-horizontal.svg); }
+.px-align-middle-vert { --icon: url(../img/icons/pixelarticons/align-center-horizontal.svg); }
+.px-align-bottom      { --icon: url(../img/icons/pixelarticons/align-end-horizontal.svg); }
+/* Pixelarticons doesn't ship indent/outdent — borrow from HackerNoon. */
+.px-indent        { --icon: url(../img/icons/hackernoon/regular/indent.svg); }
+.px-outdent       { --icon: url(../img/icons/hackernoon/regular/outdent.svg); }
+.px-bulletlist    { --icon: url(../img/icons/pixelarticons/bulletlist.svg); }
+.px-numbered-list { --icon: url(../img/icons/hackernoon/regular/numbered-list.svg); }
+
+/* Spreadsheet — row/col ops + number format. Pixelarticons v1 has the
+   table-aware add-row/add-col we want; v2 dropped them. delete-row /
+   delete-col are hand-drawn (pc/) by stripping the \`+\` glyph off the
+   v1 add-row / add-col paths and replacing it with a \`−\`. */
+.px-add-row       { --icon: url(../img/icons/pixelarticons/v1/add-row.svg); }
+.px-add-col       { --icon: url(../img/icons/pixelarticons/v1/add-col.svg); }
+.px-delete-row    { --icon: url(../img/icons/pc/delete-row.svg); }
+.px-delete-col    { --icon: url(../img/icons/pc/delete-col.svg); }
+.px-delete        { --icon: url(../img/icons/pixelarticons/delete.svg); }
+.px-dollar        { --icon: url(../img/icons/pixelarticons/v1/dollar.svg); }
+.px-percent       { --icon: url(../img/icons/pixelarticons/v1/percent.svg); }
+.px-computer      { --icon: url(../img/icons/pixelarticons/computer.svg); }
+.px-pc-case       { --icon: url(../img/icons/pixelarticons/pc-case.svg); }
+.px-cpu           { --icon: url(../img/icons/pixelarticons/cpu.svg); }
+/* MS-DOS wordmark redrawn as a B&W pixel sprite — DOSBox app icon. */
+.px-dosbox        { --icon: url(../img/icons/pc/dosbox.svg); }
+/* Isometric voxel cube wireframe — ClassiCube app icon. */
+.px-classicube    { --icon: url(../img/icons/pc/classicube.svg); }
+/* Linux Tux silhouette — Linux app icon. */
+.px-linux         { --icon: url(../img/icons/pc/linux.svg); }
+/* Painter's easel — the Studio app group icon. */
+.px-easel         { --icon: url(../img/icons/pc/easel.svg); }
+/* Official TIC-80 icon geometry recolored white-ink/black-hole — the
+   SVG is a luminance mask, not the usual alpha mask. */
+.px-tic80         { --icon: url(../img/icons/pc/tic80.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }
+/* WASM-4 fantasy console icon — 4-block palette grid in a screen bezel.
+   Luminance mask so white-ink SVG tints with the icon color. */
+.px-wasm4         { --icon: url(../img/icons/pc/wasm4.svg); mask-mode: luminance; -webkit-mask-source-type: luminance; }
+/* Pixelarticons doesn't ship a trash icon — borrow from HackerNoon.
+   Open lid for empty, solid for filled. */
+.px-trash         { --icon: url(../img/icons/hackernoon/regular/trash.svg); }
+.px-trash-filled  { --icon: url(../img/icons/hackernoon/solid/trash-solid.svg); }
+
+/* Slide app icons. */
+.px-card          { --icon: url(../img/icons/pixelarticons/card.svg); }
+.px-section-copy  { --icon: url(../img/icons/pixelarticons/section-copy.svg); }
+.px-section-plus  { --icon: url(../img/icons/pixelarticons/section-plus.svg); }
+.px-presentation  { --icon: url(../img/icons/pixelarticons/presentation.svg); }
+.px-circle        { --icon: url(../img/icons/pixelarticons/circle.svg); }
+.px-cursor        { --icon: url(../img/icons/pixelarticons/cursor-minimal.svg); }
+.px-text-box      { --icon: url(../img/icons/pixelarticons/text-cursor-input.svg); }
+.px-edit          { --icon: url(../img/icons/pixelarticons/magic-edit.svg); }
+`;
+
+const BASE_CSS_ABS = absolutizeUrls(BASE_CSS, `${CSS_DIR}base.css`);
+const ICONS_CSS_ABS = absolutizeUrls(ICONS_CSS, `${CSS_DIR}icons.css`);
+
+function buildSheet(text, layerName) {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(layerName ? `@layer ${layerName} {\n${text}\n}` : text);
+  return sheet;
+}
+
+let base = null;
+let icons = null;
+const layeredBase = new Map();
+const layeredIcons = new Map();
+
+// The shared, unlayered base.css / icons.css sheets — built once, cached,
+// and safe to adopt by reference into any number of roots (the document AND
+// every classic app's shadow root; see resolveAppSheets in app-styles.js).
+export function baseSheet() {
+  return (base ??= buildSheet(BASE_CSS_ABS));
+}
+export function iconsSheet() {
+  return (icons ??= buildSheet(ICONS_CSS_ABS));
+}
+
+// Toolkit-window variant: the same text wrapped in `@layer ${layerName}` so
+// a toolkit widget's compiled pseudo-state rules (sdk/gui/style-rule.ts's
+// named layers) can outrank it — see app-styles.js's `layeredBaseSheets()`
+// for the full rationale (identical to the one importCssLayered documents
+// for cb-window.css/cb-table.css).
+export function layeredBaseSheet(layerName) {
+  let sheet = layeredBase.get(layerName);
+  if (!sheet) {
+    sheet = buildSheet(BASE_CSS_ABS, layerName);
+    layeredBase.set(layerName, sheet);
+  }
+  return sheet;
+}
+export function layeredIconsSheet(layerName) {
+  let sheet = layeredIcons.get(layerName);
+  if (!sheet) {
+    sheet = buildSheet(ICONS_CSS_ABS, layerName);
+    layeredIcons.set(layerName, sheet);
+  }
+  return sheet;
+}
+
+// Install base.css + icons.css into the DOCUMENT — as <style> elements
+// inserted BEFORE the css/main.css <link>, NOT via
+// document.adoptedStyleSheets, and NOT wrapped in a cascade layer. Both of
+// those tempting alternatives are provably wrong: base.css's cascade
+// POSITION relative to the rest of css/main.css's chain is load-bearing in
+// BOTH directions, so the only correct document install is the one that
+// reproduces the original order exactly (unlayered, sorted before every
+// other document sheet). Cascade order follows a sheet's DOCUMENT POSITION,
+// not its insertion time, so inserting before the main.css <link> at
+// main.js-run time lands the rules in base.css's original slot even though
+// main.css parsed first. The two dead ends, both caught empirically by the
+// full-windows visual harness (scripts/visual/run.sh) against the pre-move
+// rev — do not "simplify" back to either:
+//
+//   1. UNLAYERED document.adoptedStyleSheets: adopted sheets always sort
+//      AFTER every <link>/@import sheet, so base.css WON every
+//      equal-specificity tie it is supposed to LOSE by source order.
+//      Six css/ files override base.css's `.cb-glyph` size vars with
+//      equal-specificity rules (cb-start-menu, cb-desktop-icon,
+//      cb-quick-look, cb-properties, cb-file-picker, cb-run-dialog) —
+//      the harness flagged sys-start-menu.png growing 224×340 → 224×508
+//      (menu icons painted at the 28px `.cb-glyph` default instead of
+//      the intended 16px `.cb-start-icon` override).
+//
+//   2. WRAPPED in `@layer` (so it always loses to unlayered rules): now
+//      base.css also lost the fights it must WIN on SPECIFICITY —
+//      cb-window.css's `cb-window { opacity: 0 }` (0-0-1, the fade-in
+//      rest state) outranked base.css's layered `.fade-in.visible
+//      { opacity: 1 }` (0-2-0), so every cb-window on the desktop
+//      stayed permanently invisible (the harness shot 3 of 78 windows;
+//      the rest reported "target not painted, opacity=0").
+//
+// icons.css originally sat near the END of main.css's chain (after the
+// cb-*.css files); hoisting it up next to base.css is safe — verified: no
+// other file in the chain declares an equal-specificity rule for any
+// selector icons.css declares (all cross-file .px-* references are
+// compound/higher-specificity selectors), so icons.css's relative order
+// never decided a cascade fight.
+//
+// Timing: main.js is a module script, so this runs after css/main.css is
+// already applied but before the app builds any DOM — the desktop is
+// 100% JS-built, so nothing that uses base.css/icons.css classes can
+// paint before this runs.
+export function installDocumentBaseSheets() {
+  const anchor = document.querySelector('link[rel="stylesheet"][href$="css/main.css"]');
+  const make = (cssText) => {
+    const el = document.createElement("style");
+    el.textContent = cssText;
+    return el;
+  };
+  const els = [make(BASE_CSS_ABS), make(ICONS_CSS_ABS)];
+  if (anchor) anchor.before(...els);
+  else document.head.prepend(...els); // defensive — index.html always links main.css
 }

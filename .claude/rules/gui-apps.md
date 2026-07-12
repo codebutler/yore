@@ -258,9 +258,16 @@ view.ts are the counter-examples being unwound.)
   lazy-loaded), `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`monoFont()` token helpers (no raw status rgb()/hex);
   the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
-  `textFieldDialog` (js/dialog.js). The remaining missing-widget roadmap
-  (NavGroup, Popover) is issue #438 — build them for mail/calendar's folder
-  rail + date popover.
+  `textFieldDialog` (js/dialog.js). **Floating layer (`sdk/gui/surface.ts`):**
+  `Surface` (fixed body-mounted host — z-bands per the cb-window scheme,
+  `raise()`, `dismissOn({outside, escape})`), `openPopover({anchor, content,
+  placement?, matchWidth?})` (anchored, edge-flipped, shadow-sealed content
+  adopting the layered base sheets so compiled widget states win over
+  document-level base.css), and `openMenu({anchor, items})` (menu-shaped
+  popover with js/menu.js-style keyboard nav; `Select`'s dropdown rides it —
+  do NOT hand-roll a body-mounted floater or reach for js/menu.js from a
+  toolkit widget). The remaining missing-widget roadmap (NavGroup) is issue
+  #438 — build it for mail/calendar's folder rail.
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
   that's how everything in the list above got there. Visual fidelity is

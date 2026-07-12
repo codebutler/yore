@@ -3641,11 +3641,15 @@ export class ShareStatus extends Widget {
   }
 }
 
-// A dropdown, wrapping the OS's <cb-select> (renders as a styled button whose
-// popup goes through openMenu, matching system chrome). Value is a string;
-// `change` carries detail.value. A `{ header: "Section" }` entry renders as a
-// display-only group header row between options (openMenu's header rows —
-// same look the terminal/mail menus use).
+// A dropdown that renders its OWN styled trigger (a chevron'd button matching
+// base.css's `cb-select` face byte-for-byte) and opens its options through the
+// toolkit's `openPopover`/`openMenu` with `matchWidth` — the first consumer of
+// the new Surface/Popover primitive (sdk/gui/surface.ts). It NO LONGER wraps
+// the `<cb-select>` custom element: dropping that wrapper removes the last
+// toolkit dependency on js/menu.js's chrome for the dropdown popup (Phase 4
+// unifies the rest). Value is a string; `onChange` fires with the picked
+// value. A `{ header: "Section" }` entry renders as a display-only group
+// header row between options.
 export interface SelectOption {
   value: string;
   label: string;
@@ -3657,42 +3661,174 @@ export interface SelectHeader {
   header: string;
 }
 export type SelectEntry = SelectOption | SelectHeader;
+
+// The dropdown chevron, resolved against this module (not the document base)
+// so it works under the /pc/ subpath — same reason css-import absolutizes
+// url()s. Matches base.css's `cb-select::after` glyph.
+const SELECT_CHEVRON_URL = new URL(
+  "../../img/icons/pixelarticons/chevron-down-2.svg",
+  import.meta.url,
+).href;
+
+function isSelectOption(e: SelectEntry): e is SelectOption {
+  return !("header" in e);
+}
+
 export class Select extends Widget {
+  private _entries = signal<ReadonlyArray<SelectEntry>>([]);
+  private _value = signal<string>("");
+  private _open = signal<boolean>(false);
+  private _changeCbs: Array<(v: string) => void> = [];
+  private _label: Span;
+  private _handle: { close(): void } | null = null;
+
   constructor(options: ReadonlyArray<SelectEntry>) {
-    super("cb-select");
-    (this.el as HTMLElement & { options: ReadonlyArray<SelectEntry> }).options = options;
+    super("div");
+    // Reproduce base.css's `cb-select` closed face exactly (see that rule):
+    // inline-block, VT323/14, 0.03em tracking, fg(.9) on --bg-input, accent
+    // border, 4px 22px 4px 6px padding (the 22px reserves the chevron slot),
+    // 18px line-height, hover wash, and the open/focus outline.
+    this.set("display", "inline-block")
+      .relative()
+      .boxBorder()
+      .noSelect()
+      .cursor("pointer")
+      .font("'VT323', monospace")
+      .size(14)
+      .letterSpacing(0.03)
+      .color(fg(0.9))
+      .bg(bgInput())
+      .border(accent(0.4))
+      .set("padding", "4px 22px 4px 6px")
+      .lineHeight("18px")
+      .hover((s) => s.bg(accent(0.05)))
+      .selected(this._open, (s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1))
+      .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
+    this.attr("role", "button").attr("tabindex", "0");
+    this.bindAttr("aria-expanded", computed(() => (this._open.get() ? "true" : null)));
+
+    this._label = new Span("");
+    this.child(this._label);
+    // The chevron — base.css paints it as a `::after` mask; here it's a real
+    // absolutely-positioned masked child (identical box: right 3, 14×14,
+    // vertically centered, currentColor at 0.55 opacity).
+    this.child(
+      new Span()
+        .absolute()
+        .right(3)
+        .top("50%")
+        .mT(-7)
+        .w(14)
+        .h(14)
+        .noPointer()
+        .opacity(0.55)
+        .mask(SELECT_CHEVRON_URL),
+    );
+
+    // Reactive label: reflect the current option's text (per-option font
+    // preview isn't part of the toolkit SelectEntry, so no style mirroring).
+    this.own(
+      effect(() => {
+        const cur = this._entries
+          .get()
+          .filter(isSelectOption)
+          .find((o) => o.value === this._value.get());
+        this._label.text(cur?.label ?? "");
+      }),
+    );
+
+    this.setEntries(options);
+    this.on("click", () => this.toggle());
+    this.on("keydown", (e) => {
+      const ke = e as KeyboardEvent;
+      if (ke.key === "Enter" || ke.key === " ") {
+        ke.preventDefault();
+        this.toggle();
+      }
+    });
+    this.own(() => this._handle?.close());
   }
+
+  private setEntries(entries: ReadonlyArray<SelectEntry>): void {
+    this._entries.set(entries);
+    const selectable = entries.filter(isSelectOption);
+    if (selectable.length && !selectable.some((o) => o.value === this._value.get())) {
+      this._value.set(selectable[0].value);
+    }
+  }
+
+  private toggle(): void {
+    if (this._open.get()) {
+      this._handle?.close();
+      return;
+    }
+    if (this.el.hasAttribute("disabled")) return;
+    const entries = this._entries.get();
+    if (!entries.some(isSelectOption)) return;
+    const r = this.el.getBoundingClientRect();
+    const anchor = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    this._open.set(true);
+    // Dynamic import breaks the toolkit↔surface static cycle (surface.ts
+    // statically imports toolkit widgets; the dropdown open path is the only
+    // reverse edge, and it's lazy/user-triggered). Resolves from cache.
+    void import("./surface.ts").then(({ openMenu }) => {
+      if (!this._open.get()) return; // toggled shut again before it resolved
+      this._handle = openMenu({
+        anchor,
+        matchWidth: true,
+        items: entries.map((e) =>
+          isSelectOption(e)
+            ? {
+                label: e.label,
+                trailingIcon: e.trailingIcon,
+                current: e.value === this._value.get(),
+                action: () => this.pick(e.value),
+              }
+            : { header: e.header },
+        ),
+        onDismiss: () => {
+          this._open.set(false);
+          this._handle = null;
+        },
+      });
+    });
+  }
+
+  private pick(v: string): void {
+    if (v === this._value.get()) return;
+    this._value.set(v);
+    for (const cb of this._changeCbs) cb(v);
+  }
+
   /** Replace the option list imperatively (e.g. after an async load). */
   options(entries: ReadonlyArray<SelectEntry>): this {
-    (this.el as HTMLElement & { options: ReadonlyArray<SelectEntry> }).options = entries;
+    this.setEntries(entries);
     return this;
   }
-  /** Track a reactive option list — re-sets `.options` whenever the signal
+  /** Track a reactive option list — re-sets the options whenever the signal
    *  changes (Viewer's zoom dropdown: the preset list gains an ad hoc
    *  "custom %" entry whenever the scale isn't one of the presets). */
   bindOptions(src: ReadSignal<ReadonlyArray<SelectEntry>>): this {
     return this.own(
       effect(() => {
-        (this.el as HTMLElement & { options: ReadonlyArray<SelectEntry> }).options = src.get();
+        this.setEntries(src.get());
       }),
     );
   }
   value(v: string): this {
-    (this.el as HTMLElement & { value: string }).value = v;
+    this._value.set(v);
     return this;
   }
   bindValue(src: ReadSignal<string>): this {
     return this.own(
       effect(() => {
-        (this.el as HTMLElement & { value: string }).value = src.get();
+        this._value.set(src.get());
       }),
     );
   }
   onChange(fn: (value: string) => void): this {
-    return this.on("change", (e) => {
-      const detail = (e as CustomEvent<{ value?: string }>).detail;
-      fn(detail?.value ?? (this.el as HTMLElement & { value: string }).value);
-    });
+    this._changeCbs.push(fn);
+    return this;
   }
 }
 

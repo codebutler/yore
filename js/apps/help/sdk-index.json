@@ -2019,6 +2019,7 @@
           "title": "app-dispatch",
           "blurb": "Wren↔registry bridge for the `App` namespace — pure JS, easier to test in isolation than wedged into stdlib.js.",
           "exports": [
+            "ensureWindowId",
             "validateWindowSet",
             "STANDARD_VERBS",
             "isStandardVerb",
@@ -2117,6 +2118,24 @@
       "id": "js/linux",
       "label": "Linux runtime",
       "modules": [
+        {
+          "path": "js/linux/desktop-entries.js",
+          "title": "desktop-entries",
+          "blurb": "freedesktop .desktop parsing for the guest app launcher.",
+          "exports": [
+            "parseDesktopEntry",
+            "execToCommand",
+            "menuCategoryFor",
+            "collectApplications",
+            "groupApplications"
+          ]
+        },
+        {
+          "path": "js/linux/guest-fs.js",
+          "title": "guest-fs",
+          "blurb": "mount the RUNNING Linux guest's filesystem at /Linux (issue #472), the mirror image of the host→guest 9P mount at /mn…",
+          "exports": ["GUEST_FS_PORT", "GUEST_FS_MOUNT", "serveGuestFs"]
+        },
         {
           "path": "js/linux/kernel-service.js",
           "title": "kernel-service",
@@ -2412,6 +2431,7 @@
           "exports": [
             "EngineTooOldError",
             "ImageTooOldError",
+            "checkImageAbi",
             "resolveLinuxChannel",
             "ensureLinuxImage"
           ]
@@ -2582,6 +2602,12 @@
       "id": "js/vfs/backends",
       "label": "js/vfs/backends",
       "modules": [
+        {
+          "path": "js/vfs/backends/guest-9p.js",
+          "title": "guest-9p",
+          "blurb": "guest9pFS — read-only VFS backend serving the RUNNING Linux guest's filesystem over 9P2000.L (issue #472).",
+          "exports": ["createNinePClient", "createGuest9pFs"]
+        },
         {
           "path": "js/vfs/backends/host-fs.js",
           "title": "host-fs",

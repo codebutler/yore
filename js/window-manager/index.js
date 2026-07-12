@@ -380,15 +380,28 @@ export function activeWindow() {
 }
 
 // The most-recently-active (focus order) still-connected window of one app.
-// Scoped to `app` and — unlike activeWindow() — includes minimized windows, so
+// Scoped to `app` and — unlike activeWindow() — includes MINIMIZED windows, so
 // a script driving e.g. Calc targets the window the user last focused even if
-// it's currently minimized. Returns null when the app has no live window.
+// it's currently minimized (the dispatcher restores + raises it after the
+// verb — issue #440). Minimizing removes a window from the activeStack, so
+// the focus-order walk alone misses an all-minimized app; fall back to the
+// registered-window set (skipping hidden dataset.closed windows), preferring
+// a visible window over a minimized one. Returns null when the app has no
+// live window.
 export function frontmostWindow(app) {
   for (let i = activeStack.length - 1; i >= 0; i--) {
     const w = activeStack[i];
     if (document.body.contains(w) && w.getAttribute("app") === app) return w;
   }
-  return null;
+  let lastAny = null;
+  let lastVisible = null;
+  for (const w of windows) {
+    if (!document.body.contains(w) || w.getAttribute("app") !== app) continue;
+    if (w.dataset.closed) continue;
+    lastAny = w;
+    if (!w.classList.contains("minimized")) lastVisible = w;
+  }
+  return lastVisible || lastAny;
 }
 
 // Back-compat alias used by the dock animation + various apps.

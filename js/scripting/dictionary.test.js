@@ -351,3 +351,9 @@ test("synthesizeAppClasses propagates collision error", () => {
     expect(e.message).toContain("scriptClass collision");
   }
 });
+
+test("normalizeVerb defaults raises to true and preserves an explicit false", () => {
+  expect(normalizeVerb({ description: "mutates" }).raises).toBe(true);
+  expect(normalizeVerb({ description: "mutates", raises: true }).raises).toBe(true);
+  expect(normalizeVerb({ description: "read-only", raises: false }).raises).toBe(false);
+});

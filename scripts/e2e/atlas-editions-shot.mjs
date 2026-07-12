@@ -41,22 +41,34 @@ await page.evaluate(async (base) => {
     sha256: await sha256Hex(buf), version: 1, volumeName: "Atlas Data 1992",
   };
   const mkdirp = async (d) => { const ps = d.split("/").filter(Boolean); let c = ""; for (const x of ps) { c += "/" + x; if (!(await vfs.stat(c))) await vfs.mkdir(c); } };
-  const ui = { begin: () => ({ signal: new AbortController().signal }), progress() {}, async fail() { return "cancel"; }, async confirmUpdate() { return "update"; }, async finish() {} };
+  const ui = {
+    async chooseComponents(o) { return o.components.map((c) => c.pkgId); },
+    begin: () => ({ signal: new AbortController().signal }),
+    progress() {}, async fail() { return "cancel"; },
+    async confirmUpdate() { return "update"; }, async finish() {},
+  };
   const mp = await installCore(entry, { stat: vfs.stat, mkdirp, write: vfs.write, mountIso, verify: verifyBytes, ui });
   ejectIso(mp);
 }, BASE);
 
 // 1. Open the edition menu and screenshot it (body-mounted .cb-context-menu).
-await win.locator(".atlas-detail").click();
+// Atlas is a toolkit app now: the menu hangs off the "Map layers" ToolButton
+// (the px-database icon), and the status message is a Span in the cb-statusbar.
+await win.locator("cb-tool-button:has(.px-database)").click();
 await page.locator(".cb-context-menu").waitFor({ state: "visible", timeout: 5000 });
 await page.waitForTimeout(200);
 await page.screenshot({ path: `${OUT}/atlas-editions-menu.png` });
 
 // 2. Pick "1992 Edition" → it mounts + renders.
 await page.locator(".cb-context-menu").getByText("1992 Edition").click();
-await page.locator('cb-window[app="atlas"] .atlas-msg').filter({ hasText: "1992 Edition loaded" }).waitFor({ timeout: 20000 });
+// (Toolkit StatusBar renders a plain div — match the message text anywhere in
+// the window; Playwright locators pierce the shadow root.)
+await win.getByText("1992 Edition loaded").waitFor({ timeout: 20000 });
 await page.waitForTimeout(500);
 await win.screenshot({ path: `${OUT}/atlas-1992-edition.png` });
 
 console.log("done | errors:", errors.length, errors.slice(0, 3));
 await browser.close();
+// CI gate: any uncaught page error fails the run (the waitFor asserts above
+// already throw on a render/menu regression).
+process.exit(errors.length ? 1 : 0);

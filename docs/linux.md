@@ -8,6 +8,27 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-07-12 (**/Linux — the running guest's filesystem
+> mounted into pc, reverse 9P over vsock; issue #472**). The mirror image of
+> the host→guest `/mnt/pc` mount: pc is now also a 9P2000.L **client**
+> (`js/vfs/backends/guest-9p.js` — the vendored codec used client-direction,
+> with component-wise symlink-splice resolution for the Nix tree), fed by a
+> guest connection accepted on vsock port **1025** (`js/linux/guest-fs.js`,
+> the /Ctl reverse-connection trick) and mounted at **/Linux** as a removable
+> volume for exactly the connection's lifetime. The Linux tray menu grew an
+> **Applications** submenu that reads the guest system profile's
+> `share/applications/*.desktop` off that mount LIVE on every open (a
+> `nix-env -iA` install appears on the next open) and groups entries into
+> classic GNOME/KDE category subfolders (`js/linux/desktop-entries.js`,
+> `Categories=` mapping). Filer/Text/Quick Look get the whole guest FS for
+> free. **Pends the guest half**: a small read-only 9P file server (`ninepd`)
+> started from inittab that connects OUT to port 1025 — nix-wasm work (split
+> a nix-wasm ticket; it must not descend into `/mnt/pc`, or the host↔guest
+> mounts recurse into each other). Host side fully verified headless: bun
+> tests loop the client against the vendored ninep server, and
+> `scripts/e2e/guest-fs-shot.mjs` drives the real mount + Filer + tray menu
+> in the browser with a simulated guest.
+>
 > **Last updated:** 2026-07-11 (**dlopen works in browsers — canonical dynSlot
 > thunks + SAB-safe decode re-vendored**, nix-wasm@3ce6d50). Two engine bugs the
 > Node smokes could never see killed every in-browser `dlopen`/`dlsym`
@@ -373,11 +394,14 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 > wiring, kernel host/worker) lives in `vendor/linux-wasm/runtime/`, synced from
 > the [nix-wasm](https://github.com/codebutler/nix-wasm) repo's `runtime/` package
 > via `nix-wasm/runtime/sync-to-pc.sh`. pc does **not** build or hand-edit this JS.
-> pc's own `js/linux/` contains only the two files below.
+> pc's own glue is only the files below.
 
 | File | Role |
 |---|---|
-| `js/linux/kernel-service.js` | Thin boot orchestrator for the pc app. Calls `bootNixSystem({ vfs, baseUrl, vsock })` from the vendored engine entry (`vendor/linux-wasm/runtime/index.js`); the `vsock.onReady` hook wires `serveCtlVsock` for the /Ctl bridge. Holds the singleton kernel service + tray, publishes `openConsole()`. |
+| `js/linux/kernel-service.js` | Thin boot orchestrator for the pc app. Calls `bootNixSystem({ vfs, baseUrl, vsock })` from the vendored engine entry (`vendor/linux-wasm/runtime/index.js`); the `vsock.onReady` hook wires `serveCtlVsock` (the /Ctl bridge) and `serveGuestFs` (the /Linux mount). Holds the singleton kernel service + tray, publishes `openConsole()`. |
+| `js/linux/guest-fs.js` | The **/Linux mount lifecycle** (issue #472): listens on vsock port **1025** for the guest's `ninepd` (read-only 9P server, nix-wasm) dialing OUT; on connect runs the 9P client handshake and mounts `js/vfs/backends/guest-9p.js` at `/Linux` (removable). Drop/eject/shutdown unmounts; a reconnect replaces the mount. Bun-tested with a fake device looped to the vendored ninep server. |
+| `js/vfs/backends/guest-9p.js` | pc as 9P2000.L **client** — the vendored wire codec used client-direction over a generic stream conn (frame reassembly, tags/fids, chunked walk/read/readdir, symlink-splice resolution for the Nix tree) + the read-only VFS backend (`guest9p:` ids). Pure leaf; bun tests loop it against the vendored ninep server + MemVfs. |
+| `js/linux/desktop-entries.js` | Pure freedesktop `.desktop` parsing (bun-tested leaf): `parseDesktopEntry` / `execToCommand` (field-code stripping) / `collectApplications` / `menuCategoryFor` + `groupApplications` (`Categories=` → classic GNOME/KDE menu folders). Feeds the tray menu's live Applications submenu off `/Linux/run/current-system/sw/share/applications`. |
 | `js/guest-ctl (protocol.js + vsock.js)` | pc's `/Ctl` desktop-control bridge over AF_VSOCK — `serveCtlVsock(device, seams)` runs the open/clipboard/notify seams over the guest's vsock stream (the guest agent is `pcctl`). Owned by pc (not by the engine). |
 
 The engine files (previously `js/linux/boot.js`, `js/linux/session.js`, and the
@@ -612,6 +636,21 @@ once nix-wasm took over the build.)
 ## Remaining work
 
 In rough dependency order.
+
+### `ninepd` — the guest's read-only 9P file server (nix-wasm; lights up /Linux)
+The pc half of issue #472 is fully landed and headless-verified (guest-9p
+client backend, /Linux mount lifecycle on vsock 1025, the live tray-menu
+launcher). What remains is the guest half, in nix-wasm: a small read-only
+9P2000.L file server — single connection, `poll` loop, no fork (NOMMU-clean,
+like `pcctl`); either a `u9fs` port or a ~500-line `ninepd`
+(version/attach/walk/open/read/readdir/getattr/readlink/clunk) — started from
+inittab, connecting OUT to host vsock port **1025** and holding the stream.
+Two guest-side requirements: (1) serve `/` but do **not** descend into
+`/mnt/pc` (export the rootfs only, or 9P's walk-per-component makes the
+host↔guest mounts recurse into each other: `/mnt/pc/Linux/mnt/pc/…`);
+(2) reconnect on drop (pc replaces the mount on a fresh dial-in). Until it
+ships in a republished image, `/Linux` simply never appears and the tray
+menu's Applications submenu shows its placeholder row.
 
 ### `make_task_dead` "Aiee" panic (#108 + #118) — root-caused and fixed
 The kernel used to panic with **"Aiee, killing interrupt handler!"** during busy

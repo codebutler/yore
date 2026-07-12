@@ -93,6 +93,7 @@ export const manifest = {
       description: "Return the full text of the frontmost text window.",
       args: {},
       returns: { type: "string" },
+      raises: false, // read-only query — don't raise the window (issue #440)
     },
     save: {
       description: "Flush the frontmost text window's pending edits to disk.",

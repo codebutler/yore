@@ -67,6 +67,10 @@ export async function resolvePackageEntry(pkgId, deps = {}) {
       url: m.image.url,
       bytes: m.image.bytes,
       sha256: m.image.sha256,
+      // The linux channel publishes minEngine in its latest.json; carry it
+      // through so the row's `preflight` hook can run the install-time
+      // engine-ABI guard (#401). Other channels don't set it → untouched.
+      ...(m.minEngine != null ? { minEngine: m.minEngine } : {}),
     };
   } catch {
     // Offline (or no pointer yet): reuse the installed disc if present so it

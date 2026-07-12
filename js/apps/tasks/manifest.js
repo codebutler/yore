@@ -27,6 +27,7 @@ export const manifest = {
       description: "Return every incomplete task as {id, title, due}.",
       args: {},
       returns: { type: "list", of: "record" },
+      raises: false, // read-only query — don't raise the window (issue #440)
     },
   },
 

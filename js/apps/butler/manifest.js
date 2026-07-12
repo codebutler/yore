@@ -88,6 +88,7 @@ export const manifest = {
         "Agent Standard Animation Set).",
       args: {},
       returns: { type: "list" },
+      raises: false, // read-only query — don't raise the window (issue #440)
     },
   },
 };

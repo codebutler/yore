@@ -35,6 +35,7 @@ export const manifest = {
         to: { type: "string" },
       },
       returns: { type: "list", of: "record" },
+      raises: false, // read-only query — don't raise the window (issue #440)
     },
   },
 

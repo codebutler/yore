@@ -689,15 +689,6 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   color: rgb(var(--c-accent));
 }
 
-/* Generic fallback box for entries with no resolvable glyph. Used by
-   Filer / Info; the desktop uses its own taller mini-window placeholder. */
-.cb-glyph-fallback {
-  width: calc(var(--cb-glyph-icon) - 2px);
-  height: calc(var(--cb-glyph-icon) - 6px);
-  border: 1px solid rgb(var(--c-accent) / 0.55);
-  background: var(--bg-window);
-}
-
 /* Alias/shortcut badge — small ↗ arrow in a bordered box pinned to the
    glyph's lower-left corner. Surface-agnostic: any glyph element with
    .cb-alias-glyph picks it up (Filer tiles, desktop icons, etc.).

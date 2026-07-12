@@ -261,7 +261,6 @@ export function createFolderView(opts) {
         className: "cb-folder-view-glyph",
         isAlias: entry.type === "alias" || entry.type === "shortcut",
         isShared: entry.type === "folder" && isSharedPath(entry.path),
-        fallbackClass: "cb-glyph-fallback",
       }),
     );
 

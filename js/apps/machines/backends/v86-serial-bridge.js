@@ -1,0 +1,42 @@
+// v86-serial-bridge.js — bridges a v86 guest UART (running in the worker) to a
+// host-side byte channel.
+//
+// Same shape as v86-net-bridge.js: the emulator lives in the worker, so the
+// host can't touch its bus directly. Guest→host serial bytes arrive from the
+// worker as "serial-out" messages and are fed in via deliver(); host→guest
+// bytes go back as "serial-in" messages the worker forwards to the UART. The
+// exposed channel is the `write`/`onData` byte-channel surface the
+// qemu-guest-agent client (js/guest-agent/qga.js) — or any other serial
+// consumer — binds to. Pure (no DOM / no Worker type) so it's bun-testable.
+//
+// One bridge per UART; v86 emulates COM1–COM4 (uart 0–3). uart 1 (COM2, guest
+// /dev/ttyS1) is the Machines guest-agent channel, leaving COM1 free for a
+// guest serial console.
+
+/**
+ * @param {{ postMessage: (m: any, t?: any[]) => void }} worker the v86 worker (or any postMessage target)
+ * @param {number} uart which COM port (0–3)
+ * @returns {{ channel: { write(bytes: Uint8Array): void, onData(cb: (b: Uint8Array) => void): void }, uart: number, deliver: (data: Uint8Array) => void }}
+ */
+export function createSerialBridge(worker, uart) {
+  /** @type {((b: Uint8Array) => void) | null} */
+  let onData = null;
+  return {
+    uart,
+    channel: {
+      /** @param {Uint8Array} bytes */
+      write(bytes) {
+        // Copy: callers may reuse their buffer, and transferring would detach it.
+        worker.postMessage({ type: "serial-in", uart, data: new Uint8Array(bytes) });
+      },
+      /** @param {(b: Uint8Array) => void} cb */
+      onData(cb) {
+        onData = cb;
+      },
+    },
+    /** Feed guest→host bytes (a worker "serial-out" for this uart). */
+    deliver(data) {
+      onData?.(data);
+    },
+  };
+}

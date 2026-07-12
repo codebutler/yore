@@ -17,6 +17,7 @@ import { V86_PROFILES } from "./v86-catalog.js";
 import { createKeyTranslator } from "./v86-keymap.js";
 import { mountGuestScreen } from "./screen.js";
 import { createNetBridge } from "./v86-net-bridge.js";
+import { createSerialBridge } from "./v86-serial-bridge.js";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.js";
 
@@ -86,6 +87,9 @@ export const v86Backend = {
     // arrive as "net-send" messages and are fed in via netBridge.deliver(); the
     // shim it exposes is handed to createV86NetworkStream below.
     const netBridge = createNetBridge(worker);
+    // Serial bridge for UART 1 (COM2 → guest /dev/ttyS1): the qemu-guest-agent
+    // byte channel (#436), surfaced on the VmHandle as serial(uart).
+    const serialBridge = createSerialBridge(worker, 1);
 
     worker.onmessage = (e) => {
       const m = e.data;
@@ -113,6 +117,9 @@ export const v86Backend = {
         }
         case "net-send":
           netBridge.deliver(m.frame);
+          break;
+        case "serial-out":
+          if (m.uart === serialBridge.uart) serialBridge.deliver(m.data);
           break;
         case "save-result": {
           const resolve = pendingSaves.get(m.id);
@@ -253,6 +260,11 @@ export const v86Backend = {
       },
       reset() {
         worker.postMessage({ type: "reset" });
+      },
+      serial(uart) {
+        // Only COM2 is bridged today; other uarts return null (contract:
+        // callers must handle a backend/uart without a channel).
+        return uart === serialBridge.uart ? serialBridge.channel : null;
       },
       async saveState() {
         const id = ++saveSeq;

@@ -54,7 +54,7 @@ await page.evaluate(async (base) => {
 // 1. Open the edition menu and screenshot it (body-mounted .cb-context-menu).
 // Atlas is a toolkit app now: the menu hangs off the "Map layers" ToolButton
 // (the px-database icon), and the status message is a Span in the cb-statusbar.
-await win.locator("cb-tool-button:has(.px-database)").click();
+await win.locator(".cb-toolbar-btn:has(.px-database)").click();
 await page.locator(".cb-context-menu").waitFor({ state: "visible", timeout: 5000 });
 await page.waitForTimeout(200);
 await page.screenshot({ path: `${OUT}/atlas-editions-menu.png` });

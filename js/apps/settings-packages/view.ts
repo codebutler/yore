@@ -36,13 +36,30 @@ import {
   type DiscRec,
   type Row,
 } from "../../packages/status.ts";
-import { ownerOfPackage, APPS } from "../../app-registry.js";
-import { moveToTrash } from "../../vfs/index.js";
+import {
+  ownerOfPackage,
+  APPS,
+  listRunningProcesses,
+  listActiveServices,
+  quitApp,
+} from "../../app-registry.js";
+import { moveToTrash, stat } from "../../vfs/index.js";
 import { ejectBySourceId } from "../../vfs/iso-mount.js";
 import { confirmDialog } from "../../dialog.js";
 
 const DISCS_DIR = "/Home/Library/Discs";
 const APP_LABELS = APPS as Record<string, { label?: string } | undefined>;
+
+// Poll `pred` until true or `ms` elapses (quitApp's teardown is deferred, so
+// "did the owner stop?" can't be read synchronously right after it resolves).
+async function waitFor(pred: () => boolean, ms: number): Promise<boolean> {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (pred()) return true;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return pred();
+}
 
 function fmtSize(bytes?: number): string {
   if (!bytes) return "";
@@ -61,6 +78,19 @@ function fmtVersion(v: number | string | undefined | null): string {
 function ownerLabel(pkgId: string): string {
   const owner = ownerOfPackage(pkgId) as string | null;
   return owner ? APP_LABELS[owner]?.label || owner : "—";
+}
+
+// Remove-while-running guard (#401): is the app that declares this package
+// currently running? Covers window/tray-kept apps (linux's resident kernel is
+// tray-kept) via the process roster, and window-less background services via
+// the service roster (linux registers its service under its app id).
+function runningOwner(pkgId: string): string | null {
+  const owner = ownerOfPackage(pkgId) as string | null;
+  if (!owner) return null;
+  const running =
+    listRunningProcesses().some((p: { id: string }) => p.id === owner) ||
+    listActiveServices().some((s: { id: string }) => s.id === owner);
+  return running ? owner : null;
 }
 
 export interface PackagesView {
@@ -100,20 +130,48 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
 
   async function doUninstall(pkg: Pkg, rec: DiscRec | null): Promise<void> {
     if (busy.get()) return;
+    // Remove-while-running guard (#401): removing a package out from under
+    // its running owner (linux's resident kernel) is surprising — offer to
+    // shut the app down as part of the removal instead of silently yanking it.
+    const owner = runningOwner(pkg.pkgId);
+    const label = owner ? APP_LABELS[owner]?.label || owner : "";
     const ok = await confirmDialog(
-      pkg.kind === "files"
-        ? `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} of downloaded files will be deleted.`
-        : `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} disc image will be moved to the Trash.`,
-      { title: "Remove Package", okLabel: "Remove", cancelLabel: "Cancel" },
+      owner
+        ? `${label} is currently running and using ${pkg.title}. Shut down ${label} and remove the package?`
+        : pkg.kind === "files"
+          ? `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} of downloaded files will be deleted.`
+          : `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} disc image will be moved to the Trash.`,
+      {
+        title: "Remove Package",
+        okLabel: owner ? "Shut Down & Remove" : "Remove",
+        cancelLabel: "Cancel",
+      },
     );
     if (!ok) return;
     busy.set(true);
     try {
+      if (owner) {
+        await quitApp(owner);
+        // quitApp resolves before its deferred teardown runs (a windowless app
+        // tears down on a SHOW_HIDE_MS timer), and can be vetoed outright by a
+        // close prompt. Wait (bounded) for the owner to actually stop; if it
+        // never does, it was cancelled — abort without touching the files.
+        const stopped = await waitFor(() => !runningOwner(pkg.pkgId), 3000);
+        if (!stopped) {
+          status.set(`${label} is still running — ${pkg.title} was not removed.`);
+          return;
+        }
+      }
       if (pkg.kind === "files" && pkg.manifest) {
         await removeFiles(pkg as PkgEntry, (await pkg.manifest()).default, cacheFileStore());
       } else {
         if (rec?.id) ejectBySourceId(rec.id); // drop the mounted volume first
         await moveToTrash(`${DISCS_DIR}/${pkg.isoName}`);
+        // Sidecar cleanup (#401): trash any extra files the package declares
+        // (linux's offline channel sidecar). Best-effort — skip missing paths.
+        for (const p of pkg.removeAlso || []) {
+          if (await stat(p)) await moveToTrash(p);
+        }
       }
       status.set(`${pkg.title} removed.`);
     } catch (err) {

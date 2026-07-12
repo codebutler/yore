@@ -33,6 +33,8 @@ import {
 // toolkit bundle. CodeEditor loads js/code-editor.js via dynamic import() at
 // mount time (see #mount), so apps that never use an editor pay nothing.
 import type { createCodeEditor } from "../../js/code-editor.js";
+import { styleRule } from "./style-rule.ts";
+import { snapWithElastic } from "./drag-math.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
@@ -132,6 +134,47 @@ export interface ClickInfo {
   readonly top: number;
   readonly right: number;
   readonly bottom: number;
+}
+
+// What a `Widget.draggable` callback receives — GPUI's drag-event analog,
+// same "data not the DOM event" contract as ClickInfo above. `dx`/`dy` are
+// the delta from the gesture's start point (post-snap/elastic when `snap` is
+// set); `x`/`y` are the pointer's current viewport position.
+export interface DragInfo {
+  readonly dx: number;
+  readonly dy: number;
+  readonly x: number;
+  readonly y: number;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly pointerType: "mouse" | "touch" | "pen";
+}
+
+export interface DraggableOpts {
+  /** Called on every pointermove while the drag is in flight. */
+  onMove(i: DragInfo): void;
+  /** Called once, at pointerdown (before the first onMove). */
+  onStart?(i: DragInfo): void;
+  /** Called once, at pointerup/pointercancel. */
+  onEnd?(i: DragInfo): void;
+  /** Drag starts only when the pointerdown lands on this widget (e.g. a
+   *  titlebar child of a window widget) rather than the widget `draggable`
+   *  was called on. Defaults to the widget itself. */
+  handle?: Widget;
+  /** A `composedPath()` skip-list selector — a pointerdown whose path
+   *  contains a matching element does not start a drag (e.g.
+   *  `"input,textarea,button,[data-no-drag]"`). */
+  ignore?: string;
+  /** Restrict the reported delta to one axis; the other is always 0.
+   *  Default `"both"`. */
+  axis?: "x" | "y" | "both";
+  /** Grid cell size (px) — when set, `dx`/`dy` are run through the
+   *  snap-to-cell + quadratic sub-cell elastic (`sdk/gui/drag-math.ts`)
+   *  instead of reporting the raw pointer delta. */
+  snap?: number;
+  /** Cursor applied to the drag surface for the duration of the drag (e.g.
+   *  `var(--cursor-grabbing)`), restored to whatever it was on release. */
+  cursor?: string;
 }
 
 // The seam between the toolkit and the host window. The app builds one from its
@@ -793,6 +836,93 @@ export class Widget {
     return this;
   }
 
+  /** The ONE pointer-drag loop for the toolkit — pointerdown → pointer
+   *  capture → per-move deltas → pointerup/cancel release, with the same
+   *  shape SplitView's divider and cb-window.js's titlebar/resize drag each
+   *  hand-rolled independently (see PR 1.1). Capture is taken on the drag
+   *  surface (`opts.handle`'s element, or this widget's own element) so move/
+   *  end events keep arriving even if the pointer leaves it mid-drag — no
+   *  document-level listeners needed. A second pointerdown while a drag is
+   *  already in flight is ignored (single-pointer drags only). `DragInfo`
+   *  carries plain data, never the raw PointerEvent (apps are DOM-free — the
+   *  `ClickInfo` precedent). */
+  draggable(opts: DraggableOpts): this {
+    const handleEl = (opts.handle ?? this).el;
+    const axis = opts.axis ?? "both";
+    const cell = opts.snap;
+    let active: { pointerId: number; startX: number; startY: number; prevCursor: string } | null =
+      null;
+
+    const applyAxis = (dx: number, dy: number): [number, number] => {
+      let x = axis === "y" ? 0 : dx;
+      let y = axis === "x" ? 0 : dy;
+      if (cell) {
+        x = snapWithElastic(x, cell).eased;
+        y = snapWithElastic(y, cell).eased;
+      }
+      return [x, y];
+    };
+    const makeInfo = (ev: PointerEvent, dx: number, dy: number): DragInfo => {
+      const [x, y] = applyAxis(dx, dy);
+      return {
+        dx: x,
+        dy: y,
+        x: ev.clientX,
+        y: ev.clientY,
+        shift: ev.shiftKey,
+        alt: ev.altKey,
+        pointerType:
+          ev.pointerType === "touch" || ev.pointerType === "pen" ? ev.pointerType : "mouse",
+      };
+    };
+
+    const onMove = (ev: Event) => {
+      if (!active) return;
+      const pe = ev as PointerEvent;
+      if (pe.pointerId !== active.pointerId) return;
+      opts.onMove(makeInfo(pe, pe.clientX - active.startX, pe.clientY - active.startY));
+    };
+    const onEnd = (ev: Event) => {
+      if (!active) return;
+      const pe = ev as PointerEvent;
+      if (pe.pointerId !== active.pointerId) return;
+      const info = makeInfo(pe, pe.clientX - active.startX, pe.clientY - active.startY);
+      if (handleEl.hasPointerCapture(pe.pointerId)) handleEl.releasePointerCapture(pe.pointerId);
+      if (opts.cursor) handleEl.style.cursor = active.prevCursor;
+      active = null;
+      handleEl.removeEventListener("pointermove", onMove);
+      handleEl.removeEventListener("pointerup", onEnd);
+      handleEl.removeEventListener("pointercancel", onEnd);
+      opts.onEnd?.(info);
+    };
+    const onStart = (ev: Event) => {
+      const pe = ev as PointerEvent;
+      if (pe.button !== 0) return;
+      if (active) return; // already dragging — ignore a second pointerdown
+      if (opts.ignore) {
+        const sel = opts.ignore;
+        if (pe.composedPath().some((el) => el instanceof Element && el.matches(sel))) return;
+      }
+      pe.preventDefault();
+      const prevCursor = handleEl.style.cursor;
+      if (opts.cursor) handleEl.style.cursor = opts.cursor;
+      handleEl.setPointerCapture(pe.pointerId);
+      active = { pointerId: pe.pointerId, startX: pe.clientX, startY: pe.clientY, prevCursor };
+      handleEl.addEventListener("pointermove", onMove);
+      handleEl.addEventListener("pointerup", onEnd);
+      handleEl.addEventListener("pointercancel", onEnd);
+      opts.onStart?.(makeInfo(pe, 0, 0));
+    };
+    handleEl.addEventListener("pointerdown", onStart);
+    this.own(() => {
+      handleEl.removeEventListener("pointerdown", onStart);
+      handleEl.removeEventListener("pointermove", onMove);
+      handleEl.removeEventListener("pointerup", onEnd);
+      handleEl.removeEventListener("pointercancel", onEnd);
+    });
+    return this;
+  }
+
   /** Set a DOM attribute (ARIA roles/labels, autocomplete, …). */
   attr(name: string, value: string): this {
     this.el.setAttribute(name, value);
@@ -847,7 +977,10 @@ export class Widget {
     const set = (on: boolean) => {
       for (const el of this.el.querySelectorAll<HTMLElement>("[data-tk-group-hover]")) {
         const w = (el as unknown as { __tk?: Widget }).__tk;
-        if (w) ((w._st.group = on), w.flush());
+        if (w) {
+          w._st.group = on;
+          w.flush();
+        }
       }
     };
     this.on("pointerenter", () => set(true));
@@ -1823,17 +1956,16 @@ export class DataTable<T = unknown> extends Widget {
 // to the device pixel grid, so the 1px line stays a crisp hairline even when
 // the flex layout lands the divider slot on a fractional boundary (a bg-filled
 // 1px flex item antialiases to a soft grey stripe there). The rest/hover/active
-// colors and thickness go through the ORDINARY hover()/active() state
-// composition (not a static CSS rule) so a caller can override them
-// (dividerColor/dividerHoverColor/dividerPx) without fighting
-// inline-style-vs-stylesheet specificity — scribe's two splitters use the
-// classic fg-.15/accent-.4/5px recipe instead of the fg-.18/accent-.6/1px
-// default. Only the invisible ±4px grab-strip (paints nothing) stays a
-// shared static rule since it never needs to vary.
-const SPLIT_CSS = `
-.tk-split-divider::before { content: ""; position: absolute; inset: 0 -4px; }
-.tk-split-divider.tk-split-y::before { inset: -4px 0; }
-.tk-split-ratio-a { flex: 1 1 0; }`;
+// colors and thickness are a real `styleRule`-backed class (the toolkit's
+// first `styleRule` consumer — see sdk/gui/style-rule.ts) with genuine
+// `&:hover`/`&:active` CSS pseudo-selectors, built fresh per instance so a
+// caller's dividerColor/dividerHoverColor/dividerPx overrides (scribe's two
+// splitters use the classic fg-.15/accent-.4/5px recipe instead of the
+// fg-.18/accent-.6/1px default) land in the class instead of fighting
+// inline-style-vs-stylesheet specificity. `styleRule` dedups by content, so
+// every default-styled x-axis divider across the app shares ONE class. The
+// invisible ±4px grab-strip (paints nothing, `&::before`) rides in the same
+// class, in the `base` layer (structural, not a state).
 
 export interface SplitViewOpts {
   mode?: "px" | "ratio";
@@ -1881,25 +2013,20 @@ export class SplitView extends Box {
     const divColor = opts.dividerColor ?? fg(0.18);
     const divHover = opts.dividerHoverColor ?? accent(0.6);
     const divPx = opts.dividerPx ?? 1;
-    this.divider = new Box()
-      .cls("tk-split-divider")
-      .flexNone()
-      .relative()
-      .z(1)
-      .rootCss(SPLIT_CSS);
-    if (this.axis === "x")
-      this.divider
-        .borderLeft(divColor, divPx)
-        .cursor("col-resize")
-        .hover((s) => s.borderLeft(divHover, divPx))
-        .active((s) => s.borderLeft(divHover, divPx));
-    else
-      this.divider
-        .cls("tk-split-y")
-        .borderBottom(divColor, divPx)
-        .cursor("row-resize")
-        .hover((s) => s.borderBottom(divHover, divPx))
-        .active((s) => s.borderBottom(divHover, divPx));
+    const borderProp = this.axis === "x" ? "border-left" : "border-bottom";
+    const dividerClass = styleRule({
+      [borderProp]: `${divPx}px solid ${divColor}`,
+      "&::before": {
+        content: '""',
+        position: "absolute",
+        inset: this.axis === "x" ? "0 -4px" : "-4px 0",
+      },
+      "&:hover": { [borderProp]: `${divPx}px solid ${divHover}` },
+      "&:active": { [borderProp]: `${divPx}px solid ${divHover}` },
+    });
+    this.divider = new Box().flexNone().relative().z(1).cls(dividerClass);
+    if (this.axis === "x") this.divider.cursor("col-resize");
+    else this.divider.cursor("row-resize");
     if (this.mode === "ratio") {
       // "1 1 0" (equal-ish, growable) lives in the class as the pre-ratio
       // resting look; apply the real stored/default ratio ("0 0 X%", fixed)
@@ -1908,7 +2035,7 @@ export class SplitView extends Box {
       // not just callers that pair ratio mode with a collapsible pane B
       // (whose bindShowB effect applies it a tick later, redundantly but
       // harmlessly, since it runs synchronously right after construction).
-      a.cls("tk-split-ratio-a");
+      a.cls(styleRule({ flex: "1 1 0" }));
       this.applyRatio(this.storedRatio());
     } else {
       this.applyPx(this.storedPx());
@@ -2031,22 +2158,20 @@ export class SplitView extends Box {
   }
 
   private wireDrag(): void {
-    const el = this.divider.el;
     // When the FIXED pane is B (a right/bottom panel), dragging the divider
     // toward the far edge should GROW it — the opposite sign from A, whose
     // near edge tracks the pointer directly.
     const sign = this.sizeOpts.fixedPane === "b" ? -1 : 1;
-    el.addEventListener("pointerdown", (e) => {
-      const pe = e as PointerEvent;
-      if (pe.button !== 0) return;
-      pe.preventDefault();
-      el.setPointerCapture(pe.pointerId);
-      el.classList.add("is-dragging");
-      const start = this.axis === "x" ? pe.clientX : pe.clientY;
-      const startSize = this.mode === "px" ? this.fixedPaneSize() : this.paneASize();
-      const move = (ev: PointerEvent) => {
-        const cur = this.axis === "x" ? ev.clientX : ev.clientY;
-        const px = startSize + sign * (cur - start);
+    let startSize = 0;
+    this.divider.draggable({
+      axis: this.axis,
+      onStart: () => {
+        startSize = this.mode === "px" ? this.fixedPaneSize() : this.paneASize();
+        this.divider.el.classList.add("is-dragging");
+      },
+      onMove: (info) => {
+        const delta = this.axis === "x" ? info.dx : info.dy;
+        const px = startSize + sign * delta;
         if (this.mode === "px") {
           const { min, max } = this.sizeOpts;
           this.applyPx(Math.min(max ?? Infinity, Math.max(min ?? 0, px)));
@@ -2054,15 +2179,11 @@ export class SplitView extends Box {
           const total = this.ownSize();
           if (total > 0) this.applyRatio(px / total);
         }
-      };
-      const finish = () => {
-        el.classList.remove("is-dragging");
-        el.removeEventListener("pointermove", move);
+      },
+      onEnd: () => {
+        this.divider.el.classList.remove("is-dragging");
         this.persist();
-      };
-      el.addEventListener("pointermove", move);
-      el.addEventListener("pointerup", finish, { once: true });
-      el.addEventListener("pointercancel", finish, { once: true });
+      },
     });
   }
 }
@@ -2240,7 +2361,9 @@ export class Icon extends Widget {
     this.el.classList.add("px-icon", `px-${name}`);
   }
   name(n: string): this {
-    for (const c of [...this.el.classList]) {
+    // Array.from snapshots the live DOMTokenList — we remove classes while
+    // iterating (a bare for…of over classList would skip entries).
+    for (const c of Array.from(this.el.classList)) {
       if (c.startsWith("px-") && c !== "px-icon") this.el.classList.remove(c);
     }
     this.el.classList.add(`px-${n}`);
@@ -2966,12 +3089,7 @@ export class StatTile extends Box {
   constructor(label: string, value: string | number | ReadSignal<string>) {
     super();
     this.flexCol().gap(2).padY(6).padX(8).bg(fg(0.04));
-    const labelWidget = new Label()
-      .color(fg(0.6))
-      .size(11)
-      .upper()
-      .letterSpacing(0.06)
-      .text(label);
+    const labelWidget = new Label().color(fg(0.6)).size(11).upper().letterSpacing(0.06).text(label);
     this.valueWidget = new Label().tabularNums().size(16);
     if (typeof value === "string" || typeof value === "number") {
       this.valueWidget.text(String(value));

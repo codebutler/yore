@@ -6,8 +6,10 @@
 //   1. a hidden <input type=file> for media attachment (no file-input widget), and
 //   2. the @mention autocomplete popover, which needs the textarea's caret
 //      (selectionStart / setSelectionRange) and is a body-mounted floater.
-// Same seam as cam/machines: DOM-free-*typed* — every DOM value is `any` off
-// `globalThis`, so no DOM lib type is ever named and the no-DOM gate passes.
+// Same seam as cam/machines. DOM-typed driver: checked with the real `dom` lib
+// by tsconfig.drivers.json (whose `files` list also exempts it from the no-DOM
+// gate), zero `any` — the `.hostEl()` textarea arrives as `unknown` and is
+// cast once at entry.
 
 import { alertDialog, customDialog } from "../../dialog.js";
 import { current, setScreenName } from "../../identity.js";
@@ -19,7 +21,19 @@ import {
   requestMedia as netRequestMedia,
 } from "../../chirp/net.js";
 
-const g: any = globalThis;
+// Structural slices of the chirp protocol payloads this driver reads
+// (payload typing across chirp is a separate burn-down).
+interface AvatarRef {
+  hash: string;
+  mime?: string;
+  w?: number;
+  h?: number;
+}
+interface ProfileSlice {
+  bio?: string;
+  links?: string[];
+  avatar?: AvatarRef;
+}
 
 // The popover is a document.body floater, so its CSS is adopted globally once
 // (the documented floater exception — same as the classic Chirp popover). Not
@@ -54,18 +68,18 @@ let popoverSheetInstalled = false;
 function ensurePopoverCss(): void {
   if (popoverSheetInstalled) return;
   popoverSheetInstalled = true;
-  const sheet = new g.CSSStyleSheet();
+  const sheet = new CSSStyleSheet();
   sheet.replaceSync(POPOVER_CSS);
-  g.document.adoptedStyleSheets = [...g.document.adoptedStyleSheets, sheet];
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 }
 
 /** Pick a single file via a transient hidden <input type=file>. */
 export function openFilePicker(accept: string, onFile: (file: unknown) => void): void {
-  const input = g.document.createElement("input");
+  const input = document.createElement("input");
   input.type = "file";
   input.accept = accept;
   input.style.display = "none";
-  g.document.body.appendChild(input);
+  document.body.appendChild(input);
   input.addEventListener("change", () => {
     const file = input.files && input.files[0];
     input.remove();
@@ -81,10 +95,10 @@ export interface AutocompleteHost {
 
 /** Attach @mention autocomplete to a raw <textarea> element. Returns a
  *  disposer that removes the listeners and the shared popover. */
-export function attachAutocomplete(el: any, host: AutocompleteHost): () => void {
+export function attachAutocomplete(hostEl: unknown, host: AutocompleteHost): () => void {
+  const el = hostEl as HTMLTextAreaElement;
   ensurePopoverCss();
-  const doc = g.document;
-  let popoverEl: any = null;
+  let popoverEl: HTMLElement | null = null;
   let items: string[] = [];
   let index = -1;
 
@@ -110,7 +124,7 @@ export function attachAutocomplete(el: any, host: AutocompleteHost): () => void 
     el.value = replaced + after;
     const pos = replaced.length;
     el.setSelectionRange(pos, pos);
-    el.dispatchEvent(new g.Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("input", { bubbles: true }));
     destroy();
     el.focus();
   }
@@ -121,18 +135,18 @@ export function attachAutocomplete(el: any, host: AutocompleteHost): () => void 
       return;
     }
     if (!popoverEl) {
-      popoverEl = doc.createElement("div");
+      popoverEl = document.createElement("div");
       popoverEl.className = "chirp-mention-pop";
-      doc.body.appendChild(popoverEl);
+      document.body.appendChild(popoverEl);
     }
     popoverEl.textContent = "";
     items = candidates;
     index = -1;
     for (const name of candidates) {
-      const row = doc.createElement("div");
+      const row = document.createElement("div");
       row.className = "chirp-mention-pop-item";
       row.textContent = "@" + name;
-      row.addEventListener("mousedown", (e: any) => {
+      row.addEventListener("mousedown", (e: MouseEvent) => {
         e.preventDefault(); // keep the textarea focused
         accept(name);
       });
@@ -150,7 +164,7 @@ export function attachAutocomplete(el: any, host: AutocompleteHost): () => void 
     else destroy();
   }
 
-  function onKeydown(e: any): void {
+  function onKeydown(e: KeyboardEvent): void {
     if (!popoverEl) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -170,7 +184,7 @@ export function attachAutocomplete(el: any, host: AutocompleteHost): () => void 
 
   function onBlur(): void {
     // Delay so a mousedown on a popover row lands first.
-    g.setTimeout(() => destroy(), 150);
+    setTimeout(() => destroy(), 150);
   }
 
   el.addEventListener("input", onInput);
@@ -193,17 +207,17 @@ export function attachAutocomplete(el: any, host: AutocompleteHost): () => void 
 // cross-app screen name; `onSaved` lets the view re-skin already-rendered feeds.
 // ---------------------------------------------------------------------------
 export interface EditProfileDeps {
-  profile: any; // the user's latest ProfileEvent, or undefined
-  parentWin: any;
+  profile: unknown; // the user's latest ProfileEvent, or undefined
+  parentWin: unknown;
   onSaved: () => void;
 }
 
 export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
-  const doc = g.document;
+  const doc = document;
   const me = current();
   if (!me) return;
   const myPk = me.signingPubkey;
-  const prof = deps.profile;
+  const prof = deps.profile as ProfileSlice | undefined;
 
   const form = doc.createElement("div");
   form.style.cssText = "display:flex;flex-direction:column;gap:10px;min-width:280px;";
@@ -218,9 +232,10 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     if (!preview.dataset.custom) preview.src = "data:image/svg+xml;utf8," + encodeURIComponent(svg);
   });
   if (prof && prof.avatar && prof.avatar.hash) {
+    const avatarHash = prof.avatar.hash;
     (async () => {
-      let rec = (await hasMedia(prof.avatar.hash)) ? await getMedia(prof.avatar.hash) : null;
-      if (!rec) rec = await netRequestMedia(myPk, prof.avatar.hash);
+      let rec = (await hasMedia(avatarHash)) ? await getMedia(avatarHash) : null;
+      if (!rec) rec = await netRequestMedia(myPk, avatarHash);
       if (rec && rec.blob) {
         preview.dataset.custom = "1";
         preview.src = URL.createObjectURL(rec.blob);
@@ -247,7 +262,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   avatarRow.style.cssText = "display:flex;align-items:center;gap:12px;";
   avatarRow.append(preview, avControls);
 
-  let stagedAvatar: any; // undefined = unchanged, null = reset, object = new ref
+  let stagedAvatar: AvatarRef | null | undefined; // undefined = unchanged, null = reset, object = new ref
   let stagedUrl: string | null = null;
   const showIdenticon = () => {
     delete preview.dataset.custom;
@@ -270,7 +285,13 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     fileInput.value = "";
     if (!file) return;
     try {
-      const media: any = await prepareMedia(file);
+      const media = (await prepareMedia(file)) as {
+        blob: Blob;
+        mime: string;
+        w?: number;
+        h?: number;
+        hash: string;
+      };
       await putMedia(media.hash, { blob: media.blob, mime: media.mime, w: media.w, h: media.h });
       stagedAvatar = { hash: media.hash, mime: media.mime, w: media.w, h: media.h };
       if (stagedUrl) URL.revokeObjectURL(stagedUrl);
@@ -308,7 +329,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   linksInput.placeholder = "https://example.com\n(one link per line)";
   linksInput.style.cssText = fieldStyle + "resize:vertical;";
 
-  const field = (labelText: string, control: any) => {
+  const field = (labelText: string, control: HTMLElement) => {
     const wrap = doc.createElement("label");
     wrap.style.cssText = "display:flex;flex-direction:column;gap:4px;";
     const span = doc.createElement("span");
@@ -340,7 +361,12 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     .split("\n")
     .map((s: string) => s.trim())
     .filter(Boolean);
-  const fields: any = { name: newName || me.screenName || "", bio: bioInput.value, links };
+  const fields: {
+    name: string;
+    bio: string;
+    links: string[];
+    avatar?: AvatarRef;
+  } = { name: newName || me.screenName || "", bio: bioInput.value, links };
   if (stagedAvatar === undefined) {
     if (prof && prof.avatar) fields.avatar = prof.avatar;
   } else if (stagedAvatar) {

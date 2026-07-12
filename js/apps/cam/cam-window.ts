@@ -4,16 +4,18 @@
 // DOM — the output <canvas>, the hidden source <video>, the no-signal overlay,
 // getUserMedia, the render loop, the segmenter, snapshotting — lives here,
 // operating on that host. Same seam as machines/screen-host + filer-window: a
-// typed .ts driver reached from index.ts, kept off the no-DOM gate by never
-// spelling a DOM lib type by name (every DOM value is `any` off globalThis or an
-// already-`any` host). The pure filter render math (filters.js) and the
+// typed .ts driver reached from index.ts. DOM-typed: checked with the real
+// `dom` lib by tsconfig.drivers.json (whose `files` list also exempts it from
+// the no-DOM gate), zero `any` — the `.hostEl()` element arrives as `unknown`
+// and is cast once at entry. The pure filter render math (filters.js) and the
 // segmenter worker (segmenter.js) stay untouched.
 
 import { write as vfsWrite, stat as vfsStat } from "../../vfs/index.js";
 import { FILTERS, applyNoBg } from "./filters.js";
 import * as seg from "./segmenter.js";
 
-const g: any = globalThis;
+// One entry of filters.js's FILTERS table (checkJs:false — typed at the seam).
+type CamFilter = (typeof FILTERS)[number];
 
 const SNAP_DIR = "/Home/Desktop";
 const FRAME_INTERVAL_MS = 1000 / 18;
@@ -38,20 +40,20 @@ export interface CamDriver {
 
 // Build the canvas / video / overlay inside `host` and return the webcam driver.
 // `host` is the opaque `.cam-view` element handed over by the view.
-export function createCamDriver(host: any, cb: CamCallbacks): CamDriver {
-  const doc = g.document;
+export function createCamDriver(hostEl: unknown, cb: CamCallbacks): CamDriver {
+  const host = hostEl as HTMLElement;
   host.style.position = "relative";
   host.style.overflow = "hidden";
   host.style.background = "#000";
 
-  const canvas = doc.createElement("canvas");
+  const canvas = document.createElement("canvas");
   // object-fit: contain output canvas, full-bleed. image-rendering flips per
   // filter (chunky filters want pixelated, PHOTO/CRT want smooth).
   canvas.style.cssText =
     "position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;image-rendering:auto;";
   const ctx = canvas.getContext("2d");
 
-  const video = doc.createElement("video");
+  const video = document.createElement("video");
   video.autoplay = true;
   video.muted = true;
   video.playsInline = true;
@@ -61,37 +63,37 @@ export function createCamDriver(host: any, cb: CamCallbacks): CamDriver {
   video.style.cssText =
     "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;opacity:0;pointer-events:none;";
 
-  const overlay = doc.createElement("div");
+  const overlay = document.createElement("div");
   overlay.style.cssText =
     "position:absolute;inset:0;display:none;align-items:center;justify-content:center;" +
     "background:repeating-linear-gradient(0deg,#111 0 2px,#1a1a1a 2px 4px),#000;" +
     "color:#888;font:700 14px monospace;letter-spacing:0.15em;pointer-events:none;";
-  const overlayMsg = doc.createElement("div");
+  const overlayMsg = document.createElement("div");
   overlayMsg.textContent = "NO SIGNAL";
   overlay.appendChild(overlayMsg);
 
   host.append(canvas, video, overlay);
 
-  const samplerCanvas = doc.createElement("canvas");
+  const samplerCanvas = document.createElement("canvas");
   const sampler = {
     canvas: samplerCanvas,
     ctx: samplerCanvas.getContext("2d", { willReadFrequently: true }),
   };
 
   const state = {
-    stream: null as any,
+    stream: null as MediaStream | null,
     detail: 96,
     fps: 0,
     lastFrameAt: 0,
-    timerId: null as any,
+    timerId: null as ReturnType<typeof setInterval> | null,
     filterIdx: Math.max(
       0,
-      FILTERS.findIndex((f: any) => f.id === DEFAULT_FILTER_ID),
+      FILTERS.findIndex((f) => f.id === DEFAULT_FILTER_ID),
     ),
     noBg: false,
   };
 
-  function currentFilter(): any {
+  function currentFilter(): CamFilter {
     return FILTERS[state.filterIdx];
   }
   function setStatus(msg: string): void {
@@ -114,12 +116,12 @@ export function createCamDriver(host: any, cb: CamCallbacks): CamDriver {
   // ── Stream lifecycle ──────────────────────────────────────────────────
   async function startStream(): Promise<void> {
     if (state.stream) return;
-    if (!g.navigator?.mediaDevices?.getUserMedia) {
+    if (!navigator.mediaDevices?.getUserMedia) {
       setNoSignal("NO CAMERA API");
       return;
     }
     try {
-      state.stream = await g.navigator.mediaDevices.getUserMedia({
+      state.stream = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 320 }, height: { ideal: 240 } },
         audio: false,
       });
@@ -135,12 +137,13 @@ export function createCamDriver(host: any, cb: CamCallbacks): CamDriver {
       }
       clearNoSignal();
       syncSegmenter();
-    } catch (err: any) {
+    } catch (err) {
       console.warn("[cam] getUserMedia failed:", err);
+      const name = (err as { name?: string } | null)?.name;
       const reason =
-        err?.name === "NotAllowedError"
+        name === "NotAllowedError"
           ? "PERMISSION DENIED"
-          : err?.name === "NotFoundError"
+          : name === "NotFoundError"
             ? "NO CAMERA FOUND"
             : "NO SIGNAL";
       setNoSignal(reason);
@@ -194,7 +197,7 @@ export function createCamDriver(host: any, cb: CamCallbacks): CamDriver {
   }
 
   function updateFps(): void {
-    const now = g.performance.now();
+    const now = performance.now();
     if (state.lastFrameAt) {
       const dt = now - state.lastFrameAt;
       if (dt > 0) {
@@ -281,7 +284,7 @@ function pathBase(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 function timestampName(): string {
-  const d = new g.Date();
+  const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }

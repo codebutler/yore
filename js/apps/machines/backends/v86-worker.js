@@ -250,6 +250,27 @@ self.onmessage = async (e) => {
         emulator.add_listener("net0-send", (frame) => {
           self.postMessage({ type: "net-send", frame: new Uint8Array(frame) });
         });
+        // Expose UART 1 (COM2, guest /dev/ttyS1) to the host as a byte channel
+        // — the qemu-guest-agent transport (#436). v86 raises one bus event
+        // per OUTPUT byte; batch a burst into a single "serial-out" message
+        // via a macrotask flush so a JSON response line doesn't cost hundreds
+        // of postMessages. COM1 stays untouched for a guest serial console.
+        {
+          const uart = 1;
+          let buf = [];
+          let flushTimer = 0;
+          emulator.add_listener(`serial${uart}-output-byte`, (byte) => {
+            buf.push(byte);
+            if (!flushTimer) {
+              flushTimer = setTimeout(() => {
+                flushTimer = 0;
+                const data = Uint8Array.from(buf);
+                buf = [];
+                self.postMessage({ type: "serial-out", uart, data }, [data.buffer]);
+              }, 0);
+            }
+          });
+        }
         startShipping();
         self.postMessage({ type: "ready" });
       } catch (err) {
@@ -273,6 +294,10 @@ self.onmessage = async (e) => {
     case "net-recv":
       // Host-bridged frame from vnet → feed the guest NIC.
       emulator?.bus?.send("net0-receive", m.frame);
+      break;
+    case "serial-in":
+      // Host→guest serial bytes (the qemu-guest-agent channel, #436).
+      emulator?.serial_send_bytes(m.uart, m.data);
       break;
     case "pause":
       emulator?.stop();

@@ -4,8 +4,9 @@
 // green screen glow, the 48×32 canvas, the three round A/B/C buttons, and the
 // brand text — plus the button/key handling and the render loop. Same seam as
 // pinball-window.ts / butler-window.ts: a typed `.ts` driver reached from
-// index.ts, kept off the no-DOM gate by never spelling a DOM lib type (every
-// DOM value is `any` off globalThis or the already-`any` host).
+// index.ts. DOM-typed: checked with the real `dom` lib by tsconfig.drivers.json
+// (whose `files` list also exempts it from the no-DOM gate), zero `any` — the
+// `.hostEl()` element arrives as `unknown` and is cast once at entry.
 //
 // The sim, LCD render, menu logic, and sprites live unchanged in ./sim.js,
 // ./render.js, ./menu.js, ./sprites.js, ./state.js — index.ts owns the sim +
@@ -14,8 +15,6 @@
 import { drawLCD, startRenderLoop, stopRenderLoop } from "./render.js";
 import { handleButton } from "./menu.js";
 import { getState } from "./state.js";
-
-const g: any = globalThis;
 
 // The classic style.css device rules, verbatim (bare selectors — the shadow
 // root is the scope, so the leading-indent `.tama-*` selectors apply directly).
@@ -124,11 +123,11 @@ const DEVICE_CSS = `
 }
 `;
 
-const styledRoots = new WeakSet<any>();
-function ensureStyles(rootNode: any): void {
+const styledRoots = new WeakSet<Node>();
+function ensureStyles(rootNode: ShadowRoot | Document | null): void {
   if (!rootNode || styledRoots.has(rootNode)) return;
   styledRoots.add(rootNode);
-  const sheet = new g.CSSStyleSheet();
+  const sheet = new CSSStyleSheet();
   sheet.replaceSync(DEVICE_CSS);
   rootNode.adoptedStyleSheets = [...(rootNode.adoptedStyleSheets || []), sheet];
 }
@@ -155,19 +154,18 @@ export interface EggDriver {
 }
 
 export function createEggDriver(host: unknown, sink: EggSink): EggDriver {
-  const body: any = host;
-  ensureStyles(body.getRootNode?.());
+  const body = host as HTMLElement;
+  ensureStyles(body.getRootNode() as ShadowRoot | Document | null);
   body.className = "tama-body";
 
-  const doc = g.document;
-  const device = doc.createElement("div");
+  const device = document.createElement("div");
   device.className = "tama-device";
 
-  const bezel = doc.createElement("div");
+  const bezel = document.createElement("div");
   bezel.className = "tama-screen-bezel";
-  const glow = doc.createElement("div");
+  const glow = document.createElement("div");
   glow.className = "tama-screen-glow";
-  const canvas: any = doc.createElement("canvas");
+  const canvas = document.createElement("canvas");
   canvas.className = "tama-lcd";
   canvas.id = "tama-lcd";
   canvas.width = 48;
@@ -175,10 +173,10 @@ export function createEggDriver(host: unknown, sink: EggSink): EggDriver {
   bezel.appendChild(glow);
   bezel.appendChild(canvas);
 
-  const buttons = doc.createElement("div");
+  const buttons = document.createElement("div");
   buttons.className = "tama-buttons";
   for (const label of ["A", "B", "C"]) {
-    const btn = doc.createElement("button");
+    const btn = document.createElement("button");
     btn.className = "tama-btn";
     btn.id = `tama-btn-${label.toLowerCase()}`;
     btn.setAttribute("data-btn", label);
@@ -188,7 +186,7 @@ export function createEggDriver(host: unknown, sink: EggSink): EggDriver {
     buttons.appendChild(btn);
   }
 
-  const brand = doc.createElement("div");
+  const brand = document.createElement("div");
   brand.className = "tama-brand";
   brand.textContent = "tama-cb";
 

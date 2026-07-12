@@ -2244,6 +2244,18 @@
       ]
     },
     {
+      "id": "js/guest-agent",
+      "label": "js/guest-agent",
+      "modules": [
+        {
+          "path": "js/guest-agent/qga.js",
+          "title": "qga",
+          "blurb": "a host-side qemu-guest-agent (QGA) client (js/guest-agent).",
+          "exports": ["QgaError", "QgaTimeoutError", "createQgaClient"]
+        }
+      ]
+    },
+    {
       "id": "js/guest-ctl",
       "label": "js/guest-ctl",
       "modules": [

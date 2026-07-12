@@ -480,8 +480,9 @@ differs. Don't re-derive this — copy the spine and swap the body.
   display font WILL flake the diff), freeze animations with an adopted no-op
   sheet inside the shadow root, blur inputs (caret). Check hover/press states
   via computed styles with a real `mouse.move`, not just the rest state.
-- Screenshots per CLAUDE.md workflow (committed under `.screenshots/<branch>/`
-  with sidecars).
+- Screenshots per CLAUDE.md workflow — uploaded to the public `pc-screenshots`
+  R2 bucket via `scripts/screenshot-upload.sh`, pasted into the PR body; never
+  committed.
 - **Screenshot-harness traps (a "0 differing pixels" can be vacuously true —
   each of these shipped a broken tips port past a byte-diff):**
   - **Never remove `.fade-in` from the cb-window.** cb-window rests at

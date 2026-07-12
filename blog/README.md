@@ -65,6 +65,10 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [Mounting the guest: pc learns to read its own Linux VM's filesystem](./2026-07-12-mounting-the-guest.md) —
+  the reverse of the guest's /mnt/pc mount: pc as a 9P2000.L client over a
+  vsock reverse connection, symlink-splice walks through the Nix tree, and a
+  tray launcher that reads the guest's .desktop entries live.
 - [Which window did that verb hit?](./2026-07-12-which-window-did-that-verb-hit.md) —
   giving cross-app scripting one window-targeting contract (raise after verbs,
   minimized windows as targets, an explicit `window` selector), killing calc's

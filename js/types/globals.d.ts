@@ -105,6 +105,19 @@ declare module "bun:test" {
   export const expect: any;
 }
 
+// AudioWorkletGlobalScope — js/linux/pcm-worklet.js runs inside the audio
+// worklet (loaded via audioWorklet.addModule), not the page; lib.dom doesn't
+// declare the worklet-scope globals.
+declare class AudioWorkletProcessor {
+  readonly port: MessagePort;
+}
+declare function registerProcessor(
+  name: string,
+  processorCtor: new () => AudioWorkletProcessor,
+): void;
+// The worklet scope's context sample rate (a global there, not window-scoped).
+declare var sampleRate: number;
+
 // Vendored linux-wasm runtime — excluded from the jsconfig include glob
 // (vendor/**) so tsc can't infer types from source. Wildcard module
 // declaration covers any relative-path import of this file from anywhere
@@ -129,6 +142,9 @@ declare module "*vendor/linux-wasm/runtime/index.js" {
         replyTo: (reply: Uint8Array) => void,
       ) => void;
     };
+    vsock?: { onReady: (device: any) => void }; // nix-wasm#10 option 3: /Ctl bridge
+    snd?: { onReady: (device: any) => void }; // nix-wasm#145: virtio-snd PCM sink
+    [key: string]: any;
   }): Promise<any>;
   export function makeConsoleSession(con: any, opts?: any): any;
 }

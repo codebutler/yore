@@ -24,9 +24,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Which system-e2e jobs does this change actually need? Both jobs boot a heavy
+  # browser/emulator (atlas ~15 min, guest-services ~25 min) and used to run on
+  # EVERY PR + claude/** push regardless of what changed — a CSS/single-app tweak
+  # paid the full ~40 min. This filter job scopes each downstream job to the paths
+  # that can affect it, so most PRs skip both. It always runs (cheap: checkout +
+  # a JS action), so the e2e status check still reports on every PR even when the
+  # heavy jobs are skipped — no "expected — waiting" limbo on a required check.
+  changes:
+    runs-on: namespace-profile-default
+    outputs:
+      atlas: ${{ steps.filter.outputs.atlas }}
+      guest: ${{ steps.filter.outputs.guest }}
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: dorny/paths-filter@v3.0.2
+        id: filter
+        with:
+          filters: |
+            shared: &shared
+              - 'dev-server.py'
+              - 'package.json'
+              - 'bun.lock'
+              - 'bun.lockb'
+              - '.github/workflows/e2e.yml'
+            atlas:
+              - *shared
+              - 'scripts/e2e/disc-install.mjs'
+              - 'scripts/e2e/atlas-editions-shot.mjs'
+              - 'js/apps/atlas/**'
+              - 'js/packages/**'
+              - 'js/vfs/**'
+              - 'test-fixtures/**'
+            guest:
+              - *shared
+              - 'scripts/e2e/machines-guest-services.mjs'
+              - 'js/apps/machines/**'
+              - 'js/wasm-worker/**'
+              - 'js/wasm-canvas.js'
+              - 'js/network/**'
+
   # Disc install flow + Atlas streaming-edition rendering (issue #400), against
   # the committed fixtures (test-fixtures/sample-disc.iso, atlas-1992-ct.iso).
   atlas:
+    needs: changes
+    if: ${{ needs.changes.outputs.atlas == 'true' }}
     runs-on: namespace-profile-default
     timeout-minutes: 15
     steps:
@@ -67,6 +109,8 @@ jobs:
   # (the tap-pool lwIP regression is unit-guarded; this catches integration
   # breakage).
   guest-services:
+    needs: changes
+    if: ${{ needs.changes.outputs.guest == 'true' }}
     runs-on: namespace-profile-default
     timeout-minutes: 25
     steps:

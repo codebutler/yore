@@ -57,7 +57,7 @@ if (checkErrors() || (await checkBsod())) {
 
 // Verify the Profile tab is active
 const activeTab = await win
-  .locator('cb-tab[value="profile"][active]')
+  .locator('[role="tab"][data-value="profile"][aria-selected="true"]')
   .count();
 if (activeTab === 0) {
   console.error("FAIL — Profile tab is not active after chirp:user?pk= dispatch");

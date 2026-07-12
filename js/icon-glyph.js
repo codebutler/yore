@@ -46,12 +46,21 @@ import { stat as vfsStat, resolveAlias } from "./vfs/index.js";
 //   1. entry.iconImg → { img } (shortcut-style raster logos)
 //   2. entry.icon    → class string or composed spec set by the entry
 //   3. registry's    → type → fileIcon mapping
-// Returns null when nothing applies — callers can chain their own
-// last-resort fallback.
+//   4. generic default by type — a folder reads as the plain pixelarticons
+//      folder glyph, every other (or unknown) type as the plain file glyph.
+// A real entry ALWAYS resolves to a glyph; only a missing entry yields null.
 export function glyphForEntry(entry) {
   if (!entry) return null;
   if (entry.iconImg) return { img: entry.iconImg };
-  return entry.icon || iconForType(entry.type) || null;
+  return entry.icon || iconForType(entry.type) || defaultGlyphForType(entry.type);
+}
+
+// The generic glyph when nothing more specific is known. Folders read as a
+// folder; everything else as a plain file. This is the single source of the
+// "unknown thing" icon — there is no anonymous placeholder box anymore.
+const GENERIC_GLYPH = "px-file";
+function defaultGlyphForType(type) {
+  return type === "folder" ? "px-folder" : GENERIC_GLYPH;
 }
 
 // Launcher glyph for a registry app id. Returns null for unknown ids
@@ -61,17 +70,17 @@ export function glyphForApp(appId) {
   return APPS[appId]?.icon || null;
 }
 
-// Async glyph for a VFS path. Stats the path, follows alias chains,
-// then returns the resolved entry's glyph. Falls back to the alias
-// entry's own icon if the chain is broken. Returns null when the path
-// doesn't resolve at all.
+// Async glyph for a VFS path. Stats the path, follows alias chains, then
+// resolves through glyphForEntry — the ONE resolution core, so a path and an
+// in-hand entry always produce the same glyph. A broken alias chain resolves
+// the alias entry itself (its own icon, else the generic default). Returns
+// null only when the path doesn't resolve to an entry at all.
 export async function glyphForPath(path) {
   const entry = await vfsStat(path).catch(() => null);
   if (!entry) return null;
   if (entry.type === "alias") {
     const target = await resolveAlias(path).catch(() => null);
-    if (target) return glyphForEntry(target);
-    return entry.icon || null;
+    return glyphForEntry(target || entry);
   }
   return glyphForEntry(entry);
 }
@@ -83,24 +92,21 @@ export async function glyphForPath(path) {
 // Quick Look / Start menu — see the `.cb-glyph` rules in base.css.
 //
 // Opts:
-//   className     surface-specific size class (cb-filer-glyph, …)
-//   isAlias       true → corner ↗ badge (.cb-alias-glyph)
-//   isShared      true → corner share badge (.cb-shared-glyph)
-//   fallbackClass class for the placeholder div when paintGlyph
-//                 finds nothing to paint. Omit to leave the wrap empty.
+//   className   surface-specific size class (cb-filer-glyph, …)
+//   isAlias     true → corner ↗ badge (.cb-alias-glyph)
+//   isShared    true → corner share badge (.cb-shared-glyph)
+//
+// A falsy glyph resolves to the generic file glyph, so every surface always
+// renders a real icon — there is no anonymous placeholder box.
 //
 // Returns the wrap element.
 export function createGlyph(glyph, opts = {}) {
-  const { className, isAlias, isShared, fallbackClass } = opts;
+  const { className, isAlias, isShared } = opts;
   const el = document.createElement("div");
   el.className = className ? `cb-glyph ${className}` : "cb-glyph";
   if (isAlias) el.classList.add("cb-alias-glyph");
   else if (isShared) el.classList.add("cb-shared-glyph");
-  if (!paintGlyph(el, glyph) && fallbackClass) {
-    const mini = document.createElement("div");
-    mini.className = fallbackClass;
-    el.appendChild(mini);
-  }
+  paintGlyph(el, glyph || GENERIC_GLYPH);
   return el;
 }
 

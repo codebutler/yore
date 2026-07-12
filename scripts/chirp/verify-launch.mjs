@@ -47,12 +47,15 @@ if (bsodCount !== 0) {
   process.exit(1);
 }
 
-// Assert the three tabs actually rendered inside the window's shadow root.
+// Assert the core tabs actually rendered inside the window's shadow root.
+// (Toolkit tabs are role="tab" divs carrying data-value; the strip has grown
+// past the original three, so check presence of the core set, not an exact
+// count/order.)
 const tabValues = await win
-  .locator("cb-tab")
-  .evaluateAll((els) => els.map((el) => el.getAttribute("value")));
+  .locator('[role="tab"]')
+  .evaluateAll((els) => els.map((el) => el.getAttribute("data-value")));
 const expected = ["firehose", "following", "profile"];
-const ok = tabValues.length === 3 && expected.every((v, i) => tabValues[i] === v);
+const ok = expected.every((v) => tabValues.includes(v));
 if (!ok) {
   console.error(`launch verify: FAIL — tabs=${JSON.stringify(tabValues)}`);
   await browser.close();

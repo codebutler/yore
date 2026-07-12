@@ -175,19 +175,20 @@ if (!threadHidden) {
 }
 console.log("Back button returns to Firehose ✓");
 
-// Confirm cb-tabs has reverted to firehose
+// Confirm the active tab has reverted to firehose. Toolkit tabs are
+// role="tab" divs; the active one carries aria-selected="true" + data-value.
 const tabValue = await win.evaluate((w) => {
   const root = w.$root || w.shadowRoot;
   if (!root) return null;
-  const tabs = root.querySelector("cb-tabs.chirp-tabs");
-  return tabs ? tabs.value : null;
+  const active = root.querySelector('[role="tab"][aria-selected="true"]');
+  return active ? active.getAttribute("data-value") : null;
 });
 if (tabValue !== "firehose") {
-  console.error("FAIL — cb-tabs value not 'firehose' after Back, got: " + tabValue);
+  console.error("FAIL — active tab not 'firehose' after Back, got: " + tabValue);
   await browser.close();
   process.exit(1);
 }
-console.log("cb-tabs restored to firehose ✓");
+console.log("active tab restored to firehose ✓");
 
 if (checkErrors() || (await checkBsod())) {
   await browser.close();

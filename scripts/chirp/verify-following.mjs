@@ -62,7 +62,7 @@ if (checkErrors() || (await checkBsod())) {
   process.exit(1);
 }
 
-await win.locator('cb-tab[value="following"]').click();
+await win.locator('[role="tab"][data-value="following"]').click();
 await win
   .locator('.chirp-feed[data-feed="following"] .chirp-post-text')
   .first()

@@ -39,6 +39,7 @@ import { closeWindow, minimizeWindow, snapWindow, toggleMaximize } from "../wind
 import { openMenu } from "../menu.js";
 import { storage } from "../app-state.js";
 import { isMobile } from "../mobile.js";
+import { WINDOW_SEL } from "../window-manager/window-el.js";
 
 const SETTLE_MS = 200;
 
@@ -93,7 +94,7 @@ const DOCKS_KEY = (group) => `cb-docks:${group}`;
 function saveClusterDocks(groupName) {
   if (!groupName) return;
   const members = /** @type {NodeListOf<HTMLElement>} */ (
-    document.querySelectorAll(`cb-window[group="${groupName}"]`)
+    document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]`)
   );
   const snapshot = {};
   for (const m of members) {
@@ -114,7 +115,7 @@ function restoreClusterDocks(groupName) {
   const snapshot = storage.getJson(DOCKS_KEY(groupName), null);
   if (!snapshot) return;
   const members = /** @type {HTMLElement[]} */ ([
-    ...document.querySelectorAll(`cb-window[group="${groupName}"]`),
+    ...document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]`),
   ]);
   const byTitle = new Map(members.map((m) => [m.getAttribute("name"), m]));
   for (const [title, entry] of Object.entries(snapshot)) {
@@ -136,7 +137,7 @@ const OPEN_KEY = (group) => `cb-open:${group}`;
 function saveClusterOpenState(groupName) {
   if (!groupName) return;
   const members = /** @type {NodeListOf<HTMLElement>} */ (
-    document.querySelectorAll(`cb-window[group="${groupName}"]`)
+    document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]`)
   );
   const snapshot = {};
   for (const m of members) {
@@ -151,7 +152,7 @@ function restoreClusterOpenState(groupName) {
   const snapshot = storage.getJson(OPEN_KEY(groupName), null);
   if (!snapshot) return;
   const members = /** @type {HTMLElement[]} */ ([
-    ...document.querySelectorAll(`cb-window[group="${groupName}"]`),
+    ...document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]`),
   ]);
   const byTitle = new Map(members.map((m) => [m.getAttribute("name"), m]));
   for (const [title, closed] of Object.entries(snapshot)) {
@@ -208,7 +209,7 @@ function isDescendantOf(candidate, ancestor) {
     if (cur.dataset.dockTo === ancestorTitle) return true;
     seen.add(cur);
     cur = /** @type {HTMLElement | null} */ (
-      document.querySelector(`cb-window[group="${group}"][name="${cur.dataset.dockTo}"]`)
+      document.querySelector(`${WINDOW_SEL}[group="${group}"][name="${cur.dataset.dockTo}"]`)
     );
   }
   return false;
@@ -227,7 +228,7 @@ function collectDockSubtree(node) {
   const group = node.getAttribute("group");
   if (!group) return [node];
   const all = /** @type {HTMLElement[]} */ ([
-    ...document.querySelectorAll(`cb-window[group="${group}"]`),
+    ...document.querySelectorAll(`${WINDOW_SEL}[group="${group}"]`),
   ]);
   const out = [node];
   for (let i = 0; i < out.length; i++) {
@@ -249,7 +250,7 @@ function collectDockSubtree(node) {
 // and we shouldn't auto-tether them on the next layout pass.
 function ensureDefaultDocks(groupName) {
   const all = /** @type {HTMLElement[]} */ ([
-    ...document.querySelectorAll(`cb-window[group="${groupName}"]`),
+    ...document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]`),
   ]);
   const lead = all.find((m) => m.hasAttribute("group-lead"));
   if (!lead) return;
@@ -430,7 +431,7 @@ function reflowCluster(groupName) {
   if (!groupName) return;
   ensureDefaultDocks(groupName);
   const members = /** @type {HTMLElement[]} */ ([
-    ...document.querySelectorAll(`cb-window[group="${groupName}"]:not([data-detached])`),
+    ...document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]:not([data-detached])`),
   ]);
   if (!members.length) return;
   const lead = members.find((m) => m.hasAttribute("group-lead"));
@@ -469,7 +470,7 @@ function findDockTarget(dragged) {
   const groupName = dragged.getAttribute("group");
   if (!groupName) return null;
   const candidates = /** @type {HTMLElement[]} */ ([
-    ...document.querySelectorAll(`cb-window[group="${groupName}"]`),
+    ...document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]`),
   ]).filter((c) => c !== dragged && !c.dataset.detached);
   const threshold = CELL * 2;
   const minOverlap = CELL * 3;
@@ -1118,7 +1119,7 @@ class CbWindow extends HTMLElement {
     // this window are affected.
     const groupMembers = group
       ? /** @type {HTMLElement[]} */ ([
-          ...document.querySelectorAll(`cb-window[group="${group}"]:not([data-detached])`),
+          ...document.querySelectorAll(`${WINDOW_SEL}[group="${group}"]:not([data-detached])`),
         ])
       : [];
     const colPanels = groupMembers.filter(

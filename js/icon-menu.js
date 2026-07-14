@@ -307,24 +307,9 @@ export async function openIconMenu(x, y, entry, { onOpen, root } = {}) {
  */
 export function openFolderMenu(x, y, folderPath, { onRefresh } = {}) {
   const writable = isWritablePath(folderPath) && !isUserReadOnly(folderPath);
-  // Computer root only: mount a folder from the real host machine as a
-  // removable volume (File System Access API — Chromium-only, so the
-  // item hides where the picker doesn't exist).
-  const mountHostItem =
-    folderPath === "/" && typeof window !== "undefined" && "showDirectoryPicker" in window
-      ? {
-          label: "Mount Host Folder…",
-          icon: "px-monitor",
-          action: async () => {
-            const { mountHostFolder } = await import("./vfs/host-mount.js");
-            try {
-              await mountHostFolder();
-            } catch (err) {
-              console.error("[icon-menu] host mount failed:", err);
-            }
-          },
-        }
-      : null;
+  // Host folders are now mounted from the persistent "Host" node in the
+  // places tree (js/places-tree.ts), not a menu item here — so there is no
+  // "Mount Host Folder…" entry in the empty-area menu anymore.
   const items = [
     {
       label: "New",
@@ -333,7 +318,6 @@ export function openFolderMenu(x, y, folderPath, { onRefresh } = {}) {
       // installed app's `creates:` without a menu rebuild here.
       items: () => newItemsFor(folderPath),
     },
-    ...(mountHostItem ? [{ separator: true }, mountHostItem] : []),
     { separator: true },
     { label: "Refresh", action: () => onRefresh?.() },
   ];

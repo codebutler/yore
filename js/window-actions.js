@@ -38,6 +38,7 @@ import { isMobile } from "./mobile.js";
 import { emit as busEmit } from "./bus.js";
 import { isSupported as canHtmlCanvas } from "./html-canvas.js";
 import { animDuration } from "./anim-speed.js";
+import { WINDOW_SEL, closestWindow, isWindowEl } from "./window-manager/window-el.js";
 
 const FADE_MS = 150;
 const SHRINK_MS = 300;
@@ -52,7 +53,7 @@ export const TOPIC_WINDOW_CLOSED = "cb.window.closed";
 
 function clusterMembers(win) {
   const group = win.getAttribute("group");
-  return group ? [...document.querySelectorAll(`cb-window[group="${group}"]`)] : [win];
+  return group ? [...document.querySelectorAll(`${WINDOW_SEL}[group="${group}"]`)] : [win];
 }
 
 function targetIdFor(win) {
@@ -271,11 +272,7 @@ export function showWindowGroup(lead, { bringToFront: doBringToFront = true } = 
 // window-manager. Use for events that should surface non-intrusively
 // (e.g. Pager: incoming IM while the window isn't focused).
 export function requestAttention(winOrChild) {
-  const win = !winOrChild
-    ? null
-    : winOrChild.tagName === "CB-WINDOW"
-      ? winOrChild
-      : winOrChild.closest("cb-window");
+  const win = !winOrChild ? null : isWindowEl(winOrChild) ? winOrChild : closestWindow(winOrChild);
   if (!win) return;
   // If the window is already active and visible, the user is looking at
   // it — no point pulsing the taskbar button.
@@ -288,11 +285,7 @@ export function requestAttention(winOrChild) {
 // proceeding when any cluster member carries data-dirty. The close
 // button picks up a red tint via CSS.
 export function setWindowDirty(winOrChild, isDirty = true) {
-  const win = !winOrChild
-    ? null
-    : winOrChild.tagName === "CB-WINDOW"
-      ? winOrChild
-      : winOrChild.closest("cb-window");
+  const win = !winOrChild ? null : isWindowEl(winOrChild) ? winOrChild : closestWindow(winOrChild);
   if (!win) return;
   if (isDirty) win.setAttribute("data-dirty", "1");
   else win.removeAttribute("data-dirty");
@@ -427,7 +420,7 @@ function notifyWindowClosed(win) {
 // user cancelled a prompt (or the window was mid-animation). The X
 // button ignores the result; quitApp() awaits it to abort on cancel.
 export function closeWindow(winOrChild) {
-  const win = winOrChild.tagName === "CB-WINDOW" ? winOrChild : winOrChild.closest("cb-window");
+  const win = isWindowEl(winOrChild) ? winOrChild : closestWindow(winOrChild);
   if (!win || win.dataset.animating) return Promise.resolve(false);
   // Closing a non-lead group member dismisses just THAT panel (e.g.
   // hiding Amp's Timeline without tearing down the whole cluster).
@@ -521,7 +514,7 @@ export function showSingleWindow(win) {
 // task button. Task button stays visible (in `.min` state) so the user
 // can click to restore.
 export function minimizeWindow(winOrChild) {
-  const win = winOrChild.tagName === "CB-WINDOW" ? winOrChild : winOrChild.closest("cb-window");
+  const win = isWindowEl(winOrChild) ? winOrChild : closestWindow(winOrChild);
   if (!win || win.dataset.animating) return;
 
   const button = taskButtonFor(win);
@@ -536,7 +529,7 @@ export function minimizeWindow(winOrChild) {
       busEmit(TOPIC_BEFORE_MINIMIZE, win);
       const groupName = win.hasAttribute("group-lead") ? win.getAttribute("group") : null;
       const members = groupName
-        ? [...document.querySelectorAll(`cb-window[group="${groupName}"]`)]
+        ? [...document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]`)]
         : [win];
       for (const m of members) {
         if (m.dataset.userClosed) continue;
@@ -562,7 +555,7 @@ export function minimizeWindow(winOrChild) {
   button.setAttribute("morphing", "");
 
   const group = win.hasAttribute("group-lead") ? win.getAttribute("group") : null;
-  const cluster = group ? [...document.querySelectorAll(`cb-window[group="${group}"]`)] : [win];
+  const cluster = group ? [...document.querySelectorAll(`${WINDOW_SEL}[group="${group}"]`)] : [win];
 
   // Skip subordinate panels the user already individually closed —
   // they're already display:none, so animating them is wasted work.
@@ -606,7 +599,7 @@ function flipMinimize(animMembers, targetRect, onDone) {
 export function restoreWindow(winOrId) {
   let win;
   if (typeof winOrId === "string") {
-    win = document.querySelector(`cb-window[data-min-id="${winOrId}"]`);
+    win = document.querySelector(`${WINDOW_SEL}[data-min-id="${winOrId}"]`);
   } else {
     win = winOrId;
   }
@@ -615,7 +608,7 @@ export function restoreWindow(winOrId) {
   const button = taskButtonFor(win);
 
   const group = win.hasAttribute("group-lead") ? win.getAttribute("group") : null;
-  const cluster = group ? [...document.querySelectorAll(`cb-window[group="${group}"]`)] : [win];
+  const cluster = group ? [...document.querySelectorAll(`${WINDOW_SEL}[group="${group}"]`)] : [win];
 
   for (const m of cluster) {
     if (m.dataset.userClosed) continue; // stay hidden across restore
@@ -723,7 +716,7 @@ async function morphResize(win, applyGeometry) {
 }
 
 export function toggleMaximize(winOrChild) {
-  const win = winOrChild.tagName === "CB-WINDOW" ? winOrChild : winOrChild.closest("cb-window");
+  const win = isWindowEl(winOrChild) ? winOrChild : closestWindow(winOrChild);
   if (!win || win.dataset.animating) return;
   if (win.hasAttribute("no-maximize")) return;
   if (win.classList.contains("maximized")) unmaximizeWindow(win);
@@ -788,7 +781,7 @@ export function unmaximizeWindow(win) {
 // re-tile it when the working area changes (viewport resize / struts).
 
 export function snapWindow(win, region) {
-  const w = win.tagName === "CB-WINDOW" ? win : win.closest("cb-window");
+  const w = isWindowEl(win) ? win : closestWindow(win);
   if (!w || w.dataset.animating) return;
   if (w.hasAttribute("no-maximize")) return;
   const wa = workingArea();

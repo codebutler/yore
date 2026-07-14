@@ -38,12 +38,18 @@ test.skipIf(!hasXorriso)("disc carries the installer + tools and parses back", a
   expect(new TextDecoder().decode(bytes)).toContain("CLIPGET");
 });
 
-test.skipIf(!hasXorriso)("registry guest-tools row is pinned to the built disc", async () => {
-  // The Machines app downloads + sha256-verifies these exact bytes, so editing
-  // the disc content (scripts/guest-tools/) MUST come with a version + sha256 +
-  // bytes bump in js/packages/registry.js (and an R2 republish). This locks it.
-  const image = buildGuestToolsIso();
+test("registry guest-tools row is a channel package", () => {
+  // guest-tools is a CHANNEL package: the digest is resolved live from
+  // packages/guest-tools/latest.json, NOT pinned here — the xorriso build is not
+  // byte-reproducible across environments (three CI/dev runs gave three sha256s
+  // at the same length), so a hardcoded sha can never match what CI publishes.
+  // The publish workflow (guest-tools-disc.yml) uploads whatever it built and
+  // writes latest.json with THAT build's sha. So this test asserts the row is
+  // wired as a channel with the metadata channel.js needs — it does NOT assert a
+  // pinned digest (that would be the exact bug this design removes). No xorriso
+  // needed, so it always runs.
   const row = getPackage("guest-tools");
-  expect(row.bytes).toBe(image.length);
-  expect(row.sha256).toBe(await sha256Hex(image));
+  expect(row.channel).toBe(true);
+  expect(row.isoName).toBe("guest-tools.iso");
+  expect(row.volumeName).toBe("PC Guest Tools");
 });

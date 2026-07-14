@@ -1,19 +1,21 @@
 # Manually-triggered publish of the "PC Guest Tools" disc (#435).
 #
-# The Guest Tools disc is a tiny, deterministic .iso built IN-REPO from
-# scripts/guest-tools/ (the pcctl/pc-mount helpers + install.sh + the qemu-ga
-# ttyS1 service). The Machines app fetches it with ensurePackageBlob("guest-tools")
-# and hot-inserts the bytes into a running v86 guest's optical drive — so it must
-# be hosted on R2 like any other disc package (.claude/rules/disc-packages.md).
+# The Guest Tools disc is a tiny .iso built IN-REPO from scripts/guest-tools/
+# (the pcctl/pc-mount helpers + install.sh + the qemu-ga ttyS1 service). The
+# Machines app fetches it with ensurePackageBlob("guest-tools") and hot-inserts
+# the bytes into a running v86 guest's optical drive — so it must be hosted on
+# R2 like any other disc package (.claude/rules/disc-packages.md).
 #
-# Unlike omnia, guest-tools is a STATIC package (not a channel): its version +
-# sha256 + bytes are pinned in js/packages/registry.js, and the app verifies the
-# downloaded bytes against that sha256. So publishing is: build → assert the
-# built image matches the committed row (a stale row must NOT ship mismatched
-# bytes) → upload pc-packages/guest-tools/<version>.iso. To republish after
-# editing the disc content, bump version + sha256 + bytes in registry.js first
-# (the build test scripts/build-guest-tools-iso-package.test.js enforces the
-# match), then run this workflow.
+# guest-tools is a CHANNEL package (channel: true in registry.js), like omnia.
+# The xorriso build is NOT byte-reproducible across environments — three
+# CI/dev runs produced three different sha256s at the same 458752 bytes (the
+# Namespace runner image / xorriso release + on-disc metadata vary), so a
+# hardcoded registry sha can never match what CI publishes. Instead of pinning,
+# this workflow publishes whatever it built and records THAT build's digest in
+# packages/guest-tools/latest.json (the channel pointer, content-addressed:
+# version = the sha). The guest resolves latest.json at runtime (channel.js) and
+# verifies the download against it. Republishing after editing the disc content
+# (scripts/guest-tools/) is just re-running this workflow — no repo change.
 #
 # The disc is ~448 KB — well under wrangler's 300 MiB object-put cap, so no
 # rclone. Required repo secrets: CLOUDFLARE_API_TOKEN (R2 read/write),
@@ -33,8 +35,8 @@ jobs:
       contents: read # publishes to R2 only — no commit-back to the repo
     steps:
       - uses: actions/checkout@v4.2.2
-      # wrangler (R2 upload) requires Node >=22 and the verify step runs `node`;
-      # the runner's ambient node is v20. See .claude/rules/ci-workflows.md.
+      # wrangler (R2 upload) requires Node >=22; the runner's ambient node is
+      # v20. See .claude/rules/ci-workflows.md.
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -46,44 +48,47 @@ jobs:
       - name: Install xorriso (the ISO builder shells out to it)
         run: sudo apt-get update && sudo apt-get install -y xorriso
 
-      - name: Build the disc
-        run: bun scripts/build-guest-tools-iso-package.mjs guest-tools.iso
-
-      - name: Verify the build matches the committed registry row
-        id: row
+      - name: Build the disc + compute its digest
+        id: build
         run: |
-          # The app downloads + sha256-verifies these exact bytes against the
-          # registry row, so the built image MUST match it. If it doesn't, the
-          # disc content changed without a version/sha256/bytes bump — fail here
-          # (green ⟺ the pinned row is publishable) instead of shipping bytes the
-          # app will reject.
-          bun -e '
-            import { getPackage } from "./js/packages/registry.js";
-            import { sha256Hex } from "./js/packages/verify.js";
-            import { readFileSync, appendFileSync } from "node:fs";
-            const img = readFileSync("guest-tools.iso");
-            const row = getPackage("guest-tools");
-            const sha = await sha256Hex(img);
-            const ok = row.bytes === img.length && row.sha256 === sha;
-            console.log(`built: ${img.length} bytes  ${sha}`);
-            console.log(`row  : ${row.bytes} bytes  ${row.sha256}  (v${row.version})`);
-            if (!ok) {
-              console.error("MISMATCH — bump version/sha256/bytes in js/packages/registry.js first.");
-              process.exit(1);
-            }
-            appendFileSync(process.env.GITHUB_OUTPUT, `version=${row.version}\n`);
-          '
+          bun scripts/build-guest-tools-iso-package.mjs guest-tools.iso
+          # Publish whatever we built and record ITS digest — the build isn't
+          # byte-reproducible across environments, so the guest verifies against
+          # latest.json, not a repo-pinned sha. version = the content hash, so the
+          # .iso path is immutable/content-addressed. sha256sum's lowercase hex
+          # matches the guest's SubtleCrypto digest (js/packages/verify.js).
+          SHA=$(sha256sum guest-tools.iso | cut -d' ' -f1)
+          BYTES=$(stat -c%s guest-tools.iso)
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
+          echo "built guest-tools.iso: $BYTES bytes  sha256 $SHA"
 
-      - name: Upload to R2
+      - name: Upload disc + channel pointer to R2
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          VERSION: ${{ steps.row.outputs.version }}
+          SHA: ${{ steps.build.outputs.sha }}
+          BYTES: ${{ steps.build.outputs.bytes }}
         run: |
+          BASE="https://pc-previews.eric-c6b.workers.dev/packages/guest-tools"
+          ISO_URL="${BASE}/${SHA}.iso"
+          # Immutable, content-addressed .iso (its key = the sha).
           bunx wrangler r2 object put \
-            "pc-packages/guest-tools/${VERSION}.iso" \
+            "pc-packages/guest-tools/${SHA}.iso" \
             --file guest-tools.iso \
             --content-type application/x-iso9660-image --remote
-          echo "Verifying live URL…"
-          curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/guest-tools/${VERSION}.iso" \
+          # Channel pointer the guest resolves at runtime (channel.js). Served
+          # no-cache by the Worker, so clients see a republish immediately.
+          printf '{"version":"%s","image":{"url":"%s","bytes":%s,"sha256":"%s"}}\n' \
+            "$SHA" "$ISO_URL" "$BYTES" "$SHA" > latest.json
+          cat latest.json
+          bunx wrangler r2 object put \
+            "pc-packages/guest-tools/latest.json" \
+            --file latest.json \
+            --content-type application/json --remote
+          echo "Verifying live URLs…"
+          curl -fsI "$ISO_URL" \
             | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
+          echo "latest.json →"
+          curl -fs "${BASE}/latest.json"
+          curl -fs "${BASE}/latest.json" | grep -q "$SHA"

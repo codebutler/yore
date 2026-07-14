@@ -1055,6 +1055,12 @@
             "layout",
             "init"
           ]
+        },
+        {
+          "path": "js/window-manager/window-el.js",
+          "title": "window-el",
+          "blurb": "the shared, tag-agnostic \"is this a window\" selector.",
+          "exports": ["WINDOW_SEL", "closestWindow", "isWindowEl"]
         }
       ]
     },

@@ -57,60 +57,22 @@ cb-window.cb-file-picker-dialog cb-body {
   min-height: 0;
 }
 
-/* ── Sidebar ─────────────────────────────────────────────────────── */
+/* ── Sidebar (the shared "Locations" tree) ───────────────────────── */
+/* The places rail is the same expandable toolkit Tree widget Filer uses
+   (js/places-tree.ts): PC / Network / volumes / Host, sharing the hierarchy +
+   Host-mount behavior. The Tree fills the rail (its `.grow().minH(0)` inline
+   styles) and scrolls internally (the widget sets overflow:auto on its root),
+   so the rail is wider than the old 70px tile column and clips its own
+   overflow. */
 .cb-file-picker-sidebar {
-  flex: 0 0 70px;
+  flex: 0 0 168px;
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  padding: 4px 0;
   border: 1px solid rgb(var(--c-accent) / 0.35);
   background: rgb(var(--c-accent) / 0.06);
-  overflow-y: auto;
-}
-/* Slim 10px scrollbar (same as Amp's clustered subordinates / Butler) instead
-   of the default 16px — the narrow places rail can't spare the width. */
-.cb-file-picker-sidebar::-webkit-scrollbar { width: 10px; height: 10px; }
-.cb-file-picker-sidebar::-webkit-scrollbar-button:vertical:start:decrement,
-.cb-file-picker-sidebar::-webkit-scrollbar-button:vertical:end:increment { height: 10px; }
-
-/* Each place is a single-column variant of the grid-view tile: glyph
-   stacked over a centered label (classic Windows "Places bar" look). */
-.cb-file-picker-place {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  aspect-ratio: 1;
-  gap: 4px;
-  padding: 6px 4px;
-  font: inherit;
-  text-align: center;
-  background: transparent;
-  border: 0;
-  color: rgb(var(--c-fg) / 0.85);
-  cursor: var(--cursor-pointer);
-  user-select: none;
-}
-.cb-file-picker-place:hover { background: rgb(var(--c-accent) / 0.10); }
-.cb-file-picker-place.is-selected {
-  background: rgb(var(--c-accent) / 0.18);
-  outline: 1px dashed rgb(var(--c-accent) / 0.55);
-  outline-offset: -1px;
-}
-/* Match the desktop icon footprint (32×32). */
-.cb-file-picker-place-glyph {
-  --cb-glyph-size: 32px;
-  --cb-glyph-icon: 28px;
-}
-/* One line, ellipsised — never wrap (a wrapped label blows up the tile and
-   misaligns the rail). */
-.cb-file-picker-place-label {
-  width: 100%;
-  font-size: 13px;
-  text-align: center;
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.1;
 }
 
 /* ── Pane (crumbs + listing) ─────────────────────────────────────── */

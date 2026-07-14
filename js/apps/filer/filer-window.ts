@@ -142,10 +142,17 @@ export async function openFiler(path = "/"): Promise<unknown> {
     },
     (chrome) =>
       buildFilerView(chrome, {
-        treeRoot: () => tree.root(),
+        treeRoots: () => tree.roots(),
         treeExpanded: () => tree.expanded(),
-        onTreeSelect: (p: string) => nav.navigate(p),
+        onTreeSelect: async (id: string) => {
+          // Normal nodes resolve to themselves; the Host slot runs the folder
+          // picker and resolves to the new mount path.
+          const dest = await tree.activate(id);
+          if (dest) nav.navigate(dest);
+        },
         onTreeToggle: (p: string, expand: boolean) => tree.toggle(p, expand),
+        onTreeContext: (id: string, x: number, y: number) =>
+          void tree.openNodeMenu(x, y, id, (p) => nav.navigate(p)),
         initialPath: start.path,
       }),
   );
@@ -161,7 +168,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
 
   function refreshTree(): void {
     if (!view) return;
-    refreshTreeWidget(view.tree, tree.root(), tree.expanded(), win?._filerCurrentPath ?? "");
+    refreshTreeWidget(view.tree, tree.roots(), tree.expanded(), win?._filerCurrentPath ?? "");
   }
 
   function closeFind(): void {

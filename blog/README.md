@@ -65,6 +65,12 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [A flatter filesystem, and the .ts import that killed cold boots](./2026-07-14-flat-locations-hierarchy.md) —
+  reworking Filer's places sidebar into a Finder-style Locations forest (Network,
+  discs, and a persistent Host slot promoted to siblings of PC), and the
+  self-inflicted boot bug I first blamed on a stale service worker: a boot-graph
+  `.js` module statically importing `.ts`, which never loads before the
+  transpiler claims the page.
 - [One titlebar too short: teaching a wasm compositor to size GTK windows](./2026-07-12-one-titlebar-too-short.md) —
   gcalctool and galculator rendered with their bottom button row clipped off the
   window. The bug wasn't in GTK — our in-browser Wayland compositor sent every
@@ -76,6 +82,10 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
   `routeWindowTitle` helper couldn't reach it (everything sealed in a factory
   closure), and reaching in through `Module["canvas"]` with a documented
   post-fetch codemod.
+- [Un-wrapping the widgets: Phase 2 of the shell epic, and a war with the CI queue](./2026-07-12-shell-epic-phase-2.md) —
+  retiring every custom element a toolkit widget still wrapped (EmptyState/Tabs/Sidebar/Tree,
+  ShareStatus, DataTable's tanstack engine) across four PRs; a state-aware hover with zero JS,
+  two bugs a delegate caught, and a starved CI runner pool fixed by t-shirt-sized profiles.
 - [Real CSS, hidden from apps: seven PRs of shell-epic foundation in one sitting](./2026-07-12-the-shell-epic-phase-1.md) —
   Phase 1 of the shell-migration epic: the spec argued into shape, seven delegated-and-reviewed
   PRs, two CSS cascade dead ends caught by the pixel harness, and the first css/ files deleted.

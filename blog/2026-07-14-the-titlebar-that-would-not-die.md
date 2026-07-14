@@ -119,6 +119,22 @@ close-out kept the plain `display: none`) and Page's print CSS (still keyed
 on a tag that no longer exists anywhere). The PR shrank from eleven files to
 two.
 
+## Postscript: the missing bottom edge
+
+Eric then spotted one more: "a regression with window borders." An edge-pixel
+comparison against the pre-cutover rev showed the left border intact on both
+— but the bottom row of every window was body-colored at HEAD where the old
+rev had the 1px accent line. The classic frame is subtler than it looks: it
+commits `border-bottom-width: 0` and draws the bottom edge as a
+`cb-body::after` pseudo pinned *inside* the body, so the collapse animation's
+overflow clip removes the line naturally (a real border-bottom renders on a
+zero-height box and doubles against the titlebar). WindowSurface had
+faithfully mirrored the `border-bottom-width: 0` half — its own comments even
+noted "WindowSurface has no cb-body::after bottom line" — without reproducing
+the pseudo. Half a contract is worse than none: every window shipped with no
+bottom edge at all. The `::after` rule went into FRAME_CSS verbatim, and calc
+pixel-matched pre-3c in normal, collapsed, and re-expanded states.
+
 ## Lessons
 
 - **When a widget sets a property inline, every stylesheet rule for that

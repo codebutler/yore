@@ -27,6 +27,15 @@ desktop.
 Virtual machines are demanding to run, so performance depends on your
 computer.
 
+## 64-bit machines (QEMU)
+
+The gallery's **Linux (x86_64)** machine runs on a full QEMU system
+emulator — a modern 64-bit PC, unlike the 32-bit-only classic x86 machines.
+The guest boots to a Linux shell on its VGA console: click the screen to
+type, and use pause/reset/power from the toolbar like any other machine.
+Powering off saves the machine's state, and the next start resumes exactly
+where it left off. These machines don't join the virtual network yet.
+
 ## Networking & desktop integration
 
 Machines join the desktop's virtual network automatically: each VM gets a

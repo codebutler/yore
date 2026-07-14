@@ -1,0 +1,159 @@
+// qemu-catalog.js — gallery profiles for the QEMU (wasm) backend. `config` is
+// BACKEND-PRIVATE (consumed only by qemu.js): the vendored file lists, the
+// QEMU argv, and (for the derived x86 profiles) the boot medium to fetch.
+//
+// Two profile kinds:
+//   - The native 64-bit profile: engine + BIOS + guest all vendored under
+//     vendor/qemu/, loaded lazily by URL on first boot.
+//   - DERIVED classic-x86 profiles (deriveQemuX86Profiles): the subset of the
+//     v86 gallery whose boot medium is one plain downloadable disk image
+//     (fda/hda/cdrom) small enough to fetch whole into the engine's MEMFS.
+//     These carry the SAME profile id as their v86 twin, which is what makes
+//     the New VM gallery group them into one tile and offer the engine picker
+//     (index.ts's confirm flow). `media` names the image; qemu.js fetches it
+//     at boot (progress → the BootProgress seam) and boots it with the
+//     matching -fda/-hda/-cdrom argv.
+/** @typedef {import("./backend-types.js").Profile} Profile */
+
+// Data-only import (the v86 PROFILE LIST, not the v86 engine module) — the
+// "no backend-to-backend imports" rule guards engine modules; this leaf
+// catalog is the shared source the derived profiles are computed from.
+import { V86_PROFILES } from "./v86-catalog.js";
+
+const MB = 1024 * 1024;
+
+// Whole images are fetched into MEMFS (no streaming/chunked reads like v86's
+// async mode), so cap what a derived profile may pull.
+const MAX_MEDIA_BYTES = 256 * MB;
+
+// Shared argv tail for every profile (the display/input/monitor shape).
+const BASE_ARGS = [
+  "-M",
+  "pc",
+  "-accel",
+  "tcg,tb-size=500",
+  "-L",
+  "/pack/",
+  "-nic",
+  "none",
+  "-vga",
+  "std",
+  "-display",
+  "wasm",
+  "-monitor",
+  "none",
+  "-serial",
+  "null",
+  "-parallel",
+  "none",
+];
+
+const ENGINE_FILES = [
+  "qemu-system-x86_64.js",
+  "qemu-system-x86_64.wasm",
+  "qemu-system-x86_64.worker.js",
+];
+
+const BIOS_FILES = ["bios-256k.bin", "vgabios-stdvga.bin", "kvmvapic.bin", "linuxboot_dma.bin"];
+
+// The media kind → boot argv mapping (media.img is where qemu.js's worker
+// writes the fetched image in MEMFS). format=raw is explicit — QEMU warns
+// and write-restricts block 0 when it has to probe a raw image.
+const MEDIA_ARGS = {
+  fda: ["-drive", "file=/pack/media.img,format=raw,if=floppy", "-boot", "a"],
+  hda: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=disk", "-boot", "c"],
+  cdrom: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=cdrom", "-boot", "d"],
+};
+
+/**
+ * Derive QEMU-bootable variants of v86 gallery profiles: entries whose boot
+ * medium is exactly ONE plain image (fda/hda/cdrom) with a direct url+size —
+ * no v86 save-state boots (`state`/`initial_state`), no 9p-root
+ * (`filesystem`), no chunk-streamed images (`async`/`use_parts`), nothing
+ * over MAX_MEDIA_BYTES. The derived profile keeps the source's id/name/icon
+ * so the gallery can group the two into one tile.
+ * @param {Profile[]} v86Profiles
+ * @returns {Profile[]}
+ */
+export function deriveQemuX86Profiles(v86Profiles) {
+  /** @type {Profile[]} */
+  const out = [];
+  for (const p of v86Profiles) {
+    const c = /** @type {any} */ (p.config);
+    if (c.state || c.initial_state || c.filesystem || c.bzimage || c.multiboot) continue;
+    const kinds = ["fda", "hda", "cdrom"].filter((k) => c[k]);
+    if (kinds.length !== 1) continue;
+    const kind = kinds[0];
+    const media = c[kind];
+    if (!media?.url || !media.size || media.size > MAX_MEDIA_BYTES) continue;
+    if (media.async || media.use_parts || media.fixed_chunk_size) continue;
+    // Some catalog urls are protocol-relative; pin them to https so the
+    // worker's fetch doesn't inherit an http dev-server scheme.
+    const url = media.url.startsWith("//") ? `https:${media.url}` : media.url;
+    out.push({
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      icon: p.icon,
+      config: {
+        engineJs: "qemu-system-x86_64.js",
+        engineFiles: ENGINE_FILES,
+        pack: BIOS_FILES,
+        // QEMU's own overhead wants a floor beyond v86's often-tiny sizes.
+        memoryBytes: Math.max(c.memory_size ?? 64 * MB, 128 * MB),
+        media: { kind, url, size: media.size },
+        args: [...MEDIA_ARGS[kind], ...BASE_ARGS],
+      },
+    });
+  }
+  return out;
+}
+
+// Everything the backend loads from vendor/qemu/ — the single source of
+// truth for the vendored-asset layout (vendor/qemu/build.sh regenerates
+// exactly these files). The profiles below reference subsets of it
+// (enforced by qemu-catalog.test.js).
+export const QEMU_VENDOR_FILES = [
+  "qemu-system-x86_64.js",
+  "qemu-system-x86_64.wasm",
+  "qemu-system-x86_64.worker.js",
+  "bios-256k.bin",
+  "vgabios-stdvga.bin",
+  "kvmvapic.bin",
+  "linuxboot_dma.bin",
+  "bzImage",
+  "rootfs.bin",
+];
+
+/** @type {Profile[]} */
+const NATIVE_PROFILES = [
+  {
+    id: "qemu-linux-x86_64",
+    name: "Linux (x86_64)",
+    description: "64-bit Linux — busybox userland, VGA console",
+    icon: "px-linux",
+    config: {
+      engineJs: "qemu-system-x86_64.js",
+      engineFiles: ENGINE_FILES,
+      // Files copied into the engine's MEMFS at /pack/ (BIOS roms + guest).
+      pack: [...BIOS_FILES, "bzImage", "rootfs.bin"],
+      memoryBytes: 512 * MB,
+      // argv sans -m (derived from memoryBytes) and -incoming (derived from
+      // savedState). -display wasm is the vendored canvas display backend.
+      args: [
+        "-drive",
+        "if=virtio,format=raw,file=/pack/rootfs.bin",
+        "-kernel",
+        "/pack/bzImage",
+        "-append",
+        "root=/dev/vda rootwait rw",
+        ...BASE_ARGS,
+      ],
+    },
+  },
+];
+
+/** The full qemu gallery: the native 64-bit profile + every derived classic
+ *  x86 profile (same ids as their v86 twins — the gallery groups them).
+ *  @type {Profile[]} */
+export const QEMU_PROFILES = [...NATIVE_PROFILES, ...deriveQemuX86Profiles(V86_PROFILES)];

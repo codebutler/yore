@@ -1,0 +1,274 @@
+// qemu-worker.js — runs the QEMU (wasm) system emulator OFF the main thread.
+//
+// This is a MODULE worker: the vendored qemu-wasm engine (vendor/qemu/) is an
+// emscripten `-sEXPORT_ES6` build (a default-export factory), dynamically
+// imported from the same-origin URL the host hands us. QEMU itself runs
+// `main()` on a *nested* worker pthread (`-sPROXY_TO_PTHREAD`), so even this
+// worker's JS context only does display/input marshalling — the emulation
+// never blocks anything.
+//
+// Display: the engine carries a custom `-display wasm` backend (vendored
+// patch — vendor/qemu/wasm-display.patch) that mirrors the guest framebuffer
+// into a shadow buffer in wasm memory and exports pollable getters. We poll
+// the frame seq at ~30fps, swizzle the surface's BGRX into RGBA ImageData,
+// and ship an ImageBitmap to the host (same "frame" message as v86-worker).
+// rAF doesn't exist in workers and is hijacked by PROXY_TO_PTHREAD anyway —
+// the pump is a plain setInterval.
+//
+// Input/control: the same patch exports `qemu_wasm_input(type,a,b)` — a
+// lock-free ring the QEMU iothread drains. Key events arrive from the host as
+// QKeyCode NAMES (see qemu-keymap.js) and are resolved to the engine's
+// numeric enum once via the exported `qemu_wasm_qcode(name)` resolver
+// (numeric values are qapi-generated per build — never hardcode them).
+//
+// Save-state: `WASM_CTL_SAVE` runs a SYNCHRONOUS whole-VM save (the HMP
+// savevm sequence) to /state.bin in MEMFS on QEMU's main loop — the
+// thread-based `migrate file:` path wedges on this wasm build, see the patch
+// header. We poll `qemu_wasm_save_status()` and post the file's bytes back.
+// Restore = the host passing savedState, which we write to MEMFS and boot
+// with `-incoming file:/state.bin` (the stream IS a migration stream).
+//
+// Teardown: the host simply terminates this worker — the engine's pthread
+// workers are OUR nested children, so the whole tree dies with us. No global
+// state survives (each boot imports a fresh module instance), which is why
+// qemu does NOT need the emscripten-slot exclusivity of the classic-glue
+// engines.
+//
+// @ts-nocheck — emscripten module surface (Module._exports, FS, HEAPU8) has
+// no types; same posture as v86-worker.js.
+
+"use strict";
+
+self.addEventListener("error", (ev) => {
+  self.postMessage({
+    type: "worker-log",
+    message: "error: " + (ev.message || ev) + " @" + (ev.filename || "?") + ":" + (ev.lineno || 0),
+  });
+});
+self.addEventListener("unhandledrejection", (ev) => {
+  self.postMessage({
+    type: "worker-log",
+    message: "unhandledrejection: " + (ev.reason?.message || ev.reason),
+  });
+});
+
+// Input/control event types — MUST match the enum in the engine patch
+// (vendor/qemu/wasm-display.patch ui/wasm.c).
+const INPUT_KEY = 0;
+const INPUT_MOUSE_REL = 1;
+const INPUT_MOUSE_BTN = 2;
+const INPUT_WHEEL = 3;
+const CTL_PAUSE = 4;
+const CTL_RESUME = 5;
+const CTL_RESET = 6;
+const CTL_SAVE = 7;
+
+const SAVE_IDLE = 0;
+const SAVE_DONE = 2;
+const SAVE_FAILED = 3;
+
+let engine = null; // the emscripten module instance
+let frameTimer = 0;
+let lastSeq = -1;
+let lastW = 0;
+let lastH = 0;
+let shipping = false;
+let firstFrameSent = false;
+/** @type {Map<string, number>} QKeyCode name -> engine enum value */
+const qcodeCache = new Map();
+
+function qcode(name) {
+  let v = qcodeCache.get(name);
+  if (v === undefined) {
+    v = engine.ccall("qemu_wasm_qcode", "number", ["string"], [name]);
+    qcodeCache.set(name, v);
+  }
+  return v;
+}
+
+// Reusable RGBA staging buffer (ImageData needs a non-shared buffer, and the
+// engine heap is SharedArrayBuffer-backed — a copy is mandatory either way).
+let staging = null;
+
+function pumpFrame() {
+  if (!engine || shipping) return;
+  const seq = engine._qemu_wasm_display_seq();
+  if (seq === lastSeq) return;
+  const w = engine._qemu_wasm_display_width();
+  const h = engine._qemu_wasm_display_height();
+  const ptr = engine._qemu_wasm_display_fb();
+  if (!w || !h || !ptr) return;
+  lastSeq = seq;
+
+  if (!staging || staging.width !== w || staging.height !== h) {
+    staging = new ImageData(w, h);
+  }
+  // Surface bytes are x8r8g8b8 little-endian (B,G,R,X per pixel); ImageData
+  // wants R,G,B,A. Swizzle via Uint32 writes (0xAABBGGRR little-endian).
+  const heap = engine.HEAPU8; // re-read every frame — growth swaps the buffer
+  const dst = new Uint32Array(staging.data.buffer);
+  const n = w * h;
+  for (let i = 0, s = ptr; i < n; i++, s += 4) {
+    dst[i] = heap[s + 2] | (heap[s + 1] << 8) | (heap[s] << 16) | 0xff000000;
+  }
+  shipping = true;
+  createImageBitmap(staging)
+    .then((bitmap) => {
+      const resized = w !== lastW || h !== lastH;
+      lastW = w;
+      lastH = h;
+      self.postMessage({ type: "frame", bitmap, resized }, [bitmap]);
+      if (!firstFrameSent) {
+        firstFrameSent = true;
+        // The guest has painted — the BootProgress seam's "loaded" moment.
+        self.postMessage({ type: "download-progress", done: true });
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      shipping = false;
+    });
+}
+
+async function boot(m) {
+  // m.files maps asset name -> same-origin URL under vendor/qemu/ (resolved
+  // by the host against its own module URL).
+  const urls = new Map(Object.entries(m.files));
+
+  // MEMFS payload (BIOS roms + kernel + disk image [+ saved state]) fetched
+  // up front; written into /pack in preRun below.
+  const packEntries = [];
+  for (const name of m.pack) {
+    const resp = await fetch(urls.get(name));
+    if (!resp.ok) throw new Error(`fetch ${name}: ${resp.status}`);
+    packEntries.push([name, new Uint8Array(await resp.arrayBuffer())]);
+  }
+  // Derived x86 profiles boot a remote disk image: fetch it whole into
+  // MEMFS as /pack/media.img, streaming progress to the BootProgress seam.
+  // no-referrer: the v86 image host (i.copy.sh) 403s any request carrying a
+  // Referer, and a worker's fetches don't inherit the page's referrer meta.
+  if (m.media) {
+    const resp = await fetch(m.media.url, { referrerPolicy: "no-referrer" });
+    if (!resp.ok) throw new Error(`fetch boot image: ${resp.status}`);
+    const fileName = m.media.url.split("/").pop();
+    const chunks = [];
+    let loaded = 0;
+    const reader = resp.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loaded += value.byteLength;
+      self.postMessage({ type: "download-progress", loaded, total: m.media.size, fileName });
+    }
+    const image = new Uint8Array(loaded);
+    let off = 0;
+    for (const c of chunks) {
+      image.set(c, off);
+      off += c.byteLength;
+    }
+    packEntries.push(["media.img", image]);
+  }
+  const savedState = m.savedState ? new Uint8Array(m.savedState) : null;
+
+  const factory = (await import(/* @vite-ignore */ urls.get(m.engineJs))).default;
+
+  const config = {
+    arguments: m.args,
+    // Pthread workers bootstrap themselves from the main script: the ES6
+    // worker stub does a bare `import(urlOrBlob)`, so this MUST be a URL
+    // string (a Blob would stringify to "[object Blob]").
+    mainScriptUrlOrBlob: urls.get(m.engineJs),
+    locateFile: (path) => urls.get(path) || path,
+    print: (text) => self.postMessage({ type: "worker-log", message: "stdout: " + text }),
+    printErr: (text) => self.postMessage({ type: "worker-log", message: text }),
+    preRun: [
+      (mod) => {
+        const FS = mod.FS;
+        FS.mkdir("/pack");
+        for (const [name, bytes] of packEntries) {
+          FS.writeFile("/pack/" + name, bytes);
+        }
+        if (savedState) {
+          FS.writeFile("/state.bin", savedState);
+        }
+      },
+    ],
+  };
+
+  engine = await factory(config);
+  frameTimer = setInterval(pumpFrame, 33);
+  self.postMessage({ type: "ready" });
+}
+
+async function saveState(id) {
+  try {
+    engine._qemu_wasm_input(CTL_SAVE, 0, 0);
+    // Poll until the synchronous save lands (status exported by the patch;
+    // the save itself runs inside one display-refresh tick). Cap at 60s.
+    const deadline = Date.now() + 60_000;
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 250));
+      const st = engine._qemu_wasm_save_status();
+      if (st === SAVE_DONE) break;
+      if (st === SAVE_FAILED) throw new Error("migration failed");
+      if (st === SAVE_IDLE) throw new Error("save did not start");
+      if (Date.now() > deadline) throw new Error("save timed out");
+    }
+    // The C side stops the VM around the save and resumes it itself.
+    const bytes = engine.FS.readFile("/state.bin");
+    self.postMessage({ type: "save-result", id, buf: bytes.buffer }, [bytes.buffer]);
+  } catch (err) {
+    self.postMessage({ type: "save-result", id, error: String(err?.message || err) });
+  }
+}
+
+self.onmessage = async (e) => {
+  const m = e.data;
+  switch (m.type) {
+    case "init":
+      try {
+        await boot(m);
+      } catch (err) {
+        self.postMessage({ type: "error", message: String(err?.message || err) });
+      }
+      break;
+    case "key": {
+      const v = qcode(m.name);
+      if (v >= 0) engine?._qemu_wasm_input(INPUT_KEY, v, m.down ? 1 : 0);
+      break;
+    }
+    case "mouse-delta":
+      engine?._qemu_wasm_input(INPUT_MOUSE_REL, m.dx, m.dy);
+      break;
+    case "mouse-button":
+      engine?._qemu_wasm_input(INPUT_MOUSE_BTN, m.mask, 0);
+      break;
+    case "mouse-wheel":
+      engine?._qemu_wasm_input(INPUT_WHEEL, m.delta, 0);
+      break;
+    case "pause":
+      engine?._qemu_wasm_input(CTL_PAUSE, 0, 0);
+      break;
+    case "resume":
+      engine?._qemu_wasm_input(CTL_RESUME, 0, 0);
+      break;
+    case "reset":
+      engine?._qemu_wasm_input(CTL_RESET, 0, 0);
+      break;
+    case "save":
+      await saveState(m.id);
+      break;
+    case "destroy":
+      // Best-effort quiesce; the host terminates this worker right after,
+      // which also kills the engine's nested pthread workers.
+      if (frameTimer) clearInterval(frameTimer);
+      frameTimer = 0;
+      try {
+        engine?._qemu_wasm_input(CTL_PAUSE, 0, 0);
+      } catch {}
+      engine = null;
+      self.postMessage({ type: "destroyed" });
+      break;
+  }
+};

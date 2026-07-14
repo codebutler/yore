@@ -1,0 +1,392 @@
+diff --git a/migration/savevm.c b/migration/savevm.c
+index eec5503..d672ee6 100644
+--- a/migration/savevm.c
++++ b/migration/savevm.c
+@@ -1698,7 +1698,7 @@ void qemu_savevm_state_cleanup(void)
+     }
+ }
+ 
+-static int qemu_savevm_state(QEMUFile *f, Error **errp)
++int qemu_savevm_state(QEMUFile *f, Error **errp)
+ {
+     int ret;
+     MigrationState *ms = migrate_get_current();
+diff --git a/migration/savevm.h b/migration/savevm.h
+index 7466973..da3ae66 100644
+--- a/migration/savevm.h
++++ b/migration/savevm.h
+@@ -30,6 +30,7 @@
+ #define QEMU_VM_SECTION_FOOTER       0x7e
+ 
+ bool qemu_savevm_state_blocked(Error **errp);
++int qemu_savevm_state(QEMUFile *f, Error **errp);
+ void qemu_savevm_non_migratable_list(strList **reasons);
+ int qemu_savevm_state_prepare(Error **errp);
+ void qemu_savevm_state_setup(QEMUFile *f);
+diff --git a/qapi/ui.json b/qapi/ui.json
+index a0158ba..8f5a0fa 100644
+--- a/qapi/ui.json
++++ b/qapi/ui.json
+@@ -1488,6 +1488,7 @@
+   'data'    : [
+     { 'name': 'default' },
+     { 'name': 'none' },
++    { 'name': 'wasm' },
+     { 'name': 'gtk', 'if': 'CONFIG_GTK' },
+     { 'name': 'sdl', 'if': 'CONFIG_SDL' },
+     { 'name': 'egl-headless', 'if': 'CONFIG_OPENGL' },
+diff --git a/ui/meson.build b/ui/meson.build
+index 0ccb338..1f2b22b 100644
+--- a/ui/meson.build
++++ b/ui/meson.build
+@@ -19,6 +19,9 @@ system_ss.add(files(
+   'util.c',
+ ))
+ system_ss.add(when: pixman, if_true: files('console-vc.c'), if_false: files('console-vc-stubs.c'))
++if cpu == 'wasm32'
++  system_ss.add(files('wasm.c'))
++endif
+ if dbus_display
+   system_ss.add(files('dbus-module.c'))
+ endif
+diff --git a/ui/wasm.c b/ui/wasm.c
+new file mode 100644
+index 0000000..645d835
+--- /dev/null
++++ b/ui/wasm.c
+@@ -0,0 +1,335 @@
++/*
++ * Emscripten (browser canvas) display backend for QEMU-wasm.
++ *
++ * Design: the module's embedder (a JS Web Worker) polls an exported shadow
++ * framebuffer and ships frames to an on-screen canvas; input events flow the
++ * other way through a lock-free ring the JS thread writes and the QEMU
++ * display-refresh timer drains on the iothread. No DOM access from C, no SDL.
++ *
++ *   JS (any thread)                       QEMU iothread
++ *   ---------------                       -------------------------------
++ *   qemu_wasm_display_*() getters  <---   dpy_gfx_update copies surface
++ *                                         rows into the shadow fb, bumps seq
++ *   qemu_wasm_input(type,a,b)      --->   wasm_refresh() drains the ring into
++ *                                         qemu_input_event_send_key_qcode /
++ *                                         qemu_input_queue_rel / _btn
++ *
++ * The exported functions only touch atomics + preallocated memory, so calling
++ * them from the embedder's JS thread while QEMU runs on pthreads is safe.
++ * Frame tearing is tolerated (the reader may observe a half-updated shadow
++ * buffer); the seq counter lets the reader skip idle frames.
++ *
++ * Select with:  -display wasm
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/atomic.h"
++#include "qemu/module.h"
++#include "qapi/error.h"
++#include "qapi/util.h"
++#include "qapi/qapi-types-ui.h"
++#include "qapi/qapi-commands-misc.h"
++#include "migration/savevm.h"
++#include "migration/qemu-file.h"
++#include "migration/global_state.h"
++#include "io/channel-file.h"
++#include "sysemu/runstate.h"
++#include "ui/console.h"
++#include "ui/input.h"
++#include "ui/surface.h"
++
++#include <emscripten.h>
++
++/* ---- shadow framebuffer -------------------------------------------------- */
++
++static uint32_t *wasm_fb;       /* tightly packed 32bpp (surface byte order)  */
++static int wasm_fb_w;
++static int wasm_fb_h;
++static uint32_t wasm_fb_seq;    /* bumped after every copy into wasm_fb       */
++static DisplaySurface *wasm_surface;
++
++EMSCRIPTEN_KEEPALIVE uint8_t *qemu_wasm_display_fb(void)
++{
++    return (uint8_t *)wasm_fb;
++}
++
++EMSCRIPTEN_KEEPALIVE int qemu_wasm_display_width(void)
++{
++    return qatomic_read(&wasm_fb_w);
++}
++
++EMSCRIPTEN_KEEPALIVE int qemu_wasm_display_height(void)
++{
++    return qatomic_read(&wasm_fb_h);
++}
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_display_seq(void)
++{
++    return qatomic_read(&wasm_fb_seq);
++}
++
++/* ---- input ring (JS producer -> iothread consumer) ----------------------- */
++
++enum {
++    WASM_INPUT_KEY = 0,     /* a = QKeyCode, b = down          */
++    WASM_INPUT_MOUSE_REL,   /* a = dx, b = dy                  */
++    WASM_INPUT_MOUSE_BTN,   /* a = button mask (LMR = bit 012) */
++    WASM_INPUT_WHEEL,       /* a = +1 up / -1 down             */
++    WASM_CTL_PAUSE,         /* qmp_stop                        */
++    WASM_CTL_RESUME,        /* qmp_cont                        */
++    WASM_CTL_RESET,         /* qemu_system_reset_request       */
++    WASM_CTL_SAVE,          /* synchronous savevm to /state.bin */
++};
++
++/* Save-state progress the embedder polls: 0 idle, 1 running, 2 done, 3 fail */
++static uint32_t wasm_save_status;
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_save_status(void)
++{
++    return qatomic_read(&wasm_save_status);
++}
++
++typedef struct WasmInputEvent {
++    int32_t type;
++    int32_t a;
++    int32_t b;
++} WasmInputEvent;
++
++#define WASM_RING_LEN 1024
++static WasmInputEvent wasm_ring[WASM_RING_LEN];
++static uint32_t wasm_ring_head;   /* JS writes   */
++static uint32_t wasm_ring_tail;   /* QEMU reads  */
++static int wasm_btn_state;
++
++/* Producer side — called from the embedder's JS thread. Drops events when the
++ * ring is full (better than corrupting it; the guest just misses input). */
++EMSCRIPTEN_KEEPALIVE void qemu_wasm_input(int type, int a, int b)
++{
++    uint32_t head = qatomic_load_acquire(&wasm_ring_head);
++    uint32_t next = (head + 1) % WASM_RING_LEN;
++    if (next == qatomic_load_acquire(&wasm_ring_tail)) {
++        return;
++    }
++    wasm_ring[head].type = type;
++    wasm_ring[head].a = a;
++    wasm_ring[head].b = b;
++    qatomic_store_release(&wasm_ring_head, next);
++}
++
++/* Resolve a QKeyCode enum value from its QAPI name ("ret", "kp_enter", ...).
++ * Reads only the static lookup table, so it is safe from the JS thread; the
++ * embedder resolves each browser KeyboardEvent.code once and caches. -1 when
++ * unknown. */
++EMSCRIPTEN_KEEPALIVE int qemu_wasm_qcode(const char *name)
++{
++    return qapi_enum_parse(&QKeyCode_lookup, name, -1, NULL);
++}
++
++static void wasm_do_save(void);
++
++static void wasm_drain_input(void)
++{
++    uint32_t tail = qatomic_load_acquire(&wasm_ring_tail);
++    uint32_t head = qatomic_load_acquire(&wasm_ring_head);
++    bool moved = false;
++
++    while (tail != head) {
++        WasmInputEvent *ev = &wasm_ring[tail];
++        switch (ev->type) {
++        case WASM_INPUT_KEY:
++            if (ev->a >= 0 && ev->a < Q_KEY_CODE__MAX) {
++                qemu_input_event_send_key_qcode(NULL, ev->a, ev->b);
++            }
++            break;
++        case WASM_INPUT_MOUSE_REL:
++            if (ev->a) {
++                qemu_input_queue_rel(NULL, INPUT_AXIS_X, ev->a);
++            }
++            if (ev->b) {
++                qemu_input_queue_rel(NULL, INPUT_AXIS_Y, ev->b);
++            }
++            moved = true;
++            break;
++        case WASM_INPUT_MOUSE_BTN: {
++            int changed = ev->a ^ wasm_btn_state;
++            if (changed & 1) {
++                qemu_input_queue_btn(NULL, INPUT_BUTTON_LEFT, ev->a & 1);
++            }
++            if (changed & 2) {
++                qemu_input_queue_btn(NULL, INPUT_BUTTON_MIDDLE, ev->a & 2);
++            }
++            if (changed & 4) {
++                qemu_input_queue_btn(NULL, INPUT_BUTTON_RIGHT, ev->a & 4);
++            }
++            wasm_btn_state = ev->a;
++            moved = true;
++            break;
++        }
++        case WASM_INPUT_WHEEL: {
++            InputButton btn = ev->a > 0 ? INPUT_BUTTON_WHEEL_UP
++                                        : INPUT_BUTTON_WHEEL_DOWN;
++            qemu_input_queue_btn(NULL, btn, true);
++            qemu_input_event_sync();
++            qemu_input_queue_btn(NULL, btn, false);
++            moved = true;
++            break;
++        }
++        case WASM_CTL_PAUSE:
++            qmp_stop(NULL);
++            break;
++        case WASM_CTL_RESUME:
++            qmp_cont(NULL);
++            break;
++        case WASM_CTL_RESET:
++            qemu_system_reset_request(SHUTDOWN_CAUSE_HOST_QMP_SYSTEM_RESET);
++            break;
++        case WASM_CTL_SAVE:
++            wasm_do_save();
++            break;
++        }
++        tail = (tail + 1) % WASM_RING_LEN;
++    }
++    qatomic_store_release(&wasm_ring_tail, tail);
++    if (moved) {
++        qemu_input_event_sync();
++    }
++}
++
++/* Synchronous whole-VM save to /state.bin (MEMFS), on the main loop with the
++ * BQL held — the HMP savevm sequence minus the block-snapshot parts. The
++ * thread-based `migrate file:` path wedges on this wasm build (its completion
++ * phase never finishes on the migration pthread), so the save runs inline:
++ * stop, stream the state, resume. The embedder polls qemu_wasm_save_status.
++ * The output is a standard migration stream — restore is `-incoming
++ * file:/state.bin` on a fresh boot. */
++static void wasm_do_save(void)
++{
++    Error *err = NULL;
++    int saved_running;
++    QIOChannelFile *fioc;
++    QEMUFile *f;
++    int ret;
++
++    qatomic_set(&wasm_save_status, 1);
++    saved_running = runstate_is_running();
++    global_state_store();
++    vm_stop(RUN_STATE_SAVE_VM);
++
++    fioc = qio_channel_file_new_path("/state.bin",
++                                     O_WRONLY | O_CREAT | O_TRUNC, 0660,
++                                     &err);
++    if (!fioc) {
++        error_free(err);
++        qatomic_set(&wasm_save_status, 3);
++        goto out;
++    }
++    f = qemu_file_new_output(QIO_CHANNEL(fioc));
++    object_unref(OBJECT(fioc));
++    ret = qemu_savevm_state(f, &err);
++    if (qemu_fclose(f) < 0) {
++        ret = ret ? ret : -EIO;
++    }
++    if (ret < 0 || err) {
++        error_free(err);
++        qatomic_set(&wasm_save_status, 3);
++    } else {
++        qatomic_set(&wasm_save_status, 2);
++    }
++out:
++    if (saved_running) {
++        vm_start();
++    }
++}
++
++/* ---- DisplayChangeListener ------------------------------------------------ */
++
++static void wasm_copy_rows(int y0, int y1)
++{
++    /* Only 32bpp surfaces are shipped (VGA std always renders one); anything
++     * else would need a pixman conversion we don't carry. */
++    if (!wasm_surface || !wasm_fb ||
++        PIXMAN_FORMAT_BPP(surface_format(wasm_surface)) != 32) {
++        return;
++    }
++    uint8_t *src = surface_data(wasm_surface);
++    int stride = surface_stride(wasm_surface);
++    int w = wasm_fb_w;
++
++    for (int y = y0; y < y1; y++) {
++        memcpy(wasm_fb + (size_t)y * w, src + (size_t)y * stride,
++               (size_t)w * 4);
++    }
++    qatomic_inc(&wasm_fb_seq);
++}
++
++static void wasm_gfx_update(DisplayChangeListener *dcl,
++                            int x, int y, int w, int h)
++{
++    if (y < 0) {
++        y = 0;
++    }
++    if (y + h > wasm_fb_h) {
++        h = wasm_fb_h - y;
++    }
++    if (h > 0) {
++        wasm_copy_rows(y, y + h);
++    }
++}
++
++static void wasm_gfx_switch(DisplayChangeListener *dcl,
++                            DisplaySurface *new_surface)
++{
++    wasm_surface = new_surface;
++    if (!new_surface) {
++        qatomic_set(&wasm_fb_w, 0);
++        qatomic_set(&wasm_fb_h, 0);
++        return;
++    }
++    int w = surface_width(new_surface);
++    int h = surface_height(new_surface);
++    if (w != wasm_fb_w || h != wasm_fb_h) {
++        /* Old buffer is intentionally leaked-until-replaced via g_free: a JS
++         * reader may still be copying from it; freed heap stays readable
++         * inside the wasm memory, so the worst case is one torn frame. */
++        uint32_t *nfb = g_new0(uint32_t, (size_t)w * h);
++        uint32_t *ofb = wasm_fb;
++        wasm_fb = nfb;
++        qatomic_set(&wasm_fb_w, w);
++        qatomic_set(&wasm_fb_h, h);
++        g_free(ofb);
++    }
++    wasm_copy_rows(0, h);
++}
++
++static void wasm_refresh(DisplayChangeListener *dcl)
++{
++    wasm_drain_input();
++    graphic_hw_update(dcl->con);
++}
++
++static const DisplayChangeListenerOps wasm_dcl_ops = {
++    .dpy_name       = "wasm",
++    .dpy_refresh    = wasm_refresh,
++    .dpy_gfx_update = wasm_gfx_update,
++    .dpy_gfx_switch = wasm_gfx_switch,
++};
++
++static DisplayChangeListener wasm_dcl;
++
++static void wasm_display_init(DisplayState *ds, DisplayOptions *opts)
++{
++    wasm_dcl.ops = &wasm_dcl_ops;
++    register_displaychangelistener(&wasm_dcl);
++}
++
++static QemuDisplay qemu_display_wasm = {
++    .type = DISPLAY_TYPE_WASM,
++    .init = wasm_display_init,
++};
++
++static void register_wasm(void)
++{
++    qemu_display_register(&qemu_display_wasm);
++}
++
++type_init(register_wasm);

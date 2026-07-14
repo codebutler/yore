@@ -145,6 +145,32 @@ function loadWindowActions(): Promise<WindowActionsModule> {
   return (waPromise ??= import("../../js/window-actions.js") as Promise<WindowActionsModule>);
 }
 
+// ── Lazy js/ seam: window-manager/cluster.js (dock-subtree drag carry) ──
+// Carries a cluster's docked subordinates along with the lead during a
+// drag, and re-runs the classic re-dock-on-drop detection — ported from
+// cb-window.js's classic `_wireDrag` (git rev 74837b40; see
+// js/window-manager/cluster.js's header comment for the full ledger of
+// which behavior moved where). Only loaded for a grouped window (see
+// `wireDrag`'s `this.opts.group` guard below) — an ungrouped window (the
+// overwhelming majority) never touches this import or the per-move work
+// it enables.
+interface DockTarget {
+  target: HTMLElement;
+  side: string;
+}
+interface ClusterModule {
+  ensureDefaultDocks(groupName: string): void;
+  collectDockSubtree(node: HTMLElement): HTMLElement[];
+  isDescendantOf(candidate: HTMLElement, ancestor: HTMLElement): boolean;
+  findDockTarget(dragged: HTMLElement): DockTarget | null;
+  saveClusterDocks(groupName: string): void;
+  reflowCluster(groupName: string): void;
+}
+let clusterPromise: Promise<ClusterModule> | null = null;
+function loadCluster(): Promise<ClusterModule> {
+  return (clusterPromise ??= import("../../js/window-manager/cluster.js") as Promise<ClusterModule>);
+}
+
 // ── Lazy js/ seam: menu.js (right-click snap menu on the maximize button) ──
 interface MenuItemSpec {
   label?: string;
@@ -1225,6 +1251,21 @@ export class WindowSurface extends Box {
   // ── Drag ── (Widget.draggable() primitive + drag-math's snap — see the
   // class doc comment for how the motion differs from cb-window's separate
   // transform-overlay technique)
+  //
+  // Cluster docking (classic parity, ported from cb-window.js@74837b40's
+  // `_wireDrag`): when this window carries a `group` attribute, a drag
+  // carries the whole dock subtree live — the lead's subtree is the whole
+  // cluster, a subordinate's subtree is itself + its own docked
+  // descendants — and a subordinate's subtree is marked `data-detached` for
+  // the duration so `reflowCluster` (elsewhere) ignores it mid-drag. On
+  // drop, a detached subtree head that's now flush against another
+  // (non-descendant) cluster member's edge re-docks there
+  // (`findDockTarget` + `saveClusterDocks` + `reflowCluster`); otherwise it
+  // stays a free-floating detached window, exactly like the classic
+  // element. An ungrouped window (`this.opts.group` unset — the
+  // overwhelming majority) never imports `cluster.js` or does any of this
+  // work — `clusterMod` stays null and every cluster branch below is a
+  // single falsy check.
   private wireDrag(): void {
     const dragAnywhere = !!this.opts.dragAnywhere;
     const wholeWindowSource = !this.titlebarEl || dragAnywhere;
@@ -1251,6 +1292,19 @@ export class WindowSurface extends Box {
       clamp = (l, t) => wm.clampToViewport(this.el, l, t);
     });
 
+    // Only a grouped window ever needs the cluster helpers — fetched once,
+    // lazily, same pattern as `clamp` above.
+    let clusterMod: ClusterModule | null = null;
+    if (this.opts.group) {
+      void loadCluster().then((c) => {
+        clusterMod = c;
+      });
+    }
+    // Non-null only while a cluster-carrying drag is in flight; each entry
+    // is a subtree member's drag-start position (raw parseFloat, mirroring
+    // `startLeft`/`startTop` above).
+    let clusterStarts: Array<{ el: HTMLElement; left: number; top: number }> | null = null;
+
     this.draggable({
       handle,
       ignore,
@@ -1262,6 +1316,32 @@ export class WindowSurface extends Box {
         this.el.style.transition = "none";
         this.el.classList.add("dragging");
         if (dragAnywhere) document.documentElement.classList.add("cb-window-dragging");
+
+        clusterStarts = null;
+        const group = this.el.getAttribute("group");
+        if (group && clusterMod) {
+          const cluster = clusterMod;
+          cluster.ensureDefaultDocks(group);
+          const subtree = cluster.collectDockSubtree(this.el);
+          // A subordinate drag detaches its whole subtree from the
+          // cluster immediately — the lead never detaches (it has no
+          // dock-to to detach from; it's the tree root).
+          if (!this.el.hasAttribute("group-lead")) {
+            for (const m of subtree) {
+              if (!m.hasAttribute("group-lead")) m.dataset.detached = "1";
+            }
+          }
+          clusterStarts = subtree.map((el) => ({
+            el,
+            left: parseFloat(el.style.left) || 0,
+            top: parseFloat(el.style.top) || 0,
+          }));
+          for (const s of clusterStarts) {
+            if (s.el === this.el) continue;
+            s.el.style.transition = "none";
+            s.el.classList.add("dragging");
+          }
+        }
       },
       onMove: (info) => {
         const rawL = startLeft + info.dx;
@@ -1269,6 +1349,19 @@ export class WindowSurface extends Box {
         const { left, top } = clamp ? clamp(rawL, rawT) : { left: rawL, top: rawT };
         this.left(left);
         this.top(top);
+        // Carry the rest of the dock subtree by the same delta the lead
+        // (or dragged subordinate) just moved — only the dragged member
+        // itself is clamped to the viewport, exactly like the classic
+        // element ("clamping the lead clamps the whole cluster").
+        if (clusterStarts) {
+          const dLeft = left - startLeft;
+          const dTop = top - startTop;
+          for (const s of clusterStarts) {
+            if (s.el === this.el) continue;
+            s.el.style.left = s.left + dLeft + "px";
+            s.el.style.top = s.top + dTop + "px";
+          }
+        }
       },
       onEnd: () => {
         this.el.style.transition = "";
@@ -1285,6 +1378,40 @@ export class WindowSurface extends Box {
         setTimeout(() => this.el.classList.remove("settling"), SETTLE_MS);
         this.el.classList.remove("snapped");
         delete this.el.dataset.snapRegion;
+
+        if (clusterStarts) {
+          const starts = clusterStarts;
+          clusterStarts = null;
+          for (const s of starts) {
+            if (s.el === this.el) continue;
+            s.el.style.transition = "";
+            s.el.classList.remove("dragging");
+            s.el.classList.add("settling");
+            setTimeout(() => s.el.classList.remove("settling"), SETTLE_MS);
+          }
+          // Re-attach: ask the dock-finder which existing cluster member
+          // edge the dropped head landed flush against. On a hit, dock
+          // the head only — its descendants keep pointing at it, so the
+          // whole subtree slots back in on the next reflowCluster.
+          const group = this.el.getAttribute("group");
+          if (this.el.dataset.detached && group && clusterMod) {
+            const cluster = clusterMod;
+            const hit = cluster.findDockTarget(this.el);
+            if (hit) {
+              this.el.dataset.dockTo = hit.target.getAttribute("name") ?? "";
+              this.el.dataset.dockSide = hit.side;
+              for (const s of starts) delete s.el.dataset.detached;
+              cluster.reflowCluster(group);
+              cluster.saveClusterDocks(group);
+            }
+          }
+          for (const s of starts) {
+            if (s.el === this.el) continue;
+            s.el.classList.remove("snapped");
+            delete s.el.dataset.snapRegion;
+            s.el.dispatchEvent(new CustomEvent("cb-window-geom-changed"));
+          }
+        }
         this.notifyGeomChanged();
       },
     });

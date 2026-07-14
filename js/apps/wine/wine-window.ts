@@ -972,7 +972,14 @@ export function createWineDriver(
         if (!wine) return;
         if (!wine.running || renderer?._exited) {
           exited = true;
-          cb.onStatus("Program exited");
+          // A program that never opened a window (failed to load or exited
+          // immediately) leaves the primary window orphaned — and in native
+          // mode it has no titlebar to close it. Say so and dismiss it.
+          if (primaryAssigned) cb.onStatus("Program exited");
+          else {
+            cb.onStatus(`Couldn’t start ${exeName}`);
+            closeOrphanBoot();
+          }
           // Sweep remaining views (the compositor stops running once the
           // guest loop is dead).
           for (const view of Array.from(views.values())) destroyView(view);
@@ -984,8 +991,23 @@ export function createWineDriver(
       const msg = err instanceof Error ? err.message : String(err);
       cb.onStatus("Failed: " + msg);
       console.error("[wine] boot failed:", err);
+      // Boot threw before any window could appear — dismiss the orphan.
+      if (!primaryAssigned) closeOrphanBoot();
       throw err;
     }
+  }
+
+  // The primary window never adopted a guest window (load failure / instant
+  // exit) — auto-close it after a beat so the outcome is readable, since in
+  // native mode there's no titlebar to dismiss it manually.
+  let orphanClosed = false;
+  function closeOrphanBoot(): void {
+    if (orphanClosed) return;
+    orphanClosed = true;
+    const w = cb.getPrimaryWin();
+    setTimeout(() => {
+      if (!tornDown && w) closeWindow(w as Element);
+    }, 1600);
   }
 
   function requestClose(): boolean {

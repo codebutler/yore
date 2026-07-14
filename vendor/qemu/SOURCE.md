@@ -49,11 +49,26 @@ Applied to the fork source before building:
   build** — RAM transfers fully, then the migration pthread never finishes
   completion (the fork only ever demonstrates *incoming* migration
   in-browser). Restore is stock `-incoming file:/state.bin` on a fresh boot.
+- **`net/wasm.c` (new)** — a `-netdev wasm` backend bridging the guest NIC to
+  the embedding JS worker through two lock-free rings in wasm memory (same
+  thread-safety contract as the display's input ring). TX (guest→JS): the
+  netdev's `.receive` copies frames into a ring the embedder polls
+  (`qemu_wasm_net_tx_{head,tail,slot,len,set_tail}`); RX (JS→guest): the
+  embedder writes at `qemu_wasm_net_rx_slot()` + `qemu_wasm_net_rx_push(len)`,
+  drained into `qemu_send_packet` by a 4 ms main-loop timer. Full rings drop
+  frames (congested-NIC semantics; TCP retransmits). One instance per VM.
+  pc bridges the rings onto its js/vnet virtual LAN
+  (`js/apps/machines/backends/qemu{-worker,}.js` + `v86-net-bridge.js`).
+  Select with `-netdev wasm,id=n0 -device virtio-net-pci,netdev=n0`.
+- **`qapi/net.json` / `net/clients.h` / `net/net.c`** — the `wasm` member on
+  `NetClientDriver`, the empty `NetdevWasmOptions` struct + union branch, and
+  the `net_init_wasm` declaration/dispatch entry.
 - **`qapi/ui.json`** — the `wasm` member on `DisplayType` (what makes
   `-display wasm` parse).
-- **`ui/meson.build`** — compiles `ui/wasm.c` when `cpu == 'wasm32'`
-  (`targetos` is `bogus` under emscripten — configure's OS probe doesn't know
-  it — so the guard keys on the cpu).
+- **`ui/meson.build` / `net/meson.build`** — compile `ui/wasm.c` when
+  `cpu == 'wasm32'` (`targetos` is `bogus` under emscripten — configure's OS
+  probe doesn't know it — so the guard keys on the cpu); `net/wasm.c` is added
+  unconditionally (the tree only builds for wasm here).
 
 Plus one **post-build codemod** (`patch-es6-glue.mjs`, doom-precedented): the
 3.1.50 EXPORT_ES6 glue computes `new URL("….wasm", import.meta.url)` at

@@ -65,6 +65,13 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [The virtio-9p device that was already there](./2026-07-14-the-virtio-9p-device-that-was-already-there.md) —
+  testing the Guest Tools CD in a real guest surfaced a "0 MB" wizard, a DHCP
+  fight on Arch, and "why isn't this like UTM's VirtFS?" — answered by a
+  pluggable virtio-9p seam already shipping inside the vendored v86 bundle: the
+  whole feature became a 40-line worker↔main bridge, plus the automount plot
+  twist ("the test failed because the feature worked") and a saved-state schema
+  repair.
 - [Double-click an .exe: putting wine-assembly's Win98 interpreter on the desktop](./2026-07-14-wine-assembly-exe-double-click.md) —
   vendoring an x86 PE interpreter hand-written in WebAssembly Text (there is no
   prebuilt wasm — the WAT compiles in a Worker at boot), routing `.exe`

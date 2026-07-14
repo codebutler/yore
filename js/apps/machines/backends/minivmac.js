@@ -64,6 +64,8 @@ export const minivmacBackend = {
 
       /** @type {VmHandle} */
       return {
+        // Classic Macs have a single hard disk; no optical drive or NIC here.
+        devices: [{ kind: "hdd" }],
         pause() {
           engine.pause();
         },

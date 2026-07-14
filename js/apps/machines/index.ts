@@ -160,6 +160,7 @@ export function createMachines() {
           },
           onReset: () => handle?.reset(),
           onInsertCd: () => insertGuestToolsCd(),
+          onEjectCd: () => handle?.ejectCd?.(),
           onPowerOff: () => powerOff(),
         }),
     );
@@ -263,9 +264,12 @@ export function createMachines() {
       return;
     }
     if (!downloading) vmView.statusText.set(`${vm.name} — running`);
-    // Reveal "Insert Guest Tools CD" only when this backend supports removable
-    // media (v86 does; Mini vMac has no optical drive).
-    if (handle?.insertCd) vmView.canInsertCd.set(true);
+    // Populate the VirtualBox-style device cluster from the backend's reported
+    // hardware, and make the CD/DVD indicator interactive (Insert Guest Tools /
+    // Eject) only when this backend supports removable media (v86 does; Mini
+    // vMac has no optical drive).
+    if (handle?.devices) vmView.devices.set(handle.devices);
+    if (handle?.insertCd) vmView.canControlCd.set(true);
 
     running.set(id, { win, handle: () => handle, powerOff });
     await markBooted(id, Date.now());

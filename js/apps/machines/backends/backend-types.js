@@ -83,6 +83,15 @@
 // uses this for "Insert Guest Tools CD" (fetch the guest-tools disc bytes via
 // ensurePackageBlob, then insertCd). insertCd TAKES OWNERSHIP of the ArrayBuffer
 // (it may be transferred to a worker) — pass a buffer you won't reuse.
+//
+// devices is OPTIONAL descriptive metadata: the guest's virtual hardware
+// (disks, optical drive, NIC, …) listed as MachineDevice entries. The manager
+// renders them as a right-aligned cluster of small VirtualBox-style indicator
+// glyphs in the running VM window's status bar (with per-device tooltips), so
+// the user can see at a glance what hardware the guest has. They're read-only
+// except the cdrom indicator, which the manager makes clickable (Insert Guest
+// Tools CD / Eject) whenever the backend also exposes insertCd. Backends that
+// omit devices simply show no cluster.
 
 /** @typedef {Object} Profile
  *  @property {string} id            stable gallery key
@@ -93,6 +102,19 @@
  */
 
 /** @typedef {{ write(bytes: Uint8Array): void, onData(cb: (b: Uint8Array) => void): void }} SerialChannel */
+
+/** @typedef {"hdd"|"cdrom"|"network"|"usb"|"audio"|"floppy"} MachineDeviceKind */
+
+/** A single piece of the guest's virtual hardware, surfaced as a small
+ *  VirtualBox-style indicator in the running VM window's status bar. `kind`
+ *  picks the glyph + default tooltip; `label` overrides the tooltip with a
+ *  device-specific string (e.g. the disk image name). Purely descriptive —
+ *  the manager renders these read-only, except the `cdrom` indicator, which
+ *  the manager wires to insertCd/ejectCd when the backend provides them.
+ *  @typedef {Object} MachineDevice
+ *  @property {MachineDeviceKind} kind
+ *  @property {string} [label]   tooltip override; defaults per kind
+ */
 
 /** @typedef {Object} BootProgress   asset-download progress during boot (see header)
  *  @property {number} loaded        bytes fetched so far for the current asset
@@ -108,6 +130,7 @@
  *  @property {(uart: number) => SerialChannel | null} [serial]  optional serial byte channel (see header)
  *  @property {(image: ArrayBuffer) => void} [insertCd]  optional: hot-insert a CD image (takes buffer ownership; see header)
  *  @property {() => void} [ejectCd]  optional: eject the CD (see header)
+ *  @property {MachineDevice[]} [devices]  optional: the guest's virtual hardware, shown as VirtualBox-style status-bar indicators (see header)
  *  @property {() => Promise<Blob>} saveState   snapshot for persistence
  *  @property {() => Promise<void>} destroy     full power-off teardown
  */

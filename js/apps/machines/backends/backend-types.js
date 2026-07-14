@@ -17,13 +17,22 @@
 //
 // settingsFields(profile) — OPTIONAL, synchronous, side-effect free. Returns
 //   the user-tunable hardware knobs (SettingsField[]) for one profile, each
-//   naming a Profile.config key plus the allowed values. This is how per-VM
-//   settings stay compatible with config being backend-private: the BACKEND
-//   declares which keys are safe to override and with what values; the manager
-//   only stores the picked values opaquely on the VM record (VmRecord.overrides)
-//   and shallow-merges them over profile.config at boot — it never invents or
-//   interprets a key itself. Values are bytes (displayed via store.ts's
-//   fmtMem, display-only like bootSource). A backend with nothing tunable
+//   naming a Profile.config key, its display `kind`, and the allowed values.
+//   This is how per-VM settings stay compatible with config being
+//   backend-private: the BACKEND declares which keys are safe to override, of
+//   what kind, and with what values; the manager only stores the picked values
+//   opaquely on the VM record (VmRecord.overrides) and shallow-merges them over
+//   profile.config at boot — it never invents or interprets a key itself.
+//   Three field kinds cover the knobs so far: "bytes" (a memory dropdown, shown
+//   via store.ts's fmtMem), "choice" (an enumerated dropdown with backend-
+//   supplied labels — e.g. boot order), and "toggle" (a boolean checkbox — e.g.
+//   ACPI). Every field carries its own `default`: the profile's EFFECTIVE
+//   default for that key, which the backend alone knows (a key absent from
+//   config still has a derived default — v86 computes boot_order from the
+//   primary disk, and an unset acpi defaults to false). The manager normalizes
+//   the user's picks against these declared defaults (store.ts normalizeOverrides
+//   drops any pick equal to its default), so a stock machine stores nothing and
+//   silently tracks future catalog changes. A backend with nothing tunable
 //   (Mini vMac's fixed hardware) simply omits the method — the Settings dialog
 //   then offers rename only.
 //
@@ -113,11 +122,34 @@
  *  @property {Object} config        backend-private boot config
  */
 
-/** @typedef {Object} SettingsField  one user-tunable hardware knob (see settingsFields)
- *  @property {string} key           Profile.config key the override replaces
- *  @property {string} label         display label ("Base Memory")
- *  @property {number[]} choices     allowed values in bytes, ascending (must include the profile default)
+/** @typedef {Object} BytesField  a memory-size knob (values in bytes, shown via fmtMem)
+ *  @property {"bytes"} kind
+ *  @property {string} key            Profile.config key the override replaces
+ *  @property {string} label          display label ("Base Memory")
+ *  @property {number} default        profile's effective default (bytes)
+ *  @property {number[]} choices      allowed values in bytes, ascending (must include `default`)
  */
+
+/** @typedef {{ value: number|string, label: string }} ChoiceOption  one enumerated value + its label */
+
+/** @typedef {Object} ChoiceField  an enumerated knob (dropdown with backend-supplied labels)
+ *  @property {"choice"} kind
+ *  @property {string} key            Profile.config key the override replaces
+ *  @property {string} label          display label ("Boot Order")
+ *  @property {number|string} default profile's effective default (must be one of `options`)
+ *  @property {ChoiceOption[]} options  allowed values + labels (must include `default`)
+ */
+
+/** @typedef {Object} ToggleField  a boolean knob (checkbox)
+ *  @property {"toggle"} kind
+ *  @property {string} key            Profile.config key the override replaces
+ *  @property {string} label          display label ("ACPI")
+ *  @property {boolean} default       profile's effective default
+ */
+
+/** One user-tunable hardware knob (see settingsFields). A discriminated union
+ *  over `kind`: the manager renders each kind but never interprets the key.
+ *  @typedef {BytesField | ChoiceField | ToggleField} SettingsField */
 
 /** @typedef {{ write(bytes: Uint8Array): void, onData(cb: (b: Uint8Array) => void): void }} SerialChannel */
 

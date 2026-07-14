@@ -34,7 +34,12 @@ import { createQgaClient } from "../../guest-agent/qga.js";
 import { GALLERY_BACKEND_IDS, getBackend } from "./backends/registry.js";
 import { buildMachinesView, type MachinesViewHandle, type Profile } from "./view.ts";
 import { buildGalleryView, type GalleryEntry } from "./gallery-view.ts";
-import { buildSettingsView, type SettingsFieldSpec, type SettingsResult } from "./settings-view.ts";
+import {
+  buildSettingsView,
+  type SettingsFieldSpec,
+  type SettingsResult,
+  type SettingValue,
+} from "./settings-view.ts";
 import { buildVmView } from "./vm-view.ts";
 import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
@@ -157,16 +162,16 @@ export function createMachines() {
     const backend = await getBackend(vm.backendId);
     const profile = backend.catalog().find((p: { id: string }) => p.id === vm.profileId);
     if (!profile) return;
-    const config = profile.config as Record<string, unknown>;
     const fields = (backend.settingsFields?.(profile) ?? []) as SettingsFieldSpec[];
 
-    // Per-field profile default + current effective value (override wins).
+    // Each field declares its own effective default (the backend alone knows
+    // it — a key can be absent from config yet still have a derived default,
+    // e.g. v86's boot_order). Current value = stored override, else default.
     const defaults: Record<string, unknown> = {};
-    const initial: Record<string, number> = {};
+    const initial: Record<string, SettingValue> = {};
     for (const f of fields) {
-      defaults[f.key] = config[f.key];
-      const cur = vm.overrides?.[f.key] ?? config[f.key];
-      initial[f.key] = typeof cur === "number" ? cur : f.choices[0];
+      defaults[f.key] = f.default;
+      initial[f.key] = (vm.overrides?.[f.key] as SettingValue) ?? f.default;
     }
 
     async function save(result: SettingsResult): Promise<void> {
@@ -200,7 +205,7 @@ export function createMachines() {
         sheet: managerWin,
         noTaskButton: true,
         width: 420,
-        height: 300,
+        height: 340,
         minWidth: 320,
         minHeight: 220,
       },

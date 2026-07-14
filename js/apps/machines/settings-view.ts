@@ -15,29 +15,39 @@ import {
   Button,
   Input,
   Select,
+  Checkbox,
   FormRow,
   Panel,
   signal,
   fg,
   bgWindow,
-  type Signal,
   type WindowChrome,
   type SelectEntry,
 } from "../../../sdk/gui/toolkit.ts";
 import { fmtMem } from "./store.ts";
 
-/** A backend SettingsField (backend-types.js) as index.ts hands it over. */
-export interface SettingsFieldSpec {
-  key: string;
-  label: string;
-  choices: number[];
-}
+/** An override value — a memory/enum number, an enum string, or a toggle. */
+export type SettingValue = number | string | boolean;
+
+/** A backend SettingsField (backend-types.js) as index.ts hands it over — a
+ *  discriminated union over `kind`. `default` is the profile's effective
+ *  default (index.ts normalizes the picks against it before storing). */
+export type SettingsFieldSpec =
+  | { kind: "bytes"; key: string; label: string; default: number; choices: number[] }
+  | {
+      kind: "choice";
+      key: string;
+      label: string;
+      default: number | string;
+      options: { value: number | string; label: string }[];
+    }
+  | { kind: "toggle"; key: string; label: string; default: boolean };
 
 export interface SettingsResult {
   name: string;
   /** field key -> picked value, for EVERY field (defaults included) —
    *  index.ts normalizes against the profile defaults before storing. */
-  values: Record<string, number>;
+  values: Record<string, SettingValue>;
 }
 
 export interface SettingsViewHandle {
@@ -48,7 +58,7 @@ export interface SettingsViewOpts {
   vmName: string;
   fields: SettingsFieldSpec[];
   /** field key -> current effective value (existing override or profile default). */
-  initial: Record<string, number>;
+  initial: Record<string, SettingValue>;
   onCancel: () => void;
   onOk: (result: SettingsResult) => void;
 }
@@ -82,18 +92,42 @@ export function buildSettingsView(
     .padY(8)
     .child(new FormRow("Name", nameInput, { labelWidth: LABEL_W }));
 
-  // ── System: one Select per backend-declared field ──
-  const picked = new Map<string, Signal<number>>();
+  // ── System: one control per backend-declared field, by kind. Each field
+  // registers a reader closure returning its current SettingValue; the view
+  // never interprets the key, only its declared kind. ──
+  const readers = new Map<string, () => SettingValue>();
   const systemBody = new Box().flexCol().gap(6).padX(10).padY(8);
   for (const field of opts.fields) {
-    const current = opts.initial[field.key] ?? field.choices[0];
-    const value = signal<number>(current);
-    picked.set(field.key, value);
+    if (field.kind === "toggle") {
+      const cur = Boolean(opts.initial[field.key] ?? field.default);
+      const box = new Checkbox().checked(cur);
+      readers.set(field.key, () => box.isChecked());
+      systemBody.child(new FormRow(field.label, box, { labelWidth: LABEL_W }));
+      continue;
+    }
+    if (field.kind === "choice") {
+      const cur = opts.initial[field.key] ?? field.default;
+      const entries: SelectEntry[] = field.options.map((o) => ({
+        value: String(o.value),
+        label: o.label,
+      }));
+      const value = signal<string>(String(cur));
+      const sel = new Select(entries).value(String(cur)).onChange((v) => value.set(v));
+      // Map the string-keyed selection back to the option's real value type.
+      const byKey = new Map(field.options.map((o) => [String(o.value), o.value]));
+      readers.set(field.key, () => byKey.get(value.get()) ?? value.get());
+      systemBody.child(new FormRow(field.label, sel, { labelWidth: LABEL_W }));
+      continue;
+    }
+    // bytes
+    const cur = Number(opts.initial[field.key] ?? field.default);
     const entries: SelectEntry[] = field.choices.map((v) => ({
       value: String(v),
       label: fmtMem(v),
     }));
-    const sel = new Select(entries).value(String(current)).onChange((v) => value.set(Number(v)));
+    const value = signal<number>(cur);
+    const sel = new Select(entries).value(String(cur)).onChange((v) => value.set(Number(v)));
+    readers.set(field.key, () => value.get());
     systemBody.child(new FormRow(field.label, sel, { labelWidth: LABEL_W }));
   }
 
@@ -112,8 +146,8 @@ export function buildSettingsView(
   foot.children([cancelBtn, okBtn]);
 
   function submit(): void {
-    const values: Record<string, number> = {};
-    for (const [key, sig] of picked) values[key] = sig.get();
+    const values: Record<string, SettingValue> = {};
+    for (const [key, read] of readers) values[key] = read();
     opts.onOk({ name: nameInput.getValue(), values });
   }
   nameInput.onEnter(() => submit());

@@ -1,6 +1,6 @@
 // Wine — runs Windows 98 (Win32 PE) executables via the vendored
 // wine-assembly interpreter. One app, two jobs:
-//   • a catalog window (Start-menu launch) that browses ~110 demo programs,
+//   • a catalog window (Start-menu launch) that browses ~60 demo programs,
 //     downloads them on first run, and has an "Open…" button to run a local
 //     .exe from your files;
 //   • the runner itself — one window per exe (instanceKey by inode), each an

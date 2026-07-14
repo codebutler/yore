@@ -1,0 +1,903 @@
+// Wine-Assembly: JS host for the WASM x86 interpreter
+// Win98Renderer is loaded from lib/renderer.js (included via <script> in index.html)
+
+class WineAssembly {
+  static SOURCE_VERSION = '101';
+
+  constructor() {
+    this.instance = null;
+    this.memory = null;
+    this.running = false;
+    this.renderer = null;
+    this.resourceJson = null;
+    this.threadManager = null;
+    this._wasmModule = null;
+    this.stepsPerSlice = 100000;
+    this.verbose = false;
+  }
+
+  readString(ptr) {
+    const bytes = new Uint8Array(this.memory.buffer);
+    let str = '';
+    for (let i = ptr; bytes[i] !== 0 && i < ptr + 1024; i++) {
+      str += String.fromCharCode(bytes[i]);
+    }
+    return str;
+  }
+
+  primeAudio() {
+    const AC = (typeof AudioContext !== 'undefined') ? AudioContext :
+               (typeof webkitAudioContext !== 'undefined') ? webkitAudioContext : null;
+    if (!AC) return null;
+    if (!this._audioCtx) {
+      try { this._audioCtx = new AC({ sampleRate: 44100 }); }
+      catch (_) {
+        try { this._audioCtx = new AC(); } catch (_) { this._audioCtx = null; }
+      }
+    }
+    if (this._audioCtx && this._audioCtx.state === 'suspended') {
+      try { this._audioCtx.resume(); } catch (_) {}
+    }
+    return this._audioCtx;
+  }
+
+  getImports(options) {
+    const self = this;
+    const opts = options || {};
+    const ctx = {
+      getMemory: () => self.memory.buffer,
+      apiTable: self.apiTable,
+      get renderer() { return self.renderer; },
+      get resourceJson() { return self.resourceJson; },
+      get dllResources() { return self.dllResources; },
+      get exports() { return opts.exports || (self.instance ? self.instance.exports : null); },
+      vfs: opts.vfs || null,
+      sharedGdi: opts.sharedGdi || null,
+      get _audioCtx() { return self._audioCtx; },
+      set _audioCtx(v) { self._audioCtx = v; },
+      readFile: (name) => {
+        const baseName = name.replace(/^.*[\\\/]/, '');
+        const lowerName = name.toLowerCase().replace(/\//g, '\\');
+        const lowerBase = baseName.toLowerCase();
+        const vfs = ctx.vfs || (self._helpCtx && self._helpCtx.vfs);
+        if (vfs && vfs.files) {
+          const candidates = [
+            lowerName,
+            'c:\\' + lowerName.replace(/^\\+/, ''),
+            'c:\\' + lowerBase,
+          ];
+          for (const p of candidates) {
+            const entry = vfs.files.get(p);
+            if (entry && entry.data) return entry.data;
+          }
+          for (const [p, entry] of vfs.files) {
+            if (String(p).split('\\').pop() === lowerBase && entry && entry.data) return entry.data;
+          }
+        }
+        try {
+          const xhr = new XMLHttpRequest();
+          const exeDir = self._exeUrl ? self._exeUrl.replace(/[^\/\\]*$/, '') : '';
+          const url = exeDir ? exeDir + baseName : 'binaries/' + baseName;
+          xhr.open('GET', url, false);
+          xhr.responseType = 'arraybuffer';
+          xhr.send();
+          if (xhr.status === 200) return new Uint8Array(xhr.response);
+        } catch (_) {}
+        return null;
+      },
+      onExit: (code) => {
+        self.running = false;
+        if (self.renderer) {
+          if (self._multiApp) {
+            self._removeAppWindows();
+          } else {
+            self.renderer._exited = true;
+            self.renderer.windows = {};
+          }
+          self.renderer.repaint();
+        }
+      },
+    };
+    if (!opts.detached) {
+      self._helpCtx = ctx;
+      self.hostCtx = ctx;
+    }
+    const base = createHostImports(ctx);
+    ctx.sharedGdi = base.gdi;
+    const h = base.host;
+
+    // --- Browser-specific overrides ---
+    h.log = (ptr, len) => {
+      if (self.verbose) {
+        const bytes = new Uint8Array(self.memory.buffer, ptr, len);
+        const text = new TextDecoder().decode(bytes);
+        console.log('[wine-asm]', text);
+        self.logToUI('[wine-asm] ' + text);
+      }
+    };
+    h.log_i32 = (val) => {
+      if (self.verbose) {
+        console.log('[wine-asm] i32:', '0x' + (val >>> 0).toString(16));
+        self.logToUI('[wine-asm] i32: 0x' + (val >>> 0).toString(16));
+      }
+    };
+    // Browser-only Open/Save common-dialog hooks. has_dom returns 1 so
+    // $create_open_dialog renders the Upload / Download button.
+    h.has_dom = () => 1;
+    h.pick_file_upload = (dlgHwnd, destDirWa) => {
+      // Native <input type="file"> picker. On selection, write the file
+      // bytes into the VFS at "<destDir>\<picked.name>", then call the
+      // opendlg_refresh_listbox export so WAT repopulates the listbox.
+      const destDir = self.readString(destDirWa) || 'C:\\';
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.style.display = 'none';
+      input.onchange = async (ev) => {
+        const file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        const buf = new Uint8Array(await file.arrayBuffer());
+        const vfs = self._helpCtx && self._helpCtx.vfs;
+        if (vfs) {
+          const fullPath = destDir.replace(/\\$/, '') + '\\' + file.name;
+          vfs.files.set(fullPath.toLowerCase(), { data: buf, attrs: 0x20 });
+          console.log(`[upload] wrote ${fullPath} (${buf.length} bytes)`);
+        }
+        if (self.instance.exports.opendlg_refresh_listbox) {
+          self.instance.exports.opendlg_refresh_listbox(dlgHwnd);
+          if (self.renderer) self.renderer.invalidate(dlgHwnd);
+        }
+        document.body.removeChild(input);
+      };
+      document.body.appendChild(input);
+      input.click();
+    };
+    h.file_download = (pathWa) => {
+      const path = self.readString(pathWa);
+      if (!path) return;
+      const vfs = self._helpCtx && self._helpCtx.vfs;
+      if (!vfs) return;
+      const entry = vfs.files.get(path.toLowerCase());
+      if (!entry) {
+        console.log(`[download] no file at ${path}`);
+        return;
+      }
+      const blob = new Blob([entry.data], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = path.replace(/^.*\\/, '');
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 1000);
+      console.log(`[download] ${path} (${entry.data.length} bytes)`);
+    };
+    // The About dialog is built entirely in WAT by $create_about_dialog
+    // (see src/09a-handlers.wat:$handle_ShellAboutA). This host import
+    // only logs; matches lib/host-imports.js signature.
+    h.shell_about = (dlgHwnd, ownerHwnd, appPtr) => {
+      const appName = self.readString(appPtr);
+      console.log(`[ShellAbout] dlg=0x${dlgHwnd.toString(16)} owner=0x${ownerHwnd.toString(16)} "${appName}"`);
+      self.logToUI(`[ShellAbout] ${appName}`);
+      return 1;
+    };
+    h.message_box = (hWnd, textPtr, captionPtr, uType) => {
+      const text = self.readString(textPtr);
+      const caption = self.readString(captionPtr);
+      console.log(`[MessageBox] "${caption}": "${text}"`);
+      self.logToUI(`[MessageBox] ${caption}: ${text}`);
+      return 1;
+    };
+    h.exit = (code) => {
+      console.log('[ExitProcess] code:', code);
+      if (!self._inDllInit) {
+        self.logToUI('[ExitProcess] code: ' + code);
+        self.logToUI('--- Program exited ---');
+        self.running = false;
+        if (self.renderer) {
+          if (self._multiApp) {
+            self._removeAppWindows();
+          } else {
+            self.renderer._exited = true;
+            self.renderer.windows = {};
+          }
+          self.renderer.repaint();
+        }
+      }
+    };
+    h.create_window = (hwnd, style, x, y, cx, cy, titlePtr, menuId) => {
+      const title = self.readString(titlePtr);
+      if (self.verbose) console.log(`[CreateWindow] hwnd=0x${hwnd.toString(16)} title="${title}" menu=${menuId} pos=${x},${y} size=${cx}x${cy}`);
+      self.logToUI(`[CreateWindow] "${title}"`);
+      if (self.renderer) self.renderer.createWindow(hwnd, style, x, y, cx, cy, title, menuId, self.instance, self.memory);
+      return hwnd;
+    };
+    h.dialog_loaded = (hwnd, parentHwnd) => {
+      if (self.verbose) console.log(`[CreateDialog] hwnd=0x${hwnd.toString(16)} parent=0x${parentHwnd.toString(16)}`);
+      if (self.renderer) self.renderer.createDialog(hwnd, parentHwnd, self.instance, self.memory);
+    };
+
+    h.set_window_text = (hwnd, textPtr) => {
+      const text = self.readString(textPtr);
+      console.log(`[SetWindowText] hwnd=0x${hwnd.toString(16)} "${text}"`);
+      if (self.renderer) self.renderer.setWindowText(hwnd, text);
+    };
+    h.set_menu = (hwnd, menuResId) => {
+      console.log(`[SetMenu] hwnd=0x${hwnd.toString(16)} menuRes=${menuResId}`);
+      if (self.renderer) self.renderer.setMenu(hwnd, menuResId);
+    };
+
+    // --- Input ---
+    h.check_input = () => {
+      if (!self.renderer) return 0;
+      // In multi-app mode, only dequeue events for this app's hwnd range
+      let evt;
+      if (self._hwndBase && self._multiApp) {
+        const lo = self._hwndBase;
+        const hi = lo + 0x10000;
+        const q = self.renderer.inputQueue;
+        const idx = q.findIndex(e => !e.hwnd || (e.hwnd >= lo && e.hwnd < hi));
+        if (idx < 0) return 0;
+        evt = q.splice(idx, 1)[0];
+      } else {
+        evt = self.renderer.checkInput();
+      }
+      if (!evt) return 0;
+      self._lastInputEvent = evt;
+      if (evt.msg !== 0x200) {
+        self.logToUI('[input] msg=0x' + evt.msg.toString(16) + ' wParam=0x' + evt.wParam.toString(16));
+      }
+      return (evt.wParam << 16) | (evt.msg & 0xFFFF);
+    };
+    h.check_input_lparam = () => {
+      return self._lastInputEvent ? (self._lastInputEvent.lParam | 0) : 0;
+    };
+    h.check_input_hwnd = () => {
+      return self._lastInputEvent ? (self._lastInputEvent.hwnd | 0) : 0;
+    };
+
+    // Wire thread/event imports to ThreadManager
+    h.create_thread = (s, p, sz) => self.threadManager ? self.threadManager.createThread(s, p, sz) : 0;
+    h.exit_thread = (c) => self.threadManager && self.threadManager.exitThread(c);
+    h.create_event = (m, i) => self.threadManager ? self.threadManager.createEvent(m, i) : 0;
+    h.set_event = (handle) => self.threadManager ? self.threadManager.setEvent(handle) : 1;
+    h.reset_event = (handle) => self.threadManager ? self.threadManager.resetEvent(handle) : 1;
+    h.wait_single = (handle, t) => self.threadManager ? self.threadManager.waitSingle(handle, t) : 0;
+    h.wait_multiple = (n, ha, wa, t) => self.threadManager ? self.threadManager.waitMultiple(n, ha, wa, t) : 0;
+    h.create_semaphore = (initial, max) => self.threadManager ? self.threadManager.createSemaphore(initial, max) : 0;
+    h.release_semaphore = (handle, count, prev) => self.threadManager ? self.threadManager.releaseSemaphore(handle, count, prev) : 0;
+
+    // Memory is set later in init()
+    h.memory = null;
+
+    return { host: h, gdi: base.gdi };
+  }
+
+  logToUI(msg) {
+    console.log(msg);
+    const el = document.getElementById('log');
+    if (el) {
+      el.textContent += msg + '\n';
+      el.scrollTop = el.scrollHeight;
+    }
+  }
+
+  _getVersionInfo() {
+    const info = {};
+    try {
+      const mem = new Uint8Array(this.memory.buffer);
+      const needle = 'VS_VERSION_INFO';
+      const searchStart = 0x12000;
+      const searchEnd = Math.min(searchStart + 0x200000, mem.length);
+      let viBase = 0;
+      for (let p = searchStart; p < searchEnd - needle.length * 2; p += 2) {
+        let match = true;
+        for (let j = 0; j < needle.length; j++) {
+          if (mem[p + j * 2] !== needle.charCodeAt(j) || mem[p + j * 2 + 1] !== 0) { match = false; break; }
+        }
+        if (match) { viBase = p - 6; break; }
+      }
+      if (!viBase) return info;
+      const dv = new DataView(this.memory.buffer);
+      const viSize = dv.getUint16(viBase, true);
+      const keys = ['CompanyName', 'FileDescription', 'FileVersion', 'LegalCopyright', 'ProductName', 'ProductVersion'];
+      for (const key of keys) {
+        for (let p = viBase; p < viBase + viSize - key.length * 2; p += 2) {
+          let match = true;
+          for (let j = 0; j < key.length; j++) {
+            if (mem[p + j * 2] !== key.charCodeAt(j) || mem[p + j * 2 + 1] !== 0) { match = false; break; }
+          }
+          if (!match) continue;
+          let vp = p + (key.length + 1) * 2;
+          while (vp % 4 !== 0) vp++;
+          let val = '';
+          for (let j = vp; j < viBase + viSize - 1; j += 2) {
+            const ch = mem[j] | (mem[j + 1] << 8);
+            if (ch === 0) break;
+            val += String.fromCharCode(ch);
+          }
+          if (val) info[key] = val;
+          break;
+        }
+      }
+    } catch (e) {
+      console.warn('[ShellAbout] version info parse error:', e);
+    }
+    return info;
+  }
+
+  async ensureUiFontsReady() {
+    if (typeof document === 'undefined' || !document.fonts || !document.fonts.load) return;
+    const loads = [
+      document.fonts.load('11px "W95FA"'),
+      document.fonts.load('bold 11px "W95FA"'),
+      document.fonts.load('12px "W95FA"'),
+      document.fonts.load('16px "Fixedsys Excelsior"'),
+    ];
+    if (document.fonts.ready) loads.push(document.fonts.ready);
+    try {
+      await Promise.race([
+        Promise.all(loads),
+        new Promise(resolve => setTimeout(resolve, 3000)),
+      ]);
+    } catch (_) {}
+  }
+
+  async init(canvas) {
+    const compileEl = typeof document !== 'undefined' && document.getElementById('compile-status');
+    let showTimeout = null;
+    const cacheWarm = !!WineAssembly._wasmModulePromise;
+    if (compileEl && !cacheWarm) {
+      showTimeout = setTimeout(() => {
+        compileEl.style.display = 'block';
+      }, 100);
+    }
+    await this.ensureUiFontsReady();
+    const wasmModule = await WineAssembly.getWasmModule();
+    if (showTimeout) clearTimeout(showTimeout);
+    if (compileEl) compileEl.style.display = 'none';
+    // Load api_table.json so resolve_ordinal can map ordinal imports (e.g.
+    // COMCTL32#17 -> InitCommonControls) to real handler IDs. Without this
+    // every ordinal call crashes as "<ord> unimplemented".
+    if (!this.apiTable) {
+      try {
+        const r = await fetch(`src/api_table.json?v=${WineAssembly.SOURCE_VERSION}`);
+        this.apiTable = await r.json();
+      } catch (e) {
+        console.warn('[host] failed to load api_table.json:', e);
+        this.apiTable = [];
+      }
+    }
+    const imports = this.getImports();
+
+    // Create shared memory externally
+    this.memory = new WebAssembly.Memory({ initial: 2048, maximum: 2048, shared: true });
+    imports.host.memory = this.memory;
+
+    this.instance = await WebAssembly.instantiate(wasmModule, imports);
+    this._wasmModule = wasmModule;
+    if (this.renderer) {
+      this.renderer.wasm = this.instance;
+      this.renderer.wasmMemory = this.memory;
+    }
+
+    // Create ThreadManager
+    const self = this;
+    const makeWorkerImports = (tid) => {
+      const mainCtx = self.hostCtx || self._helpCtx || {};
+      const wi = self.getImports({
+        detached: true,
+        exports: self.instance.exports,
+        vfs: mainCtx.vfs,
+        sharedGdi: mainCtx.sharedGdi,
+      });
+      wi.host.memory = self.memory;
+      wi.host.log = () => {};
+      wi.host.log_i32 = () => {};
+      wi.host.exit = () => {};
+      return wi;
+    };
+    this.threadManager = new ThreadManager(this._wasmModule, this.memory, this.instance, makeWorkerImports);
+
+    if (canvas && !this.renderer) {
+      this.renderer = new Win98Renderer(canvas);
+    }
+  }
+
+  static getWasmModule() {
+    if (!WineAssembly._wasmModulePromise) {
+      WineAssembly._wasmModulePromise = (async () => {
+        const tailCalls = WineAssembly.supportsWasmTailCalls();
+        console.log(`[host] wasm tail calls ${tailCalls ? 'enabled' : 'not available; using compatibility dispatch'}`);
+        const bytes = await compileWat(
+          f => fetch(`src/${f}?v=${WineAssembly.SOURCE_VERSION}`).then(r => r.text()),
+          { tailCalls, sourceVersion: WineAssembly.SOURCE_VERSION }
+        );
+        return WebAssembly.compile(bytes);
+      })();
+    }
+    return WineAssembly._wasmModulePromise;
+  }
+
+  static supportsWasmTailCalls() {
+    if (WineAssembly._supportsWasmTailCalls !== undefined) {
+      return WineAssembly._supportsWasmTailCalls;
+    }
+    // Minimal module:
+    // (module (type (func)) (func (type 0) (return_call 1)) (func (type 0)))
+    const probe = new Uint8Array([
+      0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00,
+      0x01, 0x04, 0x01, 0x60, 0x00, 0x00,
+      0x03, 0x03, 0x02, 0x00, 0x00,
+      0x0A, 0x09, 0x02, 0x04, 0x00, 0x12, 0x01, 0x0B, 0x02, 0x00, 0x0B,
+    ]);
+    let ok = false;
+    try {
+      ok = typeof WebAssembly !== 'undefined' &&
+        typeof WebAssembly.validate === 'function' &&
+        WebAssembly.validate(probe);
+    } catch (_) {
+      ok = false;
+    }
+    WineAssembly._supportsWasmTailCalls = ok;
+    return ok;
+  }
+
+  async loadExe(url) {
+    if (!this.instance) await this.init();
+
+    const resp = await fetch(url);
+    const exeBytes = new Uint8Array(await resp.arrayBuffer());
+    this._exeBytes = exeBytes;
+
+    // Resource parsing lives in WAT ($find_resource, $dlg_load,
+    // $menu_load, $string_load_a, $rsrc_find_data_wa). The JS side no
+    // longer pre-parses anything from the EXE bytes.
+
+    // Load EXE into staging buffer
+    const staging = this.instance.exports.get_staging();
+    const mem = new Uint8Array(this.memory.buffer);
+    mem.set(exeBytes, staging);
+
+    // Load PE
+    const entry = this.instance.exports.load_pe(exeBytes.length);
+    console.log('PE loaded. Entry: 0x' + (entry >>> 0).toString(16).padStart(8, '0'));
+
+    // Initialize DirectX COM vtable thunks (must be after load_pe sets image_base).
+    if (this.instance.exports.init_dx_com_thunks) {
+      this.instance.exports.init_dx_com_thunks();
+    }
+
+    // Set EXE name from URL
+    const exeName = url.replace(/^.*[\\\/]/, '');
+    this._exeName = exeName;
+    this._exeUrl = url;
+    if (this._helpCtx && this._helpCtx.vfs && this._helpCtx.vfs.files) {
+      const exeData = new Uint8Array(exeBytes);
+      this._helpCtx.vfs.files.set('c:\\app.exe', { data: exeData, attrs: 0x20 });
+      this._helpCtx.vfs.files.set('c:\\' + exeName.toLowerCase(), { data: exeData, attrs: 0x20 });
+    }
+    if (this.instance.exports.set_exe_name) {
+      const enc = new TextEncoder();
+      const nameBytes = enc.encode(exeName);
+      const mem2 = new Uint8Array(this.memory.buffer);
+      const tmpOff = staging; // reuse staging as scratch
+      mem2.set(nameBytes, tmpOff);
+      this.instance.exports.set_exe_name(tmpOff, nameBytes.length);
+    }
+
+    return entry;
+  }
+
+  async loadFiles(urls, options = {}) {
+    const vfs = this._helpCtx && this._helpCtx.vfs;
+    if (!vfs) return;
+    const concurrency = Math.max(1, options.concurrency || 6);
+    let loaded = 0, failed = 0, next = 0;
+    const total = urls.length;
+    const loadOne = async (item) => {
+      // Accept plain string (flat → c:\basename) or {url, vfsPath} for nested layouts.
+      const url = (typeof item === 'string') ? item : item.url;
+      const explicit = (typeof item === 'object') ? item.vfsPath : null;
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) {
+          failed++;
+          return;
+        }
+        const data = new Uint8Array(await resp.arrayBuffer());
+        let vfsPath;
+        if (explicit) {
+          vfsPath = explicit.toLowerCase().replace(/\//g, '\\');
+          if (!/^[a-z]:/.test(vfsPath)) vfsPath = 'c:\\' + vfsPath.replace(/^\\+/, '');
+          // Also register every parent directory so GetFileAttributes(dir) returns FILE_ATTRIBUTE_DIRECTORY.
+          let p = vfsPath;
+          while (true) {
+            const idx = p.lastIndexOf('\\');
+            if (idx <= 2) break;
+            p = p.slice(0, idx);
+            vfs.dirs.add(p);
+          }
+        } else {
+          vfsPath = 'c:\\' + url.replace(/^.*[\\\/]/, '').toLowerCase();
+        }
+        vfs.files.set(vfsPath, { data, attrs: 0x20 });
+        loaded++;
+      } catch (_) {
+        failed++;
+      } finally {
+        if (options.onProgress) options.onProgress({ loaded, failed, total, url });
+      }
+    };
+
+    const workers = Array.from({ length: Math.min(concurrency, total) }, async () => {
+      while (next < total) {
+        const item = urls[next++];
+        await loadOne(item);
+      }
+    });
+    await Promise.all(workers);
+    if (failed && options.required) {
+      throw new Error(`failed to load ${failed} of ${total} data files`);
+    }
+  }
+
+  async loadDlls(dllPaths) {
+    if (!this.instance) return;
+    const _loadDlls = (typeof DllLoader !== 'undefined' && DllLoader.loadDlls) || (typeof loadDlls === 'function' && loadDlls);
+    if (!_loadDlls) return;
+    // dllPaths can be strings (URLs) or {name, bytes} objects
+    const configs = [];
+    for (const item of dllPaths) {
+      if (typeof item === 'string') {
+        const resp = await fetch(item);
+        if (!resp.ok) { console.error('Failed to fetch DLL:', item); continue; }
+        const bytes = new Uint8Array(await resp.arrayBuffer());
+        const name = item.split('/').pop();
+        configs.push({ name, bytes });
+      } else {
+        configs.push(item);
+      }
+    }
+    const exeBytes = this._exeBytes;
+    this._inDllInit = true;
+    const opts = {};
+    if (this._exeName) opts.exeName = this._exeName;
+    if (this._extraArgs) opts.extraArgs = this._extraArgs;
+    opts.registerDllResources = (dllConfigs, dllResults) => {
+      for (let i = 0; i < dllConfigs.length && i < dllResults.length; i++) {
+        this._registerDllBitmapResources(dllConfigs[i].name, dllConfigs[i].bytes, dllResults[i].loadAddr);
+      }
+    };
+    const results = _loadDlls(this.instance.exports, this.memory.buffer, exeBytes, configs, console.log, opts);
+    this._inDllInit = false;
+    this.running = true;
+  }
+
+  async handleComDllLoad() {
+    const exports = this.instance.exports;
+    // Read pending DLL name from COM yield state
+    const dllNameWA = exports.get_com_dll_name ? exports.get_com_dll_name() : 0;
+    if (!dllNameWA) {
+      console.error('COM yield but no pending DLL name');
+      exports.clear_yield();
+      return;
+    }
+    const mem = new Uint8Array(this.memory.buffer);
+    let dllName = '';
+    for (let i = 0; i < 260; i++) {
+      const ch = mem[dllNameWA + i];
+      if (!ch) break;
+      dllName += String.fromCharCode(ch);
+    }
+    // Extract just the filename
+    const fileName = dllName.split('\\').pop().toLowerCase();
+    console.log(`[COM] Loading DLL: ${fileName}`);
+
+    try {
+      // Try to fetch the DLL
+      const paths = [`binaries/dlls/${fileName}`, `binaries/plugins/${fileName}`, `dlls/${fileName}`];
+      let dllBytes = null;
+      for (const p of paths) {
+        try {
+          const resp = await fetch(p);
+          if (resp.ok) {
+            dllBytes = new Uint8Array(await resp.arrayBuffer());
+            console.log(`[COM] Fetched ${p} (${dllBytes.length} bytes)`);
+            break;
+          }
+        } catch (_) {}
+      }
+      // Fallback: check VFS for the DLL bytes
+      if (!dllBytes && this._helpCtx && this._helpCtx.vfs) {
+        const vfs = this._helpCtx.vfs;
+        for (const vp of [dllName.toLowerCase(), 'c:\\' + fileName, 'c:\\plugins\\' + fileName]) {
+          const entry = vfs.files.get(vp);
+          if (entry && entry.data) {
+            dllBytes = entry.data;
+            console.log(`[COM] Found ${fileName} in VFS (${dllBytes.length} bytes)`);
+            break;
+          }
+        }
+      }
+      if (!dllBytes) {
+        console.error(`[COM] Failed to fetch DLL: ${fileName}`);
+        // Clear yield and let CoCreateInstance fail with REGDB_E_CLASSNOTREG
+        exports.clear_yield();
+        // Set EAX to error, advance ESP past the 5 stdcall args
+        exports.set_eax(0x80040154);
+        exports.set_esp(exports.get_esp() + 24);
+        return;
+      }
+
+      // Load the DLL using existing infrastructure
+      const _loadDll = (typeof DllLoader !== 'undefined' && DllLoader.loadDll) || null;
+      if (_loadDll) {
+        const result = _loadDll(exports, this.memory.buffer, dllBytes);
+        console.log(`[COM] DLL loaded at 0x${result.loadAddr.toString(16)}`);
+        // Patch EXE imports if we have EXE bytes
+        if (this._exeBytes) {
+          const _patchExeImports = (typeof DllLoader !== 'undefined' && DllLoader.patchExeImports) || null;
+          if (_patchExeImports) {
+            _patchExeImports(exports, this.memory.buffer, this._exeBytes, console.log);
+          }
+        }
+        // Call DllMain if entry point exists
+        if (result.dllMain) {
+          const _callDllMain = (typeof DllLoader !== 'undefined' && DllLoader.callDllMain) || null;
+          if (_callDllMain) {
+            _callDllMain(exports, result.loadAddr, result.dllMain, console.log);
+          }
+        }
+      }
+
+      // Clear yield — run() will re-enter CoCreateInstance handler
+      // which will retry and find the DLL now loaded
+      exports.clear_yield();
+      // Don't advance ESP — the handler will be re-invoked by the dispatch
+    } catch (e) {
+      console.error('[COM] DLL load error:', e);
+      exports.clear_yield();
+      exports.set_eax(0x80004005); // E_FAIL
+      exports.set_esp(exports.get_esp() + 24);
+    }
+  }
+
+  async handleHelpLoad() {
+    const ctx = this._helpCtx;
+    const baseName = (ctx._helpPendingPath || '').replace(/^.*[\\\/]/, '');
+    if (!baseName) {
+      this.instance.exports.clear_yield();
+      return;
+    }
+    const paths = ['binaries/help/' + baseName, 'binaries/' + baseName];
+    let data = null;
+    for (const url of paths) {
+      try {
+        const resp = await fetch(url);
+        if (resp.ok) {
+          data = new Uint8Array(await resp.arrayBuffer());
+          break;
+        }
+      } catch (_) {}
+    }
+    if (data && typeof HlpParser !== 'undefined') {
+      try {
+        const parser = new HlpParser(data);
+        if (parser.parse()) {
+          ctx._helpParser = parser;
+          console.log(`[HelpLoad] Parsed ${baseName}: ${parser.topics.length} topics`);
+        }
+      } catch (e) {
+        console.error('[HelpLoad] Parse error:', e);
+      }
+    }
+    ctx._helpPendingPath = null;
+    this.instance.exports.clear_yield();
+  }
+
+  _registerDllBitmapResources(name, bytes, loadAddr) {
+    const _extractBitmapBytes = (typeof extractBitmapBytes === 'function')
+      ? extractBitmapBytes
+      : (typeof dibLib !== 'undefined' && dibLib.extractBitmapBytes);
+    if (!_extractBitmapBytes) return;
+    try {
+      const bitmapBytes = _extractBitmapBytes(bytes);
+      const count = Object.keys(bitmapBytes).length;
+      if (count > 0) {
+        this.dllResources = this.dllResources || {};
+        this.dllResources[loadAddr] = { bitmapBytes };
+        console.log(`DLL resources: ${name} has ${count} bitmaps`);
+      }
+    } catch (_) {}
+  }
+
+  async handleLoadLibrary() {
+    const exports = this.instance.exports;
+    const nameWA = exports.get_loadlib_name ? exports.get_loadlib_name() : 0;
+    if (!nameWA) {
+      exports.set_eax && exports.set_eax(0);
+      exports.clear_yield && exports.clear_yield();
+      return;
+    }
+    const mem = new Uint8Array(this.memory.buffer);
+    let dllName = '';
+    for (let i = 0; i < 260 && mem[nameWA + i]; i++) {
+      dllName += String.fromCharCode(mem[nameWA + i]);
+    }
+    const fileName = dllName.split('\\').pop().toLowerCase();
+    const ctx = this._helpCtx;
+    let dllBytes = ctx && ctx.readFile ? ctx.readFile(dllName) : null;
+
+    if (!dllBytes) {
+      const paths = [`binaries/dlls/${fileName}`, `binaries/plugins/${fileName}`, `dlls/${fileName}`];
+      for (const p of paths) {
+        try {
+          const resp = await fetch(p);
+          if (resp.ok) {
+            dllBytes = new Uint8Array(await resp.arrayBuffer());
+            break;
+          }
+        } catch (_) {}
+      }
+    }
+
+    if (!dllBytes) {
+      console.error(`[LoadLibrary] DLL not found: ${fileName}`);
+      exports.set_eax && exports.set_eax(0);
+      exports.clear_yield && exports.clear_yield();
+      return;
+    }
+
+    const _loadDll = (typeof DllLoader !== 'undefined' && DllLoader.loadDll) || null;
+    const _patchDllImports = (typeof DllLoader !== 'undefined' && DllLoader.patchDllImports) || null;
+    const _callDllMain = (typeof DllLoader !== 'undefined' && DllLoader.callDllMain) || null;
+    if (!_loadDll) {
+      exports.set_eax && exports.set_eax(0);
+      exports.clear_yield && exports.clear_yield();
+      return;
+    }
+
+    try {
+      const result = _loadDll(exports, this.memory.buffer, dllBytes);
+      console.log(`[LoadLibrary] ${fileName} loaded at 0x${result.loadAddr.toString(16)}`);
+      this._registerDllBitmapResources(fileName, dllBytes, result.loadAddr);
+      if (_patchDllImports) {
+        _patchDllImports(exports, this.memory.buffer, [{ name: fileName, bytes: dllBytes }], [result], console.log);
+      }
+      if (result.dllMain && _callDllMain) {
+        _callDllMain(exports, result.loadAddr, result.dllMain, console.log);
+      }
+      exports.set_eax && exports.set_eax(result.loadAddr);
+    } catch (e) {
+      console.error('[LoadLibrary] load error:', e);
+      exports.set_eax && exports.set_eax(0);
+    }
+    exports.clear_yield && exports.clear_yield();
+  }
+
+  _removeAppWindows() {
+    if (!this.renderer || !this._hwndBase) return;
+    const lo = this._hwndBase;
+    const hi = lo + 0x10000;
+    for (const hwnd of Object.keys(this.renderer.windows)) {
+      const h = Number(hwnd);
+      if (h >= lo && h < hi) {
+        delete this.renderer.windows[hwnd];
+      }
+    }
+  }
+
+  run(stepsPerSlice = 100000) {
+    this.stepsPerSlice = stepsPerSlice;
+    this.running = true;
+    const self = this;
+    const step = async () => {
+      if (!self.running) return;
+      try {
+        const activeStepsPerSlice = Math.max(1000, (self.stepsPerSlice | 0) || stepsPerSlice);
+        // Check if main thread is waiting
+        if (self.threadManager && self.threadManager.checkMainYield()) {
+          // Main still waiting — just run worker threads
+        } else {
+          if (self.renderer) {
+            self.renderer.wasm = self.instance;
+            self.renderer.wasmMemory = self.memory;
+          }
+          const runStart = self.renderer && self.renderer._profileNow ? self.renderer._profileNow() : 0;
+          self.instance.exports.run(activeStepsPerSlice);
+          if (runStart && self.renderer && self.renderer._profileMark) {
+            self.renderer._profileMark('wasm-run-slice', {
+              steps: activeStepsPerSlice,
+              ms: self.renderer._profileNow() - runStart,
+            });
+          }
+          self._dxPresentTick = ((self._dxPresentTick || 0) + 1) & 15;
+          if (self._dxPresentTick === 0 && self.hostCtx && self.hostCtx.sharedGdi && self.hostCtx.sharedGdi.presentBestDxOffscreen) {
+            self.hostCtx.sharedGdi.presentBestDxOffscreen();
+          }
+          if (self.renderer && self.renderer.flushRepaint) {
+            self.renderer.flushRepaint(true);
+          }
+          self._runSliceCount = (self._runSliceCount || 0) + 1;
+          self._runHeartbeat = ((self._runHeartbeat || 0) + 1) & 31;
+          if (self.instance && self.instance.exports) {
+            const ex = self.instance.exports;
+            const windows = self.renderer && self.renderer.windows ? Object.keys(self.renderer.windows).length : 0;
+            const shouldLog = windows === 0
+              ? (self._runSliceCount <= 64 || (self._runSliceCount & 7) === 0)
+              : (self._runSliceCount <= 8 || self._runHeartbeat === 0);
+            if (shouldLog) {
+              const hex32 = v => (v >>> 0).toString(16).padStart(8, '0');
+              const eip = ex.get_eip ? ex.get_eip() >>> 0 : 0;
+              const ecx = ex.get_ecx ? ex.get_ecx() >>> 0 : 0;
+              const esi = ex.get_esi ? ex.get_esi() >>> 0 : 0;
+              const yr = ex.get_yield_reason ? ex.get_yield_reason() >>> 0 : 0;
+              self.logToUI(`[run] slice=${self._runSliceCount} eip=0x${hex32(eip)} ecx=0x${hex32(ecx)} esi=0x${hex32(esi)} yield=${yr} windows=${windows}`);
+            }
+          }
+        }
+        if (!self.instance.exports.get_eip() && !self.instance.exports.get_yield_reason()) {
+          self.logToUI('--- Program exited ---');
+          self.running = false;
+          if (self.renderer && self._multiApp) {
+            self._removeAppWindows();
+            self.renderer.repaint();
+          }
+          return;
+        }
+        // Handle yield reasons
+        const yieldReason = self.instance.exports.get_yield_reason();
+        if (yieldReason === 3) {
+          await self.handleComDllLoad();
+          if (self.running) { setTimeout(step, 0); }
+          return;
+        }
+        if (yieldReason === 4) {
+          await self.handleHelpLoad();
+          if (self.running) { setTimeout(step, 0); }
+          return;
+        }
+        if (yieldReason === 5) {
+          await self.handleLoadLibrary();
+          if (self.running) { setTimeout(step, 0); }
+          return;
+        }
+        // Spawn and run worker threads
+        if (self.threadManager) {
+          if (self.threadManager._pendingThreads.length) {
+            await self.threadManager.spawnPending();
+          }
+          if (self.threadManager.hasActiveThreads()) {
+            self.threadManager.runSlice(Math.min(activeStepsPerSlice, 10000));
+            self._dxPresentTick = ((self._dxPresentTick || 0) + 1) & 15;
+            if (self._dxPresentTick === 0 && self.hostCtx && self.hostCtx.sharedGdi && self.hostCtx.sharedGdi.presentBestDxOffscreen) {
+              self.hostCtx.sharedGdi.presentBestDxOffscreen();
+            }
+            if (self.renderer && self.renderer.flushRepaint) {
+              self.renderer.flushRepaint(true);
+            }
+          }
+        }
+      } catch (e) {
+        let eip = 0, yr = 0;
+        try { eip = self.instance.exports.get_eip(); } catch {}
+        try { yr = self.instance.exports.get_yield_reason(); } catch {}
+        const eipHex = '0x' + (eip >>> 0).toString(16).padStart(8, '0');
+        const unimpl = self.hostCtx && self.hostCtx.lastUnimplemented;
+        const tag = unimpl ? ` [unimplemented: ${unimpl}]` : '';
+        console.error('WASM crash:', e, 'EIP=' + eipHex, 'yield=' + yr, tag);
+        self.logToUI('ERROR: ' + e.message + ' @ EIP=' + eipHex + ' yield=' + yr + tag);
+        self.running = false;
+        return;
+      }
+      if (self.running) {
+        setTimeout(step, 0);
+      }
+    };
+    step();
+  }
+}

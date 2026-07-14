@@ -25,7 +25,8 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { TIPS } from "./tips.ts";
+import { now } from "../../time.js";
+import { TIPS, tipIndexForDate } from "./tips.ts";
 import { isStartupEnabled, setStartupEnabled } from "./store.ts";
 
 export interface TipsView {
@@ -43,7 +44,9 @@ interface Hooks {
 }
 
 function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "dispose"> {
-  const tipIndex = signal(0);
+  // Open on today's tip — deterministic per calendar day, identical for
+  // everyone. Next Tip advances from there.
+  const tipIndex = signal(tipIndexForDate(now(), TIPS.length));
   const startup = signal(false);
 
   function nextTip(): void {

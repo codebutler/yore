@@ -29,6 +29,7 @@ import { isSupported as canPreview } from "../html-canvas.js";
 import { attachPreview } from "./task-preview.js";
 import { isOnCurrentWorkspace } from "../virtual-desktops.js";
 import { wireDragReorder as installDragReorder } from "./drag-reorder.js";
+import { isWindowEl } from "../window-manager/window-el.js";
 
 let stripEl = null;
 
@@ -490,11 +491,13 @@ export function initTaskButtons() {
   // Live attribute changes (Filer setting `label` / `icon` per folder,
   // Notes retitling on rename, etc.) don't go through TOPIC_WINDOWS_CHANGED,
   // so observe label/icon attribute mutations across the tree and
-  // resync the strip when they fire on any cb-window.
+  // resync the strip when they fire on any window element (`<cb-window>` or
+  // a WindowSurface's `.tk-window` div — isWindowEl is tag-agnostic since
+  // Phase 3b/3c).
   const obs = new MutationObserver((records) => {
     for (const r of records) {
       const t = /** @type {Element | null} */ (r.target);
-      if (t?.tagName === "CB-WINDOW") {
+      if (isWindowEl(t)) {
         rebuild();
         return;
       }

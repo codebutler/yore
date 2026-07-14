@@ -20,6 +20,7 @@ import { write, readBlob } from "../../vfs/index.js";
 import { readVfsTree, ensureVfsDir, createVfsMirror } from "../../wasm-fs/index.js";
 import { alertDialog } from "../../dialog.js";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.js";
 
 // Structural slices of the .js engine seam (engine.js is checkJs:false).
 interface FsBridge {
@@ -136,7 +137,7 @@ export function createTic80Driver(hostEl: unknown): Tic80Driver {
   // steal focus, so re-grab it. Query the canvas live each time. Attach once to
   // the cb-window (found via the shadow host), matching the classic setup().
   const canvasRoot = host.getRootNode() as ShadowRoot | null;
-  const win = ((canvasRoot?.host || host) as HTMLElement).closest<HTMLElement>("cb-window");
+  const win = ((canvasRoot?.host || host) as HTMLElement).closest<HTMLElement>(WINDOW_SEL);
   if (win) {
     const refocus = () => {
       const c = host.querySelector<HTMLCanvasElement>(".tic80-canvas");

@@ -14,6 +14,7 @@ import { workingArea } from "../../window-manager/index.js";
 import { pushHandler } from "../../keyboard.js";
 import { on as busOn } from "../../bus.js";
 import { TOPIC_BEFORE_MINIMIZE } from "../../window-actions.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.js";
 
 const CHAR_ANIM_MS = 200;
 const SCALE_ANIM_MS = 180;
@@ -340,10 +341,10 @@ export function create() {
       // use the union rect of the whole cluster so the crosshair frames
       // the trio as a single entity. Detached members are excluded.
       let rect = hoveredEl.getBoundingClientRect();
-      if (hoveredEl.matches && hoveredEl.matches("cb-window[group]:not([data-detached])")) {
+      if (hoveredEl.matches && hoveredEl.matches(`${WINDOW_SEL}[group]:not([data-detached])`)) {
         const g = hoveredEl.getAttribute("group");
         const members = document.querySelectorAll(
-          `cb-window[group="${g}"]:not([data-detached]):not(.minimized)`,
+          `${WINDOW_SEL}[group="${g}"]:not([data-detached]):not(.minimized)`,
         );
         if (members.length > 1) {
           let l = Infinity,

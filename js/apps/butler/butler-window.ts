@@ -16,6 +16,7 @@ import { createAgent, STANDARD_ANIMATIONS } from "./agent.js";
 import { splitStageDirections } from "./butler-model.ts";
 import { effect } from "../../../sdk/gui/reactive.ts";
 import type { ButlerStore } from "./store.ts";
+import { WINDOW_SEL } from "../../window-manager/window-el.js";
 
 // The character surface CSS the toolkit can't express: the mask sprite, the
 // mouth cut-out geometry, the asleep/thought chrome, and the gesture keyframes
@@ -175,7 +176,7 @@ export function createButlerDriver(
   // is the frame agent.moveTo repositions.
   function getWindow(): HTMLElement | null {
     const host = (face.getRootNode() as ShadowRoot | null)?.host;
-    return host?.closest?.("cb-window") ?? null;
+    return host?.closest?.(WINDOW_SEL) ?? null;
   }
 
   // ── robot mouth (waveform) ──────────────────────────────────────────────

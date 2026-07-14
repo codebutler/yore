@@ -16,6 +16,8 @@
 //     0×0 window. Report the transform-free layout size instead;
 //     left/top stay real for mouse coordinate mapping.
 
+import { WINDOW_SEL } from "./window-manager/window-el.js";
+
 /** @param {HTMLCanvasElement} canvas */
 export function adaptShadowCanvas(canvas) {
   const sht = /** @type {any} */ (globalThis).specialHTMLTargets;
@@ -38,7 +40,7 @@ export function installCanvasRefocus(canvas, { isLive = () => true } = {}) {
   // The canvas lives inside the cb-window's shadow root, so closest()
   // can't walk out directly — cross the boundary via the root's host.
   const canvasRoot = /** @type {any} */ (canvas.getRootNode());
-  const win = (canvasRoot.host || canvas).closest("cb-window");
+  const win = (canvasRoot.host || canvas).closest(WINDOW_SEL);
   if (!win) return;
   const refocus = () => {
     // document.activeElement only resolves to the shadow HOST; compare
@@ -82,7 +84,7 @@ export function routeWindowTitle(canvas, { format = (t) => t } = {}) {
     return;
   }
   const canvasRoot = /** @type {any} */ (canvas.getRootNode());
-  const win = (canvasRoot.host || canvas).closest("cb-window");
+  const win = (canvasRoot.host || canvas).closest(WINDOW_SEL);
   if (!win) return;
   const route = (ptr) => {
     const title = format(g.UTF8ToString(ptr));

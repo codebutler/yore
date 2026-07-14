@@ -6,6 +6,7 @@
 
 import { layout, init as initWM } from "./window-manager/index.js";
 export { activateWindow, focusPrevious, removeFromActiveStack } from "./window-manager/index.js";
+import { WINDOW_SEL } from "./window-manager/window-el.js";
 
 export const layoutWindows = layout;
 export const initWindows = initWM;
@@ -13,7 +14,7 @@ export const initWindows = initWM;
 // Open a minimized window directly (e.g. from the music tile click handler).
 export function openWindow(targetId) {
   const win = /** @type {HTMLElement & { activate?: () => void } | null} */ (
-    document.querySelector(`cb-window[data-min-id="${targetId}"]`)
+    document.querySelector(`${WINDOW_SEL}[data-min-id="${targetId}"]`)
   );
   if (!win) return;
   win.classList.remove("minimized");

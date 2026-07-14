@@ -35,6 +35,7 @@
 
 import { adaptShadowCanvas, installCanvasRefocus } from "../../wasm-canvas.js";
 import { releaseSlot } from "../../emscripten-slot.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.js";
 
 // Absolute (base-path-safe) URL of the vendored engine — engine.js is 3 dirs
 // deep under js/apps/classicube/.
@@ -169,7 +170,7 @@ export async function bootEngine({ host, onStatus = null } = {}) {
       syncSize();
       window.dispatchEvent(new UIEvent("resize"));
     };
-    const win = /** @type {any} */ (canvas.getRootNode()).host?.closest?.("cb-window");
+    const win = /** @type {any} */ (canvas.getRootNode()).host?.closest?.(WINDOW_SEL);
     if (win) {
       win.addEventListener("cb-window-geom-changed", onGeom);
       cleanups.push(() => win.removeEventListener("cb-window-geom-changed", onGeom));

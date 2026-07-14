@@ -17,6 +17,7 @@
 
 import { readBlob } from "../../vfs/index.js";
 import { readVfsTree, createVfsMirror } from "../../wasm-fs/index.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.js";
 
 // Structural slices of the .js engine seam (engine.js is checkJs:false).
 interface FsBridge {
@@ -137,7 +138,7 @@ export function createDosboxDriver(
   // canvas live each time — a reboot swaps it. Attach once to the cb-window
   // (found via the shadow host), matching the classic wireUp().
   const canvasRoot = host.getRootNode() as ShadowRoot | null;
-  const win = ((canvasRoot?.host || host) as HTMLElement).closest<HTMLElement>("cb-window");
+  const win = ((canvasRoot?.host || host) as HTMLElement).closest<HTMLElement>(WINDOW_SEL);
   if (win) {
     const refocus = () => {
       const c = host.querySelector<HTMLCanvasElement>(".dosbox-canvas");

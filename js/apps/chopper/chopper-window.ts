@@ -37,6 +37,7 @@ import {
   onPeerJoined,
   onPeerLeft,
 } from "./net.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.js";
 
 const STATE_HZ = 20;
 
@@ -400,7 +401,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   // The cb-window element: input.js needs win.setKeyHandler, render.js's
   // readTheme reads --c-fg/--c-accent off it. It's the shadow host's
   // enclosing window.
-  const win = rootNode?.host?.closest<HTMLElement>("cb-window") ?? null;
+  const win = rootNode?.host?.closest<HTMLElement>(WINDOW_SEL) ?? null;
 
   // ── Build the classic template DOM ────────────────────────────────
   const toolbar = mk("cb-toolbar", "chopper-toolbar");

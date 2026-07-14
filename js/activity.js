@@ -8,6 +8,7 @@
 import { TOPIC_WINDOWS_CHANGED } from "./window-manager/index.js";
 import { APPS } from "./app-registry.js";
 import { on as busOn, property as busProperty } from "./bus.js";
+import { WINDOW_SEL } from "./window-manager/window-el.js";
 
 // Bus property holding the current activity snapshot. Subscribers get
 // the full { music, game } object on each change.
@@ -35,7 +36,7 @@ export function getActivity() {
 // Fullscreen game wallpapers (kind:'game', category:'wallpaper') don't
 // count: there's no window for them, and they're a different "mode".
 function detectGame() {
-  const wins = document.querySelectorAll("cb-window[app]:not(.minimized):not([data-closed])");
+  const wins = document.querySelectorAll(`${WINDOW_SEL}[app]:not(.minimized):not([data-closed])`);
   for (const w of wins) {
     const id = w.getAttribute("app");
     const entry = APPS[id];

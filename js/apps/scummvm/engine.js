@@ -22,6 +22,7 @@
 import { GAMES } from "./games.js";
 import { readVfsTree } from "../../wasm-fs/index.js";
 import { releaseSlot } from "../../emscripten-slot.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.js";
 
 const USER_GAMES_DIR = "/Home/Games";
 const WORKER_URL = new URL("./scummvm-worker.js", import.meta.url);
@@ -261,7 +262,7 @@ export async function bootEngine({ canvas = null, onProgress = null } = {}) {
     await ready;
     onProgress?.({ label: "Ready", received: 1, total: 1 });
 
-    const win = /** @type {any} */ (canvasRoot.host || canvas).closest?.("cb-window") || null;
+    const win = /** @type {any} */ (canvasRoot.host || canvas).closest?.(WINDOW_SEL) || null;
     engineHandle = {
       worker,
       canvas,

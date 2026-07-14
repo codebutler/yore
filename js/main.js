@@ -42,6 +42,7 @@ import { installScriptingBridges } from "./scripting/system-events.js";
 import { mountBootCurtain, runBootSession, revealDesktop } from "./boot-session.js";
 import { initNetwork } from "./network/index.js";
 import { init as initVFS } from "./vfs/index.js";
+import { WINDOW_SEL } from "./window-manager/window-el.js";
 import { seedSystemDefaults } from "./system-defaults.js";
 import { finishBootstrap as finishTrayBootstrap } from "./taskbar/tray.js";
 // Install base.css + icons.css into the document FIRST, before anything
@@ -63,18 +64,24 @@ installCursorPaths();
 // fresh. `type: 'module'` because sw.js statically imports the vendored sucrase
 // bundle.
 //
-// Registration itself is fire-and-forget — it must not block the boot curtain
-// or the login panel (neither imports .ts). But `swControlled` is awaited
-// below, right before startSession(), which is the earliest point a .ts app
-// can be dynamically imported (Startup items, then any app the user opens).
-// Without this wait, a returning user who skips the login prompt can reach
-// startSession() before the newly-registered SW has activated + claimed this
-// page (skipWaiting + clients.claim() in sw.js are async), so the first .ts
-// import goes straight to the network — GitHub Pages serves `.ts` files with
-// a `video/mp2t` (MPEG transport stream) Content-Type, and the browser's
-// strict module-script MIME check rejects it ("Failed to fetch dynamically
-// imported module"). Waiting for `controllerchange` (or an already-set
-// `controller`) guarantees the page is SW-controlled before that first import.
+// Registration itself is fire-and-forget — it must not block the boot
+// curtain itself (mountBootCurtain() above already ran, synchronously, and
+// imports no .ts). But `swControlled` IS awaited below, right before
+// runBootSession() — since Phase 3c's mountWindow cutover (js/app-mount.js
+// now dynamically imports `sdk/gui/window-surface.ts` inside `doMountWindow`)
+// EVERY mounted window, including the boot session's own Log On panel, needs
+// a .ts import, not just post-login apps. Without this wait, the Log On
+// panel's first mountWindow call can reach the .ts import before the newly-
+// registered SW has activated + claimed this page (skipWaiting + clients.claim()
+// in sw.js are async), so the import goes straight to the network — GitHub
+// Pages serves `.ts` files with a `video/mp2t` (MPEG transport stream)
+// Content-Type, and the browser's strict module-script MIME check rejects it
+// ("Failed to fetch dynamically imported module"). Waiting for
+// `controllerchange` (or an already-set `controller`) guarantees the page is
+// SW-controlled before that first import. The boot curtain (already up)
+// covers the resulting brief wait, so the user sees no flash of unstyled
+// content — just a slightly later Log On panel appearance on a cold SW
+// registration.
 let swControlled = Promise.resolve();
 if ("serviceWorker" in navigator) {
   swControlled = navigator.serviceWorker
@@ -198,15 +205,19 @@ async function startSession() {
 document.fonts.ready.then(() => {
   document.getElementById("content").classList.add("fonts-loaded");
   setTimeout(() => {
-    document.querySelectorAll("cb-window.fade-in").forEach((el) => el.classList.add("visible"));
+    document.querySelectorAll(`${WINDOW_SEL}.fade-in`).forEach((el) => el.classList.add("visible"));
   }, 500);
 });
 
 // Gate the system on login: show the boot session (mobile warning + login),
 // THEN build the desktop behind the still-up curtain, THEN reveal it. Invite-
 // link routing runs only after the user has logged in and the system is up.
-await runBootSession();
+// `swControlled` is awaited FIRST — the Log On panel is itself a mountWindow
+// window, which now needs `sdk/gui/window-surface.ts` (see the registration
+// comment above), so the SW must control the page before ANY window mounts,
+// not just before post-login app launches.
 await swControlled;
+await runBootSession();
 await startSession();
 revealDesktop();
 consumeLinkOnBoot();

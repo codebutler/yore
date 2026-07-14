@@ -83,6 +83,16 @@ import { snapToCell } from "./drag-math.ts";
 const CELL = 10;
 const SETTLE_MS = 200;
 
+// Mobile gate. `js/mobile.js`'s `isMobile()` is the single source of truth
+// for this signal (evaluated once at boot — mode does not flip live) and
+// stamps `html.mobile`; this file has no static `js/` edge (see the header
+// comment), so it reads the same underlying class directly rather than
+// importing the helper. Keep in sync if js/mobile.js's detection class name
+// ever changes.
+function isMobileMode(): boolean {
+  return document.documentElement.classList.contains("mobile");
+}
+
 // The `_keyHandler` expando `js/window-manager/index.js` reads/writes
 // directly off a raw window DOM element (found via `WINDOW_SEL`) — same
 // shape a real `<cb-window>` carries. Declared once here rather than an
@@ -296,7 +306,12 @@ const FRAME_CSS = `
   opacity: 0.92;
 }
 .tk-window.minimized {
-  display: none;
+  /* !important: the frame's display:flex is set INLINE at construction
+   * (flexCol), so a plain display:none here silently loses — a window
+   * mounted with minimized:true (Amp's Sequencer) rendered visible while
+   * carrying the class. Classic cb-window had no inline display, so its
+   * plain rule worked; here the override is mandatory. */
+  display: none !important;
 }
 .tk-window.settling {
   transition:
@@ -496,6 +511,101 @@ const FRAME_CSS = `
 /* CSD guests draw their own frame — no accent rule under the buffer. */
 .tk-window.wl-csd > cb-body::after {
   display: none;
+}
+
+/* ── Mobile (Windows CE), frame half ────────────────────────────────
+   Strip chrome from main app windows: no titlebar, no resize handle, no
+   soft border/shadow (windows fill the working area edge-to-edge). Utility
+   windows (Properties, Preferences, dialogs) get the SAME mobile chrome
+   as regular apps — maximized to the working area, no titlebar/border/
+   shadow — but their drag/resize wiring stays live (see the
+   "isMobileMode() && !this.opts.utility" guard in wireDrag/wireResize
+   below) so they remain repositionable/resizable popovers; they rely on
+   in-content buttons (Cancel/OK/Close) for dismissal since they aren't
+   tracked by a mobile switcher. Non-lead cluster members (Viz, Playlist,
+   Sequencer behind Amp) hide entirely so the mobile experience shows only
+   the lead full-screen — their state stays alive in the DOM and is
+   reachable from the lead's own UI. Mirrors the deleted css/cb-window.css's
+   "html.mobile cb-window" block (window-body.css keeps the app-body half —
+   the .cb-scroll height override + touch-target toolbar sizing). */
+/* !important: the titlebar's display:flex comes from .flexRow() at
+ * construction (inline) — same reasoning as the paper-skin titlebar-hide
+ * rule above — so a plain display:none here would never win. Applied to
+ * the resize handle too for the same inline-style-precedence safety.
+ * Dialogs are excluded IN THE SELECTOR: classic cb-dialog.css re-showed
+ * the dialog titlebar (the close X is the primary touch dismissal) by
+ * out-specifying a plain hide rule, but specificity can't beat this
+ * !important — so the exception moves into the hide itself and the
+ * dialog titlebar simply keeps its inline display:flex. */
+html.mobile .tk-window:not(.cb-dialog) > .tk-window-titlebar {
+  display: none !important;
+}
+html.mobile .tk-window > .tk-window-resize {
+  display: none !important;
+}
+/* border/box-shadow are committed INLINE at construction (this.border(...)/
+ * this.shadow(...) above) — same reasoning as the wl-csd !important block
+ * above. */
+html.mobile .tk-window {
+  border-width: 0 !important;
+  box-shadow: none !important;
+}
+/* The cb-body::after bottom edge (above) is part of the frame chrome, so it
+ * goes with the border/shadow on mobile — mirrors the classic
+ * "html.mobile cb-window > cb-body::after { display: none }" rule. */
+html.mobile .tk-window > cb-body::after {
+  display: none;
+}
+/* Hide non-lead cluster members on mobile so each cluster shows only its
+ * lead. Amp is exempt — its onLayout pass stacks all members vertically
+ * into the working area, so they need to remain in flow. Excluding amp
+ * here (rather than over-overriding with "display: revert") keeps
+ * .tk-window.minimized's "display: none" working: a higher-specificity
+ * revert beats .minimized, so show-desktop / minimize would silently leave
+ * the panels onscreen. */
+html.mobile .tk-window[group]:not([group-lead]):not([group="amp"]) {
+  display: none !important;
+}
+/* Visible separator between stacked Amp cluster members on mobile — chrome
+ * is hidden so without this each member's bounds blur into the next, and
+ * the empty Viz panel reads as "Viz isn't showing up". */
+html.mobile .tk-window[group="amp"]:not([group-lead]) {
+  border-top: 1px solid rgb(var(--c-accent) / 0.35) !important;
+  border-bottom-width: 0;
+}
+/* The body host's own display:flex/flex-direction:column is already set
+ * INLINE unconditionally at construction (see the bodyHost setup above) —
+ * unlike the classic cb-body, which only flipped to a flex column on
+ * mobile. What's genuinely mobile-only is how its CHILDREN size: on mobile
+ * the app body must fill the maximized window without depending on
+ * applyHeight (which bypasses entirely on mobile — see applyHeight()
+ * below — and doesn't know about per-app toolbar classes like
+ * .cb-filer-toolbar). cb-toolbar and cb-statusbar keep their natural size;
+ * everything else stretches. NOTE: like the settling-transition rule in
+ * css/window-body.css, the ".tk-window-body > cb-toolbar"/".tk-window-body
+ * > cb-statusbar" selectors below are host-anchored and so cannot actually
+ * reach into a shadow-rooted app toolbar/statusbar either — cb-toolbar/
+ * cb-statusbar are shadow-root content, never a light-DOM direct child of
+ * the body host. Preserved verbatim (same dead-rule shape as the classic
+ * cb-window.css rule it mirrors) rather than "fixed" here. */
+html.mobile .tk-window > .tk-window-body > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+html.mobile .tk-window > .tk-window-body > cb-toolbar,
+html.mobile .tk-window > .tk-window-body > cb-statusbar {
+  flex: 0 0 auto;
+}
+
+/* Drag-anywhere cursor override: while a drag-anywhere window is being
+ * dragged, wireDrag() below adds .cb-window-dragging to <html>. Force the
+ * grabbing cursor on every element so the visual cursor stays grabbing
+ * regardless of pointer-capture quirks that freeze the captured-element
+ * cursor at pointerdown time. Mirrors the identical rule in the deleted
+ * css/cb-window.css. */
+html.cb-window-dragging,
+html.cb-window-dragging * {
+  cursor: var(--cursor-grabbing) !important;
 }
 `;
 
@@ -921,6 +1031,12 @@ export class WindowSurface extends Box {
     this.bodyHost.style.minHeight = "0";
     this.bodyHost.style.display = "flex";
     this.bodyHost.style.flexDirection = "column";
+    // `html.mobile` selectors can't cross the shadow boundary (the shadow
+    // root attaches lazily in mountToContent below), so mirror the mobile
+    // flag onto the body host itself, like cb-window.js's real body host
+    // did. App shadow sheets target mobile overrides with
+    // `:host([mobile]) …`.
+    if (isMobileMode()) this.bodyHost.setAttribute("mobile", "");
     this.el.appendChild(this.bodyHost);
 
     // ── Resize handle ──
@@ -1054,6 +1170,9 @@ export class WindowSurface extends Box {
    *  height:100%/flex child fills the space between chrome on its own
    *  (identical to CbWindow.applyHeight's comment). */
   applyHeight(h: number): void {
+    // Mobile windows fill the screen via flex layout on the body host —
+    // bypass (identical to CbWindow.applyHeight's isMobile() bypass).
+    if (isMobileMode()) return;
     this.h(h);
   }
 
@@ -1290,6 +1409,12 @@ export class WindowSurface extends Box {
   // work — `clusterMod` stays null and every cluster branch below is a
   // single falsy check.
   private wireDrag(): void {
+    // Mobile: app windows are locked to maximized; only utility windows
+    // (popover dialogs) remain draggable so they can be repositioned.
+    // isMobileMode() never flips live, so a one-time skip of the wiring
+    // (rather than a per-pointerdown check like cb-window.js's) is
+    // equivalent.
+    if (isMobileMode() && !this.opts.utility) return;
     const dragAnywhere = !!this.opts.dragAnywhere;
     const wholeWindowSource = !this.titlebarEl || dragAnywhere;
     const handle: Widget = wholeWindowSource ? this : (this.titlebarEl as Widget);
@@ -1442,6 +1567,9 @@ export class WindowSurface extends Box {
 
   // ── Resize ── (same Widget.draggable() + drag-math reuse as drag)
   private wireResize(handleWidget: Widget): void {
+    // Mobile: app windows are locked to maximized — no manual resize.
+    // Utility windows keep their handle so popover dialogs can grow.
+    if (isMobileMode() && !this.opts.utility) return;
     let startW = 0;
     let startH = 0;
     let minW = 220;

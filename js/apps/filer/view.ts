@@ -66,10 +66,11 @@ function toTreeNode(n: TreeNodeData): TreeNode {
 export function buildFilerView(
   chrome: WindowChrome,
   opts: {
-    treeRoot: () => TreeNodeData;
+    treeRoots: () => TreeNodeData[];
     treeExpanded: () => Set<string>;
     onTreeSelect: (path: string) => void;
     onTreeToggle: (path: string, expand: boolean) => void;
+    onTreeContext: (id: string, x: number, y: number) => void;
     initialPath: string;
   },
 ): FilerViewHandle {
@@ -86,7 +87,10 @@ export function buildFilerView(
     .minH(0)
     .value(opts.initialPath)
     .onSelect((id) => opts.onTreeSelect(id))
-    .onToggle((id, expanded) => opts.onTreeToggle(id, expanded));
+    .onToggle((id, expanded) => opts.onTreeToggle(id, expanded))
+    .onContext((d) => {
+      if (d.kind !== "empty" && d.id) opts.onTreeContext(d.id, d.x, d.y);
+    });
   // Matches the classic cb-filer-sidebar / cb-tree.cb-filer-tree rules
   // (css/filer/style.css, now retired): 168px default width (overridden
   // once a persisted "cb-splitter.filer.sidebar.w" value exists — a prior
@@ -233,7 +237,7 @@ export function buildFilerView(
 
   // Reflect the tree store's initial data + expansion into the widget;
   // dom-host.js calls `refreshTreeWidget` again on every store change.
-  tree.nodes([toTreeNode(opts.treeRoot())]).expanded(opts.treeExpanded());
+  tree.nodes(opts.treeRoots().map(toTreeNode)).expanded(opts.treeExpanded());
 
   return {
     root,
@@ -256,12 +260,9 @@ export function buildFilerView(
 // without reaching into the handle's closures.
 export function refreshTreeWidget(
   tree: Tree,
-  root: TreeNodeData,
+  roots: TreeNodeData[],
   expanded: Set<string>,
   currentPath: string,
 ): void {
-  tree
-    .nodes([toTreeNode(root)])
-    .expanded(expanded)
-    .value(currentPath);
+  tree.nodes(roots.map(toTreeNode)).expanded(expanded).value(currentPath);
 }

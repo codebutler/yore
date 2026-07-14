@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { QEMU_PROFILES, QEMU_VENDOR_FILES } from "./qemu-catalog.js";
+import { QEMU_PROFILES, QEMU_VENDOR_FILES, deriveQemuX86Profiles } from "./qemu-catalog.js";
+import { V86_PROFILES } from "./v86-catalog.js";
 
 describe("qemu-catalog", () => {
   test("profiles conform to the Profile shape", () => {
@@ -33,5 +34,36 @@ describe("qemu-catalog", () => {
       expect(p.config.args).toContain("-display");
       expect(p.config.args[p.config.args.indexOf("-display") + 1]).toBe("wasm");
     }
+  });
+
+  test("derived x86 profiles mirror v86 ids and obey the media rules", () => {
+    const derived = deriveQemuX86Profiles(V86_PROFILES);
+    expect(derived.length).toBeGreaterThan(0);
+    const v86Ids = new Set(V86_PROFILES.map((p) => p.id));
+    for (const p of derived) {
+      // Same id as the v86 twin — that's what groups the gallery tile.
+      expect(v86Ids.has(p.id), p.id).toBe(true);
+      const { media, args } = p.config;
+      expect(["fda", "hda", "cdrom"]).toContain(media.kind);
+      expect(media.url).toMatch(/^https:/);
+      expect(media.size).toBeGreaterThan(0);
+      expect(media.size).toBeLessThanOrEqual(256 * 1024 * 1024);
+      // The boot argv points at the fetched image, with an explicit format.
+      expect(args.join(" ")).toContain("file=/pack/media.img,format=raw");
+    }
+    // Save-state / chunk-streamed / 9p-root v86 profiles must NOT derive.
+    const derivedIds = new Set(derived.map((p) => p.id));
+    for (const p of V86_PROFILES) {
+      const c = p.config;
+      if (c.state || c.filesystem) {
+        expect(derivedIds.has(p.id), `${p.id} should be excluded`).toBe(false);
+      }
+    }
+  });
+
+  test("multi-engine ids exist (the gallery grouping has something to group)", () => {
+    const qemuIds = new Set(QEMU_PROFILES.map((p) => p.id));
+    const shared = V86_PROFILES.filter((p) => qemuIds.has(p.id));
+    expect(shared.length).toBeGreaterThan(10);
   });
 });

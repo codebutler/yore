@@ -31,7 +31,7 @@ import {
   dedupeName,
 } from "./store.ts";
 import { createQgaClient } from "../../guest-agent/qga.js";
-import { GALLERY_BACKEND_IDS, getBackend } from "./backends/registry.js";
+import { BACKEND_LABELS, GALLERY_BACKEND_IDS, getBackend } from "./backends/registry.js";
 import { buildMachinesView, type MachinesViewHandle, type Profile } from "./view.ts";
 import { buildGalleryView, type GalleryEntry } from "./gallery-view.ts";
 import {
@@ -102,19 +102,55 @@ export function createMachines() {
     // DOM lookup.
     const managerWin = findManagerWindow();
     if (!managerWin) return;
+    // An OS the gallery offers under SEVERAL engines (same profile id in more
+    // than one backend's catalog — e.g. classic x86 images bootable by both
+    // v86 and QEMU) collapses into ONE tile; confirming it asks which engine
+    // to use. `groups` keeps every (backend, profile) pair per id, in
+    // GALLERY_BACKEND_IDS order — the first is the tile shown + the default.
     const entries: GalleryEntry[] = [];
+    const groups = new Map<string, GalleryEntry[]>();
     for (const id of GALLERY_BACKEND_IDS) {
       const backend = await getBackend(id);
-      for (const profile of backend.catalog())
-        entries.push({ backendId: id, profile: profile as unknown as Profile });
+      for (const profile of backend.catalog()) {
+        const entry = { backendId: id, profile: profile as unknown as Profile };
+        const group = groups.get(entry.profile.id);
+        if (group) {
+          group.push(entry);
+        } else {
+          groups.set(entry.profile.id, [entry]);
+          entries.push(entry);
+        }
+      }
     }
 
     async function confirm(entry: GalleryEntry | null | undefined): Promise<void> {
       if (!entry) return;
+      let chosen = entry;
+      const group = groups.get(entry.profile.id) ?? [entry];
+      if (group.length > 1) {
+        // Multiple engines can run this OS — ask which one. OK = the default
+        // (first) engine; each alternative is an extra button resolving to
+        // its backend id; Cancel backs out entirely.
+        const label = (id: string) => (BACKEND_LABELS as Record<string, string>)[id] ?? id;
+        const choice = await confirmDialog(`Run “${entry.profile.name}” with which engine?`, {
+          title: "Choose Engine",
+          okLabel: label(group[0].backendId),
+          extraButtons: group.slice(1).map((g) => ({
+            label: label(g.backendId),
+            value: g.backendId,
+          })),
+        });
+        if (choice === false || choice == null) return;
+        if (typeof choice === "string") {
+          chosen = group.find((g) => g.backendId === choice) ?? group[0];
+        } else {
+          chosen = group[0];
+        }
+      }
       const rec = await createVm({
-        name: entry.profile.name,
-        backendId: entry.backendId,
-        profileId: entry.profile.id,
+        name: chosen.profile.name,
+        backendId: chosen.backendId,
+        profileId: chosen.profile.id,
       });
       view?.selectedId.set(rec.id);
       closeWindow(win);

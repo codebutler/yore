@@ -106,9 +106,12 @@ export const qemuBackend = {
           console.warn("[qemu worker]", m.message);
           break;
         case "download-progress":
-          // Fired once with done:true on the first painted frame — the guest
-          // is up.
-          if (onProgress && m.done) onProgress({ loaded: 0, done: true });
+          // Boot-image fetch progress (derived x86 profiles stream their disk
+          // image from the v86 host), then once with done:true on the first
+          // painted frame — the guest is up.
+          if (!onProgress) break;
+          if (m.done) onProgress({ loaded: 0, done: true });
+          else onProgress({ loaded: m.loaded || 0, total: m.total, fileName: m.fileName });
           break;
         case "frame": {
           const bmp = m.bitmap;
@@ -151,6 +154,7 @@ export const qemuBackend = {
         engineJs: config.engineJs,
         files,
         pack: config.pack,
+        media: config.media ?? null,
         args,
         savedState: savedBuf,
       },
@@ -241,10 +245,19 @@ export const qemuBackend = {
 
     /** @type {VmHandle} */
     return {
-      // virtio-blk primary disk; no optical drive or NIC yet (the full virtio
-      // zoo — 9p, virtio-serial/qemu-ga, vnet bridging — is the documented
-      // follow-up on #428).
-      devices: [{ kind: "hdd" }],
+      // The boot medium's indicator (floppy/cdrom/hdd); no NIC yet (the full
+      // virtio zoo — 9p, virtio-serial/qemu-ga, vnet bridging — is the
+      // documented follow-up on #428).
+      devices: [
+        {
+          kind:
+            config.media?.kind === "fda"
+              ? "floppy"
+              : config.media?.kind === "cdrom"
+                ? "cdrom"
+                : "hdd",
+        },
+      ],
       pause() {
         worker.postMessage({ type: "pause" });
       },

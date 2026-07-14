@@ -143,6 +143,32 @@ async function boot(m) {
     if (!resp.ok) throw new Error(`fetch ${name}: ${resp.status}`);
     packEntries.push([name, new Uint8Array(await resp.arrayBuffer())]);
   }
+  // Derived x86 profiles boot a remote disk image: fetch it whole into
+  // MEMFS as /pack/media.img, streaming progress to the BootProgress seam.
+  // no-referrer: the v86 image host (i.copy.sh) 403s any request carrying a
+  // Referer, and a worker's fetches don't inherit the page's referrer meta.
+  if (m.media) {
+    const resp = await fetch(m.media.url, { referrerPolicy: "no-referrer" });
+    if (!resp.ok) throw new Error(`fetch boot image: ${resp.status}`);
+    const fileName = m.media.url.split("/").pop();
+    const chunks = [];
+    let loaded = 0;
+    const reader = resp.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loaded += value.byteLength;
+      self.postMessage({ type: "download-progress", loaded, total: m.media.size, fileName });
+    }
+    const image = new Uint8Array(loaded);
+    let off = 0;
+    for (const c of chunks) {
+      image.set(c, off);
+      off += c.byteLength;
+    }
+    packEntries.push(["media.img", image]);
+  }
   const savedState = m.savedState ? new Uint8Array(m.savedState) : null;
 
   const factory = (await import(/* @vite-ignore */ urls.get(m.engineJs))).default;

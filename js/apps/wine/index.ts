@@ -18,7 +18,7 @@ import { appWindows, loadAppModule } from "../../app-registry.js";
 import { showWindowGroup, hideWindowGroup, closeWindow } from "../../window-actions.js";
 import { mountToolkitInstanceWindow, onWindowClose } from "../../gui-app.ts";
 import { alertDialog, confirmDialog } from "../../dialog.js";
-import { stat as vfsStat, list as vfsList, readBlob } from "../../vfs/index.js";
+import { stat as vfsStat, list as vfsList, readBlob, isWritablePath } from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
 import { buildWineView } from "./view.ts";
 import { createWineDriver, type WineDriver, type WineBootInput } from "./wine-window.ts";
@@ -116,6 +116,11 @@ export function create() {
     }
 
     const siblings = await gatherSiblings(entry);
+    // The exe's own folder backs the guest C:\ (two-way mirror, DOSBox-style),
+    // so saves/new files persist there and show in Filer — but only when it's
+    // writable; a read-only location (a mounted disc) gets a transient C:\.
+    const exeDir = String(entry.path).slice(0, String(entry.path).lastIndexOf("/"));
+    const mirrorDir = exeDir && isWritablePath(exeDir) ? exeDir : undefined;
     // This window starts as a small boot panel and BECOMES the program's first
     // window on adoption; further guest windows mount their own cb-windows from
     // the driver. Decoration mode (settings.ts) decides the framing:
@@ -188,6 +193,7 @@ export function create() {
           name,
           bytes,
           siblings,
+          mirrorDir,
           args: opts.args ?? (/\.scr$/i.test(name) ? "/s" : undefined),
           winver: opts.winver,
           dlls: opts.dlls,

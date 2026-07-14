@@ -99,6 +99,7 @@
     "js/apps/wine/view.ts",
     "js/apps/wine/pe.ts",
     "js/apps/wine/settings.ts",
+    "js/apps/wine/mirror.ts",
     "js/apps/wine/catalog.ts",
     "js/apps/wine/catalog-view.ts",
     "js/apps/wine/demos-store.ts",

@@ -1168,11 +1168,17 @@ function resetCanvasFill(record) {
 function applyWindowGeometry(record, geometry, bw, bh) {
   const { win, canvas } = record;
   if (!win || !canvas || record.isPopup) return;
-  const inset =
-    !!geometry &&
-    geometry.width > 0 &&
-    geometry.height > 0 &&
-    (geometry.x > 0 || geometry.y > 0 || geometry.width < bw || geometry.height < bh);
+  // DISABLED (#143 regression fix). Cropping the cb-window to the shadow-excluded
+  // geometry rect looked right in theory (grip hugs the visible edge) but in
+  // practice dropped the client's OWN border + drop-shadow: a GTK CSD app paints
+  // those into the buffer margin OUTSIDE the geometry rect, and pc already drops
+  // its own titlebar + resize grip for CSD windows (noTitlebar/noResize), so the
+  // inset left the window with no frame, no shadow, no border at all ("WTF!!!").
+  // A real compositor composites the WHOLE buffer (shadow and all); the geometry
+  // rect is only the logical resize/snap region, which pc doesn't need now that
+  // #143 is fixed in the compositor (enforceMinSize/maybeConfigureFixedSize) and
+  // the grip is a client concern. So: always show the full buffer 1:1.
+  const inset = false;
   // The shell owns the size during maximize (fills the work area) or an interactive
   // resize (the pointer drives it, and the guest is being told to repaint at that
   // size each frame — see the ResizeObserver in wireLifecycle). Leave the buffer

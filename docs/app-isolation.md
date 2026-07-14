@@ -79,7 +79,7 @@ await tellApp("mail", "compose", { to, toName });   // launch+show handled by th
 An app's cross-app surface is its **declared verbs** (`docs/cross-app-scripting.md`
 §7) — nothing else is reachable from outside.
 
-- "Intent methods" (`Mail.openCompose`, `Pager.openIm`, `Surf.openUrl`,
+- "Intent methods" (`Mail.openCompose`, `Buzz.openIm`, `Surf.openUrl`,
   `Terminal.openWith`, …) stop being methods on the `create()` instance. They
   become **declared verbs whose handler lives in the app's `scripting.ts`**,
   exactly like calc's `press`/`display`/`clear`.
@@ -225,15 +225,15 @@ Every `loadAppModule(id).method()` call is removed or reclassified. Sites today
 | Caller → target | Method | Class |
 |---|---|---|
 | cards → mail | `openCompose` | intent → verb |
-| cards → pager | `openIm` | intent → verb |
+| cards → buzz | `openIm` | intent → verb |
 | chirp → surf | `openUrl`/`show` | intent → verb / lifecycle |
 | help → surf | `openUrl`/`show` | intent → verb / lifecycle |
 | linux → terminal | `openWith` | intent → verb |
 | terminal → linux | `openConsole` | intent → verb (**check return**) |
 | terminal → surf | `openUrl` | intent → verb |
 | mail → cards | (lookup) | intent → verb |
-| pager → cards | (lookup) | intent → verb |
-| wire → pager | (lookup) | intent → verb |
+| buzz → cards | (lookup) | intent → verb |
+| wire → buzz | (lookup) | intent → verb |
 | run-dialog → surf | `openUrl` | intent → verb |
 
 Three buckets:

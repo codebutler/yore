@@ -34,7 +34,7 @@ const GROUP_LABELS = {
   "js/collab": "Collaboration",
   "js/scripting": "Scripting",
   "js/mail": "Mail service",
-  "js/pager": "Pager service",
+  "js/buzz": "Buzz service",
   "js/chirp": "Chirp service",
   "js/card-engine": "Card engine",
   "js/lib": "App-shape frames",

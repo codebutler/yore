@@ -1,7 +1,7 @@
 // Deterministic identicon avatars derived from a user's pubkey. Renders
 // a 5x5 symmetric grid (jdenticon-style) as inline SVG. The same pubkey
 // always produces the same icon — your icon is your identity. Shared helper
-// (Pager buddy/IM/get-info avatars + Chirp's profile/feed avatar fallback);
+// (Buzz buddy/IM/get-info avatars + Chirp's profile/feed avatar fallback);
 // callers that want their own class use identiconSvg() and build the <img>.
 //
 // Algorithm: SHA-256 the pubkey, use first 15 bits to fill the LEFT half
@@ -68,7 +68,7 @@ export function identiconImg(pubkeyHex, size = 32, alt = "") {
   // Returns an <img> element with the SVG inlined via data URI. Async
   // because the SVG itself is async.
   const img = document.createElement("img");
-  img.className = "cb-pager-identicon";
+  img.className = "cb-buzz-identicon";
   img.width = size;
   img.height = size;
   img.alt = alt;

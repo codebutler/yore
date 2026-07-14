@@ -1,23 +1,35 @@
-// Wine body view — minimal toolkit chrome: the guest-desktop host (filled by
-// wine-window.ts with the 640×480 canvas) over a cb-statusbar narrating boot
-// progress (compiling the interpreter, loading the PE, running). All engine
-// DOM lives in the driver behind `.hostEl()`.
+// Wine body views. In managed mode (see wine-window.ts) the pc window IS the
+// program's frame: the primary view starts as a small boot panel (host box +
+// statusbar narrating compile/PE-load progress) and, once the program's first
+// window appears, the driver drops the statusbar and the host becomes the
+// window's content canvas. Secondary guest windows (dialogs, extra top-level
+// windows) get the minimal `buildGuestFrame` — just a host box, pc chrome is
+// the frame.
 
-import { Window, Box, Label, StatusBar, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import {
+  Window,
+  Box,
+  Label,
+  StatusBar,
+  signal,
+  type WindowChrome,
+} from "../../../sdk/gui/toolkit.ts";
 
 export interface WineViewHandle {
   root: Window;
-  /** Hand the guest-desktop host element to the DOM driver. */
+  /** Hand the content host element to the DOM driver. */
   withHost(fn: (el: unknown) => void): void;
   setStatus(msg: string): void;
+  /** Managed-mode adoption hides the boot statusbar. */
+  setStatusVisible(visible: boolean): void;
 }
 
 export function buildWineView(chrome: WindowChrome): WineViewHandle {
-  // Win98 teal behind the canvas while it boots — the guest paints over it.
-  const host = new Box().grow().relative().clip().bg("#008080").minH(0);
+  const host = new Box().grow().relative().clip().minH(0);
 
   const status = new Label().text("Starting…");
-  const statusbar = new StatusBar().child(status);
+  const statusVisible = signal(true);
+  const statusbar = new StatusBar().child(status).bindVisible(statusVisible);
 
   const root = new Window(chrome)
     .flexCol()
@@ -31,5 +43,17 @@ export function buildWineView(chrome: WindowChrome): WineViewHandle {
     root,
     withHost: (fn) => host.hostEl(fn),
     setStatus: (msg) => status.text(msg),
+    setStatusVisible: (v) => statusVisible.set(v),
   };
+}
+
+export interface GuestFrameHandle {
+  root: Window;
+  withHost(fn: (el: unknown) => void): void;
+}
+
+export function buildGuestFrame(chrome: WindowChrome): GuestFrameHandle {
+  const host = new Box().grow().relative().clip().minH(0);
+  const root = new Window(chrome).flexCol().boxBorder().fill().bg("var(--bg-window)").child(host);
+  return { root, withHost: (fn) => host.hostEl(fn) };
 }

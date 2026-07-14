@@ -11,7 +11,7 @@
 // the catalog's per-app hints (args / winver / extra DLLs).
 
 import { appWindows, loadAppModule } from "../../app-registry.js";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { showWindowGroup, hideWindowGroup, closeWindow } from "../../window-actions.js";
 import { mountToolkitInstanceWindow, onWindowClose } from "../../gui-app.ts";
 import { alertDialog } from "../../dialog.js";
 import { stat as vfsStat, list as vfsList, readBlob } from "../../vfs/index.js";
@@ -108,6 +108,11 @@ export function create() {
     }
 
     const siblings = await gatherSiblings(entry);
+    // Managed mode: this window starts as a small boot panel and BECOMES the
+    // program's first window (the driver resizes/retitles it on adoption);
+    // further guest windows mount their own cb-windows from the driver.
+    let winRef: unknown = null;
+    let instRef: WineWindowInstance | null = null;
     const { win, value } = await mountToolkitInstanceWindow<WineWindowInstance>(
       {
         app: "wine",
@@ -117,9 +122,15 @@ export function create() {
         minimized: true,
         noResize: true,
         noMaximize: true,
-        // 640×480 guest desktop + titlebar + statusbar.
-        width: 642,
-        height: 530,
+        width: 380,
+        height: 150,
+        // Real-WM close semantics: the × asks the running program to close
+        // (WM_CLOSE — save prompts appear as their own windows); the pc
+        // window only really closes when the guest window dies or nothing
+        // is running.
+        onClose: (w: unknown) => {
+          if (!instRef?.driver.requestClose()) closeWindow(w);
+        },
       },
       (chrome) => {
         chrome.setTitle(name + " — Wine");
@@ -127,13 +138,20 @@ export function create() {
         let driver: WineDriver | undefined;
         // hostEl runs synchronously — driver is assigned before build returns.
         view.withHost((el) => {
-          driver = createWineDriver(el, { onStatus: (m) => view.setStatus(m) });
+          driver = createWineDriver(el, {
+            onStatus: (m) => view.setStatus(m),
+            setStatusVisible: (v) => view.setStatusVisible(v),
+            setTitle: (t) => chrome.setTitle(t),
+            getPrimaryWin: () => winRef,
+          });
         });
         return { driver: driver!, booted: false };
       },
     );
+    winRef = win;
     showWindowGroup(win);
     const inst = value;
+    instRef = inst;
     onWindowClose(win, () => {
       inst.driver.teardown();
       drivers.delete(inst.driver);

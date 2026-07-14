@@ -22,8 +22,6 @@ import "./canvas-grid.js";
 import "./keyboard.js";
 import "./anim-speed.js";
 import "./components/cb-toolbar.js";
-import "./components/cb-taskbar.js";
-import "./components/cb-start-menu.js";
 import "./components/cb-desktop.js";
 import { initWindows } from "./windows.js";
 import { initTaskbar } from "./taskbar/index.js";

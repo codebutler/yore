@@ -30,6 +30,7 @@ import { attachPreview } from "./task-preview.js";
 import { isOnCurrentWorkspace } from "../virtual-desktops.js";
 import { wireDragReorder as installDragReorder } from "./drag-reorder.js";
 import { isWindowEl } from "../window-manager/window-el.js";
+import { createTaskButton } from "./elements.js";
 
 let stripEl = null;
 
@@ -137,9 +138,14 @@ function rebuild() {
     const label = titleFor(win);
     let btn = have.get(id);
     if (!btn) {
-      btn = document.createElement("cb-task-button");
+      btn = createTaskButton();
       btn.dataset.target = id;
       btn.setAttribute("label", label);
+      // createTaskButton() no longer stamps its label from the `label`
+      // attribute at connect time (there's no connectedCallback anymore) —
+      // set the text explicitly via the same expando setLabel() every
+      // update uses.
+      btn.setLabel(label);
       // Rich hover preview replaces the text tooltip when html-in-canvas is
       // available; otherwise fall back to the plain data-tooltip.
       if (!canPreview()) btn.setAttribute("data-tooltip", label);
@@ -147,9 +153,7 @@ function rebuild() {
       // width on the next frame. CSS owns the actual transition.
       btn.classList.add("entering");
       stripEl.insertBefore(btn, cursor);
-      // setIcon needs the inner glyph span — connectedCallback has run
-      // synchronously by this point because we inserted above.
-      btn.setIcon?.(glyphForWindow(win));
+      btn.setIcon(glyphForWindow(win));
       requestAnimationFrame(() => btn.classList.remove("entering"));
       btn.addEventListener("click", () => clickButton(win));
       btn.addEventListener("contextmenu", (e) => {
@@ -334,7 +338,7 @@ function rebuildMobile() {
 function ensureSwitcherButton() {
   if (switcherBtn && switcherBtn.isConnected) return;
   stripEl.replaceChildren();
-  switcherBtn = document.createElement("cb-task-button");
+  switcherBtn = createTaskButton();
   switcherBtn.classList.add("switcher");
   switcherBtn.addEventListener("click", toggleDrawer);
   stripEl.appendChild(switcherBtn);

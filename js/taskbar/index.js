@@ -13,6 +13,7 @@ import { initStartMenu } from "./start-menu.js";
 import { initShowDesktop } from "./show-desktop.js";
 import { initTaskbarContextMenu } from "./context-menu.js";
 import { initQuickLaunch } from "./quick-launch.js";
+import { createStartButton, createTray, createClock, createShowDesktop } from "./elements.js";
 
 export function initTaskbar() {
   const bar = /** @type {HTMLElement} */ (document.querySelector("cb-taskbar"));
@@ -21,14 +22,14 @@ export function initTaskbar() {
   // Stamp child layout. Manual rather than a template so the slots stay
   // in a known order and CSS can target by tag selectors.
   while (bar.firstChild) bar.removeChild(bar.firstChild);
-  const start = document.createElement("cb-start-button");
+  const start = createStartButton();
   // Quick Launch strip — Win98-style pinned-app launchers between the
   // start button and the task buttons. quick-launch.js owns the icons.
   const quickLaunch = document.createElement("div");
   quickLaunch.className = "cb-quick-launch";
   const tasks = document.createElement("div");
   tasks.className = "cb-tasks";
-  const tray = document.createElement("cb-tray");
+  const tray = createTray();
   // Mobile-only chevron: hides the tray strip behind a button that
   // pops the icons out under the bar. Always present in the DOM so we
   // don't have to fork the bar's layout — CSS flips visibility based on
@@ -37,12 +38,12 @@ export function initTaskbar() {
   trayToggle.className = "cb-tray-toggle";
   trayToggle.setAttribute("role", "button");
   trayToggle.setAttribute("aria-label", "System tray");
-  const clock = document.createElement("cb-clock");
+  const clock = createClock();
   // Virtual-desktop buzz — its own group between the clock and Show Desktop,
   // with a divider on each side. virtual-desktops.js fills + wires it.
   const buzz = document.createElement("div");
   buzz.className = "cb-desktop-buzz";
-  const showDesktop = document.createElement("cb-show-desktop");
+  const showDesktop = createShowDesktop();
   bar.appendChild(start);
   bar.appendChild(quickLaunch);
   bar.appendChild(tasks);

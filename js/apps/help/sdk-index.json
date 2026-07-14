@@ -888,6 +888,20 @@
           ]
         },
         {
+          "path": "js/taskbar/elements.js",
+          "title": "elements",
+          "blurb": "Plain-element factories for the taskbar's \"elements\" — these used to be custom elements (<cb-task-button>, <cb-tray-i…",
+          "exports": [
+            "createTray",
+            "createStartButton",
+            "createShowDesktop",
+            "createQuickLaunchIcon",
+            "createTaskButton",
+            "createTrayIcon",
+            "createClock"
+          ]
+        },
+        {
           "path": "js/taskbar/index.js",
           "title": "index",
           "blurb": "Mount the bottom taskbar.",

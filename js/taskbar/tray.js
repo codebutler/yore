@@ -28,6 +28,7 @@
 
 import { registerTrayIcon, unregisterTrayIcon } from "../app-registry.js";
 import { refreshIfShowing as refreshTooltipIfShowing } from "../tooltip.js";
+import { createTrayIcon } from "./elements.js";
 
 const icons = new Map(); // id → { label, icon, attention, onClick, onContextMenu }
 
@@ -68,7 +69,7 @@ function render(id) {
   );
   if (!el) {
     el = /** @type {HTMLElement & { _clickWired?: boolean, _ctxWired?: boolean }} */ (
-      document.createElement("cb-tray-icon")
+      createTrayIcon()
     );
     el.dataset.id = id;
     // Enter animation: starts collapsed (width 0, opacity 0) and

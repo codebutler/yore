@@ -1079,6 +1079,7 @@ const ICONS_CSS = `
 .px-pause-solid   { --icon: url(../img/icons/hackernoon/solid/pause-solid.svg); }
 .px-stop          { --icon: url(../img/icons/pc/stop.svg); }
 .px-eject         { --icon: url(../img/icons/pc/eject.svg); }
+.px-hdd           { --icon: url(../img/icons/pc/hdd.svg); }
 
 /* Window tiling / split-screen (maximize-button right-click menu) */
 .px-snap-left         { --icon: url(../img/icons/pc/snap-left.svg); }

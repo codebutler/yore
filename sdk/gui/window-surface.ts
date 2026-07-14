@@ -466,13 +466,36 @@ const FRAME_CSS = `
  * construction, so these need !important to win — same reasoning as the
  * paper-skin .active rules above. (Mirrors css/cb-window.css's
  * cb-window.wl-csd block, which stopped matching when the 3c cutover made
- * guest windows .tk-window divs; CSD windows mount noTitlebar, and
- * WindowSurface has no cb-body::after bottom line or body padding, so the
- * frame strip is the whole fix.) */
+ * guest windows .tk-window divs; CSD windows mount noTitlebar.) */
 .tk-window.wl-csd {
   background: transparent !important;
   border-width: 0 !important;
   box-shadow: none !important;
+}
+/* The window's bottom edge. The frame border is committed inline with
+ * border-bottom-width: 0 (mirroring the classic cb-window), and the bottom
+ * line is drawn as a pseudo-element pinned INSIDE cb-body instead — so the
+ * body's overflow:hidden clips it away naturally as the collapse animation
+ * shrinks the body to 0 height. A real border-bottom would render on the
+ * zero-height box too, doubling against the titlebar's border-bottom.
+ * (Verbatim from the deleted css/cb-window.css's cb-body::after rule, which
+ * the 3c cutover dropped — every window lost its bottom edge.) */
+.tk-window > cb-body {
+  position: relative;
+  overflow: hidden;
+}
+.tk-window > cb-body::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: rgb(var(--c-accent) / 0.55);
+}
+/* CSD guests draw their own frame — no accent rule under the buffer. */
+.tk-window.wl-csd > cb-body::after {
+  display: none;
 }
 `;
 

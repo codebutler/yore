@@ -96,25 +96,32 @@ const PACKAGES = {
   },
   // PC Guest Tools (#435) — the "Insert Guest Tools CD" disc for Linux guests
   // in the Machines app (9P automount + pcctl over /Ctl, and the qemu-ga ttyS1
-  // autostart that enables clean Power Off, #436). A tiny static disc built by
+  // autostart that enables clean Power Off, #436). A tiny disc built by
   // scripts/build-guest-tools-iso-package.mjs from scripts/guest-tools/; the
   // Machines app fetches it with ensurePackageBlob("guest-tools") and hot-inserts
   // the bytes into the running v86 guest's ATAPI drive (never mounted into pc's
-  // VFS). Republish = bump version + sha256 here and upload the new versioned
-  // object (guest-tools-disc.yml). sha256/bytes are pinned to the built disc by
-  // scripts/build-guest-tools-iso-package.test.js.
+  // VFS).
+  //
+  // CHANNEL package (channel: true) — the disc digest is resolved live from
+  // packages/guest-tools/latest.json, NOT pinned here. The xorriso build is NOT
+  // byte-reproducible across environments (three CI/dev runs produced three
+  // different sha256s at the same 458752 bytes — the Namespace runner image /
+  // xorriso release + on-disc metadata vary), so a hardcoded sha can never match
+  // what CI publishes. Instead guest-tools-disc.yml uploads whatever it built and
+  // writes latest.json with THAT build's sha (version = the content hash); the
+  // guest fetches latest.json (channel.js) and verifies against it. Republish is
+  // pure R2 writes (versioned .iso + latest.json), no repo change. The
+  // url/bytes/sha256/version below are only an offline/no-pointer SEED fallback
+  // (channel.js) — not the authoritative digest.
   "guest-tools": {
     pkgId: "guest-tools",
+    channel: true,
     title: "PC Guest Tools",
     isoName: "guest-tools.iso",
-    url: "https://pc-previews.eric-c6b.workers.dev/packages/guest-tools/1.iso",
+    // Seed fallback only (see channel note above); latest.json is authoritative.
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/guest-tools/acfe1d55b1226e1007c46c9efac07787bee4447e7411774baa6493f1ff38bcfd.iso",
     bytes: 458752,
-    // Pinned to the CI (guest-tools-disc.yml, Ubuntu jammy / xorriso 1.5.4)
-    // build — that is the .iso published to R2 and the bytes the guest verifies.
-    // A local build on a newer xorriso (e.g. 24.04's 1.5.6) yields the same
-    // LENGTH but a different digest (version-dependent on-disc metadata), so
-    // re-pin from a CI run, not a dev machine (see the build test's note).
-    sha256: "0d19f44bd159c9edce363f3675104340f36d5a06315eb1b5b2d8649db8325ad8",
+    sha256: "acfe1d55b1226e1007c46c9efac07787bee4447e7411774baa6493f1ff38bcfd",
     version: 1,
     volumeName: "PC Guest Tools",
     icon: "px-cd",

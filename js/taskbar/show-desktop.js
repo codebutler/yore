@@ -9,6 +9,7 @@
 // happens to be open or wherever a window drifted.
 
 import { workingArea } from "../window-manager/index.js";
+import { WINDOW_SEL } from "../window-manager/window-el.js";
 
 const FLOAT_MS = 300;
 // How much of a window stays on-screen after it floats off its edge.
@@ -34,7 +35,7 @@ function isVisible(win) {
 // float to their own nearest corner (they're already positioned together,
 // so they travel as a pack).
 function visibleWindows() {
-  return [...document.querySelectorAll("cb-window")].filter(isVisible);
+  return [...document.querySelectorAll(WINDOW_SEL)].filter(isVisible);
 }
 
 // Slide a window to (left, top), animating the move.

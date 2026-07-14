@@ -27,20 +27,26 @@ type MidiData = unknown;
 // block: subordinate windows regain their × (the cluster minimizes as a unit
 // but each panel dismisses individually), and the lead gets the same compact
 // titlebar as its subordinates so the cluster reads as one unit.
+// Root selectors are the tag-agnostic `:is(cb-window, .tk-window)` union
+// (Phase 3c's mountWindow cutover — js/window-manager/window-el.js's
+// WINDOW_SEL) so this chrome still matches once Amp's cluster windows mount
+// as WindowSurface `.tk-window` divs instead of `<cb-window>` custom
+// elements. Descendant tags (cb-close/cb-titlebar/cb-minimize/cb-collapse)
+// keep matching unchanged — WindowSurface stamps the same classic tag names.
 const CLUSTER_CHROME_CSS = `
-cb-window[group="amp"]:not([group-lead]) cb-close {
+:is(cb-window, .tk-window)[group="amp"]:not([group-lead]) cb-close {
   display: block; width: 8px; height: 8px;
 }
-cb-window[group="amp"]:not([group-lead]) cb-close::before,
-cb-window[group="amp"]:not([group-lead]) cb-close::after { width: 8px; }
-cb-window[app="amp"][group-lead] cb-titlebar { height: 14px; font-size: 11px; }
-cb-window[app="amp"][group-lead] .cb-title {
+:is(cb-window, .tk-window)[group="amp"]:not([group-lead]) cb-close::before,
+:is(cb-window, .tk-window)[group="amp"]:not([group-lead]) cb-close::after { width: 8px; }
+:is(cb-window, .tk-window)[app="amp"][group-lead] cb-titlebar { height: 14px; font-size: 11px; }
+:is(cb-window, .tk-window)[app="amp"][group-lead] .cb-title {
   font-size: 11px; height: 12px; line-height: 12px; padding: 0 6px;
 }
-cb-window[app="amp"][group-lead] cb-close,
-cb-window[app="amp"][group-lead] cb-minimize,
-cb-window[app="amp"][group-lead] cb-collapse { width: 8px; height: 8px; }
-html.mobile cb-window[app="amp"][name="Viz"] {
+:is(cb-window, .tk-window)[app="amp"][group-lead] cb-close,
+:is(cb-window, .tk-window)[app="amp"][group-lead] cb-minimize,
+:is(cb-window, .tk-window)[app="amp"][group-lead] cb-collapse { width: 8px; height: 8px; }
+html.mobile :is(cb-window, .tk-window)[app="amp"][name="Viz"] {
   border-top-color: rgb(var(--c-accent) / 0.55) !important;
 }
 `;

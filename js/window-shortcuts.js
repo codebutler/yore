@@ -11,13 +11,14 @@
 import { pushHandler, isTextInput } from "./keyboard.js";
 import { activateWindow } from "./components/cb-window.js";
 import { minimizeWindow } from "./window-actions.js";
+import { WINDOW_SEL } from "./window-manager/window-el.js";
 
 function activeWindow() {
-  return document.querySelector("cb-window.active");
+  return document.querySelector(`${WINDOW_SEL}.active`);
 }
 
 function visibleWindows() {
-  return [...document.querySelectorAll("cb-window")].filter(
+  return [...document.querySelectorAll(WINDOW_SEL)].filter(
     (w) => !w.classList.contains("minimized"),
   );
 }

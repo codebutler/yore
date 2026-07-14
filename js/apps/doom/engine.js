@@ -19,6 +19,7 @@
 import { readVfsTree } from "../../wasm-fs/index.js";
 import { routeWindowTitle, dropEngineEventListeners } from "../../wasm-canvas.js";
 import { releaseSlot } from "../../emscripten-slot.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.js";
 
 const SCRIPT_URL = "vendor/doom/doom.js";
 const WAD_URL = "vendor/doom/doom1.wad";
@@ -426,7 +427,7 @@ export async function bootEngine({
     // root host (the cb-body), then closest() from light DOM finds the
     // window. Falls back to a plain closest() for the non-isolated case.
     const canvasRoot = /** @type {any} */ (canvas.getRootNode());
-    const win = (canvasRoot.host || canvas).closest("cb-window");
+    const win = (canvasRoot.host || canvas).closest(WINDOW_SEL);
     if (win) {
       const refocus = (_e) => {
         // activeElement on `document` only ever resolves to the shadow

@@ -18,6 +18,7 @@ import { subscribe as vfsSubscribe } from "../vfs/index.js";
 import { TOPIC_WINDOW_CLOSED, TOPIC_BEFORE_MINIMIZE } from "../window-actions.js";
 import { TOPIC_PROCESSES_CHANGED, APPS } from "../app-registry.js";
 import { listOwnedTopics } from "./dictionary.js";
+import { isWindowEl } from "../window-manager/window-el.js";
 
 // Each entry's `payload` describes the runtime shape scripts see;
 // `description` is what Scribe's Dictionary tab will render (PR C).
@@ -109,17 +110,19 @@ export function installScriptingBridges() {
     }),
   );
 
-  // window.opened — no existing internal topic fires when a cb-window
+  // window.opened — no existing internal topic fires when a window
   // appears (registerWindow only emits the coarse cb.processes.changed
   // tick). MutationObserver on document.body with subtree catches every
-  // cb-window arrival — they mount into #content for normal windows and
-  // into a <dialog> for modal/sheet windows; both descend from body.
+  // window arrival — they mount into #content for normal windows and
+  // into a <dialog> for modal/sheet windows; both descend from body. A
+  // window is either a `<cb-window>` custom element or a WindowSurface's
+  // `.tk-window` div (isWindowEl is tag-agnostic since Phase 3b/3c).
   if (typeof MutationObserver !== "undefined") {
     const mo = new MutationObserver((records) => {
       for (const rec of records) {
         for (const node of rec.addedNodes) {
           const el = /** @type {any} */ (node);
-          if (el?.tagName?.toLowerCase?.() === "cb-window") {
+          if (isWindowEl(el)) {
             busEmit("window.opened", snapshotWindow(el));
           }
         }

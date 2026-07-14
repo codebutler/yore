@@ -17,6 +17,7 @@
 import { isMobile } from "../../mobile.js";
 import { alertDialog } from "../../dialog.js";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.js";
 
 // The classic template.html stage, verbatim (SDL/emscripten looks the canvas up
 // by id; keep it stable).
@@ -98,7 +99,7 @@ export function createScummvmDriver(hostEl: unknown): ScummvmDriver {
   // The owning cb-window (found via the shadow host) — used for the
   // user-resize (cb-window-geom-changed) coupling below.
   const canvasRoot = host.getRootNode() as ShadowRoot | null;
-  const win = ((canvasRoot?.host || host) as HTMLElement).closest<HTMLElement>("cb-window");
+  const win = ((canvasRoot?.host || host) as HTMLElement).closest<HTMLElement>(WINDOW_SEL);
 
   let bootStarted = false;
 

@@ -16,6 +16,7 @@ import { sendChatMessage, localEcho, roomTopic, setTopic } from "../rooms.js";
 import { getRoster } from "../../../buzz/presence.js";
 import { PRELUDE } from "./prelude.js";
 import { append as consoleAppend } from "./console.js";
+import { WINDOW_SEL } from "../../../window-manager/window-el.js";
 
 // Outbound rate limit: cap per-script Chat.msg + Chat.action calls.
 // A runaway script that does Chat.on("text") { Chat.msg(...) } at full
@@ -69,7 +70,7 @@ async function hmacHex(key, msg) {
 function flashChannel(chan) {
   // Channel windows are named "#slug" (the title mountWindow stamps).
   const name = chan.startsWith("#") ? chan : "#" + chan;
-  const win = document.querySelector(`cb-window[app="buzz"][name="${CSS.escape(name)}"]`);
+  const win = document.querySelector(`${WINDOW_SEL}[app="buzz"][name="${CSS.escape(name)}"]`);
   if (win) requestAttention(/** @type {HTMLElement} */ (win));
 }
 

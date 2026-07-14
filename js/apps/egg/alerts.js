@@ -14,6 +14,7 @@
 import { subscribe, getState } from "./state.js";
 import { beep } from "./sounds.js";
 import { update as updateTray } from "../../taskbar/tray.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.js";
 
 const TITLE_PREFIX = "(!) ";
 const BEEP_INTERVAL_MS = 45_000;
@@ -56,7 +57,7 @@ function applyAlerts() {
   const attention = !!(s && s.attention);
 
   // 1. Tray icon attention pulse — only when the window is not visible.
-  const eggWin = /** @type {HTMLElement} */ (document.querySelector('cb-window[name="Egg"]'));
+  const eggWin = /** @type {HTMLElement} */ (document.querySelector(`${WINDOW_SEL}[name="Egg"]`));
   const windowVisible = eggWin && !eggWin.classList.contains("minimized") && !eggWin.dataset.closed;
   updateTray("egg", { attention: attention && !windowVisible });
 

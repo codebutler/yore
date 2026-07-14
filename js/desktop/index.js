@@ -45,6 +45,7 @@ import { openIconMenu } from "../icon-menu.js";
 import { openContextMenu } from "../context-menu.js";
 import { alertDialog } from "../dialog.js";
 import { workingArea } from "../window-manager/index.js";
+import { WINDOW_SEL } from "../window-manager/window-el.js";
 import { on as busOn } from "../bus.js";
 import { TOPIC_EDGE } from "../taskbar/edge.js";
 import { trashPosition, clampToMain, resolvePositions, ICON_W, ICON_H } from "./section-layout.js";
@@ -542,7 +543,7 @@ export async function initDesktop() {
     getTiles: () => [...document.querySelectorAll("cb-desktop-icon")],
   });
   pushHandler("desktop-icons", (e) => {
-    if (document.querySelector("cb-window.active")) return false;
+    if (document.querySelector(`${WINDOW_SEL}.active`)) return false;
     if (isGameActive()) return false;
     if (isTextInput(e)) return false;
     // ? (Shift+/) toggles the shortcut cheat-sheet. It lives HERE — in the
@@ -622,7 +623,7 @@ export async function initDesktop() {
   const isOverChrome = (ev) => {
     const target = /** @type {HTMLElement} */ (ev.target);
     return !!(
-      target.closest && target.closest("cb-window, cb-taskbar, cb-start-menu, .cb-context-menu")
+      target.closest && target.closest(`${WINDOW_SEL}, cb-taskbar, cb-start-menu, .cb-context-menu`)
     );
   };
   document.addEventListener("drop", (ev) => {

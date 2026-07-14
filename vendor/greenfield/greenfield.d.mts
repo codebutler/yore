@@ -33,6 +33,11 @@ export interface UserShellApiEvents {
       // Present for a child surface (xdg_popup / subsurface): the parent surface
       // id + the child's offset relative to the parent (scene pixels).
       parent?: { id: number; client: string; dx: number; dy: number };
+      // The visible window rect within the buffer (xdg_surface window geometry),
+      // shadow/CSD margins excluded. A DOM-windows shell frames the window to this
+      // rect (grip at the real edge) while still painting the full buffer. Equals
+      // the full buffer when the client set no window geometry.
+      geometry?: { x: number; y: number; width: number; height: number };
     },
   ) => void;
   // Negotiated decoration mode (xdg-decoration). 'client' = the client draws its

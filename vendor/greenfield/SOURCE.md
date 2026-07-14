@@ -39,6 +39,18 @@ in cb-windows.
     before the bytes existed and the guest never repainted — a resize/maximize "stretched" the
     stale buffer). It also takes an optional `resizing` flag (carried into `configureResizing`) so a
     shell-driven resize ends cleanly and the client's resize cursor resets (no "stuck cursor").
+  - **#143** — **fixed-size CSD window geometry** (codebutler/nix-wasm#143; greenfield source
+    `307f48e` + `d65b084` + `080bd34` on branch `claude/nix-wasm-143-bplcb2`). A non-resizable GTK
+    CSD window rendered one headerbar-height too short (bottom button row clipped) because GTK3's
+    wayland backend sizes a `0x0`-configured window from a fallback captured before its CSD titlebar
+    is folded into the size request. `XdgToplevel.maybeConfigureFixedSize()` (on set_min/max_size)
+    configures a `min==max` toplevel to its exact declared size; `enforceMinSize()` (on commit)
+    configures a min-only toplevel (galculator) up to its declared minimum — putting GTK on the
+    explicit-size path that accounts for the titlebar. `Renderer.updateRenderStatesPixelContent`
+    also now sends the surface's **window geometry** (shadow-excluded visible rect) in
+    `surfaceContentUpdated`, so a DOM-windows shell can frame the window to that rect (resize grip at
+    the real edge) while still painting the full buffer. Verified in the browser (gcalctool 364×298,
+    galculator 383×432, gtk3-demo unchanged).
 - **Local patch (input):** `src/Pointer.ts` + `src/UserShellApi.ts` add
   `forwardLocalButton` / `pointerButton` — the DOM-windows-mode button-injection
   entry point (the upstream local-input API had motion+leave but no button), with
@@ -159,3 +171,15 @@ to the local sibling file).
 
 Per pc's vendoring rule: regenerate from upstream with the command above; never
 hand-patch `greenfield.mjs` or the worker.
+
+**#143 note (2026-07-12):** the current `greenfield.mjs` carries the `#143`
+geometry deltas above transferred from the byte-identical `b409396` base bundle
+(the change is exactly those three source commits — verified by diffing the whole
+bundle: only `enforceMinSize`/`maybeConfigureFixedSize` + the Renderer geometry
+payload differ; every local patch below is untouched). A clean `tsc → esbuild`
+rebuild was **not** run here because (a) `@gfld/compositor-wasm` needs an
+Emscripten build (`libs/compositor-wasm/build_wasm.sh`, no toolchain in the dev
+container) and (b) the cursor-render + Shm-pool-clamp local patches are **not yet
+upstreamed** to greenfield source, so a from-source rebuild would drop them. Before
+the next real re-vendor, upstream those local patches into the greenfield checkout
+FIRST (as each "Local patch" note instructs), then run the build command above.

@@ -312,36 +312,39 @@ export function createMachines() {
             vmView.statusText.set(`${vm.name} — ${paused ? "paused" : "running"}`);
           },
           onReset: () => handle?.reset(),
-          onInsertCd: () => insertGuestToolsCd(),
+          onInsertCd: () => insertCdImage(),
           onEjectCd: () => handle?.ejectCd?.(),
           onPowerOff: () => powerOff(),
         }),
     );
 
-    // "Insert Guest Tools CD" (#435): fetch the guest-tools disc bytes (the
-    // disc-packages infra downloads + sha256-verifies + persists on first use,
-    // then serves offline) and hot-insert them into the running guest's optical
-    // drive. Only wired up for backends that expose insertCd (v86); the toolbar
-    // button stays hidden otherwise (vmView.canInsertCd).
-    const insertGuestToolsCd = async (): Promise<void> => {
+    // "Insert CD Image…": pick a disc image from pc's files and hot-insert it
+    // into the running guest's optical drive (VirtualBox's optical-drive menu).
+    // Standard tools ISOs (virtio-win, spice-guest-tools) go in this way too —
+    // download the upstream ISO into pc, then insert it. Only wired up for
+    // backends that expose insertCd (v86); the indicator stays inert otherwise
+    // (vmView.canControlCd).
+    const insertCdImage = async (): Promise<void> => {
       if (!handle?.insertCd) return;
       try {
-        vmView.statusText.set(`${vm.name} — fetching Guest Tools…`);
-        const { ensurePackageBlob } = await import("../../packages/install.js");
-        const blob = await ensurePackageBlob("guest-tools");
+        const { pickPath } = await import("../../file-picker.js");
+        const path = await pickPath({
+          title: "Insert CD Image",
+          mode: "file",
+          startPath: "/Home",
+          okLabel: "Insert",
+          parent: win,
+        });
+        if (!path) return;
+        const { readBlob } = await import("../../vfs/index.js");
+        const blob = await readBlob(path);
         handle.insertCd(await blob.arrayBuffer());
-        vmView.statusText.set(
-          `${vm.name} — Guest Tools CD inserted (run: mount /dev/sr0 /mnt; sh /mnt/install.sh)`,
-        );
+        const name = path.split("/").pop();
+        vmView.statusText.set(`${vm.name} — inserted ${name} (guest: mount /dev/sr0 /mnt)`);
       } catch (err) {
-        // User cancelled the download wizard — quietly return to running.
-        if ((err as { name?: string } | undefined)?.name === "CancelError") {
-          vmView.statusText.set(`${vm.name} — running`);
-          return;
-        }
-        console.error("[machines] insert Guest Tools CD failed", err);
+        console.error("[machines] insert CD image failed", err);
         const msg = (err as { message?: string } | undefined)?.message ?? err;
-        vmView.statusText.set(`${vm.name} — Guest Tools CD failed: ${msg}`);
+        vmView.statusText.set(`${vm.name} — insert CD failed: ${msg}`);
       }
     };
 
@@ -418,7 +421,7 @@ export function createMachines() {
     }
     if (!downloading) vmView.statusText.set(`${vm.name} — running`);
     // Populate the VirtualBox-style device cluster from the backend's reported
-    // hardware, and make the CD/DVD indicator interactive (Insert Guest Tools /
+    // hardware, and make the CD/DVD indicator interactive (Insert CD Image /
     // Eject) only when this backend supports removable media (v86 does; Mini
     // vMac has no optical drive).
     if (handle?.devices) vmView.devices.set(handle.devices);

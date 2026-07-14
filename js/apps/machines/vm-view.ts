@@ -17,7 +17,7 @@
 // right-aligned cluster of small device indicators (hard disk, CD/DVD,
 // network …) shows the guest's virtual hardware at a glance. The cluster is
 // driven by the backend's `devices` list (set on the `devices` signal after
-// boot); the CD/DVD indicator is clickable — it opens Insert Guest Tools CD /
+// boot); the CD/DVD indicator is clickable — it opens Insert CD Image /
 // Eject when the backend supports removable media (`canControlCd`).
 
 import {
@@ -136,14 +136,14 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   }
 
   // The CD/DVD indicator when the backend can hot-swap media: a clickable glyph
-  // that opens Insert Guest Tools CD / Eject (VirtualBox's optical-drive menu).
+  // that opens Insert CD Image / Eject (VirtualBox's optical-drive menu).
   function cdControl(dev: MachineDevice): Widget {
     const openCdMenu = (e: ClickInfo): void => {
       openMenu({
         x: e.left,
         y: e.top,
         items: [
-          { label: "Insert Guest Tools CD…", icon: "px-cd", action: opts.onInsertCd },
+          { label: "Insert CD Image…", icon: "px-cd", action: opts.onInsertCd },
           { label: "Eject", icon: "px-eject", action: opts.onEjectCd },
         ],
       });
@@ -154,7 +154,7 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
       .color(fg(0.55))
       .cursor("pointer")
       .hover((s) => s.color(accent(1)))
-      .tooltip(`${dev.label ?? DEVICE_TIP[dev.kind]} — insert Guest Tools or eject`)
+      .tooltip(`${dev.label ?? DEVICE_TIP[dev.kind]} — insert a CD image or eject`)
       .child(new Icon(DEVICE_GLYPH[dev.kind]).w(14).h(14))
       .onClick(openCdMenu);
   }

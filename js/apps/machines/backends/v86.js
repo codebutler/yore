@@ -18,6 +18,7 @@ import { createKeyTranslator } from "./v86-keymap.js";
 import { mountGuestScreen } from "./screen.js";
 import { createNetBridge } from "./v86-net-bridge.js";
 import { createSerialBridge } from "./v86-serial-bridge.js";
+import { createNinePBridge } from "./v86-9p-bridge.js";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.js";
 
@@ -169,6 +170,8 @@ export const v86Backend = {
     // Serial bridge for UART 1 (COM2 → guest /dev/ttyS1): the qemu-guest-agent
     // byte channel (#436), surfaced on the VmHandle as serial(uart).
     const serialBridge = createSerialBridge(worker, 1);
+    /** @type {ReturnType<typeof createNinePBridge> | null} */
+    let ninepBridge = null;
 
     worker.onmessage = (e) => {
       const m = e.data;
@@ -216,6 +219,10 @@ export const v86Backend = {
         case "serial-out":
           if (m.uart === serialBridge.uart) serialBridge.deliver(m.data);
           break;
+        case "9p-request":
+          // A raw 9P T-message from the guest's virtio-9p device (#428-B).
+          ninepBridge?.handleRequest(m.id, m.bytes);
+          break;
         case "save-result": {
           const resolve = pendingSaves.get(m.id);
           if (resolve) {
@@ -226,6 +233,24 @@ export const v86Backend = {
         }
       }
     };
+
+    // virtio-9p pc-VFS bridge (#428-B): profiles that opt in via
+    // `pc_vfs_9p: true` get pc's filesystem as a paravirtual 9p device — the
+    // guest mounts `host9p` with trans=virtio, no NIC/DHCP needed. Frames are
+    // served by the SAME shared 9P server as the TCP :564 export, under a cid
+    // from the shared allocator (fid namespaces must never collide across
+    // transports). Lazy import (guest-services pulls the VFS, which a non-9p
+    // boot shouldn't load), placed AFTER worker.onmessage is assigned so the
+    // await can't open a gap where early worker messages are dropped.
+    if (profile.config?.pc_vfs_9p) {
+      const { getNinePServer, allocCid } = await import("../../../guest-services.js");
+      ninepBridge = createNinePBridge({
+        server: getNinePServer(),
+        cid: allocCid(),
+        postReply: (id, bytes) =>
+          worker.postMessage({ type: "9p-reply", id, bytes }, [bytes.buffer]),
+      });
+    }
 
     const config = { ...profile.config };
     // ArrayBuffers are transferred to the worker so restore is zero-copy.
@@ -383,6 +408,7 @@ export const v86Backend = {
         return new Blob([result.buf]);
       },
       async destroy() {
+        ninepBridge?.close(); // drop late 9P replies once the VM is going away
         try {
           netPort?.detach();
         } catch {}

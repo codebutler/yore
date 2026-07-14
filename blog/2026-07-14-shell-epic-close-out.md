@@ -230,3 +230,43 @@ element that took over a month to fully die. The satisfying part isn't the
 line count deleted — it's that the last thing standing in its way was a
 handful of quietly broken dialogs and a wallpaper game bouncing through
 windows instead of off them, and now it isn't.
+
+## Addendum: two more ghosts (the mobile layer, and the ✕ that wasn't there)
+
+*Added later the same session, after PR #535.* The close-out above wasn't
+actually the last 3c fallout. The cutover had also dropped the **entire
+mobile (Windows CE) window layer** — the `mobile` attribute on the body host
+(so every app's `:host([mobile])` overrides were dead), the drag/resize
+locks, `applyHeight`'s bypass, and the whole `html.mobile` chrome-strip CSS
+block. A builder ported all six pieces back from the deleted classic sources
+and verified against the true pre-cutover rev, `61c5d771`.
+
+The parity review of that port is where it got interesting. The builder's
+Amp screenshots "matched" — but measuring the cluster members' geometry
+instead of eyeballing found a phantom panel: Amp's Sequencer, which mounts
+`minimized: true`, was **visible** on the new rev. `WindowSurface` sets
+`display: flex` inline at construction, so the plain `.tk-window.minimized
+{ display: none }` rule could never win — on desktop too, latent since 3c.
+Classic never had inline display, so its plain rule worked; the port's
+byte-diff heritage carried an assumption the new architecture had silently
+invalidated.
+
+The second ghost was better. The mobile boot warning dialog's close ✕ was an
+empty square — and pulling that thread revealed the dialog had **no frame
+CSS at all**: the adopted `FRAME_CSS` sheet simply wasn't in
+`document.adoptedStyleSheets` on a mobile boot. The mechanism: `rootCss`
+adopts its micro-sheet on the first ResizeObserver callback, disconnecting
+first. It turns out **Chromium delivers that initial RO callback even for a
+detached element** — so any widget built outside the DOM longer than a frame
+(every modal dialog, which mounts through a DocumentFragment) spent its
+single shot before landing, and the adoption was silently skipped forever.
+It only ever worked because desktop windows get appended in the same task
+they're constructed. On a mobile boot the warning dialog is the *first*
+window on the page, nobody else had adopted the sheet, and the dialog
+rendered bare. One-line shape of the fix: don't disconnect until adoption
+actually succeeds.
+
+Extra lesson for the pile: **"pixel-layout matches exactly" is a claim about
+a screenshot, not about the system.** The geometry probe that contradicted
+it took two minutes to write, and both bugs it exposed were desktop bugs
+wearing a mobile costume.

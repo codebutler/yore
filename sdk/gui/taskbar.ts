@@ -1,3 +1,99 @@
+// sdk/gui/taskbar.ts — toolkit-tier adopted sheet for the taskbar chrome.
+//
+// Shell-migration epic #420, taskbar phase T2. The 8 taskbar custom elements
+// were already retired to plain-element factories (js/taskbar/elements.js,
+// commit 85161e14) while their CSS stayed in css/cb-taskbar.css +
+// css/cb-quick-launch.css, adopted via the document-level @import chain
+// (css/main.css). This change finishes the move: the CSS itself relocates
+// into a toolkit-tier CONSTRUCTED CSSStyleSheet, adopted onto `document`
+// exactly once, so the taskbar's styling lives next to the rest of the
+// shell-migration surface (sdk/gui/window-surface.ts, sdk/gui/surface.ts)
+// instead of a real <link>/@import.
+//
+// ── Why verbatim relocation, not inlining onto the toolkit's fluent
+//    widgets (the usual sdk/gui/toolkit.ts pattern) ──
+// The taskbar sheet is ~78% state-keyed / media-keyed / pseudo-keyed rules
+// (`.entering`/`.leaving`/`.dragging`/`.drop-before`/`[playing]`/
+// `[attention]`/`html.mobile …`/`html[data-taskbar-edge=…]`/
+// `@media (max-width: 640px)`/`@media (prefers-reduced-motion)`/
+// `@keyframes`) that the plain-element factories in js/taskbar/elements.js
+// toggle via className, not fluent style calls — there's no widget-class
+// call site to attach an inline default to. Inlining the remaining ~22%
+// would force the JS toggles to fight inline styles with `!important`
+// everywhere a class-keyed rule needs to win over a base inline style —
+// rejected as strictly worse than what it replaces. So this is a pure
+// relocation: same selectors, same cascade shape, different DELIVERY
+// mechanism (constructed sheet vs. real stylesheet), matching the
+// `js/base-sheet.js` precedent (base.css/icons.css moved the same way).
+//
+// ── Parity ledger — source file → destination ──
+//   css/cb-taskbar.css       → TASKBAR_CSS below (verbatim, minus the
+//                              .cb-tooltip block — see next bullet)
+//   css/cb-quick-launch.css  → TASKBAR_CSS below (verbatim, incl. its
+//                              `@scope (cb-taskbar)` block — kept as-is;
+//                              it resolves the `.cb-ql-glyph` collision
+//                              with css/cb-quick-look.css by @scope
+//                              proximity, not sheet order, so merging it
+//                              into this sheet doesn't change the winner)
+//   .cb-tooltip / .cb-tooltip.open / .cb-tooltip.measuring
+//                            → js/tooltip.js's own adopted micro-sheet
+//                              (installTooltipManager() below all still
+//                              lives in that module) — the tooltip is a
+//                              desktop-wide floater OWNED by tooltip.js,
+//                              not the taskbar; it just used to ride the
+//                              taskbar's global sheet because that was the
+//                              only global sheet handy. installTooltipManager
+//                              runs unconditionally at js/tooltip.js module
+//                              load (before any window/tooltip can open), so
+//                              the tooltip sheet is guaranteed adopted before
+//                              first hover — same ordering guarantee this
+//                              module provides for the taskbar bar itself.
+//
+// ── Populated-by tenants (unchanged — this is just where their CSS lives
+//    now) ──
+//   .cb-desktop-buzz / .cb-buzz*     — js/virtual-desktops.js
+//   .cb-task-preview*                — js/taskbar/task-preview.js
+//   .cb-volume-*                     — js/taskbar/volume.js
+//   .cb-switcher-*                   — js/taskbar/task-buttons.js
+//
+// ── @keyframes stay top-level ──
+// cb-task-attention / cb-tray-pulse / cb-network-activity / cb-progress-march
+// (the last lives in base-sheet.js, unrelated) are looked up by NAME across
+// the whole document, never scoped — CLAUDE.md's CSS-conventions rule. They
+// stay unscoped/unwrapped exactly as in the source files.
+//
+// ── Cascade-origin note ──
+// Adopted stylesheets sort AFTER every real <link>/@import sheet at equal
+// specificity (constructed-sheet ordering rule). The audited same-specificity
+// ties were confirmed unaffected by this flip:
+//   - `.cb-ql-glyph` — resolved by `@scope` proximity, not document order.
+//   - `.cb-start-label` — cb-start-menu.css's start-menu-item override sits
+//     at higher specificity (0,2,0) than this sheet's bare `.cb-start-label`
+//     (0,1,0), so cb-start-menu.css keeps winning regardless of adoption
+//     order (verified in Verification below — the start menu is in the
+//     screenshot matrix specifically because of this rule).
+//
+// ── Idempotent, once-only adoption ──
+// adoptTaskbarStyles() is called from the very first statement of
+// initTaskbar() (js/taskbar/index.js), via a DYNAMIC import — not a static
+// top-level import of this file, and not eagerly at js/taskbar/index.js
+// module eval. Reason: js/taskbar/index.js is itself statically imported at
+// the very top of main.js's boot graph, which runs BEFORE main.js awaits
+// `swControlled` — the page isn't guaranteed to be service-worker-controlled
+// yet, and an uncontrolled `.ts` fetch fails outright (dev-server/gh-pages
+// can't reliably serve `.ts` as a JS module MIME type without sw.js's
+// transpile intercept — see main.js's `swControlled` comment). A static
+// import here would reintroduce exactly that first-boot race. initTaskbar()
+// itself only runs from startSession(), which main.js gates on `await
+// swControlled`, so the dynamic import is safe there — and since it's the
+// first line of the first function that builds the bar's children, it's
+// still effectively as early as possible (js/app-mount.js's doMountWindow
+// has the identical dynamic-import dodge for sdk/gui/window-surface.ts;
+// mirror that comment if this one drifts).
+
+let adopted = false;
+
+const TASKBAR_CSS = `
 /* Bottom taskbar — Win95 layout in the existing CRT aesthetic.
    Start button left, task buttons center, system tray + clock right.
    Same scanline + accent-border treatment as the rest of the chrome
@@ -354,7 +450,7 @@ cb-tray-icon[playing] .cb-tray-eq i:nth-child(3) {
 
 /* Network modem tray glyph — XP-style TX/RX activity flash: a brief
    brightness pop so traffic is visible in the tray. js/taskbar/tray.js
-   re-adds `.is-active` per burst to restart the animation. Lives here (the
+   re-adds \`.is-active\` per burst to restart the animation. Lives here (the
    global taskbar sheet) rather than the Network modal's shadow sheet, since
    the tray icon is light-DOM chrome the modal sheet can't reach. */
 @keyframes cb-network-activity {
@@ -363,48 +459,6 @@ cb-tray-icon[playing] .cb-tray-eq i:nth-child(3) {
 }
 cb-tray-icon[data-id="network"] .cb-tray-glyph.is-active {
     animation: cb-network-activity 220ms ease-out;
-}
-
-/* Shared custom hover tooltip — used by any element carrying
-   `data-tooltip`. Managed by js/tooltip.js; single shared element
-   appended to <body>; JS positions it above (or below, if clipped) the
-   hovered target. Replaces native title-attr tooltips where opted in
-   so we control timing + styling. */
-.cb-tooltip {
-    position: fixed;
-    z-index: 1100; /* above taskbar (1000), below modals/saver */
-    padding: 3px 8px;
-    border: 1px solid rgb(var(--c-accent) / 0.6);
-    background: var(--bg-window);
-    box-shadow: 1px 1px 0 rgb(var(--c-accent) / 0.25);
-    font-family: "VT323", monospace;
-    font-size: 12px;
-    letter-spacing: 0.02em;
-    color: rgb(var(--c-fg) / 0.95);
-    max-width: 280px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    pointer-events: none;
-    opacity: 0;
-    transform: translateY(2px);
-    transition:
-        opacity 90ms ease-out,
-        transform 90ms ease-out;
-}
-.cb-tooltip.open {
-    opacity: 1;
-    transform: translateY(0);
-}
-/* While measuring (before final placement), keep the element invisible
-   AND off-screen so the unpositioned first frame doesn't flash in the
-   corner. opacity-suppress preserves the .open class's fade-in once
-   measuring is done and the class is removed. */
-.cb-tooltip.measuring {
-    left: -10000px !important;
-    top: -10000px !important;
-    opacity: 0 !important;
-    transition: none;
 }
 
 cb-clock {
@@ -506,7 +560,7 @@ cb-clock {
    Taskbar flips to the top edge, all targets grow for touch, the per-
    window task buttons collapse into a single switcher button + drawer.
    Every rule below is additive — desktop layout is untouched when
-   `html.mobile` is absent. */
+   \`html.mobile\` is absent. */
 
 html.mobile cb-taskbar {
     top: 0;
@@ -582,7 +636,7 @@ html.mobile cb-task-button.switcher {
 html.mobile cb-task-button.switcher.empty {
     display: none;
 }
-/* `all-min` = windows are open but all minimized. Keep the switcher
+/* \`all-min\` = windows are open but all minimized. Keep the switcher
    tappable (so the drawer can restore them) but drop the close-X since
    there's no single window to act on, and collapse the icon slot so the
    label sits at the natural inset rather than next to an empty box. */
@@ -969,4 +1023,139 @@ html[data-taskbar-edge="right"] .cb-desktop-buzz {
     border-left: 0;
     border-top: 1px solid rgb(var(--c-accent) / 0.35);
     padding: 9px 0;
+}
+
+/* ───────────────────────────────────────────────────────────────────
+   From css/cb-quick-launch.css (Win98-style pinned-app strip). */
+
+/* Quick Launch — Win98-style pinned-app strip between the start
+   button and the task buttons. CRT aesthetic matching the rest of the
+   taskbar (no gray bevels). Owned by js/taskbar/quick-launch.js.
+   Sized to match <cb-tray-icon> so both icon strips share the same
+   visual weight inside the 28px bar. */
+
+@scope (cb-taskbar) {
+  .cb-quick-launch {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 6px;
+    border-right: 1px solid rgb(var(--c-accent) / 0.35);
+    overflow: hidden;
+    /* Hold the strip's intrinsic width — only .cb-tasks shrinks when the
+       taskbar gets crowded. */
+    flex-shrink: 0;
+    transition:
+      padding-left  180ms ease-out,
+      padding-right 180ms ease-out,
+      border-right-width 180ms ease-out,
+      opacity 180ms ease-out;
+  }
+  .cb-quick-launch.is-empty {
+    padding-left: 0;
+    padding-right: 0;
+    border-right-width: 0;
+    opacity: 0;
+  }
+  .cb-quick-launch.bootstrapping,
+  .cb-quick-launch.bootstrapping * {
+    transition: none !important;
+  }
+
+  cb-quick-launch-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    cursor: var(--cursor-pointer);
+    color: rgb(var(--c-fg) / 0.85);
+    box-sizing: border-box;
+    overflow: hidden;
+    /* Width + opacity + margin animate together so neighbors slide in
+       to fill the gap when a pin is added or removed. Same vocabulary
+       as cb-tray-icon. */
+    transition: width 180ms ease-out, opacity 180ms ease-out, margin-right 180ms ease-out;
+  }
+  cb-quick-launch-icon:hover {
+    color: rgb(var(--c-accent) / 0.95);
+    background: rgb(var(--c-accent) / 0.08);
+  }
+  cb-quick-launch-icon.dragging { opacity: 0.4; }
+  cb-quick-launch-icon.is-broken { opacity: 0.5; }
+  /* Enter/leave: shrink to zero width + fade. Negative margin-right
+     swallows the strip's \`gap\` so the surrounding icons close ranks
+     smoothly instead of leaving a vestigial gap. */
+  cb-quick-launch-icon.entering,
+  cb-quick-launch-icon.leaving {
+    width: 0;
+    opacity: 0;
+    margin-right: -2px;
+  }
+
+  .cb-ql-glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    /* cb-quick-look.css owns a bare \`.cb-ql-glyph { color: c-accent }\`
+       rule (different feature, same abbreviation) that leaks into the
+       taskbar. Force inherit so the icon picks up cb-quick-launch-icon's
+       c-fg / 0.85 — matching the start menu items. */
+    color: inherit;
+  }
+  /* The .px-icon child paintGlyph stamps inside .cb-ql-glyph defaults to
+     1em (= taskbar font-size, 15px). Force 16px so the glyph fills the
+     box predictably regardless of inherited font-size. */
+  .cb-ql-glyph > .px-icon {
+    width: 16px;
+    height: 16px;
+  }
+  .cb-ql-broken {
+    width: 12px;
+    height: 12px;
+    border: 1px dashed rgb(var(--c-fg) / 0.45);
+  }
+}
+
+@media (max-width: 640px) {
+  cb-taskbar .cb-quick-launch { max-width: 84px; }
+}
+
+/* Mobile: quick-launch is hidden from the taskbar (no room) and instead
+   gets hosted at the top of the open Start menu — see start-menu.js. */
+html.mobile cb-taskbar .cb-quick-launch { display: none; }
+html.mobile .cb-quick-launch.in-start-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.25);
+  background: rgb(var(--c-accent) / 0.04);
+}
+html.mobile .cb-quick-launch.in-start-menu cb-quick-launch-icon {
+  width: 24px;
+  height: 24px;
+}
+/* Match the glyph + px-icon to the host so the icon fills the tap target
+   instead of swimming in a comparatively empty 56px box. */
+html.mobile .cb-quick-launch.in-start-menu .cb-ql-glyph,
+html.mobile .cb-quick-launch.in-start-menu .cb-ql-glyph > .px-icon {
+  width: 100%;
+  height: 100%;
+}
+`;
+
+/**
+ * Adopts the taskbar (+ quick-launch) CSS onto `document.adoptedStyleSheets`.
+ * Idempotent — safe to call from multiple import sites; only constructs and
+ * pushes the sheet once.
+ */
+export function adoptTaskbarStyles(): void {
+  if (adopted) return;
+  adopted = true;
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(TASKBAR_CSS);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 }

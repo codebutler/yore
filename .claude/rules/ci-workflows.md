@@ -105,6 +105,10 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   rclone now, NOT wrangler — the national disc is multi-GB and `wrangler r2 object
   put` caps single files at 300 MiB; rclone's S3 multipart carries any size (same
   R2 secrets as preview-base-sync). The Node pin remains for the `node -e` step.
+- `qemu-engine-disc.yml` — `bunx wrangler r2 object put` + `node
+  vendor/qemu/patch-es6-glue.mjs` (via build.sh). Also the first workflow that
+  runs `docker build`/`docker run` on the runner (the QEMU emscripten
+  toolchain + the guest kernel build are Docker pipelines).
 
 No pin needed (no ambient-node step):
 - `deploy.yml` (JS action), `pr-preview.yml` (rclone + JS action),

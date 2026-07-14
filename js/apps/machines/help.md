@@ -34,7 +34,10 @@ emulator — a modern 64-bit PC, unlike the 32-bit-only classic x86 machines.
 The guest boots to a Linux shell on its VGA console: click the screen to
 type, and use pause/reset/power from the toolbar like any other machine.
 Powering off saves the machine's state, and the next start resumes exactly
-where it left off. These machines don't join the virtual network yet.
+where it left off. The guest joins the desktop's virtual network
+automatically (a virtio NIC with a DHCP lease from the gateway), so the
+"Networking & desktop integration" section below applies — mount your files
+from inside with `mount -t 9p -o trans=tcp,port=564 10.0.2.1 /mnt/pc`.
 
 ## Networking & desktop integration
 

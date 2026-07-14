@@ -62,7 +62,7 @@ long-hold heavy jobs can never block the PR path:
 | `namespace-profile-xs` | 2 / 4  | ci.yml's `lint` + `check:help-index`; e2e `changes` gate |
 | `namespace-profile-sm` | 4 / 8  | ci.yml's `typecheck` + `test`; previews/deploys (pr-preview, deploy, deploy-preview-worker, preview-base-sync, sync-linux-engine) |
 | `namespace-profile-md` | 8 / 16 | e2e.yml's atlas + guest-services (Playwright / v86 emulator) |
-| `namespace-profile-lg` | 16 / 32 | disc builds (omnia, atlas-*, guest-tools) + busybox-rebuild (CPU-heavy compiles) |
+| `namespace-profile-lg` | 16 / 32 | disc builds (omnia, atlas-*) + busybox-rebuild (CPU-heavy compiles) |
 
 (`namespace-profile-xl` — 32 / 64 — exists as headroom for a future very heavy
 build; nothing routes to it yet.)

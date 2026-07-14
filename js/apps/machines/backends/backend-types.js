@@ -96,22 +96,23 @@
 // Backends without serial hardware (Mini vMac) simply omit the method —
 // callers must feature-test (`handle.serial?.(1)`).
 //
-// insertCd(image)/ejectCd() are OPTIONAL removable-media control (#435): hot-swap
+// insertCd(image)/ejectCd() are OPTIONAL removable-media control: hot-swap
 // a CD image (an ArrayBuffer) into the guest's optical drive while it runs, or
 // eject it. v86 provides them (the IDE secondary master is always an ATAPI drive,
 // so any x86 guest can accept media); backends with no optical drive (Mini vMac)
 // omit them — callers feature-test (`handle.insertCd?.(bytes)`). The Machines app
-// uses this for "Insert Guest Tools CD" (fetch the guest-tools disc bytes via
-// ensurePackageBlob, then insertCd). insertCd TAKES OWNERSHIP of the ArrayBuffer
-// (it may be transferred to a worker) — pass a buffer you won't reuse.
+// uses this for "Insert CD Image…" (pick an .iso from pc's files — e.g. an
+// upstream tools ISO like virtio-win — then insertCd). insertCd TAKES OWNERSHIP
+// of the ArrayBuffer (it may be transferred to a worker) — pass a buffer you
+// won't reuse.
 //
 // devices is OPTIONAL descriptive metadata: the guest's virtual hardware
 // (disks, optical drive, NIC, …) listed as MachineDevice entries. The manager
 // renders them as a right-aligned cluster of small VirtualBox-style indicator
 // glyphs in the running VM window's status bar (with per-device tooltips), so
 // the user can see at a glance what hardware the guest has. They're read-only
-// except the cdrom indicator, which the manager makes clickable (Insert Guest
-// Tools CD / Eject) whenever the backend also exposes insertCd. Backends that
+// except the cdrom indicator, which the manager makes clickable (Insert CD
+// Image / Eject) whenever the backend also exposes insertCd. Backends that
 // omit devices simply show no cluster.
 
 /** @typedef {Object} Profile

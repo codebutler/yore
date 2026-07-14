@@ -36,7 +36,17 @@ export const mockBackend = {
     const screen = mountGuestScreen(container, canvas);
     let paused = false;
     return {
-      devices: [{ kind: "hdd" }],
+      devices: [{ kind: "hdd" }, { kind: "cdrom" }],
+      // Removable-media control so tests/screenshots can exercise the CD
+      // indicator menu (Insert CD Image… / Eject) without booting a real v86.
+      insertCd(image) {
+        ctx.fillStyle = "#3f6";
+        ctx.fillText(`CD inserted: ${image.byteLength} bytes`, 12, 60);
+      },
+      ejectCd() {
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 50, 320, 20);
+      },
       pause() {
         paused = true;
         canvas.style.opacity = "0.5";

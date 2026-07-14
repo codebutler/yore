@@ -54,12 +54,15 @@ type Dispose = () => void;
 // document, for body-mounted floaters).
 const microSheets = new Map<string, CSSStyleSheet>();
 const microAdopted = new WeakMap<Node, Set<string>>();
-function adoptMicroSheet(el: Element, css: string): void {
+// Returns whether the sheet is (now) adopted into the element's root —
+// false while the element hasn't landed in a shadow root / the document yet,
+// so the caller knows to try again later (see rootCss).
+function adoptMicroSheet(el: Element, css: string): boolean {
   const root = el.getRootNode();
-  if (!(root instanceof ShadowRoot) && root !== document) return;
+  if (!(root instanceof ShadowRoot) && root !== document) return false;
   let seen = microAdopted.get(root);
   if (!seen) microAdopted.set(root, (seen = new Set()));
-  if (seen.has(css)) return;
+  if (seen.has(css)) return true;
   seen.add(css);
   let sheet = microSheets.get(css);
   if (!sheet) {
@@ -69,6 +72,7 @@ function adoptMicroSheet(el: Element, css: string): void {
   }
   const target = root instanceof ShadowRoot ? root : document;
   target.adoptedStyleSheets = [...target.adoptedStyleSheets, sheet];
+  return true;
 }
 
 // ── animation — CSS-backed where CSS is the right tool (Widget.transition/
@@ -646,9 +650,17 @@ export class Widget {
    *  one, so adoption happens on first layout (Progress.chunky's trick);
    *  sheets are deduped per css text and adopted once per root. */
   rootCss(css: string): this {
+    // NOT one-shot: Chromium delivers the initial RO callback even for a
+    // DETACHED element (root = the element itself / a DocumentFragment).
+    // A disconnect-first callback spent its single shot on that delivery
+    // and the sheet was silently never adopted for any widget constructed
+    // detached longer than a frame — modal dialogs (built in a fragment,
+    // then moved into the <dialog> host) lost the entire FRAME_CSS when
+    // they were the first WindowSurface on the page (the mobile-boot
+    // warning dialog). Keep observing until the element has landed in a
+    // real root and adoption actually succeeded.
     const ro = new ResizeObserver(() => {
-      ro.disconnect();
-      adoptMicroSheet(this.el, css);
+      if (adoptMicroSheet(this.el, css)) ro.disconnect();
     });
     ro.observe(this.el);
     this.disposers.push(() => ro.disconnect());

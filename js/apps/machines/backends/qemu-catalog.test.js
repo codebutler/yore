@@ -27,12 +27,22 @@ describe("qemu-catalog", () => {
     }
   });
 
-  test("argv template leaves -m and -incoming to the backend", () => {
+  test("argv template leaves -m, -incoming, and the NIC to the backend", () => {
     for (const p of QEMU_PROFILES) {
       expect(p.config.args).not.toContain("-m");
       expect(p.config.args).not.toContain("-incoming");
+      // The NIC pair is appended per boot (unique MAC per running guest).
+      expect(p.config.args).not.toContain("-netdev");
       expect(p.config.args).toContain("-display");
       expect(p.config.args[p.config.args.indexOf("-display") + 1]).toBe("wasm");
+    }
+  });
+
+  test("the native Linux profile bridges onto vnet; derived profiles don't", () => {
+    const linux = QEMU_PROFILES.find((p) => p.id === "qemu-linux-x86_64");
+    expect(linux?.config.net).toBe(true);
+    for (const p of deriveQemuX86Profiles(V86_PROFILES)) {
+      expect(p.config.net, p.id).toBeUndefined();
     }
   });
 

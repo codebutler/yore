@@ -42,8 +42,16 @@ import { createFolderView } from "./folder-view.js";
 import { createPathBar } from "./path-bar.js";
 import { pushHandler, isTextInput } from "./keyboard.js";
 import { importCss } from "./css-import.js";
-import { createTreeStore } from "./places-tree.ts";
-import { Tree } from "../sdk/gui/toolkit.ts";
+
+// NOTE: the toolkit Tree + shared places store (both `.ts`) are imported
+// LAZILY inside pickPath(), not statically here. file-picker.js sits in the
+// static boot graph (main.js → run-dialog.js → file-picker.js), and a static
+// `.ts` import is fetched during the first *uncontrolled* page load — before
+// sw.js is claiming the page and transpiling `.ts` — so the raw `.ts` comes
+// back as application/octet-stream and the whole boot chain fails to load
+// ("Expected a JavaScript-or-Wasm module script"). A dynamic import() runs
+// only when the user opens a picker, which is always post-boot with sw.js in
+// control. See CLAUDE.md "A page must be SW-controlled before it imports .ts".
 
 const VIEW_KEY = "cb.file-picker.view";
 
@@ -101,6 +109,14 @@ export async function pickPath({
   defaultName = "",
   parent,
 } = {}) {
+  // Lazily pull in the `.ts` deps (see the import-section note above) — safe
+  // here because pickPath only runs on user action, long after sw.js controls
+  // the page and transpiles `.ts`.
+  const [{ createTreeStore }, { Tree }] = await Promise.all([
+    import("./places-tree.ts"),
+    import("../sdk/gui/toolkit.ts"),
+  ]);
+
   let currentPath = startPath || "/";
   let viewMode = loadView();
   let selectedPaths = /** @type {Set<string>} */ (new Set());

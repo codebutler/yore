@@ -102,29 +102,30 @@ const PACKAGES = {
   // the bytes into the running v86 guest's ATAPI drive (never mounted into pc's
   // VFS).
   //
-  // CHANNEL package (channel: true) — the disc digest is resolved live from
-  // packages/guest-tools/latest.json, NOT pinned here. The xorriso build is NOT
-  // byte-reproducible across environments (three CI/dev runs produced three
-  // different sha256s at the same 458752 bytes — the Namespace runner image /
-  // xorriso release + on-disc metadata vary), so a hardcoded sha can never match
-  // what CI publishes. Instead guest-tools-disc.yml uploads whatever it built and
-  // writes latest.json with THAT build's sha (version = the content hash); the
-  // guest fetches latest.json (channel.js) and verifies against it. Republish is
-  // pure R2 writes (versioned .iso + latest.json), no repo change. The
-  // url/bytes/sha256/version below are only an offline/no-pointer SEED fallback
-  // (channel.js) — not the authoritative digest.
+  // CHANNEL package (channel: true) — the disc's version/url/bytes/sha256 are
+  // resolved live from packages/guest-tools/latest.json (channel.js), never
+  // pinned here. The xorriso build is NOT byte-reproducible across environments
+  // (three CI/dev runs produced three different sha256s at the same 458752 bytes
+  // — the Namespace runner image / xorriso release + on-disc metadata vary), so
+  // a hardcoded sha can never match what CI publishes. guest-tools-disc.yml
+  // uploads whatever it built and writes latest.json with THAT build's sha
+  // (version = the content hash). No SEED digest here on purpose: guest-tools is
+  // never pre-uploaded before its first latest.json, so a seed would only be
+  // consulted when latest.json is unreachable AND the disc isn't installed — a
+  // state where nothing is downloadable anyway — and a real-looking pinned sha
+  // there is exactly what misled #506. Republish = pure R2 writes, no repo change.
   "guest-tools": {
     pkgId: "guest-tools",
     channel: true,
     title: "PC Guest Tools",
     isoName: "guest-tools.iso",
-    // Seed fallback only (see channel note above); latest.json is authoritative.
-    url: "https://pc-previews.eric-c6b.workers.dev/packages/guest-tools/acfe1d55b1226e1007c46c9efac07787bee4447e7411774baa6493f1ff38bcfd.iso",
-    bytes: 458752,
-    sha256: "acfe1d55b1226e1007c46c9efac07787bee4447e7411774baa6493f1ff38bcfd",
-    version: 1,
     volumeName: "PC Guest Tools",
     icon: "px-cd",
+    // bytes/version are type-required scalars (display seed only). No url/sha256
+    // on purpose — those are resolved from latest.json; a pinned digest here is
+    // the footgun that caused #506.
+    bytes: 458752,
+    version: 1,
   },
   omnia: {
     pkgId: "omnia",

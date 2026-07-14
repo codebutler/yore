@@ -48,7 +48,7 @@ export const LINK_STOPWORDS = new Set([
 export const DEV_DOCS = [
   { value: "doc:README.md", title: "Overview (README)" },
   { value: "doc:docs/cross-app-scripting.md", title: "Cross-App Scripting" },
-  { value: "doc:docs/pager-scripting.md", title: "Pager Bot Scripting" },
+  { value: "doc:docs/buzz-scripting.md", title: "Buzz Bot Scripting" },
   { value: "doc:docs/terminal.md", title: "Terminal Protocol" },
   { value: "doc:docs/linux.md", title: "Linux Runtime" },
   { value: "doc:docs/dosbox-fs.md", title: "DOSBox Filesystem" },

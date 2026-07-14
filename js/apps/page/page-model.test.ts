@@ -45,8 +45,8 @@ test("sanitizeLinkUrl allowlist", () => {
   expect(sanitizeLinkUrl("data:text/html,x")).toBe(null);
   expect(sanitizeLinkUrl("")).toBe(null);
   // custom scheme only passes when the injected predicate accepts it
-  expect(sanitizeLinkUrl("pager:xyz")).toBe(null);
-  expect(sanitizeLinkUrl("pager:xyz", (u) => u.startsWith("pager:"))).toBe("pager:xyz");
+  expect(sanitizeLinkUrl("buzz:xyz")).toBe(null);
+  expect(sanitizeLinkUrl("buzz:xyz", (u) => u.startsWith("buzz:"))).toBe("buzz:xyz");
 });
 
 test("isAllowedClipartSrc", () => {

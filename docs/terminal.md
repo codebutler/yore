@@ -1440,7 +1440,7 @@ No JS-only milestone — coreutils are real WASI from the first runnable build.
 9. Additional `/bin` wasm: `grep`/`sed`/`awk` (ripgrep→wasi, etc.); a real
    `sh.wasm` (option B, §10.0) if bit-for-bit shell compat is ever wanted.
    — **Done:** `busybox.wasm` (grep/sed/awk, #94) + `sh.wasm` (`ash`, #102).
-10. Full-screen TUI programs (`vi`, pagers) on the raw-mode + resize path.
+10. Full-screen TUI programs (`vi`, buzzs) on the raw-mode + resize path.
     — **Next (#91 item 3).**
 
 Steps 1–5 + the bridge are the genuinely interesting engine and are buildable

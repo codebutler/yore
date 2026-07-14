@@ -3,7 +3,7 @@
 // index.ts (lifecycle, DOM-free), view.ts (window UI, DOM-free — the black
 // stage host), and doom-window.ts (the DOM-owning canvas + mode-picker + net
 // state-machine driver behind the view's `.hostEl()` host). engine.js (wasm),
-// net.js (Trystero + WebSocket polyfill), and pager-bridge.js stay `.js`
+// net.js (Trystero + WebSocket polyfill), and buzz-bridge.js stay `.js`
 // modules.
 //
 // The picker has three steps, all inside the same window (root → mp → join);

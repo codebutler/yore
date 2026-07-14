@@ -346,7 +346,7 @@ async function populateAttendeePicker(
   if (peers.length === 0) {
     const empty = document.createElement("div");
     empty.className = "cal-editor-attendee-empty";
-    empty.textContent = "No known peers yet. Open Pager or send Mail first.";
+    empty.textContent = "No known peers yet. Open Buzz or send Mail first.";
     els.attendeeList.appendChild(empty);
     return;
   }

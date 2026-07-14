@@ -924,11 +924,11 @@ html[data-taskbar-edge="right"] cb-show-desktop {
     background: var(--bg-window);
 }
 
-/* Virtual-desktop pager (js/virtual-desktops.js) — its own taskbar group next
+/* Virtual-desktop buzz (js/virtual-desktops.js) — its own taskbar group next
    to Show Desktop, a 2×2 grid of cells with the current desktop highlighted.
    The border-left is its left divider; Show Desktop's own border-left forms the
-   divider on its right, so the pager reads as a self-contained group. */
-.cb-desktop-pager {
+   divider on its right, so the buzz reads as a self-contained group. */
+.cb-desktop-buzz {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -936,14 +936,14 @@ html[data-taskbar-edge="right"] cb-show-desktop {
     height: 100%;
     border-left: 1px solid rgb(var(--c-accent) / 0.35);
 }
-.cb-pager {
+.cb-buzz {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 2px;
     width: 16px;
     height: 16px;
 }
-.cb-pager-cell {
+.cb-buzz-cell {
     margin: 0;
     padding: 0;
     border: 0;
@@ -951,21 +951,21 @@ html[data-taskbar-edge="right"] cb-show-desktop {
     background: rgb(var(--c-fg) / 0.25);
     cursor: var(--cursor-pointer);
 }
-.cb-pager-cell:hover {
+.cb-buzz-cell:hover {
     background: rgb(var(--c-fg) / 0.45);
 }
-.cb-pager-cell.is-active {
+.cb-buzz-cell.is-active {
     background: rgb(var(--c-accent) / 0.95);
 }
-.cb-pager-cell.is-active:hover {
+.cb-buzz-cell.is-active:hover {
     background: rgb(var(--c-accent) / 1);
 }
-html.mobile .cb-desktop-pager {
+html.mobile .cb-desktop-buzz {
     display: none;
 }
 /* Vertical docks: the divider flips to a top border (matches Show Desktop). */
-html[data-taskbar-edge="left"] .cb-desktop-pager,
-html[data-taskbar-edge="right"] .cb-desktop-pager {
+html[data-taskbar-edge="left"] .cb-desktop-buzz,
+html[data-taskbar-edge="right"] .cb-desktop-buzz {
     border-left: 0;
     border-top: 1px solid rgb(var(--c-accent) / 0.35);
     padding: 9px 0;

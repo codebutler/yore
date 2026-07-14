@@ -50,7 +50,9 @@ import { loadScript } from "../../audio.js";
 import { mountToolkitWindow } from "../../gui-app.ts";
 import { closeWindow, showWindowGroup } from "../../window-actions.js";
 import { alertDialog } from "../../dialog.js";
+import { createVfsMirror } from "../../wasm-fs/index.js";
 import { buildGuestFrame } from "./view.ts";
+import { makeMirrorBridge, wrapVfsForMirror, type GuestFs } from "./mirror.ts";
 import type { WineDecorations } from "./settings.ts";
 
 const VENDOR_BASE = "vendor/wine-assembly/";
@@ -92,10 +94,9 @@ interface WineExports {
   wnd_top_level?(hwnd: number): number;
 }
 
-interface WineVfs {
-  files: Map<string, { data: Uint8Array; attrs: number }>;
-  dirs: Set<string>;
-}
+// The guest C:\ filesystem (vendored VirtualFS) — structural type shared with
+// the mirror adapter (mirror.ts), which wraps its mutating methods.
+type WineVfs = GuestFs;
 
 // One guest window record in the renderer's `windows` map.
 interface GuestWin {
@@ -213,6 +214,11 @@ export interface WineBootInput {
   winver?: number;
   /** DLL basenames to force-load (beyond import-table detection). */
   dlls?: string[];
+  /** Writable pc-VFS folder backing the guest C:\ — the program's own folder,
+   *  when writable. Set → two-way mirror (guest writes/saves land here and
+   *  persist, visible in Filer). Undefined → transient in-memory C:\ only
+   *  (read-only locations, e.g. a mounted disc). */
+  mirrorDir?: string;
 }
 
 export interface WineDriver {
@@ -279,6 +285,24 @@ function cleanErrorLine(line: string): string {
   const unimpl = /\[unimplemented:\s*([^\]]+)\]/.exec(line)?.[1];
   if (unimpl) return `${base || "The program crashed"} (unimplemented Windows API: ${unimpl}).`;
   return base || "The program crashed at startup.";
+}
+
+// Two-way mirror between the guest C:\ and the exe's pc-VFS folder (the DOSBox
+// model). The heavy lifting — coalescing, debounced flush, byte-diffing, parent
+// dirs, teardown flush — is the SHARED createVfsMirror (js/wasm-fs/, hoisted
+// from DOSBox). The Wine-specific adapter (bridge + FsChange emission over the
+// VirtualFS) lives in mirror.ts (pure, bun-tested). Seeding is already done by
+// importSiblings (the exe's folder IS C:\); this adds the write-back half.
+function setupMirror(
+  vfs: WineVfs,
+  mirrorDir: string,
+): { flush: () => Promise<void>; dispose: () => Promise<void> } {
+  const mirror = createVfsMirror({ vfsDir: mirrorDir, bridge: makeMirrorBridge(vfs) });
+  wrapVfsForMirror(vfs, (c) => mirror.onChange(c));
+  return {
+    flush: () => Promise.resolve(mirror.flush()),
+    dispose: () => mirror.dispose(),
+  };
 }
 
 async function ensureRuntime(): Promise<void> {
@@ -441,6 +465,7 @@ export function createWineDriver(
   let primaryAssigned = false;
   let dropdownOverlay: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null = null;
   let onResize: (() => void) | null = null;
+  let mirror: { flush: () => Promise<void>; dispose: () => Promise<void> } | null = null;
   // The last crash/error line the interpreter logged — the failure reason we
   // show if the program dies before opening a window.
   let lastError: string | null = null;
@@ -963,6 +988,14 @@ export function createWineDriver(
       loadExeBytes(w, input.bytes, input.name);
       importSiblings(w, input.siblings);
 
+      // Two-way filesystem mirror (DOSBox model): the program's own folder is
+      // the guest C:\ (importSiblings seeded it), so wrap the guest FS to write
+      // saves/new files back there — persisting, visible in Filer. Only when
+      // the folder is writable; a read-only location gets a transient C:\.
+      if (input.mirrorDir && w.hostCtx?.vfs) {
+        mirror = setupMirror(w.hostCtx.vfs, input.mirrorDir);
+      }
+
       const ex = w.instance!.exports;
       if (input.winver && ex.set_winver) ex.set_winver(input.winver);
       if (input.args && ex.set_extra_cmdline) {
@@ -1022,6 +1055,8 @@ export function createWineDriver(
         if (!wine) return;
         if (!wine.running || renderer?._exited) {
           exited = true;
+          // Persist any pending saves the moment the program exits.
+          void mirror?.flush();
           // A program that never opened a window (failed to load or exited
           // immediately) leaves the primary window orphaned — and in native
           // mode it has no titlebar to close it. Close it and explain why in a
@@ -1064,6 +1099,10 @@ export function createWineDriver(
 
   function teardown(): void {
     tornDown = true;
+    // Final flush + unhook so a save made just before closing isn't lost
+    // (reads current bytes off the live guest FS before it's dropped below).
+    void mirror?.dispose();
+    mirror = null;
     if (onResize) {
       window.removeEventListener("resize", onResize);
       onResize = null;

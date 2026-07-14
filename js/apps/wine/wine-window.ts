@@ -133,6 +133,12 @@ interface Renderer {
   drawWindow(win: GuestWin): void;
   _menuBarPos(win: GuestWin): { barX: number; barY: number; barH: number };
   _modalDialogHwnd(): number;
+  /** Live caption-drag state — pendingX/Y track the cursor each move; the guest
+   *  only commits win.x/y on mouseup. Native mode reads pending to move the pc
+   *  window live (see syncDragResize). */
+  _draggingWin: { win: GuestWin; pendingX: number; pendingY: number } | null;
+  /** Live resize-edge drag — win.x/y/w/h update in place each move + repaint. */
+  _resizingWin: { win: GuestWin } | null;
   _activeChildDraw: {
     canvas: HTMLCanvasElement;
     ctx: CanvasRenderingContext2D;
@@ -227,14 +233,29 @@ export interface WineCallbacks {
   getPrimaryWin: () => unknown;
 }
 
-// The guest's virtual screen — apps position against GetSystemMetrics of
-// this; windows never show it, it's pure coordinate space.
+// Managed mode keeps a fixed guest screen (windows are cropped + re-hosted, so
+// the guest's own coordinate space is invisible). Native mode instead makes the
+// guest screen == the real pc desktop (see desktopSize) so window coordinates
+// ARE pc-desktop coordinates: no virtual desktop, maximize fills the screen,
+// and drag maps 1:1.
 const GUEST_W = 640;
 const GUEST_H = 480;
 
 const WM_CLOSE = 0x0010;
 const WS_CAPTION = 0x00c00000;
 const WS_BORDER = 0x00800000;
+
+// The usable pc desktop (#content is fixed inset:0, so its origin is the
+// viewport; subtract the taskbar so a maximized guest window doesn't hide under
+// it). This is the guest's screen size in native mode.
+function desktopSize(): { w: number; h: number } {
+  const taskbar = document.querySelector("cb-taskbar");
+  const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
+  return {
+    w: Math.max(320, window.innerWidth),
+    h: Math.max(240, window.innerHeight - taskH),
+  };
+}
 
 async function ensureRuntime(): Promise<void> {
   for (const f of RUNTIME_SCRIPTS) await loadScript(VENDOR_BASE + f);
@@ -395,11 +416,7 @@ export function createWineDriver(
   const views = new Map<number, View>();
   let primaryAssigned = false;
   let dropdownOverlay: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null = null;
-  // Native mode: pc-viewport ← guest-desktop translation. Anchored off the
-  // primary window's placement so its Win98 titlebar drag (which moves the
-  // guest window internally) carries the pc window with it, and dialogs land
-  // at the right relative offset.
-  let originOffset: { x: number; y: number } | null = null;
+  let onResize: (() => void) | null = null;
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
 
@@ -447,13 +464,10 @@ export function createWineDriver(
     view.unwire = wireViewInput(view);
     cb.setStatusVisible(false);
     // Native: strip pc's own frame (background/border/shadow) so only the
-    // guest's Win98 decoration shows, and anchor the pc↔guest offset to
-    // wherever pc placed the boot window so the main window doesn't jump on
-    // adoption.
-    if (native && winEl) {
-      winEl.classList.add("wl-csd");
-      originOffset = { x: winEl.offsetLeft - win.x, y: winEl.offsetTop - win.y };
-    }
+    // guest's Win98 decoration shows. The window snaps to the guest's own
+    // screen coordinates on the first compose (positionNative) — an identity
+    // map, so it lands wherever the program placed its window.
+    if (native && winEl) winEl.classList.add("wl-csd");
     return view;
   }
 
@@ -555,14 +569,22 @@ export function createWineDriver(
     }
   }
 
-  // Native (CSD): position the chromeless pc window so the guest window sits
-  // where the guest thinks it is — the guest's own titlebar drag moves win.x/
-  // win.y (via host_move_commit), and this carries the pc window along. No
-  // feedback loop: the pc position is purely derived from guest state.
+  // Native (CSD): the guest screen == the pc desktop, so a guest window at
+  // (win.x, win.y) sits at exactly that pc-desktop coordinate — an identity
+  // map, no virtual desktop. (#content is fixed inset:0, so its child windows'
+  // left/top ARE viewport coordinates.) The guest's own titlebar drag moves
+  // win.x/y — compose lands the pc window there each frame; syncLiveDrag
+  // carries it during the drag itself.
   function positionNative(view: View, win: GuestWin): void {
-    if (!native || !view.winEl || !originOffset) return;
-    view.winEl.style.left = win.x + originOffset.x + "px";
-    view.winEl.style.top = win.y + originOffset.y + "px";
+    if (!native || !view.winEl) return;
+    // While THIS window is mid-caption-drag the guest hasn't committed win.x/y
+    // yet (that's on mouseup) — use the live pending position so compose (which
+    // runs every guest tick) agrees with syncLiveDrag instead of snapping the
+    // window back to its pre-drag spot each frame.
+    const drag = renderer?._draggingWin;
+    const dragging = drag && drag.win.hwnd === win.hwnd;
+    view.winEl.style.left = (dragging ? drag.pendingX : win.x) + "px";
+    view.winEl.style.top = (dragging ? drag.pendingY : win.y) + "px";
   }
 
   // ── The managed compositor (replaces Win98Renderer._repaintOnce) ─────────
@@ -708,7 +730,22 @@ export function createWineDriver(
     const cv = view.canvas!;
     const r = () => renderer;
 
+    // Native: the guest screen == the pc desktop, so a viewport point maps
+    // straight to a guest coordinate (minus the #content origin, which is the
+    // viewport top-left). This is WINDOW-INDEPENDENT — it never reads the
+    // (moving) canvas rect — so live-dragging a window can't feed its own
+    // motion back into the pointer mapping.
+    // Managed: each pc window shows a per-window content crop, so map through
+    // the canvas rect + the owning guest window's origin.
     const toGuest = (clientX: number, clientY: number) => {
+      if (native) {
+        const host = document.getElementById("content");
+        const origin = host?.getBoundingClientRect();
+        return {
+          x: Math.round(clientX - (origin?.left ?? 0)),
+          y: Math.round(clientY - (origin?.top ?? 0)),
+        };
+      }
       const rect = cv.getBoundingClientRect();
       const owner = renderer?.windows[view.hwnd];
       const ox = (owner?.x ?? 0) + view.crop.x;
@@ -717,6 +754,25 @@ export function createWineDriver(
         x: ox + Math.floor(((clientX - rect.left) * cv.width) / Math.max(1, rect.width)),
         y: oy + Math.floor(((clientY - rect.top) * cv.height) / Math.max(1, rect.height)),
       };
+    };
+
+    // Native live window-move: the renderer tracks a caption drag in
+    // `_draggingWin` (pendingX/Y follow the cursor each move) but only commits
+    // win.x/y on mouseup, and its move-outline paints onto the offscreen guest
+    // canvas we never show — so without this the window would sit still and
+    // then jump. Mirror the pending position onto the pc window every move for
+    // live feedback; on release the guest commits and compose lands it in the
+    // same spot (no jump). Resize already updates win.* in place + repaints, so
+    // the compositor refits it live.
+    const syncLiveDrag = (): void => {
+      if (!native) return;
+      const drag = renderer?._draggingWin;
+      if (!drag) return;
+      const dview = views.get(drag.win.hwnd);
+      if (dview?.winEl) {
+        dview.winEl.style.left = drag.pendingX + "px";
+        dview.winEl.style.top = drag.pendingY + "px";
+      }
     };
 
     // Win32 owner-disable: while a modal dialog is up, clicks aimed at the
@@ -734,6 +790,7 @@ export function createWineDriver(
       e.preventDefault();
       const { x, y } = toGuest(e.clientX, e.clientY);
       r()?.handleMouseMove(x, y);
+      syncLiveDrag();
     };
     const windowMouseUp = (e: MouseEvent) => {
       if (!dragging) return;
@@ -765,6 +822,7 @@ export function createWineDriver(
       if (dragging) return; // window-capture handler owns it
       const { x, y } = toGuest(e.clientX, e.clientY);
       r()?.handleMouseMove(x, y);
+      syncLiveDrag();
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -827,17 +885,36 @@ export function createWineDriver(
       const W = WineAssembly;
       const [apiTable] = await Promise.all([ensureApiTable(W), ensureWasmModule(W)]);
 
-      // The renderer needs a canvas for its virtual screen metrics; in
-      // managed mode it stays detached — nothing composites to it (the
-      // managed compositor replaces _repaintOnce wholesale, so neither the
-      // teal desktop nor any Win98 frame is ever drawn to a visible surface).
+      // The renderer needs a canvas for its virtual screen metrics; it stays
+      // detached (nothing composites to it — the managed compositor replaces
+      // _repaintOnce wholesale). Its SIZE is the guest's screen: native mode
+      // sizes it to the real pc desktop so window coordinates are pc-desktop
+      // coordinates and maximize fills the screen (get_screen_size + the
+      // SC_MAXIMIZE handler both read canvas.width/height); managed mode keeps
+      // a fixed screen since it re-hosts each window anyway.
       const staging = document.createElement("canvas");
-      staging.width = GUEST_W;
-      staging.height = GUEST_H;
+      const screen0 = native ? desktopSize() : { w: GUEST_W, h: GUEST_H };
+      staging.width = screen0.w;
+      staging.height = screen0.h;
       const r = new Win98Renderer(staging);
       r.transparentDesktop = true;
       r._repaintOnce = () => composeManaged(r);
       renderer = r;
+
+      // Native: keep the guest screen == the pc desktop across viewport
+      // resizes (get_screen_size reads canvas.width/height live, so future
+      // maximizes fill the new size). Debounced to a rAF-ish cadence.
+      if (native) {
+        onResize = () => {
+          if (!renderer) return;
+          const s = desktopSize();
+          if (renderer.canvas.width !== s.w || renderer.canvas.height !== s.h) {
+            renderer.canvas.width = s.w;
+            renderer.canvas.height = s.h;
+          }
+        };
+        window.addEventListener("resize", onResize);
+      }
 
       const w = new W();
       wine = w;
@@ -920,6 +997,10 @@ export function createWineDriver(
 
   function teardown(): void {
     tornDown = true;
+    if (onResize) {
+      window.removeEventListener("resize", onResize);
+      onResize = null;
+    }
     if (exitWatch) {
       clearInterval(exitWatch);
       exitWatch = null;

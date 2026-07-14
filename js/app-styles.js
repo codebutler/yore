@@ -16,12 +16,26 @@
 //   - icons.css (js/base-sheet.js) — the .px-* glyph classes (mask-image
 //                        based, so they do NOT cross the boundary on their
 //                        own). Same shared module as base.css above.
-//   - css/cb-window.css — adopted wholesale: its window-frame selectors
-//                        (cb-window, cb-titlebar, …) simply don't match
-//                        inside the shadow, while the app-body chrome it
-//                        also carries (.cb-body-inner, .cb-scroll,
-//                        .filter-btn) does. Adopting the whole file keeps a
-//                        single source of truth instead of a fragile extract.
+//   - css/window-body.css — the app-body half of the old cb-window.css
+//                        (.cb-body-inner, .cb-scroll, .filter-btn,
+//                        cb-toolbar, cb-statusbar, …). Split out in Phase 3e
+//                        of the shell-migration epic (#420): once every app
+//                        window became a WindowSurface `.tk-window` div
+//                        (Phase 3c) rather than a real `<cb-window>`, the
+//                        OTHER half of cb-window.css — its window-FRAME
+//                        selectors (cb-window, cb-titlebar, …) — became pure
+//                        dead weight in every app root (they can never match
+//                        inside a shadow root regardless of DOM shape: the
+//                        selector's own `cb-window`/`cb-body` ancestor
+//                        requirement is satisfied only in the light DOM, by
+//                        the wayland compositor's real guest-window frames).
+//                        Adopting the whole (now frame-only) cb-window.css
+//                        "instead of a fragile extract" was the pre-3e
+//                        rationale; post-cutover that inverts — the extract
+//                        (this file) IS what apps need, and leaving the dead
+//                        frame selectors adopted everywhere just blocks
+//                        cb-window.css from ever becoming deletable once the
+//                        wayland compositor migrates off `<cb-window>` too.
 //   - css/scrollbar.css — the custom webkit scrollbar look (16px + the 10px
 //                        .cb-scroll-thin variant). Split out of cb-window.css
 //                        so the SAME sheet also links into content iframes
@@ -53,11 +67,12 @@
 import { importCss, importCssLayered } from "./css-import.js";
 import { baseSheet, iconsSheet, layeredBaseSheet, layeredIconsSheet } from "./base-sheet.js";
 
-// cb-window.css/cb-table.css still live as real css/ files, fetched via
+// window-body.css/cb-table.css still live as real css/ files, fetched via
 // importCss — only base.css/icons.css moved into base-sheet.js (see its
-// header for why those two specifically were safe to absorb).
+// header for why those two specifically were safe to absorb). cb-window.css
+// itself is NOT in this list as of Phase 3e — see the comment above.
 const REMAINING_BASE_FILES = [
-  "../css/cb-window.css",
+  "../css/window-body.css",
   "../css/scrollbar.css",
   "../css/cb-table.css",
 ];

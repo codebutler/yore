@@ -1,0 +1,316 @@
+/* App-body chrome — the half of the old cb-window.css that styles content
+   INSIDE a window's shadow root, not the window's own frame. Split out in
+   Phase 3e of the shell-migration epic (#420) once WindowSurface (Phase 3c,
+   sdk/gui/window-surface.ts) became the sole thing that mounts app windows:
+   every app-facing selector here is an unprefixed tag/class (cb-toolbar,
+   cb-statusbar, .filter-btn, .cb-scroll, …) or a `:host-context` reach —
+   never a bare `cb-window`/`cb-body` ancestor requirement, because a rule
+   shaped like `cb-window .foo { … }` cannot cross the shadow boundary either
+   way: the adopted-into-shadow copy has no `cb-window` ancestor inside the
+   shadow tree, and the document copy can't reach a `.foo` living inside a
+   *different* shadow tree. (Same reasoning as the scrollbar.css split before
+   it — see that file's header.)
+
+   Delivered ONE way: adopted into every app shadow root via
+   `js/app-styles.js`'s `REMAINING_BASE_FILES` (both `appBaseSheets()` and
+   `layeredBaseSheets()`), replacing cb-window.css there. NOT `@import`ed by
+   main.css — nothing in the top-level document renders raw `cb-toolbar`/
+   `cb-statusbar`/`.cb-scroll` markup outside an app's shadow root, so a
+   document-level copy would just be dead weight (verified: no light-DOM
+   caller of these classes exists in the codebase as of the split — see the
+   dead-rule notes below for the few exceptions that turned out to be
+   already-unreferenced even inside app content).
+
+   css/cb-window.css keeps the FRAME half (titlebar, buttons, resize,
+   fade-in, paper-skin chrome, group-cluster docking, …) — its sole
+   remaining consumer is the wayland compositor's real `<cb-window>` guest
+   windows (js/linux/wayland-compositor.js). */
+
+/* The APP-BODY half of the settling-window transition (cb-window.css keeps
+   the FRAME half — the window's own transform/width/opacity). NOTE: this
+   selector is `cb-window.settling <descendant>` — a host-anchored compound
+   that can never actually match: the adopted-into-shadow copy has no
+   `cb-window` ancestor inside the shadow tree (the host lives outside the
+   boundary), and a document-level copy can't reach `.cb-body-inner`/
+   `.file-grid`/`.cb-scroll` because those classes live INSIDE an app's
+   shadow root, not as light-DOM descendants of `cb-window`. This is very
+   likely dead in both copies today (and `.cb-body-inner`/`.file-grid`
+   specifically are not assigned by any JS in this codebase at all — see the
+   note below) — preserved verbatim rather than "fixed" per the project's
+   port-what-painted rule. */
+cb-window.settling .cb-body-inner,
+cb-window.settling .file-grid,
+cb-window.settling .cb-scroll {
+    transition: height 0.16s cubic-bezier(0.2, 0.85, 0.3, 1);
+}
+
+/* Paper scrollbar — the APP-BODY half of the paper skin (the FRAME half —
+   titlebar/close/title-pill/resize chrome — moved into WindowSurface's own
+   FRAME_CSS in sdk/gui/window-surface.ts, since a WindowSurface's compact/
+   accent titlebar metrics are set inline at construction and can't be
+   reached from an adopted stylesheet). These rules act through this
+   sheet's SHADOW adoption (this file is in every app root's base
+   sheets); :host-context reads the skin attribute off the light-DOM host
+   — re-keyed to the tag-agnostic union so it matches BOTH a real
+   `<cb-window>` (the wayland compositor) and a `.tk-window` (WindowSurface,
+   post-3c). Same 10px shrink as the group-cluster subordinates; the thumb
+   color is the inherited --paper-thumb. Inactive papers paint the
+   scrollbar transparent (not display:none) so the 10px gutter stays
+   reserved and content doesn't reflow when the window toggles active. */
+:host-context(:is(cb-window, .tk-window)[skin="paper"]) ::-webkit-scrollbar {
+    width: 10px;
+}
+:host-context(:is(cb-window, .tk-window)[skin="paper"]) ::-webkit-scrollbar-button:vertical:start:decrement,
+:host-context(:is(cb-window, .tk-window)[skin="paper"]) ::-webkit-scrollbar-button:vertical:end:increment {
+    height: 10px;
+}
+:host-context(:is(cb-window, .tk-window)[skin="paper"]) ::-webkit-scrollbar-thumb {
+    background: var(--paper-thumb);
+}
+:host-context(:is(cb-window, .tk-window)[skin="paper"]) ::-webkit-scrollbar-thumb:hover {
+    background: var(--paper-thumb);
+    filter: brightness(0.9);
+}
+:host-context(:is(cb-window, .tk-window)[skin="paper"]:not(.active)) ::-webkit-scrollbar-track,
+:host-context(:is(cb-window, .tk-window)[skin="paper"]:not(.active)) ::-webkit-scrollbar-corner {
+    background: transparent;
+    border-color: transparent;
+}
+:host-context(:is(cb-window, .tk-window)[skin="paper"]:not(.active)) ::-webkit-scrollbar-thumb {
+    background: transparent;
+}
+:host-context(:is(cb-window, .tk-window)[skin="paper"]:not(.active)) ::-webkit-scrollbar-button:vertical {
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
+}
+
+/* Toolbar — the shared chrome strip every app's toolbar should use.
+   Apps wrap their toolbar buttons in `<cb-toolbar class="<app>-toolbar">`
+   so the descendant selectors below give them touch-target sizing,
+   consistent padding, etc. for free on mobile. Per-app CSS adds visual
+   tweaks (gap, custom button borders) without re-declaring layout. */
+cb-toolbar {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    min-height: 30px;
+    gap: 4px;
+    padding: 4px 6px;
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+    background: rgb(var(--c-accent) / 0.04);
+    box-sizing: border-box;
+    min-width: 0;
+    /* Default to clipping toolbar overflow — apps with toolbars wider than
+     their windows (Calendar, Mail compose) used to bleed buttons out the
+     right edge. Apps that want a scrolling toolbar can opt in with
+     overflow-x: auto via their per-app stylesheet. */
+    overflow: hidden;
+}
+/* On mobile, toolbars wrap instead of clipping their overflow off the right
+   edge. App toolbars live inside the window's shadow root, where the light-DOM
+   `html.mobile` selector can't reach — so the `:host([mobile])` variant (this
+   sheet is adopted into every app root) is what actually applies in-app. The
+   `html.mobile` form is kept for any light-DOM/system toolbars. Without the
+   :host form, apps that don't hardcode their own flex-wrap (Slide, Viewer, …)
+   kept nowrap toolbars on mobile and clipped buttons off-screen. */
+html.mobile cb-toolbar,
+:host([mobile]) cb-toolbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+}
+.filter-btn {
+    font-family: "VT323", monospace;
+    font-size: 14px;
+    letter-spacing: 0.05em;
+    padding: 2px 12px;
+    border: 1px solid transparent;
+    background: none;
+    cursor: var(--cursor-pointer);
+    line-height: 18px;
+    transition:
+        background 0.15s ease,
+        border-color 0.15s ease,
+        color 0.15s ease;
+    color: rgb(var(--c-fg) / 0.55);
+}
+.filter-btn:hover {
+    background: rgb(var(--c-accent) / 0.08);
+}
+.filter-btn.active {
+    color: rgb(var(--c-fg) / 0.9);
+    border-color: rgb(var(--c-accent) / 0.4);
+    background: var(--bg-window);
+}
+
+/* Body content area. NOTE: `.cb-body-inner` and `.file-grid` are not
+   assigned by any JS in this codebase as of the Phase 3e split (grepped
+   the whole tree) — these rules may be entirely dead already, kept
+   verbatim rather than removed per the port-what-painted rule. */
+.cb-body-inner {
+    padding: 10px 12px;
+}
+.cb-body-inner,
+.file-grid {
+    background-image:
+        linear-gradient(to right, var(--win-grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--win-grid) 1px, transparent 1px);
+    background-size: 10px 10px;
+    background-attachment: local;
+    --win-grid: rgb(var(--c-accent) / 0.018);
+}
+#content .cb-body-inner p {
+    margin: 0;
+    padding: 0;
+}
+#content .cb-body-inner p + p {
+    margin-top: 12px;
+}
+#content .cb-body-inner p a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-style: dotted;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    font: inherit;
+    cursor: var(--cursor-pointer);
+    text-decoration-color: rgb(var(--c-accent) / 0.4);
+}
+#content .cb-body-inner p a:hover {
+    color: rgb(var(--c-accent) / 1);
+    text-decoration-color: rgb(var(--c-accent) / 0.8);
+}
+
+/* Statusbar */
+cb-statusbar {
+    display: flex;
+    align-items: center;
+    min-height: 26px;
+    border-top: 1px solid rgb(var(--c-accent) / 0.3);
+    padding: 4px 10px;
+    font-family: "VT323", monospace;
+    font-size: 14px;
+    color: rgb(var(--c-fg) / 0.5);
+    background: rgb(var(--c-accent) / 0.06);
+    /* Status text must never wrap — a status bar that grows another row
+     pushes the rest of the chrome around and reads as broken. Truncate
+     overflow with an ellipsis instead. Flex children with their own
+     min-width:0 still get the same treatment via inheritance. */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+/* Direct flex children need their own min-width:0 + overflow rule for
+   ellipsis to apply inside the flex item. */
+cb-statusbar > * {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+cb-statusbar a {
+    color: rgb(var(--c-accent) / 0.85);
+    text-decoration: underline;
+}
+cb-statusbar a:hover {
+    color: rgb(var(--c-accent));
+}
+
+/* Scrollable inner body */
+.cb-scroll {
+    height: calc(100vh - 260px);
+    overflow-y: scroll !important;
+    overflow-x: hidden;
+}
+
+/* Webkit scrollbar styling lives in css/scrollbar.css now (single source,
+   delivered to the document via main.css, to app shadow roots via
+   app-styles.js, and to content iframes via markdown.js). */
+
+/* Dark-mode tweaks (app-body half — see cb-window.css for the frame half). */
+@media (prefers-color-scheme: dark) {
+    cb-toolbar {
+        border-bottom-color: rgb(var(--c-accent) / 0.25);
+        background: rgb(var(--c-accent) / 0.03);
+    }
+    .filter-btn {
+        color: rgb(var(--c-fg) / 0.85);
+    }
+    .filter-btn:hover {
+        background: rgb(var(--c-accent) / 0.06);
+    }
+    .filter-btn.active {
+        color: rgb(var(--c-fg) / 0.9);
+        border-color: rgb(var(--c-accent) / 0.45);
+    }
+    .cb-body-inner,
+    .file-grid {
+        --win-grid: rgb(var(--c-accent) / 0.015);
+    }
+    #content .cb-body-inner p a {
+        text-decoration-color: rgb(var(--c-accent) / 0.5);
+    }
+    #content .cb-body-inner p a:hover {
+        color: rgb(var(--c-fg) / 1);
+        text-decoration-color: rgb(var(--c-accent) / 0.9);
+    }
+    cb-statusbar {
+        border-top-color: rgb(var(--c-accent) / 0.25);
+        color: rgb(var(--c-fg) / 0.85);
+        background: rgb(var(--c-accent) / 0.05);
+    }
+    /* Dark-mode scrollbar tweaks moved to css/scrollbar.css. */
+}
+
+/* ── Mobile (Windows CE), app-body half ─────────────────────────────
+   cb-window.css keeps the FRAME-half mobile rules (titlebar/resize/border
+   removal, group-cluster visibility). These are the two body-content bits:
+   the .cb-scroll height override, and the touch-target toolbar sizing that
+   applies to every <cb-toolbar> across the app. NOTE: like the settling
+   rule above, `html.mobile cb-window .cb-scroll` is a host-anchored
+   descendant selector that can't cross the shadow boundary — `.cb-scroll`
+   lives inside an app's shadow root, never as a light-DOM descendant of
+   `cb-window`. The bare `html.mobile cb-toolbar …` rules below have the
+   same shape as the `html.mobile cb-toolbar` line earlier in this file
+   (already flagged there as reachable only for light-DOM/system toolbars,
+   with `:host([mobile])` as the shadow-reachable form) — kept verbatim; a
+   quick empirical check during this split found `:host([mobile])` doesn't
+   currently fire for WindowSurface-hosted toolbars either (the `mobile`
+   attribute isn't stamped onto a WindowSurface's body host the way
+   cb-window.js stamps it for a real `<cb-window>`), which is a pre-existing
+   gap unrelated to this file split — not fixed here. */
+/* .cb-scroll defaults to calc(100vh - 260px), assuming desktop chrome
+   offsets. Flex layout sizes it directly on mobile — clear the calc. */
+html.mobile cb-window .cb-scroll {
+    height: auto;
+}
+
+/* Mobile toolbar sizing — applies to every <cb-toolbar> across the app
+   (Filer, Browser, Cards, Cam, Groove, Registry, …). Apps keep their own
+   button visual styles; this just enforces touch target geometry. */
+html.mobile cb-toolbar {
+    min-height: 44px;
+    padding: 4px 8px;
+    gap: 6px;
+}
+html.mobile cb-toolbar button,
+html.mobile cb-toolbar select {
+    min-height: 36px;
+    min-width: 36px;
+    font-size: 16px;
+}
+html.mobile cb-toolbar .filter-btn {
+    font-size: 17px;
+    padding: 8px 14px;
+    line-height: 20px;
+}
+html.mobile cb-toolbar .px-icon {
+    width: 20px;
+    height: 20px;
+}
+html.mobile cb-toolbar input[type="text"],
+html.mobile cb-toolbar input:not([type]) {
+    font-size: 16px;
+    min-height: 36px;
+    padding: 6px 10px;
+}

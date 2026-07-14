@@ -43,7 +43,11 @@ cb-window > cb-titlebar {
    must contribute no chrome of its own: the host background/border/box-shadow
    would otherwise show through those transparent margins as a white "double
    frame" around the guest window. The compositor shell tags these windows
-   (.wl-csd); a normal no-titlebar app (Stickies) is unaffected. */
+   (.wl-csd); a normal no-titlebar app (Stickies) is unaffected. (Since the
+   3c cutover, guest windows mount as WindowSurface `.tk-window` divs — their
+   copy of this frame strip lives in sdk/gui/window-surface.ts's FRAME_CSS;
+   this block remains only for a real <cb-window>, which nothing currently
+   constructs.) */
 cb-window.wl-csd {
     background: transparent;
     border-width: 0;

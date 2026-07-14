@@ -428,6 +428,25 @@ const FRAME_CSS = `
     background: color-mix(in srgb, rgb(var(--c-accent)) 28%, black) !important;
   }
 }
+/* Client-side-decorated guest surface (a wayland CSD app — e.g. a GTK
+ * headerbar window). The guest draws its OWN frame, rounded corners, and
+ * drop shadow inside its buffer (which carries transparent margins), so the
+ * host window must contribute no chrome — the background/border/box-shadow
+ * would otherwise show through those transparent margins as a white "double
+ * frame" around the guest window. The wayland compositor shell tags the
+ * mounted window POST-mount (js/linux/wayland-compositor.js adds .wl-csd),
+ * and the frame background/border/shadow are committed INLINE at
+ * construction, so these need !important to win — same reasoning as the
+ * paper-skin .active rules above. (Mirrors css/cb-window.css's
+ * cb-window.wl-csd block, which stopped matching when the 3c cutover made
+ * guest windows .tk-window divs; CSD windows mount noTitlebar, and
+ * WindowSurface has no cb-body::after bottom line or body padding, so the
+ * frame strip is the whole fix.) */
+.tk-window.wl-csd {
+  background: transparent !important;
+  border-width: 0 !important;
+  box-shadow: none !important;
+}
 `;
 
 export interface WindowSurfaceOptions {

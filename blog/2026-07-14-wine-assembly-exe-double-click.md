@@ -208,8 +208,14 @@ result is authentic Win98 chrome floating directly on the pc desktop:
 
 Both modes share one compositor and differ by two things: the crop (content-
 only vs whole-window) and the mount flags (pc titlebar vs `noTitlebar` +
-`wl-csd`). It's a `localStorage` toggle now; which becomes the default is
-Eric's call.
+`wl-csd`). Native/CSD won the default — the authentic Win98 look — with managed
+one `localStorage` flag away.
+
+One last tidy: Wine and Wine Demos started as two apps, and that was one too
+many. They merged into a single **Wine** under Tools — the catalog *is* the
+app's window, with an "Open…" button for a local `.exe` — and the demo "Run"
+stopped hopping through a cross-app `openExe` intent to just call the runner it
+now lives beside.
 
 ## Lessons
 

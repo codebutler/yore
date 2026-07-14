@@ -1317,6 +1317,8 @@ const ICONS_CSS = `
 .px-dosbox        { --icon: url(../img/icons/pc/dosbox.svg); }
 /* Isometric voxel cube wireframe — ClassiCube app icon. */
 .px-classicube    { --icon: url(../img/icons/pc/classicube.svg); }
+/* Pixel wine glass — Wine (wine-assembly Win98 runner) app icon. */
+.px-wine          { --icon: url(../img/icons/pc/wine.svg); }
 /* Linux Tux silhouette — Linux app icon. */
 .px-linux         { --icon: url(../img/icons/pc/linux.svg); }
 /* Painter's easel — the Studio app group icon. */

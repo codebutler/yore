@@ -12,9 +12,11 @@ export const manifest = {
   // Secondary handler for .zip archives: openFile extracts onto C: and
   // drops to the prompt. Not a default opener (zips otherwise download) —
   // surfaced via the "Open With ▸" context-menu submenu. See #114.
-  // DOS executables auto-route here (mounted onto C: and run).
-  openExts: ["exe", "com", "bat"],
-  secondaryOpens: [{ type: "file", ext: ["zip"] }],
+  // DOS executables auto-route here (mounted onto C: and run). `.exe` is
+  // Wine's by default now (it content-sniffs and hands DOS-only MZ programs
+  // back here), so exe stays reachable via "Open With ▸" only.
+  openExts: ["com", "bat"],
+  secondaryOpens: [{ type: "file", ext: ["zip", "exe"] }],
   help: "js/apps/dosbox/help.md",
   module: () => import("./index.ts"),
 };

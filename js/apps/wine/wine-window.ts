@@ -1,0 +1,951 @@
+// wine-window.ts — the DOM-owning driver for Wine, running in MANAGED mode:
+// pc is the window manager, exactly like real Wine under X11/macOS.
+//
+// Real Wine's managed mode hands every Win32 top-level window to the host
+// window manager: the host draws the frame (titlebar/border/close), the
+// Windows window keeps its decorated styles logically (GetWindowRect,
+// SM_CYCAPTION, hit-testing all still work), and Wine simply never composites
+// the non-client frame to screen — the host frame covers that region and
+// close/move requests are translated into Win32 messages. This driver does
+// the same:
+//
+//   - Each visible guest TOP-LEVEL window gets its own pc cb-window whose
+//     body is a canvas showing ONLY the window's content region (client area
+//     + menu bar) cropped out of the guest window's back-canvas. The Win98
+//     caption and resize borders are never composited anywhere visible, and
+//     the teal desktop is never drawn at all (the stock desktop composite —
+//     `_repaintOnce` — is replaced wholesale by the managed compositor).
+//   - pc's titlebar drives the guest: title text follows WM_SETTEXT, the ×
+//     posts WM_CLOSE (so "unsaved changes?" dialogs still appear — as their
+//     own pc windows), dialogs/secondary windows mount as sibling cb-windows
+//     grouped under the app.
+//   - Mouse/keyboard land on each view's canvas and are translated into the
+//     guest's virtual-desktop coordinates; clicking a view raises its guest
+//     window in guest z-order (host activation → guest activation), and a
+//     modal dialog swallows clicks aimed at other windows of its process,
+//     mirroring Win32 owner-disable semantics.
+//
+// The interpreter runtime is the vendored wine-assembly (see its SOURCE.md).
+// Integration points this driver relies on (re-check on re-vendor):
+//   - `WineAssembly._wasmModulePromise` — pre-set so the static
+//     getWasmModule() never main-thread-compiles (wat-worker.js compiles
+//     off-thread instead, per .claude/rules/workers.md).
+//   - `wine.apiTable` — pre-set so init() skips its relative
+//     `src/api_table.json` fetch (which would 404 off our layout).
+//   - `loadExe(url)` fetches — reimplemented as loadExeBytes() below so the
+//     exe comes from pc's VFS, not HTTP.
+//   - `wine.hostCtx.vfs` — the guest C:\ (populated with the exe's pc-VFS
+//     sibling files so data/DLL lookups work offline).
+//   - Renderer internals used by the managed compositor: per-window
+//     `_backCanvas` (ALL painting — chrome, menu bar, client — lands there;
+//     stock repaint is pure composite), `drawWindow` (triggers the WAT
+//     menu-bar paint), `_menuBarPos`/`menu_paint_dropdown` (dropdown overlay
+//     in desktop coords), `host_move_commit`/`post_message_q` (geometry and
+//     WM_CLOSE), `_modalDialogHwnd` (modality).
+//
+// DOM-typed, zero `any`, registered in tsconfig.drivers.json (which also
+// exempts it from the no-DOM gate).
+
+import { loadScript } from "../../audio.js";
+import { mountToolkitWindow } from "../../gui-app.ts";
+import { closeWindow, showWindowGroup } from "../../window-actions.js";
+import { buildGuestFrame } from "./view.ts";
+import type { WineDecorations } from "./settings.ts";
+
+const VENDOR_BASE = "vendor/wine-assembly/";
+
+// Load order mirrors upstream index.html (compile-wat.js is worker-only and
+// recorder.js is not vendored). loadScript caches per URL, so re-running this
+// after a quit/relaunch is free.
+const RUNTIME_SCRIPTS = [
+  "lib/mem-utils.js",
+  "lib/dib.js",
+  "lib/resources-icon.js",
+  "lib/renderer-input.js",
+  "lib/renderer.js",
+  "lib/dll-loader.js",
+  "lib/storage.js",
+  "lib/filesystem.js",
+  "lib/hlp-parser.js",
+  "lib/vendor/webaudio-tinysynth.js",
+  "lib/host-imports.js",
+  "lib/thread-manager.js",
+  "host.js",
+];
+
+// ── Structural types for the vendored classic-script globals ──────────────
+
+interface WineExports {
+  get_staging(): number;
+  load_pe(len: number): number;
+  init_dx_com_thunks?(): void;
+  set_exe_name?(ptr: number, len: number): void;
+  set_extra_cmdline?(ptr: number, len: number): void;
+  set_winver?(ver: number): void;
+  post_message_q?(hwnd: number, msg: number, wParam: number, lParam: number): void;
+  menu_open_hwnd?(): number;
+  menu_open_top?(): number;
+  menu_open_hover?(): number;
+  menu_bar_item_x?(hwnd: number, top: number): number;
+  menu_paint_dropdown?(hwnd: number, top: number, x: number, y: number, hover: number): void;
+  wnd_top_level?(hwnd: number): number;
+}
+
+interface WineVfs {
+  files: Map<string, { data: Uint8Array; attrs: number }>;
+  dirs: Set<string>;
+}
+
+// One guest window record in the renderer's `windows` map.
+interface GuestWin {
+  hwnd: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  style: number;
+  visible: boolean;
+  isChild: boolean;
+  zOrder?: number;
+  title?: string;
+  wasm?: { exports: WineExports } | null;
+  wasmMemory?: unknown;
+  _backCanvas?: CanvasImageSource & { width: number; height: number };
+  _dxFrameLayer?: { canvas: CanvasImageSource } | null;
+  clientRect?: { x: number; y: number; w: number; h: number };
+}
+
+// The slice of Win98Renderer the managed compositor drives. `_repaintOnce`
+// is replaced on the INSTANCE (the stock desktop composite never runs).
+interface Renderer {
+  windows: Record<string, GuestWin>;
+  canvas: HTMLCanvasElement;
+  inputQueue: unknown[];
+  transparentDesktop: boolean;
+  _nextZ: number;
+  _exited?: boolean;
+  wasm: { exports: WineExports } | null;
+  wasmMemory: unknown;
+  _repaintOnce(): void;
+  _syncWindowStyle(win: GuestWin): void;
+  _computeClientRect(win: GuestWin): void;
+  _hasMenuBar(win: GuestWin): boolean;
+  drawWindow(win: GuestWin): void;
+  _menuBarPos(win: GuestWin): { barX: number; barY: number; barH: number };
+  _modalDialogHwnd(): number;
+  _activeChildDraw: {
+    canvas: HTMLCanvasElement;
+    ctx: CanvasRenderingContext2D;
+    ox: number;
+    oy: number;
+    hwnd: number;
+  } | null;
+  repaint(): void;
+  handleMouseDown(x: number, y: number, button: number): void;
+  handleMouseMove(x: number, y: number): void;
+  handleMouseUp(x: number, y: number, button: number): void;
+  handleWheel(x: number, y: number, deltaY: number): void;
+  handleKeyDown(vk: number): void;
+  handleKeyUp(vk: number): void;
+  handleKeyPress(charCode: number): void;
+}
+
+interface WineInstance {
+  instance: { exports: WineExports } | null;
+  memory: { buffer: ArrayBufferLike } | null;
+  running: boolean;
+  renderer: Renderer | null;
+  apiTable: unknown;
+  verbose: boolean;
+  hostCtx?: { vfs?: WineVfs };
+  _exeBytes?: Uint8Array;
+  _exeName?: string;
+  _exeUrl?: string;
+  _extraArgs?: string;
+  _audioCtx?: { close(): Promise<void> } | null;
+  primeAudio(): unknown;
+  logToUI(msg: string): void;
+  init(canvas: HTMLCanvasElement): Promise<void>;
+  loadDlls(dlls: Array<{ name: string; bytes: Uint8Array }>): Promise<void>;
+  run(stepsPerSlice?: number): void;
+}
+
+interface WineAssemblyCtor {
+  new (): WineInstance;
+  supportsWasmTailCalls(): boolean;
+  /** Upstream's session-wide compiled-module cache — getWasmModule() returns
+   *  it when set, so pre-seeding it routes ALL compiles through our worker. */
+  _wasmModulePromise?: Promise<WebAssembly.Module>;
+  /** pc-side session cache for src/api_table.json. */
+  _pcApiTable?: Promise<unknown>;
+}
+
+interface DllLoaderApi {
+  detectRequiredDlls(exeBytes: Uint8Array): string[];
+}
+
+// Global lexical/window bindings created by the classic scripts above — the
+// bare identifiers resolve against the shared global scope at runtime (only
+// referenced inside functions that run after ensureRuntime()).
+declare const WineAssembly: WineAssemblyCtor;
+declare const DllLoader: DllLoaderApi;
+declare const Win98Renderer: new (canvas: HTMLCanvasElement) => Renderer;
+
+// ── Public driver surface ──────────────────────────────────────────────────
+
+export interface WineBootInput {
+  /** Guest-visible exe name, e.g. "calc.exe". */
+  name: string;
+  bytes: Uint8Array;
+  /** The exe's pc-VFS sibling files (rel path from the exe's folder → bytes),
+   *  mapped into the guest as c:\<relpath> for data/DLL lookups. */
+  siblings: Array<{ relPath: string; bytes: Uint8Array }>;
+  /** Extra command line, e.g. "/s" for screensavers. */
+  args?: string;
+  /** GetVersion override some apps need (demo catalog's `winver`). */
+  winver?: number;
+  /** DLL basenames to force-load (beyond import-table detection). */
+  dlls?: string[];
+}
+
+export interface WineDriver {
+  boot(input: WineBootInput): Promise<void>;
+  /** pc titlebar × on the primary window. Returns true when translated into
+   *  a guest WM_CLOSE (window stays open until the guest closes); false when
+   *  there's no live guest window and the pc window should just close. */
+  requestClose(): boolean;
+  teardown(): void;
+  isRunning(): boolean;
+}
+
+export interface WineCallbacks {
+  onStatus: (msg: string) => void;
+  /** Hide/show the primary window's boot statusbar (hidden once adopted). */
+  setStatusVisible: (visible: boolean) => void;
+  setTitle: (title: string) => void;
+  /** The primary cb-window element (set by index.ts right after mount). */
+  getPrimaryWin: () => unknown;
+}
+
+// The guest's virtual screen — apps position against GetSystemMetrics of
+// this; windows never show it, it's pure coordinate space.
+const GUEST_W = 640;
+const GUEST_H = 480;
+
+const WM_CLOSE = 0x0010;
+const WS_CAPTION = 0x00c00000;
+const WS_BORDER = 0x00800000;
+
+async function ensureRuntime(): Promise<void> {
+  for (const f of RUNTIME_SCRIPTS) await loadScript(VENDOR_BASE + f);
+}
+
+// Compile src/*.wat → WebAssembly.Module in a classic Worker (wat-worker.js).
+// Cached on the WineAssembly class for the whole session — recompiling per
+// launch would cost seconds each time for identical output.
+function ensureWasmModule(W: WineAssemblyCtor): Promise<WebAssembly.Module> {
+  if (!W._wasmModulePromise) {
+    W._wasmModulePromise = new Promise<WebAssembly.Module>((resolve, reject) => {
+      const worker = new Worker(new URL("./wat-worker.js", import.meta.url));
+      const fail = (msg: string) => {
+        W._wasmModulePromise = undefined; // allow a retry after a failure
+        worker.terminate();
+        reject(new Error(msg));
+      };
+      worker.onmessage = (e: MessageEvent<{ module?: WebAssembly.Module; error?: string }>) => {
+        if (e.data.module) {
+          resolve(e.data.module);
+          worker.terminate();
+        } else {
+          fail(e.data.error || "WAT compile failed");
+        }
+      };
+      worker.onerror = (e) => fail(e.message || "WAT compile worker crashed");
+      worker.postMessage({ tailCalls: W.supportsWasmTailCalls() });
+    });
+  }
+  return W._wasmModulePromise;
+}
+
+function ensureApiTable(W: WineAssemblyCtor): Promise<unknown> {
+  if (!W._pcApiTable) {
+    W._pcApiTable = fetch(VENDOR_BASE + "src/api_table.json").then((r) => {
+      if (!r.ok) throw new Error("api_table.json: HTTP " + r.status);
+      return r.json();
+    });
+  }
+  return W._pcApiTable;
+}
+
+// Port of host.js loadExe() minus its fetch — the bytes come from pc's VFS.
+function loadExeBytes(wine: WineInstance, bytes: Uint8Array, name: string): number {
+  const ex = wine.instance!.exports;
+  const staging = ex.get_staging();
+  new Uint8Array(wine.memory!.buffer).set(bytes, staging);
+  const entry = ex.load_pe(bytes.length);
+  ex.init_dx_com_thunks?.();
+  wine._exeBytes = bytes;
+  wine._exeName = name;
+  wine._exeUrl = "";
+  const vfs = wine.hostCtx?.vfs;
+  if (vfs) {
+    vfs.files.set("c:\\app.exe", { data: bytes, attrs: 0x20 });
+    vfs.files.set("c:\\" + name.toLowerCase(), { data: bytes, attrs: 0x20 });
+  }
+  if (ex.set_exe_name) {
+    const nameBytes = new TextEncoder().encode(name);
+    new Uint8Array(wine.memory!.buffer).set(nameBytes, staging);
+    ex.set_exe_name(staging, nameBytes.length);
+  }
+  return entry;
+}
+
+// Map the exe's pc-VFS sibling files into the guest C:\ (lowercased backslash
+// paths, parent dirs registered so GetFileAttributes(dir) sees a directory —
+// mirrors host.js loadFiles()).
+function importSiblings(wine: WineInstance, siblings: WineBootInput["siblings"]): void {
+  const vfs = wine.hostCtx?.vfs;
+  if (!vfs) return;
+  for (const { relPath, bytes } of siblings) {
+    const p = "c:\\" + relPath.replace(/\//g, "\\").toLowerCase();
+    vfs.files.set(p, { data: bytes, attrs: 0x20 });
+    let d = p;
+    for (;;) {
+      const i = d.lastIndexOf("\\");
+      if (i <= 2) break;
+      d = d.slice(0, i);
+      vfs.dirs.add(d);
+    }
+  }
+}
+
+// Keys the browser/OS keeps even while the guest has focus (close tab, reload,
+// devtools, zoom, PrintScreen) — trimmed port of upstream's keepForBrowser.
+function keepForBrowser(e: KeyboardEvent): boolean {
+  const vk = e.keyCode;
+  if (e.metaKey) return true;
+  if (vk === 44 || vk === 116 || vk === 122 || vk === 123) return true; // PrtScr F5 F11 F12
+  if (e.ctrlKey && (vk === 82 || vk === 87 || vk === 84 || vk === 9)) return true; // R W T Tab
+  if (e.ctrlKey && e.shiftKey && (vk === 73 || vk === 74 || vk === 67)) return true; // devtools
+  if (e.ctrlKey && (vk === 187 || vk === 189 || vk === 48)) return true; // zoom
+  if (e.altKey && vk === 115) return true; // Alt+F4
+  return false;
+}
+
+// The crop of the guest back-canvas a view shows.
+//   managed — everything EXCEPT the caption band and outer resize border (the
+//     region real Wine leaves to the app when the host WM owns the frame; the
+//     menu bar stays). Matches `_computeClientRect`'s fallback metrics (3px
+//     frame, 19px caption, 4px bottom band).
+//   native  — the WHOLE window (caption + border included): the guest's own
+//     Win98 decoration IS the frame, shown in a chromeless pc window.
+function contentCrop(
+  win: GuestWin,
+  mode: WineDecorations,
+): { x: number; y: number; w: number; h: number } {
+  if (mode === "native") {
+    return { x: 0, y: 0, w: Math.max(1, win.w), h: Math.max(1, win.h) };
+  }
+  const style = win.style >>> 0;
+  const hasCaption = (style & WS_CAPTION) === WS_CAPTION;
+  const hasBorder = hasCaption || !!(style & WS_BORDER);
+  const bw = hasBorder ? 3 : 0;
+  const top = bw + (hasCaption ? 19 : 0);
+  const bot = hasBorder ? 4 : 0;
+  return {
+    x: bw,
+    y: top,
+    w: Math.max(1, win.w - bw * 2),
+    h: Math.max(1, win.h - top - bot),
+  };
+}
+
+// One pc cb-window presenting one guest top-level window.
+interface View {
+  hwnd: number;
+  primary: boolean;
+  /** Mounted and ready to composite. */
+  canvas: HTMLCanvasElement | null;
+  host: HTMLElement | null;
+  winEl: HTMLElement | null;
+  setTitle: (t: string) => void;
+  crop: { x: number; y: number; w: number; h: number };
+  lastTitle: string | null;
+  unwire: (() => void) | null;
+  /** Secondary views: created by us, closed by us. */
+  closeHost: (() => void) | null;
+  fitted: boolean;
+}
+
+export function createWineDriver(
+  hostEl: unknown,
+  cb: WineCallbacks,
+  mode: WineDecorations = "managed",
+): WineDriver {
+  const host = hostEl as HTMLElement;
+  const native = mode === "native";
+
+  let wine: WineInstance | null = null;
+  let renderer: Renderer | null = null;
+  let exitWatch: ReturnType<typeof setInterval> | null = null;
+  let booted = false;
+  let exeName = "program.exe";
+  let exited = false;
+  let tornDown = false;
+  const views = new Map<number, View>();
+  let primaryAssigned = false;
+  let dropdownOverlay: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null = null;
+  // Native mode: pc-viewport ← guest-desktop translation. Anchored off the
+  // primary window's placement so its Win98 titlebar drag (which moves the
+  // guest window internally) carries the pc window with it, and dialogs land
+  // at the right relative offset.
+  let originOffset: { x: number; y: number } | null = null;
+
+  const exports = (): WineExports | null => wine?.instance?.exports ?? null;
+
+  function postClose(hwnd: number): boolean {
+    const ex = exports();
+    if (!ex?.post_message_q || !renderer?.windows[hwnd]) return false;
+    ex.post_message_q(hwnd, WM_CLOSE, 0, 0);
+    return true;
+  }
+
+  // ── Managed window manager: view lifecycle ───────────────────────────────
+
+  function topLevelOf(hwnd: number): number {
+    const ex = exports();
+    if (ex?.wnd_top_level) {
+      const top = ex.wnd_top_level(hwnd) >>> 0;
+      if (top && renderer?.windows[top]) return top;
+    }
+    return hwnd;
+  }
+
+  function adoptPrimary(win: GuestWin): View {
+    const canvas = document.createElement("canvas");
+    canvas.tabIndex = 0;
+    canvas.style.cssText = "position:absolute;left:0;top:0;display:block;outline:none;";
+    // Native (CSD): the guest's own titlebar handles dragging — mark the canvas
+    // [data-no-drag] so pc's whole-window drag never hijacks a guest click
+    // (same seam the Wayland compositor uses for CSD clients).
+    if (native) canvas.setAttribute("data-no-drag", "");
+    host.appendChild(canvas);
+    const winEl = (cb.getPrimaryWin() as HTMLElement) ?? null;
+    const view: View = {
+      hwnd: win.hwnd,
+      primary: true,
+      canvas,
+      host,
+      winEl,
+      setTitle: native ? () => {} : cb.setTitle,
+      crop: { x: 0, y: 0, w: 0, h: 0 },
+      lastTitle: null,
+      unwire: null,
+      closeHost: null,
+      fitted: false,
+    };
+    view.unwire = wireViewInput(view);
+    cb.setStatusVisible(false);
+    // Native: strip pc's own frame (background/border/shadow) so only the
+    // guest's Win98 decoration shows, and anchor the pc↔guest offset to
+    // wherever pc placed the boot window so the main window doesn't jump on
+    // adoption.
+    if (native && winEl) {
+      winEl.classList.add("wl-csd");
+      originOffset = { x: winEl.offsetLeft - win.x, y: winEl.offsetTop - win.y };
+    }
+    return view;
+  }
+
+  function spawnSecondary(win: GuestWin): View {
+    const view: View = {
+      hwnd: win.hwnd,
+      primary: false,
+      canvas: null,
+      host: null,
+      winEl: null,
+      setTitle: () => {},
+      crop: { x: 0, y: 0, w: 0, h: 0 },
+      lastTitle: null,
+      unwire: null,
+      closeHost: null,
+      fitted: false,
+    };
+    const crop = contentCrop(win, mode);
+    const hwnd = win.hwnd;
+    void mountToolkitWindow(
+      {
+        app: "wine",
+        group: "wine",
+        // `title` is the cb-window's unique `name` attribute — keep it
+        // internal-unique; the visible label is set via chrome.setTitle.
+        title: `${exeName} · ${hwnd.toString(16)}`,
+        label: win.title || exeName,
+        width: crop.w + (native ? 0 : 8),
+        height: crop.h + (native ? 0 : 30),
+        noResize: true,
+        noMaximize: true,
+        minimized: true,
+        // Native (CSD): no pc frame — the guest's Win98 titlebar is the frame,
+        // and its own × posts WM_CLOSE. Managed: pc's × asks the guest to close.
+        ...(native ? { noTitlebar: true } : { onClose: () => void postClose(hwnd) }),
+      },
+      (chrome) => {
+        if (!native) {
+          chrome.setTitle(win.title || exeName);
+          view.setTitle = (t) => chrome.setTitle(t);
+        }
+        const frame = buildGuestFrame(chrome, native);
+        frame.withHost((el) => {
+          const hostBox = el as HTMLElement;
+          const canvas = document.createElement("canvas");
+          canvas.tabIndex = 0;
+          canvas.style.cssText = "position:absolute;left:0;top:0;display:block;outline:none;";
+          if (native) canvas.setAttribute("data-no-drag", "");
+          hostBox.appendChild(canvas);
+          view.host = hostBox;
+          view.canvas = canvas;
+        });
+        return frame;
+      },
+    ).then(({ win: el }) => {
+      // Torn down (or the guest window died) while mounting — drop it.
+      if (tornDown || !views.has(hwnd)) {
+        closeWindow(el);
+        return;
+      }
+      const winEl = el as HTMLElement;
+      view.winEl = winEl;
+      // Native: strip pc's own frame (background/border/shadow) so only the
+      // guest's Win98 decoration shows — the compositor's CSD class.
+      if (native) winEl.classList.add("wl-csd");
+      view.unwire = wireViewInput(view);
+      showWindowGroup(el);
+    });
+    return view;
+  }
+
+  function destroyView(view: View): void {
+    view.unwire?.();
+    view.unwire = null;
+    if (view.primary) {
+      // The primary frame belongs to index.ts's instance window: closing it
+      // ends the app session (registry maybeQuit runs teardown).
+      if (view.canvas) view.canvas.remove();
+      view.canvas = null;
+      if (view.winEl && exited) closeWindow(view.winEl);
+    } else if (view.winEl) {
+      closeWindow(view.winEl);
+    }
+    views.delete(view.hwnd);
+  }
+
+  // Size the pc window so its body exactly fits the view's content region.
+  function fitView(view: View): void {
+    const { winEl, host: hostBox, canvas } = view;
+    if (!winEl || !hostBox || !canvas) return;
+    canvas.style.width = view.crop.w + "px";
+    canvas.style.height = view.crop.h + "px";
+    const dw = winEl.offsetWidth - hostBox.clientWidth;
+    const dh = winEl.offsetHeight - hostBox.clientHeight;
+    if (dw >= 0 && dh >= 0 && winEl.offsetWidth > 0) {
+      winEl.style.width = view.crop.w + dw + "px";
+      winEl.style.height = view.crop.h + dh + "px";
+      view.fitted = true;
+    }
+  }
+
+  // Native (CSD): position the chromeless pc window so the guest window sits
+  // where the guest thinks it is — the guest's own titlebar drag moves win.x/
+  // win.y (via host_move_commit), and this carries the pc window along. No
+  // feedback loop: the pc position is purely derived from guest state.
+  function positionNative(view: View, win: GuestWin): void {
+    if (!native || !view.winEl || !originOffset) return;
+    view.winEl.style.left = win.x + originOffset.x + "px";
+    view.winEl.style.top = win.y + originOffset.y + "px";
+  }
+
+  // ── The managed compositor (replaces Win98Renderer._repaintOnce) ─────────
+
+  function composeManaged(r: Renderer): void {
+    const wins = Object.values(r.windows)
+      .filter((w) => w.visible && !w.isChild && w.w > 0 && w.h > 0)
+      .sort((a, b) => (a.zOrder || 0) - (b.zOrder || 0));
+
+    const live = new Set<number>();
+    for (const win of wins) {
+      r._syncWindowStyle(win);
+      live.add(win.hwnd);
+      let view = views.get(win.hwnd);
+      if (!view) {
+        if (!primaryAssigned) {
+          primaryAssigned = true;
+          view = adoptPrimary(win);
+        } else {
+          view = spawnSecondary(win);
+        }
+        views.set(win.hwnd, view);
+      }
+      if (!view.canvas) continue; // secondary still mounting
+
+      // Geometry: crop (content-only for managed, whole-window for native) →
+      // canvas size → pc window size, then (native) position.
+      const crop = contentCrop(win, mode);
+      if (crop.w !== view.crop.w || crop.h !== view.crop.h || !view.fitted) {
+        view.crop = crop;
+        if (view.canvas.width !== crop.w) view.canvas.width = crop.w;
+        if (view.canvas.height !== crop.h) view.canvas.height = crop.h;
+        fitView(view);
+      } else {
+        view.crop = crop;
+      }
+      positionNative(view, win);
+
+      // Title follows the guest caption (managed only — native shows the
+      // guest's own titlebar, so setTitle is a no-op).
+      const t = win.title || exeName;
+      if (t !== view.lastTitle) {
+        view.lastTitle = t;
+        view.setTitle(t);
+      }
+
+      // Paint: context-switch the renderer to this window's owner instance,
+      // let drawWindow refresh the WAT-owned menu bar into the back-canvas,
+      // then blit the crop. Managed drops the caption/border pixels (pc frame
+      // is the frame); native blits the whole window (Win98 frame IS the frame).
+      r.wasm = win.wasm || wine?.instance || null;
+      r.wasmMemory = win.wasmMemory || wine?.memory;
+      r.drawWindow(win);
+      const vctx = view.canvas.getContext("2d");
+      if (vctx && win._backCanvas) {
+        vctx.imageSmoothingEnabled = false;
+        vctx.drawImage(win._backCanvas, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
+        if (win._dxFrameLayer?.canvas) {
+          vctx.drawImage(
+            win._dxFrameLayer.canvas,
+            crop.x,
+            crop.y,
+            crop.w,
+            crop.h,
+            0,
+            0,
+            crop.w,
+            crop.h,
+          );
+        }
+      }
+    }
+
+    // Views whose guest window is gone (destroyed or hidden) close their pc
+    // window — except the primary frame, which the app session owns.
+    for (const view of Array.from(views.values())) {
+      if (!live.has(view.hwnd) && (!view.primary || exited)) destroyView(view);
+    }
+
+    composeDropdown(r);
+  }
+
+  // Open dropdown menus paint into a desktop-coordinate overlay (WAT decides
+  // placement); blit the overlay region that covers the owning window's view.
+  function composeDropdown(r: Renderer): void {
+    const ex = exports();
+    if (!ex?.menu_open_hwnd || !ex.menu_paint_dropdown || !ex.menu_bar_item_x) return;
+    const hwnd = ex.menu_open_hwnd() | 0;
+    if (!hwnd) return;
+    const win = r.windows[hwnd];
+    const view = views.get(topLevelOf(hwnd));
+    if (!win || !view?.canvas) return;
+    const top = (ex.menu_open_top?.() ?? -1) | 0;
+    if (top < 0) return;
+    const hover = (ex.menu_open_hover?.() ?? 0) | 0;
+    const { barX, barY, barH } = r._menuBarPos(win);
+    const dx = barX + (ex.menu_bar_item_x(hwnd, top) | 0);
+    const dy = barY + barH;
+    const sw = Math.max(r.canvas.width, GUEST_W * 2);
+    const sh = Math.max(r.canvas.height, GUEST_H * 2);
+    if (!dropdownOverlay || dropdownOverlay.canvas.width !== sw) {
+      const c = document.createElement("canvas");
+      c.width = sw;
+      c.height = sh;
+      dropdownOverlay = { canvas: c, ctx: c.getContext("2d")! };
+    }
+    dropdownOverlay.ctx.clearRect(0, 0, sw, sh);
+    r.wasm = win.wasm || wine?.instance || null;
+    r.wasmMemory = win.wasmMemory || wine?.memory;
+    r._activeChildDraw = {
+      canvas: dropdownOverlay.canvas,
+      ctx: dropdownOverlay.ctx,
+      ox: 0,
+      oy: 0,
+      hwnd,
+    };
+    try {
+      ex.menu_paint_dropdown(hwnd, top, dx, dy, hover);
+    } finally {
+      r._activeChildDraw = null;
+    }
+    const owner = r.windows[view.hwnd];
+    const vctx = view.canvas.getContext("2d");
+    if (!owner || !vctx) return;
+    const sx = owner.x + view.crop.x;
+    const sy = owner.y + view.crop.y;
+    vctx.drawImage(
+      dropdownOverlay.canvas,
+      sx,
+      sy,
+      view.crop.w,
+      view.crop.h,
+      0,
+      0,
+      view.crop.w,
+      view.crop.h,
+    );
+  }
+
+  // ── Input: view-canvas events → guest virtual-desktop coordinates ────────
+
+  function wireViewInput(view: View): () => void {
+    const cv = view.canvas!;
+    const r = () => renderer;
+
+    const toGuest = (clientX: number, clientY: number) => {
+      const rect = cv.getBoundingClientRect();
+      const owner = renderer?.windows[view.hwnd];
+      const ox = (owner?.x ?? 0) + view.crop.x;
+      const oy = (owner?.y ?? 0) + view.crop.y;
+      return {
+        x: ox + Math.floor(((clientX - rect.left) * cv.width) / Math.max(1, rect.width)),
+        y: oy + Math.floor(((clientY - rect.top) * cv.height) / Math.max(1, rect.height)),
+      };
+    };
+
+    // Win32 owner-disable: while a modal dialog is up, clicks aimed at the
+    // process's other windows are swallowed (the dialog keeps focus).
+    const modalBlocks = (): boolean => {
+      const rd = r();
+      if (!rd) return false;
+      const m = rd._modalDialogHwnd() | 0;
+      return !!m && topLevelOf(m) !== view.hwnd && m !== view.hwnd;
+    };
+
+    let dragging = false;
+    const windowMouseMove = (e: MouseEvent) => {
+      if (!dragging) return;
+      e.preventDefault();
+      const { x, y } = toGuest(e.clientX, e.clientY);
+      r()?.handleMouseMove(x, y);
+    };
+    const windowMouseUp = (e: MouseEvent) => {
+      if (!dragging) return;
+      dragging = false;
+      e.preventDefault();
+      const { x, y } = toGuest(e.clientX, e.clientY);
+      r()?.handleMouseUp(x, y, e.button);
+      window.removeEventListener("mousemove", windowMouseMove, true);
+      window.removeEventListener("mouseup", windowMouseUp, true);
+    };
+
+    const onMouseDown = (e: MouseEvent) => {
+      e.preventDefault();
+      cv.focus();
+      const rd = r();
+      if (!rd) return;
+      if (modalBlocks()) return;
+      // Host activation → guest activation: raise this window in guest
+      // z-order so coordinate hit-testing resolves to it.
+      const owner = rd.windows[view.hwnd];
+      if (owner) owner.zOrder = ++rd._nextZ;
+      const { x, y } = toGuest(e.clientX, e.clientY);
+      rd.handleMouseDown(x, y, e.button);
+      dragging = true;
+      window.addEventListener("mousemove", windowMouseMove, true);
+      window.addEventListener("mouseup", windowMouseUp, true);
+    };
+    const onMouseMove = (e: MouseEvent) => {
+      if (dragging) return; // window-capture handler owns it
+      const { x, y } = toGuest(e.clientX, e.clientY);
+      r()?.handleMouseMove(x, y);
+    };
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const { x, y } = toGuest(e.clientX, e.clientY);
+      r()?.handleWheel(x, y, e.deltaY);
+    };
+    const onContextMenu = (e: Event) => e.preventDefault();
+    const onKeyDown = (e: KeyboardEvent) => {
+      const rd = r();
+      if (!rd) return;
+      rd.handleKeyDown(e.keyCode);
+      if (keepForBrowser(e)) return;
+      // WM_CHAR delivery: single-char keys (and Enter) synthesize the char
+      // here — mirrors upstream's charCodeFromKeyEvent keydown path.
+      const ch =
+        !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1
+          ? e.key.charCodeAt(0)
+          : e.key === "Enter"
+            ? 13
+            : 0;
+      if (ch) rd.handleKeyPress(ch);
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      r()?.handleKeyUp(e.keyCode);
+      if (!keepForBrowser(e)) e.preventDefault();
+    };
+
+    cv.addEventListener("mousedown", onMouseDown);
+    cv.addEventListener("mousemove", onMouseMove);
+    cv.addEventListener("wheel", onWheel, { passive: false });
+    cv.addEventListener("contextmenu", onContextMenu);
+    cv.addEventListener("keydown", onKeyDown);
+    cv.addEventListener("keyup", onKeyUp);
+
+    return () => {
+      cv.removeEventListener("mousedown", onMouseDown);
+      cv.removeEventListener("mousemove", onMouseMove);
+      cv.removeEventListener("wheel", onWheel);
+      cv.removeEventListener("contextmenu", onContextMenu);
+      cv.removeEventListener("keydown", onKeyDown);
+      cv.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("mousemove", windowMouseMove, true);
+      window.removeEventListener("mouseup", windowMouseUp, true);
+    };
+  }
+
+  // ── Boot ──────────────────────────────────────────────────────────────────
+
+  async function boot(input: WineBootInput): Promise<void> {
+    if (booted) return;
+    booted = true;
+    exeName = input.name;
+    try {
+      cb.onStatus("Loading runtime…");
+      await ensureRuntime();
+
+      cb.onStatus("Compiling x86 interpreter…");
+      const W = WineAssembly;
+      const [apiTable] = await Promise.all([ensureApiTable(W), ensureWasmModule(W)]);
+
+      // The renderer needs a canvas for its virtual screen metrics; in
+      // managed mode it stays detached — nothing composites to it (the
+      // managed compositor replaces _repaintOnce wholesale, so neither the
+      // teal desktop nor any Win98 frame is ever drawn to a visible surface).
+      const staging = document.createElement("canvas");
+      staging.width = GUEST_W;
+      staging.height = GUEST_H;
+      const r = new Win98Renderer(staging);
+      r.transparentDesktop = true;
+      r._repaintOnce = () => composeManaged(r);
+      renderer = r;
+
+      const w = new W();
+      wine = w;
+      // Upstream narrates every run slice to console + a #log element pc
+      // doesn't have — silence it (real failures still console.error).
+      w.logToUI = () => {};
+      w.apiTable = apiTable;
+      w.renderer = r; // set before init so it won't create its own
+      w.primeAudio();
+      cb.onStatus("Booting…");
+      await w.init(staging);
+
+      cb.onStatus("Loading PE…");
+      loadExeBytes(w, input.bytes, input.name);
+      importSiblings(w, input.siblings);
+
+      const ex = w.instance!.exports;
+      if (input.winver && ex.set_winver) ex.set_winver(input.winver);
+      if (input.args && ex.set_extra_cmdline) {
+        w._extraArgs = input.args;
+        const argBytes = new TextEncoder().encode(input.args);
+        const stagingPtr = ex.get_staging();
+        new Uint8Array(w.memory!.buffer).set(argBytes, stagingPtr);
+        ex.set_extra_cmdline(stagingPtr, argBytes.length);
+      }
+
+      // DLLs: union of the import table's needs and the caller's list, served
+      // from the sibling files (mirrors upstream's detect-and-load).
+      const wanted = new Set((input.dlls ?? []).map((n) => n.toLowerCase()));
+      try {
+        for (const n of DllLoader.detectRequiredDlls(input.bytes) || []) {
+          wanted.add(n.toLowerCase());
+        }
+      } catch {
+        /* detection is best-effort */
+      }
+      const byBase = new Map(
+        input.siblings.map((s) => [
+          s.relPath.slice(s.relPath.lastIndexOf("/") + 1).toLowerCase(),
+          s.bytes,
+        ]),
+      );
+      const dllConfigs: Array<{ name: string; bytes: Uint8Array }> = [];
+      for (const name of wanted) {
+        const bytes = byBase.get(name);
+        if (bytes) dllConfigs.push({ name, bytes });
+      }
+      if (dllConfigs.length) cb.onStatus(`Loading ${dllConfigs.length} DLL(s)…`);
+      await w.loadDlls(dllConfigs);
+
+      w.run();
+      cb.onStatus(`Starting ${input.name}…`);
+
+      exitWatch = setInterval(() => {
+        if (!wine) return;
+        if (!wine.running || renderer?._exited) {
+          exited = true;
+          cb.onStatus("Program exited");
+          // Sweep remaining views (the compositor stops running once the
+          // guest loop is dead).
+          for (const view of Array.from(views.values())) destroyView(view);
+          if (exitWatch) clearInterval(exitWatch);
+          exitWatch = null;
+        }
+      }, 1000);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      cb.onStatus("Failed: " + msg);
+      console.error("[wine] boot failed:", err);
+      throw err;
+    }
+  }
+
+  function requestClose(): boolean {
+    if (exited || !wine?.running) return false;
+    const primary = Array.from(views.values()).find((v) => v.primary);
+    if (!primary) return false;
+    return postClose(primary.hwnd);
+  }
+
+  function teardown(): void {
+    tornDown = true;
+    if (exitWatch) {
+      clearInterval(exitWatch);
+      exitWatch = null;
+    }
+    for (const view of Array.from(views.values())) {
+      view.unwire?.();
+      view.unwire = null;
+      if (!view.primary && view.winEl) closeWindow(view.winEl);
+      views.delete(view.hwnd);
+    }
+    if (wine) {
+      wine.running = false; // stops the setTimeout run loop
+      try {
+        void wine._audioCtx?.close();
+      } catch {
+        /* already closed */
+      }
+      wine = null;
+    }
+    renderer = null;
+  }
+
+  return {
+    boot,
+    requestClose,
+    teardown,
+    isRunning: () => !!wine?.running,
+  };
+}

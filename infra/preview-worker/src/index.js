@@ -180,6 +180,29 @@ export default {
       });
     }
 
+    // Wine Demos asset proxy: the wine-assembly demo site hosts the example
+    // Win98 exes/DLLs/data files, but sends neither CORS nor CORP headers —
+    // unfetchable from the COEP require-corp desktop. Proxy it re-stamped
+    // (same shape as the Cachix proxy above). Upstream content is mutable
+    // (no versioned paths), so cache briefly rather than immutably. GET/HEAD
+    // only — this is a read-only mirror.
+    if (layer === "wine-assembly") {
+      const rest = segs.slice(1).join("/");
+      const isHead = request.method === "HEAD";
+      if (!rest || (request.method !== "GET" && !isHead)) {
+        return withHeaders("Not found\n", { status: 404 }, "x.txt");
+      }
+      const res = await fetch(`https://wine-assembly.berrry.app/${rest}`, {
+        method: isHead ? "HEAD" : "GET",
+        cf: { cacheEverything: true, cacheTtl: 3600 },
+      });
+      const ok = res.status === 200;
+      return withHeaders(isHead || !ok ? null : res.body, { status: ok ? 200 : res.status }, rest, {
+        "Cache-Control": ok ? "public, max-age=3600" : "no-store",
+        "Access-Control-Allow-Origin": "*",
+      });
+    }
+
     if (!/^pr-\d+$/.test(layer) && layer !== "base") {
       return withHeaders("Not found\n", { status: 404 }, "x.txt");
     }

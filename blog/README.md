@@ -65,6 +65,13 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [Double-click an .exe: putting wine-assembly's Win98 interpreter on the desktop](./2026-07-14-wine-assembly-exe-double-click.md) —
+  vendoring an x86 PE interpreter hand-written in WebAssembly Text (there is no
+  prebuilt wasm — the WAT compiles in a Worker at boot), routing `.exe`
+  double-clicks by PE-header sniff (Win32 → Wine, DOS → DOSBox), a CORS-stamping
+  Worker proxy for the demo downloads, managed vs native/CSD window decorations
+  mirroring the Wayland compositor, and the "broken keyboard" that turned out
+  to be upstream parity.
 - [More VM settings, and the default that isn't in the config](./2026-07-14-more-vm-settings-and-the-default-that-isnt-in-the-config.md) —
   building out the Machines Settings dialog from memory-only to a real field-kind
   system (Boot Order, ACPI) — and the latent bug the first version would have had:

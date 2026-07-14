@@ -1,6 +1,18 @@
 // The rotating "Did You Know…" tip copy. Pure data — keep this file free of
 // imports so editing the tips never touches the view.
 
+// Deterministic "tip of the day" index: everyone sees the same tip on a given
+// calendar day, and it advances by one each day. Pure — takes the date and the
+// tip count so it stays headless-testable. Uses the date's calendar fields (via
+// UTC to avoid DST hour drift) as a stable day number, then wraps into range.
+export function tipIndexForDate(date: Date, count: number): number {
+  if (count <= 0) return 0;
+  const dayNumber = Math.floor(
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000,
+  );
+  return ((dayNumber % count) + count) % count;
+}
+
 export const TIPS = [
   "Using Chrome? Turn on “HTML in canvas” in your browser flags to unlock richer, hardware-accelerated system animations.",
   "There's a real Linux kernel running inside this computer — open the Linux app and your whole filesystem is waiting at /mnt/pc, shared over 9P.",

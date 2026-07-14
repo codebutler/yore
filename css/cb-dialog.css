@@ -123,27 +123,32 @@ html.mobile .cb-dialog {
 }
 html.mobile .cb-dialog.open    { transform: none; }
 html.mobile .cb-dialog.closing { transform: none; }
-/* The generic mobile rule hides every cb-window titlebar; a dialog still
-   needs its close X, so re-show it (higher specificity than the hide rule). */
-html.mobile .tk-window.cb-dialog > cb-titlebar { display: flex; }
+/* The generic mobile rule hides every window titlebar but excludes
+   .cb-dialog in its selector (window-surface.ts's FRAME_CSS) — a dialog
+   still needs its close X, and the titlebar's own inline display:flex is
+   what keeps it visible; no re-show rule is needed anymore.
+   !important on the metric overrides below: the WindowSurface titlebar's
+   height/padding and the close button's width/height/left are set INLINE
+   at construction, so plain declarations (the classic form, which worked
+   against the CSS-driven cb-window) silently lose here. */
 html.mobile .cb-dialog cb-titlebar {
-  height: 44px;
-  padding: 0 8px;
+  height: 44px !important;
+  padding: 0 8px !important;
   flex: 0 0 auto;
 }
 html.mobile .cb-dialog .cb-title {
   font-size: 16px;
-  height: auto;
-  line-height: 1.2;
-  padding: 4px 12px;
+  height: auto !important;
+  line-height: 1.2 !important;
+  padding: 4px 12px !important;
 }
 /* Touch-first: the X is the primary dismissal (no Esc / backdrop), so
    enlarge the shared cb-close to a 36px tap target and force the glyph
    visible (no hover on touch). */
 html.mobile .cb-dialog cb-close {
-  width: 36px;
-  height: 36px;
-  left: 6px;
+  width: 36px !important;
+  height: 36px !important;
+  left: 6px !important;
   border-color: rgb(var(--c-accent) / 0.35);
 }
 html.mobile .cb-dialog cb-close::after {

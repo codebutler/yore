@@ -306,7 +306,12 @@ const FRAME_CSS = `
   opacity: 0.92;
 }
 .tk-window.minimized {
-  display: none;
+  /* !important: the frame's display:flex is set INLINE at construction
+   * (flexCol), so a plain display:none here silently loses — a window
+   * mounted with minimized:true (Amp's Sequencer) rendered visible while
+   * carrying the class. Classic cb-window had no inline display, so its
+   * plain rule worked; here the override is mandatory. */
+  display: none !important;
 }
 .tk-window.settling {
   transition:
@@ -526,8 +531,13 @@ const FRAME_CSS = `
 /* !important: the titlebar's display:flex comes from .flexRow() at
  * construction (inline) — same reasoning as the paper-skin titlebar-hide
  * rule above — so a plain display:none here would never win. Applied to
- * the resize handle too for the same inline-style-precedence safety. */
-html.mobile .tk-window > .tk-window-titlebar {
+ * the resize handle too for the same inline-style-precedence safety.
+ * Dialogs are excluded IN THE SELECTOR: classic cb-dialog.css re-showed
+ * the dialog titlebar (the close X is the primary touch dismissal) by
+ * out-specifying a plain hide rule, but specificity can't beat this
+ * !important — so the exception moves into the hide itself and the
+ * dialog titlebar simply keeps its inline display:flex. */
+html.mobile .tk-window:not(.cb-dialog) > .tk-window-titlebar {
   display: none !important;
 }
 html.mobile .tk-window > .tk-window-resize {
@@ -539,6 +549,12 @@ html.mobile .tk-window > .tk-window-resize {
 html.mobile .tk-window {
   border-width: 0 !important;
   box-shadow: none !important;
+}
+/* The cb-body::after bottom edge (above) is part of the frame chrome, so it
+ * goes with the border/shadow on mobile — mirrors the classic
+ * "html.mobile cb-window > cb-body::after { display: none }" rule. */
+html.mobile .tk-window > cb-body::after {
+  display: none;
 }
 /* Hide non-lead cluster members on mobile so each cluster shows only its
  * lead. Amp is exempt — its onLayout pass stacks all members vertically

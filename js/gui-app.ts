@@ -233,6 +233,7 @@ export interface ToolkitInstanceWindowOpts {
   minWidth?: number;
   minHeight?: number;
   minimized?: boolean;
+  noResize?: boolean;
   noMaximize?: boolean;
   noMinimize?: boolean;
   noTaskButton?: boolean;

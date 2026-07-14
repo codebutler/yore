@@ -1,0 +1,227 @@
+diff --git a/PowerCore b/PowerCore
+--- a/PowerCore
++++ b/PowerCore
+@@ -1 +1 @@
+-Subproject commit 143361c27275aae884c5bef3813e5c864ee03769
++Subproject commit 143361c27275aae884c5bef3813e5c864ee03769-dirty
+diff --git a/multiversal b/multiversal
+--- a/multiversal
++++ b/multiversal
+@@ -1 +1 @@
+-Subproject commit 1170bce4c98f1956ad73ca335479d510cd6e8620
++Subproject commit 1170bce4c98f1956ad73ca335479d510cd6e8620-dirty
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 12f0b96..021015c 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -279,6 +279,14 @@ source_group(QuickDraw FILES ${qd_sources})
+ add_executable(mkseedtables quickdraw/mkseedtables/mkseedtables.c)
+ add_executable(mkultable quickdraw/mkultable/mkultable.c)
+ add_executable(mksspairtable quickdraw/mksspairtable/mksspairtable.c)
++
++if(EMSCRIPTEN)
++    # Host codegen tools run under node via CMAKE_CROSSCOMPILING_EMULATOR.
++    foreach(host_tool map_to_c mkseedtables mkultable mksspairtable)
++        target_link_options(${host_tool} PRIVATE -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1)
++    endforeach()
++endif()
++
+ add_custom_command(OUTPUT seedtables.ctable COMMAND mkseedtables > seedtables.ctable)
+ add_custom_command(OUTPUT ultable.ctable COMMAND mkultable > ultable.ctable)
+ add_custom_command(OUTPUT sspairtable.ctable COMMAND mksspairtable > sspairtable.ctable)
+@@ -620,6 +628,31 @@ foreach(FRONT_END ${BUILT_FRONT_ENDS})
+     set_target_properties(executor-${FRONT_END} PROPERTIES
+         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+ 
++    if(EMSCRIPTEN)
++        # Browser/pc build: main() runs on a pthread (PROXY_TO_PTHREAD), the
++        # emulator on a second std::thread, the timer on a third. The Mac RAM
++        # is malloc'd at boot, so the heap must grow. MODULARIZE so each
++        # launch is an isolated factory call (relaunch safety).
++        target_link_options(executor-${FRONT_END} PRIVATE
++            -pthread
++            -fwasm-exceptions
++            -sPROXY_TO_PTHREAD
++            -sPTHREAD_POOL_SIZE=8
++            -sALLOW_MEMORY_GROWTH=1
++            -sINITIAL_MEMORY=268435456
++            -sMAXIMUM_MEMORY=1073741824
++            -sSTACK_SIZE=1048576
++            -sDEFAULT_PTHREAD_STACK_SIZE=1048576
++            -sMODULARIZE=1
++            -sEXPORT_ES6=1
++            -sEXPORT_NAME=createExecutorModule
++            -sENVIRONMENT=web,worker,node
++            -sEXPORTED_RUNTIME_METHODS=FS,callMain,PThread
++            -sFORCE_FILESYSTEM=1
++            -lidbfs.js
++        )
++    endif()
++
+ 
+     if(APPLE AND NOT ${FRONT_END} STREQUAL headless)
+         set_target_properties(executor-${FRONT_END} PROPERTIES
+diff --git a/src/osutil.cpp b/src/osutil.cpp
+index 5431024..14346f1 100644
+--- a/src/osutil.cpp
++++ b/src/osutil.cpp
+@@ -340,7 +340,7 @@ OSErr Executor::ReadDateTime(GUEST<ULONGINT> *secs)
+ 
+ OSErr Executor::SetDateTime(ULONGINT mactime)
+ {
+-#if !defined(_WIN32)
++#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+     struct timeval thetime;
+ 
+     thetime.tv_sec = MACTIMETOGUNIXTIME(mactime);
+diff --git a/src/quickdraw/rawpatblt.cpp b/src/quickdraw/rawpatblt.cpp
+index be30ba7..a92380a 100644
+--- a/src/quickdraw/rawpatblt.cpp
++++ b/src/quickdraw/rawpatblt.cpp
+@@ -195,7 +195,9 @@ fetch_next_y:
+     num_rows = next_y - y;
+ 
+     /* Call the blitter function. */
+-    ((void (*)(const blt_section_t *, uint8_t *, long, long))
++    /* wasm: indirect calls trap unless the signature matches exactly --
++     * the generated blitters return const void* const*, so cast to that. */
++    ((const void *const *(*)(const blt_section_t *, uint8_t *, long, long))
+          xdblt_stub_table[FUNC_PTR])(section,
+                                      ((uint8_t *)xdblt_dst_baseaddr
+                                       + (y * (int)xdblt_dst_row_bytes)),
+diff --git a/src/quickdraw/rawsrcblt.cpp b/src/quickdraw/rawsrcblt.cpp
+index 33921c5..de2576d 100644
+--- a/src/quickdraw/rawsrcblt.cpp
++++ b/src/quickdraw/rawsrcblt.cpp
+@@ -209,7 +209,9 @@ fetch_next_y:
+ 
+         first_y = srcblt_reverse_scanlines_p ? (next_y - 1) : y;
+ 
+-        ((void (*)(const blt_section_t *, const uint8_t *, uint8_t *, long))
++        /* wasm: exact-signature indirect call; generated blitters return
++         * const void* const*. */
++        ((const void *const *(*)(const blt_section_t *, const uint8_t *, uint8_t *, long))
+              srcblt_stub_table[FUNC_PTR])(section,
+                                           ((const uint8_t *)srcblt_src_baseaddr
+                                            + (first_y * srcblt_src_row_bytes)),
+diff --git a/src/serial.cpp b/src/serial.cpp
+index 818704e..484e8ee 100644
+--- a/src/serial.cpp
++++ b/src/serial.cpp
+@@ -43,16 +43,29 @@
+ #include <termios.h>
+ #endif
+ 
+-#if defined(__linux__) || defined(__APPLE__)
++#if defined(__linux__) || defined(__APPLE__) || defined(__EMSCRIPTEN__)
+ #include <sys/ioctl.h>
+ #endif
+ 
+ using namespace Executor;
+ 
+-#if defined(__alpha) || defined(__linux__)
++#if defined(__alpha) || defined(__linux__) || defined(__EMSCRIPTEN__)
+ #define TERMIO
+ #endif
+ 
++#if defined(__EMSCRIPTEN__)
++/* emscripten's musl headers carry the TCGETA/TCSETA ioctl numbers but not
++ * the old SysV struct termio; provide it. No serial hardware exists in the
++ * browser -- every open fails at runtime -- but this keeps the TERMIO code
++ * path compiling. */
++struct termio
++{
++    unsigned short c_iflag, c_oflag, c_cflag, c_lflag;
++    unsigned char c_line;
++    unsigned char c_cc[8];
++};
++#endif
++
+ /*
+  * TODO:
+  *
+@@ -984,7 +997,7 @@ static OSErr C_ROMlib_serialstatus(ParmBlkPtr pbp, DCtlPtr dcp) /* INTERNAL */
+         switch(pbp->cntrlParam.csCode)
+         {
+             case kSERDInputCount:
+-#if defined(__linux__) || defined(__APPLE__)
++#if defined(__linux__) || defined(__APPLE__) || defined(__EMSCRIPTEN__)
+                 if(ioctl((*h)->fd, FIONREAD, &n) < 0)
+ #else
+                 if(serial_bios_fionread((*h)->fd, &n) < 0)
+@@ -1000,7 +1013,7 @@ static OSErr C_ROMlib_serialstatus(ParmBlkPtr pbp, DCtlPtr dcp) /* INTERNAL */
+                 }
+                 break;
+             case kSERDStatus:
+-#if defined(__linux__) || defined(__APPLE__)
++#if defined(__linux__) || defined(__APPLE__) || defined(__EMSCRIPTEN__)
+                 if(ioctl((*h)->fd, FIONREAD, &n) < 0)
+ #else
+                 if(serial_bios_fionread((*h)->fd, &n) < 0)
+diff --git a/src/time/syncint.cpp b/src/time/syncint.cpp
+index 887963f..c898d75 100644
+--- a/src/time/syncint.cpp
++++ b/src/time/syncint.cpp
+@@ -8,7 +8,7 @@
+ #include <array>
+ #include <optional>
+ 
+-#if defined(_WIN32)
++#if defined(_WIN32) || defined(__EMSCRIPTEN__)
+ #define USE_TIMER_THREAD 1
+ #define USE_SIGNALS 0
+ #else
+diff --git a/src/util/macstrings.h b/src/util/macstrings.h
+index 45578e0..7a268b3 100644
+--- a/src/util/macstrings.h
++++ b/src/util/macstrings.h
+@@ -2,6 +2,43 @@
+ 
+ #include <string>
+ #include <string_view>
++
++// libc++ >= 19 removed the non-standard char_traits<unsigned char>
++// specialization that mac_string / mac_string_view rely on. Provide it.
++#if defined(_LIBCPP_VERSION) && _LIBCPP_VERSION >= 190000
++#include <cstring>
++namespace std
++{
++template <>
++struct char_traits<unsigned char>
++{
++    using char_type = unsigned char;
++    using int_type = int;
++    using off_type = streamoff;
++    using pos_type = streampos;
++    using state_type = mbstate_t;
++
++    static void assign(char_type& a, const char_type& b) noexcept { a = b; }
++    static constexpr bool eq(char_type a, char_type b) noexcept { return a == b; }
++    static constexpr bool lt(char_type a, char_type b) noexcept { return a < b; }
++    static int compare(const char_type* a, const char_type* b, size_t n) { return n == 0 ? 0 : memcmp(a, b, n); }
++    static size_t length(const char_type* s) { return strlen(reinterpret_cast<const char*>(s)); }
++    static const char_type* find(const char_type* s, size_t n, const char_type& c)
++    { return static_cast<const char_type*>(memchr(s, c, n)); }
++    static char_type* move(char_type* d, const char_type* s, size_t n)
++    { return static_cast<char_type*>(memmove(d, s, n)); }
++    static char_type* copy(char_type* d, const char_type* s, size_t n)
++    { return static_cast<char_type*>(memcpy(d, s, n)); }
++    static char_type* assign(char_type* d, size_t n, char_type c)
++    { return static_cast<char_type*>(memset(d, c, n)); }
++    static constexpr int_type not_eof(int_type i) noexcept { return eq_int_type(i, eof()) ? 0 : i; }
++    static constexpr char_type to_char_type(int_type i) noexcept { return char_type(i); }
++    static constexpr int_type to_int_type(char_type c) noexcept { return int_type(c); }
++    static constexpr bool eq_int_type(int_type a, int_type b) noexcept { return a == b; }
++    static constexpr int_type eof() noexcept { return int_type(EOF); }
++};
++}
++#endif
+ #include <rsys/filesystem.h>
+ #include <base/mactype.h>
+ 
+diff --git a/syn68k b/syn68k
+--- a/syn68k
++++ b/syn68k
+@@ -1 +1 @@
+-Subproject commit efdecf34c0ae83a85bc058a8717852c0e15dbfae
++Subproject commit efdecf34c0ae83a85bc058a8717852c0e15dbfae-dirty

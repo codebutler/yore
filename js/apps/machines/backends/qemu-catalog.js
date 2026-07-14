@@ -138,6 +138,11 @@ const NATIVE_PROFILES = [
       // Files copied into the engine's MEMFS at /pack/ (BIOS roms + guest).
       pack: [...BIOS_FILES, "bzImage", "rootfs.bin"],
       memoryBytes: 512 * MB,
+      // virtio-net bridged onto the js/vnet LAN (the backend appends the
+      // -netdev wasm + -device pair per boot, with a unique MAC). The guest
+      // rcS runs udhcpc automatically. `-nic none` in BASE_ARGS only
+      // suppresses QEMU's DEFAULT NIC — the explicit device still attaches.
+      net: true,
       // argv sans -m (derived from memoryBytes) and -incoming (derived from
       // savedState). -display wasm is the vendored canvas display backend.
       args: [

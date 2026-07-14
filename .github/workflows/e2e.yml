@@ -76,10 +76,13 @@ jobs:
             guest:
               - *shared
               - 'scripts/e2e/machines-guest-services.mjs'
+              - 'scripts/e2e/qemu-vnet.mjs'
               - 'js/apps/machines/**'
               - 'js/wasm-worker/**'
               - 'js/wasm-canvas.js'
               - 'js/network/**'
+              - 'js/vnet/**'
+              - 'vendor/qemu/**'
 
   # Disc install flow + Atlas streaming-edition rendering (issue #400), against
   # the committed fixtures (test-fixtures/sample-disc.iso, atlas-1992-ct.iso).
@@ -176,6 +179,10 @@ jobs:
           done
       - name: Guest-services e2e
         run: SHOT_DIR=shots node scripts/e2e/machines-guest-services.mjs 8931
+      # QEMU backend vnet NIC (#428 Phase 1) — fully vendored (engine + guest
+      # under vendor/qemu/), so no image cache/fetch step is needed.
+      - name: Run qemu vnet e2e
+        run: SHOT_DIR=shots node scripts/e2e/qemu-vnet.mjs 8931
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4

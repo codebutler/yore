@@ -52,7 +52,25 @@ page.on("console", (m) => {
   if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t)) console.log(`[page:${m.type()}] ${t}`);
 });
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
-await page.waitForTimeout(3000);
+// This e2e loads .ts modules (js/apps/machines/store.ts + index.ts) below, which
+// the sw.js transpiler only serves once it CONTROLS the page. The app registers
+// sw.js at boot, but it doesn't always claim the page before we get here in
+// headless CI (the .js imports above don't need the SW, so boot "works" while
+// .ts fetches are still served raw → strict-MIME LinkError). Register sw.js, then
+// RELOAD so the document itself loads under the controlling SW — merely waiting
+// for a controller on the already-uncontrolled page leaves lazy .ts imports (the
+// machines manifest's `() => import("./index.ts")` thunk fired by openApp) still
+// racing it; the reload is what makes every subsequent .ts import reliable.
+await page.evaluate(async () => {
+  await navigator.serviceWorker.register(new URL("/sw.js", location.href), {
+    type: "module",
+    updateViaCache: "none",
+  });
+  await navigator.serviceWorker.ready;
+});
+await page.reload({ waitUntil: "domcontentloaded" });
+await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 20_000 });
+await page.waitForTimeout(1500);
 
 // ── 1. vnet up + services listening ─────────────────────────────────────────
 const status = await page.evaluate(async () => {

@@ -4,14 +4,7 @@
 // bits that must touch real elements (the adopted path-bar/folder-view
 // modules, followById, geometry).
 
-import {
-  list as vfsList,
-  stat as vfsStat,
-  pathFor,
-  statById,
-  subscribe as vfsSubscribe,
-} from "../../vfs/index.js";
-import { glyphForEntry } from "../../icon-glyph.js";
+import { list as vfsList, stat as vfsStat, pathFor, statById } from "../../vfs/index.js";
 
 export function normalizePath(p: string | null | undefined): string {
   if (!p) return "/";
@@ -144,193 +137,16 @@ export async function recoverPath(
 }
 
 // ── Places sidebar tree ──────────────────────────────────────────────────
-// Folders only, lazily loaded on expand — mirrors the classic
-// createFilerTree (js/apps/filer/tree-sidebar.js, now retired) but as plain
-// data + callbacks instead of a <cb-tree>-owning module; view.ts drives the
-// toolkit Tree widget from this.
-
-export interface TreeNodeData {
-  id: string;
-  label: string;
-  icon?: string;
-  children?: TreeNodeData[];
-}
-
-function folderIcon(entry: unknown): string {
-  const g = glyphForEntry(entry);
-  return typeof g === "string" ? g : "px-folder";
-}
-
-function baseName(path: string): string {
-  if (path === "/") return "PC";
-  const i = path.lastIndexOf("/");
-  return i < 0 ? path : path.slice(i + 1) || path;
-}
-
-function ancestorsOf(path: string): string[] {
-  const out: string[] = [];
-  let p = path;
-  while (p && p !== "/") {
-    p = parentOf(p);
-    out.unshift(p);
-  }
-  return out;
-}
-
-export interface TreeStoreController {
-  root(): TreeNodeData;
-  expanded(): Set<string>;
-  ensureLoaded(path: string): Promise<void>;
-  toggle(path: string, expand: boolean): Promise<void>;
-  reveal(path: string): Promise<void>;
-  setCurrentPath(path: string): Promise<void>;
-  destroy(): void;
-}
-
-export function createTreeStore(opts: { onChange: () => void }): TreeStoreController {
-  const rootNode: TreeNodeData = { id: "/", label: "PC", icon: "px-computer", children: [] };
-  const nodesById = new Map<string, TreeNodeData>([["/", rootNode]]);
-  const loaded = new Set<string>();
-  const expanded = new Set<string>(["/"]);
-  let destroyed = false;
-
-  async function fetchChildren(path: string): Promise<TreeNodeData[]> {
-    let items: Array<{ type: string; name?: string; path: string }> = [];
-    try {
-      items = await vfsList(path);
-    } catch {
-      return [];
-    }
-    const folders = items
-      .filter((e) => e.type === "folder")
-      .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-    return Promise.all(
-      folders.map(async (e) => {
-        const node: TreeNodeData = {
-          id: e.path,
-          label: e.name || baseName(e.path),
-          icon: folderIcon(e),
-        };
-        let hasSub = false;
-        try {
-          hasSub = (await vfsList(e.path)).some((c: { type: string }) => c.type === "folder");
-        } catch {
-          /* ignore */
-        }
-        if (hasSub) node.children = [];
-        return node;
-      }),
-    );
-  }
-
-  async function ensureLoaded(path: string): Promise<void> {
-    const node = nodesById.get(path);
-    if (!node || loaded.has(path) || !Array.isArray(node.children)) return;
-    const kids = await fetchChildren(path);
-    if (destroyed) return;
-    node.children = kids;
-    for (const k of kids) nodesById.set(k.id, k);
-    loaded.add(path);
-  }
-
-  async function toggle(path: string, expand: boolean): Promise<void> {
-    if (expand) {
-      expanded.add(path);
-      await ensureLoaded(path);
-    } else expanded.delete(path);
-    if (!destroyed) opts.onChange();
-  }
-
-  async function reveal(path: string): Promise<void> {
-    for (const anc of ancestorsOf(path)) {
-      await ensureLoaded(anc);
-      if (destroyed) return;
-      expanded.add(anc);
-    }
-  }
-
-  let currentPath = "/";
-  async function setCurrentPath(path: string): Promise<void> {
-    const p = path || "/";
-    const changed = p !== currentPath;
-    currentPath = p;
-    await reveal(p);
-    if (!destroyed && changed) opts.onChange();
-  }
-
-  async function reload(): Promise<void> {
-    const keepExpanded = new Set(expanded);
-    nodesById.clear();
-    nodesById.set("/", rootNode);
-    rootNode.children = [];
-    loaded.clear();
-    const queue = ["/"];
-    while (queue.length) {
-      const path = queue.shift() as string;
-      await ensureLoaded(path);
-      if (destroyed) return;
-      const node = nodesById.get(path);
-      if (node && Array.isArray(node.children)) {
-        for (const k of node.children) if (keepExpanded.has(k.id)) queue.push(k.id);
-      }
-    }
-    for (const id of Array.from(expanded)) if (!nodesById.has(id)) expanded.delete(id);
-    if (!destroyed) opts.onChange();
-  }
-
-  let reloadTimer: ReturnType<typeof setTimeout> | null = null;
-  function scheduleReload(): void {
-    if (reloadTimer || destroyed) return;
-    reloadTimer = setTimeout(() => {
-      reloadTimer = null;
-      reload();
-    }, 120);
-  }
-
-  const unsub = vfsSubscribe(
-    "/",
-    async (evt: { kind: string; path?: string; from?: string; to?: string }) => {
-      if (destroyed) return;
-      const paths = evt.kind === "move" ? [evt.from, evt.to] : [evt.path];
-      if (!paths.some((p) => p && loaded.has(parentOf(p)))) return;
-      if (evt.kind === "move" || evt.kind === "remove" || evt.kind === "unmount") {
-        scheduleReload();
-        return;
-      }
-      try {
-        const s = evt.path ? await vfsStat(evt.path) : null;
-        if (s && s.type === "folder") scheduleReload();
-      } catch {
-        /* ignore */
-      }
-    },
-  );
-
-  function destroy(): void {
-    destroyed = true;
-    if (reloadTimer) {
-      clearTimeout(reloadTimer);
-      reloadTimer = null;
-    }
-    unsub?.();
-  }
-
-  // Initial population (root expanded) — fire and forget.
-  void (async () => {
-    await ensureLoaded("/");
-    if (!destroyed) opts.onChange();
-  })();
-
-  return {
-    root: () => rootNode,
-    expanded: () => expanded,
-    ensureLoaded,
-    toggle,
-    reveal,
-    setCurrentPath,
-    destroy,
-  };
-}
+// The tree/forest model (PC + Network + volumes + Host) is shared with the
+// file picker, so it lives in js/places-tree.ts. Re-exported here so Filer's
+// view/window keep importing it from the store.
+export {
+  createTreeStore,
+  HOST_SLOT_ID,
+  isHostSlotId,
+  type TreeNodeData,
+  type TreeStoreController,
+} from "../../places-tree.ts";
 
 // ── Find (recursive name search) ─────────────────────────────────────────
 

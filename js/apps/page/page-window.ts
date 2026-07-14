@@ -236,14 +236,14 @@ const PRINT_STYLE_ID = "cb-page-print-style";
 const PRINT_DOC_CSS = `
 @media print {
   html.write-printing, html.write-printing body { background: #fff !important; overflow: visible !important; }
-  html.write-printing body > *:not(cb-window), html.write-printing cb-window:not(.printing) { display: none !important; }
-  html.write-printing cb-window.printing {
+  html.write-printing body > *:not(.tk-window), html.write-printing .tk-window:not(.printing) { display: none !important; }
+  html.write-printing .tk-window.printing {
     position: static !important; width: auto !important; height: auto !important;
     max-width: none !important; max-height: none !important; box-shadow: none !important;
     border: none !important; background: #fff !important; overflow: visible !important; transform: none !important;
   }
-  html.write-printing cb-window.printing cb-titlebar { display: none !important; }
-  html.write-printing cb-window.printing cb-body {
+  html.write-printing .tk-window.printing cb-titlebar { display: none !important; }
+  html.write-printing .tk-window.printing cb-body {
     display: block !important; position: static !important; width: auto !important; height: auto !important;
     max-height: none !important; overflow: visible !important; background: #fff !important;
   }

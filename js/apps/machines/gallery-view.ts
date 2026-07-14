@@ -25,6 +25,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import type { Profile } from "./view.ts";
+import { BACKEND_LABELS } from "./backends/registry.js";
 
 export interface GalleryEntry {
   backendId: string;
@@ -55,8 +56,14 @@ export function buildGalleryView(chrome: WindowChrome, opts: GalleryViewOpts): G
   const filtered = computed(() => {
     const q = query.get().trim().toLowerCase();
     if (!q) return opts.entries;
+    // The engine label + id are searchable too ("qemu", "v86", "mini vmac"),
+    // since the tile itself doesn't display which engine a profile runs on.
     return opts.entries.filter((e) =>
-      `${e.profile.name} ${e.profile.description}`.toLowerCase().includes(q),
+      `${e.profile.name} ${e.profile.description} ${e.backendId} ${
+        (BACKEND_LABELS as Record<string, string>)[e.backendId] ?? ""
+      }`
+        .toLowerCase()
+        .includes(q),
     );
   });
   const count = computed(() => filtered.get().length);

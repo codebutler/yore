@@ -268,6 +268,10 @@ export const v86Backend = {
 
     /** @type {VmHandle} */
     return {
+      // Virtual hardware shown as status-bar indicators: an IDE hard disk, the
+      // ATAPI optical drive (always present — insertCd targets it), and the
+      // emulated NIC bridged onto the vnet LAN.
+      devices: [{ kind: "hdd" }, { kind: "cdrom" }, { kind: "network" }],
       pause() {
         worker.postMessage({ type: "pause" });
       },

@@ -65,6 +65,11 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [More VM settings, and the default that isn't in the config](./2026-07-14-more-vm-settings-and-the-default-that-isnt-in-the-config.md) —
+  building out the Machines Settings dialog from memory-only to a real field-kind
+  system (Boot Order, ACPI) — and the latent bug the first version would have had:
+  a field's default can't be read from the config when the key isn't there
+  (v86 derives boot order from the disk), so each field must declare its own default.
 - [VM Settings without touching the config](./2026-07-14-vm-settings-without-touching-the-config.md) —
   enabling Machines' permanently-disabled Settings button without breaking the
   "config is backend-private" contract (a `settingsFields` seam each backend

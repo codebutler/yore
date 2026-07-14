@@ -43,6 +43,26 @@ test("normalizeOverrides skips undefined values", () => {
   expect(normalizeOverrides({ memory_size: undefined }, { memory_size: 128 })).toBeNull();
 });
 
+test("normalizeOverrides handles boolean + enum values like any other kind", () => {
+  const defaults = { acpi: false, boot_order: 0x312 };
+  // Toggling acpi on and repointing boot order are both non-default → kept.
+  expect(normalizeOverrides({ acpi: true, boot_order: 0x123 }, defaults)).toEqual({
+    acpi: true,
+    boot_order: 0x123,
+  });
+  // Back to the declared defaults (acpi off, stock boot order) → nothing stored.
+  expect(normalizeOverrides({ acpi: false, boot_order: 0x312 }, defaults)).toBeNull();
+});
+
+test("mergeVmConfig overlays boolean + enum overrides", () => {
+  const config = { memory_size: 128, acpi: false };
+  expect(mergeVmConfig(config, { acpi: true, boot_order: 0x123 })).toEqual({
+    memory_size: 128,
+    acpi: true,
+    boot_order: 0x123,
+  });
+});
+
 test("makeVmRecord builds a full record", () => {
   const rec = makeVmRecord(
     { name: "FreeDOS", backendId: "v86", profileId: "freedos" },

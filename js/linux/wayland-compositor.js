@@ -36,6 +36,7 @@ import {
 } from "../window-actions.js";
 import { activateWindow, workingArea } from "../window-manager/index.js";
 import { computeResizeGeometry } from "./wl-resize.js";
+import { getResizingWindow } from "../state.js";
 
 // Module-level guard: a Greenfield session owns process-global state (the single
 // window `message` listener for web-app frames, the wasm libs). Only one
@@ -105,6 +106,8 @@ const wlDebug =
  * @property {number} [_cfgRaf] requestAnimationFrame handle for the throttled configure.
  * @property {boolean} [_geomInset] true while the full-buffer canvas is offset to show the
  *   client's window geometry inset (CSD shadow-margin crop; see applyWindowGeometry).
+ * @property {ResizeObserver} [_resizeObserver] watches the body size to drive a per-frame
+ *   guest configure during an interactive resize (smooth realtime resize; wireLifecycle).
  * @property {string} [_framedSize] last "WxH" body size handed to setBodySize (reframe dedup).
  */
 
@@ -232,6 +235,14 @@ async function boot() {
       width: 320,
       height: 240,
       noTitlebar: csd,
+      // A CSD client draws its OWN resize affordance (invisible edge/corner
+      // borders → xdg_toplevel.resize → surfaceResizeRequested, which we handle
+      // below), exactly like a real compositor — so pc must NOT also stamp its
+      // cb-resize grip, which would be a redundant second control sitting out in
+      // the client's shadow margin. Only a server-decorated ('server') client
+      // gets pc's grip, since pc is its decorator. Fixed CSD apps (gcalctool,
+      // galculator) are non-resizable anyway, so no grip is doubly correct.
+      noResize: csd,
       setup(win, root) {
         const canvas = document.createElement("canvas");
         canvas.width = 1;
@@ -470,10 +481,14 @@ async function boot() {
     });
   }
 
+  // Final configure at the settled body size with resizing=false — ends any
+  // interactive-resize state (so a compositor-driven resize the guest was tracking
+  // is cleared). The canvas fills the body at this point (the inset is re-applied on
+  // the next idle paint), so its rect is the true content size.
   function configureGuestToBody(record) {
     if (!record?.canvas) return;
     const rect = record.canvas.getBoundingClientRect();
-    configureGuestSize(record, rect.width, rect.height);
+    configureGuestSize(record, rect.width, rect.height, false);
   }
 
   function wireLifecycle(record) {
@@ -488,6 +503,29 @@ async function boot() {
       if (win.classList.contains("maximized")) return;
       configureGuestToBody(record);
     });
+    // Smooth realtime resize. cb-window resizes its body continuously during a grip
+    // drag but only fires cb-window-geom-changed on SETTLE, so a settle-only configure
+    // makes the guest repaint just once at the end — during the drag pc CSS-stretches a
+    // stale buffer. Observe the body's live size instead and, WHILE a resize is in
+    // progress (grip or the client's own edge-grab), drive a per-frame (rAF-throttled)
+    // configure at the live size so the guest re-renders its buffer each frame. The
+    // first tick undoes any geometry inset so the canvas fills the growing body rather
+    // than staying pinned at a fixed buffer rect. Idle body-size changes (a normal
+    // repaint's setBodySize) are ignored — the guard is resizeInProgress — so there's
+    // no feedback loop (setBodySize is also suppressed mid-resize via shellOwnsSize).
+    const body = typeof win.querySelector === "function" ? win.querySelector("cb-body") : null;
+    if (body && typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(() => {
+        if (!resizeInProgress(record)) return;
+        if (record._geomInset) resetCanvasFill(record);
+        const r = record.canvas?.getBoundingClientRect();
+        if (r && r.width >= 1 && r.height >= 1) {
+          scheduleConfigureGuestSize(record, r.width, r.height, true);
+        }
+      });
+      ro.observe(body);
+      record._resizeObserver = ro;
+    }
     // Destroy the pc window directly, bypassing our own close-action override
     // (which routes through closeClient) so we never re-enter it. closeWindow →
     // _closeAction → … would loop forever otherwise.
@@ -764,6 +802,7 @@ async function boot() {
     titleMeta.delete(key);
     decoMode.delete(key);
     record.destroying = true;
+    record._resizeObserver?.disconnect();
     if (record.isPopup) {
       // A popup's "win" is its overlay canvas, not a cb-window — just remove it.
       record.canvas?.remove();
@@ -927,6 +966,7 @@ async function boot() {
       surfaces.delete(k);
       titleMeta.delete(k);
       rec.destroying = true;
+      rec._resizeObserver?.disconnect();
       if (rec.win) {
         rec.win._closeAction = null; // plain destroy; the guest is already gone
         closeWindow(rec.win);
@@ -1070,6 +1110,34 @@ function paintSurface(record, content) {
   applyWindowGeometry(record, content.geometry, w, h);
 }
 
+// True while THIS surface's cb-window is being interactively resized — either the
+// client-edge path (xdg_toplevel.resize → record._resizing) or pc's own grip on a
+// server-decorated window (cb-window stamps the global resizing-window for the drag).
+// While it holds, the pointer owns the window size: the shell must not reframe the
+// window from an incoming buffer, and the guest is driven to repaint at the live size.
+function resizeInProgress(record) {
+  return !!record._resizing || (!!record.win && getResizingWindow() === record.win);
+}
+
+// Restore the surface canvas to FILL its cb-window body (undo any geometry inset).
+// During an interactive resize the guest repaints at the new body size each frame,
+// so the canvas must track the growing/shrinking body instead of staying pinned at a
+// fixed buffer rect (the "grip moves away, contents don't resize" case). The idle
+// paint after the resize settles re-applies the geometry inset via applyWindowGeometry.
+function resetCanvasFill(record) {
+  const { win, canvas } = record;
+  if (!canvas) return;
+  const body = typeof win?.querySelector === "function" ? win.querySelector("cb-body") : null;
+  if (body) body.style.overflow = "";
+  canvas.style.position = "";
+  canvas.style.flex = "";
+  canvas.style.left = "";
+  canvas.style.top = "";
+  canvas.style.width = "100%";
+  canvas.style.height = "100%";
+  record._geomInset = false;
+}
+
 // Frame the cb-window to a surface, honouring the client's window geometry.
 //
 // A compositor decorates a toplevel at its window-geometry size, not the raw
@@ -1100,16 +1168,22 @@ function paintSurface(record, content) {
 function applyWindowGeometry(record, geometry, bw, bh) {
   const { win, canvas } = record;
   if (!win || !canvas || record.isPopup) return;
-  const inset =
-    !!geometry &&
-    geometry.width > 0 &&
-    geometry.height > 0 &&
-    (geometry.x > 0 || geometry.y > 0 || geometry.width < bw || geometry.height < bh);
+  // DISABLED (#143 regression fix). Cropping the cb-window to the shadow-excluded
+  // geometry rect looked right in theory (grip hugs the visible edge) but in
+  // practice dropped the client's OWN border + drop-shadow: a GTK CSD app paints
+  // those into the buffer margin OUTSIDE the geometry rect, and pc already drops
+  // its own titlebar + resize grip for CSD windows (noTitlebar/noResize), so the
+  // inset left the window with no frame, no shadow, no border at all ("WTF!!!").
+  // A real compositor composites the WHOLE buffer (shadow and all); the geometry
+  // rect is only the logical resize/snap region, which pc doesn't need now that
+  // #143 is fixed in the compositor (enforceMinSize/maybeConfigureFixedSize) and
+  // the grip is a client concern. So: always show the full buffer 1:1.
+  const inset = false;
   // The shell owns the size during maximize (fills the work area) or an interactive
-  // resize (the pointer drives it, and the guest was already told to repaint at that
-  // size). Leave the buffer shown 1:1 and don't reframe — it converges to the inset
-  // on the next idle paint.
-  const shellOwnsSize = win.classList.contains("maximized") || record._resizing;
+  // resize (the pointer drives it, and the guest is being told to repaint at that
+  // size each frame — see the ResizeObserver in wireLifecycle). Leave the buffer
+  // shown as-is and don't reframe — it converges to the inset on the next idle paint.
+  const shellOwnsSize = win.classList.contains("maximized") || resizeInProgress(record);
   if (shellOwnsSize) return;
 
   const body = typeof win.querySelector === "function" ? win.querySelector("cb-body") : null;
@@ -1123,10 +1197,9 @@ function applyWindowGeometry(record, geometry, bw, bh) {
     canvas.style.height = bh + "px";
     record._geomInset = true;
   } else if (record._geomInset) {
-    // Geometry grew back to the full buffer (or was cleared) — undo the inset.
-    if (body) body.style.overflow = "";
-    for (const p of ["position", "flex", "left", "top", "width", "height"]) canvas.style[p] = "";
-    record._geomInset = false;
+    // Geometry grew back to the full buffer (or was cleared) — undo the inset and
+    // restore the canvas to fill the body (100%/100%, the setup default).
+    resetCanvasFill(record);
   }
 
   const bodyW = inset ? geometry.width : bw;

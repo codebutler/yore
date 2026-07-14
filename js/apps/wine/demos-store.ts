@@ -9,7 +9,6 @@
 // which is exactly the mapping js/apps/wine/index.ts gatherSiblings applies.
 
 import { stat, mkdir, write, moveToTrash } from "../../vfs/index.js";
-import { loadAppModule } from "../../app-registry.js";
 import type { WineDemo } from "./catalog.ts";
 
 // The upstream demo site sends neither CORS nor CORP headers, so the page
@@ -148,13 +147,9 @@ export async function removeDemo(demo: WineDemo): Promise<void> {
   await moveToTrash(demoDir(demo));
 }
 
-export async function runDemo(demo: WineDemo): Promise<void> {
-  const wine = (await loadAppModule("wine")) as {
-    openExe(path: string, opts: { args?: string; winver?: number; dlls?: string[] }): Promise<void>;
-  };
-  await wine.openExe(exePath(demo), {
-    args: demo.args,
-    winver: demo.winver,
-    dlls: (demo.dlls ?? []).map(basename),
-  });
+// DLL basenames a demo declares (the local runner detects the rest from the
+// import table, but the catalog's explicit list covers ones an import scan
+// can miss).
+export function demoDlls(demo: WineDemo): string[] {
+  return (demo.dlls ?? []).map(basename);
 }

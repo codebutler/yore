@@ -166,7 +166,6 @@ import { manifest as chopperManifest } from "./apps/chopper/manifest.js";
 import { manifest as classicubeManifest } from "./apps/classicube/manifest.js";
 import { manifest as doomManifest } from "./apps/doom/manifest.js";
 import { manifest as wineManifest } from "./apps/wine/manifest.js";
-import { manifest as wineDemosManifest } from "./apps/wine-demos/manifest.js";
 import { manifest as dosboxManifest } from "./apps/dosbox/manifest.js";
 import { manifest as scummvmManifest } from "./apps/scummvm/manifest.js";
 import { manifest as tic80Manifest } from "./apps/tic80/manifest.js";
@@ -300,7 +299,6 @@ export const APPS = {
   // wine before dosbox: both could claim .exe — wine takes it by registration
   // order and content-sniffs DOS programs back over to dosbox.
   wine: wineManifest,
-  "wine-demos": wineDemosManifest,
   dosbox: dosboxManifest,
   scummvm: scummvmManifest,
   tic80: tic80Manifest,

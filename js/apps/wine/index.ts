@@ -1,25 +1,32 @@
 // Wine — runs Windows 98 (Win32 PE) executables via the vendored
-// wine-assembly interpreter. DOM-free lifecycle (the no-DOM gate): view.ts
-// builds the chrome, wine-window.ts (the DOM driver) owns the canvas/engine.
-// One window per exe (instanceKey by inode) — each is its own guest desktop
-// with an isolated interpreter instance.
+// wine-assembly interpreter. One app, two jobs:
+//   • a catalog window (Start-menu launch) that browses ~110 demo programs,
+//     downloads them on first run, and has an "Open…" button to run a local
+//     .exe from your files;
+//   • the runner itself — one window per exe (instanceKey by inode), each an
+//     isolated interpreter instance whose guest windows render via the
+//     wine-window.ts driver (managed or native/CSD decorations).
+//
+// DOM-free lifecycle (the no-DOM gate): view.ts / catalog-view.ts build the
+// chrome, wine-window.ts (the DOM driver) owns the canvas/engine.
 //
 // openFile sniffs the exe header (pe.ts): Win32 PE boots here; a DOS-only MZ
 // (or NE) program hands off to DOSBox's openFile — so ".exe opens the right
-// machine" regardless of which app the extension routed to. Wine Demos
-// launches through the published `openExe(path, opts)` intent, which carries
-// the catalog's per-app hints (args / winver / extra DLLs).
+// machine" regardless of which app the extension routed to.
 
 import { appWindows, loadAppModule } from "../../app-registry.js";
 import { showWindowGroup, hideWindowGroup, closeWindow } from "../../window-actions.js";
 import { mountToolkitInstanceWindow, onWindowClose } from "../../gui-app.ts";
-import { alertDialog } from "../../dialog.js";
+import { alertDialog, confirmDialog } from "../../dialog.js";
 import { stat as vfsStat, list as vfsList, readBlob } from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
 import { buildWineView } from "./view.ts";
 import { createWineDriver, type WineDriver, type WineBootInput } from "./wine-window.ts";
 import { sniffExeKind } from "./pe.ts";
 import { wineDecorations } from "./settings.ts";
+import { WINE_DEMOS, WINE_DEMO_GROUPS, type WineDemo } from "./catalog.ts";
+import { installDemo, isInstalled, removeDemo, exePath, demoDlls } from "./demos-store.ts";
+import { buildDemosView, type DemoRow, type DemosViewHandle } from "./catalog-view.ts";
 
 export interface WineLaunchOptions {
   /** Extra command line (e.g. "/s" for screensavers — defaulted for .scr). */
@@ -191,8 +198,8 @@ export function create() {
     }
   }
 
-  async function show(): Promise<void> {
-    // Start-menu launch: no file yet — ask for one.
+  // ── "Open…" — run a local .exe from the VFS ──────────────────────────────
+  async function openLocal(): Promise<void> {
     const path = await pickPath({
       title: "Run Windows Program",
       mode: "file",
@@ -209,6 +216,98 @@ export function create() {
     await openExeEntry(entry, {});
   }
 
+  // ── Catalog window (the app's main window) ───────────────────────────────
+  let busy = false;
+
+  async function scanRows(): Promise<DemoRow[]> {
+    return Promise.all(
+      WINE_DEMOS.map(async (demo) => ({ demo, installed: await isInstalled(demo) })),
+    );
+  }
+
+  async function refreshCatalog(view: DemosViewHandle): Promise<void> {
+    const rows = await scanRows();
+    view.setRows(rows);
+    const installed = rows.filter((r) => r.installed).length;
+    view.setStatus(
+      `${rows.length} programs · ${installed} installed — double-click to download & run, or Open… a local .exe`,
+    );
+  }
+
+  async function runDemo(view: DemosViewHandle, demo: WineDemo): Promise<void> {
+    if (busy) return;
+    busy = true;
+    try {
+      if (!(await isInstalled(demo))) {
+        view.setStatus(`Downloading ${demo.label}…`);
+        view.setProgress(0);
+        await installDemo(demo, ({ done, total, label }) => {
+          view.setProgress(Math.round((done / total) * 100));
+          view.setStatus(`Downloading ${demo.label} — ${label} (${done}/${total})`);
+        });
+        await refreshCatalog(view);
+      }
+      view.setStatus(`Launching ${demo.label}…`);
+      const entry: any = await vfsStat(exePath(demo));
+      if (!entry) throw new Error("installed file vanished");
+      await openExeEntry(entry, {
+        args: demo.args,
+        winver: demo.winver,
+        dlls: demoDlls(demo),
+      });
+      view.setStatus(`Launched ${demo.label}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      view.setStatus(`Failed: ${msg}`);
+      await alertDialog(`Couldn’t get “${demo.label}” — ${msg}`, { title: "Wine" });
+    } finally {
+      view.setProgress(null);
+      busy = false;
+    }
+  }
+
+  async function removeDemoFlow(view: DemosViewHandle, demo: WineDemo): Promise<void> {
+    const ok = await confirmDialog(`Move “${demo.label}” to the Trash?`, {
+      title: "Wine",
+      okLabel: "Remove",
+    });
+    if (!ok) return;
+    await removeDemo(demo).catch(() => {});
+    await refreshCatalog(view);
+  }
+
+  // Singleton catalog window (fixed instanceKey — mountWindow's cache dedups
+  // concurrent opens and returns the existing window on re-launch).
+  async function showCatalog(): Promise<void> {
+    const { win, value } = await mountToolkitInstanceWindow<DemosViewHandle>(
+      {
+        app: "wine",
+        instanceKey: "wine:catalog",
+        title: "Wine",
+        label: "Wine",
+        minimized: true,
+        width: 680,
+        height: 460,
+        minWidth: 480,
+        minHeight: 300,
+      },
+      (chrome) => {
+        chrome.setTitle("Wine");
+        let viewRef: DemosViewHandle | undefined;
+        const view = buildDemosView(chrome, {
+          groups: WINE_DEMO_GROUPS,
+          onRun: (demo) => void runDemo(viewRef!, demo),
+          onRemove: (demo) => void removeDemoFlow(viewRef!, demo),
+          onOpen: () => void openLocal(),
+        });
+        viewRef = view;
+        return view;
+      },
+    );
+    showWindowGroup(win);
+    void refreshCatalog(value);
+  }
+
   function hide(): void {
     for (const w of appWindows("wine")) hideWindowGroup(w);
   }
@@ -218,11 +317,11 @@ export function create() {
   }
 
   return {
-    show,
+    show: showCatalog,
     hide,
     isVisible,
     openFile: (entry: any) => openExeEntry(entry, {}),
-    /** Published intent (Wine Demos): run an exe by VFS path with hints. */
+    /** Published intent: run an exe by VFS path with hints. */
     async openExe(path: string, opts: WineLaunchOptions = {}): Promise<void> {
       const entry: any = await vfsStat(path);
       if (!entry) {

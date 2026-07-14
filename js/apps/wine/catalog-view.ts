@@ -1,6 +1,8 @@
-// Wine Demos body view — a resizable SplitView: category Sidebar on the left,
-// a DataTable of programs + toolbar + statusbar on the right. Selection and
-// filtering are view state (signals); install/run/remove actions dispatch to
+// Wine catalog view — the app's main window: a resizable SplitView with a
+// category Sidebar on the left and a DataTable of the demo programs + toolbar
+// + statusbar on the right. The toolbar's "Open…" runs a local .exe (the
+// merged file-open half of the app); Run/Remove act on the selected demo.
+// Selection and filtering are view state (signals); actions dispatch to
 // index.ts via callbacks.
 
 import {
@@ -31,6 +33,8 @@ export interface DemosViewOpts {
   groups: string[];
   onRun: (demo: WineDemo) => void;
   onRemove: (demo: WineDemo) => void;
+  /** "Open…" — pick and run a local .exe from the VFS. */
+  onOpen: () => void;
 }
 
 export interface DemosViewHandle {
@@ -68,6 +72,9 @@ export function buildDemosView(chrome: WindowChrome, opts: DemosViewOpts): Demos
     group,
   );
 
+  const openBtn = new ToolButton("Open…")
+    .tooltip("Run a Windows program (.exe or .scr) from your files")
+    .onClick(() => opts.onOpen());
   const runBtn = new ToolButton("Run")
     .tooltip("Download (first run) and launch the selected program")
     .onClick(() => {
@@ -81,7 +88,7 @@ export function buildDemosView(chrome: WindowChrome, opts: DemosViewOpts): Demos
       if (r?.installed) opts.onRemove(r.demo);
     });
 
-  const toolbar = new Toolbar().child(runBtn).child(removeBtn).child(new Spacer());
+  const toolbar = new Toolbar().child(openBtn).child(runBtn).child(removeBtn).child(new Spacer());
 
   const table = new DataTable<DemoRow>()
     .columns([

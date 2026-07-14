@@ -11,6 +11,13 @@ fi
 
 cd "$CLAUDE_PROJECT_DIR"
 
+# ISO-builder tests (js/vfs/iso-builder.js, disc-package build scripts) shell
+# out to the xorriso CLI, which isn't in the base image — every remote
+# session otherwise fails the same 16 `bun test` cases on a fresh container.
+if ! command -v xorriso >/dev/null 2>&1; then
+  sudo apt-get update -qq && sudo apt-get install -y -qq xorriso
+fi
+
 # Root dev deps: oxlint, oxfmt, typescript, bun test deps.
 bun install
 

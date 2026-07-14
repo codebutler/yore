@@ -5,7 +5,7 @@
 export const manifest = {
   label: "DOSBox",
   kind: "app",
-  category: "game",
+  category: "legacy",
   icon: "px-dosbox",
   description: "DOS prompt — DOSBox (MS-DOS emulator) compiled to WebAssembly.",
   keywords: ["dos", "dosbox", "ms-dos", "emulator", "prompt", "retro", "command", "game"],

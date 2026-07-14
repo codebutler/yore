@@ -139,6 +139,78 @@ into `/Home/Programs/Wine Demos/` and launches:
 
 ![The Wine Demos window: category rail on the left, a table of 110 programs with install status](./assets/wine-assembly/demos-list.png)
 
+## The window inside the window
+
+Then Eric looked at the first screenshot and said what I'd been quietly
+ignoring: it's a window in a window. The pc titlebar says "CALC.EXE — WINE",
+and *inside* it is the guest's own Win98 "Calculator" titlebar, floating on a
+teal Win98 desktop. Two frames, two desktops, one calculator.
+
+The first question was the right one: is the *app* drawing that Win98
+titlebar, or is the library? The answer decides everything. It's the
+library — and this is the standard Win32 model that's easy to forget: a
+program calls `CreateWindowExA(WS_OVERLAPPEDWINDOW, …)` and only ever paints
+its *client area*. The titlebar, border, and min/max/close buttons are
+non-client chrome that the OS window manager paints on the app's behalf.
+wine-assembly's renderer plays that window-manager role, deriving the chrome
+from style bits (`WS_CAPTION = 0x00C00000`) and compositing a whole teal
+desktop behind it. Both layers are the library's. Both can go.
+
+I started reaching for the hacky version — strip `WS_CAPTION` off the window
+so the renderer draws no frame. Eric stopped me: *how does real Wine do this?*
+And that reframed the whole thing. Real Wine's default is **managed mode**: it
+does *not* draw the Windows titlebar. It hands each top-level window to the
+host window manager — your GNOME or KDE — and *that* draws the frame. The
+Windows app still thinks it has a normal decorated window (`GetWindowRect`
+includes the frame, `WM_NCPAINT` still fires); Wine just intercepts the
+non-client paint and translates geometry and close/move between the host frame
+and the Windows window. Stripping the styles is wrong for the reason Wine
+doesn't do it: apps *query* those metrics and would mis-lay-out.
+
+pc is the window manager here, so managed mode maps perfectly. I replaced the
+renderer's whole-desktop composite (`_repaintOnce`) with a compositor that
+walks each visible top-level guest window and gives each its **own pc
+cb-window**, blitting only the window's content crop — client area plus menu
+bar — into that window's canvas. The Win98 caption and the teal desktop are
+never composited to any visible surface. pc's titlebar carries the guest
+caption; the × posts `WM_CLOSE`; input maps view-canvas coordinates back into
+the guest's virtual desktop; a modal dialog swallows clicks to its siblings
+(Win32 owner-disable). No WAT changes — the interpreter still believes its
+windows are normally decorated.
+
+The proof that it's real window management, not a screenshot trick: open
+Notepad's File → Open and the Save As dialog appears as *its own* pc window,
+"SAVE AS" in pc's titlebar, the file browser as its content — because a
+top-level modal dialog is just another window the compositor adopts:
+
+![Notepad open in a native pc window with its Save As file dialog as a separate pc window beside it](./assets/wine-assembly/managed-open-dialog.png)
+
+## Two desktops, both right
+
+Then Eric asked to explore the *other* option — the guest's Win98 frame as the
+real decoration, with **no** pc frame — "this is how our wayland server works."
+And it does: pc's Greenfield compositor negotiates decorations per client. A
+GTK app that draws its own headerbar (client-side decorations) gets mounted in
+a chromeless pc window (`noTitlebar` + a `wl-csd` class that strips pc's
+frame + `[data-no-drag]` on the canvas so pc never hijacks a guest drag); a
+client that asks for server-side decorations keeps pc's titlebar. Two modes,
+picked per window.
+
+That's the same fork, so Wine got the same two modes. Native/CSD composites
+the *whole* guest window (Win98 titlebar included) into a chromeless pc window
+and syncs the pc window's position to the guest window — so the guest's own
+titlebar drag (which moves `win.x/win.y` internally via `host_move_commit`)
+carries the pc window with it, no feedback loop because the pc position is
+purely derived from guest state. The guest's own × posts `WM_CLOSE`. The
+result is authentic Win98 chrome floating directly on the pc desktop:
+
+![Notepad and Calculator running with their own Win98 gradient titlebars, no pc frame, on the pc desktop](./assets/wine-assembly/native-desktop.png)
+
+Both modes share one compositor and differ by two things: the crop (content-
+only vs whole-window) and the mount flags (pc titlebar vs `noTitlebar` +
+`wl-csd`). It's a `localStorage` toggle now; which becomes the default is
+Eric's call.
+
 ## Lessons
 
 - **Check what the "build output" actually is before vendoring.** The obvious
@@ -154,6 +226,12 @@ into `/Home/Programs/Wine Demos/` and launches:
 - **Synthetic `KeyboardEvent`s can't carry `keyCode`.** If the code under
   test reads `e.keyCode`, only real (CDP-generated) keys exercise it —
   constructed events silently deliver 0.
+- **"How does the reference implementation do it?" beats "what's the quick
+  hack?"** I was about to strip window styles; asking how real Wine frames a
+  window pointed at managed mode, which is both more correct and reused the
+  window manager pc already had. The same question surfaced that pc's own
+  Wayland compositor had already solved the *other* decoration mode (CSD),
+  so both Wine modes fell out of seams that existed.
 
 The first time the calculator window faded in — authentic gradient titlebar,
 3D button bevels, all drawn by hand-written WebAssembly interpreting 1998

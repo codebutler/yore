@@ -31,7 +31,7 @@ async function checkBsod() {
 await page.goto(`http://localhost:${PORT}/?user=Me&mocknet=1`);
 await page.evaluate(async () => (await import("/js/app-registry.js")).openApp("chirp"));
 
-const win = page.locator('cb-window[app="chirp"]');
+const win = page.locator(':is(cb-window, .tk-window)[app="chirp"]');
 await win.waitFor({ timeout: 5000 });
 
 if (checkErrors() || (await checkBsod())) {

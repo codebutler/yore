@@ -28,12 +28,15 @@ and, when qemu-ga is installed in the guest, sets it up on /dev/ttyS1
 (COM2) so the host's Power Off button performs a CLEAN shutdown instead of
 a hard stop.
 
-pc-mount and pcctl bring the virtual NIC up with DHCP automatically if the
-guest has no default route yet (the gateway runs a DHCP server), so you
-don't have to run udhcpc by hand — "Network is unreachable" should fix
-itself on first use.
+pc-mount tries the "host9p" virtio-9p device first (present when the VM was
+booted with pc's filesystem device enabled — no network setup at all), then
+falls back to 9P over TCP. On the TCP path, pc-mount and pcctl bring the
+virtual NIC up with DHCP automatically if the guest has no default route yet
+(the gateway runs a DHCP server), so you don't have to run udhcpc by hand —
+"Network is unreachable" should fix itself on first use.
 
 Requirements: a Linux guest with busybox/coreutils, `nc` for pcctl, kernel
-9p support (CONFIG_NET_9P + trans=tcp) for pc-mount, and a DHCP-capable
-virtual NIC (`udhcpc`; the gateway is auto-detected from the default route,
-override with PC_GATEWAY=<ip>).
+9p support for pc-mount (CONFIG_NET_9P_VIRTIO for the virtio path,
+CONFIG_NET_9P + trans=tcp for the TCP path), and — TCP path only — a
+DHCP-capable virtual NIC (`udhcpc`; the gateway is auto-detected from the
+default route, override with PC_GATEWAY=<ip>).

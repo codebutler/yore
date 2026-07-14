@@ -4,6 +4,8 @@
 // Boots the REAL Buildroot Linux profile in the v86 backend (image streams
 // from i.copy.sh), then types commands into the guest console to exercise the
 // gateway services from inside the guest:
+//   0. mount -t 9p trans=virtio (the pc_vfs_9p device, #428-B) BEFORE any
+//      network setup → write a file → host VFS must see it (no NIC needed)
 //   1. static-IP the NIC (also proves the vnet bridge path)
 //   2. /Ctl CLIPSET via busybox nc → host clipboard must change
 //   3. mount -t 9p trans=tcp → write a file → host VFS must see it
@@ -29,6 +31,7 @@ const GUEST_IP = "10.0.2.15";
 const GATEWAY = "10.0.2.1";
 const CLIP_TOKEN = `guest-${Math.random().toString(36).slice(2, 8)}`;
 const FILE_TOKEN = `hello-from-guest-${Math.random().toString(36).slice(2, 8)}`;
+const VIRTIO_TOKEN = `hello-over-virtio-${Math.random().toString(36).slice(2, 8)}`;
 
 function fail(msg) {
   console.error(`E2E FAIL: ${msg}`);
@@ -183,6 +186,9 @@ const SHIFTED = {
   "<": "Comma",
   "?": "Slash",
   _: "Minus",
+  "&": "Digit7",
+  "{": "BracketLeft",
+  "}": "BracketRight",
 };
 async function guestType(s) {
   for (const ch of s) {
@@ -199,6 +205,44 @@ async function guestRun(cmd, settleMs = 1500) {
 }
 
 await guestRun(""); // wake the prompt
+
+// ── 0. virtio-9p pc VFS (#428-B) — exercised BEFORE any network setup ───────
+// buildroot6 boots with `pc_vfs_9p: true`, so the "host9p" paravirtual device
+// is live from power-on. This buildroot image's own init AUTOMOUNTS host9p at
+// /mnt ("Files send via emulator appear in /mnt/") and a virtio-9p channel
+// serves ONE mount — so write through the automount rather than mounting a
+// second time (a fresh mount attempt would fail "no channels available", and
+// /mnt/pcv can't be created anyway: the automount makes /mnt pc's read-only
+// VFS root). Fallback for an image without the automount: mount at /tmp/pcv
+// (tmpfs, writable). Either way this proves the no-network path end to end:
+// guest T-message → v86 jd device → worker postMessage → v86-9p-bridge → the
+// shared 9P server → pc VFS.
+await guestRun(
+  `echo ${VIRTIO_TOKEN} > /mnt/Home/from-virtio.txt || { mkdir -p /tmp/pcv && mount -t 9p -o trans=virtio,version=9p2000.L host9p /tmp/pcv && echo ${VIRTIO_TOKEN} > /tmp/pcv/Home/from-virtio.txt; }`,
+  5000,
+);
+let virtioText = null;
+const virtioDeadline = Date.now() + 30_000;
+while (Date.now() < virtioDeadline) {
+  virtioText = await page.evaluate(async () => {
+    const vfs = await import("/js/vfs/index.js");
+    const entry = await vfs.stat("/Home/from-virtio.txt");
+    if (!entry) return null;
+    return (await vfs.readBlob("/Home/from-virtio.txt")).text();
+  });
+  if (virtioText && virtioText.includes(VIRTIO_TOKEN)) break;
+  await page.waitForTimeout(1500);
+}
+if (!virtioText || !virtioText.includes(VIRTIO_TOKEN)) {
+  await canvas.screenshot({ path: `${SHOT_DIR}/guest-virtio9p-fail.png` });
+  fail(
+    `/Home/from-virtio.txt = ${JSON.stringify(virtioText)} — virtio-9p mount before network failed (see guest-virtio9p-fail.png)`,
+  );
+}
+console.log(
+  `OK: virtio-9p write from guest with NO network → /Home/from-virtio.txt = ${JSON.stringify(virtioText.trim())}`,
+);
+
 await guestRun(`ifconfig eth0 ${GUEST_IP} netmask 255.255.255.0 up`, 2500);
 
 // /Ctl CLIPSET
@@ -223,13 +267,15 @@ if (clip !== CLIP_TOKEN) {
 }
 console.log(`OK: /Ctl CLIPSET from guest → host clipboard = ${JSON.stringify(clip)}`);
 
-// 9P mount + write
-await guestRun(`mkdir -p /mnt/pc`);
+// 9P mount + write. Mountpoint is under /tmp (tmpfs): with pc_vfs_9p enabled,
+// buildroot's init automounts host9p AT /mnt, which makes /mnt pc's read-only
+// VFS root — a mkdir there fails EROFS (the pre-#428-B /mnt/pc spot is gone).
+await guestRun(`mkdir -p /tmp/pc9`);
 await guestRun(
-  `mount -t 9p -o trans=tcp,port=564,version=9p2000.L,msize=65536 ${GATEWAY} /mnt/pc`,
+  `mount -t 9p -o trans=tcp,port=564,version=9p2000.L,msize=65536 ${GATEWAY} /tmp/pc9`,
   4000,
 );
-await guestRun(`echo ${FILE_TOKEN} > /mnt/pc/Home/from-guest.txt`, 3000);
+await guestRun(`echo ${FILE_TOKEN} > /tmp/pc9/Home/from-guest.txt`, 3000);
 let fileText = null;
 const fileDeadline = Date.now() + 30_000;
 while (Date.now() < fileDeadline) {
@@ -253,7 +299,7 @@ await page.evaluate(async () => {
   const vfs = await import("/js/vfs/index.js");
   await vfs.write("/Home/for-guest.txt", { body: "host-says-hi" });
 });
-await guestRun(`cat /mnt/pc/Home/for-guest.txt > /mnt/pc/Home/roundtrip.txt`, 3000);
+await guestRun(`cat /tmp/pc9/Home/for-guest.txt > /tmp/pc9/Home/roundtrip.txt`, 3000);
 const roundtrip = await page.evaluate(async () => {
   const vfs = await import("/js/vfs/index.js");
   const e = await vfs.stat("/Home/roundtrip.txt");
@@ -285,7 +331,12 @@ await page.screenshot({ path: `${SHOT_DIR}/desktop-done.png` });
 // cleanup guest file records
 await page.evaluate(async () => {
   const vfs = await import("/js/vfs/index.js");
-  for (const p of ["/Home/from-guest.txt", "/Home/for-guest.txt", "/Home/roundtrip.txt"]) {
+  for (const p of [
+    "/Home/from-guest.txt",
+    "/Home/for-guest.txt",
+    "/Home/roundtrip.txt",
+    "/Home/from-virtio.txt",
+  ]) {
     try {
       await vfs.remove(p);
     } catch {}

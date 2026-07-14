@@ -164,6 +164,13 @@ function installShims(offscreen) {
 // ── Emulator lifecycle ──────────────────────────────────────────────────────
 let emulator = null;
 let offscreen = null;
+// In-flight virtio-9p requests awaiting the host's reply (#428-B): id → the
+// device's reply callback. v86's pluggable 9p device (config
+// `filesystem.handle9p`) keys its own buffers by 9P tag, so out-of-order
+// replies are fine — this map only routes each host reply back to the right
+// callback.
+const ninepPending = new Map();
+let ninepSeq = 0;
 let shipTimer = 0;
 let shipping = false;
 let lastW = 0;
@@ -215,7 +222,31 @@ self.onmessage = async (e) => {
         // "virtio"); default to a ne2k otherwise. We omit any `relay_url`, so
         // v86 builds the NIC but no built-in relay — frames flow over the
         // net0-send/net0-receive bus to the host, which bridges them onto vnet.
-        const { net_device_type, ...restConfig } = m.config || {};
+        const { net_device_type, pc_vfs_9p, ...restConfig } = m.config || {};
+        // pc VFS over virtio-9p (#428-B): v86's shipped bundle has a pluggable
+        // 9p device — config `filesystem: { handle9p }` forwards every raw 9P
+        // T-message frame from the guest to the callback, and the reply may
+        // arrive async (the device matches buffers by 9P tag). The callback
+        // can't cross postMessage, so it's constructed HERE and each frame is
+        // relayed to the host, where pc's shared 9P server + VFS live (the
+        // same server behind the TCP :564 export). The guest mounts with
+        //   mount -t 9p -o trans=virtio,version=9p2000.L host9p /mnt/pc
+        // ("host9p" is v86's hardcoded mount tag) — no NIC or DHCP needed.
+        // Mutually exclusive with a `filesystem` in the profile config (v86
+        // builds ONE virtio-9p device; fs9p-rooted profiles keep TCP).
+        const fs9pConfig = pc_vfs_9p
+          ? {
+              filesystem: {
+                handle9p: (bytes, reply) => {
+                  const id = ++ninepSeq;
+                  ninepPending.set(id, reply);
+                  // `bytes` is a fresh copy the device made out of the
+                  // virtqueue, so transferring its buffer is safe.
+                  self.postMessage({ type: "9p-request", id, bytes }, [bytes.buffer]);
+                },
+              },
+            }
+          : {};
         // Restore a saved snapshot via the `initial_state` config option (not a
         // manual `restore_state` after construction). The V86 constructor
         // instantiates its wasm ASYNCHRONOUSLY — `emulator.v86` isn't set until
@@ -237,6 +268,9 @@ self.onmessage = async (e) => {
           autostart: true,
           ...(m.savedState ? { initial_state: { buffer: m.savedState } } : {}),
           ...restConfig,
+          // Last so the deliberate pc_vfs_9p flag wins over any (vestigial)
+          // `filesystem` key still in the profile config.
+          ...fs9pConfig,
         });
         // Forward guest NIC frames to the host (which bridges them onto vnet).
         // COPY the frame instead of transferring its buffer: v86's ne2k hands
@@ -295,6 +329,18 @@ self.onmessage = async (e) => {
           });
         });
         emulator.add_listener("emulator-loaded", () => {
+          // Saved-state repair (#428-B, same class as the cdrom re-point in
+          // insert-cd): a snapshot taken on the pre-pc_vfs_9p config
+          // serialized the INTERNAL fs9p device (10 state slots, incl. the
+          // whole JS filesystem); restoring it against the pluggable handle9p
+          // device positionally assigns fs9p's slot 3 (its VERSION string)
+          // into `tag_bufchain`, and the first 9P request after restore would
+          // TypeError on a non-Map. Normalize it back to a Map — pending
+          // request state from the old device is meaningless here anyway.
+          if (pc_vfs_9p) {
+            const dev = emulator?.v86?.cpu?.devices?.virtio_9p;
+            if (dev?.handle_fn && !(dev.tag_bufchain instanceof Map)) dev.tag_bufchain = new Map();
+          }
           self.postMessage({ type: "download-progress", done: true });
         });
         startShipping();
@@ -325,6 +371,13 @@ self.onmessage = async (e) => {
       // Host→guest serial bytes (the qemu-guest-agent channel, #436).
       emulator?.serial_send_bytes(m.uart, m.data);
       break;
+    case "9p-reply": {
+      // Host's R-message for a forwarded virtio-9p request (#428-B).
+      const reply = ninepPending.get(m.id);
+      ninepPending.delete(m.id);
+      reply?.(m.bytes);
+      break;
+    }
     case "insert-cd":
     case "eject-cd": {
       // Hot-swap removable media (#435). v86 always builds the IDE secondary

@@ -25,6 +25,46 @@ import * as vfs from "./vfs/index.js";
 
 let registered = false;
 
+// ---- The shared 9P server + cid namespace -------------------------------
+//
+// ONE server instance (lazy — ~1k lines of protocol code a session with no 9P
+// client never needs) backs every transport: the TCP :564 export below AND the
+// Machines backend's virtio-9p mounts (js/apps/machines/backends/v86.js, issue
+// #428-B). createNinePServer isolates per-connection state (negotiated msize +
+// fid namespace) by cid, so every consumer MUST draw cids from the one
+// allocator here — a transport that numbers its own connections from 1 would
+// silently share fid namespaces with another transport's connection 1.
+
+let nextCid = 1;
+
+/** Allocate a connection id unique across ALL 9P transports this session. */
+export function allocCid() {
+  return nextCid++;
+}
+
+/** @type {Promise<{ handle: (b: Uint8Array, cid: number) => Promise<Uint8Array> }> | null} */
+let serverPromise = null;
+
+/**
+ * The lazily-constructed shared 9P server (bytes-in/bytes-out, cid-isolated).
+ * Safe to call before any transport is up — construction happens on the first
+ * handled frame.
+ * @returns {{ handle: (b: Uint8Array, cid: number) => Promise<Uint8Array> }}
+ */
+export function getNinePServer() {
+  return lazyServer;
+}
+
+const lazyServer = {
+  /** @param {Uint8Array} bytes @param {number} cid */
+  async handle(bytes, cid) {
+    serverPromise ||= import("../vendor/linux-wasm/runtime/ninep/server.js").then(
+      ({ createNinePServer }) => createNinePServer({ vfs, msize: 512 * 1024 }),
+    );
+    return (await serverPromise).handle(bytes, cid);
+  },
+};
+
 /** /Ctl seams for LAN guests — same contract as the Linux app's vsock seams
  *  (js/guest-ctl/protocol.js CtlSeams), branded "Guest" since any VM on the
  *  bridge may be the caller. */
@@ -56,19 +96,7 @@ export function ensureGuestServices() {
 
   serveCtlTcp(buildSeams());
 
-  // The 9P server is created on the first connection (it's ~1k lines of
-  // protocol code a LAN with no 9P client never needs), then shared by every
-  // connection — createNinePServer isolates per-connection state by cid.
-  /** @type {Promise<{ handle: (b: Uint8Array, cid: number) => Promise<Uint8Array> }> | null} */
-  let serverPromise = null;
-  const lazyServer = {
-    /** @param {Uint8Array} bytes @param {number} cid */
-    async handle(bytes, cid) {
-      serverPromise ||= import("../vendor/linux-wasm/runtime/ninep/server.js").then(
-        ({ createNinePServer }) => createNinePServer({ vfs, msize: 512 * 1024 }),
-      );
-      return (await serverPromise).handle(bytes, cid);
-    },
-  };
-  serveNinePTcp(lazyServer);
+  // TCP transport over the shared server; cids come from the shared allocator
+  // so they can never collide with a virtio-9p mount's cid.
+  serveNinePTcp(lazyServer, { allocCid });
 }

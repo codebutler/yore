@@ -22,15 +22,14 @@ import {
   type WindowChrome,
 } from "../sdk/gui/toolkit.ts";
 import { styleSheet } from "../sdk/gui/style-rule.ts";
-// Register the one OS chrome custom element a toolkit widget still wraps
-// (DataTable → cb-table): the toolkit constructs the tag but can't import
-// js/. Everything else renders plain elements with absorbed styling —
-// Sidebar/Tabs/Tree/EmptyState's custom elements are DELETED (Phase 2a),
-// ShareStatus's is DELETED (Phase 2c), and Toolbar/ToolButton/MenuButton/
-// Select stay registered elsewhere (app-mount.js/main.js) for the legacy/
-// driver consumers that still construct them directly (Phase 2b) — so this
-// bridge imports none of them.
-import "./components/cb-table.js";
+// No OS-chrome custom-element registrations remain here: every toolkit widget
+// now renders plain elements with absorbed styling. Sidebar/Tabs/Tree/
+// EmptyState's custom elements are DELETED (Phase 2a), ShareStatus's is DELETED
+// (Phase 2c), DataTable renders its table grid via the extracted engine
+// (sdk/gui/table-grid.ts) instead of wrapping <cb-table> (Phase 2d — the
+// element is retired), and Toolbar/ToolButton/MenuButton/Select stay registered
+// elsewhere (app-mount.js/main.js) for the legacy/driver consumers that still
+// construct them directly (Phase 2b) — so this bridge imports none of them.
 
 // Route the toolkit's `Widget.tooltip(text)` through pc's tooltip manager once,
 // and its `Glyph` widget through the icon painter.

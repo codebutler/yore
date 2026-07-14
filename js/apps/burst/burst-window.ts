@@ -333,11 +333,11 @@ function adoptSheet(rootNode: ShadowRoot | Document): void {
 }
 
 const RAIL_HTML = `
-  <div class="burst-section burst-section-props">
+  <div class="burst-section burst-section-props cb-scroll-thin">
     <div class="burst-section-head">Properties</div>
     <div class="burst-props"></div>
   </div>
-  <div class="burst-section burst-section-grow">
+  <div class="burst-section burst-section-grow cb-scroll-thin">
     <div class="burst-section-head">Layers
       <span class="burst-layer-tools">
         <button class="burst-icon-btn burst-layer-add" title="New layer"><span class="px-icon px-plus"></span></button>

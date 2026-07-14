@@ -173,7 +173,7 @@ view.ts are the counter-examples being unwound.)
 - **The authoritative widget list is the `export`s of `sdk/gui/toolkit.ts` —
   grep it before hand-rolling ANYTHING; this prose list lags the code.** Every
   widget below shipped from a real caller, so the thing you're about to build
-  by hand almost certainly exists: a `<cb-table>` wrapper (`DataTable`), a tree
+  by hand almost certainly exists: a data grid (`DataTable`), a tree
   (`Tree`), a resizable split (`SplitView`), a tabbed pane (`TabbedPane`), a
   search field (`SearchField`), a select-list (`SelectList`), a sidebar rail
   (`Sidebar`), a sandboxed iframe (`ContentFrame`) or in-process HTML host
@@ -226,12 +226,16 @@ view.ts are the counter-examples being unwound.)
   a Grid `"Wpx 1fr"` layout via `flexRow()` + `.grow()` on a lone control —
   Grid's implicit column-stretch has no flexbox default, so a caller
   porting FROM a Grid-based row must add `.grow()` explicitly, proven by
-  settings-network's byte-diff), `DataTable` (the `<cb-table>` engine wrapped —
+  settings-network's byte-diff), `DataTable` (renders the table grid via the
+  extracted engine — `sdk/gui/table-grid.ts`'s `createTableGrid`, the
+  @tanstack/table-core state engine lifted off the retired `<cb-table>`
+  custom element —
   `columns`/`data`/`bindData`/`persist`/`rowClass`/`onRowClick`/`onRowDblClick`;
   sort/resize/column-reorder/localStorage-persist all carry over. `cb-table.css`
   is a base sheet (adopted into every app root — `js/app-styles.js`), so a
   zero-CSS app gets it for free — filer/archiver/internals' six tables ride it,
-  do NOT hand-roll a `<cb-table>` or a Box list),
+  do NOT hand-roll a data grid or a Box list; js/folder-view.js's list mode is
+  the one raw `createTableGrid` consumer outside the toolkit),
   `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the
   scrolling single-select list — cards), `WebView` (an in-process own-content
   HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
@@ -267,7 +271,17 @@ view.ts are the counter-examples being unwound.)
   popover with js/menu.js-style keyboard nav; `Select`'s dropdown rides it —
   do NOT hand-roll a body-mounted floater or reach for js/menu.js from a
   toolkit widget). The remaining missing-widget roadmap (NavGroup) is issue
-  #438 — build it for mail/calendar's folder rail.
+  #438 — build it for mail/calendar's folder rail. **Window frame
+  (`sdk/gui/window-surface.ts`, shell-migration epic Phase 3a):** `WindowSurface`
+  — a plain-element reproduction of the `cb-window` custom element (frame,
+  titlebar, close/minimize/maximize/collapse buttons, resize handle, drag/
+  resize/collapse/activate behaviors) as a toolkit widget, `Box`-based (not
+  `Surface` — a window mounts into `#content`, not `document.body`). This is a
+  **non-breaking foundation only**: nothing constructs it yet (no
+  `mountWindow` call site is touched); it exists so a later phase (3c) can
+  swap `mountWindow`'s DOM backend without changing any app-facing API. Do
+  not construct it from app code — it's plumbing for the window-manager
+  layer, not an app-facing widget like the ones above.
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
   that's how everything in the list above got there. Visual fidelity is

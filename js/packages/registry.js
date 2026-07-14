@@ -109,7 +109,12 @@ const PACKAGES = {
     isoName: "guest-tools.iso",
     url: "https://pc-previews.eric-c6b.workers.dev/packages/guest-tools/1.iso",
     bytes: 458752,
-    sha256: "b76477033dd64cbf95aad144a7f033924b3bfccf8760f2eb5a7c52376c22c937",
+    // Pinned to the CI (guest-tools-disc.yml, Ubuntu jammy / xorriso 1.5.4)
+    // build — that is the .iso published to R2 and the bytes the guest verifies.
+    // A local build on a newer xorriso (e.g. 24.04's 1.5.6) yields the same
+    // LENGTH but a different digest (version-dependent on-disc metadata), so
+    // re-pin from a CI run, not a dev machine (see the build test's note).
+    sha256: "0d19f44bd159c9edce363f3675104340f36d5a06315eb1b5b2d8649db8325ad8",
     version: 1,
     volumeName: "PC Guest Tools",
     icon: "px-cd",

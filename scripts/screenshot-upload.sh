@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
 # Upload screenshot(s) to the public `pc-screenshots` R2 bucket and print the
-# ready-to-paste markdown reference(s). See the screenshot rule in CLAUDE.md.
+# ready-to-paste reference(s). See the screenshot rule in CLAUDE.md.
 #
-#   scripts/screenshot-upload.sh shot.png                # single
-#   scripts/screenshot-upload.sh before.png after.png    # multiple
+#   scripts/screenshot-upload.sh shot.png                 # single → ![](url)
+#   scripts/screenshot-upload.sh -w 60 shot.png           # → <img src=… width="60">
+#   scripts/screenshot-upload.sh --table before.png after.png   # before/after <table>
 #
-# The printed `![](https://pub-<hash>.r2.dev/<key>)` renders inline in a GitHub
-# PR (GitHub proxies the public image), so paste it straight into the PR body.
-# NOTHING is committed to the repo.
+# By default it prints `![](https://pub-<hash>.r2.dev/<key>)` markdown; with
+# `-w/--width N` it prints an `<img … width="N">` tag (use when you need to
+# constrain size, e.g. a thin scrollbar); with `--table` it prints a complete
+# Before/After HTML `<table>` (one image per `<td>`) for a side-by-side diff.
+# EVERY form is raw markup that renders inline in a GitHub PR (GitHub proxies
+# the public image) — paste it straight into the PR body. Do NOT wrap it in
+# backticks or a ``` fence: that turns it into literal code and the image will
+# not render (this is the exact bug this flag set exists to prevent). NOTHING
+# is committed to the repo.
 #
 # Objects are content-addressed (sha256 of the bytes) so re-uploading the same
 # image is idempotent and never duplicates.
@@ -33,8 +40,22 @@ BUCKET="${R2_SCREENSHOTS_BUCKET:-pc-screenshots}"
 PUBLIC_BASE="${R2_SCREENSHOTS_PUBLIC_BASE:-https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev}"
 ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-ec6b5e4bde396067f6d7982330fc9252}"
 
+WIDTH=""    # -w/--width N → emit <img … width="N"> instead of ![]()
+TABLE=""    # --table → emit a Before/After side-by-side <table>
+LABELS=""   # --labels "A|B|…" → override the <table> column headers
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -w | --width) WIDTH="$2"; shift 2 ;;
+    --table) TABLE=1; shift ;;
+    --labels) LABELS="$2"; shift 2 ;;
+    --) shift; break ;;
+    -*) echo "error: unknown option: $1" >&2; exit 2 ;;
+    *) break ;;
+  esac
+done
+
 if [ "$#" -eq 0 ]; then
-  echo "usage: scripts/screenshot-upload.sh <image> [image …]" >&2
+  echo "usage: scripts/screenshot-upload.sh [-w N] [--table [--labels 'A|B']] <image> [image …]" >&2
   exit 2
 fi
 
@@ -72,6 +93,17 @@ content_type() {
   esac
 }
 
+# Emit one image reference in the requested form (markdown / <img>).
+img_ref() {
+  local url="$1"
+  if [ -n "$WIDTH" ]; then
+    echo "<img src=\"${url}\" width=\"${WIDTH}\">"
+  else
+    echo "![](${url})"
+  fi
+}
+
+urls=()
 for img in "$@"; do
   [ -f "$img" ] || { echo "error: no such file: $img" >&2; exit 1; }
   ext="${img##*.}"
@@ -81,5 +113,21 @@ for img in "$@"; do
     -X PUT "https://${ACCOUNT_ID}.r2.cloudflarestorage.com/${BUCKET}/${key}" \
     -H "Content-Type: $(content_type "$img")" \
     --data-binary @"$img" >&2
-  echo "![](${PUBLIC_BASE%/}/${key})"
+  urls+=("${PUBLIC_BASE%/}/${key}")
 done
+
+if [ -n "$TABLE" ]; then
+  # Side-by-side Before/After table. Column count = number of images; default
+  # headers Before/After (or Before/After/… for 3+), overridable with --labels.
+  IFS='|' read -r -a labels <<<"${LABELS:-Before|After|Third|Fourth|Fifth}"
+  echo "<table>"
+  printf '<tr>'
+  for i in "${!urls[@]}"; do printf '<th>%s</th>' "${labels[$i]:-}"; done
+  printf '</tr>\n'
+  printf '<tr>'
+  for url in "${urls[@]}"; do printf '<td>%s</td>' "$(img_ref "$url")"; done
+  printf '</tr>\n'
+  echo "</table>"
+else
+  for url in "${urls[@]}"; do img_ref "$url"; done
+fi

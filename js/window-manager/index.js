@@ -14,6 +14,7 @@
 import { CELL } from "../state.js";
 import { pushHandler } from "../keyboard.js";
 import { emit as busEmit } from "../bus.js";
+import { WINDOW_SEL } from "./window-el.js";
 
 // Bus topic for window register/unregister/class-change events.
 // Subscribers re-derive state from listWindows() / classList.
@@ -296,7 +297,7 @@ export function bringToFront(win) {
   // and marks them all .active so the active styling reads as one cluster.
   const group = win.getAttribute("group");
   const groupMembers = group
-    ? [...document.querySelectorAll(`cb-window[group="${group}"]`)]
+    ? [...document.querySelectorAll(`${WINDOW_SEL}[group="${group}"]`)]
     : [win];
 
   // Idempotent class ops: the underlying `set attribute value` step runs
@@ -304,7 +305,7 @@ export function bringToFront(win) {
   // that's already in the right state still fires our MutationObserver
   // and emits cb.windows.changed. Skip the ones that wouldn't change
   // anything so repeat-clicks on the same window are silent.
-  document.querySelectorAll("cb-window.active").forEach((w) => {
+  document.querySelectorAll(`${WINDOW_SEL}.active`).forEach((w) => {
     if (!groupMembers.includes(w)) w.classList.remove("active");
   });
 
@@ -350,7 +351,7 @@ export function focusPrevious() {
     }
   }
   const visible = /** @type {HTMLElement[]} */ ([
-    ...document.querySelectorAll("cb-window:not(.minimized):not([sticky]):not(.cb-ws-hidden)"),
+    ...document.querySelectorAll(`${WINDOW_SEL}:not(.minimized):not([sticky]):not(.cb-ws-hidden)`),
   ]);
   if (visible.length) {
     visible.sort((a, b) => (parseInt(b.style.zIndex) || 0) - (parseInt(a.style.zIndex) || 0));
@@ -422,7 +423,7 @@ function syncActiveAppHandler(win) {
   // lead's handler.
   const group = win && win.getAttribute && win.getAttribute("group");
   const lead = group
-    ? document.querySelector(`cb-window[group="${group}"][group-lead]`) || win
+    ? document.querySelector(`${WINDOW_SEL}[group="${group}"][group-lead]`) || win
     : win;
   if (activeAppHandler && activeAppHandler.win === lead) return;
   if (activeAppHandler) {
@@ -498,7 +499,7 @@ export function clampToViewport(win, left, top) {
 function clampAllWindows() {
   const wa = workingArea();
   for (const win of /** @type {NodeListOf<HTMLElement>} */ (
-    document.querySelectorAll("cb-window:not(.minimized)")
+    document.querySelectorAll(`${WINDOW_SEL}:not(.minimized)`)
   )) {
     if (win.classList.contains("maximized") || win.classList.contains("snapped")) continue;
     const L = parseFloat(win.style.left);
@@ -518,7 +519,7 @@ function clampAllWindows() {
 function reapplyMaximized() {
   const wa = workingArea();
   for (const win of /** @type {NodeListOf<HTMLElement>} */ (
-    document.querySelectorAll("cb-window.maximized:not(.minimized)")
+    document.querySelectorAll(`${WINDOW_SEL}.maximized:not(.minimized)`)
   )) {
     win.style.left = wa.left + "px";
     win.style.top = wa.top + "px";
@@ -527,7 +528,7 @@ function reapplyMaximized() {
     if (typeof win.applyHeight === "function") win.applyHeight(wa.height);
   }
   for (const win of /** @type {NodeListOf<HTMLElement>} */ (
-    document.querySelectorAll("cb-window.snapped:not(.minimized)")
+    document.querySelectorAll(`${WINDOW_SEL}.snapped:not(.minimized)`)
   )) {
     const r = snapRectFor(win.dataset.snapRegion || "", wa);
     if (!r) continue;
@@ -562,7 +563,9 @@ export const snap = (v) => Math.round(v / CELL) * CELL;
  * @param {string|null} [group]
  */
 export function setWindowGeom(title, opts, group = null) {
-  const sel = group ? `cb-window[name="${title}"][group="${group}"]` : `cb-window[name="${title}"]`;
+  const sel = group
+    ? `${WINDOW_SEL}[name="${title}"][group="${group}"]`
+    : `${WINDOW_SEL}[name="${title}"]`;
   const el = /** @type {HTMLElement | null} */ (document.querySelector(sel));
   if (!el) return;
   // Maximized windows own their rect through reapplyMaximized; the
@@ -587,8 +590,8 @@ export function setWindowGeom(title, opts, group = null) {
 export function getWindowsInGroup(groupId, { includeDetached = false } = {}) {
   if (!groupId) return [];
   const sel = includeDetached
-    ? `cb-window[group="${groupId}"]`
-    : `cb-window[group="${groupId}"]:not([data-detached])`;
+    ? `${WINDOW_SEL}[group="${groupId}"]`
+    : `${WINDOW_SEL}[group="${groupId}"]:not([data-detached])`;
   return [...document.querySelectorAll(sel)];
 }
 
@@ -601,7 +604,9 @@ export function getWindowsInGroup(groupId, { includeDetached = false } = {}) {
  * @param {string|null} [group]
  */
 export function seedWindowSize(title, opts, group = null) {
-  const sel = group ? `cb-window[name="${title}"][group="${group}"]` : `cb-window[name="${title}"]`;
+  const sel = group
+    ? `${WINDOW_SEL}[name="${title}"][group="${group}"]`
+    : `${WINDOW_SEL}[name="${title}"]`;
   const el = /** @type {HTMLElement | null} */ (document.querySelector(sel));
   if (!el) return;
   if (opts.width != null && !el.style.width) el.style.width = snap(opts.width) + "px";
@@ -639,16 +644,15 @@ export function init() {
   // popovers) — those are passive desktop widgets that shouldn't grab
   // focus from a fresh boot just because they're the only thing on
   // screen.
-  const firstWin = document.querySelector("cb-window:not(.minimized):not([sticky])");
+  const firstWin = document.querySelector(`${WINDOW_SEL}:not(.minimized):not([sticky])`);
   if (firstWin) firstWin.classList.add("active");
 }
 
 // ── Desktop-click deactivation ─────────────────────────────────────────
 // Clicking the desktop (anywhere outside a window or chrome) removes
 // .active from all windows. Carve-out grows as new chrome surfaces appear.
-const CHROME_GUARD =
-  "cb-window, cb-taskbar, cb-start-menu, cb-start-button, cb-task-button, cb-tray, cb-tray-icon, cb-desktop-icon, .cb-context-menu, .cb-popup, dialog.cb-dialog-sheet, .cb-dialog-sheet-dim";
+const CHROME_GUARD = `${WINDOW_SEL}, cb-taskbar, cb-start-menu, cb-start-button, cb-task-button, cb-tray, cb-tray-icon, cb-desktop-icon, .cb-context-menu, .cb-popup, dialog.cb-dialog-sheet, .cb-dialog-sheet-dim`;
 document.addEventListener("pointerdown", (e) => {
   if (/** @type {HTMLElement} */ (e.target).closest(CHROME_GUARD)) return;
-  document.querySelectorAll("cb-window.active").forEach((w) => w.classList.remove("active"));
+  document.querySelectorAll(`${WINDOW_SEL}.active`).forEach((w) => w.classList.remove("active"));
 });

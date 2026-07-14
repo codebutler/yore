@@ -187,6 +187,9 @@ export async function pickPath({
   }
 
   const sidebar = document.createElement("div");
+  // The container clips (overflow:hidden); the Tree inside owns the scroll and
+  // already carries the thin scrollbar (baked into the Tree widget), so the
+  // container itself never shows one.
   sidebar.className = "cb-file-picker-sidebar";
   body.appendChild(sidebar);
 

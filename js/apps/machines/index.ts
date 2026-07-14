@@ -24,6 +24,7 @@ import { buildMachinesView, type MachinesViewHandle, type Profile } from "./view
 import { buildGalleryView, type GalleryEntry } from "./gallery-view.ts";
 import { buildVmView } from "./vm-view.ts";
 import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
+import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
 
 // How long a clean guest-shutdown gets to halt the guest before the hard stop
 // (snapshot + destroy) proceeds. v86 has no ACPI power-off event to observe,
@@ -225,18 +226,43 @@ export function createMachines() {
     };
 
     vmView.statusText.set(`${vm.name} — booting…`);
+    // Boot asset-download progress (the BootProgress seam, #428-A). A backend
+    // that streams its OS image (v86 from i.copy.sh) reports download progress
+    // — including AFTER boot() resolves at construction — so the status bar
+    // shows a live percentage instead of a blank canvas, then flips to
+    // "running" on the done event. `downloading` guards the post-boot "running"
+    // set so it never clobbers an in-flight download; backends that stream
+    // nothing (mock, Mini vMac, a v86 save-state restore) never fire it and
+    // fall through to "running" as before.
+    let downloading = false;
+    const onProgress = (p: BootProgress): void => {
+      if (p.done) {
+        downloading = false;
+        vmView.statusText.set(`${vm.name} — running`);
+        return;
+      }
+      downloading = true;
+      vmView.statusText.set(`${vm.name} — ${formatBootProgress(p)}`);
+    };
     try {
       // vmView.screenHost is Widget.hostEl's opaque `unknown` — cast at this
       // DOM boundary (screen-host.ts), same as filer's pathBarHost/bodyHost
       // casts.
-      handle = await bootGuestScreen(vmView.screenHost, win, backend, profile, savedState);
+      handle = await bootGuestScreen(
+        vmView.screenHost,
+        win,
+        backend,
+        profile,
+        savedState,
+        onProgress,
+      );
     } catch (err) {
       console.error("[machines] boot failed", err);
       const msg = (err as { message?: string } | undefined)?.message ?? err;
       vmView.statusText.set(`${vm.name} — failed to start: ${msg}`);
       return;
     }
-    vmView.statusText.set(`${vm.name} — running`);
+    if (!downloading) vmView.statusText.set(`${vm.name} — running`);
     // Reveal "Insert Guest Tools CD" only when this backend supports removable
     // media (v86 does; Mini vMac has no optical drive).
     if (handle?.insertCd) vmView.canInsertCd.set(true);

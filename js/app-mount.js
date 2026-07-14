@@ -199,7 +199,6 @@
 // .setKeyHandler(...) or to query for inner elements.
 
 import "./components/cb-window.js";
-import "./components/cb-table.js";
 import "./components/cb-toolbar.js";
 import "./components/cb-select.js";
 import { CELL } from "./state.js";

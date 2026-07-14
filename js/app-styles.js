@@ -19,9 +19,13 @@
 //   - css/cb-window.css — adopted wholesale: its window-frame selectors
 //                        (cb-window, cb-titlebar, …) simply don't match
 //                        inside the shadow, while the app-body chrome it
-//                        also carries (scrollbars, .cb-body-inner, .cb-scroll,
+//                        also carries (.cb-body-inner, .cb-scroll,
 //                        .filter-btn) does. Adopting the whole file keeps a
 //                        single source of truth instead of a fragile extract.
+//   - css/scrollbar.css — the custom webkit scrollbar look (16px + the 10px
+//                        .cb-scroll-thin variant). Split out of cb-window.css
+//                        so the SAME sheet also links into content iframes
+//                        (Help articles etc.), which adopt none of this.
 //   - css/cb-table.css — the <cb-table> data grid is light-DOM (it renders a
 //                        real <table> into the app's shadow, not its own),
 //                        so like cb-window.css it needs adopting rather than
@@ -52,7 +56,11 @@ import { baseSheet, iconsSheet, layeredBaseSheet, layeredIconsSheet } from "./ba
 // cb-window.css/cb-table.css still live as real css/ files, fetched via
 // importCss — only base.css/icons.css moved into base-sheet.js (see its
 // header for why those two specifically were safe to absorb).
-const REMAINING_BASE_FILES = ["../css/cb-window.css", "../css/cb-table.css"];
+const REMAINING_BASE_FILES = [
+  "../css/cb-window.css",
+  "../css/scrollbar.css",
+  "../css/cb-table.css",
+];
 
 let basePromise = null;
 let layeredBasePromise = null;

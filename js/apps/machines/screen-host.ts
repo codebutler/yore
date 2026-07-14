@@ -15,11 +15,17 @@
 // ONCE at entry to their real DOM type.
 
 import { appWindows } from "../../app-registry.js";
+import type { BootProgress } from "./backends/backend-types.js";
 
 // The VM backend seam (js/apps/machines/backends/*.js — checkJs:false, so the
 // inferred surface is loose). Typed structurally to what this file calls.
 interface VmBackend {
-  boot(host: HTMLElement, profile: unknown, savedState: unknown): Promise<unknown>;
+  boot(
+    host: HTMLElement,
+    profile: unknown,
+    savedState: unknown,
+    onProgress?: (p: BootProgress) => void,
+  ): Promise<unknown>;
 }
 
 /** The one "Machines" manager cb-window among `appWindows("machines")` —
@@ -72,9 +78,10 @@ export async function bootGuestScreen(
   backend: unknown,
   profile: unknown,
   savedState: unknown,
+  onProgress?: (p: BootProgress) => void,
 ): Promise<unknown> {
   const host = hostEl as HTMLElement;
-  const handle = await (backend as VmBackend).boot(host, profile, savedState);
+  const handle = await (backend as VmBackend).boot(host, profile, savedState, onProgress);
   fitWindowToGuest(winEl as HTMLElement, host);
   return handle;
 }

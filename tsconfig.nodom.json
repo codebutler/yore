@@ -169,6 +169,7 @@
     "js/apps/machines/index.ts",
     "js/apps/machines/view.ts",
     "js/apps/machines/gallery-view.ts",
+    "js/apps/machines/settings-view.ts",
     "js/apps/machines/vm-view.ts",
     "js/apps/machines/store.ts",
     "js/apps/machines/boot-progress.ts",

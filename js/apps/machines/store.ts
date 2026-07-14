@@ -12,6 +12,11 @@ export interface VmRecord {
   profileId: string;
   createdAt: number;
   lastBootedAt: number | null;
+  /** Per-VM hardware config overrides (Settings dialog). Keys come from the
+   *  backend's `settingsFields` declaration — the values are stored opaquely
+   *  here and shallow-merged over the profile's backend-private `config` at
+   *  boot (`mergeVmConfig`). Absent when the VM runs the profile defaults. */
+  overrides?: Record<string, unknown>;
 }
 
 // ── Pure display helpers (ported from the classic manager.js) ────────
@@ -44,6 +49,34 @@ export function bootSource(config: {
 }
 
 // ── Pure helpers (no indexedDB/crypto at module load) ────────────────
+
+/** Effective boot config: the profile's backend-private config with the VM's
+ *  stored overrides shallow-merged on top. The manager never interprets the
+ *  keys — they were declared by the backend's `settingsFields` and round-trip
+ *  opaquely. Returns `config` itself when there's nothing to merge. */
+export function mergeVmConfig(
+  config: Record<string, unknown>,
+  overrides?: Record<string, unknown> | null,
+): Record<string, unknown> {
+  if (!overrides || Object.keys(overrides).length === 0) return config;
+  return { ...config, ...overrides };
+}
+
+/** Reduce the Settings dialog's picked values to the minimal overrides
+ *  object: entries equal to the profile default are dropped (so a VM reset
+ *  to stock stores nothing and silently tracks future catalog changes).
+ *  Returns null when every value matches its default. */
+export function normalizeOverrides(
+  values: Record<string, unknown>,
+  defaults: Record<string, unknown>,
+): Record<string, unknown> | null {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(values)) {
+    if (v !== undefined && v !== defaults[k]) out[k] = v;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 export function dedupeName(base: string, taken: string[]): string {
   if (!taken.includes(base)) return base;
   for (let n = 2; ; n++) {
@@ -118,6 +151,21 @@ export async function renameVm(id: string, name: string): Promise<void> {
   const rec = await reqP<VmRecord | undefined>(store.get(id));
   if (!rec) return;
   await reqP(store.put({ ...rec, name }));
+}
+/** Persist the Settings dialog's result: a rename plus the normalized
+ *  hardware overrides (null clears the field back to profile defaults). */
+export async function updateVmSettings(
+  id: string,
+  patch: { name?: string; overrides: Record<string, unknown> | null },
+): Promise<void> {
+  const store = await tx("vms", "readwrite");
+  const rec = await reqP<VmRecord | undefined>(store.get(id));
+  if (!rec) return;
+  const next: VmRecord = { ...rec };
+  if (patch.name !== undefined) next.name = patch.name;
+  if (patch.overrides) next.overrides = patch.overrides;
+  else delete next.overrides;
+  await reqP(store.put(next));
 }
 export async function markBooted(id: string, now: number): Promise<void> {
   const store = await tx("vms", "readwrite");

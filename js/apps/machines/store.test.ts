@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { dedupeName, makeVmRecord } from "./store.ts";
+import { dedupeName, makeVmRecord, mergeVmConfig, normalizeOverrides } from "./store.ts";
 
 test("dedupeName returns base when free", () => {
   expect(dedupeName("FreeDOS", [])).toBe("FreeDOS");
@@ -8,6 +8,39 @@ test("dedupeName returns base when free", () => {
 test("dedupeName appends the first free counter", () => {
   expect(dedupeName("FreeDOS", ["FreeDOS"])).toBe("FreeDOS 2");
   expect(dedupeName("FreeDOS", ["FreeDOS", "FreeDOS 2"])).toBe("FreeDOS 3");
+});
+
+test("mergeVmConfig overlays overrides without touching other keys", () => {
+  const config = { memory_size: 128, vga_memory_size: 8, hda: { url: "x" } };
+  expect(mergeVmConfig(config, { memory_size: 512 })).toEqual({
+    memory_size: 512,
+    vga_memory_size: 8,
+    hda: { url: "x" },
+  });
+});
+
+test("mergeVmConfig returns config as-is with no overrides", () => {
+  const config = { memory_size: 128 };
+  expect(mergeVmConfig(config)).toBe(config);
+  expect(mergeVmConfig(config, null)).toBe(config);
+  expect(mergeVmConfig(config, {})).toBe(config);
+});
+
+test("normalizeOverrides drops values equal to the profile default", () => {
+  const defaults = { memory_size: 128, vga_memory_size: 8 };
+  expect(normalizeOverrides({ memory_size: 512, vga_memory_size: 8 }, defaults)).toEqual({
+    memory_size: 512,
+  });
+});
+
+test("normalizeOverrides returns null when everything is stock", () => {
+  const defaults = { memory_size: 128, vga_memory_size: 8 };
+  expect(normalizeOverrides({ memory_size: 128, vga_memory_size: 8 }, defaults)).toBeNull();
+  expect(normalizeOverrides({}, defaults)).toBeNull();
+});
+
+test("normalizeOverrides skips undefined values", () => {
+  expect(normalizeOverrides({ memory_size: undefined }, { memory_size: 128 })).toBeNull();
 });
 
 test("makeVmRecord builds a full record", () => {

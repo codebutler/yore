@@ -8,7 +8,10 @@ own emulated x86 computer inside a window.
 The main window lists the machines you have. From the toolbar you can:
 
 - **New** — create a machine.
-- **Settings** — adjust a selected machine's configuration.
+- **Settings** — rename the selected machine and adjust its hardware
+  (base memory, video memory) while it's powered off. Changing hardware
+  discards the machine's saved state, since a snapshot only fits the
+  hardware it was taken on.
 - **Start** — boot the selected machine.
 - **Power Off** — stop a running machine.
 - **Remove** — delete a machine.

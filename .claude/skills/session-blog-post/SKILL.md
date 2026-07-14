@@ -71,7 +71,9 @@ doesn't have a story, don't manufacture one — tell the user and stop.
    binaries, tokens, or private data in the post or its assets. Link to where
    they live.
 
-6. **Update `blog/README.md`'s Posts list** with the new entry.
+6. **Do not touch `blog/README.md`.** There is no Posts list to update — it was
+   removed because it caused constant merge conflicts. Just leave the new post
+   file in `blog/`.
 
 7. **Show the user the draft** (send the file / summarize) before treating it as
    done — a blog post is outward-facing; let them steer tone before it ships.

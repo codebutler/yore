@@ -30,7 +30,7 @@ export function systemForFilename(name) {
 export const manifest = {
   label: "Retro",
   kind: "app",
-  category: "game",
+  category: "legacy",
   icon: "px-gamepad",
   description:
     "Multi-system retro console emulator — NES, SNES, Game Boy/Color, Game Boy Advance, Genesis/Mega Drive, Master System, and Game Gear ROMs.",

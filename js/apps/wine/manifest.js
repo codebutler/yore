@@ -9,7 +9,7 @@
 export const manifest = {
   label: "Wine",
   kind: "app",
-  category: "tool",
+  category: "legacy",
   icon: "px-wine",
   description:
     "Runs Windows 98 programs (.exe) — browse & download classic demos or open your own; an x86 PE interpreter in WebAssembly (wine-assembly).",

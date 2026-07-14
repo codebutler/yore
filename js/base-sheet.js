@@ -1313,6 +1313,7 @@ const ICONS_CSS = `
 .px-computer      { --icon: url(../img/icons/pixelarticons/computer.svg); }
 .px-pc-case       { --icon: url(../img/icons/pixelarticons/pc-case.svg); }
 .px-cpu           { --icon: url(../img/icons/pixelarticons/cpu.svg); }
+.px-save          { --icon: url(../img/icons/pixelarticons/save.svg); }
 /* MS-DOS wordmark redrawn as a B&W pixel sprite — DOSBox app icon. */
 .px-dosbox        { --icon: url(../img/icons/pc/dosbox.svg); }
 /* Isometric voxel cube wireframe — ClassiCube app icon. */

@@ -1132,6 +1132,7 @@ const CATEGORY_PATHS = {
   system: "/Apps/System/",
   game: "/Apps/Games/",
   "game-beta": "/Apps/Games/Beta/",
+  legacy: "/Apps/Legacy/",
   internet: "/Apps/Internet/",
   media: "/Apps/Media/",
   studio: "/Apps/Studio/",

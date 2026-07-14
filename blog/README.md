@@ -65,6 +65,11 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [QEMU in the browser: 64-bit Linux guests for Machines](./2026-07-14-qemu-wasm-64-bit-guests.md) —
+  building ktock/qemu-wasm in the "impossible" cloud sandbox, writing the
+  `-display wasm` canvas backend the fork never had, the two Blob-URL bugs its
+  serial-only demos never hit, and the outgoing migration that wedges on a
+  wasm pthread (fixed by running `savevm` synchronously on the main loop).
 - [The titlebar that would not die (and the one that floated away)](./2026-07-14-the-titlebar-that-would-not-die.md) —
   hunting the WindowSurface cutover's visual fallout from a five-word bug
   report: a sheet whose `display: none` lost to a widget's inline

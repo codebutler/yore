@@ -6,6 +6,7 @@ import { mockBackend } from "./mock.js";
 const LOADERS = {
   v86: () => import("./v86.js").then((m) => m.v86Backend),
   minivmac: () => import("./minivmac.js").then((m) => m.minivmacBackend),
+  qemu: () => import("./qemu.js").then((m) => m.qemuBackend),
   mock: () => Promise.resolve(mockBackend),
 };
 
@@ -22,7 +23,7 @@ export async function getBackend(id) {
 }
 
 /** Backend ids offered in the production gallery (mock excluded). */
-export const GALLERY_BACKEND_IDS = ["v86", "minivmac"];
+export const GALLERY_BACKEND_IDS = ["v86", "minivmac", "qemu"];
 
 /**
  * Friendly backend names for UI that can't instantiate the backend (the details
@@ -33,4 +34,5 @@ export const GALLERY_BACKEND_IDS = ["v86", "minivmac"];
 export const BACKEND_LABELS = {
   v86: "v86 (x86 PC)",
   minivmac: "Mini vMac (68k Mac)",
+  qemu: "QEMU (x86-64 PC)",
 };

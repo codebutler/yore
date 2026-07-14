@@ -65,6 +65,13 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [The titlebar that would not die (and the one that floated away)](./2026-07-14-the-titlebar-that-would-not-die.md) —
+  hunting the WindowSurface cutover's visual fallout from a five-word bug
+  report: a sheet whose `display: none` lost to a widget's inline
+  `display: flex`, buttons shoved up by a `translateY(-50%)` leaking from the
+  wayland-only frame CSS, a family of silently-dead `CB-WINDOW` tag checks —
+  and a mid-hunt rebuild when the shell close-out deleted `cb-window` (and
+  half the fixes) out from under the branch.
 - [Closing the drag gap the previous post left open](./2026-07-14-cluster-drag-parity.md) —
   the shell-migration epic's close-out post found and deliberately deferred a
   known regression: dragging the Amp cluster's lead window no longer carries

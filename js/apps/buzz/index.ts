@@ -1,0 +1,920 @@
+// index.ts — Buzz's DOM-free orchestrator (toolkit). Owns the app lifecycle:
+// the sign-on flow, the singleton buddy-list window, the per-peer IM windows
+// and per-channel chat-room windows (instance-keyed), the secondary dialogs,
+// the net recv handlers that route incoming actions into store.ts, the manifest
+// bus-event mirroring, the tray icon, and browser online/offline + disconnection
+// detection. Every cb-window handle is opaque `any`; all UI lives in the view
+// files. No module-level mutable state — create() builds a fresh instance per
+// launch (the factory-closure rule).
+
+import { mountToolkitInstanceWindow, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
+import { showWindowGroup, hideWindowGroup, requestAttention } from "../../window-actions.js";
+import { toggleAppVisibility, quitApp } from "../../app-registry.js";
+import { on as busOn, emit as busEmit } from "../../bus.js";
+import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
+import { add as addTray, remove as removeTray, update as updateTray } from "../../taskbar/tray.js";
+import { openContextMenu } from "../../context-menu.js";
+import { activityProp } from "../../activity.js";
+import { loadOrCreate as loadIdentity, current as currentIdentity } from "../../identity.js";
+import { ensureOnline, networkState, SELF } from "../../network/index.js";
+import { autogenScreenName } from "../../screen-names.js";
+import { screensaverActive } from "../../screensaver-orchestrator.js";
+import {
+  getLobby,
+  getLobbyActions,
+  joinLobby,
+  rejoinLobby as netRejoinLobby,
+  signOff as netSignOff,
+  sign,
+  newMsgId,
+} from "../../buzz/net.js";
+import {
+  start as startPresence,
+  stop as stopPresence,
+  announceGoodbye,
+  broadcastPresence,
+  beginAutoAway,
+  endAutoAway,
+  findPeerByPubkey,
+  getRecord,
+  getRoster,
+  getStatus as getMyStatus,
+  setStatus as setMyStatus,
+  TOPIC_PRESENCE_CHANGED,
+} from "../../buzz/presence.js";
+import { verify, encryptForPeer, decryptFromPeer } from "../../buzz/protocol.js";
+import { doorOpen, doorSlam } from "../../buzz/sounds.js";
+import { log, warn, dbg, shortPub } from "../../buzz/debug.js";
+import { issueWarn, handleIncomingWarn } from "./warnings.js";
+import { isInRoom } from "./rooms.js";
+import * as buzzScripts from "./scripts/index.js";
+import { openScriptsMenu } from "./scripts/menu.js";
+import { STATUS_LABEL } from "./buzz-model.ts";
+import { createBuzzStore } from "./store.ts";
+import { buildBuddyListView, type BuddyListHandle } from "./buddy-list-view.ts";
+import { buildImView } from "./im-window-view.ts";
+import { buildRoomView } from "./chat-room-view.ts";
+import { buildSignonView, type SignonHandle } from "./signon-view.ts";
+import {
+  buildAwayView,
+  buildGetinfoView,
+  buildInviteView,
+  buildJoinChatView,
+  buildPrefsView,
+} from "./dialogs.ts";
+
+const g: any = globalThis;
+
+const SIGNON_PHASE_FLOOR_MS = { contacting: 800, authing: 900, buddyList: 700, done: 400 };
+const ERROR_MESSAGES: Record<string, string> = {
+  "network-unavailable": "Network is offline — could not sign on.",
+  "storage-unavailable": "Could not sign on — local storage unavailable (private browsing?).",
+  "relays-unreachable": "Could not reach the Buzz lobby.",
+  cancelled: "Sign-on cancelled.",
+};
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export function create() {
+  const store = createBuzzStore();
+  let signedOn = false;
+
+  // Window handles (hand-cached singletons + instance maps).
+  let signonWin: any = null;
+  let signonHandle: SignonHandle | null = null;
+  let signonPromise: Promise<void> | null = null;
+  let buddyWin: any = null;
+  let buddyHandle: BuddyListHandle | null = null;
+  let buddyPromise: Promise<void> | null = null;
+  const imWins = new Map<string, any>();
+  const roomWins = new Map<string, any>();
+
+  // Dialog singletons.
+  let prefsWin: any = null;
+  let prefsHandle: any = null;
+  let awayWin: any = null;
+  let awayHandle: any = null;
+  let joinWin: any = null;
+  let joinHandle: any = null;
+
+  const cleanups: Array<() => void> = [];
+
+  // ── tray ─────────────────────────────────────────────────────────────────
+  function trayLabel(): string {
+    if (!signedOn) return "Buzz — Offline";
+    return "Buzz — " + (STATUS_LABEL[getMyStatus()] || "Available");
+  }
+  function refreshTrayLabel(): void {
+    updateTray("buzz", { label: trayLabel() });
+  }
+  function ensureTrayIcon(): void {
+    addTray({
+      id: "buzz",
+      label: trayLabel(),
+      icon: "px-users",
+      onClick: () => toggleAppVisibility("buzz"),
+      onContextMenu: (e: any) =>
+        openContextMenu(e.clientX, e.clientY, [{ label: "Quit", action: () => quitApp("buzz") }]),
+    });
+  }
+
+  // ── sign-on window ───────────────────────────────────────────────────────
+  async function ensureSignon(): Promise<void> {
+    if (signonHandle) return;
+    if (signonPromise) return signonPromise;
+    signonPromise = (async () => {
+      const id = await loadIdentity();
+      const initialName = id.screenName || autogenScreenName();
+      const { win, value } = await mountToolkitWindow(
+        {
+          app: "buzz",
+          title: "Sign On",
+          label: "Sign On",
+          minimized: true,
+          noMaximize: true,
+          noResize: true,
+          center: true,
+          onClose: () => quitApp("buzz"),
+        },
+        (chrome) => buildSignonView(chrome, { onSignOn: doSignOn, initialName }),
+      );
+      signonWin = win;
+      signonHandle = value as SignonHandle;
+    })();
+    return signonPromise;
+  }
+
+  async function showSignon(): Promise<void> {
+    await ensureSignon();
+    signonHandle?.reset();
+    showWindowGroup(signonWin);
+    signonHandle?.focus();
+  }
+
+  async function doSignOn(name: string): Promise<void> {
+    const h = signonHandle;
+    if (!h) return;
+    if (!name) {
+      h.setError("Please enter a screen name.");
+      return;
+    }
+    const { setScreenName } = await import("../../identity.js");
+    await setScreenName(name);
+    h.setError("");
+    h.setBusy(true);
+    h.setStatus("Signing on…");
+    try {
+      await ensureOnline();
+      h.setStatus("Contacting BuzzNet…");
+      await sleep(SIGNON_PHASE_FLOOR_MS.contacting);
+      h.setStatus("Authenticating " + name + "…");
+      await Promise.all([
+        joinLobby({ onActionsReady } as any),
+        sleep(SIGNON_PHASE_FLOOR_MS.authing),
+      ]);
+      signedOnSetupDone = true;
+      h.setStatus("Loading contacts…");
+      await sleep(SIGNON_PHASE_FLOOR_MS.buddyList);
+      h.setStatus("Signed on.");
+      await sleep(SIGNON_PHASE_FLOOR_MS.done);
+      h.setBusy(false);
+      await handleSignedOn();
+    } catch (e: any) {
+      h.setBusy(false);
+      h.setStatus("");
+      h.setError(ERROR_MESSAGES[e?.code] || "Could not sign on.");
+    }
+  }
+
+  // ── buddy list window ────────────────────────────────────────────────────
+  async function ensureBuddyList(): Promise<void> {
+    if (buddyHandle) return;
+    if (buddyPromise) return buddyPromise;
+    buddyPromise = (async () => {
+      const { win, value } = await mountToolkitWindow(
+        {
+          app: "buzz",
+          title: "Buzz",
+          label: "Buzz",
+          minimized: true,
+          noMaximize: true,
+          minWidth: "content",
+          minHeight: "content",
+          width: 240,
+          height: 420,
+          onClose: () => hide(),
+        },
+        (chrome) => buildBuddyListView(chrome, { store, cb: buddyCallbacks }),
+      );
+      buddyWin = win;
+      buddyHandle = value as BuddyListHandle;
+    })();
+    return buddyPromise;
+  }
+
+  async function showBuddyList(): Promise<void> {
+    await ensureBuddyList();
+    await store.refreshBuddies();
+    store.refreshRoster();
+    showWindowGroup(buddyWin);
+  }
+
+  const buddyCallbacks = {
+    onSignOff: () => void handleSignOff({}),
+    onOpenIm: (pubkey: string) => void openImWindow(pubkey),
+    onOpenRoom: (slug: string) => void openRoomWindow(slug),
+    onOpenJoinChat: () => void openJoinDialog(),
+    onOpenPrefs: () => void openPrefsDialog(),
+    onOpenGetInfo: (pubkey: string) => void openGetinfo(pubkey),
+    onWarn: (pubkey: string) => void warnAction(pubkey),
+    onAddBuddy: (pubkey: string, name: string) => void store.addBuddy(pubkey, name),
+    onRemoveBuddy: (pubkey: string) => void store.removeBuddy(pubkey),
+    onBlock: (pubkey: string, name: string) => void store.blockBuddy(pubkey, name),
+    onAddToAddressBook: (pubkey: string, name: string) => void addToAddressBook(pubkey, name),
+    onScriptsMenu: (bounds: { left: number; bottom: number }) => void openScriptsMenu(bounds),
+    onSetStatus: (v: string) => void setMyStatus(v),
+    onAwayPicked: () => void openAwayDialog(),
+  };
+
+  async function addToAddressBook(pubkey: string, name: string): Promise<void> {
+    const ab: any = await import("../../address-book.js");
+    await ab.load();
+    const existing = ab.findByBuddiesPubkey(pubkey);
+    const card =
+      existing ||
+      (await ab.upsert({ title: name || "(unnamed)", buddiesPubkey: pubkey, body: "" }));
+    const { loadAppModule } = await import("../../app-registry.js");
+    const cardsMod: any = await loadAppModule("cards");
+    await cardsMod.show({ focusCardId: card.id });
+  }
+
+  async function warnAction(pubkey: string): Promise<void> {
+    const rec = getRecord(findPeerByPubkey(pubkey));
+    const name = rec?.screenName || "this user";
+    if (
+      !(await confirmDialog(`Warn ${name}? This will publicly raise their warning level by 10%.`, {
+        title: "Warn",
+        okLabel: "Warn",
+      }))
+    )
+      return;
+    const ok = await issueWarn(pubkey);
+    if (!ok) await alertDialog("You've already warned this user recently.");
+    else store.refreshRoster();
+  }
+
+  async function blockAction(pubkey: string): Promise<void> {
+    const rec = getRecord(findPeerByPubkey(pubkey));
+    if (
+      !(await confirmDialog(
+        `Block ${rec?.screenName || "this user"}? Their messages will be hidden from your view.`,
+        { title: "Block", okLabel: "Block" },
+      ))
+    )
+      return;
+    await store.blockBuddy(pubkey, rec?.screenName || "");
+  }
+
+  // ── IM windows ───────────────────────────────────────────────────────────
+  const imCallbacks = {
+    onWarn: (pubkey: string) => void warnAction(pubkey),
+    onBlock: (pubkey: string) => void blockAction(pubkey),
+    onGetInfo: (pubkey: string) => void openGetinfo(pubkey),
+  };
+
+  async function openImWindow(
+    pubkey: string,
+    { focus = true, front = true }: { focus?: boolean; front?: boolean } = {},
+  ): Promise<any> {
+    const existing = imWins.get(pubkey);
+    if (existing) {
+      showWindowGroup(existing, { bringToFront: front });
+      return existing;
+    }
+    const rec = getRecord(findPeerByPubkey(pubkey));
+    const screenName = rec?.screenName || "(unknown)";
+    await store.loadImHistory(pubkey);
+    const { win, value } = await mountToolkitInstanceWindow(
+      {
+        app: "buzz",
+        instanceKey: "im:" + pubkey,
+        title: screenName,
+        label: screenName,
+        minimized: true,
+        noMaximize: true,
+        width: 440,
+        height: 380,
+      },
+      (chrome) => buildImView(chrome, { store, pubkey, cb: imCallbacks }),
+    );
+    imWins.set(pubkey, win);
+    onWindowClose(win, () => {
+      imWins.delete(pubkey);
+      store.dropImConvo(pubkey);
+    });
+    showWindowGroup(win, { bringToFront: front });
+    if (focus && front) value.focusInput();
+    return win;
+  }
+
+  // ── chat-room windows ────────────────────────────────────────────────────
+  const roomCallbacks = {
+    onOpenIm: (pubkey: string) => void openImWindow(pubkey),
+    onOpenGetInfo: (pubkey: string) => void openGetinfo(pubkey),
+    onSendInvite: (pubkey: string) => void sendInvite(pubkey),
+  };
+
+  async function openRoomWindow(slug: string, password: string | null = null): Promise<any> {
+    const existing = roomWins.get(slug);
+    if (existing) {
+      showWindowGroup(existing);
+      return existing;
+    }
+    const { win, value } = await mountToolkitInstanceWindow(
+      {
+        app: "buzz",
+        instanceKey: "room:" + slug,
+        title: slug.startsWith("#") ? slug : "#" + slug,
+        label: slug,
+        minimized: true,
+        noMaximize: true,
+        width: 600,
+        height: 420,
+      },
+      (chrome) => buildRoomView(chrome, { store, slug, cb: roomCallbacks }),
+    );
+    roomWins.set(slug, win);
+    onWindowClose(win, () => {
+      roomWins.delete(slug);
+      void store.closeRoom(slug);
+    });
+    await store.openRoom(slug, password);
+    showWindowGroup(win);
+    value.focusInput();
+    return win;
+  }
+
+  async function sendInvite(recipientPubkey: string): Promise<void> {
+    const slug = await promptDialog("Invite to which room? (e.g. cool-lounge)", {
+      title: "Send invite",
+      okLabel: "Next",
+    });
+    if (!slug) return;
+    let password: string | null = null;
+    if (!isInRoom(slug)) {
+      password =
+        (await promptDialog("Room password (if any):", {
+          title: "Send invite",
+          okLabel: "Send",
+        })) || null;
+    }
+    const peerId = findPeerByPubkey(recipientPubkey);
+    if (!peerId) {
+      await alertDialog("Can't reach that user.");
+      return;
+    }
+    const rec = getRecord(peerId);
+    if (!rec?.ecdhPubkey) {
+      await alertDialog("That user is missing encryption key.");
+      return;
+    }
+    const id = currentIdentity();
+    const inner = { roomSlug: slug, fromName: id.screenName, password, ts: Date.now() };
+    const envelope = await encryptForPeer(inner, id.ecdhPrivateKey, rec.ecdhPubkey);
+    const sig = await sign(envelope, id.signingPrivateKey);
+    const actions = getLobbyActions();
+    try {
+      await actions.sendInvite({ ...envelope, sig }, peerId);
+    } catch {}
+  }
+
+  // ── dialogs ──────────────────────────────────────────────────────────────
+  async function openPrefsDialog(): Promise<void> {
+    if (!prefsHandle) {
+      const { win, value } = await mountToolkitWindow(
+        {
+          app: "buzz",
+          title: "Buzz Preferences",
+          label: "Buzz Preferences",
+          minimized: true,
+          utility: true,
+          noMinimize: true,
+          noMaximize: true,
+          noTaskButton: true,
+          noResize: true,
+          onClose: () => hideWindowGroup(prefsWin),
+        },
+        (chrome) => buildPrefsView(chrome, { onClose: () => hideWindowGroup(prefsWin) }),
+      );
+      prefsWin = win;
+      prefsHandle = value;
+    }
+    prefsHandle.refresh();
+    showWindowGroup(prefsWin);
+  }
+
+  async function openAwayDialog(): Promise<void> {
+    if (!awayHandle) {
+      const { win, value } = await mountToolkitWindow(
+        {
+          app: "buzz",
+          title: "Edit Away Message",
+          label: "Edit Away Message",
+          minimized: true,
+          noMaximize: true,
+          noResize: true,
+          onClose: () => hideWindowGroup(awayWin),
+        },
+        (chrome) => buildAwayView(chrome, { onClose: () => hideWindowGroup(awayWin) }),
+      );
+      awayWin = win;
+      awayHandle = value;
+    }
+    awayHandle.refresh();
+    showWindowGroup(awayWin);
+    awayHandle.focus();
+  }
+
+  async function openJoinDialog(): Promise<void> {
+    if (!joinHandle) {
+      const { win, value } = await mountToolkitWindow(
+        {
+          app: "buzz",
+          title: "Join a Chat",
+          label: "Join a Chat",
+          minimized: true,
+          noMaximize: true,
+          noResize: true,
+          onClose: () => hideWindowGroup(joinWin),
+        },
+        (chrome) =>
+          buildJoinChatView(chrome, {
+            onJoin: (slug, pw) => void openRoomWindow(slug, pw),
+            onClose: () => hideWindowGroup(joinWin),
+          }),
+      );
+      joinWin = win;
+      joinHandle = value;
+    }
+    showWindowGroup(joinWin);
+    joinHandle.focus();
+  }
+
+  async function openGetinfo(pubkey: string): Promise<void> {
+    const { win } = await mountToolkitWindow(
+      {
+        app: "buzz",
+        title: "Get Info",
+        label: "Get Info",
+        minimized: true,
+        noMaximize: true,
+        noResize: true,
+      },
+      (chrome) => buildGetinfoView(chrome, { pubkey }),
+    );
+    showWindowGroup(win);
+  }
+
+  async function openInvite(info: {
+    fromName: string;
+    roomSlug: string;
+    password: string | null;
+  }): Promise<void> {
+    const { win } = await mountToolkitWindow(
+      {
+        app: "buzz",
+        title: "Chat Invitation",
+        label: "Chat Invitation",
+        minimized: true,
+        noMaximize: true,
+        noResize: true,
+      },
+      (chrome) =>
+        buildInviteView(chrome, {
+          fromName: info.fromName,
+          roomSlug: info.roomSlug,
+          password: info.password,
+          onAccept: ({ roomSlug, password }) => void openRoomWindow(roomSlug, password),
+          onClose: () => hideWindowGroup(win),
+        }),
+    );
+    showWindowGroup(win);
+  }
+
+  // ── net recv handlers ──────────────────────────────────────────────────────
+  let signedOnSetupDone = false;
+  function onActionsReady(room: any): void {
+    startPresence(room);
+    wireLobbyHandlers();
+    broadcastPresence();
+  }
+
+  function recordFor(peerId: any): any {
+    if (peerId === SELF) {
+      const me = currentIdentity();
+      return { pubkey: me.signingPubkey, screenName: me.screenName };
+    }
+    return getRecord(peerId);
+  }
+
+  const autoRepliedThisSession = new Set<string>();
+  async function maybeAutoReplyAway(targetPubkey: string, peerId: any): Promise<void> {
+    const id = currentIdentity();
+    const presence: any = await import("../../buzz/presence.js");
+    if (presence.getStatus() !== "away") return;
+    const awayMsg = presence.getAwayMessage();
+    if (!awayMsg) return;
+    if (autoRepliedThisSession.has(targetPubkey)) return;
+    autoRepliedThisSession.add(targetPubkey);
+    const actions = getLobbyActions();
+    const payload = {
+      msgId: newMsgId(),
+      body: { text: "[Auto-reply] " + awayMsg },
+      ts: Date.now(),
+    };
+    const sig = await sign(payload, id.signingPrivateKey);
+    try {
+      await actions.sendIm({ ...payload, sig }, peerId);
+    } catch {}
+  }
+
+  function wireLobbyHandlers(): void {
+    const actions = getLobbyActions();
+    if (!actions) return;
+
+    actions.recvIm(async (payload: any, peerId: any) => {
+      if (!payload || !payload.sig) return;
+      const rec = recordFor(peerId);
+      if (!rec) return;
+      const { sig, ...inner } = payload;
+      if (!(await verify(inner, sig, rec.pubkey))) {
+        warn("im: signature FAILED from", shortPub(rec.pubkey));
+        return;
+      }
+      log("im recv:", shortPub(rec.pubkey), "msgId=" + inner.msgId);
+      const { isNew } = await store.receiveIm({
+        pubkey: rec.pubkey,
+        screenName: rec.screenName,
+        msgId: inner.msgId,
+        body: inner.body,
+        ts: inner.ts,
+      });
+      busEmit("buzz.private", {
+        chan: "",
+        nick: rec.screenName ?? "",
+        text: inner.body?.text ?? "",
+        buddy: rec.pubkey,
+      });
+      // Auto-ack.
+      const id = currentIdentity();
+      const ackPayload = { msgId: inner.msgId, ts: Date.now() };
+      const ackSig = await sign(ackPayload, id.signingPrivateKey);
+      try {
+        await actions.sendAck({ ...ackPayload, sig: ackSig }, peerId);
+      } catch {}
+      // Surface the window.
+      const win = imWins.get(rec.pubkey);
+      if (!win || isNew) {
+        await openImWindow(rec.pubkey, { focus: false, front: false });
+        requestAttention(imWins.get(rec.pubkey));
+      } else if (!(win.classList.contains("active") && !win.classList.contains("minimized"))) {
+        requestAttention(win);
+      }
+      if (peerId !== SELF) await maybeAutoReplyAway(rec.pubkey, peerId);
+    });
+
+    actions.recvAck(async (payload: any, peerId: any) => {
+      if (!payload || !payload.sig) return;
+      const rec = recordFor(peerId);
+      if (!rec) return;
+      const { sig, ...inner } = payload;
+      if (!(await verify(inner, sig, rec.pubkey))) return;
+      dbg("ack recv:", shortPub(rec.pubkey), "msgId=" + inner.msgId);
+      await store.ackIm(rec.pubkey, inner.msgId);
+    });
+
+    actions.recvRead(async (payload: any, peerId: any) => {
+      if (!payload || !payload.sig) return;
+      const rec = recordFor(peerId);
+      if (!rec) return;
+      const { sig, ...inner } = payload;
+      if (!(await verify(inner, sig, rec.pubkey))) return;
+      await store.readIm(rec.pubkey, inner.msgIds || []);
+    });
+
+    actions.recvInvite(async (envelope: any, peerId: any) => {
+      if (!envelope) return;
+      const rec = getRecord(peerId);
+      if (!rec || !rec.ecdhPubkey) return;
+      const id = currentIdentity();
+      let inner: any;
+      try {
+        inner = await decryptFromPeer(envelope, id.ecdhPrivateKey, rec.ecdhPubkey);
+      } catch {
+        return;
+      }
+      if (!inner || !inner.roomSlug) return;
+      await openInvite({
+        fromName: rec.screenName,
+        roomSlug: inner.roomSlug,
+        password: inner.password || null,
+      });
+    });
+
+    actions.recvWarn(async (payload: any) => {
+      await handleIncomingWarn(payload);
+      store.refreshRoster();
+    });
+
+    actions.recvTyping(async (payload: any, peerId: any) => {
+      if (!payload || !payload.sig) return;
+      const rec = getRecord(peerId);
+      if (!rec) return;
+      const { sig, ...inner } = payload;
+      if (!(await verify(inner, sig, rec.pubkey))) return;
+      store.typingPulse(rec.pubkey, rec.screenName);
+    });
+  }
+
+  // ── presence subscription (roster + pending flush + tray + watchdog) ───────
+  const onlineNow = new Set<string>();
+  function onPresenceChanged(): void {
+    store.refreshRoster();
+    store.applyPresenceToIm();
+    refreshTrayLabel();
+    const roster = getRoster();
+    if (roster.length > 0) {
+      everSeenPeer = true;
+      lastInboundTs = Date.now();
+    }
+    const myPub = currentIdentity()?.signingPubkey;
+    const currentSet = new Set(roster.map((p: any) => p.pubkey).filter(Boolean));
+    for (const pk of currentSet) {
+      if (pk === myPub || onlineNow.has(pk)) continue;
+      onlineNow.add(pk);
+      store.flushPendingFor(pk).catch(() => {});
+    }
+    for (const pk of onlineNow) if (!currentSet.has(pk)) onlineNow.delete(pk);
+  }
+
+  // ── sign-on / off lifecycle ────────────────────────────────────────────────
+  let unsubPresence: (() => void) | null = null;
+  let unsubSaver: (() => void) | null = null;
+
+  async function handleSignedOn(): Promise<void> {
+    signedOn = true;
+    refreshTrayLabel();
+    const lobby = getLobby();
+    if (lobby && !signedOnSetupDone) onActionsReady(lobby);
+    signedOnSetupDone = false;
+    console.log("[Buzz] your signing pubkey is:", currentIdentity().signingPubkey);
+    await broadcastPresence();
+    if (!unsubPresence) unsubPresence = busOn(TOPIC_PRESENCE_CHANGED, onPresenceChanged);
+    unsubSaver = screensaverActive.on((active: boolean, prev: any) => {
+      if (prev === undefined) return;
+      if (active) beginAutoAway("Away from keyboard (screen saver).");
+      else endAutoAway();
+    });
+    setupDisconnectionDetection();
+    try {
+      await doorOpen();
+    } catch {}
+    if (signonWin) hideWindowGroup(signonWin);
+    await showBuddyList();
+    store.refreshRoster();
+  }
+
+  async function handleSignOff({ reason = "" }: { reason?: string } = {}): Promise<void> {
+    if (!signedOn) return;
+    teardownDisconnectionDetection();
+    if (unsubSaver) {
+      unsubSaver();
+      unsubSaver = null;
+    }
+    if (unsubPresence) {
+      unsubPresence();
+      unsubPresence = null;
+    }
+    try {
+      await doorSlam();
+    } catch {}
+    try {
+      await announceGoodbye();
+    } catch {}
+    await sleep(80);
+    netSignOff();
+    stopPresence();
+    closeAllConversationWindows();
+    store.revokeAll();
+    signedOn = false;
+    refreshTrayLabel();
+    if (buddyWin) hideWindowGroup(buddyWin);
+    setTimeout(() => {
+      showSignon().then(() => {
+        if (reason) signonHandle?.setError(reason);
+      });
+    }, 80);
+  }
+
+  function closeAllConversationWindows(): void {
+    for (const win of imWins.values()) {
+      try {
+        hideWindowGroup(win);
+        win.remove();
+      } catch {}
+    }
+    imWins.clear();
+    for (const win of roomWins.values()) {
+      try {
+        hideWindowGroup(win);
+        win.remove();
+      } catch {}
+    }
+    roomWins.clear();
+  }
+
+  // ── disconnection detection + reconnect ────────────────────────────────────
+  let watchdogTimer: any = null;
+  let unsubInbound: (() => void) | null = null;
+  let lastInboundTs = 0;
+  let everSeenPeer = false;
+  let lastHiddenAt = 0;
+  let signedOnAt = 0;
+  let lonelyRejoinAttempts = 0;
+  let silenceRejoinTried = false;
+  let reconnectInFlight: Promise<void> | null = null;
+  const WATCHDOG_INTERVAL_MS = 30_000;
+  const SILENCE_THRESHOLD_MS = 3 * 60_000;
+  const SUSPENSION_THRESHOLD_MS = 5 * 60_000;
+  const ALONE_REJOIN_THRESHOLD_MS = 45_000;
+  const MAX_LONELY_REJOINS = 3;
+
+  function onBrowserOffline(): void {
+    console.warn("[Buzz] browser went offline");
+    void handleSignOff({ reason: "You went offline. Sign on again to reconnect." });
+  }
+  function onVisibilityChange(): void {
+    if (g.document.hidden) {
+      lastHiddenAt = Date.now();
+      return;
+    }
+    if (lastHiddenAt && Date.now() - lastHiddenAt > SUSPENSION_THRESHOLD_MS) broadcastPresence();
+    lastHiddenAt = 0;
+  }
+
+  function setupDisconnectionDetection(): void {
+    lastInboundTs = Date.now();
+    signedOnAt = Date.now();
+    lonelyRejoinAttempts = 0;
+    silenceRejoinTried = false;
+    everSeenPeer = false;
+    g.addEventListener("offline", onBrowserOffline);
+    g.document.addEventListener("visibilitychange", onVisibilityChange);
+    unsubInbound = busOn(TOPIC_PRESENCE_CHANGED, () => {
+      if (getRoster().length > 0) {
+        everSeenPeer = true;
+        lastInboundTs = Date.now();
+      }
+    });
+    watchdogTimer = setInterval(tickWatchdog, WATCHDOG_INTERVAL_MS);
+  }
+  function teardownDisconnectionDetection(): void {
+    g.removeEventListener("offline", onBrowserOffline);
+    g.document.removeEventListener("visibilitychange", onVisibilityChange);
+    if (unsubInbound) {
+      unsubInbound();
+      unsubInbound = null;
+    }
+    if (watchdogTimer) {
+      clearInterval(watchdogTimer);
+      watchdogTimer = null;
+    }
+  }
+  function tickWatchdog(): void {
+    if (!everSeenPeer) {
+      const aloneFor = Date.now() - signedOnAt;
+      if (aloneFor > ALONE_REJOIN_THRESHOLD_MS && lonelyRejoinAttempts < MAX_LONELY_REJOINS) {
+        lonelyRejoinAttempts++;
+        reconnect({ silent: true }).catch(() => {});
+      }
+      return;
+    }
+    const silentFor = Date.now() - lastInboundTs;
+    if (silentFor > SILENCE_THRESHOLD_MS && !silenceRejoinTried) {
+      silenceRejoinTried = true;
+      reconnect({ silent: true })
+        .then(() => {
+          lastInboundTs = Date.now();
+        })
+        .catch(() => {
+          void handleSignOff({
+            reason: "Lost connection to the chat network. Sign on again to reconnect.",
+          });
+        });
+    }
+  }
+
+  async function reconnect({ silent = false }: { silent?: boolean } = {}): Promise<void> {
+    if (!signedOn) return;
+    if (reconnectInFlight) return reconnectInFlight;
+    if (!silent) buddyHandle?.showBanner("Reconnecting…", "info");
+    stopPresence();
+    reconnectInFlight = (async () => {
+      try {
+        await ensureOnline();
+        await netRejoinLobby({
+          onActionsReady: (room: any) => {
+            startPresence(room);
+            wireLobbyHandlers();
+            broadcastPresence();
+          },
+        } as any);
+        lastInboundTs = Date.now();
+        signedOnAt = Date.now();
+        if (!silent) buddyHandle?.showBanner("");
+      } finally {
+        reconnectInFlight = null;
+      }
+    })();
+    return reconnectInFlight;
+  }
+
+  // ── activity → self-sharing line ────────────────────────────────────────────
+  cleanups.push(activityProp.on(() => store.refreshIdentity()));
+
+  // ── network state watch ─────────────────────────────────────────────────────
+  cleanups.push(
+    networkState.on((next: string, prev: any) => {
+      if (prev === undefined) return;
+      if (prev === "online" && next !== "online" && signedOn) {
+        void handleSignOff({ reason: "Network disconnected. Sign on again to reconnect." });
+      }
+    }),
+  );
+
+  // ── public surface ──────────────────────────────────────────────────────────
+  function isVisible(): boolean {
+    const shown = (w: any) => w && !w.classList.contains("minimized") && !w.dataset?.closed;
+    return shown(signonWin) || shown(buddyWin);
+  }
+
+  function hide(): void {
+    if (signedOn) {
+      if (buddyWin) hideWindowGroup(buddyWin);
+    } else if (signonWin) {
+      hideWindowGroup(signonWin);
+    }
+  }
+
+  async function show(): Promise<void> {
+    ensureTrayIcon();
+    void buzzScripts.init();
+    await loadIdentity();
+    if (signedOn) await showBuddyList();
+    else await showSignon();
+  }
+
+  function openIm(arg: string | { pubkey?: string }): void {
+    const pubkey = typeof arg === "string" ? arg : arg?.pubkey;
+    if (pubkey) void openImWindow(pubkey);
+  }
+
+  function onQuit(): void {
+    if (signedOn) {
+      try {
+        netSignOff();
+      } catch {}
+      signedOn = false;
+    }
+    teardownDisconnectionDetection();
+    if (unsubPresence) {
+      unsubPresence();
+      unsubPresence = null;
+    }
+    if (unsubSaver) {
+      unsubSaver();
+      unsubSaver = null;
+    }
+    for (const fn of cleanups) {
+      try {
+        fn();
+      } catch {}
+    }
+    cleanups.length = 0;
+    closeAllConversationWindows();
+    if (buddyWin) {
+      try {
+        hideWindowGroup(buddyWin);
+      } catch {}
+    }
+    if (signonWin) {
+      try {
+        hideWindowGroup(signonWin);
+      } catch {}
+    }
+    store.revokeAll();
+    buzzScripts.dispose();
+    removeTray("buzz");
+  }
+
+  return { show, hide, isVisible, onQuit, openIm };
+}

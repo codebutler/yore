@@ -285,15 +285,15 @@ const SCENES = [
   } },
   { name: 'mail-compose', win: true, open: async () => { const r = await import('/js/app-registry.js'); await r.openApp('mail'); const c = await import('/js/apps/mail/compose.js'); await c.openCompose({ to: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2', toName: 'Ada Lovelace', subject: 'Lunch Thursday?', body: 'Are you free around noon?' }); } },
   { name: 'calendar-editor', win: true, open: async () => { const r = await import('/js/app-registry.js'); await r.openApp('calendar'); const e = await import('/js/apps/calendar/editor.js'); await e.open({}); } },
-  // The IM app is `pager` (formerly buddies — same view modules). There is
-  // deliberately NO pager-im scene: an IM window needs a signed-on lobby
+  // The IM app is `buzz` (formerly buddies — same view modules). There is
+  // deliberately NO buzz-im scene: an IM window needs a signed-on lobby
   // session (real network — the sign-on ceremony joins Trystero rooms), so
-  // offline the flow only ever shows Sign On, which phase 1's `pager` shot
+  // offline the flow only ever shows Sign On, which phase 1's `buzz` shot
   // already captures. Exercise IM windows on a preview deploy instead.
-  { name: 'pager-getinfo', win: true, open: async () => { const g = await import('/js/apps/pager/getinfo-view.js'); await g.open('a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2'); } },
-  { name: 'pager-prefs', win: true, open: async () => { const p = await import('/js/apps/pager/prefs-view.js'); await (p.open || p.show)?.(); } },
-  { name: 'pager-away', win: true, open: async () => { await (await import('/js/apps/pager/away-view.js')).open(); } },
-  { name: 'pager-invite', win: true, open: async () => { const i = await import('/js/apps/pager/invite-view.js'); await i.showInvite({ fromName: 'Ada Lovelace', fromPubkey: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2', roomSlug: 'analytical-engine', password: null }); } },
+  { name: 'buzz-getinfo', win: true, open: async () => { const g = await import('/js/apps/buzz/getinfo-view.js'); await g.open('a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2'); } },
+  { name: 'buzz-prefs', win: true, open: async () => { const p = await import('/js/apps/buzz/prefs-view.js'); await (p.open || p.show)?.(); } },
+  { name: 'buzz-away', win: true, open: async () => { await (await import('/js/apps/buzz/away-view.js')).open(); } },
+  { name: 'buzz-invite', win: true, open: async () => { const i = await import('/js/apps/buzz/invite-view.js'); await i.showInvite({ fromName: 'Ada Lovelace', fromPubkey: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2', roomSlug: 'analytical-engine', password: null }); } },
   { name: 'share-info', win: true, open: async () => { const s = await import('/js/collab/share-dialogs.js'); s.makeShareInfo({ app: 'text', role: 'host', link: 'cb://join?s=demo&k=demo', parentWin: null, onStop: () => {} }).open(); } },
 ];
 

@@ -13,7 +13,7 @@ An address book of contact cards — a rolodex of the people you know.
 - **Add Card** creates a new contact; **Delete Card** removes the current
   one.
 - Each card has a title (the person's name), free-form notes, and two
-  optional keys: a **Pager** key and a **Mail** key (64 hex characters
+  optional keys: a **Buzz** key and a **Mail** key (64 hex characters
   each) that link the card to that person on the network.
 
 ## Reaching people

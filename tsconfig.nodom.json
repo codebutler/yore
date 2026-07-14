@@ -196,13 +196,13 @@
     "js/apps/wire/view.ts",
     "js/apps/wire/store.ts",
     "js/apps/wire/wire-model.ts",
-    "js/apps/pager/index.ts",
-    "js/apps/pager/store.ts",
-    "js/apps/pager/pager-model.ts",
-    "js/apps/pager/buddy-list-view.ts",
-    "js/apps/pager/im-window-view.ts",
-    "js/apps/pager/chat-room-view.ts",
-    "js/apps/pager/signon-view.ts",
-    "js/apps/pager/dialogs.ts"
+    "js/apps/buzz/index.ts",
+    "js/apps/buzz/store.ts",
+    "js/apps/buzz/buzz-model.ts",
+    "js/apps/buzz/buddy-list-view.ts",
+    "js/apps/buzz/im-window-view.ts",
+    "js/apps/buzz/chat-room-view.ts",
+    "js/apps/buzz/signon-view.ts",
+    "js/apps/buzz/dialogs.ts"
   ]
 }

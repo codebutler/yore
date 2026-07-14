@@ -1134,7 +1134,7 @@ const ICONS_CSS = `
 /* Buddy-list footer buttons */
 .px-message       { --icon: url(../img/icons/pixelarticons/message.svg); }
 .px-users         { --icon: url(../img/icons/pixelarticons/users.svg); }
-.px-pager         { --icon: url(../img/icons/pc/pager.svg); }
+.px-buzz         { --icon: url(../img/icons/pc/buzz.svg); }
 .px-logout        { --icon: url(../img/icons/pixelarticons/logout.svg); }
 
 /* Navigation / disclosure */

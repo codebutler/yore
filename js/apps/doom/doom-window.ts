@@ -8,7 +8,7 @@
 // checked with the real `dom` lib by tsconfig.drivers.json (whose `files` list
 // also exempts it from the no-DOM gate), zero `any` — the `.hostEl()` element
 // is cast once at entry. engine.js (wasm), net.js (Trystero + WebSocket
-// polyfill), and pager-bridge.js stay `.js` modules.
+// polyfill), and buzz-bridge.js stay `.js` modules.
 //
 // The picker has three steps (root → mp → join). Network connection only fires
 // when the user clicks Host/Join (or enters the join sub-screen, which begins

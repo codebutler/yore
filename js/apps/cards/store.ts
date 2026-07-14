@@ -1,5 +1,5 @@
 // Cards store — wraps js/address-book.js (the canonical people-directory
-// data layer, shared with Pager/Mail for read-only lookups) with in-memory
+// data layer, shared with Buzz/Mail for read-only lookups) with in-memory
 // state + change notification the view can drive off signals with. Mirrors
 // tasks/store.ts's shape: plain module state + onChange(fn) subscribers,
 // headless-importable (bun-test rule) since it doesn't touch the DOM.
@@ -21,10 +21,10 @@ export interface Card {
   updatedAt?: number;
 }
 
-// Pager's presence module is the source of "this pubkey is online right
+// Buzz's presence module is the source of "this pubkey is online right
 // now." Imported lazily (topic name only) and subscribed to via the bus, so
-// Cards works even if Pager hasn't loaded yet — the set stays empty.
-const TOPIC_PRESENCE_CHANGED = "cb.pager.presence.changed";
+// Cards works even if Buzz hasn't loaded yet — the set stays empty.
+const TOPIC_PRESENCE_CHANGED = "cb.buzz.presence.changed";
 const SAVE_DEBOUNCE_MS = 250;
 
 let deck: Card[] = [];
@@ -92,7 +92,7 @@ export function isOnline(pubkey: string | undefined | null): boolean {
 
 export async function refreshOnlineRoster(): Promise<void> {
   try {
-    const presence = await import("../../pager/presence.js");
+    const presence = await import("../../buzz/presence.js");
     const next = new Set<string>();
     for (const p of presence.getRoster()) {
       if (!p.pubkey) continue;

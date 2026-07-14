@@ -1906,6 +1906,7 @@
   "pc": [
     "alien.svg",
     "asteroid.svg",
+    "buzz.svg",
     "cd.svg",
     "classicube.svg",
     "computer-favicon-dark.svg",
@@ -1918,7 +1919,6 @@
     "hdd.svg",
     "lime.svg",
     "linux.svg",
-    "pager.svg",
     "paint-eraser.svg",
     "paint-eyedropper.svg",
     "paint-line.svg",

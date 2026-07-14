@@ -74,13 +74,13 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   const store = opts.store;
 
   // ---- Peer context menu (shared: results user cell + hot list rows) --------
-  async function openImInPager(pubkey: string): Promise<void> {
+  async function openImInBuzz(pubkey: string): Promise<void> {
     try {
-      const pager: any = await loadAppModule("pager");
-      if (typeof pager.openIm === "function") pager.openIm(pubkey);
-      else if (typeof pager.show === "function") await pager.show();
+      const buzz: any = await loadAppModule("buzz");
+      if (typeof buzz.openIm === "function") buzz.openIm(pubkey);
+      else if (typeof buzz.show === "function") await buzz.show();
     } catch (e) {
-      console.warn("[wire] could not open Pager IM", e);
+      console.warn("[wire] could not open Buzz IM", e);
     }
   }
 
@@ -94,7 +94,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     if (!pubkey) return;
     const items: unknown[] = [
       { label: "Browse Files", action: () => void openBrowse(pubkey) },
-      { label: "Message in Pager", action: () => void openImInPager(pubkey) },
+      { label: "Message in Buzz", action: () => void openImInBuzz(pubkey) },
       { type: "separator" },
       { label: "Add to Hot List", action: () => store.addToHotList(pubkey, screenName) },
     ];

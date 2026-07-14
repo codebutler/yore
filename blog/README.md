@@ -65,6 +65,12 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [VM Settings without touching the config](./2026-07-14-vm-settings-without-touching-the-config.md) —
+  enabling Machines' permanently-disabled Settings button without breaking the
+  "config is backend-private" contract (a `settingsFields` seam each backend
+  declares), diff-against-default overrides, and the Playwright mystery of the
+  click that never existed — a sheet's first pointerdown only activates the
+  window.
 - [A flatter filesystem, and the .ts import that killed cold boots](./2026-07-14-flat-locations-hierarchy.md) —
   reworking Filer's places sidebar into a Finder-style Locations forest (Network,
   discs, and a persistent Host slot promoted to siblings of PC), and the

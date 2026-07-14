@@ -67,7 +67,7 @@
 //   layeredBase   — toolkit windows only (set by js/gui-app.ts, never by an
 //                   app manifest directly): adopts `layeredBaseSheets()`
 //                   (js/app-styles.js) instead of the default `appBaseSheets()`
-//                   — the shared base.css/icons.css/cb-window.css/cb-table.css
+//                   — the shared base.css/icons.css/window-body.css/cb-table.css
 //                   wrapped in `@layer legacy-base` so sdk/gui/toolkit.ts's
 //                   compiled pseudo-state classes (real :hover/:active/etc.,
 //                   in style-rule.ts's named layers) can outrank base.css's

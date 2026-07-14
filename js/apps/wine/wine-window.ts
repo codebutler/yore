@@ -49,6 +49,7 @@
 import { loadScript } from "../../audio.js";
 import { mountToolkitWindow } from "../../gui-app.ts";
 import { closeWindow, showWindowGroup } from "../../window-actions.js";
+import { alertDialog } from "../../dialog.js";
 import { buildGuestFrame } from "./view.ts";
 import type { WineDecorations } from "./settings.ts";
 
@@ -163,7 +164,7 @@ interface WineInstance {
   renderer: Renderer | null;
   apiTable: unknown;
   verbose: boolean;
-  hostCtx?: { vfs?: WineVfs };
+  hostCtx?: { vfs?: WineVfs; lastUnimplemented?: string };
   _exeBytes?: Uint8Array;
   _exeName?: string;
   _exeUrl?: string;
@@ -255,6 +256,29 @@ function desktopSize(): { w: number; h: number } {
     w: Math.max(320, window.innerWidth),
     h: Math.max(240, window.innerHeight - taskH),
   };
+}
+
+// Non-system DLLs that must be supplied as real files (the interpreter
+// implements the Win32 core — kernel32/user32/gdi32/… — natively, but these
+// are ordinary libraries a program ships or expects alongside it). Used only
+// to name a missing dependency in the failure alert.
+const NEEDS_DLL_FILE = new Set([
+  "msvcrt.dll",
+  "mfc42.dll",
+  "mfc42u.dll",
+  "msvcp60.dll",
+  "oleaut32.dll",
+  "d3drm.dll",
+  "cards.dll",
+]);
+
+// Turn the interpreter's raw crash line — "ERROR: <msg> @ EIP=0x… yield=N
+// [unimplemented: X]" — into a human-readable one sentence.
+function cleanErrorLine(line: string): string {
+  const base = /^ERROR:\s*(.*?)\s*@ EIP=/.exec(line)?.[1] ?? line.replace(/^ERROR:\s*/, "");
+  const unimpl = /\[unimplemented:\s*([^\]]+)\]/.exec(line)?.[1];
+  if (unimpl) return `${base || "The program crashed"} (unimplemented Windows API: ${unimpl}).`;
+  return base || "The program crashed at startup.";
 }
 
 async function ensureRuntime(): Promise<void> {
@@ -417,6 +441,9 @@ export function createWineDriver(
   let primaryAssigned = false;
   let dropdownOverlay: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null = null;
   let onResize: (() => void) | null = null;
+  // The last crash/error line the interpreter logged — the failure reason we
+  // show if the program dies before opening a window.
+  let lastError: string | null = null;
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
 
@@ -918,9 +945,14 @@ export function createWineDriver(
 
       const w = new W();
       wine = w;
-      // Upstream narrates every run slice to console + a #log element pc
-      // doesn't have — silence it (real failures still console.error).
-      w.logToUI = () => {};
+      // Upstream narrates every run slice to a #log element pc doesn't have —
+      // silence the noise, but KEEP the crash/error line (that's the failure
+      // reason we surface if the program dies before showing a window).
+      w.logToUI = (m: string) => {
+        if (typeof m === "string" && (m.startsWith("ERROR:") || /unimplemented/i.test(m))) {
+          lastError = m;
+        }
+      };
       w.apiTable = apiTable;
       w.renderer = r; // set before init so it won't create its own
       w.primeAudio();
@@ -962,11 +994,29 @@ export function createWineDriver(
         const bytes = byBase.get(name);
         if (bytes) dllConfigs.push({ name, bytes });
       }
+      // Non-system DLLs the program imports but we couldn't supply (their file
+      // isn't next to the exe) — the single most common reason a program dies
+      // at startup, so surface it by name if it does.
+      const provided = new Set(dllConfigs.map((d) => d.name));
+      const missingDlls = Array.from(wanted).filter(
+        (n) => NEEDS_DLL_FILE.has(n) && !provided.has(n),
+      );
       if (dllConfigs.length) cb.onStatus(`Loading ${dllConfigs.length} DLL(s)…`);
       await w.loadDlls(dllConfigs);
 
       w.run();
       cb.onStatus(`Starting ${input.name}…`);
+
+      const exitReason = (): string => {
+        if (missingDlls.length) {
+          return `Missing required file${missingDlls.length > 1 ? "s" : ""}: ${missingDlls.join(", ")} — this program can't run without ${missingDlls.length > 1 ? "them" : "it"}.`;
+        }
+        if (lastError) return cleanErrorLine(lastError);
+        const unimpl = wine?.hostCtx?.lastUnimplemented;
+        if (unimpl)
+          return `The program used a Windows feature that isn't supported yet: ${unimpl}.`;
+        return "The program exited before opening a window.";
+      };
 
       exitWatch = setInterval(() => {
         if (!wine) return;
@@ -974,12 +1024,9 @@ export function createWineDriver(
           exited = true;
           // A program that never opened a window (failed to load or exited
           // immediately) leaves the primary window orphaned — and in native
-          // mode it has no titlebar to close it. Say so and dismiss it.
-          if (primaryAssigned) cb.onStatus("Program exited");
-          else {
-            cb.onStatus(`Couldn’t start ${exeName}`);
-            closeOrphanBoot();
-          }
+          // mode it has no titlebar to close it. Close it and explain why in a
+          // standard alert.
+          if (!primaryAssigned) failWithoutWindow(exitReason());
           // Sweep remaining views (the compositor stops running once the
           // guest loop is dead).
           for (const view of Array.from(views.values())) destroyView(view);
@@ -989,25 +1036,23 @@ export function createWineDriver(
       }, 1000);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      cb.onStatus("Failed: " + msg);
       console.error("[wine] boot failed:", err);
-      // Boot threw before any window could appear — dismiss the orphan.
-      if (!primaryAssigned) closeOrphanBoot();
+      // Boot threw before any window could appear — dismiss the orphan + alert.
+      if (!primaryAssigned) failWithoutWindow(lastError ? cleanErrorLine(lastError) : msg);
       throw err;
     }
   }
 
   // The primary window never adopted a guest window (load failure / instant
-  // exit) — auto-close it after a beat so the outcome is readable, since in
-  // native mode there's no titlebar to dismiss it manually.
-  let orphanClosed = false;
-  function closeOrphanBoot(): void {
-    if (orphanClosed) return;
-    orphanClosed = true;
+  // exit): close the orphaned boot window (native mode has no titlebar to
+  // dismiss it), and explain why in a standard OK alert with the reason.
+  let failed = false;
+  function failWithoutWindow(reason: string): void {
+    if (failed) return;
+    failed = true;
     const w = cb.getPrimaryWin();
-    setTimeout(() => {
-      if (!tornDown && w) closeWindow(w as Element);
-    }, 1600);
+    if (w) closeWindow(w as Element);
+    void alertDialog(`Couldn’t start ${exeName}.\n\n${reason}`, { title: "Wine" });
   }
 
   function requestClose(): boolean {

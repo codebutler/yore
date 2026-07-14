@@ -50,6 +50,7 @@ import { loadScript } from "../../audio.js";
 import { mountToolkitWindow } from "../../gui-app.ts";
 import { closeWindow, showWindowGroup } from "../../window-actions.js";
 import { buildGuestFrame } from "./view.ts";
+import type { WineDecorations } from "./settings.ts";
 
 const VENDOR_BASE = "vendor/wine-assembly/";
 
@@ -331,13 +332,20 @@ function keepForBrowser(e: KeyboardEvent): boolean {
   return false;
 }
 
-// The window-local content region: everything except the caption band and the
-// outer resize border — the exact region real Wine leaves to the app when the
-// host WM owns the frame. The menu bar (non-client in Win32 terms, but inside
-// the managed frame under real Wine too) stays. Matches the metrics in the
-// renderer's `_computeClientRect` fallback (3px frame, 19px caption, 4px
-// bottom band).
-function contentCrop(win: GuestWin): { x: number; y: number; w: number; h: number } {
+// The crop of the guest back-canvas a view shows.
+//   managed — everything EXCEPT the caption band and outer resize border (the
+//     region real Wine leaves to the app when the host WM owns the frame; the
+//     menu bar stays). Matches `_computeClientRect`'s fallback metrics (3px
+//     frame, 19px caption, 4px bottom band).
+//   native  — the WHOLE window (caption + border included): the guest's own
+//     Win98 decoration IS the frame, shown in a chromeless pc window.
+function contentCrop(
+  win: GuestWin,
+  mode: WineDecorations,
+): { x: number; y: number; w: number; h: number } {
+  if (mode === "native") {
+    return { x: 0, y: 0, w: Math.max(1, win.w), h: Math.max(1, win.h) };
+  }
   const style = win.style >>> 0;
   const hasCaption = (style & WS_CAPTION) === WS_CAPTION;
   const hasBorder = hasCaption || !!(style & WS_BORDER);
@@ -369,8 +377,13 @@ interface View {
   fitted: boolean;
 }
 
-export function createWineDriver(hostEl: unknown, cb: WineCallbacks): WineDriver {
+export function createWineDriver(
+  hostEl: unknown,
+  cb: WineCallbacks,
+  mode: WineDecorations = "managed",
+): WineDriver {
   const host = hostEl as HTMLElement;
+  const native = mode === "native";
 
   let wine: WineInstance | null = null;
   let renderer: Renderer | null = null;
@@ -382,6 +395,11 @@ export function createWineDriver(hostEl: unknown, cb: WineCallbacks): WineDriver
   const views = new Map<number, View>();
   let primaryAssigned = false;
   let dropdownOverlay: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null = null;
+  // Native mode: pc-viewport ← guest-desktop translation. Anchored off the
+  // primary window's placement so its Win98 titlebar drag (which moves the
+  // guest window internally) carries the pc window with it, and dialogs land
+  // at the right relative offset.
+  let originOffset: { x: number; y: number } | null = null;
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
 
@@ -407,14 +425,19 @@ export function createWineDriver(hostEl: unknown, cb: WineCallbacks): WineDriver
     const canvas = document.createElement("canvas");
     canvas.tabIndex = 0;
     canvas.style.cssText = "position:absolute;left:0;top:0;display:block;outline:none;";
+    // Native (CSD): the guest's own titlebar handles dragging — mark the canvas
+    // [data-no-drag] so pc's whole-window drag never hijacks a guest click
+    // (same seam the Wayland compositor uses for CSD clients).
+    if (native) canvas.setAttribute("data-no-drag", "");
     host.appendChild(canvas);
+    const winEl = (cb.getPrimaryWin() as HTMLElement) ?? null;
     const view: View = {
       hwnd: win.hwnd,
       primary: true,
       canvas,
       host,
-      winEl: (cb.getPrimaryWin() as HTMLElement) ?? null,
-      setTitle: cb.setTitle,
+      winEl,
+      setTitle: native ? () => {} : cb.setTitle,
       crop: { x: 0, y: 0, w: 0, h: 0 },
       lastTitle: null,
       unwire: null,
@@ -423,6 +446,14 @@ export function createWineDriver(hostEl: unknown, cb: WineCallbacks): WineDriver
     };
     view.unwire = wireViewInput(view);
     cb.setStatusVisible(false);
+    // Native: strip pc's own frame (background/border/shadow) so only the
+    // guest's Win98 decoration shows, and anchor the pc↔guest offset to
+    // wherever pc placed the boot window so the main window doesn't jump on
+    // adoption.
+    if (native && winEl) {
+      winEl.classList.add("wl-csd");
+      originOffset = { x: winEl.offsetLeft - win.x, y: winEl.offsetTop - win.y };
+    }
     return view;
   }
 
@@ -440,7 +471,7 @@ export function createWineDriver(hostEl: unknown, cb: WineCallbacks): WineDriver
       closeHost: null,
       fitted: false,
     };
-    const crop = contentCrop(win);
+    const crop = contentCrop(win, mode);
     const hwnd = win.hwnd;
     void mountToolkitWindow(
       {
@@ -450,25 +481,27 @@ export function createWineDriver(hostEl: unknown, cb: WineCallbacks): WineDriver
         // internal-unique; the visible label is set via chrome.setTitle.
         title: `${exeName} · ${hwnd.toString(16)}`,
         label: win.title || exeName,
-        width: crop.w + 8,
-        height: crop.h + 30,
+        width: crop.w + (native ? 0 : 8),
+        height: crop.h + (native ? 0 : 30),
         noResize: true,
         noMaximize: true,
         minimized: true,
-        // Real-WM close semantics: the × asks the guest window to close.
-        onClose: () => {
-          postClose(hwnd);
-        },
+        // Native (CSD): no pc frame — the guest's Win98 titlebar is the frame,
+        // and its own × posts WM_CLOSE. Managed: pc's × asks the guest to close.
+        ...(native ? { noTitlebar: true } : { onClose: () => void postClose(hwnd) }),
       },
       (chrome) => {
-        chrome.setTitle(win.title || exeName);
-        view.setTitle = (t) => chrome.setTitle(t);
-        const frame = buildGuestFrame(chrome);
+        if (!native) {
+          chrome.setTitle(win.title || exeName);
+          view.setTitle = (t) => chrome.setTitle(t);
+        }
+        const frame = buildGuestFrame(chrome, native);
         frame.withHost((el) => {
           const hostBox = el as HTMLElement;
           const canvas = document.createElement("canvas");
           canvas.tabIndex = 0;
           canvas.style.cssText = "position:absolute;left:0;top:0;display:block;outline:none;";
+          if (native) canvas.setAttribute("data-no-drag", "");
           hostBox.appendChild(canvas);
           view.host = hostBox;
           view.canvas = canvas;
@@ -481,7 +514,11 @@ export function createWineDriver(hostEl: unknown, cb: WineCallbacks): WineDriver
         closeWindow(el);
         return;
       }
-      view.winEl = el as HTMLElement;
+      const winEl = el as HTMLElement;
+      view.winEl = winEl;
+      // Native: strip pc's own frame (background/border/shadow) so only the
+      // guest's Win98 decoration shows — the compositor's CSD class.
+      if (native) winEl.classList.add("wl-csd");
       view.unwire = wireViewInput(view);
       showWindowGroup(el);
     });
@@ -518,6 +555,16 @@ export function createWineDriver(hostEl: unknown, cb: WineCallbacks): WineDriver
     }
   }
 
+  // Native (CSD): position the chromeless pc window so the guest window sits
+  // where the guest thinks it is — the guest's own titlebar drag moves win.x/
+  // win.y (via host_move_commit), and this carries the pc window along. No
+  // feedback loop: the pc position is purely derived from guest state.
+  function positionNative(view: View, win: GuestWin): void {
+    if (!native || !view.winEl || !originOffset) return;
+    view.winEl.style.left = win.x + originOffset.x + "px";
+    view.winEl.style.top = win.y + originOffset.y + "px";
+  }
+
   // ── The managed compositor (replaces Win98Renderer._repaintOnce) ─────────
 
   function composeManaged(r: Renderer): void {
@@ -541,8 +588,9 @@ export function createWineDriver(hostEl: unknown, cb: WineCallbacks): WineDriver
       }
       if (!view.canvas) continue; // secondary still mounting
 
-      // Managed geometry: content crop → canvas size → pc window size.
-      const crop = contentCrop(win);
+      // Geometry: crop (content-only for managed, whole-window for native) →
+      // canvas size → pc window size, then (native) position.
+      const crop = contentCrop(win, mode);
       if (crop.w !== view.crop.w || crop.h !== view.crop.h || !view.fitted) {
         view.crop = crop;
         if (view.canvas.width !== crop.w) view.canvas.width = crop.w;
@@ -551,8 +599,10 @@ export function createWineDriver(hostEl: unknown, cb: WineCallbacks): WineDriver
       } else {
         view.crop = crop;
       }
+      positionNative(view, win);
 
-      // Title follows the guest caption.
+      // Title follows the guest caption (managed only — native shows the
+      // guest's own titlebar, so setTitle is a no-op).
       const t = win.title || exeName;
       if (t !== view.lastTitle) {
         view.lastTitle = t;
@@ -561,8 +611,8 @@ export function createWineDriver(hostEl: unknown, cb: WineCallbacks): WineDriver
 
       // Paint: context-switch the renderer to this window's owner instance,
       // let drawWindow refresh the WAT-owned menu bar into the back-canvas,
-      // then blit the content crop. The caption/border pixels in the
-      // back-canvas are simply never composited — the pc frame is the frame.
+      // then blit the crop. Managed drops the caption/border pixels (pc frame
+      // is the frame); native blits the whole window (Win98 frame IS the frame).
       r.wasm = win.wasm || wine?.instance || null;
       r.wasmMemory = win.wasmMemory || wine?.memory;
       r.drawWindow(win);

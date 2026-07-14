@@ -98,6 +98,7 @@
     "js/apps/wine/index.ts",
     "js/apps/wine/view.ts",
     "js/apps/wine/pe.ts",
+    "js/apps/wine/settings.ts",
     "js/apps/wine-demos/index.ts",
     "js/apps/wine-demos/view.ts",
     "js/apps/wine-demos/store.ts",

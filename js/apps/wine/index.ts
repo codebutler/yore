@@ -19,6 +19,7 @@ import { pickPath } from "../../file-picker.js";
 import { buildWineView } from "./view.ts";
 import { createWineDriver, type WineDriver, type WineBootInput } from "./wine-window.ts";
 import { sniffExeKind } from "./pe.ts";
+import { wineDecorations } from "./settings.ts";
 
 export interface WineLaunchOptions {
   /** Extra command line (e.g. "/s" for screensavers — defaulted for .scr). */
@@ -108,9 +109,14 @@ export function create() {
     }
 
     const siblings = await gatherSiblings(entry);
-    // Managed mode: this window starts as a small boot panel and BECOMES the
-    // program's first window (the driver resizes/retitles it on adoption);
-    // further guest windows mount their own cb-windows from the driver.
+    // This window starts as a small boot panel and BECOMES the program's first
+    // window on adoption; further guest windows mount their own cb-windows from
+    // the driver. Decoration mode (settings.ts) decides the framing:
+    //   managed — pc's titlebar is the frame (default).
+    //   native  — the guest's Win98 titlebar is the frame; mount chromeless
+    //             (noTitlebar + wl-csd), matching pc's CSD Wayland clients.
+    const mode = wineDecorations();
+    const native = mode === "native";
     let winRef: unknown = null;
     let instRef: WineWindowInstance | null = null;
     const { win, value } = await mountToolkitInstanceWindow<WineWindowInstance>(
@@ -124,31 +130,41 @@ export function create() {
         noMaximize: true,
         width: 380,
         height: 150,
-        // Real-WM close semantics: the × asks the running program to close
-        // (WM_CLOSE — save prompts appear as their own windows); the pc
-        // window only really closes when the guest window dies or nothing
-        // is running.
-        onClose: (w: unknown) => {
-          if (!instRef?.driver.requestClose()) closeWindow(w);
-        },
+        // Native mode gets no pc titlebar — the guest draws its own; its own ×
+        // posts WM_CLOSE. Managed mode keeps pc's titlebar, whose × asks the
+        // running program to close (WM_CLOSE — save prompts appear as their own
+        // windows); the pc window only really closes when the guest window dies.
+        ...(native
+          ? { noTitlebar: true }
+          : {
+              onClose: (w: unknown) => {
+                if (!instRef?.driver.requestClose()) closeWindow(w);
+              },
+            }),
       },
       (chrome) => {
-        chrome.setTitle(name + " — Wine");
-        const view = buildWineView(chrome);
+        if (!native) chrome.setTitle(name + " — Wine");
+        const view = buildWineView(chrome, native);
         let driver: WineDriver | undefined;
         // hostEl runs synchronously — driver is assigned before build returns.
         view.withHost((el) => {
-          driver = createWineDriver(el, {
-            onStatus: (m) => view.setStatus(m),
-            setStatusVisible: (v) => view.setStatusVisible(v),
-            setTitle: (t) => chrome.setTitle(t),
-            getPrimaryWin: () => winRef,
-          });
+          driver = createWineDriver(
+            el,
+            {
+              onStatus: (m) => view.setStatus(m),
+              setStatusVisible: (v) => view.setStatusVisible(v),
+              setTitle: (t) => chrome.setTitle(t),
+              getPrimaryWin: () => winRef,
+            },
+            mode,
+          );
         });
         return { driver: driver!, booted: false };
       },
     );
     winRef = win;
+    // Native: the driver strips pc's own frame (wl-csd) on the primary window
+    // when it adopts it — kept in the DOM-typed driver, not here (no-DOM gate).
     showWindowGroup(win);
     const inst = value;
     instRef = inst;

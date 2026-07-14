@@ -198,8 +198,12 @@ html.mobile .cb-dialog-btn {
 /* Early-Mac-OS-X sheets have no titlebar of their own — they slide out of the
    PARENT's titlebar as a borderless panel. Hide the sheet's titlebar entirely;
    a sheet is dismissed via its own buttons, Esc, or clicking the dimmed parent
-   area (buttonless sheets rely on the latter two). */
-.tk-window.cb-dialog-sheet cb-titlebar { display: none; }
+   area (buttonless sheets rely on the latter two).
+   !important: WindowSurface builds its titlebar with inline styles
+   (`.flexRow()` → `display: flex`), which beats any stylesheet rule of
+   plain specificity — same reasoning as the paper-skin rules in
+   sdk/gui/window-surface.ts's FRAME_CSS. */
+.tk-window.cb-dialog-sheet cb-titlebar { display: none !important; }
 
 /* Modal host — a chrome-less native <dialog> that only provides modality
    (top-layer, ::backdrop, focus trap, Esc). It fills the viewport (rather than

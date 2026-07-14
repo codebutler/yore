@@ -350,7 +350,7 @@
           "path": "js/guest-services.js",
           "title": "guest-services",
           "blurb": "the desktop's built-in host services on the virtual LAN.",
-          "exports": ["ensureGuestServices"]
+          "exports": ["allocCid", "getNinePServer", "ensureGuestServices"]
         },
         {
           "path": "js/host-commands.js",

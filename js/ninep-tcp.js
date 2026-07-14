@@ -75,17 +75,23 @@ export function createNinePFramer(onFrame, onError) {
  * is up (now, if already enabled).
  * @param {{ handle: (bytes: Uint8Array, cid: number) => Promise<Uint8Array> | Uint8Array }} server
  *   a createNinePServer instance (or anything speaking its handle contract)
- * @param {{ port?: number }} [opts]
+ * @param {{ port?: number, allocCid?: () => number }} [opts]
+ *   Pass `allocCid` when the server is SHARED with other transports (the
+ *   Machines virtio-9p bridge draws from js/guest-services.js's allocator) —
+ *   a private counter here would collide cids, silently sharing fid
+ *   namespaces across transports. The private fallback is only for a server
+ *   instance this listener exclusively owns (tests).
  * @returns {{ port: number, unregister: () => void }}
  */
 export function serveNinePTcp(server, opts = {}) {
   const port = opts.port ?? NINEP_TCP_PORT;
   let nextCid = 1;
+  const allocCid = opts.allocCid ?? (() => nextCid++);
   return registerService({
     port,
     label: "9P file sharing",
     onConnection(conn) {
-      const cid = nextCid++;
+      const cid = allocCid();
       const surface = connSurface(conn);
       // Requests are answered strictly in arrival order per connection (a 9P
       // client may pipeline by tag; ordered replies are always legal).

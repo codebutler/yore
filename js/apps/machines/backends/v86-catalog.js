@@ -334,7 +334,11 @@ export const V86_PROFILES = [
         size: 5166352,
         async: false,
       },
-      filesystem: {},
+      // pc's VFS as a virtio-9p device (#428-B) instead of the vestigial empty
+      // fs9p share this profile used to carry (it roots from the bzimage's
+      // embedded initramfs, so the internal fs9p served nothing). In-guest:
+      //   mount -t 9p -o trans=virtio,version=9p2000.L host9p /mnt/pc
+      pc_vfs_9p: true,
       cmdline: "tsc=reliable mitigations=off random.trust_cpu=on",
       mouse_disabled_default: true,
       memory_size: 134217728,
@@ -352,7 +356,7 @@ export const V86_PROFILES = [
         size: 10068480,
         async: false,
       },
-      filesystem: {},
+      pc_vfs_9p: true, // pc VFS over virtio-9p (#428-B) — see buildroot above
       cmdline: "tsc=reliable mitigations=off random.trust_cpu=on",
       memory_size: 134217728,
       vga_memory_size: 8388608,

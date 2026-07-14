@@ -5,6 +5,19 @@
 # Needs kernel 9p support (CONFIG_NET_9P_FD / trans=tcp). The export is pc's
 # real VFS: /Home is writable, system mounts are read-only.
 
+# Bring the virtual NIC up with DHCP if there's no default route yet — the
+# pc/v86 gateway (10.0.2.1) runs a DHCP server, but a fresh guest may not have
+# leased an address, which fails the mount with "Network is unreachable".
+# Idempotent: a no-op once a default route exists.
+ensure_net() {
+  ip route 2>/dev/null | grep -q '^default' && return 0
+  iface=$(ip -o link 2>/dev/null | awk -F': ' '$2!="lo"{print $2; exit}')
+  [ -n "$iface" ] || iface=eth0
+  ip link set "$iface" up 2>/dev/null
+  udhcpc -i "$iface" -q -t 5 -n >/dev/null 2>&1 || true
+}
+ensure_net
+
 GW="${PC_GATEWAY:-$(ip route 2>/dev/null | awk '/^default/ {print $3; exit}')}"
 GW="${GW:-10.0.2.1}"
 MNT="${1:-/mnt/pc}"

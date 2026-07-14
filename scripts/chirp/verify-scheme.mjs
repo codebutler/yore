@@ -47,7 +47,7 @@ await page.evaluate(async (pk) => {
   await dispatchUrl(`chirp:user?pk=${pk}`);
 }, FAKE_PK);
 
-const win = page.locator('cb-window[app="chirp"]');
+const win = page.locator(':is(cb-window, .tk-window)[app="chirp"]');
 await win.waitFor({ timeout: 5000 });
 
 if (checkErrors() || (await checkBsod())) {

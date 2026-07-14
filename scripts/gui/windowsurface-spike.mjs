@@ -38,7 +38,7 @@ async function freezeAndIsolate(page, selectorToKeep) {
       "*, *::before, *::after { animation: none !important; transition: none !important; }",
     );
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-    for (const w of document.querySelectorAll("cb-window")) {
+    for (const w of document.querySelectorAll(":is(cb-window, .tk-window)")) {
       if (!w.matches(keep)) w.style.display = "none";
     }
   }, selectorToKeep);

@@ -17,11 +17,24 @@ import { toolkitApp, mountToolkitWindow, mountToolkitInstanceWindow } from "../.
 import { showWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 import { on as busOn } from "../../bus.js";
 import { confirmDialog } from "../../dialog.js";
-import { listVms, deleteVm, createVm, loadSnapshot, saveSnapshot, markBooted } from "./store.ts";
+import {
+  listVms,
+  deleteVm,
+  createVm,
+  loadSnapshot,
+  saveSnapshot,
+  deleteSnapshot,
+  markBooted,
+  updateVmSettings,
+  mergeVmConfig,
+  normalizeOverrides,
+  dedupeName,
+} from "./store.ts";
 import { createQgaClient } from "../../guest-agent/qga.js";
 import { GALLERY_BACKEND_IDS, getBackend } from "./backends/registry.js";
 import { buildMachinesView, type MachinesViewHandle, type Profile } from "./view.ts";
 import { buildGalleryView, type GalleryEntry } from "./gallery-view.ts";
+import { buildSettingsView, type SettingsFieldSpec, type SettingsResult } from "./settings-view.ts";
 import { buildVmView } from "./vm-view.ts";
 import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
@@ -124,14 +137,113 @@ export function createMachines() {
     );
   }
 
-  async function bootVm(id: string | null): Promise<void> {
-    if (!id || running.has(id)) return;
+  // "Settings" opens a sheet on the manager window (same shape as the New
+  // gallery): General (rename) + one row per backend-declared hardware knob
+  // (Backend.settingsFields — see backends/backend-types.js). The picked
+  // values are normalized against the profile defaults and stored as the VM
+  // record's `overrides`, merged over profile.config at boot.
+  let settingsOpenFor: string | null = null;
+  async function openSettings(): Promise<void> {
+    const id = view?.selectedId.get();
+    if (!id || running.has(id) || settingsOpenFor === id) return;
+    const managerWin = findManagerWindow();
+    if (!managerWin) return;
+    const vmId = id;
     const vms = await listVms();
-    const vm = vms.find((v) => v.id === id);
-    if (!vm) return;
+    const found = vms.find((v) => v.id === vmId);
+    if (!found) return;
+    // Re-bound so the narrowed types flow into the hoisted `save` below.
+    const vm = found;
     const backend = await getBackend(vm.backendId);
     const profile = backend.catalog().find((p: { id: string }) => p.id === vm.profileId);
     if (!profile) return;
+    const config = profile.config as Record<string, unknown>;
+    const fields = (backend.settingsFields?.(profile) ?? []) as SettingsFieldSpec[];
+
+    // Per-field profile default + current effective value (override wins).
+    const defaults: Record<string, unknown> = {};
+    const initial: Record<string, number> = {};
+    for (const f of fields) {
+      defaults[f.key] = config[f.key];
+      const cur = vm.overrides?.[f.key] ?? config[f.key];
+      initial[f.key] = typeof cur === "number" ? cur : f.choices[0];
+    }
+
+    async function save(result: SettingsResult): Promise<void> {
+      const trimmed = result.name.trim();
+      const taken = vms.filter((v) => v.id !== vmId).map((v) => v.name);
+      const name = trimmed ? dedupeName(trimmed, taken) : vm.name;
+      const overrides = normalizeOverrides(result.values, defaults);
+      // A backend snapshot bakes the old hardware in (v86's save-state is
+      // full guest RAM) — restoring it under different hardware would be
+      // stale/incompatible, so changing hardware discards the saved state
+      // (with consent; cancelling keeps everything unchanged).
+      const hwChanged = JSON.stringify(overrides ?? {}) !== JSON.stringify(vm.overrides ?? {});
+      if (hwChanged && (await loadSnapshot(vmId))) {
+        const ok = await confirmDialog(
+          "Changing hardware settings discards this machine's saved state. Continue?",
+        );
+        if (!ok) return;
+        await deleteSnapshot(vmId);
+      }
+      await updateVmSettings(vmId, { name, overrides });
+      closeWindow(win);
+      settingsOpenFor = null;
+      refresh();
+    }
+
+    settingsOpenFor = id;
+    const { win } = await mountToolkitWindow(
+      {
+        app: "machines",
+        title: `${vm.name} — Settings`,
+        sheet: managerWin,
+        noTaskButton: true,
+        width: 420,
+        height: 300,
+        minWidth: 320,
+        minHeight: 220,
+      },
+      (chrome) =>
+        buildSettingsView(chrome, {
+          vmName: vm.name,
+          fields,
+          initial,
+          onCancel: () => {
+            closeWindow(win);
+            settingsOpenFor = null;
+          },
+          onOk: (result) => void save(result),
+        }),
+    );
+    // Cover every close path (Escape/× as well as the buttons above).
+    const unsub = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
+      if (closingWin !== win) return;
+      unsub();
+      settingsOpenFor = null;
+    });
+  }
+
+  async function bootVm(id: string | null): Promise<void> {
+    if (!id || running.has(id)) return;
+    const vmId = id;
+    const vms = await listVms();
+    const found = vms.find((v) => v.id === vmId);
+    if (!found) return;
+    // Re-bound so the narrowed types flow into the hoisted `save` below.
+    const vm = found;
+    const backend = await getBackend(vm.backendId);
+    const catalogProfile = backend.catalog().find((p: { id: string }) => p.id === vm.profileId);
+    if (!catalogProfile) return;
+    // Apply the VM's Settings overrides (keys declared by the backend's
+    // settingsFields) over the profile's backend-private config — the one
+    // sanctioned merge point (see backends/backend-types.js).
+    const profile = vm.overrides
+      ? {
+          ...catalogProfile,
+          config: mergeVmConfig(catalogProfile.config as Record<string, unknown>, vm.overrides),
+        }
+      : catalogProfile;
     const savedState = await loadSnapshot(id);
 
     let handle: any = null;
@@ -332,6 +444,7 @@ export function createMachines() {
     (chrome) => {
       view = buildMachinesView(chrome, {
         onNew: () => openGallery(),
+        onSettings: () => openSettings(),
         onStart: () => bootVm(view?.selectedId.get() ?? null),
         onPowerOff: () => powerOffSelected(),
         onRemove: () => removeSelected(),

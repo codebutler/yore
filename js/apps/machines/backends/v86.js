@@ -32,6 +32,21 @@ function nextPortMac() {
 }
 /** @typedef {import("./backend-types.js").Backend} Backend */
 /** @typedef {import("./backend-types.js").VmHandle} VmHandle */
+/** @typedef {import("./backend-types.js").SettingsField} SettingsField */
+
+const MB = 1024 * 1024;
+// The standard menus offered in the Settings dialog. v86 takes any byte
+// count, so these are just sensible powers-of-two spans; the profile's own
+// default is spliced in below if a catalog entry uses a non-listed value.
+const MEMORY_CHOICES = [32, 64, 128, 256, 512, 1024, 2048].map((n) => n * MB);
+const VGA_MEMORY_CHOICES = [1, 2, 4, 8, 16, 32].map((n) => n * MB);
+
+/** Ascending choice list guaranteed to contain the profile's default.
+ *  @param {number[]} choices @param {unknown} def @returns {number[]} */
+function withDefault(choices, def) {
+  if (typeof def !== "number" || choices.includes(def)) return choices;
+  return [...choices, def].sort((a, b) => a - b);
+}
 
 // Vendored asset URLs resolved against THIS module (so they're correct whatever
 // the document base / pr-preview subpath), passed to the worker which fetches
@@ -48,6 +63,25 @@ export const v86Backend = {
   exclusive: false,
   catalog() {
     return V86_PROFILES;
+  },
+  settingsFields(profile) {
+    // The two knobs every v86 profile carries (the catalog sets both on all
+    // 118 entries). Keys are v86-native config fields — the manager persists
+    // the picked values opaquely and merges them over config at boot (see
+    // backend-types.js "settingsFields").
+    const c = /** @type {{ memory_size?: number, vga_memory_size?: number }} */ (profile.config);
+    return [
+      {
+        key: "memory_size",
+        label: "Base Memory",
+        choices: withDefault(MEMORY_CHOICES, c.memory_size),
+      },
+      {
+        key: "vga_memory_size",
+        label: "Video Memory",
+        choices: withDefault(VGA_MEMORY_CHOICES, c.vga_memory_size),
+      },
+    ];
   },
   async boot(container, profile, savedState, onProgress) {
     const canvas = document.createElement("canvas");

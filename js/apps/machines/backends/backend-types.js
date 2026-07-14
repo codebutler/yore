@@ -15,6 +15,18 @@
 //   nothing outside the backend may interpret it (store.ts's bootSource() is
 //   the one tolerated read, display-only).
 //
+// settingsFields(profile) — OPTIONAL, synchronous, side-effect free. Returns
+//   the user-tunable hardware knobs (SettingsField[]) for one profile, each
+//   naming a Profile.config key plus the allowed values. This is how per-VM
+//   settings stay compatible with config being backend-private: the BACKEND
+//   declares which keys are safe to override and with what values; the manager
+//   only stores the picked values opaquely on the VM record (VmRecord.overrides)
+//   and shallow-merges them over profile.config at boot — it never invents or
+//   interprets a key itself. Values are bytes (displayed via store.ts's
+//   fmtMem, display-only like bootSource). A backend with nothing tunable
+//   (Mini vMac's fixed hardware) simply omits the method — the Settings dialog
+//   then offers rename only.
+//
 // boot(container, profile, savedState?, onProgress?) — mounts the guest's
 //   screen into the given container element and resolves to a VmHandle once the
 //   emulator is CONSTRUCTED (NOT necessarily once the guest OS is up: a backend
@@ -92,6 +104,12 @@
  *  @property {Object} config        backend-private boot config
  */
 
+/** @typedef {Object} SettingsField  one user-tunable hardware knob (see settingsFields)
+ *  @property {string} key           Profile.config key the override replaces
+ *  @property {string} label         display label ("Base Memory")
+ *  @property {number[]} choices     allowed values in bytes, ascending (must include the profile default)
+ */
+
 /** @typedef {{ write(bytes: Uint8Array): void, onData(cb: (b: Uint8Array) => void): void }} SerialChannel */
 
 /** @typedef {Object} BootProgress   asset-download progress during boot (see header)
@@ -117,6 +135,7 @@
  *  @property {string} label
  *  @property {boolean} exclusive   true => only one running instance (acquire emscripten-slot)
  *  @property {() => Profile[]} catalog
+ *  @property {(profile: Profile) => SettingsField[]} [settingsFields]  optional per-profile tunables (see below)
  *  @property {(container: HTMLElement, profile: Profile, savedState?: Blob, onProgress?: (p: BootProgress) => void) => Promise<VmHandle>} boot
  */
 

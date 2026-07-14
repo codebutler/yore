@@ -65,6 +65,14 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [Closing the drag gap the previous post left open](./2026-07-14-cluster-drag-parity.md) —
+  the shell-migration epic's close-out post found and deliberately deferred a
+  known regression: dragging the Amp cluster's lead window no longer carries
+  its docked panels along. This post reads the deleted `cb-window.js` drag
+  handler out of git history as the spec, ports the four functions that never
+  moved into `cluster.js`, and proves the classic detach/re-dock contract
+  with mid-drag Playwright screenshots — not just a snap-to-end test that
+  would have missed a "catches up only on drop" bug.
 - [The virtio-9p device that was already there](./2026-07-14-the-virtio-9p-device-that-was-already-there.md) —
   testing the Guest Tools CD in a real guest surfaced a "0 MB" wizard, a DHCP
   fight on Arch, and "why isn't this like UTM's VirtFS?" — answered by a

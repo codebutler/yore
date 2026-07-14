@@ -1011,7 +1011,14 @@
           "path": "js/window-manager/cluster.js",
           "title": "cluster",
           "blurb": "cross-window dock/cluster layout system (Amp's docked subordinate windows: Viz/Playlist/Sequencer hanging off the lea…",
-          "exports": ["reflowCluster"]
+          "exports": [
+            "ensureDefaultDocks",
+            "isDescendantOf",
+            "collectDockSubtree",
+            "findDockTarget",
+            "saveClusterDocks",
+            "reflowCluster"
+          ]
         },
         {
           "path": "js/window-manager/dialog-host.js",

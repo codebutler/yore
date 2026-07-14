@@ -106,7 +106,7 @@ export function consumeUncaughtDropFlag() {
 // drag is effectively cancelled. (Mirrors the chrome guards used in
 // window-manager and desktop file-drop handling.)
 const NON_DESKTOP_GUARD =
-  "cb-window, cb-taskbar, cb-start-menu, cb-start-button, cb-task-button, cb-tray, cb-tray-icon, .cb-context-menu, .cb-popup";
+  ".tk-window, cb-taskbar, cb-start-menu, cb-start-button, cb-task-button, cb-tray, cb-tray-icon, .cb-context-menu, .cb-popup";
 
 // Install the suppression handlers once at module load. Without them
 // the browser plays a "snap back to source" animation on every drop

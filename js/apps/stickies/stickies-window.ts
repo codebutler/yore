@@ -2,9 +2,10 @@
 // dom-host.js. Everything that could be expressed through a seam (mounting,
 // menus, VFS, tray, dialogs) now lives in index.ts, which stays on the
 // no-DOM gate by treating every cb-window handle as an opaque value. What's
-// left here is real DOM: reading/writing a cb-window's inline style
+// left here is real DOM: reading/writing a window's inline style
 // (geometry + the paper palette custom properties — the system paper-skin
-// chrome in css/cb-window.css reads them, see colors.ts), window-level
+// chrome in sdk/gui/window-surface.ts's `FRAME_CSS` reads them, see
+// colors.ts), window-level
 // events (pagehide, viewport width, the dark-scheme flip), and the
 // per-window contextmenu/geom-changed/active-class wiring.
 //
@@ -20,8 +21,8 @@ import { isMobile } from "../../mobile.js";
 import { TITLEBAR_H, DEFAULT_W, DEFAULT_H } from "./store.ts";
 import { paperPalette, PAPER_LINE } from "./colors.ts";
 
-// The paper look rides the SYSTEM paper skin (css/cb-window.css,
-// `cb-window[skin="paper"]`) — structural chrome only; all color comes from
+// The paper look rides the SYSTEM paper skin (sdk/gui/window-surface.ts's
+// `FRAME_CSS`, `.tk-window[skin="paper"]`) — structural chrome only; all color comes from
 // the inline custom properties applied here per window. Inline properties
 // inherit into the shadow root, so view.ts's widgets (var(--sticky-paper)
 // etc.) and the skin's scrollbar rules (var(--paper-thumb)) both see them.

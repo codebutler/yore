@@ -1,9 +1,10 @@
 /* System modal dialogs (alert / confirm). One full-screen backdrop
-   covers everything else; the dialog itself shares cb-window's chrome
+   covers everything else; the dialog itself shares the window's chrome
    vocabulary (VT323, accent borders, scanline texture). */
 
 /* Dialogs are mountWindow windows tagged `.cb-dialog`: the frame, titlebar,
-   close glyph, border, and scanline texture all come from cb-window.css. A
+   close glyph, border, and scanline texture all come from the shared
+   WindowSurface chrome (sdk/gui/window-surface.ts's `FRAME_CSS`). A
    parentless dialog is `modal: true` (hosted in a native <dialog> — see
    .cb-modal-host below); a parented one is `sheet: parentWin`. These rules add
    only the dialog-specific bits on top of the window chrome.
@@ -12,13 +13,13 @@
    and long messages don't run edge-to-edge. The file picker widens this via
    .cb-dialog:has(.cb-file-picker) in cb-file-picker.css.
 
-   Root selectors use the tag-agnostic `:is(cb-window, .tk-window)` union
-   (Phase 3c's mountWindow cutover — js/window-manager/window-el.js's
-   WINDOW_SEL) so dialogs still match once they mount as WindowSurface
-   `.tk-window` divs instead of `<cb-window>` custom elements. Descendant
-   tags (cb-titlebar/cb-collapse/cb-close/.cb-title) keep matching
-   unchanged — WindowSurface stamps the same classic tag/class names. */
-:is(cb-window, .tk-window).cb-dialog {
+   Root selector is `.tk-window` (js/window-manager/window-el.js's
+   WINDOW_SEL) — every window, including dialogs, mounts as a WindowSurface
+   `.tk-window` div (the shell-migration epic deleted the old `<cb-window>`
+   custom element entirely). Descendant tags (cb-titlebar/cb-collapse/
+   cb-close/.cb-title) keep matching unchanged — WindowSurface stamps those
+   same classic tag/class names on its own DOM. */
+.tk-window.cb-dialog {
   min-width: 280px;
   max-width: 440px;
   max-height: calc(100vh - 32px);
@@ -26,12 +27,12 @@
 
 /* The titlebar is NOT a drag handle (modals are centered; sheets follow their
    parent), so drop the grab cursor the window titlebar carries. */
-:is(cb-window, .tk-window).cb-dialog cb-titlebar { cursor: var(--cursor-default); }
+.tk-window.cb-dialog cb-titlebar { cursor: var(--cursor-default); }
 
 /* No roll-up affordance on a dialog — cb-window always stamps <cb-collapse>,
    so suppress it (same approach Butler uses). Close is the only chrome button
    (minimize/maximize are suppressed at mount via noMinimize/noMaximize). */
-:is(cb-window, .tk-window).cb-dialog cb-collapse { display: none; }
+.tk-window.cb-dialog cb-collapse { display: none; }
 
 /* Dialogs/sheets and the Run launcher sit OUTSIDE the window activation stack
    (a modal lives in a <dialog> host; a sheet/Run loses focus only by being
@@ -40,19 +41,19 @@
    `cb-window:not(.active) button { pointer-events:none }` disables their OWN
    buttons. Force the active presentation. Higher specificity than the inactive
    rules (no !important) so the fade-in start state is preserved. */
-:is(cb-window, .tk-window).cb-dialog.fade-in.visible:not(.active),
-:is(cb-window, .tk-window).cb-run-dialog.fade-in.visible:not(.active) { opacity: 1; }
-:is(cb-window, .tk-window).cb-dialog:not(.active) :is(button, [role="button"]),
-:is(cb-window, .tk-window).cb-run-dialog:not(.active) :is(button, [role="button"]) { pointer-events: auto; }
-:is(cb-window, .tk-window).cb-dialog:not(.active) cb-titlebar,
-:is(cb-window, .tk-window).cb-run-dialog:not(.active) cb-titlebar {
+.tk-window.cb-dialog.fade-in.visible:not(.active),
+.tk-window.cb-run-dialog.fade-in.visible:not(.active) { opacity: 1; }
+.tk-window.cb-dialog:not(.active) :is(button, [role="button"]),
+.tk-window.cb-run-dialog:not(.active) :is(button, [role="button"]) { pointer-events: auto; }
+.tk-window.cb-dialog:not(.active) cb-titlebar,
+.tk-window.cb-run-dialog:not(.active) cb-titlebar {
   background: repeating-linear-gradient(
     0deg, transparent 0px, transparent 1px,
     rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px
   ) !important;
 }
-:is(cb-window, .tk-window).cb-dialog:not(.active) .cb-title,
-:is(cb-window, .tk-window).cb-run-dialog:not(.active) .cb-title { background: var(--bg-button); }
+.tk-window.cb-dialog:not(.active) .cb-title,
+.tk-window.cb-run-dialog:not(.active) .cb-title { background: var(--bg-button); }
 
 /* The modal cb-window keeps its default position:absolute so it can be dragged
    (a static window ignores the left/top the drag sets — it'd stay pinned to the
@@ -124,7 +125,7 @@ html.mobile .cb-dialog.open    { transform: none; }
 html.mobile .cb-dialog.closing { transform: none; }
 /* The generic mobile rule hides every cb-window titlebar; a dialog still
    needs its close X, so re-show it (higher specificity than the hide rule). */
-html.mobile :is(cb-window, .tk-window).cb-dialog > cb-titlebar { display: flex; }
+html.mobile .tk-window.cb-dialog > cb-titlebar { display: flex; }
 html.mobile .cb-dialog cb-titlebar {
   height: 44px;
   padding: 0 8px;
@@ -188,7 +189,7 @@ html.mobile .cb-dialog-btn {
    left/top/z each frame (centered on the parent's top edge, viewport-clamped);
    we only cap the size here. NO transform: cb-window owns `transform` for its
    fade-in, so the JS sets the real left edge rather than translateX(-50%). */
-:is(cb-window, .tk-window).cb-dialog-sheet {
+.tk-window.cb-dialog-sheet {
   position: absolute;
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 24px);
@@ -198,7 +199,7 @@ html.mobile .cb-dialog-btn {
    PARENT's titlebar as a borderless panel. Hide the sheet's titlebar entirely;
    a sheet is dismissed via its own buttons, Esc, or clicking the dimmed parent
    area (buttonless sheets rely on the latter two). */
-:is(cb-window, .tk-window).cb-dialog-sheet cb-titlebar { display: none; }
+.tk-window.cb-dialog-sheet cb-titlebar { display: none; }
 
 /* Modal host — a chrome-less native <dialog> that only provides modality
    (top-layer, ::backdrop, focus trap, Esc). It fills the viewport (rather than

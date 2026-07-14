@@ -15,7 +15,7 @@ import { workingArea } from "../window-manager/index.js";
 import { clampToMain } from "./section-layout.js";
 
 const DESKTOP_GUARD =
-  "cb-window, cb-taskbar, cb-start-menu, cb-desktop-icon, .cb-context-menu, a, button, input, textarea, select, label, dialog.cb-dialog-sheet, .cb-dialog-sheet-dim";
+  ".tk-window, cb-taskbar, cb-start-menu, cb-desktop-icon, .cb-context-menu, a, button, input, textarea, select, label, dialog.cb-dialog-sheet, .cb-dialog-sheet-dim";
 
 // Lazy — re-evaluates currentVisual/savedWp + wallpaper list each open.
 function wallpaperItems() {

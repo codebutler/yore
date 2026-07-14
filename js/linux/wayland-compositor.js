@@ -264,7 +264,7 @@ async function boot() {
         canvas.style.outline = "none";
         if (csd) {
           canvas.setAttribute("data-no-drag", "");
-          // Tag the host so cb-window.css drops its own frame/background/shadow —
+          // Tag the host so WindowSurface's FRAME_CSS drops its own frame/background/shadow —
           // the guest draws its decorations (incl. a transparent shadow margin) in
           // its buffer, and the host chrome would otherwise show through as a white
           // double-frame (the "white box around the gtk window").

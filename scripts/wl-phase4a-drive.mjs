@@ -86,7 +86,7 @@ if (menuClicked !== "clicked-menu-item") {
 let info;
 for (let i = 0; i < 40; i++) {
   info = await page.evaluate(() => {
-    const wins = [...document.querySelectorAll('cb-window[app="linux"]')];
+    const wins = [...document.querySelectorAll('.tk-window[app="linux"]')];
     return wins.map((w) => {
       const root = w.$root || w.shadowRoot;
       const c = root && root.querySelector("canvas");

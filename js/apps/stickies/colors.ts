@@ -4,10 +4,11 @@
 // than inverting to blueprint chrome, so the metaphor reads in both modes.
 //
 // stickies-window.ts applies a palette to a window as INLINE custom
-// properties on the cb-window host (custom properties inherit through the
+// properties on the window host (custom properties inherit through the
 // shadow boundary for free); view.ts's widgets and the system paper-skin
-// chrome (css/cb-window.css `cb-window[skin="paper"]`) read them back via
-// var(...). Headless-importable per the bun-test rule: pure data + lookups.
+// chrome (sdk/gui/window-surface.ts's `FRAME_CSS`, `.tk-window[skin="paper"]`)
+// read them back via var(...). Headless-importable per the bun-test rule:
+// pure data + lookups.
 
 export interface PaperPalette {
   /** rgb components, same shape as the global `--c-accent` token — every

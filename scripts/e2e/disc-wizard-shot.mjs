@@ -7,7 +7,7 @@ import { existsSync, unlinkSync } from "fs";
 
 const BASE = process.argv[2] || "http://localhost:8099";
 const OUT_DIR = ".screenshots/feat-disc-package-system";
-const WIN = ':is(cb-window, .tk-window)[app="installer"]';
+const WIN = '.tk-window[app="installer"]';
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage();

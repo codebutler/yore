@@ -28,10 +28,10 @@ await page.locator("cb-tray").screenshot({ path: ".screenshots/worktree-chirp-ph
 
 // Click the tray icon → window shows on Notifications, attention cleared.
 await page.locator('cb-tray-icon[data-id="chirp"]').click();
-await page.waitForSelector(':is(cb-window, .tk-window)[app="chirp"]', { timeout: 5000 });
+await page.waitForSelector('.tk-window[app="chirp"]', { timeout: 5000 });
 await page.waitForTimeout(300);
 const onNotifTab = await page.evaluate(() => {
-  const w = document.querySelector(':is(cb-window, .tk-window)[app="chirp"]');
+  const w = document.querySelector('.tk-window[app="chirp"]');
   const v = w?.$root?.querySelector('.chirp-view[data-view="notifications"]');
   return v && !v.hidden;
 });

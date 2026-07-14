@@ -239,7 +239,7 @@ export async function showProperties(entry) {
     title: "Info",
     // Utility window: no minimize, no maximize, no task button (it
     // lives only on the desktop). The `utility` flag also opts into
-    // the compact titlebar styling in cb-window.css.
+    // the compact titlebar styling in sdk/gui/window-surface.ts's FRAME_CSS.
     utility: true,
     noMinimize: true,
     noMaximize: true,

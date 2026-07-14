@@ -7,11 +7,12 @@
 // index.ts to drive.
 //
 // Colors: the paper/ink/line custom properties (--sticky-paper,
-// --sticky-ink, --sticky-line-color) are set INLINE on the cb-window HOST
+// --sticky-ink, --sticky-line-color) are set INLINE on the window HOST
 // by stickies-window.ts (palette data in colors.ts) and inherit through
 // the shadow boundary for free (custom properties cross shadow roots), so
 // these widgets read them with plain `var(...)` — no app stylesheet at all
-// (the window chrome rides the system paper skin in css/cb-window.css).
+// (the window chrome rides the system paper skin in sdk/gui/window-surface.ts's
+// FRAME_CSS).
 
 import {
   Window,

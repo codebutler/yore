@@ -94,7 +94,7 @@
    cb-window (Filer). Picker dialogs aren't .active-tracked, so this
    rule is a no-op there. Tag-agnostic union (Phase 3c's mountWindow
    cutover) so this still matches a WindowSurface `.tk-window` div. */
-:is(cb-window, .tk-window):not(.active) .cb-folder-view-tile.is-selected {
+.tk-window:not(.active) .cb-folder-view-tile.is-selected {
   background: rgb(var(--c-fg) / 0.08);
   outline-color: rgb(var(--c-fg) / 0.35);
 }

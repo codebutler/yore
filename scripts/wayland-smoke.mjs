@@ -31,7 +31,7 @@ let painted = null;
 for (let i = 0; i < 40; i++) {
   await page.waitForTimeout(500);
   painted = await page.evaluate(() => {
-    const wins = Array.from(document.querySelectorAll('cb-window[app="linux"]'));
+    const wins = Array.from(document.querySelectorAll('.tk-window[app="linux"]'));
     for (const win of wins) {
       const canvas = win.$root?.querySelector("canvas");
       if (!canvas || !canvas.width || !canvas.height) continue;
@@ -77,7 +77,7 @@ console.log("painted:", JSON.stringify(painted));
 if (painted) {
   // Screenshot just the wl-eyes cb-window.
   const winHandle = await page.evaluateHandle(() => {
-    const wins = Array.from(document.querySelectorAll('cb-window[app="linux"]'));
+    const wins = Array.from(document.querySelectorAll('.tk-window[app="linux"]'));
     return wins.find((w) => w.$root?.querySelector("canvas")?.width > 1) || wins[0];
   });
   const el = winHandle.asElement();

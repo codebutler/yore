@@ -7,10 +7,10 @@
 
 /* No roll-up button — cb-window always stamps <cb-collapse>; suppress it so
    Run shows only the close button (minimize/maximize suppressed at mount).
-   Root selector uses the tag-agnostic `:is(cb-window, .tk-window)` union
+   Root selector uses the tag-agnostic `.tk-window` union
    (Phase 3c's mountWindow cutover) so this still matches once Run mounts as
    a WindowSurface `.tk-window` div. */
-:is(cb-window, .tk-window).cb-run-dialog cb-collapse { display: none; }
+.tk-window.cb-run-dialog cb-collapse { display: none; }
 
 .cb-run-body {
   padding: 10px 12px 12px;

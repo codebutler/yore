@@ -21,7 +21,6 @@ import { installDocumentBaseSheets } from "./base-sheet.js";
 import "./canvas-grid.js";
 import "./keyboard.js";
 import "./anim-speed.js";
-import "./components/cb-window.js";
 import "./components/cb-toolbar.js";
 import "./components/cb-taskbar.js";
 import "./components/cb-start-menu.js";

@@ -44,9 +44,9 @@
 //                   too heavy.
 //   skin          — structural chrome variant (string, e.g. "paper" for
 //                   Stickies' borderless note look). See
-//                   css/cb-window.css's `cb-window[skin="paper"]` block +
-//                   sdk/gui/window-surface.ts's matching `.tk-window`
-//                   paper-skin metrics/CSS.
+//                   sdk/gui/window-surface.ts's `.tk-window[skin="paper"]`
+//                   paper-skin metrics/CSS (`FRAME_CSS`) + css/window-body.css's
+//                   shadow-adopted paper-skin scrollbar rules.
 //   alwaysOnTop   — mark as an always-on-top window (boolean). Pinned
 //                   to a z-band above normal windows (but below modals
 //                   and the taskbar) so the window stays visible while
@@ -203,7 +203,6 @@
 // Returns the mounted cb-window element. Apps typically capture it to call
 // .setKeyHandler(...) or to query for inner elements.
 
-import "./components/cb-window.js";
 import "./components/cb-toolbar.js";
 import "./components/cb-select.js";
 import { CELL } from "./state.js";

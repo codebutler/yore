@@ -1373,7 +1373,7 @@ export function iconsSheet() {
 // a toolkit widget's compiled pseudo-state rules (sdk/gui/style-rule.ts's
 // named layers) can outrank it — see app-styles.js's `layeredBaseSheets()`
 // for the full rationale (identical to the one importCssLayered documents
-// for cb-window.css/cb-table.css).
+// for window-body.css/cb-table.css).
 export function layeredBaseSheet(layerName) {
   let sheet = layeredBase.get(layerName);
   if (!sheet) {

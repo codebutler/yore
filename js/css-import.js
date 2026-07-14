@@ -69,11 +69,11 @@ export function importCss(metaUrl, relPath) {
 // separately-adopted stylesheet that declares (and thus outranks) that layer
 // name can win the cascade over this file's otherwise-unlayered rules,
 // without needing `!important` anywhere. Used ONLY for toolkit windows (see
-// js/app-styles.js `layeredBaseSheets()`, which layers cb-window.css/
+// js/app-styles.js `layeredBaseSheets()`, which layers window-body.css/
 // cb-table.css through this helper and base.css/icons.css through
 // js/base-sheet.js's own layered variants) — classic apps keep importing
 // these files unlayered via `importCss` above, unaffected. None of
-// base.css/icons.css/cb-window.css/cb-table.css declare their own `@layer`,
+// base.css/icons.css/window-body.css/cb-table.css declare their own `@layer`,
 // `@import`, or `@charset` (verified — those are order-sensitive at-rules
 // that would need to precede the wrapper), so this is a safe wholesale wrap.
 // Per-file cached (independent of importCss's cache — a different sheet).

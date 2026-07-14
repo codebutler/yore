@@ -2,13 +2,13 @@
 // build of ktock/qemu-wasm (QEMU 8.2 + wasm TCG), running OFF the main thread
 // (#428-C).
 //
-// The engine is a multi-hundred-MB-class emscripten build, so it is NOT
-// vendored in-repo: engine + BIOS + guest image ship together on a disc
-// package (ensureDisc, .claude/rules/disc-packages.md) and are read back as
-// Blobs from the mounted disc. The emulator itself is instantiated inside a
-// module worker (qemu-worker.js); QEMU's main() then runs on a nested worker
-// pthread (-sPROXY_TO_PTHREAD), so this host module only blits frames and
-// forwards input — the v86.js shape exactly.
+// The engine (qemu-system-x86_64.{js,wasm,worker.js}), BIOS roms, and the
+// busybox guest image are vendored under vendor/qemu/ (like doom/scummvm)
+// and load lazily by URL on first boot — nothing is fetched until a qemu
+// profile starts. The emulator itself is instantiated inside a module worker
+// (qemu-worker.js); QEMU's main() then runs on a nested worker pthread
+// (-sPROXY_TO_PTHREAD), so this host module only blits frames and forwards
+// input — the v86.js shape exactly.
 //
 // Display comes from the vendored `-display wasm` backend patch
 // (vendor/qemu/wasm-display.patch): the worker polls the guest framebuffer
@@ -31,6 +31,11 @@ import { mountGuestScreen } from "./screen.js";
 
 const MB = 1024 * 1024;
 const MEMORY_CHOICES = [256, 512, 1024].map((n) => n * MB);
+
+// Vendored asset URLs resolved against THIS module (correct whatever the
+// document base / pr-preview subpath) — the v86 pattern. The worker fetches
+// them itself.
+const vendorUrl = (name) => new URL(`../../../../vendor/qemu/${name}`, import.meta.url).href;
 
 /** @type {Backend} */
 export const qemuBackend = {
@@ -58,17 +63,13 @@ export const qemuBackend = {
   async boot(container, profile, savedState, onProgress) {
     const config = /** @type {any} */ (profile.config);
 
-    // Install/mount the engine+guest disc (instant when already installed;
-    // the Setup wizard handles download UX on first use), then read every
-    // asset back as Blobs. The disc package IS the asset-sourcing story —
-    // nothing streams from a remote host at boot.
-    const { ensureDisc } = await import("../../../packages/install.js");
-    const vfs = await import("../../../vfs/index.js");
-    const mountPath = await ensureDisc(config.pkgId);
-    /** @type {Record<string, Blob>} */
+    // Everything the guest needs is vendored — hand the worker same-origin
+    // URLs; it fetches lazily (the engine wasm streams straight into
+    // WebAssembly compilation).
+    /** @type {Record<string, string>} */
     const files = {};
     for (const name of [...config.engineFiles, ...config.pack]) {
-      files[name] = await vfs.readBlob(`${mountPath}/${name}`);
+      files[name] = vendorUrl(name);
     }
 
     const canvas = document.createElement("canvas");
@@ -106,8 +107,7 @@ export const qemuBackend = {
           break;
         case "download-progress":
           // Fired once with done:true on the first painted frame — the guest
-          // is up. (Asset "downloads" are the disc install, which has its own
-          // wizard UX before boot() gets here.)
+          // is up.
           if (onProgress && m.done) onProgress({ loaded: 0, done: true });
           break;
         case "frame": {

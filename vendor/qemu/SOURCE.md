@@ -5,14 +5,13 @@ patched **ktock/qemu-wasm** build — QEMU 8.2.0 with the fork's WebAssembly TCG
 backend — compiled with emscripten to an ES6-module factory
 (`qemu-system-x86_64.{js,wasm,worker.js}`).
 
-**No binaries are committed.** The engine (~12 MB wasm) + BIOS roms + the
-busybox guest image ship on the `qemu-x86_64` **disc package** (channel row in
-`js/packages/registry.js`, published by
-`.github/workflows/qemu-engine-disc.yml`; see
-`.claude/rules/disc-packages.md`). This directory holds only the build
-pipeline: `build.sh` → `dist/`, then
-`bun scripts/build-qemu-x86_64-disc.mjs --assets vendor/qemu/dist` makes the
-`.iso`.
+**The artifacts are committed here** (doom/scummvm-style): the engine
+(`qemu-system-x86_64.{js,wasm,worker.js}`, ~12 MB wasm), the BIOS roms
+(`bios-256k.bin`, `vgabios-stdvga.bin`, `kvmvapic.bin`, `linuxboot_dma.bin`),
+and the busybox guest (`bzImage` + `rootfs.bin`). The backend loads them
+lazily by URL on first boot — nothing is fetched until a qemu profile starts.
+**Never hand-edit them** — `build.sh` rebuilds everything in Docker and
+refreshes the files in place.
 
 - Upstream fork: <https://github.com/ktock/qemu-wasm> (GPLv2, like the other
   vendored engines — DOOM, ScummVM)
@@ -58,16 +57,17 @@ Applied to the fork source before building:
 
 Plus one **post-build codemod** (`patch-es6-glue.mjs`, doom-precedented): the
 3.1.50 EXPORT_ES6 glue computes `new URL("….wasm", import.meta.url)` at
-factory-evaluation time, which throws on a `blob:` base — and the engine is
-always loaded from Blob URLs (disc-package reads), including inside the
-pthread workers. Wrapped in try/catch → bare filename.
+factory-evaluation time, which throws when the module is imported from a
+`blob:` URL. The vendored engine now loads from real same-origin URLs so the
+path is normally moot, but the guard keeps any future blob-loading embedder
+(tests, a packaged variant) from crashing every pthread worker. Wrapped in
+try/catch → bare filename.
 
 ## Runtime shape (what the backend relies on)
 
 - ES6 default-export factory; `PROXY_TO_PTHREAD` runs `main()` on a nested
-  worker pthread. `mainScriptUrlOrBlob` MUST be a blob object-URL **string**
-  (the pthread stub `import()`s it directly; a Blob stringifies to
-  `"[object Blob]"`).
+  worker pthread. `mainScriptUrlOrBlob` MUST be a URL **string** (the pthread
+  stub `import()`s it directly; a Blob stringifies to `"[object Blob]"`).
 - Boot assets are written into MEMFS `/pack/` in `preRun` (kernel, rootfs,
   BIOS roms; `-L /pack/`).
 - Teardown = terminate the embedding worker: the pthread workers are its
@@ -82,18 +82,15 @@ mouse, and virtio-9p for the future `/mnt/pc` VFS mount), with an inittab
 spawning shells on tty1 (VGA) and ttyS0. Built entirely in Docker
 (`guest/Dockerfile`), output `bzImage` + `rootfs.bin` (4 MB ext2).
 
-## Rebuild / republish
+## Rebuild
 
 ```sh
-vendor/qemu/build.sh                                  # → vendor/qemu/dist/
-bun scripts/build-qemu-x86_64-disc.mjs --assets vendor/qemu/dist qemu-x86_64.iso
+vendor/qemu/build.sh   # Docker; refreshes the committed artifacts in place
 ```
 
-Publishing goes through the **qemu-engine-disc** workflow (workflow_dispatch),
-which builds everything from scratch and uploads the content-addressed `.iso`
-+ `latest.json` channel pointer to `pc-packages` — the same channel model as
-guest-tools (no repo-pinned sha; the xorriso image isn't byte-reproducible and
-the engine build is a Docker pipeline).
+Needs Docker + network (toolchain image, QEMU emmake, guest kernel build —
+~30–60 min total). Commit the refreshed files like any other vendored
+artifact.
 
 Follow-ups tracked on #428: virtio-9p `/mnt/pc` mount (kernel already has 9p),
 qemu-ga over virtio-serial (#436 parity), vnet NIC bridging, aarch64/riscv64

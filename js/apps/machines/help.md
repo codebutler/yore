@@ -31,8 +31,6 @@ computer.
 
 The gallery's **Linux (x86_64)** machine runs on a full QEMU system
 emulator — a modern 64-bit PC, unlike the 32-bit-only classic x86 machines.
-Its engine and guest image install on first boot as the "QEMU x86_64"
-package (about 20 MB, kept for offline use; see Add/Remove Programs).
 The guest boots to a Linux shell on its VGA console: click the screen to
 type, and use pause/reset/power from the toolbar like any other machine.
 Powering off saves the machine's state, and the next start resumes exactly

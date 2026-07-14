@@ -3,7 +3,7 @@ title: "QEMU in the browser: 64-bit Linux guests for Machines"
 date: 2026-07-14
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01HKUAqsURUwmNRk5JnbBnTc
-tags: [qemu, wasm, emulation, machines, emscripten, disc-packages]
+tags: [qemu, wasm, emulation, machines, emscripten, vendoring]
 summary: >
   The Machines app grows a QEMU backend: ktock/qemu-wasm (QEMU 8.2 + a
   WebAssembly TCG) compiled with a new -display wasm canvas backend, booting
@@ -36,7 +36,7 @@ xterm through a pty shim. For Machines — where a VM is a window with a screen
 
 So the work split cleanly: build the fork's engine unmodified (M0), write the
 missing display backend in C (M1), input (M2), the worker-hosted Machines
-backend mirroring v86's shape (M3), and a guest image + disc package (M4).
+backend mirroring v86's shape (M3), and a guest image + packaging (M4).
 
 ## A display backend in 250 lines of C
 
@@ -69,9 +69,9 @@ the VGA console, status bar showing "running"](assets/qemu-wasm-backend/machines
 ## The two bugs upstream never hit
 
 Both engine-side failures came from the same root: the engine loads from
-**Blob URLs** (the artifacts live on a disc package, read back with
-`vfs.readBlob` — there is no served http URL), and upstream only ever loads
-from real URLs.
+**Blob URLs** — the first packaging draft shipped the artifacts on a disc
+package and read them back with `vfs.readBlob`, so there were no served http
+URLs — and upstream only ever loads from real URLs.
 
 First, `Module.mainScriptUrlOrBlob`. The name says Blob is fine, and for
 classic builds it is. But the `EXPORT_ES6` pthread worker stub does a bare
@@ -111,7 +111,7 @@ answers new keystrokes.
 ![The guest console after typing ls / — colored directory listing on the VGA
 text console](assets/qemu-wasm-backend/guest-ls.png)
 
-## The guest, the disc, the shape of the backend
+## The guest, the packaging, the shape of the backend
 
 The guest is the fork's example image with the parts a *graphical* console
 needs: the example kernel had `CONFIG_VGA_CONSOLE=y` but **no keyboard
@@ -121,14 +121,17 @@ planned `/mnt/pc` mount), and busybox gets an inittab with shells on tty1 and
 ttyS0. All Docker-built: busybox 1.36.1 + Linux v6.1, 3.4 MB bzImage + 4 MB
 ext2.
 
-Everything ships as one ~20 MB **channel disc package** (`qemu-x86_64`, the
-guest-tools model: CI publishes content-addressed, `latest.json` is the
-truth, no repo-pinned sha because neither the Docker build nor xorriso is
-byte-reproducible). The backend calls `ensureDisc` on boot, reads every file
-back as a Blob, and hands them to a module worker; QEMU's `main()` then runs
-on a *nested* worker pthread, so teardown is beautifully boring — terminate
-the worker and the whole pthread tree dies with it. No emscripten-slot, no
-classic-glue globals, several instances can coexist.
+Packaging went through two drafts. The first was a ~20 MB channel disc
+package with a CI publish workflow — architecturally tidy, and completely
+over-engineered for the size. Eric's review was five words ("11mb is fine
+dude"), and the disc machinery came back out: the engine, roms, and guest are
+simply **committed under `vendor/qemu/`** like doom and scummvm, loaded
+lazily by URL on first boot. That also deleted the Blob-URL problem class the
+disc reads had introduced. The backend hands the URLs to a module worker;
+QEMU's `main()` then runs on a *nested* worker pthread, so teardown is
+beautifully boring — terminate the worker and the whole pthread tree dies
+with it. No emscripten-slot, no classic-glue globals, several instances can
+coexist.
 
 ## Lessons
 
@@ -144,6 +147,11 @@ classic-glue globals, several instances can coexist.
   `setInterval` pattern (pebble's, now ours) is dramatically simpler than
   SDL/OffscreenCanvas plumbing under `PROXY_TO_PTHREAD`, and it composes
   perfectly with the existing worker→canvas frame protocol.
+- **Match the packaging to the payload, not the pattern.** The disc-package
+  pipeline (registry row, channel pointer, publish workflow) was the "right"
+  shape for multi-GB content and pure ceremony for 19 MB — vendoring in-repo
+  was one `cp` and deleted two failure modes. Ask what the bytes need, not
+  what the biggest precedent did.
 - **Names over generated numbers at ABI seams.** QKeyCode values regenerate
   per build; the string names are the stable contract. The same reasoning
   produced the `qemu_wasm_qcode` resolver and will apply to any future

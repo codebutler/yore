@@ -1,10 +1,11 @@
 // qemu-worker.js — runs the QEMU (wasm) system emulator OFF the main thread.
 //
-// This is a MODULE worker: the vendored qemu-wasm engine is an emscripten
-// `-sEXPORT_ES6` build (a default-export factory), dynamically imported from a
-// Blob URL the host hands us. QEMU itself runs `main()` on a *nested* worker
-// pthread (`-sPROXY_TO_PTHREAD`), so even this worker's JS context only does
-// display/input marshalling — the emulation never blocks anything.
+// This is a MODULE worker: the vendored qemu-wasm engine (vendor/qemu/) is an
+// emscripten `-sEXPORT_ES6` build (a default-export factory), dynamically
+// imported from the same-origin URL the host hands us. QEMU itself runs
+// `main()` on a *nested* worker pthread (`-sPROXY_TO_PTHREAD`), so even this
+// worker's JS context only does display/input marshalling — the emulation
+// never blocks anything.
 //
 // Display: the engine carries a custom `-display wasm` backend (vendored
 // patch — vendor/qemu/wasm-display.patch) that mirrors the guest framebuffer
@@ -130,23 +131,17 @@ function pumpFrame() {
 }
 
 async function boot(m) {
-  const urls = new Map();
-  for (const [name, blob] of Object.entries(m.files)) {
-    // Re-type the blobs read off the disc mount: .wasm must be
-    // application/wasm for WebAssembly streaming compilation, .js should be
-    // a JS MIME for the module import.
-    const type = name.endsWith(".wasm")
-      ? "application/wasm"
-      : name.endsWith(".js")
-        ? "text/javascript"
-        : "application/octet-stream";
-    urls.set(name, URL.createObjectURL(blob.type === type ? blob : new Blob([blob], { type })));
-  }
-  // MEMFS payload (BIOS roms + kernel + disk image [+ saved state]) decoded
+  // m.files maps asset name -> same-origin URL under vendor/qemu/ (resolved
+  // by the host against its own module URL).
+  const urls = new Map(Object.entries(m.files));
+
+  // MEMFS payload (BIOS roms + kernel + disk image [+ saved state]) fetched
   // up front; written into /pack in preRun below.
   const packEntries = [];
   for (const name of m.pack) {
-    packEntries.push([name, new Uint8Array(await m.files[name].arrayBuffer())]);
+    const resp = await fetch(urls.get(name));
+    if (!resp.ok) throw new Error(`fetch ${name}: ${resp.status}`);
+    packEntries.push([name, new Uint8Array(await resp.arrayBuffer())]);
   }
   const savedState = m.savedState ? new Uint8Array(m.savedState) : null;
 
@@ -155,8 +150,8 @@ async function boot(m) {
   const config = {
     arguments: m.args,
     // Pthread workers bootstrap themselves from the main script: the ES6
-    // worker stub does a bare `import(urlOrBlob)`, so this MUST be a blob
-    // object-URL string (a Blob would stringify to "[object Blob]").
+    // worker stub does a bare `import(urlOrBlob)`, so this MUST be a URL
+    // string (a Blob would stringify to "[object Blob]").
     mainScriptUrlOrBlob: urls.get(m.engineJs),
     locateFile: (path) => urls.get(path) || path,
     print: (text) => self.postMessage({ type: "worker-log", message: "stdout: " + text }),

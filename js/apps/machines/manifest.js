@@ -17,8 +17,5 @@ export const manifest = {
     "os",
   ],
   help: "js/apps/machines/help.md",
-  // The qemu backend's engine+guest disc — optional: v86/Mini vMac profiles
-  // work without it; the disc installs on first qemu-profile boot anyway.
-  packages: [{ id: "qemu-x86_64", optional: true }],
   module: () => import("./index.ts"),
 };

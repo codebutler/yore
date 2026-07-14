@@ -1,20 +1,19 @@
 // qemu-catalog.js — gallery profiles for the QEMU (wasm) backend. `config` is
-// BACKEND-PRIVATE (consumed only by qemu.js): it names the disc package that
-// carries the engine + guest assets, the file lists, and the QEMU argv.
+// BACKEND-PRIVATE (consumed only by qemu.js): the vendored file lists and the
+// QEMU argv.
 //
-// Unlike v86's streamed remote images, everything a qemu profile boots ships
-// on its disc package (.claude/rules/disc-packages.md) — offline after
-// install. The engine (qemu-system-x86_64.{js,wasm,worker.js}) and the boot
-// assets live on the SAME disc, so one ensureDisc() covers both.
+// Unlike v86's streamed remote images, everything a qemu profile boots is
+// vendored under vendor/qemu/ (engine + BIOS roms + guest image) and loads
+// lazily by URL on first boot — offline-capable like the rest of pc.
 /** @typedef {import("./backend-types.js").Profile} Profile */
 
 const MB = 1024 * 1024;
 
-// Everything the backend reads off the "QEMU x86_64" disc — the single
-// source of truth for the disc layout. scripts/build-qemu-x86_64-disc.mjs
-// packages exactly this list; the profiles below reference subsets of it
+// Everything the backend loads from vendor/qemu/ — the single source of
+// truth for the vendored-asset layout (vendor/qemu/build.sh regenerates
+// exactly these files). The profiles below reference subsets of it
 // (enforced by qemu-catalog.test.js).
-export const QEMU_DISC_FILES = [
+export const QEMU_VENDOR_FILES = [
   "qemu-system-x86_64.js",
   "qemu-system-x86_64.wasm",
   "qemu-system-x86_64.worker.js",
@@ -34,7 +33,6 @@ export const QEMU_PROFILES = [
     description: "64-bit Linux — busybox userland, VGA console",
     icon: "px-linux",
     config: {
-      pkgId: "qemu-x86_64",
       engineJs: "qemu-system-x86_64.js",
       engineFiles: [
         "qemu-system-x86_64.js",

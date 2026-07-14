@@ -127,28 +127,6 @@ const PACKAGES = {
     bytes: 458752,
     version: 1,
   },
-  // QEMU x86_64 (#428-C) — the Machines qemu backend's engine + guest disc:
-  // the patched ktock/qemu-wasm build (qemu-system-x86_64.{js,wasm,worker.js}
-  // + BIOS roms, vendor/qemu/) and the busybox Linux guest (bzImage +
-  // rootfs.bin). The backend calls ensureDisc("qemu-x86_64") at boot and
-  // reads every file back as a Blob from the mount.
-  //
-  // CHANNEL package on the guest-tools model: the engine build is a Docker
-  // pipeline and the xorriso image isn't byte-reproducible, so CI
-  // (qemu-engine-disc.yml) publishes whatever it built, content-addressed,
-  // and records THAT digest in packages/qemu-x86_64/latest.json. No url/sha256
-  // seed on purpose (the #506 footgun).
-  "qemu-x86_64": {
-    pkgId: "qemu-x86_64",
-    channel: true,
-    title: "QEMU x86_64",
-    isoName: "qemu-x86_64.iso",
-    volumeName: "QEMU x86_64",
-    icon: "px-monitor",
-    // bytes/version are type-required scalars (display seed only).
-    bytes: 20971520,
-    version: 1,
-  },
   omnia: {
     pkgId: "omnia",
     title: "Omnia Reference",

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { QEMU_DISC_FILES, QEMU_PROFILES } from "./qemu-catalog.js";
+import { QEMU_PROFILES, QEMU_VENDOR_FILES } from "./qemu-catalog.js";
 
 describe("qemu-catalog", () => {
   test("profiles conform to the Profile shape", () => {
@@ -13,17 +13,16 @@ describe("qemu-catalog", () => {
     }
   });
 
-  test("every file a profile reads exists on the disc image", () => {
-    // The catalog's engineFiles + pack lists and the disc build script's
-    // DISC_FILES manifest must stay in sync — a file named here but missing
-    // from the .iso would fail readBlob at boot.
+  test("every file a profile reads is a vendored asset", () => {
+    // The catalog's engineFiles + pack lists must stay within the vendored
+    // layout (vendor/qemu/) — a file named here but not shipped by
+    // vendor/qemu/build.sh would 404 at boot.
     for (const p of QEMU_PROFILES) {
       const c = p.config;
       for (const name of [...c.engineFiles, ...c.pack]) {
-        expect(QEMU_DISC_FILES, `${p.id} references ${name}`).toContain(name);
+        expect(QEMU_VENDOR_FILES, `${p.id} references ${name}`).toContain(name);
       }
       expect(c.engineFiles).toContain(c.engineJs);
-      expect(c.pkgId).toBe("qemu-x86_64");
     }
   });
 

@@ -1,16 +1,16 @@
 #!/bin/bash
 # Build the QEMU (wasm) engine + guest image for the Machines qemu backend
-# (#428-C). Everything runs in Docker; artifacts land in vendor/qemu/dist/
-# and are NOT committed — they ship on the qemu-x86_64 disc package
-# (scripts/build-qemu-x86_64-disc.mjs + .github/workflows/qemu-engine-disc.yml).
+# (#428-C). Everything runs in Docker; by default the artifacts land directly
+# in vendor/qemu/ — i.e. a run REFRESHES the committed engine/guest files
+# (never hand-edit them; rebuild instead, per the vendoring rules).
 #
-#   vendor/qemu/build.sh [dist-dir]
+#   vendor/qemu/build.sh [out-dir]
 #
 # See SOURCE.md for provenance and the patch inventory.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DIST="${1:-$SCRIPT_DIR/dist}"
+DIST="${1:-$SCRIPT_DIR}"
 WORK="${QEMU_WASM_WORK:-$(mktemp -d)}"
 QEMU_REPO="https://github.com/ktock/qemu-wasm.git"
 # Pinned fork commit (QEMU 8.2.0 + the wasm TCG backend). Bump deliberately.
@@ -83,4 +83,4 @@ echo "=== 5/5 guest image (busybox + Linux v6.1, VGA console) ==="
 docker build --output=type=local,dest="$DIST" "$SCRIPT_DIR/guest"
 
 ls -la "$DIST"
-echo "done — package with: bun scripts/build-qemu-x86_64-disc.mjs --assets $DIST"
+echo "done — vendored artifacts refreshed (commit them per vendor rules)"

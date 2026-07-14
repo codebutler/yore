@@ -11,7 +11,7 @@
 // drawElementImage capture of cb-desktop) and hand the pair to
 // js/window-effects/cube.js. With the flag off it's an instant cut.
 //
-// Triggers: Ctrl+Alt+←/→ (keyboard broker) and a taskbar pager (its own group
+// Triggers: Ctrl+Alt+←/→ (keyboard broker) and a taskbar buzz (its own group
 // next to Show Desktop).
 
 import { listWindows, setWindowRevealHook, TOPIC_WINDOWS_CHANGED } from "./window-manager/index.js";
@@ -177,7 +177,7 @@ export async function switchToDesktop(target) {
   if (!isSupported()) {
     current = target;
     applyVisibility();
-    updatePager();
+    updateBuzz();
     busEmit(TOPIC_WINDOWS_CHANGED);
     return;
   }
@@ -204,7 +204,7 @@ export async function switchToDesktop(target) {
       cover.remove();
       current = target;
       applyVisibility();
-      updatePager();
+      updateBuzz();
       busEmit(TOPIC_WINDOWS_CHANGED);
       return;
     }
@@ -226,7 +226,7 @@ export async function switchToDesktop(target) {
       faces.push({ canvas: face || fromFace, phi: (j * Math.PI) / 2 });
     }
     // `current` is now the target. Update the rest of the UI, then spin.
-    updatePager();
+    updateBuzz();
     busEmit(TOPIC_WINDOWS_CHANGED);
     await runCube(faces, steps);
   } finally {
@@ -241,27 +241,27 @@ export function prevDesktop() {
   switchToDesktop(current - 1);
 }
 
-// ── Taskbar pager ────────────────────────────────────────────────────
+// ── Taskbar buzz ────────────────────────────────────────────────────
 // A 2×2 cell grid in its own taskbar group (next to Show Desktop). Clicking a
 // square switches to that desktop; right-click picks one from a menu.
-function pagerEl() {
-  return /** @type {HTMLElement | null} */ (document.querySelector("cb-taskbar .cb-desktop-pager"));
+function buzzEl() {
+  return /** @type {HTMLElement | null} */ (document.querySelector("cb-taskbar .cb-desktop-buzz"));
 }
 
-function renderPager() {
-  const el = pagerEl();
+function renderBuzz() {
+  const el = buzzEl();
   if (!el) return;
   el.textContent = "";
   const grid = document.createElement("span");
-  grid.className = "cb-pager";
+  grid.className = "cb-buzz";
   for (let i = 0; i < NUM_DESKTOPS; i++) {
     const cell = document.createElement("button");
     cell.type = "button";
-    cell.className = "cb-pager-cell" + (i === current ? " is-active" : "");
+    cell.className = "cb-buzz-cell" + (i === current ? " is-active" : "");
     cell.title = "";
     cell.setAttribute("aria-label", `Desktop ${i + 1}`);
     // Click a square → spin straight to that desktop (rotating through any in
-    // between). stopPropagation so the pager's own click doesn't also fire.
+    // between). stopPropagation so the buzz's own click doesn't also fire.
     cell.addEventListener("click", (e) => {
       e.stopPropagation();
       switchToDesktop(i);
@@ -272,8 +272,8 @@ function renderPager() {
   el.dataset.tooltip = `Desktop ${current + 1} of ${NUM_DESKTOPS}`;
 }
 
-function updatePager() {
-  renderPager();
+function updateBuzz() {
+  renderBuzz();
 }
 
 export function initVirtualDesktops() {
@@ -287,11 +287,11 @@ export function initVirtualDesktops() {
     return true;
   });
 
-  const el = pagerEl();
+  const el = buzzEl();
   if (el) {
-    renderPager();
+    renderBuzz();
     // Only the squares themselves switch desktops (wired per-cell in
-    // renderPager); the gaps/background are inert.
+    // renderBuzz); the gaps/background are inert.
     el.addEventListener("contextmenu", async (ev) => {
       const e = /** @type {MouseEvent} */ (ev);
       e.preventDefault();
@@ -328,7 +328,7 @@ export function initVirtualDesktops() {
   // Pre-warm the cube (load the module + compile its WebGL shaders + run one
   // throwaway draw) so the first desktop switch never stalls. Kick it off as
   // soon as the browser is idle after boot — earlier than a fixed timer — and
-  // also on first pager hover as a backstop against a very early click.
+  // also on first buzz hover as a backstop against a very early click.
   if (isSupported()) {
     let warmed = false;
     const warm = () => {

@@ -10,7 +10,7 @@
 // to access the shared module for joinRoom().
 //
 // State transitions fire onChange() listeners so apps can react to
-// disconnects (Pager signs off, Paint share leaves the board).
+// disconnects (Buzz signs off, Paint share leaves the board).
 //
 // Modeled on screensaver-orchestrator.js: singleton service initialized
 // once from main.js, exports a small public API, manages its own state.
@@ -314,7 +314,7 @@ function instrumentedJoinRoom(...args) {
 }
 
 // Aggregate live peer count across every tracked room. De-duplicate by
-// peerId since one peer often sits in multiple rooms (Pager lobby +
+// peerId since one peer often sits in multiple rooms (Buzz lobby +
 // DOOM lobby etc.).
 export function getPeerStats() {
   const peers = new Set();
@@ -439,7 +439,7 @@ function startPeerStatsPolling() {
   }, 3000);
 }
 
-// ── WebRTC probe (moved from js/apps/pager/net.js) ────────────────────
+// ── WebRTC probe (moved from js/apps/buzz/net.js) ────────────────────
 // Hit several public STUN servers so a single slow/rate-limited one
 // doesn't make the probe spuriously fail. Whichever answers first wins.
 const STUN_URLS = [

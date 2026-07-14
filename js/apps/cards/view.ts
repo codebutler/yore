@@ -1,6 +1,6 @@
 // Cards view — Windows 1.0 Cardfile-style rolodex, built on the sdk/gui
 // toolkit. Toolbar (prev/next/jump-to-letter/add/delete) + a fixed-width
-// left card list (SelectList) + a right "paper card" editor (title + Pager/
+// left card list (SelectList) + a right "paper card" editor (title + Buzz/
 // Mail pubkey links + notes + action buttons). The model lives in store.ts;
 // this file only builds widgets and wires signals to it.
 
@@ -294,7 +294,7 @@ function cardsView(cx: ViewCx): {
       .child(input);
     return { row, input };
   }
-  const buddiesLink = linkRow("Pager", "buddiesPubkey");
+  const buddiesLink = linkRow("Buzz", "buddiesPubkey");
   const mailLink = linkRow("Mail", "mailPubkey");
 
   const textArea = new TextArea()
@@ -334,7 +334,7 @@ function cardsView(cx: ViewCx): {
   const chatBtn = actionButton("Open Chat")
     .bindDisabled(computed(() => !hasBuddies.get()))
     .onClick(() => void openChatAction());
-  const copyBBtn = actionButton("Copy Pager")
+  const copyBBtn = actionButton("Copy Buzz")
     .bindDisabled(computed(() => !hasBuddies.get()))
     .onClick(() => void copyAction(copyBBtn, "buddiesPubkey"));
   const copyMBtn = actionButton("Copy Mail")
@@ -351,7 +351,7 @@ function cardsView(cx: ViewCx): {
   async function openChatAction(): Promise<void> {
     const card = activeCard.get();
     if (!card?.buddiesPubkey) return;
-    const mod = await loadAppModule("pager");
+    const mod = await loadAppModule("buzz");
     if (!mod.isVisible()) await mod.show();
     mod.openIm?.(card.buddiesPubkey);
   }
@@ -368,7 +368,7 @@ function cardsView(cx: ViewCx): {
     }
     btn.text("Copied!").disabled(true);
     setTimeout(() => {
-      btn.text(field === "buddiesPubkey" ? "Copy Pager" : "Copy Mail").disabled(false);
+      btn.text(field === "buddiesPubkey" ? "Copy Buzz" : "Copy Mail").disabled(false);
     }, 1200);
   }
 

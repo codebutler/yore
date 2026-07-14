@@ -36,6 +36,7 @@ export const mockBackend = {
     const screen = mountGuestScreen(container, canvas);
     let paused = false;
     return {
+      devices: [{ kind: "hdd" }],
       pause() {
         paused = true;
         canvas.style.opacity = "0.5";

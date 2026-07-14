@@ -31,7 +31,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { BACKEND_LABELS } from "./backends/registry.js";
-import { fmtMem, bootSource } from "./store.ts";
+import { fmtMem, bootSource, mergeVmConfig } from "./store.ts";
 
 // Catalog `icon` fields carry the full "px-foo" class (as stored in the
 // backend catalogs); the Icon widget's constructor prepends "px-" itself,
@@ -56,6 +56,7 @@ export interface VmRow {
   profileId: string;
   createdAt: number;
   lastBootedAt: number | null;
+  overrides?: Record<string, unknown>;
   profile?: Profile;
   icon?: string;
 }
@@ -70,6 +71,7 @@ export interface MachinesViewHandle {
 
 export interface MachinesViewOpts {
   onNew: () => void;
+  onSettings: () => void;
   onStart: () => void;
   onPowerOff: () => void;
   onRemove: () => void;
@@ -134,6 +136,14 @@ export function buildMachinesView(
   const runningIds = signal<Set<string>>(new Set());
   const statusText = signal("No machines");
 
+  // Settings needs a powered-off selection: the dialog edits the boot-time
+  // hardware config (and a rename mid-run would desync the running window's
+  // label), so it disables for no-selection and for a running VM.
+  const settingsDisabled = computed(() => {
+    const id = selectedId.get();
+    return !id || runningIds.get().has(id);
+  });
+
   // Bare Toolbar — the strip layout (row, min-height, gap, padding, border,
   // tint, clip) all comes from the widget's cb-toolbar chrome.
   const toolbar = new Toolbar();
@@ -142,14 +152,14 @@ export function buildMachinesView(
     toolbarBtn({
       icon: "toolcase",
       label: "Settings",
-      tip: "No settings — defaults only",
-      onClick: () => {},
-    }).disabled(true),
+      tip: "Machine settings",
+      onClick: opts.onSettings,
+      disabled: settingsDisabled,
+    }),
     // Start/Power Off/Remove are NEVER visually disabled by selection state —
-    // matching the classic: only Settings is hardcoded `disabled` in the
-    // template, and bootVm/powerOffSelected/removeSelected just no-op
-    // silently on an invalid id/state (dom-host.js). Porting a `disabled`
-    // binding here would be a behavior CHANGE, not a faithful port.
+    // matching the classic: bootVm/powerOffSelected/removeSelected just no-op
+    // silently on an invalid id/state. (Settings is the exception: it was
+    // born disabled in the classic template and now enables per-selection.)
     toolbarBtn({ icon: "play", label: "Start", tip: "Start", onClick: opts.onStart }),
     toolbarBtn({ icon: "power", label: "Power Off", tip: "Power off", onClick: opts.onPowerOff }),
     toolbarBtn({
@@ -277,7 +287,9 @@ export function buildMachinesView(
     if (!sel) return box;
     const running = selectedRunning.get();
     const profile = sel.profile;
-    const c = (profile?.config ?? {}) as {
+    // Effective config: the VM's Settings overrides merged over the profile
+    // defaults, so the pane shows what the machine actually boots with.
+    const c = mergeVmConfig(profile?.config ?? {}, sel.overrides) as {
       memory_size?: number;
       vga_memory_size?: number;
       fda?: unknown;

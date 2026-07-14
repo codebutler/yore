@@ -15,6 +15,27 @@
 //   nothing outside the backend may interpret it (store.ts's bootSource() is
 //   the one tolerated read, display-only).
 //
+// settingsFields(profile) — OPTIONAL, synchronous, side-effect free. Returns
+//   the user-tunable hardware knobs (SettingsField[]) for one profile, each
+//   naming a Profile.config key, its display `kind`, and the allowed values.
+//   This is how per-VM settings stay compatible with config being
+//   backend-private: the BACKEND declares which keys are safe to override, of
+//   what kind, and with what values; the manager only stores the picked values
+//   opaquely on the VM record (VmRecord.overrides) and shallow-merges them over
+//   profile.config at boot — it never invents or interprets a key itself.
+//   Three field kinds cover the knobs so far: "bytes" (a memory dropdown, shown
+//   via store.ts's fmtMem), "choice" (an enumerated dropdown with backend-
+//   supplied labels — e.g. boot order), and "toggle" (a boolean checkbox — e.g.
+//   ACPI). Every field carries its own `default`: the profile's EFFECTIVE
+//   default for that key, which the backend alone knows (a key absent from
+//   config still has a derived default — v86 computes boot_order from the
+//   primary disk, and an unset acpi defaults to false). The manager normalizes
+//   the user's picks against these declared defaults (store.ts normalizeOverrides
+//   drops any pick equal to its default), so a stock machine stores nothing and
+//   silently tracks future catalog changes. A backend with nothing tunable
+//   (Mini vMac's fixed hardware) simply omits the method — the Settings dialog
+//   then offers rename only.
+//
 // boot(container, profile, savedState?, onProgress?) — mounts the guest's
 //   screen into the given container element and resolves to a VmHandle once the
 //   emulator is CONSTRUCTED (NOT necessarily once the guest OS is up: a backend
@@ -83,6 +104,15 @@
 // uses this for "Insert Guest Tools CD" (fetch the guest-tools disc bytes via
 // ensurePackageBlob, then insertCd). insertCd TAKES OWNERSHIP of the ArrayBuffer
 // (it may be transferred to a worker) — pass a buffer you won't reuse.
+//
+// devices is OPTIONAL descriptive metadata: the guest's virtual hardware
+// (disks, optical drive, NIC, …) listed as MachineDevice entries. The manager
+// renders them as a right-aligned cluster of small VirtualBox-style indicator
+// glyphs in the running VM window's status bar (with per-device tooltips), so
+// the user can see at a glance what hardware the guest has. They're read-only
+// except the cdrom indicator, which the manager makes clickable (Insert Guest
+// Tools CD / Eject) whenever the backend also exposes insertCd. Backends that
+// omit devices simply show no cluster.
 
 /** @typedef {Object} Profile
  *  @property {string} id            stable gallery key
@@ -92,7 +122,49 @@
  *  @property {Object} config        backend-private boot config
  */
 
+/** @typedef {Object} BytesField  a memory-size knob (values in bytes, shown via fmtMem)
+ *  @property {"bytes"} kind
+ *  @property {string} key            Profile.config key the override replaces
+ *  @property {string} label          display label ("Base Memory")
+ *  @property {number} default        profile's effective default (bytes)
+ *  @property {number[]} choices      allowed values in bytes, ascending (must include `default`)
+ */
+
+/** @typedef {{ value: number|string, label: string }} ChoiceOption  one enumerated value + its label */
+
+/** @typedef {Object} ChoiceField  an enumerated knob (dropdown with backend-supplied labels)
+ *  @property {"choice"} kind
+ *  @property {string} key            Profile.config key the override replaces
+ *  @property {string} label          display label ("Boot Order")
+ *  @property {number|string} default profile's effective default (must be one of `options`)
+ *  @property {ChoiceOption[]} options  allowed values + labels (must include `default`)
+ */
+
+/** @typedef {Object} ToggleField  a boolean knob (checkbox)
+ *  @property {"toggle"} kind
+ *  @property {string} key            Profile.config key the override replaces
+ *  @property {string} label          display label ("ACPI")
+ *  @property {boolean} default       profile's effective default
+ */
+
+/** One user-tunable hardware knob (see settingsFields). A discriminated union
+ *  over `kind`: the manager renders each kind but never interprets the key.
+ *  @typedef {BytesField | ChoiceField | ToggleField} SettingsField */
+
 /** @typedef {{ write(bytes: Uint8Array): void, onData(cb: (b: Uint8Array) => void): void }} SerialChannel */
+
+/** @typedef {"hdd"|"cdrom"|"network"|"usb"|"audio"|"floppy"} MachineDeviceKind */
+
+/** A single piece of the guest's virtual hardware, surfaced as a small
+ *  VirtualBox-style indicator in the running VM window's status bar. `kind`
+ *  picks the glyph + default tooltip; `label` overrides the tooltip with a
+ *  device-specific string (e.g. the disk image name). Purely descriptive —
+ *  the manager renders these read-only, except the `cdrom` indicator, which
+ *  the manager wires to insertCd/ejectCd when the backend provides them.
+ *  @typedef {Object} MachineDevice
+ *  @property {MachineDeviceKind} kind
+ *  @property {string} [label]   tooltip override; defaults per kind
+ */
 
 /** @typedef {Object} BootProgress   asset-download progress during boot (see header)
  *  @property {number} loaded        bytes fetched so far for the current asset
@@ -108,6 +180,7 @@
  *  @property {(uart: number) => SerialChannel | null} [serial]  optional serial byte channel (see header)
  *  @property {(image: ArrayBuffer) => void} [insertCd]  optional: hot-insert a CD image (takes buffer ownership; see header)
  *  @property {() => void} [ejectCd]  optional: eject the CD (see header)
+ *  @property {MachineDevice[]} [devices]  optional: the guest's virtual hardware, shown as VirtualBox-style status-bar indicators (see header)
  *  @property {() => Promise<Blob>} saveState   snapshot for persistence
  *  @property {() => Promise<void>} destroy     full power-off teardown
  */
@@ -117,6 +190,7 @@
  *  @property {string} label
  *  @property {boolean} exclusive   true => only one running instance (acquire emscripten-slot)
  *  @property {() => Profile[]} catalog
+ *  @property {(profile: Profile) => SettingsField[]} [settingsFields]  optional per-profile tunables (see below)
  *  @property {(container: HTMLElement, profile: Profile, savedState?: Blob, onProgress?: (p: BootProgress) => void) => Promise<VmHandle>} boot
  */
 

@@ -1079,6 +1079,7 @@ const ICONS_CSS = `
 .px-pause-solid   { --icon: url(../img/icons/hackernoon/solid/pause-solid.svg); }
 .px-stop          { --icon: url(../img/icons/pc/stop.svg); }
 .px-eject         { --icon: url(../img/icons/pc/eject.svg); }
+.px-hdd           { --icon: url(../img/icons/pc/hdd.svg); }
 
 /* Window tiling / split-screen (maximize-button right-click menu) */
 .px-snap-left         { --icon: url(../img/icons/pc/snap-left.svg); }
@@ -1133,7 +1134,7 @@ const ICONS_CSS = `
 /* Buddy-list footer buttons */
 .px-message       { --icon: url(../img/icons/pixelarticons/message.svg); }
 .px-users         { --icon: url(../img/icons/pixelarticons/users.svg); }
-.px-pager         { --icon: url(../img/icons/pc/pager.svg); }
+.px-buzz         { --icon: url(../img/icons/pc/buzz.svg); }
 .px-logout        { --icon: url(../img/icons/pixelarticons/logout.svg); }
 
 /* Navigation / disclosure */

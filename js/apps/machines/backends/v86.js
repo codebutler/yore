@@ -32,6 +32,41 @@ function nextPortMac() {
 }
 /** @typedef {import("./backend-types.js").Backend} Backend */
 /** @typedef {import("./backend-types.js").VmHandle} VmHandle */
+/** @typedef {import("./backend-types.js").SettingsField} SettingsField */
+
+const MB = 1024 * 1024;
+// The standard menus offered in the Settings dialog. v86 takes any byte
+// count, so these are just sensible powers-of-two spans; the profile's own
+// default is spliced in below if a catalog entry uses a non-listed value.
+const MEMORY_CHOICES = [32, 64, 128, 256, 512, 1024, 2048].map((n) => n * MB);
+const VGA_MEMORY_CHOICES = [1, 2, 4, 8, 16, 32].map((n) => n * MB);
+
+// Boot device priority. No v86 catalog entry sets `boot_order`; the emulator
+// derives one at boot from the primary disk — libv86: `fda ? 0x321 : hda ?
+// 0x312 : 0x123` (each nibble is a device: 1=Floppy, 2=Hard Disk, 3=CD-ROM,
+// read low-nibble-first). The three presets ARE those exact derived orders, so
+// overriding just repoints among v86's own defaults rather than inventing a
+// raw value the emulator would never otherwise pick.
+const BOOT_ORDER_OPTIONS = [
+  { value: 0x321, label: "Floppy, Hard Disk, CD-ROM" },
+  { value: 0x312, label: "Hard Disk, Floppy, CD-ROM" },
+  { value: 0x123, label: "CD-ROM, Hard Disk, Floppy" },
+];
+
+/** v86's derived default boot order when config sets none (libv86 fill_cmos).
+ *  @param {{ fda?: unknown, hda?: unknown }} c @returns {number} */
+function defaultBootOrder(c) {
+  if (c.fda) return 0x321;
+  if (c.hda) return 0x312;
+  return 0x123;
+}
+
+/** Ascending choice list guaranteed to contain the profile's default.
+ *  @param {number[]} choices @param {number} def @returns {number[]} */
+function withDefault(choices, def) {
+  if (choices.includes(def)) return choices;
+  return [...choices, def].sort((a, b) => a - b);
+}
 
 // Vendored asset URLs resolved against THIS module (so they're correct whatever
 // the document base / pr-preview subpath), passed to the worker which fetches
@@ -48,6 +83,50 @@ export const v86Backend = {
   exclusive: false,
   catalog() {
     return V86_PROFILES;
+  },
+  settingsFields(profile) {
+    // The v86-native config knobs safe to override per-VM. Keys are passed
+    // through opaquely by the manager and merged over config at boot; each
+    // field carries its own EFFECTIVE default (which only this backend knows —
+    // memory/vga fall back to v86's own defaults, boot_order is derived from
+    // the primary disk, acpi defaults to off). See backend-types.js
+    // "settingsFields".
+    const c =
+      /** @type {{ memory_size?: number, vga_memory_size?: number, boot_order?: number, acpi?: boolean, fda?: unknown, hda?: unknown }} */ (
+        profile.config
+      );
+    const memDefault = c.memory_size ?? 64 * MB;
+    const vgaDefault = c.vga_memory_size ?? 8 * MB;
+    const bootDefault = c.boot_order ?? defaultBootOrder(c);
+    return [
+      {
+        kind: "bytes",
+        key: "memory_size",
+        label: "Base Memory",
+        default: memDefault,
+        choices: withDefault(MEMORY_CHOICES, memDefault),
+      },
+      {
+        kind: "bytes",
+        key: "vga_memory_size",
+        label: "Video Memory",
+        default: vgaDefault,
+        choices: withDefault(VGA_MEMORY_CHOICES, vgaDefault),
+      },
+      {
+        kind: "choice",
+        key: "boot_order",
+        label: "Boot Order",
+        default: bootDefault,
+        options: BOOT_ORDER_OPTIONS,
+      },
+      {
+        kind: "toggle",
+        key: "acpi",
+        label: "ACPI",
+        default: Boolean(c.acpi),
+      },
+    ];
   },
   async boot(container, profile, savedState, onProgress) {
     const canvas = document.createElement("canvas");
@@ -268,6 +347,10 @@ export const v86Backend = {
 
     /** @type {VmHandle} */
     return {
+      // Virtual hardware shown as status-bar indicators: an IDE hard disk, the
+      // ATAPI optical drive (always present — insertCd targets it), and the
+      // emulated NIC bridged onto the vnet LAN.
+      devices: [{ kind: "hdd" }, { kind: "cdrom" }, { kind: "network" }],
       pause() {
         worker.postMessage({ type: "pause" });
       },

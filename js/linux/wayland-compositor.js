@@ -232,6 +232,14 @@ async function boot() {
       width: 320,
       height: 240,
       noTitlebar: csd,
+      // A CSD client draws its OWN resize affordance (invisible edge/corner
+      // borders → xdg_toplevel.resize → surfaceResizeRequested, which we handle
+      // below), exactly like a real compositor — so pc must NOT also stamp its
+      // cb-resize grip, which would be a redundant second control sitting out in
+      // the client's shadow margin. Only a server-decorated ('server') client
+      // gets pc's grip, since pc is its decorator. Fixed CSD apps (gcalctool,
+      // galculator) are non-resizable anyway, so no grip is doubly correct.
+      noResize: csd,
       setup(win, root) {
         const canvas = document.createElement("canvas");
         canvas.width = 1;

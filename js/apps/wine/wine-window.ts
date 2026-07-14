@@ -85,6 +85,7 @@ interface WineInstance {
   _extraArgs?: string;
   _audioCtx?: { close(): Promise<void> } | null;
   primeAudio(): unknown;
+  logToUI(msg: string): void;
   init(canvas: HTMLCanvasElement): Promise<void>;
   loadDlls(dlls: Array<{ name: string; bytes: Uint8Array }>): Promise<void>;
   run(stepsPerSlice?: number): void;
@@ -346,6 +347,9 @@ export function createWineDriver(hostEl: unknown, cb: WineCallbacks): WineDriver
 
       const w = new W();
       wine = w;
+      // Upstream narrates every run slice to console + a #log element pc
+      // doesn't have — silence it (real failures still console.error).
+      w.logToUI = () => {};
       w.apiTable = apiTable;
       w.primeAudio();
       cb.onStatus("Booting…");

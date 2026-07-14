@@ -8,11 +8,12 @@ tags: [shell-epic, custom-elements, window-manager, cleanup]
 summary: >
   Deleted the <cb-window> custom element for good — the last file the
   shell-migration epic (#420) left standing — and went looking for every
-  place still hardcoding the literal tag. Found five real, silent
+  place still hardcoding the literal tag. Found six real, silent
   regressions that had been sitting on main since Phase 3c: dialogs that
   stopped sheeting onto their parent window, wallpaper games that stopped
-  treating windows as obstacles, and a DOSBox window title that could
-  never update again.
+  treating windows as obstacles, a DOSBox window title that could never
+  update again — and, discovered only by refusing the harness's "artifact"
+  explanation, every titlebar button on the desktop sitting 5.5px too high.
 ---
 
 Epics end quietly. By the time this session started, `<cb-window>` — the
@@ -151,31 +152,47 @@ moved to match. It did: `260px` → `305px`, exactly the delta the lead moved
 by. That's the extraction proven correct independent of the pre-existing gap
 around it.
 
-## The screenshot that explained itself
+## The screenshot that knew something we didn't
 
 The visual-regression harness (`scripts/visual/run.sh`, before/after
 worktrees, 79 windows) came back with 78 of 79 windows "changed." That's an
 alarming number for a PR that's supposed to be pure selector plumbing. Almost
 all of the diffs were tiny — 0.07% to 1.5% of pixels — and every one of them,
-on inspection, was confined to the same four pixels in the same corner: the
-close-button glyph in the titlebar, shifted by exactly one pixel between the
-two runs. It showed up in windows I'd touched code in and windows I hadn't
-gone near at all (`settings-network`, `sys-dialog-alert`). The one window
-with **zero** diff — `sys-context-menu.png` — is the one screenshot in the
-whole set that has no window chrome at all, because a context menu is a
-body-mounted floater, not a window.
+on inspection, was confined to the same corner: the titlebar buttons, shifted
+vertically between the two runs. It showed up in windows the PR touched and
+windows it didn't go near at all (`settings-network`, `sys-dialog-alert`).
+The one window with **zero** diff — `sys-context-menu.png` — is the one
+screenshot in the whole set that has no window chrome at all.
 
-That's the tell: a rendering artifact common to every window's shared
-close-button widget, sourced from launching two separate Chromium processes
-(one per git worktree) rather than from anything in this diff, will show up
-on literally every screenshot that has a titlebar and on nothing that
-doesn't. Two of the bigger diffs (`classicube.png` at 54.8%, `tuxracer.png`
-at 3%) turned out to be exactly what the harness's own notes warn about — a
-live WebGL scene with RNG-seeded terrain and physics settle time, rendering a
-genuinely different camera angle each boot. `amp__3.png`'s 5.46% was the demo
-playlist's track order shuffling, not the window frame. None of it was a
-regression; all of it needed opening the actual PNGs to confirm, because a
-diff percentage alone proves nothing about *what* changed.
+The first theory — written into an earlier draft of this very post — was a
+harness-level rendering artifact from launching two separate Chromium
+processes. The review didn't accept that, for a good reason: earlier phases
+ran the same two-process harness and got dozens of byte-identical windows.
+A uniform chrome shift right after deleting a chrome stylesheet is a
+suspect, not noise. The follow-up probe measured the close button's position
+inside the titlebar on **three** revs: the pre-epic classic (`e14d66ba`),
+current `main`, and this PR. Classic: **4px** from the bar's top edge —
+vertically centered. Current `main`: **−1px** — poking out the top. This PR:
+**4.5px** — centered again.
+
+The deleted `css/cb-window.css` carried a bare descendant-tag rule —
+`cb-titlebar cb-close, cb-minimize, … { top: 50%; transform:
+translateY(-50%) }` — with no `cb-window` root, so it kept matching
+`WindowSurface`'s classic-named chrome elements through the document
+stylesheet after 3c. `WindowSurface` positions its buttons inline at the
+already-centered `top: 4.5px`; the leaking rule stacked an extra
+`translateY(-5.5px)` on top. **Every titlebar button on every window had
+been sitting 5.5px too high since the 3c cutover**, and nobody noticed —
+including the byte-diff harnesses of three intervening phases, because both
+sides of each comparison carried the same leak. Deleting the file didn't
+regress 78 windows; it silently *fixed* all of them, and the harness was the
+only witness.
+
+The remaining big diffs were the usual suspects the harness's own notes warn
+about: `classicube.png` (54.8%) and `tuxracer.png` (3%) are live WebGL
+scenes with RNG terrain and physics settle, `amp__3.png` (5.46%) is the demo
+playlist's shuffle order. Confirmed by opening the PNGs, not by trusting the
+percentages.
 
 ## Lessons
 
@@ -199,11 +216,14 @@ diff percentage alone proves nothing about *what* changed.
   applying the equivalent change to the already-patched artifact) is the
   correct move, not a violation of "never hand-edit vendor/."
 - **A 78/79 "everything changed" harness result isn't automatically a
-  crisis** — but it's also not automatically fine. The only way to tell the
-  difference between "harness noise" and "actually broke every window" is to
-  open a handful of the actual PNGs at full resolution and look, which is
-  slower than trusting the percentage but is the only thing that actually
-  answers the question.
+  crisis — but "harness artifact" is a hypothesis, not a verdict.** The
+  first explanation written down here was wrong: the uniform diff was a
+  *real* pixel change. What settled it was a three-way probe against the
+  pre-epic classic rev, which showed the change was the *correction* of a
+  5.5px chrome misposition that had shipped with 3c and hidden from every
+  intervening byte-diff (both sides of each comparison carried the same
+  leak). When every window changes the same way, measure against the oldest
+  baseline you have — the diff might be the fix.
 
 Four phases (3a through this close-out), a handful of PRs, and one custom
 element that took over a month to fully die. The satisfying part isn't the

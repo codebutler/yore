@@ -65,6 +65,12 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [Double-click an .exe: putting wine-assembly's Win98 interpreter on the desktop](./2026-07-14-wine-assembly-exe-double-click.md) —
+  vendoring an x86 PE interpreter hand-written in WebAssembly Text (there is no
+  prebuilt wasm — the WAT compiles in a Worker at boot), routing `.exe`
+  double-clicks by PE-header sniff (Win32 → Wine, DOS → DOSBox), a CORS-stamping
+  Worker proxy for the demo downloads, and the "broken keyboard" that turned out
+  to be upstream parity.
 - [A flatter filesystem, and the .ts import that killed cold boots](./2026-07-14-flat-locations-hierarchy.md) —
   reworking Filer's places sidebar into a Finder-style Locations forest (Network,
   discs, and a persistent Host slot promoted to siblings of PC), and the

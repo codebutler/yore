@@ -65,6 +65,12 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
 
 ## Posts
 
+- [A flatter filesystem, and the .ts import that killed cold boots](./2026-07-14-flat-locations-hierarchy.md) —
+  reworking Filer's places sidebar into a Finder-style Locations forest (Network,
+  discs, and a persistent Host slot promoted to siblings of PC), and the
+  self-inflicted boot bug I first blamed on a stale service worker: a boot-graph
+  `.js` module statically importing `.ts`, which never loads before the
+  transpiler claims the page.
 - [DOSBox kept renaming the browser tab](./2026-07-12-dosbox-stop-renaming-the-tab.md) —
   a one-line SDL caption hook that clobbered `document.title`, why the existing
   `routeWindowTitle` helper couldn't reach it (everything sealed in a factory

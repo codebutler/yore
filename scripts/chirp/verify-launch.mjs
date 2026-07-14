@@ -11,12 +11,12 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.js");
   await reg.openApp("chirp");
 });
-await page.waitForSelector(':is(cb-window, .tk-window)[app="chirp"]', { timeout: 5000 });
+await page.waitForSelector('.tk-window[app="chirp"]', { timeout: 5000 });
 // Wait for the show animation to settle (.visible added, fade-in done).
-await page.waitForSelector(':is(cb-window, .tk-window)[app="chirp"].visible', { timeout: 5000 });
+await page.waitForSelector('.tk-window[app="chirp"].visible', { timeout: 5000 });
 await page.waitForTimeout(600);
 
-const win = page.locator(':is(cb-window, .tk-window)[app="chirp"]');
+const win = page.locator('.tk-window[app="chirp"]');
 
 // The headless-shell build does not composite the window's residual
 // .fade-in transform layer, so a host screenshot taken mid/post-fade comes

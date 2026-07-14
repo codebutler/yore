@@ -1,7 +1,7 @@
 // Shared stylesheet bundle adopted into every isolated app's shadow root.
 //
-// Apps render their body inside a shadow root (see cb-window.js + the
-// `isolated` manifest flag), which seals the page's CSS out and the app's
+// Apps render their body inside a shadow root (see sdk/gui/window-surface.ts +
+// js/app-mount.js's `isolated` manifest flag), which seals the page's CSS out and the app's
 // CSS in. The trade-off is that *selector-based* global CSS no longer
 // reaches the app — so the shared vocabulary every app leans on has to be
 // adopted into the root explicitly.
@@ -33,9 +33,15 @@
 //                        "instead of a fragile extract" was the pre-3e
 //                        rationale; post-cutover that inverts — the extract
 //                        (this file) IS what apps need, and leaving the dead
-//                        frame selectors adopted everywhere just blocks
-//                        cb-window.css from ever becoming deletable once the
-//                        wayland compositor migrates off `<cb-window>` too.
+//                        frame selectors adopted everywhere just blocked
+//                        cb-window.css from ever becoming deletable. The
+//                        wayland compositor migrated off `<cb-window>` too
+//                        (its guest windows are WindowSurfaces since Phase
+//                        3c), so the epic's close-out deleted both
+//                        css/cb-window.css and js/components/cb-window.js —
+//                        WindowSurface's own `FRAME_CSS`
+//                        (sdk/gui/window-surface.ts) is the sole surviving
+//                        copy of that chrome.
 //   - css/scrollbar.css — the custom webkit scrollbar look (16px + the 10px
 //                        .cb-scroll-thin variant). Split out of cb-window.css
 //                        so the SAME sheet also links into content iframes

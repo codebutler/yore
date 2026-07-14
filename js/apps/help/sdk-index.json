@@ -717,12 +717,6 @@
       "label": "UI components",
       "modules": [
         {
-          "path": "js/components/cb-window.js",
-          "title": "cb-window",
-          "blurb": "<cb-window name=\"…\" label=\"…\" task-label=\"…\" min-id=\"…\" minimized no-resize label-suffix=\"…\" aspect-body=\"W/H\"> `name…",
-          "exports": []
-        },
-        {
           "path": "js/components/seek-bar.js",
           "title": "seek-bar",
           "blurb": "Shared seek-bar component.",
@@ -1014,6 +1008,12 @@
       "label": "Window manager",
       "modules": [
         {
+          "path": "js/window-manager/cluster.js",
+          "title": "cluster",
+          "blurb": "cross-window dock/cluster layout system (Amp's docked subordinate windows: Viz/Playlist/Sequencer hanging off the lea…",
+          "exports": ["reflowCluster"]
+        },
+        {
           "path": "js/window-manager/dialog-host.js",
           "title": "dialog-host",
           "blurb": "Modal hosting for mountWindow.",
@@ -1059,7 +1059,7 @@
         {
           "path": "js/window-manager/window-el.js",
           "title": "window-el",
-          "blurb": "the shared, tag-agnostic \"is this a window\" selector.",
+          "blurb": "the shared \"is this a window\" selector.",
           "exports": ["WINDOW_SEL", "closestWindow", "isWindowEl"]
         }
       ]

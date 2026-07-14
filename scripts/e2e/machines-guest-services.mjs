@@ -121,13 +121,13 @@ await page.evaluate(async (imageUrl) => {
   const reg = await import("/js/app-registry.js");
   await reg.openApp("machines");
 }, localImage);
-const manager = page.locator(':is(cb-window, .tk-window)[app="machines"][name="Machines"]');
+const manager = page.locator('.tk-window[app="machines"][name="Machines"]');
 await manager.getByText("E2E Buildroot").first().click();
 await manager.getByText("Start", { exact: true }).click();
 // The VM window mounts with the guest canvas in its shadow root.
-await page.locator(':is(cb-window, .tk-window)[app="machines"] canvas').waitFor({ timeout: 30_000 });
+await page.locator('.tk-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
 await page.evaluate(() => {
-  const vm = [...document.querySelectorAll(':is(cb-window, .tk-window)[app="machines"]')].find((w) =>
+  const vm = [...document.querySelectorAll('.tk-window[app="machines"]')].find((w) =>
     w.$root?.querySelector("canvas"),
   );
   if (!vm) throw new Error("no canvas in VM window");

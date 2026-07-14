@@ -100,7 +100,7 @@ await page.evaluate(async () => {
 let info;
 for (let i = 0; i < 14; i++) {
   info = await page.evaluate(() => {
-    const wins = [...document.querySelectorAll('cb-window[app="linux"]')];
+    const wins = [...document.querySelectorAll('.tk-window[app="linux"]')];
     return wins.map((w) => {
       const root = w.$root || w.shadowRoot;
       const c = root && root.querySelector("canvas");
@@ -119,7 +119,7 @@ console.log("WINDOWS>", JSON.stringify(info));
 async function pointAt(winIndex, fracX, fracY) {
   await page.evaluate(
     ({ winIndex, fracX, fracY }) => {
-      const wins = [...document.querySelectorAll('cb-window[app="linux"]')];
+      const wins = [...document.querySelectorAll('.tk-window[app="linux"]')];
       const w = wins[winIndex];
       if (!w) return false;
       const root = w.$root || w.shadowRoot;
@@ -154,7 +154,7 @@ for (let round = 0; round < 6; round++) {
 
 function sampleCanvases() {
   return page.evaluate(() => {
-    const wins = [...document.querySelectorAll('cb-window[app="linux"]')];
+    const wins = [...document.querySelectorAll('.tk-window[app="linux"]')];
     return wins.map((w) => {
       const root = w.$root || w.shadowRoot;
       const c = root && root.querySelector("canvas");
@@ -176,7 +176,7 @@ const samples = await sampleCanvases();
 console.log("CANVAS-SAMPLES>", JSON.stringify(samples));
 
 const winCount = await page.evaluate(
-  () => document.querySelectorAll('cb-window[app="linux"]').length,
+  () => document.querySelectorAll('.tk-window[app="linux"]').length,
 );
 console.log("WIN-COUNT-BEFORE-CLOSE>", winCount);
 
@@ -187,12 +187,12 @@ console.log("screenshot:", `${PREFIX}-3c-multiwindow.png`);
 // 3a screenshot: crop the two windows side by side via the full page (both
 // visible). Also capture each window individually so the pupils are legible.
 const nWins = await page.evaluate(
-  () => document.querySelectorAll('cb-window[app="linux"]').length,
+  () => document.querySelectorAll('.tk-window[app="linux"]').length,
 );
 for (let i = 0; i < nWins; i++) {
   try {
     await page
-      .locator('cb-window[app="linux"]')
+      .locator('.tk-window[app="linux"]')
       .nth(i)
       .screenshot({ path: `${PREFIX}-3a-win${i}.png`, timeout: 8000 });
     console.log("per-window:", `${PREFIX}-3a-win${i}.png`);
@@ -205,7 +205,7 @@ await page.screenshot({ path: `${PREFIX}-3a-pointer-tracking.png` });
 // --- 3b: close window 0 via its × button → closeClient → guest exits →
 // surfaceDestroyed → window count drops to 1.
 await page.evaluate(() => {
-  const wins = [...document.querySelectorAll('cb-window[app="linux"]')];
+  const wins = [...document.querySelectorAll('.tk-window[app="linux"]')];
   const w = wins[0];
   // The close glyph is light-DOM chrome on the window.
   const close = w.querySelector("cb-close, .cb-close, [data-action='close']");
@@ -219,7 +219,7 @@ await pump(6, 700);
 await page.waitForTimeout(2000);
 
 const winCountAfter = await page.evaluate(
-  () => document.querySelectorAll('cb-window[app="linux"]').length,
+  () => document.querySelectorAll('.tk-window[app="linux"]').length,
 );
 console.log("WIN-COUNT-AFTER-CLOSE>", winCountAfter);
 await page.screenshot({ path: `${PREFIX}-3b-lifecycle.png` });

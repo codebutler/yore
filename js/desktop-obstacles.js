@@ -17,7 +17,7 @@
 // narrower set — e.g. Invaders only treats windows as walls so its
 // fleet can march over the dock.
 
-const DEFAULT_SELECTORS = ["cb-window:not(.minimized)", "cb-taskbar", "cb-desktop-icon"];
+const DEFAULT_SELECTORS = [".tk-window:not(.minimized)", "cb-taskbar", "cb-desktop-icon"];
 
 export function getObstacleRects(selectors = DEFAULT_SELECTORS) {
   const out = [];

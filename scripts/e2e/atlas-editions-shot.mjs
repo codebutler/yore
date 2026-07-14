@@ -23,8 +23,8 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.js");
   await reg.openApp("atlas");
 });
-const win = page.locator(':is(cb-window, .tk-window)[app="atlas"]');
-await page.locator(':is(cb-window, .tk-window)[app="atlas"] .atlas-canvas').waitFor({ state: "visible" });
+const win = page.locator('.tk-window[app="atlas"]');
+await page.locator('.tk-window[app="atlas"] .atlas-canvas').waitFor({ state: "visible" });
 await page.waitForTimeout(900);
 
 // Pre-install the CT 1992 sample as the atlas-1992 edition so the menu's

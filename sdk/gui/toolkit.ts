@@ -2741,11 +2741,11 @@ export class Spacer extends Widget {
 }
 
 // The OS-standard window footer — the EXACT <cb-statusbar> recipe from
-// css/cb-window.css (26px min-height, 4px 10px padding, hairline accent-.3
+// css/window-body.css (26px min-height, 4px 10px padding, hairline accent-.3
 // top border, accent-.06 tint, dim fg-.5 14px text, never wraps). Put
 // counts/actions inside; add `.cls("cb-selectable")` on a Label child if its
-// text should be copyable. Keep this in sync with cb-window.css — an earlier
-// version drifted (tasks' bespoke values) and no longer matched real
+// text should be copyable. Keep this in sync with css/window-body.css — an
+// earlier version drifted (tasks' bespoke values) and no longer matched real
 // cb-statusbar elements sitting in neighboring windows.
 export class StatusBar extends Box {
   constructor() {
@@ -3050,11 +3050,11 @@ export class Progress extends Widget {
   }
 }
 
-// OS toolbar chrome — the EXACT <cb-toolbar> recipe from css/cb-window.css
+// OS toolbar chrome — the EXACT <cb-toolbar> recipe from css/window-body.css
 // (flex row, 30px min-height, 4px 6px padding, hairline accent-.3 bottom
 // border, accent-.04 tint, overflow clipped), reproduced as fluent inline
 // styles so the strip no longer depends on the <cb-toolbar> custom element
-// or its adopted-sheet tag selector. Keep this in sync with cb-window.css —
+// or its adopted-sheet tag selector. Keep this in sync with css/window-body.css —
 // the <cb-toolbar> tag itself stays registered for legacy/driver consumers
 // (toy-shell, chopper, wasm4, page's print-hide rule) that still construct
 // it directly; this widget just stops being one of them.
@@ -3411,7 +3411,7 @@ export class ContentFrame extends Widget {
 // untrusted, needs real navigation, or must run its own scripts.
 //
 // The nested shadow root seals the surrounding app's own shadow-scoped CSS
-// (and base.css/icons.css/cb-window.css) OUT, and the content's own selector
+// (and base.css/icons.css/window-body.css) OUT, and the content's own selector
 // rules IN — a content stylesheet full of bare `h1`/`p`/`.my-class` selectors
 // can't leak onto the rest of the app, and the app's own rules can't leak
 // onto rendered content. Theme tokens and the inherited UI font still cross

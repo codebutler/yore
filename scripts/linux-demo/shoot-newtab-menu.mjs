@@ -22,16 +22,16 @@ await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentlo
 await page.waitForSelector("cb-taskbar", { timeout: 20000 });
 
 await page.evaluate(async () => { const r = await import("/js/app-registry.js"); await r.openApp("terminal"); });
-await page.waitForSelector('cb-window[app="terminal"]', { timeout: 15000 });
+await page.waitForSelector('.tk-window[app="terminal"]', { timeout: 15000 });
 await new Promise((r) => setTimeout(r, 3000)); // let the first tab settle
 
-const btn = page.locator('cb-window[app="terminal"] .term-newtab').first();
+const btn = page.locator('.tk-window[app="terminal"] .term-newtab').first();
 await btn.dispatchEvent("contextmenu", { bubbles: true, cancelable: true, composed: true });
 await new Promise((r) => setTimeout(r, 500));
 
 // Clip to the terminal window + the body-mounted menu.
 const clip = await page.evaluate(() => {
-  const w = document.querySelector('cb-window[app="terminal"]').getBoundingClientRect();
+  const w = document.querySelector('.tk-window[app="terminal"]').getBoundingClientRect();
   const m = document.querySelector(".cb-context-menu, .cb-menu, cb-menu")?.getBoundingClientRect();
   const x1 = Math.min(w.left, m?.left ?? w.left) - 8;
   const y1 = Math.min(w.top, m?.top ?? w.top) - 8;

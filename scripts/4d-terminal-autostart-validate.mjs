@@ -117,7 +117,7 @@ for (let i = 0; i < 30; i++) {
   });
 
   const winCount = await page.evaluate(
-    () => document.querySelectorAll(':is(cb-window, .tk-window)[app="linux"]').length,
+    () => document.querySelectorAll('.tk-window[app="linux"]').length,
   );
   if (winCount > 0) {
     console.log(`  [iter ${i}] cb-window[app=linux] count: ${winCount} — APPEARED!`);
@@ -131,7 +131,7 @@ for (let i = 0; i < 30; i++) {
 
 // Final canvas pixel check
 const canvasInfo = await page.evaluate(() => {
-  const wins = [...document.querySelectorAll(':is(cb-window, .tk-window)[app="linux"]')];
+  const wins = [...document.querySelectorAll('.tk-window[app="linux"]')];
   for (const w of wins) {
     const root = w.$root || w.shadowRoot;
     const canvas = root && root.querySelector("canvas");
@@ -154,7 +154,7 @@ const canvasInfo = await page.evaluate(() => {
 console.log("CANVAS-RESULT>", JSON.stringify(canvasInfo));
 
 const finalWinCount = await page.evaluate(
-  () => document.querySelectorAll(':is(cb-window, .tk-window)[app="linux"]').length,
+  () => document.querySelectorAll('.tk-window[app="linux"]').length,
 );
 
 const finalOut = await page.evaluate(() => window.__wlOut || "");
@@ -174,7 +174,7 @@ console.log("screenshot:", OUT);
 // Also screenshot the wl-eyes window if present
 if (finalWinCount > 0) {
   try {
-    const wlWin = page.locator(':is(cb-window, .tk-window)[app="linux"]').last();
+    const wlWin = page.locator('.tk-window[app="linux"]').last();
     const winOut = OUT.replace(/\.png$/, "-win.png");
     await wlWin.screenshot({ path: winOut });
     console.log("window screenshot:", winOut);

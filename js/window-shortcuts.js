@@ -9,7 +9,7 @@
 // menus push above this, so they only see the keys we don't claim.
 
 import { pushHandler, isTextInput } from "./keyboard.js";
-import { activateWindow } from "./components/cb-window.js";
+import { activateWindow } from "./window-manager/index.js";
 import { minimizeWindow } from "./window-actions.js";
 import { WINDOW_SEL } from "./window-manager/window-el.js";
 

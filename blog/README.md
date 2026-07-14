@@ -72,6 +72,13 @@ Keep licensed/secret media out (same rule as the repo) — link to where it live
   whole feature became a 40-line worker↔main bridge, plus the automount plot
   twist ("the test failed because the feature worked") and a saved-state schema
   repair.
+- [The last cb-window: closing out the shell-migration epic](./2026-07-14-shell-epic-close-out.md) —
+  deleting the `<cb-window>` custom element for good, the last file the
+  shell-migration epic (#420) left standing, and the repo-wide grep for the
+  literal tag name that turned up five silent regressions sitting on `main`
+  since Phase 3c: dialogs that stopped sheeting onto their parent window,
+  wallpaper games that stopped treating windows as obstacles, and a DOSBox
+  window title stuck forever on its launch value.
 - [Double-click an .exe: putting wine-assembly's Win98 interpreter on the desktop](./2026-07-14-wine-assembly-exe-double-click.md) —
   vendoring an x86 PE interpreter hand-written in WebAssembly Text (there is no
   prebuilt wasm — the WAT compiles in a Worker at boot), routing `.exe`

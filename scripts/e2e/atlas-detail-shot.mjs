@@ -33,8 +33,8 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.js");
   await reg.openApp("atlas");
 });
-const win = page.locator(':is(cb-window, .tk-window)[app="atlas"]');
-const canvas = page.locator(':is(cb-window, .tk-window)[app="atlas"] .atlas-canvas');
+const win = page.locator('.tk-window[app="atlas"]');
+const canvas = page.locator('.tk-window[app="atlas"] .atlas-canvas');
 await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(1200);
 await win.screenshot({ path: `${OUT}/atlas-base.png` });
@@ -73,7 +73,7 @@ const installed = await page.evaluate(async (base) => {
 await win.locator(".atlas-detail").click();
 await page.locator(".cb-context-menu").waitFor({ state: "visible", timeout: 5000 });
 await page.locator(".cb-context-menu").getByText("Detailed — Natural Earth").click();
-await page.locator(':is(cb-window, .tk-window)[app="atlas"] .atlas-msg').filter({ hasText: "Detailed loaded" }).waitFor({ timeout: 20000 });
+await page.locator('.tk-window[app="atlas"] .atlas-msg').filter({ hasText: "Detailed loaded" }).waitFor({ timeout: 20000 });
 await page.waitForTimeout(400);
 const isDetailed = await page.evaluate(() =>
   import("/js/apps/atlas/data-source.js").then((m) => m.editionInstalled("atlas-data")),

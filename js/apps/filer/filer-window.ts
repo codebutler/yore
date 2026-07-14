@@ -422,6 +422,6 @@ export const moveToTrash = vfsMoveToTrash;
 // "Filer.showDesktop()" scripting verb — minimise every visible window.
 export async function showDesktop(): Promise<void> {
   const { minimizeWindow } = await import("../../window-actions.js");
-  const wins = document.querySelectorAll<HTMLElement>("cb-window:not(.minimized)");
+  const wins = document.querySelectorAll<HTMLElement>(".tk-window:not(.minimized)");
   for (const w of wins) minimizeWindow(w);
 }

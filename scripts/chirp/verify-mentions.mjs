@@ -42,7 +42,7 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.js");
   await reg.openApp("chirp");
 });
-const win = page.locator(':is(cb-window, .tk-window)[app="chirp"]');
+const win = page.locator('.tk-window[app="chirp"]');
 await win.waitFor({ timeout: 5000 });
 
 if (checkErrors() || (await checkBsod())) { await browser.close(); process.exit(1); }

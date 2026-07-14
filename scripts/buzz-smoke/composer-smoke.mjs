@@ -33,9 +33,9 @@ await page.evaluate(async () => {
   await view.openFor("testroom");
 });
 
-const composer = page.locator(':is(cb-window, .tk-window)[app="buzz"] .cb-buzz-room-textarea');
+const composer = page.locator('.tk-window[app="buzz"] .cb-buzz-room-textarea');
 await composer.waitFor({ state: "visible", timeout: 5000 });
-const log = page.locator(':is(cb-window, .tk-window)[app="buzz"] .cb-buzz-room-log');
+const log = page.locator('.tk-window[app="buzz"] .cb-buzz-room-log');
 
 // --- 1. /slap through the composer (seed script's alias) ---
 await composer.fill("/slap eric");
@@ -83,7 +83,7 @@ if (!sawLocal || sawLocal.text !== "echo works locally" || !sawLocal.fromSelf)
 console.log("PASS: echo emits message event with local: true + fromSelf: true");
 
 if (process.env.SHOT) {
-  await page.locator(':is(cb-window, .tk-window)[app="buzz"]').screenshot({ path: process.env.SHOT });
+  await page.locator('.tk-window[app="buzz"]').screenshot({ path: process.env.SHOT });
 }
 await browser.close();
 console.log("ALL PASS");

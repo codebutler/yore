@@ -112,7 +112,7 @@ export function createGame(host, opts = {}) {
       e.target &&
       e.target.closest &&
       e.target.closest(
-        "cb-window, cb-taskbar, cb-desktop-icon, a, button, input, textarea, select, label",
+        ".tk-window, cb-taskbar, cb-desktop-icon, a, button, input, textarea, select, label",
       )
     ) {
       // Exception: in windowed mode the canvas itself is the click target,
@@ -151,7 +151,7 @@ export function createGame(host, opts = {}) {
   }
 
   function hitObstacle(el, b) {
-    if (el.tagName !== "CB-WINDOW") return;
+    if (!el.classList.contains("tk-window")) return;
     if (typeof el.toggleCollapse === "function") el.toggleCollapse();
     const speed = Math.hypot(b.vx, b.vy);
     if (speed > 0) nudgeCluster(el, (b.vx / speed) * NUDGE_PX, (b.vy / speed) * NUDGE_PX);

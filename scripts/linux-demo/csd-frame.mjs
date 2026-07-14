@@ -1,9 +1,10 @@
 // csd-frame.mjs — verify the #105 follow-up white-box fix WITHOUT booting a guest.
 // A guest GTK CSD app draws its own frame + drop-shadow inside its buffer, which
-// carries TRANSPARENT margins. The cb-window must contribute no chrome of its own
+// carries TRANSPARENT margins. The window must contribute no chrome of its own
 // (background / border / box-shadow), or the host frame shows through those margins
 // as a white "double frame" around the guest window. The compositor tags such
-// windows `.wl-csd`; css/cb-window.css zeroes the chrome for them.
+// windows `.wl-csd`; WindowSurface's own `FRAME_CSS` (sdk/gui/window-surface.ts)
+// zeroes the chrome for them.
 //
 // This harness mounts two linux windows over a known-color backdrop, each with a
 // canvas painted with a 24px fully-transparent margin + opaque inner: a `.wl-csd`
@@ -132,10 +133,10 @@ await sleep(300);
 // wallpaper. The 24px margin around the blue inner shows WHITE for the control
 // (the bug) and the wallpaper for the .wl-csd window (fixed). Element screenshots
 // crop to the window box and composite what's beneath the transparent margin.
-await page.locator('cb-window[data-probe="ctrl"]').screenshot({
+await page.locator('.tk-window[data-probe="ctrl"]').screenshot({
   path: resolve(here, "csd-frame-before.png"),
 });
-await page.locator('cb-window[data-probe="csd"]').screenshot({
+await page.locator('.tk-window[data-probe="csd"]').screenshot({
   path: resolve(here, "csd-frame-after.png"),
 });
 await page.screenshot({ path: resolve(here, "csd-frame.png") });

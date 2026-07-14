@@ -15,7 +15,7 @@ import { registerLayer } from "../../canvas-grid.js";
 import { pushHandler } from "../../keyboard.js";
 import { getObstacleRects } from "../../desktop-obstacles.js";
 
-const OBSTACLE_SELECTORS = ["cb-window:not(.minimized)", "cb-taskbar", "cb-desktop-icon"];
+const OBSTACLE_SELECTORS = [".tk-window:not(.minimized)", "cb-taskbar", "cb-desktop-icon"];
 
 const SPAWN_RATE = 70; // flakes/sec
 const MAX_BODIES = 600;

@@ -26,7 +26,7 @@ await page.evaluate(() => {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync("*, *::before, *::after { animation: none !important; transition: none !important; }");
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-  for (const w of document.querySelectorAll("cb-window")) w.style.display = "none";
+  for (const w of document.querySelectorAll(":is(cb-window, .tk-window)")) w.style.display = "none";
 });
 
 // ── Simulate the guest's ninepd dialing in, mounting /Linux for real ──────
@@ -104,7 +104,7 @@ await page.evaluate(async () => {
 });
 await page.waitForTimeout(1200);
 await page.evaluate(() => {
-  const win = document.querySelector('cb-window[app="filer"]');
+  const win = document.querySelector(':is(cb-window, .tk-window)[app="filer"]');
   if (!win) throw new Error("no filer window");
   if (getComputedStyle(win).opacity !== "1") throw new Error("filer window not painted");
 });
@@ -112,7 +112,7 @@ await page.screenshot({ path: `${outDir}/filer-linux-mount.png` });
 
 // ── Shot 2: tray menu with the Applications category submenus ─────────────
 await page.evaluate(async () => {
-  const win = document.querySelector('cb-window[app="filer"]');
+  const win = document.querySelector(':is(cb-window, .tk-window)[app="filer"]');
   if (win) win.style.display = "none";
   const { loadAppModule } = await import("/js/app-registry.js");
   const linux = await loadAppModule("linux");

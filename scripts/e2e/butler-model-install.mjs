@@ -18,7 +18,7 @@ import { chromium } from "playwright";
 const BASE = process.argv.find((a) => a.startsWith("http")) || "http://localhost:8099";
 const BRIDGE = process.argv.includes("--bridge");
 const PKG = "butler-qwen3-0.6b";
-const WIN = 'cb-window[app="installer"]';
+const WIN = ':is(cb-window, .tk-window)[app="installer"]';
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -105,7 +105,7 @@ await page.waitForSelector(`${WIN} [data-page="welcome"]:not([hidden])`, { timeo
 await page.locator(`${WIN} .setup-cancel`).click();
 await page.waitForFunction(
   () =>
-    document.querySelector('cb-window[app="butler"]')?.$root?.textContent?.includes("cancelled"),
+    document.querySelector(':is(cb-window, .tk-window)[app="butler"]')?.$root?.textContent?.includes("cancelled"),
   null,
   { timeout: 20000 },
 );

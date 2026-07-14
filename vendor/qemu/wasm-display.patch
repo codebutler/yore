@@ -1,5 +1,5 @@
 diff --git a/migration/savevm.c b/migration/savevm.c
-index eec5503..d672ee6 100644
+index eec5503a42..d672ee6572 100644
 --- a/migration/savevm.c
 +++ b/migration/savevm.c
 @@ -1698,7 +1698,7 @@ void qemu_savevm_state_cleanup(void)
@@ -12,7 +12,7 @@ index eec5503..d672ee6 100644
      int ret;
      MigrationState *ms = migrate_get_current();
 diff --git a/migration/savevm.h b/migration/savevm.h
-index 7466973..da3ae66 100644
+index 74669733dd..da3ae661f5 100644
 --- a/migration/savevm.h
 +++ b/migration/savevm.h
 @@ -30,6 +30,7 @@
@@ -23,8 +23,276 @@ index 7466973..da3ae66 100644
  void qemu_savevm_non_migratable_list(strList **reasons);
  int qemu_savevm_state_prepare(Error **errp);
  void qemu_savevm_state_setup(QEMUFile *f);
+diff --git a/net/clients.h b/net/clients.h
+index be53794582..b593354212 100644
+--- a/net/clients.h
++++ b/net/clients.h
+@@ -37,6 +37,9 @@ int net_init_slirp(const Netdev *netdev, const char *name,
+ int net_init_hubport(const Netdev *netdev, const char *name,
+                      NetClientState *peer, Error **errp);
+ 
++int net_init_wasm(const Netdev *netdev, const char *name,
++                  NetClientState *peer, Error **errp);
++
+ int net_init_socket(const Netdev *netdev, const char *name,
+                     NetClientState *peer, Error **errp);
+ 
+diff --git a/net/meson.build b/net/meson.build
+index ce99bd4447..1f2632faf9 100644
+--- a/net/meson.build
++++ b/net/meson.build
+@@ -12,6 +12,7 @@ system_ss.add(files(
+   'queue.c',
+   'socket.c',
+   'stream.c',
++  'wasm.c',
+   'dgram.c',
+   'util.c',
+ ))
+diff --git a/net/net.c b/net/net.c
+index 0520bc1681..d05a6071e6 100644
+--- a/net/net.c
++++ b/net/net.c
+@@ -1097,6 +1097,7 @@ static int (* const net_client_init_fun[NET_CLIENT_DRIVER__MAX])(
+         [NET_CLIENT_DRIVER_USER]      = net_init_slirp,
+ #endif
+         [NET_CLIENT_DRIVER_TAP]       = net_init_tap,
++        [NET_CLIENT_DRIVER_WASM]      = net_init_wasm,
+         [NET_CLIENT_DRIVER_SOCKET]    = net_init_socket,
+         [NET_CLIENT_DRIVER_STREAM]    = net_init_stream,
+         [NET_CLIENT_DRIVER_DGRAM]     = net_init_dgram,
+diff --git a/net/wasm.c b/net/wasm.c
+new file mode 100644
+index 0000000000..a35bfdc82d
+--- /dev/null
++++ b/net/wasm.c
+@@ -0,0 +1,179 @@
++/*
++ * Emscripten netdev backend for QEMU-wasm — bridges the guest NIC to the
++ * embedding JS worker through two lock-free rings in wasm memory, mirroring
++ * the -display wasm seam (ui/wasm.c). The embedder forwards frames between
++ * these rings and whatever L2 it fronts (pc bridges them onto its js/vnet
++ * virtual LAN).
++ *
++ *   TX (guest -> JS): .receive copies each outbound frame into the tx ring;
++ *   the embedder polls qemu_wasm_net_tx_head(), reads slots tail..head, then
++ *   publishes the new tail via qemu_wasm_net_tx_set_tail().
++ *
++ *   RX (JS -> guest): the embedder checks qemu_wasm_net_rx_full(), writes the
++ *   frame bytes at qemu_wasm_net_rx_slot(), then qemu_wasm_net_rx_push(len)
++ *   publishes it; a periodic QEMU timer on the main loop drains the ring into
++ *   qemu_send_packet().
++ *
++ * The exported functions only touch atomics + preallocated memory, so calling
++ * them from the embedder's JS thread while QEMU runs on pthreads is safe —
++ * the same contract as ui/wasm.c's input ring. Rings full => frames drop,
++ * exactly like a congested physical NIC; the guest's TCP retransmits.
++ *
++ * Single instance: one -netdev wasm per VM (the embedder boots one).
++ *
++ * Select with:  -netdev wasm,id=n0 -device virtio-net-pci,netdev=n0
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/atomic.h"
++#include "qemu/timer.h"
++#include "qemu/main-loop.h"
++#include "qapi/error.h"
++#include "net/net.h"
++#include "clients.h"
++
++#include <emscripten.h>
++
++#define WASM_NET_SLOT_SIZE 1600      /* > 1514-byte ethernet MTU frames */
++#define WASM_NET_RING_SLOTS 256
++#define WASM_NET_RX_POLL_MS 4
++
++typedef struct WasmNetRing {
++    uint8_t data[WASM_NET_RING_SLOTS][WASM_NET_SLOT_SIZE];
++    uint32_t len[WASM_NET_RING_SLOTS];
++    uint32_t head;
++    uint32_t tail;
++} WasmNetRing;
++
++static WasmNetRing wasm_net_tx;  /* guest -> JS: C produces, JS consumes */
++static WasmNetRing wasm_net_rx;  /* JS -> guest: JS produces, C consumes */
++
++typedef struct WasmNetState {
++    NetClientState nc;
++    QEMUTimer *rx_timer;
++} WasmNetState;
++
++static WasmNetState *wasm_net;   /* single instance */
++
++/* ---- JS-facing exports ---------------------------------------------------- */
++
++EMSCRIPTEN_KEEPALIVE uint8_t *qemu_wasm_net_tx_slot(uint32_t i)
++{
++    return wasm_net_tx.data[i % WASM_NET_RING_SLOTS];
++}
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_net_tx_len(uint32_t i)
++{
++    return wasm_net_tx.len[i % WASM_NET_RING_SLOTS];
++}
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_net_tx_head(void)
++{
++    return qatomic_load_acquire(&wasm_net_tx.head);
++}
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_net_tx_tail(void)
++{
++    return qatomic_read(&wasm_net_tx.tail);
++}
++
++EMSCRIPTEN_KEEPALIVE void qemu_wasm_net_tx_set_tail(uint32_t tail)
++{
++    qatomic_store_release(&wasm_net_tx.tail, tail % WASM_NET_RING_SLOTS);
++}
++
++EMSCRIPTEN_KEEPALIVE int qemu_wasm_net_rx_full(void)
++{
++    uint32_t head = qatomic_read(&wasm_net_rx.head);
++    return (head + 1) % WASM_NET_RING_SLOTS ==
++           qatomic_load_acquire(&wasm_net_rx.tail);
++}
++
++EMSCRIPTEN_KEEPALIVE uint8_t *qemu_wasm_net_rx_slot(void)
++{
++    return wasm_net_rx.data[qatomic_read(&wasm_net_rx.head)];
++}
++
++EMSCRIPTEN_KEEPALIVE void qemu_wasm_net_rx_push(uint32_t len)
++{
++    uint32_t head = qatomic_read(&wasm_net_rx.head);
++    if (len > WASM_NET_SLOT_SIZE ||
++        (head + 1) % WASM_NET_RING_SLOTS ==
++            qatomic_load_acquire(&wasm_net_rx.tail)) {
++        return;                     /* oversized or full — drop */
++    }
++    wasm_net_rx.len[head] = len;
++    qatomic_store_release(&wasm_net_rx.head,
++                          (head + 1) % WASM_NET_RING_SLOTS);
++}
++
++/* ---- QEMU side ------------------------------------------------------------ */
++
++static ssize_t wasm_netdev_receive(NetClientState *nc,
++                                   const uint8_t *buf, size_t size)
++{
++    uint32_t head = qatomic_read(&wasm_net_tx.head);
++    uint32_t next = (head + 1) % WASM_NET_RING_SLOTS;
++
++    if (size > WASM_NET_SLOT_SIZE ||
++        next == qatomic_load_acquire(&wasm_net_tx.tail)) {
++        return size;                /* drop under backpressure */
++    }
++    memcpy(wasm_net_tx.data[head], buf, size);
++    wasm_net_tx.len[head] = size;
++    qatomic_store_release(&wasm_net_tx.head, next);
++    return size;
++}
++
++static void wasm_net_rx_poll(void *opaque)
++{
++    WasmNetState *s = opaque;
++    uint32_t tail = qatomic_read(&wasm_net_rx.tail);
++    uint32_t head = qatomic_load_acquire(&wasm_net_rx.head);
++
++    while (tail != head) {
++        qemu_send_packet(&s->nc, wasm_net_rx.data[tail],
++                         wasm_net_rx.len[tail]);
++        tail = (tail + 1) % WASM_NET_RING_SLOTS;
++    }
++    qatomic_store_release(&wasm_net_rx.tail, tail);
++    timer_mod(s->rx_timer,
++              qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + WASM_NET_RX_POLL_MS);
++}
++
++static void wasm_netdev_cleanup(NetClientState *nc)
++{
++    WasmNetState *s = DO_UPCAST(WasmNetState, nc, nc);
++
++    if (s->rx_timer) {
++        timer_free(s->rx_timer);
++        s->rx_timer = NULL;
++    }
++    wasm_net = NULL;
++}
++
++static NetClientInfo net_wasm_info = {
++    .type = NET_CLIENT_DRIVER_WASM,
++    .size = sizeof(WasmNetState),
++    .receive = wasm_netdev_receive,
++    .cleanup = wasm_netdev_cleanup,
++};
++
++int net_init_wasm(const Netdev *netdev, const char *name,
++                  NetClientState *peer, Error **errp)
++{
++    NetClientState *nc;
++
++    if (wasm_net) {
++        error_setg(errp, "only one -netdev wasm instance is supported");
++        return -1;
++    }
++    nc = qemu_new_net_client(&net_wasm_info, peer, "wasm", name);
++    qemu_set_info_str(nc, "wasm ring bridge");
++    wasm_net = DO_UPCAST(WasmNetState, nc, nc);
++    wasm_net->rx_timer = timer_new_ms(QEMU_CLOCK_VIRTUAL,
++                                      wasm_net_rx_poll, wasm_net);
++    timer_mod(wasm_net->rx_timer,
++              qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + WASM_NET_RX_POLL_MS);
++    return 0;
++}
+diff --git a/qapi/net.json b/qapi/net.json
+index 8095b68fa8..729b98cd77 100644
+--- a/qapi/net.json
++++ b/qapi/net.json
+@@ -698,17 +698,31 @@
+ # @dgram: since 7.2
+ # @af-xdp: since 8.2
+ #
++# @wasm: since 8.2 (qemu-wasm fork)
++#
+ # Since: 2.7
+ ##
+ { 'enum': 'NetClientDriver',
+   'data': [ 'none', 'nic', 'user', 'tap', 'l2tpv3', 'socket', 'stream',
+             'dgram', 'vde', 'bridge', 'hubport', 'netmap', 'vhost-user',
+-            'vhost-vdpa',
++            'vhost-vdpa', 'wasm',
+             { 'name': 'af-xdp', 'if': 'CONFIG_AF_XDP' },
+             { 'name': 'vmnet-host', 'if': 'CONFIG_VMNET' },
+             { 'name': 'vmnet-shared', 'if': 'CONFIG_VMNET' },
+             { 'name': 'vmnet-bridged', 'if': 'CONFIG_VMNET' }] }
+ 
++##
++# @NetdevWasmOptions:
++#
++# Bridge the guest NIC to the embedding JavaScript context through
++# lock-free rings in wasm memory (qemu-wasm browser builds; see
++# net/wasm.c).
++#
++# Since: 8.2 (qemu-wasm fork)
++##
++{ 'struct': 'NetdevWasmOptions',
++  'data': { } }
++
+ ##
+ # @Netdev:
+ #
+@@ -739,6 +753,7 @@
+                   'if': 'CONFIG_AF_XDP' },
+     'vhost-user': 'NetdevVhostUserOptions',
+     'vhost-vdpa': 'NetdevVhostVDPAOptions',
++    'wasm':     'NetdevWasmOptions',
+     'vmnet-host': { 'type': 'NetdevVmnetHostOptions',
+                     'if': 'CONFIG_VMNET' },
+     'vmnet-shared': { 'type': 'NetdevVmnetSharedOptions',
 diff --git a/qapi/ui.json b/qapi/ui.json
-index a0158ba..8f5a0fa 100644
+index a0158baf23..8f5a0fafce 100644
 --- a/qapi/ui.json
 +++ b/qapi/ui.json
 @@ -1488,6 +1488,7 @@
@@ -36,7 +304,7 @@ index a0158ba..8f5a0fa 100644
      { 'name': 'sdl', 'if': 'CONFIG_SDL' },
      { 'name': 'egl-headless', 'if': 'CONFIG_OPENGL' },
 diff --git a/ui/meson.build b/ui/meson.build
-index 0ccb338..1f2b22b 100644
+index 0ccb3387ee..1f2b22b46f 100644
 --- a/ui/meson.build
 +++ b/ui/meson.build
 @@ -19,6 +19,9 @@ system_ss.add(files(
@@ -51,7 +319,7 @@ index 0ccb338..1f2b22b 100644
  endif
 diff --git a/ui/wasm.c b/ui/wasm.c
 new file mode 100644
-index 0000000..645d835
+index 0000000000..645d835bf8
 --- /dev/null
 +++ b/ui/wasm.c
 @@ -0,0 +1,335 @@

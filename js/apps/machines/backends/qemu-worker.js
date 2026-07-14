@@ -69,6 +69,8 @@ const SAVE_FAILED = 3;
 
 let engine = null; // the emscripten module instance
 let frameTimer = 0;
+let netTimer = 0;
+let netTxTail = 0;
 let lastSeq = -1;
 let lastW = 0;
 let lastH = 0;
@@ -128,6 +130,39 @@ function pumpFrame() {
     .finally(() => {
       shipping = false;
     });
+}
+
+// ── net rings (the -netdev wasm seam; see vendor/qemu/wasm-display.patch) ──
+// Guest→host: QEMU's iothread writes outbound ethernet frames into the tx
+// ring; we poll head vs our tail, ship each frame to the host as a
+// transferred "net-send", and publish the new tail. Host→guest: "net-recv"
+// frames are written into the rx slot and published with rx_push; a QEMU
+// timer drains them into the emulated NIC. Ring constants mirror net/wasm.c
+// (256 slots — the modulo below MUST match).
+const NET_RING_SLOTS = 256;
+
+function pumpNet() {
+  if (!engine) return;
+  const head = engine._qemu_wasm_net_tx_head();
+  if (head === netTxTail) return;
+  const heap = engine.HEAPU8; // re-read per pump — growth swaps the buffer
+  while (netTxTail !== head) {
+    const len = engine._qemu_wasm_net_tx_len(netTxTail);
+    const ptr = engine._qemu_wasm_net_tx_slot(netTxTail);
+    const frame = new Uint8Array(len);
+    frame.set(heap.subarray(ptr, ptr + len));
+    self.postMessage({ type: "net-send", frame }, [frame.buffer]);
+    netTxTail = (netTxTail + 1) % NET_RING_SLOTS;
+  }
+  engine._qemu_wasm_net_tx_set_tail(netTxTail);
+}
+
+/** @param {Uint8Array} frame host→guest ethernet frame */
+function netReceive(frame) {
+  if (!engine || engine._qemu_wasm_net_rx_full()) return; // drop under pressure
+  const ptr = engine._qemu_wasm_net_rx_slot();
+  engine.HEAPU8.set(frame, ptr);
+  engine._qemu_wasm_net_rx_push(frame.byteLength);
 }
 
 async function boot(m) {
@@ -198,6 +233,9 @@ async function boot(m) {
 
   engine = await factory(config);
   frameTimer = setInterval(pumpFrame, 33);
+  // Net pump runs tighter than the frame pump — a 33ms tx latency would gate
+  // every TCP round trip; 4ms matches the C side's rx poll.
+  if (m.net) netTimer = setInterval(pumpNet, 4);
   self.postMessage({ type: "ready" });
 }
 
@@ -247,6 +285,9 @@ self.onmessage = async (e) => {
     case "mouse-wheel":
       engine?._qemu_wasm_input(INPUT_WHEEL, m.delta, 0);
       break;
+    case "net-recv":
+      netReceive(m.frame);
+      break;
     case "pause":
       engine?._qemu_wasm_input(CTL_PAUSE, 0, 0);
       break;
@@ -264,6 +305,8 @@ self.onmessage = async (e) => {
       // which also kills the engine's nested pthread workers.
       if (frameTimer) clearInterval(frameTimer);
       frameTimer = 0;
+      if (netTimer) clearInterval(netTimer);
+      netTimer = 0;
       try {
         engine?._qemu_wasm_input(CTL_PAUSE, 0, 0);
       } catch {}

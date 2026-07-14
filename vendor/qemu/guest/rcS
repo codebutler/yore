@@ -3,3 +3,11 @@
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t tmpfs tmpfs /tmp
+
+# Bring up networking when a NIC is present (virtio-net bridged onto pc's
+# virtual LAN) — standard busybox DHCP against the vnet gateway, backgrounded
+# so boot never waits on a missing/disabled LAN.
+if [ -e /sys/class/net/eth0 ]; then
+    ip link set eth0 up 2>/dev/null || ifconfig eth0 up
+    udhcpc -i eth0 -b -q >/dev/null 2>&1 &
+fi

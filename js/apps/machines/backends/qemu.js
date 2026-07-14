@@ -22,15 +22,28 @@
 // exclusive:false — each boot imports a fresh ES6 module instance inside its
 // own worker (no shared classic-glue globals), so several QEMU guests can run
 // at once, and no emscripten-slot is needed.
+import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
+import * as vnet from "../../../vnet/index.js";
 import { QEMU_PROFILES } from "./qemu-catalog.js";
 import { qcodeForKeyEvent } from "./qemu-keymap.js";
 import { mountGuestScreen } from "./screen.js";
+import { createNetBridge } from "./v86-net-bridge.js";
 
 /** @typedef {import("./backend-types.js").Backend} Backend */
 /** @typedef {import("./backend-types.js").VmHandle} VmHandle */
 
 const MB = 1024 * 1024;
 const MEMORY_CHOICES = [256, 512, 1024].map((n) => n * MB);
+
+// Distinct MACs per booted qemu guest, in the project's 52:54:00:cb:01:NN
+// range (v86 owns 52:54:00:cb:00:NN) — one for the guest NIC, one for its
+// vnet tap port, so two running VMs never collide on the bridge. Module-level
+// on purpose: a shared allocation counter, like v86.js's nextMacByte.
+let nextMacByte = 0x10;
+function nextMac() {
+  const n = nextMacByte++ & 0xff;
+  return `52:54:00:cb:01:${n.toString(16).padStart(2, "0")}`;
+}
 
 // Vendored asset URLs resolved against THIS module (correct whatever the
 // document base / pr-preview subpath) — the v86 pattern. The worker fetches
@@ -83,6 +96,12 @@ export const qemuBackend = {
       type: "module",
     });
 
+    // vnet bridge (profiles with `net: true`): the emulated NIC lives in the
+    // worker (the -netdev wasm ring seam), so guest→host frames arrive as
+    // "net-send" messages and host→guest frames go back as "net-recv" — the
+    // exact v86 shape, so the bridge + tcpip stream helper are shared.
+    const netBridge = config.net ? createNetBridge(worker) : null;
+
     let bootResolve, bootReject;
     const booted = new Promise((res, rej) => {
       bootResolve = res;
@@ -131,6 +150,9 @@ export const qemuBackend = {
           }
           break;
         }
+        case "net-send":
+          netBridge?.deliver(m.frame);
+          break;
       }
     };
 
@@ -139,6 +161,14 @@ export const qemuBackend = {
       "-m",
       `${Math.round(memoryBytes / MB)}M`,
       ...config.args,
+      // The NIC pair is appended per boot (not in the catalog argv) so each
+      // running guest gets a unique MAC on the shared vnet bridge. romfile=
+      // (empty) suppresses the PXE option ROM — efi-virtio.rom isn't in the
+      // vendored /pack/ set and nothing netboots; without this QEMU exits at
+      // construction ("failed to find romfile").
+      ...(config.net
+        ? ["-netdev", "wasm,id=n0", "-device", `virtio-net-pci,netdev=n0,mac=${nextMac()},romfile=`]
+        : []),
       ...(savedState ? ["-incoming", "file:/state.bin"] : []),
     ];
     /** @type {Transferable[]} */
@@ -155,6 +185,7 @@ export const qemuBackend = {
         files,
         pack: config.pack,
         media: config.media ?? null,
+        net: !!config.net,
         args,
         savedState: savedBuf,
       },
@@ -162,6 +193,22 @@ export const qemuBackend = {
     );
 
     await booted;
+
+    // ── vnet: bridge the guest NIC onto the virtual LAN (v86.js's shape) ────
+    // Bring the LAN up transiently (persist:false) so a VM boot never clobbers
+    // the user's saved TCP/IP enabled-preference. Best-effort: a vnet failure
+    // degrades to "no network", it must never fail the boot.
+    /** @type {{ id: string, detach(): void } | null} */
+    let netPort = null;
+    if (netBridge) {
+      try {
+        const stream = createV86NetworkStream(/** @type {any} */ (netBridge.netShim));
+        if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+        netPort = vnet.addPort(stream, { mac: nextMac() });
+      } catch (e) {
+        console.warn("[machines] vnet attach failed — guest will have no network:", e);
+      }
+    }
 
     // ── Input capture (host-side; forwarded to the worker) ──────────────────
     // PS/2 semantics: relative mouse under pointer lock (first click captures,
@@ -245,9 +292,8 @@ export const qemuBackend = {
 
     /** @type {VmHandle} */
     return {
-      // The boot medium's indicator (floppy/cdrom/hdd); no NIC yet (the full
-      // virtio zoo — 9p, virtio-serial/qemu-ga, vnet bridging — is the
-      // documented follow-up on #428).
+      // The boot medium's indicator (floppy/cdrom/hdd), plus the NIC when the
+      // profile bridges onto the vnet LAN.
       devices: [
         {
           kind:
@@ -257,6 +303,7 @@ export const qemuBackend = {
                 ? "cdrom"
                 : "hdd",
         },
+        ...(netPort ? [{ kind: /** @type {"network"} */ ("network") }] : []),
       ],
       pause() {
         worker.postMessage({ type: "pause" });
@@ -277,6 +324,7 @@ export const qemuBackend = {
         return new Blob([result.buf]);
       },
       async destroy() {
+        netPort?.detach();
         try {
           if (document.pointerLockElement === canvas) document.exitPointerLock();
         } catch {}

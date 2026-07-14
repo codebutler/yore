@@ -32,7 +32,7 @@ import {
   snapRectFor,
   workingArea,
 } from "./window-manager/index.js";
-import { saveClusterOpenState } from "./components/cb-window.js";
+import { saveClusterOpenState } from "./window-manager/cluster.js";
 import { confirmDialog } from "./dialog.js";
 import { isMobile } from "./mobile.js";
 import { emit as busEmit } from "./bus.js";
@@ -262,7 +262,9 @@ export function showWindowGroup(lead, { bringToFront: doBringToFront = true } = 
   // coverage was computed against stale sizes. Recompute now.
   const groupName = lead?.getAttribute("group");
   if (groupName) {
-    import("./components/cb-window.js").then((m) => m.reflowCluster && m.reflowCluster(groupName));
+    import("./window-manager/cluster.js").then(
+      (m) => m.reflowCluster && m.reflowCluster(groupName),
+    );
   }
 }
 
@@ -505,7 +507,9 @@ export function showSingleWindow(win) {
   // before its first layout pass).
   const groupName = win.getAttribute("group");
   if (groupName && win.dataset.dockTo) {
-    import("./components/cb-window.js").then((m) => m.reflowCluster && m.reflowCluster(groupName));
+    import("./window-manager/cluster.js").then(
+      (m) => m.reflowCluster && m.reflowCluster(groupName),
+    );
   }
   if (groupName) saveClusterOpenState(groupName);
 }

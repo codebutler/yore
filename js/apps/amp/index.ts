@@ -703,7 +703,7 @@ export function create() {
     leadWin.setKeyHandler((e: any) => onPlayerKey(e));
 
     const { restoreClusterDocks, restoreClusterOpenState } =
-      await import("../../components/cb-window.js");
+      await import("../../window-manager/cluster.js");
     restoreClusterDocks("amp");
     restoreClusterOpenState("amp");
 

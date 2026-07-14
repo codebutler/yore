@@ -237,6 +237,10 @@ export interface ToolkitInstanceWindowOpts {
   noMinimize?: boolean;
   noTaskButton?: boolean;
   sticky?: boolean;
+  /** Structural chrome variant (mountWindow's `skin`) — e.g. "paper" for
+   *  Stickies' borderless note look. Passed straight through; must reach
+   *  mountWindow at construction time (see window-surface.ts). */
+  skin?: string;
   rememberGeom?: boolean;
   /** Shadow-adopted sheets (mountWindow's `styles`) — for the rare
    *  instance-window app that still needs real CSS (pseudo-elements a

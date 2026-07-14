@@ -12,8 +12,13 @@
    (titlebar + cb-body, cb-body filling); we make cb-body a flex column too so
    the picker body grows with the button row pinned below it, and the whole
    thing reflows when the user drags the resize grip. `resize` shows its grip
-   because cb-window has `overflow: hidden`; min-* are the resize floor. */
-cb-window.cb-file-picker-dialog {
+   because cb-window has `overflow: hidden`; min-* are the resize floor.
+
+   Root selector uses the tag-agnostic `:is(cb-window, .tk-window)` union
+   (Phase 3c's mountWindow cutover) so the picker still matches once it
+   mounts as a WindowSurface `.tk-window` div — the `cb-body` descendant tag
+   keeps matching unchanged (WindowSurface stamps the same tag). */
+:is(cb-window, .tk-window).cb-file-picker-dialog {
   width: 600px;
   height: 460px;
   max-width: calc(100vw - 24px);
@@ -22,7 +27,7 @@ cb-window.cb-file-picker-dialog {
   min-height: 340px;
   resize: both;
 }
-cb-window.cb-file-picker-dialog cb-body {
+:is(cb-window, .tk-window).cb-file-picker-dialog cb-body {
   display: flex;
   flex-direction: column;
   min-height: 0;

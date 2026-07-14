@@ -15,6 +15,7 @@ import { pickPath } from "../../file-picker.js";
 import { readBlob, stat } from "../../vfs/index.js";
 import { entryFilename } from "../../file-handlers.js";
 import { SYSTEMS, systemForFilename } from "./manifest.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.js";
 
 // One row of manifest.js's SYSTEMS table (checkJs:false — typed at the seam).
 interface SystemDef {
@@ -170,7 +171,7 @@ export function createRetroDriver(host: unknown, sink: RetroSink): RetroDriver {
   function getWin(): HTMLElement | null {
     // Resolve the light-DOM cb-window from the shadow-hosted stage: the stage's
     // root node is the shadow root, whose .host is cb-body (light DOM).
-    return (stage.getRootNode() as ShadowRoot | null)?.host?.closest?.("cb-window") ?? null;
+    return (stage.getRootNode() as ShadowRoot | null)?.host?.closest?.(WINDOW_SEL) ?? null;
   }
 
   function refreshStatus(): void {

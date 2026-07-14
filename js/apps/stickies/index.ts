@@ -402,6 +402,7 @@ export function create() {
         instanceKey: id,
         title: "sticky:" + id,
         label: pathLabel(entryStat.path),
+        skin: "paper",
         sticky: pinned,
         noTaskButton: pinned,
         noMaximize: true,

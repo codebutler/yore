@@ -27,8 +27,8 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.js");
   await reg.openApp("atlas");
 });
-const win = page.locator(':is(cb-window, .tk-window)[app="atlas"]');
-const canvas = page.locator(':is(cb-window, .tk-window)[app="atlas"] .atlas-canvas');
+const win = page.locator('.tk-window[app="atlas"]');
+const canvas = page.locator('.tk-window[app="atlas"] .atlas-canvas');
 await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(900);
 
@@ -56,7 +56,7 @@ const info = await page.evaluate(async ({ base, fix, edition, label }) => {
 await win.locator(".atlas-detail").click();
 await page.locator(".cb-context-menu").waitFor({ state: "visible", timeout: 5000 });
 await page.locator(".cb-context-menu").getByText(LABEL).click();
-await page.locator(':is(cb-window, .tk-window)[app="atlas"] .atlas-msg').filter({ hasText: `${LABEL} loaded` }).waitFor({ timeout: 20000 });
+await page.locator('.tk-window[app="atlas"] .atlas-msg').filter({ hasText: `${LABEL} loaded` }).waitFor({ timeout: 20000 });
 await page.waitForTimeout(500);
 await win.screenshot({ path: OUT });
 console.log("mounted:", info.mp, "| out:", OUT, "| errors:", errors.length, errors.slice(0, 2));

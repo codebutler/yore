@@ -90,7 +90,7 @@ if (linuxBaseUrl !== SQUASHFS_URL) {
 
 // --- Shared helpers ---
 const panicked = () => page.evaluate(() =>
-  [...document.querySelectorAll('cb-window[app="terminal"]')].some((e) => /panic/i.test(e.textContent || "")));
+  [...document.querySelectorAll('.tk-window[app="terminal"]')].some((e) => /panic/i.test(e.textContent || "")));
 const bsodUp = () => page.evaluate(() => !!document.getElementById("bsod"));
 const finish = async (code) => { await browser.close(); stop(); process.exit(code); };
 

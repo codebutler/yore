@@ -94,7 +94,7 @@ console.log(
 
 // (2) style.left/top reposition (what surfaceMoveRequested does)
 const repositioned = await page.evaluate(() => {
-  const w = document.querySelector('cb-window[data-probe="csd"]');
+  const w = document.querySelector('.tk-window[data-probe="csd"]');
   const b = w.offsetLeft;
   w.style.left = b + 170 + "px";
   return { before: b, after: w.offsetLeft };
@@ -111,7 +111,7 @@ console.log(
 // (3) drag the CSD canvas (data-no-drag) — window must NOT move (clicks go to guest)
 async function dragCanvas(probe) {
   const r = await page.evaluate((p) => {
-    const w = document.querySelector(`cb-window[data-probe="${p}"]`);
+    const w = document.querySelector(`.tk-window[data-probe="${p}"]`);
     const c = w.$root.querySelector(".probe-canvas");
     const b = c.getBoundingClientRect();
     return { left: w.offsetLeft, top: w.offsetTop, cx: b.x + b.width / 2, cy: b.y + b.height / 2 };
@@ -128,7 +128,7 @@ async function dragCanvas(probe) {
   await page.mouse.up();
   await sleep(200);
   const after = await page.evaluate((p) => {
-    const w = document.querySelector(`cb-window[data-probe="${p}"]`);
+    const w = document.querySelector(`.tk-window[data-probe="${p}"]`);
     return { left: w.offsetLeft, top: w.offsetTop };
   }, probe);
   return {

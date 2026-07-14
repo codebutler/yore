@@ -85,7 +85,7 @@ console.log("===== END =====");
 
 // Screenshot the animated window.
 try {
-  const wlWin = page.locator('cb-window[app="linux"]').last();
+  const wlWin = page.locator('.tk-window[app="linux"]').last();
   await wlWin.screenshot({ path: OUT });
   console.log("window screenshot:", OUT);
 } catch (e) {

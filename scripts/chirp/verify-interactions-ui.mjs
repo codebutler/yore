@@ -34,7 +34,7 @@ await page.evaluate(async () => {
   await reg.openApp("chirp");
 });
 
-const win = page.locator(':is(cb-window, .tk-window)[app="chirp"]');
+const win = page.locator('.tk-window[app="chirp"]');
 await win.waitFor({ timeout: 5000 });
 
 if (checkErrors() || (await checkBsod())) {
@@ -92,7 +92,7 @@ await likeBtn.click();
 // Wait for count to update to "1"
 await page.waitForFunction(
   () => {
-    const win = document.querySelector(':is(cb-window, .tk-window)[app="chirp"]');
+    const win = document.querySelector('.tk-window[app="chirp"]');
     if (!win) return false;
     const root = win.$root || win.shadowRoot;
     if (!root) return false;

@@ -9,7 +9,6 @@
    the two @imports used to be, for anyone diffing history. */
 @import "tokens.css";
 @import "cursors.css";
-@import "cb-window.css";
 @import "scrollbar.css";
 @import "cb-table.css";
 @import "cb-shareinfo.css";

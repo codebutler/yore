@@ -1,10 +1,11 @@
 /* Custom scrollbar — the single source of truth for pc's webkit scrollbar
-   look. Extracted from cb-window.css so it can be delivered THREE ways from
-   one place:
+   look. Extracted from the old cb-window.css (deleted by the shell-migration
+   epic's close-out, once every window became a WindowSurface) so it can be
+   delivered THREE ways from one place:
      - document-level, via main.css's `@import "scrollbar.css"` (desktop,
        taskbar, anything in the top-level page);
      - into every app shadow root, via app-styles.js REMAINING_BASE_FILES
-       (a constructed sheet adopted alongside cb-window.css); and
+       (a constructed sheet adopted alongside css/window-body.css); and
      - into content iframes (Help articles, Text/Page/Beacon/Weave/Surf doc
        previews), via a `<link rel="stylesheet" href="css/scrollbar.css">` in
        markdown.js's wrapMarkdownHtml — iframes are separate documents that
@@ -101,8 +102,8 @@
 
 /* Smaller (10px) variant — opt in per-element with `.cb-scroll-thin`. Same
    accent-tinted look, just a narrower gutter and shorter chevron buttons
-   (mirrors the group-subordinate cluster scrollbar in cb-window.css). Used
-   by the Help sidebar; the class out-specifies the universal 16px rule. */
+   (mirrors the group-subordinate cluster scrollbar in Amp's amp-window.ts).
+   Used by the Help sidebar; the class out-specifies the universal 16px rule. */
 .cb-scroll-thin::-webkit-scrollbar {
     width: 10px;
     height: 10px;

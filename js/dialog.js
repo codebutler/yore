@@ -15,6 +15,7 @@
 
 import { pushHandler } from "./keyboard.js";
 import { activeWindow } from "./window-manager/index.js";
+import { isWindowEl } from "./window-manager/window-el.js";
 import { importCss } from "./css-import.js";
 
 // Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
@@ -65,11 +66,11 @@ function openDialog({
     // explicit `null`, which forces a centered screen modal (use when the
     // dialog isn't "about" the active window, e.g. a refusal to launch).
     // When `parent` is omitted entirely, fall back to the active window.
-    // A connected cb-window → sheet; otherwise full-screen modal.
+    // A connected window → sheet; otherwise full-screen modal.
     let parentWin = parent === undefined ? activeWindow() : parent;
     // Mobile has no window metaphor — always full-screen, never a sheet.
     if (document.documentElement.classList.contains("mobile")) parentWin = null;
-    if (parentWin && (parentWin.tagName !== "CB-WINDOW" || !document.body.contains(parentWin))) {
+    if (parentWin && (!isWindowEl(parentWin) || !document.body.contains(parentWin))) {
       parentWin = null;
     }
     // Concurrency: replace any existing dialog on the same target.

@@ -10,9 +10,9 @@
 // Wallpaper mode narrows obstacles to windows only so the fleet can march
 // across the dock/watermark. The windowed host ignores selectors (always
 // returns empty), so this is a no-op in app mode but reasonable as default.
-const INVADERS_OBSTACLES = ["cb-window:not(.minimized)"];
+const INVADERS_OBSTACLES = [".tk-window:not(.minimized)"];
 const POINTER_GUARD =
-  "cb-window, cb-taskbar, cb-desktop-icon, a, button, input, textarea, select, label";
+  ".tk-window, cb-taskbar, cb-desktop-icon, a, button, input, textarea, select, label";
 
 const PIXEL = 4;
 const ALIEN_COUNT = 24;

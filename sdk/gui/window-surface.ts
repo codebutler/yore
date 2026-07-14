@@ -373,12 +373,13 @@ const FRAME_CSS = `
  * belongs in CSS is the part that depends on the .active class, which only
  * exists at runtime (drag/focus), never at construction: the titlebar/resize
  * handle hide-when-inactive toggle, and the brighter active-state stripe.
- * Reproduces the .active-dependent rules of css/cb-window.css's
- * cb-window[skin="paper"] block verbatim — that file keeps the ORIGINAL
- * cb-window[skin="paper"] selectors (for the wayland compositor's real
- * cb-window elements) plus the shadow-adopted scrollbar half (still shared by
- * both primitives via a tag-union :host-context selector); this is the
- * .tk-window copy of the frame half only. */
+ * Reproduces the .active-dependent rules the old css/cb-window.css's
+ * cb-window[skin="paper"] block used to carry (that file — and the
+ * cb-window custom element it styled — was deleted once the wayland
+ * compositor's guest windows became WindowSurfaces too; this FRAME_CSS block
+ * is now the sole surviving copy of the frame half). The shadow-adopted
+ * scrollbar half still lives in css/window-body.css's [skin="paper"]
+ * :host-context rules. */
 /* !important: the titlebar's display:flex comes from .flexRow() at
  * construction (inline), so a plain display:none here would never win. */
 .tk-window[skin="paper"]:not(.active) .tk-window-titlebar {
@@ -636,7 +637,7 @@ export class WindowSurface extends Box {
     // cb-window.js's window-manager/window-actions/cluster-dock queries read
     // these as PLAIN attributes (`[group="x"]`, `hasAttribute("sticky")`, …),
     // not `data-*`. Phase 3b generalized those queries to a shared
-    // `:is(cb-window, .tk-window)` selector (js/window-manager/window-el.js),
+    // `.tk-window` selector (js/window-manager/window-el.js),
     // so a WindowSurface has to carry the same bare attributes a `<cb-window>`
     // would for that union selector to keep matching identically once a
     // WindowSurface is actually constructed (Phase 3c) — this is pure
@@ -648,10 +649,11 @@ export class WindowSurface extends Box {
     if (opts.groupLead) this.el.setAttribute("group-lead", "");
     if (opts.minId) this.el.setAttribute("min-id", opts.minId);
     if (opts.utility) this.el.setAttribute("utility", "");
-    // `skin` is a REAL (bare) attribute, not `data-skin` — css/cb-window.css's
+    // `skin` is a REAL (bare) attribute, not `data-skin` — css/window-body.css's
     // paper-skin scrollbar rules and this file's own paper-skin FRAME_CSS
-    // both key on `[skin="paper"]` (matching cb-window.js's real `skin`
-    // attribute), and Stickies' `applyColor` (stickies-window.ts) re-asserts
+    // both key on `[skin="paper"]` (matching the classic `skin` attribute
+    // the old cb-window.js custom element also used), and Stickies'
+    // `applyColor` (stickies-window.ts) re-asserts
     // it post-mount the same way. Set here at CONSTRUCTION time (not just
     // post-mount) because the titlebar's compact/paper metrics below are
     // resolved ONCE, inline, when the titlebar is built — a post-mount

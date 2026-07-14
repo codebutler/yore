@@ -36,10 +36,10 @@ await page.addInitScript(() => {
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
 await page.waitForSelector("cb-taskbar", { timeout: 20000 });
 
-const winCount = () => page.evaluate(() => document.querySelectorAll('cb-window[app="terminal"]').length);
+const winCount = () => page.evaluate(() => document.querySelectorAll('.tk-window[app="terminal"]').length);
 const trayShown = () => page.evaluate(() => !!document.querySelector('cb-tray-icon[data-id="linux"]'));
 const termText = () => page.evaluate(() =>
-  [...document.querySelectorAll('cb-window[app="terminal"]')].map((w) => w.$root?.textContent || w.textContent || "").join("\n"));
+  [...document.querySelectorAll('.tk-window[app="terminal"]')].map((w) => w.$root?.textContent || w.textContent || "").join("\n"));
 const panicked = async () => /panic/i.test(await termText());
 
 const openLinux = () => page.evaluate(async () => { const r = await import("/js/app-registry.js"); await r.openApp("linux"); });
@@ -56,7 +56,7 @@ check(await trayShown(), "tray icon present");
 // Close the window — kernel must survive (tray icon stays).
 await page.evaluate(async () => {
   const r = await import("/js/window-actions.js");
-  r.closeWindow(document.querySelector('cb-window[app="terminal"]'));
+  r.closeWindow(document.querySelector('.tk-window[app="terminal"]'));
 });
 await new Promise((r) => setTimeout(r, 1500));
 check((await winCount()) === 0, "after close → no Terminal windows");

@@ -123,8 +123,8 @@ const HIDE_CLUTTER = `(doSolo) => {
   document.querySelectorAll('.cb-tooltip, .cb-dialog-sheet-dim, #bsod').forEach(hide);
   // The dial-up modal window itself — unless it's the shoot target (the
   // sys-network-dialup scene captures it deliberately).
-  document.querySelectorAll(':is(cb-window,.tk-window)[app="network"]:not([data-shoot-target])').forEach(hide);
-  if (doSolo) document.querySelectorAll(':is(cb-window,.tk-window):not([data-shoot-target])').forEach(hide);
+  document.querySelectorAll('.tk-window[app="network"]:not([data-shoot-target])').forEach(hide);
+  if (doSolo) document.querySelectorAll('.tk-window:not([data-shoot-target])').forEach(hide);
 }`;
 
 // A shot that is (nearly) one flat color is almost certainly NOT the window it
@@ -233,9 +233,9 @@ for (const { id } of apps) {
     await page.evaluate(async (i) => { const r = await import('/js/app-registry.js'); await r.openApp(i); }, id);
     // 12s: a fresh worktree server means cold module/wasm fetches — tic80's
     // engine takes >7s to first window on an uncached serve.
-    await page.waitForSelector(`:is(cb-window,.tk-window)[app="${id}"]:not(.minimized)`, { timeout: 12000 });
+    await page.waitForSelector(`.tk-window[app="${id}"]:not(.minimized)`, { timeout: 12000 });
     await page.waitForTimeout(450); await freezeShadows(); await page.waitForTimeout(120);
-    const handles = await page.$$(`:is(cb-window,.tk-window)[app="${id}"]:not(.minimized)`);
+    const handles = await page.$$(`.tk-window[app="${id}"]:not(.minimized)`);
     if (!handles.length) errors[id] = 'no window';
     for (let i = 0; i < handles.length; i++) await shootEl(handles[i], i === 0 ? id : `${id}__${i + 1}`, { solo: true });
   } catch (e) { errors[id] = String(e?.message || e).split('\n')[0]; }
@@ -252,15 +252,15 @@ const SCENES = [
   { name: 'sys-properties', win: true, open: async () => { const v = await import('/js/vfs/index.js'); const p = await import('/js/properties-window.js'); await p.showProperties(await v.stat('/Home/Documents')); } },
   // Dialogs + the Run dialog are mountWindow windows now (cb-window.cb-dialog
   // / cb-window.cb-run-dialog), not native <dialog> body floaters.
-  { name: 'sys-run', shoot: ':is(cb-window,.tk-window).cb-run-dialog', open: async () => { (await import('/js/run-dialog.js')).openRunDialog('https://example.com'); } },
+  { name: 'sys-run', shoot: '.tk-window.cb-run-dialog', open: async () => { (await import('/js/run-dialog.js')).openRunDialog('https://example.com'); } },
   // The picker is customDialog content — shoot its host cb-window (the inner
   // .cb-file-picker wrap lives in the dialog's shadow; solo-hiding would hide
   // its host and the paint gate correctly rejects the shot).
-  { name: 'sys-file-picker', shoot: ':is(cb-window,.tk-window).cb-file-picker-dialog', open: async () => { (await import('/js/file-picker.js')).pickPath({ title: 'Choose a file', startPath: '/Home' }); } },
+  { name: 'sys-file-picker', shoot: '.tk-window.cb-file-picker-dialog', open: async () => { (await import('/js/file-picker.js')).pickPath({ title: 'Choose a file', startPath: '/Home' }); } },
   { name: 'sys-quick-look', shoot: '.cb-ql-backdrop', open: async () => { const v = await import('/js/vfs/index.js'); const q = await import('/js/quick-look.js'); await q.openQuickLook(await v.stat('/Home/Documents')); } },
-  { name: 'sys-dialog-alert', shoot: ':is(cb-window,.tk-window).cb-dialog', open: async () => { (await import('/js/dialog.js')).alertDialog('Your changes have been saved.', { title: 'Saved' }); } },
-  { name: 'sys-dialog-confirm', shoot: ':is(cb-window,.tk-window).cb-dialog', open: async () => { (await import('/js/dialog.js')).confirmDialog('Move this item to the Trash?', { title: 'Confirm' }); } },
-  { name: 'sys-dialog-prompt', shoot: ':is(cb-window,.tk-window).cb-dialog', open: async () => { (await import('/js/dialog.js')).promptDialog('New name:', { title: 'Rename', defaultValue: 'untitled.txt' }); } },
+  { name: 'sys-dialog-alert', shoot: '.tk-window.cb-dialog', open: async () => { (await import('/js/dialog.js')).alertDialog('Your changes have been saved.', { title: 'Saved' }); } },
+  { name: 'sys-dialog-confirm', shoot: '.tk-window.cb-dialog', open: async () => { (await import('/js/dialog.js')).confirmDialog('Move this item to the Trash?', { title: 'Confirm' }); } },
+  { name: 'sys-dialog-prompt', shoot: '.tk-window.cb-dialog', open: async () => { (await import('/js/dialog.js')).promptDialog('New name:', { title: 'Rename', defaultValue: 'untitled.txt' }); } },
   { name: 'sys-context-menu', shoot: '.cb-context-menu', open: async () => { (await import('/js/context-menu.js')).openContextMenu(420, 320, [{ label: 'Open' }, { label: 'Get Info' }, { separator: true }, { label: 'Move to Trash' }]); } },
   { name: 'sys-start-menu', shoot: 'cb-start-menu, .cb-start-menu', open: async () => { (document.querySelector('cb-start-button') || document.querySelector('.cb-start-button'))?.click(); } },
   // The Network dial-up modal. ensureOnline() opens it; with no network it
@@ -273,7 +273,7 @@ const SCENES = [
     const n = await import('/js/network/index.js');
     n.ensureOnline().catch(() => {});
     await new Promise((r) => setTimeout(r, 350));
-    const w = /** @type {any} */ (document.querySelector(':is(cb-window,.tk-window)[app="network"]'));
+    const w = /** @type {any} */ (document.querySelector('.tk-window[app="network"]'));
     if (w) { w.removeAttribute('data-pre-scene'); w.classList.remove('minimized'); }
     const root = w && w.$root;
     if (root) {
@@ -301,9 +301,9 @@ for (const sc of SCENES) {
   if (wanted && !wanted.has(sc.name)) continue;
   currentLabel = sc.name;
   try {
-    await page.evaluate(() => document.querySelectorAll(':is(cb-window,.tk-window)').forEach((w) => w.setAttribute('data-pre-scene', '')));
+    await page.evaluate(() => document.querySelectorAll('.tk-window').forEach((w) => w.setAttribute('data-pre-scene', '')));
     await page.evaluate(sc.open);
-    const sel = sc.win ? ':is(cb-window,.tk-window):not([data-pre-scene]):not(.minimized)' : sc.shoot;
+    const sel = sc.win ? '.tk-window:not([data-pre-scene]):not(.minimized)' : sc.shoot;
     await page.waitForSelector(sel, { timeout: 6000 });
     await page.waitForTimeout(450); await freezeShadows(); await page.waitForTimeout(120);
     const handle = await page.$(sel);
@@ -315,8 +315,8 @@ for (const sc of SCENES) {
     await page.evaluate(() => {
       document.querySelectorAll('dialog.cb-dialog').forEach((d) => d.remove());
       document.querySelectorAll('.cb-context-menu,.cb-file-picker,.cb-ql-backdrop,cb-start-menu,.cb-start-menu,.cb-modal-host,.cb-dialog-sheet-dim').forEach((e) => e.remove());
-      document.querySelectorAll(':is(cb-window,.tk-window):not([data-pre-scene])').forEach((w) => w.remove());
-      document.querySelectorAll(':is(cb-window,.tk-window)[data-pre-scene]').forEach((w) => w.removeAttribute('data-pre-scene'));
+      document.querySelectorAll('.tk-window:not([data-pre-scene])').forEach((w) => w.remove());
+      document.querySelectorAll('.tk-window[data-pre-scene]').forEach((w) => w.removeAttribute('data-pre-scene'));
     }).catch(() => {});
     await page.waitForTimeout(100);
   }

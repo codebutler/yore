@@ -21,10 +21,14 @@
    dead-rule notes below for the few exceptions that turned out to be
    already-unreferenced even inside app content).
 
-   css/cb-window.css keeps the FRAME half (titlebar, buttons, resize,
-   fade-in, paper-skin chrome, group-cluster docking, …) — its sole
-   remaining consumer is the wayland compositor's real `<cb-window>` guest
-   windows (js/linux/wayland-compositor.js). */
+   css/cb-window.css used to keep the FRAME half (titlebar, buttons, resize,
+   fade-in, paper-skin chrome, group-cluster docking, …), whose sole
+   remaining consumer was the wayland compositor's `<cb-window>` guest
+   windows (js/linux/wayland-compositor.js). Once those guest windows also
+   became WindowSurfaces (Phase 3c) the frame file had zero consumers left,
+   so the shell-migration epic's close-out deleted css/cb-window.css and
+   js/components/cb-window.js outright — WindowSurface's own `FRAME_CSS`
+   (sdk/gui/window-surface.ts) is the sole surviving copy of that chrome. */
 
 /* The APP-BODY half of the settling-window transition (cb-window.css keeps
    the FRAME half — the window's own transform/width/opacity). NOTE: this
@@ -57,29 +61,29 @@ cb-window.settling .cb-scroll {
    color is the inherited --paper-thumb. Inactive papers paint the
    scrollbar transparent (not display:none) so the 10px gutter stays
    reserved and content doesn't reflow when the window toggles active. */
-:host-context(:is(cb-window, .tk-window)[skin="paper"]) ::-webkit-scrollbar {
+:host-context(.tk-window[skin="paper"]) ::-webkit-scrollbar {
     width: 10px;
 }
-:host-context(:is(cb-window, .tk-window)[skin="paper"]) ::-webkit-scrollbar-button:vertical:start:decrement,
-:host-context(:is(cb-window, .tk-window)[skin="paper"]) ::-webkit-scrollbar-button:vertical:end:increment {
+:host-context(.tk-window[skin="paper"]) ::-webkit-scrollbar-button:vertical:start:decrement,
+:host-context(.tk-window[skin="paper"]) ::-webkit-scrollbar-button:vertical:end:increment {
     height: 10px;
 }
-:host-context(:is(cb-window, .tk-window)[skin="paper"]) ::-webkit-scrollbar-thumb {
+:host-context(.tk-window[skin="paper"]) ::-webkit-scrollbar-thumb {
     background: var(--paper-thumb);
 }
-:host-context(:is(cb-window, .tk-window)[skin="paper"]) ::-webkit-scrollbar-thumb:hover {
+:host-context(.tk-window[skin="paper"]) ::-webkit-scrollbar-thumb:hover {
     background: var(--paper-thumb);
     filter: brightness(0.9);
 }
-:host-context(:is(cb-window, .tk-window)[skin="paper"]:not(.active)) ::-webkit-scrollbar-track,
-:host-context(:is(cb-window, .tk-window)[skin="paper"]:not(.active)) ::-webkit-scrollbar-corner {
+:host-context(.tk-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-track,
+:host-context(.tk-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-corner {
     background: transparent;
     border-color: transparent;
 }
-:host-context(:is(cb-window, .tk-window)[skin="paper"]:not(.active)) ::-webkit-scrollbar-thumb {
+:host-context(.tk-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-thumb {
     background: transparent;
 }
-:host-context(:is(cb-window, .tk-window)[skin="paper"]:not(.active)) ::-webkit-scrollbar-button:vertical {
+:host-context(.tk-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-button:vertical {
     background-color: transparent;
     background-image: none;
     border-color: transparent;

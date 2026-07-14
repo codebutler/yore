@@ -27,26 +27,26 @@ type MidiData = unknown;
 // block: subordinate windows regain their × (the cluster minimizes as a unit
 // but each panel dismisses individually), and the lead gets the same compact
 // titlebar as its subordinates so the cluster reads as one unit.
-// Root selectors are the tag-agnostic `:is(cb-window, .tk-window)` union
+// Root selectors are the tag-agnostic `.tk-window` union
 // (Phase 3c's mountWindow cutover — js/window-manager/window-el.js's
 // WINDOW_SEL) so this chrome still matches once Amp's cluster windows mount
 // as WindowSurface `.tk-window` divs instead of `<cb-window>` custom
 // elements. Descendant tags (cb-close/cb-titlebar/cb-minimize/cb-collapse)
 // keep matching unchanged — WindowSurface stamps the same classic tag names.
 const CLUSTER_CHROME_CSS = `
-:is(cb-window, .tk-window)[group="amp"]:not([group-lead]) cb-close {
+.tk-window[group="amp"]:not([group-lead]) cb-close {
   display: block; width: 8px; height: 8px;
 }
-:is(cb-window, .tk-window)[group="amp"]:not([group-lead]) cb-close::before,
-:is(cb-window, .tk-window)[group="amp"]:not([group-lead]) cb-close::after { width: 8px; }
-:is(cb-window, .tk-window)[app="amp"][group-lead] cb-titlebar { height: 14px; font-size: 11px; }
-:is(cb-window, .tk-window)[app="amp"][group-lead] .cb-title {
+.tk-window[group="amp"]:not([group-lead]) cb-close::before,
+.tk-window[group="amp"]:not([group-lead]) cb-close::after { width: 8px; }
+.tk-window[app="amp"][group-lead] cb-titlebar { height: 14px; font-size: 11px; }
+.tk-window[app="amp"][group-lead] .cb-title {
   font-size: 11px; height: 12px; line-height: 12px; padding: 0 6px;
 }
-:is(cb-window, .tk-window)[app="amp"][group-lead] cb-close,
-:is(cb-window, .tk-window)[app="amp"][group-lead] cb-minimize,
-:is(cb-window, .tk-window)[app="amp"][group-lead] cb-collapse { width: 8px; height: 8px; }
-html.mobile :is(cb-window, .tk-window)[app="amp"][name="Viz"] {
+.tk-window[app="amp"][group-lead] cb-close,
+.tk-window[app="amp"][group-lead] cb-minimize,
+.tk-window[app="amp"][group-lead] cb-collapse { width: 8px; height: 8px; }
+html.mobile .tk-window[app="amp"][name="Viz"] {
   border-top-color: rgb(var(--c-accent) / 0.55) !important;
 }
 `;
@@ -159,9 +159,8 @@ const BODY_CSS = `
   0%, 100% { opacity: 0.25; } 50% { opacity: 1; }
 }
 
-/* Compact scrollbars across the cluster. The generic
-   \`cb-window[group]:not([group-lead]) ::-webkit-scrollbar\` override in
-   cb-window.css is a light-DOM host selector that can't reach our
+/* Compact scrollbars across the cluster. A light-DOM host selector like
+   \`.tk-window[group]:not([group-lead]) ::-webkit-scrollbar\` can't reach our
    shadow-rooted bodies (the body lives in cb-body's shadow root), so the
    panels regress to the default 16px scrollbar without this. Restate it
    scoped to :host — the cb-body shadow host — so it applies inside every

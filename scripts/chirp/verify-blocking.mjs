@@ -13,7 +13,7 @@ await page.evaluate(async () => {
   const reg = await import("/js/app-registry.js");
   await reg.openApp("chirp");
 });
-await page.waitForSelector(':is(cb-window, .tk-window)[app="chirp"]', { timeout: 5000 });
+await page.waitForSelector('.tk-window[app="chirp"]', { timeout: 5000 });
 await page.waitForTimeout(400);
 
 // Craft + persist a foreign post, re-open so it hydrates into the firehose.
@@ -30,8 +30,8 @@ const them = await page.evaluate(async () => {
 await page.evaluate(async () => { (await import("/js/app-registry.js")).killApp("chirp"); });
 await page.waitForTimeout(250);
 await page.evaluate(async () => { await (await import("/js/app-registry.js")).openApp("chirp"); });
-await page.waitForSelector(':is(cb-window, .tk-window)[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post', { timeout: 5000 });
-const before = await page.locator(':is(cb-window, .tk-window)[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post').count();
+await page.waitForSelector('.tk-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post', { timeout: 5000 });
+const before = await page.locator('.tk-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post').count();
 if (before < 1) throw new Error("foreign post not in firehose before block");
 
 // Block them; the firehose should drop their post.
@@ -40,17 +40,17 @@ await page.evaluate(async (pk) => {
   await lists.block(pk, "Blockee");
 }, them);
 await page.waitForTimeout(500);
-const after = await page.locator(':is(cb-window, .tk-window)[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post').count();
+const after = await page.locator('.tk-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post').count();
 if (after >= before) throw new Error(`block did not hide post (before=${before} after=${after})`);
 const stillBlocked = await page.evaluate(async (pk) => (await import("/js/chirp/lists.js")).isBlocked(pk), them);
 if (!stillBlocked) throw new Error("isBlocked false after block");
 
-await page.locator(':is(cb-window, .tk-window)[app="chirp"]').screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-blocking.png" });
+await page.locator('.tk-window[app="chirp"]').screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-blocking.png" });
 
 // Unblock → posts reappear.
 await page.evaluate(async (pk) => { await (await import("/js/chirp/lists.js")).unblock(pk); }, them);
 await page.waitForTimeout(500);
-const restored = await page.locator(':is(cb-window, .tk-window)[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post').count();
+const restored = await page.locator('.tk-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post').count();
 if (restored < before) throw new Error(`unblock did not restore (before=${before} restored=${restored})`);
 console.log("BLOCKING OK", JSON.stringify({ before, after, restored }));
 if (errors.length) throw new Error("pageerrors: " + errors.join("; "));

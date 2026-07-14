@@ -69,7 +69,7 @@ cb-desktop-icon.is-selected {
    so muted gray rather than the accent color. Tag-agnostic union (Phase 3c's
    mountWindow cutover) so this still matches once a window is a
    WindowSurface `.tk-window` div instead of a `<cb-window>`. */
-body:has(:is(cb-window, .tk-window).active) cb-desktop-icon.is-selected {
+body:has(.tk-window.active) cb-desktop-icon.is-selected {
   background: rgb(var(--c-fg) / 0.08);
   outline-color: rgb(var(--c-fg) / 0.35);
 }

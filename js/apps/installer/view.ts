@@ -227,7 +227,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
           : c.state === "stale"
             ? "Update available"
             : c.totalBytes
-              ? `${Math.round(c.totalBytes / 1e6)} MB`
+              ? fmtBytes(c.totalBytes)
               : "";
       const check = new Checkbox().disabled(c.locked);
       check.checked(c.checked.get());

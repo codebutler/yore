@@ -15,11 +15,23 @@ usage() {
   exit 2
 }
 
+# Bring the virtual NIC up with DHCP if there's no default route yet — the
+# pc/v86 gateway (10.0.2.1) runs a DHCP server, but a fresh guest may not have
+# leased an address (nc would then fail to reach the /Ctl bridge). Idempotent.
+ensure_net() {
+  ip route 2>/dev/null | grep -q '^default' && return 0
+  iface=$(ip -o link 2>/dev/null | awk -F': ' '$2!="lo"{print $2; exit}')
+  [ -n "$iface" ] || iface=eth0
+  ip link set "$iface" up 2>/dev/null
+  udhcpc -i "$iface" -q -t 5 -n >/dev/null 2>&1 || true
+}
+
+[ $# -ge 1 ] || usage
+ensure_net
+
 GW="${PC_GATEWAY:-$(ip route 2>/dev/null | awk '/^default/ {print $3; exit}')}"
 GW="${GW:-10.0.2.1}"
 PORT="${PC_CTL_PORT:-1024}"
-
-[ $# -ge 1 ] || usage
 cmd=$1
 shift
 case "$cmd" in

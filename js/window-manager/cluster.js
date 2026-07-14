@@ -6,18 +6,27 @@
 // WindowSurface `.tk-window` div (sdk/gui/window-surface.ts), and this
 // module's functions operate purely on generic DOM (WINDOW_SEL query +
 // dataset attributes + inline styles), so they work unmodified against
-// either kind of window element. The drag-time subtree-shifting and
-// re-dock-on-drop behavior that used to live in cb-window.js's own
-// `_wireDrag`/`toggleCollapse` (collectDockSubtree, findDockTarget,
-// isDescendantOf, saveClusterDocks) did NOT move here — those were only
-// ever called from CbWindow's own gesture wiring, which WindowSurface
-// replaced with its own (currently non-cluster-aware) drag/collapse — see
-// window-surface.ts's class doc comment ("Phase-3b cluster-docking
-// territory"). What's here is exactly the subset still imported by real
-// callers: reflowCluster (window-actions.js, amp's onLayout),
-// restoreClusterDocks/restoreClusterOpenState (amp's post-mount restore),
-// saveClusterOpenState (window-actions.js's show/hide-group path).
+// either kind of window element. reflowCluster (window-actions.js, amp's
+// onLayout), restoreClusterDocks/restoreClusterOpenState (amp's post-mount
+// restore), saveClusterOpenState (window-actions.js's show/hide-group path)
+// have lived here since that move.
+//
+// The drag-time subtree-shifting and re-dock-on-drop helpers
+// (collectDockSubtree, isDescendantOf, findDockTarget, saveClusterDocks,
+// plus the exported ensureDefaultDocks) were ADDED here later, ported
+// verbatim from the classic cb-window.js `_wireDrag` (git rev 74837b40) to
+// close a regression: WindowSurface's own drag wiring (wireDrag() in
+// window-surface.ts) was deliberately non-cluster-aware when it replaced
+// cb-window's gesture handling, so dragging a cluster lead left its docked
+// subordinates behind until the next reflowCluster. window-surface.ts now
+// lazy-imports exactly these five exports (mirroring how it already
+// lazy-imports bringToFront from window-manager/index.js) to carry the dock
+// subtree live during a drag and re-run the classic re-dock-on-drop logic —
+// see that file's wireDrag() for the call sites. These functions already
+// query WINDOW_SEL (not a tag name), so porting them here needed no
+// selector rewrite — only the move.
 
+import { CELL } from "../state.js";
 import { storage } from "../app-state.js";
 import { WINDOW_SEL } from "./window-el.js";
 import { registerReflowCluster } from "./index.js";
@@ -120,7 +129,12 @@ function dockTitle(m) {
 // often as needed; only fills in the missing fields. Detached members
 // are left alone — the user pulled them out of the cluster on purpose
 // and we shouldn't auto-tether them on the next layout pass.
-function ensureDefaultDocks(groupName) {
+//
+// Exported so window-surface.ts's drag-start wiring can call it before
+// collecting the drag subtree — mirrors cb-window.js's classic
+// `_wireDrag`, which called this so dragging the lead of a freshly-mounted
+// (not-yet-laid-out) cluster still carries its legacy bottom-chain.
+export function ensureDefaultDocks(groupName) {
   const all = /** @type {HTMLElement[]} */ ([
     ...document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]`),
   ]);
@@ -135,6 +149,122 @@ function ensureDefaultDocks(groupName) {
     m.dataset.dockSide = "bottom";
     prev = m;
   }
+}
+
+// Cycle guard for re-attach: a window can't re-dock onto one of its own
+// descendants without creating an infinite layout loop. Ported verbatim
+// from cb-window.js@74837b40's `isDescendantOf`.
+export function isDescendantOf(candidate, ancestor) {
+  const group = ancestor.getAttribute("group");
+  if (!group) return false;
+  const ancestorTitle = dockTitle(ancestor);
+  let cur = /** @type {HTMLElement | null} */ (candidate);
+  const seen = new Set();
+  while (cur && cur.dataset.dockTo && !seen.has(cur)) {
+    if (cur.dataset.dockTo === ancestorTitle) return true;
+    seen.add(cur);
+    cur = /** @type {HTMLElement | null} */ (
+      document.querySelector(`${WINDOW_SEL}[group="${group}"][name="${cur.dataset.dockTo}"]`)
+    );
+  }
+  return false;
+}
+
+// Subtree walk: node + every cluster member whose dock-to chain
+// transitively roots at node. For the lead this returns the whole
+// cluster; for a subordinate it's just this member + anything that hangs
+// off it. Detached members (pulled out of the cluster by a prior drag)
+// are skipped even when their stale dock-to still names a node in the
+// walk: they no longer move with their former parent. The seed node is
+// always included, so dragging a detached window still moves that
+// window. Ported verbatim from cb-window.js@74837b40's
+// `collectDockSubtree`.
+export function collectDockSubtree(node) {
+  const group = node.getAttribute("group");
+  if (!group) return [node];
+  const all = /** @type {HTMLElement[]} */ ([
+    ...document.querySelectorAll(`${WINDOW_SEL}[group="${group}"]`),
+  ]);
+  const out = [node];
+  for (let i = 0; i < out.length; i++) {
+    const cur = out[i];
+    const curTitle = dockTitle(cur);
+    for (const m of all) {
+      if (out.includes(m)) continue;
+      if (m.dataset.detached) continue;
+      if (m.dataset.dockTo === curTitle) out.push(m);
+    }
+  }
+  return out;
+}
+
+// Look for an edge of an undocked cluster member that the dropped chain
+// head can snap to. Returns { target, side } or null. Side is the side
+// of `target` the dropped window is on (so 'right' means dropped sits
+// to the right of target). Minimum perpendicular overlap prevents
+// barely-touching corners from registering as a dock. Ported verbatim
+// from cb-window.js@74837b40's `findDockTarget`.
+export function findDockTarget(dragged) {
+  const groupName = dragged.getAttribute("group");
+  if (!groupName) return null;
+  const candidates = /** @type {HTMLElement[]} */ ([
+    ...document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]`),
+  ]).filter((c) => c !== dragged && !c.dataset.detached);
+  const threshold = CELL * 2;
+  const minOverlap = CELL * 3;
+  const myL = parseFloat(dragged.style.left) || 0;
+  const myT = parseFloat(dragged.style.top) || 0;
+  const myR = myL + dragged.offsetWidth;
+  const myB = myT + dragged.offsetHeight;
+  let best = null;
+  for (const c of candidates) {
+    if (isDescendantOf(c, dragged)) continue;
+    const cL = parseFloat(c.style.left) || 0;
+    const cT = parseFloat(c.style.top) || 0;
+    const cR = cL + c.offsetWidth;
+    const cB = cT + c.offsetHeight;
+    const hOverlap = Math.min(myR, cR) - Math.max(myL, cL);
+    const vOverlap = Math.min(myB, cB) - Math.max(myT, cT);
+    const tryEdge = (cond, distance, side) => {
+      if (!cond) return;
+      if (!best || distance < best.dist) best = { target: c, side, dist: distance };
+    };
+    tryEdge(
+      hOverlap >= minOverlap && Math.abs(myT - cB) <= threshold,
+      Math.abs(myT - cB),
+      "bottom",
+    );
+    tryEdge(hOverlap >= minOverlap && Math.abs(myB - cT) <= threshold, Math.abs(myB - cT), "top");
+    tryEdge(vOverlap >= minOverlap && Math.abs(myL - cR) <= threshold, Math.abs(myL - cR), "right");
+    tryEdge(vOverlap >= minOverlap && Math.abs(myR - cL) <= threshold, Math.abs(myR - cL), "left");
+  }
+  return best;
+}
+
+// Per-cluster dock topology persistence. After a drag re-attach we
+// snapshot every subordinate's {dockTo, dockSide} keyed by title; on
+// app mount the cluster owner calls restoreClusterDocks(group) to apply
+// it before layout runs (restoreClusterDocks above reads the same
+// DOCKS_KEY). Ported verbatim from cb-window.js@74837b40's
+// `saveClusterDocks`.
+export function saveClusterDocks(groupName) {
+  if (!groupName) return;
+  const members = /** @type {NodeListOf<HTMLElement>} */ (
+    document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]`)
+  );
+  const snapshot = {};
+  for (const m of members) {
+    const title = m.getAttribute("name");
+    if (!title) continue;
+    if (m.hasAttribute("group-lead")) continue;
+    if (!m.dataset.dockTo) continue;
+    snapshot[title] = {
+      dockTo: m.dataset.dockTo,
+      dockSide: m.dataset.dockSide || "bottom",
+      dockAlign: m.dataset.dockAlign || "start",
+    };
+  }
+  storage.setJson(DOCKS_KEY(groupName), snapshot);
 }
 
 // Read measured size, falling back to inline style when the element is

@@ -34,12 +34,20 @@
 }
 /* The body grows to fill cb-body and the picker fills the body. Self-scoped
    via :has (both nodes are in the same shadow root, where :has works) so it
-   only hits the picker's own dialog body wherever this sheet is adopted. */
+   only hits the picker's own dialog body wherever this sheet is adopted.
+   NOTE: dialog.js now builds the `.cb-dialog-body` wrapper as a toolkit
+   widget with its message styling INLINE (the class is kept purely as this
+   selector's hook), so a stylesheet rule here can no longer override those
+   inline properties. flex/min-height/display below are fine — the widget
+   doesn't set them inline — but the old `white-space: normal` reset (undoing
+   the dialog body's message `pre-wrap`) would silently lose against the
+   inline value, so it moved onto `.cb-file-picker` itself (white-space
+   inherits, and the body has no text of its own, so resetting at the picker
+   root covers everything the old rule did). */
 .cb-dialog-body:has(.cb-file-picker) {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
-  white-space: normal;
 }
 
 .cb-file-picker {
@@ -52,6 +60,7 @@
   font-family: 'VT323', monospace;
   font-size: 15px;
   color: rgb(var(--c-fg) / 0.95);
+  white-space: normal;
 }
 
 .cb-file-picker-body {

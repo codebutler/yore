@@ -17,15 +17,20 @@
 
 import { importCss } from "../../css-import.js";
 // Adopted into this window's shadow root (mountToolkitInstanceWindow's
-// `styles` passthrough — see js/gui-app.ts). cb-path-bar/cb-folder-view/
-// cb-desktop-icon style the adopted path-bar.js / folder-view.js DOM.
-// folder-view.js's list mode embeds a raw <cb-table>; cb-table.css is a base
-// sheet adopted into every app root (js/app-styles.js), so no per-window
-// adoption is needed for it — only path-bar/folder-view/desktop-icon (the
-// classic shared components this window hosts) are adopted here.
+// `styles` passthrough — see js/gui-app.ts). cb-path-bar/cb-folder-view
+// style the adopted path-bar.js / folder-view.js DOM; iconTileSheet()
+// styles the tile grid's marquee + inline-rename input (js/icon-tile.js —
+// shell-migration epic #420 desktop phase D2 split css/cb-desktop-icon.css
+// into a desktop-only half (sdk/gui/desktop.ts) and this shared tile half;
+// this window never painted desktop-icon chrome from that file — folder-
+// view.js's grid tiles use their own `.cb-folder-view-*` classes — so
+// dropping the desktop-only half here changes nothing). folder-view.js's
+// list mode embeds a raw <cb-table>; cb-table.css is a base sheet adopted
+// into every app root (js/app-styles.js), so no per-window adoption is
+// needed for it — only path-bar/folder-view/icon-tile (the classic shared
+// components this window hosts) are adopted here.
 const pathBarSheet = importCss(import.meta.url, "../../../css/cb-path-bar.css");
 const folderSheet = importCss(import.meta.url, "../../../css/cb-folder-view.css");
-const desktopIconSheet = importCss(import.meta.url, "../../../css/cb-desktop-icon.css");
 
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
 import { appWindows } from "../../app-registry.js";
@@ -43,6 +48,7 @@ import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../../quick-look
 import { glyphForPath } from "../../icon-glyph.js";
 import { createFolderView } from "../../folder-view.js";
 import { createPathBar } from "../../path-bar.js";
+import { iconTileSheet } from "../../icon-tile.js";
 import { effect } from "../../../sdk/gui/toolkit.ts";
 import { buildFilerView, refreshTreeWidget } from "./view.ts";
 import {
@@ -138,7 +144,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
       // compact single-pane browser (the sidebar/content split is resizable).
       width: 640,
       height: 440,
-      styles: [pathBarSheet, folderSheet, desktopIconSheet],
+      styles: [pathBarSheet, folderSheet, iconTileSheet()],
     },
     (chrome) =>
       buildFilerView(chrome, {

@@ -381,6 +381,8 @@
           "title": "icon-tile",
           "blurb": "Shared icon-tile behaviors.",
           "exports": [
+            "iconTileSheet",
+            "adoptIconTileStyles",
             "wireTileBehaviors",
             "wireGridDeselect",
             "wireMarquee",

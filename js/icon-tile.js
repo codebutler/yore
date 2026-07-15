@@ -6,9 +6,102 @@
 // Selection is single-selection within `container`: clicking a tile
 // clears `.selected` on its siblings under that container, then adds
 // it to the clicked tile.
+//
+// ── TILE_CSS / iconTileSheet() / adoptIconTileStyles() ──
+// Shell-migration epic #420, desktop phase D2. These paint the two DOM
+// nodes this module creates itself — the rubber-band `.cb-marquee` div
+// (wireMarquee) and the `.cb-tile-rename` input (startInlineRename) — on
+// THREE different surfaces: the desktop (light DOM), and Filer's + the
+// file picker's shadow-DOM tile grids. That fan-out is why the rules moved
+// HERE instead of staying in the desktop-only sheet (sdk/gui/desktop.ts) —
+// a document-adopted sheet can never reach into a shadow root, so Filer/
+// the picker need their OWN copy of this CSS adopted into their own shadow
+// root, exactly as they used to adopt css/cb-desktop-icon.css.
+//   - `iconTileSheet()` — lazily constructs (on first call only) and
+//     returns ONE shared CSSStyleSheet instance, for a caller to drop into
+//     its own `styles: [...]` array (Filer's filer-window.ts, the file
+//     picker's pickerSheets). Never called at module scope: this module
+//     must stay importable headless (the bun-test rule — no DOM at module
+//     load), and `CSSStyleSheet` doesn't exist outside a browser.
+//   - `adoptIconTileStyles()` — idempotent, pushes that SAME sheet
+//     instance onto `document.adoptedStyleSheets` (via `iconTileSheet()`,
+//     so it's the identical parsed sheet, not a second parse). This is
+//     what the desktop actually needs (its marquee/rename nodes are
+//     light-DOM); called from the top of wireMarquee() and
+//     startInlineRename() below so BOTH call sites are covered regardless
+//     of which one a given surface exercises first. It's a harmless no-op
+//     for Filer/picker callers (a document-level sheet never leaks into a
+//     shadow root, so this adds nothing there beyond their own
+//     iconTileSheet() adoption) — cheap enough not to bother gating it to
+//     "desktop callers only".
 
 import { CELL } from "./state.js";
 import { isMobile } from "./mobile.js";
+
+const TILE_CSS = `
+/* Drag-select marquee. position: absolute relative to its appendTo
+   container — the painter (icon-tile.js) converts viewport clientX/Y
+   into container-local coords. pointer-events:none so it doesn't
+   interfere with the underlying pointermove flow. Shared by the
+   desktop and any other icon grid that wires wireMarquee(). Stacking
+   is the caller's problem — pick an appendTo whose stacking context
+   confines the marquee correctly (e.g. cb-desktop for the desktop, so
+   the marquee can't paint over windows inside the sibling #content
+   layer). The appendTo MUST be a positioning context (non-static
+   position) so the marquee uses it as offsetParent. */
+.cb-marquee {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  border: 1px dashed rgb(var(--c-accent) / 0.7);
+  background: rgb(var(--c-accent) / 0.12);
+}
+
+/* Inline rename input — replaces the name label in-place. The renamer
+   copies the label's classes + measured width/height onto the input so
+   they occupy the same box. We zero padding/border, use OUTLINE for
+   the focus ring (sits on top of the box, doesn't push text), and
+   inherit font/color/align so the text doesn't shift on activate. */
+.cb-tile-rename {
+  font: inherit;
+  color: inherit;
+  background: var(--bg-window);
+  border: 0;
+  outline: 1px solid rgb(var(--c-accent) / 0.7);
+  outline-offset: 0;
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+  display: block;
+  text-align: inherit;
+}
+.cb-tile-rename:focus {
+  outline-color: rgb(var(--c-accent) / 1);
+}
+`;
+
+let tileSheet = null;
+
+// Lazily constructs (once) and returns the shared CSSStyleSheet — for a
+// shadow-DOM caller to include in its own `styles: [...]` array. Never
+// invoked at module scope (see the header note above).
+export function iconTileSheet() {
+  if (!tileSheet) {
+    tileSheet = new CSSStyleSheet();
+    tileSheet.replaceSync(TILE_CSS);
+  }
+  return tileSheet;
+}
+
+let adopted = false;
+
+// Idempotent — pushes iconTileSheet() onto document.adoptedStyleSheets
+// (for light-DOM callers, i.e. the desktop). Safe to call repeatedly.
+export function adoptIconTileStyles() {
+  if (adopted) return;
+  adopted = true;
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, iconTileSheet()];
+}
 
 /**
  * @param {*} tileEl
@@ -137,6 +230,7 @@ export function wireMarquee({
   scrollContainer,
   appendTo,
 }) {
+  adoptIconTileStyles();
   if (!trigger) return () => {};
   function onDown(e) {
     if (e.button !== 0) return;
@@ -359,6 +453,7 @@ function nearestInDirection(current, tiles, dir) {
  * @param {{ onCommit?: any, root?: any }} [opts]
  */
 export function startInlineRename(entryPath, { onCommit, root } = {}) {
+  adoptIconTileStyles();
   // `root` is the tile's root node — a ShadowRoot for isolated app windows
   // (where document.querySelector can't reach the tile) or document for
   // light-DOM surfaces like the desktop. Both expose querySelector.

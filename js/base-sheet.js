@@ -1411,12 +1411,19 @@ export function layeredIconsSheet(layerName) {
 //   1. UNLAYERED document.adoptedStyleSheets: adopted sheets always sort
 //      AFTER every <link>/@import sheet, so base.css WON every
 //      equal-specificity tie it is supposed to LOSE by source order.
-//      Six css/ files override base.css's `.cb-glyph` size vars with
-//      equal-specificity rules (cb-start-menu, cb-desktop-icon,
-//      cb-quick-look, cb-properties, cb-file-picker, cb-run-dialog) —
-//      the harness flagged sys-start-menu.png growing 224×340 → 224×508
-//      (menu icons painted at the 28px `.cb-glyph` default instead of
-//      the intended 16px `.cb-start-icon` override).
+//      Five css/ files override base.css's `.cb-glyph` size vars with
+//      equal-specificity rules (cb-start-menu, cb-quick-look,
+//      cb-properties, cb-file-picker, cb-run-dialog) — the harness flagged
+//      sys-start-menu.png growing 224×340 → 224×508 (menu icons painted at
+//      the 28px `.cb-glyph` default instead of the intended 16px
+//      `.cb-start-icon` override). `.cb-desktop-glyph`'s override left this
+//      list when css/cb-desktop-icon.css itself became an adopted sheet
+//      (sdk/gui/desktop.ts, shell-migration epic #420 desktop phase D2) —
+//      its tie against base.css's `.cb-glyph` still resolves the same way
+//      (both sides are adopted sheets now; base.css's
+//      installDocumentBaseSheets() runs first, at js/main.js's very top, so
+//      `.cb-desktop-glyph` still lands later in adoptedStyleSheets and
+//      still wins — see sdk/gui/desktop.ts's cascade-origin note).
 //
 //   2. WRAPPED in `@layer` (so it always loses to unlayered rules): now
 //      base.css also lost the fights it must WIN on SPECIFICITY —

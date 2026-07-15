@@ -61,7 +61,7 @@ committed screenshots:
   the WAV clips in the MacinTalk post were generated for it, not pulled from
   history.
 
-Keep licensed/secret media out (same rule as the repo) — link to where it lives.
+Keep secret media (tokens, private data) out — link to where it lives.
 
 ## Posts
 

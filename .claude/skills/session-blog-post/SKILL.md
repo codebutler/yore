@@ -67,9 +67,8 @@ doesn't have a story, don't manufacture one — tell the user and stop.
    as a link **plus** an `<audio controls>` element — GitHub strips the tag, so
    the link is the fallback). Keep media reasonably small.
 
-5. **Keep licensed/secret material out.** Same rule as the repo: no third-party
-   binaries, tokens, or private data in the post or its assets. Link to where
-   they live.
+5. **Keep secrets out.** No tokens or private data in the post or its assets.
+   Link to where large assets live.
 
 6. **Do not touch `blog/README.md`.** There is no Posts list to update — it was
    removed because it caused constant merge conflicts. Just leave the new post

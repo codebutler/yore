@@ -42,6 +42,7 @@ import { createFolderView } from "./folder-view.js";
 import { createPathBar } from "./path-bar.js";
 import { pushHandler, isTextInput } from "./keyboard.js";
 import { importCss } from "./css-import.js";
+import { iconTileSheet } from "./icon-tile.js";
 
 // NOTE: the toolkit Tree + shared places store (both `.ts`) are imported
 // LAZILY inside pickPath(), not statically here. file-picker.js sits in the
@@ -58,14 +59,23 @@ const VIEW_KEY = "cb.file-picker.view";
 // The picker body renders inside the dialog's shadow root, so its styling must
 // be adopted there (global stylesheets can't reach the shadow). It composes
 // the same widgets Filer does — path bar, folder view (grid/list), view-toggle
-// segmented buttons, desktop-icon tiles — so it adopts the same sheet set plus
-// its own cb-file-picker.css. Passed to customDialog's `styles`.
+// segmented buttons, icon-grid tiles — so it adopts the same sheet set plus
+// its own cb-file-picker.css. Passed to customDialog's `styles` (the tile
+// sheet — js/icon-tile.js's iconTileSheet() — is added lazily inside
+// pickPath() below, NOT here: this array is built at module scope, and
+// file-picker.js sits in main.js's static boot graph, so nothing here may
+// construct a CSSStyleSheet before the page is guaranteed to be a real
+// browser context. importCss()'s promises are fine at module scope — they
+// only construct the sheet inside their own already-deferred async IIFE —
+// but iconTileSheet() constructs synchronously on first call, so it's kept
+// out of this literal on principle; see the desktop-icon split note in
+// sdk/gui/desktop.ts (shell-migration epic #420 desktop phase D2 — this
+// array used to include css/cb-desktop-icon.css, now split in two).
 const pickerSheets = [
   importCss(import.meta.url, "../css/cb-file-picker.css"),
   importCss(import.meta.url, "../css/cb-path-bar.css"),
   importCss(import.meta.url, "../css/cb-folder-view.css"),
   importCss(import.meta.url, "../css/cb-view-toggle.css"),
-  importCss(import.meta.url, "../css/cb-desktop-icon.css"),
 ];
 
 function defaultTitleFor(mode) {
@@ -418,7 +428,7 @@ export async function pickPath({
     okLabel,
     cancelLabel: "Cancel",
     parent,
-    styles: pickerSheets,
+    styles: [...pickerSheets, iconTileSheet()],
     windowClass: "cb-file-picker-dialog",
   });
   offKeyNav();

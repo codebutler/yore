@@ -390,6 +390,13 @@ export function createMachines() {
     // fall through to "running" as before.
     let downloading = false;
     const onProgress = (p: BootProgress): void => {
+      if (p.error) {
+        // A fatal asset/disk error (e.g. a lazy-disk part fetch failed) — the
+        // guest can't keep running; surface it instead of only logging.
+        downloading = false;
+        vmView.statusText.set(`${vm.name} — ${p.error}`);
+        return;
+      }
       if (p.done) {
         downloading = false;
         vmView.statusText.set(`${vm.name} — running`);

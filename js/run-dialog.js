@@ -27,9 +27,10 @@ import { importCss } from "./css-import.js";
 
 const MAX_SUGGESTIONS = 8;
 
-// Lazily loads the toolkit pieces the suggestion popup needs. Cached after
-// first resolution — the module graph is warm for every open after the
-// first (see the header comment for why this can't be a static import).
+// Lazily loads the toolkit pieces the dialog body AND the suggestion popup
+// need. Cached after first resolution — the module graph is warm for every
+// open after the first (see the header comment for why this can't be a
+// static import).
 let enginePromise = null;
 function loadPopupEngine() {
   return (enginePromise ??= Promise.all([
@@ -39,18 +40,23 @@ function loadPopupEngine() {
     openListbox: listboxMod.openListbox,
     Box: toolkitMod.Box,
     Span: toolkitMod.Span,
+    Input: toolkitMod.Input,
+    Button: toolkitMod.Button,
+    accent: toolkitMod.accent,
+    fg: toolkitMod.fg,
   })));
 }
 
-// Run's body renders in its window's shadow root, so the styling for its body
-// content — cb-dialog.css (.cb-dialog-body / buttons) and cb-run-dialog.css
-// (.cb-run-input / hint / error) — is adopted there via `styles`. (The
-// autocomplete popup is a separate sdk/gui/listbox.ts floater, styled with
-// fluent toolkit widget calls — see buildSuggestionRow below — not CSS.)
-const runSheets = [
-  importCss(import.meta.url, "../css/cb-dialog.css"),
-  importCss(import.meta.url, "../css/cb-run-dialog.css"),
-];
+// Run's body is built as sdk/gui toolkit widgets (see buildBody below) — every
+// visual property is a fluent call, so this module no longer depends on
+// css/cb-dialog.css's `.cb-dialog-body`/`.cb-dialog-buttons`/`.cb-dialog-btn`
+// rules, nor css/cb-run-dialog.css's body-content rules, to render correctly
+// (same discipline as js/dialog.js's PR1 conversion). Only the window-frame
+// rule (suppressing cb-run-dialog's roll-up button) is left in CSS — chrome
+// selectors can't be expressed as a widget call. (The autocomplete popup is a
+// separate sdk/gui/listbox.ts floater, styled with fluent toolkit widget
+// calls — see buildSuggestionRow below — not CSS either.)
+const runSheets = [importCss(import.meta.url, "../css/cb-run-dialog.css")];
 
 let activeWin = null;
 let activeListbox = null; // ListboxHandle from sdk/gui/listbox.ts, once open
@@ -218,42 +224,60 @@ export async function openRunDialog(initialValue = "") {
     return;
   }
 
-  // The suggestion popup's toolkit pieces — awaited once, up front, so every
-  // helper defined below (buildSuggestionRow, renderSuggestions) can just
-  // close over `engine` without re-checking readiness per keystroke.
+  // The dialog body's + suggestion popup's toolkit pieces — awaited once, up
+  // front, so every helper defined below (buildSuggestionRow,
+  // renderSuggestions) can just close over `engine` without re-checking
+  // readiness per keystroke.
   const engine = await loadPopupEngine();
+  const { Box, Input, Button, accent } = engine;
 
   // Body content only — the titlebar/close/frame come from cb-window once
   // this is mounted below. Run is a non-modal floating window (no backdrop).
-  const body = document.createElement("div");
-  body.className = "cb-dialog-body cb-run-body";
+  // Reproduces `.cb-run-body` exactly (10/12/12 padding, 15px — this is the
+  // body's OWN class; it happened to also carry `.cb-dialog-body` in the
+  // classic markup, but `.cb-run-body`'s later-in-cascade same-specificity
+  // rule won every overlapping property, so only its own declarations ever
+  // painted — "port what painted").
+  const bodyBox = new Box().padT(10).padX(12).padB(12).size(15);
+  const body = bodyBox.el;
 
-  const hint = document.createElement("div");
-  hint.className = "cb-run-hint";
-  hint.textContent = "Type an app name, VFS path, or URL.";
-  body.appendChild(hint);
+  bodyBox.child(new Box().opacity(0.7).size(13).mB(6).text("Type an app name, VFS path, or URL."));
 
-  const input = document.createElement("input");
-  input.className = "cb-run-input";
-  input.type = "text";
+  // Bare Input, no toolkit chrome — the adopted base sheet's
+  // `input[type="text"]` rule (font/size/letter-spacing/color/bg/border/
+  // padding/box-sizing) out-specifies `.cb-run-input`'s own resting
+  // declarations at every overlapping property (0-1-1 beats 0-1-0), so the
+  // base face is what actually painted at rest; only `.cb-run-input:focus`'s
+  // border-color + box-shadow (a :focus-qualified class selector beats the
+  // base's plain `input:focus`) ever won. "Port what painted", not "fix".
+  const inputWidget = new Input({ bare: true })
+    .w("100%")
+    .focusStyle((s) => s.border(accent(0.95)).shadow(`0 0 0 1px ${accent(0.35)}`));
+  const input = /** @type {HTMLInputElement} */ (inputWidget.el);
   input.spellcheck = false;
   input.autocomplete = "off";
   if (initialValue) input.value = initialValue;
-  body.appendChild(input);
+  bodyBox.child(inputWidget);
   activeInput = input;
 
-  const error = document.createElement("div");
-  error.className = "cb-run-error";
-  body.appendChild(error);
+  // Reproduces `.cb-run-error` (6px top margin, 13px, a hardcoded
+  // `rgb(200 60 60)` — the classic rule referenced an undefined
+  // `--c-error` custom property with that literal as its fallback, so the
+  // fallback is what actually painted in every theme; not a token this
+  // module invents, "port what painted"). Hidden unless there's a message.
+  const errorWidget = new Box().mT(6).size(13).color("rgb(200 60 60 / 1)");
+  errorWidget.el.style.display = "none";
+  const error = errorWidget.el;
+  bodyBox.child(errorWidget);
 
-  const btns = document.createElement("div");
-  btns.className = "cb-actions cb-dialog-buttons";
-  // Browse… sits far-left (margin-right:auto in CSS) — opens the file picker
-  // as a SHEET attached to this Run window (it slides out of Run, dimming it),
+  const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
+  const btns = btnsBox.el;
+  // Browse… sits far-left (margin-right:auto) — opens the file picker as a
+  // SHEET attached to this Run window (it slides out of Run, dimming it),
   // and fills the input with the chosen path. Run stays open underneath.
-  const browse = document.createElement("button");
-  browse.className = "cb-dialog-btn cb-run-browse";
-  browse.textContent = "Browse…";
+  const browseWidget = new Button("Browse…").dialog();
+  const browse = browseWidget.el;
+  browse.style.marginRight = "auto";
   browse.addEventListener("mousedown", async (e) => {
     e.preventDefault();
     const picked = await pickPath({
@@ -268,23 +292,21 @@ export async function openRunDialog(initialValue = "") {
     }
     input.focus();
   });
-  btns.appendChild(browse);
-  const cancel = document.createElement("button");
-  cancel.className = "cb-dialog-btn";
-  cancel.textContent = "Cancel";
+  btnsBox.child(browseWidget);
+  const cancelWidget = new Button("Cancel").dialog();
+  const cancel = cancelWidget.el;
   cancel.addEventListener("mousedown", (e) => {
     e.preventDefault();
     close();
   });
-  btns.appendChild(cancel);
-  const ok = document.createElement("button");
-  ok.className = "cb-dialog-btn primary";
-  ok.textContent = "Run";
+  btnsBox.child(cancelWidget);
+  const okWidget = new Button("Run").dialog({ primary: true });
+  const ok = okWidget.el;
   ok.addEventListener("mousedown", (e) => {
     e.preventDefault();
     activate(state);
   });
-  btns.appendChild(ok);
+  btnsBox.child(okWidget);
 
   // Mutable state passed to helpers so they can update selection / read
   // input without closure-juggling.
@@ -294,7 +316,7 @@ export async function openRunDialog(initialValue = "") {
     selectedIndex: -1,
     showError(msg) {
       error.textContent = msg || "";
-      error.classList.toggle("visible", !!msg);
+      error.style.display = msg ? "block" : "none";
     },
   };
 

@@ -191,3 +191,39 @@ The first time the `vol:` window came up with its own titlebar — draggable,
 closeable, overlapping a sticky note from a different operating system — it
 stopped feeling like an emulator and started feeling like the Mac had moved
 in. That's the whole desktop-metaphor bet, paid off in one screenshot.
+
+## Postscript: the launcher strip that wouldn't stay down
+
+After the merge, Eric noticed the Browser's launcher strip (the untitled
+band of disk icons under the menu bar) acting **always-on-top** — popping
+over unrelated pc windows whenever a Mac window closed. Before
+special-casing it, we had to answer: is that a bug, or the Browser's
+*design*?
+
+The proof came from framed mode, where the guest composites its own screen
+and our compositor can't be the culprit. Dragging `vol:` upward in
+decreasing steps, pixel-scanning for its frame top after each drag: moves
+land exactly as requested until the frame hits **y=68** — three pixels
+under the strip's bottom edge — and hard-pin there. Big one-shot drags
+released inside the band don't even pin; they snap back entirely, classic
+`DragWindow` limit-rect behavior. The Window Manager knows nothing about
+the strip, so that limit rect comes from the Browser itself: **the band is
+un-overlappable by construction**. "Always on top" was authentic; raising
+it above *other pc apps* was the amplification artifact (our guest→pc
+raise mirror faithfully replayed a re-front that, in the Browser's
+single-screen world, nobody could ever see).
+
+The fix respected the intent instead of fighting it. The bridge now flags
+the strip (`LM(CurApName) == LM(FinderName)` + untitled + full-width under
+the menubar — the Browser ships inside Executor, so this is a check
+against a known binary, not a heuristic) and the compositor treats it as
+system chrome, like the Platinum menubar: no taskbar button, hidden when
+Executor loses focus, exempt from the raise mirror. And since all the
+Mac's chrome now vanishes when you focus another app, an **Apple tray
+icon** became the way back in — click to re-front the Mac, right-click for
+the new frameless ↔ single-window switch.
+
+One more lesson for the pile: **before overriding guest behavior, make the
+guest testify.** Twenty minutes of drag-bisecting in framed mode turned
+"this looks wrong, patch it out" into "this is designed, preserve it — but
+scope it to the world it was designed for."

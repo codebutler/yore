@@ -14,11 +14,73 @@
 // opaque, all DOM lives in executor-window.ts / rootless-window.ts.
 
 import { toolkitApp } from "../../gui-app.ts";
-import { appWindows } from "../../app-registry.js";
+import { appWindows, quitApp, openApp, getProc } from "../../app-registry.js";
 import { showWindowGroup } from "../../window-actions.js";
+import * as tray from "../../taskbar/tray.js";
+import { openContextMenu } from "../../../sdk/gui/menu.ts";
+import { confirmDialog } from "../../dialog.js";
 import { buildExecutorView } from "./view.ts";
 import { createExecutorDriver, type ExecutorDriver } from "./executor-window.ts";
-import { executorDecorations } from "./settings.ts";
+import {
+  executorDecorations,
+  setExecutorDecorations,
+  type ExecutorDecorations,
+} from "./settings.ts";
+
+const TRAY_ID = "executor";
+
+// Bring every Mac window forward (relaunch + tray-click path). Raising the
+// windows focuses the front one, which re-shows the focus-gated system
+// chrome (menubar + Browser launcher band) — the way back in after the
+// chrome hid because another app was focused.
+function raiseMacWindows(): void {
+  for (const w of appWindows("executor")) showWindowGroup(w);
+}
+
+// Switch frameless ↔ framed. The mode is picked in create(), so a switch
+// is a Mac restart: quit (engine teardown) + relaunch under the new mode.
+async function switchDecorations(mode: ExecutorDecorations): Promise<void> {
+  const ok = await confirmDialog(
+    "Switching the window mode restarts the Mac. Unsaved work in Mac programs will be lost. Restart now?",
+    { title: "Executor", okLabel: "Restart", cancelLabel: "Cancel" },
+  );
+  if (!ok) return;
+  setExecutorDecorations(mode);
+  await quitApp("executor");
+  // quitApp resolves before the deferred teardown drops the record (it
+  // waits out the window fade) — relaunching against the dying record
+  // would just poke the old instance. Wait for the record to clear.
+  for (let i = 0; i < 50 && getProc("executor"); i++) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  void openApp("executor");
+}
+
+// One tray icon for both modes: click re-fronts the Mac, the context menu
+// carries the mode toggle and Shut Down. Removed in each mode's onQuit
+// (tray icons are owned by the running app).
+function addTrayIcon(): void {
+  tray.add({
+    id: TRAY_ID,
+    label: "Executor — bring Mac windows to front",
+    icon: "px-apple",
+    onClick: raiseMacWindows,
+    onContextMenu: (e: { preventDefault(): void; clientX: number; clientY: number }) => {
+      e.preventDefault();
+      const frameless = executorDecorations() === "frameless";
+      openContextMenu(e.clientX, e.clientY, [
+        { label: "Bring Mac to Front", action: raiseMacWindows },
+        { separator: true },
+        {
+          label: frameless ? "Switch to Single Window…" : "Switch to Frameless Windows…",
+          action: () => void switchDecorations(frameless ? "framed" : "frameless"),
+        },
+        { separator: true },
+        { label: "Shut Down", action: () => void quitApp("executor") },
+      ]);
+    },
+  });
+}
 
 function createFrameless() {
   // Held in the create() closure (not module-level) so onQuit can tear the
@@ -30,9 +92,10 @@ function createFrameless() {
       if (!driver) {
         driver = createExecutorDriver(null); // detached canvas — no window
         void driver.boot().catch((err: unknown) => console.error("[executor] boot failed:", err));
+        addTrayIcon();
       } else {
         // Relaunch while running: raise the Mac's windows.
-        for (const w of appWindows("executor")) showWindowGroup(w);
+        raiseMacWindows();
       }
     },
     hide(): void {
@@ -40,6 +103,7 @@ function createFrameless() {
     },
     isVisible: (): boolean => !!driver,
     onQuit(): void {
+      tray.remove(TRAY_ID);
       void driver?.teardown();
       driver = null;
     },
@@ -69,6 +133,7 @@ function createFramed() {
     },
     {
       onShow: (inst) => {
+        addTrayIcon();
         void inst
           .driver()
           .boot()
@@ -82,6 +147,7 @@ function createFramed() {
   return {
     ...app,
     onQuit(): void {
+      tray.remove(TRAY_ID);
       void driver?.teardown();
       driver = null;
       app.onQuit();

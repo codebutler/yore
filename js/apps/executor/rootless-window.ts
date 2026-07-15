@@ -102,6 +102,10 @@ interface GuestView {
   setTitle: (t: string) => void;
   unwire: (() => void) | null;
   dead: boolean;
+  // Shell strip (bridge flag bit 2): the Browser's launcher band. System
+  // chrome, not a document window — no taskbar button, menubar-style
+  // focus gating, and exempt from the guest→pc raise mirror.
+  shell: boolean;
 }
 
 export interface RootlessCompositor {
@@ -259,7 +263,7 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
 
   // ── window lifecycle ───────────────────────────────────────────────────
 
-  function mountView(hwnd: number, title: string, w: number, h: number): GuestView {
+  function mountView(hwnd: number, title: string, w: number, h: number, shell: boolean): GuestView {
     const view: GuestView = {
       hwnd,
       winEl: null,
@@ -275,6 +279,7 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
       setTitle: () => {},
       unwire: null,
       dead: false,
+      shell,
     };
     void mountToolkitWindow(
       {
@@ -292,6 +297,9 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
         // CSD: no pc frame — the window's own Platinum chrome is the frame
         // and its close box posts through the normal guest event path.
         noTitlebar: true,
+        // The Browser's launcher band is system chrome, like the menubar
+        // strip — keep it off the taskbar.
+        ...(shell ? { noTaskButton: true, noMinimize: true } : null),
       },
       (chrome) => {
         view.setTitle = (t) => chrome.setTitle(t);
@@ -676,13 +684,16 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
     syncCursor();
     const menuCount = U[tableW + H_MENUCOUNT] | 0;
     syncMenus(menuCount);
+    // One gate for all Classic system chrome: the Platinum menubar strip
+    // AND the Browser's launcher band (shell views below) show only while
+    // an Executor window is focused (or a menu is down).
+    const chromeShown = stripVisible(menuCount > 0);
     if (strip?.winEl) {
-      const show = stripVisible(menuCount > 0);
       // visibility, not display: the window's flex layout (display:flex,
       // set by showWindowGroup) must survive the toggle or cb-body
       // collapses to 0 height and the canvas becomes unhittable.
-      strip.winEl.style.visibility = show ? "" : "hidden";
-      if (show) blitStrip();
+      strip.winEl.style.visibility = chromeShown ? "" : "hidden";
+      if (chromeShown) blitStrip();
     }
 
     const seqBefore = Atomics.load(U, tableW + H_SEQ);
@@ -710,7 +721,7 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
           (slotW + S_TITLE) * 4,
           (slotW + S_TITLE) * 4 + TITLE_BYTES,
         );
-        view = mountView(hwnd, decodeTitle(titleBytes), w, h);
+        view = mountView(hwnd, decodeTitle(titleBytes), w, h, (flags & 4) !== 0);
         view.gx = gx;
         view.gy = gy;
         view.lastTitleSeq = U[slotW + S_TITLESEQ];
@@ -718,6 +729,12 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
         continue; // still mounting; blit next frame
       }
       if (!view.canvas) continue; // async mount in flight
+
+      // Shell strip: same focus gate as the menubar (see chromeShown).
+      if (view.shell && view.winEl) {
+        view.winEl.style.visibility = chromeShown ? "" : "hidden";
+        if (!chromeShown) continue; // skip blits while hidden
+      }
 
       // Geometry follow (resize = slice 2 territory, but stay correct).
       if (w !== view.w || h !== view.h) {
@@ -759,7 +776,12 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
     if (frontHwnd !== lastFrontHwnd) {
       lastFrontHwnd = frontHwnd;
       const fv = views.get(frontHwnd);
-      if (fv?.winEl && !fv.winEl.classList.contains("active")) {
+      // Shell strip exemption: the Browser re-fronts its launcher band
+      // after every close/launch (in its native single-screen world that
+      // was invisible — nothing could overlap the band). Mirroring that as
+      // a pc raise trampled unrelated pc apps and stole focus, so system
+      // chrome never rides the raise mirror.
+      if (fv?.winEl && !fv.shell && !fv.winEl.classList.contains("active")) {
         showWindowGroup(fv.winEl);
       }
     }

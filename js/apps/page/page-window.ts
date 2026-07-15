@@ -26,6 +26,7 @@ import { parseSchemeUrl, hasScheme, dispatchUrl } from "../../url-schemes.js";
 import { customDialog } from "../../dialog.js";
 import { tooltip } from "../../tooltip.js";
 import { notify } from "../../notify.js";
+import { Box, FieldLabel, Input, Button } from "../../../sdk/gui/toolkit.ts";
 import type { PageViewHandle } from "./view.ts";
 import {
   SAVE_DEBOUNCE_MS,
@@ -502,39 +503,38 @@ export function createPageDriver(
     const anchor = savedRange ? findAncestorAnchor(savedRange.startContainer) : null;
     const selectionText = savedRange ? savedRange.toString() : "";
 
-    const wrap = document.createElement("div");
-    wrap.className = "write-link-dialog";
-    const mk = (labelText: string, type: string, value: string, ph: string) => {
-      const label = document.createElement("label");
-      label.textContent = labelText;
-      label.className = "write-link-label";
-      const input = document.createElement("input");
-      input.type = type;
-      input.className = "write-link-input";
-      input.value = value;
-      input.placeholder = ph;
-      wrap.append(label, input);
+    // Toolkit widgets — the classic `.write-link-*` classes were never
+    // actually styled by any stylesheet (dead CSS; the plain <label>/<input>/
+    // <button> markup rendered entirely off the adopted base sheet), so the
+    // bare toolkit widget defaults reproduce exactly what painted.
+    const wrap = new Box();
+    const field = (labelText: string, type: string, value: string, ph: string) => {
+      const row = new Box().mB(8);
+      row.child(new FieldLabel(labelText).flexCol().mB(2));
+      const input = new Input({ bare: true }).w("100%").boxBorder();
+      (input.el as HTMLInputElement).type = type;
+      input.value(value);
+      input.placeholder(ph);
+      row.child(input);
+      wrap.child(row);
       return input;
     };
-    const textInput = mk(
+    const textInput = field(
       "Text",
       "text",
       anchor ? anchor.textContent || "" : selectionText,
       "Link text",
     );
-    const urlInput = mk("URL", "url", anchor?.getAttribute("href") || "", "https://…");
+    const urlInput = field("URL", "url", anchor?.getAttribute("href") || "", "https://…");
 
     let removeRequested = false;
     if (anchor) {
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "write-link-remove";
-      remove.textContent = "Remove link";
-      remove.addEventListener("click", () => {
+      const remove = new Button("Remove link").minW(0);
+      remove.onClick(() => {
         removeRequested = true;
         document.querySelector<HTMLButtonElement>(".cb-dialog .cb-dialog-btn.primary")?.click();
       });
-      wrap.appendChild(remove);
+      wrap.child(remove);
     }
 
     const ok = await customDialog({ title: anchor ? "Edit Link" : "Insert Link", body: wrap });
@@ -547,12 +547,12 @@ export function createPageDriver(
       scheduleSave();
       return;
     }
-    const url = sanitizeLinkUrl(urlInput.value);
+    const url = sanitizeLinkUrl(urlInput.getValue());
     if (!url) {
       editor.focus();
       return;
     }
-    const text = (textInput.value || url).trim();
+    const text = (textInput.getValue() || url).trim();
     editor.focus();
     restoreRange(entry.root, savedRange);
     if (anchor) {

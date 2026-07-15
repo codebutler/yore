@@ -195,9 +195,10 @@ input:disabled, textarea:disabled, select:disabled {
   cursor: var(--cursor-not-allowed);
 }
 
-/* cb-select — custom drop-in for <select>. Styled to match the native
-   select; opens via openMenu so the popup matches the rest of the OS
-   chrome. See js/components/cb-select.js. */
+/* cb-select — a plain (unregistered) element, built by createSelect() in
+   js/components/cb-select.js, drop-in styled replacement for <select>.
+   Styled to match the native select; opens via openMenu so the popup
+   matches the rest of the OS chrome. */
 cb-select {
   font-family: 'VT323', monospace;
   font-size: 14px;
@@ -213,8 +214,6 @@ cb-select {
   user-select: none;
   line-height: 18px;
 }
-/* Light-DOM <option>s are metadata only — the element reads them once. */
-cb-select > option { display: none; }
 cb-select::after {
   content: '';
   position: absolute;

@@ -380,7 +380,14 @@
           "path": "js/icon-glyph.js",
           "title": "icon-glyph",
           "blurb": "Icon glyph resolution + painting.",
-          "exports": ["glyphForEntry", "glyphForApp", "glyphForPath", "createGlyph", "paintGlyph"]
+          "exports": [
+            "glyphForEntry",
+            "glyphForApp",
+            "glyphForPath",
+            "createGlyph",
+            "upgradeGlyphWhenDetected",
+            "paintGlyph"
+          ]
         },
         {
           "path": "js/icon-menu.js",
@@ -429,8 +436,14 @@
         {
           "path": "js/magic.js",
           "title": "magic",
-          "blurb": "Magic-byte sniffer.",
+          "blurb": "Magic-byte sniffer — REAL file/libmagic 5.45 with the full magic database (vendor/file/file.wasm, the same binary beh…",
           "exports": ["sniffMagic"]
+        },
+        {
+          "path": "js/magic-core.js",
+          "title": "magic-core",
+          "blurb": "Pure core of the libmagic byte sniffer — the batch runner + the mime→kind mapping, shared by js/magic-worker.js (prod…",
+          "exports": ["SNIFF_HEAD_BYTES", "kindForMime", "sniffBatchSync"]
         },
         {
           "path": "js/make-worker.js",
@@ -626,6 +639,12 @@
           "title": "tooltip",
           "blurb": "Global hover-tooltip manager.",
           "exports": ["refreshIfShowing", "tooltip", "installTooltipManager"]
+        },
+        {
+          "path": "js/type-detect.js",
+          "title": "type-detect",
+          "blurb": "VFS-level file-type detection for entries that carry no useful type/creator metadata (extension-less files, terminal-…",
+          "exports": ["detectEntry"]
         },
         {
           "path": "js/undo-history.js",

@@ -21,7 +21,7 @@
 //           setSelection, destroy }.
 
 import { list as vfsList, isWritablePath, isSharedPath, isUserReadOnly } from "./vfs/index.js";
-import { createGlyph, glyphForEntry } from "./icon-glyph.js";
+import { createGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-glyph.js";
 import { wireTileBehaviors, wireGridDeselect, wireMarquee, arrowKeyTileNav } from "./icon-tile.js";
 import { makeDraggable, makeFolderDropTarget } from "./drop-targets.js";
 import { dropOnFolder } from "./drop-action.js";
@@ -263,13 +263,14 @@ export function createFolderView(opts) {
       tile.dataset.selectable = "false";
     }
 
-    tile.appendChild(
-      createGlyph(glyphForEntry(entry), {
-        className: "cb-folder-view-glyph",
-        isAlias: entry.type === "alias" || entry.type === "shortcut",
-        isShared: entry.type === "folder" && isSharedPath(entry.path),
-      }),
-    );
+    const glyphEl = createGlyph(glyphForEntry(entry), {
+      className: "cb-folder-view-glyph",
+      isAlias: entry.type === "alias" || entry.type === "shortcut",
+      isShared: entry.type === "folder" && isSharedPath(entry.path),
+    });
+    tile.appendChild(glyphEl);
+    // Generic files upgrade to their libmagic-detected family icon in place.
+    upgradeGlyphWhenDetected(glyphEl, entry);
 
     const name = document.createElement("div");
     name.className = "cb-folder-view-name";
@@ -451,13 +452,13 @@ export function createFolderView(opts) {
         cell: (r) => {
           const wrap = document.createElement("span");
           wrap.className = "cb-folder-view-list-name";
-          wrap.appendChild(
-            createGlyph(glyphForEntry(r), {
-              className: "cb-folder-view-list-glyph",
-              isAlias: r.type === "alias" || r.type === "shortcut",
-              isShared: r.type === "folder" && isSharedPath(r.path),
-            }),
-          );
+          const glyphEl = createGlyph(glyphForEntry(r), {
+            className: "cb-folder-view-list-glyph",
+            isAlias: r.type === "alias" || r.type === "shortcut",
+            isShared: r.type === "folder" && isSharedPath(r.path),
+          });
+          wrap.appendChild(glyphEl);
+          upgradeGlyphWhenDetected(glyphEl, r);
           const label = document.createElement("span");
           label.textContent = r.label || r.name || "";
           wrap.appendChild(label);

@@ -1,131 +1,92 @@
-// Magic-byte sniffer. Given the first ~32 bytes of a file, return
-// { kind, mime } when a known signature matches, or null. Authoritative
-// over file extension — a .mp3 with PNG bytes is an image.
+// Magic-byte sniffer — REAL file/libmagic 5.45 with the full magic database
+// (vendor/file/file.wasm, the same binary behind the terminal's `file`).
+// Given the head of a file's bytes, resolves { kind, mime, description } when
+// libmagic recognizes the content, or null when it learns nothing (empty file
+// / bare "data" / application/octet-stream). Authoritative over file
+// extension — a .mp3 with PNG bytes is an image.
 //
-// Used by the indexing pass in library.js. Falls back to extension when
-// the signature is ambiguous or the file is too small to inspect.
+// ASYNC: detection runs in a single persistent module worker (never on the
+// main thread — .claude/rules/workers.md; a warm batch is ~10ms of wasm).
+// Requests issued within the same tick coalesce into one batched `file`
+// invocation, so a folder render or bulk indexing pass pays one spawn, not N.
+// The hand-rolled signature table this module used to be is gone — everything
+// routes through the real library.
+//
+// Used by file-opener's mime fallback, external-drop's import classification,
+// Wire's share indexer, and js/type-detect.js (the VFS-level seam that adds
+// per-entry caching for Filer / Desktop / picker / Quick Look).
 
-const A = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+import { createModuleWorker } from "./make-worker.js";
+import { SNIFF_HEAD_BYTES } from "./magic-core.js";
 
-const SIG_ID3 = A("ID3");
-const SIG_FLAC = A("fLaC");
-const SIG_MTHD = A("MThd");
-const SIG_OGG = A("OggS");
-const SIG_RIFF = A("RIFF");
-const SIG_WAVE = A("WAVE");
-const SIG_WEBP = A("WEBP");
-const SIG_FTYP = A("ftyp");
-const SIG_EBML = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]);
-const SIG_PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const SIG_JPEG = new Uint8Array([0xff, 0xd8, 0xff]);
-const SIG_GIF87 = A("GIF87a");
-const SIG_GIF89 = A("GIF89a");
-const SIG_BMP = A("BM");
-const SIG_PDF = A("%PDF");
-const SIG_ZIP = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
+const WORKER_URL = new URL("./magic-worker.js", import.meta.url);
+const MAX_BATCH = 64; // bounds the worker's transient MemVfs (~32 MB worst case)
 
-// ISO-BMFF brands. Audio-only brands shipped first; everything else
-// defaults to video.
-const AUDIO_BRANDS = new Set(["M4A ", "M4B ", "M4P ", "M4R "]);
-const VIDEO_BRANDS = new Set(["mp42", "mp41", "isom", "avc1", "qt  ", "M4V ", "iso2"]);
+let worker = /** @type {Worker | null} */ (null);
+let nextId = 1;
+/** @type {Map<number, { resolve: Function, reject: Function }>} */
+const pending = new Map();
+/** @type {{ bytes: Uint8Array, resolve: Function, reject: Function }[]} */
+let queue = [];
+let flushScheduled = false;
 
-function startsWith(bytes, sig, off = 0) {
-  if (bytes.byteLength < off + sig.length) return false;
-  for (let i = 0; i < sig.length; i++) if (bytes[off + i] !== sig[i]) return false;
-  return true;
+function getWorker() {
+  if (!worker) {
+    worker = createModuleWorker(WORKER_URL);
+    worker.onmessage = (e) => {
+      const { id, results, error } = e.data;
+      const p = pending.get(id);
+      if (!p) return;
+      pending.delete(id);
+      if (error) p.reject(new Error(error));
+      else p.resolve(results);
+    };
+    worker.onerror = (e) => {
+      // A dead worker fails everything in flight; drop it so the next
+      // sniff spawns a fresh one (macintalk pattern).
+      for (const p of pending.values()) p.reject(new Error(e.message || "magic worker error"));
+      pending.clear();
+      worker?.terminate();
+      worker = null;
+    };
+  }
+  return worker;
 }
 
-function asciiAt(bytes, off, len) {
-  if (bytes.byteLength < off + len) return "";
-  let s = "";
-  for (let i = 0; i < len; i++) s += String.fromCharCode(bytes[off + i]);
-  return s;
+function flush() {
+  flushScheduled = false;
+  while (queue.length) {
+    const batch = queue.splice(0, MAX_BATCH);
+    const id = nextId++;
+    // Heads were sliced fresh in sniffMagic, so their buffers are ours to
+    // transfer — the caller's original bytes are never neutered.
+    const buffers = batch.map((r) => r.bytes.buffer);
+    new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      getWorker().postMessage({ id, buffers }, buffers);
+    }).then(
+      (results) => batch.forEach((r, i) => r.resolve(results[i] ?? null)),
+      (err) => batch.forEach((r) => r.reject(err)),
+    );
+  }
 }
 
-// UTF-8 heuristic for the text fallback: high ratio of printable ASCII
-// or valid multi-byte sequences in the first 1 KB, no NULs.
-function looksLikeText(bytes) {
-  const n = Math.min(bytes.byteLength, 1024);
-  if (!n) return false;
-  let printable = 0;
-  for (let i = 0; i < n; i++) {
-    const b = bytes[i];
-    if (b === 0) return false;
-    if (b === 9 || b === 10 || b === 13) {
-      printable++;
-      continue;
+/**
+ * Sniff a file's content with real libmagic. Pass the head of the file (up
+ * to SNIFF_HEAD_BYTES is used; more is fine — it's sliced).
+ * @param {Uint8Array | null | undefined} bytes
+ * @returns {Promise<{ kind: string|null, mime: string, description: string } | null>}
+ */
+export async function sniffMagic(bytes) {
+  if (!bytes || bytes.byteLength === 0) return null;
+  // slice() (not subarray) so the queued head owns a fresh, transferable
+  // buffer and never aliases the caller's.
+  const head = bytes.slice(0, Math.min(bytes.byteLength, SNIFF_HEAD_BYTES));
+  return new Promise((resolve, reject) => {
+    queue.push({ bytes: head, resolve, reject });
+    if (!flushScheduled) {
+      flushScheduled = true;
+      setTimeout(flush, 0); // one tick's worth of requests → one batch
     }
-    if (b >= 32 && b < 127) {
-      printable++;
-      continue;
-    }
-    if (b >= 0xc2 && b <= 0xf4) {
-      printable++;
-      continue;
-    } // start of UTF-8 multi
-    if (b >= 0x80 && b <= 0xbf) {
-      printable++;
-      continue;
-    } // UTF-8 continuation
-  }
-  return printable / n >= 0.95;
-}
-
-export function sniffMagic(bytes) {
-  if (!bytes || bytes.byteLength < 4) return null;
-
-  // ── Audio ──
-  if (startsWith(bytes, SIG_ID3)) return { kind: "audio", mime: "audio/mpeg" };
-  // MPEG frame sync (no ID3 tag): 0xFF Ex/Fx
-  if (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) {
-    return { kind: "audio", mime: "audio/mpeg" };
-  }
-  if (startsWith(bytes, SIG_FLAC)) return { kind: "audio", mime: "audio/flac" };
-  if (startsWith(bytes, SIG_MTHD)) return { kind: "audio", mime: "audio/midi" };
-  if (startsWith(bytes, SIG_OGG)) {
-    // Peek into the first page to distinguish Opus from Vorbis.
-    if (asciiAt(bytes, 28, 5) === "OpusH") return { kind: "audio", mime: "audio/opus" };
-    return { kind: "audio", mime: "audio/ogg" };
-  }
-
-  // RIFF: WAV (audio) or WEBP (image)
-  if (startsWith(bytes, SIG_RIFF)) {
-    if (startsWith(bytes, SIG_WEBP, 8)) return { kind: "image", mime: "image/webp" };
-    if (startsWith(bytes, SIG_WAVE, 8)) return { kind: "audio", mime: "audio/wav" };
-  }
-
-  // ISO-BMFF (mp4/m4a/mov): bytes 4..8 are 'ftyp', then 4-byte brand.
-  if (startsWith(bytes, SIG_FTYP, 4)) {
-    const brand = asciiAt(bytes, 8, 4);
-    if (AUDIO_BRANDS.has(brand)) return { kind: "audio", mime: "audio/mp4" };
-    if (brand === "qt  " || brand === "qt") return { kind: "video", mime: "video/quicktime" };
-    // Default unknown brand → video (most isom files are video).
-    return { kind: "video", mime: VIDEO_BRANDS.has(brand) ? "video/mp4" : "video/mp4" };
-  }
-
-  // ── Image ──
-  if (startsWith(bytes, SIG_PNG)) return { kind: "image", mime: "image/png" };
-  if (startsWith(bytes, SIG_JPEG)) return { kind: "image", mime: "image/jpeg" };
-  if (startsWith(bytes, SIG_GIF87) || startsWith(bytes, SIG_GIF89)) {
-    return { kind: "image", mime: "image/gif" };
-  }
-  if (startsWith(bytes, SIG_BMP)) return { kind: "image", mime: "image/bmp" };
-
-  // ── Video (non-ISO) ──
-  if (startsWith(bytes, SIG_EBML)) return { kind: "video", mime: "video/webm" };
-
-  // ── Doc / archive ──
-  if (startsWith(bytes, SIG_PDF)) return { kind: "doc", mime: "application/pdf" };
-  if (startsWith(bytes, SIG_ZIP)) return { kind: "archive", mime: "application/zip" };
-
-  // ── SVG / XML / generic text ──
-  // SVG can start with '<?xml' or directly '<svg'; check the first ~2 KB
-  // for an `<svg` tag (case-insensitive).
-  const headAscii = asciiAt(bytes, 0, Math.min(bytes.byteLength, 256));
-  if (/^<\?xml/i.test(headAscii) || /^<svg/i.test(headAscii)) {
-    if (/<svg/i.test(headAscii)) return { kind: "image", mime: "image/svg+xml" };
-  }
-  if (looksLikeText(bytes)) return { kind: "doc", mime: "text/plain" };
-
-  return null;
+  });
 }

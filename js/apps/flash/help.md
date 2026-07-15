@@ -4,10 +4,21 @@ A Flash Player emulator. It plays `.swf` Flash movies and games — the
 format that powered most of the web's animation, games, and interactive
 content in the 2000s, before browsers dropped Flash support entirely.
 
-## Loading a movie
+## Browsing the catalog
 
-Double-click a `.swf` file in Filer to launch it, or use **Open With ▸
-Flash**. `.spl` (Shockwave/Director-exported Flash) files also open here.
+Flash opens to a searchable catalog of the Internet Archive's curated
+**"Software Library: Flash Games"** collection — thousands of preserved
+Flash games sorted by popularity. Type in the search box to filter, then
+click a game to download and play it. (The games stream from the Internet
+Archive through pc's preview proxy, so this needs a network connection;
+your own files below work fully offline.)
+
+## Loading your own movie
+
+Double-click a `.swf` file in Filer to launch it, or use **Open from
+Files…** in the catalog toolbar (or **File ▸ Open Movie…**). `.spl`
+(Shockwave/Director-exported Flash) files also open here. **File ▸ Back to
+Catalog** returns you to the browser.
 
 ## Controls
 

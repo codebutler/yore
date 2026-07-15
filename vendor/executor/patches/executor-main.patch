@@ -557,10 +557,10 @@ index 45578e07..7a268b38 100644
  
 diff --git a/src/wind/pcbridge.cpp b/src/wind/pcbridge.cpp
 new file mode 100644
-index 00000000..6543fedc
+index 00000000..3b4cd1ec
 --- /dev/null
 +++ b/src/wind/pcbridge.cpp
-@@ -0,0 +1,756 @@
+@@ -0,0 +1,764 @@
 +/* pc rootless-windows bridge — see pcbridge.h for the model.
 + *
 + * Everything here runs on the emulator (Toolbox) thread except
@@ -1183,6 +1183,14 @@ index 00000000..6543fedc
 +{
 +    if(!pcRootlessEnabled())
 +        return;
++    /* The Menu Manager reports the INTERIOR rect; the frame and drop
++     * shadow draw just outside it (same −1/+2 inflation upstream's
++     * wayland rootless applies). Clamp to the screen so the host blit
++     * never reads outside the framebuffer. */
++    r.left = std::max(0, r.left - 1);
++    r.top = std::max(0, r.top - 1);
++    r.right = std::min((int)table.screenW, r.right + 2);
++    r.bottom = std::min((int)table.screenH, r.bottom + 2);
 +    openMenus.push_back(r);
 +    pcRootlessPublish();
 +}

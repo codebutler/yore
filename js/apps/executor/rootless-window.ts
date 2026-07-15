@@ -458,6 +458,9 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
   // an Executor window is active — or while a menu is being tracked.
   function stripVisible(menusOpen: boolean): boolean {
     if (menusOpen) return true;
+    // No guest windows at all → keep the bar reachable (the only way to
+    // talk to a windowless Mac app is its menus).
+    if (views.size === 0) return true;
     const active = document.querySelector(".tk-window.active");
     return !!active && active.getAttribute("app") === "executor";
   }

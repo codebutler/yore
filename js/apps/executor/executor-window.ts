@@ -32,16 +32,13 @@ import {
 } from "../../wasm-fs/index.js";
 import { installCanvasRefocus } from "../../wasm-canvas.js";
 import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
+import { executorDecorations } from "./settings.ts";
 
 // Rootless (frameless) window mode — each Mac window becomes a real pc
-// window via the engine's pc-bridge (see rootless-window.ts). Dev opt-in
-// while slice 1 bakes; flips to default once frames/menus land.
+// window via the engine's pc-bridge (see rootless-window.ts). The DEFAULT;
+// "framed" (settings.ts) keeps the whole Mac screen in one pc window.
 function rootlessEnabled(): boolean {
-  try {
-    return localStorage.getItem("cb.executor.rootless") === "1";
-  } catch {
-    return false;
-  }
+  return executorDecorations() === "frameless";
 }
 
 const SCREEN_W = 640;
@@ -120,13 +117,12 @@ function suppressTeardownErrors(ms: number): void {
   }, ms);
 }
 
+/** Frameless mode mounts NO screen window: pass hostEl=null and the SDL
+ *  canvas stays detached (SDL's software blit + size queries work off-DOM;
+ *  input arrives via the bridge ring, never the canvas). */
 export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
-  const host = hostEl as HTMLElement;
+  const host = hostEl as HTMLElement | null;
 
-  host.innerHTML = "";
-  const stage = document.createElement("div");
-  stage.style.cssText =
-    "position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#000;overflow:hidden";
   const canvas = document.createElement("canvas");
   canvas.id = "canvas";
   canvas.width = SCREEN_W;
@@ -134,8 +130,14 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
   canvas.tabIndex = -1;
   canvas.style.cssText = `display:block;width:${SCREEN_W}px;height:${SCREEN_H}px;background:#000;outline:0`;
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-  stage.appendChild(canvas);
-  host.appendChild(stage);
+  if (host) {
+    host.innerHTML = "";
+    const stage = document.createElement("div");
+    stage.style.cssText =
+      "position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#000;overflow:hidden";
+    stage.appendChild(canvas);
+    host.appendChild(stage);
+  }
 
   let module: ExecutorModule | null = null;
   let bootPromise: Promise<void> | null = null;
@@ -284,8 +286,11 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
 
       // SDL pulls keys off the focused canvas; window-chrome clicks steal
       // focus. The shared helper re-grabs it while the engine is live.
-      canvas.focus();
-      installCanvasRefocus(canvas, { isLive: () => !!module });
+      // (Framed mode only — frameless injects input via the bridge ring.)
+      if (host) {
+        canvas.focus();
+        installCanvasRefocus(canvas, { isLive: () => !!module });
+      }
     })().catch((err: unknown) => {
       bootPromise = null;
       throw err;

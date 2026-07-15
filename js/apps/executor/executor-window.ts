@@ -209,12 +209,19 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
       // The factory mutates `config` into the live Module, so the preRun
       // closure reads runtime pieces (FS, ENV, run dependencies) off it.
       const rootless = rootlessEnabled();
+      // Rootless: the guest screen IS the pc desktop (identity coordinate
+      // map) — size it to the viewport minus the taskbar so maximize/drag
+      // pins (apps pass screen bounds) span the real desktop.
+      const taskbar = document.querySelector("cb-taskbar");
+      const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
+      const deskW = Math.max(SCREEN_W, window.innerWidth);
+      const deskH = Math.max(SCREEN_H, window.innerHeight - taskH);
       const config = {
         canvas,
         // Rootless: 32bpp is required — window backing buffers inherit the
         // screen depth and the JS blitter reads big-endian XRGB.
         arguments: rootless
-          ? ["--size", `${SCREEN_W}x${SCREEN_H}`, "--bpp", "32"]
+          ? ["--size", `${deskW}x${deskH}`, "--bpp", "32"]
           : ["--size", `${SCREEN_W}x${SCREEN_H}`],
         preRun: [
           () => {

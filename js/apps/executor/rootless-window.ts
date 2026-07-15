@@ -21,7 +21,7 @@ import { buildExecutorView } from "./view.ts";
 // ── wasm ABI (byte-for-byte sync with vendor/executor pcbridge.cpp) ──────
 
 const PC_MAGIC = 0x70435257; // 'pCRW'
-const PC_VERSION = 2;
+const PC_VERSION = 3;
 const HDR_WORDS = 16;
 const SLOT_WORDS = 32;
 const MAX_WINS = 64;
@@ -30,10 +30,18 @@ const RING_HDR_WORDS = 4;
 const RING_CAP = 256;
 const RING_REC_WORDS = 4;
 
-// Header word offsets (mbarHeight=7 and frontHwnd=8 arrive with slice 3)
+// Header word offsets
 const H_MAGIC = 0,
   H_VERSION = 1,
-  H_SEQ = 2;
+  H_SEQ = 2,
+  H_SCREENW = 4,
+  H_MBAR = 7,
+  H_SCREENBUF = 9,
+  H_SCREENRB = 10,
+  H_MENUCOUNT = 11;
+// Open-menu rects live after the slot array: 8 × (l,t,r,b) words.
+const MENUS_OFF = 16 + 64 * 32;
+const MAX_MENUS = 8;
 // Slot word offsets
 const S_HWND = 0,
   S_FLAGS = 1,
@@ -89,6 +97,35 @@ interface GuestView {
 export interface RootlessCompositor {
   start(): void;
   dispose(): void;
+}
+
+// Convert guest 32bpp pixels ([X,R,G,B] big-endian XRGB bytes) from a wasm
+// buffer region into an RGBA ImageData region (same-size rect).
+function convertRect(
+  B: Uint8Array,
+  buf: number,
+  rowBytes: number,
+  srcX: number,
+  srcY: number,
+  image: ImageData,
+  dstX: number,
+  dstY: number,
+  w: number,
+  h: number,
+): void {
+  const out = image.data;
+  for (let y = 0; y < h; y++) {
+    let src = buf + (srcY + y) * rowBytes + srcX * 4;
+    let dst = ((dstY + y) * image.width + dstX) * 4;
+    for (let x = 0; x < w; x++) {
+      out[dst] = B[src + 1];
+      out[dst + 1] = B[src + 2];
+      out[dst + 2] = B[src + 3];
+      out[dst + 3] = 255;
+      src += 4;
+      dst += 4;
+    }
+  }
 }
 
 // Mac Roman ≈ latin1 for the ASCII range titles are mostly in; decode
@@ -317,24 +354,205 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
     dt = Math.max(0, Math.min(dt, view.h));
     db = Math.max(dt, Math.min(db, view.h));
     if (dr > dl && db > dt) {
-      const out = view.image.data;
-      for (let y = dt; y < db; y++) {
-        let src = buf + y * rowBytes + dl * 4;
-        let dst = (y * view.w + dl) * 4;
-        for (let x = dl; x < dr; x++) {
-          // guest pixel bytes: [X, R, G, B] (big-endian XRGB)
-          out[dst] = B[src + 1];
-          out[dst + 1] = B[src + 2];
-          out[dst + 2] = B[src + 3];
-          out[dst + 3] = 255;
-          src += 4;
-          dst += 4;
-        }
-      }
+      convertRect(B, buf, rowBytes, dl, dt, view.image, dl, dt, dr - dl, db - dt);
       view.ctx.putImageData(view.image, 0, 0, dl, dt, dr - dl, db - dt);
     }
     view.lastDirtySeq = dirtySeq;
     Atomics.store(U, slotW + S_DIRTYACK, dirtySeq);
+  }
+
+  // ── the Platinum menu bar strip (top of the pc desktop, on focus) ──────
+
+  let strip: {
+    winEl: HTMLElement | null;
+    canvas: HTMLCanvasElement | null;
+    ctx: CanvasRenderingContext2D | null;
+    image: ImageData | null;
+    unwire: (() => void) | null;
+    w: number;
+    h: number;
+    dead: boolean;
+  } | null = null;
+
+  function mountStrip(w: number, h: number): void {
+    const st = {
+      winEl: null as HTMLElement | null,
+      canvas: null as HTMLCanvasElement | null,
+      ctx: null as CanvasRenderingContext2D | null,
+      image: null as ImageData | null,
+      unwire: null as (() => void) | null,
+      w,
+      h,
+      dead: false,
+    };
+    strip = st;
+    void mountToolkitWindow(
+      {
+        app: "executor",
+        group: "executor",
+        title: "mac-menubar",
+        label: "Menu Bar",
+        width: w,
+        height: h,
+        noResize: true,
+        noMaximize: true,
+        noMinimize: true,
+        minimized: true,
+        noTitlebar: true,
+      },
+      (chrome) => {
+        const frame = buildExecutorView(chrome);
+        frame.withHost((el) => {
+          const host = el as HTMLElement;
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          canvas.tabIndex = 0;
+          canvas.setAttribute("data-no-drag", "");
+          canvas.style.cssText = "position:absolute;left:0;top:0;display:block;outline:none;";
+          host.appendChild(canvas);
+          st.canvas = canvas;
+          st.ctx = canvas.getContext("2d");
+          st.image = new ImageData(w, h);
+        });
+        return frame;
+      },
+    ).then(({ win }) => {
+      if (disposed || st.dead) {
+        closeWindow(win);
+        return;
+      }
+      const winEl = win as HTMLElement;
+      st.winEl = winEl;
+      winEl.classList.add("wl-csd");
+      winEl.style.left = "0px";
+      winEl.style.top = "0px";
+      winEl.style.width = w + "px";
+      winEl.style.height = h + "px";
+      if (st.canvas) {
+        st.canvas.style.width = w + "px";
+        st.canvas.style.height = h + "px";
+        const fake = {
+          hwnd: 0,
+          canvas: st.canvas,
+          gx: 0,
+          gy: 0,
+        } as unknown as GuestView;
+        st.unwire = wireInput(fake);
+      }
+      showWindowGroup(win);
+    });
+  }
+
+  function blitStrip(): void {
+    if (!strip?.ctx || !strip.image) return;
+    const U = u32();
+    const buf = U[tableW + H_SCREENBUF];
+    const rowBytes = U[tableW + H_SCREENRB];
+    if (!buf || !rowBytes) return;
+    convertRect(u8(), buf, rowBytes, 0, 0, strip.image, 0, 0, strip.w, strip.h);
+    strip.ctx.putImageData(strip.image, 0, 0);
+  }
+
+  // Focus gating (the Classic behavior): the Platinum bar is present while
+  // an Executor window is active — or while a menu is being tracked.
+  function stripVisible(menusOpen: boolean): boolean {
+    if (menusOpen) return true;
+    const active = document.querySelector(".tk-window.active");
+    return !!active && active.getAttribute("app") === "executor";
+  }
+
+  // ── the dropdown-menu overlay (full-desktop, while a menu is down) ─────
+
+  let overlay: {
+    el: HTMLDivElement;
+    canvases: { cv: HTMLCanvasElement; l: number; t: number; w: number; h: number }[];
+    unwire: () => void;
+  } | null = null;
+
+  function ensureOverlay(): void {
+    if (overlay) return;
+    const el = document.createElement("div");
+    // Above every pc window (the documented full-desktop overlay band) and
+    // capturing ALL pointer input while a menu is tracked — MenuSelect owns
+    // the mouse, exactly like the real Mac.
+    el.style.cssText = "position:fixed;inset:0;z-index:10000;cursor:var(--cursor-default);";
+    const fwd = (type: number) => (e: MouseEvent) => {
+      e.preventDefault();
+      pushInput(type, Math.round(e.clientX), Math.round(e.clientY), 0);
+    };
+    const onDown = fwd(IN_DOWN);
+    const onMove = fwd(IN_MOVE);
+    const onUp = fwd(IN_UP);
+    const onCtx = (e: Event) => e.preventDefault();
+    el.addEventListener("mousedown", onDown);
+    el.addEventListener("mousemove", onMove);
+    el.addEventListener("mouseup", onUp);
+    el.addEventListener("contextmenu", onCtx);
+    document.body.appendChild(el);
+    overlay = {
+      el,
+      canvases: [],
+      unwire: () => {
+        el.removeEventListener("mousedown", onDown);
+        el.removeEventListener("mousemove", onMove);
+        el.removeEventListener("mouseup", onUp);
+        el.removeEventListener("contextmenu", onCtx);
+      },
+    };
+  }
+
+  function dropOverlay(): void {
+    if (!overlay) return;
+    overlay.unwire();
+    overlay.el.remove();
+    overlay = null;
+  }
+
+  function syncMenus(menuCount: number): void {
+    if (!menuCount) {
+      dropOverlay();
+      return;
+    }
+    ensureOverlay();
+    if (!overlay) return;
+    const U = u32();
+    const B = u8();
+    const buf = U[tableW + H_SCREENBUF];
+    const rowBytes = U[tableW + H_SCREENRB];
+    if (!buf || !rowBytes) return;
+    // Rebuild canvas set when the rect list changes; reblit every frame
+    // (menus animate hover state).
+    for (let i = 0; i < menuCount && i < MAX_MENUS; i++) {
+      const m = tableW + MENUS_OFF + i * 4;
+      const l = U[m] | 0,
+        t = U[m + 1] | 0,
+        r = U[m + 2] | 0,
+        b = U[m + 3] | 0;
+      const w = r - l,
+        h = b - t;
+      if (w <= 0 || h <= 0) continue;
+      let c = overlay.canvases[i];
+      if (!c || c.l !== l || c.t !== t || c.w !== w || c.h !== h) {
+        if (c) c.cv.remove();
+        const cv = document.createElement("canvas");
+        cv.width = w;
+        cv.height = h;
+        cv.style.cssText = `position:absolute;left:${l}px;top:${t}px;width:${w}px;height:${h}px;`;
+        overlay.el.appendChild(cv);
+        c = { cv, l, t, w, h };
+        overlay.canvases[i] = c;
+      }
+      const ctx = c.cv.getContext("2d");
+      if (ctx) {
+        const img = new ImageData(c.w, c.h);
+        convertRect(B, buf, rowBytes, c.l, c.t, img, 0, 0, c.w, c.h);
+        ctx.putImageData(img, 0, 0);
+      }
+    }
+    while (overlay.canvases.length > menuCount) {
+      overlay.canvases.pop()?.cv.remove();
+    }
   }
 
   // ── the poll loop ──────────────────────────────────────────────────────
@@ -345,6 +563,21 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
     const U = u32();
     if (U[tableW + H_MAGIC] !== PC_MAGIC) return; // engine not up yet
     if (U[tableW + H_VERSION] !== PC_VERSION) return; // ABI mismatch
+
+    // Menu bar strip + dropdown overlay (the Classic-style global bar).
+    const mbarH = U[tableW + H_MBAR] | 0;
+    const screenW = U[tableW + H_SCREENW] | 0;
+    if (!strip && mbarH > 0 && screenW > 0) mountStrip(screenW, mbarH);
+    const menuCount = U[tableW + H_MENUCOUNT] | 0;
+    syncMenus(menuCount);
+    if (strip?.winEl) {
+      const show = stripVisible(menuCount > 0);
+      // visibility, not display: the window's flex layout (display:flex,
+      // set by showWindowGroup) must survive the toggle or cb-body
+      // collapses to 0 height and the canvas becomes unhittable.
+      strip.winEl.style.visibility = show ? "" : "hidden";
+      if (show) blitStrip();
+    }
 
     const seqBefore = Atomics.load(U, tableW + H_SEQ);
     if (seqBefore & 1) return; // writer active — try next frame
@@ -436,6 +669,13 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
       disposed = true;
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
+      dropOverlay();
+      if (strip) {
+        strip.dead = true;
+        strip.unwire?.();
+        if (strip.winEl) closeWindow(strip.winEl);
+        strip = null;
+      }
       for (const view of Array.from(views.values())) destroyView(view);
     },
   };

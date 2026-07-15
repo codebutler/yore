@@ -327,16 +327,25 @@ function createLazyPartsFile(FS, parent, name, { url, size, chunkSize }) {
   const ext = extMatch ? extMatch[0] : "";
   let base = url.slice(0, url.length - ext.length);
   if (!base.endsWith("/")) base += "-";
+  const numChunks = Math.ceil(size / chunkSize);
   /** @type {Map<number, Uint8Array>} chunk index -> part bytes */
   const cache = new Map();
-  // Shared staging for the sync fetch bridge (one part at a time; reads are
-  // serialized on this thread, so a single buffer is safe).
+  /** @type {Set<number>} chunk indices with a read-ahead fetch in flight */
+  const inflight = new Set();
+  // Shared staging for the sync fetch bridge (one part at a time; blocking
+  // reads are serialized on this thread, so a single buffer is safe).
   const ctl = new Int32Array(new SharedArrayBuffer(8));
   const staging = new Uint8Array(new SharedArrayBuffer(chunkSize));
 
-  const fetchPart = (n) => {
+  const partUrlFor = (n) => {
     const start = n * chunkSize;
-    const partUrl = `${base}${start}-${start + chunkSize}${ext}`;
+    return `${base}${start}-${start + chunkSize}${ext}`;
+  };
+
+  // Blocking fetch: the guest read is stalled on THIS exact chunk (Atomics.wait
+  // via the sync bridge). Hit only when read-ahead hasn't already landed it.
+  const fetchPart = (n) => {
+    const partUrl = partUrlFor(n);
     const len = diskFetchSync(partUrl, ctl, staging);
     if (len < 0) {
       self.postMessage({ type: "disk-error", message: `disk fetch failed: ${partUrl}` });
@@ -344,6 +353,32 @@ function createLazyPartsFile(FS, parent, name, { url, size, chunkSize }) {
     }
     return staging.slice(0, len); // copy out of shared memory (next fetch reuses it)
   };
+
+  // Read-ahead: guest disk I/O at boot is heavily sequential, so speculatively
+  // fetch the next few chunks in the BACKGROUND — a plain async fetch on this
+  // worker's own event loop, which turns between the guest's blocking reads
+  // (the sync bridge exists precisely because THIS thread blocks during a
+  // guest-driven read; prefetch never blocks, so it resolves in those gaps).
+  // A subsequent read of a prefetched chunk is then a cache hit — no
+  // Atomics.wait stall, which is the dominant cold-boot cost. no-referrer for
+  // the same i.copy.sh reason as the sync path (its 403-on-Referer behaviour);
+  // a prefetch failure is swallowed — if the guest actually reads that chunk,
+  // the blocking path re-fetches it and surfaces the real error.
+  const PREFETCH_AHEAD = 8;
+  const prefetchAhead = (from) => {
+    for (let n = from + 1; n <= from + PREFETCH_AHEAD && n < numChunks; n++) {
+      if (cache.has(n) || inflight.has(n)) continue;
+      inflight.add(n);
+      fetch(partUrlFor(n), { referrerPolicy: "no-referrer" })
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("HTTP " + r.status))))
+        .then((buf) => {
+          if (!cache.has(n)) cache.set(n, new Uint8Array(buf));
+        })
+        .catch(() => {})
+        .finally(() => inflight.delete(n));
+    }
+  };
+
   const chunk = (n) => {
     let c = cache.get(n);
     if (!c) {
@@ -384,6 +419,9 @@ function createLazyPartsFile(FS, parent, name, { url, size, chunkSize }) {
       buffer.set(c.subarray(co, co + take), offset + done);
       done += take;
     }
+    // Kick read-ahead from the last chunk this read touched — the next chunks
+    // are very likely the next read (sequential boot I/O).
+    prefetchAhead(((position + n - 1) / chunkSize) | 0);
     return n;
   };
   node.stream_ops = stream_ops;

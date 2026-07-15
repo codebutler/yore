@@ -85,16 +85,44 @@ export const Z_BANDS: Record<ZBand, number> = {
   alwaysOnTop: 700,
   modal: 800,
   taskbar: 1000,
-  // Matches css/cb-menu.css's `.cb-context-menu` z-index and js/menu.js's
-  // dialog-parented NATIVE_DIALOG_Z constant below — menus (sdk/gui/menu.ts)
-  // sit above every cb-dialog backdrop (100000) and the run-dialog (100001).
+  // 110000 — above every cb-dialog backdrop (100000). Matches
+  // NATIVE_DIALOG_Z below (the dialog-parented case) and is the default band
+  // for both sdk/gui/menu.ts's `openMenu` and sdk/gui/listbox.ts's
+  // `openListbox` (run-dialog's suggestion popup, buzz's @mention popover),
+  // so a menu/listbox opened from the same dialog never fights another one.
   menu: 110000,
 };
 
 // Min gap between the surface and any viewport edge after a flip/clamp —
-// matches js/menu.js's EDGE_MARGIN so popovers and menus sit the same way.
+// shared by every Surface-based floater (menus, popovers, listboxes) so they
+// all sit the same distance from the screen edge.
 export const EDGE_MARGIN = 8;
 
+// ── Class-vocabulary contract (do not rename) — THE canonical copy ──
+// Every Surface-based floater's host stamps `cb-popup` (`openPopover` below,
+// `sdk/gui/listbox.ts`'s `openListbox`). `sdk/gui/menu.ts`'s menu engine
+// stamps its own host with `cb-context-menu` INSTEAD of `cb-popup` (a menu
+// predates the Popover primitive and kept its historical class name through
+// the menu-convergence epic — #420 PR1/PR2 — rather than force a rename onto
+// every existing guard/selector at once). Six guard sites across the app
+// hit-test against ONE of these two classes via `closest()`/`contains()`
+// against the (shadow-retargeted) host, to recognize "this click/drag landed
+// on system floater chrome, not on the desktop/window underneath":
+//   - js/window-manager/index.js's CHROME_GUARD (window (de)activation)
+//   - js/desktop/context-menu.js
+//   - js/desktop/index.js
+//   - js/drop-targets.js (drag-and-drop "is this a drop target" scan)
+//   - js/taskbar/start-menu.js (pin-flyout exemption)
+//   - js/crosshair/index.js (a `dataset.animating` check — benign no-match
+//     against a floater host, but the selector still includes both classes)
+// A NEW body-mounted floater (a future dialog/Quick Look host on Surface, a
+// hand-rolled popup like js/taskbar/volume.js's flyout) must stamp `cb-popup`
+// or it silently falls outside every one of those six guards — e.g. clicking
+// it would incorrectly read as "clicked outside" and deactivate the window
+// underneath. Content rows/children inside the shadow (menu row classes,
+// listbox row classes) are pure engine-internal detail with no external
+// reader — free to rename; only the two HOST classes above are load-bearing.
+//
 // ── Native-modal top-layer parenting ──
 // A native `<dialog>` shown via `showModal()` (js/window-manager/dialog-host.js's
 // `.cb-modal-host`, used for alert/confirm/prompt and every `modal: true`
@@ -382,6 +410,10 @@ export interface PopoverOpts {
   matchWidth?: boolean;
   /** Z-band override (default "modal" — see the Z-bands note above). */
   band?: ZBand;
+  /** Extra class name(s) on the host, alongside the `cb-popup` hit-test class
+   *  every popover stamps (see the class-vocabulary contract in
+   *  sdk/gui/menu.ts's header comment) — space-separated. */
+  className?: string;
   /** Called once, when the popover is dismissed (outside click, Escape, or a
    *  programmatic `close()`). */
   onDismiss?: () => void;
@@ -400,6 +432,12 @@ function toBounds(a: ClickInfo | Bounds): Bounds {
 export function openPopover(opts: PopoverOpts): PopoverHandle {
   const surface = new Surface();
   if (opts.band) surface.band(opts.band);
+  // Every Surface-based floater stamps `cb-popup` — the hit-test contract
+  // documented in sdk/gui/menu.ts's header comment (window-manager's
+  // CHROME_GUARD, drop-targets, desktop/index.js, etc. all exempt clicks on
+  // `.cb-context-menu`/`.cb-popup` hosts from "outside" handling).
+  surface.cls("cb-popup");
+  if (opts.className) for (const n of opts.className.split(/\s+/).filter(Boolean)) surface.cls(n);
   const host = surface.el;
   host.style.transformOrigin = "top left";
   // Hidden (not opacity:0 — under prefers-reduced-motion `enter()` is a no-op

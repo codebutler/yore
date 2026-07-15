@@ -13,12 +13,15 @@
 //
 // ── Class-vocabulary contract (do not rename) ──
 // The floater HOST (the Surface element) stamps `cb-context-menu` (+ caller
-// `className`) — six guards across the app hit-test against this class via
-// closest()/contains() against the (shadow-retargeted) host: window-manager's
-// CHROME_GUARD, desktop/context-menu.js, desktop/index.js, drop-targets.js,
-// taskbar/start-menu.js, crosshair/index.js. Row classes (`cbm-item`,
-// `is-current`, `is-highlighted`, `has-submenu`, …) are shadow-sealed
-// engine-internal detail with no external reader — free to change.
+// `className`) — the menu engine's own historical name for the `cb-popup`
+// hit-test class every OTHER Surface-based floater uses (openPopover,
+// openListbox). The full contract — the six guard sites, why `cb-context-menu`
+// didn't get renamed to `cb-popup` when the engine landed, and what's free to
+// change — is documented ONCE, canonically, in sdk/gui/surface.ts (the
+// "Class-vocabulary contract" section above its Native-modal top-layer
+// parenting note). Row classes (`cbm-item`, `is-current`, `is-highlighted`,
+// `has-submenu`, …) are shadow-sealed engine-internal detail with no external
+// reader — free to change.
 //
 // sdk/gui stays decoupled from js/: layeredBaseSheets + the keyboard broker
 // are reached via runtime dynamic import(), same seam surface.ts uses.
@@ -595,25 +598,6 @@ function addClassNames(el: HTMLElement, names: string): void {
   for (const n of names.split(/\s+/).filter(Boolean)) el.classList.add(n);
 }
 
-/** Animate a menu host from scale(0.94)+fade to its resting state, ending on
- *  an EXPLICIT inline opacity/transform (never removed) — see the call
- *  site's comment for why this can't be `Widget.enter()`. */
-function revealMenu(host: HTMLElement, ms: number): void {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    host.style.opacity = "1";
-    host.style.transform = "none";
-    return;
-  }
-  host.style.transition = `opacity ${ms}ms ease-out, transform ${ms}ms ease-out`;
-  host.style.opacity = "0";
-  host.style.transform = "scale(0.94)";
-  void host.offsetHeight; // force reflow: commit the "from" state before clearing it
-  requestAnimationFrame(() => {
-    host.style.opacity = "1";
-    host.style.transform = "none";
-  });
-}
-
 function toBounds(a: ClickInfo | Bounds): Bounds {
   return { left: a.left, top: a.top, right: a.right, bottom: a.bottom };
 }
@@ -798,19 +782,14 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
   }
 
   host.style.visibility = "";
-  // Match js/menu.js's open feel: scale(0.94)+fade → resting, ~100ms. NOT
-  // Widget.enter() — that helper reveals the resting state by REMOVING the
-  // transient inline "from" properties (relying on the element's base style
-  // for the rest value), which is correct for a fresh Popover host but wrong
-  // here: this host also carries the `cb-context-menu` class for the
-  // hit-test contract (see the header comment), and css/cb-menu.css — still
-  // globally loaded until PR3 deletes it — declares that class at
-  // `opacity: 0` (un-important) with `opacity: 1` gated behind an `.open`
-  // class this engine never adds. Removing the inline opacity would fall
-  // through to that legacy default and the menu would render invisible.
-  // Ending on an EXPLICIT inline "1"/"none" (never removed) always beats an
-  // un-important external rule regardless of class state.
-  revealMenu(host, 100);
+  // Match the classic js/menu.js open feel: scale(0.94)+fade → resting,
+  // ~100ms — same call `openPopover`/`openListbox` make. Plain `Widget.enter()`
+  // is safe here now that css/cb-menu.css (PR3 deleted it) no longer declares
+  // `.cb-context-menu { opacity: 0 }` as a legacy un-important default for
+  // `enter()`'s "remove the inline from-properties" reveal to fall through to
+  // — this host's resting opacity/transform now come from nothing but the
+  // browser default (1 / none), exactly what `enter()` assumes.
+  ctrl.surface.enter({ opacity: "0", transform: "scale(0.94)" }, 100);
 
   ctrl.unregisterKb = wireMenuKeyboard(host, kbItems, () => stack.closeFrom(ctrl.depth), {
     onLeft: ctrl.depth > 0 ? () => stack.closeFrom(ctrl.depth) : undefined,

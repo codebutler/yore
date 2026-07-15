@@ -11,7 +11,7 @@ diff --git a/multiversal b/multiversal
 -Subproject commit 1170bce4c98f1956ad73ca335479d510cd6e8620
 +Subproject commit 1170bce4c98f1956ad73ca335479d510cd6e8620-dirty
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index 12f0b96..e33db12 100644
+index 12f0b96..228825b 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
 @@ -279,6 +279,14 @@ source_group(QuickDraw FILES ${qd_sources})
@@ -29,7 +29,7 @@ index 12f0b96..e33db12 100644
  add_custom_command(OUTPUT seedtables.ctable COMMAND mkseedtables > seedtables.ctable)
  add_custom_command(OUTPUT ultable.ctable COMMAND mkultable > ultable.ctable)
  add_custom_command(OUTPUT sspairtable.ctable COMMAND mksspairtable > sspairtable.ctable)
-@@ -620,6 +628,35 @@ foreach(FRONT_END ${BUILT_FRONT_ENDS})
+@@ -620,6 +628,36 @@ foreach(FRONT_END ${BUILT_FRONT_ENDS})
      set_target_properties(executor-${FRONT_END} PROPERTIES
          RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
  
@@ -58,6 +58,7 @@ index 12f0b96..e33db12 100644
 +            -sENVIRONMENT=web,worker,node
 +            -sEXPORTED_RUNTIME_METHODS=FS,callMain,PThread,ENV
 +            -sFORCE_FILESYSTEM=1
++            -sFS_DEBUG=1
 +            -lidbfs.js
 +        )
 +    endif()

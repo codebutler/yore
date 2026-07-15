@@ -557,10 +557,10 @@ index 45578e07..7a268b38 100644
  
 diff --git a/src/wind/pcbridge.cpp b/src/wind/pcbridge.cpp
 new file mode 100644
-index 00000000..8323b28d
+index 00000000..6543fedc
 --- /dev/null
 +++ b/src/wind/pcbridge.cpp
-@@ -0,0 +1,719 @@
+@@ -0,0 +1,756 @@
 +/* pc rootless-windows bridge — see pcbridge.h for the model.
 + *
 + * Everything here runs on the emulator (Toolbox) thread except
@@ -782,6 +782,22 @@ index 00000000..8323b28d
 +    atomicStore(&s.dirtySeq, seq + 1);
 +}
 +
++/* Drop a registry record without touching the WindowRecord: used when the
++ * guest ABANDONED the window (InitWindows at app launch resets
++ * LM(WindowList) without CloseWindow) — the record's memory may already be
++ * freed or reused, so only our own state is safe to touch. */
++void dropRecordNoPort(uint32_t key)
++{
++    auto it = byWin.find(key);
++    if(it == byWin.end())
++        return;
++    BufRec &r = it->second;
++    table.wins[r.slot].hwnd = 0;
++    byBiased.erase(r.biased);
++    free(r.bytes);
++    byWin.erase(it);
++}
++
 +void rebias(BufRec &r, WindowPeek w)
 +{
 +    byBiased.erase(r.biased);
@@ -811,8 +827,13 @@ index 00000000..8323b28d
 +{
 +    if(!pcRootlessEnabled() || !screen32())
 +        return;
++    /* A live window can't share an address with another live window: an
++     * existing entry here means the old WindowRecord was abandoned (app
++     * launch) and the heap recycled its address. Drop the stale record —
++     * otherwise this window would get NO buffer and draw to the invisible
++     * screen ("windows stop drawing" after launching an app). */
 +    if(byWin.count(winKey(w)))
-+        return;
++        dropRecordNoPort(winKey(w));
 +
 +    int slot = freeSlot();
 +    if(slot < 0)
@@ -1017,11 +1038,14 @@ index 00000000..8323b28d
 +
 +    int z = 0;
 +    uint32_t count = 0;
++    std::vector<uint32_t> seen;
++    seen.reserve(byWin.size());
 +    for(WindowPeek wp = LM(WindowList); wp; wp = WINDOW_NEXT_WINDOW(wp))
 +    {
 +        auto it = byWin.find(winKey(wp));
 +        if(it == byWin.end())
 +            continue;
++        seen.push_back(winKey(wp));
 +        WinSlot &s = table.wins[it->second.slot];
 +        s.zorder = z++;
 +        s.flags = (WINDOW_VISIBLE(wp) ? 1 : 0) | (WINDOW_HILITED(wp) ? 2 : 0);
@@ -1041,6 +1065,19 @@ index 00000000..8323b28d
 +        }
 +    }
 +    table.count = count;
++
++    /* Reconcile: registry entries whose window is no longer in the list
++     * were ABANDONED (InitWindows at app launch), not closed — free their
++     * buffers and clear their slots so the host drops the ghost windows. */
++    if(seen.size() != byWin.size())
++    {
++        std::vector<uint32_t> dead;
++        for(const auto &kv : byWin)
++            if(std::find(seen.begin(), seen.end(), kv.first) == seen.end())
++                dead.push_back(kv.first);
++        for(uint32_t k : dead)
++            dropRecordNoPort(k);
++    }
 +
 +    atomicStore(&table.seq, seq + 2); /* even: stable */
 +}

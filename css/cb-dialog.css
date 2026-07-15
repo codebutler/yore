@@ -5,8 +5,9 @@
 /* Dialogs are mountWindow windows tagged `.cb-dialog`: the frame, titlebar,
    close glyph, border, and scanline texture all come from the shared
    WindowSurface chrome (sdk/gui/window-surface.ts's `FRAME_CSS`). A
-   parentless dialog is `modal: true` (hosted in a native <dialog> — see
-   .cb-modal-host below); a parented one is `sheet: parentWin`. These rules add
+   parentless dialog is `modal: true` (hosted in a fixed-position toolkit
+   host div — see .cb-modal-host below, js/window-manager/dialog-host.js's
+   `hostModal`); a parented one is `sheet: parentWin`. These rules add
    only the dialog-specific bits on top of the window chrome.
 
    Sizing: shrink-to-fit (noResize) but clamped so alerts aren't too narrow
@@ -58,7 +59,10 @@
 /* The modal cb-window keeps its default position:absolute so it can be dragged
    (a static window ignores the left/top the drag sets — it'd stay pinned to the
    host's center). The host fills the viewport (below) and hostModal() centres
-   the window once on open; from then on the user owns its position. */
+   the window once on open; from then on the user owns its position.
+   Tab is trapped inside the host by dialog-host.js (an explicit Tab/Shift-Tab
+   wrap over the host's focusable descendants) rather than relying on any
+   browser mechanism — see hostModal()'s doc comment. */
 
 .cb-dialog-body {
   padding: 16px 16px 18px;
@@ -210,14 +214,22 @@ html.mobile .cb-dialog-btn {
    sdk/gui/window-surface.ts's FRAME_CSS. */
 .tk-window.cb-dialog-sheet cb-titlebar { display: none !important; }
 
-/* Modal host — a chrome-less native <dialog> that only provides modality
-   (top-layer, ::backdrop, focus trap, Esc). It fills the viewport (rather than
-   shrink-wrapping + margin:auto centering) so the absolutely-positioned
-   cb-window child can be placed/dragged anywhere; hostModal() centres it on
-   open. The cb-window child carries all chrome. */
+/* Modal host — a chrome-less, fixed-position toolkit div (js/window-manager/
+   dialog-host.js's `hostModal`) that only provides modality: top-of-stack
+   z-index (--z-dialog, above the boot curtain, below menus — see
+   tokens.css/js/window-manager/index.js's `Z`), a real backdrop child
+   element (below, since there's no native ::backdrop off a plain div),
+   an outside-inert focus trap, Esc routed through the keyboard broker, and
+   focus restore on close — everything a native <dialog>'s showModal() used
+   to give for free (epic #420 dialogs PR2 deleted the last showModal() call
+   in the codebase). It fills the viewport (rather than shrink-wrapping +
+   margin:auto centering) so the absolutely-positioned cb-window child can be
+   placed/dragged anywhere; hostModal() centres it on open. The cb-window
+   child carries all chrome. */
 .cb-modal-host {
   position: fixed;
   inset: 0;
+  z-index: var(--z-dialog);
   width: 100%;
   height: 100%;
   margin: 0;
@@ -228,13 +240,18 @@ html.mobile .cb-dialog-btn {
   max-height: none;
   overflow: visible;
 }
-.cb-modal-host::backdrop {
+/* The backdrop is a real child element (not a ::backdrop pseudo — that only
+   exists for a native <dialog>/fullscreen element), inserted before the
+   cb-window child so it paints underneath. */
+.cb-modal-host .cb-modal-backdrop {
+  position: absolute;
+  inset: 0;
   background: rgba(0, 0, 0, 0.35);
   opacity: 0;
   transition: opacity 120ms ease-out;
 }
-.cb-modal-host.open::backdrop    { opacity: 1; }
-.cb-modal-host.closing::backdrop { opacity: 0; }
+.cb-modal-host.open .cb-modal-backdrop    { opacity: 1; }
+.cb-modal-host.closing .cb-modal-backdrop { opacity: 0; }
 
 /* Secondary explainer line under a dialog's main message (e.g. the
    script-permission prompt's "remembered in Sharing settings" note). */

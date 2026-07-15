@@ -1345,9 +1345,12 @@ export class WindowSurface extends Box {
   }
 
   /** Mount into `#content` (or a caller-supplied container — the
-   *  verification harness, and app-mount.js's modal path via a scratch
-   *  DocumentFragment reparented into a `<dialog>` right after, pass one
-   *  explicitly). Attaches the body's shadow root HERE — mirroring
+   *  verification harness, and app-mount.js's modal path, which passes the
+   *  fixed-position `.cb-modal-host` div created by
+   *  window-manager/dialog-host.js's `createModalHost()` so the shadow root
+   *  attaches directly into its real home; no reparent-after-mount, unlike
+   *  the pre-epic-#420-PR2 native-<dialog> path this replaced). Attaches the
+   *  body's shadow root HERE — mirroring
    *  cb-window's connectedCallback timing, where `_appSheets` must be set
    *  on the instance before the element is inserted
    *  (`win._appSheets = sheets; document.body.appendChild(win)`).

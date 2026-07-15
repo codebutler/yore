@@ -1053,7 +1053,7 @@
           "path": "js/window-manager/dialog-host.js",
           "title": "dialog-host",
           "blurb": "Modal hosting for mountWindow.",
-          "exports": ["hostModal", "attachSheet"]
+          "exports": ["createModalHost", "hostModal", "attachSheet"]
         },
         {
           "path": "js/window-manager/index.js",

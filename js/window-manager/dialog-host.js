@@ -1,6 +1,28 @@
 // Modal hosting for mountWindow. A modal window is a <cb-window> placed
-// INSIDE a native <dialog> so the browser provides top-layer stacking,
-// ::backdrop, the focus trap, and Esc — things we don't want to re-implement.
+// inside a plain, fixed-position toolkit div (`.cb-modal-host`) — NOT a
+// native <dialog> (epic #420 dialogs PR2 deleted the codebase's last
+// showModal() call). A native <dialog> used to give us top-layer stacking,
+// ::backdrop, the focus trap, and Esc for free; this module reimplements
+// each of those as explicit mechanism:
+//   - top-of-stack z-index — --z-dialog (tokens.css / window-manager Z),
+//     a distinct band above the boot curtain and below menus, not DOM order.
+//   - a real backdrop element (css/cb-dialog.css's `.cb-modal-backdrop`)
+//     with the same fade the old ::backdrop had.
+//   - an outside-inert focus trap: every OTHER document.body child is set
+//     `inert` for the duration (refcounted — see `inertOutsideChildrenOf` —
+//     so a modal opened over another modal, e.g. an alert over the Log Off
+//     panel, restores exactly what each host inerted, independent of close
+//     order), plus an explicit Tab/Shift-Tab wrap over the host's own
+//     focusable descendants (inert alone would let Tab escape to browser
+//     chrome — there's nothing else on the page to receive it).
+//   - Esc → onDismiss via the keyboard broker (js/keyboard.js), pushed at
+//     mount so it sits UNDER dialog.js's own "cb-dialog" handler (pushed
+//     after mount resolves) and consumes first when present.
+//   - focus restore: the previously-focused element regains focus on close,
+//     mirroring what showModal()/close() did automatically.
+//   - fullscreen policy: opening a modal while the page is in
+//     element-fullscreen (a game, a video) exits fullscreen first — a system
+//     dialog must always be visible.
 // cb-window still provides all chrome. This module is pure DOM: it knows
 // nothing about promises or button semantics (that lives in dialog.js).
 
@@ -10,6 +32,7 @@ import { animDuration } from "../anim-speed.js";
 // Matches genie.js BASE_DURATION — the genie warp and the parent slide are
 // driven from this one duration so they run for EXACTLY the same time.
 import { BASE_DURATION as GENIE_MS } from "../window-effects/genie.js";
+import { pushHandler } from "../keyboard.js";
 
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
@@ -93,20 +116,147 @@ async function genieSheetOut(win, targetFn, winFn, duration, done) {
   }
 }
 
-// hostModal(win, { onDismiss }) — wrap an already-built cb-window in a modal
-// <dialog>, show it, and return a teardown fn. onDismiss fires for Esc /
-// backdrop-click (the user-initiated cancel paths); the caller decides what
-// value that resolves to and then calls teardown().
+// ── Inert registry (refcounted) ──────────────────────────────────────────
+// Stacked modals — e.g. alertDialog opened over the Log Off panel — each
+// inert every OTHER document.body child at open time. Refcounting is what
+// makes this correct order-independently: opening the second modal ALSO
+// inerts the first modal's own host (so it can't be clicked through), and
+// closing the second only clears `inert` on elements no OTHER open modal
+// still needs inerted — closing them in either order leaves the right state.
+/** @type {Map<Element, number>} */
+const inertCounts = new Map();
+let openModalCount = 0;
+
+/**
+ * @param {Element} host
+ * @returns {() => void}
+ */
+function inertOutsideChildrenOf(host) {
+  const touched = [];
+  for (const child of Array.from(document.body.children)) {
+    if (child === host) continue;
+    const prev = inertCounts.get(child) || 0;
+    inertCounts.set(child, prev + 1);
+    if (prev === 0) /** @type {any} */ (child).inert = true;
+    touched.push(child);
+  }
+  return function restore() {
+    for (const child of touched) {
+      const cur = (inertCounts.get(child) || 1) - 1;
+      if (cur <= 0) {
+        inertCounts.delete(child);
+        /** @type {any} */ (child).inert = false;
+      } else {
+        inertCounts.set(child, cur);
+      }
+    }
+  };
+}
+
+// ── Focus trap ────────────────────────────────────────────────────────────
+const FOCUSABLE_SEL =
+  "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), " +
+  'textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+
+function isVisible(el) {
+  return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+}
+
+// Walk light DOM + shadow roots (a dialog's body content lives inside the
+// window's shadow root) collecting focusable, visible descendants in order.
+/**
+ * @param {Element|ShadowRoot} root
+ * @param {HTMLElement[]} out
+ */
+function collectFocusable(root, out) {
+  for (const el of Array.from(root.children)) {
+    if (el.matches?.(FOCUSABLE_SEL) && isVisible(el)) out.push(/** @type {HTMLElement} */ (el));
+    if (el.shadowRoot) collectFocusable(el.shadowRoot, out);
+    collectFocusable(el, out);
+  }
+}
+
+// document.activeElement doesn't pierce shadow roots — walk down through
+// nested shadow-root activeElements to find the real focused element.
+function deepActiveElement() {
+  let el = document.activeElement;
+  while (el && /** @type {any} */ (el).shadowRoot?.activeElement) {
+    el = /** @type {any} */ (el).shadowRoot.activeElement;
+  }
+  return el;
+}
+
+// Explicit Tab/Shift-Tab wrap over `host`'s own focusable descendants.
+// `inert` on everything outside the host stops Tab from reaching page
+// content, but does nothing to stop it escaping to browser chrome (the
+// address bar, devtools) once it walks off the last/first focusable
+// element inside — a native <dialog> traps this for free; we don't get it
+// for free from a plain div, so wrap explicitly.
+/** @param {HTMLElement} host */
+function trapTab(host) {
+  const onKeydown = (e) => {
+    if (e.key !== "Tab") return;
+    /** @type {HTMLElement[]} */
+    const focusables = [];
+    collectFocusable(host, focusables);
+    if (!focusables.length) {
+      e.preventDefault();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = deepActiveElement();
+    if (e.shiftKey) {
+      if (active === first || !focusables.includes(/** @type {any} */ (active))) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !focusables.includes(/** @type {any} */ (active))) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+  host.addEventListener("keydown", onKeydown);
+  return () => host.removeEventListener("keydown", onKeydown);
+}
+
+// createModalHost() — build the fixed-position host div + its backdrop
+// child and append to <body>, empty. Called BEFORE the window's shadow root
+// is attached (app-mount.js passes this straight to WindowSurface's
+// `mountToContent(host)` as the shadow's final resting parent) so the
+// window mounts directly into its real home — no detached-fragment scratch
+// mount + reparent needed (that dance only existed to satisfy native
+// <dialog>'s call-order requirement around showModal()).
+export function createModalHost() {
+  const host = document.createElement("div");
+  host.className = "cb-modal-host";
+  const backdrop = document.createElement("div");
+  backdrop.className = "cb-modal-backdrop";
+  host.appendChild(backdrop);
+  document.body.appendChild(host);
+  return host;
+}
+
+// hostModal(win, host, { onDismiss }) — `win` (an already-built cb-window)
+// must already be a child of `host` (mounted via createModalHost() +
+// WindowSurface#mountToContent(host)). Wires up modality — centering,
+// inert-outside, focus trap, Esc, backdrop-click, focus restore — and
+// returns a teardown fn. onDismiss fires for Esc / backdrop-click (the
+// user-initiated cancel paths); the caller decides what value that resolves
+// to and then calls teardown().
 /**
  * @param {HTMLElement} win
+ * @param {HTMLElement} host
  * @param {{ onDismiss?: () => void }} [opts]
  */
-export function hostModal(win, { onDismiss } = {}) {
-  const host = document.createElement("dialog");
-  host.className = "cb-modal-host";
-  host.appendChild(win);
-  document.body.appendChild(host);
-  host.showModal();
+export function hostModal(win, host, { onDismiss } = {}) {
+  // A system dialog must always be visible — a fullscreen game/video/emulator
+  // would otherwise paint over it with no way to reach the dialog underneath.
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  }
+
+  const previouslyFocused = deepActiveElement();
 
   // Centre the window in the viewport once. The host fills the viewport and the
   // window is absolutely positioned, so we set its real left/top edge (not a
@@ -126,28 +276,61 @@ export function hostModal(win, { onDismiss } = {}) {
     host.classList.add("open");
   });
 
-  // Native Esc fires `cancel`; prevent the default close so our animated
-  // teardown owns it, then route to onDismiss.
-  const onCancel = (e) => {
-    e.preventDefault();
-    onDismiss?.();
-  };
-  host.addEventListener("cancel", onCancel);
-  // Backdrop click: the click lands on the <dialog> itself (content is the
-  // cb-window child), mirroring the old full-screen dialog behavior.
+  openModalCount++;
+  const restoreInert = inertOutsideChildrenOf(host);
+  const untrapTab = trapTab(host);
+
+  // Esc, via the same capture-phase keyboard broker every other transient UI
+  // (menus, popovers) uses — pushed here at mount, so it sits UNDER whatever
+  // handler the caller (dialog.js's "cb-dialog", boot-session.js's per-panel
+  // handlers) pushes right after mount resolves; that handler consumes Esc
+  // first when present, same layering the native `cancel` event used to give
+  // for free. A required boot panel (no onDismiss) simply has nothing to do.
+  const offEsc = pushHandler("modal-host", (e) => {
+    if (e.key === "Escape") {
+      onDismiss?.();
+      return true;
+    }
+    return false;
+  });
+
+  // Backdrop click: a mousedown landing on the host itself or its backdrop
+  // child (never on the window, which is a positioned descendant) —
+  // mirrors the old click-on-<dialog> behavior.
   const onDown = (e) => {
-    if (e.target === host) onDismiss?.();
+    const t = /** @type {Element} */ (e.target);
+    if (t === host || t.classList?.contains("cb-modal-backdrop")) onDismiss?.();
   };
   host.addEventListener("mousedown", onDown);
 
   return function teardownModal() {
-    host.removeEventListener("cancel", onCancel);
+    offEsc();
     host.removeEventListener("mousedown", onDown);
+    untrapTab();
+    restoreInert();
+    openModalCount--;
+    if (openModalCount === 0 && inertCounts.size > 0) {
+      console.warn(
+        "[dialog-host] hostModal: inert registry not empty after the last modal closed",
+        Array.from(inertCounts.keys()),
+      );
+    }
+    // Focus restore, mirroring what a native <dialog>'s close() did for free.
+    // `.isConnected` (not `document.contains`, which only walks the LIGHT
+    // DOM) is what stays true for an element inside a window's shadow root —
+    // most previously-focused elements live there.
+    if (
+      previouslyFocused &&
+      previouslyFocused !== document.body &&
+      /** @type {any} */ (previouslyFocused).isConnected &&
+      !(/** @type {any} */ (previouslyFocused).inert)
+    ) {
+      try {
+        /** @type {HTMLElement} */ (previouslyFocused).focus();
+      } catch {}
+    }
     host.classList.add("closing");
     setTimeout(() => {
-      try {
-        if (host.open) host.close();
-      } catch {}
       host.remove();
     }, 140);
   };

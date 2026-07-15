@@ -8,9 +8,9 @@
 //
 // `createTableGrid(host)` renders `<table class="cb-table-el">` (thead +
 // tbody) INTO `host` and adds `host.cb-table-host` — the same DOM shape
-// `<cb-table>` used to produce, so css/cb-table.css (a base sheet, adopted
-// into every app root — see js/app-styles.js) styles it with no per-caller
-// plumbing. Row click/dblclick report through `opts.onRowClick`/
+// `<cb-table>` used to produce, so the cb-table rules (js/app-styles.js's
+// `cbTableSheet()`, a base sheet adopted into every app root) style it with
+// no per-caller plumbing. Row click/dblclick report through `opts.onRowClick`/
 // `onRowDblClick` callbacks (row value + index + the real MouseEvent) —
 // no CustomEvent indirection; a raw DOM consumer that wants the click
 // event itself (folder-view's context-menu / drag wiring) reads it off the

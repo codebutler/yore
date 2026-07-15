@@ -1855,9 +1855,9 @@ export class Sidebar extends Widget {
     this.flexCol()
       .scrollY()
       // A sidebar is a narrow nav rail by definition — use the smaller 10px
-      // scrollbar (css/scrollbar.css) so it doesn't spend rail width on the
-      // default 16px bar. Every Sidebar consumer (glyphs/beacon/surf/omnia/
-      // mail/server) inherits it.
+      // scrollbar (js/base-sheet.js's SCROLLBAR_CSS) so it doesn't spend rail
+      // width on the default 16px bar. Every Sidebar consumer (glyphs/beacon/
+      // surf/omnia/mail/server) inherits it.
       .cls("cb-scroll-thin")
       .padY(6)
       .bg(accent(0.03))
@@ -2003,7 +2003,8 @@ export class Tree extends Widget {
     this.set("display", "block")
       .set("overflow", "auto")
       // Trees are folder/nav rails (filer/weave/internals) — narrow by
-      // nature, so use the smaller 10px scrollbar (css/scrollbar.css).
+      // nature, so use the smaller 10px scrollbar (js/base-sheet.js's
+      // SCROLLBAR_CSS).
       .cls("cb-scroll-thin")
       .font("'VT323', monospace")
       .size(14)
@@ -2283,11 +2284,11 @@ export class Tree extends Widget {
 // A sortable, resizable data grid — renders the table grid via the
 // extracted engine (sdk/gui/table-grid.ts: sort, column resize/drag-
 // reorder, sticky thead, optional `persist` localStorage state; the
-// tanstack-table-core engine under vendor/tanstack-table/). css/cb-table.css
-// is one of the base sheets adopted into every app root (js/app-styles.js),
-// so a DataTable caller stays zero-CSS — no importCss/styles: plumbing, no
-// async fetch. (js/folder-view.js's raw `createTableGrid` consumer gets the
-// same base sheet for free.)
+// tanstack-table-core engine under vendor/tanstack-table/). The cb-table
+// rules (js/app-styles.js's `cbTableSheet()`) are one of the base sheets
+// adopted into every app root, so a DataTable caller stays zero-CSS — no
+// importCss/styles: plumbing, no async fetch. (js/folder-view.js's raw
+// `createTableGrid` consumer gets the same base sheet for free.)
 //
 // Declarative: `.columns([...])` + `.data(rows)` (or `.bindData(signal)` to
 // track a reactive list). Row interaction reports VALUES, not DOM

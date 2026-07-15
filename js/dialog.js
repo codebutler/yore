@@ -16,25 +16,27 @@
 import { pushHandler } from "./keyboard.js";
 import { activeWindow } from "./window-manager/index.js";
 import { isWindowEl } from "./window-manager/window-el.js";
-import { importCss } from "./css-import.js";
 import { isMobile } from "./mobile.js";
 
 // Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
-// (hosted in a native <dialog> for backdrop/focus-trap/Esc), a parented one
-// is `sheet: parentWin`. The frame/chrome comes from cb-window; the teardown
-// (host removal, dim removal, inert restore) is owned by
-// window-manager/dialog-host.js and lands on win._modalTeardown /
-// win._sheetTeardown. This module only adds button/Esc/Enter resolution.
+// (hosted in a fixed-position toolkit div — see window-manager/dialog-host.js),
+// a parented one is `sheet: parentWin`. The frame/chrome comes from the
+// window-frame FRAME_CSS rules in sdk/gui/window-surface.ts (`.cb-dialog`/
+// `.cb-run-dialog` selectors, epic #420 dialogs PR4); the teardown (host
+// removal, dim removal, inert restore) is owned by window-manager/dialog-host.js
+// and lands on win._modalTeardown / win._sheetTeardown. This module only adds
+// button/Esc/Enter resolution.
 //
 // Body construction: the message body, button row, prompt/date fields, and
 // textFieldDialog's layout are all built with the sdk/gui toolkit's widgets
 // (Box/Button/Input/Select — see sdk/gui/toolkit.ts) rather than
 // createElement + hand-written `.cb-dialog-*` styling; every visual property
-// is a fluent call, so this module no longer DEPENDS on css/cb-dialog.css's
-// `.cb-dialog-body`/`.cb-dialog-buttons`/`.cb-dialog-btn` rules to render
-// correctly. Those class names are still stamped on the built elements
-// (`.cls(...)`) purely as compatibility hooks other, still-hand-rolled
-// consumers key off of: css/cb-file-picker.css's own
+// is a fluent call, so this module has no CSS dependency at all for its own
+// body rendering (the deleted css/cb-dialog.css's `.cb-dialog-body`/
+// `.cb-dialog-buttons`/`.cb-dialog-btn` rules were the last thing standing in
+// its way, epic #420 dialogs PR4). Those class names are still stamped on the
+// built elements (`.cls(...)`) purely as compatibility hooks other,
+// still-hand-rolled consumers key off of: css/cb-file-picker.css's own
 // `.cb-dialog-body:has(.cb-file-picker)` (both sides live in the SAME shadow
 // root, where `:has()` works fine — only a cross-shadow-boundary `:has()`
 // would be dead), and base-sheet.js's global `user-select:none` reset opts
@@ -59,16 +61,6 @@ function loadToolkit() {
   return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
 }
 
-// Body styling under shadow-DOM isolation: a dialog's body renders in the
-// window's shadow root, so the light-DOM `css/cb-dialog.css` (window chrome:
-// `.tk-window.cb-dialog` sizing, the sheet dim, the modal host, the mobile
-// titlebar/close overrides — none of that is touched by this module) still
-// needs adopting into that shadow root for the parts of it that DO apply
-// there (see that file's header). Callers whose body has its own markup
-// (the file picker, butler's settings) pass their own sheet in `styles` the
-// same way — exactly how any isolated app declares CSS.
-const dialogSheet = importCss(import.meta.url, "../css/cb-dialog.css");
-//
 // Concurrency: one full-screen modal at a time (this slot); one sheet per
 // parent window (tracked on parentWin._cbSheet). Each slot holds { reject }.
 /** @type {any} */
@@ -214,7 +206,26 @@ function openDialog({
         noResize: true,
         noTaskButton: true,
         noActivate: true,
-        styles: [dialogSheet, ...(styles || [])],
+        // This body is built entirely from sdk/gui toolkit widgets (Button
+        // etc.), so it needs the SAME base-sheet layering a toolkit window
+        // gets from js/gui-app.ts's toolkitApp — without it, base-sheet.js's
+        // plain (unlayered) `button`/`button:hover`/`button:active` rules
+        // always outrank a toolkit widget's compiled pseudo-state class
+        // (ANY unlayered rule beats ANY `@layer`-wrapped one, regardless of
+        // specificity — js/app-styles.js's `layeredBaseSheets()` doc comment).
+        // The default (non-primary) `.dialog()` face is invisible to this —
+        // its values are deliberately identical to base.css's own — but the
+        // PRIMARY face (accent .18/.28) genuinely differs, and previously
+        // rendered correctly only because the deleted css/cb-dialog.css's
+        // `.cb-dialog-btn.primary` rule (also unlayered, but more specific
+        // than base.css's bare `button{}`) coincidentally won that fight.
+        // Deleting that file exposed the gap (epic #420 dialogs PR4) — this
+        // module doesn't go through toolkitApp (it predates the toolkit
+        // window lifecycle and mounts directly via mountWindow), but
+        // `layeredBase` is a plain mountWindow passthrough field, not a
+        // toolkitApp-exclusive one, so opting in directly here is correct.
+        layeredBase: true,
+        styles: styles || [],
         ...(parentWin ? { sheet: parentWin } : { modal: true }),
         body: [bodyBox.el, btnsBox.el],
       }).then((w) => {

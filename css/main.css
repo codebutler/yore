@@ -36,7 +36,24 @@
    "Class-vocabulary contract" section for the full guard list. */
 @import "cb-kb-help.css";
 @import "cb-screensaver.css";
-@import "cb-dialog.css";
+/* cb-dialog.css used to @import here. Deleted (epic #420 dialogs PR4 — the
+   window/document is dialogs-as-widgets PR4): its body-scoped rules
+   (.cb-dialog-body/.cb-dialog-buttons/.cb-dialog-btn+primary/hover/focus/
+   .cb-dialog-note) had gone fully dead across PR1/PR3 — js/dialog.js's alert/
+   confirm/prompt/custom bodies are built as sdk/gui toolkit widgets with
+   every visual property a fluent call, so those class names now survive only
+   as compatibility hooks (css/cb-file-picker.css's `:has()` selector,
+   base-sheet.js's user-select reset, primary-button querySelector hooks) —
+   verified dead via getComputedStyle probes, not just code inspection.
+   The two surviving rule tiers relocated to their proper owners: the WINDOW
+   FRAME rules (.tk-window.cb-dialog sizing/titlebar/collapse-hide/force-
+   active, the html.mobile .cb-dialog fullscreen frame) moved verbatim into
+   sdk/gui/window-surface.ts's FRAME_CSS (alongside the rest of the window
+   chrome it already owns); the SHEET rules (.cb-dialog-sheet-dim,
+   .tk-window.cb-dialog-sheet, .cb-modal-host/.cb-modal-backdrop) moved into
+   an adopted micro-sheet owned by js/window-manager/dialog-host.js — the
+   module whose own DOM (the modal host, its backdrop, the sheet dim) is the
+   only thing those rules ever style. */
 @import "cb-path-bar.css";
 @import "cb-view-toggle.css";
 @import "cb-file-picker.css";

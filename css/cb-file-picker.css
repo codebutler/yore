@@ -1,7 +1,9 @@
 /* File / directory picker overlay. The picker body renders inside the dialog
    window's shadow root, so this sheet is adopted there (and stays global for
    the window-level rules below). Every body selector is prefixed
-   .cb-file-picker. Tone matches css/cb-dialog.css. */
+   .cb-file-picker. Tone matches the dialog chrome (sdk/gui/window-surface.ts's
+   FRAME_CSS `.tk-window.cb-dialog` rules — the deleted css/cb-dialog.css's
+   former home). */
 
 /* The picker is a resizable dialog — the cb-window is tagged
    `.cb-file-picker-dialog` (customDialog's windowClass) so we can size it
@@ -17,8 +19,19 @@
    Root selector uses the tag-agnostic `.tk-window` union
    (Phase 3c's mountWindow cutover) so the picker still matches once it
    mounts as a WindowSurface `.tk-window` div — the `cb-body` descendant tag
-   keeps matching unchanged (WindowSurface stamps the same tag). */
-.tk-window.cb-file-picker-dialog {
+   keeps matching unchanged (WindowSurface stamps the same tag).
+
+   Selector includes `.cb-dialog` (the picker window always carries both
+   classes — dialog.js's `classNames: "cb-dialog " + windowClass`) so this
+   rule's specificity (0,3,0) strictly beats sdk/gui/window-surface.ts's
+   FRAME_CSS `.tk-window.cb-dialog { max-width: 440px }` (0,2,0) regardless
+   of cascade layer: FRAME_CSS is a `document.adoptedStyleSheets` sheet,
+   which the spec always sorts AFTER every real `@import`ed sheet no matter
+   its import position — so a same-specificity rule here would silently lose
+   to the adopted one even though this file used to load later in main.css's
+   real-sheet source order (epic #420 dialogs PR4 caught this: the picker
+   shrank to 440×460 until this selector was widened). */
+.tk-window.cb-dialog.cb-file-picker-dialog {
   width: 600px;
   height: 460px;
   max-width: calc(100vw - 24px);

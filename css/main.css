@@ -31,7 +31,17 @@
    from js/taskbar/start-menu.js's initStartMenu(). Same "adopted sheets
    sort after every real sheet" caveat as the base.css/icons.css move noted
    above. */
-@import "cb-desktop-icon.css";
+/* cb-desktop-icon.css used to @import here. Shell-migration epic #420,
+   desktop phase D2: it split in two (zero selector overlap between the
+   halves) — the desktop-only chrome (cb-desktop/cb-desktop-icon +
+   .cb-desktop-glyph/.cb-desktop-name) moved to sdk/gui/desktop.ts
+   (adoptDesktopStyles(), called from js/desktop/index.js's initDesktop()),
+   and the shared tile rules (.cb-marquee, .cb-tile-rename) moved to
+   js/icon-tile.js (iconTileSheet() / adoptIconTileStyles() — painted by
+   the desktop AND Filer's + the file picker's shadow-DOM tile grids, which
+   a document-adopted sheet can never reach). Same "adopted sheets sort
+   after every real sheet" caveat as the base.css/icons.css and taskbar
+   moves noted above. */
 @import "cb-properties.css";
 @import "cb-quick-look.css";
 @import "bsod.css";

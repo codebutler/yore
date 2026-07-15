@@ -21,7 +21,7 @@ import { buildExecutorView } from "./view.ts";
 // ── wasm ABI (byte-for-byte sync with vendor/executor pcbridge.cpp) ──────
 
 const PC_MAGIC = 0x70435257; // 'pCRW'
-const PC_VERSION = 3;
+const PC_VERSION = 4;
 const HDR_WORDS = 16;
 const SLOT_WORDS = 32;
 const MAX_WINS = 64;
@@ -42,6 +42,14 @@ const H_MAGIC = 0,
 // Open-menu rects live after the slot array: 8 × (l,t,r,b) words.
 const MENUS_OFF = 16 + 64 * 32;
 const MAX_MENUS = 8;
+// Cursor block after the menu rects: seq, visible, hotX, hotY, 16×16 ARGB.
+const CUR_OFF = MENUS_OFF + MAX_MENUS * 4;
+const C_SEQ = CUR_OFF,
+  C_VISIBLE = CUR_OFF + 1,
+  C_HOTX = CUR_OFF + 2,
+  C_HOTY = CUR_OFF + 3,
+  C_PIXELS = CUR_OFF + 4;
+const IN_RESIZE_SCREEN = 5;
 // Slot word offsets
 const S_HWND = 0,
   S_FLAGS = 1,
@@ -146,6 +154,8 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
   const views = new Map<number, GuestView>();
   let raf = 0;
   let disposed = false;
+  let cursorCss = "var(--cursor-default)";
+  let lastCursorSeq = 0;
 
   // Heap views are re-fetched every use: memory growth replaces them.
   const u32 = () => mod.HEAPU32;
@@ -258,7 +268,8 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
     void mountToolkitWindow(
       {
         app: "executor",
-        group: "executor",
+        // No `group`: every Mac window is first-class — its own taskbar
+        // button, its own z-order, minimizable from the taskbar.
         // Unique internal window name; the taskbar label comes from label.
         title: `mac-${hwnd.toString(16)}`,
         label: title || "Mac",
@@ -284,6 +295,7 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
           // seam as the Wayland compositor's CSD clients / Wine native).
           canvas.setAttribute("data-no-drag", "");
           canvas.style.cssText = "position:absolute;left:0;top:0;display:block;outline:none;";
+          canvas.style.cursor = cursorCss;
           host.appendChild(canvas);
           view.canvas = canvas;
           view.ctx = canvas.getContext("2d");
@@ -301,22 +313,31 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
       // Strip pc's frame (background/border/shadow): Platinum IS the frame.
       winEl.classList.add("wl-csd");
       view.unwire = wireInput(view);
-      // Fit the frame so the body exactly matches the Mac window content.
-      const host = view.canvas?.parentElement;
-      if (host && view.canvas) {
-        view.canvas.style.width = view.w + "px";
-        view.canvas.style.height = view.h + "px";
-        const dw = winEl.offsetWidth - host.clientWidth;
-        const dh = winEl.offsetHeight - host.clientHeight;
-        if (dw >= 0 && dh >= 0 && winEl.offsetWidth > 0) {
-          winEl.style.width = view.w + dw + "px";
-          winEl.style.height = view.h + dh + "px";
-        }
-      }
       positionView(view);
+      // Show FIRST, then fit: windows mount minimized (display:none), and
+      // measuring a hidden window reads 0 — the fit would silently skip
+      // and the body inset would clip the canvas at the right/bottom.
       showWindowGroup(win);
+      fitView(view);
     });
     return view;
+  }
+
+  // Size the pc window so the body exactly fits the buffer canvas — any
+  // residual chrome inset (dw/dh) is added to the frame, never clipped
+  // off the canvas. Must run while the window is visible (measurable).
+  function fitView(view: GuestView): void {
+    const winEl = view.winEl;
+    const host = view.canvas?.parentElement;
+    if (!winEl || !host || !view.canvas) return;
+    view.canvas.style.width = view.w + "px";
+    view.canvas.style.height = view.h + "px";
+    const dw = winEl.offsetWidth - host.clientWidth;
+    const dh = winEl.offsetHeight - host.clientHeight;
+    if (dw >= 0 && dh >= 0 && winEl.offsetWidth > 0) {
+      winEl.style.width = view.w + dw + "px";
+      winEl.style.height = view.h + dh + "px";
+    }
   }
 
   function positionView(view: GuestView): void {
@@ -399,6 +420,8 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
         noMinimize: true,
         minimized: true,
         noTitlebar: true,
+        // A system strip, not a document — keep it out of the taskbar.
+        noTaskButton: true,
       },
       (chrome) => {
         const frame = buildExecutorView(chrome);
@@ -427,11 +450,7 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
       winEl.classList.add("wl-csd");
       winEl.style.left = "0px";
       winEl.style.top = "0px";
-      winEl.style.width = w + "px";
-      winEl.style.height = h + "px";
       if (st.canvas) {
-        st.canvas.style.width = w + "px";
-        st.canvas.style.height = h + "px";
         const fake = {
           hwnd: 0,
           canvas: st.canvas,
@@ -440,8 +459,27 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
         } as unknown as GuestView;
         st.unwire = wireInput(fake);
       }
+      // Show FIRST (mounted minimized → unmeasurable), then size the frame
+      // so any body chrome inset lands on the frame, not clipped canvas.
       showWindowGroup(win);
+      if (st.canvas) {
+        st.canvas.style.width = w + "px";
+        st.canvas.style.height = h + "px";
+        const host = st.canvas.parentElement;
+        const dw = host ? winEl.offsetWidth - host.clientWidth : 0;
+        const dh = host ? winEl.offsetHeight - host.clientHeight : 0;
+        winEl.style.width = w + Math.max(0, dw) + "px";
+        winEl.style.height = h + Math.max(0, dh) + "px";
+      }
     });
+  }
+
+  function dropStrip(): void {
+    if (!strip) return;
+    strip.dead = true;
+    strip.unwire?.();
+    if (strip.winEl) closeWindow(strip.winEl);
+    strip = null;
   }
 
   function blitStrip(): void {
@@ -558,6 +596,56 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
     }
   }
 
+  // ── cursor bridge: classic 16×16 cursor → CSS cursor on our surfaces ──
+
+  function applyCursor(css: string): void {
+    cursorCss = css;
+    for (const v of views.values()) if (v.canvas) v.canvas.style.cursor = css;
+    if (strip?.canvas) strip.canvas.style.cursor = css;
+    if (overlay) overlay.el.style.cursor = css;
+  }
+
+  function syncCursor(): void {
+    const U = u32();
+    const seq = Atomics.load(U, tableW + C_SEQ);
+    if (seq === lastCursorSeq) return;
+    lastCursorSeq = seq;
+    if (!U[tableW + C_VISIBLE]) {
+      applyCursor("none");
+      return;
+    }
+    const img = new ImageData(16, 16);
+    for (let i = 0; i < 256; i++) {
+      const v = U[tableW + C_PIXELS + i];
+      img.data[i * 4] = (v >>> 16) & 255;
+      img.data[i * 4 + 1] = (v >>> 8) & 255;
+      img.data[i * 4 + 2] = v & 255;
+      img.data[i * 4 + 3] = v >>> 24;
+    }
+    const cv = document.createElement("canvas");
+    cv.width = 16;
+    cv.height = 16;
+    cv.getContext("2d")?.putImageData(img, 0, 0);
+    const hx = U[tableW + C_HOTX] | 0;
+    const hy = U[tableW + C_HOTY] | 0;
+    applyCursor(`url(${cv.toDataURL()}) ${hx} ${hy}, default`);
+  }
+
+  // ── desktop-resize → guest screen follows (debounced) ─────────────────
+
+  let resizeTimer = 0;
+  const onDesktopResize = (): void => {
+    clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => {
+      if (disposed) return;
+      const taskbar = document.querySelector("cb-taskbar");
+      const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
+      const w = Math.max(640, window.innerWidth);
+      const h = Math.max(480, window.innerHeight - taskH);
+      pushInput(IN_RESIZE_SCREEN, w, h, 0);
+    }, 300);
+  };
+
   // ── the poll loop ──────────────────────────────────────────────────────
 
   function tick(): void {
@@ -570,7 +658,11 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
     // Menu bar strip + dropdown overlay (the Classic-style global bar).
     const mbarH = U[tableW + H_MBAR] | 0;
     const screenW = U[tableW + H_SCREENW] | 0;
+    if (strip && strip.winEl && screenW > 0 && strip.w !== screenW) {
+      dropStrip(); // guest screen resized — remount at the new width
+    }
     if (!strip && mbarH > 0 && screenW > 0) mountStrip(screenW, mbarH);
+    syncCursor();
     const menuCount = U[tableW + H_MENUCOUNT] | 0;
     syncMenus(menuCount);
     if (strip?.winEl) {
@@ -626,15 +718,7 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
         view.canvas.style.height = h + "px";
         view.image = new ImageData(w, h);
         view.lastDirtySeq = 0; // force full reblit
-        if (view.winEl) {
-          const host = view.canvas.parentElement;
-          if (host) {
-            const dw = view.winEl.offsetWidth - host.clientWidth;
-            const dh = view.winEl.offsetHeight - host.clientHeight;
-            view.winEl.style.width = w + dw + "px";
-            view.winEl.style.height = h + dh + "px";
-          }
-        }
+        fitView(view);
       }
       if (gx !== view.gx || gy !== view.gy) {
         view.gx = gx;
@@ -649,7 +733,9 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
           (slotW + S_TITLE) * 4,
           (slotW + S_TITLE) * 4 + TITLE_BYTES,
         );
-        view.setTitle(decodeTitle(titleBytes) || "Mac");
+        const t = decodeTitle(titleBytes) || "Mac";
+        view.setTitle(t);
+        view.winEl?.setAttribute("label", t);
       }
 
       blit(view, slotW);
@@ -667,18 +753,16 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
   return {
     start() {
       if (!raf && !disposed) raf = requestAnimationFrame(tick);
+      window.addEventListener("resize", onDesktopResize);
     },
     dispose() {
       disposed = true;
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
+      window.removeEventListener("resize", onDesktopResize);
+      clearTimeout(resizeTimer);
       dropOverlay();
-      if (strip) {
-        strip.dead = true;
-        strip.unwire?.();
-        if (strip.winEl) closeWindow(strip.winEl);
-        strip = null;
-      }
+      dropStrip();
       for (const view of Array.from(views.values())) destroyView(view);
     },
   };

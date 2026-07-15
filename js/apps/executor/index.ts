@@ -31,9 +31,8 @@ function createFrameless() {
         driver = createExecutorDriver(null); // detached canvas — no window
         void driver.boot().catch((err: unknown) => console.error("[executor] boot failed:", err));
       } else {
-        // Relaunch while running: raise the Mac's window group.
-        const wins = appWindows("executor");
-        if (wins.length) showWindowGroup(wins[0]);
+        // Relaunch while running: raise the Mac's windows.
+        for (const w of appWindows("executor")) showWindowGroup(w);
       }
     },
     hide(): void {

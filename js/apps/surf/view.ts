@@ -35,6 +35,7 @@ import {
   SplitView,
   Toolbar,
   ToolButton,
+  NavGroup,
   ContentFrame,
   Span,
   Form,
@@ -535,22 +536,11 @@ function surfView(cx: ViewCx): {
   // Standard icon tool buttons (the shared .cb-toolbar-btn--icon face).
   const navBtn = (icon: string, tip: string) => new ToolButton().icon(icon).tooltip(tip);
 
-  const backBtn = navBtn("arrow-left", "Back")
-    .attr("act", "back")
-    .attr("aria-label", "Back")
-    .bindAttr(
-      "disabled",
-      computed(() => (canBack.get() ? null : "")),
-    )
-    .onClick(() => void goBack());
-  const forwardBtn = navBtn("arrow-right", "Forward")
-    .attr("act", "forward")
-    .attr("aria-label", "Forward")
-    .bindAttr(
-      "disabled",
-      computed(() => (canForward.get() ? null : "")),
-    )
-    .onClick(() => void goForward());
+  const navGroup = new NavGroup({
+    variant: "icon",
+    back: { tooltip: "Back", enabled: canBack, onClick: () => void goBack() },
+    forward: { tooltip: "Forward", enabled: canForward, onClick: () => void goForward() },
+  });
   const reloadBtn = navBtn("reload", "Reload")
     .attr("act", "reload")
     .onClick(() => {
@@ -592,8 +582,7 @@ function surfView(cx: ViewCx): {
         .grow()
         .flexWrap("nowrap")
         .minW(0)
-        .child(backBtn)
-        .child(forwardBtn)
+        .child(navGroup)
         .child(reloadBtn)
         .child(urlForm)
         .child(goBtn),

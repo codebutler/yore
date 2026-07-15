@@ -7,12 +7,12 @@
 // open, in which case it mounts INTO that dialog instead, matching
 // js/menu.js's top-layer parenting (see the "Native-modal top-layer
 // parenting" note below for the full rationale). `Popover` + `openPopover()`
-// build a positioned, self-dismissing, animated floater ON that base, and
-// `openMenu()` is a thin menu-shaped wrapper over it. This is the primitive
-// that (Phase 4) is meant to absorb js/menu.js / js/dialog.js / js/tooltip.js
-// — but this PR only ADDS the top-layer parenting (matching js/menu.js's
-// existing behavior) and re-backs the toolkit `Select` dropdown onto it; it
-// does NOT change those three modules' behavior.
+// build a positioned, self-dismissing, animated floater ON that base.
+// `sdk/gui/menu.ts`'s `openMenu()` is the full js/menu.js-parity menu engine
+// built on this Surface/Popover primitive (shell-migration epic #420, menu
+// convergence PR1) — this file no longer has its own menu wrapper. This is
+// the primitive that Phase 4 is meant to absorb js/dialog.js / js/tooltip.js
+// onto too; js/menu.js itself stays in place (unconverted callers) until PR2.
 //
 // ── The document-level cascade problem (and the fix) ──
 // A body-mounted floater built from toolkit widgets would lose the cascade:
@@ -40,7 +40,7 @@
 // import() — the same seam CodeEditor uses for js/code-editor.js — so the
 // static module graph has no sdk→js edge and pure bun tests import cleanly.
 
-import { Box, Widget, Span, type ClickInfo } from "./toolkit.ts";
+import { Box, Widget, type ClickInfo } from "./toolkit.ts";
 
 // Structural shapes for the two js/ services, so this file needs no DOM/js
 // types statically (loaded via dynamic import at open time).
@@ -69,7 +69,14 @@ function loadKeyboard(): Promise<KeyboardModule> {
 // live z counter runs ABOVE 700 (nextAlwaysOnTopZ), so an `alwaysOnTop`-band
 // popover opened FROM one (Butler's model Select) would paint behind its own
 // trigger window.
-export type ZBand = "desktop" | "sticky" | "windowBase" | "alwaysOnTop" | "modal" | "taskbar";
+export type ZBand =
+  | "desktop"
+  | "sticky"
+  | "windowBase"
+  | "alwaysOnTop"
+  | "modal"
+  | "taskbar"
+  | "menu";
 export const Z_BANDS: Record<ZBand, number> = {
   desktop: 10,
   sticky: 50,
@@ -77,6 +84,10 @@ export const Z_BANDS: Record<ZBand, number> = {
   alwaysOnTop: 700,
   modal: 800,
   taskbar: 1000,
+  // Matches css/cb-menu.css's `.cb-context-menu` z-index and js/menu.js's
+  // dialog-parented NATIVE_DIALOG_Z constant below — menus (sdk/gui/menu.ts)
+  // sit above every cb-dialog backdrop (100000) and the run-dialog (100001).
+  menu: 110000,
 };
 
 // Min gap between the surface and any viewport edge after a flip/clamp —
@@ -311,7 +322,8 @@ export function computePlacement(
       left = anchor.right;
       top = anchor.top;
       // Flip to the anchor's left if it would overflow the right edge.
-      if (left + popW > vp.width - margin && anchor.left - popW >= margin) left = anchor.left - popW;
+      if (left + popW > vp.width - margin && anchor.left - popW >= margin)
+        left = anchor.left - popW;
       break;
     case "left-start":
       left = anchor.left - popW;
@@ -423,236 +435,30 @@ export function openPopover(opts: PopoverOpts): PopoverHandle {
 
   surface.dismissOn({ outside: true, escape: true }, close);
 
-  void loadAppStyles().then((m) => m.layeredBaseSheets()).then((sheets) => {
-    if (closed) return;
-    shadow.adoptedStyleSheets = sheets;
-    if (opts.matchWidth) host.style.minWidth = `${anchor.right - anchor.left}px`;
-    // Transform-free measurement: the host may sit inside a scaled ancestor
-    // stacking context, and it starts at scale(0.94) for the enter animation,
-    // so getBoundingClientRect would report the wrong (pre-animation) size —
-    // offsetWidth/Height are layout-based (see js/menu.js's identical note,
-    // and adaptShadowCanvas's transform-free precedent).
-    const popW = host.offsetWidth;
-    const popH = host.offsetHeight;
-    const placement = opts.placement ?? "bottom-start";
-    const { left, top } = computePlacement(anchor, popW, popH, placement, {
-      width: window.innerWidth,
-      height: window.innerHeight,
+  void loadAppStyles()
+    .then((m) => m.layeredBaseSheets())
+    .then((sheets) => {
+      if (closed) return;
+      shadow.adoptedStyleSheets = sheets;
+      if (opts.matchWidth) host.style.minWidth = `${anchor.right - anchor.left}px`;
+      // Transform-free measurement: the host may sit inside a scaled ancestor
+      // stacking context, and it starts at scale(0.94) for the enter animation,
+      // so getBoundingClientRect would report the wrong (pre-animation) size —
+      // offsetWidth/Height are layout-based (see js/menu.js's identical note,
+      // and adaptShadowCanvas's transform-free precedent).
+      const popW = host.offsetWidth;
+      const popH = host.offsetHeight;
+      const placement = opts.placement ?? "bottom-start";
+      const { left, top } = computePlacement(anchor, popW, popH, placement, {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
+      host.style.left = `${left}px`;
+      host.style.top = `${top}px`;
+      host.style.visibility = "";
+      // Match js/menu.js's open feel: scale(0.94)+fade → resting, ~100ms.
+      surface.enter({ opacity: "0", transform: "scale(0.94)" }, 100);
     });
-    host.style.left = `${left}px`;
-    host.style.top = `${top}px`;
-    host.style.visibility = "";
-    // Match js/menu.js's open feel: scale(0.94)+fade → resting, ~100ms.
-    surface.enter({ opacity: "0", transform: "scale(0.94)" }, 100);
-  });
 
   return { close };
-}
-
-// ── Menu (thin wrapper over openPopover) ──
-
-export interface MenuItem {
-  label?: string;
-  /** px- class rendered in the icon slot. */
-  icon?: string;
-  /** Activated on click. `run` is accepted as an alias (some callers name it
-   *  that); `action` matches js/menu.js's field. */
-  action?: () => void;
-  run?: () => void;
-  disabled?: boolean;
-  separator?: boolean;
-  /** A non-selectable section header row. */
-  header?: string;
-  /** Marks the row as the current selection (a subtle tint + check styling,
-   *  matching cb-menu.css's `.is-current`). */
-  current?: boolean;
-  /** px- class rendered right-aligned in the row. */
-  trailingIcon?: string;
-}
-
-export interface MenuOpts {
-  anchor: ClickInfo | Bounds;
-  items: MenuItem[];
-  placement?: Placement;
-  /** Dropdown case (Select): min-width = anchor width. Beyond js/menu.js's
-   *  API, added so the toolkit Select — the mandatory first consumer — can
-   *  size its dropdown to its trigger. */
-  matchWidth?: boolean;
-  band?: ZBand;
-  onDismiss?: () => void;
-}
-
-// Glyph mask URLs resolved against THIS module (not the document base) so they
-// work under the /pc/ subpath, mirroring css-import's url() absolutization.
-const CHECK_ICON = new URL("../../img/icons/pixelarticons/check.svg", import.meta.url).href;
-
-// Build the menu container widget (the cb-menu.css look, reproduced with
-// toolkit fluent styling since the popover content is sealed in its own shadow
-// and the OS menu chrome is Phase-4's to unify — this PR only needs it to look
-// native/consistent). `activate(item)` is called on a leaf-row click.
-function buildMenuContent(
-  items: MenuItem[],
-  activate: (item: MenuItem) => void,
-): { container: Box; rows: { el: Box; item: MenuItem }[] } {
-  const container = new Box()
-    .flexCol()
-    .minW(120)
-    .boxBorder()
-    .border(accentColor(0.55))
-    .bg("var(--bg-window)")
-    .shadow(`2px 2px 0 ${accentColor(0.2)}`)
-    .font("'VT323', monospace")
-    .size(14)
-    .padY(2);
-
-  const rows: { el: Box; item: MenuItem }[] = [];
-  for (const item of items) {
-    if (item.separator) {
-      container.child(new Box().h(1).mY(2).bg(accentColor(0.35)));
-      continue;
-    }
-    if (item.header != null) {
-      container.child(
-        new Box()
-          .text(item.header)
-          .padX(10)
-          .padY(4)
-          .size(11)
-          .letterSpacing(0.05)
-          .color(fgColor(0.55))
-          .borderBottom(accentColor(0.4)),
-      );
-      continue;
-    }
-    const row = new Box().flexRow().gap(8).padX(10).padY(6).cursor("pointer").color(fgColor(0.85));
-    if (item.icon) row.child(new Glyphish(item.icon).w(14).h(14).flexNone());
-    row.child(new Span(item.label ?? "").grow());
-    if (item.current) {
-      row.bg(accentColor(0.18));
-      row.child(new Glyphish(null, CHECK_ICON).w(14).h(14).flexNone().opacity(0.7));
-    }
-    if (item.trailingIcon) row.child(new Glyphish(item.trailingIcon).w(14).h(14).flexNone().opacity(0.55));
-    if (item.disabled) {
-      row.color(fgColor(0.35)).noPointer();
-    } else {
-      row.hover((s) => s.bg(accentColor(0.1)));
-      row.on("pointerdown", (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        activate(item);
-      });
-    }
-    container.child(row);
-    rows.push({ el: row, item });
-  }
-  return { container, rows };
-}
-
-// Local token/glyph helpers — kept here (not imported from toolkit's `accent`
-// etc.) to avoid widening surface.ts's toolkit import surface; identical CSS.
-function accentColor(a: number): string {
-  return `rgb(var(--c-accent) / ${a})`;
-}
-function fgColor(a: number): string {
-  return `rgb(var(--c-fg) / ${a})`;
-}
-
-// A tiny masked-glyph box: paints `pxClass` (a px- icon, via the css/icons.css
-// mask classes adopted into the popover shadow) OR a direct mask `url`.
-class Glyphish extends Box {
-  constructor(pxClass: string | null, url?: string) {
-    super();
-    if (pxClass) this.cls("px-icon").cls(pxClass);
-    if (url) {
-      this.set("background-color", "currentColor");
-      this.set("-webkit-mask", `url(${url}) center/contain no-repeat`);
-      this.set("mask", `url(${url}) center/contain no-repeat`);
-    }
-  }
-}
-
-/** A menu-shaped popover: rows built from `items`, a leaf click fires its
- *  `action`/`run` and closes. Keyboard nav (arrows/Home/End/Enter/Space/Tab,
- *  Escape via dismissOn, hover-synced highlight) mirrors js/menu.js's
- *  context-menu-keyboard.js; typeahead and submenus are NOT ported (Phase 4). */
-export function openMenu(opts: MenuOpts): PopoverHandle {
-  let handle: PopoverHandle;
-  const activate = (item: MenuItem) => {
-    handle.close();
-    (item.action ?? item.run)?.();
-  };
-  const { container, rows } = buildMenuContent(opts.items, activate);
-  handle = openPopover({
-    anchor: opts.anchor,
-    content: container,
-    placement: opts.placement,
-    matchWidth: opts.matchWidth,
-    band: opts.band,
-    onDismiss: opts.onDismiss,
-  });
-
-  // Keyboard nav over the enabled leaf rows, mirroring js/menu.js's
-  // context-menu-keyboard.js: arrows wrap, Home/End jump, Enter/Space
-  // activate, Tab closes, hover syncs the highlight so pointer and keyboard
-  // never disagree. (Escape rides dismissOn's broker handler, registered
-  // below this one on the stack, so unhandled keys fall through to it.
-  // Typeahead + submenus are NOT ported — deferred to Phase 4.) The
-  // highlight paints via inline background (inline beats the compiled hover
-  // class), matching cb-menu.css's `.is-highlighted` tint.
-  const navRows = rows.filter((r) => !r.item.disabled && r.item.header == null);
-  if (navRows.length) {
-    // Start on the current item if any (menu.js's initial highlight), else
-    // the first row.
-    let idx = Math.max(0, navRows.findIndex((r) => r.item.current));
-    const paint = () => {
-      navRows.forEach((r, i) => {
-        r.el.el.style.background =
-          i === idx ? accentColor(0.32) : r.item.current ? accentColor(0.18) : "";
-      });
-    };
-    paint();
-    navRows.forEach((r, i) => {
-      r.el.on("mousemove", () => {
-        if (idx !== i) {
-          idx = i;
-          paint();
-        }
-      });
-    });
-    void loadKeyboard().then((kb) => {
-      const off = kb.pushHandler("popover-nav", (e) => {
-        if (e.key === "ArrowDown") {
-          idx = (idx + 1) % navRows.length;
-          paint();
-          return true;
-        }
-        if (e.key === "ArrowUp") {
-          idx = (idx - 1 + navRows.length) % navRows.length;
-          paint();
-          return true;
-        }
-        if (e.key === "Home") {
-          idx = 0;
-          paint();
-          return true;
-        }
-        if (e.key === "End") {
-          idx = navRows.length - 1;
-          paint();
-          return true;
-        }
-        if (e.key === "Enter" || e.key === " ") {
-          activate(navRows[idx].item);
-          return true;
-        }
-        if (e.key === "Tab") {
-          handle.close();
-          return true;
-        }
-      });
-      container.own(off);
-    });
-  }
-
-  return handle;
 }

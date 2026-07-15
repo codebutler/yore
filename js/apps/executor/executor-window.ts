@@ -31,6 +31,18 @@ import {
   ensureVfsDir,
 } from "../../wasm-fs/index.js";
 import { installCanvasRefocus } from "../../wasm-canvas.js";
+import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
+
+// Rootless (frameless) window mode — each Mac window becomes a real pc
+// window via the engine's pc-bridge (see rootless-window.ts). Dev opt-in
+// while slice 1 bakes; flips to default once frames/menus land.
+function rootlessEnabled(): boolean {
+  try {
+    return localStorage.getItem("cb.executor.rootless") === "1";
+  } catch {
+    return false;
+  }
+}
 
 const SCREEN_W = 640;
 const SCREEN_H = 480;
@@ -65,6 +77,10 @@ interface ExecutorModule {
   ENV: Record<string, string>;
   PThread?: { terminateAllThreads?: () => void };
   SDL2?: { audioContext?: AudioContext };
+  HEAPU8: Uint8Array;
+  HEAPU32: Uint32Array;
+  _pc_rootless_table(): number;
+  _pc_rootless_ring(): number;
   addRunDependency(id: string): void;
   removeRunDependency(id: string): void;
 }
@@ -125,6 +141,7 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
   let bootPromise: Promise<void> | null = null;
   let syncTimer: number | null = null;
   let mirror: ReturnType<typeof createVfsMirror> | null = null;
+  let compositor: RootlessCompositor | null = null;
 
   function flush(m: ExecutorModule): Promise<void> {
     return new Promise((resolve) => m.FS.syncfs(false, () => resolve()));
@@ -191,12 +208,18 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
 
       // The factory mutates `config` into the live Module, so the preRun
       // closure reads runtime pieces (FS, ENV, run dependencies) off it.
+      const rootless = rootlessEnabled();
       const config = {
         canvas,
-        arguments: ["--size", `${SCREEN_W}x${SCREEN_H}`],
+        // Rootless: 32bpp is required — window backing buffers inherit the
+        // screen depth and the JS blitter reads big-endian XRGB.
+        arguments: rootless
+          ? ["--size", `${SCREEN_W}x${SCREEN_H}`, "--bpp", "32"]
+          : ["--size", `${SCREEN_W}x${SCREEN_H}`],
         preRun: [
           () => {
             const m = config as unknown as ExecutorModule;
+            if (rootless) m.ENV.PC_ROOTLESS_WINDOWS = "1";
             // SDL2's emscripten backend attaches keyboard listeners to the
             // element this hint names — '#canvas' (resolved to Module.canvas
             // by the patched glue) keeps Executor's keys off the desktop and
@@ -236,6 +259,13 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
 
       module = await factory.default(config);
 
+      // Rootless: start the per-window compositor (mounts one pc window
+      // per Mac window off the engine's snapshot table).
+      if (rootless) {
+        compositor = createRootlessCompositor(module);
+        compositor.start();
+      }
+
       // Live two-way /Home/Mac ↔ vol:/mac mirror. Installed after boot so
       // the preRun seed isn't echoed back out as guest writes.
       setupMirror(module);
@@ -266,6 +296,8 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
     }
     if (!m) return;
 
+    compositor?.dispose();
+    compositor = null;
     suppressTeardownErrors(2500);
     // Flush the mirror BEFORE the threads die — capture reads off the live FS.
     const mm = mirror;

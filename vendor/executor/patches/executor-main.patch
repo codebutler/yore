@@ -1,17 +1,5 @@
-diff --git a/PowerCore b/PowerCore
---- a/PowerCore
-+++ b/PowerCore
-@@ -1 +1 @@
--Subproject commit 143361c27275aae884c5bef3813e5c864ee03769
-+Subproject commit 143361c27275aae884c5bef3813e5c864ee03769-dirty
-diff --git a/multiversal b/multiversal
---- a/multiversal
-+++ b/multiversal
-@@ -1 +1 @@
--Subproject commit 1170bce4c98f1956ad73ca335479d510cd6e8620
-+Subproject commit 1170bce4c98f1956ad73ca335479d510cd6e8620-dirty
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index 12f0b96..228825b 100644
+index 12f0b96c..372eaa08 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
 @@ -279,6 +279,14 @@ source_group(QuickDraw FILES ${qd_sources})
@@ -29,7 +17,17 @@ index 12f0b96..228825b 100644
  add_custom_command(OUTPUT seedtables.ctable COMMAND mkseedtables > seedtables.ctable)
  add_custom_command(OUTPUT ultable.ctable COMMAND mkultable > ultable.ctable)
  add_custom_command(OUTPUT sspairtable.ctable COMMAND mksspairtable > sspairtable.ctable)
-@@ -620,6 +628,36 @@ foreach(FRONT_END ${BUILT_FRONT_ENDS})
+@@ -323,7 +331,8 @@ set(wind_sources
+     
+     wind/windColor.cpp wind/windDisplay.cpp wind/windDocdef.cpp
+     wind/windInit.cpp wind/windMisc.cpp wind/windMouse.cpp wind/windSize.cpp
+-    wind/windUpdate.cpp wind/windRootless.cpp)
++    wind/windUpdate.cpp wind/windRootless.cpp
++    wind/pcbridge.h wind/pcbridge.cpp)
+ source_group(Windows FILES ${wind_sources})
+ 
+ set(ae_sources
+@@ -620,6 +629,39 @@ foreach(FRONT_END ${BUILT_FRONT_ENDS})
      set_target_properties(executor-${FRONT_END} PROPERTIES
          RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
  
@@ -56,7 +54,10 @@ index 12f0b96..228825b 100644
 +            -sEXPORT_ES6=1
 +            -sEXPORT_NAME=createExecutorModule
 +            -sENVIRONMENT=web,worker,node
-+            -sEXPORTED_RUNTIME_METHODS=FS,callMain,PThread,ENV
++            -sEXPORTED_RUNTIME_METHODS=FS,callMain,PThread,ENV,HEAPU8,HEAPU32
++            # pc rootless-windows bridge (wind/pcbridge.cpp): snapshot table
++            # + input ring, polled from the embedding page.
++            -sEXPORTED_FUNCTIONS=_main,_pc_rootless_table,_pc_rootless_ring
 +            -sFORCE_FILESYSTEM=1
 +            -sFS_DEBUG=1
 +            -lidbfs.js
@@ -66,8 +67,37 @@ index 12f0b96..228825b 100644
  
      if(APPLE AND NOT ${FRONT_END} STREQUAL headless)
          set_target_properties(executor-${FRONT_END} PROPERTIES
+diff --git a/src/config/front-ends/sdl2/sdl2.cpp b/src/config/front-ends/sdl2/sdl2.cpp
+index faa09e2e..4461df2e 100644
+--- a/src/config/front-ends/sdl2/sdl2.cpp
++++ b/src/config/front-ends/sdl2/sdl2.cpp
+@@ -2,6 +2,7 @@
+ #include <SegmentLdr.h>
+ 
+ #include "keycode_map.h"
++#include <wind/pcbridge.h>
+ 
+ #include <SDL.h>
+ 
+@@ -163,7 +164,15 @@ void SDL2VideoDriver::runEventLoop()
+ 
+     for(;;)
+     {
+-        SDL_WaitEvent(&event);
++        /* pc rootless: injected per-window input arrives via a ring in
++         * shared memory (no DOM/SDL path); poll it a few times per frame.
++         * The timeout also bounds injected-input latency. */
++        int gotEvent = pcRootlessEnabled()
++            ? SDL_WaitEventTimeout(&event, 4)
++            : (SDL_WaitEvent(&event), 1);
++        pcRootlessDrainInput(callbacks_);
++        if(!gotEvent)
++            event.type = 0;
+ 
+         switch(event.type)
+         {
 diff --git a/src/file/file.h b/src/file/file.h
-index b45e856..6ac3f41 100644
+index b45e8564..6ac3f412 100644
 --- a/src/file/file.h
 +++ b/src/file/file.h
 @@ -184,6 +184,7 @@ std::optional<FSSpec> cmdlinePathToFSSpec(const std::string& p);
@@ -79,7 +109,7 @@ index b45e856..6ac3f41 100644
  typedef struct
  {
 diff --git a/src/file/fileMisc.cpp b/src/file/fileMisc.cpp
-index eccfbc8..44dda4c 100644
+index eccfbc81..44dda4c7 100644
 --- a/src/file/fileMisc.cpp
 +++ b/src/file/fileMisc.cpp
 @@ -25,6 +25,7 @@
@@ -140,7 +170,7 @@ index eccfbc8..44dda4c 100644
  {
      CInfoPBRec cpb;
 diff --git a/src/osutil.cpp b/src/osutil.cpp
-index 5431024..14346f1 100644
+index 54310245..14346f1e 100644
 --- a/src/osutil.cpp
 +++ b/src/osutil.cpp
 @@ -340,7 +340,7 @@ OSErr Executor::ReadDateTime(GUEST<ULONGINT> *secs)
@@ -152,8 +182,127 @@ index 5431024..14346f1 100644
      struct timeval thetime;
  
      thetime.tv_sec = MACTIMETOGUNIXTIME(mactime);
+diff --git a/src/quickdraw/cquick.h b/src/quickdraw/cquick.h
+index e940b632..8963ad67 100644
+--- a/src/quickdraw/cquick.h
++++ b/src/quickdraw/cquick.h
+@@ -480,8 +480,15 @@ inline bool CICON_P(Handle _icon)
+ extern void cursor_reset_current_cursor(void);
+ 
+ #define IMV_XFER_MODE_P(mode) ((mode) >= blend && (mode) <= adMin)
+-#define active_screen_addr_p(bitmap) \
+-    ((bitmap)->baseAddr == PIXMAP_BASEADDR(GD_PMAP(LM(MainDevice))))
++/* pc rootless: window backing buffers are "screen-like" bits — same depth
++ * and blit specialization as the screen (see wind/pcbridge.h). NOTE: this
++ * header is already inside `namespace Executor`, so declare bare. */
++extern bool pcRootlessIsWinBuf(uint32_t baseAddr);
++
++#define active_screen_addr_p(bitmap)                                    \
++    ((bitmap)->baseAddr == PIXMAP_BASEADDR(GD_PMAP(LM(MainDevice)))     \
++     || ::Executor::pcRootlessIsWinBuf(                                 \
++            (uint32_t)(uintptr_t)(char *)((bitmap)->baseAddr)))
+ 
+ /* gd flags */
+ #define gdDevType 0
+diff --git a/src/quickdraw/qStdRgn.cpp b/src/quickdraw/qStdRgn.cpp
+index 77fa49fc..468bba15 100644
+--- a/src/quickdraw/qStdRgn.cpp
++++ b/src/quickdraw/qStdRgn.cpp
+@@ -22,6 +22,7 @@
+ #include <quickdraw/xdblt.h>
+ #include <quickdraw/srcblt.h>
+ #include <vdriver/dirtyrect.h>
++#include <wind/pcbridge.h>
+ 
+ using namespace Executor;
+ 
+@@ -201,8 +202,12 @@ void Executor::ROMlib_blt_rgn_update_dirty_rect(RgnHandle rh,
+         int dst_top = dst_pm->bounds.top;
+         int dst_left = dst_pm->bounds.left;
+ 
+-        dirty_rect_accrue(r->top - dst_top, r->left - dst_left,
+-                          r->bottom - dst_top, r->right - dst_left);
++        /* pc rootless: window-buffer damage goes to the per-window rect */
++        if(!pcRootlessNoteDirty((uint32_t)(uintptr_t)(char *)dst_pm->baseAddr,
++                                r->top - dst_top, r->left - dst_left,
++                                r->bottom - dst_top, r->right - dst_left))
++            dirty_rect_accrue(r->top - dst_top, r->left - dst_left,
++                              r->bottom - dst_top, r->right - dst_left);
+     }
+ 
+     TEMP_ALLOC_FREE(temp_alloc_space);
+@@ -303,6 +308,11 @@ blt_pattern_to_bitmap_simple_mode(RgnHandle rh, INTEGER mode,
+     if(screen_dst_p)
+     {
+         dst_pixmap = **main_gd_pmap;
++        /* pc rootless: "screen-like" covers private window buffers too —
++         * keep the DESTINATION's addr/rowBytes (identical to the screen's
++         * for the real screen), only the format comes from the device. */
++        dst_pixmap.baseAddr = dst->baseAddr;
++        dst_pixmap.rowBytes = dst->rowBytes | PIXMAP_DEFAULT_ROW_BYTES;
+         ROMlib_fg_bk(&fg_pixel, &bk_pixel, nullptr, nullptr,
+                      pixmap_rgb_spec(*main_gd_pmap),
+                      true, false);
+@@ -330,8 +340,11 @@ blt_pattern_to_bitmap_simple_mode(RgnHandle rh, INTEGER mode,
+     if(screen_dst_p)
+     {
+         const Rect *r = &RGN_BBOX(rh);
+-        dirty_rect_accrue(r->top - dst_top, r->left - dst_left,
+-                          r->bottom - dst_top, r->right - dst_left);
++        if(!pcRootlessNoteDirty((uint32_t)(uintptr_t)(char *)dst_pixmap.baseAddr,
++                                r->top - dst_top, r->left - dst_left,
++                                r->bottom - dst_top, r->right - dst_left))
++            dirty_rect_accrue(r->top - dst_top, r->left - dst_left,
++                              r->bottom - dst_top, r->right - dst_left);
+     }
+ }
+ 
+@@ -341,6 +354,7 @@ blt_pixpat_to_pixmap_simple_mode(RgnHandle rh, INTEGER mode,
+ {
+     bool screen_dst_p;
+     int dst_top, dst_left;
++    uint32_t dst_base_for_dirty = 0;
+ 
+     {
+         HLockGuard guard1(srch), guard2(dsth);
+@@ -352,6 +366,7 @@ blt_pixpat_to_pixmap_simple_mode(RgnHandle rh, INTEGER mode,
+ 
+         dst_top = dst->bounds.top;
+         dst_left = dst->bounds.left;
++        dst_base_for_dirty = (uint32_t)(uintptr_t)(char *)dst->baseAddr;
+ 
+         if(src->patType == pixpat_old_style_pattern)
+         {
+@@ -432,8 +447,11 @@ blt_pixpat_to_pixmap_simple_mode(RgnHandle rh, INTEGER mode,
+     if(screen_dst_p)
+     {
+         const Rect *r = &RGN_BBOX(rh);
+-        dirty_rect_accrue(r->top - dst_top, r->left - dst_left,
+-                          r->bottom - dst_top, r->right - dst_left);
++        if(!pcRootlessNoteDirty(dst_base_for_dirty,
++                                r->top - dst_top, r->left - dst_left,
++                                r->bottom - dst_top, r->right - dst_left))
++            dirty_rect_accrue(r->top - dst_top, r->left - dst_left,
++                              r->bottom - dst_top, r->right - dst_left);
+     }
+ }
+ 
+@@ -592,8 +610,11 @@ blt_fancy_pat_mode_to_pixmap(RgnHandle rh, int mode,
+         int dst_top = pixmap->bounds.top;
+         int dst_left = pixmap->bounds.left;
+ 
+-        dirty_rect_accrue(r->top - dst_top, r->left - dst_left,
+-                          r->bottom - dst_top, r->right - dst_left);
++        if(!pcRootlessNoteDirty((uint32_t)(uintptr_t)(char *)pixmap->baseAddr,
++                                r->top - dst_top, r->left - dst_left,
++                                r->bottom - dst_top, r->right - dst_left))
++            dirty_rect_accrue(r->top - dst_top, r->left - dst_left,
++                              r->bottom - dst_top, r->right - dst_left);
+     }
+ 
+     HUnlock((Handle)xh);
 diff --git a/src/quickdraw/rawpatblt.cpp b/src/quickdraw/rawpatblt.cpp
-index be30ba7..a92380a 100644
+index be30ba7b..a92380a7 100644
 --- a/src/quickdraw/rawpatblt.cpp
 +++ b/src/quickdraw/rawpatblt.cpp
 @@ -195,7 +195,9 @@ fetch_next_y:
@@ -168,7 +317,7 @@ index be30ba7..a92380a 100644
                                       ((uint8_t *)xdblt_dst_baseaddr
                                        + (y * (int)xdblt_dst_row_bytes)),
 diff --git a/src/quickdraw/rawsrcblt.cpp b/src/quickdraw/rawsrcblt.cpp
-index 33921c5..de2576d 100644
+index 33921c56..de2576d1 100644
 --- a/src/quickdraw/rawsrcblt.cpp
 +++ b/src/quickdraw/rawsrcblt.cpp
 @@ -209,7 +209,9 @@ fetch_next_y:
@@ -183,7 +332,7 @@ index 33921c5..de2576d 100644
                                            ((const uint8_t *)srcblt_src_baseaddr
                                             + (first_y * srcblt_src_row_bytes)),
 diff --git a/src/serial.cpp b/src/serial.cpp
-index 818704e..484e8ee 100644
+index 818704e2..484e8ee6 100644
 --- a/src/serial.cpp
 +++ b/src/serial.cpp
 @@ -43,16 +43,29 @@
@@ -237,7 +386,7 @@ index 818704e..484e8ee 100644
  #else
                  if(serial_bios_fionread((*h)->fd, &n) < 0)
 diff --git a/src/time/syncint.cpp b/src/time/syncint.cpp
-index 887963f..c898d75 100644
+index 887963f0..c898d75d 100644
 --- a/src/time/syncint.cpp
 +++ b/src/time/syncint.cpp
 @@ -8,7 +8,7 @@
@@ -250,7 +399,7 @@ index 887963f..c898d75 100644
  #define USE_SIGNALS 0
  #else
 diff --git a/src/toolevent.cpp b/src/toolevent.cpp
-index 1fd3388..21f025b 100644
+index 1fd3388e..21f025b2 100644
 --- a/src/toolevent.cpp
 +++ b/src/toolevent.cpp
 @@ -213,7 +213,10 @@ uint32_t Executor::C_KeyTranslate(Ptr mapp, unsigned short code, GUEST<uint32_t>
@@ -266,7 +415,7 @@ index 1fd3388..21f025b 100644
  
  static void doquitreallyquits(void)
 diff --git a/src/util/macstrings.h b/src/util/macstrings.h
-index 45578e0..7a268b3 100644
+index 45578e07..7a268b38 100644
 --- a/src/util/macstrings.h
 +++ b/src/util/macstrings.h
 @@ -2,6 +2,43 @@
@@ -313,9 +462,697 @@ index 45578e0..7a268b3 100644
  #include <rsys/filesystem.h>
  #include <base/mactype.h>
  
-diff --git a/syn68k b/syn68k
---- a/syn68k
-+++ b/syn68k
-@@ -1 +1 @@
--Subproject commit efdecf34c0ae83a85bc058a8717852c0e15dbfae
-+Subproject commit efdecf34c0ae83a85bc058a8717852c0e15dbfae-dirty
+diff --git a/src/wind/pcbridge.cpp b/src/wind/pcbridge.cpp
+new file mode 100644
+index 00000000..61d9332d
+--- /dev/null
++++ b/src/wind/pcbridge.cpp
+@@ -0,0 +1,471 @@
++/* pc rootless-windows bridge — see pcbridge.h for the model.
++ *
++ * Everything here runs on the emulator (Toolbox) thread except
++ * pcRootlessDrainInput (SDL front-end thread) and the JS reader, which
++ * polls the seqlock'd Table / writes dirtyAck + the ring head from the
++ * browser main thread. Shared fields are touched through __atomic
++ * builtins; wasm shared memory makes them interoperable with JS Atomics.
++ */
++
++#include <base/common.h>
++#include <QuickDraw.h>
++#include <CQuickDraw.h>
++#include <WindowMgr.h>
++#include <MenuMgr.h>
++
++#include <quickdraw/cquick.h>
++#include <wind/wind.h>
++#include <wind/pcbridge.h>
++#include <vdriver/vdriver.h>
++
++#include <algorithm>
++#include <atomic>
++#include <cstdlib>
++#include <cstring>
++#include <unordered_map>
++
++#ifdef EMSCRIPTEN
++#include <emscripten.h>
++#define PC_EXPORT EMSCRIPTEN_KEEPALIVE
++#else
++#define PC_EXPORT
++#endif
++
++using namespace Executor;
++
++namespace
++{
++constexpr uint32_t PC_MAGIC = 0x70435257; /* 'pCRW' */
++constexpr uint32_t PC_VERSION = 1;
++constexpr int MAX_WINS = 64;
++constexpr int TITLE_BYTES = 64;
++constexpr int RING_CAP = 256;
++
++/* Kept in byte-for-byte sync with the TS reader (js/apps/executor). */
++struct WinSlot
++{
++    uint32_t hwnd;
++    uint32_t flags; /* bit0 visible, bit1 hilited */
++    int32_t zorder; /* 0 = frontmost */
++    int32_t gx, gy; /* content origin, guest-global coords */
++    int32_t w, h;
++    uint32_t buf; /* REAL buffer base (unbiased) */
++    uint32_t rowBytes;
++    uint32_t dirtySeq; /* engine bumps after updating the dirty rect */
++    uint32_t dirtyAck; /* JS stores the last dirtySeq it blitted */
++    int32_t dl, dt, dr, db; /* dirty rect, buffer-local */
++    uint32_t titleSeq;
++    uint8_t title[TITLE_BYTES]; /* pascal string, truncated */
++};
++static_assert(sizeof(WinSlot) == 128, "WinSlot layout is part of the JS ABI");
++
++struct Table
++{
++    uint32_t magic, version, seq, count;
++    uint32_t screenW, screenH, bpp, mbarHeight;
++    uint32_t frontHwnd;
++    uint32_t reserved[7];
++    WinSlot wins[MAX_WINS];
++};
++
++struct InputRec
++{
++    uint32_t type; /* 0 move, 1 down, 2 up, 3 keydown, 4 keyup */
++    int32_t x, y, aux; /* aux: Mac virtual keycode for key events */
++};
++
++struct InputRing
++{
++    uint32_t head; /* writer: JS */
++    uint32_t tail; /* reader: SDL thread */
++    uint32_t capacity;
++    uint32_t reserved;
++    InputRec recs[RING_CAP];
++};
++
++Table table = { PC_MAGIC, PC_VERSION, 0, 0, 0, 0, 0, 0, 0, {}, {} };
++InputRing ring = { 0, 0, RING_CAP, 0, {} };
++
++struct BufRec
++{
++    WindowPeek w;
++    uint8_t *bytes; /* real (unbiased) buffer */
++    int width, height, rowBytes;
++    int gx, gy;
++    uint32_t biased; /* the baseAddr value stored in the port's bits */
++    int slot;
++};
++
++std::unordered_map<uint32_t, BufRec> byWin; /* WindowPeek → rec */
++std::unordered_map<uint32_t, BufRec *> byBiased; /* biased baseAddr → rec */
++
++inline uint32_t winKey(WindowPeek w) { return (uint32_t)(uintptr_t)w; }
++
++inline void atomicStore(uint32_t *p, uint32_t v)
++{
++    __atomic_store_n(p, v, __ATOMIC_RELEASE);
++}
++inline uint32_t atomicLoad(const uint32_t *p)
++{
++    return __atomic_load_n(p, __ATOMIC_ACQUIRE);
++}
++
++void contentGeometry(WindowPeek w, int *gx, int *gy, int *cw, int *ch)
++{
++    /* Global content origin: portRect.topLeft - portBits.bounds.topLeft
++     * (invariant under SetOrigin). */
++    *gx = PORT_RECT(w).left - PORT_BOUNDS(w).left;
++    *gy = PORT_RECT(w).top - PORT_BOUNDS(w).top;
++    *cw = PORT_RECT(w).right - PORT_RECT(w).left;
++    *ch = PORT_RECT(w).bottom - PORT_RECT(w).top;
++}
++
++/* baseAddr bias: buffer[0] is the pixel at global (gx,gy); the blitters
++ * address via bounds, so baseAddr = real - (gy*rowBytes + gx*4). uint32
++ * wraparound in the intermediate is fine — offsets re-wrap exactly
++ * (wasm32 pointer math is modular). */
++uint32_t biasedAddr(const BufRec &r)
++{
++    return (uint32_t)(uintptr_t)r.bytes
++        - (uint32_t)(r.gy * r.rowBytes + r.gx * 4);
++}
++
++void setPortBaseAddr(WindowPeek w, uint32_t biased, int rowBytes)
++{
++    if(CGrafPort_p(w))
++    {
++        PixMapHandle pm = CPORT_PIXMAP_X_NO_ASSERT((CGrafPtr)w);
++        PIXMAP_BASEADDR(pm) = (Ptr)(uintptr_t)biased;
++        (*pm)->rowBytes = (int16_t)(rowBytes | ((*pm)->rowBytes & 0xC000));
++    }
++    else
++    {
++        GrafPtr gp = (GrafPtr)w;
++        gp->portBits.baseAddr = (Ptr)(uintptr_t)biased;
++        gp->portBits.rowBytes = (int16_t)rowBytes;
++    }
++}
++
++bool screen32()
++{
++    return PIXMAP_PIXEL_SIZE(GD_PMAP(LM(MainDevice))) == 32;
++}
++
++int freeSlot()
++{
++    for(int i = 0; i < MAX_WINS; i++)
++        if(table.wins[i].hwnd == 0)
++            return i;
++    return -1;
++}
++
++void markFullDirty(BufRec &r)
++{
++    WinSlot &s = table.wins[r.slot];
++    uint32_t seq = atomicLoad(&s.dirtySeq);
++    s.dl = 0;
++    s.dt = 0;
++    s.dr = r.width;
++    s.db = r.height;
++    atomicStore(&s.dirtySeq, seq + 1);
++}
++} /* namespace */
++
++bool Executor::pcRootlessEnabled()
++{
++    static int cached = -1;
++    if(cached < 0)
++    {
++        const char *v = getenv("PC_ROOTLESS_WINDOWS");
++        cached = (v && v[0] == '1') ? 1 : 0;
++    }
++    return cached == 1;
++}
++
++void Executor::pcRootlessWindowCreated(WindowPeek w)
++{
++    if(!pcRootlessEnabled() || !screen32())
++        return;
++    if(byWin.count(winKey(w)))
++        return;
++
++    int slot = freeSlot();
++    if(slot < 0)
++    {
++        warning_unexpected("pc rootless: out of window slots");
++        return;
++    }
++
++    int gx, gy, cw, ch;
++    contentGeometry(w, &gx, &gy, &cw, &ch);
++    if(cw <= 0 || ch <= 0)
++    {
++        cw = std::max(cw, 1);
++        ch = std::max(ch, 1);
++    }
++
++    BufRec r;
++    r.w = w;
++    r.width = cw;
++    r.height = ch;
++    r.rowBytes = cw * 4;
++    r.gx = gx;
++    r.gy = gy;
++    r.slot = slot;
++    r.bytes = (uint8_t *)malloc((size_t)r.rowBytes * ch);
++    if(!r.bytes)
++        return;
++    memset(r.bytes, 0xFF, (size_t)r.rowBytes * ch); /* white */
++    r.biased = biasedAddr(r);
++
++    setPortBaseAddr(w, r.biased, r.rowBytes);
++
++    auto [it, ok] = byWin.emplace(winKey(w), r);
++    byBiased[r.biased] = &it->second;
++
++    WinSlot &s = table.wins[slot];
++    memset(&s, 0, sizeof(s));
++    s.hwnd = winKey(w);
++    s.buf = (uint32_t)(uintptr_t)r.bytes;
++    s.rowBytes = r.rowBytes;
++    s.gx = gx;
++    s.gy = gy;
++    s.w = cw;
++    s.h = ch;
++    markFullDirty(it->second);
++    pcRootlessPublish();
++}
++
++void Executor::pcRootlessWindowDisposed(WindowPeek w)
++{
++    auto it = byWin.find(winKey(w));
++    if(it == byWin.end())
++        return;
++    BufRec &r = it->second;
++
++    /* Point the dying port back at the screen so any late draws scribble
++     * the (invisible) screen instead of freed memory. */
++    PixMapHandle screenPM = GD_PMAP(LM(MainDevice));
++    setPortBaseAddr(w, (uint32_t)(uintptr_t)(char *)PIXMAP_BASEADDR(screenPM),
++                    PIXMAP_ROWBYTES(screenPM) & 0x3FFF);
++
++    table.wins[r.slot].hwnd = 0;
++    byBiased.erase(r.biased);
++    free(r.bytes);
++    byWin.erase(it);
++    pcRootlessPublish();
++}
++
++void Executor::pcRootlessWindowMoved(WindowPeek w)
++{
++    auto it = byWin.find(winKey(w));
++    if(it == byWin.end())
++        return;
++    BufRec &r = it->second;
++
++    int gx, gy, cw, ch;
++    contentGeometry(w, &gx, &gy, &cw, &ch);
++    if(gx == r.gx && gy == r.gy)
++        return;
++
++    byBiased.erase(r.biased);
++    r.gx = gx;
++    r.gy = gy;
++    r.biased = biasedAddr(r);
++    byBiased[r.biased] = &r;
++    setPortBaseAddr(w, r.biased, r.rowBytes);
++
++    table.wins[r.slot].gx = gx;
++    table.wins[r.slot].gy = gy;
++    pcRootlessPublish();
++}
++
++void Executor::pcRootlessWindowResized(WindowPeek w)
++{
++    auto it = byWin.find(winKey(w));
++    if(it == byWin.end())
++        return;
++    BufRec &r = it->second;
++
++    int gx, gy, cw, ch;
++    contentGeometry(w, &gx, &gy, &cw, &ch);
++    cw = std::max(cw, 1);
++    ch = std::max(ch, 1);
++    if(cw == r.width && ch == r.height)
++    {
++        pcRootlessWindowMoved(w);
++        return;
++    }
++
++    int newRowBytes = cw * 4;
++    uint8_t *nb = (uint8_t *)malloc((size_t)newRowBytes * ch);
++    if(!nb)
++        return;
++    memset(nb, 0xFF, (size_t)newRowBytes * ch);
++    int copyRows = std::min(ch, r.height);
++    int copyBytes = std::min(newRowBytes, r.rowBytes);
++    for(int y = 0; y < copyRows; y++)
++        memcpy(nb + (size_t)y * newRowBytes, r.bytes + (size_t)y * r.rowBytes,
++               copyBytes);
++
++    byBiased.erase(r.biased);
++    free(r.bytes);
++    r.bytes = nb;
++    r.width = cw;
++    r.height = ch;
++    r.rowBytes = newRowBytes;
++    r.gx = gx;
++    r.gy = gy;
++    r.biased = biasedAddr(r);
++    byBiased[r.biased] = &r;
++    setPortBaseAddr(w, r.biased, r.rowBytes);
++
++    WinSlot &s = table.wins[r.slot];
++    s.buf = (uint32_t)(uintptr_t)r.bytes;
++    s.rowBytes = r.rowBytes;
++    s.gx = gx;
++    s.gy = gy;
++    s.w = cw;
++    s.h = ch;
++    markFullDirty(r);
++    pcRootlessPublish();
++}
++
++void Executor::pcRootlessPublish()
++{
++    if(!pcRootlessEnabled())
++        return;
++
++    uint32_t seq = table.seq;
++    atomicStore(&table.seq, seq + 1); /* odd: writing */
++
++    table.screenW = qdGlobals().screenBits.bounds.right
++        - qdGlobals().screenBits.bounds.left;
++    table.screenH = qdGlobals().screenBits.bounds.bottom
++        - qdGlobals().screenBits.bounds.top;
++    table.bpp = PIXMAP_PIXEL_SIZE(GD_PMAP(LM(MainDevice)));
++    table.mbarHeight = LM(MBarHeight);
++
++    WindowPtr front = FrontWindow();
++    table.frontHwnd = front ? winKey((WindowPeek)front) : 0;
++
++    int z = 0;
++    uint32_t count = 0;
++    for(WindowPeek wp = LM(WindowList); wp; wp = WINDOW_NEXT_WINDOW(wp))
++    {
++        auto it = byWin.find(winKey(wp));
++        if(it == byWin.end())
++            continue;
++        WinSlot &s = table.wins[it->second.slot];
++        s.zorder = z++;
++        s.flags = (WINDOW_VISIBLE(wp) ? 1 : 0) | (WINDOW_HILITED(wp) ? 2 : 0);
++        s.gx = it->second.gx;
++        s.gy = it->second.gy;
++        s.w = it->second.width;
++        s.h = it->second.height;
++        count++;
++
++        StringHandle th = WINDOW_TITLE(wp);
++        if(th && *th)
++        {
++            uint8_t len = (uint8_t)std::min<int>((*th)[0], TITLE_BYTES - 1);
++            if(len != s.title[0] || memcmp(s.title + 1, (char *)*th + 1, len) != 0)
++            {
++                s.title[0] = len;
++                memcpy(s.title + 1, (char *)*th + 1, len);
++                s.titleSeq++;
++            }
++        }
++    }
++    table.count = count;
++
++    atomicStore(&table.seq, seq + 2); /* even: stable */
++}
++
++bool Executor::pcRootlessIsWinBuf(uint32_t baseAddr)
++{
++    if(byBiased.empty())
++        return false;
++    return byBiased.find(baseAddr) != byBiased.end();
++}
++
++bool Executor::pcRootlessNoteDirty(uint32_t baseAddr, int top, int left,
++                                   int bottom, int right)
++{
++    if(byBiased.empty())
++        return false;
++    auto it = byBiased.find(baseAddr);
++    if(it == byBiased.end())
++        return false;
++    BufRec &r = *it->second;
++    WinSlot &s = table.wins[r.slot];
++
++    top = std::max(top, 0);
++    left = std::max(left, 0);
++    bottom = std::min(bottom, r.height);
++    right = std::min(right, r.width);
++    if(top >= bottom || left >= right)
++        return true;
++
++    uint32_t seq = atomicLoad(&s.dirtySeq);
++    uint32_t ack = atomicLoad(&s.dirtyAck);
++    if(ack == seq)
++    {
++        s.dl = left;
++        s.dt = top;
++        s.dr = right;
++        s.db = bottom;
++    }
++    else
++    {
++        s.dl = std::min(s.dl, left);
++        s.dt = std::min(s.dt, top);
++        s.dr = std::max(s.dr, right);
++        s.db = std::max(s.db, bottom);
++    }
++    atomicStore(&s.dirtySeq, seq + 1);
++    return true;
++}
++
++void Executor::pcRootlessDrainInput(IEventListener *listener)
++{
++    if(!pcRootlessEnabled() || !listener)
++        return;
++    uint32_t head = atomicLoad(&ring.head);
++    uint32_t tail = ring.tail;
++    while(tail != head)
++    {
++        const InputRec &rec = ring.recs[tail % RING_CAP];
++        switch(rec.type)
++        {
++            case 0:
++                listener->mouseMoved(rec.x, rec.y);
++                break;
++            case 1:
++                listener->mouseButtonEvent(true, rec.x, rec.y);
++                break;
++            case 2:
++                listener->mouseButtonEvent(false, rec.x, rec.y);
++                break;
++            case 3:
++                listener->keyboardEvent(true, (unsigned char)rec.aux);
++                break;
++            case 4:
++                listener->keyboardEvent(false, (unsigned char)rec.aux);
++                break;
++        }
++        tail++;
++    }
++    atomicStore(&ring.tail, tail);
++}
++
++extern "C" {
++PC_EXPORT uint32_t pc_rootless_table(void)
++{
++    return (uint32_t)(uintptr_t)&table;
++}
++PC_EXPORT uint32_t pc_rootless_ring(void)
++{
++    return (uint32_t)(uintptr_t)&ring;
++}
++}
+diff --git a/src/wind/pcbridge.h b/src/wind/pcbridge.h
+new file mode 100644
+index 00000000..d2712f60
+--- /dev/null
++++ b/src/wind/pcbridge.h
+@@ -0,0 +1,62 @@
++#pragma once
++
++/* pc rootless-windows bridge (wasm host integration, not upstream).
++ *
++ * When enabled (env PC_ROOTLESS_WINDOWS=1, set from the embedding page via
++ * Module.ENV), every Mac window gets a PRIVATE 32bpp backing buffer instead
++ * of drawing into the shared screen framebuffer:
++ *
++ *   - ROMlib_new_window_common points the fresh port's bits at the buffer
++ *     with a BIASED baseAddr, so the classic dual-duty portBits.bounds
++ *     (pixel addressing AND LocalToGlobal) keeps working unchanged.
++ *   - CalcVis stops subtracting the windows above: nothing occludes
++ *     anything, each window always owns its full content pixels.
++ *   - The QuickDraw dirty-rect funnel routes window-buffer damage into a
++ *     per-window dirty rect instead of the global screen dirty list.
++ *   - Window Manager mutations publish a seqlock'd snapshot table into
++ *     plain wasm memory; the embedding page polls it (rAF) to mount/move/
++ *     retitle/restack one host window per Mac window and blit dirty
++ *     regions. An SPSC input ring carries mouse/key events back in, drained
++ *     on the SDL thread into the normal IEventListener callbacks.
++ *
++ * Requires --bpp 32 (buffers inherit the screen depth; the "screen-like
++ * bits" test tells the blitters a window buffer has screen depth, which is
++ * only true at 32bpp for us).
++ */
++
++#include <WindowMgr.h>
++#include <cstdint>
++
++namespace Executor
++{
++class IEventListener;
++
++/* Env-gated master switch (cached after first call). */
++bool pcRootlessEnabled();
++
++/* Window lifecycle (all called on the emulator thread). */
++void pcRootlessWindowCreated(WindowPeek w);   /* after OpenPort/OpenCPort + bounds/rect setup */
++void pcRootlessWindowDisposed(WindowPeek w);  /* from CloseWindow, before ClosePort */
++void pcRootlessWindowMoved(WindowPeek w);     /* after PORT_BOUNDS updated by MoveWindow */
++void pcRootlessWindowResized(WindowPeek w);   /* after PORT_RECT updated by SizeWindow */
++
++/* Rewrite the export table from LM(WindowList) (seqlock'd; cheap no-op when
++ * disabled). Called from ROMlib_rootless_update plus title/hilite changes. */
++void pcRootlessPublish();
++
++/* True if this baseAddr (as stored in a BitMap/PixMap) is a registered
++ * window buffer — the "screen-like bits" extension used by
++ * active_screen_addr_p so depth inference and blit specialization treat
++ * window buffers exactly like the screen. */
++bool pcRootlessIsWinBuf(uint32_t baseAddr);
++
++/* Dirty-note hook for the QuickDraw accrue sites. Coordinates are
++ * buffer-relative (same values the sites feed dirty_rect_accrue for the
++ * screen). Returns true when the bits belong to a window buffer (caller
++ * skips the global screen accrue). */
++bool pcRootlessNoteDirty(uint32_t baseAddr, int top, int left, int bottom, int right);
++
++/* Drain the input ring into the vdriver event callbacks. Called on the SDL
++ * (front-end) thread each event-loop iteration. */
++void pcRootlessDrainInput(IEventListener *listener);
++}
+diff --git a/src/wind/windDisplay.cpp b/src/wind/windDisplay.cpp
+index de42c267..21c57163 100644
+--- a/src/wind/windDisplay.cpp
++++ b/src/wind/windDisplay.cpp
+@@ -12,6 +12,7 @@
+ /* get {C}PORT_... accessors */
+ #include <quickdraw/cquick.h>
+ #include <wind/wind.h>
++#include <wind/pcbridge.h>
+ 
+ using namespace Executor;
+ 
+@@ -30,6 +31,7 @@ void Executor::C_SetWTitle(WindowPtr w, ConstStringPtr t)
+         ClipAbove((WindowPeek)w);
+         WINDCALL(w, wDraw, 0);
+     }
++    pcRootlessPublish(); /* pc rootless: host titlebar follows */
+ }
+ 
+ void Executor::C_GetWTitle(WindowPtr w, StringPtr t)
+@@ -76,6 +78,7 @@ void Executor::C_HiliteWindow(WindowPtr w, Boolean flag)
+         WINDOW_HILITED(w) = false;
+         WINDCALL(w, wDraw, 0);
+     }
++    pcRootlessPublish(); /* pc rootless: host active state follows */
+ }
+ 
+ void Executor::C_BringToFront(WindowPtr w)
+diff --git a/src/wind/windInit.cpp b/src/wind/windInit.cpp
+index be15d5c3..80c088e0 100644
+--- a/src/wind/windInit.cpp
++++ b/src/wind/windInit.cpp
+@@ -22,6 +22,7 @@
+ 
+ #include <quickdraw/cquick.h>
+ #include <wind/wind.h>
++#include <wind/pcbridge.h>
+ #include <menu/menu.h>
+ #include <res/resource.h>
+ #include <error/system_error.h>
+@@ -371,6 +372,9 @@ ROMlib_new_window_common(WindowPeek w,
+     OffsetRect(&PORT_BOUNDS(w), -bounds->left, -bounds->top);
+     PORT_RECT(w) = *bounds;
+     OffsetRect(&PORT_RECT(w), -bounds->left, -bounds->top);
++    /* pc rootless: give the window a private backing buffer (biased
++     * baseAddr keeps portBits.bounds semantics intact). */
++    pcRootlessWindowCreated(w);
+     {
+         HLockGuard guard(WINDOW_TITLE(w));
+         WINDOW_TITLE_WIDTH(w) = StringWidth(*WINDOW_TITLE(w));
+@@ -634,6 +638,8 @@ void Executor::C_CloseWindow(WindowPtr w)
+ 
+     if(WINDOW_PIC(w))
+         KillPicture(WINDOW_PIC(w));
++    /* pc rootless: release the backing buffer, repoint bits at the screen */
++    pcRootlessWindowDisposed((WindowPeek)w);
+     ClosePort((GrafPtr)w);
+     SetPort(savgp);
+     if(LM(CurActivate) == w)
+diff --git a/src/wind/windMisc.cpp b/src/wind/windMisc.cpp
+index 2696c63e..97821f77 100644
+--- a/src/wind/windMisc.cpp
++++ b/src/wind/windMisc.cpp
+@@ -14,6 +14,7 @@
+ 
+ #include <quickdraw/cquick.h>
+ #include <wind/wind.h>
++#include <wind/pcbridge.h>
+ #include <rsys/hook.h>
+ #include <MemoryMgr.h>
+ 
+@@ -372,11 +373,21 @@ void Executor::C_CalcVis(WindowPeek w)
+ 
+     if(w && WINDOW_VISIBLE(w))
+     {
+-        SectRgn(LM(GrayRgn), WINDOW_CONT_REGION(w), PORT_VIS_REGION(w));
+-        for(wp = LM(WindowList); wp != w; wp = WINDOW_NEXT_WINDOW(wp))
+-            if(WINDOW_VISIBLE(wp))
+-                DiffRgn(PORT_VIS_REGION(w), WINDOW_STRUCT_REGION(wp),
+-                        PORT_VIS_REGION(w));
++        if(pcRootlessEnabled())
++        {
++            /* pc rootless: each window owns its full content pixels in a
++             * private buffer — nothing occludes anything, and the host
++             * desktop (not GrayRgn) decides what's on screen. */
++            CopyRgn(WINDOW_CONT_REGION(w), PORT_VIS_REGION(w));
++        }
++        else
++        {
++            SectRgn(LM(GrayRgn), WINDOW_CONT_REGION(w), PORT_VIS_REGION(w));
++            for(wp = LM(WindowList); wp != w; wp = WINDOW_NEXT_WINDOW(wp))
++                if(WINDOW_VISIBLE(wp))
++                    DiffRgn(PORT_VIS_REGION(w), WINDOW_STRUCT_REGION(wp),
++                            PORT_VIS_REGION(w));
++        }
+         OffsetRgn(PORT_VIS_REGION(w),
+                   PORT_BOUNDS(w).left,
+                   PORT_BOUNDS(w).top);
+diff --git a/src/wind/windRootless.cpp b/src/wind/windRootless.cpp
+index b23488d0..5357f998 100644
+--- a/src/wind/windRootless.cpp
++++ b/src/wind/windRootless.cpp
+@@ -1,4 +1,5 @@
+ #include <wind/wind.h>
++#include <wind/pcbridge.h>
+ #include <vdriver/vdriver.h>
+ #include <MenuMgr.h>
+ 
+@@ -16,6 +17,9 @@ void Executor::ROMlib_rootless_update(RgnHandle extra)
+ #ifdef LOG_ROOTLESS
+     std::cout << "ROMlib_rootless_update\n";
+ #endif
++    /* pc rootless: every Window Manager mutation funnels through here —
++     * republish the window snapshot table for the host. */
++    pcRootlessPublish();
+     if(vdriver->isRootless())
+     {
+         RgnHandle rgn = NewRgn();
+diff --git a/src/wind/windSize.cpp b/src/wind/windSize.cpp
+index 790e75c3..59f6c68e 100644
+--- a/src/wind/windSize.cpp
++++ b/src/wind/windSize.cpp
+@@ -15,6 +15,7 @@
+ 
+ #include <quickdraw/cquick.h>
+ #include <wind/wind.h>
++#include <wind/pcbridge.h>
+ 
+ #include <algorithm>
+ 
+@@ -133,6 +134,8 @@ void Executor::C_MoveWindow(WindowPtr wp, INTEGER h, INTEGER v, Boolean front)
+     OffsetRgn(WINDOW_CONT_REGION(w), h, v);
+     OffsetRgn(WINDOW_UPDATE_REGION(w), h, v);
+     OffsetRect(&PORT_BOUNDS(w), -h, -v);
++    /* pc rootless: bounds moved → re-bias the backing buffer's baseAddr */
++    pcRootlessWindowMoved(w);
+     if(WINDOW_VISIBLE(w))
+     {
+         ClipRect(&GD_BOUNDS(LM(TheGDevice)));
+@@ -285,6 +288,9 @@ void Executor::C_SizeWindow(WindowPtr w, INTEGER width, INTEGER height,
+         PORT_RECT(w).right = PORT_RECT(w).left + width;
+         PORT_RECT(w).bottom = PORT_RECT(w).top + height;
+ 
++        /* pc rootless: grow/shrink the private backing buffer */
++        pcRootlessWindowResized((WindowPeek)w);
++
+         ThePortGuard guard(wmgr_port);
+         WINDCALL(w, wCalcRgns, 0);
+         if(WINDOW_VISIBLE(w))

@@ -39,6 +39,11 @@ set -euo pipefail
 VENDOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="${WORK:-$VENDOR_DIR/.build}"
 mkdir -p "$WORK"
+# The build-time codegen tools (syngen, powergenerator, …) are emitted as
+# CommonJS .js and run under node. The default WORK dir sits inside the pc
+# repo, where vendor/package.json declares "type":"module" — which would make
+# node parse them as ESM ("require is not defined"). Shield the whole tree.
+echo '{"type":"commonjs"}' > "$WORK/package.json"
 
 # Pinned revisions (autc04/executor @ master 2026-07, + its submodule SHAs)
 EXECUTOR_REPO="${EXECUTOR_REPO:-https://github.com/autc04/executor.git}"
@@ -113,7 +118,7 @@ if [ ! -d "$SRC" ]; then
     git clone "$EXECUTOR_REPO" "$SRC"
     cd "$SRC"
     git checkout "$EXECUTOR_REF"
-    git submodule update --init --depth 1 syn68k PowerCore multiversal cxmon lmdb lmdbxx cmrc
+    git submodule update --init --depth 1 syn68k PowerCore multiversal cxmon lmdb lmdbxx cmrc tests/googletest
     echo "== applying patches =="
     git apply "$VENDOR_DIR/patches/executor-main.patch"
     git -C syn68k apply "$VENDOR_DIR/patches/executor-syn68k.patch"

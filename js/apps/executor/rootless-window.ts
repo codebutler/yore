@@ -1,0 +1,431 @@
+// rootless-window.ts — the pc-side compositor for Executor's rootless
+// (frameless) window mode. The engine patch (vendor/executor SOURCE.md §
+// "pc rootless-windows bridge") gives every Mac window a PRIVATE 32bpp
+// backing buffer and publishes a seqlock'd snapshot table + per-window
+// dirty rects into wasm memory; input flows back through an SPSC ring.
+// This driver polls the table each rAF and keeps one pc cb-window per
+// visible Mac window: mounts on create, closes on dispose, follows
+// move/resize/retitle, and blits dirty buffer regions into each window's
+// canvas. Guest global coordinates are identity-mapped to pc desktop
+// coordinates (#content is inset:0), so a Mac window at (gx,gy) IS the pc
+// window at left:gx top:gy.
+//
+// DOM-typed, zero `any`: registered in tsconfig.drivers.json (which also
+// exempts it from the no-DOM gate).
+
+import { mountToolkitWindow } from "../../gui-app.ts";
+import { closeWindow, showWindowGroup } from "../../window-actions.js";
+import { toMacKeyCode } from "../../wasm-worker/keymap.js";
+import { buildExecutorView } from "./view.ts";
+
+// ── wasm ABI (byte-for-byte sync with vendor/executor pcbridge.cpp) ──────
+
+const PC_MAGIC = 0x70435257; // 'pCRW'
+const HDR_WORDS = 16;
+const SLOT_WORDS = 32;
+const MAX_WINS = 64;
+const TITLE_BYTES = 64;
+const RING_HDR_WORDS = 4;
+const RING_CAP = 256;
+const RING_REC_WORDS = 4;
+
+// Header word offsets (mbarHeight=7 and frontHwnd=8 arrive with slice 3)
+const H_MAGIC = 0,
+  H_SEQ = 2;
+// Slot word offsets
+const S_HWND = 0,
+  S_FLAGS = 1,
+  S_GX = 3,
+  S_GY = 4,
+  S_W = 5,
+  S_H = 6,
+  S_BUF = 7,
+  S_ROWBYTES = 8,
+  S_DIRTYSEQ = 9,
+  S_DIRTYACK = 10,
+  S_DL = 11,
+  S_DT = 12,
+  S_DR = 13,
+  S_DB = 14,
+  S_TITLESEQ = 15,
+  S_TITLE = 16;
+// Input record types
+const IN_MOVE = 0,
+  IN_DOWN = 1,
+  IN_UP = 2,
+  IN_KEYDOWN = 3,
+  IN_KEYUP = 4;
+
+interface RootlessModule {
+  HEAPU8: Uint8Array;
+  HEAPU32: Uint32Array;
+  _pc_rootless_table(): number;
+  _pc_rootless_ring(): number;
+}
+
+interface GuestView {
+  hwnd: number;
+  winEl: HTMLElement | null;
+  canvas: HTMLCanvasElement | null;
+  ctx: CanvasRenderingContext2D | null;
+  image: ImageData | null;
+  w: number;
+  h: number;
+  gx: number;
+  gy: number;
+  lastDirtySeq: number;
+  lastTitleSeq: number;
+  setTitle: (t: string) => void;
+  unwire: (() => void) | null;
+  dead: boolean;
+}
+
+export interface RootlessCompositor {
+  start(): void;
+  dispose(): void;
+}
+
+// Mac Roman ≈ latin1 for the ASCII range titles are mostly in; decode
+// pascal-string bytes permissively.
+function decodeTitle(bytes: Uint8Array): string {
+  const len = Math.min(bytes[0], TITLE_BYTES - 1);
+  let s = "";
+  for (let i = 1; i <= len; i++) s += String.fromCharCode(bytes[i]);
+  return s;
+}
+
+export function createRootlessCompositor(mod: RootlessModule): RootlessCompositor {
+  const tableByte = mod._pc_rootless_table();
+  const ringByte = mod._pc_rootless_ring();
+  const tableW = tableByte >> 2;
+  const ringW = ringByte >> 2;
+
+  const views = new Map<number, GuestView>();
+  let raf = 0;
+  let disposed = false;
+
+  // Heap views are re-fetched every use: memory growth replaces them.
+  const u32 = () => mod.HEAPU32;
+  const u8 = () => mod.HEAPU8;
+
+  // ── input ring (SPSC: we write head, engine reads tail) ────────────────
+
+  function pushInput(type: number, x: number, y: number, aux: number): void {
+    const U = u32();
+    const head = Atomics.load(U, ringW + 0);
+    const tail = Atomics.load(U, ringW + 1);
+    if (head - tail >= RING_CAP) return; // full — drop (engine is wedged)
+    const rec = ringW + RING_HDR_WORDS + (head % RING_CAP) * RING_REC_WORDS;
+    U[rec + 0] = type;
+    U[rec + 1] = x | 0;
+    U[rec + 2] = y | 0;
+    U[rec + 3] = aux | 0;
+    Atomics.store(U, ringW + 0, head + 1);
+  }
+
+  // ── per-window input wiring: canvas-local → guest-global coords ───────
+
+  function wireInput(view: GuestView): () => void {
+    const cv = view.canvas!;
+    const toGuest = (e: MouseEvent) => {
+      const rect = cv.getBoundingClientRect();
+      return {
+        x: Math.round(view.gx + (e.clientX - rect.left)),
+        y: Math.round(view.gy + (e.clientY - rect.top)),
+      };
+    };
+    let dragging = false;
+    const onWinMove = (e: MouseEvent) => {
+      if (!dragging) return;
+      const { x, y } = toGuest(e);
+      pushInput(IN_MOVE, x, y, 0);
+    };
+    const onWinUp = (e: MouseEvent) => {
+      if (!dragging) return;
+      dragging = false;
+      const { x, y } = toGuest(e);
+      pushInput(IN_UP, x, y, 0);
+      window.removeEventListener("mousemove", onWinMove, true);
+      window.removeEventListener("mouseup", onWinUp, true);
+    };
+    const onDown = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      cv.focus();
+      const { x, y } = toGuest(e);
+      pushInput(IN_DOWN, x, y, 0);
+      dragging = true;
+      window.addEventListener("mousemove", onWinMove, true);
+      window.addEventListener("mouseup", onWinUp, true);
+    };
+    const onMove = (e: MouseEvent) => {
+      if (dragging) return;
+      const { x, y } = toGuest(e);
+      pushInput(IN_MOVE, x, y, 0);
+    };
+    const onKey = (down: boolean) => (e: KeyboardEvent) => {
+      const mac = toMacKeyCode(e.code);
+      if (mac == null) return;
+      // Leave browser-critical chords alone (reload, devtools, paste into
+      // other apps is not a thing here — the Mac has focus).
+      if (e.metaKey && (e.code === "KeyR" || e.code === "KeyW")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pushInput(down ? IN_KEYDOWN : IN_KEYUP, 0, 0, mac);
+    };
+    const onKeyDown = onKey(true);
+    const onKeyUp = onKey(false);
+    const onCtx = (e: Event) => e.preventDefault();
+
+    cv.addEventListener("mousedown", onDown);
+    cv.addEventListener("mousemove", onMove);
+    cv.addEventListener("keydown", onKeyDown);
+    cv.addEventListener("keyup", onKeyUp);
+    cv.addEventListener("contextmenu", onCtx);
+    return () => {
+      cv.removeEventListener("mousedown", onDown);
+      cv.removeEventListener("mousemove", onMove);
+      cv.removeEventListener("keydown", onKeyDown);
+      cv.removeEventListener("keyup", onKeyUp);
+      cv.removeEventListener("contextmenu", onCtx);
+      window.removeEventListener("mousemove", onWinMove, true);
+      window.removeEventListener("mouseup", onWinUp, true);
+    };
+  }
+
+  // ── window lifecycle ───────────────────────────────────────────────────
+
+  function mountView(hwnd: number, title: string, w: number, h: number): GuestView {
+    const view: GuestView = {
+      hwnd,
+      winEl: null,
+      canvas: null,
+      ctx: null,
+      image: null,
+      w,
+      h,
+      gx: 0,
+      gy: 0,
+      lastDirtySeq: 0,
+      lastTitleSeq: 0,
+      setTitle: () => {},
+      unwire: null,
+      dead: false,
+    };
+    void mountToolkitWindow(
+      {
+        app: "executor",
+        group: "executor",
+        // Unique internal window name; the visible label is set via chrome.
+        title: `mac-${hwnd.toString(16)}`,
+        label: title || "Mac",
+        width: w + 8,
+        height: h + 30,
+        noResize: true,
+        noMaximize: true,
+        minimized: true,
+        // Slice 1: pc's × can't yet ask the guest to close — swallow it.
+        onClose: () => {},
+      },
+      (chrome) => {
+        chrome.setTitle(title || "Mac");
+        view.setTitle = (t) => chrome.setTitle(t);
+        const frame = buildExecutorView(chrome);
+        frame.withHost((el) => {
+          const host = el as HTMLElement;
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          canvas.tabIndex = 0;
+          canvas.style.cssText = "position:absolute;left:0;top:0;display:block;outline:none;";
+          host.appendChild(canvas);
+          view.canvas = canvas;
+          view.ctx = canvas.getContext("2d");
+          view.image = new ImageData(w, h);
+        });
+        return frame;
+      },
+    ).then(({ win }) => {
+      if (disposed || view.dead) {
+        closeWindow(win);
+        return;
+      }
+      const winEl = win as HTMLElement;
+      view.winEl = winEl;
+      view.unwire = wireInput(view);
+      // Fit the frame so the body exactly matches the Mac window content.
+      const host = view.canvas?.parentElement;
+      if (host && view.canvas) {
+        view.canvas.style.width = view.w + "px";
+        view.canvas.style.height = view.h + "px";
+        const dw = winEl.offsetWidth - host.clientWidth;
+        const dh = winEl.offsetHeight - host.clientHeight;
+        if (dw >= 0 && dh >= 0 && winEl.offsetWidth > 0) {
+          winEl.style.width = view.w + dw + "px";
+          winEl.style.height = view.h + dh + "px";
+        }
+      }
+      positionView(view);
+      showWindowGroup(win);
+    });
+    return view;
+  }
+
+  function positionView(view: GuestView): void {
+    if (!view.winEl) return;
+    // Identity map: guest global == pc desktop. The pc chrome (titlebar)
+    // hangs ABOVE the content, so align the BODY to the guest position by
+    // offsetting the frame; slice 1 keeps it simple and aligns the frame.
+    view.winEl.style.left = view.gx + "px";
+    view.winEl.style.top = Math.max(0, view.gy) + "px";
+  }
+
+  function destroyView(view: GuestView): void {
+    view.dead = true;
+    view.unwire?.();
+    view.unwire = null;
+    if (view.winEl) closeWindow(view.winEl);
+    views.delete(view.hwnd);
+  }
+
+  // ── dirty blit: guest 32bpp big-endian XRGB → canvas RGBA ─────────────
+
+  function blit(view: GuestView, slotW: number): void {
+    const U = u32();
+    const dirtySeq = Atomics.load(U, slotW + S_DIRTYSEQ);
+    if (dirtySeq === view.lastDirtySeq) return;
+    if (!view.ctx || !view.image) return;
+    const B = u8();
+    const buf = U[slotW + S_BUF];
+    const rowBytes = U[slotW + S_ROWBYTES];
+    let dl = U[slotW + S_DL] | 0;
+    let dt = U[slotW + S_DT] | 0;
+    let dr = U[slotW + S_DR] | 0;
+    let db = U[slotW + S_DB] | 0;
+    dl = Math.max(0, Math.min(dl, view.w));
+    dr = Math.max(dl, Math.min(dr, view.w));
+    dt = Math.max(0, Math.min(dt, view.h));
+    db = Math.max(dt, Math.min(db, view.h));
+    if (dr > dl && db > dt) {
+      const out = view.image.data;
+      for (let y = dt; y < db; y++) {
+        let src = buf + y * rowBytes + dl * 4;
+        let dst = (y * view.w + dl) * 4;
+        for (let x = dl; x < dr; x++) {
+          // guest pixel bytes: [X, R, G, B] (big-endian XRGB)
+          out[dst] = B[src + 1];
+          out[dst + 1] = B[src + 2];
+          out[dst + 2] = B[src + 3];
+          out[dst + 3] = 255;
+          src += 4;
+          dst += 4;
+        }
+      }
+      view.ctx.putImageData(view.image, 0, 0, dl, dt, dr - dl, db - dt);
+    }
+    view.lastDirtySeq = dirtySeq;
+    Atomics.store(U, slotW + S_DIRTYACK, dirtySeq);
+  }
+
+  // ── the poll loop ──────────────────────────────────────────────────────
+
+  function tick(): void {
+    if (disposed) return;
+    raf = requestAnimationFrame(tick);
+    const U = u32();
+    if (U[tableW + H_MAGIC] !== PC_MAGIC) return; // engine not up yet
+
+    const seqBefore = Atomics.load(U, tableW + H_SEQ);
+    if (seqBefore & 1) return; // writer active — try next frame
+
+    const live = new Set<number>();
+    for (let i = 0; i < MAX_WINS; i++) {
+      const slotW = tableW + HDR_WORDS + i * SLOT_WORDS;
+      const hwnd = U[slotW + S_HWND];
+      if (!hwnd) continue;
+      const flags = U[slotW + S_FLAGS];
+      const visible = (flags & 1) !== 0;
+      if (!visible) continue;
+      live.add(hwnd);
+
+      const gx = U[slotW + S_GX] | 0;
+      const gy = U[slotW + S_GY] | 0;
+      const w = U[slotW + S_W] | 0;
+      const h = U[slotW + S_H] | 0;
+      if (w <= 0 || h <= 0) continue;
+
+      let view = views.get(hwnd);
+      if (!view) {
+        const titleBytes = u8().subarray(
+          (slotW + S_TITLE) * 4,
+          (slotW + S_TITLE) * 4 + TITLE_BYTES,
+        );
+        view = mountView(hwnd, decodeTitle(titleBytes), w, h);
+        view.gx = gx;
+        view.gy = gy;
+        view.lastTitleSeq = U[slotW + S_TITLESEQ];
+        views.set(hwnd, view);
+        continue; // still mounting; blit next frame
+      }
+      if (!view.canvas) continue; // async mount in flight
+
+      // Geometry follow (resize = slice 2 territory, but stay correct).
+      if (w !== view.w || h !== view.h) {
+        view.w = w;
+        view.h = h;
+        view.canvas.width = w;
+        view.canvas.height = h;
+        view.canvas.style.width = w + "px";
+        view.canvas.style.height = h + "px";
+        view.image = new ImageData(w, h);
+        view.lastDirtySeq = 0; // force full reblit
+        if (view.winEl) {
+          const host = view.canvas.parentElement;
+          if (host) {
+            const dw = view.winEl.offsetWidth - host.clientWidth;
+            const dh = view.winEl.offsetHeight - host.clientHeight;
+            view.winEl.style.width = w + dw + "px";
+            view.winEl.style.height = h + dh + "px";
+          }
+        }
+      }
+      if (gx !== view.gx || gy !== view.gy) {
+        view.gx = gx;
+        view.gy = gy;
+        positionView(view);
+      }
+
+      const titleSeq = U[slotW + S_TITLESEQ];
+      if (titleSeq !== view.lastTitleSeq) {
+        view.lastTitleSeq = titleSeq;
+        const titleBytes = u8().subarray(
+          (slotW + S_TITLE) * 4,
+          (slotW + S_TITLE) * 4 + TITLE_BYTES,
+        );
+        view.setTitle(decodeTitle(titleBytes) || "Mac");
+      }
+
+      blit(view, slotW);
+    }
+
+    // Torn snapshot? Skip destructive cleanup this frame.
+    const seqAfter = Atomics.load(U, tableW + H_SEQ);
+    if (seqAfter !== seqBefore) return;
+
+    for (const view of Array.from(views.values())) {
+      if (!live.has(view.hwnd)) destroyView(view);
+    }
+  }
+
+  return {
+    start() {
+      if (!raf && !disposed) raf = requestAnimationFrame(tick);
+    },
+    dispose() {
+      disposed = true;
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      for (const view of Array.from(views.values())) destroyView(view);
+    },
+  };
+}

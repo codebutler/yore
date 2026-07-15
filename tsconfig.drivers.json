@@ -53,6 +53,7 @@
     "js/apps/viewer/render-engine.ts",
     "js/apps/wasm4/wasm4-window.ts",
     "js/apps/executor/executor-window.ts",
+    "js/apps/executor/rootless-window.ts",
     "js/apps/wine/wine-window.ts",
     "js/apps/wire/browse-window.ts"
   ]

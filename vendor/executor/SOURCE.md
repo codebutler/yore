@@ -61,6 +61,12 @@ so the desktop boots from nothing.
     provide the missing SysV `struct termio`; serial opens just fail at
     runtime, which is correct for a browser.
   - `src/osutil.cpp`: `SetDateTime` → `clkWrErr` (can't set the host clock).
+  - `src/file/fileMisc.cpp` + `src/toolevent.cpp`: `ROMlib_rescanMacVolumes()`
+    — re-scan the `MacVolumes` paths for disk images that appeared since
+    boot (dedup'd via a mounted-set), wired to `dofloppymount()` so the
+    Browser's File ▸ Check For Disk mounts newly-dropped images at runtime
+    (the original `futzwithdosdisks` body is host-floppy machinery,
+    `#if false`'d upstream).
 
 ## Architecture notes (for the app side)
 

@@ -23,7 +23,13 @@
 // under PROXY_TO_PTHREAD the FS syscalls are proxied to the main runtime
 // thread, so the delegate fires in this JS context — verified, not assumed.
 
-import { readVfsTree, writeTree, createFsBridge, createVfsMirror } from "../../wasm-fs/index.js";
+import {
+  readVfsTree,
+  writeTree,
+  createFsBridge,
+  createVfsMirror,
+  ensureVfsDir,
+} from "../../wasm-fs/index.js";
 import { installCanvasRefocus } from "../../wasm-canvas.js";
 
 const SCREEN_W = 640;
@@ -32,6 +38,13 @@ const USER_DIR = "/Home/Mac";
 const GUEST_DIR = "/mac";
 const GUEST_PREFIX = "mac/"; // GUEST_DIR as a bridge-relative prefix
 const IDBFS_DIR = "/home/web_user/.executor";
+// HFS disk images dropped in /Home/Mac/Disks mount as real Mac volumes:
+// MacVolumes (env override, see fileMisc.cpp InitPaths) points at the
+// mirrored guest twin, so boot mounts what's already there and the
+// Browser's File > Check For Disk (patched to rescan MacVolumes) picks up
+// images dropped while the Mac is running.
+const DISKS_DIR = USER_DIR + "/Disks";
+const GUEST_DISKS = GUEST_DIR + "/Disks";
 const SYNC_INTERVAL_MS = 30_000;
 
 // Engine-owned top-level dirs whose mutations are never user content
@@ -168,6 +181,9 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
         console.warn("[executor] /Home/Mac import failed:", e);
         return [] as { path: string; bytes: Uint8Array }[];
       });
+      // The disk-image drop folder must exist so it's discoverable in Filer
+      // and present in the guest for the MacVolumes scan.
+      await ensureVfsDir(DISKS_DIR).catch(() => {});
 
       const factory = (await import("../../../vendor/executor/executor.mjs")) as unknown as {
         default: ExecutorFactory;
@@ -187,6 +203,11 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
             // other apps' keys out of the Mac.
             m.ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = "#canvas";
 
+            // Mount HFS disk images from the mirrored Disks folder as Mac
+            // volumes (boot scan + the Check For Disk rescan). The default
+            // ~/.executor/images stays first so IDBFS-side images still work.
+            m.ENV.MacVolumes = IDBFS_DIR + "/images:" + GUEST_DISKS;
+
             // Persist ~/.executor (System Folder, prefs, cnidmap) in IDBFS.
             // Restore must complete before main() — hold the runtime on a
             // run dependency until syncfs(true) finishes. On first run the
@@ -199,8 +220,14 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
               m.removeRunDependency("executor-idbfs");
             });
 
-            // User files → vol:/mac.
+            // User files → vol:/mac (Disks/ subtree included — the boot
+            // MacVolumes scan needs the images present before main()).
             writeTree(m.FS, GUEST_DIR, userFiles);
+            try {
+              m.FS.mkdir(GUEST_DISKS);
+            } catch {
+              /* already exists (seeded above) */
+            }
           },
         ],
         print: (t: string) => console.log("[executor]", t),

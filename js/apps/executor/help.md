@@ -23,6 +23,16 @@ named `%MyApp` next to `MyApp` is treated as MyApp's resource fork — plus
 BasiliskII-style `.rsrc`/`.finf` folders, so archives unpacked by those
 emulators exchange files cleanly.
 
+**Disk images — the best way to install software:** drop a raw HFS disk
+image (`.dsk`, `.img`, `.hfv` — the kind Macintosh Garden serves and
+Basilisk/Mini vMac use) into **/Home/Mac/Disks**. Images there mount as real
+Mac volumes with resource forks intact: at launch automatically, or while
+the Mac is running via **File ▸ Check For Disk** in the Browser. Anything
+the Mac writes to a mounted image syncs back to the `.dsk` in your files.
+(DiskCopy 4.2 images with a header, and `.sit`/`.hqx` archives, need
+unpacking first — StuffIt Expander installed from a disk image handles
+those in-guest.)
+
 Preferences and anything saved into the System Folder persist across
 launches (stored in your browser). Files written elsewhere on `vol:`
 (outside `vol:/mac`) are session-only.

@@ -219,7 +219,13 @@ export function createFlashDriver(host: unknown, sink: FlashSink): FlashDriver {
     sink.setStatus(msg);
   }
 
-  // ── Catalog ───────────────────────────────────────────────────────────
+  // ── Catalog (paginated + infinite-scroll) ───────────────────────────────
+  const PAGE_SIZE = 60;
+  let catalogQuery = "";
+  let catalogLoaded = 0; // tiles rendered so far for catalogQuery
+  let catalogTotal = 0; // response.numFound — total matches in the collection
+  let loadingPage = false;
+
   function gridMessage(text: string): void {
     gridEl.innerHTML = "";
     const msg = doc.createElement("div");
@@ -228,34 +234,81 @@ export function createFlashDriver(host: unknown, sink: FlashSink): FlashDriver {
     gridEl.appendChild(msg);
   }
 
+  function catalogStatus(): void {
+    if (!catalogTotal) return;
+    const n = catalogTotal.toLocaleString();
+    sink.setStatus(
+      catalogLoaded < catalogTotal ? `${catalogLoaded} of ${n} Flash games` : `${n} Flash games`,
+    );
+  }
+
+  // Start a fresh search (new query): reset the grid to page 0.
   async function runSearch(query: string): Promise<void> {
     const seq = ++searchSeq;
+    catalogQuery = query;
+    catalogLoaded = 0;
+    catalogTotal = 0;
+    loadingPage = true;
     gridMessage("Searching…");
-    let games: CatalogGame[];
+    let page;
     try {
-      games = await searchGames(query);
+      page = await searchGames(query, { rows: PAGE_SIZE, start: 0 });
     } catch (err) {
       if (seq !== searchSeq) return;
       console.warn("[flash] catalog search failed:", err);
       gridMessage("Couldn’t reach the Internet Archive.");
+      loadingPage = false;
       return;
     }
     if (seq !== searchSeq) return; // a newer search superseded this one
-    renderCatalog(games);
-    sink.setStatus(games.length ? `${games.length} Flash games` : "No games found");
-  }
-
-  function renderCatalog(games: CatalogGame[]): void {
     gridEl.innerHTML = "";
-    if (!games.length) {
+    gridEl.scrollTop = 0;
+    if (!page.games.length) {
       gridMessage("No games found.");
+      sink.setStatus("No games found");
+      loadingPage = false;
       return;
     }
+    catalogTotal = page.total;
+    appendTiles(page.games, 0);
+    catalogLoaded = page.games.length;
+    catalogStatus();
+    loadingPage = false;
+  }
+
+  // Append the next page for the CURRENT query (infinite scroll).
+  async function loadMore(): Promise<void> {
+    if (loadingPage || catalogLoaded >= catalogTotal) return;
+    const seq = searchSeq;
+    loadingPage = true;
+    let page;
+    try {
+      page = await searchGames(catalogQuery, { rows: PAGE_SIZE, start: catalogLoaded });
+    } catch (err) {
+      console.warn("[flash] catalog page load failed:", err);
+      loadingPage = false;
+      return;
+    }
+    if (seq !== searchSeq) return; // a new search reset the grid mid-fetch
+    if (!page.games.length) {
+      catalogTotal = catalogLoaded; // upstream ran dry — stop paging
+    } else {
+      appendTiles(page.games, catalogLoaded);
+      catalogLoaded += page.games.length;
+    }
+    catalogStatus();
+    loadingPage = false;
+  }
+
+  // Append tiles for `games`, coloring by absolute index so the palette stays
+  // continuous across pages. Keeps the flex spacers pinned at the end.
+  function appendTiles(games: CatalogGame[], startIndex: number): void {
+    gridEl.querySelectorAll(".fl-grid-spacer").forEach((s) => s.remove());
     games.forEach((game, i) => {
       const tile = doc.createElement("button");
       tile.className = "fl-tile";
       tile.type = "button";
-      tile.style.setProperty("--tile-color", TILE_COLORS[i % TILE_COLORS.length]);
+      tile.style.setProperty("--tile-color", TILE_COLORS[(startIndex + i) % TILE_COLORS.length]);
 
       const thumb = doc.createElement("span");
       thumb.className = "fl-tile-thumb";
@@ -284,6 +337,11 @@ export function createFlashDriver(host: unknown, sink: FlashSink): FlashDriver {
       spacer.className = "fl-grid-spacer";
       gridEl.appendChild(spacer);
     }
+  }
+
+  // Fetch the next page when scrolled near the bottom.
+  function onGridScroll(): void {
+    if (gridEl.scrollTop + gridEl.clientHeight >= gridEl.scrollHeight - 400) void loadMore();
   }
 
   async function launchCatalogGame(game: CatalogGame): Promise<void> {
@@ -467,6 +525,7 @@ export function createFlashDriver(host: unknown, sink: FlashSink): FlashDriver {
     if (searchTimer) clearTimeout(searchTimer);
     searchTimer = setTimeout(() => void runSearch(searchEl.value), 250);
   });
+  gridEl.addEventListener("scroll", onGridScroll);
   stage.querySelector(".fl-open-btn")?.addEventListener("click", () => void openMoviePicker());
   stage.querySelector(".fl-back-btn")?.addEventListener("click", () => backToCatalog());
   stage.querySelector(".fl-err-back-btn")?.addEventListener("click", () => backToCatalog());

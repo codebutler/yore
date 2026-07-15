@@ -50,8 +50,9 @@ export interface IaFile {
 
 // Build the advancedsearch.php URL. Empty query → the whole collection sorted
 // by downloads (most-played first, the default catalog). A non-empty query is
-// ANDed as a fulltext filter within the collection.
-export function buildSearchUrl(query: string, rows = 60): string {
+// ANDed as a fulltext filter within the collection. `start` is the 0-based row
+// offset for pagination (infinite scroll fetches successive pages).
+export function buildSearchUrl(query: string, rows = 60, start = 0): string {
   const q = query.trim()
     ? `collection:${COLLECTION} AND (${query.trim()})`
     : `collection:${COLLECTION}`;
@@ -62,8 +63,16 @@ export function buildSearchUrl(query: string, rows = 60): string {
   params.append("fl[]", "year");
   params.append("sort[]", "downloads desc");
   params.set("rows", String(rows));
+  params.set("start", String(start));
   params.set("output", "json");
   return `${SEARCH_ENDPOINT}?${params.toString()}`;
+}
+
+// The total match count of an advancedsearch.php response (response.numFound) —
+// how the catalog knows whether more pages remain. 0 if absent/malformed.
+export function parseNumFound(json: unknown): number {
+  const n = (json as { response?: { numFound?: unknown } } | null)?.response?.numFound;
+  return typeof n === "number" ? n : 0;
 }
 
 // Extract the game rows from an advancedsearch.php JSON response. Tolerant of a
@@ -109,10 +118,19 @@ export function downloadUrl(id: string, file: string): string {
 
 // ── Async wrappers (fetch + the pure parsers above) ─────────────────────────
 
-export async function searchGames(query: string, rows?: number): Promise<CatalogGame[]> {
-  const res = await fetch(buildSearchUrl(query, rows));
+export interface SearchPage {
+  games: CatalogGame[];
+  total: number; // response.numFound — total matches, for pagination
+}
+
+export async function searchGames(
+  query: string,
+  opts?: { rows?: number; start?: number },
+): Promise<SearchPage> {
+  const res = await fetch(buildSearchUrl(query, opts?.rows, opts?.start));
   if (!res.ok) throw new Error(`search failed: HTTP ${res.status}`);
-  return parseSearchResults(await res.json());
+  const json = await res.json();
+  return { games: parseSearchResults(json), total: parseNumFound(json) };
 }
 
 // Resolve a game's playable .swf: look up its file list, pick the movie, and

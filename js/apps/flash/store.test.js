@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { buildSearchUrl, parseSearchResults, pickSwfFile, thumbUrl, downloadUrl } from "./store.ts";
+import {
+  buildSearchUrl,
+  parseSearchResults,
+  parseNumFound,
+  pickSwfFile,
+  thumbUrl,
+  downloadUrl,
+} from "./store.ts";
 
 test("buildSearchUrl: empty query browses the whole collection by downloads", () => {
   const url = new URL(buildSearchUrl(""));
@@ -15,8 +22,20 @@ test("buildSearchUrl: a query is ANDed within the collection", () => {
   expect(url.searchParams.get("q")).toBe("collection:softwarelibrary_flash_games AND (mario)");
 });
 
-test("buildSearchUrl: rows is configurable", () => {
-  expect(new URL(buildSearchUrl("", 12)).searchParams.get("rows")).toBe("12");
+test("buildSearchUrl: rows and start are configurable (pagination)", () => {
+  const url = new URL(buildSearchUrl("", 12, 24));
+  expect(url.searchParams.get("rows")).toBe("12");
+  expect(url.searchParams.get("start")).toBe("24");
+});
+
+test("buildSearchUrl: start defaults to 0", () => {
+  expect(new URL(buildSearchUrl("")).searchParams.get("start")).toBe("0");
+});
+
+test("parseNumFound: reads response.numFound, 0 when absent", () => {
+  expect(parseNumFound({ response: { numFound: 6501 } })).toBe(6501);
+  expect(parseNumFound({ response: {} })).toBe(0);
+  expect(parseNumFound(null)).toBe(0);
 });
 
 test("parseSearchResults: extracts id/title/year, skips rows without an id", () => {

@@ -11,9 +11,10 @@ The main window lists the machines you have. From the toolbar you can:
 - **Settings** — rename the selected machine and adjust its hardware
   (base memory, video memory, boot order, and ACPI) while it's powered
   off. The exact knobs depend on the machine — x86 PCs expose all of the
-  above; fixed-hardware machines offer rename only. Changing hardware
-  discards the machine's saved state, since a snapshot only fits the
-  hardware it was taken on.
+  above; fixed-hardware machines offer rename only. QEMU machines add a
+  **Debug Console** toggle (see below). Changing hardware discards the
+  machine's saved state, since a snapshot only fits the hardware it was
+  taken on.
 - **Start** — boot the selected machine.
 - **Power Off** — stop a running machine.
 - **Remove** — delete a machine.
@@ -48,6 +49,18 @@ that supports several engines asks which to use. Large operating systems
 on demand rather than downloading it up front, so they start quickly; disk
 writes go to a temporary overlay for the session. Expect old Windows to
 boot slowly — a full PC is being emulated an instruction at a time.
+
+### Debug Console
+
+Turn on **Debug Console** in a QEMU machine's Settings to attach the QEMU
+monitor to the machine window. A console panel opens from the toolbar's
+terminal button, where you can type monitor commands (`info status`, `info
+block`, `info registers`, …) and read the emulator's replies live — the
+standard way to see whether a wedged guest's CPU is running, halted, or
+stuck on I/O. With it on, the emulator also logs guest CPU faults, and the
+machine window reports if the emulator worker itself stops responding
+(naming the disk fetch it stalled on) instead of freezing silently. It's
+off by default; turning it on restarts from a cold boot.
 
 ## Networking & desktop integration
 

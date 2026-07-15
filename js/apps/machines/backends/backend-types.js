@@ -97,6 +97,14 @@
 // port. Backends without serial hardware (Mini vMac) simply omit the method —
 // callers must feature-test (`handle.serial?.(1)`).
 //
+// monitor is OPTIONAL: a byte channel to the emulator's human monitor / debug
+// console, or null/absent when the VM wasn't booted with debugging on. QEMU
+// exposes its HMP monitor here when the `debug` setting is enabled (a
+// wasm-chardev ring); the manager (vm-view) renders it as an interactive
+// in-window console. A live diagnostic channel — never persisted, never part
+// of a snapshot. Backends with no monitor omit it (callers feature-test
+// `handle.monitor`).
+//
 // insertCd(image)/ejectCd() are OPTIONAL removable-media control: hot-swap
 // a CD image (an ArrayBuffer) into the guest's optical drive while it runs, or
 // eject it. v86 provides them (the IDE secondary master is always an ATAPI drive,
@@ -181,6 +189,7 @@
  *  @property {() => void} resume
  *  @property {() => void} reset
  *  @property {(uart: number) => SerialChannel | null} [serial]  optional serial byte channel (see header)
+ *  @property {SerialChannel | null} [monitor]  optional human-monitor / debug console byte channel (see header)
  *  @property {(image: ArrayBuffer) => void} [insertCd]  optional: hot-insert a CD image (takes buffer ownership; see header)
  *  @property {() => void} [ejectCd]  optional: eject the CD (see header)
  *  @property {MachineDevice[]} [devices]  optional: the guest's virtual hardware, shown as VirtualBox-style status-bar indicators (see header)

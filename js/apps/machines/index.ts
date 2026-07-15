@@ -43,6 +43,7 @@ import {
 import { buildVmView } from "./vm-view.ts";
 import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
+import { createMonitorParser } from "./monitor-text.ts";
 
 // How long a clean guest-shutdown gets to halt the guest before the hard stop
 // (snapshot + destroy) proceeds. v86 has no ACPI power-off event to observe,
@@ -312,6 +313,12 @@ export function createMachines() {
           onInsertCd: () => insertCdImage(),
           onEjectCd: () => handle?.ejectCd?.(),
           onPowerOff: () => powerOff(),
+          onMonitorCommand: (cmd) => {
+            // The QEMU human monitor is line-oriented; append CR (readline's
+            // line terminator). No local echo — the monitor echoes input back
+            // through the same channel, so the parser renders it.
+            handle?.monitor?.write(new TextEncoder().encode(cmd + "\r"));
+          },
         }),
     );
 
@@ -430,6 +437,25 @@ export function createMachines() {
     // vMac has no optical drive).
     if (handle?.devices) vmView.devices.set(handle.devices);
     if (handle?.insertCd) vmView.canControlCd.set(true);
+    // Debug Console: when the backend exposes a monitor channel (VM booted
+    // with the `debug` setting), reveal the toolbar toggle and stream the
+    // monitor bytes through the pure parser into the console's signals. The
+    // channel keeps a single onData handler; capping scrollback keeps a long
+    // session's memory bounded (older lines scroll off the top, as a console).
+    if (handle?.monitor) {
+      vmView.hasMonitor.set(true);
+      const parser = createMonitorParser();
+      const dec = new TextDecoder();
+      const MAX_LINES = 2000;
+      handle.monitor.onData((bytes: Uint8Array) => {
+        const { lines, partial } = parser.push(dec.decode(bytes, { stream: true }));
+        if (lines.length) {
+          const next = [...vmView.monitorLines.get(), ...lines];
+          vmView.monitorLines.set(next.length > MAX_LINES ? next.slice(-MAX_LINES) : next);
+        }
+        vmView.monitorPartial.set(partial);
+      });
+    }
 
     running.set(id, { win, handle: () => handle, powerOff });
     await markBooted(id, Date.now());

@@ -17,7 +17,7 @@
 // description card. Types with nothing to show fall back to "No preview".
 
 import { readById, readBlob, readURL, list as vfsList, resolveAlias } from "./vfs/index.js";
-import { paintGlyph, glyphForEntry } from "./icon-glyph.js";
+import { paintGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-glyph.js";
 import { detectEntry } from "./type-detect.js";
 import { pushHandler } from "./keyboard.js";
 
@@ -143,6 +143,9 @@ function paintHeader(panel, entry) {
     // Last-resort generic icon
     paintGlyph(glyph, "px-file");
   }
+  // Generic files upgrade to their libmagic-detected family icon (cached,
+  // so this resolves instantly when the body renderer already detected).
+  upgradeGlyphWhenDetected(glyph, entry);
   title.textContent = entry.label || entry.name || "";
   sub.textContent = subtitleFor(entry);
 }

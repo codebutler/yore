@@ -34,9 +34,9 @@ export function absolutizeUrls(cssText, base) {
 
 const textCache = new Map();
 
-// Fetch + absolutize a CSS file's raw text (shared by importCss and
-// importCssLayered below) — cached per URL, independent of the sheet cache
-// so the two helpers don't duplicate fetches for the same file.
+// Fetch + absolutize a CSS file's raw text — cached per URL, independent of
+// the sheet cache so repeated imports of the same file don't duplicate
+// fetches.
 function fetchCssText(metaUrl, relPath) {
   const url = new URL(relPath, metaUrl).href;
   let promise = textCache.get(url);
@@ -65,32 +65,13 @@ export function importCss(metaUrl, relPath) {
   return promise;
 }
 
-// Same as importCss, but wraps the file's rules in a named `@layer` so a
-// separately-adopted stylesheet that declares (and thus outranks) that layer
-// name can win the cascade over this file's otherwise-unlayered rules,
-// without needing `!important` anywhere. Used ONLY for toolkit windows (see
-// js/app-styles.js `layeredBaseSheets()`, which layers cb-table.css through
-// this helper, base.css/icons.css through js/base-sheet.js's own layered
-// variants, and its own embedded window-body sheet through
-// `layeredWindowBodySheet()`) — classic apps keep importing these files
-// unlayered via `importCss` above, unaffected. None of base.css/icons.css/
-// window-body/cb-table.css declare their own `@layer`, `@import`, or
-// `@charset` (verified — those are order-sensitive at-rules that would need
-// to precede the wrapper), so this is a safe wholesale wrap.
-// Per-file cached (independent of importCss's cache — a different sheet).
-const layeredCache = new Map();
-export function importCssLayered(metaUrl, relPath, layerName) {
-  const url = new URL(relPath, metaUrl).href;
-  const key = `${layerName} ${url}`;
-  let promise = layeredCache.get(key);
-  if (!promise) {
-    promise = (async () => {
-      const text = await fetchCssText(metaUrl, relPath);
-      const sheet = new CSSStyleSheet();
-      await sheet.replace(`@layer ${layerName} {\n${text}\n}`);
-      return sheet;
-    })();
-    layeredCache.set(key, promise);
-  }
-  return promise;
-}
+// A named-`@layer`-wrapped variant of importCss used to live here
+// (`importCssLayered`) for js/app-styles.js's `layeredBaseSheets()` to wrap
+// cb-table.css/scrollbar.css through — both are now embedded verbatim text
+// (js/app-styles.js's `layeredCbTableSheet()`, js/base-sheet.js's
+// `layeredScrollbarSheet()`, mirroring base.css/icons.css's own
+// `layeredBaseSheet()`/`layeredIconsSheet()`), so no caller needs a
+// fetch-then-wrap helper anymore. If a future real `css/` file needs the
+// same `@layer`-wrap-on-fetch treatment, reintroduce it here (build the
+// sheet the same way `importCss` does below, then wrap the text in
+// `@layer ${layerName} { … }` before `sheet.replace()`).

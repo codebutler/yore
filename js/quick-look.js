@@ -18,6 +18,7 @@
 import { readById, list as vfsList, resolveAlias } from "./vfs/index.js";
 import { paintGlyph, glyphForEntry } from "./icon-glyph.js";
 import { pushHandler } from "./keyboard.js";
+import { SCROLLBAR_CSS } from "./base-sheet.js";
 
 let currentPanel = null;
 let currentEntry = null;
@@ -273,13 +274,16 @@ async function renderImage(entry) {
   return wrap;
 }
 
-// Inject the token + custom-scrollbar stylesheets into a glimpsed .html page's
-// <head> so it renders with the desktop scrollbar. Relative hrefs resolve
-// against the page (the srcdoc iframe has no <base>), same as wrapMarkdownHtml.
+// Inject the token stylesheet + custom-scrollbar rules into a glimpsed .html
+// page's <head> so it renders with the desktop scrollbar. tokens.css needs a
+// relative href resolved against the page (the srcdoc iframe has no
+// <base>), same as wrapMarkdownHtml; the scrollbar rules are embedded
+// inline instead of linked — css/scrollbar.css no longer exists as a
+// fetchable file (js/base-sheet.js's SCROLLBAR_CSS is the sole surviving
+// copy, shared with wrapMarkdownHtml/surf's messageDoc).
 function injectQuickLookChrome(html) {
   const inject =
-    '<link rel="stylesheet" href="css/tokens.css">' +
-    '<link rel="stylesheet" href="css/scrollbar.css">';
+    '<link rel="stylesheet" href="css/tokens.css">' + `<style>${SCROLLBAR_CSS}</style>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + inject);
   if (/<html[^>]*>/i.test(html))
     return html.replace(/<html[^>]*>/i, (m) => `${m}<head>${inject}</head>`);

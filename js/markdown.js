@@ -6,6 +6,7 @@
 // execute and no separate sanitizer is needed.
 
 import { marked } from "../vendor/marked/marked.mjs";
+import { SCROLLBAR_CSS } from "./base-sheet.js";
 
 export function escapeHtml(s) {
   return s.replace(
@@ -33,7 +34,7 @@ export function wrapMarkdownHtml(bodyHtml) {
 <meta charset="utf-8">
 <link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/tokens.css">
-<link rel="stylesheet" href="css/scrollbar.css">
+<style>${SCROLLBAR_CSS}</style>
 <style>
   html, body { margin: 0; padding: 0; }
   body {

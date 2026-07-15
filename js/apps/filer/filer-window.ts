@@ -25,10 +25,10 @@ import { importCss } from "../../css-import.js";
 // this window never painted desktop-icon chrome from that file — folder-
 // view.js's grid tiles use their own `.cb-folder-view-*` classes — so
 // dropping the desktop-only half here changes nothing). folder-view.js's
-// list mode embeds a raw <cb-table>; cb-table.css is a base sheet adopted
-// into every app root (js/app-styles.js), so no per-window adoption is
-// needed for it — only path-bar/folder-view/icon-tile (the classic shared
-// components this window hosts) are adopted here.
+// list mode embeds a raw <cb-table>; its rules (js/app-styles.js's
+// `cbTableSheet()`) are a base sheet adopted into every app root, so no
+// per-window adoption is needed for it — only path-bar/folder-view/icon-tile
+// (the classic shared components this window hosts) are adopted here.
 const pathBarSheet = importCss(import.meta.url, "../../../css/cb-path-bar.css");
 const folderSheet = importCss(import.meta.url, "../../../css/cb-folder-view.css");
 

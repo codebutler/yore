@@ -99,6 +99,8 @@
           "exports": [
             "windowBodySheet",
             "layeredWindowBodySheet",
+            "cbTableSheet",
+            "layeredCbTableSheet",
             "LEGACY_BASE_LAYER",
             "appBaseSheets",
             "layeredBaseSheets",
@@ -129,12 +131,15 @@
         {
           "path": "js/base-sheet.js",
           "title": "base-sheet",
-          "blurb": "Toolkit-owned base layer — the reset/utility-class library (base.css) and the .px-* glyph library (icons.css), owned …",
+          "blurb": "Toolkit-owned base layer — the reset/utility-class library (base.css), the .px-* glyph library (icons.css), and the c…",
           "exports": [
+            "SCROLLBAR_CSS",
             "baseSheet",
             "iconsSheet",
+            "scrollbarSheet",
             "layeredBaseSheet",
             "layeredIconsSheet",
+            "layeredScrollbarSheet",
             "installDocumentBaseSheets"
           ]
         },
@@ -196,7 +201,7 @@
           "path": "js/css-import.js",
           "title": "css-import",
           "blurb": "Cross-browser shim for `import sheet from './x.css' with { type: 'css' }`.",
-          "exports": ["absolutizeUrls", "importCss", "importCssLayered"]
+          "exports": ["absolutizeUrls", "importCss"]
         },
         {
           "path": "js/cursor.js",

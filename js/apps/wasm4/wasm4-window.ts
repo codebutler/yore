@@ -83,10 +83,10 @@ const STAGE_HTML = `
     <div class="w4-picker">
       <cb-toolbar class="w4-toolbar">
         <input class="w4-search" type="search" placeholder="Search 143 games…" aria-label="Search games">
-        <cb-tool-button act="open" class="w4-open-btn">
+        <button type="button" class="cb-toolbar-btn w4-open-btn" data-act="open">
           <span class="px-icon px-folder"></span>
           Open from Files…
-        </cb-tool-button>
+        </button>
       </cb-toolbar>
       <div class="w4-catalog-grid"></div>
     </div>
@@ -207,12 +207,16 @@ export function createWasm4Driver(hostEl: unknown): Wasm4Driver {
   const searchEl = host.querySelector<HTMLInputElement>(".w4-search");
   searchEl?.addEventListener("input", () => filterCatalog(searchEl.value));
 
-  host.querySelector(".w4-toolbar")?.addEventListener("toolbar-action", async (evt: Event) => {
-    const e = evt as CustomEvent<{ act: string }>;
-    if (e.detail.act !== "open") return;
-    const entry = await pickPath({ title: "Open WASM-4 Cart" });
-    if (!entry) return;
-    launchVfsCart(entry);
+  host.querySelector(".w4-toolbar")?.addEventListener("click", (evt: Event) => {
+    const target = evt.target as HTMLElement;
+    const btn = target.closest<HTMLButtonElement>("button[data-act]");
+    if (!btn || btn.disabled) return;
+    if (btn.dataset.act !== "open") return;
+    void (async () => {
+      const entry = await pickPath({ title: "Open WASM-4 Cart" });
+      if (!entry) return;
+      launchVfsCart(entry);
+    })();
   });
 
   host.querySelector(".w4-back-btn")?.addEventListener("click", () => stopCart());

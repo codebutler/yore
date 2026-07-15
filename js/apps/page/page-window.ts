@@ -132,7 +132,9 @@ export interface PageDriver {
 // find highlights + inline floatables + find-panel/float-popover chrome + the
 // shadow half of the print sheet). The body-mounted dialog rules from the old
 // sheet were DEAD (dialogs live outside the shadow) and are intentionally
-// dropped. Print-hide targets are the toolkit chrome (cb-toolbar/cb-statusbar).
+// dropped. Print-hide targets include cb-statusbar (the toolbar is a toolkit
+// `Toolbar` div — it never rendered the `<cb-toolbar>` tag, so a print-hide
+// rule targeting that tag was dead and has been removed).
 const CONTENT_CSS = `
 .write-editor {
   flex: 1 1 auto;
@@ -218,7 +220,6 @@ img.clipart.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset:
 .write-float-popover .write-float-btn:hover { background: rgb(var(--c-accent) / 0.15); color: rgb(var(--c-fg)); }
 .write-float-popover .write-float-btn[data-active="true"] { background: rgb(var(--c-accent) / 0.3); color: rgb(var(--c-fg)); }
 @media print {
-  :host(.printing) cb-toolbar,
   :host(.printing) cb-statusbar,
   :host(.printing) .write-banner,
   :host(.printing) .write-find-panel { display: none !important; }

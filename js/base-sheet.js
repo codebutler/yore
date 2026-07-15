@@ -816,10 +816,10 @@ cb-toolbar > button[data-active="true"] {
   background: rgb(var(--c-accent) / 0.22);
   border-color: rgb(var(--c-accent) / 0.7);
 }
-/* \`:disabled\` only matches real form elements; \`[disabled]\` covers custom
-   elements like <cb-tool-button>. Pointer-events:none keeps clicks from
-   reaching the host (the JS handler short-circuits, but this matches the
-   visual affordance). */
+/* \`:disabled\` only matches real form elements; \`[disabled]\` covers any
+   non-<button> toolbar affordance carrying the attribute manually.
+   Pointer-events:none keeps clicks from reaching the host (the JS handler
+   short-circuits, but this matches the visual affordance). */
 .cb-toolbar-btn:disabled,
 .cb-toolbar-btn[disabled],
 cb-toolbar > button:disabled { opacity: 0.4; cursor: var(--cursor-default); pointer-events: none; }
@@ -836,20 +836,6 @@ cb-toolbar > button:disabled { opacity: 0.4; cursor: var(--cursor-default); poin
 }
 .cb-toolbar-btn--icon .px-icon,
 cb-toolbar > button .px-icon { width: 14px; height: 14px; }
-
-/* <cb-menu-button> — toolbar button that opens a popup menu. Auto-appends
-   a ▾ caret unless \`no-caret\` is set. Light-DOM <cb-menu-item> and
-   <cb-menu-separator> children describe the menu and are not rendered
-   themselves. */
-cb-menu-button:not([no-caret])::after {
-  content: '▾';
-  margin-left: 4px;
-  font-size: 11px;
-  line-height: 1;
-  opacity: 0.7;
-}
-cb-menu-button > cb-menu-item,
-cb-menu-button > cb-menu-separator { display: none; }
 
 /* Flex spacer. \`<div class="spacer">\` (or any element) pushes following
    siblings to the end of a flex container. Replaces every per-app

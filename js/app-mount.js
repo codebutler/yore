@@ -203,7 +203,6 @@
 // Returns the mounted cb-window element. Apps typically capture it to call
 // .setKeyHandler(...) or to query for inner elements.
 
-import "./components/cb-toolbar.js";
 import "./components/cb-select.js";
 import { CELL } from "./state.js";
 import { isMobile } from "./mobile.js";

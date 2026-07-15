@@ -1144,6 +1144,7 @@ const ICONS_CSS = `
 .px-github           { --icon: url(../img/icons/hackernoon/brands/github.svg); }
 .px-linkedin         { --icon: url(../img/icons/hackernoon/brands/linkedin.svg); }
 .px-twitter          { --icon: url(../img/icons/hackernoon/brands/twitter.svg); }
+.px-apple            { --icon: url(../img/icons/hackernoon/brands/apple.svg); }
 
 /* Apple command symbol (used by Start button) — HackerNoon. */
 .px-command          { --icon: url(../img/icons/hackernoon/solid/command-solid.svg); }
@@ -1306,8 +1307,6 @@ const ICONS_CSS = `
 .px-classicube    { --icon: url(../img/icons/pc/classicube.svg); }
 /* Pixel wine glass — Wine (wine-assembly Win98 runner) app icon. */
 .px-wine          { --icon: url(../img/icons/pc/wine.svg); }
-/* Compact Mac silhouette — Executor (classic Mac OS runner) app icon. */
-.px-executor      { --icon: url(../img/icons/pc/executor.svg); }
 /* Linux Tux silhouette — Linux app icon. */
 .px-linux         { --icon: url(../img/icons/pc/linux.svg); }
 /* Painter's easel — the Studio app group icon. */

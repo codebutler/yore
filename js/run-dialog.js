@@ -486,6 +486,15 @@ export async function openRunDialog(initialValue = "") {
     noTaskButton: true,
     rememberGeom: false,
     width: 360,
+    // This body is built entirely from sdk/gui toolkit widgets (Button etc.),
+    // so it needs the SAME base-sheet layering a toolkit window gets from
+    // js/gui-app.ts's toolkitApp — without it, base-sheet.js's plain
+    // (unlayered) `button`/`button:hover`/`button:active` rules always
+    // outrank a toolkit widget's compiled pseudo-state class (issue #107;
+    // see js/dialog.js's identical `layeredBase: true` comment for the full
+    // rationale — this module predates the toolkit window lifecycle too and
+    // mounts directly via mountWindow, so opting in here is the same fix).
+    layeredBase: true,
     styles: runSheets,
     body: [body, btns],
     onClose: () => close(),

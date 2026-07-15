@@ -8,7 +8,7 @@
 //   cb.commit(fn)  — discrete change: undo + fn + canvas + save + rebuild
 //   cb.onSelect(id), cb.saveStyle(), cb.applyStyle(style)
 
-import "../../components/cb-select.js";
+import { createSelect } from "../../components/cb-select.js";
 import {
   convertFill,
   addEffect,
@@ -84,9 +84,7 @@ function numberInput(get, set, cb, opts = {}) {
 }
 
 function select(options, value, onChange) {
-  const s = document.createElement("cb-select");
-  /** @type {any} */ (s).options = options;
-  /** @type {any} */ (s).value = value;
+  const s = createSelect({ options, value });
   s.addEventListener("change", (/** @type {any} */ e) => onChange(e.detail.value));
   return s;
 }

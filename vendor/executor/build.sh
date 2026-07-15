@@ -140,7 +140,7 @@ fi
 ninja executor-sdl2
 
 # --- 5. codemod glue + install artifacts ---
-cp "$BUILD/executor.js" "$VENDOR_DIR/executor.mjs"
+cp "$BUILD/executor.mjs" "$VENDOR_DIR/executor.mjs"
 cp "$BUILD/executor.wasm" "$VENDOR_DIR/executor.wasm"
 node "$VENDOR_DIR/patch-glue.mjs" "$VENDOR_DIR/executor.mjs"
 # The ES6 glue resolves the .wasm relative to import.meta.url, so the pair

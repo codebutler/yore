@@ -11,7 +11,7 @@ diff --git a/multiversal b/multiversal
 -Subproject commit 1170bce4c98f1956ad73ca335479d510cd6e8620
 +Subproject commit 1170bce4c98f1956ad73ca335479d510cd6e8620-dirty
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index 12f0b96..021015c 100644
+index 12f0b96..e33db12 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
 @@ -279,6 +279,14 @@ source_group(QuickDraw FILES ${qd_sources})
@@ -29,11 +29,15 @@ index 12f0b96..021015c 100644
  add_custom_command(OUTPUT seedtables.ctable COMMAND mkseedtables > seedtables.ctable)
  add_custom_command(OUTPUT ultable.ctable COMMAND mkultable > ultable.ctable)
  add_custom_command(OUTPUT sspairtable.ctable COMMAND mksspairtable > sspairtable.ctable)
-@@ -620,6 +628,31 @@ foreach(FRONT_END ${BUILT_FRONT_ENDS})
+@@ -620,6 +628,35 @@ foreach(FRONT_END ${BUILT_FRONT_ENDS})
      set_target_properties(executor-${FRONT_END} PROPERTIES
          RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
  
 +    if(EMSCRIPTEN)
++        # Emit executor.mjs directly (EXPORT_ES6): the glue embeds its own
++        # filename for pthread-worker spawning, so a post-build rename breaks
++        # worker boot with a 404 on the old name.
++        set_target_properties(executor-${FRONT_END} PROPERTIES SUFFIX ".mjs")
 +        # Browser/pc build: main() runs on a pthread (PROXY_TO_PTHREAD), the
 +        # emulator on a second std::thread, the timer on a third. The Mac RAM
 +        # is malloc'd at boot, so the heap must grow. MODULARIZE so each
@@ -52,7 +56,7 @@ index 12f0b96..021015c 100644
 +            -sEXPORT_ES6=1
 +            -sEXPORT_NAME=createExecutorModule
 +            -sENVIRONMENT=web,worker,node
-+            -sEXPORTED_RUNTIME_METHODS=FS,callMain,PThread
++            -sEXPORTED_RUNTIME_METHODS=FS,callMain,PThread,ENV
 +            -sFORCE_FILESYSTEM=1
 +            -lidbfs.js
 +        )

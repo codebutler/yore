@@ -40,5 +40,12 @@ replace(
     "var findEventTarget=target=>{target=maybeCStringToJsString(target);if((target==='#canvas'||target==='canvas')&&Module['canvas'])return Module['canvas'];var domElement=specialHTMLTargets[target]||globalThis.document?.querySelector(target);return domElement};",
 );
 
+// jsconfig's checkJs would otherwise deep-check the emitted glue when an app
+// imports it (same reason the bundler vendors use build.json tsNoCheck).
+if (!src.startsWith("// @ts-nocheck")) {
+    src = "// @ts-nocheck\n" + src;
+    console.log("patch-glue: prepended @ts-nocheck");
+}
+
 if (failed) process.exit(1);
 writeFileSync(file, src);

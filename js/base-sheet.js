@@ -1320,6 +1320,8 @@ const ICONS_CSS = `
 .px-classicube    { --icon: url(../img/icons/pc/classicube.svg); }
 /* Pixel wine glass — Wine (wine-assembly Win98 runner) app icon. */
 .px-wine          { --icon: url(../img/icons/pc/wine.svg); }
+/* Compact Mac silhouette — Executor (classic Mac OS runner) app icon. */
+.px-executor      { --icon: url(../img/icons/pc/executor.svg); }
 /* Linux Tux silhouette — Linux app icon. */
 .px-linux         { --icon: url(../img/icons/pc/linux.svg); }
 /* Painter's easel — the Studio app group icon. */

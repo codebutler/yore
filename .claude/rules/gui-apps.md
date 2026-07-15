@@ -272,8 +272,13 @@ view.ts are the counter-examples being unwound.)
   document-level base.css), and `openMenu({anchor, items})` (menu-shaped
   popover with js/menu.js-style keyboard nav; `Select`'s dropdown rides it —
   do NOT hand-roll a body-mounted floater or reach for js/menu.js from a
-  toolkit widget). The remaining missing-widget roadmap (NavGroup) is issue
-  #438 — build it for mail/calendar's folder rail. **Window frame
+  toolkit widget). `NavGroup` (the back/forward(/home) toolbar cluster — a
+  ToolButton pair/triple with `enabled`-signal-bound disabled state and
+  configurable icon face; `variant: "icon"` for an all-icon-mode toolbar like
+  surf's, the default bordered face for omnia/help; issue #438's P2 item —
+  surf/omnia/help are the consumers, converted in the same PR that added it.
+  Mail/calendar's folder rail is a DIFFERENT shape already served by
+  `Sidebar`, not this widget — don't reach for NavGroup there). **Window frame
   (`sdk/gui/window-surface.ts`, shell-migration epic Phase 3a):** `WindowSurface`
   — a plain-element reproduction of the `cb-window` custom element (frame,
   titlebar, close/minimize/maximize/collapse buttons, resize handle, drag/

@@ -26,7 +26,7 @@ import {
   TabbedPane,
   ContentFrame,
   Toolbar,
-  ToolButton,
+  NavGroup,
   Tree,
   Span,
   SplitView,
@@ -176,20 +176,15 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
   // the shared base-sheet rule already supplies the hover/press wash AND the
   // [disabled] opacity/cursor/pointer-events treatment, so no inline style
   // overrides are needed here.
-  const navBtn = (icon: string, tip: string, action: string, enabled: () => boolean) =>
-    new ToolButton()
-      .tooltip(tip)
-      .child(new Icon(icon))
-      .bindAttr(
-        "disabled",
-        computed(() => (enabled() ? null : "")),
-      )
-      .onClick(() => cx.dispatch(action));
+  const navGroup = new NavGroup({
+    gap: 2,
+    back: { tooltip: "Back", enabled: canBack, onClick: () => cx.dispatch("back") },
+    forward: { tooltip: "Forward", enabled: canForward, onClick: () => cx.dispatch("forward") },
+    home: { tooltip: "Home", onClick: () => cx.dispatch("home") },
+  });
   const toolbar = new Toolbar()
     .gap(2)
-    .child(navBtn("arrow-left", "Back", "back", () => canBack.get()))
-    .child(navBtn("arrow-right", "Forward", "forward", () => canForward.get()))
-    .child(navBtn("home", "Home", "home", () => true))
+    .child(navGroup)
     .child(
       new Label().mL(10).size(13).color(fg(0.7)).clip().nowrap().ellipsis().bindText(locatorText),
     );

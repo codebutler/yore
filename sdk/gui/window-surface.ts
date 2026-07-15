@@ -419,8 +419,8 @@ const FRAME_CSS = `
  * cb-window custom element it styled — was deleted once the wayland
  * compositor's guest windows became WindowSurfaces too; this FRAME_CSS block
  * is now the sole surviving copy of the frame half). The shadow-adopted
- * scrollbar half still lives in css/window-body.css's [skin="paper"]
- * :host-context rules. */
+ * scrollbar half still lives in js/app-styles.js's embedded window-body
+ * sheet's [skin="paper"] :host-context rules. */
 /* !important: the titlebar's display:flex comes from .flexRow() at
  * construction (inline), so a plain display:none here would never win. */
 .tk-window[skin="paper"]:not(.active) .tk-window-titlebar {
@@ -526,8 +526,9 @@ const FRAME_CSS = `
    Sequencer behind Amp) hide entirely so the mobile experience shows only
    the lead full-screen — their state stays alive in the DOM and is
    reachable from the lead's own UI. Mirrors the deleted css/cb-window.css's
-   "html.mobile cb-window" block (window-body.css keeps the app-body half —
-   the .cb-scroll height override + touch-target toolbar sizing). */
+   "html.mobile cb-window" block (js/app-styles.js's embedded window-body
+   sheet keeps the app-body half — the .cb-scroll height override +
+   touch-target toolbar sizing). */
 /* !important: the titlebar's display:flex comes from .flexRow() at
  * construction (inline) — same reasoning as the paper-skin titlebar-hide
  * rule above — so a plain display:none here would never win. Applied to
@@ -582,8 +583,9 @@ html.mobile .tk-window[group="amp"]:not([group-lead]) {
  * below — and doesn't know about per-app toolbar classes like
  * .cb-filer-toolbar). cb-toolbar and cb-statusbar keep their natural size;
  * everything else stretches. NOTE: like the settling-transition rule in
- * css/window-body.css, the ".tk-window-body > cb-toolbar"/".tk-window-body
- * > cb-statusbar" selectors below are host-anchored and so cannot actually
+ * js/app-styles.js's embedded window-body sheet, the ".tk-window-body >
+ * cb-toolbar"/".tk-window-body > cb-statusbar" selectors below are
+ * host-anchored and so cannot actually
  * reach into a shadow-rooted app toolbar/statusbar either — cb-toolbar/
  * cb-statusbar are shadow-root content, never a light-DOM direct child of
  * the body host. Preserved verbatim (same dead-rule shape as the classic
@@ -808,8 +810,9 @@ export class WindowSurface extends Box {
     if (opts.groupLead) this.el.setAttribute("group-lead", "");
     if (opts.minId) this.el.setAttribute("min-id", opts.minId);
     if (opts.utility) this.el.setAttribute("utility", "");
-    // `skin` is a REAL (bare) attribute, not `data-skin` — css/window-body.css's
-    // paper-skin scrollbar rules and this file's own paper-skin FRAME_CSS
+    // `skin` is a REAL (bare) attribute, not `data-skin` — js/app-styles.js's
+    // embedded window-body sheet's paper-skin scrollbar rules and this
+    // file's own paper-skin FRAME_CSS
     // both key on `[skin="paper"]` (matching the classic `skin` attribute
     // the old cb-window.js custom element also used), and Stickies'
     // `applyColor` (stickies-window.ts) re-asserts

@@ -16,32 +16,71 @@
 //   - icons.css (js/base-sheet.js) — the .px-* glyph classes (mask-image
 //                        based, so they do NOT cross the boundary on their
 //                        own). Same shared module as base.css above.
-//   - css/window-body.css — the app-body half of the old cb-window.css
+//   - window-body.css (embedded in THIS module, `WINDOW_BODY_CSS` below) —
+//                        the app-body half of the old cb-window.css
 //                        (.cb-body-inner, .cb-scroll, .filter-btn,
-//                        cb-toolbar, cb-statusbar, …). Split out in Phase 3e
-//                        of the shell-migration epic (#420): once every app
+//                        cb-toolbar, cb-statusbar, …). Split out of
+//                        cb-window.css into its own css/ file in Phase 3e of
+//                        the shell-migration epic (#420) once every app
 //                        window became a WindowSurface `.tk-window` div
-//                        (Phase 3c) rather than a real `<cb-window>`, the
-//                        OTHER half of cb-window.css — its window-FRAME
-//                        selectors (cb-window, cb-titlebar, …) — became pure
-//                        dead weight in every app root (they can never match
-//                        inside a shadow root regardless of DOM shape: the
+//                        (Phase 3c) rather than a real `<cb-window>` — the
+//                        OTHER half of cb-window.css (its window-FRAME
+//                        selectors: cb-window, cb-titlebar, …) had become
+//                        pure dead weight in every app root (a rule shaped
+//                        like `cb-window .foo { … }` can never match inside
+//                        a shadow root regardless of DOM shape: the
 //                        selector's own `cb-window`/`cb-body` ancestor
-//                        requirement is satisfied only in the light DOM, by
-//                        the wayland compositor's real guest-window frames).
-//                        Adopting the whole (now frame-only) cb-window.css
-//                        "instead of a fragile extract" was the pre-3e
-//                        rationale; post-cutover that inverts — the extract
-//                        (this file) IS what apps need, and leaving the dead
-//                        frame selectors adopted everywhere just blocked
-//                        cb-window.css from ever becoming deletable. The
-//                        wayland compositor migrated off `<cb-window>` too
-//                        (its guest windows are WindowSurfaces since Phase
-//                        3c), so the epic's close-out deleted both
-//                        css/cb-window.css and js/components/cb-window.js —
-//                        WindowSurface's own `FRAME_CSS`
+//                        requirement is satisfied only in the light DOM).
+//                        The frame half was later deleted outright once the
+//                        wayland compositor's guest windows also became
+//                        WindowSurfaces — WindowSurface's own `FRAME_CSS`
 //                        (sdk/gui/window-surface.ts) is the sole surviving
 //                        copy of that chrome.
+//                        Absorbed HERE (rather than kept as its own css/
+//                        file fetched via importCss) in a later shell-
+//                        migration phase, once window-body.css turned out to
+//                        have EXACTLY the same shape as base.css/icons.css
+//                        when those two moved into js/base-sheet.js (#488):
+//                        it's reachable ONLY via app shadow-root adoption —
+//                        no `@import` in css/main.css, no light-DOM
+//                        consumer (`:host([mobile])`/`:host-context(...)`
+//                        rules are meaningless outside a shadow root, and
+//                        the plain-tag/class rules — cb-toolbar,
+//                        cb-statusbar, .filter-btn, .cb-body-inner,
+//                        .cb-scroll — have no matching light-DOM markup;
+//                        verified via grep of the whole tree) — so, like
+//                        base.css/icons.css, there was no reason left to
+//                        pay a `fetch()` + `sheet.replace()` microtask hop
+//                        for it on every cold module load when a
+//                        synchronous `sheet.replaceSync()` (this module is
+//                        ALREADY a dynamic, post-SW-controlled import — see
+//                        `appBaseSheets()`'s own doc comment below — so
+//                        there's no first-boot-race reason to keep it a
+//                        separately-fetched file either) does the same job
+//                        with one fewer network round-trip and one fewer
+//                        promise per window mount. window-body.css declares
+//                        no `url(...)` references (confirmed — nothing to
+//                        run through css-import.js's `absolutizeUrls`,
+//                        unlike base.css/icons.css which DO reference
+//                        `img/icons/...` and need it), so the embedded copy
+//                        needs no base-URL rewriting either. Same
+//                        parity-ledger relocation pattern as
+//                        sdk/gui/taskbar.ts's `TASKBAR_CSS`/`START_MENU_CSS`
+//                        (verbatim rule text, not re-inlined onto any
+//                        toolkit widget — window-body.css's cb-toolbar/
+//                        cb-statusbar rules are still what styles the
+//                        LEGACY `<cb-toolbar>`/`<cb-statusbar>` tags that
+//                        toy-shell/chopper/wasm4/page still construct
+//                        directly; sdk/gui/toolkit.ts's `Toolbar`/
+//                        `StatusBar` widgets separately reproduce the same
+//                        recipe as fluent inline styles and say so in their
+//                        own "keep in sync with" comments — see
+//                        `windowBodySheet()`/`layeredWindowBodySheet()`
+//                        below for the two accessors), just a different
+//                        DELIVERY mechanism (constructed sheet built once in
+//                        JS vs. a real `.css` file fetched per window).
+//                        `css/window-body.css` itself is deleted — this
+//                        module is the sole surviving copy.
 //   - css/scrollbar.css — the custom webkit scrollbar look (16px + the 10px
 //                        .cb-scroll-thin variant). Split out of cb-window.css
 //                        so the SAME sheet also links into content iframes
@@ -73,15 +112,339 @@
 import { importCss, importCssLayered } from "./css-import.js";
 import { baseSheet, iconsSheet, layeredBaseSheet, layeredIconsSheet } from "./base-sheet.js";
 
-// window-body.css/cb-table.css still live as real css/ files, fetched via
-// importCss — only base.css/icons.css moved into base-sheet.js (see its
-// header for why those two specifically were safe to absorb). cb-window.css
-// itself is NOT in this list as of Phase 3e — see the comment above.
-const REMAINING_BASE_FILES = [
-  "../css/window-body.css",
-  "../css/scrollbar.css",
-  "../css/cb-table.css",
-];
+// The app-body chrome rules, verbatim from the retired css/window-body.css
+// (see the module header above for why this one moved to a constructed
+// sheet built in JS instead of staying a fetched css/ file). No `url(...)`
+// references, so — unlike base.css/icons.css in js/base-sheet.js — no
+// base-URL absolutization is needed before `sheet.replaceSync()`.
+const WINDOW_BODY_CSS = `
+/* The APP-BODY half of the settling-window transition (cb-window.css keeps
+   the FRAME half — the window's own transform/width/opacity). NOTE: this
+   selector is \`cb-window.settling <descendant>\` — a host-anchored compound
+   that can never actually match: the adopted-into-shadow copy has no
+   \`cb-window\` ancestor inside the shadow tree (the host lives outside the
+   boundary), and a document-level copy can't reach \`.cb-body-inner\`/
+   \`.file-grid\`/\`.cb-scroll\` because those classes live INSIDE an app's
+   shadow root, not as light-DOM descendants of \`cb-window\`. This is very
+   likely dead in both copies today (and \`.cb-body-inner\`/\`.file-grid\`
+   specifically are not assigned by any JS in this codebase at all — see the
+   note below) — preserved verbatim rather than "fixed" per the project's
+   port-what-painted rule. */
+cb-window.settling .cb-body-inner,
+cb-window.settling .file-grid,
+cb-window.settling .cb-scroll {
+    transition: height 0.16s cubic-bezier(0.2, 0.85, 0.3, 1);
+}
+
+/* Paper scrollbar — the APP-BODY half of the paper skin (the FRAME half —
+   titlebar/close/title-pill/resize chrome — moved into WindowSurface's own
+   FRAME_CSS in sdk/gui/window-surface.ts, since a WindowSurface's compact/
+   accent titlebar metrics are set inline at construction and can't be
+   reached from an adopted stylesheet). These rules act through this
+   sheet's SHADOW adoption (this file is in every app root's base
+   sheets); :host-context reads the skin attribute off the light-DOM host
+   — re-keyed to the tag-agnostic union so it matches BOTH a real
+   \`<cb-window>\` (the wayland compositor) and a \`.tk-window\` (WindowSurface,
+   post-3c). Same 10px shrink as the group-cluster subordinates; the thumb
+   color is the inherited --paper-thumb. Inactive papers paint the
+   scrollbar transparent (not display:none) so the 10px gutter stays
+   reserved and content doesn't reflow when the window toggles active. */
+:host-context(.tk-window[skin="paper"]) ::-webkit-scrollbar {
+    width: 10px;
+}
+:host-context(.tk-window[skin="paper"]) ::-webkit-scrollbar-button:vertical:start:decrement,
+:host-context(.tk-window[skin="paper"]) ::-webkit-scrollbar-button:vertical:end:increment {
+    height: 10px;
+}
+:host-context(.tk-window[skin="paper"]) ::-webkit-scrollbar-thumb {
+    background: var(--paper-thumb);
+}
+:host-context(.tk-window[skin="paper"]) ::-webkit-scrollbar-thumb:hover {
+    background: var(--paper-thumb);
+    filter: brightness(0.9);
+}
+:host-context(.tk-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-track,
+:host-context(.tk-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-corner {
+    background: transparent;
+    border-color: transparent;
+}
+:host-context(.tk-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-thumb {
+    background: transparent;
+}
+:host-context(.tk-window[skin="paper"]:not(.active)) ::-webkit-scrollbar-button:vertical {
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
+}
+
+/* Toolbar — the shared chrome strip every app's toolbar should use.
+   Apps wrap their toolbar buttons in \`<cb-toolbar class="<app>-toolbar">\`
+   so the descendant selectors below give them touch-target sizing,
+   consistent padding, etc. for free on mobile. Per-app CSS adds visual
+   tweaks (gap, custom button borders) without re-declaring layout. */
+cb-toolbar {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    min-height: 30px;
+    gap: 4px;
+    padding: 4px 6px;
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.3);
+    background: rgb(var(--c-accent) / 0.04);
+    box-sizing: border-box;
+    min-width: 0;
+    /* Default to clipping toolbar overflow — apps with toolbars wider than
+     their windows (Calendar, Mail compose) used to bleed buttons out the
+     right edge. Apps that want a scrolling toolbar can opt in with
+     overflow-x: auto via their per-app stylesheet. */
+    overflow: hidden;
+}
+/* On mobile, toolbars wrap instead of clipping their overflow off the right
+   edge. App toolbars live inside the window's shadow root, where the light-DOM
+   \`html.mobile\` selector can't reach — so the \`:host([mobile])\` variant (this
+   sheet is adopted into every app root) is what actually applies in-app. The
+   \`html.mobile\` form is kept for any light-DOM/system toolbars. Without the
+   :host form, apps that don't hardcode their own flex-wrap (Slide, Viewer, …)
+   kept nowrap toolbars on mobile and clipped buttons off-screen. */
+html.mobile cb-toolbar,
+:host([mobile]) cb-toolbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+}
+.filter-btn {
+    font-family: "VT323", monospace;
+    font-size: 14px;
+    letter-spacing: 0.05em;
+    padding: 2px 12px;
+    border: 1px solid transparent;
+    background: none;
+    cursor: var(--cursor-pointer);
+    line-height: 18px;
+    transition:
+        background 0.15s ease,
+        border-color 0.15s ease,
+        color 0.15s ease;
+    color: rgb(var(--c-fg) / 0.55);
+}
+.filter-btn:hover {
+    background: rgb(var(--c-accent) / 0.08);
+}
+.filter-btn.active {
+    color: rgb(var(--c-fg) / 0.9);
+    border-color: rgb(var(--c-accent) / 0.4);
+    background: var(--bg-window);
+}
+
+/* Body content area. NOTE: \`.cb-body-inner\` and \`.file-grid\` are not
+   assigned by any JS in this codebase as of the Phase 3e split (grepped
+   the whole tree) — these rules may be entirely dead already, kept
+   verbatim rather than removed per the port-what-painted rule. */
+.cb-body-inner {
+    padding: 10px 12px;
+}
+.cb-body-inner,
+.file-grid {
+    background-image:
+        linear-gradient(to right, var(--win-grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--win-grid) 1px, transparent 1px);
+    background-size: 10px 10px;
+    background-attachment: local;
+    --win-grid: rgb(var(--c-accent) / 0.018);
+}
+#content .cb-body-inner p {
+    margin: 0;
+    padding: 0;
+}
+#content .cb-body-inner p + p {
+    margin-top: 12px;
+}
+#content .cb-body-inner p a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-style: dotted;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    font: inherit;
+    cursor: var(--cursor-pointer);
+    text-decoration-color: rgb(var(--c-accent) / 0.4);
+}
+#content .cb-body-inner p a:hover {
+    color: rgb(var(--c-accent) / 1);
+    text-decoration-color: rgb(var(--c-accent) / 0.8);
+}
+
+/* Statusbar */
+cb-statusbar {
+    display: flex;
+    align-items: center;
+    min-height: 26px;
+    border-top: 1px solid rgb(var(--c-accent) / 0.3);
+    padding: 4px 10px;
+    font-family: "VT323", monospace;
+    font-size: 14px;
+    color: rgb(var(--c-fg) / 0.5);
+    background: rgb(var(--c-accent) / 0.06);
+    /* Status text must never wrap — a status bar that grows another row
+     pushes the rest of the chrome around and reads as broken. Truncate
+     overflow with an ellipsis instead. Flex children with their own
+     min-width:0 still get the same treatment via inheritance. */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+/* Direct flex children need their own min-width:0 + overflow rule for
+   ellipsis to apply inside the flex item. */
+cb-statusbar > * {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+cb-statusbar a {
+    color: rgb(var(--c-accent) / 0.85);
+    text-decoration: underline;
+}
+cb-statusbar a:hover {
+    color: rgb(var(--c-accent));
+}
+
+/* Scrollable inner body */
+.cb-scroll {
+    height: calc(100vh - 260px);
+    overflow-y: scroll !important;
+    overflow-x: hidden;
+}
+
+/* Webkit scrollbar styling lives in css/scrollbar.css now (single source,
+   delivered to the document via main.css, to app shadow roots via
+   app-styles.js, and to content iframes via markdown.js). */
+
+/* Dark-mode tweaks (app-body half — see cb-window.css for the frame half). */
+@media (prefers-color-scheme: dark) {
+    cb-toolbar {
+        border-bottom-color: rgb(var(--c-accent) / 0.25);
+        background: rgb(var(--c-accent) / 0.03);
+    }
+    .filter-btn {
+        color: rgb(var(--c-fg) / 0.85);
+    }
+    .filter-btn:hover {
+        background: rgb(var(--c-accent) / 0.06);
+    }
+    .filter-btn.active {
+        color: rgb(var(--c-fg) / 0.9);
+        border-color: rgb(var(--c-accent) / 0.45);
+    }
+    .cb-body-inner,
+    .file-grid {
+        --win-grid: rgb(var(--c-accent) / 0.015);
+    }
+    #content .cb-body-inner p a {
+        text-decoration-color: rgb(var(--c-accent) / 0.5);
+    }
+    #content .cb-body-inner p a:hover {
+        color: rgb(var(--c-fg) / 1);
+        text-decoration-color: rgb(var(--c-accent) / 0.9);
+    }
+    cb-statusbar {
+        border-top-color: rgb(var(--c-accent) / 0.25);
+        color: rgb(var(--c-fg) / 0.85);
+        background: rgb(var(--c-accent) / 0.05);
+    }
+    /* Dark-mode scrollbar tweaks moved to css/scrollbar.css. */
+}
+
+/* ── Mobile (Windows CE), app-body half ─────────────────────────────
+   cb-window.css keeps the FRAME-half mobile rules (titlebar/resize/border
+   removal, group-cluster visibility). These are the two body-content bits:
+   the .cb-scroll height override, and the touch-target toolbar sizing that
+   applies to every <cb-toolbar> across the app. NOTE: like the settling
+   rule above, \`html.mobile cb-window .cb-scroll\` is a host-anchored
+   descendant selector that can't cross the shadow boundary — \`.cb-scroll\`
+   lives inside an app's shadow root, never as a light-DOM descendant of
+   \`cb-window\`. The bare \`html.mobile cb-toolbar …\` rules below have the
+   same shape as the \`html.mobile cb-toolbar\` line earlier in this file
+   (already flagged there as reachable only for light-DOM/system toolbars,
+   with \`:host([mobile])\` as the shadow-reachable form) — kept verbatim; a
+   quick empirical check during the original css/window-body.css split found
+   \`:host([mobile])\` doesn't currently fire for WindowSurface-hosted
+   toolbars either (the \`mobile\` attribute isn't stamped onto a
+   WindowSurface's body host the way cb-window.js stamps it for a real
+   \`<cb-window>\`), which is a pre-existing gap unrelated to that file split
+   — not fixed here. */
+/* .cb-scroll defaults to calc(100vh - 260px), assuming desktop chrome
+   offsets. Flex layout sizes it directly on mobile — clear the calc. */
+html.mobile cb-window .cb-scroll {
+    height: auto;
+}
+
+/* Mobile toolbar sizing — applies to every <cb-toolbar> across the app
+   (Filer, Browser, Cards, Cam, Groove, Registry, …). Apps keep their own
+   button visual styles; this just enforces touch target geometry. */
+html.mobile cb-toolbar {
+    min-height: 44px;
+    padding: 4px 8px;
+    gap: 6px;
+}
+html.mobile cb-toolbar button,
+html.mobile cb-toolbar select {
+    min-height: 36px;
+    min-width: 36px;
+    font-size: 16px;
+}
+html.mobile cb-toolbar .filter-btn {
+    font-size: 17px;
+    padding: 8px 14px;
+    line-height: 20px;
+}
+html.mobile cb-toolbar .px-icon {
+    width: 20px;
+    height: 20px;
+}
+html.mobile cb-toolbar input[type="text"],
+html.mobile cb-toolbar input:not([type]) {
+    font-size: 16px;
+    min-height: 36px;
+    padding: 6px 10px;
+}
+`;
+
+function buildWindowBodySheet(layerName) {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(layerName ? `@layer ${layerName} {\n${WINDOW_BODY_CSS}\n}` : WINDOW_BODY_CSS);
+  return sheet;
+}
+
+let windowBodySheetCache = null;
+const layeredWindowBodySheetCache = new Map();
+
+// The shared, unlayered window-body sheet — built once, cached, and safe to
+// adopt by reference into any number of shadow roots (same contract as
+// js/base-sheet.js's `baseSheet()`/`iconsSheet()`).
+export function windowBodySheet() {
+  return (windowBodySheetCache ??= buildWindowBodySheet());
+}
+
+// Toolkit-window variant: the same text wrapped in `@layer ${layerName}` —
+// see `layeredBaseSheets()` below for the full rationale (identical to the
+// one js/base-sheet.js documents for its own `layeredBaseSheet()`).
+export function layeredWindowBodySheet(layerName) {
+  let sheet = layeredWindowBodySheetCache.get(layerName);
+  if (!sheet) {
+    sheet = buildWindowBodySheet(layerName);
+    layeredWindowBodySheetCache.set(layerName, sheet);
+  }
+  return sheet;
+}
+
+// cb-table.css still lives as a real css/ file, fetched via importCss —
+// scrollbar.css does too (it ALSO needs to reach main.css's document-level
+// `@import` and markdown.js's content iframes, so it can't become a
+// JS-only sheet the way window-body.css did). base.css/icons.css moved into
+// base-sheet.js and window-body.css moved into this module (see the header
+// above for why those three specifically were safe to absorb). cb-window.css
+// itself is NOT in this list — it was deleted outright (see the header).
+const REMAINING_BASE_FILES = ["../css/scrollbar.css", "../css/cb-table.css"];
 
 let basePromise = null;
 let layeredBasePromise = null;
@@ -117,6 +480,7 @@ export function appBaseSheets() {
     basePromise = Promise.all([
       baseSheet(),
       iconsSheet(),
+      windowBodySheet(),
       ...REMAINING_BASE_FILES.map((f) => importCss(import.meta.url, f)),
       import("../sdk/gui/style-rule.ts").then((m) => m.styleSheet()),
     ]);
@@ -124,7 +488,7 @@ export function appBaseSheets() {
   return basePromise;
 }
 
-// Toolkit-only variant of appBaseSheets(): the same 4 base files, but their
+// Toolkit-only variant of appBaseSheets(): the same base files, but their
 // rules are wrapped in `@layer legacy-base` instead of left unlayered — see
 // `sdk/gui/toolkit.ts`'s Widget pseudo-state machinery (hover/press/selected/
 // focus are now real CSS, routed through style-rule.ts's named layers). CSS
@@ -143,6 +507,7 @@ export function layeredBaseSheets() {
     layeredBasePromise = Promise.all([
       layeredBaseSheet(LEGACY_BASE_LAYER),
       layeredIconsSheet(LEGACY_BASE_LAYER),
+      layeredWindowBodySheet(LEGACY_BASE_LAYER),
       ...REMAINING_BASE_FILES.map((f) => importCssLayered(import.meta.url, f, LEGACY_BASE_LAYER)),
       import("../sdk/gui/style-rule.ts").then((m) => m.styleSheet()),
     ]);

@@ -5,7 +5,8 @@
      - document-level, via main.css's `@import "scrollbar.css"` (desktop,
        taskbar, anything in the top-level page);
      - into every app shadow root, via app-styles.js REMAINING_BASE_FILES
-       (a constructed sheet adopted alongside css/window-body.css); and
+       (a constructed sheet adopted alongside app-styles.js's own embedded
+       window-body sheet — see that module's header); and
      - into content iframes (Help articles, Text/Page/Beacon/Weave/Surf doc
        previews), via a `<link rel="stylesheet" href="css/scrollbar.css">` in
        markdown.js's wrapMarkdownHtml — iframes are separate documents that

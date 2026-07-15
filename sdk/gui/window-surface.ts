@@ -609,6 +609,110 @@ html.cb-window-dragging,
 html.cb-window-dragging * {
   cursor: var(--cursor-grabbing) !important;
 }
+
+/* ── Dialog frame chrome (relocated verbatim from the deleted css/cb-dialog.css,
+ * epic #420 dialogs PR4) ────────────────────────────────────────────────
+ * Dialogs (js/dialog.js's alert/confirm/prompt/custom) and the Run launcher
+ * (js/run-dialog.js) are mountWindow windows tagged .cb-dialog / .cb-run-
+ * dialog on the light-DOM .tk-window frame — the body content (message,
+ * buttons) is built as sdk/gui toolkit widgets with every visual property a
+ * fluent call (see js/dialog.js's header), so only the FRAME rules below —
+ * chrome selectors no widget call can reach — survive. Sizing: shrink-to-fit
+ * (noResize) but clamped so alerts aren't too narrow and long messages don't
+ * run edge-to-edge. The file picker widens this via
+ * .tk-window.cb-file-picker-dialog in css/cb-file-picker.css. */
+.tk-window.cb-dialog {
+  min-width: 280px;
+  max-width: 440px;
+  max-height: calc(100vh - 32px);
+}
+
+/* The titlebar is NOT a drag handle (modals are centered; sheets follow their
+ * parent), so drop the grab cursor the window titlebar carries. */
+.tk-window.cb-dialog .tk-window-titlebar { cursor: var(--cursor-default); }
+
+/* No roll-up affordance on a dialog — WindowSurface always stamps a
+ * cb-collapse button, so suppress it. Close is the only chrome button
+ * (minimize/maximize are suppressed at mount via noMinimize/noMaximize). */
+.tk-window.cb-dialog .tkw-btn--collapse { display: none; }
+
+/* Dialogs/sheets and the Run launcher sit OUTSIDE the window activation stack
+ * (a modal lives in a fixed toolkit host div; a sheet/Run loses focus only by
+ * being dismissed), so they never reliably get the .active class. Without
+ * this they render dimmed + destriped and — worst — the generic inactive
+ * rule ".tk-window:not(.active) button { pointer-events:none }" (nothing
+ * currently declares that generically here, but a future one might) disables
+ * their OWN buttons; this was true of the classic cb-window.css equivalent.
+ * Force the active presentation. Higher specificity than the inactive rules
+ * (no !important) so the fade-in start state is preserved. */
+.tk-window.cb-dialog.fade-in.visible:not(.active),
+.tk-window.cb-run-dialog.fade-in.visible:not(.active) { opacity: 1; }
+.tk-window.cb-dialog:not(.active) :is(button, [role="button"]),
+.tk-window.cb-run-dialog:not(.active) :is(button, [role="button"]) { pointer-events: auto; }
+.tk-window.cb-dialog:not(.active) .tk-window-titlebar,
+.tk-window.cb-run-dialog:not(.active) .tk-window-titlebar {
+  background: repeating-linear-gradient(
+    0deg, transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px
+  ) !important;
+}
+.tk-window.cb-dialog:not(.active) .cb-title,
+.tk-window.cb-run-dialog:not(.active) .cb-title { background: var(--bg-button); }
+
+/* Mobile: dialogs become full-screen windows — phone-sized screens have no
+ * room for a centered popover that's smaller than the viewport. The dialog
+ * itself spans edge-to-edge with the buttons pinned to the bottom (the
+ * button-row metrics are set inline by the toolkit widgets — see
+ * js/dialog.js's mobile branch — so only the frame/titlebar/close overrides
+ * below, which no widget call can reach, are left here). The classic
+ * "html.mobile .cb-dialog.open"/".closing { transform: none }" rules are NOT
+ * carried forward: .open/.closing are stamped only on
+ * .cb-modal-host/.cb-dialog-sheet-dim by js/window-manager/dialog-host.js,
+ * never on the .cb-dialog window itself, so that class combination never
+ * occurs — dead even in the classic sheet — and the base rule below already
+ * sets transform: none unconditionally. */
+html.mobile .cb-dialog {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: auto;
+  max-width: none;
+  height: auto;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  border-width: 0;
+  box-shadow: none;
+  transform: none;
+}
+/* !important: the titlebar's height/padding are set INLINE at construction
+ * (this.h()/this.padX() in the titlebar-building branch above), so plain
+ * declarations silently lose here — same reasoning as the paper-skin and
+ * general mobile !important rules above. */
+html.mobile .cb-dialog .tk-window-titlebar {
+  height: 44px !important;
+  padding: 0 8px !important;
+  flex: 0 0 auto;
+}
+html.mobile .cb-dialog .cb-title {
+  font-size: 16px;
+  height: auto !important;
+  line-height: 1.2 !important;
+  padding: 4px 12px !important;
+}
+/* Touch-first: the X is the primary dismissal (no Esc / backdrop), so
+ * enlarge the shared close button to a 36px tap target and force the glyph
+ * visible (no hover on touch). */
+html.mobile .cb-dialog cb-close {
+  width: 36px !important;
+  height: 36px !important;
+  left: 6px !important;
+  border-color: rgb(var(--c-accent) / 0.35);
+}
+html.mobile .cb-dialog cb-close::after {
+  inset: 9px;
+  opacity: 1;
+}
 `;
 
 export interface WindowSurfaceOptions {
@@ -748,11 +852,12 @@ class WinButton extends Widget {
  *     `cb-close`, `cb-minimize`, `cb-maximize`, `cb-collapse`, `cb-resize`,
  *     `cb-body` for the body host) alongside their `tkw-*`/`tk-window-*`
  *     styling classes — free of charge for any global (non-shadow) stylesheet
- *     keyed on those descendant tags (`css/cb-dialog.css`'s `cb-titlebar`/
- *     `cb-collapse`/`.cb-title` rules, `css/cb-file-picker.css`'s `cb-body`
- *     rule) once its ROOT selector is updated to the tag-agnostic union (see
- *     those files' Phase 3c edits) — only the OUTER `cb-window` root token
- *     needed fixing, every descendant-tag selector kept matching for free.
+ *     keyed on those descendant tags (this file's own dialog-frame FRAME_CSS
+ *     rules — see below — `.tk-window-titlebar`/`.tkw-btn--collapse`/
+ *     `.cb-title`; `css/cb-file-picker.css`'s `cb-body` rule) once its ROOT
+ *     selector is updated to the tag-agnostic union (see that file's Phase 3c
+ *     edit) — only the OUTER `cb-window` root token needed fixing, every
+ *     descendant-tag selector kept matching for free.
  *   - The elastic sub-cell drag/resize feel is reproduced via
  *     `drag-math.ts`'s `snapWithElastic` (through `Widget.draggable`'s
  *     `snap` option), applied directly to the eased position/size.

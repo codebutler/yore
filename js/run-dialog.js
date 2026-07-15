@@ -48,14 +48,18 @@ function loadPopupEngine() {
 }
 
 // Run's body is built as sdk/gui toolkit widgets (see buildBody below) — every
-// visual property is a fluent call, so this module no longer depends on
-// css/cb-dialog.css's `.cb-dialog-body`/`.cb-dialog-buttons`/`.cb-dialog-btn`
-// rules, nor css/cb-run-dialog.css's body-content rules, to render correctly
-// (same discipline as js/dialog.js's PR1 conversion). Only the window-frame
-// rule (suppressing cb-run-dialog's roll-up button) is left in CSS — chrome
-// selectors can't be expressed as a widget call. (The autocomplete popup is a
-// separate sdk/gui/listbox.ts floater, styled with fluent toolkit widget
-// calls — see buildSuggestionRow below — not CSS either.)
+// visual property is a fluent call, so this module never depended on the
+// deleted css/cb-dialog.css's `.cb-dialog-body`/`.cb-dialog-buttons`/
+// `.cb-dialog-btn` rules, nor css/cb-run-dialog.css's body-content rules, to
+// render correctly (same discipline as js/dialog.js's PR1 conversion). Only
+// the window-frame rule (suppressing cb-run-dialog's roll-up button) is left
+// in CSS — chrome selectors can't be expressed as a widget call; the force-
+// active rules that keep Run's OWN buttons clickable while unfocused live in
+// sdk/gui/window-surface.ts's FRAME_CSS (`.tk-window.cb-run-dialog`, epic
+// #420 dialogs PR4 — relocated from css/cb-dialog.css, which co-tenanted
+// both dialogs and Run). (The autocomplete popup is a separate
+// sdk/gui/listbox.ts floater, styled with fluent toolkit widget calls — see
+// buildSuggestionRow below — not CSS either.)
 const runSheets = [importCss(import.meta.url, "../css/cb-run-dialog.css")];
 
 let activeWin = null;

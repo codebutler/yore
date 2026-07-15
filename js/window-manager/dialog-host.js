@@ -6,8 +6,8 @@
 // each of those as explicit mechanism:
 //   - top-of-stack z-index — --z-dialog (tokens.css / window-manager Z),
 //     a distinct band above the boot curtain and below menus, not DOM order.
-//   - a real backdrop element (css/cb-dialog.css's `.cb-modal-backdrop`)
-//     with the same fade the old ::backdrop had.
+//   - a real backdrop element (`.cb-modal-backdrop`) with the same fade the
+//     old ::backdrop had.
 //   - an outside-inert focus trap: every OTHER document.body child is set
 //     `inert` for the duration (refcounted — see `inertOutsideChildrenOf` —
 //     so a modal opened over another modal, e.g. an alert over the Log Off
@@ -35,6 +35,104 @@ import { BASE_DURATION as GENIE_MS } from "../window-effects/genie.js";
 import { pushHandler } from "../keyboard.js";
 
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+
+// ── Owned CSS (relocated verbatim from the deleted css/cb-dialog.css, epic
+// #420 dialogs PR4) ──────────────────────────────────────────────────────
+// This module builds the modal host + backdrop (`createModalHost`) and the
+// sheet dim (`attachSheet`) — light-DOM elements that live in `document.body`
+// / `#content`, siblings of the window they attach to. They're the only
+// thing that renders these classes, so the rules that style them belong
+// here, adopted globally, instead of in a shared system-chrome file. Adopted
+// lazily on first use (rather than at module load) since this module is
+// reachable from main.js's pre-service-worker static graph
+// (main.js → run-dialog.js → app-mount.js → here) and an early
+// `document.adoptedStyleSheets` write has no benefit before either helper
+// below is actually called.
+const DIALOG_HOST_CSS = `
+/* Modal host — a chrome-less, fixed-position div (createModalHost, below)
+ * that only provides modality: top-of-stack z-index (--z-dialog, above the
+ * boot curtain, below menus — see tokens.css / window-manager/index.js's
+ * Z), a real backdrop child element (below, since there's no native
+ * ::backdrop off a plain div), an outside-inert focus trap, Esc routed
+ * through the keyboard broker, and focus restore on close — everything a
+ * native <dialog>'s showModal() used to give for free (epic #420 dialogs
+ * PR2 deleted the last showModal() call in the codebase). It fills the
+ * viewport (rather than shrink-wrapping + margin:auto centering) so the
+ * absolutely-positioned window child can be placed/dragged anywhere;
+ * hostModal() centres it on open. The window child carries all chrome. */
+.cb-modal-host {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+}
+/* The backdrop is a real child element (not a ::backdrop pseudo — that only
+ * exists for a native <dialog>/fullscreen element), inserted before the
+ * window child so it paints underneath. */
+.cb-modal-host .cb-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.cb-modal-host.open .cb-modal-backdrop    { opacity: 1; }
+.cb-modal-host.closing .cb-modal-backdrop { opacity: 0; }
+
+/* ── Sheet mode ──────────────────────────────────────────────────────
+ * The sheet + dim are siblings of the windows (in #content), positioned by
+ * JS (left/top/z synced to the parent each frame, attachSheet above) so the
+ * sheet is NOT clipped by the window's overflow and can be larger than it. */
+
+/* Dim over the parent window's body region. JS sets left/top/width/
+ * height/z-index inline; this styles appearance + the fade. */
+.cb-dialog-sheet-dim {
+  position: absolute;
+  background: rgb(var(--c-fg) / 0.18);
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+  pointer-events: auto;
+}
+.cb-dialog-sheet-dim.open    { opacity: 1; }
+.cb-dialog-sheet-dim.closing { opacity: 0; }
+
+/* Sheet — a window attached to a parent window. attachSheet sets
+ * left/top/z each frame (centered on the parent's top edge, viewport-clamped);
+ * we only cap the size here. NO transform: the window owns transform for
+ * its fade-in, so the JS sets the real left edge rather than
+ * translateX(-50%). */
+.tk-window.cb-dialog-sheet {
+  position: absolute;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+}
+
+/* Early-Mac-OS-X sheets have no titlebar of their own — they slide out of the
+ * PARENT's titlebar as a borderless panel. Hide the sheet's titlebar entirely;
+ * a sheet is dismissed via its own buttons, Esc, or clicking the dimmed parent
+ * area (buttonless sheets rely on the latter two).
+ * !important: the WindowSurface titlebar's display: flex is set INLINE at
+ * construction (.flexRow()), which beats any stylesheet rule of plain
+ * specificity — same reasoning as sdk/gui/window-surface.ts's FRAME_CSS
+ * paper-skin rules. */
+.tk-window.cb-dialog-sheet .tk-window-titlebar { display: none !important; }
+`;
+
+let dialogHostStyleSheet = null;
+function ensureDialogHostStyles() {
+  if (dialogHostStyleSheet) return;
+  dialogHostStyleSheet = new CSSStyleSheet();
+  dialogHostStyleSheet.replaceSync(DIALOG_HOST_CSS);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, dialogHostStyleSheet];
+}
 
 // Parent slide (fallback, non-genie path) when a sheet makes room.
 const SLIDE_MS = 180;
@@ -228,6 +326,7 @@ function trapTab(host) {
 // mount + reparent needed (that dance only existed to satisfy native
 // <dialog>'s call-order requirement around showModal()).
 export function createModalHost() {
+  ensureDialogHostStyles();
   const host = document.createElement("div");
   host.className = "cb-modal-host";
   const backdrop = document.createElement("div");
@@ -355,6 +454,7 @@ export function hostModal(win, host, { onDismiss } = {}) {
  * @param {{ onDismiss?: () => void }} [opts]
  */
 export function attachSheet(win, parentWin, { onDismiss } = {}) {
+  ensureDialogHostStyles();
   const layer = document.getElementById("content") || document.body;
   const dim = document.createElement("div");
   dim.className = "cb-dialog-sheet-dim";

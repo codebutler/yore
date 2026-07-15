@@ -161,7 +161,8 @@ export const EDGE_MARGIN = 8;
 // and a menu opened from the same modal never fight each other.
 //
 // `position: fixed` still resolves viewport coordinates correctly once
-// parented into the dialog: `.cb-modal-host` (css/cb-dialog.css) is
+// parented into the dialog: `.cb-modal-host` (js/window-manager/dialog-host.js's
+// own adopted micro-sheet, epic #420 dialogs PR4) is
 // `position: fixed; inset: 0` with NO `transform` — a `transform` on an
 // ancestor is what would turn `position: fixed` into a self-relative
 // containing block, and `.cb-modal-host` deliberately carries none (its

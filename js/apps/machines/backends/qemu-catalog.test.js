@@ -75,12 +75,27 @@ describe("qemu-catalog", () => {
       expect(["fda", "hda", "cdrom"]).toContain(media.kind);
       expect(media.url).toMatch(/^https:/);
       expect(media.size).toBeGreaterThan(0);
-      expect(media.size).toBeLessThanOrEqual(256 * 1024 * 1024);
-      // The boot argv points at the fetched image, with an explicit format.
-      expect(args.join(" ")).toContain("file=/pack/media.img,format=raw");
+      const argv = args.join(" ");
+      // The boot argv points at the materialized image, with an explicit format.
+      expect(argv).toContain("file=/pack/media.img,format=raw");
+      if (media.lazy) {
+        // Part-streamed: any size, but must carry the chunk size, and a
+        // writable (hda) drive must ride the temporary COW overlay — the
+        // lazy MEMFS view is read-only.
+        expect(media.chunkSize).toBeGreaterThan(0);
+        expect(media.url.endsWith(".zst")).toBe(false);
+        if (media.kind === "hda") expect(argv).toContain("snapshot=on");
+      } else {
+        // Whole-fetch: capped so MEMFS never eats the engine heap.
+        expect(media.size).toBeLessThanOrEqual(256 * 1024 * 1024);
+        expect(argv).not.toContain("snapshot=on");
+      }
     }
-    // Save-state / chunk-streamed / 9p-root v86 profiles must NOT derive.
+    // Big streamed guests must now derive (the lazy path's whole point)…
     const derivedIds = new Set(derived.map((p) => p.id));
+    expect(derivedIds.has("windows2000-boot")).toBe(true);
+    expect(derivedIds.has("windows98-boot")).toBe(true);
+    // …while save-state / 9p-root v86 profiles still must NOT.
     for (const p of V86_PROFILES) {
       const c = p.config;
       if (c.state || c.filesystem) {

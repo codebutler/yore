@@ -33,7 +33,7 @@ import { followById } from "../../follow-by-id.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
 import * as tray from "../../taskbar/tray.js";
-import { openMenu } from "../../menu.js";
+import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { confirmDialog, promptDialog } from "../../dialog.js";
 import { buildStickyBody } from "./view.ts";
 import {
@@ -321,7 +321,7 @@ export function create() {
   function openStickyMenu(entry: StickyEntry, x: number, y: number): void {
     const current = entry.win.dataset.color || "yellow";
     const pinned = isPinned(entry.win);
-    const items: unknown[] = COLORS.map((c) => ({
+    const items: MenuItem[] = COLORS.map((c) => ({
       label: c.label,
       swatch: paperSwatch(c.id),
       indicator: "radio",

@@ -1,16 +1,15 @@
 // menu.ts — the toolkit's menu engine (shell-migration epic #420, menu
-// convergence PR1).
+// convergence PR1+PR2).
 //
 // Full js/menu.js feature parity, built ON Surface (sdk/gui/surface.ts):
 // submenus with hover-open + the safe-zone triangle, lazy/async items,
 // keepOpen + radioGroup repaint, checked/radio indicators, keyboard nav +
 // typeahead, viewport clamping with oversize scroll, native-modal top-layer
 // parenting (inherited from Surface.mountToBody()), and menu-stack semantics
-// (closeAllMenus; a submenu chain closes as a unit). js/menu.js + its
-// friends (context-menu.js, context-menu-keyboard.js, menu-triangle.js) stay
-// in place until PR2 converts their ~38 callers to import from here instead
-// — from THIS PR on, this is the only menu ENGINE; menu.js becomes a
-// deprecated caller of nothing, just old code waiting to be deleted.
+// (closeAllMenus; a submenu chain closes as a unit). This is now the ONLY
+// menu implementation in the codebase — PR2 converted every caller and
+// deleted js/menu.js, js/context-menu.js, js/context-menu-keyboard.js, and
+// js/menu-triangle.js (the legacy DOM engine this module was ported from).
 //
 // ── Class-vocabulary contract (do not rename) ──
 // The floater HOST (the Surface element) stamps `cb-context-menu` (+ caller

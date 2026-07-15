@@ -40,7 +40,7 @@ import {
 } from "./store.ts";
 import type { Task } from "./store.ts";
 import { toDateStr, addDays, formatDue, dueClass } from "./dates.ts";
-import { openMenu } from "../../menu.js";
+import { openMenu } from "../../../sdk/gui/menu.ts";
 import { promptDate } from "../../dialog.js";
 import { now } from "../../time.js";
 import { isMobile } from "../../mobile.js";

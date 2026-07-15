@@ -18,7 +18,7 @@
 
 import { promptDialog } from "../../dialog.js";
 import * as vfs from "../../vfs/index.js";
-import { openMenu } from "../../menu.js";
+import { openMenu } from "../../../sdk/gui/menu.ts";
 import {
   worldX,
   worldY,
@@ -675,7 +675,7 @@ export function mountAtlasEngine(hostEl: unknown, state: AtlasState): AtlasEngin
       { header: "Roads" },
       ...(ROAD_SOURCES as SourceRow[]).map((s) => ({
         label: s.builtin ? s.label : `${s.label} — ${s.sub}`,
-        indicator: "radio",
+        indicator: "radio" as const,
         current: activeId === s.id,
         trailingIcon: s.builtin ? undefined : needsInstall(installed.has(s.id)),
         action: () => selectEdition(s.id),
@@ -688,7 +688,7 @@ export function mountAtlasEngine(hostEl: unknown, state: AtlasState): AtlasEngin
           const has = await overlayInstalled(s.id);
           return {
             label: `${s.label} — ${s.sub}`,
-            indicator: "check",
+            indicator: "check" as const,
             current: overlayEnabled(s.id) && has,
             trailingIcon: needsInstall(has),
             action: () => toggleOverlay(s.id),

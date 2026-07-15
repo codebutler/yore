@@ -18,7 +18,7 @@ import {
 } from "../util/date.js";
 import { categoryColor } from "../categories.js";
 import { expandEvents } from "../recurrence.js";
-import { openContextMenu } from "../../../context-menu.js";
+import { openContextMenu } from "../../../../sdk/gui/menu.ts";
 import { now } from "../../../time.js";
 
 const MAX_CHIPS = 3;

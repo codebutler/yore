@@ -12,7 +12,7 @@
 // Kernel boot + console multiplexing live in js/linux/kernel-service.js.
 
 import { loadAppModule, registerService, quitApp, openApp, APPS } from "../../app-registry.js";
-import { openMenu } from "../../menu.js";
+import { openMenu } from "../../../sdk/gui/menu.ts";
 import * as tray from "../../taskbar/tray.js";
 import * as vfs from "../../vfs/index.js";
 import { openEntry } from "../../file-opener.js";

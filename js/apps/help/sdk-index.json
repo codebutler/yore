@@ -186,18 +186,6 @@
           "exports": ["createCodeEditor"]
         },
         {
-          "path": "js/context-menu.js",
-          "title": "context-menu",
-          "blurb": "Thin compatibility shim over the system menu primitive (js/menu.js).",
-          "exports": ["openContextMenu"]
-        },
-        {
-          "path": "js/context-menu-keyboard.js",
-          "title": "context-menu-keyboard",
-          "blurb": "Keyboard wiring shared by desktop-menu.js and amp/menu.js.",
-          "exports": ["wireContextMenuKeyboard"]
-        },
-        {
           "path": "js/css-import.js",
           "title": "css-import",
           "blurb": "Cross-browser shim for `import sheet from './x.css' with { type: 'css' }`.",
@@ -456,18 +444,6 @@
           "title": "markdown",
           "blurb": "Markdown → HTML rendering, shared by Surf (file viewer) and Text (live preview panel).",
           "exports": ["escapeHtml", "mdToHtml", "wrapMarkdownHtml", "isHtmlPath", "wrapPageDoc"]
-        },
-        {
-          "path": "js/menu.js",
-          "title": "menu",
-          "blurb": "System-level menu primitive.",
-          "exports": ["closeAllMenus", "openMenu"]
-        },
-        {
-          "path": "js/menu-triangle.js",
-          "title": "menu-triangle",
-          "blurb": "\"Triangle trick\" — when a flyout submenu is open and the user is moving the cursor diagonally toward it, hovering an …",
-          "exports": ["beginSafeZone", "endSafeZone", "safeOpen", "cancelPending"]
         },
         {
           "path": "js/meta-tracker.js",

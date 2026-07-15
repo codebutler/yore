@@ -40,7 +40,15 @@
 // the "cb-select" tag so every CSS rule keyed on that tag (js/base-sheet.js,
 // per-app `cb-select { … }` overrides) keeps matching unchanged.
 
-import { openMenu, closeAllMenus } from "../menu.js";
+// Dynamic import: this module is statically imported by js/boot-session.js
+// (part of main.js's pre-swControlled boot graph — the Log On panel uses a
+// cb-select), so a static import of the .ts engine would break the first
+// uncontrolled page load — see main.js's `swControlled` comment. Loaded on
+// first open/click (always a user gesture, always well after boot).
+let menuModPromise = null;
+function loadMenuMod() {
+  return (menuModPromise ??= import("../../sdk/gui/menu.ts"));
+}
 
 /** @typedef {{ value: string, label: string, style?: string, trailingIcon?: string } | { header: string }} SelectEntry */
 /** @typedef {HTMLElement & { options: SelectEntry[], value: string, disabled: boolean }} CbSelectEl */
@@ -87,8 +95,9 @@ export function createSelect({ options = [], value } = {}) {
     el.dispatchEvent(new CustomEvent("change", { detail: { value: v }, bubbles: true }));
   };
 
-  const open = () => {
+  const open = async () => {
     if (el.hasAttribute("disabled")) return;
+    const { openMenu, closeAllMenus } = await loadMenuMod();
     if (el.getAttribute("aria-expanded") === "true") {
       closeAllMenus();
       return;

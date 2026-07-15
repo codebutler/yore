@@ -11,7 +11,7 @@
 // exempts it from the no-DOM gate), zero `any` — the `.hostEl()` element is
 // cast once at entry.
 
-import { openContextMenu } from "../../context-menu.js";
+import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import {
   parseDateInput,
   parseTimeInput,

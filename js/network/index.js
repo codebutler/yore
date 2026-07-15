@@ -28,10 +28,17 @@ import {
 import { mountWindow } from "../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.js";
 import { loadTemplate } from "../template-loader.js";
-import { openContextMenu } from "../context-menu.js";
 import { dialTones, modemScreech, connectChime, hangupTone, DIAL_BEAT_MS } from "./sounds.js";
 import { property as busProperty, emit as busEmit } from "../bus.js";
 import * as trystero from "../../vendor/trystero/trystero.mjs";
+
+// Dynamic import: this module is statically imported by main.js (part of
+// the pre-swControlled boot graph), so a static import of the .ts engine
+// would break the first uncontrolled page load — see main.js's
+// `swControlled` comment.
+function openContextMenu(x, y, items) {
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
+}
 
 // ── State ───────────────────────────────────────────────────────────────
 

@@ -42,7 +42,7 @@ export function create() {
       icon: "px-lime",
       onClick: show,
       onContextMenu: (e: { clientX: number; clientY: number }) => {
-        void import("../../context-menu.js").then(({ openContextMenu }) =>
+        void import("../../../sdk/gui/menu.ts").then(({ openContextMenu }) =>
           openContextMenu(e.clientX, e.clientY, [{ label: "Quit", action: () => quitApp(APP_ID) }]),
         );
       },

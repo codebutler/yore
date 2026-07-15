@@ -4,8 +4,7 @@
 // Full js/menu.js feature parity, built ON Surface (sdk/gui/surface.ts):
 // submenus with hover-open + the safe-zone triangle, lazy/async items,
 // keepOpen + radioGroup repaint, checked/radio indicators, keyboard nav +
-// typeahead, viewport clamping with oversize scroll, native-modal top-layer
-// parenting (inherited from Surface.mountToBody()), and menu-stack semantics
+// typeahead, viewport clamping with oversize scroll, and menu-stack semantics
 // (closeAllMenus; a submenu chain closes as a unit). This is now the ONLY
 // menu implementation in the codebase — PR2 converted every caller and
 // deleted js/menu.js, js/context-menu.js, js/context-menu-keyboard.js, and
@@ -18,10 +17,9 @@
 // openListbox). The full contract — the six guard sites, why `cb-context-menu`
 // didn't get renamed to `cb-popup` when the engine landed, and what's free to
 // change — is documented ONCE, canonically, in sdk/gui/surface.ts (the
-// "Class-vocabulary contract" section above its Native-modal top-layer
-// parenting note). Row classes (`cbm-item`, `is-current`, `is-highlighted`,
-// `has-submenu`, …) are shadow-sealed engine-internal detail with no external
-// reader — free to change.
+// "Class-vocabulary contract" section). Row classes (`cbm-item`, `is-current`,
+// `is-highlighted`, `has-submenu`, …) are shadow-sealed engine-internal detail
+// with no external reader — free to change.
 //
 // sdk/gui stays decoupled from js/: layeredBaseSheets + the keyboard broker
 // are reached via runtime dynamic import(), same seam surface.ts uses.

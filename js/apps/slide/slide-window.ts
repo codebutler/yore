@@ -584,9 +584,9 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     const { customDialog } = await import("../../dialog.js");
     // Toolkit widgets for the row structure; the color/range inputs stay
     // native (CLAUDE.md's documented "known gaps" — no custom helper yet)
-    // and `createSelect` stays the classic cb-select (an accepted helper,
-    // not a toolkit widget, since most of its construction sites are inside
-    // native modal <dialog> elements — see base.css's UI-primitives notes).
+    // and `createSelect` stays the classic cb-select (an accepted helper, not
+    // a toolkit widget, since most of its construction sites are classic
+    // — non-toolkit — call sites; see CLAUDE.md's UI-primitives notes).
     const wrap = new Box();
 
     const typeRow = new Box().mB(8);

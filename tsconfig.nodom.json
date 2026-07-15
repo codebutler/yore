@@ -120,6 +120,7 @@
     "js/apps/retro/view.ts",
     "js/apps/flash/index.ts",
     "js/apps/flash/view.ts",
+    "js/apps/flash/store.ts",
     "js/apps/pinball/index.ts",
     "js/apps/pinball/view.ts",
     "js/apps/glider/index.ts",

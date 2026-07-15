@@ -1,0 +1,37 @@
+diff --git a/include/syn68k_public.h b/include/syn68k_public.h
+index 9327bca..9fbae11 100644
+--- a/include/syn68k_public.h
++++ b/include/syn68k_public.h
+@@ -19,7 +19,7 @@ extern "C"
+ # elif defined(__alpha) || defined(i860) || defined(vax) || defined(i386) \
+      || defined(__x86_64) || defined(__x86_64__) \
+      || defined (_M_X64) || defined(_M_IX86) \
+-     || defined(__arm__) || defined(__aarch64__)
++     || defined(__arm__) || defined(__aarch64__) || defined(__wasm__)
+ #  define LITTLEENDIAN
+ # else
+ #  error "Unknown CPU type"
+@@ -45,7 +45,7 @@ extern "C"
+        && !defined (__ppc__) && !defined(__x86_64) \
+        && !defined(__x86_64) && !defined(__x86_64__) \
+        && !defined (_M_X64) && !defined(_M_IX86) \
+-       && !defined(__arm__) && !defined(__aarch64__)
++       && !defined(__arm__) && !defined(__aarch64__) && !defined(__wasm__)
+ 
+ #  error Unknown CPU type
+ # endif
+diff --git a/syngen/CMakeLists.txt b/syngen/CMakeLists.txt
+index 9ebc57a..b7f385c 100644
+--- a/syngen/CMakeLists.txt
++++ b/syngen/CMakeLists.txt
+@@ -11,3 +11,10 @@ add_executable(syngen
+ target_include_directories(syngen PUBLIC include)
+ target_compile_definitions(syngen PRIVATE SYNGEN ${SYN68K_CONFIG_FLAGS})
+ target_link_libraries(syngen syn68k-common)
++
++if(EMSCRIPTEN)
++    # Host codegen tool: runs under node (CMAKE_CROSSCOMPILING_EMULATOR).
++    # NODERAWFS so it can read 68k.scm and write generated sources to the
++    # real filesystem; EXIT_RUNTIME for proper exit codes.
++    target_link_options(syngen PRIVATE -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1)
++endif()

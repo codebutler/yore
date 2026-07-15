@@ -2,8 +2,10 @@
 // mobile-resolution warning and the Win2000-style login panel rendered on it.
 // The curtain covers (and disables) the desktop until the user proceeds.
 //
-// The login + warning panels are mountWindow MODAL windows (hosted in a native
-// <dialog> for the backdrop/focus-trap, sharing the unified window chrome)
+// The login + warning panels are mountWindow MODAL windows (hosted in the
+// toolkit modal host — js/window-manager/dialog-host.js's `hostModal`, a
+// plain fixed-position div reimplementing backdrop/focus-trap/Esc; there is
+// no native <dialog> anywhere in the codebase — epic #420 dialogs PR2)
 // rendered on top of the opaque curtain — so boot/login uses the same modal
 // primitive as the rest of the OS instead of hand-rolling panel chrome. The
 // curtain itself stays bespoke: it's mounted synchronously at the very top of
@@ -113,6 +115,15 @@ function mountPanel({ title, bodyEl, btns, noClose = false, onDismiss = null }) 
     noTaskButton: true,
     noActivate: true,
     noClose,
+    // This body is built entirely from sdk/gui toolkit widgets (Button etc.),
+    // so it needs the SAME base-sheet layering a toolkit window gets from
+    // js/gui-app.ts's toolkitApp — without it, base-sheet.js's plain
+    // (unlayered) `button`/`button:hover`/`button:active` rules always
+    // outrank a toolkit widget's compiled pseudo-state class (issue #107;
+    // see js/dialog.js's identical `layeredBase: true` comment for the full
+    // rationale — this module predates the toolkit window lifecycle too and
+    // mounts directly via mountWindow, so opting in here is the same fix).
+    layeredBase: true,
     styles: bootSheets,
     body: [bodyEl, btns],
   }).then((win) => {

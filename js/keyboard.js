@@ -16,6 +16,24 @@
 //   });
 //   // …later, when the thing closes:
 //   off();
+//
+// ── This broker is the single Escape arbiter — no native <dialog> involved ──
+// There is no native <dialog> anywhere in the codebase (epic #420 dialogs
+// PR2 deleted the last showModal() call), so there's no browser-native
+// dialog-close algorithm to race against or suppress with preventDefault().
+// This stack IS the entire Escape story. Layers push in the order they open,
+// so LIFO naturally mirrors visual stacking: a menu/popover/listbox
+// (sdk/gui/surface.ts's `Surface.dismissOn({ escape: true })`) pushes at open
+// time; js/dialog.js's alert/confirm/prompt/custom pushes its "cb-dialog"
+// handler once the dialog finishes mounting; js/window-manager/dialog-host.js's
+// `hostModal` pushes its "modal-host" handler at mount too, but registered
+// AFTER dialog.js's own push so it sits UNDER it on the stack (the modal
+// host's dismiss is the fallback, not the first responder); plain app-level
+// handlers (a game's pause menu) sit at the bottom since they're always
+// already open before anything transient stacks on top. So a menu opened
+// from inside an open modal dialog pops the menu on the first Esc and the
+// dialog on the second — see sdk/gui/surface.ts's header comment for the
+// full z-band + Esc layering picture.
 
 const stack = [];
 

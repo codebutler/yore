@@ -10,8 +10,8 @@
 // keyboard broker handler), and row activation happens on `pointerdown` +
 // `preventDefault()` so a mouse click never blurs the input first. Built on
 // `Surface`/`computePlacement` (sdk/gui/surface.ts) — the same floating-layer
-// foundation `openMenu`/`openPopover` use — so it shares z-banding, native-
-// modal top-layer parenting, and viewport-edge flipping.
+// foundation `openMenu`/`openPopover` use — so it shares z-banding and
+// viewport-edge flipping.
 //
 // First two consumers: js/run-dialog.js's suggestion popup (icon+label+hint
 // rows, anchored above the input) and buzz's @mention autocomplete

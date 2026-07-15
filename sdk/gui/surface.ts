@@ -3,13 +3,16 @@
 // A `Surface` is a `position: fixed` host element that lives in
 // `document.body` (the existing floater convention — menus, dialogs, the
 // slide-present overlay all mount there so they escape a window's stacking
-// context / overflow clip) — UNLESS a native modal `<dialog>` is currently
-// open, in which case it mounts INTO that dialog instead, matching
-// js/menu.js's top-layer parenting (see the "Native-modal top-layer
-// parenting" note below for the full rationale). `Popover` + `openPopover()`
-// build a positioned, self-dismissing, animated floater ON that base.
-// `sdk/gui/menu.ts`'s `openMenu()` is the full js/menu.js-parity menu engine
-// built on this Surface/Popover primitive (shell-migration epic #420, menu
+// context / overflow clip). There is no native `<dialog>` anywhere in the
+// codebase to compete with (epic #420 dialogs PR2 deleted the last
+// `showModal()` call; the toolkit modal host — `js/window-manager/
+// dialog-host.js`'s `hostModal` — is a plain fixed-position div at z-band
+// `dialog` = 100500), so a body-mounted Surface at its z-band always paints
+// correctly above it — see the "Keyboard/z-band layering contract" note
+// below for the full picture. `Popover` + `openPopover()` build a
+// positioned, self-dismissing, animated floater ON that base. `sdk/gui/
+// menu.ts`'s `openMenu()` is the full js/menu.js-parity menu engine built
+// on this Surface/Popover primitive (shell-migration epic #420, menu
 // convergence PR1+PR2) — this file no longer has its own menu wrapper, and
 // menu.ts is now the ONLY menu implementation (PR2 converted every caller
 // and deleted js/menu.js + its friends). This is the primitive that Phase 4
@@ -92,9 +95,8 @@ export const Z_BANDS: Record<ZBand, number> = {
   // js/boot-session.js), below `menu` (110000) — a menu/select opened from
   // inside a modal must always paint above it.
   dialog: 100500,
-  // 110000 — above every dialog host (100500). Matches
-  // NATIVE_DIALOG_Z below (the dialog-parented case) and is the default band
-  // for both sdk/gui/menu.ts's `openMenu` and sdk/gui/listbox.ts's
+  // 110000 — above every dialog host (100500) and is the default band for
+  // both sdk/gui/menu.ts's `openMenu` and sdk/gui/listbox.ts's
   // `openListbox` (run-dialog's suggestion popup, buzz's @mention popover),
   // so a menu/listbox opened from the same dialog never fights another one.
   menu: 110000,
@@ -130,81 +132,47 @@ export const EDGE_MARGIN = 8;
 // listbox row classes) are pure engine-internal detail with no external
 // reader — free to rename; only the two HOST classes above are load-bearing.
 //
-// ── Native-modal top-layer parenting ──
-// A native `<dialog>` shown via `showModal()` (js/window-manager/dialog-host.js's
-// `.cb-modal-host`, used for alert/confirm/prompt and every `modal: true`
-// mountWindow window) promotes itself to the browser's TOP LAYER — a stacking
-// context that sits above the entire rest of the page, z-index notwithstanding.
-// A Surface mounted into `document.body` (the cb-window z-index scheme's own
-// stacking context) can NEVER out-paint that, however high `z()` is set: the
-// top layer wins unconditionally. Worse, `showModal()` makes everything
-// OUTSIDE the topmost open dialog `inert` — a body-mounted popover wouldn't
-// just render behind the modal, its rows would be unclickable too.
+// ── Keyboard/z-band layering contract ──
+// There is no native `<dialog>` anywhere in this codebase (epic #420 dialogs
+// PR2 deleted the last `showModal()` call), so a floating layer NEVER needs
+// to reparent itself to escape a top-layer stacking context or an `inert`
+// tree — a plain body-mounted, z-banded element is always correct. The full
+// stacking order, low to high, is pure z-bands (Z_BANDS above /
+// js/window-manager/index.js's `Z`): windowBase(100) < alwaysOnTop(700) <
+// modal(800, "start menu, context menus, toasts") < taskbar(1000) <
+// vignette(1800) < boot curtain(100000) < dialog(100500, the toolkit modal
+// host) < menu(110000, this file's Popover/openPopover + sdk/gui/menu.ts's
+// openMenu + sdk/gui/listbox.ts's openListbox). A menu/select/popover opened
+// FROM inside an open modal dialog therefore always paints above it purely
+// by z-index — no reparenting, no MutationObserver, no top-layer
+// coordination — which is what makes a cb-select dropdown inside e.g. the
+// Log Off panel render correctly.
 //
-// js/menu.js solves this by parenting the menu INTO that same `<dialog>`
-// (see its "Mount into the topmost open native <dialog>" comment) so the menu
-// shares the dialog's own stacking context/top-layer promotion instead of
-// competing with it from outside. Same fix here: `pickMountParent()` mirrors
-// menu.js's exact selection — `document.querySelectorAll("dialog[open]")`
-// (the plain `[open]` attribute, NOT `:modal` — a non-modal `<dialog>` also
-// lives in normal flow with no top-layer promotion, but matching `[open]`
-// is what menu.js does and there is no known caller that opens a non-modal
-// `<dialog>` in this codebase, so matching it exactly preserves parity
-// rather than second-guessing it), topmost = LAST in document order (a
-// later dialog can only have opened after — and nested/stacked on top of —
-// an earlier one).
-//
-// Inside a dialog the z-band constants are meaningless (the top layer is its
-// own stacking context, unrelated to the document's), so a dialog-parented
-// surface gets an explicit high z-index instead — 110000, the same constant
-// js/menu.js / css/cb-menu.css use for a dialog-parented menu, so a popover
-// and a menu opened from the same modal never fight each other.
-//
-// `position: fixed` still resolves viewport coordinates correctly once
-// parented into the dialog: `.cb-modal-host` (js/window-manager/dialog-host.js's
-// own adopted micro-sheet, epic #420 dialogs PR4) is
-// `position: fixed; inset: 0` with NO `transform` — a `transform` on an
-// ancestor is what would turn `position: fixed` into a self-relative
-// containing block, and `.cb-modal-host` deliberately carries none (its
-// child `cb-window` owns the fade-in `transform`, not the dialog itself) —
-// so `computePlacement`'s viewport-relative math is unaffected by which
-// element the surface is parented into.
-//
-// Dismiss-on-outside and Escape both keep working unmodified when parented:
-// `showModal()`'s inertness applies to elements OUTSIDE the topmost dialog,
-// not to the dialog or its descendants, so a click/keydown on our
-// dialog-parented host still dispatches and bubbles/captures through
-// `document` exactly as it would from `document.body` — `dismissOn`'s
-// capture-phase `document` listeners see it either way. (Escape additionally
-// interacts with the dialog's OWN native Esc-to-close: the keyboard broker's
-// capture-phase `window` listener runs first and calls `preventDefault()`
-// when a handler consumes the key, which suppresses the browser's dialog-close
-// algorithm — the same mechanism js/menu.js already relies on for e.g. the
-// Log Off panel's cb-select dropdown, so this is proven behavior, not new.)
-//
-// Reparenting is NOT wired to react to stacking changes after a surface
-// opens (no MutationObserver on `dialog[open]`) — DELIBERATELY. A menu/popover
-// is transient: it opens in response to a user gesture, and by that point
-// whatever dialog is going to be open already is. There's no scenario where a
-// dialog opens or closes WHILE an already-open popover needs to jump between
-// body and a dialog — the popover closes (Escape/outside-click) well before
-// any such churn could occur. js/menu.js makes the identical assumption.
-const NATIVE_DIALOG_Z = 110000;
-
-/** Pick the topmost element from a live `dialog[open]` collection — last in
- *  document order, mirroring js/menu.js. Generic + pure (no DOM types) so
- *  it's bun-testable with a plain array standing in for a NodeList. */
-export function pickTopmostOpen<T>(openDialogs: ArrayLike<T>): T | undefined {
-  return openDialogs.length ? openDialogs[openDialogs.length - 1] : undefined;
-}
-
-/** The element a floating layer should mount into right now: the topmost
- *  open native `<dialog>` if one exists (so the surface shares its top-layer
- *  promotion and escapes its inertness), else `document.body`. */
-function pickMountParent(): Element {
-  const openDialogs = document.querySelectorAll("dialog[open]");
-  return pickTopmostOpen(openDialogs) ?? document.body;
-}
+// Escape arbitration is the OTHER half of "who's on top", and it's owned
+// entirely by the keyboard broker (js/keyboard.js): a single capture-phase
+// `window` keydown listener walks a stack of named handlers top-down, and
+// the first one that returns `true` consumes the key (preventDefault +
+// stopImmediatePropagation) — LIFO order, so the broker stack IS the single
+// Esc arbiter and naturally mirrors visual stacking as long as every layer
+// pushes its handler at the moment it becomes the frontmost thing on screen:
+//   1. A menu/listbox/popover (`dismissOn({ escape: true })` below) pushes
+//      its handler at OPEN time — the instant it starts existing.
+//   2. js/dialog.js's alert/confirm/prompt/custom pushes its own "cb-dialog"
+//      handler once the dialog's mount PROMISE resolves (i.e. after the
+//      window is fully up).
+//   3. js/window-manager/dialog-host.js's `hostModal` pushes its Esc handler
+//      at mount time too, but UNDER dialog.js's (see hostModal's own header
+//      comment) — the modal host's own dismiss is the fallback if nothing
+//      more specific consumed the key first.
+//   4. Plain app-level Escape handlers (a game's pause menu, a window's own
+//      keymap) sit at the bottom, since they're always open before any
+//      transient floater on top of them.
+// So opening a menu FROM inside a modal dialog produces stack order
+// [..., dialog's handler, menu's handler] — the first Esc hits the menu (pops
+// it), the second reaches the dialog underneath. There is no native
+// `<dialog>` close algorithm to race against anymore (the old
+// `preventDefault()`-to-suppress-the-browser's-own-Esc dance predates PR2);
+// the broker is the ONLY thing that decides what Esc does, full stop.
 
 export interface DismissOpts {
   /** Dismiss on a capture-phase pointerdown that lands OUTSIDE the surface
@@ -236,32 +204,18 @@ export class Surface extends Box {
   }
 
   /** Bring the surface to the front of its z-band by making it the last
-   *  child of its current mount parent — same z-index resolves to DOM order,
-   *  so a re-append paints it over earlier same-band siblings. Works whether
-   *  that parent is `document.body` or a top-layer `<dialog>` (see the
-   *  native-modal parenting note above). */
+   *  child of `document.body` — same z-index resolves to DOM order, so a
+   *  re-append paints it over earlier same-band siblings. */
   raise(): this {
     const parent = this.el.parentNode;
     if (parent) parent.appendChild(this.el);
     return this;
   }
 
-  /** Append the host to `document.body`, OR — if a native modal `<dialog>`
-   *  is currently open — into that dialog instead, so the surface shares its
-   *  top-layer stacking and isn't left inert outside it. See the
-   *  native-modal top-layer parenting note above for the full rationale.
-   *  Idempotent. Chosen once, at mount time — not re-evaluated later (the
-   *  "no reparenting after open" assumption documented above). */
+  /** Append the host to `document.body`. Idempotent. */
   mountToBody(): this {
     if (!this._mounted) {
-      const parent = pickMountParent();
-      parent.appendChild(this.el);
-      if (parent !== document.body) {
-        // Inside a dialog's own stacking context the cb-window z-index bands
-        // are meaningless (see the note above) — force the same elevated
-        // z-index js/menu.js/css/cb-menu.css use for a dialog-parented menu.
-        this.el.style.zIndex = String(NATIVE_DIALOG_Z);
-      }
+      document.body.appendChild(this.el);
       this._mounted = true;
     }
     return this;

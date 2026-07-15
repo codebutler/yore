@@ -1,6 +1,6 @@
 // Pure positioning tests for the Popover surface — no DOM, safe under bun test.
 import { test, expect } from "bun:test";
-import { computePlacement, pickTopmostOpen, Z_BANDS, type Bounds } from "./surface.ts";
+import { computePlacement, Z_BANDS, type Bounds } from "./surface.ts";
 
 const VP = { width: 1000, height: 800 };
 // A small anchor near the middle-top.
@@ -62,18 +62,4 @@ test("z-bands match the cb-window scheme", () => {
   expect(Z_BANDS.alwaysOnTop).toBe(700);
   expect(Z_BANDS.modal).toBe(800);
   expect(Z_BANDS.taskbar).toBe(1000);
-});
-
-// pickTopmostOpen — the pure "which dialog does a floater share a stacking
-// context with" selection, matching js/menu.js's `openDialogs[length - 1]`.
-test("pickTopmostOpen picks the last (topmost) element", () => {
-  expect(pickTopmostOpen(["a", "b", "c"])).toBe("c");
-});
-
-test("pickTopmostOpen returns a single element unchanged", () => {
-  expect(pickTopmostOpen(["only"])).toBe("only");
-});
-
-test("pickTopmostOpen returns undefined for an empty collection", () => {
-  expect(pickTopmostOpen([])).toBeUndefined();
 });

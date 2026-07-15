@@ -464,10 +464,10 @@ index 45578e07..7a268b38 100644
  
 diff --git a/src/wind/pcbridge.cpp b/src/wind/pcbridge.cpp
 new file mode 100644
-index 00000000..61d9332d
+index 00000000..7d7fb293
 --- /dev/null
 +++ b/src/wind/pcbridge.cpp
-@@ -0,0 +1,471 @@
+@@ -0,0 +1,586 @@
 +/* pc rootless-windows bridge — see pcbridge.h for the model.
 + *
 + * Everything here runs on the emulator (Toolbox) thread except
@@ -475,6 +475,17 @@ index 00000000..61d9332d
 + * polls the seqlock'd Table / writes dirtyAck + the ring head from the
 + * browser main thread. Shared fields are touched through __atomic
 + * builtins; wasm shared memory makes them interoperable with JS Atomics.
++ *
++ * Geometry model: the backing buffer covers the window's STRUCT rect
++ * (frame + content; buffer origin = struct top-left in guest-global
++ * coords). Until the first wCalcRgns the struct rect is assumed equal to
++ * the content rect; pcRootlessSyncFrame grows the buffer once the WDEF
++ * has computed the real regions. The baseAddr stored in the window port
++ * (and temporarily in WMgrCPort during PcFrameRedirect) is BIASED so that
++ * classic bounds-based addressing hits the buffer: real − (sy·rowBytes +
++ * sx·4). The dirty-note sites hand us GLOBAL coordinates (rect minus the
++ * bitmap's bounds top-left is global for every biased bitmap by
++ * construction); we translate by (sx,sy) into buffer coords.
 + */
 +
 +#include <base/common.h>
@@ -506,9 +517,9 @@ index 00000000..61d9332d
 +namespace
 +{
 +constexpr uint32_t PC_MAGIC = 0x70435257; /* 'pCRW' */
-+constexpr uint32_t PC_VERSION = 1;
++constexpr uint32_t PC_VERSION = 2;
 +constexpr int MAX_WINS = 64;
-+constexpr int TITLE_BYTES = 64;
++constexpr int TITLE_BYTES = 48;
 +constexpr int RING_CAP = 256;
 +
 +/* Kept in byte-for-byte sync with the TS reader (js/apps/executor). */
@@ -518,13 +529,15 @@ index 00000000..61d9332d
 +    uint32_t flags; /* bit0 visible, bit1 hilited */
 +    int32_t zorder; /* 0 = frontmost */
 +    int32_t gx, gy; /* content origin, guest-global coords */
-+    int32_t w, h;
++    int32_t w, h; /* content size */
 +    uint32_t buf; /* REAL buffer base (unbiased) */
 +    uint32_t rowBytes;
 +    uint32_t dirtySeq; /* engine bumps after updating the dirty rect */
 +    uint32_t dirtyAck; /* JS stores the last dirtySeq it blitted */
 +    int32_t dl, dt, dr, db; /* dirty rect, buffer-local */
 +    uint32_t titleSeq;
++    int32_t sx, sy; /* struct (buffer) origin, guest-global */
++    int32_t sw, sh; /* struct (buffer) size */
 +    uint8_t title[TITLE_BYTES]; /* pascal string, truncated */
 +};
 +static_assert(sizeof(WinSlot) == 128, "WinSlot layout is part of the JS ABI");
@@ -560,8 +573,11 @@ index 00000000..61d9332d
 +{
 +    WindowPeek w;
 +    uint8_t *bytes; /* real (unbiased) buffer */
-+    int width, height, rowBytes;
-+    int gx, gy;
++    int sw, sh, rowBytes; /* buffer (struct) dims */
++    int sx, sy; /* buffer origin, guest-global */
++    int gx, gy; /* content origin, guest-global */
++    int cw, ch; /* content size */
++    int fl, ft; /* frame insets: content − struct origin */
 +    uint32_t biased; /* the baseAddr value stored in the port's bits */
 +    int slot;
 +};
@@ -586,18 +602,18 @@ index 00000000..61d9332d
 +     * (invariant under SetOrigin). */
 +    *gx = PORT_RECT(w).left - PORT_BOUNDS(w).left;
 +    *gy = PORT_RECT(w).top - PORT_BOUNDS(w).top;
-+    *cw = PORT_RECT(w).right - PORT_RECT(w).left;
-+    *ch = PORT_RECT(w).bottom - PORT_RECT(w).top;
++    *cw = std::max(1, PORT_RECT(w).right - PORT_RECT(w).left);
++    *ch = std::max(1, PORT_RECT(w).bottom - PORT_RECT(w).top);
 +}
 +
-+/* baseAddr bias: buffer[0] is the pixel at global (gx,gy); the blitters
-+ * address via bounds, so baseAddr = real - (gy*rowBytes + gx*4). uint32
++/* baseAddr bias: buffer[0] is the pixel at global (sx,sy); the blitters
++ * address via bounds, so baseAddr = real - (sy*rowBytes + sx*4). uint32
 + * wraparound in the intermediate is fine — offsets re-wrap exactly
 + * (wasm32 pointer math is modular). */
 +uint32_t biasedAddr(const BufRec &r)
 +{
 +    return (uint32_t)(uintptr_t)r.bytes
-+        - (uint32_t)(r.gy * r.rowBytes + r.gx * 4);
++        - (uint32_t)(r.sy * r.rowBytes + r.sx * 4);
 +}
 +
 +void setPortBaseAddr(WindowPeek w, uint32_t biased, int rowBytes)
@@ -629,15 +645,38 @@ index 00000000..61d9332d
 +    return -1;
 +}
 +
++void publishGeometry(const BufRec &r)
++{
++    WinSlot &s = table.wins[r.slot];
++    s.gx = r.gx;
++    s.gy = r.gy;
++    s.w = r.cw;
++    s.h = r.ch;
++    s.sx = r.sx;
++    s.sy = r.sy;
++    s.sw = r.sw;
++    s.sh = r.sh;
++    s.buf = (uint32_t)(uintptr_t)r.bytes;
++    s.rowBytes = (uint32_t)r.rowBytes;
++}
++
 +void markFullDirty(BufRec &r)
 +{
 +    WinSlot &s = table.wins[r.slot];
 +    uint32_t seq = atomicLoad(&s.dirtySeq);
 +    s.dl = 0;
 +    s.dt = 0;
-+    s.dr = r.width;
-+    s.db = r.height;
++    s.dr = r.sw;
++    s.db = r.sh;
 +    atomicStore(&s.dirtySeq, seq + 1);
++}
++
++void rebias(BufRec &r, WindowPeek w)
++{
++    byBiased.erase(r.biased);
++    r.biased = biasedAddr(r);
++    byBiased[r.biased] = &r;
++    setPortBaseAddr(w, r.biased, r.rowBytes);
 +}
 +} /* namespace */
 +
@@ -666,43 +705,33 @@ index 00000000..61d9332d
 +        return;
 +    }
 +
-+    int gx, gy, cw, ch;
-+    contentGeometry(w, &gx, &gy, &cw, &ch);
-+    if(cw <= 0 || ch <= 0)
-+    {
-+        cw = std::max(cw, 1);
-+        ch = std::max(ch, 1);
-+    }
-+
 +    BufRec r;
 +    r.w = w;
-+    r.width = cw;
-+    r.height = ch;
-+    r.rowBytes = cw * 4;
-+    r.gx = gx;
-+    r.gy = gy;
++    contentGeometry(w, &r.gx, &r.gy, &r.cw, &r.ch);
++    r.sx = r.gx;
++    r.sy = r.gy;
++    r.sw = r.cw;
++    r.sh = r.ch;
++    r.fl = 0;
++    r.ft = 0;
++    r.rowBytes = r.sw * 4;
 +    r.slot = slot;
-+    r.bytes = (uint8_t *)malloc((size_t)r.rowBytes * ch);
++    r.bytes = (uint8_t *)malloc((size_t)r.rowBytes * r.sh);
 +    if(!r.bytes)
 +        return;
-+    memset(r.bytes, 0xFF, (size_t)r.rowBytes * ch); /* white */
-+    r.biased = biasedAddr(r);
-+
-+    setPortBaseAddr(w, r.biased, r.rowBytes);
++    memset(r.bytes, 0xFF, (size_t)r.rowBytes * r.sh); /* white */
 +
 +    auto [it, ok] = byWin.emplace(winKey(w), r);
-+    byBiased[r.biased] = &it->second;
++    BufRec &rec = it->second;
++    rec.biased = biasedAddr(rec);
++    byBiased[rec.biased] = &rec;
++    setPortBaseAddr(w, rec.biased, rec.rowBytes);
 +
 +    WinSlot &s = table.wins[slot];
 +    memset(&s, 0, sizeof(s));
 +    s.hwnd = winKey(w);
-+    s.buf = (uint32_t)(uintptr_t)r.bytes;
-+    s.rowBytes = r.rowBytes;
-+    s.gx = gx;
-+    s.gy = gy;
-+    s.w = cw;
-+    s.h = ch;
-+    markFullDirty(it->second);
++    publishGeometry(rec);
++    markFullDirty(rec);
 +    pcRootlessPublish();
 +}
 +
@@ -738,15 +767,12 @@ index 00000000..61d9332d
 +    if(gx == r.gx && gy == r.gy)
 +        return;
 +
-+    byBiased.erase(r.biased);
 +    r.gx = gx;
 +    r.gy = gy;
-+    r.biased = biasedAddr(r);
-+    byBiased[r.biased] = &r;
-+    setPortBaseAddr(w, r.biased, r.rowBytes);
-+
-+    table.wins[r.slot].gx = gx;
-+    table.wins[r.slot].gy = gy;
++    r.sx = gx - r.fl;
++    r.sy = gy - r.ft;
++    rebias(r, w);
++    publishGeometry(r);
 +    pcRootlessPublish();
 +}
 +
@@ -756,47 +782,87 @@ index 00000000..61d9332d
 +    if(it == byWin.end())
 +        return;
 +    BufRec &r = it->second;
++    /* Only track the new content metrics; the buffer itself grows at the
++     * wCalcRgns that inevitably follows (pcRootlessSyncFrame), once the
++     * WDEF has computed the new struct region. Until then drawing is
++     * clipped to the stale (smaller) visRgn, so the old buffer is safe. */
++    contentGeometry(w, &r.gx, &r.gy, &r.cw, &r.ch);
++    publishGeometry(r);
++    pcRootlessPublish();
++}
 +
-+    int gx, gy, cw, ch;
-+    contentGeometry(w, &gx, &gy, &cw, &ch);
-+    cw = std::max(cw, 1);
-+    ch = std::max(ch, 1);
-+    if(cw == r.width && ch == r.height)
++void Executor::pcRootlessSyncFrame(WindowPeek w)
++{
++    auto it = byWin.find(winKey(w));
++    if(it == byWin.end())
++        return;
++    BufRec &r = it->second;
++
++    RgnHandle strucRgn = WINDOW_STRUCT_REGION(w);
++    if(!strucRgn || !*strucRgn)
++        return;
++    int nsx = (*strucRgn)->rgnBBox.left.get();
++    int nsy = (*strucRgn)->rgnBBox.top.get();
++    int nsw = (*strucRgn)->rgnBBox.right.get() - nsx;
++    int nsh = (*strucRgn)->rgnBBox.bottom.get() - nsy;
++    if(nsw <= 0 || nsh <= 0)
++        return;
++
++    contentGeometry(w, &r.gx, &r.gy, &r.cw, &r.ch);
++
++    /* The struct region must contain the content; guard against WDEFs
++     * that briefly report otherwise. */
++    nsx = std::min(nsx, r.gx);
++    nsy = std::min(nsy, r.gy);
++    nsw = std::max(nsw, r.gx + r.cw - nsx);
++    nsh = std::max(nsh, r.gy + r.ch - nsy);
++
++    if(nsx == r.sx && nsy == r.sy && nsw == r.sw && nsh == r.sh)
 +    {
-+        pcRootlessWindowMoved(w);
++        r.fl = r.gx - r.sx;
++        r.ft = r.gy - r.sy;
 +        return;
 +    }
 +
-+    int newRowBytes = cw * 4;
-+    uint8_t *nb = (uint8_t *)malloc((size_t)newRowBytes * ch);
++    int newRowBytes = nsw * 4;
++    uint8_t *nb = (uint8_t *)malloc((size_t)newRowBytes * nsh);
 +    if(!nb)
 +        return;
-+    memset(nb, 0xFF, (size_t)newRowBytes * ch);
-+    int copyRows = std::min(ch, r.height);
-+    int copyBytes = std::min(newRowBytes, r.rowBytes);
-+    for(int y = 0; y < copyRows; y++)
-+        memcpy(nb + (size_t)y * newRowBytes, r.bytes + (size_t)y * r.rowBytes,
-+               copyBytes);
++    memset(nb, 0xFF, (size_t)newRowBytes * nsh);
++
++    /* Preserve the overlapping CONTENT pixels across the realloc. */
++    {
++        int copyW = std::min(r.cw, nsw - (r.gx - nsx));
++        int copyH = std::min(r.ch, nsh - (r.gy - nsy));
++        int oldX = r.gx - r.sx, oldY = r.gy - r.sy;
++        copyW = std::min(copyW, r.sw - oldX);
++        copyH = std::min(copyH, r.sh - oldY);
++        if(copyW > 0 && copyH > 0 && oldX >= 0 && oldY >= 0)
++        {
++            for(int y = 0; y < copyH; y++)
++                memcpy(nb + (size_t)(r.gy - nsy + y) * newRowBytes
++                           + (size_t)(r.gx - nsx) * 4,
++                       r.bytes + (size_t)(oldY + y) * r.rowBytes
++                           + (size_t)oldX * 4,
++                       (size_t)copyW * 4);
++        }
++    }
 +
 +    byBiased.erase(r.biased);
 +    free(r.bytes);
 +    r.bytes = nb;
-+    r.width = cw;
-+    r.height = ch;
++    r.sx = nsx;
++    r.sy = nsy;
++    r.sw = nsw;
++    r.sh = nsh;
 +    r.rowBytes = newRowBytes;
-+    r.gx = gx;
-+    r.gy = gy;
++    r.fl = r.gx - r.sx;
++    r.ft = r.gy - r.sy;
 +    r.biased = biasedAddr(r);
 +    byBiased[r.biased] = &r;
 +    setPortBaseAddr(w, r.biased, r.rowBytes);
 +
-+    WinSlot &s = table.wins[r.slot];
-+    s.buf = (uint32_t)(uintptr_t)r.bytes;
-+    s.rowBytes = r.rowBytes;
-+    s.gx = gx;
-+    s.gy = gy;
-+    s.w = cw;
-+    s.h = ch;
++    publishGeometry(r);
 +    markFullDirty(r);
 +    pcRootlessPublish();
 +}
@@ -829,10 +895,7 @@ index 00000000..61d9332d
 +        WinSlot &s = table.wins[it->second.slot];
 +        s.zorder = z++;
 +        s.flags = (WINDOW_VISIBLE(wp) ? 1 : 0) | (WINDOW_HILITED(wp) ? 2 : 0);
-+        s.gx = it->second.gx;
-+        s.gy = it->second.gy;
-+        s.w = it->second.width;
-+        s.h = it->second.height;
++        publishGeometry(it->second);
 +        count++;
 +
 +        StringHandle th = WINDOW_TITLE(wp);
@@ -870,10 +933,17 @@ index 00000000..61d9332d
 +    BufRec &r = *it->second;
 +    WinSlot &s = table.wins[r.slot];
 +
++    /* The accrue sites compute rect − bounds.topLeft, which for every
++     * biased bitmap is GLOBAL coords; translate to buffer coords. */
++    top -= r.sy;
++    bottom -= r.sy;
++    left -= r.sx;
++    right -= r.sx;
++
 +    top = std::max(top, 0);
 +    left = std::max(left, 0);
-+    bottom = std::min(bottom, r.height);
-+    right = std::min(right, r.width);
++    bottom = std::min(bottom, r.sh);
++    right = std::min(right, r.sw);
 +    if(top >= bottom || left >= right)
 +        return true;
 +
@@ -895,6 +965,51 @@ index 00000000..61d9332d
 +    }
 +    atomicStore(&s.dirtySeq, seq + 1);
 +    return true;
++}
++
++/* ── PcFrameRedirect ─────────────────────────────────────────────────── */
++
++PcFrameRedirect::PcFrameRedirect(WindowPeek w)
++{
++    if(!pcRootlessEnabled() || !w)
++        return;
++    if(qdGlobals().thePort != wmgr_port)
++        return;
++    auto it = byWin.find(winKey(w));
++    if(it == byWin.end())
++        return;
++    BufRec &r = it->second;
++
++    PixMapHandle pm = CPORT_PIXMAP_X_NO_ASSERT((CGrafPtr)LM(WMgrCPort));
++    savedBase_ = (void *)(uintptr_t)(uint32_t)(uintptr_t)(char *)PIXMAP_BASEADDR(pm);
++    savedRowBytes_ = (*pm)->rowBytes.get();
++    PIXMAP_BASEADDR(pm) = (Ptr)(uintptr_t)r.biased;
++    (*pm)->rowBytes = (int16_t)(r.rowBytes | (savedRowBytes_ & 0xC000));
++
++    /* Safety: never let a frame draw escape the buffer — intersect the
++     * wmgr clip with the struct region (both in global coords). */
++    savedClip_ = NewRgn();
++    CopyRgn(PORT_CLIP_REGION(wmgr_port), savedClip_);
++    RgnHandle strucRgn = WINDOW_STRUCT_REGION(w);
++    if(strucRgn && *strucRgn)
++        SectRgn(PORT_CLIP_REGION(wmgr_port), strucRgn,
++                PORT_CLIP_REGION(wmgr_port));
++
++    active_ = true;
++}
++
++PcFrameRedirect::~PcFrameRedirect()
++{
++    if(!active_)
++        return;
++    PixMapHandle pm = CPORT_PIXMAP_X_NO_ASSERT((CGrafPtr)LM(WMgrCPort));
++    PIXMAP_BASEADDR(pm) = (Ptr)(uintptr_t)savedBase_;
++    (*pm)->rowBytes = savedRowBytes_;
++    if(savedClip_)
++    {
++        CopyRgn(savedClip_, PORT_CLIP_REGION(wmgr_port));
++        DisposeRgn(savedClip_);
++    }
 +}
 +
 +void Executor::pcRootlessDrainInput(IEventListener *listener)
@@ -941,10 +1056,10 @@ index 00000000..61d9332d
 +}
 diff --git a/src/wind/pcbridge.h b/src/wind/pcbridge.h
 new file mode 100644
-index 00000000..d2712f60
+index 00000000..1910c75d
 --- /dev/null
 +++ b/src/wind/pcbridge.h
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,86 @@
 +#pragma once
 +
 +/* pc rootless-windows bridge (wasm host integration, not upstream).
@@ -987,9 +1102,33 @@ index 00000000..d2712f60
 +void pcRootlessWindowMoved(WindowPeek w);     /* after PORT_BOUNDS updated by MoveWindow */
 +void pcRootlessWindowResized(WindowPeek w);   /* after PORT_RECT updated by SizeWindow */
 +
++/* After wCalcRgns: grow the backing buffer to cover the STRUCT region
++ * (frame + content) so WDEF frame drawing lands in the buffer too. */
++void pcRootlessSyncFrame(WindowPeek w);
++
 +/* Rewrite the export table from LM(WindowList) (seqlock'd; cheap no-op when
 + * disabled). Called from ROMlib_rootless_update plus title/hilite changes. */
 +void pcRootlessPublish();
++
++/* RAII: while alive, WMgrCPort's pixmap points at `w`'s backing buffer and
++ * its clip is intersected with w's struct region — so frame drawing (WDEF
++ * wDraw/wDrawGIcon, content erases) lands in the window's buffer instead
++ * of the invisible screen. Inert when disabled, w is null/unregistered, or
++ * thePort isn't the window-manager port. Nests safely. */
++class PcFrameRedirect
++{
++public:
++    explicit PcFrameRedirect(WindowPeek w);
++    ~PcFrameRedirect();
++    PcFrameRedirect(const PcFrameRedirect &) = delete;
++    PcFrameRedirect &operator=(const PcFrameRedirect &) = delete;
++
++private:
++    bool active_ = false;
++    void *savedBase_ = nullptr;
++    int16_t savedRowBytes_ = 0;
++    RgnHandle savedClip_ = nullptr;
++};
 +
 +/* True if this baseAddr (as stored in a BitMap/PixMap) is a registered
 + * window buffer — the "screen-like bits" extension used by
@@ -1008,7 +1147,7 @@ index 00000000..d2712f60
 +void pcRootlessDrainInput(IEventListener *listener);
 +}
 diff --git a/src/wind/windDisplay.cpp b/src/wind/windDisplay.cpp
-index de42c267..21c57163 100644
+index de42c267..02614dfa 100644
 --- a/src/wind/windDisplay.cpp
 +++ b/src/wind/windDisplay.cpp
 @@ -12,6 +12,7 @@
@@ -1035,8 +1174,21 @@ index de42c267..21c57163 100644
  }
  
  void Executor::C_BringToFront(WindowPtr w)
+@@ -173,7 +176,11 @@ void Executor::C_ShowHide(WindowPtr w, Boolean flag)
+         }
+         if(content_color)
+             RGBBackColor(content_color);
+-        FillRgn(WINDOW_CONT_REGION(w), &qdGlobals().white);
++        {
++            /* pc rootless: the content fill lands in the window buffer */
++            PcFrameRedirect redirect((WindowPeek)w);
++            FillRgn(WINDOW_CONT_REGION(w), &qdGlobals().white);
++        }
+         if(content_color)
+             RGBBackColor(&ROMlib_white_rgb_color);
+ 
 diff --git a/src/wind/windInit.cpp b/src/wind/windInit.cpp
-index be15d5c3..80c088e0 100644
+index be15d5c3..741cc820 100644
 --- a/src/wind/windInit.cpp
 +++ b/src/wind/windInit.cpp
 @@ -22,6 +22,7 @@
@@ -1057,7 +1209,20 @@ index be15d5c3..80c088e0 100644
      {
          HLockGuard guard(WINDOW_TITLE(w));
          WINDOW_TITLE_WIDTH(w) = StringWidth(*WINDOW_TITLE(w));
-@@ -634,6 +638,8 @@ void Executor::C_CloseWindow(WindowPtr w)
+@@ -390,7 +394,11 @@ ROMlib_new_window_common(WindowPeek w,
+         PenPat(&qdGlobals().black);
+         WINDCALL((WindowPtr)w, wDraw, 0);
+         CalcVis(w);
+-        EraseRgn(WINDOW_CONT_REGION(w));
++        {
++            /* pc rootless: the content erase lands in the window buffer */
++            PcFrameRedirect redirect(w);
++            EraseRgn(WINDOW_CONT_REGION(w));
++        }
+         CopyRgn(WINDOW_CONT_REGION(w), WINDOW_UPDATE_REGION(w));
+         if(WINDOW_NEXT_WINDOW(w))
+             CalcVisBehind(WINDOW_NEXT_WINDOW(w), WINDOW_STRUCT_REGION(w));
+@@ -634,6 +642,8 @@ void Executor::C_CloseWindow(WindowPtr w)
  
      if(WINDOW_PIC(w))
          KillPicture(WINDOW_PIC(w));
@@ -1067,7 +1232,7 @@ index be15d5c3..80c088e0 100644
      SetPort(savgp);
      if(LM(CurActivate) == w)
 diff --git a/src/wind/windMisc.cpp b/src/wind/windMisc.cpp
-index 2696c63e..97821f77 100644
+index 2696c63e..49cfcacf 100644
 --- a/src/wind/windMisc.cpp
 +++ b/src/wind/windMisc.cpp
 @@ -14,6 +14,7 @@
@@ -1078,7 +1243,32 @@ index 2696c63e..97821f77 100644
  #include <rsys/hook.h>
  #include <MemoryMgr.h>
  
-@@ -372,11 +373,21 @@ void Executor::C_CalcVis(WindowPeek w)
+@@ -229,6 +230,11 @@ void Executor::C_ClipAbove(WindowPeek w)
+ {
+     WindowPeek wp;
+ 
++    /* pc rootless: nothing occludes anything (private buffers), and a
++     * window may live outside GrayRgn (the host desktop is the screen). */
++    if(pcRootlessEnabled())
++        return;
++
+     SectRgn(PORT_CLIP_REGION(wmgr_port), LM(GrayRgn),
+             PORT_CLIP_REGION(wmgr_port));
+     for(wp = LM(WindowList); wp != w; wp = WINDOW_NEXT_WINDOW(wp))
+@@ -308,7 +314,11 @@ void Executor::C_PaintOne(WindowPeek w, RgnHandle clobbered)
+                     window_colors = validate_colors_for_window((WindowPtr)w);
+ 
+                     RGBBackColor(&window_colors[wContentColor]);
+-                    EraseRgn(rh);
++                    {
++                        /* pc rootless: erase into the window buffer */
++                        PcFrameRedirect redirect(w);
++                        EraseRgn(rh);
++                    }
+ 
+                     /* restore the background color to it's usual
+                           value */
+@@ -372,11 +382,21 @@ void Executor::C_CalcVis(WindowPeek w)
  
      if(w && WINDOW_VISIBLE(w))
      {
@@ -1105,6 +1295,24 @@ index 2696c63e..97821f77 100644
          OffsetRgn(PORT_VIS_REGION(w),
                    PORT_BOUNDS(w).left,
                    PORT_BOUNDS(w).top);
+@@ -541,7 +561,16 @@ int32_t Executor::ROMlib_windcall(WindowPtr wind, int16_t mess, int32_t param)
+ 
+     ROMlib_hook(wind_wdefnumber);
+     HLockGuard guard(defproc);
+-    retval = wp(var(wind), wind, mess, param);
++    /* pc rootless: WDEF frame drawing (wDraw/wDrawGIcon) lands in the
++     * window's private buffer, not the invisible screen. wGrow is
++     * deliberately excluded — its XOR outline spans the desktop. */
++    {
++        PcFrameRedirect redirect(
++            (mess == wDraw || mess == wDrawGIcon) ? (WindowPeek)wind : nullptr);
++        retval = wp(var(wind), wind, mess, param);
++    }
++    if(mess == wCalcRgns)
++        pcRootlessSyncFrame((WindowPeek)wind);
+ 
+ #if defined EVIL_ILLUSTRATOR_7_HACK
+     ROMlib_evil_illustrator_7_hack = save_hack;
 diff --git a/src/wind/windRootless.cpp b/src/wind/windRootless.cpp
 index b23488d0..5357f998 100644
 --- a/src/wind/windRootless.cpp
@@ -1126,7 +1334,7 @@ index b23488d0..5357f998 100644
      {
          RgnHandle rgn = NewRgn();
 diff --git a/src/wind/windSize.cpp b/src/wind/windSize.cpp
-index 790e75c3..59f6c68e 100644
+index 790e75c3..e45cecd4 100644
 --- a/src/wind/windSize.cpp
 +++ b/src/wind/windSize.cpp
 @@ -15,6 +15,7 @@
@@ -1137,7 +1345,37 @@ index 790e75c3..59f6c68e 100644
  
  #include <algorithm>
  
-@@ -133,6 +134,8 @@ void Executor::C_MoveWindow(WindowPtr wp, INTEGER h, INTEGER v, Boolean front)
+@@ -33,6 +34,29 @@ void Executor::C_MoveWindow(WindowPtr wp, INTEGER h, INTEGER v, Boolean front)
+     WindowPeek w;
+ 
+     w = (WindowPeek)wp;
++
++    /* pc rootless: the buffer travels with the window — no screen blit, no
++     * occlusion churn, no repaint. Just offset the regions and re-bias.
++     * Cheap enough to run per-mousemove for live drags. */
++    if(pcRootlessEnabled())
++    {
++        int dh = h + PORT_BOUNDS(w).left - PORT_RECT(w).left;
++        int dv = v + PORT_BOUNDS(w).top - PORT_RECT(w).top;
++        if(dh || dv)
++        {
++            OffsetRgn(WINDOW_STRUCT_REGION(w), dh, dv);
++            OffsetRgn(WINDOW_CONT_REGION(w), dh, dv);
++            OffsetRgn(WINDOW_UPDATE_REGION(w), dh, dv);
++            OffsetRect(&PORT_BOUNDS(w), -dh, -dv);
++            pcRootlessWindowMoved(w);
++        }
++        if(front)
++            SelectWindow((WindowPtr)w);
++        if(WINDOW_VISIBLE(w))
++            ROMlib_rootless_update();
++        return;
++    }
++
+     gp = qdGlobals().thePort;
+     if(WINDOW_VISIBLE(w))
+     {
+@@ -133,6 +157,8 @@ void Executor::C_MoveWindow(WindowPtr wp, INTEGER h, INTEGER v, Boolean front)
      OffsetRgn(WINDOW_CONT_REGION(w), h, v);
      OffsetRgn(WINDOW_UPDATE_REGION(w), h, v);
      OffsetRect(&PORT_BOUNDS(w), -h, -v);
@@ -1146,7 +1384,45 @@ index 790e75c3..59f6c68e 100644
      if(WINDOW_VISIBLE(w))
      {
          ClipRect(&GD_BOUNDS(LM(TheGDevice)));
-@@ -285,6 +288,9 @@ void Executor::C_SizeWindow(WindowPtr w, INTEGER width, INTEGER height,
+@@ -175,6 +201,37 @@ void Executor::C_DragWindow(WindowPtr wp, Point p, const Rect *rp)
+     cmddown = (bool)(ev.modifiers & cmdKey);
+     if(cmddown)
+         ClipAbove((WindowPeek)wp);
++
++    /* pc rootless: no XOR outline (it would draw on the invisible screen) —
++     * live-move the window each mouse step instead; the host window follows
++     * through the moved-hook. Mirrors GrowWindow's tracking loop. */
++    if(pcRootlessEnabled())
++    {
++        Point last = p;
++        int origH = -PORT_BOUNDS(wp).left + PORT_RECT(wp).left;
++        int origV = -PORT_BOUNDS(wp).top + PORT_RECT(wp).top;
++        Rect pin = *rp;
++        if(pin.top < 24)
++            pin.top = 24;
++        EventRecord ev2;
++        while(!GetOSEvent(mUpMask, &ev2))
++        {
++            Point ep = ev2.where.get();
++            LONGINT pinned = PinRect(&pin, ep);
++            ep.v = HiWord(pinned);
++            ep.h = LoWord(pinned);
++            if(ep.h != last.h || ep.v != last.v)
++            {
++                MoveWindow(wp, origH + ep.h - p.h, origV + ep.v - p.v, false);
++                last = ep;
++            }
++            CALLDRAGHOOK();
++        }
++        if(!cmddown)
++            SelectWindow(wp);
++        return;
++    }
++
+     rh = NewRgn();
+     CopyRgn(WINDOW_STRUCT_REGION(wp), rh);
+     r = *rp;
+@@ -285,6 +342,9 @@ void Executor::C_SizeWindow(WindowPtr w, INTEGER width, INTEGER height,
          PORT_RECT(w).right = PORT_RECT(w).left + width;
          PORT_RECT(w).bottom = PORT_RECT(w).top + height;
  

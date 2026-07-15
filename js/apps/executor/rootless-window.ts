@@ -21,24 +21,24 @@ import { buildExecutorView } from "./view.ts";
 // ── wasm ABI (byte-for-byte sync with vendor/executor pcbridge.cpp) ──────
 
 const PC_MAGIC = 0x70435257; // 'pCRW'
+const PC_VERSION = 2;
 const HDR_WORDS = 16;
 const SLOT_WORDS = 32;
 const MAX_WINS = 64;
-const TITLE_BYTES = 64;
+const TITLE_BYTES = 48;
 const RING_HDR_WORDS = 4;
 const RING_CAP = 256;
 const RING_REC_WORDS = 4;
 
 // Header word offsets (mbarHeight=7 and frontHwnd=8 arrive with slice 3)
 const H_MAGIC = 0,
+  H_VERSION = 1,
   H_SEQ = 2;
 // Slot word offsets
 const S_HWND = 0,
   S_FLAGS = 1,
-  S_GX = 3,
-  S_GY = 4,
-  S_W = 5,
-  S_H = 6,
+  // words 3..6 are the CONTENT rect (gx,gy,w,h) — unused here; the
+  // compositor deals in the struct rect below.
   S_BUF = 7,
   S_ROWBYTES = 8,
   S_DIRTYSEQ = 9,
@@ -48,7 +48,12 @@ const S_HWND = 0,
   S_DR = 13,
   S_DB = 14,
   S_TITLESEQ = 15,
-  S_TITLE = 16;
+  // struct rect = the backing buffer's rect (frame + content, CSD)
+  S_SX = 16,
+  S_SY = 17,
+  S_SW = 18,
+  S_SH = 19,
+  S_TITLE = 20;
 // Input record types
 const IN_MOVE = 0,
   IN_DOWN = 1,
@@ -63,6 +68,7 @@ interface RootlessModule {
   _pc_rootless_ring(): number;
 }
 
+// NOTE: view.gx/gy/w/h are the STRUCT (buffer) rect — frame + content.
 interface GuestView {
   hwnd: number;
   winEl: HTMLElement | null;
@@ -216,19 +222,19 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
       {
         app: "executor",
         group: "executor",
-        // Unique internal window name; the visible label is set via chrome.
+        // Unique internal window name; the taskbar label comes from label.
         title: `mac-${hwnd.toString(16)}`,
         label: title || "Mac",
-        width: w + 8,
-        height: h + 30,
+        width: w,
+        height: h,
         noResize: true,
         noMaximize: true,
         minimized: true,
-        // Slice 1: pc's × can't yet ask the guest to close — swallow it.
-        onClose: () => {},
+        // CSD: no pc frame — the window's own Platinum chrome is the frame
+        // and its close box posts through the normal guest event path.
+        noTitlebar: true,
       },
       (chrome) => {
-        chrome.setTitle(title || "Mac");
         view.setTitle = (t) => chrome.setTitle(t);
         const frame = buildExecutorView(chrome);
         frame.withHost((el) => {
@@ -237,6 +243,9 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
           canvas.width = w;
           canvas.height = h;
           canvas.tabIndex = 0;
+          // data-no-drag: the guest's own titlebar handles dragging (same
+          // seam as the Wayland compositor's CSD clients / Wine native).
+          canvas.setAttribute("data-no-drag", "");
           canvas.style.cssText = "position:absolute;left:0;top:0;display:block;outline:none;";
           host.appendChild(canvas);
           view.canvas = canvas;
@@ -252,6 +261,8 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
       }
       const winEl = win as HTMLElement;
       view.winEl = winEl;
+      // Strip pc's frame (background/border/shadow): Platinum IS the frame.
+      winEl.classList.add("wl-csd");
       view.unwire = wireInput(view);
       // Fit the frame so the body exactly matches the Mac window content.
       const host = view.canvas?.parentElement;
@@ -273,9 +284,8 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
 
   function positionView(view: GuestView): void {
     if (!view.winEl) return;
-    // Identity map: guest global == pc desktop. The pc chrome (titlebar)
-    // hangs ABOVE the content, so align the BODY to the guest position by
-    // offsetting the frame; slice 1 keeps it simple and aligns the frame.
+    // Identity map: guest global == pc desktop, and with CSD the frame IS
+    // the struct rect — no chrome offset.
     view.winEl.style.left = view.gx + "px";
     view.winEl.style.top = Math.max(0, view.gy) + "px";
   }
@@ -334,6 +344,7 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
     raf = requestAnimationFrame(tick);
     const U = u32();
     if (U[tableW + H_MAGIC] !== PC_MAGIC) return; // engine not up yet
+    if (U[tableW + H_VERSION] !== PC_VERSION) return; // ABI mismatch
 
     const seqBefore = Atomics.load(U, tableW + H_SEQ);
     if (seqBefore & 1) return; // writer active — try next frame
@@ -348,10 +359,10 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
       if (!visible) continue;
       live.add(hwnd);
 
-      const gx = U[slotW + S_GX] | 0;
-      const gy = U[slotW + S_GY] | 0;
-      const w = U[slotW + S_W] | 0;
-      const h = U[slotW + S_H] | 0;
+      const gx = U[slotW + S_SX] | 0;
+      const gy = U[slotW + S_SY] | 0;
+      const w = U[slotW + S_SW] | 0;
+      const h = U[slotW + S_SH] | 0;
       if (w <= 0 || h <= 0) continue;
 
       let view = views.get(hwnd);

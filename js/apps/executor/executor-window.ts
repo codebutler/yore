@@ -31,6 +31,15 @@ import {
   ensureVfsDir,
 } from "../../wasm-fs/index.js";
 import { installCanvasRefocus } from "../../wasm-canvas.js";
+import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
+import { executorDecorations } from "./settings.ts";
+
+// Rootless (frameless) window mode — each Mac window becomes a real pc
+// window via the engine's pc-bridge (see rootless-window.ts). The DEFAULT;
+// "framed" (settings.ts) keeps the whole Mac screen in one pc window.
+function rootlessEnabled(): boolean {
+  return executorDecorations() === "frameless";
+}
 
 const SCREEN_W = 640;
 const SCREEN_H = 480;
@@ -65,6 +74,10 @@ interface ExecutorModule {
   ENV: Record<string, string>;
   PThread?: { terminateAllThreads?: () => void };
   SDL2?: { audioContext?: AudioContext };
+  HEAPU8: Uint8Array;
+  HEAPU32: Uint32Array;
+  _pc_rootless_table(): number;
+  _pc_rootless_ring(): number;
   addRunDependency(id: string): void;
   removeRunDependency(id: string): void;
 }
@@ -104,13 +117,12 @@ function suppressTeardownErrors(ms: number): void {
   }, ms);
 }
 
+/** Frameless mode mounts NO screen window: pass hostEl=null and the SDL
+ *  canvas stays detached (SDL's software blit + size queries work off-DOM;
+ *  input arrives via the bridge ring, never the canvas). */
 export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
-  const host = hostEl as HTMLElement;
+  const host = hostEl as HTMLElement | null;
 
-  host.innerHTML = "";
-  const stage = document.createElement("div");
-  stage.style.cssText =
-    "position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#000;overflow:hidden";
   const canvas = document.createElement("canvas");
   canvas.id = "canvas";
   canvas.width = SCREEN_W;
@@ -118,13 +130,20 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
   canvas.tabIndex = -1;
   canvas.style.cssText = `display:block;width:${SCREEN_W}px;height:${SCREEN_H}px;background:#000;outline:0`;
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-  stage.appendChild(canvas);
-  host.appendChild(stage);
+  if (host) {
+    host.innerHTML = "";
+    const stage = document.createElement("div");
+    stage.style.cssText =
+      "position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#000;overflow:hidden";
+    stage.appendChild(canvas);
+    host.appendChild(stage);
+  }
 
   let module: ExecutorModule | null = null;
   let bootPromise: Promise<void> | null = null;
   let syncTimer: number | null = null;
   let mirror: ReturnType<typeof createVfsMirror> | null = null;
+  let compositor: RootlessCompositor | null = null;
 
   function flush(m: ExecutorModule): Promise<void> {
     return new Promise((resolve) => m.FS.syncfs(false, () => resolve()));
@@ -191,12 +210,25 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
 
       // The factory mutates `config` into the live Module, so the preRun
       // closure reads runtime pieces (FS, ENV, run dependencies) off it.
+      const rootless = rootlessEnabled();
+      // Rootless: the guest screen IS the pc desktop (identity coordinate
+      // map) — size it to the viewport minus the taskbar so maximize/drag
+      // pins (apps pass screen bounds) span the real desktop.
+      const taskbar = document.querySelector("cb-taskbar");
+      const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
+      const deskW = Math.max(SCREEN_W, window.innerWidth);
+      const deskH = Math.max(SCREEN_H, window.innerHeight - taskH);
       const config = {
         canvas,
-        arguments: ["--size", `${SCREEN_W}x${SCREEN_H}`],
+        // Rootless: 32bpp is required — window backing buffers inherit the
+        // screen depth and the JS blitter reads big-endian XRGB.
+        arguments: rootless
+          ? ["--size", `${deskW}x${deskH}`, "--bpp", "32"]
+          : ["--size", `${SCREEN_W}x${SCREEN_H}`],
         preRun: [
           () => {
             const m = config as unknown as ExecutorModule;
+            if (rootless) m.ENV.PC_ROOTLESS_WINDOWS = "1";
             // SDL2's emscripten backend attaches keyboard listeners to the
             // element this hint names — '#canvas' (resolved to Module.canvas
             // by the patched glue) keeps Executor's keys off the desktop and
@@ -236,6 +268,13 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
 
       module = await factory.default(config);
 
+      // Rootless: start the per-window compositor (mounts one pc window
+      // per Mac window off the engine's snapshot table).
+      if (rootless) {
+        compositor = createRootlessCompositor(module);
+        compositor.start();
+      }
+
       // Live two-way /Home/Mac ↔ vol:/mac mirror. Installed after boot so
       // the preRun seed isn't echoed back out as guest writes.
       setupMirror(module);
@@ -247,8 +286,11 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
 
       // SDL pulls keys off the focused canvas; window-chrome clicks steal
       // focus. The shared helper re-grabs it while the engine is live.
-      canvas.focus();
-      installCanvasRefocus(canvas, { isLive: () => !!module });
+      // (Framed mode only — frameless injects input via the bridge ring.)
+      if (host) {
+        canvas.focus();
+        installCanvasRefocus(canvas, { isLive: () => !!module });
+      }
     })().catch((err: unknown) => {
       bootPromise = null;
       throw err;
@@ -266,6 +308,8 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
     }
     if (!m) return;
 
+    compositor?.dispose();
+    compositor = null;
     suppressTeardownErrors(2500);
     // Flush the mirror BEFORE the threads die — capture reads off the live FS.
     const mm = mirror;

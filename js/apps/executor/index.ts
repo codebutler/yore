@@ -1,17 +1,52 @@
 // Executor — classic Mac OS API reimplementation (Executor 2000, vendored
-// under vendor/executor/) running in a single cb-window. Toolkit app:
-// index.ts (lifecycle, DOM-free), view.ts (the black stage host, DOM-free),
-// executor-window.ts (the DOM driver behind the view's `.hostEl()` host —
-// canvas, engine boot, IDBFS persistence, teardown).
+// under vendor/executor/) with two decoration modes (settings.ts):
+//
+//   frameless (default) — ROOTLESS: no screen window at all. The driver
+//     boots the engine on a detached canvas and every Mac window mounts as
+//     its own chromeless pc window (rootless-window.ts); the Platinum
+//     menubar is a strip at the top of the desktop while Executor is
+//     focused. The app has no window of its own — the guest's windows ARE
+//     the app's windows (registry-tracked via mountToolkitWindow).
+//   framed — the classic single 640×480 screen window (toolkitApp path);
+//     also the fallback for software that draws straight to screen memory.
+//
+// index.ts stays lifecycle-only and DOM-free: every window handle is
+// opaque, all DOM lives in executor-window.ts / rootless-window.ts.
 
 import { toolkitApp } from "../../gui-app.ts";
+import { appWindows } from "../../app-registry.js";
+import { showWindowGroup } from "../../window-actions.js";
 import { buildExecutorView } from "./view.ts";
 import { createExecutorDriver, type ExecutorDriver } from "./executor-window.ts";
+import { executorDecorations } from "./settings.ts";
 
-export function create() {
+function createFrameless() {
   // Held in the create() closure (not module-level) so onQuit can tear the
-  // engine down even after the registry drops the singleton window — same
-  // reasoning as DOOM/DOSBox.
+  // engine down even after the registry drops the record.
+  let driver: ExecutorDriver | null = null;
+
+  return {
+    show(): void {
+      if (!driver) {
+        driver = createExecutorDriver(null); // detached canvas — no window
+        void driver.boot().catch((err: unknown) => console.error("[executor] boot failed:", err));
+      } else {
+        // Relaunch while running: raise the Mac's windows.
+        for (const w of appWindows("executor")) showWindowGroup(w);
+      }
+    },
+    hide(): void {
+      /* the guest windows minimize/hide individually */
+    },
+    isVisible: (): boolean => !!driver,
+    onQuit(): void {
+      void driver?.teardown();
+      driver = null;
+    },
+  };
+}
+
+function createFramed() {
   let driver: ExecutorDriver | null = null;
 
   const app = toolkitApp<{ driver: () => ExecutorDriver }>(
@@ -52,4 +87,8 @@ export function create() {
       app.onQuit();
     },
   };
+}
+
+export function create() {
+  return executorDecorations() === "frameless" ? createFrameless() : createFramed();
 }

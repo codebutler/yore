@@ -29,6 +29,7 @@ vendor/bun.lock
 
 # linux-wasm rebuild workspace (toolchain + kernel/userspace trees).
 vendor/linux-wasm/.build/
+vendor/executor/.build/
 
 # linux-wasm guest nix binary cache — a heavy build artifact (nars/narinfos),
 # NOT source. It's served at runtime from Cachix via the Worker's /cachix/*

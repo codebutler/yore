@@ -15,14 +15,17 @@ app's own filesystem.
 
 **Running your own programs:** drop classic Mac files into the **/Home/Mac**
 folder (created on first launch). They appear inside Executor under
-`vol:/mac`. Mac programs usually need their resource fork: Executor
-understands **AppleDouble** siblings — a file named `%MyApp` next to `MyApp`
-is treated as MyApp's resource fork — plus BasiliskII-style `.rsrc`/`.finf`
-folders, so archives unpacked by those emulators exchange files cleanly.
+`vol:/mac` — and it's a **live two-way mirror**: files the Mac saves under
+`vol:/mac` show up in /Home/Mac (with version history), and files you add or
+change in Filer appear inside the running Mac. Mac programs usually need
+their resource fork: Executor understands **AppleDouble** siblings — a file
+named `%MyApp` next to `MyApp` is treated as MyApp's resource fork — plus
+BasiliskII-style `.rsrc`/`.finf` folders, so archives unpacked by those
+emulators exchange files cleanly.
 
 Preferences and anything saved into the System Folder persist across
-launches (stored in your browser). Files written elsewhere on `vol:` are
-session-only.
+launches (stored in your browser). Files written elsewhere on `vol:`
+(outside `vol:/mac`) are session-only.
 
 ## What runs (and what doesn't)
 

@@ -14,20 +14,30 @@
 // Filesystem: MEMFS. ~/.executor (System Folder, prefs, cnid map) is an
 // IDBFS mount restored before main() runs and flushed periodically + at
 // teardown, so Mac-side prefs and anything saved into the System Folder
-// survive relaunch. Files the user drops into /Home/Mac (pc VFS) are copied
-// into /mac before boot — visible in Executor's Browser under vol:/mac.
-// AppleDouble "%name" resource-fork siblings ride along untouched (Executor
-// reads them natively).
+// survive relaunch. /Home/Mac (pc VFS) ↔ vol:/mac is a live two-way mirror
+// (the shared createVfsMirror, same as Wine/DOSBox): seeded before boot,
+// then guest writes flush back into the VFS (version history applies) and
+// Filer-side changes push into the running Mac. AppleDouble "%name"
+// resource-fork siblings ride along untouched (Executor reads them
+// natively). Outbound tracking rides FS.trackingDelegate (-sFS_DEBUG build);
+// under PROXY_TO_PTHREAD the FS syscalls are proxied to the main runtime
+// thread, so the delegate fires in this JS context — verified, not assumed.
 
-import { readVfsTree, writeTree } from "../../wasm-fs/index.js";
+import { readVfsTree, writeTree, createFsBridge, createVfsMirror } from "../../wasm-fs/index.js";
 import { installCanvasRefocus } from "../../wasm-canvas.js";
 
 const SCREEN_W = 640;
 const SCREEN_H = 480;
 const USER_DIR = "/Home/Mac";
 const GUEST_DIR = "/mac";
+const GUEST_PREFIX = "mac/"; // GUEST_DIR as a bridge-relative prefix
 const IDBFS_DIR = "/home/web_user/.executor";
 const SYNC_INTERVAL_MS = 30_000;
+
+// Engine-owned top-level dirs whose mutations are never user content
+// (~/.executor prefs churn lives under home/). Only paths under /mac are
+// mirrored; anything else a Mac app writes to vol: stays session-only.
+const SYS_DIRS = new Set(["home", "dev", "proc", "tmp"]);
 
 // Structural types for the emscripten module surface we touch (the module
 // itself is a wasm-glue object; we keep the seam narrow and typed).
@@ -101,9 +111,51 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
   let module: ExecutorModule | null = null;
   let bootPromise: Promise<void> | null = null;
   let syncTimer: number | null = null;
+  let mirror: ReturnType<typeof createVfsMirror> | null = null;
 
   function flush(m: ExecutorModule): Promise<void> {
     return new Promise((resolve) => m.FS.syncfs(false, () => resolve()));
+  }
+
+  // The shared bridge is FS-root-relative; the mirror wants paths relative
+  // to /Home/Mac. Confine + remap everything to the /mac subtree.
+  function setupMirror(m: ExecutorModule): void {
+    const raw = createFsBridge(m.FS, { sysDirs: SYS_DIRS });
+    const sub = (rel: string): string => GUEST_PREFIX + rel;
+    const strip = (p: string | null | undefined): string | null =>
+      typeof p === "string" && p.startsWith(GUEST_PREFIX) ? p.slice(GUEST_PREFIX.length) : null;
+
+    mirror = createVfsMirror({
+      vfsDir: USER_DIR,
+      bridge: {
+        readFile: (rel: string) => raw.readFile(sub(rel)),
+        writeFile: (rel: string, bytes: Uint8Array) => raw.writeFile(sub(rel), bytes),
+        mkdir: (rel: string) => raw.mkdir(sub(rel)),
+        removePath: (rel: string) => raw.removePath(sub(rel)),
+        dirExists: (rel: string) => raw.dirExists(sub(rel)),
+      },
+      isLive: () => !!module,
+    });
+
+    // Outbound: forward only /mac mutations, re-rooted for the mirror.
+    interface Change {
+      kind: "write" | "delete" | "move";
+      path?: string;
+      from?: string | null;
+      to?: string | null;
+    }
+    raw.installTracking((c: Change) => {
+      if (c.kind === "move") {
+        const from = strip(c.from);
+        const to = strip(c.to);
+        if (from || to) mirror?.onChange({ kind: "move", from, to });
+        return;
+      }
+      const path = strip(c.path);
+      if (path) mirror?.onChange({ kind: c.kind, path });
+    });
+
+    mirror.install(); // inbound: Filer-side changes → live FS
   }
 
   async function boot(): Promise<void> {
@@ -157,6 +209,10 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
 
       module = await factory.default(config);
 
+      // Live two-way /Home/Mac ↔ vol:/mac mirror. Installed after boot so
+      // the preRun seed isn't echoed back out as guest writes.
+      setupMirror(module);
+
       // Periodic pref flush (cheap: IDBFS diffs mtimes).
       syncTimer = window.setInterval(() => {
         if (module) void flush(module);
@@ -184,6 +240,16 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
     if (!m) return;
 
     suppressTeardownErrors(2500);
+    // Flush the mirror BEFORE the threads die — capture reads off the live FS.
+    const mm = mirror;
+    mirror = null;
+    if (mm) {
+      try {
+        await mm.dispose();
+      } catch (e) {
+        console.warn("[executor] mirror flush failed:", e);
+      }
+    }
     try {
       await flush(m); // final pref persist before the threads die
     } catch (e) {

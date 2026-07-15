@@ -473,10 +473,18 @@ index 887963f0..c898d75d 100644
  #define USE_SIGNALS 0
  #else
 diff --git a/src/toolevent.cpp b/src/toolevent.cpp
-index 1fd3388e..21f025b2 100644
+index 1fd3388e..1ca2cf9f 100644
 --- a/src/toolevent.cpp
 +++ b/src/toolevent.cpp
-@@ -213,7 +213,10 @@ uint32_t Executor::C_KeyTranslate(Ptr mapp, unsigned short code, GUEST<uint32_t>
+@@ -21,6 +21,7 @@
+ #include <TimeMgr.h>
+ 
+ #include <quickdraw/cquick.h>
++#include <wind/pcbridge.h>
+ #include <hfs/hfs.h>
+ #include <res/resource.h>
+ #include <hfs/futzwithdosdisks.h>
+@@ -213,7 +214,10 @@ uint32_t Executor::C_KeyTranslate(Ptr mapp, unsigned short code, GUEST<uint32_t>
  
  void Executor::dofloppymount(void)
  {
@@ -488,6 +496,17 @@ index 1fd3388e..21f025b2 100644
  }
  
  static void doquitreallyquits(void)
+@@ -242,6 +246,10 @@ static Boolean doevent(INTEGER em, EventRecord *evt,
+     if(vdriver->updateMode())
+         Executor::gd_vdriver_mode_changed();
+ 
++    /* pc rootless: host-activation → guest activation, consumed before the
++     * click event is dequeued so FindWindow sees the host stacking. */
++    Executor::pcRootlessHandleRaise();
++
+     hle_reset();
+ 
+     evt->message = 0;
 diff --git a/src/util/macstrings.h b/src/util/macstrings.h
 index 45578e07..7a268b38 100644
 --- a/src/util/macstrings.h
@@ -538,10 +557,10 @@ index 45578e07..7a268b38 100644
  
 diff --git a/src/wind/pcbridge.cpp b/src/wind/pcbridge.cpp
 new file mode 100644
-index 00000000..8e93c652
+index 00000000..8323b28d
 --- /dev/null
 +++ b/src/wind/pcbridge.cpp
-@@ -0,0 +1,694 @@
+@@ -0,0 +1,719 @@
 +/* pc rootless-windows bridge — see pcbridge.h for the model.
 + *
 + * Everything here runs on the emulator (Toolbox) thread except
@@ -643,7 +662,8 @@ index 00000000..8e93c652
 +
 +struct InputRec
 +{
-+    uint32_t type; /* 0 move, 1 down, 2 up, 3 keydown, 4 keyup, 5 resize-screen */
++    uint32_t type; /* 0 move, 1 down, 2 up, 3 keydown, 4 keyup,
++                    * 5 resize-screen, 6 raise-window (aux = hwnd) */
 +    int32_t x, y, aux; /* aux: Mac virtual keycode for key events */
 +};
 +
@@ -770,6 +790,11 @@ index 00000000..8e93c652
 +    setPortBaseAddr(w, r.biased, r.rowBytes);
 +}
 +} /* namespace */
++
++/* Pending cross-thread requests: written on the SDL thread (ring drain),
++ * consumed on the emulator thread (updateMode / doevent). */
++static uint32_t pendingScreenSize = 0; /* (w<<16)|h, 0 = none */
++static uint32_t pendingRaise = 0; /* hwnd, 0 = none */
 +
 +bool Executor::pcRootlessEnabled()
 +{
@@ -1151,6 +1176,10 @@ index 00000000..8e93c652
 +            case 5:
 +                pcRootlessRequestScreenSize(rec.x, rec.y);
 +                break;
++            case 6:
++                __atomic_store_n(&pendingRaise, (uint32_t)rec.aux,
++                                 __ATOMIC_RELEASE);
++                break;
 +            case 1:
 +                listener->mouseButtonEvent(true, rec.x, rec.y);
 +                break;
@@ -1204,9 +1233,24 @@ index 00000000..8e93c652
 +    atomicStore(&table.cursorSeq, seq + 1);
 +}
 +
-+/* Pending screen-size request: written on the SDL thread (ring drain),
-+ * consumed on the emulator thread (SDL2VideoDriver::updateMode). */
-+static uint32_t pendingScreenSize = 0; /* (w<<16)|h, 0 = none */
++void Executor::pcRootlessHandleRaise()
++{
++    if(!pcRootlessEnabled())
++        return;
++    uint32_t h = __atomic_exchange_n(&pendingRaise, 0, __ATOMIC_ACQ_REL);
++    if(!h || !byWin.count(h))
++        return;
++    WindowPtr w = (WindowPtr)(uintptr_t)h;
++    if(w == FrontWindow())
++        return;
++    /* Don't yank a (likely modal) dialog out from under ModalDialog's
++     * loop: classic modality assumes the dialog stays frontmost. The
++     * click still flows; the guest's own hit-testing applies. */
++    WindowPeek front = (WindowPeek)FrontWindow();
++    if(front && WINDOW_KIND(front) == dialogKind && !WINDOW_GO_AWAY_FLAG(front))
++        return;
++    SelectWindow(w);
++}
 +
 +void Executor::pcRootlessRequestScreenSize(int w, int h)
 +{
@@ -1238,10 +1282,10 @@ index 00000000..8e93c652
 +}
 diff --git a/src/wind/pcbridge.h b/src/wind/pcbridge.h
 new file mode 100644
-index 00000000..99674536
+index 00000000..be7e6d19
 --- /dev/null
 +++ b/src/wind/pcbridge.h
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,111 @@
 +#pragma once
 +
 +/* pc rootless-windows bridge (wasm host integration, not upstream).
@@ -1346,6 +1390,12 @@ index 00000000..99674536
 + * thread via doevent → gd_vdriver_mode_changed. */
 +void pcRootlessRequestScreenSize(int w, int h);
 +bool pcRootlessTakeScreenSizeRequest(int *w, int *h);
++
++/* Host-activation → guest activation: the page requests a raise (ring
++ * type 6) when the user mouses down on a window that isn't the guest's
++ * front window; doevent consumes it BEFORE dequeuing the click, so
++ * FindWindow hit-tests against the same stacking the user sees. */
++void pcRootlessHandleRaise();
 +}
 diff --git a/src/wind/windDisplay.cpp b/src/wind/windDisplay.cpp
 index de42c267..02614dfa 100644

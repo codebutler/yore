@@ -36,6 +36,7 @@ const H_MAGIC = 0,
   H_SEQ = 2,
   H_SCREENW = 4,
   H_MBAR = 7,
+  H_FRONT = 8,
   H_SCREENBUF = 9,
   H_SCREENRB = 10,
   H_MENUCOUNT = 11;
@@ -50,6 +51,7 @@ const C_SEQ = CUR_OFF,
   C_HOTY = CUR_OFF + 3,
   C_PIXELS = CUR_OFF + 4;
 const IN_RESIZE_SCREEN = 5;
+const IN_RAISE = 6;
 // Slot word offsets
 const S_HWND = 0,
   S_FLAGS = 1,
@@ -156,6 +158,7 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
   let disposed = false;
   let cursorCss = "var(--cursor-default)";
   let lastCursorSeq = 0;
+  let lastFrontHwnd = 0;
 
   // Heap views are re-fetched every use: memory growth replaces them.
   const u32 = () => mod.HEAPU32;
@@ -205,6 +208,14 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
       if (e.button !== 0) return;
       e.preventDefault();
       cv.focus();
+      // Host activation → guest activation: raise this window in the
+      // guest BEFORE the click is processed, so FindWindow hit-tests
+      // against the stacking the user sees (overlap clicks route to the
+      // visually-top window). The engine applies it in doevent, ahead of
+      // dequeuing this mousedown.
+      if (view.hwnd && Atomics.load(u32(), tableW + H_FRONT) !== view.hwnd) {
+        pushInput(IN_RAISE, 0, 0, view.hwnd | 0);
+      }
       const { x, y } = toGuest(e);
       pushInput(IN_DOWN, x, y, 0);
       dragging = true;
@@ -739,6 +750,18 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
       }
 
       blit(view, slotW);
+    }
+
+    // Guest → pc raise: when the GUEST brings a window forward (an app's
+    // own SelectWindow), the pc window follows. Host-initiated raises
+    // already happened on the pc side (activation-on-mousedown).
+    const frontHwnd = U[tableW + H_FRONT];
+    if (frontHwnd !== lastFrontHwnd) {
+      lastFrontHwnd = frontHwnd;
+      const fv = views.get(frontHwnd);
+      if (fv?.winEl && !fv.winEl.classList.contains("active")) {
+        showWindowGroup(fv.winEl);
+      }
     }
 
     // Torn snapshot? Skip destructive cleanup this frame.

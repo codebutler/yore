@@ -65,18 +65,14 @@ function appForExt(fileName) {
 
 // Content-sniff a `file` entry whose stored mime/extension didn't resolve a
 // handler. The stored mime is often missing or useless — the terminal writes
-// `application/octet-stream` for every `>` redirect — so peek at the real
-// bytes (magic.js, authoritative over extension) to recover a true mime. A
-// plain-text file then re-resolves to Text via its openMimes. Returns the
-// sniffed mime or null (unreadable / no signature).
+// `application/octet-stream` for every `>` redirect — so identify the real
+// bytes with libmagic (type-detect.js, authoritative over extension) to
+// recover a true mime. A plain-text file then re-resolves to Text via its
+// openMimes. Returns the sniffed mime or null (unreadable / unidentified).
 async function sniffEntryMime(entry) {
   try {
-    const { readBlob } = await import("./vfs/index.js");
-    const blob = await readBlob(entry.path);
-    if (!blob) return null;
-    const head = new Uint8Array(await blob.slice(0, 4096).arrayBuffer());
-    const { sniffMagic } = await import("./magic.js");
-    return sniffMagic(head)?.mime || null;
+    const { detectEntry } = await import("./type-detect.js");
+    return (await detectEntry(entry))?.mime || null;
   } catch {
     return null;
   }

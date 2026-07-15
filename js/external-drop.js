@@ -20,6 +20,7 @@
 
 import { write as vfsWrite, uniqueName } from "./vfs/index.js";
 import { sniffMagic } from "./magic.js";
+import { SNIFF_HEAD_BYTES } from "./magic-core.js";
 
 // True iff a DataTransfer is carrying OS files (the "Files" type is
 // stamped by the browser for cross-origin file drags).
@@ -107,8 +108,10 @@ function stripExt(name) {
 }
 
 // Read the first `n` bytes of a Blob/File as a Uint8Array — enough to
-// run sniffMagic. Returns null on read failure or empty file.
-async function readMagicBytes(file, n = 64) {
+// run sniffMagic (real libmagic wants a deeper head than a signature
+// table did; SNIFF_HEAD_BYTES covers offsets like ISO9660's 32 KB).
+// Returns null on read failure or empty file.
+async function readMagicBytes(file, n = SNIFF_HEAD_BYTES) {
   try {
     const slice = file.slice(0, Math.min(n, file.size));
     const buf = await slice.arrayBuffer();
@@ -145,7 +148,7 @@ function makeBlob(file, mime) {
 // proper types (image/music/movie/note/file) an OS drop would produce.
 export async function recordForFile(file) {
   const sample = await readMagicBytes(file);
-  const sniff = sample ? sniffMagic(sample) : null;
+  const sniff = sample ? await sniffMagic(sample) : null;
   // Sniff is authoritative over the browser-supplied MIME.
   const mime = sniff?.mime || file.type || "application/octet-stream";
   const kind = sniff?.kind || null;
@@ -155,8 +158,9 @@ export async function recordForFile(file) {
   // Text → Text app (editable). Plain-text files (and SVG, treated as
   // editable XML) become `txt` records that open in the plaintext
   // editor — Stickies is reserved for records the user creates as
-  // sticky notes through its own UI.
-  if (kind === "doc" && (mime.startsWith("text/") || mime === "image/svg+xml")) {
+  // sticky notes through its own UI. (libmagic classifies SVG under the
+  // image family, so match it by mime, not kind.)
+  if (mime === "image/svg+xml" || (kind === "doc" && mime.startsWith("text/"))) {
     const body = await file.text().catch(() => null);
     if (body != null) {
       return {

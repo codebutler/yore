@@ -39,6 +39,6 @@ move on.
 
 The struggle is the content: wrong theories, self-inflicted bugs, the specific
 realization that unblocked it. Be concrete (real names, numbers, snippets),
-admit mistakes, end with transferable lessons. Keep licensed binaries / secrets
-out — link to where they live. Full guidance lives in the skill and in
-`blog/README.md`.
+admit mistakes, end with transferable lessons. Keep secrets (tokens, private
+data) out — link to where big assets live. Full guidance lives in the skill and
+in `blog/README.md`.

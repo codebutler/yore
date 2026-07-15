@@ -279,6 +279,64 @@ const NEEDS_DLL_FILE = new Set([
   "cards.dll",
 ]);
 
+// The VC6 / MFC 4.2 usermode runtime DLLs vendored under vendor/wine-runtime
+// (see its SOURCE.md). Served as a fallback when a program imports one but its
+// file isn't sitting next to the exe — so MFC/CRT apps (mspaint, wordpad, …)
+// run without the user hand-placing DLLs. Basenames are lowercase.
+const BUNDLED_RUNTIME_DLLS = new Set([
+  "mfc42.dll",
+  "mfc42u.dll",
+  "msvcp60.dll",
+  "msvcrt.dll",
+  "msvcirt.dll",
+  "oleaut32.dll",
+  "olepro32.dll",
+  "comcat.dll",
+  "asycfilt.dll",
+]);
+
+async function loadBundledRuntimeDll(name: string): Promise<Uint8Array | null> {
+  try {
+    const url = new URL(`../../../vendor/wine-runtime/${name}`, import.meta.url);
+    const resp = await fetch(url);
+    if (!resp.ok) return null;
+    return new Uint8Array(await resp.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+// Order a resolved DLL set so every dependency precedes its dependents (mfc42
+// imports msvcrt/msvcp60/oleaut32) — DFS topological sort over each DLL's own
+// import table, restricted to DLLs actually in the set. Cycles are broken by
+// the `visiting` guard.
+function orderDllsByDeps(
+  resolved: Map<string, Uint8Array>,
+): Array<{ name: string; bytes: Uint8Array }> {
+  const order: Array<{ name: string; bytes: Uint8Array }> = [];
+  const done = new Set<string>();
+  const visiting = new Set<string>();
+  const visit = (name: string): void => {
+    if (done.has(name) || visiting.has(name)) return;
+    const bytes = resolved.get(name);
+    if (!bytes) return;
+    visiting.add(name);
+    try {
+      for (const dep of DllLoader.detectRequiredDlls(bytes) || []) {
+        const d = dep.toLowerCase();
+        if (resolved.has(d)) visit(d);
+      }
+    } catch {
+      /* best-effort dependency scan */
+    }
+    visiting.delete(name);
+    done.add(name);
+    order.push({ name, bytes });
+  };
+  for (const name of resolved.keys()) visit(name);
+  return order;
+}
+
 // Turn the interpreter's raw crash line — "ERROR: <msg> @ EIP=0x… yield=N
 // [unimplemented: X]" — into a human-readable one sentence.
 function cleanErrorLine(line: string): string {
@@ -1109,14 +1167,35 @@ export function createWineDriver(
           s.bytes,
         ]),
       );
-      const dllConfigs: Array<{ name: string; bytes: Uint8Array }> = [];
-      for (const name of wanted) {
-        const bytes = byBase.get(name);
-        if (bytes) dllConfigs.push({ name, bytes });
+      // Resolve the full DLL set: start from the exe's imports + the caller's
+      // list, and pull each one's bytes from a sibling file or — as a fallback —
+      // the bundled VC6/MFC4.2 runtime (vendor/wine-runtime). Recurse through
+      // each resolved DLL's own imports so a program that ships none of the
+      // runtime still links mfc42 → msvcrt/msvcp60/oleaut32. System DLLs the
+      // interpreter implements natively resolve to nothing and are skipped.
+      const resolved = new Map<string, Uint8Array>();
+      const queue = Array.from(wanted);
+      while (queue.length) {
+        const name = queue.shift()!;
+        if (resolved.has(name)) continue;
+        const bytes =
+          byBase.get(name) ??
+          (BUNDLED_RUNTIME_DLLS.has(name) ? await loadBundledRuntimeDll(name) : null);
+        if (!bytes) continue;
+        resolved.set(name, bytes);
+        try {
+          for (const dep of DllLoader.detectRequiredDlls(bytes) || []) {
+            const d = dep.toLowerCase();
+            if (!resolved.has(d)) queue.push(d);
+          }
+        } catch {
+          /* best-effort dependency scan */
+        }
       }
-      // Non-system DLLs the program imports but we couldn't supply (their file
-      // isn't next to the exe) — the single most common reason a program dies
-      // at startup, so surface it by name if it does.
+      const dllConfigs = orderDllsByDeps(resolved);
+      // Non-system DLLs the program imports but we couldn't supply (no sibling
+      // file and not in the bundled runtime, e.g. d3drm/cards) — the single
+      // most common reason a program dies at startup, so surface it by name.
       const provided = new Set(dllConfigs.map((d) => d.name));
       const missingDlls = Array.from(wanted).filter(
         (n) => NEEDS_DLL_FILE.has(n) && !provided.has(n),

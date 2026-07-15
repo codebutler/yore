@@ -119,14 +119,17 @@ try/catch → bare filename.
 
 busybox 1.36.1 + Linux v6.1 (`linux_x86_config` = the fork's example config +
 VGA-console input: `INPUT_KEYBOARD`/`KEYBOARD_ATKBD`/`SERIO_LIBPS2`, PS/2
-mouse, and virtio-9p for the future `/mnt/pc` VFS mount), with an inittab
-spawning shells on tty1 (VGA) and ttyS0, an rcS that DHCPs eth0 when a NIC
-is present and starts the **stock Ubuntu qemu-guest-agent** (binary + its
-shared-lib closure copied from the `qemu-guest-agent` package — the exact
-artifact a package-manager install gives) on the `org.qemu.guest_agent.0`
-virtio-serial port. Built entirely in Docker (`guest/Dockerfile`), output
-`bzImage` + `rootfs.bin` (16 MB ext2; grew from 4 MB for qemu-ga's glibc/
-glib closure).
+mouse, and `CONFIG_NET_9P`/`9P_FS` for the 9P mount), with an inittab spawning
+shells on tty1 (VGA) and ttyS0, and an rcS that: DHCPs eth0 when a NIC is
+present; **auto-mounts pc's VFS at `/mnt/pc`** over 9P `trans=tcp` to the vnet
+gateway `:564` export once the network is up (#428 Phase 4 — the standard 9P
+transport, since QEMU's virtio-9p reads a host fsdev that wasm has no async
+pc-VFS mapping for; best-effort, backgrounded); and starts the **stock Ubuntu
+qemu-guest-agent** (binary + its shared-lib closure copied from the
+`qemu-guest-agent` package — the exact artifact a package-manager install
+gives) on the `org.qemu.guest_agent.0` virtio-serial port. Built entirely in
+Docker (`guest/Dockerfile`), output `bzImage` + `rootfs.bin` (16 MB ext2; grew
+from 4 MB for qemu-ga's glibc/glib closure).
 
 ## Rebuild
 

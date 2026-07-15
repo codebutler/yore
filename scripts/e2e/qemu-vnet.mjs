@@ -160,12 +160,15 @@ await guestRun("udhcpc -i eth0 -n -q", 8000);
 await guestRun("ip addr show eth0", 2500);
 await canvas.screenshot({ path: `${SHOT_DIR}/qemu-net-dhcp.png` });
 
-// 9P over TCP through the NIC: mount the gateway export, write a file.
-await guestRun("mkdir -p /mnt/pc && mount -t 9p -o trans=tcp,port=564 10.0.2.1 /mnt/pc", 8000);
-await guestRun(`echo ${FILE_TOKEN} > /mnt/pc/Home/from-qemu-net.txt`, 5000);
+// /mnt/pc auto-mount (#428 Phase 4): rcS mounts pc's 9P export at /mnt/pc once
+// DHCP is up — no manual mount here. Poll for the mount to appear, then write
+// a file through it and confirm the host VFS sees it (proves 9p-over-TCP end
+// to end AND the zero-config auto-mount).
+await guestRun("mount | grep /mnt/pc || echo NOT-YET", 2000);
+await guestRun(`echo ${FILE_TOKEN} > /mnt/pc/Home/from-qemu-net.txt && echo WROTE || echo NO-MOUNT`, 4000);
 
 let text = null;
-const deadline = Date.now() + 30_000;
+const deadline = Date.now() + 40_000;
 while (Date.now() < deadline) {
   text = await page.evaluate(async () => {
     const vfs = await import("/js/vfs/index.js");
@@ -175,11 +178,15 @@ while (Date.now() < deadline) {
     return (await blob.text()).trim();
   });
   if (text) break;
+  // Auto-mount may still be settling — retry the write, then re-poll.
+  await guestRun(`echo ${FILE_TOKEN} > /mnt/pc/Home/from-qemu-net.txt 2>/dev/null`, 1500);
   await page.waitForTimeout(2000);
 }
 await canvas.screenshot({ path: `${SHOT_DIR}/qemu-net-9p.png` });
-if (text !== FILE_TOKEN) fail(`9p-over-tcp write not visible on host (got: ${JSON.stringify(text)})`);
-console.log(`OK: guest wrote ${JSON.stringify(text)} into pc's VFS over the vnet NIC`);
+if (text !== FILE_TOKEN) {
+  fail(`/mnt/pc auto-mount write not visible on host (got: ${JSON.stringify(text)})`);
+}
+console.log(`OK: guest wrote ${JSON.stringify(text)} into pc's VFS via the /mnt/pc auto-mount`);
 
 // ── 4. clean Power Off via qemu-guest-agent (#436) ──────────────────────────
 // Click the VM window's Power Off button. The host probes qemu-ga on the

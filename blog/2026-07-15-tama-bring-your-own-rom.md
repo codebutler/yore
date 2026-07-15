@@ -3,7 +3,7 @@ title: "Tama: an emulated Tamagotchi that makes you bring your own ROM"
 date: 2026-07-15
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01HRwKnJqS4g42mpt2y53spf
-pr: https://github.com/codebutler/pc/pull/552
+pr: https://github.com/codebutler/pc/pull/557
 tags: [wasm, emulation, toolkit, legacy-apps, gplv2]
 summary: >
   Porting the 1996 Tamagotchi P1 into pc by vendoring TamaLIB to wasm —

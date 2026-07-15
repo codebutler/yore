@@ -63,6 +63,17 @@ Applied to the fork source before building:
 - **`qapi/net.json` / `net/clients.h` / `net/net.c`** — the `wasm` member on
   `NetClientDriver`, the empty `NetdevWasmOptions` struct + union branch, and
   the `net_init_wasm` declaration/dispatch entry.
+- **`chardev/char-wasm.c` (new)** — a `-chardev wasm,slot=N` backend: per-slot
+  lock-free byte rings (4 slots × 32 KB each way) with the same JS-thread
+  contract. OUT: `chr_write` → ring → the embedder polls
+  `qemu_wasm_chr_out_{head,tail,buf,set_tail}`; IN: the embedder writes via
+  `qemu_wasm_chr_in_{buf,set_head}`, drained into `qemu_chr_be_write` by a
+  10 ms main-loop timer under frontend flow control. pc binds slot 0 to a
+  `virtserialport,name=org.qemu.guest_agent.0` — the stock qemu-guest-agent
+  in the guest image talks to `js/guest-agent/qga.js` for clean Power Off
+  (#436). Registration hunks: `qapi/char.json` (enum member + `ChardevWasm`
+  struct/wrapper/union branch), `chardev/char.c` (the `slot` option),
+  `chardev/meson.build`.
 - **`qapi/ui.json`** — the `wasm` member on `DisplayType` (what makes
   `-display wasm` parse).
 - **`ui/meson.build` / `net/meson.build`** — compile `ui/wasm.c` when
@@ -94,8 +105,13 @@ try/catch → bare filename.
 busybox 1.36.1 + Linux v6.1 (`linux_x86_config` = the fork's example config +
 VGA-console input: `INPUT_KEYBOARD`/`KEYBOARD_ATKBD`/`SERIO_LIBPS2`, PS/2
 mouse, and virtio-9p for the future `/mnt/pc` VFS mount), with an inittab
-spawning shells on tty1 (VGA) and ttyS0. Built entirely in Docker
-(`guest/Dockerfile`), output `bzImage` + `rootfs.bin` (4 MB ext2).
+spawning shells on tty1 (VGA) and ttyS0, an rcS that DHCPs eth0 when a NIC
+is present and starts the **stock Ubuntu qemu-guest-agent** (binary + its
+shared-lib closure copied from the `qemu-guest-agent` package — the exact
+artifact a package-manager install gives) on the `org.qemu.guest_agent.0`
+virtio-serial port. Built entirely in Docker (`guest/Dockerfile`), output
+`bzImage` + `rootfs.bin` (16 MB ext2; grew from 4 MB for qemu-ga's glibc/
+glib closure).
 
 ## Rebuild
 

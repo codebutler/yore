@@ -27,11 +27,20 @@ RUN make LDFLAGS=--static defconfig
 RUN make LDFLAGS=--static -j$(nproc)
 RUN for i in $(./busybox --list) ; do ln -s busybox /rootfs/bin/$i ; done
 RUN mkdir -p /rootfs/usr/share/udhcpc/ && cp ./examples/udhcp/simple.script /rootfs/usr/share/udhcpc/default.script
-RUN mkdir -p /rootfs/proc /rootfs/sys /rootfs/mnt /rootfs/mnt/pc /rootfs/run /rootfs/tmp /rootfs/dev /rootfs/var /rootfs/etc && mknod /rootfs/dev/null c 1 3 && chmod 666 /rootfs/dev/null
+RUN mkdir -p /rootfs/proc /rootfs/sys /rootfs/mnt /rootfs/mnt/pc /rootfs/run /rootfs/tmp /rootfs/dev /rootfs/var /rootfs/var/run /rootfs/var/log /rootfs/etc && mknod /rootfs/dev/null c 1 3 && chmod 666 /rootfs/dev/null
+# Standard qemu-guest-agent (Ubuntu's package — the exact binary a
+# package-manager install would give), plus the shared libs it links. The
+# host container IS the guest arch (x86_64), so ldd's closure is correct.
+RUN apt-get update && apt-get install -y qemu-guest-agent && \
+    mkdir -p /rootfs/usr/sbin && cp /usr/sbin/qemu-ga /rootfs/usr/sbin/ && \
+    for so in $(ldd /usr/sbin/qemu-ga | grep -o '/[^ )]*'); do \
+      mkdir -p "/rootfs$(dirname "$so")" && cp "$so" "/rootfs$so"; \
+    done
 COPY ./rcS /rootfs/etc/init.d/
 COPY ./inittab /rootfs/etc/inittab
 RUN chmod 700 /rootfs/etc/init.d/rcS
-RUN dd if=/dev/zero of=rootfs.bin bs=4M count=1
+# 16 MB image: busybox (~1 MB static) + qemu-ga with its glibc/glib closure.
+RUN dd if=/dev/zero of=rootfs.bin bs=4M count=4
 RUN mke2fs -d /rootfs rootfs.bin
 RUN mkdir /out/ && mv rootfs.bin /out/
 

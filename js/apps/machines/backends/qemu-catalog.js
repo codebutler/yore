@@ -143,6 +143,10 @@ const NATIVE_PROFILES = [
       // rcS runs udhcpc automatically. `-nic none` in BASE_ARGS only
       // suppresses QEMU's DEFAULT NIC — the explicit device still attaches.
       net: true,
+      // Standard qemu-guest-agent over virtio-serial (#436): chardev slot 0
+      // ↔ org.qemu.guest_agent.0. The guest image ships stock qemu-ga,
+      // started by rcS; the host probes it for clean Power Off.
+      guestAgent: true,
       // argv sans -m (derived from memoryBytes) and -incoming (derived from
       // savedState). -display wasm is the vendored canvas display backend.
       args: [
@@ -152,6 +156,12 @@ const NATIVE_PROFILES = [
         "/pack/bzImage",
         "-append",
         "root=/dev/vda rootwait rw",
+        "-device",
+        "virtio-serial-pci",
+        "-chardev",
+        "wasm,id=ga0,slot=0",
+        "-device",
+        "virtserialport,chardev=ga0,name=org.qemu.guest_agent.0",
         ...BASE_ARGS,
       ],
     },

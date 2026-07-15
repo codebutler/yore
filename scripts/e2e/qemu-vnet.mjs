@@ -77,40 +77,45 @@ await page.evaluate(() => {
 });
 console.log("qemu worker constructed; waiting for guest boot…");
 
-// Wait for the console to settle (kernel boot → /bin/sh prompt on tty1).
+// DENSE canvas hash — every pixel's red channel. The old sparse (every-97-
+// bytes) sampling missed single-line changes like a fresh prompt echo, which
+// made both boot-settle and the readiness probe unreliable.
 async function canvasHash() {
   return page.evaluate(() => {
     const c = window.__vmCanvas;
     const ctx = c.getContext("2d");
     const d = ctx.getImageData(0, 0, c.width, c.height).data;
     let h = 0;
-    for (let i = 0; i < d.length; i += 97) h = (h * 31 + d[i]) | 0;
+    for (let i = 0; i < d.length; i += 4) h = (h * 31 + d[i]) | 0;
     return h;
   });
 }
-let settled = false;
-let last = null;
+
+// Readiness = the shell echoes a keystroke. Boot ends with a static console
+// (no cursor blink) and a mid-boot gap while rcS loads qemu-ga's shared libs
+// from the 16 MB rootfs — so a plain "screen stopped changing" settle fires
+// too early, before /bin/sh is reading tty1. Instead, drive focus + press
+// Enter on a cadence and wait for the DENSE hash to change: a live shell
+// echoes a new prompt line, a not-yet-ready console doesn't.
+const canvas = page.locator("canvas").last();
+let interactive = false;
 const bootDeadline = Date.now() + 240_000;
 while (Date.now() < bootDeadline) {
-  await page.waitForTimeout(4000);
-  const h = await canvasHash();
-  if (h !== 0 && h === last) {
-    settled = true;
+  await page.evaluate(() => {
+    window.__vmWin.classList.add("active");
+    window.__vmCanvas.focus();
+  });
+  const pre = await canvasHash();
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(2500);
+  if (pre !== 0 && (await canvasHash()) !== pre) {
+    interactive = true;
     break;
   }
-  last = h;
 }
-if (!settled) fail("guest console never settled (boot timeout)");
-await page.waitForTimeout(2000);
-const canvas = page.locator("canvas").last();
+if (!interactive) fail("guest shell never became interactive (boot timeout)");
 await canvas.screenshot({ path: `${SHOT_DIR}/qemu-net-booted.png` });
-console.log("guest console settled; screenshot: qemu-net-booted.png");
-
-// ── 3. type commands into the guest ─────────────────────────────────────────
-await page.evaluate(() => {
-  window.__vmWin.classList.add("active");
-  window.__vmCanvas.focus();
-});
+console.log("guest shell interactive; screenshot: qemu-net-booted.png");
 const SHIFTED = {
   "|": "Backslash",
   "!": "Digit1",
@@ -133,12 +138,16 @@ async function guestType(s) {
   }
 }
 async function guestRun(cmd, settleMs = 1500) {
+  // Re-assert focus each command — a lost focus mid-sequence silently eats
+  // every remaining keystroke.
+  await page.evaluate(() => {
+    window.__vmWin.classList.add("active");
+    window.__vmCanvas.focus();
+  });
   await guestType(cmd);
   await page.keyboard.press("Enter");
   await page.waitForTimeout(settleMs);
 }
-
-await guestRun(""); // wake the prompt
 
 // DHCP: rcS backgrounds udhcpc at boot; give it a nudge in case the lease
 // hasn't landed yet, then show the address for the screenshot record.
@@ -166,6 +175,34 @@ while (Date.now() < deadline) {
 await canvas.screenshot({ path: `${SHOT_DIR}/qemu-net-9p.png` });
 if (text !== FILE_TOKEN) fail(`9p-over-tcp write not visible on host (got: ${JSON.stringify(text)})`);
 console.log(`OK: guest wrote ${JSON.stringify(text)} into pc's VFS over the vnet NIC`);
+
+// ── 4. clean Power Off via qemu-guest-agent (#436) ──────────────────────────
+// Click the VM window's Power Off button. The host probes qemu-ga on the
+// org.qemu.guest_agent.0 virtio-serial channel; when the agent answers, the
+// status bar flips to "shutting down…" — that transition IS the proof of a
+// QGA sync+shutdown round trip (no agent → immediate hard stop, no such
+// status). The window then closes after the grace period.
+// The status bar is a toolkit StatusBar (a plain div) — match on the window's
+// text rather than a tag.
+const statusText = () => page.evaluate(() => window.__vmWin?.$root?.textContent ?? "");
+// Scope to the VM window — the manager window has its own power button.
+await page.locator('.tk-window[app="machines"]:not([name="Machines"]) button:has(.px-power)').click();
+let sawShutdown = false;
+for (const end = Date.now() + 15_000; Date.now() < end; ) {
+  const s = await statusText();
+  if (/shutting down/i.test(s)) {
+    sawShutdown = true;
+    break;
+  }
+  await page.waitForTimeout(300);
+}
+if (!sawShutdown) fail("Power Off never reached 'shutting down…' — qemu-ga did not answer");
+await page.screenshot({ path: `${SHOT_DIR}/qemu-ga-shutdown.png` });
+// The VM window must close (grace period, then closeWindow).
+await page
+  .waitForFunction(() => !window.__vmWin?.isConnected, { timeout: 30_000 })
+  .catch(() => fail("VM window did not close after guest shutdown"));
+console.log("OK: qemu-ga answered — clean shutdown ran before the stop");
 
 await browser.close();
 console.log("E2E PASS");

@@ -11,3 +11,12 @@ if [ -e /sys/class/net/eth0 ]; then
     ip link set eth0 up 2>/dev/null || ifconfig eth0 up
     udhcpc -i eth0 -b -q >/dev/null 2>&1 &
 fi
+
+# Standard qemu-guest-agent on the org.qemu.guest_agent.0 virtio-serial port
+# (clean Power Off, guest-exec, … from the host). No udev here, so the
+# /dev/virtio-ports/<name> symlink convention doesn't exist — resolve the raw
+# vport device by its sysfs name. -d daemonizes.
+for p in /sys/class/virtio-ports/vport*; do
+    [ "$(cat "$p/name" 2>/dev/null)" = "org.qemu.guest_agent.0" ] || continue
+    qemu-ga -m virtio-serial -p "/dev/$(basename "$p")" -d 2>/dev/null
+done

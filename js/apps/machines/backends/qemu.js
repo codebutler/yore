@@ -28,6 +28,7 @@ import { QEMU_PROFILES } from "./qemu-catalog.js";
 import { qcodeForKeyEvent } from "./qemu-keymap.js";
 import { mountGuestScreen } from "./screen.js";
 import { createNetBridge } from "./v86-net-bridge.js";
+import { createSerialBridge } from "./v86-serial-bridge.js";
 
 /** @typedef {import("./backend-types.js").Backend} Backend */
 /** @typedef {import("./backend-types.js").VmHandle} VmHandle */
@@ -102,6 +103,12 @@ export const qemuBackend = {
     // exact v86 shape, so the bridge + tcpip stream helper are shared.
     const netBridge = config.net ? createNetBridge(worker) : null;
 
+    // qemu-guest-agent channel (profiles with `guestAgent: true`): chardev
+    // slot 0 ↔ the guest's org.qemu.guest_agent.0 virtio-serial port. The
+    // worker speaks the v86 serial-bridge message shape with `uart` ≡ slot,
+    // so the shared bridge + js/guest-agent/qga.js client work unchanged.
+    const gaBridge = config.guestAgent ? createSerialBridge(worker, 0) : null;
+
     let bootResolve, bootReject;
     const booted = new Promise((res, rej) => {
       bootResolve = res;
@@ -153,6 +160,9 @@ export const qemuBackend = {
         case "net-send":
           netBridge?.deliver(m.frame);
           break;
+        case "serial-out":
+          if (gaBridge && m.uart === gaBridge.uart) gaBridge.deliver(m.data);
+          break;
       }
     };
 
@@ -186,6 +196,7 @@ export const qemuBackend = {
         pack: config.pack,
         media: config.media ?? null,
         net: !!config.net,
+        chr: !!config.guestAgent,
         args,
         savedState: savedBuf,
       },
@@ -305,6 +316,12 @@ export const qemuBackend = {
         },
         ...(netPort ? [{ kind: /** @type {"network"} */ ("network") }] : []),
       ],
+      // The qemu-guest-agent byte channel, per the backend-types contract:
+      // channel 1 is the QGA transport (v86 bridges COM2/ttyS1 there; here
+      // it's the org.qemu.guest_agent.0 virtio-serial port).
+      serial(uart) {
+        return gaBridge && uart === 1 ? gaBridge.channel : null;
+      },
       pause() {
         worker.postMessage({ type: "pause" });
       },

@@ -23,12 +23,14 @@
 @import "cb-run-dialog.css";
 /* cb-taskbar.css + cb-quick-launch.css used to @import here. They now live
    in sdk/gui/taskbar.ts, adopted into `document.adoptedStyleSheets` at
-   js/taskbar/index.js MODULE EVAL (adoptTaskbarStyles()) — see that file's
-   header for the full relocation rationale (shell-migration epic #420,
-   taskbar phase T2) and the .cb-tooltip split-out to js/tooltip.js. Same
-   "adopted sheets sort after every real sheet" caveat as the base.css/
-   icons.css move noted above. */
-@import "cb-start-menu.css";
+   js/taskbar/index.js's initTaskbar() (adoptTaskbarStyles()) — see that
+   file's header for the full relocation rationale (shell-migration epic
+   #420, taskbar phase T2) and the .cb-tooltip split-out to js/tooltip.js.
+   cb-start-menu.css used to @import right after them. It now ALSO lives in
+   sdk/gui/taskbar.ts (adoptStartMenuStyles(), taskbar phase T3), adopted
+   from js/taskbar/start-menu.js's initStartMenu(). Same "adopted sheets
+   sort after every real sheet" caveat as the base.css/icons.css move noted
+   above. */
 @import "cb-desktop-icon.css";
 @import "cb-properties.css";
 @import "cb-quick-look.css";

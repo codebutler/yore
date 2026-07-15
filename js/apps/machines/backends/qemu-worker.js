@@ -239,16 +239,86 @@ function clipSet(text) {
   engine._qemu_wasm_input(CTL_CLIP_SET, n, 0);
 }
 
+// ── sync disk-part fetch (sync→async bridge) ───────────────────────────────
+// QEMU's block reads are SYNCHRONOUS, but the part fetch must send NO Referer
+// (i.copy.sh 403s any request carrying one — the whole-fetch path uses
+// fetch(no-referrer) for exactly this), and sync XHR can't set a referrer
+// policy. So we bridge sync→async through a tiny classic fetch worker + a
+// SharedArrayBuffer: the caller posts the URL and blocks on Atomics.wait while
+// the fetch worker runs fetch(no-referrer) and writes the bytes into shared
+// memory. pc is cross-origin isolated (SAB available), and FS reads run on the
+// worker's main thread — where Atomics.wait is permitted (only the Window main
+// thread forbids it). A separate worker is REQUIRED: an async fetch on THIS
+// thread could never resolve while we block it.
+//
+// ctl = Int32Array[2]: [0] status (0 pending, 1 ok, 2 error), [1] byte length.
+// The worker answers a "ping" with "ready" (the warmup handshake) and services
+// disk requests over the SAB (no reply message — it uses Atomics.notify).
+const DISK_FETCH_WORKER_SRC = `
+self.onmessage = async (e) => {
+  if (e.data === "ping") { self.postMessage("ready"); return; }
+  const { url, ctl, data } = e.data;
+  const c = new Int32Array(ctl);
+  const d = new Uint8Array(data);
+  try {
+    const r = await fetch(url, { referrerPolicy: "no-referrer" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const buf = new Uint8Array(await r.arrayBuffer());
+    d.set(buf.subarray(0, Math.min(buf.length, d.length)));
+    Atomics.store(c, 1, buf.length);
+    Atomics.store(c, 0, 1);
+  } catch {
+    Atomics.store(c, 0, 2);
+  }
+  Atomics.notify(c, 0);
+};
+`;
+let diskWorker = null;
+
+// Create + warm up the fetch worker EAGERLY (from the async boot path), before
+// any blocking read. Critical: a worker created lazily and then blocked-on in
+// the same synchronous turn never finishes starting up (its startup needs an
+// event-loop turn the blocked thread can't give) → deadlock. Pre-warming with
+// a ping/ready round trip guarantees it's alive and listening before the first
+// synchronous read blocks this thread.
+function warmDiskWorker() {
+  if (diskWorker) return Promise.resolve();
+  const w = new Worker(
+    URL.createObjectURL(new Blob([DISK_FETCH_WORKER_SRC], { type: "text/javascript" })),
+  );
+  return new Promise((resolve) => {
+    w.onmessage = (e) => {
+      if (e.data === "ready") {
+        diskWorker = w;
+        resolve();
+      }
+    };
+    w.postMessage("ping");
+  });
+}
+
+/** Fetch `url` into `data` (SAB-backed), blocking until it lands. Returns the
+ *  byte length, or -1 on failure. The worker must already be warmed. */
+function diskFetchSync(url, ctl, data) {
+  // One retry — a transient network blip shouldn't fault the guest's disk.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    Atomics.store(ctl, 0, 0);
+    diskWorker.postMessage({ url, ctl: ctl.buffer, data: data.buffer });
+    Atomics.wait(ctl, 0, 0);
+    if (Atomics.load(ctl, 0) === 1) return Atomics.load(ctl, 1);
+  }
+  return -1;
+}
+
 // ── lazy part-streamed disk (media.lazy) ───────────────────────────────────
 // A read-only MEMFS file whose bytes are fetched on demand as fixed-size part
 // files — the v86/copy.sh scheme: `<base>/<start>-<end><ext>` per chunk (the
 // image URL's dirname is the base; e.g. …/windows2k-v2/0-262144.img). Modeled
 // on emscripten's FS.createLazyFile (same node surgery: a length-bearing
 // `contents` object + overridden stream_ops.read), but parts-aware and
-// chunk-wise (createLazyFile is single-URL Range + byte-at-a-time). Sync XHR
-// is legal here: FS reads run in a worker (this one, or a pthread worker —
-// both fine). QEMU opens the file read-only (the drive rides snapshot=on for
-// writes), so stream_ops.write is never hit.
+// chunk-wise (createLazyFile is single-URL Range + byte-at-a-time). QEMU opens
+// the file read-only (the drive rides snapshot=on for writes), so
+// stream_ops.write is never hit.
 //
 // The chunk cache lives in THIS worker's JS heap (not the engine's 2.3 GB
 // wasm memory), and grows only with chunks the guest actually touches.
@@ -259,18 +329,20 @@ function createLazyPartsFile(FS, parent, name, { url, size, chunkSize }) {
   if (!base.endsWith("/")) base += "-";
   /** @type {Map<number, Uint8Array>} chunk index -> part bytes */
   const cache = new Map();
+  // Shared staging for the sync fetch bridge (one part at a time; reads are
+  // serialized on this thread, so a single buffer is safe).
+  const ctl = new Int32Array(new SharedArrayBuffer(8));
+  const staging = new Uint8Array(new SharedArrayBuffer(chunkSize));
 
   const fetchPart = (n) => {
     const start = n * chunkSize;
     const partUrl = `${base}${start}-${start + chunkSize}${ext}`;
-    const xhr = new XMLHttpRequest();
-    xhr.open("GET", partUrl, false); // sync — we're in a worker
-    xhr.responseType = "arraybuffer";
-    xhr.send(null);
-    if (!(xhr.status >= 200 && xhr.status < 300)) {
-      throw new Error(`lazy disk: ${partUrl}: HTTP ${xhr.status}`);
+    const len = diskFetchSync(partUrl, ctl, staging);
+    if (len < 0) {
+      self.postMessage({ type: "disk-error", message: `disk fetch failed: ${partUrl}` });
+      throw new Error(`lazy disk: ${partUrl}: fetch failed`);
     }
-    return new Uint8Array(/** @type {ArrayBuffer} */ (xhr.response));
+    return staging.slice(0, len); // copy out of shared memory (next fetch reuses it)
   };
   const chunk = (n) => {
     let c = cache.get(n);
@@ -359,6 +431,10 @@ async function boot(m) {
     packEntries.push(["media.img", image]);
   }
   const savedState = m.savedState ? new Uint8Array(m.savedState) : null;
+
+  // Warm the disk fetch worker before the engine can issue a (synchronous)
+  // lazy-disk read — see warmDiskWorker's note on the deadlock this avoids.
+  if (m.media?.lazy) await warmDiskWorker();
 
   const factory = (await import(/* @vite-ignore */ urls.get(m.engineJs))).default;
 

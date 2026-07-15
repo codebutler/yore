@@ -102,55 +102,51 @@ export function createMachines() {
     // DOM lookup.
     const managerWin = findManagerWindow();
     if (!managerWin) return;
-    // An OS the gallery offers under SEVERAL engines (same profile id in more
-    // than one backend's catalog — e.g. classic x86 images bootable by both
-    // v86 and QEMU) collapses into ONE tile; confirming it asks which engine
-    // to use. `groups` keeps every (backend, profile) pair per id, in
-    // GALLERY_BACKEND_IDS order — the first is the tile shown + the default.
+    // ONE tile per operating system. An OS bootable under several engines
+    // (same profile id in more than one backend's catalog — e.g. classic x86
+    // images run by both v86 and QEMU) collapses into one tile carrying every
+    // engine that can run it, in GALLERY_BACKEND_IDS order (first = default).
+    // Which engine actually launches is the footer dropdown's job, not a
+    // per-OS prompt.
     const entries: GalleryEntry[] = [];
-    const groups = new Map<string, GalleryEntry[]>();
+    const byId = new Map<string, GalleryEntry>();
+    const enginesSeen = new Set<string>();
     for (const id of GALLERY_BACKEND_IDS) {
       const backend = await getBackend(id);
       for (const profile of backend.catalog()) {
-        const entry = { backendId: id, profile: profile as unknown as Profile };
-        const group = groups.get(entry.profile.id);
-        if (group) {
-          group.push(entry);
+        const existing = byId.get(profile.id);
+        if (existing) {
+          existing.engines.push(id);
         } else {
-          groups.set(entry.profile.id, [entry]);
+          const entry: GalleryEntry = { profile: profile as unknown as Profile, engines: [id] };
+          byId.set(profile.id, entry);
           entries.push(entry);
         }
+        enginesSeen.add(id);
       }
     }
 
+    // Dropdown choices: Automatic (each OS on its default engine) + every
+    // engine present in the catalog, in GALLERY_BACKEND_IDS order.
+    const label = (id: string) => (BACKEND_LABELS as Record<string, string>)[id] ?? id;
+    const engineOptions = [
+      { value: "", label: "Automatic" },
+      ...GALLERY_BACKEND_IDS.filter((id) => enginesSeen.has(id)).map((id) => ({
+        value: id,
+        label: label(id),
+      })),
+    ];
+
     async function confirm(entry: GalleryEntry | null | undefined): Promise<void> {
       if (!entry) return;
-      let chosen = entry;
-      const group = groups.get(entry.profile.id) ?? [entry];
-      if (group.length > 1) {
-        // Multiple engines can run this OS — ask which one. OK = the default
-        // (first) engine; each alternative is an extra button resolving to
-        // its backend id; Cancel backs out entirely.
-        const label = (id: string) => (BACKEND_LABELS as Record<string, string>)[id] ?? id;
-        const choice = await confirmDialog(`Run “${entry.profile.name}” with which engine?`, {
-          title: "Choose Engine",
-          okLabel: label(group[0].backendId),
-          extraButtons: group.slice(1).map((g) => ({
-            label: label(g.backendId),
-            value: g.backendId,
-          })),
-        });
-        if (choice === false || choice == null) return;
-        if (typeof choice === "string") {
-          chosen = group.find((g) => g.backendId === choice) ?? group[0];
-        } else {
-          chosen = group[0];
-        }
-      }
+      // The footer dropdown chooses the engine: a specific pick wins when the
+      // OS supports it; Automatic (or an unsupported pick) uses the default.
+      const picked = galleryView?.engine.get() ?? "";
+      const backendId = picked && entry.engines.includes(picked) ? picked : entry.engines[0];
       const rec = await createVm({
-        name: chosen.profile.name,
-        backendId: chosen.backendId,
-        profileId: chosen.profile.id,
+        name: entry.profile.name,
+        backendId,
+        profileId: entry.profile.id,
       });
       view?.selectedId.set(rec.id);
       closeWindow(win);
@@ -171,6 +167,7 @@ export function createMachines() {
       (chrome) =>
         buildGalleryView(chrome, {
           entries,
+          engineOptions,
           onCancel: () => closeWindow(win),
           onConfirm: (entry) => confirm(entry),
           onOk: () => confirm(galleryView?.selected.get()),
@@ -393,6 +390,13 @@ export function createMachines() {
     // fall through to "running" as before.
     let downloading = false;
     const onProgress = (p: BootProgress): void => {
+      if (p.error) {
+        // A fatal asset/disk error (e.g. a lazy-disk part fetch failed) — the
+        // guest can't keep running; surface it instead of only logging.
+        downloading = false;
+        vmView.statusText.set(`${vm.name} — ${p.error}`);
+        return;
+      }
       if (p.done) {
         downloading = false;
         vmView.statusText.set(`${vm.name} — running`);

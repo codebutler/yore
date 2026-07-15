@@ -163,6 +163,12 @@ export const qemuBackend = {
         case "net-send":
           netBridge?.deliver(m.frame);
           break;
+        case "disk-error":
+          // A lazy-disk part fetch failed (e.g. the image host went away) —
+          // surface it in the VM's status bar, not just the console.
+          console.error("[qemu]", m.message);
+          onProgress?.({ loaded: 0, error: "disk error — image unreachable" });
+          break;
         case "serial-out":
           if (gaBridge && m.uart === gaBridge.uart) gaBridge.deliver(m.data);
           break;

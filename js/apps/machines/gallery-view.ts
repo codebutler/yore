@@ -12,12 +12,13 @@ import {
   Icon,
   Button,
   Label,
+  Select,
   SearchField,
   Toolbar,
   signal,
   computed,
+  effect,
   accent,
-  bgWindow,
   fg,
   bgButton,
   each,
@@ -25,21 +26,29 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import type { Profile } from "./view.ts";
-import { BACKEND_LABELS } from "./backends/registry.js";
 
+// One gallery tile = one operating system. `engines` are the backend ids that
+// can run it (preference order; first is the default). Engine selection is a
+// separate concern from OS choice — the footer dropdown picks it — so the tile
+// shows only the OS, no per-engine subtitle.
 export interface GalleryEntry {
-  backendId: string;
   profile: Profile;
+  engines: string[];
 }
 
 export interface GalleryViewHandle {
   root: Window;
   selected: Signal<GalleryEntry | null>;
   query: Signal<string>;
+  /** "" = automatic (each OS on its default engine); else a backend id that
+   *  filters the grid to OSes it can run and launches them on it. */
+  engine: Signal<string>;
 }
 
 export interface GalleryViewOpts {
   entries: GalleryEntry[];
+  /** Footer dropdown choices: `{ value: "" | backendId, label }`, "" first. */
+  engineOptions: { value: string; label: string }[];
   onCancel: () => void;
   onOk: () => void;
   onConfirm: (entry: GalleryEntry) => void;
@@ -52,19 +61,23 @@ function bareIcon(cls: string): string {
 export function buildGalleryView(chrome: WindowChrome, opts: GalleryViewOpts): GalleryViewHandle {
   const query = signal("");
   const selected = signal<GalleryEntry | null>(null);
+  const engine = signal("");
 
   const filtered = computed(() => {
     const q = query.get().trim().toLowerCase();
-    if (!q) return opts.entries;
-    // The engine label + id are searchable too ("qemu", "v86", "mini vmac"),
-    // since the tile itself doesn't display which engine a profile runs on.
-    return opts.entries.filter((e) =>
-      `${e.profile.name} ${e.profile.description} ${e.backendId} ${
-        (BACKEND_LABELS as Record<string, string>)[e.backendId] ?? ""
-      }`
-        .toLowerCase()
-        .includes(q),
-    );
+    const eng = engine.get();
+    return opts.entries.filter((e) => {
+      // Engine filter: Automatic ("") shows every OS; a specific engine shows
+      // only the OSes it can run.
+      if (eng && !e.engines.includes(eng)) return false;
+      if (!q) return true;
+      return `${e.profile.name} ${e.profile.description}`.toLowerCase().includes(q);
+    });
+  });
+  // A selected OS the engine filter hides can't be launched — drop it.
+  effect(() => {
+    const sel = selected.get();
+    if (sel && !filtered.get().includes(sel)) selected.set(null);
   });
   const count = computed(() => filtered.get().length);
   const countText = computed(() => `${count.get()} system${count.get() === 1 ? "" : "s"}`);
@@ -101,27 +114,9 @@ export function buildGalleryView(chrome: WindowChrome, opts: GalleryViewOpts): G
       opts.onConfirm(entry);
     });
     tile.child(new Icon(bareIcon(entry.profile.icon)).w(28).h(28));
-    // lineHeight("18px"): the classic tile was a real <button> (Chromium's
-    // form-control UA line-height computes to a fixed 18px there,
-    // independent of each descendant's own font-size — proven by the .78em
-    // desc line still measuring 18px, not a shrunk "normal" ratio); a plain
-    // div doesn't inherit that, so it's restated explicitly to match the
-    // rendered tile height byte-for-byte.
+    // One line, the OS name — no engine subtitle (that's the footer dropdown's
+    // job now). lineHeight("18px") keeps the name row a fixed height.
     tile.child(new Span(entry.profile.name).weight(700).lineHeight("18px"));
-    const desc = new Span(entry.profile.description)
-      .size("0.78em")
-      .opacity(0.6)
-      .ellipsis()
-      .lineHeight("18px");
-    desc.bindStyle(
-      "color",
-      computed(() => (isSelected.get() ? bgWindow() : "")),
-    );
-    desc.bindStyle(
-      "opacity",
-      computed(() => (isSelected.get() ? "0.8" : "0.6")),
-    );
-    tile.child(desc);
     return tile;
   });
   grid
@@ -133,6 +128,17 @@ export function buildGalleryView(chrome: WindowChrome, opts: GalleryViewOpts): G
     .p(10)
     .alignContent("start");
 
+  // Engine selector (bottom-left): picks which emulator runs the launched OS,
+  // and filters the grid to what that engine can boot. Automatic = every OS on
+  // its default engine.
+  const engineSelect = new Select(opts.engineOptions).value("").onChange((v) => engine.set(v));
+  const engineLabel = new Label().text("Engine").opacity(0.6).size("0.85em").flexNone().nowrap();
+  const engineGroup = new Box()
+    .flexRow()
+    .items("center")
+    .gap(6)
+    .children([engineLabel, engineSelect]);
+
   const cancelBtn = new Button("Cancel").minW(76).padX(14).padY(3).onClick(opts.onCancel);
   const okBtn = new Button("OK")
     .minW(76)
@@ -143,11 +149,19 @@ export function buildGalleryView(chrome: WindowChrome, opts: GalleryViewOpts): G
       const s = selected.get();
       if (s) opts.onOk();
     });
-  const foot = new Box().flexRow().justify("end").gap(8).padX(10).padY(8).borderTop(fg(0.15));
-  foot.children([cancelBtn, okBtn]);
+  const actions = new Box().flexRow().gap(8).children([cancelBtn, okBtn]);
+  const foot = new Box()
+    .flexRow()
+    .items("center")
+    .justify("between")
+    .gap(8)
+    .padX(10)
+    .padY(8)
+    .borderTop(fg(0.15));
+  foot.children([engineGroup, actions]);
 
   const root = new Window(chrome).fill().minH(0);
   root.children([head, grid, foot]);
 
-  return { root, selected, query };
+  return { root, selected, query, engine };
 }

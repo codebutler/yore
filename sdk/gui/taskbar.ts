@@ -575,16 +575,27 @@ html.mobile cb-start-button {
     padding: 0 14px;
 }
 html.mobile .cb-start-label,
-html.mobile .cb-show-desktop-glyph,
-html.mobile .cb-tray-glyph,
-html.mobile .cb-tray-glyph.px-icon {
+html.mobile .cb-show-desktop-glyph {
     width: 22px;
     height: 22px;
 }
-html.mobile cb-tray-icon {
-    width: 28px;
-    height: 28px;
-}
+/* DEAD RULE, removed (shell-migration epic #420, taskbar phase T2 commit 2):
+   this block used to ALSO list \`.cb-tray-glyph, .cb-tray-glyph.px-icon\` at
+   22px, and a sibling \`html.mobile cb-tray-icon { width/height: 28px }\`
+   rule sat here too. Both were dead weight — every \`.cb-tray-glyph\` in the
+   DOM is always inside \`cb-tray cb-tray-icon\` (js/taskbar/tray.js appends
+   every icon into the \`cb-tray\` container), and the more specific
+   \`html.mobile cb-tray cb-tray-icon { 32px }\` /
+   \`html.mobile cb-tray cb-tray-icon .cb-tray-glyph[.px-icon] { 22px }\` rules
+   below (specificity (0,2,3) vs this block's (0,2,1) for the glyph, and a
+   plain \`html.mobile cb-tray-icon\` (0,1,1) vs \`html.mobile cb-tray
+   cb-tray-icon\` (0,1,2) for the icon box) always won for every real tray
+   icon. Verified via getComputedStyle before/after removal on both this
+   sheet's classic pre-move source (css/cb-taskbar.css) and this file: a
+   live tray icon computes to 32×32 (icon) / 22×22 (glyph) either way —
+   removing the dead declarations changes nothing painted. \`.cb-start-label\`
+   and \`.cb-show-desktop-glyph\` (not matched by the more specific tray rule)
+   stay in the surviving block above. */
 /* Stack time over date on mobile so both fit in the taller bar. */
 html.mobile cb-clock {
     flex-direction: column;

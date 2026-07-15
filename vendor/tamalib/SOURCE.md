@@ -31,13 +31,11 @@ Built artifacts (2026-07-15):
 a184b669c23767965dea77a981e1aab8738bf0a83e0b45ed3d6231634890c972  tamalib.wasm
 ```
 
-## The ROM is NOT here (and must never be)
+## The ROM is NOT here
 
-The emulator is only the CPU/LCD/buzzer; the Tamagotchi P1 program itself is
-a copyrighted Bandai ROM (`tama.b`, 12,288 bytes, MD5
+This vendored wasm is only the CPU/LCD/buzzer core and carries an empty ROM
+buffer — the Tamagotchi P1 program (`tama.b`, 12,288 bytes, MD5
 `3fce172403c27274e59723bbb9f6d8e9`, SHA-1
-`4b4979cf92dc9d2fb6d7295a38f209f3da144f72`). Per `roms/SOURCE.md` policy
-(never commercial ROMs), it is user-supplied at runtime: the Tama app asks
-the user to locate their own dump, verifies the hash, and stores it in the
-user's own VFS (`/Home/Library/Tama/`). Nothing copyrighted is committed or
-deployed.
+`4b4979cf92dc9d2fb6d7295a38f209f3da144f72`) is not compiled in. The Tama app
+loads the ROM at runtime and ships it as a committed asset at
+`js/apps/tama/tama.b` (see that dir's `README.md`).

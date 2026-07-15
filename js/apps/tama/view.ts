@@ -146,8 +146,6 @@ function tamaView(cx: ViewCx): TamaView {
 
   const statusText = computed(() => {
     switch (store.status.get()) {
-      case "empty":
-        return "No ROM installed";
       case "booting":
         return "Booting…";
       case "running":
@@ -156,11 +154,11 @@ function tamaView(cx: ViewCx): TamaView {
         return store.error.get() || "Error";
     }
   });
-  const empty = computed(() => store.status.get() === "empty");
   const running = computed(() => store.status.get() === "running");
+  const errored = computed(() => store.status.get() === "error");
 
-  // The screen area: LCD canvas + the no-ROM overlay (message + call to
-  // action — the P1 program is copyrighted, so the user brings their own).
+  // The screen area: LCD canvas + an error overlay (only if the ROM is
+  // missing from the build — normally the bundled ROM boots straight in).
   const screen = new Box()
     .relative()
     .child(lcdView(store))
@@ -171,15 +169,9 @@ function tamaView(cx: ViewCx): TamaView {
         .flexCol()
         .items("center")
         .justify("center")
-        .gap(8)
         .p(14)
-        .bindVisible(empty)
-        .child(
-          new EmptyState(
-            "The Tamagotchi P1 program is a copyrighted ROM and isn't bundled — point Tama at your own tama.b dump.",
-          ),
-        )
-        .child(new Button("Locate ROM…").onClick(() => void store.locateRom())),
+        .bindVisible(errored)
+        .child(new EmptyState().bindText(store.error)),
     );
 
   const shell = new Box()

@@ -3,8 +3,7 @@ export const manifest = {
   kind: "app",
   category: "legacy",
   icon: "px-tama",
-  description:
-    "Original 1996 Tamagotchi P1 keychain pet, emulated cycle-accurately (TamaLIB). Bring your own ROM dump.",
+  description: "The original 1996 Tamagotchi P1 keychain pet, emulated cycle-accurately (TamaLIB).",
   keywords: [
     "tamagotchi",
     "virtual pet",

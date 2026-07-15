@@ -2,16 +2,8 @@
 
 The original 1996 Tamagotchi P1 keychain pet, emulated cycle-accurately with
 [TamaLIB](https://github.com/jcrona/tamalib). This is the real thing — the
-actual program the device ran, not a re-creation (that's the Egg app).
-
-## Bring your own ROM
-
-The P1 program is a copyrighted Bandai ROM, so Tama doesn't ship it. Get your
-own dump of `tama.b` (12,288 bytes) into the computer — drop it into any
-folder in Filer — then click **Locate ROM…** in the Tama window (or just
-double-click the `.b` file and pick _Open With ▸ Tama_). Tama verifies the
-dump against the known P1 checksum, warns if it differs, and keeps its own
-copy in `/Home/Library/Tama/`.
+actual program the device ran, not a re-creation (that's the Egg app). Open
+it and the egg is already hatching; no setup.
 
 ## Caring for the pet
 
@@ -36,3 +28,9 @@ nobody dies while you're at school.
 
 **Reset** in the status bar restarts the ROM from scratch (a new egg), same
 as poking the reset hole on the back of the device.
+
+## A different ROM
+
+Tama ships with the P1 program and boots it automatically. If you'd rather run
+a different dump, double-click a `.b` ROM file and choose _Open With ▸ Tama_ —
+it's copied into `/Home/Library/Tama/` and takes over from the bundled one.

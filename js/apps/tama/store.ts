@@ -1,20 +1,26 @@
 // Tama's app state + operations (view-free per gui-apps.md). Owns the
-// emulation worker (spawn/init/teardown), the ROM acquisition flow (the P1
-// program is copyrighted and user-supplied — see vendor/tamalib/SOURCE.md),
-// state persistence under /Home/Library/Tama/, and the buzzer (a square-wave
+// emulation worker (spawn/init/teardown), the bundled ROM boot, state
+// persistence under /Home/Library/Tama/, and the buzzer (a square-wave
 // oscillator on the shared audio graph, driven by worker sound messages).
+//
+// The P1 program ROM (tama.b) ships with the app (js/apps/tama/tama.b) and
+// boots automatically — no bring-your-own step. A user can still swap in a
+// different dump via "Open With ▸ Tama" on a .b file (installRomFrom), which
+// persists to /Home/Library/Tama/ and takes precedence over the bundled ROM.
 
 import { signal } from "../../../sdk/gui/toolkit.ts";
 import { readBlob, mkdir, write } from "../../vfs/index.js";
 import { alertDialog, confirmDialog } from "../../dialog.js";
-import { pickPath } from "../../file-picker.js";
-import { ROM_SHA1, isKnownRom, plausibleRomSize, sha1Hex } from "./rom.ts";
+import { plausibleRomSize } from "./rom.ts";
 
 const LIB_DIR = "/Home/Library/Tama";
-const ROM_PATH = `${LIB_DIR}/tama.b`;
+const ROM_PATH = `${LIB_DIR}/tama.b`; // user-swapped ROM (overrides bundled)
 const STATE_PATH = `${LIB_DIR}/state.tamasave`;
 
-export type TamaStatus = "empty" | "booting" | "running" | "error";
+// The bundled ROM, served as a static file next to this module.
+const BUNDLED_ROM_URL = new URL("./tama.b", import.meta.url);
+
+export type TamaStatus = "booting" | "running" | "error";
 
 export interface TamaFrame {
   rows: Uint32Array; // 16 rows; bit (31-x) set = LCD pixel (x, y) on
@@ -47,7 +53,7 @@ interface GainNode {
 }
 
 export class TamaStore {
-  readonly status = signal<TamaStatus>("empty");
+  readonly status = signal<TamaStatus>("booting");
   readonly error = signal("");
   readonly frame = signal<TamaFrame | null>(null);
   readonly muted = signal(false);
@@ -58,39 +64,44 @@ export class TamaStore {
   #saveWaiters: (() => void)[] = [];
   #disposed = false;
 
-  /** Cold boot: resume from the installed ROM + last snapshot, if any. */
+  /** Cold boot: load the ROM (a user-swapped dump if present, else the
+   *  bundled one) and resume from the last snapshot. */
   async boot(): Promise<void> {
-    let rom: Uint8Array;
-    try {
-      rom = new Uint8Array(await (await readBlob(ROM_PATH)).arrayBuffer());
-    } catch {
-      this.status.set("empty"); // no ROM installed yet
+    const rom = await this.#loadRom();
+    if (!rom) {
+      this.error.set("Tama's ROM is missing from this build.");
+      this.status.set("error");
       return;
     }
     let state: ArrayBuffer | null = null;
     try {
       state = await (await readBlob(STATE_PATH)).arrayBuffer();
     } catch {
-      /* first run for this ROM — boot fresh */
+      /* first run — boot fresh */
     }
     this.#start(rom, state);
   }
 
-  /** "Locate ROM…" — pick a dump anywhere in the VFS and install it. */
-  async locateRom(): Promise<void> {
-    const path = await pickPath({
-      title: "Locate Tamagotchi P1 ROM",
-      mode: "file",
-      startPath: "/Home",
-      okLabel: "Install",
-    });
-    if (typeof path !== "string" || !path) return;
-    await this.installRomFrom(path);
+  /** The active ROM bytes: a user-swapped dump in the VFS wins; otherwise the
+   *  ROM bundled alongside the app. Null only if the bundled file is absent. */
+  async #loadRom(): Promise<Uint8Array | null> {
+    try {
+      return new Uint8Array(await (await readBlob(ROM_PATH)).arrayBuffer());
+    } catch {
+      /* no user ROM — fall through to the bundled one */
+    }
+    try {
+      const res = await fetch(BUNDLED_ROM_URL);
+      if (res.ok) return new Uint8Array(await res.arrayBuffer());
+    } catch {
+      /* offline / missing — reported by the caller */
+    }
+    return null;
   }
 
-  /** Install a candidate dump (from the picker or a double-clicked .b file):
-   *  size-check, hash-check (soft — other regional dumps exist), copy into
-   *  /Home/Library/Tama/, and boot it fresh. */
+  /** Swap in a different dump (double-clicked .b file → "Open With ▸ Tama"):
+   *  size-check, copy into /Home/Library/Tama/ (overriding the bundled ROM),
+   *  and boot it fresh. */
   async installRomFrom(path: string): Promise<void> {
     let bytes: Uint8Array;
     try {
@@ -105,13 +116,6 @@ export class TamaStore {
         { title: "Tama" },
       );
       return;
-    }
-    if (!(await isKnownRom(bytes))) {
-      const proceed = await confirmDialog(
-        `This dump's SHA-1 (${(await sha1Hex(bytes)).slice(0, 12)}…) doesn't match the known P1 ROM (${ROM_SHA1.slice(0, 12)}…). Try it anyway?`,
-        { title: "Tama", okLabel: "Try It" },
-      );
-      if (!proceed) return;
     }
     await mkdir(LIB_DIR).catch(() => {});
     const blob = new Blob([bytes as BlobPart], { type: "application/octet-stream" });
@@ -134,13 +138,8 @@ export class TamaStore {
       { title: "Tama", okLabel: "Reset" },
     );
     if (!ok) return;
-    let rom: Uint8Array;
-    try {
-      rom = new Uint8Array(await (await readBlob(ROM_PATH)).arrayBuffer());
-    } catch {
-      return;
-    }
-    this.#start(rom, null);
+    const rom = await this.#loadRom();
+    if (rom) this.#start(rom, null);
   }
 
   /** Momentary press (pointer down/up on the on-screen buttons). */

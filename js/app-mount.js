@@ -45,8 +45,9 @@
 //   skin          — structural chrome variant (string, e.g. "paper" for
 //                   Stickies' borderless note look). See
 //                   sdk/gui/window-surface.ts's `.tk-window[skin="paper"]`
-//                   paper-skin metrics/CSS (`FRAME_CSS`) + css/window-body.css's
-//                   shadow-adopted paper-skin scrollbar rules.
+//                   paper-skin metrics/CSS (`FRAME_CSS`) + js/app-styles.js's
+//                   embedded window-body sheet's shadow-adopted paper-skin
+//                   scrollbar rules.
 //   alwaysOnTop   — mark as an always-on-top window (boolean). Pinned
 //                   to a z-band above normal windows (but below modals
 //                   and the taskbar) so the window stays visible while
@@ -67,7 +68,7 @@
 //   layeredBase   — toolkit windows only (set by js/gui-app.ts, never by an
 //                   app manifest directly): adopts `layeredBaseSheets()`
 //                   (js/app-styles.js) instead of the default `appBaseSheets()`
-//                   — the shared base.css/icons.css/window-body.css/cb-table.css
+//                   — the shared base.css/icons.css/window-body/cb-table.css
 //                   wrapped in `@layer legacy-base` so sdk/gui/toolkit.ts's
 //                   compiled pseudo-state classes (real :hover/:active/etc.,
 //                   in style-rule.ts's named layers) can outrank base.css's

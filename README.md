@@ -28,9 +28,9 @@ shared paint sessions) need WebRTC, which means HTTPS in production.
 
 ## What's in it
 
-A `cb-desktop` with snap-to-grid icons, a `cb-taskbar`, a `cb-dock`,
-draggable `cb-window`s, dialogs, tooltips, context menus — all custom
-elements, none of them browser-native.
+A `cb-desktop` with snap-to-grid icons, a `cb-taskbar`, draggable
+`cb-window`s, dialogs, tooltips, context menus — all custom-shaped
+chrome, none of it browser-native.
 
 **Apps** (open in windows):
 

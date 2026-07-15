@@ -157,7 +157,8 @@ cb-taskbar {
     font-size: 15px;
     letter-spacing: 0.05em;
     color: rgb(var(--c-fg) / 0.85);
-    /* Scanline texture — same trick as cb-dock-icon-window::before */
+    /* Scanline texture — same trick as the window titlebar's accent stripe
+       (sdk/gui/window-surface.ts's FRAME_CSS). */
     background-image: repeating-linear-gradient(
         0deg,
         transparent 0px,

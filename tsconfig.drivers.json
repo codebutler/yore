@@ -40,6 +40,7 @@
     "js/apps/paint/paint-window.ts",
     "js/apps/pinball/pinball-window.ts",
     "js/apps/retro/retro-window.ts",
+    "js/apps/flash/flash-window.ts",
     "js/apps/reversi/reversi-window.ts",
     "js/apps/scummvm/scummvm-window.ts",
     "js/apps/sheet/sheet-window.ts",

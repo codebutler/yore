@@ -30,7 +30,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { openMenu } from "../../menu.js";
+import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { alertDialog, confirmDialog } from "../../dialog.js";
 import { pickPath } from "../../file-picker.js";
 import { loadAppModule } from "../../app-registry.js";
@@ -92,14 +92,14 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     filePath?: string | null,
   ): void {
     if (!pubkey) return;
-    const items: unknown[] = [
+    const items: MenuItem[] = [
       { label: "Browse Files", action: () => void openBrowse(pubkey) },
       { label: "Message in Buzz", action: () => void openImInBuzz(pubkey) },
-      { type: "separator" },
+      { separator: true },
       { label: "Add to Hot List", action: () => store.addToHotList(pubkey, screenName) },
     ];
     if (filePath) {
-      items.push({ type: "separator" });
+      items.push({ separator: true });
       items.push({ label: "Copy Wire Link", action: () => store.copyWireLink(pubkey, filePath) });
     }
     openMenu({ x, y, items });

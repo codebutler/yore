@@ -1,10 +1,14 @@
-// Toolkit-owned base layer — the reset/utility-class library (base.css) and
-// the .px-* glyph library (icons.css), owned here as embedded verbatim text
-// instead of separate css/ files, so both the DOCUMENT (light-DOM system
-// chrome — taskbar, dock, menus, dialogs, desktop) and every isolated app's
-// shadow root adopt exactly the SAME CSSStyleSheet instances (one parsed
-// CSSOM each, not a real <link> sheet for the document plus a separately
-// fetched-and-parsed copy per shadow root as before).
+// Toolkit-owned base layer — the reset/utility-class library (base.css), the
+// .px-* glyph library (icons.css), and the custom webkit scrollbar look
+// (scrollbar.css), owned here as embedded verbatim text instead of separate
+// css/ files, so both the DOCUMENT (light-DOM system chrome — taskbar, dock,
+// menus, dialogs, desktop) and every isolated app's shadow root adopt
+// exactly the SAME CSSStyleSheet instances (one parsed CSSOM each, not a
+// real <link> sheet for the document plus a separately fetched-and-parsed
+// copy per shadow root as before). scrollbar.css has a THIRD audience —
+// content iframes — that base.css/icons.css never needed; see its own
+// `SCROLLBAR_CSS` comment below for how that's covered without a fetchable
+// file.
 //
 // Plain .js, NOT sdk/gui/*.ts: this module is imported SYNCHRONOUSLY at boot
 // by js/main.js, and on an uncontrolled first load (before sw.js has claimed
@@ -32,11 +36,12 @@
 //     nothing and keeps every themed color available for the very first
 //     paint, with no JS-timing dependency at all.
 //
-// base.css and icons.css have neither blocker, so they move here verbatim
-// (byte-identical rule text — diff this file's embedded text against git
-// history of css/base.css / css/icons.css to confirm) and are exposed as
-// shared CSSStyleSheet instances built with the synchronous
-// `CSSStyleSheet.replaceSync` (no microtask hop before first paint).
+// base.css, icons.css, and scrollbar.css have neither blocker, so they move
+// here verbatim (byte-identical rule text — diff this file's embedded text
+// against git history of css/base.css / css/icons.css / css/scrollbar.css
+// to confirm) and are exposed as shared CSSStyleSheet instances built with
+// the synchronous `CSSStyleSheet.replaceSync` (no microtask hop before
+// first paint).
 
 import { absolutizeUrls } from "./css-import.js";
 
@@ -195,9 +200,10 @@ input:disabled, textarea:disabled, select:disabled {
   cursor: var(--cursor-not-allowed);
 }
 
-/* cb-select — custom drop-in for <select>. Styled to match the native
-   select; opens via openMenu so the popup matches the rest of the OS
-   chrome. See js/components/cb-select.js. */
+/* cb-select — a plain (unregistered) element, built by createSelect() in
+   js/components/cb-select.js, drop-in styled replacement for <select>.
+   Styled to match the native select; opens via openMenu so the popup
+   matches the rest of the OS chrome. */
 cb-select {
   font-family: 'VT323', monospace;
   font-size: 14px;
@@ -213,8 +219,6 @@ cb-select {
   user-select: none;
   line-height: 18px;
 }
-/* Light-DOM <option>s are metadata only — the element reads them once. */
-cb-select > option { display: none; }
 cb-select::after {
   content: '';
   position: absolute;
@@ -1224,6 +1228,7 @@ const ICONS_CSS = `
 .px-paint-line       { --icon: url(../img/icons/pc/paint-line.svg); }
 .px-bug           { --icon: url(../img/icons/pixelarticons/bug.svg); }
 .px-egg           { --icon: url(../img/icons/noun-project/pixel-pet.svg); }
+.px-tama          { --icon: url(../img/icons/pc/tama.svg); }
 .px-volleyball    { --icon: url(../img/icons/noun-project/volleyball.svg); }
 .px-spiral        { --icon: url(../img/icons/noun-project/spiral.svg); }
 .px-ghost         { --icon: url(../img/icons/noun-project/ghost.svg); }
@@ -1336,6 +1341,178 @@ const ICONS_CSS = `
 const BASE_CSS_ABS = absolutizeUrls(BASE_CSS, `${CSS_DIR}base.css`);
 const ICONS_CSS_ABS = absolutizeUrls(ICONS_CSS, `${CSS_DIR}icons.css`);
 
+// The custom webkit scrollbar look (16px + the 10px `.cb-scroll-thin`
+// variant), verbatim from the retired `css/scrollbar.css` — the third file
+// absorbed into this module (shell-migration epic #420 close-out, alongside
+// base.css/icons.css above). It joins them here rather than living in
+// js/app-styles.js (which owns cb-table.css and the embedded window-body
+// sheet — see that module's header) because scrollbar.css shares base.css's
+// exact two-audience shape: DOCUMENT-level (every scrollable element in the
+// light-DOM system chrome — desktop, taskbar, dialogs) AND every app shadow
+// root (adopted via appBaseSheets() in js/app-styles.js, which imports
+// `scrollbarSheet()`/`layeredScrollbarSheet()` from here the same way it
+// already imports `baseSheet()`/`iconsSheet()`).
+//
+// A THIRD audience — content iframes (markdown.js's rendered-preview,
+// quick-look.js's glimpsed-HTML injector, surf's status-page doc builder) —
+// used to link `css/scrollbar.css` as a real fetchable file (an iframe is a
+// separate document; it doesn't see the parent's adoptedStyleSheets). Unlike
+// cursors.css (kept a real <link> — js/cursor-paths.js locates it BY HREF at
+// runtime) there's no href-based lookup here, so those three call sites now
+// embed `SCROLLBAR_CSS` directly as an inline `<style>` instead — see their
+// own comments. That's safe because scrollbar.css declares no relative
+// `url(...)` references at all (only self-contained `data:image/svg+xml`
+// chevron glyphs), so — like window-body.css — no base-URL absolutization is
+// needed before handing the text to `sheet.replaceSync()` or embedding it
+// raw in generated HTML.
+export const SCROLLBAR_CSS = `
+::-webkit-scrollbar {
+    width: 16px;
+    height: 16px;
+}
+/* Hide the "double-end" phantom buttons some browsers expose: a
+   scroll-forward button at the start, or a scroll-backward button at
+   the end. Only the natural-direction buttons (decrement at start,
+   increment at end) remain. */
+::-webkit-scrollbar-button:start:increment,
+::-webkit-scrollbar-button:end:decrement {
+    display: none;
+}
+::-webkit-scrollbar-button:vertical:start:decrement,
+::-webkit-scrollbar-button:vertical:end:increment {
+    display: block;
+    height: 16px;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+::-webkit-scrollbar-button:horizontal:start:decrement,
+::-webkit-scrollbar-button:horizontal:end:increment {
+    display: block;
+    width: 16px;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+::-webkit-scrollbar-button:vertical:start:decrement {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23284870' stroke-width='1.3' stroke-linecap='square' d='M 5 9 L 8 6 L 11 9'/></svg>");
+}
+::-webkit-scrollbar-button:vertical:end:increment {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23284870' stroke-width='1.3' stroke-linecap='square' d='M 5 7 L 8 10 L 11 7'/></svg>");
+}
+::-webkit-scrollbar-button:horizontal:start:decrement {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23284870' stroke-width='1.3' stroke-linecap='square' d='M 9 5 L 6 8 L 9 11'/></svg>");
+}
+::-webkit-scrollbar-button:horizontal:end:increment {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23284870' stroke-width='1.3' stroke-linecap='square' d='M 7 5 L 10 8 L 7 11'/></svg>");
+}
+::-webkit-scrollbar-track {
+    background: var(--bg-scroll-track);
+}
+::-webkit-scrollbar-track:vertical {
+    border-left: 1px solid rgb(var(--c-accent) / 0.3);
+}
+::-webkit-scrollbar-track:horizontal {
+    border-top: 1px solid rgb(var(--c-accent) / 0.3);
+}
+::-webkit-scrollbar-corner {
+    background: var(--bg-scroll-track);
+    border-left: 1px solid rgb(var(--c-accent) / 0.3);
+    border-top: 1px solid rgb(var(--c-accent) / 0.3);
+}
+::-webkit-scrollbar-thumb {
+    background: rgb(var(--c-accent) / 0.25);
+}
+::-webkit-scrollbar-thumb:hover {
+    background: rgb(var(--c-accent) / 0.35);
+}
+::-webkit-scrollbar-button {
+    background-color: rgb(var(--c-accent) / 0.08);
+}
+::-webkit-scrollbar-button:hover {
+    background-color: rgb(var(--c-accent) / 0.18);
+}
+::-webkit-scrollbar-button:vertical:start:decrement {
+    border-left: 1px solid rgb(var(--c-accent) / 0.4);
+    border-bottom: 1px solid rgb(var(--c-accent) / 0.4);
+}
+::-webkit-scrollbar-button:vertical:end:increment {
+    border-left: 1px solid rgb(var(--c-accent) / 0.4);
+    border-top: 1px solid rgb(var(--c-accent) / 0.4);
+}
+::-webkit-scrollbar-button:horizontal:start:decrement {
+    border-top: 1px solid rgb(var(--c-accent) / 0.4);
+    border-right: 1px solid rgb(var(--c-accent) / 0.4);
+}
+::-webkit-scrollbar-button:horizontal:end:increment {
+    border-top: 1px solid rgb(var(--c-accent) / 0.4);
+    border-left: 1px solid rgb(var(--c-accent) / 0.4);
+}
+
+/* Smaller (10px) variant — opt in per-element with \`.cb-scroll-thin\`. Same
+   accent-tinted look, just a narrower gutter and shorter chevron buttons
+   (mirrors the group-subordinate cluster scrollbar in Amp's amp-window.ts).
+   Used by the Help sidebar; the class out-specifies the universal 16px rule. */
+.cb-scroll-thin::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+.cb-scroll-thin::-webkit-scrollbar-button:vertical:start:decrement,
+.cb-scroll-thin::-webkit-scrollbar-button:vertical:end:increment {
+    height: 10px;
+}
+.cb-scroll-thin::-webkit-scrollbar-button:horizontal:start:decrement,
+.cb-scroll-thin::-webkit-scrollbar-button:horizontal:end:increment {
+    width: 10px;
+}
+
+/* Dark-mode scrollbar tweaks: alpha-tweaked variants + embedded-SVG chevron
+   strokes (which can't reference tokens). */
+@media (prefers-color-scheme: dark) {
+    ::-webkit-scrollbar-button:vertical:start:decrement {
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23a0c8ff' stroke-width='1.3' stroke-linecap='square' d='M 5 9 L 8 6 L 11 9'/></svg>");
+    }
+    ::-webkit-scrollbar-button:vertical:end:increment {
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23a0c8ff' stroke-width='1.3' stroke-linecap='square' d='M 5 7 L 8 10 L 11 7'/></svg>");
+    }
+    ::-webkit-scrollbar-button:horizontal:start:decrement {
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23a0c8ff' stroke-width='1.3' stroke-linecap='square' d='M 9 5 L 6 8 L 9 11'/></svg>");
+    }
+    ::-webkit-scrollbar-button:horizontal:end:increment {
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23a0c8ff' stroke-width='1.3' stroke-linecap='square' d='M 7 5 L 10 8 L 7 11'/></svg>");
+    }
+    ::-webkit-scrollbar-track {
+        border-left-color: rgb(var(--c-accent) / 0.25);
+    }
+    ::-webkit-scrollbar-thumb {
+        background: rgb(var(--c-accent) / 0.18);
+    }
+    ::-webkit-scrollbar-thumb:hover {
+        background: rgb(var(--c-accent) / 0.3);
+    }
+    ::-webkit-scrollbar-button {
+        background-color: rgb(var(--c-accent) / 0.05);
+    }
+    ::-webkit-scrollbar-button:hover {
+        background-color: rgb(var(--c-accent) / 0.15);
+    }
+    ::-webkit-scrollbar-button:vertical:start:decrement {
+        border-left-color: rgb(var(--c-accent) / 0.35);
+        border-bottom-color: rgb(var(--c-accent) / 0.35);
+    }
+    ::-webkit-scrollbar-button:vertical:end:increment {
+        border-left-color: rgb(var(--c-accent) / 0.35);
+        border-top-color: rgb(var(--c-accent) / 0.35);
+    }
+    ::-webkit-scrollbar-button:horizontal:start:decrement {
+        border-top-color: rgb(var(--c-accent) / 0.35);
+        border-right-color: rgb(var(--c-accent) / 0.35);
+    }
+    ::-webkit-scrollbar-button:horizontal:end:increment {
+        border-top-color: rgb(var(--c-accent) / 0.35);
+        border-left-color: rgb(var(--c-accent) / 0.35);
+    }
+}
+`;
+
 function buildSheet(text, layerName) {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(layerName ? `@layer ${layerName} {\n${text}\n}` : text);
@@ -1344,25 +1521,31 @@ function buildSheet(text, layerName) {
 
 let base = null;
 let icons = null;
+let scrollbar = null;
 const layeredBase = new Map();
 const layeredIcons = new Map();
+const layeredScrollbar = new Map();
 
-// The shared, unlayered base.css / icons.css sheets — built once, cached,
-// and safe to adopt by reference into any number of roots (the document AND
-// every classic app's shadow root; see resolveAppSheets in app-styles.js).
+// The shared, unlayered base.css / icons.css / scrollbar.css sheets — built
+// once, cached, and safe to adopt by reference into any number of roots (the
+// document AND every classic app's shadow root; see resolveAppSheets in
+// app-styles.js).
 export function baseSheet() {
   return (base ??= buildSheet(BASE_CSS_ABS));
 }
 export function iconsSheet() {
   return (icons ??= buildSheet(ICONS_CSS_ABS));
 }
+export function scrollbarSheet() {
+  return (scrollbar ??= buildSheet(SCROLLBAR_CSS));
+}
 
 // Toolkit-window variant: the same text wrapped in `@layer ${layerName}` so
 // a toolkit widget's compiled pseudo-state rules (sdk/gui/style-rule.ts's
 // named layers) can outrank it — see app-styles.js's `layeredBaseSheets()`
-// for the full rationale (identical to the one importCssLayered documents
-// for cb-table.css, and the one app-styles.js documents on its own
-// `layeredWindowBodySheet()` for the embedded window-body sheet).
+// for the full rationale (identical to the one app-styles.js documents on
+// its own `layeredWindowBodySheet()`/`layeredCbTableSheet()` for its two
+// embedded sheets).
 export function layeredBaseSheet(layerName) {
   let sheet = layeredBase.get(layerName);
   if (!sheet) {
@@ -1379,9 +1562,17 @@ export function layeredIconsSheet(layerName) {
   }
   return sheet;
 }
+export function layeredScrollbarSheet(layerName) {
+  let sheet = layeredScrollbar.get(layerName);
+  if (!sheet) {
+    sheet = buildSheet(SCROLLBAR_CSS, layerName);
+    layeredScrollbar.set(layerName, sheet);
+  }
+  return sheet;
+}
 
-// Install base.css + icons.css into the DOCUMENT — as <style> elements
-// inserted BEFORE the css/main.css <link>, NOT via
+// Install base.css + icons.css + scrollbar.css into the DOCUMENT — as
+// <style> elements inserted BEFORE the css/main.css <link>, NOT via
 // document.adoptedStyleSheets, and NOT wrapped in a cascade layer. Both of
 // those tempting alternatives are provably wrong: base.css's cascade
 // POSITION relative to the rest of css/main.css's chain is load-bearing in
@@ -1426,10 +1617,22 @@ export function layeredIconsSheet(layerName) {
 // compound/higher-specificity selectors), so icons.css's relative order
 // never decided a cascade fight.
 //
+// scrollbar.css joined the two above in the shell-migration epic #420
+// close-out (the last two remaining `css/` base-sheet files, alongside
+// cb-table.css — see js/app-styles.js's header for that one). Its original
+// main.css slot sat right after cursors.css, ahead of cb-table.css and every
+// other cb-*.css file — hoisting it up here too is safe for the same reason
+// icons.css's hoist was: verified (grep of every css/ file + sdk/gui/*.ts)
+// that nothing else in the chain declares an equal-specificity rule for
+// `::-webkit-scrollbar`/`.cb-scroll-thin` and its descendants — the one
+// compound near-miss, css/cb-path-bar.css's
+// `.cb-path-bar-crumb-scroll::-webkit-scrollbar`, out-specifies the bare
+// pseudo-element regardless of source order, so it was never a real tie.
+//
 // Timing: main.js is a module script, so this runs after css/main.css is
 // already applied but before the app builds any DOM — the desktop is
-// 100% JS-built, so nothing that uses base.css/icons.css classes can
-// paint before this runs.
+// 100% JS-built, so nothing that uses base.css/icons.css/scrollbar.css
+// classes can paint before this runs.
 export function installDocumentBaseSheets() {
   const anchor = document.querySelector('link[rel="stylesheet"][href$="css/main.css"]');
   const make = (cssText) => {
@@ -1437,7 +1640,7 @@ export function installDocumentBaseSheets() {
     el.textContent = cssText;
     return el;
   };
-  const els = [make(BASE_CSS_ABS), make(ICONS_CSS_ABS)];
+  const els = [make(BASE_CSS_ABS), make(ICONS_CSS_ABS), make(SCROLLBAR_CSS)];
   if (anchor) anchor.before(...els);
   else document.head.prepend(...els); // defensive — index.html always links main.css
 }

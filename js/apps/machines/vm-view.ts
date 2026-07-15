@@ -39,7 +39,7 @@ import {
   type Widget,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import { openMenu } from "../../menu.js";
+import { openMenu } from "../../../sdk/gui/menu.ts";
 
 /** One piece of the guest's virtual hardware (mirrors backend-types.js's
  *  MachineDevice) — rendered as a small VirtualBox-style status-bar glyph. */

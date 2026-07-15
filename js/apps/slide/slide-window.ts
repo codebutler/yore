@@ -36,6 +36,7 @@ import { savedRangeWithin, restoreRange } from "../../shadow-selection.js";
 import { tooltip } from "../../tooltip.js";
 import type { SlideViewHandle } from "./view.ts";
 import { SAVE_DEBOUNCE_MS, UNDO_MAX, stripSlideNav, truncate } from "./slide-model.ts";
+import { createSelect } from "../../components/cb-select.js";
 
 const ERASER = "#ffffff";
 
@@ -578,13 +579,6 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     }
   });
 
-  // <cb-select> is a pc custom element (js/components/cb-select.js) with an
-  // imperative options/value surface — typed structurally where created.
-  interface CbSelect extends HTMLElement {
-    options: Array<{ value: string; label: string }>;
-    value: string;
-  }
-
   async function openShapeDialog(obj: SlideObj): Promise<void> {
     const { customDialog } = await import("../../dialog.js");
     const wrap = document.createElement("div");
@@ -593,14 +587,15 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     const typeRow = document.createElement("label");
     typeRow.append("Shape");
     typeRow.appendChild(document.createElement("br"));
-    const typeSel = document.createElement("cb-select") as CbSelect;
+    const typeSel = createSelect({
+      options: [
+        { value: "rect", label: "Rectangle" },
+        { value: "ellipse", label: "Ellipse" },
+        { value: "line", label: "Line" },
+      ],
+      value: obj.shape || "rect",
+    });
     typeSel.style.width = "100%";
-    typeSel.options = [
-      { value: "rect", label: "Rectangle" },
-      { value: "ellipse", label: "Ellipse" },
-      { value: "line", label: "Line" },
-    ];
-    typeSel.value = obj.shape || "rect";
     typeRow.appendChild(typeSel);
     wrap.appendChild(typeRow);
     wrap.appendChild(document.createElement("br"));
@@ -626,13 +621,14 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     const fillRow = document.createElement("label");
     fillRow.append("Fill");
     fillRow.appendChild(document.createElement("br"));
-    const fillSel = document.createElement("cb-select") as CbSelect;
-    fillSel.options = [
-      { value: "none", label: "No fill" },
-      { value: "solid", label: "Solid" },
-    ];
     const hasFill = obj.fill && obj.fill !== "none";
-    fillSel.value = hasFill ? "solid" : "none";
+    const fillSel = createSelect({
+      options: [
+        { value: "none", label: "No fill" },
+        { value: "solid", label: "Solid" },
+      ],
+      value: hasFill ? "solid" : "none",
+    });
     const fillColor = document.createElement("input");
     fillColor.type = "color";
     fillColor.value = hasFill ? obj.fill! : "#cccccc";
@@ -722,19 +718,20 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     const linkRow = document.createElement("label");
     linkRow.append("Link to");
     linkRow.appendChild(document.createElement("br"));
-    const linkSel = document.createElement("cb-select") as CbSelect;
+    const linkSel = createSelect({
+      options: [
+        { value: "rel:next", label: "Next card" },
+        { value: "rel:prev", label: "Previous card" },
+        { value: "rel:first", label: "First card" },
+        { value: "rel:last", label: "Last card" },
+        ...stack.cards.map((_, i) => ({ value: "card:" + i, label: `Card ${i + 1}` })),
+        { value: "url", label: "Open URL…" },
+        { value: "file", label: "Open file…" },
+        { value: "script", label: "Run script…" },
+      ],
+      value: draft.linkKey,
+    });
     linkSel.style.width = "100%";
-    linkSel.options = [
-      { value: "rel:next", label: "Next card" },
-      { value: "rel:prev", label: "Previous card" },
-      { value: "rel:first", label: "First card" },
-      { value: "rel:last", label: "Last card" },
-      ...stack.cards.map((_, i) => ({ value: "card:" + i, label: `Card ${i + 1}` })),
-      { value: "url", label: "Open URL…" },
-      { value: "file", label: "Open file…" },
-      { value: "script", label: "Run script…" },
-    ];
-    linkSel.value = draft.linkKey;
     linkRow.appendChild(linkSel);
     wrap.appendChild(linkRow);
 
@@ -975,11 +972,11 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   }
 
   async function openJumpMenu(bounds: { left: number; bottom: number }): Promise<void> {
-    const { openMenu } = await import("../../menu.js");
+    const { openMenu } = await import("../../../sdk/gui/menu.ts");
     const stack = entry.stack!;
     interface JumpMenuItem {
       label?: string;
-      indicator?: string;
+      indicator?: "radio" | "check";
       current?: boolean;
       action?: () => void;
       separator?: boolean;
@@ -990,7 +987,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       const hint = firstText ? ` — ${truncate(firstText.content!, 30)}` : "";
       return {
         label: `Card ${i + 1}${hint}`,
-        indicator: "radio",
+        indicator: "radio" as const,
         current: i === stack.current,
         action: () => gotoCard(i),
       };
@@ -1002,7 +999,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
         const count = stack.cards.filter((c) => c.bgId === bg.id).length;
         return {
           label: `Background ${i + 1} (${count} card${count === 1 ? "" : "s"})`,
-          indicator: "radio",
+          indicator: "radio" as const,
           current: bg.id === curCard.bgId,
           action: () => {
             assignBg(stack, stack.current, bg.id);
@@ -1017,7 +1014,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     const curCard = stack.cards[stack.current];
     const transItems = (TRANSITIONS as Array<{ id: string; label: string }>).map((t) => ({
       label: t.label,
-      indicator: "radio",
+      indicator: "radio" as const,
       current: (curCard.transition || "none") === t.id,
       action: () => {
         curCard.transition = t.id;

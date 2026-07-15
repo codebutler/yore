@@ -1,100 +1,43 @@
 // Right-click menu for the taskbar. Minimal — Win95-ish: Show Desktop
 // (minimize every window) + Lock Screen (kick off the screensaver).
+//
+// Built on sdk/gui/menu.ts's openContextMenu — dynamic import because this
+// module is statically imported by main.js (via js/taskbar/index.js — part
+// of the pre-swControlled boot graph), so a static import of the .ts engine
+// would break the first uncontrolled page load — see main.js's
+// `swControlled` comment.
 
-import { wireContextMenuKeyboard } from "../context-menu-keyboard.js";
 import { listWindows } from "../window-manager/index.js";
 import { minimizeWindow } from "../window-actions.js";
 import { lockScreen } from "../screensaver-orchestrator.js";
 import { openApp } from "../app-registry.js";
 
-const MENU_ID = "taskbar-context-menu";
-let activeUnregister = null;
-
-function close() {
-  if (activeUnregister) {
-    activeUnregister();
-    activeUnregister = null;
+function showDesktop() {
+  for (const win of listWindows()) {
+    if (!win.classList.contains("minimized") && !win.dataset.closed) {
+      minimizeWindow(win);
+    }
   }
-  document.getElementById(MENU_ID)?.remove();
 }
 
 function openAt(x, y) {
-  close();
-  const menu = document.createElement("div");
-  menu.id = MENU_ID;
-  menu.className = "cb-context-menu";
-
-  function item(label, onClick) {
-    const el = document.createElement("div");
-    el.className = "cb-context-menu-item";
-    el.textContent = label;
-    el.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-      onClick();
+  import("../../sdk/gui/menu.ts").then(({ openMenu }) => {
+    openMenu({
+      x,
+      y,
+      // The taskbar lives at the bottom, so this menu almost always flips
+      // upward. Keep its bottom edge 4px ABOVE the cursor so the cursor
+      // lands in empty space below the menu, not directly on the bottom
+      // row (Lock) — items fire on pointerdown, so without this gap the
+      // next tap immediately locks the screen (the original bug).
+      cursorGap: 4,
+      items: [
+        { label: "Show Desktop", action: showDesktop },
+        { label: "Internals", action: () => openApp("internals") },
+        { label: "Lock", action: () => lockScreen() },
+      ],
     });
-    return el;
-  }
-
-  const sd = item("Show Desktop", () => {
-    for (const win of listWindows()) {
-      if (!win.classList.contains("minimized") && !win.dataset.closed) {
-        minimizeWindow(win);
-      }
-    }
   });
-  const tm = item("Internals", () => openApp("internals"));
-  const lk = item("Lock", () => lockScreen());
-  menu.appendChild(sd);
-  menu.appendChild(tm);
-  menu.appendChild(lk);
-
-  document.body.appendChild(menu);
-  const rect = menu.getBoundingClientRect();
-  menu.style.left = Math.min(x, window.innerWidth - rect.width - 8) + "px";
-  // Flip upward when the menu would overflow the bottom (the common case
-  // since the taskbar lives at the bottom). Anchor the menu's BOTTOM 4px
-  // above the cursor so the cursor lands in empty space below the menu —
-  // not directly on the bottom item, which is Lock Screen. Items fire on
-  // pointerdown, so without this offset the next tap immediately locks.
-  const fitsBelow = y + rect.height + 8 <= window.innerHeight;
-  menu.style.top = (fitsBelow ? Math.max(8, y) : Math.max(8, y - rect.height - 4)) + "px";
-  // .cb-context-menu starts at opacity 0 / scale .94; .open triggers the
-  // grow-and-fade-in. Without this the menu is invisible but still
-  // pointer-active — that's the original "right-click locks the screen"
-  // bug: the user couldn't see the menu but their click landed on the
-  // Lock Screen row directly under the cursor.
-  requestAnimationFrame(() => menu.classList.add("open"));
-
-  activeUnregister = wireContextMenuKeyboard(
-    menu,
-    [
-      {
-        el: sd,
-        label: "Show Desktop",
-        activate: () => {
-          for (const win of listWindows()) {
-            if (!win.classList.contains("minimized") && !win.dataset.closed) {
-              minimizeWindow(win);
-            }
-          }
-        },
-      },
-      { el: tm, label: "Internals", activate: () => openApp("internals") },
-      { el: lk, label: "Lock", activate: () => lockScreen() },
-    ],
-    close,
-  );
-
-  setTimeout(() => {
-    function onOutside(ev) {
-      if (menu.contains(ev.target)) return;
-      close();
-      document.removeEventListener("pointerdown", onOutside, true);
-    }
-    document.addEventListener("pointerdown", onOutside, true);
-  }, 0);
 }
 
 export function initTaskbarContextMenu() {

@@ -160,6 +160,7 @@ import { manifest as archiverManifest } from "./apps/archiver/manifest.js";
 import { manifest as eggManifest } from "./apps/egg/manifest.js";
 import { manifest as reversiManifest } from "./apps/reversi/manifest.js";
 import { manifest as retroManifest } from "./apps/retro/manifest.js";
+import { manifest as tamaManifest } from "./apps/tama/manifest.js";
 import { manifest as pinballManifest } from "./apps/pinball/manifest.js";
 import { manifest as gliderManifest } from "./apps/glider/manifest.js";
 import { manifest as chopperManifest } from "./apps/chopper/manifest.js";
@@ -168,6 +169,7 @@ import { manifest as doomManifest } from "./apps/doom/manifest.js";
 import { manifest as wineManifest } from "./apps/wine/manifest.js";
 import { manifest as executorManifest } from "./apps/executor/manifest.js";
 import { manifest as dosboxManifest } from "./apps/dosbox/manifest.js";
+import { manifest as flashManifest } from "./apps/flash/manifest.js";
 import { manifest as scummvmManifest } from "./apps/scummvm/manifest.js";
 import { manifest as tic80Manifest } from "./apps/tic80/manifest.js";
 import { manifest as tuxracerManifest } from "./apps/tuxracer/manifest.js";
@@ -268,6 +270,7 @@ export const APPS = {
   egg: eggManifest,
   reversi: reversiManifest,
   retro: retroManifest,
+  tama: tamaManifest,
 
   // Games-as-wallpapers — interactive full-screen takeover. Same
   // launch semantics as ambient wallpapers (start/stop, mutually
@@ -302,6 +305,7 @@ export const APPS = {
   wine: wineManifest,
   executor: executorManifest,
   dosbox: dosboxManifest,
+  flash: flashManifest,
   scummvm: scummvmManifest,
   tic80: tic80Manifest,
   tuxracer: tuxracerManifest,

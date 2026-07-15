@@ -21,6 +21,7 @@ import { importCss } from "./css-import.js";
 import { loginChime, logoutChime } from "./system-sounds.js";
 import { confirmDialog } from "./dialog.js";
 import { lockScreen } from "./screensaver-orchestrator.js";
+import { createSelect } from "./components/cb-select.js";
 
 // Boot panels render their body (login form / warning) in the modal window's
 // shadow root, so the body styling — cb-dialog.css (.cb-dialog-body / buttons)
@@ -334,11 +335,14 @@ export function showLogOffDialog() {
     msg.textContent = "What do you want the computer to do?";
     bodyEl.appendChild(msg);
 
-    const select = document.createElement("cb-select");
-    /** @type {any} */ (select).options = Object.entries(ACTIONS).map(([value, a]) => ({
-      value,
-      label: a.label,
-    }));
+    let choice = "logoff";
+    const select = createSelect({
+      options: Object.entries(ACTIONS).map(([value, a]) => ({
+        value,
+        label: a.label,
+      })),
+      value: choice,
+    });
     select.className = "boot-logoff-select";
     bodyEl.appendChild(select);
 
@@ -346,11 +350,9 @@ export function showLogOffDialog() {
     desc.className = "boot-text boot-logoff-desc";
     bodyEl.appendChild(desc);
 
-    let choice = "logoff";
     const syncDesc = () => {
       desc.textContent = ACTIONS[choice].desc;
     };
-    /** @type {any} */ (select).value = choice;
     syncDesc();
     select.addEventListener("change", (e) => {
       choice = /** @type {any} */ (e).detail?.value ?? choice;

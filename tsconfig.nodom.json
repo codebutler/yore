@@ -119,6 +119,9 @@
     "js/apps/reversi/reversi-model.ts",
     "js/apps/retro/index.ts",
     "js/apps/retro/view.ts",
+    "js/apps/flash/index.ts",
+    "js/apps/flash/view.ts",
+    "js/apps/flash/store.ts",
     "js/apps/pinball/index.ts",
     "js/apps/pinball/view.ts",
     "js/apps/glider/index.ts",
@@ -214,6 +217,11 @@
     "js/apps/buzz/im-window-view.ts",
     "js/apps/buzz/chat-room-view.ts",
     "js/apps/buzz/signon-view.ts",
-    "js/apps/buzz/dialogs.ts"
+    "js/apps/buzz/dialogs.ts",
+    "js/apps/tama/index.ts",
+    "js/apps/tama/view.ts",
+    "js/apps/tama/store.ts",
+    "js/apps/tama/rom.ts",
+    "js/apps/tama/tama-worker.ts"
   ]
 }

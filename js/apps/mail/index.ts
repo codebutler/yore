@@ -19,7 +19,7 @@ import {
   move as vfsMove,
   stat as vfsStat,
 } from "../../vfs/index.js";
-import { openContextMenu } from "../../context-menu.js";
+import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import {
   listFolder,
   markRead,

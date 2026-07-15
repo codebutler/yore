@@ -20,11 +20,10 @@ import {
   Box,
   Label,
   Span,
-  Icon,
   Input,
   StatusBar,
   Toolbar,
-  ToolButton,
+  NavGroup,
   GhostButton,
   ListRow,
   Segmented,
@@ -123,22 +122,23 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // ── Nav buttons ─────────────────────────────────────────────────────
   // Standard toolbar buttons (ToolButton = the shared .cb-toolbar-btn face);
   // base.css's [disabled] rule supplies the dimmed/inert treatment.
-  const navBtn = (icon: string, tip: string) => new ToolButton().tooltip(tip).child(new Icon(icon));
-  const backBtn = navBtn("chevron-left", "Back (Alt+←)")
-    .bindAttr(
-      "disabled",
-      computed(() => (canBack.get() ? null : "")),
-    )
-    .onClick(() => void go(-1));
-  const fwdBtn = navBtn("chevron-right", "Forward (Alt+→)")
-    .bindAttr(
-      "disabled",
-      computed(() => (canForward.get() ? null : "")),
-    )
-    .onClick(() => void go(1));
-  const homeBtn = navBtn("home", "Home (Alt+Home)").onClick(() => goHome());
+  const navGroup = new NavGroup({
+    back: {
+      icon: "chevron-left",
+      tooltip: "Back (Alt+←)",
+      enabled: canBack,
+      onClick: () => void go(-1),
+    },
+    forward: {
+      icon: "chevron-right",
+      tooltip: "Forward (Alt+→)",
+      enabled: canForward,
+      onClick: () => void go(1),
+    },
+    home: { tooltip: "Home (Alt+Home)", onClick: () => goHome() },
+  });
 
-  const toolbar = new Toolbar().child(backBtn).child(fwdBtn).child(homeBtn).child(searchInput);
+  const toolbar = new Toolbar().child(navGroup).child(searchInput);
 
   // ── Sidebar ─────────────────────────────────────────────────────────
   // Mobile keeps the 3-pane grid (`.omnia-main`) stacked vertically, so its

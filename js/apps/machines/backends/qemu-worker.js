@@ -239,6 +239,156 @@ function clipSet(text) {
   engine._qemu_wasm_input(CTL_CLIP_SET, n, 0);
 }
 
+// ── sync disk-part fetch (sync→async bridge) ───────────────────────────────
+// QEMU's block reads are SYNCHRONOUS, but the part fetch must send NO Referer
+// (i.copy.sh 403s any request carrying one — the whole-fetch path uses
+// fetch(no-referrer) for exactly this), and sync XHR can't set a referrer
+// policy. So we bridge sync→async through a tiny classic fetch worker + a
+// SharedArrayBuffer: the caller posts the URL and blocks on Atomics.wait while
+// the fetch worker runs fetch(no-referrer) and writes the bytes into shared
+// memory. pc is cross-origin isolated (SAB available), and FS reads run on the
+// worker's main thread — where Atomics.wait is permitted (only the Window main
+// thread forbids it). A separate worker is REQUIRED: an async fetch on THIS
+// thread could never resolve while we block it.
+//
+// ctl = Int32Array[2]: [0] status (0 pending, 1 ok, 2 error), [1] byte length.
+// The worker answers a "ping" with "ready" (the warmup handshake) and services
+// disk requests over the SAB (no reply message — it uses Atomics.notify).
+const DISK_FETCH_WORKER_SRC = `
+self.onmessage = async (e) => {
+  if (e.data === "ping") { self.postMessage("ready"); return; }
+  const { url, ctl, data } = e.data;
+  const c = new Int32Array(ctl);
+  const d = new Uint8Array(data);
+  try {
+    const r = await fetch(url, { referrerPolicy: "no-referrer" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const buf = new Uint8Array(await r.arrayBuffer());
+    d.set(buf.subarray(0, Math.min(buf.length, d.length)));
+    Atomics.store(c, 1, buf.length);
+    Atomics.store(c, 0, 1);
+  } catch {
+    Atomics.store(c, 0, 2);
+  }
+  Atomics.notify(c, 0);
+};
+`;
+let diskWorker = null;
+
+// Create + warm up the fetch worker EAGERLY (from the async boot path), before
+// any blocking read. Critical: a worker created lazily and then blocked-on in
+// the same synchronous turn never finishes starting up (its startup needs an
+// event-loop turn the blocked thread can't give) → deadlock. Pre-warming with
+// a ping/ready round trip guarantees it's alive and listening before the first
+// synchronous read blocks this thread.
+function warmDiskWorker() {
+  if (diskWorker) return Promise.resolve();
+  const w = new Worker(
+    URL.createObjectURL(new Blob([DISK_FETCH_WORKER_SRC], { type: "text/javascript" })),
+  );
+  return new Promise((resolve) => {
+    w.onmessage = (e) => {
+      if (e.data === "ready") {
+        diskWorker = w;
+        resolve();
+      }
+    };
+    w.postMessage("ping");
+  });
+}
+
+/** Fetch `url` into `data` (SAB-backed), blocking until it lands. Returns the
+ *  byte length, or -1 on failure. The worker must already be warmed. */
+function diskFetchSync(url, ctl, data) {
+  // One retry — a transient network blip shouldn't fault the guest's disk.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    Atomics.store(ctl, 0, 0);
+    diskWorker.postMessage({ url, ctl: ctl.buffer, data: data.buffer });
+    Atomics.wait(ctl, 0, 0);
+    if (Atomics.load(ctl, 0) === 1) return Atomics.load(ctl, 1);
+  }
+  return -1;
+}
+
+// ── lazy part-streamed disk (media.lazy) ───────────────────────────────────
+// A read-only MEMFS file whose bytes are fetched on demand as fixed-size part
+// files — the v86/copy.sh scheme: `<base>/<start>-<end><ext>` per chunk (the
+// image URL's dirname is the base; e.g. …/windows2k-v2/0-262144.img). Modeled
+// on emscripten's FS.createLazyFile (same node surgery: a length-bearing
+// `contents` object + overridden stream_ops.read), but parts-aware and
+// chunk-wise (createLazyFile is single-URL Range + byte-at-a-time). QEMU opens
+// the file read-only (the drive rides snapshot=on for writes), so
+// stream_ops.write is never hit.
+//
+// The chunk cache lives in THIS worker's JS heap (not the engine's 2.3 GB
+// wasm memory), and grows only with chunks the guest actually touches.
+function createLazyPartsFile(FS, parent, name, { url, size, chunkSize }) {
+  const extMatch = url.match(/\.[^./]+$/);
+  const ext = extMatch ? extMatch[0] : "";
+  let base = url.slice(0, url.length - ext.length);
+  if (!base.endsWith("/")) base += "-";
+  /** @type {Map<number, Uint8Array>} chunk index -> part bytes */
+  const cache = new Map();
+  // Shared staging for the sync fetch bridge (one part at a time; reads are
+  // serialized on this thread, so a single buffer is safe).
+  const ctl = new Int32Array(new SharedArrayBuffer(8));
+  const staging = new Uint8Array(new SharedArrayBuffer(chunkSize));
+
+  const fetchPart = (n) => {
+    const start = n * chunkSize;
+    const partUrl = `${base}${start}-${start + chunkSize}${ext}`;
+    const len = diskFetchSync(partUrl, ctl, staging);
+    if (len < 0) {
+      self.postMessage({ type: "disk-error", message: `disk fetch failed: ${partUrl}` });
+      throw new Error(`lazy disk: ${partUrl}: fetch failed`);
+    }
+    return staging.slice(0, len); // copy out of shared memory (next fetch reuses it)
+  };
+  const chunk = (n) => {
+    let c = cache.get(n);
+    if (!c) {
+      c = fetchPart(n);
+      cache.set(n, c);
+    }
+    return c;
+  };
+
+  // `contents` needs .length (stat/llseek via usedBytes) and .get(idx)
+  // (mmap's fallback path); bulk reads go through our chunk-wise read below.
+  const contents = {
+    length: size,
+    get(idx) {
+      if (idx < 0 || idx >= size) return undefined;
+      return chunk((idx / chunkSize) | 0)[idx % chunkSize];
+    },
+  };
+  const node = FS.createFile(parent, name, { isDevice: false }, true, false);
+  node.contents = contents;
+  Object.defineProperties(node, {
+    usedBytes: {
+      get() {
+        return size;
+      },
+    },
+  });
+  const stream_ops = { ...node.stream_ops };
+  stream_ops.read = (stream, buffer, offset, length, position) => {
+    if (position >= size) return 0;
+    const n = Math.min(size - position, length);
+    let done = 0;
+    while (done < n) {
+      const p = position + done;
+      const c = chunk((p / chunkSize) | 0);
+      const co = p % chunkSize;
+      const take = Math.min(n - done, chunkSize - co);
+      buffer.set(c.subarray(co, co + take), offset + done);
+      done += take;
+    }
+    return n;
+  };
+  node.stream_ops = stream_ops;
+}
+
 async function boot(m) {
   // m.files maps asset name -> same-origin URL under vendor/qemu/ (resolved
   // by the host against its own module URL).
@@ -254,9 +404,11 @@ async function boot(m) {
   }
   // Derived x86 profiles boot a remote disk image: fetch it whole into
   // MEMFS as /pack/media.img, streaming progress to the BootProgress seam.
+  // Lazy (part-streamed) media skips the prefetch entirely — the MEMFS file
+  // is created as a lazy view in preRun (createLazyPartsFile below).
   // no-referrer: the v86 image host (i.copy.sh) 403s any request carrying a
   // Referer, and a worker's fetches don't inherit the page's referrer meta.
-  if (m.media) {
+  if (m.media && !m.media.lazy) {
     const resp = await fetch(m.media.url, { referrerPolicy: "no-referrer" });
     if (!resp.ok) throw new Error(`fetch boot image: ${resp.status}`);
     const fileName = m.media.url.split("/").pop();
@@ -280,6 +432,10 @@ async function boot(m) {
   }
   const savedState = m.savedState ? new Uint8Array(m.savedState) : null;
 
+  // Warm the disk fetch worker before the engine can issue a (synchronous)
+  // lazy-disk read — see warmDiskWorker's note on the deadlock this avoids.
+  if (m.media?.lazy) await warmDiskWorker();
+
   const factory = (await import(/* @vite-ignore */ urls.get(m.engineJs))).default;
 
   const config = {
@@ -297,6 +453,13 @@ async function boot(m) {
         FS.mkdir("/pack");
         for (const [name, bytes] of packEntries) {
           FS.writeFile("/pack/" + name, bytes);
+        }
+        if (m.media?.lazy) {
+          createLazyPartsFile(FS, "/pack", "media.img", m.media);
+          // snapshot=on writes its temporary qcow2 overlay to g_get_tmp_dir()
+          // → /var/tmp under emscripten, which MEMFS doesn't create by default.
+          FS.mkdir("/var");
+          FS.mkdir("/var/tmp");
         }
         if (savedState) {
           FS.writeFile("/state.bin", savedState);

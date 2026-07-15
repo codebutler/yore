@@ -9,7 +9,7 @@
 
 import { toolkitApp } from "../../gui-app.ts";
 import { toggleAppVisibility, quitApp } from "../../app-registry.js";
-import { openContextMenu } from "../../context-menu.js";
+import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import * as tray from "../../taskbar/tray.js";
 import { hasState, newEggState, setState } from "./state.js";
 import { ensureSimRunning, runTickNow, stopSim } from "./sim.js";

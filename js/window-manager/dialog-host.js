@@ -261,13 +261,25 @@ export function attachSheet(win, parentWin, { onDismiss } = {}) {
 
   // The genie's two endpoints, re-read LIVE every frame so the warp tracks the
   // parent while it slides. Both in viewport coords.
-  // Narrow end: a zero-height strip at the parent's titlebar BOTTOM, parent-wide.
-  // The genie collapses its top edge onto this strip's center — i.e. exactly the
-  // titlebar bottom, where the sheet's own top edge attaches — so the top of the
-  // warp stays glued to the titlebar instead of riding up into the parent body.
+  // Narrow end: a zero-height strip at the parent's titlebar BOTTOM, centered on
+  // the parent. Its width is CAPPED at the sheet's own width — the genie should
+  // only ever grow outward (when the sheet is wider than the parent), never
+  // start out wider than the sheet and shrink inward. So on a parent that's
+  // already wider than the sheet, the strip is the sheet's width (no horizontal
+  // motion); on a narrower parent, it's the parent's width and the sheet expands
+  // out past the edges. The top edge collapses onto this strip's center — i.e.
+  // exactly the titlebar bottom, where the sheet's own top edge attaches — so
+  // the top of the warp stays glued to the titlebar instead of riding up into
+  // the parent body.
   const neckTarget = () => {
     const r = parentWin.getBoundingClientRect();
-    return { left: r.left, top: r.top + titlebarH(parentWin), width: r.width, height: 0 };
+    const width = Math.min(r.width, win.offsetWidth);
+    return {
+      left: r.left + (r.width - width) / 2,
+      top: r.top + titlebarH(parentWin),
+      width,
+      height: 0,
+    };
   };
   // Wide end: the sheet's current (glued) rect.
   const sheetBox = () => {

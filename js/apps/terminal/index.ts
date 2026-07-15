@@ -13,7 +13,7 @@ import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { showWindowGroup, hideWindowGroup, closeWindow } from "../../window-actions.js";
 import { appWindows } from "../../app-registry.js";
 import { confirmDialog } from "../../dialog.js";
-import { openMenu } from "../../menu.js";
+import { openMenu } from "../../../sdk/gui/menu.ts";
 import { PROVIDER_META, type TabDefaults } from "./terminal-model.ts";
 import { createTerminalStore, type TerminalStore } from "./store.ts";
 import { buildTerminalView, type MenuBounds } from "./view.ts";
@@ -50,7 +50,7 @@ export function create() {
       const defs = store.tabDefaults();
       const radio = (group: keyof TabDefaults, label: string, value: string) => ({
         label,
-        indicator: "radio",
+        indicator: "radio" as const,
         current: defs[group] === value,
         keepOpen: true,
         radioGroup: group,

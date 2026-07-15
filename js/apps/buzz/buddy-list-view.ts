@@ -24,7 +24,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { openContextMenu } from "../../context-menu.js";
+import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import { activityProp } from "../../activity.js";
 import { STATUS_LABEL } from "./buzz-model.ts";
 import type { BuzzStore, RoomListItem, RosterRec } from "./store.ts";

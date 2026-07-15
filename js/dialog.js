@@ -17,6 +17,7 @@ import { pushHandler } from "./keyboard.js";
 import { activeWindow } from "./window-manager/index.js";
 import { isWindowEl } from "./window-manager/window-el.js";
 import { importCss } from "./css-import.js";
+import { createSelect } from "./components/cb-select.js";
 
 // Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
 // (hosted in a native <dialog> for backdrop/focus-trap/Esc), a parented one
@@ -391,14 +392,10 @@ export async function textFieldDialog(opts = {}) {
     row.style.cssText = "display:flex;align-items:center;gap:8px;margin-top:10px;";
     const fieldLabel = document.createElement("span");
     fieldLabel.textContent = opts.extraField.label;
-    select = document.createElement("cb-select");
-    for (const { value, label: optLabel } of opts.extraField.options) {
-      const opt = document.createElement("option");
-      opt.value = value;
-      opt.textContent = optLabel;
-      select.appendChild(opt);
-    }
-    if (opts.extraField.defaultValue != null) select.value = opts.extraField.defaultValue;
+    select = createSelect({
+      options: opts.extraField.options,
+      value: opts.extraField.defaultValue,
+    });
     row.append(fieldLabel, select);
     body.appendChild(row);
   }

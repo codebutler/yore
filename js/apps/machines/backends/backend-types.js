@@ -173,6 +173,7 @@
  *  @property {number} [total]       total bytes when the server sends a length; omitted otherwise
  *  @property {string} [fileName]    short name of the asset being fetched (basename)
  *  @property {boolean} [done]       final call — the guest has finished loading (loaded/total meaningless)
+ *  @property {string} [error]       a fatal asset/disk error to surface in the GUI (e.g. a lazy-disk part fetch that failed); loaded/total meaningless
  */
 
 /** @typedef {Object} VmHandle

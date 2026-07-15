@@ -99,6 +99,8 @@
           "exports": [
             "windowBodySheet",
             "layeredWindowBodySheet",
+            "cbTableSheet",
+            "layeredCbTableSheet",
             "LEGACY_BASE_LAYER",
             "appBaseSheets",
             "layeredBaseSheets",
@@ -129,12 +131,15 @@
         {
           "path": "js/base-sheet.js",
           "title": "base-sheet",
-          "blurb": "Toolkit-owned base layer — the reset/utility-class library (base.css) and the .px-* glyph library (icons.css), owned …",
+          "blurb": "Toolkit-owned base layer — the reset/utility-class library (base.css), the .px-* glyph library (icons.css), and the c…",
           "exports": [
+            "SCROLLBAR_CSS",
             "baseSheet",
             "iconsSheet",
+            "scrollbarSheet",
             "layeredBaseSheet",
             "layeredIconsSheet",
+            "layeredScrollbarSheet",
             "installDocumentBaseSheets"
           ]
         },
@@ -181,22 +186,10 @@
           "exports": ["createCodeEditor"]
         },
         {
-          "path": "js/context-menu.js",
-          "title": "context-menu",
-          "blurb": "Thin compatibility shim over the system menu primitive (js/menu.js).",
-          "exports": ["openContextMenu"]
-        },
-        {
-          "path": "js/context-menu-keyboard.js",
-          "title": "context-menu-keyboard",
-          "blurb": "Keyboard wiring shared by desktop-menu.js and amp/menu.js.",
-          "exports": ["wireContextMenuKeyboard"]
-        },
-        {
           "path": "js/css-import.js",
           "title": "css-import",
           "blurb": "Cross-browser shim for `import sheet from './x.css' with { type: 'css' }`.",
-          "exports": ["absolutizeUrls", "importCss", "importCssLayered"]
+          "exports": ["absolutizeUrls", "importCss"]
         },
         {
           "path": "js/cursor.js",
@@ -375,7 +368,14 @@
           "path": "js/icon-glyph.js",
           "title": "icon-glyph",
           "blurb": "Icon glyph resolution + painting.",
-          "exports": ["glyphForEntry", "glyphForApp", "glyphForPath", "createGlyph", "paintGlyph"]
+          "exports": [
+            "glyphForEntry",
+            "glyphForApp",
+            "glyphForPath",
+            "createGlyph",
+            "upgradeGlyphWhenDetected",
+            "paintGlyph"
+          ]
         },
         {
           "path": "js/icon-menu.js",
@@ -424,8 +424,14 @@
         {
           "path": "js/magic.js",
           "title": "magic",
-          "blurb": "Magic-byte sniffer.",
+          "blurb": "Magic-byte sniffer — REAL file/libmagic 5.45 with the full magic database (vendor/file/file.wasm, the same binary beh…",
           "exports": ["sniffMagic"]
+        },
+        {
+          "path": "js/magic-core.js",
+          "title": "magic-core",
+          "blurb": "Pure core of the libmagic byte sniffer — the batch runner + the mime→kind mapping, shared by js/magic-worker.js (prod…",
+          "exports": ["SNIFF_HEAD_BYTES", "kindForMime", "sniffBatchSync"]
         },
         {
           "path": "js/make-worker.js",
@@ -438,18 +444,6 @@
           "title": "markdown",
           "blurb": "Markdown → HTML rendering, shared by Surf (file viewer) and Text (live preview panel).",
           "exports": ["escapeHtml", "mdToHtml", "wrapMarkdownHtml", "isHtmlPath", "wrapPageDoc"]
-        },
-        {
-          "path": "js/menu.js",
-          "title": "menu",
-          "blurb": "System-level menu primitive.",
-          "exports": ["closeAllMenus", "openMenu"]
-        },
-        {
-          "path": "js/menu-triangle.js",
-          "title": "menu-triangle",
-          "blurb": "\"Triangle trick\" — when a flyout submenu is open and the user is moving the cursor diagonally toward it, hovering an …",
-          "exports": ["beginSafeZone", "endSafeZone", "safeOpen", "cancelPending"]
         },
         {
           "path": "js/meta-tracker.js",
@@ -623,6 +617,12 @@
           "exports": ["refreshIfShowing", "tooltip", "installTooltipManager"]
         },
         {
+          "path": "js/type-detect.js",
+          "title": "type-detect",
+          "blurb": "VFS-level file-type detection for entries that carry no useful type/creator metadata (extension-less files, terminal-…",
+          "exports": ["detectEntry"]
+        },
+        {
           "path": "js/undo-history.js",
           "title": "undo-history",
           "blurb": "Reusable snapshot-based undo/redo history for the document apps (Page, Sheet, Slide, Text, Paint).",
@@ -725,6 +725,12 @@
       "id": "js/components",
       "label": "UI components",
       "modules": [
+        {
+          "path": "js/components/cb-select.js",
+          "title": "cb-select",
+          "blurb": "createSelect — factory for a <cb-select>-shaped select-dropdown control.",
+          "exports": ["createSelect"]
+        },
         {
           "path": "js/components/seek-bar.js",
           "title": "seek-bar",

@@ -11,13 +11,16 @@
 // the panel (anywhere on the dimmed backdrop).
 //
 // Renderers are per-type and resolve lazily (readById for docs/images,
-// fetch() for pages, vfsList for folders). Renderers fall back to a
-// metadata card when the type isn't specifically handled — every entry
-// has at least a glyph + name + a few properties to show.
+// fetch() for pages, vfsList for folders). Generic `file` entries are
+// identified by content with libmagic (type-detect.js) — text and raster
+// images preview inline, everything else shows the real `file`-style
+// description card. Types with nothing to show fall back to "No preview".
 
-import { readById, list as vfsList, resolveAlias } from "./vfs/index.js";
-import { paintGlyph, glyphForEntry } from "./icon-glyph.js";
+import { readById, readBlob, readURL, list as vfsList, resolveAlias } from "./vfs/index.js";
+import { paintGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-glyph.js";
+import { detectEntry } from "./type-detect.js";
 import { pushHandler } from "./keyboard.js";
+import { SCROLLBAR_CSS } from "./base-sheet.js";
 
 let currentPanel = null;
 let currentEntry = null;
@@ -141,6 +144,9 @@ function paintHeader(panel, entry) {
     // Last-resort generic icon
     paintGlyph(glyph, "px-file");
   }
+  // Generic files upgrade to their libmagic-detected family icon (cached,
+  // so this resolves instantly when the body renderer already detected).
+  upgradeGlyphWhenDetected(glyph, entry);
   title.textContent = entry.label || entry.name || "";
   sub.textContent = subtitleFor(entry);
 }
@@ -211,9 +217,89 @@ async function renderForEntry(entry) {
       return renderFolder(entry);
     case "alias":
       return renderAlias(entry);
+    case "file":
+      return renderDetected(entry);
     default:
       return renderNoPreview();
   }
+}
+
+// Generic `file` records carry no preview-able type of their own — identify
+// the real content with libmagic (type-detect.js) and preview what we can:
+// raster images inline, text-ish content as a doc, everything else as a
+// metadata card with the real `file`-style description. Detection works on
+// any backing, including read-only mounts.
+async function renderDetected(entry) {
+  const det = await detectEntry(entry).catch(() => null);
+  if (!det) return renderNoPreview();
+  if (det.kind === "image" && det.mime !== "image/svg+xml") return renderDetectedImage(entry, det);
+  if (det.mime.startsWith("text/") || det.mime === "application/json") {
+    return renderDetectedText(entry, det);
+  }
+  return renderDetectionCard(entry, det);
+}
+
+// Meta line above a detected preview: the libmagic description + size.
+function detectionMeta(entry, det) {
+  const meta = document.createElement("div");
+  meta.className = "cb-ql-size";
+  meta.textContent = [det.description, entry.size ? formatSize(entry.size) : ""]
+    .filter(Boolean)
+    .join(" · ");
+  return meta;
+}
+
+async function renderDetectedImage(entry, det) {
+  const wrap = document.createElement("div");
+  wrap.className = "cb-ql-image-wrap";
+  wrap.appendChild(detectionMeta(entry, det));
+  const box = document.createElement("div");
+  box.className = "cb-ql-image";
+  const img = document.createElement("img");
+  img.src = await readURL(entry.path);
+  img.alt = "";
+  box.appendChild(img);
+  wrap.appendChild(box);
+  return wrap;
+}
+
+const TEXT_PREVIEW_BYTES = 64 * 1024;
+
+async function renderDetectedText(entry, det) {
+  const blob = await readBlob(entry.path);
+  const text = await blob.slice(0, TEXT_PREVIEW_BYTES).text();
+  const wrap = document.createElement("div");
+  wrap.className = "cb-ql-doc-wrap";
+  wrap.appendChild(detectionMeta(entry, det));
+  const box = document.createElement("div");
+  box.className = "cb-ql-doc";
+  box.textContent = blob.size > TEXT_PREVIEW_BYTES ? text + "\n…" : text;
+  wrap.appendChild(box);
+  return wrap;
+}
+
+// No inline preview for this content — show what libmagic learned instead of
+// a bare "No preview": the human description plus the mime + size line.
+function renderDetectionCard(entry, det) {
+  const wrap = document.createElement("div");
+  wrap.className = "cb-ql-detect";
+  if (det.icon) {
+    const glyph = document.createElement("div");
+    glyph.className = "cb-glyph cb-ql-detect-glyph";
+    paintGlyph(glyph, det.icon);
+    wrap.appendChild(glyph);
+  }
+  const desc = document.createElement("div");
+  desc.className = "cb-ql-detect-desc";
+  desc.textContent = det.description;
+  wrap.appendChild(desc);
+  const meta = document.createElement("div");
+  meta.className = "cb-ql-detect-meta";
+  meta.textContent = [det.mime, entry.size ? formatSize(entry.size) : ""]
+    .filter(Boolean)
+    .join(" · ");
+  wrap.appendChild(meta);
+  return wrap;
 }
 
 function renderNoPreview() {
@@ -273,13 +359,16 @@ async function renderImage(entry) {
   return wrap;
 }
 
-// Inject the token + custom-scrollbar stylesheets into a glimpsed .html page's
-// <head> so it renders with the desktop scrollbar. Relative hrefs resolve
-// against the page (the srcdoc iframe has no <base>), same as wrapMarkdownHtml.
+// Inject the token stylesheet + custom-scrollbar rules into a glimpsed .html
+// page's <head> so it renders with the desktop scrollbar. tokens.css needs a
+// relative href resolved against the page (the srcdoc iframe has no
+// <base>), same as wrapMarkdownHtml; the scrollbar rules are embedded
+// inline instead of linked — css/scrollbar.css no longer exists as a
+// fetchable file (js/base-sheet.js's SCROLLBAR_CSS is the sole surviving
+// copy, shared with wrapMarkdownHtml/surf's messageDoc).
 function injectQuickLookChrome(html) {
   const inject =
-    '<link rel="stylesheet" href="css/tokens.css">' +
-    '<link rel="stylesheet" href="css/scrollbar.css">';
+    '<link rel="stylesheet" href="css/tokens.css">' + `<style>${SCROLLBAR_CSS}</style>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + inject);
   if (/<html[^>]*>/i.test(html))
     return html.replace(/<html[^>]*>/i, (m) => `${m}<head>${inject}</head>`);

@@ -42,7 +42,7 @@ import {
   listVersionsById,
   restoreVersionById,
 } from "./vfs/index.js";
-import { openMenu } from "./menu.js";
+import { openMenu } from "../sdk/gui/menu.ts";
 import { confirmDialog, promptDialog, alertDialog } from "./dialog.js";
 import { pickPath } from "./file-picker.js";
 import { destroyWindowGroup, setWindowDirty } from "./window-actions.js";

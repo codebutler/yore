@@ -203,6 +203,48 @@ export default {
       });
     }
 
+    // Internet Archive asset proxy: the Flash app browses IA's curated
+    // "Software Library: Flash Games" collection. The catalog/search endpoints
+    // (advancedsearch.php, /metadata/<id>) already send Access-Control-Allow-
+    // Origin:* so the app hits those directly — but the two BINARY endpoints
+    // send neither CORS nor CORP, so they're unfetchable from the COEP
+    // require-corp desktop and must be proxied re-stamped (same shape as the
+    // wine-assembly proxy above):
+    //   /archive/download/<id>/<file>  → the .swf bytes (archive.org/download/…)
+    //   /archive/img/<id>              → the item thumbnail (archive.org/services/img/…)
+    // IA items are effectively immutable per (id, file), so cache a day. GET/HEAD
+    // only — read-only mirror.
+    if (layer === "archive") {
+      const kind = segs[1]; // "download" | "img"
+      const isHead = request.method === "HEAD";
+      if (request.method !== "GET" && !isHead) {
+        return withHeaders("Not found\n", { status: 404 }, "x.txt");
+      }
+      let upstream = null;
+      if (kind === "download" && segs.length >= 4) {
+        // <id>/<file…> — re-encode (IA filenames carry spaces/parens); encodeURI
+        // leaves the path separators intact.
+        upstream = encodeURI(`https://archive.org/download/${segs.slice(2).join("/")}`);
+      } else if (kind === "img" && segs[2]) {
+        upstream = `https://archive.org/services/img/${encodeURIComponent(segs[2])}`;
+      }
+      if (!upstream) return withHeaders("Not found\n", { status: 404 }, "x.txt");
+      const res = await fetch(upstream, {
+        method: isHead ? "HEAD" : "GET",
+        redirect: "follow", // /download/… 302s to a dn*/ia* fileserver
+        cf: { cacheEverything: true, cacheTtl: 86400 },
+      });
+      const ok = res.status === 200;
+      // Preserve the upstream content-type (withHeaders' extension guess is
+      // wrong for the extensionless /img/<id> route and .swf isn't in TYPES).
+      const ct = res.headers.get("Content-Type");
+      return withHeaders(isHead || !ok ? null : res.body, { status: ok ? 200 : res.status }, null, {
+        "Cache-Control": ok ? "public, max-age=86400" : "no-store",
+        "Access-Control-Allow-Origin": "*",
+        ...(ct ? { "Content-Type": ct } : {}),
+      });
+    }
+
     if (!/^pr-\d+$/.test(layer) && layer !== "base") {
       return withHeaders("Not found\n", { status: 404 }, "x.txt");
     }

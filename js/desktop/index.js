@@ -34,7 +34,12 @@ import {
 } from "../vfs/index.js";
 import { openEntry as openFileEntry } from "../file-opener.js";
 import { isGameActive } from "../app-registry.js";
-import { createGlyph, glyphForEntry, glyphForPath } from "../icon-glyph.js";
+import {
+  createGlyph,
+  glyphForEntry,
+  glyphForPath,
+  upgradeGlyphWhenDetected,
+} from "../icon-glyph.js";
 import { wireDesktopIconDrag } from "./icon-drag.js";
 import { makeFolderDropTarget, DRAG_TYPE, readDragPaths } from "../drop-targets.js";
 import { wireTileBehaviors, wireMarquee, arrowKeyTileNav } from "../icon-tile.js";
@@ -42,7 +47,6 @@ import { pushHandler, isTextInput } from "../keyboard.js";
 import { toggleHelp } from "../window-shortcuts.js";
 import { restoreWallpaper } from "./wallpaper.js";
 import { openIconMenu } from "../icon-menu.js";
-import { openContextMenu } from "../context-menu.js";
 import { alertDialog } from "../dialog.js";
 import { workingArea } from "../window-manager/index.js";
 import { WINDOW_SEL } from "../window-manager/window-el.js";
@@ -53,6 +57,15 @@ import { dropOnFolder } from "../drop-action.js";
 import { dataTransferHasFiles, extractDropFiles, importDropFilesInto } from "../external-drop.js";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../quick-look.js";
 import { notify } from "../notify.js";
+
+// Dynamic import: this module is statically imported by main.js (part of
+// the pre-swControlled boot graph), so a static import of the .ts engine
+// would break the first uncontrolled page load — see main.js's
+// `swControlled` comment. openIconMenu (icon-menu.js, a .js module) does
+// its own equivalent dynamic import internally.
+function openContextMenu(x, y, items) {
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
+}
 
 // ── Built-in icon positions ──────────────────────────────────────────
 // PC and Trash live in the DOM only, never in the VFS. A user-dragged
@@ -154,6 +167,7 @@ async function vfsEntryToSpec(entry) {
     id: entry.path,
     name: nameOf(entry),
     glyph,
+    entry, // renderer upgrades generic file glyphs via libmagic detection
     isAlias: entry.type === "alias" || entry.type === "shortcut",
     isShared: entry.type === "folder" && isSharedPath(entry.path),
     isBuiltin: false,
@@ -280,13 +294,15 @@ function renderDesktopIcon(spec) {
   icon.style.top = spec.position.y + "px";
   icon.title = spec.name;
 
-  icon.appendChild(
-    createGlyph(spec.glyph, {
-      className: "cb-desktop-glyph",
-      isAlias: spec.isAlias,
-      isShared: spec.isShared,
-    }),
-  );
+  const glyphEl = createGlyph(spec.glyph, {
+    className: "cb-desktop-glyph",
+    isAlias: spec.isAlias,
+    isShared: spec.isShared,
+  });
+  icon.appendChild(glyphEl);
+  // Generic files upgrade to their libmagic-detected family icon in place
+  // (VFS-backed specs only — built-ins carry no entry).
+  if (spec.entry) upgradeGlyphWhenDetected(glyphEl, spec.entry);
 
   const label = document.createElement("div");
   label.className = "cb-desktop-name";

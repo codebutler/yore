@@ -81,9 +81,10 @@ HTMLElement — using it fails the gate). What you use instead:
 - **Window title / keys / focus-raise** → `WindowChrome` (`cx.chrome`):
   `setTitle`, `onKey` (KeyInfo carries `shift` + `inText` — the host computes
   "is a text input focused" so apps never read activeElement), `activate()`.
-- **Popups/menus/dialogs** → `js/menu.js` / `js/dialog.js` as usual; anchor
-  from the `ClickInfo` bounds the event carries (`onClick((e) => openMenu({ x:
-  e.left, y: e.bottom, … }))`) — never from a held element.
+- **Popups/menus/dialogs** → `sdk/gui/menu.ts` (`openMenu`/`openContextMenu`)
+  / `js/dialog.js` as usual; anchor from the `ClickInfo` bounds the event
+  carries (`onClick((e) => openMenu({ x: e.left, y: e.bottom, … }))`) — never
+  from a held element.
 - **Canvas** → the `Canvas` widget: the imperative handle is a genuine
   `OffscreenCanvasRenderingContext2D` (a webworker-lib type — legal under the
   gate). `.paint(fn)` is reactive (re-runs on signal change + resize, draws in
@@ -269,11 +270,18 @@ view.ts are the counter-examples being unwound.)
   `raise()`, `dismissOn({outside, escape})`), `openPopover({anchor, content,
   placement?, matchWidth?})` (anchored, edge-flipped, shadow-sealed content
   adopting the layered base sheets so compiled widget states win over
-  document-level base.css), and `openMenu({anchor, items})` (menu-shaped
-  popover with js/menu.js-style keyboard nav; `Select`'s dropdown rides it —
-  do NOT hand-roll a body-mounted floater or reach for js/menu.js from a
-  toolkit widget). The remaining missing-widget roadmap (NavGroup) is issue
-  #438 — build it for mail/calendar's folder rail. **Window frame
+  document-level base.css). The full menu engine — `openMenu`/
+  `openContextMenu`/`closeAllMenus`, submenus, keyboard nav + typeahead,
+  keepOpen/radioGroup — lives in **`sdk/gui/menu.ts`**, built on this Surface/
+  Popover primitive; `Select`'s dropdown rides it — do NOT hand-roll a
+  body-mounted floater or reach into `sdk/gui/surface.ts` for menu shape from
+  a toolkit widget. `NavGroup` (the back/forward(/home) toolbar cluster — a
+  ToolButton pair/triple with `enabled`-signal-bound disabled state and
+  configurable icon face; `variant: "icon"` for an all-icon-mode toolbar like
+  surf's, the default bordered face for omnia/help; issue #438's P2 item —
+  surf/omnia/help are the consumers, converted in the same PR that added it.
+  Mail/calendar's folder rail is a DIFFERENT shape already served by
+  `Sidebar`, not this widget — don't reach for NavGroup there). **Window frame
   (`sdk/gui/window-surface.ts`, shell-migration epic Phase 3a):** `WindowSurface`
   — a plain-element reproduction of the `cb-window` custom element (frame,
   titlebar, close/minimize/maximize/collapse buttons, resize handle, drag/

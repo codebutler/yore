@@ -194,7 +194,7 @@ interface MenuModule {
 }
 let menuPromise: Promise<MenuModule> | null = null;
 function loadMenu(): Promise<MenuModule> {
-  return (menuPromise ??= import("../../js/menu.js") as Promise<MenuModule>);
+  return (menuPromise ??= import("./menu.ts") as unknown as Promise<MenuModule>);
 }
 
 // macOS-style split-screen tiling menu — mirrors cb-window.js's SNAP_MENU /

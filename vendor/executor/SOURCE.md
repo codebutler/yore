@@ -44,7 +44,9 @@ so the desktop boots from nothing.
   - `src/CMakeLists.txt`: node-runnable host codegen tools (map_to_c,
     mkseedtables…); the emscripten link flags for the final executable
     (PROXY_TO_PTHREAD, pthread pool, memory growth 256 MB→1 GB, wasm
-    exceptions, MODULARIZE/EXPORT_ES6, FORCE_FILESYSTEM, idbfs).
+    exceptions, MODULARIZE/EXPORT_ES6, FORCE_FILESYSTEM, idbfs, FS_DEBUG —
+    the latter compiles in `FS.trackingDelegate`, which the app's live
+    /Home/Mac mirror rides for outbound change tracking).
   - `src/util/macstrings.h`: libc++ ≥ 19 removed `char_traits<unsigned
     char>`; re-provide it (`mac_string` is `basic_string<unsigned char>`).
   - `src/quickdraw/rawpatblt.cpp`, `rawsrcblt.cpp`: the QuickDraw blitter
@@ -76,7 +78,10 @@ so the desktop boots from nothing.
   overrides (via `Module.preRun` + `ENV`): `SystemFolder`, `Configuration`,
   `MacVolumes`, `ExecutorDirectoryMap`.
 - The FS is MEMFS; `-lidbfs.js` is linked so the app can mount IDBFS for
-  persistence. `FS`, `callMain`, `PThread` are exported runtime methods.
+  persistence. `FS`, `callMain`, `PThread`, `ENV` are exported runtime
+  methods. FS syscalls from the pthreads are proxied to the main runtime
+  thread, so `FS.trackingDelegate` (FS_DEBUG) fires in the page's JS context
+  — that's what makes a live outbound file mirror possible.
 - Requires cross-origin isolation (SharedArrayBuffer) — pc already runs
   under COOP/COEP.
 

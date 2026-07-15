@@ -33,8 +33,17 @@ export const Z = Object.freeze({
   modal: 800, // start menu, context menus, toasts
   taskbar: 1000, // cb-taskbar — always above everything below
   vignette: 1800, // #vignette overlay
-  saver: 2000, // #saver-backdrop + saver visual takeover
-  lock: 2100, // saver lock prompt
+  // Boot curtain (js/boot-session.js) is a hardcoded 100000 — above every
+  // normal window/taskbar/vignette, below dialogs (a Log On panel painting
+  // over its own curtain). dialog is a distinct band (not DOM-order
+  // reliance) for the toolkit modal host (js/window-manager/dialog-host.js's
+  // hostModal, epic #420 dialogs PR2 — replaced native <dialog> top-layer
+  // stacking). saver/lock deliberately sit ABOVE dialog: a screensaver/lock
+  // takeover always covers an open dialog, same as it always covered
+  // everything else.
+  dialog: 100500,
+  saver: 100600, // #saver-backdrop + saver visual takeover
+  lock: 100700, // saver lock prompt
 });
 
 let nextWin = Z.windowBase;

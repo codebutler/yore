@@ -36,8 +36,11 @@ type, and use pause/reset/power from the toolbar like any other machine.
 Powering off saves the machine's state, and the next start resumes exactly
 where it left off. The guest joins the desktop's virtual network
 automatically (a virtio NIC with a DHCP lease from the gateway), so the
-"Networking & desktop integration" section below applies — mount your files
-from inside with `mount -t 9p -o trans=tcp,port=564 10.0.2.1 /mnt/pc`.
+"Networking & desktop integration" section below applies — and pc's files
+are **mounted at `/mnt/pc`** inside the guest automatically once the network
+is up (9P over the gateway; no commands needed). Copy text between the
+machine and the desktop with the clipboard when the guest runs a graphical
+spice-vdagent.
 
 ## Networking & desktop integration
 

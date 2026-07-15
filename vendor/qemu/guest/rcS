@@ -12,6 +12,23 @@ if [ -e /sys/class/net/eth0 ]; then
     udhcpc -i eth0 -b -q >/dev/null 2>&1 &
 fi
 
+# Auto-mount pc's shared VFS at /mnt/pc over 9P (trans=tcp to the vnet gateway
+# :564 export — the same shared 9P server v86 guests reach). Backgrounded: wait
+# briefly for the DHCP default route, then mount. Best-effort — a disabled LAN
+# just leaves /mnt/pc empty, and boot never blocks on it.
+if [ -e /sys/class/net/eth0 ]; then
+    (
+        i=0
+        while [ $i -lt 30 ]; do
+            ip route 2>/dev/null | grep -q default && break
+            sleep 1
+            i=$((i + 1))
+        done
+        mount -t 9p -o trans=tcp,port=564,version=9p2000.L,msize=131072 \
+            10.0.2.1 /mnt/pc 2>/dev/null
+    ) &
+fi
+
 # Standard qemu-guest-agent on the org.qemu.guest_agent.0 virtio-serial port
 # (clean Power Off, guest-exec, … from the host). No udev here, so the
 # /dev/virtio-ports/<name> symlink convention doesn't exist — resolve the raw

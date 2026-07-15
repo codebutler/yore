@@ -557,10 +557,10 @@ index 45578e07..7a268b38 100644
  
 diff --git a/src/wind/pcbridge.cpp b/src/wind/pcbridge.cpp
 new file mode 100644
-index 00000000..3b4cd1ec
+index 00000000..39dff0f4
 --- /dev/null
 +++ b/src/wind/pcbridge.cpp
-@@ -0,0 +1,764 @@
+@@ -0,0 +1,794 @@
 +/* pc rootless-windows bridge — see pcbridge.h for the model.
 + *
 + * Everything here runs on the emulator (Toolbox) thread except
@@ -586,6 +586,7 @@ index 00000000..3b4cd1ec
 +#include <CQuickDraw.h>
 +#include <WindowMgr.h>
 +#include <MenuMgr.h>
++#include <SegmentLdr.h>
 +
 +#include <quickdraw/cquick.h>
 +#include <wind/wind.h>
@@ -620,7 +621,8 @@ index 00000000..3b4cd1ec
 +struct WinSlot
 +{
 +    uint32_t hwnd;
-+    uint32_t flags; /* bit0 visible, bit1 hilited */
++    uint32_t flags; /* bit0 visible, bit1 hilited, bit2 shell strip
++                       (the Browser launcher band — see shellStripP) */
 +    int32_t zorder; /* 0 = frontmost */
 +    int32_t gx, gy; /* content origin, guest-global coords */
 +    int32_t w, h; /* content size */
@@ -690,6 +692,7 @@ index 00000000..3b4cd1ec
 +    int fl, ft; /* frame insets: content − struct origin */
 +    uint32_t biased; /* the baseAddr value stored in the port's bits */
 +    int slot;
++    bool shellApp; /* created while the shell (Browser) was CurApName */
 +};
 +
 +std::unordered_map<uint32_t, BufRec> byWin; /* WindowPeek → rec */
@@ -697,6 +700,31 @@ index 00000000..3b4cd1ec
 +std::vector<Rect> openMenus; /* dropdown screen rects, innermost last */
 +
 +inline uint32_t winKey(WindowPeek w) { return (uint32_t)(uintptr_t)w; }
++
++/* Is the currently running application the shell (the Browser)? Executor
++ * installs its bundled Browser as the Finder (LM(FinderName), executor.cpp)
++ * and launch.cpp stamps LM(CurApName) per launch — a Pascal-string compare
++ * of the two identifies shell-owned windows with no geometry heuristics. */
++inline bool shellIsCurApp()
++{
++    const uint8_t *cur = (const uint8_t *)LM(CurApName);
++    const uint8_t *fin = (const uint8_t *)LM(FinderName);
++    return cur[0] && cur[0] == fin[0] && memcmp(cur + 1, fin + 1, cur[0]) == 0;
++}
++
++/* The Browser's launcher band: a shell-owned, untitled window spanning the
++ * full screen width flush under the menu bar. The Browser reserves that
++ * band (its DragWindow limit rect pins other windows below it), so the
++ * host may treat it as system chrome rather than a document window. */
++inline bool shellStripP(const BufRec &r, WindowPeek wp)
++{
++    if(!r.shellApp)
++        return false;
++    StringHandle th = WINDOW_TITLE(wp);
++    if(th && *th && (*th)[0])
++        return false;
++    return r.sw >= (int)table.screenW && r.sy <= (int)table.mbarHeight;
++}
 +
 +inline void atomicStore(uint32_t *p, uint32_t v)
 +{
@@ -853,6 +881,7 @@ index 00000000..3b4cd1ec
 +    r.ft = 0;
 +    r.rowBytes = r.sw * 4;
 +    r.slot = slot;
++    r.shellApp = shellIsCurApp();
 +    r.bytes = (uint8_t *)malloc((size_t)r.rowBytes * r.sh);
 +    if(!r.bytes)
 +        return;
@@ -1048,7 +1077,8 @@ index 00000000..3b4cd1ec
 +        seen.push_back(winKey(wp));
 +        WinSlot &s = table.wins[it->second.slot];
 +        s.zorder = z++;
-+        s.flags = (WINDOW_VISIBLE(wp) ? 1 : 0) | (WINDOW_HILITED(wp) ? 2 : 0);
++        s.flags = (WINDOW_VISIBLE(wp) ? 1 : 0) | (WINDOW_HILITED(wp) ? 2 : 0)
++            | (shellStripP(it->second, wp) ? 4 : 0);
 +        publishGeometry(it->second);
 +        count++;
 +

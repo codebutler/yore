@@ -17,10 +17,17 @@ environment behaved on early Mac OS X). The **Browser** — Executor's
 built-in Finder replacement — provides the toolbar window; the `vol:` disk
 is the app's own filesystem.
 
+While Executor runs, an **Apple icon sits in the system tray**. The Mac
+menu bar and the Browser's launcher band hide when you focus another
+program — click the tray icon to bring the Mac's windows (and its menu
+bar) back to the front. Right-click it for **Bring Mac to Front**, the
+window-mode switch, and **Shut Down**.
+
 Prefer the old look? The classic single-window mode (the whole 640×480 Mac
-screen in one frame) is still available — it's the `framed` decoration
-setting, and the automatic fallback for software that draws straight to
-screen memory.
+screen in one frame) is still available — right-click the tray icon and
+choose **Switch to Single Window** (this restarts the Mac; switch back the
+same way). It's the `framed` decoration setting, and the automatic fallback
+for software that draws straight to screen memory.
 
 **Running your own programs:** drop classic Mac files into the **/Home/Mac**
 folder (created on first launch). They appear inside Executor under

@@ -62,6 +62,7 @@ const CTL_PAUSE = 4;
 const CTL_RESUME = 5;
 const CTL_RESET = 6;
 const CTL_SAVE = 7;
+const CTL_CLIP_SET = 8;
 
 const SAVE_IDLE = 0;
 const SAVE_DONE = 2;
@@ -73,6 +74,8 @@ let netTimer = 0;
 let netTxTail = 0;
 let chrTimer = 0;
 let chrRingSize = 0;
+let clipTimer = 0;
+let clipOutSeq = 0;
 let lastSeq = -1;
 let lastW = 0;
 let lastH = 0;
@@ -205,6 +208,37 @@ function chrReceive(slot, bytes) {
   engine._qemu_wasm_chr_in_set_head(slot, (head + bytes.length) % chrRingSize);
 }
 
+// ── clipboard bridge (the qemu-vdagent hub ↔ browser; ui/wasm.c peer) ──────
+// Guest→browser: poll clip_out_seq; on a bump, read the staged UTF-8 text and
+// post "clip-out" (the host writes navigator.clipboard). Browser→guest: the
+// host posts "clip-in" text; we write it into clip_in and enqueue CTL_CLIP_SET
+// (the main-loop drain publishes it as our clipboard peer → vdagent → guest).
+const clipDec = new TextDecoder();
+const clipEnc = new TextEncoder();
+
+function pumpClip() {
+  if (!engine) return;
+  const seq = engine._qemu_wasm_clip_out_seq();
+  if (seq === clipOutSeq) return;
+  clipOutSeq = seq;
+  const len = engine._qemu_wasm_clip_out_len();
+  if (!len) return;
+  const ptr = engine._qemu_wasm_clip_out_buf();
+  const text = clipDec.decode(engine.HEAPU8.subarray(ptr, ptr + len));
+  self.postMessage({ type: "clip-out", text });
+}
+
+/** @param {string} text browser→guest clipboard text */
+function clipSet(text) {
+  if (!engine) return;
+  const bytes = clipEnc.encode(text);
+  const CLIP_MAX = 1 << 20;
+  const n = Math.min(bytes.length, CLIP_MAX);
+  const ptr = engine._qemu_wasm_clip_in_buf();
+  engine.HEAPU8.set(bytes.subarray(0, n), ptr);
+  engine._qemu_wasm_input(CTL_CLIP_SET, n, 0);
+}
+
 async function boot(m) {
   // m.files maps asset name -> same-origin URL under vendor/qemu/ (resolved
   // by the host against its own module URL).
@@ -280,6 +314,10 @@ async function boot(m) {
     chrRingSize = engine._qemu_wasm_chr_ring_size();
     chrTimer = setInterval(pumpChr, 10);
   }
+  if (m.clip) {
+    clipOutSeq = engine._qemu_wasm_clip_out_seq();
+    clipTimer = setInterval(pumpClip, 250);
+  }
   self.postMessage({ type: "ready" });
 }
 
@@ -335,6 +373,19 @@ self.onmessage = async (e) => {
     case "serial-in":
       chrReceive(m.uart, m.data);
       break;
+    case "clip-in":
+      clipSet(m.text);
+      break;
+    case "clip-owns":
+      // Verification hook (browser→hub proof): does our peer own the hub's
+      // clipboard selection now? Answered on the next tick so a just-enqueued
+      // CTL_CLIP_SET has drained on the main loop first.
+      setTimeout(
+        () =>
+          self.postMessage({ type: "clip-owns", id: m.id, owns: !!engine?._qemu_wasm_clip_owns() }),
+        300,
+      );
+      break;
     case "pause":
       engine?._qemu_wasm_input(CTL_PAUSE, 0, 0);
       break;
@@ -356,6 +407,8 @@ self.onmessage = async (e) => {
       netTimer = 0;
       if (chrTimer) clearInterval(chrTimer);
       chrTimer = 0;
+      if (clipTimer) clearInterval(clipTimer);
+      clipTimer = 0;
       try {
         engine?._qemu_wasm_input(CTL_PAUSE, 0, 0);
       } catch {}

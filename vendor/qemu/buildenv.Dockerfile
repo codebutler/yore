@@ -156,6 +156,15 @@ COPY --link --from=zlib-emscripten-dev /build/ /build/
 COPY --link --from=build-dev /build/ /build/
 COPY --link --from=pixman-emscripten-dev /build/ /build/
 COPY --link --from=pcre2-emscripten-dev /build/ /build/
+# spice-protocol: header-only (no compiled code, so the host package's headers
+# are correct for the wasm target). Copied into $TARGET so emscripten's
+# pkg-config finds it → CONFIG_SPICE_PROTOCOL → the stock qemu-vdagent chardev
+# (the guest clipboard transport, ui/vdagent.c). pc's clipboard peer lives in
+# the vendored ui/wasm.c patch.
+RUN apt-get update && apt-get install -y libspice-protocol-dev && \
+    cp -r /usr/include/spice-1 $TARGET/include/spice-1 && \
+    printf 'prefix=%s\nincludedir=${prefix}/include\n\nName: spice-protocol\nDescription: SPICE protocol headers\nVersion: 0.14.3\nCflags: -I${includedir}/spice-1\n' "$TARGET" \
+      > $TARGET/lib/pkgconfig/spice-protocol.pc
 WORKDIR /build/
 RUN npm i xterm-pty@v0.10.1
 CMD sleep infinity

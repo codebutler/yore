@@ -147,6 +147,10 @@ const NATIVE_PROFILES = [
       // ↔ org.qemu.guest_agent.0. The guest image ships stock qemu-ga,
       // started by rcS; the host probes it for clean Power Off.
       guestAgent: true,
+      // Bidirectional clipboard via the stock qemu-vdagent chardev ↔ the
+      // guest's spice-vdagent (com.redhat.spice.0). The vendored ui/wasm.c
+      // registers a clipboard peer bridging the hub to the browser clipboard.
+      clipboard: true,
       // argv sans -m (derived from memoryBytes) and -incoming (derived from
       // savedState). -display wasm is the vendored canvas display backend.
       args: [
@@ -162,6 +166,11 @@ const NATIVE_PROFILES = [
         "wasm,id=ga0,slot=0",
         "-device",
         "virtserialport,chardev=ga0,name=org.qemu.guest_agent.0",
+        // Clipboard: the stock qemu-vdagent chardev on com.redhat.spice.0.
+        "-chardev",
+        "qemu-vdagent,id=vdagent,name=vdagent,clipboard=on",
+        "-device",
+        "virtserialport,chardev=vdagent,name=com.redhat.spice.0",
         ...BASE_ARGS,
       ],
     },

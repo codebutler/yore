@@ -74,6 +74,21 @@ Applied to the fork source before building:
   (#436). Registration hunks: `qapi/char.json` (enum member + `ChardevWasm`
   struct/wrapper/union branch), `chardev/char.c` (the `slot` option),
   `chardev/meson.build`.
+- **Clipboard peer in `ui/wasm.c`** — a `QemuClipboardPeer` (like
+  `ui/vnc-clipboard.c`) bridging pc's browser clipboard to the qemu clipboard
+  hub, so the STOCK `qemu-vdagent` chardev (`ui/vdagent.c`, the guest-side
+  spice-vdagent transport) shares clipboard with the browser. Guest→browser:
+  the peer's notifier pulls new clipboard text and stages it in
+  `qemu_wasm_clip_out_{buf,len,seq}`; browser→guest: the embedder stages text
+  in `qemu_wasm_clip_in_buf()` + enqueues `WASM_CTL_CLIP_SET`, which
+  `qemu_clipboard_set_data`s it as the peer's clipboard on the main loop.
+  `qemu_wasm_clip_owns()` is a verification export (peer owns the hub). The
+  `qemu-vdagent` chardev needs `CONFIG_SPICE_PROTOCOL` → `--enable-spice-protocol`
+  + the header-only `libspice-protocol-dev` baked into `$TARGET` by
+  `buildenv.Dockerfile`. Text-only, both directions. NB: the guest→browser
+  direction needs a guest running spice-vdagent under a display server (a GUI
+  guest); the busybox text guest can't exercise it, so pc's e2e covers only
+  the browser→hub half.
 - **`qapi/ui.json`** — the `wasm` member on `DisplayType` (what makes
   `-display wasm` parse).
 - **`ui/meson.build` / `net/meson.build`** — compile `ui/wasm.c` when

@@ -1,9 +1,19 @@
 // Run dialog — keyboard-driven launcher. Type an app name, VFS path, or
 // URL; Enter dispatches to launchApp / openEntry / Browser. Live
-// autocomplete uses a cb-context-menu-styled popup that floats above
-// the dialog (no backdrop, dialog anchored bottom-left).
+// autocomplete uses sdk/gui/listbox.ts's typeahead-listbox primitive —
+// an anchored, update-in-place popup that floats above the dialog (no
+// backdrop, dialog anchored bottom-left); the input never loses focus
+// while it's open (arrow keys move a caller-owned highlight, rows
+// activate on pointerdown so a click can't blur the input first).
 //
 // Triggers: F2 (global, no modifier), and the Start menu's "Run…" entry.
+//
+// This module is in js/main.js's pre-swControlled static import graph (it's
+// imported at boot so the F2 handler is armed immediately), so it must not
+// statically import a .ts module — the first uncontrolled page load can't
+// transpile raw TypeScript. sdk/gui/listbox.ts + sdk/gui/toolkit.ts (for the
+// suggestion rows) are loaded lazily instead, on first actual open — always
+// well after the service worker has taken control.
 
 import { pushHandler, isTextInput } from "./keyboard.js";
 import { mountWindow } from "./app-mount.js";
@@ -17,17 +27,33 @@ import { importCss } from "./css-import.js";
 
 const MAX_SUGGESTIONS = 8;
 
+// Lazily loads the toolkit pieces the suggestion popup needs. Cached after
+// first resolution — the module graph is warm for every open after the
+// first (see the header comment for why this can't be a static import).
+let enginePromise = null;
+function loadPopupEngine() {
+  return (enginePromise ??= Promise.all([
+    import("../sdk/gui/listbox.ts"),
+    import("../sdk/gui/toolkit.ts"),
+  ]).then(([listboxMod, toolkitMod]) => ({
+    openListbox: listboxMod.openListbox,
+    Box: toolkitMod.Box,
+    Span: toolkitMod.Span,
+  })));
+}
+
 // Run's body renders in its window's shadow root, so the styling for its body
 // content — cb-dialog.css (.cb-dialog-body / buttons) and cb-run-dialog.css
 // (.cb-run-input / hint / error) — is adopted there via `styles`. (The
-// autocomplete popup is appended to document.body, so it's styled globally.)
+// autocomplete popup is a separate sdk/gui/listbox.ts floater, styled with
+// fluent toolkit widget calls — see buildSuggestionRow below — not CSS.)
 const runSheets = [
   importCss(import.meta.url, "../css/cb-dialog.css"),
   importCss(import.meta.url, "../css/cb-run-dialog.css"),
 ];
 
 let activeWin = null;
-let activePopup = null;
+let activeListbox = null; // ListboxHandle from sdk/gui/listbox.ts, once open
 let activeInput = null;
 let activeKeyUnregister = null;
 let activeOutsideListener = null;
@@ -52,12 +78,10 @@ function close() {
 }
 
 function closePopup() {
-  if (!activePopup) return;
-  const el = activePopup;
-  activePopup = null;
-  el.classList.remove("open");
-  el.classList.add("closing");
-  setTimeout(() => el.remove(), 120);
+  if (!activeListbox) return;
+  const lb = activeListbox;
+  activeListbox = null;
+  lb.close();
 }
 
 // Build the candidate list of windowed apps once per open — registry is
@@ -194,6 +218,11 @@ export async function openRunDialog(initialValue = "") {
     return;
   }
 
+  // The suggestion popup's toolkit pieces — awaited once, up front, so every
+  // helper defined below (buildSuggestionRow, renderSuggestions) can just
+  // close over `engine` without re-checking readiness per keystroke.
+  const engine = await loadPopupEngine();
+
   // Body content only — the titlebar/close/frame come from cb-window once
   // this is mounted below. Run is a non-modal floating window (no backdrop).
   const body = document.createElement("div");
@@ -269,95 +298,95 @@ export async function openRunDialog(initialValue = "") {
     },
   };
 
+  // Build one suggestion row as toolkit widgets: a 16×16 icon slot (glyph +
+  // optional corner-overlay badge — the classic "doc with creator badge"
+  // look), a nowrap label, and — for a path match — a right-ellipsized hint
+  // showing the full VFS path. `Box`/`Span` come from the lazily-loaded
+  // toolkit (see loadPopupEngine); run-dialog.js is a classic (non-toolkit)
+  // module, so touching `.el` directly (for paintGlyph, which wants a raw
+  // DOM container) is fine — the no-DOM/toolkit-purity gates only cover
+  // js/apps/**/*.ts.
+  function buildSuggestionRow(s) {
+    const row = new engine.Box().flexRow().gap(10).padX(10).padY(4).lineHeight("16px");
+    const icoBox = new engine.Box()
+      .flexNone()
+      .w(16)
+      .h(16)
+      .relative()
+      .inlineFlex()
+      .justify("center");
+    if (s.icon) {
+      paintGlyph(icoBox.el, s.icon);
+      // Both rules below were previously run-dialog-only CSS (the now-deleted
+      // css/cb-run-dialog.css block) with no shared home elsewhere, so
+      // they're inlined here instead of reaching for a rule that no longer
+      // exists. Base .px-icon defaults to 1em (js/base-sheet.js) — force the
+      // classic 16px so the glyph doesn't shrink to the ambient font-size.
+      for (const glyphEl of icoBox.el.querySelectorAll(".px-icon")) {
+        glyphEl.style.width = "16px";
+        glyphEl.style.height = "16px";
+      }
+      // The corner-overlay badge (glyph.overlay — the classic "doc with
+      // creator badge" look) overrides that to a smaller corner chip.
+      const overlay = icoBox.el.querySelector(".cb-glyph-overlay");
+      if (overlay) {
+        overlay.style.position = "absolute";
+        overlay.style.right = "-3px";
+        overlay.style.bottom = "-3px";
+        overlay.style.width = "9px";
+        overlay.style.height = "9px";
+        overlay.style.color = "rgb(var(--c-accent) / 1)";
+        overlay.style.filter = [
+          "drop-shadow(1px 0 0 var(--bg-window))",
+          "drop-shadow(-1px 0 0 var(--bg-window))",
+          "drop-shadow(0 1px 0 var(--bg-window))",
+          "drop-shadow(0 -1px 0 var(--bg-window))",
+        ].join(" ");
+      }
+    }
+    row.child(icoBox);
+    row.child(new engine.Span(s.label).flexNone().whiteSpace("nowrap"));
+    if (s.kind === "path" && s.entry?.path) {
+      row.child(
+        new engine.Span(s.entry.path).grow().align("right").opacity(0.55).size(13).ellipsis(),
+      );
+    }
+    return row;
+  }
+
   function renderSuggestions() {
     if (state.suggestions.length === 0) {
       closePopup();
       return;
     }
-
-    // Reuse the popup element across renders so typing doesn't strobe
-    // open/close animations. The popup styling is borrowed from
-    // cb-context-menu so it visually matches the rest of the chrome.
-    let popup = activePopup;
-    let isNew = false;
-    if (!popup) {
-      popup = document.createElement("div");
-      popup.className = "cb-context-menu cb-run-popup";
-      activePopup = popup;
-      isNew = true;
-    }
-    popup.replaceChildren();
-
-    state.suggestions.forEach((s, i) => {
-      const row = document.createElement("div");
-      row.className = "cb-context-menu-item cb-run-suggestion";
-      if (i === state.selectedIndex) row.classList.add("is-highlighted");
-      const icoBox = document.createElement("span");
-      icoBox.className = "cb-run-suggestion-icon";
-      if (s.icon) paintGlyph(icoBox, s.icon);
-      row.appendChild(icoBox);
-      const lab = document.createElement("span");
-      lab.className = "cb-run-suggestion-label";
-      lab.textContent = s.label;
-      row.appendChild(lab);
-      if (s.kind === "path" && s.entry?.path) {
-        const path = document.createElement("span");
-        path.className = "cb-run-suggestion-hint";
-        path.textContent = s.entry.path;
-        row.appendChild(path);
-      }
-      row.addEventListener("mousemove", () => {
-        if (state.selectedIndex !== i) {
+    if (!activeListbox) {
+      activeListbox = engine.openListbox({
+        // A function, not a captured rect: Run's window can be dragged while
+        // the popup is open, so the anchor is re-measured on every render —
+        // matches the classic popup's per-render getBoundingClientRect().
+        anchor: () => input.getBoundingClientRect(),
+        placement: "top-start",
+        matchWidth: true,
+        className: "cb-run-popup",
+        renderRow: buildSuggestionRow,
+        onActivate: (s, i) => {
           state.selectedIndex = i;
-          updateHighlight();
-        }
+          activate(state);
+        },
+        onHover: (s, i) => {
+          if (state.selectedIndex !== i) {
+            state.selectedIndex = i;
+            activeListbox?.setHighlight(i);
+          }
+        },
       });
-      // mousedown so we beat the input's blur + the outside-click
-      // listener; preventDefault keeps focus on the input.
-      row.addEventListener("mousedown", (e) => {
-        e.preventDefault();
-        state.selectedIndex = i;
-        activate(state);
-      });
-      popup.appendChild(row);
-    });
-
-    if (isNew) {
-      document.body.appendChild(popup);
-      requestAnimationFrame(() => popup.classList.add("open"));
     }
-    positionPopup(popup);
+    activeListbox.setItems(state.suggestions);
+    activeListbox.setHighlight(state.selectedIndex);
   }
 
   function updateHighlight() {
-    if (!activePopup) return;
-    const rows = activePopup.querySelectorAll(".cb-run-suggestion");
-    rows.forEach((r, i) => r.classList.toggle("is-highlighted", i === state.selectedIndex));
-    const sel = /** @type {HTMLElement | undefined} */ (rows[state.selectedIndex]);
-    sel?.scrollIntoView({ block: "nearest" });
-  }
-
-  // Position the popup directly above the text input — left edge aligned
-  // with the input, bottom edge flush against the input's top. Width
-  // tracks the input so suggestion icons line up with the caret column.
-  function positionPopup(popup) {
-    const inRect = input.getBoundingClientRect();
-    popup.style.minWidth = inRect.width + "px";
-    popup.style.left = inRect.left + "px";
-    // offsetHeight is the LAYOUT height — unaffected by the open/closing
-    // scale transform. getBoundingClientRect() returns the transformed
-    // rect, which under scale(0.94) would short the popup by ~6% and
-    // park the bottom edge underneath the input.
-    popup.style.top = "0px";
-    const popH = popup.offsetHeight;
-    // Just enough to clear the popup's 2px shadow + input's 1px focus ring.
-    const GAP = 4;
-    const above = inRect.top - popH - GAP;
-    if (above >= 8) {
-      popup.style.top = above + "px";
-    } else {
-      popup.style.top = inRect.bottom + GAP + "px";
-    }
+    activeListbox?.setHighlight(state.selectedIndex);
   }
 
   let updateToken = 0;
@@ -451,7 +480,7 @@ export async function openRunDialog(initialValue = "") {
   // capture so we beat any in-app handlers.
   activeOutsideListener = (e) => {
     if (win.contains(e.target)) return;
-    if (activePopup?.contains(e.target)) return;
+    if (activeListbox?.contains(e.target)) return;
     // A dialog/sheet is open on top of Run (e.g. the Browse picker): let it
     // own input — don't even close the popup from its dim.
     if (document.querySelector(".cb-dialog, .cb-modal-host, .cb-dialog-sheet-dim")) return;
@@ -464,7 +493,7 @@ export async function openRunDialog(initialValue = "") {
   // closes Run itself. Matches the usual "Esc backs out one level" feel.
   activeKeyUnregister = pushHandler("cb-run-dialog", (e) => {
     if (e.key !== "Escape") return false;
-    if (activePopup) {
+    if (activeListbox) {
       closePopup();
       return true;
     }

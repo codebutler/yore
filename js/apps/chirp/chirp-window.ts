@@ -14,6 +14,7 @@
 import { alertDialog, customDialog } from "../../dialog.js";
 import { current, setScreenName } from "../../identity.js";
 import { identiconSvg } from "../../identicon.js";
+import { Box, Input, TextArea, Button, FieldLabel, Widget, fg } from "../../../sdk/gui/toolkit.ts";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "../../chirp/media.js";
 import { getMedia, hasMedia, putMedia } from "../../chirp/store.js";
 import {
@@ -219,8 +220,13 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   const myPk = me.signingPubkey;
   const prof = deps.profile as ProfileSlice | undefined;
 
-  const form = doc.createElement("div");
-  form.style.cssText = "display:flex;flex-direction:column;gap:10px;min-width:280px;";
+  // Toolkit widgets throughout — the classic form was hand-rolled DOM with
+  // inline cssText (never a stylesheet, so no cb-dialog.css dependency), now
+  // reproduced as fluent widget calls. The avatar preview/file-input stays a
+  // native <img>/<input type=file> (a live blob-URL preview + the file picker
+  // affordance are inherently imperative — CLAUDE.md's documented "known
+  // gaps" territory), pulled out via `.el` and wired exactly as before.
+  const form = new Box().flexCol().gap(10).minW(280);
 
   const preview = doc.createElement("img");
   preview.width = 64;
@@ -247,20 +253,14 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   fileInput.type = "file";
   fileInput.accept = "image/*";
   fileInput.hidden = true;
-  const changeBtn = doc.createElement("button");
-  changeBtn.type = "button";
-  changeBtn.textContent = "Change…";
-  changeBtn.style.cursor = "var(--cursor-pointer)";
-  const clearBtn = doc.createElement("button");
-  clearBtn.type = "button";
-  clearBtn.textContent = "Use identicon";
-  clearBtn.style.cursor = "var(--cursor-pointer)";
-  const avControls = doc.createElement("div");
-  avControls.style.cssText = "display:flex;flex-direction:column;gap:6px;align-items:flex-start;";
-  avControls.append(changeBtn, clearBtn, fileInput);
-  const avatarRow = doc.createElement("div");
-  avatarRow.style.cssText = "display:flex;align-items:center;gap:12px;";
-  avatarRow.append(preview, avControls);
+  const changeBtn = new Button("Change…").minW(0);
+  const clearBtn = new Button("Use identicon").minW(0);
+  const avControls = new Box().flexCol().gap(6).items("start");
+  avControls.child(changeBtn).child(clearBtn);
+  avControls.el.appendChild(fileInput);
+  const avatarRow = new Box().flexRow().items("center").gap(12);
+  avatarRow.el.appendChild(preview);
+  avatarRow.child(avControls);
 
   let stagedAvatar: AvatarRef | null | undefined; // undefined = unchanged, null = reset, object = new ref
   let stagedUrl: string | null = null;
@@ -271,8 +271,8 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
         preview.src = "data:image/svg+xml;utf8," + encodeURIComponent(svg);
     });
   };
-  changeBtn.addEventListener("click", () => fileInput.click());
-  clearBtn.addEventListener("click", () => {
+  changeBtn.onClick(() => fileInput.click());
+  clearBtn.onClick(() => {
     stagedAvatar = null;
     if (stagedUrl) {
       URL.revokeObjectURL(stagedUrl);
@@ -309,41 +309,51 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     }
   });
 
-  const fieldStyle =
-    "width:100%;box-sizing:border-box;padding:4px 6px;background:var(--bg-input);color:rgb(var(--c-fg) / 1);border:1px solid rgb(var(--c-fg) / 0.25);";
-  const nameInput = doc.createElement("input");
-  nameInput.type = "text";
-  nameInput.maxLength = 40;
-  nameInput.value = me.screenName || "";
-  nameInput.placeholder = "Display name";
-  nameInput.style.cssText = fieldStyle;
-  const bioInput = doc.createElement("textarea");
-  bioInput.maxLength = 200;
-  bioInput.rows = 3;
-  bioInput.value = (prof && prof.bio) || "";
-  bioInput.placeholder = "A short bio";
-  bioInput.style.cssText = fieldStyle + "resize:vertical;";
-  const linksInput = doc.createElement("textarea");
-  linksInput.rows = 3;
-  linksInput.value = (prof && prof.links ? prof.links : []).join("\n");
-  linksInput.placeholder = "https://example.com\n(one link per line)";
-  linksInput.style.cssText = fieldStyle + "resize:vertical;";
+  // Reproduces the classic `fieldStyle` recipe exactly (full width,
+  // border-box, 4/6 padding, bg-input, fg(1) text, fg(.25) border).
+  function styleField<T extends Widget>(w: T): T {
+    return w
+      .w("100%")
+      .boxBorder()
+      .padX(6)
+      .padY(4)
+      .bg("var(--bg-input)")
+      .color(fg(1))
+      .border(fg(0.25));
+  }
 
-  const field = (labelText: string, control: HTMLElement) => {
-    const wrap = doc.createElement("label");
-    wrap.style.cssText = "display:flex;flex-direction:column;gap:4px;";
-    const span = doc.createElement("span");
-    span.style.opacity = "0.7";
-    span.textContent = labelText;
-    wrap.append(span, control);
+  const nameInputWidget = styleField(new Input({ bare: true }));
+  (nameInputWidget.el as HTMLInputElement).maxLength = 40;
+  nameInputWidget.value(me.screenName || "");
+  nameInputWidget.placeholder("Display name");
+  const nameInput = nameInputWidget.el as HTMLInputElement;
+
+  const bioInputWidget = styleField(new TextArea());
+  (bioInputWidget.el as HTMLTextAreaElement).maxLength = 200;
+  bioInputWidget.rows(3);
+  bioInputWidget.value((prof && prof.bio) || "");
+  bioInputWidget.placeholder("A short bio");
+  bioInputWidget.el.style.resize = "vertical";
+  const bioInput = bioInputWidget.el as HTMLTextAreaElement;
+
+  const linksInputWidget = styleField(new TextArea());
+  linksInputWidget.rows(3);
+  linksInputWidget.value((prof && prof.links ? prof.links : []).join("\n"));
+  linksInputWidget.placeholder("https://example.com\n(one link per line)");
+  linksInputWidget.el.style.resize = "vertical";
+  const linksInput = linksInputWidget.el as HTMLTextAreaElement;
+
+  const field = (labelText: string, control: Widget) => {
+    const wrap = new FieldLabel().flexCol().gap(4);
+    wrap.child(new Box().opacity(0.7).text(labelText));
+    wrap.child(control);
     return wrap;
   };
-  form.append(
-    field("Avatar", avatarRow),
-    field("Name", nameInput),
-    field("Bio", bioInput),
-    field("Links", linksInput),
-  );
+  form
+    .child(field("Avatar", avatarRow))
+    .child(field("Name", nameInputWidget))
+    .child(field("Bio", bioInputWidget))
+    .child(field("Links", linksInputWidget));
 
   const ok = await customDialog({
     title: "Edit Profile",

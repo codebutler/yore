@@ -10,6 +10,7 @@
 
 import { getPreviewRenderer } from "../../mail/preview-renderers.js";
 import { customDialog } from "../../dialog.js";
+import { Box, Input, Checkbox } from "../../../sdk/gui/toolkit.ts";
 
 // The slice of a mail envelope this driver reads (the full protocol shape
 // lives in js/mail/protocol.js; payload typing is a separate burn-down).
@@ -55,33 +56,39 @@ export function createMailPreview(hostEl: unknown): MailPreview {
 // The "Add recipient by pubkey" dialog: a hex field + an optional
 // "save to Address Book as <name>" row. Resolves the entered values or null.
 export async function pubkeyDialog(): Promise<{ hex: string; saveName: string } | null> {
-  const body = document.createElement("div");
-  const input = document.createElement("input");
-  input.type = "text";
-  input.className = "mail-compose-paste-input";
-  input.placeholder = "64 hex characters";
+  // Toolkit widgets — the classic `.mail-compose-paste-input` class was
+  // never actually styled by any stylesheet (dead CSS; inline cssText did
+  // all the work), so the bare widget defaults reproduce exactly what
+  // painted.
+  const body = new Box();
+  const inputWidget = new Input({ bare: true }).w("100%").boxBorder();
+  inputWidget.placeholder("64 hex characters");
+  const input = inputWidget.el as HTMLInputElement;
   input.spellcheck = false;
-  input.style.cssText = "width:100%;box-sizing:border-box;";
-  body.appendChild(input);
-  const help = document.createElement("div");
-  help.textContent = "Ask the recipient to copy their Mail address from the Mail toolbar.";
-  help.style.cssText = "margin-top:6px;font-size:12px;opacity:0.7;";
-  body.appendChild(help);
+  body.child(inputWidget);
+  body.child(
+    new Box()
+      .mT(6)
+      .size(12)
+      .opacity(0.7)
+      .text("Ask the recipient to copy their Mail address from the Mail toolbar."),
+  );
 
-  const saveRow = document.createElement("div");
-  saveRow.style.cssText = "margin-top:8px;display:flex;align-items:center;gap:4px;";
-  const cb = document.createElement("input");
-  cb.type = "checkbox";
+  const saveRow = new Box().mT(8).flexRow().items("center").gap(4);
+  const cbWidget = new Checkbox();
+  const cb = cbWidget.el as HTMLInputElement;
   cb.id = "mail-compose-paste-save";
   const cbLabel = document.createElement("label");
   cbLabel.htmlFor = cb.id;
   cbLabel.textContent = " Save to Address Book as: ";
-  const nameInput = document.createElement("input");
-  nameInput.type = "text";
-  nameInput.placeholder = "Name";
+  const nameInputWidget = new Input({ bare: true });
+  nameInputWidget.placeholder("Name");
+  const nameInput = nameInputWidget.el as HTMLInputElement;
   nameInput.spellcheck = false;
-  saveRow.append(cb, cbLabel, nameInput);
-  body.appendChild(saveRow);
+  saveRow.child(cbWidget);
+  saveRow.el.appendChild(cbLabel);
+  saveRow.child(nameInputWidget);
+  body.child(saveRow);
 
   setTimeout(() => input.focus(), 0);
   const ok = await customDialog({
@@ -101,20 +108,16 @@ export async function pubkeyDialog(): Promise<{ hex: string; saveName: string } 
 // The "Save this sender to the Address Book?" dialog (clicking a preview's From
 // link for an unknown pubkey). Resolves the entered name or null on cancel.
 export async function newCardDialog(prompt: string, defaultName: string): Promise<string | null> {
-  const body = document.createElement("div");
-  const intro = document.createElement("div");
-  intro.textContent = prompt;
-  body.appendChild(intro);
-  const nameRow = document.createElement("div");
-  nameRow.style.marginTop = "8px";
-  const lbl = document.createElement("label");
-  lbl.textContent = "Name: ";
-  const nameInput = document.createElement("input");
-  nameInput.type = "text";
-  nameInput.value = defaultName || "";
+  const body = new Box();
+  body.child(new Box().text(prompt));
+  const nameRow = new Box().mT(8);
+  nameRow.el.appendChild(document.createTextNode("Name: "));
+  const nameInputWidget = new Input({ bare: true });
+  nameInputWidget.value(defaultName || "");
+  const nameInput = nameInputWidget.el as HTMLInputElement;
   nameInput.spellcheck = false;
-  nameRow.append(lbl, nameInput);
-  body.appendChild(nameRow);
+  nameRow.child(nameInputWidget);
+  body.child(nameRow);
   setTimeout(() => nameInput.focus(), 0);
   const ok = await customDialog({
     title: "New card",

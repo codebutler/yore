@@ -37,6 +37,7 @@ import { tooltip } from "../../tooltip.js";
 import type { SlideViewHandle } from "./view.ts";
 import { SAVE_DEBOUNCE_MS, UNDO_MAX, stripSlideNav, truncate } from "./slide-model.ts";
 import { createSelect } from "../../components/cb-select.js";
+import { Box, FieldLabel, Input, TextArea, Button } from "../../../sdk/gui/toolkit.ts";
 
 const ERASER = "#ffffff";
 
@@ -581,12 +582,15 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
 
   async function openShapeDialog(obj: SlideObj): Promise<void> {
     const { customDialog } = await import("../../dialog.js");
-    const wrap = document.createElement("div");
-    wrap.className = "slide-shape-dialog";
+    // Toolkit widgets for the row structure; the color/range inputs stay
+    // native (CLAUDE.md's documented "known gaps" — no custom helper yet)
+    // and `createSelect` stays the classic cb-select (an accepted helper,
+    // not a toolkit widget, since most of its construction sites are inside
+    // native modal <dialog> elements — see base.css's UI-primitives notes).
+    const wrap = new Box();
 
-    const typeRow = document.createElement("label");
-    typeRow.append("Shape");
-    typeRow.appendChild(document.createElement("br"));
+    const typeRow = new Box().mB(8);
+    typeRow.child(new FieldLabel("Shape").flexCol().mB(2));
     const typeSel = createSelect({
       options: [
         { value: "rect", label: "Rectangle" },
@@ -596,13 +600,11 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       value: obj.shape || "rect",
     });
     typeSel.style.width = "100%";
-    typeRow.appendChild(typeSel);
-    wrap.appendChild(typeRow);
-    wrap.appendChild(document.createElement("br"));
+    typeRow.el.appendChild(typeSel);
+    wrap.child(typeRow);
 
-    const strokeRow = document.createElement("label");
-    strokeRow.append("Stroke");
-    strokeRow.appendChild(document.createElement("br"));
+    const strokeRow = new Box().mB(8);
+    strokeRow.child(new FieldLabel("Stroke").flexCol().mB(2));
     const strokeColor = document.createElement("input");
     strokeColor.type = "color";
     strokeColor.value = obj.stroke || "#000000";
@@ -613,14 +615,11 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     strokeWidth.value = String(obj.strokeWidth ?? 2);
     strokeWidth.style.marginLeft = "8px";
     strokeWidth.style.verticalAlign = "middle";
-    strokeRow.appendChild(strokeColor);
-    strokeRow.appendChild(strokeWidth);
-    wrap.appendChild(strokeRow);
-    wrap.appendChild(document.createElement("br"));
+    strokeRow.el.append(strokeColor, strokeWidth);
+    wrap.child(strokeRow);
 
-    const fillRow = document.createElement("label");
-    fillRow.append("Fill");
-    fillRow.appendChild(document.createElement("br"));
+    const fillRow = new Box().mB(8);
+    fillRow.child(new FieldLabel("Fill").flexCol().mB(2));
     const hasFill = obj.fill && obj.fill !== "none";
     const fillSel = createSelect({
       options: [
@@ -633,13 +632,12 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     fillColor.type = "color";
     fillColor.value = hasFill ? obj.fill! : "#cccccc";
     fillColor.style.marginLeft = "8px";
-    fillRow.appendChild(fillSel);
-    fillRow.appendChild(fillColor);
-    wrap.appendChild(fillRow);
+    fillRow.el.append(fillSel, fillColor);
+    wrap.child(fillRow);
 
     const syncFill = () => {
       const isLine = typeSel.value === "line";
-      fillRow.hidden = isLine;
+      fillRow.el.hidden = isLine;
       fillColor.style.display = fillSel.value === "solid" && !isLine ? "" : "none";
     };
     typeSel.addEventListener("change", syncFill);
@@ -701,23 +699,22 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     const { customDialog } = await import("../../dialog.js");
     const stack = entry.stack!;
 
-    const wrap = document.createElement("div");
-    wrap.className = "slide-button-dialog";
+    // Toolkit widgets for the row structure; `createSelect` stays the
+    // classic cb-select (an accepted helper, not a toolkit widget) and the
+    // file-picker "Choose…" button keeps the documented pre-existing
+    // click-through-.cb-dialog-btn.primary compat hook unchanged.
+    const wrap = new Box();
 
-    const labelRow = document.createElement("label");
-    labelRow.append("Label");
-    labelRow.appendChild(document.createElement("br"));
-    const labelInput = document.createElement("input");
-    labelInput.type = "text";
-    labelInput.value = draft.label;
-    labelInput.style.width = "100%";
-    labelRow.appendChild(labelInput);
-    wrap.appendChild(labelRow);
-    wrap.appendChild(document.createElement("br"));
+    const labelRow = new Box().mB(8);
+    labelRow.child(new FieldLabel("Label").flexCol().mB(2));
+    const labelInputWidget = new Input({ bare: true }).w("100%").boxBorder();
+    labelInputWidget.value(draft.label);
+    const labelInput = labelInputWidget.el as HTMLInputElement;
+    labelRow.child(labelInputWidget);
+    wrap.child(labelRow);
 
-    const linkRow = document.createElement("label");
-    linkRow.append("Link to");
-    linkRow.appendChild(document.createElement("br"));
+    const linkRow = new Box().mB(8);
+    linkRow.child(new FieldLabel("Link to").flexCol().mB(2));
     const linkSel = createSelect({
       options: [
         { value: "rel:next", label: "Next card" },
@@ -732,70 +729,55 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       value: draft.linkKey,
     });
     linkSel.style.width = "100%";
-    linkRow.appendChild(linkSel);
-    wrap.appendChild(linkRow);
+    linkRow.el.appendChild(linkSel);
+    wrap.child(linkRow);
 
-    const urlRow = document.createElement("div");
-    urlRow.hidden = true;
-    const urlLab = document.createElement("label");
-    urlLab.append("URL");
-    urlLab.appendChild(document.createElement("br"));
-    const urlInput = document.createElement("input");
-    urlInput.type = "url";
-    urlInput.placeholder = "https://…";
-    urlInput.style.width = "100%";
-    urlInput.value = draft.url;
-    urlLab.appendChild(urlInput);
-    urlRow.appendChild(urlLab);
-    wrap.appendChild(urlRow);
+    const urlRow = new Box().mB(8);
+    urlRow.el.hidden = true;
+    urlRow.child(new FieldLabel("URL").flexCol().mB(2));
+    const urlInputWidget = new Input({ bare: true }).w("100%").boxBorder();
+    (urlInputWidget.el as HTMLInputElement).type = "url";
+    urlInputWidget.placeholder("https://…");
+    urlInputWidget.value(draft.url);
+    const urlInput = urlInputWidget.el as HTMLInputElement;
+    urlRow.child(urlInputWidget);
+    wrap.child(urlRow);
 
-    const fileRow = document.createElement("div");
-    fileRow.hidden = true;
-    const fileLab = document.createElement("label");
-    fileLab.append("File");
-    fileLab.appendChild(document.createElement("br"));
-    const fileInput = document.createElement("input");
-    fileInput.type = "text";
-    fileInput.readOnly = true;
-    fileInput.style.width = "80%";
-    fileInput.value = draft.path;
-    const filePick = document.createElement("button");
-    filePick.type = "button";
-    filePick.textContent = "Choose…";
+    const fileRow = new Box().mB(8);
+    fileRow.el.hidden = true;
+    fileRow.child(new FieldLabel("File").flexCol().mB(2));
+    const fileInputWidget = new Input({ bare: true }).w("80%").boxBorder();
+    (fileInputWidget.el as HTMLInputElement).readOnly = true;
+    fileInputWidget.value(draft.path);
+    const fileInput = fileInputWidget.el as HTMLInputElement;
+    const filePickWidget = new Button("Choose…");
     let pickRequested = false;
-    filePick.addEventListener("click", () => {
+    filePickWidget.onClick(() => {
       pickRequested = true;
       // customDialog is body-mounted, so its primary button lives in the
       // light document — click it to force-resolve, then run pickPath.
       document.querySelector<HTMLButtonElement>(".cb-dialog .cb-dialog-btn.primary")?.click();
     });
-    fileLab.appendChild(fileInput);
-    fileLab.appendChild(filePick);
-    fileRow.appendChild(fileLab);
-    wrap.appendChild(fileRow);
+    fileRow.child(fileInputWidget).child(filePickWidget);
+    wrap.child(fileRow);
 
-    const scriptRow = document.createElement("div");
-    scriptRow.hidden = true;
-    const scriptLab = document.createElement("label");
-    scriptLab.append("Script (Wren)");
-    scriptLab.appendChild(document.createElement("br"));
-    const scriptArea = document.createElement("textarea");
-    scriptArea.rows = 6;
-    scriptArea.spellcheck = false;
-    scriptArea.placeholder =
-      'Slide.next()\nSlide.answer("Hello!")\nG["n"] = (G["n"] || 0) + 1  // persists across clicks';
-    scriptArea.value = draft.script;
-    scriptArea.style.width = "100%";
-    scriptArea.style.fontFamily = "'VT323', monospace";
-    scriptArea.style.resize = "vertical";
-    scriptLab.appendChild(scriptArea);
-    scriptRow.appendChild(scriptLab);
-    wrap.appendChild(scriptRow);
+    const scriptRow = new Box().mB(8);
+    scriptRow.el.hidden = true;
+    scriptRow.child(new FieldLabel("Script (Wren)").flexCol().mB(2));
+    const scriptAreaWidget = new TextArea().rows(6).spellcheck(false);
+    scriptAreaWidget.placeholder(
+      'Slide.next()\nSlide.answer("Hello!")\nG["n"] = (G["n"] || 0) + 1  // persists across clicks',
+    );
+    scriptAreaWidget.value(draft.script);
+    scriptAreaWidget.el.style.resize = "vertical";
+    const scriptArea = scriptAreaWidget.el as HTMLTextAreaElement;
+    scriptRow.child(scriptAreaWidget);
+    wrap.child(scriptRow);
 
     const syncRows = () => {
-      urlRow.hidden = linkSel.value !== "url";
-      fileRow.hidden = linkSel.value !== "file";
-      scriptRow.hidden = linkSel.value !== "script";
+      urlRow.el.hidden = linkSel.value !== "url";
+      fileRow.el.hidden = linkSel.value !== "file";
+      scriptRow.el.hidden = linkSel.value !== "script";
     };
     linkSel.addEventListener("change", syncRows);
     syncRows();

@@ -96,7 +96,14 @@
           "path": "js/app-styles.js",
           "title": "app-styles",
           "blurb": "Shared stylesheet bundle adopted into every isolated app's shadow root.",
-          "exports": ["LEGACY_BASE_LAYER", "appBaseSheets", "layeredBaseSheets", "resolveAppSheets"]
+          "exports": [
+            "windowBodySheet",
+            "layeredWindowBodySheet",
+            "LEGACY_BASE_LAYER",
+            "appBaseSheets",
+            "layeredBaseSheets",
+            "resolveAppSheets"
+          ]
         },
         {
           "path": "js/audio.js",

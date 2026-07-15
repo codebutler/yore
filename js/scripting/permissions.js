@@ -93,18 +93,20 @@ export function createScriptPermissionGate() {
     },
     ask: async (appId, label) => {
       const { customDialog } = await import("../dialog.js");
-      const body = document.createElement("div");
-      const msg = document.createElement("div");
-      msg.append(
-        "Allow scripts to control ",
-        Object.assign(document.createElement("b"), { textContent: label }),
-        "?",
-      );
-      const note = document.createElement("div");
-      note.className = "cb-dialog-note";
-      note.textContent =
-        "“Always” and “Never” are remembered — change them later in Sharing settings.";
-      body.append(msg, note);
+      const { Box, Bold, Span, Label: TextLabel } = await import("../../sdk/gui/toolkit.ts");
+      const body = new Box()
+        .child(
+          new Box().children([
+            new Span("Allow scripts to control "),
+            new Bold(label),
+            new Span("?"),
+          ]),
+        )
+        .child(
+          new TextLabel()
+            .text("“Always” and “Never” are remembered — change them later in Sharing settings.")
+            .dialogNote(),
+        );
       // Esc / × resolve false → fall through to dismissal (deny once).
       return await customDialog({
         title: "Script Permission",

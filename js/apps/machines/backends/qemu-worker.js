@@ -239,6 +239,84 @@ function clipSet(text) {
   engine._qemu_wasm_input(CTL_CLIP_SET, n, 0);
 }
 
+// ── lazy part-streamed disk (media.lazy) ───────────────────────────────────
+// A read-only MEMFS file whose bytes are fetched on demand as fixed-size part
+// files — the v86/copy.sh scheme: `<base>/<start>-<end><ext>` per chunk (the
+// image URL's dirname is the base; e.g. …/windows2k-v2/0-262144.img). Modeled
+// on emscripten's FS.createLazyFile (same node surgery: a length-bearing
+// `contents` object + overridden stream_ops.read), but parts-aware and
+// chunk-wise (createLazyFile is single-URL Range + byte-at-a-time). Sync XHR
+// is legal here: FS reads run in a worker (this one, or a pthread worker —
+// both fine). QEMU opens the file read-only (the drive rides snapshot=on for
+// writes), so stream_ops.write is never hit.
+//
+// The chunk cache lives in THIS worker's JS heap (not the engine's 2.3 GB
+// wasm memory), and grows only with chunks the guest actually touches.
+function createLazyPartsFile(FS, parent, name, { url, size, chunkSize }) {
+  const extMatch = url.match(/\.[^./]+$/);
+  const ext = extMatch ? extMatch[0] : "";
+  let base = url.slice(0, url.length - ext.length);
+  if (!base.endsWith("/")) base += "-";
+  /** @type {Map<number, Uint8Array>} chunk index -> part bytes */
+  const cache = new Map();
+
+  const fetchPart = (n) => {
+    const start = n * chunkSize;
+    const partUrl = `${base}${start}-${start + chunkSize}${ext}`;
+    const xhr = new XMLHttpRequest();
+    xhr.open("GET", partUrl, false); // sync — we're in a worker
+    xhr.responseType = "arraybuffer";
+    xhr.send(null);
+    if (!(xhr.status >= 200 && xhr.status < 300)) {
+      throw new Error(`lazy disk: ${partUrl}: HTTP ${xhr.status}`);
+    }
+    return new Uint8Array(/** @type {ArrayBuffer} */ (xhr.response));
+  };
+  const chunk = (n) => {
+    let c = cache.get(n);
+    if (!c) {
+      c = fetchPart(n);
+      cache.set(n, c);
+    }
+    return c;
+  };
+
+  // `contents` needs .length (stat/llseek via usedBytes) and .get(idx)
+  // (mmap's fallback path); bulk reads go through our chunk-wise read below.
+  const contents = {
+    length: size,
+    get(idx) {
+      if (idx < 0 || idx >= size) return undefined;
+      return chunk((idx / chunkSize) | 0)[idx % chunkSize];
+    },
+  };
+  const node = FS.createFile(parent, name, { isDevice: false }, true, false);
+  node.contents = contents;
+  Object.defineProperties(node, {
+    usedBytes: {
+      get() {
+        return size;
+      },
+    },
+  });
+  const stream_ops = { ...node.stream_ops };
+  stream_ops.read = (stream, buffer, offset, length, position) => {
+    if (position >= size) return 0;
+    const n = Math.min(size - position, length);
+    let done = 0;
+    while (done < n) {
+      const p = position + done;
+      const c = chunk((p / chunkSize) | 0);
+      const co = p % chunkSize;
+      const take = Math.min(n - done, chunkSize - co);
+      buffer.set(c.subarray(co, co + take), offset + done);
+      done += take;
+    }
+    return n;
+  };
+  node.stream_ops = stream_ops;
+}
+
 async function boot(m) {
   // m.files maps asset name -> same-origin URL under vendor/qemu/ (resolved
   // by the host against its own module URL).
@@ -254,9 +332,11 @@ async function boot(m) {
   }
   // Derived x86 profiles boot a remote disk image: fetch it whole into
   // MEMFS as /pack/media.img, streaming progress to the BootProgress seam.
+  // Lazy (part-streamed) media skips the prefetch entirely — the MEMFS file
+  // is created as a lazy view in preRun (createLazyPartsFile below).
   // no-referrer: the v86 image host (i.copy.sh) 403s any request carrying a
   // Referer, and a worker's fetches don't inherit the page's referrer meta.
-  if (m.media) {
+  if (m.media && !m.media.lazy) {
     const resp = await fetch(m.media.url, { referrerPolicy: "no-referrer" });
     if (!resp.ok) throw new Error(`fetch boot image: ${resp.status}`);
     const fileName = m.media.url.split("/").pop();
@@ -297,6 +377,13 @@ async function boot(m) {
         FS.mkdir("/pack");
         for (const [name, bytes] of packEntries) {
           FS.writeFile("/pack/" + name, bytes);
+        }
+        if (m.media?.lazy) {
+          createLazyPartsFile(FS, "/pack", "media.img", m.media);
+          // snapshot=on writes its temporary qcow2 overlay to g_get_tmp_dir()
+          // → /var/tmp under emscripten, which MEMFS doesn't create by default.
+          FS.mkdir("/var");
+          FS.mkdir("/var/tmp");
         }
         if (savedState) {
           FS.writeFile("/state.bin", savedState);

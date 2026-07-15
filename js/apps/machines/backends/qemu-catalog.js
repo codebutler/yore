@@ -57,7 +57,7 @@ const ENGINE_FILES = [
 const BIOS_FILES = ["bios-256k.bin", "vgabios-stdvga.bin", "kvmvapic.bin", "linuxboot_dma.bin"];
 
 // The media kind → boot argv mapping (media.img is where qemu.js's worker
-// writes the fetched image in MEMFS). format=raw is explicit — QEMU warns
+// materializes the image in MEMFS). format=raw is explicit — QEMU warns
 // and write-restricts block 0 when it has to probe a raw image.
 const MEDIA_ARGS = {
   fda: ["-drive", "file=/pack/media.img,format=raw,if=floppy", "-boot", "a"],
@@ -65,13 +65,29 @@ const MEDIA_ARGS = {
   cdrom: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=cdrom", "-boot", "d"],
 };
 
+// Lazy (part-streamed) variants: the MEMFS file is a read-only lazy view
+// fetching 256KB–1MB parts on demand (qemu-worker's createLazyPartsFile), so
+// a writable disk needs snapshot=on — QEMU's automatic temporary qcow2 COW
+// overlay (writes land in /tmp in MEMFS, base stays read-only). A cdrom is
+// read-only by nature; no overlay.
+const LAZY_MEDIA_ARGS = {
+  hda: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=disk,snapshot=on", "-boot", "c"],
+  cdrom: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=cdrom", "-boot", "d"],
+};
+
 /**
  * Derive QEMU-bootable variants of v86 gallery profiles: entries whose boot
- * medium is exactly ONE plain image (fda/hda/cdrom) with a direct url+size —
- * no v86 save-state boots (`state`/`initial_state`), no 9p-root
- * (`filesystem`), no chunk-streamed images (`async`/`use_parts`), nothing
- * over MAX_MEDIA_BYTES. The derived profile keeps the source's id/name/icon
- * so the gallery can group the two into one tile.
+ * medium is exactly ONE image (fda/hda/cdrom) with a direct url+size — no
+ * v86 save-state boots (`state`/`initial_state`), no 9p-root (`filesystem`).
+ * Two media shapes qualify:
+ *   - plain whole-fetch images up to MAX_MEDIA_BYTES (fetched into MEMFS),
+ *   - part-streamed images (`async` + `use_parts` + `fixed_chunk_size`, the
+ *     uniform copy.sh scheme, any size): materialized as a LAZY read-only
+ *     MEMFS file fetching parts on demand (`media.lazy`), with writes going
+ *     to a temporary qcow2 overlay (snapshot=on) — the whole reason big
+ *     guests like Windows 2000 can boot under qemu at all.
+ * The derived profile keeps the source's id/name/icon so the gallery can
+ * group the two into one tile.
  * @param {Profile[]} v86Profiles
  * @returns {Profile[]}
  */
@@ -85,8 +101,15 @@ export function deriveQemuX86Profiles(v86Profiles) {
     if (kinds.length !== 1) continue;
     const kind = kinds[0];
     const media = c[kind];
-    if (!media?.url || !media.size || media.size > MAX_MEDIA_BYTES) continue;
-    if (media.async || media.use_parts || media.fixed_chunk_size) continue;
+    if (!media?.url || !media.size) continue;
+    // Part-streamed (lazy) vs whole-fetch. zstd-compressed parts would need
+    // a decompressor in the worker — skip those.
+    const lazy = !!(media.async && media.use_parts && media.fixed_chunk_size);
+    if (lazy && (media.url.endsWith(".zst") || !LAZY_MEDIA_ARGS[kind])) continue;
+    if (!lazy) {
+      if (media.size > MAX_MEDIA_BYTES) continue;
+      if (media.async || media.use_parts || media.fixed_chunk_size) continue;
+    }
     // Some catalog urls are protocol-relative; pin them to https so the
     // worker's fetch doesn't inherit an http dev-server scheme.
     const url = media.url.startsWith("//") ? `https:${media.url}` : media.url;
@@ -101,8 +124,10 @@ export function deriveQemuX86Profiles(v86Profiles) {
         pack: BIOS_FILES,
         // QEMU's own overhead wants a floor beyond v86's often-tiny sizes.
         memoryBytes: Math.max(c.memory_size ?? 64 * MB, 128 * MB),
-        media: { kind, url, size: media.size },
-        args: [...MEDIA_ARGS[kind], ...BASE_ARGS],
+        media: lazy
+          ? { kind, url, size: media.size, lazy: true, chunkSize: media.fixed_chunk_size }
+          : { kind, url, size: media.size },
+        args: [...(lazy ? LAZY_MEDIA_ARGS : MEDIA_ARGS)[kind], ...BASE_ARGS],
       },
     });
   }

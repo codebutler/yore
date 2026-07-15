@@ -59,7 +59,7 @@ import {
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { storage } from "../../app-state.js";
 import { promptDialog, confirmDialog, alertDialog, textFieldDialog } from "../../dialog.js";
-import { openMenu } from "../../menu.js";
+import { openMenu } from "../../../sdk/gui/menu.ts";
 import { openApp } from "../../app-registry.js";
 import { getIdentity } from "../../net-fs/identity.js";
 import { SITE_ROOT } from "../../net-web/config.js";

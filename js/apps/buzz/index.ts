@@ -13,7 +13,7 @@ import { toggleAppVisibility, quitApp } from "../../app-registry.js";
 import { on as busOn, emit as busEmit } from "../../bus.js";
 import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
 import { add as addTray, remove as removeTray, update as updateTray } from "../../taskbar/tray.js";
-import { openContextMenu } from "../../context-menu.js";
+import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import { activityProp } from "../../activity.js";
 import { loadOrCreate as loadIdentity, current as currentIdentity } from "../../identity.js";
 import { ensureOnline, networkState, SELF } from "../../network/index.js";

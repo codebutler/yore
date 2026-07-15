@@ -36,7 +36,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
-import { openMenu } from "../../menu.js";
+import { openMenu } from "../../../sdk/gui/menu.ts";
 import * as tray from "../../taskbar/tray.js";
 import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
 import { loadAppModule } from "../../app-registry.js";

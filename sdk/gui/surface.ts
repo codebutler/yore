@@ -10,9 +10,10 @@
 // build a positioned, self-dismissing, animated floater ON that base.
 // `sdk/gui/menu.ts`'s `openMenu()` is the full js/menu.js-parity menu engine
 // built on this Surface/Popover primitive (shell-migration epic #420, menu
-// convergence PR1) — this file no longer has its own menu wrapper. This is
-// the primitive that Phase 4 is meant to absorb js/dialog.js / js/tooltip.js
-// onto too; js/menu.js itself stays in place (unconverted callers) until PR2.
+// convergence PR1+PR2) — this file no longer has its own menu wrapper, and
+// menu.ts is now the ONLY menu implementation (PR2 converted every caller
+// and deleted js/menu.js + its friends). This is the primitive that Phase 4
+// is meant to absorb js/dialog.js / js/tooltip.js onto too.
 //
 // ── The document-level cascade problem (and the fix) ──
 // A body-mounted floater built from toolkit widgets would lose the cascade:

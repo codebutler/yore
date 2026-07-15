@@ -9,8 +9,16 @@
 
 import { add as addTray, update as updateTray } from "./tray.js";
 import { getMasterVolume, setMasterVolume, isMuted, setMuted, audioProp } from "../audio.js";
-import { openContextMenu } from "../context-menu.js";
+
 import { getEdge } from "./edge.js";
+
+// Dynamic import: this module is statically imported by main.js (via
+// js/taskbar/index.js — part of the pre-swControlled boot graph), so a
+// static import of the .ts engine would break the first uncontrolled page
+// load — see main.js's `swControlled` comment.
+function openContextMenu(x, y, items) {
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
+}
 
 let flyoutEl = null;
 

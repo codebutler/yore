@@ -15,7 +15,7 @@
 import { listWindows, bringToFront, TOPIC_WINDOWS_CHANGED } from "../window-manager/index.js";
 import { on as busOn } from "../bus.js";
 import { closeWindow, minimizeWindow, restoreWindow, toggleMaximize } from "../window-actions.js";
-import { openContextMenu } from "../context-menu.js";
+
 import { APPS, appPath } from "../app-registry.js";
 import { glyphForApp, paintGlyph } from "../icon-glyph.js";
 import { isMobile } from "../mobile.js";
@@ -31,6 +31,14 @@ import { isOnCurrentWorkspace } from "../virtual-desktops.js";
 import { wireDragReorder as installDragReorder } from "./drag-reorder.js";
 import { isWindowEl } from "../window-manager/window-el.js";
 import { createTaskButton } from "./elements.js";
+
+// Dynamic import: this module is statically imported by main.js (via
+// js/taskbar/index.js — part of the pre-swControlled boot graph), so a
+// static import of the .ts engine would break the first uncontrolled page
+// load — see main.js's `swControlled` comment.
+function openContextMenu(x, y, items) {
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
+}
 
 let stripEl = null;
 

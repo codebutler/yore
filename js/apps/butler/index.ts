@@ -17,7 +17,7 @@
 
 import { toolkitApp, mountToolkitWindow } from "../../gui-app.ts";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { openMenu } from "../../menu.js";
+import { openMenu } from "../../../sdk/gui/menu.ts";
 import * as tray from "../../taskbar/tray.js";
 import {
   toggleAppVisibility,

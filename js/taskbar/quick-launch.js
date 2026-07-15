@@ -17,9 +17,17 @@ import {
 import { APPS, loadAppModule, openApp } from "../app-registry.js";
 import { openEntry } from "../file-opener.js";
 import { paintGlyph, glyphForEntry, glyphForApp } from "../icon-glyph.js";
-import { openContextMenu } from "../context-menu.js";
+
 import { wireDragReorder } from "./drag-reorder.js";
 import { createQuickLaunchIcon } from "./elements.js";
+
+// Dynamic import: this module is statically imported by main.js (via
+// js/taskbar/index.js — part of the pre-swControlled boot graph), so a
+// static import of the .ts engine would break the first uncontrolled page
+// load — see main.js's `swControlled` comment.
+function openContextMenu(x, y, items) {
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
+}
 
 const PIN_DIR = "/Home/Library/Launcher";
 const REORDER_MIME = "application/x-cb-ql-reorder";

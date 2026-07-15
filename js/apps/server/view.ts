@@ -54,7 +54,7 @@ import {
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openApp } from "../../app-registry.js";
 import { confirmDialog, promptDialog } from "../../dialog.js";
-import { openMenu } from "../../menu.js";
+import { openMenu } from "../../../sdk/gui/menu.ts";
 import { stat as vfsStat } from "../../vfs/index.js";
 import { on as busOn } from "../../bus.js";
 import {

@@ -295,7 +295,7 @@ export function createTreeStore(opts: { onChange: () => void }): TreeStoreContro
     onOpen: (path: string) => void,
   ): Promise<void> {
     if (id === HOST_SLOT_ID) {
-      const { openMenu } = await import("./menu.js");
+      const { openMenu } = await import("../sdk/gui/menu.ts");
       openMenu({
         x,
         y,

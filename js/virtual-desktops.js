@@ -296,12 +296,13 @@ export function initVirtualDesktops() {
       const e = /** @type {MouseEvent} */ (ev);
       e.preventDefault();
       e.stopPropagation();
-      const { openContextMenu } = await import("./context-menu.js");
+      const { openContextMenu } = await import("../sdk/gui/menu.ts");
+      /** @type {import("../sdk/gui/menu.ts").MenuItem[]} */
       const items = [];
       for (let i = 0; i < NUM_DESKTOPS; i++) {
         items.push({
           label: `Desktop ${i + 1}`,
-          indicator: "radio",
+          indicator: /** @type {"radio"} */ ("radio"),
           current: i === current,
           radioGroup: "virtual-desktops",
           action: () => switchToDesktop(i),

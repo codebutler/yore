@@ -47,8 +47,7 @@ import {
   update as updateTray,
   setStyleVars as setTrayStyleVars,
 } from "../../taskbar/tray.js";
-import { openMenu } from "../../menu.js";
-import { openContextMenu } from "../../context-menu.js";
+import { openMenu, openContextMenu } from "../../../sdk/gui/menu.ts";
 import { openApp, toggleAppVisibility, quitApp } from "../../app-registry.js";
 import { setMusic, clearMusic } from "../../activity.js";
 import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.js";

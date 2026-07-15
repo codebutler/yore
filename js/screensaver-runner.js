@@ -17,7 +17,15 @@ import { startApp, stopApp, currentVisualId } from "./app-registry.js";
 import { enterSaverMode, exitSaverMode } from "./canvas-grid.js";
 import { pushHandler } from "./keyboard.js";
 import { property as busProperty } from "./bus.js";
-import { closeAllMenus } from "./menu.js";
+
+// Dynamic import: this module is reached from main.js's pre-swControlled
+// boot graph (via screensaver-orchestrator.js), so a static import of the
+// .ts engine would break the first uncontrolled page load — see main.js's
+// `swControlled` comment.
+async function closeAllMenus() {
+  const m = await import("../sdk/gui/menu.ts");
+  m.closeAllMenus();
+}
 
 // Bus property mirroring the active flag. Subscribers fire with (next, prev) —
 // initial call carries (false, undefined). meta-tracker.js mirrors this topic
@@ -136,7 +144,7 @@ export async function runSaver(id, { isPreview = false, onDismiss = null } = {})
   // Close transient chrome that would otherwise float ABOVE the saver:
   // context menus stamp at a very high z-index, and an open Start menu would
   // reappear stale once the saver is dismissed.
-  closeAllMenus();
+  await closeAllMenus();
   document.dispatchEvent(new CustomEvent("cb-start:close"));
 
   run.priorFocus =

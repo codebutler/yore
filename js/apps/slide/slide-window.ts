@@ -972,11 +972,11 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   }
 
   async function openJumpMenu(bounds: { left: number; bottom: number }): Promise<void> {
-    const { openMenu } = await import("../../menu.js");
+    const { openMenu } = await import("../../../sdk/gui/menu.ts");
     const stack = entry.stack!;
     interface JumpMenuItem {
       label?: string;
-      indicator?: string;
+      indicator?: "radio" | "check";
       current?: boolean;
       action?: () => void;
       separator?: boolean;
@@ -987,7 +987,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       const hint = firstText ? ` — ${truncate(firstText.content!, 30)}` : "";
       return {
         label: `Card ${i + 1}${hint}`,
-        indicator: "radio",
+        indicator: "radio" as const,
         current: i === stack.current,
         action: () => gotoCard(i),
       };
@@ -999,7 +999,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
         const count = stack.cards.filter((c) => c.bgId === bg.id).length;
         return {
           label: `Background ${i + 1} (${count} card${count === 1 ? "" : "s"})`,
-          indicator: "radio",
+          indicator: "radio" as const,
           current: bg.id === curCard.bgId,
           action: () => {
             assignBg(stack, stack.current, bg.id);
@@ -1014,7 +1014,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     const curCard = stack.cards[stack.current];
     const transItems = (TRANSITIONS as Array<{ id: string; label: string }>).map((t) => ({
       label: t.label,
-      indicator: "radio",
+      indicator: "radio" as const,
       current: (curCard.transition || "none") === t.id,
       action: () => {
         curCard.transition = t.id;

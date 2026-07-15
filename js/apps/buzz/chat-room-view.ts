@@ -23,7 +23,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { openContextMenu } from "../../context-menu.js";
+import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import { alertDialog, promptDialog } from "../../dialog.js";
 import { current as currentIdentity } from "../../identity.js";
 import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "./rooms.js";

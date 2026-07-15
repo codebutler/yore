@@ -2,11 +2,15 @@
 //   Toys ▸ None, <all wallpaper apps>
 //   New  ▸ <every app's `creates:` entries>
 // All menu mechanics (submenus, triangle trick, keyboard nav, click
-// outside, viewport clamping) live in js/menu.js. The "New" submenu
+// outside, viewport clamping) live in sdk/gui/menu.ts. The "New" submenu
 // is registry-driven — adding a new createable type means adding a
 // `creates:` entry to the owning app, no changes here.
+//
+// Dynamic import of the .ts engine: this module is statically imported by
+// main.js (part of the pre-swControlled boot graph), so a static import of
+// a .ts file would break the first uncontrolled page load — see main.js's
+// `swControlled` comment.
 
-import { openMenu } from "../menu.js";
 import { appsByCategory, currentVisualId, creatableFiles } from "../app-registry.js";
 import { setWallpaper, getWallpaper } from "./wallpaper.js";
 import { createFile } from "../file-creator.js";
@@ -80,13 +84,17 @@ export function initDesktopContextMenu() {
     const tgt = /** @type {HTMLElement} */ (e.target);
     if (tgt.closest && tgt.closest(DESKTOP_GUARD)) return;
     e.preventDefault();
-    openMenu({
-      x: e.clientX,
-      y: e.clientY,
-      items: [
-        { label: "Toys", items: wallpaperItems },
-        { label: "New", items: newItems },
-      ],
+    const x = e.clientX;
+    const y = e.clientY;
+    import("../../sdk/gui/menu.ts").then(({ openMenu }) => {
+      openMenu({
+        x,
+        y,
+        items: [
+          { label: "Toys", items: wallpaperItems },
+          { label: "New", items: newItems },
+        ],
+      });
     });
   });
 }

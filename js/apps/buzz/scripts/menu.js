@@ -4,7 +4,7 @@
 // are the standard top entries; "Open Scripts Folder…" launches Filer
 // at the seed dir so the user can drop in / rename / delete files.
 
-import { openMenu } from "../../../menu.js";
+import { openMenu } from "../../../../sdk/gui/menu.ts";
 import { loadAppModule } from "../../../app-registry.js";
 import { showConsole, reload, listScripts, setEnabled, SCRIPTS_DIR } from "./index.js";
 

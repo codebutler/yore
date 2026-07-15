@@ -21,7 +21,9 @@ import { searchGames, resolveSwf, thumbUrl, type CatalogGame } from "./store.ts"
 
 const MOVIE_EXTS = ["swf", "spl"];
 
-// The js/menu.js item shape this driver produces (menus are .js — untyped).
+// The sdk/gui/menu.ts `MenuItem` shape this driver produces, restated
+// locally (a structural subset) so this DOM driver stays independent of an
+// app-facing import per the driver-file convention.
 export interface FlashMenuItem {
   label?: string;
   action?: () => void;

@@ -6,7 +6,7 @@
 // whenever the window hides/quits — keeps the hardware indicator honest.
 
 import { toolkitApp } from "../../gui-app.ts";
-import { openMenu } from "../../menu.js";
+import { openMenu } from "../../../sdk/gui/menu.ts";
 import { FILTERS } from "./filters.js";
 import { buildCamView } from "./view.ts";
 import { createCamDriver, type CamDriver } from "./cam-window.ts";

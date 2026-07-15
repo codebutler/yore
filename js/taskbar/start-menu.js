@@ -2,15 +2,14 @@
 // modal above the start button. Folders (e.g. /Apps/Games) become
 // nested submenus.
 //
-// Keyboard nav uses context-menu-keyboard.js (the same helper desktop-menu
-// uses), giving us arrows / Enter / Esc / type-to-jump for free.
+// Keyboard nav uses sdk/gui/menu.ts's wireMenuKeyboard (the same helper the
+// desktop/app context menus use), giving us arrows / Enter / Esc /
+// type-to-jump for free.
 
 import { list as vfsList, stat as vfsStat, isSharedPath } from "../vfs/index.js";
 import { APPS } from "../app-registry.js";
 import { createGlyph, glyphForEntry } from "../icon-glyph.js";
 import { openEntry } from "../file-opener.js";
-import { wireContextMenuKeyboard } from "../context-menu-keyboard.js";
-import { beginSafeZone, endSafeZone, safeOpen, cancelPending } from "../menu-triangle.js";
 import { workingArea } from "../window-manager/index.js";
 import { lockScreen } from "../screensaver-orchestrator.js";
 import { showLogOffDialog } from "../boot-session.js";
@@ -19,7 +18,6 @@ import { on as busOn } from "../bus.js";
 import { isMobile } from "../mobile.js";
 import { getEdge } from "./edge.js";
 import { getIdentity } from "../net-fs/identity.js";
-import { openContextMenu } from "../context-menu.js";
 import {
   isPinned as isQlPinned,
   pinToQuickLaunch,
@@ -28,6 +26,26 @@ import {
 } from "./quick-launch.js";
 import { openRunDialog } from "../run-dialog.js";
 import { DROPLETS_DIR } from "../scripting/droplet-manifest.js";
+
+// Dynamic import: this module is statically imported by main.js (via
+// js/taskbar/index.js — part of the pre-swControlled boot graph), so a
+// static import of the .ts engine would break the first uncontrolled page
+// load — see main.js's `swControlled` comment. Loaded once and cached; the
+// engine's `wireMenuKeyboard`/`openContextMenu` exports and its `SafeZone`
+// class replace context-menu-keyboard.js + menu-triangle.js (kept as a
+// SEPARATE instance from the engine's own module-scoped one — the start
+// menu manages its own independent submenu stack, mirroring the old
+// module-scoped menu-triangle.js singleton this file used exclusively).
+let menuMod = null;
+let safeZone = null;
+let menuModPromise = null;
+function loadMenuMod() {
+  return (menuModPromise ??= import("../../sdk/gui/menu.ts").then((m) => {
+    menuMod = m;
+    safeZone = new m.SafeZone();
+    return m;
+  }));
+}
 
 let menuEl = null;
 let activeUnregister = null;
@@ -80,6 +98,8 @@ async function openMenu() {
     closeMenu();
     return;
   }
+
+  await loadMenuMod();
 
   const startBtn = document.querySelector("cb-start-button");
   if (!startBtn) return;
@@ -190,7 +210,7 @@ async function openMenu() {
   // Trigger the open animation by adding the class after mount so the
   // transition starts from the pre-state.
   requestAnimationFrame(() => menuEl?.classList.add("open"));
-  activeUnregister = wireContextMenuKeyboard(menuEl, kbItems, closeMenu);
+  activeUnregister = menuMod.wireMenuKeyboard(menuEl, kbItems, closeMenu);
   _activeOnClose = closeMenu;
 
   // Defer the outside-click listener so the same pointerdown that
@@ -356,18 +376,20 @@ function buildRow(it) {
     // pointerdown-only — see the activate handler below.
     if (!isMobile()) {
       row.addEventListener("pointerenter", (e) => {
-        safeOpen(e.clientX, e.clientY, () => showSubmenu(row, it, { x: e.clientX, y: e.clientY }));
+        safeZone.open(e.clientX, e.clientY, () =>
+          showSubmenu(row, it, { x: e.clientX, y: e.clientY }),
+        );
       });
-      row.addEventListener("pointerleave", cancelPending);
+      row.addEventListener("pointerleave", () => safeZone.cancelPending());
     }
   } else if (!isMobile()) {
     // Hovering a leaf dismisses any submenu open at THIS depth or
     // deeper — but respect the triangle safe zone so passing over a
     // leaf en route to the open flyout doesn't dismiss it.
     row.addEventListener("pointerenter", (e) => {
-      safeOpen(e.clientX, e.clientY, () => removeSubmenusBelowRow(row));
+      safeZone.open(e.clientX, e.clientY, () => removeSubmenusBelowRow(row));
     });
-    row.addEventListener("pointerleave", cancelPending);
+    row.addEventListener("pointerleave", () => safeZone.cancelPending());
   }
   row.addEventListener("pointerdown", (e) => {
     // Right-click is reserved for the Pin/Unpin context menu below; it
@@ -375,7 +397,7 @@ function buildRow(it) {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    cancelPending();
+    safeZone.cancelPending();
     // On mobile a folder row drills INTO its submenu on tap. Desktop opens
     // the submenu on hover and runs `activate` (open-in-Filer) on click, but
     // touch has no hover — so without this the tap falls through to
@@ -417,7 +439,7 @@ function buildRow(it) {
                 icon: it.vfsEntry.icon || null,
               }),
           };
-      openContextMenu(e.clientX, e.clientY, [action]);
+      menuMod.openContextMenu(e.clientX, e.clientY, [action]);
     });
   }
   return {
@@ -465,7 +487,7 @@ function removeSubmenusFromDepth(depth) {
     setTimeout(() => el.remove(), 140);
   }
   // No live submenu anywhere → safe-zone has nothing to guard.
-  if (submenuStack.length === 0) endSafeZone();
+  if (submenuStack.length === 0) safeZone.end();
 }
 
 function removeSubmenusBelowRow(row) {
@@ -490,7 +512,7 @@ async function showSubmenu(parentRow, spec, cursor = null) {
     items = [];
   }
   // The menu may have closed while buildItems was awaiting VFS I/O — or
-  // this call may be the late-firing tail of safeOpen's triangle-trick
+  // this call may be the late-firing tail of safeZone.open's triangle-trick
   // timer. Either way, parentRow is now detached and menuEl is null;
   // continuing would null-deref containerEl below.
   if (!menuEl || !parentRow.isConnected) return;
@@ -538,7 +560,7 @@ async function showSubmenu(parentRow, spec, cursor = null) {
   // the parent menu's keyboard handler resumes via the pushHandler
   // stack once this one unregisters.
   const closeThis = () => removeSubmenusFromDepth(depth);
-  const unregister = wireContextMenuKeyboard(sub, subKbItems, closeThis, { onLeft: closeThis });
+  const unregister = menuMod.wireMenuKeyboard(sub, subKbItems, closeThis, { onLeft: closeThis });
   submenuStack.push({ el: sub, unregister });
 
   // Position relative to the immediate parent container (main menu or
@@ -577,12 +599,17 @@ async function showSubmenu(parentRow, spec, cursor = null) {
     sub.style.left = left + "px";
     sub.style.top = top + "px";
     if (cursor) {
-      beginSafeZone({
-        submenuEl: sub,
-        parentMenuEl: undefined,
+      safeZone.begin({
+        rect: sub.getBoundingClientRect(),
         cursorX: cursor.x,
         cursorY: cursor.y,
         side,
+        // The start menu's submenu stack has no single "parent menu"
+        // element to toggle a hover-suppress class on (each level is its
+        // own free-floating .cb-start-submenu) — this file never used
+        // that CSS suppression (it always passed `parentMenuEl: undefined`
+        // to the old beginSafeZone), so parity is a no-op here too.
+        onActive: () => {},
       });
     }
   });

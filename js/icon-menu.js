@@ -3,7 +3,6 @@
 // empty-area right-click). Same code path both places so behavior stays
 // consistent.
 
-import { openContextMenu } from "./context-menu.js";
 import {
   moveToTrash as vfsMoveToTrash,
   restoreFromTrash as vfsRestoreFromTrash,
@@ -31,6 +30,14 @@ import {
   unpinFromQuickLaunch,
   findPinByTarget,
 } from "./taskbar/quick-launch.js";
+
+// Dynamic import: this module is statically imported by js/desktop/index.js
+// (part of main.js's pre-swControlled boot graph), so a static import of the
+// .ts engine would break the first uncontrolled page load — see main.js's
+// `swControlled` comment.
+function openContextMenu(x, y, items) {
+  import("../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
+}
 
 const TRASH_PREFIX = "/Home/Trash/";
 function isInTrash(path) {

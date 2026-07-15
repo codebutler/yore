@@ -81,7 +81,7 @@ import {
   refreshAll as refreshAllPure,
 } from "../../beacon/feed-store.js";
 import { promptDialog, alertDialog, confirmDialog } from "../../dialog.js";
-import { openContextMenu } from "../../context-menu.js";
+import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
 import { on as busOn } from "../../bus.js";
 import { current } from "../../identity.js";
@@ -275,7 +275,7 @@ function beaconView(
   }
 
   function openPostMenu(x: number, y: number, ev: BeaconEvent): void {
-    const items: unknown[] = [
+    const items: MenuItem[] = [
       readIds.has(ev.id)
         ? { label: "Mark as unread", action: () => setRead(ev.id, false) }
         : { label: "Mark as read", action: () => setRead(ev.id, true) },
@@ -398,7 +398,7 @@ function beaconView(
     return (e) => {
       e.preventDefault();
       const p = e as Pointerish;
-      const items: unknown[] = [{ label: "Mark feed read", action: () => markFeedRead(value) }];
+      const items: MenuItem[] = [{ label: "Mark feed read", action: () => markFeedRead(value) }];
       if (subSet.has(value)) {
         items.push({ separator: true });
         items.push({

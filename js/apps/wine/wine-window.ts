@@ -93,11 +93,30 @@ interface WineExports {
   menu_paint_dropdown?(hwnd: number, top: number, x: number, y: number, hover: number): void;
   menu_dropdown_height?(hwnd: number, top: number): number;
   wnd_top_level?(hwnd: number): number;
+  get_esp?(): number;
 }
 
 // The guest C:\ filesystem (vendored VirtualFS) — structural type shared with
 // the mirror adapter (mirror.ts), which wraps its mutating methods.
 type WineVfs = GuestFs;
+
+// The vendored host-import context (`getImports()`'s `ctx`, also stored as
+// `wine.hostCtx`). `exports` is a live getter → `instance.exports`; `_espTop`
+// is stamped by this driver to arm the stack-corruption guard (see boot()).
+interface WineHostCtx {
+  vfs?: WineVfs;
+  lastUnimplemented?: string;
+  exports?: { get_esp?(): number } | null;
+  _espTop?: number;
+}
+
+// The global `createHostImports(ctx)` factory (a vendored classic-script
+// function). We wrap it to install a `log_api_exit` hook without editing the
+// vendored source — see the stack guard in boot().
+interface HostImportsBase {
+  host: { log_api_exit?: () => void } & Record<string, unknown>;
+}
+type HostImportsFactory = (ctx: WineHostCtx) => HostImportsBase;
 
 // One guest window record in the renderer's `windows` map.
 interface GuestWin {
@@ -166,7 +185,7 @@ interface WineInstance {
   renderer: Renderer | null;
   apiTable: unknown;
   verbose: boolean;
-  hostCtx?: { vfs?: WineVfs; lastUnimplemented?: string };
+  hostCtx?: WineHostCtx;
   _exeBytes?: Uint8Array;
   _exeName?: string;
   _exeUrl?: string;
@@ -722,6 +741,10 @@ export function createWineDriver(
       if (!view) {
         if (!primaryAssigned) {
           primaryAssigned = true;
+          // A real window opened — disarm the stack guard (its scope is the
+          // never-opens-a-window freeze; past here the window is closeable and
+          // worker threads may run on their own stacks).
+          if (wine?.hostCtx) wine.hostCtx._espTop = 0;
           view = adoptPrimary(win);
         } else {
           view = spawnSecondary(win);
@@ -1127,7 +1150,51 @@ export function createWineDriver(
       w.renderer = r; // set before init so it won't create its own
       w.primeAudio();
       cb.onStatus("Booting…");
-      await w.init(staging);
+
+      // Deterministic guest-stack-corruption guard. The interpreter dispatches
+      // every Win32 call through a trampoline that does a hardcoded stdcall
+      // cleanup (`esp += 4 + nargs*4`) per API; a wrong byte count drifts the
+      // guest ESP so every later call reads its args from the wrong stack slots
+      // → garbage pointers (bad window titles) and an infinite spin with no
+      // trap (plausible-but-wrong memory never faults). The trampoline already
+      // calls a post-dispatch hook `log_api_exit` after EVERY call, but the
+      // vendored JS binds it to an empty stub. Wrap the global factory (without
+      // editing vendored source) so the hook validates the stack pointer: once
+      // armed (below, at run start) it throws the moment ESP rises above the
+      // entry frame — impossible in correct code — turning the silent freeze
+      // into a real fault surfaced by run()'s catch. No timers, no thresholds:
+      // it fires on the exact corrupting call. Restored right after init()
+      // binds the imports so the wrap can't leak to other subsystems.
+      const glob = globalThis as unknown as { createHostImports?: HostImportsFactory };
+      const origFactory = glob.createHostImports;
+      if (origFactory) {
+        glob.createHostImports = (hctx: WineHostCtx) => {
+          const built = origFactory(hctx);
+          built.host.log_api_exit = () => {
+            const top = hctx._espTop;
+            if (!top || !hctx.exports) return;
+            let esp: number;
+            try {
+              esp = (hctx.exports.get_esp?.() ?? 0) >>> 0;
+            } catch {
+              return;
+            }
+            if (esp && esp > (top >>> 0) + 16) {
+              throw new Error(
+                `guest stack corrupted: ESP=0x${esp.toString(16)} rose above the ` +
+                  `run-start stack top 0x${(top >>> 0).toString(16)} — a Win32 call ` +
+                  `cleaned up the wrong number of argument bytes (stdcall mismatch).`,
+              );
+            }
+          };
+          return built;
+        };
+      }
+      try {
+        await w.init(staging);
+      } finally {
+        if (origFactory) glob.createHostImports = origFactory;
+      }
 
       cb.onStatus("Loading PE…");
       loadExeBytes(w, input.bytes, input.name);
@@ -1202,6 +1269,14 @@ export function createWineDriver(
       );
       if (dllConfigs.length) cb.onStatus(`Loading ${dllConfigs.length} DLL(s)…`);
       await w.loadDlls(dllConfigs);
+
+      // Arm the stack-corruption guard: capture the entry point's ESP as the
+      // outermost frame it will ever unwind to (read AFTER loadDlls, so a messy
+      // DllMain unwind during load isn't the reference, but BEFORE run() so the
+      // first guest instruction is measured against it). Disarmed the moment a
+      // window opens (composeManaged) — this guards only the "runs but never
+      // opens a window" freeze; a windowed app that later hangs is closeable.
+      if (w.hostCtx) w.hostCtx._espTop = (ex.get_esp?.() ?? 0) >>> 0;
 
       w.run();
       cb.onStatus(`Starting ${input.name}…`);

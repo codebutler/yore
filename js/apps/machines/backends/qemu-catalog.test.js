@@ -55,6 +55,15 @@ describe("qemu-catalog", () => {
     expect(argv).toContain("virtserialport,chardev=ga0,name=org.qemu.guest_agent.0");
   });
 
+  test("the native Linux profile carries the clipboard vdagent channel", () => {
+    const linux = QEMU_PROFILES.find((p) => p.id === "qemu-linux-x86_64");
+    expect(linux?.config.clipboard).toBe(true);
+    const argv = linux?.config.args.join(" ") ?? "";
+    // Stock qemu-vdagent chardev on the canonical spice port name.
+    expect(argv).toContain("qemu-vdagent,id=vdagent,name=vdagent,clipboard=on");
+    expect(argv).toContain("virtserialport,chardev=vdagent,name=com.redhat.spice.0");
+  });
+
   test("derived x86 profiles mirror v86 ids and obey the media rules", () => {
     const derived = deriveQemuX86Profiles(V86_PROFILES);
     expect(derived.length).toBeGreaterThan(0);

@@ -183,6 +183,7 @@
  *  @property {(image: ArrayBuffer) => void} [insertCd]  optional: hot-insert a CD image (takes buffer ownership; see header)
  *  @property {() => void} [ejectCd]  optional: eject the CD (see header)
  *  @property {MachineDevice[]} [devices]  optional: the guest's virtual hardware, shown as VirtualBox-style status-bar indicators (see header)
+ *  @property {() => Promise<boolean>} [clipboardOwnsProbe]  optional test hook: resolves true if a browser→guest clipboard push currently owns the guest clipboard hub (qemu clipboard peer). Proves the browser→hub path without a GUI guest; backends without clipboard omit it.
  *  @property {() => Promise<Blob>} saveState   snapshot for persistence
  *  @property {() => Promise<void>} destroy     full power-off teardown
  */

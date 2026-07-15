@@ -3197,13 +3197,13 @@ export class NavGroup extends Box {
 
 // A classic menubar item — a real <button> that owns its own popup: on
 // click it resolves `.menu(fn)` (a sync or async array of menu.js-shaped
-// item specs) and opens the toolkit's own `openMenu` (sdk/gui/surface.ts)
+// item specs) and opens the toolkit's own `openMenu` (sdk/gui/menu.ts)
 // anchored to itself, so the caller never touches openMenu directly. Drop
 // these into a `Toolbar` for a Win32-style File/Edit/Help menubar (retro,
 // the sole consumer). Previously wrapped the OS <cb-menu-button> custom
 // element, which opened through js/menu.js; retro's item specs (label,
 // action, separator, disabled, `indicator: "check"`, current) are a strict
-// subset of surface.ts's `MenuItem` shape — `current` alone already renders
+// subset of menu.ts's `MenuItem` shape — `current` alone already renders
 // the checkmark look there, so the js/menu.js-only `indicator`/`radioGroup`/
 // `keepOpen` fields are simply unused, not silently dropped behavior. The
 // caret glyph (`::after` content on the old cb-menu-button tag) is now a
@@ -3246,15 +3246,16 @@ export class MenuButton extends Widget {
     const r = this.el.getBoundingClientRect();
     const anchor = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
     this._open.set(true);
-    // Dynamic import breaks the toolkit↔surface static cycle — same pattern
-    // as Select's dropdown (surface.ts statically imports toolkit widgets;
-    // this open path is the only reverse edge, and it's lazy/user-triggered).
-    const { openMenu } = await import("./surface.ts");
+    // Dynamic import breaks the toolkit↔menu static cycle — same pattern
+    // as Select's dropdown (menu.ts statically imports toolkit widgets via
+    // surface.ts; this open path is the only reverse edge, and it's
+    // lazy/user-triggered).
+    const { openMenu } = await import("./menu.ts");
     if (!this._open.get()) return; // toggled shut again before this resolved
     this._handle = openMenu({
       anchor,
-      items: items as import("./surface.ts").MenuItem[],
-      onDismiss: () => {
+      items: items as import("./menu.ts").MenuItem[],
+      onClose: () => {
         this._open.set(false);
         this._handle = null;
       },
@@ -4220,7 +4221,8 @@ export class ShareStatus extends Widget {
 // A dropdown that renders its OWN styled trigger (a chevron'd button matching
 // base.css's `cb-select` face byte-for-byte) and opens its options through the
 // toolkit's `openPopover`/`openMenu` with `matchWidth` — the first consumer of
-// the new Surface/Popover primitive (sdk/gui/surface.ts). It NO LONGER wraps
+// the Surface/Popover primitive (sdk/gui/surface.ts) via the full menu engine
+// in sdk/gui/menu.ts. It NO LONGER wraps
 // the `<cb-select>` custom element: dropping that wrapper removes the last
 // toolkit dependency on js/menu.js's chrome for the dropdown popup (Phase 4
 // unifies the rest). Value is a string; `onChange` fires with the picked
@@ -4347,10 +4349,11 @@ export class Select extends Widget {
     const r = this.el.getBoundingClientRect();
     const anchor = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
     this._open.set(true);
-    // Dynamic import breaks the toolkit↔surface static cycle (surface.ts
-    // statically imports toolkit widgets; the dropdown open path is the only
-    // reverse edge, and it's lazy/user-triggered). Resolves from cache.
-    void import("./surface.ts").then(({ openMenu }) => {
+    // Dynamic import breaks the toolkit↔menu static cycle (menu.ts
+    // statically imports toolkit widgets via surface.ts; the dropdown open
+    // path is the only reverse edge, and it's lazy/user-triggered). Resolves
+    // from cache.
+    void import("./menu.ts").then(({ openMenu }) => {
       if (!this._open.get()) return; // toggled shut again before it resolved
       this._handle = openMenu({
         anchor,
@@ -4365,7 +4368,7 @@ export class Select extends Widget {
               }
             : { header: e.header },
         ),
-        onDismiss: () => {
+        onClose: () => {
           this._open.set(false);
           this._handle = null;
         },

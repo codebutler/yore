@@ -91,6 +91,7 @@ interface WineExports {
   menu_open_hover?(): number;
   menu_bar_item_x?(hwnd: number, top: number): number;
   menu_paint_dropdown?(hwnd: number, top: number, x: number, y: number, hover: number): void;
+  menu_dropdown_height?(hwnd: number, top: number): number;
   wnd_top_level?(hwnd: number): number;
 }
 
@@ -463,7 +464,16 @@ export function createWineDriver(
   let tornDown = false;
   const views = new Map<number, View>();
   let primaryAssigned = false;
-  let dropdownOverlay: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null = null;
+  // The open dropdown menu, hosted as a top-level surface (see composeDropdown).
+  let dropdown: {
+    el: HTMLCanvasElement;
+    ctx: CanvasRenderingContext2D;
+    /** Guest-desktop coord of the dropdown box's top-left — the WAT's own
+     *  hittest anchor, so pointer forwarding maps back to it 1:1. */
+    anchorX: number;
+    anchorY: number;
+    unwire: () => void;
+  } | null = null;
   let onResize: (() => void) | null = null;
   let mirror: { flush: () => Promise<void>; dispose: () => Promise<void> } | null = null;
   // The last crash/error line the interpreter logged — the failure reason we
@@ -719,61 +729,138 @@ export function createWineDriver(
     composeDropdown(r);
   }
 
-  // Open dropdown menus paint into a desktop-coordinate overlay (WAT decides
-  // placement); blit the overlay region that covers the owning window's view.
+  // Tear down the floating dropdown surface (menu closed / app gone).
+  function hideDropdown(): void {
+    if (!dropdown) return;
+    dropdown.unwire();
+    dropdown.el.remove();
+    dropdown = null;
+  }
+
+  // Lazily build the top-level dropdown surface + wire its input. The float
+  // owns ALL pointer events over its box (it sits above every window), so it
+  // forwards them to the guest itself — the owning window's view canvas only
+  // covers the window body, not the menu overflow beyond it.
+  function ensureDropdown(): NonNullable<typeof dropdown> {
+    if (dropdown) return dropdown;
+    const el = document.createElement("canvas");
+    // Menu z-band (cb-window scheme: windows 100–700, modal/menus 800) so the
+    // dropdown floats above its own window and any sibling. pixelated keeps the
+    // Win98 bitmap crisp if the surface is ever scaled.
+    el.style.cssText =
+      "position:fixed;z-index:800;image-rendering:pixelated;" +
+      "box-shadow:2px 2px 5px rgb(0 0 0 / 0.35);";
+    document.body.appendChild(el);
+    const ctx = el.getContext("2d")!;
+    const d = { el, ctx, anchorX: 0, anchorY: 0, unwire: () => {} };
+
+    // A pointer over the float maps to a guest-desktop coord: the float's
+    // top-left IS the dropdown's guest anchor, so guest = anchor + local
+    // (scaled by the surface's own device→css ratio, normally 1:1).
+    const toGuest = (e: MouseEvent) => {
+      const rect = el.getBoundingClientRect();
+      const sx = el.width / Math.max(1, rect.width);
+      const sy = el.height / Math.max(1, rect.height);
+      return {
+        x: d.anchorX + Math.round((e.clientX - rect.left) * sx),
+        y: d.anchorY + Math.round((e.clientY - rect.top) * sy),
+      };
+    };
+    // Only forward while a menu is genuinely open — guards the case where a
+    // view-canvas capture handler already closed it during the same gesture.
+    const menuOpen = () => ((exports()?.menu_open_hwnd?.() ?? 0) as number) | 0;
+    const onMove = (e: MouseEvent) => {
+      if (menuOpen()) {
+        const { x, y } = toGuest(e);
+        renderer?.handleMouseMove(x, y);
+      }
+    };
+    const onDown = (e: MouseEvent) => {
+      e.preventDefault();
+      if (menuOpen()) {
+        const { x, y } = toGuest(e);
+        renderer?.handleMouseDown(x, y, e.button);
+      }
+    };
+    const onUp = (e: MouseEvent) => {
+      e.preventDefault();
+      if (menuOpen()) {
+        const { x, y } = toGuest(e);
+        renderer?.handleMouseUp(x, y, e.button);
+      }
+    };
+    el.addEventListener("mousemove", onMove);
+    el.addEventListener("mousedown", onDown);
+    el.addEventListener("mouseup", onUp);
+    d.unwire = () => {
+      el.removeEventListener("mousemove", onMove);
+      el.removeEventListener("mousedown", onDown);
+      el.removeEventListener("mouseup", onUp);
+    };
+    dropdown = d;
+    return d;
+  }
+
+  // Open dropdown menus are TOP-LEVEL surfaces, not window content: a menu
+  // taller/wider than its parent window must show in full (the reported bug was
+  // clipping the dropdown to the window body). So instead of blitting the
+  // dropdown into the owning view's canvas (clipped to its crop), paint it into
+  // a `position:fixed` float at the menu z-band, sized to the whole dropdown
+  // and placed at the guest anchor's screen position.
   function composeDropdown(r: Renderer): void {
     const ex = exports();
-    if (!ex?.menu_open_hwnd || !ex.menu_paint_dropdown || !ex.menu_bar_item_x) return;
+    if (!ex?.menu_open_hwnd || !ex.menu_paint_dropdown || !ex.menu_bar_item_x) {
+      hideDropdown();
+      return;
+    }
     const hwnd = ex.menu_open_hwnd() | 0;
-    if (!hwnd) return;
+    if (!hwnd) return hideDropdown();
     const win = r.windows[hwnd];
     const view = views.get(topLevelOf(hwnd));
-    if (!win || !view?.canvas) return;
+    const owner = view ? r.windows[view.hwnd] : undefined;
+    if (!win || !view?.canvas || !owner) return hideDropdown();
     const top = (ex.menu_open_top?.() ?? -1) | 0;
-    if (top < 0) return;
+    if (top < 0) return hideDropdown();
     const hover = (ex.menu_open_hover?.() ?? 0) | 0;
+
+    // Guest-desktop anchor of the dropdown box — MUST match the WAT's own
+    // hittest anchor (bar item x, just below the bar) so forwarded clicks land.
     const { barX, barY, barH } = r._menuBarPos(win);
-    const dx = barX + (ex.menu_bar_item_x(hwnd, top) | 0);
-    const dy = barY + barH;
-    const sw = Math.max(r.canvas.width, GUEST_W * 2);
-    const sh = Math.max(r.canvas.height, GUEST_H * 2);
-    if (!dropdownOverlay || dropdownOverlay.canvas.width !== sw) {
-      const c = document.createElement("canvas");
-      c.width = sw;
-      c.height = sh;
-      dropdownOverlay = { canvas: c, ctx: c.getContext("2d")! };
-    }
-    dropdownOverlay.ctx.clearRect(0, 0, sw, sh);
+    const gx = barX + (ex.menu_bar_item_x(hwnd, top) | 0);
+    const gy = barY + barH;
+
+    // Full, unclipped dropdown size (width is fixed at 180 in the WAT paint).
+    const dw = 180;
+    const dh = Math.max(1, (ex.menu_dropdown_height?.(hwnd, top) ?? 0) | 0);
+
+    // Map the guest anchor to a screen position via the owning view's canvas:
+    // its top-left is guest (owner.x+crop.x, owner.y+crop.y) at the canvas's
+    // device→css scale.
+    const rect = view.canvas.getBoundingClientRect();
+    const scale = rect.width / Math.max(1, view.canvas.width);
+    const screenX = rect.left + (gx - (owner.x + view.crop.x)) * scale;
+    const screenY = rect.top + (gy - (owner.y + view.crop.y)) * scale;
+
+    const d = ensureDropdown();
+    d.anchorX = gx;
+    d.anchorY = gy;
+    if (d.el.width !== dw) d.el.width = dw;
+    if (d.el.height !== dh) d.el.height = dh;
+    d.el.style.left = screenX + "px";
+    d.el.style.top = screenY + "px";
+    d.el.style.width = dw * scale + "px";
+    d.el.style.height = dh * scale + "px";
+
+    // Paint the dropdown at the float's own origin (anchor 0,0, no child offset).
+    d.ctx.clearRect(0, 0, dw, dh);
     r.wasm = win.wasm || wine?.instance || null;
     r.wasmMemory = win.wasmMemory || wine?.memory;
-    r._activeChildDraw = {
-      canvas: dropdownOverlay.canvas,
-      ctx: dropdownOverlay.ctx,
-      ox: 0,
-      oy: 0,
-      hwnd,
-    };
+    r._activeChildDraw = { canvas: d.el, ctx: d.ctx, ox: 0, oy: 0, hwnd };
     try {
-      ex.menu_paint_dropdown(hwnd, top, dx, dy, hover);
+      ex.menu_paint_dropdown(hwnd, top, 0, 0, hover);
     } finally {
       r._activeChildDraw = null;
     }
-    const owner = r.windows[view.hwnd];
-    const vctx = view.canvas.getContext("2d");
-    if (!owner || !vctx) return;
-    const sx = owner.x + view.crop.x;
-    const sy = owner.y + view.crop.y;
-    vctx.drawImage(
-      dropdownOverlay.canvas,
-      sx,
-      sy,
-      view.crop.w,
-      view.crop.h,
-      0,
-      0,
-      view.crop.w,
-      view.crop.h,
-    );
   }
 
   // ── Input: view-canvas events → guest virtual-desktop coordinates ────────
@@ -1099,6 +1186,7 @@ export function createWineDriver(
 
   function teardown(): void {
     tornDown = true;
+    hideDropdown();
     // Final flush + unhook so a save made just before closing isn't lost
     // (reads current bytes off the live guest FS before it's dropped below).
     void mirror?.dispose();

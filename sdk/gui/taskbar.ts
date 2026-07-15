@@ -1,14 +1,29 @@
-// sdk/gui/taskbar.ts — toolkit-tier adopted sheet for the taskbar chrome.
+// sdk/gui/taskbar.ts — toolkit-tier adopted sheets for the taskbar + start
+// menu chrome.
 //
-// Shell-migration epic #420, taskbar phase T2. The 8 taskbar custom elements
-// were already retired to plain-element factories (js/taskbar/elements.js,
-// commit 85161e14) while their CSS stayed in css/cb-taskbar.css +
-// css/cb-quick-launch.css, adopted via the document-level @import chain
-// (css/main.css). This change finishes the move: the CSS itself relocates
-// into a toolkit-tier CONSTRUCTED CSSStyleSheet, adopted onto `document`
-// exactly once, so the taskbar's styling lives next to the rest of the
-// shell-migration surface (sdk/gui/window-surface.ts, sdk/gui/surface.ts)
-// instead of a real <link>/@import.
+// Shell-migration epic #420, taskbar phase T2 (this file's original content
+// — see the parity ledger below) + phase T3 (adds the start-menu sheet in
+// this same file). T1 already retired the start-menu ELEMENT to a plain
+// `document.createElement("cb-start-menu")` (js/taskbar/start-menu.js, no
+// registered custom-element class); T3 finishes the move by relocating its
+// CSS the same way T2 relocated the taskbar's — verbatim into a toolkit-tier
+// CONSTRUCTED CSSStyleSheet, adopted onto `document` exactly once, so both
+// live next to the rest of the shell-migration surface (sdk/gui/
+// window-surface.ts, sdk/gui/surface.ts) instead of a real <link>/@import.
+//
+// ── Why two separate sheets/exports, not one merged sheet (T3 design note) ──
+// `adoptTaskbarStyles()` and `adoptStartMenuStyles()` are kept as two
+// independently-idempotent exports (own CSSStyleSheet + own once-guard each)
+// rather than folding the start-menu CSS into TASKBAR_CSS. The taskbar bar
+// and the start menu are adopted from two different call sites
+// (initTaskbar() vs. initStartMenu(), both in js/taskbar/index.js — see
+// "Idempotent, once-only adoption" below) and are conceptually separate
+// floaters (the bar is always-mounted chrome; the menu is a transient
+// body-mounted popup) — keeping them as separate sheets keeps the ledger
+// below honest about which source file went where, and keeps either sheet
+// droppable/replaceable independently in a future phase without touching
+// the other. Nothing about the CASCADE requires them to be one sheet: see
+// the adoption-order note in the start-menu section below.
 //
 // ── Why verbatim relocation, not inlining onto the toolkit's fluent
 //    widgets (the usual sdk/gui/toolkit.ts pattern) ──
@@ -48,6 +63,11 @@
 //                              the tooltip sheet is guaranteed adopted before
 //                              first hover — same ordering guarantee this
 //                              module provides for the taskbar bar itself.
+//   css/cb-start-menu.css (T3) → START_MENU_CSS below (verbatim, all 303
+//                              lines — the .cb-start-label specificity
+//                              override kept exactly as-is; see the
+//                              "start-menu / taskbar collision" note further
+//                              down instead of re-litigating it here)
 //
 // ── Populated-by tenants (unchanged — this is just where their CSS lives
 //    now) ──
@@ -67,11 +87,20 @@
 // specificity (constructed-sheet ordering rule). The audited same-specificity
 // ties were confirmed unaffected by this flip:
 //   - `.cb-ql-glyph` — resolved by `@scope` proximity, not document order.
-//   - `.cb-start-label` — cb-start-menu.css's start-menu-item override sits
-//     at higher specificity (0,2,0) than this sheet's bare `.cb-start-label`
-//     (0,1,0), so cb-start-menu.css keeps winning regardless of adoption
-//     order (verified in Verification below — the start menu is in the
-//     screenshot matrix specifically because of this rule).
+//   - `.cb-start-label` — the START_MENU_CSS override
+//     (`.cb-start-item .cb-start-label`) sits at higher specificity (0,2,0)
+//     than TASKBAR_CSS's bare `.cb-start-label` (0,1,0), so the start-menu
+//     rule keeps winning regardless of which of the two ADOPTED sheets was
+//     pushed onto `document.adoptedStyleSheets` first (specificity settles
+//     the tie before source order is ever consulted — verified in
+//     Verification below by computed-style on both the start BUTTON label
+//     and a start-menu ITEM label; this is also why both sheets stayed
+//     separate exports rather than one merged sheet with a hand-ordered
+//     concatenation — the winner doesn't depend on which export runs
+//     first). `adoptTaskbarStyles()` happens to run before
+//     `adoptStartMenuStyles()` in practice (initTaskbar() calls
+//     initStartMenu() near its end — see js/taskbar/index.js), but that
+//     ordering is incidental, not load-bearing.
 //
 // ── Idempotent, once-only adoption ──
 // adoptTaskbarStyles() is called from the very first statement of
@@ -90,6 +119,20 @@
 // still effectively as early as possible (js/app-mount.js's doMountWindow
 // has the identical dynamic-import dodge for sdk/gui/window-surface.ts;
 // mirror that comment if this one drifts).
+//
+// adoptStartMenuStyles() takes the IDENTICAL dodge from the first statement
+// of initStartMenu() (js/taskbar/start-menu.js). start-menu.js is statically
+// imported by js/taskbar/index.js (`import { initStartMenu } from
+// "./start-menu.js"`), which is itself in main.js's pre-`swControlled`
+// static graph — so start-menu.js sits in exactly the same "can't safely
+// static-import a .ts file" position taskbar/index.js does, and needs the
+// same dynamic-import-then-call form. initStartMenu() is called once from
+// initTaskbar() (near the end, after the bar's own children are stamped —
+// see js/taskbar/index.js), so by the time a user can actually open the
+// start menu (a later user gesture) both sheets are long since adopted;
+// the two `import(...).then(...)` calls are fire-and-forget, not awaited,
+// so their relative completion order isn't guaranteed synchronously, but
+// nothing depends on it (see the cascade-origin note above).
 
 let adopted = false;
 
@@ -1168,5 +1211,328 @@ export function adoptTaskbarStyles(): void {
   adopted = true;
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(TASKBAR_CSS);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+}
+
+let startMenuAdopted = false;
+
+const START_MENU_CSS = `
+/* Start menu — anchored above the start button. Matches the CRT chrome
+   aesthetic: VT323, accent borders, scanline texture, no Win95 bevels. */
+
+cb-start-menu, .cb-start-menu {
+  display: flex;
+  flex-direction: row;
+  position: fixed;
+  z-index: var(--z-modal);
+  min-width: 224px;
+  max-width: 304px;
+  max-height: 70vh;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-accent) / 0.6);
+  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  letter-spacing: 0.03em;
+  color: rgb(var(--c-fg) / 0.9);
+  /* Slide up from fully behind the taskbar — no fade. The taskbar's
+     higher z-index covers the menu while it travels, so the menu
+     visibly emerges from above the start button. */
+  transform: translateY(100%);
+  transition: transform 180ms ease-out;
+}
+cb-start-menu.open, .cb-start-menu.open {
+  transform: translateY(0);
+}
+cb-start-menu.closing, .cb-start-menu.closing {
+  transform: translateY(100%);
+}
+
+/* Win2k-style sidebar — vertical strip, brand text rotated -90° so it
+   reads bottom-to-top. The rotated span keeps its natural horizontal
+   layout box; flex centers it inside the narrow strip and the parent's
+   overflow:hidden clips the long sides of the rotated bounding box. */
+.cb-start-sidebar {
+  flex: 0 0 24px;
+  align-self: stretch;
+  background: var(--bg-window);
+  border-right: 1px solid rgb(var(--c-accent) / 0.35);
+  position: relative;
+  overflow: hidden;
+}
+.cb-start-sidebar-text {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  /* Pivot around the unrotated bottom-left corner so the rotated text's
+     bottom edge ends up at \`bottom: 12px\`. translateX nudges right by
+     ~half a line-height to keep the rotated strip horizontally centered
+     in the 24px sidebar (which is otherwise off-center because the
+     rotation extends only to the LEFT of the pivot). */
+  transform-origin: left bottom;
+  transform: translateX(0.6em) rotate(-90deg);
+  white-space: nowrap;
+  font-family: 'VT323', monospace;
+  font-size: 18px;
+  letter-spacing: 0.18em;
+  color: rgb(var(--c-accent) / 0.9);
+}
+
+.cb-start-list {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.03) 1px, rgb(var(--c-accent) / 0.03) 2px
+  );
+}
+
+.cb-start-separator {
+  height: 1px;
+  background: rgb(var(--c-accent) / 0.35);
+}
+
+.cb-start-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 12px;
+  cursor: var(--cursor-pointer);
+  /* Match the icon's 16px box so flex centers them on the same axis.
+     VT323's glyph sits high in a larger line-box, which made the text
+     read as offset upward against the icon. */
+  line-height: 16px;
+  /* Single source of truth for label + icon color (px-icon paints with
+     currentColor). Same tone as cb-context-menu-item. */
+  color: rgb(var(--c-fg) / 0.85);
+}
+.cb-start-item:hover,
+.cb-start-item.is-highlighted {
+  background: rgb(var(--c-accent) / 0.10);
+}
+.cb-start-empty {
+  cursor: var(--cursor-default);
+  opacity: 0.5;
+  font-style: italic;
+}
+.cb-start-empty:hover {
+  background: none;
+  color: inherit;
+}
+/* Structural rules come from .cb-glyph in base.css — only size vars
+   are tuned here. Tight 16px box for menu rows; smaller overlay. */
+.cb-start-icon {
+  --cb-glyph-size: 16px;
+  --cb-glyph-icon: 16px;
+  --cb-glyph-overlay: 9px;
+  --cb-glyph-overlay-offset: -3px;
+  /* Alias/shared corner mark — proportionally smaller than at desktop/
+     Filer size so it doesn't eat half of a 16px icon. Content size 6
+     + 1px border each side = 8px visual (~50% of the icon). */
+  --cb-glyph-badge: 6px;
+  --cb-glyph-accent: 1;
+}
+.cb-start-item .cb-start-label {
+  flex: 1 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* The bare \`.cb-start-label\` rule in cb-taskbar.css paints the start
+     BUTTON's command glyph with c-accent. Menu items reuse the same
+     class name, so without this more-specific override the labels here
+     would render in accent instead of c-fg. Keep this rule in lockstep
+     with \`.cb-start-item\`'s color (icon inherits via currentColor). */
+  color: rgb(var(--c-fg) / 0.85);
+}
+.cb-start-arrow {
+  flex: 0 0 auto;
+  color: rgb(var(--c-fg) / 0.55);
+  font-size: 11px;
+}
+
+.cb-start-submenu {
+  /* Mounted on document.body so position:fixed escapes the parent's
+     transform clip — JS places left/top. */
+  display: block;
+  position: fixed;
+  z-index: calc(var(--z-modal) + 1);
+  min-width: 180px;
+  max-width: 240px;
+  max-height: 70vh;
+  overflow-y: auto;
+  background: var(--bg-window);
+  border: 1px solid rgb(var(--c-accent) / 0.6);
+  box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  letter-spacing: 0.03em;
+  color: rgb(var(--c-fg) / 0.9);
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.03) 1px, rgb(var(--c-accent) / 0.03) 2px
+  );
+  /* Slide-in from the left edge of the parent menu. */
+  transform-origin: left top;
+  transform: translateX(-8px);
+  opacity: 0;
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+.cb-start-submenu.open  { transform: translateX(0);    opacity: 1; }
+.cb-start-submenu.closing { transform: translateX(-6px); opacity: 0; }
+
+/* Taskbar docking — slide the menu out from behind whichever edge the
+   bar is on. JS sets the anchor (left/right/top/bottom); these rules just
+   pick the matching slide-in transform. Bottom is the base rule above. */
+html[data-taskbar-edge="top"] cb-start-menu,
+html[data-taskbar-edge="top"] .cb-start-menu { transform: translateY(-100%); }
+html[data-taskbar-edge="top"] cb-start-menu.open,
+html[data-taskbar-edge="top"] .cb-start-menu.open { transform: translateY(0); }
+html[data-taskbar-edge="top"] cb-start-menu.closing,
+html[data-taskbar-edge="top"] .cb-start-menu.closing { transform: translateY(-100%); }
+
+html[data-taskbar-edge="left"] cb-start-menu,
+html[data-taskbar-edge="left"] .cb-start-menu { transform: translateX(-100%); }
+html[data-taskbar-edge="left"] cb-start-menu.open,
+html[data-taskbar-edge="left"] .cb-start-menu.open { transform: translateX(0); }
+html[data-taskbar-edge="left"] cb-start-menu.closing,
+html[data-taskbar-edge="left"] .cb-start-menu.closing { transform: translateX(-100%); }
+
+html[data-taskbar-edge="right"] cb-start-menu,
+html[data-taskbar-edge="right"] .cb-start-menu { transform: translateX(100%); }
+html[data-taskbar-edge="right"] cb-start-menu.open,
+html[data-taskbar-edge="right"] .cb-start-menu.open { transform: translateX(0); }
+html[data-taskbar-edge="right"] cb-start-menu.closing,
+html[data-taskbar-edge="right"] .cb-start-menu.closing { transform: translateX(100%); }
+
+/* Mobile: full-screen overlay. */
+@media (max-width: 640px) {
+  cb-start-menu, .cb-start-menu {
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 28px !important;
+    max-width: 100vw;
+    max-height: calc(100vh - 28px);
+  }
+  .cb-start-submenu {
+    left: 0 !important;
+    right: 0 !important;
+    top: auto !important;
+    bottom: 0 !important;
+    max-width: 100vw;
+  }
+}
+
+/* Mobile (touch): taskbar lives at the top, so the menu drops downward.
+   Reverse the slide direction so it emerges from behind the bar above.
+   Always fills the viewport below the bar — every level (root + every
+   submenu) covers the same full-screen rectangle. */
+html.mobile cb-start-menu, html.mobile .cb-start-menu {
+  transform: translateY(-100%);
+  top: calc(40px + env(safe-area-inset-top)) !important;
+  bottom: 0 !important;
+  height: auto;
+  max-height: none;
+}
+html.mobile cb-start-menu.open, html.mobile .cb-start-menu.open {
+  transform: translateY(0);
+}
+html.mobile cb-start-menu.closing, html.mobile .cb-start-menu.closing {
+  transform: translateY(-100%);
+}
+
+/* Mobile submenu: drill-down replacement instead of a pop-out flyout.
+   Slides in from the right and fills the same full-screen rectangle as
+   the root menu, so each level completely covers the previous. A back
+   row prepended by start-menu.js handles the pop. */
+html.mobile .cb-start-submenu {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  top: calc(40px + env(safe-area-inset-top)) !important;
+  bottom: 0 !important;
+  width: 100vw;
+  min-width: 0;
+  max-width: 100vw;
+  height: auto;
+  max-height: none;
+  transform: translateX(100%);
+  transition: transform 180ms ease-out, opacity 0s;
+  opacity: 1;
+}
+html.mobile .cb-start-submenu.open { transform: translateX(0); }
+html.mobile .cb-start-submenu.closing { transform: translateX(100%); opacity: 1; }
+
+/* Bigger row targets in every start-menu list on mobile. */
+html.mobile .cb-start-item {
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 17px;
+  gap: 12px;
+}
+html.mobile .cb-start-icon { --cb-glyph-size: 22px; --cb-glyph-icon: 22px; }
+html.mobile .cb-start-arrow { font-size: 18px; }
+/* VT323's glyph metrics leave the text sitting high in its line-box;
+   flex centering aligns it to the row's vertical midpoint. */
+html.mobile .cb-start-label {
+  display: flex;
+  align-items: center;
+}
+
+/* Back row at the top of each mobile submenu — prepended by start-menu.js.
+   Sticky so it stays pinned while the list scrolls. Opaque background
+   (matches the menu chrome) so rows scrolling beneath don't show through. */
+.cb-start-back {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  min-height: 44px;
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.55);
+  background: var(--bg-window);
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 1px,
+    rgb(var(--c-accent) / 0.05) 1px, rgb(var(--c-accent) / 0.05) 2px
+  );
+  color: rgb(var(--c-accent) / 0.95);
+  cursor: var(--cursor-pointer);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.cb-start-back::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-left: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  margin-right: 4px;
+}
+.cb-start-back:active {
+  background: rgb(var(--c-accent) / 0.18);
+}
+`;
+
+/**
+ * Adopts the start-menu CSS onto \`document.adoptedStyleSheets\`. Idempotent
+ * — safe to call from multiple import sites; only constructs and pushes the
+ * sheet once. See "Idempotent, once-only adoption" above for why the caller
+ * (js/taskbar/start-menu.js's initStartMenu()) must reach this via a dynamic
+ * import rather than a static one.
+ */
+export function adoptStartMenuStyles(): void {
+  if (startMenuAdopted) return;
+  startMenuAdopted = true;
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(START_MENU_CSS);
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 }

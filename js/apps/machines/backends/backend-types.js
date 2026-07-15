@@ -90,10 +90,11 @@
 // workers, the screen mount.
 //
 // serial(uart) is OPTIONAL: a byte channel ({ write(bytes), onData(cb) }) to
-// an emulated serial port, or null when that uart isn't bridged. v86 bridges
-// uart 1 (COM2 → guest /dev/ttyS1) as the qemu-guest-agent transport (#436;
-// js/guest-agent/qga.js) and leaves COM1 free for a guest serial console.
-// Backends without serial hardware (Mini vMac) simply omit the method —
+// an emulated serial port, or null when that uart isn't bridged. Channel 1 is
+// the qemu-guest-agent transport by contract (#436; js/guest-agent/qga.js):
+// v86 bridges uart 1 (COM2 → guest /dev/ttyS1, COM1 stays free for a guest
+// serial console); qemu maps it to the org.qemu.guest_agent.0 virtio-serial
+// port. Backends without serial hardware (Mini vMac) simply omit the method —
 // callers must feature-test (`handle.serial?.(1)`).
 //
 // insertCd(image)/ejectCd() are OPTIONAL removable-media control: hot-swap

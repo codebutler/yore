@@ -1,3 +1,265 @@
+diff --git a/chardev/char-wasm.c b/chardev/char-wasm.c
+new file mode 100644
+index 0000000000..c6b9fb1773
+--- /dev/null
++++ b/chardev/char-wasm.c
+@@ -0,0 +1,230 @@
++/*
++ * Emscripten chardev backend for QEMU-wasm — bridges a character device
++ * (virtio-serial port, isa-serial, ...) to the embedding JS worker through
++ * per-slot lock-free byte rings in wasm memory, mirroring the -netdev wasm
++ * seam (net/wasm.c). pc uses slot 0 as the qemu-guest-agent transport
++ * (org.qemu.guest_agent.0).
++ *
++ *   OUT (guest -> JS): chr_write copies bytes into the slot's out ring; the
++ *   embedder polls qemu_wasm_chr_out_head(slot), reads [tail..head) from
++ *   qemu_wasm_chr_out_buf(slot) (two chunks on wraparound), then publishes
++ *   the new tail via qemu_wasm_chr_out_set_tail().
++ *
++ *   IN (JS -> guest): the embedder writes bytes at head into
++ *   qemu_wasm_chr_in_buf(slot) and publishes with qemu_wasm_chr_in_set_head();
++ *   a 10 ms main-loop timer drains the ring into qemu_chr_be_write, capped by
++ *   qemu_chr_be_can_write (frontend flow control).
++ *
++ * The exported functions only touch atomics + preallocated memory — safe from
++ * the embedder's JS thread while QEMU runs on pthreads (the ui/wasm.c
++ * contract). A full out ring drops bytes (a serial line losing data beats
++ * blocking the guest); rings are sized generously beyond agent traffic.
++ *
++ * Select with:  -chardev wasm,id=ga0,slot=0
++ *               -device virtio-serial-pci
++ *               -device virtserialport,chardev=ga0,name=org.qemu.guest_agent.0
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/atomic.h"
++#include "qemu/timer.h"
++#include "qemu/option.h"
++#include "qapi/error.h"
++#include "chardev/char.h"
++
++#include <emscripten.h>
++
++#define WASM_CHR_SLOTS 4
++#define WASM_CHR_RING_SIZE 32768
++#define WASM_CHR_POLL_MS 10
++
++typedef struct WasmChrRing {
++    uint8_t buf[WASM_CHR_RING_SIZE];
++    uint32_t head;
++    uint32_t tail;
++} WasmChrRing;
++
++static WasmChrRing wasm_chr_out[WASM_CHR_SLOTS]; /* guest -> JS */
++static WasmChrRing wasm_chr_in[WASM_CHR_SLOTS];  /* JS -> guest */
++
++/* ---- JS-facing exports ---------------------------------------------------- */
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_chr_ring_size(void)
++{
++    return WASM_CHR_RING_SIZE;
++}
++
++EMSCRIPTEN_KEEPALIVE uint8_t *qemu_wasm_chr_out_buf(uint32_t slot)
++{
++    return wasm_chr_out[slot % WASM_CHR_SLOTS].buf;
++}
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_chr_out_head(uint32_t slot)
++{
++    return qatomic_load_acquire(&wasm_chr_out[slot % WASM_CHR_SLOTS].head);
++}
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_chr_out_tail(uint32_t slot)
++{
++    return qatomic_read(&wasm_chr_out[slot % WASM_CHR_SLOTS].tail);
++}
++
++EMSCRIPTEN_KEEPALIVE void qemu_wasm_chr_out_set_tail(uint32_t slot, uint32_t tail)
++{
++    qatomic_store_release(&wasm_chr_out[slot % WASM_CHR_SLOTS].tail,
++                          tail % WASM_CHR_RING_SIZE);
++}
++
++EMSCRIPTEN_KEEPALIVE uint8_t *qemu_wasm_chr_in_buf(uint32_t slot)
++{
++    return wasm_chr_in[slot % WASM_CHR_SLOTS].buf;
++}
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_chr_in_head(uint32_t slot)
++{
++    return qatomic_read(&wasm_chr_in[slot % WASM_CHR_SLOTS].head);
++}
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_chr_in_tail(uint32_t slot)
++{
++    return qatomic_load_acquire(&wasm_chr_in[slot % WASM_CHR_SLOTS].tail);
++}
++
++EMSCRIPTEN_KEEPALIVE void qemu_wasm_chr_in_set_head(uint32_t slot, uint32_t head)
++{
++    qatomic_store_release(&wasm_chr_in[slot % WASM_CHR_SLOTS].head,
++                          head % WASM_CHR_RING_SIZE);
++}
++
++/* ---- QEMU side ------------------------------------------------------------ */
++
++struct WasmChardev {
++    Chardev parent;
++    uint32_t slot;
++    QEMUTimer *in_timer;
++};
++typedef struct WasmChardev WasmChardev;
++
++#define TYPE_CHARDEV_WASM "chardev-wasm"
++DECLARE_INSTANCE_CHECKER(WasmChardev, WASM_CHARDEV, TYPE_CHARDEV_WASM)
++
++static bool wasm_chr_slot_taken[WASM_CHR_SLOTS];
++
++/* guest -> JS: append to the out ring, dropping on overflow (agent traffic
++ * is far below the ring size; a lossy serial line beats a blocked guest). */
++static int wasm_chr_write(Chardev *chr, const uint8_t *buf, int len)
++{
++    WasmChrRing *ring = &wasm_chr_out[WASM_CHARDEV(chr)->slot];
++    uint32_t head = qatomic_read(&ring->head);
++    uint32_t tail = qatomic_load_acquire(&ring->tail);
++    uint32_t free = (tail + WASM_CHR_RING_SIZE - head - 1) % WASM_CHR_RING_SIZE;
++    int n = MIN((uint32_t)len, free);
++
++    for (int i = 0; i < n; i++) {
++        ring->buf[(head + i) % WASM_CHR_RING_SIZE] = buf[i];
++    }
++    qatomic_store_release(&ring->head, (head + n) % WASM_CHR_RING_SIZE);
++    return len;
++}
++
++/* JS -> guest: drain the in ring into the frontend, honoring its flow
++ * control; leftovers stay in the ring for the next tick. */
++static void wasm_chr_in_poll(void *opaque)
++{
++    WasmChardev *wc = opaque;
++    Chardev *chr = CHARDEV(wc);
++    WasmChrRing *ring = &wasm_chr_in[wc->slot];
++    uint32_t tail = qatomic_read(&ring->tail);
++    uint32_t head = qatomic_load_acquire(&ring->head);
++
++    while (tail != head) {
++        int can = qemu_chr_be_can_write(chr);
++        if (can <= 0) {
++            break;
++        }
++        uint8_t chunk[256];
++        int n = 0;
++        while (tail != head && n < can && n < (int)sizeof(chunk)) {
++            chunk[n++] = ring->buf[tail];
++            tail = (tail + 1) % WASM_CHR_RING_SIZE;
++        }
++        qemu_chr_be_write(chr, chunk, n);
++    }
++    qatomic_store_release(&ring->tail, tail);
++    timer_mod(wc->in_timer,
++              qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + WASM_CHR_POLL_MS);
++}
++
++static void wasm_chr_open(Chardev *chr, ChardevBackend *backend,
++                          bool *be_opened, Error **errp)
++{
++    ChardevWasm *opts = backend->u.wasm.data;
++    uint32_t slot = opts->has_slot ? opts->slot : 0;
++
++    if (slot >= WASM_CHR_SLOTS) {
++        error_setg(errp, "chardev wasm: slot %u out of range (0..%d)",
++                   slot, WASM_CHR_SLOTS - 1);
++        return;
++    }
++    if (wasm_chr_slot_taken[slot]) {
++        error_setg(errp, "chardev wasm: slot %u already in use", slot);
++        return;
++    }
++    wasm_chr_slot_taken[slot] = true;
++
++    WasmChardev *wc = WASM_CHARDEV(chr);
++    wc->slot = slot;
++    wc->in_timer = timer_new_ms(QEMU_CLOCK_VIRTUAL, wasm_chr_in_poll, wc);
++    timer_mod(wc->in_timer,
++              qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + WASM_CHR_POLL_MS);
++    *be_opened = true;
++}
++
++static void qemu_chr_parse_wasm(QemuOpts *opts, ChardevBackend *backend,
++                                Error **errp)
++{
++    ChardevWasm *wasm;
++
++    backend->type = CHARDEV_BACKEND_KIND_WASM;
++    wasm = backend->u.wasm.data = g_new0(ChardevWasm, 1);
++    qemu_chr_parse_common(opts, qapi_ChardevWasm_base(wasm));
++    wasm->has_slot = true;
++    wasm->slot = qemu_opt_get_number(opts, "slot", 0);
++}
++
++static void char_wasm_finalize(Object *obj)
++{
++    WasmChardev *wc = WASM_CHARDEV(obj);
++
++    if (wc->in_timer) {
++        timer_free(wc->in_timer);
++        wc->in_timer = NULL;
++    }
++    if (wc->slot < WASM_CHR_SLOTS) {
++        wasm_chr_slot_taken[wc->slot] = false;
++    }
++}
++
++static void char_wasm_class_init(ObjectClass *oc, void *data)
++{
++    ChardevClass *cc = CHARDEV_CLASS(oc);
++
++    cc->parse = qemu_chr_parse_wasm;
++    cc->open = wasm_chr_open;
++    cc->chr_write = wasm_chr_write;
++}
++
++static const TypeInfo char_wasm_type_info = {
++    .name = TYPE_CHARDEV_WASM,
++    .parent = TYPE_CHARDEV,
++    .class_init = char_wasm_class_init,
++    .instance_size = sizeof(WasmChardev),
++    .instance_finalize = char_wasm_finalize,
++};
++
++static void register_types(void)
++{
++    type_register_static(&char_wasm_type_info);
++}
++
++type_init(register_types);
+diff --git a/chardev/char.c b/chardev/char.c
+index 996a024c7a..60025a9694 100644
+--- a/chardev/char.c
++++ b/chardev/char.c
+@@ -889,6 +889,9 @@ QemuOptsList qemu_chardev_opts = {
+         },{
+             .name = "size",
+             .type = QEMU_OPT_SIZE,
++        },{
++            .name = "slot",
++            .type = QEMU_OPT_NUMBER,
+         },{
+             .name = "chardev",
+             .type = QEMU_OPT_STRING,
+diff --git a/chardev/meson.build b/chardev/meson.build
+index 6d56ad32fd..5c25259735 100644
+--- a/chardev/meson.build
++++ b/chardev/meson.build
+@@ -6,6 +6,7 @@ chardev_ss.add(files(
+   'char-null.c',
+   'char-pipe.c',
+   'char-ringbuf.c',
++  'char-wasm.c',
+   'char-serial.c',
+   'char-socket.c',
+   'char-stdio.c',
 diff --git a/migration/savevm.c b/migration/savevm.c
 index eec5503a42..d672ee6572 100644
 --- a/migration/savevm.c
@@ -246,6 +508,57 @@ index 0000000000..a35bfdc82d
 +              qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + WASM_NET_RX_POLL_MS);
 +    return 0;
 +}
+diff --git a/qapi/char.json b/qapi/char.json
+index c1bab7b855..ea1acdd66c 100644
+--- a/qapi/char.json
++++ b/qapi/char.json
+@@ -492,6 +492,7 @@
+             { 'name': 'dbus', 'if': 'CONFIG_DBUS_DISPLAY' },
+             'vc',
+             'ringbuf',
++            'wasm',
+             # next one is just for compatibility
+             'memory' ] }
+ 
+@@ -603,6 +604,30 @@
+ { 'struct': 'ChardevRingbufWrapper',
+   'data': { 'data': 'ChardevRingbuf' } }
+ 
++##
++# @ChardevWasm:
++#
++# Configuration info for the wasm ring chardev (qemu-wasm browser builds;
++# see chardev/char-wasm.c).
++#
++# @slot: which exported ring pair to bind (0..3, default 0)
++#
++# Since: 8.2 (qemu-wasm fork)
++##
++{ 'struct': 'ChardevWasm',
++  'base': 'ChardevCommon',
++  'data': { '*slot': 'uint32' } }
++
++##
++# @ChardevWasmWrapper:
++#
++# @data: Configuration info for the wasm ring chardev
++#
++# Since: 8.2 (qemu-wasm fork)
++##
++{ 'struct': 'ChardevWasmWrapper',
++  'data': { 'data': 'ChardevWasm' } }
++
+ ##
+ # @ChardevBackend:
+ #
+@@ -638,6 +663,7 @@
+                       'if': 'CONFIG_DBUS_DISPLAY' },
+             'vc': 'ChardevVCWrapper',
+             'ringbuf': 'ChardevRingbufWrapper',
++            'wasm':    'ChardevWasmWrapper',
+             # next one is just for compatibility
+             'memory': 'ChardevRingbufWrapper' } }
+ 
 diff --git a/qapi/net.json b/qapi/net.json
 index 8095b68fa8..729b98cd77 100644
 --- a/qapi/net.json

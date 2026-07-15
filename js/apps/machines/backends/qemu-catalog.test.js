@@ -46,6 +46,15 @@ describe("qemu-catalog", () => {
     }
   });
 
+  test("the native Linux profile carries the qemu-guest-agent channel", () => {
+    const linux = QEMU_PROFILES.find((p) => p.id === "qemu-linux-x86_64");
+    expect(linux?.config.guestAgent).toBe(true);
+    const argv = linux?.config.args.join(" ") ?? "";
+    // Canonical QGA port name on chardev slot 0 (the backend's serial(1)).
+    expect(argv).toContain("wasm,id=ga0,slot=0");
+    expect(argv).toContain("virtserialport,chardev=ga0,name=org.qemu.guest_agent.0");
+  });
+
   test("derived x86 profiles mirror v86 ids and obey the media rules", () => {
     const derived = deriveQemuX86Profiles(V86_PROFILES);
     expect(derived.length).toBeGreaterThan(0);

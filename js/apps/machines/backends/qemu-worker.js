@@ -71,6 +71,8 @@ let engine = null; // the emscripten module instance
 let frameTimer = 0;
 let netTimer = 0;
 let netTxTail = 0;
+let chrTimer = 0;
+let chrRingSize = 0;
 let lastSeq = -1;
 let lastW = 0;
 let lastH = 0;
@@ -165,6 +167,44 @@ function netReceive(frame) {
   engine._qemu_wasm_net_rx_push(frame.byteLength);
 }
 
+// ── chardev rings (the -chardev wasm seam; chardev/char-wasm.c) ────────────
+// Per-slot byte rings bridging a virtio-serial port to the host. Slot 0 is
+// the qemu-guest-agent channel (org.qemu.guest_agent.0); the host speaks the
+// v86 serial-bridge message shape ("serial-out"/"serial-in", with `uart` ≡
+// the chardev slot here). Byte-wise copies are fine — agent traffic is tiny.
+const CHR_SLOTS = [0];
+
+function pumpChr() {
+  if (!engine) return;
+  for (const slot of CHR_SLOTS) {
+    const head = engine._qemu_wasm_chr_out_head(slot);
+    const tail = engine._qemu_wasm_chr_out_tail(slot);
+    if (head === tail) continue;
+    const base = engine._qemu_wasm_chr_out_buf(slot);
+    const heap = engine.HEAPU8;
+    const n = (head - tail + chrRingSize) % chrRingSize;
+    const data = new Uint8Array(n);
+    for (let i = 0; i < n; i++) data[i] = heap[base + ((tail + i) % chrRingSize)];
+    engine._qemu_wasm_chr_out_set_tail(slot, head);
+    self.postMessage({ type: "serial-out", uart: slot, data }, [data.buffer]);
+  }
+}
+
+/** @param {number} slot @param {Uint8Array} bytes host→guest serial bytes */
+function chrReceive(slot, bytes) {
+  if (!engine || !chrRingSize) return;
+  const head = engine._qemu_wasm_chr_in_head(slot);
+  const tail = engine._qemu_wasm_chr_in_tail(slot);
+  const free = (tail + chrRingSize - head - 1) % chrRingSize;
+  if (bytes.length > free) return; // drop whole write; the QGA client retries
+  const base = engine._qemu_wasm_chr_in_buf(slot);
+  const heap = engine.HEAPU8;
+  for (let i = 0; i < bytes.length; i++) {
+    heap[base + ((head + i) % chrRingSize)] = bytes[i];
+  }
+  engine._qemu_wasm_chr_in_set_head(slot, (head + bytes.length) % chrRingSize);
+}
+
 async function boot(m) {
   // m.files maps asset name -> same-origin URL under vendor/qemu/ (resolved
   // by the host against its own module URL).
@@ -236,6 +276,10 @@ async function boot(m) {
   // Net pump runs tighter than the frame pump — a 33ms tx latency would gate
   // every TCP round trip; 4ms matches the C side's rx poll.
   if (m.net) netTimer = setInterval(pumpNet, 4);
+  if (m.chr) {
+    chrRingSize = engine._qemu_wasm_chr_ring_size();
+    chrTimer = setInterval(pumpChr, 10);
+  }
   self.postMessage({ type: "ready" });
 }
 
@@ -288,6 +332,9 @@ self.onmessage = async (e) => {
     case "net-recv":
       netReceive(m.frame);
       break;
+    case "serial-in":
+      chrReceive(m.uart, m.data);
+      break;
     case "pause":
       engine?._qemu_wasm_input(CTL_PAUSE, 0, 0);
       break;
@@ -307,6 +354,8 @@ self.onmessage = async (e) => {
       frameTimer = 0;
       if (netTimer) clearInterval(netTimer);
       netTimer = 0;
+      if (chrTimer) clearInterval(chrTimer);
+      chrTimer = 0;
       try {
         engine?._qemu_wasm_input(CTL_PAUSE, 0, 0);
       } catch {}

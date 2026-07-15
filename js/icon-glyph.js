@@ -110,6 +110,26 @@ export function createGlyph(glyph, opts = {}) {
   return el;
 }
 
+// Progressive upgrade for generic `file` entries: when an entry resolves to
+// the plain px-file glyph (no stored icon, no type mapping), identify its
+// content with libmagic (type-detect.js, async + cached) and repaint the
+// container with the mime-family icon once known. Fire-and-forget — callers
+// paint the generic glyph first, this swaps it in place when detection lands.
+// type-detect is dynamically imported so the WASI host stays out of the
+// desktop's eager boot graph.
+export function upgradeGlyphWhenDetected(container, entry) {
+  if (!entry || entry.type !== "file") return;
+  if (glyphForEntry(entry) !== GENERIC_GLYPH) return; // already specific
+  import("./type-detect.js")
+    .then(({ detectEntry }) => detectEntry(entry))
+    .then((det) => {
+      if (!det?.icon || !container.isConnected) return;
+      while (container.firstChild) container.removeChild(container.firstChild);
+      paintGlyph(container, det.icon);
+    })
+    .catch(() => {});
+}
+
 export function paintGlyph(container, glyph) {
   if (!glyph) return false;
   if (typeof glyph === "string") {

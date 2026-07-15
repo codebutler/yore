@@ -307,8 +307,9 @@ async function indexOne(row) {
     }
     row.size = bytes.byteLength;
 
-    // (1) Magic-byte classification — overrides the extension hint.
-    const sniff = sniffMagic(bytes);
+    // (1) Magic-byte classification (real libmagic, async worker-backed;
+    // same-tick requests batch into one spawn) — overrides the extension hint.
+    const sniff = await sniffMagic(bytes);
     if (sniff) {
       row.kind = sniff.kind;
       row.mime = sniff.mime;

@@ -1,13 +1,18 @@
-// qemu-vnet.mjs — end-to-end proof of the QEMU backend's vnet NIC bridging
-// (#428 Phase 1: -netdev wasm rings → qemu-worker pump → v86-net-bridge →
-// js/vnet lwIP LAN).
+// qemu-vnet.mjs — end-to-end proof of the QEMU backend's guest integration.
 //
 // Boots the vendored 64-bit Linux profile (qemu backend), whose rcS runs
-// udhcpc against the vnet gateway automatically, then types commands into the
-// guest VGA console to prove the network path from inside:
-//   1. udhcpc lease landed (eth0 has the 10.0.2.x address)
-//   2. mount -t 9p -o trans=tcp against the gateway :564 → write a file →
-//      the host VFS must see it (proves TCP end to end through the NIC)
+// udhcpc + qemu-ga automatically, then exercises, in order:
+//   1. udhcpc lease landed (eth0 has the 10.0.2.x address)      [#428 Phase 1]
+//   2. mount -t 9p -o trans=tcp :564 → write a file → host VFS sees it
+//      (proves TCP end to end through the -netdev wasm NIC)     [#428 Phase 1]
+//   3. Power Off → qemu-ga answers → "shutting down…"           [#436 Phase 2]
+//   4. clipboard: browser→hub push owns the qemu clipboard peer [#428 Phase 3]
+//
+// (4) boots a fresh backend instance directly (after the manager VM is closed)
+// and probes the qemu clipboard hub — the browser→guest half runs entirely in
+// host+engine code, so it needs no GUI guest. The guest→browser half needs a
+// guest running spice-vdagent under a display server (a GUI guest — deferred
+// with the Windows/desktop profile), so it isn't exercised here.
 //
 // Usage: node scripts/e2e/qemu-vnet.mjs [port]
 // (expects dev-server.py already running on the port; default 8931)
@@ -203,6 +208,44 @@ await page
   .waitForFunction(() => !window.__vmWin?.isConnected, { timeout: 30_000 })
   .catch(() => fail("VM window did not close after guest shutdown"));
 console.log("OK: qemu-ga answered — clean shutdown ran before the stop");
+
+// ── 5. clipboard browser→hub via the qemu clipboard peer (#428 Phase 3) ─────
+// Boot a fresh backend instance directly (the manager VM is gone now), stub
+// the browser clipboard to a known token, click the guest canvas (a user
+// gesture → the backend pulls navigator.clipboard into the guest), then probe
+// the qemu clipboard hub: our peer must own the CLIPBOARD selection, proving
+// text traveled browser → clip-in → CTL_CLIP_SET → qemu_clipboard hub. The
+// guest→browser direction needs a GUI guest running spice-vdagent, so it's not
+// exercised here.
+const CLIP_TOKEN = `clip-${Math.random().toString(36).slice(2, 8)}`;
+const clipOwns = await page.evaluate(async (token) => {
+  const { qemuBackend } = await import("/js/apps/machines/backends/qemu.js");
+  const profile = qemuBackend.catalog().find((p) => p.id === "qemu-linux-x86_64");
+  const container = document.createElement("div");
+  container.style.cssText = "position:fixed;left:0;top:0;width:720px;height:400px;";
+  document.body.appendChild(container);
+  // Deterministic clipboard source (headless readText would otherwise reject).
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { readText: async () => token, writeText: async () => {} },
+  });
+  const handle = await qemuBackend.boot(container, profile, null, () => {});
+  const canvas = container.querySelector("canvas");
+  canvas.focus();
+  // Retry: re-click (each is a fresh clipboard pull) and re-probe until the
+  // hub reflects ownership — the display-refresh drain can lag a slow boot.
+  let owns = false;
+  for (let i = 0; i < 10 && !owns; i++) {
+    canvas.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    await new Promise((r) => setTimeout(r, 700));
+    owns = await handle.clipboardOwnsProbe();
+  }
+  await handle.destroy();
+  container.remove();
+  return owns;
+}, CLIP_TOKEN);
+if (!clipOwns) fail("clipboard browser→hub did not take ownership of the qemu clipboard peer");
+console.log("OK: browser clipboard pushed into the guest clipboard hub (peer owns)");
 
 await browser.close();
 console.log("E2E PASS");

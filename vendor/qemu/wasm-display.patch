@@ -632,10 +632,10 @@ index 0ccb3387ee..1f2b22b46f 100644
  endif
 diff --git a/ui/wasm.c b/ui/wasm.c
 new file mode 100644
-index 0000000000..645d835bf8
+index 0000000000..053bb35683
 --- /dev/null
 +++ b/ui/wasm.c
-@@ -0,0 +1,335 @@
+@@ -0,0 +1,466 @@
 +/*
 + * Emscripten (browser canvas) display backend for QEMU-wasm.
 + *
@@ -675,6 +675,7 @@ index 0000000000..645d835bf8
 +#include "ui/console.h"
 +#include "ui/input.h"
 +#include "ui/surface.h"
++#include "ui/clipboard.h"
 +
 +#include <emscripten.h>
 +
@@ -717,7 +718,51 @@ index 0000000000..645d835bf8
 +    WASM_CTL_RESUME,        /* qmp_cont                        */
 +    WASM_CTL_RESET,         /* qemu_system_reset_request       */
 +    WASM_CTL_SAVE,          /* synchronous savevm to /state.bin */
++    WASM_CTL_CLIP_SET,      /* a = length of text in the clip-in buffer */
 +};
++
++/* ---- clipboard bridge (browser <-> guest via the qemu clipboard hub) ------
++ * A QemuClipboardPeer (like ui/vnc-clipboard.c) plugs pc's browser clipboard
++ * into the same hub the stock qemu-vdagent chardev talks to. Guest->browser:
++ * on a clipboard grab we pull the text and stage it in clip_out for the
++ * embedder to poll (seq-bumped). Browser->guest: the embedder stages text in
++ * clip_in and enqueues WASM_CTL_CLIP_SET; the drain (main loop, BQL) publishes
++ * it as our peer's clipboard, which vdagent relays to the guest. Text only. */
++#define WASM_CLIP_MAX (1u << 20)  /* 1 MB cap per transfer */
++static uint8_t wasm_clip_out[WASM_CLIP_MAX];
++static uint32_t wasm_clip_out_len;
++static uint32_t wasm_clip_out_seq;   /* bumped when new guest text is staged   */
++static uint8_t wasm_clip_in[WASM_CLIP_MAX];
++
++EMSCRIPTEN_KEEPALIVE uint8_t *qemu_wasm_clip_out_buf(void)
++{
++    return wasm_clip_out;
++}
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_clip_out_len(void)
++{
++    return qatomic_read(&wasm_clip_out_len);
++}
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_clip_out_seq(void)
++{
++    return qatomic_read(&wasm_clip_out_seq);
++}
++
++EMSCRIPTEN_KEEPALIVE uint8_t *qemu_wasm_clip_in_buf(void)
++{
++    return wasm_clip_in;
++}
++
++/* Debug/verification: 1 if our peer currently owns the CLIPBOARD selection
++ * (i.e. a browser->guest set landed on the hub). Lets a headless test prove
++ * the browser->hub half without a GUI guest running spice-vdagent. */
++static bool wasm_clip_owns;
++
++EMSCRIPTEN_KEEPALIVE int qemu_wasm_clip_owns(void)
++{
++    return qatomic_read(&wasm_clip_owns);
++}
 +
 +/* Save-state progress the embedder polls: 0 idle, 1 running, 2 done, 3 fail */
 +static uint32_t wasm_save_status;
@@ -764,6 +809,82 @@ index 0000000000..645d835bf8
 +}
 +
 +static void wasm_do_save(void);
++
++/* ---- clipboard peer ------------------------------------------------------- */
++
++static QemuClipboardPeer wasm_clip_peer;
++static QemuClipboardInfo *wasm_clip_info;   /* last info we've seen            */
++
++/* Stage guest clipboard text for the embedder to read out. */
++static void wasm_clip_stage_out(QemuClipboardInfo *info)
++{
++    size_t size = info->types[QEMU_CLIPBOARD_TYPE_TEXT].size;
++    void *data = info->types[QEMU_CLIPBOARD_TYPE_TEXT].data;
++
++    if (!data || !size) {
++        return;
++    }
++    if (size > WASM_CLIP_MAX) {
++        size = WASM_CLIP_MAX;
++    }
++    memcpy(wasm_clip_out, data, size);
++    qatomic_set(&wasm_clip_out_len, size);
++    qatomic_inc(&wasm_clip_out_seq);
++}
++
++static void wasm_clip_notify(Notifier *notifier, void *data)
++{
++    QemuClipboardNotify *notify = data;
++    QemuClipboardInfo *info;
++
++    if (notify->type != QEMU_CLIPBOARD_UPDATE_INFO) {
++        return;
++    }
++    info = notify->info;
++    if (info->selection != QEMU_CLIPBOARD_SELECTION_CLIPBOARD) {
++        return;
++    }
++    qatomic_set(&wasm_clip_owns, info->owner == &wasm_clip_peer);
++    /* Our own grab (browser->guest) — nothing to pull back. */
++    if (info->owner == &wasm_clip_peer) {
++        return;
++    }
++    if (!info->types[QEMU_CLIPBOARD_TYPE_TEXT].available) {
++        return;
++    }
++    if (info->types[QEMU_CLIPBOARD_TYPE_TEXT].data) {
++        /* Data already present — ship it. */
++        wasm_clip_stage_out(info);
++    } else if (info != wasm_clip_info) {
++        /* Grab announced without data yet — ask the owner (vdagent) for it;
++         * the fulfilled request re-enters this notifier with data present. */
++        qemu_clipboard_info_unref(wasm_clip_info);
++        wasm_clip_info = qemu_clipboard_info_ref(info);
++        qemu_clipboard_request(info, QEMU_CLIPBOARD_TYPE_TEXT);
++    }
++}
++
++/* No remote fetch model — we always stage eagerly, so nothing to do when the
++ * hub asks us (as owner) to provide data: it's already set via set_data. */
++static void wasm_clip_request(QemuClipboardInfo *info, QemuClipboardType type)
++{
++}
++
++/* Browser->guest: publish the staged clip_in text as our peer's clipboard.
++ * Runs on the main loop (BQL) from the input drain. */
++static void wasm_clip_set(uint32_t len)
++{
++    QemuClipboardInfo *info;
++
++    if (!wasm_clip_peer.notifier.notify || len > WASM_CLIP_MAX) {
++        return;
++    }
++    info = qemu_clipboard_info_new(&wasm_clip_peer,
++                                   QEMU_CLIPBOARD_SELECTION_CLIPBOARD);
++    qemu_clipboard_set_data(&wasm_clip_peer, info, QEMU_CLIPBOARD_TYPE_TEXT,
++                            len, wasm_clip_in, true);
++    qemu_clipboard_info_unref(info);
++}
 +
 +static void wasm_drain_input(void)
 +{
@@ -823,6 +944,9 @@ index 0000000000..645d835bf8
 +            break;
 +        case WASM_CTL_SAVE:
 +            wasm_do_save();
++            break;
++        case WASM_CTL_CLIP_SET:
++            wasm_clip_set(ev->a);
 +            break;
 +        }
 +        tail = (tail + 1) % WASM_RING_LEN;
@@ -958,6 +1082,13 @@ index 0000000000..645d835bf8
 +{
 +    wasm_dcl.ops = &wasm_dcl_ops;
 +    register_displaychangelistener(&wasm_dcl);
++
++    /* Register as a clipboard peer so pc's browser clipboard shares the hub
++     * with the qemu-vdagent chardev (the guest transport). */
++    wasm_clip_peer.name = "wasm";
++    wasm_clip_peer.notifier.notify = wasm_clip_notify;
++    wasm_clip_peer.request = wasm_clip_request;
++    qemu_clipboard_peer_register(&wasm_clip_peer);
 +}
 +
 +static QemuDisplay qemu_display_wasm = {

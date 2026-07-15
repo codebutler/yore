@@ -118,6 +118,9 @@ export const qemuBackend = {
     /** @type {Map<number, (v: any) => void>} */
     const pendingSaves = new Map();
     let saveSeq = 0;
+    /** @type {Map<number, (v: boolean) => void>} */
+    const pendingClipProbes = new Map();
+    let clipProbeSeq = 0;
 
     worker.onmessage = (e) => {
       const m = e.data;
@@ -163,6 +166,23 @@ export const qemuBackend = {
         case "serial-out":
           if (gaBridge && m.uart === gaBridge.uart) gaBridge.deliver(m.data);
           break;
+        case "clip-out":
+          // Guest copied text → mirror to the browser clipboard. Best-effort:
+          // writeText needs the document focused (the guest canvas is) and can
+          // still reject (permissions/headless) — never surface it.
+          if (config.clipboard && m.text) {
+            navigator.clipboard?.writeText(m.text).catch(() => {});
+            lastClip = m.text;
+          }
+          break;
+        case "clip-owns": {
+          const resolve = pendingClipProbes.get(m.id);
+          if (resolve) {
+            pendingClipProbes.delete(m.id);
+            resolve(m.owns);
+          }
+          break;
+        }
       }
     };
 
@@ -197,6 +217,7 @@ export const qemuBackend = {
         media: config.media ?? null,
         net: !!config.net,
         chr: !!config.guestAgent,
+        clip: !!config.clipboard,
         args,
         savedState: savedBuf,
       },
@@ -230,6 +251,23 @@ export const qemuBackend = {
     /** @type {Set<string>} QKeyCode names currently held (released on blur) */
     const heldKeys = new Set();
 
+    // Browser→guest clipboard: on the canvas-focus click (a user gesture, so
+    // readText is permitted) push the current browser clipboard to the guest,
+    // deduped against the last value we saw either way. Best-effort.
+    let lastClip = "";
+    const syncClipboardToGuest = () => {
+      if (!config.clipboard) return;
+      navigator.clipboard
+        ?.readText()
+        .then((text) => {
+          if (text && text !== lastClip) {
+            lastClip = text;
+            worker.postMessage({ type: "clip-in", text });
+          }
+        })
+        .catch(() => {});
+    };
+
     const isActive = () => focused || document.pointerLockElement === canvas;
 
     /** @param {boolean} down */
@@ -260,6 +298,9 @@ export const qemuBackend = {
     /** @param {MouseEvent} ev */
     const onDown = (ev) => {
       canvas.focus();
+      // This click is a user gesture — a good moment to pull the browser
+      // clipboard into the guest so an in-guest paste sees the latest text.
+      syncClipboardToGuest();
       if (document.pointerLockElement !== canvas) {
         canvas.requestPointerLock?.();
         return;
@@ -321,6 +362,18 @@ export const qemuBackend = {
       // it's the org.qemu.guest_agent.0 virtio-serial port).
       serial(uart) {
         return gaBridge && uart === 1 ? gaBridge.channel : null;
+      },
+      // Verification hook (backend-types contract, optional): does the guest
+      // clipboard hub currently show OUR peer as owner — i.e. did a
+      // browser→guest clipboard push land? Proves the browser→hub half without
+      // a GUI guest. Resolves false when clipboard isn't enabled.
+      clipboardOwnsProbe() {
+        if (!config.clipboard) return Promise.resolve(false);
+        const id = ++clipProbeSeq;
+        return new Promise((resolve) => {
+          pendingClipProbes.set(id, resolve);
+          worker.postMessage({ type: "clip-owns", id });
+        });
       },
       pause() {
         worker.postMessage({ type: "pause" });

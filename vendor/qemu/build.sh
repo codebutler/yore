@@ -63,8 +63,11 @@ trap 'docker rm -f "$CONTAINER" >/dev/null 2>&1 || true' EXIT
 #   ccall in EXPORTED_RUNTIME_METHODS (the backend resolves QKeyCode names)
 #   -g0 (no DWARF; the artifact is committed to the repo)
 EXTRA_CFLAGS="-O3 -g0 -Wno-error=unused-command-line-argument -matomics -mbulk-memory -DNDEBUG -DG_DISABLE_ASSERT -D_GNU_SOURCE -sASYNCIFY=1 -pthread -sPROXY_TO_PTHREAD=1 -sFORCE_FILESYSTEM -sALLOW_TABLE_GROWTH -sTOTAL_MEMORY=2300MB -sWASM_BIGINT -sMALLOC=mimalloc -sEXPORT_ES6=1 -sASYNCIFY_IMPORTS=ffi_call_js"
+# --enable-spice-protocol turns on the stock qemu-vdagent chardev (ui/vdagent.c
+# — the guest clipboard transport); spice-protocol is header-only, baked into
+# $TARGET by buildenv.Dockerfile. pc's clipboard peer is in the ui/wasm.c patch.
 docker exec "$CONTAINER" bash -c "emconfigure /qemu/configure --static --target-list=x86_64-softmmu --cpu=wasm32 --cross-prefix= \
-  --without-default-features --enable-system --with-coroutine=fiber --enable-virtfs \
+  --without-default-features --enable-system --with-coroutine=fiber --enable-virtfs --enable-spice-protocol \
   --extra-cflags='$EXTRA_CFLAGS' --extra-cxxflags='$EXTRA_CFLAGS' \
   --extra-ldflags='-sEXPORTED_RUNTIME_METHODS=getTempRet0,setTempRet0,addFunction,removeFunction,ccall,TTY,FS'"
 docker exec "$CONTAINER" bash -c "emmake make -j\$(nproc) qemu-system-x86_64"

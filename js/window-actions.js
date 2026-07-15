@@ -269,10 +269,10 @@ export function showWindowGroup(lead, { bringToFront: doBringToFront = true } = 
 }
 
 // Mark a window as requesting attention. The taskbar button pulses
-// (cb-task-button.attention in cb-taskbar.css) until the window is
-// activated, at which point the attribute is cleared by bringToFront in
-// window-manager. Use for events that should surface non-intrusively
-// (e.g. Buzz: incoming IM while the window isn't focused).
+// (cb-task-button.attention in sdk/gui/taskbar.ts, formerly cb-taskbar.css)
+// until the window is activated, at which point the attribute is cleared
+// by bringToFront in window-manager. Use for events that should surface
+// non-intrusively (e.g. Buzz: incoming IM while the window isn't focused).
 export function requestAttention(winOrChild) {
   const win = !winOrChild ? null : isWindowEl(winOrChild) ? winOrChild : closestWindow(winOrChild);
   if (!win) return;

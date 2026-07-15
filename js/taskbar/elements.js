@@ -4,8 +4,9 @@
 // behavior/timers/events live in the consumer modules here in js/taskbar/ —
 // so converting them to plain <div>s created via document.createElement and
 // stamped by a factory function changes nothing observable: same tag name
-// (so css/cb-taskbar.css + css/cb-quick-launch.css keep matching), same
-// classes/attributes, same inner structure, same expando methods
+// (so the taskbar CSS — sdk/gui/taskbar.ts, formerly css/cb-taskbar.css +
+// css/cb-quick-launch.css — keeps matching), same classes/attributes, same
+// inner structure, same expando methods
 // (setLabel/setIcon/setTime/setDate). This mirrors how sdk/gui/window-surface.ts
 // replaced <cb-window> with a plain div that keeps the classic tag/class names.
 //

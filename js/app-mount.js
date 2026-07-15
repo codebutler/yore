@@ -53,13 +53,15 @@
 //                   and the taskbar) so the window stays visible while
 //                   other apps are interacted with. Use sparingly — for
 //                   persistent companions like Butler, not standard apps.
-//   modal         — host the cb-window inside a native <dialog> (boolean)
-//                   instead of appending to #content. The browser then
-//                   provides top-layer stacking, ::backdrop, focus trap,
-//                   and Esc. cb-window still provides all chrome. The
-//                   teardown fn lands on win._modalTeardown; Esc / backdrop
-//                   route to win._onDialogDismiss (set by the dialog helper).
-//                   See window-manager/dialog-host.js.
+//   modal         — host the cb-window inside a fixed-position toolkit host
+//                   div (boolean) instead of appending to #content — top-of-
+//                   stack z-index, a real backdrop element, an outside-inert
+//                   focus trap, and Esc are all reimplemented mechanism (no
+//                   native <dialog>/showModal() involved). cb-window still
+//                   provides all chrome. The teardown fn lands on
+//                   win._modalTeardown; Esc / backdrop route to
+//                   win._onDialogDismiss (set by the dialog helper). See
+//                   window-manager/dialog-host.js's `hostModal`.
 //   sheet         — a cb-window (the value) to attach this window to as a
 //                   sheet: appended to #content, dims the parent's body
 //                   (inert), and follows its geometry. Dismiss-on-parent-gone
@@ -207,7 +209,7 @@
 import { CELL } from "./state.js";
 import { isMobile } from "./mobile.js";
 import { maximizeWindow } from "./window-actions.js";
-import { hostModal, attachSheet } from "./window-manager/dialog-host.js";
+import { hostModal, createModalHost, attachSheet } from "./window-manager/dialog-host.js";
 import { APPS, registerWindow } from "./app-registry.js";
 import { loadGeom, saveGeom } from "./window-geom-store.js";
 
@@ -497,17 +499,20 @@ async function doMountWindow(manifest) {
   });
 
   if (manifest.modal) {
-    // Modal: host inside a native <dialog>. The window provides chrome; the
-    // host provides modality (top-layer stacking, ::backdrop, focus trap,
-    // Esc). Attach the shadow root now, into a scratch DocumentFragment —
-    // hostModal's `host.appendChild(win)` right below then reparents the
-    // (already shadow-attached) element into the real <dialog>, which is
-    // itself appended to <body> — a plain DOM reparent, safe for a shadow
-    // root riding along on a descendant. Teardown + dismiss wiring lands on
-    // the window so the close path (and the dialog helper) can reach it.
-    surface.mountToContent(document.createDocumentFragment());
+    // Modal: host inside a plain, fixed-position toolkit div (see
+    // window-manager/dialog-host.js's `hostModal` header for the full
+    // mechanism — no native <dialog> is involved). The host is created
+    // FIRST and handed to mountToContent as the shadow's final resting
+    // parent, so the window's shadow root attaches directly into its real
+    // home — no detached-fragment scratch mount + reparent needed (that
+    // dance only existed to satisfy native <dialog>'s call-order
+    // requirement around showModal(), which no longer applies). Teardown +
+    // dismiss wiring lands on the window so the close path (and the dialog
+    // helper) can reach it.
+    const host = createModalHost();
+    surface.mountToContent(host);
     const w = /** @type {any} */ (win);
-    w._modalTeardown = hostModal(win, { onDismiss: () => w._onDialogDismiss?.() });
+    w._modalTeardown = hostModal(win, host, { onDismiss: () => w._onDialogDismiss?.() });
   } else {
     surface.mountToContent();
     // Sheet: a non-modal window visually attached to a parent window (dim +

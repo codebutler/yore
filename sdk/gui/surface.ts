@@ -77,6 +77,7 @@ export type ZBand =
   | "alwaysOnTop"
   | "modal"
   | "taskbar"
+  | "dialog"
   | "menu";
 export const Z_BANDS: Record<ZBand, number> = {
   desktop: 10,
@@ -85,7 +86,13 @@ export const Z_BANDS: Record<ZBand, number> = {
   alwaysOnTop: 700,
   modal: 800,
   taskbar: 1000,
-  // 110000 — above every cb-dialog backdrop (100000). Matches
+  // The toolkit modal host (js/window-manager/dialog-host.js's `hostModal`,
+  // epic #420 dialogs PR2) — mirrors js/window-manager/index.js's `Z.dialog`
+  // and css/tokens.css's `--z-dialog`. Above the boot curtain (100000,
+  // js/boot-session.js), below `menu` (110000) — a menu/select opened from
+  // inside a modal must always paint above it.
+  dialog: 100500,
+  // 110000 — above every dialog host (100500). Matches
   // NATIVE_DIALOG_Z below (the dialog-parented case) and is the default band
   // for both sdk/gui/menu.ts's `openMenu` and sdk/gui/listbox.ts's
   // `openListbox` (run-dialog's suggestion popup, buzz's @mention popover),

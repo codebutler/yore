@@ -34,7 +34,14 @@
   --z-modal:         800;
   --z-taskbar:      1000;
   --z-vignette:     1800;
-  --z-saver:        2000;
+  /* Boot curtain (js/boot-session.js) is a hardcoded 100000, not a var here —
+     see js/window-manager/index.js's `Z` for the mirrored JS constants.
+     Dialogs sit above the curtain (distinct band, no DOM-order reliance);
+     the screensaver + BSOD deliberately paint above an open dialog (a
+     full-screen takeover always wins), so --z-saver jumps well past
+     --z-dialog rather than sitting near --z-vignette. */
+  --z-dialog:     100500;
+  --z-saver:      100600;
 }
 @media (prefers-color-scheme: dark) {
   :root {

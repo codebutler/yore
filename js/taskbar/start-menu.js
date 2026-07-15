@@ -589,6 +589,20 @@ async function showSubmenu(parentRow, spec, cursor = null) {
 }
 
 export function initStartMenu() {
+  // Dynamically imported (never a static top-level import of this .js file)
+  // because sdk/gui/taskbar.ts is a `.ts` module — start-menu.js is itself
+  // statically imported by js/taskbar/index.js (`import { initStartMenu }
+  // from "./start-menu.js"`), which is statically imported at the very top
+  // of main.js's boot graph, BEFORE the service worker is guaranteed to
+  // control the page (see main.js's `swControlled` comment; js/taskbar/
+  // index.js's initTaskbar() has the identical dodge for the same file's
+  // adoptTaskbarStyles()). A dynamic import here only resolves once
+  // initStartMenu() actually RUNS — main.js calls initTaskbar() from
+  // startSession(), which is gated on `await swControlled`, and initTaskbar()
+  // calls initStartMenu() near the end of its own body — so it's still
+  // effectively as early as possible: well before a user can open the menu.
+  import("../../sdk/gui/taskbar.ts").then(({ adoptStartMenuStyles }) => adoptStartMenuStyles());
+
   document.addEventListener("cb-start:toggle", () => {
     openMenu();
   });

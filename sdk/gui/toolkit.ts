@@ -1335,6 +1335,15 @@ export class Label extends Widget {
   constructor() {
     super("div");
   }
+  /** The secondary explainer line under a dialog's main message — reproduces
+   *  css/cb-dialog.css's `.cb-dialog-note` exactly: 8px top margin, 0.85em
+   *  type (relative to the dialog body's 17px), fg(.6), 340px max width.
+   *  js/scripting/permissions.js's script-permission prompt ("remembered in
+   *  Sharing settings") is the reference caller; other hand-rolled
+   *  `.cb-dialog-note` emitters migrate here as their dialogs convert. */
+  dialogNote(): this {
+    return this.mT(8).size("0.85em").color(fg(0.6)).maxW(340);
+  }
 }
 
 // ── Semantic primitives ────────────────────────────────────────────────
@@ -1599,6 +1608,53 @@ export class Button extends Widget {
   icon(name: string, label?: string): this {
     this.tint().flexRow().gap(6).child(new Icon(name));
     if (label != null) this.child(new Span(label));
+    return this;
+  }
+  /** The system-dialog action-row button face (js/dialog.js's alert / confirm
+   *  / prompt / custom action buttons) — reproduces css/cb-dialog.css's
+   *  `.cb-dialog-btn` EXACTLY: VT323/15 with 0.05em tracking, --bg-button on a
+   *  1px fg(.55) hairline, fg(.9) text, 3px/16px pad, 72px min-width, square
+   *  corners, the accent hover/press wash (bg .12, border .7, text accent(1)),
+   *  and — deliberately on `:focus`, NOT `:focus-visible` — the 1px dashed
+   *  accent(.55) ring at 2px offset (a dialog programmatically focuses its
+   *  default button on open, and the classic ring showed for that). `line-height`
+   *  is intentionally left to base.css's `button { line-height: 18px }` (matching
+   *  the classic, which never set it on `.cb-dialog-btn`). Pass `{ primary: true }`
+   *  for the accent-filled default-action variant (`.cb-dialog-btn.primary`):
+   *  accent(.18) fill, accent(.7) border, accent(.95) text, accent(.28) hover/
+   *  press fill. Pass `{ mobile: true }` for the touch-first action-row face
+   *  (the `html.mobile .cb-dialog-btn` rule this reproduces predates the
+   *  shadow-DOM window-body migration and can no longer reach a dialog's
+   *  shadow-rendered button row via a plain descendant selector — js/dialog.js
+   *  is the first caller to actually apply it, by passing the flag it already
+   *  computes via `isMobile()`): grows to fill the stretched button row
+   *  (`flex: 1 1 auto`, `min-width: 0`), 16px type, 12px/18px padding, and a
+   *  48px minimum tap-target height. */
+  dialog(opts: { primary?: boolean; mobile?: boolean } = {}): this {
+    this.font("inherit")
+      .size(15)
+      .letterSpacing(0.05)
+      .bg(bgButton())
+      .color(fg(0.9))
+      .border(fg(0.55))
+      .rounded(0)
+      .minW(72)
+      .padY(3)
+      .padX(16)
+      .cursor("pointer")
+      .hover((b) => b.bg(accent(0.12)).border(accent(0.7)).color(accent(1)))
+      .active((b) => b.bg(accent(0.12)).border(accent(0.7)).color(accent(1)))
+      .focusStyle((b) => b.outline(`1px dashed ${accent(0.55)}`).outlineOffset(2));
+    if (opts.primary) {
+      this.bg(accent(0.18))
+        .border(accent(0.7))
+        .color(accent(0.95))
+        .hover((b) => b.bg(accent(0.28)).border(accent(0.7)).color(accent(0.95)))
+        .active((b) => b.bg(accent(0.28)).border(accent(0.7)).color(accent(0.95)));
+    }
+    if (opts.mobile) {
+      this.flex("1 1 auto").minW(0).size(16).padY(12).padX(18).minH(48);
+    }
     return this;
   }
 }
@@ -4407,6 +4463,13 @@ export class Select extends Widget {
         this._value.set(src.get());
       }),
     );
+  }
+  /** Synchronous read of the current value (js/dialog.js's textFieldDialog
+   *  reads the picked option at OK time, rather than tracking `onChange`
+   *  itself — a plain signal read outside a reactive scope is a fine, cheap
+   *  snapshot). */
+  getValue(): string {
+    return this._value.get();
   }
   onChange(fn: (value: string) => void): this {
     this._changeCbs.push(fn);

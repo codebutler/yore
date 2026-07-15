@@ -17,22 +17,56 @@ import { pushHandler } from "./keyboard.js";
 import { activeWindow } from "./window-manager/index.js";
 import { isWindowEl } from "./window-manager/window-el.js";
 import { importCss } from "./css-import.js";
-import { createSelect } from "./components/cb-select.js";
+import { isMobile } from "./mobile.js";
 
 // Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
 // (hosted in a native <dialog> for backdrop/focus-trap/Esc), a parented one
-// is `sheet: parentWin` (attached + dims the parent). The frame/chrome comes
-// from cb-window; the teardown (host removal, dim removal, inert restore) is
-// owned by window-manager/dialog-host.js and lands on win._modalTeardown /
+// is `sheet: parentWin`. The frame/chrome comes from cb-window; the teardown
+// (host removal, dim removal, inert restore) is owned by
+// window-manager/dialog-host.js and lands on win._modalTeardown /
 // win._sheetTeardown. This module only adds button/Esc/Enter resolution.
 //
-// Body styling under shadow-DOM isolation: a dialog's body renders inside the
-// window's shadow root, so the global cb-dialog.css (which styles the
-// light-DOM chrome: .cb-modal-host, cb-window.cb-dialog, the sheet dim) can't
-// reach .cb-dialog-body / .cb-dialog-buttons / .cb-dialog-btn there. We adopt
-// cb-dialog.css into every dialog shadow via `styles`. Callers whose body has
-// its own markup (the file picker, butler's settings) pass their own sheet in
-// `styles` the same way — exactly how any isolated app declares CSS.
+// Body construction: the message body, button row, prompt/date fields, and
+// textFieldDialog's layout are all built with the sdk/gui toolkit's widgets
+// (Box/Button/Input/Select — see sdk/gui/toolkit.ts) rather than
+// createElement + hand-written `.cb-dialog-*` styling; every visual property
+// is a fluent call, so this module no longer DEPENDS on css/cb-dialog.css's
+// `.cb-dialog-body`/`.cb-dialog-buttons`/`.cb-dialog-btn` rules to render
+// correctly. Those class names are still stamped on the built elements
+// (`.cls(...)`) purely as compatibility hooks other, still-hand-rolled
+// consumers key off of: css/cb-file-picker.css's own
+// `.cb-dialog-body:has(.cb-file-picker)` (both sides live in the SAME shadow
+// root, where `:has()` works fine — only a cross-shadow-boundary `:has()`
+// would be dead), and base-sheet.js's global `user-select:none` reset opts
+// `.cb-dialog-body` back into text selection. `customDialog`'s `body` option
+// accepts either a toolkit Widget (own construction) or a raw Node (the
+// sanctioned escape hatch for a caller with its own hand-rolled markup — the
+// file picker, permission prompts, boot-session's panels, etc. — that path
+// is unchanged and always will be).
+//
+// dialog.js sits in main.js's static boot graph (main.js statically imports
+// boot-session.js, which statically imports confirmDialog from here), so a
+// static top-level `sdk/gui/toolkit.ts` import would break the very first,
+// pre-service-worker page load exactly like a static app import would (see
+// CLAUDE.md's TypeScript section — raw .ts fails to parse before sw.js has
+// claimed the page). Every dialog call happens well after boot (main.js
+// awaits `swControlled` before running boot-session.js's own dialog calls;
+// every other caller runs later still), so the toolkit is pulled in with a
+// memoized dynamic import instead — the same dodge file-picker.js already
+// uses for its Tree sidebar.
+let toolkitPromise = null;
+function loadToolkit() {
+  return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
+}
+
+// Body styling under shadow-DOM isolation: a dialog's body renders in the
+// window's shadow root, so the light-DOM `css/cb-dialog.css` (window chrome:
+// `.tk-window.cb-dialog` sizing, the sheet dim, the modal host, the mobile
+// titlebar/close overrides — none of that is touched by this module) still
+// needs adopting into that shadow root for the parts of it that DO apply
+// there (see that file's header). Callers whose body has its own markup
+// (the file picker, butler's settings) pass their own sheet in `styles` the
+// same way — exactly how any isolated app declares CSS.
 const dialogSheet = importCss(import.meta.url, "../css/cb-dialog.css");
 //
 // Concurrency: one full-screen modal at a time (this slot); one sheet per
@@ -49,7 +83,7 @@ let screenDialog = null;
 function openDialog({
   title,
   message,
-  body: bodyNode,
+  body: bodyContent,
   okLabel,
   cancelLabel,
   extraButtons,
@@ -70,7 +104,8 @@ function openDialog({
     // A connected window → sheet; otherwise full-screen modal.
     let parentWin = parent === undefined ? activeWindow() : parent;
     // Mobile has no window metaphor — always full-screen, never a sheet.
-    if (document.documentElement.classList.contains("mobile")) parentWin = null;
+    const mobile = isMobile();
+    if (mobile) parentWin = null;
     if (parentWin && (!isWindowEl(parentWin) || !document.body.contains(parentWin))) {
       parentWin = null;
     }
@@ -81,51 +116,21 @@ function openDialog({
 
     const defaultTitle = mode === "confirm" ? "Confirm" : mode === "custom" ? "" : "Alert";
 
-    // Content — body + optional action row. cb-window wraps these in its
-    // <cb-body>; the chrome (titlebar + close) is the window's own.
-    const bodyEl = document.createElement("div");
-    bodyEl.className = "cb-dialog-body";
-    if (bodyNode) bodyEl.appendChild(bodyNode);
-    else bodyEl.textContent = message || "";
-    const content = [bodyEl];
-
-    // Action row. Every dialog has at least the primary button; Cancel renders
-    // for confirm/custom unless the caller opts out (`cancel: false`) — e.g. an
-    // auto-apply dialog with a single "Done" button (the changes already
-    // committed live, so there's nothing to cancel).
-    const btns = document.createElement("div");
-    btns.className = "cb-actions cb-dialog-buttons";
-    if ((mode === "confirm" || mode === "custom") && showCancel) {
-      const cancelBtn = document.createElement("button");
-      cancelBtn.className = "cb-dialog-btn";
-      cancelBtn.textContent = cancelLabel || "Cancel";
-      cancelBtn.addEventListener("click", () => resolveWith(false));
-      btns.appendChild(cancelBtn);
-    }
-    for (const extra of extraButtons || []) {
-      const btn = document.createElement("button");
-      btn.className = "cb-dialog-btn";
-      btn.textContent = extra.label;
-      btn.addEventListener("click", () => resolveWith(extra.value));
-      btns.appendChild(btn);
-    }
-    const ok = document.createElement("button");
-    ok.className = "cb-dialog-btn primary";
-    ok.textContent = okLabel || "OK";
-    ok.addEventListener("click", () => resolveWith(okValue));
-    btns.appendChild(ok);
-    content.push(btns);
-
     // Single settle path: clears the concurrency slot, drops the key handler,
-    // tears down the host/sheet (via the hooks set by mountWindow), resolves.
+    // disposes the built widget tree, tears down the host/sheet (via the
+    // hooks set by mountWindow), resolves. `disposeContent` starts as a
+    // no-op — settling can race the async toolkit import/mount below (a
+    // second dialog request replaces this one before its widgets exist).
     let settled = false;
     let offKeys = /** @type {null | (() => void)} */ (null);
     let win = /** @type {any} */ (null);
+    let disposeContent = () => {};
     const slot = { reject: () => resolveWith(cancelValue) };
     function resolveWith(value) {
       if (settled) return;
       settled = true;
       offKeys?.();
+      disposeContent();
       if (parentWin) {
         if (parentWin._cbSheet === slot) parentWin._cbSheet = null;
       } else if (screenDialog === slot) screenDialog = null;
@@ -136,28 +141,83 @@ function openDialog({
     if (parentWin) parentWin._cbSheet = slot;
     else screenDialog = slot;
 
-    // Dynamic import breaks the static cycle dialog → app-mount → window-actions
-    // → dialog. mountWindow is only needed at call time, so this is safe.
-    import("./app-mount.js")
-      .then(({ mountWindow }) =>
-        mountWindow({
-          app: "dialog",
-          title: title || defaultTitle,
-          // windowClass tags the cb-window itself (light DOM) so app/picker CSS
-          // can size/resize it — :has() on shadow body content can't reach the
-          // window across the shadow boundary.
-          classNames: windowClass ? `cb-dialog ${windowClass}` : "cb-dialog",
-          noMinimize: true,
-          noMaximize: true,
-          noResize: true,
-          noTaskButton: true,
-          noActivate: true,
-          styles: [dialogSheet, ...(styles || [])],
-          ...(parentWin ? { sheet: parentWin } : { modal: true }),
-          body: content,
-        }),
-      )
-      .then((w) => {
+    // Dynamic imports break the static cycle dialog → app-mount → window-actions
+    // → dialog (mountWindow) and the boot-graph hazard above (toolkit.ts).
+    // Both are only needed at call time.
+    Promise.all([import("./app-mount.js"), loadToolkit()]).then(([{ mountWindow }, tk]) => {
+      const { Box, Button, Widget } = tk;
+
+      // Content — body + optional action row. cb-window wraps these in its
+      // <cb-body>; the chrome (titlebar + close) is the window's own.
+      const bodyBox = new Box()
+        .cls("cb-dialog-body")
+        .padX(16)
+        .padT(16)
+        .padB(18)
+        .size(17)
+        .lineHeight(1.3)
+        .preWrap();
+      if (mobile) bodyBox.flex("1 1 auto").padX(20).padY(20).scrollY();
+      if (bodyContent instanceof Widget) bodyBox.child(bodyContent);
+      else if (bodyContent) bodyBox.el.appendChild(bodyContent);
+      else bodyBox.text(message || "");
+
+      // Action row. Every dialog has at least the primary button; Cancel
+      // renders for confirm/custom unless the caller opts out (`cancel:
+      // false`) — e.g. an auto-apply dialog with a single "Done" button (the
+      // changes already committed live, so there's nothing to cancel).
+      const btnsBox = new Box()
+        .cls("cb-actions")
+        .cls("cb-dialog-buttons")
+        .flexRow()
+        .justify("end")
+        .flexNone()
+        .gap(8)
+        .padX(12)
+        .padB(12);
+      if (mobile) {
+        btnsBox.padT(12).padX(16).padB("calc(12px + env(safe-area-inset-bottom))").gap(10);
+      }
+      if ((mode === "confirm" || mode === "custom") && showCancel) {
+        const cancelBtn = new Button(cancelLabel || "Cancel")
+          .cls("cb-dialog-btn")
+          .dialog({ mobile });
+        cancelBtn.onClick(() => resolveWith(false));
+        btnsBox.child(cancelBtn);
+      }
+      for (const extra of extraButtons || []) {
+        const btn = new Button(extra.label).cls("cb-dialog-btn").dialog({ mobile });
+        btn.onClick(() => resolveWith(extra.value));
+        btnsBox.child(btn);
+      }
+      const okBtn = new Button(okLabel || "OK").cls("cb-dialog-btn").cls("primary").dialog({
+        primary: true,
+        mobile,
+      });
+      okBtn.onClick(() => resolveWith(okValue));
+      btnsBox.child(okBtn);
+
+      disposeContent = () => {
+        bodyBox.dispose();
+        btnsBox.dispose();
+      };
+
+      return mountWindow({
+        app: "dialog",
+        title: title || defaultTitle,
+        // windowClass tags the cb-window itself (light DOM) so app/picker CSS
+        // can size/resize it — :has() on shadow body content can't reach the
+        // window across the shadow boundary.
+        classNames: windowClass ? `cb-dialog ${windowClass}` : "cb-dialog",
+        noMinimize: true,
+        noMaximize: true,
+        noResize: true,
+        noTaskButton: true,
+        noActivate: true,
+        styles: [dialogSheet, ...(styles || [])],
+        ...(parentWin ? { sheet: parentWin } : { modal: true }),
+        body: [bodyBox.el, btnsBox.el],
+      }).then((w) => {
         win = w;
         if (settled) {
           win._sheetTeardown?.();
@@ -193,12 +253,13 @@ function openDialog({
         });
         requestAnimationFrame(() => {
           const field = /** @type {HTMLElement|null} */ (
-            bodyEl.querySelector("input, textarea, select")
+            bodyBox.el.querySelector("input, textarea, select")
           );
-          (field || ok || win).focus?.();
+          (field || okBtn.el || win).focus?.();
           if (field && /** @type {any} */ (field).select) /** @type {any} */ (field).select();
         });
       });
+    });
   });
 }
 
@@ -216,11 +277,17 @@ export function confirmDialog(message, opts = {}) {
   return openDialog({ ...opts, message, mode: "confirm" });
 }
 
-// customDialog — like confirmDialog but accepts a DOM Node as the body
-// instead of plain text. Returns true on OK, false on Cancel/Escape/
-// backdrop. Use for pickers, forms, anything that needs richer markup
-// than a text message. Pass `cancel: false` for a single-button dialog (e.g.
-// an auto-apply form: one "Done" button, no Cancel) — set okLabel to taste.
+// customDialog — like confirmDialog but accepts a toolkit Widget or a DOM
+// Node as the body instead of plain text. Returns true on OK, false on
+// Cancel/Escape/backdrop. Use for pickers, forms, anything that needs richer
+// markup than a text message. Pass `cancel: false` for a single-button
+// dialog (e.g. an auto-apply form: one "Done" button, no Cancel) — set
+// okLabel to taste.
+// `body` is a `Widget` (sdk/gui/toolkit.ts — the toolkit path every NEW
+// caller should use; its whole tree is disposed when the dialog settles,
+// same as a toolkit view's own teardown) or a raw DOM `Node` (the sanctioned
+// escape hatch for a hand-rolled body — the file picker, permission prompts,
+// boot-session — that path is unchanged and stays supported indefinitely).
 // `styles` adopts extra stylesheets (CSSStyleSheet | Promise) into the
 // dialog's shadow root so body markup that needs its own CSS is styled —
 // e.g. the file picker passes cb-file-picker.css, butler its settings sheet.
@@ -285,22 +352,20 @@ export function customDialog({
  * @returns {Promise<string | null>}
  */
 export async function promptDialog(message, opts = {}) {
-  const body = document.createElement("div");
-  body.className = "cb-prompt-body";
-  if (message) {
-    const label = document.createElement("div");
-    label.className = "cb-prompt-label";
-    label.textContent = message;
-    body.appendChild(label);
-  }
-  const input = document.createElement("input");
-  input.type = "text";
-  input.className = "cb-input-flat";
-  if (opts.placeholder) input.placeholder = opts.placeholder;
-  if (opts.defaultValue != null) input.value = String(opts.defaultValue);
-  input.style.width = "100%";
-  input.style.boxSizing = "border-box";
-  body.appendChild(input);
+  const { Box, Label, Input } = await loadToolkit();
+  const body = new Box();
+  if (message) body.child(new Label().text(message));
+  // Bare Input + the `cb-input-flat` face (js/apps/surf/view.ts and
+  // js/apps/cards/view.ts use the same recipe): a plain `<input type="text">`
+  // styled entirely by the adopted base sheet's `input[type="text"]` rule
+  // (font/color/bg/border/padding) plus `.cb-input-flat`'s hover/focus
+  // refinements (its own OWN resting-state declarations are lower-specificity
+  // than the base type-selector rule and never paint — this reproduces that
+  // exactly, not "fixes" it, per CLAUDE.md's "port what painted" rule).
+  const input = new Input({ bare: true }).cls("cb-input-flat").w("100%").boxBorder();
+  if (opts.placeholder) input.placeholder(opts.placeholder);
+  if (opts.defaultValue != null) input.value(String(opts.defaultValue));
+  body.child(input);
   // openDialog focuses + selects the first input field once the dialog is
   // mounted, so no focus handling is needed here.
   const ok = await customDialog({
@@ -311,7 +376,7 @@ export async function promptDialog(message, opts = {}) {
     parent: opts.parent,
   });
   if (!ok) return null;
-  const value = opts.trim === false ? input.value : input.value.trim();
+  const value = opts.trim === false ? input.getValue() : input.getValue().trim();
   return value;
 }
 
@@ -330,17 +395,20 @@ export async function promptDialog(message, opts = {}) {
  * @returns {Promise<string | null>}
  */
 export async function promptDate(opts = {}) {
-  const body = document.createElement("div");
-  body.style.cssText = "display:flex;justify-content:center;padding:4px 0;";
-  const input = document.createElement("input");
-  input.type = "date";
-  input.style.cssText =
-    "background:var(--bg-input);color:rgb(var(--c-fg));" +
-    "border:1px solid rgb(var(--c-accent) / 0.5);" +
-    "font-family:'VT323', monospace;font-size:16px;padding:4px 8px;";
-  if (opts.defaultValue != null) input.value = String(opts.defaultValue);
-  body.appendChild(input);
-  setTimeout(() => input.focus(), 0);
+  const { Box, Input, fg, accent } = await loadToolkit();
+  const body = new Box().flexRow().justify("center").padY(4);
+  const input = new Input({ bare: true })
+    .font("'VT323', monospace")
+    .size(16)
+    .padX(8)
+    .padY(4)
+    .bg("var(--bg-input)")
+    .color(fg(1))
+    .border(accent(0.5));
+  /** @type {HTMLInputElement} */ (input.el).type = "date";
+  if (opts.defaultValue != null) input.value(String(opts.defaultValue));
+  body.child(input);
+  // openDialog focuses the first input field once the dialog is mounted.
   const ok = await customDialog({
     title: opts.title,
     body,
@@ -349,16 +417,16 @@ export async function promptDate(opts = {}) {
     parent: opts.parent,
   });
   if (!ok) return null;
-  return input.value;
+  return input.getValue();
 }
 
 // textFieldDialog — like promptDialog, but for the richer text-input shapes
 // promptDialog can't cover: a labeled primary text field PLUS one optional
-// secondary field (a <cb-select> of choices). Weave's "New Page" title+format
-// dialog and Stickies' rename dialog hand-roll this today with near-identical
-// `.cb-prompt-body` markup. Resolves `{ value, extra }` on OK (`extra` is the
-// secondary field's value, or undefined when `extraField` wasn't passed) or
-// `null` on Cancel/Escape/backdrop — same dismiss contract as promptDialog.
+// secondary field (the toolkit's `Select`). Weave's "New Page" title+format
+// dialog hand-rolls near-identical markup today. Resolves `{ value, extra }`
+// on OK (`extra` is the secondary field's value, or undefined when
+// `extraField` wasn't passed) or `null` on Cancel/Escape/backdrop — same
+// dismiss contract as promptDialog.
 /**
  * @param {{ title?: string, label?: string, defaultValue?: string,
  *           placeholder?: string, okLabel?: string, cancelLabel?: string,
@@ -368,41 +436,26 @@ export async function promptDate(opts = {}) {
  * @returns {Promise<{ value: string, extra?: string } | null>}
  */
 export async function textFieldDialog(opts = {}) {
-  const body = document.createElement("div");
-  body.className = "cb-prompt-body";
-  if (opts.label) {
-    const label = document.createElement("div");
-    label.className = "cb-prompt-label";
-    label.textContent = opts.label;
-    body.appendChild(label);
-  }
-  const input = document.createElement("input");
-  input.type = "text";
-  input.className = "cb-input-flat";
-  if (opts.placeholder) input.placeholder = opts.placeholder;
-  if (opts.defaultValue != null) input.value = String(opts.defaultValue);
-  input.style.width = "100%";
-  input.style.boxSizing = "border-box";
-  body.appendChild(input);
+  const { Box, Label, Span, Input, Select } = await loadToolkit();
+  const body = new Box();
+  if (opts.label) body.child(new Label().text(opts.label));
+  const input = new Input({ bare: true }).cls("cb-input-flat").w("100%").boxBorder();
+  if (opts.placeholder) input.placeholder(opts.placeholder);
+  if (opts.defaultValue != null) input.value(String(opts.defaultValue));
+  body.child(input);
 
   /** @type {any} */
   let select = null;
   if (opts.extraField) {
-    const row = document.createElement("label");
-    row.style.cssText = "display:flex;align-items:center;gap:8px;margin-top:10px;";
-    const fieldLabel = document.createElement("span");
-    fieldLabel.textContent = opts.extraField.label;
-    select = createSelect({
-      options: opts.extraField.options,
-      value: opts.extraField.defaultValue,
-    });
-    row.append(fieldLabel, select);
-    body.appendChild(row);
+    const row = new Box().flexRow().gap(8).mT(10);
+    row.child(new Span(opts.extraField.label));
+    select = new Select(opts.extraField.options);
+    if (opts.extraField.defaultValue != null) select.value(opts.extraField.defaultValue);
+    row.child(select);
+    body.child(row);
   }
-  setTimeout(() => {
-    input.focus();
-    input.select();
-  }, 0);
+  // openDialog focuses + selects the first input field (the text field, which
+  // precedes the Select in DOM order) once the dialog is mounted.
 
   const ok = await customDialog({
     title: opts.title,
@@ -412,6 +465,6 @@ export async function textFieldDialog(opts = {}) {
     parent: opts.parent,
   });
   if (!ok) return null;
-  const value = opts.trim === false ? input.value : input.value.trim();
-  return { value, extra: select ? select.value : undefined };
+  const value = opts.trim === false ? input.getValue() : input.getValue().trim();
+  return { value, extra: select ? select.getValue() : undefined };
 }

@@ -1,0 +1,211 @@
+// executor-window.ts — the DOM-owning driver for Executor. The toolkit view
+// hands the stage host here via `.hostEl()`; everything that genuinely needs
+// DOM — the SDL <canvas> (id "canvas"; the glue's patched findEventTarget
+// resolves '#canvas' to Module.canvas inside the shadow root), boot, focus
+// routing, and teardown — lives here. DOM-typed, zero `any`: registered in
+// tsconfig.drivers.json (which also exempts it from the no-DOM gate).
+//
+// Engine model (see vendor/executor/SOURCE.md): MODULARIZE + EXPORT_ES6 +
+// PROXY_TO_PTHREAD. Each boot dynamic-imports the ES-module factory and
+// creates a fresh, scope-isolated instance — no shared classic-script
+// globals, so no emscripten-slot claim is needed (DOOM/ScummVM/TIC-80 share
+// the classic glue; Executor doesn't).
+//
+// Filesystem: MEMFS. ~/.executor (System Folder, prefs, cnid map) is an
+// IDBFS mount restored before main() runs and flushed periodically + at
+// teardown, so Mac-side prefs and anything saved into the System Folder
+// survive relaunch. Files the user drops into /Home/Mac (pc VFS) are copied
+// into /mac before boot — visible in Executor's Browser under vol:/mac.
+// AppleDouble "%name" resource-fork siblings ride along untouched (Executor
+// reads them natively).
+
+import { readVfsTree, writeTree } from "../../wasm-fs/index.js";
+import { installCanvasRefocus } from "../../wasm-canvas.js";
+
+const SCREEN_W = 640;
+const SCREEN_H = 480;
+const USER_DIR = "/Home/Mac";
+const GUEST_DIR = "/mac";
+const IDBFS_DIR = "/home/web_user/.executor";
+const SYNC_INTERVAL_MS = 30_000;
+
+// Structural types for the emscripten module surface we touch (the module
+// itself is a wasm-glue object; we keep the seam narrow and typed).
+interface EmFS {
+  mkdir(path: string): void;
+  mount(fs: unknown, opts: object, path: string): void;
+  syncfs(populate: boolean, cb: (err: unknown) => void): void;
+  filesystems: { IDBFS: unknown };
+}
+interface ExecutorModule {
+  FS: EmFS;
+  ENV: Record<string, string>;
+  PThread?: { terminateAllThreads?: () => void };
+  SDL2?: { audioContext?: AudioContext };
+  addRunDependency(id: string): void;
+  removeRunDependency(id: string): void;
+}
+type ExecutorFactory = (config: object) => Promise<ExecutorModule>;
+
+export interface ExecutorDriver {
+  /** Boot the engine (no-op if already booted / booting). */
+  boot(): Promise<void>;
+  teardown(): Promise<void>;
+}
+
+// Swallow glue-originated errors for `ms` after teardown begins — pthread
+// termination is async and a straggler worker op must not trip the desktop
+// BSOD (same guard as DOOM's suppressEngineTeardownErrors).
+function suppressTeardownErrors(ms: number): void {
+  const fromExecutor = (stack?: string, filename?: string): boolean =>
+    (typeof stack === "string" && stack.includes("executor")) ||
+    (typeof filename === "string" && filename.includes("executor.mjs"));
+  const onError = (e: ErrorEvent): void => {
+    if (fromExecutor(e.error?.stack, e.filename)) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }
+  };
+  const onReject = (e: PromiseRejectionEvent): void => {
+    const reason = e.reason as { stack?: string } | undefined;
+    if (fromExecutor(reason?.stack)) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }
+  };
+  window.addEventListener("error", onError, true);
+  window.addEventListener("unhandledrejection", onReject, true);
+  setTimeout(() => {
+    window.removeEventListener("error", onError, true);
+    window.removeEventListener("unhandledrejection", onReject, true);
+  }, ms);
+}
+
+export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
+  const host = hostEl as HTMLElement;
+
+  host.innerHTML = "";
+  const stage = document.createElement("div");
+  stage.style.cssText =
+    "position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#000;overflow:hidden";
+  const canvas = document.createElement("canvas");
+  canvas.id = "canvas";
+  canvas.width = SCREEN_W;
+  canvas.height = SCREEN_H;
+  canvas.tabIndex = -1;
+  canvas.style.cssText = `display:block;width:${SCREEN_W}px;height:${SCREEN_H}px;background:#000;outline:0`;
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  stage.appendChild(canvas);
+  host.appendChild(stage);
+
+  let module: ExecutorModule | null = null;
+  let bootPromise: Promise<void> | null = null;
+  let syncTimer: number | null = null;
+
+  function flush(m: ExecutorModule): Promise<void> {
+    return new Promise((resolve) => m.FS.syncfs(false, () => resolve()));
+  }
+
+  async function boot(): Promise<void> {
+    if (module || bootPromise) return bootPromise ?? undefined;
+    bootPromise = (async () => {
+      // Read the user's Mac files up front so preRun can write them
+      // synchronously. ensure:true creates /Home/Mac on first launch so the
+      // drop-folder is discoverable in Filer.
+      const userFiles = await readVfsTree(USER_DIR, { ensure: true }).catch((e: unknown) => {
+        console.warn("[executor] /Home/Mac import failed:", e);
+        return [] as { path: string; bytes: Uint8Array }[];
+      });
+
+      const factory = (await import("../../../vendor/executor/executor.mjs")) as unknown as {
+        default: ExecutorFactory;
+      };
+
+      // The factory mutates `config` into the live Module, so the preRun
+      // closure reads runtime pieces (FS, ENV, run dependencies) off it.
+      const config = {
+        canvas,
+        arguments: ["--size", `${SCREEN_W}x${SCREEN_H}`],
+        preRun: [
+          () => {
+            const m = config as unknown as ExecutorModule;
+            // SDL2's emscripten backend attaches keyboard listeners to the
+            // element this hint names — '#canvas' (resolved to Module.canvas
+            // by the patched glue) keeps Executor's keys off the desktop and
+            // other apps' keys out of the Mac.
+            m.ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = "#canvas";
+
+            // Persist ~/.executor (System Folder, prefs, cnidmap) in IDBFS.
+            // Restore must complete before main() — hold the runtime on a
+            // run dependency until syncfs(true) finishes. On first run the
+            // mount is empty and Executor self-extracts its System Folder.
+            m.FS.mkdir(IDBFS_DIR);
+            m.FS.mount(m.FS.filesystems.IDBFS, {}, IDBFS_DIR);
+            m.addRunDependency("executor-idbfs");
+            m.FS.syncfs(true, (err: unknown) => {
+              if (err) console.warn("[executor] IDBFS restore failed:", err);
+              m.removeRunDependency("executor-idbfs");
+            });
+
+            // User files → vol:/mac.
+            writeTree(m.FS, GUEST_DIR, userFiles);
+          },
+        ],
+        print: (t: string) => console.log("[executor]", t),
+        printErr: (t: string) => console.warn("[executor]", t),
+      };
+
+      module = await factory.default(config);
+
+      // Periodic pref flush (cheap: IDBFS diffs mtimes).
+      syncTimer = window.setInterval(() => {
+        if (module) void flush(module);
+      }, SYNC_INTERVAL_MS);
+
+      // SDL pulls keys off the focused canvas; window-chrome clicks steal
+      // focus. The shared helper re-grabs it while the engine is live.
+      canvas.focus();
+      installCanvasRefocus(canvas, { isLive: () => !!module });
+    })().catch((err: unknown) => {
+      bootPromise = null;
+      throw err;
+    });
+    return bootPromise;
+  }
+
+  async function teardown(): Promise<void> {
+    const m = module;
+    module = null;
+    bootPromise = null;
+    if (syncTimer !== null) {
+      clearInterval(syncTimer);
+      syncTimer = null;
+    }
+    if (!m) return;
+
+    suppressTeardownErrors(2500);
+    try {
+      await flush(m); // final pref persist before the threads die
+    } catch (e) {
+      console.warn("[executor] final syncfs failed:", e);
+    }
+    try {
+      m.SDL2?.audioContext?.close();
+    } catch {
+      /* already closed */
+    }
+    try {
+      m.PThread?.terminateAllThreads?.();
+    } catch (e) {
+      console.warn("[executor] terminateAllThreads:", e);
+    }
+    // Drop SDL's canvas-side listeners (clone swap; the per-instance
+    // window-side listeners die with the instance's scope).
+    if (canvas.parentNode) {
+      const clone = canvas.cloneNode(false);
+      canvas.parentNode.replaceChild(clone, canvas);
+    }
+  }
+
+  return { boot, teardown };
+}

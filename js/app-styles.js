@@ -81,19 +81,39 @@
 //                        JS vs. a real `.css` file fetched per window).
 //                        `css/window-body.css` itself is deleted — this
 //                        module is the sole surviving copy.
-//   - css/scrollbar.css — the custom webkit scrollbar look (16px + the 10px
-//                        .cb-scroll-thin variant). Split out of cb-window.css
-//                        so the SAME sheet also links into content iframes
-//                        (Help articles etc.), which adopt none of this.
-//   - css/cb-table.css — the <cb-table> data grid is light-DOM (it renders a
+//   - scrollbar.css (js/base-sheet.js, `scrollbarSheet()`) — the custom
+//                        webkit scrollbar look (16px + the 10px
+//                        .cb-scroll-thin variant). Lives in base-sheet.js,
+//                        not this module, because — like base.css/icons.css
+//                        — it also needs DOCUMENT-level adoption
+//                        (installDocumentBaseSheets()); see that module's
+//                        header for the full three-audience story (document,
+//                        every app shadow root via this module's
+//                        appBaseSheets()/layeredBaseSheets() below, and
+//                        content iframes via an inline `<style>`).
+//   - cb-table.css (embedded in THIS module, `CB_TABLE_CSS` below) — the
+//                        <cb-table> data grid is light-DOM (it renders a
 //                        real <table> into the app's shadow, not its own),
-//                        so like cb-window.css it needs adopting rather than
-//                        being self-contained. Adopting it here (once, by
-//                        reference, into every app root) means the DataTable
-//                        widget and the raw element are BOTH styled with no
-//                        per-app plumbing and no async fetch/FOUC — its
-//                        `cb-table`-scoped rules are inert in windows without
-//                        a table.
+//                        so like window-body.css above it needs adopting
+//                        rather than being self-contained. Adopting it here
+//                        (once, by reference, into every app root) means the
+//                        DataTable widget and the raw element are BOTH
+//                        styled with no per-app plumbing and no async
+//                        fetch/FOUC — its `cb-table`-scoped rules are inert
+//                        in windows without a table. Absorbed here in the
+//                        same shell-migration epic #420 close-out that moved
+//                        window-body.css: grepping the whole tree found no
+//                        light-DOM (non-shadow) `cb-table-el`/`cb-table-host`
+//                        consumer — both `sdk/gui/toolkit.ts`'s `DataTable`
+//                        widget and the one raw `createTableGrid()` caller
+//                        (js/folder-view.js) render into a shadow root
+//                        (Filer/file-picker windows, both mounted via
+//                        `mountWindow`), so cb-table.css's old
+//                        `@import "cb-table.css"` in css/main.css was dead
+//                        weight — same shape as window-body.css's own
+//                        already-dead main.css entry before it was dropped.
+//                        `css/cb-table.css` itself is deleted — this module
+//                        is the sole surviving copy.
 //
 // What's NOT here (on purpose):
 //   - Theme tokens + cursor vars (css/tokens.css, css/cursors.css) are
@@ -109,8 +129,14 @@
 //     with compiled pseudo-state classes, so there's no shadow root left to
 //     adopt CSS into.)
 
-import { importCss, importCssLayered } from "./css-import.js";
-import { baseSheet, iconsSheet, layeredBaseSheet, layeredIconsSheet } from "./base-sheet.js";
+import {
+  baseSheet,
+  iconsSheet,
+  scrollbarSheet,
+  layeredBaseSheet,
+  layeredIconsSheet,
+  layeredScrollbarSheet,
+} from "./base-sheet.js";
 
 // The app-body chrome rules, verbatim from the retired css/window-body.css
 // (see the module header above for why this one moved to a constructed
@@ -437,14 +463,139 @@ export function layeredWindowBodySheet(layerName) {
   return sheet;
 }
 
-// cb-table.css still lives as a real css/ file, fetched via importCss —
-// scrollbar.css does too (it ALSO needs to reach main.css's document-level
-// `@import` and markdown.js's content iframes, so it can't become a
-// JS-only sheet the way window-body.css did). base.css/icons.css moved into
-// base-sheet.js and window-body.css moved into this module (see the header
-// above for why those three specifically were safe to absorb). cb-window.css
-// itself is NOT in this list — it was deleted outright (see the header).
-const REMAINING_BASE_FILES = ["../css/scrollbar.css", "../css/cb-table.css"];
+// cb-table.css — the <cb-table> data grid rules, verbatim from the retired
+// css/cb-table.css (see the module header above for why this one moved to a
+// constructed sheet built in JS instead of staying a fetched css/ file, same
+// as window-body.css). No `url(...)` references (confirmed — the sort
+// indicator glyph is a `.px-*` class from icons.css, not an inline image),
+// so no base-URL absolutization is needed before `sheet.replaceSync()`.
+const CB_TABLE_CSS = `
+.cb-table-host {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+  /* No \`flex: 1\` default — the table sizes to its content. Apps that
+     want it to fill a flex column container add it explicitly (see
+     internals/style.css). The fill-default was wrong because some
+     panes legitimately want sibling buttons/footers visible below a
+     short table (Wire roots/downloads, Library page footer, etc.). */
+}
+
+.cb-table-el {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: 'VT323', monospace;
+  font-size: 15px;
+  color: rgb(var(--c-fg) / 0.9);
+  table-layout: fixed;
+}
+
+.cb-table-el thead th {
+  /* sticky on its own creates a positioning context for the absolute-
+     positioned resize handle child — no separate \`position: relative\`
+     needed. */
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  text-align: left;
+  font-weight: 600;
+  padding: 2px 10px;
+  /* Sticky thead sits ON TOP of scrolled body rows — background MUST be
+     opaque so the rows beneath don't show through. Solid bg-window base
+     + accent-tint overlay = tinted-but-opaque. */
+  background-color: var(--bg-window);
+  background-image: linear-gradient(rgb(var(--c-accent) / 0.12), rgb(var(--c-accent) / 0.12));
+  color: rgb(var(--c-fg) / 0.95);
+  border-bottom: 1px solid rgb(var(--c-accent) / 0.4);
+  user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
+}
+.cb-table-el thead th.cb-table-th-sortable { cursor: var(--cursor-pointer); }
+.cb-table-el thead th.cb-table-th-sortable:hover {
+  background-image: linear-gradient(rgb(var(--c-accent) / 0.22), rgb(var(--c-accent) / 0.22));
+}
+.cb-table-el thead th.cb-table-th-drag-over-left {
+  box-shadow: inset 2px 0 0 0 rgb(var(--c-accent));
+}
+.cb-table-el thead th.cb-table-th-drag-over-right {
+  box-shadow: inset -2px 0 0 0 rgb(var(--c-accent));
+}
+
+.cb-table-el .cb-table-th-label { display: inline-block; vertical-align: middle; }
+/* Sort indicator: a real SVG glyph from icons.css, not a unicode arrow. */
+.cb-table-el .cb-table-sort-ind {
+  display: inline-block;
+  margin-left: 4px;
+  width: 12px;
+  height: 12px;
+  vertical-align: middle;
+  opacity: 0.85;
+}
+
+/* Resize handle — sits on the right edge of each header cell. */
+.cb-table-el .cb-table-resize-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 100%;
+  cursor: var(--cursor-col-resize);
+  user-select: none;
+  touch-action: none;
+  background: transparent;
+}
+.cb-table-el .cb-table-resize-handle:hover,
+.cb-table-el .cb-table-resize-handle.is-resizing {
+  background: rgb(var(--c-accent) / 0.5);
+}
+
+.cb-table-el tbody tr               { border-bottom: 1px solid rgb(var(--c-accent) / 0.12); }
+.cb-table-el tbody tr:nth-child(odd){ background: rgb(var(--c-accent) / 0.04); }
+.cb-table-el tbody tr:hover         { background: rgb(var(--c-accent) / 0.1); cursor: var(--cursor-pointer); }
+.cb-table-el tbody tr.is-selected   { background: rgb(var(--c-accent) / 0.22); }
+.cb-table-el tbody td {
+  padding: 4px 10px;
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
+}
+`;
+
+function buildCbTableSheet(layerName) {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(layerName ? `@layer ${layerName} {\n${CB_TABLE_CSS}\n}` : CB_TABLE_CSS);
+  return sheet;
+}
+
+let cbTableSheetCache = null;
+const layeredCbTableSheetCache = new Map();
+
+// The shared, unlayered cb-table sheet — built once, cached, and safe to
+// adopt by reference into any number of shadow roots (same contract as
+// js/base-sheet.js's `baseSheet()`/`iconsSheet()` and this module's own
+// `windowBodySheet()`).
+export function cbTableSheet() {
+  return (cbTableSheetCache ??= buildCbTableSheet());
+}
+
+// Toolkit-window variant: the same text wrapped in `@layer ${layerName}` —
+// see `layeredBaseSheets()` below for the full rationale (identical to the
+// one js/base-sheet.js documents for its own `layeredBaseSheet()`).
+export function layeredCbTableSheet(layerName) {
+  let sheet = layeredCbTableSheetCache.get(layerName);
+  if (!sheet) {
+    sheet = buildCbTableSheet(layerName);
+    layeredCbTableSheetCache.set(layerName, sheet);
+  }
+  return sheet;
+}
 
 let basePromise = null;
 let layeredBasePromise = null;
@@ -480,8 +631,9 @@ export function appBaseSheets() {
     basePromise = Promise.all([
       baseSheet(),
       iconsSheet(),
+      scrollbarSheet(),
       windowBodySheet(),
-      ...REMAINING_BASE_FILES.map((f) => importCss(import.meta.url, f)),
+      cbTableSheet(),
       import("../sdk/gui/style-rule.ts").then((m) => m.styleSheet()),
     ]);
   }
@@ -507,8 +659,9 @@ export function layeredBaseSheets() {
     layeredBasePromise = Promise.all([
       layeredBaseSheet(LEGACY_BASE_LAYER),
       layeredIconsSheet(LEGACY_BASE_LAYER),
+      layeredScrollbarSheet(LEGACY_BASE_LAYER),
       layeredWindowBodySheet(LEGACY_BASE_LAYER),
-      ...REMAINING_BASE_FILES.map((f) => importCssLayered(import.meta.url, f, LEGACY_BASE_LAYER)),
+      layeredCbTableSheet(LEGACY_BASE_LAYER),
       import("../sdk/gui/style-rule.ts").then((m) => m.styleSheet()),
     ]);
   }

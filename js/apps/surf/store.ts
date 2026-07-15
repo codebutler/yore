@@ -14,6 +14,7 @@
 
 import { resolveAlias, stat as vfsStat, list as vfsList } from "../../vfs/index.js";
 import { escapeHtml, isHtmlPath } from "../../markdown.js";
+import { SCROLLBAR_CSS } from "../../base-sheet.js";
 import {
   resolveHost,
   hostnameFor,
@@ -408,12 +409,17 @@ export function blankDoc(): string {
 // If tokens.css changes, update BOTH blocks here.
 export function messageDoc(heading: string, html: string): string {
   // tokens.css defines the --c-*/--bg-scroll-track custom properties that
-  // scrollbar.css needs (the body/code colors below stay inlined per the note
-  // above, but the shared scrollbar rules can't inline their tokens). Linking
-  // both gives these status pages the same custom scrollbar as real content.
+  // SCROLLBAR_CSS needs (the body/code colors below stay inlined per the
+  // note above, but the shared scrollbar rules can't inline their tokens).
+  // tokens.css is still linked (a fetchable file — its custom properties
+  // aren't embeddable text); the scrollbar rules are embedded inline
+  // instead — css/scrollbar.css no longer exists as a fetchable file
+  // (js/base-sheet.js's SCROLLBAR_CSS is the sole surviving copy, shared
+  // with wrapMarkdownHtml/quick-look's injectQuickLookChrome). Together
+  // they give these status pages the same custom scrollbar as real content.
   return `<!doctype html><html><head><meta charset="utf-8">
     <link rel="stylesheet" href="css/tokens.css">
-    <link rel="stylesheet" href="css/scrollbar.css">
+    <style>${SCROLLBAR_CSS}</style>
     <style>
     body { font-family: 'Geist Mono', monospace; padding: 32px 40px; color: rgb(40 60 120 / 0.75); background: #f2f6fa; line-height: 1.5; max-width: 640px; }
     h2 { font-weight: 600; margin: 0 0 12px; }

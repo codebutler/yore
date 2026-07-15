@@ -87,8 +87,9 @@ export interface ToolkitWindowOpts {
   // than quitting. The toolkit app supplies no DOM — gui-app wires it.
   hideOnClose?: boolean;
   /** Shadow-adopted sheets (mountWindow's `styles`). Toolkit apps normally
-   *  pass nothing here — widgets that need a shared component sheet adopt it
-   *  themselves (`DataTable` self-adopts cb-table.css). The escape hatch
+   *  pass nothing here — widgets that need a shared component sheet get it
+   *  for free (`DataTable` rides the cb-table rules every app root already
+   *  adopts — js/app-styles.js's `cbTableSheet()`). The escape hatch
    *  remains for DOM-owning drivers that host classic shared components
    *  (filer-window.ts's folder-view/path-bar sheets). */
   styles?: unknown[];

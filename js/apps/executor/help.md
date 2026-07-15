@@ -9,9 +9,18 @@ compiled to WebAssembly.
 
 ## Using it
 
-Launching Executor boots straight to its desktop — the menu bar and the
-**Browser**, Executor's built-in Finder replacement. The `vol:` disk is the
-app's own filesystem.
+Launching Executor boots the Mac straight onto your desktop — **every
+classic Mac window is a real window here**, with its own Platinum titlebar,
+draggable and closeable like any other. The Mac menu bar appears across the
+top of the screen while a Mac window is focused (exactly how Apple's Classic
+environment behaved on early Mac OS X). The **Browser** — Executor's
+built-in Finder replacement — provides the toolbar window; the `vol:` disk
+is the app's own filesystem.
+
+Prefer the old look? The classic single-window mode (the whole 640×480 Mac
+screen in one frame) is still available — it's the `framed` decoration
+setting, and the automatic fallback for software that draws straight to
+screen memory.
 
 **Running your own programs:** drop classic Mac files into the **/Home/Mac**
 folder (created on first launch). They appear inside Executor under
@@ -49,6 +58,7 @@ instead.
 
 ## Compatibility notes
 
-- Screen: fixed 640×480, 8-bit color.
+- Frameless mode runs in 32-bit color at your desktop size; framed mode is
+  a fixed 640×480 screen.
 - A first launch extracts Executor's own minimal System file — no Apple
   software is downloaded or bundled.

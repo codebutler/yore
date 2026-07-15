@@ -61,6 +61,24 @@ so the desktop boots from nothing.
     provide the missing SysV `struct termio`; serial opens just fail at
     runtime, which is correct for a browser.
   - `src/osutil.cpp`: `SetDateTime` → `clkWrErr` (can't set the host clock).
+  - **pc rootless-windows bridge** (`src/wind/pcbridge.{h,cpp}`, new; hooks
+    in `windInit/windSize/windMisc/windDisplay/windRootless`, `cquick.h`,
+    `qStdRgn.cpp`, `sdl2.cpp`): env-gated (`PC_ROOTLESS_WINDOWS=1`, requires
+    `--bpp 32`). Every Mac window gets a PRIVATE 32bpp backing buffer — the
+    port's bits get a **biased baseAddr** (`real − (gy·rowBytes + gx·4)`) so
+    the classic dual-duty `portBits.bounds` (pixel addressing AND
+    LocalToGlobal) is untouched; `CalcVis` skips occlusion (each window owns
+    its full content); `active_screen_addr_p` treats window buffers as
+    screen-like bits (depth inference + blit specialization); the QuickDraw
+    dirty-accrue sites route window-buffer damage into per-window dirty
+    rects. Window Manager mutations publish a **seqlock'd snapshot table**
+    (`pc_rootless_table()` export; 16-word header + 64×32-word slots,
+    layout mirrored in `js/apps/executor/rootless-window.ts`) that the page
+    polls per rAF to mount one pc window per Mac window; mouse/keyboard
+    come back through an SPSC **input ring** (`pc_rootless_ring()`),
+    drained on the SDL thread into the stock IEventListener callbacks
+    (`SDL_WaitEventTimeout(4)` bounds injection latency). Exports ride
+    `-sEXPORTED_FUNCTIONS` + `HEAPU8,HEAPU32` in EXPORTED_RUNTIME_METHODS.
   - `src/file/fileMisc.cpp` + `src/toolevent.cpp`: `ROMlib_rescanMacVolumes()`
     — re-scan the `MacVolumes` paths for disk images that appeared since
     boot (dedup'd via a mounted-set), wired to `dofloppymount()` so the

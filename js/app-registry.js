@@ -160,6 +160,7 @@ import { manifest as archiverManifest } from "./apps/archiver/manifest.js";
 import { manifest as eggManifest } from "./apps/egg/manifest.js";
 import { manifest as reversiManifest } from "./apps/reversi/manifest.js";
 import { manifest as retroManifest } from "./apps/retro/manifest.js";
+import { manifest as tamaManifest } from "./apps/tama/manifest.js";
 import { manifest as pinballManifest } from "./apps/pinball/manifest.js";
 import { manifest as gliderManifest } from "./apps/glider/manifest.js";
 import { manifest as chopperManifest } from "./apps/chopper/manifest.js";
@@ -268,6 +269,7 @@ export const APPS = {
   egg: eggManifest,
   reversi: reversiManifest,
   retro: retroManifest,
+  tama: tamaManifest,
 
   // Games-as-wallpapers — interactive full-screen takeover. Same
   // launch semantics as ambient wallpapers (start/stop, mutually

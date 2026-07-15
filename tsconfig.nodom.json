@@ -213,6 +213,11 @@
     "js/apps/buzz/im-window-view.ts",
     "js/apps/buzz/chat-room-view.ts",
     "js/apps/buzz/signon-view.ts",
-    "js/apps/buzz/dialogs.ts"
+    "js/apps/buzz/dialogs.ts",
+    "js/apps/tama/index.ts",
+    "js/apps/tama/view.ts",
+    "js/apps/tama/store.ts",
+    "js/apps/tama/rom.ts",
+    "js/apps/tama/tama-worker.ts"
   ]
 }

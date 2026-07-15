@@ -1228,6 +1228,7 @@ const ICONS_CSS = `
 .px-paint-line       { --icon: url(../img/icons/pc/paint-line.svg); }
 .px-bug           { --icon: url(../img/icons/pixelarticons/bug.svg); }
 .px-egg           { --icon: url(../img/icons/noun-project/pixel-pet.svg); }
+.px-tama          { --icon: url(../img/icons/pc/tama.svg); }
 .px-volleyball    { --icon: url(../img/icons/noun-project/volleyball.svg); }
 .px-spiral        { --icon: url(../img/icons/noun-project/spiral.svg); }
 .px-ghost         { --icon: url(../img/icons/noun-project/ghost.svg); }

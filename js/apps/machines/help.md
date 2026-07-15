@@ -42,6 +42,13 @@ is up (9P over the gateway; no commands needed). Copy text between the
 machine and the desktop with the clipboard when the guest runs a graphical
 spice-vdagent.
 
+Most classic x86 systems in the gallery can run on QEMU too — picking one
+that supports several engines asks which to use. Large operating systems
+(Windows 2000/98/NT, ReactOS, the BSDs, BeOS, Haiku, …) stream their disk
+on demand rather than downloading it up front, so they start quickly; disk
+writes go to a temporary overlay for the session. Expect old Windows to
+boot slowly — a full PC is being emulated an instruction at a time.
+
 ## Networking & desktop integration
 
 Machines join the desktop's virtual network automatically: each VM gets a

@@ -726,6 +726,12 @@
       "label": "UI components",
       "modules": [
         {
+          "path": "js/components/cb-select.js",
+          "title": "cb-select",
+          "blurb": "createSelect — factory for a <cb-select>-shaped select-dropdown control.",
+          "exports": ["createSelect"]
+        },
+        {
           "path": "js/components/seek-bar.js",
           "title": "seek-bar",
           "blurb": "Shared seek-bar component.",

@@ -1,121 +1,75 @@
-// cb-select — custom drop-in replacement for the native <select>.
+// createSelect — factory for a <cb-select>-shaped select-dropdown control.
 //
 // The native <select>'s popup is browser-owned chrome that doesn't
-// match the desktop aesthetic. cb-select renders as a styled button
-// and opens its options via the project's openMenu() so the popup
-// matches the rest of the OS.
+// match the desktop aesthetic. createSelect() builds a plain (unregistered)
+// <cb-select> element that renders as a styled button and opens its options
+// via the project's openMenu() so the popup matches the rest of the OS.
 //
-// Usage (declarative, light-DOM <option>s match native <select>):
+// Usage:
 //
-//   <cb-select data-value="audio">
-//     <option value="">All Types</option>
-//     <option value="audio">Audio</option>
-//     <option value="image">Image</option>
-//   </cb-select>
+//   const sel = createSelect({
+//     options: [
+//       { value: '',      label: 'All Types' },
+//       { value: 'audio', label: 'Audio' },
+//     ],
+//     value: 'audio',
+//   });
+//   sel.addEventListener('change', (e) => console.log(e.detail.value));
+//   container.appendChild(sel);
 //
-// Usage (imperative — set .options before/after connect):
-//
-//   const sel = document.querySelector('cb-select');
-//   sel.options = [
-//     { value: '',      label: 'All Types' },
-//     { value: 'audio', label: 'Audio' },
-//   ];
-//   sel.value = 'audio';
-//
-// Per-option styling: <option style="font-family: 'Courier New'"> in
-// the declarative form, or `{ value, label, style }` imperatively. The
-// style is applied to that option's label in the dropdown menu AND to
-// the closed-state label when that option is the current value — so a
-// font-family picker previews each font in its own typeface.
+// Per-option styling: `{ value, label, style }` — the style is applied to
+// that option's label in the dropdown menu AND to the closed-state label
+// when that option is the current value — so a font-family picker previews
+// each font in its own typeface.
 //
 // A `trailingIcon` (px- class) on an option renders right-aligned in its
 // menu row — e.g. the Speech panel stars the factory-default voice.
 //
 // Group headers: `{ header: 'Section' }` entries render as openMenu
-// header rows between options (declaratively, an <optgroup label="…">
-// wrapper contributes a header before its <option> children). Headers
-// are display-only — not selectable, never a value.
+// header rows between options. Headers are display-only — not selectable,
+// never a value.
 //
-// API:
+// API (on the returned element):
 //   .value          — current value (getter/setter)
 //   .options        — current option list (getter/setter)
+//   .disabled       — mirrors HTMLSelectElement.disabled
 //   change event    — fires when the user picks a different value;
 //                     event.detail.value is the new value
 //
-// Mirrors enough of HTMLSelectElement that listeners can either read
-// .value or event.detail.value.
+// The element carries no registered class — it's a plain HTMLElement with
+// the "cb-select" tag so every CSS rule keyed on that tag (js/base-sheet.js,
+// per-app `cb-select { … }` overrides) keeps matching unchanged.
 
 import { openMenu, closeAllMenus } from "../menu.js";
 
-class CbSelect extends HTMLElement {
-  /** @type {Array<{value: string, label: string, style?: string, trailingIcon?: string} | {header: string}>} */
-  _options = [];
-  _value = "";
-  _connected = false;
+/** @typedef {{ value: string, label: string, style?: string, trailingIcon?: string } | { header: string }} SelectEntry */
+/** @typedef {HTMLElement & { options: SelectEntry[], value: string, disabled: boolean }} CbSelectEl */
 
-  connectedCallback() {
-    if (this._connected) return;
-    this._connected = true;
-    if (this._options.length === 0) this._readLightDom();
-    this._render();
-    this.setAttribute("role", "button");
-    this.setAttribute("tabindex", "0");
-    this.addEventListener("click", () => this._open());
-    this.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        this._open();
-      }
-    });
-  }
+/**
+ * @param {{ options?: SelectEntry[], value?: string }} [opts]
+ * @returns {CbSelectEl}
+ */
+export function createSelect({ options = [], value } = {}) {
+  const el = /** @type {CbSelectEl} */ (document.createElement("cb-select"));
 
-  // Read <option> children from light DOM (matches native <select> markup;
-  // <optgroup label="…"> contributes a header row before its options).
-  _readLightDom() {
-    const opts = [];
-    let initialValue = null;
-    const readOption = (child) => {
-      const value = child.getAttribute("value") ?? child.textContent.trim();
-      const label = child.textContent.trim();
-      const style = child.getAttribute("style") || undefined;
-      opts.push({ value, label, style });
-      if (child.hasAttribute("selected") && initialValue == null) initialValue = value;
-    };
-    for (const child of this.children) {
-      if (child.tagName === "OPTGROUP") {
-        opts.push({ header: child.getAttribute("label") || "" });
-        for (const opt of child.children) if (opt.tagName === "OPTION") readOption(opt);
-      } else if (child.tagName === "OPTION") readOption(child);
-    }
-    this._options = opts;
-    // Hide the <option> light-DOM children — they're metadata only.
-    this.dataset.cbSelect = "1";
-    // dataset-value wins over <option selected>, falls back to first.
-    const ds = this.dataset.value;
-    this._value =
-      ds != null && this._selectable().some((o) => o.value === ds)
-        ? ds
-        : (initialValue ?? this._selectable()[0]?.value ?? "");
-  }
+  /** @type {SelectEntry[]} */
+  let _options = [];
+  let _value = "";
 
   // Just the value rows — headers are display-only.
-  _selectable() {
-    return /** @type {Array<{value: string, label: string, style?: string}>} */ (
-      this._options.filter((o) => !("header" in o))
+  const selectable = () =>
+    /** @type {Array<{value: string, label: string, style?: string, trailingIcon?: string}>} */ (
+      _options.filter((o) => !("header" in o))
     );
-  }
 
-  _render() {
-    // Pluck the display label out — leave the <option>s in light DOM as
-    // metadata (a hidden CSS rule keeps them invisible). Don't clobber
-    // them so .options getter can re-read if needed.
-    const current = this._selectable().find((o) => o.value === this._value);
+  const render = () => {
+    const current = selectable().find((o) => o.value === _value);
     const labelText = current?.label ?? "";
-    let label = this.querySelector(":scope > .cb-select-label");
+    let label = el.querySelector(":scope > .cb-select-label");
     if (!label) {
       label = document.createElement("span");
       label.className = "cb-select-label";
-      this.appendChild(label);
+      el.appendChild(label);
     }
     label.textContent = labelText;
     // Mirror the option's per-item style onto the closed-state label so
@@ -123,88 +77,96 @@ class CbSelect extends HTMLElement {
     // own typeface even when the menu is shut.
     if (current?.style) label.setAttribute("style", current.style);
     else label.removeAttribute("style");
-    this.dataset.value = this._value;
-  }
+    el.dataset.value = _value;
+  };
 
-  _open() {
-    if (this.hasAttribute("disabled")) return;
-    if (this.getAttribute("aria-expanded") === "true") {
+  const select = (v) => {
+    if (v === _value) return;
+    _value = v;
+    render();
+    el.dispatchEvent(new CustomEvent("change", { detail: { value: v }, bubbles: true }));
+  };
+
+  const open = () => {
+    if (el.hasAttribute("disabled")) return;
+    if (el.getAttribute("aria-expanded") === "true") {
       closeAllMenus();
       return;
     }
-    if (!this._selectable().length) return;
-    const r = this.getBoundingClientRect();
-    this.setAttribute("aria-expanded", "true");
+    if (!selectable().length) return;
+    const r = el.getBoundingClientRect();
+    el.setAttribute("aria-expanded", "true");
     openMenu({
       x: r.left,
       y: r.bottom,
-      items: this._options.map((o) =>
+      items: _options.map((o) =>
         "header" in o
           ? { header: o.header }
           : {
               label: o.label,
               labelStyle: o.style,
               trailingIcon: o.trailingIcon,
-              current: o.value === this._value,
-              action: () => this._select(o.value),
+              current: o.value === _value,
+              action: () => select(o.value),
             },
       ),
-      onClose: () => this.removeAttribute("aria-expanded"),
+      onClose: () => el.removeAttribute("aria-expanded"),
     });
-  }
+  };
 
-  _select(value) {
-    if (value === this._value) return;
-    this._value = value;
-    this._render();
-    this.dispatchEvent(
-      new CustomEvent("change", {
-        detail: { value },
-        bubbles: true,
-      }),
-    );
-  }
-
-  get value() {
-    return this._value;
-  }
-  set value(v) {
-    if (v === this._value) return;
-    this._value = v ?? "";
-    if (this._connected) this._render();
-  }
-
-  // Match HTMLSelectElement.disabled so loops that iterate form controls
-  // and do `el.disabled = true` still work.
-  get disabled() {
-    return this.hasAttribute("disabled");
-  }
-  set disabled(v) {
-    this.toggleAttribute("disabled", !!v);
-  }
-
-  get options() {
-    return this._options.slice();
-  }
-  set options(opts) {
-    this._options = Array.isArray(opts)
-      ? opts.map((o) =>
-          "header" in o && o.header != null
-            ? { header: String(o.header) }
-            : {
-                value: ("value" in o && o.value) || "",
-                label: ("label" in o && o.label) || "",
-                style: "style" in o ? o.style : undefined,
-                trailingIcon: "trailingIcon" in o ? o.trailingIcon : undefined,
-              },
-        )
-      : [];
-    const selectable = this._selectable();
-    if (selectable.length && !selectable.some((o) => o.value === this._value)) {
-      this._value = selectable[0].value;
+  el.setAttribute("role", "button");
+  el.setAttribute("tabindex", "0");
+  el.addEventListener("click", () => open());
+  el.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      open();
     }
-    if (this._connected) this._render();
-  }
-}
+  });
 
-customElements.define("cb-select", CbSelect);
+  Object.defineProperties(el, {
+    value: {
+      get: () => _value,
+      set: (v) => {
+        const nv = v ?? "";
+        if (nv === _value) return;
+        _value = nv;
+        render();
+      },
+    },
+    options: {
+      get: () => _options.slice(),
+      set: (opts) => {
+        _options = Array.isArray(opts)
+          ? opts.map((o) =>
+              "header" in o && o.header != null
+                ? { header: String(o.header) }
+                : {
+                    value: ("value" in o && o.value) || "",
+                    label: ("label" in o && o.label) || "",
+                    style: "style" in o ? o.style : undefined,
+                    trailingIcon: "trailingIcon" in o ? o.trailingIcon : undefined,
+                  },
+            )
+          : [];
+        const sel = selectable();
+        if (sel.length && !sel.some((o) => o.value === _value)) {
+          _value = sel[0].value;
+        }
+        render();
+      },
+    },
+    // Match HTMLSelectElement.disabled so loops that iterate form controls
+    // and do `el.disabled = true` still work.
+    disabled: {
+      get: () => el.hasAttribute("disabled"),
+      set: (v) => el.toggleAttribute("disabled", !!v),
+    },
+  });
+
+  el.options = options;
+  if (value !== undefined) el.value = value;
+  else render();
+
+  return el;
+}

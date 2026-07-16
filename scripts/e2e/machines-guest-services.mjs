@@ -104,7 +104,7 @@ if (!localImage) console.warn("no cached image — falling back to i.copy.sh (ma
 // backend's catalog so the buildroot6 profile boots the local image, create a
 // VM record, then drive the manager UI (select row → Start) like a user would.
 await page.evaluate(async (imageUrl) => {
-  const { v86Backend } = await import("/js/apps/machines/backends/v86.js");
+  const { v86Backend } = await import("/js/apps/machines/backends/v86.ts");
   if (!v86Backend.catalog().some((p) => p.id === "buildroot6"))
     throw new Error("buildroot6 profile missing");
   if (imageUrl) {

@@ -1,4 +1,4 @@
-// qemu.js — the QEMU (wasm) backend: modern x86_64 guests via a vendored
+// qemu.ts — the QEMU (wasm) backend: modern x86_64 guests via a vendored
 // build of ktock/qemu-wasm (QEMU 8.2 + wasm TCG), running OFF the main thread
 // (#428-C).
 //
@@ -8,7 +8,7 @@
 // profile starts. The emulator itself is instantiated inside a module worker
 // (qemu-worker.js); QEMU's main() then runs on a nested worker pthread
 // (-sPROXY_TO_PTHREAD), so this host module only blits frames and forwards
-// input — the v86.js shape exactly.
+// input — the v86.ts shape exactly.
 //
 // Display comes from the vendored `-display wasm` backend patch
 // (vendor/qemu/wasm-display.patch): the worker polls the guest framebuffer
@@ -22,17 +22,26 @@
 // exclusive:false — each boot imports a fresh ES6 module instance inside its
 // own worker (no shared classic-glue globals), so several QEMU guests can run
 // at once, and no emscripten-slot is needed.
+//
+// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
+// (whose `files` list also exempts it from the no-DOM gate), zero `any`.
+
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.js";
 import { getInstalledImage, imageName } from "../image-store.ts";
 import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.js";
 import { qcodeForKeyEvent } from "./qemu-keymap.js";
-import { mountGuestScreen } from "./screen.js";
+import { mountGuestScreen } from "./screen.ts";
 import { createNetBridge } from "./v86-net-bridge.js";
 import { createSerialBridge } from "./v86-serial-bridge.js";
-
-/** @typedef {import("./backend-types.js").Backend} Backend */
-/** @typedef {import("./backend-types.js").VmHandle} VmHandle */
+import type {
+  Backend,
+  ImageAsset,
+  MachineDevice,
+  Profile,
+  SettingsField,
+  VmHandle,
+} from "./backend-types.ts";
 
 const MB = 1024 * 1024;
 const MEMORY_CHOICES = [256, 512, 1024].map((n) => n * MB);
@@ -53,9 +62,8 @@ const DISK_STALL_MS = 5000;
 // profile. We DROP that pair and supply a wasm-chardev human monitor instead
 // (the Debug Console) — an explicit swap, not a reliance on QEMU's
 // multi-`-monitor` semantics.
-/** @param {string[]} args @returns {string[]} */
-function withoutMonitorNone(args) {
-  const out = [];
+function withoutMonitorNone(args: string[]): string[] {
+  const out: string[] = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "-monitor" && args[i + 1] === "none") {
       i++;
@@ -69,9 +77,9 @@ function withoutMonitorNone(args) {
 // Distinct MACs per booted qemu guest, in the project's 52:54:00:cb:01:NN
 // range (v86 owns 52:54:00:cb:00:NN) — one for the guest NIC, one for its
 // vnet tap port, so two running VMs never collide on the bridge. Module-level
-// on purpose: a shared allocation counter, like v86.js's nextMacByte.
+// on purpose: a shared allocation counter, like v86.ts's nextMacByte.
 let nextMacByte = 0x10;
-function nextMac() {
+function nextMac(): string {
   const n = nextMacByte++ & 0xff;
   return `52:54:00:cb:01:${n.toString(16).padStart(2, "0")}`;
 }
@@ -79,27 +87,81 @@ function nextMac() {
 // Vendored asset URLs resolved against THIS module (correct whatever the
 // document base / pr-preview subpath) — the v86 pattern. The worker fetches
 // them itself.
-const vendorUrl = (name) => new URL(`../../../../vendor/qemu/${name}`, import.meta.url).href;
+const vendorUrl = (name: string) =>
+  new URL(`../../../../vendor/qemu/${name}`, import.meta.url).href;
 
-/** @type {Backend} */
-export const qemuBackend = {
+// The qemu-native config knobs this backend reads. Profile.config is
+// backend-private per backend-types.ts's contract — narrowed here at the one
+// place qemu.ts interprets its own config.
+interface QemuMedia {
+  kind: "fda" | "hda" | "cdrom";
+  /** #605 lazy (part-streamed) boot medium: pre-downloadable via imageAssets */
+  lazy?: boolean;
+  url?: string;
+  size?: number;
+  chunkSize?: number;
+  /** installed-image swap: the store's disk-backed Blob rides to the worker */
+  blob?: Blob;
+  [key: string]: unknown;
+}
+interface QemuConfig {
+  engineFiles: string[];
+  pack: string[];
+  engineJs: string;
+  args: string[];
+  media?: QemuMedia | null;
+  net?: boolean;
+  guestAgent?: boolean;
+  clipboard?: boolean;
+  memoryBytes?: number;
+}
+
+// ── The worker↔host postMessage protocol (qemu-worker.js stays plain .js;
+// typed here at the usage site per the workers-rule convention) ────────────
+interface SaveResult {
+  type: "save-result";
+  id: number;
+  buf?: ArrayBuffer;
+  error?: string;
+}
+type WorkerToHost =
+  | { type: "ready" }
+  | { type: "error"; message: string }
+  | { type: "worker-log"; message: string }
+  | {
+      type: "download-progress";
+      done?: boolean;
+      loaded?: number;
+      total?: number;
+      fileName?: string;
+    }
+  | { type: "frame"; bitmap: ImageBitmap; resized?: boolean }
+  | SaveResult
+  | { type: "net-send"; frame: Uint8Array }
+  | { type: "disk-error"; message: string }
+  | { type: "disk-fetch"; phase: string; url: string }
+  | { type: "serial-out"; uart: number; data: Uint8Array }
+  | { type: "clip-out"; text?: string }
+  | { type: "clip-owns"; id: number; owns: boolean };
+
+export const qemuBackend: Backend = {
   id: "qemu",
   label: "QEMU (x86-64 PC)",
   exclusive: false,
-  catalog() {
+  catalog(): Profile[] {
     return QEMU_PROFILES;
   },
-  imageAssets(profile) {
+  imageAssets(profile): ImageAsset[] {
     // The derived x86 profiles' lazy (part-streamed) boot medium — the
     // manager pre-downloads it into the machines image store (#605); boot()
     // below hands the stored Blob to the worker, which serves guest disk
     // reads via FileReaderSync instead of the sync network-fetch bridge.
-    const m = /** @type {any} */ (profile.config).media;
+    const m = (profile.config as unknown as QemuConfig).media;
     if (!m?.lazy || !m.url || !m.size || !m.chunkSize) return [];
     return [{ url: m.url, size: m.size, chunkSize: m.chunkSize, name: imageName(m.url) }];
   },
-  settingsFields(profile) {
-    const c = /** @type {{ memoryBytes?: number }} */ (profile.config);
+  settingsFields(profile): SettingsField[] {
+    const c = profile.config as unknown as QemuConfig;
     const memDefault = c.memoryBytes ?? 512 * MB;
     return [
       {
@@ -113,14 +175,13 @@ export const qemuBackend = {
       },
     ];
   },
-  async boot(container, profile, savedState, onProgress) {
-    const config = /** @type {any} */ (profile.config);
+  async boot(container, profile, savedState, onProgress): Promise<VmHandle> {
+    const config = profile.config as unknown as QemuConfig;
 
     // Everything the guest needs is vendored — hand the worker same-origin
     // URLs; it fetches lazily (the engine wasm streams straight into
     // WebAssembly compilation).
-    /** @type {Record<string, string>} */
-    const files = {};
+    const files: Record<string, string> = {};
     for (const name of [...config.engineFiles, ...config.pack]) {
       files[name] = vendorUrl(name);
     }
@@ -130,23 +191,34 @@ export const qemuBackend = {
     canvas.height = 400;
     canvas.tabIndex = 0;
     const screen = mountGuestScreen(container, canvas);
-    const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
 
     const worker = new Worker(new URL("./qemu-worker.js", import.meta.url), {
       type: "module",
     });
 
+    // createNetBridge/createSerialBridge (v86-net-bridge.js/v86-serial-bridge.js,
+    // out of scope for this conversion) declare their `worker` param as a loose
+    // `{ postMessage: (m, t?) => void }` shape via JSDoc — Worker's own
+    // postMessage is overloaded (transfer-array vs. options-object forms),
+    // which TS's structural check doesn't collapse onto that single-signature
+    // shape. A thin same-shape wrapper satisfies both without a cast.
+    const postToWorker = {
+      postMessage: (m: unknown, t?: Transferable[]) =>
+        t ? worker.postMessage(m, t) : worker.postMessage(m),
+    };
+
     // vnet bridge (profiles with `net: true`): the emulated NIC lives in the
     // worker (the -netdev wasm ring seam), so guest→host frames arrive as
     // "net-send" messages and host→guest frames go back as "net-recv" — the
     // exact v86 shape, so the bridge + tcpip stream helper are shared.
-    const netBridge = config.net ? createNetBridge(worker) : null;
+    const netBridge = config.net ? createNetBridge(postToWorker) : null;
 
     // qemu-guest-agent channel (profiles with `guestAgent: true`): chardev
     // slot 0 ↔ the guest's org.qemu.guest_agent.0 virtio-serial port. The
     // worker speaks the v86 serial-bridge message shape with `uart` ≡ slot,
     // so the shared bridge + js/guest-agent/qga.js client work unchanged.
-    const gaBridge = config.guestAgent ? createSerialBridge(worker, 0) : null;
+    const gaBridge = config.guestAgent ? createSerialBridge(postToWorker, 0) : null;
 
     // Debug Console: the QEMU human monitor on the top wasm-chardev slot,
     // always attached and exposed to the manager as VmHandle.monitor. The
@@ -154,30 +226,28 @@ export const qemuBackend = {
     // toolbar — but the monitor is always live, so a guest that wedges can be
     // inspected on the spot (you can't attach a monitor to an already-frozen
     // guest after the fact). An idle monitor emits no bytes, so this is free.
-    const monBridge = createSerialBridge(worker, MONITOR_CHR_SLOT);
+    const monBridge = createSerialBridge(postToWorker, MONITOR_CHR_SLOT);
 
-    let bootResolve, bootReject;
-    const booted = new Promise((res, rej) => {
+    let bootResolve!: () => void;
+    let bootReject!: (err: Error) => void;
+    const booted = new Promise<void>((res, rej) => {
       bootResolve = res;
       bootReject = rej;
     });
 
-    /** @type {Map<number, (v: any) => void>} */
-    const pendingSaves = new Map();
+    const pendingSaves = new Map<number, (v: SaveResult) => void>();
     let saveSeq = 0;
-    /** @type {Map<number, (v: boolean) => void>} */
-    const pendingClipProbes = new Map();
+    const pendingClipProbes = new Map<number, (v: boolean) => void>();
     let clipProbeSeq = 0;
 
     // Watchdog state (see DISK_STALL_MS): the worker brackets every blocking
     // lazy-disk fetch with "disk-fetch" trace posts, so a stall report can
     // name the exact part URL the thread parked on.
     let stalled = false;
-    /** @type {{ phase: string, url: string, at: number } | null} */
-    let lastDisk = null;
+    let lastDisk: { phase: string; url: string; at: number } | null = null;
 
-    worker.onmessage = (e) => {
-      const m = e.data;
+    worker.onmessage = (e: MessageEvent) => {
+      const m = e.data as WorkerToHost;
       switch (m.type) {
         case "ready":
           bootResolve();
@@ -302,9 +372,8 @@ export const qemuBackend = {
         : []),
       ...(savedState ? ["-incoming", "file:/state.bin"] : []),
     ];
-    /** @type {Transferable[]} */
-    const transfer = [];
-    let savedBuf = null;
+    const transfer: ArrayBuffer[] = [];
+    let savedBuf: ArrayBuffer | null = null;
     if (savedState) {
       savedBuf = await savedState.arrayBuffer();
       transfer.push(savedBuf);
@@ -327,7 +396,7 @@ export const qemuBackend = {
 
     // Chardev ring slots the worker should pump: the monitor slot (always) and
     // the guest-agent slot (0) when the profile has an agent.
-    const chrSlots = [...(config.guestAgent ? [gaBridge.uart] : []), monBridge.uart];
+    const chrSlots = [...(gaBridge ? [gaBridge.uart] : []), monBridge.uart];
     worker.postMessage(
       {
         type: "init",
@@ -346,15 +415,14 @@ export const qemuBackend = {
 
     await booted;
 
-    // ── vnet: bridge the guest NIC onto the virtual LAN (v86.js's shape) ────
+    // ── vnet: bridge the guest NIC onto the virtual LAN (v86.ts's shape) ────
     // Bring the LAN up transiently (persist:false) so a VM boot never clobbers
     // the user's saved TCP/IP enabled-preference. Best-effort: a vnet failure
     // degrades to "no network", it must never fail the boot.
-    /** @type {{ id: string, detach(): void } | null} */
-    let netPort = null;
+    let netPort: { id: string; detach(): void } | null = null;
     if (netBridge) {
       try {
-        const stream = createV86NetworkStream(/** @type {any} */ (netBridge.netShim));
+        const stream = createV86NetworkStream(netBridge.netShim);
         if (!vnet.isEnabled()) await vnet.enable({ persist: false });
         netPort = vnet.addPort(stream, { mac: nextMac() });
       } catch (e) {
@@ -365,11 +433,10 @@ export const qemuBackend = {
     // ── Input capture (host-side; forwarded to the worker) ──────────────────
     // PS/2 semantics: relative mouse under pointer lock (first click captures,
     // Esc releases), QKeyCode-name keyboard events. Same listener shape as
-    // v86.js.
+    // v86.ts.
     let focused = false;
     let buttonMask = 0;
-    /** @type {Set<string>} QKeyCode names currently held (released on blur) */
-    const heldKeys = new Set();
+    const heldKeys = new Set<string>();
 
     // Browser→guest clipboard: on the canvas-focus click (a user gesture, so
     // readText is permitted) push the current browser clipboard to the guest,
@@ -390,8 +457,7 @@ export const qemuBackend = {
 
     const isActive = () => focused || document.pointerLockElement === canvas;
 
-    /** @param {boolean} down */
-    const onKey = (down) => (ev) => {
+    const onKey = (down: boolean) => (ev: KeyboardEvent) => {
       if (!isActive()) return;
       const name = qcodeForKeyEvent(ev.code);
       if (!name) return;
@@ -410,13 +476,11 @@ export const qemuBackend = {
       heldKeys.clear();
     };
 
-    /** @param {MouseEvent} ev */
-    const onMove = (ev) => {
+    const onMove = (ev: MouseEvent) => {
       if (document.pointerLockElement !== canvas) return;
       worker.postMessage({ type: "mouse-delta", dx: ev.movementX, dy: ev.movementY });
     };
-    /** @param {MouseEvent} ev */
-    const onDown = (ev) => {
+    const onDown = (ev: MouseEvent) => {
       canvas.focus();
       // This click is a user gesture — a good moment to pull the browser
       // clipboard into the guest so an in-guest paste sees the latest text.
@@ -428,14 +492,12 @@ export const qemuBackend = {
       if (ev.button < 3) buttonMask |= 1 << ev.button;
       worker.postMessage({ type: "mouse-button", mask: buttonMask });
     };
-    /** @param {MouseEvent} ev */
-    const onUp = (ev) => {
+    const onUp = (ev: MouseEvent) => {
       if (document.pointerLockElement !== canvas) return;
       if (ev.button < 3) buttonMask &= ~(1 << ev.button);
       worker.postMessage({ type: "mouse-button", mask: buttonMask });
     };
-    /** @param {WheelEvent} ev */
-    const onWheel = (ev) => {
+    const onWheel = (ev: WheelEvent) => {
       if (document.pointerLockElement !== canvas) return;
       ev.preventDefault();
       worker.postMessage({ type: "mouse-wheel", delta: ev.deltaY < 0 ? 1 : -1 });
@@ -462,7 +524,6 @@ export const qemuBackend = {
     window.addEventListener("keyup", ku);
     document.addEventListener("pointerlockchange", onPointerLockChange);
 
-    /** @type {VmHandle} */
     return {
       // The boot medium's indicator (floppy/cdrom/hdd), plus the NIC when the
       // profile bridges onto the vnet LAN.
@@ -475,8 +536,8 @@ export const qemuBackend = {
                 ? "cdrom"
                 : "hdd",
         },
-        ...(netPort ? [{ kind: /** @type {"network"} */ ("network") }] : []),
-      ],
+        ...(netPort ? [{ kind: "network" as const }] : []),
+      ] as MachineDevice[],
       // The qemu-guest-agent byte channel, per the backend-types contract:
       // channel 1 is the QGA transport (v86 bridges COM2/ttyS1 there; here
       // it's the org.qemu.guest_agent.0 virtio-serial port).
@@ -494,7 +555,7 @@ export const qemuBackend = {
       clipboardOwnsProbe() {
         if (!config.clipboard) return Promise.resolve(false);
         const id = ++clipProbeSeq;
-        return new Promise((resolve) => {
+        return new Promise<boolean>((resolve) => {
           pendingClipProbes.set(id, resolve);
           worker.postMessage({ type: "clip-owns", id });
         });
@@ -510,19 +571,21 @@ export const qemuBackend = {
       },
       async saveState() {
         const id = ++saveSeq;
-        const result = await new Promise((resolve) => {
+        const result = await new Promise<SaveResult>((resolve) => {
           pendingSaves.set(id, resolve);
           worker.postMessage({ type: "save", id });
         });
         if (result.error) throw new Error(result.error);
-        return new Blob([result.buf]);
+        return new Blob([result.buf as ArrayBuffer]);
       },
       async destroy() {
         clearInterval(watchdog);
         netPort?.detach();
         try {
           if (document.pointerLockElement === canvas) document.exitPointerLock();
-        } catch {}
+        } catch {
+          /* ignore */
+        }
         canvas.removeEventListener("mousemove", onMove);
         canvas.removeEventListener("mousedown", onDown);
         window.removeEventListener("mouseup", onUp);
@@ -532,11 +595,11 @@ export const qemuBackend = {
         window.removeEventListener("keydown", kd);
         window.removeEventListener("keyup", ku);
         document.removeEventListener("pointerlockchange", onPointerLockChange);
-        await new Promise((resolve) => {
-          const onDestroyed = (e) => {
-            if (e.data?.type === "destroyed") {
+        await new Promise<void>((resolve) => {
+          const onDestroyed = (e: MessageEvent) => {
+            if ((e.data as { type?: string })?.type === "destroyed") {
               worker.removeEventListener("message", onDestroyed);
-              resolve(undefined);
+              resolve();
             }
           };
           worker.addEventListener("message", onDestroyed);

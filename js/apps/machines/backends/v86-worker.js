@@ -3,7 +3,7 @@
 // This is a CLASSIC worker (no `type:"module"`) because vendored
 // `vendor/v86/libv86.js` is a classic script that registers `self.V86` under
 // `importScripts` (it sniffs `typeof importScripts`). The host
-// (`backends/v86.js`) keeps the real <canvas>, pointer lock and input capture;
+// (`backends/v86.ts`) keeps the real <canvas>, pointer lock and input capture;
 // this worker owns the emulator core and renders into an OffscreenCanvas, then
 // ships each frame to the host as an ImageBitmap. The heavy x86 emulation +
 // VGA compositing therefore never touch the main thread — dragging desktop

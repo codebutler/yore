@@ -13,7 +13,7 @@
 //     (index.ts's confirm flow). `media` names the image; qemu.js fetches it
 //     at boot (progress → the BootProgress seam) and boots it with the
 //     matching -fda/-hda/-cdrom argv.
-/** @typedef {import("./backend-types.js").Profile} Profile */
+/** @typedef {import("./backend-types.ts").Profile} Profile */
 
 // Data-only import (the v86 PROFILE LIST, not the v86 engine module) — the
 // "no backend-to-backend imports" rule guards engine modules; this leaf

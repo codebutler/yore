@@ -15,7 +15,7 @@
 // ONCE at entry to their real DOM type.
 
 import { appWindows } from "../../app-registry.js";
-import type { BootProgress } from "./backends/backend-types.js";
+import type { BootProgress } from "./backends/backend-types.ts";
 
 // The VM backend seam (js/apps/machines/backends/*.js — checkJs:false, so the
 // inferred surface is loose). Typed structurally to what this file calls.
@@ -42,7 +42,7 @@ export function findManagerWindow(): unknown {
 // viewport) so it opens at a sensible size instead of a fixed default with
 // scrollbars. v86 sets the <canvas> width/height attributes when the guest
 // changes video mode, so we watch those and re-fit; the inline letterbox
-// sizing from backends/screen.js scales the screen to contain within the
+// sizing from backends/screen.ts scales the screen to contain within the
 // host, so it's never clipped or scrolled. Ported from the classic
 // vm-window.js.
 function fitWindowToGuest(win: HTMLElement, host: HTMLElement): void {

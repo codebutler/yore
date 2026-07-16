@@ -1,13 +1,14 @@
-// mock.js — test/screenshot backend. No network, no wasm: paints a static
+// mock.ts — test/screenshot backend. No network, no wasm: paints a static
 // "MOCK VM" canvas so Playwright can exercise the manager + VM-window shell
 // deterministically. Hidden from the production gallery (see registry.js).
-import { mountGuestScreen } from "./screen.js";
+//
+// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
+// (whose `files` list also exempts it from the no-DOM gate), zero `any`.
 
-/** @typedef {import("./backend-types.js").Backend} Backend */
-/** @typedef {import("./backend-types.js").VmHandle} VmHandle */
+import { mountGuestScreen } from "./screen.ts";
+import type { Backend, VmHandle } from "./backend-types.ts";
 
-/** @type {Backend} */
-export const mockBackend = {
+export const mockBackend: Backend = {
   id: "mock",
   label: "Mock",
   exclusive: false,
@@ -22,7 +23,7 @@ export const mockBackend = {
       },
     ];
   },
-  async boot(container, profile) {
+  async boot(container, profile): Promise<VmHandle> {
     const canvas = document.createElement("canvas");
     canvas.width = 320;
     canvas.height = 200;

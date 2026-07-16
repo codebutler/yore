@@ -11,7 +11,7 @@
 //
 // Dependency-injected (server + cid + postReply) so the full round-trip runs
 // headless under bun test with a real createNinePServer over a fake vfs.
-// Real-dep wiring lives in backends/v86.js boot().
+// Real-dep wiring lives in backends/v86.ts boot().
 
 /**
  * @param {{

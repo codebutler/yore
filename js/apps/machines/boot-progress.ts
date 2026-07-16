@@ -1,11 +1,11 @@
 // boot-progress.ts — pure formatter for the BootProgress asset-download seam
-// (backends/backend-types.js). Turns a progress event into the status-bar
+// (backends/backend-types.ts). Turns a progress event into the status-bar
 // string the Machines VM window shows while a backend streams its OS image
 // (v86 today; qemu-wasm later). DOM-free + headless-importable so it's
 // bun-tested (boot-progress.test.ts) per the app rules; index.ts is the one
 // consumer.
 
-import type { BootProgress } from "./backends/backend-types.js";
+import type { BootProgress } from "./backends/backend-types.ts";
 
 export type { BootProgress };
 

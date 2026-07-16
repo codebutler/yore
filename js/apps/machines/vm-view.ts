@@ -47,7 +47,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 
-/** One piece of the guest's virtual hardware (mirrors backend-types.js's
+/** One piece of the guest's virtual hardware (mirrors backend-types.ts's
  *  MachineDevice) — rendered as a small VirtualBox-style status-bar glyph. */
 export type MachineDeviceKind = "hdd" | "cdrom" | "network" | "usb" | "audio" | "floppy";
 export interface MachineDevice {
@@ -148,7 +148,7 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
     debugBtn,
   ]);
 
-  // The guest screen (backends/screen.js's centered letterbox wrapper) is
+  // The guest screen (backends/screen.ts's centered letterbox wrapper) is
   // absolute-positioned, so this host stays `relative` and clipped.
   const screenHostBox = new Box().flex("1 1 auto").minH(0).minW(0).relative().bg("#000").clip();
   let screenHost: unknown = null;

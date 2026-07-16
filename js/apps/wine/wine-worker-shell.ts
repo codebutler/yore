@@ -24,7 +24,12 @@
 // exempts it from the no-DOM gate).
 
 import { mountToolkitWindow } from "../../gui-app.ts";
-import { closeWindow, showWindowGroup } from "../../window-actions.js";
+import {
+  closeWindow,
+  minimizeWindow,
+  restoreWindow,
+  showWindowGroup,
+} from "../../window-actions.js";
 import { alertDialog, confirmDialog } from "../../dialog.js";
 import { persistMirrorOps } from "../../wasm-fs/index.js";
 import { buildGuestFrame } from "./view.ts";
@@ -128,6 +133,11 @@ interface ShellView {
   title: string;
   fitted: boolean;
   unwire: (() => void) | null;
+  /** The guest minimized this window: its pc window is in the taskbar. */
+  minimized: boolean;
+  /** Watches the pc window's `.minimized` class so a user taskbar restore is
+   *  relayed to the guest (restore-request). Live only while minimized. */
+  restoreObserver: MutationObserver | null;
 }
 
 export function createWineWorkerDriver(
@@ -304,13 +314,66 @@ export function createWineWorkerDriver(
       title: m.title,
       fitted: false,
       unwire: null,
+      minimized: false,
+      restoreObserver: null,
     };
     views.set(m.hwnd, view);
     if (m.primary) adoptPrimary(view);
     else spawnSecondary(view);
   }
 
+  // ── Minimize / restore ───────────────────────────────────────────────────
+  // The guest's own Win98 minimize button (native mode) or an SC_MINIMIZE from
+  // the program routes here: minimize the pc window to the taskbar rather than
+  // freezing it (the old behavior — the compositor stopped painting a hidden
+  // window but never told the shell, so the pc window sat dead). Restoring from
+  // the taskbar posts restore-request back so the guest un-minimizes and paints.
+
+  function stopRestoreWatch(view: ShellView): void {
+    view.restoreObserver?.disconnect();
+    view.restoreObserver = null;
+  }
+
+  function watchRestore(view: ShellView): void {
+    const winEl = view.winEl;
+    if (!winEl) return;
+    stopRestoreWatch(view);
+    let wasMin = winEl.classList.contains("minimized");
+    const obs = new MutationObserver(() => {
+      const isMin = winEl.classList.contains("minimized");
+      // .minimized present → absent while we still consider it minimized = the
+      // user restored it from the taskbar. Ask the guest to un-minimize.
+      if (wasMin && !isMin && view.minimized) {
+        view.minimized = false;
+        stopRestoreWatch(view);
+        post({ type: "restore-request", hwnd: view.hwnd });
+      }
+      wasMin = isMin;
+    });
+    obs.observe(winEl, { attributes: true, attributeFilter: ["class"] });
+    view.restoreObserver = obs;
+  }
+
+  function onViewMinimize(hwnd: number): void {
+    const view = views.get(hwnd);
+    if (!view || view.minimized || !view.winEl) return;
+    view.minimized = true;
+    minimizeWindow(view.winEl);
+    watchRestore(view);
+  }
+
+  function onViewRestore(hwnd: number): void {
+    const view = views.get(hwnd);
+    if (!view || !view.minimized) return;
+    view.minimized = false;
+    // Disconnect first: restoreWindow() removes .minimized, which would
+    // otherwise trip the observer into a redundant restore-request.
+    stopRestoreWatch(view);
+    if (view.winEl?.classList.contains("minimized")) restoreWindow(view.winEl);
+  }
+
   function destroyView(view: ShellView): void {
+    stopRestoreWatch(view);
     view.unwire?.();
     view.unwire = null;
     if (view.primary) {
@@ -722,6 +785,12 @@ export function createWineWorkerDriver(
         if (v) destroyView(v);
         break;
       }
+      case "view-minimize":
+        onViewMinimize(m.hwnd);
+        break;
+      case "view-restore":
+        onViewRestore(m.hwnd);
+        break;
       case "dropdown":
         onDropdown(m);
         break;
@@ -888,6 +957,7 @@ export function createWineWorkerDriver(
     }
     removeDropdownFloat();
     for (const view of Array.from(views.values())) {
+      stopRestoreWatch(view);
       view.unwire?.();
       view.unwire = null;
       if (!view.primary && view.winEl) closeWindow(view.winEl);

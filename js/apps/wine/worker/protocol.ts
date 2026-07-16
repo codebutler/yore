@@ -98,6 +98,15 @@ export interface ScreenResizeMessage {
   h: number;
 }
 
+/** The user restored the (minimized) pc window from the taskbar — ask the
+ *  guest to un-minimize its window (WM_SYSCOMMAND / SC_RESTORE) so it paints
+ *  again. Without this the guest window stays hidden and the restored pc
+ *  window shows a dead frame. */
+export interface RestoreRequestMessage {
+  type: "restore-request";
+  hwnd: number;
+}
+
 /** Graceful teardown: stop the loop, flush the mirror, reply shutdown-done. */
 export interface ShutdownMessage {
   type: "shutdown";
@@ -115,6 +124,7 @@ export type MainToWorker =
   | InputMessage
   | CloseRequestMessage
   | ScreenResizeMessage
+  | RestoreRequestMessage
   | ShutdownMessage
   | DebugHangMessage;
 
@@ -186,6 +196,21 @@ export interface ViewCloseMessage {
   hwnd: number;
 }
 
+/** The guest minimized its window (WM_SYSCOMMAND / SC_MINIMIZE) — minimize the
+ *  pc window to the taskbar instead of destroying/freezing it. The view stays
+ *  alive; a taskbar restore round-trips back as restore-request. */
+export interface ViewMinimizeMessage {
+  type: "view-minimize";
+  hwnd: number;
+}
+
+/** The guest window is no longer minimized (restored by the program or in
+ *  response to a restore-request) — un-minimize the pc window so it paints. */
+export interface ViewRestoreMessage {
+  type: "view-restore";
+  hwnd: number;
+}
+
 /** Show/hide/position the dropdown-menu float. dx/dy are the dropdown
  *  anchor's offset from the OWNER view's canvas origin, in guest px — main
  *  maps through that canvas's client rect (its own device→css scale). The
@@ -252,6 +277,8 @@ export type WorkerToMain =
   | ViewTitleMessage
   | ViewPositionMessage
   | ViewCloseMessage
+  | ViewMinimizeMessage
+  | ViewRestoreMessage
   | DropdownMessage
   | MirrorOpsMessage
   | StorageSetMessage

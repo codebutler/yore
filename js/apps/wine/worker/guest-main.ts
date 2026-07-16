@@ -23,6 +23,8 @@
 import {
   WORKER_RUNTIME_SCRIPTS,
   WM_CLOSE,
+  WM_SYSCOMMAND,
+  SC_RESTORE,
   NEEDS_DLL_FILE,
   contentCrop,
   cleanErrorLine,
@@ -70,6 +72,10 @@ interface GuestWin {
   isChild: boolean;
   zOrder?: number;
   title?: string;
+  /** Set by host_sys_command on SC_MINIMIZE (cleared on SC_RESTORE): the
+   *  window is hidden because it's minimized, NOT destroyed — the compositor
+   *  minimizes the pc window rather than closing it. */
+  _minimized?: boolean;
   wasm?: { exports: WineExports } | null;
   wasmMemory?: unknown;
   _backCanvas?: OffscreenCanvas;
@@ -171,6 +177,9 @@ interface View {
   lastTitle: string | null;
   lastX: number | null;
   lastY: number | null;
+  /** The guest window is minimized (its pc window is in the taskbar). Kept so
+   *  the minimize/restore edges are each narrated to the shell exactly once. */
+  minimized: boolean;
 }
 
 export function createGuestMain(scope: unknown): (data: unknown) => void {
@@ -318,6 +327,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           lastTitle: null,
           lastX: null,
           lastY: null,
+          minimized: false,
         };
         primaryAssigned = true;
         views.set(win.hwnd, view);
@@ -331,6 +341,13 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           y: win.y,
           title: win.title || exeName,
         });
+      }
+      // This window is visible again: if it was minimized, tell the shell to
+      // restore its pc window (guest-initiated restore, or the follow-up to a
+      // taskbar restore-request). Narrated once per minimize/restore edge.
+      if (view.minimized) {
+        view.minimized = false;
+        post({ type: "view-restore", hwnd: win.hwnd });
       }
       if (!view.canvas || !view.ctx) continue; // canvas transfer still in flight
 
@@ -397,11 +414,23 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       }
     }
 
-    // Views whose guest window is gone (destroyed or hidden) close their pc
-    // window — except the primary frame, which the app session owns until the
-    // program exits (the shell applies the same rule on its side).
+    // Views whose guest window dropped out of the visible set. A MINIMIZED
+    // window (still in r.windows, hidden by SC_MINIMIZE) is not gone: keep the
+    // view and minimize the pc window instead of closing/freezing it. A truly
+    // gone (destroyed or SW_HIDE) window closes its pc window — except the
+    // primary frame, which the app session owns until the program exits (the
+    // shell applies the same rules on its side).
     for (const view of Array.from(views.values())) {
-      if (!live.has(view.hwnd) && (!view.primary || exited)) {
+      if (live.has(view.hwnd)) continue;
+      const gwin = r.windows[view.hwnd];
+      if (gwin?._minimized) {
+        if (!view.minimized) {
+          view.minimized = true;
+          post({ type: "view-minimize", hwnd: view.hwnd });
+        }
+        continue;
+      }
+      if (!view.primary || exited) {
         views.delete(view.hwnd);
         post({ type: "view-close", hwnd: view.hwnd });
       }
@@ -765,6 +794,16 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         const ex = exports();
         if (ex?.post_message_q && renderer?.windows[msg.hwnd]) {
           ex.post_message_q(msg.hwnd, WM_CLOSE, 0, 0);
+        }
+        break;
+      }
+      case "restore-request": {
+        // Taskbar restore of a minimized guest window: post SC_RESTORE so the
+        // guest un-minimizes (visible=true) and relays out; compose then
+        // narrates view-restore back to the shell.
+        const ex = exports();
+        if (ex?.post_message_q && renderer?.windows[msg.hwnd]) {
+          ex.post_message_q(msg.hwnd, WM_SYSCOMMAND, SC_RESTORE, 0);
         }
         break;
       }

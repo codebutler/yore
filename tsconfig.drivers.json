@@ -100,6 +100,18 @@
     "js/apps/executor/rootless-window.ts",
     "js/apps/wine/wine-window.ts",
     "js/apps/wine/wine-worker-shell.ts",
-    "js/apps/wire/browse-window.ts"
+    "js/apps/wire/browse-window.ts",
+    "js/apps/crosshair/index.ts",
+    "js/apps/matrix/index.ts",
+    "js/apps/mandelbrot/index.ts",
+    "js/apps/glider/game.ts",
+    "js/apps/chopper/input.ts",
+    "js/apps/chopper/lobby.ts",
+    "js/apps/egg/alerts.ts",
+    "js/apps/butler/agent.ts",
+    "js/apps/buzz/scripts/console.ts",
+    "js/apps/buzz/scripts/runtime.ts",
+    "js/apps/omnia/reader-host.ts",
+    "js/apps/help/frame-links.ts"
   ]
 }

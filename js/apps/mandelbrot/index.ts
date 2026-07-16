@@ -42,7 +42,7 @@ const DRAG_THRESHOLD_PX = 4; // pointer movement below this counts as a click, a
 // fractal needs more iterations when zoomed in (orbits take longer to
 // decide whether they're escaping), but shallow views look fine with
 // fewer iterations and run much faster.
-function adaptiveMaxIter(halfW) {
+function adaptiveMaxIter(halfW: number) {
   const t =
     (Math.log(halfW) - Math.log(HALFW_SHALLOW)) / (Math.log(HALFW_DEEP) - Math.log(HALFW_SHALLOW));
   const c = Math.max(0, Math.min(1, t));
@@ -52,23 +52,29 @@ function adaptiveMaxIter(halfW) {
 export function create() {
   let active = false;
   let paused = false;
-  let canvas = null;
-  let ctx = null;
-  let imageData = null;
-  let rafId = null;
-  let unregisterKey = null;
-  let onMouseDown = null;
-  let onMouseMove = null;
-  let onMouseUp = null;
-  let onContext = null;
-  let onResize = null;
-  let drag = null; // { startX, startY, startCx, startCy, moved } while a left-button drag is in progress
+  let canvas: HTMLCanvasElement | null = null;
+  let ctx: CanvasRenderingContext2D | null = null;
+  let imageData: ImageData | null = null;
+  let rafId: number | null = null;
+  let unregisterKey: (() => void) | null = null;
+  let onMouseDown: ((e: MouseEvent) => void) | null = null;
+  let onMouseMove: ((e: MouseEvent) => void) | null = null;
+  let onMouseUp: ((e: MouseEvent) => void) | null = null;
+  let onContext: ((e: PointerEvent) => void) | null = null;
+  let onResize: (() => void) | null = null;
+  let drag: {
+    startX: number;
+    startY: number;
+    moved: boolean;
+    startCx: number;
+    startCy: number;
+  } | null = null; // { startX, startY, startCx, startCy, moved } while a left-button drag is in progress
 
   let cols = 0,
     rows = 0;
-  let iterBuf = null; // Float32Array; smooth iteration count per cell (-1 if in set)
-  let mask = null; // Uint8Array; 1 = under window
-  let cellAlpha = null; // Float32Array; per-cell visibility 0..1, lerps toward !mask
+  let iterBuf: Float32Array | null = null; // Float32Array; smooth iteration count per cell (-1 if in set)
+  let mask: Uint8Array | null = null; // Uint8Array; 1 = under window
+  let cellAlpha: Float32Array | null = null; // Float32Array; per-cell visibility 0..1, lerps toward !mask
 
   let cam = { ...OVERVIEW };
   let target = { ...OVERVIEW };
@@ -118,11 +124,13 @@ export function create() {
   }
 
   function allocate() {
+    if (!canvas) return;
     cols = Math.max(2, Math.ceil(window.innerWidth / SIM_SCALE));
     rows = Math.max(2, Math.ceil(window.innerHeight / SIM_SCALE));
     canvas.width = cols;
     canvas.height = rows;
     ctx = canvas.getContext("2d");
+    if (!ctx) return;
     imageData = ctx.createImageData(cols, rows);
     const N = cols * rows;
     iterBuf = new Float32Array(N);
@@ -142,6 +150,7 @@ export function create() {
   }
 
   function updateMask() {
+    if (!mask) return;
     mask.fill(0);
     const obs = getObstacleRects();
     for (const o of obs) {
@@ -159,6 +168,7 @@ export function create() {
   // One Mandelbrot iteration per sim cell. Stores the (smooth) escape
   // count into iterBuf, or -1 if the cell is in the set.
   function computeField() {
+    if (!iterBuf || !mask) return;
     const { cx: centerX, cy: centerY, halfW } = cam;
     const aspect = rows / cols;
     const halfH = halfW * aspect;
@@ -211,6 +221,7 @@ export function create() {
   }
 
   function render() {
+    if (!ctx || !imageData || !iterBuf || !mask || !cellAlpha) return;
     const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
     // Two color stops: deep accent for cells near the boundary (high iter
     // count), light accent for cells that escape fast. Light-mode "deep"
@@ -223,7 +234,7 @@ export function create() {
     const lightG = isDark ? 230 : 180;
     const lightB = isDark ? 255 : 230;
     const data = imageData.data;
-    const N = iterBuf.length;
+    const N: number = iterBuf.length;
     const maxIter = adaptiveMaxIter(cam.halfW);
 
     for (let i = 0; i < N; i++) {
@@ -282,7 +293,7 @@ export function create() {
   // Convert a viewport pixel to its complex coordinate under the CURRENT
   // camera. Used by the click handlers — the user is pointing at what
   // they see, not at where the camera is heading.
-  function complexAtClient(clientX, clientY) {
+  function complexAtClient(clientX: number, clientY: number) {
     const aspect = rows / cols;
     const halfH = cam.halfW * aspect;
     const sx = clientX / SIM_SCALE;
@@ -295,14 +306,14 @@ export function create() {
   // True if the (sim-grid) cell under the given viewport coords is a
   // wall — i.e. a window/dock/h1 occludes it. Used to decide whether a
   // click should grab the event or pass through to the underlying UI.
-  function isMaskedAtClient(clientX, clientY) {
+  function isMaskedAtClient(clientX: number, clientY: number) {
     const sx = Math.floor(clientX / SIM_SCALE);
     const sy = Math.floor(clientY / SIM_SCALE);
     if (sx < 0 || sx >= cols || sy < 0 || sy >= rows) return true;
-    return !!mask[sy * cols + sx];
+    return !!mask?.[sy * cols + sx];
   }
 
-  function zoomAt(clientX, clientY, factor) {
+  function zoomAt(clientX: number, clientY: number, factor: number) {
     const { cx, cy } = complexAtClient(clientX, clientY);
     const nextHalfW = Math.max(HALFW_MIN, Math.min(HALFW_MAX, cam.halfW * factor));
     target = { cx, cy, halfW: nextHalfW };
@@ -323,7 +334,7 @@ export function create() {
   }
 
   function attach() {
-    unregisterKey = pushHandler("mandelbrot", (e) => {
+    unregisterKey = pushHandler("mandelbrot", (e: { key: string }) => {
       if (e.key === "Escape") {
         stop();
         return true;
@@ -346,7 +357,7 @@ export function create() {
     // in some browsers. All listeners are capture-phase so we beat the
     // desktop context-menu handler. Mousedowns landing on a window pass
     // through (we check the mask at start) so window dragging still works.
-    onMouseDown = (e) => {
+    onMouseDown = (e: MouseEvent) => {
       if (e.button !== 0) return;
       if (isMaskedAtClient(e.clientX, e.clientY)) return;
       // Defer preventDefault until we KNOW it's a drag — otherwise we'd
@@ -360,7 +371,7 @@ export function create() {
         moved: false,
       };
     };
-    onMouseMove = (e) => {
+    onMouseMove = (e: MouseEvent) => {
       if (!drag) return;
       const dx = e.clientX - drag.startX;
       const dy = e.clientY - drag.startY;
@@ -382,7 +393,7 @@ export function create() {
       cam.cx = target.cx = drag.startCx + dcx;
       cam.cy = target.cy = drag.startCy + dcy;
     };
-    onMouseUp = (e) => {
+    onMouseUp = (e: MouseEvent) => {
       if (!drag) return;
       const wasClick = !drag.moved;
       drag = null;
@@ -392,7 +403,7 @@ export function create() {
         zoomAt(e.clientX, e.clientY, ZOOM_FACTOR);
       }
     };
-    onContext = (e) => {
+    onContext = (e: PointerEvent) => {
       if (isMaskedAtClient(e.clientX, e.clientY)) return;
       e.preventDefault();
       e.stopPropagation();
@@ -415,11 +426,11 @@ export function create() {
       unregisterKey();
       unregisterKey = null;
     }
-    document.removeEventListener("mousedown", onMouseDown, true);
-    document.removeEventListener("mousemove", onMouseMove, true);
-    document.removeEventListener("mouseup", onMouseUp, true);
-    document.removeEventListener("contextmenu", onContext, true);
-    window.removeEventListener("resize", onResize);
+    if (onMouseDown) document.removeEventListener("mousedown", onMouseDown, true);
+    if (onMouseMove) document.removeEventListener("mousemove", onMouseMove, true);
+    if (onMouseUp) document.removeEventListener("mouseup", onMouseUp, true);
+    if (onContext) document.removeEventListener("contextmenu", onContext, true);
+    if (onResize) window.removeEventListener("resize", onResize);
     onMouseDown = onMouseMove = onMouseUp = onContext = onResize = null;
     drag = null;
     paused = false;

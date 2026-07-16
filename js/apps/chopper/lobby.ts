@@ -12,7 +12,9 @@
 
 import { joinLobby, getLobbySnapshot } from "./net.js";
 
-export async function openLobby(rootEl, statusEl) {
+export type LobbyResult = { kind: "host" } | { kind: "join"; matchId: string } | { kind: "cancel" };
+
+export async function openLobby(rootEl: HTMLElement, statusEl: HTMLElement): Promise<LobbyResult> {
   rootEl.classList.add("is-visible");
   rootEl.hidden = false;
   statusEl.textContent = "Connecting…";
@@ -35,12 +37,12 @@ export async function openLobby(rootEl, statusEl) {
 
   statusEl.textContent = "Waiting for players…";
 
-  const peersUl = rootEl.querySelector(".chopper-lobby-peers");
-  const matchesUl = rootEl.querySelector(".chopper-lobby-matches");
+  const peersUl = rootEl.querySelector(".chopper-lobby-peers")!;
+  const matchesUl = rootEl.querySelector(".chopper-lobby-matches")!;
 
-  let interval = null;
-  let resolveFn = null;
-  const result = new Promise((res) => {
+  let interval: number | null = null;
+  let resolveFn: (r: LobbyResult) => void = () => {};
+  const result = new Promise<LobbyResult>((res) => {
     resolveFn = res;
   });
 
@@ -83,7 +85,7 @@ export async function openLobby(rootEl, statusEl) {
   // { once: true } so each button can only resolve the Promise a single
   // time. cleanup() also cancels the refresh interval and hides the
   // overlay before the caller takes over.
-  rootEl.querySelector('[data-act="host"]').addEventListener(
+  rootEl.querySelector('[data-act="host"]')!.addEventListener(
     "click",
     () => {
       cleanup();
@@ -91,7 +93,7 @@ export async function openLobby(rootEl, statusEl) {
     },
     { once: true },
   );
-  rootEl.querySelector('[data-act="leave"]').addEventListener(
+  rootEl.querySelector('[data-act="leave"]')!.addEventListener(
     "click",
     () => {
       cleanup();
@@ -115,9 +117,7 @@ export async function openLobby(rootEl, statusEl) {
 // Kept for any future string-concat caller; the live refresh path uses
 // textContent + DOM nodes so it can't inject markup.
 // eslint-disable-next-line no-unused-vars
-function escapeHtml(s) {
-  return String(s ?? "").replace(
-    /[&<>"]/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
-  );
+function escapeHtml(s: unknown) {
+  const map: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+  return String(s ?? "").replace(/[&<>"]/g, (c) => map[c]);
 }

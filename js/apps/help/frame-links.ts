@@ -11,13 +11,19 @@
  * @param {{ onHelpLink: (value: string) => void,
  *           onExternalLink: (href: string) => void }} handlers
  */
-export function wireFrameLinks(frameEl, handlers) {
-  const frame = /** @type {HTMLIFrameElement} */ (frameEl);
+export function wireFrameLinks(
+  frameEl: unknown,
+  handlers: {
+    onHelpLink: (value: string) => void;
+    onExternalLink: (href: string) => void;
+  },
+) {
+  const frame = frameEl as HTMLIFrameElement;
   frame.addEventListener("load", () => {
     const doc = frame.contentDocument;
     if (!doc) return;
     doc.addEventListener("click", (e) => {
-      const a = /** @type {HTMLElement} */ (e.target)?.closest?.("a");
+      const a = (e.target as HTMLElement)?.closest?.("a");
       if (!a) return;
       const href = a.getAttribute("href") || "";
       if (href.startsWith("help://")) {

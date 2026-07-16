@@ -38,30 +38,44 @@ const PICK_POOL = [...KATAKANA, ...KATAKANA, ...KATAKANA, ...OTHERS];
 const CHAR_INDEX = new Map();
 CHARS.forEach((ch, i) => CHAR_INDEX.set(ch, i));
 
-function isKatakana(ch) {
+function isKatakana(ch: string) {
   const code = ch.charCodeAt(0);
   return code >= 0xff66 && code <= 0xff9d;
 }
 
-function rgb(c) {
+function rgb(c: number[]) {
   return `rgb(${c[0]},${c[1]},${c[2]})`;
 }
 
+// The per-frame payload canvas-grid.js passes to every registered layer.
+type LayerFrame = {
+  ctx: CanvasRenderingContext2D;
+  theme: { crosshair: number[] };
+  now: number;
+  dt: number;
+  W: number;
+  H: number;
+  CELL: number;
+  oY: number;
+  cols: number;
+  rows: number;
+};
+
 export function create() {
   let active = false;
-  let unregister = null;
-  let unregisterKey = null;
+  let unregister: (() => void) | null = null;
+  let unregisterKey: (() => void) | null = null;
   let paused = false;
-  let columns = [];
-  let atlas = null;
-  let atlasKey = null;
+  let columns: ReturnType<typeof newColumn>[] = [];
+  let atlas: { cellSize: number; canvas: HTMLCanvasElement; fontSize: number } | null = null;
+  let atlasKey: string | null = null;
 
   function start() {
     if (active) return;
     active = true;
     columns = [];
     paused = false;
-    unregisterKey = pushHandler("matrix", (e) => {
+    unregisterKey = pushHandler("matrix", (e: { key: string }) => {
       if (e.key === "Escape") {
         stop();
         return true;
@@ -101,7 +115,7 @@ export function create() {
       speed: SPEED_MIN + Math.random() * (SPEED_MAX - SPEED_MIN),
       trail: (TRAIL_MIN + Math.random() * (TRAIL_MAX - TRAIL_MIN)) | 0,
       lastHead: -Infinity,
-      chars: [],
+      chars: [] as string[],
       scale,
       depth,
       alphaMul: FAR_ALPHA + (1 - FAR_ALPHA) * depth,
@@ -115,13 +129,13 @@ export function create() {
   // with its glow already painted; smaller strands sample the same cell and
   // drawImage scales it down. Built lazily on first draw so we have the
   // current theme's accent color available.
-  function buildAtlas(CELL, color) {
+  function buildAtlas(CELL: number, color: number[]) {
     const fontSize = Math.ceil((CELL + 2) * SCALE_MAX);
     const cellSize = fontSize + ATLAS_PADDING * 2;
     const canvas = document.createElement("canvas");
     canvas.width = cellSize * CHARS.length;
     canvas.height = cellSize;
-    const c = canvas.getContext("2d");
+    const c = canvas.getContext("2d")!;
     c.font = `${fontSize}px "Share Tech Mono", "VT323", monospace`;
     c.textBaseline = "middle";
     c.textAlign = "center";
@@ -129,7 +143,7 @@ export function create() {
 
     // Katakana glyphs render mirrored — the canonical "Matrix font" detail.
     // Digits / Z / punctuation stay un-flipped so they remain readable.
-    const drawGlyph = (i) => {
+    const drawGlyph = (i: number) => {
       const ch = CHARS[i];
       const cx = i * cellSize + cellSize / 2;
       const cy = cellSize / 2;
@@ -154,7 +168,7 @@ export function create() {
     return { canvas, cellSize, fontSize };
   }
 
-  function ensureAtlas(theme, CELL) {
+  function ensureAtlas(theme: { crosshair: number[] }, CELL: number) {
     // Atlas is keyed by accent color + cell size so a theme change rebuilds it.
     const key = theme.crosshair.join(",") + ":" + CELL;
     if (atlas && atlasKey === key) return;
@@ -162,11 +176,12 @@ export function create() {
     atlasKey = key;
   }
 
-  function draw({ ctx, theme, dt: rawDt, H, CELL, oY, cols }) {
+  function draw({ ctx, theme, dt: rawDt, H, CELL, oY, cols }: LayerFrame) {
     // Zero dt while paused freezes positions, mutations, and new spawns but
     // keeps painting the current frame so the rain is visibly frozen.
     const dt = paused ? 0 : rawDt;
     ensureAtlas(theme, CELL);
+    if (!atlas) return;
     const aSize = atlas.cellSize;
     const sourceCanvas = atlas.canvas;
 
@@ -183,7 +198,7 @@ export function create() {
         col.strands.push(newStrand());
       }
 
-      col.strands.sort((a, b) => a.depth - b.depth);
+      col.strands.sort((a: { depth: number }, b: { depth: number }) => a.depth - b.depth);
 
       for (let si = col.strands.length - 1; si >= 0; si--) {
         const s = col.strands[si];

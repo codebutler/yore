@@ -2,14 +2,15 @@
 // (view.ts) builds the menu-strip chrome and hands this file the empty board
 // host element (via Widget.hostEl); everything genuinely DOM — the felt board,
 // all the card/pile elements, the pointer interaction, the status/score/pass/
-// match-over overlays — is created by hearts.js (unchanged .js) inside that
-// host. Same seam as cam/machines/burst: a typed .ts driver reached from
-// index.ts. DOM-typed: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any` — the
-// `.hostEl()` element is cast once at entry. The game logic, card-engine,
-// history/persist/sfx integration all stay untouched.
+// match-over overlays — is created by hearts.ts (also a DOM-typed driver,
+// registered separately) inside that host. Same seam as cam/machines/burst: a
+// typed .ts driver reached from index.ts. DOM-typed: checked with the real
+// `dom` lib by tsconfig.drivers.json (whose `files` list also exempts it from
+// the no-DOM gate), zero `any` — the `.hostEl()` element is cast once at
+// entry. The game logic, card-engine, history/persist/sfx integration all
+// stay untouched.
 
-import * as hearts from "./hearts.js";
+import * as hearts from "./hearts.ts";
 import { makeHistory } from "../../card-engine/history.js";
 import { play as sfx } from "../../card-engine/sfx.js";
 import { getState, setState, recordWin, recordLoss } from "../../card-engine/persist.js";
@@ -18,7 +19,7 @@ import { GAME_ID } from "./store.ts";
 // The classic style.css board rules, verbatim minus the `.hearts-app`/
 // `.hearts-menu*` chrome (now toolkit widgets). Adopted into the window's
 // shadow root (WeakSet-guarded so a re-show never re-adopts). The card/pile/
-// overlay class names are produced by hearts.js + card-engine, so the sheet
+// overlay class names are produced by hearts.ts + card-engine, so the sheet
 // has to travel with the driver.
 const HEARTS_CSS = `
 .hearts-board {
@@ -221,7 +222,7 @@ export interface HeartsDriver {
 // Mount the Hearts game into `host` (the empty board Box handed over by the
 // view) and return the driver. Mirrors the classic index.js wireUp: adopt the
 // board sheet, size the board to the game's minimum, build the persist/history
-// ctx, and mount hearts.js.
+// ctx, and mount hearts.ts.
 export function createHeartsDriver(host: unknown): HeartsDriver {
   const el = host as HTMLElement;
   adoptSheet(el.getRootNode() as ShadowRoot | Document | null);

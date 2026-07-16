@@ -1,6 +1,6 @@
 // Hearts — single-game windowed app on the sdk/gui toolkit. DOM-free lifecycle
 // (the no-DOM gate): windowing goes through toolkitApp, the menu chrome is
-// widgets (view.ts), and the felt board + game (hearts.js) live behind a
+// widgets (view.ts), and the felt board + game (hearts.ts) live behind a
 // `.hostEl()` host owned by hearts-window.ts. Mirrors the cards toolkit port.
 
 import { toolkitApp } from "../../gui-app.ts";

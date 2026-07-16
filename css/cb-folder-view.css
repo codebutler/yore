@@ -1,6 +1,8 @@
 /* Shared folder-view component — directory listing body used by Filer
-   and the file picker. Owns the icon grid + list table; consumers
-   wrap it with their own chrome. */
+   and the file picker. Owns tile content + the list table; the icon-mode
+   grid CONTAINER is the toolkit's IconGrid widget (sdk/gui/toolkit.ts —
+   see the "Icon-view body" section below). Consumers wrap this component
+   with their own chrome. */
 
 .cb-folder-view {
   flex: 1 1 auto;
@@ -46,23 +48,13 @@
 }
 
 /* ── Icon-view body ──────────────────────────────────────────────── */
-.cb-folder-view-grid {
-  flex: 1 1 auto;
-  /* Positioning context for the absolute-positioned drag-select marquee
-     (see .cb-marquee in js/icon-tile.js). */
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, 80px);
-  gap: 8px;
-  padding: 10px;
-  align-content: start;
-  justify-content: start;
-  overflow-y: auto;
-  background-image:
-    linear-gradient(to right, rgb(var(--c-accent) / 0.02) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(var(--c-accent) / 0.02) 1px, transparent 1px);
-  background-size: 10px 10px;
-}
+/* The grid CONTAINER (layout, background grid-lines, marquee positioning
+   context) is now the toolkit's IconGrid widget (sdk/gui/toolkit.ts —
+   shell-migration epic #420, picker-family PR-A1) — the former
+   `.cb-folder-view-grid` rule lives there as fluent styles now, not here.
+   Tile CONTENT below stays folder-view.js's own concern (IconGrid takes a
+   pre-built tile element via an escape hatch, same posture as DataTable's
+   onRowEl — see IconGrid's class doc), so its styling stays in this file. */
 
 .cb-folder-view-tile {
   display: flex;

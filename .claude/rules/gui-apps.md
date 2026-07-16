@@ -237,6 +237,20 @@ view.ts are the counter-examples being unwound.)
   zero-CSS app gets it for free — filer/archiver/internals' six tables ride it,
   do NOT hand-roll a data grid or a Box list; js/folder-view.js's list mode is
   the one raw `createTableGrid` consumer outside the toolkit),
+  `IconGrid` (the icon-tile grid CONTAINER — shell-migration epic #420,
+  picker-family PR-A1: wraps `js/icon-tile.js`'s container-level behaviors —
+  `wireGridDeselect`/`wireMarquee`/`arrowKeyTileNav` — plus its shared
+  `.cb-marquee`/`.cb-tile-rename` micro-sheet, adopted verbatim via
+  `iconTileSheet()` so a shadow root never gets two equivalent copies. Tile
+  CONTENT stays the caller's own DOM — `.tile(el, opts)` is an ESCAPE HATCH
+  (same posture as `DataTable.onRowEl`) that appends + wires icon-tile.js's
+  click/dblclick/contextmenu contract onto an already-built element; the
+  widget can't model tile content generically because it varies per surface
+  (folder-view.js's glyph+name vs. a future consumer's own shape). The
+  free-positioned desktop is NOT a consumer — its icons sit at arbitrary x/y,
+  not inside a grid container, so it stays on icon-tile.js's exported `wire*`
+  helpers directly. `js/folder-view.js`'s icon mode is the reference
+  consumer, shared by Filer and the file picker),
   `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the
   scrolling single-select list — cards), `WebView` (an in-process own-content
   HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/

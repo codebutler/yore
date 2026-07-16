@@ -48,7 +48,7 @@ import {
   type Section,
 } from "./sections.ts";
 import { CancelError } from "../../packages/install.js";
-import { createReaderHost } from "./reader-host.js";
+import { createReaderHost } from "./reader-host.ts";
 import { createOmniaContent, homeSplashHtml } from "./content.ts";
 import {
   createOmniaHistory,

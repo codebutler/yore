@@ -12,14 +12,14 @@
 // triggered by the menu in step 6 or programmatically.
 
 import * as vfs from "../../../vfs/index.js";
-import { loadScript } from "./runtime.js";
+import { loadScript } from "./runtime.ts";
 import {
   append as consoleAppend,
   noteLoaded,
   noteUnloaded,
   resetForReload,
   showConsole,
-} from "./console.js";
+} from "./console.ts";
 import { SEED_SCRIPTS } from "./seed.js";
 import { parseAlias } from "./parse-alias.js";
 

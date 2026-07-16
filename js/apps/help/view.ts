@@ -43,7 +43,7 @@ import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { APPS as APPS_RAW, loadAppModule } from "../../app-registry.js";
 import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
 import { linkifyInlineCode } from "./api-doc.js";
-import { wireFrameLinks } from "./frame-links.js";
+import { wireFrameLinks } from "./frame-links.ts";
 import {
   TITLE,
   ICON_PAGE,

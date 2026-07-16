@@ -90,7 +90,19 @@
         "js/apps/viewer/render-engine.ts",
         "js/apps/walls/app.ts",
         "js/apps/wasm4/wasm4-window.ts",
-        "js/apps/wire/browse-window.ts"
+        "js/apps/wire/browse-window.ts",
+    "js/apps/crosshair/index.ts",
+    "js/apps/matrix/index.ts",
+    "js/apps/mandelbrot/index.ts",
+    "js/apps/glider/game.ts",
+    "js/apps/chopper/input.ts",
+    "js/apps/chopper/lobby.ts",
+    "js/apps/egg/alerts.ts",
+    "js/apps/butler/agent.ts",
+    "js/apps/buzz/scripts/console.ts",
+    "js/apps/buzz/scripts/runtime.ts",
+    "js/apps/omnia/reader-host.ts",
+    "js/apps/help/frame-links.ts"
       ],
       "rules": {
         "typescript/no-explicit-any": "error"

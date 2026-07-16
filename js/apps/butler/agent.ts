@@ -108,7 +108,7 @@ export const STANDARD_ANIMATIONS = [
 // actually perform. Each maps to an `.is-<category>` class on the sprite
 // (see style.css) plus a default duration (ms) used when the CSS animation
 // gives no `animationend` (or as a safety cap for looping idles).
-export const GESTURES = {
+export const GESTURES: Record<string, number> = {
   idle: 1200,
   blink: 600,
   nod: 700,
@@ -134,7 +134,7 @@ export const GESTURES = {
 // Map every Standard Animation name → a gesture category. Names not in the
 // standard set still resolve if they contain a direction or a known word;
 // otherwise resolveAnimation() returns null and the caller can decide.
-const ANIMATION_MAP = {
+const ANIMATION_MAP: Record<string, string> = {
   acknowledge: "nod",
   pleased: "nod",
   alert: "surprised",
@@ -203,7 +203,7 @@ const ANIMATION_MAP = {
  * @param {string} name
  * @returns {string|null}
  */
-export function resolveAnimation(name) {
+export function resolveAnimation(name?: string): string | null {
   if (typeof name !== "string") return null;
   const key = name.trim().toLowerCase();
   if (!key) return null;
@@ -223,7 +223,7 @@ export function resolveAnimation(name) {
  * of "gesture-left" | "gesture-right" | "gesture-up" | "gesture-down".
  * Pure.
  */
-export function directionFromTo(cx, cy, x, y) {
+export function directionFromTo(cx: number, cy: number, x: number, y: number) {
   const dx = x - cx;
   const dy = y - cy;
   if (Math.abs(dx) >= Math.abs(dy)) return dx < 0 ? "gesture-left" : "gesture-right";
@@ -235,7 +235,7 @@ export function directionFromTo(cx, cy, x, y) {
  * The classic default is 1000; 0 (or anything non-positive) means jump
  * instantly. Pure.
  */
-export function durationForSpeed(speed) {
+export function durationForSpeed(speed?: number | null) {
   if (speed == null) return 1000;
   const n = Number(speed);
   if (!Number.isFinite(n) || n <= 0) return 0;
@@ -255,18 +255,23 @@ export function durationForSpeed(speed) {
  *   stopSpeak: () => void,
  * }} deps
  */
-export function createAgent(deps) {
+export function createAgent(deps: {
+  face: HTMLElement; // sprite + mouth wrapper (animated)
+  getWindow: () => HTMLElement | null;
+  speak: (text: string) => Promise<unknown>; // Butler's revealAndSpeak
+  think: (text: string) => void; // render a silent line into the reply
+  stopSpeak: () => void;
+}) {
   const { face, getWindow, speak, think: renderThought, stopSpeak } = deps;
 
-  /** @type {Promise<any>} */
-  let chain = Promise.resolve();
+  let chain: Promise<unknown> = Promise.resolve();
   // Cleanup for the currently-playing gesture (class removal + timer), so
   // Stop() can cut it short.
-  let cancelCurrent = null;
+  let cancelCurrent: (() => void) | null = null;
 
   // Enqueue work onto the single request queue. Each returns a promise that
   // resolves when its turn completes (MS Agent's async request model).
-  function enqueue(fn) {
+  function enqueue(fn: () => Promise<unknown>) {
     const run = chain.then(() => fn());
     chain = run.catch(() => {});
     return run;
@@ -275,8 +280,8 @@ export function createAgent(deps) {
   // Apply a gesture class to the sprite for one cycle. Resolves on
   // `animationend`, or after the category's default duration as a fallback
   // (covers reduced-motion / never-firing cases). Idempotent cleanup.
-  function playGesture(category) {
-    return new Promise((resolve) => {
+  function playGesture(category: string) {
+    return new Promise<void>((resolve) => {
       const cls = `is-${category}`;
       const dur = GESTURES[category] ?? 900;
       let done = false;
@@ -289,7 +294,7 @@ export function createAgent(deps) {
         cancelCurrent = null;
         resolve();
       };
-      const onEnd = (e) => {
+      const onEnd = (e: AnimationEvent) => {
         if (e.target === face) finish();
       };
       // Restart the animation even if the same class is re-applied
@@ -305,14 +310,14 @@ export function createAgent(deps) {
 
   // ── Public verbs ──────────────────────────────────────────────────────
 
-  function play(animation) {
+  function play(animation?: string) {
     const category = resolveAnimation(animation) ?? "idle";
     return enqueue(() => playGesture(category));
   }
 
   // Think — render a silent line of text into the reply area, paired with a
   // brief "Think" pose. No audio (that's what Speak is for).
-  function think(text) {
+  function think(text: unknown) {
     const msg = String(text ?? "");
     return enqueue(() => {
       renderThought(msg);
@@ -321,7 +326,7 @@ export function createAgent(deps) {
     });
   }
 
-  function speakText(text) {
+  function speakText(text: unknown) {
     const msg = String(text ?? "");
     if (!msg.trim()) return enqueue(() => Promise.resolve());
     // Play a small "announce" gesture as speech begins, then let Butler's
@@ -332,13 +337,13 @@ export function createAgent(deps) {
     });
   }
 
-  function moveTo(x, y, speed) {
+  function moveTo(x?: number, y?: number, speed?: number | null) {
     const win = getWindow();
     if (!win) return enqueue(() => Promise.resolve());
     const dur = durationForSpeed(speed);
     return enqueue(
       () =>
-        new Promise((resolve) => {
+        new Promise<void>((resolve) => {
           const rect = win.getBoundingClientRect();
           const cx = rect.left + rect.width / 2;
           const cy = rect.top + rect.height / 2;
@@ -367,7 +372,7 @@ export function createAgent(deps) {
     );
   }
 
-  function gestureAt(x, y) {
+  function gestureAt(x?: number, y?: number) {
     const win = getWindow();
     if (!win) return play("Gesture");
     const rect = win.getBoundingClientRect();

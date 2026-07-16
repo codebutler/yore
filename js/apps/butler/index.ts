@@ -36,7 +36,7 @@ import { streamText, z } from "../../../vendor/web-llm/web-llm.mjs";
 import { TOOLS } from "./tools.js";
 import { runGrammarToolTurn, runNativeToolTurn } from "./tool-loop.js";
 import * as llm from "./llm.js";
-import { STANDARD_ANIMATIONS } from "./agent.js";
+import { STANDARD_ANIMATIONS } from "./agent.ts";
 import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.js";
 import { now } from "../../time.js";
 import { createButlerStore } from "./store.ts";

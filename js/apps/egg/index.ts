@@ -13,7 +13,7 @@ import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import * as tray from "../../taskbar/tray.js";
 import { hasState, newEggState, setState } from "./state.js";
 import { ensureSimRunning, runTickNow, stopSim } from "./sim.js";
-import { startAlerts, stopAlerts } from "./alerts.js";
+import { startAlerts, stopAlerts } from "./alerts.ts";
 import { buildEggView, type EggView } from "./view.ts";
 import { createEggDriver, type EggDriver } from "./egg-window.ts";
 

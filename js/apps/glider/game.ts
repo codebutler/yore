@@ -39,6 +39,82 @@ import {
 } from "./entities.js";
 import { ROOMS, START_ROOM_ID, spawnFor } from "./rooms.js";
 
+// ── Types ──────────────────────────────────────────────────────────
+// One shared shape for the game state — every step/render helper takes
+// the same object, so the type lives here rather than being re-inferred
+// per function.
+
+export interface Plane {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: number;
+}
+
+export interface Hazard {
+  kind: string;
+  x: number;
+  y: number;
+  dir?: number;
+  minX?: number;
+  maxX?: number;
+  _phase?: number;
+  _frame?: number;
+  _active?: boolean;
+  _sparkFrame?: number;
+  _dropY?: number | null;
+  _splashing?: boolean;
+  _splashFrame?: number;
+}
+
+export interface Pickup {
+  kind: string;
+  x: number;
+  y: number;
+  taken: boolean;
+}
+
+export interface Vent {
+  kind: string;
+  x: number;
+  y: number;
+  w: number;
+  strength?: number;
+  side?: string;
+}
+
+export interface Room {
+  id: string;
+  label: string;
+  spawn: { x: number; y: number };
+  exits: { left?: string; right?: string; up?: string; down?: string };
+  hazards: Hazard[];
+  pickups: Pickup[];
+  vents: Vent[];
+  goal?: boolean;
+}
+
+export interface GliderState {
+  rooms: Record<string, Room>;
+  roomId: string;
+  room: Room;
+  plane: Plane;
+  lives: number;
+  score: number;
+  phase: string;
+  deathT: number;
+  transT: number;
+  transTo: string | null;
+  transEntrySide: string | null;
+  balloonUntil: number;
+  nowMs: number;
+  _ventFxAt?: number;
+}
+
+type Box = { x: number; y: number; w: number; h: number };
+type SpriteGrid = readonly (readonly number[])[];
+
 // ── Tuning ─────────────────────────────────────────────────────────
 
 export const GRAVITY = 0.12;
@@ -61,13 +137,13 @@ export const WALL_W = 4;
 
 // ── State factory ──────────────────────────────────────────────────
 
-export function createGame() {
+export function createGame(): GliderState {
   // Deep-clone the rooms table so mutable runtime state (taken pickups,
   // clock positions, drip phases) doesn't leak between games.
   const rooms = cloneRooms(ROOMS);
   const room = rooms[START_ROOM_ID];
   const sp = spawnFor(room);
-  const g = {
+  const g: GliderState = {
     rooms,
     roomId: START_ROOM_ID,
     room,
@@ -85,7 +161,7 @@ export function createGame() {
   return g;
 }
 
-function cloneRooms(src) {
+function cloneRooms(src: unknown): Record<string, Room> {
   // Rooms only contain plain JSON-y data — strings, numbers, booleans,
   // arrays of literal objects. JSON round-trip is the simplest safe clone.
   return JSON.parse(JSON.stringify(src));
@@ -96,7 +172,13 @@ function cloneRooms(src) {
 // Optional fx callback — accepts ('vent'|'pickup'|'balloon'|'hit'|
 // 'transition'|'win'|'lose'). game.js never imports the audio module
 // directly so it stays testable + reusable.
-export function stepGame(g, dtMs, input, onPhaseChange, fx) {
+export function stepGame(
+  g: GliderState,
+  dtMs: number,
+  input: { leftHeld: boolean; rightHeld: boolean },
+  onPhaseChange?: (phase: string) => void,
+  fx?: (name: string) => void,
+) {
   if (dtMs > 50) dtMs = 50; // tab-switch guard
   g.nowMs += dtMs;
   const p = g.plane;
@@ -164,8 +246,11 @@ export function stepGame(g, dtMs, input, onPhaseChange, fx) {
   // Bounds — exits trigger transitions; missing exits bounce.
   const prevPhase = g.phase;
   resolveBoundsOrTransition(g);
-  if (g.phase === "transitioning" && prevPhase === "playing" && fx) fx("transition");
-  if (g.phase !== "playing") return;
+  // Re-read via a widened binding — resolveBoundsOrTransition mutates
+  // g.phase, which TS's narrowing from the guard above can't see.
+  const phaseNow: string = g.phase;
+  if (phaseNow === "transitioning" && prevPhase === "playing" && fx) fx("transition");
+  if (phaseNow !== "playing") return;
 
   // Pickups (before hazards so a battery picked up on the same frame as
   // a death doesn't get burned).
@@ -191,7 +276,7 @@ export function stepGame(g, dtMs, input, onPhaseChange, fx) {
   }
 }
 
-function checkPickups(g, pb, fx) {
+function checkPickups(g: GliderState, pb: Box, fx?: (name: string) => void) {
   for (const p of g.room.pickups || []) {
     if (p.taken) continue;
     if (!rectsOverlap(pb, pickupHitbox(p))) continue;
@@ -210,7 +295,7 @@ function checkPickups(g, pb, fx) {
   }
 }
 
-function resolveBoundsOrTransition(g) {
+function resolveBoundsOrTransition(g: GliderState) {
   const p = g.plane;
   const exits = g.room?.exits || {};
 
@@ -250,7 +335,7 @@ function resolveBoundsOrTransition(g) {
   }
 }
 
-function beginTransition(g, toId, entrySide) {
+function beginTransition(g: GliderState, toId: string, entrySide: string) {
   if (!g.rooms[toId]) return;
   g.phase = "transitioning";
   g.transT = 0;
@@ -258,12 +343,12 @@ function beginTransition(g, toId, entrySide) {
   g.transEntrySide = entrySide;
 }
 
-function finishTransition(g) {
+function finishTransition(g: GliderState) {
   const toId = g.transTo;
   const entrySide = g.transEntrySide;
   const incoming = { x: g.plane.x, y: g.plane.y, vx: g.plane.vx, vy: g.plane.vy };
-  g.roomId = toId;
-  g.room = g.rooms[toId];
+  g.roomId = toId ?? g.roomId;
+  g.room = g.rooms[g.roomId];
   // Plane enters from the opposite side at preserved perpendicular y/x.
   switch (entrySide) {
     case "left":
@@ -296,14 +381,14 @@ function finishTransition(g) {
   g.transEntrySide = null;
 }
 
-function clampX(x) {
+function clampX(x: number) {
   return Math.max(WALL_W + 2, Math.min(512 - WALL_W - PLANE_W - 2, x));
 }
-function clampY(y) {
+function clampY(y: number) {
   return Math.max(CEIL_Y + 2, Math.min(FLOOR_Y - PLANE_H - 2, y));
 }
 
-function tickRoomHazards(room, now) {
+function tickRoomHazards(room: Room | null | undefined, now: number) {
   if (!room) return;
   for (const h of room.hazards || []) {
     if (h.kind === "candle") tickCandle(h, now);
@@ -313,7 +398,7 @@ function tickRoomHazards(room, now) {
   }
 }
 
-function checkHazardCollision(g, pb) {
+function checkHazardCollision(g: GliderState, pb: Box) {
   for (const h of g.room.hazards || []) {
     if (h.kind === "candle" && rectsOverlap(pb, candleFlameHitbox(h))) return true;
     if (h.kind === "outlet") {
@@ -329,14 +414,18 @@ function checkHazardCollision(g, pb) {
   return false;
 }
 
-function triggerDeath(g) {
+function triggerDeath(g: GliderState) {
   g.phase = "dying";
   g.deathT = 0;
   g.plane.vx *= 0.3;
   g.plane.vy = -1.5;
 }
 
-function respawnAfterDeath(g, onPhaseChange, fx) {
+function respawnAfterDeath(
+  g: GliderState,
+  onPhaseChange?: (phase: string) => void,
+  fx?: (name: string) => void,
+) {
   g.lives -= 1;
   if (g.lives <= 0) {
     g.phase = "lost";
@@ -360,10 +449,16 @@ function respawnAfterDeath(g, onPhaseChange, fx) {
 // ── Render ─────────────────────────────────────────────────────────
 
 // Cached dither pattern. Rebuilt when the palette flips (dark mode).
-let ditherPattern = null;
-let ditherDark = null;
+let ditherPattern: CanvasPattern | null = null;
+let ditherDark: boolean | null = null;
 
-export function renderGame(g, ctx, W, H, dark) {
+export function renderGame(
+  g: GliderState,
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  dark: boolean,
+) {
   const fg = dark ? "#fff" : "#000";
   const bg = dark ? "#000" : "#fff";
 
@@ -373,7 +468,7 @@ export function renderGame(g, ctx, W, H, dark) {
   ctx.fillRect(0, 0, W, H);
 
   ensureDither(ctx, fg, bg, dark);
-  ctx.fillStyle = ditherPattern;
+  ctx.fillStyle = ditherPattern ?? bg;
   ctx.fillRect(WALL_W, CEIL_Y, W - WALL_W * 2, FLOOR_Y - CEIL_Y);
 
   // Solid chrome bands: ceiling, floor, side walls.
@@ -405,14 +500,14 @@ export function renderGame(g, ctx, W, H, dark) {
   }
 }
 
-function drawPickup(ctx, p, fg) {
+function drawPickup(ctx: CanvasRenderingContext2D, p: Pickup, fg: string) {
   if (p.taken) return;
   if (p.kind === "battery") drawSprite(ctx, BATTERY, p.x, p.y, fg);
   else if (p.kind === "balloon") drawSprite(ctx, BALLOON, p.x, p.y, fg);
   else if (p.kind === "rubberband") drawSprite(ctx, RUBBERBAND, p.x, p.y, fg);
 }
 
-function drawHazard(ctx, h, fg) {
+function drawHazard(ctx: CanvasRenderingContext2D, h: Hazard, fg: string) {
   if (h.kind === "candle") {
     drawSprite(ctx, CANDLE_BODY, h.x - 2, h.y - 7, fg);
     const flame = CANDLE_FLAME[h._frame || 0];
@@ -438,19 +533,19 @@ function drawHazard(ctx, h, fg) {
       // with a sparkly tip glyph at the far end.
       const yC = h.y + 4;
       const len = OUTLET_SPARK_LEN;
-      const startX = h.dir > 0 ? h.x + 8 : h.x - len;
+      const startX = (h.dir ?? 0) > 0 ? h.x + 8 : h.x - len;
       ctx.fillStyle = fg;
       for (let i = 0; i < len; i += 2) {
         const offY = ((h._sparkFrame || 0) + i) & 1 ? -1 : 1;
         ctx.fillRect(Math.floor(startX + i), Math.floor(yC + offY), 1, 1);
       }
-      const tipX = h.dir > 0 ? startX + len - 3 : startX;
+      const tipX = (h.dir ?? 0) > 0 ? startX + len - 3 : startX;
       drawSprite(ctx, SPARK_TIP, tipX, yC - 1, fg);
     }
   }
 }
 
-function drawVent(ctx, v, color) {
+function drawVent(ctx: CanvasRenderingContext2D, v: Vent, color: string) {
   if (v.side === "left" || v.side === "right") {
     // Wall-mounted vent — column of horizontal slats.
     ctx.fillStyle = color;
@@ -481,7 +576,13 @@ function drawVent(ctx, v, color) {
   }
 }
 
-function drawSprite(ctx, grid, x, y, color) {
+function drawSprite(
+  ctx: CanvasRenderingContext2D,
+  grid: SpriteGrid,
+  x: number,
+  y: number,
+  color: string,
+) {
   ctx.fillStyle = color;
   for (let r = 0; r < grid.length; r++) {
     const row = grid[r];
@@ -491,12 +592,13 @@ function drawSprite(ctx, grid, x, y, color) {
   }
 }
 
-function ensureDither(ctx, fg, bg, dark) {
+function ensureDither(ctx: CanvasRenderingContext2D, fg: string, bg: string, dark: boolean) {
   if (ditherPattern && ditherDark === dark) return;
   const off = document.createElement("canvas");
   off.width = 8;
   off.height = 8;
   const oc = off.getContext("2d");
+  if (!oc) return;
   oc.fillStyle = bg;
   oc.fillRect(0, 0, 8, 8);
   oc.fillStyle = fg;
@@ -513,7 +615,7 @@ function ensureDither(ctx, fg, bg, dark) {
   ditherDark = dark;
 }
 
-function drawPlane(ctx, p, color, balloonActive) {
+function drawPlane(ctx: CanvasRenderingContext2D, p: Plane, color: string, balloonActive: boolean) {
   ctx.fillStyle = color;
   const flipped = p.facing < 0;
   for (let r = 0; r < PLANE.length; r++) {

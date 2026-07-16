@@ -24,6 +24,35 @@ export interface BootSibling {
   bytes: Uint8Array;
 }
 
+// ── Audio bridge ops (worker → main) ───────────────────────────────────────
+// The worker runs the vendored WebAudio code (voices, MIDI oscillator synth,
+// beeps) against a PROXY node graph (worker/audio.ts); each proxy mutation
+// serializes to one of these ops, applied to the real AudioContext on main
+// (routed through pc's master gain so volume/mute apply). Node ids are
+// worker-allocated ints; target 0 is the driver's master gain.
+
+export type AudioNodeKind = "gain" | "osc" | "src" | "pan";
+export type AudioParamName = "gain" | "frequency" | "pan" | "playbackRate";
+export type AudioParamMethod =
+  | "value"
+  | "setValueAtTime"
+  | "linearRampToValueAtTime"
+  | "exponentialRampToValueAtTime"
+  | "cancelScheduledValues";
+
+export type AudioOp =
+  | { op: "node"; id: number; kind: AudioNodeKind }
+  | { op: "buffer"; id: number; rate: number; channels: Float32Array<ArrayBuffer>[] }
+  | { op: "srcbuf"; id: number; buf: number }
+  | { op: "prop"; id: number; prop: "type" | "loop"; value: string | boolean }
+  | { op: "param"; id: number; param: AudioParamName; method: AudioParamMethod; args: number[] }
+  | { op: "connect"; id: number; target: number }
+  | { op: "disconnect"; id: number }
+  | { op: "start"; id: number; when: number | null }
+  | { op: "stop"; id: number; when: number | null }
+  | { op: "watch-ended"; id: number }
+  | { op: "resume" };
+
 // ── main → worker ──────────────────────────────────────────────────────────
 
 export interface BootMessage {
@@ -109,6 +138,39 @@ export interface DebugHangMessage {
   type: "debug-hang";
 }
 
+/** Clock/state sync for the worker's audio proxy: pushed after every applied
+ *  audio-ops batch and on a 1s cadence while audio is live, so the proxy's
+ *  currentTime estimate (ctxTime + local elapsed) tracks the real context. */
+export interface AudioTimeMessage {
+  type: "audio-time";
+  ctxTime: number;
+  state: "running" | "suspended";
+}
+
+/** A watched node's real `onended` fired. */
+export interface AudioEndedMessage {
+  type: "audio-ended";
+  node: number;
+}
+
+/** decodeAudioData finished on main. duration is 0 when !ok. */
+export interface AudioDecodedMessage {
+  type: "audio-decoded";
+  id: number;
+  ok: boolean;
+  duration: number;
+}
+
+/** Reply to pick-file: the chosen pc file's basename + bytes (both null on
+ *  cancel). The worker writes it into the guest C:\ and refreshes the guest
+ *  Open dialog's listbox. */
+export interface PickedFileMessage {
+  type: "picked-file";
+  reqId: number;
+  name: string | null;
+  bytes: Uint8Array | null;
+}
+
 export type MainToWorker =
   | BootMessage
   | CanvasMessage
@@ -116,7 +178,11 @@ export type MainToWorker =
   | CloseRequestMessage
   | ScreenResizeMessage
   | ShutdownMessage
-  | DebugHangMessage;
+  | DebugHangMessage
+  | AudioTimeMessage
+  | AudioEndedMessage
+  | AudioDecodedMessage
+  | PickedFileMessage;
 
 // ── worker → main ──────────────────────────────────────────────────────────
 
@@ -242,6 +308,35 @@ export interface ShutdownDoneMessage {
   type: "shutdown-done";
 }
 
+/** A microtask-batched run of audio proxy mutations (order-preserving; buffer
+ *  channel data rides along as transferables). */
+export interface AudioOpsMessage {
+  type: "audio-ops";
+  ops: AudioOp[];
+}
+
+/** decodeAudioData request — main decodes and replies audio-decoded. */
+export interface AudioDecodeMessage {
+  type: "audio-decode";
+  id: number;
+  bytes: Uint8Array;
+}
+
+/** The guest Open dialog's Upload button — main shows the pc file picker and
+ *  replies picked-file. */
+export interface PickFileMessage {
+  type: "pick-file";
+  reqId: number;
+}
+
+/** The guest Save dialog's Download button — main asks for a pc folder and
+ *  writes the bytes there. Name is sanitized main-side. */
+export interface FileDownloadMessage {
+  type: "file-download";
+  name: string;
+  bytes: Uint8Array;
+}
+
 export type WorkerToMain =
   | StatusMessage
   | CompiledMessage
@@ -258,4 +353,8 @@ export type WorkerToMain =
   | OpenUrlMessage
   | ExitedMessage
   | FatalMessage
-  | ShutdownDoneMessage;
+  | ShutdownDoneMessage
+  | AudioOpsMessage
+  | AudioDecodeMessage
+  | PickFileMessage
+  | FileDownloadMessage;

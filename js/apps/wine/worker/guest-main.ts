@@ -35,6 +35,7 @@ import {
 import { makeMirrorBridge, wrapVfsForMirror, type GuestFs, type MirrorBridge } from "../mirror.ts";
 import { createPendingOps } from "../../../wasm-fs/paths.js";
 import { installWorkerShim } from "./shim.ts";
+import { createWorkerAudio } from "./audio.ts";
 import {
   HEARTBEAT_MS,
   type BootMessage,
@@ -49,7 +50,7 @@ import {
 // bare globals: this file is ALSO compiled under the root tsconfig's dom lib,
 // where importScripts doesn't exist.
 interface WorkerScope {
-  postMessage(msg: WorkerToMain): void;
+  postMessage(msg: WorkerToMain, transfer?: Transferable[]): void;
   importScripts(...urls: string[]): void;
   location: { href: string };
 }
@@ -99,6 +100,7 @@ interface Renderer {
     hwnd: number;
   } | null;
   repaint(): void;
+  invalidate(hwnd: number): void;
   handleMouseDown(x: number, y: number, button: number): void;
   handleMouseMove(x: number, y: number): void;
   handleMouseUp(x: number, y: number, button: number): void;
@@ -120,6 +122,7 @@ interface WineInstance {
   _exeName?: string;
   _exeUrl?: string;
   _extraArgs?: string;
+  readString(ptr: number): string;
   logToUI(msg: string): void;
   init(canvas?: unknown): Promise<void>;
   loadDlls(dlls: Array<{ name: string; bytes: Uint8Array }>): Promise<void>;
@@ -175,7 +178,16 @@ interface View {
 
 export function createGuestMain(scope: unknown): (data: unknown) => void {
   const ws = scope as WorkerScope;
-  const post = (msg: WorkerToMain): void => ws.postMessage(msg);
+  const post = (msg: WorkerToMain, transfer?: Transferable[]): void =>
+    ws.postMessage(msg, transfer);
+
+  // Audio bridge: the shim installs this proxy as the worker's AudioContext;
+  // graph mutations stream to main as audio-ops (see worker/audio.ts).
+  const audio = createWorkerAudio(post);
+
+  // In-flight guest Open-dialog Upload requests (pick-file → picked-file).
+  let nextPickReq = 1;
+  const pickPending = new Map<number, { dlgHwnd: number; destDir: string }>();
 
   let booted = false;
   let wine: WineInstance | null = null;
@@ -586,6 +598,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         storageSeed: msg.storageSeed,
         onStorageSet: (key, value) => post({ type: "storage-set", key, value }),
         onOpenUrl: (url) => post({ type: "open-url", url }),
+        audioContextClass: audio.AudioContextClass,
       });
 
       post({ type: "status", text: "Loading runtime…" });
@@ -628,14 +641,43 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       r._repaintOnce = () => compose(r);
       renderer = r;
 
-      // Hide the guest Open/Save dialog's Upload/Download buttons: they'd
-      // silently no-op in a worker (phase 3 bridges them). Runtime override
-      // of vendored behavior — same spirit as the _repaintOnce/logToUI
-      // replacements; the vendored file itself is untouched.
+      // Bridge the guest Open/Save dialog's Upload/Download buttons to the
+      // main thread (host.js's own overrides use document.createElement —
+      // dead behind the shim). has_dom → 1 keeps the buttons rendered; the
+      // replacements round-trip through the shell's pc file picker / VFS.
+      // Runtime override of vendored behavior — same spirit as the
+      // _repaintOnce/logToUI replacements; the vendored file is untouched.
       const origGetImports = W.prototype.getImports;
       W.prototype.getImports = function (this: unknown, opts?: unknown): HostImports {
         const im = origGetImports.call(this, opts);
-        im.host.has_dom = () => 0;
+        im.host.has_dom = () => 1;
+        // Upload: ask the shell to pick a pc file; picked-file writes it into
+        // the guest C:\ at the dialog's current folder and refreshes the
+        // listbox (the worker half of host.js's pick_file_upload).
+        im.host.pick_file_upload = (dlgHwnd: number, destDirWa: number) => {
+          const w = wine;
+          if (!w) return;
+          const destDir = w.readString(destDirWa) || "C:\\";
+          const reqId = nextPickReq++;
+          pickPending.set(reqId, { dlgHwnd, destDir });
+          post({ type: "pick-file", reqId });
+        };
+        // Download: read the guest file and hand the bytes to the shell,
+        // which asks for a pc folder and writes it there.
+        im.host.file_download = (pathWa: number) => {
+          const w = wine;
+          const vfs = w?.hostCtx?.vfs;
+          if (!w || !vfs) return;
+          const p = w.readString(pathWa);
+          if (!p) return;
+          const entry = vfs.files.get(p.toLowerCase());
+          if (!entry) return;
+          const name = p.replace(/^.*\\/, "") || "file";
+          // slice(): a plain copy — entry.data may view shared wasm memory,
+          // which can't transfer, and the guest keeps using its own bytes.
+          const bytes = entry.data.slice();
+          post({ type: "file-download", name, bytes }, [bytes.buffer]);
+        };
         return im;
       };
 
@@ -742,6 +784,24 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     if (view.ctx) view.ctx.imageSmoothingEnabled = false;
   }
 
+  // picked-file reply: write the chosen pc file into the guest C:\ at the
+  // Open dialog's folder and refresh its listbox — the worker half of
+  // host.js's pick_file_upload onchange.
+  function onPickedFile(reqId: number, name: string | null, bytes: Uint8Array | null): void {
+    const pend = pickPending.get(reqId);
+    pickPending.delete(reqId);
+    if (!pend || !name || !bytes) return; // cancelled
+    const vfs = wine?.hostCtx?.vfs;
+    if (!vfs) return;
+    const fullPath = pend.destDir.replace(/\\$/, "") + "\\" + name;
+    vfs.files.set(fullPath.toLowerCase(), { data: bytes, attrs: 0x20 });
+    const ex = exports();
+    if (ex?.opendlg_refresh_listbox && renderer?.windows[pend.dlgHwnd]) {
+      ex.opendlg_refresh_listbox(pend.dlgHwnd);
+      renderer.invalidate(pend.dlgHwnd);
+    }
+  }
+
   function doShutdown(): void {
     stopIntervals();
     if (wine) wine.running = false; // stops the setTimeout run loop
@@ -778,6 +838,18 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         break;
       case "shutdown":
         doShutdown();
+        break;
+      case "audio-time":
+        audio.onTime(msg.ctxTime, msg.state);
+        break;
+      case "audio-ended":
+        audio.onEnded(msg.node);
+        break;
+      case "audio-decoded":
+        audio.onDecoded(msg.id, msg.ok, msg.duration);
+        break;
+      case "picked-file":
+        onPickedFile(msg.reqId, msg.name, msg.bytes);
         break;
       case "debug-hang":
         // TEST ONLY: pin the event loop forever. Heartbeats stop because the

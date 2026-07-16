@@ -16,8 +16,9 @@
 // BurstStroke/BurstEffect/BurstStyle/BurstSlice/BurstSymbol/BurstObj/
 // BurstLayer/BurstDoc — the canonical structural types panels.ts reads/
 // mutates) with the extra geometry fields canvas interaction needs. Pure
-// data/geometry lives in model.js; serialize.js/render.js/boolean.js/
-// export.js/share.js stay .js.
+// data/geometry lives in model.js; serialize.js/boolean.js/share.js stay .js.
+// render.ts/export.ts are DOM-typed drivers too (issue #554 PR-B3e), imported
+// as this file's own render entry points.
 //
 // The bulk of this file is a faithful move of the classic index.js interaction
 // code; the only changes are DOM lookups → driver-owned refs and chrome writes
@@ -60,7 +61,7 @@ import {
   addStyle,
 } from "./model.js";
 import { serialize, parse } from "./serialize.js";
-import { renderDoc, drawSelection, drawPathEdit, pathData } from "./render.js";
+import { renderDoc, drawSelection, drawPathEdit, pathData } from "./render.ts";
 import {
   createPanelsView,
   type BurstId,
@@ -125,11 +126,18 @@ export interface BurstObj extends BurstPanelObj {
   h: number;
   x2?: number;
   y2?: number;
+  rx?: number;
   points?: BurstPathPoint[];
+  subpaths?: { x: number; y: number }[][];
+  closed?: boolean;
   text?: string;
   font?: string;
   size?: number;
+  weight?: number;
+  align?: "left" | "center" | "right";
   lineHeight?: number;
+  src?: string;
+  children?: BurstObj[];
 }
 export interface BurstLayer extends Omit<BurstPanelLayer, "objects"> {
   objects: BurstObj[];
@@ -488,7 +496,7 @@ function renderAll(entry: BurstEntry): void {
 }
 
 function renderCanvasOnly(entry: BurstEntry): void {
-  renderDoc(entry.canvas, entry.doc);
+  renderDoc(entry.canvas!, entry.doc);
   if (entry.pen) {
     drawPenPreview(entry);
     return;
@@ -496,23 +504,12 @@ function renderCanvasOnly(entry: BurstEntry): void {
   if (entry.tool === "subselect") {
     const obj = selectedObj(entry);
     if (obj?.kind === "path") {
-      drawPathEdit(entry.overlay, entry.doc, obj, 1);
+      drawPathEdit(entry.overlay!, entry.doc, obj, 1);
       return;
     }
   }
   const objs = entry.tool === "select" ? selectedObjs(entry) : [];
-  // render.js's JSDoc infers marquee/slices as null-only (from their `= null`
-  // defaults) — widen at the seam, values are runtime-compatible.
-  (
-    drawSelection as unknown as (
-      overlay: SVGSVGElement | null,
-      doc: BurstDoc,
-      objs: BurstObj[],
-      marquee: BurstBox | null,
-      zoom: number,
-      slices: BurstSlice[] | null,
-    ) => void
-  )(entry.overlay, entry.doc, objs, entry.marquee, 1, entry.doc.slices);
+  drawSelection(entry.overlay!, entry.doc, objs, entry.marquee, 1, entry.doc.slices);
 }
 
 function saveStyleFromSelection(entry: BurstEntry): void {
@@ -540,7 +537,7 @@ async function exportSlice(entry: BurstEntry, slice: BurstSlice): Promise<void> 
   });
   if (!target) return;
   try {
-    const { toPNGRegion } = await import("./export.js");
+    const { toPNGRegion } = await import("./export.ts");
     const body = await toPNGRegion(entry.doc, slice, 2);
     const { write: vfsWrite } = await import("../../vfs/index.js");
     await vfsWrite(target, { type: "image", creator: "burst", body });

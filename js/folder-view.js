@@ -22,19 +22,27 @@
 
 import { list as vfsList, isWritablePath, isSharedPath, isUserReadOnly } from "./vfs/index.js";
 import { createGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-glyph.js";
-import { wireTileBehaviors, wireGridDeselect, wireMarquee, arrowKeyTileNav } from "./icon-tile.js";
+// arrowKeyTileNav is the one icon-tile.js helper still imported directly —
+// it drives handleArrowKey below, which is scoped to the WHOLE view root
+// (not a single grid instance: icon mode rebuilds a fresh IconGrid every
+// render, list mode has no tiles at all) so it isn't a fit for
+// IconGrid.arrowNav()'s per-instance API. wireTileBehaviors/wireGridDeselect/
+// wireMarquee moved into the toolkit's IconGrid widget (shell-migration epic
+// #420, picker-family PR-A1) — see buildIconBody below.
+import { arrowKeyTileNav } from "./icon-tile.js";
 import { makeDraggable, makeFolderDropTarget } from "./drop-targets.js";
 import { dropOnFolder } from "./drop-action.js";
 import { extractDropFiles, importDropFilesInto } from "./external-drop.js";
 import { openIconMenu, openFolderMenu } from "./icon-menu.js";
 import { isDropletEntry } from "./scripting/droplet-manifest.js";
-// `sdk/gui/table-grid.ts` is loaded lazily (dynamic import, inside
-// buildListBody below), NOT a static top-level import: this module is
-// reachable from js/main.js's eager static import graph (main.js →
-// run-dialog.js → file-picker.js → folder-view.js), and a page can't parse
-// raw TypeScript before sw.js has claimed it — see CLAUDE.md's TypeScript
-// section ("a page must be SW-controlled before it imports .ts") and
-// js/base-sheet.js's header for the same constraint.
+// `sdk/gui/table-grid.ts` (list mode) and `sdk/gui/toolkit.ts` (icon mode's
+// IconGrid) are both loaded lazily (dynamic import, at the point of use
+// below), NOT a static top-level import: this module is reachable from
+// js/main.js's eager static import graph (main.js → run-dialog.js →
+// file-picker.js → folder-view.js), and a page can't parse raw TypeScript
+// before sw.js has claimed it — see CLAUDE.md's TypeScript section ("a page
+// must be SW-controlled before it imports .ts") and js/base-sheet.js's
+// header for the same constraint.
 
 function sortEntries(entries) {
   return entries.slice().sort((a, b) => {
@@ -108,11 +116,13 @@ export function createFolderView(opts) {
   root.className = "cb-folder-view";
   root.dataset.viewMode = mode;
 
-  // wireMarquee installs a pointerdown listener on the grid and returns
-  // an unwire fn. Each render builds a fresh grid; we hold the latest
-  // unwire so doRender (next render) and destroy() can tear it down.
-  /** @type {(() => void) | null} */
-  let unwireMarquee = null;
+  // Icon mode's toolkit IconGrid instance — each render builds a fresh one
+  // (mirrors the pre-widget "fresh grid div every render" shape); we hold
+  // the latest so doRender (next render) and destroy() can dispose it
+  // (unwires its marquee listener, disconnects its rootCss ResizeObserver).
+  // null in list mode / before the first icon-mode render.
+  /** @type {any} */
+  let iconGrid = null;
 
   // Fire-and-forget — handle errors locally so callers stay sync.
   function render() {
@@ -127,9 +137,9 @@ export function createFolderView(opts) {
   }
 
   async function doRender() {
-    if (unwireMarquee) {
-      unwireMarquee();
-      unwireMarquee = null;
+    if (iconGrid) {
+      iconGrid.dispose();
+      iconGrid = null;
     }
     while (root.firstChild) root.removeChild(root.firstChild);
     let entries = [];
@@ -150,7 +160,7 @@ export function createFolderView(opts) {
     if (mode === "list") {
       root.appendChild(await buildListBody(entries, listErr));
     } else {
-      root.appendChild(buildIconBody(entries, listErr));
+      root.appendChild(await buildIconBody(entries, listErr));
     }
   }
 
@@ -158,9 +168,14 @@ export function createFolderView(opts) {
     onSelectionChange(new Set(selectionSet));
   }
 
-  function buildIconBody(entries, listErr) {
-    const grid = document.createElement("div");
-    grid.className = "cb-folder-view-grid";
+  async function buildIconBody(entries, listErr) {
+    const { IconGrid } = await import("../sdk/gui/toolkit.ts");
+    // Keep the historical `.cb-folder-view-tile` class — filer-window.ts
+    // queries it directly (`.cb-folder-view-tile.is-selected`) and
+    // css/cb-folder-view.css's tile rules still target it (see IconGrid's
+    // class doc for why the selector is a fixed constructor opt).
+    const grid = /** @type {any} */ (new IconGrid({ tileSelector: ".cb-folder-view-tile" }));
+    iconGrid = grid;
 
     // Drop-into-folder targets the *current* folder — for search results
     // (entriesOverride) the visible entries don't share a parent, so the
@@ -168,9 +183,9 @@ export function createFolderView(opts) {
     const folderWritable =
       !entriesOverride && isWritablePath(currentPath) && !isUserReadOnly(currentPath) && !readOnly;
     if (folderWritable) {
-      grid.dataset.folderDropPath = currentPath;
+      grid.el.dataset.folderDropPath = currentPath;
       makeFolderDropTarget(
-        grid,
+        grid.el,
         async (srcPaths) => {
           for (const sp of srcPaths) await dropOnFolder(sp, currentPath);
         },
@@ -187,32 +202,41 @@ export function createFolderView(opts) {
       const err = document.createElement("div");
       err.className = "cb-folder-view-error cb-selectable";
       err.textContent = "Cannot list " + currentPath + ": " + listErr.message;
-      grid.appendChild(err);
+      grid.el.appendChild(err);
     }
 
     for (const entry of entries) {
-      const tile = buildTile(entry, grid);
+      const tile = buildTile(entry, grid.el);
       if (selectionSet.has(entry.path)) tile.classList.add("is-selected");
-      grid.appendChild(tile);
+      // grid.tile() appends + wires icon-tile.js's click/dblclick/
+      // contextmenu contract (wireTileBehaviors) — MUST run before the
+      // click-sync listener below so select() (adding .is-selected) has
+      // already happened by the time syncSelectionFromGrid reads the DOM.
+      grid.tile(tile, {
+        onOpen: () => onOpen(entry),
+        onContextMenu: (e) =>
+          openIconMenu(e.clientX, e.clientY, entry, {
+            onOpen: (en) => onOpen(en),
+            // Scope inline-rename's tile lookup to this view's root (a
+            // shadow root when the host app is isolated, e.g. Filer).
+            root: /** @type {any} */ (e.target).getRootNode(),
+          }),
+      });
+      // wireTileBehaviors stopPropagation prevents the grid-level click
+      // listener below from firing on tile clicks. Sync selection here so
+      // selectionSet + onSelectionChange stay in step with the DOM.
+      tile.addEventListener("click", () => syncSelectionFromGrid(grid.el));
     }
 
-    wireGridDeselect(grid, ".cb-folder-view-tile");
-    unwireMarquee = wireMarquee({
-      trigger: grid,
-      appendTo: grid,
-      getTiles: () => [...grid.querySelectorAll(".cb-folder-view-tile")],
-      shouldStart: (e) => !(e.target.closest && e.target.closest(".cb-folder-view-tile")),
-      containment: grid,
-      scrollContainer: grid,
-    });
+    grid.marquee();
 
     // After a marquee or stock click, sync selectionSet from the DOM.
-    grid.addEventListener("click", () => syncSelectionFromGrid(grid));
+    grid.el.addEventListener("click", () => syncSelectionFromGrid(grid.el));
     // Marquee finishes with pointerup (its synthetic click is swallowed).
     // Sync selection on pointerup so marquee result lands in selectionSet.
-    grid.addEventListener("pointerup", () => syncSelectionFromGrid(grid));
+    grid.el.addEventListener("pointerup", () => syncSelectionFromGrid(grid.el));
 
-    grid.addEventListener("contextmenu", (e) => {
+    grid.el.addEventListener("contextmenu", (e) => {
       const target = /** @type {HTMLElement} */ (e.target);
       if (target.closest(".cb-folder-view-tile")) return;
       e.preventDefault();
@@ -224,7 +248,7 @@ export function createFolderView(opts) {
       });
     });
 
-    return grid;
+    return grid.el;
   }
 
   function syncSelectionFromGrid(grid) {
@@ -278,25 +302,11 @@ export function createFolderView(opts) {
     name.textContent = entry.label || entry.name;
     tile.appendChild(name);
 
-    wireTileBehaviors(
-      tile,
-      grid,
-      /** @type {any} */ ({
-        onOpen: () => onOpen(entry),
-        onContextMenu: (e) =>
-          openIconMenu(e.clientX, e.clientY, entry, {
-            onOpen: (en) => onOpen(en),
-            // Scope inline-rename's tile lookup to this view's root (a shadow
-            // root when the host app is isolated, e.g. Filer).
-            root: /** @type {any} */ (e.target).getRootNode(),
-          }),
-      }),
-    );
-
-    // wireTileBehaviors stopPropagation prevents the grid-level click
-    // listener from firing on tile clicks. Sync selection here so
-    // selectionSet + onSelectionChange stay in step with the DOM.
-    tile.addEventListener("click", () => syncSelectionFromGrid(grid));
+    // Click/dblclick/contextmenu wiring (icon-tile.js's wireTileBehaviors)
+    // + the click-sync listener are wired by the caller via
+    // IconGrid.tile() — see buildIconBody. Ordering matters (select() must
+    // run before syncSelectionFromGrid reads the DOM), so both live at the
+    // one call site instead of split across this function and the widget.
 
     // Drag wiring (formerly in js/apps/filer/tile-drag.js). Selectable
     // source even for read-only entries — drop targets handle rejection.
@@ -572,7 +582,10 @@ export function createFolderView(opts) {
   function handleArrowKey(e) {
     const consumed = arrowNav(e);
     if (consumed) {
-      const grid = /** @type {HTMLElement | null} */ (root.querySelector(".cb-folder-view-grid"));
+      // IconGrid's own container class (see buildIconBody) — the widget no
+      // longer stamps the retired `.cb-folder-view-grid` class (its layout/
+      // background styling moved into the widget itself).
+      const grid = /** @type {HTMLElement | null} */ (root.querySelector(".tk-icon-grid"));
       if (grid) syncSelectionFromGrid(grid);
     }
     return consumed;
@@ -621,9 +634,9 @@ export function createFolderView(opts) {
   }
 
   function destroy() {
-    if (unwireMarquee) {
-      unwireMarquee();
-      unwireMarquee = null;
+    if (iconGrid) {
+      iconGrid.dispose();
+      iconGrid = null;
     }
     while (root.firstChild) root.removeChild(root.firstChild);
   }

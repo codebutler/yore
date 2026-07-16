@@ -30,6 +30,20 @@ import {
   observeElementOffset,
 } from "../../vendor/tanstack-virtual/tanstack-virtual.mjs";
 import { createTableGrid, type TableGridController } from "./table-grid.ts";
+// The icon-tile grid substrate (marquee/deselect/arrow-nav + the shared
+// .cb-marquee/.cb-tile-rename micro-sheet) — plain JS, statically importable
+// here because toolkit.ts itself is only ever reached via a dynamic import
+// from a post-boot call site (see icon-tile.js's own header + CLAUDE.md's
+// TypeScript section). IconGrid below wraps it for a real grid CONTAINER;
+// the free-positioned desktop keeps calling these directly (see IconGrid's
+// class doc for why).
+import {
+  wireGridDeselect,
+  wireMarquee,
+  wireTileBehaviors,
+  arrowKeyTileNav,
+  iconTileSheet,
+} from "../../js/icon-tile.js";
 // Type-only — erased at runtime, so CodeMirror is NOT pulled into the shared
 // toolkit bundle. CodeEditor loads js/code-editor.js via dynamic import() at
 // mount time (see #mount), so apps that never use an editor pay nothing.
@@ -72,6 +86,24 @@ function adoptMicroSheet(el: Element, css: string): boolean {
   }
   const target = root instanceof ShadowRoot ? root : document;
   target.adoptedStyleSheets = [...target.adoptedStyleSheets, sheet];
+  return true;
+}
+
+// Same "wait for a real root, then adopt, retry" shape as adoptMicroSheet
+// above, but for IconGrid's marquee/rename micro-sheet specifically — it
+// adopts icon-tile.js's OWN singleton CSSStyleSheet (iconTileSheet()), not a
+// second parse of the same CSS text, so a shadow root that hosts BOTH an
+// IconGrid and a hand-rolled icon-tile.js consumer (there are none today,
+// but the desktop's `adoptIconTileStyles()` targets `document` the same
+// way) never ends up with two equivalent sheets adopted side by side.
+function adoptIconTileMicroSheet(el: Element): boolean {
+  const root = el.getRootNode();
+  if (!(root instanceof ShadowRoot) && root !== document) return false;
+  const sheet = iconTileSheet();
+  const target = root instanceof ShadowRoot ? root : document;
+  if (!target.adoptedStyleSheets.includes(sheet)) {
+    target.adoptedStyleSheets = [...target.adoptedStyleSheets, sheet];
+  }
   return true;
 }
 
@@ -2468,6 +2500,124 @@ export class DataTable<T = unknown> extends Widget {
    *  inputs out-of-band). */
   refresh(): this {
     this.grid.refresh();
+    return this;
+  }
+}
+
+/** Per-tile interaction hooks, forwarded to icon-tile.js's `wireTileBehaviors`
+ *  (click-selects, dblclick-opens, right-click-selects-then-menus, mobile
+ *  single-tap-opens). */
+export interface IconGridTileOptions {
+  readonly onOpen?: (e: MouseEvent) => void;
+  readonly onContextMenu?: (e: MouseEvent) => void;
+  readonly onPointerDown?: (e: PointerEvent) => void;
+}
+
+// The icon-tile GRID CONTAINER, as a toolkit widget — shell-migration epic
+// #420, picker-family PR-A1. This is the spine `js/folder-view.js`'s icon
+// mode sits on (consumed by both the file picker and Filer), and any future
+// toolkit app that wants an icon grid.
+//
+// It wraps js/icon-tile.js's CONTAINER-level behaviors — deselect-on-empty-
+// click (`wireGridDeselect`), rubber-band marquee select (`wireMarquee`),
+// arrow-key spatial nav (`arrowKeyTileNav`) — plus the shared `.cb-marquee`/
+// `.cb-tile-rename` micro-sheet (`iconTileSheet()`, adopted verbatim — see
+// `adoptIconTileMicroSheet` above). What it deliberately does NOT own is
+// tile CONTENT: icon-tile.js's own header has always drawn this line —
+// "Both the desktop and Filer paint their own tile DOM... but the
+// interactive contract is identical" — so `.tile(el, opts)` takes an already
+// -built element (an ESCAPE HATCH, same posture as `Widget.hostEl`/`adoptEl`/
+// `DataTable.onRowEl`) and wires icon-tile.js's per-tile click/dblclick/
+// contextmenu contract (`wireTileBehaviors`) onto it.
+//
+// The free-positioned desktop is NOT a consumer of this widget — its icons
+// sit at arbitrary x/y (not a grid container), so it stays on icon-tile.js's
+// exported `wire*` helpers directly, exactly as before (see icon-tile.js's
+// own header + CLAUDE.md's Icons/Desktop sections). IconGrid is for a REAL
+// grid: a container that lays tiles out in rows/columns and clips/scrolls.
+export class IconGrid extends Box {
+  private readonly _tileSelector: string;
+  private _unwireMarquee: (() => void) | null = null;
+
+  /** `tileSelector` — the CSS selector matching a tile within the grid,
+   *  used by deselect/marquee/arrow-nav (defaults to `.tk-icon-tile`).
+   *  Fixed for the widget's lifetime (a constructor opt, not a fluent
+   *  setter) — `wireGridDeselect` wires against it immediately below, so a
+   *  post-construction setter would risk the deselect wiring silently using
+   *  a stale value if a caller called it out of order. Override to match
+   *  the caller's own tile class (e.g. folder-view.js keeps its historical
+   *  `.cb-folder-view-tile`, which filer-window.ts also queries directly —
+   *  see the class doc). */
+  constructor(opts: { tileSelector?: string } = {}) {
+    super();
+    this._tileSelector = opts.tileSelector ?? ".tk-icon-tile";
+    this.cls("tk-icon-grid");
+    this.grow().minH(0).relative();
+    this.colsAutoFill(80).gap(8).p(10).alignContent("start").justify("start").scrollY();
+    // The faint 10px grid-line background wash — CSS-only (a two-layer
+    // linear-gradient), no fluent equivalent, so `.set()` (protected on
+    // Widget, reachable from a subclass) carries it verbatim.
+    this.set(
+      "background-image",
+      "linear-gradient(to right, rgb(var(--c-accent) / 0.02) 1px, transparent 1px), " +
+        "linear-gradient(to bottom, rgb(var(--c-accent) / 0.02) 1px, transparent 1px)",
+    );
+    this.set("background-size", "10px 10px");
+    const ro = new ResizeObserver(() => {
+      if (adoptIconTileMicroSheet(this.el)) ro.disconnect();
+    });
+    ro.observe(this.el);
+    this.disposers.push(() => ro.disconnect());
+    wireGridDeselect(this.el, this._tileSelector);
+    this.own(() => this._unwireMarquee?.());
+  }
+
+  /** Append a pre-built tile element and wire icon-tile.js's click/dblclick/
+   *  contextmenu contract onto it. `el` is an opaque `unknown` — same
+   *  posture as `Widget.hostEl`/`adoptEl` — since tile CONTENT (glyph,
+   *  label, per-entry data-*) is the caller's DOM to build, not something
+   *  this widget can model generically (see the class doc). */
+  tile(el: unknown, opts?: IconGridTileOptions): this {
+    const node = el as HTMLElement;
+    this.el.appendChild(node);
+    wireTileBehaviors(node, this.el, opts as Parameters<typeof wireTileBehaviors>[2]);
+    return this;
+  }
+
+  /** Rubber-band marquee select, scoped to this grid (trigger/appendTo/
+   *  containment/scrollContainer all = this grid's own element). Safe to
+   *  call again after re-populating tiles — it unwires the previous
+   *  registration first. */
+  marquee(): this {
+    this._unwireMarquee?.();
+    this._unwireMarquee = wireMarquee({
+      trigger: this.el,
+      appendTo: this.el,
+      getTiles: () => [...this.el.querySelectorAll(this._tileSelector)],
+      shouldStart: (e: Event) => {
+        const t = e.target as HTMLElement | null;
+        return !t?.closest?.(this._tileSelector);
+      },
+      containment: this.el,
+      scrollContainer: this.el,
+    });
+    return this;
+  }
+
+  /** Arrow-key tile navigation (icon-tile.js's `arrowKeyTileNav`) over this
+   *  grid's current tiles. Returns the handler — this widget doesn't own a
+   *  keymap, so a caller registers it with its own keyboard broker (a
+   *  folder-view-style consumer wires it into its own arrow-key handler). */
+  arrowNav(): (e: KeyboardEvent) => boolean {
+    return arrowKeyTileNav({ getTiles: () => [...this.el.querySelectorAll(this._tileSelector)] });
+  }
+
+  /** Remove all tile children — e.g. before a full re-render in place
+   *  (a caller that would rather clear+repopulate than discard the whole
+   *  widget). Does NOT unwire `.marquee()`; call it again after
+   *  repopulating if the tile set changed shape. */
+  clear(): this {
+    while (this.el.firstChild) this.el.removeChild(this.el.firstChild);
     return this;
   }
 }

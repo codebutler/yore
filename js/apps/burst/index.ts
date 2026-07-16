@@ -7,9 +7,9 @@
 // widgets; the SVG canvas, all pointer interaction, the floating text editor,
 // and symbol-edit mode live in the burst-window.ts DOM driver behind two
 // `.hostEl()` hosts. Pure data + geometry is model.js; serialize.js/
-// render.js/boolean.js/export.js/share.js stay .js. Mirrors the document-
-// editor spine (see .claude/rules/gui-apps.md § "Porting a file-backed
-// document editor").
+// boolean.js/share.js stay .js — render.ts/export.ts are DOM-typed drivers
+// (issue #554 PR-B3e). Mirrors the document-editor spine (see
+// .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
 import {
   stat as vfsStat,
@@ -118,7 +118,7 @@ export function create() {
       async build(win: any, format: string) {
         const doc = (win._instance as BurstEntry | undefined)?.driver?.getDoc();
         if (!doc) return null;
-        const { toPNG, toSVGString } = await import("./export.js");
+        const { toPNG, toSVGString } = await import("./export.ts");
         return format === "png" ? toPNG(doc, 2) : toSVGString(doc);
       },
     },

@@ -38,6 +38,7 @@
         "js/apps/reversi/reversi-window.ts",
         "js/apps/scummvm/scummvm-window.ts",
         "js/apps/sheet/sheet-window.ts",
+        "js/apps/sheet/overlay.ts",
         "js/apps/slide/slide-window.ts",
         "js/apps/solitaire/solitaire-window.ts",
         "js/apps/stickies/stickies-window.ts",

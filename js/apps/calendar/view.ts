@@ -19,9 +19,11 @@ import {
   SectionHeader,
   Spacer,
   signal,
+  bindWidget,
   accent,
   fg,
   type WindowChrome,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { CATEGORIES } from "./categories.js";
 import { VIEW_NAMES, VIEW_LABELS, type ViewName } from "./calendar-model.ts";
@@ -41,8 +43,10 @@ export interface CalendarViewHandle {
   setActiveView: (name: ViewName) => void;
   /** Hand the mini-month host to the driver. */
   withMiniMonthHost: (fn: (el: unknown) => void) => void;
-  /** Hand the grid host to the driver (the views render their DOM into it). */
-  withViewHost: (fn: (el: unknown) => void) => void;
+  /** Swap the rendered grid/list content for the active view — a fresh
+   *  widget tree per render (see views/index.ts); the previous one disposes
+   *  automatically via the reactive slot underneath. */
+  setViewContent: (widget: Widget) => void;
   /** A fresh copy of the currently-active category keys. */
   getActiveCategories: () => Set<string>;
 }
@@ -113,7 +117,18 @@ export function buildCalendarView(
     .children([miniMonthHost, catSection]);
 
   // ── view host (the grid) ─────────────────────────────────────────────────
-  const viewHost = new Box().flexRow().items("stretch").grow().minW(0).minH(0).scroll();
+  // A reactive single-child slot (bindWidget): setViewContent below writes a
+  // fresh widget into viewWidgetSig on every render, and the slot disposes
+  // the previous view's widget tree and appends the new one — the toolkit
+  // equivalent of the classic view module's render()/unmount() pair.
+  const viewWidgetSig = signal<Widget | null>(null);
+  const viewHost = bindWidget(() => viewWidgetSig.get() ?? new Box())
+    .flexRow()
+    .items("stretch")
+    .grow()
+    .minW(0)
+    .minH(0)
+    .scroll();
 
   const split = new SplitView(leftRail, viewHost, {
     mode: "px",
@@ -139,7 +154,7 @@ export function buildCalendarView(
     setTitle: (text) => void title.text(text),
     setActiveView: (name) => viewSig.set(name),
     withMiniMonthHost: (fn) => miniMonthHost.hostEl(fn),
-    withViewHost: (fn) => viewHost.hostEl(fn),
+    setViewContent: (widget) => viewWidgetSig.set(widget),
     getActiveCategories: () => new Set(activeCategories),
   };
 }

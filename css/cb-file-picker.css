@@ -125,8 +125,10 @@
 
 /* ── Listing ─────────────────────────────────────────────────────── */
 /* The folder-view fills the pane below the topbar. Inner sizing (grid
-   layout, list-wrap flex) comes from cb-folder-view.css. The border
-   frames the listing to match the bordered sidebar + topbar controls. */
+   layout, list-wrap flex) comes from js/folder-view.js's own
+   folderViewSheet() (shell-migration epic #420, picker-family PR-A2 —
+   the former cb-folder-view.css). The border frames the listing to match
+   the bordered sidebar + topbar controls. */
 .cb-file-picker-pane > .cb-folder-view {
   flex: 1 1 auto;
   min-height: 0;

@@ -338,7 +338,7 @@
           "path": "js/folder-view.js",
           "title": "folder-view",
           "blurb": "Shared folder-view component.",
-          "exports": ["createFolderView"]
+          "exports": ["folderViewSheet", "createFolderView"]
         },
         {
           "path": "js/follow-by-id.js",

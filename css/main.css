@@ -57,8 +57,13 @@
 @import "cb-path-bar.css";
 @import "cb-view-toggle.css";
 @import "cb-file-picker.css";
-@import "cb-folder-view.css";
 @import "cb-run-dialog.css";
+/* cb-folder-view.css used to @import here. Shell-migration epic #420,
+   picker-family PR-A2: its rules moved into js/folder-view.js's
+   folderViewSheet() — a lazily-constructed CSSStyleSheet each shadow-DOM
+   consumer (filer-window.ts, file-picker.js) adopts into its own
+   `styles: [...]` array, same posture as js/icon-tile.js's iconTileSheet().
+   No light-DOM consumer ever needed this sheet document-wide. */
 /* cb-taskbar.css + cb-quick-launch.css used to @import here. They now live
    in sdk/gui/taskbar.ts, adopted into `document.adoptedStyleSheets` at
    js/taskbar/index.js's initTaskbar() (adoptTaskbarStyles()) — see that

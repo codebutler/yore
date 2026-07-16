@@ -19,6 +19,25 @@
 //
 // Handle: { el, refresh, navigate, setViewMode, getSelection,
 //           setSelection, destroy }.
+//
+// ── FOLDER_VIEW_CSS / folderViewSheet() ──
+// Shell-migration epic #420, picker-family PR-A2. This module builds the
+// `.cb-folder-view*` DOM itself (the flex container, list-mode chrome —
+// `-list-wrap`/`-list-name`/`-list-glyph` — and icon-mode tile content —
+// `-tile`/`-glyph`/`-name` — plus the shared `-error` state), so it owns
+// their styling too, same posture as js/icon-tile.js's iconTileSheet() for
+// the marquee/rename micro-DOM it builds. `css/cb-folder-view.css` used to
+// carry these rules as a separately-adopted sheet; retired in favor of ONE
+// lazily-constructed CSSStyleSheet a caller drops into its own
+// `styles: [...]` array (filer-window.ts, file-picker.js's pickerSheets),
+// exactly like iconTileSheet(). IconGrid (sdk/gui/toolkit.ts) still owns the
+// grid CONTAINER's layout as fluent styles (see PR-A1) — this sheet only
+// covers content this module paints itself.
+//   - `folderViewSheet()` — lazily constructs (once) and returns the shared
+//     CSSStyleSheet instance. Never called at module scope: this module
+//     sits in js/main.js's eager static import graph (see the note below),
+//     and must stay importable headless per the bun-test rule — no DOM at
+//     module load, and `CSSStyleSheet` doesn't exist outside a browser.
 
 import { list as vfsList, isWritablePath, isSharedPath, isUserReadOnly } from "./vfs/index.js";
 import { createGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-glyph.js";
@@ -43,6 +62,120 @@ import { isDropletEntry } from "./scripting/droplet-manifest.js";
 // before sw.js has claimed it — see CLAUDE.md's TypeScript section ("a page
 // must be SW-controlled before it imports .ts") and js/base-sheet.js's
 // header for the same constraint.
+
+const FOLDER_VIEW_CSS = `
+.cb-folder-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── List-view body ──────────────────────────────────────────────── */
+.cb-folder-view-list-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.cb-folder-view-list-wrap > cb-table {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.cb-folder-view-list-wrap > cb-table tbody tr:hover { cursor: var(--cursor-default); }
+.cb-folder-view-list-wrap > cb-table tbody tr.dragging { opacity: 0.5; }
+.cb-folder-view-list-wrap > cb-table tbody tr.drop-target {
+  outline: 1px solid rgb(var(--c-accent) / 0.85);
+  outline-offset: -1px;
+}
+.cb-folder-view-list-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cb-folder-view-list-glyph {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cb-folder-view-list-glyph .px-icon,
+.cb-folder-view-list-glyph img {
+  width: 18px;
+  height: 18px;
+}
+
+/* ── Icon-view body ──────────────────────────────────────────────── */
+/* The grid CONTAINER (layout, background grid-lines, marquee positioning
+   context) is the toolkit's IconGrid widget (sdk/gui/toolkit.ts — shell-
+   migration epic #420, picker-family PR-A1) — fluent styles there, not
+   here. Tile CONTENT is this module's own DOM (IconGrid.tile() is an
+   escape hatch, same posture as DataTable's onRowEl), so its styling
+   stays here. */
+
+.cb-folder-view-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  width: 80px;
+  font-family: 'VT323', monospace;
+  font-size: 13px;
+  color: rgb(var(--c-fg) / 0.85);
+}
+.cb-folder-view-tile.is-selected {
+  background: rgb(var(--c-accent) / 0.18);
+  outline: 1px dashed rgb(var(--c-accent) / 0.55);
+}
+.cb-folder-view-tile.drop-target {
+  background: rgb(var(--c-accent) / 0.28);
+  outline: 1px solid rgb(var(--c-accent) / 0.85);
+}
+.cb-folder-view-tile.dragging {
+  opacity: 0.5;
+}
+.cb-folder-view-tile[data-selectable="false"] {
+  opacity: 0.45;
+}
+/* Unfocused window: muted gray selection, matching the desktop's
+   inactive treatment. Only fires when the view is hosted inside a
+   cb-window (Filer). Picker dialogs aren't .active-tracked, so this
+   rule is a no-op there. Tag-agnostic union (Phase 3c's mountWindow
+   cutover) so this still matches a WindowSurface .tk-window div. */
+.tk-window:not(.active) .cb-folder-view-tile.is-selected {
+  background: rgb(var(--c-fg) / 0.08);
+  outline-color: rgb(var(--c-fg) / 0.35);
+}
+
+.cb-folder-view-name {
+  text-align: center;
+  word-break: break-word;
+  max-width: 76px;
+  line-height: 1.1;
+}
+
+.cb-folder-view-error {
+  padding: 12px;
+  color: rgb(var(--c-error, 200 60 60) / 1);
+  font-family: 'VT323', monospace;
+}
+`;
+
+let folderSheet = null;
+
+// Lazily constructs (once) and returns the shared CSSStyleSheet — for a
+// shadow-DOM caller to include in its own `styles: [...]` array. Never
+// invoked at module scope (see the header note above).
+export function folderViewSheet() {
+  if (!folderSheet) {
+    folderSheet = new CSSStyleSheet();
+    folderSheet.replaceSync(FOLDER_VIEW_CSS);
+  }
+  return folderSheet;
+}
 
 function sortEntries(entries) {
   return entries.slice().sort((a, b) => {
@@ -172,7 +305,7 @@ export function createFolderView(opts) {
     const { IconGrid } = await import("../sdk/gui/toolkit.ts");
     // Keep the historical `.cb-folder-view-tile` class — filer-window.ts
     // queries it directly (`.cb-folder-view-tile.is-selected`) and
-    // css/cb-folder-view.css's tile rules still target it (see IconGrid's
+    // folderViewSheet()'s tile rules still target it (see IconGrid's
     // class doc for why the selector is a fixed constructor opt).
     const grid = /** @type {any} */ (new IconGrid({ tileSelector: ".cb-folder-view-tile" }));
     iconGrid = grid;

@@ -1,25 +1,44 @@
-// ASCIImation playback backend. Wraps frame parsing + setTimeout-
-// scheduled rendering behind the shared player interface used by
-// index.js. Constructed once per loaded movie and disposed when the
-// movie changes.
+// js/apps/flick/asciimation-backend.ts — ASCIImation playback backend. Wraps
+// frame parsing + setTimeout-scheduled rendering behind the shared player
+// interface used by view.ts. Constructed once per loaded movie and disposed
+// when the movie changes.
+//
+// DOM-typed driver (real `dom` lib via tsconfig.drivers.json, zero `any`):
+// reached from the DOM-free view.ts through the toolkit's `.hostEl()` escape
+// hatch (an opaque `unknown` handle cast `as never` at the call site — see
+// view.ts's comment), so real DOM types (HTMLElement) are legitimate here.
 
-import { parseAsciimation, totalDurationMs, TICK_MS } from "./asciimation.ts";
+import {
+  parseAsciimation,
+  totalDurationMs,
+  TICK_MS,
+  type AsciimationFrame,
+} from "./asciimation.ts";
+import type { PlaybackBackend, PlaybackCallbacks } from "./backend-types.ts";
 
-/**
- * @param {{ stage: HTMLElement, screen: HTMLElement, callbacks: {
- *   onLoaded?: () => void,
- *   onProgress?: () => void,
- *   onPlayingChange?: (playing: boolean) => void,
- * } }} opts
- */
-export function createAsciimationBackend({ screen, callbacks }) {
-  let frames = null;
+export interface AsciimationBackendOpts {
+  stage: HTMLElement;
+  screen: HTMLElement;
+  callbacks: PlaybackCallbacks;
+}
+
+export interface AsciimationBackend extends PlaybackBackend {
+  getFrameIdx(): number;
+  getFrameCount(): number;
+}
+
+export function createAsciimationBackend({
+  screen,
+  callbacks,
+}: AsciimationBackendOpts): AsciimationBackend {
+  let frames: AsciimationFrame[] | null = null;
   let idx = 0;
   let totalMs = 0;
   let playing = false;
-  let timerId = null;
+  let timerId: number | null = null;
 
-  async function load({ file }) {
+  async function load({ file }: { file?: string }): Promise<void> {
+    if (!file) throw new Error("asciimation backend requires a file");
     const res = await fetch(file);
     if (!res.ok) throw new Error("HTTP " + res.status);
     const text = await res.text();
@@ -31,17 +50,17 @@ export function createAsciimationBackend({ screen, callbacks }) {
     callbacks.onLoaded?.();
   }
 
-  async function play() {
+  async function play(): Promise<void> {
     if (!frames || frames.length === 0) return;
     playing = true;
     callbacks.onPlayingChange?.(true);
     scheduleNext();
   }
 
-  function pause() {
+  function pause(): void {
     playing = false;
     callbacks.onPlayingChange?.(false);
-    if (timerId) {
+    if (timerId !== null) {
       clearTimeout(timerId);
       timerId = null;
     }
@@ -49,7 +68,7 @@ export function createAsciimationBackend({ screen, callbacks }) {
 
   // Asciimation seeks by frame index — keeps frame-by-frame scrubbing
   // snappy. The seek bar uses index units (0..frames.length-1).
-  function seek(frameIdx) {
+  function seek(frameIdx: number): void {
     if (!frames) return;
     const i = Math.max(0, Math.min(frames.length - 1, Math.round(frameIdx)));
     idx = i;
@@ -57,32 +76,33 @@ export function createAsciimationBackend({ screen, callbacks }) {
     callbacks.onProgress?.();
   }
 
-  function isPlaying() {
+  function isPlaying(): boolean {
     return playing;
   }
-  function getCurrentMs() {
+  function getCurrentMs(): number {
     return frames ? frames[idx].startMs : 0;
   }
-  function getDurationMs() {
+  function getDurationMs(): number {
     return totalMs;
   }
-  function getSeekMax() {
+  function getSeekMax(): number {
     return frames ? frames.length - 1 : 0;
   }
-  function getSeekValue() {
+  function getSeekValue(): number {
     return idx;
   }
 
-  function dispose() {
+  function dispose(): void {
     pause();
     frames = null;
   }
 
-  function scheduleNext() {
+  function scheduleNext(): void {
     if (!playing || !frames) return;
     const frame = frames[idx];
     const dwell = frame.delay * TICK_MS;
     timerId = setTimeout(() => {
+      if (!frames) return;
       idx = (idx + 1) % frames.length;
       renderFrame(idx);
       callbacks.onProgress?.();
@@ -90,7 +110,7 @@ export function createAsciimationBackend({ screen, callbacks }) {
     }, dwell);
   }
 
-  function renderFrame(i) {
+  function renderFrame(i: number): void {
     if (screen && frames) screen.textContent = frames[i].body;
   }
 

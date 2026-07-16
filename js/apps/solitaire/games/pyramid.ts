@@ -9,11 +9,31 @@
 //   - 24 stock cards deal one at a time to waste; waste top is matchable.
 //   - Win: clear pyramid (24 stock cards may remain).
 //   - Lose: no legal pairs and stock exhausted.
+//
+// DOM-typed driver (`.claude/rules/gui-apps.md`'s `.hostEl()` seam): checked
+// with the real `dom` lib by tsconfig.drivers.json, zero `any`. See
+// `./types.ts` for the shared card-engine seam + GameCtx/GameHandle
+// vocabulary (also used by klondike/freecell/spider.ts). Pyramid is the one
+// variant that doesn't use card-engine's pile.js — its slots/stock/waste are
+// plain arrays with hand-managed positioning, so this file only needs the
+// Card/CardBase/GameCtx shapes plus makeCardEl/setFaceUp/anim helpers.
 
-import { makeDeck, shuffle } from "../../../card-engine/deck.js";
-import { makeCardEl, setFaceUp, CARD_W, CARD_H } from "../../../card-engine/card-el.js";
-import { play as sfx } from "../../../card-engine/sfx.js";
-import { moveTo, winWaterfall, fadeOut, staggerSequence } from "../../../card-engine/anim.js";
+import {
+  makeDeck,
+  shuffle,
+  makeCardEl,
+  setFaceUp,
+  CARD_W,
+  CARD_H,
+  moveTo,
+  winWaterfall,
+  fadeOut,
+  staggerSequence,
+  sfx,
+  type Card,
+  type CardBase,
+  type GameCtx,
+} from "./types.ts";
 
 const ROWS = 7;
 const SPACING_X = CARD_W + 6;
@@ -27,35 +47,48 @@ export const MIN_H = PYR_H + CARD_H + 60;
 export const id = "pyramid";
 export const label = "Pyramid";
 
-export function mount(boardEl, ctx) {
+type Slot = Card | null;
+
+interface PyramidSnapshot {
+  slots: (CardBase | null)[][];
+  stock: CardBase[];
+  waste: CardBase[];
+}
+function isPyramidSaved(x: unknown): x is PyramidSnapshot {
+  return typeof x === "object" && x !== null && "slots" in x;
+}
+
+type PyrRef = { kind: "pyr"; row: number; col: number; card: Card } | { kind: "waste"; card: Card };
+
+export function mount(boardEl: HTMLElement, ctx: GameCtx) {
   // 2D array slots[row][col]; each entry is a card or null
-  let slots = [];
-  let stock = []; // top of stack at end
-  let waste = []; // top of stack at end
-  let selectedId = null;
-  let pointerHandler = null;
-  let stockEl = null;
-  let wasteEl = null;
-  let statusEl = null;
+  let slots: Slot[][] = [];
+  let stock: Card[] = []; // top of stack at end
+  let waste: Card[] = []; // top of stack at end
+  let selectedId: string | null = null;
+  let pointerHandler: ((e: PointerEvent) => void) | null = null;
+  let stockEl: HTMLDivElement;
+  let wasteEl: HTMLDivElement;
+  let statusEl: HTMLDivElement;
   let won = false;
   let lost = false;
 
-  function pyramidStartX() {
+  function pyramidStartX(): number {
     // center the bottom row
     return (boardEl.clientWidth - PYR_W) / 2 + SPACING_X / 2;
   }
 
-  function slotPos(row, col) {
+  function slotPos(row: number, col: number): { x: number; y: number } {
     const startX = pyramidStartX();
     const x = startX + col * SPACING_X - row * (SPACING_X / 2);
     const y = 30 + row * SPACING_Y;
     return { x, y };
   }
 
-  function build() {
+  function build(): void {
     boardEl.replaceChildren();
     slots = [];
-    for (let r = 0; r < ROWS; r++) slots.push(Array.from({ length: r + 1 }).fill(null));
+    for (let r = 0; r < ROWS; r++) slots.push(Array.from<Slot>({ length: r + 1 }).fill(null));
     stock = [];
     waste = [];
     selectedId = null;
@@ -88,7 +121,7 @@ export function mount(boardEl, ctx) {
     window.addEventListener("resize", positionStockWaste);
   }
 
-  function positionStockWaste() {
+  function positionStockWaste(): void {
     const cx = boardEl.clientWidth / 2;
     const y = PYR_H + 30;
     stockEl.style.left = cx - SPACING_X + "px";
@@ -103,26 +136,27 @@ export function mount(boardEl, ctx) {
     relayoutAll();
   }
 
-  let cancelDeal = null;
-  function deal() {
+  let cancelDeal: (() => void) | null = null;
+  function deal(): void {
     won = false;
     lost = false;
     selectedId = null;
     if (cancelDeal) cancelDeal();
     const deck = shuffle(makeDeck(0));
-    const dealOrder = []; // { row, col } for animation
+    const dealOrder: { r: number; c: number; id: string }[] = []; // for animation
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c <= r; c++) {
-        const card = deck.pop();
+        const card = deck.pop() as Card;
         card.faceUp = true;
-        slots[r][c] = card;
+        const row = slots[r] as Slot[];
+        row[c] = card;
         const el = makeCardEl(card);
         boardEl.appendChild(el);
         dealOrder.push({ r, c, id: card.id });
       }
     }
     while (deck.length) {
-      const card = deck.pop();
+      const card = deck.pop() as Card;
       card.faceUp = false;
       stock.push(card);
       const el = makeCardEl(card);
@@ -139,7 +173,7 @@ export function mount(boardEl, ctx) {
     const sx = stockRect.width ? stockRect.left - boardRect.left : boardEl.clientWidth / 2 - 30;
     const sy = stockRect.height ? stockRect.top - boardRect.top : PYR_H + 30;
     for (const d of dealOrder) {
-      const el = boardEl.querySelector(`.card[data-id="${d.id}"]`);
+      const el = boardEl.querySelector<HTMLElement>(`.card[data-id="${d.id}"]`);
       if (el) {
         el.style.left = sx + "px";
         el.style.top = sy + "px";
@@ -149,9 +183,11 @@ export function mount(boardEl, ctx) {
     sfx("deal");
     cancelDeal = staggerSequence(dealOrder.length, (i) => {
       const d = dealOrder[i];
-      const card = slots[d.r][d.c];
+      if (!d) return;
+      const row = slots[d.r] as Slot[];
+      const card = row[d.c];
       if (!card) return;
-      const el = boardEl.querySelector(`.card[data-id="${card.id}"]`);
+      const el = boardEl.querySelector<HTMLElement>(`.card[data-id="${card.id}"]`);
       if (!el) return;
       const { x, y } = slotPos(d.r, d.c);
       el.style.zIndex = String(100 + d.r * 10 + d.c);
@@ -160,20 +196,22 @@ export function mount(boardEl, ctx) {
     ctx.history.clear();
   }
 
-  function isUncovered(row, col) {
-    if (row === ROWS - 1) return slots[row][col] != null;
-    if (!slots[row][col]) return false;
-    const left = slots[row + 1][col];
-    const right = slots[row + 1][col + 1];
+  function isUncovered(row: number, col: number): boolean {
+    const r = slots[row] as Slot[];
+    if (row === ROWS - 1) return r[col] != null;
+    if (!r[col]) return false;
+    const nextRow = slots[row + 1] as Slot[];
+    const left = nextRow[col];
+    const right = nextRow[col + 1];
     return !left && !right;
   }
 
-  function relayoutAll() {
+  function relayoutAll(): void {
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c <= r; c++) {
-        const card = slots[r][c];
+        const card = (slots[r] as Slot[])[c];
         if (!card) continue;
-        const el = boardEl.querySelector(`.card[data-id="${card.id}"]`);
+        const el = boardEl.querySelector<HTMLElement>(`.card[data-id="${card.id}"]`);
         if (!el) continue;
         const { x, y } = slotPos(r, c);
         el.style.position = "absolute";
@@ -190,8 +228,8 @@ export function mount(boardEl, ctx) {
     const sx = stockRect.left - boardRect.left;
     const sy = stockRect.top - boardRect.top;
     for (let i = 0; i < stock.length; i++) {
-      const c = stock[i];
-      const el = boardEl.querySelector(`.card[data-id="${c.id}"]`);
+      const c = stock[i] as Card;
+      const el = boardEl.querySelector<HTMLElement>(`.card[data-id="${c.id}"]`);
       if (!el) continue;
       el.style.position = "absolute";
       el.style.left = sx + "px";
@@ -205,8 +243,8 @@ export function mount(boardEl, ctx) {
     const wx = wasteRect.left - boardRect.left;
     const wy = wasteRect.top - boardRect.top;
     for (let i = 0; i < waste.length; i++) {
-      const c = waste[i];
-      const el = boardEl.querySelector(`.card[data-id="${c.id}"]`);
+      const c = waste[i] as Card;
+      const el = boardEl.querySelector<HTMLElement>(`.card[data-id="${c.id}"]`);
       if (!el) continue;
       el.style.position = "absolute";
       el.style.left = wx + "px";
@@ -218,37 +256,39 @@ export function mount(boardEl, ctx) {
     updateStatus();
   }
 
-  function pyramidEmpty() {
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c <= r; c++) if (slots[r][c]) return false;
+  function pyramidEmpty(): boolean {
+    for (let r = 0; r < ROWS; r++)
+      for (let c = 0; c <= r; c++) if ((slots[r] as Slot[])[c]) return false;
     return true;
   }
 
-  function findById(id) {
+  function findById(id: string): PyrRef | null {
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c <= r; c++) {
-        if (slots[r][c] && slots[r][c].id === id)
-          return { kind: "pyr", row: r, col: c, card: slots[r][c] };
+        const card = (slots[r] as Slot[])[c];
+        if (card && card.id === id) return { kind: "pyr", row: r, col: c, card };
       }
     }
-    if (waste.length && waste[waste.length - 1].id === id) {
-      return { kind: "waste", card: waste[waste.length - 1] };
+    const top = waste[waste.length - 1];
+    if (waste.length && top && top.id === id) {
+      return { kind: "waste", card: top };
     }
     return null;
   }
 
-  function removeRef(ref) {
-    if (ref.kind === "pyr") slots[ref.row][ref.col] = null;
+  function removeRef(ref: PyrRef): void {
+    if (ref.kind === "pyr") (slots[ref.row] as Slot[])[ref.col] = null;
     else if (ref.kind === "waste") waste.pop();
-    const el = boardEl.querySelector(`.card[data-id="${ref.card.id}"]`);
+    const el = boardEl.querySelector<HTMLElement>(`.card[data-id="${ref.card.id}"]`);
     if (el) fadeOut(el).then(() => el.remove());
   }
 
-  function isSelectable(ref) {
+  function isSelectable(ref: PyrRef): boolean {
     if (ref.kind === "waste") return true;
     return isUncovered(ref.row, ref.col);
   }
 
-  function snapshot() {
+  function snapshot(): PyramidSnapshot {
     return {
       slots: slots.map((row) =>
         row.map((c) => (c ? { id: c.id, suit: c.suit, rank: c.rank } : null)),
@@ -258,7 +298,7 @@ export function mount(boardEl, ctx) {
     };
   }
 
-  function restore(snap) {
+  function restore(snap: PyramidSnapshot): void {
     for (const el of boardEl.querySelectorAll(".card")) el.remove();
     slots = snap.slots.map((row) =>
       row.map((c) => (c ? { id: c.id, suit: c.suit, rank: c.rank, faceUp: true } : null)),
@@ -267,8 +307,9 @@ export function mount(boardEl, ctx) {
     waste = snap.waste.map((c) => ({ id: c.id, suit: c.suit, rank: c.rank, faceUp: true }));
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c <= r; c++) {
-        if (!slots[r][c]) continue;
-        const el = makeCardEl(slots[r][c]);
+        const card = (slots[r] as Slot[])[c];
+        if (!card) continue;
+        const el = makeCardEl(card);
         boardEl.appendChild(el);
       }
     }
@@ -285,15 +326,15 @@ export function mount(boardEl, ctx) {
     relayoutAll();
   }
 
-  function pushUndo() {
+  function pushUndo(): void {
     ctx.history.commit(snapshot());
   }
-  function afterMove() {
+  function afterMove(): void {
     ctx.markDirty?.();
     checkEnd();
   }
 
-  function tryPair(refA, refB) {
+  function tryPair(refA: PyrRef, refB: PyrRef): boolean {
     const sum = refA.card.rank + refB.card.rank;
     if (sum !== 13) return false;
     if (refA.card.rank === 13 || refB.card.rank === 13) return false;
@@ -307,7 +348,7 @@ export function mount(boardEl, ctx) {
     return true;
   }
 
-  function removeKing(ref) {
+  function removeKing(ref: PyrRef): boolean {
     if (ref.card.rank !== 13) return false;
     pushUndo();
     removeRef(ref);
@@ -318,7 +359,7 @@ export function mount(boardEl, ctx) {
     return true;
   }
 
-  function onCardClick(id) {
+  function onCardClick(id: string): void {
     const ref = findById(id);
     if (!ref) return;
     if (!isSelectable(ref)) return;
@@ -350,13 +391,13 @@ export function mount(boardEl, ctx) {
     }
   }
 
-  function onStockClick() {
+  function onStockClick(): void {
     if (stock.length === 0) {
       sfx("invalid");
       return;
     }
     pushUndo();
-    const c = stock.pop();
+    const c = stock.pop() as Card;
     c.faceUp = true;
     waste.push(c);
     sfx("flip");
@@ -364,31 +405,33 @@ export function mount(boardEl, ctx) {
     afterMove();
   }
 
-  function hasLegalMove() {
+  function hasLegalMove(): boolean {
     // Collect selectable cards
-    const refs = [];
+    const refs: PyrRef[] = [];
     for (let r = 0; r < ROWS; r++)
-      for (let c = 0; c <= r; c++)
-        if (slots[r][c] && isUncovered(r, c))
-          refs.push({ kind: "pyr", row: r, col: c, card: slots[r][c] });
-    if (waste.length) refs.push({ kind: "waste", card: waste[waste.length - 1] });
+      for (let c = 0; c <= r; c++) {
+        const card = (slots[r] as Slot[])[c];
+        if (card && isUncovered(r, c)) refs.push({ kind: "pyr", row: r, col: c, card });
+      }
+    const top = waste[waste.length - 1];
+    if (waste.length && top) refs.push({ kind: "waste", card: top });
     // King = always a move
     if (refs.some((r) => r.card.rank === 13)) return true;
     // Any pair?
     for (let i = 0; i < refs.length; i++) {
       for (let j = i + 1; j < refs.length; j++) {
-        if (refs[i].card.rank + refs[j].card.rank === 13) return true;
+        if ((refs[i] as PyrRef).card.rank + (refs[j] as PyrRef).card.rank === 13) return true;
       }
     }
     return false;
   }
 
-  function checkEnd() {
+  function checkEnd(): void {
     if (pyramidEmpty()) {
       won = true;
       sfx("win");
       ctx.onWin?.();
-      const els = [...boardEl.querySelectorAll(".card")];
+      const els = [...boardEl.querySelectorAll<HTMLElement>(".card")];
       winWaterfall(boardEl, els);
       return;
     }
@@ -400,27 +443,28 @@ export function mount(boardEl, ctx) {
     }
   }
 
-  function updateStatus() {
+  function updateStatus(): void {
     if (!statusEl) return;
     if (won) statusEl.textContent = "You win!";
     else if (lost) statusEl.textContent = "No legal moves — deal again?";
     else statusEl.textContent = "";
   }
 
-  function attachHandler() {
-    pointerHandler = (e) => {
-      if (stockEl.contains(e.target)) {
+  function attachHandler(): void {
+    pointerHandler = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (target && stockEl.contains(target)) {
         onStockClick();
         return;
       }
-      let el = e.target;
+      let el: Node | null = target;
       while (el && el !== boardEl) {
-        if (el.classList && el.classList.contains("card")) {
+        if (el instanceof HTMLElement && el.classList.contains("card")) {
           if (el.dataset.pile === "stock") {
             onStockClick();
             return;
           }
-          onCardClick(el.dataset.id);
+          if (el.dataset.id) onCardClick(el.dataset.id);
           return;
         }
         el = el.parentElement;
@@ -429,12 +473,12 @@ export function mount(boardEl, ctx) {
     boardEl.addEventListener("pointerdown", pointerHandler);
   }
 
-  function detachHandler() {
+  function detachHandler(): void {
     if (pointerHandler) boardEl.removeEventListener("pointerdown", pointerHandler);
     pointerHandler = null;
   }
 
-  function newGame() {
+  function newGame(): void {
     won = false;
     lost = false;
     boardEl.replaceChildren();
@@ -445,10 +489,10 @@ export function mount(boardEl, ctx) {
     ctx.markDirty?.();
   }
 
-  function undo() {
+  function undo(): boolean {
     const snap = ctx.history.undo();
     if (!snap) return false;
-    restore(snap);
+    restore(snap as PyramidSnapshot);
     won = false;
     lost = false;
     ctx.markDirty?.();
@@ -456,7 +500,7 @@ export function mount(boardEl, ctx) {
   }
 
   build();
-  if (ctx.restore && ctx.restore.slots) {
+  if (isPyramidSaved(ctx.restore)) {
     restore(ctx.restore);
   } else {
     deal();
@@ -471,7 +515,7 @@ export function mount(boardEl, ctx) {
   return {
     id,
     label,
-    unmount() {
+    unmount(): void {
       if (cancelDeal) cancelDeal();
       detachHandler();
       window.removeEventListener("resize", positionStockWaste);
@@ -479,10 +523,10 @@ export function mount(boardEl, ctx) {
     },
     newGame,
     undo,
-    serialize() {
+    serialize(): PyramidSnapshot {
       return snapshot();
     },
-    canUndo() {
+    canUndo(): boolean {
       return ctx.history.canUndo();
     },
     minSize: { w: MIN_W, h: MIN_H },

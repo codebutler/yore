@@ -2,8 +2,8 @@
 // under vendor/dosbox/. Single cb-window. This is an sdk/gui toolkit app:
 // index.ts (lifecycle, DOM-free), view.ts (window UI, DOM-free — the black
 // canvas stage), and dosbox-window.ts (the DOM-owning wasm host + VFS-mirror
-// driver behind the view's `.hostEl()` host). engine.js stays a `.js` module.
-// Same split as Cam / ClassiCube.
+// driver behind the view's `.hostEl()` host). engine.ts is also a DOM-typed
+// driver. Same split as Cam / ClassiCube.
 //
 // Start-menu launch mounts a persistent C: drive backed by /Home/Library/DOS
 // (mirrored live both ways). Opening a DOS program routes to openFile, which

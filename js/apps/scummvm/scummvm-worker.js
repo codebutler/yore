@@ -13,7 +13,7 @@
 // real threads → no deadlock) while still moving it off the main thread.
 //
 // This is a CLASSIC worker (it importScripts() the MODULARIZE glue). It owns no
-// DOM — the host (js/apps/scummvm/engine.js) transfers an OffscreenCanvas for
+// DOM — the host (js/apps/scummvm/engine.ts) transfers an OffscreenCanvas for
 // rendering, forwards input as messages we inject into SDL, and plays the PCM
 // we ship out (a worker has no AudioContext). The bespoke pieces below stand in
 // for the DOM/Audio APIs SDL's emscripten glue expects.

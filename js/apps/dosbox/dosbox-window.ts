@@ -6,7 +6,9 @@
 // a typed `.ts` driver reached from index.ts. DOM-typed: checked with the real
 // `dom` lib by tsconfig.drivers.json (whose `files` list also exempts it from
 // the no-DOM gate), zero `any` — the `.hostEl()` element arrives as `unknown`
-// and is cast once. engine.js stays a `.js` module (the wasm host).
+// and is cast once. engine.ts is also a DOM-typed driver (its real
+// exported types — FsBridge/DosProgram/DosMount — are imported here instead
+// of being redeclared).
 //
 // Launched from the Start menu it mounts a persistent C: drive backed by the VFS
 // folder /Home/Library/DOS (seeded at boot, mirrored live both ways via the
@@ -18,33 +20,7 @@
 import { readBlob } from "../../vfs/index.js";
 import { readVfsTree, createVfsMirror } from "../../wasm-fs/index.js";
 import { WINDOW_SEL } from "../../window-manager/window-el.js";
-
-// Structural slices of the .js engine seam (engine.js is checkJs:false).
-interface FsBridge {
-  readFile(rel: string): Uint8Array | null;
-  writeFile(rel: string, bytes: Uint8Array): void;
-  mkdir(rel: string): void;
-  removePath(rel: string): void;
-  dirExists(rel: string): boolean;
-}
-interface EngineInstance {
-  bridge: FsBridge | null;
-}
-type BootProgram = { zipUrl: string } | { bytes: Uint8Array; name: string; run: string };
-interface EngineModule {
-  bootEngine(opts: {
-    canvas: HTMLCanvasElement;
-    program: BootProgram | null;
-    mount: DosMount | null;
-  }): Promise<unknown>;
-  shutdownEngine(): void;
-  getInstance(): EngineInstance | null;
-  rescanDrive(): void;
-}
-interface DosMount {
-  files: unknown;
-  onChange: (c: unknown) => void;
-}
+import type { FsBridge, DosProgram as BootProgram, DosMount } from "./engine.ts";
 
 // The VFS folder that backs the persistent C: drive.
 const DOS_DIR = "/Home/Library/DOS";
@@ -165,7 +141,7 @@ export function createDosboxDriver(
     let canvas = host.querySelector<HTMLCanvasElement>(".dosbox-canvas");
     if (!stage || !canvas) return;
 
-    const engine = (await import("./engine.js")) as unknown as EngineModule;
+    const engine = await import("./engine.ts");
     // Flush the outgoing session's pending writes + unhook inbound before the FS
     // it reads from is torn down.
     if (mirror) {
@@ -225,7 +201,7 @@ export function createDosboxDriver(
   }
 
   async function showDefault(): Promise<void> {
-    const { getInstance } = (await import("./engine.js")) as unknown as EngineModule;
+    const { getInstance } = await import("./engine.ts");
     if (getInstance()) {
       // Already running — just focus the canvas (don't disturb the session).
       const c = host.querySelector<HTMLCanvasElement>(".dosbox-canvas");
@@ -262,9 +238,7 @@ export function createDosboxDriver(
   }
 
   async function teardown(): Promise<void> {
-    const engine = (await import("./engine.js").catch(
-      () => null,
-    )) as unknown as EngineModule | null;
+    const engine = await import("./engine.ts").catch(() => null);
     // Flush pending writes while the FS is still alive, then tear down.
     if (mirror) {
       await mirror.dispose().catch((e: unknown) => console.warn("[dosbox] quit flush failed:", e));

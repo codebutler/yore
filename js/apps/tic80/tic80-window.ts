@@ -6,13 +6,15 @@
 // a typed `.ts` driver reached from index.ts. DOM-typed: checked with the real
 // `dom` lib by tsconfig.drivers.json (whose `files` list also exempts it from
 // the no-DOM gate), zero `any` — the `.hostEl()` element arrives as `unknown`
-// and is cast once. engine.js / tic80-worker.js / fs-snapshot.js stay
-// `.js` modules (the wasm host + worker + snapshot-diff logic).
+// and is cast once. engine.ts is also a DOM-typed driver (its real
+// exported types — FsBridge/EngineInstance — are imported here instead of
+// being redeclared); tic80-worker.js / fs-snapshot.js stay `.js` modules
+// (the worker + snapshot-diff logic).
 //
 // The console's filesystem is bridged to the VFS folder /Home/TIC-80: its
 // contents are seeded into TIC-80's persist dir at boot (so `dir` lists them),
 // every in-console save is mirrored back out (snapshot diff on the post-save
-// syncfs — see engine.js), and Filer-side changes are pushed into the live FS
+// syncfs — see engine.ts), and Filer-side changes are pushed into the live FS
 // (the shared js/wasm-fs createVfsMirror). On first launch ever the bundled
 // cartridges are copied into /Home/TIC-80 (into the VFS, so Filer deletes stick).
 
@@ -21,32 +23,7 @@ import { readVfsTree, ensureVfsDir, createVfsMirror } from "../../wasm-fs/index.
 import { alertDialog } from "../../dialog.js";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.js";
 import { WINDOW_SEL } from "../../window-manager/window-el.js";
-
-// Structural slices of the .js engine seam (engine.js is checkJs:false).
-interface FsBridge {
-  readFile(rel: string): Uint8Array | null;
-  writeFile(rel: string, bytes: Uint8Array): void;
-  mkdir(rel: string): void;
-  removePath(rel: string): void;
-  dirExists(rel: string): boolean;
-}
-interface EngineInstance {
-  bridge: FsBridge;
-  snapshot: Map<string, unknown>;
-  resetSnapshot(): void;
-  persistReady: Promise<unknown>;
-  consoleReady: Promise<unknown>;
-}
-interface EngineModule {
-  bootEngine(opts: {
-    canvas: HTMLCanvasElement;
-    onPersistReady(i: EngineInstance): void;
-    onChanges(changes: unknown[]): void;
-  }): Promise<EngineInstance>;
-  shutdownEngine(): void;
-  getInstance(): EngineInstance | null;
-  typeCommand(cmd: string): void;
-}
+import type { FsBridge, EngineInstance } from "./engine.ts";
 
 // The VFS folder bridged to TIC-80's filesystem.
 const TIC_DIR = "/Home/TIC-80";
@@ -57,7 +34,7 @@ const TIC_DIR = "/Home/TIC-80";
 const BUNDLED_CARTS = ["8_bit_panda.tic", "wolf_80.tic", "grow_quickly.tic", "nibiruman.tic"];
 
 // The classic template.html stage, verbatim (SDL/emscripten looks the canvas up
-// via specialHTMLTargets in engine.js; keep the id stable).
+// via specialHTMLTargets; keep the id stable).
 const STAGE_HTML = `
   <div class="tic80-stage" data-state="idle">
     <canvas class="tic80-canvas" id="tic80-canvas" width="240" height="136"
@@ -198,7 +175,7 @@ export function createTic80Driver(hostEl: unknown): Tic80Driver {
     // bail-out. A live engine is released later by onQuit → teardown.
     let running = false;
     try {
-      const engine = (await import("./engine.js")) as unknown as EngineModule;
+      const engine = await import("./engine.ts");
       if (engine.getInstance()) {
         const c = host.querySelector<HTMLCanvasElement>(".tic80-canvas");
         queueMicrotask(() => c?.focus({ preventScroll: true }));
@@ -282,7 +259,7 @@ export function createTic80Driver(hostEl: unknown): Tic80Driver {
       return;
     }
 
-    const engine = (await import("./engine.js")) as unknown as EngineModule;
+    const engine = await import("./engine.ts");
     if (engine.getInstance()) await teardown();
     const inst = await boot();
     if (!inst) return;
@@ -299,15 +276,13 @@ export function createTic80Driver(hostEl: unknown): Tic80Driver {
 
   // Flush the mirror and tear the wasm down (no-ops when not running).
   async function teardown(): Promise<void> {
-    const engine = (await import("./engine.js").catch(
-      () => null,
-    )) as unknown as EngineModule | null;
+    const engine = await import("./engine.ts").catch(() => null);
     if (mirror) {
       await mirror.dispose().catch((e: unknown) => console.warn("[tic80] mirror flush failed:", e));
       mirror = null;
     }
     try {
-      // shutdownEngine releases the emulator slot internally (see engine.js).
+      // shutdownEngine releases the emulator slot internally (see engine.ts).
       engine?.shutdownEngine();
     } catch (e) {
       console.warn("[tic80] teardown failed:", e);

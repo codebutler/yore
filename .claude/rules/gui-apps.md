@@ -203,6 +203,12 @@ view.ts are the counter-examples being unwound.)
   interception that needs `contentDocument` stays app-specific, wired off
   the inherited `.hostEl()` escape hatch; weave/help/surf's preview,
   article, and page frames), `Segmented` (filter tabs on a Signal),
+  `ViewToggle` (the classic `.cb-view-toggle` icon-only list/icons segmented
+  pair — bordered/tinted frame, 28px flat buttons, a divider between them;
+  Filer's toolbar and the file picker's topbar — promoted off Filer's
+  hand-rolled recipe when the file picker became a second consumer,
+  shell-migration epic #420 picker-family PR-A4, retiring
+  `css/cb-view-toggle.css`),
   `StatusBar` (the cb-statusbar recipe), `EmptyState` (overlay placeholder),
   `Sidebar` (cb-sidebar on a Signal; item spec takes a Widget label,
   `trailing` for a Badge, `disabled` placeholder rows, nullable value

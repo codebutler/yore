@@ -35,16 +35,18 @@ import { isMobile } from "./mobile.js";
 // body rendering (the deleted css/cb-dialog.css's `.cb-dialog-body`/
 // `.cb-dialog-buttons`/`.cb-dialog-btn` rules were the last thing standing in
 // its way, epic #420 dialogs PR4). Those class names are still stamped on the
-// built elements (`.cls(...)`) purely as compatibility hooks other,
-// still-hand-rolled consumers key off of: css/cb-file-picker.css's own
-// `.cb-dialog-body:has(.cb-file-picker)` (both sides live in the SAME shadow
-// root, where `:has()` works fine — only a cross-shadow-boundary `:has()`
-// would be dead), and base-sheet.js's global `user-select:none` reset opts
-// `.cb-dialog-body` back into text selection. `customDialog`'s `body` option
-// accepts either a toolkit Widget (own construction) or a raw Node (the
-// sanctioned escape hatch for a caller with its own hand-rolled markup — the
-// file picker, permission prompts, boot-session's panels, etc. — that path
-// is unchanged and always will be).
+// built elements (`.cls(...)`) purely as a compatibility hook — base-sheet.js's
+// global `user-select:none` reset opts `.cb-dialog-body` back into text
+// selection. `customDialog`'s `body` option accepts either a toolkit Widget
+// (own construction — the file picker's body is one, shell-migration epic
+// #420 picker-family PR-A4) or a raw Node (the sanctioned escape hatch for a
+// caller with its own hand-rolled markup — permission prompts, boot-session's
+// panels, etc. — that path is unchanged and always will be). A Widget body
+// that wants to fill a resizable window rather than shrink-to-fit passes
+// `growBody: true` (a fluent flex on this module's OWN bodyBox — see
+// `openDialog` — not a stylesheet rule, since a `.cb-dialog-body:has(...)`
+// selector can't reach a caller's content that lives in a DIFFERENT shadow
+// root than where it'd need to be adopted).
 //
 // dialog.js sits in main.js's static boot graph (main.js statically imports
 // boot-session.js, which statically imports confirmDialog from here), so a
@@ -70,7 +72,8 @@ let screenDialog = null;
  * @param {{ title?: any, message?: any, body?: any, okLabel?: any,
  *           cancelLabel?: any, extraButtons?: { label: string, value: any }[],
  *           mode?: any, parent?: any,
- *           cancel?: boolean, styles?: any[], windowClass?: string }} opts
+ *           cancel?: boolean, styles?: any[], windowClass?: string,
+ *           growBody?: boolean, primaryEnabled?: boolean }} opts
  */
 function openDialog({
   title,
@@ -84,8 +87,32 @@ function openDialog({
   cancel: showCancel = true,
   styles,
   windowClass,
+  growBody = false,
+  primaryEnabled = true,
 }) {
-  return new Promise((resolve) => {
+  // The primary-button control handle (Risk #1 fix, shell-migration epic
+  // #420 picker-family PR-A4): a caller that needs to enable/disable the OK
+  // button or programmatically accept — the file picker's OK-enable-on-
+  // selection + double-click-to-confirm behavior — used to reach for
+  // `document.querySelector(".cb-dialog .cb-dialog-btn.primary")`, a GLOBAL
+  // selector that matches nothing (or the WRONG dialog) once the body is a
+  // widget tree mounted asynchronously, and breaks outright when a second
+  // dialog is stacked on top. Instead, `openDialog`/`customDialog` return the
+  // usual `Promise<boolean>` (so every existing `await customDialog(...)`
+  // call site is unaffected) with a `.primary` handle attached to that SAME
+  // promise object — `{ setEnabled(bool), accept() }` — populated
+  // SYNCHRONOUSLY (the Promise executor below runs synchronously during
+  // `new Promise()` construction, before this function returns), so a caller
+  // can wire it up immediately with no RAF/timing dance. `accept()` gates on
+  // the current enabled state, same as a real disabled button swallowing a
+  // click. Stub methods here are overwritten in place once the executor
+  // runs — the object identity (`primaryControl`) never changes, so a
+  // caller holding the handle sees the real implementation transparently.
+  const primaryControl = {
+    setEnabled() {},
+    accept() {},
+  };
+  const promise = new Promise((resolve) => {
     const cancelValue = mode === "confirm" || mode === "custom" ? false : undefined;
     const okValue = mode === "confirm" || mode === "custom" ? true : undefined;
 
@@ -133,6 +160,24 @@ function openDialog({
     if (parentWin) parentWin._cbSheet = slot;
     else screenDialog = slot;
 
+    // Wire the primary-button handle. `primaryEnabled` seeds the state a
+    // caller wants at open (e.g. the file picker opens with nothing
+    // selected → primaryEnabled: false); setEnabled()/accept() are then
+    // live for as long as the dialog is open, no matter when the caller
+    // invokes them relative to the async mount below.
+    let primaryOn = !!primaryEnabled;
+    let okBtnRef = /** @type {any} */ (null);
+    function applyPrimaryEnabled() {
+      okBtnRef?.disabled(!primaryOn);
+    }
+    primaryControl.setEnabled = (v) => {
+      primaryOn = !!v;
+      applyPrimaryEnabled();
+    };
+    primaryControl.accept = () => {
+      if (primaryOn) resolveWith(okValue);
+    };
+
     // Dynamic imports break the static cycle dialog → app-mount → window-actions
     // → dialog (mountWindow) and the boot-graph hazard above (toolkit.ts).
     // Both are only needed at call time.
@@ -150,6 +195,12 @@ function openDialog({
         .lineHeight(1.3)
         .preWrap();
       if (mobile) bodyBox.flex("1 1 auto").padX(20).padY(20).scrollY();
+      // growBody: the caller's content wants to fill a resizable dialog
+      // window (the file picker) rather than shrink-to-fit its own padding —
+      // flex the body box itself instead of a `.cb-dialog-body:has(...)`
+      // stylesheet rule (which can't reach across shadow boundaries anyway;
+      // this is a plain fluent call on a widget dialog.js already owns).
+      if (growBody) bodyBox.flexCol().grow().minH(0);
       if (bodyContent instanceof Widget) bodyBox.child(bodyContent);
       else if (bodyContent) bodyBox.el.appendChild(bodyContent);
       else bodyBox.text(message || "");
@@ -188,6 +239,8 @@ function openDialog({
       });
       okBtn.onClick(() => resolveWith(okValue));
       btnsBox.child(okBtn);
+      okBtnRef = okBtn;
+      applyPrimaryEnabled();
 
       disposeContent = () => {
         bodyBox.dispose();
@@ -272,6 +325,14 @@ function openDialog({
       });
     });
   });
+  // Attach the (already-live — see the comment above) primary-button handle
+  // to the promise itself, so `customDialog(...)` stays a drop-in
+  // `Promise<boolean>` for every existing `await customDialog(...)` call
+  // site while a caller that needs it can read `.primary` off the very
+  // value it's about to await: `const dlg = customDialog({...});
+  // dlg.primary.setEnabled(false); const ok = await dlg;`.
+  /** @type {any} */ (promise).primary = primaryControl;
+  return promise;
 }
 
 export function alertDialog(message, opts = {}) {
@@ -297,17 +358,34 @@ export function confirmDialog(message, opts = {}) {
 // `body` is a `Widget` (sdk/gui/toolkit.ts — the toolkit path every NEW
 // caller should use; its whole tree is disposed when the dialog settles,
 // same as a toolkit view's own teardown) or a raw DOM `Node` (the sanctioned
-// escape hatch for a hand-rolled body — the file picker, permission prompts,
-// boot-session — that path is unchanged and stays supported indefinitely).
+// escape hatch for a hand-rolled body — permission prompts, boot-session —
+// that path is unchanged and stays supported indefinitely).
 // `styles` adopts extra stylesheets (CSSStyleSheet | Promise) into the
 // dialog's shadow root so body markup that needs its own CSS is styled —
-// e.g. the file picker passes cb-file-picker.css, butler its settings sheet.
+// e.g. the file picker still adopts folder-view.js's folderViewSheet() +
+// icon-tile.js's iconTileSheet() for the listing's internal DOM, butler its
+// settings sheet.
 // `windowClass` adds a class to the cb-window itself (light DOM) for sizing /
 // making it resizable — the file picker uses it to be a 600×460 resizable
 // window instead of a shrink-to-fit dialog.
 // `extraButtons` adds buttons between Cancel and OK; each `{ label, value }`
 // resolves the dialog with its value (e.g. the script-permission prompt's
 // three-way Always / Once / Never).
+// `growBody: true` flexes the body box to fill the (resizable) dialog window
+// instead of shrink-to-fit — pair with a `windowClass` that gives the window
+// real height (the file picker).
+// `primaryEnabled` (default `true`) seeds the OK button's initial enabled
+// state. The RETURNED PROMISE also carries a `.primary` handle —
+// `{ setEnabled(enabled), accept() }` — live from the moment `customDialog`
+// returns (see `openDialog`'s comment): a caller that gates OK on a
+// selection (the file picker) drives it directly instead of reaching for
+// `document.querySelector(".cb-dialog .cb-dialog-btn.primary")`, which
+// breaks once the body is a widget tree and matches the WRONG dialog when
+// one is stacked over another.
+//   const dlg = customDialog({ body, primaryEnabled: false });
+//   onSelectionChange(() => dlg.primary.setEnabled(hasSelection()));
+//   onDoubleClick(() => dlg.primary.accept()); // no-ops while disabled
+//   const ok = await dlg;
 //
 // `parent` defaults to a CENTERED MODAL (null), NOT the active window. A
 // custom dialog is usually a system-level surface (picker, Open With, form)
@@ -320,7 +398,8 @@ export function confirmDialog(message, opts = {}) {
  * @param {{ title?: any, body?: any, okLabel?: any, cancelLabel?: any,
  *           extraButtons?: { label: string, value: any }[],
  *           parent?: any, cancel?: boolean, styles?: any[],
- *           windowClass?: string }} [opts]
+ *           windowClass?: string, growBody?: boolean,
+ *           primaryEnabled?: boolean }} [opts]
  */
 export function customDialog({
   title,
@@ -332,6 +411,8 @@ export function customDialog({
   cancel,
   styles,
   windowClass,
+  growBody,
+  primaryEnabled,
 } = {}) {
   return openDialog({
     title,
@@ -343,6 +424,8 @@ export function customDialog({
     cancel,
     styles,
     windowClass,
+    growBody,
+    primaryEnabled,
     mode: "custom",
   });
 }

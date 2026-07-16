@@ -15,7 +15,6 @@ import {
   Box,
   Label,
   Button,
-  GhostButton,
   Tree,
   SplitView,
   SearchField,
@@ -23,8 +22,8 @@ import {
   StatusBar,
   Toolbar,
   Icon,
+  ViewToggle,
   signal,
-  computed,
   accent,
   fg,
   type Signal,
@@ -104,38 +103,16 @@ export function buildFilerView(
     .padY(4)
     .child(tree);
 
-  // View-mode toggle — the classic .cb-view-toggle segmented pair: a
-  // bordered/tinted outer frame, 28px-wide flat buttons with a divider
-  // between them, accent(.22) wash on the active segment.
-  function modeBtn(mode: FilerViewMode, icon: string, label: string): Button {
-    return new GhostButton()
-      .inlineFlex()
-      .justify("center")
-      .minW(0)
-      .w(28)
-      .p(0)
-      .rounded(0)
-      .border("transparent")
-      .color(fg())
-      .hover((b) => b.bg(accent(0.12)))
-      .tooltip(label)
-      .attr("aria-label", label)
-      .selected(
-        computed(() => viewMode.get() === mode),
-        (b) => b.bg(accent(0.22)).color(accent()),
-      )
-      .child(new Icon(icon).w(16).h(16))
-      .onClick(() => viewMode.set(mode));
-  }
-  const listModeBtn = modeBtn("list", "bulletlist", "List view");
-  const iconModeBtn = modeBtn("icons", "grid-2x2", "Icon view").borderLeft(accent(0.35));
-  const modeToggle = new Box()
-    .flexRow()
-    .flexNone()
-    .border(accent(0.35))
-    .bg(accent(0.06))
-    .child(listModeBtn)
-    .child(iconModeBtn);
+  // View-mode toggle — the shared ViewToggle widget (shell-migration epic
+  // #420, picker-family PR-A4: promoted off this hand-rolled recipe once
+  // the file picker became a second consumer).
+  const modeToggle = new ViewToggle<FilerViewMode>(
+    [
+      { value: "list", icon: "bulletlist", label: "List view" },
+      { value: "icons", icon: "grid-2x2", label: "Icon view" },
+    ],
+    viewMode,
+  );
 
   // Find toggle — matches .cb-filer-find-btn (bordered command-button
   // density, not the chromeless view-toggle segments).

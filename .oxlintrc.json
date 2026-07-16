@@ -20,6 +20,7 @@
         "js/apps/butler/butler-window.ts",
         "js/apps/calendar/calendar-editor-window.ts",
         "js/apps/calendar/calendar-window.ts",
+        "js/apps/calendar/invite-card.ts",
         "js/apps/cam/cam-window.ts",
         "js/apps/chirp/chirp-window.ts",
         "js/apps/chopper/chopper-window.ts",

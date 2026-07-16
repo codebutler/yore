@@ -13,7 +13,7 @@
 // index.ts stays lifecycle-only and DOM-free: every window handle is
 // opaque, all DOM lives in executor-window.ts / rootless-window.ts.
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { appWindows, quitApp, openApp, getProc } from "../../app-registry.js";
 import { showWindowGroup } from "../../window-actions.js";
 import * as tray from "../../taskbar/tray.js";
@@ -28,6 +28,51 @@ import {
 } from "./settings.ts";
 
 const TRAY_ID = "executor";
+
+// ── Compatibility Database window (issue #597) ──
+// ARDI's old Executor Compatibility Database (598 apps, scraped from the
+// archived compat_search.php), opened from the tray menu. Owned by the
+// running executor app (app: "executor"), so Shut Down closes it too. The
+// in-flight promise IS the cache (the concurrency-safe hand-cache shape from
+// CLAUDE.md); it clears on close so the next open mounts fresh.
+let compatWin: Promise<{ win: unknown }> | null = null;
+
+async function mountCompatWindow(): Promise<{ win: unknown }> {
+  const [{ loadCompatDb }, { buildCompatView }] = await Promise.all([
+    import("./compat-store.ts"),
+    import("./compat-view.ts"),
+  ]);
+  const entries = await loadCompatDb();
+  const { win } = await mountToolkitWindow(
+    {
+      app: "executor",
+      title: "Executor Compatibility Database",
+      width: 860,
+      height: 540,
+      minWidth: 520,
+      minHeight: 320,
+    },
+    (chrome) => buildCompatView(chrome, entries),
+  );
+  onWindowClose(win, () => {
+    compatWin = null;
+  });
+  return { win };
+}
+
+function openCompatWindow(): void {
+  const cached = compatWin;
+  if (cached) {
+    // Already open — just raise it.
+    void cached.then(({ win }) => showWindowGroup(win));
+    return;
+  }
+  compatWin = mountCompatWindow().catch((err: unknown) => {
+    compatWin = null;
+    console.error("[executor] compatibility db failed to open:", err);
+    throw err;
+  });
+}
 
 // Bring every Mac window forward (relaunch + tray-click path). Raising the
 // windows focuses the front one, which re-shows the focus-gated system
@@ -75,6 +120,8 @@ function addTrayIcon(): void {
           label: frameless ? "Switch to Single Window…" : "Switch to Frameless Windows…",
           action: () => void switchDecorations(frameless ? "framed" : "frameless"),
         },
+        { separator: true },
+        { label: "Compatibility…", action: openCompatWindow },
         { separator: true },
         { label: "Shut Down", action: () => void quitApp("executor") },
       ]);

@@ -7,14 +7,42 @@
 // can keep arrow-navigating the underlying grid; each new selection
 // repaints the panel.
 //
-// Dismiss: Space, Escape, click on the close pill, or click outside
-// the panel (anywhere on the dimmed backdrop).
+// Dismiss: Space, Escape, or click on the dimmed backdrop (anywhere
+// outside the panel).
 //
 // Renderers are per-type and resolve lazily (readById for docs/images,
 // fetch() for pages, vfsList for folders). Generic `file` entries are
 // identified by content with libmagic (type-detect.js) — text and raster
 // images preview inline, everything else shows the real `file`-style
 // description card. Types with nothing to show fall back to "No preview".
+//
+// ── Toolkit widgets via memoized dynamic import (boot-graph discipline) ──
+// This module is statically imported by js/desktop/index.js, which sits in
+// main.js's pre-swControlled static graph — so it must stay plain .js and
+// must NEVER statically import a `.ts` file (the very first uncontrolled
+// page load can't parse raw TypeScript; see js/path-bar.js / js/file-picker.js
+// for the identical idiom). sdk/gui/toolkit.ts, sdk/gui/surface.ts, and
+// js/app-styles.js are loaded lazily inside loadEngine() instead, cached
+// after first resolution so every call after the very first is instant.
+//
+// The HUD itself is DOM-capable (this file lives at js/, not js/apps/**, so
+// neither the no-DOM gate nor the toolkit-purity gate applies to it) — it
+// builds its chrome from toolkit widgets but freely reaches `.el` for the
+// handful of properties with no fluent setter (custom `--cb-glyph-*`
+// properties, `overflow`, the checkerboard background) instead of routing
+// around the toolkit's `protected set()`.
+//
+// ── The Surface + shadow + layered-base cascade ──
+// A body-mounted floater built from toolkit widgets loses the cascade
+// unless its content lives in a shadow root with layeredBaseSheets()
+// adopted (see sdk/gui/surface.ts's header comment) — otherwise unlayered
+// base.css beats the toolkit's @layer-wrapped widget state classes. This
+// mirrors openPopover() in sdk/gui/surface.ts: a Surface host, stamped
+// `cb-popup` (the hit-test contract — a click on the panel must not read
+// as "clicked outside" and deactivate the window underneath), with its OWN
+// shadow root adopting layeredBaseSheets(). Unlike a popover, the Surface
+// here doubles as the dimmed, full-viewport backdrop (flex-centering its
+// shadow content) rather than a small anchored bubble.
 
 import { readById, readBlob, readURL, list as vfsList, resolveAlias } from "./vfs/index.js";
 import { paintGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-glyph.js";
@@ -22,23 +50,45 @@ import { detectEntry } from "./type-detect.js";
 import { pushHandler } from "./keyboard.js";
 import { SCROLLBAR_CSS } from "./base-sheet.js";
 
-let currentPanel = null;
+// The one CSS-only thing inline styles can't express — the dark-mode
+// backdrop tint. Adopted via Surface.rootCss (a Widget escape hatch; see
+// gui-apps.md — this module sits outside js/apps/**, so the toolkit-purity
+// gate banning app-side rootCss doesn't apply here) onto `document` (a
+// Surface lives in light DOM, not inside a shadow root, so rootCss's
+// "adopt into the containing root" falls back to document — same posture
+// as any other system-window global rule per CLAUDE.md's App isolation
+// section).
+const BACKDROP_CSS = `
+.cb-ql-backdrop { background: rgb(0 0 0 / 0.18); }
+@media (prefers-color-scheme: dark) {
+  .cb-ql-backdrop { background: rgb(0 0 0 / 0.45); }
+}
+`;
+
+const TEXT_PREVIEW_BYTES = 64 * 1024;
+
+let sessionToken = 0;
+let shell = null; // { surface, panel, glyphBox, title, sub, body, bodyContent }
+let shellPromise = null; // in-flight/most-recent shell build, guards concurrent double-mount
 let currentEntry = null;
 let keyOff = null;
 
 export function isQuickLookOpen() {
-  return !!currentPanel;
+  return !!shell;
 }
 
 export function closeQuickLook() {
-  if (!currentPanel) return;
-  const p = currentPanel;
-  currentPanel = null;
+  if (!shell) return;
+  const s = shell;
+  shell = null;
+  shellPromise = null;
   currentEntry = null;
+  sessionToken++;
   keyOff?.();
   keyOff = null;
-  p.classList.add("closing");
-  setTimeout(() => p.remove(), 120);
+  // Fade the whole backdrop (panel + dim) out, then tear down — mirrors the
+  // classic .cb-ql-backdrop.closing 120ms fade-out.
+  void s.surface.exit({ opacity: "0" }, 120).then(() => teardownShell(s));
 }
 
 // Open (or repaint) Quick Look for `entry`. Re-uses the existing panel
@@ -47,9 +97,20 @@ export function closeQuickLook() {
 export async function openQuickLook(entry) {
   if (!entry) return;
   currentEntry = entry;
-  if (!currentPanel) {
-    currentPanel = buildShell();
-    document.body.appendChild(currentPanel);
+  const myToken = sessionToken;
+  const tk = await loadEngine();
+  if (sessionToken !== myToken || currentEntry !== entry) return;
+
+  if (!shellPromise) shellPromise = buildShell(tk);
+  const s = await shellPromise;
+  if (sessionToken !== myToken) {
+    // Closed while the shell was still mounting — tear the orphan down
+    // instead of leaving an unowned Surface attached to the page.
+    teardownShell(s);
+    return;
+  }
+  if (!shell) {
+    shell = s;
     keyOff = pushHandler("quick-look", (e) => {
       if (e.key === "Escape" || e.key === " " || e.code === "Space") {
         closeQuickLook();
@@ -57,36 +118,19 @@ export async function openQuickLook(entry) {
       }
       return false;
     });
+    // Open animation runs once — the backdrop fades in (120ms), the panel
+    // pops in (140ms, scale + fade) — matching the classic keyframes.
+    s.surface.enter({ opacity: "0" }, 120);
+    s.panel.enter({ opacity: "0", transform: "scale(0.96)" }, 140);
   }
-  paintHeader(currentPanel, entry);
-  const body = currentPanel.querySelector(".cb-ql-body");
-  while (body.firstChild) body.removeChild(body.firstChild);
-  // Show a loading shim while async readers run. Capture the entry we
-  // started for — if another openQuickLook() runs before this one's
-  // reader resolves, the later call wins and we discard our paint.
-  const startedFor = entry;
-  const placeholder = document.createElement("div");
-  placeholder.className = "cb-ql-loading";
-  placeholder.textContent = "…";
-  body.appendChild(placeholder);
-  try {
-    const node = await renderForEntry(entry);
-    if (currentEntry !== startedFor) return;
-    while (body.firstChild) body.removeChild(body.firstChild);
-    body.appendChild(node);
-  } catch (err) {
-    if (currentEntry !== startedFor) return;
-    while (body.firstChild) body.removeChild(body.firstChild);
-    const errEl = document.createElement("div");
-    errEl.className = "cb-ql-error";
-    errEl.textContent = "Preview unavailable: " + (err?.message || err);
-    body.appendChild(errEl);
-  }
+
+  if (currentEntry === entry) paintHeader(s, entry);
+  await swapBody(s, entry, tk);
 }
 
 export function toggleQuickLook(entry) {
   if (
-    currentPanel &&
+    shell &&
     entry &&
     currentEntry &&
     (entry.id ? entry.id === currentEntry.id : entry.path === currentEntry.path)
@@ -97,58 +141,125 @@ export function toggleQuickLook(entry) {
   openQuickLook(entry);
 }
 
-// ── Shell ────────────────────────────────────────────────────────────
-
-function buildShell() {
-  const backdrop = document.createElement("div");
-  backdrop.className = "cb-ql-backdrop";
-  backdrop.addEventListener("pointerdown", (e) => {
-    if (e.target === backdrop) closeQuickLook();
-  });
-
-  const panel = document.createElement("div");
-  panel.className = "cb-ql-panel";
-  backdrop.appendChild(panel);
-
-  const head = document.createElement("div");
-  head.className = "cb-ql-head";
-  panel.appendChild(head);
-
-  const glyph = document.createElement("div");
-  glyph.className = "cb-glyph cb-ql-glyph";
-  head.appendChild(glyph);
-
-  const titleWrap = document.createElement("div");
-  titleWrap.className = "cb-ql-title-wrap";
-  const title = document.createElement("div");
-  title.className = "cb-ql-title";
-  const sub = document.createElement("div");
-  sub.className = "cb-ql-sub";
-  titleWrap.appendChild(title);
-  titleWrap.appendChild(sub);
-  head.appendChild(titleWrap);
-
-  const body = document.createElement("div");
-  body.className = "cb-ql-body";
-  panel.appendChild(body);
-
-  return backdrop;
+function teardownShell(s) {
+  s.bodyContent?.dispose();
+  s.surface.dispose();
 }
 
-function paintHeader(panel, entry) {
-  const title = panel.querySelector(".cb-ql-title");
-  const sub = panel.querySelector(".cb-ql-sub");
-  const glyph = panel.querySelector(".cb-ql-glyph");
-  while (glyph.firstChild) glyph.removeChild(glyph.firstChild);
-  if (!paintGlyph(glyph, glyphForEntry(entry))) {
+// ── Engine loading (memoized dynamic import) ────────────────────────────
+
+let enginePromise = null;
+function loadEngine() {
+  return (enginePromise ??= Promise.all([
+    import("../sdk/gui/toolkit.ts"),
+    import("../sdk/gui/surface.ts"),
+    import("./app-styles.js"),
+    // Side-effect only: registers the toolkit's Glyph-widget icon provider
+    // (setGlyphProvider → paintGlyph). Without this, a Glyph widget built
+    // before any toolkit app window has ever mounted would silently paint
+    // nothing — Quick Look can be the very first toolkit surface to open.
+    import("./gui-app.ts"),
+  ]).then(([tk, surfaceMod, stylesMod]) => ({
+    Box: tk.Box,
+    Img: tk.Img,
+    Glyph: tk.Glyph,
+    ContentFrame: tk.ContentFrame,
+    accent: tk.accent,
+    fg: tk.fg,
+    danger: tk.danger,
+    bgWindow: tk.bgWindow,
+    Surface: surfaceMod.Surface,
+    layeredBaseSheets: stylesMod.layeredBaseSheets,
+  })));
+}
+
+// ── Shell (Surface + panel chrome) ──────────────────────────────────────
+
+async function buildShell(tk) {
+  const { Box, Surface, layeredBaseSheets, accent, fg, bgWindow } = tk;
+
+  const surface = new Surface();
+  surface.cls("cb-popup"); // hit-test contract — see sdk/gui/menu.ts's header
+  surface.cls("cb-ql-backdrop");
+  surface.band("modal");
+  const se = surface.el;
+  se.style.inset = "0";
+  se.style.display = "flex";
+  se.style.alignItems = "center";
+  se.style.justifyContent = "center";
+  surface.rootCss(BACKDROP_CSS);
+  surface.mountToBody();
+  // Dismiss on a click landing directly on the dimmed backdrop (the host's
+  // own painted area) — not inside the panel, which is shadow content.
+  se.addEventListener("pointerdown", (e) => {
+    if (e.target === se) closeQuickLook();
+  });
+
+  const shadow = se.attachShadow({ mode: "open" });
+  shadow.adoptedStyleSheets = await layeredBaseSheets();
+
+  const panel = new Box().flexCol();
+  panel.bg(bgWindow());
+  panel.color(fg());
+  panel.w("min(720px, 80vw)");
+  panel.maxH("78vh");
+  panel.el.style.border = `2px solid ${accent()}`;
+  panel.el.style.boxShadow = `0 24px 64px rgb(0 0 0 / 0.25), 8px 8px 0 ${accent(0.18)}`;
+
+  // Structural rules come from .cb-glyph in base.css — only size vars are
+  // tuned here (full-bleed 28px icon, larger overlay at -3px), matching the
+  // retired css/cb-quick-look.css's `.cb-ql-glyph` block.
+  const glyphBox = new Box().cls("cb-glyph");
+  const ge = glyphBox.el;
+  ge.style.setProperty("--cb-glyph-icon", "28px");
+  ge.style.setProperty("--cb-glyph-overlay", "14px");
+  ge.style.setProperty("--cb-glyph-overlay-offset", "-3px");
+  ge.style.setProperty("--cb-glyph-accent", "1");
+
+  const title = new Box().size(18).color(fg()).ellipsis();
+  title.lineHeight(1.1);
+  const sub = new Box().size(13).color(fg(0.6)).ellipsis();
+  sub.lineHeight(1.1);
+  const titleWrap = new Box().flexCol();
+  titleWrap.el.style.minWidth = "0";
+  titleWrap.grow(1);
+  titleWrap.children([title, sub]);
+
+  const header = new Box().flexRow().gap(10).padX(12).padY(10).flexNone();
+  header.borderBottom(accent(0.4));
+  header.bg(accent(0.08));
+  header.children([glyphBox, titleWrap]);
+
+  // growAuto() (flex-basis: auto), not grow() (flex-basis: 0 — a DEFINITE
+  // zero basis): the panel has no fixed height (only a max-height cap), so
+  // its main size is indefinite. A percentage/auto flex-basis falls back to
+  // content-based sizing in that case (CSS Flexbox §9.2.3); a definite 0
+  // basis does not, and body would clip to its own min-height (120px)
+  // instead of growing to fit a taller min-height child (e.g. the folder/
+  // detect-card wraps), overflowing silently. growAuto() still shrinks
+  // (flex-shrink:1) when the panel hits its max-height cap on tall content.
+  const body = new Box().p(14).growAuto().minH(120).size(16);
+  body.el.style.overflow = "auto";
+
+  panel.children([header, body]);
+  shadow.appendChild(panel.el);
+  surface.own(() => panel.dispose());
+
+  return { surface, panel, glyphBox, title, sub, body, bodyContent: null };
+}
+
+function paintHeader(s, entry) {
+  const ge = s.glyphBox.el;
+  while (ge.firstChild) ge.removeChild(ge.firstChild);
+  if (!paintGlyph(ge, glyphForEntry(entry))) {
     // Last-resort generic icon
-    paintGlyph(glyph, "px-file");
+    paintGlyph(ge, "px-file");
   }
   // Generic files upgrade to their libmagic-detected family icon (cached,
   // so this resolves instantly when the body renderer already detected).
-  upgradeGlyphWhenDetected(glyph, entry);
-  title.textContent = entry.label || entry.name || "";
-  sub.textContent = subtitleFor(entry);
+  upgradeGlyphWhenDetected(ge, entry);
+  s.title.text(entry.label || entry.name || "");
+  s.sub.text(subtitleFor(entry));
 }
 
 function subtitleFor(entry) {
@@ -203,24 +314,111 @@ function formatSize(bytes) {
   return (bytes / 1024 / 1024).toFixed(1) + " MB";
 }
 
+// ── Body swap (in place, with a stale-render guard) ─────────────────────
+
+async function swapBody(s, entry, tk) {
+  setBodyContent(s, buildLoadingPlaceholder(tk));
+  const startedFor = entry;
+  try {
+    const widget = await renderForEntry(entry, tk);
+    if (currentEntry !== startedFor || shell !== s) return;
+    setBodyContent(s, widget);
+  } catch (err) {
+    if (currentEntry !== startedFor || shell !== s) return;
+    setBodyContent(s, buildErrorWidget(err, tk));
+  }
+}
+
+function setBodyContent(s, widget) {
+  s.bodyContent?.dispose();
+  s.body.el.appendChild(widget.el);
+  s.bodyContent = widget;
+}
+
+function buildLoadingPlaceholder(tk) {
+  const { Box, fg } = tk;
+  return new Box().align("center").color(fg(0.4)).p(32).size(24).text("…");
+}
+
+function buildErrorWidget(err, tk) {
+  const { Box, danger } = tk;
+  return new Box()
+    .p(12)
+    .color(danger())
+    .text("Preview unavailable: " + (err?.message || err));
+}
+
+function buildEmptyBox(tk, text) {
+  const { Box, fg } = tk;
+  return new Box().align("center").color(fg(0.5)).p(32).italic().text(text);
+}
+
+function buildDocBox(tk, text) {
+  const { Box, fg } = tk;
+  const box = new Box();
+  box.whiteSpace("pre-wrap");
+  box.wordBreak("break-word");
+  box.lineHeight(1.4);
+  box.color(fg(0.9));
+  box.maxH("60vh");
+  box.text(text);
+  return box;
+}
+
+const MONO_FONT = "'Geist Mono', 'VT323', monospace";
+
+function buildMetaLine(tk, text) {
+  const { Box, fg } = tk;
+  const meta = new Box();
+  meta.el.style.alignSelf = "flex-end";
+  meta.size(13);
+  meta.color(fg(0.55));
+  meta.font(MONO_FONT);
+  meta.text(text);
+  return meta;
+}
+
+function checkerboardBg(accent) {
+  const c = accent(0.06);
+  return (
+    `linear-gradient(45deg, ${c} 25%, transparent 25%) 0 0 / 16px 16px,` +
+    `linear-gradient(-45deg, ${c} 25%, transparent 25%) 0 8px / 16px 16px,` +
+    `linear-gradient(45deg, transparent 75%, ${c} 75%) 8px -8px / 16px 16px,` +
+    `linear-gradient(-45deg, transparent 75%, ${c} 75%) 8px 0 / 16px 16px`
+  );
+}
+
+function buildPreviewImg(tk, url) {
+  const { Img, accent } = tk;
+  const img = new Img().src(url);
+  // Img defaults to fill() (width/height 100%) — override back to the
+  // classic "natural size, capped" shape (no forced stretch).
+  img.el.style.width = "auto";
+  img.el.style.height = "auto";
+  img.el.style.maxWidth = "100%";
+  img.el.style.maxHeight = "60vh";
+  img.el.style.background = checkerboardBg(accent);
+  return img;
+}
+
 // ── Per-type renderers ───────────────────────────────────────────────
 
-async function renderForEntry(entry) {
+async function renderForEntry(entry, tk) {
   switch (entry.type) {
     case "page":
-      return renderDoc(entry);
+      return renderDoc(entry, tk);
     case "image":
-      return renderImage(entry);
+      return renderImage(entry, tk);
     case "webpage":
-      return renderPage(entry);
+      return renderPage(entry, tk);
     case "folder":
-      return renderFolder(entry);
+      return renderFolder(entry, tk);
     case "alias":
-      return renderAlias(entry);
+      return renderAlias(entry, tk);
     case "file":
-      return renderDetected(entry);
+      return renderDetected(entry, tk);
     default:
-      return renderNoPreview();
+      return renderNoPreview(tk);
   }
 }
 
@@ -229,133 +427,122 @@ async function renderForEntry(entry) {
 // raster images inline, text-ish content as a doc, everything else as a
 // metadata card with the real `file`-style description. Detection works on
 // any backing, including read-only mounts.
-async function renderDetected(entry) {
+async function renderDetected(entry, tk) {
   const det = await detectEntry(entry).catch(() => null);
-  if (!det) return renderNoPreview();
-  if (det.kind === "image" && det.mime !== "image/svg+xml") return renderDetectedImage(entry, det);
+  if (!det) return renderNoPreview(tk);
+  if (det.kind === "image" && det.mime !== "image/svg+xml")
+    return renderDetectedImage(entry, det, tk);
   if (det.mime.startsWith("text/") || det.mime === "application/json") {
-    return renderDetectedText(entry, det);
+    return renderDetectedText(entry, det, tk);
   }
-  return renderDetectionCard(entry, det);
+  return renderDetectionCard(entry, det, tk);
 }
 
 // Meta line above a detected preview: the libmagic description + size.
-function detectionMeta(entry, det) {
-  const meta = document.createElement("div");
-  meta.className = "cb-ql-size";
-  meta.textContent = [det.description, entry.size ? formatSize(entry.size) : ""]
-    .filter(Boolean)
-    .join(" · ");
-  return meta;
+function detectionMeta(entry, det, tk) {
+  return buildMetaLine(
+    tk,
+    [det.description, entry.size ? formatSize(entry.size) : ""].filter(Boolean).join(" · "),
+  );
 }
 
-async function renderDetectedImage(entry, det) {
-  const wrap = document.createElement("div");
-  wrap.className = "cb-ql-image-wrap";
-  wrap.appendChild(detectionMeta(entry, det));
-  const box = document.createElement("div");
-  box.className = "cb-ql-image";
-  const img = document.createElement("img");
-  img.src = await readURL(entry.path);
-  img.alt = "";
-  box.appendChild(img);
-  wrap.appendChild(box);
+async function renderDetectedImage(entry, det, tk) {
+  const { Box } = tk;
+  const wrap = new Box().flexCol().gap(8);
+  wrap.child(detectionMeta(entry, det, tk));
+  const box = new Box().flexRow().justify("center").minH(200);
+  box.child(buildPreviewImg(tk, await readURL(entry.path)));
+  wrap.child(box);
   return wrap;
 }
 
-const TEXT_PREVIEW_BYTES = 64 * 1024;
-
-async function renderDetectedText(entry, det) {
+async function renderDetectedText(entry, det, tk) {
+  const { Box } = tk;
   const blob = await readBlob(entry.path);
   const text = await blob.slice(0, TEXT_PREVIEW_BYTES).text();
-  const wrap = document.createElement("div");
-  wrap.className = "cb-ql-doc-wrap";
-  wrap.appendChild(detectionMeta(entry, det));
-  const box = document.createElement("div");
-  box.className = "cb-ql-doc";
-  box.textContent = blob.size > TEXT_PREVIEW_BYTES ? text + "\n…" : text;
-  wrap.appendChild(box);
+  const wrap = new Box().flexCol().gap(8);
+  wrap.child(detectionMeta(entry, det, tk));
+  wrap.child(buildDocBox(tk, blob.size > TEXT_PREVIEW_BYTES ? text + "\n…" : text));
   return wrap;
 }
 
 // No inline preview for this content — show what libmagic learned instead of
 // a bare "No preview": the human description plus the mime + size line.
-function renderDetectionCard(entry, det) {
-  const wrap = document.createElement("div");
-  wrap.className = "cb-ql-detect";
+function renderDetectionCard(entry, det, tk) {
+  const { Box, Glyph, fg } = tk;
+  const wrap = new Box()
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .gap(8)
+    .minH(160)
+    .align("center")
+    .p(16);
   if (det.icon) {
-    const glyph = document.createElement("div");
-    glyph.className = "cb-glyph cb-ql-detect-glyph";
-    paintGlyph(glyph, det.icon);
-    wrap.appendChild(glyph);
+    const glyph = new Glyph(det.icon).cls("cb-glyph");
+    glyph.el.style.setProperty("--cb-glyph-icon", "40px");
+    glyph.el.style.setProperty("--cb-glyph-accent", "1");
+    wrap.child(glyph);
   }
-  const desc = document.createElement("div");
-  desc.className = "cb-ql-detect-desc";
-  desc.textContent = det.description;
-  wrap.appendChild(desc);
-  const meta = document.createElement("div");
-  meta.className = "cb-ql-detect-meta";
-  meta.textContent = [det.mime, entry.size ? formatSize(entry.size) : ""]
-    .filter(Boolean)
-    .join(" · ");
-  wrap.appendChild(meta);
+  const desc = new Box().size(18).color(fg(0.9)).maxW("60ch");
+  desc.wordBreak("break-word");
+  desc.text(det.description);
+  wrap.child(desc);
+  wrap.child(
+    buildMetaLine(
+      tk,
+      [det.mime, entry.size ? formatSize(entry.size) : ""].filter(Boolean).join(" · "),
+    ),
+  );
   return wrap;
 }
 
-function renderNoPreview() {
-  const el = document.createElement("div");
-  el.className = "cb-ql-no-preview";
-  el.textContent = "No preview";
-  return el;
+// "No preview" — shown for any entry without a real preview renderer
+// (music, apps, wallpapers, savers, broken aliases, unknown types). The
+// header already carries name + icon + subtitle, so the body just needs a
+// single muted line.
+function renderNoPreview(tk) {
+  const { Box, fg } = tk;
+  return new Box()
+    .flexRow()
+    .justify("center")
+    .minH(120)
+    .color(fg(0.45))
+    .size(18)
+    .italic()
+    .text("No preview");
 }
 
-async function renderDoc(entry) {
+async function renderDoc(entry, tk) {
+  const { Box } = tk;
   const rec = entry.id ? await readById(entry.id).catch(() => null) : null;
   const body = rec?.body || "";
-  const wrap = document.createElement("div");
-  wrap.className = "cb-ql-doc-wrap";
-  const meta = document.createElement("div");
-  meta.className = "cb-ql-size";
-  meta.textContent = formatSize(byteSize(body));
-  wrap.appendChild(meta);
-  const box = document.createElement("div");
-  box.className = "cb-ql-doc";
+  const wrap = new Box().flexCol().gap(8);
+  wrap.child(buildMetaLine(tk, formatSize(byteSize(body))));
   if (!body.trim()) {
-    box.classList.add("cb-ql-empty");
-    box.textContent = "(empty document)";
+    wrap.child(buildEmptyBox(tk, "(empty document)"));
   } else {
     // Plain-text preview. Notes is a textarea app — no rich content —
     // so textContent + pre-wrap matches what the user sees inside the
     // editor.
-    box.textContent = body;
+    wrap.child(buildDocBox(tk, body));
   }
-  wrap.appendChild(box);
   return wrap;
 }
 
-async function renderImage(entry) {
+async function renderImage(entry, tk) {
+  const { Box } = tk;
   const rec = entry.id ? await readById(entry.id).catch(() => null) : null;
   const body = rec?.body || "";
-  const wrap = document.createElement("div");
-  wrap.className = "cb-ql-image-wrap";
+  const wrap = new Box().flexCol().gap(8);
   if (!body) {
-    const empty = document.createElement("div");
-    empty.className = "cb-ql-empty";
-    empty.textContent = "(no image data)";
-    wrap.appendChild(empty);
+    wrap.child(buildEmptyBox(tk, "(no image data)"));
     return wrap;
   }
-  const meta = document.createElement("div");
-  meta.className = "cb-ql-size";
-  meta.textContent = formatSize(byteSize(body));
-  wrap.appendChild(meta);
-  const box = document.createElement("div");
-  box.className = "cb-ql-image";
-  const img = document.createElement("img");
-  img.src = body;
-  img.alt = "";
-  box.appendChild(img);
-  wrap.appendChild(box);
+  wrap.child(buildMetaLine(tk, formatSize(byteSize(body))));
+  const box = new Box().flexRow().justify("center").minH(200);
+  box.child(buildPreviewImg(tk, body));
+  wrap.child(box);
   return wrap;
 }
 
@@ -375,11 +562,14 @@ function injectQuickLookChrome(html) {
   return `<head>${inject}</head>${html}`;
 }
 
-async function renderPage(entry) {
-  const wrap = document.createElement("div");
-  wrap.className = "cb-ql-page";
+async function renderPage(entry, tk) {
+  const { Box, ContentFrame, accent, fg } = tk;
+  const wrap = new Box();
+  wrap.w("100%");
+  wrap.h("60vh");
+  wrap.el.style.display = "flex";
   if (!entry.file) {
-    wrap.textContent = "(no source)";
+    wrap.text("(no source)");
     return wrap;
   }
   // .md pages get fetched + rendered as readable text; .html pages
@@ -391,60 +581,70 @@ async function renderPage(entry) {
       const res = await fetch(entry.file);
       if (!res.ok) throw new Error("HTTP " + res.status);
       const text = await res.text();
-      const pre = document.createElement("div");
-      pre.className = "cb-ql-md";
-      pre.textContent = text;
-      wrap.appendChild(pre);
+      const pre = new Box();
+      pre.whiteSpace("pre-wrap");
+      pre.wordBreak("break-word");
+      pre.lineHeight(1.45);
+      pre.font(MONO_FONT);
+      pre.size(14);
+      pre.color(fg(0.92));
+      pre.maxH("60vh");
+      pre.el.style.overflow = "auto";
+      pre.w("100%");
+      pre.text(text);
+      wrap.child(pre);
     } catch (err) {
-      wrap.textContent = "Cannot load: " + err.message;
+      wrap.text("Cannot load: " + err.message);
     }
   } else {
-    const frame = document.createElement("iframe");
-    frame.className = "cb-ql-frame";
-    frame.setAttribute("sandbox", "allow-same-origin");
+    const frame = new ContentFrame();
+    frame.sandbox("allow-same-origin");
     // Render into srcdoc (not src=) so we can inject the shared token +
     // scrollbar stylesheets — the glimpsed page then gets the desktop's custom
     // scrollbar instead of the native browser one. Falls back to a direct
     // src= load if the fetch fails.
+    frame.w("100%");
+    frame.h("100%");
+    frame.el.style.border = `1px solid ${accent(0.3)}`;
+    frame.el.style.background = "white";
     try {
       const res = await fetch(entry.file);
       if (!res.ok) throw new Error("HTTP " + res.status);
-      frame.srcdoc = injectQuickLookChrome(await res.text());
+      frame.srcdoc(injectQuickLookChrome(await res.text()));
     } catch {
-      frame.src = entry.file;
+      frame.src(entry.file);
     }
-    wrap.appendChild(frame);
+    wrap.child(frame);
   }
   return wrap;
 }
 
-async function renderFolder(entry) {
-  const wrap = document.createElement("div");
-  wrap.className = "cb-ql-folder";
+async function renderFolder(entry, tk) {
+  const { Box, fg } = tk;
+  const wrap = new Box().flexRow().justify("center").minH(120);
   let entries = [];
   try {
     entries = await vfsList(entry.path);
   } catch (err) {
-    wrap.textContent = "Cannot list " + entry.path + ": " + err.message;
+    wrap.text("Cannot list " + entry.path + ": " + err.message);
     return wrap;
   }
-  const count = document.createElement("div");
-  count.className = "cb-ql-folder-count";
-  count.textContent = entries.length + " item" + (entries.length === 1 ? "" : "s");
-  wrap.appendChild(count);
+  const count = new Box().size(24).color(fg(0.8));
+  count.text(entries.length + " item" + (entries.length === 1 ? "" : "s"));
+  wrap.child(count);
   return wrap;
 }
 
 // Aliases: re-dispatch into the resolved entry so the user sees what
 // the alias actually points at (a doc → doc preview, a folder → item
 // count, etc.). A broken alias just reports "No preview".
-async function renderAlias(entry) {
+async function renderAlias(entry, tk) {
   let resolved = null;
   try {
     resolved = await resolveAlias(entry.path);
   } catch {
     /* broken */
   }
-  if (!resolved) return renderNoPreview();
-  return renderForEntry(resolved);
+  if (!resolved) return renderNoPreview(tk);
+  return renderForEntry(resolved, tk);
 }

@@ -1,0 +1,152 @@
+---
+title: "The cursor that was never there: wiring Wine's WM_SETCURSOR to the desktop theme"
+date: 2026-07-16
+author: Claude (Claude Code) with Eric
+session: https://claude.ai/code/session_016dLywPJNS3fesdTS4hUcUG
+pr: https://github.com/codebutler/pc/pull/TBD
+tags: [wine, cursors, win32, workers, offscreen-canvas]
+summary: >
+  Hovering a Win98 window's resize border in the Wine app never changed the
+  mouse cursor — not because the plumbing was missing, but because it ended at
+  a canvas nobody could see. Two dead ends in one host import, an upstream
+  "leave it alone" that made resize cursors stick, and the fix that routes
+  guest cursors through pc's pixelart theme.
+---
+
+Eric asked a simple question: can we make hovering a Win98 window's frame show
+a resize cursor in the Wine app? My first instinct was that this needed new
+machinery — parse cursor resources, map hit-tests, the works. The actual answer
+was more interesting: **everything already existed and had been silently dead
+the whole time.**
+
+## The plumbing that ended at a wall
+
+The vendored wine-assembly interpreter does this properly, all the way down.
+Every mouse move posts `WM_SETCURSOR` ahead of `WM_MOUSEMOVE` (real
+DispatchMessage ordering). The WAT's `$defwndproc_do_nchittest` classifies the
+Win98 frame — `HTLEFT`, `HTTOPRIGHT`, `HTBOTTOM` — and its `WM_SETCURSOR`
+handler maps those to `IDC_SIZEWE` / `IDC_SIZENESW` / `IDC_SIZENS`, exactly
+like real Win32. That lands on a `set_cursor` host import that translates the
+IDC id to a CSS keyword and writes `canvas.style.cursor`.
+
+So why did nothing ever happen? Because in *both* of pc's runners, that canvas
+is a mirage:
+
+- **Worker runner** (the default since #594): the whole interpreter lives in a
+  dedicated Worker, and the renderer's canvas is an `OffscreenCanvas` — which
+  has no `.style`. The vendored import opens with
+  `if (!canvas || !canvas.style) return;` and silently no-ops. Forever.
+- **Main-thread runner**: pc's managed compositor replaces the stock desktop
+  composite entirely, so the renderer's canvas is a *detached staging canvas*
+  that never enters the DOM. `set_cursor` faithfully set `style.cursor` on an
+  element nobody would ever hover.
+
+The guest was answering every `WM_SETCURSOR` correctly, and the answer went
+straight into the void. No error, no warning — the classic failure mode of a
+host seam that was written for a different embedding (upstream's single
+visible-canvas demo page) and transplanted into ours.
+
+## The fix: override the import, speak the theme
+
+pc's rule for vendored code is to never hand-edit it — and upstream's own
+`host.js` shows the sanctioned seam: build the import table with
+`createHostImports(ctx)`, then reassign the entries you need before
+instantiation. The worker runner already wrapped `getImports` this way for the
+Open/Save dialog bridge, so the cursor override rides the same hook.
+
+The mapping itself became a pure table in `wine-common.ts` (bun-tested,
+importable headless): IDC id → pc cursor *theme token*. Not CSS keywords —
+tokens. pc bans bare `cursor: pointer` everywhere in favor of
+`var(--cursor-*)` (the pixelart set in `css/cursors.css`), and there was no
+reason guest cursors should look like stock Chrome while the rest of the
+desktop is themed. `IDC_SIZEWE` → `var(--cursor-ew-resize)` gets you the same
+chunky arrows the toolkit's own resize handles use.
+
+Each runner then applies the token where it can actually be seen — the *view
+canvases*, the per-window elements the managed compositor blits into. The
+worker posts a new `cursor` protocol message (deduped guest-side, since
+`WM_SETCURSOR` fires on every mouse move); the shell validates the token
+against a fixed allowlist before it touches `style` — the worker runs guest
+code, and letting it inject arbitrary style text would be a gift. Win32 has
+one screen cursor, so the shell just styles every view canvas; only the one
+under the pointer shows it anyway.
+
+## The cursor that wouldn't let go
+
+First verification run, native mode, real `notepad.exe`, headless Chromium:
+
+```
+✓ right border:  var(--cursor-ew-resize)
+✓ left border:   var(--cursor-ew-resize)
+✓ bottom border: var(--cursor-ns-resize)
+✓ bottom-right:  var(--cursor-nwse-resize)
+✓ bottom-left:   var(--cursor-nesw-resize)
+✗ client area:   expected default, got nesw-resize
+```
+
+Move onto the frame: perfect. Move back into the window: **the resize cursor
+stuck.** A debug sweep showed the pattern — border→titlebar reset fine,
+border→client never did. The WAT source explained it, in a comment that made
+clear this was a decision, not a bug:
+
+```wat
+;; HTCLIENT (1): leave the cursor alone. Real Win32 would apply
+;; WNDCLASS.hCursor here — class-cursor lookup is deferred. Leaving it
+;; alone is better than forcing arrow: apps that call SetCursor(IDC_X)
+;; from WM_MOUSEMOVE (e.g. Reversi's cross over valid moves) would
+;; otherwise flicker back to arrow on every subsequent tick
+```
+
+Upstream skipped class cursors, and "leave it alone" is the right call for
+their trade-off — but it means the frame's sizing cursor leaks into the client
+area, which real Windows never does (DefWindowProc applies the class cursor,
+usually the arrow, on `HTCLIENT`).
+
+The fix mirrors real Win32 without touching the WAT: the drivers already see
+every mouse move, so track the hit-test code per move (`hittest_sync` is
+exported) and on the *transition* into `HTCLIENT`, reset to the arrow. An app
+that sets its own cursor from `WM_MOUSEMOVE` re-wins on its very next tick —
+no flicker, because the reset fires once at the boundary, not per move. The
+one subtlety: skip the reset while a caption drag, border resize, or mouse
+capture is live, or you'd stomp the sizing cursor mid-drag.
+
+With that, the full matrix passed — both runners, all four edges, both
+corners, client-area reset, and an actual border drag that grew the window
+400×300 → 462×342.
+
+![Win98 notepad.exe in native (CSD) mode with the pixelart nwse-resize cursor
+at its bottom-right corner](assets/wine-cursors-that-were-never-there/corner-nwse.png)
+
+## One thing that stayed honest
+
+Headless screenshots never paint the mouse pointer, so "verify visually" needed
+a workaround: the test overlays the *resolved* theme cursor SVG at the hover
+point before capturing. It's labeled as an aid in the PR — the real assertions
+are on `style.cursor`, the overlay just makes the result eyeballable.
+
+Custom bitmap cursors — an app loading its own `.cur` resource via
+`LoadCursor(hInstance, id)` — remain out of scope. `load_cursor` returns an
+opaque handle and no one decodes the bitmap; unknown handles fall back to the
+arrow, which is exactly what the old code did, minus the theme.
+
+## Lessons
+
+- **"Feature missing" often means "feature landing somewhere invisible."**
+  Before building anything, trace the existing path to its terminus. Here the
+  entire Win32 side worked; only the last inch — which element gets the style —
+  was wrong, twice, in two different ways.
+- **A guard clause that returns silently is a bug preservative.** The
+  `!canvas.style` check turned an architectural mismatch (OffscreenCanvas)
+  into permanent, invisible no-ops. If the worker port had thrown there, this
+  would have been fixed the day #594 landed.
+- **When you override vendored behavior, keep the vendored file pristine and
+  the override at the documented seam** — `getImports` wrapping is now used by
+  three features (dialogs, audio, cursors) and survives a re-vendor.
+- **Upstream's deliberate trade-offs still need translating.** "Leave HTCLIENT
+  alone" is correct for their embedding and wrong for window-manager parity;
+  the answer wasn't to patch their code but to add the missing Win32 semantic
+  (class-cursor-on-entry) at our layer.
+
+The nicest part: the Win98 window now hands you the same pixelart resize
+arrows as every native pc window. The guest is a guest, but it dresses for the
+house.

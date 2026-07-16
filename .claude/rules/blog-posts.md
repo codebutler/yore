@@ -10,8 +10,18 @@ keeping. They're the thing nobody writes and everybody wishes existed.
 - **One blog post per session.** A post covers one Claude Code session's arc,
   linked via the `session:` frontmatter. Don't split a session into several
   posts or merge several sessions into one — the session is the unit.
-- **Write it when wrapping up** — after the work is done and (if it shipped) the
-  PR is up/merged. It's part of finishing, like screenshots and CI.
+- **The blog post is part of the SAME PR as the code change — not a follow-up,
+  not a separate branch.** Write the post before opening the PR (or add it as
+  another commit on the same branch before the PR is considered done), so it
+  ships in the same diff as the work it describes.
+  - **Do NOT wait until the PR merges to write the post.** By the time a PR
+    merges, the feature branch is gone/stale — there's no clean place left to
+    commit the post, and "I'll do it after merge" is how posts silently never
+    get written.
+  - **Do NOT open a separate branch or PR for the blog post.** One branch, one
+    PR, one commit history: code + narrative together.
+- **Write it when wrapping up** — after the work is done, before pushing/opening
+  the PR. It's part of finishing, like screenshots and CI, not an afterward.
 - Use the **`session-blog-post` skill** — it reconstructs the arc from the
   session and drafts the file with correct frontmatter.
 - Location + frontmatter + voice: `blog/README.md`. File name

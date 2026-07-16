@@ -10,8 +10,9 @@
 // also exempts it from the no-DOM gate), zero `any` — `.hostEl()` elements are
 // cast once at entry. The grid
 // CONTENT styling is adopted here as a shadow micro-sheet (the page/machines
-// driver-owned-styles pattern). Pure logic is in sheet-model.ts; formula.js and
-// overlay.js stay .js (they read the shared `entry` + the model helpers).
+// driver-owned-styles pattern). Pure logic is in sheet-model.ts; formula.js
+// stays .js. overlay.ts is a sibling DOM-typed driver, also registered in
+// tsconfig.drivers.json (they read the shared `entry` + the model helpers).
 
 import { createHistory, historyKeydown } from "../../undo-history.js";
 import { markDocumentEdited } from "../../document-window.js";
@@ -40,6 +41,7 @@ import {
   UNDO_MAX,
   type SheetState,
   type SheetCell,
+  type SheetImage,
 } from "./sheet-model.ts";
 
 // The cb-window handle as Sheet uses it (setTitle/_history/_revert are stamped
@@ -84,19 +86,19 @@ export interface SheetEntry {
   state: SheetState;
   active: { col: number; row: number };
   selection: { startCol: number; startRow: number; endCol: number; endRow: number } | null;
-  // DOM the driver owns (also read by overlay.js):
+  // DOM the driver owns (also read by overlay.ts):
   grid: HTMLTableElement | null;
   scroller: HTMLElement | null;
   overlay: HTMLElement | null;
   formulaInput: HTMLInputElement | null;
   editingTd: HTMLTableCellElement | null;
   editingPrev: SheetCell | null;
-  // overlay.js per-window state + resize hooks:
-  images?: Map<string, { record: unknown; el: HTMLElement }>;
-  imagePopover?: { el: HTMLElement; target: HTMLElement } | null;
+  // overlay.ts per-window state + resize hooks:
+  images?: Map<string, { record: SheetImage; el: HTMLElement }>;
+  imagePopover?: { el: HTMLElement; target: HTMLElement | null } | null;
   onColResize?: (col: number) => void;
   onRowResize?: (row: number) => void;
-  // Exposed to overlay.js (it no longer imports index.js):
+  // Exposed to overlay.ts (it no longer imports index.js):
   scheduleSave: () => void;
   recordHistory: () => void;
   // Exposed to share.js:
@@ -512,7 +514,7 @@ export function createSheetDriver(
     }
     renderGrid();
     setActive(entry.active.col, entry.active.row);
-    import("./overlay.js").then((o) => o.renderAll(entry));
+    import("./overlay.ts").then((o) => o.renderAll(entry));
     scheduleSave();
     updateStatus();
   }
@@ -649,7 +651,7 @@ export function createSheetDriver(
       case "Backspace":
         e.preventDefault();
         if (entry.writable === false) return;
-        import("./overlay.js").then((overlay) => {
+        import("./overlay.ts").then((overlay) => {
           if (overlay.hasSelectedImage(entry)) overlay.deleteSelectedImage(entry);
           else clearSelectionCells();
         });
@@ -836,7 +838,7 @@ export function createSheetDriver(
 
   // ── overlay wiring ────────────────────────────────────────────────────
   async function wireOverlay(): Promise<void> {
-    const overlayMod = await import("./overlay.js");
+    const overlayMod = await import("./overlay.ts");
     overlayMod.mountOverlay(entry);
     table.addEventListener("pointerdown", (e: PointerEvent) => {
       if ((e.target as HTMLElement).closest(".sheet-image")) return;
@@ -1007,7 +1009,7 @@ export function createSheetDriver(
         paintCell(td, +td.dataset.col!, +td.dataset.row!);
       }
     }
-    import("./overlay.js").then((o) => o.renderAll(entry)).catch(() => {});
+    import("./overlay.ts").then((o) => o.renderAll(entry)).catch(() => {});
     if (!entry.editingTd) setActive(entry.active.col, entry.active.row);
     updateStatus();
   }
@@ -1061,7 +1063,7 @@ export function createSheetDriver(
     return tableEl;
   }
 
-  // ── exposed hooks (overlay.js / share.js read these off `entry`) ───────
+  // ── exposed hooks (overlay.ts / share.js read these off `entry`) ───────
   entry.scheduleSave = scheduleSave;
   entry.recordHistory = () => entry.history?.record();
   entry.applyCollab = applyCollab;
@@ -1093,8 +1095,8 @@ export function createSheetDriver(
     ready,
     applyStyle,
     applyFmt,
-    insertClipart: () => void import("./overlay.js").then((o) => o.insertClipart(entry)),
-    insertFancyText: () => void import("./overlay.js").then((o) => o.insertFancyText(entry)),
+    insertClipart: () => void import("./overlay.ts").then((o) => o.insertClipart(entry)),
+    insertFancyText: () => void import("./overlay.ts").then((o) => o.insertFancyText(entry)),
     flushSave,
     scheduleSave,
     applyWritability,
@@ -1104,7 +1106,7 @@ export function createSheetDriver(
       renderGrid();
       setActive(entry.active.col, entry.active.row);
       updateStatus();
-      import("./overlay.js").then((o) => o.renderAll(entry)).catch(() => {});
+      import("./overlay.ts").then((o) => o.renderAll(entry)).catch(() => {});
       entry.history!.sync();
     },
     loadInto,

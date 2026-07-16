@@ -176,12 +176,12 @@ own" assertion, and green.
   freeze — it's the thing that makes debugging it possible, and it pays rent on
   every future wedged guest.
 
-- **Design your instruments to fail differently.** The monitor and the heartbeat
-  both die in a sync-fetch stall — but *because* the monitor rides the parked
-  thread and the heartbeat is watched from outside, "both silent" is a distinct,
-  readable state from "monitor answers, guest hung." Redundant instruments that
-  fail the same way tell you nothing new; instruments that fail differently
-  triangulate.
+- **Before you build a second instrument, check the first one doesn't already
+  say it.** I added a 1 Hz worker heartbeat next to the monitor, reasoning they'd
+  fail differently and triangulate. Code review (below) called it: the disk-fetch
+  trace already names the stalled part, and a heartbeat that only ever confirms
+  "the same disk park the trace already caught" isn't a second instrument, it's
+  the same reading in a more expensive wrapper. The heartbeat got cut.
 
 - **`postMessage` enqueues synchronously, and that's a debugging primitive.** The
   "starting fetch" trace escapes to the host even though the `Atomics.wait`
@@ -194,6 +194,34 @@ own" assertion, and green.
   Wrong: it affected the shared VM chrome, so a v86 e2e caught it. When you touch
   a shared component, the test that exercises a *different* consumer is the one
   that tells the truth.
+
+## Update: code review cut the second instrument, and the toggle
+
+Eric reviewed the PR with two sharp questions. **Is the Debug Console toggle
+necessary — why not always enable it?** And **do we really need this
+heartbeat?** Both were right, and both made the change smaller.
+
+The toggle defeated its own purpose. You could only turn it on *before* boot,
+and toggling it discarded the machine's saved state — but the entire point of a
+monitor is to introspect a guest that has *already* wedged. Off-by-default meant
+that when a machine froze you couldn't attach a monitor to that frozen instance;
+you'd reboot (destroying the state you wanted to inspect) and pray for a repro.
+An idle monitor emits no bytes and isn't guest-visible hardware, so it costs
+nothing to leave attached. So the monitor is now **always on** for every QEMU
+guest; the toolbar's terminal button is pure show/hide, hidden until you open it.
+The `debug` setting is gone.
+
+The heartbeat was redundant with the instrument sitting right next to it. Its
+stall banner was already built entirely from the disk-fetch trace — the
+heartbeat was only the *trigger*, and the trigger it provided ("a `start` with
+no `ok`/`error`") was information the trace already carried. So the watchdog now
+keys directly off an outstanding disk-fetch: a blocking part left open past five
+seconds *is* the park, named by the URL the trace already delivered. No 1 Hz
+message traffic per guest, and the detection fires on the specific known failure
+instead of a proxy for it. What we gave up — catching a *non-disk* worker wedge,
+a busy wasm loop that starves timers — was hypothetical, and the real fix for it
+(a timeout on that `Atomics.wait`) is already queued. The `postMessage`-escapes-
+before-the-park primitive stayed; it was the heartbeat riding on top that went.
 
 The freeze itself is still there — this PR doesn't fix it. But the next session
 starts with a console instead of a screenshot, and a watchdog that names the

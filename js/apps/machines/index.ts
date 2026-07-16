@@ -437,11 +437,11 @@ export function createMachines() {
     // vMac has no optical drive).
     if (handle?.devices) vmView.devices.set(handle.devices);
     if (handle?.insertCd) vmView.canControlCd.set(true);
-    // Debug Console: when the backend exposes a monitor channel (VM booted
-    // with the `debug` setting), reveal the toolbar toggle and stream the
-    // monitor bytes through the pure parser into the console's signals. The
-    // channel keeps a single onData handler; capping scrollback keeps a long
-    // session's memory bounded (older lines scroll off the top, as a console).
+    // Debug Console: when the backend exposes a monitor channel (QEMU always
+    // does), reveal the toolbar button and stream the monitor bytes through
+    // the pure parser into the console's signals. The channel keeps a single
+    // onData handler; capping scrollback keeps a long session's memory bounded
+    // (older lines scroll off the top, as a console).
     if (handle?.monitor) {
       vmView.hasMonitor.set(true);
       const parser = createMonitorParser();

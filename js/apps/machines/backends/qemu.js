@@ -36,17 +36,21 @@ import { createSerialBridge } from "./v86-serial-bridge.js";
 const MB = 1024 * 1024;
 const MEMORY_CHOICES = [256, 512, 1024].map((n) => n * MB);
 
-// Worker-liveness watchdog: the worker heartbeats at 1 Hz from init on; if
-// none arrives for HB_STALL_MS while the VM runs, the worker's main thread is
-// parked (a lazy-disk Atomics.wait that never woke) or dead — surface it in
-// the status bar with the wedged part URL in the console, instead of the
-// silent half-drawn-frame freeze this replaced. 5s ≈ five missed beats; the
-// frame swizzle only delays a beat by tens of ms, so no false positives.
-const HB_STALL_MS = 5000;
+// Lazy-disk stall watchdog: the worker brackets every blocking lazy-disk
+// fetch with "disk-fetch" trace posts, and postMessage enqueues synchronously,
+// so the "start" event reaches the host even when the Atomics.wait right after
+// it never wakes (a stalled part parks the worker thread). A blocking fetch
+// left open for DISK_STALL_MS = the thread is wedged on that exact part URL —
+// surface it in the status bar instead of the silent half-drawn-frame freeze
+// this replaced. (This targets the KNOWN freeze — a disk-fetch park. A worker
+// wedge with no fetch outstanding, e.g. a busy wasm loop, isn't caught here;
+// the queued fix is a timeout on the sync-fetch Atomics.wait itself.) 5s is
+// well clear of any real cold-boot part fetch, so no false positives.
+const DISK_STALL_MS = 5000;
 
 // `-monitor none` (BASE_ARGS) suppresses QEMU's default monitor on every
-// profile. With the Debug Console on we DROP that pair and supply a
-// wasm-chardev monitor instead — an explicit swap, not a reliance on QEMU's
+// profile. We DROP that pair and supply a wasm-chardev human monitor instead
+// (the Debug Console) — an explicit swap, not a reliance on QEMU's
 // multi-`-monitor` semantics.
 /** @param {string[]} args @returns {string[]} */
 function withoutMonitorNone(args) {
@@ -97,17 +101,6 @@ export const qemuBackend = {
           ? MEMORY_CHOICES
           : [...MEMORY_CHOICES, memDefault].sort((a, b) => a - b),
       },
-      // The QEMU human monitor as an in-window console (vm-view's Debug
-      // Console panel) + `-d guest_errors` logging — the introspection rig
-      // for wedged/frozen guests (info status / info block / info
-      // registers). Off by default: the monitor chardev changes the argv
-      // (and the settings flow already discards saved state on change).
-      {
-        kind: "toggle",
-        key: "debug",
-        label: "Debug Console",
-        default: false,
-      },
     ];
   },
   async boot(container, profile, savedState, onProgress) {
@@ -145,10 +138,13 @@ export const qemuBackend = {
     // so the shared bridge + js/guest-agent/qga.js client work unchanged.
     const gaBridge = config.guestAgent ? createSerialBridge(worker, 0) : null;
 
-    // Debug Console (the `debug` settings toggle): the QEMU human monitor on
-    // the top wasm-chardev slot, exposed to the manager as VmHandle.monitor.
-    const debug = !!config.debug;
-    const monBridge = debug ? createSerialBridge(worker, MONITOR_CHR_SLOT) : null;
+    // Debug Console: the QEMU human monitor on the top wasm-chardev slot,
+    // always attached and exposed to the manager as VmHandle.monitor. The
+    // manager keeps the console panel hidden until the user opens it from the
+    // toolbar — but the monitor is always live, so a guest that wedges can be
+    // inspected on the spot (you can't attach a monitor to an already-frozen
+    // guest after the fact). An idle monitor emits no bytes, so this is free.
+    const monBridge = createSerialBridge(worker, MONITOR_CHR_SLOT);
 
     let bootResolve, bootReject;
     const booted = new Promise((res, rej) => {
@@ -163,10 +159,9 @@ export const qemuBackend = {
     const pendingClipProbes = new Map();
     let clipProbeSeq = 0;
 
-    // Watchdog state (see HB_STALL_MS): the worker heartbeats at 1 Hz and
-    // brackets every blocking lazy-disk fetch with "disk-fetch" trace posts,
-    // so a stall report can name the exact part URL the thread parked on.
-    let lastBeat = 0;
+    // Watchdog state (see DISK_STALL_MS): the worker brackets every blocking
+    // lazy-disk fetch with "disk-fetch" trace posts, so a stall report can
+    // name the exact part URL the thread parked on.
     let stalled = false;
     /** @type {{ phase: string, url: string, at: number } | null} */
     let lastDisk = null;
@@ -218,17 +213,15 @@ export const qemuBackend = {
           console.error("[qemu]", m.message);
           onProgress?.({ loaded: 0, error: "disk error — image unreachable" });
           break;
-        case "hb":
-          lastBeat = Date.now();
+        case "disk-fetch":
+          // Any disk-fetch message that arrives while stalled means the worker
+          // thread executed past the park (a glacial part finally landed, or a
+          // retry advanced) — clear the stall banner via the progress seam.
           if (stalled) {
-            // The parked thread woke up (a glacial fetch finally landed) —
-            // clear the stall banner via the progress seam's done event.
             stalled = false;
-            console.warn("[qemu] worker heartbeat recovered");
+            console.warn("[qemu] worker recovered — disk fetch advanced");
             onProgress?.({ loaded: 0, done: true });
           }
-          break;
-        case "disk-fetch":
           lastDisk = { phase: m.phase, url: m.url, at: Date.now() };
           if (m.phase === "retry" || m.phase === "error") {
             console.warn(`[qemu] lazy-disk fetch ${m.phase}: ${m.url}`);
@@ -259,45 +252,36 @@ export const qemuBackend = {
     };
 
     // The watchdog runs host-side on purpose: it must keep ticking while the
-    // WORKER's thread is the thing that parked. Fires once per stall episode.
+    // WORKER's thread is the thing that parked. A blocking lazy-disk fetch
+    // (phase "start"/"retry") left open past DISK_STALL_MS = the worker parked
+    // on that part's Atomics.wait. Fires once per stall episode.
     const watchdog = setInterval(() => {
-      if (!lastBeat || stalled || Date.now() - lastBeat < HB_STALL_MS) return;
+      if (stalled || !lastDisk) return;
+      if (lastDisk.phase !== "start" && lastDisk.phase !== "retry") return;
+      const openMs = Date.now() - lastDisk.at;
+      if (openMs < DISK_STALL_MS) return;
       stalled = true;
-      const secs = Math.round((Date.now() - lastBeat) / 1000);
-      const pendingFetch =
-        lastDisk && (lastDisk.phase === "start" || lastDisk.phase === "retry") ? lastDisk : null;
-      const detail = pendingFetch
-        ? ` — blocked on disk fetch ${pendingFetch.url} (started ${Math.round((Date.now() - pendingFetch.at) / 1000)}s ago)`
-        : lastDisk
-          ? ` — last disk fetch: ${lastDisk.phase} ${lastDisk.url}`
-          : "";
-      console.error(`[qemu] emulator worker stalled (no heartbeat for ${secs}s)${detail}`);
-      onProgress?.({
-        loaded: 0,
-        error: pendingFetch
-          ? "emulator stalled on a disk fetch (see console)"
-          : "emulator stalled (see console)",
-      });
+      console.error(
+        `[qemu] emulator worker stalled — blocked on disk fetch ${lastDisk.url} (${Math.round(openMs / 1000)}s)`,
+      );
+      onProgress?.({ loaded: 0, error: "emulator stalled on a disk fetch (see console)" });
     }, 1000);
 
     const memoryBytes = config.memoryBytes ?? 512 * MB;
     const args = [
       "-m",
       `${Math.round(memoryBytes / MB)}M`,
-      ...(debug ? withoutMonitorNone(config.args) : config.args),
-      // Debug Console: the human monitor on a wasm-chardev ring (replacing
-      // the stripped `-monitor none`), plus guest-error logging → the worker
-      // console. See MONITOR_CHR_SLOT (qemu-catalog.js) for slot allocation.
-      ...(debug
-        ? [
-            "-chardev",
-            `wasm,id=mon0,slot=${MONITOR_CHR_SLOT}`,
-            "-monitor",
-            "chardev:mon0",
-            "-d",
-            "guest_errors",
-          ]
-        : []),
+      ...withoutMonitorNone(config.args),
+      // Debug Console: the human monitor on a wasm-chardev ring (replacing the
+      // stripped `-monitor none`), plus guest-error logging → the worker
+      // console. Always on — an idle monitor is free, and it must already be
+      // attached when a guest wedges. See MONITOR_CHR_SLOT (qemu-catalog.js).
+      "-chardev",
+      `wasm,id=mon0,slot=${MONITOR_CHR_SLOT}`,
+      "-monitor",
+      "chardev:mon0",
+      "-d",
+      "guest_errors",
       // The NIC pair is appended per boot (not in the catalog argv) so each
       // running guest gets a unique MAC on the shared vnet bridge. romfile=
       // (empty) suppresses the PXE option ROM — efi-virtio.rom isn't in the
@@ -315,12 +299,9 @@ export const qemuBackend = {
       savedBuf = await savedState.arrayBuffer();
       transfer.push(savedBuf);
     }
-    // Chardev ring slots the worker should pump: the guest-agent slot (0) and,
-    // with Debug Console on, the monitor slot. Empty = no chardev pump.
-    const chrSlots = [
-      ...(config.guestAgent ? [gaBridge.uart] : []),
-      ...(monBridge ? [monBridge.uart] : []),
-    ];
+    // Chardev ring slots the worker should pump: the monitor slot (always) and
+    // the guest-agent slot (0) when the profile has an agent.
+    const chrSlots = [...(config.guestAgent ? [gaBridge.uart] : []), monBridge.uart];
     worker.postMessage(
       {
         type: "init",
@@ -476,10 +457,10 @@ export const qemuBackend = {
       serial(uart) {
         return gaBridge && uart === 1 ? gaBridge.channel : null;
       },
-      // The QEMU human monitor byte channel (Debug Console). Null unless the
-      // VM booted with the `debug` setting on. The manager (vm-view) renders
-      // it as an interactive console panel.
-      monitor: monBridge ? monBridge.channel : null,
+      // The QEMU human monitor byte channel (Debug Console) — always present
+      // for QEMU guests. The manager (vm-view) renders it as an interactive
+      // console panel, opened on demand from the toolbar.
+      monitor: monBridge.channel,
       // Verification hook (backend-types contract, optional): does the guest
       // clipboard hub currently show OUR peer as owner — i.e. did a
       // browser→guest clipboard push land? Proves the browser→hub half without

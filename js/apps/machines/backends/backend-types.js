@@ -98,11 +98,10 @@
 // callers must feature-test (`handle.serial?.(1)`).
 //
 // monitor is OPTIONAL: a byte channel to the emulator's human monitor / debug
-// console, or null/absent when the VM wasn't booted with debugging on. QEMU
-// exposes its HMP monitor here when the `debug` setting is enabled (a
-// wasm-chardev ring); the manager (vm-view) renders it as an interactive
-// in-window console. A live diagnostic channel — never persisted, never part
-// of a snapshot. Backends with no monitor omit it (callers feature-test
+// console. QEMU always exposes its HMP monitor here (a wasm-chardev ring); the
+// manager (vm-view) renders it as an interactive in-window console, opened on
+// demand from the toolbar. A live diagnostic channel — never persisted, never
+// part of a snapshot. Backends with no monitor omit it (callers feature-test
 // `handle.monitor`).
 //
 // insertCd(image)/ejectCd() are OPTIONAL removable-media control: hot-swap

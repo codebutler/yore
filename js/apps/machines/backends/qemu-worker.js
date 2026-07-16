@@ -74,7 +74,6 @@ let netTimer = 0;
 let netTxTail = 0;
 let chrTimer = 0;
 let chrRingSize = 0;
-let hbTimer = 0;
 let clipTimer = 0;
 let clipOutSeq = 0;
 let lastSeq = -1;
@@ -308,9 +307,9 @@ function warmDiskWorker() {
  *  Each attempt is bracketed by "disk-fetch" trace posts — and the ordering
  *  is the forensic point: postMessage ENQUEUES synchronously, so the "start"
  *  event escapes to the host even when the Atomics.wait right after it never
- *  wakes (a stalled fetch parks this whole thread — heartbeat included).
- *  A start with no matching ok/error + a stopped heartbeat names the exact
- *  part URL the machine wedged on. */
+ *  wakes (a stalled fetch parks this whole thread). A "start"/"retry" left
+ *  open with no following message names the exact part URL the machine wedged
+ *  on — the host's watchdog (qemu.js) turns that into a visible diagnosis. */
 function diskFetchSync(url, ctl, data) {
   // One retry — a transient network blip shouldn't fault the guest's disk.
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -446,14 +445,6 @@ function createLazyPartsFile(FS, parent, name, { url, size, chunkSize }) {
 }
 
 async function boot(m) {
-  // Liveness heartbeat, from init on (BEFORE engine construction — a restore
-  // with lazy media can block inside the factory too). This thread is where
-  // every pump AND the blocking lazy-disk reads run, so a stopped heartbeat
-  // = this thread is parked (Atomics.wait) or dead; the host's watchdog
-  // (qemu.js) turns that into a visible diagnosis instead of a silent
-  // freeze. 1 Hz — noise-free, and stall detection needs no better.
-  hbTimer = setInterval(() => self.postMessage({ type: "hb", frames: lastSeq }), 1000);
-
   // m.files maps asset name -> same-origin URL under vendor/qemu/ (resolved
   // by the host against its own module URL).
   const urls = new Map(Object.entries(m.files));
@@ -637,8 +628,6 @@ self.onmessage = async (e) => {
       chrTimer = 0;
       if (clipTimer) clearInterval(clipTimer);
       clipTimer = 0;
-      if (hbTimer) clearInterval(hbTimer);
-      hbTimer = 0;
       try {
         engine?._qemu_wasm_input(CTL_PAUSE, 0, 0);
       } catch {}

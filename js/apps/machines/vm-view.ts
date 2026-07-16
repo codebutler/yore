@@ -67,7 +67,8 @@ export interface VmViewHandle {
    *  ejectCd). While false the cdrom glyph is a passive presence indicator. */
   canControlCd: Signal<boolean>;
   /** Set true by index.ts when the booted backend exposes a debug monitor
-   *  (VmHandle.monitor) — reveals the Debug Console toolbar toggle. */
+   *  (VmHandle.monitor — QEMU always does) — reveals the Debug Console
+   *  toolbar button. */
   hasMonitor: Signal<boolean>;
   /** Completed monitor scrollback lines — index.ts drives this from the
    *  monitor channel via the pure monitor-text parser. */
@@ -132,8 +133,8 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   const monitorPartial = signal("");
   const monitorOpen = signal(false);
 
-  // The Debug Console toggle appears only when the backend exposes a monitor
-  // (VM booted with the `debug` setting on); it flips the console panel.
+  // The Debug Console button appears when the backend exposes a monitor
+  // (QEMU always does); it flips the console panel open/closed.
   const debugBtn = vmToolBtn("terminal", "Debug Console", () => monitorOpen.set(!monitorOpen.get()))
     .bindVisible(hasMonitor)
     .selected(monitorOpen, (s) => s.bg(accent(0.2)));

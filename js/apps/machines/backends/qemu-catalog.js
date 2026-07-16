@@ -29,9 +29,9 @@ const MAX_MEDIA_BYTES = 256 * MB;
 // wasm-chardev ring slot allocation (the vendored patch has WASM_CHR_SLOTS=4;
 // chardev/char-wasm.c). Slot 0 is the qemu-guest-agent channel (the native
 // Linux profile's `-chardev wasm,id=ga0,slot=0`); the TOP slot carries the
-// human monitor when a VM boots with the Debug Console setting on (qemu.js
-// appends the -chardev/-monitor pair per boot). 1–2 stay free for future
-// guest serial consoles.
+// human monitor, always attached (qemu.js appends the -chardev/-monitor pair
+// on every boot — the Debug Console). 1–2 stay free for future guest serial
+// consoles.
 export const MONITOR_CHR_SLOT = 3;
 
 // Shared argv tail for every profile (the display/input/monitor shape).

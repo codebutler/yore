@@ -48,6 +48,44 @@ export const SC_RESTORE = 0xf120;
 const WS_CAPTION = 0x00c00000;
 const WS_BORDER = 0x00800000;
 
+// ── Guest cursor → pc cursor theme token ───────────────────────────────────
+// The guest's WM_SETCURSOR flow (defwndproc maps HT codes to IDC_SIZE* over
+// the resize borders, apps SetCursor their own stock cursors) lands on the
+// `set_cursor` host import with an IDC handle. Both drivers override that
+// import (the vendored one writes to a canvas that's detached on main /
+// offscreen in the worker — dead either way) and translate the handle to one
+// of pc's cursor THEME TOKENS (css/cursors.css `--cursor-<token>`), so guest
+// cursors — including the frame resize arrows — render as the pixelart set,
+// not bare browser cursors. Low 16 bits of the handle = the IDC resource id.
+const IDC_CURSOR_TOKENS: Record<number, string> = {
+  0x7f00: "default", // IDC_ARROW
+  0x7f01: "text", // IDC_IBEAM
+  0x7f02: "wait", // IDC_WAIT
+  0x7f03: "crosshair", // IDC_CROSS
+  0x7f04: "crosshair", // IDC_UPARROW → closest themed match
+  0x7f82: "nwse-resize", // IDC_SIZENWSE
+  0x7f83: "nesw-resize", // IDC_SIZENESW
+  0x7f84: "ew-resize", // IDC_SIZEWE
+  0x7f85: "ns-resize", // IDC_SIZENS
+  0x7f86: "move", // IDC_SIZEALL
+  0x7f88: "not-allowed", // IDC_NO
+  0x7f89: "pointer", // IDC_HAND
+  0x7f8a: "progress", // IDC_APPSTARTING
+  0x7f8b: "help", // IDC_HELP
+};
+
+/** Every token cursorTokenForHandle can emit — the shell validates worker-sent
+ *  cursor names against this before touching the DOM (the worker runs guest
+ *  code; never let it inject arbitrary style text). */
+export const CURSOR_TOKENS: ReadonlySet<string> = new Set(Object.values(IDC_CURSOR_TOKENS));
+
+/** Map a guest cursor handle (load_cursor's `0x60000 | IDC id`, or a WAT
+ *  stock-handle like 0x67F84) to a pc cursor theme token. Unknown / custom
+ *  cursor handles fall back to the arrow. */
+export function cursorTokenForHandle(hcur: number): string {
+  return IDC_CURSOR_TOKENS[hcur & 0xffff] ?? "default";
+}
+
 // ── Structural types for the vendored classic-script globals ──────────────
 // (The slices both drivers touch; each side declares its own richer local
 // types where it needs more.)
@@ -59,7 +97,14 @@ export interface WineExports {
   set_exe_name?(ptr: number, len: number): void;
   set_extra_cmdline?(ptr: number, len: number): void;
   set_winver?(ver: number): void;
-  post_message_q?(hwnd: number, msg: number, wParam: number, lParam: number): void;
+  /** Returns 1 when queued, 0 when the 64-slot post queue was full (DROPPED). */
+  post_message_q?(hwnd: number, msg: number, wParam: number, lParam: number): number;
+  /** Current depth of the 64-slot post queue (debug/backpressure visibility). */
+  get_post_queue_count?(): number;
+  /** Deepest visible child window containing screen point (0 = none). */
+  wnd_child_from_point_deep?(parent: number, sx: number, sy: number): number;
+  /** Control class of hwnd: 1=Button, 2=Edit, 3=Static, 0=not a control. */
+  ctrl_get_class?(hwnd: number): number;
   menu_open_hwnd?(): number;
   menu_open_top?(): number;
   menu_open_hover?(): number;
@@ -68,6 +113,56 @@ export interface WineExports {
   menu_dropdown_height?(hwnd: number, top: number): number;
   wnd_top_level?(hwnd: number): number;
   opendlg_refresh_listbox?(dlgHwnd: number): void;
+  hittest_sync?(hwnd: number, x: number, y: number): number;
+  get_capture_hwnd?(): number;
+}
+
+/** HTCLIENT — do_nchittest's "inside the client area" answer. */
+export const HTCLIENT = 1;
+
+// Hover cursors are computed HOST-SIDE, not via the guest. The guest's
+// WM_SETCURSOR round-trip can't do this job: the message rides the guest's
+// 64-slot post queue (laggy under an interpreted-x86 pump, silently dropped
+// when full), and the WAT never routes WM_SETCURSOR to child controls at all
+// — so an EDIT's I-beam never fired and border resize cursors raced host
+// resets. pc IS the window manager: it already hit-tests every move
+// (hittest_sync) and can resolve the control under the pointer
+// (wnd_child_from_point_deep + ctrl_get_class), so it applies the Win98
+// class cursor directly — instant, raceless. The guest's own SetCursor
+// (Reversi's cross, an app hourglass) still arrives via the set_cursor host
+// import and OVERRIDES the hover cursor until the pointer moves to a region
+// with a different hover cursor.
+
+/** ctrl_get_class code for EDIT controls (1=Button, 2=Edit, 3=Static). */
+export const CTRL_CLASS_EDIT = 2;
+
+// HT code → sizing token (defwndproc's own WM_SETCURSOR mapping):
+// HTLEFT/HTRIGHT=10/11, HTTOP/HTBOTTOM=12/15, HTTOPLEFT/HTBOTTOMRIGHT=13/17,
+// HTTOPRIGHT/HTBOTTOMLEFT=14/16. Every other non-client hit (caption, menu,
+// sysbuttons, border of a non-resizable window) shows the arrow.
+const HT_RESIZE_TOKENS: Record<number, string> = {
+  10: "ew-resize",
+  11: "ew-resize",
+  12: "ns-resize",
+  15: "ns-resize",
+  13: "nwse-resize",
+  17: "nwse-resize",
+  14: "nesw-resize",
+  16: "nesw-resize",
+};
+
+/** The Win98 class cursor for a hover position: sizing arrows on resize
+ *  borders, I-beam over EDIT controls, arrow everywhere else. */
+export function hoverCursorToken(hit: number, ctrlClass: number): string {
+  if (hit === HTCLIENT) return ctrlClass === CTRL_CLASS_EDIT ? "text" : "default";
+  return HT_RESIZE_TOKENS[hit] ?? "default";
+}
+
+/** Frame-sizing tokens — a guest set_cursor carrying one of these while the
+ *  pointer is in the client area is a stale border WM_SETCURSOR echo still
+ *  draining from the guest queue, not an app choice; the drivers ignore it. */
+export function isResizeToken(token: string): boolean {
+  return token.endsWith("-resize");
 }
 
 /** The slice of a WineAssembly instance the exe/sibling loaders touch. */

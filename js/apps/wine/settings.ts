@@ -49,6 +49,21 @@ export function setWineDecorations(mode: WineDecorations): void {
 //
 // Same DOM-free localStorage pattern as wineDecorations above.
 
+// ── Cursor-pipeline debug logging ───────────────────────────────────────────
+// localStorage["cb.wine.cursorDebug"] = "1" → both drivers narrate the whole
+// cursor path to the console ([wine-cursor] lines): per-move hit-test codes,
+// guest post-queue depth, every set_cursor from the guest, transition resets,
+// and post drops. For diagnosing "the cursor didn't change" reports.
+
+export function wineCursorDebug(): boolean {
+  const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
+  try {
+    return ls?.getItem("cb.wine.cursorDebug") === "1";
+  } catch {
+    return false;
+  }
+}
+
 export type WineRunner = "worker" | "main";
 
 const RUNNER_KEY = "cb.wine.runner";

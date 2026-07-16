@@ -1,0 +1,83 @@
+import { describe, expect, test } from "bun:test";
+import {
+  CTRL_CLASS_EDIT,
+  CURSOR_TOKENS,
+  cursorTokenForHandle,
+  hoverCursorToken,
+  isResizeToken,
+} from "./wine-common.ts";
+
+describe("cursorTokenForHandle", () => {
+  test("maps stock IDC ids to pc cursor tokens", () => {
+    expect(cursorTokenForHandle(0x7f00)).toBe("default"); // IDC_ARROW
+    expect(cursorTokenForHandle(0x7f01)).toBe("text"); // IDC_IBEAM
+    expect(cursorTokenForHandle(0x7f84)).toBe("ew-resize"); // IDC_SIZEWE
+    expect(cursorTokenForHandle(0x7f85)).toBe("ns-resize"); // IDC_SIZENS
+    expect(cursorTokenForHandle(0x7f82)).toBe("nwse-resize"); // IDC_SIZENWSE
+    expect(cursorTokenForHandle(0x7f83)).toBe("nesw-resize"); // IDC_SIZENESW
+    expect(cursorTokenForHandle(0x7f89)).toBe("pointer"); // IDC_HAND
+  });
+
+  test("accepts full guest handles (load_cursor's 0x60000|id, WAT's 0x67F8x)", () => {
+    expect(cursorTokenForHandle(0x67f84)).toBe("ew-resize");
+    expect(cursorTokenForHandle(0x67f00)).toBe("default");
+  });
+
+  test("unknown / custom cursor handles fall back to the arrow", () => {
+    expect(cursorTokenForHandle(0x60065)).toBe("default"); // app resource id
+    expect(cursorTokenForHandle(0)).toBe("default");
+  });
+
+  test("every emitted token is in the shell's allowlist", () => {
+    for (const id of [
+      0x7f00, 0x7f01, 0x7f02, 0x7f03, 0x7f04, 0x7f82, 0x7f83, 0x7f84, 0x7f85, 0x7f86, 0x7f88,
+      0x7f89, 0x7f8a, 0x7f8b,
+    ]) {
+      expect(CURSOR_TOKENS.has(cursorTokenForHandle(id))).toBe(true);
+    }
+  });
+});
+
+describe("hoverCursorToken", () => {
+  test("resize borders map to sizing cursors (defwndproc's own table)", () => {
+    expect(hoverCursorToken(10, 0)).toBe("ew-resize"); // HTLEFT
+    expect(hoverCursorToken(11, 0)).toBe("ew-resize"); // HTRIGHT
+    expect(hoverCursorToken(12, 0)).toBe("ns-resize"); // HTTOP
+    expect(hoverCursorToken(15, 0)).toBe("ns-resize"); // HTBOTTOM
+    expect(hoverCursorToken(13, 0)).toBe("nwse-resize"); // HTTOPLEFT
+    expect(hoverCursorToken(17, 0)).toBe("nwse-resize"); // HTBOTTOMRIGHT
+    expect(hoverCursorToken(14, 0)).toBe("nesw-resize"); // HTTOPRIGHT
+    expect(hoverCursorToken(16, 0)).toBe("nesw-resize"); // HTBOTTOMLEFT
+  });
+
+  test("client area: I-beam over EDIT controls, arrow elsewhere", () => {
+    expect(hoverCursorToken(1, CTRL_CLASS_EDIT)).toBe("text");
+    expect(hoverCursorToken(1, 1)).toBe("default"); // Button
+    expect(hoverCursorToken(1, 3)).toBe("default"); // Static
+    expect(hoverCursorToken(1, 0)).toBe("default"); // no control
+  });
+
+  test("chrome hits (caption, sysbuttons, plain border) show the arrow", () => {
+    for (const hit of [2, 3, 5, 8, 9, 18, 20]) {
+      expect(hoverCursorToken(hit, 0)).toBe("default");
+    }
+  });
+
+  test("every hover token is in the shell's allowlist", () => {
+    for (const hit of [1, 2, 10, 11, 12, 13, 14, 15, 16, 17, 18]) {
+      expect(CURSOR_TOKENS.has(hoverCursorToken(hit, 0))).toBe(true);
+      expect(CURSOR_TOKENS.has(hoverCursorToken(hit, CTRL_CLASS_EDIT))).toBe(true);
+    }
+  });
+});
+
+describe("isResizeToken", () => {
+  test("flags the frame-sizing family only", () => {
+    for (const t of ["ew-resize", "ns-resize", "nwse-resize", "nesw-resize"]) {
+      expect(isResizeToken(t)).toBe(true);
+    }
+    for (const t of ["default", "text", "wait", "crosshair", "move", "pointer", "help"]) {
+      expect(isResizeToken(t)).toBe(false);
+    }
+  });
+});

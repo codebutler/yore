@@ -28,7 +28,10 @@ export function notificationsFor(events: ChirpEvent[], myPubkey: string, myScree
   return out.sort((a, b) => b.event.ts - a.event.ts);
 }
 
-export function unreadCount(notifications: { id: any; kind: string; event: any; targetId: any; }[], lastReadTs: number) {
+export function unreadCount(
+  notifications: { id: any; kind: string; event: any; targetId?: any }[],
+  lastReadTs: number,
+) {
   let n = 0;
   for (const x of notifications) if (x.event.ts > lastReadTs) n++;
   return n;

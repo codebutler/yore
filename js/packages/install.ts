@@ -6,7 +6,7 @@
 // wires the real VFS / iso-mount / installer-app deps via dynamic import.
 
 export class CancelError extends Error {
-  /** @param {string} pkgId */
+  pkgId: string;
   constructor(pkgId: string) {
     super(`Install cancelled: ${pkgId}`);
     this.name = "CancelError";
@@ -31,9 +31,17 @@ const COALESCE_BYTES = 64 * 1024 * 1024;
  * @param {{ signal?: AbortSignal, onProgress?: (loaded:number, total:number)=>void }} [opts]
  * @returns {Promise<Blob>}
  */
-export async function downloadStream(fetchImpl: typeof fetch, url: string, { signal, onProgress }: { signal?: AbortSignal; onProgress?: (loaded: number, total: number) => void; } = {}): Promise<Blob> {
+export async function downloadStream(
+  fetchImpl: typeof fetch,
+  url: string,
+  {
+    signal,
+    onProgress,
+  }: { signal?: AbortSignal; onProgress?: (loaded: number, total: number) => void } = {},
+): Promise<Blob> {
   const resp = await fetchImpl(url, { signal });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  if (!resp.body) throw new Error("Response has no body");
   const total = Number(resp.headers.get("content-length")) || 0;
   const reader = resp.body.getReader();
   /** @type {Blob[]} */
@@ -44,7 +52,7 @@ export async function downloadStream(fetchImpl: typeof fetch, url: string, { sig
   let loaded = 0;
   const flush = () => {
     if (pending.length) {
-      parts.push(new Blob((pending as any)));
+      parts.push(new Blob(pending as any));
       pending = [];
       pendingBytes = 0;
     }
@@ -64,18 +72,16 @@ export async function downloadStream(fetchImpl: typeof fetch, url: string, { sig
 
 const DISCS_DIR = "/Home/Library/Discs";
 
-/**
- * @typedef {{
- *   stat: (p:string)=>Promise<any>,
- *   mkdirp: (p:string)=>Promise<void>,
- *   write: (p:string, rec:any)=>Promise<any>,
- *   mountIso: (rec:any, opts:{base:string})=>Promise<string>,
- *   verify: (blob:Blob, sha:string)=>Promise<boolean>,
- *   ui: any,
- *   fetchImpl?: typeof fetch,
- *   unmountExisting?: (id:string)=>boolean,
- * }} InstallDeps
- */
+export interface InstallDeps {
+  stat: (p: string) => Promise<any>;
+  mkdirp: (p: string) => Promise<void>;
+  write: (p: string, rec: any) => Promise<any>;
+  mountIso: (rec: any, opts: { base: string }) => Promise<string>;
+  verify: (blob: Blob, sha: string) => Promise<boolean>;
+  ui: any;
+  fetchImpl?: typeof fetch;
+  unmountExisting?: (id: string) => unknown;
+}
 
 // The fetch → verify → write → mount sequence for one package. On failure it
 // shows the error page and cancels (no Retry). No Welcome/Finish chrome —
@@ -89,18 +95,22 @@ const DISCS_DIR = "/Home/Library/Discs";
  * @param {boolean} isUpdate
  * @returns {Promise<string>}
  */
-async function runInstall(entry: import('./registry.ts').PackageEntry, deps: InstallDeps, isUpdate: boolean): Promise<string> {
+async function runInstall(
+  entry: import("./registry.ts").PackageEntry,
+  deps: InstallDeps,
+  isUpdate: boolean,
+): Promise<string> {
   const { mkdirp, write, mountIso, verify, ui, fetchImpl = fetch } = deps;
   const isoPath = `${DISCS_DIR}/${entry.isoName}`;
   const { signal } = await ui.begin({ title: entry.title, totalBytes: entry.bytes, isUpdate });
   try {
-    const blob = await downloadStream(fetchImpl, entry.url, {
+    const blob = await downloadStream(fetchImpl, entry.url!, {
       signal,
       onProgress: (loaded) => ui.progress(loaded),
     });
     // verify() (and everything below) works slice-by-slice off the disk-backed
     // Blob — the multi-GB disc is never materialized as one ArrayBuffer.
-    if (!(await verify(blob, entry.sha256))) throw new Error("Checksum mismatch");
+    if (!(await verify(blob, entry.sha256!))) throw new Error("Checksum mismatch");
     await mkdirp(DISCS_DIR);
     const rec = await write(isoPath, {
       type: "file",
@@ -115,10 +125,11 @@ async function runInstall(entry: import('./registry.ts').PackageEntry, deps: Ins
     });
     return await mountIso(rec, { base: "/Discs" });
   } catch (err) {
-    if (err && err.name === "AbortError") throw new CancelError(entry.pkgId);
+    const e = err as { name?: string; message?: string } | null;
+    if (e && e.name === "AbortError") throw new CancelError(entry.pkgId);
     // fail() shows the error page and resolves once the user dismisses it
     // (Cancel) — there is no Retry, so a failure always ends the install.
-    await ui.fail(String((err && err.message) || err));
+    await ui.fail(String((e && e.message) || err));
     throw new CancelError(entry.pkgId);
   }
 }
@@ -131,7 +142,10 @@ async function runInstall(entry: import('./registry.ts').PackageEntry, deps: Ins
  * @param {InstallDeps} deps
  * @returns {Promise<string>}
  */
-export async function installCore(entry: import('./registry.ts').PackageEntry, deps: InstallDeps): Promise<string> {
+export async function installCore(
+  entry: import("./registry.ts").PackageEntry,
+  deps: InstallDeps,
+): Promise<string> {
   const { stat, mountIso, ui, unmountExisting } = deps;
   const isoPath = `${DISCS_DIR}/${entry.isoName}`;
 
@@ -185,14 +199,12 @@ export async function installCore(entry: import('./registry.ts').PackageEntry, d
   return mountPath;
 }
 
-/**
- * @typedef {{
- *   entry: import('./registry.ts').PackageEntry,
- *   optional: boolean,
- *   state: 'missing' | 'current' | 'stale',
- *   existing: any,
- * }} ComponentPlan
- */
+export interface ComponentPlan {
+  entry: import("./registry.ts").PackageEntry;
+  optional: boolean;
+  state: "missing" | "current" | "stale";
+  existing: any;
+}
 
 // Per-package install state for an app's declared components: missing (no
 // .iso), current (installed at the registry version), or stale (older).
@@ -202,13 +214,20 @@ export async function installCore(entry: import('./registry.ts').PackageEntry, d
  * @param {(p:string)=>Promise<any>} stat
  * @returns {Promise<ComponentPlan[]>}
  */
-export async function planComponents(entries: ComponentPlan['entry'][], flags: { optional?: boolean; }[], stat: (p: string) => Promise<any>): Promise<ComponentPlan[]> {
+export async function planComponents(
+  entries: ComponentPlan["entry"][],
+  flags: { optional?: boolean }[],
+  stat: (p: string) => Promise<any>,
+): Promise<ComponentPlan[]> {
   const out = [];
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
     const existing = await stat(`${DISCS_DIR}/${entry.isoName}`);
-    const state = (
-      !existing ? "missing" : existing.pkgVersion === entry.version ? "current" : "stale" as ComponentPlan['state']);
+    const state = !existing
+      ? "missing"
+      : existing.pkgVersion === entry.version
+        ? "current"
+        : ("stale" as ComponentPlan["state"]);
     out.push({ entry, optional: !!flags[i]?.optional, state, existing });
   }
   return out;
@@ -226,7 +245,10 @@ export async function planComponents(entries: ComponentPlan['entry'][], flags: {
  * @param {InstallDeps} deps
  * @returns {Promise<Record<string, string>>}
  */
-export async function installAppCore(plan: { appTitle: string; appId: string; components: ComponentPlan[]; }, deps: InstallDeps): Promise<Record<string, string>> {
+export async function installAppCore(
+  plan: { appTitle: string; appId: string; components: ComponentPlan[] },
+  deps: InstallDeps,
+): Promise<Record<string, string>> {
   const { mountIso, ui, unmountExisting } = deps;
   const { appTitle, appId, components } = plan;
 
@@ -298,7 +320,7 @@ function makeMkdirp(vfs: typeof import("../vfs/index.js")) {
  * @returns {Promise<string>}
  */
 export function ensureDisc(pkgId: string): Promise<string> {
-  if (inflight.has(pkgId)) return (inflight.get(pkgId) as Promise<string>);
+  if (inflight.has(pkgId)) return inflight.get(pkgId) as Promise<string>;
   const work = (async () => {
     const { resolvePackageEntry } = await import("./channel.ts");
     const { deps } = await wireDeps();
@@ -326,7 +348,7 @@ const inflightFiles: Map<string, Promise<void>> = new Map();
  * @returns {Promise<string|void>}
  */
 export function ensurePackage(pkgId: string): Promise<string | void> {
-  if (inflightFiles.has(pkgId)) return (inflightFiles.get(pkgId) as Promise<void>);
+  if (inflightFiles.has(pkgId)) return inflightFiles.get(pkgId) as Promise<void>;
   const work = (async () => {
     const { getPackage } = await import("./registry.ts");
     const entry = getPackage(pkgId);
@@ -344,7 +366,7 @@ export function ensurePackage(pkgId: string): Promise<string | void> {
       ui: installer.installerUI(),
     });
   })();
-  inflightFiles.set(pkgId, (work as any));
+  inflightFiles.set(pkgId, work as any);
   return work.finally(() => inflightFiles.delete(pkgId));
 }
 
@@ -383,7 +405,7 @@ const inflightApps: Map<string, Promise<Record<string, string>>> = new Map();
  */
 export function ensureApp(appId: string): Promise<Record<string, string>> {
   if (inflightApps.has(appId)) {
-    return (inflightApps.get(appId) as Promise<Record<string, string>>);
+    return inflightApps.get(appId) as Promise<Record<string, string>>;
   }
   const work = (async () => {
     const { resolvePackageEntry } = await import("./channel.ts");
@@ -404,7 +426,14 @@ export function ensureApp(appId: string): Promise<Record<string, string>> {
       specs.map((s) => resolvePackageEntry(s.id, { stat: deps.stat })),
     );
     const components = await planComponents(entries, specs, deps.stat);
-    return installAppCore({ appTitle: APPS[appId]?.label || appId, appId, components }, deps);
+    return installAppCore(
+      {
+        appTitle: (APPS as Record<string, { label?: string }>)[appId]?.label || appId,
+        appId,
+        components,
+      },
+      deps,
+    );
   })();
   inflightApps.set(appId, work);
   return work.finally(() => inflightApps.delete(appId));
@@ -435,7 +464,7 @@ const inflightBlob: Map<string, Promise<Blob>> = new Map();
  * @returns {Promise<Blob>}
  */
 export function ensurePackageBlob(pkgId: string): Promise<Blob> {
-  if (inflightBlob.has(pkgId)) return (inflightBlob.get(pkgId) as Promise<Blob>);
+  if (inflightBlob.has(pkgId)) return inflightBlob.get(pkgId) as Promise<Blob>;
   const work = (async () => {
     const { resolvePackageEntry } = await import("./channel.ts");
     const vfs = await import("../vfs/index.js");

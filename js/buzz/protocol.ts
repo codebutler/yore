@@ -85,7 +85,7 @@ async function deriveEcdhKey(ourPrivKey: CryptoKey, theirPubHex: string, context
   return key;
 }
 
-export async function encryptForPeer(payload: { roomSlug: string; fromName: any; password: string; ts: number; }, ourEcdhPrivKey: any, theirEcdhPubHex: any) {
+export async function encryptForPeer(payload: { roomSlug: string; fromName: any; password: string | null; ts: number; }, ourEcdhPrivKey: any, theirEcdhPubHex: any) {
   const key = await deriveEcdhKey(ourEcdhPrivKey, theirEcdhPubHex, "invite");
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt(

@@ -65,6 +65,20 @@ export interface FilesManifest {
   files: FileSpec[];
 }
 
+export interface FileStore {
+  has: (scope: string, key: string) => Promise<boolean>;
+  put: (scope: string, key: string, blob: Blob) => Promise<void>;
+  read: (scope: string, key: string) => Promise<Blob | null>;
+  delete: (scope: string, key: string) => Promise<boolean>;
+}
+
+export interface FilesInstallDeps {
+  store: FileStore;
+  verify: (blob: Blob, sha: string) => Promise<boolean>;
+  ui: any;
+  fetchImpl?: typeof fetch;
+}
+
 // Receipts live in a pc-owned scope, keyed by a synthetic URL per pkgId
 // (Cache API keys must be URLs). Deleting a package removes its receipt.
 export const RECEIPT_SCOPE = "pc/package-receipts";
@@ -192,8 +206,9 @@ async function runInstallFiles(
     }
     await writeReceipt(store, entry.pkgId, { version: entry.version });
   } catch (err) {
-    if (err && err.name === "AbortError") throw new CancelError(entry.pkgId);
-    await ui.fail(String((err && err.message) || err));
+    const e = err as { name?: string; message?: string } | null;
+    if (e && e.name === "AbortError") throw new CancelError(entry.pkgId);
+    await ui.fail(String((e && e.message) || err));
     throw new CancelError(entry.pkgId);
   }
 }

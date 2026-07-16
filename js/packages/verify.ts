@@ -227,7 +227,7 @@ function sha256HexInWorker(
 export async function verifyBlob(
   blob: Blob,
   expectedHex: string,
-  opts: { onProgress?: (done: number, total: number) => void },
+  opts: { onProgress?: (done: number, total: number) => void } = {},
 ) {
   return (await sha256HexOfBlobOffThread(blob, opts)) === String(expectedHex).toLowerCase();
 }

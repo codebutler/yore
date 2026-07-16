@@ -39,7 +39,12 @@ async function loadBytes(url: URL | RequestInfo) {
  * `ctx.argv[0]`, so the runner passes `ctx.argv` through unchanged.
  * @returns {Promise<{ argv0: string, module: WebAssembly.Module, applets: string[], multicall: boolean }>}
  */
-function loadPackage(argv0: string, wasmUrl: URL, appletsUrl: URL, multicall = true): Promise<{ argv0: string; module: WebAssembly.Module; applets: string[]; multicall: boolean; }> {
+function loadPackage(
+  argv0: string,
+  wasmUrl: URL,
+  appletsUrl: URL,
+  multicall = true,
+): Promise<{ argv0: string; module: WebAssembly.Module; applets: string[]; multicall: boolean }> {
   return (async () => {
     const [wasmBytes, appletBytes] = await Promise.all([loadBytes(wasmUrl), loadBytes(appletsUrl)]);
     const module = await WebAssembly.compile(wasmBytes);
@@ -49,7 +54,7 @@ function loadPackage(argv0: string, wasmUrl: URL, appletsUrl: URL, multicall = t
 }
 
 /** argv the worker runs for an applet of `pkg` invoked as `ctx.argv`. */
-function packageArgv(pkg: { multicall: boolean; argv0: any; }, argv: any) {
+function packageArgv(pkg: { multicall: boolean; argv0: any }, argv: any) {
   return pkg.multicall === false ? argv : [pkg.argv0, ...argv];
 }
 
@@ -64,14 +69,32 @@ interface WasiCtx {
   stdout: { write: (b: Uint8Array) => void };
   stderr: { write: (b: Uint8Array) => void };
   proc?: { setOnKill?: (fn: () => void) => void };
-  signal?: { addEventListener?: (t: string, fn: () => void) => void; removeEventListener?: (t: string, fn: () => void) => void };
+  signal?: {
+    addEventListener?: (t: string, fn: () => void) => void;
+    removeEventListener?: (t: string, fn: () => void) => void;
+  };
   winsize?: () => { cols: number; rows: number };
   tty?: boolean;
 }
 
-let coreutilsPromise: Promise<{ argv0: string; module: WebAssembly.Module; applets: string[]; multicall: boolean; }> | null = null;
-let busyboxPromise: Promise<{ argv0: string; module: WebAssembly.Module; applets: string[]; multicall: boolean; }> | null = null;
-let filePromise: Promise<{ argv0: string; module: WebAssembly.Module; applets: string[]; multicall: boolean; }> | null = null;
+let coreutilsPromise: Promise<{
+  argv0: string;
+  module: WebAssembly.Module;
+  applets: string[];
+  multicall: boolean;
+}> | null = null;
+let busyboxPromise: Promise<{
+  argv0: string;
+  module: WebAssembly.Module;
+  applets: string[];
+  multicall: boolean;
+}> | null = null;
+let filePromise: Promise<{
+  argv0: string;
+  module: WebAssembly.Module;
+  applets: string[];
+  multicall: boolean;
+}> | null = null;
 
 /** uutils coreutils package (the real ls/cat/cp/…). */
 export function loadCoreutils() {
@@ -90,7 +113,7 @@ export function loadFile() {
 }
 
 /** applet-name → package, first package wins on a clash. */
-function appletMap(packages: { argv0: string; module: WebAssembly.Module; applets: string[]; }[]) {
+function appletMap(packages: { argv0: string; module: WebAssembly.Module; applets: string[] }[]) {
   const map = new Map();
   for (const pkg of packages)
     for (const applet of pkg.applets) if (!map.has(applet)) map.set(applet, pkg);
@@ -109,19 +132,23 @@ function appletMap(packages: { argv0: string; module: WebAssembly.Module; applet
  * }} opts
  * @returns {(ctx: object) => Promise<number>}
  */
-export function makeWorkerBinRunner({ packages, asyncVfs, workerUrl = WORKER_URL }: {
-        packages: { argv0: string; module: WebAssembly.Module; applets: string[]; }[];
-        asyncVfs: {
-          stat: Function;
-          list: Function;
-          read: Function;
-          write: Function;
-          truncate: Function;
-          mkdir: Function;
-          remove: Function;
-        }; // async SyncVfs-shaped backing (the real VFS)
-        workerUrl?: URL;
-    }): (ctx: WasiCtx) => Promise<number> {
+export function makeWorkerBinRunner({
+  packages,
+  asyncVfs,
+  workerUrl = WORKER_URL,
+}: {
+  packages: { argv0: string; module: WebAssembly.Module; applets: string[] }[];
+  asyncVfs: {
+    stat: Function;
+    list: Function;
+    read: Function;
+    write: Function;
+    truncate: Function;
+    mkdir: Function;
+    remove: Function;
+  }; // async SyncVfs-shaped backing (the real VFS)
+  workerUrl?: URL;
+}): (ctx: WasiCtx) => Promise<number> {
   const map = appletMap(packages);
   return (ctx: WasiCtx) => {
     const applet = ctx.argv[0];
@@ -195,10 +222,13 @@ export function makeWorkerBinRunner({ packages, asyncVfs, workerUrl = WORKER_URL
  * }} opts
  * @returns {(ctx: object) => Promise<number>}
  */
-export function makeBinRunner({ packages, syncVfs }: {
-        packages: { argv0: string; module: WebAssembly.Module; applets: string[]; }[];
-        syncVfs: object;
-    }): (ctx: WasiCtx) => Promise<number> {
+export function makeBinRunner({
+  packages,
+  syncVfs,
+}: {
+  packages: { argv0: string; module: WebAssembly.Module; applets: string[] }[];
+  syncVfs: object;
+}): (ctx: WasiCtx) => Promise<number> {
   const map = appletMap(packages);
   return async (ctx: WasiCtx) => {
     const applet = ctx.argv[0];
@@ -224,7 +254,12 @@ export function makeBinRunner({ packages, syncVfs }: {
 // --- back-compat single-package wrappers (coreutils-only callers/tests) ------
 
 /** @deprecated use makeWorkerBinRunner with a coreutils package. */
-export function makeWorkerCoreutilsRunner({ module, applets, asyncVfs, workerUrl = WORKER_URL }: {
+export function makeWorkerCoreutilsRunner({
+  module,
+  applets,
+  asyncVfs,
+  workerUrl = WORKER_URL,
+}: {
   module: WebAssembly.Module;
   applets: string[];
   asyncVfs: {
@@ -246,6 +281,14 @@ export function makeWorkerCoreutilsRunner({ module, applets, asyncVfs, workerUrl
 }
 
 /** @deprecated use makeBinRunner with a coreutils package. */
-export function makeCoreutilsRunner({ module, applets, syncVfs }: { module: WebAssembly.Module; applets: string[]; syncVfs: object }) {
+export function makeCoreutilsRunner({
+  module,
+  applets,
+  syncVfs,
+}: {
+  module: WebAssembly.Module;
+  applets: string[];
+  syncVfs: object;
+}) {
   return makeBinRunner({ packages: [{ argv0: "coreutils", module, applets }], syncVfs });
 }

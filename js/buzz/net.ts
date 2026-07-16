@@ -14,20 +14,20 @@ const APP_ID = "cb-buzz";
 
 type LobbyRoom = { leave: () => void; [key: string]: any };
 type LobbyActions = {
-  sendPresence?: (payload: any, target: any) => any;
-  recvPresence?: (handler: any) => any;
-  sendIm?: (payload: any, target: any) => any;
-  recvIm?: (handler: any) => any;
-  sendAck?: (payload: any, target: any) => any;
-  recvAck?: (handler: any) => any;
-  sendRead?: (payload: any, target: any) => any;
-  recvRead?: (handler: any) => any;
-  sendInvite?: (payload: any, target: any) => any;
-  recvInvite?: (handler: any) => any;
-  sendWarn?: (payload: any, target: any) => any;
-  recvWarn?: (handler: any) => any;
-  sendTyping?: (payload: any, target: any) => any;
-  recvTyping?: (handler: any) => any;
+  sendPresence: (payload: any, target: any) => any;
+  recvPresence: (handler: any) => any;
+  sendIm: (payload: any, target: any) => any;
+  recvIm: (handler: any) => any;
+  sendAck: (payload: any, target: any) => any;
+  recvAck: (handler: any) => any;
+  sendRead: (payload: any, target: any) => any;
+  recvRead: (handler: any) => any;
+  sendInvite: (payload: any, target: any) => any;
+  recvInvite: (handler: any) => any;
+  sendWarn: (payload: any, target: any) => any;
+  recvWarn: (handler: any) => any;
+  sendTyping: (payload: any, target: any) => any;
+  recvTyping: (handler: any) => any;
 };
 type OnActionsReady = ((room: LobbyRoom, actions: LobbyActions) => void) | null;
 

@@ -170,7 +170,7 @@ class DoomWebSocket extends EventTarget {
 export function installPolyfill() {
   if (installed) return;
   installed = true;
-  globalThis.WebSocket = (WebSocketProxy as any);
+  globalThis.WebSocket = WebSocketProxy as any;
   console.log("[doom-net] WebSocket polyfill installed (gated to", DOOM_WSS_URL + ")");
 }
 
@@ -342,7 +342,7 @@ export async function leaveMatch() {
 // reads the matches map populated by these announces. Driven by the
 // shared presence protocol — targeted hello on each peer-join,
 // retries, plus heartbeat — installed only while we're hosting.
-let matchAnnouncer: { stop: any; announce?: (target: any) => Promise<void>; } | null = null;
+let matchAnnouncer: { stop: any; announce?: (target: any) => Promise<void> } | null = null;
 function startAnnouncingMatch(matchId: any) {
   stopAnnouncingMatch();
   if (!lobby) return;
@@ -398,7 +398,7 @@ export async function joinLobby() {
     presence: null, // set below
   };
 
-  recvMatchAnnounce((payload: { matchId: any; }, peerId: any) => {
+  recvMatchAnnounce((payload: { matchId: any }, peerId: any) => {
     if (!payload || typeof payload !== "object" || !payload.matchId) return;
     lobby!.matches.set(payload.matchId, { ...payload, hostPeerId: peerId });
   });

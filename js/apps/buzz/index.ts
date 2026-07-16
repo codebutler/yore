@@ -382,6 +382,7 @@ export function create() {
     const envelope = await encryptForPeer(inner, id.ecdhPrivateKey, rec.ecdhPubkey);
     const sig = await sign(envelope, id.signingPrivateKey);
     const actions = getLobbyActions();
+    if (!actions) return;
     try {
       await actions.sendInvite({ ...envelope, sig }, peerId);
     } catch {}
@@ -526,6 +527,7 @@ export function create() {
     if (autoRepliedThisSession.has(targetPubkey)) return;
     autoRepliedThisSession.add(targetPubkey);
     const actions = getLobbyActions();
+    if (!actions) return;
     const payload = {
       msgId: newMsgId(),
       body: { text: "[Auto-reply] " + awayMsg },

@@ -35,15 +35,15 @@ const DEFAULT_ROWS = 24;
  *   close(): void,
  * }}
  */
-export function openPty(opts: { cols?: number; rows?: number; } = {}): {
-    master: { write(b: Uint8Array): void; onData(cb: (b: Uint8Array) => void): () => void; };
-    slave: object;
-    ld: LineDiscipline;
-    setWinsize(cols: number, rows: number): void;
-    winsize(): { cols: number; rows: number; };
-    onSignal(cb: (sig: string) => void): () => void;
-    onResize(cb: (size: { cols: number; rows: number; }) => void): () => void;
-    close(): void;
+export function openPty(opts: { cols?: number; rows?: number } = {}): {
+  master: { write(b: Uint8Array): void; onData(cb: (b: Uint8Array) => void): () => void };
+  slave: object;
+  ld: LineDiscipline;
+  setWinsize(cols: number, rows: number): void;
+  winsize(): { cols: number; rows: number };
+  onSignal(cb: (sig: string) => void): () => void;
+  onResize(cb: (size: { cols: number; rows: number }) => void): () => void;
+  close(): void;
 } {
   // The process reads cooked/raw input from here (its stdin).
   const slaveIn = new Stream();
@@ -55,7 +55,7 @@ export function openPty(opts: { cols?: number; rows?: number; } = {}): {
   /** @type {Set<(sig: string) => void>} */
   const signalListeners: Set<(sig: string) => void> = new Set();
   /** @type {Set<(size: { cols: number, rows: number }) => void>} */
-  const resizeListeners: Set<(size: { cols: number; rows: number; }) => void> = new Set();
+  const resizeListeners: Set<(size: { cols: number; rows: number }) => void> = new Set();
 
   let cols = opts.cols ?? DEFAULT_COLS;
   let rows = opts.rows ?? DEFAULT_ROWS;

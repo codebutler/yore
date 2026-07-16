@@ -64,7 +64,13 @@ function spawn(W: number, H: number): ToastItem {
 
 // ── Sprites ──────────────────────────────────────────────────────────
 
-function drawToaster(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, flap: number) {
+function drawToaster(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number,
+  flap: number,
+) {
   const px = (n: number) => Math.round(n);
   const s = scale;
   x = Math.round(x);
@@ -126,7 +132,13 @@ function drawToaster(ctx: CanvasRenderingContext2D, x: number, y: number, scale:
   ctx.stroke();
 }
 
-function drawToast(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, flap: number) {
+function drawToast(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number,
+  flap: number,
+) {
   const px = (n: number) => Math.round(n);
   const s = scale;
   x = Math.round(x);

@@ -17,7 +17,10 @@ import {
   observeElementOffset,
 } from "../../vendor/tanstack-virtual/tanstack-virtual.mjs";
 
-export function createVirtualList(scrollEl: Element, { estimateSize = 28, overscan = 12, renderRow }: any) {
+export function createVirtualList(
+  scrollEl: Element,
+  { estimateSize = 28, overscan = 12, renderRow }: any,
+) {
   const spacer = document.createElement("div");
   spacer.style.position = "relative";
   spacer.style.width = "100%";

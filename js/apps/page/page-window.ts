@@ -21,7 +21,7 @@ import {
   selectionInside,
 } from "../../shadow-selection.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
-import { markDocumentEdited } from "../../document-window.ts";
+import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.js";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "../../url-schemes.js";
 import { customDialog } from "../../dialog.js";
@@ -46,8 +46,8 @@ export interface PageWin extends HTMLElement {
   // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
   // fails to resolve — still sees the members it drives on the opaque handle.
   dataset: Record<string, string | undefined>;
-  _history?: unknown;
-  _revert?: unknown;
+  _history?: DocWin["_history"];
+  _revert?: DocWin["_revert"];
 }
 
 // Structural slices of the .js seams (share.js / share-dialogs.js /
@@ -93,7 +93,7 @@ export interface PageEntry {
   id: string | null;
   path: string | null;
   editor: HTMLElement | null;
-  root: (Node & { host?: HTMLElement }) | null; // shadow content root (for shadow-selection)
+  root: (Document | ShadowRoot) | null; // shadow content root (for shadow-selection)
   history: PageHistory | null;
   saveTimer: ReturnType<typeof setTimeout> | null;
   writable: boolean;
@@ -267,7 +267,7 @@ export function createPageDriver(
   editor.setAttribute("spellcheck", "false");
   host.appendChild(editor);
   entry.editor = editor;
-  entry.root = host.getRootNode();
+  entry.root = host.getRootNode() as ShadowRoot | Document;
 
   // Adopt the rich-text content sheet into this window's shadow root (once).
   const rootNode = host.getRootNode() as ShadowRoot | Document;
@@ -422,7 +422,7 @@ export function createPageDriver(
   // ── Range-based insertion (FancyText / Clipart / links) ──────────────────
   function insertNodeAtRange(node: Node, range: Range | null): void {
     const useRange = range && editor.contains(range.startContainer) ? range : null;
-    const sel = editorSelection(entry.root);
+    const sel = editorSelection(entry.root!);
     if (useRange) {
       sel.removeAllRanges();
       sel.addRange(useRange);
@@ -456,7 +456,7 @@ export function createPageDriver(
   }
 
   async function insertFancyText(): Promise<void> {
-    const savedRange = savedRangeWithin(entry.root, editor);
+    const savedRange = savedRangeWithin(entry.root!, editor);
     const { openFancyTextPicker, renderFancyText } = await import("../../fancytext.ts");
     const result = await openFancyTextPicker({ initialText: "", initialStyle: null });
     if (!result) {
@@ -472,7 +472,7 @@ export function createPageDriver(
   }
 
   async function insertClipart(): Promise<void> {
-    const savedRange = savedRangeWithin(entry.root, editor);
+    const savedRange = savedRangeWithin(entry.root!, editor);
     const { openClipartPicker } = await import("../../clipart.ts");
     const result = await openClipartPicker();
     if (!result) {
@@ -500,7 +500,7 @@ export function createPageDriver(
   }
 
   async function openLink(): Promise<void> {
-    const savedRange = savedRangeWithin(entry.root, editor);
+    const savedRange = savedRangeWithin(entry.root!, editor);
     const anchor = savedRange ? findAncestorAnchor(savedRange.startContainer) : null;
     const selectionText = savedRange ? savedRange.toString() : "";
 
@@ -555,7 +555,7 @@ export function createPageDriver(
     }
     const text = (textInput.getValue() || url).trim();
     editor.focus();
-    restoreRange(entry.root, savedRange);
+    restoreRange(entry.root!, savedRange);
     if (anchor) {
       anchor.setAttribute("href", url);
       anchor.setAttribute("target", "_blank");
@@ -589,7 +589,7 @@ export function createPageDriver(
 
   function print(): void {
     ensurePrintStyle();
-    const shadowHost = entry.root?.host || null;
+    const shadowHost = entry.root instanceof ShadowRoot ? entry.root.host : null;
     entry.win.classList.add("printing");
     shadowHost?.classList.add("printing");
     document.documentElement.classList.add("write-printing");
@@ -669,14 +669,14 @@ export function createPageDriver(
     e.preventDefault();
     const frag = sanitizeFragment(html);
     if (!frag.firstChild) return;
-    const r = savedRangeWithin(entry.root, editor);
+    const r = savedRangeWithin(entry.root!, editor);
     if (!r) {
       editor.appendChild(frag);
     } else {
       r.deleteContents();
       r.insertNode(frag);
       r.collapse(false);
-      restoreRange(entry.root, r);
+      restoreRange(entry.root!, r);
     }
     scheduleSave();
     updateStatus();
@@ -733,7 +733,7 @@ export function createPageDriver(
 
   document.addEventListener("selectionchange", () => {
     if (!editor.isConnected) return;
-    if (!selectionInside(entry.root, editor)) return;
+    if (!selectionInside(entry.root!, editor)) return;
     refreshActiveState();
   });
 

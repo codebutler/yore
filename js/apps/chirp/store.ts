@@ -57,7 +57,7 @@ export interface Notification {
   id: string;
   kind: string;
   event: ChirpEvent;
-  targetId: string;
+  targetId?: string;
 }
 
 export interface ChirpStore {

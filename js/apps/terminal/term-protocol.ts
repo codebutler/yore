@@ -108,7 +108,10 @@ export function textFromOsc52(payload: string) {
  * (at least one set) or null when it isn't a notification we surface.
  * @returns {{ title?: string, body?: string } | null}
  */
-export function parseSimpleNotification(code: string, payload: string): { title?: string; body?: string; } | null {
+export function parseSimpleNotification(
+  code: string,
+  payload: string,
+): { title?: string; body?: string } | null {
   if (code === "9") {
     // iTerm2: the whole payload is the message body. (ConEmu overloads OSC 9
     // with numeric subcommands — 9;4 progress, … — which we don't special-case;
@@ -141,7 +144,9 @@ function decodeBase64(data: string) {
  * a notification finishes. Stateful — one per terminal, like createOscScanner.
  * @param {(n: { title?: string, body?: string }) => void} onComplete
  */
-export function createKittyNotifications(onComplete: (n: { title?: string; body?: string; }) => void) {
+export function createKittyNotifications(
+  onComplete: (n: { title?: string; body?: string }) => void,
+) {
   const pending = new Map(); // id -> { title: string, body: string }
   return function handle(metadata: string, payload: string) {
     const meta: Record<string, string> = {};

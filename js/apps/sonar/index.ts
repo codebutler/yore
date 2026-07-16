@@ -23,7 +23,13 @@ const CENTER_MARK_PX = 5; // half-length of the + at the radar center
 // Slab test — returns the smallest positive t along the ray (ox,oy) +
 // t*(dx,dy) where it hits the rect, or Infinity if no hit. Handles the
 // degenerate case where the ray is parallel to an axis.
-function raycastRect(ox: number, oy: number, dx: number, dy: number, rect: { el?: Element; left: any; top: any; right: any; bottom: any; }) {
+function raycastRect(
+  ox: number,
+  oy: number,
+  dx: number,
+  dy: number,
+  rect: { el?: Element; left: any; top: any; right: any; bottom: any },
+) {
   let tNear = -Infinity;
   let tFar = Infinity;
   if (Math.abs(dx) < 1e-9) {
@@ -89,7 +95,7 @@ export function create() {
     angle = 0;
     blips = [];
     paused = false;
-    unregisterKey = pushHandler("sonar", (e: { key: string; }) => {
+    unregisterKey = pushHandler("sonar", (e: { key: string }) => {
       if (e.key === "Escape") {
         stop();
         return true;

@@ -25,9 +25,13 @@ import {
   WM_CLOSE,
   WM_SYSCOMMAND,
   SC_RESTORE,
+  HTCLIENT,
   NEEDS_DLL_FILE,
   contentCrop,
   cleanErrorLine,
+  cursorTokenForHandle,
+  hoverCursorToken,
+  isResizeToken,
   loadExeBytes,
   importSiblings,
   resolveDllSet,
@@ -98,6 +102,8 @@ interface Renderer {
   _menuBarPos(win: GuestWin): { barX: number; barY: number; barH: number };
   _modalDialogHwnd(): number;
   _draggingWin: { win: GuestWin; pendingX: number; pendingY: number } | null;
+  /** Live resize-edge drag — win.x/y/w/h update in place each move. */
+  _resizingWin: { win: GuestWin } | null;
   _activeChildDraw: {
     canvas: OffscreenCanvas;
     ctx: OffscreenCanvasRenderingContext2D;
@@ -208,6 +214,14 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // The last crash/error line the interpreter logged — the failure reason we
   // report if the program dies before opening a window.
   let lastError: string | null = null;
+  // Cursor state (see wine-common.ts "Hover cursors are computed HOST-SIDE"):
+  // `baseCursor` is the hover-derived class cursor (frame sizing arrows,
+  // EDIT I-beam, arrow); `overrideCursor` is a guest SetCursor choice that
+  // wins until the hover cursor changes. `lastCursor` = what the shell has.
+  let lastCursor = "default";
+  let baseCursor = "default";
+  let overrideCursor: string | null = null;
+  let lastHit = HTCLIENT;
   let missingDlls: string[] = [];
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let exitWatch: ReturnType<typeof setInterval> | null = null;
@@ -237,6 +251,93 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   let mirrorTimer: ReturnType<typeof setTimeout> | null = null;
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
+
+  // ── Guest cursor ──────────────────────────────────────────────────────────
+
+  // localStorage["cb.wine.cursorDebug"]="1" (rides BootMessage): narrate the
+  // whole cursor pipeline. `q` in the lines below is the guest post-queue
+  // depth out of its hard 64-slot cap — at 64, posts (incl. WM_SETCURSOR)
+  // are silently DROPPED.
+  let cursorDebug = false;
+  const cdbg = (...args: unknown[]): void => {
+    if (cursorDebug) console.log("[wine-cursor:worker]", ...args);
+  };
+  const qDepth = (): number => exports()?.get_post_queue_count?.() ?? -1;
+
+  function postCursor(name: string): void {
+    if (name === lastCursor) {
+      cdbg(`postCursor ${name} (dedup — shell already has it)`);
+      return;
+    }
+    cdbg(`postCursor ${lastCursor} → ${name} (→ shell)`);
+    lastCursor = name;
+    post({ type: "cursor", name });
+  }
+
+  const applyEffectiveCursor = (): void => postCursor(overrideCursor ?? baseCursor);
+
+  // A guest SetCursor (app custom cursor, hourglass — or a WM_SETCURSOR echo
+  // from defwndproc). Host-side hover already owns the frame/class cursors,
+  // so echoes of those are dropped; anything else overrides the hover cursor
+  // until the pointer reaches a region with a different one.
+  function onGuestSetCursor(hcur: number): void {
+    const name = cursorTokenForHandle(hcur);
+    cdbg(`guest set_cursor(0x${(hcur >>> 0).toString(16)}) → ${name} q=${qDepth()}`);
+    if (lastHit !== HTCLIENT) {
+      cdbg("  ignored (pointer on frame — host owns frame cursors)");
+      return;
+    }
+    if (isResizeToken(name)) {
+      cdbg("  ignored (stale frame WM_SETCURSOR echo in client area)");
+      return;
+    }
+    overrideCursor = name;
+    applyEffectiveCursor();
+  }
+
+  // Host-side hover cursor (see wine-common.ts): hit-test the move like the
+  // vendored hover loop does, resolve the control under the pointer, and
+  // apply the Win98 class cursor directly — no guest round-trip, so it can't
+  // lag or race the guest's message queue. A hover-cursor CHANGE drops any
+  // guest override (real Win32: the class cursor of the new region applies
+  // until the app's SetCursor runs again). Skipped while a caption/resize
+  // drag or mouse capture is live (the drag owns the cursor).
+  function trackHoverHit(r: Renderer, gx: number, gy: number): void {
+    const we = exports();
+    if (!we?.hittest_sync) return;
+    if (r._draggingWin || r._resizingWin || (we.get_capture_hwnd?.() ?? 0)) return;
+    // Same window pick as the vendored handleMouseMove's hover loop.
+    let hit = HTCLIENT;
+    let hitHwnd = 0;
+    for (const win of Object.values(r.windows)) {
+      if (!win.visible) continue;
+      if (gx >= win.x && gx < win.x + win.w && gy >= win.y && gy < win.y + win.h) {
+        hit = we.hittest_sync(win.hwnd, gx, gy) | 0;
+        hitHwnd = win.hwnd;
+        break;
+      }
+    }
+    let ctrlClass = 0;
+    if (hit === HTCLIENT && hitHwnd) {
+      const child = (we.wnd_child_from_point_deep?.(hitHwnd, gx, gy) ?? 0) >>> 0;
+      if (child) ctrlClass = (we.ctrl_get_class?.(child) ?? 0) | 0;
+    }
+    if (hit !== lastHit) {
+      cdbg(
+        `hit ${lastHit} → ${hit} hwnd=0x${hitHwnd.toString(16)} ctrlClass=${ctrlClass} at (${gx},${gy}) q=${qDepth()}`,
+      );
+    }
+    lastHit = hit;
+    const base = hoverCursorToken(hit, ctrlClass);
+    if (base !== baseCursor) {
+      cdbg(
+        `hover cursor ${baseCursor} → ${base}${overrideCursor ? " (drops guest override)" : ""}`,
+      );
+      baseCursor = base;
+      overrideCursor = null;
+      applyEffectiveCursor();
+    }
+  }
 
   function topLevelOf(hwnd: number): number {
     const ex = exports();
@@ -575,6 +676,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         r.handleMouseUp(gx, gy, msg.button ?? 0);
         break;
       case "move": {
+        if (!isDropdown) trackHoverHit(r, gx, gy);
         r.handleMouseMove(gx, gy);
         // Native live window-move (port of syncLiveDrag): the guest only
         // commits win.x/y on mouseup, so mirror the pending drag position to
@@ -691,6 +793,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           pickPending.set(reqId, { dlgHwnd, destDir });
           post({ type: "pick-file", reqId });
         };
+        // Cursor: the vendored set_cursor writes canvas.style — dead on an
+        // OffscreenCanvas. Translate the guest cursor handle (WM_SETCURSOR's
+        // IDC_SIZE* over resize borders, apps' own SetCursor) to a pc cursor
+        // theme token and let the shell style the view canvases (deduped —
+        // the guest re-posts WM_SETCURSOR on every mouse move).
+        im.host.set_cursor = (hcur: number) => onGuestSetCursor(hcur);
         // Download: read the guest file and hand the bytes to the shell,
         // which asks for a pc folder and writes it there.
         im.host.file_download = (pathWa: number) => {
@@ -713,6 +821,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       const w = new W();
       wine = w;
       w.verbose = !!msg.verbose;
+      cursorDebug = !!msg.cursorDebug;
+      cdbg("cursor debug ON (worker runner)");
       // Upstream narrates every run slice to a #log element (shimmed to null
       // here, but skip the work) — keep only the crash/error line, the
       // failure reason we surface if the program dies before showing a window.

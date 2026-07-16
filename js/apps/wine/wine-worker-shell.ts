@@ -42,8 +42,8 @@ import {
   type WineCallbacks,
   type WineDriver,
 } from "./wine-window.ts";
-import type { WineDecorations } from "./settings.ts";
-import { VENDOR_BASE, GUEST_W, GUEST_H } from "./wine-common.ts";
+import { wineCursorDebug, type WineDecorations } from "./settings.ts";
+import { CURSOR_TOKENS, VENDOR_BASE, GUEST_W, GUEST_H } from "./wine-common.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
   SHUTDOWN_GRACE_MS,
@@ -199,6 +199,38 @@ export function createWineWorkerDriver(
     s?.reject(err);
   }
 
+  // ── Guest cursor (worker `cursor` messages) ──────────────────────────────
+  // Win32 has ONE screen cursor, so apply the guest's choice to every view
+  // canvas — only the one under the pointer shows it. Tokens resolve through
+  // pc's cursor theme vars so guest cursors (frame resize arrows included)
+  // match the desktop's pixelart set. `name` is guest-driven: validate against
+  // the fixed token set before it touches style.
+  let guestCursor = "default";
+  const cursorDebug = wineCursorDebug();
+  const cdbg = (...args: unknown[]): void => {
+    if (cursorDebug) console.log("[wine-cursor:shell]", ...args);
+  };
+
+  function cursorCss(name: string): string {
+    return `var(--cursor-${name})`;
+  }
+
+  function onCursor(name: string): void {
+    if (!CURSOR_TOKENS.has(name)) {
+      cdbg(`REJECTED unknown token "${name}"`);
+      return;
+    }
+    if (name === guestCursor) {
+      cdbg(`cursor ${name} (already applied)`);
+      return;
+    }
+    cdbg(`cursor ${guestCursor} → ${name}, styling ${views.size} view canvas(es)`);
+    guestCursor = name;
+    for (const v of views.values()) {
+      if (v.canvasEl) v.canvasEl.style.cursor = cursorCss(name);
+    }
+  }
+
   // ── View lifecycle (port of wine-window.ts's managed window manager) ─────
 
   // Build a view canvas at the CURRENT tracked size, then transfer control to
@@ -211,6 +243,7 @@ export function createWineWorkerDriver(
     canvas.height = view.lastH;
     canvas.tabIndex = 0;
     canvas.style.cssText = "position:absolute;left:0;top:0;display:block;outline:none;";
+    canvas.style.cursor = cursorCss(guestCursor);
     canvas.style.width = view.lastW + "px";
     canvas.style.height = view.lastH + "px";
     // Native (CSD): the guest's own titlebar handles dragging — mark the canvas
@@ -1044,6 +1077,9 @@ export function createWineWorkerDriver(
       case "view-restore":
         onViewRestore(m.hwnd);
         break;
+      case "cursor":
+        onCursor(m.name);
+        break;
       case "dropdown":
         onDropdown(m);
         break;
@@ -1169,6 +1205,7 @@ export function createWineWorkerDriver(
         runtimeDllBase: new URL("../../../vendor/wine-runtime/", import.meta.url).href,
         dropdownCanvas: dropdownOffscreen,
         verbose: false,
+        cursorDebug,
       };
       // Transfer the exe + sibling payloads instead of cloning (a game folder
       // can be 100+ MB). Dedupe buffers — siblings may share one — and skip

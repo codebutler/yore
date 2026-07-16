@@ -14,7 +14,6 @@
 // full-screen slot).
 
 import { pushHandler } from "./keyboard.js";
-import { activeWindow } from "./window-manager/index.js";
 import { isWindowEl } from "./window-manager/window-el.js";
 import { isMobile } from "./mobile.js";
 
@@ -116,12 +115,12 @@ function openDialog({
     const cancelValue = mode === "confirm" || mode === "custom" ? false : undefined;
     const okValue = mode === "confirm" || mode === "custom" ? true : undefined;
 
-    // Resolve the parent window. Explicit `parent` wins — including an
-    // explicit `null`, which forces a centered screen modal (use when the
-    // dialog isn't "about" the active window, e.g. a refusal to launch).
-    // When `parent` is omitted entirely, fall back to the active window.
-    // A connected window → sheet; otherwise full-screen modal.
-    let parentWin = parent === undefined ? activeWindow() : parent;
+    // Resolve the parent window. A dialog is a sheet ONLY when the caller
+    // passes an explicit `parent` window — no parent (omitted or null) means
+    // a standalone centered modal. There is deliberately NO fallback to the
+    // most-recently-focused window: attaching a sheet to whatever happens to
+    // be active makes the dialog look like it belongs to an unrelated window.
+    let parentWin = parent ?? null;
     // Mobile has no window metaphor — always full-screen, never a sheet.
     const mobile = isMobile();
     if (mobile) parentWin = null;
@@ -387,13 +386,11 @@ export function confirmDialog(message, opts = {}) {
 //   onDoubleClick(() => dlg.primary.accept()); // no-ops while disabled
 //   const ok = await dlg;
 //
-// `parent` defaults to a CENTERED MODAL (null), NOT the active window. A
-// custom dialog is usually a system-level surface (picker, Open With, form)
-// that isn't "about" whatever window happens to be focused — silently
-// sheeting it onto a random active window is a footgun. Callers that DO want
-// a sheet attached to a specific window opt in explicitly with
-// `parent: someWin`. (alert/confirm/prompt keep the activeWindow() default —
-// a yes/no prompt usually IS about the active window.)
+// `parent` defaults to a CENTERED MODAL (null). Silently sheeting a dialog
+// onto whatever window happens to be focused is a footgun — callers that
+// want a sheet attached to a specific window opt in explicitly with
+// `parent: someWin`. (This is now the rule for ALL dialogs, alert/confirm/
+// prompt included — see `openDialog`'s parent resolution.)
 /**
  * @param {{ title?: any, body?: any, okLabel?: any, cancelLabel?: any,
  *           extraButtons?: { label: string, value: any }[],

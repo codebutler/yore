@@ -1,17 +1,23 @@
 // burst-window.ts — Burst's DOM driver. view.ts builds the tool toolbox, the
 // symbol-edit banner, and the statusbar as toolkit widgets and hands out TWO
 // empty host boxes via `.hostEl()`: the canvas stage (pane A of the SplitView)
-// and the right rail (pane B). This file owns both — everything genuinely DOM
-// about a Burst window: the SVG document canvas + selection overlay, the
-// select/move/resize/rotate interaction with pixel-snap, the pen tool, the
-// floating-<textarea> text editor, marquee selection, the symbol-edit mode, the
-// undo history, file load/save, and the Properties/Layers rail (built as raw
-// DOM and driven by panels.js — see the panel-widgetization note in the PR).
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any` — the
-// `.hostEl()` elements are cast once at entry and the model.js document shapes
-// are typed structurally below. Pure data/geometry lives in model.js;
-// serialize.js/render.js/boolean.js/export.js/panels.js/share.js stay .js.
+// and the right rail (pane B). This file owns the stage — the SVG document
+// canvas + selection overlay, the select/move/resize/rotate interaction with
+// pixel-snap, the pen tool, the floating-<textarea> text editor, marquee
+// selection, the symbol-edit mode, undo history, and file load/save. The rail
+// (Properties/Layers) is a toolkit widget tree built by panels.ts's
+// `createPanelsView` — this file's only DOM touch on it is mounting
+// `panelsView.root.el` into the `.hostEl()` rail host (issue #554 PR-B1;
+// panels.js used to build the rail as raw DOM directly). DOM-typed driver:
+// checked with the real `dom` lib by tsconfig.drivers.json (whose `files`
+// list also exempts it from the no-DOM gate), zero `any` — the `.hostEl()`
+// elements are cast once at entry and the model.js document shapes are typed
+// structurally below, extending panels.ts's own domain shapes (BurstFill/
+// BurstStroke/BurstEffect/BurstStyle/BurstSlice/BurstSymbol/BurstObj/
+// BurstLayer/BurstDoc — the canonical structural types panels.ts reads/
+// mutates) with the extra geometry fields canvas interaction needs. Pure
+// data/geometry lives in model.js; serialize.js/render.js/boolean.js/
+// export.js/share.js stay .js.
 //
 // The bulk of this file is a faithful move of the classic index.js interaction
 // code; the only changes are DOM lookups → driver-owned refs and chrome writes
@@ -55,7 +61,21 @@ import {
 } from "./model.js";
 import { serialize, parse } from "./serialize.js";
 import { renderDoc, drawSelection, drawPathEdit, pathData } from "./render.js";
-import { createPanels } from "./panels.js";
+import {
+  createPanelsView,
+  type BurstId,
+  type BurstFill,
+  type BurstStroke,
+  type BurstEffect,
+  type BurstStyle,
+  type BurstSlice,
+  type BurstObj as BurstPanelObj,
+  type BurstLayer as BurstPanelLayer,
+  type BurstDoc as BurstPanelDoc,
+  type BurstSymbol as BurstPanelSymbol,
+  type BurstPanelsCallbacks,
+  type BurstPanelsHandle,
+} from "./panels.ts";
 import { createHistory, historyKeydown } from "../../undo-history.js";
 import { markDocumentEdited } from "../../document-window.js";
 import { isTextInput } from "../../keyboard.js";
@@ -64,6 +84,8 @@ import { readById, readBlob, writeById, isWritablePath } from "../../vfs/index.j
 import { pickPath } from "../../file-picker.js";
 import { promptDialog } from "../../dialog.js";
 import type { BurstViewHandle } from "./view.ts";
+
+export type { BurstId, BurstFill, BurstStroke, BurstEffect, BurstStyle, BurstSlice };
 
 const SVGNS = "http://www.w3.org/2000/svg";
 const CLOSE_DIST = 8; // px from the first anchor that closes a pen path
@@ -79,8 +101,11 @@ export function bindPageHide(fn: () => void): () => void {
   return () => window.removeEventListener("pagehide", fn);
 }
 
-// ── structural slices of model.js's document shapes (checkJs:false) ──
-export type BurstId = number | string;
+// ── structural slices of model.js's document shapes (checkJs:false), built
+// on panels.ts's canonical shapes (BurstFill/BurstStroke/BurstEffect/
+// BurstStyle/BurstSlice imported above and re-exported) so a value this file
+// hands to `panelsView.renderProps`/`renderLayers` structurally satisfies
+// what panels.ts declares it reads — no cast at the call site. ──────────
 export interface BurstBox {
   x: number;
   y: number;
@@ -93,53 +118,29 @@ export interface BurstPathPoint {
   h1?: number[] | null;
   h2?: number[] | null;
 }
-export interface BurstObj {
-  id: BurstId;
-  kind: string;
-  name?: string;
+export interface BurstObj extends BurstPanelObj {
   x: number;
   y: number;
   w: number;
   h: number;
   x2?: number;
   y2?: number;
-  rotation?: number;
   points?: BurstPathPoint[];
   text?: string;
   font?: string;
   size?: number;
   lineHeight?: number;
-  fill?: { color?: string } | null;
-  styleRef?: string;
-  symbolId?: BurstId;
 }
-export interface BurstLayer {
-  id: BurstId;
-  name?: string;
-  visible: boolean;
-  locked: boolean;
+export interface BurstLayer extends Omit<BurstPanelLayer, "objects"> {
   objects: BurstObj[];
 }
-export interface BurstSymbol {
-  id?: BurstId;
-  name: string;
-  w: number;
-  h: number;
+export interface BurstSymbol extends BurstPanelSymbol {
   children: BurstObj[];
 }
-export interface BurstSlice extends BurstBox {
-  id?: BurstId;
-  name: string;
-}
-export interface BurstDoc {
-  width: number;
-  height: number;
+export interface BurstDoc extends Omit<BurstPanelDoc, "layers" | "symbols"> {
   layers: BurstLayer[];
-  slices: BurstSlice[];
-  styles: unknown[];
   symbols?: BurstSymbol[];
   nextId: number;
-  bg?: unknown;
 }
 type DragState =
   | { mode: "rotate"; cx: number; cy: number; startRot: number; startAngle: number }
@@ -154,10 +155,6 @@ interface PenState {
   points: BurstPathPoint[];
   cursor: { x: number; y: number } | null;
   activeIndex?: number | null;
-}
-interface BurstPanels {
-  renderProps(objs: BurstObj[], doc: BurstDoc): void;
-  renderLayers(doc: BurstDoc, selectedId: BurstId | null, activeLayerId: BurstId | null): void;
 }
 export interface BurstShareModule {
   broadcastDoc?(entry: BurstEntry): void;
@@ -193,7 +190,7 @@ export interface BurstEntry {
   canvas: SVGSVGElement | null;
   overlay: SVGSVGElement | null;
   stage: HTMLElement | null;
-  panels: BurstPanels | null;
+  panels: BurstPanelsHandle | null;
   tool: string;
   snap: boolean;
   selectedId: BurstId | null;
@@ -235,10 +232,10 @@ export interface BurstDriver {
   getDoc(): BurstDoc;
 }
 
-// Adopted-once sheet: the classic canvas/overlay/text-editor + Properties/Layers
-// panel rules from style.css, minus the chrome now expressed as widgets (the
-// toolbox, the statusbar coords, the symbol banner) and minus the `.burst-rail`
-// border-left (the SplitView divider draws it). Keyed on the shadow root.
+// Adopted-once sheet: the classic canvas/overlay/text-editor rules from
+// style.css — everything the Properties/Layers rail needed is now expressed
+// as panels.ts widget styles (issue #554 PR-B1), same as the toolbox/
+// statusbar/symbol-banner chrome already was. Keyed on the shadow root.
 const BURST_CSS = `
 .burst-canvas-wrap {
   overflow: auto; display: flex; align-items: center; justify-content: center;
@@ -262,65 +259,6 @@ const BURST_CSS = `
   border: 1px dashed rgb(var(--c-accent) / 0.8); background: rgb(255 255 255 / 0.85);
   color: inherit; resize: none; overflow: hidden; line-height: 1.3; white-space: pre; outline: none;
 }
-.burst-rail {
-  display: flex; flex-direction: column; background: var(--bg-button); min-height: 0;
-}
-.burst-section {
-  display: flex; flex-direction: column;
-  border-bottom: 1px solid rgb(var(--c-fg) / 0.15); min-height: 0;
-}
-.burst-section-grow { flex: 1 1 auto; overflow: auto; }
-.burst-section-props { flex: 0 1 auto; max-height: 60%; overflow: auto; }
-.burst-section-props .burst-section-head { position: sticky; top: 0; z-index: 1; }
-.burst-section-head {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 4px 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em;
-  opacity: 0.7; background: rgb(var(--c-fg) / 0.05);
-}
-.burst-layer-tools { display: inline-flex; gap: 1px; }
-.burst-layer-head { display: flex; align-items: center; gap: 2px; padding: 2px 6px; cursor: var(--cursor-pointer); }
-.burst-layer-head.is-active { background: rgb(var(--c-accent) / 0.18); }
-.burst-layer-name { margin-left: 2px; font-weight: bold; }
-.burst-layer-obj { padding: 1px 6px 1px 30px; cursor: var(--cursor-pointer); }
-.burst-layer-obj:hover { background: rgb(var(--c-fg) / 0.06); }
-.burst-layer-obj.is-selected { background: rgb(var(--c-accent) / 0.2); }
-.burst-props { padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
-.burst-prop-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.burst-prop-label { opacity: 0.8; }
-.burst-prop-color {
-  width: 44px; height: 22px; padding: 0; border: 1px solid rgb(var(--c-fg) / 0.3);
-  background: none; cursor: var(--cursor-pointer);
-}
-.burst-prop-num { width: 64px; }
-.burst-prop-sub {
-  display: flex; align-items: center; justify-content: space-between; margin-top: 6px;
-  padding-top: 4px; border-top: 1px solid rgb(var(--c-fg) / 0.12); font-size: 12px;
-  text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.6;
-}
-.burst-prop-row cb-select { min-width: 92px; }
-.burst-fx-add { min-width: 72px; }
-.burst-fx-head { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; font-weight: bold; }
-.burst-fx-tools { display: inline-flex; gap: 1px; }
-.burst-icon-btn {
-  width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center;
-  border: 1px solid transparent; background: transparent; cursor: var(--cursor-pointer);
-}
-.burst-icon-btn:hover { background: rgb(var(--c-fg) / 0.1); }
-.burst-icon-btn .px-icon { width: 14px; height: 14px; }
-.burst-align-bar { display: flex; gap: 2px; margin-top: 4px; }
-.burst-bool-bar { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
-.burst-bool-btn { flex: 1 1 calc(50% - 3px); }
-.burst-align-bar .burst-icon-btn { width: 26px; height: 24px; border: 1px solid rgb(var(--c-fg) / 0.2); }
-.burst-style-save { margin-top: 4px; width: 100%; }
-.burst-style-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-.burst-style-chip {
-  display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px;
-  border: 1px solid rgb(var(--c-fg) / 0.25); background: var(--bg-input); cursor: var(--cursor-pointer);
-}
-.burst-style-chip.is-selected { border-color: rgb(var(--c-accent) / 0.8); background: rgb(var(--c-accent) / 0.15); }
-.burst-style-swatch { width: 12px; height: 12px; border: 1px solid rgb(var(--c-fg) / 0.3); }
-.burst-slice-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 1px 0; }
-.burst-slice-name { opacity: 0.85; }
 `;
 
 const adoptedRoots = new WeakSet<Node>();
@@ -331,21 +269,6 @@ function adoptSheet(rootNode: ShadowRoot | Document): void {
   sheet.replaceSync(BURST_CSS);
   rootNode.adoptedStyleSheets = [...rootNode.adoptedStyleSheets, sheet];
 }
-
-const RAIL_HTML = `
-  <div class="burst-section burst-section-props cb-scroll-thin">
-    <div class="burst-section-head">Properties</div>
-    <div class="burst-props"></div>
-  </div>
-  <div class="burst-section burst-section-grow cb-scroll-thin">
-    <div class="burst-section-head">Layers
-      <span class="burst-layer-tools">
-        <button class="burst-icon-btn burst-layer-add" title="New layer"><span class="px-icon px-plus"></span></button>
-        <button class="burst-icon-btn burst-layer-del" title="Delete layer"><span class="px-icon px-trash"></span></button>
-      </span>
-    </div>
-    <div class="burst-layers"></div>
-  </div>`;
 
 export function createBurstDriver(
   hosts: { stage: unknown; rail: unknown },
@@ -366,10 +289,11 @@ export function createBurstDriver(
   entry.canvas = canvas;
   entry.overlay = overlay;
 
-  // ── Rail DOM (pane B) — panels.js owns everything inside ────────────────
+  // ── Rail (pane B) — a panels.ts widget tree mounted whole ───────────────
   const rail = hosts.rail as HTMLElement;
-  rail.className = "burst-rail";
-  rail.innerHTML = RAIL_HTML;
+  const panelsView = createPanelsView(panelCallbacks(entry));
+  rail.appendChild(panelsView.root.el);
+  entry.panels = panelsView;
 
   entry.root = stage.getRootNode();
   adoptSheet(entry.root as ShadowRoot | Document);
@@ -399,7 +323,6 @@ export function createBurstDriver(
   const ready = (async () => {
     await loadDoc(entry);
     entry.activeLayerId = entry.doc.layers[entry.doc.layers.length - 1].id;
-    entry.panels = createPanels(rail, panelCallbacks(entry) as object) as unknown as BurstPanels;
     entry.history = createHistory({
       snapshot: () => serialize(entry.doc),
       restore: (state: string) => {
@@ -459,7 +382,7 @@ export function createBurstDriver(
 }
 
 // The Properties/Layers panel callback surface (unchanged from classic).
-function panelCallbacks(entry: BurstEntry): unknown {
+function panelCallbacks(entry: BurstEntry): BurstPanelsCallbacks {
   return {
     onSelect: (id: BurstId | null) => selectObject(entry, id),
     addLayer: () => addLayerAction(entry),
@@ -497,7 +420,7 @@ function panelCallbacks(entry: BurstEntry): unknown {
       scheduleSave(entry);
     },
     saveStyle: () => saveStyleFromSelection(entry),
-    applyStyle: (style: unknown) => applyStyleToSelection(entry, style),
+    applyStyle: (style: BurstStyle) => applyStyleToSelection(entry, style),
     booleanOp: (op: string) => booleanSelection(entry, op),
     createSymbol: () => createSymbolAction(entry),
     placeInstance: (symbolId: BurstId) => placeInstanceAction(entry, symbolId),
@@ -626,7 +549,7 @@ async function exportSlice(entry: BurstEntry, slice: BurstSlice): Promise<void> 
   }
 }
 
-function applyStyleToSelection(entry: BurstEntry, style: unknown): void {
+function applyStyleToSelection(entry: BurstEntry, style: BurstStyle): void {
   const obj = selectedObj(entry);
   if (!obj) return;
   entry.history?.record();
@@ -1053,7 +976,7 @@ function openTextEditor(entry: BurstEntry, obj: BurstObj, isNew: boolean): void 
   ta.style.fontFamily = obj.font || "";
   ta.style.fontSize = obj.size + "px";
   ta.style.lineHeight = String(obj.lineHeight);
-  ta.style.color = obj.fill?.color || "#000";
+  ta.style.color = (obj.fill?.type === "solid" ? obj.fill.color : null) || "#000";
   const autosize = () => {
     ta.style.width = "auto";
     ta.style.height = "auto";

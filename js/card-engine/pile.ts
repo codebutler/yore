@@ -16,8 +16,7 @@
 
 import { CARD_W, CARD_H, makeCardEl } from "./card-el.ts";
 import { moveTo } from "./anim.ts";
-import { Pile } from "../apps/solitaire/games/types.ts";
-import { Card } from "../apps/solitaire/games/types.ts";
+import type { Pile, Card } from "./types.ts";
 
 export const PILE_TYPES = [
   "stock",

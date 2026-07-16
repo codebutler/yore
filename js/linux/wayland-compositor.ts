@@ -80,7 +80,7 @@ type WaylandCompositor = {
   launchWebApp: (url: string | URL) => AppContext;
   windows: () => Map<string, HTMLElement>;
   destroyGuestClient: (clientId: number | string) => void;
-  feedFromGuest: (clientId: number | string, buffer: Uint8Array, fds: Uint8Array[]) => void;
+  feedFromGuest: (clientId: number | string, buffer: Uint8Array, fds?: Uint8Array[]) => void;
   setPushIn: (
     fn: ((clientId: string | number, bytes: Uint8Array, fds?: Uint8Array[]) => void) | null,
   ) => void;
@@ -970,7 +970,7 @@ async function boot() {
    * @param {Uint8Array} buffer       raw wayland wire bytes (4-byte aligned)
    * @param {Uint8Array[]} fds        shm fds as live Uint8Array views over guest mem
    */
-  function feedFromGuest(clientId: number | string, buffer: Uint8Array, fds: Uint8Array[]) {
+  function feedFromGuest(clientId: number | string, buffer: Uint8Array, fds: Uint8Array[] = []) {
     const { client } = guestClientFor(clientId);
     // Greenfield reads the wire as a Uint32Array (wayland messages are u32-
     // aligned). Copy to a fresh, 4-aligned ArrayBuffer to be safe.

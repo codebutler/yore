@@ -62,21 +62,24 @@ export interface DocWin {
   hasAttribute?: (name: string) => boolean;
   getAttribute?: (name: string) => string | null;
   setTitle?: (label: string) => void;
+  // Return types are `unknown` (not void) so app history managers whose
+  // undo()/redo() report success (boolean) and whose flush/apply resolve a
+  // value assign without a wrapper; this module only calls and awaits them.
   _history?: {
     canUndo: () => boolean;
-    undo: () => void;
+    undo: () => unknown;
     canRedo: () => boolean;
-    redo: () => void;
-  };
+    redo: () => unknown;
+  } | null;
   _revert?: {
     enabled?: () => boolean;
-    flush?: () => Promise<void> | void;
-    apply?: () => Promise<void> | void;
+    flush?: () => unknown;
+    apply?: () => unknown;
   };
   _documentEdited?: boolean;
   _documentApplyDirty?: () => Promise<void>;
   _closePrompt?: () => Promise<boolean>;
-  _closeAction?: () => Promise<void>;
+  _closeAction?: (win?: unknown) => unknown;
   _docClickTimer?: ReturnType<typeof setTimeout> | null;
 }
 
@@ -89,11 +92,14 @@ export interface DocumentCfg {
   fileIcon?: string;
   folderIcon?: string;
   draftBody?: unknown | (() => unknown);
-  open: (path?: string) => unknown;
+  open: (path: string) => unknown;
   extraMenuItems?: (
     win: DocWin,
   ) => Array<
-    | { type?: string; separator: true; label?: undefined; action?: undefined }
+    // `separator` is boolean (not the literal `true`) so an app's inferred
+    // `{ separator: true }` literal — which TS widens to boolean in an array —
+    // assigns without per-app `as const` annotations.
+    | { type?: string; separator: boolean; label?: undefined; action?: undefined }
     | { type?: string; label: string; action: () => Promise<void> | void; separator?: undefined }
   >;
 }

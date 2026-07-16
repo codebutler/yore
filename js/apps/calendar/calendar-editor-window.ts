@@ -90,7 +90,7 @@ type SelectHandle = {
 };
 
 export interface EditorDriver {
-  collect(): unknown;
+  collect(): Record<string, unknown>;
   /** Newly-added (unsaved) attendees to send invites to on Save. */
   getInvites(): Array<{ pubkey: string; name: string }>;
   focusTitle(): void;
@@ -374,7 +374,7 @@ function collect(
   selectedAttendees: Map<string, string>,
   freqSelect: SelectHandle,
   categorySelect: SelectHandle,
-): unknown {
+): Record<string, unknown> {
   const allDay = els.allDay.checked;
   const sd = parseDateInput(els.startDate.value) || startOfDay(new Date(seed.dtStart));
   const ed = parseDateInput(els.endDate.value) || sd;

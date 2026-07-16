@@ -131,18 +131,27 @@ export function getLobbySnapshot() {
 
 // ── Match ──────────────────────────────────────────────────────────────
 
+// beginMatch always assigns the module `match`, but the flow isn't visible
+// to the checker across the call — capture + guard so callers get a
+// non-null match without optional-chaining every field.
+function currentMatch() {
+  const m = match;
+  if (!m) throw new Error("chopper: match not initialized");
+  return m;
+}
+
 export async function hostMatch() {
   await joinLobby();
   const matchId = randomId(8);
   await beginMatch(matchId, /* asHost */ true);
   startMatchAnnounce(matchId);
-  return match;
+  return currentMatch();
 }
 
 export async function joinMatch(matchId: string) {
   await joinLobby();
   await beginMatch(matchId, /* asHost */ false);
-  return match;
+  return currentMatch();
 }
 
 async function beginMatch(matchId: string, asHost: boolean) {

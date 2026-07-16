@@ -37,7 +37,7 @@ export function parseCidr(cidr: string) {
   };
 }
 
-type VnetConfig = {
+export type VnetConfig = {
   gatewayCidr: string;
   dhcpStart: string;
   dhcpEnd: string;

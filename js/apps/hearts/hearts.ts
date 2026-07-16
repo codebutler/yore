@@ -51,16 +51,7 @@ export interface Card {
   faceUp: boolean;
 }
 
-interface Pile {
-  id: string;
-  type: string;
-  el: HTMLElement;
-  fan: number;
-  fanX: number;
-  cards: Card[];
-  x: number;
-  y: number;
-}
+import type { Pile, PileOpts } from "../../card-engine/types.ts";
 
 interface TrickEntry {
   seat: Seat;
@@ -112,14 +103,6 @@ function shuffle(cards: Card[]): Card[] {
   return shuffleRaw(cards) as Card[];
 }
 
-interface PileOpts {
-  id: string;
-  type: string;
-  x: number;
-  y: number;
-  fanX?: number;
-  fan?: number;
-}
 function makePile(opts: PileOpts): Pile {
   return makePileRaw(opts) as Pile;
 }

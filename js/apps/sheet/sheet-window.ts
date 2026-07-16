@@ -15,7 +15,7 @@
 // tsconfig.drivers.json (they read the shared `entry` + the model helpers).
 
 import { createHistory, historyKeydown } from "../../undo-history.ts";
-import { markDocumentEdited } from "../../document-window.ts";
+import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.js";
 import { restoreRange } from "../../shadow-selection.ts";
 import { notify } from "../../notify.js";
@@ -52,17 +52,8 @@ export interface SheetWin extends HTMLElement {
   // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
   // fails to resolve — still sees the members it drives on the opaque handle.
   dataset: Record<string, string | undefined>;
-  _history?: {
-    canUndo: () => boolean;
-    undo: () => void;
-    canRedo: () => boolean;
-    redo: () => void;
-  };
-  _revert?: {
-    enabled?: () => boolean;
-    flush?: () => Promise<void> | void;
-    apply?: () => Promise<void> | void;
-  };
+  _history?: DocWin["_history"];
+  _revert?: DocWin["_revert"];
 }
 
 // Structural slices of the .js seams (share.js / share-dialogs.js).

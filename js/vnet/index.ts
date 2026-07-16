@@ -14,6 +14,7 @@
 // ./tap-pool.js + ./tap-pool.test.js.
 import { createStack, createDhcp, createDns } from "../../vendor/tcpip/tcpip.mjs";
 import { DEFAULT_CONFIG, parseCidr, dhcpServeOptions, validateConfig } from "./config.ts";
+import type { VnetConfig } from "./config.ts";
 import { makeSlot } from "./tap-pool.ts";
 import * as services from "./services.ts";
 import { emit } from "../bus.js";
@@ -105,7 +106,7 @@ export async function restore() {
   }
 }
 
-export async function setConfig(next: typeof DEFAULT_CONFIG) {
+export async function setConfig(next: VnetConfig) {
   const v = validateConfig(next);
   if (!v.ok) throw new Error(v.error);
   config = { ...next };

@@ -75,7 +75,9 @@ interface HTMLElement {
   // cb-window onClose override (apps where × means "quit" rather than
   // "hide", like Player). Set by mountWindow from the manifest's onClose
   // field; consumed by closeWindow in window-actions.js.
-  _closeAction?: () => Promise<void>;
+  // Loose call shape: window-actions.js invokes it as _closeAction(win), and
+  // apps install sync or async handlers — the caller ignores the return.
+  _closeAction?: (win?: unknown) => unknown;
 }
 
 // navigator.userAgentData (UA Client Hints) isn't in TS's DOM lib yet;

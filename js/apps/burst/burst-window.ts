@@ -78,7 +78,7 @@ import {
   type BurstPanelsHandle,
 } from "./panels.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
-import { markDocumentEdited } from "../../document-window.ts";
+import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { isTextInput } from "../../keyboard.js";
 import { activateWindow } from "../../windows.js";
 import { readById, readBlob, writeById, isWritablePath } from "../../vfs/index.js";
@@ -182,8 +182,8 @@ export interface BurstWin extends HTMLElement {
   // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
   // fails to resolve — still sees the members it drives on the opaque handle.
   dataset: Record<string, string | undefined>;
-  _history?: unknown;
-  _revert?: unknown;
+  _history?: DocWin["_history"];
+  _revert?: DocWin["_revert"];
 }
 
 // The shared mutable per-window record. share.js reads .share/.serializeDoc/.win.

@@ -399,7 +399,7 @@ export async function joinSession(opts: {
       const m = members.get(peerId);
       if (!nonce || !m || m.role !== "host") return;
       if (m.pubkey !== expectHostPubkey) return;
-      const ok = await verifyRoomNonce(expectHostPubkey, roomId, nonce, sig);
+      const ok = await verifyRoomNonce(expectHostPubkey, roomId, nonce, sig as BufferSource);
       if (ok) {
         verifiedHostName = m.screenName || "";
         recomputeAndFire();

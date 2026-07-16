@@ -43,15 +43,11 @@ import { play as sfxRaw } from "../../../card-engine/sfx.ts";
 import { getMeta as getMetaRaw, setMeta as setMetaRaw } from "../../../card-engine/persist.ts";
 
 // ── Domain types ──────────────────────────────────────────────────────
+// The card/pile vocabulary itself lives in the shared engine
+// (js/card-engine/types.ts) — Hearts consumes the same definitions.
 
-export type Suit = "♠" | "♥" | "♦" | "♣";
-
-export interface Card {
-  id: string;
-  suit: Suit;
-  rank: number; // 1..13 (1 = Ace, 11 = J, 12 = Q, 13 = K)
-  faceUp: boolean;
-}
+import type { Suit, Card, CardBase, PileType, Pile, PileOpts } from "../../../card-engine/types.ts";
+export type { Suit, Card, CardBase, PileType, Pile, PileOpts };
 
 // Serialized shapes (id/suit/rank only — faceUp is carried separately where
 // a game needs it; Pyramid's snapshot() omits faceUp entirely).
@@ -61,33 +57,8 @@ export interface CardSnap {
   rank: number;
   faceUp: boolean;
 }
-export interface CardBase {
-  id: string;
-  suit: Suit;
-  rank: number;
-}
 
-export type PileType =
-  | "stock"
-  | "waste"
-  | "tableau"
-  | "foundation"
-  | "cell"
-  | "pyramid"
-  | "hand"
-  | "trick";
 
-export interface Pile {
-  id: string;
-  type: PileType;
-  el: HTMLElement;
-  fan: number;
-  fanX: number;
-  cards: Card[];
-  x: number;
-  y: number;
-  maxHeight?: number;
-}
 
 // ── The GameModule contract every variant implements ────────────────────
 // (previously private to solitaire-window.ts; hoisted here so the four
@@ -143,16 +114,6 @@ export function isRed(card: Card): boolean {
 }
 export const SUITS = SUITS_RAW as Suit[];
 
-export interface PileOpts {
-  id: string;
-  type: PileType;
-  x: number;
-  y: number;
-  fan?: number;
-  fanX?: number;
-  label?: string;
-  labelIcon?: string;
-}
 export function makePile(opts: PileOpts): Pile {
   return makePileRaw(opts) as Pile;
 }

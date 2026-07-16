@@ -148,6 +148,38 @@ border message either entered the queue (a later-queued reset beats it by
 FIFO) or was itself dropped (it never sets a cursor at all). After the retry:
 0/15 stuck, both runners.
 
+## "Add a lot of debug logging" — and the design that made it all deletable
+
+Then Eric hit a new one: notepad's text area wasn't showing the I-beam. His
+review of the accumulating machinery was blunt — "you've added a LOT of code
+here to not fix something properly. Add a lot of debug logging to help narrow
+this down." So instead of theorizing a third patch, both drivers got a
+`cb.wine.cursorDebug` localStorage flag that narrates the entire pipeline:
+per-move hit codes, queue depth, every guest `set_cursor`, every drop.
+
+The logs paid for themselves on the first run. The I-beam wasn't flaky —
+**it had never fired once, 15/15 rounds**. The EDIT control's `WM_SETCURSOR`
+handler (which sets the I-beam) only runs when the message is dispatched to
+the *child* hwnd, but the vendored hover loop posts it to the top-level with
+the top-level's hit-test. Real Win32 sends `WM_SETCURSOR` to
+`WindowFromPoint()`; this stack never routes it down. Every queue trick I'd
+stacked up was compensating for a channel that fundamentally couldn't deliver
+the class cursor.
+
+That reframed the whole design. pc is the window manager; it already hit-tests
+every move (`hittest_sync`), and the WAT exports `wnd_child_from_point_deep` +
+`ctrl_get_class` (1=Button, 2=Edit, 3=Static). So the drivers now compute the
+hover cursor **host-side**: sizing arrows from the hit code, I-beam when the
+deep child is an EDIT, arrow elsewhere — instant, raceless, no queue anywhere
+in the path. The guest's `set_cursor` import stays only as an *override*
+channel for genuine app choices (Reversi's crosshair, an hourglass), which
+wins until the hover cursor next changes; frame-token echoes still draining
+from the guest queue are recognized and dropped.
+
+And with that, the synthetic `WM_SETCURSOR`, the retry timer, and the
+queue-overflow dance from the previous section — all of it came back OUT.
+The proper fix was less code than the workarounds it replaced.
+
 ## One thing that stayed honest
 
 Headless screenshots never paint the mouse pointer, so "verify visually" needed
@@ -177,15 +209,21 @@ arrow, which is exactly what the old code did, minus the theme.
   alone" is correct for their embedding and wrong for window-manager parity;
   the answer wasn't to patch their code but to add the missing Win32 semantic
   (class-cursor-on-entry) at our layer.
-- **Don't race a queue — join it.** Any host-side "fix-up" applied outside the
-  guest's message order will eventually lose to a message still in flight.
-  Posting the correction through the same queue turns a timing bet into a
-  FIFO guarantee.
+- **Don't race a queue — join it. Better: don't depend on the queue at all.**
+  Any host-side "fix-up" applied outside the guest's message order will
+  eventually lose to a message still in flight. Joining the queue turned the
+  timing bet into a FIFO guarantee — but moving the whole computation
+  host-side made the queue irrelevant, which is strictly stronger.
 - **"Works most of the time" is a scheduling clue.** The repro wasn't more
   patience, it was more pressure: an idle guest drains its queue faster than a
   human can move a mouse, so the race only showed under a synthetic event
   flood — and under load, the queue's silent 64-slot overflow became a second,
   separate bug.
+- **When workarounds start stacking, stop and instrument.** Eric's "add a lot
+  of debug logging" call was the turning point: one instrumented run showed
+  the I-beam had never worked (not flaky — impossible), which pointed at the
+  channel, not the timing. The proper fix deleted every workaround the wrong
+  mental model had accumulated.
 
 The nicest part: the Win98 window now hands you the same pixelart resize
 arrows as every native pc window. The guest is a guest, but it dresses for the

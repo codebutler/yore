@@ -30,7 +30,8 @@ import {
   contentCrop,
   cleanErrorLine,
   cursorTokenForHandle,
-  postClientCursorReset,
+  hoverCursorToken,
+  isResizeToken,
   loadExeBytes,
   importSiblings,
   resolveDllSet,
@@ -213,14 +214,14 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // The last crash/error line the interpreter logged — the failure reason we
   // report if the program dies before opening a window.
   let lastError: string | null = null;
-  // Last cursor token posted to the shell (set_cursor fires per mouse move)
-  // and the pointer's last hit-test code (HTCLIENT-transition detection).
+  // Cursor state (see wine-common.ts "Hover cursors are computed HOST-SIDE"):
+  // `baseCursor` is the hover-derived class cursor (frame sizing arrows,
+  // EDIT I-beam, arrow); `overrideCursor` is a guest SetCursor choice that
+  // wins until the hover cursor changes. `lastCursor` = what the shell has.
   let lastCursor = "default";
+  let baseCursor = "default";
+  let overrideCursor: string | null = null;
   let lastHit = HTCLIENT;
-  // In-queue arrow reset still owed to this hwnd (its post was DROPPED by a
-  // full post queue) — retried until it lands (see scheduleClientReset).
-  let clientResetHwnd = 0;
-  let clientResetTimer: ReturnType<typeof setInterval> | null = null;
   let missingDlls: string[] = [];
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let exitWatch: ReturnType<typeof setInterval> | null = null;
@@ -253,47 +254,54 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
   // ── Guest cursor ──────────────────────────────────────────────────────────
 
+  // localStorage["cb.wine.cursorDebug"]="1" (rides BootMessage): narrate the
+  // whole cursor pipeline. `q` in the lines below is the guest post-queue
+  // depth out of its hard 64-slot cap — at 64, posts (incl. WM_SETCURSOR)
+  // are silently DROPPED.
+  let cursorDebug = false;
+  const cdbg = (...args: unknown[]): void => {
+    if (cursorDebug) console.log("[wine-cursor:worker]", ...args);
+  };
+  const qDepth = (): number => exports()?.get_post_queue_count?.() ?? -1;
+
   function postCursor(name: string): void {
-    if (name === lastCursor) return;
+    if (name === lastCursor) {
+      cdbg(`postCursor ${name} (dedup — shell already has it)`);
+      return;
+    }
+    cdbg(`postCursor ${lastCursor} → ${name} (→ shell)`);
     lastCursor = name;
     post({ type: "cursor", name });
   }
 
-  function cancelClientReset(): void {
-    clientResetHwnd = 0;
-    if (clientResetTimer) {
-      clearInterval(clientResetTimer);
-      clientResetTimer = null;
-    }
-  }
+  const applyEffectiveCursor = (): void => postCursor(overrideCursor ?? baseCursor);
 
-  // Post the in-queue arrow reset, retrying on a short timer while the post
-  // queue is full (a mouse-move flood can hold it at its 64-slot cap for a
-  // while; the drop is silent, so an un-retried reset loses to the stale
-  // border WM_SETCURSORs that DID get in — see postClientCursorReset).
-  function scheduleClientReset(hwnd: number): void {
-    const we = exports();
-    if (!we) return;
-    if (postClientCursorReset(we, hwnd)) {
-      cancelClientReset();
+  // A guest SetCursor (app custom cursor, hourglass — or a WM_SETCURSOR echo
+  // from defwndproc). Host-side hover already owns the frame/class cursors,
+  // so echoes of those are dropped; anything else overrides the hover cursor
+  // until the pointer reaches a region with a different one.
+  function onGuestSetCursor(hcur: number): void {
+    const name = cursorTokenForHandle(hcur);
+    cdbg(`guest set_cursor(0x${(hcur >>> 0).toString(16)}) → ${name} q=${qDepth()}`);
+    if (lastHit !== HTCLIENT) {
+      cdbg("  ignored (pointer on frame — host owns frame cursors)");
       return;
     }
-    clientResetHwnd = hwnd;
-    clientResetTimer ??= setInterval(() => {
-      const ex = exports();
-      if (!clientResetHwnd || !ex || postClientCursorReset(ex, clientResetHwnd)) {
-        cancelClientReset();
-      }
-    }, 50);
+    if (isResizeToken(name)) {
+      cdbg("  ignored (stale frame WM_SETCURSOR echo in client area)");
+      return;
+    }
+    overrideCursor = name;
+    applyEffectiveCursor();
   }
 
-  // The WAT's default WM_SETCURSOR handler deliberately leaves HTCLIENT alone
-  // (apps that SetCursor from WM_MOUSEMOVE must not flicker back to arrow), so
-  // a resize cursor picked up on the frame border would STICK when the pointer
-  // re-enters the client area. Mirror real Win32's class-cursor behavior: on
-  // the transition into HTCLIENT, reset to the arrow — an app's own SetCursor
-  // re-wins on its very next WM_MOUSEMOVE. Skipped while a caption/resize drag
-  // or mouse capture is live (the drag owns the cursor).
+  // Host-side hover cursor (see wine-common.ts): hit-test the move like the
+  // vendored hover loop does, resolve the control under the pointer, and
+  // apply the Win98 class cursor directly — no guest round-trip, so it can't
+  // lag or race the guest's message queue. A hover-cursor CHANGE drops any
+  // guest override (real Win32: the class cursor of the new region applies
+  // until the app's SetCursor runs again). Skipped while a caption/resize
+  // drag or mouse capture is live (the drag owns the cursor).
   function trackHoverHit(r: Renderer, gx: number, gy: number): void {
     const we = exports();
     if (!we?.hittest_sync) return;
@@ -309,18 +317,25 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         break;
       }
     }
-    const enteredClient = hit === HTCLIENT && lastHit !== HTCLIENT;
+    let ctrlClass = 0;
+    if (hit === HTCLIENT && hitHwnd) {
+      const child = (we.wnd_child_from_point_deep?.(hitHwnd, gx, gy) ?? 0) >>> 0;
+      if (child) ctrlClass = (we.ctrl_get_class?.(child) ?? 0) | 0;
+    }
+    if (hit !== lastHit) {
+      cdbg(
+        `hit ${lastHit} → ${hit} hwnd=0x${hitHwnd.toString(16)} ctrlClass=${ctrlClass} at (${gx},${gy}) q=${qDepth()}`,
+      );
+    }
     lastHit = hit;
-    if (hit !== HTCLIENT) {
-      // Back on the frame — any owed client reset is moot (a fresh border
-      // WM_SETCURSOR takes over from here).
-      cancelClientReset();
-    } else if (enteredClient) {
-      // Instant feedback for the common (drained-queue) case…
-      postCursor("default");
-      // …and the ordered in-queue reset that can't lose to a stale border
-      // WM_SETCURSOR still queued (see postClientCursorReset).
-      if (hitHwnd) scheduleClientReset(hitHwnd);
+    const base = hoverCursorToken(hit, ctrlClass);
+    if (base !== baseCursor) {
+      cdbg(
+        `hover cursor ${baseCursor} → ${base}${overrideCursor ? " (drops guest override)" : ""}`,
+      );
+      baseCursor = base;
+      overrideCursor = null;
+      applyEffectiveCursor();
     }
   }
 
@@ -342,7 +357,6 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       clearInterval(exitWatch);
       exitWatch = null;
     }
-    cancelClientReset();
   }
 
   // ── Mirror ────────────────────────────────────────────────────────────────
@@ -784,9 +798,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // IDC_SIZE* over resize borders, apps' own SetCursor) to a pc cursor
         // theme token and let the shell style the view canvases (deduped —
         // the guest re-posts WM_SETCURSOR on every mouse move).
-        im.host.set_cursor = (hcur: number) => {
-          postCursor(cursorTokenForHandle(hcur));
-        };
+        im.host.set_cursor = (hcur: number) => onGuestSetCursor(hcur);
         // Download: read the guest file and hand the bytes to the shell,
         // which asks for a pc folder and writes it there.
         im.host.file_download = (pathWa: number) => {
@@ -809,6 +821,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       const w = new W();
       wine = w;
       w.verbose = !!msg.verbose;
+      cursorDebug = !!msg.cursorDebug;
+      cdbg("cursor debug ON (worker runner)");
       // Upstream narrates every run slice to a #log element (shimmed to null
       // here, but skip the work) — keep only the crash/error line, the
       // failure reason we surface if the program dies before showing a window.

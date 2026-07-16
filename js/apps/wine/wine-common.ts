@@ -99,6 +99,12 @@ export interface WineExports {
   set_winver?(ver: number): void;
   /** Returns 1 when queued, 0 when the 64-slot post queue was full (DROPPED). */
   post_message_q?(hwnd: number, msg: number, wParam: number, lParam: number): number;
+  /** Current depth of the 64-slot post queue (debug/backpressure visibility). */
+  get_post_queue_count?(): number;
+  /** Deepest visible child window containing screen point (0 = none). */
+  wnd_child_from_point_deep?(parent: number, sx: number, sy: number): number;
+  /** Control class of hwnd: 1=Button, 2=Edit, 3=Static, 0=not a control. */
+  ctrl_get_class?(hwnd: number): number;
   menu_open_hwnd?(): number;
   menu_open_top?(): number;
   menu_open_hover?(): number;
@@ -114,28 +120,49 @@ export interface WineExports {
 /** HTCLIENT — do_nchittest's "inside the client area" answer. */
 export const HTCLIENT = 1;
 
-const WM_SETCURSOR = 0x0020;
-const WM_MOUSEMOVE = 0x0200;
-const HTBORDER = 18;
+// Hover cursors are computed HOST-SIDE, not via the guest. The guest's
+// WM_SETCURSOR round-trip can't do this job: the message rides the guest's
+// 64-slot post queue (laggy under an interpreted-x86 pump, silently dropped
+// when full), and the WAT never routes WM_SETCURSOR to child controls at all
+// — so an EDIT's I-beam never fired and border resize cursors raced host
+// resets. pc IS the window manager: it already hit-tests every move
+// (hittest_sync) and can resolve the control under the pointer
+// (wnd_child_from_point_deep + ctrl_get_class), so it applies the Win98
+// class cursor directly — instant, raceless. The guest's own SetCursor
+// (Reversi's cross, an app hourglass) still arrives via the set_cursor host
+// import and OVERRIDES the hover cursor until the pointer moves to a region
+// with a different hover cursor.
 
-/** Queue an arrow reset IN GUEST MESSAGE ORDER. A host-side immediate cursor
- *  reset races the guest: WM_SETCURSOR rides the guest's message queue, so a
- *  border hit still queued when the pointer crosses into the client lands
- *  AFTER the reset and re-sticks the resize cursor (visible on busy guests,
- *  whose pump lags the host's mouse moves — and once lost, the transition
- *  edge has passed and nothing heals it). Posting a synthetic WM_SETCURSOR
- *  with a chrome hit (HTBORDER — the WAT's defwndproc maps every non-client,
- *  non-resize hit to IDC_ARROW) through the SAME queue is ordered after any
- *  stale border message by FIFO, closing the window entirely.
- *
- *  Returns false when the 64-slot post queue was full and the reset was
- *  DROPPED — the caller must retry until it lands: a stale border message
- *  either entered the queue (then a later-queued reset beats it by FIFO) or
- *  was itself dropped (then it never sets a cursor at all), so one successful
- *  push is always sufficient. */
-export function postClientCursorReset(ex: WineExports, hwnd: number): boolean {
-  const lp = (HTBORDER & 0xffff) | (WM_MOUSEMOVE << 16);
-  return (ex.post_message_q?.(hwnd, WM_SETCURSOR, hwnd, lp >>> 0) ?? 0) !== 0;
+/** ctrl_get_class code for EDIT controls (1=Button, 2=Edit, 3=Static). */
+export const CTRL_CLASS_EDIT = 2;
+
+// HT code → sizing token (defwndproc's own WM_SETCURSOR mapping):
+// HTLEFT/HTRIGHT=10/11, HTTOP/HTBOTTOM=12/15, HTTOPLEFT/HTBOTTOMRIGHT=13/17,
+// HTTOPRIGHT/HTBOTTOMLEFT=14/16. Every other non-client hit (caption, menu,
+// sysbuttons, border of a non-resizable window) shows the arrow.
+const HT_RESIZE_TOKENS: Record<number, string> = {
+  10: "ew-resize",
+  11: "ew-resize",
+  12: "ns-resize",
+  15: "ns-resize",
+  13: "nwse-resize",
+  17: "nwse-resize",
+  14: "nesw-resize",
+  16: "nesw-resize",
+};
+
+/** The Win98 class cursor for a hover position: sizing arrows on resize
+ *  borders, I-beam over EDIT controls, arrow everywhere else. */
+export function hoverCursorToken(hit: number, ctrlClass: number): string {
+  if (hit === HTCLIENT) return ctrlClass === CTRL_CLASS_EDIT ? "text" : "default";
+  return HT_RESIZE_TOKENS[hit] ?? "default";
+}
+
+/** Frame-sizing tokens — a guest set_cursor carrying one of these while the
+ *  pointer is in the client area is a stale border WM_SETCURSOR echo still
+ *  draining from the guest queue, not an app choice; the drivers ignore it. */
+export function isResizeToken(token: string): boolean {
+  return token.endsWith("-resize");
 }
 
 /** The slice of a WineAssembly instance the exe/sibling loaders touch. */

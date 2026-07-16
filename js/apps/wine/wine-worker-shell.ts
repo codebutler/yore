@@ -42,7 +42,7 @@ import {
   type WineCallbacks,
   type WineDriver,
 } from "./wine-window.ts";
-import type { WineDecorations } from "./settings.ts";
+import { wineCursorDebug, type WineDecorations } from "./settings.ts";
 import { CURSOR_TOKENS, VENDOR_BASE, GUEST_W, GUEST_H } from "./wine-common.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
@@ -206,13 +206,25 @@ export function createWineWorkerDriver(
   // match the desktop's pixelart set. `name` is guest-driven: validate against
   // the fixed token set before it touches style.
   let guestCursor = "default";
+  const cursorDebug = wineCursorDebug();
+  const cdbg = (...args: unknown[]): void => {
+    if (cursorDebug) console.log("[wine-cursor:shell]", ...args);
+  };
 
   function cursorCss(name: string): string {
     return `var(--cursor-${name})`;
   }
 
   function onCursor(name: string): void {
-    if (!CURSOR_TOKENS.has(name) || name === guestCursor) return;
+    if (!CURSOR_TOKENS.has(name)) {
+      cdbg(`REJECTED unknown token "${name}"`);
+      return;
+    }
+    if (name === guestCursor) {
+      cdbg(`cursor ${name} (already applied)`);
+      return;
+    }
+    cdbg(`cursor ${guestCursor} → ${name}, styling ${views.size} view canvas(es)`);
     guestCursor = name;
     for (const v of views.values()) {
       if (v.canvasEl) v.canvasEl.style.cursor = cursorCss(name);
@@ -1193,6 +1205,7 @@ export function createWineWorkerDriver(
         runtimeDllBase: new URL("../../../vendor/wine-runtime/", import.meta.url).href,
         dropdownCanvas: dropdownOffscreen,
         verbose: false,
+        cursorDebug,
       };
       // Transfer the exe + sibling payloads instead of cloning (a game folder
       // can be 100+ MB). Dedupe buffers — siblings may share one — and skip

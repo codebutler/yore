@@ -58,7 +58,7 @@ import { alertDialog } from "../../dialog.js";
 import { createVfsMirror } from "../../wasm-fs/index.js";
 import { buildGuestFrame } from "./view.ts";
 import { makeMirrorBridge, wrapVfsForMirror, type GuestFs } from "./mirror.ts";
-import type { WineDecorations } from "./settings.ts";
+import { wineCursorDebug, type WineDecorations } from "./settings.ts";
 import {
   VENDOR_BASE,
   RUNTIME_SCRIPTS,
@@ -72,7 +72,8 @@ import {
   contentCrop,
   cleanErrorLine,
   cursorTokenForHandle,
-  postClientCursorReset,
+  hoverCursorToken,
+  isResizeToken,
   loadExeBytes,
   importSiblings,
   resolveDllSet,
@@ -288,12 +289,19 @@ let cursorHookInstalled = false;
 function installCursorHook(W: WineAssemblyCtor): void {
   if (cursorHookInstalled) return;
   cursorHookInstalled = true;
+  const debug = wineCursorDebug();
   const origGetImports = W.prototype.getImports;
   W.prototype.getImports = function (this: unknown, opts?: unknown): HostImports {
     const inst = this as WineInstance;
     const im = origGetImports.call(this, opts);
     im.host.set_cursor = (hcur: number) => {
-      inst._pcSetCursor?.(cursorTokenForHandle(hcur));
+      const name = cursorTokenForHandle(hcur);
+      if (debug) {
+        console.log(
+          `[wine-cursor:main] guest set_cursor(0x${(hcur >>> 0).toString(16)}) → ${name}`,
+        );
+      }
+      inst._pcSetCursor?.(name);
     };
     return im;
   };
@@ -403,64 +411,69 @@ export function createWineDriver(
   // The last crash/error line the interpreter logged — the failure reason we
   // show if the program dies before opening a window.
   let lastError: string | null = null;
-  // Current guest cursor token — applied to every view canvas (Win32 has one
-  // screen cursor; only the canvas under the pointer shows it) and to canvases
-  // created after a change. Fed by installCursorHook via _pcSetCursor.
-  let guestCursor = "default";
-  // The pointer's last hit-test code (HTCLIENT-transition detection below).
+  // Cursor state (see wine-common.ts "Hover cursors are computed HOST-SIDE"):
+  // `baseCursor` is the hover-derived class cursor (frame sizing arrows,
+  // EDIT I-beam, arrow); `overrideCursor` is a guest SetCursor choice that
+  // wins until the hover cursor changes. `appliedCursor` = what the view
+  // canvases are styled with (Win32 has one screen cursor; only the canvas
+  // under the pointer shows it — new canvases pick it up at creation).
+  let appliedCursor = "default";
+  let baseCursor = "default";
+  let overrideCursor: string | null = null;
   let lastHit = HTCLIENT;
-  // In-queue arrow reset still owed to this hwnd (its post was DROPPED by a
-  // full post queue) — retried until it lands (see scheduleClientReset).
-  let clientResetHwnd = 0;
-  let clientResetTimer: ReturnType<typeof setInterval> | null = null;
 
-  const guestCursorCss = (): string => `var(--cursor-${guestCursor})`;
+  const guestCursorCss = (): string => `var(--cursor-${appliedCursor})`;
 
-  function applyGuestCursor(name: string): void {
-    if (name === guestCursor) return;
-    guestCursor = name;
+  // localStorage["cb.wine.cursorDebug"]="1": narrate the whole cursor
+  // pipeline. `q` is the guest post-queue depth out of its hard 64-slot cap —
+  // at 64, posts (incl. WM_SETCURSOR) are silently DROPPED.
+  const cursorDebug = wineCursorDebug();
+  const cdbg = (...args: unknown[]): void => {
+    if (cursorDebug) console.log("[wine-cursor:main]", ...args);
+  };
+  const qDepth = (): number => exports()?.get_post_queue_count?.() ?? -1;
+
+  function applyCursor(name: string): void {
+    if (name === appliedCursor) {
+      cdbg(`cursor ${name} (already applied)`);
+      return;
+    }
+    cdbg(`cursor ${appliedCursor} → ${name}, styling ${views.size} view canvas(es)`);
+    appliedCursor = name;
     for (const v of views.values()) {
       if (v.canvas) v.canvas.style.cursor = guestCursorCss();
     }
   }
 
-  const exports = (): WineExports | null => wine?.instance?.exports ?? null;
+  const applyEffectiveCursor = (): void => applyCursor(overrideCursor ?? baseCursor);
 
-  function cancelClientReset(): void {
-    clientResetHwnd = 0;
-    if (clientResetTimer) {
-      clearInterval(clientResetTimer);
-      clientResetTimer = null;
-    }
-  }
-
-  // Post the in-queue arrow reset, retrying on a short timer while the post
-  // queue is full (a mouse-move flood can hold it at its 64-slot cap for a
-  // while; the drop is silent, so an un-retried reset loses to the stale
-  // border WM_SETCURSORs that DID get in — see postClientCursorReset).
-  function scheduleClientReset(hwnd: number): void {
-    const we = exports();
-    if (!we) return;
-    if (postClientCursorReset(we, hwnd)) {
-      cancelClientReset();
+  // A guest SetCursor (app custom cursor, hourglass — or a WM_SETCURSOR echo
+  // from defwndproc). Host-side hover already owns the frame/class cursors,
+  // so echoes of those are dropped; anything else overrides the hover cursor
+  // until the pointer reaches a region with a different one. Fed by
+  // installCursorHook via _pcSetCursor.
+  function onGuestSetCursor(name: string): void {
+    if (lastHit !== HTCLIENT) {
+      cdbg(`guest cursor ${name} ignored (pointer on frame — host owns frame cursors)`);
       return;
     }
-    clientResetHwnd = hwnd;
-    clientResetTimer ??= setInterval(() => {
-      const ex = exports();
-      if (!clientResetHwnd || !ex || postClientCursorReset(ex, clientResetHwnd)) {
-        cancelClientReset();
-      }
-    }, 50);
+    if (isResizeToken(name)) {
+      cdbg(`guest cursor ${name} ignored (stale frame WM_SETCURSOR echo in client area)`);
+      return;
+    }
+    overrideCursor = name;
+    applyEffectiveCursor();
   }
 
-  // The WAT's default WM_SETCURSOR handler deliberately leaves HTCLIENT alone
-  // (apps that SetCursor from WM_MOUSEMOVE must not flicker back to arrow), so
-  // a resize cursor picked up on the frame border would STICK when the pointer
-  // re-enters the client area. Mirror real Win32's class-cursor behavior: on
-  // the transition into HTCLIENT, reset to the arrow — an app's own SetCursor
-  // re-wins on its very next WM_MOUSEMOVE. Skipped while a caption/resize drag
-  // or mouse capture is live (the drag owns the cursor).
+  const exports = (): WineExports | null => wine?.instance?.exports ?? null;
+
+  // Host-side hover cursor (see wine-common.ts): hit-test the move like the
+  // vendored hover loop does, resolve the control under the pointer, and
+  // apply the Win98 class cursor directly — no guest round-trip, so it can't
+  // lag or race the guest's message queue. A hover-cursor CHANGE drops any
+  // guest override (real Win32: the class cursor of the new region applies
+  // until the app's SetCursor runs again). Skipped while a caption/resize
+  // drag or mouse capture is live (the drag owns the cursor).
   function trackHoverHit(r: Renderer, gx: number, gy: number): void {
     const we = exports();
     if (!we?.hittest_sync) return;
@@ -476,18 +489,25 @@ export function createWineDriver(
         break;
       }
     }
-    const enteredClient = hit === HTCLIENT && lastHit !== HTCLIENT;
+    let ctrlClass = 0;
+    if (hit === HTCLIENT && hitHwnd) {
+      const child = (we.wnd_child_from_point_deep?.(hitHwnd, gx, gy) ?? 0) >>> 0;
+      if (child) ctrlClass = (we.ctrl_get_class?.(child) ?? 0) | 0;
+    }
+    if (hit !== lastHit) {
+      cdbg(
+        `hit ${lastHit} → ${hit} hwnd=0x${hitHwnd.toString(16)} ctrlClass=${ctrlClass} at (${gx},${gy}) q=${qDepth()}`,
+      );
+    }
     lastHit = hit;
-    if (hit !== HTCLIENT) {
-      // Back on the frame — any owed client reset is moot (a fresh border
-      // WM_SETCURSOR takes over from here).
-      cancelClientReset();
-    } else if (enteredClient) {
-      // Instant feedback for the common (drained-queue) case…
-      applyGuestCursor("default");
-      // …and the ordered in-queue reset that can't lose to a stale border
-      // WM_SETCURSOR still queued (see postClientCursorReset).
-      if (hitHwnd) scheduleClientReset(hitHwnd);
+    const base = hoverCursorToken(hit, ctrlClass);
+    if (base !== baseCursor) {
+      cdbg(
+        `hover cursor ${baseCursor} → ${base}${overrideCursor ? " (drops guest override)" : ""}`,
+      );
+      baseCursor = base;
+      overrideCursor = null;
+      applyEffectiveCursor();
     }
   }
 
@@ -1144,7 +1164,7 @@ export function createWineDriver(
 
       installCursorHook(W);
       const w = new W();
-      w._pcSetCursor = applyGuestCursor;
+      w._pcSetCursor = onGuestSetCursor;
       wine = w;
       // Upstream narrates every run slice to a #log element pc doesn't have —
       // silence the noise, but KEEP the crash/error line (that's the failure
@@ -1294,7 +1314,6 @@ export function createWineDriver(
       clearInterval(exitWatch);
       exitWatch = null;
     }
-    cancelClientReset();
     for (const view of Array.from(views.values())) {
       stopRestoreWatch(view);
       view.unwire?.();

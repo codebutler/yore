@@ -81,6 +81,8 @@ export interface BootMessage {
   vendorBase: string;
   /** Absolute URL base of vendor/wine-runtime/ (bundled DLL fallback). */
   runtimeDllBase: string;
+  /** Narrate the cursor pipeline to the console (settings.ts wineCursorDebug). */
+  cursorDebug?: boolean;
   /** The dropdown-menu float surface (transferred). */
   dropdownCanvas: OffscreenCanvas;
   verbose?: boolean;

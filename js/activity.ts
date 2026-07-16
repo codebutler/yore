@@ -35,10 +35,11 @@ export function getActivity() {
 // twins (snake-app etc.) and Egg — anything under /Apps/Games (+ /Beta).
 // Fullscreen game wallpapers (kind:'game', category:'wallpaper') don't
 // count: there's no window for them, and they're a different "mode".
-function detectGame() {
+function detectGame(): { id: string; label: string } | null {
   const wins = document.querySelectorAll(`${WINDOW_SEL}[app]:not(.minimized):not([data-closed])`);
   for (const w of wins) {
     const id = w.getAttribute("app");
+    if (!id) continue;
     const entry = APPS[id];
     const cat = entry && (entry.category || entry.kind);
     if (cat === "game" || cat === "game-beta") {
@@ -48,7 +49,7 @@ function detectGame() {
   return null;
 }
 
-function gamesEqual(a: { id: any; label?: any; }, b: { id: any; }) {
+function gamesEqual(a: { id: string; label?: string } | null, b: { id: string; label?: string } | null) {
   if (a === b) return true;
   if (!a || !b) return false;
   return a.id === b.id;

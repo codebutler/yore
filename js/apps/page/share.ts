@@ -15,7 +15,13 @@ import { applyTextDiff } from "../../collab/text-diff.ts";
 const collab = createDocCollab({
   appId: "cb-page",
   scheme: "page",
-  createBinding({ ydoc, entry }) {
+  createBinding({
+    ydoc,
+    entry,
+  }: {
+    ydoc: any;
+    entry: { collabRead: () => string; collabWrite: (html: string) => void };
+  }) {
     const yText = ydoc.getText("html");
     let lastSnapshot = entry.collabRead();
     let applyingRemote = false;

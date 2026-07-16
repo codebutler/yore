@@ -18,14 +18,14 @@ function rgba(c: any[], a: number) {
 
 export function create() {
   let active = false;
-  let unregister: () => void = null;
-  let unregisterKey: () => void = null;
+  let unregister: (() => void) | null = null;
+  let unregisterKey: (() => void) | null = null;
   let paused = false;
   let cols = 0;
   let rows = 0;
-  let cur: string | any[] | Uint8Array<ArrayBuffer> = null;
-  let next: Uint8Array<ArrayBuffer> | number[] = null;
-  let obstacles: string | any[] | Uint8Array<ArrayBuffer> = null;
+  let cur: Uint8Array<ArrayBuffer> | null = null;
+  let next: Uint8Array<ArrayBuffer> | null = null;
+  let obstacles: Uint8Array<ArrayBuffer> | null = null;
   let lastStep = 0;
 
   function start() {
@@ -79,16 +79,24 @@ export function create() {
     }
   }
 
+  // reset() always runs before these are called (draw() guards on it), so
+  // cur/next/obstacles are non-null in practice; assert it at each read since
+  // TS can't track that invariant across separate function calls.
   function recomputeObstacles(CELL: any) {
-    fillObstacleMask(obstacles, CELL, cols, rows);
+    const obs = obstacles!;
+    const c = cur!;
+    fillObstacleMask(obs, CELL, cols, rows);
     // Obstacle cells are always alive — they feed life into the open desktop
     // so the simulation doesn't burn itself out near window edges.
-    for (let i = 0; i < obstacles.length; i++) {
-      if (obstacles[i]) cur[i] = 1;
+    for (let i = 0; i < obs.length; i++) {
+      if (obs[i]) c[i] = 1;
     }
   }
 
   function step() {
+    const c = cur!;
+    const n2 = next!;
+    const obs = obstacles!;
     for (let y = 0; y < rows; y++) {
       const yu = (y - 1 + rows) % rows;
       const yd = (y + 1) % rows;
@@ -99,19 +107,19 @@ export function create() {
         const xl = (x - 1 + cols) % cols;
         const xr = (x + 1) % cols;
         const n =
-          cur[rowU + xl] +
-          cur[rowU + x] +
-          cur[rowU + xr] +
-          cur[rowM + xl] +
-          cur[rowM + xr] +
-          cur[rowD + xl] +
-          cur[rowD + x] +
-          cur[rowD + xr];
+          c[rowU + xl] +
+          c[rowU + x] +
+          c[rowU + xr] +
+          c[rowM + xl] +
+          c[rowM + xr] +
+          c[rowD + xl] +
+          c[rowD + x] +
+          c[rowD + xr];
         const idx = rowM + x;
-        if (obstacles[idx]) {
-          next[idx] = 1;
+        if (obs[idx]) {
+          n2[idx] = 1;
         } else {
-          next[idx] = (cur[idx] ? n === 2 || n === 3 : n === 3) ? 1 : 0;
+          n2[idx] = (c[idx] ? n === 2 || n === 3 : n === 3) ? 1 : 0;
         }
       }
     }
@@ -120,7 +128,21 @@ export function create() {
     next = tmp;
   }
 
-  function draw({ ctx, theme, CELL, oY, cols: gridCols, rows: gridRows }) {
+  function draw({
+    ctx,
+    theme,
+    CELL,
+    oY,
+    cols: gridCols,
+    rows: gridRows,
+  }: {
+    ctx: CanvasRenderingContext2D;
+    theme: { fill: number[] };
+    CELL: number;
+    oY: number;
+    cols: number;
+    rows: number;
+  }) {
     if (cols !== gridCols || rows !== gridRows) reset(gridCols, gridRows);
     recomputeObstacles(CELL);
 
@@ -129,6 +151,8 @@ export function create() {
       step();
       lastStep = now;
     }
+    const c = cur!;
+    const obs = obstacles!;
 
     // Batch alive cells into a single path so we fillRect once.
     ctx.fillStyle = rgba(theme.fill, CELL_ALPHA);
@@ -138,7 +162,7 @@ export function create() {
       const yPx = y * CELL + oY + 1;
       for (let x = 0; x < cols; x++) {
         const idx = row + x;
-        if (cur[idx] && !obstacles[idx]) {
+        if (c[idx] && !obs[idx]) {
           ctx.rect(x * CELL + 1, yPx, CELL - 2, CELL - 2);
         }
       }

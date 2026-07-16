@@ -63,8 +63,9 @@ export default {
       } catch (e) {
         // proc_exit unwinds via WASIProcExit; a non-zero code means failure.
         if (!(e instanceof WASIProcExit)) throw e;
-        if (e.code) {
-          console.warn("[butler] Flite exited", e.code);
+        const code = (e as { code?: number }).code;
+        if (code) {
+          console.warn("[butler] Flite exited", code);
           return null;
         }
       }

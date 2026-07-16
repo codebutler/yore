@@ -28,9 +28,12 @@ const enc = new TextEncoder();
 // needs this because ghostty-web's own bell event fires on ANY 0x07 in a write
 // chunk, so the shell's BEL-terminated title/cwd reports would ring it at
 // every prompt (beep + flash the moment the terminal opens).
-export function createOscScanner(handler: { (code: string, payload: string, terminator: string): void; (code: string, payload: string, terminator: string): void; (code: any, payload: any): number; (): void; (code: any, payload: any): number; (code: any, payload: any, term: any): number; (code: any, payload: any): number; (code: any, payload: any): number; (arg0: string, arg1: string, arg2: any): void; }, onBell: { (): void; (): number; (): number; (): number; (): number; (): void; }) {
+export function createOscScanner(
+  handler: (code: string, payload: string, terminator: string) => void,
+  onBell?: () => void,
+) {
   let state = 0; // 0 normal · 1 after ESC · 2 in payload · 3 ESC inside payload (maybe ST)
-  let buf: any[] | Iterable<number> = [];
+  let buf: number[] = [];
   const flush = (terminator: string) => {
     const s = new TextDecoder().decode(new Uint8Array(buf));
     const i = s.indexOf(";");
@@ -38,7 +41,7 @@ export function createOscScanner(handler: { (code: string, payload: string, term
     else if (s) handler(s, "", terminator);
     buf = [];
   };
-  return function scan(bytes: string | any[]) {
+  return function scan(bytes: Uint8Array | number[]) {
     for (let k = 0; k < bytes.length; k++) {
       const b = bytes[k];
       if (state === 0) {
@@ -79,7 +82,7 @@ export function pathFromOsc7(payload: string | URL) {
 // OSC 52 is `<selection>;<base64>` (selection = c/p/…); decode the clipboard
 // text. Returns null for the "?" read-query form (we don't answer clipboard
 // reads — that'd let any program exfiltrate the user's clipboard).
-export function textFromOsc52(payload: string | string[]) {
+export function textFromOsc52(payload: string) {
   const semi = payload.indexOf(";");
   if (semi < 0) return null;
   const data = payload.slice(semi + 1);
@@ -140,8 +143,8 @@ function decodeBase64(data: string) {
  */
 export function createKittyNotifications(onComplete: (n: { title?: string; body?: string; }) => void) {
   const pending = new Map(); // id -> { title: string, body: string }
-  return function handle(metadata: string, payload: any) {
-    const meta = {};
+  return function handle(metadata: string, payload: string) {
+    const meta: Record<string, string> = {};
     for (const kv of metadata.split(":")) {
       const eq = kv.indexOf("=");
       if (eq > 0) meta[kv.slice(0, eq)] = kv.slice(eq + 1);
@@ -149,7 +152,8 @@ export function createKittyNotifications(onComplete: (n: { title?: string; body?
     const id = meta.i || "";
     // Payload type: title (the default), body, or something we don't render
     // (icon, buttons, …) — the latter still completes the id but adds no text.
-    const field = meta.p === "body" ? "body" : meta.p && meta.p !== "title" ? null : "title";
+    const field: "title" | "body" | null =
+      meta.p === "body" ? "body" : meta.p && meta.p !== "title" ? null : "title";
     let text = payload;
     if (meta.e === "1") {
       try {
@@ -176,7 +180,25 @@ export function createKittyNotifications(onComplete: (n: { title?: string; body?
 // modern SGR (1006) encoding (coordinate-unbounded, distinguishes press/release)
 // over the legacy X10 form. col/row are 1-based. button: 0=left 1=middle
 // 2=right; wheel up/down come in as 64/65. type: "down"|"up"|"move"|"wheel".
-export function encodeMouse({ type, button = 0, col, row, shift, alt, ctrl, sgr }) {
+export function encodeMouse({
+  type,
+  button = 0,
+  col,
+  row,
+  shift,
+  alt,
+  ctrl,
+  sgr,
+}: {
+  type: "down" | "up" | "move" | "wheel";
+  button?: number;
+  col: number;
+  row: number;
+  shift?: boolean;
+  alt?: boolean;
+  ctrl?: boolean;
+  sgr?: boolean;
+}) {
   let cb = button;
   if (type === "move") cb += 32; // motion flag (1002 drag / 1003 any-motion)
   if (shift) cb += 4;
@@ -193,7 +215,7 @@ export function encodeMouse({ type, button = 0, col, row, shift, alt, ctrl, sgr 
 
 // DECSET mouse-tracking mode the program currently has on, or 0 if none.
 // 1003 (any-motion) ⊃ 1002 (button-event/drag) ⊃ 1000 (press/release only).
-export function mouseTrackingMode(getMode: { (m: number): boolean; (m: number): boolean; (m: number): boolean; (m: number): boolean; (arg0: number): any; }) {
+export function mouseTrackingMode(getMode: (m: number) => boolean) {
   if (getMode(1003)) return 1003;
   if (getMode(1002)) return 1002;
   if (getMode(1000)) return 1000;

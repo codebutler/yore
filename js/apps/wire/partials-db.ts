@@ -9,9 +9,9 @@ const DB_NAME = "wire";
 const DB_VERSION = 1;
 const STORE = "wire_partials";
 
-let dbPromise: Promise<unknown> = null;
+let dbPromise: Promise<IDBDatabase> | null = null;
 
-function openDb() {
+function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -27,11 +27,24 @@ function openDb() {
   return dbPromise;
 }
 
-function tx(mode: string) {
-  return openDb().then((db: { transaction: (arg0: string, arg1: any) => { (): any; new(): any; objectStore: { (arg0: string): any; new(): any; }; }; }) => db.transaction(STORE, mode).objectStore(STORE));
+function tx(mode: IDBTransactionMode): Promise<IDBObjectStore> {
+  return openDb().then((db) => db.transaction(STORE, mode).objectStore(STORE));
 }
 
-export async function put(record: { reqId: any; peerPubkey: any; peerScreenName: any; sourcePath: any; name: any; hash: any; expectedSize: any; receivedBytes: any; blob: Blob; updatedAt: number; }) {
+export interface WirePartialRecord {
+  reqId: string;
+  peerPubkey: string;
+  peerScreenName: string;
+  sourcePath: string;
+  name: string;
+  hash: string;
+  expectedSize: number;
+  receivedBytes: number;
+  blob: Blob;
+  updatedAt: number;
+}
+
+export async function put(record: WirePartialRecord): Promise<void> {
   const store = await tx("readwrite");
   return new Promise((resolve, reject) => {
     const r = store.put(record);
@@ -40,7 +53,7 @@ export async function put(record: { reqId: any; peerPubkey: any; peerScreenName:
   });
 }
 
-export async function get(reqId: any) {
+export async function get(reqId: string): Promise<WirePartialRecord | null> {
   const store = await tx("readonly");
   return new Promise((resolve, reject) => {
     const r = store.get(reqId);
@@ -49,7 +62,7 @@ export async function get(reqId: any) {
   });
 }
 
-export async function remove(reqId: any) {
+export async function remove(reqId: string): Promise<void> {
   const store = await tx("readwrite");
   return new Promise((resolve, reject) => {
     const r = store.delete(reqId);
@@ -58,7 +71,7 @@ export async function remove(reqId: any) {
   });
 }
 
-export async function all() {
+export async function all(): Promise<WirePartialRecord[]> {
   const store = await tx("readonly");
   return new Promise((resolve, reject) => {
     const r = store.getAll();

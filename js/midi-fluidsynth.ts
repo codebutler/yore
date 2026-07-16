@@ -11,9 +11,38 @@ import { getAudioCtx, loadScript, loadWorkletModule } from "./audio.js";
 // module re-import.
 import { storage } from "./app-state.js";
 
+// storage.get's untyped JS signature infers to `(key, defaultValue?: null)`
+// from its own `= null` default, so a string default doesn't typecheck at
+// the call site — cast the function itself to its real shape (same pattern
+// as js/apps/amp/backend-hybrid.ts's JsSynth structural typing).
+const getStoredString = storage.get as unknown as (key: string, defaultValue: string) => string;
+
+// Structural view of the vendored js-synthesizer surface this backend uses
+// (window.JSSynth is a UMD global loaded via loadScript).
+type JsSynth = {
+  init: (sampleRate: number) => void;
+  createAudioNode: (ctx: AudioContext) => AudioNode;
+  loadSFont: (buf: ArrayBuffer) => Promise<unknown>;
+  addSMFDataToPlayer: (buf: ArrayBuffer) => Promise<unknown>;
+  playPlayer: () => Promise<unknown>;
+  stopPlayer: () => unknown;
+  resetPlayer: () => unknown;
+  seekPlayer: (tick: number) => unknown;
+  midiControl: (chan: number, cc: number, val: number) => void;
+  midiAllSoundsOff: (chan: number) => void;
+  midiAllNotesOff: (chan: number) => void;
+  close: () => void;
+};
+const globalWithSynth = window as Window & {
+  JSSynth?: { AudioWorkletNodeSynthesizer: new () => JsSynth };
+};
+
+// The slice of the parsed-MIDI model (js/midi.js) _secToTick reads.
+type MidiInfo = { duration?: number; durationTicks?: number };
+
 const DEFAULT_SOUNDFONT_URL = "soundfonts/GeneralUser-GS.sf3";
 function getSoundFontUrl() {
-  const url = storage.get("cb-soundfont", DEFAULT_SOUNDFONT_URL);
+  const url = getStoredString("cb-soundfont", DEFAULT_SOUNDFONT_URL);
   // The soundfonts shipped as .sf2 before SF3 (issue #292); migrate any value
   // a user persisted under the old extension so it still resolves.
   return url.endsWith(".sf2") ? url.slice(0, -4) + ".sf3" : url;
@@ -31,6 +60,13 @@ const JS_SYNTH_WORKLET_URL = new URL(
 ).href;
 
 export class FluidSynthBackend {
+  synth: JsSynth | null;
+  synthNode: AudioNode | null;
+  currentMidi: MidiInfo | null;
+  playing: boolean;
+  playStartTime: number;
+  pausedAt: number;
+
   constructor() {
     this.synth = null;
     this.synthNode = null;
@@ -40,7 +76,7 @@ export class FluidSynthBackend {
     this.pausedAt = 0; // last paused position in seconds
   }
 
-  async init(audioCtx: { sampleRate: any; }, destination: { gain: { value: number; }; connect: (arg0: any) => void; disconnect: () => void; }) {
+  async init(audioCtx: AudioContext, destination: AudioNode) {
     // Main-thread bundle defines JSSynth.AudioWorkletNodeSynthesizer (the
     // proxy class). libfluidsynth + the worklet processor go into the
     // AudioWorkletGlobalScope via audioWorklet.addModule so synthesis runs
@@ -49,18 +85,21 @@ export class FluidSynthBackend {
     await loadWorkletModule(audioCtx, LIBFLUIDSYNTH_URL);
     await loadWorkletModule(audioCtx, JS_SYNTH_WORKLET_URL);
 
-    this.synth = new window.JSSynth.AudioWorkletNodeSynthesizer();
-    this.synth.init(audioCtx.sampleRate);
+    if (!globalWithSynth.JSSynth) throw new Error("JSSynth global not loaded");
+    const synth = new globalWithSynth.JSSynth.AudioWorkletNodeSynthesizer();
+    this.synth = synth;
+    synth.init(audioCtx.sampleRate);
     // createAudioNode must run before any other synth method — the
     // message port to the worklet isn't open until the node is created.
-    this.synthNode = this.synth.createAudioNode(audioCtx);
-    this.synthNode.connect(destination);
+    const synthNode = synth.createAudioNode(audioCtx);
+    this.synthNode = synthNode;
+    synthNode.connect(destination);
 
     const url = getSoundFontUrl();
     const resp = await fetch(url);
     if (!resp.ok) throw new Error("SoundFont fetch failed: " + resp.status + " " + url);
     const buf = await resp.arrayBuffer();
-    await this.synth.loadSFont(buf);
+    await synth.loadSFont(buf);
   }
 
   dispose() {
@@ -82,7 +121,7 @@ export class FluidSynthBackend {
     this.playing = false;
   }
 
-  async loadMidi(midi: null, midiArrayBuffer: any) {
+  async loadMidi(midi: MidiInfo | null, midiArrayBuffer: ArrayBuffer) {
     this.currentMidi = midi;
     if (!this.synth) return;
     // Reset both the player and any sustained notes from the prior track.
@@ -200,7 +239,7 @@ export class FluidSynthBackend {
   // Per-channel mute via CC7 (channel volume). Best-effort: a song that
   // explicitly emits CC7 events can override this, but most don't.
   // Sending allNotesOff alongside silences anything currently sustaining.
-  setChannelMuted(channel: number, muted: any) {
+  setChannelMuted(channel: number, muted: boolean) {
     if (!this.synth || channel < 0 || channel > 15) return;
     try {
       this.synth.midiControl(channel, 7, muted ? 0 : 127);

@@ -260,7 +260,7 @@ export function createBuzzStore(): BuzzStore {
     const actions = getLobbyActions();
     if (!actions) return;
     try {
-      await actions.sendIm({ ...payload, sig }, opts.peerId);
+      await actions.sendIm?.({ ...payload, sig }, opts.peerId);
     } catch (e) {
       console.warn("[Buzz] im send failed", e);
     }
@@ -513,7 +513,7 @@ export function createBuzzStore(): BuzzStore {
       const actions = getLobbyActions();
       if (!actions) return;
       try {
-        await actions.sendTyping({ ...payload, sig }, peerId);
+        await actions.sendTyping?.({ ...payload, sig }, peerId);
       } catch (e) {
         console.warn("[Buzz] typing send failed", e);
       }
@@ -542,7 +542,7 @@ export function createBuzzStore(): BuzzStore {
       const actions = getLobbyActions();
       if (!actions) return;
       try {
-        await actions.sendRead({ ...payload, sig }, peerId);
+        await actions.sendRead?.({ ...payload, sig }, peerId);
       } catch (e) {
         console.warn("[Buzz] read receipt failed", e);
       }

@@ -23,8 +23,23 @@ const APP_ID = "cb-chopper";
 const LOBBY_ROOM = "cb-chopper-lobby";
 const MATCH_ROOM_PREFIX = "cb-chopper-match-";
 
-let lobby: { matches: any; presence: any; peers: any; _cull: any; matchAnnouncer: any; room: any; } = null; // { room, peers, matches, presence, matchAnnouncer, _cull }
-let match: { listeners: any; peerId: any; room: any; sendState: any; sendInput: any; matchId?: any; role?: string; } = null; // { room, matchId, role, sendInput, sendState, listeners, peerId }
+let lobby: {
+  matches: any;
+  presence: any;
+  peers: any;
+  _cull: any;
+  matchAnnouncer: any;
+  room: any;
+} | null = null; // { room, peers, matches, presence, matchAnnouncer, _cull }
+let match: {
+  listeners: any;
+  peerId: any;
+  room: any;
+  sendState: any;
+  sendInput: any;
+  matchId?: any;
+  role?: string;
+} | null = null; // { room, matchId, role, sendInput, sendState, listeners, peerId }
 
 // ── Lobby ──────────────────────────────────────────────────────────────
 
@@ -45,10 +60,11 @@ export async function joinLobby() {
     matchAnnouncer: null,
     _cull: null,
   };
+  const lobbyRef = lobby;
 
   recvMatchAnnounce((p: { matchId: any; }, peerId: any) => {
     if (!p || typeof p !== "object" || !p.matchId) return;
-    lobby.matches.set(p.matchId, { ...p, hostPeerId: peerId, ts: Date.now() });
+    lobbyRef.matches.set(p.matchId, { ...p, hostPeerId: peerId, ts: Date.now() });
   });
 
   // Shared presence protocol owns the 'presence' action + the targeted-
@@ -67,11 +83,11 @@ export async function joinLobby() {
     },
     recv: (p: { pubkey: any; }, peerId: any) => {
       if (!p || typeof p !== "object" || !p.pubkey) return;
-      lobby.peers.set(peerId, { ...p, peerId });
+      lobbyRef.peers.set(peerId, { ...p, peerId });
     },
   });
 
-  room.onPeerLeave((id: any) => lobby.peers.delete(id));
+  room.onPeerLeave((id: any) => lobbyRef.peers.delete(id));
 
   // Cull stale match announces. The host re-announces every 3s via the
   // shared presence protocol; anything older than 10s means the host

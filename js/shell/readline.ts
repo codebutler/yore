@@ -32,7 +32,30 @@ const commonPrefix = (strs: string | any[]) => {
   return p;
 };
 
+type CompletionResult = { start: number; end: number; candidates: string[] };
+
 export class Readline {
+  _write: (bytes: Uint8Array) => void;
+  _prompt: string | (() => string);
+  _ps2: string;
+  _history: string[];
+  _accept: (text: string) => boolean;
+  _complete: (
+    text: string,
+    cursor: number,
+  ) => CompletionResult | Promise<CompletionResult>;
+  _line: string;
+  _cursor: number;
+  _acc: string[];
+  _kill: string;
+  _histIdx: number;
+  _draft: string;
+  _resolver: ((v: string | null) => void) | null;
+  _queue: (string | null)[];
+  _esc: string;
+  _search: { query: string; idx: number } | null;
+  _promptPending: boolean;
+
   /**
    * @param {{
    *   write: (bytes: Uint8Array) => void,
@@ -144,7 +167,7 @@ export class Readline {
     if (back > 0) this._emit(`\x1b[${back}D`);
   }
 
-  _deliver(value: string) {
+  _deliver(value: string | null) {
     if (this._resolver) {
       const r = this._resolver;
       this._resolver = null;
@@ -388,10 +411,12 @@ export class Readline {
   }
 
   _searchFind(from: number) {
-    const q = this._search.query;
+    const search = this._search;
+    if (!search) return false;
+    const q = search.query;
     for (let i = from; i >= 0; i--) {
       if (this._history[i].includes(q)) {
-        this._search.idx = i;
+        search.idx = i;
         this._line = this._history[i];
         this._cursor = this._line.length;
         return true;
@@ -401,14 +426,18 @@ export class Readline {
   }
 
   _repaintSearch() {
-    const match = this._search.idx >= 0 ? this._line : "";
-    this._emit(`\r\x1b[K(reverse-i-search)\`${this._search.query}': ${match}`);
+    const search = this._search;
+    if (!search) return;
+    const match = search.idx >= 0 ? this._line : "";
+    this._emit(`\r\x1b[K(reverse-i-search)\`${search.query}': ${match}`);
   }
 
   _searchByte(b: number) {
+    const search = this._search;
+    if (!search) return;
     if (b === 0x12) {
       // ^R again → next older match
-      this._searchFind(this._search.idx - 1);
+      this._searchFind(search.idx - 1);
       return this._repaintSearch();
     }
     if (b === 0x0d || b === 0x0a) {
@@ -424,12 +453,12 @@ export class Readline {
       return this._repaint();
     }
     if (b === 0x7f || b === 0x08) {
-      this._search.query = this._search.query.slice(0, -1);
+      search.query = search.query.slice(0, -1);
       this._searchFind(this._history.length - 1);
       return this._repaintSearch();
     }
     if (b >= 0x20) {
-      this._search.query += String.fromCharCode(b);
+      search.query += String.fromCharCode(b);
       this._searchFind(this._history.length - 1);
       return this._repaintSearch();
     }

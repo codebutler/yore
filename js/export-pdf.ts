@@ -53,7 +53,7 @@ export function pdfFromText(text: any, _opts = {}) {
 // sources: [{ img: HTMLCanvasElement | dataURL string, width, height }].
 // One fitted page per source.
 export function pdfFromImageSources(sources: any) {
-  let doc = null;
+  let doc: PdfDoc | null = null;
   for (const s of sources) doc = addImagePage(doc, s.img, s.width, s.height);
   return finalize(doc).output("blob");
 }
@@ -64,7 +64,7 @@ export function pdfFromImageSources(sources: any) {
 // their geometry + styling; callers that need scoped CSS render them
 // inside their own window off-screen.
 export async function pdfFromElementPages(els: any, opts = {}) {
-  let doc = null;
+  let doc: PdfDoc | null = null;
   for (const el of els) {
     const canvas = await rasterize(el, opts);
     // JPEG keeps rasterized captures small; the white html2canvas
@@ -92,7 +92,7 @@ export async function pdfFromTallElement(el: any, opts = {}) {
     const slice = document.createElement("canvas");
     slice.width = canvas.width;
     slice.height = sliceH;
-    const ctx = slice.getContext("2d");
+    const ctx = slice.getContext("2d")!;
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, slice.width, slice.height);
     ctx.drawImage(canvas, 0, y, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
@@ -112,7 +112,20 @@ export async function pdfFromTallElement(el: any, opts = {}) {
 // orientation follows the image aspect. Creates the doc on first call.
 // `fmt` is the embed codec: 'PNG' for crisp line-art (Paint), 'JPEG' for
 // rasterized captures (Slide) where size matters more than exactness.
-function addImagePage(doc: { addPage: (arg0: string, arg1: string) => void; internal: { pageSize: { getWidth: () => any; getHeight: () => any; }; }; addImage: (arg0: any, arg1: string, arg2: number, arg3: number, arg4: number, arg5: number) => void; }, img: { tagName: string; width: any; height: any; }, imgW: number, imgH: number, fmt = "PNG") {
+interface PdfDoc {
+  addPage: (arg0: string, arg1: string) => void;
+  internal: { pageSize: { getWidth: () => any; getHeight: () => any } };
+  addImage: (arg0: any, arg1: string, arg2: number, arg3: number, arg4: number, arg5: number) => void;
+  output: (arg0: string) => any;
+}
+
+function addImagePage(
+  doc: PdfDoc | null,
+  img: { tagName: string; width: any; height: any },
+  imgW: number,
+  imgH: number,
+  fmt = "PNG",
+): PdfDoc {
   if (img && img.tagName === "CANVAS") {
     imgW = img.width;
     imgH = img.height;
@@ -129,8 +142,9 @@ function addImagePage(doc: { addPage: (arg0: string, arg1: string) => void; inte
   } else {
     doc.addPage("letter", landscape ? "landscape" : "portrait");
   }
-  const pageW = doc.internal.pageSize.getWidth();
-  const pageH = doc.internal.pageSize.getHeight();
+  const d = doc as PdfDoc;
+  const pageW = d.internal.pageSize.getWidth();
+  const pageH = d.internal.pageSize.getHeight();
   const availW = pageW - MARGIN * 2;
   const availH = pageH - MARGIN * 2;
   const scale = Math.min(availW / imgW, availH / imgH);
@@ -138,8 +152,8 @@ function addImagePage(doc: { addPage: (arg0: string, arg1: string) => void; inte
   const h = imgH * scale;
   const x = (pageW - w) / 2;
   const y = (pageH - h) / 2;
-  doc.addImage(img, fmt, x, y, w, h);
-  return doc;
+  d.addImage(img, fmt, x, y, w, h);
+  return d;
 }
 
 // A doc may be null if the caller passed zero sources/elements — hand
@@ -152,8 +166,8 @@ function finalize(doc: any) {
 // attached off-screen so html2canvas can measure them; elements already
 // in the document (e.g. rendered inside their app window for scoped CSS)
 // are captured in place.
-async function rasterize(el: { isConnected: any; }, opts = {}) {
-  let holder = null;
+async function rasterize(el: HTMLElement, opts: { background?: string; scale?: number } = {}) {
+  let holder: HTMLDivElement | null = null;
   if (!el.isConnected) {
     holder = document.createElement("div");
     holder.style.cssText = "position:fixed;left:-100000px;top:0;opacity:0;pointer-events:none;";
@@ -175,7 +189,7 @@ async function rasterize(el: { isConnected: any; }, opts = {}) {
 
 // Wait for every <img> under `el` to settle (load or error) so the
 // capture doesn't race ahead of slow inline images.
-function awaitImages(el: { querySelectorAll: (arg0: string) => any; }) {
+function awaitImages(el: HTMLElement) {
   const imgs = [...el.querySelectorAll("img")];
   return Promise.all(
     imgs.map((img) =>

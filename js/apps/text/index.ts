@@ -218,10 +218,10 @@ export function create() {
       // Cold launch: restore every persisted draft as its own window.
       const { restoreDrafts, createDraft } = await import("../../document-window.ts");
       if (getAllInstanceWindows("text").length === 0) {
-        const opened = await restoreDrafts(textDocumentCfg);
+        const opened = await restoreDrafts(textDocumentCfg as Parameters<typeof restoreDrafts>[0]);
         if (opened > 0) return;
       }
-      target = await createDraft(textDocumentCfg);
+      target = await createDraft(textDocumentCfg as Parameters<typeof createDraft>[0]);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
@@ -667,7 +667,7 @@ export function create() {
   async function newDoc(args: { text?: string } = {}): Promise<string> {
     bindLifecycleListeners();
     const { createDraft } = await import("../../document-window.ts");
-    const target = await createDraft(textDocumentCfg);
+    const target = await createDraft(textDocumentCfg as Parameters<typeof createDraft>[0]);
     await show(target);
     const text = typeof args.text === "string" ? args.text : "";
     if (text) {

@@ -16,13 +16,21 @@ import { ensureOnline, getTrystero, noteActivity } from "../network/index.js";
 import { loadOrCreate, current } from "../identity.js";
 import { makeEvent, verifyEvent, ROOM, APP_ID, EVENT_KINDS } from "./protocol.ts";
 import { now } from "../time.js";
-import { putSeen, putMyEvent, getMyEventsSince } from "./store.ts";
+import { putSeen, putMyEvent, getMyEventsSince, type BeaconEvent } from "./store.ts";
 
-let room: { onPeerJoin: (arg0: () => void) => void; onPeerLeave: (arg0: (peerId: any) => void) => void; leave: () => void; } = null;
-let actions: { sendHello: any; sendEvt: any; sendFreq: any; sendFresp?: any; } = null;
+type BeaconRoom = {
+  onPeerJoin: (cb: () => void) => void;
+  onPeerLeave: (cb: (peerId: string) => void) => void;
+  leave: () => void;
+  makeAction: (name: string) => [any, any];
+};
+type BeaconActions = { sendHello: any; sendEvt: any; sendFreq: any; sendFresp?: any };
+
+let room: BeaconRoom | null = null;
+let actions: BeaconActions | null = null;
 let started = false;
 /** @type {{ onEvent: ((e: object) => void) | null | undefined, onRoster: ((r: object[]) => void) | null | undefined }} */
-let handlers: { onEvent: ((e: object) => void) | null | undefined; onRoster: ((r: object[]) => void) | null | undefined; } = { onEvent: null, onRoster: null };
+let handlers: { onEvent: ((e: BeaconEvent) => void) | null | undefined; onRoster: ((r: object[]) => void) | null | undefined; } = { onEvent: null, onRoster: null };
 const roster = new Map(); // peerId -> { peerId, pubkey, screenName }
 const pubkeyToPeer = new Map(); // pubkey -> peerId
 const pendingReq = new Map(); // reqId -> { resolve, events: [] }
@@ -41,19 +49,20 @@ export function peerForPubkey(pubkey: any) {
 }
 
 export async function start(
-  /** @type {{ onEvent?: (e: object) => void, onRoster?: (r: object[]) => void }} */ opts: { onEvent?: (e: object) => void; onRoster?: (r: object[]) => void; } = {},
+  opts: { onEvent?: (e: BeaconEvent) => void; onRoster?: (r: object[]) => void } = {},
 ) {
   handlers = { onEvent: opts.onEvent, onRoster: opts.onRoster };
   if (started) return;
   await ensureOnline();
   await loadOrCreate();
   const trystero = getTrystero();
-  room = trystero.joinRoom({ appId: APP_ID }, ROOM);
-  actions = setupActions(room);
+  const joinedRoom: BeaconRoom = trystero.joinRoom({ appId: APP_ID }, ROOM);
+  room = joinedRoom;
+  actions = setupActions(joinedRoom);
   started = true;
   broadcastHello();
-  room.onPeerJoin(() => broadcastHello());
-  room.onPeerLeave((peerId: any) => {
+  joinedRoom.onPeerJoin(() => broadcastHello());
+  joinedRoom.onPeerLeave((peerId: any) => {
     const rec = roster.get(peerId);
     if (rec) pubkeyToPeer.delete(rec.pubkey);
     roster.delete(peerId);
@@ -62,9 +71,10 @@ export async function start(
 }
 
 export async function stop() {
-  if (room) {
+  const activeRoom = room;
+  if (activeRoom) {
     try {
-      room.leave();
+      activeRoom.leave();
     } catch {}
   }
   room = null;
@@ -75,7 +85,7 @@ export async function stop() {
   pendingReq.clear();
 }
 
-function setupActions(r: { makeAction: (arg0: string) => [any, any]; }) {
+function setupActions(r: BeaconRoom) {
   const [sendEvt, recvEvt] = r.makeAction("evt");
   const [sendHello, recvHello] = r.makeAction("hello");
   const [sendFreq, recvFreq] = r.makeAction("freq");
@@ -118,7 +128,7 @@ function setupActions(r: { makeAction: (arg0: string) => [any, any]; }) {
   return { sendEvt, sendHello, sendFreq, sendFresp };
 }
 
-async function ingest(event: object) {
+async function ingest(event: BeaconEvent) {
   if (!(await verifyEvent(event))) return;
   noteActivity();
   await putSeen(event);

@@ -33,7 +33,7 @@ import {
   animateToSlot as animateToSlotRaw,
 } from "../../card-engine/pile.ts";
 import { setFaceUp as setFaceUpRaw } from "../../card-engine/card-el.ts";
-import { moveTo as moveToRaw } from "../../card-engine/anim.ts";
+import { moveTo as moveToRaw, MOVE_MS } from "../../card-engine/anim.ts";
 import { play as sfxRaw } from "../../card-engine/sfx.ts";
 
 // ── Domain types ──────────────────────────────────────────────────────
@@ -133,7 +133,7 @@ function relayoutAll(piles: Record<string, Pile>): void {
   relayoutAllRaw(piles);
 }
 function animateToSlot(pile: Pile, index: number): Promise<void> {
-  return animateToSlotRaw(pile, index) as Promise<void>;
+  return animateToSlotRaw(pile, index, MOVE_MS) as Promise<void>;
 }
 function setFaceUp(el: HTMLElement, card: Card, faceUp: boolean): void {
   setFaceUpRaw(el, card, faceUp);

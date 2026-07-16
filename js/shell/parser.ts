@@ -25,8 +25,10 @@ const GRAMMAR_LOC = (() => {
   return url.protocol === "file:" ? url.pathname : url.href;
 })();
 
-let parserPromise = null;
-let parser = null;
+type ParserInstance = InstanceType<typeof Parser>;
+
+let parserPromise: Promise<ParserInstance> | null = null;
+let parser: ParserInstance | null = null;
 
 /**
  * Initialize the parser once (idempotent). Loads the tree-sitter runtime
@@ -34,7 +36,7 @@ let parser = null;
  * the ready Parser. The shell awaits this at startup.
  * @returns {Promise<object>}
  */
-export function initParser(): Promise<object> {
+export function initParser(): Promise<ParserInstance> {
   return (parserPromise ||= (async () => {
     await Parser.init();
     const language = await Language.load(GRAMMAR_LOC);
@@ -58,7 +60,9 @@ function requireParser() {
  * @returns {object} a tree-sitter Tree (use `.rootNode` to walk the CST)
  */
 export function parseScript(src: string): object {
-  return requireParser().parse(src);
+  const tree = requireParser().parse(src);
+  if (!tree) throw new Error("shell parser: parse() returned no tree");
+  return tree;
 }
 
 /**
@@ -92,6 +96,7 @@ function classifyError(root: any, srcLength: number) {
  */
 export function tryParse(src: string) {
   const tree = requireParser().parse(src);
+  if (!tree) return { status: "error" };
   if (!tree.rootNode.hasError) return { status: "ok", tree };
   const status = classifyError(tree.rootNode, src.length);
   tree.delete();

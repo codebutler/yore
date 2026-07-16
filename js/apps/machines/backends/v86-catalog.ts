@@ -6,9 +6,8 @@
 // options blob (memory_size, fda/cdrom/hda/state/filesystem/…), consumed only by
 // v86.js, which spreads it into new V86({...}). The remote-content exception
 // (documented; modeled on js/apps/wasm4/). Regenerate, do not hand-edit.
-/** @typedef {import("./backend-types.ts").Profile} Profile */
+import type { Profile } from "./backend-types.ts";
 
-/** @type {Profile[]} */
 export const V86_PROFILES: Profile[] = [
   {
     id: "86dos",

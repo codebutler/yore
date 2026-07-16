@@ -13,9 +13,22 @@ import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../
 
 const APP_ID = "cb-burst";
 
+interface BurstShareHooks {
+  onDoc?: (docStr: string) => void;
+  onStart?: () => void;
+  onStatus?: (status: unknown) => void;
+  onStop?: () => void;
+}
+
+interface BurstShareEntry {
+  share?: { hooks: BurstShareHooks } | null;
+  win?: { getAttribute: (name: string) => string | null } | null;
+  serializeDoc?: () => string;
+}
+
 // At most one Burst window shares at a time (the y-session room is a
 // singleton here, like Paint).
-let sharedEntry: null = null;
+let sharedEntry: BurstShareEntry | null = null;
 /**
  * @type {{
  *   role: string, state: string, ydoc: any, yMap: any, awareness: any,
@@ -29,7 +42,7 @@ let board: {
     memberCount: number; leaving: boolean;
 } | null = null;
 
-export function isSharing(entry: any) {
+export function isSharing(entry: BurstShareEntry) {
   return sharedEntry === entry && board !== null;
 }
 
@@ -41,7 +54,16 @@ function setLocalAwarenessUser(awareness: awarenessProtocol.Awareness) {
 }
 
 // conn = { roomId, password, role, expectHostPubkey? }
-async function beginSession(entry: { share: { hooks: any; }; win: { getAttribute: (arg0: string) => any; }; }, conn: { roomId: any; password: any; role: any; expectHostPubkey?: any; }, hooks: any) {
+async function beginSession(
+  entry: BurstShareEntry,
+  conn: {
+    roomId: string;
+    password: string;
+    role: "host" | "peer";
+    expectHostPubkey?: string;
+  },
+  hooks: BurstShareHooks,
+) {
   if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
   if (board) await leaveBoard();
 
@@ -111,7 +133,7 @@ async function beginSession(entry: { share: { hooks: any; }; win: { getAttribute
 }
 
 // Host: mint a secret, join, seed the current document, return the invite.
-export async function startHost(entry: any, hooks: any) {
+export async function startHost(entry: BurstShareEntry, hooks: BurstShareHooks) {
   await loadIdentity();
   const id = currentIdentity();
   if (!id?.signingPubkey) throw new Error("[burst/share] identity unavailable");
@@ -123,7 +145,11 @@ export async function startHost(entry: any, hooks: any) {
 }
 
 // Peer: join via descriptor { roomId, secret, hostPubkey }.
-export async function startPeer(entry: any, descriptor: { roomId: any; secret: any; hostPubkey: any; }, hooks: any) {
+export async function startPeer(
+  entry: BurstShareEntry,
+  descriptor: { roomId: string; secret: string; hostPubkey: string },
+  hooks: BurstShareHooks,
+) {
   await beginSession(
     entry,
     {
@@ -136,7 +162,7 @@ export async function startPeer(entry: any, descriptor: { roomId: any; secret: a
   );
 }
 
-export async function stopSharing(entry: { share: { hooks: any; }; }) {
+export async function stopSharing(entry: BurstShareEntry) {
   if (sharedEntry !== entry) return;
   const hooks = entry.share?.hooks;
   await leaveBoard();
@@ -165,11 +191,12 @@ async function leaveBoard() {
 
 // Host publishes the whole serialized document. The 'local' transaction
 // origin keeps the observer from echoing it back.
-export function broadcastDoc(entry: { serializeDoc: () => any; }) {
+export function broadcastDoc(entry: BurstShareEntry) {
   if (!isSharing(entry) || !board || board.role !== "host") return;
   const docStr = entry.serializeDoc?.();
   if (typeof docStr !== "string") return;
-  board.ydoc.transact(() => {
-    board.yMap.set("doc", docStr);
+  const b = board;
+  b.ydoc.transact(() => {
+    b.yMap.set("doc", docStr);
   }, "local");
 }

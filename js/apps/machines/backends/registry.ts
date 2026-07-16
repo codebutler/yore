@@ -1,9 +1,9 @@
 // registry.js — maps backend id -> Backend. v86 is lazy-imported so the
 // rest of the app (and tests) don't pull the engine in eagerly.
 import { mockBackend } from "./mock.ts";
-/** @typedef {import("./backend-types.ts").Backend} Backend */
+import type { Backend } from "./backend-types.ts";
 
-const LOADERS = {
+const LOADERS: Record<string, () => Promise<Backend>> = {
   v86: () => import("./v86.ts").then((m) => m.v86Backend),
   minivmac: () => import("./minivmac.ts").then((m) => m.minivmacBackend),
   qemu: () => import("./qemu.ts").then((m) => m.qemuBackend),

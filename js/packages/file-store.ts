@@ -9,23 +9,30 @@
 // WebLLM requests, so its cache-first loader (ArtifactCache: match →
 // only fetch on a miss) hits every key and never goes to the network.
 
-/** @returns {import('./files-install.ts').FileStore} */
-export function cacheFileStore(): import('./files-install.ts').FileStore {
+/** Matches the `FileStore` JSDoc typedef in ./files-install.ts. */
+export interface FileStore {
+  has: (scope: string, key: string) => Promise<boolean>;
+  put: (scope: string, key: string, blob: Blob) => Promise<void>;
+  read: (scope: string, key: string) => Promise<Blob | null>;
+  delete: (scope: string, key: string) => Promise<boolean>;
+}
+
+export function cacheFileStore(): FileStore {
   return {
-    async has(scope: string, key: RequestInfo | URL) {
+    async has(scope: string, key: string) {
       const cache = await caches.open(scope);
       return (await cache.match(key)) !== undefined;
     },
-    async put(scope: string, key: RequestInfo | URL, blob: BodyInit) {
+    async put(scope: string, key: string, blob: Blob) {
       const cache = await caches.open(scope);
       await cache.put(key, new Response(blob));
     },
-    async read(scope: string, key: RequestInfo | URL) {
+    async read(scope: string, key: string) {
       const cache = await caches.open(scope);
       const resp = await cache.match(key);
       return resp ? await resp.blob() : null;
     },
-    async delete(scope: string, key: RequestInfo | URL) {
+    async delete(scope: string, key: string) {
       const cache = await caches.open(scope);
       return cache.delete(key);
     },

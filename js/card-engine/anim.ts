@@ -32,7 +32,7 @@ export function staggerSequence(n: number, step: { (i: number): void; (arg0: num
 // Animate `el` from its current screen position to (toX, toY) in its
 // parent's coordinate space. We FLIP: read old box, set the new
 // left/top, then animate the inverse transform back to zero.
-export function moveTo(el: Element, toX: string | number, toY: string | number, ms = MOVE_MS) {
+export function moveTo(el: HTMLElement, toX: number, toY: number, ms = MOVE_MS) {
   if (!el) return Promise.resolve();
   const fromX = parseFloat(el.style.left) || 0;
   const fromY = parseFloat(el.style.top) || 0;
@@ -141,7 +141,7 @@ export function winWaterfall(boardEl: HTMLElement, cardEls: any[], _opts = {}) {
   const launchEvery = 6; // frames between launches
   let frame = 0;
 
-  return new Promise((resolve) => {
+  return new Promise<void>((resolve) => {
     function tick() {
       frame++;
       if (frame % launchEvery === 0 && nextIdx < cards.length) {

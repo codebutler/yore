@@ -16,7 +16,7 @@
 // index.html. We type-check it here because importing without it loaded
 // fails in confusing ways.
 
-export function unwrapRiffMidi(buffer: string | any[] | ArrayBuffer) {
+export function unwrapRiffMidi(buffer: ArrayBuffer) {
   const view = new DataView(buffer);
   if (view.byteLength < 20) return buffer;
   if (view.getUint32(0, false) !== 0x52494646 /* 'RIFF' */) return buffer;
@@ -70,8 +70,18 @@ export async function loadMidiFile(url: URL | RequestInfo) {
 // rAF (not setTimeout) is essential: setTimeout drifts, fires sluggishly
 // under load, and pauses in backgrounded tabs — onEnd would miss the end
 // and looping would stall.
-export function startPlaybackLoop({ backend, midi, onTick, onEnd }) {
-  let rafId: number = null;
+export function startPlaybackLoop({
+  backend,
+  midi,
+  onTick,
+  onEnd,
+}: {
+  backend: { playing: boolean; getPositionSec: () => number };
+  midi: { duration: number };
+  onTick?: (pos: number) => void;
+  onEnd?: () => void;
+}) {
+  let rafId: number | null = null;
   let stopped = false;
   let ended = false;
   function tick() {

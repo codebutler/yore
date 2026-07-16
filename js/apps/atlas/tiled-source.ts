@@ -14,6 +14,9 @@ import { PMTiles, VectorTile, Pbf } from "../../../vendor/atlas-tiles/atlas-tile
 
 // A PMTiles byte source backed by a Blob — range reads via slice(), no full load.
 class BlobSource {
+  blob: Blob;
+  _key: string;
+
   constructor(blob: Blob, key = "atlas") {
     this.blob = blob;
     this._key = key;
@@ -90,8 +93,27 @@ function decodeTile(buf: Uint8Array<ArrayBuffer>, z: any, x: any, y: any) {
 
 const EMPTY_TILE = () => ({ roads: [], places: [], land: [], water: [], rivers: [] });
 
+// Structural view of the vendored PMTiles instance this module reads.
+type PmTilesHandle = {
+  getHeader: () => Promise<{ minZoom: number; maxZoom: number }>;
+  getZxy: (z: number, x: number, y: number) => Promise<{ data: Uint8Array<ArrayBuffer> } | null>;
+};
+type TileCacheEntry = { state: "loading" | "done" | "error"; data: ReturnType<typeof decodeTile> | null };
+
 export class TiledSource {
-  constructor(pm, { minZoom, maxZoom, onLoad }: { minZoom: any; maxZoom: any; onLoad: () => void; }) {
+  pm: PmTilesHandle;
+  minZoom: number;
+  maxZoom: number;
+  onLoad: () => void;
+  cache: Map<string, TileCacheEntry>;
+  roads: any[];
+  cities: any[];
+  land: any[];
+  water: any[];
+  rivers: any[];
+  z: number;
+
+  constructor(pm: PmTilesHandle, { minZoom, maxZoom, onLoad }: { minZoom: number; maxZoom: number; onLoad?: () => void; }) {
     this.pm = pm;
     this.minZoom = minZoom;
     this.maxZoom = maxZoom;
@@ -165,6 +187,7 @@ export class TiledSource {
 
   async _load(z: any, x: any, y: any, key: string) {
     const e = this.cache.get(key);
+    if (!e) return;
     try {
       const res = await this.pm.getZxy(z, x, y);
       e.data = res ? decodeTile(res.data, z, x, y) : EMPTY_TILE();

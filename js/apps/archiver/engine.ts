@@ -40,6 +40,13 @@ export async function openArchive(blob: Blob) {
   return makeHandle(archive);
 }
 
+// Raw per-entry shape returned by libarchive.js's Archive#getFilesArray():
+// `file` is either a placeholder string (directory marker) or a real File.
+type ArchiveRawEntry = {
+  file: string | { name: string; size?: number; lastModified?: number };
+  path?: string;
+};
+
 function makeHandle(archive: { getFilesArray: () => any; hasEncryptedData: () => any; usePassword: (arg0: any) => any; close: () => void; }) {
   let entries: null = null;
 
@@ -50,7 +57,7 @@ function makeHandle(archive: { getFilesArray: () => any; hasEncryptedData: () =>
   async function list() {
     if (entries) return entries;
     const raw = await archive.getFilesArray();
-    entries = raw.map(({ file, path }) => {
+    entries = raw.map(({ file, path }: ArchiveRawEntry) => {
       // Normalize the folder path: drop "." segments and a leading "./"
       // (tar archives commonly prefix every entry with "./", which would
       // otherwise surface as a bogus "." root folder), and any leading
@@ -61,7 +68,7 @@ function makeHandle(archive: { getFilesArray: () => any; hasEncryptedData: () =>
         .join("/");
       const name = typeof file === "string" ? file : file.name;
       const size = typeof file === "string" ? 0 : file.size || 0;
-      const mtime = typeof file === "string" ? 0 : toMillis(file.lastModified);
+      const mtime = typeof file === "string" ? 0 : toMillis(file.lastModified || 0);
       return {
         name,
         size,

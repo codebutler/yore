@@ -34,7 +34,7 @@ export function createPromptMarks(): {
 } {
   /** @type {{ line: number, exit: number | undefined, running: boolean }[]} */
   let marks: { line: number; exit: number | undefined; running: boolean; }[] = [];
-  const cbs = new Set();
+  const cbs = new Set<() => void>();
   const fire = () => {
     for (const cb of cbs) cb();
   };

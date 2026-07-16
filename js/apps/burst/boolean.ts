@@ -11,6 +11,7 @@ import {
   xor,
 } from "../../../vendor/polygon-clipping/polygon-clipping.mjs";
 import { bbox, allocId, defaultFill, defaultStroke } from "./model.ts";
+import type { BurstObj, BurstDoc } from "./burst-window.ts";
 
 const ELLIPSE_SEGMENTS = 48; // samples around an ellipse
 
@@ -27,7 +28,7 @@ function rot(px: number, py: number, cx: number, cy: number, deg: number) {
 
 // Flatten an object to a polygon-clipping geometry (array of rings, each a
 // list of [x,y]). Returns null for shapes booleans don't apply to.
-export function flatten(obj: { rx?: number; id?: any; kind: any; name?: any; x: any; y: any; w: any; h: any; rotation: any; opacity?: number; fill?: { type: string; color: string; }; stroke?: { color: string; width: number; align: string; cap: string; join: string; dash: any; }; effects?: any[]; subpaths?: any; points?: any; }) {
+export function flatten(obj: BurstObj) {
   const b = bbox(obj);
   const cx = b.x + b.w / 2;
   const cy = b.y + b.h / 2;
@@ -63,8 +64,8 @@ export function flatten(obj: { rx?: number; id?: any; kind: any; name?: any; x: 
         return out;
       });
     }
-    if (obj.points?.length >= 3) {
-      const ring = obj.points.map((p: { x: any; y: any; }) => P(p.x, p.y));
+    if (obj.points && obj.points.length >= 3) {
+      const ring = obj.points.map((p) => P(p.x, p.y));
       ring.push(ring[0]);
       return [ring];
     }
@@ -72,14 +73,19 @@ export function flatten(obj: { rx?: number; id?: any; kind: any; name?: any; x: 
   return null;
 }
 
-const OPS = { union, subtract: difference, intersect: intersection, exclude: xor };
+const OPS: Record<string, typeof union> = {
+  union,
+  subtract: difference,
+  intersect: intersection,
+  exclude: xor,
+};
 
 /** Is this object eligible for a boolean op (a closed, fillable shape)? */
-export function canBoolean(obj: { rx?: number; id?: any; kind: any; name?: any; x?: any; y?: any; w?: any; h?: any; rotation?: number; opacity?: number; fill?: { type: string; color: string; }; stroke?: { color: string; width: number; align: string; cap: string; join: string; dash: any; }; effects?: any[]; subpaths?: any; points?: any; }) {
+export function canBoolean(obj: BurstObj) {
   return (
     obj.kind === "rect" ||
     obj.kind === "ellipse" ||
-    (obj.kind === "path" && (obj.subpaths || obj.points?.length >= 3))
+    (obj.kind === "path" && (obj.subpaths || (obj.points && obj.points.length >= 3)))
   );
 }
 
@@ -88,7 +94,7 @@ export function canBoolean(obj: { rx?: number; id?: any; kind: any; name?: any; 
  * Returns a new `subpaths` path object, or null if the inputs/result are
  * empty. Inherits the first object's fill/stroke/opacity.
  */
-export function booleanOp(doc: { version: number; width: number; height: number; bg: string; layers: { id: number; name: string; visible: boolean; locked: boolean; objects: any[]; }[]; styles: any[]; slices: any[]; symbols: any[]; nextId: number; }, objs: any[], op: string) {
+export function booleanOp(doc: BurstDoc, objs: BurstObj[], op: string) {
   const fn = OPS[op];
   if (!fn || objs.length < 2) return null;
   const geoms = objs.map(flatten);
@@ -104,14 +110,14 @@ export function booleanOp(doc: { version: number; width: number; height: number;
   for (const poly of result) {
     for (const ring of poly) {
       // Drop the duplicate closing vertex; need ≥3 distinct points.
-      const pts = ring.slice(0, -1).map(([x, y]) => ({ x, y }));
+      const pts = ring.slice(0, -1).map(([x, y]: [number, number]) => ({ x, y }));
       if (pts.length >= 3) subpaths.push(pts);
     }
   }
   if (!subpaths.length) return null;
   const src = objs[0];
   return {
-    id: allocId(doc),
+    id: allocId(doc as Parameters<typeof allocId>[0]),
     kind: "path",
     name: "Compound",
     x: 0,

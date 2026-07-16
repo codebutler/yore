@@ -34,8 +34,8 @@ function appConfigWithContext(modelId: string, contextWindowSize: number) {
 }
 
 /** @type {import('../../../vendor/web-llm/web-llm.mjs').webLLM extends (...a:any)=>infer R ? R|null : never} */
-let model: import('../../../vendor/web-llm/web-llm.mjs').webLLM extends (...a: any) => infer R ? R | null : never = null;
-let loadedModelId: string = null;
+let model: ReturnType<typeof webLLM> | null = null;
+let loadedModelId: string | null = null;
 
 export function isLoaded() {
   return loadedModelId !== null;
@@ -66,7 +66,7 @@ export function getRawEngine() {
 // subsequent streamText() reuses it. (createSessionWithProgress is
 // the other option but it DISPOSES after warmup, breaking streamText
 // with "Object has already been disposed".)
-let worker: Worker = (null as Worker|null);
+let worker: Worker | null = null;
 
 function ensureWorker() {
   if (worker) return worker;

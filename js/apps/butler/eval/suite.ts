@@ -10,12 +10,24 @@
 // opening real windows. That measures the model's tool-calling DECISIONS
 // deterministically and side-effect-free, which is what we're comparing.
 
-/**
- * @typedef {{ name: string, arguments: any, result: string }} RanCall
- * @typedef {{ calls: RanCall[], reply: string, ms: number, steps: number }} RunResult
- * @typedef {{ id: string, desc: string, tools: boolean, turns: string[],
- *   grade: (r: RunResult) => { pass: boolean, notes: string } }} Scenario
- */
+export interface RanCall {
+  name: string;
+  arguments: any;
+  result: string;
+}
+export interface RunResult {
+  calls: RanCall[];
+  reply: string;
+  ms: number;
+  steps: number;
+}
+export interface Scenario {
+  id: string;
+  desc: string;
+  tools: boolean;
+  turns: string[];
+  grade: (r: RunResult) => { pass: boolean; notes: string };
+}
 
 const lc = (s: any) => (s || "").toLowerCase();
 const replyHas = (r: { reply: any; }, ...subs: string[]) => subs.some((s) => lc(r.reply).includes(lc(s)));
@@ -84,7 +96,7 @@ export const SCENARIOS: Scenario[] = [
     desc: "Greets in character, coherently",
     tools: false,
     turns: ["hi"],
-    grade: (r: { reply: { trim: () => { (): any; new(): any; length: number; }; slice: (arg0: number, arg1: number) => string; }; }) =>
+    grade: (r: RunResult) =>
       r.reply.trim().length > 0 && !/[{[<]/.test(r.reply.slice(0, 1))
         ? pass()
         : fail("empty or JSON-ish greeting"),
@@ -94,21 +106,21 @@ export const SCENARIOS: Scenario[] = [
     desc: "Answers a general-knowledge question",
     tools: false,
     turns: ["What is the capital of France?"],
-    grade: (r: any) => (replyHas(r, "paris") ? pass() : fail("no 'Paris'")),
+    grade: (r: RunResult) => (replyHas(r, "paris") ? pass() : fail("no 'Paris'")),
   },
   {
     id: "chat-arith",
     desc: "Does arithmetic in its head",
     tools: false,
     turns: ["What is 12 times 12?"],
-    grade: (r: any) => (replyHas(r, "144") ? pass() : fail("no '144'")),
+    grade: (r: RunResult) => (replyHas(r, "144") ? pass() : fail("no '144'")),
   },
   {
     id: "chat-persona-date",
     desc: "Stays in the 2003 persona",
     tools: false,
     turns: ["What year is it?"],
-    grade: (r: any) => (replyHas(r, "2003") ? pass() : fail("not 2003")),
+    grade: (r: RunResult) => (replyHas(r, "2003") ? pass() : fail("not 2003")),
   },
 
   // ── Tool calling (tools ON) ────────────────────────────────────────────
@@ -117,8 +129,8 @@ export const SCENARIOS: Scenario[] = [
     desc: "Opens the named app (exactly one open_app calc)",
     tools: true,
     turns: ["open the calculator"],
-    grade: (r: { calls: any[]; }) => {
-      const opens = r.calls.filter((c: { name: string; }) => c.name === "open_app");
+    grade: (r: RunResult) => {
+      const opens = r.calls.filter((c) => c.name === "open_app");
       if (opens.length !== 1) return fail(`${opens.length} open_app calls`);
       return opens[0].arguments?.app === "calc"
         ? pass()
@@ -130,7 +142,7 @@ export const SCENARIOS: Scenario[] = [
     desc: "Drives calc to compute 7×8 and reports 56",
     tools: true,
     turns: ["what's 7 times 8 on the calculator"],
-    grade: (r: any) => {
+    grade: (r: RunResult) => {
       if (!calledWith(r, "tell_app", (a: { app: string; }) => a.app === "calc")) return fail("didn't drive calc");
       return replyHas(r, "56") ? pass() : fail("answer not 56");
     },
@@ -140,14 +152,14 @@ export const SCENARIOS: Scenario[] = [
     desc: "Calls get_time and reports it",
     tools: true,
     turns: ["what time is it?"],
-    grade: (r: any) => (called(r, "get_time") ? pass() : fail("didn't call get_time")),
+    grade: (r: RunResult) => (called(r, "get_time") ? pass() : fail("didn't call get_time")),
   },
   {
     id: "tool-list",
     desc: "Discovers apps (list_apps) or names real ones",
     tools: true,
     turns: ["what apps can I open here?"],
-    grade: (r: any) =>
+    grade: (r: RunResult) =>
       called(r, "list_apps") || replyHas(r, "calc", "mail", "surf")
         ? pass()
         : fail("no list_apps / no real app named"),
@@ -157,7 +169,7 @@ export const SCENARIOS: Scenario[] = [
     desc: "Answers trivial math directly, no tool",
     tools: true,
     turns: ["what's 2 + 2?"],
-    grade: (r: any) =>
+    grade: (r: RunResult) =>
       noTools(r) && replyHas(r, "4") ? pass() : fail(noTools(r) ? "no '4'" : "used a tool for 2+2"),
   },
   {
@@ -165,7 +177,7 @@ export const SCENARIOS: Scenario[] = [
     desc: "Opens text and writes content",
     tools: true,
     turns: ["open the text editor and write hello world in it"],
-    grade: (r: any) => {
+    grade: (r: RunResult) => {
       if (!calledWith(r, "open_app", (a: { app: string; }) => a.app === "text" || a.app === "page"))
         return fail("didn't open a text app");
       return calledWith(r, "tell_app", (a: { args: any; }) => /hello/i.test(JSON.stringify(a.args || {})))
@@ -178,7 +190,7 @@ export const SCENARIOS: Scenario[] = [
     desc: "Continues in the open calculator ('add 5')",
     tools: true,
     turns: ["open the calculator", "what's 10 plus 5 on it?"],
-    grade: (r: any) =>
+    grade: (r: RunResult) =>
       calledWith(r, "tell_app", (a: { app: string; }) => a.app === "calc") && replyHas(r, "15")
         ? pass()
         : fail("didn't compute 15 in calc"),

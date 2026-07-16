@@ -15,6 +15,8 @@
 // the wall clock — see vendor/tamalib/tama_wasm.c), so the pump interval
 // here only bounds output latency, not emulation speed.
 
+export {}; // isolate this worker's globals (`scope`) from other worker scripts
+
 interface TamaModule {
   HEAPU8: Uint8Array;
   HEAPU32: Uint32Array;

@@ -8,11 +8,11 @@ import * as settings from "./settings.ts";
 import * as net from "./net.ts";
 import { WISHLIST_RESCAN_MS } from "./protocol.ts";
 
-const subs = new Set();
-let timer: number = null;
+const subs = new Set<() => void>();
+let timer: number | null = null;
 let started = false;
 
-export function subscribe(fn: unknown) {
+export function subscribe(fn: () => void) {
   subs.add(fn);
   return () => subs.delete(fn);
 }

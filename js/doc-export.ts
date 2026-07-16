@@ -29,7 +29,7 @@ import { write as vfsWrite, stat as vfsStat, pathFor as vfsPathFor } from "./vfs
 //   'file'  → binary/opaque blob record (PDF, HTML, CSV)
 //   'txt'   → editable plaintext record (Markdown, plain text)
 //   'image' → image record backed by a data: URL (PNG)
-const FORMAT_META = {
+const FORMAT_META: Record<string, { label: string; ext: string; mime: string; record: string }> = {
   pdf: { label: "PDF", ext: "pdf", mime: "application/pdf", record: "file" },
   md: { label: "Markdown", ext: "md", mime: "text/markdown", record: "txt" },
   txt: { label: "Plain Text", ext: "txt", mime: "text/plain", record: "txt" },
@@ -39,15 +39,15 @@ const FORMAT_META = {
   svg: { label: "SVG Image", ext: "svg", mime: "image/svg+xml", record: "file" },
 };
 
-function basename(p: string | string[]) {
+function basename(p: string) {
   return p ? p.slice(p.lastIndexOf("/") + 1) : "";
 }
-function dirname(p: string | string[]) {
+function dirname(p: string) {
   if (!p) return "";
   const i = p.lastIndexOf("/");
   return i <= 0 ? "/" : p.slice(0, i);
 }
-function stripExt(name: string | string[]) {
+function stripExt(name: string) {
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(0, dot) : name;
 }
@@ -68,7 +68,7 @@ function formatIds(documentCfg: { exporter: any; }, win: any) {
   const ex = documentCfg?.exporter;
   if (!ex) return [];
   const ids = typeof ex.formats === "function" ? ex.formats(win) : ex.formats;
-  return (ids || []).filter((id: string | number) => FORMAT_META[id]);
+  return (ids || []).filter((id: string) => FORMAT_META[id]);
 }
 
 // Build the title-menu entry for this window: a single "Export to X…"
@@ -86,7 +86,7 @@ export function buildExportMenuItem(win: any, documentCfg: any) {
   }
   return {
     label: "Export",
-    items: ids.map((id: string | number) => ({
+    items: ids.map((id: string) => ({
       label: FORMAT_META[id].label,
       action: () => runExport(win, documentCfg, id),
     })),
@@ -95,7 +95,7 @@ export function buildExportMenuItem(win: any, documentCfg: any) {
 
 // Produce the payload, ask the user where to put it, then write it into
 // the VFS. Errors surface as a dialog rather than failing silently.
-export async function runExport(win: any, documentCfg: { exporter: any; appLabel: any; }, formatId: string | number) {
+export async function runExport(win: any, documentCfg: { exporter: any; appLabel: any; }, formatId: string) {
   const meta = FORMAT_META[formatId];
   const ex = documentCfg?.exporter;
   if (!meta || typeof ex?.build !== "function") return;

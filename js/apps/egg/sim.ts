@@ -16,7 +16,7 @@
 // `runTickNow()` is what the UI calls when the window opens so the LCD
 // reflects current-time state before the user sees it.
 
-import { getState, setState, hasState } from "./state.ts";
+import { getState, setState, hasState, type EggState } from "./state.ts";
 import { advanceLifecycle } from "./lifecycle.ts";
 
 // Tick cadence for the background loop. Every 30s is more than enough
@@ -25,7 +25,7 @@ const TICK_MS = 30_000;
 
 // Per-stage decay tuning: how many seconds it takes one hunger / happy
 // point to tick down. Babies are needier; senior pets are more stable.
-const DECAY_TABLE = {
+const DECAY_TABLE: Record<string, { hunger: number; happy: number }> = {
   egg: { hunger: Infinity, happy: Infinity }, // eggs don't decay
   baby: { hunger: 30 * 60, happy: 45 * 60 }, // 30/45 min per point
   child: { hunger: 45 * 60, happy: 60 * 60 },
@@ -37,7 +37,7 @@ const DECAY_TABLE = {
 
 // Pet wall-clock sleep window: roughly bedtime → morning.
 // Babies sleep more (longer window); adults less.
-const SLEEP_WINDOW = {
+const SLEEP_WINDOW: Record<string, { start: number; end: number } | null> = {
   egg: null, // no sleep concept
   baby: { start: 20, end: 9 }, // 20:00 → 09:00
   child: { start: 21, end: 8 },
@@ -55,7 +55,7 @@ const NEGLECT_THRESHOLD_MS = 60 * 60 * 1000; // 1 h at 0
 // the probability is calibrated for that cadence.
 const POOP_ROLL_MS = 60_000;
 const SICK_ROLL_MS = 60_000;
-const POOP_PROB_BY_STAGE = {
+const POOP_PROB_BY_STAGE: Record<string, number> = {
   egg: 0,
   baby: 0.05,
   child: 0.08,
@@ -65,7 +65,7 @@ const POOP_PROB_BY_STAGE = {
   dead: 0,
 };
 
-let intervalId: number = null;
+let intervalId: number | null = null;
 
 // ── public API ─────────────────────────────────────────────────────────
 
@@ -86,16 +86,16 @@ export function stopSim() {
 export function runTickNow() {
   const s = getState();
   if (!s) return;
-  setState(tick(s, Date.now()));
+  setState(tick(s, Date.now()) as EggState);
 }
 
 // ── tick ───────────────────────────────────────────────────────────────
 
 // Pure-ish: returns the next state. (We allow mutating subscribers
 // downstream of setState, but tick itself doesn't reach out.)
-export function tick(state: any, now: string | number | Date) {
+export function tick(state: EggState | null, now: number): EggState | null {
   if (!state) return state;
-  let s = { ...state };
+  let s: EggState = { ...state };
   const elapsedMs = Math.max(0, now - s.lastTick);
   if (elapsedMs <= 0) return s;
   const elapsedSec = elapsedMs / 1000;
@@ -173,7 +173,9 @@ export function tick(state: any, now: string | number | Date) {
 
 // What does the pet need right now? Single string for the dock badge and
 // the in-LCD "!" indicator. Returns null when content.
-function computeAttention(s: { stage: string; asleep: any; sickness: any; hungerF: number; poops: number; happyF: number; }) {
+function computeAttention(
+  s: Pick<EggState, "stage" | "asleep" | "sickness" | "hungerF" | "poops" | "happyF">,
+) {
   if (s.stage === "egg" || s.stage === "dead") return null;
   if (s.asleep) return null;
   if (s.sickness) return "sick";
@@ -183,7 +185,7 @@ function computeAttention(s: { stage: string; asleep: any; sickness: any; hunger
   return null;
 }
 
-function isAsleep(stage: string | number, date: Date) {
+function isAsleep(stage: string, date: Date) {
   const win = SLEEP_WINDOW[stage];
   if (!win) return false;
   const h = date.getHours();

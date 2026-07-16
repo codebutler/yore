@@ -30,7 +30,22 @@ export async function sendEnvelope({ to, subject = "", body = "", kind, extras }
   }
   await loadIdentity();
   const me = currentIdentity();
-  const envelope = {
+  const envelope: {
+    v: number;
+    msgId: string;
+    from: string;
+    fromName: string;
+    to: string;
+    toName: string;
+    subject: string;
+    body: string;
+    sentAt: number;
+    attempts: number;
+    lastAttemptAt: number;
+    kind?: string;
+    sig?: string;
+    [key: string]: unknown;
+  } = {
     v: 1,
     msgId: newMsgId(),
     from: me.signingPubkey,

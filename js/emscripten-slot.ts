@@ -25,6 +25,8 @@
 let holder: { id: any; label: any; } = null; // { id: string, label: string } | null
 
 export class EngineBusyError extends Error {
+  holderLabel: string;
+
   /** @param {string} label human-readable name of the holding engine */
   constructor(label: string) {
     super(`${label} is already running`);

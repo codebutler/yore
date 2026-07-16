@@ -90,7 +90,7 @@ function isDark() {
 // pointer-events:none by default so windows underneath stay draggable —
 // games that need raw mouse input (Arkanoid) listen at the window level
 // and filter targets themselves.
-export function makeWallpaperHost({ id, pointerEvents = "none" }) {
+export function makeWallpaperHost({ id, pointerEvents = "none" }: { id: string; pointerEvents?: string; }) {
   const proc = getProc(id);
   const canvas = document.createElement("canvas");
   canvas.id = id + "-canvas";
@@ -104,7 +104,7 @@ export function makeWallpaperHost({ id, pointerEvents = "none" }) {
     canvas.width = window.innerWidth * dpr;
     canvas.height = window.innerHeight * dpr;
     ctx = canvas.getContext("2d");
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   sizeCanvas();
 
@@ -180,7 +180,15 @@ export function makeWallpaperHost({ id, pointerEvents = "none" }) {
 //
 // Caller (the per-app entry point) handles cb-window mounting; this just
 // wires the canvas + DPR + listeners onto a provided root + win element.
-export function makeWindowedHost({ root, win, pointerEvents = "auto" }) {
+export function makeWindowedHost({
+  root,
+  win,
+  pointerEvents = "auto",
+}: {
+  root: { appendChild: (el: Node) => void; };
+  win: { setKeyHandler: (fn: unknown) => void; };
+  pointerEvents?: string;
+}) {
   const canvas = document.createElement("canvas");
   canvas.style.cssText = `position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:${pointerEvents}`;
   root.appendChild(canvas);
@@ -197,7 +205,7 @@ export function makeWindowedHost({ root, win, pointerEvents = "auto" }) {
     canvas.width = widthCss * dpr;
     canvas.height = heightCss * dpr;
     ctx = canvas.getContext("2d");
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   sizeCanvas();
 

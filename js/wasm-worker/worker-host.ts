@@ -61,6 +61,7 @@ export async function startEngine({
   new Uint8Array(diskSAB).set(diskBytes);
 
   const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("2d context unavailable");
   // Pre-allocated pixel buffer avoids a ~700KB GC-pressuring allocation every frame.
   const pixelBuf = new Uint8ClampedArray(framebufferByteLength(maxW, maxH));
   const worker = new Worker(new URL("./emulator-worker.ts", import.meta.url), {

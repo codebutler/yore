@@ -48,7 +48,7 @@ export function eventsForFeed(events, feed: string, myPubkey: string, subSet: Se
 // feeds float to the top. `nameFor(pubkey)` resolves a display name for the
 // tie-break sort — view-owned (roster screen name > sub title > short
 // pubkey), so it's injected rather than duplicated here.
-export function discoveredFeeds(events, myPubkey: string, roster, nameFor: { (pubkey: string): string; (pk: any): any; (pk: any): any; (pk: any): any; (pk: any): any; (arg0: any): string; }) {
+export function discoveredFeeds(events, myPubkey: string, roster, nameFor: (pubkey: string) => string) {
   const seen = new Map();
   for (const e of events) {
     if (e.author === myPubkey) continue;
@@ -70,7 +70,7 @@ export function unreadCountFor(events, feed: string, myPubkey: string, subSet: S
   return eventsForFeed(events, feed, myPubkey, subSet).filter((e) => !readIds.has(e.id)).length;
 }
 
-export function totalUnread(events, myPubkey: string, subSet: Set<string>, readIds: Set<unknown>) {
+export function totalUnread(events, myPubkey: string, subSet: Set<string>, readIds: Set<string>) {
   let n = 0;
   for (const e of events) {
     if (readIds.has(e.id)) continue;
@@ -91,7 +91,7 @@ export function lastTsForAuthor(events: { id: any; author: any; ts: any; title: 
 // caught up once per connection, not on every roster tick). `backfillFrom`
 // is the network call (js/beacon/net.js `backfillFrom`), injected so this
 // stays testable without a live Trystero room.
-export async function maybeBackfill(roster: { pubkey: string; }[], subSet: Set<string>, events, backfilled: Set<unknown>, backfillFrom: { (pubkey: any, sinceTs: any): Promise<unknown>; (pk: any, since: any): Promise<number>; (pk: any, since: any): Promise<number>; (arg0: any, arg1: number): any; }) {
+export async function maybeBackfill(roster: { pubkey: string; }[], subSet: Set<string>, events, backfilled: Set<string>, backfillFrom: (pubkey: string, sinceTs: number) => Promise<unknown>) {
   for (const r of roster) {
     if (!subSet.has(r.pubkey)) continue;
     if (backfilled.has(r.pubkey)) continue;
@@ -103,11 +103,11 @@ export async function maybeBackfill(roster: { pubkey: string; }[], subSet: Set<s
 // Re-backfill every subscribed feed currently online, ignoring the
 // `backfilled` session cache — the toolbar's manual "catch up" refresh.
 // Returns the total number of events fetched.
-export async function refreshAll(roster: { pubkey: string; }[], subSet: Set<string>, events, backfillFrom: { (pubkey: any, sinceTs: any): Promise<unknown>; (pk: any): Promise<number>; (arg0: any, arg1: number): any; }) {
+export async function refreshAll(roster: { pubkey: string; }[], subSet: Set<string>, events, backfillFrom: (pubkey: string, sinceTs: number) => Promise<unknown>) {
   let total = 0;
   for (const r of roster) {
     if (!subSet.has(r.pubkey)) continue;
-    total += await backfillFrom(r.pubkey, lastTsForAuthor(events, r.pubkey));
+    total += Number(await backfillFrom(r.pubkey, lastTsForAuthor(events, r.pubkey))) || 0;
   }
   return total;
 }

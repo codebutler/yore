@@ -33,8 +33,8 @@ const FATAL_SICK_MS = 2 * 60 * 60 * 1000;
 // can kill the pet outside of senior stage.
 const NEGLECT_DEATH_MISTAKES = 8;
 
-let graveyardMod: Promise<typeof import("./graveyard.ts")> = null;
-let soundsMod: Promise<typeof import("./sounds.ts")> = null;
+let graveyardMod: Promise<typeof import("./graveyard.ts")> | null = null;
+let soundsMod: Promise<typeof import("./sounds.ts")> | null = null;
 
 function lazyGraveyard() {
   if (!graveyardMod) graveyardMod = import("./graveyard.ts");
@@ -103,7 +103,7 @@ export function advanceLifecycle(state: any, now: number) {
   }
 
   const stageEntered = s.stageEnteredAt || s.bornAt;
-  if (now - stageEntered < STAGE_DURATION_MS[s.stage]) return s;
+  if (now - stageEntered < STAGE_DURATION_MS[s.stage as keyof typeof STAGE_DURATION_MS]) return s;
 
   // Time to advance. Pick species for the new stage.
   const nextStage = STAGE_ORDER[idx + 1];

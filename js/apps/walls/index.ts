@@ -2,16 +2,20 @@
 // growing walls and ball collisions, letting walls lean against window
 // edges.
 
-import { makeWallpaperHost } from "../../lib/toy-shell.ts";
-import { createGame } from "./game.ts";
+import * as ToyShellRaw from "../../lib/toy-shell.ts";
+import type { CreateGameFn, ToyGameHandle, ToyHost, ToyShellModule } from "../../lib/toy-shell-types.ts";
+import { createGame as createGameRaw } from "./game.ts";
+
+const ToyShell = ToyShellRaw as unknown as ToyShellModule;
+const createGame = createGameRaw as unknown as CreateGameFn;
 
 export function create() {
-  let host: { requestQuit?: any; teardown: any; canvas?: any; isWindowed?: any; ctx?: any; getWidth?: any; getHeight?: any; onResize?: any; getObstacleRects?: any; getObstacleCellSet?: ((cell: any, selectors: any) => Set<unknown>) | ((cell: any, selectors: any) => Set<unknown>); fillObstacleMask?: ((buf: any, cell: any, cols: any, rows: any, selectors: any) => void) | ((buf: any, cell: any, cols: any, rows: any, selectors: any) => void); registerKeyHandler?: any; addPointerListener?: any; isDark?: any; onQuit?: ((fn: any) => void) | ((fn: any) => void); } = null;
-  let game: { destroy: any; restart?: () => void; toggleDirection?: () => void; } = null;
+  let host: ToyHost | null = null;
+  let game: ToyGameHandle | null = null;
 
   function start() {
     if (game) return;
-    host = makeWallpaperHost({ id: "walls" });
+    host = ToyShell.makeWallpaperHost({ id: "walls" });
     host.requestQuit = stop;
     game = createGame(host);
   }

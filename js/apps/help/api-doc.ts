@@ -26,6 +26,9 @@
  * @typedef {{ name?: string, type?: string, desc?: string }} DocParam
  * @typedef {{ type?: string, desc?: string }} DocReturns
  */
+type ExportEntry = { name: string; kind: string; signature: string; doc: string };
+type DocParam = { name?: string; type?: string; desc?: string };
+type DocReturns = { type?: string; desc?: string };
 
 /**
  * @param {string[]} block

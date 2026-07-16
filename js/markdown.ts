@@ -8,18 +8,16 @@
 import { marked } from "../vendor/marked/marked.mjs";
 import { SCROLLBAR_CSS } from "./base-sheet.js";
 
+const HTML_ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
 export function escapeHtml(s: string) {
-  return s.replace(
-    /[&<>"']/g,
-    (c: string | number) =>
-      ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
-      })[c],
-  );
+  return s.replace(/[&<>"']/g, (c: string) => HTML_ESCAPES[c] ?? c);
 }
 
 export function mdToHtml(md: string) {

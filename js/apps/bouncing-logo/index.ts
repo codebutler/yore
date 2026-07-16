@@ -21,14 +21,22 @@ const COLORS = [
   [255, 140, 200],
 ];
 
+interface LogoPos {
+  x: number;
+  vx: number;
+  y: number;
+  vy: number;
+  colorIdx: number;
+}
+
 export function create() {
   let active = false;
-  let unregister: () => void = null;
-  let pos: { x: any; vx: any; y: any; vy: any; colorIdx: any; } = null; // { x, y, vx, vy, colorIdx }
+  let unregister: (() => void) | null = null;
+  let pos: LogoPos | null = null; // { x, y, vx, vy, colorIdx }
   let flashUntil = 0;
   // Held by reference so a hostname change via Sharing settings (which
   // mutates the cached identity record in place) is visible mid-bounce.
-  let identity: { hostname: any; } = null;
+  let identity: { hostname: string } | null = null;
 
   function start() {
     if (active) return;
@@ -63,7 +71,17 @@ export function create() {
     return active;
   }
 
-  function draw({ ctx, dt, W, H }) {
+  function draw({
+    ctx,
+    dt,
+    W,
+    H,
+  }: {
+    ctx: CanvasRenderingContext2D;
+    dt: number;
+    W: number;
+    H: number;
+  }) {
     if (!pos || !identity) return;
     const text = identity.hostname;
 

@@ -26,9 +26,10 @@
 //
 // Pure leaf module (no DOM/storage) — bun-tested with a scripted channel.
 
-/**
- * @typedef {{ write(bytes: Uint8Array): void, onData(cb: (b: Uint8Array) => void): void }} ByteChannel
- */
+interface ByteChannel {
+  write(bytes: Uint8Array): void;
+  onData(cb: (b: Uint8Array) => void): void;
+}
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -37,6 +38,8 @@ const decoder = new TextDecoder();
 const NO_RESPONSE_ERROR_WINDOW_MS = 500;
 
 export class QgaError extends Error {
+  /** the QGA error class */
+  qgaClass: string;
   /** @param {string} message @param {string} [cls] the QGA error class */
   constructor(message: string, cls: string) {
     super(message);
@@ -68,7 +71,7 @@ export function createQgaClient(channel: ByteChannel, { defaultTimeoutMs = 5000 
   /** @type {Promise<any>} */
   let chain: Promise<any> = Promise.resolve();
 
-  channel.onData((bytes: number[] | AllowSharedBufferSource) => {
+  channel.onData((bytes: Uint8Array) => {
     if (disposed) return;
     // 0xFF is guest-sync-delimited's sentinel — it never appears in JSON
     // output, so treating it as a line break is safe and resyncs the splitter.
@@ -130,7 +133,7 @@ export function createQgaClient(channel: ByteChannel, { defaultTimeoutMs = 5000 
    */
   function execute(
     cmd: string,
-    args: Record<string, any>,
+    args?: Record<string, any>,
     { timeoutMs = defaultTimeoutMs, expectResponse = true, syncToken }: { timeoutMs?: number; expectResponse?: boolean; syncToken?: number; } = {},
   ): Promise<any> {
     const run = () =>

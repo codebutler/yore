@@ -19,7 +19,7 @@ const DEFAULT_META = {
 };
 
 export function getMeta() {
-  return { ...DEFAULT_META, ...storage.getJson(META_KEY, {}) };
+  return { ...DEFAULT_META, ...(storage.getJson(META_KEY) || {}) };
 }
 
 export function setMeta(patch: Partial<CardsMeta>) {
@@ -30,12 +30,12 @@ export function setMeta(patch: Partial<CardsMeta>) {
 }
 
 export function getState(gameId: string) {
-  const all = storage.getJson(STATE_KEY, {}) || {};
+  const all = storage.getJson(STATE_KEY) || {};
   return all[gameId] || null;
 }
 
 export function setState(gameId: string, state: unknown) {
-  const all = storage.getJson(STATE_KEY, {}) || {};
+  const all = storage.getJson(STATE_KEY) || {};
   if (state === null) delete all[gameId];
   else all[gameId] = state;
   storage.setJson(STATE_KEY, all);

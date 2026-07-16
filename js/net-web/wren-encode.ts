@@ -12,7 +12,7 @@
 // entirely: any character, including '%', '"', '(', and newlines, is safe.
 
 // `s` → a `Dec.s([…])` expression that rebuilds the string at runtime.
-export function wrenStrExpr(s: string) {
+export function wrenStrExpr(s: unknown) {
   const codes = [];
   for (const ch of String(s)) codes.push(ch.codePointAt(0));
   return "Dec.s([" + codes.join(",") + "])";

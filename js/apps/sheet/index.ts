@@ -289,10 +289,16 @@ export function create() {
     if (!target) {
       const { restoreDrafts, createDraft } = await import("../../document-window.ts");
       if (liveSheets().length === 0) {
-        const opened = await restoreDrafts(sheetDocumentCfg);
+        // document-window.ts's inferred param types don't (yet) express the
+        // draftBody-as-function / extraMenuItems item shapes sheetDocumentCfg
+        // actually uses at runtime — cast rather than widen a shared,
+        // out-of-scope file.
+        const opened = await restoreDrafts(
+          sheetDocumentCfg as unknown as Parameters<typeof restoreDrafts>[0],
+        );
         if (opened > 0) return;
       }
-      target = await createDraft(sheetDocumentCfg);
+      target = await createDraft(sheetDocumentCfg as unknown as Parameters<typeof createDraft>[0]);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {

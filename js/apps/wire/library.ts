@@ -22,7 +22,27 @@ const HASH_CONCURRENCY = 2;
 const IGNORE_PREFIXES = ["."];
 const IGNORE_NAMES = new Set([".DS_Store", "Thumbs.db"]);
 
-const EXT_BY_KIND = {
+export type Kind = "audio" | "image" | "video" | "doc" | "archive" | "other";
+
+export interface Row {
+  id: string;
+  root: string;
+  path: string;
+  relPath: string;
+  name: string;
+  ext: string;
+  kind: Kind;
+  mime: string | null;
+  size: number;
+  oversize: boolean;
+  hash: string | null;
+  indexState: "pending" | "indexing" | "done" | "failed" | "skipped";
+  mtime: number | null;
+  scanTs: number;
+  meta: Record<string, any> | null;
+}
+
+const EXT_BY_KIND: Record<Exclude<Kind, "other">, string[]> = {
   audio: ["mid", "midi", "mp3", "wav", "flac", "ogg", "m4a", "aac", "opus", "wma"],
   image: ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "ico"],
   video: ["mp4", "webm", "mov", "avi", "mkv", "m4v", "ogv"],
@@ -30,15 +50,15 @@ const EXT_BY_KIND = {
   archive: ["zip", "tar", "gz", "bz2", "7z", "rar"],
 };
 
-const KIND_BY_EXT = (() => {
-  const map = new Map();
+const KIND_BY_EXT: Map<string, Kind> = (() => {
+  const map = new Map<string, Kind>();
   for (const [kind, exts] of Object.entries(EXT_BY_KIND)) {
-    for (const e of exts) map.set(e, kind);
+    for (const e of exts) map.set(e, kind as Kind);
   }
   return map;
 })();
 
-export function kindForExt(ext: any) {
+export function kindForExt(ext: string): Kind {
   return KIND_BY_EXT.get(ext) || "other";
 }
 export function extOf(name: string) {
@@ -48,14 +68,14 @@ export function extOf(name: string) {
 
 // ── State ──────────────────────────────────────────────────────────
 
-let catalog: any[] = []; // [row, ...]
-let catalogById = new Map(); // id → row
+let catalog: Row[] = []; // [row, ...]
+let catalogById: Map<string, Row> = new Map(); // id → row
 let lastScanAt = 0;
 let scanning = false;
 let scanToken = 0;
-let progress = { seen: 0, root: null };
+let progress: { seen: number; root: string | null } = { seen: 0, root: null };
 let watcherUnsubs: (() => boolean)[] = [];
-const subs = new Set();
+const subs = new Set<() => void>();
 
 function notify() {
   for (const fn of subs) {
@@ -67,7 +87,7 @@ function notify() {
   }
 }
 
-export function subscribe(fn: unknown) {
+export function subscribe(fn: () => void) {
   subs.add(fn);
   return () => subs.delete(fn);
 }
@@ -90,7 +110,7 @@ export function scanProgress() {
 
 // Per-kind breakdown for the Library tab stats line.
 export function kindBreakdown() {
-  const out = { audio: 0, image: 0, video: 0, doc: 0, archive: 0, other: 0 };
+  const out: Record<Kind, number> = { audio: 0, image: 0, video: 0, doc: 0, archive: 0, other: 0 };
   for (const r of catalog) out[r.kind] = (out[r.kind] || 0) + 1;
   return out;
 }
@@ -151,7 +171,7 @@ export async function scan({ roots }: { roots?: string[]; } = {}) {
   notify();
 
   try {
-    const collected = new Map(); // id → row, for the roots we walked
+    const collected: Map<string, Row> = new Map(); // id → row, for the roots we walked
     for (const root of walkRoots) {
       if (myToken !== scanToken) return;
       progress.root = root;
@@ -160,12 +180,12 @@ export async function scan({ roots }: { roots?: string[]; } = {}) {
     if (myToken !== scanToken) return;
 
     if (fullScan) {
-      const next = new Map();
+      const next: Map<string, Row> = new Map();
       for (const [id, row] of collected) next.set(id, mergeFromPrev(id, row));
       catalogById = next;
       catalog = [...next.values()];
     } else {
-      const next = new Map(catalogById);
+      const next: Map<string, Row> = new Map(catalogById);
       for (const [id, row] of Array.from(next)) {
         if (walkRoots.includes(row.root)) next.delete(id);
       }
@@ -182,7 +202,7 @@ export async function scan({ roots }: { roots?: string[]; } = {}) {
   scheduleIndexing(myToken);
 }
 
-function mergeFromPrev(id: any, row: { size: any; mtime: any; hash: any; indexState: any; meta: any; mime: any; kind: any; }) {
+function mergeFromPrev(id: string, row: Row): Row {
   const prev = catalogById.get(id);
   // Carry forward already-computed fields (hash, meta, mime) when the
   // underlying file looks unchanged. Final magic-byte + metadata pass is
@@ -202,7 +222,7 @@ function mergeFromPrev(id: any, row: { size: any; mtime: any; hash: any; indexSt
   return row;
 }
 
-async function walk(root: string | any[], path: any, depth: number, into: Map<any, any>, token: number) {
+async function walk(root: string, path: string, depth: number, into: Map<string, Row>, token: number) {
   if (depth > MAX_DEPTH) return;
   if (into.size >= MAX_FILES) return;
   if (token !== scanToken) return;

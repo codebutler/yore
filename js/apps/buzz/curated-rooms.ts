@@ -9,7 +9,10 @@
 // To take ownership of the lobby: open the site, look in the JS console
 // for the line "your signing pubkey is: <hex>", and paste it below.
 
-export const CURATED_ROOMS = {
+export const CURATED_ROOMS: Record<
+  string,
+  { label: string; description: string; ownerPubkey: string }
+> = {
   lobby: {
     label: "#lobby",
     description: "the main room",

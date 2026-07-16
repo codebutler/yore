@@ -47,7 +47,10 @@ export const CTL_PORT = 1024;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-function concat(a: string | any[] | ArrayLike<number>, b: string | any[] | ArrayLike<number>) {
+function concat(
+  a: Uint8Array<ArrayBufferLike>,
+  b: Uint8Array<ArrayBufferLike>,
+): Uint8Array<ArrayBufferLike> {
   if (a.length === 0) return b;
   if (b.length === 0) return a;
   const out = new Uint8Array(a.length + b.length);
@@ -65,16 +68,18 @@ function frameResponse(status: string, payloadStr: string) {
 /**
  * The /Ctl seams the desktop injects (open/clipboard/notify): read generates,
  * write acts. Provided by the Linux app (js/apps/linux/index.js).
- * @typedef {{
- *   openApp: (id: string) => any, openPath: (p: string) => any,
- *   isAppId: (s: string) => boolean,
- *   getClipboard: () => any, setClipboard: (s: string) => any,
- *   notify: (s: string) => any,
- * }} CtlSeams
  */
+export interface CtlSeams {
+  openApp: (id: string) => unknown;
+  openPath: (p: string) => unknown;
+  isAppId: (s: string) => boolean;
+  getClipboard: () => unknown;
+  setClipboard: (s: string) => unknown;
+  notify: (s: string) => unknown;
+}
 
 /** Run one parsed request against the seams; return the framed reply bytes. */
-async function dispatch(verb: string, text: string, seams: { isAppId: (arg0: any) => any; openApp: (arg0: any) => any; openPath: (arg0: any) => any; notify: (arg0: any) => any; getClipboard: () => any; setClipboard: (arg0: any) => any; }) {
+async function dispatch(verb: string, text: string, seams: CtlSeams) {
   try {
     switch (verb) {
       case "OPEN": {
@@ -99,19 +104,25 @@ async function dispatch(verb: string, text: string, seams: { isAppId: (arg0: any
         return frameResponse("ERR", `unknown verb: ${verb}`);
     }
   } catch (e) {
-    return frameResponse("ERR", String((e && e.message) || e));
+    const msg = e instanceof Error ? e.message : String(e);
+    return frameResponse("ERR", msg);
   }
+}
+
+interface CtlConnection {
+  onData: (cb: (b: Uint8Array) => void) => unknown;
+  write: (b: Uint8Array) => unknown;
+  onClose?: (cb: () => void) => unknown;
+  close?: () => unknown;
 }
 
 /**
  * Bind a single VsockConnection to the /Ctl protocol: accumulate guest→host
  * bytes, parse complete frames, dispatch to the seams, and write framed replies
  * in arrival order. Exported for unit tests (drive it with a fake conn).
- * @param {{ onData: (cb: (b: Uint8Array) => void) => any, write: (b: Uint8Array) => any, onClose?: (cb: () => void) => any, close?: () => any }} conn
- * @param {CtlSeams} seams
  */
-export function handleCtlConnection(conn: { onData: (cb: (b: Uint8Array) => void) => any; write: (b: Uint8Array) => any; onClose?: (cb: () => void) => any; close?: () => any; }, seams: CtlSeams) {
-  let buf = new Uint8Array(0);
+export function handleCtlConnection(conn: CtlConnection, seams: CtlSeams) {
+  let buf: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
   let draining = false;
   let closed = false;
 
@@ -120,14 +131,14 @@ export function handleCtlConnection(conn: { onData: (cb: (b: Uint8Array) => void
   });
 
   conn.onData((chunk) => {
-    buf = concat(buf, chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk));
+    buf = concat(buf, chunk);
     drain();
   });
 
   // Pull the next complete frame out of `buf`, or null if more bytes are needed.
   // Returns { verb, text } on success, or { error } on a malformed header (the
   // caller tears the connection down — a desync is unrecoverable on a stream).
-  function takeFrame() {
+  function takeFrame(): { error: string | null; verb: string; text: string } | null {
     const nl = buf.indexOf(0x0a);
     if (nl < 0) return null; // header line incomplete
     const header = dec.decode(buf.subarray(0, nl));
@@ -136,20 +147,24 @@ export function handleCtlConnection(conn: { onData: (cb: (b: Uint8Array) => void
     const lenStr = sp < 0 ? "0" : header.slice(sp + 1).trim();
     const len = Number(lenStr);
     if (!verb || !Number.isInteger(len) || len < 0) {
-      return { error: `malformed /Ctl frame header: ${JSON.stringify(header)}` };
+      return {
+        error: `malformed /Ctl frame header: ${JSON.stringify(header)}`,
+        verb: "",
+        text: "",
+      };
     }
     const start = nl + 1;
     if (buf.length < start + len) return null; // payload incomplete — wait
     const text = dec.decode(buf.subarray(start, start + len));
     buf = buf.slice(start + len);
-    return { verb, text };
+    return { error: null, verb, text };
   }
 
   async function drain() {
     if (draining) return;
     draining = true;
     try {
-      let frame;
+      let frame: ReturnType<typeof takeFrame>;
       while (!closed && (frame = takeFrame())) {
         if (frame.error) {
           try {

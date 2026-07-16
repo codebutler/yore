@@ -1,5 +1,4 @@
 import { MailEnvelope } from "../apps/mail/mail-model.js";
-import { MailEnvelope } from "../apps/mail/mail-model.js";
 import {
   list as vfsList,
   stat as vfsStat,
@@ -17,19 +16,21 @@ const ROOT = "/Home/Library/Mail";
 const ROOT_ICON = appFolderIcon("px-mail");
 export const FOLDERS = ["Inbox", "Outbox", "Sent", "Drafts"];
 
-function folderPath(folder: any) {
+function folderPath(folder: string) {
   return `${ROOT}/${folder}`;
 }
 
 async function ensureFolder(folder: string) {
-  for (const [path, opts] of [
+  const entries: [string, { icon?: typeof ROOT_ICON } | undefined][] = [
     [ROOT, { icon: ROOT_ICON }],
     [folderPath(folder), undefined],
-  ]) {
+  ];
+  for (const [path, opts] of entries) {
     try {
       await vfsMkdir(path, opts);
     } catch (err) {
-      if (err?.code !== "EEXIST" && err?.code !== "EISDIR") {
+      const code = (err as { code?: string })?.code;
+      if (code !== "EEXIST" && code !== "EISDIR") {
         const existing = await vfsStat(path).catch(() => null);
         if (!existing) throw err;
       }
@@ -164,15 +165,15 @@ export async function seedDefaultsIfNeeded(identity: { signingPubkey: any; signi
   try {
     localStorage.setItem(SEED_FLAG_KEY, String(Date.now()));
   } catch {}
-  const envelope = {
+  const envelope: MailEnvelope = {
     msgId: "pc-welcome-" + Date.now(),
-    from: null,
+    from: undefined,
     fromName: "PC",
-    to: identity?.signingPubkey || null,
+    to: identity?.signingPubkey || undefined,
     toName: identity?.screenName || "",
     subject: "Welcome to PC Mail",
     sentAt: Date.now() - 60_000,
-    readAt: null,
+    readAt: undefined,
     body: [
       "Hello, and welcome to PC.",
       "",

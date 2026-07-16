@@ -11,13 +11,16 @@
 
 import { bytesEqual } from "../../wasm-fs/paths.ts";
 
-/**
- * @typedef {{ kind: "write" | "delete", path: string }} SnapshotChange
- * @typedef {{
- *   list(rel: string): { name: string, dir: boolean }[],
- *   read(rel: string): Uint8Array | null,
- * }} TreeReader  paths are persist-dir-relative ("" = the dir itself)
- */
+export interface SnapshotChange {
+  kind: "write" | "delete";
+  path: string;
+}
+
+/** paths are persist-dir-relative ("" = the dir itself) */
+export interface TreeReader {
+  list(rel: string): { name: string; dir: boolean }[];
+  read(rel: string): Uint8Array | null;
+}
 
 /**
  * Walk a directory tree into a flat Map of rel path → bytes.

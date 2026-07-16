@@ -17,6 +17,27 @@
 
 const enc = new TextEncoder();
 
+interface Desktop {
+  open: (target: string, args?: string[]) => Promise<void>;
+  quit: (target: string) => Promise<void>;
+  listMounts?: () => Promise<
+    Array<{ path: string; backend: string; writable: string; removable: boolean }>
+  >;
+  listMounters?: () => Promise<
+    Array<{ type: string; argForm: string; summary: string; isDevice: boolean }>
+  >;
+  mountType?: (type: string) => Promise<string | null | undefined>;
+  mountPath?: (absPath: string) => Promise<string>;
+  unmount?: (absPath: string) => Promise<boolean>;
+}
+
+interface HostCtx {
+  argv: string[];
+  cwd?: string;
+  stdout: { write: (b: Uint8Array) => void };
+  stderr: { write: (b: Uint8Array) => void };
+}
+
 // Resolve a possibly-relative path against `cwd`, collapsing `.`/`..` —
 // same normalization the shells use (exec.js resolvePath).
 function resolvePath(cwd: string, p: string) {
@@ -32,14 +53,9 @@ function resolvePath(cwd: string, p: string) {
 
 // Usage text is built from the desktop's mounter catalog, so every
 // available volume type documents itself — nothing here names one.
-async function mountUsage(desktop: {
-        open?: (target: string, args?: string[]) => Promise<void>; quit?: (target: string) => Promise<void>; listMounts?: () => Promise<Array<{
-            path: string; backend: string;
-            writable: string; removable: boolean;
-        }>>; listMounters: any; mountType?: (type: string) => Promise<string | null | undefined>; mountPath?: (absPath: string) => Promise<string>; unmount?: (absPath: string) => Promise<boolean>;
-    }) {
+async function mountUsage(desktop: Desktop) {
   const rows = [["mount", "list mounted volumes"]];
-  for (const mt of await desktop.listMounters()) {
+  for (const mt of (await desktop.listMounters?.()) ?? []) {
     rows.push([`mount ${mt.argForm}`, mt.summary]);
   }
   const width = Math.max(...rows.map(([form]) => form.length)) + 6;
@@ -68,29 +84,14 @@ async function mountUsage(desktop: {
  *   stderr: { write: (b: Uint8Array) => void },
  * }) => Promise<number>>}
  */
-export function createHostCommands(desktop: {
-        open: (target: string, args?: string[]) => Promise<void>;
-        quit: (target: string) => Promise<void>;
-        listMounts?: () => Promise<Array<{
-            path: string; backend: string;
-            writable: string; removable: boolean;
-        }>>;
-        listMounters?: () => Promise<Array<{
-            type: string; argForm: string;
-            summary: string; isDevice: boolean;
-        }>>;
-        mountType?: (type: string) => Promise<string | null | undefined>;
-        mountPath?: (absPath: string) => Promise<string>;
-        unmount?: (absPath: string) => Promise<boolean>;
-    }): Map<string, (ctx: {
-    argv: string[]; cwd?: string; stdout: { write: (b: Uint8Array) => void; };
-    stderr: { write: (b: Uint8Array) => void; };
-}) => Promise<number>> {
-  const m = new Map();
-  const err = (ctx: { stderr: { write: (arg0: Uint8Array<ArrayBuffer>) => any; }; }, s: string) => ctx.stderr.write(enc.encode(s));
-  const out = (ctx: { stdout: { write: (arg0: Uint8Array<ArrayBuffer>) => any; }; }, s: string) => ctx.stdout.write(enc.encode(s));
+export function createHostCommands(
+  desktop: Desktop,
+): Map<string, (ctx: HostCtx) => Promise<number>> {
+  const m: Map<string, (ctx: HostCtx) => Promise<number>> = new Map();
+  const err = (ctx: HostCtx, s: string) => ctx.stderr.write(enc.encode(s));
+  const out = (ctx: HostCtx, s: string) => ctx.stdout.write(enc.encode(s));
 
-  m.set("open", async (ctx: { argv: string[]; }) => {
+  m.set("open", async (ctx: HostCtx) => {
     if (!ctx.argv[1]) {
       err(ctx, "open: usage: open <app|path>\n");
       return 1;
@@ -99,17 +100,17 @@ export function createHostCommands(desktop: {
       await desktop.open(ctx.argv[1], ctx.argv.slice(2));
       return 0;
     } catch (e) {
-      err(ctx, `open: ${e?.message ?? e}\n`);
+      err(ctx, `open: ${(e as Error)?.message ?? e}\n`);
       return 1;
     }
   });
 
-  m.set("quit", async (ctx: { argv: string[]; }) => {
+  m.set("quit", async (ctx: HostCtx) => {
     try {
       await desktop.quit(ctx.argv[1]);
       return 0;
     } catch (e) {
-      err(ctx, `quit: ${e?.message ?? e}\n`);
+      err(ctx, `quit: ${(e as Error)?.message ?? e}\n`);
       return 1;
     }
   });
@@ -122,7 +123,7 @@ export function createHostCommands(desktop: {
   //                       handed to whichever mounter claims the entry.
   // No volume type is named here — the catalog (js/vfs/mounters.js) is
   // the source of truth, and the usage text is generated from it.
-  m.set("mount", async (ctx: { argv: string | any[]; cwd: any; }) => {
+  m.set("mount", async (ctx: HostCtx) => {
     const arg = ctx.argv[1];
     if (arg === "-h" || arg === "--help" || ctx.argv.length > 2) {
       err(ctx, await mountUsage(desktop));
@@ -130,8 +131,8 @@ export function createHostCommands(desktop: {
     }
     try {
       if (!arg) {
-        const flag = { yes: "rw", no: "ro", partial: "rw, partial" };
-        for (const mnt of await desktop.listMounts()) {
+        const flag: Record<string, string> = { yes: "rw", no: "ro", partial: "rw, partial" };
+        for (const mnt of (await desktop.listMounts?.()) ?? []) {
           const opts = (flag[mnt.writable] || mnt.writable) + (mnt.removable ? ", removable" : "");
           out(ctx, `${mnt.backend} on ${mnt.path} (${opts})\n`);
         }
@@ -139,36 +140,36 @@ export function createHostCommands(desktop: {
       }
       // Device-style type names win over path interpretation; a picker
       // resolving to null means the user cancelled it.
-      let volPath = await desktop.mountType(arg);
+      let volPath = await desktop.mountType?.(arg);
       if (volPath === null) {
         err(ctx, "mount: cancelled\n");
         return 1;
       }
       if (volPath === undefined) {
-        volPath = await desktop.mountPath(resolvePath(ctx.cwd || "/", arg));
+        volPath = await desktop.mountPath?.(resolvePath(ctx.cwd || "/", arg));
       }
       out(ctx, `mounted on ${volPath}\n`);
       return 0;
     } catch (e) {
-      err(ctx, `mount: ${e?.message ?? e}\n`);
+      err(ctx, `mount: ${(e as Error)?.message ?? e}\n`);
       return 1;
     }
   });
 
   // `umount <volume>` — eject a removable volume (mounted disc image or
   // host folder). Silent on success, unix-style.
-  m.set("umount", async (ctx: { argv: string | any[]; cwd: any; }) => {
+  m.set("umount", async (ctx: HostCtx) => {
     if (!ctx.argv[1] || ctx.argv.length > 2) {
       err(ctx, "umount: usage: umount <volume-path>\n");
       return 1;
     }
     const path = resolvePath(ctx.cwd || "/", ctx.argv[1]);
     try {
-      if (await desktop.unmount(path)) return 0;
+      if (await desktop.unmount?.(path)) return 0;
       err(ctx, `umount: ${path}: not a removable volume\n`);
       return 1;
     } catch (e) {
-      err(ctx, `umount: ${e?.message ?? e}\n`);
+      err(ctx, `umount: ${(e as Error)?.message ?? e}\n`);
       return 1;
     }
   });

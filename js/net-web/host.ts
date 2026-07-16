@@ -23,6 +23,12 @@ import { logRequest } from "./request-log.ts";
 
 let started = false;
 
+interface WebResp {
+  ok: boolean;
+  data?: any;
+  error?: string;
+}
+
 export function start() {
   if (started) return;
   const actions = getActions();
@@ -38,7 +44,13 @@ export function stop() {
 // Core request logic — returns a response object. Shared by the wire
 // handler (handleRequest) and the in-process loopback (handleLocal), so a
 // peer's request and your own self-request run the exact same path.
-async function serve(payload: { v: number; kind: any; path: any; query: any; body: any; }) {
+async function serve(payload: {
+  v: number;
+  kind: any;
+  path: any;
+  query: any;
+  body: any;
+}): Promise<WebResp> {
   if (!payload || payload.v !== PROTOCOL_VERSION) return { ok: false, error: "EPROTO" };
   if (!getServingEnabledSync()) return { ok: false, error: "EDISABLED" };
   switch (payload.kind) {
@@ -53,13 +65,16 @@ async function serve(payload: { v: number; kind: any; path: any; query: any; bod
   }
 }
 
-async function handleRequest(payload: { reqId: any; kind: any; path: any; }, peerId: any) {
+async function handleRequest(
+  payload: { v: number; reqId: any; kind: any; path: any; query: any; body: any; },
+  peerId: any,
+) {
   const actions = getActions();
   if (!actions) return;
   const reqId = payload && payload.reqId;
   if (!reqId) return;
   const t0 = performance.now();
-  let resp;
+  let resp: WebResp;
   try {
     resp = await serve(payload);
   } catch (e) {
@@ -142,7 +157,7 @@ async function folderIndex(fullDir: string) {
   return (anyIndex || pages[0])?.path ?? null;
 }
 
-async function doInfo() {
+async function doInfo(): Promise<WebResp> {
   const { hostname } = await getWebIdentity();
   const home = await folderIndex(PUBLIC_ROOT);
   return {
@@ -163,7 +178,10 @@ async function doInfo() {
 // A request that resolves to a folder (the root, or any subfolder like
 // "/blog/") serves that folder's index page, so surf://host/ and
 // surf://host/blog/ both land on a page.
-async function servePage(relPath: any, reqCtx: { query?: any; method?: string; post?: any; }) {
+async function servePage(
+  relPath: any,
+  reqCtx: { query?: any; method?: string; post?: any },
+): Promise<WebResp> {
   const rel0 = normalizeRel(relPath);
   if (rel0 == null) return { ok: false, error: "EINVAL" };
   let full = rel0 === "/" ? PUBLIC_ROOT : PUBLIC_ROOT + rel0;

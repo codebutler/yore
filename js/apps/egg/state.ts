@@ -15,8 +15,35 @@ import { storage } from "../../app-state.js";
 
 export const STATE_KEY = "cb-tama-state";
 
+export interface EggState {
+  bornAt: number;
+  lastTick: number;
+  stage: string;
+  species: string;
+  careMistakes: number;
+  hungerF: number;
+  happyF: number;
+  discipline: number;
+  weight: number;
+  poops: number;
+  sickness: boolean;
+  asleep: boolean;
+  lightsOn: boolean;
+  attention: string | null; // 'hunger' | 'happy' | 'poop' | 'sick' | 'misbehaved' | null
+  deathCause: string | null;
+  // Tracking timers for "stat has been 0 for too long" — milliseconds at
+  // which the stat first hit 0; null when not currently zero.
+  hungerZeroSince: number | null;
+  happyZeroSince: number | null;
+  sickSince: number | null;
+  // Last time we randomly decided whether to poop / get sick. Keeps the
+  // probabilities frame-rate-independent.
+  lastPoopRoll: number;
+  lastSickRoll: number;
+}
+
 // Default initial state — an egg, just laid, fully content.
-export function newEggState(now: number) {
+export function newEggState(now: number): EggState {
   return {
     bornAt: now,
     lastTick: now,
@@ -31,24 +58,20 @@ export function newEggState(now: number) {
     sickness: false,
     asleep: false,
     lightsOn: true,
-    attention: null, // 'hunger' | 'happy' | 'poop' | 'sick' | 'misbehaved' | null
+    attention: null,
     deathCause: null,
-    // Tracking timers for "stat has been 0 for too long" — milliseconds at
-    // which the stat first hit 0; null when not currently zero.
     hungerZeroSince: null,
     happyZeroSince: null,
     sickSince: null,
-    // Last time we randomly decided whether to poop / get sick. Keeps the
-    // probabilities frame-rate-independent.
     lastPoopRoll: now,
     lastSickRoll: now,
   };
 }
 
-let current: null = null;
-const subscribers = new Set();
+let current: EggState | null = null;
+const subscribers = new Set<(state: EggState | null) => void>();
 
-export function getState() {
+export function getState(): EggState | null {
   if (current) return current;
   const raw = storage.getJson(STATE_KEY, null);
   if (raw && typeof raw === "object" && typeof raw.bornAt === "number") {
@@ -62,16 +85,7 @@ export function hasState() {
 }
 
 // Replace the entire state object. Used by sim.js after a tick() pass.
-export function setState(next: {
-        bornAt: any; lastTick: any; stage: string; species: string; careMistakes: number; hungerF: number; happyF: number; discipline: number; weight: number; poops: number; sickness: boolean; asleep: boolean; lightsOn: boolean; attention: any; // 'hunger' | 'happy' | 'poop' | 'sick' | 'misbehaved' | null
-        deathCause: any;
-        // Tracking timers for "stat has been 0 for too long" — milliseconds at
-        // which the stat first hit 0; null when not currently zero.
-        hungerZeroSince: any; happyZeroSince: any; sickSince: any;
-        // Last time we randomly decided whether to poop / get sick. Keeps the
-        // probabilities frame-rate-independent.
-        lastPoopRoll: any; lastSickRoll: any;
-    }) {
+export function setState(next: EggState) {
   current = next;
   storage.setJson(STATE_KEY, next);
   notify();
@@ -79,7 +93,7 @@ export function setState(next: {
 
 // Convenience: read-modify-write. fn(state) may return a new object or
 // mutate the passed object in place — we persist whichever survives.
-export function mutate(fn: { (s: { happyF: number; weight: number; }): { happyF: number; weight: number; happyZeroSince: any; } | { happyF: number; weight: number; }; (s: { careMistakes: number; }): { careMistakes: number; }; (s: { hungerF: number; weight: number; attention: string; }): { hungerF: number; weight: number; hungerZeroSince: any; attention: string; }; (s: { happyF: number; weight: number; discipline: number; attention: string; }): { happyF: number; weight: number; discipline: number; happyZeroSince: any; attention: string; }; (s: { lightsOn: any; }): { lightsOn: boolean; }; (s: { attention: string; }): { sickness: boolean; sickSince: any; attention: string; }; (s: { poops: number; attention: string; }): { poops: number; attention: string; }; (s: any): any; (s: { discipline: number; careMistakes: number; attention: string; }): { discipline: number; careMistakes: number; attention: string; }; (arg0: any): any; }) {
+export function mutate(fn: (s: EggState) => EggState | void) {
   const s = getState();
   if (!s) return;
   const ret = fn(s);
@@ -92,7 +106,7 @@ export function clearState() {
   notify();
 }
 
-export function subscribe(fn: unknown) {
+export function subscribe(fn: (state: EggState | null) => void) {
   subscribers.add(fn);
   return () => subscribers.delete(fn);
 }
@@ -110,9 +124,9 @@ function notify() {
 // ── Display accessors ──────────────────────────────────────────────────
 // Render and UI code reads stats through these so the float→int rounding
 // rule lives in one place.
-export function displayHunger(s: { weight?: any; bornAt?: number; hungerF?: any; }) {
+export function displayHunger(s: { hungerF: number }) {
   return Math.max(0, Math.min(4, Math.floor(s.hungerF)));
 }
-export function displayHappy(s: { weight?: any; bornAt?: number; happyF?: any; }) {
+export function displayHappy(s: { happyF: number }) {
   return Math.max(0, Math.min(4, Math.floor(s.happyF)));
 }

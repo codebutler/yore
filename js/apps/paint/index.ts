@@ -282,10 +282,10 @@ export function create() {
     if (!target) {
       const { restoreDrafts, createDraft } = await import("../../document-window.ts");
       if (getAllInstanceWindows("paint").length === 0) {
-        const opened = await restoreDrafts(paintDocumentCfg);
+        const opened = await restoreDrafts(paintDocumentCfg as Parameters<typeof restoreDrafts>[0]);
         if (opened > 0) return;
       }
-      target = await createDraft(paintDocumentCfg);
+      target = await createDraft(paintDocumentCfg as Parameters<typeof createDraft>[0]);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {

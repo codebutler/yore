@@ -19,7 +19,16 @@
 // SmolLM2 was the awkward middle (too big for phones, too weak vs.
 // the 3B); Phi never produced replies that felt as on-brand as Llama
 // at the same ~2 GB tier.
-export const MODELS = [
+export interface ButlerModel {
+  id: string;
+  label: string;
+  sizeMb: number;
+  vramMb?: number;
+  pkgId: string;
+  nativeTools?: boolean;
+}
+
+export const MODELS: ButlerModel[] = [
   { id: "Qwen3-0.6B-q4f16_1-MLC", label: "Qwen 3 0.6B", sizeMb: 400, pkgId: "butler-qwen3-0.6b" },
   {
     id: "Llama-3.2-1B-Instruct-q4f16_1-MLC",

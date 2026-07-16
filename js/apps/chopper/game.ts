@@ -13,6 +13,144 @@
 
 import { UNITS } from "./units.ts";
 
+type UnitKind = keyof typeof UNITS;
+
+export interface Ammo {
+  gun: number;
+  bomb: number;
+  missile: number;
+}
+
+export interface HeliInput {
+  aimX?: number;
+  aimY?: number;
+  firing?: boolean;
+  bombing?: boolean;
+}
+
+export interface Helicopter {
+  side: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: number;
+  hp: number;
+  alive: boolean;
+  fuel: number;
+  ammo: Ammo;
+  _input?: HeliInput;
+  _gunCooldown?: number;
+  _bombCooldown?: number;
+  _rebuildAt?: number | null;
+}
+
+export interface Base {
+  side: string;
+  x: number;
+  hp: number;
+}
+
+export interface Bunker {
+  x: number;
+  hp: number;
+  owner: string;
+  capacity: number;
+  occupants: number;
+  super: boolean;
+}
+
+export interface Turret {
+  x: number;
+  hp: number;
+  alive: boolean;
+  _target?: Helicopter | null;
+  _targetX?: number | null;
+  _targetY?: number | null;
+  _cooldown?: number;
+}
+
+export interface Unit {
+  side: string;
+  kind: string;
+  x: number;
+  hp: number;
+  _fireCooldown?: number;
+  _captureProgress?: number;
+}
+
+export interface Bullet {
+  side: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  travelled: number;
+  damage?: number;
+}
+
+export interface Bomb {
+  side: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+}
+
+interface MissileTarget {
+  x: number;
+  y?: number;
+  hp?: number;
+  alive?: boolean;
+}
+
+export interface Missile {
+  side: string;
+  x: number;
+  y: number;
+  angle: number;
+  target: MissileTarget;
+  t: number;
+}
+
+export interface Explosion {
+  x: number;
+  y: number;
+  r: number;
+  t: number;
+}
+
+export interface Parachute {
+  side: string;
+  x: number;
+  y: number;
+  vx: number;
+  alive: boolean;
+  _heliRef: Helicopter;
+}
+
+export interface GameState {
+  tick: number;
+  tMs: number;
+  difficulty: string;
+  over: string | null;
+  bases: Base[];
+  bunkers: Bunker[];
+  turrets: Turret[];
+  units: Unit[];
+  bullets: Bullet[];
+  bombs: Bomb[];
+  missiles: Missile[];
+  explosions: Explosion[];
+  parachutes: Parachute[];
+  helicopters: Helicopter[];
+  funds: Record<string, number>;
+  alerts: string[];
+  sfx: string[];
+  hostRematchVote: boolean;
+  joinerRematchVote: boolean;
+}
+
 export const WORLD_W = 5000;
 export const WORLD_H = 360;
 export const SKY_TOP = 0;
@@ -32,7 +170,7 @@ export const BUNKER_CAPACITY = 5;
 export const SUPER_BUNKER_CAPACITY = 20;
 
 // AA turret positions per difficulty. Tutorial = 0 turrets.
-export const TURRET_XS = {
+export const TURRET_XS: Record<string, number[]> = {
   tutorial: [],
   "armor-alley": [1100, 2400, 2900, 3800],
   "net-battle": [950, 1700, 2400, 2900, 3300, 4100],
@@ -94,7 +232,7 @@ let _incomeCooldown = FUND_INCOME_INTERVAL_MS;
 
 // Starting funds per difficulty. Tutorial gets a head start; net-battle
 // starts lean so the early game depends on the auto-spawn convoy.
-const STARTING_FUNDS = {
+const STARTING_FUNDS: Record<string, number> = {
   tutorial: 50,
   "armor-alley": 32,
   "net-battle": 20,
@@ -115,9 +253,9 @@ const CAPTURE_TIME_MS = 8000;
 // in serialize is turret._target (used to rotate the barrel) — we rebuild
 // a stub from t._targetX / t._targetY.
 
-export function serialize(state: { tick: any; tMs: any; difficulty: any; over: any; bases: any; bunkers: any; turrets: any; units: any; bullets: any; bombs: any; missiles: any; explosions: any; parachutes: any; helicopters: any; funds: any; alerts: any; sfx: any; hostRematchVote: any; joinerRematchVote: any; }) {
-  const stripUnit = (u: { side: any; kind: any; x: number; hp: number; }) => ({ side: u.side, kind: u.kind, x: u.x | 0, hp: u.hp | 0 });
-  const stripHeli = (h: { side: any; x: number; y: number; vx: number; vy: number; facing: any; hp: number; alive: any; fuel: number; ammo: { gun: number; bomb: number; missile: number; }; }) => ({
+export function serialize(state: GameState) {
+  const stripUnit = (u: Unit) => ({ side: u.side, kind: u.kind, x: u.x | 0, hp: u.hp | 0 });
+  const stripHeli = (h: Helicopter) => ({
     side: h.side,
     x: h.x | 0,
     y: h.y | 0,
@@ -193,7 +331,7 @@ export function hydrate(snapshot: { turrets: any; }) {
 // Enemy-spawn alert strings — pushed into state.alerts when an enemy
 // ground unit of the matching kind appears. Player-side spawns stay
 // silent (the order panel is the player's UI feedback).
-const ALERT_FOR_ENEMY = {
+const ALERT_FOR_ENEMY: Record<string, string> = {
   tank: "Tank coming up",
   "missile-launcher": "Missile launcher coming up",
   "missile-van": "Van coming up",

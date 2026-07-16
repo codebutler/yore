@@ -12,20 +12,20 @@
 // attaches immediately. Leaf module — no bus/storage/DOM imports — so it and
 // its consumers load headless under `bun test`.
 
-/**
- * A guest-facing TCP connection as tcpip.js yields it from a listener.
- * @typedef {{ readable: ReadableStream, writable: WritableStream }} TcpConn
- */
+/** A guest-facing TCP connection as tcpip.js yields it from a listener. */
+interface TcpConn {
+  readable: ReadableStream;
+  writable: WritableStream;
+}
 
-/**
- * @typedef {Object} ServiceEntry
- * @property {number} port
- * @property {string} label
- * @property {(conn: TcpConn) => void} onConnection
- * @property {boolean} listening
- */
+interface ServiceEntry {
+  port: number;
+  label: string;
+  onConnection: (conn: TcpConn) => void;
+  listening: boolean;
+}
 
-/** @type {Map<number, ServiceEntry>} keyed by port — one service per port. */
+/** Map<port, ServiceEntry> — one service per port. */
 const services: Map<number, ServiceEntry> = new Map();
 
 /** The live tcpip.js stack while attached, else null. */
@@ -47,7 +47,7 @@ export function registerService({ port, label, onConnection }: { port: number; l
     throw new Error(`vnet service: invalid port ${port}`);
   }
   if (services.has(port)) {
-    throw new Error(`vnet service: port ${port} already registered (${services.get(port).label})`);
+    throw new Error(`vnet service: port ${port} already registered (${services.get(port)!.label})`);
   }
   /** @type {ServiceEntry} */
   const entry: ServiceEntry = { port, label: label || `port ${port}`, onConnection, listening: false };
@@ -149,7 +149,9 @@ export function connSurface(conn: TcpConn) {
         const { value, done } = await reader.read();
         if (done) break;
         if (value && value.length)
-          onData?.(value instanceof Uint8Array ? value : new Uint8Array(value));
+          (onData as ((b: Uint8Array) => void) | null)?.(
+            value instanceof Uint8Array ? value : new Uint8Array(value),
+          );
       }
     } catch {
       // peer reset — treated as close
@@ -174,7 +176,7 @@ export function connSurface(conn: TcpConn) {
     close() {
       fireClose();
       writer.close().catch(() => {});
-      conn.readable.cancel?.().catch?.(() => {});
+      conn.readable.cancel().catch(() => {});
     },
   };
 }

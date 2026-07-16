@@ -385,7 +385,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       mirrorTimer = null;
     }
     if (!mirrorPending || !mirrorBridge || !mirrorPending.size) return;
-    const { writes, deletes } = mirrorPending.drain();
+    // drain() comes back untyped (createPendingOps's Sets have no element
+    // type) — every path it ever holds is a rel path string.
+    const { writes, deletes } = mirrorPending.drain() as { writes: string[]; deletes: string[] };
     const out: Array<{ rel: string; bytes: Uint8Array }> = [];
     for (const rel of writes) {
       const bytes = mirrorBridge.readFile(rel);

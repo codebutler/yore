@@ -13,9 +13,9 @@ const DB_NAME = "cb-netweb";
 const DB_VERSION = 2; // v2: kv-versions store
 const STORES = ["config", "kv", "kv-versions"];
 
-let dbPromise: Promise<unknown> = null;
+let dbPromise: Promise<IDBDatabase> | null = null;
 
-export function openDB() {
+export function openDB(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -42,7 +42,7 @@ export async function idbGet(store: string, key: string) {
 
 export async function idbPut(store: string, key: string, value: unknown) {
   const db = await openDB();
-  return new Promise((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     const t = db.transaction(store, "readwrite");
     t.objectStore(store).put(value, key);
     t.oncomplete = () => resolve();
@@ -55,7 +55,7 @@ export async function idbPut(store: string, key: string, value: unknown) {
 export async function idbEntries(store: string) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const out: unknown = [];
+    const out: unknown[] = [];
     const r = db.transaction(store, "readonly").objectStore(store).openCursor();
     r.onsuccess = () => {
       const cur = r.result;
@@ -72,7 +72,7 @@ export async function idbEntries(store: string) {
 
 export async function idbDelete(store: string, key: string) {
   const db = await openDB();
-  return new Promise((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     const t = db.transaction(store, "readwrite");
     t.objectStore(store).delete(key);
     t.oncomplete = () => resolve();
@@ -82,7 +82,7 @@ export async function idbDelete(store: string, key: string) {
 
 export async function idbClear(store: string) {
   const db = await openDB();
-  return new Promise((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     const t = db.transaction(store, "readwrite");
     t.objectStore(store).clear();
     t.oncomplete = () => resolve();

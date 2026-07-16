@@ -119,6 +119,24 @@ async function readShard(base: any, path: string) {
   return JSON.parse(await readMaybeGzText(blob));
 }
 
+// The shape every backing (disc/base/tiled) resolves to — see the file header
+// comment for the field list the renderer consumes.
+type AtlasDataset = {
+  bbox: any;
+  detailed: boolean;
+  source: string;
+  edition: string;
+  states?: any[];
+  lakes?: any[];
+  roads?: any[];
+  cities?: any[];
+  counties?: any[];
+  secondaryRoads?: any[];
+  world?: any;
+  tiled?: any;
+  overlays?: any[];
+};
+
 // Load the dataset off a mounted disc. `base` is the mount path; only the layers
 // meta declares are fetched.
 async function loadFromDisc(base: any, editionId: string) {
@@ -127,7 +145,7 @@ async function loadFromDisc(base: any, editionId: string) {
   // JSON shards (the national street networks are far too dense to load whole).
   if (meta.format === "pmtiles") return loadTiledDisc(base, meta, editionId);
   const layers = meta.layers || {};
-  const ds = { bbox: meta.bbox, detailed: true, source: "disc", edition: editionId };
+  const ds: AtlasDataset = { bbox: meta.bbox, detailed: true, source: "disc", edition: editionId };
   ds.states = layers.states ? await readShard(base, SHARD_PATHS.states) : [];
   ds.lakes = layers.lakes ? await readShard(base, SHARD_PATHS.lakes) : [];
   ds.roads = layers.roads ? await readShard(base, SHARD_PATHS.roads) : [];
@@ -165,8 +183,8 @@ async function loadTiledDisc(base: any, meta: { tiles: any; }, editionId: any) {
 // world.json is the simple global boundaries layer (land/borders/lakes/rivers,
 // whole planet, ~255KB); us.json is the US states/roads/cities detail. Both are
 // bundled, always loaded, and merged into one dataset the renderer draws.
-let basePromise: Promise<any> = null;
-let worldPromise: Promise<any> = null;
+let basePromise: Promise<any> | null = null;
+let worldPromise: Promise<any> | null = null;
 export async function loadBase() {
   if (!basePromise) {
     basePromise = fetch(new URL("./us.json", import.meta.url))
@@ -247,6 +265,7 @@ async function attachOverlays(ds: { bbox?: any; detailed?: boolean; source?: str
  */
 export async function installOverlay(id: string) {
   const o = overlayOf(id);
+  if (!o) throw new Error(`atlas: unknown overlay "${id}"`);
   const src = await openOverlaySource(id);
   setOverlayEnabled(id, true);
   return { id, provides: o.provides, src };

@@ -73,7 +73,7 @@ export function createKernel(opts: {
   function spawn(spec: {
           argv: string[];
           env?: Record<string, string>; cwd?: string;
-          stdin?: object; stdout?: object; stderr?: object;
+          stdin?: Stream; stdout?: Stream; stderr?: Stream;
           pgid?: number;
           winsize?: () => { cols: number; rows: number; };
       }): Process {
@@ -112,10 +112,11 @@ export function createKernel(opts: {
       winsize: spec.winsize,
     };
 
+    const activeWasiRunner = wasiRunner;
     const run = builtin
       ? () => builtin(ctx)
-      : wasiRunner
-        ? () => wasiRunner(ctx)
+      : activeWasiRunner
+        ? () => activeWasiRunner(ctx)
         : () => {
             stderr.write(enc.encode(`${name}: command not found\n`));
             return 127;

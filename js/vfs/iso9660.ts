@@ -17,11 +17,26 @@
 
 const SECTOR = 2048;
 
-function u32le(b: { [x: string]: number; }, o: number) {
+export interface IsoNode {
+  name: string;
+  isDir: boolean;
+  lba: number;
+  size: number;
+  children?: IsoNode[];
+}
+
+type Reader = (off: number, len: number) => Promise<Uint8Array>;
+
+interface RockRidgeState {
+  skip: number;
+  found: boolean;
+}
+
+function u32le(b: Uint8Array, o: number) {
   return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16)) + b[o + 3] * 0x1000000;
 }
 
-function latin1(bytes: string | any[] | Uint8Array<any>) {
+function latin1(bytes: Uint8Array) {
   let s = "";
   for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
   return s;
@@ -29,7 +44,7 @@ function latin1(bytes: string | any[] | Uint8Array<any>) {
 
 // Decode one or more byte chunks as a single UTF-8 string (Rock Ridge names).
 const UTF8 = new TextDecoder("utf-8");
-function utf8(parts: string | any[]) {
+function utf8(parts: Uint8Array[]) {
   if (parts.length === 1) return UTF8.decode(parts[0]);
   let total = 0;
   for (const p of parts) total += p.length;
@@ -44,7 +59,7 @@ function utf8(parts: string | any[]) {
 
 // UCS-2 big-endian (Joliet). Manual decode — avoids relying on the
 // runtime shipping a 'utf-16be' TextDecoder.
-function ucs2be(bytes: string | any[] | Uint8Array<any>) {
+function ucs2be(bytes: Uint8Array) {
   let s = "";
   for (let i = 0; i + 1 < bytes.length; i += 2) {
     s += String.fromCharCode((bytes[i] << 8) | bytes[i + 1]);
@@ -61,29 +76,26 @@ function cleanIsoName(name: string) {
   return name;
 }
 
-function makeReader(source: ArrayBuffer) {
+function makeReader(source: Blob | Uint8Array): Reader {
   if (source instanceof Uint8Array) {
-    return async (off: number, len: any) => source.subarray(off, off + len);
-  }
-  if (source instanceof ArrayBuffer) {
-    const u8 = new Uint8Array(source);
-    return async (off: number, len: any) => u8.subarray(off, off + len);
+    return async (off: number, len: number) => source.subarray(off, off + len);
   }
   // Blob (also covers File).
-  return async (off: any, len: any) => new Uint8Array(await source.slice(off, off + len).arrayBuffer());
+  return async (off: number, len: number) =>
+    new Uint8Array(await source.slice(off, off + len).arrayBuffer());
 }
 
 // ── SUSP / Rock Ridge ────────────────────────────────────────────────
 // Walk the System Use area of one directory record, collecting the
 // Rock Ridge alternate name (NM, possibly split across CONTINUE flags
 // and CE continuation areas). Returns the name string or null.
-async function rockRidgeName(read: (arg0: number, arg1: number) => any, su: { subarray: (arg0: number) => any; length: number; }, skip: number, state: { skip: any; found: boolean; }) {
+async function rockRidgeName(read: Reader, su: Uint8Array, skip: number, state: RockRidgeState) {
   let area = skip > 0 ? su.subarray(Math.min(skip, su.length)) : su;
   // NM payloads are UTF-8 (the de-facto encoding modern writers — xorriso,
   // genisoimage — emit; ASCII is a subset, so plain names are unaffected). A
   // multibyte char can be split across CONTINUE chunks / CE areas, so collect
   // the raw bytes and decode once at the end.
-  const parts = [];
+  const parts: Uint8Array[] = [];
   let sawNm = false;
   for (let depth = 0; depth < 8; depth++) {
     let ce = null;
@@ -125,8 +137,15 @@ async function rockRidgeName(read: (arg0: number, arg1: number) => any, su: { su
 
 // ── Directory tree ───────────────────────────────────────────────────
 
-async function readDirectory(read: { (off: any, len: any): Promise<Uint8Array<any>>; (off: any, len: any): Promise<Uint8Array<any>>; (arg0: number, arg1: any): any; }, lba: number, size: number, opts: { joliet: any; rockRidge: any; }, visited: Set<unknown>, state: { skip: any; found?: boolean; }) {
-  const children: { name: any; isDir: boolean; lba: number; size: number; }[] = [];
+async function readDirectory(
+  read: Reader,
+  lba: number,
+  size: number,
+  opts: { joliet: boolean; rockRidge: boolean },
+  visited: Set<number>,
+  state: RockRidgeState,
+): Promise<IsoNode[]> {
+  const children: IsoNode[] = [];
   if (visited.has(lba)) return children;
   visited.add(lba);
   const data = await read(lba * SECTOR, size);
@@ -163,7 +182,7 @@ async function readDirectory(read: { (off: any, len: any): Promise<Uint8Array<an
       if (alt != null && alt !== "") name = alt;
     }
     if (!name || name === "." || name === "..") continue;
-    const node = { name, isDir, lba: extentLba, size: dataLen };
+    const node: IsoNode = { name, isDir, lba: extentLba, size: dataLen };
     if (isDir) {
       node.children = await readDirectory(read, extentLba, dataLen, opts, visited, state);
     }
@@ -173,22 +192,22 @@ async function readDirectory(read: { (off: any, len: any): Promise<Uint8Array<an
   return children;
 }
 
-function rootRecordOf(vd: Uint8Array<any>) {
+function rootRecordOf(vd: Uint8Array) {
   const rec = vd.subarray(156, 156 + 34);
   return { lba: u32le(rec, 2), size: u32le(rec, 10) };
 }
 
-function isJolietEscape(vd: Uint8Array<any> | number[]) {
+function isJolietEscape(vd: Uint8Array) {
   // Escape sequences field at offset 88: 25 2F 40|43|45 (UCS-2 lvl 1-3).
   return (
     vd[88] === 0x25 && vd[89] === 0x2f && (vd[90] === 0x40 || vd[90] === 0x43 || vd[90] === 0x45)
   );
 }
 
-export async function parseIso(source: Blob | Uint8Array<any>) {
+export async function parseIso(source: Blob | Uint8Array) {
   const read = makeReader(source);
-  let pvd = null;
-  let svd = null;
+  let pvd: Uint8Array | null = null;
+  let svd: Uint8Array | null = null;
   for (let s = 16; s < 16 + 64; s++) {
     const vd = await read(s * SECTOR, SECTOR);
     if (vd.length < SECTOR) break;

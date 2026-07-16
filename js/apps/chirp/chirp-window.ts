@@ -35,6 +35,12 @@ interface ProfileSlice {
   links?: string[];
   avatar?: AvatarRef;
 }
+interface MediaRec {
+  blob?: Blob;
+  mime?: string;
+  w?: number;
+  h?: number;
+}
 
 // The popover is a document.body floater, so its CSS is adopted globally once
 // (the documented floater exception — same as the classic Chirp popover). Not
@@ -240,8 +246,8 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   if (prof && prof.avatar && prof.avatar.hash) {
     const avatarHash = prof.avatar.hash;
     (async () => {
-      let rec = (await hasMedia(avatarHash)) ? await getMedia(avatarHash) : null;
-      if (!rec) rec = await netRequestMedia(myPk, avatarHash);
+      let rec: MediaRec | null = (await hasMedia(avatarHash)) ? await getMedia(avatarHash) : null;
+      if (!rec) rec = (await netRequestMedia(myPk, avatarHash)) as MediaRec | null;
       if (rec && rec.blob) {
         preview.dataset.custom = "1";
         preview.src = URL.createObjectURL(rec.blob);

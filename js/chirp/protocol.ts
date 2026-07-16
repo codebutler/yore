@@ -38,20 +38,21 @@ const enc = new TextEncoder();
 // Deterministic JSON: object keys sorted at EVERY depth, `undefined`
 // dropped, arrays preserved in order. Unlike a JSON array-replacer (which
 // filters nested keys too), this keeps nested objects like `media` intact.
-function canonicalJSON(value: any[]) {
+function canonicalJSON(value: unknown): string {
   if (Array.isArray(value)) return "[" + value.map(canonicalJSON).join(",") + "]";
   if (value && typeof value === "object") {
-    const keys = Object.keys(value)
-      .filter((k) => value[k] !== undefined)
+    const obj = value as Record<string, unknown>;
+    const keys = Object.keys(obj)
+      .filter((k) => obj[k] !== undefined)
       .sort();
-    return "{" + keys.map((k) => JSON.stringify(k) + ":" + canonicalJSON(value[k])).join(",") + "}";
+    return "{" + keys.map((k): string => JSON.stringify(k) + ":" + canonicalJSON(obj[k])).join(",") + "}";
   }
   return JSON.stringify(value);
 }
 
 // Canonical JSON over the SIGNED fields (everything but `sig`).
 export function canonicalize(event: { [x: string]: any; kind?: string; author?: string; ts?: number; text?: string; sig?: string; id?: string; media?: { w: number; mime: string; h: number; hash: string; } | { hash: string; h: number; w: number; mime: string; }; }) {
-  const signed = {};
+  const signed: Record<string, unknown> = {};
   for (const k of Object.keys(event)) {
     if (k === "sig") continue;
     signed[k] = event[k];
@@ -93,7 +94,7 @@ async function importVerifyKey(pubkeyHex: any) {
 
 // True iff `id` matches the canonical body AND `sig` is a valid Ed25519
 // signature by `author` over the canonical signed body.
-export async function verifyEvent(event: object) {
+export async function verifyEvent(event: Record<string, unknown>) {
   try {
     if (!event || typeof event.sig !== "string" || typeof event.author !== "string") return false;
     if (event.id !== (await eventId(event))) return false;
@@ -163,17 +164,25 @@ export function matchesQuery(event: ChirpEvent, query: string) {
 // empty string in the canonical JSON. `links` keeps only http(s) URLs (the
 // only schemes we'll render as clickable), trimmed, deduped, capped. `avatar`
 // is passed through only when it's a well-formed media ref ({ hash, mime }).
-export function sanitizeProfile(raw: string | object) {
-  const out = {};
+export interface SanitizedProfile {
+  name?: string;
+  bio?: string;
+  links?: string[];
+  avatar?: { hash: string; mime: string; w?: number; h?: number };
+}
+
+export function sanitizeProfile(raw: string | object): SanitizedProfile {
+  const out: SanitizedProfile = {};
   if (!raw || typeof raw !== "object") return out;
-  const name = typeof raw.name === "string" ? raw.name.trim().slice(0, PROFILE_LIMITS.name) : "";
+  const r = raw as Record<string, unknown>;
+  const name = typeof r.name === "string" ? r.name.trim().slice(0, PROFILE_LIMITS.name) : "";
   if (name) out.name = name;
-  const bio = typeof raw.bio === "string" ? raw.bio.trim().slice(0, PROFILE_LIMITS.bio) : "";
+  const bio = typeof r.bio === "string" ? r.bio.trim().slice(0, PROFILE_LIMITS.bio) : "";
   if (bio) out.bio = bio;
-  if (Array.isArray(raw.links)) {
+  if (Array.isArray(r.links)) {
     const seen = new Set();
-    const links = [];
-    for (const l of raw.links) {
+    const links: string[] = [];
+    for (const l of r.links) {
       if (typeof l !== "string") continue;
       const url = l.trim().slice(0, PROFILE_LIMITS.link);
       if (!/^https?:\/\/\S+$/i.test(url)) continue;
@@ -185,8 +194,14 @@ export function sanitizeProfile(raw: string | object) {
     }
     if (links.length) out.links = links;
   }
-  const a = raw.avatar;
-  if (a && typeof a === "object" && /^[0-9a-f]{64}$/.test(a.hash) && typeof a.mime === "string") {
+  const a = r.avatar as Record<string, unknown> | undefined;
+  if (
+    a &&
+    typeof a === "object" &&
+    typeof a.hash === "string" &&
+    /^[0-9a-f]{64}$/.test(a.hash) &&
+    typeof a.mime === "string"
+  ) {
     out.avatar = { hash: a.hash, mime: a.mime };
     if (typeof a.w === "number") out.avatar.w = a.w;
     if (typeof a.h === "number") out.avatar.h = a.h;

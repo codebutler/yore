@@ -28,6 +28,8 @@ const SIDECAR = `${DISCS_DIR}/linux.channel.json`;
 
 /** Image needs a NEWER engine than this build ships → the user reloads pc. */
 export class EngineTooOldError extends Error {
+  have: number;
+  need: number;
   /** @param {number} have engine ABI @param {number} need image ABI */
   constructor(have: number, need: number) {
     super(
@@ -42,6 +44,8 @@ export class EngineTooOldError extends Error {
 
 /** Image is OLDER than this build's engine → the channel image must be rebuilt. */
 export class ImageTooOldError extends Error {
+  have: number;
+  imageAbi: number;
   /** @param {number} have engine ABI @param {number} imageAbi */
   constructor(have: number, imageAbi: number) {
     super(
@@ -146,7 +150,7 @@ export async function ensureLinuxImage(deps: { _resolve?: typeof resolveLinuxCha
   // Online: the image's ABI is `ch.minEngine` (from latest.json). Offline: resolve
   // returns the sentinel 0, so read the ABI persisted in the sidecar at install;
   // a legacy sidecar predates it → unknown → skip the check (best-effort, boots).
-  let imageAbi = ch.minEngine;
+  let imageAbi: number | null = ch.minEngine;
   if (ch.offline) {
     try {
       imageAbi = JSON.parse(await (await vfs.readBlob(SIDECAR)).text()).minEngine ?? null;
@@ -160,8 +164,8 @@ export async function ensureLinuxImage(deps: { _resolve?: typeof resolveLinuxCha
   // on only mountIso would null `isoMount` yet still deref it for ejectBySourceId.
   const isoMount =
     deps.mountIso && deps.ejectBySourceId ? null : await import("../vfs/iso-mount.ts");
-  const mountIso = deps.mountIso || isoMount.mountIso;
-  const ejectBySourceId = deps.ejectBySourceId || isoMount.ejectBySourceId;
+  const mountIso = deps.mountIso || isoMount?.mountIso;
+  const ejectBySourceId = deps.ejectBySourceId || isoMount?.ejectBySourceId;
   const verify = deps.verify || (await import("./verify.ts")).verifyBytes;
 
   // Install (or instant re-mount) via the existing disc wizard machinery, then

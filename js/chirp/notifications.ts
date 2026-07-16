@@ -6,7 +6,7 @@
 import { ChirpEvent } from "../apps/chirp/store.ts";
 import { parseMentions } from "./protocol.ts";
 
-export function notificationsFor(events: ChirpEvent[] | ({ id: string; kind: string; author: string; ts: number; text: string; } | { id: string; kind: string; author: string; ts: number; target: string; })[], myPubkey: string, myScreenName: string) {
+export function notificationsFor(events: ChirpEvent[], myPubkey: string, myScreenName: string) {
   const myPostIds = new Set();
   for (const e of events) {
     if (e.author === myPubkey && e.kind === "post") myPostIds.add(e.id);

@@ -25,9 +25,10 @@ export function createAlerts(barEl: Element | null, { onPush }: { onPush?: (text
       clear() {},
     };
   }
+  const el: Element = barEl;
 
   let queue: string[] = [];
-  let typing: { acc: any; i: any; text: any; } = null; // { text, i, acc }
+  let typing: { acc: number; i: number; text: string } | null = null; // { text, i, acc }
   let visible = "";
   let lastT = performance.now();
 
@@ -54,7 +55,7 @@ export function createAlerts(barEl: Element | null, { onPush }: { onPush?: (text
       }
       // Truncate from the LEFT so the freshest typed chars stay visible.
       if (visible.length > MAX_LEN) visible = visible.slice(-MAX_LEN);
-      barEl.textContent = visible;
+      el.textContent = visible;
     }
   }
 
@@ -62,7 +63,7 @@ export function createAlerts(barEl: Element | null, { onPush }: { onPush?: (text
     queue = [];
     typing = null;
     visible = "";
-    barEl.textContent = "";
+    el.textContent = "";
   }
 
   return { push, tick, clear };

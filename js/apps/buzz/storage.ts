@@ -8,9 +8,9 @@
 const DB_NAME = "cb-chat";
 const DB_VERSION = 1;
 
-let dbPromise: Promise<unknown> = null;
+let dbPromise: Promise<IDBDatabase> | null = null;
 
-function openDb() {
+function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -42,11 +42,11 @@ function openDb() {
   return dbPromise;
 }
 
-function tx(store: string, mode = "readonly") {
-  return openDb().then((db: { transaction: (arg0: any, arg1: string) => { (): any; new(): any; objectStore: { (arg0: any): any; new(): any; }; }; }) => db.transaction(store, mode).objectStore(store));
+function tx(store: string, mode: IDBTransactionMode = "readonly"): Promise<IDBObjectStore> {
+  return openDb().then((db) => db.transaction(store, mode).objectStore(store));
 }
 
-function reqP(req: { onsuccess: () => void; result: unknown; onerror: () => void; error: any; }) {
+function reqP<T = unknown>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -68,7 +68,7 @@ export async function removeBuddy(pubkey: string) {
 export async function allBuddies() {
   const store = await tx("buddies");
   return new Promise((resolve, reject) => {
-    const out: unknown = [];
+    const out: unknown[] = [];
     const req = store.openCursor();
     req.onsuccess = () => {
       const cur = req.result;
@@ -113,8 +113,8 @@ export async function messagesFor(scope: string, { sinceTs = 0, limit = 1000 } =
 
 export async function pruneMessages(scope: any, keep = 1000) {
   const store = await tx("messages", "readwrite");
-  const all = await new Promise((resolve, reject) => {
-    const out: unknown = [];
+  const all = await new Promise<IDBValidKey[]>((resolve, reject) => {
+    const out: IDBValidKey[] = [];
     const range = IDBKeyRange.bound([scope, 0], [scope, Number.MAX_SAFE_INTEGER]);
     const req = store.openCursor(range);
     req.onsuccess = () => {
@@ -146,7 +146,7 @@ export async function warningsFor(target: string) {
   const store = await tx("warnings");
   const idx = store.index("by-target");
   return new Promise((resolve, reject) => {
-    const out: unknown = [];
+    const out: unknown[] = [];
     const req = idx.openCursor(IDBKeyRange.only(target));
     req.onsuccess = () => {
       const cur = req.result;

@@ -5,6 +5,7 @@
 // (runGrammarToolTurn); tools-off scenarios do a plain chat completion.
 
 import { runGrammarToolTurn } from "../tool-loop.ts";
+import type { Scenario } from "./suite.ts";
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 const stripThink = (s: any) => (s ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
@@ -16,7 +17,7 @@ const stripThink = (s: any) => (s ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g,
  * @returns {Promise<{ calls: any[], reply: string, ms: number, steps: number,
  *   grade: { pass: boolean, notes: string } }>}
  */
-export async function runScenario(scenario: import('./suite.ts').Scenario, deps: {
+export async function runScenario(scenario: Scenario, deps: {
         engine: any; execToolCall: (c: any) => Promise<{ name: string; result: string; }>;
         specs: any[]; persona?: string; extra?: object;
     }): Promise<{
@@ -24,8 +25,13 @@ export async function runScenario(scenario: import('./suite.ts').Scenario, deps:
     grade: { pass: boolean; notes: string; };
 }> {
   const { engine, execToolCall, specs, persona = "You are B.U.T.L.E.R.", extra = {} } = deps;
-  const history = [];
-  let last = { calls: [], reply: "", ms: 0, steps: 0 };
+  const history: { role: string; content: string }[] = [];
+  let last: {
+    calls: { name: string; arguments: unknown; result: string }[];
+    reply: string;
+    ms: number;
+    steps: number;
+  } = { calls: [], reply: "", ms: 0, steps: 0 };
 
   for (const userTurn of scenario.turns) {
     history.push({ role: "user", content: userTurn });

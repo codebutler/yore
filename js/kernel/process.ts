@@ -25,7 +25,27 @@ const SIG_EXIT_BASE = 128;
 /** Signals that, undelivered to a handler, cooperatively cancel a process. */
 const TERMINATING = new Set(["SIGINT", "SIGTERM", "SIGQUIT", "SIGHUP"]);
 
+type ProcStatus =
+  | { state: "running" }
+  | { state: "stopped" }
+  | { state: "exited"; code: number }
+  | { state: "signaled"; signal: string };
+
 export class Process {
+  pid: number;
+  pgid: number;
+  argv: string[];
+  env: Record<string, string>;
+  cwd: string;
+  kind: "builtin" | "wasi";
+  fds: object[]; // [stdin, stdout, stderr, …] (Stream-like)
+  status: ProcStatus;
+  _ac: AbortController;
+  _settled: boolean;
+  _resolveExit: (code: number) => void;
+  _exit: Promise<number>;
+  _onKill: ((sig: string) => void) | null;
+
   /**
    * @param {{
    *   pid: number, pgid: number, argv: string[],

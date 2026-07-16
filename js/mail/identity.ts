@@ -5,11 +5,24 @@ const DB_VERSION = 1;
 const STORE = "identity";
 const KEY = "me";
 
-let dbPromise: Promise<unknown> = null;
-let cached: { signingPubkey: any; signingPrivateKey: CryptoKey; screenName: any; } = null;
-let loadPromise: Promise<{ signingPubkey: any; signingPrivateKey: CryptoKey; screenName: any; }> = null; // in-flight loadOrCreate(), shared by concurrent callers
+interface MailIdentity {
+  signingPubkey: string;
+  signingPrivateKey: CryptoKey;
+  screenName: string;
+}
 
-function openDb() {
+interface MailIdentityRecord {
+  signingPubkey: string;
+  signingPrivKey: ArrayBuffer | Uint8Array;
+  screenName: string;
+  createdTs: number;
+}
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+let cached: MailIdentity | null = null;
+let loadPromise: Promise<MailIdentity> | null = null; // in-flight loadOrCreate(), shared by concurrent callers
+
+function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -23,19 +36,19 @@ function openDb() {
   return dbPromise;
 }
 
-async function tx(mode = "readonly") {
+async function tx(mode: IDBTransactionMode = "readonly") {
   const db = await openDb();
   return db.transaction(STORE, mode).objectStore(STORE);
 }
 
-function reqP(req: { onsuccess: () => void; result: unknown; onerror: () => void; error: any; }) {
+function reqP<T = unknown>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-function bytesToHex(bytes: Iterable<unknown> | ArrayLike<unknown>) {
+function bytesToHex(bytes: Iterable<number> | ArrayLike<number>) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -66,14 +79,14 @@ async function generateKeypair() {
   };
 }
 
-export async function loadOrCreate() {
+export async function loadOrCreate(): Promise<MailIdentity> {
   if (cached) return cached;
   // Share one in-flight load across concurrent callers; otherwise a first-run
   // race generates two keypairs and the last put() wins (mail identity churn).
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
     const store = await tx();
-    let rec = await reqP(store.get(KEY));
+    let rec = await reqP<MailIdentityRecord>(store.get(KEY));
     if (!rec) {
       const kp = await generateKeypair();
       rec = {
@@ -90,10 +103,10 @@ export async function loadOrCreate() {
   return loadPromise;
 }
 
-async function rehydrate(rec: unknown) {
+async function rehydrate(rec: MailIdentityRecord): Promise<MailIdentity> {
   const signingPrivateKey = await crypto.subtle.importKey(
     "pkcs8",
-    rec.signingPrivKey,
+    rec.signingPrivKey as BufferSource,
     { name: "Ed25519" },
     false,
     ["sign"],

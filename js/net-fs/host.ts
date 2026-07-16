@@ -124,10 +124,10 @@ function sharedParentOf(remotePath: string, shared: any) {
   return null;
 }
 
-function sanitizeEntry(e: { name: any; type: any; path: string | any[]; modifiedAt: any; icon: any; creator: any; }, prefixLen: number) {
+function sanitizeEntry(e: { name: any; type: any; path: string; modifiedAt: any; icon?: any; creator?: any; }, prefixLen: number) {
   // Strip local-only fields; convert local path back to remote-relative.
   // prefixLen is HOME.length so paths under /Home become /...
-  const out = {
+  const out: { name: any; type: any; path: string; modifiedAt: any; icon?: any; creator?: any; } = {
     name: e.name,
     type: e.type,
     path: e.path.slice(prefixLen) || "/",
@@ -205,7 +205,7 @@ async function doRead(remotePath: string, shared: any) {
   };
 }
 
-async function doWrite(remotePath: string | any[], recordPayload: { body: any; type: any; creator: any; }, shared: any) {
+async function doWrite(remotePath: string, recordPayload: { body: any; type: any; creator: any; }, shared: any) {
   // Writes are scoped to <sharedRoot>/<filename>. No subfolders, no
   // overwrite, sanitized basename.
   const parent = sharedParentOf(remotePath, shared);
@@ -233,7 +233,7 @@ async function doWrite(remotePath: string | any[], recordPayload: { body: any; t
     if (existing) return { ok: false, error: "EEXIST" };
   } catch {}
 
-  const record = {
+  const record: { type: string; body: any; creator?: string; } = {
     type: typeof recordPayload.type === "string" ? recordPayload.type : "page",
     body: body ?? "",
   };
@@ -244,6 +244,7 @@ async function doWrite(remotePath: string | any[], recordPayload: { body: any; t
     return { ok: true, data: { path: remotePath } };
   } catch (e) {
     console.warn("[net-fs/host] write failed:", e);
-    return { ok: false, error: e && e.code ? e.code : "EINTERNAL" };
+    const code = e && typeof e === "object" && "code" in e ? (e as { code: string }).code : null;
+    return { ok: false, error: code ?? "EINTERNAL" };
   }
 }

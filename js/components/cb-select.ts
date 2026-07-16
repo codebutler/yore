@@ -50,15 +50,16 @@ function loadMenuMod() {
   return (menuModPromise ??= import("../../sdk/gui/menu.ts"));
 }
 
-/** @typedef {{ value: string, label: string, style?: string, trailingIcon?: string } | { header: string }} SelectEntry */
-/** @typedef {HTMLElement & { options: SelectEntry[], value: string, disabled: boolean }} CbSelectEl */
+type SelectEntry =
+  | { value: string; label: string; style?: string; trailingIcon?: string }
+  | { header: string };
+type CbSelectEl = HTMLElement & { options: SelectEntry[]; value: string; disabled: boolean };
 
-/**
- * @param {{ options?: SelectEntry[], value?: string }} [opts]
- * @returns {CbSelectEl}
- */
-export function createSelect({ options = [], value }: { options?: SelectEntry[]; value?: string; } = {}): CbSelectEl {
-  const el = (document.createElement("cb-select") as CbSelectEl);
+export function createSelect({
+  options = [],
+  value,
+}: { options?: SelectEntry[]; value?: string } = {}): CbSelectEl {
+  const el = document.createElement("cb-select") as CbSelectEl;
 
   /** @type {SelectEntry[]} */
   let _options: SelectEntry[] = [];
@@ -66,8 +67,12 @@ export function createSelect({ options = [], value }: { options?: SelectEntry[];
 
   // Just the value rows — headers are display-only.
   const selectable = () =>
-    (
-      _options.filter((o) => !("header" in o)) as Array<{value: string, label: string, style?: string, trailingIcon?: string}>);
+    _options.filter((o) => !("header" in o)) as Array<{
+      value: string;
+      label: string;
+      style?: string;
+      trailingIcon?: string;
+    }>;
 
   const render = () => {
     const current = selectable().find((o) => o.value === _value);

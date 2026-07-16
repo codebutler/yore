@@ -108,7 +108,11 @@ export function createScriptSession(api: { go: (i: number) => void; count: numbe
     },
   };
 
-  let vmPromise: Promise<{ id: number; interpret: (source: string) => Promise<number>; dispose: () => void; }> = null;
+  let vmPromise: Promise<{
+    id: number;
+    interpret: (source: string) => Promise<number>;
+    dispose: () => void;
+  }> | null = null;
   let pending = Promise.resolve();
   let disposed = false;
 

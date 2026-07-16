@@ -73,7 +73,7 @@ export function create() {
     bodies = [];
     windowBodies.clear();
     paused = false;
-    unregisterKey = pushHandler("snow", (e: { key: string; }) => {
+    unregisterKey = pushHandler("snow", (e: { key: string }) => {
       if (e.key === "Escape") {
         stop();
         return true;

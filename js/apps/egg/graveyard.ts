@@ -8,11 +8,18 @@ import { storage } from "../../app-state.js";
 const STORAGE_KEY = "cb-tama-graveyard";
 const MAX_PETS = 50;
 
-export function listPets() {
-  return storage.getJson(STORAGE_KEY, []);
+interface PetRecord {
+  diedAt: number;
+  bornAt: number;
+  stage: keyof typeof STAGE_LETTER;
+  [key: string]: unknown;
 }
 
-export function pushPet(record: any) {
+export function listPets(): PetRecord[] {
+  return storage.getJson(STORAGE_KEY) ?? [];
+}
+
+export function pushPet(record: PetRecord) {
   const list = listPets();
   list.unshift(record);
   if (list.length > MAX_PETS) list.length = MAX_PETS;
@@ -22,7 +29,17 @@ export function pushPet(record: any) {
 // Renders into the LCD's play area. Tools passed by render.js: blit() for
 // sprites and drawNumber() for tiny digits. Keeps render.js as the single
 // owner of glyph data — we just orchestrate layout here.
-export function drawGraveyardScreen(ctx: any, _state: any, { blit, drawNumber }: { blit: (ctx: any, sprite: any, x: any, y: any, invert?: boolean) => void; drawNumber: (ctx: any, n: any, x: any, y: any) => void; }) {
+export function drawGraveyardScreen(
+  ctx: any,
+  _state: any,
+  {
+    blit,
+    drawNumber,
+  }: {
+    blit: (ctx: any, sprite: any, x: any, y: any, invert?: boolean) => void;
+    drawNumber: (ctx: any, n: any, x: any, y: any) => void;
+  },
+) {
   const list = listPets();
   // Header: tiny tombstone glyph + count.
   blit(ctx, MINI_TOMB, 1, 9);

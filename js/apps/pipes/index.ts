@@ -173,7 +173,17 @@ export function create() {
     return active;
   }
 
-  function draw({ ctx, W, H, CELL }) {
+  function draw({
+    ctx,
+    W,
+    H,
+    CELL,
+  }: {
+    ctx: CanvasRenderingContext2D;
+    W: number;
+    H: number;
+    CELL: number;
+  }) {
     if (!state) return;
     const s = state;
     const cols = Math.floor(W / CELL);

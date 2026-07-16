@@ -9,26 +9,32 @@
 // concurrent edits to *different* units, while same-unit edits are
 // last-writer-wins (fine at cell/card granularity).
 
+// A model unit is arbitrary plain-JSON content (cell value, card, …).
+export type ModelUnit = unknown;
+export type UnitMap = Record<string, ModelUnit>;
+export type SnapshotMap = Record<string, string>;
+
 // Deterministic JSON with sorted object keys, so re-ordering a unit's
 // fields (e.g. {v,f} vs {f,v}) doesn't read as a change.
-export function stableStringify(value: string | number | any[]) {
+export function stableStringify(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return "[" + value.map(stableStringify).join(",") + "]";
-  const keys = Object.keys(value).sort();
-  return "{" + keys.map((k) => JSON.stringify(k) + ":" + stableStringify(value[k])).join(",") + "}";
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  return "{" + keys.map((k) => JSON.stringify(k) + ":" + stableStringify(obj[k])).join(",") + "}";
 }
 
 // Serialize a {key: value} unit map to {key: stableJSON} for cheap compares.
-export function snapshotUnits(units: { [x: string]: any; cols?: any; rows?: any; images?: any; width?: any; height?: any; order?: any[]; A1?: { v: number; } | { v: number; } | { v: number; bold: boolean; } | { bold: boolean; v: number; } | { v: number; }; A2?: { v: number; } | { v: number; }; A3?: { v: number; }; A4?: { v: number; }; B2?: { v: number; }; }) {
-  const snap = {};
+export function snapshotUnits(units: UnitMap): SnapshotMap {
+  const snap: SnapshotMap = {};
   for (const k of Object.keys(units)) snap[k] = stableStringify(units[k]);
   return snap;
 }
 
 // Keys that were added/changed (set) or removed (del) between two snapshots.
-export function diffSnapshots(prev: { [x: string]: any; }, next: { [x: string]: any; }) {
-  const set = [];
-  const del = [];
+export function diffSnapshots(prev: SnapshotMap, next: SnapshotMap) {
+  const set: string[] = [];
+  const del: string[] = [];
   for (const k of Object.keys(next)) {
     if (prev[k] !== next[k]) set.push(k);
   }
@@ -42,7 +48,11 @@ export function diffSnapshots(prev: { [x: string]: any; }, next: { [x: string]: 
 // diffing against `prevSnap`. Returns the new snapshot to retain. The
 // write runs in a 'local'-origin transaction so the binding's own observer
 // can ignore it. `ymap` is passed in (not imported) to stay headless.
-export function pushUnits(ymap: { set: any; delete: any; forEach?: (fn: any) => void; _map?: Map<any, any>; doc?: any; }, prevSnap: {}, units: { [x: string]: any; A1?: { v: number; } | { v: number; } | { v: number; } | { v: number; } | { v: number; } | { v: number; }; B2?: { v: number; }; A2?: { v: number; } | { v: number; }; }) {
+export function pushUnits(
+  ymap: { set: any; delete: any; forEach?: (fn: any) => void; _map?: Map<any, any>; doc?: any },
+  prevSnap: SnapshotMap,
+  units: UnitMap,
+) {
   const curSnap = snapshotUnits(units);
   const { set, del } = diffSnapshots(prevSnap, curSnap);
   if (set.length || del.length) {
@@ -58,9 +68,9 @@ export function pushUnits(ymap: { set: any; delete: any; forEach?: (fn: any) => 
 }
 
 // Read a Y.Map back into a plain {key: value} object.
-export function readUnits(ymap: any[]) {
-  const out = {};
-  ymap.forEach((v: any, k: string | number) => {
+export function readUnits(ymap: { forEach: (fn: any) => void }): UnitMap {
+  const out: UnitMap = {};
+  ymap.forEach((v: ModelUnit, k: string) => {
     out[k] = v;
   });
   return out;

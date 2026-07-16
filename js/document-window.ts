@@ -49,13 +49,60 @@ import { destroyWindowGroup, setWindowDirty } from "./window-actions.js";
 import { followById } from "./follow-by-id.js";
 import { getInstanceWindow } from "./app-mount.js";
 import { buildExportMenuItem } from "./doc-export.ts";
-import { PageWin } from "./apps/page/page-window.ts";
 
-function basename(p: string | string[]) {
+// Shared structural shape of the cb-window/tk-window handle every document
+// app (Page, Sheet, Text, Paint, …) passes through this module. Each app's
+// own window type is a superset of this — document-window.ts only ever
+// touches the fields below, so a single loose interface (rather than a
+// per-app one like page-window.ts's PageWin) is the right level of typing
+// here: this module is app-agnostic plumbing, not a Page-specific driver.
+export interface DocWin {
+  dataset: Record<string, string | undefined>;
+  querySelector?: (selector: string) => any;
+  hasAttribute?: (name: string) => boolean;
+  getAttribute?: (name: string) => string | null;
+  setTitle?: (label: string) => void;
+  _history?: {
+    canUndo: () => boolean;
+    undo: () => void;
+    canRedo: () => boolean;
+    redo: () => void;
+  };
+  _revert?: {
+    enabled?: () => boolean;
+    flush?: () => Promise<void> | void;
+    apply?: () => Promise<void> | void;
+  };
+  _documentEdited?: boolean;
+  _documentApplyDirty?: () => Promise<void>;
+  _closePrompt?: () => Promise<boolean>;
+  _closeAction?: () => Promise<void>;
+  _docClickTimer?: ReturnType<typeof setTimeout> | null;
+}
+
+// Shared shape of the `document:` manifest field apps pass to mountWindow
+// (see the file header comment above). One type used by every function in
+// this module, instead of a per-function structural fragment.
+export interface DocumentCfg {
+  type?: string;
+  appLabel: string;
+  fileIcon?: string;
+  folderIcon?: string;
+  draftBody?: unknown | (() => unknown);
+  open: (path?: string) => unknown;
+  extraMenuItems?: (
+    win: DocWin,
+  ) => Array<
+    | { type?: string; separator: true; label?: undefined; action?: undefined }
+    | { type?: string; label: string; action: () => Promise<void> | void; separator?: undefined }
+  >;
+}
+
+function basename(p: string) {
   if (!p) return "";
   return p.slice(p.lastIndexOf("/") + 1);
 }
-function dirname(p: string | string[]) {
+function dirname(p: string) {
   if (!p) return "";
   const i = p.lastIndexOf("/");
   return i <= 0 ? "/" : p.slice(0, i);
@@ -77,7 +124,7 @@ function draftsDir(appLabel: any) {
 // composited "folder containing app X" icon. mkdir backfills the xattr
 // onto pre-existing icon-less folders, so existing users pick it up
 // the first time the document app launches after this lands.
-async function ensureDraftsDir(documentCfg: { appLabel: any; folderIcon: any; }) {
+async function ensureDraftsDir(documentCfg: DocumentCfg) {
   const { appLabel, folderIcon } = documentCfg;
   const segments = ["Home", "Library", appLabel, "Drafts"];
   const iconedIndex = segments.length - 2; // /Home/Library/<appLabel>
@@ -89,7 +136,8 @@ async function ensureDraftsDir(documentCfg: { appLabel: any; folderIcon: any; })
     try {
       await vfsMkdir(cur, opts);
     } catch (err) {
-      if (err?.code !== "EEXIST" && err?.code !== "EISDIR") throw err;
+      const code = (err as { code?: string } | undefined)?.code;
+      if (code !== "EEXIST" && code !== "EISDIR") throw err;
     }
   }
   return draftsDir(appLabel);
@@ -107,7 +155,7 @@ export async function nextDraftName(appLabel: any) {
   } catch {
     entries = [];
   }
-  const used = new Set(entries.map((e: { name: any; }) => e.name));
+  const used = new Set(entries.map((e: { name: any }) => e.name));
   if (!used.has("Draft")) return "Draft";
   for (let n = 2; n < 10000; n++) {
     const candidate = `Draft ${n}`;
@@ -119,7 +167,7 @@ export async function nextDraftName(appLabel: any) {
 
 // Allocate a draft path + write the initial record. Returns the
 // absolute path of the newly-created draft.
-export async function createDraft(documentCfg: { type?: string; appLabel: any; fileIcon?: string; folderIcon?: string; draftBody: any; open?: (p: string) => Promise<void>; extraMenuItems?: (win: any) => ({ separator: boolean; label?: undefined; action?: undefined; } | { label: string; action: () => Promise<void>; separator?: undefined; })[]; }) {
+export async function createDraft(documentCfg: DocumentCfg) {
   await ensureDraftsDir(documentCfg);
   const dir = draftsDir(documentCfg.appLabel);
   const name = await nextDraftName(documentCfg.appLabel);
@@ -134,7 +182,7 @@ export async function createDraft(documentCfg: { type?: string; appLabel: any; f
 // showing. Reads dataset.instanceKey (the inode) and resolves to a
 // path via vfs.pathFor — survives renames/moves without callbacks.
 // Returns null if the window has no instanceKey or the inode is gone.
-export async function currentPath(win: { dataset: { instanceKey: any; }; }) {
+export async function currentPath(win: DocWin) {
   const id = win?.dataset?.instanceKey;
   if (!id) return null;
   try {
@@ -150,7 +198,11 @@ export async function currentPath(win: { dataset: { instanceKey: any; }; }) {
 // menu. Move is hidden on drafts — the draft → saved-doc flow is to
 // rename in place; an explicit relocate isn't useful while it's still
 // in /Home/Library/<App>/Drafts/.
-export async function openDocumentMenu(win: { _history: { canUndo: () => any; undo: () => any; canRedo: () => any; redo: () => any; }; _revert: { enabled: () => any; }; dataset: { instanceKey: any; }; }, documentCfg: { open: (arg0: any) => any; extraMenuItems: (arg0: any) => any; }, anchorEl: { getBoundingClientRect: () => any; }) {
+export async function openDocumentMenu(
+  win: DocWin,
+  documentCfg: DocumentCfg,
+  anchorEl: { getBoundingClientRect: () => any },
+) {
   const path = await currentPath(win);
   const writable = path ? isWritablePath(path) : false;
   const draft = isDraftPath(documentCfg, path);
@@ -174,10 +226,11 @@ export async function openDocumentMenu(win: { _history: { canUndo: () => any; un
   // manager on win._history (js/undo-history.js). Disabled state is read
   // live when the menu opens; apps gate it (e.g. off during a Share
   // session) through the manager's enabled() predicate.
-  if (win._history) {
+  const history = win._history;
+  if (history) {
     items.push(
-      { label: "Undo", disabled: !win._history.canUndo(), action: () => win._history.undo() },
-      { label: "Redo", disabled: !win._history.canRedo(), action: () => win._history.redo() },
+      { label: "Undo", disabled: !history.canUndo(), action: () => history.undo() },
+      { label: "Redo", disabled: !history.canRedo(), action: () => history.redo() },
       { separator: true },
     );
   }
@@ -211,10 +264,12 @@ export async function openDocumentMenu(win: { _history: { canUndo: () => any; un
     items.push({
       label: "Revert to",
       disabled: !revertEnabled || versions.length === 0,
-      items: versions.slice(0, REVERT_MENU_LIMIT).map((v: { ts: string | number | Date; vid: any; }) => ({
-        label: new Date(v.ts).toLocaleString(),
-        action: () => doRevert(win, inode, v.vid),
-      })),
+      items: versions
+        .slice(0, REVERT_MENU_LIMIT)
+        .map((v: { ts: string | number | Date; vid: any }) => ({
+          label: new Date(v.ts).toLocaleString(),
+          action: () => doRevert(win, inode, v.vid),
+        })),
     });
   }
   // Optional per-app extension: extraMenuItems(win) → extra items appended
@@ -235,7 +290,7 @@ export async function openDocumentMenu(win: { _history: { canUndo: () => any; un
 // recent handful.
 const REVERT_MENU_LIMIT = 10;
 
-async function doRevert(win: { _revert: { flush: () => any; apply: () => any; }; }, inode: any, vid: any) {
+async function doRevert(win: DocWin, inode: any, vid: any) {
   try {
     await win._revert?.flush?.();
     await restoreVersionById(inode, vid);
@@ -248,12 +303,12 @@ async function doRevert(win: { _revert: { flush: () => any; apply: () => any; };
   }
 }
 
-async function doNew(documentCfg: { open: (arg0: string) => void; }) {
+async function doNew(documentCfg: DocumentCfg) {
   const path = await createDraft(documentCfg);
   documentCfg.open(path);
 }
 
-async function doOpen(documentCfg: { appLabel: any; open: (arg0: any) => void; }) {
+async function doOpen(documentCfg: DocumentCfg) {
   let start = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
   try {
     await ensureDraftsDir(documentCfg);
@@ -270,7 +325,7 @@ async function doOpen(documentCfg: { appLabel: any; open: (arg0: any) => void; }
   documentCfg.open(picked);
 }
 
-async function doSave(win: any, documentCfg: any) {
+async function doSave(win: DocWin, documentCfg: DocumentCfg) {
   const path = await currentPath(win);
   if (!path || !isDraftPath(documentCfg, path)) return;
   const next = await promptDialog("Save as:", { title: "Save", okLabel: "Save" });
@@ -291,7 +346,7 @@ async function doSave(win: any, documentCfg: any) {
 // Move a draft into /Home/Documents/<AppLabel>/<unique name>. Returns
 // the resolved target path. Used by both the "Save…" menu action and
 // the inline-rename commit when the file was still a draft.
-async function promoteDraftToDocuments(documentCfg: any, srcPath: any, basename: string) {
+async function promoteDraftToDocuments(documentCfg: DocumentCfg, srcPath: any, basename: string) {
   const docDir = await ensureDocumentsDir(documentCfg);
   const unique = await vfsUniqueName(docDir, basename);
   const target = `${docDir}/${unique}`;
@@ -299,7 +354,7 @@ async function promoteDraftToDocuments(documentCfg: any, srcPath: any, basename:
   return target;
 }
 
-async function doMove(win: any) {
+async function doMove(win: DocWin) {
   const path = await currentPath(win);
   if (!path) return;
   const picked = await pickPath({
@@ -315,7 +370,7 @@ async function doMove(win: any) {
   await vfsMove(path, target);
 }
 
-async function doDuplicate(win: { hasAttribute: (arg0: string) => any; getAttribute: (arg0: string) => any; }, documentCfg: { appLabel: any; open: (arg0: string) => any; }) {
+async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
   const path = await currentPath(win);
   if (!path) return;
   // Duplicate always lands in the drafts folder with a Draft-N name.
@@ -330,10 +385,10 @@ async function doDuplicate(win: { hasAttribute: (arg0: string) => any; getAttrib
   // any other edited draft. If the source was clean (untouched draft
   // or saved file), the duplicate is just a copy of on-disk content —
   // nothing to lose on close.
-  if (!win.hasAttribute("data-dirty")) return;
+  if (!win.hasAttribute?.("data-dirty")) return;
   try {
     const s = await vfsStat(target);
-    const appId = win.getAttribute("app");
+    const appId = win.getAttribute?.("app");
     const newWin = getInstanceWindow(appId, s.id);
     if (newWin) markDocumentEdited(newWin);
   } catch (e) {
@@ -344,7 +399,7 @@ async function doDuplicate(win: { hasAttribute: (arg0: string) => any; getAttrib
 // True when `path` lives inside the drafts dir for `documentCfg.appLabel`.
 // A file Moved out of the drafts folder (e.g. into /Home/Documents) is no
 // longer a draft — close goes through the default hide flow.
-export function isDraftPath(documentCfg: { appLabel: any; }, path: string) {
+export function isDraftPath(documentCfg: { appLabel: any }, path: string) {
   if (!path || !documentCfg?.appLabel) return false;
   const prefix = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts/`;
   return path.startsWith(prefix);
@@ -366,13 +421,13 @@ export function isDraftPath(documentCfg: { appLabel: any; }, path: string) {
 // can flip _documentEdited back on after the window mounts.
 const pendingRestoredEdited = new Set();
 
-function defaultDraftBody(documentCfg: { draftBody: () => any; }) {
+function defaultDraftBody(documentCfg: DocumentCfg) {
   const b =
     typeof documentCfg.draftBody === "function" ? documentCfg.draftBody() : documentCfg.draftBody;
   return b?.body;
 }
 
-export async function restoreDrafts(documentCfg: { type?: string; appLabel: any; fileIcon?: string; folderIcon?: string; draftBody?: { type: string; creator: string; body: string; }; open: any; extraMenuItems?: (win: any) => ({ separator: boolean; label?: undefined; action?: undefined; } | { label: string; action: () => Promise<void>; separator?: undefined; })[]; }) {
+export async function restoreDrafts(documentCfg: DocumentCfg) {
   const dir = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
   let entries = [];
   try {
@@ -409,7 +464,7 @@ export async function restoreDrafts(documentCfg: { type?: string; appLabel: any;
 // file and proceeds with the normal hide. For windows whose document has
 // been Moved out of the drafts folder, both hooks are no-ops so the
 // default close behavior applies.
-export function installDocumentClose(win: { _closePrompt: () => Promise<any>; _documentEdited: any; _closeAction: () => Promise<void>; }, documentCfg: any) {
+export function installDocumentClose(win: DocWin, documentCfg: DocumentCfg) {
   win._closePrompt = async () => {
     const path = await currentPath(win);
     if (!isDraftPath(documentCfg, path)) return true;
@@ -454,7 +509,7 @@ export function installDocumentClose(win: { _closePrompt: () => Promise<any>; _d
 // markDocumentEdited(win) on the user's first content mutation.
 // The same followById callback notes the document into the per-app
 // recents list whenever the path resolves to a non-draft location.
-export function installDocumentDirtyTracking(win: { dataset: { instanceKey: any; }; _documentEdited: boolean; _documentApplyDirty: () => Promise<void>; }, documentCfg: any) {
+export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentCfg) {
   const id = win?.dataset?.instanceKey;
   if (!id) return;
   const apply = async () => {
@@ -479,22 +534,22 @@ export function installDocumentDirtyTracking(win: { dataset: { instanceKey: any;
 }
 
 const RECENTS_LIMIT = 10;
-function recentsKey(documentCfg: { appLabel: any; }) {
+function recentsKey(documentCfg: DocumentCfg) {
   return `cb.document.recents:${documentCfg.appLabel}`;
 }
-function loadRecents(documentCfg: any) {
+function loadRecents(documentCfg: DocumentCfg) {
   try {
     return JSON.parse(localStorage.getItem(recentsKey(documentCfg)) || "[]");
   } catch {
     return [];
   }
 }
-function saveRecents(documentCfg: any, list: any) {
+function saveRecents(documentCfg: DocumentCfg, list: any) {
   try {
     localStorage.setItem(recentsKey(documentCfg), JSON.stringify(list));
   } catch {}
 }
-function noteRecent(documentCfg: any, path: any) {
+function noteRecent(documentCfg: DocumentCfg, path: any) {
   if (!path || isDraftPath(documentCfg, path)) return;
   const list = loadRecents(documentCfg);
   const filtered = list.filter((p: any) => p !== path);
@@ -507,7 +562,7 @@ function noteRecent(documentCfg: any, path: any) {
 // monotonic "edited this session" flag on the window and recomputes
 // data-dirty. Subsequent calls are no-ops, so wiring it into a hot
 // input handler is fine.
-export function markDocumentEdited(win: PageWin) {
+export function markDocumentEdited(win: DocWin) {
   if (!win || win._documentEdited) return;
   win._documentEdited = true;
   win._documentApplyDirty?.();
@@ -515,7 +570,7 @@ export function markDocumentEdited(win: PageWin) {
 
 const DOCUMENTS_ROOT = "/Home/Documents";
 
-async function ensureDocumentsDir(documentCfg: { appLabel: any; folderIcon: any; }) {
+async function ensureDocumentsDir(documentCfg: DocumentCfg) {
   const { appLabel, folderIcon } = documentCfg;
   const segments = ["Home", "Documents", appLabel];
   const iconedIndex = segments.length - 1; // /Home/Documents/<appLabel>
@@ -527,7 +582,8 @@ async function ensureDocumentsDir(documentCfg: { appLabel: any; folderIcon: any;
     try {
       await vfsMkdir(cur, opts);
     } catch (err) {
-      if (err?.code !== "EEXIST" && err?.code !== "EISDIR") throw err;
+      const code = (err as { code?: string } | undefined)?.code;
+      if (code !== "EEXIST" && code !== "EISDIR") throw err;
     }
   }
   return `${DOCUMENTS_ROOT}/${appLabel}`;
@@ -539,26 +595,29 @@ async function ensureDocumentsDir(documentCfg: { appLabel: any; folderIcon: any;
 // the file stops being a draft and the close-prompt no longer fires.
 // Saved files are renamed in place. followById on the app side picks up
 // the new path and refreshes the displayed label.
-export function installDocumentRename(win: { querySelector: (arg0: string) => any; _docClickTimer: number; }, documentCfg: any) {
-  const labelEl = win.querySelector("cb-titlebar > .cb-title > .cb-title-label");
+export function installDocumentRename(win: DocWin, documentCfg: DocumentCfg) {
+  const labelEl = win.querySelector?.("cb-titlebar > .cb-title > .cb-title-label");
   if (!labelEl) return;
-  labelEl.addEventListener("dblclick", async (e: { stopPropagation: () => void; preventDefault: () => void; }) => {
-    if (labelEl.isContentEditable) return;
-    e.stopPropagation();
-    e.preventDefault();
-    // Cancel the deferred single-click → menu open scheduled in
-    // app-mount, so the menu never appears when the user is dbl-
-    // clicking to rename.
-    if (win._docClickTimer) {
-      clearTimeout(win._docClickTimer);
-      win._docClickTimer = null;
-    }
-    if (!isWritablePath(await currentPath(win))) return;
-    beginRename(win, documentCfg, labelEl);
-  });
+  labelEl.addEventListener(
+    "dblclick",
+    async (e: { stopPropagation: () => void; preventDefault: () => void }) => {
+      if (labelEl.isContentEditable) return;
+      e.stopPropagation();
+      e.preventDefault();
+      // Cancel the deferred single-click → menu open scheduled in
+      // app-mount, so the menu never appears when the user is dbl-
+      // clicking to rename.
+      if (win._docClickTimer) {
+        clearTimeout(win._docClickTimer);
+        win._docClickTimer = null;
+      }
+      if (!isWritablePath(await currentPath(win))) return;
+      beginRename(win, documentCfg, labelEl);
+    },
+  );
 }
 
-function beginRename(win: any, documentCfg: any, labelEl: Node) {
+function beginRename(win: DocWin, documentCfg: DocumentCfg, labelEl: HTMLElement) {
   const originalText = labelEl.textContent || "";
   // Strip the leading dirty marker ("• ") so the user edits the bare
   // filename. The app's own updateTitle re-adds the marker if needed
@@ -570,8 +629,8 @@ function beginRename(win: any, documentCfg: any, labelEl: Node) {
   const sel = window.getSelection();
   const range = document.createRange();
   range.selectNodeContents(labelEl);
-  sel.removeAllRanges();
-  sel.addRange(range);
+  sel?.removeAllRanges();
+  sel?.addRange(range);
   labelEl.focus();
 
   let committed = false;
@@ -614,7 +673,7 @@ function beginRename(win: any, documentCfg: any, labelEl: Node) {
       labelEl.textContent = originalText;
     }
   };
-  const onKey = (e: { key: string; preventDefault: () => void; }) => {
+  const onKey = (e: { key: string; preventDefault: () => void }) => {
     if (e.key === "Enter") {
       e.preventDefault();
       commit();

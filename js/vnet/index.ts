@@ -126,7 +126,7 @@ export async function setConfig(next: typeof DEFAULT_CONFIG) {
  *   user's enabled-preference so it auto-restores on reboot; a transient
  *   guest-boot auto-enable passes persist:false to leave the preference alone.
  */
-export async function enable({ persist: persistPref = true }: { persist?: boolean; } = {}) {
+export async function enable({ persist: persistPref = true }: { persist?: boolean } = {}) {
   if (persistPref) persistEnabled(true);
   if (enabled) return;
   const { ip: gw, prefix } = parseCidr(config.gatewayCidr);
@@ -186,7 +186,7 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
  * @param {{ persist?: boolean }} [opts] persist (default true) clears the saved
  *   enabled-preference. See enable() for the persist:false case.
  */
-export async function disable({ persist: persistPref = true }: { persist?: boolean; } = {}) {
+export async function disable({ persist: persistPref = true }: { persist?: boolean } = {}) {
   if (persistPref) persistEnabled(false);
   if (!enabled) return;
 
@@ -281,7 +281,10 @@ function pumpWaiting() {
  * @param {{ mac?: string }} [opts]
  * @returns {{ id: string, detach(): void }}
  */
-export function addPort(stream: { readable: ReadableStream; writable: WritableStream; }, opts: { mac?: string; } = {}): { id: string; detach(): void; } {
+export function addPort(
+  stream: { readable: ReadableStream; writable: WritableStream },
+  opts: { mac?: string } = {},
+): { id: string; detach(): void } {
   const n = nextPortId++;
   const id = `port${n}`;
   const mac = opts.mac || `52:54:00:cb:01:${String(n).padStart(2, "0")}`;
@@ -330,7 +333,7 @@ export function getStatus() {
  * DhcpLease = { ip, mac, expiresAt } — no hostname field; we expose null.
  * @param {{ mac: string, ip: string, expiresAt: number }} l
  */
-function leaseShape(l: { mac: string; ip: string; expiresAt: number; }) {
+function leaseShape(l: { mac: string; ip: string; expiresAt: number }) {
   return { mac: l.mac, ip: l.ip, hostname: null };
 }
 
@@ -343,7 +346,10 @@ function leaseShape(l: { mac: string; ip: string; expiresAt: number; }) {
  * @param {{ timeoutMs?: number }} [opts]
  * @returns {Promise<boolean>}
  */
-export async function ping(ip: string, { timeoutMs = 3000 }: { timeoutMs?: number; } = {}): Promise<boolean> {
+export async function ping(
+  ip: string,
+  { timeoutMs = 3000 }: { timeoutMs?: number } = {},
+): Promise<boolean> {
   if (!enabled || !stack) return false;
   let session = null;
   try {

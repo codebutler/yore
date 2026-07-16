@@ -342,7 +342,7 @@ export async function leaveMatch() {
 // reads the matches map populated by these announces. Driven by the
 // shared presence protocol — targeted hello on each peer-join,
 // retries, plus heartbeat — installed only while we're hosting.
-let matchAnnouncer: { stop: any; announce?: (target: any) => Promise<void>; } = null;
+let matchAnnouncer: { stop: any; announce?: (target: any) => Promise<void>; } | null = null;
 function startAnnouncingMatch(matchId: any) {
   stopAnnouncingMatch();
   if (!lobby) return;
@@ -400,7 +400,7 @@ export async function joinLobby() {
 
   recvMatchAnnounce((payload: { matchId: any; }, peerId: any) => {
     if (!payload || typeof payload !== "object" || !payload.matchId) return;
-    lobby.matches.set(payload.matchId, { ...payload, hostPeerId: peerId });
+    lobby!.matches.set(payload.matchId, { ...payload, hostPeerId: peerId });
   });
 
   // Shared presence protocol owns the 'presence' action + the targeted-
@@ -419,11 +419,11 @@ export async function joinLobby() {
     },
     recv: (payload: any, peerId: any) => {
       if (!payload || typeof payload !== "object") return;
-      lobby.peers.set(peerId, { ...payload, peerId });
+      lobby!.peers.set(peerId, { ...payload, peerId });
     },
   });
 
-  room.onPeerLeave((id: any) => lobby.peers.delete(id));
+  room.onPeerLeave((id: any) => lobby!.peers.delete(id));
 
   syncBuzzRoom("in-lobby");
   return lobby;

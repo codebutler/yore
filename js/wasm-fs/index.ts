@@ -79,7 +79,13 @@ export async function ensureVfsDir(path: string) {
  * @param {{ ensure?: boolean, filter?: (rel: string, entry: any) => boolean }} [opts]
  * @returns {Promise<TreeFile[]>}
  */
-export async function readVfsTree(vfsPath: string, { ensure = false, filter = null }: { ensure?: boolean; filter?: ((rel: string, entry: any) => boolean) | null; } = {}): Promise<TreeFile[]> {
+export async function readVfsTree(
+  vfsPath: string,
+  {
+    ensure = false,
+    filter = null,
+  }: { ensure?: boolean; filter?: ((rel: string, entry: any) => boolean) | null } = {},
+): Promise<TreeFile[]> {
   if (ensure) await ensureVfsDir(vfsPath);
   /** @type {TreeFile[]} */
   const files: TreeFile[] = [];
@@ -110,7 +116,7 @@ export async function readVfsTree(vfsPath: string, { ensure = false, filter = nu
 }
 
 // mkdir -p inside a live emscripten FS for an absolute dir path.
-function fsMkdirp(FS: { mkdir: (arg0: string) => void; }, abs: string) {
+function fsMkdirp(FS: { mkdir: (arg0: string) => void }, abs: string) {
   let cur = "";
   for (const seg of String(abs).split("/")) {
     if (!seg) continue;
@@ -140,7 +146,16 @@ export function writeTree(FS: any, fsRoot: string, files: TreeFile[]) {
   }
 }
 
-function rmrf(FS: { stat: (arg0: any) => any; isDir: (arg0: any) => any; readdir: (arg0: any) => any; rmdir: (arg0: any) => void; unlink: (arg0: any) => void; }, abs: string) {
+function rmrf(
+  FS: {
+    stat: (arg0: any) => any;
+    isDir: (arg0: any) => any;
+    readdir: (arg0: any) => any;
+    rmdir: (arg0: any) => void;
+    unlink: (arg0: any) => void;
+  },
+  abs: string,
+) {
   let st;
   try {
     st = FS.stat(abs);
@@ -166,7 +181,7 @@ function rmrf(FS: { stat: (arg0: any) => any; isDir: (arg0: any) => any; readdir
  * @param {any} FS
  * @param {{ sysDirs?: Set<string> }} [opts]
  */
-export function createFsBridge(FS: any, { sysDirs = new Set() }: { sysDirs?: Set<string>; } = {}) {
+export function createFsBridge(FS: any, { sysDirs = new Set() }: { sysDirs?: Set<string> } = {}) {
   let suppressed = false;
 
   return {
@@ -292,7 +307,14 @@ export function createFsBridge(FS: any, { sysDirs = new Set() }: { sysDirs?: Set
  * @param {{ writes: Array<{ rel: string, bytes: Uint8Array | null }>, deletes: string[] }} job
  * @param {Set<string> | null} [selfEcho]
  */
-export async function persistMirrorOps(vfsDir: string, { writes, deletes }: { writes: Array<{ rel: string; bytes: Uint8Array | null; }>; deletes: string[]; }, selfEcho: Set<string> | null = null) {
+export async function persistMirrorOps(
+  vfsDir: string,
+  {
+    writes,
+    deletes,
+  }: { writes: Array<{ rel: string; bytes: Uint8Array | null }>; deletes: string[] },
+  selfEcho: Set<string> | null = null,
+) {
   for (const { rel, bytes } of writes) {
     if (!bytes) continue; // gone since capture — a delete will cover it
     for (const dir of parentDirs(rel)) {
@@ -304,7 +326,7 @@ export async function persistMirrorOps(vfsDir: string, { writes, deletes }: { wr
     }
     // Cast: lib.dom's BlobPart wants Uint8Array<ArrayBuffer>, but bytes may be
     // typed over ArrayBufferLike (worker-posted views) — Blob copies either.
-    const blob = new Blob([(bytes as BlobPart)], {
+    const blob = new Blob([bytes as BlobPart], {
       type: "application/octet-stream",
     });
     const vp = vfsDir + "/" + rel;
@@ -365,12 +387,12 @@ export function createVfsMirror({
   isLive = () => true,
   rescan = null,
 }: {
-        vfsDir: string;
-        bridge: MirrorBridge;
-        flushMs?: number;
-        isLive?: () => boolean;
-        rescan?: (() => void) | null;
-    }) {
+  vfsDir: string;
+  bridge: MirrorBridge;
+  flushMs?: number;
+  isLive?: () => boolean;
+  rescan?: (() => void) | null;
+}) {
   const pending = createPendingOps();
   let flushTimer: number | null = null;
 
@@ -415,7 +437,7 @@ export function createVfsMirror({
 
   function install() {
     uninstall();
-    unsubInbound = subscribe(vfsDir, (evt: { path: any; }) => {
+    unsubInbound = subscribe(vfsDir, (evt: { path: any }) => {
       const p = evt?.path;
       if (!p || p === vfsDir || selfEcho.has(p)) return;
       inboundPending.add(p);

@@ -15,7 +15,7 @@
 // 10 = default foreground, 11 = default background, 12 = cursor). A single
 // OSC 10 with extra `;spec` parts advances through the following codes, per
 // xterm's dynamic-colors spec.
-const DYNAMIC_KEYS = { 10: "foreground", 11: "background", 12: "cursor" };
+const DYNAMIC_KEYS: Record<number, string> = { 10: "foreground", 11: "background", 12: "cursor" };
 
 // The 16 ANSI theme slots, in palette-index order.
 export const ANSI_KEYS = [
@@ -65,7 +65,7 @@ export function parseColorSpec(spec: string): string | null {
   if (m) {
     // Scale an n-digit component to 8 bits (xterm scales by value, not by
     // truncation: 0xf/0xf = 1.0 -> 0xff, 0xfff -> 0xff, 0x800/0xfff -> 0x80).
-    const comp = (c: string | any[]) => Math.round((parseInt(c, 16) / (16 ** c.length - 1)) * 255);
+    const comp = (c: string) => Math.round((parseInt(c, 16) / (16 ** c.length - 1)) * 255);
     return `#${hex2(comp(m[1]))}${hex2(comp(m[2]))}${hex2(comp(m[3]))}`;
   }
   return null;
@@ -118,11 +118,15 @@ export function paletteColor(theme: Record<string, string>, i: number): string |
  *   respond: (s: string) => void,            // response bytes -> program stdin
  * }} opts
  */
-export function createDynamicColors({ getBase, apply, respond }: {
-        getBase: () => Record<string, string>; // OS-derived theme (hex fields)
-        apply: (theme: Record<string, string>) => void; // merged theme -> renderer
-        respond: (s: string) => void; // response bytes -> program stdin
-    }) {
+export function createDynamicColors({
+  getBase,
+  apply,
+  respond,
+}: {
+  getBase: () => Record<string, string>; // OS-derived theme (hex fields)
+  apply: (theme: Record<string, string>) => void; // merged theme -> renderer
+  respond: (s: string) => void; // response bytes -> program stdin
+}) {
   /** @type {Record<string, string>} */
   const overrides: Record<string, string> = {}; // theme-key -> hex (10/11/12 + ANSI slots from OSC 4)
 

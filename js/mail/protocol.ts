@@ -5,8 +5,8 @@ const enc = new TextEncoder();
 
 const SIGNED_FIELDS = ["v", "msgId", "from", "to", "subject", "body", "sentAt"];
 
-function canonicalSigned(envelope: { [x: string]: any; }) {
-  const subset = {};
+function canonicalSigned(envelope: { [x: string]: any }) {
+  const subset: Record<string, any> = {};
   for (const k of SIGNED_FIELDS) subset[k] = envelope[k];
   return JSON.stringify(subset, Object.keys(subset).sort());
 }
@@ -29,7 +29,13 @@ async function importVerifyKey(pubkeyHex: string) {
   return key;
 }
 
-export async function verifyEnvelope(envelope: { from: any; to?: any; msgId?: any; sig: any; fromName?: any; }) {
+export async function verifyEnvelope(envelope: {
+  from: any;
+  to?: any;
+  msgId?: any;
+  sig: any;
+  fromName?: any;
+}) {
   try {
     const bytes = enc.encode(canonicalSigned(envelope));
     const sig = hexToBytes(envelope.sig);

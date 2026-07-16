@@ -170,7 +170,9 @@ export interface BurstPanelsHandle {
 // panel-facing shape. The panel only ever reads/mutates the canonical fields,
 // so a same-object cast at the seam is safe (no behavior change, just satisfies
 // whichever structural shape that particular model.ts signature landed on).
-function asModelArg<Fn extends (arg: any, ...rest: any[]) => any>(obj: BurstObj): Parameters<Fn>[0] {
+function asModelArg<Fn extends (arg: any, ...rest: any[]) => any>(
+  obj: BurstObj,
+): Parameters<Fn>[0] {
   return obj as unknown as Parameters<Fn>[0];
 }
 function asModelDoc<Fn extends (arg: any, doc: any, ...rest: any[]) => any>(

@@ -37,6 +37,7 @@ import {
   staggerSequence as staggerSequenceRaw,
   moveTo as moveToRaw,
   fadeOut as fadeOutRaw,
+  MOVE_MS,
 } from "../../../card-engine/anim.ts";
 import { play as sfxRaw } from "../../../card-engine/sfx.ts";
 import { getMeta as getMetaRaw, setMeta as setMetaRaw } from "../../../card-engine/persist.ts";
@@ -168,7 +169,7 @@ export function relayoutAll(piles: Record<string, Pile>): void {
   relayoutAllRaw(piles);
 }
 export function animateToSlot(pile: Pile, index: number): Promise<void> {
-  return animateToSlotRaw(pile, index) as Promise<void>;
+  return animateToSlotRaw(pile, index, MOVE_MS) as Promise<void>;
 }
 
 export const CARD_W: number = CARD_W_RAW;

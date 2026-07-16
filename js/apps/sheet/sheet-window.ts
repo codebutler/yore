@@ -52,8 +52,17 @@ export interface SheetWin extends HTMLElement {
   // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
   // fails to resolve — still sees the members it drives on the opaque handle.
   dataset: Record<string, string | undefined>;
-  _history?: unknown;
-  _revert?: unknown;
+  _history?: {
+    canUndo: () => boolean;
+    undo: () => void;
+    canRedo: () => boolean;
+    redo: () => void;
+  };
+  _revert?: {
+    enabled?: () => boolean;
+    flush?: () => Promise<void> | void;
+    apply?: () => Promise<void> | void;
+  };
 }
 
 // Structural slices of the .js seams (share.js / share-dialogs.js).
@@ -75,7 +84,7 @@ export interface SheetEntry {
   driver: SheetDriver | null;
   id: string | null;
   path: string | null;
-  root: (Node & { host?: HTMLElement }) | null; // shadow content root (for shadow-selection)
+  root: (Document | ShadowRoot) | null; // shadow content root (for shadow-selection)
   history: ReturnType<typeof createHistory> | null;
   saveTimer: ReturnType<typeof setTimeout> | null;
   writable: boolean;
@@ -211,7 +220,7 @@ export function createSheetDriver(
 ): SheetDriver {
   const host = gridHost as HTMLElement;
   const view = entry.view;
-  entry.root = host.getRootNode();
+  entry.root = host.getRootNode() as ShadowRoot | Document;
 
   // Adopt the grid content sheet into this window's shadow root (once).
   const rootNode = host.getRootNode() as ShadowRoot | Document;
@@ -688,7 +697,7 @@ export function createSheetDriver(
     const range = document.createRange();
     range.selectNodeContents(span);
     range.collapse(false);
-    restoreRange(entry.root, range);
+    restoreRange(entry.root!, range);
     entry.editingTd = td;
     entry.editingPrev = cur ? { ...cur } : null;
     const onBlur = () => {

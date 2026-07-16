@@ -44,7 +44,7 @@ interface CalendarEvent {
   [key: string]: unknown;
 }
 
-export function expandEvents(events: any[], { start, end }: { start: number; end: number; }) {
+export function expandEvents(events: any[], { start, end }: { start: number; end: number }) {
   const out: any[] = [];
   for (const ev of events) {
     expandOne(ev, start, end, out);

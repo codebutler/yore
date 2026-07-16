@@ -13,12 +13,11 @@
 //     (index.ts's confirm flow). `media` names the image; qemu.js fetches it
 //     at boot (progress → the BootProgress seam) and boots it with the
 //     matching -fda/-hda/-cdrom argv.
-/** @typedef {import("./backend-types.ts").Profile} Profile */
-
 // Data-only import (the v86 PROFILE LIST, not the v86 engine module) — the
 // "no backend-to-backend imports" rule guards engine modules; this leaf
 // catalog is the shared source the derived profiles are computed from.
 import { V86_PROFILES } from "./v86-catalog.ts";
+import type { Profile } from "./backend-types.ts";
 
 const MB = 1024 * 1024;
 
@@ -67,7 +66,7 @@ const BIOS_FILES = ["bios-256k.bin", "vgabios-stdvga.bin", "kvmvapic.bin", "linu
 // The media kind → boot argv mapping (media.img is where qemu.js's worker
 // materializes the image in MEMFS). format=raw is explicit — QEMU warns
 // and write-restricts block 0 when it has to probe a raw image.
-const MEDIA_ARGS = {
+const MEDIA_ARGS: Record<string, string[]> = {
   fda: ["-drive", "file=/pack/media.img,format=raw,if=floppy", "-boot", "a"],
   hda: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=disk", "-boot", "c"],
   cdrom: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=cdrom", "-boot", "d"],
@@ -78,7 +77,7 @@ const MEDIA_ARGS = {
 // a writable disk needs snapshot=on — QEMU's automatic temporary qcow2 COW
 // overlay (writes land in /tmp in MEMFS, base stays read-only). A cdrom is
 // read-only by nature; no overlay.
-const LAZY_MEDIA_ARGS = {
+const LAZY_MEDIA_ARGS: Record<string, string[]> = {
   hda: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=disk,snapshot=on", "-boot", "c"],
   cdrom: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=cdrom", "-boot", "d"],
 };
@@ -103,7 +102,7 @@ export function deriveQemuX86Profiles(v86Profiles: Profile[]): Profile[] {
   /** @type {Profile[]} */
   const out: Profile[] = [];
   for (const p of v86Profiles) {
-    const c = (p.config as any);
+    const c = p.config as any;
     if (c.state || c.initial_state || c.filesystem || c.bzimage || c.multiboot) continue;
     const kinds = ["fda", "hda", "cdrom"].filter((k) => c[k]);
     if (kinds.length !== 1) continue;
@@ -213,4 +212,7 @@ const NATIVE_PROFILES: Profile[] = [
 /** The full qemu gallery: the native 64-bit profile + every derived classic
  *  x86 profile (same ids as their v86 twins — the gallery groups them).
  *  @type {Profile[]} */
-export const QEMU_PROFILES: Profile[] = [...NATIVE_PROFILES, ...deriveQemuX86Profiles(V86_PROFILES)];
+export const QEMU_PROFILES: Profile[] = [
+  ...NATIVE_PROFILES,
+  ...deriveQemuX86Profiles(V86_PROFILES),
+];

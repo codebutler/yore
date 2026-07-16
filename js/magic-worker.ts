@@ -10,9 +10,9 @@
 import { loadFile } from "./kernel/wasi/coreutils.ts";
 import { sniffBatchSync } from "./magic-core.js";
 
-const scope = (self as any);
+const scope = self as any;
 
-scope.onmessage = async (e) => {
+scope.onmessage = async (e: MessageEvent) => {
   const { id, buffers } = e.data;
   try {
     const pkg = await loadFile(); // compiled module, memoized across requests
@@ -22,6 +22,7 @@ scope.onmessage = async (e) => {
     );
     scope.postMessage({ id, results });
   } catch (err) {
-    scope.postMessage({ id, error: String(err?.message || err) });
+    const message = err instanceof Error ? err.message : String(err);
+    scope.postMessage({ id, error: message });
   }
 };

@@ -30,22 +30,24 @@ export function sanitizeForSam(text: string) {
     .trim();
 }
 
-let sam: SamJs = (null as any);
+let sam: SamJs | null = null;
 
 export default {
   id: "sam",
   label: "SAM — 1982 retro robot",
   // Apply a preset (speed/pitch/throat/mouth); rebuilds on next render.
-  configure(cfg: { speed: number; pitch: number; throat: number; mouth: number; }) {
+  configure(cfg: { speed: number; pitch: number; throat: number; mouth: number }) {
     voice = { ...DEFAULT_VOICE, ...cfg };
     sam = null;
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number, lowpass?: number } | null>} */
-  async render(text: any): Promise<{ pcm: Float32Array; sampleRate: number; lowpass?: number; } | null> {
+  async render(
+    text: any,
+  ): Promise<{ pcm: Float32Array; sampleRate: number; lowpass?: number } | null> {
     const clean = sanitizeForSam(text);
     if (!clean) return null;
     if (!sam) sam = new SamJs(voice);
-    let pcm;
+    let pcm: Float32Array | Boolean;
     try {
       pcm = sam.buf32(clean);
     } catch (e) {
@@ -53,11 +55,11 @@ export default {
       return null;
     }
     // buf32 returns false on failure; guard non-arrays + empties too.
-    if (!pcm || pcm === true || typeof pcm.length !== "number" || !pcm.length) {
+    if (!pcm || !(pcm instanceof Float32Array) || !pcm.length) {
       return null;
     }
     return {
-      pcm: (pcm as Float32Array),
+      pcm: pcm as Float32Array,
       sampleRate: SAMPLE_RATE,
       lowpass: LOWPASS_HZ,
     };

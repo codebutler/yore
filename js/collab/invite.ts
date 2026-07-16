@@ -40,7 +40,7 @@ export async function roomIdForSecret(secret: string) {
 }
 
 // `scheme` is the app's registry id (e.g. 'text', 'paint').
-export function buildJoinUrl({ scheme, secret, hostPubkey }) {
+export function buildJoinUrl({ scheme, secret, hostPubkey }: { scheme: string; secret: string; hostPubkey: string }) {
   const qs = new URLSearchParams({ s: secret, k: hostPubkey }).toString();
   return `${scheme}:join?${qs}`;
 }
@@ -65,7 +65,7 @@ export async function signRoomNonce(signingPrivateKey: CryptoKey, roomId: string
 }
 
 // Peer side: verify a host's signature against the pubkey (hex) from the link.
-export async function verifyRoomNonce(hostPubkeyHex: string, roomId: string, nonce: string, sig: BufferSource | Uint8Array<ArrayBufferLike>) {
+export async function verifyRoomNonce(hostPubkeyHex: string, roomId: string, nonce: string, sig: BufferSource) {
   try {
     const key = await crypto.subtle.importKey(
       "raw",

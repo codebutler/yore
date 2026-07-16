@@ -16,7 +16,7 @@ const active = new Map(); // mountPath → { sourceId }
 
 // Volume label → a usable root folder name. ISO labels are often
 // ALL-CAPS d-characters; fall back to the file's stem when blank.
-function volumeName(label: string, entry: { origName: any; name: any; }) {
+function volumeName(label: string, entry: { id?: any; path?: any; origName?: any; name?: any }) {
   let name = (label || "").trim();
   if (!name) {
     name = (entry.origName || entry.name || "Untitled Disc").replace(/\.iso$/i, "");
@@ -33,7 +33,10 @@ async function freeMountPath(name: string, base = "") {
 // Mount the ISO backing `entry` (a VFS file record). Re-mounting the
 // same source file returns the existing volume path. Resolves to the
 // mounted volume's path.
-export async function mountIso(entry: { id: any; path: any; }, { base = "" } = {}) {
+export async function mountIso(
+  entry: { id: any; path: any; origName?: any; name?: any },
+  { base = "" } = {},
+) {
   for (const [path, info] of active) {
     if (entry.id && info.sourceId === entry.id) return path;
   }

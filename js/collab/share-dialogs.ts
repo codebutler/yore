@@ -33,7 +33,19 @@ interface ShareInfoWin {
   remove: () => void;
 }
 
-export function makeShareInfo({ app, role, link, parentWin, onStop }: { app: string; role: 'host' | 'peer'; link: string; parentWin?: any; onStop?: () => void; }) {
+export function makeShareInfo({
+  app,
+  role,
+  link,
+  parentWin,
+  onStop,
+}: {
+  app: string;
+  role: "host" | "peer";
+  link: string;
+  parentWin?: any;
+  onStop?: () => void;
+}) {
   let win: ShareInfoWin | null = null;
   let listEl: HTMLElement | null = null;
   let headingEl: HTMLElement | null = null;
@@ -144,7 +156,7 @@ export function makeShareInfo({ app, role, link, parentWin, onStop }: { app: str
         console.error("[share-info] onStop threw:", e);
       }
     });
-    win?.setKeyHandler?.((e: { key: string; }) => {
+    win?.setKeyHandler?.((e: { key: string }) => {
       if (e.key === "Escape") {
         hide();
         return true;

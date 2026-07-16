@@ -55,11 +55,14 @@ export class Process {
    * }} spec
    */
   constructor(spec: {
-          pid: number; pgid: number; argv: string[];
-          env: Record<string, string>; cwd: string;
-          kind: 'builtin' | 'wasi';
-          fds: object[]; // [stdin, stdout, stderr, …] (Stream-like)
-      }) {
+    pid: number;
+    pgid: number;
+    argv: string[];
+    env: Record<string, string>;
+    cwd: string;
+    kind: "builtin" | "wasi";
+    fds: object[]; // [stdin, stdout, stderr, …] (Stream-like)
+  }) {
     this.pid = spec.pid;
     this.pgid = spec.pgid;
     this.argv = spec.argv;
@@ -103,7 +106,7 @@ export class Process {
   }
 
   /** Install the kernel's hard-kill hook (wasi worker.terminate, etc.). */
-  setOnKill(fn: { (sig: any): any; (sig: any): any; }) {
+  setOnKill(fn: { (sig: any): any; (sig: any): any }) {
     this._onKill = fn;
   }
 
@@ -157,12 +160,14 @@ export class Process {
   }
 
   /** @internal Called by the kernel when the command returns or is killed. */
-  _finish(status: { state: any; signal?: any; code?: any; }) {
+  _finish(status: { state: any; signal?: any; code?: any }) {
     if (this._settled) return;
     this._settled = true;
     this.status = status;
     const code =
-      status.state === "exited" ? status.code : SIG_EXIT_BASE + (SIGNUM[status.signal] ?? 0);
+      status.state === "exited"
+        ? status.code
+        : SIG_EXIT_BASE + (SIGNUM[status.signal as keyof typeof SIGNUM] ?? 0);
     this._resolveExit(code);
   }
 

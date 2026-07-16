@@ -27,8 +27,8 @@ function makeSvg(width: string | number, height: string | number) {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("xmlns", SVG_NS);
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-  svg.setAttribute("width", width);
-  svg.setAttribute("height", height);
+  svg.setAttribute("width", String(width));
+  svg.setAttribute("height", String(height));
   svg.style.display = "inline-block";
   svg.style.verticalAlign = "middle";
   svg.style.cursor = "var(--cursor-pointer)";
@@ -36,9 +36,9 @@ function makeSvg(width: string | number, height: string | number) {
   return svg;
 }
 
-function svgEl(name: string, attrs = {}) {
+function svgEl(name: string, attrs: Record<string, unknown> = {}) {
   const el = document.createElementNS(SVG_NS, name);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
   return el;
 }
 
@@ -59,7 +59,7 @@ function estimateWidth(text: string, fontSize: number, family: string) {
 
 // ── Family 1: Solid + thin outline ───────────────────────────────────
 
-function solid(text: string, fill: string, stroke: string) {
+function solid(text: string, fill: string, stroke: string | null) {
   const fontSize = 60,
     h = 90,
     family = "Impact, Haettenschweiler, sans-serif";
@@ -226,7 +226,15 @@ function nextPathId() {
   return "ft-p-" + ++pathSeq + "-" + Math.random().toString(36).slice(2, 6);
 }
 
-function curvedText(text: string, pathD: any, viewBoxW: number, viewBoxH: any, fill: any, stroke: any, fontSize = 42) {
+function curvedText(
+  text: string,
+  pathD: any,
+  viewBoxW: number,
+  viewBoxH: any,
+  fill: any,
+  stroke: any,
+  fontSize = 42,
+) {
   const family = "Impact, Haettenschweiler, sans-serif";
   const svg = makeSvg(viewBoxW, viewBoxH);
   const id = nextPathId();
@@ -249,7 +257,22 @@ function curvedText(text: string, pathD: any, viewBoxW: number, viewBoxH: any, f
   return svg;
 }
 
-function curvedAuto(text: any, pathBuilder: { (w: any): string; (w: any): string; (w: any): string; (w: any): string; (w: any): string; (w: any): string; (arg0: number): any; }, fixedH: number, fill: string, stroke: string, fontSize = 42) {
+function curvedAuto(
+  text: any,
+  pathBuilder: {
+    (w: any): string;
+    (w: any): string;
+    (w: any): string;
+    (w: any): string;
+    (w: any): string;
+    (w: any): string;
+    (arg0: number): any;
+  },
+  fixedH: number,
+  fill: string,
+  stroke: string,
+  fontSize = 42,
+) {
   // pathBuilder(w) → path-d string. Width scales with text length.
   const w = Math.max(200, (text || DEFAULT_TEXT).length * 28 + 60);
   return curvedText(text, pathBuilder(w), w, fixedH, fill, stroke, fontSize);
@@ -258,7 +281,8 @@ function curvedAuto(text: any, pathBuilder: { (w: any): string; (w: any): string
 // Concrete path builders for the warped variations.
 const archUpPath = (w: number) => `M 20 ${100} Q ${w / 2} ${-20}, ${w - 20} ${100}`;
 const archDownPath = (w: number) => `M 20 ${20}  Q ${w / 2} ${140},  ${w - 20} ${20}`;
-const wavePath = (w: number) => `M 20 ${60} Q ${w * 0.25} ${10}, ${w * 0.5} ${60} T ${w - 20} ${60}`;
+const wavePath = (w: number) =>
+  `M 20 ${60} Q ${w * 0.25} ${10}, ${w * 0.5} ${60} T ${w - 20} ${60}`;
 const slantUpPath = (w: number) => `M 20 ${90} L ${w - 20} ${30}`;
 const slantDnPath = (w: number) => `M 20 ${30} L ${w - 20} ${90}`;
 const buttonPath = (w: number) => `M 20 ${80} Q ${w / 2} ${20}, ${w - 20} ${80}`;
@@ -268,10 +292,30 @@ const buttonPath = (w: number) => `M 20 ${80} Q ${w / 2} ${20}, ${w - 20} ${80}`
 export const FANCY_TEXT_STYLES = [
   // 1–6 solid + thin outline
   { id: 1, family: "solid", name: "Solid Red", render: (t: any) => solid(t, "#cc1f1f", "#3a0000") },
-  { id: 2, family: "solid", name: "Solid Blue", render: (t: any) => solid(t, "#1f5ecc", "#001a3a") },
-  { id: 3, family: "solid", name: "Solid Purple", render: (t: any) => solid(t, "#7a1fcc", "#1c003a") },
-  { id: 4, family: "solid", name: "Solid Green", render: (t: any) => solid(t, "#1f9c2f", "#003a04") },
-  { id: 5, family: "solid", name: "Solid Gold", render: (t: any) => solid(t, "#e0a020", "#3a2400") },
+  {
+    id: 2,
+    family: "solid",
+    name: "Solid Blue",
+    render: (t: any) => solid(t, "#1f5ecc", "#001a3a"),
+  },
+  {
+    id: 3,
+    family: "solid",
+    name: "Solid Purple",
+    render: (t: any) => solid(t, "#7a1fcc", "#1c003a"),
+  },
+  {
+    id: 4,
+    family: "solid",
+    name: "Solid Green",
+    render: (t: any) => solid(t, "#1f9c2f", "#003a04"),
+  },
+  {
+    id: 5,
+    family: "solid",
+    name: "Solid Gold",
+    render: (t: any) => solid(t, "#e0a020", "#3a2400"),
+  },
   { id: 6, family: "solid", name: "Solid Black", render: (t: any) => solid(t, "#111111", null) },
 
   // 7–12 gradients
@@ -539,7 +583,12 @@ export async function openFancyTextPicker({ initialText = "", initialStyle = nul
   let selectedId = Number(initialStyle) || FANCY_TEXT_STYLES[0].id;
   const tiles = new Map();
 
-  function buildTile(style: { id: any; family?: string; name: any; render?: (t: any) => SVGSVGElement; }) {
+  function buildTile(style: {
+    id: any;
+    family?: string;
+    name: any;
+    render?: (t: any) => SVGSVGElement;
+  }) {
     const tile = document.createElement("button");
     tile.type = "button";
     tile.className = "ft-tile";
@@ -549,8 +598,7 @@ export async function openFancyTextPicker({ initialText = "", initialStyle = nul
     tile.addEventListener("dblclick", () => {
       selectTile(style.id);
       // Programmatically click the dialog's OK button.
-      const ok = (
-        document.querySelector(".cb-dialog .cb-dialog-btn.primary") as HTMLElement | null);
+      const ok = document.querySelector(".cb-dialog .cb-dialog-btn.primary") as HTMLElement | null;
       ok?.click();
     });
     grid.appendChild(tile);

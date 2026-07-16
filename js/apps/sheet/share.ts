@@ -17,7 +17,8 @@ import { snapshotUnits, pushUnits, readUnits } from "../../collab/model-diff.ts"
 // shape both satisfy. Cast through the declared param type at the seam rather
 // than widening model-diff.ts's signature (shared by slide/share.ts too, which
 // casts the same way).
-type UnitsMap = Parameters<typeof readUnits>[0];
+type ReadUnitsMap = Parameters<typeof readUnits>[0];
+type PushUnitsMap = Parameters<typeof pushUnits>[0];
 
 interface SheetMeta {
   cols?: any;
@@ -25,8 +26,12 @@ interface SheetMeta {
   images?: any;
 }
 
-const cloneJson = (v: { cols?: any; rows?: any; images?: any; }) => JSON.parse(JSON.stringify(v));
-const metaOf = (state: { cols: any; rows: any; images: any; }) => ({ cols: state.cols, rows: state.rows, images: state.images });
+const cloneJson = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+const metaOf = (state: { cols: any; rows: any; images: any }) => ({
+  cols: state.cols,
+  rows: state.rows,
+  images: state.images,
+});
 
 const collab = createDocCollab({
   appId: "cb-sheet",
@@ -42,8 +47,8 @@ const collab = createDocCollab({
     function applyRemote() {
       applyingRemote = true;
       try {
-        entry.state.cells = cloneJson(readUnits(yCells));
-        const meta = readUnits(yMeta);
+        entry.state.cells = cloneJson(readUnits(yCells as unknown as ReadUnitsMap));
+        const meta = readUnits(yMeta as unknown as ReadUnitsMap) as SheetMeta;
         entry.state.cols = meta.cols ? cloneJson(meta.cols) : {};
         entry.state.rows = meta.rows ? cloneJson(meta.rows) : {};
         entry.state.images = Array.isArray(meta.images) ? cloneJson(meta.images) : [];
@@ -67,20 +72,28 @@ const collab = createDocCollab({
         applyRemote();
       });
     }
-    const onRemote = (_event: any, transaction: { origin: string; }) => {
+    const onRemote = (_event: any, transaction: { origin: string }) => {
       if (transaction?.origin === "local") return; // ignore our own writes
       queueApply();
     };
 
     return {
       seed() {
-        cellsSnap = pushUnits(yCells, {}, cloneJson(entry.state.cells));
-        metaSnap = pushUnits(yMeta, {}, cloneJson(metaOf(entry.state)));
+        cellsSnap = pushUnits(yCells as unknown as PushUnitsMap, {}, cloneJson(entry.state.cells));
+        metaSnap = pushUnits(yMeta as unknown as PushUnitsMap, {}, cloneJson(metaOf(entry.state)));
       },
       push() {
         if (applyingRemote) return;
-        cellsSnap = pushUnits(yCells, cellsSnap, cloneJson(entry.state.cells));
-        metaSnap = pushUnits(yMeta, metaSnap, cloneJson(metaOf(entry.state)));
+        cellsSnap = pushUnits(
+          yCells as unknown as PushUnitsMap,
+          cellsSnap,
+          cloneJson(entry.state.cells),
+        );
+        metaSnap = pushUnits(
+          yMeta as unknown as PushUnitsMap,
+          metaSnap,
+          cloneJson(metaOf(entry.state)),
+        );
       },
       observe() {
         yCells.observe(onRemote);

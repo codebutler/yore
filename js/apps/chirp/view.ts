@@ -43,7 +43,7 @@ import { loadAppModule } from "../../app-registry.js";
 import { networkState } from "../../network/index.js";
 import { now } from "../../time.js";
 import { setLastReadTs } from "../../chirp/store.ts";
-import { getMedia, hasMedia, putMedia } from "../../chirp/store.ts";
+import { getMedia, hasMedia, putMedia, type MediaRec } from "../../chirp/store.ts";
 import {
   like as netLike,
   post as netPost,
@@ -240,7 +240,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     const kind = mediaKind(media.mime) || "image";
     (async () => {
       let rec = (await hasMedia(media.hash)) ? await getMedia(media.hash) : null;
-      if (!rec) rec = await netRequestMedia(ev.author, media.hash);
+      if (!rec) rec = (await netRequestMedia(ev.author, media.hash)) as MediaRec | null;
       if (!rec || !rec.blob) return;
       const url = URL.createObjectURL(rec.blob);
       if (kind === "video") {

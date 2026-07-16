@@ -57,7 +57,8 @@ function walk(dir, out = []) {
     const rel = relative(ROOT, full);
     if (rel.startsWith("js/apps") || rel.includes("vendor")) continue;
     if (statSync(full).isDirectory()) walk(full, out);
-    else if (name.endsWith(".js") && !name.endsWith(".test.js")) out.push(rel);
+    else if (/\.(js|ts)$/.test(name) && !/\.test\.(js|ts)$/.test(name) && !name.endsWith(".d.ts"))
+      out.push(rel);
   }
   return out;
 }
@@ -68,7 +69,7 @@ function blurbFor(path, source) {
   const header = extractHeader(source).replace(/\s+/g, " ").trim();
   if (!header) return "";
   let text = header.split(/(?<=[.!?])\s/)[0];
-  text = text.replace(/^[\w./-]+\.js\s*[—:-]\s*/, "");
+  text = text.replace(/^[\w./-]+\.(js|ts)\s*[—:-]\s*/, "");
   return text.length > 120 ? text.slice(0, 117) + "…" : text;
 }
 
@@ -79,7 +80,7 @@ for (const path of files) {
   const source = readFileSync(join(ROOT, path), "utf8");
   if (!/^export\s/m.test(source)) continue; // skip side-effect-only modules
   const dir = path.includes("/", 3) ? path.slice(0, path.lastIndexOf("/")) : "js";
-  const title = path.slice(path.lastIndexOf("/") + 1).replace(/\.js$/, "");
+  const title = path.slice(path.lastIndexOf("/") + 1).replace(/\.(js|ts)$/, "");
   const exports = extractExports(source).map((e) => e.name);
   if (!byDir.has(dir)) byDir.set(dir, []);
   byDir.get(dir).push({ path, title, blurb: blurbFor(path, source), exports });

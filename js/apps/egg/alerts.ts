@@ -20,9 +20,9 @@ const TITLE_PREFIX = "(!) ";
 const BEEP_INTERVAL_MS = 45_000;
 
 let started = false;
-let originalTitle = null;
-let beepInterval = null;
-let unsubState = null;
+let originalTitle: string | null = null;
+let beepInterval: number | null = null;
+let unsubState: (() => void) | null = null;
 
 export function startAlerts() {
   if (started) return;
@@ -57,7 +57,7 @@ function applyAlerts() {
   const attention = !!(s && s.attention);
 
   // 1. Tray icon attention pulse — only when the window is not visible.
-  const eggWin = /** @type {HTMLElement} */ (document.querySelector(`${WINDOW_SEL}[name="Egg"]`));
+  const eggWin = document.querySelector(`${WINDOW_SEL}[name="Egg"]`) as HTMLElement;
   const windowVisible = eggWin && !eggWin.classList.contains("minimized") && !eggWin.dataset.closed;
   updateTray("egg", { attention: attention && !windowVisible });
 

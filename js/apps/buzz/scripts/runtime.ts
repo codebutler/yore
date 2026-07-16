@@ -15,7 +15,7 @@ import { now } from "../../../time.js";
 import { sendChatMessage, localEcho, roomTopic, setTopic } from "../rooms.js";
 import { getRoster } from "../../../buzz/presence.js";
 import { PRELUDE } from "./prelude.js";
-import { append as consoleAppend } from "./console.js";
+import { append as consoleAppend } from "./console.ts";
 import { WINDOW_SEL } from "../../../window-manager/window-el.js";
 
 // Outbound rate limit: cap per-script Chat.msg + Chat.action calls.
@@ -38,7 +38,7 @@ const MAX_TIMERS = 25;
 // host). Serialized JSON bytes.
 const MAX_STORAGE_BYTES = 64 * 1024;
 
-function shouldRateLimit(times) {
+function shouldRateLimit(times: number[]) {
   const now = Date.now();
   while (times.length > 0 && now - times[0] > SEND_WINDOW_MS) times.shift();
   if (times.length >= SEND_BUDGET) return true;
@@ -46,16 +46,16 @@ function shouldRateLimit(times) {
   return false;
 }
 
-function toHex(buf) {
+function toHex(buf: ArrayBuffer) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function sha256Hex(s) {
+async function sha256Hex(s: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return toHex(digest);
 }
 
-async function hmacHex(key, msg) {
+async function hmacHex(key: string, msg: string) {
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(key),
@@ -67,23 +67,23 @@ async function hmacHex(key, msg) {
   return toHex(sig);
 }
 
-function flashChannel(chan) {
+function flashChannel(chan: string) {
   // Channel windows are named "#slug" (the title mountWindow stamps).
   const name = chan.startsWith("#") ? chan : "#" + chan;
   const win = document.querySelector(`${WINDOW_SEL}[app="buzz"][name="${CSS.escape(name)}"]`);
-  if (win) requestAttention(/** @type {HTMLElement} */ (win));
+  if (win) requestAttention(win as HTMLElement);
 }
 
 // Embed a JS value as a Wren string literal carrying its JSON encoding
 // (the same double-stringify + \%-escape the bus bridge uses — Wren
 // interpolates %(...) inside string literals, and alias args are
 // user-typed text).
-function wrenJsonLiteral(value) {
+function wrenJsonLiteral(value: { chan: string; text?: string; args?: string }) {
   return wrenStr(JSON.stringify(value));
 }
 
 // Embed a JS string as a plain Wren string literal.
-function wrenStr(s) {
+function wrenStr(s: string) {
   return JSON.stringify(s).replace(/%/g, "\\%");
 }
 
@@ -91,9 +91,9 @@ function wrenStr(s) {
  * @param {string} name script display name (used in log prefixes)
  * @param {string} source Wren source to run after the prelude
  */
-export async function loadScript(name, source) {
+export async function loadScript(name: string, source: string) {
   const aliases = new Set();
-  const sendTimes = []; // sliding window for shouldRateLimit
+  const sendTimes: number[] = []; // sliding window for shouldRateLimit
 
   // Outgoing-text transform state. hasTransforms gates whether the send
   // path bothers re-entering this VM; lastTransformResult is the slot the
@@ -103,7 +103,7 @@ export async function loadScript(name, source) {
 
   // Assigned after createVM below; timer callbacks fire later and need a
   // handle on the VM to re-enter it via Sys.runTimer_.
-  let vm;
+  let vm: { interpret: (src: string) => Promise<unknown>; dispose: () => void; id?: number };
 
   // Active timers for this script: id -> { handle, repeat }. Cleared wholesale
   // on dispose so a torn-down script leaves nothing firing.
@@ -119,7 +119,7 @@ export async function loadScript(name, source) {
       return {};
     }
   };
-  const saveStorage = (obj) => {
+  const saveStorage = (obj: unknown) => {
     const json = JSON.stringify(obj);
     if (json.length > MAX_STORAGE_BYTES) {
       consoleAppend(name, `storage over ${MAX_STORAGE_BYTES} bytes; write dropped`, true);
@@ -138,7 +138,7 @@ export async function loadScript(name, source) {
   // each receives a JSON-encoded arg string and returns a JSON-encoded
   // result string.
   const methods = {
-    "chat.msg": async (json) => {
+    "chat.msg": async (json: string) => {
       const { chan, text } = JSON.parse(json);
       if (shouldRateLimit(sendTimes)) {
         consoleAppend(name, "rate-limited (msg dropped)", true);
@@ -153,7 +153,7 @@ export async function loadScript(name, source) {
     },
     // Action message (mIRC /me) — carries the action flag so peers fire
     // their on("action") handlers and it renders as "* name text".
-    "chat.action": async (json) => {
+    "chat.action": async (json: string) => {
       const { chan, text } = JSON.parse(json);
       if (shouldRateLimit(sendTimes)) {
         consoleAppend(name, "rate-limited (action dropped)", true);
@@ -167,7 +167,7 @@ export async function loadScript(name, source) {
       return "null";
     },
     // Local-only line (mIRC /echo) — never hits the wire, so no rate limit.
-    "chat.echo": async (json) => {
+    "chat.echo": async (json: string) => {
       const { chan, text } = JSON.parse(json);
       try {
         await localEcho(chan, text);
@@ -180,23 +180,23 @@ export async function loadScript(name, source) {
       beep();
       return "null";
     },
-    "chat.flash": (json) => {
+    "chat.flash": (json: string) => {
       flashChannel(JSON.parse(json));
       return "null";
     },
-    "chat.random": (json) => {
+    "chat.random": (json: string) => {
       const { lo, hi } = JSON.parse(json);
       const min = Math.min(lo, hi);
       const max = Math.max(lo, hi);
       return JSON.stringify(min + Math.floor(Math.random() * (max - min + 1)));
     },
-    "chat.registerAlias": (json) => {
+    "chat.registerAlias": (json: string) => {
       aliases.add(JSON.parse(json));
       return "null";
     },
     "chat.me": () => JSON.stringify(currentIdentity()?.screenName ?? ""),
-    "chat.topic": (json) => JSON.stringify(roomTopic(JSON.parse(json)) ?? null),
-    "chat.setTopic": async (json) => {
+    "chat.topic": (json: string) => JSON.stringify(roomTopic(JSON.parse(json)) ?? null),
+    "chat.setTopic": async (json: string) => {
       const { chan, text } = JSON.parse(json);
       try {
         await setTopic(chan, text);
@@ -205,7 +205,7 @@ export async function loadScript(name, source) {
       }
       return "null";
     },
-    "chat.query": async (json) => {
+    "chat.query": async (json: string) => {
       const nick = JSON.parse(json);
       const match = getRoster().find((r) => r.screenName === nick);
       if (!match) {
@@ -224,19 +224,19 @@ export async function loadScript(name, source) {
       hasTransforms = true;
       return "null";
     },
-    "chat.transformResult": (json) => {
+    "chat.transformResult": (json: string) => {
       lastTransformResult = JSON.parse(json).text;
       return "null";
     },
-    "sys.sha256": async (json) => JSON.stringify(await sha256Hex(JSON.parse(json))),
-    "sys.hmac": async (json) => {
+    "sys.sha256": async (json: string) => JSON.stringify(await sha256Hex(JSON.parse(json))),
+    "sys.hmac": async (json: string) => {
       const { key, msg } = JSON.parse(json);
       return JSON.stringify(await hmacHex(key, msg));
     },
     "sys.now": () => JSON.stringify(now()),
     "sys.time": () => JSON.stringify(new Date(now()).toTimeString().slice(0, 8)),
     "sys.date": () => JSON.stringify(new Date(now()).toISOString().slice(0, 10)),
-    "sys.setTimer": (json) => {
+    "sys.setTimer": (json: string) => {
       const { ms, repeat } = JSON.parse(json);
       if (timers.size >= MAX_TIMERS) {
         consoleAppend(name, `timer limit reached (${MAX_TIMERS}); ignored`, true);
@@ -246,7 +246,7 @@ export async function loadScript(name, source) {
       const id = nextTimerId++;
       const fire = () => {
         if (!repeat) timers.delete(id);
-        vm.interpret(`Sys.runTimer_(${id}, ${repeat ? "true" : "false"})`).catch((e) =>
+        vm.interpret(`Sys.runTimer_(${id}, ${repeat ? "true" : "false"})`).catch((e: unknown) =>
           console.warn(`[script:${name}] timer ${id} failed:`, e),
         );
       };
@@ -254,7 +254,7 @@ export async function loadScript(name, source) {
       timers.set(id, { handle, repeat });
       return JSON.stringify(id);
     },
-    "sys.clearTimer": (json) => {
+    "sys.clearTimer": (json: string) => {
       const id = JSON.parse(json);
       const t = timers.get(id);
       if (t) {
@@ -264,19 +264,19 @@ export async function loadScript(name, source) {
       }
       return "null";
     },
-    "storage.get": (json) => {
+    "storage.get": (json: string) => {
       const { key } = JSON.parse(json);
       const store = loadStorage();
       return JSON.stringify(key in store ? store[key] : null);
     },
-    "storage.set": (json) => {
+    "storage.set": (json: string) => {
       const { key, value } = JSON.parse(json);
       const store = loadStorage();
       store[key] = value;
       saveStorage(store);
       return "null";
     },
-    "storage.del": (json) => {
+    "storage.del": (json: string) => {
       const { key } = JSON.parse(json);
       const store = loadStorage();
       delete store[key];
@@ -311,12 +311,12 @@ export async function loadScript(name, source) {
     // Run this script's transform chain over `text`. Returns the rewritten
     // string, or null if a transform cancelled the send. On error or if the
     // VM wrote nothing, returns the input unchanged.
-    applyTransform: async (chan, text) => {
+    applyTransform: async (chan: string, text: string) => {
       lastTransformResult = text;
       await vm.interpret(`Chat.runTransform_(${wrenJsonLiteral({ chan, text })})`);
       return lastTransformResult;
     },
-    runAlias: (aliasName, chan, args) =>
+    runAlias: (aliasName: string, chan: string, args: string) =>
       vm.interpret(`Chat.runAlias_(${wrenStr(aliasName)}, ${wrenJsonLiteral({ chan, args })})`),
     dispose: () => {
       for (const t of timers.values()) {

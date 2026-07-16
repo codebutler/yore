@@ -25,20 +25,49 @@ const HOVER_ALPHA = 0.18;
 const PULSE_LIFE = 1000;
 const PULSE_SPEED = 0.3;
 
-function rgba(c, a) {
+function rgba(c: number[], a: number) {
   return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 }
-function trailKey(c, r) {
+function trailKey(c: number, r: number) {
   return c * 10000 + r;
 }
 
+// Animated label character state (typewriter + scale-in/out).
+type LabelChar = {
+  target: string;
+  targetCode: number;
+  startCode: number;
+  code: number;
+  startTime: number;
+  scale: number;
+  targetScale: number;
+  scaleStartTime: number;
+  display: string;
+  settled?: boolean;
+  removing?: boolean;
+};
+
+// The per-frame payload canvas-grid.js passes to every registered layer.
+type LayerFrame = {
+  ctx: CanvasRenderingContext2D;
+  theme: { crosshair: number[]; fill: number[]; text: number[] };
+  now: number;
+  dt: number;
+  W: number;
+  H: number;
+  CELL: number;
+  oY: number;
+  cols: number;
+  rows: number;
+};
+
 export function create() {
   let active = false;
-  let unregister = null;
-  let unregisterKey = null;
-  let unsubMinimize = null;
-  let pointerHandler = null;
-  let leaveHandler = null;
+  let unregister: (() => void) | null = null;
+  let unregisterKey: (() => void) | null = null;
+  let unsubMinimize: (() => void) | null = null;
+  let pointerHandler: ((ev: PointerEvent) => void) | null = null;
+  let leaveHandler: (() => void) | null = null;
 
   // Cursor + hover state. Tracked here (not in canvas-grid) because only
   // the crosshair cares about which element is under the pointer.
@@ -48,7 +77,7 @@ export function create() {
     hoverRow = -1;
   let prevCol = -1,
     prevRow = -1;
-  let hoveredEl = null;
+  let hoveredEl: HTMLElement | null = null;
 
   // Row+column trail map: every cell on the cursor's current row + column
   // gets stamped with the current timestamp, then fades over TRAIL_LIFE
@@ -57,8 +86,8 @@ export function create() {
 
   // Click pulses radiate horizontally + vertically out from the click
   // origin along its row and column.
-  let pulses = [];
-  let clickHandler = null;
+  let pulses: { col: number; row: number; time: number }[] = [];
+  let clickHandler: ((ev: MouseEvent) => void) | null = null;
 
   // Four crosshair points; collapse to the cursor when nothing is hovered.
   let crosshairs = [
@@ -82,11 +111,11 @@ export function create() {
   let labelTargetX = 0,
     labelTargetY = 0;
   let labelTargetText2 = "";
-  let labelChars = [];
+  let labelChars: LabelChar[] = [];
   let labelAlign = "left";
   let lastDrawTime = 0;
 
-  function onPointerMove(e) {
+  function onPointerMove(e: PointerEvent) {
     mouseX = e.clientX;
     mouseY = e.clientY;
     const resizing = getResizingWindow();
@@ -95,13 +124,13 @@ export function create() {
     // pointer-events: none so e.target never lands on it — look it up
     // directly. Scoped to cb-desktop to avoid Filer's in-window marquee
     // fighting with its containing window's own crosshair frame.
-    const desktopMarquee = document.querySelector("cb-desktop > .cb-marquee");
+    const desktopMarquee = document.querySelector<HTMLElement>("cb-desktop > .cb-marquee");
     if (desktopMarquee) {
       hoveredEl = desktopMarquee;
     } else if (resizing) {
       hoveredEl = resizing;
     } else {
-      hoveredEl = /** @type {HTMLElement} */ (e.target).closest(
+      hoveredEl = (e.target as HTMLElement).closest<HTMLElement>(
         ".grid-highlight, cb-task-button, cb-desktop-icon, " +
           "cb-start-menu, .cb-start-submenu, cb-taskbar, " +
           ".cb-context-menu, .cb-volume-flyout, .cb-dialog",
@@ -149,7 +178,7 @@ export function create() {
     mouseY = -1;
   }
 
-  function onClick(e) {
+  function onClick(e: MouseEvent) {
     const scrollOY = window.scrollY % CELL;
     pulses.push({
       col: Math.floor(e.clientX / CELL),
@@ -187,7 +216,7 @@ export function create() {
     window.addEventListener("pointermove", pointerHandler);
     document.addEventListener("mouseleave", leaveHandler);
     window.addEventListener("click", clickHandler);
-    unregisterKey = pushHandler("crosshair", (e) => {
+    unregisterKey = pushHandler("crosshair", (e: { key: string }) => {
       if (e.key === "Escape") {
         stop();
         return true;
@@ -197,7 +226,7 @@ export function create() {
     // A minimizing window's FLIP morph fires before pointermove gets a
     // chance to see the new dataset.animating flag, so explicitly drop
     // the reference here. Same intent as the old canvas-grid clearHoverIf.
-    unsubMinimize = busOn(TOPIC_BEFORE_MINIMIZE, (win) => {
+    unsubMinimize = busOn(TOPIC_BEFORE_MINIMIZE, (win: unknown) => {
       if (hoveredEl === win) hoveredEl = null;
     });
     unregister = registerLayer(draw);
@@ -254,7 +283,7 @@ export function create() {
     return active;
   }
 
-  function draw({ ctx, theme, now, W, H, cols, rows }) {
+  function draw({ ctx, theme, now, W, H, cols, rows }: LayerFrame) {
     const dt = lastDrawTime ? (now - lastDrawTime) / 1000 : 0.016;
     lastDrawTime = now;
     const lerpF = 1 - Math.exp(-14 * dt);
@@ -340,7 +369,8 @@ export function create() {
       // If the hovered element is an attached member of a window-group,
       // use the union rect of the whole cluster so the crosshair frames
       // the trio as a single entity. Detached members are excluded.
-      let rect = hoveredEl.getBoundingClientRect();
+      let rect: { left: number; top: number; right: number; bottom: number } =
+        hoveredEl.getBoundingClientRect();
       if (hoveredEl.matches && hoveredEl.matches(`${WINDOW_SEL}[group]:not([data-detached])`)) {
         const g = hoveredEl.getAttribute("group");
         const members = document.querySelectorAll(
@@ -491,7 +521,7 @@ export function create() {
       const newInnerLen = newInner.length;
       const diff = newInnerLen - oldInnerLen;
 
-      const builtInner = [];
+      const builtInner: LabelChar[] = [];
 
       if (diff >= 0) {
         const leftAdds = Math.ceil(diff / 2);
@@ -573,7 +603,7 @@ export function create() {
         builtInner.push(...oldInner);
       }
 
-      const leftBracket = labelChars[0] || {
+      const leftBracket: LabelChar = labelChars[0] || {
         target: "[",
         targetCode: 91,
         startCode: 91,
@@ -590,7 +620,7 @@ export function create() {
       leftBracket.targetScale = 1;
       if (leftBracket.scale === undefined) leftBracket.scale = 1;
 
-      const rightBracket =
+      const rightBracket: LabelChar =
         labelChars.length > 0 &&
         labelChars[labelChars.length - 1] &&
         !labelChars[labelChars.length - 1].removing

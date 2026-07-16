@@ -22,9 +22,17 @@ import { corpusBase, imagesBase, imagesInstalled, escapeHtml } from "./sections.
  *   isHome: () => boolean,
  * }} hooks
  */
-export function createReaderHost(webviewEl, hooks) {
-  const host = /** @type {HTMLElement} */ (webviewEl);
-  const root = /** @type {any} */ (host.shadowRoot);
+export function createReaderHost(
+  webviewEl: unknown,
+  hooks: {
+    lookup: (word: string) => Promise<{ html: string } | null>;
+    isCurrent: (token: number) => boolean;
+    activeKey: () => string;
+    isHome: () => boolean;
+  },
+) {
+  const host = webviewEl as HTMLElement;
+  const root = host.shadowRoot as ShadowRoot;
 
   function closePopover() {
     root?.querySelector(".omnia-defn-pop")?.remove();
@@ -37,10 +45,8 @@ export function createReaderHost(webviewEl, hooks) {
   // MAIN Omnia disc at /nations-media/. Resolve each <img data-omnia-nation>
   // off the mounted volume; hide any asset that isn't on this disc (e.g. a map
   // when the disc was built flags-only) so the header stays tidy.
-  async function hydrateNationMedia(token) {
-    const imgs = /** @type {HTMLImageElement[]} */ ([
-      ...root.querySelectorAll("img[data-omnia-nation]"),
-    ]);
+  async function hydrateNationMedia(token: number) {
+    const imgs = [...root.querySelectorAll("img[data-omnia-nation]")] as HTMLImageElement[];
     if (!imgs.length) return;
     let base;
     try {
@@ -64,7 +70,7 @@ export function createReaderHost(webviewEl, hooks) {
   // disc/corpus drift) — say so inline, so an installed-but-empty figure reads
   // as "not on this disc" rather than a silent blank. When the disc is NOT
   // installed, the install CTA already explains it, so just collapse the <img>.
-  function markFigureMissing(img, installed) {
+  function markFigureMissing(img: HTMLImageElement, installed: boolean) {
     const fig = img.closest(".omnia-fig");
     if (!fig) return;
     fig.classList.add("omnia-fig-missing");
@@ -83,10 +89,8 @@ export function createReaderHost(webviewEl, hooks) {
   // The plates live under "<section-key>/" on the disc (encyclopedia/), so
   // resolve against the active section's dir — snapshotted up front since the
   // async resolves outlive the call.
-  async function hydrateFigures(token) {
-    const imgs = /** @type {HTMLImageElement[]} */ ([
-      ...root.querySelectorAll("img[data-omnia-img]"),
-    ]);
+  async function hydrateFigures(token: number) {
+    const imgs = [...root.querySelectorAll("img[data-omnia-img]")] as HTMLImageElement[];
     if (!imgs.length) return;
     const dir = hooks.activeKey();
     if (await imagesInstalled()) {
@@ -146,14 +150,14 @@ export function createReaderHost(webviewEl, hooks) {
     // to its top-level ancestor (and fall back to appending if there isn't one).
     const article = root.querySelector(".omnia-article");
     const firstFig = root.querySelector(".omnia-fig");
-    let ref = /** @type {Node | null} */ (firstFig);
+    let ref = firstFig as Node | null;
     while (ref && ref.parentNode !== article) ref = ref.parentNode;
     (article ?? root).insertBefore(banner, ref ?? null);
   }
 
   // Runs after content.ts renders a section entry — resolves the figure/
   // nation-media plates its raw HTML referenced.
-  function hydrateEntry(token) {
+  function hydrateEntry(token: number) {
     hydrateFigures(token);
     hydrateNationMedia(token);
   }
@@ -161,8 +165,8 @@ export function createReaderHost(webviewEl, hooks) {
   // Any click in the content root that ISN'T inside the popover dismisses it
   // (content.ts's WebView.onIntent handles section/random/xref navigation
   // separately, off the same clicks).
-  root.addEventListener("click", (e) => {
-    const t = /** @type {HTMLElement} */ (e.target);
+  root.addEventListener("click", (e: Event) => {
+    const t = e.target as HTMLElement;
     if (t.closest(".omnia-defn-pop")) return; // clicks inside the popover
     closePopover();
   });
@@ -173,11 +177,11 @@ export function createReaderHost(webviewEl, hooks) {
 
   // The word at a point, expanded from the caret position. More reliable
   // than reading the selection (and works headless), and pierces the shadow.
-  function wordAtPoint(x, y) {
+  function wordAtPoint(x: number, y: number) {
     const range = document.caretRangeFromPoint?.(x, y);
     if (!range || range.startContainer.nodeType !== Node.TEXT_NODE) return "";
     const text = range.startContainer.textContent ?? "";
-    const isW = (c) => c && /[A-Za-z'-]/.test(c);
+    const isW = (c: string) => c && /[A-Za-z'-]/.test(c);
     let s = range.startOffset;
     let end = s;
     while (s > 0 && isW(text[s - 1])) s--;
@@ -185,11 +189,13 @@ export function createReaderHost(webviewEl, hooks) {
     return text.slice(s, end).replace(/^['-]+|['-]+$/g, "");
   }
 
-  root.addEventListener("dblclick", async (e) => {
+  root.addEventListener("dblclick", async (evt: Event) => {
+    const e = evt as MouseEvent;
     if (hooks.isHome()) return; // not on the Home splash
     let word = wordAtPoint(e.clientX, e.clientY);
     if (!word) {
-      const sel = root.getSelection ? root.getSelection() : window.getSelection();
+      const shadowSel = root as ShadowRoot & { getSelection?: () => Selection | null };
+      const sel = shadowSel.getSelection ? shadowSel.getSelection() : window.getSelection();
       word = (sel?.toString() || "").trim();
     }
     if (!/^[A-Za-z][A-Za-z'-]{1,30}$/.test(word)) return;

@@ -12,7 +12,7 @@
 // agent.js (with agent.test.js); the pure reply/label helpers in butler-model.ts.
 
 import { createVoice } from "../../tts/index.js";
-import { createAgent, STANDARD_ANIMATIONS } from "./agent.js";
+import { createAgent, STANDARD_ANIMATIONS } from "./agent.ts";
 import { splitStageDirections } from "./butler-model.ts";
 import { effect } from "../../../sdk/gui/reactive.ts";
 import type { ButlerStore } from "./store.ts";

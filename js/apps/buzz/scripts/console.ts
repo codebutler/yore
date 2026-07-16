@@ -11,9 +11,9 @@ import { showWindowGroup } from "../../../window-actions.js";
 import { update as updateTray } from "../../../taskbar/tray.js";
 
 const LINE_CAP = 1000;
-const lines = [];
-let logEl = null;
-let statsEl = null;
+const lines: { text: string; isError: boolean }[] = [];
+let logEl: HTMLPreElement | null = null;
+let statsEl: HTMLElement | null = null;
 let scriptCount = 0;
 let errorCount = 0;
 let autoShownThisSession = false;
@@ -43,7 +43,7 @@ function renderStats() {
   statsEl.textContent = s + e;
 }
 
-function appendDom(text, isError) {
+function appendDom(text: string, isError: boolean) {
   if (!logEl) return;
   if (isError) {
     const span = document.createElement("span");
@@ -56,7 +56,7 @@ function appendDom(text, isError) {
   logEl.scrollTop = logEl.scrollHeight;
 }
 
-export function append(scriptName, line, isError = false) {
+export function append(scriptName: string, line: string, isError = false) {
   const prefix = `[${timeStr()}] [${scriptName}]`;
   const text = isError ? `${prefix} ERROR: ${line}` : `${prefix} ${line}`;
   lines.push({ text, isError });
@@ -99,11 +99,11 @@ export async function showConsole() {
     width: 640,
     height: 360,
     body: buildBody,
-    setup: (_win, root) => {
-      logEl = root.querySelector(".buzz-console-log");
-      statsEl = root.querySelector(".buzz-console-stats");
+    setup: (_win: unknown, root: ParentNode) => {
+      logEl = root.querySelector(".buzz-console-log") as HTMLPreElement | null;
+      statsEl = root.querySelector(".buzz-console-stats") as HTMLElement | null;
       // Replay buffer into the freshly-mounted DOM.
-      logEl.textContent = "";
+      if (logEl) logEl.textContent = "";
       for (const { text, isError } of lines) appendDom(text, isError);
       renderStats();
     },

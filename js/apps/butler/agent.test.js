@@ -6,7 +6,7 @@ import {
   resolveAnimation,
   directionFromTo,
   durationForSpeed,
-} from "./agent.js";
+} from "./agent.ts";
 
 test("every Standard Animation resolves to a known gesture category", () => {
   for (const name of STANDARD_ANIMATIONS) {

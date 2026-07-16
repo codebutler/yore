@@ -21,9 +21,23 @@ import { isTextInput } from "../../keyboard.js";
  *            getCamera?: () => { x: number, w: number, h: number },
  *            getCanvasSize?: () => { cw: number, ch: number } }} [handlers] */
 export function attachInput(
-  win,
-  canvas,
-  { onPauseToggle, onMissileLaunch, onOrderToggle, onOrderUnit, getCamera, getCanvasSize } = {},
+  win: { setKeyHandler?: (fn: (e: KeyboardEvent) => boolean) => void } | null,
+  canvas: HTMLCanvasElement,
+  {
+    onPauseToggle,
+    onMissileLaunch,
+    onOrderToggle,
+    onOrderUnit,
+    getCamera,
+    getCanvasSize,
+  }: {
+    onPauseToggle?: (paused: boolean) => void;
+    onMissileLaunch?: () => void;
+    onOrderToggle?: (open: boolean) => void;
+    onOrderUnit?: (id: string) => void;
+    getCamera?: () => { x: number; w: number; h: number };
+    getCanvasSize?: () => { cw: number; ch: number };
+  } = {},
 ) {
   const state = {
     aimX: 0,
@@ -45,7 +59,7 @@ export function attachInput(
     // The canvas lives in the window's shadow root, so the document-level
     // pointerLockElement retargets to the shadow HOST — read it off the
     // canvas's own root node instead.
-    const rootNode = /** @type {Document | ShadowRoot} */ (canvas.getRootNode());
+    const rootNode = canvas.getRootNode() as Document | ShadowRoot;
     state.locked = (rootNode.pointerLockElement ?? document.pointerLockElement) === canvas;
   }
   document.addEventListener("pointerlockchange", onLockChange);
@@ -53,7 +67,7 @@ export function attachInput(
   // Click-to-lock when the canvas receives a left-button gesture.
   // Pointer lock MUST be requested from inside a user-gesture handler,
   // so this listener stays on the canvas element itself.
-  const onClickCanvas = (e) => {
+  const onClickCanvas = (e: MouseEvent) => {
     if (e.button === 0 && !state.locked) requestLock();
     // Don't preventDefault — let other handlers see it.
   };
@@ -61,7 +75,7 @@ export function attachInput(
 
   // ── Mouse motion (delta-based while locked, absolute when free) ──
   const aim = { sx: canvas.width / 2, sy: canvas.height / 2 };
-  const onMouseMove = (e) => {
+  const onMouseMove = (e: MouseEvent) => {
     if (state.locked) {
       aim.sx += e.movementX;
       aim.sy += e.movementY;
@@ -85,7 +99,7 @@ export function attachInput(
   }
 
   // ── Mouse buttons ──
-  const onDown = (e) => {
+  const onDown = (e: MouseEvent) => {
     // While locked, all clicks belong to us. While unlocked, only count
     // clicks that actually hit the canvas. e.target retargets to the
     // shadow host on document-level listeners — walk composedPath().
@@ -96,16 +110,16 @@ export function attachInput(
       e.preventDefault();
     }
   };
-  const onUp = (e) => {
+  const onUp = (e: MouseEvent) => {
     if (e.button === 0) state.firing = false;
     if (e.button === 2) state.bombing = false;
   };
-  const onContext = (e) => {
+  const onContext = (e: Event) => {
     e.preventDefault();
   };
 
   // ── Keyboard via window-local handler ──
-  function onKeyDown(e) {
+  function onKeyDown(e: KeyboardEvent) {
     if (isTextInput(e)) return false;
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
     const k = e.key.toLowerCase();
@@ -123,7 +137,7 @@ export function attachInput(
     // only while the panel is open, so the digits don't collide with
     // future weapon-cycle bindings.
     if (state.orderPanelOpen && k >= "1" && k <= "6") {
-      const map = {
+      const map: Record<string, string> = {
         1: "infantry",
         2: "engineer",
         3: "missile-van",
@@ -145,7 +159,7 @@ export function attachInput(
     }
     return false;
   }
-  win.setKeyHandler?.(onKeyDown);
+  win?.setKeyHandler?.(onKeyDown);
 
   document.addEventListener("mousemove", onMouseMove);
   document.addEventListener("mousedown", onDown);

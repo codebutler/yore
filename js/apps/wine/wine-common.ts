@@ -1,0 +1,281 @@
+// wine-common.ts — pure, DOM-free helpers shared by BOTH Wine drivers: the
+// legacy main-thread driver (wine-window.ts) and the worker path
+// (worker/guest-main.ts + wine-worker-shell.ts, issue #594). Everything here
+// must stay importable under the no-DOM gate (webworker lib) AND the drivers
+// unit (dom lib): structural types only, no DOM/worker globals at module load.
+
+import type { GuestFs } from "./mirror.ts";
+import type { WineDecorations } from "./settings.ts";
+
+export const VENDOR_BASE = "vendor/wine-assembly/";
+
+// Load order mirrors upstream index.html (compile-wat.js is worker-only and
+// recorder.js is not vendored).
+export const RUNTIME_SCRIPTS = [
+  "lib/mem-utils.js",
+  "lib/dib.js",
+  "lib/resources-icon.js",
+  "lib/renderer-input.js",
+  "lib/renderer.js",
+  "lib/dll-loader.js",
+  "lib/storage.js",
+  "lib/filesystem.js",
+  "lib/hlp-parser.js",
+  "lib/vendor/webaudio-tinysynth.js",
+  "lib/host-imports.js",
+  "lib/thread-manager.js",
+  "host.js",
+];
+
+// The guest worker skips webaudio-tinysynth: it's DOM/AudioContext-bound
+// (customElements at load), and host-imports' `window.WebAudioTinySynth`
+// lookup is guarded — MIDI simply stays silent until audio is bridged to the
+// main thread (issue #594 phase 3).
+export const WORKER_RUNTIME_SCRIPTS = RUNTIME_SCRIPTS.filter(
+  (f) => f !== "lib/vendor/webaudio-tinysynth.js",
+);
+
+// Managed mode keeps a fixed guest screen (windows are cropped + re-hosted, so
+// the guest's own coordinate space is invisible). Native mode instead makes the
+// guest screen == the real pc desktop so window coordinates ARE pc-desktop
+// coordinates.
+export const GUEST_W = 640;
+export const GUEST_H = 480;
+
+export const WM_CLOSE = 0x0010;
+const WS_CAPTION = 0x00c00000;
+const WS_BORDER = 0x00800000;
+
+// ── Structural types for the vendored classic-script globals ──────────────
+// (The slices both drivers touch; each side declares its own richer local
+// types where it needs more.)
+
+export interface WineExports {
+  get_staging(): number;
+  load_pe(len: number): number;
+  init_dx_com_thunks?(): void;
+  set_exe_name?(ptr: number, len: number): void;
+  set_extra_cmdline?(ptr: number, len: number): void;
+  set_winver?(ver: number): void;
+  post_message_q?(hwnd: number, msg: number, wParam: number, lParam: number): void;
+  menu_open_hwnd?(): number;
+  menu_open_top?(): number;
+  menu_open_hover?(): number;
+  menu_bar_item_x?(hwnd: number, top: number): number;
+  menu_paint_dropdown?(hwnd: number, top: number, x: number, y: number, hover: number): void;
+  menu_dropdown_height?(hwnd: number, top: number): number;
+  wnd_top_level?(hwnd: number): number;
+}
+
+/** The slice of a WineAssembly instance the exe/sibling loaders touch. */
+export interface WineExeHost {
+  instance: { exports: WineExports } | null;
+  memory: { buffer: ArrayBufferLike } | null;
+  hostCtx?: { vfs?: GuestFs; lastUnimplemented?: string };
+  _exeBytes?: Uint8Array;
+  _exeName?: string;
+  _exeUrl?: string;
+}
+
+// ── Guest window geometry ──────────────────────────────────────────────────
+
+/** The crop of the guest back-canvas a view shows.
+ *    managed — everything EXCEPT the caption band and outer resize border (the
+ *      region real Wine leaves to the app when the host WM owns the frame; the
+ *      menu bar stays). Matches `_computeClientRect`'s fallback metrics (3px
+ *      frame, 19px caption, 4px bottom band).
+ *    native  — the WHOLE window (caption + border included): the guest's own
+ *      Win98 decoration IS the frame, shown in a chromeless pc window. */
+export function contentCrop(
+  win: { style: number; w: number; h: number },
+  mode: WineDecorations,
+): { x: number; y: number; w: number; h: number } {
+  if (mode === "native") {
+    return { x: 0, y: 0, w: Math.max(1, win.w), h: Math.max(1, win.h) };
+  }
+  const style = win.style >>> 0;
+  const hasCaption = (style & WS_CAPTION) === WS_CAPTION;
+  const hasBorder = hasCaption || !!(style & WS_BORDER);
+  const bw = hasBorder ? 3 : 0;
+  const top = bw + (hasCaption ? 19 : 0);
+  const bot = hasBorder ? 4 : 0;
+  return {
+    x: bw,
+    y: top,
+    w: Math.max(1, win.w - bw * 2),
+    h: Math.max(1, win.h - top - bot),
+  };
+}
+
+// ── Failure narration ──────────────────────────────────────────────────────
+
+/** Turn the interpreter's raw crash line — "ERROR: <msg> @ EIP=0x… yield=N
+ *  [unimplemented: X]" — into a human-readable one sentence. */
+export function cleanErrorLine(line: string): string {
+  const base = /^ERROR:\s*(.*?)\s*@ EIP=/.exec(line)?.[1] ?? line.replace(/^ERROR:\s*/, "");
+  const unimpl = /\[unimplemented:\s*([^\]]+)\]/.exec(line)?.[1];
+  if (unimpl) return `${base || "The program crashed"} (unimplemented Windows API: ${unimpl}).`;
+  return base || "The program crashed at startup.";
+}
+
+// ── Exe / guest-VFS loading (port of host.js loadExe minus its fetch) ──────
+
+/** Load the exe bytes into the interpreter (bytes come from pc's VFS). */
+export function loadExeBytes(wine: WineExeHost, bytes: Uint8Array, name: string): number {
+  const ex = wine.instance!.exports;
+  const staging = ex.get_staging();
+  new Uint8Array(wine.memory!.buffer).set(bytes, staging);
+  const entry = ex.load_pe(bytes.length);
+  ex.init_dx_com_thunks?.();
+  wine._exeBytes = bytes;
+  wine._exeName = name;
+  wine._exeUrl = "";
+  const vfs = wine.hostCtx?.vfs;
+  if (vfs) {
+    vfs.files.set("c:\\app.exe", { data: bytes, attrs: 0x20 });
+    vfs.files.set("c:\\" + name.toLowerCase(), { data: bytes, attrs: 0x20 });
+  }
+  if (ex.set_exe_name) {
+    const nameBytes = new TextEncoder().encode(name);
+    new Uint8Array(wine.memory!.buffer).set(nameBytes, staging);
+    ex.set_exe_name(staging, nameBytes.length);
+  }
+  return entry;
+}
+
+/** Map the exe's pc-VFS sibling files into the guest C:\ (lowercased backslash
+ *  paths, parent dirs registered so GetFileAttributes(dir) sees a directory —
+ *  mirrors host.js loadFiles()). */
+export function importSiblings(
+  wine: WineExeHost,
+  siblings: Array<{ relPath: string; bytes: Uint8Array }>,
+): void {
+  const vfs = wine.hostCtx?.vfs;
+  if (!vfs) return;
+  for (const { relPath, bytes } of siblings) {
+    const p = "c:\\" + relPath.replace(/\//g, "\\").toLowerCase();
+    vfs.files.set(p, { data: bytes, attrs: 0x20 });
+    let d = p;
+    for (;;) {
+      const i = d.lastIndexOf("\\");
+      if (i <= 2) break;
+      d = d.slice(0, i);
+      vfs.dirs.add(d);
+    }
+  }
+}
+
+// ── DLL resolution ─────────────────────────────────────────────────────────
+
+/** Non-system DLLs that must be supplied as real files (the interpreter
+ *  implements the Win32 core — kernel32/user32/gdi32/… — natively, but these
+ *  are ordinary libraries a program ships or expects alongside it). Used only
+ *  to name a missing dependency in the failure alert. */
+export const NEEDS_DLL_FILE = new Set([
+  "msvcrt.dll",
+  "mfc42.dll",
+  "mfc42u.dll",
+  "msvcp60.dll",
+  "oleaut32.dll",
+  "d3drm.dll",
+  "cards.dll",
+]);
+
+/** The VC6 / MFC 4.2 usermode runtime DLLs vendored under vendor/wine-runtime
+ *  (see its SOURCE.md). Served as a fallback when a program imports one but its
+ *  file isn't sitting next to the exe — so MFC/CRT apps (mspaint, wordpad, …)
+ *  run without the user hand-placing DLLs. Basenames are lowercase. */
+export const BUNDLED_RUNTIME_DLLS = new Set([
+  "mfc42.dll",
+  "mfc42u.dll",
+  "msvcp60.dll",
+  "msvcrt.dll",
+  "msvcirt.dll",
+  "oleaut32.dll",
+  "olepro32.dll",
+  "comcat.dll",
+  "asycfilt.dll",
+]);
+
+/** Fetch one bundled runtime DLL from `base` (absolute or page-relative URL of
+ *  vendor/wine-runtime/, trailing slash). Null when absent/unreachable. */
+export async function loadBundledRuntimeDll(
+  base: string,
+  name: string,
+): Promise<Uint8Array | null> {
+  try {
+    const resp = await fetch(base + name);
+    if (!resp.ok) return null;
+    return new Uint8Array(await resp.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+/** Resolve the full DLL set: start from the exe's imports + the caller's
+ *  list, and pull each one's bytes from a sibling file or — as a fallback —
+ *  the bundled VC6/MFC4.2 runtime. Recurse through each resolved DLL's own
+ *  imports so a program that ships none of the runtime still links
+ *  mfc42 → msvcrt/msvcp60/oleaut32. System DLLs the interpreter implements
+ *  natively resolve to nothing and are skipped. */
+export async function resolveDllSet(opts: {
+  wanted: Set<string>;
+  byBase: Map<string, Uint8Array>;
+  detect: (bytes: Uint8Array) => string[];
+  runtimeDllBase: string;
+}): Promise<Map<string, Uint8Array>> {
+  const resolved = new Map<string, Uint8Array>();
+  const queue = Array.from(opts.wanted);
+  while (queue.length) {
+    const name = queue.shift()!;
+    if (resolved.has(name)) continue;
+    const bytes =
+      opts.byBase.get(name) ??
+      (BUNDLED_RUNTIME_DLLS.has(name)
+        ? await loadBundledRuntimeDll(opts.runtimeDllBase, name)
+        : null);
+    if (!bytes) continue;
+    resolved.set(name, bytes);
+    try {
+      for (const dep of opts.detect(bytes) || []) {
+        const d = dep.toLowerCase();
+        if (!resolved.has(d)) queue.push(d);
+      }
+    } catch {
+      /* best-effort dependency scan */
+    }
+  }
+  return resolved;
+}
+
+/** Order a resolved DLL set so every dependency precedes its dependents (mfc42
+ *  imports msvcrt/msvcp60/oleaut32) — DFS topological sort over each DLL's own
+ *  import table, restricted to DLLs actually in the set. Cycles are broken by
+ *  the `visiting` guard. */
+export function orderDllsByDeps(
+  resolved: Map<string, Uint8Array>,
+  detect: (bytes: Uint8Array) => string[],
+): Array<{ name: string; bytes: Uint8Array }> {
+  const order: Array<{ name: string; bytes: Uint8Array }> = [];
+  const done = new Set<string>();
+  const visiting = new Set<string>();
+  const visit = (name: string): void => {
+    if (done.has(name) || visiting.has(name)) return;
+    const bytes = resolved.get(name);
+    if (!bytes) return;
+    visiting.add(name);
+    try {
+      for (const dep of detect(bytes) || []) {
+        const d = dep.toLowerCase();
+        if (resolved.has(d)) visit(d);
+      }
+    } catch {
+      /* best-effort dependency scan */
+    }
+    visiting.delete(name);
+    done.add(name);
+    order.push({ name, bytes });
+  };
+  for (const name of resolved.keys()) visit(name);
+  return order;
+}

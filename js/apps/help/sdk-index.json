@@ -2157,6 +2157,7 @@
             "readVfsTree",
             "writeTree",
             "createFsBridge",
+            "persistMirrorOps",
             "createVfsMirror"
           ]
         },

@@ -262,6 +262,57 @@ export function createFsBridge(FS, { sysDirs = new Set() } = {}) {
 }
 
 /**
+ * Apply a captured mirror job to the VFS under `vfsDir` — the persistence
+ * half of createVfsMirror, exported standalone so a guest FS living OFF this
+ * thread (Wine's worker runner, #594: the worker captures + coalesces its own
+ * ops and posts them over) can persist without a live bridge here. All paths
+ * are confined to vfsDir; a `bytes: null` write is skipped (the file vanished
+ * between mutation and capture — a delete in the same job covers it).
+ *
+ * `selfEcho` is createVfsMirror's echo-suppression set: each mutation's VFS
+ * path sits in it for the mutation's duration so the mirror's own inbound
+ * subscription (which fires synchronously inside write/remove) doesn't loop
+ * our change back into the FS. Standalone callers have no inbound
+ * subscription — they pass nothing and the bookkeeping is skipped.
+ * @param {string} vfsDir
+ * @param {{ writes: Array<{ rel: string, bytes: Uint8Array | null }>, deletes: string[] }} job
+ * @param {Set<string> | null} [selfEcho]
+ */
+export async function persistMirrorOps(vfsDir, { writes, deletes }, selfEcho = null) {
+  for (const { rel, bytes } of writes) {
+    if (!bytes) continue; // gone since capture — a delete will cover it
+    for (const dir of parentDirs(rel)) {
+      const vp = vfsDir + "/" + dir;
+      selfEcho?.add(vp);
+      const e = await stat(vp).catch(() => null);
+      if (!e) await mkdir(vp).catch(() => {});
+      selfEcho?.delete(vp);
+    }
+    // Cast: lib.dom's BlobPart wants Uint8Array<ArrayBuffer>, but bytes may be
+    // typed over ArrayBufferLike (worker-posted views) — Blob copies either.
+    const blob = new Blob([/** @type {BlobPart} */ (bytes)], {
+      type: "application/octet-stream",
+    });
+    const vp = vfsDir + "/" + rel;
+    selfEcho?.add(vp);
+    await write(vp, {
+      type: "file",
+      blob,
+      mime: "application/octet-stream",
+      size: blob.size,
+      origName: rel.split("/").pop(),
+    }).catch((e) => console.warn("[wasm-fs] persist write:", rel, e));
+    selfEcho?.delete(vp);
+  }
+  for (const rel of deletes) {
+    const vp = vfsDir + "/" + rel;
+    selfEcho?.add(vp);
+    await remove(vp).catch(() => {}); // may already be gone
+    selfEcho?.delete(vp);
+  }
+}
+
+/**
  * Two-way live mirror between a VFS folder and an emscripten FS
  * (hoisted from DOSBox's bespoke implementation).
  *
@@ -320,7 +371,7 @@ export function createVfsMirror({
 
   async function flush() {
     flushTimer = null;
-    await persistCaptured(capturePending());
+    await persistMirrorOps(vfsDir, capturePending(), selfEcho);
   }
 
   // Drain pending ops, reading current bytes off the live FS NOW
@@ -337,39 +388,8 @@ export function createVfsMirror({
     };
   }
 
-  // Apply a captured job to the VFS. All paths are confined to vfsDir.
-  // Each mutation's VFS path sits in selfEcho for its duration so the
-  // inbound subscription (which fires synchronously inside
-  // write/remove) doesn't loop our own changes back into the FS.
-  async function persistCaptured({ writes, deletes }) {
-    for (const { rel, bytes } of writes) {
-      if (!bytes) continue; // gone since capture — a delete will cover it
-      for (const dir of parentDirs(rel)) {
-        const vp = vfsDir + "/" + dir;
-        selfEcho.add(vp);
-        const e = await stat(vp).catch(() => null);
-        if (!e) await mkdir(vp).catch(() => {});
-        selfEcho.delete(vp);
-      }
-      const blob = new Blob([bytes], { type: "application/octet-stream" });
-      const vp = vfsDir + "/" + rel;
-      selfEcho.add(vp);
-      await write(vp, {
-        type: "file",
-        blob,
-        mime: "application/octet-stream",
-        size: blob.size,
-        origName: rel.split("/").pop(),
-      }).catch((e) => console.warn("[wasm-fs] persist write:", rel, e));
-      selfEcho.delete(vp);
-    }
-    for (const rel of deletes) {
-      const vp = vfsDir + "/" + rel;
-      selfEcho.add(vp);
-      await remove(vp).catch(() => {}); // may already be gone
-      selfEcho.delete(vp);
-    }
-  }
+  // Persistence lives in the exported persistMirrorOps above (flush passes
+  // selfEcho so inbound echo-suppression keeps working).
 
   // ── Inbound: VFS folder → live FS ─────────────────────────────────
 

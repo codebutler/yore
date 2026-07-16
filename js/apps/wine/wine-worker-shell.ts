@@ -1,0 +1,918 @@
+// wine-worker-shell.ts — the MAIN-THREAD side of Wine's worker runner (issue
+// #594). The whole vendored wine-assembly interpreter stack — wasm run loop,
+// renderer, managed compositor, guest-coordinate input mapping, guest VFS —
+// lives in ONE dedicated Worker (./worker/guest-worker.js); this driver is a
+// thin shell with the legacy wine-window.ts public surface that:
+//
+//   - mounts/adopts a pc window per guest top-level window and hands each
+//     one's canvas to the worker via transferControlToOffscreen — the worker
+//     owns the bitmap from then on. After the transfer, reading OR writing
+//     canvas.width/height on the placeholder element THROWS, so the shell
+//     tracks each view's logical size itself (lastW/lastH, fed by view-open /
+//     view-geom) and only ever touches style.width/height (CSS px).
+//   - forwards DOM input as canvas-local device px (or absolute pc-desktop
+//     coords in native mode, whose mapping is window-independent) — the guest
+//     mapping, Win32 modal blocking, and z-raise all live worker-side.
+//   - persists the worker's captured guest-C:\ writes (mirror-ops → the
+//     shared persistMirrorOps) and registry/INI write-throughs (storage-set).
+//   - watchdogs the worker's heartbeat — the actual deliverable of #594: a
+//     wedged guest program freezes ITS worker, never the tab, and the shell
+//     offers "End Program" / "Wait" instead of the desktop dying with it.
+//
+// Message contract: ./worker/protocol.ts (frozen, imported by both sides).
+// DOM-typed, zero `any`, registered in tsconfig.drivers.json (which also
+// exempts it from the no-DOM gate).
+
+import { mountToolkitWindow } from "../../gui-app.ts";
+import { closeWindow, showWindowGroup } from "../../window-actions.js";
+import { alertDialog, confirmDialog } from "../../dialog.js";
+import { persistMirrorOps } from "../../wasm-fs/index.js";
+import { buildGuestFrame } from "./view.ts";
+import {
+  keepForBrowser,
+  type WineBootInput,
+  type WineCallbacks,
+  type WineDriver,
+} from "./wine-window.ts";
+import type { WineDecorations } from "./settings.ts";
+import { VENDOR_BASE, GUEST_W, GUEST_H } from "./wine-common.ts";
+import {
+  WATCHDOG_TIMEOUT_MS,
+  SHUTDOWN_GRACE_MS,
+  type BootMessage,
+  type DropdownMessage,
+  type ExitedMessage,
+  type InputKind,
+  type MainToWorker,
+  type MirrorOpsMessage,
+  type ViewOpenMessage,
+  type WorkerToMain,
+} from "./worker/protocol.ts";
+
+// ── Session caches (module-level: paid once per page, not per launch) ──────
+
+/** The compiled x86-interpreter module, posted back by the worker's first-boot
+ *  WAT compile (`compiled`) and handed into every subsequent boot so relaunch
+ *  never recompiles (the worker-side analog of WineAssembly._wasmModulePromise). */
+let cachedWasmModule: WebAssembly.Module | null = null;
+
+/** Session cache for src/api_table.json (the shell pre-fetches it so the
+ *  worker's init never does a relative fetch that would 404 off our layout —
+ *  same reasoning as wine-window.ts's ensureApiTable). */
+let apiTablePromise: Promise<unknown> | null = null;
+
+/** TEST-ONLY (scripts/e2e/wine-worker.mjs): live drivers' hang-posters. The
+ *  e2e freeze test needs a real wedged worker; `debugHangGuests()` sends every
+ *  running guest the protocol's debug-hang (an infinite loop in the worker) so
+ *  the watchdog path is proven end-to-end without a wedging guest program. */
+const hangHooks = new Set<() => void>();
+
+export function debugHangGuests(): number {
+  for (const hang of hangHooks) hang();
+  return hangHooks.size;
+}
+
+function ensureApiTable(): Promise<unknown> {
+  if (!apiTablePromise) {
+    const p = fetch(VENDOR_BASE + "src/api_table.json").then((r) => {
+      if (!r.ok) throw new Error("api_table.json: HTTP " + r.status);
+      return r.json();
+    });
+    apiTablePromise = p;
+    // Allow a retry after a failed fetch instead of caching the rejection.
+    p.catch(() => {
+      if (apiTablePromise === p) apiTablePromise = null;
+    });
+  }
+  return apiTablePromise;
+}
+
+// The usable pc desktop (#content is fixed inset:0, so its origin is the
+// viewport; subtract the taskbar so a maximized guest window doesn't hide under
+// it). This is the guest's screen size in native mode. (Replicates the
+// unexported helper in wine-window.ts — both files are DOM drivers.)
+function desktopSize(): { w: number; h: number } {
+  const taskbar = document.querySelector("cb-taskbar");
+  const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
+  return {
+    w: Math.max(320, window.innerWidth),
+    h: Math.max(240, window.innerHeight - taskH),
+  };
+}
+
+// Mirror rel paths come from the worker (untrusted once it runs guest code):
+// confine them to plain descending paths before they touch the VFS — no
+// absolute paths, no backslashes, no "."/".." (or empty) segments.
+function isSafeRel(rel: string): boolean {
+  if (typeof rel !== "string" || !rel || rel.startsWith("/") || rel.includes("\\")) return false;
+  return rel.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
+}
+
+// One pc cb-window presenting one guest top-level window. lastW/lastH are the
+// tracked logical (device-px) canvas size — the ONLY size source after the
+// canvas transfers its control (the element's width/height attrs are frozen
+// and throw on access). lastX/lastY are guest-desktop coords (native-mode
+// window position); `title` buffers the latest caption so a secondary mounting
+// asynchronously picks it up.
+interface ShellView {
+  hwnd: number;
+  primary: boolean;
+  canvasEl: HTMLCanvasElement | null;
+  host: HTMLElement | null;
+  winEl: HTMLElement | null;
+  setTitle: (t: string) => void;
+  lastW: number;
+  lastH: number;
+  lastX: number;
+  lastY: number;
+  title: string;
+  fitted: boolean;
+  unwire: (() => void) | null;
+}
+
+export function createWineWorkerDriver(
+  hostEl: unknown,
+  cb: WineCallbacks,
+  mode: WineDecorations = "managed",
+): WineDriver {
+  const host = hostEl as HTMLElement;
+  const native = mode === "native";
+
+  let worker: Worker | null = null;
+  let booted = false;
+  let running = false;
+  let exited = false;
+  let tornDown = false;
+  let exeName = "program.exe";
+  let mirrorDir: string | undefined;
+  let primaryAssigned = false;
+  const views = new Map<number, ShellView>();
+  let bootSettle: { resolve: () => void; reject: (err: Error) => void } | null = null;
+  let onResize: (() => void) | null = null;
+
+  // The dropdown-menu float: a fixed body-mounted canvas the WORKER paints
+  // into (its control transfers with the boot message). The shell only
+  // positions/sizes it; w/h track the last dropdown message's logical size —
+  // like the views, the element's own width/height are stale after transfer.
+  let dropdown: { el: HTMLCanvasElement; w: number; h: number; unwire: () => void } | null = null;
+
+  // Watchdog state (armed on "running"): the worker heartbeats every
+  // HEARTBEAT_MS while its run loop is alive; a gap over WATCHDOG_TIMEOUT_MS
+  // means the guest wedged its worker (an infinite message loop, a spinning
+  // program) and we offer End Program / Wait.
+  let lastBeat = 0;
+  let watchdogTimer: ReturnType<typeof setInterval> | null = null;
+  let watchdogPrompting = false;
+
+  let shutdownTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const post = (m: MainToWorker, transfer?: Transferable[]): void => {
+    worker?.postMessage(m, transfer ?? []);
+  };
+
+  // TEST-ONLY freeze injection (see debugHangGuests above).
+  const hangHook = (): void => post({ type: "debug-hang" });
+
+  function settleBootResolve(): void {
+    const s = bootSettle;
+    bootSettle = null;
+    s?.resolve();
+  }
+
+  function settleBootReject(err: Error): void {
+    const s = bootSettle;
+    bootSettle = null;
+    s?.reject(err);
+  }
+
+  // ── View lifecycle (port of wine-window.ts's managed window manager) ─────
+
+  // Build a view canvas at the CURRENT tracked size, then transfer control to
+  // the worker. Attribute size must be set BEFORE the transfer (it throws
+  // after); the worker resizes the OffscreenCanvas itself on geometry changes,
+  // main only ever adjusts the CSS box from then on.
+  function makeViewCanvas(view: ShellView): HTMLCanvasElement {
+    const canvas = document.createElement("canvas");
+    canvas.width = view.lastW;
+    canvas.height = view.lastH;
+    canvas.tabIndex = 0;
+    canvas.style.cssText = "position:absolute;left:0;top:0;display:block;outline:none;";
+    canvas.style.width = view.lastW + "px";
+    canvas.style.height = view.lastH + "px";
+    // Native (CSD): the guest's own titlebar handles dragging — mark the canvas
+    // [data-no-drag] so pc's whole-window drag never hijacks a guest click
+    // (same seam the Wayland compositor uses for CSD clients).
+    if (native) canvas.setAttribute("data-no-drag", "");
+    return canvas;
+  }
+
+  function transferCanvas(view: ShellView, canvas: HTMLCanvasElement): void {
+    const off = canvas.transferControlToOffscreen();
+    post({ type: "canvas", hwnd: view.hwnd, canvas: off }, [off]);
+  }
+
+  function adoptPrimary(view: ShellView): void {
+    primaryAssigned = true;
+    const canvas = makeViewCanvas(view);
+    host.appendChild(canvas);
+    view.canvasEl = canvas;
+    view.host = host;
+    view.winEl = (cb.getPrimaryWin() as HTMLElement) ?? null;
+    view.setTitle = native ? () => {} : cb.setTitle;
+    transferCanvas(view, canvas);
+    view.unwire = wireViewInput(view);
+    cb.setStatusVisible(false);
+    if (!native) view.setTitle(view.title || exeName);
+    // Native: strip pc's own frame (background/border/shadow) so only the
+    // guest's Win98 decoration shows.
+    if (native && view.winEl) view.winEl.classList.add("wl-csd");
+    fitView(view);
+    positionNative(view);
+  }
+
+  function spawnSecondary(view: ShellView): void {
+    const hwnd = view.hwnd;
+    void mountToolkitWindow(
+      {
+        app: "wine",
+        group: "wine",
+        // `title` is the cb-window's unique `name` attribute — keep it
+        // internal-unique; the visible label is set via chrome.setTitle.
+        title: `${exeName} · ${hwnd.toString(16)}`,
+        label: view.title || exeName,
+        width: view.lastW + (native ? 0 : 8),
+        height: view.lastH + (native ? 0 : 30),
+        noResize: true,
+        noMaximize: true,
+        minimized: true,
+        // Native (CSD): no pc frame — the guest's Win98 titlebar is the frame,
+        // and its own × posts WM_CLOSE. Managed: pc's × asks the guest to close.
+        ...(native
+          ? { noTitlebar: true }
+          : { onClose: () => post({ type: "close-request", hwnd }) }),
+      },
+      (chrome) => {
+        if (!native) {
+          chrome.setTitle(view.title || exeName);
+          view.setTitle = (t) => chrome.setTitle(t);
+        }
+        const frame = buildGuestFrame(chrome, native);
+        frame.withHost((el) => {
+          const hostBox = el as HTMLElement;
+          const canvas = makeViewCanvas(view);
+          hostBox.appendChild(canvas);
+          view.host = hostBox;
+          view.canvasEl = canvas;
+          // Transfer immediately (inside the synchronous builder) — the worker
+          // may already be painting frames for this hwnd; don't gate the
+          // canvas reply on the mount settling.
+          transferCanvas(view, canvas);
+        });
+        return frame;
+      },
+    ).then(({ win: el }) => {
+      // Torn down (or the guest window died) while mounting — drop it.
+      if (tornDown || !views.has(hwnd)) {
+        closeWindow(el);
+        return;
+      }
+      const winEl = el as HTMLElement;
+      view.winEl = winEl;
+      // Native: strip pc's own frame so only the guest's Win98 decoration
+      // shows — the compositor's CSD class.
+      if (native) winEl.classList.add("wl-csd");
+      view.unwire = wireViewInput(view);
+      fitView(view);
+      positionNative(view);
+      showWindowGroup(el);
+    });
+  }
+
+  function onViewOpen(m: ViewOpenMessage): void {
+    if (tornDown || exited) return;
+    const view: ShellView = {
+      hwnd: m.hwnd,
+      primary: m.primary,
+      canvasEl: null,
+      host: null,
+      winEl: null,
+      setTitle: () => {},
+      lastW: m.w,
+      lastH: m.h,
+      lastX: m.x,
+      lastY: m.y,
+      title: m.title,
+      fitted: false,
+      unwire: null,
+    };
+    views.set(m.hwnd, view);
+    if (m.primary) adoptPrimary(view);
+    else spawnSecondary(view);
+  }
+
+  function destroyView(view: ShellView): void {
+    view.unwire?.();
+    view.unwire = null;
+    if (view.primary) {
+      // The primary frame belongs to index.ts's instance window: closing it
+      // ends the app session (registry maybeQuit runs teardown).
+      view.canvasEl?.remove();
+      view.canvasEl = null;
+      if (view.winEl && exited) closeWindow(view.winEl);
+    } else if (view.winEl) {
+      closeWindow(view.winEl);
+    }
+    views.delete(view.hwnd);
+  }
+
+  // Size the pc window so its body exactly fits the view's content region
+  // (the tracked lastW/lastH — the canvas attrs are unreadable post-transfer).
+  function fitView(view: ShellView): void {
+    const { winEl, host: hostBox, canvasEl } = view;
+    if (!canvasEl) return;
+    canvasEl.style.width = view.lastW + "px";
+    canvasEl.style.height = view.lastH + "px";
+    if (!winEl || !hostBox) return; // secondary still mounting — refit lands then
+    const dw = winEl.offsetWidth - hostBox.clientWidth;
+    const dh = winEl.offsetHeight - hostBox.clientHeight;
+    if (dw >= 0 && dh >= 0 && winEl.offsetWidth > 0) {
+      winEl.style.width = view.lastW + dw + "px";
+      winEl.style.height = view.lastH + dh + "px";
+      view.fitted = true;
+    }
+  }
+
+  // Native (CSD): the guest screen == the pc desktop, so a guest window at
+  // (x, y) sits at exactly that pc-desktop coordinate — an identity map.
+  // (#content is fixed inset:0, so its child windows' left/top ARE viewport
+  // coordinates.) The worker streams view-position during caption drags.
+  function positionNative(view: ShellView): void {
+    if (!native || !view.winEl) return;
+    view.winEl.style.left = view.lastX + "px";
+    view.winEl.style.top = view.lastY + "px";
+  }
+
+  // ── Input forwarding (DOM half of wine-window.ts's wireViewInput) ────────
+  // The shell only converts a DOM event to surface-local device px (or
+  // absolute desktop coords in native mode); the guest-coordinate mapping,
+  // modal blocking, and z-raise live worker-side.
+
+  function wireViewInput(view: ShellView): () => void {
+    const cv = view.canvasEl!;
+    const hwnd = view.hwnd;
+
+    // Native: window-INDEPENDENT absolute mapping (never reads the moving
+    // canvas rect, so live-dragging a window can't feed its own motion back
+    // into the pointer). Managed: canvas-local device px via the tracked
+    // lastW/lastH — cv.width is stale after transferControlToOffscreen.
+    const coords = (clientX: number, clientY: number): { x: number; y: number; abs?: boolean } => {
+      if (native) {
+        const content = document.getElementById("content");
+        const origin = content?.getBoundingClientRect();
+        return {
+          x: Math.round(clientX - (origin?.left ?? 0)),
+          y: Math.round(clientY - (origin?.top ?? 0)),
+          abs: true,
+        };
+      }
+      const rect = cv.getBoundingClientRect();
+      return {
+        x: Math.floor(((clientX - rect.left) * view.lastW) / Math.max(1, rect.width)),
+        y: Math.floor(((clientY - rect.top) * view.lastH) / Math.max(1, rect.height)),
+      };
+    };
+
+    const mouse = (kind: InputKind, e: MouseEvent): void => {
+      post({ type: "input", hwnd, kind, ...coords(e.clientX, e.clientY), button: e.button });
+    };
+
+    // Window-level capture during a button-down drag, exactly like the legacy
+    // driver — coords may go negative outside the canvas; the worker copes.
+    let dragging = false;
+    const windowMouseMove = (e: MouseEvent): void => {
+      if (!dragging) return;
+      e.preventDefault();
+      mouse("move", e);
+    };
+    const windowMouseUp = (e: MouseEvent): void => {
+      if (!dragging) return;
+      dragging = false;
+      e.preventDefault();
+      mouse("up", e);
+      window.removeEventListener("mousemove", windowMouseMove, true);
+      window.removeEventListener("mouseup", windowMouseUp, true);
+    };
+
+    const onMouseDown = (e: MouseEvent): void => {
+      e.preventDefault();
+      cv.focus();
+      mouse("down", e); // worker applies modal blocking + guest z-raise
+      dragging = true;
+      window.addEventListener("mousemove", windowMouseMove, true);
+      window.addEventListener("mouseup", windowMouseUp, true);
+    };
+    const onMouseMove = (e: MouseEvent): void => {
+      if (dragging) return; // window-capture handler owns it
+      mouse("move", e);
+    };
+    const onWheel = (e: WheelEvent): void => {
+      e.preventDefault();
+      post({
+        type: "input",
+        hwnd,
+        kind: "wheel",
+        ...coords(e.clientX, e.clientY),
+        deltaY: e.deltaY,
+      });
+    };
+    const onContextMenu = (e: Event): void => e.preventDefault();
+    const onKeyDown = (e: KeyboardEvent): void => {
+      post({ type: "input", hwnd, kind: "keydown", vk: e.keyCode });
+      if (keepForBrowser(e)) return;
+      // WM_CHAR delivery: single-char keys (and Enter) synthesize the char
+      // here — mirrors upstream's charCodeFromKeyEvent keydown path.
+      const ch =
+        !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1
+          ? e.key.charCodeAt(0)
+          : e.key === "Enter"
+            ? 13
+            : 0;
+      if (ch) post({ type: "input", hwnd, kind: "keypress", ch });
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const onKeyUp = (e: KeyboardEvent): void => {
+      post({ type: "input", hwnd, kind: "keyup", vk: e.keyCode });
+      if (!keepForBrowser(e)) e.preventDefault();
+    };
+
+    cv.addEventListener("mousedown", onMouseDown);
+    cv.addEventListener("mousemove", onMouseMove);
+    cv.addEventListener("wheel", onWheel, { passive: false });
+    cv.addEventListener("contextmenu", onContextMenu);
+    cv.addEventListener("keydown", onKeyDown);
+    cv.addEventListener("keyup", onKeyUp);
+
+    return () => {
+      cv.removeEventListener("mousedown", onMouseDown);
+      cv.removeEventListener("mousemove", onMouseMove);
+      cv.removeEventListener("wheel", onWheel);
+      cv.removeEventListener("contextmenu", onContextMenu);
+      cv.removeEventListener("keydown", onKeyDown);
+      cv.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("mousemove", windowMouseMove, true);
+      window.removeEventListener("mouseup", windowMouseUp, true);
+    };
+  }
+
+  // ── Dropdown float ────────────────────────────────────────────────────────
+  // Open dropdown menus are TOP-LEVEL surfaces, not window content: the WORKER
+  // paints them into this transferred canvas; the shell positions the float at
+  // the owner view's screen location. Its pointer events forward as hwnd 0
+  // (the protocol's dropdown surface id) in float-local device px — the worker
+  // adds its own guest anchor.
+
+  function createDropdownFloat(): OffscreenCanvas {
+    const el = document.createElement("canvas");
+    // Menu z-band (cb-window scheme: windows 100–700, modal/menus 800) so the
+    // dropdown floats above its own window and any sibling. pixelated keeps
+    // the Win98 bitmap crisp when the surface is scaled.
+    el.style.cssText =
+      "position:fixed;z-index:800;image-rendering:pixelated;" +
+      "box-shadow:2px 2px 5px rgb(0 0 0 / 0.35);display:none;";
+    document.body.appendChild(el);
+
+    // Float-local device px via the TRACKED logical size (the element's own
+    // width/height are stale after the transfer, same as the views).
+    const local = (e: MouseEvent): { x: number; y: number } => {
+      const rect = el.getBoundingClientRect();
+      const d = dropdown!;
+      return {
+        x: Math.round(((e.clientX - rect.left) * d.w) / Math.max(1, rect.width)),
+        y: Math.round(((e.clientY - rect.top) * d.h) / Math.max(1, rect.height)),
+      };
+    };
+    const onMove = (e: MouseEvent): void => {
+      post({ type: "input", hwnd: 0, kind: "move", ...local(e) });
+    };
+    const onDown = (e: MouseEvent): void => {
+      e.preventDefault();
+      post({ type: "input", hwnd: 0, kind: "down", ...local(e), button: e.button });
+    };
+    const onUp = (e: MouseEvent): void => {
+      e.preventDefault();
+      post({ type: "input", hwnd: 0, kind: "up", ...local(e), button: e.button });
+    };
+    el.addEventListener("mousemove", onMove);
+    el.addEventListener("mousedown", onDown);
+    el.addEventListener("mouseup", onUp);
+    dropdown = {
+      el,
+      w: 1,
+      h: 1,
+      unwire: () => {
+        el.removeEventListener("mousemove", onMove);
+        el.removeEventListener("mousedown", onDown);
+        el.removeEventListener("mouseup", onUp);
+      },
+    };
+    return el.transferControlToOffscreen();
+  }
+
+  function onDropdown(m: DropdownMessage): void {
+    const d = dropdown;
+    if (!d) return;
+    if (!m.visible) {
+      d.el.style.display = "none";
+      return;
+    }
+    const view = views.get(m.ownerHwnd ?? 0);
+    if (!view?.canvasEl) {
+      d.el.style.display = "none";
+      return;
+    }
+    // dx/dy are the dropdown anchor's offset from the OWNER view's canvas
+    // origin in guest px — map through that canvas's client rect at ITS
+    // device→css scale (rect ÷ tracked lastW; canvas.width is stale).
+    const rect = view.canvasEl.getBoundingClientRect();
+    const scale = rect.width / Math.max(1, view.lastW);
+    d.w = m.w ?? d.w;
+    d.h = m.h ?? d.h;
+    d.el.style.left = rect.left + (m.dx ?? 0) * scale + "px";
+    d.el.style.top = rect.top + (m.dy ?? 0) * scale + "px";
+    d.el.style.width = d.w * scale + "px";
+    d.el.style.height = d.h * scale + "px";
+    d.el.style.display = "block";
+  }
+
+  function hideDropdownFloat(): void {
+    if (dropdown) dropdown.el.style.display = "none";
+  }
+
+  function removeDropdownFloat(): void {
+    if (!dropdown) return;
+    dropdown.unwire();
+    dropdown.el.remove();
+    dropdown = null;
+  }
+
+  // ── Watchdog (armed on "running") ────────────────────────────────────────
+
+  function disarmWatchdog(): void {
+    if (watchdogTimer) {
+      clearInterval(watchdogTimer);
+      watchdogTimer = null;
+    }
+  }
+
+  function armWatchdog(): void {
+    lastBeat = performance.now();
+    disarmWatchdog();
+    watchdogTimer = setInterval(() => {
+      if (exited || tornDown) {
+        disarmWatchdog();
+        return;
+      }
+      if (performance.now() - lastBeat > WATCHDOG_TIMEOUT_MS) void promptFrozen();
+    }, 1000);
+  }
+
+  // The guest missed its heartbeat: pause the watchdog (no stacked prompts)
+  // and ask. "End Program" terminates the frozen worker — the one thing a
+  // main-thread runner could never do; "Wait" re-arms with a fresh deadline
+  // (long installers/loads legitimately starve the loop).
+  async function promptFrozen(): Promise<void> {
+    if (watchdogPrompting) return;
+    watchdogPrompting = true;
+    disarmWatchdog();
+    try {
+      const end = await confirmDialog(
+        `${exeName} is not responding. End the program? Unsaved work will be lost.`,
+        { title: "Wine", okLabel: "End Program", cancelLabel: "Wait" },
+      );
+      if (exited || tornDown) return; // resolved itself / closed while asking
+      if (end) terminateFrozen();
+      else armWatchdog(); // resets lastBeat — a fresh WATCHDOG_TIMEOUT_MS grace
+    } finally {
+      watchdogPrompting = false;
+    }
+  }
+
+  // Hard-kill a wedged worker. Pending worker-side mirror ops are lost — the
+  // worker is frozen and can't flush; that's inherent to ending it.
+  function terminateFrozen(): void {
+    disarmWatchdog();
+    hangHooks.delete(hangHook);
+    worker?.terminate();
+    exited = true;
+    running = false;
+    hideDropdownFloat();
+    for (const view of Array.from(views.values())) destroyView(view);
+    if (!primaryAssigned) failWithoutWindow("The program stopped responding.");
+    else cb.onStatus(`${exeName} stopped responding and was ended.`);
+    settleBootReject(new Error(`${exeName} stopped responding.`));
+  }
+
+  // ── Exit / failure ────────────────────────────────────────────────────────
+
+  function onExited(m: ExitedMessage): void {
+    exited = true;
+    running = false;
+    disarmWatchdog();
+    hangHooks.delete(hangHook);
+    hideDropdownFloat();
+    // A program that never opened a window (failed to load or exited
+    // immediately) leaves the primary window orphaned — and in native mode it
+    // has no titlebar to close it. Close it and explain why.
+    if (!m.sawWindow) {
+      failWithoutWindow(m.reason ?? "The program exited before opening a window.");
+    }
+    for (const view of Array.from(views.values())) destroyView(view);
+    // The worker already flushed its mirror before posting `exited`.
+    worker?.terminate();
+    settleBootResolve(); // it ran (boot succeeded), then exited
+  }
+
+  function onFatal(message: string): void {
+    exited = true;
+    running = false;
+    disarmWatchdog();
+    hangHooks.delete(hangHook);
+    hideDropdownFloat();
+    failWithoutWindow(message);
+    for (const view of Array.from(views.values())) destroyView(view);
+    worker?.terminate();
+    settleBootReject(new Error(message));
+  }
+
+  // The primary window never adopted a guest window (load failure / instant
+  // exit / crash): close the orphaned boot window (native mode has no titlebar
+  // to dismiss it), and explain why in a standard OK alert. Once-guarded.
+  let failed = false;
+  function failWithoutWindow(reason: string): void {
+    if (failed) return;
+    failed = true;
+    const w = cb.getPrimaryWin();
+    if (w) closeWindow(w as Element);
+    void alertDialog(`Couldn’t start ${exeName}.\n\n${reason}`, { title: "Wine" });
+  }
+
+  // ── Persistence relays ────────────────────────────────────────────────────
+
+  function onMirrorOps(m: MirrorOpsMessage): void {
+    if (!mirrorDir) return; // read-only location — transient C:\ only
+    const writes = m.writes.filter((wr) => isSafeRel(wr.rel));
+    const deletes = m.deletes.filter(isSafeRel);
+    if (!writes.length && !deletes.length) return;
+    void persistMirrorOps(mirrorDir, { writes, deletes });
+  }
+
+  // ── Message dispatch ──────────────────────────────────────────────────────
+
+  function dispatch(m: WorkerToMain): void {
+    switch (m.type) {
+      case "status":
+        cb.onStatus(m.text);
+        break;
+      case "compiled":
+        cachedWasmModule = m.module;
+        break;
+      case "running":
+        armWatchdog();
+        settleBootResolve();
+        break;
+      case "heartbeat":
+        lastBeat = performance.now();
+        break;
+      case "view-open":
+        onViewOpen(m);
+        break;
+      case "view-geom": {
+        // The worker already resized the transferred bitmap; main tracks the
+        // logical size and refits the CSS box + pc window around it.
+        const v = views.get(m.hwnd);
+        if (v) {
+          v.lastW = m.w;
+          v.lastH = m.h;
+          fitView(v);
+        }
+        break;
+      }
+      case "view-title": {
+        // The legacy lastTitle diff lives worker-side — every message here is
+        // a genuine change. Buffer it so a still-mounting secondary catches up.
+        const v = views.get(m.hwnd);
+        if (v) {
+          v.title = m.title;
+          v.setTitle(m.title);
+        }
+        break;
+      }
+      case "view-position": {
+        const v = views.get(m.hwnd);
+        if (v) {
+          v.lastX = m.x;
+          v.lastY = m.y;
+          positionNative(v);
+        }
+        break;
+      }
+      case "view-close": {
+        const v = views.get(m.hwnd);
+        if (v) destroyView(v);
+        break;
+      }
+      case "dropdown":
+        onDropdown(m);
+        break;
+      case "mirror-ops":
+        onMirrorOps(m); // still handled after teardown — the shutdown flush
+        break;
+      case "storage-set":
+        // Registry/INI write-through — validate the prefix main-side so a
+        // compromised worker can't write arbitrary localStorage keys.
+        if (/^(reg:|ini:)/.test(m.key)) {
+          try {
+            if (m.value === null) window.localStorage.removeItem(m.key);
+            else window.localStorage.setItem(m.key, m.value);
+          } catch {
+            /* quota / disabled storage — the guest registry just won't persist */
+          }
+        }
+        break;
+      case "open-url": {
+        // Guest ShellExecute — http(s) only, never a javascript:/data: URL.
+        let proto = "";
+        try {
+          proto = new URL(m.url).protocol;
+        } catch {
+          /* malformed — ignore */
+        }
+        if (proto === "http:" || proto === "https:") window.open(m.url, "_blank", "noopener");
+        break;
+      }
+      case "exited":
+        onExited(m);
+        break;
+      case "fatal":
+        onFatal(m.message);
+        break;
+      case "shutdown-done":
+        // Graceful shutdown completed (mirror flushed) — skip the grace timer.
+        if (shutdownTimer) {
+          clearTimeout(shutdownTimer);
+          shutdownTimer = null;
+        }
+        worker?.terminate();
+        break;
+    }
+  }
+
+  // ── Boot ──────────────────────────────────────────────────────────────────
+
+  async function boot(input: WineBootInput): Promise<void> {
+    if (booted) return;
+    booted = true;
+    exeName = input.name;
+    mirrorDir = input.mirrorDir;
+    try {
+      cb.onStatus("Starting worker…");
+      const apiTable = await ensureApiTable();
+      if (tornDown) return;
+
+      const w = new Worker(new URL("./worker/guest-worker.js", import.meta.url));
+      worker = w;
+      w.onmessage = (e: MessageEvent<WorkerToMain>) => dispatch(e.data);
+      // A worker-script error that escapes the guest-main harness is a crash.
+      w.onerror = (e: ErrorEvent) => {
+        onFatal(e.message ? `Worker error: ${e.message}` : "The Wine worker crashed.");
+      };
+
+      const dropdownOffscreen = createDropdownFloat();
+
+      // Seed the worker-local registry store from the persisted reg:/ini:
+      // keys; writes stream back via storage-set.
+      const storageSeed: Record<string, string> = {};
+      try {
+        const ls = window.localStorage;
+        for (let i = 0; i < ls.length; i++) {
+          const key = ls.key(i);
+          if (!key || !/^(reg:|ini:)/.test(key)) continue;
+          const value = ls.getItem(key);
+          if (value !== null) storageSeed[key] = value;
+        }
+      } catch {
+        /* disabled storage — boot with an empty registry */
+      }
+
+      // Native mode: the guest screen == the real pc desktop, kept in sync
+      // across viewport resizes (future maximizes fill the new size).
+      const screen = native ? desktopSize() : { w: GUEST_W, h: GUEST_H };
+      if (native) {
+        onResize = () => post({ type: "screen-resize", ...desktopSize() });
+        window.addEventListener("resize", onResize);
+      }
+
+      // Absolute URL bases: the worker's fetches resolve against ITS script
+      // URL (js/apps/wine/worker/), not the page, so hand it page-anchored
+      // absolute bases. This module lives at js/apps/wine/ → three levels up
+      // to the repo root (mirrors wine-window.ts's runtimeDllBase).
+      const msg: BootMessage = {
+        type: "boot",
+        name: input.name,
+        bytes: input.bytes,
+        siblings: input.siblings,
+        args: input.args,
+        winver: input.winver,
+        dlls: input.dlls,
+        mirror: !!input.mirrorDir,
+        mode,
+        screen,
+        wasmModule: cachedWasmModule,
+        apiTable,
+        storageSeed,
+        vendorBase: new URL("../../../vendor/wine-assembly/", import.meta.url).href,
+        runtimeDllBase: new URL("../../../vendor/wine-runtime/", import.meta.url).href,
+        dropdownCanvas: dropdownOffscreen,
+        verbose: false,
+      };
+      // Transfer the exe + sibling payloads instead of cloning (a game folder
+      // can be 100+ MB). Dedupe buffers — siblings may share one — and skip
+      // non-ArrayBuffer backings (a SharedArrayBuffer isn't transferable).
+      const transfers: Transferable[] = [dropdownOffscreen];
+      const seen = new Set<ArrayBufferLike>();
+      const addBuf = (b: Uint8Array): void => {
+        if (b.buffer instanceof ArrayBuffer && !seen.has(b.buffer)) {
+          seen.add(b.buffer);
+          transfers.push(b.buffer);
+        }
+      };
+      addBuf(input.bytes);
+      for (const s of input.siblings) addBuf(s.bytes);
+      w.postMessage(msg, transfers);
+      running = true;
+      hangHooks.add(hangHook);
+
+      // Resolve on "running" (the guest loop started); reject on "fatal"
+      // before that — the legacy boot's error surface.
+      await new Promise<void>((resolve, reject) => {
+        bootSettle = { resolve, reject };
+      });
+    } catch (err) {
+      const msgText = err instanceof Error ? err.message : String(err);
+      console.error("[wine] worker boot failed:", err);
+      // Boot failed before any window could appear — dismiss the orphan + alert.
+      if (!primaryAssigned) failWithoutWindow(msgText);
+      throw err;
+    }
+  }
+
+  // ── Public surface ────────────────────────────────────────────────────────
+
+  function requestClose(): boolean {
+    if (exited || !running) return false;
+    const primary = Array.from(views.values()).find((v) => v.primary);
+    if (!primary) return false;
+    post({ type: "close-request", hwnd: primary.hwnd });
+    return true;
+  }
+
+  function teardown(): void {
+    if (tornDown) return;
+    tornDown = true;
+    disarmWatchdog();
+    hangHooks.delete(hangHook);
+    if (onResize) {
+      window.removeEventListener("resize", onResize);
+      onResize = null;
+    }
+    removeDropdownFloat();
+    for (const view of Array.from(views.values())) {
+      view.unwire?.();
+      view.unwire = null;
+      if (!view.primary && view.winEl) closeWindow(view.winEl);
+      views.delete(view.hwnd);
+    }
+    running = false;
+    settleBootResolve(); // never leave a caller awaiting a torn-down boot
+    if (worker && !exited) {
+      // Graceful: let the worker flush its mirror (trailing mirror-ops still
+      // dispatch — onmessage stays wired) and reply shutdown-done; terminate
+      // after SHUTDOWN_GRACE_MS either way.
+      post({ type: "shutdown" });
+      shutdownTimer = setTimeout(() => {
+        shutdownTimer = null;
+        worker?.terminate();
+      }, SHUTDOWN_GRACE_MS);
+    } else {
+      worker?.terminate();
+    }
+  }
+
+  return {
+    boot,
+    requestClose,
+    teardown,
+    isRunning: () => running && !exited,
+  };
+}

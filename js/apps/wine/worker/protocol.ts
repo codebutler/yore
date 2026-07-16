@@ -1,0 +1,261 @@
+// protocol.ts — the frozen message contract between the wine worker shell
+// (wine-worker-shell.ts, main thread) and the guest worker (guest-worker.js +
+// guest-main.ts), issue #594. The whole interpreter stack — wasm run loop,
+// renderer, managed compositor, input handling, guest VFS — lives in ONE
+// dedicated worker; the main thread is a thin shell that owns the pc windows,
+// transfers their canvases (transferControlToOffscreen), forwards input, and
+// watchdogs the worker's heartbeat.
+//
+// Pure types + constants only: this module is imported by BOTH sides (dom lib
+// on main, webworker lib in the worker) and by bun tests — keep it free of
+// runtime code and DOM-only types (OffscreenCanvas exists in both libs).
+
+export type WineRunMode = "managed" | "native";
+
+/** Worker posts a heartbeat on this cadence while the run loop is alive. */
+export const HEARTBEAT_MS = 500;
+/** Main declares the guest unresponsive after this long without a beat. */
+export const WATCHDOG_TIMEOUT_MS = 4000;
+/** Grace the shell gives a graceful shutdown before terminate(). */
+export const SHUTDOWN_GRACE_MS = 1500;
+
+export interface BootSibling {
+  relPath: string;
+  bytes: Uint8Array;
+}
+
+// ── main → worker ──────────────────────────────────────────────────────────
+
+export interface BootMessage {
+  type: "boot";
+  /** Guest-visible exe name, e.g. "mspaint.exe". */
+  name: string;
+  bytes: Uint8Array;
+  siblings: BootSibling[];
+  args?: string;
+  winver?: number;
+  dlls?: string[];
+  /** Emit mirror-ops for guest C:\ writes (the exe's folder is writable). */
+  mirror: boolean;
+  mode: WineRunMode;
+  /** Guest screen size (fixed 640×480 managed; the pc desktop in native). */
+  screen: { w: number; h: number };
+  /** Session-cached compiled interpreter module; null on the first boot —
+   *  the worker then compiles the WAT itself and posts `compiled` back. */
+  wasmModule: WebAssembly.Module | null;
+  /** Pre-fetched src/api_table.json (session-cached on main). */
+  apiTable: unknown;
+  /** Snapshot of localStorage "reg:*" / "ini:*" keys — seeds the worker-local
+   *  registry store; writes stream back via storage-set. */
+  storageSeed: Record<string, string>;
+  /** Absolute URL base of vendor/wine-assembly/ (trailing slash). */
+  vendorBase: string;
+  /** Absolute URL base of vendor/wine-runtime/ (bundled DLL fallback). */
+  runtimeDllBase: string;
+  /** The dropdown-menu float surface (transferred). */
+  dropdownCanvas: OffscreenCanvas;
+  verbose?: boolean;
+}
+
+/** Reply to view-open: the pc window's canvas, control transferred. */
+export interface CanvasMessage {
+  type: "canvas";
+  hwnd: number;
+  canvas: OffscreenCanvas;
+}
+
+export type InputKind = "down" | "up" | "move" | "wheel" | "keydown" | "keyup" | "keypress";
+
+/** One forwarded DOM input event. Pointer coords are canvas-local device px
+ *  for the view/dropdown surface they landed on (`hwnd`; 0 = dropdown float),
+ *  or absolute guest-desktop coords when `abs` (native mode, whose mapping is
+ *  window-independent). The worker maps to guest coords and feeds the
+ *  renderer's input queue; `down` also raises the guest window (host
+ *  activation → guest activation) and applies Win32 modal blocking. */
+export interface InputMessage {
+  type: "input";
+  hwnd: number;
+  kind: InputKind;
+  x?: number;
+  y?: number;
+  abs?: boolean;
+  button?: number;
+  deltaY?: number;
+  vk?: number;
+  ch?: number;
+}
+
+/** pc titlebar × — ask the guest window to close (WM_CLOSE). */
+export interface CloseRequestMessage {
+  type: "close-request";
+  hwnd: number;
+}
+
+/** Native mode: the pc desktop resized — the guest screen follows. */
+export interface ScreenResizeMessage {
+  type: "screen-resize";
+  w: number;
+  h: number;
+}
+
+/** Graceful teardown: stop the loop, flush the mirror, reply shutdown-done. */
+export interface ShutdownMessage {
+  type: "shutdown";
+}
+
+/** TEST ONLY: spin forever inside the worker — proves the freeze watchdog
+ *  end-to-end without needing a wedging guest program. */
+export interface DebugHangMessage {
+  type: "debug-hang";
+}
+
+export type MainToWorker =
+  | BootMessage
+  | CanvasMessage
+  | InputMessage
+  | CloseRequestMessage
+  | ScreenResizeMessage
+  | ShutdownMessage
+  | DebugHangMessage;
+
+// ── worker → main ──────────────────────────────────────────────────────────
+
+/** Boot-progress line for the loading overlay. */
+export interface StatusMessage {
+  type: "status";
+  text: string;
+}
+
+/** First-boot WAT compile finished — main caches the module for the session. */
+export interface CompiledMessage {
+  type: "compiled";
+  module: WebAssembly.Module;
+}
+
+/** The run loop started — the shell arms the heartbeat watchdog. */
+export interface RunningMessage {
+  type: "running";
+}
+
+export interface HeartbeatMessage {
+  type: "heartbeat";
+}
+
+/** A guest top-level window appeared: mount a pc window (or adopt the boot
+ *  panel when `primary`), create a w×h canvas, transfer it back (`canvas`).
+ *  x/y are guest-desktop coords (used by native mode positioning). */
+export interface ViewOpenMessage {
+  type: "view-open";
+  hwnd: number;
+  primary: boolean;
+  w: number;
+  h: number;
+  x: number;
+  y: number;
+  title: string;
+}
+
+/** The view's content crop changed size — the worker already resized the
+ *  transferred canvas bitmap; main updates CSS size + refits the pc window. */
+export interface ViewGeomMessage {
+  type: "view-geom";
+  hwnd: number;
+  w: number;
+  h: number;
+}
+
+export interface ViewTitleMessage {
+  type: "view-title";
+  hwnd: number;
+  title: string;
+}
+
+/** Native mode: guest window moved (program move, caption drag) — main moves
+ *  the pc window to these guest==desktop coords. */
+export interface ViewPositionMessage {
+  type: "view-position";
+  hwnd: number;
+  x: number;
+  y: number;
+}
+
+/** The guest window is gone — close its pc window (primary only when the
+ *  program exited; the app session owns the primary frame). */
+export interface ViewCloseMessage {
+  type: "view-close";
+  hwnd: number;
+}
+
+/** Show/hide/position the dropdown-menu float. dx/dy are the dropdown
+ *  anchor's offset from the OWNER view's canvas origin, in guest px — main
+ *  maps through that canvas's client rect (its own device→css scale). The
+ *  worker paints the dropdown into the transferred dropdownCanvas. */
+export interface DropdownMessage {
+  type: "dropdown";
+  visible: boolean;
+  ownerHwnd?: number;
+  dx?: number;
+  dy?: number;
+  w?: number;
+  h?: number;
+}
+
+/** Debounced, coalesced guest C:\ mutations (bytes read at capture time).
+ *  Main persists them under the mirror dir (parent dirs created; rel paths
+ *  are validated main-side). */
+export interface MirrorOpsMessage {
+  type: "mirror-ops";
+  writes: Array<{ rel: string; bytes: Uint8Array }>;
+  deletes: string[];
+}
+
+/** Registry/INI write-through (value null = remove). Keys are validated
+ *  main-side against the reg:/ini: prefixes. */
+export interface StorageSetMessage {
+  type: "storage-set";
+  key: string;
+  value: string | null;
+}
+
+/** ShellExecute of an http(s) link inside the guest. */
+export interface OpenUrlMessage {
+  type: "open-url";
+  url: string;
+}
+
+/** The program exited (cleanly or by crash). `reason` is the human-readable
+ *  failure line (already cleaned worker-side); null for a clean exit.
+ *  `sawWindow` = at least one guest window ever appeared. */
+export interface ExitedMessage {
+  type: "exited";
+  reason: string | null;
+  sawWindow: boolean;
+}
+
+/** Boot failed before the program could run. */
+export interface FatalMessage {
+  type: "fatal";
+  message: string;
+}
+
+export interface ShutdownDoneMessage {
+  type: "shutdown-done";
+}
+
+export type WorkerToMain =
+  | StatusMessage
+  | CompiledMessage
+  | RunningMessage
+  | HeartbeatMessage
+  | ViewOpenMessage
+  | ViewGeomMessage
+  | ViewTitleMessage
+  | ViewPositionMessage
+  | ViewCloseMessage
+  | DropdownMessage
+  | MirrorOpsMessage
+  | StorageSetMessage
+  | OpenUrlMessage
+  | ExitedMessage
+  | FatalMessage
+  | ShutdownDoneMessage;

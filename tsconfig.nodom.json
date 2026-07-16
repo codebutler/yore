@@ -100,6 +100,8 @@
     "js/apps/executor/view.ts",
     "js/apps/wine/index.ts",
     "js/apps/wine/view.ts",
+    "js/apps/wine/wine-common.ts",
+    "js/apps/wine/worker/protocol.ts",
     "js/apps/wine/pe.ts",
     "js/apps/wine/settings.ts",
     "js/apps/wine/mirror.ts",

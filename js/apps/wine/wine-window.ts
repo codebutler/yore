@@ -54,46 +54,21 @@ import { createVfsMirror } from "../../wasm-fs/index.js";
 import { buildGuestFrame } from "./view.ts";
 import { makeMirrorBridge, wrapVfsForMirror, type GuestFs } from "./mirror.ts";
 import type { WineDecorations } from "./settings.ts";
-
-const VENDOR_BASE = "vendor/wine-assembly/";
-
-// Load order mirrors upstream index.html (compile-wat.js is worker-only and
-// recorder.js is not vendored). loadScript caches per URL, so re-running this
-// after a quit/relaunch is free.
-const RUNTIME_SCRIPTS = [
-  "lib/mem-utils.js",
-  "lib/dib.js",
-  "lib/resources-icon.js",
-  "lib/renderer-input.js",
-  "lib/renderer.js",
-  "lib/dll-loader.js",
-  "lib/storage.js",
-  "lib/filesystem.js",
-  "lib/hlp-parser.js",
-  "lib/vendor/webaudio-tinysynth.js",
-  "lib/host-imports.js",
-  "lib/thread-manager.js",
-  "host.js",
-];
-
-// ── Structural types for the vendored classic-script globals ──────────────
-
-interface WineExports {
-  get_staging(): number;
-  load_pe(len: number): number;
-  init_dx_com_thunks?(): void;
-  set_exe_name?(ptr: number, len: number): void;
-  set_extra_cmdline?(ptr: number, len: number): void;
-  set_winver?(ver: number): void;
-  post_message_q?(hwnd: number, msg: number, wParam: number, lParam: number): void;
-  menu_open_hwnd?(): number;
-  menu_open_top?(): number;
-  menu_open_hover?(): number;
-  menu_bar_item_x?(hwnd: number, top: number): number;
-  menu_paint_dropdown?(hwnd: number, top: number, x: number, y: number, hover: number): void;
-  menu_dropdown_height?(hwnd: number, top: number): number;
-  wnd_top_level?(hwnd: number): number;
-}
+import {
+  VENDOR_BASE,
+  RUNTIME_SCRIPTS,
+  GUEST_W,
+  GUEST_H,
+  WM_CLOSE,
+  NEEDS_DLL_FILE,
+  contentCrop,
+  cleanErrorLine,
+  loadExeBytes,
+  importSiblings,
+  resolveDllSet,
+  orderDllsByDeps,
+  type WineExports,
+} from "./wine-common.ts";
 
 // The guest C:\ filesystem (vendored VirtualFS) — structural type shared with
 // the mirror adapter (mirror.ts), which wraps its mutating methods.
@@ -241,18 +216,6 @@ export interface WineCallbacks {
   getPrimaryWin: () => unknown;
 }
 
-// Managed mode keeps a fixed guest screen (windows are cropped + re-hosted, so
-// the guest's own coordinate space is invisible). Native mode instead makes the
-// guest screen == the real pc desktop (see desktopSize) so window coordinates
-// ARE pc-desktop coordinates: no virtual desktop, maximize fills the screen,
-// and drag maps 1:1.
-const GUEST_W = 640;
-const GUEST_H = 480;
-
-const WM_CLOSE = 0x0010;
-const WS_CAPTION = 0x00c00000;
-const WS_BORDER = 0x00800000;
-
 // The usable pc desktop (#content is fixed inset:0, so its origin is the
 // viewport; subtract the taskbar so a maximized guest window doesn't hide under
 // it). This is the guest's screen size in native mode.
@@ -263,87 +226,6 @@ function desktopSize(): { w: number; h: number } {
     w: Math.max(320, window.innerWidth),
     h: Math.max(240, window.innerHeight - taskH),
   };
-}
-
-// Non-system DLLs that must be supplied as real files (the interpreter
-// implements the Win32 core — kernel32/user32/gdi32/… — natively, but these
-// are ordinary libraries a program ships or expects alongside it). Used only
-// to name a missing dependency in the failure alert.
-const NEEDS_DLL_FILE = new Set([
-  "msvcrt.dll",
-  "mfc42.dll",
-  "mfc42u.dll",
-  "msvcp60.dll",
-  "oleaut32.dll",
-  "d3drm.dll",
-  "cards.dll",
-]);
-
-// The VC6 / MFC 4.2 usermode runtime DLLs vendored under vendor/wine-runtime
-// (see its SOURCE.md). Served as a fallback when a program imports one but its
-// file isn't sitting next to the exe — so MFC/CRT apps (mspaint, wordpad, …)
-// run without the user hand-placing DLLs. Basenames are lowercase.
-const BUNDLED_RUNTIME_DLLS = new Set([
-  "mfc42.dll",
-  "mfc42u.dll",
-  "msvcp60.dll",
-  "msvcrt.dll",
-  "msvcirt.dll",
-  "oleaut32.dll",
-  "olepro32.dll",
-  "comcat.dll",
-  "asycfilt.dll",
-]);
-
-async function loadBundledRuntimeDll(name: string): Promise<Uint8Array | null> {
-  try {
-    const url = new URL(`../../../vendor/wine-runtime/${name}`, import.meta.url);
-    const resp = await fetch(url);
-    if (!resp.ok) return null;
-    return new Uint8Array(await resp.arrayBuffer());
-  } catch {
-    return null;
-  }
-}
-
-// Order a resolved DLL set so every dependency precedes its dependents (mfc42
-// imports msvcrt/msvcp60/oleaut32) — DFS topological sort over each DLL's own
-// import table, restricted to DLLs actually in the set. Cycles are broken by
-// the `visiting` guard.
-function orderDllsByDeps(
-  resolved: Map<string, Uint8Array>,
-): Array<{ name: string; bytes: Uint8Array }> {
-  const order: Array<{ name: string; bytes: Uint8Array }> = [];
-  const done = new Set<string>();
-  const visiting = new Set<string>();
-  const visit = (name: string): void => {
-    if (done.has(name) || visiting.has(name)) return;
-    const bytes = resolved.get(name);
-    if (!bytes) return;
-    visiting.add(name);
-    try {
-      for (const dep of DllLoader.detectRequiredDlls(bytes) || []) {
-        const d = dep.toLowerCase();
-        if (resolved.has(d)) visit(d);
-      }
-    } catch {
-      /* best-effort dependency scan */
-    }
-    visiting.delete(name);
-    done.add(name);
-    order.push({ name, bytes });
-  };
-  for (const name of resolved.keys()) visit(name);
-  return order;
-}
-
-// Turn the interpreter's raw crash line — "ERROR: <msg> @ EIP=0x… yield=N
-// [unimplemented: X]" — into a human-readable one sentence.
-function cleanErrorLine(line: string): string {
-  const base = /^ERROR:\s*(.*?)\s*@ EIP=/.exec(line)?.[1] ?? line.replace(/^ERROR:\s*/, "");
-  const unimpl = /\[unimplemented:\s*([^\]]+)\]/.exec(line)?.[1];
-  if (unimpl) return `${base || "The program crashed"} (unimplemented Windows API: ${unimpl}).`;
-  return base || "The program crashed at startup.";
 }
 
 // Two-way mirror between the guest C:\ and the exe's pc-VFS folder (the DOSBox
@@ -405,48 +287,6 @@ function ensureApiTable(W: WineAssemblyCtor): Promise<unknown> {
   return W._pcApiTable;
 }
 
-// Port of host.js loadExe() minus its fetch — the bytes come from pc's VFS.
-function loadExeBytes(wine: WineInstance, bytes: Uint8Array, name: string): number {
-  const ex = wine.instance!.exports;
-  const staging = ex.get_staging();
-  new Uint8Array(wine.memory!.buffer).set(bytes, staging);
-  const entry = ex.load_pe(bytes.length);
-  ex.init_dx_com_thunks?.();
-  wine._exeBytes = bytes;
-  wine._exeName = name;
-  wine._exeUrl = "";
-  const vfs = wine.hostCtx?.vfs;
-  if (vfs) {
-    vfs.files.set("c:\\app.exe", { data: bytes, attrs: 0x20 });
-    vfs.files.set("c:\\" + name.toLowerCase(), { data: bytes, attrs: 0x20 });
-  }
-  if (ex.set_exe_name) {
-    const nameBytes = new TextEncoder().encode(name);
-    new Uint8Array(wine.memory!.buffer).set(nameBytes, staging);
-    ex.set_exe_name(staging, nameBytes.length);
-  }
-  return entry;
-}
-
-// Map the exe's pc-VFS sibling files into the guest C:\ (lowercased backslash
-// paths, parent dirs registered so GetFileAttributes(dir) sees a directory —
-// mirrors host.js loadFiles()).
-function importSiblings(wine: WineInstance, siblings: WineBootInput["siblings"]): void {
-  const vfs = wine.hostCtx?.vfs;
-  if (!vfs) return;
-  for (const { relPath, bytes } of siblings) {
-    const p = "c:\\" + relPath.replace(/\//g, "\\").toLowerCase();
-    vfs.files.set(p, { data: bytes, attrs: 0x20 });
-    let d = p;
-    for (;;) {
-      const i = d.lastIndexOf("\\");
-      if (i <= 2) break;
-      d = d.slice(0, i);
-      vfs.dirs.add(d);
-    }
-  }
-}
-
 // Keys the browser/OS keeps even while the guest has focus (close tab, reload,
 // devtools, zoom, PrintScreen) — trimmed port of upstream's keepForBrowser.
 function keepForBrowser(e: KeyboardEvent): boolean {
@@ -458,34 +298,6 @@ function keepForBrowser(e: KeyboardEvent): boolean {
   if (e.ctrlKey && (vk === 187 || vk === 189 || vk === 48)) return true; // zoom
   if (e.altKey && vk === 115) return true; // Alt+F4
   return false;
-}
-
-// The crop of the guest back-canvas a view shows.
-//   managed — everything EXCEPT the caption band and outer resize border (the
-//     region real Wine leaves to the app when the host WM owns the frame; the
-//     menu bar stays). Matches `_computeClientRect`'s fallback metrics (3px
-//     frame, 19px caption, 4px bottom band).
-//   native  — the WHOLE window (caption + border included): the guest's own
-//     Win98 decoration IS the frame, shown in a chromeless pc window.
-function contentCrop(
-  win: GuestWin,
-  mode: WineDecorations,
-): { x: number; y: number; w: number; h: number } {
-  if (mode === "native") {
-    return { x: 0, y: 0, w: Math.max(1, win.w), h: Math.max(1, win.h) };
-  }
-  const style = win.style >>> 0;
-  const hasCaption = (style & WS_CAPTION) === WS_CAPTION;
-  const hasBorder = hasCaption || !!(style & WS_BORDER);
-  const bw = hasBorder ? 3 : 0;
-  const top = bw + (hasCaption ? 19 : 0);
-  const bot = hasBorder ? 4 : 0;
-  return {
-    x: bw,
-    y: top,
-    w: Math.max(1, win.w - bw * 2),
-    h: Math.max(1, win.h - top - bot),
-  };
 }
 
 // One pc cb-window presenting one guest top-level window.
@@ -1167,32 +979,17 @@ export function createWineDriver(
           s.bytes,
         ]),
       );
-      // Resolve the full DLL set: start from the exe's imports + the caller's
-      // list, and pull each one's bytes from a sibling file or — as a fallback —
-      // the bundled VC6/MFC4.2 runtime (vendor/wine-runtime). Recurse through
-      // each resolved DLL's own imports so a program that ships none of the
-      // runtime still links mfc42 → msvcrt/msvcp60/oleaut32. System DLLs the
-      // interpreter implements natively resolve to nothing and are skipped.
-      const resolved = new Map<string, Uint8Array>();
-      const queue = Array.from(wanted);
-      while (queue.length) {
-        const name = queue.shift()!;
-        if (resolved.has(name)) continue;
-        const bytes =
-          byBase.get(name) ??
-          (BUNDLED_RUNTIME_DLLS.has(name) ? await loadBundledRuntimeDll(name) : null);
-        if (!bytes) continue;
-        resolved.set(name, bytes);
-        try {
-          for (const dep of DllLoader.detectRequiredDlls(bytes) || []) {
-            const d = dep.toLowerCase();
-            if (!resolved.has(d)) queue.push(d);
-          }
-        } catch {
-          /* best-effort dependency scan */
-        }
-      }
-      const dllConfigs = orderDllsByDeps(resolved);
+      // Resolve the full DLL set (siblings + bundled VC6/MFC4.2 runtime
+      // fallback, recursing through each DLL's own imports) — shared with the
+      // worker path in wine-common.ts.
+      const detect = (b: Uint8Array): string[] => DllLoader.detectRequiredDlls(b) || [];
+      const resolved = await resolveDllSet({
+        wanted,
+        byBase,
+        detect,
+        runtimeDllBase: new URL("../../../vendor/wine-runtime/", import.meta.url).href,
+      });
+      const dllConfigs = orderDllsByDeps(resolved, detect);
       // Non-system DLLs the program imports but we couldn't supply (no sibling
       // file and not in the bundled runtime, e.g. d3drm/cards) — the single
       // most common reason a program dies at startup, so surface it by name.

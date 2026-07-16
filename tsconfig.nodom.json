@@ -98,6 +98,8 @@
     "js/apps/executor/index.ts",
     "js/apps/executor/settings.ts",
     "js/apps/executor/view.ts",
+    "js/apps/executor/compat-store.ts",
+    "js/apps/executor/compat-view.ts",
     "js/apps/wine/index.ts",
     "js/apps/wine/view.ts",
     "js/apps/wine/pe.ts",

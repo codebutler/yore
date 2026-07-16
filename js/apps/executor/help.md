@@ -63,6 +63,15 @@ not run — that's the nature of an API reimplementation. For real full-machine
 emulation with genuine Apple system software, use **Machines** (Mini vMac)
 instead.
 
+## Compatibility Database
+
+Right-click the Executor tray icon and choose **Compatibility…** to browse
+ARDI's original Executor Compatibility Database — 598 applications with
+compatibility ratings (HIGH / MEDIUM / LOW / NONE), descriptions, and
+user-submitted test reports, preserved from the archived ardi.com. Search by
+name, or filter by category and rating; select an application to read its
+details and comments.
+
 ## Compatibility notes
 
 - Frameless mode runs in 32-bit color at your desktop size; framed mode is

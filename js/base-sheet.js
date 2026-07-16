@@ -1138,6 +1138,9 @@ const ICONS_CSS = `
 .px-enter-key     { --icon: url(../img/icons/pixelarticons/corner-down-left.svg); }
 .px-icons         { --icon: url(../img/icons/pixelarticons/icons.svg); }
 
+/* Disk Usage */
+.px-chart         { --icon: url(../img/icons/pixelarticons/chart.svg); }
+
 /* Text formatting (HackerNoon — Pixelarticons doesn't ship B/I/U) */
 .px-bold-solid       { --icon: url(../img/icons/hackernoon/solid/bold-solid.svg); }
 .px-italics-solid    { --icon: url(../img/icons/hackernoon/solid/italics-solid.svg); }

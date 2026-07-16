@@ -40,6 +40,8 @@
     "js/apps/page/float.ts",
     "js/apps/buzz/buzz-window.ts",
     "js/apps/paint/paint-window.ts",
+    "js/apps/paint/strokes.ts",
+    "js/apps/paint/palette.ts",
     "js/apps/pinball/pinball-window.ts",
     "js/apps/retro/retro-window.ts",
     "js/apps/flash/flash-window.ts",

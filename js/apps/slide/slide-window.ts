@@ -15,7 +15,7 @@
 // links (link.js), transitions (transition.js), scripting (script.js), the
 // fullscreen present overlay (present.js), and collab (share.js) stay .js.
 
-import { renderCard } from "./render.js";
+import { renderCard } from "./render.ts";
 import {
   parseStack,
   serializeStack,
@@ -78,6 +78,7 @@ export interface SlideObj {
   content?: string;
   rich?: unknown;
   label?: string;
+  src?: string;
   link?: SlideLink | null;
   shape?: string;
   stroke?: string;
@@ -504,7 +505,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       objEl.removeAttribute("contenteditable");
       if (editingEl === objEl) editingEl = null;
       hideFormatBar();
-      const { serializeRich, hasFormatting, richToPlain } = await import("./rich.js");
+      const { serializeRich, hasFormatting, richToPlain } = await import("./rich.ts");
       const rich = serializeRich(objEl);
       obj.content = richToPlain(rich) || objEl.textContent || "";
       if (hasFormatting(rich)) obj.rich = rich;
@@ -1144,8 +1145,8 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   }
 
   async function startPresentation(): Promise<void> {
-    const { startPresentation: run } = await import("./present.js");
-    run(entry.win);
+    const { startPresentation: run } = await import("./present.ts");
+    run(entry.win as import("./present.ts").PresentWin);
   }
 
   // Render the whole deck to a PDF (one card per page). Cards render into a

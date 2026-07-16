@@ -15,15 +15,16 @@
 // machine" regardless of which app the extension routed to.
 
 import { appWindows, loadAppModule } from "../../app-registry.js";
-import { showWindowGroup, hideWindowGroup, closeWindow } from "../../window-actions.js";
+import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../window-actions.js";
 import { mountToolkitInstanceWindow, onWindowClose } from "../../gui-app.ts";
 import { alertDialog, confirmDialog } from "../../dialog.js";
 import { stat as vfsStat, list as vfsList, readBlob, isWritablePath } from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
 import { buildWineView } from "./view.ts";
 import { createWineDriver, type WineDriver, type WineBootInput } from "./wine-window.ts";
+import { createWineWorkerDriver } from "./wine-worker-shell.ts";
 import { sniffExeKind } from "./pe.ts";
-import { wineDecorations } from "./settings.ts";
+import { wineDecorations, wineRunner } from "./settings.ts";
 import { WINE_DEMOS, WINE_DEMO_GROUPS, type WineDemo } from "./catalog.ts";
 import { installDemo, isInstalled, removeDemo, exePath, demoDlls } from "./demos-store.ts";
 import { buildDemosView, type DemoRow, type DemosViewHandle } from "./catalog-view.ts";
@@ -149,8 +150,14 @@ export function create() {
         ...(native
           ? { noTitlebar: true }
           : {
+              // Force-remove via destroyWindowGroup, NOT closeWindow: closeWindow
+              // re-runs this very onClose (it IS the window's _closeAction), so a
+              // guest-already-gone close (requestClose() → false) would recurse
+              // until the stack blows. destroyWindowGroup is the terminal remove
+              // that skips the action; TOPIC_BEFORE_CLOSE (driver teardown) has
+              // already fired on the closeWindow that got us here.
               onClose: (w: unknown) => {
-                if (!instRef?.driver.requestClose()) closeWindow(w);
+                if (!instRef?.driver.requestClose()) destroyWindowGroup(w);
               },
             }),
       },
@@ -158,9 +165,13 @@ export function create() {
         if (!native) chrome.setTitle(name + " — Wine");
         const view = buildWineView(chrome, native);
         let driver: WineDriver | undefined;
+        // #594: the guest runs in a dedicated Worker so a runaway program
+        // can't freeze the tab; cb.wine.runner=main is the legacy main-thread
+        // escape hatch while the worker path stabilizes (settings.ts).
+        const makeDriver = wineRunner() === "main" ? createWineDriver : createWineWorkerDriver;
         // hostEl runs synchronously — driver is assigned before build returns.
         view.withHost((el) => {
-          driver = createWineDriver(
+          driver = makeDriver(
             el,
             {
               onStatus: (m) => view.setStatus(m),

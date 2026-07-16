@@ -152,11 +152,14 @@ const mainThreadLatency = Date.now() - t0;
 if (mainThreadLatency > 1000) fail(`main thread janked during guest freeze (${mainThreadLatency}ms)`);
 console.log(`[e2e] main thread responsive during freeze (${mainThreadLatency}ms) ✓`);
 
-// Watchdog dialog appears (heartbeats stop → ~4s timeout + 1s poll).
+// Watchdog dialog appears (heartbeats stop → ~4s timeout + 1s poll). The
+// dialog is a cb-window: its body + buttons live in the window's shadow root
+// ($root), only the titlebar is light-DOM — so pierce $root for the text.
 await page.waitForFunction(
   () => {
-    const dlg = document.querySelector("dialog.cb-dialog, .cb-dialog");
-    return !!dlg && /not responding/i.test(dlg.textContent || "");
+    const dlg = document.querySelector(".cb-dialog");
+    const root = dlg?.$root;
+    return !!root && /not responding/i.test(root.textContent || "");
   },
   null,
   { timeout: 15000, polling: 250 },
@@ -164,10 +167,10 @@ await page.waitForFunction(
 await page.screenshot({ path: path.join(SHOTS, `wine-worker-${MODE}-frozen.png`) });
 console.log("[e2e] not-responding dialog shown ✓");
 
-// End the program.
+// End the program (the button is inside the dialog's shadow root).
 await page.evaluate(() => {
-  const dlg = document.querySelector("dialog.cb-dialog, .cb-dialog");
-  const btns = [...dlg.querySelectorAll("button")];
+  const dlg = document.querySelector(".cb-dialog");
+  const btns = [...dlg.$root.querySelectorAll("button")];
   const end = btns.find((b) => /end/i.test(b.textContent || ""));
   end.click();
 });

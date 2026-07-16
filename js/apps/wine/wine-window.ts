@@ -289,7 +289,7 @@ function ensureApiTable(W: WineAssemblyCtor): Promise<unknown> {
 
 // Keys the browser/OS keeps even while the guest has focus (close tab, reload,
 // devtools, zoom, PrintScreen) — trimmed port of upstream's keepForBrowser.
-function keepForBrowser(e: KeyboardEvent): boolean {
+export function keepForBrowser(e: KeyboardEvent): boolean {
   const vk = e.keyCode;
   if (e.metaKey) return true;
   if (vk === 44 || vk === 116 || vk === 122 || vk === 123) return true; // PrtScr F5 F11 F12

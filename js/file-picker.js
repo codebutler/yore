@@ -13,17 +13,24 @@
 // cancelled (Esc, Cancel button, backdrop click, or Enter while no row
 // is selected — see "Enter guard" below).
 //
-// UI:
-// - Left sidebar: the shared "Locations" tree (js/places-tree.ts, the same
+// UI (shell-migration epic #420, picker-family PR-A4 — the body is now a
+// toolkit Widget tree, passed to customDialog's `body: Widget` seam; the
+// picker STAYS a `customDialog`, not a full standalone toolkit app — see
+// the PR's plan doc):
+// - Left pane: the shared "Locations" tree (js/places-tree.ts, the same
 //   expandable toolkit Tree widget Filer uses) — PC / Network / mounted
 //   volumes / a persistent Host slot. Selecting a folder navigates there;
 //   expanding drills in; the Host slot picks + mounts a host folder;
 //   right-click opens the folder's icon menu (Eject, Info, …). It inherits
-//   the hierarchy + Host behavior from the shared store automatically.
+//   the hierarchy + Host behavior from the shared store automatically. The
+//   rail sits in a resizable `SplitView` (persisted width) alongside the
+//   right pane — Eric's standing rule: any sidebar/rail is a real
+//   `SplitView`, never a fixed-width Box.
 // - Top of right pane: the shared hybrid path bar (Back/Forward/Up +
 //   breadcrumb/type-a-path frame — see js/path-bar.js) plus a list/icons
-//   view-mode toggle. The view choice persists in localStorage under
-//   VIEW_KEY so the user's last pick survives across picker invocations.
+//   view-mode toggle (the toolkit's `ViewToggle` widget). The view choice
+//   persists in localStorage under VIEW_KEY so the user's last pick
+//   survives across picker invocations.
 // - Listing pane is a shared folder-view component (see js/folder-view.js)
 //   which handles sorting, icons/list toggle, drag, drop, context menus.
 // - In `directory` mode only folders are selectable; in `file` mode
@@ -31,6 +38,17 @@
 // - Double-click on a folder navigates into it in every mode. To
 //   *pick* a folder in directory mode, single-click it (the OK button
 //   enables to reveal that it will be returned).
+//
+// OK-button coupling: the picker drives the dialog's primary button
+// (enable/disable on selection change, programmatic accept on dblclick)
+// through the `.primary` handle `customDialog`'s returned promise carries —
+// `{ setEnabled(bool), accept() }`, live from the moment `customDialog(...)`
+// is called (see js/dialog.js's `openDialog` comment) — NOT a
+// `document.querySelector(".cb-dialog .cb-dialog-btn.primary")` global
+// reach. The old selector broke once the body became a widget tree (the
+// primary button lives inside customDialog's own toolkit construction, so a
+// document-wide query could match nothing, or — when a picker opens over
+// another dialog — the WRONG dialog's OK button.
 //
 // Enter guard: customDialog's Enter handler resolves the dialog
 // unconditionally, even when our primary button is disabled. We
@@ -41,44 +59,20 @@ import { customDialog } from "./dialog.js";
 import { createFolderView, folderViewSheet } from "./folder-view.js";
 import { createPathBar } from "./path-bar.js";
 import { pushHandler, isTextInput } from "./keyboard.js";
-import { importCss } from "./css-import.js";
 import { iconTileSheet } from "./icon-tile.js";
 
-// NOTE: the toolkit Tree + shared places store (both `.ts`) are imported
-// LAZILY inside pickPath(), not statically here. file-picker.js sits in the
-// static boot graph (main.js → run-dialog.js → file-picker.js), and a static
-// `.ts` import is fetched during the first *uncontrolled* page load — before
-// sw.js is claiming the page and transpiling `.ts` — so the raw `.ts` comes
-// back as application/octet-stream and the whole boot chain fails to load
+// NOTE: the toolkit Tree/SplitView/ViewToggle + shared places store (both
+// `.ts`) are imported LAZILY inside pickPath(), not statically here.
+// file-picker.js sits in the static boot graph (main.js → run-dialog.js →
+// file-picker.js), and a static `.ts` import is fetched during the first
+// *uncontrolled* page load — before sw.js is claiming the page and
+// transpiling `.ts` — so the raw `.ts` comes back as
+// application/octet-stream and the whole boot chain fails to load
 // ("Expected a JavaScript-or-Wasm module script"). A dynamic import() runs
 // only when the user opens a picker, which is always post-boot with sw.js in
 // control. See CLAUDE.md "A page must be SW-controlled before it imports .ts".
 
 const VIEW_KEY = "cb.file-picker.view";
-
-// The picker body renders inside the dialog's shadow root, so its styling must
-// be adopted there (global stylesheets can't reach the shadow). It composes
-// the same widgets Filer does — path bar, folder view (grid/list), view-toggle
-// segmented buttons, icon-grid tiles — so it adopts the same sheet set plus
-// its own cb-file-picker.css. Passed to customDialog's `styles` (the tile
-// sheet — js/icon-tile.js's iconTileSheet() — and the folder-view sheet —
-// js/folder-view.js's folderViewSheet() — are added lazily inside pickPath()
-// below, NOT here: this array is built at module scope, and file-picker.js
-// sits in main.js's static boot graph, so nothing here may construct a
-// CSSStyleSheet before the page is guaranteed to be a real browser context.
-// importCss()'s promises are fine at module scope — they only construct the
-// sheet inside their own already-deferred async IIFE — but iconTileSheet()/
-// folderViewSheet() construct synchronously on first call, so they're kept
-// out of this literal on principle; see the desktop-icon split note in
-// sdk/gui/desktop.ts (shell-migration epic #420 desktop phase D2 — this
-// array used to include css/cb-desktop-icon.css, now split in two).
-// cb-path-bar.css is retired (shell-migration epic #420, picker-family
-// PR-A3) — js/path-bar.js now renders itself as sdk/gui toolkit widgets and
-// needs no adopted sheet.
-const pickerSheets = [
-  importCss(import.meta.url, "../css/cb-file-picker.css"),
-  importCss(import.meta.url, "../css/cb-view-toggle.css"),
-];
 
 function defaultTitleFor(mode) {
   if (mode === "directory") return "Choose Folder";
@@ -124,18 +118,27 @@ export async function pickPath({
   // Lazily pull in the `.ts` deps (see the import-section note above) — safe
   // here because pickPath only runs on user action, long after sw.js controls
   // the page and transpiles `.ts`.
-  const [{ createTreeStore }, { Tree }] = await Promise.all([
+  const [{ createTreeStore }, tk] = await Promise.all([
     import("./places-tree.ts"),
     import("../sdk/gui/toolkit.ts"),
   ]);
+  const { Box, FieldLabel, Input, SplitView, Tree, ViewToggle, signal, accent, fg } = tk;
 
   let currentPath = startPath || "/";
-  let viewMode = loadView();
+  const viewModeSig = signal(loadView());
   let selectedPaths = /** @type {Set<string>} */ (new Set());
   let lastSelectedEntry = /** @type {any} */ (null);
   // In 'save' mode, the typed filename — the OK button keys off this
   // instead of a row selection, and the result is currentPath + name.
-  let nameInput = /** @type {HTMLInputElement | null} */ (null);
+  let nameInput = /** @type {any} */ (null);
+  // The dialog's primary-button handle (js/dialog.js's `.primary` — see the
+  // module comment above). Assigned once `customDialog(...)` is called, at
+  // the end of this function; every reference below is inside a closure
+  // that only ever RUNS after that point (user interaction post-mount), so
+  // the temporarily-null value here is never actually read.
+  let primaryCtl = /** @type {{ setEnabled: (v: boolean) => void, accept: () => void } | null} */ (
+    null
+  );
 
   /** @type {string[]} */
   const history = [currentPath];
@@ -189,37 +192,38 @@ export async function pickPath({
     view.navigate(currentPath);
   }
 
-  const wrap = document.createElement("div");
-  wrap.className = "cb-file-picker";
+  function updatePrimary() {
+    const enabled = mode === "save" ? !!nameInput?.getValue().trim() : selectedPaths.size > 0;
+    primaryCtl?.setEnabled(enabled);
+  }
 
-  const body = document.createElement("div");
-  body.className = "cb-file-picker-body";
-  wrap.appendChild(body);
+  function isEntrySelectable(entry) {
+    if (mode === "directory") return entry.type === "folder";
+    if (mode === "file") return entry.type !== "folder";
+    if (accept && entry.type !== "folder") return accept.includes(entry.type);
+    return true;
+  }
 
   // Save mode: a filename field below the listing. Navigate folders to
   // pick a destination directory; clicking a file copies its name into
   // the field (for overwrite).
+  let savebar = /** @type {any} */ (null);
   if (mode === "save") {
-    const savebar = document.createElement("div");
-    savebar.className = "cb-file-picker-savebar";
-    const label = document.createElement("span");
-    label.className = "cb-file-picker-savebar-label";
-    label.textContent = "Save As:";
-    nameInput = document.createElement("input");
-    nameInput.type = "text";
-    nameInput.className = "cb-file-picker-name";
-    nameInput.value = defaultName || "";
-    nameInput.addEventListener("input", updatePrimary);
-    savebar.append(label, nameInput);
-    wrap.appendChild(savebar);
+    const label = new FieldLabel("Save As:").color(fg(0.85)).flexNone();
+    nameInput = new Input({ bare: true })
+      .growAuto()
+      .minW(0)
+      .font("inherit")
+      .padX(8)
+      .padY(4)
+      .color(fg())
+      .bg("var(--bg-input)")
+      .border(accent(0.45))
+      .focusStyle((i) => i.outline("none").border(accent(0.8)));
+    if (defaultName) nameInput.value(defaultName);
+    nameInput.onInput(() => updatePrimary());
+    savebar = new Box().flexRow().items("center").flexNone().gap(8).child(label).child(nameInput);
   }
-
-  const sidebar = document.createElement("div");
-  // The container clips (overflow:hidden); the Tree inside owns the scroll and
-  // already carries the thin scrollbar (baked into the Tree widget), so the
-  // container itself never shows one.
-  sidebar.className = "cb-file-picker-sidebar";
-  body.appendChild(sidebar);
 
   // Places rail = the shared "Locations" tree (same store Filer drives).
   // navigateTo is hoisted; the store's async rebuild fires onChange after
@@ -239,19 +243,28 @@ export async function pickPath({
     .onContext((d) => {
       if (d.kind !== "empty" && d.id) treeStore.openNodeMenu(d.x, d.y, d.id, (p) => navigateTo(p));
     });
-  sidebar.appendChild(tree.el);
 
   function syncTree() {
     tree.nodes(treeStore.roots()).expanded(treeStore.expanded()).value(currentPath);
   }
 
-  const pane = document.createElement("div");
-  pane.className = "cb-file-picker-pane";
-  body.appendChild(pane);
+  // The sidebar carries its own default 168px basis (a SplitView with no
+  // persisted width and no defaultPx falls back to whatever the pane
+  // widget itself declares — same recipe as Filer's own places rail).
+  const sidebarBox = new Box()
+    .flexCol()
+    .flex("0 0 168px")
+    .minH(0)
+    .padY(4)
+    .border(accent(0.35))
+    .bg(accent(0.06))
+    .clip()
+    .child(tree);
 
-  const topbar = document.createElement("div");
-  topbar.className = "cb-file-picker-topbar";
-  pane.appendChild(topbar);
+  const paneBox = new Box().flexCol().growAuto().minW(0).minH(0).gap(6);
+
+  const topbar = new Box().flexRow().items("stretch").gap(6);
+  paneBox.child(topbar);
 
   // Nav buttons + breadcrumb/type-a-path hybrid (shared with Filer). The
   // picker owns history, so we hand the bar our go*/canGo* + navigateTo.
@@ -267,36 +280,30 @@ export async function pickPath({
     canGoForward,
     canGoUp,
   });
-  topbar.appendChild(pathBar.el);
+  // path-bar.js's own root widget is already self-sizing (`.growAuto()`),
+  // so adopting its element straight into the flex-row topbar (an ESCAPE
+  // HATCH for a caller-created element — same posture as Filer's
+  // `.hostEl()` use of the identical module) needs no extra wrapper.
+  topbar.adoptEl(pathBar.el);
 
-  const views = document.createElement("div");
-  views.className = "cb-view-toggle";
-  topbar.appendChild(views);
-
-  function clear(el) {
-    while (el.firstChild) el.removeChild(el.firstChild);
-  }
-
-  function updatePrimary() {
-    const btn = /** @type {HTMLButtonElement | null} */ (
-      document.querySelector(".cb-dialog .cb-dialog-btn.primary")
-    );
-    if (!btn) return;
-    const enabled = mode === "save" ? !!nameInput?.value.trim() : selectedPaths.size > 0;
-    if (enabled) btn.removeAttribute("disabled");
-    else btn.setAttribute("disabled", "");
-  }
-
-  function isEntrySelectable(entry) {
-    if (mode === "directory") return entry.type === "folder";
-    if (mode === "file") return entry.type !== "folder";
-    if (accept && entry.type !== "folder") return accept.includes(entry.type);
-    return true;
-  }
+  const viewToggle = new ViewToggle(
+    [
+      { value: "list", icon: "bulletlist", label: "List view" },
+      { value: "icons", icon: "grid-2x2", label: "Icon view" },
+    ],
+    viewModeSig,
+    {
+      onChange: (v) => {
+        saveView(v);
+        view.setViewMode(v);
+      },
+    },
+  );
+  topbar.child(viewToggle);
 
   const view = createFolderView({
     path: currentPath,
-    viewMode,
+    viewMode: viewModeSig.get(),
     multi: !!multi,
     selectableTypes: selectableTypesFor(mode, accept),
     acceptFolders: mode !== "file",
@@ -308,12 +315,9 @@ export async function pickPath({
       if (mode === "save") {
         // Double-click an existing file → adopt its name + confirm (the
         // overwrite prompt is handled by the caller).
-        if (nameInput) nameInput.value = basename(entry.path);
+        nameInput?.value(basename(entry.path));
         updatePrimary();
-        const primary = document.querySelector(".cb-dialog .cb-dialog-btn.primary");
-        if (primary && !primary.hasAttribute("disabled")) {
-          /** @type {HTMLButtonElement} */ (primary).click();
-        }
+        primaryCtl?.accept();
         return;
       }
       if (!isEntrySelectable(entry)) return;
@@ -329,10 +333,7 @@ export async function pickPath({
       selectedPaths = new Set([entry.path]);
       lastSelectedEntry = entry;
       updatePrimary();
-      const primary = document.querySelector(".cb-dialog .cb-dialog-btn.primary");
-      if (primary && !primary.hasAttribute("disabled")) {
-        /** @type {HTMLButtonElement} */ (primary).click();
-      }
+      primaryCtl?.accept();
     },
     onSelectionChange: (paths) => {
       selectedPaths = paths;
@@ -341,7 +342,7 @@ export async function pickPath({
         // directory is just wherever the picker is currently parked.
         let last = null;
         for (const p of paths) last = p;
-        if (last && nameInput) nameInput.value = basename(last);
+        if (last) nameInput?.value(basename(last));
         updatePrimary();
         return;
       }
@@ -358,7 +359,36 @@ export async function pickPath({
     },
   });
 
-  pane.appendChild(view.el);
+  // The folder-view's own root already self-sizes as a flex child
+  // (js/folder-view.js's folderViewSheet() sets flex/min-height/display on
+  // `.cb-folder-view`); this wrapper just carries the framing border.
+  const viewHost = new Box().flexCol().growAuto().minH(0).border(accent(0.35));
+  viewHost.adoptEl(view.el);
+  paneBox.child(viewHost);
+
+  // Places rail | listing pane — a real resizable SplitView (persisted
+  // width, per Eric's standing rule: any sidebar/rail is a SplitView, never
+  // a fixed-width Box), replacing the picker's old plain flex row.
+  const split = new SplitView(sidebarBox, paneBox, {
+    persistKey: "file-picker.sidebar.w",
+    min: 120,
+    max: 320,
+  })
+    .growAuto()
+    .minH(0);
+
+  const wrap = new Box()
+    .flexCol()
+    .growAuto()
+    .minH(0)
+    .w("100%")
+    .gap(8)
+    .font("'VT323', monospace")
+    .size(15)
+    .color(fg(0.95))
+    .whiteSpace("normal")
+    .child(split);
+  if (savebar) wrap.child(savebar);
 
   function navigateTo(nextPath) {
     const next = nextPath || "/";
@@ -374,41 +404,10 @@ export async function pickPath({
     view.navigate(currentPath);
   }
 
-  function renderViewToggle() {
-    clear(views);
-    for (const v of /** @type {const} */ (["list", "icons"])) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "cb-view-toggle-btn";
-      btn.dataset.view = v;
-      if (v === viewMode) btn.classList.add("is-selected");
-      const glyph = document.createElement("span");
-      glyph.className = "px-icon " + (v === "list" ? "px-bulletlist" : "px-grid-2x2");
-      btn.appendChild(glyph);
-      const viewLabel = v === "list" ? "List view" : "Icon view";
-      btn.dataset.tooltip = viewLabel;
-      btn.setAttribute("aria-label", viewLabel);
-      btn.addEventListener("click", () => {
-        if (viewMode === v) return;
-        viewMode = v;
-        saveView(v);
-        view.setViewMode(v);
-        renderViewToggle();
-      });
-      views.appendChild(btn);
-    }
-  }
-
   // Initial paint. (Nav buttons + crumbs paint themselves in createPathBar;
   // the places tree paints from its store's async rebuild via syncTree.)
   syncTree();
   void treeStore.setCurrentPath(currentPath);
-  renderViewToggle();
-
-  // The primary button doesn't exist until customDialog's setup rAF
-  // fires (see js/dialog.js where it appends the box + rAFs the
-  // open class). Defer our disabled toggle the same way.
-  requestAnimationFrame(updatePrimary);
 
   // Arrow keys navigate tiles in the listing (icon mode). Pushed onto
   // the keyboard broker BEFORE customDialog opens, so the dialog's own
@@ -426,15 +425,24 @@ export async function pickPath({
     return view.handleArrowKey(e);
   });
 
-  const ok = await customDialog({
+  const dlg = customDialog({
     title: title || defaultTitleFor(mode),
     body: wrap,
     okLabel,
     cancelLabel: "Cancel",
     parent,
-    styles: [...pickerSheets, iconTileSheet(), folderViewSheet()],
+    styles: [iconTileSheet(), folderViewSheet()],
     windowClass: "cb-file-picker-dialog",
+    growBody: true,
+    // Seed the OK button's initial state — nothing selected yet, unless a
+    // save-mode default name is already present.
+    primaryEnabled: mode === "save" ? !!defaultName.trim() : false,
   });
+  // `.primary` is live the instant `customDialog(...)` returns (see
+  // js/dialog.js) — every closure above that reads `primaryCtl` only runs
+  // later, on user interaction, so this assignment always lands first.
+  primaryCtl = /** @type {any} */ (dlg).primary;
+  const ok = await dlg;
   offKeyNav();
   pathBar.destroy(); // pop the path-edit handler if the dialog closed mid-edit
   view.destroy();
@@ -444,7 +452,7 @@ export async function pickPath({
   // our primary button is disabled. Treat no-selection as cancel.
   if (!ok) return null;
   if (mode === "save") {
-    const fname = (nameInput?.value || "").trim();
+    const fname = (nameInput?.getValue() || "").trim();
     if (!fname || fname.includes("/")) return null;
     const dir = currentPath === "/" ? "" : currentPath;
     return `${dir}/${fname}`;

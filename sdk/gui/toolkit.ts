@@ -1822,6 +1822,58 @@ export class Segmented<T> extends Box {
   }
 }
 
+export interface ViewToggleOption<T> {
+  readonly value: T;
+  readonly icon: string;
+  readonly label: string;
+}
+/** The classic `.cb-view-toggle` segmented pair — a bordered/tinted outer
+ *  frame of 28px-wide icon-only flat buttons with a divider between them,
+ *  accent(.22) wash on the active segment. Used for list/icons view
+ *  switches (Filer's toolbar, the file picker's topbar). Promoted off
+ *  Filer's hand-rolled modeBtn/modeToggle recipe when the file picker
+ *  became a second consumer (shell-migration epic #420, picker-family
+ *  PR-A4) — the former `css/cb-view-toggle.css` is retired in the same
+ *  change; this widget reproduces its rules exactly (border/bg on the
+ *  frame, transparent per-button border, `border-left` divider between
+ *  segments, `:hover`/selected washes). */
+export class ViewToggle<T> extends Box {
+  constructor(
+    options: ReadonlyArray<ViewToggleOption<T>>,
+    current: Signal<T>,
+    opts: { onChange?: (v: T) => void } = {},
+  ) {
+    super();
+    this.flexRow().flexNone().border(accent(0.35)).bg(accent(0.06));
+    options.forEach((opt, i) => {
+      const btn = new GhostButton()
+        .inlineFlex()
+        .justify("center")
+        .minW(0)
+        .w(28)
+        .p(0)
+        .rounded(0)
+        .border("transparent")
+        .color(fg())
+        .hover((b) => b.bg(accent(0.12)))
+        .tooltip(opt.label)
+        .attr("aria-label", opt.label)
+        .selected(
+          computed(() => current.get() === opt.value),
+          (b) => b.bg(accent(0.22)).color(accent()),
+        )
+        .child(new Icon(opt.icon).w(16).h(16))
+        .onClick(() => {
+          if (current.get() === opt.value) return;
+          current.set(opt.value);
+          opts.onChange?.(opt.value);
+        });
+      if (i > 0) btn.borderLeft(accent(0.35));
+      this.child(btn);
+    });
+  }
+}
+
 // A left-rail category nav — renders the OS rail look directly (sections
 // with headers, items with optional count badges), no wrapped custom
 // element (the classic `<cb-sidebar>`/`-section`/`-item` chrome this once

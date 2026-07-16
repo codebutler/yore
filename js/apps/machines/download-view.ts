@@ -34,8 +34,6 @@ export interface DownloadViewHandle {
 }
 
 export interface DownloadViewOpts {
-  /** The machine being started (headline context). */
-  vmName: string;
   /** The disk image's display name (basename of its URL). */
   imageName: string;
   /** Total image bytes. */
@@ -70,14 +68,6 @@ export function buildDownloadView(
         .child(new Span(opts.imageName).weight(700))
         .child(new Span(`${fmtMem(opts.size)} disk image`).opacity(0.7).size("0.9em")),
     );
-
-  const blurb = new Para(
-    `“${opts.vmName}” boots from a disk image that streams from the network. ` +
-      `Download it once and this machine starts from local storage — offline, ` +
-      `with no mid-run network stalls.`,
-  )
-    .m(0)
-    .lineHeight(1.45);
 
   const resumeNote = new Para(
     opts.resumeBytes > 0
@@ -121,7 +111,7 @@ export function buildDownloadView(
     .bindVisible(computed(() => phase.get() === "error"));
 
   const body = new Box().flex("1 1 auto").minH(0).scroll().flexCol().gap(12).p(14);
-  body.children([head, blurb, resumeNote, progressBox, errorBox]);
+  body.children([head, resumeNote, progressBox, errorBox]);
 
   // ── Footer ──
   const cancelBtn = new Button("Cancel").minW(76).padX(14).padY(3).onClick(opts.onCancel);

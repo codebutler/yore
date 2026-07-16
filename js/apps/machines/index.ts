@@ -281,7 +281,7 @@ export function createMachines() {
   // — offline, with no mid-run network stalls. Cancel keeps every completed
   // segment, so starting the machine again resumes where it left off.
 
-  async function ensureImagesInstalled(vmName: string, assets: ImageAsset[]): Promise<boolean> {
+  async function ensureImagesInstalled(assets: ImageAsset[]): Promise<boolean> {
     for (const asset of assets) {
       const have = await installedBytes(asset);
       if (have >= asset.size) continue;
@@ -291,7 +291,7 @@ export function createMachines() {
         await alertDialog(shortfall);
         return false;
       }
-      if (!(await runImageDownload(vmName, asset, have))) return false;
+      if (!(await runImageDownload(asset, have))) return false;
     }
     return true;
   }
@@ -299,11 +299,7 @@ export function createMachines() {
   // One asset's download sheet (prompt → progress → done). Resolves true when
   // the image is fully stored, false on cancel (Escape/×/Cancel all abort the
   // in-flight fetches via the shared AbortController).
-  function runImageDownload(
-    vmName: string,
-    asset: ImageAsset,
-    resumeBytes: number,
-  ): Promise<boolean> {
+  function runImageDownload(asset: ImageAsset, resumeBytes: number): Promise<boolean> {
     const managerWin = findManagerWindow();
     const ctl = new AbortController();
     let finished = false;
@@ -322,13 +318,12 @@ export function createMachines() {
             sheet: managerWin ?? undefined,
             noTaskButton: true,
             width: 440,
-            height: 280,
+            height: 190,
             minWidth: 360,
-            minHeight: 220,
+            minHeight: 160,
           },
           (chrome) =>
             buildDownloadView(chrome, {
-              vmName,
               imageName: asset.name,
               size: asset.size,
               resumeBytes,
@@ -435,7 +430,7 @@ export function createMachines() {
     // image the backend declares is in the local store before booting; the
     // backend's boot() then reads it from there. Cancel abandons the boot.
     const assets = backend.imageAssets?.(catalogProfile) ?? [];
-    if (assets.length && !(await ensureImagesInstalled(vm.name, assets))) return;
+    if (assets.length && !(await ensureImagesInstalled(assets))) return;
     const savedState = await loadSnapshot(id);
 
     let handle: any = null;

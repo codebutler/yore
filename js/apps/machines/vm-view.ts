@@ -26,14 +26,20 @@ import {
   Span,
   Icon,
   Button,
+  Input,
   StatusBar,
+  SplitView,
   Spacer,
   Label,
   Toolbar,
   bindWidget,
   signal,
+  computed,
+  effect,
   accent,
   fg,
+  bgWindow,
+  monoFont,
   type ClickInfo,
   type Signal,
   type Widget,
@@ -60,6 +66,16 @@ export interface VmViewHandle {
    *  once the booted backend exposes removable-media control (v86's insertCd/
    *  ejectCd). While false the cdrom glyph is a passive presence indicator. */
   canControlCd: Signal<boolean>;
+  /** Set true by index.ts when the booted backend exposes a debug monitor
+   *  (VmHandle.monitor — QEMU always does) — reveals the Debug Console
+   *  toolbar button. */
+  hasMonitor: Signal<boolean>;
+  /** Completed monitor scrollback lines — index.ts drives this from the
+   *  monitor channel via the pure monitor-text parser. */
+  monitorLines: Signal<string[]>;
+  /** The current unterminated monitor line (the readline "(qemu) " prompt /
+   *  mid-echo input). Rendered as the live bottom line of the console. */
+  monitorPartial: Signal<string>;
   /** Opaque host element (see `Widget.hostEl`) — dom-host.js mounts the
    *  backend's guest screen (a `<canvas>` etc.) into this. Never read/cast
    *  in .ts app code — pass straight through to dom-host.js. */
@@ -72,6 +88,9 @@ export interface VmViewOpts {
   onInsertCd: () => void;
   onEjectCd: () => void;
   onPowerOff: () => void;
+  /** A line the user entered in the Debug Console — index.ts writes it to the
+   *  backend's monitor channel (with a trailing newline). */
+  onMonitorCommand: (cmd: string) => void;
 }
 
 function vmToolBtn(icon: string, tip: string, onClick: () => void): Button {
@@ -109,12 +128,24 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   const statusText = signal("");
   const devices = signal<MachineDevice[]>([]);
   const canControlCd = signal(false);
+  const hasMonitor = signal(false);
+  const monitorLines = signal<string[]>([]);
+  const monitorPartial = signal("");
+  const monitorOpen = signal(false);
+
+  // The Debug Console button appears when the backend exposes a monitor
+  // (QEMU always does); it flips the console panel open/closed.
+  const debugBtn = vmToolBtn("terminal", "Debug Console", () => monitorOpen.set(!monitorOpen.get()))
+    .bindVisible(hasMonitor)
+    .selected(monitorOpen, (s) => s.bg(accent(0.2)));
 
   const toolbar = new Toolbar();
   toolbar.children([
     vmToolBtn("pause", "Pause", opts.onPause),
     vmToolBtn("reload", "Reset", opts.onReset),
     vmToolBtn("power", "Power Off", opts.onPowerOff),
+    new Spacer(),
+    debugBtn,
   ]);
 
   // The guest screen (backends/screen.js's centered letterbox wrapper) is
@@ -124,6 +155,88 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   screenHostBox.hostEl((el) => {
     screenHost = el;
   });
+
+  // ── Debug Console (the QEMU human monitor) ────────────────────────────────
+  // Scrollback is ONE preformatted bound Box (white-space: pre, bindText over
+  // the joined lines) rather than a widget-per-line each() — the monitor
+  // echoes every typed character, so per-line widgets would churn on every
+  // keystroke. The live partial (the "(qemu) " prompt) is a second bound Box
+  // below it, and an effect keeps it scrolled into view as output grows.
+  const scrollbackText = computed(() => monitorLines.get().join("\n"));
+  // Fixed light-on-dark colors, NOT theme tokens: the console is a
+  // terminal-styled surface on a hard-coded dark background (same precedent as
+  // the guest screen host's `#000` above), and tokens like fg()/accent() invert
+  // in the light theme — dark text on the dark panel, unreadable (bug fixed
+  // once already; don't "fix" these back to tokens).
+  const CONSOLE_TEXT = "#c8c8c8"; // scrollback: fixed light grey
+  const CONSOLE_PROMPT = "#8fd48f"; // live "(qemu) " prompt + input chevron: terminal green
+  const scrollback = new Box().whiteSpace("pre").color(CONSOLE_TEXT).bindText(scrollbackText);
+  const partialLine = new Box().whiteSpace("pre").color(CONSOLE_PROMPT).bindText(monitorPartial);
+  const consoleScroll = new Box()
+    .flex("1 1 auto")
+    .minH(0)
+    .scroll()
+    .flexCol()
+    .font(monoFont())
+    .size(12)
+    .lineHeight("1.35")
+    .p(8)
+    .bg("#0a0a0a")
+    .children([scrollback, partialLine]);
+  // Stick to the bottom as new output/echo arrives (partialLine is child 1).
+  effect(() => {
+    scrollbackText.get();
+    monitorPartial.get();
+    consoleScroll.scrollChildIntoView(1);
+  });
+
+  const monitorInput = new Input()
+    .placeholder("monitor command (e.g. info status) — Enter to run")
+    .font(monoFont())
+    .size(12)
+    .grow();
+  const runCommand = (): void => {
+    const cmd = monitorInput.getValue();
+    if (!cmd.trim()) return;
+    opts.onMonitorCommand(cmd);
+    monitorInput.clear();
+  };
+  monitorInput.onEnter(runCommand);
+  const inputRow = new Box()
+    .flexRow()
+    .items("center")
+    .gap(6)
+    .p(6)
+    .borderTop(fg(0.15))
+    .bg(bgWindow())
+    .children([new Icon("chevron-right").w(14).h(14).color(CONSOLE_PROMPT), monitorInput]);
+
+  const consolePanel = new Box()
+    .flexCol()
+    .minH(0)
+    .bg("#0a0a0a")
+    .children([consoleScroll, inputRow]);
+
+  // Screen on top, console below — a resizable, collapsible vertical split
+  // (the standing "adjacent panes must be a resizable SplitView" rule). The
+  // console pane (B) is hidden until the Debug Console toggle opens it.
+  const stage = new SplitView(screenHostBox, consolePanel, {
+    axis: "y",
+    mode: "px",
+    fixedPane: "b",
+    defaultPx: 200,
+    min: 80,
+    max: 600,
+    persistKey: "machines.debug-console-h",
+  })
+    // Fill the window between toolbar and status bar — the SplitView doesn't
+    // self-grow, so without this it collapses to content height (0 for the
+    // absolute-positioned guest screen) and the canvas renders zero-size /
+    // "hidden". Mirrors the flex the old bare screen host carried, and every
+    // other SplitView caller (filer/mail/…).
+    .grow()
+    .minH(0)
+    .bindShowB(monitorOpen);
 
   // A single passive indicator glyph (hard disk, network, …).
   function indicator(dev: MachineDevice): Widget {
@@ -176,7 +289,16 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   const status = new StatusBar().child(statusLabel).child(new Spacer()).child(deviceCluster);
 
   const root = new Window(chrome).fill().minH(0);
-  root.children([toolbar, screenHostBox, status]);
+  root.children([toolbar, stage, status]);
 
-  return { root, statusText, devices, canControlCd, screenHost };
+  return {
+    root,
+    statusText,
+    devices,
+    canControlCd,
+    hasMonitor,
+    monitorLines,
+    monitorPartial,
+    screenHost,
+  };
 }

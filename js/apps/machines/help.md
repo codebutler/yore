@@ -49,6 +49,17 @@ on demand rather than downloading it up front, so they start quickly; disk
 writes go to a temporary overlay for the session. Expect old Windows to
 boot slowly — a full PC is being emulated an instruction at a time.
 
+### Debug Console
+
+QEMU machines have the QEMU monitor attached at all times. Click the
+toolbar's terminal button to open a console panel where you can type monitor
+commands (`info status`, `info block`, `info registers`, …) and read the
+emulator's replies live — the standard way to see whether a wedged guest's
+CPU is running, halted, or stuck on I/O. The emulator also logs guest CPU
+faults, and the machine window reports if the emulator worker stalls on a
+disk fetch (naming the part it stalled on) instead of freezing silently. The
+console is hidden until you open it — leaving it closed costs nothing.
+
 ## Networking & desktop integration
 
 Machines join the desktop's virtual network automatically: each VM gets a

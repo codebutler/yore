@@ -202,6 +202,7 @@
     "js/apps/machines/vm-view.ts",
     "js/apps/machines/store.ts",
     "js/apps/machines/boot-progress.ts",
+    "js/apps/machines/monitor-text.ts",
     "js/apps/internals/index.ts",
     "js/apps/internals/chrome.ts",
     "js/apps/internals/view.ts",

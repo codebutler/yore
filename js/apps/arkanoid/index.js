@@ -2,7 +2,7 @@
 // bricks and get nudged/collapsed on hit. Game logic in ./game.js.
 
 import { makeWallpaperHost } from "../../lib/toy-shell.js";
-import { createGame } from "./game.js";
+import { createGame } from "./game.ts";
 
 export function create() {
   let host = null;

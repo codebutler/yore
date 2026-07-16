@@ -5,6 +5,8 @@
 // Coordinates are in canvas-space pixels; everything wraps at edges. Speeds
 // are tuned in px/sec and integrated by the dtMs passed each frame.
 
+import type { ToyHost, CreateGameOpts, ToyGameHandle } from "../../lib/toy-shell-types.ts";
+
 const SHIP_RADIUS = 9;
 const SHIP_THRUST = 220; // px/sec² along facing
 const SHIP_TURN = Math.PI * 1.8; // rad/sec
@@ -42,13 +44,13 @@ const LEVEL_MAX_LARGE = 11;
 
 const HYPERSPACE_FAIL_CHANCE = 0.1;
 
-function rand(a, b) {
+function rand(a: number, b: number) {
   return a + Math.random() * (b - a);
 }
-function wrap(v, max) {
+function wrap(v: number, max: number) {
   return ((v % max) + max) % max;
 }
-function dist2(ax, ay, bx, by) {
+function dist2(ax: number, ay: number, bx: number, by: number) {
   const dx = ax - bx,
     dy = ay - by;
   return dx * dx + dy * dy;
@@ -67,18 +69,48 @@ function makeAsteroidShape(rng = Math.random) {
   return pts;
 }
 
-export function createGame(host, opts = {}) {
+export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHandle {
   const onState = opts.onState || null;
   // ── World state ─────────────────────────────────────────────────────
   let W = host.getWidth();
   let H = host.getHeight();
 
-  let ship = null;
-  let bullets = [];
-  let asteroids = [];
-  let ufo = null;
-  let ufoBullets = [];
-  let particles = []; // simple line-particle explosions
+  type Ship = {
+    x: number;
+    y: number;
+    angle: number;
+    vx: number;
+    vy: number;
+    thrusting: boolean;
+    invulMs: number;
+  };
+  type Rock = ReturnType<typeof makeAsteroid>;
+  type Ufo = {
+    tier: number;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    turnTimerMs: number;
+    fireTimerMs: number;
+    r: number;
+  };
+  type Bullet = { x: number; y: number; vx: number; vy: number; ageMs: number };
+  type Particle = {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    lifeMs: number;
+    ageMs: number;
+    len: number;
+  };
+  let ship: Ship | null = null;
+  let bullets: Bullet[] = [];
+  let asteroids: Rock[] = [];
+  let ufo: Ufo | null = null;
+  let ufoBullets: Bullet[] = [];
+  let particles: Particle[] = []; // simple line-particle explosions
 
   let score = 0;
   let lives = STARTING_LIVES;
@@ -93,17 +125,17 @@ export function createGame(host, opts = {}) {
   let phaseTimerMs = 0;
   let ufoSpawnTimerMs = rand(UFO_SPAWN_MIN_MS, UFO_SPAWN_MAX_MS);
 
-  const keys = new Set();
+  const keys = new Set<string>();
   let fireCooldownMs = 0;
   let hyperspaceCooldownMs = 0;
 
   let lastT = 0;
-  let rafId = null;
+  let rafId: number | null = null;
   let destroyed = false;
 
   // Pre-rendered starfield positions, regenerated on resize so density stays
   // even on big windows.
-  let stars = [];
+  let stars: { x: number; y: number; s: number; a: number }[] = [];
 
   function regenStars() {
     const density = 1 / 5000; // stars per px²
@@ -140,7 +172,7 @@ export function createGame(host, opts = {}) {
   }
 
   // Spawn N large asteroids around the edges, away from the ship.
-  function spawnLevelAsteroids(n) {
+  function spawnLevelAsteroids(n: number) {
     for (let i = 0; i < n; i++) {
       let x,
         y,
@@ -154,7 +186,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function makeAsteroid(tier, x, y, vx, vy) {
+  function makeAsteroid(tier: number, x: number, y: number, vx?: number, vy?: number) {
     const cfg = ASTEROID_SIZES[tier];
     const speed = rand(cfg.speedMin, cfg.speedMax);
     const a = Math.random() * Math.PI * 2;
@@ -191,7 +223,7 @@ export function createGame(host, opts = {}) {
   }
 
   // ── Scoring ─────────────────────────────────────────────────────────
-  function addScore(n) {
+  function addScore(n: number) {
     score += n;
     if (score >= nextExtraLife) {
       lives += 1;
@@ -201,7 +233,7 @@ export function createGame(host, opts = {}) {
   }
 
   // ── Particle explosions ─────────────────────────────────────────────
-  function spawnExplosion(x, y, n, speed = 90, lifeMs = 700) {
+  function spawnExplosion(x: number, y: number, n: number, speed = 90, lifeMs = 700) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = speed * (0.4 + Math.random() * 0.8);
@@ -296,7 +328,7 @@ export function createGame(host, opts = {}) {
   }
 
   // ── Integration ─────────────────────────────────────────────────────
-  function tick(dtMs) {
+  function tick(dtMs: number) {
     const dt = dtMs / 1000;
 
     if (phase === "paused" || phase === "gameover") return;
@@ -503,7 +535,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function breakAsteroid(index) {
+  function breakAsteroid(index: number) {
     const a = asteroids[index];
     asteroids.splice(index, 1);
     addScore(ASTEROID_SIZES[a.tier].score);
@@ -567,18 +599,22 @@ export function createGame(host, opts = {}) {
 
     // UFO.
     if (ufo) {
+      const u = ufo;
       ctx.strokeStyle = ufoColor;
       ctx.lineWidth = 1.5;
-      drawWrapped(ufo.x, ufo.y, ufo.r * 1.4, (x, y) => drawUfo(ctx, ufo, x, y));
+      drawWrapped(u.x, u.y, u.r * 1.4, (x: number, y: number) => drawUfo(ctx, u, x, y));
     }
 
     // Ship.
     if (ship && phase !== "gameover" && phase !== "dying") {
-      const blink = ship.invulMs > 0 && Math.floor(ship.invulMs / 110) % 2 === 0;
+      const sh = ship;
+      const blink = sh.invulMs > 0 && Math.floor(sh.invulMs / 110) % 2 === 0;
       if (!blink) {
         ctx.strokeStyle = fg;
         ctx.lineWidth = 1.5;
-        drawWrapped(ship.x, ship.y, SHIP_RADIUS * 1.6, (x, y) => drawShip(ctx, ship, x, y, accent));
+        drawWrapped(sh.x, sh.y, SHIP_RADIUS * 1.6, (x: number, y: number) =>
+          drawShip(ctx, sh, x, y, accent),
+        );
       }
     }
 
@@ -625,7 +661,7 @@ export function createGame(host, opts = {}) {
 
   // Run `draw(x, y)` once at (cx, cy) plus its 4 cardinal wrap-twins so
   // entities straddling an edge render whole on the opposite side.
-  function drawWrapped(cx, cy, r, draw) {
+  function drawWrapped(cx: number, cy: number, r: number, draw: (x: number, y: number) => void) {
     draw(cx, cy);
     if (cx - r < 0) draw(cx + W, cy);
     if (cx + r > W) draw(cx - W, cy);
@@ -637,7 +673,7 @@ export function createGame(host, opts = {}) {
     if (cx + r > W && cy + r > H) draw(cx - W, cy - H);
   }
 
-  function drawAsteroid(ctx, a, cx, cy) {
+  function drawAsteroid(ctx: CanvasRenderingContext2D, a: Rock, cx: number, cy: number) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(a.rot);
@@ -655,7 +691,13 @@ export function createGame(host, opts = {}) {
     ctx.restore();
   }
 
-  function drawShip(ctx, s, cx, cy, thrustColor) {
+  function drawShip(
+    ctx: CanvasRenderingContext2D,
+    s: Ship,
+    cx: number,
+    cy: number,
+    thrustColor: string,
+  ) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(s.angle);
@@ -680,7 +722,7 @@ export function createGame(host, opts = {}) {
     ctx.restore();
   }
 
-  function drawUfo(ctx, u, cx, cy) {
+  function drawUfo(ctx: CanvasRenderingContext2D, u: Ufo, cx: number, cy: number) {
     const r = u.r;
     ctx.save();
     ctx.translate(cx, cy);
@@ -707,7 +749,7 @@ export function createGame(host, opts = {}) {
     ctx.restore();
   }
 
-  function drawHud(ctx, fg, dim) {
+  function drawHud(ctx: CanvasRenderingContext2D, fg: string, dim: string) {
     // Score / lives glyphs / level / hint strip live in cb-statusbar in
     // app mode. Asteroids is app-only, so this function is a no-op now —
     // kept as a stub in case a wallpaper twin lands later.
@@ -772,7 +814,7 @@ export function createGame(host, opts = {}) {
     "D",
   ]);
 
-  function onKey(e) {
+  function onKey(e: KeyboardEvent) {
     if (e.type !== "keydown") return false;
     if (e.key === "Escape") {
       host.requestQuit?.();
@@ -808,7 +850,7 @@ export function createGame(host, opts = {}) {
     return false;
   }
 
-  const onWinKeyUp = (e) => {
+  const onWinKeyUp = (e: KeyboardEvent) => {
     keys.delete(e.key);
   };
   const onWinBlur = () => {
@@ -821,7 +863,7 @@ export function createGame(host, opts = {}) {
     window.removeEventListener("blur", onWinBlur);
   });
 
-  function loop(now) {
+  function loop(now: number) {
     if (destroyed) return;
     const dtMs = Math.min(now - lastT, 100);
     lastT = now;

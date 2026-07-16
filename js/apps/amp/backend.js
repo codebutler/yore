@@ -18,11 +18,11 @@ export async function createBackend(name) {
     return new FluidSynthBackend();
   }
   if (name === "soundfont") {
-    const { SoundfontBackend } = await import("./backend-soundfont.js");
+    const { SoundfontBackend } = await import("./backend-soundfont.ts");
     return new SoundfontBackend();
   }
   if (name === "hybrid") {
-    const { HybridBackend } = await import("./backend-hybrid.js");
+    const { HybridBackend } = await import("./backend-hybrid.ts");
     return new HybridBackend();
   }
   throw new Error("Unknown backend: " + name);

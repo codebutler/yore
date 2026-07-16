@@ -9,9 +9,9 @@
 
 const STORAGE_KEY = "cb.chopper.mute";
 
-let ctx = null;
-let master = null;
-let rotor = null;
+let ctx: AudioContext | null = null;
+let master: GainNode | null = null;
+let rotor: { src: AudioBufferSourceNode; gain: GainNode; lp: BiquadFilterNode } | null = null;
 
 // Read persisted mute preference. Wrapped in try/catch because
 // localStorage throws in Safari private mode and a few embedded
@@ -37,7 +37,7 @@ function ensure() {
   return ctx;
 }
 
-export function setMuted(v) {
+export function setMuted(v: boolean) {
   muted = !!v;
   try {
     localStorage.setItem(STORAGE_KEY, muted ? "1" : "0");
@@ -58,18 +58,19 @@ export function isMuted() {
 // from a strafing one.
 
 export function startRotor() {
-  if (!ensure()) return;
+  const ac = ensure();
+  if (!ac || !master) return;
   if (rotor) return;
-  const buf = ctx.createBuffer(1, ctx.sampleRate * 1, ctx.sampleRate);
+  const buf = ac.createBuffer(1, ac.sampleRate * 1, ac.sampleRate);
   const data = buf.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * 0.4;
-  const src = ctx.createBufferSource();
+  const src = ac.createBufferSource();
   src.buffer = buf;
   src.loop = true;
-  const lp = ctx.createBiquadFilter();
+  const lp = ac.createBiquadFilter();
   lp.type = "lowpass";
   lp.frequency.value = 600;
-  const gain = ctx.createGain();
+  const gain = ac.createGain();
   gain.gain.value = 0.15;
   src.connect(lp);
   lp.connect(gain);
@@ -86,7 +87,7 @@ export function stopRotor() {
   rotor = null;
 }
 
-export function setRotorIntensity(v) {
+export function setRotorIntensity(v: number) {
   if (!rotor) return;
   const c = Math.min(1, Math.max(0, v));
   rotor.gain.gain.value = 0.1 + 0.15 * c;
@@ -95,38 +96,40 @@ export function setRotorIntensity(v) {
 
 // ── One-shot helpers ────────────────────────────────────────────────
 
-function blip(freq, ms, type = "sine", gain = 0.3) {
-  if (!ensure()) return;
-  const o = ctx.createOscillator();
-  const g = ctx.createGain();
+function blip(freq: number, ms: number, type: OscillatorType = "sine", gain = 0.3) {
+  const ac = ensure();
+  if (!ac || !master) return;
+  const o = ac.createOscillator();
+  const g = ac.createGain();
   o.type = type;
   o.frequency.value = freq;
   g.gain.value = gain;
   o.connect(g);
   g.connect(master);
   o.start();
-  o.stop(ctx.currentTime + ms / 1000);
-  g.gain.linearRampToValueAtTime(0, ctx.currentTime + ms / 1000);
+  o.stop(ac.currentTime + ms / 1000);
+  g.gain.linearRampToValueAtTime(0, ac.currentTime + ms / 1000);
 }
 
-function noiseBurst(ms, freq, bw, gain = 0.4) {
-  if (!ensure()) return;
-  const buf = ctx.createBuffer(1, (ctx.sampleRate * ms) / 1000, ctx.sampleRate);
+function noiseBurst(ms: number, freq: number, bw: number, gain = 0.4) {
+  const ac = ensure();
+  if (!ac || !master) return;
+  const buf = ac.createBuffer(1, (ac.sampleRate * ms) / 1000, ac.sampleRate);
   const data = buf.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  const src = ctx.createBufferSource();
+  const src = ac.createBufferSource();
   src.buffer = buf;
-  const bp = ctx.createBiquadFilter();
+  const bp = ac.createBiquadFilter();
   bp.type = "bandpass";
   bp.frequency.value = freq;
   bp.Q.value = freq / Math.max(1, bw);
-  const g = ctx.createGain();
+  const g = ac.createGain();
   g.gain.value = gain;
   src.connect(bp);
   bp.connect(g);
   g.connect(master);
   src.start();
-  g.gain.linearRampToValueAtTime(0, ctx.currentTime + ms / 1000);
+  g.gain.linearRampToValueAtTime(0, ac.currentTime + ms / 1000);
 }
 
 // ── Public one-shots ────────────────────────────────────────────────
@@ -137,18 +140,19 @@ export function gun() {
 
 export function bomb() {
   // Descending whistle from 1000 Hz down to 200 Hz over 0.6 s.
-  if (!ensure()) return;
-  const o = ctx.createOscillator();
-  const g = ctx.createGain();
+  const ac = ensure();
+  if (!ac || !master) return;
+  const o = ac.createOscillator();
+  const g = ac.createGain();
   o.type = "sine";
   o.frequency.value = 1000;
   g.gain.value = 0.18;
-  o.frequency.linearRampToValueAtTime(200, ctx.currentTime + 0.6);
+  o.frequency.linearRampToValueAtTime(200, ac.currentTime + 0.6);
   o.connect(g);
   g.connect(master);
   o.start();
-  o.stop(ctx.currentTime + 0.6);
-  g.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.6);
+  o.stop(ac.currentTime + 0.6);
+  g.gain.linearRampToValueAtTime(0, ac.currentTime + 0.6);
 }
 
 export function explosion() {

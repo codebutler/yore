@@ -13,7 +13,7 @@ import { startOfDay, addDays } from "./util/date.ts";
 import { now } from "../../time.js";
 
 let registered = false;
-let dailyTimer: number = null;
+let dailyTimer: number | null = null;
 
 /** @param {{ onClick?: () => void }} [opts] */
 export function ensureTray({ onClick }: { onClick?: () => void; } = {}) {

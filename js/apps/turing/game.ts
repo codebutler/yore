@@ -25,19 +25,35 @@ const PRESETS = [
 
 import { isTextInput } from "../../keyboard.js";
 
-export function createGame(host: { canvas: any; isWindowed?: boolean; ctx?: CanvasRenderingContext2D; getWidth: any; getHeight: any; onResize: any; getObstacleRects: any; getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener: any; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }) {
+export function createGame(host: {
+  canvas: any;
+  isWindowed?: boolean;
+  ctx?: CanvasRenderingContext2D;
+  getWidth: any;
+  getHeight: any;
+  onResize: any;
+  getObstacleRects: any;
+  getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>;
+  fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void;
+  registerKeyHandler: any;
+  addPointerListener: any;
+  isDark: any;
+  onQuit?: (fn: any) => void;
+  teardown?: () => void;
+  requestQuit?: any;
+}) {
   let paused = false;
-  let imageData: { data: any; } = null;
-  let rafId: number = null;
+  let imageData: { data: any } | null = null;
+  let rafId: number | null = null;
   let destroyed = false;
   let preset = PRESETS[0];
   let cols = 0,
     rows = 0;
-  let U: number[] | Float32Array<ArrayBuffer> = null,
-    V: number[] | Float32Array<ArrayBuffer> = null,
-    U2: number[] | Float32Array<ArrayBuffer> = null,
-    V2: number[] | Float32Array<ArrayBuffer> = null;
-  let mask: any[] | Uint8Array<ArrayBuffer> = null;
+  let U: Float32Array<ArrayBuffer> | null = null,
+    V: Float32Array<ArrayBuffer> | null = null,
+    U2: Float32Array<ArrayBuffer> | null = null,
+    V2: Float32Array<ArrayBuffer> | null = null;
+  let mask: Uint8Array<ArrayBuffer> | null = null;
 
   function allocate() {
     cols = Math.max(2, Math.ceil(host.getWidth() / SIM_SCALE));
@@ -62,16 +78,19 @@ export function createGame(host: { canvas: any; isWindowed?: boolean; ctx?: Canv
   }
 
   function getSimObstacleRects() {
-    return host.getObstacleRects().map((r: { left: number; top: number; right: number; bottom: number; }) => ({
-      left: Math.floor(r.left / SIM_SCALE),
-      top: Math.floor(r.top / SIM_SCALE),
-      right: Math.ceil(r.right / SIM_SCALE),
-      bottom: Math.ceil(r.bottom / SIM_SCALE),
-    }));
+    return host
+      .getObstacleRects()
+      .map((r: { left: number; top: number; right: number; bottom: number }) => ({
+        left: Math.floor(r.left / SIM_SCALE),
+        top: Math.floor(r.top / SIM_SCALE),
+        right: Math.ceil(r.right / SIM_SCALE),
+        bottom: Math.ceil(r.bottom / SIM_SCALE),
+      }));
   }
 
   function updateMask() {
-    mask.fill(0);
+    const m = mask!;
+    m.fill(0);
     const obs = getSimObstacleRects();
     for (const o of obs) {
       const x0 = Math.max(0, o.left);
@@ -80,17 +99,22 @@ export function createGame(host: { canvas: any; isWindowed?: boolean; ctx?: Canv
       const y1 = Math.min(rows, o.bottom);
       for (let y = y0; y < y1; y++) {
         const row = y * cols;
-        for (let x = x0; x < x1; x++) mask[row + x] = 1;
+        for (let x = x0; x < x1; x++) m[row + x] = 1;
       }
     }
   }
 
   function resetSim() {
     allocate();
-    U.fill(1);
-    V.fill(0);
-    U2.fill(1);
-    V2.fill(0);
+    const uArr = U!,
+      vArr = V!,
+      u2Arr = U2!,
+      v2Arr = V2!,
+      m = mask!;
+    uArr.fill(1);
+    vArr.fill(0);
+    u2Arr.fill(1);
+    v2Arr.fill(0);
     updateMask();
 
     const cellW = cols / SEED_GRID_COLS;
@@ -99,7 +123,7 @@ export function createGame(host: { canvas: any; isWindowed?: boolean; ctx?: Canv
       for (let gx = 0; gx < SEED_GRID_COLS; gx++) {
         let cx = Math.floor((gx + 0.5) * cellW + (Math.random() - 0.5) * cellW * 0.6);
         let cy = Math.floor((gy + 0.5) * cellH + (Math.random() - 0.5) * cellH * 0.6);
-        if (mask[cy * cols + cx]) {
+        if (m[cy * cols + cx]) {
           let found = false;
           for (let radius = 1; radius < Math.max(cellW, cellH) && !found; radius++) {
             for (let dy = -radius; dy <= radius && !found; dy++) {
@@ -107,7 +131,7 @@ export function createGame(host: { canvas: any; isWindowed?: boolean; ctx?: Canv
                 const nx = cx + dx,
                   ny = cy + dy;
                 if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) continue;
-                if (!mask[ny * cols + nx]) {
+                if (!m[ny * cols + nx]) {
                   cx = nx;
                   cy = ny;
                   found = true;
@@ -124,9 +148,9 @@ export function createGame(host: { canvas: any; isWindowed?: boolean; ctx?: Canv
               y = cy + dy;
             if (x < 0 || x >= cols || y < 0 || y >= rows) continue;
             const i = y * cols + x;
-            if (mask[i]) continue;
-            U[i] = 0.5;
-            V[i] = 0.25;
+            if (m[i]) continue;
+            uArr[i] = 0.5;
+            vArr[i] = 0.25;
           }
         }
       }
@@ -138,11 +162,11 @@ export function createGame(host: { canvas: any; isWindowed?: boolean; ctx?: Canv
     const k = preset.k;
     const cols_ = cols,
       rows_ = rows;
-    const _U = U,
-      _V = V,
-      _U2 = U2,
-      _V2 = V2,
-      _mask = mask;
+    const _U = U!,
+      _V = V!,
+      _U2 = U2!,
+      _V2 = V2!,
+      _mask = mask!;
     for (let y = 1; y < rows_ - 1; y++) {
       const yi = y * cols_;
       const yu = yi - cols_;
@@ -183,17 +207,19 @@ export function createGame(host: { canvas: any; isWindowed?: boolean; ctx?: Canv
     const r = dark ? 150 : 95;
     const g = dark ? 200 : 145;
     const b = dark ? 255 : 220;
-    const data = imageData.data;
-    const N: number = V.length;
+    const data = imageData!.data;
+    const v = V!;
+    const m = mask!;
+    const N: number = v.length;
     const GAIN = 450;
     const ALPHA_CAP = 170;
     for (let i = 0; i < N; i++) {
       const off = i * 4;
-      if (mask[i]) {
+      if (m[i]) {
         data[off + 3] = 0;
         continue;
       }
-      let a = V[i] * GAIN;
+      let a = v[i] * GAIN;
       if (a > ALPHA_CAP) a = ALPHA_CAP;
       else if (a < 0) a = 0;
       data[off] = r;
@@ -222,11 +248,14 @@ export function createGame(host: { canvas: any; isWindowed?: boolean; ctx?: Canv
   }
 
   function seedAt(localX: number, localY: number) {
-    if (!U) return false;
+    if (!U || !V || !mask) return false;
+    const uArr = U,
+      vArr = V,
+      m = mask;
     const cx = Math.floor(localX / SIM_SCALE);
     const cy = Math.floor(localY / SIM_SCALE);
     if (cx < 0 || cx >= cols || cy < 0 || cy >= rows) return false;
-    if (mask[cy * cols + cx]) return false;
+    if (m[cy * cols + cx]) return false;
     let placed = 0;
     for (let dy = -CLICK_SEED_RADIUS; dy <= CLICK_SEED_RADIUS; dy++) {
       for (let dx = -CLICK_SEED_RADIUS; dx <= CLICK_SEED_RADIUS; dx++) {
@@ -235,16 +264,16 @@ export function createGame(host: { canvas: any; isWindowed?: boolean; ctx?: Canv
           y = cy + dy;
         if (x < 0 || x >= cols || y < 0 || y >= rows) continue;
         const i = y * cols + x;
-        if (mask[i]) continue;
-        U[i] = 0.5;
-        V[i] = 0.25;
+        if (m[i]) continue;
+        uArr[i] = 0.5;
+        vArr[i] = 0.25;
         placed++;
       }
     }
     return placed > 0;
   }
 
-  function pointerToLocal(e: { clientX: number; clientY: number; }) {
+  function pointerToLocal(e: { clientX: number; clientY: number }) {
     const r = host.canvas.getBoundingClientRect();
     // Map CSS pixels within the canvas's on-screen rect to sim-grid
     // coordinates (canvas backing buffer is cols × rows pixels).
@@ -254,7 +283,7 @@ export function createGame(host: { canvas: any; isWindowed?: boolean; ctx?: Canv
     };
   }
 
-  host.registerKeyHandler("turing", (e: { key: string | number; }) => {
+  host.registerKeyHandler("turing", (e: { key: string | number }) => {
     if (e.key === "Escape") {
       host.requestQuit?.();
       return true;
@@ -280,7 +309,13 @@ export function createGame(host: { canvas: any; isWindowed?: boolean; ctx?: Canv
 
   host.addPointerListener(
     "click",
-    (e: { button: number; preventDefault: () => void; stopPropagation: () => void; }) => {
+    (e: {
+      button: number;
+      clientX: number;
+      clientY: number;
+      preventDefault: () => void;
+      stopPropagation: () => void;
+    }) => {
       if (e.button !== 0) return;
       const p = pointerToLocal(e);
       if (seedAt(p.x, p.y)) {

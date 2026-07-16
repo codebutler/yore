@@ -73,7 +73,7 @@ async function ensureOrganizer(event: { organizer: any; organizerName: any; id: 
 // Accept/Decline a received invite. Sends the RSVP back to the organizer
 // via Mail. On Accept we also materialize a local copy of the event so
 // the invitee's own calendar shows it.
-export async function respondToInvite(payload, status: string, me: { signingPubkey: any; screenName: any; }) {
+export async function respondToInvite(payload: any, status: string, me: { signingPubkey: any; screenName: any; }) {
   if (status !== "accepted" && status !== "declined") {
     throw new Error("respondToInvite: status must be accepted|declined");
   }
@@ -118,7 +118,7 @@ export async function respondToInvite(payload, status: string, me: { signingPubk
 // Ingest RSVPs from inbound Mail. Filters on envelope.kind; ignores
 // everything else. Wired up by index.js at startup.
 export function installRsvpListener() {
-  return busOn(TOPIC_RECEIVED, async (arg: {}) => {
+  return busOn(TOPIC_RECEIVED, async (arg: { envelope?: any }) => {
     const { envelope } = arg || {};
     if (!envelope || envelope.kind !== RSVP_KIND) return;
     let payload = null;

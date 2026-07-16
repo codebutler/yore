@@ -86,6 +86,7 @@ export interface SlideObj {
   fill?: string;
 }
 export interface SlideCard {
+  id?: string;
   objects: SlideObj[];
   bgId?: string;
   paint?: string;
@@ -97,6 +98,7 @@ export interface SlideBackground {
   paint?: string;
 }
 export interface SlideStack {
+  version?: number;
   cards: SlideCard[];
   backgrounds: SlideBackground[];
   current: number;

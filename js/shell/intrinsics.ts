@@ -13,6 +13,8 @@
 // Pure-ish: the only outside reach is via injected deps (vfs for `cd`
 // validation), so the whole table is unit-testable with fakes.
 
+import type { Scope, IoMap, BuiltinArgs } from "./exec.ts";
+
 const enc = new TextEncoder();
 
 function resolvePath(cwd: string, p: string) {
@@ -35,20 +37,20 @@ function resolvePath(cwd: string, p: string) {
  * @returns {Map<string, Function>}
  */
 export function createIntrinsics(deps: {
-    vfs?: { stat: (p: string) => Promise<{ type: string; } | null>; };
+    vfs?: { stat?: (p: string) => Promise<{ type: string; } | null>; };
     isExternal?: (name: string) => boolean;
-} = {}): Map<string, Function> {
+} = {}): Map<string, (args: BuiltinArgs) => number | Promise<number>> {
   const { vfs, isExternal } = deps;
-  const m = new Map();
-  const out = (io: { stdout: { write: (arg0: Uint8Array<ArrayBuffer>) => any; }; }, s: string) => io.stdout.write(enc.encode(s));
-  const err = (io: { stderr: { write: (arg0: Uint8Array<ArrayBuffer>) => any; }; }, s: string) => io.stderr.write(enc.encode(s));
-  const aliasesOf = (scope: { aliases: {}; }) => (scope.aliases ??= {});
+  const m = new Map<string, (args: BuiltinArgs) => number | Promise<number>>();
+  const out = (io: IoMap, s: string) => io.stdout.write(enc.encode(s));
+  const err = (io: IoMap, s: string) => io.stderr.write(enc.encode(s));
+  const aliasesOf = (scope: Scope) => (scope.aliases ??= {});
 
   m.set("cd", async ({ scope, argv, io }) => {
     const arg = argv[1] ?? scope.vars.HOME ?? "/";
     const raw = arg === "-" ? (scope.vars.OLDPWD ?? scope.cwd) : arg;
     const dest = resolvePath(scope.cwd, raw);
-    if (vfs) {
+    if (vfs?.stat) {
       const st = await vfs.stat(dest);
       if (!st) {
         err(io, `cd: ${arg}: No such file or directory\n`);
@@ -138,7 +140,7 @@ export function createIntrinsics(deps: {
     return 0;
   });
 
-  const known = (scope: any, name: string) => {
+  const known = (scope: Scope, name: string) => {
     if (aliasesOf(scope)[name] != null) return "alias";
     if (m.has(name)) return "builtin";
     if (isExternal?.(name)) return "external";

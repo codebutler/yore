@@ -11,9 +11,9 @@
 import { Card } from "../apps/solitaire/games/types";
 
 export const SUITS = ["♠", "♥", "♦", "♣"];
-export const SUIT_NAMES = { "♠": "spade", "♥": "heart", "♦": "diamond", "♣": "club" };
+export const SUIT_NAMES: Record<string, string> = { "♠": "spade", "♥": "heart", "♦": "diamond", "♣": "club" };
 export const RED_SUITS = new Set(["♥", "♦"]);
-export const RANK_LABELS = { 1: "A", 11: "J", 12: "Q", 13: "K" };
+export const RANK_LABELS: Record<number, string> = { 1: "A", 11: "J", 12: "Q", 13: "K" };
 export const RANKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 
 export function isRed(card: Card) {
@@ -23,7 +23,7 @@ export function isBlack(card: any) {
   return !isRed(card);
 }
 export function rankLabel(r: string | number) {
-  return RANK_LABELS[r] || String(r);
+  return RANK_LABELS[Number(r)] || String(r);
 }
 export function cardLabel(c: { rank: any; suit: any; }) {
   return rankLabel(c.rank) + c.suit;
@@ -67,7 +67,7 @@ function mulberry32(a: number) {
   };
 }
 
-export function shuffle(arr: string | any[], seed = null) {
+export function shuffle<T>(arr: T[], seed: number | null = null): T[] {
   const rng = seed === null ? Math.random : mulberry32(seed);
   const a = arr.slice();
   for (let i = a.length - 1; i > 0; i--) {

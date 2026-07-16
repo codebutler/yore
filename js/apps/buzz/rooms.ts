@@ -13,7 +13,104 @@ import { messageDing } from "../../buzz/sounds.ts";
 import { installPresenceProtocol } from "../../network/presence.js";
 import { emit as busEmit } from "../../bus.js";
 
-const rooms = new Map(); // slug -> RoomState
+// Loosely-typed inbound/outbound wire payload — these cross the p2p
+// boundary with no fixed schema (mirrors the `[x: string]: any` shape
+// protocol.ts's own sign/verify already use for the same reason).
+type WirePayload = { [key: string]: any };
+
+type RoomMeta = {
+  founderPubkey: string | null;
+  ops: string[];
+  createdTs: number | null;
+  isCurated: boolean;
+  isPrivate: boolean;
+  latestTopic: string | null;
+  mutedPubkeys: string[];
+};
+
+type RoomMember = { pubkey: string; screenName: string; ts: number };
+
+type RoomEventData = {
+  kind?: string;
+  pubkey?: string;
+  screenName?: string;
+  fromPubkey?: string;
+  body?: any;
+  ts?: number;
+  msgId?: string;
+  text?: string;
+  fromSelf?: boolean;
+  local?: boolean;
+  setterPubkey?: string;
+  targetPubkey?: string;
+  reason?: string;
+  signerPubkey?: string;
+};
+
+type RoomListener = (event: string, data: RoomEventData) => void;
+
+type RoomActions = {
+  sendChat: (payload: unknown) => Promise<void>;
+  recvChat: (fn: (payload: unknown, peerId: string) => void) => void;
+  sendPresence: (payload: unknown) => Promise<void>;
+  recvPresence: (fn: (payload: unknown, peerId: string) => void) => void;
+  sendTopic: (payload: unknown) => Promise<void>;
+  recvTopic: (fn: (payload: unknown) => void) => void;
+  sendKick: (payload: unknown) => Promise<void>;
+  recvKick: (fn: (payload: unknown) => void) => void;
+  sendBackfillReq: (payload: unknown) => Promise<void>;
+  recvBackfillReq: (fn: (payload: unknown, peerId: string) => void) => void;
+  sendBackfillResp: (payload: unknown, target: string) => Promise<void>;
+  recvBackfillResp: (fn: (payload: unknown, peerId: string) => void) => void;
+  sendRoomMeta: (payload: unknown) => Promise<void>;
+  recvRoomMeta: (fn: (payload: unknown) => void) => void;
+};
+
+type RoomEntry = {
+  slug: string;
+  room: {
+    onPeerJoin: (fn: (peerId: string) => void) => void;
+    onPeerLeave: (fn: (peerId: string) => void) => void;
+  };
+  actions: RoomActions;
+};
+
+type RoomState = {
+  slug: string;
+  entry: RoomEntry;
+  meta: RoomMeta;
+  password: string | null;
+  members: Map<string, RoomMember>;
+  listeners: Set<RoomListener>;
+  pendingFounderClaim: { founderPubkey: string; createdTs: number } | null;
+  receivedAnyBackfill: boolean;
+  presence?: { stop: () => void } | null;
+};
+
+type MessageBody = {
+  text: string;
+  action?: boolean;
+  style?: { bold?: boolean; italic?: boolean; underline?: boolean; color?: string };
+};
+
+type SignedMessage = {
+  msgId: string;
+  ts: number;
+  fromPubkey: string;
+  screenName: string;
+  body: MessageBody;
+  sig?: string;
+};
+
+type MessageRecord = {
+  msgId: string;
+  ts: number;
+  fromPubkey: string;
+  screenName: string;
+  body: MessageBody;
+};
+
+const rooms = new Map<string, RoomState>(); // slug -> RoomState
 
 function slugify(name: string) {
   return name
@@ -27,8 +124,8 @@ function scopeFor(slug: string) {
   return "room:" + slug;
 }
 
-async function loadOrCreateMeta(slug: string) {
-  let meta = await getRoomMeta(slug);
+async function loadOrCreateMeta(slug: string): Promise<RoomMeta> {
+  let meta: RoomMeta = await getRoomMeta(slug);
   if (!meta) {
     meta = {
       founderPubkey: null,
@@ -49,17 +146,17 @@ async function loadOrCreateMeta(slug: string) {
   return meta;
 }
 
-function isOwnerOrOp(meta: { founderPubkey: any; ops: any; }, pubkey: any) {
+function isOwnerOrOp(meta: RoomMeta | null | undefined, pubkey: string) {
   if (!meta) return false;
   if (meta.founderPubkey === pubkey) return true;
   return (meta.ops || []).includes(pubkey);
 }
 
-async function tryDecryptRoomMsg(state: { password: any; slug: any; }, payload: any) {
+async function tryDecryptRoomMsg(state: RoomState, payload: WirePayload) {
   if (!state.password) return null;
   const key = await passwordKey(state.password, state.slug);
   try {
-    return await decryptWithKey(payload, key);
+    return await decryptWithKey(payload as { iv: string; ciphertext: string }, key);
   } catch {
     return null;
   }
@@ -71,7 +168,7 @@ async function tryDecryptRoomMsg(state: { password: any; slug: any; }, payload: 
 // manifest declaration makes the topics app-owned so scripts can't
 // forge them with Bus.emit. Returns null for events that shouldn't
 // reach scripts.
-function busEventFor(slug: any, event: string, data: { fromSelf: any; body: { action: any; text: any; }; screenName: any; kind: string; }) {
+function busEventFor(slug: string, event: string, data: RoomEventData) {
   if (event === "message") {
     // Own outbound messages also emit "message" with fromSelf: true —
     // skip those so a Chat.on("text") { Chat.msg(...) } handler can't
@@ -91,7 +188,7 @@ function busEventFor(slug: any, event: string, data: { fromSelf: any; body: { ac
   return null;
 }
 
-function emit(state: { slug: any; listeners: any; }, event: string, data: { kind?: string; pubkey?: any; screenName?: any; fromPubkey?: any; body?: any; ts?: any; msgId?: any; text?: any; fromSelf?: boolean; local?: boolean; setterPubkey?: any; targetPubkey?: any; reason?: string; signerPubkey?: any; }) {
+function emit(state: RoomState, event: string, data: RoomEventData = {}) {
   const busEvt = busEventFor(state.slug, event, data);
   if (busEvt) busEmit(busEvt.topic, busEvt.payload);
   for (const fn of state.listeners) {
@@ -145,7 +242,7 @@ export async function joinRoom(slug: string, password = null) {
   const entry = await joinChatRoom(slug);
   const meta = await loadOrCreateMeta(slug);
 
-  const state = {
+  const state: RoomState = {
     slug,
     entry,
     meta,
@@ -206,7 +303,7 @@ export async function leaveRoom(slug: string) {
   setRoomList([...rooms.keys()]);
 }
 
-async function broadcastRoomPresence(state: { entry: { actions: { sendPresence: (arg0: { sig: string; pubkey: any; screenName: any; ts: number; leaving: true; }) => any; }; }; }, leaving = false) {
+async function broadcastRoomPresence(state: RoomState, leaving = false) {
   const id = currentIdentity();
   const payload = {
     pubkey: id.signingPubkey,
@@ -220,10 +317,10 @@ async function broadcastRoomPresence(state: { entry: { actions: { sendPresence: 
   } catch {}
 }
 
-async function requestBackfill(state: { slug: any; entry: any; meta?: unknown; password?: any; members?: Map<any, any>; listeners?: Set<unknown>; pendingFounderClaim?: any; receivedAnyBackfill?: boolean; }) {
+async function requestBackfill(state: RoomState) {
   const id = currentIdentity();
   const sc = scopeFor(state.slug);
-  const msgs = await messagesFor(sc, { limit: 1 });
+  const msgs = (await messagesFor(sc, { limit: 1 })) as MessageRecord[];
   const sinceTs = msgs.length > 0 ? msgs[msgs.length - 1].ts : 0;
   const payload = { sinceTs, requesterPubkey: id.signingPubkey, ts: Date.now() };
   const sig = await sign(payload, id.signingPrivateKey);
@@ -232,7 +329,7 @@ async function requestBackfill(state: { slug: any; entry: any; meta?: unknown; p
   } catch {}
 }
 
-async function maybeClaimFounder(state: { slug: any; entry: any; meta: any; password?: any; members?: Map<any, any>; listeners?: Set<unknown>; pendingFounderClaim?: any; receivedAnyBackfill?: boolean; }) {
+async function maybeClaimFounder(state: RoomState) {
   if (state.meta.founderPubkey) return; // somebody answered
   const id = currentIdentity();
   const payload = {
@@ -250,7 +347,7 @@ async function maybeClaimFounder(state: { slug: any; entry: any; meta: any; pass
   emit(state, "meta");
 }
 
-async function handlePresence(state: { members: { values: () => any; get: (arg0: any) => any; delete: (arg0: any) => void; set: (arg0: any, arg1: { pubkey: any; screenName: any; ts: any; }) => void; }; }, payload: { [x: string]: any; sig: any; pubkey?: any; }, peerId: any) {
+async function handlePresence(state: RoomState, payload: WirePayload, peerId: string) {
   if (!payload || !payload.sig || !payload.pubkey) return;
   const { sig, ...inner } = payload;
   const ok = await verify(inner, sig, inner.pubkey);
@@ -279,7 +376,7 @@ async function handlePresence(state: { members: { values: () => any; get: (arg0:
   emit(state, "members");
 }
 
-async function handleChat(state: { password: any; meta: { mutedPubkeys: any; }; slug: any; }, payload: any, _peerId: any) {
+async function handleChat(state: RoomState, payload: WirePayload, _peerId: string) {
   if (!payload) return;
   // Private rooms wrap inside encrypted envelope, but the outer envelope
   // is still signed.
@@ -316,7 +413,7 @@ async function handleChat(state: { password: any; meta: { mutedPubkeys: any; }; 
   await messageDing();
 }
 
-async function handleTopic(state: { meta: { latestTopic: any; }; slug: any; }, payload: { [x: string]: any; sig: any; }) {
+async function handleTopic(state: RoomState, payload: WirePayload) {
   if (!payload || !payload.sig) return;
   const { sig, ...inner } = payload;
   const ok = await verify(inner, sig, inner.setterPubkey);
@@ -327,7 +424,7 @@ async function handleTopic(state: { meta: { latestTopic: any; }; slug: any; }, p
   emit(state, "topic", inner);
 }
 
-async function handleKick(state: { meta: { mutedPubkeys: any[]; }; slug: any; }, payload: { [x: string]: any; sig: any; }) {
+async function handleKick(state: RoomState, payload: WirePayload) {
   if (!payload || !payload.sig) return;
   const { sig, ...inner } = payload;
   const ok = await verify(inner, sig, inner.signerPubkey);
@@ -342,13 +439,13 @@ async function handleKick(state: { meta: { mutedPubkeys: any[]; }; slug: any; },
   }
 }
 
-async function handleBackfillReq(state: { slug: any; meta: { founderPubkey: any; ops: any; createdTs: any; latestTopic: any; }; entry: { actions: { sendBackfillResp: (arg0: { messages: any; roomMeta: { founderPubkey: any; ops: any; createdTs: any; }; topic: any; ts: number; }, arg1: any) => any; }; }; }, payload: { [x: string]: any; sig: any; }, peerId: any) {
+async function handleBackfillReq(state: RoomState, payload: WirePayload, peerId: string) {
   if (!payload || !payload.sig) return;
   const { sig, ...inner } = payload;
   const ok = await verify(inner, sig, inner.requesterPubkey);
   if (!ok) return;
   const sc = scopeFor(state.slug);
-  const all = await messagesFor(sc, { limit: 100 });
+  const all = (await messagesFor(sc, { limit: 100 })) as MessageRecord[];
   const cutoff = Date.now() - 24 * 3_600_000;
   const recent = all.filter((m: { ts: number; }) => m.ts >= cutoff && m.ts > (inner.sinceTs || 0));
   const resp = {
@@ -374,7 +471,7 @@ async function handleBackfillReq(state: { slug: any; meta: { founderPubkey: any;
   } catch {}
 }
 
-async function handleBackfillResp(state: { receivedAnyBackfill: boolean; meta: { founderPubkey: any; ops: any; createdTs: any; latestTopic: any; }; slug: any; }, payload: { roomMeta: { founderPubkey: any; ops: any[]; createdTs: any; }; topic: any; messages: any; }, _peerId: any) {
+async function handleBackfillResp(state: RoomState, payload: WirePayload, _peerId: string) {
   if (!payload) return;
   state.receivedAnyBackfill = true;
   if (payload.roomMeta && !state.meta.founderPubkey) {
@@ -390,7 +487,7 @@ async function handleBackfillResp(state: { receivedAnyBackfill: boolean; meta: {
     emit(state, "topic", { text: payload.topic });
   }
   const sc = scopeFor(state.slug);
-  const existing = await messagesFor(sc, { limit: 200 });
+  const existing = (await messagesFor(sc, { limit: 200 })) as MessageRecord[];
   const have = new Set(existing.map((m: { msgId: any; }) => m.msgId));
   for (const m of payload.messages || []) {
     if (have.has(m.msgId)) continue;
@@ -405,7 +502,7 @@ async function handleBackfillResp(state: { receivedAnyBackfill: boolean; meta: {
   emit(state, "history-loaded");
 }
 
-async function handleRoomMeta(state: { meta: { isCurated: any; founderPubkey: any; ops: any; createdTs: any; }; pendingFounderClaim: { founderPubkey: any; }; slug: any; }, payload: { [x: string]: any; sig: any; }) {
+async function handleRoomMeta(state: RoomState, payload: WirePayload) {
   if (!payload || !payload.sig) return;
   const { sig, ...inner } = payload;
   // For curated rooms, only the hardcoded owner's signed metas matter; we
@@ -449,7 +546,7 @@ async function handleRoomMeta(state: { meta: { isCurated: any; founderPubkey: an
   emit(state, "meta");
 }
 
-async function wireActions(state: { slug: any; entry: any; meta?: unknown; password?: any; members: any; listeners?: Set<unknown>; pendingFounderClaim?: any; receivedAnyBackfill?: boolean; }) {
+async function wireActions(state: RoomState) {
   const a = state.entry.actions;
   a.recvPresence((p: any, peerId: any) => handlePresence(state, p, peerId));
   a.recvChat((p: any, peerId: any) => handleChat(state, p, peerId));
@@ -476,11 +573,13 @@ async function wireActions(state: { slug: any; entry: any; meta?: unknown; passw
   });
 }
 
-export async function sendChatMessage(slug: string, text: any, style = {}) {
+type ChatStyle = { action?: boolean; bold?: boolean; italic?: boolean; underline?: boolean; color?: string };
+
+export async function sendChatMessage(slug: string, text: string, style: ChatStyle = {}) {
   const state = rooms.get(slug);
   if (!state) return;
   const id = currentIdentity();
-  const body = { text };
+  const body: MessageBody = { text };
   if (style.action) body.action = true;
   if (style.bold) body.style = { ...body.style, bold: true };
   if (style.italic) body.style = { ...body.style, italic: true };
@@ -488,7 +587,7 @@ export async function sendChatMessage(slug: string, text: any, style = {}) {
   if (style.color) body.style = { ...body.style, color: style.color };
   const msgId = newMsgId();
   const ts = Date.now();
-  const inner = {
+  const inner: SignedMessage = {
     msgId,
     ts,
     fromPubkey: id.signingPubkey,

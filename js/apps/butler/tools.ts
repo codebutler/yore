@@ -33,8 +33,8 @@ export const TOOLS = {
         .map(([id, m]) => ({
           id,
           label: m.label,
-          description: m.description || null,
-          keywords: m.keywords || [],
+          description: (m as { description?: string }).description || null,
+          keywords: (m as { keywords?: string[] }).keywords || [],
         }));
       return JSON.stringify(entries);
     },
@@ -70,12 +70,12 @@ export const TOOLS = {
     }),
     execute: async ({ app }) => {
       const { openApp, APPS } = await import("../../app-registry.js");
-      if (!APPS[app]) return `Error: no such app "${app}". Call list_apps to see valid ids.`;
+      if (!(APPS as Record<string, unknown>)[app]) return `Error: no such app "${app}". Call list_apps to see valid ids.`;
       try {
         await openApp(app);
         return `Opened ${app}.`;
       } catch (e) {
-        return `Error opening ${app}: ${e?.message ?? e}`;
+        return `Error opening ${app}: ${e instanceof Error ? e.message : e}`;
       }
     },
   }),
@@ -121,10 +121,10 @@ export const TOOLS = {
               {
                 description: decl.description,
                 args: Object.fromEntries(
-                  Object.entries(decl.args || {}).map(([n, s]) => [
-                    n,
-                    s.optional ? `${s.type}?` : s.type,
-                  ]),
+                  Object.entries(decl.args || {}).map(([n, s]) => {
+                    const spec = s as { type: string; optional?: boolean };
+                    return [n, spec.optional ? `${spec.type}?` : spec.type];
+                  }),
                 ),
               },
             ]),
@@ -183,8 +183,9 @@ export const TOOLS = {
         if (result == null) return `OK: ${app}.${verb} succeeded.`;
         return JSON.stringify(result);
       } catch (e) {
-        const code = e?.code || "UNKNOWN";
-        return `Error: ${code}: ${e?.message || String(e)}`;
+        const code = (e as { code?: string })?.code || "UNKNOWN";
+        const message = e instanceof Error ? e.message : String(e);
+        return `Error: ${code}: ${message || String(e)}`;
       }
     },
   }),

@@ -3,8 +3,7 @@
 // dataset carries the card identity so anim.js / dnd.js can find it by id
 // after re-renders.
 
-import { Card } from "../apps/solitaire/games/types.ts";
-import { Card } from "../apps/solitaire/games/types.ts";
+import type { Card } from "../apps/solitaire/games/types.ts";
 import { isRed, rankLabel } from "./deck.ts";
 
 export const CARD_W = 60;
@@ -15,14 +14,14 @@ export function makeCardEl(card: Card) {
   el.className = "card" + (isRed(card) ? " red" : " black") + (card.faceUp ? "" : " down");
   el.dataset.id = card.id;
   el.dataset.suit = card.suit;
-  el.dataset.rank = card.rank;
+  el.dataset.rank = String(card.rank);
   el.style.width = CARD_W + "px";
   el.style.height = CARD_H + "px";
   renderFace(el, card);
   return el;
 }
 
-function renderFace(el: HTMLDivElement, card: { faceUp: any; rank: any; suit: string; }) {
+function renderFace(el: HTMLElement, card: Card) {
   el.replaceChildren();
   if (!card.faceUp) {
     const back = document.createElement("div");

@@ -19,8 +19,11 @@ import {
 
 const INFO_TTL_MS = 5000;
 
+type WebResp = { ok: true; data: any } | { ok: false; error: string };
+type WebRespPayload = WebResp & { reqId: string };
+
 // reqId → { resolve, timer }
-const pending = new Map();
+const pending = new Map<string, { resolve: (v: WebResp) => void; timer: ReturnType<typeof setTimeout> }>();
 // pubkey → { data, ts }
 const infoCache = new Map();
 
@@ -30,7 +33,7 @@ export function start() {
   if (started) return;
   const actions = getActions();
   if (!actions) return;
-  actions.recvResp((payload: { reqId: any; }) => {
+  actions.recvResp((payload: WebRespPayload) => {
     if (!payload || typeof payload !== "object") return;
     const entry = pending.get(payload.reqId);
     if (!entry) return;
@@ -55,7 +58,10 @@ export function evictForPubkey(pubkey: any) {
   infoCache.delete(pubkey);
 }
 
-function sendAndWait(pubkey: any, body: { kind: string; path?: any; query?: any; body?: any; }) {
+function sendAndWait(
+  pubkey: any,
+  body: { kind: string; path?: any; query?: any; body?: any },
+): Promise<WebResp> {
   // A request addressed to our own pubkey routes to the network layer's
   // SELF target, which loops it back to our own host handler — the full
   // req→serve→resp path a peer would take, no special-case here.

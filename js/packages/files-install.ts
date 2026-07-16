@@ -49,6 +49,22 @@ import { CancelError, downloadStream } from "./install.ts";
  * }} FilesInstallDeps
  */
 
+export interface FileSpec {
+  key: string;
+  url: string;
+  scope: string;
+  bytes: number;
+  sha256: string;
+}
+
+export interface FilesManifest {
+  pkgId: string;
+  modelId?: string;
+  revision?: string;
+  totalBytes: number;
+  files: FileSpec[];
+}
+
 // Receipts live in a pc-owned scope, keyed by a synthetic URL per pkgId
 // (Cache API keys must be URLs). Deleting a package removes its receipt.
 export const RECEIPT_SCOPE = "pc/package-receipts";

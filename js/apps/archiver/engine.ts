@@ -47,7 +47,12 @@ type ArchiveRawEntry = {
   path?: string;
 };
 
-function makeHandle(archive: { getFilesArray: () => any; hasEncryptedData: () => any; usePassword: (arg0: any) => any; close: () => void; }) {
+function makeHandle(archive: {
+  getFilesArray: () => any;
+  hasEncryptedData: () => any;
+  usePassword: (arg0: any) => any;
+  close: () => void;
+}) {
   let entries: null = null;
 
   // Flat leaf list: one row per file in the archive. `dir` is the
@@ -82,7 +87,7 @@ function makeHandle(archive: { getFilesArray: () => any; hasEncryptedData: () =>
   }
 
   // Extract one listed entry to a real File (bytes pulled on demand).
-  async function extractFile(entry: { ref: { extract: () => any; }; }) {
+  async function extractFile(entry: { ref: { extract: () => any } }) {
     if (!entry || !entry.ref) throw new Error("Nothing to extract");
     return entry.ref.extract();
   }

@@ -12,7 +12,7 @@
 // re-render call here.
 
 import { ICONS } from "./sprites.ts";
-import { getState, mutate } from "./state.ts";
+import { getState, mutate, type EggState } from "./state.ts";
 
 const menu = {
   cursor: 0, // index into ICONS
@@ -25,13 +25,13 @@ export function getMenu() {
 }
 
 // Lazy-imported to break the menu ↔ minigame import cycle.
-let minigameMod: typeof import("./minigame.ts") = null;
+let minigameMod: typeof import("./minigame.ts") | null = null;
 async function getMinigameMod() {
   if (!minigameMod) minigameMod = await import("./minigame.ts");
   return minigameMod;
 }
 
-let soundsMod: typeof import("./sounds.ts") = null;
+let soundsMod: typeof import("./sounds.ts") | null = null;
 async function getSoundsMod() {
   if (!soundsMod) soundsMod = await import("./sounds.ts");
   return soundsMod;
@@ -118,14 +118,14 @@ function handleGraveyard(label: any) {
 
 // ── care actions ───────────────────────────────────────────────────────
 
-function doMeal(state: { stage: string; asleep: any; hungerF: number; weight: number; }) {
+function doMeal(state: EggState) {
   if (state.stage === "egg" || state.stage === "dead" || state.asleep) return;
   if (state.hungerF >= 4 || state.weight >= 90) {
     // Refused — overfeeding counts as a care mistake.
-    mutate((s: { careMistakes: number; }) => ({ ...s, careMistakes: s.careMistakes + 1 }));
+    mutate((s: EggState) => ({ ...s, careMistakes: s.careMistakes + 1 }));
     return;
   }
-  mutate((s: { hungerF: number; weight: number; attention: string; }) => ({
+  mutate((s: EggState) => ({
     ...s,
     hungerF: Math.min(4, s.hungerF + 2),
     weight: s.weight + 1,
@@ -135,9 +135,9 @@ function doMeal(state: { stage: string; asleep: any; hungerF: number; weight: nu
   getSoundsMod().then((m) => m.munch());
 }
 
-function doSnack(state: { stage: string; asleep: any; }) {
+function doSnack(state: EggState) {
   if (state.stage === "egg" || state.stage === "dead" || state.asleep) return;
-  mutate((s: { happyF: number; weight: number; discipline: number; attention: string; }) => ({
+  mutate((s: EggState) => ({
     ...s,
     happyF: Math.min(4, s.happyF + 1),
     weight: s.weight + 2,
@@ -148,24 +148,24 @@ function doSnack(state: { stage: string; asleep: any; }) {
   getSoundsMod().then((m) => m.munch());
 }
 
-function doToggleLights(state: { stage: string; }) {
+function doToggleLights(state: EggState) {
   if (state.stage === "egg" || state.stage === "dead") return;
-  mutate((s: { lightsOn: any; }) => ({ ...s, lightsOn: !s.lightsOn }));
+  mutate((s: EggState) => ({ ...s, lightsOn: !s.lightsOn }));
 }
 
-function doStartPlay(state: { stage: string; asleep: any; }) {
+function doStartPlay(state: EggState) {
   if (state.stage === "egg" || state.stage === "baby" || state.stage === "dead") return;
   if (state.asleep) return;
   menu.screen = "minigame";
   getMinigameMod().then((m) => m.startGame());
 }
 
-function doMedicine(state: { stage: string; sickness: any; }) {
+function doMedicine(state: EggState) {
   if (state.stage === "egg" || state.stage === "dead") return;
   if (!state.sickness) return;
   // 60% chance to cure per dose — encourages a couple of taps.
   if (Math.random() < 0.6) {
-    mutate((s: { attention: string; }) => ({
+    mutate((s: EggState) => ({
       ...s,
       sickness: false,
       sickSince: null,
@@ -174,28 +174,28 @@ function doMedicine(state: { stage: string; sickness: any; }) {
   }
 }
 
-function doClean(state: { poops: number; }) {
+function doClean(state: EggState) {
   if (state.poops <= 0) return;
-  mutate((s: { poops: number; attention: string; }) => ({
+  mutate((s: EggState) => ({
     ...s,
     poops: Math.max(0, s.poops - 1),
     attention: s.attention === "poop" && s.poops <= 1 ? null : s.attention,
   }));
 }
 
-function doAcknowledge(state: { attention: any; }) {
+function doAcknowledge(state: EggState) {
   // Clears the in-LCD attention flag for benign needs. Doesn't fix the
   // underlying stat — just stops the beep until things get worse again.
-  if (state.attention) mutate((s: any) => ({ ...s, attention: null }));
+  if (state.attention) mutate((s: EggState) => ({ ...s, attention: null }));
 }
 
-function doDiscipline(state: { stage: string; asleep: any; attention: string; }) {
+function doDiscipline(state: EggState) {
   if (state.stage === "egg" || state.stage === "dead" || state.asleep) return;
   // Scolding when the pet wasn't asking for anything raises discipline
   // (it learns boundaries). Scolding when it actually had a real need
   // lowers discipline (you misread it).
   const wasNeedy = state.attention != null && state.attention !== "misbehaved";
-  mutate((s: { discipline: number; careMistakes: number; attention: string; }) =>
+  mutate((s: EggState) =>
     wasNeedy
       ? { ...s, discipline: Math.max(0, s.discipline - 10), careMistakes: s.careMistakes + 1 }
       : {

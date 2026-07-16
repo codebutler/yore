@@ -22,15 +22,15 @@ import { createVfsAdapter } from "./vfs-adapter.ts";
 // and file/libmagic for `file`); install it once (each package's module
 // compile + applet list are cached by its loader). Returns the union of applet
 // names for the shell.
-let installed: Promise<any[]> = null;
-async function ensureBins(kernel: { setWasiRunner: (arg0: (ctx: any) => Promise<unknown>) => void; }, asyncVfs: { stat: (path: any) => Promise<{ type: string; size: any; }>; list: (path: any) => Promise<any>; read(path: any, offset?: number, length?: number): Promise<Uint8Array<ArrayBuffer>>; write(path: any, offset: any, bytes: any): Promise<any>; truncate(path: any, size: any): Promise<void>; mkdir(path: any): Promise<void>; remove(path: any): Promise<void>; }) {
+let installed: Promise<any[]> | null = null;
+async function ensureBins(kernel: ReturnType<typeof getKernel>, asyncVfs: ReturnType<typeof createVfsAdapter>["sync"]) {
   if (!installed) {
     installed = Promise.all([loadCoreutils(), loadBusybox(), loadFile()]).then((packages) => {
-      kernel.setWasiRunner(makeWorkerBinRunner({ packages, asyncVfs }));
+      kernel.setWasiRunner!(makeWorkerBinRunner({ packages, asyncVfs }));
       // Desktop verbs (`open`, `quit`) are kernel JS builtins from the shared
       // host-command registry — resolved by exec.js's normal kernel.spawn
       // path, not shell intrinsics (#106 item 5).
-      const hostNames = installHostCommands(kernel, desktop);
+      const hostNames = installHostCommands(kernel as { register: (name: string, fn: Function) => void; }, desktop);
       return packages.flatMap((pkg) => pkg.applets).concat(hostNames);
     });
   }
@@ -46,8 +46,8 @@ export async function openSession(opts: { winsize?: { cols: number; rows: number
   const adapter = createVfsAdapter(vfs);
   const applets = await ensureBins(kernel, adapter.sync);
 
-  const input = kernel.pipe();
-  const output = kernel.pipe();
+  const input = kernel.pipe!();
+  const output = kernel.pipe!();
   const shell = await createShell({
     input,
     output,

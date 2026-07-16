@@ -69,8 +69,10 @@ async function exportPkcs8(key: CryptoKey) {
 }
 
 async function generateKeypair() {
-  const kp = (
-    await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]) as CryptoKeyPair);
+  const kp = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
+    "sign",
+    "verify",
+  ])) as CryptoKeyPair;
   const pub = await exportRaw(kp.publicKey);
   const priv = await exportPkcs8(kp.privateKey);
   return {

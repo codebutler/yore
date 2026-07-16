@@ -24,15 +24,19 @@ import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.ts";
 // not just at the origin root — matches the seeded-media path convention.
 const MIDI_URL = "music/tetris-theme-a.mid";
 
-let backend: FluidSynthBackend = null;
-let midi: null = null;
-let midiBuffer = null;
+// The slice of the parsed-MIDI model (js/midi-playback.ts's loadMidiFile /
+// js/midi-fluidsynth.ts's loadMidi) this module touches.
+type MidiData = { duration: number; durationTicks?: number };
+
+let backend: FluidSynthBackend | null = null;
+let midi: MidiData | null = null;
+let midiBuffer: ArrayBuffer | null = null;
 let skipToSec = 0;
-let dest: { gain: { value: number; }; connect: (arg0: any) => void; disconnect: () => void; } = null;
+let dest: GainNode | null = null;
 let wantPlaying = false;
 let muted = false;
-let loop: { stop: any; } = null;
-let initPromise: Promise<void> = null;
+let loop: { stop: any } | null = null;
+let initPromise: Promise<void> | null = null;
 
 async function doInit() {
   ensureAudio();
@@ -40,17 +44,21 @@ async function doInit() {
   // Don't await ctx.resume() here — autoplay policy may reject it before
   // the user gesture. start() resumes the context once the user toggles
   // music on; init can complete its async work without sound output.
-  dest = ctx.createGain();
-  dest.gain.value = muted ? 0 : 1;
-  dest.connect(getMasterGain());
-  backend = new FluidSynthBackend();
+  const gain: GainNode = ctx.createGain();
+  dest = gain;
+  gain.gain.value = muted ? 0 : 1;
+  gain.connect(getMasterGain());
+  const fsBackend = new FluidSynthBackend();
+  backend = fsBackend;
   // Run backend.init() and the MIDI fetch in parallel — neither depends
   // on the other until loadMidi.
-  const [, loaded] = await Promise.all([backend.init(ctx, dest), loadMidiFile(MIDI_URL)]);
-  midi = loaded.midi;
-  midiBuffer = loaded.buffer;
+  const [, loaded] = await Promise.all([fsBackend.init(ctx, gain), loadMidiFile(MIDI_URL)]);
+  const loadedMidi: MidiData = loaded.midi;
+  midi = loadedMidi;
+  const buffer: ArrayBuffer = loaded.buffer;
+  midiBuffer = buffer;
   skipToSec = loaded.skipToSec;
-  await backend.loadMidi(midi, midiBuffer);
+  await fsBackend.loadMidi(loadedMidi, buffer);
 }
 
 export function preload() {
@@ -75,14 +83,17 @@ export function preload() {
 
 function installLoop() {
   loop?.stop();
+  const activeBackend = backend;
+  const activeMidi = midi;
+  if (!activeBackend || !activeMidi) return;
   loop = startPlaybackLoop({
-    backend,
-    midi,
+    backend: activeBackend,
+    midi: activeMidi,
     // No per-frame work to do — Tetris doesn't surface a position UI.
     onTick: undefined,
     onEnd: () => {
       if (!wantPlaying) return;
-      backend
+      activeBackend
         .play(skipToSec)
         .then(() => {
           if (wantPlaying) installLoop();
@@ -111,6 +122,7 @@ export async function start() {
     }
   }
   if (muted) return;
+  if (!backend) return;
   try {
     await backend.play(skipToSec);
   } catch (e) {

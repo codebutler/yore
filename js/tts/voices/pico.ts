@@ -20,7 +20,7 @@ const OUT_BUF = 16384;
 const STEP_IDLE = 200; // pico_getData: utterance done
 const STEP_BUSY = 201; // pico_getData: more to pull
 
-let ready: Promise<{ m: Record<string, any>; engine: any; }> = (null as Promise<any> | null);
+let ready: Promise<{ m: Record<string, any>; engine: any }> | null = null;
 
 async function fetchBin(name: any) {
   const url = new URL(`../../../vendor/pico/${name}`, import.meta.url).href;
@@ -94,7 +94,7 @@ export default {
     await init();
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number } | null>} */
-  async render(text: any): Promise<{ pcm: Float32Array; sampleRate: number; } | null> {
+  async render(text: any): Promise<{ pcm: Float32Array; sampleRate: number } | null> {
     const clean = stripMarkup(text);
     if (!clean) return null;
     let m, engine;

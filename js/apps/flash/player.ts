@@ -13,8 +13,8 @@
 (function () {
   "use strict";
 
-  var player: { id: string; addEventListener: (arg0: string, arg1: { (): void; (): void; }) => void; load: (arg0: string) => Promise<any>; play: () => void; pause: () => void; } = null;
-  var swfUrl: string = null;
+  var player: { id: string; addEventListener: (arg0: string, arg1: { (): void; (): void; }) => void; load: (arg0: string) => Promise<any>; play: () => void; pause: () => void; } | null = null;
+  var swfUrl: string | null = null;
 
   // pc is fully self-contained — no remote fetches, ever. Block ALL
   // cross-origin requests from this document rather than trusting the
@@ -38,11 +38,11 @@
     return realFetch(url, opts);
   };
   var realOpen = XMLHttpRequest.prototype.open;
-  XMLHttpRequest.prototype.open = function (method, url) {
+  XMLHttpRequest.prototype.open = function (method: string, url: string | URL, ...rest: any[]) {
     if (typeof url === "string" && isRemote(url)) {
       throw new Error("Remote fetch disabled (pc is self-contained)");
     }
-    return realOpen.apply(this, arguments);
+    return (realOpen as any).call(this, method, url, ...rest);
   };
 
   function send(msg: { type: string; message?: string; }) {
@@ -66,16 +66,16 @@
     script.onload = function () {
       var ruffle = w.RufflePlayer.newest();
       player = ruffle.createPlayer();
-      player.id = "player";
-      document.getElementById("game").appendChild(player);
-      player.addEventListener("loadeddata", function () {
+      player!.id = "player";
+      document.getElementById("game")?.appendChild(player as unknown as Node);
+      player!.addEventListener("loadeddata", function () {
         send({ type: "movie-started" });
       });
-      player.addEventListener("error", function () {
+      player!.addEventListener("error", function () {
         send({ type: "movie-error", message: "Ruffle couldn’t play “" + name + "”." });
       });
       swfUrl = URL.createObjectURL(new Blob([swf]));
-      player.load(swfUrl).catch(function (err: { message: any; }) {
+      player!.load(swfUrl).catch(function (err: { message: any; }) {
         send({ type: "movie-error", message: String((err && err.message) || err) });
       });
     };

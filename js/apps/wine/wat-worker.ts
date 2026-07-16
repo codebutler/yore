@@ -9,7 +9,7 @@
 // (wine-window.ts ensureWasmModule) caches the module for the whole session.
 const scope = (self as any);
 
-scope.onmessage = async (e) => {
+scope.onmessage = async (e: MessageEvent) => {
   const tailCalls = !!(e.data && e.data.tailCalls);
   try {
     scope.importScripts(
@@ -24,6 +24,6 @@ scope.onmessage = async (e) => {
     const module = await WebAssembly.compile(bytes);
     scope.postMessage({ module });
   } catch (err) {
-    scope.postMessage({ error: String((err && err.message) || err) });
+    scope.postMessage({ error: String((err instanceof Error && err.message) || err) });
   }
 };

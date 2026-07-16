@@ -6,25 +6,7 @@
 // Hitboxes returned by *Hitbox() are AABBs the collision step intersects
 // with the plane bbox.
 
-import { Vent } from "./game";
-
-import { Pickup } from "./game";
-
-import { Hazard } from "./game";
-
-import { Hazard } from "./game";
-
-import { Hazard } from "./game";
-
-import { Hazard } from "./game";
-
-import { Hazard } from "./game";
-
-import { Hazard } from "./game";
-
-import { Hazard } from "./game";
-
-import { Hazard } from "./game";
+import { Vent, Pickup, Hazard } from "./game";
 
 // ── Hazards ────────────────────────────────────────────────────────
 
@@ -51,7 +33,7 @@ export function tickOutlet(h: Hazard, now: number) {
 export function outletSparkHitbox(h: Hazard) {
   if (!h._active) return null;
   const w = OUTLET_SPARK_LEN;
-  const x = h.dir > 0 ? h.x + 8 : h.x - w;
+  const x = h.dir! > 0 ? h.x + 8 : h.x - w;
   return { x, y: h.y + 3, w, h: 4 };
 }
 
@@ -77,7 +59,7 @@ export function tickDrip(h: Hazard, now: number, floorY: number) {
     }
   }
   h._splashFrame = Math.floor(now / 70) & 1;
-  h._splashing = h._splashUntil > now;
+  h._splashing = (h._splashUntil || 0) > now;
 }
 
 export function dripHitbox(h: Hazard) {
@@ -90,12 +72,12 @@ export function dripHitbox(h: Hazard) {
 // The body is always lethal — most dangerous hazard since it moves into
 // the player's path actively.
 export function tickClock(h: Hazard /*, now*/) {
-  h.x += h.dir;
-  if (h.x <= h.minX) {
-    h.x = h.minX;
+  h.x += h.dir!;
+  if (h.x <= h.minX!) {
+    h.x = h.minX!;
     h.dir = +1;
-  } else if (h.x >= h.maxX) {
-    h.x = h.maxX;
+  } else if (h.x >= h.maxX!) {
+    h.x = h.maxX!;
     h.dir = -1;
   }
 }
@@ -129,7 +111,10 @@ export function ventHitbox(v: Vent) {
 
 // ── AABB helper ────────────────────────────────────────────────────
 
-export function rectsOverlap(a: { x: any; y: any; w: any; h: any; }, b: { x: any; y: any; w: number; h: any; } | { x: any; y: number; w: any; h: number; }) {
+export function rectsOverlap(
+  a: { x: any; y: any; w: any; h: any },
+  b: { x: any; y: any; w: number; h: any } | { x: any; y: number; w: any; h: number },
+) {
   if (!a || !b) return false;
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }

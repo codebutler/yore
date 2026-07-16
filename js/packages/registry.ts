@@ -48,6 +48,22 @@
  *   moves to the Trash when the package is removed (#401) — e.g. linux's
  *   offline channel sidecar. Best-effort; missing paths are skipped.
  */
+export interface PackageEntry {
+  pkgId: string;
+  title: string;
+  isoName?: string;
+  url?: string;
+  bytes: number;
+  sha256?: string;
+  version: number | string;
+  volumeName?: string;
+  icon?: string;
+  channel?: boolean;
+  kind?: "files";
+  manifest?: () => Promise<{ default: import("./files-install.ts").FilesManifest }>;
+  preflight?: (entry: PackageEntry & { minEngine?: number }) => Promise<void>;
+  removeAlso?: string[];
+}
 
 /** @type {Record<string, PackageEntry>} */
 const PACKAGES: Record<string, PackageEntry> = {
@@ -75,7 +91,7 @@ const PACKAGES: Record<string, PackageEntry> = {
     // "reload pc" / "image needs a rebuild" error in the panel) instead of at
     // first boot. Offline resolves have no minEngine → skip (best-effort; the
     // boot path in linux-channel.js still guards).
-    preflight: async (entry: { minEngine: number; }) => {
+    preflight: async (entry: PackageEntry & { minEngine?: number }) => {
       if (entry.minEngine == null) return;
       const { checkImageAbi } = await import("./linux-channel.ts");
       checkImageAbi(entry.minEngine);

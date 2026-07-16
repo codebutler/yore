@@ -47,44 +47,79 @@ const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi 
 // both archive types.
 function decodeTile(buf: Uint8Array<ArrayBuffer>, z: any, x: any, y: any) {
   const tile = new VectorTile(new Pbf(buf));
-  const roads: { pts: any; cls: any; }[] = [];
-  const places: { lon: any; lat: any; name: any; pop: number; }[] = [];
+  const roads: { pts: any; cls: any }[] = [];
+  const places: { lon: any; lat: any; name: any; pop: number }[] = [];
   const land: any[] = [];
   const water: any[] = [];
-  const rivers: { pts: any; }[] = [];
+  const rivers: { pts: any }[] = [];
 
-  const eachFeature = (name: string, fn: { (f: any): void; (f: any): void; (f: any): void; (f: any): void; (f: any): void; (arg0: any): void; }) => {
+  const eachFeature = (
+    name: string,
+    fn: {
+      (f: any): void;
+      (f: any): void;
+      (f: any): void;
+      (f: any): void;
+      (f: any): void;
+      (arg0: any): void;
+    },
+  ) => {
     const layer = tile.layers[name];
     if (!layer) return;
     for (let i = 0; i < layer.length; i++) fn(layer.feature(i));
   };
 
   // line layers → { pts:[[lon,lat]…] } (roads also carry a CFCC class)
-  eachFeature("roads", (f: { toGeoJSON: (arg0: any, arg1: any, arg2: any) => { (): any; new(): any; geometry: any; }; properties: { cls: any; }; }) => {
-    const g = f.toGeoJSON(x, y, z).geometry;
-    const cls = f.properties.cls;
-    const lines = g.type === "MultiLineString" ? g.coordinates : [g.coordinates];
-    for (const line of lines) if (line.length > 1) roads.push({ pts: line, cls });
-  });
-  eachFeature("rivers", (f: { toGeoJSON: (arg0: any, arg1: any, arg2: any) => { (): any; new(): any; geometry: any; }; }) => {
-    const g = f.toGeoJSON(x, y, z).geometry;
-    const lines = g.type === "MultiLineString" ? g.coordinates : [g.coordinates];
-    for (const line of lines) if (line.length > 1) rivers.push({ pts: line });
-  });
+  eachFeature(
+    "roads",
+    (f: {
+      toGeoJSON: (arg0: any, arg1: any, arg2: any) => { (): any; new (): any; geometry: any };
+      properties: { cls: any };
+    }) => {
+      const g = f.toGeoJSON(x, y, z).geometry;
+      const cls = f.properties.cls;
+      const lines = g.type === "MultiLineString" ? g.coordinates : [g.coordinates];
+      for (const line of lines) if (line.length > 1) roads.push({ pts: line, cls });
+    },
+  );
+  eachFeature(
+    "rivers",
+    (f: {
+      toGeoJSON: (arg0: any, arg1: any, arg2: any) => { (): any; new (): any; geometry: any };
+    }) => {
+      const g = f.toGeoJSON(x, y, z).geometry;
+      const lines = g.type === "MultiLineString" ? g.coordinates : [g.coordinates];
+      for (const line of lines) if (line.length > 1) rivers.push({ pts: line });
+    },
+  );
 
   // point layer → { lon, lat, name }
-  eachFeature("places", (f: { toGeoJSON: (arg0: any, arg1: any, arg2: any) => { (): any; new(): any; geometry: { (): any; new(): any; coordinates: [any, any]; }; }; properties: { name: any; }; }) => {
-    const [lon, lat] = f.toGeoJSON(x, y, z).geometry.coordinates;
-    places.push({ lon, lat, name: f.properties.name, pop: 0 });
-  });
+  eachFeature(
+    "places",
+    (f: {
+      toGeoJSON: (
+        arg0: any,
+        arg1: any,
+        arg2: any,
+      ) => { (): any; new (): any; geometry: { (): any; new (): any; coordinates: [any, any] } };
+      properties: { name: any };
+    }) => {
+      const [lon, lat] = f.toGeoJSON(x, y, z).geometry.coordinates;
+      places.push({ lon, lat, name: f.properties.name, pop: 0 });
+    },
+  );
 
   // polygon layers → { rings:[[[lon,lat]…]…] } (rings grouped per polygon so
   // evenodd fill punches holes; matches world.json's shape for drawRings reuse)
-  const polys = (bucket: any[]) => (f: { toGeoJSON: (arg0: any, arg1: any, arg2: any) => { (): any; new(): any; geometry: any; }; }) => {
-    const g = f.toGeoJSON(x, y, z).geometry;
-    const list = g.type === "MultiPolygon" ? g.coordinates : [g.coordinates];
-    for (const poly of list) if (poly.length) bucket.push({ rings: poly });
-  };
+  const polys =
+    (bucket: any[]) =>
+    (f: {
+      toGeoJSON: (arg0: any, arg1: any, arg2: any) => { (): any; new (): any; geometry: any };
+    }) => {
+      const g = f.toGeoJSON(x, y, z).geometry;
+      const list = g.type === "MultiPolygon" ? g.coordinates : [g.coordinates];
+      for (const poly of list) if (poly.length) bucket.push({ rings: poly });
+    };
   eachFeature("land", polys(land));
   eachFeature("water", polys(water));
 
@@ -98,7 +133,10 @@ type PmTilesHandle = {
   getHeader: () => Promise<{ minZoom: number; maxZoom: number }>;
   getZxy: (z: number, x: number, y: number) => Promise<{ data: Uint8Array<ArrayBuffer> } | null>;
 };
-type TileCacheEntry = { state: "loading" | "done" | "error"; data: ReturnType<typeof decodeTile> | null };
+type TileCacheEntry = {
+  state: "loading" | "done" | "error";
+  data: ReturnType<typeof decodeTile> | null;
+};
 
 export class TiledSource {
   pm: PmTilesHandle;
@@ -113,7 +151,10 @@ export class TiledSource {
   rivers: any[];
   z: number;
 
-  constructor(pm: PmTilesHandle, { minZoom, maxZoom, onLoad }: { minZoom: number; maxZoom: number; onLoad?: () => void; }) {
+  constructor(
+    pm: PmTilesHandle,
+    { minZoom, maxZoom, onLoad }: { minZoom: number; maxZoom: number; onLoad?: () => void },
+  ) {
     this.pm = pm;
     this.minZoom = minZoom;
     this.maxZoom = maxZoom;
@@ -202,7 +243,7 @@ export class TiledSource {
 
 // Open a PMTiles archive from a Blob (the mounted disc file).
 /** @param {Blob} blob @param {{ onLoad?: () => void }} [opts] */
-export async function openTiledSource(blob: Blob, { onLoad }: { onLoad?: () => void; } = {}) {
+export async function openTiledSource(blob: Blob, { onLoad }: { onLoad?: () => void } = {}) {
   const pm = new PMTiles(new BlobSource(blob));
   const header = await pm.getHeader();
   return new TiledSource(pm, { minZoom: header.minZoom, maxZoom: header.maxZoom, onLoad });

@@ -53,37 +53,46 @@ export function create() {
   // execs produce no activity, so the indicator only shows on a genuine load.
   const fmtMB = (n: number) => (n / 1048576).toFixed(1) + " MB";
   /** @type {{ tool: string, handle: ReturnType<typeof notifyProgress> } | null} */
-  let load: { tool: string; handle: ReturnType<typeof notifyProgress>; } | null = null;
-  kernel.onActivity((a: { total: number; phase: string; tool: string; loaded: number; }) => {
-    if (!a) {
-      if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { label: "Linux", attention: false });
-      if (load) {
-        load.handle.done(`${load.tool} ready`);
-        load = null;
+  let load: { tool: string; handle: ReturnType<typeof notifyProgress> } | null = null;
+  kernel.onActivity(
+    (
+      a: {
+        total: number;
+        phase: "download" | "preparing";
+        tool: string;
+        loaded: number;
+      } | null,
+    ) => {
+      if (!a) {
+        if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { label: "Linux", attention: false });
+        if (load) {
+          load.handle.done(`${load.tool} ready`);
+          load = null;
+        }
+        return;
       }
-      return;
-    }
-    // Only surface sizable loads (a few hundred KB of cc-sysroot isn't worth it);
-    // unknown size (no content-length) still shows as an indeterminate bar.
-    if (a.total && a.total < 2 * 1048576) return;
-    const text =
-      a.phase === "preparing"
-        ? `Preparing ${a.tool}…`
-        : a.total
-          ? `Loading ${a.tool}…  ${fmtMB(a.loaded)} / ${fmtMB(a.total)}`
-          : `Loading ${a.tool}…`;
-    if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { label: text, attention: true });
-    if (!load || load.tool !== a.tool) {
-      if (load) load.handle.dismiss();
-      load = { tool: a.tool, handle: notifyProgress(text, { title: "Linux" }) };
-    }
-    // Download → a real bar; preparing/unknown-size → indeterminate (omit value).
-    load.handle.update({
-      text,
-      value: a.phase === "download" && a.total ? a.loaded : undefined,
-      max: a.total || undefined,
-    });
-  });
+      // Only surface sizable loads (a few hundred KB of cc-sysroot isn't worth it);
+      // unknown size (no content-length) still shows as an indeterminate bar.
+      if (a.total && a.total < 2 * 1048576) return;
+      const text =
+        a.phase === "preparing"
+          ? `Preparing ${a.tool}…`
+          : a.total
+            ? `Loading ${a.tool}…  ${fmtMB(a.loaded)} / ${fmtMB(a.total)}`
+            : `Loading ${a.tool}…`;
+      if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { label: text, attention: true });
+      if (!load || load.tool !== a.tool) {
+        if (load) load.handle.dismiss();
+        load = { tool: a.tool, handle: notifyProgress(text, { title: "Linux" }) };
+      }
+      // Download → a real bar; preparing/unknown-size → indeterminate (omit value).
+      load.handle.update({
+        text,
+        value: a.phase === "download" && a.total ? a.loaded : undefined,
+        max: a.total || undefined,
+      });
+    },
+  );
 
   // The tray icon's presence is what keeps this app — and the resident kernel —
   // alive (registry keepsRunning()); there are no windows to keep it. Idempotent.
@@ -106,7 +115,7 @@ export function create() {
   // image republish. Entries group into classic GNOME/KDE category subfolders.
   const APPLICATIONS_DIR = GUEST_FS_MOUNT + "/run/current-system/sw/share/applications";
   /** Category folder → px- glyph (menu items must never fall back to text). */
-  const CATEGORY_ICONS = {
+  const CATEGORY_ICONS: Record<string, string> = {
     Games: "px-gamepad",
     Accessories: "px-toolcase",
     Graphics: "px-image",
@@ -151,7 +160,10 @@ export function create() {
     return groups.map((g) => ({
       label: g.category,
       icon: CATEGORY_ICONS[g.category] || "px-blocks",
-      items: g.apps.map((a: { name: any; cmd: any; }) => ({ label: a.name, action: () => launchGuestApp(a.cmd) })),
+      items: g.apps.map((a: { name: any; cmd: any }) => ({
+        label: a.name,
+        action: () => launchGuestApp(a.cmd),
+      })),
     }));
   }
 
@@ -159,7 +171,7 @@ export function create() {
    *  open the real menu with a synthetic position). Idempotently ensures the
    *  tray icon exists, mirroring a real tray interaction.
    *  @param {{ clientX: number, clientY: number }} e */
-  function openTrayMenu(e: { clientX: number; clientY: number; }) {
+  function openTrayMenu(e: { clientX: number; clientY: number }) {
     ensureTray();
     openMenu({
       x: e.clientX,
@@ -203,7 +215,8 @@ export function create() {
       await kernel.launchGuestApp(cmd);
     } catch (e) {
       console.error("[linux] launchGuestApp failed", e);
-      notify(`Couldn't launch "${cmd}" — ${e?.message || e}`, { title: "Linux" });
+      const msg = e instanceof Error ? e.message : String(e);
+      notify(`Couldn't launch "${cmd}" — ${msg}`, { title: "Linux" });
     }
   }
 

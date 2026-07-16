@@ -10,8 +10,8 @@
 // excludes — so this module can't join that gate without faking the Web
 // Audio API's types. It's still checked loosely via jsconfig.json.
 
-let noiseBuffer: { sampleRate: any; getChannelData: (arg0: number) => any; } = null;
-function getNoiseBuffer(ctx: { sampleRate: number; createBuffer: (arg0: number, arg1: number, arg2: any) => any; }) {
+let noiseBuffer: AudioBuffer | null = null;
+function getNoiseBuffer(ctx: AudioContext) {
   if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) return noiseBuffer;
   const len = ctx.sampleRate * 1; // 1s of white noise — re-used for every hit
   noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -20,7 +20,7 @@ function getNoiseBuffer(ctx: { sampleRate: number; createBuffer: (arg0: number, 
   return noiseBuffer;
 }
 
-function noiseSrc(ctx: { createBufferSource: () => any; }) {
+function noiseSrc(ctx: AudioContext) {
   const src = ctx.createBufferSource();
   src.buffer = getNoiseBuffer(ctx);
   src.loop = true;
@@ -29,7 +29,7 @@ function noiseSrc(ctx: { createBufferSource: () => any; }) {
 
 // Sine kick: pitch envelope from ~140Hz down to ~50Hz over ~80ms with a
 // brief amp click. Reads punchy at low volumes.
-function playKick(ctx: { createOscillator: () => any; createGain: () => any; }, dest: any, t: number, vel = 1) {
+function playKick(ctx: AudioContext, dest: AudioNode, t: number, vel = 1) {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = "sine";
@@ -44,7 +44,7 @@ function playKick(ctx: { createOscillator: () => any; createGain: () => any; }, 
 }
 
 // 808-style snare: noise + a quick triangle blip for "body".
-function playSnare(ctx: { createBiquadFilter: () => any; createGain: () => any; createOscillator: () => any; }, dest: any, t: number, vel = 1) {
+function playSnare(ctx: AudioContext, dest: AudioNode, t: number, vel = 1) {
   const noise = noiseSrc(ctx);
   const noiseFilter = ctx.createBiquadFilter();
   noiseFilter.type = "highpass";
@@ -70,7 +70,7 @@ function playSnare(ctx: { createBiquadFilter: () => any; createGain: () => any; 
   osc.stop(t + 0.12);
 }
 
-function hat(ctx: { createBiquadFilter: () => any; createGain: () => any; }, dest: any, t: number, vel: number, decay: number) {
+function hat(ctx: AudioContext, dest: AudioNode, t: number, vel: number, decay: number) {
   const noise = noiseSrc(ctx);
   const filter = ctx.createBiquadFilter();
   filter.type = "highpass";
@@ -83,15 +83,15 @@ function hat(ctx: { createBiquadFilter: () => any; createGain: () => any; }, des
   noise.start(t);
   noise.stop(t + decay + 0.02);
 }
-function playHatC(ctx: any, dest: any, t: any, vel = 1) {
+function playHatC(ctx: AudioContext, dest: AudioNode, t: number, vel = 1) {
   hat(ctx, dest, t, vel, 0.05);
 }
-function playHatO(ctx: any, dest: any, t: any, vel = 1) {
+function playHatO(ctx: AudioContext, dest: AudioNode, t: number, vel = 1) {
   hat(ctx, dest, t, vel, 0.3);
 }
 
 // Clap: three quick noise bursts + a longer tail.
-function playClap(ctx: { createBiquadFilter: () => any; createGain: () => any; }, dest: any, t: number, vel = 1) {
+function playClap(ctx: AudioContext, dest: AudioNode, t: number, vel = 1) {
   const filter = ctx.createBiquadFilter();
   filter.type = "bandpass";
   filter.frequency.value = 1100;
@@ -112,7 +112,7 @@ function playClap(ctx: { createBiquadFilter: () => any; createGain: () => any; }
 }
 
 // Tom: sine kick at a higher pitch with a slower decay.
-function playTom(ctx: { createOscillator: () => any; createGain: () => any; }, dest: any, t: number, vel = 1) {
+function playTom(ctx: AudioContext, dest: AudioNode, t: number, vel = 1) {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = "sine";
@@ -127,7 +127,7 @@ function playTom(ctx: { createOscillator: () => any; createGain: () => any; }, d
 }
 
 // Cowbell-ish two-osc square pair.
-function playPerc(ctx: { createGain: () => any; createOscillator: () => any; }, dest: any, t: number, vel = 1) {
+function playPerc(ctx: AudioContext, dest: AudioNode, t: number, vel = 1) {
   const gain = ctx.createGain();
   gain.gain.setValueAtTime(0, t);
   gain.gain.linearRampToValueAtTime(0.18 * vel, t + 0.002);
@@ -147,7 +147,7 @@ function playPerc(ctx: { createGain: () => any; createOscillator: () => any; }, 
 }
 
 // Ride-cymbal-ish: high-passed noise with a longer tail than open hat.
-function playRide(ctx: { createBiquadFilter: () => any; createGain: () => any; }, dest: any, t: number, vel = 1) {
+function playRide(ctx: AudioContext, dest: AudioNode, t: number, vel = 1) {
   const noise = noiseSrc(ctx);
   const filter = ctx.createBiquadFilter();
   filter.type = "bandpass";

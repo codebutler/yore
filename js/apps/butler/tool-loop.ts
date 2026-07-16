@@ -44,6 +44,15 @@ const stripThink = (s: any) => (s ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g,
  * @property {object} [extra]   extra_body etc. merged into every create()
  * @property {(msg: string, ...a: any[]) => void} [log]
  */
+interface ToolTurnDeps {
+  engine: { chat: { completions: { create(req: any): Promise<any> } }, interruptGenerate?: () => void };
+  execToolCall: (call: { name: string; arguments: object }) => Promise<{ name: string; result: string }>;
+  specs: Array<{ name: string; description: string; parameters: object }>;
+  appVerbs?: string;
+  runningApps?: string;
+  extra?: object;
+  log?: (msg: string, ...a: any[]) => void;
+}
 
 /**
  * GRAMMAR strategy — two-phase: (1) a decision loop constrained by an XGrammar
@@ -130,7 +139,9 @@ export async function runNativeToolTurn(persona: string, history: Array<{ role: 
     type: "function",
     function: { name: s.name, description: s.description, parameters: s.parameters },
   }));
-  const messages = [{ role: "system", content: persona }];
+  const messages: { role: string; content: string; tool_calls?: any[]; tool_call_id?: string }[] = [
+    { role: "system", content: persona },
+  ];
   for (const m of history) appendMerged(messages, m.role, m.content);
   let lastToolResult = (null as string|null);
   const onAbort = () => engine.interruptGenerate?.();

@@ -18,11 +18,18 @@
  * }} handlers
  * @returns {() => void} teardown — removes the load listener
  */
-export function wireIframeNav(iframe: HTMLIFrameElement, { onPost, onGet, onLink }: {
+export function wireIframeNav(
+  iframe: HTMLIFrameElement,
+  {
+    onPost,
+    onGet,
+    onLink,
+  }: {
     onPost?: (fields: Record<string, string>, action: string) => void;
     onGet?: (fields: Record<string, string>, action: string) => void;
     onLink?: (href: string) => void;
-} = {}): () => void {
+  } = {},
+): () => void {
   function attach() {
     let doc;
     try {
@@ -33,7 +40,7 @@ export function wireIframeNav(iframe: HTMLIFrameElement, { onPost, onGet, onLink
     if (!doc) return;
     if (onLink) {
       doc.addEventListener("click", (e) => {
-        const t = (e.target as HTMLElement);
+        const t = e.target as HTMLElement;
         const a = t && t.closest ? t.closest("a[href]") : null;
         if (!a) return;
         e.preventDefault();
@@ -43,7 +50,7 @@ export function wireIframeNav(iframe: HTMLIFrameElement, { onPost, onGet, onLink
     }
     if (onPost || onGet) {
       doc.addEventListener("submit", (e) => {
-        const t = (e.target as HTMLElement);
+        const t = e.target as HTMLElement;
         const form: HTMLFormElement | null = t && t.closest ? t.closest("form") : null;
         if (!form) return;
         e.preventDefault();

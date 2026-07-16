@@ -160,7 +160,7 @@ async function loadFromDisc(base: any, editionId: string) {
 // the vendored base map so the streets draw on a real coastline. The renderer
 // reads `.tiled` (a TiledSource) for roads/cities and falls back to .states/
 // .lakes for the static land. `onTileLoad` is wired by the app after load.
-async function loadTiledDisc(base: any, meta: { tiles: any; }, editionId: any) {
+async function loadTiledDisc(base: any, meta: { tiles: any }, editionId: any) {
   const blob = await readBlob(`${base}${meta.tiles || "/roads.pmtiles"}`);
   const tiled = await openTiledSource(blob);
   const land = await loadBase();
@@ -244,7 +244,13 @@ async function openOverlaySource(id: string) {
 
 // Attach every enabled+installed overlay to a dataset — silent no-op for ones
 // that aren't (never triggers an install/wizard).
-async function attachOverlays(ds: { bbox?: any; detailed?: boolean; source?: string; edition?: any; overlays?: any; }) {
+async function attachOverlays(ds: {
+  bbox?: any;
+  detailed?: boolean;
+  source?: string;
+  edition?: any;
+  overlays?: any;
+}) {
   ds.overlays = [];
   for (const o of OVERLAY_SOURCES) {
     if (!overlayEnabled(o.id)) continue;

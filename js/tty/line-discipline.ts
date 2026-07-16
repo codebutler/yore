@@ -41,6 +41,16 @@ const enc = new TextEncoder();
 /** @typedef {{ canonical?: boolean, echo?: boolean, isig?: boolean }} Termios */
 
 export class LineDiscipline {
+  _onEcho: (b: Uint8Array) => void;
+  _onLine: (b: Uint8Array) => void;
+  _onRaw: (b: Uint8Array) => void;
+  _onSignal: (sig: string) => void;
+  _onEof: () => void;
+  _line: number[];
+  canonical: boolean;
+  echo: boolean;
+  isig: boolean;
+
   /**
    * @param {{
    *   onEcho?: (b: Uint8Array) => void,   // bytes to draw back on the terminal
@@ -107,8 +117,8 @@ export class LineDiscipline {
   /** Raw passthrough. With ISIG off (the vi default) the whole buffer goes to
    * onRaw in one chunk; with ISIG on, control-char signals are split out and
    * the byte runs between them are still delivered whole. */
-  _raw(bytes: Iterable<number>) {
-    const buf = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+  _raw(bytes: string | any[] | Uint8Array<ArrayBuffer>) {
+    const buf = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes as Iterable<number>);
     if (!this.isig) {
       if (buf.length) this._onRaw(buf);
       return;

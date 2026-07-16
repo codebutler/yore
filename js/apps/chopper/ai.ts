@@ -17,8 +17,8 @@
 
 import { UNITS } from "./units.ts";
 
-const SPAWN_INTERVAL = { tutorial: 6000, "armor-alley": 4000, "net-battle": 0 };
-const BAG = {
+const SPAWN_INTERVAL: Record<string, number> = { tutorial: 6000, "armor-alley": 4000, "net-battle": 0 };
+const BAG: Record<string, string[]> = {
   tutorial: ["infantry", "infantry", "tank"],
   "armor-alley": [
     "infantry",
@@ -33,7 +33,34 @@ const BAG = {
   ],
 };
 
-export function createAI(game: never, difficulty: string) {
+type ChopperUnit = {
+  side: string;
+  x: number;
+  y: number;
+  hp: number;
+  alive?: boolean;
+  _mode?: string;
+  _counterAirTimer?: number;
+};
+type ChopperBunker = { owner: string };
+type ChopperBase = { side: string; x: number };
+type ChopperGame = {
+  state: {
+    over: boolean;
+    helicopters: ChopperUnit[];
+    bunkers: ChopperBunker[];
+    bases: ChopperBase[];
+    funds: Record<string, number>;
+    tMs: number;
+  };
+  queueOrder: (side: string, kind: string) => void;
+  input: (
+    side: string,
+    opts: { aimX: number; aimY: number; firing: boolean; bombing: boolean },
+  ) => void;
+};
+
+export function createAI(game: ChopperGame, difficulty: string) {
   let spawnCd = SPAWN_INTERVAL[difficulty] ?? 4000;
   // Cache the enemy heli ref once. integrateHelicopterRebuild mutates
   // the existing slot in place on respawn, so this reference stays
@@ -75,7 +102,7 @@ export function createAI(game: never, difficulty: string) {
     if (playerBunkers.length && game.state.funds.enemy >= UNITS.engineer.cost) {
       kind = "engineer";
     }
-    if (game.state.funds.enemy >= UNITS[kind].cost) {
+    if (game.state.funds.enemy >= UNITS[kind as keyof typeof UNITS].cost) {
       game.queueOrder("enemy", kind);
     }
   }

@@ -30,7 +30,7 @@ const DOOR_BOOT_SUPPRESS_MS = 3000;
 const DOOR_THROTTLE_MS = 2500;
 let suppressDoorUntil = 0;
 let lastDoorTs = 0;
-function maybePlayDoor(fn: { (): Promise<void>; (): Promise<void>; (): Promise<void>; (): any; }) {
+function maybePlayDoor(fn: { (): Promise<void>; (): Promise<void>; (): Promise<void>; (): any }) {
   const now = Date.now();
   if (now < suppressDoorUntil) return;
   if (now - lastDoorTs < DOOR_THROTTLE_MS) return;
@@ -44,14 +44,14 @@ let myAwayMsg = "";
 let myRooms: string | any[] = [];
 let myNowPlaying = "";
 let myPlayingGame = "";
-let unsubActivity: () => any = null;
+let unsubActivity: (() => any) | null = null;
 const ACTIVITY_DEBOUNCE_MS = 500;
-let pendingActivityRebroadcast: number = null;
+let pendingActivityRebroadcast: number | null = null;
 // When the screensaver flips us to Away, remember what we were before so
 // we can flip back on dismiss. Cleared if the user manually picks a
 // status while the auto-away is in effect.
-let autoAwayPriorStatus: string = null;
-let heartbeatTimer: number = null;
+let autoAwayPriorStatus: string | null = null;
+let heartbeatTimer: number | null = null;
 const HEARTBEAT_MS = 15_000;
 // Multi-shot retry schedule (ms after peer-join) for re-announcing
 // presence to a freshly-joined peer. The Trystero data channel can
@@ -59,10 +59,10 @@ const HEARTBEAT_MS = 15_000;
 // packets can drop, so we send three times. The other peer's presence
 // handler dedupes by pubkey+ts, so dupes are harmless.
 const REBROADCAST_DELAYS_MS = [100, 1500, 5000];
-let pendingRebroadcast: number[] = null;
+let pendingRebroadcast: number[] | null = null;
 const IDLE_MS = 5 * 60_000;
 let lastActivityTs = Date.now();
-let idleTimer: number = null;
+let idleTimer: number | null = null;
 
 function notify() {
   busEmit(TOPIC_PRESENCE_CHANGED);
@@ -141,7 +141,7 @@ export function setRoomList(rooms: any[]) {
 
 // Send our presence to everyone (target=undefined, default) or to a
 // specific peer (used for the immediate per-peer-join targeted hello).
-export async function broadcastPresence(targetPeerId: string) {
+export async function broadcastPresence(targetPeerId?: string) {
   const actions = getLobbyActions();
   if (!actions) {
     dbg("broadcastPresence: no lobby actions yet");
@@ -176,10 +176,10 @@ export async function broadcastPresence(targetPeerId: string) {
     "rooms=",
     myRooms,
   );
-  actions.sendPresence({ ...payload, sig }, targetPeerId);
+  actions.sendPresence?.({ ...payload, sig }, targetPeerId);
 }
 
-async function handleIncomingPresence(payload: { [x: string]: any; sig: any; }, peerId: string) {
+async function handleIncomingPresence(payload: { [x: string]: any; sig: any }, peerId: string) {
   if (!payload || typeof payload !== "object") {
     warn("presence: malformed payload from", peerId);
     return;
@@ -287,9 +287,12 @@ function handlePeerLeave(peerId: string | any[]) {
   }
 }
 
-export function start(room: { onPeerJoin: (arg0: (peerId: any) => void) => void; onPeerLeave: (arg0: (peerId: any) => void) => void; }) {
+export function start(room: {
+  onPeerJoin: (arg0: (peerId: any) => void) => void;
+  onPeerLeave: (arg0: (peerId: any) => void) => void;
+}) {
   const actions = getLobbyActions();
-  actions.recvPresence(handleIncomingPresence);
+  actions?.recvPresence?.(handleIncomingPresence);
   room.onPeerJoin(handlePeerJoin);
   room.onPeerLeave(handlePeerLeave);
 
@@ -308,20 +311,22 @@ export function start(room: { onPeerJoin: (arg0: (peerId: any) => void) => void;
   // Subscribe to activity. property.on fires immediately with the
   // current value so this also covers the seed case (Amp may have
   // started a track before sign-on).
-  unsubActivity = activityProp.on(({ music, game }) => {
-    const nextNow = music?.title || "";
-    const nextGame = game?.label || "";
-    if (nextNow === myNowPlaying && nextGame === myPlayingGame) return;
-    myNowPlaying = nextNow;
-    myPlayingGame = nextGame;
-    // Debounce — pause→play and rapid window-focus changes can fire several
-    // emits in a row; collapse them into a single broadcast.
-    if (pendingActivityRebroadcast) return;
-    pendingActivityRebroadcast = setTimeout(() => {
-      pendingActivityRebroadcast = null;
-      broadcastPresence();
-    }, ACTIVITY_DEBOUNCE_MS);
-  });
+  unsubActivity = activityProp.on(
+    ({ music, game }: { music: { title?: string } | null; game: { label?: string } | null }) => {
+      const nextNow = music?.title || "";
+      const nextGame = game?.label || "";
+      if (nextNow === myNowPlaying && nextGame === myPlayingGame) return;
+      myNowPlaying = nextNow;
+      myPlayingGame = nextGame;
+      // Debounce — pause→play and rapid window-focus changes can fire several
+      // emits in a row; collapse them into a single broadcast.
+      if (pendingActivityRebroadcast) return;
+      pendingActivityRebroadcast = setTimeout(() => {
+        pendingActivityRebroadcast = null;
+        broadcastPresence();
+      }, ACTIVITY_DEBOUNCE_MS);
+    },
+  );
 
   document.addEventListener("mousemove", noteActivity, { passive: true });
   document.addEventListener("keydown", noteActivity, { passive: true });

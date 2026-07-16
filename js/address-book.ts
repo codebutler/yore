@@ -18,8 +18,8 @@ export const TOPIC_ADDRESS_BOOK_CHANGED = "cb.address-book.changed";
 const FOLDER_PATH = "/Home/Library/Cards";
 const FILE_PATH = "/Home/Library/Cards/Address Book";
 
-let loadPromise: Promise<any> = null;
-let inodeId: null = null;
+let loadPromise: Promise<any> | null = null;
+let inodeId: any = null;
 let snapshot: any[] = [];
 const byBuddies = new Map();
 const byMail = new Map();
@@ -92,7 +92,7 @@ function seedDeck() {
   return seeds.map((s) => ({ id: newCardId(), createdAt: now, updatedAt: now, ...s }));
 }
 
-function parseRecord(rec: { body: any; }) {
+function parseRecord(rec: { body: any }) {
   if (!rec) return null;
   try {
     const parsed = JSON.parse(rec.body || '{"cards":[]}');
@@ -154,7 +154,12 @@ export async function save(cards: any[]) {
   busEmit(TOPIC_ADDRESS_BOOK_CHANGED);
 }
 
-export async function upsert(card: { title?: string; mailPubkey?: string; id?: any; createdAt?: any; }) {
+export async function upsert(card: {
+  title?: string;
+  mailPubkey?: string;
+  id?: any;
+  createdAt?: any;
+}) {
   await load();
   const now = Date.now();
   let next;

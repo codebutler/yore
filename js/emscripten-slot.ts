@@ -22,7 +22,7 @@
 // "quit X first" message. `releaseSlot(id)` frees it once the engine is
 // torn down (or its boot failed without ever running).
 
-let holder: { id: any; label: any; } = null; // { id: string, label: string } | null
+let holder: { id: string; label: string } | null = null;
 
 export class EngineBusyError extends Error {
   holderLabel: string;

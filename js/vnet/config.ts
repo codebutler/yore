@@ -37,7 +37,15 @@ export function parseCidr(cidr: string) {
   };
 }
 
-export function validateConfig(cfg) {
+type VnetConfig = {
+  gatewayCidr: string;
+  dhcpStart: string;
+  dhcpEnd: string;
+  dnsServers: string[];
+  dnsRecords?: { name: string; ip: string }[];
+};
+
+export function validateConfig(cfg: VnetConfig) {
   try {
     const { ip: gw, network, broadcast, netmask } = parseCidr(cfg.gatewayCidr);
     const maskL = toLong(netmask),
@@ -56,11 +64,11 @@ export function validateConfig(cfg) {
     for (const r of cfg.dnsRecords || []) toLong(r.ip);
     return { ok: true };
   } catch (e) {
-    return { ok: false, error: e.message };
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }
 
-export function dhcpServeOptions(cfg: { gatewayCidr: any; dhcpStart: any; dhcpEnd: any; dnsServers: any; dnsRecords?: { name: string; ip: string; }[]; }) {
+export function dhcpServeOptions(cfg: VnetConfig) {
   const { ip: gw, netmask } = parseCidr(cfg.gatewayCidr);
   return {
     leaseRange: { start: cfg.dhcpStart, end: cfg.dhcpEnd },

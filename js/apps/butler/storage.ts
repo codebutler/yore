@@ -5,18 +5,32 @@
 
 import { DEFAULT_MODEL_ID } from "./models.ts";
 
-/** @typedef {{ role: 'user' | 'assistant' | 'tool', content: string, name?: string, ts: number }} ChatMessage */
-/** @typedef {{ schema: 2, id: string, model: string, voice?: boolean, tools?: boolean, messages: ChatMessage[], createdAt: number, updatedAt: number }} Chat */
+export type ChatMessage = {
+  role: "user" | "assistant" | "tool";
+  content: string;
+  name?: string;
+  ts: number;
+};
+export type Chat = {
+  schema: 2;
+  id: string;
+  model: string;
+  voice?: boolean;
+  tools?: boolean;
+  messages: ChatMessage[];
+  createdAt: number;
+  updatedAt: number;
+};
 
 /** Fresh chat with no messages. */
 export function makeFreshChat({ model = DEFAULT_MODEL_ID } = {}) {
   const id = crypto.randomUUID?.() ?? `c-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const now = Date.now();
   return {
-    schema: (2 as 2),
+    schema: 2 as 2,
     id,
     model,
-    messages: ([] as ChatMessage[]),
+    messages: [] as ChatMessage[],
     createdAt: now,
     updatedAt: now,
   };

@@ -12,6 +12,15 @@ import {
   RenderingCancelledException,
 } from "../../../vendor/pdfjs/pdfjs.mjs";
 
+// The TC39 "upsert" proposal method isn't in our configured lib target yet —
+// declare it ambiently so the shim below (and any future caller) type-checks
+// without bumping the project's `lib` setting.
+declare global {
+  interface Map<K, V> {
+    getOrInsertComputed?(key: K, callback: (key: K) => V): V;
+  }
+}
+
 // pdf.js 5.x calls Map.prototype.getOrInsertComputed (the TC39 "upsert"
 // proposal) on its render-intent cache, with no bundled fallback. That
 // method only shipped in very recent browser engines, so guard it with a
@@ -52,8 +61,11 @@ const ASSET_URLS = {
  * @param {Uint8Array} data
  * @param {{ onPassword?: (update: (pw: string) => void, reason: number) => void }} [opts]
  */
-export function loadDocument(data: Uint8Array, { onPassword }: { onPassword?: (update: (pw: string) => void, reason: number) => void; } = {}) {
-  const task = (getDocument({ data, ...ASSET_URLS }) as any);
+export function loadDocument(
+  data: Uint8Array,
+  { onPassword }: { onPassword?: (update: (pw: string) => void, reason: number) => void } = {},
+) {
+  const task = getDocument({ data, ...ASSET_URLS }) as any;
   if (onPassword) task.onPassword = onPassword;
   return task;
 }

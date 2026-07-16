@@ -21,10 +21,15 @@ export const TOPIC_SENT = "cb.mail.sent";
 export const TOPIC_ROSTER = "cb.mail.roster.changed";
 export const TOPIC_OUTBOX = "cb.mail.outbox.changed";
 
-let room: { makeAction: (arg0: string) => [any, any]; onPeerLeave: (arg0: (peerId: any) => void) => void; onPeerJoin: (arg0: (peerId: any) => void) => void; leave: () => void; } = null;
-let actions: { sendAck: any; sendMail: any; } = null;
-let presence: { stop: any; announce?: (target: any) => Promise<void>; } = null;
-let inboxMsgIds: Set<unknown> = null;
+let room: {
+  makeAction: (arg0: string) => [any, any];
+  onPeerLeave: (arg0: (peerId: any) => void) => void;
+  onPeerJoin: (arg0: (peerId: any) => void) => void;
+  leave: () => void;
+} | null = null;
+let actions: { sendAck: any; sendMail: any } | null = null;
+let presence: { stop: any; announce?: (target: any) => Promise<void> } | null = null;
+let inboxMsgIds: Set<unknown> | null = null;
 const roster = new Map(); // peerId → { pubkey, screenName, lastSeen }
 const pubkeyIndex = new Map(); // pubkey → peerId
 const knownPeers = new Map(); // pubkey → { screenName, lastSeen }
@@ -48,10 +53,11 @@ export async function start() {
   inboxMsgIds = await findInboxMsgIds();
   await ensureOnline();
   const trystero = getTrystero();
-  room = trystero.joinRoom({ appId: APP_ID }, ROOM_ID);
+  const joinedRoom = trystero.joinRoom({ appId: APP_ID }, ROOM_ID);
+  room = joinedRoom;
 
-  const [sendMail, recvMail] = room.makeAction("mail");
-  const [sendAck, recvAck] = room.makeAction("ack");
+  const [sendMail, recvMail] = joinedRoom.makeAction("mail");
+  const [sendAck, recvAck] = joinedRoom.makeAction("ack");
   actions = { sendMail, sendAck };
 
   recvMail((payload: any, peerId: any) =>
@@ -61,7 +67,7 @@ export async function start() {
     handleAck(payload, peerId).catch((e) => console.error("[mail] recv ack:", e)),
   );
 
-  presence = installPresenceProtocol(room, {
+  presence = installPresenceProtocol(joinedRoom, {
     action: "presence",
     build: () => {
       const me = currentIdentity();
@@ -74,8 +80,8 @@ export async function start() {
     recv: handlePresence,
   });
 
-  room.onPeerLeave(handlePeerLeave);
-  room.onPeerJoin((peerId: any) => {
+  joinedRoom.onPeerLeave(handlePeerLeave);
+  joinedRoom.onPeerJoin((peerId: any) => {
     setTimeout(
       () => retryOutboxFor(peerId).catch((e) => console.error("[mail] retry outbox:", e)),
       250,
@@ -104,7 +110,7 @@ export function stop() {
   notifyRoster();
 }
 
-function handlePresence(payload: { pubkey: any; screenName: any; }, peerId: any) {
+function handlePresence(payload: { pubkey: any; screenName: any }, peerId: any) {
   if (!payload || typeof payload !== "object") return;
   const { pubkey, screenName } = payload;
   if (typeof pubkey !== "string" || pubkey.length === 0) return;
@@ -124,7 +130,10 @@ function handlePeerLeave(peerId: any) {
   notifyRoster();
 }
 
-async function handleMail(envelope: { from: any; to: any; msgId: any; sig: any; fromName: any; }, peerId: any) {
+async function handleMail(
+  envelope: { from: any; to: any; msgId: any; sig: any; fromName: any },
+  peerId: any,
+) {
   if (!envelope || typeof envelope !== "object") return;
   if (typeof envelope.from !== "string" || typeof envelope.to !== "string") return;
   if (typeof envelope.msgId !== "string") return;
@@ -144,7 +153,7 @@ async function handleMail(envelope: { from: any; to: any; msgId: any; sig: any; 
   const stored = {
     ...envelope,
     receivedAt: Date.now(),
-    readAt: null,
+    readAt: undefined,
   };
   const { id } = await writeMessage("Inbox", stored);
   inboxMsgIds.add(envelope.msgId);
@@ -164,7 +173,7 @@ function sendAckFor(msgId: any, peerId: any) {
   }
 }
 
-async function handleAck(payload: { msgId: any; }, _peerId: any) {
+async function handleAck(payload: { msgId: any }, _peerId: any) {
   if (!payload || typeof payload.msgId !== "string") return;
   const pending = pendingAcks.get(payload.msgId);
   if (!pending) return;
@@ -189,7 +198,7 @@ function resolveTarget(toPubkey: any) {
   return pubkeyIndex.get(toPubkey) || null;
 }
 
-async function attemptDelivery(outboxId: any, envelope: { msgId: any; to: any; attempts: any; }) {
+async function attemptDelivery(outboxId: any, envelope: { msgId: any; to: any; attempts: any }) {
   if (!actions) return;
   if (pendingAcks.has(envelope.msgId)) return;
   const target = resolveTarget(envelope.to);

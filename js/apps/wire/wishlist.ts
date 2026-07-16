@@ -71,7 +71,7 @@ function scanAll() {
   for (const w of settings.getWishlist()) runOne(w);
 }
 
-function runOne(wish: { query: string; kind: any; id: any; }) {
+function runOne(wish: { query: string; kind: any; id: any }) {
   let matched = 0;
   net.search(wish.query, wish.kind || null, (payload) => {
     matched += payload.files?.length || 0;

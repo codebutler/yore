@@ -38,10 +38,15 @@ listSheet.replaceSync(`
   .ow-empty { padding: 8px; opacity: 0.7; font-style: italic; }
 `);
 
+// APPS' registry-entry shape varies per app (opens/openMimes/openExts/
+// secondaryOpens are declared ad hoc per entry, not a uniform interface) —
+// index it loosely here rather than fighting the giant inferred union.
+const AppsMap: Record<string, any> = APPS;
+
 // Apps that can structurally open a file — anything declaring a file-handler
 // binding. Self-opening kinds (wallpaper/saver) never open files.
 function fileCapableApps() {
-  return Object.entries(APPS)
+  return Object.entries(AppsMap)
     .filter(
       ([, app]) =>
         app.kind === "app" &&
@@ -53,11 +58,11 @@ function fileCapableApps() {
     .map(([id, app]) => ({ id, label: app.label || id, icon: app.icon || null }));
 }
 
-function entryName(entry: { label: any; origName: any; name: any; }) {
+function entryName(entry: { label: any; origName: any; name: any }) {
   return entry?.label || entry?.origName || entry?.name || "this file";
 }
 
-async function saveToDisk(entry: { path: any; origName: any; name: any; }) {
+async function saveToDisk(entry: { path: any; origName: any; name: any }) {
   const { readURL } = await import("./vfs/index.js");
   const url = await readURL(entry.path).catch(() => null);
   if (!url) return;
@@ -74,12 +79,12 @@ async function saveToDisk(entry: { path: any; origName: any; name: any; }) {
 // to the top and the first is pre-selected; every other file-capable app
 // follows, alphabetically. OK opens with the selection; "Save to Disk"
 // downloads; Cancel/Escape does nothing.
-export async function openWithDialog(entry: any) {
+export async function openWithDialog(entry: any): Promise<void> {
   if (!entry) return;
 
   // Candidate handlers first (these actually claim the entry), then the rest
   // of the file-capable apps so the user can still force-open with anything.
-  const candidates = candidateAppsFor(entry).filter((c) => APPS[c.id]);
+  const candidates = candidateAppsFor(entry).filter((c) => AppsMap[c.id]);
   const seen = new Set(candidates.map((c) => c.id));
   const rest = fileCapableApps()
     .filter((a) => !seen.has(a.id))
@@ -131,8 +136,8 @@ export async function openWithDialog(entry: any) {
     // dialog mounted.
     row.addEventListener("dblclick", () => {
       selectedId = app.id;
-      const root = (row.getRootNode() as ShadowRoot | Document);
-      const ok = (root.querySelector?.(".cb-dialog-btn.primary") as HTMLElement|null);
+      const root = row.getRootNode() as ShadowRoot | Document;
+      const ok = root.querySelector?.(".cb-dialog-btn.primary") as HTMLElement | null;
       ok?.click();
     });
     list.appendChild(row);

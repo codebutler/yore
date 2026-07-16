@@ -12,8 +12,27 @@ const LOBBY_ID = "cb-buzz-lobby";
 const ROOM_PREFIX = "cb-buzz-room-";
 const APP_ID = "cb-buzz";
 
-let lobby: { leave: () => void; } = null;
-let lobbyActions: { sendPresence?: (payload: any, target: any) => any; recvPresence?: (handler: any) => any; sendIm?: (payload: any, target: any) => any; recvIm?: (handler: any) => any; sendAck?: (payload: any, target: any) => any; recvAck?: (handler: any) => any; sendRead?: (payload: any, target: any) => any; recvRead?: (handler: any) => any; sendInvite?: (payload: any, target: any) => any; recvInvite?: (handler: any) => any; sendWarn?: (payload: any, target: any) => any; recvWarn?: (handler: any) => any; sendTyping?: (payload: any, target: any) => any; recvTyping?: (handler: any) => any; } = null;
+type LobbyRoom = { leave: () => void; [key: string]: any };
+type LobbyActions = {
+  sendPresence?: (payload: any, target: any) => any;
+  recvPresence?: (handler: any) => any;
+  sendIm?: (payload: any, target: any) => any;
+  recvIm?: (handler: any) => any;
+  sendAck?: (payload: any, target: any) => any;
+  recvAck?: (handler: any) => any;
+  sendRead?: (payload: any, target: any) => any;
+  recvRead?: (handler: any) => any;
+  sendInvite?: (payload: any, target: any) => any;
+  recvInvite?: (handler: any) => any;
+  sendWarn?: (payload: any, target: any) => any;
+  recvWarn?: (handler: any) => any;
+  sendTyping?: (payload: any, target: any) => any;
+  recvTyping?: (handler: any) => any;
+};
+type OnActionsReady = ((room: LobbyRoom, actions: LobbyActions) => void) | null;
+
+let lobby: LobbyRoom | null = null;
+let lobbyActions: LobbyActions | null = null;
 const joinedRooms = new Map(); // slug -> { room, actions, listeners }
 
 // Join the Buzz lobby. Requires the network service to be online —
@@ -21,7 +40,10 @@ const joinedRooms = new Map(); // slug -> { room, actions, listeners }
 // have us do it). The onActionsReady callback fires AS SOON AS the room
 // is joined and actions are registered, so recv handlers land before
 // any presence broadcasts can be missed.
-export async function joinLobby({ onActionsReady = null, ensureNetwork = false } = {}) {
+export async function joinLobby({
+  onActionsReady = null,
+  ensureNetwork = false,
+}: { onActionsReady?: OnActionsReady; ensureNetwork?: boolean } = {}) {
   if (ensureNetwork) {
     try {
       await ensureOnline();
@@ -70,7 +92,9 @@ export async function joinLobby({ onActionsReady = null, ensureNetwork = false }
 // for stopping any state attached to the old room (heartbeat timers,
 // watchers) before invoking this. Assumes the network is still online —
 // if not, the caller should ensureOnline() first.
-export async function rejoinLobby({ onActionsReady = null } = {}) {
+export async function rejoinLobby({
+  onActionsReady = null,
+}: { onActionsReady?: OnActionsReady } = {}) {
   log("rejoin: leaving and re-joining lobby", LOBBY_ID);
   if (lobby) {
     try {
@@ -107,10 +131,10 @@ export async function rejoinLobby({ onActionsReady = null } = {}) {
 // data channels actually open, vs when our wire-level handlers fire.
 // Stops itself after 60s — if peers haven't shown up by then, they're
 // not coming via this set of trackers.
-let peerSetPollTimer: number = null;
+let peerSetPollTimer: number | null = null;
 let peerSetPollStartedAt = 0;
-const peerSetSeen = new Set();
-function startPeerSetPoll(room: { getPeers: () => any; }) {
+const peerSetSeen = new Set<string>();
+function startPeerSetPoll(room: { getPeers: () => any }) {
   stopPeerSetPoll();
   peerSetSeen.clear();
   peerSetPollStartedAt = Date.now();
@@ -120,13 +144,13 @@ function startPeerSetPoll(room: { getPeers: () => any; }) {
       const added = peers.filter((p) => !peerSetSeen.has(p));
       const removed = [...peerSetSeen].filter((p) => !peers.includes(p));
       if (added.length || removed.length) {
-        log("peer-set change", { added, removed, total: peers.length });
+        log("peer-set change", JSON.stringify({ added, removed, total: peers.length }));
       }
       peerSetSeen.clear();
       for (const p of peers) peerSetSeen.add(p);
       if (Date.now() - peerSetPollStartedAt > 60_000) stopPeerSetPoll();
     } catch (e) {
-      warn("peer-set poll failed", e);
+      warn("peer-set poll failed", String(e));
       stopPeerSetPoll();
     }
   }, 2000);
@@ -162,7 +186,7 @@ export function getLobbyActions() {
   return lobbyActions;
 }
 
-function setupLobbyActions(room: { makeAction: (arg0: string) => [any, any]; }) {
+function setupLobbyActions(room: { makeAction: (arg0: string) => [any, any] }) {
   const [sendPresence, recvPresence] = room.makeAction("presence");
   const [sendIm, recvIm] = room.makeAction("im");
   const [sendAck, recvAck] = room.makeAction("ack");
@@ -207,7 +231,10 @@ function traceSend(name: string | any[], sendFn: (arg0: any, arg1: any) => any) 
 // traceRecv wraps Trystero's recv-handler-setter so we log the raw
 // arrival event before any business logic runs. Lets us tell apart
 // "data didn't arrive" from "data arrived but failed verification."
-function traceRecv(name: string | any[], recvFn: (arg0: (payload: any, peerId: any, metadata: any) => any) => any) {
+function traceRecv(
+  name: string | any[],
+  recvFn: (arg0: (payload: any, peerId: any, metadata: any) => any) => any,
+) {
   return function tracedRecv(handler: (arg0: any, arg1: any, arg2: any) => any) {
     return recvFn((payload: any, peerId: string | any[], metadata: any) => {
       const size = payloadSize(payload);

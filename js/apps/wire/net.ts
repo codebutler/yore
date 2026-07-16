@@ -36,7 +36,19 @@ let started = false;
 
 // Senders are populated by start(). Other modules import { send } and
 // call send.xfChunk(...), send.hit(...), etc.
-export const send = {};
+export const send: {
+  srch: (p: any) => any;
+  hit: (p: any, peerId: any) => any;
+  xfReq: (p: any, peerId: any) => any;
+  xfChunk: (bytes: any, meta: any, peerId: any) => any;
+  xfErr: (p: any, peerId: any) => any;
+  xfQueued: (p: any, peerId: any) => any;
+  lsReq: (p: any, peerId: any) => any;
+  lsResp: (p: any, peerId: any) => any;
+  chat: (p: any) => any;
+  ping: (p: any, peerId: any) => any;
+  pong: (p: any, peerId: any) => any;
+} = {} as any;
 
 // Pending searches initiated by the local user. Each maps reqId →
 // { onHit, timer }. Late hits (after timeout) are silently dropped.

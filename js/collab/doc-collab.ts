@@ -33,10 +33,47 @@ import { randomSecret, roomIdForSecret, buildJoinUrl } from "./invite.ts";
 import { current as currentIdentity, loadOrCreate as loadIdentity } from "../identity.js";
 import { networkState } from "../network/index.js";
 
-export function createDocCollab({ appId, scheme, createBinding }) {
+interface DocBinding {
+  seed?: () => void;
+  push?: () => void;
+  observe?: () => void;
+  unobserve?: () => void;
+}
+
+interface DocCollabHooks {
+  onStart?: (link: string) => void;
+  onStop?: () => void;
+  onStatus?: (s: any) => void;
+}
+
+interface DocCollabSession {
+  hooks: DocCollabHooks;
+  binding: DocBinding;
+  transport: any;
+  state: any;
+  memberCount: any;
+  leaving: boolean;
+  awareness: awarenessProtocol.Awareness;
+  ydoc: Y.Doc;
+  role?: any;
+}
+
+export function createDocCollab({
+  appId,
+  scheme,
+  createBinding,
+}: {
+  appId: string;
+  scheme: string;
+  createBinding: (args: {
+    ydoc: Y.Doc;
+    awareness: awarenessProtocol.Awareness;
+    entry: any;
+  }) => DocBinding;
+}) {
   // At most one window may collaborate at a time within this app module.
-  let sharedEntry: null = null;
-  let session: { hooks: any; binding: any; transport: any; state: any; memberCount: any; leaving: any; awareness: any; ydoc: any; role?: any; } = null;
+  let sharedEntry: any = null;
+  let session: DocCollabSession | null = null;
 
   function isSharing(entry: any) {
     return sharedEntry === entry && session !== null;
@@ -52,7 +89,7 @@ export function createDocCollab({ appId, scheme, createBinding }) {
     });
   }
 
-  async function startHost(entry: any, hooks = {}) {
+  async function startHost(entry: any, hooks: DocCollabHooks = {}) {
     if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
     if (session) await leaveSession();
     await loadIdentity();
@@ -85,7 +122,11 @@ export function createDocCollab({ appId, scheme, createBinding }) {
     return link;
   }
 
-  async function startPeer(entry: any, descriptor: { roomId: any; secret: any; hostPubkey: any; }, hooks = {}) {
+  async function startPeer(
+    entry: any,
+    descriptor: { roomId: any; secret: any; hostPubkey: any },
+    hooks: DocCollabHooks = {},
+  ) {
     if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
     if (session) await leaveSession();
     await loadIdentity();
@@ -139,7 +180,14 @@ export function createDocCollab({ appId, scheme, createBinding }) {
     }
   }
 
-  async function beginSession(entry: { win: { getAttribute: (arg0: string) => any; }; }, conn: { roomId: any; password: any; role: any; expectHostPubkey?: any; }, ydoc: Y.Doc, awareness: awarenessProtocol.Awareness, binding: { observe: () => void; }, hooks: { onStatus?: any; onStop?: any; }) {
+  async function beginSession(
+    entry: any,
+    conn: { roomId: any; password: any; role: any; expectHostPubkey?: any },
+    ydoc: Y.Doc,
+    awareness: awarenessProtocol.Awareness,
+    binding: DocBinding,
+    hooks: DocCollabHooks,
+  ) {
     sharedEntry = entry;
     binding.observe?.();
     session = {
@@ -163,7 +211,7 @@ export function createDocCollab({ appId, scheme, createBinding }) {
       ydoc,
       awareness,
       hooks: {
-        onStatusChange: (s: { state: any; memberCount: any; }) => {
+        onStatusChange: (s: { state: any; memberCount: any }) => {
           if (!session) return;
           session.state = s.state;
           session.memberCount = s.memberCount;

@@ -11,16 +11,18 @@
 import { customDialog } from "./dialog.js";
 import { importCss } from "./css-import.js";
 
-const stylesPromise = importCss(import.meta.url, "../css/clipart.css").then((sheet: CSSStyleSheet) => {
-  document.adoptedStyleSheets.push(sheet);
-});
+const stylesPromise = importCss(import.meta.url, "../css/clipart.css").then(
+  (sheet: CSSStyleSheet) => {
+    document.adoptedStyleSheets.push(sheet);
+  },
+);
 
 // Document-relative (no leading slash) so the bundle resolves correctly when
 // the app is served under a subpath, not just at the origin root.
 const MANIFEST_URL = "img/clipart/manifest.json";
 const BUNDLE_BASE = "img/clipart/";
 
-let manifestPromise: Promise<any> = null;
+let manifestPromise: Promise<any> | null = null;
 function loadManifest() {
   if (!manifestPromise) {
     manifestPromise = fetch(MANIFEST_URL)
@@ -49,7 +51,7 @@ async function svgToDataUrl(file: string) {
   return "data:image/svg+xml;base64," + btoa(bin);
 }
 
-function matches(item: { title: string; tags: any; }, q: string) {
+function matches(item: { title: string; tags: any }, q: string) {
   if (!q) return true;
   const needle = q.trim().toLowerCase();
   if (!needle) return true;
@@ -63,7 +65,7 @@ function matches(item: { title: string; tags: any; }, q: string) {
 // Resolves to { dataUrl, title, id } on insert, or null on cancel.
 export async function openClipartPicker() {
   await stylesPromise;
-  let manifest: { items: any[]; };
+  let manifest: { items: any[] };
   try {
     manifest = await loadManifest();
   } catch (err) {
@@ -95,9 +97,9 @@ export async function openClipartPicker() {
   empty.hidden = true;
   wrap.appendChild(empty);
 
-  let selectedId: string = null;
+  let selectedId: string | null = null;
 
-  function buildTile(item: { id: string; title: string; file: string; }) {
+  function buildTile(item: { id: string; title: string; file: string }) {
     const tile = document.createElement("button");
     tile.type = "button";
     tile.className = "cp-tile";
@@ -111,8 +113,7 @@ export async function openClipartPicker() {
     tile.addEventListener("click", () => selectTile(item.id));
     tile.addEventListener("dblclick", () => {
       selectTile(item.id);
-      (
-        document.querySelector(".cb-dialog .cb-dialog-btn.primary") as HTMLElement | null)?.click();
+      (document.querySelector(".cb-dialog .cb-dialog-btn.primary") as HTMLElement | null)?.click();
     });
     return tile;
   }
@@ -120,7 +121,7 @@ export async function openClipartPicker() {
   function selectTile(id: any) {
     selectedId = id;
     for (const el of grid.querySelectorAll(".cp-tile")) {
-      const t = (el as HTMLElement);
+      const t = el as HTMLElement;
       t.dataset.active = String(t.dataset.id === id);
     }
   }
@@ -148,7 +149,7 @@ export async function openClipartPicker() {
   const ok = await customDialog({ title: "Insert Clipart", body: wrap });
   if (!ok || !selectedId) return null;
 
-  const item = manifest.items.find((i: { id: any; }) => i.id === selectedId);
+  const item = manifest.items.find((i: { id: any }) => i.id === selectedId);
   if (!item) return null;
   try {
     const dataUrl = await svgToDataUrl(item.file);

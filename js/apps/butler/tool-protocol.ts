@@ -26,11 +26,9 @@
 // supplies plain tool specs ({name, description, parameters}) derived from
 // TOOLS via z.toJSONSchema, and does all the engine I/O.
 
-/**
- * @typedef {{ name: string, description: string, parameters: object }} ToolSpec
- * @typedef {{ name: string, arguments: Record<string, any> }} ToolCall
- * @typedef {{ name: string, result: string }} ToolResult
- */
+type ToolSpec = { name: string; description: string; parameters: object };
+type ToolCall = { name: string; arguments: Record<string, unknown> };
+type ToolResult = { name: string; result: string };
 
 /**
  * JSON schema constraining the DECISION output: an array of tool calls. Each

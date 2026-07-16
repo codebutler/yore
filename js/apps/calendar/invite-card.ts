@@ -88,7 +88,7 @@ export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): voi
   }
   const invite = payload;
 
-  const color = categoryColor(invite.category);
+  const color = categoryColor(invite.category || "");
   const card = new Box()
     .borderLeft(color, 3)
     .bg("rgb(58 125 255 / 0.04)")
@@ -139,7 +139,7 @@ export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): voi
 
   const catValue = new Box().flexRow().items("center");
   catValue.child(new Box().w(10).h(10).rounded(2).bg(color).mR(2));
-  catValue.child(new Span(" " + (categoryFor(invite.category)?.label || "")));
+  catValue.child(new Span(" " + (categoryFor(invite.category || "")?.label || "")));
   appendRow(card, "Category", catValue);
 
   if (invite.notes) {

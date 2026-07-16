@@ -192,7 +192,7 @@ function eventCoversDay(ev: CalEvent, day: Date): boolean {
 }
 
 function makeAllDayChip(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
-  const color = categoryColor(ev.category);
+  const color = categoryColor(ev.category || "other");
   const label = ev.title || "(untitled)";
   return new Box()
     .bg(color)
@@ -219,7 +219,7 @@ function makeTimedBlock(ev: CalEvent, day: Date, onEdit: (e: CalEvent) => void):
   const endInDay = Math.min(ev.dtEnd, dayEnd);
   const topMin = (startInDay - dayStart) / 60_000;
   const heightMin = Math.max(15, (endInDay - startInDay) / 60_000);
-  const color = categoryColor(ev.category);
+  const color = categoryColor(ev.category || "other");
   const title = ev.title || "(untitled)";
   const tip =
     title + "\n" + formatTime(new Date(ev.dtStart)) + " – " + formatTime(new Date(ev.dtEnd));

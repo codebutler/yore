@@ -205,7 +205,17 @@ export function formatJsDoc(doc: string): string {
  * @param {{ title: string, path: string, source: string, seeAlso?: { title: string, value: string }[] }} opts
  * @returns {string}
  */
-export function moduleApiMarkdown({ title, path, source, seeAlso = [] }: { title: string; path: string; source: string; seeAlso?: { title: string; value: string; }[]; }): string {
+export function moduleApiMarkdown({
+  title,
+  path,
+  source,
+  seeAlso = [],
+}: {
+  title: string;
+  path: string;
+  source: string;
+  seeAlso?: { title: string; value: string }[];
+}): string {
   const header = extractHeader(source);
   const exps = extractExports(source);
   const lines = [`# ${title}`, "", `Module: \`${path}\``, ""];
@@ -266,7 +276,9 @@ export function linkifyInlineCode(md: string, map: Map<string, string>): string 
  * @param {{ group: string, items: { title: string, value: string, blurb?: string }[] }[]} catalog
  * @returns {string}
  */
-export function systemApiIndexMarkdown(catalog: { group: string; items: { title: string; value: string; blurb?: string; }[]; }[]): string {
+export function systemApiIndexMarkdown(
+  catalog: { group: string; items: { title: string; value: string; blurb?: string }[] }[],
+): string {
   const lines = [
     "# System APIs",
     "",

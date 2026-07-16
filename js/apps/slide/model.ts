@@ -4,19 +4,7 @@
 // pointing into it. v1 stacks (no `backgrounds`) migrate on parse by
 // creating one empty background and assigning every card to it.
 
-import { SlideStack } from "./slide-window";
-
-import { SlideStack } from "./slide-window";
-
-import { SlideStack } from "./slide-window";
-
-import { SlideStack } from "./slide-window";
-
-import { SlideStack } from "./slide-window";
-
-import { SlideStack, SlideCard } from "./slide-window";
-
-import { SlideStack } from "./slide-window";
+import type { SlideStack, SlideCard } from "./slide-window";
 
 const DEFAULT_W = 640;
 const DEFAULT_H = 400;
@@ -39,7 +27,7 @@ export function newBackground() {
   return { id: "bg-" + rand(), paint: "", objects: [] };
 }
 
-export function newCard(bgId: string) {
+export function newCard(bgId: string | undefined) {
   return { id: "card-" + rand(), bgId, transition: "none", paint: "", objects: [] };
 }
 
@@ -223,6 +211,6 @@ export function duplicateCard(stack: SlideStack, index: number) {
 }
 
 function clamp(n: unknown, lo: number, hi: number) {
-  if (!Number.isFinite(n)) return lo;
+  if (typeof n !== "number" || !Number.isFinite(n)) return lo;
   return Math.max(lo, Math.min(hi, n));
 }

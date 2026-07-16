@@ -17,12 +17,21 @@ const stripThink = (s: any) => (s ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g,
  * @returns {Promise<{ calls: any[], reply: string, ms: number, steps: number,
  *   grade: { pass: boolean, notes: string } }>}
  */
-export async function runScenario(scenario: Scenario, deps: {
-        engine: any; execToolCall: (c: any) => Promise<{ name: string; result: string; }>;
-        specs: any[]; persona?: string; extra?: object;
-    }): Promise<{
-    calls: any[]; reply: string; ms: number; steps: number;
-    grade: { pass: boolean; notes: string; };
+export async function runScenario(
+  scenario: Scenario,
+  deps: {
+    engine: any;
+    execToolCall: (c: any) => Promise<{ name: string; result: string }>;
+    specs: any[];
+    persona?: string;
+    extra?: object;
+  },
+): Promise<{
+  calls: any[];
+  reply: string;
+  ms: number;
+  steps: number;
+  grade: { pass: boolean; notes: string };
 }> {
   const { engine, execToolCall, specs, persona = "You are B.U.T.L.E.R.", extra = {} } = deps;
   const history: { role: string; content: string }[] = [];
@@ -35,9 +44,9 @@ export async function runScenario(scenario: Scenario, deps: {
 
   for (const userTurn of scenario.turns) {
     history.push({ role: "user", content: userTurn });
-    const calls: { name: any; arguments: any; result: string; }[] = [];
+    const calls: { name: any; arguments: any; result: string }[] = [];
     // Record every executed call (name + args + result) for grading.
-    const recExec = async (call: { name: any; arguments: any; }) => {
+    const recExec = async (call: { name: any; arguments: any }) => {
       const r = await execToolCall(call);
       calls.push({ name: call.name, arguments: call.arguments, result: r.result });
       return r;
@@ -71,13 +80,24 @@ export async function runScenario(scenario: Scenario, deps: {
  * @param {Array<{ scenario: { tools: boolean },
  *   result: { grade: { pass: boolean }, ms: number } }>} runs
  */
-export function scorecard(runs: Array<{
-        scenario: { tools: boolean; };
-        result: { grade: { pass: boolean; }; ms: number; };
-    }>) {
+export function scorecard(
+  runs: Array<{
+    scenario: { tools: boolean };
+    result: { grade: { pass: boolean }; ms: number };
+  }>,
+) {
   const bucket = (tools: boolean) => runs.filter((r) => r.scenario.tools === tools);
-  const rate = (rs: { scenario: { tools: boolean; }; result: { grade: { pass: boolean; }; ms: number; }; }[]) => (rs.length ? rs.filter((r: { result: { grade: { pass: any; }; }; }) => r.result.grade.pass).length / rs.length : 0);
-  const avgMs = (rs: any[]) => (rs.length ? rs.reduce((s: any, r: { result: { ms: any; }; }) => s + r.result.ms, 0) / rs.length : 0);
+  const rate = (
+    rs: { scenario: { tools: boolean }; result: { grade: { pass: boolean }; ms: number } }[],
+  ) =>
+    rs.length
+      ? rs.filter((r: { result: { grade: { pass: any } } }) => r.result.grade.pass).length /
+        rs.length
+      : 0;
+  const avgMs = (rs: any[]) =>
+    rs.length
+      ? rs.reduce((s: any, r: { result: { ms: any } }) => s + r.result.ms, 0) / rs.length
+      : 0;
   const chat = bucket(false);
   const tool = bucket(true);
   return {

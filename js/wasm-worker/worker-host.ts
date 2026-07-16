@@ -33,18 +33,18 @@ export async function startEngine({
   maxW = 512,
   maxH = 342,
 }: {
-        engineUrl: string;
-        canvas: HTMLCanvasElement;
-        romBytes: Uint8Array;
-        diskBytes: Uint8Array;
-        maxW?: number;
-        maxH?: number;
-    }): Promise<{
-    pause(): void;
-    resume(): void;
-    reset(): void;
-    readDisk(index?: number): Promise<Uint8Array | null>;
-    destroy(): void;
+  engineUrl: string;
+  canvas: HTMLCanvasElement;
+  romBytes: Uint8Array;
+  diskBytes: Uint8Array;
+  maxW?: number;
+  maxH?: number;
+}): Promise<{
+  pause(): void;
+  resume(): void;
+  reset(): void;
+  readDisk(index?: number): Promise<Uint8Array | null>;
+  destroy(): void;
 }> {
   const controlSAB = new SharedArrayBuffer(CONTROL_I32_LEN * 4);
   const framebufferSAB = new SharedArrayBuffer(framebufferByteLength(maxW, maxH));
@@ -178,17 +178,19 @@ export async function startEngine({
    * @param {boolean} down
    * @returns {(ev: KeyboardEvent) => void}
    */
-  const onKey = (down: boolean): (ev: KeyboardEvent) => void => (ev) => {
-    if (paused) return;
-    const mkc = toMacKeyCode(ev.code);
-    if (mkc == null) return;
-    ev.preventDefault();
-    withLock(() => {
-      Atomics.store(control, INPUT.keyCode, mkc);
-      Atomics.store(control, INPUT.keyState, down ? 1 : 0);
-      Atomics.store(control, INPUT.keyEventFlag, 1);
-    });
-  };
+  const onKey =
+    (down: boolean): ((ev: KeyboardEvent) => void) =>
+    (ev) => {
+      if (paused) return;
+      const mkc = toMacKeyCode(ev.code);
+      if (mkc == null) return;
+      ev.preventDefault();
+      withLock(() => {
+        Atomics.store(control, INPUT.keyCode, mkc);
+        Atomics.store(control, INPUT.keyState, down ? 1 : 0);
+        Atomics.store(control, INPUT.keyEventFlag, 1);
+      });
+    };
 
   const md = () => onBtn(true);
   const mu = () => onBtn(false);

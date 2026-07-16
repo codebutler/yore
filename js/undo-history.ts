@@ -51,10 +51,12 @@ export function createHistory<S>(opts: {
     equals?: (a: S, b: S) => boolean;
     coalesceMs?: number;
 } = {}) {
-  const { snapshot, restore, max = 50, enabled, equals, coalesceMs = 0 } = opts;
-  if (typeof snapshot !== "function" || typeof restore !== "function") {
+  const { snapshot: snapshotOpt, restore: restoreOpt, max = 50, enabled, equals, coalesceMs = 0 } = opts;
+  if (typeof snapshotOpt !== "function" || typeof restoreOpt !== "function") {
     throw new TypeError("createHistory: snapshot() and restore() are required");
   }
+  const snapshot: () => S = snapshotOpt;
+  const restore: (s: S) => void = restoreOpt;
   const isEnabled = typeof enabled === "function" ? () => !!enabled() : () => true;
   const eq = typeof equals === "function" ? equals : Object.is;
 

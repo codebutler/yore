@@ -48,19 +48,26 @@ const CONNECT_TIMEOUT_MS = 8000;
  * }} opts
  */
 export async function joinSession(opts: {
-        roomId: string;
-        password?: string;
-        expectHostPubkey?: string;
-        docName?: string;
-        appId: string;
-        role?: 'host' | 'peer';
-        ydoc: any;
-        awareness: any;
-        hooks?: {
-            onStatusChange?: (s: { state: string; memberCount: number; role: string; hostName: string; hostDocName: string; participants: Array<{ name: string; role: string; isSelf: boolean; }>; }) => void;
-            onTeardown?: () => void;
-        };
-    }) {
+  roomId: string;
+  password?: string;
+  expectHostPubkey?: string;
+  docName?: string;
+  appId: string;
+  role?: "host" | "peer";
+  ydoc: any;
+  awareness: any;
+  hooks?: {
+    onStatusChange?: (s: {
+      state: string;
+      memberCount: number;
+      role: string;
+      hostName: string;
+      hostDocName: string;
+      participants: Array<{ name: string; role: string; isSelf: boolean }>;
+    }) => void;
+    onTeardown?: () => void;
+  };
+}) {
   const role = opts.role === "peer" ? "peer" : "host";
   const { appId, ydoc, awareness, hooks = {} } = opts;
   const expectHostPubkey = opts.expectHostPubkey || null;
@@ -76,20 +83,21 @@ export async function joinSession(opts: {
   const trystero = getTrystero();
   const room = trystero.joinRoom({ appId, password }, roomId);
 
-  /** @type {Map<string, object>} */
-  const members: Map<string, object> = new Map(); // peerId → { pubkey, screenName, role, ts }
+  type Member = { pubkey: string; screenName: string; role: string; docName: string; ts: number };
+
+  const members: Map<string, Member> = new Map(); // peerId → { pubkey, screenName, role, ts }
 
   let stopped = false;
-  let netUnsub: () => any = null;
-  let presence: { stop: any; announce?: (target: any) => Promise<void>; } = null;
-  let onYUpdate: (update: any, origin: any) => void = null;
-  let onAwarenessChange: (changes: any, origin: any) => void = null;
+  let netUnsub: (() => any) | null = null;
+  let presence: { stop: any; announce?: (target: any) => Promise<void> } | null = null;
+  let onYUpdate: ((update: any, origin: any) => void) | null = null;
+  let onAwarenessChange: ((changes: any, origin: any) => void) | null = null;
 
   // Peer connection state. Host is fixed at 'connected'; peers start
   // 'connecting' and resolve once host presence is known.
   let status = role === "host" ? "connected" : "connecting";
   let verifiedHostName = ""; // set once the host passes the challenge/response
-  let connectTimer: number = null;
+  let connectTimer: ReturnType<typeof setTimeout> | null = null;
 
   const memberCount = () => {
     // De-dupe by pubkey (a peer in two tabs = one user). +1 for self.
@@ -281,7 +289,10 @@ export async function joinSession(opts: {
   // channel above.
   const [sendAware, recvAware] = room.makeAction("y-aware");
 
-  onAwarenessChange = (changes: { added: string | any[]; updated: any; removed: any; }, origin: string) => {
+  onAwarenessChange = (
+    changes: { added: number[]; updated: number[]; removed: number[] },
+    origin: string,
+  ) => {
     if (stopped) return;
     if (origin === "remote") return; // don't echo remote-driven changes
     const changedClients = changes.added.concat(changes.updated).concat(changes.removed);
@@ -333,7 +344,10 @@ export async function joinSession(opts: {
         ts: Date.now(),
       };
     },
-    recv: (payload: { pubkey: any; screenName: any; role: string; docName: any; ts: any; }, peerId: string) => {
+    recv: (
+      payload: { pubkey: any; screenName: any; role: string; docName: any; ts: any },
+      peerId: string,
+    ) => {
       if (!payload || !payload.pubkey) return;
       members.set(peerId, {
         pubkey: payload.pubkey,
@@ -365,7 +379,7 @@ export async function joinSession(opts: {
   const challenges = new Map(); // peerId → nonce we sent them
 
   if (role === "host") {
-    recvChal(async (msg: { nonce: string; }, peerId: any) => {
+    recvChal(async (msg: { nonce: string }, peerId: any) => {
       if (stopped || !msg || typeof msg.nonce !== "string") return;
       const id = currentIdentity();
       if (!id) return;
@@ -394,7 +408,7 @@ export async function joinSession(opts: {
   }
 
   // Challenge any host we learn about (called from the presence recv handler).
-  function maybeChallengeHost(peerId: any, m: object) {
+  function maybeChallengeHost(peerId: any, m: Member | undefined) {
     if (role !== "peer" || !expectHostPubkey) return;
     if (!m || m.role !== "host" || challenges.has(peerId)) return;
     const nonce = randomNonce();

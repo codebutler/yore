@@ -35,7 +35,7 @@ export function create() {
     cur = next = obstacles = null;
     lastStep = 0;
     paused = false;
-    unregisterKey = pushHandler("conway", (e: { key: string; }) => {
+    unregisterKey = pushHandler("conway", (e: { key: string }) => {
       if (e.key === "Escape") {
         stop();
         return true;

@@ -29,7 +29,7 @@ export const CODE_MAP = {Escape:1,Digit1:2,Digit2:3,Digit3:4,Digit4:5,Digit5:6,D
  * @returns {number}
  */
 export function scancodeFor(code: string, keyCode: number): number {
-  const fromCode = code ? CODE_MAP[code] : undefined;
+  const fromCode = code ? (CODE_MAP as Record<string, number>)[code] : undefined;
   if (fromCode !== undefined) return fromCode;
   return KEYCODE_MAP[keyCode] || 0;
 }

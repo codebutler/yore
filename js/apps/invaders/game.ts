@@ -84,10 +84,10 @@ const SPRITE_ALIEN_B1 = [
 ];
 const SPRITE_SHIP = ["....X....", "....X....", "..XXXXX..", "XXXXXXXXX", "XXXXXXXXX"];
 
-export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWidth: any; getHeight: any; onResize: any; getObstacleRects: any; getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener: any; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }, opts = {}) {
+export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWidth: any; getHeight: any; onResize: any; getObstacleRects: any; getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener: any; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }, opts: { onState?: (state: { score: number; lives: number; phase: string; }) => void; } = {}) {
   const onState = opts.onState || null;
-  let game: { score: any; player: any; phase: any; aliens: any; bombs: any; lastBombT: any; bullets: any; explosions: any; } = null;
-  let rafId: number = null;
+  let game: { score: any; player: any; phase: any; aliens: any; bombs: any; lastBombT: any; bullets: any; explosions: any; } | null = null;
+  let rafId: number | null = null;
   let lastT = 0;
   let destroyed = false;
 
@@ -303,6 +303,8 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
   }
 
   function render() {
+    if (!game) return;
+    const g = game;
     const ctx = host.ctx;
     const W = host.getWidth();
     const H = host.getHeight();
@@ -317,7 +319,7 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
     ctx.clearRect(0, 0, W, H);
 
     ctx.fillStyle = accent;
-    for (const a of game.aliens) {
+    for (const a of g.aliens) {
       if (!a.alive) continue;
       const sprite =
         a.type === 0
@@ -330,15 +332,15 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
       drawSprite(sprite, a.x, a.y, PIXEL);
     }
 
-    if (game.phase !== "gameover") {
-      drawSprite(SPRITE_SHIP, game.player.x, playerY, PIXEL);
+    if (g.phase !== "gameover") {
+      drawSprite(SPRITE_SHIP, g.player.x, playerY, PIXEL);
     }
 
-    for (const b of game.bullets) ctx.fillRect(b.x, b.y, BULLET_W, BULLET_H);
-    for (const b of game.bombs) ctx.fillRect(b.x, b.y, BOMB_W, BOMB_H);
+    for (const b of g.bullets) ctx.fillRect(b.x, b.y, BULLET_W, BULLET_H);
+    for (const b of g.bombs) ctx.fillRect(b.x, b.y, BOMB_W, BOMB_H);
 
     const now = performance.now();
-    for (const e of game.explosions) {
+    for (const e of g.explosions) {
       const age = now - e.t;
       const k = age / EXPLOSION_LIFE_MS;
       const r = 4 + k * 22;
@@ -362,23 +364,23 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
       ctx.font = '20px "VT323", monospace';
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText("INVADERS · SCORE " + game.score, 32, 38);
+      ctx.fillText("INVADERS · SCORE " + g.score, 32, 38);
 
       ctx.fillStyle = accentDim;
-      for (let i = 0; i < game.player.lives; i++) {
+      for (let i = 0; i < g.player.lives; i++) {
         drawSprite(SPRITE_SHIP, W - 36 - i * 26, 28, 2);
       }
     }
 
-    if (game.phase === "gameover" || game.phase === "won") {
+    if (g.phase === "gameover" || g.phase === "won") {
       ctx.fillStyle = dark ? "rgba(0, 0, 0, 0.55)" : "rgba(255, 255, 255, 0.55)";
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = text;
       ctx.textAlign = "center";
       ctx.font = '64px "VT323", monospace';
-      ctx.fillText(game.phase === "won" ? "EARTH SAVED" : "GAME OVER", W / 2, H / 2 - 30);
+      ctx.fillText(g.phase === "won" ? "EARTH SAVED" : "GAME OVER", W / 2, H / 2 - 30);
       ctx.font = '28px "VT323", monospace';
-      ctx.fillText("Score: " + game.score, W / 2, H / 2 + 16);
+      ctx.fillText("Score: " + g.score, W / 2, H / 2 + 16);
       ctx.font = '20px "VT323", monospace';
       ctx.fillText("Click to restart  ·  ESC to quit", W / 2, H / 2 + 56);
     }

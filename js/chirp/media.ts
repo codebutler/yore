@@ -32,7 +32,9 @@ export function mediaKind(mime: string) {
 // Thrown by prepareMedia when a pass-through (video/audio) attachment exceeds
 // the byte cap, so the composer can show a friendly "too large" message.
 export class MediaTooLargeError extends Error {
-  constructor(bytes: any, max: number) {
+  bytes: number;
+  max: number;
+  constructor(bytes: number, max: number) {
     super(`media is ${bytes} bytes, over the ${max}-byte limit`);
     this.name = "MediaTooLargeError";
     this.bytes = bytes;
@@ -40,7 +42,7 @@ export class MediaTooLargeError extends Error {
   }
 }
 
-export async function hashBlob(blob: unknown) {
+export async function hashBlob(blob: Blob) {
   const buf = await blob.arrayBuffer();
   const digest = await crypto.subtle.digest("SHA-256", buf);
   return bytesToHex(new Uint8Array(digest));
@@ -51,7 +53,7 @@ export async function hashBlob(blob: unknown) {
 //   video/audio → pass through verbatim under the byte cap, returns { blob, mime, hash }
 // Throws MediaTooLargeError for an oversized A/V file, or a plain Error for an
 // unsupported type.
-export async function prepareMedia(fileOrBlob: unknown, { maxDim = 1600, maxBytes = MAX_MEDIA_BYTES } = {}) {
+export async function prepareMedia(fileOrBlob: Blob, { maxDim = 1600, maxBytes = MAX_MEDIA_BYTES } = {}) {
   const kind = mediaKind(fileOrBlob.type);
   if (kind === "image") return prepareImage(fileOrBlob, maxDim);
   if (kind === "video" || kind === "audio") {
@@ -73,10 +75,11 @@ export async function prepareImage(fileOrBlob: ImageBitmapSource, maxDim = 1600)
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("2d canvas context unavailable");
   ctx.drawImage(bitmap, 0, 0, w, h);
   bitmap.close?.();
   const mime = "image/jpeg";
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, mime, 0.85));
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, 0.85));
   if (!blob) throw new Error("image encode failed");
   const hash = await hashBlob(blob);
   return { blob, mime, w, h, hash };

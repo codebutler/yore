@@ -32,10 +32,19 @@ export const TOPIC_ROSTER_CHANGED = "cb.netweb.roster-changed";
 // are wired, so a pending page load can retry the moment we're reachable.
 export const TOPIC_READY = "cb.netweb.ready";
 
-let room: { makeAction: (arg0: string) => [any, any]; onPeerLeave: (arg0: (peerId: any) => void) => void; leave: () => void; } = null;
-let actions: { sendReq: (payload: any, target: any) => any; recvReq: any; sendResp: (payload: any, target: any) => any; recvResp: any; } = null;
-let staleSweepTimer: number = null;
-let presence: { announce: any; stop: any; } = null;
+let room: {
+  makeAction: (arg0: string) => [any, any];
+  onPeerLeave: (arg0: (peerId: any) => void) => void;
+  leave: () => void;
+} | null = null;
+let actions: {
+  sendReq: (payload: any, target: any) => any;
+  recvReq: any;
+  sendResp: (payload: any, target: any) => any;
+  recvResp: any;
+} | null = null;
+let staleSweepTimer: ReturnType<typeof setInterval> | null = null;
+let presence: { announce: any; stop: any } | null = null;
 
 // peerId → { peerId, hostname, pubkey, ts }
 const roster = new Map();
@@ -67,8 +76,8 @@ export async function start() {
   const trystero = getTrystero();
   room = trystero.joinRoom({ appId: APP_ID }, ROOM);
 
-  const [sendReq, recvReq] = room.makeAction(ACT_REQ);
-  const [sendResp, recvResp] = room.makeAction(ACT_RESP);
+  const [sendReq, recvReq] = room!.makeAction(ACT_REQ);
+  const [sendResp, recvResp] = room!.makeAction(ACT_RESP);
   actions = {
     sendReq: wrapSend(sendReq),
     recvReq,
@@ -76,7 +85,7 @@ export async function start() {
     recvResp,
   };
 
-  presence = installPresenceProtocol(room, {
+  presence = installPresenceProtocol(room!, {
     action: ACT_HELLO,
     heartbeatMs: HEARTBEAT_MS,
     // Announce who we are (hostname + pubkey) and whether we're serving.
@@ -97,7 +106,7 @@ export async function start() {
     },
   });
 
-  room.onPeerLeave((peerId: any) => {
+  room!.onPeerLeave((peerId: any) => {
     const rec = roster.get(peerId);
     roster.delete(peerId);
     if (rec && byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
@@ -135,7 +144,10 @@ export function stop() {
   notify();
 }
 
-function handleHello(payload: { v: number; hostname: any; pubkey: any; serving: boolean; }, peerId: any) {
+function handleHello(
+  payload: { v: number; hostname: any; pubkey: any; serving: boolean },
+  peerId: any,
+) {
   if (!payload || typeof payload !== "object") return;
   if (payload.v !== PROTOCOL_VERSION) return;
   if (typeof payload.hostname !== "string" || typeof payload.pubkey !== "string") return;

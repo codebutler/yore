@@ -57,7 +57,7 @@ const wrenDelim = Tag.define();
 // owns the delimiters too — no host/markdown mode here, the official grammar is
 // the host.
 const wrenStreamParser = {
-  token(stream: { match: (arg0: RegExp) => any; next: () => void; }) {
+  token(stream: { match: (arg0: RegExp) => any; next: () => void }) {
     if (stream.match(/^<\?wren\b/) || stream.match(/^<\?=/) || stream.match(/^<\?/)) return "delim";
     if (stream.match(/^\?>/)) return "delim";
     if (stream.match(/^\/\/.*/)) return "comment";
@@ -179,6 +179,7 @@ const wrenLang = new LanguageSupport(StreamLanguage.define(wrenStreamParser));
 // Language keys are file-shaped: 'markdown' for .md pages, 'html' for .html,
 // 'wren' for .wren scripts.
 const LANGS = { markdown: mdWren, html: htmlWren, wren: wrenLang };
+type LangKey = keyof typeof LANGS;
 
 /**
  * Mount a CodeMirror editor into `parent`.
@@ -217,16 +218,16 @@ export function createCodeEditor({
   readOnly = false,
   extensions = [],
 }: {
-        parent: HTMLElement;
-        doc?: string;
-        language?: string | null; // 'markdown' | 'html' | null (plain)
-        onChange?: (value: string) => void;
-        onUserEdit?: () => void;
-        onSelectionChange?: () => void;
-        onFocus?: () => void;
-        readOnly?: boolean;
-        extensions?: any[];
-    }) {
+  parent: HTMLElement;
+  doc?: string;
+  language?: string | null; // 'markdown' | 'html' | null (plain)
+  onChange?: (value: string) => void;
+  onUserEdit?: () => void;
+  onSelectionChange?: () => void;
+  onFocus?: () => void;
+  readOnly?: boolean;
+  extensions?: any[];
+}) {
   const langCompartment = new Compartment();
   const roCompartment = new Compartment();
   const collabCompartment = new Compartment();
@@ -251,7 +252,7 @@ export function createCodeEditor({
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
         syntaxHighlighting(highlightStyle),
         baseTheme,
-        langCompartment.of(LANGS[language] || []),
+        langCompartment.of(LANGS[language as LangKey] || []),
         roCompartment.of(EditorState.readOnly.of(readOnly)),
         collabCompartment.of([]),
         ...extensions,
@@ -287,8 +288,8 @@ export function createCodeEditor({
     focus: () => view.focus(),
     setReadOnly: (ro: boolean) =>
       view.dispatch({ effects: roCompartment.reconfigure(EditorState.readOnly.of(ro)) }),
-    setLanguage: (lang: string | number) =>
-      view.dispatch({ effects: langCompartment.reconfigure(LANGS[lang] || []) }),
+    setLanguage: (lang: string | null) =>
+      view.dispatch({ effects: langCompartment.reconfigure(LANGS[lang as LangKey] || []) }),
     setCollab: (ext: any) => view.dispatch({ effects: collabCompartment.reconfigure(ext || []) }),
     // CM history queries / commands surfaced for the document-window menu
     // (Undo / Redo items) and any app that wants menu-driven history.

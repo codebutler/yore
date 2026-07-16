@@ -63,14 +63,14 @@ export function queryTerms(q: string) {
 // everything else (digits, the rare leading non-letter) bucketed into "0".
 // Single-letter prefix keeps the shard count tiny (27) and the per-shard
 // size manageable for a ~40k-article corpus.
-export function shardKey(token: unknown) {
+export function shardKey(token: string) {
   const c = token[0];
   return c >= "a" && c <= "z" ? c : "0";
 }
 
 // Group a list of tokens by shard key → Map<shardKey, token[]> (deduped).
 // Used by the query path to fetch each needed shard exactly once.
-export function shardsForTerms(terms: Iterable<unknown>) {
+export function shardsForTerms(terms: Iterable<string>) {
   const by = new Map();
   for (const t of new Set(terms)) {
     const k = shardKey(t);
@@ -92,12 +92,32 @@ export function shardsForTerms(terms: Iterable<unknown>) {
 // what the user most likely wants — "Aristotle" the article over the 900
 // articles that merely mention him). Ties break alphabetically by title for
 // a stable, deterministic order. Returns docIds best-first.
-export function rankDocs(terms: any[], postingsFor: { (term: any): Map<number, unknown>; (term: any): Map<number, unknown>; (term: any): Map<number, unknown>; (term: any): Map<number, unknown>; (term: any): Map<number, unknown>; (term: string): Map<number, number>; (arg0: any): any; }, titleOf: { (d: any): any; (d: any): any; (): string; (): string; (d: any): any; (docNum: number): string; (arg0: any): any; }) {
+export function rankDocs(
+  terms: any[],
+  postingsFor: {
+    (term: any): Map<number, unknown>;
+    (term: any): Map<number, unknown>;
+    (term: any): Map<number, unknown>;
+    (term: any): Map<number, unknown>;
+    (term: any): Map<number, unknown>;
+    (term: string): Map<number, number>;
+    (arg0: any): any;
+  },
+  titleOf: {
+    (d: any): any;
+    (d: any): any;
+    (): string;
+    (): string;
+    (d: any): any;
+    (docNum: number): string;
+    (arg0: any): any;
+  },
+) {
   if (!terms.length) return [];
   // Start from the rarest term's postings and intersect inward — cheapest
   // candidate set first.
   const lists = terms.map((t: any) => ({ t, p: postingsFor(t) || new Map() }));
-  lists.sort((a: { p: { size: number; }; }, b: { p: { size: number; }; }) => a.p.size - b.p.size);
+  lists.sort((a: { p: { size: number } }, b: { p: { size: number } }) => a.p.size - b.p.size);
   if (!lists[0].p.size) return []; // a term with no postings → empty AND result
 
   const scores = new Map();

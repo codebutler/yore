@@ -9,12 +9,20 @@
 // exactly like page code does. Messages that arrive while guest-main.ts is
 // still loading (the shell posts "boot" immediately after new Worker()) are
 // buffered and replayed in order once the handler exists.
-const scope = (self as any);
+// This file has no top-level import/export declarations, so without this
+// TypeScript treats it as a global script rather than a module — colliding
+// with wat-worker.ts's own top-level `scope` declaration (also a global
+// script). `export type {}` forces module scope for tsc; sucrase strips it
+// to nothing at runtime (type-only export), so the emitted classic-worker
+// script is unaffected.
+export type {};
 
-let handler: (arg0: any) => void = null;
+const scope = self as any;
+
+let handler: ((arg0: any) => void) | null = null;
 const queue: any[] = [];
 
-scope.onmessage = (e) => {
+scope.onmessage = (e: MessageEvent) => {
   if (handler) handler(e.data);
   else queue.push(e.data);
 };
@@ -22,7 +30,7 @@ scope.onmessage = (e) => {
 // A script-level error before/outside the handler (importScripts failure,
 // a stray throw in a vendored classic script) surfaces as a boot failure
 // instead of a silently dead worker.
-scope.onerror = (e) => {
+scope.onerror = (e: ErrorEvent) => {
   try {
     scope.postMessage({ type: "fatal", message: String((e && e.message) || e) });
   } catch {
@@ -32,8 +40,9 @@ scope.onerror = (e) => {
 
 import(new URL("./guest-main.ts", scope.location.href).href)
   .then((mod) => {
-    handler = mod.createGuestMain(scope);
-    for (const d of queue.splice(0)) handler(d);
+    const h = mod.createGuestMain(scope);
+    handler = h;
+    for (const d of queue.splice(0)) h(d);
   })
   .catch((err) =>
     scope.postMessage({ type: "fatal", message: String((err && err.message) || err) }),

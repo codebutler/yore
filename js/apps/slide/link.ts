@@ -1,8 +1,9 @@
 // Execute a button link. Task 4 wires card/rel; Task 8 adds url/file.
 
 import { PresentWin } from "./present.ts";
+import type { SlideLink } from "./slide-window.ts";
 
-export async function executeLink(win: PresentWin, link: { kind: "url"; url: string; } | { kind: "file"; path: string; }) {
+export async function executeLink(win: PresentWin, link: SlideLink) {
   if (!link) return;
   const { stack } = win._instance;
   if (link.kind === "card") {
@@ -30,7 +31,6 @@ export async function executeLink(win: PresentWin, link: { kind: "url"; url: str
       go: (i: any) => win._instance.goto(i),
       count: stack.cards.length,
       current: () => win._instance.stack.current,
-      win,
     });
     return;
   }

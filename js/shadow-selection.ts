@@ -18,9 +18,13 @@
 // (win.$root) or `document` for light-DOM contexts. Passing `document`
 // makes these behave exactly like the pre-isolation getSelection() code.
 
+// `root` is either the real `document` (light-DOM contexts) or a window's
+// shadow root (isolated windows) — the two node kinds these helpers accept.
+type SelectionRoot = Document | ShadowRoot;
+
 // The Selection object that owns the editor's ranges. Chromium scopes it to
 // the shadow root; everywhere else the document selection is shared.
-export function editorSelection(root: Node & { host?: HTMLElement; }) {
+export function editorSelection(root: SelectionRoot) {
   const rootGetSel = root && (root as any).getSelection;
   if (typeof rootGetSel === "function") return rootGetSel.call(root);
   return document.getSelection();
@@ -30,7 +34,7 @@ export function editorSelection(root: Node & { host?: HTMLElement; }) {
 // selection is empty or outside it. Tries the directly-addressable path
 // first (Chromium shadow selection + plain document selection), then the
 // standard getComposedRanges() path (Safari/Firefox shadow selections).
-export function savedRangeWithin(root: (Node & { host?: HTMLElement; }) | ShadowRoot, container: HTMLElement) {
+export function savedRangeWithin(root: SelectionRoot, container: HTMLElement) {
   const sel = editorSelection(root);
   if (!sel) return null;
 
@@ -70,7 +74,7 @@ export function savedRangeWithin(root: (Node & { host?: HTMLElement; }) | Shadow
 }
 
 // Re-select a previously saved range. No-op for a null/detached range.
-export function restoreRange(root: (Node & { host?: HTMLElement; }) | ShadowRoot, range: Range) {
+export function restoreRange(root: SelectionRoot, range: Range) {
   if (!range) return;
   const sel = editorSelection(root);
   if (!sel) return;
@@ -84,6 +88,6 @@ export function restoreRange(root: (Node & { host?: HTMLElement; }) | ShadowRoot
 
 // True when the current selection sits inside `container`. Cross-engine
 // replacement for `editor.contains(getSelection().anchorNode)`.
-export function selectionInside(root: Node & { host?: HTMLElement; }, container: HTMLDivElement) {
+export function selectionInside(root: SelectionRoot, container: HTMLDivElement) {
   return savedRangeWithin(root, container) != null;
 }

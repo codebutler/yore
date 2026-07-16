@@ -52,16 +52,25 @@ export function advanceLifecycle(state: any, now: number) {
   if (s.stage === "dead") {
     if (s.deathAt && now - s.deathAt >= TOMBSTONE_MS) {
       // Record the past pet, then drop a new egg.
-      lazyGraveyard().then((m: { pushPet: (arg0: { bornAt: any; diedAt: any; stage: any; species: any; cause: any; }) => any; }) =>
-        m.pushPet({
-          bornAt: s.bornAt,
-          diedAt: s.deathAt,
-          stage: s.deathStageReached || "adult",
-          species: s.species,
-          cause: s.deathCause || "unknown",
-        }),
+      lazyGraveyard().then(
+        (m: {
+          pushPet: (arg0: {
+            bornAt: any;
+            diedAt: any;
+            stage: any;
+            species: any;
+            cause: any;
+          }) => any;
+        }) =>
+          m.pushPet({
+            bornAt: s.bornAt,
+            diedAt: s.deathAt,
+            stage: s.deathStageReached || "adult",
+            species: s.species,
+            cause: s.deathCause || "unknown",
+          }),
       );
-      lazySounds().then((m: { hatchJingle: () => any; }) => m.hatchJingle && m.hatchJingle());
+      lazySounds().then((m: { hatchJingle: () => any }) => m.hatchJingle && m.hatchJingle());
       return newEggState(now);
     }
     return s;
@@ -70,7 +79,7 @@ export function advanceLifecycle(state: any, now: number) {
   // ── Death from neglect / sickness ────────────────────────────────────
   const cause = mortalCheck(s, now);
   if (cause) {
-    lazySounds().then((m: { tombstoneToll: () => any; }) => m.tombstoneToll && m.tombstoneToll());
+    lazySounds().then((m: { tombstoneToll: () => any }) => m.tombstoneToll && m.tombstoneToll());
     return {
       ...s,
       stage: "dead",
@@ -88,7 +97,9 @@ export function advanceLifecycle(state: any, now: number) {
     if (s.stage === "senior") {
       const seniorEnter = s.seniorEnteredAt || s.bornAt;
       if (now - seniorEnter >= STAGE_DURATION_MS.senior) {
-        lazySounds().then((m: { tombstoneToll: () => any; }) => m.tombstoneToll && m.tombstoneToll());
+        lazySounds().then(
+          (m: { tombstoneToll: () => any }) => m.tombstoneToll && m.tombstoneToll(),
+        );
         return {
           ...s,
           stage: "dead",
@@ -111,14 +122,24 @@ export function advanceLifecycle(state: any, now: number) {
   s = { ...s, stage: nextStage, species: nextSpecies, stageEnteredAt: now };
   if (nextStage === "baby") {
     // Just hatched — give a small jingle nudge.
-    lazySounds().then((m: { hatchJingle: () => any; }) => m.hatchJingle && m.hatchJingle());
+    lazySounds().then((m: { hatchJingle: () => any }) => m.hatchJingle && m.hatchJingle());
   }
   if (nextStage === "senior") s = { ...s, seniorEnteredAt: now };
   return s;
 }
 
 // Decide if the pet has died this tick from non-aging causes.
-function mortalCheck(s: { stage: string; sickness: any; sickSince: number; careMistakes: number; hungerZeroSince: any; happyZeroSince: any; }, now: number) {
+function mortalCheck(
+  s: {
+    stage: string;
+    sickness: any;
+    sickSince: number;
+    careMistakes: number;
+    hungerZeroSince: any;
+    happyZeroSince: any;
+  },
+  now: number,
+) {
   if (s.stage === "egg") return null;
   // Sickness untreated for >2 h is fatal.
   if (s.sickness && s.sickSince != null && now - s.sickSince > FATAL_SICK_MS) {
@@ -136,7 +157,10 @@ function mortalCheck(s: { stage: string; sickness: any; sickSince: number; careM
 
 // Species selection per stage, driven by accumulated care quality.
 // v1 has a small but recognizable branching tree.
-function pickSpecies(stage: string, s: { weight: number; careMistakes: number; discipline: number; species: any; }) {
+function pickSpecies(
+  stage: string,
+  s: { weight: number; careMistakes: number; discipline: number; species: any },
+) {
   if (stage === "baby") return "baby";
   if (stage === "child") return "child";
   if (stage === "teen") {
@@ -161,6 +185,6 @@ function pickSpecies(stage: string, s: { weight: number; careMistakes: number; d
   return s.species;
 }
 
-export function isDead(s: { stage: string; }) {
+export function isDead(s: { stage: string }) {
   return s && s.stage === "dead";
 }

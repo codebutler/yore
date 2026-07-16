@@ -12,11 +12,11 @@ import { listMounters, mountByType, mountEntry, ejectVolume } from "../../vfs/mo
 
 export const desktop = {
   async open(target: string | number) {
-    if (APPS[target]) return openApp(target);
+    if ((APPS as Record<string | number, unknown>)[target]) return openApp(target);
     throw new Error(`${target}: not an app`);
   },
   async quit(target: string | number) {
-    if (APPS[target]) return quitApp(target);
+    if ((APPS as Record<string | number, unknown>)[target]) return quitApp(target);
     throw new Error(`${target}: not running`);
   },
 

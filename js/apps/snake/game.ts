@@ -9,16 +9,16 @@ import { CELL } from "../../state.js";
 
 const TICK_MS = 110;
 
-export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; ctx: any; getWidth: any; getHeight: any; onResize: any; getObstacleRects?: (selectors: any) => { el: Element; left: number; top: number; right: number; bottom: number; }[]; getObstacleCellSet: any; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener?: (type: any, fn: any, opts: any) => () => void; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }, { clickX = null, clickY = null, onState = null } = {}) {
+export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; ctx: any; getWidth: any; getHeight: any; onResize: any; getObstacleRects?: (selectors: any) => { el: Element; left: number; top: number; right: number; bottom: number; }[]; getObstacleCellSet: any; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener?: (type: any, fn: any, opts: any) => () => void; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }, { clickX = null, clickY = null, onState = null }: { clickX?: number | null; clickY?: number | null; onState?: ((s: { score: number; paused: boolean; dead: boolean; }) => void) | null; } = {}) {
   let dead = false;
   let paused = false;
   let score = 0;
   let snake: any[][] = [];
   let dir = [1, 0];
   let nextDir = [1, 0];
-  let food: number[] = null;
-  let obstacles = new Set();
-  let tickId: number = null;
+  let food: number[] | null = null;
+  let obstacles = new Set<string>();
+  let tickId: ReturnType<typeof setInterval> | null = null;
   let destroyed = false;
 
   function publishState() {
@@ -40,7 +40,7 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
   function findClearSpawn(cx: number, cy: number) {
     const c = cols(),
       r = rows();
-    const isClear = (x: string | number, y: string | number) => !obstacles.has(x + "," + y) && x >= 0 && y >= 0 && x < c && y < r;
+    const isClear = (x: number, y: number) => !obstacles.has(x + "," + y) && x >= 0 && y >= 0 && x < c && y < r;
     // Returned (x, y) is the TAIL position; body occupies x..x+3 and the
     // next move needs x+4 clear, so check those 5 cells.
     const fits = (x: number, y: any) =>
@@ -109,7 +109,8 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
   function tick() {
     if (destroyed || dead || paused) return;
     recomputeObstacles();
-    if (food && obstacles.has(food[0] + "," + food[1])) food = spawnFood();
+    if (!food) food = spawnFood();
+    if (obstacles.has(food[0] + "," + food[1])) food = spawnFood();
     dir = nextDir;
     const head = [snake[0][0] + dir[0], snake[0][1] + dir[1]];
     if (head[0] < 0 || head[0] >= cols() || head[1] < 0 || head[1] >= rows()) return die();
@@ -139,10 +140,12 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
 
     const pulse = 1 + 0.15 * Math.sin(Date.now() / 150);
     const fs = (CELL - 2) * pulse;
-    const fx = food[0] * CELL + (CELL - fs) / 2;
-    const fy = food[1] * CELL + (CELL - fs) / 2;
-    ctx.fillStyle = foodColor;
-    ctx.fillRect(fx, fy, fs, fs);
+    if (food) {
+      const fx = food[0] * CELL + (CELL - fs) / 2;
+      const fy = food[1] * CELL + (CELL - fs) / 2;
+      ctx.fillStyle = foodColor;
+      ctx.fillRect(fx, fy, fs, fs);
+    }
 
     snake.forEach((s, i) => {
       ctx.fillStyle = i === 0 ? headColor : snakeColor;

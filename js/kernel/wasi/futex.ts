@@ -115,7 +115,16 @@ export function viewsOf(buffer: SharedArrayBuffer | ArrayBuffer) {
  * @param {number} op
  * @param {{ path?: string, offset?: number, argLen?: number, data?: Uint8Array|null }} args
  */
-export function encodeRequest(v: ReturnType<typeof viewsOf>, op: number, { path = "", offset = 0, argLen = 0, data = null }: { path?: string; offset?: number; argLen?: number; data?: Uint8Array | null; } = {}) {
+export function encodeRequest(
+  v: ReturnType<typeof viewsOf>,
+  op: number,
+  {
+    path = "",
+    offset = 0,
+    argLen = 0,
+    data = null,
+  }: { path?: string; offset?: number; argLen?: number; data?: Uint8Array | null } = {},
+) {
   const pathBytes = enc.encode(path);
   const writeLen = data ? data.length : 0;
   if (pathBytes.length + writeLen > v.capacity) throw new VfsError("EMSGSIZE", path);
@@ -129,7 +138,7 @@ export function encodeRequest(v: ReturnType<typeof viewsOf>, op: number, { path 
 }
 
 /** Read a request back out. `writeData` is only present for WRITE. */
-export function decodeRequest(v: { ctrl: any; data: any; capacity?: number; }) {
+export function decodeRequest(v: { ctrl: any; data: any; capacity?: number }) {
   const op = v.ctrl[I_OP];
   const reqLen = v.ctrl[I_REQ_LEN];
   const offset = v.ctrl[I_ARG_OFF];
@@ -146,7 +155,14 @@ export function decodeRequest(v: { ctrl: any; data: any; capacity?: number; }) {
  * @param {ReturnType<typeof viewsOf>} v
  * @param {{ status?: number, bytes?: Uint8Array|null, wrote?: number }} result
  */
-export function encodeResponse(v: ReturnType<typeof viewsOf>, { status = 0, bytes = null, wrote = 0 }: { status?: number; bytes?: Uint8Array | null; wrote?: number; } = {}) {
+export function encodeResponse(
+  v: ReturnType<typeof viewsOf>,
+  {
+    status = 0,
+    bytes = null,
+    wrote = 0,
+  }: { status?: number; bytes?: Uint8Array | null; wrote?: number } = {},
+) {
   if (bytes && bytes.length > v.capacity) {
     v.ctrl[I_STATUS] = ERRNO.EMSGSIZE;
     v.ctrl[I_RES_LEN] = 0;
@@ -161,7 +177,7 @@ export function encodeResponse(v: ReturnType<typeof viewsOf>, { status = 0, byte
 }
 
 /** Read a response back out: { status, bytes, wrote }. */
-export function decodeResponse(v: { ctrl: any; data: any; capacity?: number; }) {
+export function decodeResponse(v: { ctrl: any; data: any; capacity?: number }) {
   return {
     status: v.ctrl[I_STATUS],
     bytes: v.data.slice(0, v.ctrl[I_RES_LEN]),
@@ -199,7 +215,7 @@ export function encodeSpawn(v: ReturnType<typeof viewsOf>, argbufBytes: Uint8Arr
  * @param {ReturnType<typeof viewsOf>} v
  * @returns {{ argv: string[], cwd: string }}
  */
-export function decodeSpawn(v: ReturnType<typeof viewsOf>): { argv: string[]; cwd: string; } {
+export function decodeSpawn(v: ReturnType<typeof viewsOf>): { argv: string[]; cwd: string } {
   const reqLen = v.ctrl[I_REQ_LEN];
   const argc = v.ctrl[I_ARG_LEN];
   const raw = v.data.slice(0, reqLen); // copy out of the SAB (SharedArrayBuffer → plain)
@@ -232,7 +248,7 @@ export function encodeSpawnResult(v: ReturnType<typeof viewsOf>, exitCode: numbe
 }
 
 /** Read the SPAWN result: exit code from I_WROTE (I_STATUS must be 0). */
-export function decodeSpawnResult(v: { ctrl: any; data?: Uint8Array<any>; capacity?: number; }) {
+export function decodeSpawnResult(v: { ctrl: any; data?: Uint8Array<any>; capacity?: number }) {
   return v.ctrl[I_WROTE]; // exit code
 }
 
@@ -254,7 +270,11 @@ export function decodeSpawnResult(v: { ctrl: any; data?: Uint8Array<any>; capaci
  * @param {Uint8Array} pipelineBuf
  * @param {number} nstages
  */
-export function encodeSpawnPipeline(v: ReturnType<typeof viewsOf>, pipelineBuf: Uint8Array, nstages: number) {
+export function encodeSpawnPipeline(
+  v: ReturnType<typeof viewsOf>,
+  pipelineBuf: Uint8Array,
+  nstages: number,
+) {
   if (pipelineBuf.length > v.capacity) throw new VfsError("EMSGSIZE", "<spawn_pipeline>");
   v.data.set(pipelineBuf, 0);
   v.ctrl[I_OP] = OP.SPAWN_PIPELINE;
@@ -268,7 +288,10 @@ export function encodeSpawnPipeline(v: ReturnType<typeof viewsOf>, pipelineBuf: 
  * @param {ReturnType<typeof viewsOf>} v
  * @returns {{ stages: string[][], cwd: string }}
  */
-export function decodeSpawnPipeline(v: ReturnType<typeof viewsOf>): { stages: string[][]; cwd: string; } {
+export function decodeSpawnPipeline(v: ReturnType<typeof viewsOf>): {
+  stages: string[][];
+  cwd: string;
+} {
   const reqLen = v.ctrl[I_REQ_LEN];
   const raw = v.data.slice(0, reqLen); // copy out of SAB (SharedArrayBuffer → plain)
   // Leading field: ash's cwd (#143).
@@ -317,7 +340,12 @@ export function decodeSpawnPipeline(v: ReturnType<typeof viewsOf>): { stages: st
  * @param {number} argc
  * @param {number} nredirs
  */
-export function encodeSpawnRedirect(v: ReturnType<typeof viewsOf>, buf: Uint8Array, argc: number, nredirs: number) {
+export function encodeSpawnRedirect(
+  v: ReturnType<typeof viewsOf>,
+  buf: Uint8Array,
+  argc: number,
+  nredirs: number,
+) {
   if (buf.length > v.capacity) throw new VfsError("EMSGSIZE", "<spawn_redirect>");
   v.data.set(buf, 0);
   v.ctrl[I_OP] = OP.SPAWN_REDIRECT;
@@ -381,7 +409,11 @@ export function decodeSpawnRedirect(v: ReturnType<typeof viewsOf>) {
  * @param {Uint8Array} argbufBytes  NUL-separated argv
  * @param {number} argc
  */
-export function encodeSpawnCapture(v: ReturnType<typeof viewsOf>, argbufBytes: Uint8Array, argc: number) {
+export function encodeSpawnCapture(
+  v: ReturnType<typeof viewsOf>,
+  argbufBytes: Uint8Array,
+  argc: number,
+) {
   if (argbufBytes.length > v.capacity) throw new VfsError("EMSGSIZE", "<spawn_capture>");
   v.data.set(argbufBytes, 0);
   v.ctrl[I_OP] = OP.SPAWN_CAPTURE;
@@ -395,7 +427,7 @@ export function encodeSpawnCapture(v: ReturnType<typeof viewsOf>, argbufBytes: U
  * @param {ReturnType<typeof viewsOf>} v
  * @returns {{ argv: string[], cwd: string }}
  */
-export function decodeSpawnCapture(v: ReturnType<typeof viewsOf>): { argv: string[]; cwd: string; } {
+export function decodeSpawnCapture(v: ReturnType<typeof viewsOf>): { argv: string[]; cwd: string } {
   return decodeSpawn(v); // same layout (leading cwd + NUL-separated argv)
 }
 
@@ -404,7 +436,10 @@ export function decodeSpawnCapture(v: ReturnType<typeof viewsOf>): { argv: strin
  * @param {ReturnType<typeof viewsOf>} v
  * @param {Uint8Array | null} captured  stdout bytes (null on error)
  */
-export function encodeSpawnCaptureResult(v: ReturnType<typeof viewsOf>, captured: Uint8Array | null) {
+export function encodeSpawnCaptureResult(
+  v: ReturnType<typeof viewsOf>,
+  captured: Uint8Array | null,
+) {
   if (!captured) {
     v.ctrl[I_STATUS] = 1; // error: command not found or runner error
     v.ctrl[I_WROTE] = 0;
@@ -434,7 +469,12 @@ export function encodeSpawnCaptureResult(v: ReturnType<typeof viewsOf>, captured
  * @param {Uint8Array} blockBytes  the serialized forkshell block
  * @param {number} bg  1 = background (don't wait), 0 = foreground
  */
-export function encodeFork(v: ReturnType<typeof viewsOf>, op: number, blockBytes: Uint8Array, bg: number = 0) {
+export function encodeFork(
+  v: ReturnType<typeof viewsOf>,
+  op: number,
+  blockBytes: Uint8Array,
+  bg: number = 0,
+) {
   if (blockBytes.length > v.capacity) throw new VfsError("EMSGSIZE", "<fork>");
   v.data.set(blockBytes, 0);
   v.ctrl[I_OP] = op;
@@ -449,7 +489,7 @@ export function encodeFork(v: ReturnType<typeof viewsOf>, op: number, blockBytes
  * @param {ReturnType<typeof viewsOf>} v
  * @returns {{ block: Uint8Array, bg: number }}
  */
-export function decodeFork(v: ReturnType<typeof viewsOf>): { block: Uint8Array; bg: number; } {
+export function decodeFork(v: ReturnType<typeof viewsOf>): { block: Uint8Array; bg: number } {
   return {
     block: v.data.slice(0, v.ctrl[I_REQ_LEN]), // copy out of the SAB
     bg: v.ctrl[I_ARG_OFF],
@@ -463,7 +503,10 @@ export function decodeFork(v: ReturnType<typeof viewsOf>): { block: Uint8Array; 
  * @param {ReturnType<typeof viewsOf>} v
  * @param {{ captured: Uint8Array, status: number } | null} result  null on error
  */
-export function encodeForkCaptureResult(v: ReturnType<typeof viewsOf>, result: { captured: Uint8Array; status: number; } | null) {
+export function encodeForkCaptureResult(
+  v: ReturnType<typeof viewsOf>,
+  result: { captured: Uint8Array; status: number } | null,
+) {
   if (!result) {
     v.ctrl[I_STATUS] = 1;
     v.ctrl[I_WROTE] = 0;
@@ -486,7 +529,10 @@ export function encodeForkCaptureResult(v: ReturnType<typeof viewsOf>, result: {
  * @param {ReturnType<typeof viewsOf>} v
  * @returns {{ blocks: Uint8Array[], bg: number }}
  */
-export function decodeForkPipeline(v: ReturnType<typeof viewsOf>): { blocks: Uint8Array[]; bg: number; } {
+export function decodeForkPipeline(v: ReturnType<typeof viewsOf>): {
+  blocks: Uint8Array[];
+  bg: number;
+} {
   const raw = v.data.slice(0, v.ctrl[I_REQ_LEN]); // copy out of the SAB
   let off = 0;
   const readI32 = () => {
@@ -512,8 +558,11 @@ export function decodeForkPipeline(v: ReturnType<typeof viewsOf>): { blocks: Uin
  * Worker. `onGo` posts the per-request wake-up to the servicer (postMessage).
  */
 export class SyncVfsClient {
+  _v: ReturnType<typeof viewsOf>;
+  _onGo: () => void;
+
   /** @param {SharedArrayBuffer} sab @param {{ onGo: () => void }} opts */
-  constructor(sab: SharedArrayBuffer, { onGo }: { onGo: () => void; }) {
+  constructor(sab: SharedArrayBuffer, { onGo }: { onGo: () => void }) {
     this._v = viewsOf(sab);
     this._onGo = onGo;
   }
@@ -523,14 +572,14 @@ export class SyncVfsClient {
   }
 
   /** One synchronous request/response round-trip. */
-  _round(op: number, args: { path?: any; offset?: any; argLen?: any; data?: any; }, path: string) {
+  _round(op: number, args: { path?: any; offset?: any; argLen?: any; data?: any }, path: string) {
     encodeRequest(this._v, op, args);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
     Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
     const res = decodeResponse(this._v);
     if (res.status !== 0) {
-      throw new VfsError(/** @type any */ (ERRNO_NAME[res.status]) ?? "EIO", path);
+      throw new VfsError((ERRNO_NAME[res.status] as keyof typeof ERRNO) ?? "EIO", path);
     }
     return res;
   }
@@ -699,7 +748,10 @@ export class SyncVfsClient {
    * @param {number} argc
    * @returns {{ capturedBytes: number, dataView: Uint8Array } | { error: true }}
    */
-  spawnCapture(argbufBytes: Uint8Array, argc: number): { capturedBytes: number; dataView: Uint8Array; } | { error: true; } {
+  spawnCapture(
+    argbufBytes: Uint8Array,
+    argc: number,
+  ): { capturedBytes: number; dataView: Uint8Array } | { error: true } {
     encodeSpawnCapture(this._v, argbufBytes, argc);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
@@ -767,7 +819,9 @@ export class SyncVfsClient {
    * @param {Uint8Array} blockBytes
    * @returns {{ capturedBytes: number, dataView: Uint8Array, status: number } | { error: true }}
    */
-  forkCapture(blockBytes: Uint8Array): { capturedBytes: number; dataView: Uint8Array; status: number; } | { error: true; } {
+  forkCapture(
+    blockBytes: Uint8Array,
+  ): { capturedBytes: number; dataView: Uint8Array; status: number } | { error: true } {
     encodeFork(this._v, OP.FORK_CAPTURE, blockBytes, 0);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
@@ -834,22 +888,35 @@ export class SyncVfsClient {
  *   All spawn variants resolve to the exit code (or captured bytes for capture).
  *   `winsize()` returns the LIVE tty size for OP.GET_WINSIZE (vi reflow, #119).
  */
-export function createServicer(sab: SharedArrayBuffer, vfs: {
-        stat: Function; list: Function; read: Function; write: Function;
-        truncate: Function; mkdir: Function; remove: Function;
-    }, opts: {
+export function createServicer(
+  sab: SharedArrayBuffer,
+  vfs: {
+    stat: Function;
+    list: Function;
+    read: Function;
+    write: Function;
+    truncate: Function;
+    mkdir: Function;
+    remove: Function;
+  },
+  opts: {
     stdin?: () => Promise<Uint8Array | null>;
-    winsize?: () => { cols: number; rows: number; };
+    winsize?: () => { cols: number; rows: number };
     spawn?: (argv: string[], cwd: string) => Promise<number>;
     spawnPipeline?: (stages: string[][], cwd: string) => Promise<number>;
-    spawnRedirect?: (argv: string[], redirs: Array<{ fd: number; op: number; path: string; }>, cwd: string) => Promise<number>;
+    spawnRedirect?: (
+      argv: string[],
+      redirs: Array<{ fd: number; op: number; path: string }>,
+      cwd: string,
+    ) => Promise<number>;
     spawnCapture?: (argv: string[], cwd: string) => Promise<Uint8Array | null>;
     forkRun?: (block: Uint8Array, bg: number) => Promise<number>;
-    forkCapture?: (block: Uint8Array) => Promise<{ captured: Uint8Array; status: number; } | null>;
+    forkCapture?: (block: Uint8Array) => Promise<{ captured: Uint8Array; status: number } | null>;
     forkPipeline?: (blocks: Uint8Array[], bg: number) => Promise<number>;
     stdoutWrite?: (bytes: Uint8Array) => void | Promise<void>;
     stdinReadable?: (ms: number) => Promise<boolean>;
-} = {}) {
+  } = {},
+) {
   const v = viewsOf(sab);
   const readStdin = opts.stdin;
   const getWinsize = opts.winsize;
@@ -862,7 +929,7 @@ export function createServicer(sab: SharedArrayBuffer, vfs: {
   const doForkPipeline = opts.forkPipeline;
   const doStdoutWrite = opts.stdoutWrite;
   const doStdinReadable = opts.stdinReadable;
-  let stdinBuf = (new Uint8Array(0) as Uint8Array); // leftover from a chunk > size
+  let stdinBuf = new Uint8Array(0) as Uint8Array; // leftover from a chunk > size
   let stdinEof = false;
 
   async function service() {
@@ -1075,7 +1142,11 @@ export function createServicer(sab: SharedArrayBuffer, vfs: {
           result = { status: ERRNO.EINVAL };
       }
     } catch (e) {
-      result = { status: ERRNO[/** @type any */ (e)?.code] ?? ERRNO.EIO };
+      const code =
+        e && typeof e === "object" && "code" in e
+          ? (e as { code: keyof typeof ERRNO }).code
+          : undefined;
+      result = { status: (code !== undefined ? ERRNO[code] : undefined) ?? ERRNO.EIO };
     }
     encodeResponse(v, result);
     Atomics.store(v.ctrl, I_TURN, TURN_WORKER);

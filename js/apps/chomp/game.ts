@@ -21,11 +21,34 @@ const N_GHOSTS = 2;
 const ALIGN_TOL = 3;
 const GHOST_SAFE_DIST_CELLS = 6;
 
-export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; ctx: any; getWidth: any; getHeight: any; onResize: any; getObstacleRects: any; getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener?: (type: any, fn: any, opts: any) => () => void; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }, opts = {}) {
+interface ChompEntity {
+  x: number;
+  y: number;
+  dirX: number;
+  dirY: number;
+  decidedAt?: string | null;
+  queuedDirX: number;
+  queuedDirY: number;
+}
+
+interface ChompState {
+  score: number;
+  totalPellets: number;
+  phase: string;
+  chomper: ChompEntity;
+  obstacles: any;
+  pellets: Set<string>;
+  ghosts: ChompEntity[];
+  prevObs?: Map<any, any>;
+  cols?: number;
+  rows?: number;
+}
+
+export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; ctx: any; getWidth: any; getHeight: any; onResize: any; getObstacleRects: any; getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener?: (type: any, fn: any, opts: any) => () => void; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }, opts: { onState?: ((s: any) => void) | null } = {}) {
   const onState = opts.onState || null;
-  let state: { score: any; totalPellets: any; phase: any; chomper: any; obstacles: any; pellets: any; ghosts: any; prevObs?: any; cols?: number; rows?: number; } = null;
+  let state: ChompState | null = null;
   let paused = false;
-  let rafId: number = null;
+  let rafId: number | null = null;
   let lastT = 0;
   let destroyed = false;
 
@@ -55,7 +78,7 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
     return { col: Math.floor(x / GCELL), row: Math.floor(y / GCELL) };
   }
 
-  function wrap(e: { x: number; y: number; decidedAt: null; }) {
+  function wrap(e: ChompEntity) {
     const W = host.getWidth();
     const H = host.getHeight();
     let wrapped = false;
@@ -102,7 +125,7 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
       }
     }
 
-    const pellets = new Set();
+    const pellets = new Set<string>();
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         if (!isWallCell(c, r, obstacles)) pellets.add(c + "," + r);
@@ -128,6 +151,8 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
         y: gr * GCELL + GCELL / 2,
         dirX: 0,
         dirY: 0,
+        queuedDirX: 0,
+        queuedDirY: 0,
       });
       pellets.delete(gc + "," + gr);
     }
@@ -158,8 +183,8 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
   }
 
   function updateChomper(dt: number) {
-    const p = state.chomper;
-    const obstacles = state.obstacles;
+    const p = state!.chomper;
+    const obstacles = state!.obstacles;
     const curCol = Math.floor(p.x / GCELL);
     const curRow = Math.floor(p.y / GCELL);
     const curKey = curCol + "," + curRow;
@@ -207,8 +232,8 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
     }
   }
 
-  function updateGhost(g: { x: number; y: number; decidedAt: string; dirX: number; dirY: number; }, dt: number) {
-    const obstacles = state.obstacles;
+  function updateGhost(g: ChompEntity, dt: number) {
+    const obstacles = state!.obstacles;
     const curCol = Math.floor(g.x / GCELL);
     const curRow = Math.floor(g.y / GCELL);
     const curKey = curCol + "," + curRow;
@@ -244,9 +269,9 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
     const n = Math.min(leavingKeys.length, arrivingKeys.length);
     for (let i = 0; i < n; i++) {
       const ak = arrivingKeys[i];
-      if (state.pellets.has(ak)) {
-        state.pellets.delete(ak);
-        state.pellets.add(leavingKeys[i]);
+      if (state!.pellets.has(ak)) {
+        state!.pellets.delete(ak);
+        state!.pellets.add(leavingKeys[i]);
       }
     }
   }
@@ -266,8 +291,8 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
     if (dx === 0 && dy === 0) return;
     const horizontal = Math.abs(dx) >= Math.abs(dy);
     const all = [
-      { e: state.chomper, r: CHOMPER_R },
-      ...state.ghosts.map((g: any) => ({ e: g, r: GHOST_R })),
+      { e: state!.chomper, r: CHOMPER_R },
+      ...state!.ghosts.map((g: any) => ({ e: g, r: GHOST_R })),
     ];
     for (const { e, r } of all) {
       if (!entityOverlapsRect(e, curr, r)) continue;
@@ -285,7 +310,7 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
         e.x = otherCol * GCELL + GCELL / 2;
       }
       e.dirX = e.dirY = 0;
-      if (e === state.chomper) e.queuedDirX = e.queuedDirY = 0;
+      if (e === state!.chomper) e.queuedDirX = e.queuedDirY = 0;
       e.decidedAt = null;
       wrap(e);
     }
@@ -333,9 +358,10 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
   }
 
   function rebalancePellets() {
-    if (!state.prevObs) state.prevObs = new Map();
-    for (const o of state.obstacles) {
-      const prev = state.prevObs.get(o.el);
+    const s = state!;
+    if (!s.prevObs) s.prevObs = new Map();
+    for (const o of s.obstacles) {
+      const prev = s.prevObs.get(o.el);
       if (prev) {
         const prevCL = Math.floor(prev.left / GCELL);
         const prevCT = Math.floor(prev.top / GCELL);
@@ -349,9 +375,9 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
         }
       }
     }
-    state.prevObs.clear();
-    for (const o of state.obstacles) {
-      state.prevObs.set(o.el, { left: o.left, top: o.top, right: o.right, bottom: o.bottom });
+    s.prevObs.clear();
+    for (const o of s.obstacles) {
+      s.prevObs.set(o.el, { left: o.left, top: o.top, right: o.right, bottom: o.bottom });
     }
   }
 

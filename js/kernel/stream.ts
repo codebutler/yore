@@ -37,21 +37,30 @@ const EMPTY = new Uint8Array(0);
 const DEFAULT_HIGH_WATER_MARK = 64 * 1024;
 
 export class Stream {
+  /** chunks written but not yet delivered to a consumer */
+  private _buffer: Uint8Array[];
+  private _bufferedBytes: number;
+  private _highWaterMark: number;
+  private _ended: boolean;
+  /** push-mode data listeners */
+  private _dataListeners: Set<(b: Uint8Array) => void>;
+  /** end listeners */
+  private _endListeners: Set<() => void>;
+  /** pending read() resolvers */
+  private _readWaiters: Array<(v: Uint8Array | null) => void>;
+  /** pending write() backpressure resolvers */
+  private _drainWaiters: Array<() => void>;
+
   /** @param {{ highWaterMark?: number }} [opts] */
-  constructor(opts: { highWaterMark?: number; } = {}) {
-    /** @type {Uint8Array[]} chunks written but not yet delivered to a consumer */
+  constructor(opts: { highWaterMark?: number } = {}) {
     this._buffer = [];
     this._bufferedBytes = 0;
     this._highWaterMark = opts.highWaterMark ?? DEFAULT_HIGH_WATER_MARK;
     this._ended = false;
 
-    /** @type {Set<(b: Uint8Array) => void>} push-mode data listeners */
     this._dataListeners = new Set();
-    /** @type {Set<() => void>} end listeners */
     this._endListeners = new Set();
-    /** @type {Array<(v: Uint8Array|null) => void>} pending read() resolvers */
     this._readWaiters = [];
-    /** @type {Array<() => void>} pending write() backpressure resolvers */
     this._drainWaiters = [];
   }
 
@@ -81,7 +90,7 @@ export class Stream {
 
     // A reader is already waiting (pull mode) — hand it straight over.
     if (this._readWaiters.length > 0) {
-      const resolve = this._readWaiters.shift();
+      const resolve = this._readWaiters.shift()!;
       resolve(bytes);
       return Promise.resolve();
     }
@@ -103,10 +112,10 @@ export class Stream {
     this._ended = true;
     // Wake every pending reader with EOF.
     while (this._readWaiters.length > 0) {
-      this._readWaiters.shift()(null);
+      this._readWaiters.shift()!(null);
     }
     // Unblock any backpressured writers (nothing more will drain otherwise).
-    while (this._drainWaiters.length > 0) this._drainWaiters.shift()();
+    while (this._drainWaiters.length > 0) this._drainWaiters.shift()!();
     // If nothing is buffered, EOF is fully reached now.
     if (this._buffer.length === 0) this._fireEnd();
   }
@@ -152,7 +161,7 @@ export class Stream {
    */
   read(): Promise<Uint8Array | null> {
     if (this._buffer.length > 0) {
-      const chunk = this._buffer.shift();
+      const chunk = this._buffer.shift()!;
       this._bufferedBytes -= chunk.length;
       this._drainAll();
       if (this._ended && this._buffer.length === 0) this._fireEnd();
@@ -200,7 +209,7 @@ export class Stream {
 
   _drainAll() {
     if (this._bufferedBytes >= this._highWaterMark) return;
-    while (this._drainWaiters.length > 0) this._drainWaiters.shift()();
+    while (this._drainWaiters.length > 0) this._drainWaiters.shift()!();
   }
 
   _fireEnd() {
@@ -212,6 +221,6 @@ export class Stream {
 }
 
 /** Convenience factory. */
-export function createStream(opts: { highWaterMark?: number; }) {
+export function createStream(opts: { highWaterMark?: number }) {
   return new Stream(opts);
 }

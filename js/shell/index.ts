@@ -11,9 +11,17 @@
 // ^D → EOF on its stdin).
 
 import { initParser, tryParse } from "./parser.ts";
-import { exec, makeScope } from "./exec.ts";
+import { exec, makeScope, type Kernel as ExecKernel, type ShellVfs, type Stream } from "./exec.ts";
 import { createReadline } from "./readline.ts";
 import { createIntrinsics } from "./intrinsics.ts";
+
+// The shell's own view of the kernel: exec's ExecCtx contract (pipe/spawn/
+// openDev), plus the extra optional bits createShell itself reads directly
+// (hasBuiltin for the completer/isExternal default, list for ^C fan-out).
+type Kernel = ExecKernel & {
+  hasBuiltin?: (name: string) => boolean;
+  list?: () => { signal: (sig: string) => void; }[];
+};
 
 const enc = new TextEncoder();
 
@@ -27,7 +35,7 @@ const FULLSCREEN = new Set(["vi"]);
 
 /** Adapt a VFS to exec's hook (read whole-file / write+truncate / append /
  * list). The terminal app passes the real js/vfs; tests pass a MemVfs adapter. */
-function defaultVfsHook(vfs: object) {
+function defaultVfsHook(vfs: ShellVfs) {
   return vfs;
 }
 
@@ -36,9 +44,9 @@ function defaultVfsHook(vfs: object) {
  * synchronous). */
 function makeCompleter(intrinsics: any[] | Map<any, any>, commandNames: string[]) {
   const names = [...new Set([...intrinsics.keys(), ...commandNames])].sort();
-  return (line: string | any[], cursor: number) => {
+  return (line: string, cursor: number) => {
     const left = line.slice(0, cursor);
-    const frag = /(\S*)$/.exec(left)[1];
+    const frag = /(\S*)$/.exec(left)?.[1] ?? "";
     const start = cursor - frag.length;
     const isFirstWord = left.slice(0, start).trim() === "";
     if (!isFirstWord || frag.includes("/")) return { start, end: cursor, candidates: [] };
@@ -64,8 +72,8 @@ function makeCompleter(intrinsics: any[] | Map<any, any>, commandNames: string[]
 export async function createShell(opts: {
         input: { onData: (cb: (b: Uint8Array) => void) => () => void; };
         output: { write: (b: Uint8Array) => void; };
-        kernel: object;
-        vfs?: object; // exec's vfs hook (read/write/append/list, async)
+        kernel: Kernel;
+        vfs: ShellVfs; // exec's vfs hook (read/write/append/list, async)
         env?: Record<string, string>;
         cwd?: string;
         winsize?: { cols: number; rows: number; };
@@ -92,7 +100,7 @@ export async function createShell(opts: {
       LINES: String(winsize.rows),
       ...env,
     },
-    exported: ["HOME", "PATH", "PWD", "USER", "TERM", "COLUMNS", "LINES", ...Object.keys(env)],
+    exported: new Set(["HOME", "PATH", "PWD", "USER", "TERM", "COLUMNS", "LINES", ...Object.keys(env)]),
   });
 
   const isExternal = opts.isExternal ?? ((n) => Boolean(kernel.hasBuiltin?.(n)));
@@ -109,7 +117,7 @@ export async function createShell(opts: {
   const setTitle = (t: any) => output.write(enc.encode(`\x1b]0;${t}\x07`));
   // OSC 7 reports the cwd as a file URL so the terminal can open a new tab in
   // the same directory. Emitted with the prompt-title, whenever the cwd changes.
-  let lastCwd: null = null;
+  let lastCwd: string | null = null;
   const reportCwd = (c: string) => {
     if (c === lastCwd) return;
     lastCwd = c;
@@ -148,7 +156,8 @@ export async function createShell(opts: {
       scope.status = 2;
       return 2;
     }
-    if (parsed.status !== "ok") return scope.status;
+    if (parsed.status !== "ok" || !parsed.tree) return scope.status;
+    const tree = parsed.tree;
     const ctx = {
       scope,
       kernel,
@@ -161,12 +170,12 @@ export async function createShell(opts: {
     };
     let status;
     try {
-      status = await exec(parsed.tree.rootNode, ctx);
+      status = await exec(tree.rootNode, ctx);
     } catch (e) {
-      output.write(enc.encode(`sh: ${e?.message ?? e}\n`));
+      output.write(enc.encode(`sh: ${e instanceof Error ? e.message : e}\n`));
       status = 1;
     } finally {
-      parsed.tree.delete();
+      tree.delete();
     }
     return status;
   }

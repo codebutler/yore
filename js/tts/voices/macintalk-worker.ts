@@ -12,8 +12,18 @@ import createMacinTalk from "../../../vendor/macintalk/macintalk.mjs";
 
 const VENDOR = new URL("../../../vendor/macintalk/", import.meta.url);
 
-let modulePromise: Promise<any> = (null as Promise<any> | null);
-let voicesPromise: Promise<any> = (null as Promise<any> | null);
+interface MacinTalkModule {
+  FS: {
+    mkdir: (path: string) => void;
+    writeFile: (path: string, data: Uint8Array<ArrayBuffer>) => void;
+  };
+  cwrap: (name: string, returnType: string, argTypes: string[]) => (...args: unknown[]) => number;
+  ccall: (name: string, returnType: string, argTypes: unknown[], args: unknown[]) => number;
+  HEAPU8: Uint8Array;
+}
+
+let modulePromise: Promise<MacinTalkModule> | null = null;
+let voicesPromise: Promise<any> | null = null;
 let currentVoice = "";
 
 function loadVoicesJson() {
@@ -26,7 +36,7 @@ function loadVoicesJson() {
   return voicesPromise;
 }
 
-async function fetchInto(m: { FS: { writeFile: (arg0: any, arg1: Uint8Array<ArrayBuffer>) => void; }; }, url: URL | RequestInfo, memfsPath: string) {
+async function fetchInto(m: MacinTalkModule, url: URL | RequestInfo, memfsPath: string) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url} ${r.status}`);
   m.FS.writeFile(memfsPath, new Uint8Array(await r.arrayBuffer()));
@@ -35,11 +45,11 @@ async function fetchInto(m: { FS: { writeFile: (arg0: any, arg1: Uint8Array<Arra
 function loadModule() {
   if (!modulePromise) {
     modulePromise = (async () => {
-      const m = await createMacinTalk({
-        locateFile: (p: string | URL) => (p.endsWith(".wasm") ? new URL(p, VENDOR).href : p),
+      const m = (await createMacinTalk({
+        locateFile: (p: string) => (p.endsWith(".wasm") ? new URL(p, VENDOR).href : p),
         print: () => {}, // the harness narrates every Toolbox trap; drop it
-        printErr: (t: any) => console.warn("[macintalk]", t),
-      });
+        printErr: (t: unknown) => console.warn("[macintalk]", t),
+      })) as MacinTalkModule;
       // Seed MEMFS with the engine resources: the manifest is the
       // authoritative file list (TYPE\tID\tres/<file> rows).
       const manifest = await (await fetch(new URL("res/manifest_mt3.txt", VENDOR))).text();
@@ -63,10 +73,10 @@ function loadModule() {
   return modulePromise;
 }
 
-async function applyVoice(m: { cwrap: (arg0: string, arg1: string, arg2: string[]) => any; }, want: string) {
+async function applyVoice(m: MacinTalkModule, want: string) {
   if (currentVoice === want) return;
   const { voices } = await loadVoicesJson();
-  const v = voices.find((x: { id: any; }) => x.id === want) || voices[0];
+  const v = voices.find((x: { id: any }) => x.id === want) || voices[0];
   const ttvd = `/voices/${v.id}.ttvd`;
   await fetchInto(m, new URL(v.ttvd, VENDOR), ttvd);
   let ttvw = "";
@@ -80,9 +90,9 @@ async function applyVoice(m: { cwrap: (arg0: string, arg1: string, arg2: string[
 }
 
 // checkJs types `self` as Window; this is a WorkerGlobalScope.
-const scope = (self as any);
+const scope = self as any;
 
-scope.onmessage = async (e) => {
+scope.onmessage = async (e: MessageEvent) => {
   const { id, voice, text } = e.data;
   try {
     const m = await loadModule();

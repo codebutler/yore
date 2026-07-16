@@ -26,7 +26,7 @@ let booted = false;
 let _unsubLobby = null;
 let _unsubNetwork = null;
 let _unsubEnabled = null;
-let pendingEnsure: Promise<any> = null;
+let pendingEnsure: Promise<any> | null = null;
 
 // "Service active" = the user has the master switch on AND the network
 // is up so peers could actually reach us. The lobby's started/stopped

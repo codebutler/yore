@@ -6,7 +6,7 @@
 import { stripMarkup } from "./text.ts";
 import { parseWav } from "./wav.ts";
 
-let speakToWav: (arg0: string, arg1: {}) => any = (null as ((t: string, o?: object) => ArrayBuffer | null) | null);
+let speakToWav: ((t: string, o?: object) => ArrayBuffer | null) | null = null;
 
 // meSpeak voice options (e.g. { variant: 'f2' } / { variant: 'whisper' }),
 // set by configure() so the registry's eSpeak variants share this engine.
@@ -25,10 +25,11 @@ export default {
     }
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number } | null>} */
-  async render(text: any): Promise<{ pcm: Float32Array; sampleRate: number; } | null> {
+  async render(text: any): Promise<{ pcm: Float32Array; sampleRate: number } | null> {
     const clean = stripMarkup(text);
     if (!clean) return null;
     if (!speakToWav) await this.load();
+    if (!speakToWav) return null;
     let wav;
     try {
       wav = speakToWav(clean, opts);

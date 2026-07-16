@@ -4,17 +4,26 @@
 // but the user-facing UI references long-lived pubkeys (hot list,
 // resume state, etc.).
 
-const byPeer = new Map(); // peerId → entry
-const byPubkey = new Map(); // pubkey → entry (latest peerId for that pubkey)
-const subs = new Set();
+interface PeerEntry {
+  peerId: any;
+  pubkey: any;
+  screenName: any;
+  libCount: any;
+  lastPing?: number;
+  seenAt: number;
+}
+
+const byPeer = new Map<any, PeerEntry>(); // peerId → entry
+const byPubkey = new Map<any, PeerEntry>(); // pubkey → entry (latest peerId for that pubkey)
+const subs = new Set<() => void>();
 
 // entry shape:
 // { peerId, pubkey, screenName, libCount, lastPing, seenAt }
 
-export function upsert(peerId: any, payload: { pubkey: any; screenName: any; libCount: any; }) {
+export function upsert(peerId: any, payload: { pubkey: any; screenName: any; libCount: any }) {
   if (!peerId || !payload?.pubkey) return;
-  const existing = byPeer.get(peerId) || {};
-  const entry = {
+  const existing = byPeer.get(peerId) || ({} as Partial<PeerEntry>);
+  const entry: PeerEntry = {
     ...existing,
     peerId,
     pubkey: payload.pubkey,
@@ -63,7 +72,7 @@ export function pubkeyFor(peerId: any) {
   return byPeer.get(peerId)?.pubkey || null;
 }
 
-export function subscribe(fn: unknown) {
+export function subscribe(fn: () => void) {
   subs.add(fn);
   return () => subs.delete(fn);
 }

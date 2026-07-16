@@ -40,8 +40,9 @@ const FRAG_SRC = `
   }
 `;
 
-function compile(gl: WebGLRenderingContext, type: number, src: string) {
+function compile(gl: WebGLRenderingContext, type: number, src: string): WebGLShader {
   const sh = gl.createShader(type);
+  if (!sh) throw new Error("cube shader: createShader failed");
   gl.shaderSource(sh, src);
   gl.compileShader(sh);
   if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
@@ -50,8 +51,18 @@ function compile(gl: WebGLRenderingContext, type: number, src: string) {
   return sh;
 }
 
-let _stage: { canvas: HTMLCanvasElement; gl: WebGLRenderingContext; prog: WebGLProgram; loc: { clip: number; uv: number; shade: WebGLUniformLocation; }; clipBuf: WebGLBuffer; uvBuf: WebGLBuffer; } = null;
-function stage() {
+type CubeStage = {
+  canvas: HTMLCanvasElement;
+  gl: WebGLRenderingContext;
+  prog: WebGLProgram;
+  loc: { clip: number; uv: number; shade: WebGLUniformLocation };
+  clipBuf: WebGLBuffer;
+  uvBuf: WebGLBuffer;
+  _primed?: { fromTex: WebGLTexture; vw: number; vh: number } | null;
+};
+
+let _stage: CubeStage | null = null;
+function stage(): CubeStage {
   if (_stage) return _stage;
   const canvas = document.createElement("canvas");
   canvas.className = "cb-cube-stage";
@@ -59,18 +70,23 @@ function stage() {
     "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:95000;display:none";
   document.body.appendChild(canvas);
   const gl = canvas.getContext("webgl", { alpha: false });
+  if (!gl) throw new Error("cube stage: no webgl context");
   const prog = gl.createProgram();
+  if (!prog) throw new Error("cube stage: createProgram failed");
   gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT_SRC));
   gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, FRAG_SRC));
   gl.linkProgram(prog);
   gl.useProgram(prog);
+  const shadeLoc = gl.getUniformLocation(prog, "u_shade");
+  if (!shadeLoc) throw new Error("cube stage: u_shade uniform not found");
   const loc = {
     clip: gl.getAttribLocation(prog, "a_clip"),
     uv: gl.getAttribLocation(prog, "a_uv"),
-    shade: gl.getUniformLocation(prog, "u_shade"),
+    shade: shadeLoc,
   };
   const clipBuf = gl.createBuffer();
   const uvBuf = gl.createBuffer();
+  if (!clipBuf || !uvBuf) throw new Error("cube stage: createBuffer failed");
   // Two triangles, UVs fixed (top-left origin to match canvas textures).
   const uv = new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]);
   gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
@@ -79,7 +95,26 @@ function stage() {
   return _stage;
 }
 
-function texFromCanvas(gl: { createTexture: () => any; bindTexture: (arg0: any, arg1: any) => void; TEXTURE_2D: any; pixelStorei: (arg0: any, arg1: boolean) => void; UNPACK_FLIP_Y_WEBGL: any; texParameteri: (arg0: any, arg1: any, arg2: any) => void; TEXTURE_MIN_FILTER: any; LINEAR: any; TEXTURE_MAG_FILTER: any; TEXTURE_WRAP_S: any; CLAMP_TO_EDGE: any; TEXTURE_WRAP_T: any; texImage2D: (arg0: any, arg1: number, arg2: any, arg3: any, arg4: any, arg5: any) => void; RGBA: any; UNSIGNED_BYTE: any; }, src: HTMLCanvasElement) {
+function texFromCanvas(
+  gl: {
+    createTexture: () => any;
+    bindTexture: (arg0: any, arg1: any) => void;
+    TEXTURE_2D: any;
+    pixelStorei: (arg0: any, arg1: boolean) => void;
+    UNPACK_FLIP_Y_WEBGL: any;
+    texParameteri: (arg0: any, arg1: any, arg2: any) => void;
+    TEXTURE_MIN_FILTER: any;
+    LINEAR: any;
+    TEXTURE_MAG_FILTER: any;
+    TEXTURE_WRAP_S: any;
+    CLAMP_TO_EDGE: any;
+    TEXTURE_WRAP_T: any;
+    texImage2D: (arg0: any, arg1: number, arg2: any, arg3: any, arg4: any, arg5: any) => void;
+    RGBA: any;
+    UNSIGNED_BYTE: any;
+  },
+  src: HTMLCanvasElement,
+) {
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -129,7 +164,15 @@ function faceClip(phi: any, A: any, vw: number, vh: number) {
   return new Float32Array([...p[0], ...p[1], ...p[2], ...p[0], ...p[2], ...p[3]]);
 }
 
-function drawFaceWith(st: { clipBuf?: any; gl?: any; loc?: any; }, phi: number, A: number, tex: any, shade: number, vw: number, vh: number) {
+function drawFaceWith(
+  st: { clipBuf?: any; gl?: any; loc?: any },
+  phi: number,
+  A: number,
+  tex: any,
+  shade: number,
+  vw: number,
+  vh: number,
+) {
   const { gl, loc } = st;
   gl.bindBuffer(gl.ARRAY_BUFFER, st.clipBuf);
   gl.bufferData(gl.ARRAY_BUFFER, faceClip(phi, A, vw, vh), gl.DYNAMIC_DRAW);
@@ -197,13 +240,17 @@ export function primeCube(fromCanvas: any) {
 // quarter turns (±1 single, ±2 passes one desktop in the middle, …). Compiz
 // convention: next desktop (steps +1) turns the cube by −90° so the current
 // face exits left and the next enters from the right.
-export function runCube(faces: any[], steps = 1) {
+export function runCube(faces: any[], steps = 1): Promise<void> {
   const st = stage();
   const { gl, loc } = st;
+  if (!st._primed) throw new Error("runCube: must follow primeCube()");
   const { fromTex, vw, vh } = st._primed;
 
   // Upload every face texture. (The prime's fromTex was just the cover.)
-  const items = faces.map((f: { phi: any; canvas: any; }) => ({ phi: f.phi, tex: texFromCanvas(gl, f.canvas) }));
+  const items: { phi: number; tex: WebGLTexture }[] = faces.map((f: { phi: any; canvas: any }) => ({
+    phi: f.phi,
+    tex: texFromCanvas(gl, f.canvas),
+  }));
   const endA = (-Math.PI / 2) * steps;
 
   // Keep the angular speed constant: a 2-turn sweep takes ~twice as long.
@@ -215,7 +262,7 @@ export function runCube(faces: any[], steps = 1) {
   gl.enableVertexAttribArray(loc.uv);
   gl.vertexAttribPointer(loc.uv, 2, gl.FLOAT, false, 0, 0);
 
-  return new Promise((resolve) => {
+  return new Promise<void>((resolve) => {
     function frame(now: number) {
       const raw = Math.min(1, (now - start) / duration);
       const A = easeInOut(raw) * endA;
@@ -225,9 +272,9 @@ export function runCube(faces: any[], steps = 1) {
       // Draw only the camera-facing faces, back-to-front (painter's order), so
       // the nearer face overlaps the one behind it at the convex edge.
       const visible = items
-        .map((it: { phi: number; }) => ({ ...it, front: Math.cos(A + it.phi) }))
-        .filter((it: { front: number; }) => it.front > 0.001)
-        .sort((a: { front: number; }, b: { front: number; }) => a.front - b.front);
+        .map((it) => ({ ...it, front: Math.cos(A + it.phi) }))
+        .filter((it) => it.front > 0.001)
+        .sort((a, b) => a.front - b.front);
       for (const it of visible) {
         const shade = 0.55 + 0.45 * it.front;
         drawFaceWith(st, it.phi, A, it.tex, shade, vw, vh);

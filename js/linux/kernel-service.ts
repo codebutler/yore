@@ -26,7 +26,7 @@ import { ensureLinuxImage } from "../packages/linux-channel.ts";
 /**
  * @param {{ vfs?: any, ctl?: any }} [opts]
  */
-export function createKernelService(opts: { vfs?: any; ctl?: any; } = {}) {
+export function createKernelService(opts: { vfs?: any; ctl?: any } = {}) {
   /** @type {any} */
   let handle: any = null;
   // nix-wasm#10 option 3 (#66, nix-wasm#60 Phase 2): the /Ctl desktop-control
@@ -48,12 +48,22 @@ export function createKernelService(opts: { vfs?: any; ctl?: any; } = {}) {
   /** @type {Promise<any> | null} */
   let bootPromise: Promise<any> | null = null;
   /** @type {{ id: string, detach(): void } | null} active vnet tap port for the guest NIC */
-  let netPort: { id: string; detach(): void; } | null = null;
+  let netPort: { id: string; detach(): void } | null = null;
   // Wayland: the resolved Greenfield compositor, held so the virtio_wl bridge's
   // sendOut can feed it (see the wayland option below). Pre-warmed at boot; stays
   // null until the ~12MB compositor loads.
-  /** @type {import('./wayland-compositor.ts').WaylandCompositor | null} */
-  let compositorReady: import('./wayland-compositor.ts').WaylandCompositor | null = null;
+  // wayland-compositor.ts's WaylandCompositor shape isn't exported (it's a
+  // JSDoc-only @typedef there, not a real TS type) — declare the narrow slice
+  // this module actually calls rather than reaching into that file's types.
+  interface WaylandCompositorHandle {
+    feedFromGuest: (clientId: number | string, buffer: Uint8Array, fds?: Uint8Array[]) => void;
+    destroyGuestClient: (clientId: number | string) => void;
+    setPushIn: (
+      fn: ((clientId: string | number, bytes: Uint8Array, fds?: Uint8Array[]) => void) | null,
+    ) => void;
+  }
+  /** @type {WaylandCompositorHandle | null} */
+  let compositorReady: WaylandCompositorHandle | null = null;
   // Wayland (Phase 4a): a dedicated hvc console reserved for the Wayland control
   // shell — waylandproxyd runs here, and `launchGuestApp` writes its client
   // commands here too. Reserved out of the user terminal pool (the LAST console
@@ -66,7 +76,7 @@ export function createKernelService(opts: { vfs?: any; ctl?: any; } = {}) {
   /** @type {number[]} freed console indices, reused before allocating new ones */
   const freeList: number[] = [];
   /** @type {Set<{ hangup(text?: string): void }>} live sessions, for shutdown hangup */
-  const sessions: Set<{ hangup(text?: string): void; }> = new Set();
+  const sessions: Set<{ hangup(text?: string): void }> = new Set();
 
   // pc (#141): tool-loading activity, so the Linux app can show a tray/toast
   // indicator while a big tool binary (nix.wasm ~16MB, clang.wasm ~57MB) is
@@ -75,7 +85,12 @@ export function createKernelService(opts: { vfs?: any; ctl?: any; } = {}) {
   // bytes, from the closure store's lazy blob fetch) then 'preparing' (the opaque
   // stream+compile tail, closed by the host's on_module_cached). null = idle.
   /** @type {{ tool: string, loaded: number, total: number, phase: 'download'|'preparing' } | null} */
-  let activity: { tool: string; loaded: number; total: number; phase: 'download' | 'preparing'; } | null = null;
+  let activity: {
+    tool: string;
+    loaded: number;
+    total: number;
+    phase: "download" | "preparing";
+  } | null = null;
   /** @type {Set<(a: typeof activity) => void>} */
   const activityListeners: Set<(a: typeof activity) => void> = new Set();
   const emitActivity = () => {
@@ -151,14 +166,14 @@ export function createKernelService(opts: { vfs?: any; ctl?: any; } = {}) {
       let bootDone = false;
       /** @type {(e: Error) => void} */
       let rejectBoot: (e: Error) => void = (): void => {};
-      const bootFailed = new Promise((_resolve, reject) => {
+      const bootFailed = new Promise<never>((_resolve, reject) => {
         rejectBoot = reject;
       });
       const booted = bootNixSystem({
         vmlinux: img.vmlinux,
         initramfs: img.initramfs,
         squashfs: img.squashfs,
-        nixCacheBaseUrl: img.nixCacheBaseUrl,
+        nixCacheBaseUrl: img.nixCacheBaseUrl ?? undefined,
         vfs: baseVfs,
         onLog: (t) => {
           if (typeof window !== "undefined" && (window as any).__linuxWlDebug) {
@@ -241,8 +256,12 @@ export function createKernelService(opts: { vfs?: any; ctl?: any; } = {}) {
       // Greenfield emits — replies, configure, pointer/keyboard, frame callbacks,
       // wl_buffer.release, and server→client fds (the keymap) — goes over the IN
       // vring + IRQ via the boot handle's `pushIn`, which wakes the parked guest.
-      const wire = (c: { setPushIn: (arg0: (clientId: any, bytes: any, fds: any) => any) => any; }) =>
-        c.setPushIn((clientId: any, bytes: any, fds: any) => h.pushIn(Number(clientId) >>> 0, bytes, fds));
+      const wire = (c: {
+        setPushIn: (arg0: (clientId: any, bytes: any, fds: any) => any) => any;
+      }) =>
+        c.setPushIn((clientId: any, bytes: any, fds: any) =>
+          h.pushIn(Number(clientId) >>> 0, bytes, fds),
+        );
       if (compositorReady && typeof h.pushIn === "function") {
         wire(compositorReady);
       } else {
@@ -285,10 +304,15 @@ export function createKernelService(opts: { vfs?: any; ctl?: any; } = {}) {
    *
    * @returns {Promise<{ write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void, resize(c: number, r: number): void, kill(): void }>}
    */
-  async function openConsole(): Promise<{ write(b: Uint8Array | string): void; onData(cb: (b: Uint8Array) => void): () => void; resize(c: number, r: number): void; kill(): void; }> {
+  async function openConsole(): Promise<{
+    write(b: Uint8Array | string): void;
+    onData(cb: (b: Uint8Array) => void): () => void;
+    resize(c: number, r: number): void;
+    kill(): void;
+  }> {
     const h = await ensureBooted();
     let vt;
-    if (freeList.length) vt = (freeList.pop() as number);
+    if (freeList.length) vt = freeList.pop() as number;
     else if (nextConsole < userConsoleCount()) vt = nextConsole++;
     else throw new Error(`Linux: all ${userConsoleCount()} terminals are already open`);
 

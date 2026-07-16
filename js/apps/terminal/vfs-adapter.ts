@@ -29,7 +29,7 @@ const DEV_DIR = "/dev";
 const DEV_NULL = "/dev/null";
 
 /** @param {import("../../vfs/index.js")} vfs the js/vfs module */
-export function createVfsAdapter(vfs: import("../../vfs/index.js")) {
+export function createVfsAdapter(vfs: typeof import("../../vfs/index.js")) {
   async function readWhole(path: any) {
     const blob = await vfs.readBlob(path);
     return new Uint8Array(await blob.arrayBuffer());
@@ -42,13 +42,13 @@ export function createVfsAdapter(vfs: import("../../vfs/index.js")) {
       return new Uint8Array(0);
     }
   }
-  async function writeWhole(path: any, bytes: any[] | BlobPart | Uint8Array<any>) {
+  async function writeWhole(path: any, bytes: Uint8Array) {
     if (typeof vfs.isWritablePath === "function" && !vfs.isWritablePath(path)) {
       throw vfsError("EROFS", path);
     }
     await vfs.write(path, {
       type: TYPE_FILE,
-      blob: new Blob([bytes]),
+      blob: new Blob([bytes as BlobPart]),
       mime: "application/octet-stream",
       size: bytes.length,
     });
@@ -66,7 +66,10 @@ export function createVfsAdapter(vfs: import("../../vfs/index.js")) {
   const list = async (path: string) => {
     if (path === DEV_DIR) return [{ name: "null", type: TYPE_FILE }];
     const entries = await vfs.list(path);
-    return entries.map((e: { name: any; type: string; }) => ({ name: e.name, type: e.type === "folder" ? TYPE_DIR : TYPE_FILE }));
+    return entries.map((e: { name: any; type: string }) => ({
+      name: e.name,
+      type: e.type === "folder" ? TYPE_DIR : TYPE_FILE,
+    }));
   };
 
   const sync = {
@@ -78,7 +81,7 @@ export function createVfsAdapter(vfs: import("../../vfs/index.js")) {
       const end = length === Infinity ? buf.length : Math.min(buf.length, offset + length);
       return buf.slice(Math.max(0, offset), Math.max(offset, end));
     },
-    async write(path: string, offset: number, bytes: string | any[] | ArrayLike<number>) {
+    async write(path: string, offset: number, bytes: Uint8Array) {
       if (path === DEV_NULL) return bytes.length;
       const cur = (await readWholeOrEmpty(path)) ?? new Uint8Array(0);
       const end = offset + bytes.length;
@@ -107,10 +110,11 @@ export function createVfsAdapter(vfs: import("../../vfs/index.js")) {
   };
 
   const execHook = {
-    read: (path: string) => (path === DEV_NULL ? Promise.resolve(new Uint8Array(0)) : readWhole(path)),
-    write: (path: string, bytes: string | any[]) =>
+    read: (path: string) =>
+      path === DEV_NULL ? Promise.resolve(new Uint8Array(0)) : readWhole(path),
+    write: (path: string, bytes: Uint8Array) =>
       path === DEV_NULL ? Promise.resolve(bytes.length) : writeWhole(path, bytes),
-    async append(path: string, bytes: string | any[] | ArrayLike<number>) {
+    async append(path: string, bytes: Uint8Array) {
       if (path === DEV_NULL) return;
       const cur = (await readWholeOrEmpty(path)) ?? new Uint8Array(0);
       const out = new Uint8Array(cur.length + bytes.length);

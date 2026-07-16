@@ -29,7 +29,11 @@ export function computeTextDiff(prev: string, next: string) {
 
 // Apply the minimal diff between `prev` and `next` to a Y.Text. `yText` is
 // passed in (not imported) so this module stays dependency-free.
-export function applyTextDiff(yText: { s?: any; delete: any; insert: any; doc?: any; }, prev: string, next: string) {
+export function applyTextDiff(
+  yText: { s?: any; delete: any; insert: any; doc?: any },
+  prev: string,
+  next: string,
+) {
   const d = computeTextDiff(prev, next);
   if (!d) return;
   yText.doc.transact(() => {
@@ -40,7 +44,12 @@ export function applyTextDiff(yText: { s?: any; delete: any; insert: any; doc?: 
 
 // Walk a Y.Text delta event and adjust a [selStart, selEnd] caret so it
 // tracks remote edits. Delta ops: { retain }, { insert: <str> }, { delete: <n> }.
-export function adjustCaretAcrossDelta(selStart: number, selEnd: number, delta: ({ retain: number; insert?: undefined; } | { insert: string; retain?: undefined; })[] | { delete: number; }[]) {
+type TextDeltaOp =
+  | { retain: number; insert?: undefined; delete?: undefined }
+  | { insert: string; retain?: undefined; delete?: undefined }
+  | { delete: number; retain?: undefined; insert?: undefined };
+
+export function adjustCaretAcrossDelta(selStart: number, selEnd: number, delta: TextDeltaOp[]) {
   let pos = 0;
   let newStart = selStart,
     newEnd = selEnd;

@@ -17,7 +17,6 @@
 import { CARD_W, CARD_H, makeCardEl } from "./card-el.ts";
 import { moveTo } from "./anim.ts";
 import { Pile } from "../apps/solitaire/games/types.ts";
-import { Pile } from "../apps/solitaire/games/types.ts";
 import { Card } from "../apps/solitaire/games/types.ts";
 
 export const PILE_TYPES = [
@@ -31,7 +30,7 @@ export const PILE_TYPES = [
   "trick",
 ];
 
-const DEFAULT_FAN = {
+const DEFAULT_FAN: Record<string, number> = {
   stock: 0,
   waste: 0,
   tableau: 22,
@@ -45,7 +44,21 @@ const DEFAULT_FAN = {
 // 7-card column doesn't take up the whole window.
 const DOWN_FAN = 8;
 
-export function makePile(opts) {
+type MakePileOpts = {
+  id: string;
+  type: string;
+  x: number;
+  y: number;
+  fan?: number;
+  fanX?: number;
+  accept?: (...args: any[]) => boolean;
+  onClick?: ((...args: any[]) => void) | null;
+  onDoubleClick?: ((...args: any[]) => void) | null;
+  label?: string;
+  labelIcon?: string;
+};
+
+export function makePile(opts: MakePileOpts): Pile {
   const {
     id,
     type,
@@ -91,13 +104,13 @@ export function makePile(opts) {
     cards: [],
     x,
     y,
-  };
+  } as Pile;
 }
 
 // Append a card to this pile (logically + visually). The card element is
 // created lazily here if not already present. Caller is responsible for
 // calling relayout() once after a batch of moves.
-export function pushCard(pile, card: Card, board: HTMLElement) {
+export function pushCard(pile: Pile, card: Card, board: HTMLElement) {
   pile.cards.push(card);
   let el = cardElById(board, card.id);
   if (!el) {
@@ -107,7 +120,7 @@ export function pushCard(pile, card: Card, board: HTMLElement) {
   el.dataset.pile = pile.id;
 }
 
-export function popCard(pile: { cards: any[]; }) {
+export function popCard(pile: Pile) {
   return pile.cards.pop();
 }
 
@@ -122,7 +135,7 @@ export function cardElById(root: { querySelector: (arg0: string) => any; }, id: 
 // Effective fan for a pile. When pile.maxHeight is set (Spider's tall
 // tableau columns), we compress the fan so the column still fits in the
 // board. Otherwise the natural pile.fan applies.
-function effectiveFan(pile: { maxHeight: number; cards: string | any[]; fan: number; }) {
+function effectiveFan(pile: Pile) {
   if (!pile.maxHeight || pile.cards.length <= 1 || pile.fan <= 0) return pile.fan;
   const natural = (pile.cards.length - 1) * pile.fan + CARD_H;
   if (natural <= pile.maxHeight) return pile.fan;
@@ -131,7 +144,7 @@ function effectiveFan(pile: { maxHeight: number; cards: string | any[]; fan: num
 
 // Compute the (x,y) where a card at index i in this pile should sit on
 // the board. Useful for animating cards into place.
-export function pileSlotPos(pile: { fan: number; fanX: number; cards: any[]; x: number; y: number; }, index: number, _faceUp = true) {
+export function pileSlotPos(pile: Pile, index: number, _faceUp = true) {
   let dy = 0,
     dx = 0;
   if (pile.fan !== 0 || pile.fanX !== 0) {
@@ -148,7 +161,7 @@ export function pileSlotPos(pile: { fan: number; fanX: number; cards: any[]; x: 
 
 // Reposition every card in this pile to its computed slot. Called after
 // state changes; uses transform so animations can read FLIP deltas.
-export function relayout(pile: unknown) {
+export function relayout(pile: Pile) {
   for (let i = 0; i < pile.cards.length; i++) {
     const card = pile.cards[i];
     const el = (
@@ -162,7 +175,7 @@ export function relayout(pile: unknown) {
   }
 }
 
-export function relayoutAll(piles: { [s: string]: unknown; } | ArrayLike<unknown>) {
+export function relayoutAll(piles: Record<string, Pile>) {
   for (const p of Object.values(piles)) relayout(p);
 }
 
@@ -171,7 +184,7 @@ export function relayoutAll(piles: { [s: string]: unknown; } | ArrayLike<unknown
 // the new left/top, and animates a translate to zero. Use after moving
 // a card into a new pile and BEFORE calling relayout on that pile —
 // relayout would clobber the old position needed by moveTo.
-export function animateToSlot(pile, index: number, ms: number) {
+export function animateToSlot(pile: Pile, index: number, ms: number) {
   const card = pile.cards[index];
   if (!card) return Promise.resolve();
   const el = (
@@ -186,7 +199,7 @@ export function animateToSlot(pile, index: number, ms: number) {
 // Bounding rect of where the *next* card (index = cards.length) would
 // land. Used by dnd hit-testing — a drop is valid if the cursor is inside
 // a small target rect around the next slot.
-export function nextSlotRect(pile: { cards: string | any[]; }) {
+export function nextSlotRect(pile: Pile) {
   const { x, y } = pileSlotPos(pile, pile.cards.length, true);
   return { left: x, top: y, right: x + CARD_W, bottom: y + CARD_H };
 }

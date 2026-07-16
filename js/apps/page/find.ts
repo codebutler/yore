@@ -46,8 +46,9 @@ export function openFind(entry: PageEntry, opts: { focusReplace?: boolean } = {}
   // editor lives in the window's shadow root, so resolve the selection
   // shadow-aware (document.getSelection() reports the host on Safari/Firefox).
   const editor = entry.editor!;
-  const selText = savedRangeWithin(entry.root, editor)
-    ? editorSelection(entry.root).toString().trim()
+  const selRoot = entry.root as Document | ShadowRoot;
+  const selText = savedRangeWithin(selRoot, editor)
+    ? editorSelection(selRoot).toString().trim()
     : "";
   if (selText && selText.length <= 120) {
     state.searchInput.value = selText;
@@ -262,7 +263,7 @@ function setActive(state: FindState, idx: number, root: PageEntry["root"]): void
   // shadow nodes and re-selected through the shadow-aware helper.
   const range = document.createRange();
   range.selectNodeContents(span);
-  restoreRange(root, range);
+  restoreRange(root as Document | ShadowRoot, range);
   updateCount(state);
 }
 

@@ -66,6 +66,7 @@ export interface Hazard {
   _dropY?: number | null;
   _splashing?: boolean;
   _splashFrame?: number;
+  _splashUntil?: number;
 }
 
 export interface Pickup {

@@ -235,8 +235,9 @@ const PIECES = {
     ],
   },
 };
-const PIECE_NAMES = Object.keys(PIECES);
-const COLORS_BY_ID = {};
+type PieceName = keyof typeof PIECES;
+const PIECE_NAMES = Object.keys(PIECES) as PieceName[];
+const COLORS_BY_ID: Record<number, string> = {};
 for (const name of PIECE_NAMES) COLORS_BY_ID[PIECES[name].id] = PIECES[name].color;
 
 // Wall-kick offsets to try after a rotation (simple, not full SRS tables).
@@ -264,13 +265,24 @@ function dropIntervalMs(level: number) {
   return Math.max(50, 800 - (level - 1) * 60);
 }
 
-export function createGame(host: { getWidth: () => any; getHeight: () => any; ctx: any; isDark: () => any; requestQuit: () => void; onResize: (arg0: () => void) => void; registerKeyHandler: (arg0: string, arg1: (e: any) => boolean) => void; }, opts = {}) {
+export function createGame(
+  host: {
+    getWidth: () => any;
+    getHeight: () => any;
+    ctx: any;
+    isDark: () => any;
+    requestQuit: () => void;
+    onResize: (arg0: () => void) => void;
+    registerKeyHandler: (arg0: string, arg1: (e: any) => boolean) => void;
+  },
+  opts: { onState?: (s: any) => void } = {},
+) {
   const onState = opts.onState || null;
   let board = new Uint8Array(COLS * ROWS);
-  let bag: any[] = [];
-  let queue: any[] = []; // upcoming piece names, refilled from bag
-  let current: { name: any; rot: any; x: any; y: any; } = null; // { name, rot, x, y }
-  let hold: null = null; // name | null
+  let bag: PieceName[] = [];
+  let queue: PieceName[] = []; // upcoming piece names, refilled from bag
+  let current: { name: PieceName; rot: number; x: number; y: number } | null = null; // { name, rot, x, y }
+  let hold: PieceName | null = null; // name | null
   let holdLocked = false;
   let score = 0;
   let lines = 0;
@@ -280,7 +292,7 @@ export function createGame(host: { getWidth: () => any; getHeight: () => any; ct
   let lockTimerMs = 0;
   let lockResets = 0;
   let lastT = 0;
-  let rafId: number = null;
+  let rafId: number | null = null;
   let destroyed = false;
 
   function publishState() {
@@ -291,11 +303,12 @@ export function createGame(host: { getWidth: () => any; getHeight: () => any; ct
   function ensureQueue() {
     while (queue.length < 5) {
       if (bag.length === 0) bag = shuffleBag();
-      queue.push(bag.shift());
+      const next = bag.shift();
+      if (next) queue.push(next);
     }
   }
 
-  function cellsFor(name: string | number, rot: number) {
+  function cellsFor(name: PieceName, rot: number) {
     return PIECES[name].rots[rot & 3];
   }
 
@@ -311,7 +324,7 @@ export function createGame(host: { getWidth: () => any; getHeight: () => any; ct
     return false;
   }
 
-  function spawn(name: string) {
+  function spawn(name: PieceName) {
     const startX = name === "O" ? 4 : 3;
     const piece = { name, rot: 0, x: startX, y: -1 };
     if (collides(piece.name, piece.rot, piece.x, piece.y)) {
@@ -329,7 +342,8 @@ export function createGame(host: { getWidth: () => any; getHeight: () => any; ct
 
   function nextPiece() {
     ensureQueue();
-    spawn(queue.shift());
+    const name = queue.shift();
+    if (name) spawn(name);
   }
 
   function reset() {
@@ -346,11 +360,12 @@ export function createGame(host: { getWidth: () => any; getHeight: () => any; ct
   }
 
   function lockPiece() {
-    const cells = cellsFor(current.name, current.rot);
-    const id = PIECES[current.name].id;
+    const cur = current!;
+    const cells = cellsFor(cur.name, cur.rot);
+    const id = PIECES[cur.name].id;
     for (const [cx, cy] of cells) {
-      const bx = current.x + cx;
-      const by = current.y + cy;
+      const bx = cur.x + cx;
+      const by = cur.y + cy;
       if (by < 0) {
         phase = "gameover";
         publishState();
@@ -393,15 +408,17 @@ export function createGame(host: { getWidth: () => any; getHeight: () => any; ct
   }
 
   function ghostY() {
-    let y = current.y;
-    while (!collides(current.name, current.rot, current.x, y + 1)) y++;
+    const cur = current!;
+    let y = cur.y;
+    while (!collides(cur.name, cur.rot, cur.x, y + 1)) y++;
     return y;
   }
 
   function tryMove(dx: number, dy: number) {
-    if (collides(current.name, current.rot, current.x + dx, current.y + dy)) return false;
-    current.x += dx;
-    current.y += dy;
+    const cur = current!;
+    if (collides(cur.name, cur.rot, cur.x + dx, cur.y + dy)) return false;
+    cur.x += dx;
+    cur.y += dy;
     // Move-reset: if we're sitting on top of something, sliding refreshes
     // the lock timer (bounded so you can't stall forever).
     if (dy === 0 && isResting() && lockResets < MOVE_RESET_LIMIT) {
@@ -412,12 +429,13 @@ export function createGame(host: { getWidth: () => any; getHeight: () => any; ct
   }
 
   function tryRotate(dir: number) {
-    const newRot = (current.rot + (dir > 0 ? 1 : 3)) & 3;
+    const cur = current!;
+    const newRot = (cur.rot + (dir > 0 ? 1 : 3)) & 3;
     for (const [kx, ky] of KICKS) {
-      if (!collides(current.name, newRot, current.x + kx, current.y + ky)) {
-        current.rot = newRot;
-        current.x += kx;
-        current.y += ky;
+      if (!collides(cur.name, newRot, cur.x + kx, cur.y + ky)) {
+        cur.rot = newRot;
+        cur.x += kx;
+        cur.y += ky;
         if (isResting() && lockResets < MOVE_RESET_LIMIT) {
           lockTimerMs = 0;
           lockResets++;
@@ -429,9 +447,10 @@ export function createGame(host: { getWidth: () => any; getHeight: () => any; ct
   }
 
   function hardDrop() {
+    const cur = current!;
     let dropped = 0;
-    while (!collides(current.name, current.rot, current.x, current.y + 1)) {
-      current.y++;
+    while (!collides(cur.name, cur.rot, cur.x, cur.y + 1)) {
+      cur.y++;
       dropped++;
     }
     score += dropped * 2;
@@ -440,8 +459,9 @@ export function createGame(host: { getWidth: () => any; getHeight: () => any; ct
   }
 
   function softDrop() {
-    if (!collides(current.name, current.rot, current.x, current.y + 1)) {
-      current.y++;
+    const cur = current!;
+    if (!collides(cur.name, cur.rot, cur.x, cur.y + 1)) {
+      cur.y++;
       score += 1;
       publishState();
       fallAccumMs = 0;
@@ -449,12 +469,13 @@ export function createGame(host: { getWidth: () => any; getHeight: () => any; ct
   }
 
   function isResting() {
-    return collides(current.name, current.rot, current.x, current.y + 1);
+    const cur = current!;
+    return collides(cur.name, cur.rot, cur.x, cur.y + 1);
   }
 
   function doHold() {
     if (holdLocked) return;
-    const stash = current.name;
+    const stash = current!.name;
     if (hold) {
       const incoming = hold;
       hold = stash;
@@ -479,10 +500,11 @@ export function createGame(host: { getWidth: () => any; getHeight: () => any; ct
       lockResets = 0;
       fallAccumMs += dtMs;
       const interval = dropIntervalMs(level);
+      const cur = current!;
       while (fallAccumMs >= interval) {
         fallAccumMs -= interval;
-        if (!collides(current.name, current.rot, current.x, current.y + 1)) {
-          current.y++;
+        if (!collides(cur.name, cur.rot, cur.x, cur.y + 1)) {
+          cur.y++;
         } else {
           break;
         }
@@ -502,7 +524,18 @@ export function createGame(host: { getWidth: () => any; getHeight: () => any; ct
     return { W, H, scale, offX, offY };
   }
 
-  function drawBlock(ctx: { globalAlpha: number; fillStyle: string; fillRect: (arg0: number, arg1: number, arg2: number, arg3: number) => void; }, color: any, px: number, py: number, size: number, alpha = 1) {
+  function drawBlock(
+    ctx: {
+      globalAlpha: number;
+      fillStyle: string;
+      fillRect: (arg0: number, arg1: number, arg2: number, arg3: number) => void;
+    },
+    color: any,
+    px: number,
+    py: number,
+    size: number,
+    alpha = 1,
+  ) {
     ctx.globalAlpha = alpha;
     ctx.fillStyle = color;
     ctx.fillRect(px, py, size, size);
@@ -516,7 +549,20 @@ export function createGame(host: { getWidth: () => any; getHeight: () => any; ct
     ctx.globalAlpha = 1;
   }
 
-  function drawGhostBlock(ctx: { globalAlpha: number; fillStyle: any; fillRect: (arg0: any, arg1: any, arg2: any, arg3: any) => void; strokeStyle: any; lineWidth: number; strokeRect: (arg0: any, arg1: any, arg2: number, arg3: number) => void; }, color: any, px: number, py: number, size: number) {
+  function drawGhostBlock(
+    ctx: {
+      globalAlpha: number;
+      fillStyle: any;
+      fillRect: (arg0: any, arg1: any, arg2: any, arg3: any) => void;
+      strokeStyle: any;
+      lineWidth: number;
+      strokeRect: (arg0: any, arg1: any, arg2: number, arg3: number) => void;
+    },
+    color: any,
+    px: number,
+    py: number,
+    size: number,
+  ) {
     ctx.globalAlpha = 0.22;
     ctx.fillStyle = color;
     ctx.fillRect(px, py, size, size);
@@ -527,7 +573,14 @@ export function createGame(host: { getWidth: () => any; getHeight: () => any; ct
     ctx.globalAlpha = 1;
   }
 
-  function drawPiecePreview(ctx: any, name: string | number, originX: number, originY: number, boxW: number, boxH: number) {
+  function drawPiecePreview(
+    ctx: any,
+    name: PieceName,
+    originX: number,
+    originY: number,
+    boxW: number,
+    boxH: number,
+  ) {
     // Compute the piece's tight bounding box from rotation 0 so we can
     // center it in the preview box regardless of which rotation table
     // entry has the cells.
@@ -630,7 +683,11 @@ export function createGame(host: { getWidth: () => any; getHeight: () => any; ct
     const previewBoxH = 80;
     const labelGap = 18;
 
-    function drawPanelSection(yTop: number, label: string, drawInside: { (innerY: any): void; (innerY: any): void; (arg0: any): void; }) {
+    function drawPanelSection(
+      yTop: number,
+      label: string,
+      drawInside: { (innerY: any): void; (innerY: any): void; (arg0: any): void },
+    ) {
       ctx.fillStyle = panelBg;
       ctx.fillRect(panelX, yTop, PANEL_W, previewBoxH + labelGap);
       ctx.strokeStyle = panelBorder;
@@ -691,7 +748,7 @@ export function createGame(host: { getWidth: () => any; getHeight: () => any; ct
   }
 
   // ── Input ────────────────────────────────────────────────────────────
-  function onKey(e: { type: string; key: string; }) {
+  function onKey(e: { type: string; key: string }) {
     if (e.type !== "keydown") return false;
     if (e.key === "Escape") {
       host.requestQuit?.();

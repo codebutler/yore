@@ -25,22 +25,66 @@ import {
 
 // ── State ──────────────────────────────────────────────────────────
 
-const uploads = new Map(); // reqId → upload state
-const downloads = new Map(); // reqId → download state
-// Pending uploads per peer: array of { reqId, path, offset, length, hash }.
-const pendingUploads = new Map(); // peerId → queue
-const activeUploads = new Map(); // peerId → count
-const subs = new Set();
+interface Sample {
+  t: number;
+  bytes: number;
+}
 
-// upload state shape:
-// { reqId, name, peerId, peerPubkey, peerScreenName, total, sent,
-//   bytesTotal, bytesSent, status, cancelled, samples, savePath }
-//
-// download state shape:
-// { reqId, name, peerPubkey, peerScreenName, hash, total, received,
-//   bytesTotal, bytesSent (received), chunks: Map<seq,Uint8Array>,
-//   accumulated: Uint8Array | null, status, savePath, sourcePath,
-//   timer, samples, expectedSize }
+interface UploadState {
+  reqId: string;
+  name: string;
+  peerId: string;
+  peerPubkey: string | undefined;
+  peerScreenName: string;
+  total: number;
+  sent: number;
+  bytesTotal: number;
+  bytesSent: number;
+  status: string;
+  cancelled: boolean;
+  samples: Sample[];
+  direction: "upload";
+  errorCode?: string;
+}
+
+interface DownloadState {
+  reqId: string;
+  name: string;
+  sourcePath: string;
+  peerPubkey: string;
+  peerScreenName: string;
+  hash: string | null;
+  expectedSize: number;
+  total: number;
+  received: number;
+  bytesSent: number;
+  bytesTotal: number;
+  chunks: Map<number, Uint8Array>;
+  chunkOrder: number[];
+  accumulatedBytes: number;
+  status: string;
+  savePath: string | null;
+  timer: ReturnType<typeof setTimeout> | null;
+  samples: Sample[];
+  direction: "download";
+  errorCode?: string;
+  queuePos?: number;
+}
+
+interface PendingUpload {
+  reqId: string;
+  path: string;
+  offset: number;
+  length: number | null;
+  hash: any;
+}
+
+const uploads = new Map<string, UploadState>(); // reqId → upload state
+const downloads = new Map<string, DownloadState>(); // reqId → download state
+// Pending uploads per peer: array of { reqId, path, offset, length, hash }.
+const pendingUploads = new Map<any, PendingUpload[]>(); // peerId → queue
+const activeUploads = new Map<any, number>(); // peerId → count
+const subs = new Set<(s: ReturnType<typeof snapshot>) => void>();
 
 function notify() {
   for (const fn of subs)
@@ -51,7 +95,7 @@ function notify() {
     }
 }
 
-export function subscribe(fn: unknown) {
+export function subscribe(fn: (s: ReturnType<typeof snapshot>) => void) {
   subs.add(fn);
   fn(snapshot());
   return () => subs.delete(fn);
@@ -66,24 +110,24 @@ export function snapshot() {
 
 // ── Speed (2-second sliding window) ────────────────────────────────
 
-function pushSample(rec: { reqId?: any; name?: any; peerId?: any; peerPubkey?: any; peerScreenName?: any; total?: number; sent?: number; bytesTotal?: number; bytesSent?: number; status?: string; cancelled?: boolean; samples: any; direction?: string; }, bytes: number) {
+function pushSample(rec: { samples: Sample[] }, bytes: number) {
   const now = performance.now();
   rec.samples = rec.samples || [];
   rec.samples.push({ t: now, bytes });
   const cutoff = now - 2000;
   while (rec.samples.length && rec.samples[0].t < cutoff) rec.samples.shift();
 }
-export function speedBps(rec: { samples: any[]; }) {
+export function speedBps(rec: { samples: Sample[]; }) {
   if (!rec.samples || rec.samples.length < 2) return 0;
   const span = rec.samples[rec.samples.length - 1].t - rec.samples[0].t;
   if (span <= 0) return 0;
-  const bytes = rec.samples.reduce((s: any, x: { bytes: any; }) => s + x.bytes, 0);
+  const bytes = rec.samples.reduce((s: number, x: { bytes: number; }) => s + x.bytes, 0);
   return (bytes * 1000) / span;
 }
 
 // ── Materialize bytes from a VFS record ────────────────────────────
 
-async function materializeBytes(rec: { body: string; file: RequestInfo | URL; }) {
+async function materializeBytes(rec: { body: any; file: RequestInfo | URL; }) {
   if (rec.body instanceof ArrayBuffer) return new Uint8Array(rec.body);
   if (ArrayBuffer.isView(rec.body))
     return new Uint8Array(rec.body.buffer, rec.body.byteOffset, rec.body.byteLength);
@@ -148,6 +192,7 @@ function pumpQueue(peerId: any) {
   const cur = activeUploads.get(peerId) || 0;
   if (cur >= UPLOAD_SLOTS) return;
   const next = queue.shift();
+  if (!next) return;
   // Notify the requester that their queued reqId is now starting.
   try {
     net.send.xfQueued({ v: PROTOCOL_VERSION, reqId: next.reqId, position: 0 }, peerId);
@@ -159,7 +204,7 @@ function pumpQueue(peerId: any) {
   });
 }
 
-async function streamUpload(reqId: any, peerId: string, path: string, offset: number, length: number, expectedHash: string) {
+async function streamUpload(reqId: any, peerId: string, path: string, offset: number, length: number | null, expectedHash: string) {
   let bytes;
   try {
     const rec = await vfsRead(path);
@@ -181,7 +226,7 @@ async function streamUpload(reqId: any, peerId: string, path: string, offset: nu
   // Optional hash verification before streaming.
   if (expectedHash) {
     try {
-      const buf = await crypto.subtle.digest("SHA-256", bytes);
+      const buf = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
       const hex = bytesToHex(new Uint8Array(buf));
       if (hex !== expectedHash) {
         sendErr(reqId, peerId, "EHASH");
@@ -196,7 +241,7 @@ async function streamUpload(reqId: any, peerId: string, path: string, offset: nu
   const total = Math.max(1, Math.ceil(range.byteLength / CHUNK_SIZE));
   const name = basename(path);
 
-  const up = {
+  const up: UploadState = {
     reqId,
     name,
     peerId,
@@ -259,11 +304,11 @@ function sendErr(reqId: any, peerId: any, code: string) {
 
 // ── Incoming — initiate a download ─────────────────────────────────
 
-export function download({ peerPubkey, peerScreenName, path, name, size, hash }) {
+export function download({ peerPubkey, peerScreenName, path, name, size, hash }: { peerPubkey: string; peerScreenName?: string; path: string; name: string; size?: number; hash?: string; }) {
   const peerId = peerState.peerIdFor(peerPubkey);
   if (!peerId) return null;
   const reqId = newReqId();
-  const dl = {
+  const dl: DownloadState = {
     reqId,
     name,
     sourcePath: path,
@@ -296,7 +341,7 @@ export function download({ peerPubkey, peerScreenName, path, name, size, hash })
   return reqId;
 }
 
-function armTimer(dl: { reqId: any; name?: any; sourcePath?: any; peerPubkey?: any; peerScreenName?: any; hash?: any; expectedSize?: any; total?: number; received?: number; bytesSent?: number; bytesTotal?: any; chunks?: Map<any, any>; chunkOrder?: any[]; accumulatedBytes?: number; status?: string; savePath?: any; timer: any; samples?: any[]; direction?: string; }) {
+function armTimer(dl: DownloadState) {
   if (dl.timer) clearTimeout(dl.timer);
   dl.timer = setTimeout(() => failDownload(dl.reqId, "ETIMEDOUT"), XF_CHUNK_TIMEOUT_MS);
 }
@@ -350,7 +395,7 @@ export function handleIncomingChunk(payload: ArrayBuffer, _peerId: any, meta: an
 function failDownload(reqId: any, code: string) {
   const dl = downloads.get(reqId);
   if (!dl) return;
-  clearTimeout(dl.timer);
+  clearTimeout(dl.timer ?? undefined);
   dl.status = code === "EHASH" ? "failed" : "paused";
   dl.errorCode = code;
   void persistPartial(dl);
@@ -362,7 +407,7 @@ export function handleIncomingError(payload: { reqId: any; error: string; }, _pe
   // download we initiated. Look in both maps.
   const dl = downloads.get(payload?.reqId);
   if (dl) {
-    clearTimeout(dl.timer);
+    clearTimeout(dl.timer ?? undefined);
     dl.status = payload.error === "ECANCELLED" ? "cancelled" : "failed";
     dl.errorCode = payload.error;
     notify();
@@ -391,14 +436,15 @@ export function handleIncomingQueued(payload: { reqId: any; position: number; })
   notify();
 }
 
-async function finishDownload(dl: { timer: number; accumulatedBytes: any; chunks: { keys: () => any; get: (arg0: any) => any; clear: () => void; }; hash: string; status: string; errorCode: string; reqId: any; name: string; savePath: string; }) {
-  clearTimeout(dl.timer);
+async function finishDownload(dl: DownloadState) {
+  clearTimeout(dl.timer ?? undefined);
   // Assemble bytes in seq order.
   const merged = new Uint8Array(dl.accumulatedBytes);
   let offset = 0;
   const sorted = [...dl.chunks.keys()].sort((a, b) => a - b);
   for (const seq of sorted) {
     const part = dl.chunks.get(seq);
+    if (!part) continue;
     merged.set(part, offset);
     offset += part.byteLength;
   }
@@ -433,7 +479,7 @@ async function finishDownload(dl: { timer: number; accumulatedBytes: any; chunks
   notify();
 }
 
-function buildRecord(ext: string, dataUrl: string, dl: { name: string; peerScreenName: any; }) {
+function buildRecord(ext: string, dataUrl: string, dl: { name: string; peerScreenName: any; }): { type: string; name?: string; creator?: string; file?: string; body?: string; title?: string; artist?: any; } {
   const kind = library.kindForExt(ext);
   if (kind === "audio") {
     return {
@@ -470,7 +516,7 @@ export function cancelUpload(reqId: string) {
 export function cancelDownload(reqId: string) {
   const dl = downloads.get(reqId);
   if (!dl) return;
-  clearTimeout(dl.timer);
+  clearTimeout(dl.timer ?? undefined);
   dl.status = "cancelled";
   const peerId = peerState.peerIdFor(dl.peerPubkey);
   if (peerId) {
@@ -504,7 +550,7 @@ export function clearCompleted() {
 
 // ── Resume ─────────────────────────────────────────────────────────
 
-async function persistPartial(dl: { status: string; chunks: { keys: () => any; get: (arg0: any) => any; }; accumulatedBytes: any; reqId: any; peerPubkey: any; peerScreenName: any; sourcePath: any; name: any; hash: any; expectedSize: any; }) {
+async function persistPartial(dl: DownloadState) {
   if (dl.status === "complete") return;
   try {
     // Snapshot current bytes into a Blob.
@@ -513,6 +559,7 @@ async function persistPartial(dl: { status: string; chunks: { keys: () => any; g
     let off = 0;
     for (const seq of sorted) {
       const part = dl.chunks.get(seq);
+      if (!part) continue;
       buf.set(part, off);
       off += part.byteLength;
     }
@@ -523,7 +570,7 @@ async function persistPartial(dl: { status: string; chunks: { keys: () => any; g
       peerScreenName: dl.peerScreenName,
       sourcePath: dl.sourcePath,
       name: dl.name,
-      hash: dl.hash || null,
+      hash: dl.hash || "",
       expectedSize: dl.expectedSize || 0,
       receivedBytes: dl.accumulatedBytes,
       blob,
@@ -537,7 +584,7 @@ async function persistPartial(dl: { status: string; chunks: { keys: () => any; g
 // Called once on bootstrap to surface incomplete downloads from a
 // previous session as 'paused' rows in the Transfer tab.
 export async function restoreFromIdb() {
-  let rows;
+  let rows: Awaited<ReturnType<typeof partialsDb.all>>;
   try {
     rows = await partialsDb.all();
   } catch {
@@ -546,7 +593,7 @@ export async function restoreFromIdb() {
   for (const row of rows) {
     if (downloads.has(row.reqId)) continue;
     const buf = row.blob ? new Uint8Array(await row.blob.arrayBuffer()) : new Uint8Array();
-    const dl = {
+    const dl: DownloadState = {
       reqId: row.reqId,
       name: row.name,
       sourcePath: row.sourcePath,
@@ -601,13 +648,13 @@ export function resumeDownload(reqId: string) {
 
 // ── Utilities ──────────────────────────────────────────────────────
 
-function basename(path: string | string[]) {
+function basename(path: string) {
   const i = path.lastIndexOf("/");
   return i >= 0 ? path.slice(i + 1) : path;
 }
 
-function bytesToHex(u8: Iterable<unknown> | ArrayLike<unknown>) {
-  return Array.from(u8, (b) => b.toString(16).padStart(2, "0")).join("");
+function bytesToHex(u8: Uint8Array) {
+  return Array.from(u8, (b: number) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function base64FromBytes(u8: Uint8Array<any>) {
@@ -615,12 +662,12 @@ function base64FromBytes(u8: Uint8Array<any>) {
   const CHUNK = 0x8000;
   let out = "";
   for (let i = 0; i < u8.length; i += CHUNK) {
-    out += String.fromCharCode.apply(null, u8.subarray(i, i + CHUNK));
+    out += String.fromCharCode.apply(null, Array.from(u8.subarray(i, i + CHUNK)));
   }
   return btoa(out);
 }
 
-const MIME_MAP = {
+const MIME_MAP: Record<string, string> = {
   // audio
   mid: "audio/midi",
   midi: "audio/midi",

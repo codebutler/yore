@@ -39,14 +39,25 @@ export function toMarkdown(entry: { editor: any; }) {
 // Anything unrecognized falls through to its children's serialization,
 // so unknown wrappers don't lose content.
 
-function htmlToMarkdown(root: { childNodes: any; }) {
+interface DomWalkNode {
+  nodeType: number;
+  nodeValue: any;
+  tagName: any;
+  textContent: string;
+  children: Iterable<DomWalkNode>;
+  childNodes: Iterable<DomWalkNode>;
+  getAttribute: (arg0: string) => string;
+  outerHTML: string;
+}
+
+function htmlToMarkdown(root: { childNodes: Iterable<DomWalkNode>; }) {
   const out: any[] = [];
   for (const child of root.childNodes)
     walk(child, out, { listDepth: 0, ordered: false, ordinal: 1 });
   return out.join("").replace(/\n{3,}/g, "\n\n");
 }
 
-function walk(node: { nodeType: number; nodeValue: any; tagName: any; textContent: string; children: any; getAttribute: (arg0: string) => string; outerHTML: string; }, out: any[], ctx: { listDepth: any; ordered?: boolean; ordinal?: number; }) {
+function walk(node: DomWalkNode, out: any[], ctx: { listDepth: any; ordered?: boolean; ordinal?: number; }) {
   if (node.nodeType === 3) {
     // text
     out.push(escapeMd(node.nodeValue));
@@ -190,7 +201,7 @@ function walk(node: { nodeType: number; nodeValue: any; tagName: any; textConten
   }
 }
 
-function walkChildren(node: { childNodes: any; }, out: any[], ctx: any) {
+function walkChildren(node: { childNodes: Iterable<DomWalkNode>; }, out: any[], ctx: any) {
   for (const child of node.childNodes) walk(child, out, ctx);
 }
 
@@ -209,12 +220,12 @@ function escapeHtml(text: string) {
     .replace(/"/g, "&quot;");
 }
 
-function pathBase(path: string | string[]) {
+function pathBase(path: string) {
   if (!path) return "";
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
-function stripExt(name: string | string[]) {
+function stripExt(name: string) {
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(0, dot) : name;
 }

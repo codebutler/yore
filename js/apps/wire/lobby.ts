@@ -4,14 +4,17 @@
 
 const SCROLLBACK_CAP = 500;
 
-const scrollback: { fromPubkey: any; screenName: any; body: any; ts: any; kind: string; peerId?: any; }[] = []; // [{ fromPubkey, screenName, body, ts, kind }]
-const subs = new Set();
+type ScrollbackEntry = { fromPubkey: any; screenName: any; body: any; ts: any; kind: string; peerId?: any };
+type ScrollbackListener = (scrollback: ScrollbackEntry[]) => void;
+
+const scrollback: ScrollbackEntry[] = []; // [{ fromPubkey, screenName, body, ts, kind }]
+const subs = new Set<ScrollbackListener>();
 
 export function getScrollback() {
   return scrollback;
 }
 
-export function subscribe(fn: unknown) {
+export function subscribe(fn: ScrollbackListener) {
   subs.add(fn);
   fn(scrollback);
   return () => subs.delete(fn);

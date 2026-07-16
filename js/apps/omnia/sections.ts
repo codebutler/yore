@@ -181,7 +181,11 @@ function makeEncyclopedia(): Section {
         return new Map(arr); // [docNum, tf] pairs
       };
       const titleOf = (docNum: number) => idToEntry!.get(docIds![docNum])?.title;
-      const ranked: number[] = rankDocs(terms, postingsFor, titleOf);
+      const ranked: number[] = rankDocs(
+        terms,
+        postingsFor as Parameters<typeof rankDocs>[1],
+        titleOf as Parameters<typeof rankDocs>[2],
+      );
       const out: Entry[] = [];
       for (const docNum of ranked) {
         const e = idToEntry.get(docIds![docNum]);

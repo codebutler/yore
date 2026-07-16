@@ -80,7 +80,15 @@ export function checkImageAbi(imageAbi: number) {
  * @param {(p:string)=>Promise<any>} [opts.stat]
  * @returns {Promise<{entry: any, minEngine: number, nixCacheBaseUrl: string|null, offline: boolean}>}
  */
-export async function resolveLinuxChannel({ fetchImpl = fetch, stat }: { fetchImpl?: typeof fetch; stat?: (p: string) => Promise<any>; } = {}): Promise<{ entry: any; minEngine: number; nixCacheBaseUrl: string | null; offline: boolean; }> {
+export async function resolveLinuxChannel({
+  fetchImpl = fetch,
+  stat,
+}: { fetchImpl?: typeof fetch; stat?: (p: string) => Promise<any> } = {}): Promise<{
+  entry: any;
+  minEngine: number;
+  nixCacheBaseUrl: string | null;
+  offline: boolean;
+}> {
   try {
     const resp = await fetchImpl(CHANNEL_URL, { cache: "no-store" });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
@@ -136,7 +144,22 @@ export async function resolveLinuxChannel({ fetchImpl = fetch, stat }: { fetchIm
  * @param {typeof fetch} [deps.fetchImpl]
  * @returns {Promise<{vmlinux: Blob, initramfs: Blob, squashfs: ArrayBuffer, nixCacheBaseUrl: string|null}>}
  */
-export async function ensureLinuxImage(deps: { _resolve?: typeof resolveLinuxChannel; vfs?: any; installer?: any; mountIso?: any; ejectBySourceId?: any; verify?: any; fetchImpl?: typeof fetch; } = {}): Promise<{ vmlinux: Blob; initramfs: Blob; squashfs: ArrayBuffer; nixCacheBaseUrl: string | null; }> {
+export async function ensureLinuxImage(
+  deps: {
+    _resolve?: typeof resolveLinuxChannel;
+    vfs?: any;
+    installer?: any;
+    mountIso?: any;
+    ejectBySourceId?: any;
+    verify?: any;
+    fetchImpl?: typeof fetch;
+  } = {},
+): Promise<{
+  vmlinux: Blob;
+  initramfs: Blob;
+  squashfs: ArrayBuffer;
+  nixCacheBaseUrl: string | null;
+}> {
   // Load vfs first so its stat is available for the offline fallback in
   // resolveLinuxChannel. Without this, production calls (no args) have
   // deps.stat === undefined and offline boot can never recover.

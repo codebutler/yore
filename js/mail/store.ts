@@ -68,7 +68,7 @@ function recordFor(envelope: any) {
   };
 }
 
-export function envelopeFromRecord(rec: { body: any; }) {
+export function envelopeFromRecord(rec: { body: any }) {
   try {
     return JSON.parse(rec?.body || "{}");
   } catch {
@@ -156,7 +156,11 @@ export async function findInboxMsgIds() {
 // affordance is suppressed because env.from is null.
 const SEED_FLAG_KEY = "mail.seeded";
 
-export async function seedDefaultsIfNeeded(identity: { signingPubkey: any; signingPrivateKey?: CryptoKey; screenName: any; }) {
+export async function seedDefaultsIfNeeded(identity: {
+  signingPubkey: any;
+  signingPrivateKey?: CryptoKey;
+  screenName: any;
+}) {
   try {
     if (localStorage.getItem(SEED_FLAG_KEY)) return;
   } catch {

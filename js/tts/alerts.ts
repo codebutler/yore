@@ -38,7 +38,7 @@ export function setAlertPrefs(patch: Partial<any>) {
   return next;
 }
 
-let voice: { stop: any; setEngine: any; setRate: any; speak: any; unlock?: () => void; isSpeaking?: () => boolean; getWaveform?: () => any; progress?: () => any; dispose?: () => void; currentEngineId?: () => string; } = null;
+let voice: { stop: any; setEngine: any; setRate: any; speak: any; unlock?: () => void; isSpeaking?: () => boolean; getWaveform?: () => any; progress?: () => any; dispose?: () => void; currentEngineId?: () => string; } | null = null;
 let delayTimer = 0;
 let announceToken = 0;
 

@@ -297,10 +297,12 @@ export function create() {
     if (!target) {
       const { restoreDrafts, createDraft } = await import("../../document-window.ts");
       if (liveSlides().length === 0) {
-        const opened = await restoreDrafts(slideDocumentCfg);
+        const opened = await restoreDrafts(
+          slideDocumentCfg as unknown as Parameters<typeof restoreDrafts>[0],
+        );
         if (opened > 0) return;
       }
-      target = await createDraft(slideDocumentCfg);
+      target = await createDraft(slideDocumentCfg as unknown as Parameters<typeof createDraft>[0]);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {

@@ -15,7 +15,7 @@ import { now } from "../../../time.js";
 import { sendChatMessage, localEcho, roomTopic, setTopic } from "../rooms.js";
 import { getRoster } from "../../../buzz/presence.js";
 import { PRELUDE } from "./prelude.js";
-import { append as consoleAppend } from "./console.js";
+import { append as consoleAppend } from "./console.ts";
 import { WINDOW_SEL } from "../../../window-manager/window-el.js";
 
 // Outbound rate limit: cap per-script Chat.msg + Chat.action calls.

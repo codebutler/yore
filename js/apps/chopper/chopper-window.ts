@@ -21,10 +21,10 @@ import { hideWindowGroup } from "../../window-actions.js";
 import { createGame, WORLD_H, WORLD_W } from "./game.js";
 import { createAI } from "./ai.js";
 import { renderFrame, readTheme, renderRadar } from "./render.js";
-import { attachInput } from "./input.js";
+import { attachInput } from "./input.ts";
 import { createAlerts } from "./alerts.js";
 import * as sound from "./sound.js";
-import { openLobby } from "./lobby.js";
+import { openLobby } from "./lobby.ts";
 import {
   hostMatch,
   joinMatch,

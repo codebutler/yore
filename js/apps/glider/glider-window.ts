@@ -12,7 +12,7 @@
 // / renderGame — which internally drive rooms.js / entities.js / sprites.js) and
 // ./sounds.js (play); this file only wires them to the canvas + input + HUD.
 
-import { createGame, stepGame, renderGame } from "./game.js";
+import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.js";
 
 const W = 512;

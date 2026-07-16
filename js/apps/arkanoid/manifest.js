@@ -20,5 +20,5 @@ export const appManifest = {
   keywords: ["arkanoid", "breakout", "brick", "paddle", "ball", "arcade", "game"],
   help: "js/apps/arkanoid/help.md",
   scheme: "arkanoid",
-  module: () => import("./app.js"),
+  module: () => import("./app.ts"),
 };

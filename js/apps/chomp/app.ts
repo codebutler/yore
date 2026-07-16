@@ -1,11 +1,26 @@
 // Chomp windowed entry. No walls (empty obstacle set in app mode), so
 // the whole window is one open arena.
+//
+// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
+// (whose `files` list also exempts it from the no-DOM gate), zero `any`. Not
+// a toolkit app — it drives cb-window/toy-shell directly, same shape as the
+// other 7 toy games (see js/lib/toy-shell-types.ts for the shared cast seam).
 
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.js";
+import * as ToyShellRaw from "../../lib/toy-shell.js";
+import type {
+  CreateGameFn,
+  ToyGameHandle,
+  ToyGameState,
+  ToyHost,
+  ToyShellModule,
+} from "../../lib/toy-shell-types.ts";
 import { importCss } from "../../css-import.js";
-import { createGame } from "./game.js";
+import { createGame as createGameRaw } from "./game.js";
+
+const ToyShell = ToyShellRaw as unknown as ToyShellModule;
+const createGame = createGameRaw as unknown as CreateGameFn;
 
 // The window is isolated (shadow-DOM), so the global `.toy-shell` layout CSS
 // that buildToyShell adopts into `document` doesn't reach the shadow root.
@@ -17,32 +32,32 @@ const TITLE = "Chomp";
 const APP_ID = "chomp-app";
 
 export function create() {
-  let win = null;
-  let host = null;
-  let game = null;
-  let scoreEl = null;
-  let pauseBtn = null;
-  let mountPromise = null;
+  let win: HTMLElement | null = null;
+  let host: ToyHost | null = null;
+  let game: ToyGameHandle | null = null;
+  let scoreEl: HTMLElement | null = null;
+  let pauseBtn: HTMLButtonElement | null = null;
+  let mountPromise: Promise<void> | null = null;
 
-  function isVisible() {
-    const w = getSingletonWindow(APP_ID);
+  function isVisible(): boolean {
+    const w = getSingletonWindow(APP_ID) as unknown as HTMLElement | null;
     return !!(w && !w.classList.contains("minimized"));
   }
 
-  async function show() {
+  async function show(): Promise<void> {
     await ensureMounted();
     showWindowGroup(win);
-    if (!game) {
+    if (!game && host) {
       game = createGame(host, { onState: applyState });
       host.requestQuit = () => hide();
     }
   }
 
-  function hide() {
+  function hide(): void {
     if (win) hideWindowGroup(win);
   }
 
-  function onQuit() {
+  function onQuit(): void {
     if (game) {
       game.destroy();
       game = null;
@@ -57,7 +72,7 @@ export function create() {
     mountPromise = null;
   }
 
-  function applyState(state) {
+  function applyState(state: ToyGameState): void {
     if (scoreEl) scoreEl.textContent = state.score + " / " + state.total;
     if (pauseBtn) {
       pauseBtn.textContent =
@@ -71,13 +86,13 @@ export function create() {
     }
   }
 
-  function ensureMounted() {
+  function ensureMounted(): Promise<void> {
     if (!mountPromise) mountPromise = buildWindow();
     return mountPromise;
   }
 
-  async function buildWindow() {
-    const { wrapper, toolbar, area, statusbar } = buildToyShell();
+  async function buildWindow(): Promise<void> {
+    const { wrapper, toolbar, area, statusbar } = ToyShell.buildToyShell();
 
     const restartBtn = document.createElement("button");
     restartBtn.className = "cb-toolbar-btn";
@@ -91,7 +106,7 @@ export function create() {
     scoreEl.textContent = "0 / 0";
     statusbar.appendChild(scoreEl);
 
-    win = await mountWindow({
+    win = (await mountWindow({
       app: APP_ID,
       title: TITLE,
       singleton: true,
@@ -103,13 +118,13 @@ export function create() {
       width: 640,
       height: 480,
       body: wrapper,
-    });
+    })) as unknown as HTMLElement;
     // Game cells are 40px — 640×480 gives a 16×12 playfield.
 
     restartBtn.addEventListener("click", () => game?.restart());
-    pauseBtn.addEventListener("click", () => game?.togglePause());
+    pauseBtn.addEventListener("click", () => game?.togglePause?.());
 
-    host = makeWindowedHost({ root: area, win, pointerEvents: "none" });
+    host = ToyShell.makeWindowedHost({ root: area, win, pointerEvents: "none" });
   }
 
   return { show, hide, isVisible, onQuit };

@@ -105,6 +105,7 @@
     "js/apps/wine/wine-common.ts",
     "js/apps/wine/worker/protocol.ts",
     "js/apps/wine/worker/shim.ts",
+    "js/apps/wine/worker/audio.ts",
     "js/apps/wine/worker/guest-main.ts",
     "js/apps/wine/pe.ts",
     "js/apps/wine/settings.ts",

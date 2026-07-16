@@ -67,6 +67,7 @@ export interface WineExports {
   menu_paint_dropdown?(hwnd: number, top: number, x: number, y: number, hover: number): void;
   menu_dropdown_height?(hwnd: number, top: number): number;
   wnd_top_level?(hwnd: number): number;
+  opendlg_refresh_listbox?(dlgHwnd: number): void;
 }
 
 /** The slice of a WineAssembly instance the exe/sibling loaders touch. */

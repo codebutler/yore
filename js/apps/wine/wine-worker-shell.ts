@@ -31,6 +31,9 @@ import {
   showWindowGroup,
 } from "../../window-actions.js";
 import { alertDialog, confirmDialog } from "../../dialog.js";
+import { pickPath } from "../../file-picker.js";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.js";
+import { readBlob, write as vfsWrite } from "../../vfs/index.js";
 import { persistMirrorOps } from "../../wasm-fs/index.js";
 import { buildGuestFrame } from "./view.ts";
 import {
@@ -44,6 +47,7 @@ import { VENDOR_BASE, GUEST_W, GUEST_H } from "./wine-common.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
   SHUTDOWN_GRACE_MS,
+  type AudioOp,
   type BootMessage,
   type DropdownMessage,
   type ExitedMessage,
@@ -669,6 +673,7 @@ export function createWineWorkerDriver(
     worker?.terminate();
     exited = true;
     running = false;
+    releaseAudio();
     hideDropdownFloat();
     for (const view of Array.from(views.values())) destroyView(view);
     if (!primaryAssigned) failWithoutWindow("The program stopped responding.");
@@ -683,6 +688,7 @@ export function createWineWorkerDriver(
     running = false;
     disarmWatchdog();
     hangHooks.delete(hangHook);
+    releaseAudio();
     hideDropdownFloat();
     // A program that never opened a window (failed to load or exited
     // immediately) leaves the primary window orphaned — and in native mode it
@@ -701,6 +707,7 @@ export function createWineWorkerDriver(
     running = false;
     disarmWatchdog();
     hangHooks.delete(hangHook);
+    releaseAudio();
     hideDropdownFloat();
     failWithoutWindow(message);
     for (const view of Array.from(views.values())) destroyView(view);
@@ -718,6 +725,252 @@ export function createWineWorkerDriver(
     const w = cb.getPrimaryWin();
     if (w) closeWindow(w as Element);
     void alertDialog(`Couldn’t start ${exeName}.\n\n${reason}`, { title: "Wine" });
+  }
+
+  // ── Audio bridge (worker proxy ops → the real shared AudioContext) ───────
+  // The worker's audio.ts proxy serializes every WebAudio mutation; this side
+  // replays them on pc's shared context, routed through a per-driver master
+  // gain into getMasterGain() so system volume/mute apply and teardown can
+  // silence everything with one disconnect.
+
+  const audioNodes = new Map<number, AudioNode>();
+  const audioBuffers = new Map<number, AudioBuffer>();
+  /** Source ids whose worker proxy asked for an ended notification. */
+  const audioWatched = new Set<number>();
+  /** source id → buffer id, so a finished source releases its buffer (the
+   *  vendored code creates one buffer per source — streamed PCM otherwise
+   *  accumulates decoded chunks forever). */
+  const audioSrcBuf = new Map<number, number>();
+  let wineMaster: GainNode | null = null;
+  let audioTimeTimer: ReturnType<typeof setInterval> | null = null;
+  let audioUnlockWired = false;
+
+  function postAudioTime(): void {
+    const ctx = getAudioCtx() as AudioContext | null;
+    if (!ctx) return;
+    post({
+      type: "audio-time",
+      ctxTime: ctx.currentTime,
+      state: ctx.state === "running" ? "running" : "suspended",
+    });
+  }
+
+  function audioCtxReady(): AudioContext | null {
+    ensureAudio();
+    const ctx = getAudioCtx() as AudioContext | null;
+    if (!ctx) return null;
+    if (!wineMaster) {
+      wineMaster = ctx.createGain();
+      const master = getMasterGain() as GainNode | null;
+      wineMaster.connect(master ?? ctx.destination);
+      audioTimeTimer = setInterval(postAudioTime, 1000);
+    }
+    // Autoplay policy: a suspended context resumes on the next real gesture
+    // (guest audio calls arrive async, outside any user-activation window).
+    if (ctx.state === "suspended" && !audioUnlockWired) {
+      audioUnlockWired = true;
+      const unlock = (): void => {
+        void ctx.resume().then(postAudioTime);
+        window.removeEventListener("pointerdown", unlock, true);
+        window.removeEventListener("keydown", unlock, true);
+      };
+      window.addEventListener("pointerdown", unlock, true);
+      window.addEventListener("keydown", unlock, true);
+    }
+    return ctx;
+  }
+
+  function releaseAudio(): void {
+    if (audioTimeTimer) {
+      clearInterval(audioTimeTimer);
+      audioTimeTimer = null;
+    }
+    try {
+      wineMaster?.disconnect();
+    } catch {
+      /* already disconnected */
+    }
+    wineMaster = null;
+    audioNodes.clear();
+    audioBuffers.clear();
+    audioWatched.clear();
+    audioSrcBuf.clear();
+  }
+
+  function applyAudioOps(ops: AudioOp[]): void {
+    const ctx = audioCtxReady();
+    if (!ctx || !wineMaster) return;
+    for (const o of ops) {
+      try {
+        switch (o.op) {
+          case "node": {
+            const node =
+              o.kind === "gain"
+                ? ctx.createGain()
+                : o.kind === "osc"
+                  ? ctx.createOscillator()
+                  : o.kind === "src"
+                    ? ctx.createBufferSource()
+                    : typeof ctx.createStereoPanner === "function"
+                      ? ctx.createStereoPanner()
+                      : ctx.createGain(); // no panner support — pan sets no-op
+            audioNodes.set(o.id, node);
+            // Every source self-releases when it finishes (streaming PCM
+            // creates one source per chunk — without this they'd pile up in
+            // the map forever); watched ones also notify the worker proxy.
+            if (node instanceof AudioScheduledSourceNode) {
+              const id = o.id;
+              node.onended = () => {
+                audioNodes.delete(id);
+                const bufId = audioSrcBuf.get(id);
+                audioSrcBuf.delete(id);
+                if (bufId !== undefined) audioBuffers.delete(bufId);
+                if (audioWatched.delete(id)) post({ type: "audio-ended", node: id });
+              };
+            }
+            break;
+          }
+          case "buffer": {
+            if (!o.channels.length || !o.channels[0].length) break;
+            const buf = ctx.createBuffer(o.channels.length, o.channels[0].length, o.rate);
+            o.channels.forEach((ch, i) => buf.copyToChannel(ch, i));
+            audioBuffers.set(o.id, buf);
+            break;
+          }
+          case "srcbuf": {
+            const src = audioNodes.get(o.id);
+            const buf = audioBuffers.get(o.buf);
+            if (src instanceof AudioBufferSourceNode && buf) {
+              src.buffer = buf;
+              audioSrcBuf.set(o.id, o.buf);
+            }
+            break;
+          }
+          case "prop": {
+            const node = audioNodes.get(o.id);
+            if (node instanceof OscillatorNode && o.prop === "type") {
+              node.type = o.value as OscillatorType;
+            } else if (node instanceof AudioBufferSourceNode && o.prop === "loop") {
+              node.loop = !!o.value;
+            }
+            break;
+          }
+          case "param": {
+            const node = audioNodes.get(o.id) as unknown as Record<string, AudioParam> | undefined;
+            const p = node?.[o.param];
+            if (!(p instanceof AudioParam)) break;
+            if (o.method === "value") p.value = o.args[0];
+            else if (o.method === "setValueAtTime") p.setValueAtTime(o.args[0], o.args[1]);
+            else if (o.method === "linearRampToValueAtTime") {
+              p.linearRampToValueAtTime(o.args[0], o.args[1]);
+            } else if (o.method === "exponentialRampToValueAtTime") {
+              p.exponentialRampToValueAtTime(Math.max(1e-4, o.args[0]), o.args[1]);
+            } else if (o.method === "cancelScheduledValues") p.cancelScheduledValues(o.args[0]);
+            break;
+          }
+          case "connect": {
+            const from = audioNodes.get(o.id);
+            const to = o.target === 0 ? wineMaster : audioNodes.get(o.target);
+            if (from && to) from.connect(to);
+            break;
+          }
+          case "disconnect":
+            // Disconnect is terminal in the vendored code (dead MIDI note
+            // nodes, closed device masters) — drop the ref so a long session
+            // doesn't accumulate thousands of per-note nodes.
+            audioNodes.get(o.id)?.disconnect();
+            audioNodes.delete(o.id);
+            break;
+          case "start": {
+            const node = audioNodes.get(o.id);
+            if (node instanceof AudioScheduledSourceNode) {
+              if (o.when === null) node.start();
+              else node.start(Math.max(0, o.when));
+            }
+            break;
+          }
+          case "stop": {
+            const node = audioNodes.get(o.id);
+            if (node instanceof AudioScheduledSourceNode) {
+              if (o.when === null) node.stop();
+              else node.stop(Math.max(0, o.when));
+            }
+            break;
+          }
+          case "watch-ended":
+            audioWatched.add(o.id);
+            break;
+          case "resume":
+            void ctx.resume();
+            break;
+        }
+      } catch (e) {
+        console.warn("[wine] audio op failed:", o.op, e);
+      }
+    }
+    postAudioTime();
+  }
+
+  async function handleAudioDecode(id: number, bytes: Uint8Array): Promise<void> {
+    const ctx = audioCtxReady();
+    if (!ctx) {
+      post({ type: "audio-decoded", id, ok: false, duration: 0 });
+      return;
+    }
+    try {
+      const copy = bytes.slice(); // decodeAudioData detaches its input
+      const buf = await ctx.decodeAudioData(copy.buffer);
+      audioBuffers.set(id, buf);
+      post({ type: "audio-decoded", id, ok: true, duration: buf.duration });
+    } catch {
+      post({ type: "audio-decoded", id, ok: false, duration: 0 });
+    }
+  }
+
+  // ── File dialog bridges (guest Open/Save Upload/Download buttons) ────────
+
+  async function handlePickFile(reqId: number): Promise<void> {
+    let name: string | null = null;
+    let bytes: Uint8Array | null = null;
+    try {
+      const p = await pickPath({ title: "Open File", mode: "file", startPath: "/Home" });
+      if (p && !tornDown) {
+        const blob = (await readBlob(p)) as Blob;
+        bytes = new Uint8Array(await blob.arrayBuffer());
+        name = p.split("/").pop() || "file";
+      }
+    } catch (e) {
+      console.warn("[wine] upload pick failed:", e);
+    }
+    post(
+      { type: "picked-file", reqId, name, bytes },
+      bytes && bytes.buffer instanceof ArrayBuffer ? [bytes.buffer] : [],
+    );
+  }
+
+  async function handleFileDownload(name: string, bytes: Uint8Array): Promise<void> {
+    // The name comes from the worker (guest-controlled) — keep it a plain
+    // basename before it becomes a VFS path segment.
+    const safe = name.replace(/[\\/:]/g, "_").trim() || "file";
+    try {
+      const dir = await pickPath({
+        title: `Save ${safe} to…`,
+        mode: "directory",
+        startPath: "/Home",
+        okLabel: "Save",
+      });
+      if (!dir) return;
+      const blob = new Blob([bytes.slice()], { type: "application/octet-stream" });
+      await vfsWrite(dir.replace(/\/$/, "") + "/" + safe, {
+        type: "file",
+        blob,
+        mime: "application/octet-stream",
+        size: blob.size,
+        origName: safe,
+      });
+    } catch (e) {
+      console.warn("[wine] save failed:", e);
+    }
   }
 
   // ── Persistence relays ────────────────────────────────────────────────────
@@ -820,6 +1073,18 @@ export function createWineWorkerDriver(
         if (proto === "http:" || proto === "https:") window.open(m.url, "_blank", "noopener");
         break;
       }
+      case "audio-ops":
+        applyAudioOps(m.ops);
+        break;
+      case "audio-decode":
+        void handleAudioDecode(m.id, m.bytes);
+        break;
+      case "pick-file":
+        void handlePickFile(m.reqId);
+        break;
+      case "file-download":
+        void handleFileDownload(m.name, m.bytes);
+        break;
       case "exited":
         onExited(m);
         break;
@@ -951,6 +1216,7 @@ export function createWineWorkerDriver(
     tornDown = true;
     disarmWatchdog();
     hangHooks.delete(hangHook);
+    releaseAudio();
     if (onResize) {
       window.removeEventListener("resize", onResize);
       onResize = null;

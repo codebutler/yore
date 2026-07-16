@@ -28,10 +28,11 @@
 //     the main thread to open for real.
 //   - customElements — inert stub (insurance: webaudio-tinysynth is skipped
 //     from WORKER_RUNTIME_SCRIPTS, but a define() call must not throw).
-//
-// Deliberately NOT defined: AudioContext. host.js primeAudio and the
-// host-imports audio path are typeof-guarded and degrade silently — audio is
-// bridged to the main thread in issue #594 phase 3.
+//   - AudioContext — the worker/audio.ts proxy class: host.js primeAudio and
+//     host-imports' voice/MIDI code build their node graphs against it, and
+//     every mutation forwards to the real context on the main thread
+//     (audio-ops). tinysynth stays skipped, so MIDI takes the oscillator
+//     fallback, which the proxy fully covers.
 
 export interface WorkerShimOpts {
   /** Snapshot of the page's reg:/ini: localStorage keys at boot. */
@@ -40,6 +41,8 @@ export interface WorkerShimOpts {
   onStorageSet: (key: string, value: string | null) => void;
   /** ShellExecute of a URL inside the guest (window.open). */
   onOpenUrl: (url: string) => void;
+  /** The audio proxy's constructor, installed as the global AudioContext. */
+  audioContextClass: new (opts?: { sampleRate?: number }) => unknown;
 }
 
 /** A minimal inert element for the rare document.createElement() the runtime
@@ -129,4 +132,8 @@ export function installWorkerShim(opts: WorkerShimOpts): void {
   };
 
   g.customElements = { define() {}, get: () => undefined };
+
+  // The audio bridge: the vendored code's `new AudioContext(…)` builds a
+  // proxy graph whose ops replay on the main thread's real context.
+  g.AudioContext = opts.audioContextClass;
 }

@@ -43,9 +43,11 @@ export function makeSlot(tap: { readable: ReadableStream; writable: WritableStre
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      // Widened binding: TS flow-analyzes this IIFE inline (where `current`
-      // is still null); the lease assignment happens later at runtime.
-      const c: typeof current = current;
+      // Cast, not annotation: TS flow-analyzes this IIFE inline (where
+      // `current` is still null — the lease assignment happens later at
+      // runtime), and const-initializer narrowing re-narrows an annotated
+      // binding right back to null. The cast is the CFA escape hatch.
+      const c = current as { guestWriter: WritableStreamDefaultWriter } | null;
       if (c && value) c.guestWriter.write(value).catch(() => {});
     }
   })();

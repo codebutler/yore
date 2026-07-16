@@ -310,7 +310,6 @@
     "js/apps/help/api-doc.js",
     "js/apps/invaders/index.js",
     "js/apps/linux/index.js",
-    "js/apps/machines/backends/backend-types.js",
     "js/apps/machines/backends/minivmac-catalog.js",
     "js/apps/machines/backends/qemu-catalog.js",
     "js/apps/machines/backends/qemu-keymap.js",

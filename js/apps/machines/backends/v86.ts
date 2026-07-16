@@ -1,4 +1,4 @@
-// v86.js — the v86 (x86) backend, running OFF the main thread.
+// v86.ts — the v86 (x86) backend, running OFF the main thread.
 //
 // The emulator core + VGA compositing live in a classic Web Worker
 // (`v86-worker.js`); this host module only owns the on-screen <canvas>, blits
@@ -13,28 +13,37 @@
 // boot from the v86 image hosts (Access-Control-Allow-Origin: *), the
 // documented remote-content exception. v86 is plain JS+wasm so it does NOT use
 // emscripten-slot: exclusive = false (multiple VMs may run at once).
+//
+// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
+// (whose `files` list also exempts it from the no-DOM gate), zero `any`.
+
 import { V86_PROFILES } from "./v86-catalog.js";
 import { getInstalledImage, v86StreamedAssets } from "../image-store.ts";
 import { createKeyTranslator } from "./v86-keymap.js";
-import { mountGuestScreen } from "./screen.js";
+import { mountGuestScreen } from "./screen.ts";
 import { createNetBridge } from "./v86-net-bridge.js";
 import { createSerialBridge } from "./v86-serial-bridge.js";
 import { createNinePBridge } from "./v86-9p-bridge.js";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.js";
+import type {
+  Backend,
+  ImageAsset,
+  MachineDevice,
+  Profile,
+  SettingsField,
+  VmHandle,
+} from "./backend-types.ts";
 
 // Distinct tap-port MAC per booted v86 guest, in the project's
 // 52:54:00:cb:00:NN range (the Linux guest owns :02). Incremented per boot so
 // two running VMs never collide on the bridge. Module-level on purpose: it's a
 // shared allocation counter for the backend, like vnet's own nextPortId.
 let nextMacByte = 0x10;
-function nextPortMac() {
+function nextPortMac(): string {
   const n = nextMacByte++ & 0xff;
   return `52:54:00:cb:00:${n.toString(16).padStart(2, "0")}`;
 }
-/** @typedef {import("./backend-types.js").Backend} Backend */
-/** @typedef {import("./backend-types.js").VmHandle} VmHandle */
-/** @typedef {import("./backend-types.js").SettingsField} SettingsField */
 
 const MB = 1024 * 1024;
 // The standard menus offered in the Settings dialog. v86 takes any byte
@@ -55,17 +64,29 @@ const BOOT_ORDER_OPTIONS = [
   { value: 0x123, label: "CD-ROM, Hard Disk, Floppy" },
 ];
 
-/** v86's derived default boot order when config sets none (libv86 fill_cmos).
- *  @param {{ fda?: unknown, hda?: unknown }} c @returns {number} */
-function defaultBootOrder(c) {
+// The v86-native config knobs this backend reads/writes. Profile.config is
+// backend-private per backend-types.ts's contract — narrowed here at the one
+// place v86.ts interprets its own config.
+interface V86Config {
+  memory_size?: number;
+  vga_memory_size?: number;
+  boot_order?: number;
+  acpi?: boolean;
+  fda?: unknown;
+  hda?: unknown;
+  pc_vfs_9p?: boolean;
+  [key: string]: unknown;
+}
+
+/** v86's derived default boot order when config sets none (libv86 fill_cmos). */
+function defaultBootOrder(c: V86Config): number {
   if (c.fda) return 0x321;
   if (c.hda) return 0x312;
   return 0x123;
 }
 
-/** Ascending choice list guaranteed to contain the profile's default.
- *  @param {number[]} choices @param {number} def @returns {number[]} */
-function withDefault(choices, def) {
+/** Ascending choice list guaranteed to contain the profile's default. */
+function withDefault(choices: number[], def: number): number[] {
   if (choices.includes(def)) return choices;
   return [...choices, def].sort((a, b) => a - b);
 }
@@ -78,33 +99,52 @@ const wasmPath = new URL("../../../../vendor/v86/v86.wasm", import.meta.url).hre
 const biosUrl = new URL("../../../../vendor/v86/bios/seabios.bin", import.meta.url).href;
 const vgaBiosUrl = new URL("../../../../vendor/v86/bios/vgabios.bin", import.meta.url).href;
 
-/** @type {Backend} */
-export const v86Backend = {
+// ── The worker↔host postMessage protocol (v86-worker.js stays plain .js;
+// typed here at the usage site per the workers-rule convention) ────────────
+interface SaveResult {
+  type: "save-result";
+  id: number;
+  buf?: ArrayBuffer;
+  error?: string;
+}
+type WorkerToHost =
+  | { type: "ready" }
+  | { type: "error"; message: string }
+  | { type: "worker-log"; message: string }
+  | {
+      type: "download-progress";
+      done?: boolean;
+      loaded?: number;
+      total?: number;
+      fileName?: string;
+    }
+  | { type: "frame"; bitmap: ImageBitmap; resized?: boolean }
+  | { type: "net-send"; frame: Uint8Array }
+  | { type: "serial-out"; uart: number; data: Uint8Array }
+  | { type: "9p-request"; id: number; bytes: Uint8Array }
+  | SaveResult;
+
+export const v86Backend: Backend = {
   id: "v86",
   label: "v86 (x86 PC)",
   exclusive: false,
-  catalog() {
+  catalog(): Profile[] {
     return V86_PROFILES;
   },
-  imageAssets(profile) {
+  imageAssets(profile): ImageAsset[] {
     // The profile's part-streamed boot media (the copy.sh scheme) — the
     // manager pre-downloads these into the machines image store (#605); the
     // boot() below swaps each installed one to a local Blob-backed File.
-    return v86StreamedAssets(/** @type {Record<string, unknown>} */ (profile.config)).map(
-      (m) => m.asset,
-    );
+    return v86StreamedAssets(profile.config as Record<string, unknown>).map((m) => m.asset);
   },
-  settingsFields(profile) {
+  settingsFields(profile): SettingsField[] {
     // The v86-native config knobs safe to override per-VM. Keys are passed
     // through opaquely by the manager and merged over config at boot; each
     // field carries its own EFFECTIVE default (which only this backend knows —
     // memory/vga fall back to v86's own defaults, boot_order is derived from
-    // the primary disk, acpi defaults to off). See backend-types.js
+    // the primary disk, acpi defaults to off). See backend-types.ts
     // "settingsFields".
-    const c =
-      /** @type {{ memory_size?: number, vga_memory_size?: number, boot_order?: number, acpi?: boolean, fda?: unknown, hda?: unknown }} */ (
-        profile.config
-      );
+    const c = profile.config as V86Config;
     const memDefault = c.memory_size ?? 64 * MB;
     const vgaDefault = c.vga_memory_size ?? 8 * MB;
     const bootDefault = c.boot_order ?? defaultBootOrder(c);
@@ -138,7 +178,7 @@ export const v86Backend = {
       },
     ];
   },
-  async boot(container, profile, savedState, onProgress) {
+  async boot(container, profile, savedState, onProgress): Promise<VmHandle> {
     const canvas = document.createElement("canvas");
     // Seed an initial size so fitWindowToGuest has dimensions before the first
     // frame; the worker reports the real resolution on the first ImageBitmap.
@@ -146,7 +186,7 @@ export const v86Backend = {
     canvas.height = 400;
     canvas.tabIndex = 0;
     const screen = mountGuestScreen(container, canvas);
-    const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
 
     // The worker runs as a Blob URL (not the http-served script directly) so it
     // inherits THIS document's referrer policy — index.html's <meta
@@ -163,27 +203,36 @@ export const v86Backend = {
 
     // Boot resolves when the worker constructs the emulator (or rejects on a
     // construction/import error).
-    let bootResolve, bootReject;
-    const booted = new Promise((res, rej) => {
+    let bootResolve!: () => void;
+    let bootReject!: (err: Error) => void;
+    const booted = new Promise<void>((res, rej) => {
       bootResolve = res;
       bootReject = rej;
     });
 
-    /** @type {Map<number, (v: any) => void>} pending save-state round-trips */
-    const pendingSaves = new Map();
+    const pendingSaves = new Map<number, (v: SaveResult) => void>();
     let saveSeq = 0;
+    // createNetBridge/createSerialBridge (v86-net-bridge.js/v86-serial-bridge.js,
+    // out of scope for this conversion) declare their `worker` param as a loose
+    // `{ postMessage: (m, t?) => void }` shape via JSDoc — Worker's own
+    // postMessage is overloaded (transfer-array vs. options-object forms),
+    // which TS's structural check doesn't collapse onto that single-signature
+    // shape. A thin same-shape wrapper satisfies both without a cast.
+    const postToWorker = {
+      postMessage: (m: unknown, t?: Transferable[]) =>
+        t ? worker.postMessage(m, t) : worker.postMessage(m),
+    };
     // vnet bridge: the emulator's NIC lives in the worker, so guest→host frames
     // arrive as "net-send" messages and are fed in via netBridge.deliver(); the
     // shim it exposes is handed to createV86NetworkStream below.
-    const netBridge = createNetBridge(worker);
+    const netBridge = createNetBridge(postToWorker);
     // Serial bridge for UART 1 (COM2 → guest /dev/ttyS1): the qemu-guest-agent
     // byte channel (#436), surfaced on the VmHandle as serial(uart).
-    const serialBridge = createSerialBridge(worker, 1);
-    /** @type {ReturnType<typeof createNinePBridge> | null} */
-    let ninepBridge = null;
+    const serialBridge = createSerialBridge(postToWorker, 1);
+    let ninepBridge: ReturnType<typeof createNinePBridge> | null = null;
 
-    worker.onmessage = (e) => {
-      const m = e.data;
+    worker.onmessage = (e: MessageEvent) => {
+      const m = e.data as WorkerToHost;
       switch (m.type) {
         case "ready":
           bootResolve();
@@ -251,17 +300,18 @@ export const v86Backend = {
     // transports). Lazy import (guest-services pulls the VFS, which a non-9p
     // boot shouldn't load), placed AFTER worker.onmessage is assigned so the
     // await can't open a gap where early worker messages are dropped.
-    if (profile.config?.pc_vfs_9p) {
+    const config = profile.config as V86Config;
+    if (config.pc_vfs_9p) {
       const { getNinePServer, allocCid } = await import("../../../guest-services.js");
       ninepBridge = createNinePBridge({
         server: getNinePServer(),
         cid: allocCid(),
-        postReply: (id, bytes) =>
+        postReply: (id: number, bytes: Uint8Array) =>
           worker.postMessage({ type: "9p-reply", id, bytes }, [bytes.buffer]),
       });
     }
 
-    const config = { ...profile.config };
+    const bootConfig: V86Config = { ...config };
     // Downloaded-image swap (#605): every part-streamed medium already in the
     // machines image store boots from the local bytes instead of the network.
     // v86's buffer resolver takes a File with `async: true` as a lazily-read
@@ -269,17 +319,17 @@ export const v86Backend = {
     // so wrap the store's composite Blob in a File. Not installed (user
     // cancelled the download, or deleted the store) → the original url config
     // streams exactly as before.
-    for (const { kind, asset } of v86StreamedAssets(config)) {
+    for (const { kind, asset } of v86StreamedAssets(bootConfig)) {
       try {
         const blob = await getInstalledImage(asset.url);
-        if (blob) config[kind] = { buffer: new File([blob], asset.name), async: true };
+        if (blob) bootConfig[kind] = { buffer: new File([blob], asset.name), async: true };
       } catch (e) {
         console.warn(`[machines] image store read failed for ${asset.name} — streaming:`, e);
       }
     }
     // ArrayBuffers are transferred to the worker so restore is zero-copy.
-    const transfer = [];
-    let savedBuf = null;
+    const transfer: ArrayBuffer[] = [];
+    let savedBuf: ArrayBuffer | null = null;
     if (savedState) {
       savedBuf = await savedState.arrayBuffer();
       transfer.push(savedBuf);
@@ -293,7 +343,7 @@ export const v86Backend = {
         vgaBiosUrl,
         width: 720,
         height: 400,
-        config,
+        config: bootConfig,
         savedState: savedBuf,
       },
       transfer,
@@ -310,10 +360,9 @@ export const v86Backend = {
     // (persist:false) so a VM boot never clobbers the user's saved TCP/IP
     // enabled-preference (owned by the control panel). Best-effort: a vnet
     // failure degrades to "no network", it must never fail the boot.
-    /** @type {{ id: string, detach(): void } | null} */
-    let netPort = null;
+    let netPort: { id: string; detach(): void } | null = null;
     try {
-      const stream = createV86NetworkStream(/** @type {any} */ (netBridge.netShim));
+      const stream = createV86NetworkStream(netBridge.netShim);
       if (!vnet.isEnabled()) await vnet.enable({ persist: false });
       netPort = vnet.addPort(stream, { mac: nextPortMac() });
     } catch (e) {
@@ -327,8 +376,7 @@ export const v86Backend = {
 
     const isActive = () => focused || document.pointerLockElement === canvas;
 
-    /** @param {boolean} down */
-    const onKey = (down) => (ev) => {
+    const onKey = (down: boolean) => (ev: KeyboardEvent) => {
       if (!isActive()) return;
       const codes = translator.translate(ev.code, ev.keyCode, down, ev.repeat);
       if (codes.length) {
@@ -344,13 +392,11 @@ export const v86Backend = {
       if (codes.length) worker.postMessage({ type: "scancodes", codes });
     };
 
-    /** @param {MouseEvent} ev */
-    const onMove = (ev) => {
+    const onMove = (ev: MouseEvent) => {
       if (document.pointerLockElement !== canvas) return;
       worker.postMessage({ type: "mouse-delta", dx: ev.movementX, dy: ev.movementY });
     };
-    /** @param {MouseEvent} ev */
-    const onDown = (ev) => {
+    const onDown = (ev: MouseEvent) => {
       canvas.focus();
       // First click captures the pointer (VirtualBox-style); Esc releases it.
       if (document.pointerLockElement !== canvas) {
@@ -360,14 +406,12 @@ export const v86Backend = {
       if (ev.button < 3) buttons[ev.button] = true;
       worker.postMessage({ type: "mouse-button", buttons: [...buttons] });
     };
-    /** @param {MouseEvent} ev */
-    const onUp = (ev) => {
+    const onUp = (ev: MouseEvent) => {
       if (document.pointerLockElement !== canvas) return;
       if (ev.button < 3) buttons[ev.button] = false;
       worker.postMessage({ type: "mouse-button", buttons: [...buttons] });
     };
-    /** @param {WheelEvent} ev */
-    const onWheel = (ev) => {
+    const onWheel = (ev: WheelEvent) => {
       if (document.pointerLockElement !== canvas) return;
       ev.preventDefault();
       worker.postMessage({ type: "mouse-wheel", delta: ev.deltaY < 0 ? 1 : -1 });
@@ -394,12 +438,11 @@ export const v86Backend = {
     window.addEventListener("keyup", ku);
     document.addEventListener("pointerlockchange", onPointerLockChange);
 
-    /** @type {VmHandle} */
     return {
       // Virtual hardware shown as status-bar indicators: an IDE hard disk, the
       // ATAPI optical drive (always present — insertCd targets it), and the
       // emulated NIC bridged onto the vnet LAN.
-      devices: [{ kind: "hdd" }, { kind: "cdrom" }, { kind: "network" }],
+      devices: [{ kind: "hdd" }, { kind: "cdrom" }, { kind: "network" }] as MachineDevice[],
       pause() {
         worker.postMessage({ type: "pause" });
       },
@@ -424,21 +467,25 @@ export const v86Backend = {
       },
       async saveState() {
         const id = ++saveSeq;
-        const result = await new Promise((resolve) => {
+        const result = await new Promise<SaveResult>((resolve) => {
           pendingSaves.set(id, resolve);
           worker.postMessage({ type: "save", id });
         });
         if (result.error) throw new Error(result.error);
-        return new Blob([result.buf]);
+        return new Blob([result.buf as ArrayBuffer]);
       },
       async destroy() {
         ninepBridge?.close(); // drop late 9P replies once the VM is going away
         try {
           netPort?.detach();
-        } catch {}
+        } catch {
+          /* ignore */
+        }
         try {
           if (document.pointerLockElement === canvas) document.exitPointerLock();
-        } catch {}
+        } catch {
+          /* ignore */
+        }
         canvas.removeEventListener("mousemove", onMove);
         canvas.removeEventListener("mousedown", onDown);
         window.removeEventListener("mouseup", onUp);
@@ -449,9 +496,9 @@ export const v86Backend = {
         window.removeEventListener("keyup", ku);
         document.removeEventListener("pointerlockchange", onPointerLockChange);
         // Ask the worker to power down, then terminate it.
-        await new Promise((resolve) => {
-          const onDestroyed = (e) => {
-            if (e.data?.type === "destroyed") {
+        await new Promise<void>((resolve) => {
+          const onDestroyed = (e: MessageEvent) => {
+            if ((e.data as { type?: string })?.type === "destroyed") {
               worker.removeEventListener("message", onDestroyed);
               resolve();
             }

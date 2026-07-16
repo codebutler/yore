@@ -29,7 +29,7 @@ import { fmtMem } from "./store.ts";
 /** An override value — a memory/enum number, an enum string, or a toggle. */
 export type SettingValue = number | string | boolean;
 
-/** A backend SettingsField (backend-types.js) as index.ts hands it over — a
+/** A backend SettingsField (backend-types.ts) as index.ts hands it over — a
  *  discriminated union over `kind`. `default` is the profile's effective
  *  default (index.ts normalizes the picks against it before storing). */
 export type SettingsFieldSpec =

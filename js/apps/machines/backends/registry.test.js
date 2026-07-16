@@ -1,7 +1,7 @@
 // @ts-nocheck
 // registry.test.js
 import { test, expect } from "bun:test";
-import { mockBackend } from "./mock.js";
+import { mockBackend } from "./mock.ts";
 import { GALLERY_BACKEND_IDS } from "./registry.js";
 
 function assertBackendShape(b) {

@@ -1,13 +1,16 @@
-// minivmac.js — Mini vMac (68k Mac) backend. The engine runs off the main
+// minivmac.ts — Mini vMac (68k Mac) backend. The engine runs off the main
 // thread via js/wasm-worker/; this adapter creates the canvas, fetches the
 // vendored ROM + disk (or a restored snapshot), and maps the harness handle
 // onto the Machines VmHandle contract.
+//
+// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
+// (whose `files` list also exempts it from the no-DOM gate), zero `any`.
+
 import { MINIVMAC_PROFILES } from "./minivmac-catalog.js";
-import { mountGuestScreen } from "./screen.js";
+import { mountGuestScreen } from "./screen.ts";
 import { startEngine } from "../../../wasm-worker/worker-host.js";
 import { acquireSlot, releaseSlot } from "../../../emscripten-slot.js";
-/** @typedef {import("./backend-types.js").Backend} Backend */
-/** @typedef {import("./backend-types.js").VmHandle} VmHandle */
+import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 
 // The worker resolves import(engineUrl) against its OWN module URL
 // (js/wasm-worker/), not the document — so a relative path or a
@@ -19,27 +22,30 @@ import { acquireSlot, releaseSlot } from "../../../emscripten-slot.js";
 // the worker's dynamic import(engineUrl) resolves regardless of page base path.
 const ENGINE_URL = new URL("../../../../vendor/minivmac/minivmac.mjs", import.meta.url).href;
 
-/**
- * Fetch a vendored asset and return its bytes.
- * Relative URLs resolve against document.baseURI (correct under /pc/).
- * @param {string} url
- * @returns {Promise<Uint8Array>}
- */
-async function bytesOf(url) {
+/** Fetch a vendored asset and return its bytes. Relative URLs resolve against
+ *  document.baseURI (correct under /pc/). */
+async function bytesOf(url: string): Promise<Uint8Array> {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`Failed to load ${url}: ${r.status}`);
   return new Uint8Array(await r.arrayBuffer());
 }
 
-/** @type {Backend} */
-export const minivmacBackend = {
+// The v86 catalog's Profile.config shape (ROM + disk asset URLs) is
+// backend-private per backend-types.ts's contract — narrow to what this
+// backend reads at the one place it interprets its own config.
+interface MinivmacConfig {
+  rom: string;
+  disk: string;
+}
+
+export const minivmacBackend: Backend = {
   id: "minivmac",
   label: "Mini vMac (68k Mac)",
   exclusive: true,
-  catalog() {
+  catalog(): Profile[] {
     return MINIVMAC_PROFILES;
   },
-  async boot(container, profile, savedState) {
+  async boot(container, profile, savedState): Promise<VmHandle> {
     // Acquire before any await so two near-simultaneous launches can't both pass.
     acquireSlot("minivmac", "Mini vMac");
     try {
@@ -48,12 +54,13 @@ export const minivmacBackend = {
       canvas.height = 342; // native Mac Plus resolution
       const screen = mountGuestScreen(container, canvas);
 
-      const romBytes = await bytesOf(profile.config.rom);
+      const config = profile.config as unknown as MinivmacConfig;
+      const romBytes = await bytesOf(config.rom);
       // savedState (a Blob) overrides the vendored disk so the VM restores
       // where it left off instead of booting fresh.
       const diskBytes = savedState
         ? new Uint8Array(await savedState.arrayBuffer())
-        : await bytesOf(profile.config.disk);
+        : await bytesOf(config.disk);
 
       const engine = await startEngine({
         engineUrl: ENGINE_URL,
@@ -62,7 +69,6 @@ export const minivmacBackend = {
         diskBytes,
       });
 
-      /** @type {VmHandle} */
       return {
         // Classic Macs have a single hard disk; no optical drive or NIC here.
         devices: [{ kind: "hdd" }],

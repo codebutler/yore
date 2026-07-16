@@ -1,4 +1,4 @@
-// backend-types.js — the contract every Machines backend implements. This
+// backend-types.ts — the contract every Machines backend implements. This
 // header is the AUTHORITATIVE spec (#428-A); the manager/index never see
 // emulator specifics — they only call catalog() + boot() and use the returned
 // VmHandle.
@@ -87,14 +87,14 @@
 //   native profile) simply omit the method.
 //
 // Save-state: saveState() Blobs are stored per-VM in IndexedDB (store.ts) and
-//   round-tripped verbatim. There is no cross-version migration seam — a
-//   backend that changes its snapshot format must reject old blobs cleanly in
-//   boot() (falls back to a cold boot at the caller's discretion). Snapshots
-//   can be large (v86: full guest RAM); don't call saveState() on a cadence.
+// round-tripped verbatim. There is no cross-version migration seam — a
+// backend that changes its snapshot format must reject old blobs cleanly in
+// boot() (falls back to a cold boot at the caller's discretion). Snapshots
+// can be large (v86: full guest RAM); don't call saveState() on a cadence.
 //
 // Input: the host side of a backend owns pointer/keyboard capture on its own
-//   canvas (pointer lock, key translation) — see v86.js. The manager never
-//   forwards input.
+// canvas (pointer lock, key translation) — see v86.js. The manager never
+// forwards input.
 //
 // ── VmHandle notes ──────────────────────────────────────────────────────────
 //
@@ -136,100 +136,178 @@
 // except the cdrom indicator, which the manager makes clickable (Insert CD
 // Image / Eject) whenever the backend also exposes insertCd. Backends that
 // omit devices simply show no cluster.
+//
+// ── Why this file is a DOM-typed driver, not a nodom module ─────────────────
+//
+// Backend.boot's `container` parameter is a real `HTMLElement` (the emulator
+// mounts a live `<canvas>` into it) — an unavoidably DOM-shaped contract, so
+// this file lives in tsconfig.drivers.json (real `dom` lib) rather than
+// tsconfig.nodom.json. Consumers that only need the DOM-free pieces (index.ts,
+// boot-progress.ts) `import type` just `BootProgress`, whose own fields are
+// plain scalars — but because TypeScript checks a whole file once it's part of
+// a program, importing ANY type from here still pulls the DOM-typed `Backend`/
+// `VmHandle` declarations into that compilation. Under tsconfig.nodom.json
+// (webworker lib, no `dom`) that would surface as "Cannot find name
+// 'HTMLElement'" — scripts/check-app-nodom.mjs exempts exactly this by reading
+// tsconfig.drivers.json's `files` list (this file is on it) the same way it
+// already exempts screen-host.ts, so those errors don't count against the
+// no-DOM gate. See screen-host.ts, which sidesteps this entirely for its own
+// local call by declaring a narrower structural `VmBackend` interface instead
+// of importing `Backend` itself.
 
-/** @typedef {Object} Profile
- *  @property {string} id            stable gallery key
- *  @property {string} name          display name
- *  @property {string} description   one-line gallery blurb
- *  @property {string} icon          px-* glyph class
- *  @property {Object} config        backend-private boot config
- */
+/** Stable gallery entry for one bootable OS/config. `config` is
+ *  backend-private: the manager persists it opaquely and hands it back to
+ *  `boot()` unmodified (aside from a settings-field merge — see
+ *  `settingsFields`). */
+export interface Profile {
+  /** stable gallery key */
+  id: string;
+  /** display name */
+  name: string;
+  /** one-line gallery blurb */
+  description: string;
+  /** px-* glyph class */
+  icon: string;
+  /** backend-private boot config */
+  config: Record<string, unknown>;
+}
 
-/** @typedef {Object} BytesField  a memory-size knob (values in bytes, shown via fmtMem)
- *  @property {"bytes"} kind
- *  @property {string} key            Profile.config key the override replaces
- *  @property {string} label          display label ("Base Memory")
- *  @property {number} default        profile's effective default (bytes)
- *  @property {number[]} choices      allowed values in bytes, ascending (must include `default`)
- */
+/** A memory-size knob (values in bytes, shown via fmtMem). */
+export interface BytesField {
+  kind: "bytes";
+  /** Profile.config key the override replaces */
+  key: string;
+  /** display label ("Base Memory") */
+  label: string;
+  /** profile's effective default (bytes) */
+  default: number;
+  /** allowed values in bytes, ascending (must include `default`) */
+  choices: number[];
+}
 
-/** @typedef {{ value: number|string, label: string }} ChoiceOption  one enumerated value + its label */
+/** One enumerated value + its label. */
+export interface ChoiceOption {
+  value: number | string;
+  label: string;
+}
 
-/** @typedef {Object} ChoiceField  an enumerated knob (dropdown with backend-supplied labels)
- *  @property {"choice"} kind
- *  @property {string} key            Profile.config key the override replaces
- *  @property {string} label          display label ("Boot Order")
- *  @property {number|string} default profile's effective default (must be one of `options`)
- *  @property {ChoiceOption[]} options  allowed values + labels (must include `default`)
- */
+/** An enumerated knob (dropdown with backend-supplied labels). */
+export interface ChoiceField {
+  kind: "choice";
+  /** Profile.config key the override replaces */
+  key: string;
+  /** display label ("Boot Order") */
+  label: string;
+  /** profile's effective default (must be one of `options`) */
+  default: number | string;
+  /** allowed values + labels (must include `default`) */
+  options: ChoiceOption[];
+}
 
-/** @typedef {Object} ToggleField  a boolean knob (checkbox)
- *  @property {"toggle"} kind
- *  @property {string} key            Profile.config key the override replaces
- *  @property {string} label          display label ("ACPI")
- *  @property {boolean} default       profile's effective default
- */
+/** A boolean knob (checkbox). */
+export interface ToggleField {
+  kind: "toggle";
+  /** Profile.config key the override replaces */
+  key: string;
+  /** display label ("ACPI") */
+  label: string;
+  /** profile's effective default */
+  default: boolean;
+}
 
 /** One user-tunable hardware knob (see settingsFields). A discriminated union
- *  over `kind`: the manager renders each kind but never interprets the key.
- *  @typedef {BytesField | ChoiceField | ToggleField} SettingsField */
+ *  over `kind`: the manager renders each kind but never interprets the key. */
+export type SettingsField = BytesField | ChoiceField | ToggleField;
 
-/** @typedef {{ write(bytes: Uint8Array): void, onData(cb: (b: Uint8Array) => void): void }} SerialChannel */
+/** A byte channel to an emulated serial port. */
+export interface SerialChannel {
+  write(bytes: Uint8Array): void;
+  onData(cb: (b: Uint8Array) => void): void;
+}
 
-/** @typedef {"hdd"|"cdrom"|"network"|"usb"|"audio"|"floppy"} MachineDeviceKind */
+export type MachineDeviceKind = "hdd" | "cdrom" | "network" | "usb" | "audio" | "floppy";
 
 /** A single piece of the guest's virtual hardware, surfaced as a small
  *  VirtualBox-style indicator in the running VM window's status bar. `kind`
  *  picks the glyph + default tooltip; `label` overrides the tooltip with a
  *  device-specific string (e.g. the disk image name). Purely descriptive —
  *  the manager renders these read-only, except the `cdrom` indicator, which
- *  the manager wires to insertCd/ejectCd when the backend provides them.
- *  @typedef {Object} MachineDevice
- *  @property {MachineDeviceKind} kind
- *  @property {string} [label]   tooltip override; defaults per kind
- */
+ *  the manager wires to insertCd/ejectCd when the backend provides them. */
+export interface MachineDevice {
+  kind: MachineDeviceKind;
+  /** tooltip override; defaults per kind */
+  label?: string;
+}
 
 /** One large part-streamed OS image a profile boots from (see imageAssets).
  *  The manager treats it opaquely except for display: url/size/chunkSize
  *  parameterize the image store's downloader (the copy.sh part scheme),
- *  `name` labels the download UI.
- *  @typedef {Object} ImageAsset
- *  @property {string} url        absolute https URL of the whole image
- *  @property {number} size       total image bytes (catalog-declared)
- *  @property {number} chunkSize  the part scheme's fixed chunk size
- *  @property {string} name       display name (basename of the URL)
- */
+ *  `name` labels the download UI. */
+export interface ImageAsset {
+  /** absolute https URL of the whole image */
+  url: string;
+  /** total image bytes (catalog-declared) */
+  size: number;
+  /** the part scheme's fixed chunk size */
+  chunkSize: number;
+  /** display name (basename of the URL) */
+  name: string;
+}
 
-/** @typedef {Object} BootProgress   asset-download progress during boot (see header)
- *  @property {number} loaded        bytes fetched so far for the current asset
- *  @property {number} [total]       total bytes when the server sends a length; omitted otherwise
- *  @property {string} [fileName]    short name of the asset being fetched (basename)
- *  @property {boolean} [done]       final call — the guest has finished loading (loaded/total meaningless)
- *  @property {string} [error]       a fatal asset/disk error to surface in the GUI (e.g. a lazy-disk part fetch that failed); loaded/total meaningless
- */
+/** Asset-download progress during boot (see header). */
+export interface BootProgress {
+  /** bytes fetched so far for the current asset */
+  loaded: number;
+  /** total bytes when the server sends a length; omitted otherwise */
+  total?: number;
+  /** short name of the asset being fetched (basename) */
+  fileName?: string;
+  /** final call — the guest has finished loading (loaded/total meaningless) */
+  done?: boolean;
+  /** a fatal asset/disk error to surface in the GUI (e.g. a lazy-disk part
+   *  fetch that failed); loaded/total meaningless */
+  error?: string;
+}
 
-/** @typedef {Object} VmHandle
- *  @property {() => void} pause
- *  @property {() => void} resume
- *  @property {() => void} reset
- *  @property {(uart: number) => SerialChannel | null} [serial]  optional serial byte channel (see header)
- *  @property {SerialChannel | null} [monitor]  optional human-monitor / debug console byte channel (see header)
- *  @property {(image: ArrayBuffer) => void} [insertCd]  optional: hot-insert a CD image (takes buffer ownership; see header)
- *  @property {() => void} [ejectCd]  optional: eject the CD (see header)
- *  @property {MachineDevice[]} [devices]  optional: the guest's virtual hardware, shown as VirtualBox-style status-bar indicators (see header)
- *  @property {() => Promise<boolean>} [clipboardOwnsProbe]  optional test hook: resolves true if a browser→guest clipboard push currently owns the guest clipboard hub (qemu clipboard peer). Proves the browser→hub path without a GUI guest; backends without clipboard omit it.
- *  @property {() => Promise<Blob>} saveState   snapshot for persistence
- *  @property {() => Promise<void>} destroy     full power-off teardown
- */
+export interface VmHandle {
+  pause(): void;
+  resume(): void;
+  reset(): void;
+  /** optional serial byte channel (see header) */
+  serial?(uart: number): SerialChannel | null;
+  /** optional human-monitor / debug console byte channel (see header) */
+  monitor?: SerialChannel | null;
+  /** optional: hot-insert a CD image (takes buffer ownership; see header) */
+  insertCd?(image: ArrayBuffer): void;
+  /** optional: eject the CD (see header) */
+  ejectCd?(): void;
+  /** optional: the guest's virtual hardware, shown as VirtualBox-style
+   *  status-bar indicators (see header) */
+  devices?: MachineDevice[];
+  /** optional test hook: resolves true if a browser→guest clipboard push
+   *  currently owns the guest clipboard hub (qemu clipboard peer). Proves the
+   *  browser→hub path without a GUI guest; backends without clipboard omit it. */
+  clipboardOwnsProbe?(): Promise<boolean>;
+  /** snapshot for persistence */
+  saveState(): Promise<Blob>;
+  /** full power-off teardown */
+  destroy(): Promise<void>;
+}
 
-/** @typedef {Object} Backend
- *  @property {string} id
- *  @property {string} label
- *  @property {boolean} exclusive   true => only one running instance (acquire emscripten-slot)
- *  @property {() => Profile[]} catalog
- *  @property {(profile: Profile) => SettingsField[]} [settingsFields]  optional per-profile tunables (see below)
- *  @property {(profile: Profile) => ImageAsset[]} [imageAssets]  optional: the profile's downloadable part-streamed OS images (see header)
- *  @property {(container: HTMLElement, profile: Profile, savedState?: Blob, onProgress?: (p: BootProgress) => void) => Promise<VmHandle>} boot
- */
-
-export {};
+export interface Backend {
+  id: string;
+  label: string;
+  /** true => only one running instance (acquire emscripten-slot) */
+  exclusive: boolean;
+  catalog(): Profile[];
+  /** optional per-profile tunables (see below) */
+  settingsFields?(profile: Profile): SettingsField[];
+  /** optional: the profile's downloadable part-streamed OS images (see header) */
+  imageAssets?(profile: Profile): ImageAsset[];
+  boot(
+    container: HTMLElement,
+    profile: Profile,
+    savedState?: Blob,
+    onProgress?: (p: BootProgress) => void,
+  ): Promise<VmHandle>;
+}

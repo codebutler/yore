@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { describe, expect, test } from "bun:test";
 import { QEMU_PROFILES, QEMU_VENDOR_FILES, deriveQemuX86Profiles } from "./qemu-catalog.js";
 import { V86_PROFILES } from "./v86-catalog.js";

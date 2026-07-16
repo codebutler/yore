@@ -77,7 +77,7 @@ export function createMachines() {
       catalog = new Map();
       for (const id of GALLERY_BACKEND_IDS) {
         const backend = await getBackend(id);
-        // Backends' Profile typedef (backend-types.js, JSDoc) and view.ts's
+        // Backends' Profile typedef (backend-types.ts) and view.ts's
         // Profile interface describe the same shape but `config` differs by
         // declaration style (`Object` vs `Record<string, unknown>`) — cast at
         // this catalog boundary rather than widening either type.
@@ -189,7 +189,7 @@ export function createMachines() {
 
   // "Settings" opens a sheet on the manager window (same shape as the New
   // gallery): General (rename) + one row per backend-declared hardware knob
-  // (Backend.settingsFields — see backends/backend-types.js). The picked
+  // (Backend.settingsFields — see backends/backend-types.ts). The picked
   // values are normalized against the profile defaults and stored as the VM
   // record's `overrides`, merged over profile.config at boot.
   let settingsOpenFor: string | null = null;
@@ -419,7 +419,7 @@ export function createMachines() {
     if (!catalogProfile) return;
     // Apply the VM's Settings overrides (keys declared by the backend's
     // settingsFields) over the profile's backend-private config — the one
-    // sanctioned merge point (see backends/backend-types.js).
+    // sanctioned merge point (see backends/backend-types.ts).
     const profile = vm.overrides
       ? {
           ...catalogProfile,

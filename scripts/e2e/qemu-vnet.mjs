@@ -226,7 +226,7 @@ console.log("OK: qemu-ga answered — clean shutdown ran before the stop");
 // exercised here.
 const CLIP_TOKEN = `clip-${Math.random().toString(36).slice(2, 8)}`;
 const clipOwns = await page.evaluate(async (token) => {
-  const { qemuBackend } = await import("/js/apps/machines/backends/qemu.js");
+  const { qemuBackend } = await import("/js/apps/machines/backends/qemu.ts");
   const profile = qemuBackend.catalog().find((p) => p.id === "qemu-linux-x86_64");
   const container = document.createElement("div");
   container.style.cssText = "position:fixed;left:0;top:0;width:720px;height:400px;";

@@ -2,13 +2,14 @@
 // toolkit. One window per open `burst` file, keyed by VFS inode (survives
 // renames via followById). This file is the DOM-free lifecycle (the no-DOM
 // gate): every cb-window handle is an opaque `any`, the same posture as
-// text/paint/slide. The tool toolbox / symbol banner / statusbar chrome is
-// toolkit widgets (view.ts); the SVG canvas, all pointer interaction, the
-// floating text editor, symbol-edit mode, and the Properties/Layers rail live
-// in the burst-window.ts DOM driver behind two `.hostEl()` hosts. Pure data +
-// geometry is model.js; serialize.js/render.js/boolean.js/export.js/panels.js/
-// share.js stay .js. Mirrors the document-editor spine (see
-// .claude/rules/gui-apps.md § "Porting a file-backed document editor").
+// text/paint/slide. The tool toolbox / symbol banner / statusbar chrome
+// (view.ts) and the Properties/Layers rail (panels.ts) are both toolkit
+// widgets; the SVG canvas, all pointer interaction, the floating text editor,
+// and symbol-edit mode live in the burst-window.ts DOM driver behind two
+// `.hostEl()` hosts. Pure data + geometry is model.js; serialize.js/
+// render.js/boolean.js/export.js/share.js stay .js. Mirrors the document-
+// editor spine (see .claude/rules/gui-apps.md § "Porting a file-backed
+// document editor").
 
 import {
   stat as vfsStat,

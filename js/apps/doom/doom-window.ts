@@ -7,8 +7,9 @@
 // dosbox-window.ts: a typed `.ts` driver reached from index.ts. DOM-typed:
 // checked with the real `dom` lib by tsconfig.drivers.json (whose `files` list
 // also exempts it from the no-DOM gate), zero `any` — the `.hostEl()` element
-// is cast once at entry. engine.js (wasm), net.js (Trystero + WebSocket
-// polyfill), and buzz-bridge.js stay `.js` modules.
+// is cast once at entry. engine.ts (wasm boot/teardown, also a DOM-typed
+// driver — see engine.ts's own header) is imported for its real types; net.js
+// (Trystero + WebSocket polyfill) and buzz-bridge.js stay `.js` modules.
 //
 // The picker has three steps (root → mp → join). Network connection only fires
 // when the user clicks Host/Join (or enters the join sub-screen, which begins
@@ -376,14 +377,7 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
       if (mode === "host") extraArgs = ["-server", "-wss", "ws://router/"];
       if (mode === "join") extraArgs = ["-connect", "1", "-wss", "ws://router/"];
 
-      const engine = (await import("./engine.js")) as unknown as {
-        bootEngine(opts: {
-          canvas: HTMLCanvasElement;
-          stage: HTMLElement;
-          extraArgs: string[];
-          useUserWads: boolean;
-        }): Promise<unknown>;
-      };
+      const engine = await import("./engine.ts");
       // User WADs from /Home/Games only in single-player — netplay peers must
       // agree on game data, so MP always boots the shareware WAD.
       await engine.bootEngine({ canvas, stage: s, extraArgs, useUserWads: mode === "sp" });
@@ -403,8 +397,8 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
   async function teardown(): Promise<void> {
     stopJoinScan();
     try {
-      // shutdownEngine releases the emulator slot internally (see engine.js).
-      const { shutdownEngine } = await import("./engine.js");
+      // shutdownEngine releases the emulator slot internally (see engine.ts).
+      const { shutdownEngine } = await import("./engine.ts");
       shutdownEngine();
     } catch (e) {
       console.warn("[doom] quit teardown failed:", e);

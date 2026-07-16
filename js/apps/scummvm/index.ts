@@ -1,11 +1,11 @@
 // ScummVM — upstream emscripten port in a single cb-window. This is an sdk/gui
 // toolkit app: index.ts (lifecycle, DOM-free), view.ts (window UI, DOM-free —
 // the black stage host), and scummvm-window.ts (the DOM-owning wasm host driver
-// behind the view's `.hostEl()` host). engine.js / scummvm-worker.js / games.js
-// stay `.js` modules.
+// behind the view's `.hostEl()` host). engine.ts is also a DOM-typed driver;
+// scummvm-worker.js / games.js stay `.js` modules.
 //
 // Launching the app boots straight into ScummVM's own launcher GUI with the
-// three bundled freeware games registered (engine.js seeds the ini), so quitting
+// three bundled freeware games registered (engine.ts seeds the ini), so quitting
 // a game returns to the launcher — no custom picker. The classic-script SDL glue
 // is shared with DOOM/TIC-80, so boot claims the emscripten slot (see
 // js/emscripten-slot.js) — enforced in the driver's boot().

@@ -2,7 +2,7 @@
 // compiled to WebAssembly and vendored under vendor/classicube/. Single
 // windowed app that boots into ClassiCube's launcher; Singleplayer generates
 // and lets you build in a voxel world (worlds + settings persist to
-// IndexedDB). engine.js owns the wasm + canvas binding; this manifest is pure
+// IndexedDB). engine.ts owns the wasm + canvas binding; this manifest is pure
 // data so importing it at boot stays cheap.
 export const manifest = {
   label: "ClassiCube",

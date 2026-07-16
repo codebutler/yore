@@ -1,41 +1,62 @@
-// MediaPipe Selfie Segmentation, lazily loaded and pumped from a single
-// background loop. The script + WASM (~5 MB) only download when a filter
-// that needs the mask is first selected; once loaded the model is kept
-// in memory until the page unloads.
+// js/apps/cam/segmenter.ts — MediaPipe Selfie Segmentation, lazily loaded and
+// pumped from a single background loop. The script + WASM (~5 MB) only
+// download when a filter that needs the mask is first selected; once loaded
+// the model is kept in memory until the page unloads.
 //
 // Per CLAUDE.md, third-party JS comes in as a global <script> rather
 // than esm.run. We append the tag at first use so boot stays cheap for
 // anyone who never picks NO BG.
+//
+// DOM-typed driver (real `dom` lib via tsconfig.drivers.json, zero `any`):
+// reached from cam-window.ts. The vendored MediaPipe bundle ships no types
+// (a plain <script> global), so `window.SelfieSegmentation` is typed once at
+// the seam below (SelfieWindow/Segmenter) rather than cast per access.
 
 // Vendored locally (issue #72) so pc is self-contained + offline and
 // COEP-safe — MediaPipe pulls its wasm/model assets from this base via
 // locateFile.
 const ASSET_BASE = new URL("../../../vendor/mediapipe-selfie", import.meta.url).href;
 
-let scriptPromise = null;
-let segmenter = null;
-let latestMask = null;
-let videoEl = null;
-let loopId = null;
+interface SegmenterResults {
+  segmentationMask?: CanvasImageSource;
+}
+interface Segmenter {
+  setOptions(opts: { modelSelection: number }): void;
+  onResults(cb: (results: SegmenterResults) => void): void;
+  initialize?(): Promise<void>;
+  send(opts: { image: HTMLVideoElement }): Promise<void>;
+}
+interface SegmenterCtor {
+  new (opts: { locateFile: (file: string) => string }): Segmenter;
+}
+interface SelfieWindow extends Window {
+  SelfieSegmentation?: SegmenterCtor;
+}
+
+let scriptPromise: Promise<void> | null = null;
+let segmenter: Segmenter | null = null;
+let latestMask: CanvasImageSource | null = null;
+let videoEl: HTMLVideoElement | null = null;
+let loopId: number | null = null;
 let inFlight = false;
 let active = false;
 
-function loadScript() {
+function loadScript(): Promise<void> {
   if (scriptPromise) return scriptPromise;
-  scriptPromise = new Promise((resolve, reject) => {
+  scriptPromise = new Promise<void>((resolve, reject) => {
     const s = document.createElement("script");
     s.src = `${ASSET_BASE}/selfie_segmentation.js`;
     s.onload = () => resolve();
-    s.onerror = (_e) => reject(new Error("Failed to load selfie_segmentation.js"));
+    s.onerror = () => reject(new Error("Failed to load selfie_segmentation.js"));
     document.head.appendChild(s);
   });
   return scriptPromise;
 }
 
-async function ensureSegmenter() {
+async function ensureSegmenter(): Promise<Segmenter> {
   if (segmenter) return segmenter;
   await loadScript();
-  const Ctor = window.SelfieSegmentation;
+  const Ctor = (window as SelfieWindow).SelfieSegmentation;
   if (!Ctor) throw new Error("SelfieSegmentation global missing after load");
   segmenter = new Ctor({ locateFile: (file) => `${ASSET_BASE}/${file}` });
   segmenter.setOptions({ modelSelection: 1 }); // landscape model — faster
@@ -48,7 +69,7 @@ async function ensureSegmenter() {
   return segmenter;
 }
 
-export async function start(video) {
+export async function start(video: HTMLVideoElement): Promise<void> {
   videoEl = video;
   active = true;
   try {
@@ -61,9 +82,9 @@ export async function start(video) {
   pump();
 }
 
-function pump() {
+function pump(): void {
   if (!active) return;
-  if (loopId) return;
+  if (loopId !== null) return;
   const tick = async () => {
     loopId = null;
     if (!active || !segmenter || !videoEl || !videoEl.videoWidth) {
@@ -86,9 +107,9 @@ function pump() {
   loopId = setTimeout(tick, 0);
 }
 
-export function stop() {
+export function stop(): void {
   active = false;
-  if (loopId) {
+  if (loopId !== null) {
     clearTimeout(loopId);
     loopId = null;
   }
@@ -97,12 +118,12 @@ export function stop() {
   latestMask = null;
 }
 
-export function getMask() {
+export function getMask(): CanvasImageSource | null {
   return latestMask;
 }
-export function isActive() {
+export function isActive(): boolean {
   return active;
 }
-export function isLoading() {
+export function isLoading(): boolean {
   return !!scriptPromise && !segmenter;
 }

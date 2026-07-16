@@ -274,8 +274,8 @@ js/apps/terminal/
   manifest.js                       registry literal (the one .js)
   index.ts  view.ts  store.ts  terminal-model.ts  terminal-window.ts
                                     sdk/gui toolkit port (no template.html/style.css)
-  renderer-ghostty.js   GhosttyTerminal impl over vendor/ghostty (Phase 2)
-  renderer-xterm.js     xterm.js dev-harness renderer (Phase 1, §6)
+  renderer-ghostty.ts   GhosttyTerminal impl over vendor/ghostty (Phase 2)
+  renderer-xterm.ts     xterm.js dev-harness renderer (Phase 1, §6)
 
 vendor/wasi/            decoupled @bjorn3/browser_wasi_shim (Phase 1)
 vendor/coreutils/       uutils wasm32-wasi multicall binary (Phase 1)
@@ -333,7 +333,7 @@ Two byte-stream gotchas the renderers paper over (both because ghostty-web only
 honors the relevant option/detector for **string** input, while we always write
 `Uint8Array`): (1) `convertEol` — the v1 session emits bare `\n`, so each
 renderer inserts the `\r` itself or output staircases; (2) OSC detection —
-ghostty's title/cwd/clipboard detection is string-only, so `renderer-ghostty.js`
+ghostty's title/cwd/clipboard detection is string-only, so `renderer-ghostty.ts`
 runs its own byte-level OSC scanner (`term-protocol.js`). xterm parses titles +
 bell from bytes natively but its bundled build doesn't expose
 `registerOscHandler`, so it uses the *same* scanner for OSC 7/52. The default
@@ -378,10 +378,10 @@ both renderers below satisfy the same shape with no adapter gymnastics.
 
 - **Phase 1 — xterm.js as the dev-harness renderer.** Rather than hand-roll a
   VT emulator, vendor **xterm.js** (the JS-reimplemented incumbent ghostty-web
-  mimics) as `renderer-xterm.js`. It's a drop-in for the interface, fully
+  mimics) as `renderer-xterm.ts`. It's a drop-in for the interface, fully
   drives/tests the stack headless, and means zero throwaway renderer code.
   (Vendored like our other third-party JS — no CDN.)
-- **Phase 2 — `renderer-ghostty.js`.** Wrap `vendor/ghostty/` (coder/ghostty-web
+- **Phase 2 — `renderer-ghostty.ts`.** Wrap `vendor/ghostty/` (coder/ghostty-web
   or, once it ships, Mitchell Hashimoto's native `libghostty` WASM
   distribution, which ghostty-web will consume). Same `init()`/`Terminal`
   surface → the adapter is nearly a re-export. The data path is unchanged:
@@ -1425,12 +1425,12 @@ No JS-only milestone — coreutils are real WASI from the first runnable build.
 6. Vendor **`coreutils.wasm`** (you build/provide, §14.3); mount uutils
    applets on `/bin`. → real `ls`/`cat`/`cp`/… running over the VFS.
 7. `js/apps/terminal/` + renderer (xterm.js dev-harness now, or
-   `renderer-ghostty.js` if the artifact is already in hand); wire
+   `renderer-ghostty.ts` if the artifact is already in hand); wire
    renderer↔pty↔shell.
    → **A real terminal running real coreutils on a real tty/process service.**
 
 **Phase 2 — real renderer (if not folded into step 7):**
-8. Drop in provided `vendor/ghostty/`; `renderer-ghostty.js` adapter against
+8. Drop in provided `vendor/ghostty/`; `renderer-ghostty.ts` adapter against
    the unchanged `GhosttyTerminal` interface.
 
 (The worker + SAB lazy backing, streaming stdin, true `^C`, and COOP/COEP are

@@ -18,44 +18,19 @@ import { dispatchUrl, isInternalUrl } from "../../url-schemes.js";
 import { notify } from "../../notify.js";
 import { beep } from "../../audio.js";
 import { tooltip } from "../../tooltip.js";
-import { createXtermRenderer } from "./renderer-xterm.js";
+import { createXtermRenderer } from "./renderer-xterm.ts";
 import { openSession } from "./session.js";
 import { openShSession } from "./sh-session.js";
 import { providerById } from "./terminal-model.ts";
 import type { TerminalStore } from "./store.ts";
+import type { TerminalRenderer as Renderer } from "./renderer-types.ts";
 
 const enc = new TextEncoder();
 
-// Structural seam types for the .js renderer duplex + shell session
-// (renderer-xterm.js / renderer-ghostty.js / session.js are checkJs:false).
-interface PromptMark {
-  line: number;
-  exit?: number;
-  running?: boolean;
-}
-interface Renderer {
-  open(el: HTMLElement): void;
-  dispose(): void;
-  fit(): void;
-  focus(): void;
-  write(bytes: Uint8Array): void;
-  cols(): number;
-  rows(): number;
-  viewport(): { top: number; rows: number; cellHeight: number };
-  scrollToAbsLine(line: number): void;
-  marks?(): PromptMark[];
-  onKey(fn: (e: KeyboardEvent) => boolean): void;
-  onData(fn: (bytes: Uint8Array) => void): void;
-  onResize(fn: (cols: number, rows: number) => void): void;
-  onTitle?(fn: (title: string) => void): void;
-  onBell?(fn: () => void): void;
-  onCwd?(fn: (path: string) => void): void;
-  onClipboard?(fn: (text: string) => void): void;
-  onNotify?(fn: (n: { title?: string; body?: string }) => void): void;
-  onLink?(fn: (url: string) => void): void;
-  onMarksChanged?(fn: () => void): void;
-  onViewportChange?(fn: () => void): void;
-}
+// Structural seam type for the .js shell session (session.js / sh-session.js
+// are checkJs:false). The renderer duplex is the shared, fully-typed
+// TerminalRenderer contract (renderer-types.ts) both renderer drivers
+// implement — no cast needed at the makeRenderer() seam below.
 interface ShellSession {
   kill(): void;
   write(bytes: Uint8Array): void;
@@ -103,10 +78,10 @@ const OPENERS: Record<string, (opts: OpenerOpts) => Promise<ShellSession>> = {
 // bundled + synchronous. Both expose the identical renderer duplex.
 async function makeRenderer(kind: string): Promise<Renderer> {
   if (kind === "ghostty") {
-    const { createGhosttyRenderer } = await import("./renderer-ghostty.js");
-    return createGhosttyRenderer() as unknown as Renderer;
+    const { createGhosttyRenderer } = await import("./renderer-ghostty.ts");
+    return createGhosttyRenderer();
   }
-  return createXtermRenderer() as unknown as Renderer;
+  return createXtermRenderer();
 }
 
 // An OSC 8 hyperlink click → the desktop, never a real browser tab.

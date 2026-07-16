@@ -7,8 +7,11 @@
 // Same seam as tuxracer-window.ts: a typed `.ts` driver reached from index.ts.
 // DOM-typed: checked with the real `dom` lib by tsconfig.drivers.json (whose
 // `files` list also exempts it from the no-DOM gate), zero `any` — the
-// `.hostEl()` element is cast once at entry. player.js stays a classic .js
-// script (it's loaded by player.html and reads EmulatorJS's window globals).
+// `.hostEl()` element is cast once at entry. player.ts is a separate DOM-typed
+// driver in its own right (it's loaded as a module script by player.html and
+// reads EmulatorJS's window globals) — registered independently in
+// tsconfig.drivers.json since it's a standalone compilation root, not reached
+// via import from this file.
 
 import { alertDialog } from "../../dialog.js";
 import { pickPath } from "../../file-picker.js";

@@ -13,11 +13,13 @@
 
 import { getAnalyserFFT, getAnalyserWave } from "../../audio.js";
 import { createSeekBar } from "../../components/seek-bar.js";
-import * as sequencer from "./sequencer.js";
+import * as sequencer from "./sequencer.ts";
 import type { AmpStore, VizMode } from "./store.ts";
 import type { Track } from "./amp-model.ts";
+import type { SequencerMidi } from "./sequencer.ts";
 
-// MIDI payload handed through to sequencer.js (checkJs:false — opaque here).
+// MIDI payload from js/midi-playback.js (checkJs:false — opaque here); cast
+// once to sequencer.ts's SequencerMidi at the one call site that reaches in.
 type MidiData = unknown;
 
 // ── CSS: cluster CHROME (global) ─────────────────────────────────────────────
@@ -452,7 +454,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   function seqInit(midi: MidiData): void {
     if (!seqRoot || !midi) return;
     sequencer.resetMutes(seqRoot);
-    sequencer.init(seqRoot, midi, { onMuteToggle: cb.onMuteToggle });
+    sequencer.init(seqRoot, midi as SequencerMidi, { onMuteToggle: cb.onMuteToggle });
   }
   function seqTick(sec: number): void {
     if (seqRoot) sequencer.tick(seqRoot, sec);

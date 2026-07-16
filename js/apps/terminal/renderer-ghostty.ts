@@ -1,6 +1,6 @@
-// js/apps/terminal/renderer-ghostty.js — the default Ghostty renderer. Wraps
+// js/apps/terminal/renderer-ghostty.ts — the default Ghostty renderer. Wraps
 // ghostty-web (Ghostty's VT100 parser compiled to WASM + a Canvas renderer) in
-// the exact same byte-duplex interface as renderer-xterm.js, so the Terminal
+// the exact same byte-duplex interface as renderer-xterm.ts, so the Terminal
 // app and session are renderer-agnostic — only the "+" menu picks which one.
 //
 // vs xterm.js: ghostty-web parses with the same Zig VT engine as native
@@ -20,8 +20,18 @@
 // init() (idempotent, module-cached) compiles the inlined WASM once before any
 // Terminal is constructed; the module is dynamically imported only when a
 // Ghostty tab is opened, so it is paid for lazily on first launch.
+//
+// DOM-typed driver (real `dom` lib via tsconfig.drivers.json, zero `any`): the
+// vendored ghostty-web bundle (vendor/ghostty/ghostty.mjs) ships no types, so
+// the `Terminal`/`FitAddon` constructors are cast ONCE at the import seam
+// below to the structural `GhosttyTerminal`/`GhosttyFitAddon` shapes this file
+// actually touches — everything past that seam is real TypeScript.
 
-import { init, Terminal, FitAddon } from "../../../vendor/ghostty/ghostty.mjs";
+import {
+  init,
+  Terminal as TerminalCtorUntyped,
+  FitAddon as FitAddonCtorUntyped,
+} from "../../../vendor/ghostty/ghostty.mjs";
 import {
   createOscScanner,
   pathFromOsc7,
@@ -34,39 +44,72 @@ import {
 import { ANSI_KEYS, createDynamicColors } from "./term-colors.js";
 import { createPromptMarks, parseOsc133 } from "./term-marks.js";
 import { currentTheme, onThemeChange } from "./term-theme.js";
+import type { TerminalRenderer, PromptMark } from "./renderer-types.ts";
 
 const enc = new TextEncoder();
 
-let initPromise = null;
-function ensureInit() {
+// ── Vendor seam: ghostty-web is an untyped bundle, so its two constructors
+// are cast once here to the structural shape this file relies on. ──────────
+type GhosttyTheme = Record<string, string | undefined>;
+interface GhosttyDisposable {
+  dispose(): void;
+}
+interface GhosttyBuffer {
+  cursorY: number;
+  type: string;
+}
+interface GhosttyCanvasRenderer {
+  lastViewportY: number;
+  rgbToCSS(r: number, g: number, b: number): string;
+  setTheme(theme: GhosttyTheme): void;
+  __cbColorRemap?: boolean;
+}
+interface GhosttyTerminal {
+  cols: number;
+  rows: number;
+  options: { theme: GhosttyTheme };
+  renderer?: GhosttyCanvasRenderer;
+  buffer?: { active?: GhosttyBuffer };
+  onLinkActivate?: (uri: string) => void;
+  customWheelEventHandler?: (e: WheelEvent) => boolean;
+  loadAddon(addon: GhosttyFitAddon): void;
+  onData(cb: (s: string) => void): void;
+  onResize(cb: (e: { cols: number; rows: number }) => void): void;
+  open(el: HTMLElement): void;
+  write(bytes: Uint8Array): void;
+  focus(): void;
+  dispose(): void;
+  getMode(mode: number): boolean;
+  attachCustomKeyEventHandler(fn: (e: KeyboardEvent) => boolean): void;
+  getScrollbackLength(): number;
+  getViewportY(): number;
+  scrollToLine(n: number): void;
+  onScroll(cb: () => void): GhosttyDisposable;
+}
+interface GhosttyFitAddon {
+  fit(): void;
+}
+interface GhosttyTerminalCtor {
+  new (opts: {
+    fontFamily: string;
+    fontSize: number;
+    cursorBlink: boolean;
+    theme: GhosttyTheme;
+    scrollback: number;
+  }): GhosttyTerminal;
+}
+interface GhosttyFitAddonCtor {
+  new (): GhosttyFitAddon;
+}
+const Terminal = TerminalCtorUntyped as unknown as GhosttyTerminalCtor;
+const FitAddon = FitAddonCtorUntyped as unknown as GhosttyFitAddonCtor;
+
+let initPromise: Promise<void> | null = null;
+function ensureInit(): Promise<void> {
   return (initPromise ||= init());
 }
 
-/**
- * @returns {Promise<{
- *   write: (b: Uint8Array) => void,
- *   onData: (cb: (b: Uint8Array) => void) => () => void,
- *   onResize: (cb: (cols: number, rows: number) => void) => () => void,
- *   open: (el: HTMLElement) => void,
- *   fit: () => void,
- *   cols: () => number, rows: () => number,
- *   focus: () => void,
- *   onTitle: (cb: (title: string) => void) => () => void,
- *   onBell: (cb: () => void) => () => void,
- *   onCwd: (cb: (path: string) => void) => () => void,
- *   onClipboard: (cb: (text: string) => void) => () => void,
- *   onNotify: (cb: (n: { title?: string, body?: string }) => void) => () => void,
- *   onLink: (cb: (url: string) => void) => () => void,
- *   onKey: (cb: (e: KeyboardEvent) => boolean) => void,
- *   marks: () => { line: number, exit: number | undefined, running: boolean }[],
- *   onMarksChanged: (cb: () => void) => () => void,
- *   viewport: () => { top: number, rows: number, cellHeight: number },
- *   onViewportChange: (cb: () => void) => () => void,
- *   scrollToAbsLine: (line: number) => void,
- *   dispose: () => void,
- * }>}
- */
-export async function createGhosttyRenderer() {
+export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
   await ensureInit();
 
   const initialTheme = currentTheme();
@@ -94,8 +137,8 @@ export async function createGhosttyRenderer() {
   //      remaps too — accepted edge.)
   // plus a forced full redraw so every visible row repaints through the
   // remap. (§6.1 of docs/terminal.md.)
-  let liveTheme = initialTheme;
-  const remapKeys = new Map(); // "r,g,b" of the construction theme -> theme key
+  let liveTheme: GhosttyTheme = initialTheme;
+  const remapKeys = new Map<string, string>(); // "r,g,b" of the construction theme -> theme key
   for (const k of ["background", "foreground", ...ANSI_KEYS]) {
     const h = initialTheme[k];
     if (h) {
@@ -103,31 +146,31 @@ export async function createGhosttyRenderer() {
       if (!remapKeys.has(rgb)) remapKeys.set(rgb, k);
     }
   }
-  const installColorRemap = (r) => {
+  const installColorRemap = (r: GhosttyCanvasRenderer) => {
     if (r.__cbColorRemap) return;
     r.__cbColorRemap = true;
     const orig = r.rgbToCSS.bind(r);
-    r.rgbToCSS = (R, G, B) => {
+    r.rgbToCSS = (R: number, G: number, B: number) => {
       const key = remapKeys.get(`${R},${G},${B}`);
       return (key && liveTheme[key]) || orig(R, G, B);
     };
   };
   const fullRedraw = () => {
-    const r = /** @type {any} */ (term).renderer;
+    const r = term.renderer;
     if (r) r.lastViewportY = -1; // render loop treats a viewport delta as "redraw all"
   };
   const colors = createDynamicColors({
     getBase: currentTheme,
-    apply: (theme) => {
+    apply: (theme: GhosttyTheme) => {
       liveTheme = theme;
-      const r = /** @type {any} */ (term).renderer;
+      const r = term.renderer;
       if (r) {
         installColorRemap(r);
         r.setTheme(theme);
         fullRedraw();
       } else term.options.theme = theme; // before open(): plain option set
     },
-    respond: (s) => emitData(enc.encode(s)),
+    respond: (s: string) => emitData(enc.encode(s)),
   });
   // Desktop light/dark flip → re-merge program overrides over the new base.
   const offTheme = onThemeChange(() => colors.reapply());
@@ -138,13 +181,12 @@ export async function createGhosttyRenderer() {
   // the shell emits 133;A immediately before the prompt text in the same
   // flush, so the post-write cursor row IS the prompt row.
   const marks = createPromptMarks();
-  /** @type {{kind:string, status?:number}[]} */
-  let pendingMarks = [];
+  let pendingMarks: { kind: string; status?: number }[] = [];
   const flushMarks = () => {
     if (!pendingMarks.length) return;
     const queued = pendingMarks;
     pendingMarks = [];
-    const buf = /** @type {any} */ (term).buffer?.active;
+    const buf = term.buffer?.active;
     if (!buf || buf.type === "alternate") return; // no marks on the alt screen
     for (const m of queued) {
       if (m.kind === "prompt") marks.prompt(term.getScrollbackLength() + buf.cursorY);
@@ -161,7 +203,7 @@ export async function createGhosttyRenderer() {
   // write() chunks isn't doubled). Bytes (not a decoded string) so ghostty's
   // WASM parser keeps doing the UTF-8 stream-decoding.
   let prevByte = 0;
-  function convertEol(bytes) {
+  function convertEol(bytes: Uint8Array): Uint8Array {
     const out = new Uint8Array(bytes.length * 2);
     let j = 0;
     for (let i = 0; i < bytes.length; i++) {
@@ -175,18 +217,18 @@ export async function createGhosttyRenderer() {
   const fit = new FitAddon();
   term.loadAddon(fit);
 
-  const dataCbs = new Set();
-  const resizeCbs = new Set();
-  const titleCbs = new Set();
-  const bellCbs = new Set();
-  const cwdCbs = new Set();
-  const clipboardCbs = new Set();
-  const notifyCbs = new Set();
-  const linkCbs = new Set();
-  const fire = (set, arg) => {
+  const dataCbs = new Set<(b: Uint8Array) => void>();
+  const resizeCbs = new Set<(e: { cols: number; rows: number }) => void>();
+  const titleCbs = new Set<(title: string) => void>();
+  const bellCbs = new Set<() => void>();
+  const cwdCbs = new Set<(path: string) => void>();
+  const clipboardCbs = new Set<(text: string) => void>();
+  const notifyCbs = new Set<(n: { title?: string; body?: string }) => void>();
+  const linkCbs = new Set<(url: string) => void>();
+  const fire = <T>(set: Set<(arg: T) => void>, arg: T) => {
     for (const cb of set) cb(arg);
   };
-  const emitData = (bytes) => fire(dataCbs, bytes);
+  const emitData = (bytes: Uint8Array) => fire(dataCbs, bytes);
 
   // OSC 8 hyperlinks (and ghostty's own bare-URL auto-detection). Upstream
   // ghostty-web hardcodes window.open on a link Ctrl/⌘-click, which would pop a
@@ -197,7 +239,7 @@ export async function createGhosttyRenderer() {
   // ghostty falls back to window.open. (Resolving the OSC 8 URI at all needs the
   // ghostty-web prerelease pinned in vendor/package.json — stable 0.4.0 stubs
   // getHyperlinkUri to null, so only bare-URL auto-detection lit up there.)
-  /** @type {any} */ (term).onLinkActivate = (uri) => fire(linkCbs, uri);
+  term.onLinkActivate = (uri: string) => fire(linkCbs, uri);
 
   // OSC handling. ghostty-web's own detector is string-only, so scan the byte
   // stream ourselves: 0/2 → tab title, 7 → cwd (new-tab-here), 52 → clipboard,
@@ -208,9 +250,11 @@ export async function createGhosttyRenderer() {
   // its bell event for any 0x07 anywhere in a write chunk, including the BEL
   // that terminates an OSC, so the shell's per-prompt title/cwd reports would
   // ring it constantly. The scanner knows OSC state and only reports real BELs.
-  const kittyNotify = createKittyNotifications((n) => fire(notifyCbs, n));
+  const kittyNotify = createKittyNotifications((n: { title?: string; body?: string }) =>
+    fire(notifyCbs, n),
+  );
   const scanOsc = createOscScanner(
-    (code, payload, terminator) => {
+    (code: string, payload: string, terminator: string) => {
       if (colors.handle(code, payload, terminator)) return; // 10/11/12, 4/104, 110-112
       if (code === "133") {
         const m = parseOsc133(payload);
@@ -236,54 +280,62 @@ export async function createGhosttyRenderer() {
     () => fire(bellCbs, undefined),
   );
 
-  term.onData((s) => emitData(enc.encode(s)));
-  term.onResize(({ cols, rows }) => fire(resizeCbs, { cols, rows }));
+  term.onData((s: string) => emitData(enc.encode(s)));
+  term.onResize(({ cols, rows }: { cols: number; rows: number }) =>
+    fire(resizeCbs, { cols, rows }),
+  );
 
   // ── Mouse + focus reporting ───────────────────────────────────────────────
   // The engine tracks the DECSET modes (getMode) but never sends the reports,
   // and its own mouse listeners do text selection. Attach capture-phase
   // listeners on the host so they preempt selection while a program has mouse
   // tracking on; pass through (do nothing) otherwise so selection still works.
-  let host = null;
+  let host: HTMLElement | null = null;
   let dragging = false;
   let heldButton = 0; // the button held during a drag (e.button is 0 on move)
-  const cellFromEvent = (e) => {
+  const cellFromEvent = (e: MouseEvent) => {
     const canvas = host?.querySelector("canvas");
-    const rect = (canvas ?? host).getBoundingClientRect();
-    const cw = rect.width / term.cols || 1;
-    const ch = rect.height / term.rows || 1;
-    const col = Math.min(Math.max(Math.floor((e.clientX - rect.left) / cw) + 1, 1), term.cols);
-    const row = Math.min(Math.max(Math.floor((e.clientY - rect.top) / ch) + 1, 1), term.rows);
+    const rect = (canvas ?? host)?.getBoundingClientRect();
+    const cw = (rect?.width ?? 0) / term.cols || 1;
+    const ch = (rect?.height ?? 0) / term.rows || 1;
+    const col = Math.min(
+      Math.max(Math.floor((e.clientX - (rect?.left ?? 0)) / cw) + 1, 1),
+      term.cols,
+    );
+    const row = Math.min(
+      Math.max(Math.floor((e.clientY - (rect?.top ?? 0)) / ch) + 1, 1),
+      term.rows,
+    );
     return { col, row };
   };
-  const mods = (e) => ({ shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey });
-  const reportMouse = (type, e, button) => {
+  const mods = (e: MouseEvent) => ({ shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey });
+  const reportMouse = (type: "down" | "up" | "move" | "wheel", e: MouseEvent, button: number) => {
     const { col, row } = cellFromEvent(e);
     emitData(encodeMouse({ type, button, col, row, ...mods(e), sgr: !!term.getMode(1006) }));
     e.preventDefault();
     e.stopImmediatePropagation(); // keep ghostty's selection handlers from firing
   };
-  const onMouseDown = (e) => {
-    if (!mouseTrackingMode((m) => term.getMode(m))) return;
+  const onMouseDown = (e: MouseEvent) => {
+    if (!mouseTrackingMode((m: number) => term.getMode(m))) return;
     dragging = true;
     heldButton = e.button;
     reportMouse("down", e, e.button);
   };
-  const onMouseMove = (e) => {
-    const mode = mouseTrackingMode((m) => term.getMode(m));
+  const onMouseMove = (e: MouseEvent) => {
+    const mode = mouseTrackingMode((m: number) => term.getMode(m));
     if (mode === 1003 || (mode === 1002 && dragging)) reportMouse("move", e, heldButton);
   };
-  const onMouseUp = (e) => {
+  const onMouseUp = (e: MouseEvent) => {
     if (!dragging) return;
     dragging = false;
-    if (mouseTrackingMode((m) => term.getMode(m))) reportMouse("up", e, heldButton);
+    if (mouseTrackingMode((m: number) => term.getMode(m))) reportMouse("up", e, heldButton);
   };
   const onFocus = () => term.getMode(1004) && emitData(enc.encode("\x1b[I"));
   const onBlur = () => term.getMode(1004) && emitData(enc.encode("\x1b[O"));
   // Wheel → mouse report when tracking is on (else ghostty's own scroll/altscreen
   // mapping runs). Returning truthy tells ghostty we handled it.
-  term.customWheelEventHandler = (e) => {
-    if (!mouseTrackingMode((m) => term.getMode(m))) return false;
+  term.customWheelEventHandler = (e: WheelEvent): boolean => {
+    if (!mouseTrackingMode((m: number) => term.getMode(m))) return false;
     const { col, row } = cellFromEvent(e);
     emitData(
       encodeMouse({
@@ -306,22 +358,24 @@ export async function createGhosttyRenderer() {
     }
   };
 
-  const subscribe = (set) => (cb) => (set.add(cb), () => set.delete(cb));
+  const subscribe =
+    <T>(set: Set<(arg: T) => void>) =>
+    (cb: (arg: T) => void) => (set.add(cb), () => set.delete(cb));
 
   return {
-    write: (bytes) => {
+    write: (bytes: Uint8Array) => {
       if (bytes.length === 0) return; // ghostty's ring buffer faults on len-0 writes
       scanOsc(bytes);
       term.write(convertEol(bytes)); // synchronous — wasm parses before return
       flushMarks();
     },
     onData: subscribe(dataCbs),
-    onResize: (cb) => {
-      const wrap = ({ cols, rows }) => cb(cols, rows);
+    onResize: (cb: (cols: number, rows: number) => void) => {
+      const wrap = ({ cols, rows }: { cols: number; rows: number }) => cb(cols, rows);
       resizeCbs.add(wrap);
       return () => resizeCbs.delete(wrap);
     },
-    open: (el) => {
+    open: (el: HTMLElement) => {
       host = el;
       term.open(el);
       el.addEventListener("mousedown", onMouseDown, true);
@@ -346,13 +400,13 @@ export async function createGhosttyRenderer() {
     // xterm treats truthy as "keep processing". The app's handleKey uses the
     // xterm convention (true = pass through, false = swallow our shortcut), so
     // flip the result here — otherwise ghostty swallows every keystroke.
-    onKey: (cb) => term.attachCustomKeyEventHandler((e) => !cb(e)),
+    onKey: (cb: (e: KeyboardEvent) => boolean) => term.attachCustomKeyEventHandler((e) => !cb(e)),
     // OSC 133 prompt marks + the viewport geometry the gutter overlay needs.
     // Lines are absolute buffer coordinates (scrollback + screen row);
     // ghostty's viewportY counts UP from the live bottom, so the top visible
     // line is scrollbackLength - viewportY.
-    marks: () => marks.list(),
-    onMarksChanged: (cb) => marks.onChange(cb),
+    marks: (): PromptMark[] => marks.list(),
+    onMarksChanged: (cb: () => void) => marks.onChange(cb),
     viewport: () => {
       const canvas = host?.querySelector("canvas");
       const h = canvas ? canvas.getBoundingClientRect().height : 0;
@@ -362,11 +416,11 @@ export async function createGhosttyRenderer() {
         cellHeight: term.rows ? h / term.rows : 0,
       };
     },
-    onViewportChange: (cb) => {
+    onViewportChange: (cb: () => void) => {
       const d = term.onScroll(() => cb());
       return () => d.dispose();
     },
-    scrollToAbsLine: (line) => {
+    scrollToAbsLine: (line: number) => {
       const sb = term.getScrollbackLength();
       term.scrollToLine(Math.max(0, Math.min(sb, sb - line)));
     },

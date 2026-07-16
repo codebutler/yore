@@ -163,8 +163,15 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   // keystroke. The live partial (the "(qemu) " prompt) is a second bound Box
   // below it, and an effect keeps it scrolled into view as output grows.
   const scrollbackText = computed(() => monitorLines.get().join("\n"));
-  const scrollback = new Box().whiteSpace("pre").color(fg(0.85)).bindText(scrollbackText);
-  const partialLine = new Box().whiteSpace("pre").color(accent(0.9)).bindText(monitorPartial);
+  // Fixed light-on-dark colors, NOT theme tokens: the console is a
+  // terminal-styled surface on a hard-coded dark background (same precedent as
+  // the guest screen host's `#000` above), and tokens like fg()/accent() invert
+  // in the light theme — dark text on the dark panel, unreadable (bug fixed
+  // once already; don't "fix" these back to tokens).
+  const CONSOLE_TEXT = "#c8c8c8"; // scrollback: fixed light grey
+  const CONSOLE_PROMPT = "#8fd48f"; // live "(qemu) " prompt + input chevron: terminal green
+  const scrollback = new Box().whiteSpace("pre").color(CONSOLE_TEXT).bindText(scrollbackText);
+  const partialLine = new Box().whiteSpace("pre").color(CONSOLE_PROMPT).bindText(monitorPartial);
   const consoleScroll = new Box()
     .flex("1 1 auto")
     .minH(0)
@@ -202,7 +209,7 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
     .p(6)
     .borderTop(fg(0.15))
     .bg(bgWindow())
-    .children([new Icon("chevron-right").w(14).h(14).color(accent(0.9)), monitorInput]);
+    .children([new Icon("chevron-right").w(14).h(14).color(CONSOLE_PROMPT), monitorInput]);
 
   const consolePanel = new Box()
     .flexCol()

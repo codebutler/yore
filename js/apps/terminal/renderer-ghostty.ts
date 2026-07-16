@@ -43,7 +43,7 @@ import {
 } from "./term-protocol.js";
 import { ANSI_KEYS, createDynamicColors } from "./term-colors.js";
 import { createPromptMarks, parseOsc133 } from "./term-marks.js";
-import { currentTheme, onThemeChange } from "./term-theme.js";
+import { currentTheme, onThemeChange } from "./term-theme.ts";
 import type { TerminalRenderer, PromptMark } from "./renderer-types.ts";
 
 const enc = new TextEncoder();

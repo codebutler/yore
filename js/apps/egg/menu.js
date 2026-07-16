@@ -33,7 +33,7 @@ async function getMinigameMod() {
 
 let soundsMod = null;
 async function getSoundsMod() {
-  if (!soundsMod) soundsMod = await import("./sounds.js");
+  if (!soundsMod) soundsMod = await import("./sounds.ts");
   return soundsMod;
 }
 

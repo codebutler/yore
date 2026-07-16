@@ -12,7 +12,7 @@
 //      prefix carries the signal there).
 
 import { subscribe, getState } from "./state.js";
-import { beep } from "./sounds.js";
+import { beep } from "./sounds.ts";
 import { update as updateTray } from "../../taskbar/tray.js";
 import { WINDOW_SEL } from "../../window-manager/window-el.js";
 

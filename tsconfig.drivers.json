@@ -35,6 +35,7 @@
     "js/apps/filer/filer-window.ts",
     "js/apps/glider/glider-window.ts",
     "js/apps/hearts/hearts-window.ts",
+    "js/apps/hearts/hearts.ts",
     "js/apps/internals/sys-driver.ts",
     "js/apps/machines/screen-host.ts",
     "js/apps/mail/mail-window.ts",

@@ -34,7 +34,6 @@
    class the engine stamps via `classList` at runtime, independent of whether
    any stylesheet declares a rule for it. See sdk/gui/surface.ts's
    "Class-vocabulary contract" section for the full guard list. */
-@import "cb-kb-help.css";
 @import "cb-screensaver.css";
 /* cb-dialog.css used to @import here. Deleted (epic #420 dialogs PR4 — the
    window/document is dialogs-as-widgets PR4): its body-scoped rules

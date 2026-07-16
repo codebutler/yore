@@ -19,6 +19,10 @@
   "files": [
     "js/apps/tasks/view.ts",
     "js/apps/tasks/index.ts",
+    "js/apps/usage/index.ts",
+    "js/apps/usage/view.ts",
+    "js/apps/usage/store.ts",
+    "js/apps/usage/usage-model.ts",
     "js/apps/calc/calc.ts",
     "js/apps/calc/index.ts",
     "js/apps/calc/scripting.ts",

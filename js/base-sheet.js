@@ -1601,6 +1601,12 @@ export function layeredScrollbarSheet(layerName) {
 //      installDocumentBaseSheets() runs first, at js/main.js's very top, so
 //      `.cb-desktop-glyph` still lands later in adoptedStyleSheets and
 //      still wins — see sdk/gui/desktop.ts's cascade-origin note).
+//      `cb-properties` left the list too, when css/cb-properties.css was
+//      retired (shell-migration epic #420, picker-family PR-A5) — Info's
+//      glyph never actually carried a `.cb-glyph` size override (the
+//      classic file's own comment said so), so there was nothing to
+//      preserve; properties-window.js's toolkit body just rides the
+//      unmodified 28px `.cb-glyph` default.
 //
 //   2. WRAPPED in `@layer` (so it always loses to unlayered rules): now
 //      base.css also lost the fights it must WIN on SPECIFICITY —

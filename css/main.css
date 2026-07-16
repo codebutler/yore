@@ -108,7 +108,9 @@
    a document-adopted sheet can never reach). Same "adopted sheets sort
    after every real sheet" caveat as the base.css/icons.css and taskbar
    moves noted above. */
-@import "cb-properties.css";
+/* cb-properties.css retired: shell-migration epic #420, picker-family
+   PR-A5 — properties-window.js's body is now sdk/gui toolkit widgets
+   (Box/Label/SectionHeader/Button), styled entirely with fluent calls. */
 @import "cb-quick-look.css";
 @import "bsod.css";
 @import "boot-session.css";

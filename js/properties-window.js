@@ -5,16 +5,26 @@
 // inode id (not its path). When the file is renamed/moved/modified
 // the helper fires and we re-fetch + repaint. When the file is
 // deleted the window closes itself.
+//
+// Body is built from sdk/gui toolkit widgets (shell-migration epic #420,
+// picker-family PR-A5) — css/cb-properties.css is retired; every rule that
+// survives lives as a fluent style call below. This module sits in
+// desktop/index.js's static boot graph (desktop → icon-menu.js →
+// properties-window.js, all pre-swControlled), so — exactly like
+// js/dialog.js — the toolkit is pulled in with a memoized DYNAMIC import
+// rather than a static top-level one; a static `sdk/gui/toolkit.ts` import
+// here would break the very first, pre-service-worker page load.
 
 import { mountWindow } from "./app-mount.js";
-import { importCss } from "./css-import.js";
-// Properties body is isolated like every app window; adopt its own sheet
-// into the shadow root (it's no longer reachable from the global document).
-const styleSheet = importCss(import.meta.url, "../css/cb-properties.css");
 import { restoreFromTrash, isSharedPath, readBlob } from "./vfs/index.js";
 import { closeWindow } from "./window-actions.js";
 import { followById } from "./follow-by-id.js";
 import { createGlyph, glyphForEntry } from "./icon-glyph.js";
+
+let toolkitPromise = null;
+function loadToolkit() {
+  return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
+}
 
 const TRASH_PREFIX = "/Home/Trash/";
 function isInTrash(path) {
@@ -99,70 +109,69 @@ function formatValue(v) {
   }
 }
 
-function row(label, value) {
-  const r = document.createElement("div");
-  r.className = "cb-props-row";
-  const l = document.createElement("div");
-  l.className = "cb-props-label";
-  l.textContent = label;
-  const v = document.createElement("div");
-  v.className = "cb-props-value";
-  v.textContent = value;
-  r.appendChild(l);
-  r.appendChild(v);
-  return r;
+// Appends one label/value pair as two grid items (`list` is a
+// `gridCols("max-content 1fr")` Box — no row wrapper needed since the grid
+// itself places children two-per-row in document order, the toolkit
+// equivalent of the classic `.cb-props-row { display: contents }`).
+function addRow(tk, list, label, value) {
+  list.child(new tk.Label().align("right").color(tk.fg(0.55)).text(label));
+  list.child(new tk.Label().wordBreak("break-all").color(tk.fg(0.9)).text(value));
 }
 
-function sectionHeading(text) {
-  const h = document.createElement("div");
-  h.className = "cb-props-section";
-  h.textContent = text;
-  return h;
+function sectionHeading(tk, text) {
+  // Reproduces the classic `.cb-props-section`: 12px dim uppercase caption
+  // with a top hairline + 4px top padding (SectionHeader's own default is a
+  // 0.06em tracking + no border — override to the classic 0.05em + top rule).
+  return new tk.SectionHeader(text).letterSpacing(0.05).padT(4).borderTop(tk.accent(0.2));
 }
 
 /**
  * @param {*} entry
  * @param {{ onRestore?: any }} [opts]
  */
-function buildBody(entry, { onRestore } = {}) {
-  const root = document.createElement("div");
-  root.className = "cb-props";
-  const head = document.createElement("div");
-  head.className = "cb-props-head";
-  head.appendChild(
+async function buildBody(entry, { onRestore } = {}) {
+  const tk = await loadToolkit();
+  const { Box, Label, Button } = tk;
+
+  const root = new Box().flexCol().gap(12).p(12).boxBorder().w("100%").h("100%").scrollY();
+
+  const head = new Box().flexRow().items("center").gap(10).padB(8).borderBottom(tk.accent(0.35));
+  head.adoptEl(
     createGlyph(glyphForEntry(entry), {
-      className: "cb-props-icon",
       isAlias: entry.type === "alias" || entry.type === "shortcut",
       isShared: entry.type === "folder" && isSharedPath(entry.path),
     }),
   );
-  const title = document.createElement("div");
-  title.className = "cb-props-title";
-  title.textContent = entry.label || entry.name || "";
-  head.appendChild(title);
-  root.appendChild(head);
+  head.child(
+    new Label()
+      .size(16)
+      .weight(500)
+      .color(tk.fg(1))
+      .wordBreak("break-word")
+      .text(entry.label || entry.name || ""),
+  );
+  root.child(head);
 
   const inTrash = isInTrash(entry.path);
 
-  const list = document.createElement("div");
-  list.className = "cb-props-list";
+  const list = new Box().gridCols("max-content 1fr").columnGap(12).rowGap(4);
   if (inTrash && entry.originalPath) {
-    list.appendChild(row("Original Path", entry.originalPath));
+    addRow(tk, list, "Original Path", entry.originalPath);
   } else {
-    list.appendChild(row("Path", entry.path || ""));
+    addRow(tk, list, "Path", entry.path || "");
   }
-  list.appendChild(row("Type", entry.type || ""));
+  addRow(tk, list, "Type", entry.type || "");
   if (entry.type !== "folder") {
     const size = entrySize(entry);
-    if (size != null) list.appendChild(row("Size", formatBytes(size)));
+    if (size != null) addRow(tk, list, "Size", formatBytes(size));
   }
-  if (entry.target) list.appendChild(row("Target", entry.target));
-  if (entry.appId) list.appendChild(row("App", entry.appId));
-  if (entry.year) list.appendChild(row("Year", entry.year));
+  if (entry.target) addRow(tk, list, "Target", entry.target);
+  if (entry.appId) addRow(tk, list, "App", entry.appId);
+  if (entry.year) addRow(tk, list, "Year", entry.year);
   if (entry.modifiedAt) {
-    list.appendChild(row("Modified", new Date(entry.modifiedAt).toLocaleString()));
+    addRow(tk, list, "Modified", new Date(entry.modifiedAt).toLocaleString());
   }
-  root.appendChild(list);
+  root.child(list);
 
   // Auto-metadata: every own field on the record that isn't already
   // shown in the File section above and isn't system bookkeeping. Drives
@@ -170,40 +179,57 @@ function buildBody(entry, { onRestore } = {}) {
   // record-level xattrs. Re-renders on followById fires from
   // showProperties below, so dragging a sticky updates its open Info
   // window live.
-  const metaRows = [];
+  const metaEntries = [];
   for (const key of Object.keys(entry)) {
     if (SYSTEM_FIELDS.has(key)) continue;
     const value = entry[key];
     if (value === undefined) continue;
-    metaRows.push(row(titleCase(key), formatValue(value)));
+    metaEntries.push([titleCase(key), formatValue(value)]);
   }
-  if (metaRows.length) {
-    root.appendChild(sectionHeading("Metadata"));
-    const meta = document.createElement("div");
-    meta.className = "cb-props-list";
-    for (const r of metaRows) meta.appendChild(r);
-    root.appendChild(meta);
+  if (metaEntries.length) {
+    root.child(sectionHeading(tk, "Metadata"));
+    const meta = new Box().gridCols("max-content 1fr").columnGap(12).rowGap(4);
+    for (const [label, value] of metaEntries) addRow(tk, meta, label, value);
+    root.child(meta);
   }
 
   if (inTrash) {
-    const actions = document.createElement("div");
-    actions.className = "cb-props-actions";
-    const btn = document.createElement("button");
-    btn.className = "cb-props-button";
-    btn.textContent = "Restore";
-    btn.addEventListener("click", () => onRestore?.());
-    actions.appendChild(btn);
-    root.appendChild(actions);
+    const actions = new Box().flexRow().justify("end").padT(4);
+    actions.child(
+      new Button("Restore")
+        .minW(0)
+        // The classic `.cb-props-button` set `font: inherit` — the shorthand
+        // also resets line-height to the inherited "normal" (not just
+        // font-size), which is what makes the button 24px tall instead of
+        // Button's own default 18px line-height (see gui-apps.md's "font:
+        // inherit (the shorthand) recipe").
+        .lineHeight("normal")
+        .padX(10)
+        .padY(4)
+        .bg(tk.accent(0.08))
+        .border(tk.accent(0.35))
+        .hover((s) => s.bg(tk.accent(0.18)))
+        .onClick(() => onRestore?.()),
+    );
+    root.child(actions);
   }
 
-  return root;
+  return root.el;
 }
 
 function repaint(win, entry, opts) {
   const root = win.$root;
   if (!root) return;
-  while (root.firstChild) root.removeChild(root.firstChild);
-  root.appendChild(buildBody(entry, opts));
+  buildBody(entry, opts).then((el) => {
+    // A followById fire that lands after the window closed (or after a
+    // newer repaint already ran) must not resurrect stale content — $root
+    // stays live for the window's whole lifetime, so re-check it's still
+    // the same one we started with isn't needed: repaint always rebuilds
+    // from the CURRENT entry, so a late-arriving repaint is simply a
+    // superseded-but-still-correct render.
+    while (root.firstChild) root.removeChild(root.firstChild);
+    root.appendChild(el);
+  });
   win.setTitle((entry.label || entry.name || "Info").toUpperCase());
 }
 
@@ -249,7 +275,11 @@ export async function showProperties(entry) {
     width: 360,
     height: 360,
     isolated: true,
-    styles: [styleSheet],
+    // This body is built entirely from sdk/gui toolkit widgets (Button's
+    // hover/press wash), so it needs the layered base sheet the same way
+    // js/dialog.js's toolkit-widget dialogs do — see that module's
+    // `layeredBase` comment for the full rationale.
+    layeredBase: true,
     body: () => buildBody(currentEntry, { onRestore }),
   });
 

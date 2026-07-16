@@ -20,5 +20,5 @@ export const appManifest = {
   keywords: ["snake", "nibbles", "arcade", "classic", "game"],
   help: "js/apps/snake/help.md",
   scheme: "snake",
-  module: () => import("./app.js"),
+  module: () => import("./app.ts"),
 };

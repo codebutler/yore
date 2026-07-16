@@ -20,5 +20,5 @@ export const appManifest = {
   keywords: ["mines", "minesweeper", "puzzle", "bombs", "grid", "game"],
   help: "js/apps/mines/help.md",
   scheme: "mines",
-  module: () => import("./app.js"),
+  module: () => import("./app.ts"),
 };

@@ -20,5 +20,5 @@ export const appManifest = {
   keywords: ["walls", "pong", "paddle", "ball", "arcade", "game"],
   help: "js/apps/walls/help.md",
   scheme: "walls",
-  module: () => import("./app.js"),
+  module: () => import("./app.ts"),
 };

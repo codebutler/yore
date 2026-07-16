@@ -20,5 +20,5 @@ export const appManifest = {
   keywords: ["invaders", "space invaders", "shooter", "arcade", "aliens", "game"],
   help: "js/apps/invaders/help.md",
   scheme: "invaders",
-  module: () => import("./app.js"),
+  module: () => import("./app.ts"),
 };

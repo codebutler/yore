@@ -15,9 +15,14 @@
 // machine" regardless of which app the extension routed to.
 
 import { appWindows, loadAppModule } from "../../app-registry.js";
-import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../window-actions.js";
+import {
+  showWindowGroup,
+  hideWindowGroup,
+  closeWindow,
+  destroyWindowGroup,
+} from "../../window-actions.js";
 import { mountToolkitInstanceWindow, onWindowClose } from "../../gui-app.ts";
-import { alertDialog, confirmDialog } from "../../dialog.js";
+import { alertDialog, confirmDialog, progressDialog } from "../../dialog.js";
 import { stat as vfsStat, list as vfsList, readBlob, isWritablePath } from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
 import { buildWineView } from "./view.ts";
@@ -122,9 +127,10 @@ export function create() {
     // writable; a read-only location (a mounted disc) gets a transient C:\.
     const exeDir = String(entry.path).slice(0, String(entry.path).lastIndexOf("/"));
     const mirrorDir = exeDir && isWritablePath(exeDir) ? exeDir : undefined;
-    // This window starts as a small boot panel and BECOMES the program's first
-    // window on adoption; further guest windows mount their own cb-windows from
-    // the driver. Decoration mode (settings.ts) decides the framing:
+    // This window stays HIDDEN during boot (a standard progress dialog narrates
+    // the phase) and BECOMES the program's first window on adoption; further
+    // guest windows mount their own cb-windows from the driver. Decoration mode
+    // (settings.ts) decides the framing:
     //   managed — pc's titlebar is the frame (default).
     //   native  — the guest's Win98 titlebar is the frame; mount chromeless
     //             (noTitlebar + wl-csd), matching pc's CSD Wayland clients.
@@ -132,6 +138,13 @@ export function create() {
     const native = mode === "native";
     let winRef: unknown = null;
     let instRef: WineWindowInstance | null = null;
+    // The standard boot progress dialog (js/dialog.js) — created just before
+    // boot, dismissed on adoption or when the window closes.
+    let loading: { setMessage: (m: string) => void; close: () => void } | null = null;
+    // The primary window stays HIDDEN while booting; `revealPrimary` shows it on
+    // adoption. Declared here (assigned post-mount) so the driver's onAdopted
+    // callback — wired at build time, before `win` exists — can reach `win`.
+    let revealPrimary = () => {};
     const { win, value } = await mountToolkitInstanceWindow<WineWindowInstance>(
       {
         app: "wine",
@@ -174,8 +187,14 @@ export function create() {
           driver = makeDriver(
             el,
             {
-              onStatus: (m) => view.setStatus(m),
-              setStatusVisible: (v) => view.setStatusVisible(v),
+              onStatus: (m) => loading?.setMessage(m),
+              onAdopted: () => {
+                // The guest's first window appeared: reveal this (hidden)
+                // window and dismiss the boot dialog.
+                revealPrimary();
+                loading?.close();
+                loading = null;
+              },
               setTitle: (t) => chrome.setTitle(t),
               getPrimaryWin: () => winRef,
             },
@@ -188,17 +207,27 @@ export function create() {
     winRef = win;
     // Native: the driver strips pc's own frame (wl-csd) on the primary window
     // when it adopts it — kept in the DOM-typed driver, not here (no-DOM gate).
-    showWindowGroup(win);
+    revealPrimary = () => showWindowGroup(win);
     const inst = value;
     instRef = inst;
     onWindowClose(win, () => {
       inst.driver.teardown();
       drivers.delete(inst.driver);
+      loading?.close();
+      loading = null;
     });
     if (!inst.booted) {
-      // Cache hits (re-opening the same exe) just refocus the running guest.
+      // Fresh launch: keep the window HIDDEN and narrate the boot in a standard
+      // progress dialog (indeterminate bar + Cancel). Cancel closes the window
+      // → teardown. The window is revealed on adoption; a boot that never opens
+      // a window is closed + explained by the driver (failWithoutWindow).
       inst.booted = true;
       drivers.add(inst.driver);
+      loading = progressDialog({
+        title: name,
+        message: "Starting…",
+        onCancel: () => void closeWindow(win),
+      });
       void inst.driver
         .boot({
           name,
@@ -210,8 +239,12 @@ export function create() {
           dlls: opts.dlls,
         })
         .catch(() => {
-          /* surfaced in the statusbar by the driver */
+          /* surfaced by the driver (failWithoutWindow / statusbar) */
         });
+    } else {
+      // Cache hit (re-opening the same exe): the guest's already running — just
+      // bring its window back to the front.
+      showWindowGroup(win);
     }
   }
 

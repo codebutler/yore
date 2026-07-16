@@ -430,6 +430,137 @@ export function customDialog({
   });
 }
 
+// progressDialog — a standard "please wait" surface: a status line, an
+// indeterminate progress bar, and a Cancel button. Unlike every dialog above
+// (which resolves when the user picks a button), this one stays open until the
+// CALLER dismisses it — the work it's tracking finished — or the user cancels.
+// It's the standard chrome for a background step (compiling, loading,
+// connecting) the user can back out of.
+//
+//   const p = progressDialog({ title: 'Notepad', message: 'Starting…',
+//                              onCancel: () => abort() });
+//   p.setMessage('Loading…');
+//   ...
+//   p.close();               // work done — dismiss it
+//
+// Deliberately NOT modal: it mounts as an ordinary centered floating window
+// (no backdrop dim, no inert), so the rest of the desktop stays fully usable
+// while the work runs. Cancel / titlebar-× invoke `onCancel` once and close it;
+// close() is idempotent and does NOT invoke onCancel (it's the success path).
+// The bar is indeterminate (a fresh <progress> with no value → the base sheet's
+// marching hatch). Returns { setMessage(str), close() }.
+/**
+ * @param {{ title?: string, message?: string, cancelLabel?: string,
+ *           onCancel?: () => void }} [opts]
+ * @returns {{ setMessage: (m: string) => void, close: () => void }}
+ */
+export function progressDialog({ title, message = "", cancelLabel, onCancel } = {}) {
+  let settled = false;
+  let win = /** @type {any} */ (null);
+  let disposeContent = () => {};
+  let labelRef = /** @type {any} */ (null);
+  // Captured from the dynamic window-actions import (static import would cycle:
+  // window-actions.js imports confirmDialog from here). destroyWindowGroup
+  // removes the floating window WITHOUT re-entering closeWindow → _closeAction.
+  let destroyFn = /** @type {null | ((w: any) => void)} */ (null);
+
+  function teardown() {
+    if (settled) return;
+    settled = true;
+    disposeContent();
+    if (win && destroyFn) destroyFn(win);
+  }
+  function doCancel() {
+    if (settled) return;
+    teardown();
+    onCancel?.();
+  }
+
+  Promise.all([import("./app-mount.js"), import("./window-actions.js"), loadToolkit()]).then(
+    ([{ mountWindow }, { destroyWindowGroup }, tk]) => {
+      destroyFn = destroyWindowGroup;
+      const { Box, Label, Button, Progress } = tk;
+      const mobile = isMobile();
+
+      const bodyBox = new Box()
+        .cls("cb-dialog-body")
+        .flexCol()
+        .gap(12)
+        .padX(16)
+        .padT(16)
+        .padB(18)
+        .size(17)
+        .lineHeight(1.3);
+      if (mobile) bodyBox.padX(20).padY(20);
+      const label = new Label().text(message);
+      labelRef = label;
+      // A fresh <progress> carries no `value` → the base sheet's indeterminate
+      // marching hatch (js/base-sheet.js `progress:not([value])`).
+      const bar = new Progress().w("100%");
+      bodyBox.child(label).child(bar);
+
+      const btnsBox = new Box()
+        .cls("cb-actions")
+        .cls("cb-dialog-buttons")
+        .flexRow()
+        .justify("end")
+        .flexNone()
+        .gap(8)
+        .padX(12)
+        .padB(12);
+      if (mobile) {
+        btnsBox.padT(12).padX(16).padB("calc(12px + env(safe-area-inset-bottom))").gap(10);
+      }
+      const cancelBtn = new Button(cancelLabel || "Cancel").cls("cb-dialog-btn").dialog({ mobile });
+      cancelBtn.onClick(() => doCancel());
+      btnsBox.child(cancelBtn);
+
+      disposeContent = () => {
+        bodyBox.dispose();
+        btnsBox.dispose();
+      };
+
+      return mountWindow({
+        app: "dialog",
+        title: title || "",
+        // .cb-dialog gives the dialog frame; `center` lands it centered
+        // (shrink-to-fit). NOT modal/sheet — an ordinary floating window, so
+        // nothing dims and the desktop stays interactive.
+        classNames: "cb-dialog",
+        center: true,
+        noMinimize: true,
+        noMaximize: true,
+        noResize: true,
+        noTaskButton: true,
+        layeredBase: true,
+        body: [bodyBox.el, btnsBox.el],
+      }).then((w) => {
+        win = w;
+        if (settled) {
+          // Cancelled/closed before the mount resolved — tear the window down.
+          destroyFn?.(win);
+          return;
+        }
+        // Titlebar-× → cancel (destroyWindowGroup in teardown avoids the
+        // closeWindow → _closeAction recursion). No global Esc handler: this
+        // is a non-modal floating window, so it must not swallow Escape from
+        // the rest of the (still-usable) desktop — Cancel / × are the outs.
+        win._closeAction = () => doCancel();
+      });
+    },
+  );
+
+  return {
+    setMessage(m) {
+      message = m;
+      labelRef?.text(m);
+    },
+    close() {
+      teardown();
+    },
+  };
+}
+
 // promptDialog — single-line text input. Drop-in replacement for
 // window.prompt. Resolves to the entered string (trimmed by default)
 // on OK, or null on Cancel/Escape/backdrop — matching prompt()'s

@@ -231,7 +231,7 @@ export function createWineWorkerDriver(
     view.setTitle = native ? () => {} : cb.setTitle;
     transferCanvas(view, canvas);
     view.unwire = wireViewInput(view);
-    cb.setStatusVisible(false);
+    cb.onAdopted();
     if (!native) view.setTitle(view.title || exeName);
     // Native: strip pc's own frame (background/border/shadow) so only the
     // guest's Win98 decoration shows.

@@ -10,8 +10,9 @@
 // The rich-text CONTENT styling is adopted here as a
 // shadow micro-sheet (the machines/stickies driver-owned-styles pattern); a
 // generic RichTextBody widget is a future extraction once slide-text/burst
-// reuse it. Pure logic is in page-model.ts; find.js/float.js/export.js/share.js
-// stay untouched (they read the shared `entry`).
+// reuse it. Pure logic is in page-model.ts; find.ts/float.ts are DOM-typed
+// drivers over the shared `entry` (this file's PageEntry); export.js/share.js
+// stay untouched .js seams.
 
 import {
   editorSelection,
@@ -100,7 +101,7 @@ export interface PageEntry {
   shareMod: PageShareModule | null;
   shareInfo: PageShareInfo | null;
   unfollow: (() => void) | null;
-  // Consumed by share.js / find.js / float.js:
+  // Consumed by share.js / find.ts / float.ts:
   collabRead: () => string;
   collabWrite: (html: string) => void;
   scheduleSaveOnFind?: () => void;
@@ -574,7 +575,7 @@ export function createPageDriver(
 
   // ── find / print ─────────────────────────────────────────────────────────
   async function openFind(focusReplace = false): Promise<void> {
-    const { openFind: open } = await import("./find.js");
+    const { openFind: open } = await import("./find.ts");
     open(entry, { focusReplace });
   }
 
@@ -633,7 +634,7 @@ export function createPageDriver(
         sel.remove();
         scheduleSave();
         updateStatus();
-        const { hideFloatPopover } = await import("./float.js");
+        const { hideFloatPopover } = await import("./float.ts");
         hideFloatPopover(entry);
         return;
       }
@@ -693,14 +694,18 @@ export function createPageDriver(
         return;
       }
     }
-    const floatable = target?.closest("svg.fancytext, img.clipart");
+    const floatable = target?.closest("svg.fancytext, img.clipart") as
+      | HTMLElement
+      | SVGElement
+      | null
+      | undefined;
     clearImageSelection();
     if (floatable) {
       floatable.classList.add("selected");
-      const { showFloatPopover } = await import("./float.js");
+      const { showFloatPopover } = await import("./float.ts");
       showFloatPopover(entry, floatable);
     } else {
-      const { hideFloatPopover } = await import("./float.js");
+      const { hideFloatPopover } = await import("./float.ts");
       hideFloatPopover(entry);
     }
   });

@@ -31,6 +31,8 @@
         "js/apps/machines/screen-host.ts",
         "js/apps/mail/mail-window.ts",
         "js/apps/page/page-window.ts",
+        "js/apps/page/find.ts",
+        "js/apps/page/float.ts",
         "js/apps/buzz/buzz-window.ts",
         "js/apps/paint/paint-window.ts",
         "js/apps/pinball/pinball-window.ts",

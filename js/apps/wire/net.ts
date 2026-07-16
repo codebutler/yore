@@ -30,8 +30,8 @@ import {
   newReqId,
 } from "./protocol.ts";
 
-let room = null;
-let presence = null;
+let room: { onPeerLeave: (arg0: (peerId: any) => void) => void; makeAction: (arg0: any) => any; leave: () => void; } = null;
+let presence: { announce: any; stop: any; } = null;
 let started = false;
 
 // Senders are populated by start(). Other modules import { send } and
@@ -46,12 +46,12 @@ const pendingPings = new Map();
 // Pending lsReqs we initiated.
 const pendingLs = new Map();
 
-let onXfReq = null;
-let onXfChunk = null;
-let onXfErr = null;
-let onXfQueued = null;
-let onLsReq = null;
-let onChat = null;
+let onXfReq: (arg0: any, arg1: any) => any = null;
+let onXfChunk: (arg0: any, arg1: any, arg2: any) => any = null;
+let onXfErr: (arg0: any, arg1: any) => any = null;
+let onXfQueued: (arg0: any, arg1: any) => any = null;
+let onLsReq: (arg0: any, arg1: any) => void = null;
+let onChat: (arg0: any, arg1: any) => any = null;
 
 export async function start(handlers = {}) {
   if (started) return;
@@ -71,35 +71,35 @@ export async function start(handlers = {}) {
   const [,] = makeAction(ACT_HELLO); // owned by presence; placeholder
   const [sndSrch] = makeAction(ACT_SEARCH, handleSearchQuery);
   const [sndHit] = makeAction(ACT_HIT, handleHit);
-  const [sndXfReq] = makeAction(ACT_XF_REQ, (p, peerId) => onXfReq(p, peerId));
+  const [sndXfReq] = makeAction(ACT_XF_REQ, (p: any, peerId: any) => onXfReq(p, peerId));
   // xfChunk is wire-binary: the chunk bytes are the payload, framing
   // (reqId/seq/total/done/v) rides in Trystero's metadata channel.
   // We can't pack a Uint8Array inside a JSON object — Trystero
   // would stringify it into {"0":1,…} and the receiver could no longer
   // reconstruct the bytes.
-  const [sndXfChunk] = makeAction(ACT_XF_CHK, (bytes, peerId, meta) =>
+  const [sndXfChunk] = makeAction(ACT_XF_CHK, (bytes: any, peerId: any, meta: any) =>
     onXfChunk(bytes, peerId, meta),
   );
-  const [sndXfErr] = makeAction(ACT_XF_ERR, (p, peerId) => onXfErr(p, peerId));
-  const [sndXfQueued] = makeAction(ACT_XF_Q, (p, peerId) => onXfQueued(p, peerId));
+  const [sndXfErr] = makeAction(ACT_XF_ERR, (p: any, peerId: any) => onXfErr(p, peerId));
+  const [sndXfQueued] = makeAction(ACT_XF_Q, (p: any, peerId: any) => onXfQueued(p, peerId));
   const [sndLsReq] = makeAction(ACT_LS_REQ, handleLsReq);
   const [sndLsResp] = makeAction(ACT_LS_RESP, handleLsResp);
-  const [sndChat] = makeAction(ACT_CHAT, (p, peerId) => onChat(p, peerId));
+  const [sndChat] = makeAction(ACT_CHAT, (p: any, peerId: any) => onChat(p, peerId));
   const [sndPing] = makeAction(ACT_PING, handlePing);
   const [sndPong] = makeAction(ACT_PONG, handlePong);
 
   Object.assign(send, {
-    srch: (p) => sndSrch(p),
-    hit: (p, peerId) => sndHit(p, peerId),
-    xfReq: (p, peerId) => sndXfReq(p, peerId),
-    xfChunk: (bytes, meta, peerId) => sndXfChunk(bytes, peerId, meta),
-    xfErr: (p, peerId) => sndXfErr(p, peerId),
-    xfQueued: (p, peerId) => sndXfQueued(p, peerId),
-    lsReq: (p, peerId) => sndLsReq(p, peerId),
-    lsResp: (p, peerId) => sndLsResp(p, peerId),
-    chat: (p) => sndChat(p),
-    ping: (p, peerId) => sndPing(p, peerId),
-    pong: (p, peerId) => sndPong(p, peerId),
+    srch: (p: any) => sndSrch(p),
+    hit: (p: any, peerId: any) => sndHit(p, peerId),
+    xfReq: (p: any, peerId: any) => sndXfReq(p, peerId),
+    xfChunk: (bytes: any, meta: any, peerId: any) => sndXfChunk(bytes, peerId, meta),
+    xfErr: (p: any, peerId: any) => sndXfErr(p, peerId),
+    xfQueued: (p: any, peerId: any) => sndXfQueued(p, peerId),
+    lsReq: (p: any, peerId: any) => sndLsReq(p, peerId),
+    lsResp: (p: any, peerId: any) => sndLsResp(p, peerId),
+    chat: (p: any) => sndChat(p),
+    ping: (p: any, peerId: any) => sndPing(p, peerId),
+    pong: (p: any, peerId: any) => sndPong(p, peerId),
   });
 
   presence = installPresenceProtocol(room, {
@@ -116,15 +116,15 @@ export async function start(handlers = {}) {
         ts: Date.now(),
       };
     },
-    recv: (payload, peerId) => peerState.upsert(peerId, payload),
+    recv: (payload: any, peerId: any) => peerState.upsert(peerId, payload),
   });
 
-  room.onPeerLeave?.((peerId) => peerState.drop(peerId));
+  room.onPeerLeave?.((peerId: any) => peerState.drop(peerId));
 
   started = true;
 }
 
-function makeAction(name, recv) {
+function makeAction(name: string, recv: { (payload: any, peerId: any): void; (payload: any, peerId: any): void; (p: any, peerId: any): any; (bytes: any, peerId: any, meta: any): any; (p: any, peerId: any): any; (p: any, peerId: any): any; (payload: any, peerId: any): Promise<void>; (payload: any): void; (p: any, peerId: any): any; (payload: any, peerId: any): void; (payload: any): void; }) {
   const pair = room.makeAction(name);
   if (recv) pair[1](recv);
   return pair;
@@ -162,7 +162,7 @@ export function stop() {
 
 // Initiate a search. `onHit` fires for each result peer (`payload`,
 // `peerId`). Returns the reqId.
-export function search(query, kind, onHit) {
+export function search(query: string, kind: string, onHit: { (payload: any): void; (payload: any, peerId: string): void; }) {
   if (!started) return null;
   const reqId = newReqId();
   pendingSearches.set(reqId, {
@@ -186,14 +186,14 @@ export function search(query, kind, onHit) {
 }
 
 // Cancel a search by reqId — stop accepting hits.
-export function cancelSearch(reqId) {
+export function cancelSearch(reqId: string) {
   const entry = pendingSearches.get(reqId);
   if (!entry) return;
   clearTimeout(entry.timer);
   pendingSearches.delete(reqId);
 }
 
-function handleSearchQuery(payload, peerId) {
+function handleSearchQuery(payload: { v: number; fromPubkey: any; query: any; kind: any; reqId: any; }, peerId: any) {
   if (!payload || payload.v !== PROTOCOL_VERSION) return;
   const id = currentIdentity();
   // Defensive self-filter: Trystero doesn't loop sends but be safe.
@@ -217,7 +217,7 @@ function handleSearchQuery(payload, peerId) {
   }
 }
 
-function handleHit(payload, peerId) {
+function handleHit(payload: { reqId: any; }, peerId: any) {
   const entry = pendingSearches.get(payload?.reqId);
   if (!entry) return; // late or cancelled
   try {
@@ -229,7 +229,7 @@ function handleHit(payload, peerId) {
 
 // ── Browse (lsReq/lsResp) ──────────────────────────────────────────
 
-export function lsReq(peerId, path) {
+export function lsReq(peerId: any, path: string) {
   if (!started || !peerId) return Promise.resolve({ ok: false, error: "EOFFLINE" });
   const reqId = newReqId();
   return new Promise((resolve) => {
@@ -248,7 +248,7 @@ export function lsReq(peerId, path) {
   });
 }
 
-async function handleLsReq(payload, peerId) {
+async function handleLsReq(payload: { v: number; path: string; reqId: any; }, peerId: any) {
   if (!payload || payload.v !== PROTOCOL_VERSION) return;
   let entries;
   try {
@@ -275,7 +275,7 @@ async function handleLsReq(payload, peerId) {
   onLsReq(payload, peerId);
 }
 
-function handleLsResp(payload) {
+function handleLsResp(payload: { reqId: any; error: any; entries: any; path: any; }) {
   const entry = pendingLs.get(payload?.reqId);
   if (!entry) return;
   clearTimeout(entry.timer);
@@ -287,7 +287,7 @@ function handleLsResp(payload) {
 // ── Ping (RTT) ─────────────────────────────────────────────────────
 
 // Returns Promise<rttMs> or null on timeout.
-export function ping(peerId) {
+export function ping(peerId: string) {
   if (!started || !peerId) return Promise.resolve(null);
   const reqId = newReqId();
   const sentAt = performance.now();
@@ -307,14 +307,14 @@ export function ping(peerId) {
   });
 }
 
-function handlePing(payload, peerId) {
+function handlePing(payload: { v: number; reqId: any; ts: any; }, peerId: any) {
   if (!payload || payload.v !== PROTOCOL_VERSION) return;
   try {
     send.pong({ v: PROTOCOL_VERSION, reqId: payload.reqId, ts: payload.ts }, peerId);
   } catch {}
 }
 
-function handlePong(payload) {
+function handlePong(payload: { reqId: any; }) {
   const entry = pendingPings.get(payload?.reqId);
   if (!entry) return;
   clearTimeout(entry.timer);
@@ -326,7 +326,7 @@ function handlePong(payload) {
 
 // ── Chat passthrough ───────────────────────────────────────────────
 
-export function sendChat(body) {
+export function sendChat(body: string) {
   if (!started) return;
   const id = currentIdentity();
   if (!id) return;

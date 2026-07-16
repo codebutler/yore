@@ -21,6 +21,7 @@
 //   `meta`  — small key/value flags (notifications watermark, relay toggle).
 // Independent of the net-web DB; nothing shared.
 
+import { ChirpEvent } from "../apps/chirp/store.ts";
 import { matchesQuery } from "./protocol.ts";
 
 const DB_NAME = "cb-chirp";
@@ -35,7 +36,7 @@ export const SEEN_CAP = 1000;
 export const RELAY_CAP = 5000;
 export const RELAY_MEDIA_CAP = 500;
 
-let dbPromise = null;
+let dbPromise: Promise<unknown> = null;
 function openDB() {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
@@ -50,9 +51,9 @@ function openDB() {
   return dbPromise;
 }
 
-function tx(store, mode, fn) {
+function tx(store: string, mode: string, fn: { (os: any): any; (os: any): any; (os: any): void; (os: any): any; (os: any): any; (os: any): any; (os: any): void; (os: any): any; (os: any): any; (os: any): any; (os: any): void; (os: any): any; (os: any): any; (os: any): any; (os: any): any; (os: any): any; (os: any): any; (os: any): any; (os: any): any; (arg0: any): any; }) {
   return openDB().then(
-    (db) =>
+    (db: { transaction: (arg0: any, arg1: any) => any; }) =>
       new Promise((resolve, reject) => {
         const t = db.transaction(store, mode);
         const os = t.objectStore(store);
@@ -63,11 +64,11 @@ function tx(store, mode, fn) {
   );
 }
 
-function allValues(store) {
+function allValues(store: string) {
   return openDB().then(
-    (db) =>
+    (db: { transaction: (arg0: any, arg1: string) => { (): any; new(): any; objectStore: { (arg0: any): { (): any; new(): any; openCursor: { (): any; new(): any; }; }; new(): any; }; }; }) =>
       new Promise((resolve, reject) => {
-        const out = [];
+        const out: unknown = [];
         const r = db.transaction(store, "readonly").objectStore(store).openCursor();
         r.onsuccess = () => {
           const c = r.result;
@@ -80,21 +81,21 @@ function allValues(store) {
   );
 }
 
-export async function putMyEvent(event) {
-  await tx("mine", "readwrite", (os) => os.put(event, event.id));
+export async function putMyEvent(event: object) {
+  await tx("mine", "readwrite", (os: { put: (arg0: any, arg1: any) => any; }) => os.put(event, event.id));
 }
 
-export async function getMyEventsSince(ts) {
+export async function getMyEventsSince(ts: number) {
   const all = await allValues("mine");
-  return all.filter((e) => e.ts > ts).sort((a, b) => a.ts - b.ts);
+  return all.filter((e: { ts: number; }) => e.ts > ts).sort((a: { ts: number; }, b: { ts: number; }) => a.ts - b.ts);
 }
 
-export async function putSeen(event) {
-  await tx("seen", "readwrite", (os) => os.put(event, event.id));
+export async function putSeen(event: object) {
+  await tx("seen", "readwrite", (os: { put: (arg0: any, arg1: any) => any; }) => os.put(event, event.id));
   const all = await allValues("seen");
   if (all.length > SEEN_CAP) {
-    const oldest = all.sort((a, b) => a.ts - b.ts).slice(0, all.length - SEEN_CAP);
-    await tx("seen", "readwrite", (os) => {
+    const oldest = all.sort((a: { ts: number; }, b: { ts: number; }) => a.ts - b.ts).slice(0, all.length - SEEN_CAP);
+    await tx("seen", "readwrite", (os: { delete: (arg0: any) => void; }) => {
       for (const e of oldest) os.delete(e.id);
     });
   }
@@ -102,31 +103,31 @@ export async function putSeen(event) {
 
 export async function getSeen({ limit = 200 } = {}) {
   const all = await allValues("seen");
-  return all.sort((a, b) => b.ts - a.ts).slice(0, limit);
+  return all.sort((a: { ts: number; }, b: { ts: number; }) => b.ts - a.ts).slice(0, limit);
 }
 
 // Media blobs, keyed by content hash. Served on `mreq`; cached on receipt.
-export async function putMedia(hash, rec) {
-  await tx("media", "readwrite", (os) => os.put(rec, hash));
+export async function putMedia(hash: string, rec: { blob: any; mime: any; w: any; h: any; }) {
+  await tx("media", "readwrite", (os: { put: (arg0: any, arg1: any) => any; }) => os.put(rec, hash));
 }
 
-export async function getMedia(hash) {
-  return (await tx("media", "readonly", (os) => os.get(hash))) || null;
+export async function getMedia(hash: string) {
+  return (await tx("media", "readonly", (os: { get: (arg0: any) => any; }) => os.get(hash))) || null;
 }
 
-export async function hasMedia(hash) {
+export async function hasMedia(hash: string) {
   return (await getMedia(hash)) != null;
 }
 
 // --- Relay aggregated store -------------------------------------------------
 // Persist a verified event into the relay aggregate. Returns the number of
 // events evicted to stay under RELAY_CAP (so the caller can log it).
-export async function putRelayEvent(event) {
-  await tx("relay", "readwrite", (os) => os.put(event, event.id));
+export async function putRelayEvent(event: object) {
+  await tx("relay", "readwrite", (os: { put: (arg0: any, arg1: any) => any; }) => os.put(event, event.id));
   const all = await allValues("relay");
   if (all.length <= RELAY_CAP) return 0;
-  const oldest = all.sort((a, b) => a.ts - b.ts).slice(0, all.length - RELAY_CAP);
-  await tx("relay", "readwrite", (os) => {
+  const oldest = all.sort((a: { ts: number; }, b: { ts: number; }) => a.ts - b.ts).slice(0, all.length - RELAY_CAP);
+  await tx("relay", "readwrite", (os: { delete: (arg0: any) => void; }) => {
     for (const e of oldest) os.delete(e.id);
   });
   return oldest.length;
@@ -134,54 +135,54 @@ export async function putRelayEvent(event) {
 
 // Events authored by `author` newer than `sinceTs`, oldest-first — the relay
 // answer to a follower's feedReq for an offline author.
-export async function getRelayEventsByAuthorSince(author, sinceTs, { limit = 500 } = {}) {
+export async function getRelayEventsByAuthorSince(author: any, sinceTs: number, { limit = 500 } = {}) {
   const all = await allValues("relay");
   return all
-    .filter((e) => e.author === author && e.ts > sinceTs)
-    .sort((a, b) => a.ts - b.ts)
+    .filter((e: { author: any; ts: number; }) => e.author === author && e.ts > sinceTs)
+    .sort((a: { ts: number; }, b: { ts: number; }) => a.ts - b.ts)
     .slice(0, limit);
 }
 
 // Every relay event (for targeted re-push computation). Newest-first.
 export async function getAllRelayEvents() {
   const all = await allValues("relay");
-  return all.sort((a, b) => b.ts - a.ts);
+  return all.sort((a: { ts: number; }, b: { ts: number; }) => b.ts - a.ts);
 }
 
 // Global search: top-level relay-cached posts matching `query` (text substring
 // or exact #hashtag, via the shared matchesQuery), newest-first and capped.
 // Only meaningful when relay mode is on (the aggregate store is otherwise
 // empty) — this is what a serving relay answers a peer's search with.
-export async function searchRelay(query, { limit = 100 } = {}) {
+export async function searchRelay(query: string, { limit = 100 } = {}) {
   const all = await allValues("relay");
   return all
-    .filter((e) => matchesQuery(e, query))
-    .sort((a, b) => b.ts - a.ts)
+    .filter((e: ChirpEvent) => matchesQuery(e, query))
+    .sort((a: { ts: number; }, b: { ts: number; }) => b.ts - a.ts)
     .slice(0, limit);
 }
 
 export async function getRelayStats() {
   const all = await allValues("relay");
-  const authors = new Set(all.map((e) => e.author));
+  const authors = new Set(all.map((e: { author: any; }) => e.author));
   const media = await allValues("rmedia");
   return { events: all.length, authors: authors.size, media: media.length };
 }
 
 export async function clearRelay() {
-  await tx("relay", "readwrite", (os) => os.clear());
-  await tx("rmedia", "readwrite", (os) => os.clear());
+  await tx("relay", "readwrite", (os: { clear: () => any; }) => os.clear());
+  await tx("rmedia", "readwrite", (os: { clear: () => any; }) => os.clear());
 }
 
 // Relay media cache, keyed by content hash. `rec` carries { blob, mime, w, h,
 // cachedAt } — cachedAt drives oldest-first eviction (the store stays pure of
 // the wall-clock; net.js stamps it via time.js now()).
-export async function putRelayMedia(hash, rec) {
-  await tx("rmedia", "readwrite", (os) => os.put(rec, hash));
+export async function putRelayMedia(hash: any, rec: { cachedAt: number; blob: Blob; mime: any; w: any; h: any; }) {
+  await tx("rmedia", "readwrite", (os: { put: (arg0: any, arg1: any) => any; }) => os.put(rec, hash));
   // Collect (key, cachedAt) pairs so eviction can delete by key.
   const entries = await openDB().then(
-    (db) =>
+    (db: { transaction: (arg0: string, arg1: string) => { (): any; new(): any; objectStore: { (arg0: string): { (): any; new(): any; openCursor: { (): any; new(): any; }; }; new(): any; }; }; }) =>
       new Promise((resolve, reject) => {
-        const out = [];
+        const out: unknown = [];
         const r = db.transaction("rmedia", "readonly").objectStore("rmedia").openCursor();
         r.onsuccess = () => {
           const c = r.result;
@@ -194,16 +195,16 @@ export async function putRelayMedia(hash, rec) {
   );
   if (entries.length <= RELAY_MEDIA_CAP) return 0;
   const oldest = entries
-    .sort((a, b) => a.cachedAt - b.cachedAt)
+    .sort((a: { cachedAt: number; }, b: { cachedAt: number; }) => a.cachedAt - b.cachedAt)
     .slice(0, entries.length - RELAY_MEDIA_CAP);
-  await tx("rmedia", "readwrite", (os) => {
+  await tx("rmedia", "readwrite", (os: { delete: (arg0: any) => void; }) => {
     for (const e of oldest) os.delete(e.key);
   });
   return oldest.length;
 }
 
-export async function getRelayMedia(hash) {
-  return (await tx("rmedia", "readonly", (os) => os.get(hash))) || null;
+export async function getRelayMedia(hash: string) {
+  return (await tx("rmedia", "readonly", (os: { get: (arg0: any) => any; }) => os.get(hash))) || null;
 }
 
 // --- Profiles ---------------------------------------------------------------
@@ -211,16 +212,16 @@ export async function getRelayMedia(hash) {
 // only if it's newer than what we already hold (latest-wins by ts — an old
 // profile arriving late on backfill must not clobber a fresher one). Returns
 // true if it was stored. Keyed by author pubkey so there's one row per author.
-export async function putProfile(event) {
+export async function putProfile(event: { sig?: string; id?: string; kind?: string; author?: any; ts?: any; text?: string; replyTo?: string; target?: string; comment?: string; media?: { hash: string; mime: string; w: number; h: number; }; v?: number; }) {
   if (!event || typeof event.author !== "string") return false;
-  const existing = await tx("profiles", "readonly", (os) => os.get(event.author));
+  const existing = await tx("profiles", "readonly", (os: { get: (arg0: any) => any; }) => os.get(event.author));
   if (existing && typeof existing.ts === "number" && existing.ts >= event.ts) return false;
-  await tx("profiles", "readwrite", (os) => os.put(event, event.author));
+  await tx("profiles", "readwrite", (os: { put: (arg0: any, arg1: any) => any; }) => os.put(event, event.author));
   return true;
 }
 
-export async function getProfile(pubkey) {
-  return (await tx("profiles", "readonly", (os) => os.get(pubkey))) || null;
+export async function getProfile(pubkey: any) {
+  return (await tx("profiles", "readonly", (os: { get: (arg0: any) => any; }) => os.get(pubkey))) || null;
 }
 
 export async function getAllProfiles() {
@@ -229,19 +230,19 @@ export async function getAllProfiles() {
 
 // Relay mode toggle, persisted so a relay resumes serving after reload.
 export async function getRelayEnabled() {
-  return (await tx("meta", "readonly", (os) => os.get("relayEnabled"))) === true;
+  return (await tx("meta", "readonly", (os: { get: (arg0: string) => any; }) => os.get("relayEnabled"))) === true;
 }
 
-export async function setRelayEnabled(on) {
-  await tx("meta", "readwrite", (os) => os.put(on === true, "relayEnabled"));
+export async function setRelayEnabled(on: boolean) {
+  await tx("meta", "readwrite", (os: { put: (arg0: boolean, arg1: string) => any; }) => os.put(on === true, "relayEnabled"));
 }
 
 // Small key/value meta (e.g. the notifications last-read watermark).
 export async function getLastReadTs() {
-  const v = await tx("meta", "readonly", (os) => os.get("notifLastRead"));
+  const v = await tx("meta", "readonly", (os: { get: (arg0: string) => any; }) => os.get("notifLastRead"));
   return typeof v === "number" ? v : 0;
 }
 
-export async function setLastReadTs(ts) {
-  await tx("meta", "readwrite", (os) => os.put(ts, "notifLastRead"));
+export async function setLastReadTs(ts: number) {
+  await tx("meta", "readwrite", (os: { put: (arg0: any, arg1: string) => any; }) => os.put(ts, "notifLastRead"));
 }

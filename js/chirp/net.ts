@@ -44,19 +44,19 @@ import {
 import { getBlocks, TOPIC_BLOCKS_CHANGED } from "./lists.ts";
 import { on as busOn } from "../bus.js";
 
-async function hashBlobBytes(blob) {
+async function hashBlobBytes(blob: Blob) {
   const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
   return bytesToHex(new Uint8Array(digest));
 }
 
 let blockSet = new Set();
-let blocksOff = null; // unsubscribe for the TOPIC_BLOCKS_CHANGED listener
+let blocksOff: () => any = null; // unsubscribe for the TOPIC_BLOCKS_CHANGED listener
 async function refreshBlocks() {
   blockSet = new Set((await getBlocks()).map((b) => b.pubkey));
 }
 
-let room = null;
-let actions = null;
+let room: { onPeerJoin: (arg0: (peerId: any) => void) => void; leave: () => void; } = null;
+let actions: { sendEvt: any; sendPush: any; sendHello: any; sendFreq: any; sendSreq: any; sendMreq: any; sendFresp?: any; sendMresp?: any; sendSresp?: any; } = null;
 let started = false;
 // "Be a relay" mode: when on, ingest persists EVERY verified event into the
 // aggregated relay store and the host answers feedReq for any author (not
@@ -64,12 +64,12 @@ let started = false;
 // relay resumes serving after reload. onRelayChange notifies the UI for stats.
 let relayMode = false;
 /** @type {(() => void) | null} */
-let onRelayChange = null;
+let onRelayChange: (() => void) | null = null;
 /** @type {{ onEvent: ((e: object) => void) | null | undefined, onRoster: ((r: object[]) => void) | null | undefined, onProfile: ((e: object) => void) | null | undefined }} */
-let handlers = { onEvent: null, onRoster: null, onProfile: null };
+let handlers: { onEvent: ((e: object) => void) | null | undefined; onRoster: ((r: object[]) => void) | null | undefined; onProfile: ((e: object) => void) | null | undefined; } = { onEvent: null, onRoster: null, onProfile: null };
 // My own latest signed profile event, rebroadcast to peers as they join so a
 // newcomer learns my avatar/bio without waiting for me to edit it again.
-let myProfileEvent = null;
+let myProfileEvent: null = null;
 const roster = new Map(); // peerId -> { peerId, pubkey, screenName }
 const pubkeyToPeer = new Map(); // pubkey -> peerId
 const pendingReq = new Map(); // reqId -> { resolve, events: [] }
@@ -86,7 +86,7 @@ export function getRoster() {
 }
 
 export async function start(
-  /** @type {{ onEvent?: (e: object) => void, onRoster?: (r: object[]) => void, onProfile?: (e: object) => void }} */ opts = {},
+  /** @type {{ onEvent?: (e: object) => void, onRoster?: (r: object[]) => void, onProfile?: (e: object) => void }} */ opts: { onEvent?: (e: object) => void; onRoster?: (r: object[]) => void; onProfile?: (e: object) => void; } = {},
 ) {
   const { onEvent, onRoster, onProfile } = opts;
   handlers = { onEvent, onRoster, onProfile };
@@ -102,7 +102,7 @@ export async function start(
   actions = setupActions(room);
   started = true;
   broadcastHello();
-  room.onPeerJoin((peerId) => {
+  room.onPeerJoin((peerId: any) => {
     broadcastHello();
     // Hand the newcomer my current profile (avatar/bio/links) so they can
     // render me richly straight away, not only after my next edit.
@@ -131,18 +131,18 @@ export async function stop() {
   myProfileEvent = null;
 }
 
-function setupActions(r) {
+function setupActions(r: { makeAction: (arg0: string) => [any, any]; }) {
   const [sendEvt, recvEvt] = r.makeAction("evt");
   const [sendHello, recvHello] = r.makeAction("hello");
   const [sendFreq, recvFreq] = r.makeAction("freq");
   const [sendFresp, recvFresp] = r.makeAction("fresp");
   const [sendPush, recvPush] = r.makeAction("push");
 
-  recvEvt(async (event, _peerId) => {
+  recvEvt(async (event: any, _peerId: any) => {
     await ingest(event);
   });
 
-  recvHello((hello, peerId) => {
+  recvHello((hello: { pubkey: string; screenName: any; serving: boolean; }, peerId: any) => {
     if (!hello || typeof hello.pubkey !== "string" || !/^[0-9a-f]{64}$/.test(hello.pubkey)) return;
     const rec = {
       peerId,
@@ -159,7 +159,7 @@ function setupActions(r) {
     if (relayMode) reserveTargetedTo(hello.pubkey, peerId);
   });
 
-  recvFreq(async (/** @type {any} */ payload, peerId) => {
+  recvFreq(async (/** @type {any} */ payload: any, peerId: any) => {
     const { reqId, sinceTs, author } = payload || {};
     const since = typeof sinceTs === "number" ? sinceTs : 0;
     let events;
@@ -172,12 +172,12 @@ function setupActions(r) {
     sendFresp({ reqId, events }, peerId);
   });
 
-  recvFresp(async (/** @type {any} */ payload) => {
+  recvFresp(async (/** @type {any} */ payload: any) => {
     noteActivity();
     const { reqId, events } = payload || {};
     const pend = pendingReq.get(reqId);
     if (!pend) return;
-    for (const ev of /** @type {any[]} */ (events || [])) {
+    for (const ev of (events || [] as any[])) {
       if (!(await verifyEvent(ev))) continue;
       // Backfilled timelines carry the author's profile event too — route it
       // to the profiles store, not the post feed.
@@ -195,14 +195,14 @@ function setupActions(r) {
     pendingReq.delete(reqId);
   });
 
-  recvPush(async (event) => {
+  recvPush(async (event: any) => {
     await ingest(event); // later phases: replies/mentions targeted at us
   });
 
   const [sendMreq, recvMreq] = r.makeAction("mreq");
   const [sendMresp, recvMresp] = r.makeAction("mresp");
 
-  recvMreq(async (payload, peerId) => {
+  recvMreq(async (payload: { hash: any; }, peerId: any) => {
     const hash = payload && payload.hash;
     if (typeof hash !== "string") return;
     // Serve from our own cache, or — when relaying — from the relay cache so
@@ -213,7 +213,7 @@ function setupActions(r) {
     sendMresp(bytes, peerId, { hash, mime: rec.mime, w: rec.w, h: rec.h });
   });
 
-  recvMresp(async (data, _peerId, meta) => {
+  recvMresp(async (data: any, _peerId: any, meta: {}) => {
     noteActivity();
     const m = meta || {};
     if (typeof m.hash !== "string") return;
@@ -238,7 +238,7 @@ function setupActions(r) {
   // A peer is searching. Only a relay can answer (it holds the cross-author
   // aggregate); a non-relay stays silent. Results are signed events, so the
   // asker re-verifies — a relay can't forge or inject a match.
-  recvSreq(async (payload, peerId) => {
+  recvSreq(async (payload: {}, peerId: any) => {
     if (!relayMode) return;
     const { reqId, q } = payload || {};
     if (typeof q !== "string" || !q.trim()) return;
@@ -246,12 +246,12 @@ function setupActions(r) {
     if (events.length) sendSresp({ reqId, events }, peerId);
   });
 
-  recvSresp(async (/** @type {any} */ payload) => {
+  recvSresp(async (/** @type {any} */ payload: any) => {
     noteActivity();
     const { reqId, events } = payload || {};
     const pend = pendingSearch.get(reqId);
     if (!pend) return;
-    for (const ev of /** @type {any[]} */ (events || [])) {
+    for (const ev of (events || [] as any[])) {
       if (!ev || pend.seenIds.has(ev.id)) continue;
       if (!(await verifyEvent(ev))) continue;
       if (blockSet.has(ev.author)) continue;
@@ -275,7 +275,7 @@ function setupActions(r) {
   };
 }
 
-async function ingest(event) {
+async function ingest(event: object) {
   if (!(await verifyEvent(event))) return;
   // Profile metadata rides the same evt channel but takes a separate path:
   // latest-wins per author, no feed/relay-event bookkeeping. A relay still
@@ -311,7 +311,7 @@ async function ingest(event) {
 // Background-fetch a media blob (post image/video/audio, or an avatar) so the
 // relay can re-serve it later, even once the author is offline. requestMedia
 // caches into the relay store too.
-function relayCacheMedia(hash, author) {
+function relayCacheMedia(hash: any, author: any) {
   getRelayMedia(hash).then((have) => {
     if (!have) requestMedia(author, hash).catch(() => {});
   });
@@ -319,10 +319,10 @@ function relayCacheMedia(hash, author) {
 
 // When relaying, re-deliver any cached events that target `pubkey` (replies
 // to / likes / reposts of their posts) which they may have missed offline.
-async function reserveTargetedTo(pubkey, peerId) {
+async function reserveTargetedTo(pubkey: any, peerId: any) {
   try {
     const all = await getAllRelayEvents();
-    const byId = new Map(all.map((e) => [e.id, e]));
+    const byId = new Map(all.map((e: { id: any; }) => [e.id, e]));
     for (const ev of all) {
       if (ev.author === pubkey) continue; // they authored it; not a notification
       const targetId = ev.replyTo || ev.target;
@@ -350,7 +350,7 @@ export function isRelayMode() {
 // Toggle relay mode. Persists, re-advertises presence so clients can discover
 // the relay, and notifies the UI. `cb` (optional) is registered as the
 // stats-change listener.
-export async function setRelayMode(on, cb) {
+export async function setRelayMode(on: boolean, cb: { (): Promise<void>; (): void; }) {
   if (cb !== undefined) onRelayChange = cb;
   relayMode = on === true;
   await setRelayEnabled(relayMode);
@@ -359,7 +359,7 @@ export async function setRelayMode(on, cb) {
 }
 
 // Find a reachable relay (serving peer) in the roster, other than `exclude`.
-export function findRelay(exclude) {
+export function findRelay(exclude: any) {
   for (const r of roster.values()) {
     if (r.serving && r.pubkey !== exclude) return r;
   }
@@ -368,7 +368,7 @@ export function findRelay(exclude) {
 
 // Backfill `author`'s timeline THROUGH a relay peer (used when the author
 // themself is offline). Same fresp path as backfillFrom.
-export async function backfillAuthorVia(relayPubkey, author, sinceTs) {
+export async function backfillAuthorVia(relayPubkey: any, author: string, sinceTs: number) {
   if (!actions) return 0;
   const peerId = pubkeyToPeer.get(relayPubkey);
   if (!peerId) return 0;
@@ -385,7 +385,7 @@ export async function backfillAuthorVia(relayPubkey, author, sinceTs) {
 
 // Store locally, broadcast to the room, and best-effort push to specific
 // target authors (so they get it even if not currently in the room).
-async function publish(event, pushTo = []) {
+async function publish(event: object, pushTo = []) {
   await putMyEvent(event);
   await putSeen(event);
   actions?.sendEvt(event);
@@ -396,13 +396,13 @@ async function publish(event, pushTo = []) {
   return event;
 }
 
-export function eventPush(pubkey, event) {
+export function eventPush(pubkey: any, event: any) {
   if (!actions) return;
   const peerId = pubkeyToPeer.get(pubkey);
   if (peerId) actions.sendPush(event, peerId);
 }
 
-export function resolveMention(handle) {
+export function resolveMention(handle: string) {
   const h = String(handle || "").toLowerCase();
   for (const r of roster.values()) {
     if ((r.screenName || "").toLowerCase() === h) return r.pubkey;
@@ -410,7 +410,7 @@ export function resolveMention(handle) {
   return null;
 }
 
-function mentionTargets(text) {
+function mentionTargets(text: any) {
   const out = [];
   for (const h of parseMentions(text)) {
     const pk = resolveMention(h);
@@ -419,7 +419,7 @@ function mentionTargets(text) {
   return out;
 }
 
-export async function post(text, media) {
+export async function post(text: string, media: { hash: any; mime: any; w: any; h: any; }) {
   const c = current();
   const fields = { kind: EVENT_KINDS.POST, author: c.signingPubkey, ts: now().getTime(), text };
   if (media) fields.media = media;
@@ -447,7 +447,7 @@ export async function publishProfile(fields) {
   return event;
 }
 
-export async function reply(text, parentId, parentAuthor) {
+export async function reply(text: string, parentId: string, parentAuthor: string) {
   const c = current();
   const event = await makeEvent(
     {
@@ -462,7 +462,7 @@ export async function reply(text, parentId, parentAuthor) {
   return publish(event, [parentAuthor, ...mentionTargets(text)]);
 }
 
-export async function like(target, targetAuthor) {
+export async function like(target: string, targetAuthor: string) {
   const c = current();
   const event = await makeEvent(
     { kind: EVENT_KINDS.LIKE, author: c.signingPubkey, ts: now().getTime(), target },
@@ -471,7 +471,7 @@ export async function like(target, targetAuthor) {
   return publish(event, [targetAuthor]);
 }
 
-export async function repost(target, targetAuthor, comment) {
+export async function repost(target: string, targetAuthor: string, comment: string) {
   const c = current();
   const fields = { kind: EVENT_KINDS.REPOST, author: c.signingPubkey, ts: now().getTime(), target };
   if (comment) fields.comment = comment;
@@ -489,7 +489,7 @@ export async function repost(target, targetAuthor, comment) {
  * @param {string} query
  * @param {{ onResult?: (event: any) => void, timeoutMs?: number }} [opts]
  */
-export async function search(query, { onResult, timeoutMs = 6000 } = {}) {
+export async function search(query: string, { onResult, timeoutMs = 6000 }: { onResult?: (event: any) => void; timeoutMs?: number; } = {}) {
   const q = String(query || "").trim();
   if (!q || !actions) return [];
   const serving = [...roster.values()].filter((r) => r.serving);
@@ -508,7 +508,7 @@ export async function search(query, { onResult, timeoutMs = 6000 } = {}) {
 
 // Fetch an image's bytes from its author's host (or any peer that has it
 // cached and answers). Resolves the cached record, or null on timeout.
-export async function requestMedia(pubkey, hash) {
+export async function requestMedia(pubkey: string, hash: string) {
   const have = await getMedia(hash);
   if (have && have.blob) return have;
   if (!actions) return null;
@@ -532,7 +532,7 @@ export async function requestMedia(pubkey, hash) {
   return rec;
 }
 
-export async function backfillFrom(pubkey, sinceTs) {
+export async function backfillFrom(pubkey: string, sinceTs: number) {
   if (!actions) return 0;
   const peerId = pubkeyToPeer.get(pubkey);
   if (!peerId) return 0;

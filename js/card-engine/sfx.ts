@@ -15,8 +15,8 @@
 
 import { storage } from "../app-state.js";
 
-let ctx = null;
-let master = null;
+let ctx: { createGain: () => any; destination: any; currentTime: number; sampleRate: any; createBuffer: (arg0: number, arg1: number, arg2: any) => any; createOscillator: () => any; createBufferSource: () => any; createBiquadFilter: () => any; state: string; resume: () => void; } = null;
+let master: { gain: { value: number; }; connect: (arg0: any) => void; } = null;
 let muted = storage.getBool("cb-cards-muted", false);
 
 function ensureCtx() {
@@ -35,13 +35,13 @@ function ensureCtx() {
 export function isMuted() {
   return muted;
 }
-export function setMuted(m) {
+export function setMuted(m: boolean) {
   muted = !!m;
   storage.setBool("cb-cards-muted", muted);
   if (master) master.gain.value = muted ? 0 : 0.5;
 }
 
-function envGain(start, attack, peak, decay, end) {
+function envGain(start: number, attack: number, peak: number, decay: number, end: number) {
   const g = ctx.createGain();
   const t = ctx.currentTime;
   g.gain.setValueAtTime(start, t);
@@ -50,7 +50,7 @@ function envGain(start, attack, peak, decay, end) {
   return g;
 }
 
-function noiseBuffer(durationSec, type = "white") {
+function noiseBuffer(durationSec: number, type = "white") {
   const sr = ctx.sampleRate;
   const len = Math.max(1, Math.floor(durationSec * sr));
   const buf = ctx.createBuffer(1, len, sr);
@@ -72,7 +72,7 @@ function noiseBuffer(durationSec, type = "white") {
   return buf;
 }
 
-function playTone(freq, dur, type = "sine", vol = 0.2) {
+function playTone(freq: number, dur: number, type = "sine", vol = 0.2) {
   if (!ensureCtx() || muted) return;
   const o = ctx.createOscillator();
   o.type = type;
@@ -83,7 +83,7 @@ function playTone(freq, dur, type = "sine", vol = 0.2) {
   o.stop(ctx.currentTime + 0.005 + dur + 0.02);
 }
 
-function playNoise(durationSec, filterFreq, vol = 0.2, type = "white") {
+function playNoise(durationSec: number, filterFreq: number, vol = 0.2, type = "white") {
   if (!ensureCtx() || muted) return;
   const src = ctx.createBufferSource();
   src.buffer = noiseBuffer(durationSec, type);
@@ -97,7 +97,7 @@ function playNoise(durationSec, filterFreq, vol = 0.2, type = "white") {
   src.stop(ctx.currentTime + durationSec + 0.02);
 }
 
-export function play(cue) {
+export function play(cue: string) {
   if (!ensureCtx() || muted) return;
   if (ctx.state === "suspended") ctx.resume();
   switch (cue) {

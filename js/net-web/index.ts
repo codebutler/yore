@@ -32,7 +32,7 @@ export function isReady() {
 
 // Fires when the web becomes reachable (room joined) or the roster changes
 // (a peer appeared) — Surf retries a pending load on either.
-export function onReady(fn) {
+export function onReady(fn: () => void) {
   const u1 = busOn(TOPIC_READY, fn);
   const u2 = busOn(TOPIC_ROSTER_CHANGED, fn);
   return () => {
@@ -63,14 +63,14 @@ export function getServers() {
   return me ? [me, ...peers] : peers;
 }
 
-export function onServersChanged(fn) {
+export function onServersChanged(fn: () => void) {
   return busOn(TOPIC_ROSTER_CHANGED, fn);
 }
 
 // Resolve a surf:// authority to a pubkey. Pubkey match is exact and
 // collision-free (the sidebar always navigates by pubkey); a bare hostname
 // typed by hand is accepted as a case-insensitive fallback.
-export function resolveHost(addr) {
+export function resolveHost(addr: string) {
   const a = String(addr || "");
   const me = getIdentitySync();
   if (me && a === me.pubkey) return me.pubkey;
@@ -84,21 +84,21 @@ export function resolveHost(addr) {
 
 // Display label for a pubkey: the hostname from the roster (or our own).
 // Returns null when unknown.
-export function hostnameFor(pubkey) {
+export function hostnameFor(pubkey: any) {
   const id = getIdentitySync();
   if (id && id.pubkey === pubkey) return id.hostname;
   const peer = getRoster().find((p) => p.pubkey === pubkey);
   return peer ? peer.hostname : null;
 }
 
-export async function fetchInfo(pubkey) {
+export async function fetchInfo(pubkey: any) {
   return client.info(pubkey);
 }
 
-export async function fetchPage(pubkey, path, query) {
+export async function fetchPage(pubkey: string, path: string, query: Record<string, string>) {
   return client.get(pubkey, path, query);
 }
 
-export async function fetchPost(pubkey, path, body) {
+export async function fetchPost(pubkey: string, path: string, body: Record<string, string>) {
   return client.post(pubkey, path, body);
 }

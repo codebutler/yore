@@ -20,7 +20,7 @@ import * as host from "./host.ts";
 import * as client from "./client.ts";
 
 let booted = false;
-let pendingEnsure = null;
+let pendingEnsure: Promise<any> = null;
 
 // Active = serving switch on AND the network up so peers can reach us.
 function isWebActive() {
@@ -41,7 +41,7 @@ export async function start() {
     quit: () => setServingEnabled(false),
   });
 
-  networkState.on((next, prev) => {
+  networkState.on((next: string, prev: string) => {
     if (prev === undefined) return;
     if (next === "online" && prev !== "online") {
       startAll().catch((e) => console.warn("[net-web] start failed:", e));
@@ -50,7 +50,7 @@ export async function start() {
   });
 
   // Re-announce + refresh the Task Manager row when serving is toggled.
-  servingEnabledProp.on((_v, prev) => {
+  servingEnabledProp.on((_v: any, prev: any) => {
     if (prev === undefined) return;
     notifyServicesChanged();
     if (lobby.isStarted()) lobby.broadcastHello();

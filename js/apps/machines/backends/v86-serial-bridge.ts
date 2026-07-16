@@ -18,19 +18,19 @@
  * @param {number} uart which COM port (0–3)
  * @returns {{ channel: { write(bytes: Uint8Array): void, onData(cb: (b: Uint8Array) => void): void }, uart: number, deliver: (data: Uint8Array) => void }}
  */
-export function createSerialBridge(worker, uart) {
+export function createSerialBridge(worker: { postMessage: (m: any, t?: any[]) => void; }, uart: number): { channel: { write(bytes: Uint8Array): void; onData(cb: (b: Uint8Array) => void): void; }; uart: number; deliver: (data: Uint8Array) => void; } {
   /** @type {((b: Uint8Array) => void) | null} */
-  let onData = null;
+  let onData: ((b: Uint8Array) => void) | null = null;
   return {
     uart,
     channel: {
       /** @param {Uint8Array} bytes */
-      write(bytes) {
+      write(bytes: Uint8Array) {
         // Copy: callers may reuse their buffer, and transferring would detach it.
         worker.postMessage({ type: "serial-in", uart, data: new Uint8Array(bytes) });
       },
       /** @param {(b: Uint8Array) => void} cb */
-      onData(cb) {
+      onData(cb: (b: Uint8Array) => void) {
         onData = cb;
       },
     },

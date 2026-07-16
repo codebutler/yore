@@ -12,7 +12,7 @@
 // entirely: any character, including '%', '"', '(', and newlines, is safe.
 
 // `s` → a `Dec.s([…])` expression that rebuilds the string at runtime.
-export function wrenStrExpr(s) {
+export function wrenStrExpr(s: string) {
   const codes = [];
   for (const ch of String(s)) codes.push(ch.codePointAt(0));
   return "Dec.s([" + codes.join(",") + "])";
@@ -20,7 +20,7 @@ export function wrenStrExpr(s) {
 
 // A single value → Wren source. Finite numbers and booleans become literals
 // (cheap + readable); everything else goes through the code-point path.
-export function wrenValueExpr(v) {
+export function wrenValueExpr(v: unknown) {
   if (typeof v === "number" && Number.isFinite(v)) return String(v);
   if (typeof v === "boolean") return v ? "true" : "false";
   if (v == null) return "null";
@@ -30,7 +30,7 @@ export function wrenValueExpr(v) {
 // A {key,value} object → two parallel Wren list expressions of equal length
 // ({ keys, vals }), so the runtime can zip them into a map. Keys always go
 // through the code-point path (query-param names are caller-supplied).
-export function wrenKeysVals(obj) {
+export function wrenKeysVals(obj: {}) {
   const keys = [];
   const vals = [];
   for (const [k, v] of Object.entries(obj || {})) {

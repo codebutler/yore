@@ -19,7 +19,7 @@ const enc = new TextEncoder();
 
 // Resolve a possibly-relative path against `cwd`, collapsing `.`/`..` —
 // same normalization the shells use (exec.js resolvePath).
-function resolvePath(cwd, p) {
+function resolvePath(cwd: string, p: string) {
   const abs = p.startsWith("/") ? p : (cwd === "/" ? "" : cwd) + "/" + p;
   const out = [];
   for (const seg of abs.split("/")) {
@@ -32,7 +32,12 @@ function resolvePath(cwd, p) {
 
 // Usage text is built from the desktop's mounter catalog, so every
 // available volume type documents itself — nothing here names one.
-async function mountUsage(desktop) {
+async function mountUsage(desktop: {
+        open?: (target: string, args?: string[]) => Promise<void>; quit?: (target: string) => Promise<void>; listMounts?: () => Promise<Array<{
+            path: string; backend: string;
+            writable: string; removable: boolean;
+        }>>; listMounters: any; mountType?: (type: string) => Promise<string | null | undefined>; mountPath?: (absPath: string) => Promise<string>; unmount?: (absPath: string) => Promise<boolean>;
+    }) {
   const rows = [["mount", "list mounted volumes"]];
   for (const mt of await desktop.listMounters()) {
     rows.push([`mount ${mt.argForm}`, mt.summary]);
@@ -63,12 +68,29 @@ async function mountUsage(desktop) {
  *   stderr: { write: (b: Uint8Array) => void },
  * }) => Promise<number>>}
  */
-export function createHostCommands(desktop) {
+export function createHostCommands(desktop: {
+        open: (target: string, args?: string[]) => Promise<void>;
+        quit: (target: string) => Promise<void>;
+        listMounts?: () => Promise<Array<{
+            path: string; backend: string;
+            writable: string; removable: boolean;
+        }>>;
+        listMounters?: () => Promise<Array<{
+            type: string; argForm: string;
+            summary: string; isDevice: boolean;
+        }>>;
+        mountType?: (type: string) => Promise<string | null | undefined>;
+        mountPath?: (absPath: string) => Promise<string>;
+        unmount?: (absPath: string) => Promise<boolean>;
+    }): Map<string, (ctx: {
+    argv: string[]; cwd?: string; stdout: { write: (b: Uint8Array) => void; };
+    stderr: { write: (b: Uint8Array) => void; };
+}) => Promise<number>> {
   const m = new Map();
-  const err = (ctx, s) => ctx.stderr.write(enc.encode(s));
-  const out = (ctx, s) => ctx.stdout.write(enc.encode(s));
+  const err = (ctx: { stderr: { write: (arg0: Uint8Array<ArrayBuffer>) => any; }; }, s: string) => ctx.stderr.write(enc.encode(s));
+  const out = (ctx: { stdout: { write: (arg0: Uint8Array<ArrayBuffer>) => any; }; }, s: string) => ctx.stdout.write(enc.encode(s));
 
-  m.set("open", async (ctx) => {
+  m.set("open", async (ctx: { argv: string[]; }) => {
     if (!ctx.argv[1]) {
       err(ctx, "open: usage: open <app|path>\n");
       return 1;
@@ -82,7 +104,7 @@ export function createHostCommands(desktop) {
     }
   });
 
-  m.set("quit", async (ctx) => {
+  m.set("quit", async (ctx: { argv: string[]; }) => {
     try {
       await desktop.quit(ctx.argv[1]);
       return 0;
@@ -100,7 +122,7 @@ export function createHostCommands(desktop) {
   //                       handed to whichever mounter claims the entry.
   // No volume type is named here — the catalog (js/vfs/mounters.js) is
   // the source of truth, and the usage text is generated from it.
-  m.set("mount", async (ctx) => {
+  m.set("mount", async (ctx: { argv: string | any[]; cwd: any; }) => {
     const arg = ctx.argv[1];
     if (arg === "-h" || arg === "--help" || ctx.argv.length > 2) {
       err(ctx, await mountUsage(desktop));
@@ -135,7 +157,7 @@ export function createHostCommands(desktop) {
 
   // `umount <volume>` — eject a removable volume (mounted disc image or
   // host folder). Silent on success, unix-style.
-  m.set("umount", async (ctx) => {
+  m.set("umount", async (ctx: { argv: string | any[]; cwd: any; }) => {
     if (!ctx.argv[1] || ctx.argv.length > 2) {
       err(ctx, "umount: usage: umount <volume-path>\n");
       return 1;
@@ -160,7 +182,7 @@ export function createHostCommands(desktop) {
  * @param {Parameters<typeof createHostCommands>[0]} desktop
  * @returns {string[]} the registered command names (for completion lists)
  */
-export function installHostCommands(kernel, desktop) {
+export function installHostCommands(kernel: { register: (name: string, fn: Function) => void; }, desktop: Parameters<typeof createHostCommands>[0]): string[] {
   const m = createHostCommands(desktop);
   for (const [name, fn] of m) kernel.register(name, fn);
   return [...m.keys()];

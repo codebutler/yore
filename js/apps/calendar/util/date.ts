@@ -24,26 +24,26 @@ export const MONTH_LABELS = [
   "December",
 ];
 
-export function startOfDay(d) {
+export function startOfDay(d: string | number | Date) {
   const out = new Date(d);
   out.setHours(0, 0, 0, 0);
   return out;
 }
 
-export function endOfDay(d) {
+export function endOfDay(d: string | number | Date) {
   const out = new Date(d);
   out.setHours(23, 59, 59, 999);
   return out;
 }
 
-export function startOfMonth(d) {
+export function startOfMonth(d: string | number | Date) {
   const out = new Date(d);
   out.setDate(1);
   out.setHours(0, 0, 0, 0);
   return out;
 }
 
-export function endOfMonth(d) {
+export function endOfMonth(d: string | number | Date) {
   const out = new Date(d);
   out.setMonth(out.getMonth() + 1, 1);
   out.setHours(0, 0, 0, 0);
@@ -51,13 +51,13 @@ export function endOfMonth(d) {
   return out;
 }
 
-export function addDays(d, n) {
+export function addDays(d: string | number | Date, n: number) {
   const out = new Date(d);
   out.setDate(out.getDate() + n);
   return out;
 }
 
-export function addMonths(d, n) {
+export function addMonths(d: string | number | Date, n: number) {
   const out = new Date(d);
   const targetMonth = out.getMonth() + n;
   out.setDate(1);
@@ -65,11 +65,11 @@ export function addMonths(d, n) {
   return out;
 }
 
-export function addWeeks(d, n) {
+export function addWeeks(d: any, n: number) {
   return addDays(d, n * 7);
 }
 
-export function sameDay(a, b) {
+export function sameDay(a: Date, b: Date) {
   return (
     a.getFullYear() === b.getFullYear() &&
     a.getMonth() === b.getMonth() &&
@@ -78,7 +78,7 @@ export function sameDay(a, b) {
 }
 
 // Sunday of the week containing d (local).
-export function startOfWeek(d) {
+export function startOfWeek(d: Date) {
   const out = startOfDay(d);
   out.setDate(out.getDate() - out.getDay());
   return out;
@@ -87,7 +87,7 @@ export function startOfWeek(d) {
 // 6-row month grid (42 days) starting on the Sunday that contains or
 // precedes the 1st of the month. Always 42 days — month view layouts
 // stay structurally identical regardless of how many days the month has.
-export function monthGridDays(d) {
+export function monthGridDays(d: Date) {
   const start = startOfWeek(startOfMonth(d));
   const days = [];
   for (let i = 0; i < 42; i++) days.push(addDays(start, i));
@@ -96,11 +96,11 @@ export function monthGridDays(d) {
 
 // Format helpers — all use Intl-free locale-agnostic output so the
 // retro VT323 chrome stays stable across browsers.
-export function formatMonthYear(d) {
+export function formatMonthYear(d: Date) {
   return MONTH_LABELS[d.getMonth()] + " " + d.getFullYear();
 }
 
-export function formatDateLong(d) {
+export function formatDateLong(d: Date) {
   return (
     WEEKDAY_LABELS[d.getDay()] +
     ", " +
@@ -112,11 +112,11 @@ export function formatDateLong(d) {
   );
 }
 
-export function formatDateShort(d) {
+export function formatDateShort(d: Date) {
   return d.getMonth() + 1 + "/" + d.getDate();
 }
 
-export function formatTime(d) {
+export function formatTime(d: Date) {
   let h = d.getHours();
   const m = d.getMinutes();
   const ampm = h >= 12 ? "PM" : "AM";
@@ -124,14 +124,14 @@ export function formatTime(d) {
   return h + ":" + String(m).padStart(2, "0") + " " + ampm;
 }
 
-export function formatTimeRange(start, end, allDay) {
+export function formatTimeRange(start: Date, end: Date, allDay: boolean) {
   if (allDay) return "All day";
   return formatTime(start) + " – " + formatTime(end);
 }
 
 // Parse a "yyyy-mm-dd" string (the value emitted by <input type="date">)
 // into a Date at local midnight.
-export function parseDateInput(s) {
+export function parseDateInput(s: string) {
   if (!s) return null;
   const [y, m, d] = s.split("-").map(Number);
   if (!y || !m || !d) return null;
@@ -139,7 +139,7 @@ export function parseDateInput(s) {
 }
 
 // Format a Date as "yyyy-mm-dd" for <input type="date">.
-export function toDateInput(d) {
+export function toDateInput(d: Date) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const dd = String(d.getDate()).padStart(2, "0");
@@ -147,11 +147,11 @@ export function toDateInput(d) {
 }
 
 // "HH:MM" 24h for <input type="time">.
-export function toTimeInput(d) {
+export function toTimeInput(d: Date) {
   return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 }
 
-export function parseTimeInput(s) {
+export function parseTimeInput(s: string) {
   if (!s) return [0, 0];
   const [h, m] = s.split(":").map(Number);
   return [h || 0, m || 0];

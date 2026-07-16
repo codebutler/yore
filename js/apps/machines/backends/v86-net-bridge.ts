@@ -14,17 +14,17 @@
  * @param {{ postMessage: (m: any) => void }} worker  the v86 worker (or any postMessage target)
  * @returns {{ netShim: any, deliver: (frame: Uint8Array) => void }}
  */
-export function createNetBridge(worker) {
+export function createNetBridge(worker: { postMessage: (m: any) => void; }): { netShim: any; deliver: (frame: Uint8Array) => void; } {
   /** @type {((frame: Uint8Array) => void) | null} */
-  let onNetSend = null;
+  let onNetSend: ((frame: Uint8Array) => void) | null = null;
   const netShim = {
     /** @param {string} name @param {(frame: Uint8Array) => void} cb */
-    add_listener(name, cb) {
+    add_listener(name: string, cb: (frame: Uint8Array) => void) {
       if (name === "net0-send") onNetSend = cb;
     },
     bus: {
       /** @param {string} name @param {Uint8Array} frame */
-      send(name, frame) {
+      send(name: string, frame: Uint8Array) {
         if (name === "net0-receive") worker.postMessage({ type: "net-recv", frame });
       },
     },

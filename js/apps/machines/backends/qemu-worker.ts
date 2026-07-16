@@ -82,7 +82,7 @@ let lastH = 0;
 let shipping = false;
 let firstFrameSent = false;
 /** @type {Map<string, number>} QKeyCode name -> engine enum value */
-const qcodeCache = new Map();
+const qcodeCache: Map<string, number> = new Map();
 
 function qcode(name) {
   let v = qcodeCache.get(name);
@@ -163,7 +163,7 @@ function pumpNet() {
 }
 
 /** @param {Uint8Array} frame host→guest ethernet frame */
-function netReceive(frame) {
+function netReceive(frame: Uint8Array) {
   if (!engine || engine._qemu_wasm_net_rx_full()) return; // drop under pressure
   const ptr = engine._qemu_wasm_net_rx_slot();
   engine.HEAPU8.set(frame, ptr);
@@ -179,7 +179,7 @@ function netReceive(frame) {
 // ("serial-out"/"serial-in", with `uart` ≡ the chardev slot here).
 // Byte-wise copies are fine — agent/monitor traffic is tiny.
 /** @type {number[]} */
-let chrSlots = [];
+let chrSlots: number[] = [];
 
 function pumpChr() {
   if (!engine) return;
@@ -198,7 +198,7 @@ function pumpChr() {
 }
 
 /** @param {number} slot @param {Uint8Array} bytes host→guest serial bytes */
-function chrReceive(slot, bytes) {
+function chrReceive(slot: number, bytes: Uint8Array) {
   if (!engine || !chrRingSize) return;
   const head = engine._qemu_wasm_chr_in_head(slot);
   const tail = engine._qemu_wasm_chr_in_tail(slot);
@@ -233,7 +233,7 @@ function pumpClip() {
 }
 
 /** @param {string} text browser→guest clipboard text */
-function clipSet(text) {
+function clipSet(text: string) {
   if (!engine) return;
   const bytes = clipEnc.encode(text);
   const CLIP_MAX = 1 << 20;
@@ -393,9 +393,9 @@ function createLazyPartsFile(FS, parent, name, { url, size, chunkSize, blob }) {
   if (!base.endsWith("/")) base += "-";
   const numChunks = Math.ceil(size / chunkSize);
   /** @type {Map<number, Uint8Array>} chunk index -> part bytes */
-  const cache = new Map();
+  const cache: Map<number, Uint8Array> = new Map();
   /** @type {Set<number>} chunk indices with a read-ahead fetch in flight */
-  const inflight = new Set();
+  const inflight: Set<number> = new Set();
   // Shared staging for the sync fetch bridge (one part at a time; blocking
   // reads are serialized on this thread, so a single buffer is safe).
   const ctl = new Int32Array(new SharedArrayBuffer(8));

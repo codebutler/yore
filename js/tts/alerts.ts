@@ -30,7 +30,7 @@ export function alertPrefs() {
   return { ...DEFAULT_ALERT_PREFS };
 }
 
-export function setAlertPrefs(patch) {
+export function setAlertPrefs(patch: Partial<any>) {
   const next = { ...alertPrefs(), ...patch };
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify(next));
@@ -38,11 +38,11 @@ export function setAlertPrefs(patch) {
   return next;
 }
 
-let voice = null;
+let voice: { stop: any; setEngine: any; setRate: any; speak: any; unlock?: () => void; isSpeaking?: () => boolean; getWaveform?: () => any; progress?: () => any; dispose?: () => void; currentEngineId?: () => string; } = null;
 let delayTimer = 0;
 let announceToken = 0;
 
-function pickPhrase(prefs) {
+function pickPhrase(prefs: { phrase: string; }) {
   if (prefs.phrase !== "random" && ALERT_PHRASES.includes(prefs.phrase)) return prefs.phrase;
   return ALERT_PHRASES[Math.floor(Math.random() * ALERT_PHRASES.length)];
 }
@@ -60,7 +60,7 @@ export function stopAnnouncement() {
 // the dialog's own) cancels the announcement when it settles, so a
 // dismissed alert stops talking mid-sentence instead of finishing.
 // Returns true when an announcement was scheduled (false = disabled/no-op).
-export function announceAlert(message, until) {
+export function announceAlert(message: any, until: Promise<any>) {
   const prefs = alertPrefs();
   if (!prefs.phraseOn && !prefs.textOn) return false;
   const parts = [];

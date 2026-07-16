@@ -80,7 +80,7 @@ export function getActiveEditionId() {
     return "base";
   }
 }
-function setActiveEditionId(id) {
+function setActiveEditionId(id: string) {
   try {
     localStorage.setItem(ACTIVE_KEY, id);
   } catch {
@@ -88,10 +88,10 @@ function setActiveEditionId(id) {
   }
 }
 
-const isoPathOf = (id) => `/Home/Library/Discs/${id}.iso`;
+const isoPathOf = (id: any) => `/Home/Library/Discs/${id}.iso`;
 
 /** Is a given edition's disc already installed? */
-export async function editionInstalled(id) {
+export async function editionInstalled(id: string) {
   return !!(await vfsStat(isoPathOf(id)));
 }
 
@@ -114,14 +114,14 @@ const SHARD_PATHS = {
 
 // Read + inflate a gzipped JSON shard off the mounted disc. `path` is rooted
 // ("/meta.json", "/geometry/states.json"), so it joins to `base` directly.
-async function readShard(base, path) {
+async function readShard(base: any, path: string) {
   const blob = await readBlob(`${base}${path}`);
   return JSON.parse(await readMaybeGzText(blob));
 }
 
 // Load the dataset off a mounted disc. `base` is the mount path; only the layers
 // meta declares are fetched.
-async function loadFromDisc(base, editionId) {
+async function loadFromDisc(base: any, editionId: string) {
   const meta = await readShard(base, "/meta.json");
   // Vintage editions ship a PMTiles vector-tile archive instead of whole-array
   // JSON shards (the national street networks are far too dense to load whole).
@@ -142,7 +142,7 @@ async function loadFromDisc(base, editionId) {
 // the vendored base map so the streets draw on a real coastline. The renderer
 // reads `.tiled` (a TiledSource) for roads/cities and falls back to .states/
 // .lakes for the static land. `onTileLoad` is wired by the app after load.
-async function loadTiledDisc(base, meta, editionId) {
+async function loadTiledDisc(base: any, meta: { tiles: any; }, editionId: any) {
   const blob = await readBlob(`${base}${meta.tiles || "/roads.pmtiles"}`);
   const tiled = await openTiledSource(blob);
   const land = await loadBase();
@@ -165,8 +165,8 @@ async function loadTiledDisc(base, meta, editionId) {
 // world.json is the simple global boundaries layer (land/borders/lakes/rivers,
 // whole planet, ~255KB); us.json is the US states/roads/cities detail. Both are
 // bundled, always loaded, and merged into one dataset the renderer draws.
-let basePromise = null;
-let worldPromise = null;
+let basePromise: Promise<any> = null;
+let worldPromise: Promise<any> = null;
 export async function loadBase() {
   if (!basePromise) {
     basePromise = fetch(new URL("./us.json", import.meta.url))
@@ -196,28 +196,28 @@ export async function loadBase() {
 // Attached overlays live on ds.overlays: [{ id, provides, src }] in catalog
 // (coarse→fine) order. All state is keyed by catalog id — nothing per-overlay
 // is hardcoded, so a new overlay is only a catalog row.
-const overlayKey = (id) => `cb.atlas.overlay.${id}`;
-const overlayOf = (id) => OVERLAY_SOURCES.find((o) => o.id === id);
+const overlayKey = (id: any) => `cb.atlas.overlay.${id}`;
+const overlayOf = (id: string) => OVERLAY_SOURCES.find((o) => o.id === id);
 
-export function overlayEnabled(id) {
+export function overlayEnabled(id: string) {
   try {
     return localStorage.getItem(overlayKey(id)) === "1";
   } catch {
     return false;
   }
 }
-function setOverlayEnabled(id, on) {
+function setOverlayEnabled(id: any, on: boolean) {
   try {
     localStorage.setItem(overlayKey(id), on ? "1" : "0");
   } catch {
     /* private mode / no storage — non-fatal */
   }
 }
-export const overlayInstalled = (id) => editionInstalled(id);
+export const overlayInstalled = (id: string) => editionInstalled(id);
 
 // Open an overlay's disc as a streaming TiledSource (instant when already
 // installed; ensureDisc runs the Setup wizard otherwise).
-async function openOverlaySource(id) {
+async function openOverlaySource(id: string) {
   const base = await ensureDisc(id);
   const meta = await readShard(base, "/meta.json");
   const blob = await readBlob(`${base}${meta.tiles || "/terrain.pmtiles"}`);
@@ -226,7 +226,7 @@ async function openOverlaySource(id) {
 
 // Attach every enabled+installed overlay to a dataset — silent no-op for ones
 // that aren't (never triggers an install/wizard).
-async function attachOverlays(ds) {
+async function attachOverlays(ds: { bbox?: any; detailed?: boolean; source?: string; edition?: any; overlays?: any; }) {
   ds.overlays = [];
   for (const o of OVERLAY_SOURCES) {
     if (!overlayEnabled(o.id)) continue;
@@ -245,13 +245,13 @@ async function attachOverlays(ds) {
  * { id, provides, src } record for the caller to splice into the live
  * dataset's overlays (catalog order). Rejects with CancelError on cancel.
  */
-export async function installOverlay(id) {
+export async function installOverlay(id: string) {
   const o = overlayOf(id);
   const src = await openOverlaySource(id);
   setOverlayEnabled(id, true);
   return { id, provides: o.provides, src };
 }
-export function disableOverlay(id) {
+export function disableOverlay(id: string) {
   setOverlayEnabled(id, false);
 }
 
@@ -282,7 +282,7 @@ export async function loadActive() {
  * id installs the disc on demand (Setup wizard) if needed, mounts it, loads it,
  * and remembers the choice. Rejects with CancelError if the user cancels.
  */
-export async function loadEdition(id) {
+export async function loadEdition(id: string) {
   if (id === "base") {
     setActiveEditionId("base");
     return attachOverlays(await loadBase());

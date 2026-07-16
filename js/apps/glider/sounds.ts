@@ -12,7 +12,7 @@ import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.js";
 // One pulse-frequency note via oscillator. `decay` is in seconds; the
 // envelope is a tiny attack followed by exponential decay so the click
 // doesn't pop.
-function tone(freq, decay = 0.12, type = "square", gain = 0.06) {
+function tone(freq: number, decay = 0.12, type = "square", gain = 0.06) {
   ensureAudio();
   const ctx = getAudioCtx();
   const master = getMasterGain();
@@ -55,7 +55,7 @@ function noise(duration = 0.18, gain = 0.05, filterFreq = 1200) {
   src.stop(ctx.currentTime + duration + 0.02);
 }
 
-export function play(name) {
+export function play(name: any) {
   switch (name) {
     case "vent":
       return noise(0.18, 0.04, 900);

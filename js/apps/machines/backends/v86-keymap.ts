@@ -28,7 +28,7 @@ export const CODE_MAP = {Escape:1,Digit1:2,Digit2:3,Digit3:4,Digit4:5,Digit5:6,D
  * @param {number} keyCode
  * @returns {number}
  */
-export function scancodeFor(code, keyCode) {
+export function scancodeFor(code: string, keyCode: number): number {
   const fromCode = code ? CODE_MAP[code] : undefined;
   if (fromCode !== undefined) return fromCode;
   return KEYCODE_MAP[keyCode] || 0;
@@ -44,7 +44,7 @@ export function scancodeFor(code, keyCode) {
  */
 export function createKeyTranslator() {
   /** @type {Set<number>} keys currently held down (by scancode) */
-  const pressed = new Set();
+  const pressed: Set<number> = new Set();
 
   /**
    * @param {number[]} out
@@ -52,7 +52,7 @@ export function createKeyTranslator() {
    * @param {boolean} down
    * @param {boolean} repeat
    */
-  const emit = (out, scancode, down, repeat) => {
+  const emit = (out: number[], scancode: number, down: boolean, repeat: boolean) => {
     if (down) {
       if (pressed.has(scancode) && !repeat) emit(out, scancode, false, false);
     } else if (!pressed.has(scancode)) {
@@ -73,10 +73,10 @@ export function createKeyTranslator() {
      * @param {boolean} [repeat]  KeyboardEvent.repeat
      * @returns {number[]} scancode bytes (empty if unmapped / ignored)
      */
-    translate(codeName, keyCode, down, repeat = false) {
+    translate(codeName: string, keyCode: number, down: boolean, repeat: boolean = false): number[] {
       const scancode = scancodeFor(codeName, keyCode);
       if (!scancode) return [];
-      const out = [];
+      const out: number[] = [];
       emit(out, scancode, down, repeat);
       return out;
     },
@@ -85,8 +85,8 @@ export function createKeyTranslator() {
      * in the guest. Returns the break-code bytes for all currently-held keys.
      * @returns {number[]}
      */
-    releaseAll() {
-      const out = [];
+    releaseAll(): number[] {
+      const out: number[] = [];
       // Snapshot first: emit() mutates `pressed` as it releases each key.
       const held = Array.from(pressed);
       for (const scancode of held) emit(out, scancode, false, false);

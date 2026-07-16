@@ -24,7 +24,7 @@ import { createModuleWorker } from "../../make-worker.js";
 // The knob lives in the model record's `overrides`, NOT on engineConfig
 // or as a bare getEngine() arg — the @browser-ai/web-llm provider never
 // forwards a chatOpts to reload(), so appConfig is the only override seam.
-function appConfigWithContext(modelId, contextWindowSize) {
+function appConfigWithContext(modelId: string, contextWindowSize: number) {
   const cfg = structuredClone(prebuiltAppConfig);
   const rec = cfg.model_list.find((m) => m.model_id === modelId);
   if (rec) {
@@ -34,8 +34,8 @@ function appConfigWithContext(modelId, contextWindowSize) {
 }
 
 /** @type {import('../../../vendor/web-llm/web-llm.mjs').webLLM extends (...a:any)=>infer R ? R|null : never} */
-let model = null;
-let loadedModelId = null;
+let model: import('../../../vendor/web-llm/web-llm.mjs').webLLM extends (...a: any) => infer R ? R | null : never = null;
+let loadedModelId: string = null;
 
 export function isLoaded() {
   return loadedModelId !== null;
@@ -54,7 +54,7 @@ export function getModel() {
 // native tool-calling loop (see tool-protocol.js) bypasses the provider's
 // text-fence tool protocol entirely. Null until loadModel resolves.
 export function getRawEngine() {
-  return /** @type {any} */ (model)?.engine ?? null;
+  return (model as any)?.engine ?? null;
 }
 
 // Build the WebLLM provider's LanguageModelV2 instance for `modelId`
@@ -66,7 +66,7 @@ export function getRawEngine() {
 // subsequent streamText() reuses it. (createSessionWithProgress is
 // the other option but it DISPOSES after warmup, breaking streamText
 // with "Object has already been disposed".)
-let worker = /** @type {Worker|null} */ (null);
+let worker: Worker = (null as Worker|null);
 
 function ensureWorker() {
   if (worker) return worker;
@@ -86,7 +86,7 @@ function ensureWorker() {
  *   MLC prebuilt default of 4096 (see appConfigWithContext). Pass this when
  *   tool calling is enabled; omit for plain chat to keep VRAM lower.
  */
-export async function loadModel(modelId, onProgress, opts) {
+export async function loadModel(modelId: string, onProgress: (data: any) => void, opts: { contextWindowSize?: number; }) {
   if (loadedModelId === modelId && model) return;
   if (model) await unload();
   const cb = onProgress ?? (() => {});
@@ -101,14 +101,14 @@ export async function loadModel(modelId, onProgress, opts) {
   const engineOpts = opts?.contextWindowSize
     ? { appConfig: appConfigWithContext(modelId, opts.contextWindowSize) }
     : {};
-  await /** @type {any} */ (model).getEngine(engineOpts, cb);
+  await (model as any).getEngine(engineOpts, cb);
   loadedModelId = modelId;
 }
 
 export async function unload() {
   if (!model) return;
   try {
-    await /** @type {any} */ (model).engine?.unload?.();
+    await (model as any).engine?.unload?.();
   } catch (e) {
     console.warn("[butler] unload error", e);
   }

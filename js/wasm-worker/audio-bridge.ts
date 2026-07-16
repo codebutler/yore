@@ -17,7 +17,7 @@ import { ensureAudio, getAudioCtx, getMasterGain } from "../audio.js";
  *   `port` is handed to the worker as its audioPort (transfer it); `stop` tears
  *   the bridge down.
  */
-export function createAudioBridge() {
+export function createAudioBridge(): { port: MessagePort; stop: () => void; } {
   const channel = new MessageChannel();
   let sampleRate = 22255;
   // The next time (in AudioContext time) a chunk should start. Kept slightly
@@ -40,7 +40,7 @@ export function createAudioBridge() {
     if (!ctx) return;
 
     /** @type {Uint8Array} */
-    const u8 = m.bytes;
+    const u8: Uint8Array = m.bytes;
     const buf = ctx.createBuffer(1, u8.length, sampleRate);
     const ch = buf.getChannelData(0);
     for (let i = 0; i < u8.length; i++) ch[i] = (u8[i] - 128) / 128; // u8 → [-1,1)

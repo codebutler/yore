@@ -11,7 +11,7 @@ const subs = new Set();
 // entry shape:
 // { peerId, pubkey, screenName, libCount, lastPing, seenAt }
 
-export function upsert(peerId, payload) {
+export function upsert(peerId: any, payload: { pubkey: any; screenName: any; libCount: any; }) {
   if (!peerId || !payload?.pubkey) return;
   const existing = byPeer.get(peerId) || {};
   const entry = {
@@ -27,14 +27,14 @@ export function upsert(peerId, payload) {
   notify();
 }
 
-export function setPing(peerId, rttMs) {
+export function setPing(peerId: any, rttMs: number) {
   const e = byPeer.get(peerId);
   if (!e) return;
   e.lastPing = rttMs;
   notify();
 }
 
-export function drop(peerId) {
+export function drop(peerId: any) {
   const e = byPeer.get(peerId);
   if (!e) return;
   byPeer.delete(peerId);
@@ -47,23 +47,23 @@ export function drop(peerId) {
 export function all() {
   return [...byPeer.values()];
 }
-export function get(peerId) {
+export function get(peerId: string) {
   return byPeer.get(peerId) || null;
 }
-export function peerIdFor(pubkey) {
+export function peerIdFor(pubkey: string) {
   return byPubkey.get(pubkey)?.peerId || null;
 }
-export function entryForPubkey(pubkey) {
+export function entryForPubkey(pubkey: string) {
   return byPubkey.get(pubkey) || null;
 }
-export function nameFor(pubkey) {
+export function nameFor(pubkey: any) {
   return byPubkey.get(pubkey)?.screenName || "anon";
 }
-export function pubkeyFor(peerId) {
+export function pubkeyFor(peerId: any) {
   return byPeer.get(peerId)?.pubkey || null;
 }
 
-export function subscribe(fn) {
+export function subscribe(fn: unknown) {
   subs.add(fn);
   return () => subs.delete(fn);
 }

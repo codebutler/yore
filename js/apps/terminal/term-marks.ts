@@ -22,9 +22,18 @@
  *   onChange: (cb: () => void) => () => void,
  * }}
  */
-export function createPromptMarks() {
+export function createPromptMarks(): {
+    prompt: (line: number) => void;
+    commandStart: () => void;
+    commandEnd: (status: number) => void;
+    prune: (minLine: number) => void;
+    list: () => { line: number; exit: number | undefined; running: boolean; }[];
+    prev: (line: number) => number | null;
+    next: (line: number) => number | null;
+    onChange: (cb: () => void) => () => void;
+} {
   /** @type {{ line: number, exit: number | undefined, running: boolean }[]} */
-  let marks = [];
+  let marks: { line: number; exit: number | undefined; running: boolean; }[] = [];
   const cbs = new Set();
   const fire = () => {
     for (const cb of cbs) cb();
@@ -84,7 +93,7 @@ export function createPromptMarks() {
  * @param {string} payload
  * @returns {{ kind: "prompt" } | { kind: "start" } | { kind: "end", status: number } | null}
  */
-export function parseOsc133(payload) {
+export function parseOsc133(payload: string): { kind: "prompt"; } | { kind: "start"; } | { kind: "end"; status: number; } | null {
   const parts = payload.split(";");
   switch (parts[0]) {
     case "A":

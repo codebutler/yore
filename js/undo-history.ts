@@ -43,7 +43,14 @@
  *   coalesceMs?: number,
  * }} [opts]
  */
-export function createHistory(opts = {}) {
+export function createHistory<S>(opts: {
+    snapshot?: () => S;
+    restore?: (s: S) => void;
+    max?: number;
+    enabled?: () => boolean;
+    equals?: (a: S, b: S) => boolean;
+    coalesceMs?: number;
+} = {}) {
   const { snapshot, restore, max = 50, enabled, equals, coalesceMs = 0 } = opts;
   if (typeof snapshot !== "function" || typeof restore !== "function") {
     throw new TypeError("createHistory: snapshot() and restore() are required");
@@ -51,12 +58,12 @@ export function createHistory(opts = {}) {
   const isEnabled = typeof enabled === "function" ? () => !!enabled() : () => true;
   const eq = typeof equals === "function" ? equals : Object.is;
 
-  /** @type {S[]} */ let undoStack = [];
-  /** @type {S[]} */ let redoStack = [];
+  /** @type {S[]} */ let undoStack: S[] = [];
+  /** @type {S[]} */ let redoStack: S[] = [];
   // Baseline for commit(): the last state we've "seen". Primed lazily so
   // a not-yet-ready model (canvas/state still loading) doesn't throw at
   // construction; sync() re-primes it once content is loaded.
-  /** @type {S | undefined} */ let last;
+  /** @type {S | undefined} */ let last: S | undefined;
   let primed = false;
   let lastAt = 0;
   // > 0 while applying an undo/redo. Restores often run through the app's
@@ -68,9 +75,9 @@ export function createHistory(opts = {}) {
   // overlapping restores can't clear it early. Contract: restore() applies
   // the authoritative state synchronously; only side effects may be deferred.
   let restoringDepth = 0;
-  function runRestore(/** @type {S} */ value) {
+  function runRestore(/** @type {S} */ value: S) {
     restoringDepth++;
-    /** @type {any} */ let result;
+    /** @type {any} */ let result: any;
     try {
       result = restore(value);
     } catch (e) {
@@ -96,7 +103,7 @@ export function createHistory(opts = {}) {
     }
     primed = true;
   }
-  function pushUndo(/** @type {S} */ snap) {
+  function pushUndo(/** @type {S} */ snap: S) {
     undoStack.push(snap);
     if (undoStack.length > max) undoStack.shift();
     redoStack.length = 0;
@@ -144,7 +151,7 @@ export function createHistory(opts = {}) {
     undo() {
       if (!isEnabled() || !undoStack.length) return false;
       redoStack.push(snapshot());
-      runRestore(/** @type {S} */ (undoStack.pop()));
+      runRestore((undoStack.pop() as S));
       last = snapshot();
       primed = true;
       lastAt = 0;
@@ -153,7 +160,7 @@ export function createHistory(opts = {}) {
     redo() {
       if (!isEnabled() || !redoStack.length) return false;
       undoStack.push(snapshot());
-      runRestore(/** @type {S} */ (redoStack.pop()));
+      runRestore((redoStack.pop() as S));
       last = snapshot();
       primed = true;
       lastAt = 0;
@@ -191,7 +198,7 @@ export function createHistory(opts = {}) {
  * @param {ReturnType<typeof createHistory>} history
  * @param {KeyboardEvent} e
  */
-export function historyKeydown(history, e) {
+export function historyKeydown(history: ReturnType<typeof createHistory>, e: KeyboardEvent) {
   if (!history || !(e.metaKey || e.ctrlKey)) return false;
   const k = (e.key || "").toLowerCase();
   if (k !== "z" && k !== "y") return false;

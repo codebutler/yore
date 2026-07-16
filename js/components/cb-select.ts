@@ -57,18 +57,17 @@ function loadMenuMod() {
  * @param {{ options?: SelectEntry[], value?: string }} [opts]
  * @returns {CbSelectEl}
  */
-export function createSelect({ options = [], value } = {}) {
-  const el = /** @type {CbSelectEl} */ (document.createElement("cb-select"));
+export function createSelect({ options = [], value }: { options?: SelectEntry[]; value?: string; } = {}): CbSelectEl {
+  const el = (document.createElement("cb-select") as CbSelectEl);
 
   /** @type {SelectEntry[]} */
-  let _options = [];
+  let _options: SelectEntry[] = [];
   let _value = "";
 
   // Just the value rows — headers are display-only.
   const selectable = () =>
-    /** @type {Array<{value: string, label: string, style?: string, trailingIcon?: string}>} */ (
-      _options.filter((o) => !("header" in o))
-    );
+    (
+      _options.filter((o) => !("header" in o)) as Array<{value: string, label: string, style?: string, trailingIcon?: string}>);
 
   const render = () => {
     const current = selectable().find((o) => o.value === _value);
@@ -88,7 +87,7 @@ export function createSelect({ options = [], value } = {}) {
     el.dataset.value = _value;
   };
 
-  const select = (v) => {
+  const select = (v: string) => {
     if (v === _value) return;
     _value = v;
     render();

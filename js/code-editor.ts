@@ -57,7 +57,7 @@ const wrenDelim = Tag.define();
 // owns the delimiters too — no host/markdown mode here, the official grammar is
 // the host.
 const wrenStreamParser = {
-  token(stream) {
+  token(stream: { match: (arg0: RegExp) => any; next: () => void; }) {
     if (stream.match(/^<\?wren\b/) || stream.match(/^<\?=/) || stream.match(/^<\?/)) return "delim";
     if (stream.match(/^\?>/)) return "delim";
     if (stream.match(/^\/\/.*/)) return "comment";
@@ -112,7 +112,7 @@ const mdWren = new LanguageSupport(
     markdownLanguage.data,
     // Typed as the abstract Parser, but at runtime it's a MarkdownParser,
     // which does have .configure.
-    /** @type {any} */ (markdownLanguage.parser).configure({ wrap: mdMixedWrap }),
+    (markdownLanguage.parser as any).configure({ wrap: mdMixedWrap }),
     [],
     "markdown",
   ),
@@ -216,7 +216,17 @@ export function createCodeEditor({
   onFocus,
   readOnly = false,
   extensions = [],
-}) {
+}: {
+        parent: HTMLElement;
+        doc?: string;
+        language?: string | null; // 'markdown' | 'html' | null (plain)
+        onChange?: (value: string) => void;
+        onUserEdit?: () => void;
+        onSelectionChange?: () => void;
+        onFocus?: () => void;
+        readOnly?: boolean;
+        extensions?: any[];
+    }) {
   const langCompartment = new Compartment();
   const roCompartment = new Compartment();
   const collabCompartment = new Compartment();
@@ -269,17 +279,17 @@ export function createCodeEditor({
   return {
     view,
     getValue: () => view.state.doc.toString(),
-    setValue(text) {
+    setValue(text: string) {
       suppress = true;
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
       suppress = false;
     },
     focus: () => view.focus(),
-    setReadOnly: (ro) =>
+    setReadOnly: (ro: boolean) =>
       view.dispatch({ effects: roCompartment.reconfigure(EditorState.readOnly.of(ro)) }),
-    setLanguage: (lang) =>
+    setLanguage: (lang: string | number) =>
       view.dispatch({ effects: langCompartment.reconfigure(LANGS[lang] || []) }),
-    setCollab: (ext) => view.dispatch({ effects: collabCompartment.reconfigure(ext || []) }),
+    setCollab: (ext: any) => view.dispatch({ effects: collabCompartment.reconfigure(ext || []) }),
     // CM history queries / commands surfaced for the document-window menu
     // (Undo / Redo items) and any app that wants menu-driven history.
     canUndo: () => undoDepth(view.state) > 0,

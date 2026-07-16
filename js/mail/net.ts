@@ -21,10 +21,10 @@ export const TOPIC_SENT = "cb.mail.sent";
 export const TOPIC_ROSTER = "cb.mail.roster.changed";
 export const TOPIC_OUTBOX = "cb.mail.outbox.changed";
 
-let room = null;
-let actions = null;
-let presence = null;
-let inboxMsgIds = null;
+let room: { makeAction: (arg0: string) => [any, any]; onPeerLeave: (arg0: (peerId: any) => void) => void; onPeerJoin: (arg0: (peerId: any) => void) => void; leave: () => void; } = null;
+let actions: { sendAck: any; sendMail: any; } = null;
+let presence: { stop: any; announce?: (target: any) => Promise<void>; } = null;
+let inboxMsgIds: Set<unknown> = null;
 const roster = new Map(); // peerId → { pubkey, screenName, lastSeen }
 const pubkeyIndex = new Map(); // pubkey → peerId
 const knownPeers = new Map(); // pubkey → { screenName, lastSeen }
@@ -54,10 +54,10 @@ export async function start() {
   const [sendAck, recvAck] = room.makeAction("ack");
   actions = { sendMail, sendAck };
 
-  recvMail((payload, peerId) =>
+  recvMail((payload: any, peerId: any) =>
     handleMail(payload, peerId).catch((e) => console.error("[mail] recv mail:", e)),
   );
-  recvAck((payload, peerId) =>
+  recvAck((payload: any, peerId: any) =>
     handleAck(payload, peerId).catch((e) => console.error("[mail] recv ack:", e)),
   );
 
@@ -75,7 +75,7 @@ export async function start() {
   });
 
   room.onPeerLeave(handlePeerLeave);
-  room.onPeerJoin((peerId) => {
+  room.onPeerJoin((peerId: any) => {
     setTimeout(
       () => retryOutboxFor(peerId).catch((e) => console.error("[mail] retry outbox:", e)),
       250,
@@ -104,7 +104,7 @@ export function stop() {
   notifyRoster();
 }
 
-function handlePresence(payload, peerId) {
+function handlePresence(payload: { pubkey: any; screenName: any; }, peerId: any) {
   if (!payload || typeof payload !== "object") return;
   const { pubkey, screenName } = payload;
   if (typeof pubkey !== "string" || pubkey.length === 0) return;
@@ -116,7 +116,7 @@ function handlePresence(payload, peerId) {
   retryOutboxFor(peerId).catch((e) => console.error("[mail] retry on presence:", e));
 }
 
-function handlePeerLeave(peerId) {
+function handlePeerLeave(peerId: any) {
   const rec = roster.get(peerId);
   if (!rec) return;
   pubkeyIndex.delete(rec.pubkey);
@@ -124,7 +124,7 @@ function handlePeerLeave(peerId) {
   notifyRoster();
 }
 
-async function handleMail(envelope, peerId) {
+async function handleMail(envelope: { from: any; to: any; msgId: any; sig: any; fromName: any; }, peerId: any) {
   if (!envelope || typeof envelope !== "object") return;
   if (typeof envelope.from !== "string" || typeof envelope.to !== "string") return;
   if (typeof envelope.msgId !== "string") return;
@@ -155,7 +155,7 @@ async function handleMail(envelope, peerId) {
   busEmit(TOPIC_RECEIVED, { id, envelope: stored });
 }
 
-function sendAckFor(msgId, peerId) {
+function sendAckFor(msgId: any, peerId: any) {
   if (!actions) return;
   try {
     actions.sendAck({ msgId, ts: Date.now() }, peerId);
@@ -164,7 +164,7 @@ function sendAckFor(msgId, peerId) {
   }
 }
 
-async function handleAck(payload, _peerId) {
+async function handleAck(payload: { msgId: any; }, _peerId: any) {
   if (!payload || typeof payload.msgId !== "string") return;
   const pending = pendingAcks.get(payload.msgId);
   if (!pending) return;
@@ -184,12 +184,12 @@ async function handleAck(payload, _peerId) {
 // address has no peer presence to wait on, so it routes to the network
 // layer's SELF target, which loops it back through handleMail (Inbox) and
 // the ack through handleAck (Outbox -> Sent) — the same path a peer takes.
-function resolveTarget(toPubkey) {
+function resolveTarget(toPubkey: any) {
   if (toPubkey === currentIdentity().signingPubkey) return SELF;
   return pubkeyIndex.get(toPubkey) || null;
 }
 
-async function attemptDelivery(outboxId, envelope) {
+async function attemptDelivery(outboxId: any, envelope: { msgId: any; to: any; attempts: any; }) {
   if (!actions) return;
   if (pendingAcks.has(envelope.msgId)) return;
   const target = resolveTarget(envelope.to);
@@ -210,7 +210,7 @@ async function attemptDelivery(outboxId, envelope) {
   pendingAcks.set(envelope.msgId, { timer, outboxId });
 }
 
-async function retryOutboxFor(peerId) {
+async function retryOutboxFor(peerId: any) {
   if (!actions) return;
   const rec = roster.get(peerId);
   if (!rec) return;
@@ -232,7 +232,7 @@ export async function retryAllPending() {
   }
 }
 
-export function registerKnownPeer(pubkey, screenName) {
+export function registerKnownPeer(pubkey: string | any[], screenName: string) {
   if (typeof pubkey !== "string" || pubkey.length === 0) return;
   const prev = knownPeers.get(pubkey);
   knownPeers.set(pubkey, {

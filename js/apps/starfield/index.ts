@@ -23,8 +23,8 @@ function spawnStar(initial = false) {
 
 export function create() {
   let active = false;
-  let unregister = null;
-  let stars = null;
+  let unregister: () => void = null;
+  let stars: string | any[] = null;
 
   function start() {
     if (active) return;

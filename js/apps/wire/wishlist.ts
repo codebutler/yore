@@ -9,10 +9,10 @@ import * as net from "./net.ts";
 import { WISHLIST_RESCAN_MS } from "./protocol.ts";
 
 const subs = new Set();
-let timer = null;
+let timer: number = null;
 let started = false;
 
-export function subscribe(fn) {
+export function subscribe(fn: unknown) {
   subs.add(fn);
   return () => subs.delete(fn);
 }
@@ -47,7 +47,7 @@ export function onPeerJoin() {
   if (started) scanAll();
 }
 
-export function add(query, kind) {
+export function add(query: string, kind: string) {
   const list = settings.getWishlist();
   const id = Math.random().toString(36).slice(2, 10);
   list.push({ id, query, kind: kind || null, hits: 0 });
@@ -56,12 +56,12 @@ export function add(query, kind) {
   if (started) runOne(list[list.length - 1]);
 }
 
-export function remove(id) {
+export function remove(id: string) {
   settings.setWishlist(settings.getWishlist().filter((w) => w.id !== id));
   notify();
 }
 
-export function clearHits(id) {
+export function clearHits(id: string) {
   const next = settings.getWishlist().map((w) => (w.id === id ? { ...w, hits: 0 } : w));
   settings.setWishlist(next);
   notify();
@@ -71,7 +71,7 @@ function scanAll() {
   for (const w of settings.getWishlist()) runOne(w);
 }
 
-function runOne(wish) {
+function runOne(wish: { query: string; kind: any; id: any; }) {
   let matched = 0;
   net.search(wish.query, wish.kind || null, (payload) => {
     matched += payload.files?.length || 0;

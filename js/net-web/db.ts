@@ -13,7 +13,7 @@ const DB_NAME = "cb-netweb";
 const DB_VERSION = 2; // v2: kv-versions store
 const STORES = ["config", "kv", "kv-versions"];
 
-let dbPromise = null;
+let dbPromise: Promise<unknown> = null;
 
 export function openDB() {
   if (dbPromise) return dbPromise;
@@ -31,7 +31,7 @@ export function openDB() {
   return dbPromise;
 }
 
-export async function idbGet(store, key) {
+export async function idbGet(store: string, key: string) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const r = db.transaction(store, "readonly").objectStore(store).get(key);
@@ -40,7 +40,7 @@ export async function idbGet(store, key) {
   });
 }
 
-export async function idbPut(store, key, value) {
+export async function idbPut(store: string, key: string, value: unknown) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const t = db.transaction(store, "readwrite");
@@ -52,10 +52,10 @@ export async function idbPut(store, key, value) {
 
 // All [key, value] pairs in a store, via cursor (we need the keys, not
 // just getAll's values).
-export async function idbEntries(store) {
+export async function idbEntries(store: string) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const out = [];
+    const out: unknown = [];
     const r = db.transaction(store, "readonly").objectStore(store).openCursor();
     r.onsuccess = () => {
       const cur = r.result;
@@ -70,7 +70,7 @@ export async function idbEntries(store) {
   });
 }
 
-export async function idbDelete(store, key) {
+export async function idbDelete(store: string, key: string) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const t = db.transaction(store, "readwrite");
@@ -80,7 +80,7 @@ export async function idbDelete(store, key) {
   });
 }
 
-export async function idbClear(store) {
+export async function idbClear(store: string) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const t = db.transaction(store, "readwrite");

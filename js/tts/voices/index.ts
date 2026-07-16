@@ -121,7 +121,7 @@ export const VOICE_ENGINES = [
 
 export const DEFAULT_ENGINE = "espeak";
 
-export function engineEntry(id) {
+export function engineEntry(id: string) {
   return VOICE_ENGINES.find((e) => e.id === id) || VOICE_ENGINES[0];
 }
 

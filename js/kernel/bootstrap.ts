@@ -14,8 +14,10 @@
 
 import { registerService, notifyServicesChanged } from "../app-registry.js";
 import { createKernel } from "./index.ts";
+import { Stream } from "./stream.ts";
+import { Process } from "./process.ts";
 
-let kernel = null;
+let kernel: { isActive: any; quit: any; spawn?: (spec: any) => Process; register?: (name: any, fn: any) => void; setWasiRunner?: (fn: any) => void; hasBuiltin?: (name: any) => boolean; get?: (pid: any) => any; wait?: (pid: any) => any; kill?: (pid: any, sig: any) => void; killpg?: (pgid: any, sig: any) => void; reap?: (pid: any) => boolean; list?: () => any[]; pipe?: () => Stream; openDev?: (name: any) => { readonly closed: boolean; write: () => Promise<void>; end: () => void; read: () => Promise<any>; readAll: () => Promise<Uint8Array<ArrayBuffer>>; onData: () => () => void; onEnd: (cb: any) => () => void;[Symbol.asyncIterator](): { next: () => Promise<{ value: any; done: boolean; }>; }; }; } = null;
 
 export function getKernel() {
   if (kernel) return kernel;

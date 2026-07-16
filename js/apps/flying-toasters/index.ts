@@ -23,7 +23,7 @@ const TOAST_RATIO = 0.3; // fraction of items that are lone toast
 const SPRITE_W = 44;
 const SPRITE_H = 30;
 
-function spawn(W, H) {
+function spawn(W: number, H: number) {
   // Spawn off the top/right edges so items appear to fly in from sky.
   const fromTop = Math.random() < 0.5;
   const scale = 0.7 + Math.random() * 0.9;
@@ -48,8 +48,8 @@ function spawn(W, H) {
 
 // ── Sprites ──────────────────────────────────────────────────────────
 
-function drawToaster(ctx, x, y, scale, flap) {
-  const px = (n) => Math.round(n);
+function drawToaster(ctx: { fillStyle: string; fillRect: (arg0: any, arg1: any, arg2: number, arg3: number) => void; strokeStyle: string; lineWidth: number; beginPath: () => void; moveTo: (arg0: any, arg1: number) => void; lineTo: (arg0: number, arg1: number) => void; closePath: () => void; fill: () => void; stroke: () => void; }, x: number, y: number, scale: any, flap: number) {
+  const px = (n: number) => Math.round(n);
   const s = scale;
   x = Math.round(x);
   y = Math.round(y);
@@ -110,8 +110,8 @@ function drawToaster(ctx, x, y, scale, flap) {
   ctx.stroke();
 }
 
-function drawToast(ctx, x, y, scale, flap) {
-  const px = (n) => Math.round(n);
+function drawToast(ctx: { fillStyle: string; fillRect: (arg0: any, arg1: any, arg2: number, arg3: number) => void; beginPath: () => void; moveTo: (arg0: any, arg1: any) => void; lineTo: (arg0: number, arg1: any) => void; closePath: () => void; fill: () => void; strokeStyle: string; lineWidth: number; stroke: () => void; }, x: number, y: number, scale: any, flap: number) {
+  const px = (n: number) => Math.round(n);
   const s = scale;
   x = Math.round(x);
   y = Math.round(y);
@@ -147,8 +147,8 @@ function drawToast(ctx, x, y, scale, flap) {
 
 export function create() {
   let active = false;
-  let unregister = null;
-  let state = null;
+  let unregister: () => void = null;
+  let state: { items: any[]; spawnAcc: number; } = null;
 
   function start() {
     if (active) return;

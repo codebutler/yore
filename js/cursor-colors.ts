@@ -4,7 +4,7 @@
 
 const CURSOR_COLORS = ["#e91e63", "#3f51b5", "#00bcd4", "#ff9800", "#9c27b0", "#4caf50", "#795548"];
 
-export function cursorColorForPubkey(pubkey) {
+export function cursorColorForPubkey(pubkey: any) {
   let h = 0;
   const s = String(pubkey || "");
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;

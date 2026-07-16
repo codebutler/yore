@@ -15,7 +15,7 @@ import { bbox, allocId, defaultFill, defaultStroke } from "./model.ts";
 const ELLIPSE_SEGMENTS = 48; // samples around an ellipse
 
 // Rotate a point about a center by `deg` degrees.
-function rot(px, py, cx, cy, deg) {
+function rot(px: number, py: number, cx: number, cy: number, deg: number) {
   if (!deg) return [px, py];
   const r = (deg * Math.PI) / 180;
   const cos = Math.cos(r);
@@ -27,12 +27,12 @@ function rot(px, py, cx, cy, deg) {
 
 // Flatten an object to a polygon-clipping geometry (array of rings, each a
 // list of [x,y]). Returns null for shapes booleans don't apply to.
-export function flatten(obj) {
+export function flatten(obj: { rx?: number; id?: any; kind: any; name?: any; x: any; y: any; w: any; h: any; rotation: any; opacity?: number; fill?: { type: string; color: string; }; stroke?: { color: string; width: number; align: string; cap: string; join: string; dash: any; }; effects?: any[]; subpaths?: any; points?: any; }) {
   const b = bbox(obj);
   const cx = b.x + b.w / 2;
   const cy = b.y + b.h / 2;
   const r = obj.rotation || 0;
-  const P = (x, y) => rot(x, y, cx, cy, r);
+  const P = (x: any, y: any) => rot(x, y, cx, cy, r);
 
   if (obj.kind === "rect") {
     return [
@@ -57,14 +57,14 @@ export function flatten(obj) {
   }
   if (obj.kind === "path") {
     if (obj.subpaths) {
-      return obj.subpaths.map((ring) => {
-        const out = ring.map((p) => P(p.x, p.y));
+      return obj.subpaths.map((ring: any[]) => {
+        const out = ring.map((p: { x: any; y: any; }) => P(p.x, p.y));
         if (out.length) out.push(out[0]);
         return out;
       });
     }
     if (obj.points?.length >= 3) {
-      const ring = obj.points.map((p) => P(p.x, p.y));
+      const ring = obj.points.map((p: { x: any; y: any; }) => P(p.x, p.y));
       ring.push(ring[0]);
       return [ring];
     }
@@ -75,7 +75,7 @@ export function flatten(obj) {
 const OPS = { union, subtract: difference, intersect: intersection, exclude: xor };
 
 /** Is this object eligible for a boolean op (a closed, fillable shape)? */
-export function canBoolean(obj) {
+export function canBoolean(obj: { rx?: number; id?: any; kind: any; name?: any; x?: any; y?: any; w?: any; h?: any; rotation?: number; opacity?: number; fill?: { type: string; color: string; }; stroke?: { color: string; width: number; align: string; cap: string; join: string; dash: any; }; effects?: any[]; subpaths?: any; points?: any; }) {
   return (
     obj.kind === "rect" ||
     obj.kind === "ellipse" ||
@@ -88,11 +88,11 @@ export function canBoolean(obj) {
  * Returns a new `subpaths` path object, or null if the inputs/result are
  * empty. Inherits the first object's fill/stroke/opacity.
  */
-export function booleanOp(doc, objs, op) {
+export function booleanOp(doc: { version: number; width: number; height: number; bg: string; layers: { id: number; name: string; visible: boolean; locked: boolean; objects: any[]; }[]; styles: any[]; slices: any[]; symbols: any[]; nextId: number; }, objs: any[], op: string) {
   const fn = OPS[op];
   if (!fn || objs.length < 2) return null;
   const geoms = objs.map(flatten);
-  if (geoms.some((g) => !g)) return null;
+  if (geoms.some((g: any) => !g)) return null;
   let result;
   try {
     result = fn(geoms[0], ...geoms.slice(1));

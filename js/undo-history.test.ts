@@ -175,7 +175,7 @@ test("enabled() gate disables recording and undo/redo", () => {
 test("restore() running through the save funnel does not re-enter", () => {
   // Simulate an app whose restore() calls commit() (via scheduleSave).
   const box = { v: "" };
-  /** @type {ReturnType<typeof createHistory>} */ let h;
+  /** @type {ReturnType<typeof createHistory>} */ let h: ReturnType<typeof createHistory>;
   h = createHistory({
     snapshot: () => box.v,
     restore: (s) => {
@@ -205,7 +205,7 @@ test("the restore guard stays up across an ASYNC restore tail", async () => {
   // equality check) so the guard's effect is directly observable: an
   // unguarded record() would push a bogus step and nuke the redo stack.
   const box = { v: "" };
-  /** @type {ReturnType<typeof createHistory>} */ let h;
+  /** @type {ReturnType<typeof createHistory>} */ let h: ReturnType<typeof createHistory>;
   let tail;
   h = createHistory({
     snapshot: () => box.v,
@@ -235,7 +235,7 @@ test("the restore guard releases once an async restore settles", async () => {
   // The flip side of the above: the guard must not get stuck "on" — genuine
   // edits after the async restore finishes must record again.
   const box = { v: "" };
-  /** @type {ReturnType<typeof createHistory>} */ let h;
+  /** @type {ReturnType<typeof createHistory>} */ let h: ReturnType<typeof createHistory>;
   let tail;
   h = createHistory({
     snapshot: () => box.v,

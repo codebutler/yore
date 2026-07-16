@@ -25,7 +25,7 @@ const game = {
   endAt: 0, // timestamp when 'result' flips back to idle
 };
 
-let soundsMod = null;
+let soundsMod: Promise<typeof import("./sounds.ts")> = null;
 function lazySounds() {
   if (!soundsMod) soundsMod = import("./sounds.ts");
   return soundsMod;
@@ -52,7 +52,7 @@ export function startGame() {
 }
 
 // Called by menu.handleButton when minigame is the active screen.
-export function onButton(label) {
+export function onButton(label: string) {
   if (!game.active) return;
   if (game.phase === "guess") {
     if (label !== "A" && label !== "C") return;
@@ -62,7 +62,7 @@ export function onButton(label) {
     const correct = guess === game.facing;
     if (correct) game.wins += 1;
     else game.losses += 1;
-    lazySounds().then((m) => (correct ? m.gameWin && m.gameWin() : m.gameLose && m.gameLose()));
+    lazySounds().then((m: { gameWin: () => any; gameLose: () => any; }) => (correct ? m.gameWin && m.gameWin() : m.gameLose && m.gameLose()));
     // Linger on the reveal for a beat, then either start the next round
     // or finish.
     setTimeout(() => {
@@ -88,7 +88,7 @@ function finish() {
   const won = game.wins > game.losses;
   game.phase = "result";
   // Apply outcome to pet stats.
-  mutate((s) =>
+  mutate((s: { happyF: number; weight: number; }) =>
     won
       ? {
           ...s,

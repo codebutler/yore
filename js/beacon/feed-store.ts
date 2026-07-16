@@ -16,7 +16,7 @@
 // A feed pubkey/link pasted into "Follow a feed…" or carried by a
 // beacon:follow?k=/beacon:post?k= URL. Returns the lowercased 64-hex pubkey,
 // or null if `raw` doesn't look like one.
-export function parseFollowTarget(raw) {
+export function parseFollowTarget(raw: string) {
   const s = String(raw || "").trim();
   if (!s) return null;
   // Bare 64-hex pubkey.
@@ -29,7 +29,7 @@ export function parseFollowTarget(raw) {
 
 // Filter+sort a feed's timeline (newest first). `feed` is one of
 // 'all' | 'mine' | 'public' | '<author pubkey>'.
-export function eventsForFeed(events, feed, myPubkey, subSet) {
+export function eventsForFeed(events, feed: string, myPubkey: string, subSet: Set<string>) {
   let list = [...events];
   if (feed === "mine") {
     list = list.filter((e) => e.author === myPubkey);
@@ -48,7 +48,7 @@ export function eventsForFeed(events, feed, myPubkey, subSet) {
 // feeds float to the top. `nameFor(pubkey)` resolves a display name for the
 // tie-break sort — view-owned (roster screen name > sub title > short
 // pubkey), so it's injected rather than duplicated here.
-export function discoveredFeeds(events, myPubkey, roster, nameFor) {
+export function discoveredFeeds(events, myPubkey: string, roster, nameFor: { (pubkey: string): string; (pk: any): any; (pk: any): any; (pk: any): any; (pk: any): any; (arg0: any): string; }) {
   const seen = new Map();
   for (const e of events) {
     if (e.author === myPubkey) continue;
@@ -66,11 +66,11 @@ export function discoveredFeeds(events, myPubkey, roster, nameFor) {
   });
 }
 
-export function unreadCountFor(events, feed, myPubkey, subSet, readIds) {
+export function unreadCountFor(events, feed: string, myPubkey: string, subSet: Set<string>, readIds: Set<string>) {
   return eventsForFeed(events, feed, myPubkey, subSet).filter((e) => !readIds.has(e.id)).length;
 }
 
-export function totalUnread(events, myPubkey, subSet, readIds) {
+export function totalUnread(events, myPubkey: string, subSet: Set<string>, readIds: Set<unknown>) {
   let n = 0;
   for (const e of events) {
     if (readIds.has(e.id)) continue;
@@ -79,7 +79,7 @@ export function totalUnread(events, myPubkey, subSet, readIds) {
   return n;
 }
 
-export function lastTsForAuthor(events, pubkey) {
+export function lastTsForAuthor(events: { id: any; author: any; ts: any; title: any; body: string; }[], pubkey: string) {
   let max = 0;
   for (const e of events) if (e.author === pubkey && e.ts > max) max = e.ts;
   return max;
@@ -91,7 +91,7 @@ export function lastTsForAuthor(events, pubkey) {
 // caught up once per connection, not on every roster tick). `backfillFrom`
 // is the network call (js/beacon/net.js `backfillFrom`), injected so this
 // stays testable without a live Trystero room.
-export async function maybeBackfill(roster, subSet, events, backfilled, backfillFrom) {
+export async function maybeBackfill(roster: { pubkey: string; }[], subSet: Set<string>, events, backfilled: Set<unknown>, backfillFrom: { (pubkey: any, sinceTs: any): Promise<unknown>; (pk: any, since: any): Promise<number>; (pk: any, since: any): Promise<number>; (arg0: any, arg1: number): any; }) {
   for (const r of roster) {
     if (!subSet.has(r.pubkey)) continue;
     if (backfilled.has(r.pubkey)) continue;
@@ -103,7 +103,7 @@ export async function maybeBackfill(roster, subSet, events, backfilled, backfill
 // Re-backfill every subscribed feed currently online, ignoring the
 // `backfilled` session cache — the toolbar's manual "catch up" refresh.
 // Returns the total number of events fetched.
-export async function refreshAll(roster, subSet, events, backfillFrom) {
+export async function refreshAll(roster: { pubkey: string; }[], subSet: Set<string>, events, backfillFrom: { (pubkey: any, sinceTs: any): Promise<unknown>; (pk: any): Promise<number>; (arg0: any, arg1: number): any; }) {
   let total = 0;
   for (const r of roster) {
     if (!subSet.has(r.pubkey)) continue;

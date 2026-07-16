@@ -32,7 +32,20 @@ export async function startEngine({
   diskBytes,
   maxW = 512,
   maxH = 342,
-}) {
+}: {
+        engineUrl: string;
+        canvas: HTMLCanvasElement;
+        romBytes: Uint8Array;
+        diskBytes: Uint8Array;
+        maxW?: number;
+        maxH?: number;
+    }): Promise<{
+    pause(): void;
+    resume(): void;
+    reset(): void;
+    readDisk(index?: number): Promise<Uint8Array | null>;
+    destroy(): void;
+}> {
   const controlSAB = new SharedArrayBuffer(CONTROL_I32_LEN * 4);
   const framebufferSAB = new SharedArrayBuffer(framebufferByteLength(maxW, maxH));
   const control = new Int32Array(controlSAB);
@@ -119,7 +132,7 @@ export async function startEngine({
   /**
    * @param {() => void} fn
    */
-  const withLock = (fn) => {
+  const withLock = (fn: () => void) => {
     if (Atomics.compareExchange(control, INPUT.lock, 0, 1) !== 0) return;
     try {
       fn();
@@ -133,7 +146,7 @@ export async function startEngine({
    * @param {MouseEvent} ev
    * @returns {[number, number]}
    */
-  const macXY = (ev) => {
+  const macXY = (ev: MouseEvent): [number, number] => {
     const r = canvas.getBoundingClientRect();
     return [
       Math.round(((ev.clientX - r.left) / r.width) * screenW),
@@ -142,7 +155,7 @@ export async function startEngine({
   };
 
   /** @param {MouseEvent} ev */
-  const onMove = (ev) => {
+  const onMove = (ev: MouseEvent) => {
     if (paused) return;
     withLock(() => {
       const [x, y] = macXY(ev);
@@ -155,7 +168,7 @@ export async function startEngine({
   /**
    * @param {boolean} down
    */
-  const onBtn = (down) => {
+  const onBtn = (down: boolean) => {
     if (paused) return;
     withLock(() => Atomics.store(control, INPUT.mouseButtonState, down ? 1 : 0));
   };
@@ -164,7 +177,7 @@ export async function startEngine({
    * @param {boolean} down
    * @returns {(ev: KeyboardEvent) => void}
    */
-  const onKey = (down) => (ev) => {
+  const onKey = (down: boolean): (ev: KeyboardEvent) => void => (ev) => {
     if (paused) return;
     const mkc = toMacKeyCode(ev.code);
     if (mkc == null) return;
@@ -213,7 +226,7 @@ export async function startEngine({
      * @param {number} [index]
      * @returns {Promise<Uint8Array|null>}
      */
-    readDisk(index = 0) {
+    readDisk(index: number = 0): Promise<Uint8Array | null> {
       if (index !== 0) return Promise.resolve(null);
       return Promise.resolve(new Uint8Array(diskSAB).slice());
     },

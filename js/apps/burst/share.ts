@@ -15,7 +15,7 @@ const APP_ID = "cb-burst";
 
 // At most one Burst window shares at a time (the y-session room is a
 // singleton here, like Paint).
-let sharedEntry = null;
+let sharedEntry: null = null;
 /**
  * @type {{
  *   role: string, state: string, ydoc: any, yMap: any, awareness: any,
@@ -23,13 +23,17 @@ let sharedEntry = null;
  *   memberCount: number, leaving: boolean,
  * } | null}
  */
-let board = null;
+let board: {
+    role: string; state: string; ydoc: any; yMap: any; awareness: any;
+    session: { leave: () => Promise<void>; } | null; observer: any;
+    memberCount: number; leaving: boolean;
+} | null = null;
 
-export function isSharing(entry) {
+export function isSharing(entry: any) {
   return sharedEntry === entry && board !== null;
 }
 
-function setLocalAwarenessUser(awareness) {
+function setLocalAwarenessUser(awareness: awarenessProtocol.Awareness) {
   const id = currentIdentity();
   awareness.setLocalState({
     user: { pubkey: id?.signingPubkey || "anon", name: id?.screenName || "Anonymous" },
@@ -37,7 +41,7 @@ function setLocalAwarenessUser(awareness) {
 }
 
 // conn = { roomId, password, role, expectHostPubkey? }
-async function beginSession(entry, conn, hooks) {
+async function beginSession(entry: { share: { hooks: any; }; win: { getAttribute: (arg0: string) => any; }; }, conn: { roomId: any; password: any; role: any; expectHostPubkey?: any; }, hooks: any) {
   if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
   if (board) await leaveBoard();
 
@@ -51,7 +55,7 @@ async function beginSession(entry, conn, hooks) {
 
   // Remote document updates → hand the serialized doc to the app, which
   // parses + re-renders (read-only for peers).
-  const observer = (event, transaction) => {
+  const observer = (event: { keysChanged: { has: (arg0: string) => any; }; }, transaction: { origin: string; }) => {
     if (transaction.origin === "local") return;
     if (event.keysChanged?.has("doc")) {
       const docStr = yMap.get("doc");
@@ -82,7 +86,7 @@ async function beginSession(entry, conn, hooks) {
     ydoc,
     awareness,
     hooks: {
-      onStatusChange: (s) => {
+      onStatusChange: (s: { memberCount: number; state: string; }) => {
         if (!board) return;
         board.memberCount = s.memberCount;
         board.state = s.state;
@@ -107,7 +111,7 @@ async function beginSession(entry, conn, hooks) {
 }
 
 // Host: mint a secret, join, seed the current document, return the invite.
-export async function startHost(entry, hooks) {
+export async function startHost(entry: any, hooks: any) {
   await loadIdentity();
   const id = currentIdentity();
   if (!id?.signingPubkey) throw new Error("[burst/share] identity unavailable");
@@ -119,7 +123,7 @@ export async function startHost(entry, hooks) {
 }
 
 // Peer: join via descriptor { roomId, secret, hostPubkey }.
-export async function startPeer(entry, descriptor, hooks) {
+export async function startPeer(entry: any, descriptor: { roomId: any; secret: any; hostPubkey: any; }, hooks: any) {
   await beginSession(
     entry,
     {
@@ -132,7 +136,7 @@ export async function startPeer(entry, descriptor, hooks) {
   );
 }
 
-export async function stopSharing(entry) {
+export async function stopSharing(entry: { share: { hooks: any; }; }) {
   if (sharedEntry !== entry) return;
   const hooks = entry.share?.hooks;
   await leaveBoard();
@@ -161,7 +165,7 @@ async function leaveBoard() {
 
 // Host publishes the whole serialized document. The 'local' transaction
 // origin keeps the observer from echoing it back.
-export function broadcastDoc(entry) {
+export function broadcastDoc(entry: { serializeDoc: () => any; }) {
   if (!isSharing(entry) || !board || board.role !== "host") return;
   const docStr = entry.serializeDoc?.();
   if (typeof docStr !== "string") return;

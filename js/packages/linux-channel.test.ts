@@ -14,14 +14,13 @@ const LATEST = {
   minEngine: 1,
 };
 
-function jsonResp(obj) {
+function jsonResp(obj: { version: number; image: { url: string; bytes: number; sha256: string; }; nixCacheBaseUrl: string; minEngine: number; }) {
   return { ok: true, json: async () => obj };
 }
 
 test("resolveLinuxChannel (online) builds a disc entry from latest.json", async () => {
-  const fetchImpl = /** @type {typeof fetch} */ (
-    /** @type {unknown} */ (async () => jsonResp(LATEST))
-  );
+  const fetchImpl = (
+    /** @type {unknown} */ (async () => jsonResp(LATEST)) as typeof fetch);
   const r = await resolveLinuxChannel({ fetchImpl, stat: async () => null });
   expect(r.offline).toBe(false);
   expect(r.entry.pkgId).toBe("linux");
@@ -34,29 +33,26 @@ test("resolveLinuxChannel (online) builds a disc entry from latest.json", async 
 });
 
 test("resolveLinuxChannel (offline) falls back to the installed version", async () => {
-  const fetchImpl = /** @type {typeof fetch} */ (
+  const fetchImpl = (
     /** @type {unknown} */ (
       async () => {
         throw new Error("offline");
       }
-    )
-  );
-  const stat = /** @type {(p:string)=>Promise<any>} */ (
-    async (p) => (p.endsWith("linux.iso") ? { id: "x", pkgVersion: 7, size: 999 } : null)
-  );
+    ) as typeof fetch);
+  const stat = (
+    async (p: string) => (p.endsWith("linux.iso") ? { id: "x", pkgVersion: 7, size: 999 } : null) as (p:string)=>Promise<any>);
   const r = await resolveLinuxChannel({ fetchImpl, stat });
   expect(r.offline).toBe(true);
   expect(r.entry.version).toBe(7);
 });
 
 test("resolveLinuxChannel (offline, nothing installed) rethrows", async () => {
-  const fetchImpl = /** @type {typeof fetch} */ (
+  const fetchImpl = (
     /** @type {unknown} */ (
       async () => {
         throw new Error("offline");
       }
-    )
-  );
+    ) as typeof fetch);
   await expect(resolveLinuxChannel({ fetchImpl, stat: async () => null })).rejects.toThrow(
     "offline",
   );
@@ -70,7 +66,7 @@ const minimalVfs = () => ({
   write: async () => {},
 });
 const resolveWith =
-  (minEngine, offline = false) =>
+  (minEngine: number, offline = false) =>
   /** @type {typeof resolveLinuxChannel} */ /** @type {unknown} */
   async () => ({
     entry: { pkgId: "linux", isoName: "linux.iso", version: 9 },
@@ -94,36 +90,33 @@ test("ensureLinuxImage throws ImageTooOldError when image ABI < ENGINE_ABI (imag
 
 test("ensureLinuxImage: exact ABI match boots and persists the image ABI to the sidecar", async () => {
   /** @type {Record<string, any>} */
-  const written = {};
+  const written: Record<string, any> = {};
   const fakeVfs = {
     // Existing install whose pkgVersion matches entry.version (9) → installCore
     // takes the instant-remount path (no download), so no fetch is needed.
-    stat: /** @type {(p:string)=>Promise<any>} */ (
-      async (p) => {
+    stat: (
+      async (p: string) => {
         if (p.endsWith("linux.iso")) return { id: "x", pkgVersion: 9, size: 10 };
         if (p === "/Home/Library/Discs" || p === "/Home" || p === "/Home/Library") return {};
         if (p.endsWith("linux.channel.json")) return { id: "sc" };
         return null;
-      }
-    ),
+      } as (p:string)=>Promise<any>),
     readBlob: async () => new Blob([new Uint8Array([1, 2, 3])]),
-    write: /** @type {(p:string,rec:any)=>Promise<void>} */ (
-      async (p, rec) => {
+    write: (
+      async (p: string | number, rec: any) => {
         written[p] = rec;
-      }
-    ),
+      } as (p:string,rec:any)=>Promise<void>),
     mkdir: async () => {},
   };
   const result = await ensureLinuxImage({
     _resolve: resolveWith(ENGINE_ABI),
     vfs: fakeVfs,
-    fetchImpl: /** @type {typeof fetch} */ (
+    fetchImpl: (
       /** @type {unknown} */ (
         async () => {
           throw new Error("no fetch expected on instant-remount");
         }
-      )
-    ),
+      ) as typeof fetch),
     mountIso: async () => "/Discs/Linux System",
     ejectBySourceId: () => false,
     verify: async () => true,
@@ -154,7 +147,7 @@ test("ensureLinuxImage (offline, iso installed) boots without hitting fetch", as
 
   const fakeVfs = {
     stat: /** @type {(p:string)=>Promise<any>} */ (
-      async (p) => {
+      async (p: string) => {
         // Return the installed record for the .iso; return truthy for parent dirs
         // so mkdirp's stat checks skip mkdir calls.
         if (p.endsWith("linux.iso")) return INSTALLED;
@@ -163,8 +156,8 @@ test("ensureLinuxImage (offline, iso installed) boots without hitting fetch", as
         return null;
       }
     ),
-    readBlob: /** @type {(p:string)=>Promise<Blob>} */ (
-      async (p) => {
+    readBlob: (
+      async (p: string) => {
         if (p.endsWith("linux.channel.json")) {
           return new Blob([JSON.stringify({ nixCacheBaseUrl: "https://h/nc" })], {
             type: "application/json",
@@ -172,18 +165,16 @@ test("ensureLinuxImage (offline, iso installed) boots without hitting fetch", as
         }
         // All three guest members: vmlinux.wasm, initramfs.cpio.gz, base.squashfs
         return new Blob([new Uint8Array([1, 2, 3])]);
-      }
-    ),
+      } as (p:string)=>Promise<Blob>),
     write: async () => {},
   };
 
-  const fakeFetch = /** @type {typeof fetch} */ (
+  const fakeFetch = (
     /** @type {unknown} */ (
       async () => {
         throw new Error("offline");
       }
-    )
-  );
+    ) as typeof fetch);
 
   // installCore instant-remount path (existing.pkgVersion === entry.version):
   // calls mountIso(existing, {base}) immediately — no ui.begin/progress/finish.

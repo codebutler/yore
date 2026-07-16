@@ -21,11 +21,11 @@ const N_GHOSTS = 2;
 const ALIGN_TOL = 3;
 const GHOST_SAFE_DIST_CELLS = 6;
 
-export function createGame(host, opts = {}) {
+export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; ctx: any; getWidth: any; getHeight: any; onResize: any; getObstacleRects: any; getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener?: (type: any, fn: any, opts: any) => () => void; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }, opts = {}) {
   const onState = opts.onState || null;
-  let state = null;
+  let state: { score: any; totalPellets: any; phase: any; chomper: any; obstacles: any; pellets: any; ghosts: any; prevObs?: any; cols?: number; rows?: number; } = null;
   let paused = false;
-  let rafId = null;
+  let rafId: number = null;
   let lastT = 0;
   let destroyed = false;
 
@@ -39,7 +39,7 @@ export function createGame(host, opts = {}) {
     });
   }
 
-  function isWallCell(col, row, obstacles) {
+  function isWallCell(col: number, row: number, obstacles: string | any[]) {
     const x1 = col * GCELL;
     const y1 = row * GCELL;
     const x2 = x1 + GCELL;
@@ -51,11 +51,11 @@ export function createGame(host, opts = {}) {
     return false;
   }
 
-  function cellOf(x, y) {
+  function cellOf(x: number, y: number) {
     return { col: Math.floor(x / GCELL), row: Math.floor(y / GCELL) };
   }
 
-  function wrap(e) {
+  function wrap(e: { x: number; y: number; decidedAt: null; }) {
     const W = host.getWidth();
     const H = host.getHeight();
     let wrapped = false;
@@ -152,12 +152,12 @@ export function createGame(host, opts = {}) {
     };
   }
 
-  function isAxisAligned(coord) {
+  function isAxisAligned(coord: number) {
     const k = (coord - GCELL / 2) / GCELL;
     return Math.abs(k - Math.round(k)) * GCELL < ALIGN_TOL;
   }
 
-  function updateChomper(dt) {
+  function updateChomper(dt: number) {
     const p = state.chomper;
     const obstacles = state.obstacles;
     const curCol = Math.floor(p.x / GCELL);
@@ -207,7 +207,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function updateGhost(g, dt) {
+  function updateGhost(g: { x: number; y: number; decidedAt: string; dirX: number; dirY: number; }, dt: number) {
     const obstacles = state.obstacles;
     const curCol = Math.floor(g.x / GCELL);
     const curRow = Math.floor(g.y / GCELL);
@@ -240,7 +240,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function shiftPelletsStrip(leavingKeys, arrivingKeys) {
+  function shiftPelletsStrip(leavingKeys: string | any[], arrivingKeys: string | any[]) {
     const n = Math.min(leavingKeys.length, arrivingKeys.length);
     for (let i = 0; i < n; i++) {
       const ak = arrivingKeys[i];
@@ -251,7 +251,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function entityOverlapsRect(e, r, radius) {
+  function entityOverlapsRect(e: { x: number; y: number; }, r: { left: number; right: number; top: number; bottom: number; }, radius: number) {
     return (
       e.x + radius > r.left &&
       e.x - radius < r.right &&
@@ -260,14 +260,14 @@ export function createGame(host, opts = {}) {
     );
   }
 
-  function shiftEntitiesByObstacle(prev, curr) {
+  function shiftEntitiesByObstacle(prev: { left: number; top: number; }, curr: { left: number; top: number; right: any; bottom: any; }) {
     const dx = curr.left - prev.left;
     const dy = curr.top - prev.top;
     if (dx === 0 && dy === 0) return;
     const horizontal = Math.abs(dx) >= Math.abs(dy);
     const all = [
       { e: state.chomper, r: CHOMPER_R },
-      ...state.ghosts.map((g) => ({ e: g, r: GHOST_R })),
+      ...state.ghosts.map((g: any) => ({ e: g, r: GHOST_R })),
     ];
     for (const { e, r } of all) {
       if (!entityOverlapsRect(e, curr, r)) continue;
@@ -291,7 +291,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function shiftPelletsAlongObstacle(prev, curr) {
+  function shiftPelletsAlongObstacle(prev: { left: number; top: number; }, curr: { left: number; top: number; right: number; bottom: number; }) {
     const prevCL = Math.floor(prev.left / GCELL);
     const prevCT = Math.floor(prev.top / GCELL);
     const currCL = Math.floor(curr.left / GCELL);
@@ -355,7 +355,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function update(dt) {
+  function update(dt: number) {
     if (!state) return;
     state.obstacles = host.getObstacleRects();
     rebalancePellets();
@@ -463,7 +463,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function loop(now) {
+  function loop(now: number) {
     if (destroyed) return;
     const dt = Math.min((now - lastT) / 1000, 0.033);
     lastT = now;
@@ -472,7 +472,7 @@ export function createGame(host, opts = {}) {
     rafId = requestAnimationFrame(loop);
   }
 
-  host.registerKeyHandler("chomp", (e) => {
+  host.registerKeyHandler("chomp", (e: { key: string; }) => {
     if (!state) return false;
     if (e.key === "Escape") {
       host.requestQuit?.();

@@ -13,10 +13,10 @@
 
 import { stripMarkup } from "./text.ts";
 
-let worker = /** @type {Worker | null} */ (null);
+let worker: Worker = (null as Worker | null);
 let nextId = 1;
-const pending = /** @type {Map<number, {resolve: Function, reject: Function}>} */ (new Map());
-let opts = /** @type {{ voice?: string }} */ ({});
+const pending = (new Map() as Map<number, {resolve: Function, reject: Function}>);
+let opts = ({} as { voice?: string });
 
 function getWorker() {
   if (!worker) {
@@ -41,7 +41,7 @@ function getWorker() {
   return worker;
 }
 
-function request(voice, text) {
+function request(voice: any, text: string) {
   const id = nextId++;
   const w = getWorker();
   return new Promise((resolve, reject) => {
@@ -53,7 +53,7 @@ function request(voice, text) {
 export default {
   id: "macintalk",
   label: "MacinTalk 3",
-  configure(cfg) {
+  configure(cfg: {}) {
     opts = cfg || {};
   },
   // Warm the worker + wasm on selection (first message triggers the load;
@@ -62,7 +62,7 @@ export default {
     getWorker();
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number } | null>} */
-  async render(text) {
+  async render(text: any): Promise<{ pcm: Float32Array; sampleRate: number; } | null> {
     const clean = stripMarkup(text);
     if (!clean) return null;
     try {

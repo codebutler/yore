@@ -24,7 +24,7 @@ test("no unintentional keymap collisions", () => {
 
   // Build an inverse map: macCode → [codes that map to it]
   /** @type {Map<number, string[]>} */
-  const inverse = new Map();
+  const inverse: Map<number, string[]> = new Map();
   for (const [code, mac] of Object.entries(MAP)) {
     if (!inverse.has(mac)) inverse.set(mac, []);
     inverse.get(mac).push(code);

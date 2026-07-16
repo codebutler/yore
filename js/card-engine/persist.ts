@@ -7,6 +7,7 @@
 // Cards app survive the rename.
 
 import { storage } from "../app-state.js";
+import { CardsMeta } from "../apps/solitaire/games/types.js";
 
 const META_KEY = "cb-cards-meta";
 const STATE_KEY = "cb-cards-state";
@@ -21,30 +22,30 @@ export function getMeta() {
   return { ...DEFAULT_META, ...storage.getJson(META_KEY, {}) };
 }
 
-export function setMeta(patch) {
+export function setMeta(patch: Partial<CardsMeta>) {
   const cur = getMeta();
   const next = { ...cur, ...patch };
   storage.setJson(META_KEY, next);
   return next;
 }
 
-export function getState(gameId) {
+export function getState(gameId: string) {
   const all = storage.getJson(STATE_KEY, {}) || {};
   return all[gameId] || null;
 }
 
-export function setState(gameId, state) {
+export function setState(gameId: string, state: unknown) {
   const all = storage.getJson(STATE_KEY, {}) || {};
   if (state === null) delete all[gameId];
   else all[gameId] = state;
   storage.setJson(STATE_KEY, all);
 }
 
-export function clearState(gameId) {
+export function clearState(gameId: any) {
   setState(gameId, null);
 }
 
-export function recordWin(gameId) {
+export function recordWin(gameId: string) {
   const meta = getMeta();
   const s = meta.stats[gameId] || { wins: 0, losses: 0, currentStreak: 0, bestStreak: 0 };
   s.wins++;
@@ -54,7 +55,7 @@ export function recordWin(gameId) {
   setMeta({ stats: meta.stats });
 }
 
-export function recordLoss(gameId) {
+export function recordLoss(gameId: string) {
   const meta = getMeta();
   const s = meta.stats[gameId] || { wins: 0, losses: 0, currentStreak: 0, bestStreak: 0 };
   s.losses++;

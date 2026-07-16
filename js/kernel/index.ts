@@ -29,17 +29,20 @@ function endedStream() {
  *   onChange?: () => void,                          // notify (service/UI)
  * }} [opts]
  */
-export function createKernel(opts = {}) {
+export function createKernel(opts: {
+    wasiRunner?: (ctx: object) => Promise<number>; // step-4 WASI host
+    onChange?: () => void; // notify (service/UI)
+} = {}) {
   /** @type {Map<number, Process>} live + stopped + (un-reaped) exited */
-  const procs = new Map();
+  const procs: Map<number, Process> = new Map();
   /** @type {Map<string, (ctx: object) => Promise<number>|number>} intrinsics */
-  const builtins = new Map();
+  const builtins: Map<string, (ctx: object) => Promise<number> | number> = new Map();
   let wasiRunner = opts.wasiRunner ?? null;
   const onChange = opts.onChange ?? (() => {});
 
   /** Install/replace the WASI runner (the terminal sets this once the
    * coreutils module + VFS bridge are ready). */
-  function setWasiRunner(fn) {
+  function setWasiRunner(fn: (ctx: object) => Promise<number>) {
     wasiRunner = fn;
   }
 
@@ -47,10 +50,10 @@ export function createKernel(opts = {}) {
   let nextPgid = 1;
 
   /** Register a JS shell intrinsic (cd, export, open, …). Last write wins. */
-  function register(name, fn) {
+  function register(name: string, fn: (ctx: object) => Promise<number> | number) {
     builtins.set(name, fn);
   }
-  function hasBuiltin(name) {
+  function hasBuiltin(name: string) {
     return builtins.has(name);
   }
 
@@ -67,7 +70,13 @@ export function createKernel(opts = {}) {
    * }} spec
    * @returns {Process}
    */
-  function spawn(spec) {
+  function spawn(spec: {
+          argv: string[];
+          env?: Record<string, string>; cwd?: string;
+          stdin?: object; stdout?: object; stderr?: object;
+          pgid?: number;
+          winsize?: () => { cols: number; rows: number; };
+      }): Process {
     if (!spec || !Array.isArray(spec.argv) || spec.argv.length === 0) {
       throw new Error("spawn: argv must be a non-empty array");
     }
@@ -131,28 +140,28 @@ export function createKernel(opts = {}) {
     return proc;
   }
 
-  function get(pid) {
+  function get(pid: number) {
     return procs.get(pid) ?? null;
   }
 
   /** Await a live pid's exit code. Resolves null for an unknown/reaped pid. */
-  function wait(pid) {
+  function wait(pid: number) {
     const p = procs.get(pid);
     return p ? p.wait() : Promise.resolve(null);
   }
 
-  function kill(pid, sig) {
+  function kill(pid: number, sig: any) {
     procs.get(pid)?.signal(sig);
   }
 
-  function killpg(pgid, sig) {
+  function killpg(pgid: any, sig: any) {
     for (const p of procs.values()) {
       if (p.pgid === pgid) p.signal(sig);
     }
   }
 
   /** Drop a settled process from the table (the shell reaps after wait()). */
-  function reap(pid) {
+  function reap(pid: number) {
     const p = procs.get(pid);
     if (p && p.settled) {
       procs.delete(pid);
@@ -176,7 +185,7 @@ export function createKernel(opts = {}) {
   }
 
   /** Open a context-free device (/dev/null|zero|full) as a Stream-like fd. */
-  function openDev(name) {
+  function openDev(name: string) {
     return openDevImpl(name);
   }
 

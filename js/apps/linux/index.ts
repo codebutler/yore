@@ -31,18 +31,18 @@ export function create() {
   // launches an app, `pcctl clipget` reads pc's clipboard, `pcctl notify hi`
   // posts a toast (see js/guest-ctl).
   const ctl = {
-    openApp: (id) => openApp(id),
-    openPath: async (p) => {
+    openApp: (id: any) => openApp(id),
+    openPath: async (p: string) => {
       // Inside Linux the file lives at /mnt/pc/…; map it back to the pc VFS path.
       const path = p.startsWith("/mnt/pc/") ? p.slice("/mnt/pc".length) : p === "/mnt/pc" ? "/" : p;
       const entry = await vfs.stat(path);
       if (entry) await openEntry(entry);
       else notify(`Can't open "${p}" — not found`, { title: "Linux" });
     },
-    isAppId: (s) => Object.hasOwn(APPS, s),
+    isAppId: (s: PropertyKey) => Object.hasOwn(APPS, s),
     getClipboard: () => getClipboardText(),
-    setClipboard: (s) => copyText(s),
-    notify: (s) => notify(s, { title: "Linux" }),
+    setClipboard: (s: any) => copyText(s),
+    notify: (s: string) => notify(s, { title: "Linux" }),
   };
   const kernel = createKernelService({ ctl });
 
@@ -51,10 +51,10 @@ export function create() {
   // cached and instant. Surface that one-time wait on the tray icon (live label +
   // attention pulse) plus a start/ready toast, so it doesn't look frozen. Cached
   // execs produce no activity, so the indicator only shows on a genuine load.
-  const fmtMB = (n) => (n / 1048576).toFixed(1) + " MB";
+  const fmtMB = (n: number) => (n / 1048576).toFixed(1) + " MB";
   /** @type {{ tool: string, handle: ReturnType<typeof notifyProgress> } | null} */
-  let load = null;
-  kernel.onActivity((a) => {
+  let load: { tool: string; handle: ReturnType<typeof notifyProgress>; } | null = null;
+  kernel.onActivity((a: { total: number; phase: string; tool: string; loaded: number; }) => {
     if (!a) {
       if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { label: "Linux", attention: false });
       if (load) {
@@ -123,7 +123,7 @@ export function create() {
 
   async function applicationItems() {
     /** @type {any[]} */
-    let entries;
+    let entries: any[];
     try {
       // The live mount is the source of truth — consult it first, and use the
       // kernel state only to word the placeholder when it isn't there.
@@ -151,7 +151,7 @@ export function create() {
     return groups.map((g) => ({
       label: g.category,
       icon: CATEGORY_ICONS[g.category] || "px-blocks",
-      items: g.apps.map((a) => ({ label: a.name, action: () => launchGuestApp(a.cmd) })),
+      items: g.apps.map((a: { name: any; cmd: any; }) => ({ label: a.name, action: () => launchGuestApp(a.cmd) })),
     }));
   }
 
@@ -159,7 +159,7 @@ export function create() {
    *  open the real menu with a synthetic position). Idempotently ensures the
    *  tray icon exists, mirroring a real tray interaction.
    *  @param {{ clientX: number, clientY: number }} e */
-  function openTrayMenu(e) {
+  function openTrayMenu(e: { clientX: number; clientY: number; }) {
     ensureTray();
     openMenu({
       x: e.clientX,
@@ -197,7 +197,7 @@ export function create() {
   // runs the client in the guest — its toplevels surface as cb-windows that the
   // host compositor maps. The tray "Wayland Eyes" item and any future launcher
   // entry route here; surfaces a toast on failure (boot/compositor errors).
-  async function launchGuestApp(cmd) {
+  async function launchGuestApp(cmd: any) {
     ensureTray();
     try {
       await kernel.launchGuestApp(cmd);

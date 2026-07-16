@@ -3,7 +3,7 @@ import { FRAME_ROWS, TICK_MS, parseAsciimation, totalDurationMs } from "./asciim
 
 // Pads to FRAME_ROWS lines with "." rather than "" — an all-blank trailing
 // row would collide with parseAsciimation's own trailing-blank-line trim.
-function frameBody(rows) {
+function frameBody(rows: any[]) {
   const lines = [];
   for (let i = 0; i < FRAME_ROWS; i++) lines.push(rows[i] ?? ".");
   return lines.join("\n");

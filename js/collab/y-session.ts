@@ -47,7 +47,20 @@ const CONNECT_TIMEOUT_MS = 8000;
  *   },
  * }} opts
  */
-export async function joinSession(opts) {
+export async function joinSession(opts: {
+        roomId: string;
+        password?: string;
+        expectHostPubkey?: string;
+        docName?: string;
+        appId: string;
+        role?: 'host' | 'peer';
+        ydoc: any;
+        awareness: any;
+        hooks?: {
+            onStatusChange?: (s: { state: string; memberCount: number; role: string; hostName: string; hostDocName: string; participants: Array<{ name: string; role: string; isSelf: boolean; }>; }) => void;
+            onTeardown?: () => void;
+        };
+    }) {
   const role = opts.role === "peer" ? "peer" : "host";
   const { appId, ydoc, awareness, hooks = {} } = opts;
   const expectHostPubkey = opts.expectHostPubkey || null;
@@ -64,19 +77,19 @@ export async function joinSession(opts) {
   const room = trystero.joinRoom({ appId, password }, roomId);
 
   /** @type {Map<string, object>} */
-  const members = new Map(); // peerId → { pubkey, screenName, role, ts }
+  const members: Map<string, object> = new Map(); // peerId → { pubkey, screenName, role, ts }
 
   let stopped = false;
-  let netUnsub = null;
-  let presence = null;
-  let onYUpdate = null;
-  let onAwarenessChange = null;
+  let netUnsub: () => any = null;
+  let presence: { stop: any; announce?: (target: any) => Promise<void>; } = null;
+  let onYUpdate: (update: any, origin: any) => void = null;
+  let onAwarenessChange: (changes: any, origin: any) => void = null;
 
   // Peer connection state. Host is fixed at 'connected'; peers start
   // 'connecting' and resolve once host presence is known.
   let status = role === "host" ? "connected" : "connecting";
   let verifiedHostName = ""; // set once the host passes the challenge/response
-  let connectTimer = null;
+  let connectTimer: number = null;
 
   const memberCount = () => {
     // De-dupe by pubkey (a peer in two tabs = one user). +1 for self.
@@ -183,7 +196,7 @@ export async function joinSession(opts) {
   }
 
   // Network drop → tear down. Skip the initial fire (prev === undefined).
-  netUnsub = networkState.on((next, prev) => {
+  netUnsub = networkState.on((next: string, prev: string) => {
     if (prev === undefined) return;
     if (prev === "online" && next !== "online") leave();
   });
@@ -198,9 +211,9 @@ export async function joinSession(opts) {
   const [sendSync, recvSync] = room.makeAction("y-sync");
 
   /** @type {Set<string>} */
-  const syncStep1SentTo = new Set();
+  const syncStep1SentTo: Set<string> = new Set();
 
-  function sendSyncStep1To(peerId) {
+  function sendSyncStep1To(peerId: string) {
     if (stopped) return;
     try {
       const enc = encoding.createEncoder();
@@ -212,7 +225,7 @@ export async function joinSession(opts) {
     }
   }
 
-  recvSync((bytes, peerId) => {
+  recvSync((bytes: Uint8Array<ArrayBufferLike>, peerId: string) => {
     if (stopped || !(bytes instanceof Uint8Array)) return;
     try {
       const decoder = decoding.createDecoder(bytes);
@@ -236,7 +249,7 @@ export async function joinSession(opts) {
 
   // Broadcast every local update. origin === 'remote' updates came in
   // via readSyncMessage above; don't echo them back.
-  onYUpdate = (update, origin) => {
+  onYUpdate = (update: Uint8Array<ArrayBufferLike>, origin: string) => {
     if (stopped) return;
     if (origin === "remote") return;
     try {
@@ -250,14 +263,14 @@ export async function joinSession(opts) {
   ydoc.on("update", onYUpdate);
 
   // On peer-join, kick the handshake.
-  room.onPeerJoin((peerId) => {
+  room.onPeerJoin((peerId: any) => {
     if (stopped) return;
     sendSyncStep1To(peerId);
   });
 
   // On peer-leave, clear the step1-sent tracking so a reconnecting
   // peer re-handshakes cleanly.
-  room.onPeerLeave((peerId) => {
+  room.onPeerLeave((peerId: string) => {
     syncStep1SentTo.delete(peerId);
   });
 
@@ -268,7 +281,7 @@ export async function joinSession(opts) {
   // channel above.
   const [sendAware, recvAware] = room.makeAction("y-aware");
 
-  onAwarenessChange = (changes, origin) => {
+  onAwarenessChange = (changes: { added: string | any[]; updated: any; removed: any; }, origin: string) => {
     if (stopped) return;
     if (origin === "remote") return; // don't echo remote-driven changes
     const changedClients = changes.added.concat(changes.updated).concat(changes.removed);
@@ -282,7 +295,7 @@ export async function joinSession(opts) {
   };
   awareness.on("update", onAwarenessChange);
 
-  recvAware((msg) => {
+  recvAware((msg: Uint8Array<ArrayBufferLike>) => {
     if (stopped || !(msg instanceof Uint8Array)) return;
     try {
       awarenessProtocol.applyAwarenessUpdate(awareness, msg, "remote");
@@ -293,7 +306,7 @@ export async function joinSession(opts) {
 
   // On peer-join, send our current awareness so the new peer sees us
   // without waiting for our next setLocalState call.
-  room.onPeerJoin((peerId) => {
+  room.onPeerJoin((peerId: any) => {
     if (stopped) return;
     const localId = awareness.clientID;
     try {
@@ -320,7 +333,7 @@ export async function joinSession(opts) {
         ts: Date.now(),
       };
     },
-    recv: (payload, peerId) => {
+    recv: (payload: { pubkey: any; screenName: any; role: string; docName: any; ts: any; }, peerId: string) => {
       if (!payload || !payload.pubkey) return;
       members.set(peerId, {
         pubkey: payload.pubkey,
@@ -334,7 +347,7 @@ export async function joinSession(opts) {
     },
   });
 
-  room.onPeerLeave((peerId) => {
+  room.onPeerLeave((peerId: string) => {
     challenges.delete(peerId);
     const wasHost = members.get(peerId)?.role === "host";
     if (members.delete(peerId)) {
@@ -352,7 +365,7 @@ export async function joinSession(opts) {
   const challenges = new Map(); // peerId → nonce we sent them
 
   if (role === "host") {
-    recvChal(async (msg, peerId) => {
+    recvChal(async (msg: { nonce: string; }, peerId: any) => {
       if (stopped || !msg || typeof msg.nonce !== "string") return;
       const id = currentIdentity();
       if (!id) return;
@@ -366,7 +379,7 @@ export async function joinSession(opts) {
   }
 
   if (role === "peer" && expectHostPubkey) {
-    recvResp(async (sig, peerId) => {
+    recvResp(async (sig: BufferSource | Uint8Array<ArrayBufferLike>, peerId: string) => {
       if (stopped || !(sig instanceof Uint8Array)) return;
       const nonce = challenges.get(peerId);
       const m = members.get(peerId);
@@ -381,7 +394,7 @@ export async function joinSession(opts) {
   }
 
   // Challenge any host we learn about (called from the presence recv handler).
-  function maybeChallengeHost(peerId, m) {
+  function maybeChallengeHost(peerId: any, m: object) {
     if (role !== "peer" || !expectHostPubkey) return;
     if (!m || m.role !== "host" || challenges.has(peerId)) return;
     const nonce = randomNonce();

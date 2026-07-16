@@ -44,9 +44,9 @@ test("STOPWORDS contains common words but not content words", () => {
 });
 
 // ── rankDocs ────────────────────────────────────────────────────────────
-function postingsTable(map) {
+function postingsTable(map: { [x: string]: any; war?: { 1: number; 2: number; } | { 1: number; }; roses?: { 1: number; }; aristotle?: { 1: number; 2: number; }; x?: { 1: number; 2: number; }; }) {
   // map: term → { docId: tf }
-  return (term) => {
+  return (term: string | number) => {
     const e = map[term];
     return e ? new Map(Object.entries(e).map(([d, tf]) => [Number(d), tf])) : undefined;
   };

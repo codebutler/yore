@@ -23,16 +23,16 @@ const CELL_OPEN = 0;
 const CELL_WALL = 2;
 const CELL_CAPTURED = 3;
 
-export function createGame(host, opts = {}) {
+export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWidth: any; getHeight: any; onResize: any; getObstacleRects: any; getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener: any; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }, opts = {}) {
   const onState = opts.onState || null;
-  let game = null;
-  let rafId = null;
+  let game: { level: any; coverage: any; lives: any; score: any; direction: any; phase: any; balls: any; wall: any; levelClearT: any; } = null;
+  let rafId: number = null;
   let lastT = 0;
   let destroyed = false;
   let cols = 0,
     rows = 0;
-  let permanent = null;
-  let obstacles = null;
+  let permanent: any[] | Uint8Array<ArrayBuffer> = null;
+  let obstacles: number[] | Uint8Array<ArrayBuffer> = null;
   let mouseX = 0;
   let mouseY = 0;
 
@@ -69,13 +69,13 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function isSolid(c, r) {
+  function isSolid(c: number, r: number) {
     if (c < 0 || c >= cols || r < 0 || r >= rows) return true;
     const i = r * cols + c;
     return permanent[i] !== CELL_OPEN || obstacles[i] === 1;
   }
 
-  function ballCollidesAt(x, y) {
+  function ballCollidesAt(x: number, y: number) {
     const W = host.getWidth();
     const H = host.getHeight();
     if (x - BALL_R < 0 || x + BALL_R > W || y - BALL_R < 0 || y + BALL_R > H) return true;
@@ -91,7 +91,7 @@ export function createGame(host, opts = {}) {
     return false;
   }
 
-  function spawnBalls(n) {
+  function spawnBalls(n: number) {
     game.balls = [];
     const W = host.getWidth();
     const H = host.getHeight();
@@ -110,7 +110,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function startLevel(level) {
+  function startLevel(level: number) {
     game.level = level;
     game.phase = "play";
     game.wall = null;
@@ -135,7 +135,7 @@ export function createGame(host, opts = {}) {
     startLevel(1);
   }
 
-  function startWall(localX, localY) {
+  function startWall(localX: number, localY: number) {
     refreshObstacles();
     const cx = Math.floor(localX / CELL);
     const cy = Math.floor(localY / CELL);
@@ -152,7 +152,7 @@ export function createGame(host, opts = {}) {
     };
   }
 
-  function nextCellSolid(w, sign, end) {
+  function nextCellSolid(w: { dir: string; cy: number; cx: number; }, sign: number, end: number) {
     const tip = Math.floor(end);
     const next = tip + 1;
     if (w.dir === "v") {
@@ -164,7 +164,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function advanceEnd(w, sign, end, stepCells) {
+  function advanceEnd(w: { dir: string; cx: number; cy: number; }, sign: number, end: any, stepCells: number) {
     let cur = end;
     let remaining = stepCells;
     while (remaining > 0) {
@@ -183,7 +183,7 @@ export function createGame(host, opts = {}) {
     return cur;
   }
 
-  function wallRect(w) {
+  function wallRect(w: { end1: number; end2: number; dir: string; cx: number; cy: number; }) {
     const tip1 = Math.floor(w.end1);
     const tip2 = Math.floor(w.end2);
     if (w.dir === "v") {
@@ -202,11 +202,11 @@ export function createGame(host, opts = {}) {
     };
   }
 
-  function rectsOverlap(a, b) {
+  function rectsOverlap(a: { left: any; top: any; right: any; bottom: any; }, b: { left: any; right: any; top: any; bottom: any; }) {
     return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   }
 
-  function commitWall(w) {
+  function commitWall(w: { end1: number; end2: number; dir: string; cy: number; cx: number; }) {
     const tip1 = Math.floor(w.end1);
     const tip2 = Math.floor(w.end2);
     if (w.dir === "v") {
@@ -235,7 +235,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function findOpenSeed(c, r) {
+  function findOpenSeed(c: number, r: number) {
     for (let radius = 0; radius < 20; radius++) {
       for (let dr = -radius; dr <= radius; dr++) {
         for (let dc = -radius; dc <= radius; dc++) {
@@ -251,7 +251,7 @@ export function createGame(host, opts = {}) {
     return -1;
   }
 
-  function tryVisit(i, visited, queue) {
+  function tryVisit(i: number, visited: Uint8Array<ArrayBuffer>, queue: any[]) {
     if (visited[i]) return;
     if (permanent[i] !== CELL_OPEN) return;
     if (obstacles[i] === 1) return;
@@ -299,7 +299,7 @@ export function createGame(host, opts = {}) {
     return denom === 0 ? 1 : captured / denom;
   }
 
-  function updateWall(dt) {
+  function updateWall(dt: number) {
     const w = game.wall;
     if (!w) return;
 
@@ -330,7 +330,7 @@ export function createGame(host, opts = {}) {
     if (w.end1Locked && w.end2Locked) commitWall(w);
   }
 
-  function updateBalls(dt) {
+  function updateBalls(dt: number) {
     for (const b of game.balls) {
       const nx = b.x + b.vx * dt;
       if (ballCollidesAt(nx, b.y)) b.vx = -b.vx;
@@ -361,7 +361,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function update(dt) {
+  function update(dt: number) {
     if (!game || game.phase !== "play") return;
     refreshObstacles();
     updateWall(dt);
@@ -495,7 +495,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function loop(now) {
+  function loop(now: number) {
     if (destroyed) return;
     const dt = Math.min((now - lastT) / 1000, 0.033);
     lastT = now;
@@ -504,12 +504,12 @@ export function createGame(host, opts = {}) {
     rafId = requestAnimationFrame(loop);
   }
 
-  function pointerToLocal(e) {
+  function pointerToLocal(e: { clientX: number; clientY: number; }) {
     const r = host.canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
-  host.registerKeyHandler("walls", (e) => {
+  host.registerKeyHandler("walls", (e: { key: string; code: string; }) => {
     if (e.key === "Escape") {
       host.requestQuit?.();
       return true;
@@ -523,12 +523,12 @@ export function createGame(host, opts = {}) {
     }
     return false;
   });
-  host.addPointerListener("mousemove", (e) => {
+  host.addPointerListener("mousemove", (e: any) => {
     const p = pointerToLocal(e);
     mouseX = p.x;
     mouseY = p.y;
   });
-  host.addPointerListener("mousedown", (e) => {
+  host.addPointerListener("mousedown", (e: { target: { closest: (arg0: string) => any; }; button: number; }) => {
     if (!game) return;
     if (e.target && e.target.closest && e.target.closest(POINTER_GUARD)) {
       if (e.target !== host.canvas) return;

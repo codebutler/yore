@@ -27,7 +27,7 @@ const FILE_APPLETS = new URL("../../../vendor/file/applets.json", import.meta.ur
 
 /** Read bytes from a URL. Works in the browser (relative asset) and under Bun
  * (whose `fetch` handles the `file:` URL `import.meta.url` resolves to). */
-async function loadBytes(url) {
+async function loadBytes(url: URL | RequestInfo) {
   return new Uint8Array(await (await fetch(url)).arrayBuffer());
 }
 
@@ -39,7 +39,7 @@ async function loadBytes(url) {
  * `ctx.argv[0]`, so the runner passes `ctx.argv` through unchanged.
  * @returns {Promise<{ argv0: string, module: WebAssembly.Module, applets: string[], multicall: boolean }>}
  */
-function loadPackage(argv0, wasmUrl, appletsUrl, multicall = true) {
+function loadPackage(argv0: string, wasmUrl: URL, appletsUrl: URL, multicall = true): Promise<{ argv0: string; module: WebAssembly.Module; applets: string[]; multicall: boolean; }> {
   return (async () => {
     const [wasmBytes, appletBytes] = await Promise.all([loadBytes(wasmUrl), loadBytes(appletsUrl)]);
     const module = await WebAssembly.compile(wasmBytes);
@@ -49,7 +49,7 @@ function loadPackage(argv0, wasmUrl, appletsUrl, multicall = true) {
 }
 
 /** argv the worker runs for an applet of `pkg` invoked as `ctx.argv`. */
-function packageArgv(pkg, argv) {
+function packageArgv(pkg: { multicall: boolean; argv0: any; }, argv: any) {
   return pkg.multicall === false ? argv : [pkg.argv0, ...argv];
 }
 
@@ -74,7 +74,7 @@ export function loadFile() {
 }
 
 /** applet-name → package, first package wins on a clash. */
-function appletMap(packages) {
+function appletMap(packages: { argv0: string; module: WebAssembly.Module; applets: string[]; }[]) {
   const map = new Map();
   for (const pkg of packages)
     for (const applet of pkg.applets) if (!map.has(applet)) map.set(applet, pkg);
@@ -93,7 +93,11 @@ function appletMap(packages) {
  * }} opts
  * @returns {(ctx: object) => Promise<number>}
  */
-export function makeWorkerBinRunner({ packages, asyncVfs, workerUrl = WORKER_URL }) {
+export function makeWorkerBinRunner({ packages, asyncVfs, workerUrl = WORKER_URL }: {
+        packages: { argv0: string; module: WebAssembly.Module; applets: string[]; }[];
+        asyncVfs: object; // async SyncVfs-shaped backing (the real VFS)
+        workerUrl?: URL;
+    }): (ctx: object) => Promise<number> {
   const map = appletMap(packages);
   return (ctx) => {
     const applet = ctx.argv[0];
@@ -114,7 +118,7 @@ export function makeWorkerBinRunner({ packages, asyncVfs, workerUrl = WORKER_URL
 
     return new Promise((resolve) => {
       let done = false;
-      const finish = (code) => {
+      const finish = (code: number | PromiseLike<number>) => {
         if (done) return;
         done = true;
         ctx.signal?.removeEventListener?.("abort", onAbort);
@@ -167,7 +171,10 @@ export function makeWorkerBinRunner({ packages, asyncVfs, workerUrl = WORKER_URL
  * }} opts
  * @returns {(ctx: object) => Promise<number>}
  */
-export function makeBinRunner({ packages, syncVfs }) {
+export function makeBinRunner({ packages, syncVfs }: {
+        packages: { argv0: string; module: WebAssembly.Module; applets: string[]; }[];
+        syncVfs: object;
+    }): (ctx: object) => Promise<number> {
   const map = appletMap(packages);
   return async (ctx) => {
     const applet = ctx.argv[0];

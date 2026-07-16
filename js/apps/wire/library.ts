@@ -38,23 +38,23 @@ const KIND_BY_EXT = (() => {
   return map;
 })();
 
-export function kindForExt(ext) {
+export function kindForExt(ext: any) {
   return KIND_BY_EXT.get(ext) || "other";
 }
-export function extOf(name) {
+export function extOf(name: string) {
   const dot = name.lastIndexOf(".");
   return dot >= 0 && dot < name.length - 1 ? name.slice(dot + 1).toLowerCase() : "";
 }
 
 // ── State ──────────────────────────────────────────────────────────
 
-let catalog = []; // [row, ...]
+let catalog: any[] = []; // [row, ...]
 let catalogById = new Map(); // id → row
 let lastScanAt = 0;
 let scanning = false;
 let scanToken = 0;
 let progress = { seen: 0, root: null };
-let watcherUnsubs = [];
+let watcherUnsubs: (() => boolean)[] = [];
 const subs = new Set();
 
 function notify() {
@@ -67,7 +67,7 @@ function notify() {
   }
 }
 
-export function subscribe(fn) {
+export function subscribe(fn: unknown) {
   subs.add(fn);
   return () => subs.delete(fn);
 }
@@ -109,11 +109,11 @@ export function rootCounts() {
 
 // ── Path classification ────────────────────────────────────────────
 
-function idFor(root, path) {
+function idFor(root: string, path: string) {
   return root + ":" + path;
 }
 
-function rootOf(path) {
+function rootOf(path: string) {
   const roots = settings.getShareRoots();
   for (const r of roots) {
     if (path === r || path.startsWith(r + "/")) return r;
@@ -124,7 +124,7 @@ function rootOf(path) {
 // Security: validate any peer-supplied path against the active share roots.
 // No `..` segments (VFS normalizes, but defence in depth), no traversal
 // outside the configured roots.
-export function isPathShared(path) {
+export function isPathShared(path: string) {
   if (typeof path !== "string" || !path.startsWith("/")) return false;
   if (path.includes("/../") || path.endsWith("/..")) return false;
   return rootOf(path) !== null;
@@ -136,7 +136,7 @@ export function isPathShared(path) {
 // supersedes an in-flight one. When called with a subset of roots, only
 // those roots are re-walked; rows belonging to other roots are kept.
 /** @param {{ roots?: string[] }} [opts] */
-export async function scan({ roots } = {}) {
+export async function scan({ roots }: { roots?: string[]; } = {}) {
   const myToken = ++scanToken;
   const fullScan = !roots;
   const walkRoots = roots || settings.getShareRoots();
@@ -182,7 +182,7 @@ export async function scan({ roots } = {}) {
   scheduleIndexing(myToken);
 }
 
-function mergeFromPrev(id, row) {
+function mergeFromPrev(id: any, row: { size: any; mtime: any; hash: any; indexState: any; meta: any; mime: any; kind: any; }) {
   const prev = catalogById.get(id);
   // Carry forward already-computed fields (hash, meta, mime) when the
   // underlying file looks unchanged. Final magic-byte + metadata pass is
@@ -202,7 +202,7 @@ function mergeFromPrev(id, row) {
   return row;
 }
 
-async function walk(root, path, depth, into, token) {
+async function walk(root: string | any[], path: any, depth: number, into: Map<any, any>, token: number) {
   if (depth > MAX_DEPTH) return;
   if (into.size >= MAX_FILES) return;
   if (token !== scanToken) return;
@@ -261,11 +261,11 @@ async function walk(root, path, depth, into, token) {
 
 // ── Indexing (sniff + meta + hash; single read) ────────────────────
 
-function scheduleIndexing(scanTokenAtStart) {
+function scheduleIndexing(scanTokenAtStart: number) {
   const queue = catalog.filter((r) => r.indexState === "pending" && !r.oversize);
   if (!queue.length) return;
   let active = 0;
-  const idle = (cb) =>
+  const idle = (cb: TimerHandler) =>
     typeof requestIdleCallback === "function"
       ? requestIdleCallback(cb, { timeout: 500 })
       : setTimeout(cb, 0);
@@ -286,7 +286,7 @@ function scheduleIndexing(scanTokenAtStart) {
   next();
 }
 
-async function indexOne(row) {
+async function indexOne(row: { indexState: string; path: any; oversize: boolean; size: number; kind: string; mime: string; meta: {}; hash: string; }) {
   row.indexState = "indexing";
   notify();
   try {
@@ -329,7 +329,7 @@ async function indexOne(row) {
   notify();
 }
 
-async function materializeBytesForIndex(rec) {
+async function materializeBytesForIndex(rec: { body: string; file: RequestInfo | URL; }) {
   if (rec.body instanceof ArrayBuffer) return new Uint8Array(rec.body);
   if (ArrayBuffer.isView(rec.body))
     return new Uint8Array(rec.body.buffer, rec.body.byteOffset, rec.body.byteLength);
@@ -360,11 +360,11 @@ async function materializeBytesForIndex(rec) {
   return null;
 }
 
-function bytesToHex(u8) {
+function bytesToHex(u8: Iterable<unknown> | ArrayLike<unknown>) {
   return Array.from(u8, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function guessSize(entry) {
+function guessSize(entry: { size: any; body: string; }) {
   if (typeof entry.size === "number") return entry.size;
   if (typeof entry.body === "string") return new TextEncoder().encode(entry.body).byteLength;
   if (entry.body instanceof ArrayBuffer) return entry.body.byteLength;
@@ -373,7 +373,7 @@ function guessSize(entry) {
 }
 
 // Drop all rows belonging to a removed share root, without rescanning.
-export function dropRoot(root) {
+export function dropRoot(root: string) {
   const next = new Map();
   for (const [id, row] of catalogById) {
     if (row.root !== root) next.set(id, row);
@@ -400,7 +400,7 @@ export function reset() {
 
 // ── Watchers (auto-rescan on VFS mutations) ────────────────────────
 
-let watchTimer = null;
+let watchTimer: number = null;
 const dirtyRoots = new Set();
 
 export function installWatchers() {
@@ -416,7 +416,7 @@ export function installWatchers() {
   }
 }
 
-function onRootChange(root) {
+function onRootChange(root: unknown) {
   dirtyRoots.add(root);
   if (watchTimer) return;
   watchTimer = setTimeout(() => {
@@ -429,7 +429,7 @@ function onRootChange(root) {
 
 // ── Search ─────────────────────────────────────────────────────────
 
-export function search(q, kind, cap = 50) {
+export function search(q: any, kind: any, cap = 50) {
   const needle = (q || "").toLowerCase().trim();
   if (!needle) return [];
   const hits = [];
@@ -462,9 +462,9 @@ export function search(q, kind, cap = 50) {
 // listTree(path) — peer-visible listing. Used by the lsReq handler.
 //   path === '/' or '' → list configured share roots themselves
 //   otherwise → vfs.list under the appropriate share root
-export async function listTree(path) {
+export async function listTree(path: string) {
   if (!path || path === "/") {
-    return settings.getShareRoots().map((r) => ({
+    return settings.getShareRoots().map((r: any) => ({
       name: r,
       kind: "folder",
     }));
@@ -485,13 +485,13 @@ export async function listTree(path) {
   const root = rootOf(path);
   return entries
     .filter(
-      (e) =>
+      (e: { name: string; }) =>
         e &&
         e.name &&
         !IGNORE_NAMES.has(e.name) &&
         !IGNORE_PREFIXES.some((p) => e.name.startsWith(p)),
     )
-    .map((e) => {
+    .map((e: { type: string; name: any; path: any; size: any; }) => {
       if (e.type === "folder") return { name: e.name, kind: "folder" };
       const ext = extOf(e.name);
       const id = idFor(root, e.path);

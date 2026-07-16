@@ -14,16 +14,16 @@
 import { createDocCollab } from "../../collab/doc-collab.ts";
 import { snapshotUnits, pushUnits, readUnits } from "../../collab/model-diff.ts";
 
-const cloneJson = (v) => JSON.parse(JSON.stringify(v));
-const byId = (arr) => {
+const cloneJson = (v: { width?: any; height?: any; order?: any; }) => JSON.parse(JSON.stringify(v));
+const byId = (arr: any) => {
   const o = {};
   for (const x of arr) o[x.id] = x;
   return o;
 };
-const metaOf = (stack) => ({
+const metaOf = (stack: { width: any; height: any; cards: any[]; }) => ({
   width: stack.width,
   height: stack.height,
-  order: stack.cards.map((c) => c.id),
+  order: stack.cards.map((c: { id: any; }) => c.id),
 });
 
 const collab = createDocCollab({
@@ -47,7 +47,7 @@ const collab = createDocCollab({
         const bgs = cloneJson(readUnits(yBgs)); // { id: bg }
         const meta = readUnits(yMeta);
         const order = Array.isArray(meta.order) ? meta.order : Object.keys(cards);
-        const ordered = order.map((id) => cards[id]).filter(Boolean);
+        const ordered = order.map((id: string | number) => cards[id]).filter(Boolean);
         stack.cards = ordered.length ? ordered : Object.values(cards);
         let bgList = Object.values(bgs);
         if (!bgList.length) {
@@ -78,7 +78,7 @@ const collab = createDocCollab({
         applyRemote();
       });
     }
-    const onRemote = (_event, transaction) => {
+    const onRemote = (_event: any, transaction: { origin: string; }) => {
       if (transaction?.origin === "local") return; // ignore our own writes
       queueApply();
     };

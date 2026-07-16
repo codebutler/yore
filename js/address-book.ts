@@ -18,9 +18,9 @@ export const TOPIC_ADDRESS_BOOK_CHANGED = "cb.address-book.changed";
 const FOLDER_PATH = "/Home/Library/Cards";
 const FILE_PATH = "/Home/Library/Cards/Address Book";
 
-let loadPromise = null;
-let inodeId = null;
-let snapshot = [];
+let loadPromise: Promise<any> = null;
+let inodeId: null = null;
+let snapshot: any[] = [];
 const byBuddies = new Map();
 const byMail = new Map();
 const byId = new Map();
@@ -92,7 +92,7 @@ function seedDeck() {
   return seeds.map((s) => ({ id: newCardId(), createdAt: now, updatedAt: now, ...s }));
 }
 
-function parseRecord(rec) {
+function parseRecord(rec: { body: any; }) {
   if (!rec) return null;
   try {
     const parsed = JSON.parse(rec.body || '{"cards":[]}');
@@ -146,15 +146,15 @@ async function persist() {
   });
 }
 
-export async function save(cards) {
+export async function save(cards: any[]) {
   await load();
-  snapshot = cards.map((c) => ({ ...c }));
+  snapshot = cards.map((c: any) => ({ ...c }));
   rebuildIndices();
   await persist();
   busEmit(TOPIC_ADDRESS_BOOK_CHANGED);
 }
 
-export async function upsert(card) {
+export async function upsert(card: { title?: string; mailPubkey?: string; id?: any; createdAt?: any; }) {
   await load();
   const now = Date.now();
   let next;
@@ -179,7 +179,7 @@ export async function upsert(card) {
   return next;
 }
 
-export async function remove(cardId) {
+export async function remove(cardId: any) {
   await load();
   const idx = snapshot.findIndex((c) => c.id === cardId);
   if (idx < 0) return;
@@ -193,16 +193,16 @@ export function getAll() {
   return snapshot.slice();
 }
 
-export function findById(id) {
+export function findById(id: any) {
   return byId.get(id) || null;
 }
 
-export function findByBuddiesPubkey(pk) {
+export function findByBuddiesPubkey(pk: string) {
   if (!pk) return null;
   return byBuddies.get(pk.toLowerCase()) || null;
 }
 
-export function findByMailPubkey(pk) {
+export function findByMailPubkey(pk: string) {
   if (!pk) return null;
   return byMail.get(pk.toLowerCase()) || null;
 }

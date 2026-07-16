@@ -3,7 +3,7 @@
 // ADB/MKC scan codes; OSGLUESC.c feeds keyCode straight to Keyboard_UpdateKeyMap2.
 
 /** @type {Record<string, number>} */
-export const MAP = {
+export const MAP: Record<string, number> = {
   KeyA: 0x00,
   KeyS: 0x01,
   KeyD: 0x02,
@@ -117,6 +117,6 @@ export const MAP = {
  * @param {string} code - The KeyboardEvent.code value.
  * @returns {number|null} The Mac key code, or null if unmapped.
  */
-export function toMacKeyCode(code) {
+export function toMacKeyCode(code: string): number | null {
   return Object.prototype.hasOwnProperty.call(MAP, code) ? MAP[code] : null;
 }

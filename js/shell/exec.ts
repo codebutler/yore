@@ -44,7 +44,7 @@ export function makeScope(init = {}) {
   };
 }
 
-function cloneScope(scope) {
+function cloneScope(scope: { cwd: any; vars: any; exported: Iterable<unknown>; positional: any; status: any; name0: any; }) {
   return {
     cwd: scope.cwd,
     vars: { ...scope.vars },
@@ -57,7 +57,7 @@ function cloneScope(scope) {
 
 /** The environment a child process inherits: exported vars + per-command
  * assignment prefixes. */
-function childEnv(scope, extra = {}) {
+function childEnv(scope: { exported: any; vars: { [x: string]: any; }; }, extra = {}) {
   const env = {};
   for (const name of scope.exported) if (name in scope.vars) env[name] = scope.vars[name];
   return { ...env, ...extra };
@@ -65,7 +65,7 @@ function childEnv(scope, extra = {}) {
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
-function resolvePath(cwd, p) {
+function resolvePath(cwd: string, p: string) {
   const abs = p.startsWith("/") ? p : (cwd === "/" ? "" : cwd) + "/" + p;
   const out = [];
   for (const seg of abs.split("/")) {
@@ -76,14 +76,14 @@ function resolvePath(cwd, p) {
   return "/" + out.join("/");
 }
 
-const firstUnnamed = (node) => {
+const firstUnnamed = (node: { childCount: number; child: (arg0: number) => { (): any; new(): any; isNamed: any; }; }) => {
   for (let i = 0; i < node.childCount; i++) if (!node.child(i).isNamed) return node.child(i);
   return null;
 };
 
-function fieldChildren(node, field) {
+function fieldChildren(node: { childrenForFieldName: (arg0: any) => any[]; childCount: number; fieldNameForChild: (arg0: number) => any; child: (arg0: number) => any; }, field: string) {
   if (typeof node.childrenForFieldName === "function") {
-    return node.childrenForFieldName(field).filter((n) => n && n.isNamed);
+    return node.childrenForFieldName(field).filter((n: { isNamed: any; }) => n && n.isNamed);
   }
   const out = [];
   for (let i = 0; i < node.childCount; i++) {
@@ -93,7 +93,7 @@ function fieldChildren(node, field) {
 }
 
 /** Adapt the executor ctx to expand.js's expansion context. */
-function expandCtx(ctx) {
+function expandCtx(ctx: { scope: any; home: any; vfs: { list: (arg0: any) => any; }; }) {
   const scope = ctx.scope;
   return {
     cwd: scope.cwd,
@@ -101,15 +101,15 @@ function expandCtx(ctx) {
     status: scope.status,
     positional: scope.positional,
     name0: scope.name0,
-    getVar: (n) => scope.vars[n],
-    setVar: (n, v) => {
+    getVar: (n: string | number) => scope.vars[n],
+    setVar: (n: string | number, v: any) => {
       scope.vars[n] = v;
     },
     home: ctx.home,
-    runSubst: (node) => captureStdout(node, ctx),
-    listDir: async (absPath) => {
+    runSubst: (node: any) => captureStdout(node, ctx),
+    listDir: async (absPath: any) => {
       try {
-        return (await ctx.vfs.list(absPath)).map((e) => (typeof e === "string" ? e : e.name));
+        return (await ctx.vfs.list(absPath)).map((e: { name: any; }) => (typeof e === "string" ? e : e.name));
       } catch {
         return null;
       }
@@ -117,7 +117,7 @@ function expandCtx(ctx) {
   };
 }
 
-async function expandOne(node, ctx) {
+async function expandOne(node: any, ctx: any) {
   return expandWord(node, expandCtx(ctx));
 }
 
@@ -125,7 +125,7 @@ async function expandOne(node, ctx) {
 
 /** Run a `$(…)`/backtick node's inner commands, capturing stdout to a string
  * (trailing newline trimming is done by expand.js). */
-async function captureStdout(substNode, ctx) {
+async function captureStdout(substNode: { namedChildren: any; }, ctx: { kernel: { pipe: () => any; }; io: any; }) {
   const out = ctx.kernel.pipe();
   const childCtx = { ...ctx, io: { ...ctx.io, stdout: out } };
   const collected = out.readAll();
@@ -138,7 +138,7 @@ async function captureStdout(substNode, ctx) {
 
 // ── redirection ────────────────────────────────────────────────────────────
 
-function makeSink(ctx, path, append) {
+function makeSink(ctx: { kernel: { pipe: () => any; }; vfs: { append: (arg0: any, arg1: any) => any; write: (arg0: any, arg1: any) => any; }; }, path: string, append: boolean) {
   const stream = ctx.kernel.pipe();
   const done = (async () => {
     const bytes = await stream.readAll();
@@ -148,7 +148,7 @@ function makeSink(ctx, path, append) {
   return { stream, done };
 }
 
-async function makeSource(ctx, path) {
+async function makeSource(ctx: { vfs: { read: (arg0: any) => any; }; kernel: { pipe: () => any; }; }, path: string) {
   const bytes = await ctx.vfs.read(path);
   const s = ctx.kernel.pipe();
   if (bytes.length) s.write(bytes);
@@ -157,7 +157,7 @@ async function makeSource(ctx, path) {
 }
 
 /** Apply one file_redirect to the io map; record owned sinks to flush after. */
-async function applyRedirect(r, io, ctx, owned) {
+async function applyRedirect(r: { childForFieldName: (arg0: string) => { (): any; new(): any; text: any; }; }, io: { [x: string]: any; stdout: any; stderr: any; }, ctx: { scope: { cwd: any; }; kernel: { openDev: (arg0: string) => any; }; }, owned: any[]) {
   const op = firstUnnamed(r)?.type;
   const desc = r.childForFieldName("descriptor")?.text;
   const dest = r.childForFieldName("destination");
@@ -186,14 +186,14 @@ async function applyRedirect(r, io, ctx, owned) {
 
 // ── commands ─────────────────────────────────────────────────────────────
 
-async function readAssign(node, ctx) {
+async function readAssign(node: { childForFieldName: (arg0: string) => { (): any; new(): any; text: any; }; }, ctx: any) {
   const name = node.childForFieldName("name").text;
   const valNode = node.childForFieldName("value");
   const val = valNode ? (await expandOne(valNode, ctx)).join(" ") : "";
   return [name, val];
 }
 
-async function execCommand(node, ctx, io) {
+async function execCommand(node: { namedChildren: any; }, ctx: { scope: { vars: { [x: string]: any; }; status: number; cwd: any; }; builtins: { get: (arg0: any) => any; }; kernel: { spawn: (arg0: { argv: any[]; env: {}; cwd: any; stdin: any; stdout: any; stderr: any; winsize: any; }) => any; }; tty: { isFullscreen: (arg0: any[]) => any; enterForeground: (arg0: any[]) => any; }; winsize: any; }, io: { stdin: any; stdout: any; stderr: any; }) {
   const assigns = [];
   let nameNode = null;
   const argNodes = [];
@@ -232,7 +232,7 @@ async function execCommand(node, ctx, io) {
   }
 
   const explicitAssigns = Object.fromEntries(assignKV);
-  const env = /** @type {Record<string, string>} */ (childEnv(ctx.scope, explicitAssigns));
+  const env = (childEnv(ctx.scope, explicitAssigns) as Record<string, string>);
   // A full-screen TUI (vi) reads its size live via ctx.winsize (#119); strip
   // the auto-exported COLUMNS/LINES from ITS env only — BusyBox prefers the
   // env over a successful ioctl(TIOCGWINSZ), which would pin the launch-time
@@ -272,14 +272,14 @@ async function execCommand(node, ctx, io) {
 
 // ── pipelines, lists, control flow ─────────────────────────────────────────
 
-async function execPipeline(node, ctx) {
-  const stages = node.namedChildren.filter((n) => n.isNamed);
+async function execPipeline(node: { namedChildren: any[]; }, ctx: { kernel: { pipe: () => any; }; io: { stdin: any; stdout: any; stderr: any; }; scope: { status: any; }; }) {
+  const stages = node.namedChildren.filter((n: { isNamed: any; }) => n.isNamed);
   if (stages.length === 1) return exec(stages[0], ctx);
 
-  const pipes = [];
+  const pipes: any[] = [];
   for (let i = 0; i < stages.length - 1; i++) pipes.push(ctx.kernel.pipe());
 
-  const run = stages.map(async (stage, i) => {
+  const run = stages.map(async (stage: any, i: number) => {
     const io = {
       stdin: i === 0 ? ctx.io.stdin : pipes[i - 1],
       stdout: i === stages.length - 1 ? ctx.io.stdout : pipes[i],
@@ -294,7 +294,7 @@ async function execPipeline(node, ctx) {
   return ctx.scope.status;
 }
 
-async function execList(node, ctx) {
+async function execList(node: { children: any; }, ctx: { scope: { status: any; }; }) {
   let status = ctx.scope.status;
   let run = true;
   for (const c of node.children) {
@@ -310,7 +310,7 @@ async function execList(node, ctx) {
   return status;
 }
 
-async function execSequence(nodes, ctx) {
+async function execSequence(nodes: any, ctx: { scope: { status: number; }; }) {
   let status = 0;
   for (const n of nodes) {
     if (n.isNamed && n.type !== "comment") status = await exec(n, ctx);
@@ -319,29 +319,29 @@ async function execSequence(nodes, ctx) {
   return status;
 }
 
-async function execIf(node, ctx) {
+async function execIf(node: { childForFieldName: (arg0: string) => any; namedChildren: any[]; }, ctx: { scope: { status: number; }; }) {
   const cond = node.childForFieldName("condition");
   const thenStmts = node.namedChildren.filter(
-    (n) => n !== cond && n.type !== "else_clause" && n.type !== "elif_clause",
+    (n: { type: string; }) => n !== cond && n.type !== "else_clause" && n.type !== "elif_clause",
   );
   if ((await exec(cond, ctx)) === 0) return execSequence(thenStmts, ctx);
 
-  for (const clause of node.namedChildren.filter((n) => n.type === "elif_clause")) {
+  for (const clause of node.namedChildren.filter((n: { type: string; }) => n.type === "elif_clause")) {
     const c = clause.childForFieldName("condition") ?? clause.namedChildren[0];
     if ((await exec(c, ctx)) === 0) {
       return execSequence(
-        clause.namedChildren.filter((n) => n !== c),
+        clause.namedChildren.filter((n: any) => n !== c),
         ctx,
       );
     }
   }
-  const elseClause = node.namedChildren.find((n) => n.type === "else_clause");
+  const elseClause = node.namedChildren.find((n: { type: string; }) => n.type === "else_clause");
   if (elseClause) return execSequence(elseClause.namedChildren, ctx);
   ctx.scope.status = 0;
   return 0;
 }
 
-async function execFor(node, ctx) {
+async function execFor(node: { childForFieldName: (arg0: string) => { (): any; new(): any; text: any; }; }, ctx: { scope: { positional: any; vars: { [x: string]: any; }; status: number; }; }) {
   const varName = node.childForFieldName("variable").text;
   const valueNodes = fieldChildren(node, "value");
   const body = node.childForFieldName("body");
@@ -363,7 +363,7 @@ async function execFor(node, ctx) {
 
 const LOOP_CAP = 1_000_000; // defensive: a runaway loop shouldn't hang CI
 
-async function execWhile(node, ctx, until = false) {
+async function execWhile(node: { childForFieldName: (arg0: string) => any; }, ctx: { scope: { status: number; }; }, until = false) {
   const cond = node.childForFieldName("condition");
   const body = node.childForFieldName("body");
   let status = 0;
@@ -386,7 +386,7 @@ async function execWhile(node, ctx, until = false) {
  * vfs:{read,write,append,list}, home }.
  * @returns {Promise<number>}
  */
-export async function exec(node, ctx) {
+export async function exec(node: { type: any; namedChildren: any[]; childForFieldName: (arg0: string) => any; }, ctx: { scope: any; kernel?: any; builtins?: any; vfs?: any; home?: ((user: any) => any) | (() => string); io: any; tty?: any; winsize?: () => { cols: number; rows: number; }; }): Promise<number> {
   switch (node.type) {
     case "program":
     case "compound_statement":
@@ -405,7 +405,7 @@ export async function exec(node, ctx) {
     case "redirected_statement": {
       const body = node.childForFieldName("body");
       const io = { ...ctx.io };
-      const owned = [];
+      const owned: any[] = [];
       for (const r of node.namedChildren) {
         if (r.type === "file_redirect") await applyRedirect(r, io, ctx, owned);
       }
@@ -420,7 +420,7 @@ export async function exec(node, ctx) {
       return execSequence(node.namedChildren, { ...ctx, scope: cloneScope(ctx.scope) });
 
     case "negated_command": {
-      const inner = node.namedChildren.find((n) => n.isNamed);
+      const inner = node.namedChildren.find((n: { isNamed: any; }) => n.isNamed);
       const s = await exec(inner, ctx);
       ctx.scope.status = s === 0 ? 1 : 0;
       return ctx.scope.status;

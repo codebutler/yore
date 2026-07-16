@@ -4,9 +4,9 @@
 // piles/state).
 
 export function makeHistory(limit = 200) {
-  const stack = [];
+  const stack: any[] = [];
   return {
-    commit(snapshot) {
+    commit(snapshot: any) {
       stack.push(snapshot);
       if (stack.length > limit) stack.shift();
     },

@@ -26,10 +26,10 @@
  */
 
 /** @type {Map<number, ServiceEntry>} keyed by port — one service per port. */
-const services = new Map();
+const services: Map<number, ServiceEntry> = new Map();
 
 /** The live tcpip.js stack while attached, else null. */
-let liveStack = null;
+let liveStack: null = null;
 // Bumped on every attach/detach so a stale accept loop from a torn-down stack
 // can notice and stop dispatching (the old stack object is discarded wholesale
 // on disable; its listeners die with it, but the for-await may still be
@@ -42,7 +42,7 @@ let generation = 0;
  * @param {{ port: number, label: string, onConnection: (conn: TcpConn) => void }} opts
  * @returns {{ port: number, unregister: () => void }}
  */
-export function registerService({ port, label, onConnection }) {
+export function registerService({ port, label, onConnection }: { port: number; label: string; onConnection: (conn: TcpConn) => void; }): { port: number; unregister: () => void; } {
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
     throw new Error(`vnet service: invalid port ${port}`);
   }
@@ -50,7 +50,7 @@ export function registerService({ port, label, onConnection }) {
     throw new Error(`vnet service: port ${port} already registered (${services.get(port).label})`);
   }
   /** @type {ServiceEntry} */
-  const entry = { port, label: label || `port ${port}`, onConnection, listening: false };
+  const entry: ServiceEntry = { port, label: label || `port ${port}`, onConnection, listening: false };
   services.set(port, entry);
   if (liveStack) {
     startListener(liveStack, entry, generation).catch((err) => {
@@ -69,7 +69,7 @@ export function registerService({ port, label, onConnection }) {
 }
 
 /** @param {any} stack @param {ServiceEntry} entry @param {number} gen */
-async function startListener(stack, entry, gen) {
+async function startListener(stack: any, entry: ServiceEntry, gen: number) {
   const listener = await stack.tcp.listen({ port: entry.port });
   if (gen !== generation) return; // stack cycled while awaiting
   entry.listening = true;
@@ -103,7 +103,7 @@ async function startListener(stack, entry, gen) {
  * not take the LAN down).
  * @param {any} stack the live tcpip.js stack
  */
-export async function attachAll(stack) {
+export async function attachAll(stack: any) {
   liveStack = stack;
   const gen = ++generation;
   for (const entry of services.values()) {
@@ -130,12 +130,12 @@ export function detachAll() {
  * the 9P frame splitter) binds to either unchanged.
  * @param {TcpConn} conn
  */
-export function connSurface(conn) {
+export function connSurface(conn: TcpConn) {
   const writer = conn.writable.getWriter();
   /** @type {((b: Uint8Array) => void) | null} */
-  let onData = null;
+  let onData: ((b: Uint8Array) => void) | null = null;
   /** @type {(() => void) | null} */
-  let onClose = null;
+  let onClose: (() => void) | null = null;
   let closed = false;
   const fireClose = () => {
     if (closed) return;
@@ -159,15 +159,15 @@ export function connSurface(conn) {
   })();
   return {
     /** @param {(b: Uint8Array) => void} cb */
-    onData(cb) {
+    onData(cb: (b: Uint8Array) => void) {
       onData = cb;
     },
     /** @param {() => void} cb */
-    onClose(cb) {
+    onClose(cb: () => void) {
       onClose = cb;
     },
     /** @param {Uint8Array} bytes */
-    write(bytes) {
+    write(bytes: Uint8Array) {
       if (closed) return;
       writer.write(bytes).catch(fireClose);
     },

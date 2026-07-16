@@ -10,22 +10,22 @@
 // only fetch on a miss) hits every key and never goes to the network.
 
 /** @returns {import('./files-install.ts').FileStore} */
-export function cacheFileStore() {
+export function cacheFileStore(): import('./files-install.ts').FileStore {
   return {
-    async has(scope, key) {
+    async has(scope: string, key: RequestInfo | URL) {
       const cache = await caches.open(scope);
       return (await cache.match(key)) !== undefined;
     },
-    async put(scope, key, blob) {
+    async put(scope: string, key: RequestInfo | URL, blob: BodyInit) {
       const cache = await caches.open(scope);
       await cache.put(key, new Response(blob));
     },
-    async read(scope, key) {
+    async read(scope: string, key: RequestInfo | URL) {
       const cache = await caches.open(scope);
       const resp = await cache.match(key);
       return resp ? await resp.blob() : null;
     },
-    async delete(scope, key) {
+    async delete(scope: string, key: RequestInfo | URL) {
       const cache = await caches.open(scope);
       return cache.delete(key);
     },

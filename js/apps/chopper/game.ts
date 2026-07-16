@@ -115,9 +115,9 @@ const CAPTURE_TIME_MS = 8000;
 // in serialize is turret._target (used to rotate the barrel) — we rebuild
 // a stub from t._targetX / t._targetY.
 
-export function serialize(state) {
-  const stripUnit = (u) => ({ side: u.side, kind: u.kind, x: u.x | 0, hp: u.hp | 0 });
-  const stripHeli = (h) => ({
+export function serialize(state: { tick: any; tMs: any; difficulty: any; over: any; bases: any; bunkers: any; turrets: any; units: any; bullets: any; bombs: any; missiles: any; explosions: any; parachutes: any; helicopters: any; funds: any; alerts: any; sfx: any; hostRematchVote: any; joinerRematchVote: any; }) {
+  const stripUnit = (u: { side: any; kind: any; x: number; hp: number; }) => ({ side: u.side, kind: u.kind, x: u.x | 0, hp: u.hp | 0 });
+  const stripHeli = (h: { side: any; x: number; y: number; vx: number; vy: number; facing: any; hp: number; alive: any; fuel: number; ammo: { gun: number; bomb: number; missile: number; }; }) => ({
     side: h.side,
     x: h.x | 0,
     y: h.y | 0,
@@ -142,8 +142,8 @@ export function serialize(state) {
     joinerRematchVote: !!state.joinerRematchVote,
     difficulty: state.difficulty,
     funds: { ...state.funds },
-    bases: state.bases.map((b) => ({ side: b.side, x: b.x, hp: b.hp | 0 })),
-    bunkers: state.bunkers.map((b) => ({
+    bases: state.bases.map((b: { side: any; x: any; hp: number; }) => ({ side: b.side, x: b.x, hp: b.hp | 0 })),
+    bunkers: state.bunkers.map((b: { x: any; hp: number; owner: any; capacity: any; occupants: any; super: any; }) => ({
       x: b.x,
       hp: b.hp | 0,
       owner: b.owner,
@@ -151,7 +151,7 @@ export function serialize(state) {
       occupants: b.occupants,
       super: !!b.super,
     })),
-    turrets: state.turrets.map((t) => ({
+    turrets: state.turrets.map((t: { x: any; hp: number; alive: any; _target: { x: number; y: number; }; }) => ({
       x: t.x,
       hp: t.hp | 0,
       alive: t.alive,
@@ -160,27 +160,27 @@ export function serialize(state) {
     })),
     units: state.units.map(stripUnit),
     helicopters: state.helicopters.map(stripHeli),
-    bullets: state.bullets.map((b) => ({ side: b.side, x: b.x | 0, y: b.y | 0 })),
-    bombs: state.bombs.map((b) => ({ x: b.x | 0, y: b.y | 0 })),
-    missiles: state.missiles.map((m) => ({
+    bullets: state.bullets.map((b: { side: any; x: number; y: number; }) => ({ side: b.side, x: b.x | 0, y: b.y | 0 })),
+    bombs: state.bombs.map((b: { x: number; y: number; }) => ({ x: b.x | 0, y: b.y | 0 })),
+    missiles: state.missiles.map((m: { side: any; x: number; y: number; angle: number; }) => ({
       side: m.side,
       x: m.x | 0,
       y: m.y | 0,
       angle: +m.angle.toFixed(2),
     })),
-    parachutes: (state.parachutes || []).map((p) => ({
+    parachutes: (state.parachutes || []).map((p: { side: any; x: number; y: number; alive: any; }) => ({
       side: p.side,
       x: p.x | 0,
       y: p.y | 0,
       alive: p.alive,
     })),
-    explosions: state.explosions.map((e) => ({ x: e.x | 0, y: e.y | 0, r: e.r, t: e.t | 0 })),
+    explosions: state.explosions.map((e: { x: number; y: number; r: any; t: number; }) => ({ x: e.x | 0, y: e.y | 0, r: e.r, t: e.t | 0 })),
     alerts: state.alerts.slice(),
     sfx: state.sfx.slice(),
   };
 }
 
-export function hydrate(snapshot) {
+export function hydrate(snapshot: { turrets: any; }) {
   // Rebuild stub _target objects on turrets so render.js's barrel-rotation
   // code can read t._target.{x,y} on the joiner side. (No _target = barrel
   // points straight up by default.)
@@ -227,7 +227,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
         super: true,
       },
     ]),
-    turrets: (TURRET_XS[difficulty] || []).map((x) => ({ x, hp: TURRET_HP_MAX, alive: true })),
+    turrets: (TURRET_XS[difficulty] || []).map((x: any) => ({ x, hp: TURRET_HP_MAX, alive: true })),
     units: [],
     bullets: [],
     bombs: [],
@@ -298,11 +298,11 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
   // Push a one-shot sound name into the per-frame queue. Helper exists
   // so the call sites read tersely; the queue is plain state because
   // the simulation is host-agnostic (no DOM / Web Audio imports here).
-  function pushSound(kind) {
+  function pushSound(kind: string) {
     state.sfx.push(kind);
   }
 
-  function tick(dtMs) {
+  function tick(dtMs: number) {
     if (state.over) return;
     state.tick++;
     state.tMs += dtMs;
@@ -343,7 +343,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
   // Passive income tick — each side gains +1 funds every
   // FUND_INCOME_INTERVAL_MS regardless of who's winning. The auto-spawn
   // convoy is "free"; funds let the player order extra units on top.
-  function integrateIncome(dtMs) {
+  function integrateIncome(dtMs: number) {
     _incomeCooldown -= dtMs;
     if (_incomeCooldown <= 0) {
       _incomeCooldown = FUND_INCOME_INTERVAL_MS;
@@ -354,7 +354,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
 
   // Credit `side` with `amount` funds. No-op if the side isn't tracked
   // (defensive guard in case state.funds is ever swapped out).
-  function awardKill(side, amount) {
+  function awardKill(side: string, amount: number) {
     if (state.funds[side] != null) state.funds[side] += amount;
   }
 
@@ -362,13 +362,13 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
   // helicopter for the matching side. The integrator reads the latest
   // values each frame, so callers can call this every frame or only
   // when something changes.
-  function input(side, partial) {
+  function input(side: string, partial: any) {
     const heli = state.helicopters.find((h) => h.side === side);
     if (!heli) return;
     heli._input = { ...heli._input, ...partial };
   }
 
-  function integrateHelicopters(dtMs) {
+  function integrateHelicopters(dtMs: number) {
     for (const h of state.helicopters) {
       if (!h.alive) continue;
       const inp = h._input;
@@ -415,7 +415,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
   // fuel over FUEL_DURATION_MS; a chopper hovering low + slow over its
   // own base's landing pad regains fuel, ammo, and HP over REFUEL_TIME_MS.
   // Empty tank == crash (hp set to 0; cullDead handles the explosion).
-  function integrateFuel(dtMs) {
+  function integrateFuel(dtMs: number) {
     for (const h of state.helicopters) {
       if (!h.alive) continue;
       const base = state.bases.find((b) => b.side === h.side);
@@ -437,7 +437,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
 
   // Landed-on-pad check used by integrateFuel. Hovers within the pad
   // window at the pad-top y position, moving slowly vertically.
-  function isLandedOnPad(h, base) {
+  function isLandedOnPad(h: { side?: string; x: any; y: any; vx?: number; vy: any; facing?: number; hp?: number; alive?: boolean; fuel?: number; ammo?: { gun: number; bomb: number; missile: number; }; }, base: { side?: string; x: any; hp?: number; }) {
     if (!base) return false;
     const padY = GROUND_LINE - 60 - 4;
     const onPad =
@@ -445,7 +445,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
     return onPad && Math.abs(h.vy) < 0.05;
   }
 
-  function maybeFireGun(dtMs) {
+  function maybeFireGun(dtMs: number) {
     for (const h of state.helicopters) {
       if (!h.alive) continue;
       const inp = h._input;
@@ -467,7 +467,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
     }
   }
 
-  function integrateBullets(dtMs) {
+  function integrateBullets(dtMs: number) {
     const survivors = [];
     for (const b of state.bullets) {
       b.x += b.vx * dtMs;
@@ -488,7 +488,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
   // Check whether a bullet hits something this frame. Returns true if
   // so (caller drops the bullet). Order: units → bunkers → bases →
   // helicopters. Turrets are added in Task 14.
-  function tryHit(b) {
+  function tryHit(b: { damage: number; side: string; x: number; y: number; }) {
     const damage = b.damage || 1;
     // Units
     for (const u of state.units) {
@@ -570,7 +570,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
     }
   }
 
-  function spawnUnit(side, kind) {
+  function spawnUnit(side: string, kind: string | number) {
     const def = UNITS[kind];
     if (!def) return null;
     const x =
@@ -583,8 +583,8 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
     return u;
   }
 
-  function integrateUnits(dtMs) {
-    const dir = (u) => (u.side === "player" ? 1 : -1);
+  function integrateUnits(dtMs: number) {
+    const dir = (u: { side: string; }) => (u.side === "player" ? 1 : -1);
     for (const u of state.units) {
       const def = UNITS[u.kind];
       // Find the nearest enemy in front (for stop-on-contact)
@@ -605,7 +605,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
     }
   }
 
-  function findNearestEnemy(u) {
+  function findNearestEnemy(u: { side: any; x: number; }) {
     let best = null,
       bestD = Infinity;
     for (const o of state.units) {
@@ -619,7 +619,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
     return best;
   }
 
-  function fireUnitWeapon(u, target, weapon) {
+  function fireUnitWeapon(u: { x: number; side: any; }, target: { x: number; }, weapon: { damage: any; }) {
     // Spawn a bullet that travels horizontally toward the target.
     const dir = target.x > u.x ? 1 : -1;
     state.bullets.push({
@@ -633,7 +633,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
     });
   }
 
-  function integrateBunkerCapture(dtMs) {
+  function integrateBunkerCapture(dtMs: any) {
     for (const u of state.units) {
       if (u.kind !== "engineer") continue;
       const bunker = state.bunkers.find((b) => Math.abs(b.x - u.x) < 24);
@@ -672,7 +672,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
   // AA turrets: target the player chopper in range, fire heat-seeking
   // pellets on cooldown. Single-player only — multiplayer rebalance lands
   // in Task 28+.
-  function integrateTurrets(dtMs) {
+  function integrateTurrets(dtMs: number) {
     for (const t of state.turrets) {
       if (!t.alive) continue;
       if (t.hp <= 0) {
@@ -715,7 +715,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
     }
   }
 
-  function maybeDropBomb(dtMs) {
+  function maybeDropBomb(dtMs: number) {
     for (const h of state.helicopters) {
       if (!h.alive) continue;
       const inp = h._input;
@@ -735,7 +735,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
     }
   }
 
-  function integrateBombs(dtMs) {
+  function integrateBombs(dtMs: number) {
     const survivors = [];
     for (const b of state.bombs) {
       b.vy += BOMB_GRAVITY * dtMs;
@@ -755,7 +755,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
   // Detect mid-air direct hits on things below the bomb (units for
   // now; Task 14 adds turrets). The ground impact is handled by the
   // y >= GROUND_LINE check in integrateBombs.
-  function bombHitsThing(b) {
+  function bombHitsThing(b: { x: number; y: number; }) {
     for (const u of state.units) {
       if (Math.abs(u.x - b.x) < 8 && b.y > GROUND_LINE - 16) return true;
     }
@@ -764,7 +764,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
 
   // Binary AOE damage — full damage to anything within `radius` of
   // the explosion center; nothing outside. (No falloff yet.)
-  function applyExplosionDamage(x, y, fromSide, damage, radius) {
+  function applyExplosionDamage(x: number, y: number, fromSide: string, damage: number, radius: number) {
     for (const u of state.units) {
       if (u.side === fromSide) continue;
       if (Math.hypot(u.x - x, GROUND_LINE - 8 - y) < radius) u.hp -= damage;
@@ -797,7 +797,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
   // toward the nearest opposing helicopter or unit within
   // MISSILE_LOCK_RANGE. No-op when out of ammo or with no lockable
   // target (ammo is preserved for a viable shot).
-  function launchSmartMissile(side) {
+  function launchSmartMissile(side: string) {
     const h = state.helicopters.find((x) => x.side === side && x.alive);
     if (!h || h.ammo.missile <= 0) return;
     const enemies = [
@@ -834,7 +834,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
     pushSound("missileFire");
   }
 
-  function integrateMissiles(dtMs) {
+  function integrateMissiles(dtMs: number) {
     const survivors = [];
     for (const m of state.missiles) {
       m.t += dtMs;
@@ -875,12 +875,12 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
     cullDead();
   }
 
-  function spawnExplosion(x, y, r) {
+  function spawnExplosion(x: number, y: number, r: number) {
     state.explosions.push({ x, y, r, t: 0 });
     pushSound("explosion");
   }
 
-  function integrateExplosions(dtMs) {
+  function integrateExplosions(dtMs: any) {
     for (const e of state.explosions) e.t += dtMs;
     state.explosions = state.explosions.filter((e) => e.t < EXPLOSION_TTL_MS);
   }
@@ -888,7 +888,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
   // Pilot parachutes drift down after a heli explodes. Enemy infantry
   // nearby can pick them off mid-fall (small per-frame chance). Landing
   // safely schedules a quick rebuild; getting shot schedules a longer one.
-  function integrateParachutes(dtMs) {
+  function integrateParachutes(dtMs: number) {
     const survivors = [];
     for (const p of state.parachutes || []) {
       p.y += PARACHUTE_FALL * dtMs;
@@ -952,7 +952,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
   // smart missile while the chopper's missile stock is empty silently
   // succeeds at the funds layer but no missile flies. Tracked as a
   // follow-up — leaving as-is to match the plan exactly.
-  function queueOrder(side, kind) {
+  function queueOrder(side: string | number, kind: string) {
     const def = UNITS[kind];
     if (!def) return false;
     if (state.funds[side] < def.cost) return false;
@@ -969,7 +969,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
   // tick; joiner calls applySnapshot() on every received state packet.
   // applySnapshot keeps the same `state` object reference (assigns into
   // it) so the renderer's `game.state.*` reads stay live.
-  function applySnapshot(snap) {
+  function applySnapshot(snap: any) {
     Object.assign(state, hydrate(snap));
   }
 

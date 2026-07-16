@@ -18,7 +18,10 @@
  * @returns {{ type: string, name: string, comment: string, icon: string,
  *             exec: string, categories: string[], noDisplay: boolean, terminal: boolean }}
  */
-export function parseDesktopEntry(text) {
+export function parseDesktopEntry(text: string): {
+    type: string; name: string; comment: string; icon: string;
+    exec: string; categories: string[]; noDisplay: boolean; terminal: boolean;
+} {
   const out = {
     type: "",
     name: "",
@@ -81,7 +84,7 @@ export function parseDesktopEntry(text) {
  * @param {string} exec
  * @returns {string}
  */
-export function execToCommand(exec) {
+export function execToCommand(exec: string): string {
   return exec
     .replace(/%%/g, "%")
     .replace(/ ?%[fFuUick]/g, "")
@@ -116,7 +119,7 @@ const OTHER_FOLDER = "Other";
  * @param {string[]} categories
  * @returns {string}
  */
-export function menuCategoryFor(categories) {
+export function menuCategoryFor(categories: string[]): string {
   const have = new Set(categories);
   for (const [cat, folder] of MENU_FOLDERS) {
     if (have.has(cat)) return folder;
@@ -132,7 +135,7 @@ export function menuCategoryFor(categories) {
  * @param {{ file: string, text: string }[]} files
  * @returns {{ name: string, comment: string, icon: string, cmd: string, file: string, category: string }[]}
  */
-export function collectApplications(files) {
+export function collectApplications(files: { file: string; text: string; }[]): { name: string; comment: string; icon: string; cmd: string; file: string; category: string; }[] {
   const apps = [];
   for (const { file, text } of files) {
     const e = parseDesktopEntry(text);
@@ -159,9 +162,9 @@ export function collectApplications(files) {
  * @param {ReturnType<typeof collectApplications>} apps
  * @returns {{ category: string, apps: ReturnType<typeof collectApplications> }[]}
  */
-export function groupApplications(apps) {
+export function groupApplications(apps: ReturnType<typeof collectApplications>): { category: string; apps: ReturnType<typeof collectApplications>; }[] {
   /** @type {Map<string, any[]>} */
-  const byCat = new Map();
+  const byCat: Map<string, any[]> = new Map();
   for (const a of apps) {
     let list = byCat.get(a.category);
     if (!list) byCat.set(a.category, (list = []));

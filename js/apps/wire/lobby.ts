@@ -4,14 +4,14 @@
 
 const SCROLLBACK_CAP = 500;
 
-const scrollback = []; // [{ fromPubkey, screenName, body, ts, kind }]
+const scrollback: { fromPubkey: any; screenName: any; body: any; ts: any; kind: string; peerId?: any; }[] = []; // [{ fromPubkey, screenName, body, ts, kind }]
 const subs = new Set();
 
 export function getScrollback() {
   return scrollback;
 }
 
-export function subscribe(fn) {
+export function subscribe(fn: unknown) {
   subs.add(fn);
   fn(scrollback);
   return () => subs.delete(fn);
@@ -26,7 +26,7 @@ function notify() {
     }
 }
 
-export function handleIncoming(payload, peerId) {
+export function handleIncoming(payload: { body: string | any[]; fromPubkey: any; screenName: any; ts: any; }, peerId: any) {
   if (!payload || typeof payload.body !== "string") return;
   const body = payload.body.slice(0, 1000);
   scrollback.push({
@@ -41,7 +41,7 @@ export function handleIncoming(payload, peerId) {
   notify();
 }
 
-export function appendLocal(body) {
+export function appendLocal(body: string) {
   // Used to echo our own outgoing message into the local scrollback
   // without waiting for the network to round-trip it back. Trystero
   // doesn't echo sends to the sender.

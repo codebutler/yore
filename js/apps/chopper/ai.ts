@@ -33,20 +33,20 @@ const BAG = {
   ],
 };
 
-export function createAI(game, difficulty) {
+export function createAI(game: never, difficulty: string) {
   let spawnCd = SPAWN_INTERVAL[difficulty] ?? 4000;
   // Cache the enemy heli ref once. integrateHelicopterRebuild mutates
   // the existing slot in place on respawn, so this reference stays
   // valid across deaths.
-  const heli = game.state.helicopters.find((h) => h.side === "enemy");
+  const heli = game.state.helicopters.find((h: { side: string; }) => h.side === "enemy");
 
-  function tick(dtMs) {
+  function tick(dtMs: any) {
     if (game.state.over) return;
     tickSpawn(dtMs);
     tickHeli(dtMs);
   }
 
-  function tickSpawn(dtMs) {
+  function tickSpawn(dtMs: number) {
     // Net-Battle: no auto-spawn (humans drive everything). Bail before
     // touching the cooldown so a 0-interval doesn't busy-loop.
     if (SPAWN_INTERVAL[difficulty] === 0) return;
@@ -58,7 +58,7 @@ export function createAI(game, difficulty) {
     // up a timer on the enemy heli; once it exceeds 12s, half the time
     // force a missile-launcher to push back. Reset whenever the player
     // retreats or after we react.
-    const player = game.state.helicopters.find((h) => h.side === "player");
+    const player = game.state.helicopters.find((h: { side: string; }) => h.side === "player");
     if (heli && player && player.x > 3000) {
       heli._counterAirTimer = (heli._counterAirTimer || 0) + dtMs;
       if (heli._counterAirTimer > 12_000 && Math.random() < 0.5) {
@@ -71,7 +71,7 @@ export function createAI(game, difficulty) {
     // Engineer dispatch: any bunker player-owned? Re-capture priority
     // overrides the bag pick. Cost-check first so we don't waste the
     // tick on an order that queueOrder would silently reject.
-    const playerBunkers = game.state.bunkers.filter((b) => b.owner === "player");
+    const playerBunkers = game.state.bunkers.filter((b: { owner: string; }) => b.owner === "player");
     if (playerBunkers.length && game.state.funds.enemy >= UNITS.engineer.cost) {
       kind = "engineer";
     }
@@ -80,10 +80,10 @@ export function createAI(game, difficulty) {
     }
   }
 
-  function tickHeli(_dtMs) {
+  function tickHeli(_dtMs: any) {
     if (!heli || !heli.alive) return;
-    const player = game.state.helicopters.find((h) => h.side === "player");
-    const base = game.state.bases.find((b) => b.side === "enemy");
+    const player = game.state.helicopters.find((h: { side: string; }) => h.side === "player");
+    const base = game.state.bases.find((b: { side: string; }) => b.side === "enemy");
     if (!base) return;
 
     // State machine: 'patrol' | 'engage' | 'retreat'.
@@ -122,7 +122,7 @@ export function createAI(game, difficulty) {
   return { tick };
 }
 
-function pickFromBag(difficulty) {
+function pickFromBag(difficulty: string | number) {
   const bag = BAG[difficulty] || BAG["armor-alley"];
   return bag[Math.floor(Math.random() * bag.length)];
 }

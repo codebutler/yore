@@ -30,7 +30,7 @@ export function start() {
   if (started) return;
   const actions = getActions();
   if (!actions) return;
-  actions.recvResp((payload) => {
+  actions.recvResp((payload: { reqId: any; }) => {
     if (!payload || typeof payload !== "object") return;
     const entry = pending.get(payload.reqId);
     if (!entry) return;
@@ -51,11 +51,11 @@ export function stop() {
   started = false;
 }
 
-export function evictForPubkey(pubkey) {
+export function evictForPubkey(pubkey: any) {
   infoCache.delete(pubkey);
 }
 
-function sendAndWait(pubkey, body) {
+function sendAndWait(pubkey: any, body: { kind: string; path?: any; query?: any; body?: any; }) {
   // A request addressed to our own pubkey routes to the network layer's
   // SELF target, which loops it back to our own host handler — the full
   // req→serve→resp path a peer would take, no special-case here.
@@ -85,7 +85,7 @@ function sendAndWait(pubkey, body) {
 
 // ── Public API ──────────────────────────────────────────────────────
 
-export async function info(pubkey) {
+export async function info(pubkey: any) {
   const hit = infoCache.get(pubkey);
   if (hit && Date.now() - hit.ts < INFO_TTL_MS) return hit.data;
   const resp = await sendAndWait(pubkey, { kind: KIND_INFO });
@@ -94,19 +94,19 @@ export async function info(pubkey) {
   return resp.data;
 }
 
-export async function get(pubkey, path, query) {
+export async function get(pubkey: any, path: any, query: any) {
   const resp = await sendAndWait(pubkey, { kind: KIND_GET, path, query: query || {} });
   if (!resp.ok) throw makeErr(resp.error);
   return resp.data;
 }
 
-export async function post(pubkey, path, body) {
+export async function post(pubkey: any, path: any, body: any) {
   const resp = await sendAndWait(pubkey, { kind: KIND_POST, path, body: body || {} });
   if (!resp.ok) throw makeErr(resp.error);
   return resp.data;
 }
 
-function makeErr(code) {
+function makeErr(code: string) {
   const e = new Error(code || "EIO");
   e.code = code || "EIO";
   return e;

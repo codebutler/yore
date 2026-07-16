@@ -25,15 +25,21 @@ const WORKLET_URL = new URL("./pcm-worklet.js", import.meta.url).href;
  *   stop: () => void,
  * }} the SndSink to hand to SndVirtioDevice.setSink() + a teardown.
  */
-export function createGuestAudioSink() {
+export function createGuestAudioSink(): {
+    sink: {
+        onPcm: (streamId: number, bytes: Uint8Array, params: { channels: number; }) => void;
+        onStop: (streamId: number) => void;
+    };
+    stop: () => void;
+} {
   /** @type {AudioWorkletNode | null} */
-  let node = null;
+  let node: AudioWorkletNode | null = null;
   let initStarted = false;
   let closed = false;
   /** @type {{ buf: ArrayBuffer, channels: number }[]} */
-  let preInit = [];
+  let preInit: { buf: ArrayBuffer; channels: number; }[] = [];
 
-  const post = (msg, transfer) => {
+  const post = (msg: { type: string; buf: ArrayBuffer; channels: number; }, transfer: ArrayBuffer[]) => {
     try {
       node?.port.postMessage(msg, transfer || []);
     } catch (e) {

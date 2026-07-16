@@ -26,13 +26,13 @@ export const MAX_TOOL_STEPS = 4;
 // Merge consecutive same-role turns — the engine's conversation builder is
 // strict about ordering (a failed generation can leave two user turns back to
 // back, and the loop appends tool results as a user turn after the question).
-function appendMerged(into, role, content) {
+function appendMerged(into: any[], role: string, content: string) {
   const prev = into[into.length - 1];
   if (prev && prev.role === role) prev.content += `\n\n${content}`;
   else into.push({ role, content });
 }
 
-const stripThink = (s) => (s ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
+const stripThink = (s: any) => (s ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
 
 /**
  * @typedef {object} ToolTurnDeps
@@ -54,7 +54,7 @@ const stripThink = (s) => (s ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, "").
  * @param {ToolTurnDeps} deps
  * @param {AbortSignal} signal
  */
-export async function runGrammarToolTurn(persona, history, deps, signal) {
+export async function runGrammarToolTurn(persona: string, history: Array<{ role: string; content: string; }>, deps: ToolTurnDeps, signal: AbortSignal) {
   const { engine, execToolCall, specs, appVerbs = "", runningApps = "", extra = {} } = deps;
   const log = deps.log ?? (() => {});
   // WebLLM's grammar compiler takes the schema as a JSON *string*, not an
@@ -68,7 +68,7 @@ export async function runGrammarToolTurn(persona, history, deps, signal) {
     ];
     for (const m of history) appendMerged(decision, m.role, m.content);
     const allResults = [];
-    let lastToolResult = /** @type {string|null} */ (null);
+    let lastToolResult = (null as string|null);
     // Stop only when the model repeats the EXACT SAME whole plan two steps
     // running (a genuine stuck loop). We do NOT dedup individual calls —
     // legitimate sequences repeat a call (calc 1+1 presses "1" twice).
@@ -123,16 +123,16 @@ export async function runGrammarToolTurn(persona, history, deps, signal) {
  * @param {ToolTurnDeps} deps
  * @param {AbortSignal} signal
  */
-export async function runNativeToolTurn(persona, history, deps, signal) {
+export async function runNativeToolTurn(persona: string, history: Array<{ role: string; content: string; }>, deps: ToolTurnDeps, signal: AbortSignal) {
   const { engine, execToolCall, specs, extra = {} } = deps;
   const log = deps.log ?? (() => {});
-  const tools = specs.map((s) => ({
+  const tools = specs.map((s: { name: any; description: any; parameters: any; }) => ({
     type: "function",
     function: { name: s.name, description: s.description, parameters: s.parameters },
   }));
   const messages = [{ role: "system", content: persona }];
   for (const m of history) appendMerged(messages, m.role, m.content);
-  let lastToolResult = /** @type {string|null} */ (null);
+  let lastToolResult = (null as string|null);
   const onAbort = () => engine.interruptGenerate?.();
   signal.addEventListener("abort", onAbort);
   try {

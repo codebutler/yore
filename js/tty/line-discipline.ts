@@ -51,7 +51,14 @@ export class LineDiscipline {
    *   mode?: 'canonical' | 'raw',
    * }} [opts]
    */
-  constructor(opts = {}) {
+  constructor(opts: {
+      onEcho?: (b: Uint8Array) => void; // bytes to draw back on the terminal
+      onLine?: (b: Uint8Array) => void; // a cooked line (incl. trailing \n)
+      onRaw?: (b: Uint8Array) => void; // raw-mode passthrough to the process
+      onSignal?: (sig: string) => void; // 'SIGINT' | 'SIGTSTP' | 'SIGQUIT'
+      onEof?: () => void; // ^D on an empty line
+      mode?: 'canonical' | 'raw';
+  } = {}) {
     this._onEcho = opts.onEcho ?? (() => {});
     this._onLine = opts.onLine ?? (() => {});
     this._onRaw = opts.onRaw ?? (() => {});
@@ -69,7 +76,7 @@ export class LineDiscipline {
 
   /** Switch between the two standard presets. Individual flags can then be
    * tweaked (e.g. canonical mode with echo off for a password prompt). */
-  setMode(mode) {
+  setMode(mode: string) {
     if (mode === "raw") {
       this.canonical = false;
       this.echo = false;
@@ -84,7 +91,7 @@ export class LineDiscipline {
   }
 
   /** Feed input bytes (keystrokes / paste) from the terminal side. */
-  write(bytes) {
+  write(bytes: string | any[] | Uint8Array<ArrayBuffer>) {
     // Raw mode delivers a whole write() as ONE chunk to onRaw rather than
     // byte-by-byte. A multi-byte escape sequence (an arrow key is ESC [ A)
     // arrives from the terminal in a single event; keeping it intact means the
@@ -100,7 +107,7 @@ export class LineDiscipline {
   /** Raw passthrough. With ISIG off (the vi default) the whole buffer goes to
    * onRaw in one chunk; with ISIG on, control-char signals are split out and
    * the byte runs between them are still delivered whole. */
-  _raw(bytes) {
+  _raw(bytes: Iterable<number>) {
     const buf = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
     if (!this.isig) {
       if (buf.length) this._onRaw(buf);
@@ -120,7 +127,7 @@ export class LineDiscipline {
   }
 
   // Canonical-mode byte handler (raw mode is handled whole-buffer in _raw).
-  _byte(b) {
+  _byte(b: number) {
     // Signals fire when ISIG is set (on by default in canonical mode).
     if (this.isig) {
       if (b === CC.INTR) return this._signal("SIGINT", "^C");
@@ -147,7 +154,7 @@ export class LineDiscipline {
     }
   }
 
-  _signal(sig, label) {
+  _signal(sig: string, label: string) {
     // Abandon the partial line and visibly acknowledge, like a real tty.
     this._line = [];
     if (this.echo) this._onEcho(enc.encode(`${label}\r\n`));
@@ -203,7 +210,7 @@ export class LineDiscipline {
   }
 
   /** Echo `n` destructive backspaces ("\b \b") to wipe n cells. */
-  _eraseEcho(n) {
+  _eraseEcho(n: number) {
     const seq = enc.encode("\b \b");
     const out = new Uint8Array(seq.length * n);
     for (let i = 0; i < n; i++) out.set(seq, i * seq.length);

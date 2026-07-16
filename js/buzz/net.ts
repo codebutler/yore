@@ -12,8 +12,8 @@ const LOBBY_ID = "cb-buzz-lobby";
 const ROOM_PREFIX = "cb-buzz-room-";
 const APP_ID = "cb-buzz";
 
-let lobby = null;
-let lobbyActions = null;
+let lobby: { leave: () => void; } = null;
+let lobbyActions: { sendPresence?: (payload: any, target: any) => any; recvPresence?: (handler: any) => any; sendIm?: (payload: any, target: any) => any; recvIm?: (handler: any) => any; sendAck?: (payload: any, target: any) => any; recvAck?: (handler: any) => any; sendRead?: (payload: any, target: any) => any; recvRead?: (handler: any) => any; sendInvite?: (payload: any, target: any) => any; recvInvite?: (handler: any) => any; sendWarn?: (payload: any, target: any) => any; recvWarn?: (handler: any) => any; sendTyping?: (payload: any, target: any) => any; recvTyping?: (handler: any) => any; } = null;
 const joinedRooms = new Map(); // slug -> { room, actions, listeners }
 
 // Join the Buzz lobby. Requires the network service to be online —
@@ -107,10 +107,10 @@ export async function rejoinLobby({ onActionsReady = null } = {}) {
 // data channels actually open, vs when our wire-level handlers fire.
 // Stops itself after 60s — if peers haven't shown up by then, they're
 // not coming via this set of trackers.
-let peerSetPollTimer = null;
+let peerSetPollTimer: number = null;
 let peerSetPollStartedAt = 0;
 const peerSetSeen = new Set();
-function startPeerSetPoll(room) {
+function startPeerSetPoll(room: { getPeers: () => any; }) {
   stopPeerSetPoll();
   peerSetSeen.clear();
   peerSetPollStartedAt = Date.now();
@@ -162,7 +162,7 @@ export function getLobbyActions() {
   return lobbyActions;
 }
 
-function setupLobbyActions(room) {
+function setupLobbyActions(room: { makeAction: (arg0: string) => [any, any]; }) {
   const [sendPresence, recvPresence] = room.makeAction("presence");
   const [sendIm, recvIm] = room.makeAction("im");
   const [sendAck, recvAck] = room.makeAction("ack");
@@ -191,8 +191,8 @@ function setupLobbyActions(room) {
 // traceSend wraps Trystero's send fn so every outbound action lands in
 // the log with target peerId and payload size. Critical for debugging
 // "I sent it, did they receive it?" mysteries.
-function traceSend(name, sendFn) {
-  return function tracedSend(payload, target) {
+function traceSend(name: string | any[], sendFn: (arg0: any, arg1: any) => any) {
+  return function tracedSend(payload: any, target: string | any[]) {
     const size = payloadSize(payload);
     if (target) {
       dbg("→ send", name, "to", target, "(" + size + "b)");
@@ -207,9 +207,9 @@ function traceSend(name, sendFn) {
 // traceRecv wraps Trystero's recv-handler-setter so we log the raw
 // arrival event before any business logic runs. Lets us tell apart
 // "data didn't arrive" from "data arrived but failed verification."
-function traceRecv(name, recvFn) {
-  return function tracedRecv(handler) {
-    return recvFn((payload, peerId, metadata) => {
+function traceRecv(name: string | any[], recvFn: (arg0: (payload: any, peerId: any, metadata: any) => any) => any) {
+  return function tracedRecv(handler: (arg0: any, arg1: any, arg2: any) => any) {
+    return recvFn((payload: any, peerId: string | any[], metadata: any) => {
       const size = payloadSize(payload);
       dbg("← recv", name, "from", peerId, "(" + size + "b)");
       noteActivity();
@@ -219,7 +219,7 @@ function traceRecv(name, recvFn) {
 }
 
 // Join (or rejoin) a chat room. Returns the room handle + action senders.
-export async function joinChatRoom(slug) {
+export async function joinChatRoom(slug: string) {
   if (joinedRooms.has(slug)) return joinedRooms.get(slug);
   await ensureOnline();
   const trystero = getTrystero();
@@ -256,7 +256,7 @@ export async function joinChatRoom(slug) {
   return entry;
 }
 
-export function leaveChatRoom(slug) {
+export function leaveChatRoom(slug: string) {
   const entry = joinedRooms.get(slug);
   if (!entry) return;
   try {
@@ -269,7 +269,7 @@ export function listJoinedRooms() {
   return [...joinedRooms.keys()];
 }
 
-export function getJoinedRoom(slug) {
+export function getJoinedRoom(slug: any) {
   return joinedRooms.get(slug);
 }
 

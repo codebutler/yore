@@ -12,14 +12,14 @@
 // '#VALUE', '#DIV/0', '#CIRCULAR'. paintCell in index.js styles cells
 // whose value starts with '#' as errors.
 
-import { cellRef, parseRef } from "./sheet-model.ts";
+import { cellRef, parseRef, SheetState } from "./sheet-model.ts";
 
 // ── Tokenizer ──────────────────────────────────────────────────────────
 
 const TOKEN_RE =
   /\s+|("(?:[^"\\]|\\.)*")|(\$?[A-Za-z]+\$?\d+)|([A-Za-z_][A-Za-z0-9_]*)|(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|(<=|>=|<>|[=<>+\-*/^(),:&])/g;
 
-function tokenize(src) {
+function tokenize(src: any) {
   const toks = [];
   for (const m of String(src).matchAll(TOKEN_RE)) {
     if (m[0].trim() === "") continue;
@@ -44,13 +44,13 @@ function tokenize(src) {
 
 // ── Parser ─────────────────────────────────────────────────────────────
 
-function parse(src) {
+function parse(src: string | any[]) {
   const text = String(src).startsWith("=") ? src.slice(1) : src;
   const toks = tokenize(text);
   let i = 0;
 
   const peek = (o = 0) => toks[i + o];
-  const eat = (kind, value) => {
+  const eat = (kind: string, value: string | number | boolean) => {
     const t = toks[i];
     if (!t) return null;
     if (t.kind !== kind) return null;
@@ -58,7 +58,7 @@ function parse(src) {
     i++;
     return t;
   };
-  const expect = (kind, value) => {
+  const expect = (kind: string, value: string) => {
     const t = eat(kind, value);
     if (!t) throw new SyntaxError("expected " + (value || kind));
     return t;
@@ -72,7 +72,7 @@ function parse(src) {
     while (
       peek() &&
       peek().kind === "op" &&
-      /^(=|<|>|<=|>=|<>)$/.test(/** @type {string} */ (peek().value))
+      /^(=|<|>|<=|>=|<>)$/.test((peek().value as string))
     ) {
       const op = eat("op").value;
       const right = additive();
@@ -178,11 +178,11 @@ function parse(src) {
 
 // ── Dependency extraction ──────────────────────────────────────────────
 
-function dependencies(ast) {
+function dependencies(ast: any) {
   const out = new Set();
   walk(ast);
   return [...out];
-  function walk(n) {
+  function walk(n: { kind: any; value: string; start: string; end: string; child: any; left: any; right: any; args: any; }) {
     if (!n) return;
     switch (n.kind) {
       case "num":
@@ -224,11 +224,11 @@ function dependencies(ast) {
 
 const ERRORS = new Set(["#REF", "#NAME", "#VALUE", "#DIV/0", "#CIRCULAR", "#NUM"]);
 
-function isError(v) {
+function isError(v: string) {
   return typeof v === "string" && ERRORS.has(v);
 }
 
-function toNumber(v) {
+function toNumber(v: string) {
   if (v == null || v === "") return 0;
   if (typeof v === "number") return v;
   if (typeof v === "boolean") return v ? 1 : 0;
@@ -237,7 +237,7 @@ function toNumber(v) {
   return Number.isFinite(n) ? n : "#VALUE";
 }
 
-function toBool(v) {
+function toBool(v: string | number) {
   if (v == null || v === "") return false;
   if (typeof v === "boolean") return v;
   if (typeof v === "number") return v !== 0;
@@ -245,7 +245,7 @@ function toBool(v) {
   return String(v).toLowerCase() === "true";
 }
 
-function evalNode(n, ctx) {
+function evalNode(n: { kind: any; value: string; start: string; end: string; child: any; op: string; left: any; right: any; name: any; args: any; }, ctx: { lookup: any; }) {
   switch (n.kind) {
     case "num":
       return n.value;
@@ -296,17 +296,17 @@ function evalNode(n, ctx) {
 }
 
 // Range values flatten to single values when used in scalar context.
-function flatten(v) {
+function flatten(v: { __range: any; values: any[]; }) {
   if (v && typeof v === "object" && v.__range) return v.values[0] ?? 0;
   return v;
 }
 
-function spread(v) {
+function spread(v: { __range: any; values: any; }) {
   if (v && typeof v === "object" && v.__range) return v.values;
   return [v];
 }
 
-function applyOp(op, l, r) {
+function applyOp(op: string, l: any, r: any) {
   if (isError(l)) return l;
   if (isError(r)) return r;
   if (op === "&") return String(l ?? "") + String(r ?? "");
@@ -339,27 +339,27 @@ function applyOp(op, l, r) {
   return "#VALUE";
 }
 
-function looseEq(a, b) {
+function looseEq(a: string | number, b: string | number) {
   if (a == null || a === "") a = 0;
   if (b == null || b === "") b = 0;
   return a === b;
 }
 
 const FUNCTIONS = {
-  SUM: numericReduce((acc, n) => acc + n, 0),
+  SUM: numericReduce((acc: any, n: any) => acc + n, 0),
   AVG: numericAvg,
   AVERAGE: numericAvg,
   MIN: numericReduce(Math.min, Infinity),
   MAX: numericReduce(Math.max, -Infinity),
   COUNT: countNumeric,
-  IF: (args, ctx) => {
+  IF: (args: string | any[], ctx: any) => {
     if (args.length < 2) return "#VALUE";
     const cond = flatten(evalNode(args[0], ctx));
     if (isError(cond)) return cond;
     const branch = toBool(cond) ? args[1] : args[2] || { kind: "bool", value: false };
     return flatten(evalNode(branch, ctx));
   },
-  CONCAT: (args, ctx) => {
+  CONCAT: (args: any, ctx: any) => {
     let out = "";
     for (const arg of args) {
       const v = evalNode(arg, ctx);
@@ -369,7 +369,7 @@ const FUNCTIONS = {
     return out;
   },
   ABS: singleNumeric(Math.abs),
-  ROUND: (args, ctx) => {
+  ROUND: (args: string | any[], ctx: any) => {
     if (args.length === 0) return "#VALUE";
     const a = toNumber(flatten(evalNode(args[0], ctx)));
     if (isError(a)) return a;
@@ -379,31 +379,31 @@ const FUNCTIONS = {
     return Math.round(a * f) / f;
   },
   NOW: () => Date.now(),
-  LEN: (args, ctx) => {
+  LEN: (args: string | any[], ctx: any) => {
     if (args.length === 0) return 0;
     const v = flatten(evalNode(args[0], ctx));
     return isError(v) ? v : String(v ?? "").length;
   },
-  UPPER: (args, ctx) => {
+  UPPER: (args: string | any[], ctx: any) => {
     if (args.length === 0) return "";
     const v = flatten(evalNode(args[0], ctx));
     return isError(v) ? v : String(v ?? "").toUpperCase();
   },
-  LOWER: (args, ctx) => {
+  LOWER: (args: string | any[], ctx: any) => {
     if (args.length === 0) return "";
     const v = flatten(evalNode(args[0], ctx));
     return isError(v) ? v : String(v ?? "").toLowerCase();
   },
 };
 
-function callFn(name, args, ctx) {
+function callFn(name: string | number, args: any, ctx: any) {
   const fn = FUNCTIONS[name];
   if (!fn) return "#NAME";
   return fn(args, ctx);
 }
 
-function numericReduce(reducer, seed) {
-  return (args, ctx) => {
+function numericReduce(reducer: { (acc: any, n: any): any; (...values: number[]): number; (...values: number[]): number; (arg0: any, arg1: number): any; }, seed: number) {
+  return (args: any, ctx: any) => {
     let acc = seed;
     for (const arg of args) {
       const v = evalNode(arg, ctx);
@@ -419,7 +419,7 @@ function numericReduce(reducer, seed) {
   };
 }
 
-function numericAvg(args, ctx) {
+function numericAvg(args: any, ctx: any) {
   let total = 0,
     count = 0;
   for (const arg of args) {
@@ -436,7 +436,7 @@ function numericAvg(args, ctx) {
   return count === 0 ? "#DIV/0" : total / count;
 }
 
-function countNumeric(args, ctx) {
+function countNumeric(args: any, ctx: any) {
   let count = 0;
   for (const arg of args) {
     const v = evalNode(arg, ctx);
@@ -448,8 +448,8 @@ function countNumeric(args, ctx) {
   return count;
 }
 
-function singleNumeric(fn) {
-  return (args, ctx) => {
+function singleNumeric(fn: { (x: number): number; (arg0: any): any; }) {
+  return (args: string | any[], ctx: any) => {
     if (args.length === 0) return "#VALUE";
     const v = toNumber(flatten(evalNode(args[0], ctx)));
     return isError(v) ? v : fn(v);
@@ -458,7 +458,7 @@ function singleNumeric(fn) {
 
 // ── Recalc ────────────────────────────────────────────────────────────
 
-function recalc(state) {
+function recalc(state: SheetState) {
   const cells = state.cells;
   const formulas = [];
   const parseFailures = new Map();
@@ -498,7 +498,7 @@ function recalc(state) {
   for (const ref of remaining.keys()) cells[ref].v = "#CIRCULAR";
   for (const [ref, err] of parseFailures) cells[ref].v = err;
 
-  const lookup = (ref) => {
+  const lookup = (ref: string | number) => {
     const c = cells[ref];
     if (!c) return 0;
     return c.v;
@@ -517,7 +517,7 @@ function recalc(state) {
   }
 }
 
-function evaluate(ast, ctx) {
+function evaluate(ast: any, ctx: any) {
   const v = evalNode(ast, ctx);
   if (v && typeof v === "object" && v.__range) return v.values[0] ?? 0;
   return v;

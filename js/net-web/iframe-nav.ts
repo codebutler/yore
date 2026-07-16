@@ -18,7 +18,11 @@
  * }} handlers
  * @returns {() => void} teardown — removes the load listener
  */
-export function wireIframeNav(iframe, { onPost, onGet, onLink } = {}) {
+export function wireIframeNav(iframe: HTMLIFrameElement, { onPost, onGet, onLink }: {
+    onPost?: (fields: Record<string, string>, action: string) => void;
+    onGet?: (fields: Record<string, string>, action: string) => void;
+    onLink?: (href: string) => void;
+} = {}): () => void {
   function attach() {
     let doc;
     try {
@@ -29,7 +33,7 @@ export function wireIframeNav(iframe, { onPost, onGet, onLink } = {}) {
     if (!doc) return;
     if (onLink) {
       doc.addEventListener("click", (e) => {
-        const t = /** @type {HTMLElement} */ (e.target);
+        const t = (e.target as HTMLElement);
         const a = t && t.closest ? t.closest("a[href]") : null;
         if (!a) return;
         e.preventDefault();
@@ -39,12 +43,12 @@ export function wireIframeNav(iframe, { onPost, onGet, onLink } = {}) {
     }
     if (onPost || onGet) {
       doc.addEventListener("submit", (e) => {
-        const t = /** @type {HTMLElement} */ (e.target);
-        const form = /** @type {HTMLFormElement} */ (t && t.closest ? t.closest("form") : null);
+        const t = (e.target as HTMLElement);
+        const form = (t && t.closest ? t.closest("form") : null as HTMLFormElement);
         if (!form) return;
         e.preventDefault();
         /** @type {Record<string, string>} */
-        const fields = {};
+        const fields: Record<string, string> = {};
         for (const [k, v] of new FormData(form)) {
           fields[k] = typeof v === "string" ? v : "";
         }

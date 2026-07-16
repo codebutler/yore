@@ -51,7 +51,7 @@ function notify() {
     }
 }
 
-export function subscribe(fn) {
+export function subscribe(fn: unknown) {
   subs.add(fn);
   fn(snapshot());
   return () => subs.delete(fn);
@@ -66,24 +66,24 @@ export function snapshot() {
 
 // ── Speed (2-second sliding window) ────────────────────────────────
 
-function pushSample(rec, bytes) {
+function pushSample(rec: { reqId?: any; name?: any; peerId?: any; peerPubkey?: any; peerScreenName?: any; total?: number; sent?: number; bytesTotal?: number; bytesSent?: number; status?: string; cancelled?: boolean; samples: any; direction?: string; }, bytes: number) {
   const now = performance.now();
   rec.samples = rec.samples || [];
   rec.samples.push({ t: now, bytes });
   const cutoff = now - 2000;
   while (rec.samples.length && rec.samples[0].t < cutoff) rec.samples.shift();
 }
-export function speedBps(rec) {
+export function speedBps(rec: { samples: any[]; }) {
   if (!rec.samples || rec.samples.length < 2) return 0;
   const span = rec.samples[rec.samples.length - 1].t - rec.samples[0].t;
   if (span <= 0) return 0;
-  const bytes = rec.samples.reduce((s, x) => s + x.bytes, 0);
+  const bytes = rec.samples.reduce((s: any, x: { bytes: any; }) => s + x.bytes, 0);
   return (bytes * 1000) / span;
 }
 
 // ── Materialize bytes from a VFS record ────────────────────────────
 
-async function materializeBytes(rec) {
+async function materializeBytes(rec: { body: string; file: RequestInfo | URL; }) {
   if (rec.body instanceof ArrayBuffer) return new Uint8Array(rec.body);
   if (ArrayBuffer.isView(rec.body))
     return new Uint8Array(rec.body.buffer, rec.body.byteOffset, rec.body.byteLength);
@@ -113,7 +113,7 @@ async function materializeBytes(rec) {
 
 // ── Outgoing — handle xfReq from a peer ────────────────────────────
 
-export async function handleIncomingRequest(payload, peerId) {
+export async function handleIncomingRequest(payload: { reqId: any; path: any; offset: any; length: any; hash: any; }, peerId: any) {
   const reqId = payload?.reqId;
   const path = payload?.path;
   if (!reqId || typeof path !== "string") return;
@@ -142,7 +142,7 @@ export async function handleIncomingRequest(payload, peerId) {
   }
 }
 
-function pumpQueue(peerId) {
+function pumpQueue(peerId: any) {
   const queue = pendingUploads.get(peerId);
   if (!queue || !queue.length) return;
   const cur = activeUploads.get(peerId) || 0;
@@ -159,7 +159,7 @@ function pumpQueue(peerId) {
   });
 }
 
-async function streamUpload(reqId, peerId, path, offset, length, expectedHash) {
+async function streamUpload(reqId: any, peerId: string, path: string, offset: number, length: number, expectedHash: string) {
   let bytes;
   try {
     const rec = await vfsRead(path);
@@ -251,7 +251,7 @@ async function streamUpload(reqId, peerId, path, offset, length, expectedHash) {
   notify();
 }
 
-function sendErr(reqId, peerId, code) {
+function sendErr(reqId: any, peerId: any, code: string) {
   try {
     net.send.xfErr({ v: PROTOCOL_VERSION, reqId, error: code }, peerId);
   } catch {}
@@ -296,7 +296,7 @@ export function download({ peerPubkey, peerScreenName, path, name, size, hash })
   return reqId;
 }
 
-function armTimer(dl) {
+function armTimer(dl: { reqId: any; name?: any; sourcePath?: any; peerPubkey?: any; peerScreenName?: any; hash?: any; expectedSize?: any; total?: number; received?: number; bytesSent?: number; bytesTotal?: any; chunks?: Map<any, any>; chunkOrder?: any[]; accumulatedBytes?: number; status?: string; savePath?: any; timer: any; samples?: any[]; direction?: string; }) {
   if (dl.timer) clearTimeout(dl.timer);
   dl.timer = setTimeout(() => failDownload(dl.reqId, "ETIMEDOUT"), XF_CHUNK_TIMEOUT_MS);
 }
@@ -305,7 +305,7 @@ function armTimer(dl) {
 // chunk bytes and meta carries the JSON framing. Older callers passed
 // a single object — accept both for backward compat with any in-flight
 // senders mid-upgrade.
-export function handleIncomingChunk(payload, _peerId, meta) {
+export function handleIncomingChunk(payload: ArrayBuffer, _peerId: any, meta: any) {
   const framing = meta ?? payload ?? {};
   const dl = downloads.get(framing.reqId);
   if (!dl || dl.status !== "transferring") return;
@@ -347,7 +347,7 @@ export function handleIncomingChunk(payload, _peerId, meta) {
   }
 }
 
-function failDownload(reqId, code) {
+function failDownload(reqId: any, code: string) {
   const dl = downloads.get(reqId);
   if (!dl) return;
   clearTimeout(dl.timer);
@@ -357,7 +357,7 @@ function failDownload(reqId, code) {
   notify();
 }
 
-export function handleIncomingError(payload, _peerId) {
+export function handleIncomingError(payload: { reqId: any; error: string; }, _peerId: any) {
   // Could be a response to either an upload we're streaming or a
   // download we initiated. Look in both maps.
   const dl = downloads.get(payload?.reqId);
@@ -377,7 +377,7 @@ export function handleIncomingError(payload, _peerId) {
   }
 }
 
-export function handleIncomingQueued(payload) {
+export function handleIncomingQueued(payload: { reqId: any; position: number; }) {
   const dl = downloads.get(payload?.reqId);
   if (!dl) return;
   if (payload.position > 0) {
@@ -391,7 +391,7 @@ export function handleIncomingQueued(payload) {
   notify();
 }
 
-async function finishDownload(dl) {
+async function finishDownload(dl: { timer: number; accumulatedBytes: any; chunks: { keys: () => any; get: (arg0: any) => any; clear: () => void; }; hash: string; status: string; errorCode: string; reqId: any; name: string; savePath: string; }) {
   clearTimeout(dl.timer);
   // Assemble bytes in seq order.
   const merged = new Uint8Array(dl.accumulatedBytes);
@@ -433,7 +433,7 @@ async function finishDownload(dl) {
   notify();
 }
 
-function buildRecord(ext, dataUrl, dl) {
+function buildRecord(ext: string, dataUrl: string, dl: { name: string; peerScreenName: any; }) {
   const kind = library.kindForExt(ext);
   if (kind === "audio") {
     return {
@@ -456,7 +456,7 @@ function buildRecord(ext, dataUrl, dl) {
 
 // ── Cancel ─────────────────────────────────────────────────────────
 
-export function cancelUpload(reqId) {
+export function cancelUpload(reqId: string) {
   const up = uploads.get(reqId);
   if (!up) return;
   up.cancelled = true;
@@ -467,7 +467,7 @@ export function cancelUpload(reqId) {
   notify();
 }
 
-export function cancelDownload(reqId) {
+export function cancelDownload(reqId: string) {
   const dl = downloads.get(reqId);
   if (!dl) return;
   clearTimeout(dl.timer);
@@ -504,7 +504,7 @@ export function clearCompleted() {
 
 // ── Resume ─────────────────────────────────────────────────────────
 
-async function persistPartial(dl) {
+async function persistPartial(dl: { status: string; chunks: { keys: () => any; get: (arg0: any) => any; }; accumulatedBytes: any; reqId: any; peerPubkey: any; peerScreenName: any; sourcePath: any; name: any; hash: any; expectedSize: any; }) {
   if (dl.status === "complete") return;
   try {
     // Snapshot current bytes into a Blob.
@@ -572,7 +572,7 @@ export async function restoreFromIdb() {
   notify();
 }
 
-export function resumeDownload(reqId) {
+export function resumeDownload(reqId: string) {
   const dl = downloads.get(reqId);
   if (!dl || dl.status !== "paused") return;
   const peerId = peerState.peerIdFor(dl.peerPubkey);
@@ -601,16 +601,16 @@ export function resumeDownload(reqId) {
 
 // ── Utilities ──────────────────────────────────────────────────────
 
-function basename(path) {
+function basename(path: string | string[]) {
   const i = path.lastIndexOf("/");
   return i >= 0 ? path.slice(i + 1) : path;
 }
 
-function bytesToHex(u8) {
+function bytesToHex(u8: Iterable<unknown> | ArrayLike<unknown>) {
   return Array.from(u8, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function base64FromBytes(u8) {
+function base64FromBytes(u8: Uint8Array<any>) {
   // Encode in 32 KB slices to avoid arg-count blowups on huge strings.
   const CHUNK = 0x8000;
   let out = "";
@@ -659,6 +659,6 @@ const MIME_MAP = {
   csv: "text/csv",
 };
 
-function mimeFor(ext) {
+function mimeFor(ext: string | number) {
   return MIME_MAP[ext] || "application/octet-stream";
 }

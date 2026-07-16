@@ -43,7 +43,7 @@ import { toRel, isUserPath, bytesEqual, createPendingOps, parentDirs } from "./p
 // mkdir -p for a VFS folder path (each segment statted, created when
 // missing). Mutations only succeed under /Home — the VFS throws EROFS
 // elsewhere, which we let propagate.
-export async function ensureVfsDir(path) {
+export async function ensureVfsDir(path: string) {
   const parts = String(path || "")
     .split("/")
     .filter(Boolean);
@@ -65,11 +65,11 @@ export async function ensureVfsDir(path) {
  * @param {{ ensure?: boolean, filter?: (rel: string, entry: any) => boolean }} [opts]
  * @returns {Promise<TreeFile[]>}
  */
-export async function readVfsTree(vfsPath, { ensure = false, filter = null } = {}) {
+export async function readVfsTree(vfsPath: string, { ensure = false, filter = null }: { ensure?: boolean; filter?: (rel: string, entry: any) => boolean; } = {}): Promise<TreeFile[]> {
   if (ensure) await ensureVfsDir(vfsPath);
   /** @type {TreeFile[]} */
-  const files = [];
-  const walk = async (dir, prefix) => {
+  const files: TreeFile[] = [];
+  const walk = async (dir: string, prefix: string) => {
     let entries = [];
     try {
       entries = await list(dir);
@@ -96,7 +96,7 @@ export async function readVfsTree(vfsPath, { ensure = false, filter = null } = {
 }
 
 // mkdir -p inside a live emscripten FS for an absolute dir path.
-function fsMkdirp(FS, abs) {
+function fsMkdirp(FS: { mkdir: (arg0: string) => void; }, abs: string) {
   let cur = "";
   for (const seg of String(abs).split("/")) {
     if (!seg) continue;
@@ -117,7 +117,7 @@ function fsMkdirp(FS, abs) {
  * @param {string} fsRoot absolute wasm path, e.g. "/vfs"
  * @param {TreeFile[]} files
  */
-export function writeTree(FS, fsRoot, files) {
+export function writeTree(FS: any, fsRoot: string, files: TreeFile[]) {
   const root = fsRoot === "/" ? "" : fsRoot.replace(/\/+$/, "");
   fsMkdirp(FS, root || "/");
   for (const f of files) {
@@ -126,7 +126,7 @@ export function writeTree(FS, fsRoot, files) {
   }
 }
 
-function rmrf(FS, abs) {
+function rmrf(FS: { stat: (arg0: any) => any; isDir: (arg0: any) => any; readdir: (arg0: any) => any; rmdir: (arg0: any) => void; unlink: (arg0: any) => void; }, abs: string) {
   let st;
   try {
     st = FS.stat(abs);
@@ -152,7 +152,7 @@ function rmrf(FS, abs) {
  * @param {any} FS
  * @param {{ sysDirs?: Set<string> }} [opts]
  */
-export function createFsBridge(FS, { sysDirs = new Set() } = {}) {
+export function createFsBridge(FS: any, { sysDirs = new Set() }: { sysDirs?: Set<string>; } = {}) {
   let suppressed = false;
 
   return {
@@ -162,8 +162,8 @@ export function createFsBridge(FS, { sysDirs = new Set() } = {}) {
      * seed isn't echoed out. Inbound ops below run suppressed.
      * @param {(c: FsChange) => void} onChange
      */
-    installTracking(onChange) {
-      const emit = (/** @type {FsChange} */ c) => {
+    installTracking(onChange: (c: FsChange) => void) {
+      const emit = (/** @type {FsChange} */ c: FsChange) => {
         if (suppressed) return; // change originated from the VFS side
         try {
           onChange(c);
@@ -179,16 +179,16 @@ export function createFsBridge(FS, { sysDirs = new Set() } = {}) {
         onReadFile: noop,
         willMovePath: noop,
         willDeletePath: noop,
-        onWriteToFile: (p) => {
+        onWriteToFile: (p: any) => {
           const r = toRel(p);
           if (isUserPath(r, sysDirs)) emit({ kind: "write", path: r });
         },
         onMakeDirectory: noop, // dirs materialize lazily on the VFS side via writes
-        onDeletePath: (p) => {
+        onDeletePath: (p: any) => {
           const r = toRel(p);
           if (isUserPath(r, sysDirs)) emit({ kind: "delete", path: r });
         },
-        onMovePath: (a, b) => {
+        onMovePath: (a: any, b: any) => {
           const from = toRel(a);
           const to = toRel(b);
           emit({
@@ -201,7 +201,7 @@ export function createFsBridge(FS, { sysDirs = new Set() } = {}) {
     },
 
     /** Current bytes of a file, or null if gone/unreadable. Sync. */
-    readFile(rel) {
+    readFile(rel: string) {
       if (!rel) return null;
       try {
         return FS.readFile("/" + rel);
@@ -211,7 +211,7 @@ export function createFsBridge(FS, { sysDirs = new Set() } = {}) {
     },
 
     /** Write bytes, creating parent dirs. Tracking-suppressed. */
-    writeFile(rel, bytes) {
+    writeFile(rel: string, bytes: Uint8Array<ArrayBufferLike>) {
       if (!rel) return;
       suppressed = true;
       try {
@@ -225,7 +225,7 @@ export function createFsBridge(FS, { sysDirs = new Set() } = {}) {
     },
 
     /** Ensure a directory exists. Tracking-suppressed. */
-    mkdir(rel) {
+    mkdir(rel: string) {
       if (!rel) return;
       suppressed = true;
       try {
@@ -238,7 +238,7 @@ export function createFsBridge(FS, { sysDirs = new Set() } = {}) {
     },
 
     /** Remove a file or directory subtree. Missing = no-op. */
-    removePath(rel) {
+    removePath(rel: string) {
       if (!rel) return;
       suppressed = true;
       try {
@@ -250,7 +250,7 @@ export function createFsBridge(FS, { sysDirs = new Set() } = {}) {
       }
     },
 
-    dirExists(rel) {
+    dirExists(rel: string) {
       try {
         FS.stat("/" + rel);
         return true;
@@ -278,7 +278,7 @@ export function createFsBridge(FS, { sysDirs = new Set() } = {}) {
  * @param {{ writes: Array<{ rel: string, bytes: Uint8Array | null }>, deletes: string[] }} job
  * @param {Set<string> | null} [selfEcho]
  */
-export async function persistMirrorOps(vfsDir, { writes, deletes }, selfEcho = null) {
+export async function persistMirrorOps(vfsDir: string, { writes, deletes }: { writes: Array<{ rel: string; bytes: Uint8Array | null; }>; deletes: string[]; }, selfEcho: Set<string> | null = null) {
   for (const { rel, bytes } of writes) {
     if (!bytes) continue; // gone since capture — a delete will cover it
     for (const dir of parentDirs(rel)) {
@@ -290,7 +290,7 @@ export async function persistMirrorOps(vfsDir, { writes, deletes }, selfEcho = n
     }
     // Cast: lib.dom's BlobPart wants Uint8Array<ArrayBuffer>, but bytes may be
     // typed over ArrayBufferLike (worker-posted views) — Blob copies either.
-    const blob = new Blob([/** @type {BlobPart} */ (bytes)], {
+    const blob = new Blob([(bytes as BlobPart)], {
       type: "application/octet-stream",
     });
     const vp = vfsDir + "/" + rel;
@@ -350,21 +350,27 @@ export function createVfsMirror({
   flushMs = 600,
   isLive = () => true,
   rescan = null,
-}) {
+}: {
+        vfsDir: string;
+        bridge: MirrorBridge;
+        flushMs?: number;
+        isLive?: () => boolean;
+        rescan?: (() => void) | null;
+    }) {
   const pending = createPendingOps();
-  let flushTimer = /** @type {any} */ (null);
+  let flushTimer: number = (null as any);
 
   // Inbound state. selfEcho holds VFS paths we are mutating ourselves
   // so the subscription ignores their notifications.
-  let unsubInbound = /** @type {(() => void) | null} */ (null);
+  let unsubInbound: () => void = (null as (() => void) | null);
   const inboundPending = new Set();
-  let inboundTimer = /** @type {any} */ (null);
+  let inboundTimer: number = (null as any);
   const selfEcho = new Set();
 
   // ── Outbound: live FS → VFS folder ────────────────────────────────
 
   /** @param {FsChange} c */
-  function onChange(c) {
+  function onChange(c: FsChange) {
     pending.apply(c);
     if (!flushTimer) flushTimer = setTimeout(flush, flushMs);
   }
@@ -395,7 +401,7 @@ export function createVfsMirror({
 
   function install() {
     uninstall();
-    unsubInbound = subscribe(vfsDir, (evt) => {
+    unsubInbound = subscribe(vfsDir, (evt: { path: any; }) => {
       const p = evt?.path;
       if (!p || p === vfsDir || selfEcho.has(p)) return;
       inboundPending.add(p);
@@ -443,7 +449,7 @@ export function createVfsMirror({
 
   // Write one VFS file into the live FS, skipping when bytes already
   // match. Returns true when the FS was actually mutated.
-  async function seedFile(vfsPath, rel) {
+  async function seedFile(vfsPath: unknown, rel: string) {
     let bytes;
     try {
       bytes = new Uint8Array(await (await readBlob(vfsPath)).arrayBuffer());
@@ -455,7 +461,7 @@ export function createVfsMirror({
     return true;
   }
 
-  async function seedSubtree(vfsPath, rel) {
+  async function seedSubtree(vfsPath: unknown, rel: string) {
     let changed = !bridge.dirExists(rel); // newly created dir is itself a change
     bridge.mkdir(rel);
     let entries = [];

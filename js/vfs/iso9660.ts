@@ -17,11 +17,11 @@
 
 const SECTOR = 2048;
 
-function u32le(b, o) {
+function u32le(b: { [x: string]: number; }, o: number) {
   return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16)) + b[o + 3] * 0x1000000;
 }
 
-function latin1(bytes) {
+function latin1(bytes: string | any[] | Uint8Array<any>) {
   let s = "";
   for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
   return s;
@@ -29,7 +29,7 @@ function latin1(bytes) {
 
 // Decode one or more byte chunks as a single UTF-8 string (Rock Ridge names).
 const UTF8 = new TextDecoder("utf-8");
-function utf8(parts) {
+function utf8(parts: string | any[]) {
   if (parts.length === 1) return UTF8.decode(parts[0]);
   let total = 0;
   for (const p of parts) total += p.length;
@@ -44,7 +44,7 @@ function utf8(parts) {
 
 // UCS-2 big-endian (Joliet). Manual decode — avoids relying on the
 // runtime shipping a 'utf-16be' TextDecoder.
-function ucs2be(bytes) {
+function ucs2be(bytes: string | any[] | Uint8Array<any>) {
   let s = "";
   for (let i = 0; i + 1 < bytes.length; i += 2) {
     s += String.fromCharCode((bytes[i] << 8) | bytes[i + 1]);
@@ -54,30 +54,30 @@ function ucs2be(bytes) {
 
 // Strip the ISO 9660 file-version suffix (";1") and a trailing dot
 // (a file with no extension is recorded as "NAME." at level 1).
-function cleanIsoName(name) {
+function cleanIsoName(name: string) {
   const semi = name.indexOf(";");
   if (semi >= 0) name = name.slice(0, semi);
   if (name.endsWith(".")) name = name.slice(0, -1);
   return name;
 }
 
-function makeReader(source) {
+function makeReader(source: ArrayBuffer) {
   if (source instanceof Uint8Array) {
-    return async (off, len) => source.subarray(off, off + len);
+    return async (off: number, len: any) => source.subarray(off, off + len);
   }
   if (source instanceof ArrayBuffer) {
     const u8 = new Uint8Array(source);
-    return async (off, len) => u8.subarray(off, off + len);
+    return async (off: number, len: any) => u8.subarray(off, off + len);
   }
   // Blob (also covers File).
-  return async (off, len) => new Uint8Array(await source.slice(off, off + len).arrayBuffer());
+  return async (off: any, len: any) => new Uint8Array(await source.slice(off, off + len).arrayBuffer());
 }
 
 // ── SUSP / Rock Ridge ────────────────────────────────────────────────
 // Walk the System Use area of one directory record, collecting the
 // Rock Ridge alternate name (NM, possibly split across CONTINUE flags
 // and CE continuation areas). Returns the name string or null.
-async function rockRidgeName(read, su, skip, state) {
+async function rockRidgeName(read: (arg0: number, arg1: number) => any, su: { subarray: (arg0: number) => any; length: number; }, skip: number, state: { skip: any; found: boolean; }) {
   let area = skip > 0 ? su.subarray(Math.min(skip, su.length)) : su;
   // NM payloads are UTF-8 (the de-facto encoding modern writers — xorriso,
   // genisoimage — emit; ASCII is a subset, so plain names are unaffected). A
@@ -125,8 +125,8 @@ async function rockRidgeName(read, su, skip, state) {
 
 // ── Directory tree ───────────────────────────────────────────────────
 
-async function readDirectory(read, lba, size, opts, visited, state) {
-  const children = [];
+async function readDirectory(read: { (off: any, len: any): Promise<Uint8Array<any>>; (off: any, len: any): Promise<Uint8Array<any>>; (arg0: number, arg1: any): any; }, lba: number, size: number, opts: { joliet: any; rockRidge: any; }, visited: Set<unknown>, state: { skip: any; found?: boolean; }) {
+  const children: { name: any; isDir: boolean; lba: number; size: number; }[] = [];
   if (visited.has(lba)) return children;
   visited.add(lba);
   const data = await read(lba * SECTOR, size);
@@ -173,19 +173,19 @@ async function readDirectory(read, lba, size, opts, visited, state) {
   return children;
 }
 
-function rootRecordOf(vd) {
+function rootRecordOf(vd: Uint8Array<any>) {
   const rec = vd.subarray(156, 156 + 34);
   return { lba: u32le(rec, 2), size: u32le(rec, 10) };
 }
 
-function isJolietEscape(vd) {
+function isJolietEscape(vd: Uint8Array<any> | number[]) {
   // Escape sequences field at offset 88: 25 2F 40|43|45 (UCS-2 lvl 1-3).
   return (
     vd[88] === 0x25 && vd[89] === 0x2f && (vd[90] === 0x40 || vd[90] === 0x43 || vd[90] === 0x45)
   );
 }
 
-export async function parseIso(source) {
+export async function parseIso(source: Blob | Uint8Array<any>) {
   const read = makeReader(source);
   let pvd = null;
   let svd = null;

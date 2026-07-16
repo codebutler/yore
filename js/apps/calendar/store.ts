@@ -29,7 +29,7 @@ export const TOPIC_EVENTS_CHANGED = "cb.calendar.events.changed";
 // id → { id, inodeId, event }
 const cache = new Map();
 let loaded = false;
-let loading = null;
+let loading: Promise<any[]> = null;
 
 async function ensureRoot() {
   try {
@@ -41,7 +41,7 @@ async function ensureRoot() {
   }
 }
 
-function recordFor(event) {
+function recordFor(event: { title: any; }) {
   return {
     type: "event",
     creator: "calendar",
@@ -50,7 +50,7 @@ function recordFor(event) {
   };
 }
 
-function eventFromRecord(rec) {
+function eventFromRecord(rec: { body: any; }) {
   try {
     return JSON.parse(rec?.body || "{}");
   } catch {
@@ -58,7 +58,7 @@ function eventFromRecord(rec) {
   }
 }
 
-function sanitizeName(s) {
+function sanitizeName(s: any) {
   return (
     String(s || "event")
       .replace(/[/\\:*?"<>|\n\r\t]+/g, " ")
@@ -66,7 +66,7 @@ function sanitizeName(s) {
   );
 }
 
-async function uniquePath(base) {
+async function uniquePath(base: string) {
   if (!(await vfsStat(base).catch(() => null))) return base;
   for (let i = 2; i < 1000; i++) {
     const candidate = `${base}-${i}`;
@@ -110,11 +110,11 @@ export function getAllSync() {
   return [...cache.values()].map((e) => e.event);
 }
 
-export function getEvent(id) {
+export function getEvent(id: any) {
   return cache.get(id)?.event || null;
 }
 
-export async function createEvent(partial) {
+export async function createEvent(partial: unknown) {
   await ensureRoot();
   const id = partial.id || newId();
   const event = { ...partial, id, createdAt: partial.createdAt || Date.now() };
@@ -126,7 +126,7 @@ export async function createEvent(partial) {
   return event;
 }
 
-export async function updateEvent(id, partial) {
+export async function updateEvent(id: string, partial: unknown) {
   const slot = cache.get(id);
   if (!slot) throw new Error("Unknown event: " + id);
   const next = { ...slot.event, ...partial, id };
@@ -136,7 +136,7 @@ export async function updateEvent(id, partial) {
   return next;
 }
 
-export async function deleteEvent(id) {
+export async function deleteEvent(id: any) {
   const slot = cache.get(id);
   if (!slot) return;
   try {
@@ -149,7 +149,7 @@ export async function deleteEvent(id) {
   busEmit(TOPIC_EVENTS_CHANGED, { kind: "delete", id });
 }
 
-export function onChange(fn) {
+export function onChange(fn: { (): void; (): void; }) {
   return busOn(TOPIC_EVENTS_CHANGED, fn);
 }
 
@@ -159,7 +159,7 @@ let watchInstalled = false;
 export function watchVfs() {
   if (watchInstalled) return;
   watchInstalled = true;
-  vfsSubscribe(ROOT, async (evt) => {
+  vfsSubscribe(ROOT, async (evt: { path: string; }) => {
     // Reload on any mutation under /Home/Library/Calendar. Cheap — the folder
     // typically holds tens of files, not thousands. If the event count
     // ever spikes, swap this for a per-id reconciliation.

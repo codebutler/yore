@@ -26,7 +26,7 @@ let booted = false;
 let _unsubLobby = null;
 let _unsubNetwork = null;
 let _unsubEnabled = null;
-let pendingEnsure = null;
+let pendingEnsure: Promise<any> = null;
 
 // "Service active" = the user has the master switch on AND the network
 // is up so peers could actually reach us. The lobby's started/stopped
@@ -53,7 +53,7 @@ export async function start() {
   // React to network up / down. property.on fires immediately with the
   // current value, so guard the bootstrap path against that initial call
   // (prev is undefined on the first fire).
-  _unsubNetwork = networkState.on((next, prev) => {
+  _unsubNetwork = networkState.on((next: string, prev: string) => {
     if (prev === undefined) return;
     if (next === "online" && prev !== "online")
       maybeStartLobby().catch((e) => {
@@ -68,7 +68,7 @@ export async function start() {
   // notifyServicesChanged so Task Manager refreshes the row right away
   // (don't wait for the lobby teardown microtask chain — the user-facing
   // toggle is already the source of truth for isSharingActive).
-  _unsubEnabled = sharingEnabledProp.on((enabled, prev) => {
+  _unsubEnabled = sharingEnabledProp.on((enabled: any, prev: any) => {
     // property.on fires immediately with current value; skip the boot
     // call so we don't tear/build the lobby before maybeStartLobby below.
     if (prev === undefined) return;

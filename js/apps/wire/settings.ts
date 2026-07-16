@@ -6,7 +6,7 @@ const KEY_ROOTS = "cb:wire:shareRoots";
 const KEY_HOT = "cb:wire:hotlist";
 const KEY_WISHLIST = "cb:wire:wishlist";
 
-function read(key, fallback) {
+function read(key: string, fallback: string[]) {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return fallback;
@@ -17,7 +17,7 @@ function read(key, fallback) {
   }
 }
 
-function write(key, value) {
+function write(key: string, value: any) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {}
@@ -28,20 +28,20 @@ export function getShareRoots() {
   // Always at least one root; if the user removed them all, restore default.
   return roots.length ? roots : ["/Home/Shared"];
 }
-export function setShareRoots(arr) {
+export function setShareRoots(arr: any[]) {
   write(KEY_ROOTS, arr);
 }
 
 export function getHotList() {
   return read(KEY_HOT, []);
 } // [{ pubkey, screenName }]
-export function setHotList(arr) {
+export function setHotList(arr: any) {
   write(KEY_HOT, arr);
 }
 
 export function getWishlist() {
   return read(KEY_WISHLIST, []);
 } // [{ id, query, kind, hits:0 }]
-export function setWishlist(arr) {
+export function setWishlist(arr: any) {
   write(KEY_WISHLIST, arr);
 }

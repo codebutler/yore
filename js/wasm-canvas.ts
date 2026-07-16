@@ -19,8 +19,8 @@
 import { WINDOW_SEL } from "./window-manager/window-el.js";
 
 /** @param {HTMLCanvasElement} canvas */
-export function adaptShadowCanvas(canvas) {
-  const sht = /** @type {any} */ (globalThis).specialHTMLTargets;
+export function adaptShadowCanvas(canvas: HTMLCanvasElement) {
+  const sht = (globalThis as any).specialHTMLTargets;
   if (sht) sht["#canvas"] = canvas;
   const origRect = canvas.getBoundingClientRect.bind(canvas);
   canvas.getBoundingClientRect = () => {
@@ -36,10 +36,10 @@ export function adaptShadowCanvas(canvas) {
 // handler off after teardown (the listener itself leaks harmlessly —
 // the window is usually removed with the app).
 /** @param {HTMLCanvasElement} canvas @param {{ isLive?: () => boolean }} [opts] */
-export function installCanvasRefocus(canvas, { isLive = () => true } = {}) {
+export function installCanvasRefocus(canvas: HTMLCanvasElement, { isLive = () => true }: { isLive?: () => boolean; } = {}) {
   // The canvas lives inside the cb-window's shadow root, so closest()
   // can't walk out directly — cross the boundary via the root's host.
-  const canvasRoot = /** @type {any} */ (canvas.getRootNode());
+  const canvasRoot = (canvas.getRootNode() as any);
   const win = (canvasRoot.host || canvas).closest(WINDOW_SEL);
   if (!win) return;
   const refocus = () => {
@@ -76,17 +76,17 @@ export function installCanvasRefocus(canvas, { isLive = () => true } = {}) {
  * @param {HTMLCanvasElement} canvas
  * @param {{ format?: (title: string) => string }} [opts]
  */
-export function routeWindowTitle(canvas, { format = (t) => t } = {}) {
-  const g = /** @type {any} */ (globalThis);
+export function routeWindowTitle(canvas: HTMLCanvasElement, { format = (t) => t }: { format?: (title: string) => string; } = {}) {
+  const g = (globalThis as any);
   const imports = g.wasmImports;
   if (!imports || typeof g.UTF8ToString !== "function") {
     console.warn("[wasm-canvas] routeWindowTitle: glue not loaded — title not routed");
     return;
   }
-  const canvasRoot = /** @type {any} */ (canvas.getRootNode());
+  const canvasRoot = (canvas.getRootNode() as any);
   const win = (canvasRoot.host || canvas).closest(WINDOW_SEL);
   if (!win) return;
-  const route = (ptr) => {
+  const route = (ptr: any) => {
     const title = format(g.UTF8ToString(ptr));
     if (title) win.setTitle(title);
   };
@@ -117,7 +117,7 @@ export function routeWindowTitle(canvas, { format = (t) => t } = {}) {
 // `window.Module === m` guard, before Module is dropped).
 export function dropEngineEventListeners() {
   try {
-    /** @type {any} */ (globalThis).JSEvents?.removeAllEventListeners?.();
+    (globalThis as any).JSEvents?.removeAllEventListeners?.();
   } catch (e) {
     console.warn("[wasm-canvas] removeAllEventListeners failed:", e);
   }

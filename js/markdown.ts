@@ -8,10 +8,10 @@
 import { marked } from "../vendor/marked/marked.mjs";
 import { SCROLLBAR_CSS } from "./base-sheet.js";
 
-export function escapeHtml(s) {
+export function escapeHtml(s: string) {
   return s.replace(
     /[&<>"']/g,
-    (c) =>
+    (c: string | number) =>
       ({
         "&": "&amp;",
         "<": "&lt;",
@@ -22,12 +22,12 @@ export function escapeHtml(s) {
   );
 }
 
-export function mdToHtml(md) {
+export function mdToHtml(md: string) {
   // Synchronous by default (no `async` option); GFM is on by default.
-  return /** @type {string} */ (marked.parse(md ?? ""));
+  return (marked.parse(md ?? "") as string);
 }
 
-export function wrapMarkdownHtml(bodyHtml) {
+export function wrapMarkdownHtml(bodyHtml: string | Promise<string>) {
   return `<!doctype html>
 <html>
 <head>
@@ -112,13 +112,13 @@ ${bodyHtml}
 // True for .html / .htm paths. Pages with these extensions are authored as
 // raw HTML and rendered without the Markdown pass (the chrome wrapper still
 // applies); anything else is treated as Markdown.
-export function isHtmlPath(path) {
+export function isHtmlPath(path: string) {
   return /\.html?$/i.test(String(path || ""));
 }
 
 // Wrap a page body in the standard chrome. Markdown bodies go through the
 // converter; HTML bodies are inserted as-is — their `<?wren ?>` scripts have
 // already run server-side by the time we get here, so this is pure display.
-export function wrapPageDoc(body, { html = false } = {}) {
+export function wrapPageDoc(body: string, { html = false } = {}) {
   return wrapMarkdownHtml(html ? body : mdToHtml(body));
 }

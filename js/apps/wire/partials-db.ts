@@ -9,7 +9,7 @@ const DB_NAME = "wire";
 const DB_VERSION = 1;
 const STORE = "wire_partials";
 
-let dbPromise = null;
+let dbPromise: Promise<unknown> = null;
 
 function openDb() {
   if (dbPromise) return dbPromise;
@@ -27,11 +27,11 @@ function openDb() {
   return dbPromise;
 }
 
-function tx(mode) {
-  return openDb().then((db) => db.transaction(STORE, mode).objectStore(STORE));
+function tx(mode: string) {
+  return openDb().then((db: { transaction: (arg0: string, arg1: any) => { (): any; new(): any; objectStore: { (arg0: string): any; new(): any; }; }; }) => db.transaction(STORE, mode).objectStore(STORE));
 }
 
-export async function put(record) {
+export async function put(record: { reqId: any; peerPubkey: any; peerScreenName: any; sourcePath: any; name: any; hash: any; expectedSize: any; receivedBytes: any; blob: Blob; updatedAt: number; }) {
   const store = await tx("readwrite");
   return new Promise((resolve, reject) => {
     const r = store.put(record);
@@ -40,7 +40,7 @@ export async function put(record) {
   });
 }
 
-export async function get(reqId) {
+export async function get(reqId: any) {
   const store = await tx("readonly");
   return new Promise((resolve, reject) => {
     const r = store.get(reqId);
@@ -49,7 +49,7 @@ export async function get(reqId) {
   });
 }
 
-export async function remove(reqId) {
+export async function remove(reqId: any) {
   const store = await tx("readwrite");
   return new Promise((resolve, reject) => {
     const r = store.delete(reqId);

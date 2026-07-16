@@ -11,7 +11,7 @@
 import { customDialog } from "./dialog.js";
 import { importCss } from "./css-import.js";
 
-const stylesPromise = importCss(import.meta.url, "../css/clipart.css").then((sheet) => {
+const stylesPromise = importCss(import.meta.url, "../css/clipart.css").then((sheet: CSSStyleSheet) => {
   document.adoptedStyleSheets.push(sheet);
 });
 
@@ -20,7 +20,7 @@ const stylesPromise = importCss(import.meta.url, "../css/clipart.css").then((she
 const MANIFEST_URL = "img/clipart/manifest.json";
 const BUNDLE_BASE = "img/clipart/";
 
-let manifestPromise = null;
+let manifestPromise: Promise<any> = null;
 function loadManifest() {
   if (!manifestPromise) {
     manifestPromise = fetch(MANIFEST_URL)
@@ -39,7 +39,7 @@ function loadManifest() {
 // Fetch an SVG file from the bundle and encode as a data: URL the
 // caller can drop into an <img src>. base64(unicode) needs the
 // TextEncoder dance so multibyte characters survive.
-async function svgToDataUrl(file) {
+async function svgToDataUrl(file: string) {
   const r = await fetch(BUNDLE_BASE + file);
   if (!r.ok) throw new Error("clipart fetch failed: " + file);
   const text = await r.text();
@@ -49,7 +49,7 @@ async function svgToDataUrl(file) {
   return "data:image/svg+xml;base64," + btoa(bin);
 }
 
-function matches(item, q) {
+function matches(item: { title: string; tags: any; }, q: string) {
   if (!q) return true;
   const needle = q.trim().toLowerCase();
   if (!needle) return true;
@@ -63,7 +63,7 @@ function matches(item, q) {
 // Resolves to { dataUrl, title, id } on insert, or null on cancel.
 export async function openClipartPicker() {
   await stylesPromise;
-  let manifest;
+  let manifest: { items: any[]; };
   try {
     manifest = await loadManifest();
   } catch (err) {
@@ -95,9 +95,9 @@ export async function openClipartPicker() {
   empty.hidden = true;
   wrap.appendChild(empty);
 
-  let selectedId = null;
+  let selectedId: string = null;
 
-  function buildTile(item) {
+  function buildTile(item: { id: string; title: string; file: string; }) {
     const tile = document.createElement("button");
     tile.type = "button";
     tile.className = "cp-tile";
@@ -111,17 +111,16 @@ export async function openClipartPicker() {
     tile.addEventListener("click", () => selectTile(item.id));
     tile.addEventListener("dblclick", () => {
       selectTile(item.id);
-      /** @type {HTMLElement | null} */ (
-        document.querySelector(".cb-dialog .cb-dialog-btn.primary")
-      )?.click();
+      (
+        document.querySelector(".cb-dialog .cb-dialog-btn.primary") as HTMLElement | null)?.click();
     });
     return tile;
   }
 
-  function selectTile(id) {
+  function selectTile(id: any) {
     selectedId = id;
     for (const el of grid.querySelectorAll(".cp-tile")) {
-      const t = /** @type {HTMLElement} */ (el);
+      const t = (el as HTMLElement);
       t.dataset.active = String(t.dataset.id === id);
     }
   }
@@ -149,7 +148,7 @@ export async function openClipartPicker() {
   const ok = await customDialog({ title: "Insert Clipart", body: wrap });
   if (!ok || !selectedId) return null;
 
-  const item = manifest.items.find((i) => i.id === selectedId);
+  const item = manifest.items.find((i: { id: any; }) => i.id === selectedId);
   if (!item) return null;
   try {
     const dataUrl = await svgToDataUrl(item.file);

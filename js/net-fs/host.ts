@@ -46,12 +46,12 @@ export function stop() {
   // down the room invalidates the handlers, so we just flip the flag.
 }
 
-async function handleRequest(payload, peerId) {
+async function handleRequest(payload: { reqId: any; v: number; path: any; kind: any; payload: any; }, peerId: any) {
   const actions = getActions();
   if (!actions) return;
   const reqId = payload && payload.reqId;
   if (!reqId) return;
-  const respond = (resp) => {
+  const respond = (resp: { ok: boolean; data: any; error?: undefined; } | { ok: boolean; error: any; data?: undefined; }) => {
     try {
       actions.sendResp({ ...resp, v: PROTOCOL_VERSION, reqId }, peerId);
     } catch (e) {
@@ -91,7 +91,7 @@ async function handleRequest(payload, peerId) {
 }
 
 // Strip /.. segments, reject leading non-slash. Returns null if invalid.
-function normalizeRemote(p) {
+function normalizeRemote(p: string) {
   if (typeof p !== "string") return null;
   if (!p.startsWith("/")) return null;
   const out = [];
@@ -103,12 +103,12 @@ function normalizeRemote(p) {
   return "/" + out.join("/");
 }
 
-function toLocal(remotePath) {
+function toLocal(remotePath: string) {
   return remotePath === "/" ? HOME : HOME + remotePath;
 }
 
 // At-or-under one of the shared roots.
-function isVisible(remotePath, shared) {
+function isVisible(remotePath: string, shared: any) {
   for (const sp of shared) {
     if (remotePath === sp || remotePath.startsWith(sp + "/")) return true;
   }
@@ -117,14 +117,14 @@ function isVisible(remotePath, shared) {
 
 // Inside a shared root (strictly deeper than the shared folder itself).
 // Returns the matching shared root, or null.
-function sharedParentOf(remotePath, shared) {
+function sharedParentOf(remotePath: string, shared: any) {
   for (const sp of shared) {
     if (remotePath.startsWith(sp + "/")) return sp;
   }
   return null;
 }
 
-function sanitizeEntry(e, prefixLen) {
+function sanitizeEntry(e: { name: any; type: any; path: string | any[]; modifiedAt: any; icon: any; creator: any; }, prefixLen: number) {
   // Strip local-only fields; convert local path back to remote-relative.
   // prefixLen is HOME.length so paths under /Home become /...
   const out = {
@@ -138,7 +138,7 @@ function sanitizeEntry(e, prefixLen) {
   return out;
 }
 
-async function doList(remotePath, shared) {
+async function doList(remotePath: string, shared: any) {
   // Root: synthesize a listing from the shared roots themselves.
   if (remotePath === "/") {
     const out = [];
@@ -159,10 +159,10 @@ async function doList(remotePath, shared) {
   } catch {
     return { ok: false, error: "ENOENT" };
   }
-  return { ok: true, data: entries.map((e) => sanitizeEntry(e, HOME.length)) };
+  return { ok: true, data: entries.map((e: any) => sanitizeEntry(e, HOME.length)) };
 }
 
-async function doStat(remotePath, shared) {
+async function doStat(remotePath: string, shared: any) {
   if (remotePath === "/") {
     return { ok: true, data: { name: "", type: "folder", path: "/", modifiedAt: 0 } };
   }
@@ -177,7 +177,7 @@ async function doStat(remotePath, shared) {
   return { ok: true, data: sanitizeEntry(s, HOME.length) };
 }
 
-async function doRead(remotePath, shared) {
+async function doRead(remotePath: string, shared: any) {
   if (!isVisible(remotePath, shared)) return { ok: false, error: "ENOENT" };
   let s;
   try {
@@ -205,7 +205,7 @@ async function doRead(remotePath, shared) {
   };
 }
 
-async function doWrite(remotePath, recordPayload, shared) {
+async function doWrite(remotePath: string | any[], recordPayload: { body: any; type: any; creator: any; }, shared: any) {
   // Writes are scoped to <sharedRoot>/<filename>. No subfolders, no
   // overwrite, sanitized basename.
   const parent = sharedParentOf(remotePath, shared);

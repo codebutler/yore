@@ -31,7 +31,7 @@
  * @param {string[]} block
  * @returns {string}
  */
-function stripCommentMarkers(block) {
+function stripCommentMarkers(block: string[]): string {
   return block
     .map((l) =>
       l
@@ -50,7 +50,7 @@ function stripCommentMarkers(block) {
  * @param {string} source
  * @returns {string}
  */
-export function extractHeader(source) {
+export function extractHeader(source: string): string {
   const lines = String(source || "").split("\n");
   let i = 0;
   while (i < lines.length && (lines[i].trim() === "" || lines[i].startsWith("#!"))) i++;
@@ -74,7 +74,7 @@ export function extractHeader(source) {
  * @param {number} idx
  * @returns {string}
  */
-function docAbove(lines, idx) {
+function docAbove(lines: string[], idx: number): string {
   let i = idx - 1;
   if (i < 0) return "";
   const trimmed = lines[i].trim();
@@ -98,7 +98,7 @@ function docAbove(lines, idx) {
  * @param {string} afterName
  * @returns {string}
  */
-function signatureFor(name, afterName) {
+function signatureFor(name: string, afterName: string): string {
   const open = afterName.indexOf("(");
   if (open === -1) return name; // const value, class, etc.
   const rest = afterName.slice(open);
@@ -123,10 +123,10 @@ const DECL = [
  * @param {string} source
  * @returns {ExportEntry[]}
  */
-export function extractExports(source) {
+export function extractExports(source: string): ExportEntry[] {
   const lines = String(source || "").split("\n");
   /** @type {ExportEntry[]} */
-  const out = [];
+  const out: ExportEntry[] = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (!line.startsWith("export")) continue;
@@ -151,7 +151,7 @@ export function extractExports(source) {
  * @param {string} [t]
  * @returns {string}
  */
-function cleanType(t) {
+function cleanType(t: string): string {
   return t ? t.replace(/^\{|\}$/g, "") : "";
 }
 
@@ -159,13 +159,13 @@ function cleanType(t) {
  * @param {string} doc
  * @returns {string}
  */
-export function formatJsDoc(doc) {
+export function formatJsDoc(doc: string): string {
   if (!doc || !doc.includes("@")) return doc;
   const prose = [];
   /** @type {DocParam[]} */
-  const params = [];
+  const params: DocParam[] = [];
   /** @type {DocReturns | null} */
-  let returns = null;
+  let returns: DocReturns | null = null;
   for (const raw of doc.split("\n")) {
     const line = raw.trim();
     let m = line.match(/^@param\s+(?:(\{.*?\})\s+)?(\[?[\w.$]+\]?)\s*-?\s*(.*)$/);
@@ -202,7 +202,7 @@ export function formatJsDoc(doc) {
  * @param {{ title: string, path: string, source: string, seeAlso?: { title: string, value: string }[] }} opts
  * @returns {string}
  */
-export function moduleApiMarkdown({ title, path, source, seeAlso = [] }) {
+export function moduleApiMarkdown({ title, path, source, seeAlso = [] }: { title: string; path: string; source: string; seeAlso?: { title: string; value: string; }[]; }): string {
   const header = extractHeader(source);
   const exps = extractExports(source);
   const lines = [`# ${title}`, "", `Module: \`${path}\``, ""];
@@ -237,7 +237,7 @@ export function moduleApiMarkdown({ title, path, source, seeAlso = [] }) {
  * @param {Map<string, string>} map
  * @returns {string}
  */
-export function linkifyInlineCode(md, map) {
+export function linkifyInlineCode(md: string, map: Map<string, string>): string {
   if (!md || !map || map.size === 0) return md;
   let inFence = false;
   return String(md)
@@ -263,7 +263,7 @@ export function linkifyInlineCode(md, map) {
  * @param {{ group: string, items: { title: string, value: string, blurb?: string }[] }[]} catalog
  * @returns {string}
  */
-export function systemApiIndexMarkdown(catalog) {
+export function systemApiIndexMarkdown(catalog: { group: string; items: { title: string; value: string; blurb?: string; }[]; }[]): string {
   const lines = [
     "# System APIs",
     "",

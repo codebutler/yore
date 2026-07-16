@@ -12,20 +12,20 @@ const STEP_MS = 110; // ~9 generations/sec
 const INIT_DENSITY = 0.32;
 const CELL_ALPHA = 0.5;
 
-function rgba(c, a) {
+function rgba(c: any[], a: number) {
   return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 }
 
 export function create() {
   let active = false;
-  let unregister = null;
-  let unregisterKey = null;
+  let unregister: () => void = null;
+  let unregisterKey: () => void = null;
   let paused = false;
   let cols = 0;
   let rows = 0;
-  let cur = null;
-  let next = null;
-  let obstacles = null;
+  let cur: string | any[] | Uint8Array<ArrayBuffer> = null;
+  let next: Uint8Array<ArrayBuffer> | number[] = null;
+  let obstacles: string | any[] | Uint8Array<ArrayBuffer> = null;
   let lastStep = 0;
 
   function start() {
@@ -35,7 +35,7 @@ export function create() {
     cur = next = obstacles = null;
     lastStep = 0;
     paused = false;
-    unregisterKey = pushHandler("conway", (e) => {
+    unregisterKey = pushHandler("conway", (e: { key: string; }) => {
       if (e.key === "Escape") {
         stop();
         return true;
@@ -68,7 +68,7 @@ export function create() {
     return active;
   }
 
-  function reset(c, r) {
+  function reset(c: number, r: number) {
     cols = c;
     rows = r;
     cur = new Uint8Array(c * r);
@@ -79,7 +79,7 @@ export function create() {
     }
   }
 
-  function recomputeObstacles(CELL) {
+  function recomputeObstacles(CELL: any) {
     fillObstacleMask(obstacles, CELL, cols, rows);
     // Obstacle cells are always alive — they feed life into the open desktop
     // so the simulation doesn't burn itself out near window edges.

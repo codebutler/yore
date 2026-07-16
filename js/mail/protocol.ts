@@ -1,16 +1,17 @@
+import { MailEnvelope } from "../apps/mail/mail-model.ts";
 import { bytesToHex, hexToBytes } from "./identity.ts";
 
 const enc = new TextEncoder();
 
 const SIGNED_FIELDS = ["v", "msgId", "from", "to", "subject", "body", "sentAt"];
 
-function canonicalSigned(envelope) {
+function canonicalSigned(envelope: { [x: string]: any; }) {
   const subset = {};
   for (const k of SIGNED_FIELDS) subset[k] = envelope[k];
   return JSON.stringify(subset, Object.keys(subset).sort());
 }
 
-export async function signEnvelope(envelope, signingPrivateKey) {
+export async function signEnvelope(envelope: MailEnvelope, signingPrivateKey: CryptoKey) {
   const bytes = enc.encode(canonicalSigned(envelope));
   const sig = await crypto.subtle.sign({ name: "Ed25519" }, signingPrivateKey, bytes);
   return bytesToHex(new Uint8Array(sig));
@@ -18,7 +19,7 @@ export async function signEnvelope(envelope, signingPrivateKey) {
 
 const verifyKeyCache = new Map();
 
-async function importVerifyKey(pubkeyHex) {
+async function importVerifyKey(pubkeyHex: string) {
   let key = verifyKeyCache.get(pubkeyHex);
   if (key) return key;
   key = await crypto.subtle.importKey("raw", hexToBytes(pubkeyHex), { name: "Ed25519" }, true, [
@@ -28,7 +29,7 @@ async function importVerifyKey(pubkeyHex) {
   return key;
 }
 
-export async function verifyEnvelope(envelope) {
+export async function verifyEnvelope(envelope: { from: any; to?: any; msgId?: any; sig: any; fromName?: any; }) {
   try {
     const bytes = enc.encode(canonicalSigned(envelope));
     const sig = hexToBytes(envelope.sig);

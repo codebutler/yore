@@ -15,7 +15,7 @@ const DEFAULT_MAX = 280;
 // quotes/parens) then whitespace.
 const SENTENCE_RE = /[^.!?…]*[.!?…]+["')\]]*(?:\s+|$)|[^.!?…]+$/g;
 
-function splitLongSentence(sentence, maxLen, out) {
+function splitLongSentence(sentence: string, maxLen: number, out: string[]) {
   const words = sentence.split(/\s+/);
   let cur = "";
   for (const w of words) {
@@ -34,7 +34,7 @@ function splitLongSentence(sentence, maxLen, out) {
  * @param {number} [maxLen]
  * @returns {string[]} non-empty trimmed chunks, in reading order
  */
-export function splitSpeechChunks(text, maxLen = DEFAULT_MAX) {
+export function splitSpeechChunks(text: string, maxLen: number = DEFAULT_MAX): string[] {
   const out = [];
   const paragraphs = String(text)
     .split(/\n\s*\n/)

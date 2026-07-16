@@ -29,7 +29,7 @@ export function nullDevice() {
     read: () => Promise.resolve(null),
     readAll: () => Promise.resolve(new Uint8Array(0)),
     onData: () => unsub,
-    onEnd: (cb) => {
+    onEnd: (cb: () => void) => {
       cb();
       return unsub;
     },
@@ -54,7 +54,7 @@ export function zeroDevice(chunkSize = DEV_CHUNK) {
     // Deliberately not provided as a finite drain — /dev/zero never ends.
     readAll: () => Promise.reject(new Error("cannot drain /dev/zero (infinite)")),
     onData: () => unsub,
-    onEnd: (cb) => {
+    onEnd: (cb: () => void) => {
       if (closed) cb();
       return unsub;
     },
@@ -78,12 +78,12 @@ export function fullDevice(chunkSize = DEV_CHUNK) {
 }
 
 /** True for `/dev` and any `/dev/<name>` path. */
-export function isDevPath(path) {
+export function isDevPath(path: string) {
   return typeof path === "string" && (path === "/dev" || path.startsWith("/dev/"));
 }
 
 /** The device name from a /dev/<name> path. */
-export function devName(path) {
+export function devName(path: string) {
   return String(path).replace(/^\/dev\//, "");
 }
 
@@ -92,7 +92,7 @@ export function devName(path) {
  * unknown device. Contextual devices (stdin/stdout/stderr/tty) are not here.
  * @param {string} name
  */
-export function openDev(name) {
+export function openDev(name: string) {
   switch (name) {
     case "null":
       return nullDevice();

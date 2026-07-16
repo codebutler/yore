@@ -103,7 +103,7 @@ describe("menuCategoryFor", () => {
 
 describe("groupApplications", () => {
   test("groups into menu-ordered folders, Other last", () => {
-    const mk = (name, category) => ({ name, comment: "", icon: "", cmd: name, file: "", category });
+    const mk = (name: string, category: string) => ({ name, comment: "", icon: "", cmd: name, file: "", category });
     const groups = groupApplications([
       mk("stray", "Other"),
       mk("gimp", "Graphics"),

@@ -9,20 +9,20 @@ export const DEFAULT_CONFIG = {
   dnsRecords: [{ name: "gateway.cb", ip: "10.0.2.1" }],
 };
 
-const toLong = (ip) => {
+const toLong = (ip: string) => {
   const p = ip.split(".");
   if (p.length !== 4) throw new Error(`bad ip: ${ip}`);
   return (
-    p.reduce((acc, o) => {
+    p.reduce((acc: number, o: any) => {
       const n = Number(o);
       if (!Number.isInteger(n) || n < 0 || n > 255) throw new Error(`bad ip: ${ip}`);
       return (acc << 8) + n;
     }, 0) >>> 0
   );
 };
-const toIp = (n) => [24, 16, 8, 0].map((s) => (n >>> s) & 0xff).join(".");
+const toIp = (n: number) => [24, 16, 8, 0].map((s) => (n >>> s) & 0xff).join(".");
 
-export function parseCidr(cidr) {
+export function parseCidr(cidr: string) {
   const [ip, prefixStr] = String(cidr).split("/");
   const prefix = Number(prefixStr);
   if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) throw new Error(`bad cidr: ${cidr}`);
@@ -42,8 +42,8 @@ export function validateConfig(cfg) {
     const { ip: gw, network, broadcast, netmask } = parseCidr(cfg.gatewayCidr);
     const maskL = toLong(netmask),
       netL = toLong(network);
-    const inSubnet = (ip) => (toLong(ip) & maskL) >>> 0 === netL;
-    const usable = (ip) => inSubnet(ip) && ip !== network && ip !== broadcast;
+    const inSubnet = (ip: any) => (toLong(ip) & maskL) >>> 0 === netL;
+    const usable = (ip: string) => inSubnet(ip) && ip !== network && ip !== broadcast;
     if (!usable(gw)) return { ok: false, error: "gateway is not a usable host in its subnet" };
     if (!usable(cfg.dhcpStart)) return { ok: false, error: "DHCP start is outside the subnet" };
     if (!usable(cfg.dhcpEnd)) return { ok: false, error: "DHCP end is outside the subnet" };
@@ -60,7 +60,7 @@ export function validateConfig(cfg) {
   }
 }
 
-export function dhcpServeOptions(cfg) {
+export function dhcpServeOptions(cfg: { gatewayCidr: any; dhcpStart: any; dhcpEnd: any; dnsServers: any; dnsRecords?: { name: string; ip: string; }[]; }) {
   const { ip: gw, netmask } = parseCidr(cfg.gatewayCidr);
   return {
     leaseRange: { start: cfg.dhcpStart, end: cfg.dhcpEnd },
@@ -72,7 +72,7 @@ export function dhcpServeOptions(cfg) {
 }
 
 /** Convert a dotted-quad subnet mask to a prefix length. */
-export function maskToPrefix(dottedMask) {
+export function maskToPrefix(dottedMask: string) {
   const parts = dottedMask.split(".").map(Number);
   let bits = 0;
   for (const p of parts) {
@@ -90,7 +90,7 @@ export function maskToPrefix(dottedMask) {
  * @param {string} text
  * @returns {{ name: string, ip: string }[]}
  */
-export function parseDnsRecords(text) {
+export function parseDnsRecords(text: string): { name: string; ip: string; }[] {
   return text
     .split("\n")
     .map((line) => line.trim())

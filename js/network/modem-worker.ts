@@ -36,7 +36,7 @@ self.onmessage = async (e) => {
     // Transfer the buffer (zero-copy) back to the main thread. Cast through
     // any: tsc resolves bare `self.postMessage` to the Window overload, which
     // rejects a transfer list — this is the worker (transferable) overload.
-    /** @type {any} */ (self).postMessage({ id, what, sampleRate: 8000, samples }, [
+    (self as any).postMessage({ id, what, sampleRate: 8000, samples }, [
       samples.buffer,
     ]);
   } catch (err) {

@@ -16,10 +16,10 @@ export const CATEGORIES = [
 
 const BY_KEY = new Map(CATEGORIES.map((c) => [c.key, c]));
 
-export function categoryFor(key) {
+export function categoryFor(key: string) {
   return BY_KEY.get(key) || BY_KEY.get("other");
 }
 
-export function categoryColor(key) {
+export function categoryColor(key: string) {
   return categoryFor(key).color;
 }

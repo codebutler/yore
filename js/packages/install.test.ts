@@ -2,7 +2,7 @@ import { test, expect } from "bun:test";
 import { downloadStream, CancelError } from "./install.ts";
 
 /** @param {any[]} chunks @param {{ ok?: boolean, status?: number, total?: number }} [opts] */
-function fakeResponse(chunks, { ok = true, status = 200, total } = /** @type {any} */ ({})) {
+function fakeResponse(chunks: any[], { ok = true, status = 200, total }: { ok?: boolean; status?: number; total?: number; } = ({} as any)) {
   const stream = new ReadableStream({
     start(c) {
       for (const ch of chunks) c.enqueue(ch);
@@ -11,18 +11,18 @@ function fakeResponse(chunks, { ok = true, status = 200, total } = /** @type {an
   });
   const headers = new Map();
   if (total != null) headers.set("content-length", String(total));
-  return /** @type {any} */ ({
+  return ({
     ok,
     status,
     body: stream,
-    headers: { get: (k) => headers.get(k) ?? null },
-  });
+    headers: { get: (k: any) => headers.get(k) ?? null },
+  } as any);
 }
 
 test("downloadStream concatenates chunks into a Blob and reports progress", async () => {
   const chunks = [new Uint8Array([1, 2, 3]), new Uint8Array([4, 5])];
-  const progress = [];
-  const fetchImpl = /** @type {any} */ (async () => fakeResponse(chunks, { total: 5 }));
+  const progress: number[][] = [];
+  const fetchImpl = (async () => fakeResponse(chunks, { total: 5 }) as any);
   const out = await downloadStream(fetchImpl, "x", { onProgress: (l, t) => progress.push([l, t]) });
   // Returns a Blob (disk-backed, no >2GB single-ArrayBuffer cap), not a Uint8Array.
   expect(out).toBeInstanceOf(Blob);
@@ -35,7 +35,7 @@ test("downloadStream concatenates chunks into a Blob and reports progress", asyn
 });
 
 test("downloadStream throws on a non-ok response", async () => {
-  const fetchImpl = /** @type {any} */ (async () => fakeResponse([], { ok: false, status: 404 }));
+  const fetchImpl = (async () => fakeResponse([], { ok: false, status: 404 }) as any);
   await expect(downloadStream(fetchImpl, "x")).rejects.toThrow("HTTP 404");
 });
 
@@ -57,7 +57,7 @@ const ENTRY = {
   volumeName: "Sample Disc",
 };
 
-function bytesResponse(arr) {
+function bytesResponse(arr: string | any[]) {
   const stream = new ReadableStream({
     start(c) {
       c.enqueue(new Uint8Array(arr));
@@ -72,18 +72,18 @@ function fakeUi() {
     events: [],
     // installCore now always shows a single-row Choose Components page; the
     // lone component is required, so simulate Next with it checked.
-    async chooseComponents(o) {
-      this.events.push(["chooseComponents", o.components.map((c) => c.pkgId)]);
-      return o.components.map((c) => c.pkgId);
+    async chooseComponents(o: { components: any[]; }) {
+      this.events.push(["chooseComponents", o.components.map((c: { pkgId: any; }) => c.pkgId)]);
+      return o.components.map((c: { pkgId: any; }) => c.pkgId);
     },
-    begin(o) {
+    begin(o: { title: any; }) {
       this.events.push(["begin", o.title]);
       return { signal: new AbortController().signal };
     },
-    progress(l) {
+    progress(l: any) {
       this.events.push(["progress", l]);
     },
-    async fail(m) {
+    async fail(m: any) {
       this.events.push(["fail", m]);
       return "cancel";
     },
@@ -94,16 +94,16 @@ function fakeUi() {
 }
 
 function baseDeps(over = {}) {
-  return /** @type {any} */ ({
+  return ({
     stat: async () => null,
     mkdirp: async () => {},
-    write: async (path, rec) => ({ ...rec, id: "id1", path }),
-    mountIso: async (rec, { base }) => `${base}/${ENTRY.volumeName}`,
+    write: async (path: any, rec: any) => ({ ...rec, id: "id1", path }),
+    mountIso: async (rec: any, { base }: any) => `${base}/${ENTRY.volumeName}`,
     verify: async () => true,
     fetchImpl: async () => bytesResponse([1, 2, 3]),
     ui: fakeUi(),
     ...over,
-  });
+  } as any);
 }
 
 test("fresh install: fetch → verify → write → mount", async () => {
@@ -137,7 +137,7 @@ test("checksum mismatch then cancel: rejects with CancelError, nothing written",
   let wrote = false;
   const deps = baseDeps({
     verify: async () => false,
-    write: async (p, r) => {
+    write: async (p: any, r: any) => {
       wrote = true;
       return { ...r, id: "x", path: p };
     },
@@ -156,11 +156,11 @@ test("stale version: goes straight to update (no confirm screen), unmount + fetc
       fetched = true;
       return bytesResponse([1, 2, 3]);
     },
-    write: async (p, r) => {
+    write: async (p: any, r: any) => {
       wrote = true;
       return { ...r, id: "id1", path: p };
     },
-    unmountExisting: (id) => {
+    unmountExisting: (id: any) => {
       unmountCalledWith = id;
       return true;
     },
@@ -218,14 +218,14 @@ test("planComponents classifies missing / current / stale", async () => {
   expect(plans.map((p) => p.optional)).toEqual([false, true, true]);
 });
 
-function fakeAppUi(selected) {
+function fakeAppUi(selected: string[]) {
   return {
     events: [],
-    async chooseComponents(o) {
-      this.events.push(["chooseComponents", o.components.map((c) => c.pkgId)]);
+    async chooseComponents(o: { components: any[]; }) {
+      this.events.push(["chooseComponents", o.components.map((c: { pkgId: any; }) => c.pkgId)]);
       return selected;
     },
-    begin(o) {
+    begin(o: { title: any; isUpdate: any; }) {
       this.events.push(["begin", o.title, o.isUpdate]);
       return { signal: new AbortController().signal };
     },
@@ -299,7 +299,7 @@ test("installAppCore: stale picked component updates (begin isUpdate, unmount ca
   }));
   const deps = baseDeps({
     ui,
-    unmountExisting: (id) => {
+    unmountExisting: (id: any) => {
       unmounted = id;
       return true;
     },
@@ -360,10 +360,10 @@ test("installAppCore: a picked component's throwing preflight vetoes before ANY 
     },
   });
   const boom = new Error("blocked");
-  const mk = (pkgId, preflight) => ({
+  const mk = (pkgId: string, preflight: () => Promise<never>) => ({
     entry: { ...ENTRY, pkgId, preflight },
     optional: false,
-    state: /** @type {const} */ ("missing"),
+    state: ("missing" as const),
     existing: null,
   });
   await expect(

@@ -18,11 +18,12 @@ import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../collab/invite
 import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.js";
 import { networkState } from "../../network/index.js";
 import { cursorColorForPubkey } from "../../cursor-colors.ts";
+import { Extension } from "@codemirror/state";
 
 const APP_ID = "cb-text";
 
 // At most one Text window may be sharing globally.
-let sharedEntry = null;
+let sharedEntry: { editor: { setCollab: (arg0: null) => void; }; } = null;
 /**
  * @type {{
  *   ydoc: any,
@@ -37,7 +38,18 @@ let sharedEntry = null;
  *   hooks: object,
  * } | null}
  */
-let session = null;
+let session: {
+    ydoc: any;
+    yText: any;
+    awareness: any;
+    undoManager: any;
+    transport: { leave: () => Promise<void>; } | null;
+    memberCount: number;
+    state: string;
+    role: string;
+    leaving: boolean;
+    hooks: object;
+} | null = null;
 
 export function isSharing(entry) {
   return sharedEntry === entry && session !== null;
@@ -99,7 +111,7 @@ export async function startSharing(entry, hooks = {}) {
 // populate it from the owner, and yCollab's ySync will drop the host's
 // content into the editor as it lands. `descriptor` is { roomId, secret,
 // hostPubkey }.
-export async function startPeerSession(entry, descriptor, hooks = {}) {
+export async function startPeerSession(entry, descriptor: { roomId: any; secret: any; hostPubkey: any; }, hooks = {}) {
   if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
   if (session) await leaveSession();
 
@@ -146,7 +158,7 @@ export async function stopActiveSession() {
 
 // ── Internals ──────────────────────────────────────────────────────────
 
-function setLocalAwarenessUser(awareness) {
+function setLocalAwarenessUser(awareness: awarenessProtocol.Awareness) {
   const id = currentIdentity();
   const pubkey = id?.signingPubkey || "anon";
   // yRemoteSelections reads state.user.color / state.user.name to render
@@ -165,7 +177,7 @@ function setLocalAwarenessUser(awareness) {
 /**
  * @param {{ roomId: string, password: string, role: 'host' | 'peer', expectHostPubkey?: string }} conn
  */
-async function beginSession(entry, conn, ydoc, yText, awareness, hooks) {
+async function beginSession(entry: { editor: { setCollab: (arg0: Extension[]) => void; }; win: { getAttribute: (arg0: string) => any; }; }, conn: { roomId: string; password: string; role: 'host' | 'peer'; expectHostPubkey?: string; }, ydoc: Y.Doc, yText: Y.Doc | Y.AbstractType<any> | Y.AbstractType<any>[], awareness: awarenessProtocol.Awareness, hooks: { onStatus?: any; onStop?: any; }) {
   sharedEntry = entry;
 
   // yCollab default-creates a Y.UndoManager(ytext) per binding; we pass one in
@@ -206,7 +218,7 @@ async function beginSession(entry, conn, ydoc, yText, awareness, hooks) {
     ydoc,
     awareness,
     hooks: {
-      onStatusChange: (s) => {
+      onStatusChange: (s: { state: string; memberCount: number; }) => {
         if (!session) return;
         session.state = s.state;
         session.memberCount = s.memberCount;
@@ -263,7 +275,7 @@ async function leaveSession() {
 // at leaveSession() via beginSession's hook — so this listener mostly handles
 // the symmetric case (network was already offline and just came back; the
 // user has to re-share). No auto-rejoin in v1.
-networkState.on((next, prev) => {
+networkState.on((next: string, prev: string) => {
   if (prev === undefined) return;
   if (prev === "online" && next !== "online" && sharedEntry) {
     leaveSession();

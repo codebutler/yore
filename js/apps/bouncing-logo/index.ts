@@ -23,12 +23,12 @@ const COLORS = [
 
 export function create() {
   let active = false;
-  let unregister = null;
-  let pos = null; // { x, y, vx, vy, colorIdx }
+  let unregister: () => void = null;
+  let pos: { x: any; vx: any; y: any; vy: any; colorIdx: any; } = null; // { x, y, vx, vy, colorIdx }
   let flashUntil = 0;
   // Held by reference so a hostname change via Sharing settings (which
   // mutates the cached identity record in place) is visible mid-bounce.
-  let identity = null;
+  let identity: { hostname: any; } = null;
 
   function start() {
     if (active) return;

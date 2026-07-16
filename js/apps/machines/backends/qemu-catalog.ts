@@ -99,11 +99,11 @@ const LAZY_MEDIA_ARGS = {
  * @param {Profile[]} v86Profiles
  * @returns {Profile[]}
  */
-export function deriveQemuX86Profiles(v86Profiles) {
+export function deriveQemuX86Profiles(v86Profiles: Profile[]): Profile[] {
   /** @type {Profile[]} */
-  const out = [];
+  const out: Profile[] = [];
   for (const p of v86Profiles) {
-    const c = /** @type {any} */ (p.config);
+    const c = (p.config as any);
     if (c.state || c.initial_state || c.filesystem || c.bzimage || c.multiboot) continue;
     const kinds = ["fda", "hda", "cdrom"].filter((k) => c[k]);
     if (kinds.length !== 1) continue;
@@ -159,7 +159,7 @@ export const QEMU_VENDOR_FILES = [
 ];
 
 /** @type {Profile[]} */
-const NATIVE_PROFILES = [
+const NATIVE_PROFILES: Profile[] = [
   {
     id: "qemu-linux-x86_64",
     name: "Linux (x86_64)",
@@ -213,4 +213,4 @@ const NATIVE_PROFILES = [
 /** The full qemu gallery: the native 64-bit profile + every derived classic
  *  x86 profile (same ids as their v86 twins — the gallery groups them).
  *  @type {Profile[]} */
-export const QEMU_PROFILES = [...NATIVE_PROFILES, ...deriveQemuX86Profiles(V86_PROFILES)];
+export const QEMU_PROFILES: Profile[] = [...NATIVE_PROFILES, ...deriveQemuX86Profiles(V86_PROFILES)];

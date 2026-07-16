@@ -38,7 +38,7 @@ const DEFAULT_HIGH_WATER_MARK = 64 * 1024;
 
 export class Stream {
   /** @param {{ highWaterMark?: number }} [opts] */
-  constructor(opts = {}) {
+  constructor(opts: { highWaterMark?: number; } = {}) {
     /** @type {Uint8Array[]} chunks written but not yet delivered to a consumer */
     this._buffer = [];
     this._bufferedBytes = 0;
@@ -72,7 +72,7 @@ export class Stream {
    * @param {Uint8Array} bytes
    * @returns {Promise<void>}
    */
-  write(bytes) {
+  write(bytes: Uint8Array): Promise<void> {
     if (this._ended) throw new Error("write after end()");
     if (!(bytes instanceof Uint8Array)) {
       throw new TypeError("Stream.write expects a Uint8Array");
@@ -118,7 +118,7 @@ export class Stream {
    * @param {(b: Uint8Array) => void} cb
    * @returns {() => void}
    */
-  onData(cb) {
+  onData(cb: (b: Uint8Array) => void): () => void {
     this._dataListeners.add(cb);
     if (this._buffer.length > 0) {
       const pending = this._buffer;
@@ -137,7 +137,7 @@ export class Stream {
    * @param {() => void} cb
    * @returns {() => void}
    */
-  onEnd(cb) {
+  onEnd(cb: () => void): () => void {
     if (this._ended && this._buffer.length === 0) {
       cb();
       return () => {};
@@ -150,7 +150,7 @@ export class Stream {
    * Pull the next chunk, or null at EOF.
    * @returns {Promise<Uint8Array|null>}
    */
-  read() {
+  read(): Promise<Uint8Array | null> {
     if (this._buffer.length > 0) {
       const chunk = this._buffer.shift();
       this._bufferedBytes -= chunk.length;
@@ -177,7 +177,7 @@ export class Stream {
    * command substitution `$(…)` and tests.
    * @returns {Promise<Uint8Array>}
    */
-  async readAll() {
+  async readAll(): Promise<Uint8Array> {
     const chunks = [];
     let total = 0;
     for (let c = await this.read(); c !== null; c = await this.read()) {
@@ -194,7 +194,7 @@ export class Stream {
     return total === 0 ? EMPTY : out;
   }
 
-  _broadcast(bytes) {
+  _broadcast(bytes: Uint8Array<ArrayBufferLike>) {
     for (const cb of this._dataListeners) cb(bytes);
   }
 
@@ -212,6 +212,6 @@ export class Stream {
 }
 
 /** Convenience factory. */
-export function createStream(opts) {
+export function createStream(opts: { highWaterMark?: number; }) {
   return new Stream(opts);
 }

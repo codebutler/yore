@@ -7,7 +7,7 @@
 // which rules out a module worker) fetches + compiles the sources and posts
 // back the WebAssembly.Module (structured-clonable same-origin). The caller
 // (wine-window.ts ensureWasmModule) caches the module for the whole session.
-const scope = /** @type {any} */ (self);
+const scope = (self as any);
 
 scope.onmessage = async (e) => {
   const tailCalls = !!(e.data && e.data.tailCalls);
@@ -15,7 +15,7 @@ scope.onmessage = async (e) => {
     scope.importScripts(
       new URL("../../../vendor/wine-assembly/lib/compile-wat.js", scope.location.href).href,
     );
-    const loadSource = (f) =>
+    const loadSource = (f: string) =>
       fetch(new URL("../../../vendor/wine-assembly/src/" + f, scope.location.href)).then((r) => {
         if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);
         return r.text();

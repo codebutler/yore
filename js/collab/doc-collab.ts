@@ -35,14 +35,14 @@ import { networkState } from "../network/index.js";
 
 export function createDocCollab({ appId, scheme, createBinding }) {
   // At most one window may collaborate at a time within this app module.
-  let sharedEntry = null;
-  let session = null;
+  let sharedEntry: null = null;
+  let session: { hooks: any; binding: any; transport: any; state: any; memberCount: any; leaving: any; awareness: any; ydoc: any; role?: any; } = null;
 
-  function isSharing(entry) {
+  function isSharing(entry: any) {
     return sharedEntry === entry && session !== null;
   }
 
-  function setLocalAwarenessUser(awareness) {
+  function setLocalAwarenessUser(awareness: awarenessProtocol.Awareness) {
     const id = currentIdentity();
     awareness.setLocalState({
       user: {
@@ -52,7 +52,7 @@ export function createDocCollab({ appId, scheme, createBinding }) {
     });
   }
 
-  async function startHost(entry, hooks = {}) {
+  async function startHost(entry: any, hooks = {}) {
     if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
     if (session) await leaveSession();
     await loadIdentity();
@@ -85,7 +85,7 @@ export function createDocCollab({ appId, scheme, createBinding }) {
     return link;
   }
 
-  async function startPeer(entry, descriptor, hooks = {}) {
+  async function startPeer(entry: any, descriptor: { roomId: any; secret: any; hostPubkey: any; }, hooks = {}) {
     if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
     if (session) await leaveSession();
     await loadIdentity();
@@ -108,7 +108,7 @@ export function createDocCollab({ appId, scheme, createBinding }) {
     );
   }
 
-  async function stopSharing(entry) {
+  async function stopSharing(entry: any) {
     if (sharedEntry !== entry) return;
     const hooks = session?.hooks;
     await leaveSession();
@@ -130,7 +130,7 @@ export function createDocCollab({ appId, scheme, createBinding }) {
 
   // Forward a local mutation into the shared doc. Called from the app's
   // scheduleSave. No-op unless this entry is the active session.
-  function pushLocal(entry) {
+  function pushLocal(entry: any) {
     if (sharedEntry !== entry || !session) return;
     try {
       session.binding.push?.();
@@ -139,7 +139,7 @@ export function createDocCollab({ appId, scheme, createBinding }) {
     }
   }
 
-  async function beginSession(entry, conn, ydoc, awareness, binding, hooks) {
+  async function beginSession(entry: { win: { getAttribute: (arg0: string) => any; }; }, conn: { roomId: any; password: any; role: any; expectHostPubkey?: any; }, ydoc: Y.Doc, awareness: awarenessProtocol.Awareness, binding: { observe: () => void; }, hooks: { onStatus?: any; onStop?: any; }) {
     sharedEntry = entry;
     binding.observe?.();
     session = {
@@ -163,7 +163,7 @@ export function createDocCollab({ appId, scheme, createBinding }) {
       ydoc,
       awareness,
       hooks: {
-        onStatusChange: (s) => {
+        onStatusChange: (s: { state: any; memberCount: any; }) => {
           if (!session) return;
           session.state = s.state;
           session.memberCount = s.memberCount;
@@ -209,7 +209,7 @@ export function createDocCollab({ appId, scheme, createBinding }) {
   // A network drop tears the room down; y-session fires onTeardown which
   // lands at leaveSession. This handles the symmetric "was already offline"
   // case — no auto-rejoin in v1.
-  networkState.on((next, prev) => {
+  networkState.on((next: string, prev: string) => {
     if (prev === undefined) return;
     if (prev === "online" && next !== "online" && sharedEntry) leaveSession();
   });

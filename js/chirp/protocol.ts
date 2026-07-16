@@ -7,6 +7,7 @@
 // evident: change any signed field and both the id check and the
 // signature check fail.
 
+import { ChirpEvent } from "../apps/chirp/store.js";
 import { bytesToHex, hexToBytes } from "../identity.js";
 
 export const ROOM = "cb-feed";
@@ -37,7 +38,7 @@ const enc = new TextEncoder();
 // Deterministic JSON: object keys sorted at EVERY depth, `undefined`
 // dropped, arrays preserved in order. Unlike a JSON array-replacer (which
 // filters nested keys too), this keeps nested objects like `media` intact.
-function canonicalJSON(value) {
+function canonicalJSON(value: any[]) {
   if (Array.isArray(value)) return "[" + value.map(canonicalJSON).join(",") + "]";
   if (value && typeof value === "object") {
     const keys = Object.keys(value)
@@ -49,7 +50,7 @@ function canonicalJSON(value) {
 }
 
 // Canonical JSON over the SIGNED fields (everything but `sig`).
-export function canonicalize(event) {
+export function canonicalize(event: { [x: string]: any; kind?: string; author?: string; ts?: number; text?: string; sig?: string; id?: string; media?: { w: number; mime: string; h: number; hash: string; } | { hash: string; h: number; w: number; mime: string; }; }) {
   const signed = {};
   for (const k of Object.keys(event)) {
     if (k === "sig") continue;
@@ -58,7 +59,7 @@ export function canonicalize(event) {
   return canonicalJSON(signed);
 }
 
-export async function eventId(event) {
+export async function eventId(event: any) {
   const bytes = enc.encode(canonicalize({ ...event, id: undefined }));
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return bytesToHex(new Uint8Array(digest));
@@ -67,7 +68,7 @@ export async function eventId(event) {
 // Build a fully-formed event from its fields + the author's signing key.
 // `fields` must include kind, author (pubkey hex), ts, and kind-specific
 // body (e.g. text). Returns { v, id, kind, author, ts, ...body, sig }.
-export async function makeEvent(fields, signingPrivateKey) {
+export async function makeEvent(fields: { kind: string; author: any; ts: number; text?: string; replyTo?: string; target?: string; comment?: string; media?: { hash: string; mime: string; w: number; h: number; }; }, signingPrivateKey: CryptoKey) {
   const base = { v: PROTOCOL_VERSION, ...fields };
   const id = await eventId(base);
   const withId = { ...base, id };
@@ -80,7 +81,7 @@ export async function makeEvent(fields, signingPrivateKey) {
 }
 
 const verifyKeyCache = new Map();
-async function importVerifyKey(pubkeyHex) {
+async function importVerifyKey(pubkeyHex: any) {
   let key = verifyKeyCache.get(pubkeyHex);
   if (key) return key;
   key = await crypto.subtle.importKey("raw", hexToBytes(pubkeyHex), { name: "Ed25519" }, true, [
@@ -92,7 +93,7 @@ async function importVerifyKey(pubkeyHex) {
 
 // True iff `id` matches the canonical body AND `sig` is a valid Ed25519
 // signature by `author` over the canonical signed body.
-export async function verifyEvent(event) {
+export async function verifyEvent(event: object) {
   try {
     if (!event || typeof event.sig !== "string" || typeof event.author !== "string") return false;
     if (event.id !== (await eventId(event))) return false;
@@ -112,7 +113,7 @@ export async function verifyEvent(event) {
 // A mention/hashtag token: the sigil, then 1–32 word chars, not preceded
 // by a word char (so emails like a@b don't match). Returns lowercased
 // unique values in first-seen order.
-function parseTokens(text, sigil) {
+function parseTokens(text: string, sigil: string) {
   if (typeof text !== "string") return [];
   const re = new RegExp(`(^|[^\\w])\\${sigil}([A-Za-z0-9_]{1,32})`, "g");
   const out = [];
@@ -128,11 +129,11 @@ function parseTokens(text, sigil) {
   return out;
 }
 
-export function parseMentions(text) {
+export function parseMentions(text: string) {
   return parseTokens(text, "@");
 }
 
-export function parseHashtags(text) {
+export function parseHashtags(text: string) {
   return parseTokens(text, "#");
 }
 
@@ -142,7 +143,7 @@ export function parseHashtags(text) {
 // against the post text. Replies and non-post kinds never match (search is for
 // discovering posts, not threads). Pure → bun-testable, reused by the relay
 // store query and the in-app local search.
-export function matchesQuery(event, query) {
+export function matchesQuery(event: ChirpEvent, query: string) {
   if (!event || event.kind !== EVENT_KINDS.POST || event.replyTo) return false;
   const q = String(query || "")
     .trim()
@@ -162,7 +163,7 @@ export function matchesQuery(event, query) {
 // empty string in the canonical JSON. `links` keeps only http(s) URLs (the
 // only schemes we'll render as clickable), trimmed, deduped, capped. `avatar`
 // is passed through only when it's a well-formed media ref ({ hash, mime }).
-export function sanitizeProfile(raw) {
+export function sanitizeProfile(raw: string | object) {
   const out = {};
   if (!raw || typeof raw !== "object") return out;
   const name = typeof raw.name === "string" ? raw.name.trim().slice(0, PROFILE_LIMITS.name) : "";

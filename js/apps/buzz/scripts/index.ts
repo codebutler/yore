@@ -36,7 +36,7 @@ function getDisabledSet() {
   }
 }
 
-function saveDisabledSet(set) {
+function saveDisabledSet(set: Set<unknown>) {
   try {
     localStorage.setItem(DISABLED_KEY, JSON.stringify([...set]));
   } catch {
@@ -49,9 +49,9 @@ export async function listScripts() {
   const entries = await vfs.list(SCRIPTS_DIR);
   const disabled = getDisabledSet();
   return entries
-    .filter((e) => e.type !== "folder" && e.name.endsWith(".wren"))
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((e) => ({
+    .filter((e: { type: string; name: string; }) => e.type !== "folder" && e.name.endsWith(".wren"))
+    .sort((a: { name: string; }, b: { name: any; }) => a.name.localeCompare(b.name))
+    .map((e: { name: unknown; path: any; }) => ({
       name: e.name,
       path: e.path,
       enabled: !disabled.has(e.name),
@@ -60,7 +60,7 @@ export async function listScripts() {
 }
 
 /** Flip enable/disable for a script. Persists across reloads and re-scans. */
-export async function setEnabled(name, enabled) {
+export async function setEnabled(name: unknown, enabled: boolean) {
   const set = getDisabledSet();
   if (enabled) set.delete(name);
   else set.add(name);
@@ -115,7 +115,7 @@ export async function reload() {
   }
 }
 
-async function ensureDirChain(path) {
+async function ensureDirChain(path: string) {
   const parts = path.split("/").filter(Boolean);
   let cur = "";
   for (const p of parts) {
@@ -136,8 +136,8 @@ async function ensureSeedScripts() {
 async function scan() {
   const entries = await vfs.list(SCRIPTS_DIR);
   const wrenFiles = entries
-    .filter((e) => e.type !== "folder" && e.name.endsWith(".wren"))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .filter((e: { type: string; name: string; }) => e.type !== "folder" && e.name.endsWith(".wren"))
+    .sort((a: { name: string; }, b: { name: any; }) => a.name.localeCompare(b.name));
   const disabled = getDisabledSet();
   for (const entry of wrenFiles) {
     if (disabled.has(entry.name)) {
@@ -165,7 +165,7 @@ async function scan() {
  * cancelled the send (mIRC /halt). Only the local user's non-alias sends
  * pass through here — script-generated Chat.msg output is never transformed.
  */
-export async function applyTransforms(chan, text) {
+export async function applyTransforms(chan: string, text: string) {
   let out = text;
   for (const s of scripts.values()) {
     if (!s.hasTransforms) continue;
@@ -186,7 +186,7 @@ export async function applyTransforms(chan, text) {
  * return true so the caller can swallow the literal send. Otherwise
  * returns false and the caller sends normally.
  */
-export async function maybeRunAlias(chan, text) {
+export async function maybeRunAlias(chan: string, text: string) {
   const parsed = parseAlias(text);
   if (!parsed) return false;
   let script = null;

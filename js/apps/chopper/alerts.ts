@@ -14,29 +14,29 @@ const SEPARATOR = "  ..  ";
 
 /** @param {Element | null} barEl
  *  @param {{ onPush?: (text?: string) => void }} [opts] */
-export function createAlerts(barEl, { onPush } = {}) {
+export function createAlerts(barEl: Element | null, { onPush }: { onPush?: (text?: string) => void; } = {}) {
   // Defensive: if the caller hands us a missing element (e.g. template
   // not yet mounted, or a teardown race), return a noop API so callers
   // can wire push/tick unconditionally without null-guarding.
   if (!barEl) {
     return {
-      push(/** @type {string} */ _text) {},
-      tick(/** @type {number} */ _now) {},
+      push(/** @type {string} */ _text: string) {},
+      tick(/** @type {number} */ _now: number) {},
       clear() {},
     };
   }
 
-  let queue = [];
-  let typing = null; // { text, i, acc }
+  let queue: string[] = [];
+  let typing: { acc: any; i: any; text: any; } = null; // { text, i, acc }
   let visible = "";
   let lastT = performance.now();
 
-  function push(text) {
+  function push(text: string) {
     queue.push(String(text).toUpperCase());
     if (typeof onPush === "function") onPush(text);
   }
 
-  function tick(now) {
+  function tick(now: number) {
     const dt = now - lastT;
     lastT = now;
     if (!typing && queue.length) {

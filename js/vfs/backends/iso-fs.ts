@@ -16,7 +16,7 @@ const SECTOR = 2048;
 /**
  * @param {{ blob: Blob, parsed: { volumeLabel: string, root: any }, key: string, rootName: string, icon?: string }} cfg
  */
-export function createIsoFs({ blob, parsed, key, rootName, icon = "px-cd" }) {
+export function createIsoFs({ blob, parsed, key, rootName, icon = "px-cd" }: { blob: Blob; parsed: { volumeLabel: string; root: any; }; key: string; rootName: string; icon?: string; }) {
   const idPrefix = "iso:" + key + ":";
 
   // Flatten the parsed tree into subPath → record once at mount time.
@@ -24,7 +24,7 @@ export function createIsoFs({ blob, parsed, key, rootName, icon = "px-cd" }) {
   const byPath = new Map();
   const childrenOf = new Map(); // subPath → record[]
 
-  function recordFor(node, subPath) {
+  function recordFor(node: { isDir: any; name: any; size: any; lba: any; }, subPath: string) {
     if (node.isDir) {
       return {
         id: idPrefix + subPath,
@@ -46,7 +46,7 @@ export function createIsoFs({ blob, parsed, key, rootName, icon = "px-cd" }) {
     };
   }
 
-  function indexDir(node, subPath) {
+  function indexDir(node: { children: any; }, subPath: string) {
     byPath.set(subPath, recordFor(node, subPath));
     const kids = [];
     for (const child of node.children || []) {
@@ -62,7 +62,7 @@ export function createIsoFs({ blob, parsed, key, rootName, icon = "px-cd" }) {
   }
   indexDir(parsed.root, "/");
 
-  function clean(rec) {
+  function clean(rec: { [x: string]: any; _lba: any; }) {
     if (!rec) return null;
     const { _lba, ...out } = rec;
     return out;
@@ -72,9 +72,9 @@ export function createIsoFs({ blob, parsed, key, rootName, icon = "px-cd" }) {
     name: "isoFS",
     readOnly: true,
     isWritablePath: () => false,
-    ownsId: (id) => typeof id === "string" && id.startsWith(idPrefix),
+    ownsId: (id: string) => typeof id === "string" && id.startsWith(idPrefix),
 
-    async list(sub) {
+    async list(sub: string) {
       const kids = childrenOf.get(sub);
       if (!kids) {
         const err = new Error("ENOENT: " + sub);
@@ -84,22 +84,22 @@ export function createIsoFs({ blob, parsed, key, rootName, icon = "px-cd" }) {
       return kids.map(clean);
     },
 
-    async stat(sub) {
+    async stat(sub: string) {
       return clean(byPath.get(sub));
     },
 
-    async statById(id) {
+    async statById(id: string) {
       if (!id.startsWith(idPrefix)) return null;
       return clean(byPath.get(id.slice(idPrefix.length)));
     },
 
-    async pathFor(id) {
+    async pathFor(id: string) {
       if (!id.startsWith(idPrefix)) return null;
       const sub = id.slice(idPrefix.length);
       return byPath.has(sub) ? sub : null;
     },
 
-    async readBlob(sub) {
+    async readBlob(sub: string) {
       const rec = byPath.get(sub);
       if (!rec) {
         const err = new Error("ENOENT: " + sub);

@@ -7,6 +7,86 @@
 // needs the container: create a blank doc, allocate object ids, and compute
 // an object's bounding box / pixel-snap. Shapes/tools land in later phases.
 
+import { BurstDoc } from "./burst-window";
+
+import { BurstObj } from "./burst-window";
+import { BurstStyle } from "./panels";
+
+import { BurstObj } from "./burst-window";
+
+import { BurstObj } from "./panels";
+
+import { BurstObj } from "./panels";
+
+import { BurstObj } from "./panels";
+
+import { BurstDoc, BurstBox } from "./burst-window";
+
+import { BurstObj, BurstDoc } from "./panels";
+
+import { BurstDoc } from "./burst-window";
+import { BurstId } from "./panels";
+
+import { BurstDoc } from "./burst-window";
+import { BurstId } from "./panels";
+
+import { BurstDoc } from "./burst-window";
+import { BurstId } from "./panels";
+
+import { BurstDoc } from "./burst-window";
+
+import { BurstDoc } from "./burst-window";
+
+import { BurstDoc } from "./burst-window";
+import { BurstId } from "./panels";
+
+import { BurstObj, BurstBox } from "./burst-window";
+
+import { BurstObj } from "./burst-window";
+
+import { BurstDoc } from "./burst-window";
+
+import { BurstDoc } from "./burst-window";
+import { BurstId } from "./panels";
+
+import { BurstDoc } from "./burst-window";
+import { BurstId } from "./panels";
+
+import { BurstDoc, BurstObj } from "./burst-window";
+
+import { BurstDoc } from "./burst-window";
+
+import { BurstDoc } from "./burst-window";
+
+import { BurstObj } from "./burst-window";
+
+import { BurstDoc } from "./burst-window";
+
+import { BurstDoc } from "./burst-window";
+
+import { BurstDoc } from "./burst-window";
+
+import { BurstDoc } from "./burst-window";
+
+import { BurstObj } from "./burst-window";
+
+import { BurstObj } from "./burst-window";
+
+import { BurstDoc } from "./burst-window";
+import { BurstId } from "./panels";
+
+import { BurstDoc, BurstBox } from "./burst-window";
+
+import { BurstSymbol } from "./burst-window";
+
+import { BurstDoc } from "./burst-window";
+import { BurstId } from "./panels";
+
+import { BurstDoc } from "./burst-window";
+import { BurstId } from "./panels";
+
+import { BurstDoc } from "./burst-window";
+
 export const DOC_VERSION = 1;
 
 export const DEFAULT_WIDTH = 480;
@@ -17,7 +97,7 @@ export const DEFAULT_HEIGHT = 360;
  * @param {number} [w]
  * @param {number} [h]
  */
-export function newDoc(w = DEFAULT_WIDTH, h = DEFAULT_HEIGHT) {
+export function newDoc(w: number = DEFAULT_WIDTH, h: number = DEFAULT_HEIGHT) {
   return {
     version: DOC_VERSION,
     width: Math.max(1, Math.round(w)),
@@ -41,10 +121,10 @@ export function newDoc(w = DEFAULT_WIDTH, h = DEFAULT_HEIGHT) {
  * that replaces them. Returns { symbol, instance }; the caller removes the
  * originals and adds the instance.
  */
-export function createSymbolFromSelection(doc, objs, name) {
+export function createSymbolFromSelection(doc: BurstDoc, objs: any[], name: string) {
   if (!objs.length) return null;
   const box = unionBox(objs);
-  const children = objs.map((o) => {
+  const children = objs.map((o: any) => {
     const clone = structuredClone(o);
     moveObj(clone, -box.x, -box.y); // normalize to the symbol's origin
     return clone;
@@ -64,7 +144,7 @@ export function createSymbolFromSelection(doc, objs, name) {
 }
 
 /** A placed instance of a symbol (behaves like a box for move/resize). */
-export function createInstance(doc, symbolId, x, y, w, h) {
+export function createInstance(doc: BurstDoc, symbolId: BurstId, x: number, y: number, w: number, h: number) {
   return {
     id: allocId(doc),
     kind: "instance",
@@ -82,12 +162,12 @@ export function createInstance(doc, symbolId, x, y, w, h) {
   };
 }
 
-export function findSymbol(doc, symbolId) {
-  return (doc.symbols || []).find((s) => s.id === symbolId) || null;
+export function findSymbol(doc: BurstDoc, symbolId: BurstId) {
+  return (doc.symbols || []).find((s: { id: any; }) => s.id === symbolId) || null;
 }
 
 /** Recompute a symbol's box from its children (after a master edit). */
-export function syncSymbolBox(symbol) {
+export function syncSymbolBox(symbol: BurstSymbol) {
   const b = unionBox(symbol.children);
   symbol.w = b ? b.x + b.w : 0; // children are origin-anchored; extent from 0
   symbol.h = b ? b.y + b.h : 0;
@@ -97,7 +177,7 @@ export function syncSymbolBox(symbol) {
 // Named export rectangles (Fireworks slices). They are NOT part of the
 // rendered document — they're guides + per-region PNG export targets.
 
-export function addSlice(doc, rect, name) {
+export function addSlice(doc: BurstDoc, rect: BurstBox, name: string) {
   if (!Array.isArray(doc.slices)) doc.slices = [];
   const id = allocId(doc);
   const slice = {
@@ -112,29 +192,29 @@ export function addSlice(doc, rect, name) {
   return slice;
 }
 
-export function removeSlice(doc, sliceId) {
+export function removeSlice(doc: BurstDoc, sliceId: BurstId) {
   if (!Array.isArray(doc.slices)) return false;
-  const i = doc.slices.findIndex((s) => s.id === sliceId);
+  const i = doc.slices.findIndex((s: { id: any; }) => s.id === sliceId);
   if (i < 0) return false;
   doc.slices.splice(i, 1);
   return true;
 }
 
 /** Allocate and reserve the next monotonic object id, mutating `doc`. */
-export function allocId(doc) {
+export function allocId(doc: { version?: number; width?: number; height?: number; bg?: string; layers?: { id: number; name: string; visible: boolean; locked: boolean; objects: any[]; }[] | { id: number; name: string; visible: boolean; locked: boolean; objects: any[]; }[]; styles?: any[]; slices?: any[]; symbols?: any[]; nextId: any; }) {
   const id = doc.nextId || 1;
   doc.nextId = id + 1;
   return id;
 }
 
 /** Every object across every layer, bottom-to-top. */
-export function allObjects(doc) {
-  const out = [];
+export function allObjects(doc: { version?: number; width?: number; height?: number; bg?: string; layers: any; styles?: any[]; slices?: any[]; symbols?: any[]; nextId?: number; }) {
+  const out: any[] = [];
   for (const layer of doc.layers) walk(layer.objects, out);
   return out;
 }
 
-function walk(objects, out) {
+function walk(objects: any, out: any[]) {
   for (const obj of objects) {
     out.push(obj);
     if (obj.kind === "group" && Array.isArray(obj.children)) walk(obj.children, out);
@@ -146,7 +226,7 @@ function walk(objects, out) {
  * rotation (a rotation-aware box is a later-phase concern). Returns
  * { x, y, w, h }.
  */
-export function bbox(obj) {
+export function bbox(obj: BurstObj) {
   if (obj.kind === "line") {
     const x = Math.min(obj.x, obj.x2);
     const y = Math.min(obj.y, obj.y2);
@@ -175,7 +255,7 @@ export function bbox(obj) {
 }
 
 /** Union of several objects' boxes, or null for an empty list. */
-export function unionBox(objs) {
+export function unionBox(objs: BurstObj[] | { kind: string; x: number; y: number; w: number; h: number; }[]) {
   let box = null;
   for (const obj of objs) {
     const b = bbox(obj);
@@ -193,7 +273,7 @@ export function unionBox(objs) {
 }
 
 /** Snap a coordinate to the integer pixel grid (the Fireworks crisp look). */
-export function snapPx(v) {
+export function snapPx(v: number) {
   return Math.round(v);
 }
 
@@ -201,7 +281,7 @@ export function snapPx(v) {
  * Point-in-box hit test in document coordinates. `pad` widens the box (e.g.
  * for fat-finger / stroke tolerance).
  */
-export function hitBox(box, px, py, pad = 0) {
+export function hitBox(box: { x: any; y: any; w: any; h: any; }, px: number, py: number, pad = 0) {
   return (
     px >= box.x - pad && px <= box.x + box.w + pad && py >= box.y - pad && py <= box.y + box.h + pad
   );
@@ -225,7 +305,7 @@ export function defaultStroke() {
   };
 }
 
-function base(doc, kind, x, y, w, h, name) {
+function base(doc: any, kind: string, x: number, y: number, w: number, h: number, name: string) {
   return {
     id: allocId(doc),
     kind,
@@ -243,16 +323,16 @@ function base(doc, kind, x, y, w, h, name) {
 }
 
 /** Rect from a normalized box (rx = corner radius). */
-export function createRect(doc, x, y, w, h, rx = 0) {
+export function createRect(doc: BurstDoc, x: number, y: number, w: number, h: number, rx = 0) {
   return { ...base(doc, "rect", x, y, w, h, "Rectangle"), rx };
 }
 
-export function createEllipse(doc, x, y, w, h) {
+export function createEllipse(doc: BurstDoc, x: number, y: number, w: number, h: number) {
   return base(doc, "ellipse", x, y, w, h, "Ellipse");
 }
 
 /** Line is stored by its two endpoints; x/y/w/h mirror the bbox for Base. */
-export function createLine(doc, x1, y1, x2, y2) {
+export function createLine(doc: BurstDoc, x1: number, y1: number, x2: number, y2: number) {
   const x = Math.min(x1, x2);
   const y = Math.min(y1, y2);
   const obj = base(doc, "line", x, y, Math.abs(x2 - x1), Math.abs(y2 - y1), "Line");
@@ -270,9 +350,9 @@ export function createLine(doc, x1, y1, x2, y2) {
  * control point and h2 the outgoing one (absolute coords). Anchors with no
  * handles render as straight segments; with handles, as cubic béziers.
  */
-export function createPath(doc, points, closed = false) {
+export function createPath(doc: BurstDoc, points: any[], closed = false) {
   const obj = base(doc, "path", 0, 0, 0, 0, "Path");
-  obj.points = points.map((p) => {
+  obj.points = points.map((p: { x: any; y: any; h1: any[]; h2: any[]; }) => {
     const a = { x: p.x, y: p.y };
     if (p.h1) a.h1 = [p.h1[0], p.h1[1]];
     if (p.h2) a.h2 = [p.h2[0], p.h2[1]];
@@ -286,7 +366,7 @@ export function createPath(doc, points, closed = false) {
 
 // Keep the Base x/y/w/h fields in sync with a path's points so generic box
 // consumers (status, layers) stay correct.
-export function syncPathBox(obj) {
+export function syncPathBox(obj: BurstObj) {
   const b = bbox(obj);
   obj.x = b.x;
   obj.y = b.y;
@@ -298,7 +378,7 @@ export function syncPathBox(obj) {
  * Text object. `w`/`h` are an initial estimate; the editor measures the
  * rendered box and writes back the real extent.
  */
-export function createText(doc, x, y, text, size = 18) {
+export function createText(doc: BurstDoc, x: number, y: number, text: string | any[], size = 18) {
   const obj = base(doc, "text", x, y, Math.max(20, text.length * size * 0.6), size * 1.3, "Text");
   obj.text = text;
   obj.font = "VT323, monospace";
@@ -312,7 +392,7 @@ export function createText(doc, x, y, text, size = 18) {
 }
 
 /** Embedded bitmap (data: URL src). The only raster citizen in Burst. */
-export function createBitmap(doc, x, y, w, h, src) {
+export function createBitmap(doc: BurstDoc, x: number, y: number, w: number, h: number, src: string) {
   const obj = base(doc, "bitmap", x, y, w, h, "Image");
   obj.src = src;
   obj.fill = null;
@@ -321,7 +401,7 @@ export function createBitmap(doc, x, y, w, h, src) {
 }
 
 /** Normalize a drag (start → current) into a positive-extent box. */
-export function normalizeBox(x0, y0, x1, y1) {
+export function normalizeBox(x0: number, y0: number, x1: number, y1: number) {
   return {
     x: Math.min(x0, x1),
     y: Math.min(y0, y1),
@@ -333,23 +413,23 @@ export function normalizeBox(x0, y0, x1, y1) {
 // ── Layer / object mutation ───────────────────────────────────────────
 
 /** Append an object to the top of the given layer (default: first layer). */
-export function addObject(doc, obj, layerIndex = 0) {
+export function addObject(doc: BurstDoc, obj: BurstObj, layerIndex = 0) {
   const layer = doc.layers[layerIndex] || doc.layers[0];
   layer.objects.push(obj);
   return obj;
 }
 
 /** Find an object (and its containing array + index) by id. */
-export function findById(doc, id) {
+export function findById(doc: BurstDoc, id: BurstId) {
   for (const layer of doc.layers) {
-    const i = layer.objects.findIndex((o) => o.id === id);
+    const i = layer.objects.findIndex((o: { id: any; }) => o.id === id);
     if (i >= 0) return { obj: layer.objects[i], list: layer.objects, index: i, layer };
   }
   return null;
 }
 
 /** Remove an object by id; returns true if removed. */
-export function removeById(doc, id) {
+export function removeById(doc: BurstDoc, id: BurstId) {
   const found = findById(doc, id);
   if (!found) return false;
   found.list.splice(found.index, 1);
@@ -360,7 +440,7 @@ export function removeById(doc, id) {
  * Topmost object whose bbox contains the point, searched front-to-back
  * across visible, unlocked layers. Returns the object or null.
  */
-export function topmostAt(doc, px, py, pad = 0) {
+export function topmostAt(doc: BurstDoc, px: number, py: number, pad = 0) {
   for (let li = doc.layers.length - 1; li >= 0; li--) {
     const layer = doc.layers[li];
     if (!layer.visible || layer.locked) continue;
@@ -373,7 +453,7 @@ export function topmostAt(doc, px, py, pad = 0) {
 }
 
 /** Translate an object by (dx, dy), keeping line/path geometry in sync. */
-export function moveObj(obj, dx, dy) {
+export function moveObj(obj: BurstObj, dx: number, dy: number) {
   obj.x += dx;
   obj.y += dy;
   if (obj.kind === "line") {
@@ -409,7 +489,7 @@ export function moveObj(obj, dx, dy) {
  * Resize an object to a new box, mapping line endpoints proportionally so a
  * line tracks the box it was drawn in.
  */
-export function setBox(obj, box) {
+export function setBox(obj: BurstObj, box: BurstBox) {
   if (obj.kind === "line") {
     const old = bbox(obj);
     const sx = old.w === 0 ? 1 : box.w / old.w;
@@ -422,8 +502,8 @@ export function setBox(obj, box) {
     const old = bbox(obj);
     const sx = old.w === 0 ? 1 : box.w / old.w;
     const sy = old.h === 0 ? 1 : box.h / old.h;
-    const mapX = (vx) => box.x + (vx - old.x) * sx;
-    const mapY = (vy) => box.y + (vy - old.y) * sy;
+    const mapX = (vx: number) => box.x + (vx - old.x) * sx;
+    const mapY = (vy: number) => box.y + (vy - old.y) * sy;
     if (obj.subpaths) {
       for (const ring of obj.subpaths)
         for (const p of ring) {
@@ -462,7 +542,7 @@ export function setBox(obj, box) {
 }
 
 /** Z-order. `where` ∈ "front" | "back" | "up" | "down". */
-export function reorder(doc, id, where) {
+export function reorder(doc: BurstDoc, id: BurstId, where: string) {
   const found = findById(doc, id);
   if (!found) return false;
   const { list, index } = found;
@@ -476,7 +556,7 @@ export function reorder(doc, id, where) {
 }
 
 /** Snap a box's position + size to the integer pixel grid. */
-export function snapBox(box) {
+export function snapBox(box: { x: any; y: any; w: any; h: any; }) {
   return { x: snapPx(box.x), y: snapPx(box.y), w: snapPx(box.w), h: snapPx(box.h) };
 }
 
@@ -486,7 +566,7 @@ export function snapBox(box) {
 // inside a group) is a later refinement — for now a group moves/resizes as
 // one unit.
 
-export function syncGroupBox(obj) {
+export function syncGroupBox(obj: { id?: any; kind?: string; name?: string; x: any; y: any; w: any; h: any; rotation?: number; opacity?: number; fill?: any; stroke?: any; effects?: any[]; children: any; }) {
   const b = unionBox(obj.children) || { x: 0, y: 0, w: 0, h: 0 };
   obj.x = b.x;
   obj.y = b.y;
@@ -499,14 +579,14 @@ export function syncGroupBox(obj) {
  * replaces them at the position of the front-most member. Returns the new
  * group, or null if the objects span layers / there are fewer than two.
  */
-export function groupObjects(doc, objs) {
+export function groupObjects(doc: BurstDoc, objs: any[]) {
   if (objs.length < 2) return null;
-  const ids = new Set(objs.map((o) => o.id));
+  const ids = new Set(objs.map((o: { id: any; }) => o.id));
   for (const layer of doc.layers) {
-    const ordered = layer.objects.filter((o) => ids.has(o.id));
+    const ordered = layer.objects.filter((o: { id: unknown; }) => ids.has(o.id));
     if (ordered.length !== objs.length) continue; // must all live in this layer
-    const insertAt = layer.objects.findIndex((o) => ids.has(o.id));
-    layer.objects = layer.objects.filter((o) => !ids.has(o.id));
+    const insertAt = layer.objects.findIndex((o: { id: unknown; }) => ids.has(o.id));
+    layer.objects = layer.objects.filter((o: { id: unknown; }) => !ids.has(o.id));
     const group = {
       id: allocId(doc),
       kind: "group",
@@ -532,7 +612,7 @@ export function groupObjects(doc, objs) {
 // ── Layers ────────────────────────────────────────────────────────────
 
 /** Append a new empty layer on top; returns it. */
-export function addLayer(doc, name) {
+export function addLayer(doc: BurstDoc, name: undefined) {
   const id = allocId(doc);
   const layer = {
     id,
@@ -546,21 +626,21 @@ export function addLayer(doc, name) {
 }
 
 /** Remove a layer by id (never the last one). Returns true if removed. */
-export function removeLayer(doc, layerId) {
+export function removeLayer(doc: BurstDoc, layerId: BurstId) {
   if (doc.layers.length <= 1) return false;
-  const i = doc.layers.findIndex((l) => l.id === layerId);
+  const i = doc.layers.findIndex((l: { id: any; }) => l.id === layerId);
   if (i < 0) return false;
   doc.layers.splice(i, 1);
   return true;
 }
 
 /** Index of a layer by id (or -1). */
-export function layerIndex(doc, layerId) {
-  return doc.layers.findIndex((l) => l.id === layerId);
+export function layerIndex(doc: BurstDoc, layerId: BurstId) {
+  return doc.layers.findIndex((l: { id: any; }) => l.id === layerId);
 }
 
 /** Move a layer up (dir +1, toward front) or down (dir -1) in the stack. */
-export function moveLayer(doc, layerId, dir) {
+export function moveLayer(doc: { version?: number; width?: number; height?: number; bg?: string; layers: any; styles?: any[]; slices?: any[]; symbols?: any[]; nextId?: number; }, layerId: any, dir: number) {
   const i = layerIndex(doc, layerId);
   const j = i + dir;
   if (i < 0 || j < 0 || j >= doc.layers.length) return false;
@@ -569,13 +649,13 @@ export function moveLayer(doc, layerId, dir) {
 }
 
 /** Dissolve a group, splicing its children back in place. Returns child ids. */
-export function ungroupObject(doc, groupId) {
+export function ungroupObject(doc: BurstDoc, groupId: BurstId) {
   for (const layer of doc.layers) {
-    const i = layer.objects.findIndex((o) => o.id === groupId && o.kind === "group");
+    const i = layer.objects.findIndex((o: { id: any; kind: string; }) => o.id === groupId && o.kind === "group");
     if (i >= 0) {
       const group = layer.objects[i];
       layer.objects.splice(i, 1, ...group.children);
-      return group.children.map((c) => c.id);
+      return group.children.map((c: { id: any; }) => c.id);
     }
   }
   return [];
@@ -586,7 +666,7 @@ export function ungroupObject(doc, groupId) {
  * right | top | vcenter | bottom. Moves by a delta so line/path geometry
  * stays intact.
  */
-export function alignInDoc(obj, doc, where) {
+export function alignInDoc(obj: BurstObj, doc: BurstDoc, where: string) {
   const b = bbox(obj);
   let dx = 0;
   let dy = 0;
@@ -600,12 +680,12 @@ export function alignInDoc(obj, doc, where) {
 }
 
 /** Do two boxes overlap (used for marquee rubber-band selection)? */
-export function boxesIntersect(a, b) {
+export function boxesIntersect(a: { x: any; y: any; w: any; h: any; }, b: { x: any; y: any; w: any; h: any; }) {
   return !(a.x + a.w < b.x || b.x + b.w < a.x || a.y + a.h < b.y || b.y + b.h < a.y);
 }
 
 /** Objects whose bbox intersects `rect`, across visible/unlocked layers. */
-export function objectsInRect(doc, rect) {
+export function objectsInRect(doc: BurstDoc, rect: BurstBox) {
   const out = [];
   for (const layer of doc.layers) {
     if (!layer.visible || layer.locked) continue;
@@ -620,7 +700,7 @@ export function objectsInRect(doc, rect) {
  * Align several objects relative to their shared union box. `where` ∈ left |
  * hcenter | right | top | vcenter | bottom. Delta-based so geometry survives.
  */
-export function alignObjects(objs, where) {
+export function alignObjects(objs: string | any[], where: string) {
   if (objs.length < 2) return;
   const u = unionBox(objs);
   for (const obj of objs) {
@@ -641,7 +721,7 @@ export function alignObjects(objs, where) {
  * Evenly distribute objects so the gaps between them are equal along `axis`
  * ("h" or "v"). Needs ≥3 objects; the outermost two stay put.
  */
-export function distributeObjects(objs, axis) {
+export function distributeObjects(objs: string | any[], axis: string) {
   if (objs.length < 3) return;
   const horiz = axis === "h";
   const sorted = [...objs].sort((a, b) => center(a, horiz) - center(b, horiz));
@@ -665,7 +745,7 @@ export function distributeObjects(objs, axis) {
   }
 }
 
-function center(obj, horiz) {
+function center(obj: any, horiz: boolean) {
   const b = bbox(obj);
   return horiz ? b.x + b.w / 2 : b.y + b.h / 2;
 }
@@ -698,7 +778,7 @@ export function makeRadialFill(c0 = "#ffffff", c1 = "#4a90d9") {
  * Switch a fill between solid/linear/radial, preserving a representative
  * color so toggling type doesn't lose the user's hue.
  */
-export function convertFill(fill, type) {
+export function convertFill(fill: { type: string; stops: { offset: number; color: string; }[]; } | { type: string; color: any; }, type: string) {
   const color = fill?.type === "solid" ? fill.color : fill?.stops?.[0]?.color || "#4a90d9";
   if (type === "solid") return { type: "solid", color };
   if (type === "linear") return makeLinearFill(color, fill?.stops?.[1]?.color || "#1f3a5f");
@@ -709,7 +789,7 @@ export function convertFill(fill, type) {
 // A per-object, re-orderable, non-destructive filter stack (Fireworks Live
 // Filters). Each factory returns a fresh effect with sane defaults.
 
-export function makeEffect(type) {
+export function makeEffect(type: string) {
   switch (type) {
     case "shadow":
       return { type: "shadow", dx: 3, dy: 3, blur: 3, color: "#000000" };
@@ -724,19 +804,19 @@ export function makeEffect(type) {
   }
 }
 
-export function addEffect(obj, type) {
+export function addEffect(obj: BurstObj, type: string) {
   if (!Array.isArray(obj.effects)) obj.effects = [];
   const fx = makeEffect(type);
   obj.effects.push(fx);
   return fx;
 }
 
-export function removeEffect(obj, index) {
+export function removeEffect(obj: BurstObj, index: number) {
   if (Array.isArray(obj.effects)) obj.effects.splice(index, 1);
 }
 
 /** Move an effect up (dir -1) or down (dir +1) in the stack. */
-export function moveEffect(obj, index, dir) {
+export function moveEffect(obj: BurstObj, index: number, dir: number) {
   const fx = obj.effects;
   const j = index + dir;
   if (!fx || j < 0 || j >= fx.length) return;
@@ -746,7 +826,7 @@ export function moveEffect(obj, index, dir) {
 // ── Styles (reusable fill+stroke+effects bundles) ─────────────────────
 
 /** Capture the selection's look as a named style (deep-cloned). */
-export function styleFromObject(name, obj) {
+export function styleFromObject(name: string, obj: BurstObj) {
   return {
     name,
     fill: obj.fill ? structuredClone(obj.fill) : null,
@@ -756,16 +836,16 @@ export function styleFromObject(name, obj) {
 }
 
 /** Apply a saved style's look onto an object (deep-cloned, by name ref). */
-export function applyStyle(obj, style) {
+export function applyStyle(obj: BurstObj, style: BurstStyle) {
   obj.fill = style.fill ? structuredClone(style.fill) : null;
   obj.stroke = style.stroke ? structuredClone(style.stroke) : null;
   obj.effects = Array.isArray(style.effects) ? structuredClone(style.effects) : [];
   obj.styleRef = style.name;
 }
 
-export function addStyle(doc, style) {
+export function addStyle(doc: BurstDoc, style: { name: any; fill?: any; stroke?: any; effects?: any; }) {
   if (!Array.isArray(doc.styles)) doc.styles = [];
-  const i = doc.styles.findIndex((s) => s.name === style.name);
+  const i = doc.styles.findIndex((s: { name: any; }) => s.name === style.name);
   if (i >= 0) doc.styles[i] = style;
   else doc.styles.push(style);
   return style;

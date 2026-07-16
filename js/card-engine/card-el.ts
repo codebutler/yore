@@ -3,12 +3,14 @@
 // dataset carries the card identity so anim.js / dnd.js can find it by id
 // after re-renders.
 
+import { Card } from "../apps/solitaire/games/types.ts";
+import { Card } from "../apps/solitaire/games/types.ts";
 import { isRed, rankLabel } from "./deck.ts";
 
 export const CARD_W = 60;
 export const CARD_H = 84;
 
-export function makeCardEl(card) {
+export function makeCardEl(card: Card) {
   const el = document.createElement("div");
   el.className = "card" + (isRed(card) ? " red" : " black") + (card.faceUp ? "" : " down");
   el.dataset.id = card.id;
@@ -20,7 +22,7 @@ export function makeCardEl(card) {
   return el;
 }
 
-function renderFace(el, card) {
+function renderFace(el: HTMLDivElement, card: { faceUp: any; rank: any; suit: string; }) {
   el.replaceChildren();
   if (!card.faceUp) {
     const back = document.createElement("div");
@@ -46,7 +48,7 @@ function renderFace(el, card) {
 // Re-render an existing element when its card flips (faceUp toggled).
 // Mutates in place — preserves the same element reference, which matters
 // because dnd.js may already be holding it.
-export function setFaceUp(el, card, faceUp) {
+export function setFaceUp(el: HTMLElement, card: Card, faceUp: boolean) {
   card.faceUp = faceUp;
   el.classList.toggle("down", !faceUp);
   renderFace(el, card);

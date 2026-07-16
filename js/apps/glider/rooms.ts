@@ -24,6 +24,8 @@
 // more clocks + sparker outlets; the study is densely packed before
 // the vent ride into the attic.
 
+import { Room } from "./game";
+
 export const START_ROOM_ID = "kitchen";
 export const GOAL_ROOM_ID = "attic";
 
@@ -189,6 +191,6 @@ export const ROOMS = {
   },
 };
 
-export function spawnFor(room) {
+export function spawnFor(room: Room) {
   return room?.spawn || { x: 60, y: 180 };
 }

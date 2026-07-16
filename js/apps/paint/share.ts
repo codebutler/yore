@@ -31,7 +31,7 @@ const CURSOR_THROTTLE_MS = 50;
 
 // At most one Paint window can be sharing at a time. Tracks the entry
 // (Paint window state object) that currently owns the board.
-let sharedEntry = null;
+let sharedEntry: null = null;
 /**
  * @type {{
  *   role: string,
@@ -45,13 +45,23 @@ let sharedEntry = null;
  *   leaving: boolean,
  * } | null}
  */
-let board = null;
+let board: {
+    role: string;
+    state: string;
+    ydoc: any;
+    yArr: any;
+    awareness: any;
+    session: { leave: () => Promise<void>; };
+    yArrObserver: any;
+    memberCount: number;
+    leaving: boolean;
+} | null = null;
 
-export function isSharing(entry) {
+export function isSharing(entry: any) {
   return sharedEntry === entry && board !== null;
 }
 
-function setLocalAwarenessUser(awareness) {
+function setLocalAwarenessUser(awareness: awarenessProtocol.Awareness) {
   const id = currentIdentity();
   awareness.setLocalState({
     user: {
@@ -63,7 +73,7 @@ function setLocalAwarenessUser(awareness) {
 
 // Internal: set up Y.Doc / Y.Array / awareness and join the session.
 // `conn` = { roomId, password, role, expectHostPubkey? }
-async function beginSession(entry, conn, hooks) {
+async function beginSession(entry: { share: { hooks: any; lastCursorSentAt?: number; rafId?: null; }; baseCtx: CanvasRenderingContext2D; win: { getAttribute: (arg0: string) => any; }; }, conn: { roomId: any; password: any; role: any; expectHostPubkey?: any; }, hooks: any) {
   if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
   if (board) await leaveBoard();
 
@@ -83,7 +93,7 @@ async function beginSession(entry, conn, hooks) {
   // sync handshake's initial backfill triggers applyStroke for every
   // historical stroke. Walk the delta: for each `insert` op, iterate
   // the items and applyStroke.
-  const yArrObserver = (event, transaction) => {
+  const yArrObserver = (event: { changes: { delta: any[]; }; }, transaction: { origin: string; }) => {
     if (transaction.origin === "local") return;
     const delta = event.changes?.delta || [];
     for (const op of delta) {
@@ -120,7 +130,7 @@ async function beginSession(entry, conn, hooks) {
     ydoc,
     awareness,
     hooks: {
-      onStatusChange: (s) => {
+      onStatusChange: (s: { memberCount: number; state: string; }) => {
         if (!board) return;
         board.memberCount = s.memberCount;
         board.state = s.state;
@@ -150,7 +160,7 @@ async function beginSession(entry, conn, hooks) {
 }
 
 // Host entry point: mint a fresh secret, join as host, return invite URL.
-export async function startHost(entry, hooks) {
+export async function startHost(entry: any, hooks: any) {
   await loadIdentity();
   const id = currentIdentity();
   if (!id?.signingPubkey)
@@ -162,7 +172,7 @@ export async function startHost(entry, hooks) {
 }
 
 // Peer entry point: join an existing board via descriptor { roomId, secret, hostPubkey }.
-export async function startPeer(entry, descriptor, hooks) {
+export async function startPeer(entry: any, descriptor: { roomId: any; secret: any; hostPubkey: any; }, hooks: any) {
   await beginSession(
     entry,
     {
@@ -175,7 +185,7 @@ export async function startPeer(entry, descriptor, hooks) {
   );
 }
 
-export async function stopSharing(entry) {
+export async function stopSharing(entry: { share: { hooks: any; }; }) {
   if (sharedEntry !== entry) return;
   const hooks = entry.share?.hooks;
   await leaveBoard();
@@ -206,7 +216,7 @@ async function leaveBoard() {
 // push it to peers via Y.Array. The transact origin 'local' prevents the
 // yArrObserver from double-painting strokes that the local pointer handler
 // already drew.
-export async function broadcastStroke(entry, stroke) {
+export async function broadcastStroke(entry: any, stroke: { strokeId: any; }) {
   if (!isSharing(entry) || !board) return;
   const id = currentIdentity();
   const enriched = {
@@ -221,7 +231,7 @@ export async function broadcastStroke(entry, stroke) {
   }, "local");
 }
 
-export function broadcastCursor(entry, x, y) {
+export function broadcastCursor(entry: { share: { lastCursorSentAt: number; }; }, x: number, y: number) {
   if (!isSharing(entry) || !board) return;
   const now = Date.now();
   if (now - entry.share.lastCursorSentAt < CURSOR_THROTTLE_MS) return;
@@ -233,7 +243,7 @@ export function broadcastCursor(entry, x, y) {
   });
 }
 
-export function startCursorLoop(entry, cursorCanvas) {
+export function startCursorLoop(entry: { share: { rafId: number; }; }, cursorCanvas: { getContext: (arg0: string) => any; }) {
   if (!entry.share || entry.share.rafId) return;
   const ctx = cursorCanvas.getContext("2d");
   const tick = () => {
@@ -249,7 +259,7 @@ export function startCursorLoop(entry, cursorCanvas) {
   entry.share.rafId = requestAnimationFrame(tick);
 }
 
-export function stopCursorLoop(entry, cursorCanvas) {
+export function stopCursorLoop(entry: { share: { rafId: number; }; }, cursorCanvas: { getContext: (arg0: string) => any; width: any; height: any; }) {
   if (entry.share?.rafId) cancelAnimationFrame(entry.share.rafId);
   if (entry.share) entry.share.rafId = null;
   if (cursorCanvas) {
@@ -258,7 +268,7 @@ export function stopCursorLoop(entry, cursorCanvas) {
   }
 }
 
-function renderCursors(entry, canvas, ctx) {
+function renderCursors(entry: any, canvas: { width: any; height: any; }, ctx: { clearRect: (arg0: number, arg1: number, arg2: any, arg3: any) => void; fillStyle: string; beginPath: () => void; moveTo: (arg0: any, arg1: any) => void; lineTo: (arg0: any, arg1: any) => void; closePath: () => void; fill: () => void; font: string; textBaseline: string; measureText: (arg0: any) => { (): any; new(): any; width: number; }; fillRect: (arg0: any, arg1: any, arg2: any, arg3: number) => void; fillText: (arg0: any, arg1: any, arg2: any) => void; }) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (!board) return;
   const localId = board.awareness.clientID;

@@ -11,11 +11,11 @@ import { listMounts, isEjectable, stat } from "../../vfs/index.js";
 import { listMounters, mountByType, mountEntry, ejectVolume } from "../../vfs/mounters.ts";
 
 export const desktop = {
-  async open(target) {
+  async open(target: string | number) {
     if (APPS[target]) return openApp(target);
     throw new Error(`${target}: not an app`);
   },
-  async quit(target) {
+  async quit(target: string | number) {
     if (APPS[target]) return quitApp(target);
     throw new Error(`${target}: not running`);
   },
@@ -35,13 +35,13 @@ export const desktop = {
 
   // Picker-style mount by type name (`mount host`). Volume path, null
   // on cancel, undefined when `type` isn't a device-style mounter.
-  async mountType(type) {
+  async mountType(type: any) {
     return mountByType(type);
   },
 
   // Mount a file entry by absolute VFS path with whichever mounter
   // claims it → the volume's mount path.
-  async mountPath(absPath) {
+  async mountPath(absPath: any) {
     const entry = await stat(absPath);
     if (!entry) throw new Error(`${absPath}: no such file`);
     if (entry.type === "folder") throw new Error(`${absPath}: is a folder`);
@@ -49,7 +49,7 @@ export const desktop = {
   },
 
   // Eject a removable volume by mount path, whatever its type.
-  async unmount(path) {
+  async unmount(path: any) {
     return ejectVolume(path);
   },
 };

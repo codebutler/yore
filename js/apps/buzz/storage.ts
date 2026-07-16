@@ -8,7 +8,7 @@
 const DB_NAME = "cb-chat";
 const DB_VERSION = 1;
 
-let dbPromise = null;
+let dbPromise: Promise<unknown> = null;
 
 function openDb() {
   if (dbPromise) return dbPromise;
@@ -42,33 +42,33 @@ function openDb() {
   return dbPromise;
 }
 
-function tx(store, mode = "readonly") {
-  return openDb().then((db) => db.transaction(store, mode).objectStore(store));
+function tx(store: string, mode = "readonly") {
+  return openDb().then((db: { transaction: (arg0: any, arg1: string) => { (): any; new(): any; objectStore: { (arg0: any): any; new(): any; }; }; }) => db.transaction(store, mode).objectStore(store));
 }
 
-function reqP(req) {
+function reqP(req: { onsuccess: () => void; result: unknown; onerror: () => void; error: any; }) {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-export async function getBuddy(pubkey) {
+export async function getBuddy(pubkey: any) {
   return reqP((await tx("buddies")).get(pubkey));
 }
 
-export async function setBuddy(pubkey, rec) {
+export async function setBuddy(pubkey: string, rec: { screenName: string; addedTs: number; notes: string; blocked: boolean; }) {
   return reqP((await tx("buddies", "readwrite")).put(rec, pubkey));
 }
 
-export async function removeBuddy(pubkey) {
+export async function removeBuddy(pubkey: string) {
   return reqP((await tx("buddies", "readwrite")).delete(pubkey));
 }
 
 export async function allBuddies() {
   const store = await tx("buddies");
   return new Promise((resolve, reject) => {
-    const out = [];
+    const out: unknown = [];
     const req = store.openCursor();
     req.onsuccess = () => {
       const cur = req.result;
@@ -80,25 +80,25 @@ export async function allBuddies() {
   });
 }
 
-export async function addMessage(scope, ts, rec) {
+export async function addMessage(scope: string, ts: number, rec: { msgId: any; direction: string; fromPubkey: any; body: any; screenName?: any; local?: boolean; state?: string; }) {
   return reqP((await tx("messages", "readwrite")).put({ scope, ts, ...rec }));
 }
 
-export async function updateMessage(scope, ts, patch) {
+export async function updateMessage(scope: string, ts: any, patch: { state: string; }) {
   const store = await tx("messages", "readwrite");
   const existing = await reqP(store.get([scope, ts]));
   if (!existing) return;
   return reqP(store.put({ ...existing, ...patch }));
 }
 
-export async function getMessage(scope, ts) {
+export async function getMessage(scope: string, ts: number) {
   return reqP((await tx("messages")).get([scope, ts]));
 }
 
-export async function messagesFor(scope, { sinceTs = 0, limit = 1000 } = {}) {
+export async function messagesFor(scope: string, { sinceTs = 0, limit = 1000 } = {}) {
   const store = await tx("messages");
   return new Promise((resolve, reject) => {
-    const out = [];
+    const out: any[] = [];
     const range = IDBKeyRange.bound([scope, sinceTs], [scope, Number.MAX_SAFE_INTEGER]);
     const req = store.openCursor(range, "prev");
     req.onsuccess = () => {
@@ -111,10 +111,10 @@ export async function messagesFor(scope, { sinceTs = 0, limit = 1000 } = {}) {
   });
 }
 
-export async function pruneMessages(scope, keep = 1000) {
+export async function pruneMessages(scope: any, keep = 1000) {
   const store = await tx("messages", "readwrite");
   const all = await new Promise((resolve, reject) => {
-    const out = [];
+    const out: unknown = [];
     const range = IDBKeyRange.bound([scope, 0], [scope, Number.MAX_SAFE_INTEGER]);
     const req = store.openCursor(range);
     req.onsuccess = () => {
@@ -130,23 +130,23 @@ export async function pruneMessages(scope, keep = 1000) {
   for (const k of toDelete) await reqP(store.delete(k));
 }
 
-export async function getRoomMeta(slug) {
+export async function getRoomMeta(slug: string) {
   return reqP((await tx("roomMeta")).get(slug));
 }
 
-export async function setRoomMeta(slug, rec) {
+export async function setRoomMeta(slug: any, rec: { latestTopic?: any; mutedPubkeys?: any[]; founderPubkey?: any; ops?: any; createdTs?: any; isCurated?: any; }) {
   return reqP((await tx("roomMeta", "readwrite")).put(rec, slug));
 }
 
-export async function recordWarning(target, signer, ts) {
+export async function recordWarning(target: any, signer: any, ts: number) {
   return reqP((await tx("warnings", "readwrite")).put({ target, signer, ts }));
 }
 
-export async function warningsFor(target) {
+export async function warningsFor(target: string) {
   const store = await tx("warnings");
   const idx = store.index("by-target");
   return new Promise((resolve, reject) => {
-    const out = [];
+    const out: unknown = [];
     const req = idx.openCursor(IDBKeyRange.only(target));
     req.onsuccess = () => {
       const cur = req.result;

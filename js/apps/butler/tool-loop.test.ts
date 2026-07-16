@@ -26,14 +26,14 @@ const SPECS = [
 
 // A mock engine whose create() returns the next scripted message and records
 // every request it received (so a test can assert on what the loop sent).
-function mockEngine(messages) {
+function mockEngine(messages: ({ content: string; tool_calls: { id: string; function: { name: string; arguments: string; }; }[]; } | { content: string; tool_calls?: undefined; })[]) {
   let i = 0;
-  const requests = [];
+  const requests: any[] = [];
   return {
     requests,
     chat: {
       completions: {
-        create: async (req) => {
+        create: async (req: any) => {
           requests.push(req);
           const msg = messages[i++] ?? { content: "" };
           return { choices: [{ message: msg }] };
@@ -44,16 +44,16 @@ function mockEngine(messages) {
 }
 
 // Records executed calls; returns a canned result per call.
-function recorder(/** @type {(call: any) => string} */ resultFor = () => "OK") {
-  const calls = [];
-  const execToolCall = async (call) => {
+function recorder(/** @type {(call: any) => string} */ resultFor: (call: any) => string = () => "OK") {
+  const calls: any[] = [];
+  const execToolCall = async (call: { name: any; }) => {
     calls.push(call);
     return { name: call.name, result: resultFor(call) };
   };
   return { calls, execToolCall };
 }
 
-const dec = (obj) => ({ content: JSON.stringify(obj) }); // a decision message
+const dec = (obj: { name: string; arguments: { app: string; }; }[]) => ({ content: JSON.stringify(obj) }); // a decision message
 const signal = () => new AbortController().signal;
 
 describe("runGrammarToolTurn", () => {
@@ -157,7 +157,7 @@ describe("runNativeToolTurn", () => {
     expect(engine.requests[0].tool_choice).toBe("auto");
     expect(engine.requests[0].response_format).toBeUndefined();
     // The executed result is fed back as a role:"tool" message keyed by id.
-    const toolMsg = engine.requests[1].messages.find((m) => m.role === "tool");
+    const toolMsg = engine.requests[1].messages.find((m: { role: string; }) => m.role === "tool");
     expect(toolMsg).toMatchObject({ tool_call_id: "c1", content: "Opened calc." });
   });
 });

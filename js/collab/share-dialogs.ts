@@ -28,16 +28,16 @@ const styleSheet = importCss(import.meta.url, "../../css/cb-shareinfo.css");
 /**
  * @param {{ app: string, role: 'host'|'peer', link: string, parentWin?: any, onStop?: () => void }} opts
  */
-export function makeShareInfo({ app, role, link, parentWin, onStop }) {
-  let win = null;
-  let listEl = null;
-  let headingEl = null;
+export function makeShareInfo({ app, role, link, parentWin, onStop }: { app: string; role: 'host' | 'peer'; link: string; parentWin?: any; onStop?: () => void; }) {
+  let win: { setKeyHandler: (arg0: (e: any) => boolean) => void; } = null;
+  let listEl: string | Node = null;
+  let headingEl: string | Node = null;
   let shown = false;
   let opening = false;
-  let participants = [];
+  let participants: any[] = [];
   let state = role === "host" ? "connected" : "connecting";
   let hostName = "";
-  let parentUnsub = null; // child-of-parentWin: tear down when it closes
+  let parentUnsub: () => any = null; // child-of-parentWin: tear down when it closes
 
   // The heading reflects live connection state (so it changes when the
   // host drops), not a fixed string.
@@ -54,7 +54,7 @@ export function makeShareInfo({ app, role, link, parentWin, onStop }) {
 
   function renderList() {
     if (!listEl) return;
-    const badge = (text) => {
+    const badge = (text: string) => {
       const b = document.createElement("span");
       b.className = "cb-shareinfo-badge";
       b.textContent = text;
@@ -118,10 +118,10 @@ export function makeShareInfo({ app, role, link, parentWin, onStop }) {
     shown = true;
     // Parent/child: the dialog dies with its document window.
     if (parentWin)
-      parentUnsub = busOn(TOPIC_BEFORE_CLOSE, (w) => {
+      parentUnsub = busOn(TOPIC_BEFORE_CLOSE, (w: any) => {
         if (w === parentWin) destroy();
       });
-    let copiedTimer = null;
+    let copiedTimer: number = null;
     copyBtn.addEventListener("click", () => {
       copyText(link);
       copyBtn.textContent = "Copied!";
@@ -139,7 +139,7 @@ export function makeShareInfo({ app, role, link, parentWin, onStop }) {
         console.error("[share-info] onStop threw:", e);
       }
     });
-    win.setKeyHandler?.((e) => {
+    win.setKeyHandler?.((e: { key: string; }) => {
       if (e.key === "Escape") {
         hide();
         return true;

@@ -16,7 +16,7 @@ const active = new Map(); // mountPath → { sourceId }
 
 // Volume label → a usable root folder name. ISO labels are often
 // ALL-CAPS d-characters; fall back to the file's stem when blank.
-function volumeName(label, entry) {
+function volumeName(label: string, entry: { origName: any; name: any; }) {
   let name = (label || "").trim();
   if (!name) {
     name = (entry.origName || entry.name || "Untitled Disc").replace(/\.iso$/i, "");
@@ -24,7 +24,7 @@ function volumeName(label, entry) {
   return name.replace(/[/\\]/g, "_").slice(0, 64) || "Untitled Disc";
 }
 
-async function freeMountPath(name, base = "") {
+async function freeMountPath(name: string, base = "") {
   let candidate = base + "/" + name;
   for (let n = 2; await stat(candidate); n++) candidate = base + "/" + name + " " + n;
   return candidate;
@@ -33,7 +33,7 @@ async function freeMountPath(name, base = "") {
 // Mount the ISO backing `entry` (a VFS file record). Re-mounting the
 // same source file returns the existing volume path. Resolves to the
 // mounted volume's path.
-export async function mountIso(entry, { base = "" } = {}) {
+export async function mountIso(entry: { id: any; path: any; }, { base = "" } = {}) {
   for (const [path, info] of active) {
     if (entry.id && info.sourceId === entry.id) return path;
   }
@@ -56,7 +56,7 @@ export async function mountIso(entry, { base = "" } = {}) {
 // true if one was ejected. Used when re-installing a disc whose bytes
 // changed (mountIso dedups by source id, so a stale mount must be dropped
 // before remounting).
-export function ejectBySourceId(id) {
+export function ejectBySourceId(id: string) {
   if (!id) return false;
   for (const [path, info] of active) {
     if (info.sourceId === id) {
@@ -68,7 +68,7 @@ export function ejectBySourceId(id) {
   return false;
 }
 
-export function ejectIso(path) {
+export function ejectIso(path: any) {
   if (!active.has(path)) return false;
   unmount(path);
   active.delete(path);
@@ -76,6 +76,6 @@ export function ejectIso(path) {
 }
 
 // True when `path` is the root of a mounted disc (shows Eject in menus).
-export function isMountedVolume(path) {
+export function isMountedVolume(path: any) {
   return active.has(path) && isEjectable(path);
 }

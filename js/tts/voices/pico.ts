@@ -20,9 +20,9 @@ const OUT_BUF = 16384;
 const STEP_IDLE = 200; // pico_getData: utterance done
 const STEP_BUSY = 201; // pico_getData: more to pull
 
-let ready = /** @type {Promise<any> | null} */ (null);
+let ready: Promise<{ m: Record<string, any>; engine: any; }> = (null as Promise<any> | null);
 
-async function fetchBin(name) {
+async function fetchBin(name: any) {
   const url = new URL(`../../../vendor/pico/${name}`, import.meta.url).href;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`pico lingware ${name}: HTTP ${res.status}`);
@@ -38,8 +38,8 @@ function init() {
       locateFile: (p) => (p.endsWith(".wasm") ? wasmUrl : p),
     });
 
-    const u32 = (p) => m.HEAPU32[p >>> 2];
-    const writeCStr = (s) => {
+    const u32 = (p: number) => m.HEAPU32[p >>> 2];
+    const writeCStr = (s: string) => {
       const b = new TextEncoder().encode(s);
       const p = m._malloc(b.length + 1);
       m.HEAPU8.set(b, p);
@@ -57,7 +57,7 @@ function init() {
     // Load a lingware resource: stage the bytes in the wasm FS, then
     // pico_loadResource, then fetch its registered name (needed to build
     // the voice). Returns the pointer to that name string.
-    const loadResource = async (name) => {
+    const loadResource = async (name: string) => {
       m.FS.writeFile(name, await fetchBin(name));
       const pathP = writeCStr(name);
       const resPP = m._malloc(4);
@@ -94,7 +94,7 @@ export default {
     await init();
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number } | null>} */
-  async render(text) {
+  async render(text: any): Promise<{ pcm: Float32Array; sampleRate: number; } | null> {
     const clean = stripMarkup(text);
     if (!clean) return null;
     let m, engine;

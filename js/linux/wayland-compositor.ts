@@ -27,6 +27,7 @@ import {
   createCompositorSession,
   createAppLauncher,
 } from "../../vendor/greenfield/greenfield.mjs";
+import type { CompositorSurface } from "../../vendor/greenfield/greenfield.d.mts";
 import { mountWindow } from "../app-mount.js";
 import {
   closeWindow,
@@ -44,11 +45,11 @@ import { getResizingWindow } from "../state.js";
 // the same shape as other singleton host services (kernel-service), not app
 // closure state — the compositor is a system service, not a windowed app.
 /** @type {Promise<WaylandCompositor> | null} */
-let sessionPromise = null;
+let sessionPromise: Promise<WaylandCompositor> | null = null;
 
 // Gated diagnostic logging (set `window.__linuxWlDebug = true` before boot).
 const wlDebug =
-  typeof window !== "undefined" && /** @type {any} */ (window).__linuxWlDebug === true;
+  typeof window !== "undefined" && (window as any).__linuxWlDebug === true;
 
 /**
  * @typedef {import('../../vendor/greenfield/greenfield.mjs').CompositorSession} CompositorSession
@@ -118,7 +119,7 @@ const wlDebug =
  *
  * @returns {Promise<WaylandCompositor>}
  */
-export function getWaylandCompositor() {
+export function getWaylandCompositor(): Promise<WaylandCompositor> {
   return (sessionPromise ||= boot());
 }
 
@@ -162,22 +163,22 @@ async function boot() {
 
   // surfaceKey (string "<clientId>:<surfaceId>") → SurfaceRecord
   /** @type {Map<string, SurfaceRecord>} */
-  const surfaces = new Map();
+  const surfaces: Map<string, SurfaceRecord> = new Map();
   // key → { title?, appId? }. Greenfield emits surfaceTitleUpdated /
   // surfaceAppIdUpdated as the client's set_title / set_app_id requests arrive,
   // which is BEFORE the toplevel role triggers surfaceCreated — so when the title
   // lands there's no surface record (or window) yet. Stash it here so the window
   // can mount with the real title instead of the "Wayland" placeholder.
   /** @type {Map<string, { title?: string, appId?: string }>} */
-  const titleMeta = new Map();
-  const keyOf = (cs) => `${cs.client.id}:${cs.id}`;
-  const metaFor = (key) => {
+  const titleMeta: Map<string, { title?: string; appId?: string; }> = new Map();
+  const keyOf = (cs: CompositorSurface) => `${cs.client.id}:${cs.id}`;
+  const metaFor = (key: string) => {
     let m = titleMeta.get(key);
     if (!m) titleMeta.set(key, (m = {}));
     return m;
   };
   /** Best known display title for a surface: human title, else app-id, else default. */
-  const bestTitle = (key) => {
+  const bestTitle = (key: string) => {
     const m = titleMeta.get(key);
     return (m && (m.title || m.appId)) || "Wayland";
   };
@@ -189,7 +190,7 @@ async function boot() {
   // chrome) decorates, as before. Mirrors a real Wayland desktop: clients are CSD
   // by default; pc only decorates a client that explicitly asks for server-side.
   /** @type {Map<string, 'client'|'server'>} */
-  const decoMode = new Map();
+  const decoMode: Map<string, 'client' | 'server'> = new Map();
   // Latest pointer position in viewport coords. A CSD window has no pc titlebar to
   // drag, so xdg_toplevel.move (→ surfaceMoveRequested) drives the drag from here.
   const lastPointer = { x: 0, y: 0 };
@@ -210,7 +211,7 @@ async function boot() {
     // Reserve the slot synchronously so a fast surfaceContentUpdated that lands
     // before the async mount resolves doesn't trigger a second mount.
     /** @type {SurfaceRecord} */
-    const record = {
+    const record: SurfaceRecord = {
       win: null,
       canvas: null,
       ctx: null,
@@ -243,7 +244,7 @@ async function boot() {
       // gets pc's grip, since pc is its decorator. Fixed CSD apps (gcalctool,
       // galculator) are non-resizable anyway, so no grip is doubly correct.
       noResize: csd,
-      setup(win, root) {
+      setup(win: { classList: { add: (arg0: string) => void; }; }, root: { appendChild: (arg0: HTMLCanvasElement) => void; }) {
         const canvas = document.createElement("canvas");
         canvas.width = 1;
         canvas.height = 1;
@@ -296,7 +297,7 @@ async function boot() {
   // Coords map: the canvas backing store is the surface's native pixel size,
   // but its CSS box may be scaled (window resize) — divide the pointer offset
   // within the rendered rect by the rect size and multiply by the native size.
-  function surfaceCoords(record, ev) {
+  function surfaceCoords(record: { canvas: any; }, ev: { clientX: number; clientY: number; }) {
     const { canvas } = record;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
@@ -306,12 +307,12 @@ async function boot() {
     return { x: sx, y: sy };
   }
 
-  function wireInput(record) {
+  function wireInput(record: { _moving?: any; win?: any; _moveAnchor?: any; _resizing?: any; _resizeStart?: any; _resizeEdges?: any; _cfgRaf?: any; canvas?: any; cs?: any; }) {
     const { canvas, cs } = record;
     if (!canvas) return;
     const actions = session.userShell.actions;
 
-    canvas.addEventListener("pointermove", (ev) => {
+    canvas.addEventListener("pointermove", (ev: { clientX: number; clientY: number; }) => {
       // Interactive move in progress (CSD window dragged via xdg_toplevel.move):
       // reposition the cb-window from the pointer and don't forward motion — the
       // compositor grab owns the pointer for the duration of the move.
@@ -360,8 +361,8 @@ async function boot() {
     canvas.addEventListener("pointerenter", focus);
     // Map browser MouseEvent.button (0 left / 1 middle / 2 right) to Greenfield's
     // ButtonCode enum (MAIN/AUX/SECONDARY = 0/1/2). Ignore other buttons.
-    const toButtonCode = (b) => (b === 0 || b === 1 || b === 2 ? b : null);
-    canvas.addEventListener("pointerdown", (ev) => {
+    const toButtonCode = (b: number) => (b === 0 || b === 1 || b === 2 ? b : null);
+    canvas.addEventListener("pointerdown", (ev: { button: any; pointerId: any; }) => {
       focus();
       canvas.focus();
       const code = toButtonCode(ev.button);
@@ -377,7 +378,7 @@ async function boot() {
         console.debug("[wayland] pointerButton failed", String(e));
       }
     });
-    canvas.addEventListener("pointerup", (ev) => {
+    canvas.addEventListener("pointerup", (ev: { button: any; pointerId: any; }) => {
       const code = toButtonCode(ev.button);
       record._moving = false; // end any interactive move on release
       if (record._resizing) {
@@ -418,14 +419,14 @@ async function boot() {
     // too, so listen directly on the focusable canvas. notifyKey takes a real
     // KeyboardEvent (it reads .code). Only forward while this surface is the
     // focused one — pointerenter/down set that via activateSurface.
-    canvas.addEventListener("keydown", (ev) => {
+    canvas.addEventListener("keydown", (ev: KeyboardEvent) => {
       try {
         actions.notifyKey(ev, true);
       } catch (e) {
         console.debug("[wayland] notifyKey down failed", String(e));
       }
     });
-    canvas.addEventListener("keyup", (ev) => {
+    canvas.addEventListener("keyup", (ev: KeyboardEvent) => {
       try {
         actions.notifyKey(ev, false);
       } catch (e) {
@@ -453,7 +454,7 @@ async function boot() {
   // on the final configure. It's part of the dedup key so the resize-end configure
   // (resizing flips true→false, often at an unchanged size) is always sent — without it
   // the guest stays in its resize state and the resize cursor sticks.
-  function configureGuestSize(record, w, h, resizing) {
+  function configureGuestSize(record: { cs: CompositorSurface; _lastCfg: { w: any; h: any; resizing: any; }; }, w: number, h: number, resizing: boolean) {
     if (!record?.cs) return;
     w = Math.round(w);
     h = Math.round(h);
@@ -470,7 +471,7 @@ async function boot() {
 
   // rAF-throttled size config: an interactive resize fires pointermove far faster than
   // the guest can repaint, so coalesce to one configure per frame (the latest size).
-  function scheduleConfigureGuestSize(record, w, h, resizing) {
+  function scheduleConfigureGuestSize(record: { _pendingCfg: { w: any; h: any; resizing: any; }; _cfgRaf: number; }, w: any, h: any, resizing: boolean) {
     record._pendingCfg = { w, h, resizing };
     if (record._cfgRaf) return;
     record._cfgRaf = requestAnimationFrame(() => {
@@ -485,13 +486,13 @@ async function boot() {
   // interactive-resize state (so a compositor-driven resize the guest was tracking
   // is cleared). The canvas fills the body at this point (the inset is re-applied on
   // the next idle paint), so its rect is the true content size.
-  function configureGuestToBody(record) {
+  function configureGuestToBody(record: { canvas: { getBoundingClientRect: () => any; }; }) {
     if (!record?.canvas) return;
     const rect = record.canvas.getBoundingClientRect();
     configureGuestSize(record, rect.width, rect.height, false);
   }
 
-  function wireLifecycle(record) {
+  function wireLifecycle(record: { _geomInset?: any; canvas?: any; _resizeObserver?: any; destroying?: any; cs?: any; clientId?: any; win?: any; }) {
     const { win } = record;
     if (!win) return;
     // pc-driven resize: when the cb-window resize handle settles at a new size,
@@ -582,7 +583,7 @@ async function boot() {
    * @param {{ id: number, client: string, dx: number, dy: number }} parent
    * @returns {SurfaceRecord}
    */
-  function mountPopupOverlay(key, parent) {
+  function mountPopupOverlay(key: string, parent: { id: number; client: string; dx: number; dy: number; }): SurfaceRecord {
     const canvas = document.createElement("canvas");
     canvas.width = 1;
     canvas.height = 1;
@@ -598,7 +599,7 @@ async function boot() {
     });
     document.body.appendChild(canvas);
     /** @type {SurfaceRecord} */
-    const record = {
+    const record: SurfaceRecord = {
       win: canvas, // surfaceDestroyed removes record.win for popups
       canvas,
       ctx: canvas.getContext("2d"),
@@ -615,7 +616,7 @@ async function boot() {
    * @param {SurfaceRecord} record
    * @param {{ dx: number, dy: number } | undefined} parent
    */
-  function positionPopupOverlay(record, parent) {
+  function positionPopupOverlay(record: SurfaceRecord, parent: { dx: number; dy: number; } | undefined) {
     const parentRec = record.parentKey ? surfaces.get(record.parentKey) : undefined;
     const anchor = parentRec?.canvas;
     if (!anchor || !record.canvas) return;
@@ -837,10 +838,10 @@ async function boot() {
   // the guest if it's parked in poll()/wl_display_dispatch). No synchronous SEND
   // window any more — that dropped events firing after its bounded drain.
   /** @type {((clientId: string|number, bytes: Uint8Array, fds?: Uint8Array[]) => void) | null} */
-  let pushIn = null;
+  let pushIn: ((clientId: string | number, bytes: Uint8Array, fds?: Uint8Array[]) => void) | null = null;
 
   /** Get (or lazily create) the Greenfield client for a guest connection. */
-  function guestClientFor(clientId) {
+  function guestClientFor(clientId: string | number) {
     const key = String(clientId);
     let entry = guestClients.get(key);
     if (entry) return entry;
@@ -870,7 +871,7 @@ async function boot() {
       const out = new Uint8Array(total);
       let off = 0;
       /** @type {Uint8Array[]} */
-      const fdPayloads = [];
+      const fdPayloads: Uint8Array[] = [];
       for (const m of wireMessages) {
         const len = m.bufferOffset ?? m.buffer.byteLength;
         out.set(new Uint8Array(m.buffer, 0, len), off);
@@ -915,7 +916,7 @@ async function boot() {
    * @param {Uint8Array} buffer       raw wayland wire bytes (4-byte aligned)
    * @param {Uint8Array[]} fds        shm fds as live Uint8Array views over guest mem
    */
-  function feedFromGuest(clientId, buffer, fds) {
+  function feedFromGuest(clientId: number | string, buffer: Uint8Array, fds: Uint8Array[]) {
     const { client } = guestClientFor(clientId);
     // Greenfield reads the wire as a Uint32Array (wayland messages are u32-
     // aligned). Copy to a fresh, 4-aligned ArrayBuffer to be safe.
@@ -938,7 +939,7 @@ async function boot() {
       console.error(`[wayland] feedFromGuest message() threw for client=${clientId}`, e);
       return;
     }
-    result?.catch?.((e) =>
+    result?.catch?.((e: any) =>
       console.error(`[wayland] feedFromGuest message() rejected for client=${clientId}`, e),
     );
   }
@@ -950,7 +951,7 @@ async function boot() {
   // kept emitting events (pointer, etc.) to the dead ctx (the "recv for unknown
   // vfd_id" flood). clientId is the guest ctx vfd_id, which is also the Greenfield
   // client id (guestClientFor keys the createClient id off it).
-  function destroyGuestClient(clientId) {
+  function destroyGuestClient(clientId: any) {
     const key = String(clientId);
     guestClients.delete(key);
     // Stop Greenfield emitting to this gone client.
@@ -975,10 +976,10 @@ async function boot() {
   }
 
   /** @type {WaylandCompositor} */
-  const compositor = {
+  const compositor: WaylandCompositor = {
     session,
     destroyGuestClient,
-    launchWebApp(url) {
+    launchWebApp(url: string | URL) {
       const launcher = createAppLauncher(session, "web");
       const u = url instanceof URL ? url : new URL(url, document.baseURI);
       return launcher.launch(u);
@@ -989,13 +990,13 @@ async function boot() {
       return out;
     },
     feedFromGuest,
-    setPushIn(fn) {
+    setPushIn(fn: (clientId: string | number, bytes: Uint8Array, fds?: Uint8Array[]) => void) {
       pushIn = fn;
       if (wlDebug) console.debug(`[wayland] setPushIn installed=${!!fn}`);
     },
     /** Forward pointer motion to a guest surface (input + nudges a repaint).
      *  Targets the first mapped surface if no key given. */
-    pointerMove(x, y, key) {
+    pointerMove(x: number, y: number, key: string) {
       for (const [k, rec] of surfaces) {
         if (key && k !== key) continue;
         if (rec.cs) {
@@ -1034,7 +1035,7 @@ const GUEST_FD_TAG = Symbol("cb-guest-fd");
 /** Build the per-client InputOutput facility Greenfield needs for fd passing. */
 function makeGuestInputOutput() {
   return {
-    async mkstempMmap(data) {
+    async mkstempMmap(data: { arrayBuffer: () => any; }) {
       const bytes = new Uint8Array(await data.arrayBuffer());
       return makeCarrier(bytes);
     },
@@ -1043,7 +1044,7 @@ function makeGuestInputOutput() {
     async mkfifo() {
       throw new Error("[wayland] mkfifo unsupported for guest clients");
     },
-    wrapFD(fd) {
+    wrapFD(fd: any) {
       if (fd instanceof Uint8Array) return makeCarrier(fd);
       throw new Error("[wayland] wrapFD unsupported for guest clients");
     },
@@ -1052,7 +1053,7 @@ function makeGuestInputOutput() {
 
 /** A carrier that doubles as both the InputOutputFD and its own `.fd` value, so
  *  whichever Greenfield marshals (it pushes `shmFD.fd`) we can still recognize. */
-function makeCarrier(bytes) {
+function makeCarrier(bytes: BlobPart | Uint8Array<any>) {
   const carrier = {
     [GUEST_FD_TAG]: bytes,
     async write() {},
@@ -1075,7 +1076,7 @@ function makeCarrier(bytes) {
 }
 
 /** Extract the keymap bytes from a marshalled server→client fd, or null. */
-function guestFdPayload(fd) {
+function guestFdPayload(fd: number | object | Uint8Array<ArrayBufferLike>) {
   if (fd && fd[GUEST_FD_TAG]) return fd[GUEST_FD_TAG];
   if (fd && fd.fd && fd.fd[GUEST_FD_TAG]) return fd.fd[GUEST_FD_TAG];
   return null;
@@ -1083,7 +1084,7 @@ function guestFdPayload(fd) {
 
 /** Pad a Uint8Array up to a 4-byte boundary (wayland messages are u32-aligned;
  *  a well-formed guest stream already is, this is belt-and-braces). */
-function padTo4(buf) {
+function padTo4(buf: ArrayLike<number>) {
   const padded = new Uint8Array((buf.byteLength + 3) & ~3);
   padded.set(buf);
   return padded;
@@ -1093,7 +1094,7 @@ function padTo4(buf) {
  * @param {SurfaceRecord} record
  * @param {{ bitmap: ImageBitmap, width: number, height: number, geometry?: { x: number, y: number, width: number, height: number } }} content
  */
-function paintSurface(record, content) {
+function paintSurface(record: SurfaceRecord, content: { bitmap: ImageBitmap; width: number; height: number; geometry?: { x: number; y: number; width: number; height: number; }; }) {
   const { bitmap, width, height } = content;
   const w = width || bitmap.width;
   const h = height || bitmap.height;
@@ -1115,7 +1116,7 @@ function paintSurface(record, content) {
 // server-decorated window (cb-window stamps the global resizing-window for the drag).
 // While it holds, the pointer owns the window size: the shell must not reframe the
 // window from an incoming buffer, and the guest is driven to repaint at the live size.
-function resizeInProgress(record) {
+function resizeInProgress(record: { _resizing: any; win: any; }) {
   return !!record._resizing || (!!record.win && getResizingWindow() === record.win);
 }
 
@@ -1124,7 +1125,7 @@ function resizeInProgress(record) {
 // so the canvas must track the growing/shrinking body instead of staying pinned at a
 // fixed buffer rect (the "grip moves away, contents don't resize" case). The idle
 // paint after the resize settles re-applies the geometry inset via applyWindowGeometry.
-function resetCanvasFill(record) {
+function resetCanvasFill(record: { _geomInset?: any; win?: any; canvas?: any; }) {
   const { win, canvas } = record;
   if (!canvas) return;
   const body = typeof win?.querySelector === "function" ? win.querySelector("cb-body") : null;
@@ -1165,7 +1166,7 @@ function resetCanvasFill(record) {
 // @param {{ x: number, y: number, width: number, height: number } | undefined} geometry
 // @param {number} bw  full buffer width
 // @param {number} bh  full buffer height
-function applyWindowGeometry(record, geometry, bw, bh) {
+function applyWindowGeometry(record: { isPopup?: any; _geomInset?: any; _framedSize?: any; _resizing?: any; win?: any; canvas?: any; }, geometry: { x: any; y: any; width: any; height: any; }, bw: string | number, bh: string | number) {
   const { win, canvas } = record;
   if (!win || !canvas || record.isPopup) return;
   // DISABLED (#143 regression fix). Cropping the cb-window to the shadow-excluded

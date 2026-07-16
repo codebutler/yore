@@ -83,7 +83,7 @@ export const DEFAULT_MODEL_ID = isMobileDevice()
   ? "Qwen3-0.6B-q4f16_1-MLC"
   : "Llama-3.2-3B-Instruct-q4f16_1-MLC";
 
-export function modelById(id) {
+export function modelById(id: string) {
   return MODELS.find((m) => m.id === id) || null;
 }
 
@@ -95,7 +95,7 @@ export function modelById(id) {
 // on its entry and Butler routes it through runNativeToolTurn. See the
 // "Tool-calling strategy seam" note in index.js for how to drop the custom
 // decoder entirely once every supported model is native.
-export function modelSupportsNativeTools(id) {
+export function modelSupportsNativeTools(id: string) {
   return !!modelById(id)?.nativeTools;
 }
 

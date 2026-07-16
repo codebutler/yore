@@ -21,7 +21,7 @@ export const MAX_MEDIA_BYTES = 8 * 1024 * 1024; // 8 MB
 // Which renderer a mime maps to: "image" | "video" | "audio" | null
 // (null = unsupported / unknown). Used both to pick the prepare path and the
 // <img>/<video>/<audio> element when rendering a post.
-export function mediaKind(mime) {
+export function mediaKind(mime: string) {
   if (typeof mime !== "string") return null;
   if (mime.startsWith("image/")) return "image";
   if (mime.startsWith("video/")) return "video";
@@ -32,7 +32,7 @@ export function mediaKind(mime) {
 // Thrown by prepareMedia when a pass-through (video/audio) attachment exceeds
 // the byte cap, so the composer can show a friendly "too large" message.
 export class MediaTooLargeError extends Error {
-  constructor(bytes, max) {
+  constructor(bytes: any, max: number) {
     super(`media is ${bytes} bytes, over the ${max}-byte limit`);
     this.name = "MediaTooLargeError";
     this.bytes = bytes;
@@ -40,7 +40,7 @@ export class MediaTooLargeError extends Error {
   }
 }
 
-export async function hashBlob(blob) {
+export async function hashBlob(blob: unknown) {
   const buf = await blob.arrayBuffer();
   const digest = await crypto.subtle.digest("SHA-256", buf);
   return bytesToHex(new Uint8Array(digest));
@@ -51,7 +51,7 @@ export async function hashBlob(blob) {
 //   video/audio → pass through verbatim under the byte cap, returns { blob, mime, hash }
 // Throws MediaTooLargeError for an oversized A/V file, or a plain Error for an
 // unsupported type.
-export async function prepareMedia(fileOrBlob, { maxDim = 1600, maxBytes = MAX_MEDIA_BYTES } = {}) {
+export async function prepareMedia(fileOrBlob: unknown, { maxDim = 1600, maxBytes = MAX_MEDIA_BYTES } = {}) {
   const kind = mediaKind(fileOrBlob.type);
   if (kind === "image") return prepareImage(fileOrBlob, maxDim);
   if (kind === "video" || kind === "audio") {
@@ -64,7 +64,7 @@ export async function prepareMedia(fileOrBlob, { maxDim = 1600, maxBytes = MAX_M
 
 // Downscale so the longest edge is <= maxDim, re-encode as JPEG q0.85,
 // and hash the encoded bytes. Returns the ref fields + the blob to store.
-export async function prepareImage(fileOrBlob, maxDim = 1600) {
+export async function prepareImage(fileOrBlob: ImageBitmapSource, maxDim = 1600) {
   const bitmap = await createImageBitmap(fileOrBlob);
   const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
   const w = Math.max(1, Math.round(bitmap.width * scale));

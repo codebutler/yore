@@ -32,10 +32,10 @@ export const TOPIC_ROSTER_CHANGED = "cb.netweb.roster-changed";
 // are wired, so a pending page load can retry the moment we're reachable.
 export const TOPIC_READY = "cb.netweb.ready";
 
-let room = null;
-let actions = null;
-let staleSweepTimer = null;
-let presence = null;
+let room: { makeAction: (arg0: string) => [any, any]; onPeerLeave: (arg0: (peerId: any) => void) => void; leave: () => void; } = null;
+let actions: { sendReq: (payload: any, target: any) => any; recvReq: any; sendResp: (payload: any, target: any) => any; recvResp: any; } = null;
+let staleSweepTimer: number = null;
+let presence: { announce: any; stop: any; } = null;
 
 // peerId → { peerId, hostname, pubkey, ts }
 const roster = new Map();
@@ -50,7 +50,7 @@ export function getRoster() {
   return [...roster.values()];
 }
 
-export function findPeerByPubkey(pubkey) {
+export function findPeerByPubkey(pubkey: any) {
   return byPubkey.get(pubkey) || null;
 }
 
@@ -91,13 +91,13 @@ export async function start() {
         ts: Date.now(),
       };
     },
-    recv: (payload, peerId) => {
+    recv: (payload: any, peerId: any) => {
       noteActivity("rx");
       handleHello(payload, peerId);
     },
   });
 
-  room.onPeerLeave((peerId) => {
+  room.onPeerLeave((peerId: any) => {
     const rec = roster.get(peerId);
     roster.delete(peerId);
     if (rec && byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
@@ -135,7 +135,7 @@ export function stop() {
   notify();
 }
 
-function handleHello(payload, peerId) {
+function handleHello(payload: { v: number; hostname: any; pubkey: any; serving: boolean; }, peerId: any) {
   if (!payload || typeof payload !== "object") return;
   if (payload.v !== PROTOCOL_VERSION) return;
   if (typeof payload.hostname !== "string" || typeof payload.pubkey !== "string") return;
@@ -171,8 +171,8 @@ function sweepStale() {
   if (changed) notify();
 }
 
-function wrapSend(fn) {
-  return function tracedSend(payload, target) {
+function wrapSend(fn: (arg0: any, arg1: any) => any) {
+  return function tracedSend(payload: any, target: any) {
     noteActivity("tx");
     return fn(payload, target);
   };

@@ -71,12 +71,12 @@ var G = {}
  * @param {{ go: (i: number) => void, count: number, current: () => number }} api
  * @returns {{ run: (src: string) => Promise<void>, dispose: () => void }}
  */
-export function createScriptSession(api) {
+export function createScriptSession(api: { go: (i: number) => void; count: number; current: () => number; }): { run: (src: string) => Promise<void>; dispose: () => void; } {
   const count = Math.max(1, api.count | 0);
-  const clamp = (i) => Math.max(0, Math.min(i | 0, count - 1));
+  const clamp = (i: number) => Math.max(0, Math.min(i | 0, count - 1));
 
   let lineBuf = "";
-  const flush = (text) => {
+  const flush = (text: string) => {
     lineBuf += text;
     let nl;
     while ((nl = lineBuf.indexOf("\n")) >= 0) {
@@ -87,20 +87,20 @@ export function createScriptSession(api) {
 
   // Host methods, dispatched by name from Slide.* (arg arrives as a string).
   const methods = {
-    goTo: (i) => api.go(clamp(Number(i))),
+    goTo: (i: any) => api.go(clamp(Number(i))),
     count: () => count,
     index: () => api.current(),
     beep: () => beep(),
-    wait: (seconds) => sleep(Number(seconds) * 1000),
-    answer: async (message) => {
+    wait: (seconds: any) => sleep(Number(seconds) * 1000),
+    answer: async (message: any) => {
       const { alertDialog } = await import("../../dialog.js");
       await alertDialog(String(message));
     },
-    openUrl: async (url) => {
+    openUrl: async (url: any) => {
       const { dispatchUrl } = await import("../../url-schemes.js");
       dispatchUrl(String(url).trim());
     },
-    openFile: async (path) => {
+    openFile: async (path: any) => {
       const { stat } = await import("../../vfs/index.js");
       const { openEntry } = await import("../../file-opener.js");
       const entry = await stat(String(path).trim()).catch(() => null);
@@ -108,7 +108,7 @@ export function createScriptSession(api) {
     },
   };
 
-  let vmPromise = null;
+  let vmPromise: Promise<{ id: number; interpret: (source: string) => Promise<number>; dispose: () => void; }> = null;
   let pending = Promise.resolve();
   let disposed = false;
 
@@ -128,7 +128,7 @@ export function createScriptSession(api) {
     })());
   }
 
-  function run(src) {
+  function run(src: any) {
     if (disposed) return Promise.resolve();
     const job = pending.then(async () => {
       if (disposed) return;
@@ -159,7 +159,7 @@ export function createScriptSession(api) {
 }
 
 // One-shot convenience for author-mode test clicks: single-use session.
-export async function runScript(src, api) {
+export async function runScript(src: string, api: { go: (i: number) => void; count: number; current: () => number; }) {
   const session = createScriptSession(api);
   try {
     await session.run(src);
@@ -168,6 +168,6 @@ export async function runScript(src, api) {
   }
 }
 
-function sleep(ms) {
+function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, Math.max(0, ms)));
 }

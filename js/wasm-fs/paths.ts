@@ -7,7 +7,7 @@
  * to a root-relative path ("A.TXT", "SUB/B.TXT"). Returns "" for root.
  * @param {string} p
  */
-export function toRel(p) {
+export function toRel(p: string) {
   let s = String(p || "");
   if (s.startsWith("./")) s = s.slice(2);
   else if (s.startsWith("/")) s = s.slice(1);
@@ -20,7 +20,7 @@ export function toRel(p) {
  * @param {string} rel
  * @param {Set<string>} sysDirs
  */
-export function isUserPath(rel, sysDirs) {
+export function isUserPath(rel: string, sysDirs: Set<string>) {
   if (!rel) return false;
   return !sysDirs.has(rel.split("/")[0]);
 }
@@ -29,7 +29,7 @@ export function isUserPath(rel, sysDirs) {
  * @param {Uint8Array | null | undefined} a
  * @param {Uint8Array | null | undefined} b
  */
-export function bytesEqual(a, b) {
+export function bytesEqual(a: Uint8Array | null | undefined, b: Uint8Array | null | undefined) {
   if (!a || !b) return false;
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
@@ -55,7 +55,7 @@ export function createPendingOps() {
   const deletes = new Set();
   return {
     /** @param {FsChange} c */
-    apply(c) {
+    apply(c: FsChange) {
       if (c.kind === "write") {
         deletes.delete(c.path);
         writes.add(c.path);
@@ -90,7 +90,7 @@ export function createPendingOps() {
  * first: "A/B/C.TXT" → ["A", "A/B"].
  * @param {string} rel
  */
-export function parentDirs(rel) {
+export function parentDirs(rel: string) {
   const parts = String(rel || "").split("/");
   parts.pop();
   const out = [];

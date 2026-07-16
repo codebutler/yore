@@ -22,11 +22,11 @@
 // "quit X first" message. `releaseSlot(id)` frees it once the engine is
 // torn down (or its boot failed without ever running).
 
-let holder = null; // { id: string, label: string } | null
+let holder: { id: any; label: any; } = null; // { id: string, label: string } | null
 
 export class EngineBusyError extends Error {
   /** @param {string} label human-readable name of the holding engine */
-  constructor(label) {
+  constructor(label: string) {
     super(`${label} is already running`);
     this.name = "EngineBusyError";
     this.holderLabel = label;
@@ -41,7 +41,7 @@ export class EngineBusyError extends Error {
  * @param {string} id
  * @param {string} label
  */
-export function acquireSlot(id, label) {
+export function acquireSlot(id: string, label: string) {
   if (holder && holder.id !== id) throw new EngineBusyError(holder.label);
   holder = { id, label };
 }
@@ -52,6 +52,6 @@ export function acquireSlot(id, label) {
  * actually claimed).
  * @param {string} id
  */
-export function releaseSlot(id) {
+export function releaseSlot(id: string) {
   if (holder?.id === id) holder = null;
 }

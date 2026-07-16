@@ -15,7 +15,7 @@ import { CTL_PORT, handleCtlConnection } from "./protocol.ts";
  * @param {{ port?: number }} [opts]
  * @returns {() => void}
  */
-export function serveCtlVsock(device, seams, opts = {}) {
+export function serveCtlVsock(device: { listen: (port: number, cb: (conn: any) => void) => any; unlisten?: (port: number) => any; }, seams: import("./protocol.ts").CtlSeams, opts: { port?: number; } = {}): () => void {
   const port = opts.port ?? CTL_PORT;
   device.listen(port, (conn) => handleCtlConnection(conn, seams));
   return () => device.unlisten?.(port);

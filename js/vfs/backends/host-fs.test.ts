@@ -15,7 +15,7 @@ function notFound() {
 }
 
 class FakeFile {
-  constructor(name, content = "", type = "") {
+  constructor(name: string, content = "", type = "") {
     this.kind = "file";
     this.name = name;
     this.type = type;
@@ -26,16 +26,16 @@ class FakeFile {
     return new File([this.blob], this.name, { type: this.type, lastModified: this.lastModified });
   }
   async createWritable() {
-    const chunks = [];
+    const chunks: any[] = [];
     return {
-      write: async (data) => void chunks.push(data),
+      write: async (data: any) => void chunks.push(data),
       close: async () => {
         this.blob = new Blob(chunks, { type: this.type });
       },
       abort: async () => {},
     };
   }
-  async move(destDir, newName) {
+  async move(destDir, newName: any) {
     this._parent.children.delete(this.name);
     this.name = newName;
     this._parent = destDir;
@@ -44,13 +44,13 @@ class FakeFile {
 }
 
 class FakeDir {
-  constructor(name) {
+  constructor(name: string) {
     this.kind = "directory";
     this.name = name;
     this.children = new Map();
   }
   /** @param {string} name @param {{ create?: boolean }} [opts] */
-  async getDirectoryHandle(name, { create } = {}) {
+  async getDirectoryHandle(name: string, { create }: { create?: boolean; } = {}) {
     const child = this.children.get(name);
     if (child?.kind === "directory") return child;
     if (child) throw Object.assign(new Error("is a file"), { name: "TypeMismatchError" });
@@ -60,7 +60,7 @@ class FakeDir {
     return dir;
   }
   /** @param {string} name @param {{ create?: boolean }} [opts] */
-  async getFileHandle(name, { create } = {}) {
+  async getFileHandle(name: string, { create }: { create?: boolean; } = {}) {
     const child = this.children.get(name);
     if (child?.kind === "file") return child;
     if (child) throw Object.assign(new Error("is a dir"), { name: "TypeMismatchError" });
@@ -70,7 +70,7 @@ class FakeDir {
     this.children.set(name, file);
     return file;
   }
-  async removeEntry(name) {
+  async removeEntry(name: any) {
     if (!this.children.has(name)) throw notFound();
     this.children.delete(name);
   }
@@ -78,13 +78,13 @@ class FakeDir {
     yield* this.children.values();
   }
   // Test convenience: seed a file with content.
-  addFile(name, content, type) {
+  addFile(name: string, content: string, type: string) {
     const f = new FakeFile(name, content, type);
     f._parent = this;
     this.children.set(name, f);
     return f;
   }
-  addDir(name) {
+  addDir(name: string) {
     const d = new FakeDir(name);
     this.children.set(name, d);
     return d;
@@ -92,7 +92,7 @@ class FakeDir {
 }
 
 /** @param {(root: FakeDir) => void} [build] @param {any} [opts] */
-function makeFs(build = () => {}, opts = {}) {
+function makeFs(build: (root: FakeDir) => void = () => {}, opts: any = {}) {
   const root = new FakeDir("Stuff");
   build(root);
   const fs = createHostFs({ root, key: "t", rootName: "Stuff", ...opts });
@@ -113,7 +113,7 @@ describe("hostFS read side", () => {
       root.addFile("notes.txt", "hello", "text/plain");
       root.addDir("Photos").addFile("cat.png", "PNG!", "image/png");
     });
-    const rows = /** @type {any[]} */ (await fs.list("/"));
+    const rows = (await fs.list("/") as any[]);
     expect(rows.map((r) => r.name)).toEqual(["notes.txt", "Photos"]);
     const [txt] = rows;
     expect(txt.type).toBe("file");
@@ -223,9 +223,9 @@ describe("hostFS write side", () => {
 
 describe("hostFS permission gate", () => {
   test("read ops gate on 'read', mutations on 'readwrite'; denial propagates", async () => {
-    const calls = [];
+    const calls: any[] = [];
     const { fs } = makeFs((r) => r.addFile("a.txt", "a"), {
-      ensurePermission: async (mode) => void calls.push(mode),
+      ensurePermission: async (mode: any) => void calls.push(mode),
     });
     await fs.list("/");
     await fs.readBlob("/a.txt");

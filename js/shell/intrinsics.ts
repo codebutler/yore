@@ -15,7 +15,7 @@
 
 const enc = new TextEncoder();
 
-function resolvePath(cwd, p) {
+function resolvePath(cwd: string, p: string) {
   const abs = p.startsWith("/") ? p : (cwd === "/" ? "" : cwd) + "/" + p;
   const out = [];
   for (const seg of abs.split("/")) {
@@ -34,12 +34,15 @@ function resolvePath(cwd, p) {
  * }} [deps]
  * @returns {Map<string, Function>}
  */
-export function createIntrinsics(deps = {}) {
+export function createIntrinsics(deps: {
+    vfs?: { stat: (p: string) => Promise<{ type: string; } | null>; };
+    isExternal?: (name: string) => boolean;
+} = {}): Map<string, Function> {
   const { vfs, isExternal } = deps;
   const m = new Map();
-  const out = (io, s) => io.stdout.write(enc.encode(s));
-  const err = (io, s) => io.stderr.write(enc.encode(s));
-  const aliasesOf = (scope) => (scope.aliases ??= {});
+  const out = (io: { stdout: { write: (arg0: Uint8Array<ArrayBuffer>) => any; }; }, s: string) => io.stdout.write(enc.encode(s));
+  const err = (io: { stderr: { write: (arg0: Uint8Array<ArrayBuffer>) => any; }; }, s: string) => io.stderr.write(enc.encode(s));
+  const aliasesOf = (scope: { aliases: {}; }) => (scope.aliases ??= {});
 
   m.set("cd", async ({ scope, argv, io }) => {
     const arg = argv[1] ?? scope.vars.HOME ?? "/";
@@ -135,7 +138,7 @@ export function createIntrinsics(deps = {}) {
     return 0;
   });
 
-  const known = (scope, name) => {
+  const known = (scope: any, name: string) => {
     if (aliasesOf(scope)[name] != null) return "alias";
     if (m.has(name)) return "builtin";
     if (isExternal?.(name)) return "external";

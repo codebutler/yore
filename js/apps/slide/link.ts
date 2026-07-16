@@ -1,6 +1,8 @@
 // Execute a button link. Task 4 wires card/rel; Task 8 adds url/file.
 
-export async function executeLink(win, link) {
+import { PresentWin } from "./present.ts";
+
+export async function executeLink(win: PresentWin, link: { kind: "url"; url: string; } | { kind: "file"; path: string; }) {
   if (!link) return;
   const { stack } = win._instance;
   if (link.kind === "card") {
@@ -25,7 +27,7 @@ export async function executeLink(win, link) {
   if (link.kind === "script") {
     const { runScript } = await import("./script.ts");
     await runScript(link.src, {
-      go: (i) => win._instance.goto(i),
+      go: (i: any) => win._instance.goto(i),
       count: stack.cards.length,
       current: () => win._instance.stack.current,
       win,

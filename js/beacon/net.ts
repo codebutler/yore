@@ -18,11 +18,11 @@ import { makeEvent, verifyEvent, ROOM, APP_ID, EVENT_KINDS } from "./protocol.ts
 import { now } from "../time.js";
 import { putSeen, putMyEvent, getMyEventsSince } from "./store.ts";
 
-let room = null;
-let actions = null;
+let room: { onPeerJoin: (arg0: () => void) => void; onPeerLeave: (arg0: (peerId: any) => void) => void; leave: () => void; } = null;
+let actions: { sendHello: any; sendEvt: any; sendFreq: any; sendFresp?: any; } = null;
 let started = false;
 /** @type {{ onEvent: ((e: object) => void) | null | undefined, onRoster: ((r: object[]) => void) | null | undefined }} */
-let handlers = { onEvent: null, onRoster: null };
+let handlers: { onEvent: ((e: object) => void) | null | undefined; onRoster: ((r: object[]) => void) | null | undefined; } = { onEvent: null, onRoster: null };
 const roster = new Map(); // peerId -> { peerId, pubkey, screenName }
 const pubkeyToPeer = new Map(); // pubkey -> peerId
 const pendingReq = new Map(); // reqId -> { resolve, events: [] }
@@ -36,12 +36,12 @@ export function getRoster() {
   return [...roster.values()];
 }
 
-export function peerForPubkey(pubkey) {
+export function peerForPubkey(pubkey: any) {
   return pubkeyToPeer.get(pubkey) || null;
 }
 
 export async function start(
-  /** @type {{ onEvent?: (e: object) => void, onRoster?: (r: object[]) => void }} */ opts = {},
+  /** @type {{ onEvent?: (e: object) => void, onRoster?: (r: object[]) => void }} */ opts: { onEvent?: (e: object) => void; onRoster?: (r: object[]) => void; } = {},
 ) {
   handlers = { onEvent: opts.onEvent, onRoster: opts.onRoster };
   if (started) return;
@@ -53,7 +53,7 @@ export async function start(
   started = true;
   broadcastHello();
   room.onPeerJoin(() => broadcastHello());
-  room.onPeerLeave((peerId) => {
+  room.onPeerLeave((peerId: any) => {
     const rec = roster.get(peerId);
     if (rec) pubkeyToPeer.delete(rec.pubkey);
     roster.delete(peerId);
@@ -75,17 +75,17 @@ export async function stop() {
   pendingReq.clear();
 }
 
-function setupActions(r) {
+function setupActions(r: { makeAction: (arg0: string) => [any, any]; }) {
   const [sendEvt, recvEvt] = r.makeAction("evt");
   const [sendHello, recvHello] = r.makeAction("hello");
   const [sendFreq, recvFreq] = r.makeAction("freq");
   const [sendFresp, recvFresp] = r.makeAction("fresp");
 
-  recvEvt(async (event) => {
+  recvEvt(async (event: any) => {
     await ingest(event);
   });
 
-  recvHello((hello, peerId) => {
+  recvHello((hello: { pubkey: string; screenName: any; }, peerId: any) => {
     if (!hello || typeof hello.pubkey !== "string" || !/^[0-9a-f]{64}$/.test(hello.pubkey)) return;
     const rec = { peerId, pubkey: hello.pubkey, screenName: hello.screenName || "" };
     roster.set(peerId, rec);
@@ -93,18 +93,18 @@ function setupActions(r) {
     handlers.onRoster?.(getRoster());
   });
 
-  recvFreq(async (/** @type {any} */ payload, peerId) => {
+  recvFreq(async (/** @type {any} */ payload: any, peerId: any) => {
     const { reqId, sinceTs } = payload || {};
     const events = await getMyEventsSince(typeof sinceTs === "number" ? sinceTs : 0);
     sendFresp({ reqId, events }, peerId);
   });
 
-  recvFresp(async (/** @type {any} */ payload) => {
+  recvFresp(async (/** @type {any} */ payload: any) => {
     noteActivity();
     const { reqId, events } = payload || {};
     const pend = pendingReq.get(reqId);
     if (!pend) return;
-    for (const ev of /** @type {any[]} */ (events || [])) {
+    for (const ev of (events || [] as any[])) {
       if (await verifyEvent(ev)) {
         await putSeen(ev);
         handlers.onEvent?.(ev);
@@ -118,7 +118,7 @@ function setupActions(r) {
   return { sendEvt, sendHello, sendFreq, sendFresp };
 }
 
-async function ingest(event) {
+async function ingest(event: object) {
   if (!(await verifyEvent(event))) return;
   noteActivity();
   await putSeen(event);
@@ -133,7 +133,7 @@ function broadcastHello() {
 
 // Author a post to YOUR feed: store locally, broadcast to the room, and
 // loop it back so it shows immediately.
-export async function post(title, body) {
+export async function post(title: string, body: string) {
   const c = current();
   const event = await makeEvent(
     { kind: EVENT_KINDS.POST, author: c.signingPubkey, ts: now().getTime(), title, body },
@@ -148,7 +148,7 @@ export async function post(title, body) {
 
 // Ask `pubkey`'s peer for everything they've published since `sinceTs`.
 // Resolves the number of new events ingested, or 0 on timeout / offline.
-export async function backfillFrom(pubkey, sinceTs) {
+export async function backfillFrom(pubkey: any, sinceTs: any) {
   if (!actions) return 0;
   const peerId = pubkeyToPeer.get(pubkey);
   if (!peerId) return 0;

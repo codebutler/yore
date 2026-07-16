@@ -13,13 +13,13 @@
 (function () {
   "use strict";
 
-  var player = null;
-  var swfUrl = null;
+  var player: { id: string; addEventListener: (arg0: string, arg1: { (): void; (): void; }) => void; load: (arg0: string) => Promise<any>; play: () => void; pause: () => void; } = null;
+  var swfUrl: string = null;
 
   // pc is fully self-contained — no remote fetches, ever. Block ALL
   // cross-origin requests from this document rather than trusting the
   // vendored source has none (same guard as the Retro app's player.js).
-  function isRemote(url) {
+  function isRemote(url: string | URL) {
     try {
       var u = new URL(url, window.location.href);
       return (
@@ -45,14 +45,14 @@
     return realOpen.apply(this, arguments);
   };
 
-  function send(msg) {
+  function send(msg: { type: string; message?: string; }) {
     window.parent.postMessage(msg, window.location.origin);
   }
 
-  function loadMovie(name, swf) {
+  function loadMovie(name: string, swf: BlobPart) {
     // Ruffle reads its config from a window global (untyped — go through an
     // `any` view of window).
-    var w = /** @type {any} */ (window);
+    var w = (window as any);
     w.RufflePlayer = w.RufflePlayer || {};
     w.RufflePlayer.config = {
       autoplay: "on",
@@ -75,7 +75,7 @@
         send({ type: "movie-error", message: "Ruffle couldn’t play “" + name + "”." });
       });
       swfUrl = URL.createObjectURL(new Blob([swf]));
-      player.load(swfUrl).catch(function (err) {
+      player.load(swfUrl).catch(function (err: { message: any; }) {
         send({ type: "movie-error", message: String((err && err.message) || err) });
       });
     };

@@ -34,7 +34,7 @@ export const MAX_TOKEN_LEN = 30;
 // folds toward "aristotle"… not perfect, but stemming is out of scope here),
 // stopwords and out-of-range lengths removed. Returns tokens in order, with
 // duplicates kept so the caller can count term frequency.
-export function tokenize(text) {
+export function tokenize(text: string) {
   if (!text) return [];
   const out = [];
   // Letters + digits become token chars; everything else is a boundary. We
@@ -52,7 +52,7 @@ export function tokenize(text) {
 // The query's distinct terms (order-independent, deduped). If every word was
 // a stopword/too-short (e.g. "the it"), fall back to the raw short tokens so a
 // search still does *something* rather than silently returning everything.
-export function queryTerms(q) {
+export function queryTerms(q: string) {
   const terms = [...new Set(tokenize(q))];
   if (terms.length) return terms;
   const raw = (q || "").toLowerCase().match(/[a-z0-9]+/g);
@@ -63,14 +63,14 @@ export function queryTerms(q) {
 // everything else (digits, the rare leading non-letter) bucketed into "0".
 // Single-letter prefix keeps the shard count tiny (27) and the per-shard
 // size manageable for a ~40k-article corpus.
-export function shardKey(token) {
+export function shardKey(token: unknown) {
   const c = token[0];
   return c >= "a" && c <= "z" ? c : "0";
 }
 
 // Group a list of tokens by shard key → Map<shardKey, token[]> (deduped).
 // Used by the query path to fetch each needed shard exactly once.
-export function shardsForTerms(terms) {
+export function shardsForTerms(terms: Iterable<unknown>) {
   const by = new Map();
   for (const t of new Set(terms)) {
     const k = shardKey(t);
@@ -92,12 +92,12 @@ export function shardsForTerms(terms) {
 // what the user most likely wants — "Aristotle" the article over the 900
 // articles that merely mention him). Ties break alphabetically by title for
 // a stable, deterministic order. Returns docIds best-first.
-export function rankDocs(terms, postingsFor, titleOf) {
+export function rankDocs(terms: any[], postingsFor: { (term: any): Map<number, unknown>; (term: any): Map<number, unknown>; (term: any): Map<number, unknown>; (term: any): Map<number, unknown>; (term: any): Map<number, unknown>; (term: string): Map<number, number>; (arg0: any): any; }, titleOf: { (d: any): any; (d: any): any; (): string; (): string; (d: any): any; (docNum: number): string; (arg0: any): any; }) {
   if (!terms.length) return [];
   // Start from the rarest term's postings and intersect inward — cheapest
   // candidate set first.
-  const lists = terms.map((t) => ({ t, p: postingsFor(t) || new Map() }));
-  lists.sort((a, b) => a.p.size - b.p.size);
+  const lists = terms.map((t: any) => ({ t, p: postingsFor(t) || new Map() }));
+  lists.sort((a: { p: { size: number; }; }, b: { p: { size: number; }; }) => a.p.size - b.p.size);
   if (!lists[0].p.size) return []; // a term with no postings → empty AND result
 
   const scores = new Map();

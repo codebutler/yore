@@ -20,8 +20,8 @@ import { drawGraveyardScreen } from "./graveyard.ts";
 // Parse an ASCII-art block into 0/1 rows ("#" = ink, anything else = off).
 // Same shape as sprites.js — duplicated rather than imported to keep this
 // module standalone for the tiny digit/letter/arrow glyphs below.
-function px(rows) {
-  return rows.map((row) => row.split("").map((c) => (c === "#" ? 1 : 0)));
+function px(rows: any[]) {
+  return rows.map((row: string) => row.split("").map((c: string) => (c === "#" ? 1 : 0)));
 }
 
 // LCD logical resolution.
@@ -35,11 +35,11 @@ const INK = "#222";
 // Frame alternation cadence for the two-frame idle animation.
 const FRAME_PERIOD_MS = 600;
 
-let rafId = null;
+let rafId: number = null;
 
 // Draw a 2D-array sprite at (x, y). `invert` swaps on/off so the selected
 // icon appears as a dark block with light glyph.
-function blit(ctx, sprite, x, y, invert = false) {
+function blit(ctx: { fillRect: (arg0: any, arg1: any, arg2: number, arg3: number) => void; }, sprite: string | any[], x: number, y: number, invert = false) {
   if (!sprite) return;
   for (let row = 0; row < sprite.length; row++) {
     const r = sprite[row];
@@ -51,7 +51,7 @@ function blit(ctx, sprite, x, y, invert = false) {
 }
 
 // Single full LCD render. Pure function of (state, frameToggle).
-export function drawLCD(canvas, state, now = Date.now()) {
+export function drawLCD(canvas: HTMLCanvasElement, state: { poops: any; attention: any; asleep: any; lightsOn: any; }, now = Date.now()) {
   if (!canvas || !state) return;
   const ctx = canvas.getContext("2d");
   // Clear: leave the green LCD glow showing through transparent pixels.
@@ -115,7 +115,7 @@ export function drawLCD(canvas, state, now = Date.now()) {
   }
 }
 
-function drawIconStrip(ctx, state) {
+function drawIconStrip(ctx: { fillRect: (arg0: number, arg1: number, arg2: number, arg3: number) => void; }, state: { attention: any; }) {
   const menu = getMenu();
   for (let i = 0; i < ICONS.length; i++) {
     const x = i * 6;
@@ -140,7 +140,7 @@ function drawIconStrip(ctx, state) {
 
 // ── Stats overlay ──────────────────────────────────────────────────────
 // Tiny readout: hearts for hunger / happy, weight number, age in pet-days.
-function drawStats(ctx, state) {
+function drawStats(ctx: any, state: { weight: any; bornAt: number; }) {
   // Hunger row: 4 cells, filled = full.
   drawHearts(ctx, 1, 9, displayHunger(state));
   drawHearts(ctx, 1, 16, displayHappy(state));
@@ -155,7 +155,7 @@ function drawStats(ctx, state) {
 }
 
 // Filled / empty hearts row: drawn as 4×4 cells separated by 1px gaps.
-function drawHearts(ctx, x, y, filled) {
+function drawHearts(ctx: { fillRect: (arg0: any, arg1: any, arg2: number, arg3: number) => void; }, x: number, y: number, filled: number) {
   for (let i = 0; i < 4; i++) {
     const cx = x + i * 5;
     if (i < filled) {
@@ -192,7 +192,7 @@ const LETTER_H = px(["#.#", "#.#", "###", "#.#", "#.#"]);
 
 const LETTER_HEART = px(["#.#", "###", "###", ".#.", "..."]);
 
-function drawNumber(ctx, n, x, y) {
+function drawNumber(ctx: any, n: number, x: number, y: number) {
   const s = String(Math.max(0, Math.min(99, n | 0)));
   for (let i = 0; i < s.length; i++) {
     blit(ctx, DIGIT[s.charCodeAt(i) - 48], x + i * 4, y);
@@ -203,7 +203,7 @@ function drawNumber(ctx, n, x, y) {
 // State comes from minigame.js. We render: pet sprite + a directional
 // arrow on the chosen side once the player has guessed, then a result
 // glyph briefly.
-function drawMinigame(ctx, mg) {
+function drawMinigame(ctx: { fillRect: (arg0: number, arg1: number, arg2: number, arg3: number) => void; }, mg: { active?: boolean; phase: any; rounds: any; wins: any; losses?: number; facing: any; spriteA: any; resolveAt?: number; endAt?: number; }) {
   // Pet centered.
   const sprite = mg.spriteA;
   if (sprite) blit(ctx, sprite, 16, 9);
@@ -234,7 +234,7 @@ const Q_MARK = px(["###.", "..#.", ".##.", "....", ".#.."]);
 const ARROW_L = px(["..#.", ".##.", "####", ".##.", "..#."]);
 const ARROW_R = px([".#..", ".##.", "####", ".##.", ".#.."]);
 
-function drawGraveyard(ctx, state) {
+function drawGraveyard(ctx: any, state: any) {
   drawGraveyardScreen(ctx, state, { blit, drawNumber });
 }
 
@@ -242,9 +242,9 @@ function drawGraveyard(ctx, state) {
 // Drives idle animation while the window is visible. The sim itself
 // doesn't depend on this — stats decay even when no rAF is running.
 
-let cachedCanvas = null;
+let cachedCanvas: null = null;
 
-export function startRenderLoop(canvas) {
+export function startRenderLoop(canvas: HTMLCanvasElement) {
   cachedCanvas = canvas;
   if (rafId) return;
   const loop = () => {

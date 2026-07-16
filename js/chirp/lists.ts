@@ -32,7 +32,7 @@ export async function getFollows() {
   }
 }
 
-async function save(list) {
+async function save(list: any[]) {
   await ensureDir();
   const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
   await write(FOLLOWS_PATH, {
@@ -45,18 +45,18 @@ async function save(list) {
   busEmit(TOPIC_FOLLOWS_CHANGED, null);
 }
 
-export async function isFollowing(pubkey) {
+export async function isFollowing(pubkey: any) {
   return (await getFollows()).some((f) => f.pubkey === pubkey);
 }
 
-export async function follow(pubkey, screenName) {
+export async function follow(pubkey: string, screenName: string) {
   const list = await getFollows();
   if (list.some((f) => f.pubkey === pubkey)) return;
   list.push({ pubkey, screenName: screenName || "" });
   await save(list);
 }
 
-export async function unfollow(pubkey) {
+export async function unfollow(pubkey: string) {
   const prev = await getFollows();
   const list = prev.filter((f) => f.pubkey !== pubkey);
   if (list.length === prev.length) return;
@@ -76,7 +76,7 @@ export async function getBlocks() {
   }
 }
 
-async function saveBlocks(list) {
+async function saveBlocks(list: any[]) {
   await ensureDir();
   const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
   await write(BLOCKS_PATH, {
@@ -89,18 +89,18 @@ async function saveBlocks(list) {
   busEmit(TOPIC_BLOCKS_CHANGED, null);
 }
 
-export async function isBlocked(pubkey) {
+export async function isBlocked(pubkey: any) {
   return (await getBlocks()).some((b) => b.pubkey === pubkey);
 }
 
-export async function block(pubkey, screenName) {
+export async function block(pubkey: string, screenName: string) {
   const list = await getBlocks();
   if (list.some((b) => b.pubkey === pubkey)) return;
   list.push({ pubkey, screenName: screenName || "" });
   await saveBlocks(list);
 }
 
-export async function unblock(pubkey) {
+export async function unblock(pubkey: string) {
   const prev = await getBlocks();
   const list = prev.filter((b) => b.pubkey !== pubkey);
   if (list.length === prev.length) return;
@@ -125,7 +125,7 @@ export async function getMutes() {
   }
 }
 
-async function saveMutes(list) {
+async function saveMutes(list: any[]) {
   await ensureDir();
   const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
   await write(MUTES_PATH, {
@@ -138,18 +138,18 @@ async function saveMutes(list) {
   busEmit(TOPIC_MUTES_CHANGED, null);
 }
 
-export async function isMuted(pubkey) {
+export async function isMuted(pubkey: any) {
   return (await getMutes()).some((m) => m.pubkey === pubkey);
 }
 
-export async function mute(pubkey, screenName) {
+export async function mute(pubkey: string, screenName: string) {
   const list = await getMutes();
   if (list.some((m) => m.pubkey === pubkey)) return;
   list.push({ pubkey, screenName: screenName || "" });
   await saveMutes(list);
 }
 
-export async function unmute(pubkey) {
+export async function unmute(pubkey: string) {
   const prev = await getMutes();
   const list = prev.filter((m) => m.pubkey !== pubkey);
   if (list.length === prev.length) return;
@@ -182,7 +182,7 @@ export async function getLists() {
   }
 }
 
-async function saveLists(list) {
+async function saveLists(list: { id: any; name: any; members: any; }[]) {
   await ensureDir();
   const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
   await write(LISTS_PATH, {
@@ -195,21 +195,21 @@ async function saveLists(list) {
   busEmit(TOPIC_LISTS_CHANGED, null);
 }
 
-function cleanName(name) {
+function cleanName(name: any) {
   return String(name || "")
     .trim()
     .slice(0, NAME_MAX);
 }
 
-function newListId(lists) {
-  let id;
+function newListId(lists: any[]) {
+  let id: string;
   do {
     id = "l" + Math.random().toString(36).slice(2, 10);
-  } while (lists.some((l) => l.id === id));
+  } while (lists.some((l: { id: any; }) => l.id === id));
   return id;
 }
 
-export async function createList(name) {
+export async function createList(name: string) {
   const lists = await getLists();
   const rec = { id: newListId(lists), name: cleanName(name) || "Untitled", members: [] };
   lists.push(rec);
@@ -217,7 +217,7 @@ export async function createList(name) {
   return rec;
 }
 
-export async function renameList(id, name) {
+export async function renameList(id: string, name: string) {
   const lists = await getLists();
   const target = lists.find((l) => l.id === id);
   if (!target) return;
@@ -225,27 +225,27 @@ export async function renameList(id, name) {
   await saveLists(lists);
 }
 
-export async function deleteList(id) {
+export async function deleteList(id: string) {
   const lists = await getLists();
   const next = lists.filter((l) => l.id !== id);
   if (next.length === lists.length) return;
   await saveLists(next);
 }
 
-export async function addToList(id, pubkey, screenName) {
+export async function addToList(id: string, pubkey: string, screenName: string) {
   const lists = await getLists();
   const target = lists.find((l) => l.id === id);
-  if (!target || target.members.some((m) => m.pubkey === pubkey)) return;
+  if (!target || target.members.some((m: { pubkey: any; }) => m.pubkey === pubkey)) return;
   target.members.push({ pubkey, screenName: screenName || "" });
   await saveLists(lists);
 }
 
-export async function removeFromList(id, pubkey) {
+export async function removeFromList(id: any, pubkey: string) {
   const lists = await getLists();
   const target = lists.find((l) => l.id === id);
   if (!target) return;
   const before = target.members.length;
-  target.members = target.members.filter((m) => m.pubkey !== pubkey);
+  target.members = target.members.filter((m: { pubkey: any; }) => m.pubkey !== pubkey);
   if (target.members.length === before) return;
   await saveLists(lists);
 }

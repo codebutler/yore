@@ -17,15 +17,15 @@ import {
   observeElementOffset,
 } from "../../vendor/tanstack-virtual/tanstack-virtual.mjs";
 
-export function createVirtualList(scrollEl, { estimateSize = 28, overscan = 12, renderRow }) {
+export function createVirtualList(scrollEl: Element, { estimateSize = 28, overscan = 12, renderRow }: any) {
   const spacer = document.createElement("div");
   spacer.style.position = "relative";
   spacer.style.width = "100%";
   scrollEl.appendChild(spacer);
 
-  let items = [];
-  let virt = null;
-  let cleanup = null;
+  let items: string | any[] = [];
+  let virt: Virtualizer = null;
+  let cleanup: () => void = null;
 
   function paint() {
     if (!virt) return;
@@ -61,12 +61,12 @@ export function createVirtualList(scrollEl, { estimateSize = 28, overscan = 12, 
   }
 
   return {
-    setItems(next) {
+    setItems(next: any[]) {
       items = next ?? [];
       scrollEl.scrollTop = 0;
       rebuild();
     },
-    scrollToIndex(i) {
+    scrollToIndex(i: any) {
       virt?.scrollToIndex(i, { align: "start" });
     },
     refresh() {

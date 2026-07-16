@@ -29,7 +29,7 @@ export const RESIZE_RIGHT = 8;
  * @param {number} [min]  minimum width/height (px)
  * @returns {{ left: number, top: number, w: number, h: number }}
  */
-export function computeResizeGeometry(start, edges, dx, dy, min = 60) {
+export function computeResizeGeometry(start: { left: number; top: number; w: number; h: number; }, edges: number, dx: number, dy: number, min: number = 60): { left: number; top: number; w: number; h: number; } {
   let left = start.left;
   let top = start.top;
   let w = start.w;

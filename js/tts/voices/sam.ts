@@ -23,25 +23,25 @@ let voice = DEFAULT_VOICE;
 
 // SAM's reciter only understands letters, digits and basic punctuation and
 // throws on a bare "*", so strip markup then drop other symbols it mangles.
-export function sanitizeForSam(text) {
+export function sanitizeForSam(text: string) {
   return stripMarkup(text)
     .replace(/[`_~^#|<>{}[\]]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-let sam = /** @type {any} */ (null);
+let sam: SamJs = (null as any);
 
 export default {
   id: "sam",
   label: "SAM — 1982 retro robot",
   // Apply a preset (speed/pitch/throat/mouth); rebuilds on next render.
-  configure(cfg) {
+  configure(cfg: { speed: number; pitch: number; throat: number; mouth: number; }) {
     voice = { ...DEFAULT_VOICE, ...cfg };
     sam = null;
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number, lowpass?: number } | null>} */
-  async render(text) {
+  async render(text: any): Promise<{ pcm: Float32Array; sampleRate: number; lowpass?: number; } | null> {
     const clean = sanitizeForSam(text);
     if (!clean) return null;
     if (!sam) sam = new SamJs(voice);
@@ -57,7 +57,7 @@ export default {
       return null;
     }
     return {
-      pcm: /** @type {Float32Array} */ (pcm),
+      pcm: (pcm as Float32Array),
       sampleRate: SAMPLE_RATE,
       lowpass: LOWPASS_HZ,
     };

@@ -17,7 +17,7 @@ const SPECS = [
 // A mock engine that replies with a fixed queue of assistant messages. For a
 // tools scenario each turn consumes: decisions… then a reply. For chat it's
 // one message per turn.
-function scripted(messages) {
+function scripted(messages: any[]) {
   let i = 0;
   return {
     chat: {
@@ -27,8 +27,8 @@ function scripted(messages) {
     },
   };
 }
-const dec = (o) => ({ content: JSON.stringify(o) });
-const byId = (id) => SCENARIOS.find((s) => s.id === id);
+const dec = (o: { name: string; arguments: { app: string; verb: string; args: { expression: string; }; }; }[] | { name: string; arguments: { app: string; }; }[]) => ({ content: JSON.stringify(o) });
+const byId = (id: string) => SCENARIOS.find((s) => s.id === id);
 
 describe("eval suite grading", () => {
   test("chat-fact: 'Paris' passes, wrong answer fails", async () => {

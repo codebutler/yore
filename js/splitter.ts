@@ -23,7 +23,7 @@
 
 const PERSIST_PREFIX = "cb-splitter.";
 
-export function wireSplitter(divider, opts) {
+export function wireSplitter(divider: { addEventListener: (arg0: string, arg1: (e: any) => void) => void; setPointerCapture: (arg0: any) => void; classList: { add: (arg0: string) => void; remove: (arg0: string) => void; }; releasePointerCapture: (arg0: any) => void; }, opts: { axis: any; getSize: any; setSize: any; min: any; max: any; persistKey: any; }) {
   const { axis, getSize, setSize, min, max, persistKey } = opts;
   if (!divider || !getSize || !setSize) return;
 
@@ -35,7 +35,7 @@ export function wireSplitter(divider, opts) {
     } catch {}
   }
 
-  divider.addEventListener("pointerdown", (e) => {
+  divider.addEventListener("pointerdown", (e: { button: number; preventDefault: () => void; clientX: any; clientY: any; pointerId: any; }) => {
     if (e.button !== 0) return;
     e.preventDefault();
     const startSize = getSize();
@@ -49,7 +49,7 @@ export function wireSplitter(divider, opts) {
     divider.setPointerCapture(e.pointerId);
     divider.classList.add("is-dragging");
 
-    const onMove = (ev) => {
+    const onMove = (ev: { clientX: any; clientY: any; }) => {
       const pos = axis === "x" ? ev.clientX : ev.clientY;
       lastSize = clamp(startSize + (pos - startPos), min, max);
       setSize(lastSize);
@@ -83,7 +83,7 @@ export function wireSplitter(divider, opts) {
   });
 }
 
-function clamp(v, min, max) {
+function clamp(v: number, min: number, max: number) {
   if (min != null && v < min) v = min;
   if (max != null && v > max) v = max;
   return v;

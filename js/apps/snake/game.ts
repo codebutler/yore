@@ -9,16 +9,16 @@ import { CELL } from "../../state.js";
 
 const TICK_MS = 110;
 
-export function createGame(host, { clickX = null, clickY = null, onState = null } = {}) {
+export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; ctx: any; getWidth: any; getHeight: any; onResize: any; getObstacleRects?: (selectors: any) => { el: Element; left: number; top: number; right: number; bottom: number; }[]; getObstacleCellSet: any; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener?: (type: any, fn: any, opts: any) => () => void; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }, { clickX = null, clickY = null, onState = null } = {}) {
   let dead = false;
   let paused = false;
   let score = 0;
-  let snake = [];
+  let snake: any[][] = [];
   let dir = [1, 0];
   let nextDir = [1, 0];
-  let food = null;
+  let food: number[] = null;
   let obstacles = new Set();
-  let tickId = null;
+  let tickId: number = null;
   let destroyed = false;
 
   function publishState() {
@@ -37,13 +37,13 @@ export function createGame(host, { clickX = null, clickY = null, onState = null 
     obstacles = host.getObstacleCellSet(CELL);
   }
 
-  function findClearSpawn(cx, cy) {
+  function findClearSpawn(cx: number, cy: number) {
     const c = cols(),
       r = rows();
-    const isClear = (x, y) => !obstacles.has(x + "," + y) && x >= 0 && y >= 0 && x < c && y < r;
+    const isClear = (x: string | number, y: string | number) => !obstacles.has(x + "," + y) && x >= 0 && y >= 0 && x < c && y < r;
     // Returned (x, y) is the TAIL position; body occupies x..x+3 and the
     // next move needs x+4 clear, so check those 5 cells.
-    const fits = (x, y) =>
+    const fits = (x: number, y: any) =>
       isClear(x, y) &&
       isClear(x + 1, y) &&
       isClear(x + 2, y) &&
@@ -186,7 +186,7 @@ export function createGame(host, { clickX = null, clickY = null, onState = null 
     }
   }
 
-  host.registerKeyHandler("snake", (e) => {
+  host.registerKeyHandler("snake", (e: { key: string; }) => {
     if (e.key === "Escape") {
       host.requestQuit?.();
       return true;

@@ -12,25 +12,25 @@ function fakeWorld() {
   const guestFs = MemVfs.from({ etc: { "os-release": "ID=nix-wasm\n" } });
   const server = createNinePServer({ vfs: guestFs });
   /** @type {Map<number, (conn: any) => void>} */
-  const listeners = new Map();
+  const listeners: Map<number, (conn: any) => void> = new Map();
   const device = {
-    listen: (port, cb) => listeners.set(port, cb),
-    unlisten: (port) => listeners.delete(port),
+    listen: (port: number, cb: (conn: any) => void) => listeners.set(port, cb),
+    unlisten: (port: number) => listeners.delete(port),
   };
   /** Simulate the guest's ninepd dialing in; returns a guest-side hangup fn. */
   function dial(port = GUEST_FS_PORT) {
     const cb = listeners.get(port);
     if (!cb) throw new Error("no listener on " + port);
-    let onData = (_b) => {};
+    let onData = (_b: Uint8Array<ArrayBufferLike>) => {};
     let onClose = () => {};
     const conn = {
-      onData: (fn) => {
+      onData: (fn: (_b: any) => void) => {
         onData = fn;
       },
-      onClose: (fn) => {
+      onClose: (fn: () => void) => {
         onClose = fn;
       },
-      write: (bytes) => {
+      write: (bytes: Uint8Array<ArrayBufferLike>) => {
         server.handle(bytes).then((reply) => onData(reply));
       },
       close: () => {},
@@ -39,15 +39,15 @@ function fakeWorld() {
     return () => onClose();
   }
   /** @type {string[]} */
-  const events = [];
+  const events: string[] = [];
   const mounts = new Map();
   const vfs = {
-    mount: (path, fs) => {
+    mount: (path: string, fs: any) => {
       if (mounts.has(path)) throw new Error("EEXIST: " + path);
       mounts.set(path, fs);
       events.push("mount:" + path);
     },
-    unmount: (path) => {
+    unmount: (path: string) => {
       if (!mounts.delete(path)) throw new Error("EINVAL: " + path);
       events.push("unmount:" + path);
     },

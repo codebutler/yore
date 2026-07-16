@@ -24,15 +24,15 @@ import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.ts";
 // not just at the origin root — matches the seeded-media path convention.
 const MIDI_URL = "music/tetris-theme-a.mid";
 
-let backend = null;
-let midi = null;
+let backend: FluidSynthBackend = null;
+let midi: null = null;
 let midiBuffer = null;
 let skipToSec = 0;
-let dest = null;
+let dest: { gain: { value: number; }; connect: (arg0: any) => void; disconnect: () => void; } = null;
 let wantPlaying = false;
 let muted = false;
-let loop = null;
-let initPromise = null;
+let loop: { stop: any; } = null;
+let initPromise: Promise<void> = null;
 
 async function doInit() {
   ensureAudio();
@@ -87,7 +87,7 @@ function installLoop() {
         .then(() => {
           if (wantPlaying) installLoop();
         })
-        .catch((e) => console.warn("[tetris/audio] loop restart failed:", e));
+        .catch((e: any) => console.warn("[tetris/audio] loop restart failed:", e));
     },
   });
 }
@@ -134,7 +134,7 @@ export function stop() {
   }
 }
 
-export function setMuted(m) {
+export function setMuted(m: any) {
   muted = !!m;
   if (!dest) return;
   dest.gain.value = muted ? 0 : 1;

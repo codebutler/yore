@@ -15,7 +15,7 @@ import { WINDOW_SEL } from "./window-manager/window-el.js";
 export const TOPIC_ACTIVITY = "cb.activity";
 export const activityProp = busProperty(TOPIC_ACTIVITY, { music: null, game: null });
 
-export function setMusic(track) {
+export function setMusic(track: { title: string; }) {
   const cur = activityProp.get();
   activityProp.set({ ...cur, music: track || null });
 }
@@ -48,7 +48,7 @@ function detectGame() {
   return null;
 }
 
-function gamesEqual(a, b) {
+function gamesEqual(a: { id: any; label?: any; }, b: { id: any; }) {
   if (a === b) return true;
   if (!a || !b) return false;
   return a.id === b.id;

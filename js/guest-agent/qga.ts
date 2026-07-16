@@ -38,7 +38,7 @@ const NO_RESPONSE_ERROR_WINDOW_MS = 500;
 
 export class QgaError extends Error {
   /** @param {string} message @param {string} [cls] the QGA error class */
-  constructor(message, cls) {
+  constructor(message: string, cls: string) {
     super(message);
     this.name = "QgaError";
     this.qgaClass = cls;
@@ -47,7 +47,7 @@ export class QgaError extends Error {
 
 export class QgaTimeoutError extends Error {
   /** @param {string} what */
-  constructor(what) {
+  constructor(what: string) {
     super(`qemu-ga: timed out waiting for ${what}`);
     this.name = "QgaTimeoutError";
   }
@@ -58,17 +58,17 @@ export class QgaTimeoutError extends Error {
  * @param {ByteChannel} channel
  * @param {{ defaultTimeoutMs?: number }} [opts]
  */
-export function createQgaClient(channel, { defaultTimeoutMs = 5000 } = {}) {
+export function createQgaClient(channel: ByteChannel, { defaultTimeoutMs = 5000 }: { defaultTimeoutMs?: number; } = {}) {
   let disposed = false;
   let textBuf = "";
   /** Head-of-line pending request, or null. QGA has no ids → strictly one in
    *  flight; execute() chains on `chain` to serialize. */
   /** @type {{ resolve: (v: any) => void, reject: (e: Error) => void, syncToken?: number } | null} */
-  let pending = null;
+  let pending: { resolve: (v: any) => void; reject: (e: Error) => void; syncToken?: number; } | null = null;
   /** @type {Promise<any>} */
-  let chain = Promise.resolve();
+  let chain: Promise<any> = Promise.resolve();
 
-  channel.onData((bytes) => {
+  channel.onData((bytes: number[] | AllowSharedBufferSource) => {
     if (disposed) return;
     // 0xFF is guest-sync-delimited's sentinel — it never appears in JSON
     // output, so treating it as a line break is safe and resyncs the splitter.
@@ -95,7 +95,7 @@ export function createQgaClient(channel, { defaultTimeoutMs = 5000 } = {}) {
   });
 
   /** @param {any} msg */
-  function dispatch(msg) {
+  function dispatch(msg: any) {
     const p = pending;
     if (!p) return; // unsolicited (e.g. a late response after a timeout) — drop
     if (p.syncToken !== undefined) {
@@ -117,7 +117,7 @@ export function createQgaClient(channel, { defaultTimeoutMs = 5000 } = {}) {
   }
 
   /** @param {Uint8Array} bytes */
-  function send(bytes) {
+  function send(bytes: Uint8Array) {
     channel.write(bytes);
   }
 
@@ -129,10 +129,10 @@ export function createQgaClient(channel, { defaultTimeoutMs = 5000 } = {}) {
    * @returns {Promise<any>} the response's `return` member
    */
   function execute(
-    cmd,
-    args,
-    { timeoutMs = defaultTimeoutMs, expectResponse = true, syncToken } = {},
-  ) {
+    cmd: string,
+    args: Record<string, any>,
+    { timeoutMs = defaultTimeoutMs, expectResponse = true, syncToken }: { timeoutMs?: number; expectResponse?: boolean; syncToken?: number; } = {},
+  ): Promise<any> {
     const run = () =>
       new Promise((resolve, reject) => {
         if (disposed) return reject(new Error("qemu-ga client disposed"));
@@ -146,7 +146,7 @@ export function createQgaClient(channel, { defaultTimeoutMs = 5000 } = {}) {
             if (pending?.reject === wrappedReject) pending = null;
             resolve(undefined);
           }, NO_RESPONSE_ERROR_WINDOW_MS);
-          const wrappedReject = (/** @type {Error} */ e) => {
+          const wrappedReject = (/** @type {Error} */ e: Error) => {
             clearTimeout(timer);
             reject(e);
           };
@@ -158,11 +158,11 @@ export function createQgaClient(channel, { defaultTimeoutMs = 5000 } = {}) {
           if (pending?.reject === wrappedReject) pending = null;
           reject(new QgaTimeoutError(cmd));
         }, timeoutMs);
-        const wrappedResolve = (/** @type {any} */ v) => {
+        const wrappedResolve = (/** @type {any} */ v: any) => {
           clearTimeout(timer);
           resolve(v);
         };
-        const wrappedReject = (/** @type {Error} */ e) => {
+        const wrappedReject = (/** @type {Error} */ e: Error) => {
           clearTimeout(timer);
           reject(e);
         };
@@ -183,16 +183,16 @@ export function createQgaClient(channel, { defaultTimeoutMs = 5000 } = {}) {
      * when no agent responds — the "is qemu-ga running?" probe.
      * @param {{ timeoutMs?: number }} [opts]
      */
-    sync({ timeoutMs = 2000 } = {}) {
+    sync({ timeoutMs = 2000 }: { timeoutMs?: number; } = {}) {
       const token = Math.floor(Math.random() * 0x7fffffff) + 1;
       return execute("guest-sync-delimited", { id: token }, { timeoutMs, syncToken: token });
     },
     /** guest-ping → resolves undefined when the agent answers. */
-    ping(opts) {
+    ping(opts: { timeoutMs?: number; expectResponse?: boolean; syncToken?: number; }) {
       return execute("guest-ping", undefined, opts);
     },
     /** guest-info → { version, supported_commands: [...] } */
-    info(opts) {
+    info(opts: { timeoutMs: number; expectResponse?: boolean; syncToken?: number; }) {
       return execute("guest-info", undefined, opts);
     },
     /**
@@ -200,7 +200,7 @@ export function createQgaClient(channel, { defaultTimeoutMs = 5000 } = {}) {
      * short error window); the guest then powers down on its own schedule.
      * @param {"powerdown" | "reboot" | "halt"} [mode]
      */
-    shutdown(mode = "powerdown") {
+    shutdown(mode: "powerdown" | "reboot" | "halt" = "powerdown") {
       return execute("guest-shutdown", { mode }, { expectResponse: false });
     },
     /**
@@ -209,9 +209,9 @@ export function createQgaClient(channel, { defaultTimeoutMs = 5000 } = {}) {
      * @param {string} path @param {string[]} [argv] @param {{ input?: Uint8Array, env?: string[] }} [opts]
      * @returns {Promise<{ pid: number }>}
      */
-    exec(path, argv = [], opts = {}) {
+    exec(path: string, argv: string[] = [], opts: { input?: Uint8Array; env?: string[]; } = {}): Promise<{ pid: number; }> {
       /** @type {Record<string, any>} */
-      const args = { path, arg: argv, "capture-output": true };
+      const args: Record<string, any> = { path, arg: argv, "capture-output": true };
       if (opts.env) args.env = opts.env;
       if (opts.input) args["input-data"] = toBase64(opts.input);
       return execute("guest-exec", args);
@@ -221,7 +221,7 @@ export function createQgaClient(channel, { defaultTimeoutMs = 5000 } = {}) {
      * @param {number} pid
      * @returns {Promise<{ exited: boolean, exitcode?: number, outData?: Uint8Array, errData?: Uint8Array }>}
      */
-    async execStatus(pid) {
+    async execStatus(pid: number): Promise<{ exited: boolean; exitcode?: number; outData?: Uint8Array; errData?: Uint8Array; }> {
       const r = await execute("guest-exec-status", { pid });
       return {
         exited: !!r?.exited,
@@ -234,7 +234,7 @@ export function createQgaClient(channel, { defaultTimeoutMs = 5000 } = {}) {
      * Read a whole guest file (guest-file-open/read/close).
      * @param {string} path @returns {Promise<Uint8Array>}
      */
-    async readFile(path) {
+    async readFile(path: string): Promise<Uint8Array> {
       const handle = await execute("guest-file-open", { path, mode: "r" });
       try {
         const chunks = [];
@@ -259,7 +259,7 @@ export function createQgaClient(channel, { defaultTimeoutMs = 5000 } = {}) {
      * Write a whole guest file (guest-file-open/write/close) — file injection.
      * @param {string} path @param {Uint8Array} data
      */
-    async writeFile(path, data) {
+    async writeFile(path: string, data: Uint8Array) {
       const handle = await execute("guest-file-open", { path, mode: "w" });
       try {
         for (let off = 0; off < data.length || off === 0; off += 48 * 1024) {
@@ -276,7 +276,7 @@ export function createQgaClient(channel, { defaultTimeoutMs = 5000 } = {}) {
      * useful after a restored snapshot whose in-guest clock is stale.
      * @param {number} [timeNs] ns since the epoch
      */
-    setTime(timeNs) {
+    setTime(timeNs: number) {
       return execute("guest-set-time", timeNs !== undefined ? { time: timeNs } : undefined);
     },
     /** Raw escape hatch for verbs without a wrapper. */
@@ -290,13 +290,13 @@ export function createQgaClient(channel, { defaultTimeoutMs = 5000 } = {}) {
 }
 
 /** @param {Uint8Array} bytes */
-function toBase64(bytes) {
+function toBase64(bytes: Uint8Array) {
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin);
 }
 /** @param {string} b64 */
-function fromBase64(b64) {
+function fromBase64(b64: string) {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);

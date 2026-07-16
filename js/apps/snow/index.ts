@@ -24,11 +24,11 @@ const FLAKE_ALPHA = 0.95;
 const SPAWN_FALL_VY = 35; // initial downward velocity (px/sec)
 const SPAWN_DRIFT_VX = 10; // initial random horizontal range (px/sec)
 
-function rgba(c, a) {
+function rgba(c: any[], a: number) {
   return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 }
 
-function makeWindowBody(cx, cy, w, h) {
+function makeWindowBody(cx: number, cy: number, w: number, h: number) {
   return Matter.Bodies.rectangle(cx, cy, w, h, {
     isStatic: true,
     friction: 1.0, // grippy — snow holds well during slow drags
@@ -39,12 +39,12 @@ function makeWindowBody(cx, cy, w, h) {
 
 export function create() {
   let active = false;
-  let unregister = null;
-  let unregisterKey = null;
+  let unregister: () => void = null;
+  let unregisterKey: () => void = null;
   let paused = false;
-  let engine = null;
-  let world = null;
-  let bodies = [];
+  let engine: { world: any; } = null;
+  let world: null = null;
+  let bodies: any[] = [];
   const windowBodies = new Map(); // el → { body, cx, cy, prevCx, prevCy, w, h }
 
   function start() {
@@ -62,7 +62,7 @@ export function create() {
     bodies = [];
     windowBodies.clear();
     paused = false;
-    unregisterKey = pushHandler("snow", (e) => {
+    unregisterKey = pushHandler("snow", (e: { key: string; }) => {
       if (e.key === "Escape") {
         stop();
         return true;
@@ -97,7 +97,7 @@ export function create() {
     return active;
   }
 
-  function syncWindows(dt) {
+  function syncWindows(dt: number) {
     const seen = new Set();
     // Snow ignores dock-icons (too small to bother snowing on top of); the
     // rest of the desktop chrome acts as a wall.
@@ -145,7 +145,7 @@ export function create() {
     }
   }
 
-  function spawnFlake(x, y, vxPxS, vyPxS) {
+  function spawnFlake(x: number, y: number, vxPxS: number, vyPxS: number) {
     if (bodies.length >= MAX_BODIES) {
       // FIFO — drop the oldest body to keep the world bounded.
       const oldest = bodies.shift();

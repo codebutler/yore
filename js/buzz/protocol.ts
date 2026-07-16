@@ -1,6 +1,7 @@
 // Sign / verify message envelopes, and the ECDH-derived AES-GCM helpers
 // used by encrypted invites and private rooms.
 
+import { Body } from "../apps/buzz/store.js";
 import { bytesToHex, hexToBytes } from "../identity.js";
 
 const enc = new TextEncoder();
@@ -9,11 +10,11 @@ const dec = new TextDecoder();
 // Sign an arbitrary payload (any JSON-serializable value). Returns a hex
 // signature string. The payload is canonicalized via JSON.stringify with
 // sorted keys so signer and verifier see the same bytes.
-function canonical(payload) {
+function canonical(payload: {}) {
   return JSON.stringify(payload, Object.keys(payload).sort());
 }
 
-export async function sign(payload, signingPrivateKey) {
+export async function sign(payload: { pubkey?: any; screenName?: any; ts?: number; leaving?: true; sinceTs?: any; requesterPubkey?: any; founderPubkey?: any; ops?: any[]; createdTs?: number; msgId?: any; fromPubkey?: any; body?: { text: any; } | Body | { text: string; }; text?: string; setterPubkey?: any; targetPubkey?: string; reason?: string; signerPubkey?: any; msgIds?: string[]; iv?: string; ciphertext?: string; ecdhPubkey?: any; status?: string; awayMsg?: string; profile?: any; rooms?: string | any[]; nowPlaying?: string; playingGame?: string; }, signingPrivateKey: string | CryptoKey) {
   const bytes = enc.encode(canonical(payload));
   const sig = await crypto.subtle.sign({ name: "Ed25519" }, signingPrivateKey, bytes);
   return bytesToHex(new Uint8Array(sig));
@@ -21,7 +22,7 @@ export async function sign(payload, signingPrivateKey) {
 
 const verifyKeyCache = new Map();
 
-async function importVerifyKey(pubkeyHex) {
+async function importVerifyKey(pubkeyHex: any) {
   let key = verifyKeyCache.get(pubkeyHex);
   if (key) return key;
   key = await crypto.subtle.importKey("raw", hexToBytes(pubkeyHex), { name: "Ed25519" }, true, [
@@ -31,7 +32,7 @@ async function importVerifyKey(pubkeyHex) {
   return key;
 }
 
-export async function verify(payload, sigHex, signerPubkeyHex) {
+export async function verify(payload: { [x: string]: any; pubkey?: any; }, sigHex: any, signerPubkeyHex: any) {
   try {
     const bytes = enc.encode(canonical(payload));
     const sig = hexToBytes(sigHex);
@@ -44,7 +45,7 @@ export async function verify(payload, sigHex, signerPubkeyHex) {
 
 // Derive an AES-GCM key from a shared secret + a context salt. Used by
 // both ECDH (for invites) and PBKDF2 (for private-room passwords).
-async function aesKeyFromBits(bits, contextSalt) {
+async function aesKeyFromBits(bits: BufferSource, contextSalt: string) {
   const baseKey = await crypto.subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
     {
@@ -64,7 +65,7 @@ async function aesKeyFromBits(bits, contextSalt) {
 // turned into an AES-GCM 128 key.
 const ecdhKeyCache = new Map();
 
-async function deriveEcdhKey(ourPrivKey, theirPubHex, contextSalt) {
+async function deriveEcdhKey(ourPrivKey: CryptoKey, theirPubHex: string, contextSalt: string) {
   const cacheKey = theirPubHex + ":" + contextSalt;
   if (ecdhKeyCache.has(cacheKey)) return ecdhKeyCache.get(cacheKey);
   const theirPub = await crypto.subtle.importKey(
@@ -84,7 +85,7 @@ async function deriveEcdhKey(ourPrivKey, theirPubHex, contextSalt) {
   return key;
 }
 
-export async function encryptForPeer(payload, ourEcdhPrivKey, theirEcdhPubHex) {
+export async function encryptForPeer(payload: { roomSlug: string; fromName: any; password: string; ts: number; }, ourEcdhPrivKey: any, theirEcdhPubHex: any) {
   const key = await deriveEcdhKey(ourEcdhPrivKey, theirEcdhPubHex, "invite");
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt(
@@ -95,7 +96,7 @@ export async function encryptForPeer(payload, ourEcdhPrivKey, theirEcdhPubHex) {
   return { iv: bytesToHex(iv), ciphertext: bytesToHex(new Uint8Array(ct)) };
 }
 
-export async function decryptFromPeer(envelope, ourEcdhPrivKey, theirEcdhPubHex) {
+export async function decryptFromPeer(envelope: { iv: any; ciphertext: any; }, ourEcdhPrivKey: any, theirEcdhPubHex: any) {
   const key = await deriveEcdhKey(ourEcdhPrivKey, theirEcdhPubHex, "invite");
   const iv = hexToBytes(envelope.iv);
   const ct = hexToBytes(envelope.ciphertext);
@@ -106,7 +107,7 @@ export async function decryptFromPeer(envelope, ourEcdhPrivKey, theirEcdhPubHex)
 // Symmetric key from a password + slug. Used by private chat rooms.
 const passwordKeyCache = new Map();
 
-export async function passwordKey(password, slug) {
+export async function passwordKey(password: string, slug: string) {
   const cacheKey = password + ":" + slug;
   if (passwordKeyCache.has(cacheKey)) return passwordKeyCache.get(cacheKey);
   const baseKey = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, [
@@ -128,7 +129,7 @@ export async function passwordKey(password, slug) {
   return key;
 }
 
-export async function encryptWithKey(payload, key) {
+export async function encryptWithKey(payload: { msgId: string; ts: number; fromPubkey: any; screenName: any; body: { text: any; }; }, key: CryptoKey) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
@@ -138,7 +139,7 @@ export async function encryptWithKey(payload, key) {
   return { iv: bytesToHex(iv), ciphertext: bytesToHex(new Uint8Array(ct)) };
 }
 
-export async function decryptWithKey(envelope, key) {
+export async function decryptWithKey(envelope: { iv: any; ciphertext: any; }, key: CryptoKey) {
   const iv = hexToBytes(envelope.iv);
   const ct = hexToBytes(envelope.ciphertext);
   const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);

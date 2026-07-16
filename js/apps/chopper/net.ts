@@ -23,8 +23,8 @@ const APP_ID = "cb-chopper";
 const LOBBY_ROOM = "cb-chopper-lobby";
 const MATCH_ROOM_PREFIX = "cb-chopper-match-";
 
-let lobby = null; // { room, peers, matches, presence, matchAnnouncer, _cull }
-let match = null; // { room, matchId, role, sendInput, sendState, listeners, peerId }
+let lobby: { matches: any; presence: any; peers: any; _cull: any; matchAnnouncer: any; room: any; } = null; // { room, peers, matches, presence, matchAnnouncer, _cull }
+let match: { listeners: any; peerId: any; room: any; sendState: any; sendInput: any; matchId?: any; role?: string; } = null; // { room, matchId, role, sendInput, sendState, listeners, peerId }
 
 // ── Lobby ──────────────────────────────────────────────────────────────
 
@@ -46,7 +46,7 @@ export async function joinLobby() {
     _cull: null,
   };
 
-  recvMatchAnnounce((p, peerId) => {
+  recvMatchAnnounce((p: { matchId: any; }, peerId: any) => {
     if (!p || typeof p !== "object" || !p.matchId) return;
     lobby.matches.set(p.matchId, { ...p, hostPeerId: peerId, ts: Date.now() });
   });
@@ -65,13 +65,13 @@ export async function joinLobby() {
         ts: Date.now(),
       };
     },
-    recv: (p, peerId) => {
+    recv: (p: { pubkey: any; }, peerId: any) => {
       if (!p || typeof p !== "object" || !p.pubkey) return;
       lobby.peers.set(peerId, { ...p, peerId });
     },
   });
 
-  room.onPeerLeave((id) => lobby.peers.delete(id));
+  room.onPeerLeave((id: any) => lobby.peers.delete(id));
 
   // Cull stale match announces. The host re-announces every 3s via the
   // shared presence protocol; anything older than 10s means the host
@@ -123,13 +123,13 @@ export async function hostMatch() {
   return match;
 }
 
-export async function joinMatch(matchId) {
+export async function joinMatch(matchId: string) {
   await joinLobby();
   await beginMatch(matchId, /* asHost */ false);
   return match;
 }
 
-async function beginMatch(matchId, asHost) {
+async function beginMatch(matchId: string, asHost: boolean) {
   if (match) leaveMatch();
   const room = getTrystero().joinRoom({ appId: APP_ID }, MATCH_ROOM_PREFIX + matchId);
 
@@ -154,20 +154,20 @@ async function beginMatch(matchId, asHost) {
     },
   };
 
-  recvState((p, peerId) => {
+  recvState((p: any, peerId: any) => {
     if (!match) return;
     for (const fn of match.listeners.state) fn(p, peerId);
   });
-  recvInput((p, peerId) => {
+  recvInput((p: any, peerId: any) => {
     if (!match) return;
     for (const fn of match.listeners.input) fn(p, peerId);
   });
-  room.onPeerJoin((id) => {
+  room.onPeerJoin((id: any) => {
     if (!match) return;
     match.peerId = id;
     for (const fn of match.listeners.peerJoined) fn(id);
   });
-  room.onPeerLeave((id) => {
+  room.onPeerLeave((id: any) => {
     if (!match) return;
     if (match.peerId === id) {
       for (const fn of match.listeners.peerLeft) fn(id);
@@ -188,29 +188,29 @@ export function getMatch() {
   return match;
 }
 
-export function sendState(payload) {
+export function sendState(payload: unknown) {
   match?.sendState(payload);
 }
-export function sendInput(payload) {
+export function sendInput(payload: { rematch?: boolean; aimX?: number; aimY?: number; firing?: boolean; bombing?: boolean; }) {
   match?.sendInput(payload);
 }
 
 // Listener subscribe helpers. Returns an unsubscribe fn. If leaveMatch()
 // is called between subscribe and the fn firing, the listener is lost
 // along with the match — caller subscribes AFTER the match exists.
-export function onState(fn) {
+export function onState(fn: (snap: unknown) => void) {
   match?.listeners.state.add(fn);
   return () => match?.listeners.state.delete(fn);
 }
-export function onInput(fn) {
+export function onInput(fn: (p: unknown) => void) {
   match?.listeners.input.add(fn);
   return () => match?.listeners.input.delete(fn);
 }
-export function onPeerJoined(fn) {
+export function onPeerJoined(fn: () => Promise<void>) {
   match?.listeners.peerJoined.add(fn);
   return () => match?.listeners.peerJoined.delete(fn);
 }
-export function onPeerLeft(fn) {
+export function onPeerLeft(fn: () => void) {
   match?.listeners.peerLeft.add(fn);
   return () => match?.listeners.peerLeft.delete(fn);
 }
@@ -223,7 +223,7 @@ export function onPeerLeft(fn) {
 // build() that returns the match metadata. 3s heartbeat matches the
 // lobby UI's 500ms poll cadence — fresh enough for a live list.
 
-function startMatchAnnounce(matchId) {
+function startMatchAnnounce(matchId: string) {
   if (!lobby) return;
   stopMatchAnnounce();
   lobby.matchAnnouncer = installPresenceProtocol(lobby.room, {
@@ -253,7 +253,7 @@ function stopMatchAnnounce() {
 
 // Match ID generator. Excludes visually ambiguous characters (1/l, 0/o)
 // so a user reading the ID off a screen can transcribe it reliably.
-function randomId(len) {
+function randomId(len: number) {
   const a = "abcdefghijkmnpqrstuvwxyz23456789";
   let s = "";
   for (let i = 0; i < len; i++) s += a[Math.floor(Math.random() * a.length)];

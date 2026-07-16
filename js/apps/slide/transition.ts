@@ -4,7 +4,7 @@
 // the destination card. clip-path / opacity only — no box movement — so
 // the card's own `overflow: hidden` clipping is unaffected.
 
-export function playTransition(cardEl, effect) {
+export function playTransition(cardEl: HTMLDivElement, effect: string) {
   if (!cardEl || !effect || effect === "none") return;
   let frames;
   if (effect === "dissolve") {

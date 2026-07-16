@@ -10,12 +10,12 @@
 
 const svgCache = new Map();
 
-async function sha256(bytes) {
+async function sha256(bytes: BufferSource) {
   const buf = await crypto.subtle.digest("SHA-256", bytes);
   return new Uint8Array(buf);
 }
 
-function hexToBytes(hex) {
+function hexToBytes(hex: string) {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) {
     out[i] = parseInt(hex.substr(i * 2, 2), 16);
@@ -23,7 +23,7 @@ function hexToBytes(hex) {
   return out;
 }
 
-export async function identiconSvg(pubkeyHex, size = 32) {
+export async function identiconSvg(pubkeyHex: string, size = 32) {
   const cacheKey = pubkeyHex + ":" + size;
   if (svgCache.has(cacheKey)) return svgCache.get(cacheKey);
 
@@ -64,7 +64,7 @@ export async function identiconSvg(pubkeyHex, size = 32) {
   return svg;
 }
 
-export function identiconImg(pubkeyHex, size = 32, alt = "") {
+export function identiconImg(pubkeyHex: any, size = 32, alt = "") {
   // Returns an <img> element with the SVG inlined via data URI. Async
   // because the SVG itself is async.
   const img = document.createElement("img");

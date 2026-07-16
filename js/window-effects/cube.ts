@@ -40,7 +40,7 @@ const FRAG_SRC = `
   }
 `;
 
-function compile(gl, type, src) {
+function compile(gl: WebGLRenderingContext, type: number, src: string) {
   const sh = gl.createShader(type);
   gl.shaderSource(sh, src);
   gl.compileShader(sh);
@@ -50,7 +50,7 @@ function compile(gl, type, src) {
   return sh;
 }
 
-let _stage = null;
+let _stage: { canvas: HTMLCanvasElement; gl: WebGLRenderingContext; prog: WebGLProgram; loc: { clip: number; uv: number; shade: WebGLUniformLocation; }; clipBuf: WebGLBuffer; uvBuf: WebGLBuffer; } = null;
 function stage() {
   if (_stage) return _stage;
   const canvas = document.createElement("canvas");
@@ -79,7 +79,7 @@ function stage() {
   return _stage;
 }
 
-function texFromCanvas(gl, src) {
+function texFromCanvas(gl: { createTexture: () => any; bindTexture: (arg0: any, arg1: any) => void; TEXTURE_2D: any; pixelStorei: (arg0: any, arg1: boolean) => void; UNPACK_FLIP_Y_WEBGL: any; texParameteri: (arg0: any, arg1: any, arg2: any) => void; TEXTURE_MIN_FILTER: any; LINEAR: any; TEXTURE_MAG_FILTER: any; TEXTURE_WRAP_S: any; CLAMP_TO_EDGE: any; TEXTURE_WRAP_T: any; texImage2D: (arg0: any, arg1: number, arg2: any, arg3: any, arg4: any, arg5: any) => void; RGBA: any; UNSIGNED_BYTE: any; }, src: HTMLCanvasElement) {
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -91,12 +91,12 @@ function texFromCanvas(gl, src) {
   return tex;
 }
 
-function easeInOut(t) {
+function easeInOut(t: number) {
   return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 }
 
 // Project a face quad (at base angle phi, cube rotated by A) into clip space.
-function faceClip(phi, A, vw, vh) {
+function faceClip(phi: any, A: any, vw: number, vh: number) {
   const W = vw;
   const H = vh;
   const d = W / 2;
@@ -129,7 +129,7 @@ function faceClip(phi, A, vw, vh) {
   return new Float32Array([...p[0], ...p[1], ...p[2], ...p[0], ...p[2], ...p[3]]);
 }
 
-function drawFaceWith(st, phi, A, tex, shade, vw, vh) {
+function drawFaceWith(st: { clipBuf?: any; gl?: any; loc?: any; }, phi: number, A: number, tex: any, shade: number, vw: number, vh: number) {
   const { gl, loc } = st;
   gl.bindBuffer(gl.ARRAY_BUFFER, st.clipBuf);
   gl.bufferData(gl.ARRAY_BUFFER, faceClip(phi, A, vw, vh), gl.DYNAMIC_DRAW);
@@ -169,7 +169,7 @@ export function warmCube() {
 // Put the cube stage up immediately with the outgoing desktop drawn square-on,
 // covering the live desktop so the caller can flip window visibility + capture
 // the incoming face behind it without a flash. Pairs with runCube().
-export function primeCube(fromCanvas) {
+export function primeCube(fromCanvas: any) {
   const st = stage();
   const { gl, loc } = st;
   const dpr = window.devicePixelRatio || 1;
@@ -197,13 +197,13 @@ export function primeCube(fromCanvas) {
 // quarter turns (±1 single, ±2 passes one desktop in the middle, …). Compiz
 // convention: next desktop (steps +1) turns the cube by −90° so the current
 // face exits left and the next enters from the right.
-export function runCube(faces, steps = 1) {
+export function runCube(faces: any[], steps = 1) {
   const st = stage();
   const { gl, loc } = st;
   const { fromTex, vw, vh } = st._primed;
 
   // Upload every face texture. (The prime's fromTex was just the cover.)
-  const items = faces.map((f) => ({ phi: f.phi, tex: texFromCanvas(gl, f.canvas) }));
+  const items = faces.map((f: { phi: any; canvas: any; }) => ({ phi: f.phi, tex: texFromCanvas(gl, f.canvas) }));
   const endA = (-Math.PI / 2) * steps;
 
   // Keep the angular speed constant: a 2-turn sweep takes ~twice as long.
@@ -216,7 +216,7 @@ export function runCube(faces, steps = 1) {
   gl.vertexAttribPointer(loc.uv, 2, gl.FLOAT, false, 0, 0);
 
   return new Promise((resolve) => {
-    function frame(now) {
+    function frame(now: number) {
       const raw = Math.min(1, (now - start) / duration);
       const A = easeInOut(raw) * endA;
 
@@ -225,9 +225,9 @@ export function runCube(faces, steps = 1) {
       // Draw only the camera-facing faces, back-to-front (painter's order), so
       // the nearer face overlaps the one behind it at the convex edge.
       const visible = items
-        .map((it) => ({ ...it, front: Math.cos(A + it.phi) }))
-        .filter((it) => it.front > 0.001)
-        .sort((a, b) => a.front - b.front);
+        .map((it: { phi: number; }) => ({ ...it, front: Math.cos(A + it.phi) }))
+        .filter((it: { front: number; }) => it.front > 0.001)
+        .sort((a: { front: number; }, b: { front: number; }) => a.front - b.front);
       for (const it of visible) {
         const shade = 0.55 + 0.45 * it.front;
         drawFaceWith(st, it.phi, A, it.tex, shade, vw, vh);

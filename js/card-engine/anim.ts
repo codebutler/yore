@@ -13,7 +13,7 @@ export const MOVE_MS = 200;
 // Returns a cancel fn. Useful for staggered deal animations — each game
 // passes a step function that animates the i-th card to its slot.
 // Skips the wait entirely under prefers-reduced-motion.
-export function staggerSequence(n, step, stagger = DEAL_STAGGER_MS) {
+export function staggerSequence(n: number, step: { (i: number): void; (arg0: number): void; }, stagger = DEAL_STAGGER_MS) {
   let canceled = false;
   const reduce = reduceMotion();
   (async () => {
@@ -32,7 +32,7 @@ export function staggerSequence(n, step, stagger = DEAL_STAGGER_MS) {
 // Animate `el` from its current screen position to (toX, toY) in its
 // parent's coordinate space. We FLIP: read old box, set the new
 // left/top, then animate the inverse transform back to zero.
-export function moveTo(el, toX, toY, ms = MOVE_MS) {
+export function moveTo(el: Element, toX: string | number, toY: string | number, ms = MOVE_MS) {
   if (!el) return Promise.resolve();
   const fromX = parseFloat(el.style.left) || 0;
   const fromY = parseFloat(el.style.top) || 0;
@@ -50,7 +50,7 @@ export function moveTo(el, toX, toY, ms = MOVE_MS) {
 }
 
 // 3D card flip. We swap the card's visible face at the midpoint.
-export function flipCard(el, doSwap, ms = FLIP_MS) {
+export function flipCard(el: HTMLElement, doSwap: { (): void; (): void; }, ms = FLIP_MS) {
   if (!el) return Promise.resolve();
   if (reduceMotion()) {
     doSwap();
@@ -79,7 +79,7 @@ export function flipCard(el, doSwap, ms = FLIP_MS) {
 // Shrink + fade and resolve when the animation completes. Caller is
 // responsible for removing the element afterwards (we don't because the
 // game's logical state often controls DOM lifetime).
-export function fadeOut(el, ms = 220) {
+export function fadeOut(el: HTMLElement, ms = 220) {
   if (!el) return Promise.resolve();
   if (reduceMotion()) return Promise.resolve();
   const a = el.animate(
@@ -94,7 +94,7 @@ export function fadeOut(el, ms = 220) {
 
 // Hint/snap-back when an invalid drop is attempted. The card is already
 // at its current spot; we shake it briefly.
-export function shake(el) {
+export function shake(el: { animate: (arg0: { transform: string; }[], arg1: { duration: number; easing: string; }) => any; }) {
   if (!el || reduceMotion()) return Promise.resolve();
   const a = el.animate(
     [
@@ -113,11 +113,11 @@ export function shake(el) {
 // the board with a random horizontal velocity, falls under gravity,
 // bounces off the bottom edge. We use rAF directly (not WAAPI) because
 // the trajectory is computed per-frame.
-export function winWaterfall(boardEl, cardEls, _opts = {}) {
+export function winWaterfall(boardEl: HTMLElement, cardEls: any[], _opts = {}) {
   if (!boardEl || cardEls.length === 0) return Promise.resolve();
   if (reduceMotion()) return Promise.resolve();
   const board = boardEl.getBoundingClientRect();
-  const cards = cardEls.map((el, i) => {
+  const cards = cardEls.map((el: { getBoundingClientRect: () => any; style: { left: string; top: string; }; }, i: number) => {
     const r = el.getBoundingClientRect();
     return {
       el,

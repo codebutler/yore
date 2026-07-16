@@ -9,7 +9,7 @@ import { stripMarkup } from "./text.ts";
 const SAMPLE_RATE = 11025;
 const FORMAT_11KHZ = 0x0001;
 
-let modulePromise = /** @type {Promise<any> | null} */ (null);
+let modulePromise: Promise<unknown> = (null as Promise<any> | null);
 
 function loadModule() {
   if (!modulePromise) {
@@ -38,7 +38,7 @@ export default {
     await loadModule();
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number } | null>} */
-  async render(text) {
+  async render(text: any): Promise<{ pcm: Float32Array; sampleRate: number; } | null> {
     const clean = stripMarkup(text);
     if (!clean) return null;
     let m;

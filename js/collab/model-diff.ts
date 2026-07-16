@@ -11,7 +11,7 @@
 
 // Deterministic JSON with sorted object keys, so re-ordering a unit's
 // fields (e.g. {v,f} vs {f,v}) doesn't read as a change.
-export function stableStringify(value) {
+export function stableStringify(value: string | number | any[]) {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return "[" + value.map(stableStringify).join(",") + "]";
   const keys = Object.keys(value).sort();
@@ -19,14 +19,14 @@ export function stableStringify(value) {
 }
 
 // Serialize a {key: value} unit map to {key: stableJSON} for cheap compares.
-export function snapshotUnits(units) {
+export function snapshotUnits(units: { [x: string]: any; cols?: any; rows?: any; images?: any; width?: any; height?: any; order?: any[]; A1?: { v: number; } | { v: number; } | { v: number; bold: boolean; } | { bold: boolean; v: number; } | { v: number; }; A2?: { v: number; } | { v: number; }; A3?: { v: number; }; A4?: { v: number; }; B2?: { v: number; }; }) {
   const snap = {};
   for (const k of Object.keys(units)) snap[k] = stableStringify(units[k]);
   return snap;
 }
 
 // Keys that were added/changed (set) or removed (del) between two snapshots.
-export function diffSnapshots(prev, next) {
+export function diffSnapshots(prev: { [x: string]: any; }, next: { [x: string]: any; }) {
   const set = [];
   const del = [];
   for (const k of Object.keys(next)) {
@@ -42,7 +42,7 @@ export function diffSnapshots(prev, next) {
 // diffing against `prevSnap`. Returns the new snapshot to retain. The
 // write runs in a 'local'-origin transaction so the binding's own observer
 // can ignore it. `ymap` is passed in (not imported) to stay headless.
-export function pushUnits(ymap, prevSnap, units) {
+export function pushUnits(ymap: { set: any; delete: any; forEach?: (fn: any) => void; _map?: Map<any, any>; doc?: any; }, prevSnap: {}, units: { [x: string]: any; A1?: { v: number; } | { v: number; } | { v: number; } | { v: number; } | { v: number; } | { v: number; }; B2?: { v: number; }; A2?: { v: number; } | { v: number; }; }) {
   const curSnap = snapshotUnits(units);
   const { set, del } = diffSnapshots(prevSnap, curSnap);
   if (set.length || del.length) {
@@ -58,9 +58,9 @@ export function pushUnits(ymap, prevSnap, units) {
 }
 
 // Read a Y.Map back into a plain {key: value} object.
-export function readUnits(ymap) {
+export function readUnits(ymap: any[]) {
   const out = {};
-  ymap.forEach((v, k) => {
+  ymap.forEach((v: any, k: string | number) => {
     out[k] = v;
   });
   return out;

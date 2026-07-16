@@ -22,8 +22,8 @@ import { createVfsAdapter } from "./vfs-adapter.ts";
 // and file/libmagic for `file`); install it once (each package's module
 // compile + applet list are cached by its loader). Returns the union of applet
 // names for the shell.
-let installed = null;
-async function ensureBins(kernel, asyncVfs) {
+let installed: Promise<any[]> = null;
+async function ensureBins(kernel: { setWasiRunner: (arg0: (ctx: any) => Promise<unknown>) => void; }, asyncVfs: { stat: (path: any) => Promise<{ type: string; size: any; }>; list: (path: any) => Promise<any>; read(path: any, offset?: number, length?: number): Promise<Uint8Array<ArrayBuffer>>; write(path: any, offset: any, bytes: any): Promise<any>; truncate(path: any, size: any): Promise<void>; mkdir(path: any): Promise<void>; remove(path: any): Promise<void>; }) {
   if (!installed) {
     installed = Promise.all([loadCoreutils(), loadBusybox(), loadFile()]).then((packages) => {
       kernel.setWasiRunner(makeWorkerBinRunner({ packages, asyncVfs }));
@@ -41,7 +41,7 @@ async function ensureBins(kernel, asyncVfs) {
  * Open a shell session. Returns the byte-duplex the renderer wires to.
  * @param {{ winsize?: { cols: number, rows: number }, cwd?: string }} [opts]
  */
-export async function openSession(opts = {}) {
+export async function openSession(opts: { winsize?: { cols: number; rows: number; }; cwd?: string; } = {}) {
   const kernel = getKernel();
   const adapter = createVfsAdapter(vfs);
   const applets = await ensureBins(kernel, adapter.sync);
@@ -56,15 +56,15 @@ export async function openSession(opts = {}) {
     env: { HOME: "/Home", USER: "user" },
     cwd: opts.cwd || "/Home",
     winsize: opts.winsize ?? { cols: 80, rows: 24 },
-    isExternal: (n) => applets.includes(n) || Boolean(kernel.hasBuiltin?.(n)),
+    isExternal: (n: any) => applets.includes(n) || Boolean(kernel.hasBuiltin?.(n)),
     commandNames: applets,
     history: [],
   });
 
   return {
-    write: (bytes) => input.write(bytes),
-    onData: (cb) => output.onData(cb),
-    resize: (cols, rows) => shell.resize(cols, rows),
+    write: (bytes: any) => input.write(bytes),
+    onData: (cb: any) => output.onData(cb),
+    resize: (cols: any, rows: any) => shell.resize(cols, rows),
     kill: () => shell.stop(),
     shell,
   };

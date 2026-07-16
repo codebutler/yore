@@ -40,7 +40,7 @@ export class FluidSynthBackend {
     this.pausedAt = 0; // last paused position in seconds
   }
 
-  async init(audioCtx, destination) {
+  async init(audioCtx: { sampleRate: any; }, destination: { gain: { value: number; }; connect: (arg0: any) => void; disconnect: () => void; }) {
     // Main-thread bundle defines JSSynth.AudioWorkletNodeSynthesizer (the
     // proxy class). libfluidsynth + the worklet processor go into the
     // AudioWorkletGlobalScope via audioWorklet.addModule so synthesis runs
@@ -82,7 +82,7 @@ export class FluidSynthBackend {
     this.playing = false;
   }
 
-  async loadMidi(midi, midiArrayBuffer) {
+  async loadMidi(midi: null, midiArrayBuffer: any) {
     this.currentMidi = midi;
     if (!this.synth) return;
     // Reset both the player and any sustained notes from the prior track.
@@ -105,13 +105,13 @@ export class FluidSynthBackend {
     return !!this.synth;
   }
 
-  _secToTick(sec) {
+  _secToTick(sec: number) {
     if (!this.currentMidi || !this.currentMidi.duration) return 0;
     const totalTicks = this.currentMidi.durationTicks || 0;
     return Math.max(0, Math.floor(totalTicks * (sec / this.currentMidi.duration)));
   }
 
-  async play(fromSec) {
+  async play(fromSec: number) {
     if (!this.synth) return;
     if (fromSec > 0.01) {
       try {
@@ -158,7 +158,7 @@ export class FluidSynthBackend {
     }
   }
 
-  seek(toSec) {
+  seek(toSec: number) {
     if (!this.synth || !this.currentMidi) return;
     const wasPlaying = this.playing;
     try {
@@ -200,7 +200,7 @@ export class FluidSynthBackend {
   // Per-channel mute via CC7 (channel volume). Best-effort: a song that
   // explicitly emits CC7 events can override this, but most don't.
   // Sending allNotesOff alongside silences anything currently sustaining.
-  setChannelMuted(channel, muted) {
+  setChannelMuted(channel: number, muted: any) {
     if (!this.synth || channel < 0 || channel > 15) return;
     try {
       this.synth.midiControl(channel, 7, muted ? 0 : 127);

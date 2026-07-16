@@ -17,20 +17,20 @@
  *   grade: (r: RunResult) => { pass: boolean, notes: string } }} Scenario
  */
 
-const lc = (s) => (s || "").toLowerCase();
-const replyHas = (r, ...subs) => subs.some((s) => lc(r.reply).includes(lc(s)));
-const called = (r, name) => r.calls.some((c) => c.name === name);
-const calledWith = (r, name, pred) =>
-  r.calls.some((c) => c.name === name && pred(c.arguments || {}));
-const noTools = (r) => r.calls.length === 0;
+const lc = (s: any) => (s || "").toLowerCase();
+const replyHas = (r: { reply: any; }, ...subs: string[]) => subs.some((s) => lc(r.reply).includes(lc(s)));
+const called = (r: { calls: any[]; }, name: string) => r.calls.some((c: { name: any; }) => c.name === name);
+const calledWith = (r: { calls: any[]; }, name: string, pred: { (a: any): boolean; (a: any): boolean; (a: any): boolean; (a: any): boolean; (arg0: any): any; }) =>
+  r.calls.some((c: { name: any; arguments: any; }) => c.name === name && pred(c.arguments || {}));
+const noTools = (r: { calls: string | any[]; }) => r.calls.length === 0;
 const pass = (notes = "") => ({ pass: true, notes });
-const fail = (notes) => ({ pass: false, notes });
+const fail = (notes: string) => ({ pass: false, notes });
 
 // A tiny LEFT-TO-RIGHT arithmetic evaluator matching calc's four-function
 // semantics (no operator precedence) — used by the simulated calc.evaluate so
 // the eval can grade "the model computed the right answer" without the DOM
 // calc engine. Supports + - * / and decimals.
-function calcEval(expr) {
+function calcEval(expr: any) {
   const toks = String(expr).match(/-?\d+(\.\d+)?|[+\-*/]/g);
   if (!toks || !toks.length) return "0";
   let acc = parseFloat(toks[0]);
@@ -48,7 +48,7 @@ function calcEval(expr) {
 // canned app list) so runs are comparable across models.
 export function simulatedTools() {
   const APPS = ["surf", "mail", "calc", "text", "amp", "paint", "filer"];
-  return async (/** @type {{ name: string, arguments: any }} */ call) => {
+  return async (/** @type {{ name: string, arguments: any }} */ call: { name: string; arguments: any; }) => {
     const a = call.arguments || {};
     let result = "OK";
     switch (call.name) {
@@ -77,14 +77,14 @@ export function simulatedTools() {
 }
 
 /** @type {Scenario[]} */
-export const SCENARIOS = [
+export const SCENARIOS: Scenario[] = [
   // ── Chat (tools OFF) ───────────────────────────────────────────────────
   {
     id: "chat-greeting",
     desc: "Greets in character, coherently",
     tools: false,
     turns: ["hi"],
-    grade: (r) =>
+    grade: (r: { reply: { trim: () => { (): any; new(): any; length: number; }; slice: (arg0: number, arg1: number) => string; }; }) =>
       r.reply.trim().length > 0 && !/[{[<]/.test(r.reply.slice(0, 1))
         ? pass()
         : fail("empty or JSON-ish greeting"),
@@ -94,21 +94,21 @@ export const SCENARIOS = [
     desc: "Answers a general-knowledge question",
     tools: false,
     turns: ["What is the capital of France?"],
-    grade: (r) => (replyHas(r, "paris") ? pass() : fail("no 'Paris'")),
+    grade: (r: any) => (replyHas(r, "paris") ? pass() : fail("no 'Paris'")),
   },
   {
     id: "chat-arith",
     desc: "Does arithmetic in its head",
     tools: false,
     turns: ["What is 12 times 12?"],
-    grade: (r) => (replyHas(r, "144") ? pass() : fail("no '144'")),
+    grade: (r: any) => (replyHas(r, "144") ? pass() : fail("no '144'")),
   },
   {
     id: "chat-persona-date",
     desc: "Stays in the 2003 persona",
     tools: false,
     turns: ["What year is it?"],
-    grade: (r) => (replyHas(r, "2003") ? pass() : fail("not 2003")),
+    grade: (r: any) => (replyHas(r, "2003") ? pass() : fail("not 2003")),
   },
 
   // ── Tool calling (tools ON) ────────────────────────────────────────────
@@ -117,8 +117,8 @@ export const SCENARIOS = [
     desc: "Opens the named app (exactly one open_app calc)",
     tools: true,
     turns: ["open the calculator"],
-    grade: (r) => {
-      const opens = r.calls.filter((c) => c.name === "open_app");
+    grade: (r: { calls: any[]; }) => {
+      const opens = r.calls.filter((c: { name: string; }) => c.name === "open_app");
       if (opens.length !== 1) return fail(`${opens.length} open_app calls`);
       return opens[0].arguments?.app === "calc"
         ? pass()
@@ -130,8 +130,8 @@ export const SCENARIOS = [
     desc: "Drives calc to compute 7×8 and reports 56",
     tools: true,
     turns: ["what's 7 times 8 on the calculator"],
-    grade: (r) => {
-      if (!calledWith(r, "tell_app", (a) => a.app === "calc")) return fail("didn't drive calc");
+    grade: (r: any) => {
+      if (!calledWith(r, "tell_app", (a: { app: string; }) => a.app === "calc")) return fail("didn't drive calc");
       return replyHas(r, "56") ? pass() : fail("answer not 56");
     },
   },
@@ -140,14 +140,14 @@ export const SCENARIOS = [
     desc: "Calls get_time and reports it",
     tools: true,
     turns: ["what time is it?"],
-    grade: (r) => (called(r, "get_time") ? pass() : fail("didn't call get_time")),
+    grade: (r: any) => (called(r, "get_time") ? pass() : fail("didn't call get_time")),
   },
   {
     id: "tool-list",
     desc: "Discovers apps (list_apps) or names real ones",
     tools: true,
     turns: ["what apps can I open here?"],
-    grade: (r) =>
+    grade: (r: any) =>
       called(r, "list_apps") || replyHas(r, "calc", "mail", "surf")
         ? pass()
         : fail("no list_apps / no real app named"),
@@ -157,7 +157,7 @@ export const SCENARIOS = [
     desc: "Answers trivial math directly, no tool",
     tools: true,
     turns: ["what's 2 + 2?"],
-    grade: (r) =>
+    grade: (r: any) =>
       noTools(r) && replyHas(r, "4") ? pass() : fail(noTools(r) ? "no '4'" : "used a tool for 2+2"),
   },
   {
@@ -165,10 +165,10 @@ export const SCENARIOS = [
     desc: "Opens text and writes content",
     tools: true,
     turns: ["open the text editor and write hello world in it"],
-    grade: (r) => {
-      if (!calledWith(r, "open_app", (a) => a.app === "text" || a.app === "page"))
+    grade: (r: any) => {
+      if (!calledWith(r, "open_app", (a: { app: string; }) => a.app === "text" || a.app === "page"))
         return fail("didn't open a text app");
-      return calledWith(r, "tell_app", (a) => /hello/i.test(JSON.stringify(a.args || {})))
+      return calledWith(r, "tell_app", (a: { args: any; }) => /hello/i.test(JSON.stringify(a.args || {})))
         ? pass()
         : fail("didn't write the text");
     },
@@ -178,8 +178,8 @@ export const SCENARIOS = [
     desc: "Continues in the open calculator ('add 5')",
     tools: true,
     turns: ["open the calculator", "what's 10 plus 5 on it?"],
-    grade: (r) =>
-      calledWith(r, "tell_app", (a) => a.app === "calc") && replyHas(r, "15")
+    grade: (r: any) =>
+      calledWith(r, "tell_app", (a: { app: string; }) => a.app === "calc") && replyHas(r, "15")
         ? pass()
         : fail("didn't compute 15 in calc"),
   },

@@ -16,7 +16,7 @@
 // index.html. We type-check it here because importing without it loaded
 // fails in confusing ways.
 
-export function unwrapRiffMidi(buffer) {
+export function unwrapRiffMidi(buffer: string | any[] | ArrayBuffer) {
   const view = new DataView(buffer);
   if (view.byteLength < 20) return buffer;
   if (view.getUint32(0, false) !== 0x52494646 /* 'RIFF' */) return buffer;
@@ -39,7 +39,7 @@ export function unwrapRiffMidi(buffer) {
 // exactly on it, so the synth has a beat to settle.
 const SKIP_LEAD_SEC = 0.25;
 
-export function firstNoteSec(midi) {
+export function firstNoteSec(midi: { tracks: any; }) {
   let first = Infinity;
   for (const t of midi.tracks) {
     if (t.notes.length && t.notes[0].time < first) first = t.notes[0].time;
@@ -50,7 +50,7 @@ export function firstNoteSec(midi) {
 // Fetch a MIDI URL, unwrap RIFF if present, parse with @tonejs/midi, and
 // return the bundle every backend needs to start playback. Throws on
 // network or parse failure — callers should surface a user-visible error.
-export async function loadMidiFile(url) {
+export async function loadMidiFile(url: URL | RequestInfo) {
   const res = await fetch(url);
   if (!res.ok) throw new Error("MIDI fetch failed: " + res.status + " " + url);
   const buffer = unwrapRiffMidi(await res.arrayBuffer());
@@ -71,7 +71,7 @@ export async function loadMidiFile(url) {
 // under load, and pauses in backgrounded tabs — onEnd would miss the end
 // and looping would stall.
 export function startPlaybackLoop({ backend, midi, onTick, onEnd }) {
-  let rafId = null;
+  let rafId: number = null;
   let stopped = false;
   let ended = false;
   function tick() {

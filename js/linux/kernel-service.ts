@@ -26,9 +26,9 @@ import { ensureLinuxImage } from "../packages/linux-channel.ts";
 /**
  * @param {{ vfs?: any, ctl?: any }} [opts]
  */
-export function createKernelService(opts = {}) {
+export function createKernelService(opts: { vfs?: any; ctl?: any; } = {}) {
   /** @type {any} */
-  let handle = null;
+  let handle: any = null;
   // nix-wasm#10 option 3 (#66, nix-wasm#60 Phase 2): the /Ctl desktop-control
   // bridge rides AF_VSOCK (virtio-vsock) — the standard host↔guest socket. The
   // guest agent is `pcctl` (`pcctl open calc` / `notify` / `clipget` / `clipset`);
@@ -36,24 +36,24 @@ export function createKernelService(opts = {}) {
   // replaced was retired once the guest agent shipped in a republished channel
   // image (mirroring how trans_cb was retired only after virtio-9p booted).
   /** @type {(() => void) | null} teardown for the vsock /Ctl listener */
-  let ctlVsockStop = null;
+  let ctlVsockStop: (() => void) | null = null;
   /** @type {ReturnType<typeof createGuestAudioSink> | null} */
-  let guestAudio = null;
+  let guestAudio: ReturnType<typeof createGuestAudioSink> | null = null;
   // Reverse 9P (issue #472): the guest's read-only 9P server (`ninepd`)
   // connects out over vsock and pc mounts the running guest's filesystem at
   // /Linux (removable volume — appears when ninepd dials in after boot, ejects
   // on drop/shutdown). Images without ninepd never connect → no mount.
   /** @type {(() => void) | null} teardown for the /Linux guest-fs listener */
-  let guestFsStop = null;
+  let guestFsStop: (() => void) | null = null;
   /** @type {Promise<any> | null} */
-  let bootPromise = null;
+  let bootPromise: Promise<any> | null = null;
   /** @type {{ id: string, detach(): void } | null} active vnet tap port for the guest NIC */
-  let netPort = null;
+  let netPort: { id: string; detach(): void; } | null = null;
   // Wayland: the resolved Greenfield compositor, held so the virtio_wl bridge's
   // sendOut can feed it (see the wayland option below). Pre-warmed at boot; stays
   // null until the ~12MB compositor loads.
   /** @type {import('./wayland-compositor.ts').WaylandCompositor | null} */
-  let compositorReady = null;
+  let compositorReady: import('./wayland-compositor.ts').WaylandCompositor | null = null;
   // Wayland (Phase 4a): a dedicated hvc console reserved for the Wayland control
   // shell — waylandproxyd runs here, and `launchGuestApp` writes its client
   // commands here too. Reserved out of the user terminal pool (the LAST console
@@ -61,12 +61,12 @@ export function createKernelService(opts = {}) {
   // Allocated lazily on first ensureWaylandProxy(); -1 = not yet reserved.
   let wlConsoleVt = -1;
   /** @type {Promise<void> | null} idempotent waylandproxyd-startup, per boot. */
-  let wlProxyPromise = null;
+  let wlProxyPromise: Promise<void> | null = null;
   let nextConsole = 0;
   /** @type {number[]} freed console indices, reused before allocating new ones */
-  const freeList = [];
+  const freeList: number[] = [];
   /** @type {Set<{ hangup(text?: string): void }>} live sessions, for shutdown hangup */
-  const sessions = new Set();
+  const sessions: Set<{ hangup(text?: string): void; }> = new Set();
 
   // pc (#141): tool-loading activity, so the Linux app can show a tray/toast
   // indicator while a big tool binary (nix.wasm ~16MB, clang.wasm ~57MB) is
@@ -75,9 +75,9 @@ export function createKernelService(opts = {}) {
   // bytes, from the closure store's lazy blob fetch) then 'preparing' (the opaque
   // stream+compile tail, closed by the host's on_module_cached). null = idle.
   /** @type {{ tool: string, loaded: number, total: number, phase: 'download'|'preparing' } | null} */
-  let activity = null;
+  let activity: { tool: string; loaded: number; total: number; phase: 'download' | 'preparing'; } | null = null;
   /** @type {Set<(a: typeof activity) => void>} */
-  const activityListeners = new Set();
+  const activityListeners: Set<(a: typeof activity) => void> = new Set();
   const emitActivity = () => {
     for (const cb of activityListeners) {
       try {
@@ -87,7 +87,7 @@ export function createKernelService(opts = {}) {
   };
   /** Subscribe to tool-load activity; fires immediately with the current state.
    *  @param {(a: typeof activity) => void} cb @returns {() => void} unsubscribe */
-  function onActivity(cb) {
+  function onActivity(cb: (a: typeof activity) => void): () => void {
     activityListeners.add(cb);
     cb(activity);
     return () => activityListeners.delete(cb);
@@ -131,10 +131,10 @@ export function createKernelService(opts = {}) {
     // Pre-warm Greenfield so the synchronous wayland bridge (below) has a
     // resolved compositor by the time the guest first speaks Wayland.
     getWaylandCompositor()
-      .then((c) => {
+      .then((c: any) => {
         compositorReady = c;
       })
-      .catch((e) => console.error("[linux] Greenfield pre-warm failed", e));
+      .catch((e: any) => console.error("[linux] Greenfield pre-warm failed", e));
     bootPromise = (async () => {
       // The single versioned `linux` image (vmlinux+initramfs+squashfs) is
       // downloaded once via the disc installer, verified, and persisted; we
@@ -150,7 +150,7 @@ export function createKernelService(opts = {}) {
       // reject the boot, which surfaces in the Terminal tab that awaited it.
       let bootDone = false;
       /** @type {(e: Error) => void} */
-      let rejectBoot = () => {};
+      let rejectBoot: (e: Error) => void = (): void => {};
       const bootFailed = new Promise((_resolve, reject) => {
         rejectBoot = reject;
       });
@@ -161,7 +161,7 @@ export function createKernelService(opts = {}) {
         nixCacheBaseUrl: img.nixCacheBaseUrl,
         vfs: baseVfs,
         onLog: (t) => {
-          if (typeof window !== "undefined" && /** @type {any} */ (window).__linuxWlDebug) {
+          if (typeof window !== "undefined" && (window as any).__linuxWlDebug) {
             console.debug(t);
           }
           if (!bootDone && typeof t === "string" && t.startsWith("[worker error]")) {
@@ -241,14 +241,14 @@ export function createKernelService(opts = {}) {
       // Greenfield emits — replies, configure, pointer/keyboard, frame callbacks,
       // wl_buffer.release, and server→client fds (the keymap) — goes over the IN
       // vring + IRQ via the boot handle's `pushIn`, which wakes the parked guest.
-      const wire = (c) =>
-        c.setPushIn((clientId, bytes, fds) => h.pushIn(Number(clientId) >>> 0, bytes, fds));
+      const wire = (c: { setPushIn: (arg0: (clientId: any, bytes: any, fds: any) => any) => any; }) =>
+        c.setPushIn((clientId: any, bytes: any, fds: any) => h.pushIn(Number(clientId) >>> 0, bytes, fds));
       if (compositorReady && typeof h.pushIn === "function") {
         wire(compositorReady);
       } else {
         // Compositor may resolve slightly after boot; install when it's ready.
         getWaylandCompositor()
-          .then((c) => {
+          .then((c: any) => {
             if (typeof h.pushIn === "function") wire(c);
           })
           .catch(() => {});
@@ -285,10 +285,10 @@ export function createKernelService(opts = {}) {
    *
    * @returns {Promise<{ write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void, resize(c: number, r: number): void, kill(): void }>}
    */
-  async function openConsole() {
+  async function openConsole(): Promise<{ write(b: Uint8Array | string): void; onData(cb: (b: Uint8Array) => void): () => void; resize(c: number, r: number): void; kill(): void; }> {
     const h = await ensureBooted();
     let vt;
-    if (freeList.length) vt = /** @type {number} */ (freeList.pop());
+    if (freeList.length) vt = (freeList.pop() as number);
     else if (nextConsole < userConsoleCount()) vt = nextConsole++;
     else throw new Error(`Linux: all ${userConsoleCount()} terminals are already open`);
 
@@ -377,7 +377,7 @@ export function createKernelService(opts = {}) {
    * which never gets a prompt cycle to reap its own background jobs.
    * @param {string} cmd  guest command line, e.g. "wl-eyes" (already on PATH).
    */
-  async function launchGuestApp(cmd) {
+  async function launchGuestApp(cmd: string) {
     await ensureWaylandProxy();
     const h = handle;
     if (!h) throw new Error("Linux: kernel not booted");

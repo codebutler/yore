@@ -39,22 +39,22 @@ const FORMAT_META = {
   svg: { label: "SVG Image", ext: "svg", mime: "image/svg+xml", record: "file" },
 };
 
-function basename(p) {
+function basename(p: string | string[]) {
   return p ? p.slice(p.lastIndexOf("/") + 1) : "";
 }
-function dirname(p) {
+function dirname(p: string | string[]) {
   if (!p) return "";
   const i = p.lastIndexOf("/");
   return i <= 0 ? "/" : p.slice(0, i);
 }
-function stripExt(name) {
+function stripExt(name: string | string[]) {
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
 // Current path of the document this window shows — resolved live from the
 // inode so it tracks renames/moves (same approach as document-window.js).
-async function currentPath(win) {
+async function currentPath(win: { dataset: { instanceKey: any; }; }) {
   const id = win?.dataset?.instanceKey;
   if (!id) return null;
   try {
@@ -64,17 +64,17 @@ async function currentPath(win) {
   }
 }
 
-function formatIds(documentCfg, win) {
+function formatIds(documentCfg: { exporter: any; }, win: any) {
   const ex = documentCfg?.exporter;
   if (!ex) return [];
   const ids = typeof ex.formats === "function" ? ex.formats(win) : ex.formats;
-  return (ids || []).filter((id) => FORMAT_META[id]);
+  return (ids || []).filter((id: string | number) => FORMAT_META[id]);
 }
 
 // Build the title-menu entry for this window: a single "Export to X…"
 // item when only one format is offered, otherwise an "Export" submenu.
 // Returns null for windows whose app didn't opt in.
-export function buildExportMenuItem(win, documentCfg) {
+export function buildExportMenuItem(win: any, documentCfg: any) {
   const ids = formatIds(documentCfg, win);
   if (ids.length === 0) return null;
   if (ids.length === 1) {
@@ -86,7 +86,7 @@ export function buildExportMenuItem(win, documentCfg) {
   }
   return {
     label: "Export",
-    items: ids.map((id) => ({
+    items: ids.map((id: string | number) => ({
       label: FORMAT_META[id].label,
       action: () => runExport(win, documentCfg, id),
     })),
@@ -95,7 +95,7 @@ export function buildExportMenuItem(win, documentCfg) {
 
 // Produce the payload, ask the user where to put it, then write it into
 // the VFS. Errors surface as a dialog rather than failing silently.
-export async function runExport(win, documentCfg, formatId) {
+export async function runExport(win: any, documentCfg: { exporter: any; appLabel: any; }, formatId: string | number) {
   const meta = FORMAT_META[formatId];
   const ex = documentCfg?.exporter;
   if (!meta || typeof ex?.build !== "function") return;
@@ -151,7 +151,7 @@ export async function runExport(win, documentCfg, formatId) {
 }
 
 // Shape a VFS record for the chosen format from whatever build() returned.
-function recordFor(meta, content, name) {
+function recordFor(meta: { record: string; mime: any; }, content: any, name: any) {
   if (meta.record === "image") {
     return { type: "image", creator: "export", body: String(content) };
   }

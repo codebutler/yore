@@ -3,9 +3,10 @@
 // event (not my own) that targets a post I authored — a reply, like, or
 // repost — or a post that @mentions my screen name.
 
+import { ChirpEvent } from "../apps/chirp/store.ts";
 import { parseMentions } from "./protocol.ts";
 
-export function notificationsFor(events, myPubkey, myScreenName) {
+export function notificationsFor(events: ChirpEvent[] | ({ id: string; kind: string; author: string; ts: number; text: string; } | { id: string; kind: string; author: string; ts: number; target: string; })[], myPubkey: string, myScreenName: string) {
   const myPostIds = new Set();
   for (const e of events) {
     if (e.author === myPubkey && e.kind === "post") myPostIds.add(e.id);
@@ -27,7 +28,7 @@ export function notificationsFor(events, myPubkey, myScreenName) {
   return out.sort((a, b) => b.event.ts - a.event.ts);
 }
 
-export function unreadCount(notifications, lastReadTs) {
+export function unreadCount(notifications: { id: any; kind: string; event: any; targetId: any; }[], lastReadTs: number) {
   let n = 0;
   for (const x of notifications) if (x.event.ts > lastReadTs) n++;
   return n;

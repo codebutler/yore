@@ -5,10 +5,10 @@
 // unsigned PCM, 16-bit signed PCM, and 32-bit float (format tags 1 + 3);
 // multi-channel input is downmixed to the first channel.
 
-export function parseWav(buffer) {
+export function parseWav(buffer: ArrayBuffer | Uint8Array<ArrayBuffer>) {
   const buf = buffer instanceof ArrayBuffer ? buffer : buffer.buffer;
   const dv = new DataView(buf);
-  const tag = (off) =>
+  const tag = (off: number) =>
     String.fromCharCode(
       dv.getUint8(off),
       dv.getUint8(off + 1),

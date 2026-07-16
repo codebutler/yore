@@ -50,7 +50,7 @@
  */
 
 /** @type {Record<string, PackageEntry>} */
-const PACKAGES = {
+const PACKAGES: Record<string, PackageEntry> = {
   // The Linux guest image — a CROSS-REPO channel published from nix-wasm
   // (`nix build .#linux-image`), not a pc-committed disc. The live version (an
   // image content hash) + digest come from packages/linux/latest.json on R2; the
@@ -75,7 +75,7 @@ const PACKAGES = {
     // "reload pc" / "image needs a rebuild" error in the panel) instead of at
     // first boot. Offline resolves have no minEngine → skip (best-effort; the
     // boot path in linux-channel.js still guards).
-    preflight: async (entry) => {
+    preflight: async (entry: { minEngine: number; }) => {
       if (entry.minEngine == null) return;
       const { checkImageAbi } = await import("./linux-channel.ts");
       checkImageAbi(entry.minEngine);
@@ -283,7 +283,7 @@ const PACKAGES = {
 };
 
 /** @param {string} pkgId */
-export function getPackage(pkgId) {
+export function getPackage(pkgId: string) {
   const entry = PACKAGES[pkgId];
   if (!entry) throw new Error(`Unknown package: ${pkgId}`);
   return entry;

@@ -12,8 +12,8 @@
 import { createDocCollab } from "../../collab/doc-collab.ts";
 import { snapshotUnits, pushUnits, readUnits } from "../../collab/model-diff.ts";
 
-const cloneJson = (v) => JSON.parse(JSON.stringify(v));
-const metaOf = (state) => ({ cols: state.cols, rows: state.rows, images: state.images });
+const cloneJson = (v: { cols?: any; rows?: any; images?: any; }) => JSON.parse(JSON.stringify(v));
+const metaOf = (state: { cols: any; rows: any; images: any; }) => ({ cols: state.cols, rows: state.rows, images: state.images });
 
 const collab = createDocCollab({
   appId: "cb-sheet",
@@ -54,7 +54,7 @@ const collab = createDocCollab({
         applyRemote();
       });
     }
-    const onRemote = (_event, transaction) => {
+    const onRemote = (_event: any, transaction: { origin: string; }) => {
       if (transaction?.origin === "local") return; // ignore our own writes
       queueApply();
     };

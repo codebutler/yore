@@ -20,8 +20,8 @@
 
 // The Selection object that owns the editor's ranges. Chromium scopes it to
 // the shadow root; everywhere else the document selection is shared.
-export function editorSelection(root) {
-  const rootGetSel = root && /** @type {any} */ (root).getSelection;
+export function editorSelection(root: Node & { host?: HTMLElement; }) {
+  const rootGetSel = root && (root as any).getSelection;
   if (typeof rootGetSel === "function") return rootGetSel.call(root);
   return document.getSelection();
 }
@@ -30,7 +30,7 @@ export function editorSelection(root) {
 // selection is empty or outside it. Tries the directly-addressable path
 // first (Chromium shadow selection + plain document selection), then the
 // standard getComposedRanges() path (Safari/Firefox shadow selections).
-export function savedRangeWithin(root, container) {
+export function savedRangeWithin(root: (Node & { host?: HTMLElement; }) | ShadowRoot, container: HTMLElement) {
   const sel = editorSelection(root);
   if (!sel) return null;
 
@@ -70,7 +70,7 @@ export function savedRangeWithin(root, container) {
 }
 
 // Re-select a previously saved range. No-op for a null/detached range.
-export function restoreRange(root, range) {
+export function restoreRange(root: (Node & { host?: HTMLElement; }) | ShadowRoot, range: Range) {
   if (!range) return;
   const sel = editorSelection(root);
   if (!sel) return;
@@ -84,6 +84,6 @@ export function restoreRange(root, range) {
 
 // True when the current selection sits inside `container`. Cross-engine
 // replacement for `editor.contains(getSelection().anchorNode)`.
-export function selectionInside(root, container) {
+export function selectionInside(root: Node & { host?: HTMLElement; }, container: HTMLDivElement) {
   return savedRangeWithin(root, container) != null;
 }

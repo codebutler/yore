@@ -51,7 +51,7 @@ const RS = String.fromCharCode(30);
 const US = String.fromCharCode(31);
 const SET_RE = new RegExp(RS + "S" + US + "([^" + US + "]*)" + US + "([\\s\\S]*?)" + RS, "g");
 
-export function hasScript(body) {
+export function hasScript(body: string) {
   return typeof body === "string" && /<\?(=|wren\b)/.test(body);
 }
 
@@ -124,7 +124,7 @@ let renderTail = Promise.resolve();
 // `onError({ type, line, message })` is called per script error (line mapped
 // to the page); `onLog(message)` per Console.log(…) — Weave's console uses
 // both. Without them, errors/logs fall back to the browser console.
-export function renderPage(body, ctx = {}) {
+export function renderPage(body: string, ctx = {}) {
   if (!hasScript(body)) return Promise.resolve(body);
   const run = renderTail.then(() => renderScripted(body, ctx));
   // The tail is a sequencing gate only — discard the value and swallow
@@ -136,7 +136,7 @@ export function renderPage(body, ctx = {}) {
   return run;
 }
 
-async function renderScripted(body, ctx) {
+async function renderScripted(body: string, ctx: { storeOverlay?: any; query?: any; post?: any; onLog?: any; onError?: any; path?: any; method?: any; preview?: any; }) {
   // Reads: from the supplied overlay if any (Weave's "Preview store"), else
   // straight from the real IDB. Writes are routed below.
   const store = ctx.storeOverlay
@@ -221,7 +221,7 @@ async function renderScripted(body, ctx) {
   // block's output (always — so the rendered page is clean), and splice the
   // rest between the literal segments. The writes are persisted below, unless
   // this is a preview.
-  const writes = [];
+  const writes: any[][] = [];
   let result = "";
   for (let i = 0; i < segments.length; i++) {
     result += segments[i];

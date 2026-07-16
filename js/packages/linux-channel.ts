@@ -29,7 +29,7 @@ const SIDECAR = `${DISCS_DIR}/linux.channel.json`;
 /** Image needs a NEWER engine than this build ships → the user reloads pc. */
 export class EngineTooOldError extends Error {
   /** @param {number} have engine ABI @param {number} need image ABI */
-  constructor(have, need) {
+  constructor(have: number, need: number) {
     super(
       `A newer Linux system is available — reload pc to update. ` +
         `(engine ABI ${have}, image needs ${need})`,
@@ -43,7 +43,7 @@ export class EngineTooOldError extends Error {
 /** Image is OLDER than this build's engine → the channel image must be rebuilt. */
 export class ImageTooOldError extends Error {
   /** @param {number} have engine ABI @param {number} imageAbi */
-  constructor(have, imageAbi) {
+  constructor(have: number, imageAbi: number) {
     super(
       `The Linux system image is out of date for this version of pc and needs to ` +
         `be rebuilt — please try again later. (engine ABI ${have}, image ABI ${imageAbi})`,
@@ -62,7 +62,7 @@ export class ImageTooOldError extends Error {
  * mismatch before the download instead of at first boot.
  * @param {number} imageAbi
  */
-export function checkImageAbi(imageAbi) {
+export function checkImageAbi(imageAbi: number) {
   if (imageAbi > ENGINE_ABI) throw new EngineTooOldError(ENGINE_ABI, imageAbi);
   if (imageAbi < ENGINE_ABI) throw new ImageTooOldError(ENGINE_ABI, imageAbi);
 }
@@ -76,7 +76,7 @@ export function checkImageAbi(imageAbi) {
  * @param {(p:string)=>Promise<any>} [opts.stat]
  * @returns {Promise<{entry: any, minEngine: number, nixCacheBaseUrl: string|null, offline: boolean}>}
  */
-export async function resolveLinuxChannel({ fetchImpl = fetch, stat } = {}) {
+export async function resolveLinuxChannel({ fetchImpl = fetch, stat }: { fetchImpl?: typeof fetch; stat?: (p: string) => Promise<any>; } = {}): Promise<{ entry: any; minEngine: number; nixCacheBaseUrl: string | null; offline: boolean; }> {
   try {
     const resp = await fetchImpl(CHANNEL_URL, { cache: "no-store" });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
@@ -132,7 +132,7 @@ export async function resolveLinuxChannel({ fetchImpl = fetch, stat } = {}) {
  * @param {typeof fetch} [deps.fetchImpl]
  * @returns {Promise<{vmlinux: Blob, initramfs: Blob, squashfs: ArrayBuffer, nixCacheBaseUrl: string|null}>}
  */
-export async function ensureLinuxImage(deps = {}) {
+export async function ensureLinuxImage(deps: { _resolve?: typeof resolveLinuxChannel; vfs?: any; installer?: any; mountIso?: any; ejectBySourceId?: any; verify?: any; fetchImpl?: typeof fetch; } = {}): Promise<{ vmlinux: Blob; initramfs: Blob; squashfs: ArrayBuffer; nixCacheBaseUrl: string | null; }> {
   // Load vfs first so its stat is available for the offline fallback in
   // resolveLinuxChannel. Without this, production calls (no args) have
   // deps.stat === undefined and offline boot can never recover.
@@ -169,7 +169,7 @@ export async function ensureLinuxImage(deps = {}) {
   const installer =
     deps.installer ||
     (await import("../app-registry.js").then((m) => m.loadAppModule("installer")));
-  const mkdirp = async (dir) => {
+  const mkdirp = async (dir: string) => {
     const parts = dir.split("/").filter(Boolean);
     let cur = "";
     for (const p of parts) {
@@ -209,7 +209,7 @@ export async function ensureLinuxImage(deps = {}) {
     }
   }
 
-  const read = async (name) => vfs.readBlob(`${mountPath}/${name}`);
+  const read = async (name: string) => vfs.readBlob(`${mountPath}/${name}`);
   const vmlinux = await read("vmlinux.wasm");
   const initramfs = await read("initramfs.cpio.gz");
   const squashfs = await (await read("base.squashfs")).arrayBuffer();

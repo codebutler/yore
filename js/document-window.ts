@@ -49,12 +49,13 @@ import { destroyWindowGroup, setWindowDirty } from "./window-actions.js";
 import { followById } from "./follow-by-id.js";
 import { getInstanceWindow } from "./app-mount.js";
 import { buildExportMenuItem } from "./doc-export.ts";
+import { PageWin } from "./apps/page/page-window.ts";
 
-function basename(p) {
+function basename(p: string | string[]) {
   if (!p) return "";
   return p.slice(p.lastIndexOf("/") + 1);
 }
-function dirname(p) {
+function dirname(p: string | string[]) {
   if (!p) return "";
   const i = p.lastIndexOf("/");
   return i <= 0 ? "/" : p.slice(0, i);
@@ -62,7 +63,7 @@ function dirname(p) {
 
 const LIBRARY_ROOT = "/Home/Library";
 
-function draftsDir(appLabel) {
+function draftsDir(appLabel: any) {
   return `${LIBRARY_ROOT}/${appLabel}/Drafts`;
 }
 
@@ -76,7 +77,7 @@ function draftsDir(appLabel) {
 // composited "folder containing app X" icon. mkdir backfills the xattr
 // onto pre-existing icon-less folders, so existing users pick it up
 // the first time the document app launches after this lands.
-async function ensureDraftsDir(documentCfg) {
+async function ensureDraftsDir(documentCfg: { appLabel: any; folderIcon: any; }) {
   const { appLabel, folderIcon } = documentCfg;
   const segments = ["Home", "Library", appLabel, "Drafts"];
   const iconedIndex = segments.length - 2; // /Home/Library/<appLabel>
@@ -98,7 +99,7 @@ async function ensureDraftsDir(documentCfg) {
 // Walks the directory listing once; picks the smallest N ≥ 1 such that
 // "Draft" (N=1) or "Draft N" (N≥2) is unused. Skipped names (user
 // deleted Draft 3 while Draft 2 and 4 remain) get reclaimed.
-export async function nextDraftName(appLabel) {
+export async function nextDraftName(appLabel: any) {
   const dir = draftsDir(appLabel);
   let entries = [];
   try {
@@ -106,7 +107,7 @@ export async function nextDraftName(appLabel) {
   } catch {
     entries = [];
   }
-  const used = new Set(entries.map((e) => e.name));
+  const used = new Set(entries.map((e: { name: any; }) => e.name));
   if (!used.has("Draft")) return "Draft";
   for (let n = 2; n < 10000; n++) {
     const candidate = `Draft ${n}`;
@@ -118,7 +119,7 @@ export async function nextDraftName(appLabel) {
 
 // Allocate a draft path + write the initial record. Returns the
 // absolute path of the newly-created draft.
-export async function createDraft(documentCfg) {
+export async function createDraft(documentCfg: { type?: string; appLabel: any; fileIcon?: string; folderIcon?: string; draftBody: any; open?: (p: string) => Promise<void>; extraMenuItems?: (win: any) => ({ separator: boolean; label?: undefined; action?: undefined; } | { label: string; action: () => Promise<void>; separator?: undefined; })[]; }) {
   await ensureDraftsDir(documentCfg);
   const dir = draftsDir(documentCfg.appLabel);
   const name = await nextDraftName(documentCfg.appLabel);
@@ -133,7 +134,7 @@ export async function createDraft(documentCfg) {
 // showing. Reads dataset.instanceKey (the inode) and resolves to a
 // path via vfs.pathFor — survives renames/moves without callbacks.
 // Returns null if the window has no instanceKey or the inode is gone.
-export async function currentPath(win) {
+export async function currentPath(win: { dataset: { instanceKey: any; }; }) {
   const id = win?.dataset?.instanceKey;
   if (!id) return null;
   try {
@@ -149,20 +150,20 @@ export async function currentPath(win) {
 // menu. Move is hidden on drafts — the draft → saved-doc flow is to
 // rename in place; an explicit relocate isn't useful while it's still
 // in /Home/Library/<App>/Drafts/.
-export async function openDocumentMenu(win, documentCfg, anchorEl) {
+export async function openDocumentMenu(win: { _history: { canUndo: () => any; undo: () => any; canRedo: () => any; redo: () => any; }; _revert: { enabled: () => any; }; dataset: { instanceKey: any; }; }, documentCfg: { open: (arg0: any) => any; extraMenuItems: (arg0: any) => any; }, anchorEl: { getBoundingClientRect: () => any; }) {
   const path = await currentPath(win);
   const writable = path ? isWritablePath(path) : false;
   const draft = isDraftPath(documentCfg, path);
-  const recents = loadRecents(documentCfg).filter((p) => p !== path);
+  const recents = loadRecents(documentCfg).filter((p: any) => p !== path);
   const rect = anchorEl.getBoundingClientRect();
   /** @type {any[]} */
-  const items = [
+  const items: any[] = [
     { label: "New", action: () => doNew(documentCfg) },
     { label: "Open…", action: () => doOpen(documentCfg) },
     {
       label: "Recents",
       disabled: recents.length === 0,
-      items: recents.map((p) => ({
+      items: recents.map((p: any) => ({
         label: basename(p),
         action: () => documentCfg.open(p),
       })),
@@ -210,7 +211,7 @@ export async function openDocumentMenu(win, documentCfg, anchorEl) {
     items.push({
       label: "Revert to",
       disabled: !revertEnabled || versions.length === 0,
-      items: versions.slice(0, REVERT_MENU_LIMIT).map((v) => ({
+      items: versions.slice(0, REVERT_MENU_LIMIT).map((v: { ts: string | number | Date; vid: any; }) => ({
         label: new Date(v.ts).toLocaleString(),
         action: () => doRevert(win, inode, v.vid),
       })),
@@ -234,7 +235,7 @@ export async function openDocumentMenu(win, documentCfg, anchorEl) {
 // recent handful.
 const REVERT_MENU_LIMIT = 10;
 
-async function doRevert(win, inode, vid) {
+async function doRevert(win: { _revert: { flush: () => any; apply: () => any; }; }, inode: any, vid: any) {
   try {
     await win._revert?.flush?.();
     await restoreVersionById(inode, vid);
@@ -247,12 +248,12 @@ async function doRevert(win, inode, vid) {
   }
 }
 
-async function doNew(documentCfg) {
+async function doNew(documentCfg: { open: (arg0: string) => void; }) {
   const path = await createDraft(documentCfg);
   documentCfg.open(path);
 }
 
-async function doOpen(documentCfg) {
+async function doOpen(documentCfg: { appLabel: any; open: (arg0: any) => void; }) {
   let start = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
   try {
     await ensureDraftsDir(documentCfg);
@@ -269,7 +270,7 @@ async function doOpen(documentCfg) {
   documentCfg.open(picked);
 }
 
-async function doSave(win, documentCfg) {
+async function doSave(win: any, documentCfg: any) {
   const path = await currentPath(win);
   if (!path || !isDraftPath(documentCfg, path)) return;
   const next = await promptDialog("Save as:", { title: "Save", okLabel: "Save" });
@@ -290,7 +291,7 @@ async function doSave(win, documentCfg) {
 // Move a draft into /Home/Documents/<AppLabel>/<unique name>. Returns
 // the resolved target path. Used by both the "Save…" menu action and
 // the inline-rename commit when the file was still a draft.
-async function promoteDraftToDocuments(documentCfg, srcPath, basename) {
+async function promoteDraftToDocuments(documentCfg: any, srcPath: any, basename: string) {
   const docDir = await ensureDocumentsDir(documentCfg);
   const unique = await vfsUniqueName(docDir, basename);
   const target = `${docDir}/${unique}`;
@@ -298,7 +299,7 @@ async function promoteDraftToDocuments(documentCfg, srcPath, basename) {
   return target;
 }
 
-async function doMove(win) {
+async function doMove(win: any) {
   const path = await currentPath(win);
   if (!path) return;
   const picked = await pickPath({
@@ -314,7 +315,7 @@ async function doMove(win) {
   await vfsMove(path, target);
 }
 
-async function doDuplicate(win, documentCfg) {
+async function doDuplicate(win: { hasAttribute: (arg0: string) => any; getAttribute: (arg0: string) => any; }, documentCfg: { appLabel: any; open: (arg0: string) => any; }) {
   const path = await currentPath(win);
   if (!path) return;
   // Duplicate always lands in the drafts folder with a Draft-N name.
@@ -343,7 +344,7 @@ async function doDuplicate(win, documentCfg) {
 // True when `path` lives inside the drafts dir for `documentCfg.appLabel`.
 // A file Moved out of the drafts folder (e.g. into /Home/Documents) is no
 // longer a draft — close goes through the default hide flow.
-export function isDraftPath(documentCfg, path) {
+export function isDraftPath(documentCfg: { appLabel: any; }, path: string) {
   if (!path || !documentCfg?.appLabel) return false;
   const prefix = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts/`;
   return path.startsWith(prefix);
@@ -365,13 +366,13 @@ export function isDraftPath(documentCfg, path) {
 // can flip _documentEdited back on after the window mounts.
 const pendingRestoredEdited = new Set();
 
-function defaultDraftBody(documentCfg) {
+function defaultDraftBody(documentCfg: { draftBody: () => any; }) {
   const b =
     typeof documentCfg.draftBody === "function" ? documentCfg.draftBody() : documentCfg.draftBody;
   return b?.body;
 }
 
-export async function restoreDrafts(documentCfg) {
+export async function restoreDrafts(documentCfg: { type?: string; appLabel: any; fileIcon?: string; folderIcon?: string; draftBody?: { type: string; creator: string; body: string; }; open: any; extraMenuItems?: (win: any) => ({ separator: boolean; label?: undefined; action?: undefined; } | { label: string; action: () => Promise<void>; separator?: undefined; })[]; }) {
   const dir = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
   let entries = [];
   try {
@@ -408,7 +409,7 @@ export async function restoreDrafts(documentCfg) {
 // file and proceeds with the normal hide. For windows whose document has
 // been Moved out of the drafts folder, both hooks are no-ops so the
 // default close behavior applies.
-export function installDocumentClose(win, documentCfg) {
+export function installDocumentClose(win: { _closePrompt: () => Promise<any>; _documentEdited: any; _closeAction: () => Promise<void>; }, documentCfg: any) {
   win._closePrompt = async () => {
     const path = await currentPath(win);
     if (!isDraftPath(documentCfg, path)) return true;
@@ -453,7 +454,7 @@ export function installDocumentClose(win, documentCfg) {
 // markDocumentEdited(win) on the user's first content mutation.
 // The same followById callback notes the document into the per-app
 // recents list whenever the path resolves to a non-draft location.
-export function installDocumentDirtyTracking(win, documentCfg) {
+export function installDocumentDirtyTracking(win: { dataset: { instanceKey: any; }; _documentEdited: boolean; _documentApplyDirty: () => Promise<void>; }, documentCfg: any) {
   const id = win?.dataset?.instanceKey;
   if (!id) return;
   const apply = async () => {
@@ -478,25 +479,25 @@ export function installDocumentDirtyTracking(win, documentCfg) {
 }
 
 const RECENTS_LIMIT = 10;
-function recentsKey(documentCfg) {
+function recentsKey(documentCfg: { appLabel: any; }) {
   return `cb.document.recents:${documentCfg.appLabel}`;
 }
-function loadRecents(documentCfg) {
+function loadRecents(documentCfg: any) {
   try {
     return JSON.parse(localStorage.getItem(recentsKey(documentCfg)) || "[]");
   } catch {
     return [];
   }
 }
-function saveRecents(documentCfg, list) {
+function saveRecents(documentCfg: any, list: any) {
   try {
     localStorage.setItem(recentsKey(documentCfg), JSON.stringify(list));
   } catch {}
 }
-function noteRecent(documentCfg, path) {
+function noteRecent(documentCfg: any, path: any) {
   if (!path || isDraftPath(documentCfg, path)) return;
   const list = loadRecents(documentCfg);
-  const filtered = list.filter((p) => p !== path);
+  const filtered = list.filter((p: any) => p !== path);
   filtered.unshift(path);
   if (filtered.length > RECENTS_LIMIT) filtered.length = RECENTS_LIMIT;
   saveRecents(documentCfg, filtered);
@@ -506,7 +507,7 @@ function noteRecent(documentCfg, path) {
 // monotonic "edited this session" flag on the window and recomputes
 // data-dirty. Subsequent calls are no-ops, so wiring it into a hot
 // input handler is fine.
-export function markDocumentEdited(win) {
+export function markDocumentEdited(win: PageWin) {
   if (!win || win._documentEdited) return;
   win._documentEdited = true;
   win._documentApplyDirty?.();
@@ -514,7 +515,7 @@ export function markDocumentEdited(win) {
 
 const DOCUMENTS_ROOT = "/Home/Documents";
 
-async function ensureDocumentsDir(documentCfg) {
+async function ensureDocumentsDir(documentCfg: { appLabel: any; folderIcon: any; }) {
   const { appLabel, folderIcon } = documentCfg;
   const segments = ["Home", "Documents", appLabel];
   const iconedIndex = segments.length - 1; // /Home/Documents/<appLabel>
@@ -538,10 +539,10 @@ async function ensureDocumentsDir(documentCfg) {
 // the file stops being a draft and the close-prompt no longer fires.
 // Saved files are renamed in place. followById on the app side picks up
 // the new path and refreshes the displayed label.
-export function installDocumentRename(win, documentCfg) {
+export function installDocumentRename(win: { querySelector: (arg0: string) => any; _docClickTimer: number; }, documentCfg: any) {
   const labelEl = win.querySelector("cb-titlebar > .cb-title > .cb-title-label");
   if (!labelEl) return;
-  labelEl.addEventListener("dblclick", async (e) => {
+  labelEl.addEventListener("dblclick", async (e: { stopPropagation: () => void; preventDefault: () => void; }) => {
     if (labelEl.isContentEditable) return;
     e.stopPropagation();
     e.preventDefault();
@@ -557,7 +558,7 @@ export function installDocumentRename(win, documentCfg) {
   });
 }
 
-function beginRename(win, documentCfg, labelEl) {
+function beginRename(win: any, documentCfg: any, labelEl: Node) {
   const originalText = labelEl.textContent || "";
   // Strip the leading dirty marker ("• ") so the user edits the bare
   // filename. The app's own updateTitle re-adds the marker if needed
@@ -613,7 +614,7 @@ function beginRename(win, documentCfg, labelEl) {
       labelEl.textContent = originalText;
     }
   };
-  const onKey = (e) => {
+  const onKey = (e: { key: string; preventDefault: () => void; }) => {
     if (e.key === "Enter") {
       e.preventDefault();
       commit();

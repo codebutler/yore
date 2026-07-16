@@ -3,15 +3,15 @@
 // headless.
 
 /** @param {Uint8Array|ArrayBuffer|Blob} bytes */
-export async function sha256Hex(bytes) {
+export async function sha256Hex(bytes: Uint8Array | ArrayBuffer | Blob) {
   // A Blob may be multi-GB and can't be turned into one ArrayBuffer (exceeds the
   // max length), so stream it. crypto.subtle.digest is fine for in-memory data.
   if (typeof Blob !== "undefined" && bytes instanceof Blob) return sha256HexOfBlob(bytes);
   const bufRaw =
-    bytes instanceof Uint8Array ? bytes : new Uint8Array(/** @type {ArrayBuffer} */ (bytes));
+    bytes instanceof Uint8Array ? bytes : new Uint8Array((bytes as ArrayBuffer));
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    /** @type {BufferSource} */ (/** @type {any} */ (bufRaw)),
+    (/** @type {any} */ (bufRaw) as BufferSource),
   );
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -20,7 +20,7 @@ export async function sha256Hex(bytes) {
  * @param {Uint8Array|ArrayBuffer|Blob} bytes
  * @param {string} expectedHex
  */
-export async function verifyBytes(bytes, expectedHex) {
+export async function verifyBytes(bytes: Uint8Array | ArrayBuffer | Blob, expectedHex: string) {
   return (await sha256Hex(bytes)) === String(expectedHex).toLowerCase();
 }
 
@@ -44,7 +44,7 @@ const K = new Uint32Array([
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
-const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+const rotr = (x: number, n: number) => (x >>> n) | (x << (32 - n));
 
 class Sha256 {
   constructor() {
@@ -59,7 +59,7 @@ class Sha256 {
   }
 
   /** @param {Uint8Array} data */
-  update(data) {
+  update(data: Uint8Array) {
     this.total += data.length;
     let i = 0;
     const n = data.length;
@@ -77,7 +77,7 @@ class Sha256 {
   }
 
   /** @param {Uint8Array} block 64 bytes */
-  _compress(block) {
+  _compress(block: Uint8Array) {
     const w = this.w;
     for (let t = 0; t < 16; t++) {
       const o = t * 4;
@@ -141,7 +141,7 @@ class Sha256 {
  * @param {Blob} blob
  * @param {{ onProgress?: (done:number, total:number)=>void, sliceBytes?: number }} [opts]
  */
-export async function sha256HexOfBlob(blob, { onProgress, sliceBytes = 8 * 1024 * 1024 } = {}) {
+export async function sha256HexOfBlob(blob: Blob, { onProgress, sliceBytes = 8 * 1024 * 1024 }: { onProgress?: (done: number, total: number) => void; sliceBytes?: number; } = {}) {
   const hasher = new Sha256();
   const total = blob.size;
   for (let off = 0; off < total; off += sliceBytes) {
@@ -162,7 +162,7 @@ export async function sha256HexOfBlob(blob, { onProgress, sliceBytes = 8 * 1024 
  * @param {{ onProgress?: (done:number, total:number)=>void, sliceBytes?: number }} [opts]
  * @returns {Promise<string>}
  */
-export async function sha256HexOfBlobOffThread(blob, opts = {}) {
+export async function sha256HexOfBlobOffThread(blob: Blob, opts: { onProgress?: (done: number, total: number) => void; sliceBytes?: number; } = {}): Promise<string> {
   // Only reach for a Worker on the browser main thread; bun test and other
   // non-DOM hosts take the synchronous in-module path.
   if (typeof Worker !== "undefined" && typeof document !== "undefined") {
@@ -180,7 +180,7 @@ export async function sha256HexOfBlobOffThread(blob, opts = {}) {
  * @param {{ onProgress?: (done:number, total:number)=>void, sliceBytes?: number }} opts
  * @returns {Promise<string>}
  */
-function sha256HexInWorker(blob, { onProgress, sliceBytes } = {}) {
+function sha256HexInWorker(blob: Blob, { onProgress, sliceBytes }: { onProgress?: (done: number, total: number) => void; sliceBytes?: number; } = {}): Promise<string> {
   const worker = new Worker(new URL("./sha256-worker.ts", import.meta.url), { type: "module" });
   return new Promise((resolve, reject) => {
     worker.onmessage = (e) => {
@@ -207,6 +207,6 @@ function sha256HexInWorker(blob, { onProgress, sliceBytes } = {}) {
  * @param {string} expectedHex
  * @param {{ onProgress?: (done:number, total:number)=>void }} [opts]
  */
-export async function verifyBlob(blob, expectedHex, opts) {
+export async function verifyBlob(blob: Blob, expectedHex: string, opts: { onProgress?: (done: number, total: number) => void; }) {
   return (await sha256HexOfBlobOffThread(blob, opts)) === String(expectedHex).toLowerCase();
 }

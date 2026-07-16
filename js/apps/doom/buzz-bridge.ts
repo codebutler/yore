@@ -16,7 +16,7 @@
 
 const SENTINEL_PREFIX = "🎮 DOOM";
 
-export async function syncBuzzRoom(state) {
+export async function syncBuzzRoom(state: string) {
   try {
     const presenceMod = await import("../../buzz/presence.ts");
     const netMod = await import("../../buzz/net.ts");

@@ -84,10 +84,10 @@ const SPRITE_ALIEN_B1 = [
 ];
 const SPRITE_SHIP = ["....X....", "....X....", "..XXXXX..", "XXXXXXXXX", "XXXXXXXXX"];
 
-export function createGame(host, opts = {}) {
+export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWidth: any; getHeight: any; onResize: any; getObstacleRects: any; getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener: any; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }, opts = {}) {
   const onState = opts.onState || null;
-  let game = null;
-  let rafId = null;
+  let game: { score: any; player: any; phase: any; aliens: any; bombs: any; lastBombT: any; bullets: any; explosions: any; } = null;
+  let rafId: number = null;
   let lastT = 0;
   let destroyed = false;
 
@@ -104,11 +104,11 @@ export function createGame(host, opts = {}) {
     return host.getObstacleRects(INVADERS_OBSTACLES);
   }
 
-  function rectsOverlap(a, b) {
+  function rectsOverlap(a: { left: any; right: any; top: any; bottom: any; }, b: { left: any; right: any; top: any; bottom: any; }) {
     return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   }
 
-  function overlapsAnyObstacle(x, y, obstacles) {
+  function overlapsAnyObstacle(x: number, y: number, obstacles: any) {
     const ar = { left: x, right: x + ALIEN_W, top: y, bottom: y + ALIEN_H };
     for (const o of obstacles) {
       if (rectsOverlap(ar, o)) return true;
@@ -160,12 +160,12 @@ export function createGame(host, opts = {}) {
     };
   }
 
-  function pointerToLocal(e) {
+  function pointerToLocal(e: { clientX: number; clientY: number; }) {
     const r = host.canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
-  function update(dt) {
+  function update(dt: number) {
     if (!game || game.phase !== "play") return;
     const W = host.getWidth();
     const H = host.getHeight();
@@ -174,7 +174,7 @@ export function createGame(host, opts = {}) {
 
     const obstacles = getObstacles();
 
-    const alive = game.aliens.filter((a) => a.alive);
+    const alive = game.aliens.filter((a: { alive: any; }) => a.alive);
     const ratio = alive.length / ALIEN_COUNT;
     const interval =
       ALIEN_MIN_INTERVAL_MS + (ALIEN_BASE_INTERVAL_MS - ALIEN_MIN_INTERVAL_MS) * ratio;
@@ -284,7 +284,7 @@ export function createGame(host, opts = {}) {
       }
     }
 
-    game.explosions = game.explosions.filter((e) => now - e.t < EXPLOSION_LIFE_MS);
+    game.explosions = game.explosions.filter((e: { t: number; }) => now - e.t < EXPLOSION_LIFE_MS);
 
     if (alive.length === 0) {
       game.phase = "won";
@@ -292,7 +292,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function drawSprite(sprite, x, y, scale) {
+  function drawSprite(sprite: string | any[], x: number, y: number, scale: number) {
     const ctx = host.ctx;
     for (let row = 0; row < sprite.length; row++) {
       const line = sprite[row];
@@ -384,7 +384,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function loop(now) {
+  function loop(now: number) {
     if (destroyed) return;
     const dt = Math.min((now - lastT) / 1000, 0.033);
     lastT = now;
@@ -393,14 +393,14 @@ export function createGame(host, opts = {}) {
     rafId = requestAnimationFrame(loop);
   }
 
-  function onMove(e) {
+  function onMove(e: any) {
     if (!game) return;
     const W = host.getWidth();
     const p = pointerToLocal(e);
     game.player.x = Math.max(0, Math.min(W - PLAYER_W, p.x - PLAYER_W / 2));
   }
 
-  function onDown(e) {
+  function onDown(e: { target: { closest: (arg0: string) => any; }; button: number; }) {
     if (!game) return;
     if (e.target && e.target.closest && e.target.closest(POINTER_GUARD)) {
       if (e.target !== host.canvas) return;
@@ -420,7 +420,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  host.registerKeyHandler("invaders", (e) => {
+  host.registerKeyHandler("invaders", (e: { key: string; }) => {
     if (e.key === "Escape") {
       host.requestQuit?.();
       return true;

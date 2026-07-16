@@ -34,7 +34,7 @@ let parser = null;
  * the ready Parser. The shell awaits this at startup.
  * @returns {Promise<object>}
  */
-export function initParser() {
+export function initParser(): Promise<object> {
   return (parserPromise ||= (async () => {
     await Parser.init();
     const language = await Language.load(GRAMMAR_LOC);
@@ -57,7 +57,7 @@ function requireParser() {
  * @param {string} src
  * @returns {object} a tree-sitter Tree (use `.rootNode` to walk the CST)
  */
-export function parseScript(src) {
+export function parseScript(src: string): object {
   return requireParser().parse(src);
 }
 
@@ -69,7 +69,7 @@ export function parseScript(src) {
  *     `if`) — the user can still finish it on the next line.
  * An ERROR that ends before EOF (e.g. a leading `|`) is a real error.
  */
-function classifyError(root, srcLength) {
+function classifyError(root: any, srcLength: number) {
   let missing = false;
   let errorAtEnd = false;
   const stack = [root];
@@ -90,7 +90,7 @@ function classifyError(root, srcLength) {
  * The tree is deleted internally for the incomplete/error cases.
  * @param {string} src
  */
-export function tryParse(src) {
+export function tryParse(src: string) {
   const tree = requireParser().parse(src);
   if (!tree.rootNode.hasError) return { status: "ok", tree };
   const status = classifyError(tree.rootNode, src.length);

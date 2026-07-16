@@ -31,7 +31,7 @@ const DIRS = [
   { dx: 0, dy: -1 },
 ];
 
-function key(x, y) {
+function key(x: number, y: number) {
   return x * 100000 + y;
 }
 
@@ -50,7 +50,7 @@ function freshState() {
   };
 }
 
-function spawnPipe(s) {
+function spawnPipe(s: { cols: number; rows: number; occupied: { has: (arg0: any) => any; add: (arg0: any) => void; }; pipes: { x: number; y: number; dir: { dx: number; dy: number; }; color: number[]; alive: boolean; }[]; }) {
   // Pick an unoccupied cell and a random outward direction.
   for (let attempt = 0; attempt < 16; attempt++) {
     const x = Math.floor(Math.random() * s.cols);
@@ -63,8 +63,8 @@ function spawnPipe(s) {
   }
 }
 
-function step(s) {
-  const aliveCount = s.pipes.reduce((n, p) => n + (p.alive ? 1 : 0), 0);
+function step(s: { pipes: any[]; cols: number; rows: number; occupied: { has: (arg0: any) => any; add: (arg0: any) => void; size: number; clear: () => void; }; segments: { x1: any; y1: any; x2: number; y2: number; color: any; }[]; }) {
+  const aliveCount = s.pipes.reduce((n: string | number, p: { alive: any; }) => n + (p.alive ? 1 : 0), 0);
   for (let i = aliveCount; i < MAX_PIPES; i++) spawnPipe(s);
 
   for (const p of s.pipes) {
@@ -119,8 +119,8 @@ function step(s) {
 
 export function create() {
   let active = false;
-  let unregister = null;
-  let state = null;
+  let unregister: () => void = null;
+  let state: { occupied: Set<unknown>; segments: any[]; pipes: any[]; lastStep: number; cols: number; rows: number; } = null;
 
   function start() {
     if (active) return;

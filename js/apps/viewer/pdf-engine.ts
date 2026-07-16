@@ -20,7 +20,7 @@ import {
 // module-eval time, well before the first loadDocument() call.
 if (typeof Map.prototype.getOrInsertComputed !== "function") {
   Object.defineProperty(Map.prototype, "getOrInsertComputed", {
-    value(key, callback) {
+    value(key: any, callback: (arg0: any) => any) {
       if (this.has(key)) return this.get(key);
       const value = callback(key);
       this.set(key, value);
@@ -52,8 +52,8 @@ const ASSET_URLS = {
  * @param {Uint8Array} data
  * @param {{ onPassword?: (update: (pw: string) => void, reason: number) => void }} [opts]
  */
-export function loadDocument(data, { onPassword } = {}) {
-  const task = /** @type {any} */ (getDocument({ data, ...ASSET_URLS }));
+export function loadDocument(data: Uint8Array, { onPassword }: { onPassword?: (update: (pw: string) => void, reason: number) => void; } = {}) {
+  const task = (getDocument({ data, ...ASSET_URLS }) as any);
   if (onPassword) task.onPassword = onPassword;
   return task;
 }

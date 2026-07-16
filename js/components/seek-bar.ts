@@ -33,7 +33,7 @@ export function createSeekBar({
   onScrub,
   onScrubEnd,
   ariaLabel = "Seek",
-} = /** @type {{ onScrubStart?: () => void, onScrub?: (v: number) => void, onScrubEnd?: (v: number) => void, ariaLabel?: string }} */ ({})) {
+} = ({} as { onScrubStart?: () => void, onScrub?: (v: number) => void, onScrubEnd?: (v: number) => void, ariaLabel?: string })) {
   const root = document.createElement("div");
   root.className = "cb-seek";
   root.setAttribute("role", "slider");
@@ -60,7 +60,7 @@ export function createSeekBar({
     root.setAttribute("aria-valuemax", String(max));
   }
 
-  function valueAt(clientX) {
+  function valueAt(clientX: number) {
     const r = root.getBoundingClientRect();
     if (!r.width) return 0;
     const pct = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
@@ -86,7 +86,7 @@ export function createSeekBar({
     paint();
     onScrub?.(value);
   });
-  const release = (e) => {
+  const release = (e: { pointerId: number; }) => {
     if (!scrubbing) return;
     scrubbing = false;
     root.classList.remove("is-scrubbing");
@@ -100,12 +100,12 @@ export function createSeekBar({
 
   return {
     el: root,
-    setMax(m) {
+    setMax(m: number) {
       max = Math.max(0, m | 0);
       if (value > max) value = max;
       paint();
     },
-    setValue(v) {
+    setValue(v: number) {
       // Suppress updates while the user is actively scrubbing so the
       // host's playback loop doesn't fight the drag.
       if (scrubbing) return;

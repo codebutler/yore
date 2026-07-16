@@ -9,7 +9,7 @@
 
 // Compute the minimal splice turning `prev` into `next`. Returns null when
 // the strings are identical, else { start, delLen, insStr }.
-export function computeTextDiff(prev, next) {
+export function computeTextDiff(prev: string, next: string) {
   if (prev === next) return null;
   let start = 0;
   const minLen = Math.min(prev.length, next.length);
@@ -29,7 +29,7 @@ export function computeTextDiff(prev, next) {
 
 // Apply the minimal diff between `prev` and `next` to a Y.Text. `yText` is
 // passed in (not imported) so this module stays dependency-free.
-export function applyTextDiff(yText, prev, next) {
+export function applyTextDiff(yText: { s?: any; delete: any; insert: any; doc?: any; }, prev: string, next: string) {
   const d = computeTextDiff(prev, next);
   if (!d) return;
   yText.doc.transact(() => {
@@ -40,7 +40,7 @@ export function applyTextDiff(yText, prev, next) {
 
 // Walk a Y.Text delta event and adjust a [selStart, selEnd] caret so it
 // tracks remote edits. Delta ops: { retain }, { insert: <str> }, { delete: <n> }.
-export function adjustCaretAcrossDelta(selStart, selEnd, delta) {
+export function adjustCaretAcrossDelta(selStart: number, selEnd: number, delta: ({ retain: number; insert?: undefined; } | { insert: string; retain?: undefined; })[] | { delete: number; }[]) {
   let pos = 0;
   let newStart = selStart,
     newEnd = selEnd;

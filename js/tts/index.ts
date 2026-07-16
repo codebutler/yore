@@ -29,7 +29,7 @@ export function preferredEngine() {
   return DEFAULT_ENGINE;
 }
 
-export function setPreferredEngine(id) {
+export function setPreferredEngine(id: string) {
   try {
     localStorage.setItem(PREF_KEY, engineEntry(id).id);
   } catch {}
@@ -42,7 +42,7 @@ const RATE_KEY = "cb.tts.rate";
 export const RATE_MIN = 0.5;
 export const RATE_MAX = 2;
 
-export function clampRate(r) {
+export function clampRate(r: string) {
   const n = Number(r);
   if (!Number.isFinite(n)) return 1;
   return Math.min(RATE_MAX, Math.max(RATE_MIN, n));
@@ -56,19 +56,19 @@ export function preferredRate() {
   return 1;
 }
 
-export function setPreferredRate(r) {
+export function setPreferredRate(r: number) {
   try {
     localStorage.setItem(RATE_KEY, String(clampRate(r)));
   } catch {}
 }
 
 export function createVoice() {
-  let ctx = /** @type {AudioContext | null} */ (null);
-  let analyser = /** @type {AnalyserNode | null} */ (null);
-  let lowpass = /** @type {BiquadFilterNode | null} */ (null);
-  let gain = /** @type {GainNode | null} */ (null);
-  let source = /** @type {AudioBufferSourceNode | null} */ (null);
-  let waveBuf = /** @type {Uint8Array<ArrayBuffer> | null} */ (null);
+  let ctx: { createAnalyser: () => any; createBiquadFilter: () => any; sampleRate: number; createGain: () => any; destination: any; currentTime: number; close: () => Promise<any>; } = (null as AudioContext | null);
+  let analyser: { fftSize: number; smoothingTimeConstant: number; connect: (arg0: any) => void; getByteTimeDomainData: (arg0: any) => void; } = (null as AnalyserNode | null);
+  let lowpass: { type: string; frequency: { value: number; }; connect: (arg0: any) => void; } = (null as BiquadFilterNode | null);
+  let gain = (null as GainNode | null);
+  let source: null = (null as AudioBufferSourceNode | null);
+  let waveBuf: string | any[] | Uint8Array<any> = (null as Uint8Array<ArrayBuffer> | null);
   let playStartedAt = 0;
   let playDuration = 0;
   // Cumulative-energy curve of the current utterance, bucketed by time
@@ -76,10 +76,10 @@ export function createVoice() {
   // progress() maps elapsed time → speech-emitted, so the text reveal
   // pauses through silence and tracks the actual talking instead of a flat
   // chars-per-second pace.
-  let energyLUT = /** @type {Float32Array | null} */ (null);
+  let energyLUT: Float32Array<ArrayBuffer> | number[] = (null as Float32Array | null);
   const ENERGY_BUCKETS = 256;
 
-  function buildEnergyLUT(pcm) {
+  function buildEnergyLUT(pcm: string | any[]) {
     const n = pcm.length;
     const buckets = new Float64Array(ENERGY_BUCKETS);
     for (let i = 0; i < n; i++) {
@@ -102,14 +102,14 @@ export function createVoice() {
   }
 
   let engineId = DEFAULT_ENGINE;
-  let enginePromise = /** @type {Promise<any> | null} */ (null);
+  let enginePromise: Promise<{ id: string; label: string; load(): Promise<void>; render(text: any): Promise<{ pcm: Float32Array<any>; sampleRate: number; }>; } | { id: string; label: string; configure(cfg: any): void; render(text: any): Promise<{ pcm: any; sampleRate: number; lowpass: number; }>; } | { id: string; label: string; configure(cfg: any): void; load(): Promise<void>; render(text: any): Promise<unknown>; }> = (null as Promise<any> | null);
   // Playback rate for the NEXT utterance (applied per speak(); an in-flight
   // one keeps the rate it started with). Apps sync it from preferredRate().
   let rate = 1;
 
   function ensureCtx() {
     if (ctx) return ctx;
-    const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
+    const AC = window.AudioContext || (window as any).webkitAudioContext;
     ctx = new AC();
     analyser = ctx.createAnalyser();
     // 512 samples ≈ 23ms at 22050Hz — short enough that the mouth tracks
@@ -135,7 +135,7 @@ export function createVoice() {
   // registry entry may carry a `config` (e.g. a SAM preset or eSpeak
   // variant) applied via the engine's configure() — several entries can
   // share one engine module that way, since only one is active at a time.
-  function loadEngine(id) {
+  function loadEngine(id: string) {
     const entry = engineEntry(id);
     engineId = entry.id;
     enginePromise = entry.load().then(async (mod) => {
@@ -150,7 +150,7 @@ export function createVoice() {
   // Switch engines cheaply — just record the id and drop the cached promise
   // so the next speak() lazily imports the new one (avoids loading a bundle
   // the user may not speak with yet).
-  function setEngine(id) {
+  function setEngine(id: any) {
     const entry = engineEntry(id);
     if (entry.id !== engineId) {
       engineId = entry.id;
@@ -162,7 +162,7 @@ export function createVoice() {
     return engineId;
   }
 
-  function setRate(r) {
+  function setRate(r: any) {
     rate = clampRate(r);
   }
 
@@ -177,7 +177,7 @@ export function createVoice() {
    * @param {{ onPrepare?: () => void, onStart?: (duration: number) => void, onEnd?: () => void }} [opts]
    * @returns {Promise<boolean>}
    */
-  async function speak(text, { onPrepare, onStart, onEnd } = {}) {
+  async function speak(text: string, { onPrepare, onStart, onEnd }: { onPrepare?: () => void; onStart?: (duration: number) => void; onEnd?: () => void; } = {}): Promise<boolean> {
     stop();
     if (!enginePromise) loadEngine(engineId);
     // Engine import + render can take a beat (lazy bundle load on first
@@ -199,14 +199,14 @@ export function createVoice() {
     if (audio.state === "suspended") audio.resume().catch(() => {});
     energyLUT = buildEnergyLUT(pcm);
     // Engine-specified low-pass cutoff (Hz), else Nyquist = pass-through.
-    /** @type {BiquadFilterNode} */ (lowpass).frequency.value =
+    (lowpass as BiquadFilterNode).frequency.value =
       result.lowpass || audio.sampleRate / 2;
     const buf = audio.createBuffer(1, pcm.length, sampleRate);
     buf.getChannelData(0).set(pcm);
     const src = audio.createBufferSource();
     src.buffer = buf;
     src.playbackRate.value = rate;
-    src.connect(/** @type {BiquadFilterNode} */ (lowpass));
+    src.connect((lowpass as BiquadFilterNode));
     source = src;
     // Wall-clock duration — rate stretches/shrinks it, and progress()/the
     // fallback timer pace off this, so both stay in sync with what's heard.

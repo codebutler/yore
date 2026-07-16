@@ -12,7 +12,7 @@
 
 // Bresenham-style stroke from (x0,y0) to (x1,y1). Stamps a filled
 // `size × size` square at each integer step.
-export function stampLine(ctx, x0, y0, x1, y1, color, size) {
+export function stampLine(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, color: string, size: number) {
   ctx.fillStyle = color;
   const dx = Math.abs(x1 - x0);
   const dy = Math.abs(y1 - y0);
@@ -37,7 +37,7 @@ export function stampLine(ctx, x0, y0, x1, y1, color, size) {
   }
 }
 
-export function strokeRect(ctx, x0, y0, x1, y1, color, size) {
+export function strokeRect(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, color: string, size: number) {
   stampLine(ctx, x0, y0, x1, y0, color, size);
   stampLine(ctx, x1, y0, x1, y1, color, size);
   stampLine(ctx, x1, y1, x0, y1, color, size);
@@ -46,7 +46,7 @@ export function strokeRect(ctx, x0, y0, x1, y1, color, size) {
 
 // Midpoint-style ellipse drawn by parametric sweep — same crisp-pixel
 // feel as the line algorithm. Caller passes the bounding box corners.
-export function strokeEllipse(ctx, x0, y0, x1, y1, color, size) {
+export function strokeEllipse(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, color: string, size: number) {
   const cx = (x0 + x1) / 2;
   const cy = (y0 + y1) / 2;
   const rx = Math.abs(x1 - x0) / 2;
@@ -54,7 +54,7 @@ export function strokeEllipse(ctx, x0, y0, x1, y1, color, size) {
   if (rx < 0.5 || ry < 0.5) return;
   ctx.fillStyle = color;
   const half = Math.floor(size / 2);
-  const stamp = (x, y) => ctx.fillRect(Math.round(x) - half, Math.round(y) - half, size, size);
+  const stamp = (x: number, y: number) => ctx.fillRect(Math.round(x) - half, Math.round(y) - half, size, size);
   const steps = Math.max(32, Math.ceil(Math.PI * (rx + ry)));
   for (let i = 0; i <= steps; i++) {
     const t = (i / steps) * Math.PI * 2;
@@ -64,20 +64,20 @@ export function strokeEllipse(ctx, x0, y0, x1, y1, color, size) {
 
 // 4-connected flood fill on `ctx`. Reads the whole ImageData once, scans
 // the matching region with a span-based iterative stack, writes back.
-export function floodFill(ctx, x, y, targetHex) {
+export function floodFill(ctx: CanvasRenderingContext2D, x: number, y: number, targetHex: string) {
   const W = ctx.canvas.width;
   const H = ctx.canvas.height;
   if (x < 0 || y < 0 || x >= W || y >= H) return;
   const img = ctx.getImageData(0, 0, W, H);
   const data = img.data;
-  const at = (px, py) => (py * W + px) * 4;
+  const at = (px: number, py: number) => (py * W + px) * 4;
 
   const sIdx = at(x, y);
   const seed = [data[sIdx], data[sIdx + 1], data[sIdx + 2], data[sIdx + 3]];
   const tgt = hexToRGBA(targetHex);
   if (seed[0] === tgt[0] && seed[1] === tgt[1] && seed[2] === tgt[2] && seed[3] === tgt[3]) return;
 
-  const matches = (i) =>
+  const matches = (i: number) =>
     data[i] === seed[0] &&
     data[i + 1] === seed[1] &&
     data[i + 2] === seed[2] &&
@@ -119,12 +119,12 @@ export function floodFill(ctx, x, y, targetHex) {
   ctx.putImageData(img, 0, 0);
 }
 
-export function hexToRGBA(hex) {
+export function hexToRGBA(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 255];
 }
 
-export function pickColorAt(ctx, x, y) {
+export function pickColorAt(ctx: CanvasRenderingContext2D, x: number, y: number) {
   const d = ctx.getImageData(x, y, 1, 1).data;
   return "#" + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, "0")).join("");
 }

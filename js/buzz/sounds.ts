@@ -10,7 +10,7 @@ import { current as currentIdentity } from "../identity.js";
 // instead of throwing — getTone() catches the import failure once and
 // returns null forever after so the chat app keeps working without
 // audio. Try a couple of CDNs in order before giving up.
-let TonePromise = null;
+let TonePromise: Promise<any> = null;
 function getTone() {
   if (TonePromise) return TonePromise;
   // Vendored Tone.js (issue #72) — local bundle, no CDN.
@@ -125,7 +125,7 @@ export async function knock() {
     const gain = new Tone.Gain(0);
     filter.connect(gain);
     gain.connect(Tone.Destination);
-    function thump(t) {
+    function thump(t: number) {
       gain.gain.setValueAtTime(0, t);
       gain.gain.linearRampToValueAtTime(0.35, t + 0.005);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);

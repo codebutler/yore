@@ -40,9 +40,9 @@ const MAX_FRAME = 2 * 1024 * 1024;
  *   should close the connection
  * @returns {(chunk: Uint8Array) => void} feed
  */
-export function createNinePFramer(onFrame, onError) {
+export function createNinePFramer(onFrame: (frame: Uint8Array) => void, onError: (reason: string) => void): (chunk: Uint8Array) => void {
   /** @type {Uint8Array} */
-  let buf = new Uint8Array(0);
+  let buf: Uint8Array = new Uint8Array(0);
   let dead = false;
   return function feed(chunk) {
     if (dead) return;
@@ -83,20 +83,20 @@ export function createNinePFramer(onFrame, onError) {
  *   instance this listener exclusively owns (tests).
  * @returns {{ port: number, unregister: () => void }}
  */
-export function serveNinePTcp(server, opts = {}) {
+export function serveNinePTcp(server: { handle: (bytes: Uint8Array, cid: number) => Promise<Uint8Array> | Uint8Array; }, opts: { port?: number; allocCid?: () => number; } = {}): { port: number; unregister: () => void; } {
   const port = opts.port ?? NINEP_TCP_PORT;
   let nextCid = 1;
   const allocCid = opts.allocCid ?? (() => nextCid++);
   return registerService({
     port,
     label: "9P file sharing",
-    onConnection(conn) {
+    onConnection(conn: any) {
       const cid = allocCid();
       const surface = connSurface(conn);
       // Requests are answered strictly in arrival order per connection (a 9P
       // client may pipeline by tag; ordered replies are always legal).
       /** @type {Uint8Array[]} */
-      const queue = [];
+      const queue: Uint8Array[] = [];
       let draining = false;
       let closed = false;
       surface.onClose(() => {
@@ -107,7 +107,7 @@ export function serveNinePTcp(server, opts = {}) {
         draining = true;
         try {
           while (!closed && queue.length) {
-            const frame = /** @type {Uint8Array} */ (queue.shift());
+            const frame = (queue.shift() as Uint8Array);
             let reply;
             try {
               reply = await server.handle(frame, cid);

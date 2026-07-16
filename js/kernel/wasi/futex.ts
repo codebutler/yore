@@ -89,7 +89,7 @@ const DEFAULT_DATA_BYTES = 1024 * 1024;
  * @param {SharedArrayBuffer} sab
  * @param {number} signo
  */
-export function raiseSignal(sab, signo) {
+export function raiseSignal(sab: SharedArrayBuffer, signo: number) {
   Atomics.store(viewsOf(sab).ctrl, I_SIGNAL, signo | 0);
 }
 
@@ -99,7 +99,7 @@ export function createSab(dataBytes = DEFAULT_DATA_BYTES) {
 }
 
 /** Map a (shared or plain) ArrayBuffer to the header + data views. */
-export function viewsOf(buffer) {
+export function viewsOf(buffer: SharedArrayBuffer | ArrayBuffer) {
   return {
     ctrl: new Int32Array(buffer, 0, HEADER_SLOTS),
     data: new Uint8Array(buffer, DATA_OFFSET),
@@ -115,7 +115,7 @@ export function viewsOf(buffer) {
  * @param {number} op
  * @param {{ path?: string, offset?: number, argLen?: number, data?: Uint8Array|null }} args
  */
-export function encodeRequest(v, op, { path = "", offset = 0, argLen = 0, data = null } = {}) {
+export function encodeRequest(v: ReturnType<typeof viewsOf>, op: number, { path = "", offset = 0, argLen = 0, data = null }: { path?: string; offset?: number; argLen?: number; data?: Uint8Array | null; } = {}) {
   const pathBytes = enc.encode(path);
   const writeLen = data ? data.length : 0;
   if (pathBytes.length + writeLen > v.capacity) throw new VfsError("EMSGSIZE", path);
@@ -129,7 +129,7 @@ export function encodeRequest(v, op, { path = "", offset = 0, argLen = 0, data =
 }
 
 /** Read a request back out. `writeData` is only present for WRITE. */
-export function decodeRequest(v) {
+export function decodeRequest(v: { ctrl: any; data: any; capacity?: number; }) {
   const op = v.ctrl[I_OP];
   const reqLen = v.ctrl[I_REQ_LEN];
   const offset = v.ctrl[I_ARG_OFF];
@@ -146,7 +146,7 @@ export function decodeRequest(v) {
  * @param {ReturnType<typeof viewsOf>} v
  * @param {{ status?: number, bytes?: Uint8Array|null, wrote?: number }} result
  */
-export function encodeResponse(v, { status = 0, bytes = null, wrote = 0 } = {}) {
+export function encodeResponse(v: ReturnType<typeof viewsOf>, { status = 0, bytes = null, wrote = 0 }: { status?: number; bytes?: Uint8Array | null; wrote?: number; } = {}) {
   if (bytes && bytes.length > v.capacity) {
     v.ctrl[I_STATUS] = ERRNO.EMSGSIZE;
     v.ctrl[I_RES_LEN] = 0;
@@ -161,7 +161,7 @@ export function encodeResponse(v, { status = 0, bytes = null, wrote = 0 } = {}) 
 }
 
 /** Read a response back out: { status, bytes, wrote }. */
-export function decodeResponse(v) {
+export function decodeResponse(v: { ctrl: any; data: any; capacity?: number; }) {
   return {
     status: v.ctrl[I_STATUS],
     bytes: v.data.slice(0, v.ctrl[I_RES_LEN]),
@@ -183,7 +183,7 @@ export function decodeResponse(v) {
  * @param {Uint8Array} argbufBytes
  * @param {number} argc
  */
-export function encodeSpawn(v, argbufBytes, argc) {
+export function encodeSpawn(v: ReturnType<typeof viewsOf>, argbufBytes: Uint8Array, argc: number) {
   if (argbufBytes.length > v.capacity) throw new VfsError("EMSGSIZE", "<spawn>");
   v.data.set(argbufBytes, 0);
   v.ctrl[I_OP] = OP.SPAWN;
@@ -199,7 +199,7 @@ export function encodeSpawn(v, argbufBytes, argc) {
  * @param {ReturnType<typeof viewsOf>} v
  * @returns {{ argv: string[], cwd: string }}
  */
-export function decodeSpawn(v) {
+export function decodeSpawn(v: ReturnType<typeof viewsOf>): { argv: string[]; cwd: string; } {
   const reqLen = v.ctrl[I_REQ_LEN];
   const argc = v.ctrl[I_ARG_LEN];
   const raw = v.data.slice(0, reqLen); // copy out of the SAB (SharedArrayBuffer → plain)
@@ -224,7 +224,7 @@ export function decodeSpawn(v) {
  * @param {ReturnType<typeof viewsOf>} v
  * @param {number} exitCode  0..255
  */
-export function encodeSpawnResult(v, exitCode) {
+export function encodeSpawnResult(v: ReturnType<typeof viewsOf>, exitCode: number) {
   v.ctrl[I_STATUS] = 0; // request succeeded (the exit code is the payload)
   v.ctrl[I_WROTE] = exitCode; // exit code in I_WROTE (I_STATUS 0 = ok)
   v.ctrl[I_RES_LEN] = 0;
@@ -232,7 +232,7 @@ export function encodeSpawnResult(v, exitCode) {
 }
 
 /** Read the SPAWN result: exit code from I_WROTE (I_STATUS must be 0). */
-export function decodeSpawnResult(v) {
+export function decodeSpawnResult(v: { ctrl: any; data?: Uint8Array<any>; capacity?: number; }) {
   return v.ctrl[I_WROTE]; // exit code
 }
 
@@ -254,7 +254,7 @@ export function decodeSpawnResult(v) {
  * @param {Uint8Array} pipelineBuf
  * @param {number} nstages
  */
-export function encodeSpawnPipeline(v, pipelineBuf, nstages) {
+export function encodeSpawnPipeline(v: ReturnType<typeof viewsOf>, pipelineBuf: Uint8Array, nstages: number) {
   if (pipelineBuf.length > v.capacity) throw new VfsError("EMSGSIZE", "<spawn_pipeline>");
   v.data.set(pipelineBuf, 0);
   v.ctrl[I_OP] = OP.SPAWN_PIPELINE;
@@ -268,7 +268,7 @@ export function encodeSpawnPipeline(v, pipelineBuf, nstages) {
  * @param {ReturnType<typeof viewsOf>} v
  * @returns {{ stages: string[][], cwd: string }}
  */
-export function decodeSpawnPipeline(v) {
+export function decodeSpawnPipeline(v: ReturnType<typeof viewsOf>): { stages: string[][]; cwd: string; } {
   const reqLen = v.ctrl[I_REQ_LEN];
   const raw = v.data.slice(0, reqLen); // copy out of SAB (SharedArrayBuffer → plain)
   // Leading field: ash's cwd (#143).
@@ -317,7 +317,7 @@ export function decodeSpawnPipeline(v) {
  * @param {number} argc
  * @param {number} nredirs
  */
-export function encodeSpawnRedirect(v, buf, argc, nredirs) {
+export function encodeSpawnRedirect(v: ReturnType<typeof viewsOf>, buf: Uint8Array, argc: number, nredirs: number) {
   if (buf.length > v.capacity) throw new VfsError("EMSGSIZE", "<spawn_redirect>");
   v.data.set(buf, 0);
   v.ctrl[I_OP] = OP.SPAWN_REDIRECT;
@@ -332,7 +332,7 @@ export function encodeSpawnRedirect(v, buf, argc, nredirs) {
  * Returns { argv: string[], redirs: Array<{fd, op, path}>, cwd: string }.
  * @param {ReturnType<typeof viewsOf>} v
  */
-export function decodeSpawnRedirect(v) {
+export function decodeSpawnRedirect(v: ReturnType<typeof viewsOf>) {
   const bufLen = v.ctrl[I_REQ_LEN];
   const argc = v.ctrl[I_ARG_LEN];
   const nredirs = v.ctrl[I_ARG_OFF];
@@ -381,7 +381,7 @@ export function decodeSpawnRedirect(v) {
  * @param {Uint8Array} argbufBytes  NUL-separated argv
  * @param {number} argc
  */
-export function encodeSpawnCapture(v, argbufBytes, argc) {
+export function encodeSpawnCapture(v: ReturnType<typeof viewsOf>, argbufBytes: Uint8Array, argc: number) {
   if (argbufBytes.length > v.capacity) throw new VfsError("EMSGSIZE", "<spawn_capture>");
   v.data.set(argbufBytes, 0);
   v.ctrl[I_OP] = OP.SPAWN_CAPTURE;
@@ -395,7 +395,7 @@ export function encodeSpawnCapture(v, argbufBytes, argc) {
  * @param {ReturnType<typeof viewsOf>} v
  * @returns {{ argv: string[], cwd: string }}
  */
-export function decodeSpawnCapture(v) {
+export function decodeSpawnCapture(v: ReturnType<typeof viewsOf>): { argv: string[]; cwd: string; } {
   return decodeSpawn(v); // same layout (leading cwd + NUL-separated argv)
 }
 
@@ -404,7 +404,7 @@ export function decodeSpawnCapture(v) {
  * @param {ReturnType<typeof viewsOf>} v
  * @param {Uint8Array | null} captured  stdout bytes (null on error)
  */
-export function encodeSpawnCaptureResult(v, captured) {
+export function encodeSpawnCaptureResult(v: ReturnType<typeof viewsOf>, captured: Uint8Array | null) {
   if (!captured) {
     v.ctrl[I_STATUS] = 1; // error: command not found or runner error
     v.ctrl[I_WROTE] = 0;
@@ -434,7 +434,7 @@ export function encodeSpawnCaptureResult(v, captured) {
  * @param {Uint8Array} blockBytes  the serialized forkshell block
  * @param {number} bg  1 = background (don't wait), 0 = foreground
  */
-export function encodeFork(v, op, blockBytes, bg = 0) {
+export function encodeFork(v: ReturnType<typeof viewsOf>, op: number, blockBytes: Uint8Array, bg: number = 0) {
   if (blockBytes.length > v.capacity) throw new VfsError("EMSGSIZE", "<fork>");
   v.data.set(blockBytes, 0);
   v.ctrl[I_OP] = op;
@@ -449,7 +449,7 @@ export function encodeFork(v, op, blockBytes, bg = 0) {
  * @param {ReturnType<typeof viewsOf>} v
  * @returns {{ block: Uint8Array, bg: number }}
  */
-export function decodeFork(v) {
+export function decodeFork(v: ReturnType<typeof viewsOf>): { block: Uint8Array; bg: number; } {
   return {
     block: v.data.slice(0, v.ctrl[I_REQ_LEN]), // copy out of the SAB
     bg: v.ctrl[I_ARG_OFF],
@@ -463,7 +463,7 @@ export function decodeFork(v) {
  * @param {ReturnType<typeof viewsOf>} v
  * @param {{ captured: Uint8Array, status: number } | null} result  null on error
  */
-export function encodeForkCaptureResult(v, result) {
+export function encodeForkCaptureResult(v: ReturnType<typeof viewsOf>, result: { captured: Uint8Array; status: number; } | null) {
   if (!result) {
     v.ctrl[I_STATUS] = 1;
     v.ctrl[I_WROTE] = 0;
@@ -486,7 +486,7 @@ export function encodeForkCaptureResult(v, result) {
  * @param {ReturnType<typeof viewsOf>} v
  * @returns {{ blocks: Uint8Array[], bg: number }}
  */
-export function decodeForkPipeline(v) {
+export function decodeForkPipeline(v: ReturnType<typeof viewsOf>): { blocks: Uint8Array[]; bg: number; } {
   const raw = v.data.slice(0, v.ctrl[I_REQ_LEN]); // copy out of the SAB
   let off = 0;
   const readI32 = () => {
@@ -513,7 +513,7 @@ export function decodeForkPipeline(v) {
  */
 export class SyncVfsClient {
   /** @param {SharedArrayBuffer} sab @param {{ onGo: () => void }} opts */
-  constructor(sab, { onGo }) {
+  constructor(sab: SharedArrayBuffer, { onGo }: { onGo: () => void; }) {
     this._v = viewsOf(sab);
     this._onGo = onGo;
   }
@@ -523,7 +523,7 @@ export class SyncVfsClient {
   }
 
   /** One synchronous request/response round-trip. */
-  _round(op, args, path) {
+  _round(op: number, args: { path?: any; offset?: any; argLen?: any; data?: any; }, path: string) {
     encodeRequest(this._v, op, args);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
@@ -535,23 +535,23 @@ export class SyncVfsClient {
     return res;
   }
 
-  stat(path) {
+  stat(path: any) {
     const { bytes } = this._round(OP.STAT, { path }, path);
     return JSON.parse(dec.decode(bytes));
   }
 
-  list(path) {
+  list(path: any) {
     const { bytes } = this._round(OP.LIST, { path }, path);
     return JSON.parse(dec.decode(bytes));
   }
 
-  read(path, offset = 0, length = Infinity) {
+  read(path: any, offset = 0, length = Infinity) {
     const want = Math.min(length === Infinity ? this.capacity : length, this.capacity);
     const { bytes } = this._round(OP.READ, { path, offset, argLen: want }, path);
     return bytes;
   }
 
-  write(path, offset, bytes) {
+  write(path: string, offset: any, bytes: string | any[]) {
     if (bytes.length > this.capacity) {
       // The Fd layer chunks writes under capacity; guard anyway.
       throw new VfsError("EMSGSIZE", path);
@@ -564,21 +564,21 @@ export class SyncVfsClient {
     return wrote;
   }
 
-  truncate(path, size) {
+  truncate(path: any, size: any) {
     this._round(OP.TRUNCATE, { path, argLen: size }, path);
   }
 
-  mkdir(path) {
+  mkdir(path: any) {
     this._round(OP.MKDIR, { path }, path);
   }
 
-  remove(path) {
+  remove(path: any) {
     this._round(OP.REMOVE, { path }, path);
   }
 
   /** Blocking read of up to `size` bytes from the process's stdin. Returns an
    * empty Uint8Array at EOF. */
-  readStdin(size) {
+  readStdin(size: number) {
     const want = Math.min(size, this.capacity);
     const { bytes } = this._round(OP.READ_STDIN, { argLen: want }, "<stdin>");
     return bytes;
@@ -592,7 +592,7 @@ export class SyncVfsClient {
    * answer truthfully instead of guessing from the poll timeout (#112).
    * @returns {number} 1 | 0
    */
-  pollStdin() {
+  pollStdin(): number {
     encodeRequest(this._v, OP.POLL_STDIN, { argLen: 0 });
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
@@ -607,7 +607,7 @@ export class SyncVfsClient {
    * @returns {number} packed (cols << 16) | rows, or 0 when the host has no
    *   winsize (non-tty spawn) — the C side then falls back to the env.
    */
-  getWinsize() {
+  getWinsize(): number {
     encodeRequest(this._v, OP.GET_WINSIZE, { argLen: 0 });
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
@@ -622,7 +622,7 @@ export class SyncVfsClient {
    * @param {number} ms
    * @returns {number} 1 | 0
    */
-  pollStdinMs(ms) {
+  pollStdinMs(ms: number): number {
     encodeRequest(this._v, OP.POLL_STDIN_MS, { argLen: ms });
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
@@ -638,7 +638,7 @@ export class SyncVfsClient {
    * @param {number} argc
    * @returns {number} exit code
    */
-  spawn(argbufBytes, argc) {
+  spawn(argbufBytes: Uint8Array, argc: number): number {
     encodeSpawn(this._v, argbufBytes, argc);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
@@ -659,7 +659,7 @@ export class SyncVfsClient {
    * @param {number} nstages
    * @returns {number} exit code (of last stage)
    */
-  spawnPipeline(pipelineBuf, nstages) {
+  spawnPipeline(pipelineBuf: Uint8Array, nstages: number): number {
     encodeSpawnPipeline(this._v, pipelineBuf, nstages);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
@@ -680,7 +680,7 @@ export class SyncVfsClient {
    * @param {number} nredirs
    * @returns {number} exit code
    */
-  spawnRedirect(buf, argc, nredirs) {
+  spawnRedirect(buf: Uint8Array, argc: number, nredirs: number): number {
     encodeSpawnRedirect(this._v, buf, argc, nredirs);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
@@ -699,7 +699,7 @@ export class SyncVfsClient {
    * @param {number} argc
    * @returns {{ capturedBytes: number, dataView: Uint8Array } | { error: true }}
    */
-  spawnCapture(argbufBytes, argc) {
+  spawnCapture(argbufBytes: Uint8Array, argc: number): { capturedBytes: number; dataView: Uint8Array; } | { error: true; } {
     encodeSpawnCapture(this._v, argbufBytes, argc);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
@@ -719,7 +719,7 @@ export class SyncVfsClient {
    * @param {number} consume
    * @returns {number} pending signo, or 0
    */
-  pollSignal(consume) {
+  pollSignal(consume: number): number {
     return consume
       ? Atomics.exchange(this._v.ctrl, I_SIGNAL, 0)
       : Atomics.load(this._v.ctrl, I_SIGNAL);
@@ -732,7 +732,7 @@ export class SyncVfsClient {
    * @param {Uint8Array} bytes
    * @returns {number}
    */
-  writeStdout(bytes) {
+  writeStdout(bytes: Uint8Array): number {
     if (bytes.length > this.capacity) bytes = bytes.subarray(0, this.capacity);
     this._v.data.set(bytes, 0);
     this._v.ctrl[I_OP] = OP.WRITE_STDOUT;
@@ -751,7 +751,7 @@ export class SyncVfsClient {
    * @param {number} bg
    * @returns {number} exit code, or -1 on error
    */
-  forkRun(blockBytes, bg) {
+  forkRun(blockBytes: Uint8Array, bg: number): number {
     encodeFork(this._v, OP.FORK_RUN, blockBytes, bg);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
@@ -767,7 +767,7 @@ export class SyncVfsClient {
    * @param {Uint8Array} blockBytes
    * @returns {{ capturedBytes: number, dataView: Uint8Array, status: number } | { error: true }}
    */
-  forkCapture(blockBytes) {
+  forkCapture(blockBytes: Uint8Array): { capturedBytes: number; dataView: Uint8Array; status: number; } | { error: true; } {
     encodeFork(this._v, OP.FORK_CAPTURE, blockBytes, 0);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
@@ -789,7 +789,7 @@ export class SyncVfsClient {
    * @param {number} bg
    * @returns {number}
    */
-  forkPipeline(buf, bg) {
+  forkPipeline(buf: Uint8Array, bg: number): number {
     encodeFork(this._v, OP.FORK_PIPELINE, buf, bg);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
@@ -834,7 +834,22 @@ export class SyncVfsClient {
  *   All spawn variants resolve to the exit code (or captured bytes for capture).
  *   `winsize()` returns the LIVE tty size for OP.GET_WINSIZE (vi reflow, #119).
  */
-export function createServicer(sab, vfs, opts = {}) {
+export function createServicer(sab: SharedArrayBuffer, vfs: {
+        stat: Function; list: Function; read: Function; write: Function;
+        truncate: Function; mkdir: Function; remove: Function;
+    }, opts: {
+    stdin?: () => Promise<Uint8Array | null>;
+    winsize?: () => { cols: number; rows: number; };
+    spawn?: (argv: string[], cwd: string) => Promise<number>;
+    spawnPipeline?: (stages: string[][], cwd: string) => Promise<number>;
+    spawnRedirect?: (argv: string[], redirs: Array<{ fd: number; op: number; path: string; }>, cwd: string) => Promise<number>;
+    spawnCapture?: (argv: string[], cwd: string) => Promise<Uint8Array | null>;
+    forkRun?: (block: Uint8Array, bg: number) => Promise<number>;
+    forkCapture?: (block: Uint8Array) => Promise<{ captured: Uint8Array; status: number; } | null>;
+    forkPipeline?: (blocks: Uint8Array[], bg: number) => Promise<number>;
+    stdoutWrite?: (bytes: Uint8Array) => void | Promise<void>;
+    stdinReadable?: (ms: number) => Promise<boolean>;
+} = {}) {
   const v = viewsOf(sab);
   const readStdin = opts.stdin;
   const getWinsize = opts.winsize;
@@ -847,7 +862,7 @@ export function createServicer(sab, vfs, opts = {}) {
   const doForkPipeline = opts.forkPipeline;
   const doStdoutWrite = opts.stdoutWrite;
   const doStdinReadable = opts.stdinReadable;
-  let stdinBuf = /** @type {Uint8Array} */ (new Uint8Array(0)); // leftover from a chunk > size
+  let stdinBuf = (new Uint8Array(0) as Uint8Array); // leftover from a chunk > size
   let stdinEof = false;
 
   async function service() {

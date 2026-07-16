@@ -28,17 +28,17 @@ const enc = new TextEncoder();
 // needs this because ghostty-web's own bell event fires on ANY 0x07 in a write
 // chunk, so the shell's BEL-terminated title/cwd reports would ring it at
 // every prompt (beep + flash the moment the terminal opens).
-export function createOscScanner(handler, onBell) {
+export function createOscScanner(handler: { (code: string, payload: string, terminator: string): void; (code: string, payload: string, terminator: string): void; (code: any, payload: any): number; (): void; (code: any, payload: any): number; (code: any, payload: any, term: any): number; (code: any, payload: any): number; (code: any, payload: any): number; (arg0: string, arg1: string, arg2: any): void; }, onBell: { (): void; (): number; (): number; (): number; (): number; (): void; }) {
   let state = 0; // 0 normal · 1 after ESC · 2 in payload · 3 ESC inside payload (maybe ST)
-  let buf = [];
-  const flush = (terminator) => {
+  let buf: any[] | Iterable<number> = [];
+  const flush = (terminator: string) => {
     const s = new TextDecoder().decode(new Uint8Array(buf));
     const i = s.indexOf(";");
     if (i >= 0) handler(s.slice(0, i), s.slice(i + 1), terminator);
     else if (s) handler(s, "", terminator);
     buf = [];
   };
-  return function scan(bytes) {
+  return function scan(bytes: string | any[]) {
     for (let k = 0; k < bytes.length; k++) {
       const b = bytes[k];
       if (state === 0) {
@@ -66,7 +66,7 @@ export function createOscScanner(handler, onBell) {
 
 // OSC 7 carries the cwd as a file URL (`file://host/Path`); return just the
 // path. Falls back to the raw payload if it isn't a file URL.
-export function pathFromOsc7(payload) {
+export function pathFromOsc7(payload: string | URL) {
   try {
     const u = new URL(payload);
     if (u.protocol === "file:") return decodeURIComponent(u.pathname) || payload;
@@ -79,7 +79,7 @@ export function pathFromOsc7(payload) {
 // OSC 52 is `<selection>;<base64>` (selection = c/p/…); decode the clipboard
 // text. Returns null for the "?" read-query form (we don't answer clipboard
 // reads — that'd let any program exfiltrate the user's clipboard).
-export function textFromOsc52(payload) {
+export function textFromOsc52(payload: string | string[]) {
   const semi = payload.indexOf(";");
   if (semi < 0) return null;
   const data = payload.slice(semi + 1);
@@ -105,7 +105,7 @@ export function textFromOsc52(payload) {
  * (at least one set) or null when it isn't a notification we surface.
  * @returns {{ title?: string, body?: string } | null}
  */
-export function parseSimpleNotification(code, payload) {
+export function parseSimpleNotification(code: string, payload: string): { title?: string; body?: string; } | null {
   if (code === "9") {
     // iTerm2: the whole payload is the message body. (ConEmu overloads OSC 9
     // with numeric subcommands — 9;4 progress, … — which we don't special-case;
@@ -124,7 +124,7 @@ export function parseSimpleNotification(code, payload) {
   return null;
 }
 
-function decodeBase64(data) {
+function decodeBase64(data: string) {
   return new TextDecoder().decode(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
 }
 
@@ -138,9 +138,9 @@ function decodeBase64(data) {
  * a notification finishes. Stateful — one per terminal, like createOscScanner.
  * @param {(n: { title?: string, body?: string }) => void} onComplete
  */
-export function createKittyNotifications(onComplete) {
+export function createKittyNotifications(onComplete: (n: { title?: string; body?: string; }) => void) {
   const pending = new Map(); // id -> { title: string, body: string }
-  return function handle(metadata, payload) {
+  return function handle(metadata: string, payload: any) {
     const meta = {};
     for (const kv of metadata.split(":")) {
       const eq = kv.indexOf("=");
@@ -193,7 +193,7 @@ export function encodeMouse({ type, button = 0, col, row, shift, alt, ctrl, sgr 
 
 // DECSET mouse-tracking mode the program currently has on, or 0 if none.
 // 1003 (any-motion) ⊃ 1002 (button-event/drag) ⊃ 1000 (press/release only).
-export function mouseTrackingMode(getMode) {
+export function mouseTrackingMode(getMode: { (m: number): boolean; (m: number): boolean; (m: number): boolean; (m: number): boolean; (arg0: number): any; }) {
   if (getMode(1003)) return 1003;
   if (getMode(1002)) return 1002;
   if (getMode(1000)) return 1000;

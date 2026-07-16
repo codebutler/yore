@@ -46,8 +46,8 @@ const DOOM_WSS_URL = "ws://router/";
 
 // ── State ──────────────────────────────────────────────────────────────
 
-let lobby = null; // { room, actions, peers: Map<peerId,{pubkey,screenName,ts}>, listeners }
-let match = null; // { room, actions, role, uidMap, localWs, ... }
+let lobby: { room: any; matches: any; presence: any; peers: any; } = null; // { room, actions, peers: Map<peerId,{pubkey,screenName,ts}>, listeners }
+let match: { localWs: any; localUid: any; role: any; routerPeerId: any; actions: any; uidMap: any; debug: any; room: any; matchId?: any; routerPubkey?: any; } = null; // { room, actions, role, uidMap, localWs, ... }
 let installed = false;
 
 // ── WebSocket polyfill ─────────────────────────────────────────────────
@@ -58,7 +58,7 @@ const realWebSocket = globalThis.WebSocket;
 // else (Trystero trackers, anything the app does) falls through to the
 // browser's native WebSocket. installPolyfill() swaps globalThis.WebSocket
 // for this proxy.
-function WebSocketProxy(url, protocols) {
+function WebSocketProxy(url: string | URL, protocols: string | string[]) {
   if (url === DOOM_WSS_URL) return new DoomWebSocket(url, protocols);
   return new realWebSocket(url, protocols);
 }
@@ -69,7 +69,7 @@ WebSocketProxy.CLOSING = realWebSocket.CLOSING;
 WebSocketProxy.CLOSED = realWebSocket.CLOSED;
 
 class DoomWebSocket extends EventTarget {
-  constructor(url, _protocols) {
+  constructor(url: any, _protocols: any) {
     super();
     this.url = url;
     this.protocol = "";
@@ -90,7 +90,7 @@ class DoomWebSocket extends EventTarget {
     });
   }
 
-  send(data) {
+  send(data: ArrayBuffer) {
     if (this.readyState !== DoomWebSocket.OPEN) {
       console.warn("[doom-ws] send() before OPEN; dropping");
       return;
@@ -110,20 +110,20 @@ class DoomWebSocket extends EventTarget {
     routeOutbound(bytes);
   }
 
-  close(code, reason) {
+  close(code: any, reason: any) {
     if (this.readyState === DoomWebSocket.CLOSED) return;
     this.readyState = DoomWebSocket.CLOSED;
     this._fire("close", { code: code ?? 1000, reason: reason ?? "", wasClean: true });
   }
 
   // Internal: deliver a `[from-ip][payload]` envelope to chocolate-doom.
-  _deliver(bytes) {
+  _deliver(bytes: { buffer: string | any[]; byteOffset: any; byteLength: any; }) {
     if (this.readyState !== DoomWebSocket.OPEN) return;
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     this._fire("message", { data: buffer });
   }
 
-  _fire(type, init) {
+  _fire(type: string, init: MessageEventInit<unknown> | CloseEventInit) {
     let ev;
     if (type === "message") ev = new MessageEvent("message", init);
     else if (type === "close") ev = new CloseEvent("close", init);
@@ -141,7 +141,7 @@ DoomWebSocket.CLOSED = 3;
 export function installPolyfill() {
   if (installed) return;
   installed = true;
-  globalThis.WebSocket = /** @type {any} */ (WebSocketProxy);
+  globalThis.WebSocket = (WebSocketProxy as any);
   console.log("[doom-net] WebSocket polyfill installed (gated to", DOOM_WSS_URL + ")");
 }
 
@@ -156,7 +156,7 @@ export function uninstallPolyfill() {
 // Outbound from the local wasm. Either we ARE the router (loop through
 // our dispatch fn) or we forward the raw `[to][from][payload]` envelope
 // to the router peer over Trystero.
-function routeOutbound(bytes) {
+function routeOutbound(bytes: Uint8Array<ArrayBufferLike>) {
   if (!match || bytes.length < 8) return;
   const toIp = readU32LE(bytes, 0);
   const fromIp = readU32LE(bytes, 4);
@@ -178,7 +178,7 @@ function routeOutbound(bytes) {
 }
 
 // Router-side dispatch: decide who gets a packet and in what shape.
-function routerDispatch(toIp, fromIp, payload) {
+function routerDispatch(toIp: number, fromIp: number, payload: string | any[] | ArrayLike<number>) {
   if (!match) return;
   const envelope = new Uint8Array(4 + payload.length);
   writeU32LE(envelope, 0, fromIp);
@@ -209,13 +209,13 @@ function routerDispatch(toIp, fromIp, payload) {
   }
 }
 
-function deliverLocal(envelope) {
+function deliverLocal(envelope: Uint8Array<any>) {
   if (match?.localWs) match.localWs._deliver(envelope);
 }
 
 // ── Trystero match session ─────────────────────────────────────────────
 
-export async function hostMatch(matchId) {
+export async function hostMatch(matchId: string) {
   installPolyfill();
   await beginMatch(matchId, /* asRouter */ true);
   // Hosts must also join cb-doom-lobby and broadcast a matchAnnounce
@@ -227,14 +227,14 @@ export async function hostMatch(matchId) {
   return match;
 }
 
-export async function joinMatch(matchId, routerPubkey) {
+export async function joinMatch(matchId: string, routerPubkey: string) {
   installPolyfill();
   await beginMatch(matchId, /* asRouter */ false, routerPubkey);
   syncBuzzRoom("in-match");
   return match;
 }
 
-async function beginMatch(matchId, asRouter, routerPubkey = null) {
+async function beginMatch(matchId: string, asRouter: boolean, routerPubkey = null) {
   if (match) await leaveMatch();
 
   await ensureOnline();
@@ -256,7 +256,7 @@ async function beginMatch(matchId, asRouter, routerPubkey = null) {
     debug: false,
   };
 
-  recvPacket((bytes, peerId) => {
+  recvPacket((bytes: any, peerId: any) => {
     const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     if (asRouter) {
       // Incoming `[to][from][payload]` envelope from a client.
@@ -276,7 +276,7 @@ async function beginMatch(matchId, asRouter, routerPubkey = null) {
   // Track who's in the room. For clients, the router is whichever peer's
   // pubkey matches routerPubkey (announced ahead of time via the lobby).
   // For routers, every peer is a client to learn UIDs for.
-  room.onPeerJoin((id) => {
+  room.onPeerJoin((id: any) => {
     console.log("[doom-net] peer joined match:", id);
     if (!asRouter && !match.routerPeerId) {
       // Simplification for first cut: assume the first peer we see IS
@@ -285,7 +285,7 @@ async function beginMatch(matchId, asRouter, routerPubkey = null) {
       match.routerPeerId = id;
     }
   });
-  room.onPeerLeave((id) => {
+  room.onPeerLeave((id: any) => {
     console.log("[doom-net] peer left match:", id);
     if (!asRouter && id === match.routerPeerId) {
       console.warn("[doom-net] router peer left; match is dead");
@@ -313,8 +313,8 @@ export async function leaveMatch() {
 // reads the matches map populated by these announces. Driven by the
 // shared presence protocol — targeted hello on each peer-join,
 // retries, plus heartbeat — installed only while we're hosting.
-let matchAnnouncer = null;
-function startAnnouncingMatch(matchId) {
+let matchAnnouncer: { stop: any; announce?: (target: any) => Promise<void>; } = null;
+function startAnnouncingMatch(matchId: any) {
   stopAnnouncingMatch();
   if (!lobby) return;
   matchAnnouncer = installPresenceProtocol(lobby.room, {
@@ -369,7 +369,7 @@ export async function joinLobby() {
     presence: null, // set below
   };
 
-  recvMatchAnnounce((payload, peerId) => {
+  recvMatchAnnounce((payload: { matchId: any; }, peerId: any) => {
     if (!payload || typeof payload !== "object" || !payload.matchId) return;
     lobby.matches.set(payload.matchId, { ...payload, hostPeerId: peerId });
   });
@@ -388,13 +388,13 @@ export async function joinLobby() {
         ts: Date.now(),
       };
     },
-    recv: (payload, peerId) => {
+    recv: (payload: any, peerId: any) => {
       if (!payload || typeof payload !== "object") return;
       lobby.peers.set(peerId, { ...payload, peerId });
     },
   });
 
-  room.onPeerLeave((id) => lobby.peers.delete(id));
+  room.onPeerLeave((id: any) => lobby.peers.delete(id));
 
   syncBuzzRoom("in-lobby");
   return lobby;
@@ -419,7 +419,7 @@ export function getLobby() {
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
-function readU32LE(bytes, offset) {
+function readU32LE(bytes: Uint8Array<any>, offset: number) {
   return (
     (bytes[offset] |
       (bytes[offset + 1] << 8) |
@@ -428,7 +428,7 @@ function readU32LE(bytes, offset) {
     0
   );
 }
-function writeU32LE(bytes, offset, value) {
+function writeU32LE(bytes: Uint8Array<any>, offset: number, value: number) {
   bytes[offset] = value & 0xff;
   bytes[offset + 1] = (value >>> 8) & 0xff;
   bytes[offset + 2] = (value >>> 16) & 0xff;

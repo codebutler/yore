@@ -34,7 +34,12 @@ export class Process {
    *   fds: object[],   // [stdin, stdout, stderr, …] (Stream-like)
    * }} spec
    */
-  constructor(spec) {
+  constructor(spec: {
+          pid: number; pgid: number; argv: string[];
+          env: Record<string, string>; cwd: string;
+          kind: 'builtin' | 'wasi';
+          fds: object[]; // [stdin, stdout, stderr, …] (Stream-like)
+      }) {
     this.pid = spec.pid;
     this.pgid = spec.pgid;
     this.argv = spec.argv;
@@ -49,7 +54,7 @@ export class Process {
     this._ac = new AbortController();
     this._settled = false;
     /** @type {(code: number) => void} */
-    this._resolveExit = () => {};
+    this._resolveExit = (): void => {};
     this._exit = new Promise((res) => {
       this._resolveExit = res;
     });
@@ -78,7 +83,7 @@ export class Process {
   }
 
   /** Install the kernel's hard-kill hook (wasi worker.terminate, etc.). */
-  setOnKill(fn) {
+  setOnKill(fn: { (sig: any): any; (sig: any): any; }) {
     this._onKill = fn;
   }
 
@@ -91,7 +96,7 @@ export class Process {
    *    (the pty/shell handle resize via env + onResize).
    * @param {string} sig
    */
-  signal(sig) {
+  signal(sig: string) {
     if (this._settled) return;
     if (sig === "SIGKILL") {
       this._hardKill(sig);
@@ -118,7 +123,7 @@ export class Process {
     // SIGWINCH and anything else: delivered, no default action.
   }
 
-  _hardKill(sig) {
+  _hardKill(sig: string) {
     if (this._settled) return;
     if (this._onKill) {
       try {
@@ -132,7 +137,7 @@ export class Process {
   }
 
   /** @internal Called by the kernel when the command returns or is killed. */
-  _finish(status) {
+  _finish(status: { state: any; signal?: any; code?: any; }) {
     if (this._settled) return;
     this._settled = true;
     this.status = status;

@@ -21,8 +21,8 @@
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-const isWordChar = (ch) => /[A-Za-z0-9_]/.test(ch);
-const commonPrefix = (strs) => {
+const isWordChar = (ch: string) => /[A-Za-z0-9_]/.test(ch);
+const commonPrefix = (strs: string | any[]) => {
   if (strs.length === 0) return "";
   let p = strs[0];
   for (const s of strs) {
@@ -45,7 +45,14 @@ export class Readline {
    *      | Promise<{ start: number, end: number, candidates: string[] }>),
    * }} opts
    */
-  constructor(opts) {
+  constructor(opts: {
+          write: (bytes: Uint8Array) => void;
+          prompt?: string | (() => string);
+          ps2?: string;
+          history?: string[];
+          accept?: (text: string) => boolean; // is the buffer a complete command?
+          complete?: (text: string, cursor: number) => ({ start: number; end: number; candidates: string[]; } | Promise<{ start: number; end: number; candidates: string[]; }>);
+      }) {
     this._write = opts.write;
     this._prompt = opts.prompt ?? "$ ";
     this._ps2 = opts.ps2 ?? "> ";
@@ -100,7 +107,7 @@ export class Readline {
   }
 
   /** Feed raw input bytes from the terminal. */
-  feed(bytes) {
+  feed(bytes: Uint8Array<ArrayBufferLike>) {
     for (const b of bytes) this._byte(b);
   }
 
@@ -115,7 +122,7 @@ export class Readline {
     this._search = null;
   }
 
-  _emit(str) {
+  _emit(str: string) {
     this._write(enc.encode(str));
   }
 
@@ -137,7 +144,7 @@ export class Readline {
     if (back > 0) this._emit(`\x1b[${back}D`);
   }
 
-  _deliver(value) {
+  _deliver(value: string) {
     if (this._resolver) {
       const r = this._resolver;
       this._resolver = null;
@@ -147,7 +154,7 @@ export class Readline {
     }
   }
 
-  _byte(b) {
+  _byte(b: number) {
     if (this._esc !== "") return this._escByte(b); // mid escape-sequence
     // In reverse-search, route everything (incl. ESC, which cancels) to the
     // search handler before the escape decoder can swallow it.
@@ -197,7 +204,7 @@ export class Readline {
     }
   }
 
-  _escByte(b) {
+  _escByte(b: number) {
     if (b === 0x1b) {
       this._esc = "\x1b";
       return;
@@ -215,7 +222,7 @@ export class Readline {
     }
   }
 
-  _escSeq(seq) {
+  _escSeq(seq: any) {
     switch (seq) {
       case "\x1b[A":
       case "\x1bOA":
@@ -240,12 +247,12 @@ export class Readline {
     }
   }
 
-  _moveTo(pos) {
+  _moveTo(pos: number) {
     this._cursor = Math.max(0, Math.min(this._line.length, pos));
     this._repaint();
   }
 
-  _insert(str) {
+  _insert(str: string | any[]) {
     if (!str) return;
     this._line = this._line.slice(0, this._cursor) + str + this._line.slice(this._cursor);
     this._cursor += str.length;
@@ -316,7 +323,7 @@ export class Readline {
     this._deleteForward();
   }
 
-  _history0(dir) {
+  _history0(dir: number) {
     if (this._history.length === 0) return;
     if (this._histIdx === this._history.length) this._draft = this._line;
     const next = this._histIdx + dir;
@@ -332,7 +339,7 @@ export class Readline {
     // the VFS). Keep the sync path fully synchronous; for the async one, snapshot
     // the line and bail if it moved underneath us before the promise resolved.
     const res = this._complete(this._line, this._cursor);
-    if (res && typeof (/** @type {any} */ (res).then) === "function") {
+    if (res && typeof ((res as any).then) === "function") {
       const lineAtCall = this._line;
       const cursorAtCall = this._cursor;
       void Promise.resolve(res).then((r) => {
@@ -341,11 +348,11 @@ export class Readline {
       });
       return;
     }
-    this._applyCompletion(/** @type {any} */ (res));
+    this._applyCompletion((res as any));
   }
 
   /** @param {{ start: number, end: number, candidates: string[] }} res */
-  _applyCompletion(res) {
+  _applyCompletion(res: { start: number; end: number; candidates: string[]; }) {
     if (!res) return;
     const { start, end, candidates } = res;
     if (!candidates || candidates.length === 0) return;
@@ -366,7 +373,7 @@ export class Readline {
     }
   }
 
-  _replaceRange(start, end, text) {
+  _replaceRange(start: number, end: number, text: string | any[]) {
     this._line = this._line.slice(0, start) + text + this._line.slice(end);
     this._cursor = start + text.length;
     this._repaint();
@@ -380,7 +387,7 @@ export class Readline {
     this._repaintSearch();
   }
 
-  _searchFind(from) {
+  _searchFind(from: number) {
     const q = this._search.query;
     for (let i = from; i >= 0; i--) {
       if (this._history[i].includes(q)) {
@@ -398,7 +405,7 @@ export class Readline {
     this._emit(`\r\x1b[K(reverse-i-search)\`${this._search.query}': ${match}`);
   }
 
-  _searchByte(b) {
+  _searchByte(b: number) {
     if (b === 0x12) {
       // ^R again → next older match
       this._searchFind(this._search.idx - 1);
@@ -430,11 +437,11 @@ export class Readline {
 }
 
 /** Convenience factory. */
-export function createReadline(opts) {
+export function createReadline(opts: { write: ((bytes: Uint8Array) => void) | ((b: any) => number) | ((b: Uint8Array<ArrayBufferLike>) => void) | ((b: any) => void); prompt: string | (() => string) | (() => string); ps2: string; history: any; accept: any; complete: any; }) {
   return new Readline(opts);
 }
 
 /** Decode a Uint8Array of editor output (handy for tests). */
-export function decodeEcho(bytes) {
+export function decodeEcho(bytes: AllowSharedBufferSource) {
   return dec.decode(bytes);
 }

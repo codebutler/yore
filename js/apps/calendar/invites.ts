@@ -22,7 +22,7 @@ import {
 const INVITE_KIND = "calendar-invite";
 const RSVP_KIND = "calendar-rsvp";
 
-function invitePayload(event) {
+function invitePayload(event: { id: any; title: any; location: any; notes: any; category: any; allDay: any; dtStart: any; dtEnd: any; recur: any; organizer: any; organizerName: any; }) {
   return {
     eventId: event.id,
     title: event.title || "",
@@ -37,7 +37,7 @@ function invitePayload(event) {
   };
 }
 
-export async function sendInvite(event, attendees) {
+export async function sendInvite(event: any, attendees: { pubkey: string; name: string; }[]) {
   await loadMailIdentity();
   const me = currentMailIdentity();
   // Stamp the organizer + ensure the local copy carries the attendees
@@ -62,7 +62,7 @@ export async function sendInvite(event, attendees) {
   return results;
 }
 
-async function ensureOrganizer(event, me) {
+async function ensureOrganizer(event: { organizer: any; organizerName: any; id: any; }, me: { signingPubkey: any; screenName: any; }) {
   if (event.organizer && event.organizerName) return event;
   return updateEvent(event.id, {
     organizer: me.signingPubkey,
@@ -73,7 +73,7 @@ async function ensureOrganizer(event, me) {
 // Accept/Decline a received invite. Sends the RSVP back to the organizer
 // via Mail. On Accept we also materialize a local copy of the event so
 // the invitee's own calendar shows it.
-export async function respondToInvite(payload, status, me) {
+export async function respondToInvite(payload, status: string, me: { signingPubkey: any; screenName: any; }) {
   if (status !== "accepted" && status !== "declined") {
     throw new Error("respondToInvite: status must be accepted|declined");
   }
@@ -118,7 +118,7 @@ export async function respondToInvite(payload, status, me) {
 // Ingest RSVPs from inbound Mail. Filters on envelope.kind; ignores
 // everything else. Wired up by index.js at startup.
 export function installRsvpListener() {
-  return busOn(TOPIC_RECEIVED, async (arg) => {
+  return busOn(TOPIC_RECEIVED, async (arg: {}) => {
     const { envelope } = arg || {};
     if (!envelope || envelope.kind !== RSVP_KIND) return;
     let payload = null;

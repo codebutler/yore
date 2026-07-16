@@ -35,7 +35,7 @@ export const TOPIC_KV_CHANGED = "cb.netweb.kv.changed";
 
 // Loose structural equality — kv values are numbers/short strings, but
 // scripts could store small arrays/objects; JSON covers those.
-function sameValue(a, b) {
+function sameValue(a: unknown, b: any) {
   if (a === b) return true;
   try {
     return JSON.stringify(a) === JSON.stringify(b);
@@ -44,7 +44,7 @@ function sameValue(a, b) {
   }
 }
 
-async function captureVersion(key, prior) {
+async function captureVersion(key: string, prior: unknown) {
   if (prior === null || prior === undefined) return;
   const list = (await idbGet(VERSIONS_STORE, key)) || [];
   list.unshift({ ts: Date.now(), value: prior });
@@ -52,11 +52,11 @@ async function captureVersion(key, prior) {
   await idbPut(VERSIONS_STORE, key, list);
 }
 
-export async function kvGet(key) {
+export async function kvGet(key: any) {
   return idbGet(STORE, String(key));
 }
 
-export async function kvSet(key, value) {
+export async function kvSet(key: string, value: unknown) {
   const k = String(key);
   const prior = await idbGet(STORE, k);
   if (prior !== null && !sameValue(prior, value)) await captureVersion(k, prior);
@@ -67,7 +67,7 @@ export async function kvSet(key, value) {
 
 // Used by Weave's Store inspector (a dev tool) to delete a single key or
 // wipe the whole store — e.g. reset the hit counter or clear the guestbook.
-export async function kvDelete(key) {
+export async function kvDelete(key: string) {
   const k = String(key);
   await captureVersion(k, await idbGet(STORE, k));
   const r = await idbDelete(STORE, k);
@@ -97,7 +97,7 @@ export async function kvSnapshot() {
 // ── Version API (consumed by the Server app's Live KV view) ─────────
 
 // Newest-first [{ ts, value }] for a key; [] when no history.
-export async function kvVersions(key) {
+export async function kvVersions(key: string) {
   return (await idbGet(VERSIONS_STORE, String(key))) || [];
 }
 
@@ -109,11 +109,11 @@ export async function kvVersionedKeys() {
 
 // Write a prior value back. Plain kvSet — the current value (if any)
 // gets captured first, so a restore never destroys state.
-export async function kvRestore(key, value) {
+export async function kvRestore(key: string, value: unknown) {
   return kvSet(key, value);
 }
 
 // Drop a key's history outright (the only way history goes away).
-export async function kvDeleteVersions(key) {
+export async function kvDeleteVersions(key: any) {
   return idbDelete(VERSIONS_STORE, String(key));
 }

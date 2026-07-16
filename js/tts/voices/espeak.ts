@@ -6,7 +6,7 @@
 import { stripMarkup } from "./text.ts";
 import { parseWav } from "./wav.ts";
 
-let speakToWav = /** @type {((t: string, o?: object) => ArrayBuffer | null) | null} */ (null);
+let speakToWav: (arg0: string, arg1: {}) => any = (null as ((t: string, o?: object) => ArrayBuffer | null) | null);
 
 // meSpeak voice options (e.g. { variant: 'f2' } / { variant: 'whisper' }),
 // set by configure() so the registry's eSpeak variants share this engine.
@@ -15,7 +15,7 @@ let opts = {};
 export default {
   id: "espeak",
   label: "eSpeak — classic synth",
-  configure(cfg) {
+  configure(cfg: {}) {
     opts = cfg || {};
   },
   // Pull in the heavy meSpeak bundle once, on first use.
@@ -25,7 +25,7 @@ export default {
     }
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number } | null>} */
-  async render(text) {
+  async render(text: any): Promise<{ pcm: Float32Array; sampleRate: number; } | null> {
     const clean = stripMarkup(text);
     if (!clean) return null;
     if (!speakToWav) await this.load();

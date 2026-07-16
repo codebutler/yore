@@ -13,7 +13,7 @@ const PER_WARN_PCT = 10;
 
 const recentlyWarned = new Map(); // targetPubkey -> lastTs (issued by us)
 
-export async function issueWarn(targetPubkey) {
+export async function issueWarn(targetPubkey: string) {
   if (!targetPubkey) return false;
   const last = recentlyWarned.get(targetPubkey) || 0;
   if (Date.now() - last < HOUR) return false;
@@ -30,7 +30,7 @@ export async function issueWarn(targetPubkey) {
   return true;
 }
 
-export async function handleIncomingWarn(payload) {
+export async function handleIncomingWarn(payload: { [x: string]: any; sig: any; }) {
   if (!payload || typeof payload !== "object") return;
   const { sig, ...inner } = payload;
   if (!sig || !inner.targetPubkey || !inner.signerPubkey) return;
@@ -40,13 +40,13 @@ export async function handleIncomingWarn(payload) {
   // (signer,target) within the last hour.
   const existing = await warningsFor(inner.targetPubkey);
   const recent = existing.find(
-    (r) => r.signer === inner.signerPubkey && Math.abs(r.ts - inner.ts) < HOUR,
+    (r: { signer: any; ts: number; }) => r.signer === inner.signerPubkey && Math.abs(r.ts - inner.ts) < HOUR,
   );
   if (recent) return;
   await recordWarning(inner.targetPubkey, inner.signerPubkey, inner.ts);
 }
 
-export async function warnLevel(targetPubkey) {
+export async function warnLevel(targetPubkey: string) {
   const records = await warningsFor(targetPubkey);
   const now = Date.now();
   let level = 0;

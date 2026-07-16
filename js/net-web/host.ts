@@ -38,7 +38,7 @@ export function stop() {
 // Core request logic — returns a response object. Shared by the wire
 // handler (handleRequest) and the in-process loopback (handleLocal), so a
 // peer's request and your own self-request run the exact same path.
-async function serve(payload) {
+async function serve(payload: { v: number; kind: any; path: any; query: any; body: any; }) {
   if (!payload || payload.v !== PROTOCOL_VERSION) return { ok: false, error: "EPROTO" };
   if (!getServingEnabledSync()) return { ok: false, error: "EDISABLED" };
   switch (payload.kind) {
@@ -53,7 +53,7 @@ async function serve(payload) {
   }
 }
 
-async function handleRequest(payload, peerId) {
+async function handleRequest(payload: { reqId: any; kind: any; path: any; }, peerId: any) {
   const actions = getActions();
   if (!actions) return;
   const reqId = payload && payload.reqId;
@@ -87,7 +87,7 @@ async function handleRequest(payload, peerId) {
 
 // Site-relative path → cleaned '/...'; rejects `..` escapes. '' / '/' map
 // to the site root.
-function normalizeRel(p) {
+function normalizeRel(p: string) {
   if (typeof p !== "string" || p === "") return "/";
   if (!p.startsWith("/")) p = "/" + p;
   const out = [];
@@ -101,7 +101,7 @@ function normalizeRel(p) {
 
 // Pages (markdown-ish records) directly in `dir` — site-relative paths.
 // Used for the info response's page list.
-async function listPages(dir) {
+async function listPages(dir: string) {
   let entries = [];
   try {
     entries = await vfsList(dir);
@@ -109,8 +109,8 @@ async function listPages(dir) {
     return [];
   }
   return entries
-    .filter((e) => e.type === "webpage" || e.type === "note")
-    .map((e) => ({ name: e.name, path: e.path.slice(PUBLIC_ROOT.length) }));
+    .filter((e: { type: string; }) => e.type === "webpage" || e.type === "note")
+    .map((e: { name: any; path: string | any[]; }) => ({ name: e.name, path: e.path.slice(PUBLIC_ROOT.length) }));
 }
 
 // Recognized index filenames, in priority order — html before md is a
@@ -124,7 +124,7 @@ const INDEX_RE = /^index(\.\w+)?$/i;
 // other index.*, else the first page (so a populated folder still resolves),
 // else null. Returns the full VFS path. This is the directory-index rule —
 // requesting "/" or "/blog/" serves the index inside that folder.
-async function folderIndex(fullDir) {
+async function folderIndex(fullDir: string) {
   let entries = [];
   try {
     entries = await vfsList(fullDir);
@@ -132,13 +132,13 @@ async function folderIndex(fullDir) {
     return null;
   }
   const pages = entries
-    .filter((e) => e.type === "webpage" || e.type === "note")
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .filter((e: { type: string; }) => e.type === "webpage" || e.type === "note")
+    .sort((a: { name: string; }, b: { name: any; }) => a.name.localeCompare(b.name));
   for (const name of INDEX_NAMES) {
-    const hit = pages.find((e) => e.name.toLowerCase() === name);
+    const hit = pages.find((e: { name: string; }) => e.name.toLowerCase() === name);
     if (hit) return hit.path;
   }
-  const anyIndex = pages.find((e) => INDEX_RE.test(e.name));
+  const anyIndex = pages.find((e: { name: string; }) => INDEX_RE.test(e.name));
   return (anyIndex || pages[0])?.path ?? null;
 }
 
@@ -163,7 +163,7 @@ async function doInfo() {
 // A request that resolves to a folder (the root, or any subfolder like
 // "/blog/") serves that folder's index page, so surf://host/ and
 // surf://host/blog/ both land on a page.
-async function servePage(relPath, reqCtx) {
+async function servePage(relPath: any, reqCtx: { query?: any; method?: string; post?: any; }) {
   const rel0 = normalizeRel(relPath);
   if (rel0 == null) return { ok: false, error: "EINVAL" };
   let full = rel0 === "/" ? PUBLIC_ROOT : PUBLIC_ROOT + rel0;

@@ -12,10 +12,10 @@ import { isTextInput } from "../../keyboard.js";
 const GCELL = CELL * 4;
 const MINE_DENSITY = 0.12;
 
-export function createGame(host, opts = {}) {
+export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWidth: any; getHeight: any; onResize: any; getObstacleRects: any; getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener: any; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }, opts = {}) {
   const onState = opts.onState || null;
-  let state = null;
-  let rafId = null;
+  let state: { totalMines: any; flagCount: any; phase: any; cols: any; rows: any; cells: any; losingIdx: any; endedAt: any; revealedCount: any; totalOpen: any; startedAt: any; } = null;
+  let rafId: number = null;
   let destroyed = false;
   let lastPublishedSec = -1;
 
@@ -29,7 +29,7 @@ export function createGame(host, opts = {}) {
     });
   }
 
-  function isWallRect(col, row, obstacles) {
+  function isWallRect(col: number, row: number, obstacles: string | any[]) {
     const x1 = col * GCELL;
     const y1 = row * GCELL;
     const x2 = x1 + GCELL;
@@ -41,14 +41,14 @@ export function createGame(host, opts = {}) {
     return false;
   }
 
-  function idx(c, r) {
+  function idx(c: number, r: number) {
     return r * state.cols + c;
   }
-  function inBounds(c, r) {
+  function inBounds(c: number, r: number) {
     return c >= 0 && c < state.cols && r >= 0 && r < state.rows;
   }
 
-  function neighbours(c, r) {
+  function neighbours(c: number, r: number) {
     const out = [];
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
@@ -91,7 +91,7 @@ export function createGame(host, opts = {}) {
     };
   }
 
-  function placeMines(safeC, safeR) {
+  function placeMines(safeC: number, safeR: number) {
     const forbidden = new Set();
     forbidden.add(idx(safeC, safeR));
     for (const [nc, nr] of neighbours(safeC, safeR)) forbidden.add(idx(nc, nr));
@@ -125,7 +125,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function reveal(c, r) {
+  function reveal(c: number, r: number) {
     const stack = [[c, r]];
     while (stack.length) {
       const [cc, rr] = stack.pop();
@@ -151,7 +151,7 @@ export function createGame(host, opts = {}) {
     return state.revealedCount === state.totalOpen - state.totalMines;
   }
 
-  function pointerCell(e) {
+  function pointerCell(e: { clientX: number; clientY: number; }) {
     const r = host.canvas.getBoundingClientRect();
     const x = e.clientX - r.left;
     const y = e.clientY - r.top;
@@ -161,7 +161,7 @@ export function createGame(host, opts = {}) {
     return { c, r: row };
   }
 
-  function handleClick(e, isRight) {
+  function handleClick(e: any, isRight: boolean) {
     if (!state) return false;
     if (state.phase === "won" || state.phase === "lost") {
       resetGame();
@@ -229,7 +229,7 @@ export function createGame(host, opts = {}) {
     return Math.min(999, Math.floor((end - state.startedAt) / 1000));
   }
 
-  function drawGlyph(cx, cy, text, color, sizePx, bold) {
+  function drawGlyph(cx: number, cy: number, text: string, color: string, sizePx: number, bold: boolean) {
     const ctx = host.ctx;
     ctx.fillStyle = color;
     ctx.font = (bold ? "700 " : "") + sizePx + 'px "VT323", monospace';
@@ -238,13 +238,13 @@ export function createGame(host, opts = {}) {
     ctx.fillText(text, cx, cy);
   }
 
-  function drawPixelBomb(cx, cy, size, color) {
+  function drawPixelBomb(cx: number, cy: number, size: number, color: string) {
     const ctx = host.ctx;
     ctx.fillStyle = color;
     const s = size / 24;
     const x0 = cx - size / 2;
     const y0 = cy - size / 2;
-    const px = (x, y, w, h) => ctx.fillRect(x0 + x * s, y0 + y * s, w * s, h * s);
+    const px = (x: number, y: number, w: number, h: number) => ctx.fillRect(x0 + x * s, y0 + y * s, w * s, h * s);
     px(8, 8, 8, 2);
     px(8, 18, 8, 2);
     px(6, 10, 2, 8);
@@ -256,13 +256,13 @@ export function createGame(host, opts = {}) {
     px(18, 0, 2, 2);
   }
 
-  function drawPixelFlag(cx, cy, size, color) {
+  function drawPixelFlag(cx: number, cy: number, size: number, color: string) {
     const ctx = host.ctx;
     ctx.fillStyle = color;
     const s = size / 24;
     const x0 = cx - size / 2;
     const y0 = cy - size / 2;
-    const px = (x, y, w, h) => ctx.fillRect(x0 + x * s, y0 + y * s, w * s, h * s);
+    const px = (x: number, y: number, w: number, h: number) => ctx.fillRect(x0 + x * s, y0 + y * s, w * s, h * s);
     px(4, 2, 2, 20);
     px(4, 4, 16, 2);
     px(16, 6, 2, 2);
@@ -370,7 +370,7 @@ export function createGame(host, opts = {}) {
     rafId = requestAnimationFrame(loop);
   }
 
-  host.registerKeyHandler("mines", (e) => {
+  host.registerKeyHandler("mines", (e: { key: string; }) => {
     if (!state) return false;
     if (e.key === "Escape") {
       host.requestQuit?.();
@@ -388,7 +388,7 @@ export function createGame(host, opts = {}) {
   // canvas is the target so the desktop menu never fires anyway.
   host.addPointerListener(
     "click",
-    (e) => {
+    (e: { button: number; preventDefault: () => void; stopPropagation: () => void; }) => {
       if (e.button !== 0) return;
       if (handleClick(e, false)) {
         e.preventDefault();
@@ -399,7 +399,7 @@ export function createGame(host, opts = {}) {
   );
   host.addPointerListener(
     "contextmenu",
-    (e) => {
+    (e: { preventDefault: () => void; stopPropagation: () => void; }) => {
       if (handleClick(e, true)) {
         e.preventDefault();
         e.stopPropagation();

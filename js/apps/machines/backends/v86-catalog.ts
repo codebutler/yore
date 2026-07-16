@@ -9,7 +9,7 @@
 /** @typedef {import("./backend-types.ts").Profile} Profile */
 
 /** @type {Profile[]} */
-export const V86_PROFILES = [
+export const V86_PROFILES: Profile[] = [
   {
     id: "86dos",
     name: "86-DOS",

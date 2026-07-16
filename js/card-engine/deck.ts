@@ -8,26 +8,28 @@
 // id:   stable string, "spade-1-0" etc — survives across undo so anim.js
 //       can target the same DOM element when state is restored.
 
+import { Card } from "../apps/solitaire/games/types";
+
 export const SUITS = ["♠", "♥", "♦", "♣"];
 export const SUIT_NAMES = { "♠": "spade", "♥": "heart", "♦": "diamond", "♣": "club" };
 export const RED_SUITS = new Set(["♥", "♦"]);
 export const RANK_LABELS = { 1: "A", 11: "J", 12: "Q", 13: "K" };
 export const RANKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 
-export function isRed(card) {
+export function isRed(card: Card) {
   return RED_SUITS.has(card.suit);
 }
-export function isBlack(card) {
+export function isBlack(card: any) {
   return !isRed(card);
 }
-export function rankLabel(r) {
+export function rankLabel(r: string | number) {
   return RANK_LABELS[r] || String(r);
 }
-export function cardLabel(c) {
+export function cardLabel(c: { rank: any; suit: any; }) {
   return rankLabel(c.rank) + c.suit;
 }
 
-export function makeCard(suit, rank, deckIdx = 0, faceUp = false) {
+export function makeCard(suit: string, rank: number, deckIdx = 0, faceUp = false) {
   return {
     id: `${SUIT_NAMES[suit]}-${rank}-${deckIdx}`,
     suit,
@@ -54,7 +56,7 @@ export function makeDeck(deckIdx = 0, suits = SUITS) {
 // Mulberry32 PRNG — small, deterministic, gives a "seeded shuffle" if we
 // ever want repeatable deals (debugging, daily challenges). Plain Math.random
 // is fine for normal play; pass an explicit seed for reproducibility.
-function mulberry32(a) {
+function mulberry32(a: number) {
   return function () {
     a |= 0;
     a = (a + 0x6d2b79f5) | 0;
@@ -65,7 +67,7 @@ function mulberry32(a) {
   };
 }
 
-export function shuffle(arr, seed = null) {
+export function shuffle(arr: string | any[], seed = null) {
   const rng = seed === null ? Math.random : mulberry32(seed);
   const a = arr.slice();
   for (let i = a.length - 1; i > 0; i--) {

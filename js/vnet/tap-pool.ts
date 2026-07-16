@@ -28,10 +28,10 @@
  * @param {{ readable: ReadableStream, writable: WritableStream }} tap
  * @returns {{ tap: any, leased: () => boolean, lease: (stream: FrameStream) => () => void }}
  */
-export function makeSlot(tap) {
+export function makeSlot(tap: { readable: ReadableStream; writable: WritableStream; }): { tap: any; leased: () => boolean; lease: (stream: FrameStream) => () => void; } {
   const tapWriter = tap.writable.getWriter();
   /** @type {{ guestWriter: WritableStreamDefaultWriter } | null} current lease */
-  let current = null;
+  let current: { guestWriter: WritableStreamDefaultWriter; } | null = null;
   let gen = 0;
 
   // The tap's outbound pump: runs for the tap's whole life, forwarding frames
@@ -53,7 +53,7 @@ export function makeSlot(tap) {
      * Attach a guest frame stream. Returns the release fn (idempotent).
      * @param {FrameStream} stream
      */
-    lease(stream) {
+    lease(stream: FrameStream) {
       if (current) throw new Error("tap slot already leased");
       const myGen = ++gen;
       const lease = { guestWriter: stream.writable.getWriter() };

@@ -44,7 +44,7 @@
  * An empty array is valid — it's how the model says "no tool needed / done".
  * @param {ToolSpec[]} specs
  */
-export function buildToolCallSchema(specs) {
+export function buildToolCallSchema(specs: ToolSpec[]) {
   return {
     type: "array",
     items: {
@@ -67,7 +67,7 @@ export function buildToolCallSchema(specs) {
  * no-arg tool.
  * @param {object | undefined} params
  */
-function withNoExtraProps(params) {
+function withNoExtraProps(params: object | undefined) {
   const base = params && typeof params === "object" ? params : { type: "object", properties: {} };
   return { ...base, additionalProperties: false };
 }
@@ -97,7 +97,7 @@ function withNoExtraProps(params) {
  * @param {ToolSpec[]} specs
  * @param {{ appVerbs?: string, runningApps?: string }} [ctx]
  */
-export function buildToolDecisionPrompt(specs, ctx = {}) {
+export function buildToolDecisionPrompt(specs: ToolSpec[], ctx: { appVerbs?: string; runningApps?: string; } = {}) {
   const { appVerbs = "", runningApps = "" } = ctx;
   const names = new Set(specs.map((s) => s.name));
   const catalog = specs
@@ -167,7 +167,7 @@ export function buildToolDecisionPrompt(specs, ctx = {}) {
  * @param {string} persona
  * @param {boolean} usedTools
  */
-export function buildReplyPrompt(persona, usedTools) {
+export function buildReplyPrompt(persona: string, usedTools: boolean) {
   if (!usedTools) return persona;
   return (
     `${persona} You just used tools to help the user — tell them what you did ` +
@@ -183,7 +183,7 @@ export function buildReplyPrompt(persona, usedTools) {
  * @param {string} text
  * @returns {ToolCall[]}
  */
-export function parseToolCalls(text) {
+export function parseToolCalls(text: string): ToolCall[] {
   let parsed;
   try {
     parsed = JSON.parse(text);
@@ -211,6 +211,6 @@ export function parseToolCalls(text) {
  * unconstrained generation, not the model's trained tool-result turn.
  * @param {ToolResult[]} results
  */
-export function formatToolResults(results) {
+export function formatToolResults(results: ToolResult[]) {
   return results.map((r) => `Result of ${r.name}: ${r.result}`).join("\n");
 }

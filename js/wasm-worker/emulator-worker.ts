@@ -13,10 +13,10 @@
 //   exit message:     { type:"exit" }   (worker → host)
 import { INPUT } from "./protocol.ts";
 
-/** @type {Int32Array} */ let control; // view on the control SAB
-/** @type {Uint8Array} */ let frame; // view on the framebuffer SAB
-/** @type {Array<{name:string, bytes:Uint8Array}>} */ let disks = [];
-/** @type {MessagePort|null} */ let audioPort = null;
+/** @type {Int32Array} */ let control: Int32Array; // view on the control SAB
+/** @type {Uint8Array} */ let frame: Uint8Array; // view on the framebuffer SAB
+/** @type {Array<{name:string, bytes:Uint8Array}>} */ let disks: Array<{ name: string; bytes: Uint8Array; }> = [];
+/** @type {MessagePort|null} */ let audioPort: MessagePort | null = null;
 
 self.onmessage = (e) => {
   const m = e.data;
@@ -37,7 +37,14 @@ self.onmessage = (e) => {
  *   audioPort?: MessagePort,
  * }} msg
  */
-async function boot({ engineUrl, romBytes, diskSAB, framebufferSAB, controlSAB, audioPort: ap }) {
+async function boot({ engineUrl, romBytes, diskSAB, framebufferSAB, controlSAB, audioPort: ap }: {
+        engineUrl: string;
+        romBytes: ArrayBuffer;
+        diskSAB: SharedArrayBuffer;
+        framebufferSAB: SharedArrayBuffer;
+        controlSAB: SharedArrayBuffer;
+        audioPort?: MessagePort;
+    }) {
   control = new Int32Array(controlSAB);
   frame = new Uint8Array(framebufferSAB);
 
@@ -71,7 +78,7 @@ async function boot({ engineUrl, romBytes, diskSAB, framebufferSAB, controlSAB, 
   // Expose workerApi BEFORE calling emulator() so any synchronous preRun or
   // early engine callback can reach it. Cast through unknown to bypass the
   // Window type — this file runs in a Worker context, not the main thread.
-  /** @type {any} */ (self).workerApi = {
+  (self as any).workerApi = {
     // InputBufferAddresses maps the engine's EXACT field names (OSGLUESC.c reads
     // `InputBufferAddresses.mouseButtonStateAddr` etc. — note the `Addr` suffix)
     // to our protocol.js control-SAB indices. Using INPUT directly would expose
@@ -90,11 +97,11 @@ async function boot({ engineUrl, romBytes, diskSAB, framebufferSAB, controlSAB, 
       speedFlagAddr: INPUT.speedFlag,
       speedAddr: INPUT.speed,
     },
-    getInputValue: (/** @type {number} */ addr) => Atomics.load(control, addr),
+    getInputValue: (/** @type {number} */ addr: number) => Atomics.load(control, addr),
     acquireInputLock: () => (Atomics.compareExchange(control, INPUT.lock, 0, 1) === 0 ? 1 : 0),
     releaseInputLock: () => Atomics.store(control, INPUT.lock, 0),
 
-    didOpenVideo: (/** @type {number} */ w, /** @type {number} */ h) => {
+    didOpenVideo: (/** @type {number} */ w: number, /** @type {number} */ h: number) => {
       Atomics.store(control, INPUT.screenW, w);
       Atomics.store(control, INPUT.screenH, h);
       self.postMessage({ type: "video", w, h });
@@ -103,7 +110,7 @@ async function boot({ engineUrl, romBytes, diskSAB, framebufferSAB, controlSAB, 
     // Correction #5: ptr/len point at a ready RGBA buffer in module.HEAPU8
     // (C side already expanded 1-bit → 32-bit, len = w*h*4). len===0 = no
     // change this tick — skip the copy.
-    blit: (/** @type {number} */ ptr, /** @type {number} */ len) => {
+    blit: (/** @type {number} */ ptr: number, /** @type {number} */ len: number) => {
       if (!len) return;
       frame.set(module.HEAPU8.subarray(ptr, ptr + len), 0);
       Atomics.store(control, INPUT.frameReady, 1);
@@ -111,22 +118,22 @@ async function boot({ engineUrl, romBytes, diskSAB, framebufferSAB, controlSAB, 
 
     disks: {
       // Correction #3: name is the full path string e.g. "/disk0".
-      open: (/** @type {string} */ name) => disks.findIndex((d) => d.name === name),
-      size: (/** @type {number} */ id) => (disks[id] ? disks[id].bytes.length : -1),
+      open: (/** @type {string} */ name: string) => disks.findIndex((d) => d.name === name),
+      size: (/** @type {number} */ id: number) => (disks[id] ? disks[id].bytes.length : -1),
       read: (
-        /** @type {number} */ id,
-        /** @type {number} */ ptr,
-        /** @type {number} */ start,
-        /** @type {number} */ count,
+        /** @type {number} */ id: number,
+        /** @type {number} */ ptr: number,
+        /** @type {number} */ start: number,
+        /** @type {number} */ count: number,
       ) => {
         module.HEAPU8.set(disks[id].bytes.subarray(start, start + count), ptr);
         return count;
       },
       write: (
-        /** @type {number} */ id,
-        /** @type {number} */ ptr,
-        /** @type {number} */ start,
-        /** @type {number} */ count,
+        /** @type {number} */ id: number,
+        /** @type {number} */ ptr: number,
+        /** @type {number} */ start: number,
+        /** @type {number} */ count: number,
       ) => {
         disks[id].bytes.set(module.HEAPU8.subarray(ptr, ptr + count), start);
         return count;
@@ -136,17 +143,17 @@ async function boot({ engineUrl, romBytes, diskSAB, framebufferSAB, controlSAB, 
     },
 
     didOpenAudio: (
-      /** @type {number} */ freq,
-      /** @type {number} */ format,
-      /** @type {number} */ channels,
+      /** @type {number} */ freq: number,
+      /** @type {number} */ format: number,
+      /** @type {number} */ channels: number,
     ) => audioPort?.postMessage({ type: "open", freq, format, channels }),
 
-    enqueueAudio: (/** @type {number} */ ptr, /** @type {number} */ len) => {
+    enqueueAudio: (/** @type {number} */ ptr: number, /** @type {number} */ len: number) => {
       audioPort?.postMessage({ type: "pcm", bytes: module.HEAPU8.slice(ptr, ptr + len) });
       return len;
     },
 
-    sleep: (/** @type {number} */ ms) => {
+    sleep: (/** @type {number} */ ms: number) => {
       // Block the worker thread (allowed off the main thread). The engine calls
       // this to yield; a timeout bounds the wait so input is still polled.
       Atomics.wait(control, INPUT.running, 1, Math.max(0, ms | 0));

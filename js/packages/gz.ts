@@ -21,7 +21,7 @@ const GZIP_MAGIC_1 = 0x8b;
  * our payloads.
  * @param {Uint8Array} bytes
  */
-export function isGzip(bytes) {
+export function isGzip(bytes: Uint8Array) {
   return bytes.length >= 2 && bytes[0] === GZIP_MAGIC_0 && bytes[1] === GZIP_MAGIC_1;
 }
 
@@ -30,7 +30,7 @@ export function isGzip(bytes) {
  * @param {Blob} blob
  * @returns {Promise<Blob>}
  */
-export async function gunzipBlob(blob) {
+export async function gunzipBlob(blob: Blob): Promise<Blob> {
   const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
   if (!isGzip(head)) return blob;
   const stream = blob.stream().pipeThrough(new DecompressionStream("gzip"));
@@ -42,7 +42,7 @@ export async function gunzipBlob(blob) {
  * @param {Blob} blob
  * @returns {Promise<string>}
  */
-export async function readMaybeGzText(blob) {
+export async function readMaybeGzText(blob: Blob): Promise<string> {
   const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
   if (!isGzip(head)) return blob.text();
   const stream = blob.stream().pipeThrough(new DecompressionStream("gzip"));

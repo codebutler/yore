@@ -10,7 +10,7 @@
 // (caller drops the event).
 
 /** @type {Record<string, string>} */
-const CODE_TO_QCODE = {
+const CODE_TO_QCODE: Record<string, string> = {
   Escape: "esc",
   Digit1: "1",
   Digit2: "2",
@@ -126,6 +126,6 @@ const CODE_TO_QCODE = {
  * @param {string} code
  * @returns {string | undefined}
  */
-export function qcodeForKeyEvent(code) {
+export function qcodeForKeyEvent(code: string): string | undefined {
   return CODE_TO_QCODE[code];
 }

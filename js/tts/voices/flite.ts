@@ -11,8 +11,8 @@ import { parseWav } from "./wav.ts";
 
 const VOICE = "slt";
 
-let shimP = /** @type {Promise<any> | null} */ (null);
-let moduleP = /** @type {Promise<WebAssembly.Module> | null} */ (null);
+let shimP = (null as Promise<any> | null);
+let moduleP = (null as Promise<WebAssembly.Module> | null);
 
 function ensureShim() {
   return (shimP ||= import("../../../vendor/wasi/wasi.mjs"));
@@ -31,7 +31,7 @@ export default {
     await Promise.all([ensureShim(), ensureModule()]);
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number } | null>} */
-  async render(text) {
+  async render(text: any): Promise<{ pcm: Float32Array; sampleRate: number; } | null> {
     const clean = stripMarkup(text);
     if (!clean) return null;
     let shim, mod;

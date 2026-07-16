@@ -12,7 +12,7 @@ export function listPets() {
   return storage.getJson(STORAGE_KEY, []);
 }
 
-export function pushPet(record) {
+export function pushPet(record: any) {
   const list = listPets();
   list.unshift(record);
   if (list.length > MAX_PETS) list.length = MAX_PETS;
@@ -22,7 +22,7 @@ export function pushPet(record) {
 // Renders into the LCD's play area. Tools passed by render.js: blit() for
 // sprites and drawNumber() for tiny digits. Keeps render.js as the single
 // owner of glyph data — we just orchestrate layout here.
-export function drawGraveyardScreen(ctx, _state, { blit, drawNumber }) {
+export function drawGraveyardScreen(ctx: any, _state: any, { blit, drawNumber }: { blit: (ctx: any, sprite: any, x: any, y: any, invert?: boolean) => void; drawNumber: (ctx: any, n: any, x: any, y: any) => void; }) {
   const list = listPets();
   // Header: tiny tombstone glyph + count.
   blit(ctx, MINI_TOMB, 1, 9);
@@ -46,8 +46,8 @@ export function drawGraveyardScreen(ctx, _state, { blit, drawNumber }) {
 
 // Tiny glyphs (5×5 / 3×5). Each is a 2D 0/1 array compatible with the
 // `blit` helper from render.js.
-function px(rows) {
-  return rows.map((row) => row.split("").map((c) => (c === "#" ? 1 : 0)));
+function px(rows: any[]) {
+  return rows.map((row: string) => row.split("").map((c: string) => (c === "#" ? 1 : 0)));
 }
 
 const MINI_TOMB = px([".###.", "#####", "#.#.#", "#####", "#####"]);

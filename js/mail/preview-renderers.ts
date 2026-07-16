@@ -7,11 +7,11 @@
 // Mail's app module, and so registrations survive close-and-reopen cycles.
 const previewRenderers = new Map();
 
-export function registerPreviewRenderer(kind, fn) {
+export function registerPreviewRenderer(kind: any, fn: any) {
   if (typeof kind !== "string" || typeof fn !== "function") return;
   previewRenderers.set(kind, fn);
 }
 
-export function getPreviewRenderer(kind) {
+export function getPreviewRenderer(kind: string) {
   return previewRenderers.get(kind);
 }

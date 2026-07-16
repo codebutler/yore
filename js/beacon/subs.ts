@@ -27,7 +27,7 @@ export async function getSubs() {
   }
 }
 
-async function save(list) {
+async function save(list: any[]) {
   await ensureDir();
   const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
   await write(SUBS_PATH, {
@@ -40,11 +40,11 @@ async function save(list) {
   busEmit(TOPIC_SUBS_CHANGED, null);
 }
 
-export async function isSubscribed(pubkey) {
+export async function isSubscribed(pubkey: any) {
   return (await getSubs()).some((s) => s.pubkey === pubkey);
 }
 
-export async function subscribe(pubkey, title) {
+export async function subscribe(pubkey: string, title: string) {
   const list = await getSubs();
   const existing = list.find((s) => s.pubkey === pubkey);
   if (existing) {
@@ -59,7 +59,7 @@ export async function subscribe(pubkey, title) {
   await save(list);
 }
 
-export async function unsubscribe(pubkey) {
+export async function unsubscribe(pubkey: string) {
   const prev = await getSubs();
   const list = prev.filter((s) => s.pubkey !== pubkey);
   if (list.length === prev.length) return;

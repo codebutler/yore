@@ -37,7 +37,7 @@ export const ANSI_KEYS = [
   "brightWhite",
 ];
 
-const hex2 = (n) => n.toString(16).padStart(2, "0");
+const hex2 = (n: number) => n.toString(16).padStart(2, "0");
 
 /**
  * Parse an XParseColor-style color spec into "#rrggbb", or null if it isn't
@@ -47,14 +47,14 @@ const hex2 = (n) => n.toString(16).padStart(2, "0");
  * @param {string} spec
  * @returns {string | null}
  */
-export function parseColorSpec(spec) {
+export function parseColorSpec(spec: string): string | null {
   spec = (spec || "").trim();
   if (spec.startsWith("#")) {
     const h = spec.slice(1);
     if (!/^[0-9a-fA-F]+$/.test(h)) return null;
     const per = h.length / 3;
     if (![1, 2, 3, 4].includes(per) || !Number.isInteger(per)) return null;
-    const comp = (i) => {
+    const comp = (i: number) => {
       const c = h.slice(i * per, (i + 1) * per);
       // #rgb scales 0xf -> 0xff; longer forms keep the high-order byte.
       return per === 1 ? parseInt(c + c, 16) : parseInt(c.slice(0, 2), 16);
@@ -65,7 +65,7 @@ export function parseColorSpec(spec) {
   if (m) {
     // Scale an n-digit component to 8 bits (xterm scales by value, not by
     // truncation: 0xf/0xf = 1.0 -> 0xff, 0xfff -> 0xff, 0x800/0xfff -> 0x80).
-    const comp = (c) => Math.round((parseInt(c, 16) / (16 ** c.length - 1)) * 255);
+    const comp = (c: string | any[]) => Math.round((parseInt(c, 16) / (16 ** c.length - 1)) * 255);
     return `#${hex2(comp(m[1]))}${hex2(comp(m[2]))}${hex2(comp(m[3]))}`;
   }
   return null;
@@ -76,9 +76,9 @@ export function parseColorSpec(spec) {
  * query responses use (each byte doubled, the xterm convention).
  * @param {string} hex
  */
-export function toRgbSpec(hex) {
+export function toRgbSpec(hex: string) {
   const h = hex.slice(1);
-  const c = (i) => h.slice(i * 2, i * 2 + 2);
+  const c = (i: number) => h.slice(i * 2, i * 2 + 2);
   return `rgb:${c(0)}${c(0)}/${c(1)}${c(1)}/${c(2)}${c(2)}`;
 }
 
@@ -88,11 +88,11 @@ export function toRgbSpec(hex) {
  * @param {Record<string, string>} theme @param {number} i
  * @returns {string | null}
  */
-export function paletteColor(theme, i) {
+export function paletteColor(theme: Record<string, string>, i: number): string | null {
   if (i >= 0 && i < 16) return theme[ANSI_KEYS[i]] ?? null;
   if (i >= 16 && i < 232) {
     const n = i - 16;
-    const lvl = (v) => (v === 0 ? 0 : 55 + v * 40);
+    const lvl = (v: number) => (v === 0 ? 0 : 55 + v * 40);
     const r = lvl(Math.floor(n / 36));
     const g = lvl(Math.floor((n % 36) / 6));
     const b = lvl(n % 6);
@@ -118,17 +118,21 @@ export function paletteColor(theme, i) {
  *   respond: (s: string) => void,            // response bytes -> program stdin
  * }} opts
  */
-export function createDynamicColors({ getBase, apply, respond }) {
+export function createDynamicColors({ getBase, apply, respond }: {
+        getBase: () => Record<string, string>; // OS-derived theme (hex fields)
+        apply: (theme: Record<string, string>) => void; // merged theme -> renderer
+        respond: (s: string) => void; // response bytes -> program stdin
+    }) {
   /** @type {Record<string, string>} */
-  const overrides = {}; // theme-key -> hex (10/11/12 + ANSI slots from OSC 4)
+  const overrides: Record<string, string> = {}; // theme-key -> hex (10/11/12 + ANSI slots from OSC 4)
 
   const merged = () => ({ ...getBase(), ...overrides });
-  const current = (key) => overrides[key] ?? getBase()[key];
+  const current = (key: string | number) => overrides[key] ?? getBase()[key];
   const reapply = () => apply(merged());
 
   // OSC 10/11/12: one or more `;spec` parts; each extra part advances to the
   // next dynamic-color code (xterm's multi-color form).
-  function handleDynamic(code, payload, term) {
+  function handleDynamic(code: string, payload: string, term: string) {
     let n = Number(code);
     for (const part of payload.split(";")) {
       const key = DYNAMIC_KEYS[n++];
@@ -146,7 +150,7 @@ export function createDynamicColors({ getBase, apply, respond }) {
   // OSC 4: `idx;spec` pairs. Only 0-15 land in the theme (the renderers'
   // theme objects carry just the ANSI 16); cube/gray indices still answer
   // queries from the computed palette.
-  function handlePalette(payload, term) {
+  function handlePalette(payload: string, term: string) {
     const parts = payload.split(";");
     for (let k = 0; k + 1 < parts.length; k += 2) {
       const i = Number(parts[k]);
@@ -163,7 +167,7 @@ export function createDynamicColors({ getBase, apply, respond }) {
   }
 
   // OSC 104: reset palette entries (no payload = all of them).
-  function handlePaletteReset(payload) {
+  function handlePaletteReset(payload: string) {
     if (!payload) for (const k of ANSI_KEYS) delete overrides[k];
     else
       for (const part of payload.split(";")) {
@@ -179,7 +183,7 @@ export function createDynamicColors({ getBase, apply, respond }) {
      * @param {string} code @param {string} payload
      * @param {string} [terminator] BEL or ST — echoed on query responses.
      */
-    handle(code, payload, terminator = "\x1b\\") {
+    handle(code: string, payload: string, terminator: string = "\x1b\\") {
       if (code === "10" || code === "11" || code === "12") {
         handleDynamic(code, payload, terminator);
         return true;

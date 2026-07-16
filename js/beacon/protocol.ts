@@ -23,7 +23,7 @@ const enc = new TextEncoder();
 
 // Deterministic JSON: object keys sorted at EVERY depth, `undefined`
 // dropped, arrays preserved in order.
-function canonicalJSON(value) {
+function canonicalJSON(value: any[]) {
   if (Array.isArray(value)) return "[" + value.map(canonicalJSON).join(",") + "]";
   if (value && typeof value === "object") {
     const keys = Object.keys(value)
@@ -35,7 +35,7 @@ function canonicalJSON(value) {
 }
 
 // Canonical JSON over the SIGNED fields (everything but `sig`).
-export function canonicalize(event) {
+export function canonicalize(event: { [x: string]: any; kind?: string; author?: string; ts?: number; title?: string; body?: string; sig?: string; }) {
   const signed = {};
   for (const k of Object.keys(event)) {
     if (k === "sig") continue;
@@ -44,7 +44,7 @@ export function canonicalize(event) {
   return canonicalJSON(signed);
 }
 
-export async function eventId(event) {
+export async function eventId(event: any) {
   const bytes = enc.encode(canonicalize({ ...event, id: undefined }));
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return bytesToHex(new Uint8Array(digest));
@@ -53,7 +53,7 @@ export async function eventId(event) {
 // Build a fully-formed event from its fields + the author's signing key.
 // `fields` must include kind, author (pubkey hex), ts, and kind-specific
 // body (title + body). Returns { v, id, kind, author, ts, ...body, sig }.
-export async function makeEvent(fields, signingPrivateKey) {
+export async function makeEvent(fields: { kind: string; author: any; ts: number; title: string; body: string; }, signingPrivateKey: CryptoKey) {
   const base = { v: PROTOCOL_VERSION, ...fields };
   const id = await eventId(base);
   const withId = { ...base, id };
@@ -66,7 +66,7 @@ export async function makeEvent(fields, signingPrivateKey) {
 }
 
 const verifyKeyCache = new Map();
-async function importVerifyKey(pubkeyHex) {
+async function importVerifyKey(pubkeyHex: any) {
   let key = verifyKeyCache.get(pubkeyHex);
   if (key) return key;
   key = await crypto.subtle.importKey("raw", hexToBytes(pubkeyHex), { name: "Ed25519" }, true, [
@@ -78,7 +78,7 @@ async function importVerifyKey(pubkeyHex) {
 
 // True iff `id` matches the canonical body AND `sig` is a valid Ed25519
 // signature by `author` over the canonical signed body.
-export async function verifyEvent(event) {
+export async function verifyEvent(event: object) {
   try {
     if (!event || typeof event.sig !== "string" || typeof event.author !== "string") return false;
     if (event.kind !== EVENT_KINDS.POST) return false;

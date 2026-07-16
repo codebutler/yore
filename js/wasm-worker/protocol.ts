@@ -27,14 +27,14 @@ export const CONTROL_I32_LEN = 16; // round up past the highest index
 export const LOCK_FREE = 0;
 export const LOCK_HELD = 1;
 
-export function framebufferByteLength(maxW, maxH) {
+export function framebufferByteLength(maxW: number, maxH: number) {
   return maxW * maxH * 4; // engine writes RGBA (CLUT_BWTo32bit on the C side)
 }
 
-export function acquireLock(i32) {
+export function acquireLock(i32: Int8Array<ArrayBufferLike> | Uint8Array<ArrayBufferLike> | Int16Array<ArrayBufferLike> | Uint16Array<ArrayBufferLike> | Int32Array<ArrayBufferLike> | Uint32Array<ArrayBufferLike>) {
   return Atomics.compareExchange(i32, INPUT.lock, LOCK_FREE, LOCK_HELD) === LOCK_FREE ? 1 : 0;
 }
 
-export function releaseLock(i32) {
+export function releaseLock(i32: Int8Array<ArrayBufferLike> | Uint8Array<ArrayBufferLike> | Int16Array<ArrayBufferLike> | Uint16Array<ArrayBufferLike> | Int32Array<ArrayBufferLike> | Uint32Array<ArrayBufferLike>) {
   Atomics.store(i32, INPUT.lock, LOCK_FREE);
 }

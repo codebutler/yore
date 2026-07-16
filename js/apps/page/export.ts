@@ -7,7 +7,7 @@
 
 // Standalone, self-styled HTML document (Times body, sans headings) —
 // readable on its own, independent of the desktop's app CSS.
-export function toHtmlDocument(entry) {
+export function toHtmlDocument(entry: { path: any; editor: { innerHTML: any; }; }) {
   const title = stripExt(pathBase(entry.path)) || "Document";
   const body = entry.editor.innerHTML;
   return [
@@ -29,7 +29,7 @@ export function toHtmlDocument(entry) {
   ].join("\n");
 }
 
-export function toMarkdown(entry) {
+export function toMarkdown(entry: { editor: any; }) {
   return htmlToMarkdown(entry.editor).trim() + "\n";
 }
 
@@ -39,14 +39,14 @@ export function toMarkdown(entry) {
 // Anything unrecognized falls through to its children's serialization,
 // so unknown wrappers don't lose content.
 
-function htmlToMarkdown(root) {
-  const out = [];
+function htmlToMarkdown(root: { childNodes: any; }) {
+  const out: any[] = [];
   for (const child of root.childNodes)
     walk(child, out, { listDepth: 0, ordered: false, ordinal: 1 });
   return out.join("").replace(/\n{3,}/g, "\n\n");
 }
 
-function walk(node, out, ctx) {
+function walk(node: { nodeType: number; nodeValue: any; tagName: any; textContent: string; children: any; getAttribute: (arg0: string) => string; outerHTML: string; }, out: any[], ctx: { listDepth: any; ordered?: boolean; ordinal?: number; }) {
   if (node.nodeType === 3) {
     // text
     out.push(escapeMd(node.nodeValue));
@@ -119,7 +119,7 @@ function walk(node, out, ctx) {
       out.push("\n\n");
       return;
     case "BLOCKQUOTE": {
-      const buf = [];
+      const buf: any[] = [];
       walkChildren(node, buf, ctx);
       const text = buf.join("").trim();
       for (const line of text.split("\n")) out.push("> " + line + "\n");
@@ -147,7 +147,7 @@ function walk(node, out, ctx) {
         const indent = "  ".repeat(ctx.listDepth);
         const marker = ordered ? `${ordinal}. ` : "- ";
         out.push(indent + marker);
-        const buf = [];
+        const buf: any[] = [];
         walkChildren(li, buf, { ...ctx, listDepth: ctx.listDepth + 1 });
         // Strip trailing block whitespace from nested content.
         out.push(buf.join("").replace(/\n+$/, ""));
@@ -165,7 +165,7 @@ function walk(node, out, ctx) {
       return;
     case "A": {
       const href = node.getAttribute("href") || "";
-      const inner = [];
+      const inner: any[] = [];
       walkChildren(node, inner, ctx);
       out.push("[" + inner.join("") + "](" + href + ")");
       return;
@@ -190,18 +190,18 @@ function walk(node, out, ctx) {
   }
 }
 
-function walkChildren(node, out, ctx) {
+function walkChildren(node: { childNodes: any; }, out: any[], ctx: any) {
   for (const child of node.childNodes) walk(child, out, ctx);
 }
 
 // Escape only the characters that would actually start a Markdown
 // construct mid-text. Aggressive escaping (every *, _, etc.) bloats
 // output and hurts readability.
-function escapeMd(text) {
+function escapeMd(text: string) {
   return text.replace(/\\/g, "\\\\").replace(/([[\]`*_])/g, "\\$1");
 }
 
-function escapeHtml(text) {
+function escapeHtml(text: string) {
   return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -209,12 +209,12 @@ function escapeHtml(text) {
     .replace(/"/g, "&quot;");
 }
 
-function pathBase(path) {
+function pathBase(path: string | string[]) {
   if (!path) return "";
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
-function stripExt(name) {
+function stripExt(name: string | string[]) {
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(0, dot) : name;
 }

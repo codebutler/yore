@@ -4,7 +4,7 @@ import { isGzip, gunzipBlob, readMaybeGzText } from "./gz.ts";
 const enc = new TextEncoder();
 
 /** Produce gzip-framed bytes via the web CompressionStream (no node deps). */
-async function gzip(bytes) {
+async function gzip(bytes: BlobPart) {
   const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }

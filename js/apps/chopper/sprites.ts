@@ -3,7 +3,7 @@
 // renders into a 2D context with the given color, one fillRect per
 // filled pixel (small bitmaps, fine on modern GPUs).
 
-function bitmap(w, h, rows) {
+function bitmap(w: number, h: number, rows: any[]) {
   // rows is an array of strings of length w, '#' = filled, ' ' = empty.
   const pixels = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) {
@@ -69,7 +69,7 @@ export const PARACHUTE = bitmap(16, 14, [
   ".......####.....",
 ]);
 
-export function drawSprite(ctx, sprite, x, y, color) {
+export function drawSprite(ctx: CanvasRenderingContext2D, sprite: { w: any; h: any; pixels: any; }, x: number, y: number, color: string) {
   ctx.fillStyle = color;
   const { w, h, pixels } = sprite;
   for (let py = 0; py < h; py++) {
@@ -81,7 +81,7 @@ export function drawSprite(ctx, sprite, x, y, color) {
 
 // Rotor disc — drawn as an ellipse rather than a bitmap so it can
 // animate by oscillating its squash factor each frame.
-export function drawRotor(ctx, cx, cy, halfW, halfH, color) {
+export function drawRotor(ctx: CanvasRenderingContext2D, cx: number, cy: number, halfW: number, halfH: number, color: string) {
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.ellipse(cx, cy, halfW, halfH, 0, 0, Math.PI * 2);

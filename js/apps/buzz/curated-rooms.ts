@@ -17,10 +17,10 @@ export const CURATED_ROOMS = {
   },
 };
 
-export function isCurated(slug) {
+export function isCurated(slug: string) {
   return Object.prototype.hasOwnProperty.call(CURATED_ROOMS, slug);
 }
 
-export function curatedOwner(slug) {
+export function curatedOwner(slug: string) {
   return CURATED_ROOMS[slug]?.ownerPubkey || null;
 }

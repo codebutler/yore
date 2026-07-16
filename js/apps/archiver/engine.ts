@@ -22,7 +22,7 @@ function ensureInit() {
 // extractSingleFile in the lib divides the raw value by 1e6 to build a
 // File, so the listing value is microseconds; older builds hand back
 // seconds. Pick the interpretation that lands in a sane date range.
-function toMillis(raw) {
+function toMillis(raw: number) {
   if (!raw || typeof raw !== "number" || !isFinite(raw)) return 0;
   // microseconds (e.g. 1.7e15) → ms
   if (raw > 1e14) return Math.round(raw / 1000);
@@ -34,14 +34,14 @@ function toMillis(raw) {
 
 // Open a Blob/File as an archive. Returns a handle (see makeHandle).
 // Throws if libarchive can't recognize the container.
-export async function openArchive(blob) {
+export async function openArchive(blob: Blob) {
   ensureInit();
   const archive = await Archive.open(blob);
   return makeHandle(archive);
 }
 
-function makeHandle(archive) {
-  let entries = null;
+function makeHandle(archive: { getFilesArray: () => any; hasEncryptedData: () => any; usePassword: (arg0: any) => any; close: () => void; }) {
+  let entries: null = null;
 
   // Flat leaf list: one row per file in the archive. `dir` is the
   // folder path within the archive (no leading slash, trailing slash
@@ -75,7 +75,7 @@ function makeHandle(archive) {
   }
 
   // Extract one listed entry to a real File (bytes pulled on demand).
-  async function extractFile(entry) {
+  async function extractFile(entry: { ref: { extract: () => any; }; }) {
     if (!entry || !entry.ref) throw new Error("Nothing to extract");
     return entry.ref.extract();
   }
@@ -88,7 +88,7 @@ function makeHandle(archive) {
     }
   }
 
-  async function usePassword(pw) {
+  async function usePassword(pw: any) {
     await archive.usePassword(pw);
     entries = null; // re-list once unlocked
   }

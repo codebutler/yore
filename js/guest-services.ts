@@ -43,7 +43,7 @@ export function allocCid() {
 }
 
 /** @type {Promise<{ handle: (b: Uint8Array, cid: number) => Promise<Uint8Array> }> | null} */
-let serverPromise = null;
+let serverPromise: Promise<{ handle: (b: Uint8Array, cid: number) => Promise<Uint8Array>; }> | null = null;
 
 /**
  * The lazily-constructed shared 9P server (bytes-in/bytes-out, cid-isolated).
@@ -51,13 +51,13 @@ let serverPromise = null;
  * handled frame.
  * @returns {{ handle: (b: Uint8Array, cid: number) => Promise<Uint8Array> }}
  */
-export function getNinePServer() {
+export function getNinePServer(): { handle: (b: Uint8Array, cid: number) => Promise<Uint8Array>; } {
   return lazyServer;
 }
 
 const lazyServer = {
   /** @param {Uint8Array} bytes @param {number} cid */
-  async handle(bytes, cid) {
+  async handle(bytes: Uint8Array, cid: number) {
     serverPromise ||= import("../vendor/linux-wasm/runtime/ninep/server.js").then(
       ({ createNinePServer }) => createNinePServer({ vfs, msize: 512 * 1024 }),
     );
@@ -70,8 +70,8 @@ const lazyServer = {
  *  bridge may be the caller. */
 function buildSeams() {
   return {
-    openApp: (id) => openApp(id),
-    openPath: async (p) => {
+    openApp: (id: any) => openApp(id),
+    openPath: async (p: string) => {
       // Guests typically mount the 9P export at /mnt/pc; accept both that
       // prefix and a bare pc VFS path.
       const path = p.startsWith("/mnt/pc/") ? p.slice("/mnt/pc".length) : p === "/mnt/pc" ? "/" : p;
@@ -79,10 +79,10 @@ function buildSeams() {
       if (entry) await openEntry(entry);
       else notify(`Can't open "${p}" — not found`, { title: "Guest" });
     },
-    isAppId: (s) => Object.hasOwn(APPS, s),
+    isAppId: (s: PropertyKey) => Object.hasOwn(APPS, s),
     getClipboard: () => getClipboardText(),
-    setClipboard: (s) => copyText(s),
-    notify: (s) => notify(s, { title: "Guest" }),
+    setClipboard: (s: any) => copyText(s),
+    notify: (s: string) => notify(s, { title: "Guest" }),
   };
 }
 

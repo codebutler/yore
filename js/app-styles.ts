@@ -435,7 +435,7 @@ html.mobile cb-toolbar input:not([type]) {
 }
 `;
 
-function buildWindowBodySheet(layerName) {
+function buildWindowBodySheet(layerName: undefined) {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(layerName ? `@layer ${layerName} {\n${WINDOW_BODY_CSS}\n}` : WINDOW_BODY_CSS);
   return sheet;
@@ -454,7 +454,7 @@ export function windowBodySheet() {
 // Toolkit-window variant: the same text wrapped in `@layer ${layerName}` —
 // see `layeredBaseSheets()` below for the full rationale (identical to the
 // one js/base-sheet.js documents for its own `layeredBaseSheet()`).
-export function layeredWindowBodySheet(layerName) {
+export function layeredWindowBodySheet(layerName: string) {
   let sheet = layeredWindowBodySheetCache.get(layerName);
   if (!sheet) {
     sheet = buildWindowBodySheet(layerName);
@@ -568,7 +568,7 @@ const CB_TABLE_CSS = `
 }
 `;
 
-function buildCbTableSheet(layerName) {
+function buildCbTableSheet(layerName: undefined) {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(layerName ? `@layer ${layerName} {\n${CB_TABLE_CSS}\n}` : CB_TABLE_CSS);
   return sheet;
@@ -588,7 +588,7 @@ export function cbTableSheet() {
 // Toolkit-window variant: the same text wrapped in `@layer ${layerName}` —
 // see `layeredBaseSheets()` below for the full rationale (identical to the
 // one js/base-sheet.js documents for its own `layeredBaseSheet()`).
-export function layeredCbTableSheet(layerName) {
+export function layeredCbTableSheet(layerName: string) {
   let sheet = layeredCbTableSheetCache.get(layerName);
   if (!sheet) {
     sheet = buildCbTableSheet(layerName);
@@ -597,8 +597,8 @@ export function layeredCbTableSheet(layerName) {
   return sheet;
 }
 
-let basePromise = null;
-let layeredBasePromise = null;
+let basePromise: Promise<[any, any, any, any, any, CSSStyleSheet]> = null;
+let layeredBasePromise: Promise<[any, any, any, any, any, CSSStyleSheet]> = null;
 
 // The named layer classic base-sheet rules are wrapped in for toolkit
 // windows (see `layeredBaseSheets()` below) — declared LOWEST-priority by
@@ -674,7 +674,7 @@ export function layeredBaseSheets() {
 // in any mix. App sheets come last so they win specificity ties with base.
 // `opts.layeredBase` (toolkit windows only — see gui-app.ts) swaps in
 // `layeredBaseSheets()` instead of the default unlayered `appBaseSheets()`.
-export async function resolveAppSheets(styles, opts = {}) {
+export async function resolveAppSheets(styles: any[], opts = {}) {
   const base = await (opts.layeredBase ? layeredBaseSheets() : appBaseSheets());
   const own = Array.isArray(styles) ? await Promise.all(styles) : [];
   return [...base, ...own];

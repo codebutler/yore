@@ -47,7 +47,7 @@ export const CTL_PORT = 1024;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-function concat(a, b) {
+function concat(a: string | any[] | ArrayLike<number>, b: string | any[] | ArrayLike<number>) {
   if (a.length === 0) return b;
   if (b.length === 0) return a;
   const out = new Uint8Array(a.length + b.length);
@@ -57,7 +57,7 @@ function concat(a, b) {
 }
 
 /** Frame a response: "<status> <len>\n" + payload bytes. */
-function frameResponse(status, payloadStr) {
+function frameResponse(status: string, payloadStr: string) {
   const payload = enc.encode(payloadStr || "");
   return concat(enc.encode(`${status} ${payload.length}\n`), payload);
 }
@@ -74,7 +74,7 @@ function frameResponse(status, payloadStr) {
  */
 
 /** Run one parsed request against the seams; return the framed reply bytes. */
-async function dispatch(verb, text, seams) {
+async function dispatch(verb: string, text: string, seams: { isAppId: (arg0: any) => any; openApp: (arg0: any) => any; openPath: (arg0: any) => any; notify: (arg0: any) => any; getClipboard: () => any; setClipboard: (arg0: any) => any; }) {
   try {
     switch (verb) {
       case "OPEN": {
@@ -110,7 +110,7 @@ async function dispatch(verb, text, seams) {
  * @param {{ onData: (cb: (b: Uint8Array) => void) => any, write: (b: Uint8Array) => any, onClose?: (cb: () => void) => any, close?: () => any }} conn
  * @param {CtlSeams} seams
  */
-export function handleCtlConnection(conn, seams) {
+export function handleCtlConnection(conn: { onData: (cb: (b: Uint8Array) => void) => any; write: (b: Uint8Array) => any; onClose?: (cb: () => void) => any; close?: () => any; }, seams: CtlSeams) {
   let buf = new Uint8Array(0);
   let draining = false;
   let closed = false;

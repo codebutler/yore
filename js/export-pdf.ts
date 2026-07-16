@@ -17,8 +17,8 @@ import { jsPDF, html2canvas } from "../vendor/pdf/pdf.mjs";
 
 // The vendored bundle ships with `// @ts-nocheck`, so its exports carry
 // no usable type info — alias to `any` so construction/calls type-check.
-const JsPdf = /** @type {any} */ (jsPDF);
-const toCanvas = /** @type {any} */ (html2canvas);
+const JsPdf = (jsPDF as any);
+const toCanvas = (html2canvas as any);
 
 // Letter, in points. jsPDF is created with unit:'pt' so 1 unit == 1 pt.
 const PAGE = { w: 612, h: 792 };
@@ -28,7 +28,7 @@ const RASTER_SCALE = 2; // html2canvas oversample for legible text
 // ── Plain text (Text) ────────────────────────────────────────────────
 // Lays out the text as real PDF text (Courier) with word-wrap +
 // pagination. Output is selectable + tiny, unlike a rasterized capture.
-export function pdfFromText(text, _opts = {}) {
+export function pdfFromText(text: any, _opts = {}) {
   const doc = new JsPdf({ unit: "pt", format: "letter", orientation: "portrait" });
   doc.setFont("courier", "normal");
   doc.setFontSize(11);
@@ -52,7 +52,7 @@ export function pdfFromText(text, _opts = {}) {
 // ── Pre-rendered images (Paint) ──────────────────────────────────────
 // sources: [{ img: HTMLCanvasElement | dataURL string, width, height }].
 // One fitted page per source.
-export function pdfFromImageSources(sources) {
+export function pdfFromImageSources(sources: any) {
   let doc = null;
   for (const s of sources) doc = addImagePage(doc, s.img, s.width, s.height);
   return finalize(doc).output("blob");
@@ -63,7 +63,7 @@ export function pdfFromImageSources(sources) {
 // already be laid out (connected to the document) so html2canvas can read
 // their geometry + styling; callers that need scoped CSS render them
 // inside their own window off-screen.
-export async function pdfFromElementPages(els, opts = {}) {
+export async function pdfFromElementPages(els: any, opts = {}) {
   let doc = null;
   for (const el of els) {
     const canvas = await rasterize(el, opts);
@@ -77,7 +77,7 @@ export async function pdfFromElementPages(els, opts = {}) {
 // ── One tall element, paginated (Page, Sheet) ────────────────────────
 // Rasterizes the whole element to one tall canvas, then slices it into
 // page-height strips so long documents flow across multiple pages.
-export async function pdfFromTallElement(el, opts = {}) {
+export async function pdfFromTallElement(el: any, opts = {}) {
   const canvas = await rasterize(el, opts);
   const doc = new JsPdf({ unit: "pt", format: "letter", orientation: "portrait" });
   const availW = PAGE.w - MARGIN * 2;
@@ -112,7 +112,7 @@ export async function pdfFromTallElement(el, opts = {}) {
 // orientation follows the image aspect. Creates the doc on first call.
 // `fmt` is the embed codec: 'PNG' for crisp line-art (Paint), 'JPEG' for
 // rasterized captures (Slide) where size matters more than exactness.
-function addImagePage(doc, img, imgW, imgH, fmt = "PNG") {
+function addImagePage(doc: { addPage: (arg0: string, arg1: string) => void; internal: { pageSize: { getWidth: () => any; getHeight: () => any; }; }; addImage: (arg0: any, arg1: string, arg2: number, arg3: number, arg4: number, arg5: number) => void; }, img: { tagName: string; width: any; height: any; }, imgW: number, imgH: number, fmt = "PNG") {
   if (img && img.tagName === "CANVAS") {
     imgW = img.width;
     imgH = img.height;
@@ -144,7 +144,7 @@ function addImagePage(doc, img, imgW, imgH, fmt = "PNG") {
 
 // A doc may be null if the caller passed zero sources/elements — hand
 // back a single blank page rather than throwing.
-function finalize(doc) {
+function finalize(doc: any) {
   return doc || new JsPdf({ unit: "pt", format: "letter", orientation: "portrait" });
 }
 
@@ -152,7 +152,7 @@ function finalize(doc) {
 // attached off-screen so html2canvas can measure them; elements already
 // in the document (e.g. rendered inside their app window for scoped CSS)
 // are captured in place.
-async function rasterize(el, opts = {}) {
+async function rasterize(el: { isConnected: any; }, opts = {}) {
   let holder = null;
   if (!el.isConnected) {
     holder = document.createElement("div");
@@ -175,7 +175,7 @@ async function rasterize(el, opts = {}) {
 
 // Wait for every <img> under `el` to settle (load or error) so the
 // capture doesn't race ahead of slow inline images.
-function awaitImages(el) {
+function awaitImages(el: { querySelectorAll: (arg0: string) => any; }) {
   const imgs = [...el.querySelectorAll("img")];
   return Promise.all(
     imgs.map((img) =>

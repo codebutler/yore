@@ -28,12 +28,12 @@ const DEFAULT_IFS = " \t\n";
 const GLOB_META = "*?[";
 
 /** A length-n boolean array (the per-char glob mask). */
-const mask = (n, val) => Array.from({ length: n }, () => val);
+const mask = (n: any, val: boolean) => Array.from({ length: n }, () => val);
 
 /** @typedef {{ text: string, splittable: boolean, glob: boolean[] }} Segment */
 
 /** Resolve a parameter name (incl. specials) to its string value. */
-function paramValue(name, ctx) {
+function paramValue(name: string, ctx: { status: any; positional: any; ifs: any; pid: any; lastBgPid: any; name0: any; getVar: (arg0: any) => any; }) {
   switch (name) {
     case "?":
       return String(ctx.status ?? 0);
@@ -54,11 +54,11 @@ function paramValue(name, ctx) {
 }
 
 /** Whether a parameter is "set" (distinguishes unset from set-but-empty). */
-function isSpecial(name) {
+function isSpecial(name: string) {
   return /^[?#@*$!0]$/.test(name) || /^[1-9][0-9]*$/.test(name);
 }
 
-const literalSeg = (text) => ({
+const literalSeg = (text: string | any[]) => ({
   text,
   splittable: false,
   glob: mask(text.length, false),
@@ -66,7 +66,7 @@ const literalSeg = (text) => ({
 
 /** Expand a `word` literal: process backslash escapes (escaped char → literal,
  * not glob-active) + leading unquoted tilde. Unescaped chars stay glob-live. */
-function expandWordLiteral(text, ctx, isFirst) {
+function expandWordLiteral(text: any, ctx: { home: (arg0: any) => any; }, isFirst: any) {
   let s = text;
   let tildeLen = 0;
   if (isFirst && s[0] === "~") {
@@ -97,7 +97,7 @@ function expandWordLiteral(text, ctx, isFirst) {
 }
 
 /** Apply a ${VAR:op word} parameter-expansion operator. */
-async function applyOperator(name, opToken, operandNode, ctx) {
+async function applyOperator(name: any, opToken: string, operandNode: any, ctx: { setVar: (arg0: any, arg1: string) => void; }) {
   const raw = paramValue(name, ctx);
   const set = isSpecial(name) ? true : raw !== undefined;
   const value = raw ?? "";
@@ -125,36 +125,36 @@ async function applyOperator(name, opToken, operandNode, ctx) {
 }
 
 /** Expand a `${…}` node to its string value (no splitting). */
-async function expandBraceExpansion(node, ctx) {
+async function expandBraceExpansion(node: { namedChildren: any; children: any[]; }, ctx: any) {
   const named = node.namedChildren;
   // ${#VAR} — a '#' immediately after '${' marks string length (distinct from
   // the ${VAR#pat} remove-prefix operator, where '#' follows the name).
   const lengthOp = node.children[1] && !node.children[1].isNamed && node.children[1].type === "#";
   const nameNode = named.find(
-    (n) => n.type === "variable_name" || n.type === "special_variable_name",
+    (n: { type: string; }) => n.type === "variable_name" || n.type === "special_variable_name",
   );
   const name = nameNode ? nameNode.text : "";
   if (lengthOp) return String((paramValue(name, ctx) ?? "").length);
   // operator token (:- := :? :+ - = ? +) + operand word, if present
-  const opTok = node.children.find((c) => !c.isNamed && /^:?[-=?+]$/.test(c.type));
+  const opTok = node.children.find((c: { isNamed: any; type: string; }) => !c.isNamed && /^:?[-=?+]$/.test(c.type));
   if (opTok) {
-    const operand = named.find((n) => n !== nameNode); // the operand word, if any
+    const operand = named.find((n: any) => n !== nameNode); // the operand word, if any
     return applyOperator(name, opTok.type, operand ?? null, ctx);
   }
   return paramValue(name, ctx) ?? "";
 }
 
 /** The variable name of a `$NAME` simple expansion (incl. specials). */
-function simpleExpansionName(node) {
+function simpleExpansionName(node: { namedChildren: any[]; }) {
   const n = node.namedChildren.find(
-    (c) => c.type === "variable_name" || c.type === "special_variable_name",
+    (c: { type: string; }) => c.type === "variable_name" || c.type === "special_variable_name",
   );
   return n ? n.text : "";
 }
 
 /** Expand a single CST node to ONE joined string (used for operands + the
  * pieces of a double-quoted string — no field splitting). */
-async function expandToString(node, ctx) {
+async function expandToString(node: any, ctx: any) {
   const segs = await wordSegments(node, ctx, false);
   return segs.map((s) => s.text).join("");
 }
@@ -164,7 +164,7 @@ async function expandToString(node, ctx) {
  * splittable flag). `isFirst` enables leading-tilde expansion.
  * @returns {Promise<Segment[]>}
  */
-async function wordSegments(node, ctx, isFirst) {
+async function wordSegments(node: { type: any; namedChildren: any[]; text: string | any[]; }, ctx: { runSubst: (arg0: any) => any; }, isFirst: boolean): Promise<Segment[]> {
   switch (node.type) {
     case "command_name":
       return wordSegments(node.namedChildren[0] ?? node, ctx, isFirst);
@@ -223,12 +223,12 @@ async function wordSegments(node, ctx, isFirst) {
 /** Field-split a segment list on IFS. Only `splittable` (unquoted-expansion)
  * segments split; literal/quoted text concatenates. Returns fields carrying a
  * per-char glob-active mask. */
-function splitFields(segments, ifs) {
+function splitFields(segments: Segment[], ifs: string | any[]) {
   /** @type {{ value: string, active: boolean[], touched: boolean }[]} */
-  const fields = [];
-  let cur = null;
+  const fields: { value: string; active: boolean[]; touched: boolean; }[] = [];
+  let cur: { value: any; active: any; touched: any; } = null;
   const ensure = () => (cur ??= { value: "", active: [], touched: false });
-  const push = (ch, glob) => {
+  const push = (ch: any, glob: any) => {
     ensure();
     cur.value += ch;
     cur.active.push(glob);
@@ -270,7 +270,7 @@ function splitFields(segments, ifs) {
 /** Build a RegExp matching ONE path segment from a value + glob-active mask.
  * Active *,?,[…] become wildcards; everything else (incl. inactive metachars)
  * is literal. */
-function segmentMatcher(value, active) {
+function segmentMatcher(value: string | any[], active: any[]) {
   let re = "^";
   for (let i = 0; i < value.length; i++) {
     const ch = value[i];
@@ -293,14 +293,14 @@ function segmentMatcher(value, active) {
   return new RegExp(re + "$");
 }
 
-const hasActiveMeta = (field) =>
+const hasActiveMeta = (field: { value: any; active: any[]; }) =>
   [...field.value].some((ch, i) => field.active[i] && GLOB_META.includes(ch));
 
-const dequote = (field) => field.value;
+const dequote = (field: { value: any; }) => field.value;
 
 /** Pathname-expand one field against the VFS. No match → the literal word
  * (nullglob off). Multi-segment patterns walk directories level by level. */
-async function globField(field, ctx) {
+async function globField(field: { value: any; active: any; touched?: boolean; }, ctx: { cwd: any; listDir: (arg0: any) => any; }) {
   if (!hasActiveMeta(field)) return [dequote(field)];
 
   // Split value + mask into path segments on '/'.
@@ -352,7 +352,7 @@ async function globField(field, ctx) {
   return cands.map((c) => prefix + c.parts.join("/")).sort();
 }
 
-function joinPath(dir, name) {
+function joinPath(dir: string, name: string) {
   if (dir === "/") return "/" + name;
   return dir.replace(/\/$/, "") + "/" + name;
 }
@@ -362,7 +362,7 @@ function joinPath(dir, name) {
  * parameter, command-sub, splitting, and globbing).
  * @returns {Promise<string[]>}
  */
-export async function expandWord(node, ctx) {
+export async function expandWord(node: object, ctx: object): Promise<string[]> {
   const segments = await wordSegments(node, ctx, true);
   const fields = splitFields(segments, ctx.ifs ?? DEFAULT_IFS);
   const out = [];
@@ -376,7 +376,7 @@ export async function expandWord(node, ctx) {
  * @param {object} ctx
  * @returns {Promise<string[]>}
  */
-export async function expandArgs(nodes, ctx) {
+export async function expandArgs(nodes: object[], ctx: object): Promise<string[]> {
   const argv = [];
   for (const n of nodes) argv.push(...(await expandWord(n, ctx)));
   return argv;

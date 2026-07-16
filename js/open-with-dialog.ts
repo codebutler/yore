@@ -53,11 +53,11 @@ function fileCapableApps() {
     .map(([id, app]) => ({ id, label: app.label || id, icon: app.icon || null }));
 }
 
-function entryName(entry) {
+function entryName(entry: { label: any; origName: any; name: any; }) {
   return entry?.label || entry?.origName || entry?.name || "this file";
 }
 
-async function saveToDisk(entry) {
+async function saveToDisk(entry: { path: any; origName: any; name: any; }) {
   const { readURL } = await import("./vfs/index.js");
   const url = await readURL(entry.path).catch(() => null);
   if (!url) return;
@@ -74,7 +74,7 @@ async function saveToDisk(entry) {
 // to the top and the first is pre-selected; every other file-capable app
 // follows, alphabetically. OK opens with the selection; "Save to Disk"
 // downloads; Cancel/Escape does nothing.
-export async function openWithDialog(entry) {
+export async function openWithDialog(entry: any) {
   if (!entry) return;
 
   // Candidate handlers first (these actually claim the entry), then the rest
@@ -131,8 +131,8 @@ export async function openWithDialog(entry) {
     // dialog mounted.
     row.addEventListener("dblclick", () => {
       selectedId = app.id;
-      const root = /** @type {ShadowRoot | Document} */ (row.getRootNode());
-      const ok = /** @type {HTMLElement|null} */ (root.querySelector?.(".cb-dialog-btn.primary"));
+      const root = (row.getRootNode() as ShadowRoot | Document);
+      const ok = (root.querySelector?.(".cb-dialog-btn.primary") as HTMLElement|null);
       ok?.click();
     });
     list.appendChild(row);

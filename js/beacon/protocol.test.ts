@@ -9,7 +9,7 @@ async function makeKeypair() {
   return { kp, pubHex };
 }
 
-function postFields(pubHex, over = {}) {
+function postFields(pubHex: string, over = {}) {
   return {
     kind: EVENT_KINDS.POST,
     author: pubHex,

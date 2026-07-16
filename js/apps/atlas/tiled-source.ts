@@ -14,26 +14,26 @@ import { PMTiles, VectorTile, Pbf } from "../../../vendor/atlas-tiles/atlas-tile
 
 // A PMTiles byte source backed by a Blob — range reads via slice(), no full load.
 class BlobSource {
-  constructor(blob, key = "atlas") {
+  constructor(blob: Blob, key = "atlas") {
     this.blob = blob;
     this._key = key;
   }
   getKey() {
     return this._key;
   }
-  async getBytes(offset, length) {
+  async getBytes(offset: any, length: any) {
     const data = await this.blob.slice(offset, offset + length).arrayBuffer();
     return { data };
   }
 }
 
 // web-mercator tile indices for a lon/lat at zoom z
-const lon2tx = (lon, z) => Math.floor(((lon + 180) / 360) * (1 << z));
-const lat2ty = (lat, z) => {
+const lon2tx = (lon: number, z: number) => Math.floor(((lon + 180) / 360) * (1 << z));
+const lat2ty = (lat: number, z: number) => {
   const r = (Math.max(-85.05, Math.min(85.05, lat)) * Math.PI) / 180;
   return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * (1 << z));
 };
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
 // Decode one MVT tile into per-layer feature buckets. feature.toGeoJSON(x,y,z)
 // reprojects tile coords back to lon/lat for us. Handles the two archive shapes
@@ -42,42 +42,42 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 //   • terrain disc (detailed water/land): land + water (polygons) + rivers (lines)
 // Any layer the tile lacks just yields an empty bucket, so one decoder serves
 // both archive types.
-function decodeTile(buf, z, x, y) {
+function decodeTile(buf: Uint8Array<ArrayBuffer>, z: any, x: any, y: any) {
   const tile = new VectorTile(new Pbf(buf));
-  const roads = [];
-  const places = [];
-  const land = [];
-  const water = [];
-  const rivers = [];
+  const roads: { pts: any; cls: any; }[] = [];
+  const places: { lon: any; lat: any; name: any; pop: number; }[] = [];
+  const land: any[] = [];
+  const water: any[] = [];
+  const rivers: { pts: any; }[] = [];
 
-  const eachFeature = (name, fn) => {
+  const eachFeature = (name: string, fn: { (f: any): void; (f: any): void; (f: any): void; (f: any): void; (f: any): void; (arg0: any): void; }) => {
     const layer = tile.layers[name];
     if (!layer) return;
     for (let i = 0; i < layer.length; i++) fn(layer.feature(i));
   };
 
   // line layers → { pts:[[lon,lat]…] } (roads also carry a CFCC class)
-  eachFeature("roads", (f) => {
+  eachFeature("roads", (f: { toGeoJSON: (arg0: any, arg1: any, arg2: any) => { (): any; new(): any; geometry: any; }; properties: { cls: any; }; }) => {
     const g = f.toGeoJSON(x, y, z).geometry;
     const cls = f.properties.cls;
     const lines = g.type === "MultiLineString" ? g.coordinates : [g.coordinates];
     for (const line of lines) if (line.length > 1) roads.push({ pts: line, cls });
   });
-  eachFeature("rivers", (f) => {
+  eachFeature("rivers", (f: { toGeoJSON: (arg0: any, arg1: any, arg2: any) => { (): any; new(): any; geometry: any; }; }) => {
     const g = f.toGeoJSON(x, y, z).geometry;
     const lines = g.type === "MultiLineString" ? g.coordinates : [g.coordinates];
     for (const line of lines) if (line.length > 1) rivers.push({ pts: line });
   });
 
   // point layer → { lon, lat, name }
-  eachFeature("places", (f) => {
+  eachFeature("places", (f: { toGeoJSON: (arg0: any, arg1: any, arg2: any) => { (): any; new(): any; geometry: { (): any; new(): any; coordinates: [any, any]; }; }; properties: { name: any; }; }) => {
     const [lon, lat] = f.toGeoJSON(x, y, z).geometry.coordinates;
     places.push({ lon, lat, name: f.properties.name, pop: 0 });
   });
 
   // polygon layers → { rings:[[[lon,lat]…]…] } (rings grouped per polygon so
   // evenodd fill punches holes; matches world.json's shape for drawRings reuse)
-  const polys = (bucket) => (f) => {
+  const polys = (bucket: any[]) => (f: { toGeoJSON: (arg0: any, arg1: any, arg2: any) => { (): any; new(): any; geometry: any; }; }) => {
     const g = f.toGeoJSON(x, y, z).geometry;
     const list = g.type === "MultiPolygon" ? g.coordinates : [g.coordinates];
     for (const poly of list) if (poly.length) bucket.push({ rings: poly });
@@ -91,7 +91,7 @@ function decodeTile(buf, z, x, y) {
 const EMPTY_TILE = () => ({ roads: [], places: [], land: [], water: [], rivers: [] });
 
 export class TiledSource {
-  constructor(pm, { minZoom, maxZoom, onLoad }) {
+  constructor(pm, { minZoom, maxZoom, onLoad }: { minZoom: any; maxZoom: any; onLoad: () => void; }) {
     this.pm = pm;
     this.minZoom = minZoom;
     this.maxZoom = maxZoom;
@@ -106,7 +106,7 @@ export class TiledSource {
   }
 
   // Pick the tile zoom whose resolution matches the screen, from the lon span.
-  zoomFor(W, unproject) {
+  zoomFor(W: number, unproject: (arg0: number, arg1: number) => any[]) {
     const left = unproject(0, 0)[0];
     const right = unproject(W, 0)[0];
     const degPerPx = Math.abs(right - left) / Math.max(1, W);
@@ -117,7 +117,7 @@ export class TiledSource {
   // Recompute the visible tile set for the current view. Synchronous: collects
   // already-loaded tiles into this.roads/this.cities and kicks async loads for
   // the rest (which call onLoad → redraw when they arrive).
-  refresh(W, H, unproject) {
+  refresh(W: any, H: any, unproject: (arg0: number, arg1: number) => any[]) {
     const z = this.zoomFor(W, unproject);
     this.z = z;
     const lons = [unproject(0, 0)[0], unproject(W, 0)[0], unproject(0, H)[0], unproject(W, H)[0]];
@@ -163,7 +163,7 @@ export class TiledSource {
     this.rivers = rivers;
   }
 
-  async _load(z, x, y, key) {
+  async _load(z: any, x: any, y: any, key: string) {
     const e = this.cache.get(key);
     try {
       const res = await this.pm.getZxy(z, x, y);
@@ -179,7 +179,7 @@ export class TiledSource {
 
 // Open a PMTiles archive from a Blob (the mounted disc file).
 /** @param {Blob} blob @param {{ onLoad?: () => void }} [opts] */
-export async function openTiledSource(blob, { onLoad } = {}) {
+export async function openTiledSource(blob: Blob, { onLoad }: { onLoad?: () => void; } = {}) {
   const pm = new PMTiles(new BlobSource(blob));
   const header = await pm.getHeader();
   return new TiledSource(pm, { minZoom: header.minZoom, maxZoom: header.maxZoom, onLoad });

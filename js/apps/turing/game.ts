@@ -25,19 +25,19 @@ const PRESETS = [
 
 import { isTextInput } from "../../keyboard.js";
 
-export function createGame(host) {
+export function createGame(host: { canvas: any; isWindowed?: boolean; ctx?: CanvasRenderingContext2D; getWidth: any; getHeight: any; onResize: any; getObstacleRects: any; getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener: any; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }) {
   let paused = false;
-  let imageData = null;
-  let rafId = null;
+  let imageData: { data: any; } = null;
+  let rafId: number = null;
   let destroyed = false;
   let preset = PRESETS[0];
   let cols = 0,
     rows = 0;
-  let U = null,
-    V = null,
-    U2 = null,
-    V2 = null;
-  let mask = null;
+  let U: number[] | Float32Array<ArrayBuffer> = null,
+    V: number[] | Float32Array<ArrayBuffer> = null,
+    U2: number[] | Float32Array<ArrayBuffer> = null,
+    V2: number[] | Float32Array<ArrayBuffer> = null;
+  let mask: any[] | Uint8Array<ArrayBuffer> = null;
 
   function allocate() {
     cols = Math.max(2, Math.ceil(host.getWidth() / SIM_SCALE));
@@ -62,7 +62,7 @@ export function createGame(host) {
   }
 
   function getSimObstacleRects() {
-    return host.getObstacleRects().map((r) => ({
+    return host.getObstacleRects().map((r: { left: number; top: number; right: number; bottom: number; }) => ({
       left: Math.floor(r.left / SIM_SCALE),
       top: Math.floor(r.top / SIM_SCALE),
       right: Math.ceil(r.right / SIM_SCALE),
@@ -184,7 +184,7 @@ export function createGame(host) {
     const g = dark ? 200 : 145;
     const b = dark ? 255 : 220;
     const data = imageData.data;
-    const N = V.length;
+    const N: number = V.length;
     const GAIN = 450;
     const ALPHA_CAP = 170;
     for (let i = 0; i < N; i++) {
@@ -216,12 +216,12 @@ export function createGame(host) {
     rafId = requestAnimationFrame(loop);
   }
 
-  function cyclePreset(targetIdx) {
+  function cyclePreset(targetIdx: number) {
     preset = PRESETS[targetIdx];
     resetSim();
   }
 
-  function seedAt(localX, localY) {
+  function seedAt(localX: number, localY: number) {
     if (!U) return false;
     const cx = Math.floor(localX / SIM_SCALE);
     const cy = Math.floor(localY / SIM_SCALE);
@@ -244,7 +244,7 @@ export function createGame(host) {
     return placed > 0;
   }
 
-  function pointerToLocal(e) {
+  function pointerToLocal(e: { clientX: number; clientY: number; }) {
     const r = host.canvas.getBoundingClientRect();
     // Map CSS pixels within the canvas's on-screen rect to sim-grid
     // coordinates (canvas backing buffer is cols × rows pixels).
@@ -254,7 +254,7 @@ export function createGame(host) {
     };
   }
 
-  host.registerKeyHandler("turing", (e) => {
+  host.registerKeyHandler("turing", (e: { key: string | number; }) => {
     if (e.key === "Escape") {
       host.requestQuit?.();
       return true;
@@ -280,7 +280,7 @@ export function createGame(host) {
 
   host.addPointerListener(
     "click",
-    (e) => {
+    (e: { button: number; preventDefault: () => void; stopPropagation: () => void; }) => {
       if (e.button !== 0) return;
       const p = pointerToLocal(e);
       if (seedAt(p.x, p.y)) {

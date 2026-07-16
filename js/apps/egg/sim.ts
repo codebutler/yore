@@ -65,7 +65,7 @@ const POOP_PROB_BY_STAGE = {
   dead: 0,
 };
 
-let intervalId = null;
+let intervalId: number = null;
 
 // ── public API ─────────────────────────────────────────────────────────
 
@@ -93,7 +93,7 @@ export function runTickNow() {
 
 // Pure-ish: returns the next state. (We allow mutating subscribers
 // downstream of setState, but tick itself doesn't reach out.)
-export function tick(state, now) {
+export function tick(state: any, now: string | number | Date) {
   if (!state) return state;
   let s = { ...state };
   const elapsedMs = Math.max(0, now - s.lastTick);
@@ -173,7 +173,7 @@ export function tick(state, now) {
 
 // What does the pet need right now? Single string for the dock badge and
 // the in-LCD "!" indicator. Returns null when content.
-function computeAttention(s) {
+function computeAttention(s: { stage: string; asleep: any; sickness: any; hungerF: number; poops: number; happyF: number; }) {
   if (s.stage === "egg" || s.stage === "dead") return null;
   if (s.asleep) return null;
   if (s.sickness) return "sick";
@@ -183,7 +183,7 @@ function computeAttention(s) {
   return null;
 }
 
-function isAsleep(stage, date) {
+function isAsleep(stage: string | number, date: Date) {
   const win = SLEEP_WINDOW[stage];
   if (!win) return false;
   const h = date.getHours();

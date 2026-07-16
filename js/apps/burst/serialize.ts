@@ -2,10 +2,11 @@
 // record's `body` is the JSON produced here, and undo/version-history both
 // operate on this string form. SVG export (Phase 4) will also live here.
 
+import { BurstDoc } from "./burst-window.ts";
 import { newDoc, DOC_VERSION } from "./model.ts";
 
 /** Serialize a document to the string stored in the VFS record body. */
-export function serialize(doc) {
+export function serialize(doc: BurstDoc) {
   return JSON.stringify(doc);
 }
 
@@ -15,7 +16,7 @@ export function serialize(doc) {
  * are migrated forward by `migrate`.
  * @param {string} [body]
  */
-export function parse(body) {
+export function parse(body: string) {
   if (!body || !body.trim()) return newDoc();
   let raw;
   try {
@@ -31,7 +32,7 @@ export function parse(body) {
  * Bring an older document forward to DOC_VERSION. Phase 0 has only v1, so
  * this is an identity + a version stamp; new versions add cases here.
  */
-export function migrate(doc) {
+export function migrate(doc: { width?: number; height?: number; bg?: any; layers: any; version?: any; nextId?: any; styles?: any; slices?: any; symbols?: any; }) {
   if (!doc.version || doc.version < DOC_VERSION) {
     doc.version = DOC_VERSION;
   }

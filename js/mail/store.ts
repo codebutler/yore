@@ -1,3 +1,5 @@
+import { MailEnvelope } from "../apps/mail/mail-model.js";
+import { MailEnvelope } from "../apps/mail/mail-model.js";
 import {
   list as vfsList,
   stat as vfsStat,
@@ -15,11 +17,11 @@ const ROOT = "/Home/Library/Mail";
 const ROOT_ICON = appFolderIcon("px-mail");
 export const FOLDERS = ["Inbox", "Outbox", "Sent", "Drafts"];
 
-function folderPath(folder) {
+function folderPath(folder: any) {
   return `${ROOT}/${folder}`;
 }
 
-async function ensureFolder(folder) {
+async function ensureFolder(folder: string) {
   for (const [path, opts] of [
     [ROOT, { icon: ROOT_ICON }],
     [folderPath(folder), undefined],
@@ -39,14 +41,14 @@ export async function ensureAllFolders() {
   for (const f of FOLDERS) await ensureFolder(f);
 }
 
-function sanitizeName(s) {
+function sanitizeName(s: any) {
   const out = String(s || "")
     .replace(/[/\\:*?"<>|\n\r\t]+/g, " ")
     .trim();
   return out || "(no subject)";
 }
 
-async function uniquePath(path) {
+async function uniquePath(path: string) {
   const existing = await vfsStat(path).catch(() => null);
   if (!existing) return path;
   for (let i = 2; i < 1000; i++) {
@@ -57,7 +59,7 @@ async function uniquePath(path) {
   return path;
 }
 
-function recordFor(envelope) {
+function recordFor(envelope: any) {
   return {
     type: "mail",
     creator: "mail",
@@ -65,7 +67,7 @@ function recordFor(envelope) {
   };
 }
 
-export function envelopeFromRecord(rec) {
+export function envelopeFromRecord(rec: { body: any; }) {
   try {
     return JSON.parse(rec?.body || "{}");
   } catch {
@@ -73,7 +75,7 @@ export function envelopeFromRecord(rec) {
   }
 }
 
-export async function listFolder(folder) {
+export async function listFolder(folder: string) {
   await ensureFolder(folder);
   const items = await vfsList(folderPath(folder)).catch(() => []);
   const out = [];
@@ -98,7 +100,7 @@ export async function listFolder(folder) {
   return out;
 }
 
-export async function writeMessage(folder, envelope) {
+export async function writeMessage(folder: string, envelope: MailEnvelope) {
   await ensureFolder(folder);
   const name = sanitizeName(envelope.subject);
   const path = await uniquePath(`${folderPath(folder)}/${name}`);
@@ -106,12 +108,12 @@ export async function writeMessage(folder, envelope) {
   return { id: entry.id, path: entry.path };
 }
 
-export async function readEnvelope(id) {
+export async function readEnvelope(id: string) {
   const rec = await readById(id);
   return envelopeFromRecord(rec);
 }
 
-export async function updateEnvelope(id, patch) {
+export async function updateEnvelope(id: string, patch: MailEnvelope) {
   const env = await readEnvelope(id);
   if (!env) return null;
   const next = { ...env, ...patch };
@@ -119,7 +121,7 @@ export async function updateEnvelope(id, patch) {
   return next;
 }
 
-export async function moveMessage(id, toFolder) {
+export async function moveMessage(id: any, toFolder: string) {
   await ensureFolder(toFolder);
   const srcPath = await pathFor(id);
   if (!srcPath) return null;
@@ -129,11 +131,11 @@ export async function moveMessage(id, toFolder) {
   return vfsMove(srcPath, dstPath);
 }
 
-export async function deleteMessage(id) {
+export async function deleteMessage(id: any) {
   await removeById(id);
 }
 
-export async function markRead(id, ts = Date.now()) {
+export async function markRead(id: string, ts = Date.now()) {
   const env = await readEnvelope(id);
   if (!env || env.readAt) return env;
   return updateEnvelope(id, { readAt: ts });
@@ -153,7 +155,7 @@ export async function findInboxMsgIds() {
 // affordance is suppressed because env.from is null.
 const SEED_FLAG_KEY = "mail.seeded";
 
-export async function seedDefaultsIfNeeded(identity) {
+export async function seedDefaultsIfNeeded(identity: { signingPubkey: any; signingPrivateKey?: CryptoKey; screenName: any; }) {
   try {
     if (localStorage.getItem(SEED_FLAG_KEY)) return;
   } catch {

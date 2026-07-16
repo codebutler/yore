@@ -12,7 +12,7 @@
 // Backends live in their own files and are dynamically imported by name so
 // the unused one isn't downloaded.
 
-export async function createBackend(name) {
+export async function createBackend(name: string) {
   if (name === "fluidsynth") {
     const { FluidSynthBackend } = await import("../../midi-fluidsynth.ts");
     return new FluidSynthBackend();

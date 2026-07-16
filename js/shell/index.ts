@@ -27,16 +27,16 @@ const FULLSCREEN = new Set(["vi"]);
 
 /** Adapt a VFS to exec's hook (read whole-file / write+truncate / append /
  * list). The terminal app passes the real js/vfs; tests pass a MemVfs adapter. */
-function defaultVfsHook(vfs) {
+function defaultVfsHook(vfs: object) {
   return vfs;
 }
 
 /** First-word command-name completion (intrinsics + a provided command list).
  * Path completion against the async VFS is deferred (readline's `complete` is
  * synchronous). */
-function makeCompleter(intrinsics, commandNames) {
+function makeCompleter(intrinsics: any[] | Map<any, any>, commandNames: string[]) {
   const names = [...new Set([...intrinsics.keys(), ...commandNames])].sort();
-  return (line, cursor) => {
+  return (line: string | any[], cursor: number) => {
     const left = line.slice(0, cursor);
     const frag = /(\S*)$/.exec(left)[1];
     const start = cursor - frag.length;
@@ -61,7 +61,18 @@ function makeCompleter(intrinsics, commandNames) {
  *   history?: string[],
  * }} opts
  */
-export async function createShell(opts) {
+export async function createShell(opts: {
+        input: { onData: (cb: (b: Uint8Array) => void) => () => void; };
+        output: { write: (b: Uint8Array) => void; };
+        kernel: object;
+        vfs?: object; // exec's vfs hook (read/write/append/list, async)
+        env?: Record<string, string>;
+        cwd?: string;
+        winsize?: { cols: number; rows: number; };
+        isExternal?: (name: string) => boolean;
+        commandNames?: string[]; // for tab-completion
+        history?: string[];
+    }) {
   await initParser();
   const { input, output, kernel, vfs } = opts;
   const env = opts.env ?? {};
@@ -86,20 +97,20 @@ export async function createShell(opts) {
 
   const isExternal = opts.isExternal ?? ((n) => Boolean(kernel.hasBuiltin?.(n)));
   const intrinsics = createIntrinsics({ vfs, isExternal });
-  const homeFn = (user) => (user ? null : scope.vars.HOME);
+  const homeFn = (user: any) => (user ? null : scope.vars.HOME);
   const vfsHook = defaultVfsHook(vfs);
 
   // Terminal title (OSC 0): the shell sets it the way bash's PS1 does — to the
   // cwd at the prompt (HOME collapsed to ~) and to the running command's name
   // while one is foreground. The renderer surfaces it as the tab label. Emitted
   // only in the interactive loop, so headless runLine() output stays clean.
-  const titleForCwd = (c) =>
+  const titleForCwd = (c: string) =>
     c === home ? "~" : c.startsWith(home + "/") ? "~" + c.slice(home.length) : c;
-  const setTitle = (t) => output.write(enc.encode(`\x1b]0;${t}\x07`));
+  const setTitle = (t: any) => output.write(enc.encode(`\x1b]0;${t}\x07`));
   // OSC 7 reports the cwd as a file URL so the terminal can open a new tab in
   // the same directory. Emitted with the prompt-title, whenever the cwd changes.
-  let lastCwd = null;
-  const reportCwd = (c) => {
+  let lastCwd: null = null;
+  const reportCwd = (c: string) => {
     if (c === lastCwd) return;
     lastCwd = c;
     output.write(enc.encode(`\x1b]7;file://${c.split("/").map(encodeURIComponent).join("/")}\x07`));
@@ -109,7 +120,7 @@ export async function createShell(opts) {
   // The terminal renders them as a prompt-mark gutter (exit status at a
   // glance) and uses them for jump-to-prompt navigation. Interactive loop
   // only — headless runLine() output stays clean.
-  const mark = (m) => output.write(enc.encode(`\x1b]133;${m}\x07`));
+  const mark = (m: string) => output.write(enc.encode(`\x1b]133;${m}\x07`));
 
   // Live winsize getter handed to spawned externals via ctx (#119): reads the
   // scope vars (kept current by resize() below) so a full-screen TUI's
@@ -121,16 +132,16 @@ export async function createShell(opts) {
 
   const history = opts.history ?? [];
   const rl = createReadline({
-    write: (b) => output.write(b),
+    write: (b: Uint8Array<ArrayBufferLike>) => output.write(b),
     prompt: () => `${scope.cwd} $ `,
     ps2: "> ",
     history,
-    accept: (text) => tryParse(text).status !== "incomplete",
+    accept: (text: any) => tryParse(text).status !== "incomplete",
     complete: makeCompleter(intrinsics, opts.commandNames ?? []),
   });
 
   // Run a single command line through parse → exec with the given stdin.
-  async function execLine(text, stdin) {
+  async function execLine(text: any, stdin: any) {
     const parsed = tryParse(text);
     if (parsed.status === "error") {
       output.write(enc.encode("sh: syntax error\n"));
@@ -168,14 +179,14 @@ export async function createShell(opts) {
 
   /** Run one command line directly (no tty); resolves with its exit status.
    * Handy for scripts/tests and `source`-style use. */
-  function runLine(text) {
+  function runLine(text: any) {
     return execLine(text, endedStream());
   }
 
   // ── interactive REPL ──────────────────────────────────────────────────
   let running = true;
   let atPrompt = true;
-  let cmdStdin = null;
+  let cmdStdin: { write: (arg0: Uint8Array<ArrayBufferLike>) => void; end: () => void; } = null;
   let rawForeground = false; // a full-screen TUI (vi) owns the input right now
 
   // tty controller handed to exec via ctx: exec calls enterForeground(argv)
@@ -186,10 +197,10 @@ export async function createShell(opts) {
     // ctx.winsize getter (#119); exec drops COLUMNS/LINES from their env
     // (BusyBox prefers the env over a successful ioctl, which would pin the
     // launch-time size and break resize-mid-edit reflow).
-    isFullscreen(argv) {
+    isFullscreen(argv: string[]) {
       return FULLSCREEN.has(argv[0]);
     },
-    enterForeground(argv) {
+    enterForeground(argv: string[]) {
       if (!FULLSCREEN.has(argv[0])) return undefined;
       rawForeground = true;
       return () => {
@@ -253,7 +264,7 @@ export async function createShell(opts) {
      * full-screen TUI (vi) is foreground, wake it with a NUL byte — a no-op
      * key in every vi mode — so its next refresh() re-queries the size via
      * the TIOCGWINSZ shim and reflows immediately (#119). */
-    resize(cols, rows) {
+    resize(cols: any, rows: any) {
       scope.vars.COLUMNS = String(cols);
       scope.vars.LINES = String(rows);
       if (rawForeground) cmdStdin?.write(Uint8Array.of(0));

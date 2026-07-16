@@ -28,9 +28,9 @@ import { bytesEqual } from "../../wasm-fs/paths.ts";
  * @param {{ exclude?: Set<string> }} [opts]
  * @returns {Map<string, Uint8Array>}
  */
-export function snapshotTree(reader, { exclude = new Set() } = {}) {
+export function snapshotTree(reader: TreeReader, { exclude = new Set() }: { exclude?: Set<string>; } = {}): Map<string, Uint8Array> {
   const snap = new Map();
-  const walk = (rel) => {
+  const walk = (rel: string) => {
     for (const e of reader.list(rel)) {
       if (!rel && exclude.has(e.name)) continue;
       const childRel = rel ? rel + "/" + e.name : e.name;
@@ -54,9 +54,9 @@ export function snapshotTree(reader, { exclude = new Set() } = {}) {
  * @param {Map<string, Uint8Array>} next
  * @returns {SnapshotChange[]}
  */
-export function diffSnapshots(prev, next) {
+export function diffSnapshots(prev: Map<string, Uint8Array>, next: Map<string, Uint8Array>): SnapshotChange[] {
   /** @type {SnapshotChange[]} */
-  const changes = [];
+  const changes: SnapshotChange[] = [];
   for (const [path, bytes] of next) {
     if (!bytesEqual(prev.get(path) ?? null, bytes)) changes.push({ kind: "write", path });
   }

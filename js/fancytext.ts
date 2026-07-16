@@ -23,7 +23,7 @@ const DEFAULT_TEXT = "FancyText";
 // Per-style render returns the SVG element. The renderer estimates a
 // reasonable width from the text length and the chosen font, so longer
 // text grows the canvas rather than overflowing it.
-function makeSvg(width, height) {
+function makeSvg(width: string | number, height: string | number) {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("xmlns", SVG_NS);
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
@@ -36,7 +36,7 @@ function makeSvg(width, height) {
   return svg;
 }
 
-function svgEl(name, attrs = {}) {
+function svgEl(name: string, attrs = {}) {
   const el = document.createElementNS(SVG_NS, name);
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
   return el;
@@ -45,7 +45,7 @@ function svgEl(name, attrs = {}) {
 // Rough text-width heuristic. Different families have different glyph
 // widths — Impact is dense, serifs are wider. Good enough to size the
 // SVG viewBox; the actual layout uses text-anchor centering.
-function estimateWidth(text, fontSize, family) {
+function estimateWidth(text: string, fontSize: number, family: string) {
   const t = text || DEFAULT_TEXT;
   const factor = /Impact/.test(family)
     ? 0.5
@@ -59,7 +59,7 @@ function estimateWidth(text, fontSize, family) {
 
 // ── Family 1: Solid + thin outline ───────────────────────────────────
 
-function solid(text, fill, stroke) {
+function solid(text: string, fill: string, stroke: string) {
   const fontSize = 60,
     h = 90,
     family = "Impact, Haettenschweiler, sans-serif";
@@ -89,7 +89,7 @@ function nextGradId() {
   return "ft-g-" + ++gradSeq + "-" + Math.random().toString(36).slice(2, 6);
 }
 
-function linearGradient(id, stops, dir = "vertical") {
+function linearGradient(id: string, stops: string[][], dir = "vertical") {
   const g = svgEl("linearGradient", {
     id,
     ...(dir === "horizontal"
@@ -104,7 +104,7 @@ function linearGradient(id, stops, dir = "vertical") {
   return g;
 }
 
-function radialGradientNode(id, stops) {
+function radialGradientNode(id: string, stops: any) {
   const g = svgEl("radialGradient", { id, cx: "50%", cy: "50%", r: "50%" });
   for (const [offset, color] of stops) {
     g.appendChild(svgEl("stop", { offset, "stop-color": color }));
@@ -112,7 +112,7 @@ function radialGradientNode(id, stops) {
   return g;
 }
 
-function gradientText(text, gradStops, dir, outline) {
+function gradientText(text: string, gradStops: string[][], dir: string, outline: string) {
   const fontSize = 60,
     h = 90,
     family = "Impact, Haettenschweiler, sans-serif";
@@ -143,7 +143,7 @@ function gradientText(text, gradStops, dir, outline) {
 
 // ── Family 3: Thick outline + drop shadow ────────────────────────────
 
-function outlineShadow(text, fill, outline, shadowColor) {
+function outlineShadow(text: string, fill: string, outline: string, shadowColor: string) {
   const fontSize = 60,
     h = 110,
     family = "Impact, Haettenschweiler, sans-serif";
@@ -182,7 +182,7 @@ function outlineShadow(text, fill, outline, shadowColor) {
 
 // ── Family 4: 3D extrude ─────────────────────────────────────────────
 
-function extrude3d(text, fill, sideColor, depth = 6) {
+function extrude3d(text: string, fill: string, sideColor: string, depth = 6) {
   const fontSize = 60,
     h = 110,
     family = "Impact, Haettenschweiler, sans-serif";
@@ -226,7 +226,7 @@ function nextPathId() {
   return "ft-p-" + ++pathSeq + "-" + Math.random().toString(36).slice(2, 6);
 }
 
-function curvedText(text, pathD, viewBoxW, viewBoxH, fill, stroke, fontSize = 42) {
+function curvedText(text: string, pathD: any, viewBoxW: number, viewBoxH: any, fill: any, stroke: any, fontSize = 42) {
   const family = "Impact, Haettenschweiler, sans-serif";
   const svg = makeSvg(viewBoxW, viewBoxH);
   const id = nextPathId();
@@ -249,37 +249,37 @@ function curvedText(text, pathD, viewBoxW, viewBoxH, fill, stroke, fontSize = 42
   return svg;
 }
 
-function curvedAuto(text, pathBuilder, fixedH, fill, stroke, fontSize = 42) {
+function curvedAuto(text: any, pathBuilder: { (w: any): string; (w: any): string; (w: any): string; (w: any): string; (w: any): string; (w: any): string; (arg0: number): any; }, fixedH: number, fill: string, stroke: string, fontSize = 42) {
   // pathBuilder(w) → path-d string. Width scales with text length.
   const w = Math.max(200, (text || DEFAULT_TEXT).length * 28 + 60);
   return curvedText(text, pathBuilder(w), w, fixedH, fill, stroke, fontSize);
 }
 
 // Concrete path builders for the warped variations.
-const archUpPath = (w) => `M 20 ${100} Q ${w / 2} ${-20}, ${w - 20} ${100}`;
-const archDownPath = (w) => `M 20 ${20}  Q ${w / 2} ${140},  ${w - 20} ${20}`;
-const wavePath = (w) => `M 20 ${60} Q ${w * 0.25} ${10}, ${w * 0.5} ${60} T ${w - 20} ${60}`;
-const slantUpPath = (w) => `M 20 ${90} L ${w - 20} ${30}`;
-const slantDnPath = (w) => `M 20 ${30} L ${w - 20} ${90}`;
-const buttonPath = (w) => `M 20 ${80} Q ${w / 2} ${20}, ${w - 20} ${80}`;
+const archUpPath = (w: number) => `M 20 ${100} Q ${w / 2} ${-20}, ${w - 20} ${100}`;
+const archDownPath = (w: number) => `M 20 ${20}  Q ${w / 2} ${140},  ${w - 20} ${20}`;
+const wavePath = (w: number) => `M 20 ${60} Q ${w * 0.25} ${10}, ${w * 0.5} ${60} T ${w - 20} ${60}`;
+const slantUpPath = (w: number) => `M 20 ${90} L ${w - 20} ${30}`;
+const slantDnPath = (w: number) => `M 20 ${30} L ${w - 20} ${90}`;
+const buttonPath = (w: number) => `M 20 ${80} Q ${w / 2} ${20}, ${w - 20} ${80}`;
 
 // ── 30 styles ────────────────────────────────────────────────────────
 
 export const FANCY_TEXT_STYLES = [
   // 1–6 solid + thin outline
-  { id: 1, family: "solid", name: "Solid Red", render: (t) => solid(t, "#cc1f1f", "#3a0000") },
-  { id: 2, family: "solid", name: "Solid Blue", render: (t) => solid(t, "#1f5ecc", "#001a3a") },
-  { id: 3, family: "solid", name: "Solid Purple", render: (t) => solid(t, "#7a1fcc", "#1c003a") },
-  { id: 4, family: "solid", name: "Solid Green", render: (t) => solid(t, "#1f9c2f", "#003a04") },
-  { id: 5, family: "solid", name: "Solid Gold", render: (t) => solid(t, "#e0a020", "#3a2400") },
-  { id: 6, family: "solid", name: "Solid Black", render: (t) => solid(t, "#111111", null) },
+  { id: 1, family: "solid", name: "Solid Red", render: (t: any) => solid(t, "#cc1f1f", "#3a0000") },
+  { id: 2, family: "solid", name: "Solid Blue", render: (t: any) => solid(t, "#1f5ecc", "#001a3a") },
+  { id: 3, family: "solid", name: "Solid Purple", render: (t: any) => solid(t, "#7a1fcc", "#1c003a") },
+  { id: 4, family: "solid", name: "Solid Green", render: (t: any) => solid(t, "#1f9c2f", "#003a04") },
+  { id: 5, family: "solid", name: "Solid Gold", render: (t: any) => solid(t, "#e0a020", "#3a2400") },
+  { id: 6, family: "solid", name: "Solid Black", render: (t: any) => solid(t, "#111111", null) },
 
   // 7–12 gradients
   {
     id: 7,
     family: "gradient",
     name: "Gold→Orange",
-    render: (t) =>
+    render: (t: any) =>
       gradientText(
         t,
         [
@@ -294,7 +294,7 @@ export const FANCY_TEXT_STYLES = [
     id: 8,
     family: "gradient",
     name: "Sky→Cyan",
-    render: (t) =>
+    render: (t: any) =>
       gradientText(
         t,
         [
@@ -309,7 +309,7 @@ export const FANCY_TEXT_STYLES = [
     id: 9,
     family: "gradient",
     name: "Red→Pink",
-    render: (t) =>
+    render: (t: any) =>
       gradientText(
         t,
         [
@@ -324,7 +324,7 @@ export const FANCY_TEXT_STYLES = [
     id: 10,
     family: "gradient",
     name: "Lime→Yellow",
-    render: (t) =>
+    render: (t: any) =>
       gradientText(
         t,
         [
@@ -339,7 +339,7 @@ export const FANCY_TEXT_STYLES = [
     id: 11,
     family: "gradient",
     name: "Purple Glow",
-    render: (t) =>
+    render: (t: any) =>
       gradientText(
         t,
         [
@@ -354,7 +354,7 @@ export const FANCY_TEXT_STYLES = [
     id: 12,
     family: "gradient",
     name: "Rainbow",
-    render: (t) =>
+    render: (t: any) =>
       gradientText(
         t,
         [
@@ -374,31 +374,31 @@ export const FANCY_TEXT_STYLES = [
     id: 13,
     family: "shadow",
     name: "White on Red",
-    render: (t) => outlineShadow(t, "#ffffff", "#cc1f1f", "#3a0000"),
+    render: (t: any) => outlineShadow(t, "#ffffff", "#cc1f1f", "#3a0000"),
   },
   {
     id: 14,
     family: "shadow",
     name: "White on Blue",
-    render: (t) => outlineShadow(t, "#ffffff", "#1f5ecc", "#001a3a"),
+    render: (t: any) => outlineShadow(t, "#ffffff", "#1f5ecc", "#001a3a"),
   },
   {
     id: 15,
     family: "shadow",
     name: "Black + White Outline",
-    render: (t) => outlineShadow(t, "#111111", "#ffffff", "#888888"),
+    render: (t: any) => outlineShadow(t, "#111111", "#ffffff", "#888888"),
   },
   {
     id: 16,
     family: "shadow",
     name: "Yellow Marquee",
-    render: (t) => outlineShadow(t, "#ffe600", "#222222", "#000000"),
+    render: (t: any) => outlineShadow(t, "#ffe600", "#222222", "#000000"),
   },
   {
     id: 17,
     family: "shadow",
     name: "Silver Plate",
-    render: (t) => {
+    render: (t: any) => {
       const svg = outlineShadow(t, "url(#ft-silver)", "#333", "#222");
       const id = "ft-silver-" + Math.random().toString(36).slice(2, 6);
       const defs = svg.querySelector("defs") || svg.insertBefore(svgEl("defs"), svg.firstChild);
@@ -422,7 +422,7 @@ export const FANCY_TEXT_STYLES = [
     id: 18,
     family: "shadow",
     name: "Cyan / Magenta",
-    render: (t) => outlineShadow(t, "#33e8ff", "#cc1f9c", "#1a0033"),
+    render: (t: any) => outlineShadow(t, "#33e8ff", "#cc1f9c", "#1a0033"),
   },
 
   // 19–24 3D extrude
@@ -430,37 +430,37 @@ export const FANCY_TEXT_STYLES = [
     id: 19,
     family: "extrude",
     name: "3D Red",
-    render: (t) => extrude3d(t, "#ff4040", "#7a0000", 7),
+    render: (t: any) => extrude3d(t, "#ff4040", "#7a0000", 7),
   },
   {
     id: 20,
     family: "extrude",
     name: "3D Blue",
-    render: (t) => extrude3d(t, "#5095ff", "#003070", 7),
+    render: (t: any) => extrude3d(t, "#5095ff", "#003070", 7),
   },
   {
     id: 21,
     family: "extrude",
     name: "3D Green",
-    render: (t) => extrude3d(t, "#52d960", "#0a4a14", 7),
+    render: (t: any) => extrude3d(t, "#52d960", "#0a4a14", 7),
   },
   {
     id: 22,
     family: "extrude",
     name: "3D Gold",
-    render: (t) => extrude3d(t, "#ffd24a", "#7a4a00", 7),
+    render: (t: any) => extrude3d(t, "#ffd24a", "#7a4a00", 7),
   },
   {
     id: 23,
     family: "extrude",
     name: "3D Black",
-    render: (t) => extrude3d(t, "#1c1c1c", "#555555", 7),
+    render: (t: any) => extrude3d(t, "#1c1c1c", "#555555", 7),
   },
   {
     id: 24,
     family: "extrude",
     name: "3D Deep",
-    render: (t) => extrude3d(t, "#ffffff", "#3a3a8a", 12),
+    render: (t: any) => extrude3d(t, "#ffffff", "#3a3a8a", 12),
   },
 
   // 25–30 curved / warped
@@ -468,43 +468,43 @@ export const FANCY_TEXT_STYLES = [
     id: 25,
     family: "curved",
     name: "Arch Up",
-    render: (t) => curvedAuto(t, archUpPath, 130, "#cc1f1f", "#3a0000"),
+    render: (t: any) => curvedAuto(t, archUpPath, 130, "#cc1f1f", "#3a0000"),
   },
   {
     id: 26,
     family: "curved",
     name: "Arch Down",
-    render: (t) => curvedAuto(t, archDownPath, 160, "#1f5ecc", "#001a3a"),
+    render: (t: any) => curvedAuto(t, archDownPath, 160, "#1f5ecc", "#001a3a"),
   },
   {
     id: 27,
     family: "curved",
     name: "Wave",
-    render: (t) => curvedAuto(t, wavePath, 110, "#7a1fcc", "#1c003a"),
+    render: (t: any) => curvedAuto(t, wavePath, 110, "#7a1fcc", "#1c003a"),
   },
   {
     id: 28,
     family: "curved",
     name: "Slant Up",
-    render: (t) => curvedAuto(t, slantUpPath, 110, "#1f9c2f", "#003a04"),
+    render: (t: any) => curvedAuto(t, slantUpPath, 110, "#1f9c2f", "#003a04"),
   },
   {
     id: 29,
     family: "curved",
     name: "Slant Down",
-    render: (t) => curvedAuto(t, slantDnPath, 110, "#e0a020", "#3a2400"),
+    render: (t: any) => curvedAuto(t, slantDnPath, 110, "#e0a020", "#3a2400"),
   },
   {
     id: 30,
     family: "curved",
     name: "Button",
-    render: (t) => curvedAuto(t, buttonPath, 110, "#111111", "#dddddd"),
+    render: (t: any) => curvedAuto(t, buttonPath, 110, "#111111", "#dddddd"),
   },
 ];
 
 // ── Public render ────────────────────────────────────────────────────
 
-export function renderFancyText(text, styleId) {
+export function renderFancyText(text: any, styleId: any) {
   const style = FANCY_TEXT_STYLES.find((s) => s.id === Number(styleId));
   if (!style) return null;
   const svg = style.render(text || DEFAULT_TEXT);
@@ -539,7 +539,7 @@ export async function openFancyTextPicker({ initialText = "", initialStyle = nul
   let selectedId = Number(initialStyle) || FANCY_TEXT_STYLES[0].id;
   const tiles = new Map();
 
-  function buildTile(style) {
+  function buildTile(style: { id: any; family?: string; name: any; render?: (t: any) => SVGSVGElement; }) {
     const tile = document.createElement("button");
     tile.type = "button";
     tile.className = "ft-tile";
@@ -549,9 +549,8 @@ export async function openFancyTextPicker({ initialText = "", initialStyle = nul
     tile.addEventListener("dblclick", () => {
       selectTile(style.id);
       // Programmatically click the dialog's OK button.
-      const ok = /** @type {HTMLElement | null} */ (
-        document.querySelector(".cb-dialog .cb-dialog-btn.primary")
-      );
+      const ok = (
+        document.querySelector(".cb-dialog .cb-dialog-btn.primary") as HTMLElement | null);
       ok?.click();
     });
     grid.appendChild(tile);
@@ -559,7 +558,7 @@ export async function openFancyTextPicker({ initialText = "", initialStyle = nul
     renderTile(style.id);
   }
 
-  function renderTile(id) {
+  function renderTile(id: number) {
     const tile = tiles.get(id);
     if (!tile) return;
     const style = FANCY_TEXT_STYLES.find((s) => s.id === id);
@@ -575,7 +574,7 @@ export async function openFancyTextPicker({ initialText = "", initialStyle = nul
     tile.dataset.active = String(id === selectedId);
   }
 
-  function selectTile(id) {
+  function selectTile(id: number) {
     selectedId = id;
     for (const tileId of tiles.keys()) {
       tiles.get(tileId).dataset.active = String(tileId === id);

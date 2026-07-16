@@ -5,9 +5,9 @@ const DB_VERSION = 1;
 const STORE = "identity";
 const KEY = "me";
 
-let dbPromise = null;
-let cached = null;
-let loadPromise = null; // in-flight loadOrCreate(), shared by concurrent callers
+let dbPromise: Promise<unknown> = null;
+let cached: { signingPubkey: any; signingPrivateKey: CryptoKey; screenName: any; } = null;
+let loadPromise: Promise<{ signingPubkey: any; signingPrivateKey: CryptoKey; screenName: any; }> = null; // in-flight loadOrCreate(), shared by concurrent callers
 
 function openDb() {
   if (dbPromise) return dbPromise;
@@ -28,37 +28,36 @@ async function tx(mode = "readonly") {
   return db.transaction(STORE, mode).objectStore(STORE);
 }
 
-function reqP(req) {
+function reqP(req: { onsuccess: () => void; result: unknown; onerror: () => void; error: any; }) {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-function bytesToHex(bytes) {
+function bytesToHex(bytes: Iterable<unknown> | ArrayLike<unknown>) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function hexToBytes(hex) {
+function hexToBytes(hex: string) {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
   return out;
 }
 
-async function exportRaw(key) {
+async function exportRaw(key: CryptoKey) {
   const buf = await crypto.subtle.exportKey("raw", key);
   return new Uint8Array(buf);
 }
 
-async function exportPkcs8(key) {
+async function exportPkcs8(key: CryptoKey) {
   const buf = await crypto.subtle.exportKey("pkcs8", key);
   return new Uint8Array(buf);
 }
 
 async function generateKeypair() {
-  const kp = /** @type {CryptoKeyPair} */ (
-    await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])
-  );
+  const kp = (
+    await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]) as CryptoKeyPair);
   const pub = await exportRaw(kp.publicKey);
   const priv = await exportPkcs8(kp.privateKey);
   return {
@@ -91,7 +90,7 @@ export async function loadOrCreate() {
   return loadPromise;
 }
 
-async function rehydrate(rec) {
+async function rehydrate(rec: unknown) {
   const signingPrivateKey = await crypto.subtle.importKey(
     "pkcs8",
     rec.signingPrivKey,

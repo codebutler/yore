@@ -14,7 +14,7 @@
 const TYPE_DIR = "dir";
 const TYPE_FILE = "file";
 
-function vfsError(code, path) {
+function vfsError(code: string, path: any) {
   const e = new Error(`${code}: ${path}`);
   e.code = code;
   return e;
@@ -29,12 +29,12 @@ const DEV_DIR = "/dev";
 const DEV_NULL = "/dev/null";
 
 /** @param {import("../../vfs/index.js")} vfs the js/vfs module */
-export function createVfsAdapter(vfs) {
-  async function readWhole(path) {
+export function createVfsAdapter(vfs: import("../../vfs/index.js")) {
+  async function readWhole(path: any) {
     const blob = await vfs.readBlob(path);
     return new Uint8Array(await blob.arrayBuffer());
   }
-  async function readWholeOrEmpty(path) {
+  async function readWholeOrEmpty(path: any) {
     if (!(await vfs.stat(path))) return null;
     try {
       return await readWhole(path);
@@ -42,7 +42,7 @@ export function createVfsAdapter(vfs) {
       return new Uint8Array(0);
     }
   }
-  async function writeWhole(path, bytes) {
+  async function writeWhole(path: any, bytes: any[] | BlobPart | Uint8Array<any>) {
     if (typeof vfs.isWritablePath === "function" && !vfs.isWritablePath(path)) {
       throw vfsError("EROFS", path);
     }
@@ -55,7 +55,7 @@ export function createVfsAdapter(vfs) {
     return bytes.length;
   }
 
-  const stat = async (path) => {
+  const stat = async (path: string) => {
     if (path === DEV_NULL) return { type: TYPE_FILE, size: 0 };
     if (path === DEV_DIR) return { type: TYPE_DIR, size: 0 };
     const r = await vfs.stat(path);
@@ -63,22 +63,22 @@ export function createVfsAdapter(vfs) {
     return { type: r.type === "folder" ? TYPE_DIR : TYPE_FILE, size: r.size ?? 0 };
   };
 
-  const list = async (path) => {
+  const list = async (path: string) => {
     if (path === DEV_DIR) return [{ name: "null", type: TYPE_FILE }];
     const entries = await vfs.list(path);
-    return entries.map((e) => ({ name: e.name, type: e.type === "folder" ? TYPE_DIR : TYPE_FILE }));
+    return entries.map((e: { name: any; type: string; }) => ({ name: e.name, type: e.type === "folder" ? TYPE_DIR : TYPE_FILE }));
   };
 
   const sync = {
     stat,
     list,
-    async read(path, offset = 0, length = Infinity) {
+    async read(path: string, offset = 0, length = Infinity) {
       if (path === DEV_NULL) return new Uint8Array(0);
       const buf = await readWhole(path);
       const end = length === Infinity ? buf.length : Math.min(buf.length, offset + length);
       return buf.slice(Math.max(0, offset), Math.max(offset, end));
     },
-    async write(path, offset, bytes) {
+    async write(path: string, offset: number, bytes: string | any[] | ArrayLike<number>) {
       if (path === DEV_NULL) return bytes.length;
       const cur = (await readWholeOrEmpty(path)) ?? new Uint8Array(0);
       const end = offset + bytes.length;
@@ -88,29 +88,29 @@ export function createVfsAdapter(vfs) {
       await writeWhole(path, out);
       return bytes.length;
     },
-    async truncate(path, size) {
+    async truncate(path: string, size: number) {
       if (path === DEV_NULL) return;
       const cur = (await readWholeOrEmpty(path)) ?? new Uint8Array(0);
       const out = new Uint8Array(size);
       out.set(cur.subarray(0, size));
       await writeWhole(path, out);
     },
-    async mkdir(path) {
+    async mkdir(path: any) {
       if (typeof vfs.isWritablePath === "function" && !vfs.isWritablePath(path)) {
         throw vfsError("EROFS", path);
       }
       await vfs.mkdir(path);
     },
-    async remove(path) {
+    async remove(path: any) {
       await vfs.remove(path);
     },
   };
 
   const execHook = {
-    read: (path) => (path === DEV_NULL ? Promise.resolve(new Uint8Array(0)) : readWhole(path)),
-    write: (path, bytes) =>
+    read: (path: string) => (path === DEV_NULL ? Promise.resolve(new Uint8Array(0)) : readWhole(path)),
+    write: (path: string, bytes: string | any[]) =>
       path === DEV_NULL ? Promise.resolve(bytes.length) : writeWhole(path, bytes),
-    async append(path, bytes) {
+    async append(path: string, bytes: string | any[] | ArrayLike<number>) {
       if (path === DEV_NULL) return;
       const cur = (await readWholeOrEmpty(path)) ?? new Uint8Array(0);
       const out = new Uint8Array(cur.length + bytes.length);

@@ -35,23 +35,32 @@ const DEFAULT_ROWS = 24;
  *   close(): void,
  * }}
  */
-export function openPty(opts = {}) {
+export function openPty(opts: { cols?: number; rows?: number; } = {}): {
+    master: { write(b: Uint8Array): void; onData(cb: (b: Uint8Array) => void): () => void; };
+    slave: object;
+    ld: LineDiscipline;
+    setWinsize(cols: number, rows: number): void;
+    winsize(): { cols: number; rows: number; };
+    onSignal(cb: (sig: string) => void): () => void;
+    onResize(cb: (size: { cols: number; rows: number; }) => void): () => void;
+    close(): void;
+} {
   // The process reads cooked/raw input from here (its stdin).
   const slaveIn = new Stream();
   // The process writes stdout/stderr here; it's pumped to the master.
   const slaveOut = new Stream();
 
   /** @type {Set<(b: Uint8Array) => void>} terminal-side output listeners */
-  const masterListeners = new Set();
+  const masterListeners: Set<(b: Uint8Array) => void> = new Set();
   /** @type {Set<(sig: string) => void>} */
-  const signalListeners = new Set();
+  const signalListeners: Set<(sig: string) => void> = new Set();
   /** @type {Set<(size: { cols: number, rows: number }) => void>} */
-  const resizeListeners = new Set();
+  const resizeListeners: Set<(size: { cols: number; rows: number; }) => void> = new Set();
 
   let cols = opts.cols ?? DEFAULT_COLS;
   let rows = opts.rows ?? DEFAULT_ROWS;
 
-  const emitMaster = (bytes) => {
+  const emitMaster = (bytes: Uint8Array<ArrayBufferLike>) => {
     for (const cb of masterListeners) cb(bytes);
   };
 
@@ -69,8 +78,8 @@ export function openPty(opts = {}) {
   slaveOut.onData(emitMaster);
 
   const master = {
-    write: (bytes) => ld.write(bytes),
-    onData: (cb) => {
+    write: (bytes: string | any[] | Uint8Array<ArrayBuffer>) => ld.write(bytes),
+    onData: (cb: { (b: Uint8Array): void; (b: Uint8Array): void; }) => {
       masterListeners.add(cb);
       return () => masterListeners.delete(cb);
     },
@@ -82,17 +91,17 @@ export function openPty(opts = {}) {
   const slave = {
     read: () => slaveIn.read(),
     readAll: () => slaveIn.readAll(),
-    onData: (cb) => slaveIn.onData(cb),
-    onEnd: (cb) => slaveIn.onEnd(cb),
+    onData: (cb: (b: Uint8Array) => void) => slaveIn.onData(cb),
+    onEnd: (cb: () => void) => slaveIn.onEnd(cb),
     [Symbol.asyncIterator]: () => slaveIn[Symbol.asyncIterator](),
-    write: (bytes) => slaveOut.write(bytes),
+    write: (bytes: Uint8Array<ArrayBufferLike>) => slaveOut.write(bytes),
     end: () => slaveOut.end(),
     get closed() {
       return slaveIn.closed;
     },
   };
 
-  const setWinsize = (c, r) => {
+  const setWinsize = (c: number, r: number) => {
     cols = c;
     rows = r;
     // The kernel turns this into SIGWINCH for the foreground group; the shell

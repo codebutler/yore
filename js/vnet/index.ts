@@ -54,7 +54,7 @@ let nextPortId = 1;
 // pumpWaiting.
 const POOL_SIZE = 8;
 /** @type {Array<ReturnType<typeof makeSlot>>} */
-let tapPool = [];
+let tapPool: Array<ReturnType<typeof makeSlot>> = [];
 
 function loadConfig() {
   try {
@@ -76,7 +76,7 @@ function loadEnabledPref() {
     return true;
   }
 }
-function persistEnabled(val) {
+function persistEnabled(val: boolean) {
   try {
     localStorage.setItem(ENABLED_KEY, val ? "1" : "0");
   } catch {}
@@ -126,7 +126,7 @@ export async function setConfig(next) {
  *   user's enabled-preference so it auto-restores on reboot; a transient
  *   guest-boot auto-enable passes persist:false to leave the preference alone.
  */
-export async function enable({ persist: persistPref = true } = {}) {
+export async function enable({ persist: persistPref = true }: { persist?: boolean; } = {}) {
   if (persistPref) persistEnabled(true);
   if (enabled) return;
   const { ip: gw, prefix } = parseCidr(config.gatewayCidr);
@@ -186,7 +186,7 @@ export async function enable({ persist: persistPref = true } = {}) {
  * @param {{ persist?: boolean }} [opts] persist (default true) clears the saved
  *   enabled-preference. See enable() for the persist:false case.
  */
-export async function disable({ persist: persistPref = true } = {}) {
+export async function disable({ persist: persistPref = true }: { persist?: boolean; } = {}) {
   if (persistPref) persistEnabled(false);
   if (!enabled) return;
 
@@ -220,9 +220,9 @@ export async function disable({ persist: persistPref = true } = {}) {
  * @param {typeof DEFAULT_CONFIG} cfg
  * @returns {Function}
  */
-function buildDnsRequestHandler(cfg) {
+function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
   /** @type {Map<string, string>} */
-  const aRecords = new Map();
+  const aRecords: Map<string, string> = new Map();
   for (const r of cfg.dnsRecords || []) {
     aRecords.set(r.name.toLowerCase(), r.ip);
   }
@@ -241,7 +241,7 @@ function buildDnsRequestHandler(cfg) {
  * silently dropped, and pumpWaiting() attaches it when a slot frees (#434).
  * @param {any} p port record from addPort
  */
-function attachPort(p) {
+function attachPort(p: any) {
   const slot = tapPool.find((s) => !s.leased());
   if (!slot) {
     p.waiting = true;
@@ -255,7 +255,7 @@ function attachPort(p) {
 }
 
 /** Release a port's slot lease (idempotent). @param {any} p */
-function detachFromSlot(p) {
+function detachFromSlot(p: any) {
   p.release?.();
   p.release = null;
   p.waiting = false;
@@ -281,7 +281,7 @@ function pumpWaiting() {
  * @param {{ mac?: string }} [opts]
  * @returns {{ id: string, detach(): void }}
  */
-export function addPort(stream, opts = {}) {
+export function addPort(stream: { readable: ReadableStream; writable: WritableStream; }, opts: { mac?: string; } = {}): { id: string; detach(): void; } {
   const n = nextPortId++;
   const id = `port${n}`;
   const mac = opts.mac || `52:54:00:cb:01:${String(n).padStart(2, "0")}`;
@@ -330,7 +330,7 @@ export function getStatus() {
  * DhcpLease = { ip, mac, expiresAt } — no hostname field; we expose null.
  * @param {{ mac: string, ip: string, expiresAt: number }} l
  */
-function leaseShape(l) {
+function leaseShape(l: { mac: string; ip: string; expiresAt: number; }) {
   return { mac: l.mac, ip: l.ip, hostname: null };
 }
 
@@ -343,7 +343,7 @@ function leaseShape(l) {
  * @param {{ timeoutMs?: number }} [opts]
  * @returns {Promise<boolean>}
  */
-export async function ping(ip, { timeoutMs = 3000 } = {}) {
+export async function ping(ip: string, { timeoutMs = 3000 }: { timeoutMs?: number; } = {}): Promise<boolean> {
   if (!enabled || !stack) return false;
   let session = null;
   try {

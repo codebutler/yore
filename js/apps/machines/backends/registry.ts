@@ -11,10 +11,10 @@ const LOADERS = {
 };
 
 /** @type {Record<string, Backend>} */
-const cache = { mock: mockBackend };
+const cache: Record<string, Backend> = { mock: mockBackend };
 
 /** Resolve a backend by id (async — v86 loads on first use). */
-export async function getBackend(id) {
+export async function getBackend(id: string) {
   if (cache[id]) return cache[id];
   const loader = LOADERS[id];
   if (!loader) throw new Error(`Unknown backend: ${id}`);
@@ -31,7 +31,7 @@ export const GALLERY_BACKEND_IDS = ["v86", "minivmac", "qemu"];
  * available synchronously without loading the engine module.
  * @type {Record<string, string>}
  */
-export const BACKEND_LABELS = {
+export const BACKEND_LABELS: Record<string, string> = {
   v86: "v86 (x86 PC)",
   minivmac: "Mini vMac (68k Mac)",
   qemu: "QEMU (x86-64 PC)",

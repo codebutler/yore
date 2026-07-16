@@ -13,13 +13,13 @@
 
 const enc = new TextEncoder();
 
-function b64url(bytes) {
+function b64url(bytes: Uint8Array<ArrayBuffer>) {
   let s = "";
   for (const b of bytes) s += String.fromCharCode(b);
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function hexToBytes(hex) {
+function hexToBytes(hex: string) {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   return out;
@@ -34,7 +34,7 @@ export function randomNonce() {
 }
 
 // Public, one-way room id. Relays see only this hash; the secret stays in the link.
-export async function roomIdForSecret(secret) {
+export async function roomIdForSecret(secret: string) {
   const hash = await crypto.subtle.digest("SHA-256", enc.encode("cb-room|" + secret));
   return b64url(new Uint8Array(hash));
 }
@@ -46,7 +46,7 @@ export function buildJoinUrl({ scheme, secret, hostPubkey }) {
 }
 
 // `url` is the URL object url-schemes hands to openUrl(url, parsed).
-export function parseJoinParams(url) {
+export function parseJoinParams(url: URL) {
   if (!url || url.pathname !== "join") return null;
   const secret = url.searchParams.get("s");
   const hostPubkey = url.searchParams.get("k");
@@ -55,7 +55,7 @@ export function parseJoinParams(url) {
 }
 
 // Host side: sign roomId||nonce with our Ed25519 private key (a CryptoKey).
-export async function signRoomNonce(signingPrivateKey, roomId, nonce) {
+export async function signRoomNonce(signingPrivateKey: CryptoKey, roomId: string, nonce: string) {
   const sig = await crypto.subtle.sign(
     "Ed25519",
     signingPrivateKey,
@@ -65,7 +65,7 @@ export async function signRoomNonce(signingPrivateKey, roomId, nonce) {
 }
 
 // Peer side: verify a host's signature against the pubkey (hex) from the link.
-export async function verifyRoomNonce(hostPubkeyHex, roomId, nonce, sig) {
+export async function verifyRoomNonce(hostPubkeyHex: string, roomId: string, nonce: string, sig: BufferSource | Uint8Array<ArrayBufferLike>) {
   try {
     const key = await crypto.subtle.importKey(
       "raw",

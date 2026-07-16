@@ -7,8 +7,8 @@ import { createSerialBridge } from "./v86-serial-bridge.ts";
 import { createQgaClient } from "../../../guest-agent/qga.ts";
 
 function fakeWorker() {
-  const posted = [];
-  return { posted, postMessage: (m) => posted.push(m) };
+  const posted: any[] = [];
+  return { posted, postMessage: (m: any) => posted.push(m) };
 }
 
 test("host→guest: channel.write posts a serial-in message with the uart", () => {
@@ -24,7 +24,7 @@ test("host→guest: channel.write posts a serial-in message with the uart", () =
 test("guest→host: deliver() reaches the channel's onData; no-op before it's set", () => {
   const bridge = createSerialBridge(fakeWorker(), 1);
   expect(() => bridge.deliver(new Uint8Array([1]))).not.toThrow();
-  const got = [];
+  const got: (Iterable<unknown> | ArrayLike<unknown>)[] = [];
   bridge.channel.onData((b) => got.push(b));
   bridge.deliver(new Uint8Array([4, 5]));
   expect(got).toHaveLength(1);

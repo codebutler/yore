@@ -20,7 +20,7 @@
 // True if `src` has a non-zero open-bracket depth or a clear continuation
 // operator at the end — the user is mid-expression, REPL should keep
 // reading instead of dispatching.
-export function needsMore(src) {
+export function needsMore(src: string) {
   const s = stripStringsAndComments(src);
   let depth = 0;
   for (let i = 0; i < s.length; i++) {
@@ -50,7 +50,7 @@ export function needsMore(src) {
 // length so brace-depth + ending-operator scans don't get fooled by
 // braces / brackets inside text. Wren strings use double quotes with \"
 // escapes; line comments are //…, block comments are /* … */.
-function stripStringsAndComments(s) {
+function stripStringsAndComments(s: string | any[]) {
   let out = "";
   let i = 0;
   while (i < s.length) {
@@ -99,7 +99,7 @@ const STMT_PREFIX =
 // True if the buffer looks like a bare expression we should rewrite as
 // `var __r = (…); if (__r != null) System.print(__r)`. False for explicit
 // statements (var/class/if/for/…) and assignments to a name.
-export function looksLikeExpression(src) {
+export function looksLikeExpression(src: string) {
   const trimmed = src.trim();
   if (!trimmed) return false;
   if (STMT_PREFIX.test(trimmed)) return false;
@@ -127,7 +127,7 @@ export function looksLikeExpression(src) {
 // Build the line(s) to actually feed to vm.interpret. `counter` lets each
 // prompt get a unique result variable so subsequent expressions don't
 // trip Wren's "Variable is already declared" error in the module.
-export function buildInterpretSource(src, counter) {
+export function buildInterpretSource(src: string, counter: number) {
   if (!looksLikeExpression(src)) return src;
   const v = `replR${counter}`;
   return `var ${v} = (${src})\nif (${v} != null) System.print(${v})\n`;
@@ -138,10 +138,10 @@ export function buildInterpretSource(src, counter) {
  * REPL session but not the window close.
  */
 export function createHistory() {
-  const items = [];
+  const items: any[] = [];
   let cursor = -1;
   return {
-    push(line) {
+    push(line: string) {
       if (!line.trim()) return;
       if (items[items.length - 1] === line) {
         cursor = items.length;

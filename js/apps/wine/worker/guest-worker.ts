@@ -9,10 +9,10 @@
 // exactly like page code does. Messages that arrive while guest-main.ts is
 // still loading (the shell posts "boot" immediately after new Worker()) are
 // buffered and replayed in order once the handler exists.
-const scope = /** @type {any} */ (self);
+const scope = (self as any);
 
-let handler = null;
-const queue = [];
+let handler: (arg0: any) => void = null;
+const queue: any[] = [];
 
 scope.onmessage = (e) => {
   if (handler) handler(e.data);

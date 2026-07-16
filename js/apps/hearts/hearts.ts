@@ -17,18 +17,135 @@
 //   N hand                                    [trick: N S W E around center]
 //   W hand                                    E hand
 //   S hand (face-up, draggable)               score panel
+//
+// DOM-typed driver (`.claude/rules/gui-apps.md`'s `.hostEl()` seam): checked
+// with the real `dom` lib by tsconfig.drivers.json, zero `any`. The
+// card-engine modules it rides (deck/pile/card-el/anim/sfx) stay .js and
+// untyped, so this file wraps each import with a small typed function at the
+// seam rather than letting `any` leak into the game logic below.
 
-import { makeDeck, shuffle } from "../../card-engine/deck.js";
+import { makeDeck as makeDeckRaw, shuffle as shuffleRaw } from "../../card-engine/deck.js";
 import {
-  makePile,
-  pushCard,
-  relayout,
-  relayoutAll,
-  animateToSlot,
+  makePile as makePileRaw,
+  pushCard as pushCardRaw,
+  relayout as relayoutRaw,
+  relayoutAll as relayoutAllRaw,
+  animateToSlot as animateToSlotRaw,
 } from "../../card-engine/pile.js";
-import { setFaceUp } from "../../card-engine/card-el.js";
-import { moveTo } from "../../card-engine/anim.js";
-import { play as sfx } from "../../card-engine/sfx.js";
+import { setFaceUp as setFaceUpRaw } from "../../card-engine/card-el.js";
+import { moveTo as moveToRaw } from "../../card-engine/anim.js";
+import { play as sfxRaw } from "../../card-engine/sfx.js";
+
+// ── Domain types ──────────────────────────────────────────────────────
+
+export type Suit = "♣" | "♦" | "♥" | "♠";
+export type Seat = "S" | "W" | "N" | "E";
+type PassDir = "left" | "right" | "across" | "keep";
+type PassDirActive = Exclude<PassDir, "keep">;
+type Phase = "idle" | "pass-select" | "pass-wait" | "play" | "over";
+
+export interface Card {
+  id: string;
+  suit: Suit;
+  rank: number; // 1..13 (1 = Ace, 11 = J, 12 = Q, 13 = K)
+  faceUp: boolean;
+}
+
+interface Pile {
+  id: string;
+  type: string;
+  el: HTMLElement;
+  fan: number;
+  fanX: number;
+  cards: Card[];
+  x: number;
+  y: number;
+}
+
+interface TrickEntry {
+  seat: Seat;
+  card: Card;
+}
+
+interface Player {
+  hand: Card[];
+  score: number;
+  takenThisHand: Card[];
+}
+
+export interface HeartsSavedState {
+  scores: Partial<Record<Seat, number>>;
+  handNum: number;
+}
+
+export interface HeartsCtx {
+  history: {
+    commit(snapshot: unknown): void;
+    undo(): unknown;
+    canUndo(): boolean;
+    clear(): void;
+    size(): number;
+  };
+  markDirty?(): void;
+  onWin?(): void;
+  onLose?(): void;
+  restore?: Partial<HeartsSavedState> | null;
+}
+
+export interface HeartsHandle {
+  id: string;
+  label: string;
+  unmount(): void;
+  newGame(): void;
+  undo(): boolean;
+  serialize(): HeartsSavedState;
+  canUndo(): boolean;
+  minSize: { w: number; h: number };
+}
+
+// ── card-engine seam (untyped .js modules, wrapped once here) ──────────
+
+function makeDeck(deckIdx: number): Card[] {
+  return makeDeckRaw(deckIdx) as Card[];
+}
+function shuffle(cards: Card[]): Card[] {
+  return shuffleRaw(cards) as Card[];
+}
+
+interface PileOpts {
+  id: string;
+  type: string;
+  x: number;
+  y: number;
+  fanX?: number;
+  fan?: number;
+}
+function makePile(opts: PileOpts): Pile {
+  return makePileRaw(opts) as Pile;
+}
+function pushCard(pile: Pile, card: Card, board: HTMLElement): void {
+  pushCardRaw(pile, card, board);
+}
+function relayout(pile: Pile): void {
+  relayoutRaw(pile);
+}
+function relayoutAll(piles: Record<string, Pile>): void {
+  relayoutAllRaw(piles);
+}
+function animateToSlot(pile: Pile, index: number): Promise<void> {
+  return animateToSlotRaw(pile, index) as Promise<void>;
+}
+function setFaceUp(el: HTMLElement, card: Card, faceUp: boolean): void {
+  setFaceUpRaw(el, card, faceUp);
+}
+function moveTo(el: HTMLElement, x: number, y: number): Promise<void> {
+  return moveToRaw(el, x, y) as Promise<void>;
+}
+function sfx(cue: string): void {
+  sfxRaw(cue);
+}
+
+// ── Constants ────────────────────────────────────────────────────────
 
 export const MIN_W = 720;
 export const MIN_H = 500;
@@ -36,43 +153,41 @@ export const MIN_H = 500;
 export const id = "hearts";
 export const label = "Hearts";
 
-const SEATS = ["S", "W", "N", "E"]; // clockwise from south
-const PASS_CYCLE = ["left", "right", "across", "keep"];
+const SEATS: Seat[] = ["S", "W", "N", "E"]; // clockwise from south
+const PASS_CYCLE: PassDir[] = ["left", "right", "across", "keep"];
 // Direction maps: who does seat X pass to?
-const PASS_TO = {
+const PASS_TO: Record<PassDirActive, Record<Seat, Seat>> = {
   left: { S: "W", W: "N", N: "E", E: "S" },
   right: { S: "E", W: "S", N: "W", E: "N" },
   across: { S: "N", W: "E", N: "S", E: "W" },
-  keep: {},
 };
 
-export function mount(boardEl, ctx) {
+export function mount(boardEl: HTMLElement, ctx: HeartsCtx): HeartsHandle {
   // Player state. hand: array of cards. takenThisHand: array of penalty
   // cards captured this deal. score: cumulative match score.
-  const players = {
+  const players: Record<Seat, Player> = {
     S: { hand: [], score: 0, takenThisHand: [] },
     W: { hand: [], score: 0, takenThisHand: [] },
     N: { hand: [], score: 0, takenThisHand: [] },
     E: { hand: [], score: 0, takenThisHand: [] },
   };
   let handNum = 0; // 0,1,2,3,...; passDir cycles
-  let phase = "idle"; // 'pass-select' | 'pass-wait' | 'play' | 'over'
-  let leadSeat = "S"; // whose turn to play next
-  let trick = []; // [{seat, card}]
+  let phase: Phase = "idle";
+  let leadSeat: Seat = "S"; // whose turn to play next
+  let trick: TrickEntry[] = [];
   let heartsBroken = false;
-  let selected = new Set(); // card ids selected for passing
-  let _pendingPasses = null; // outgoing passes during pass-wait
-  let passDir = "left";
-  let piles = {};
-  let statusEl = null;
-  let passBtnEl = null;
-  let scoreEl = null;
-  let pointerHandler = null;
+  const selected = new Set<string>(); // card ids selected for passing
+  let passDir: PassDir = "left";
+  let piles: Record<string, Pile> = {};
+  let statusEl: HTMLDivElement | null = null;
+  let passBtnEl: HTMLButtonElement | null = null;
+  let scoreEl: HTMLDivElement | null = null;
+  let pointerHandler: ((e: PointerEvent) => void) | null = null;
   // Track pending timers so unmount can cancel them cleanly. Without this,
   // AI moves and trick resolution can fire after the game's been swapped
   // out, leading to stale-state writes.
-  const timers = new Set();
-  function later(fn, ms) {
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  function later(fn: () => void, ms: number): ReturnType<typeof setTimeout> {
     const t = setTimeout(() => {
       timers.delete(t);
       fn();
@@ -80,16 +195,16 @@ export function mount(boardEl, ctx) {
     timers.add(t);
     return t;
   }
-  function clearTimers() {
+  function clearTimers(): void {
     for (const t of timers) clearTimeout(t);
     timers.clear();
   }
 
-  function passDirFor(n) {
-    return PASS_CYCLE[n % 4];
+  function passDirFor(n: number): PassDir {
+    return PASS_CYCLE[n % 4] as PassDir;
   }
 
-  function build() {
+  function build(): void {
     boardEl.replaceChildren();
     piles = {};
     // hands
@@ -119,16 +234,18 @@ export function mount(boardEl, ctx) {
     boardEl.appendChild(scoreEl);
 
     // single pointerdown listener for human plays
-    pointerHandler = (e) => {
+    pointerHandler = (e: PointerEvent) => {
       const cardEl = findCardEl(e.target);
       if (!cardEl) return;
-      const id = cardEl.dataset.id;
-      onHumanClick(id, e);
+      const cardId = cardEl.dataset.id;
+      if (!cardId) return;
+      onHumanClick(cardId, e);
     };
     boardEl.addEventListener("pointerdown", pointerHandler);
   }
 
-  function findCardEl(el) {
+  function findCardEl(target: EventTarget | null): HTMLElement | null {
+    let el = target as HTMLElement | null;
     while (el && el !== boardEl) {
       if (el.classList && el.classList.contains("card")) return el;
       el = el.parentElement;
@@ -136,7 +253,11 @@ export function mount(boardEl, ctx) {
     return null;
   }
 
-  function newHand() {
+  function cardEl(cardId: string): HTMLElement | null {
+    return boardEl.querySelector(`.card[data-id="${cardId}"]`) as HTMLElement | null;
+  }
+
+  function newHand(): void {
     // reset hand-scoped state
     for (const seat of SEATS) {
       players[seat].hand = [];
@@ -145,7 +266,6 @@ export function mount(boardEl, ctx) {
     trick = [];
     heartsBroken = false;
     selected.clear();
-    _pendingPasses = null;
     passDir = passDirFor(handNum);
 
     // remove existing card DOM
@@ -157,6 +277,7 @@ export function mount(boardEl, ctx) {
     for (let i = 0; i < 13; i++) {
       for (const seat of SEATS) {
         const card = deck.pop();
+        if (!card) continue;
         card.faceUp = seat === "S";
         players[seat].hand.push(card);
         pushCard(piles[seat], card, boardEl);
@@ -183,15 +304,15 @@ export function mount(boardEl, ctx) {
     ctx.markDirty?.();
   }
 
-  function sortHand(hand) {
-    const order = { "♣": 0, "♦": 1, "♥": 2, "♠": 3 };
+  function sortHand(hand: Card[]): void {
+    const order: Record<Suit, number> = { "♣": 0, "♦": 1, "♥": 2, "♠": 3 };
     hand.sort((a, b) => order[a.suit] - order[b.suit] || a.rank - b.rank);
   }
 
-  function findHolder(label) {
-    // label like '2♣'
-    const rank = label === "A♠" ? 1 : label === "Q♠" ? 12 : 2;
-    const suit = label.slice(-1);
+  function findHolder(cardLabel: string): Seat {
+    // cardLabel like '2♣'
+    const rank = cardLabel === "A♠" ? 1 : cardLabel === "Q♠" ? 12 : 2;
+    const suit = cardLabel.slice(-1) as Suit;
     for (const seat of SEATS) {
       for (const c of players[seat].hand) {
         if (c.suit === suit && c.rank === rank) return seat;
@@ -200,11 +321,11 @@ export function mount(boardEl, ctx) {
     return "S";
   }
 
-  function updateStatus() {
-    if (!statusEl) return;
+  function updateStatus(): void {
+    if (!statusEl || !passBtnEl) return;
     let txt = "";
     if (phase === "pass-select") {
-      const target = PASS_TO[passDir]["S"];
+      const target = PASS_TO[passDir as PassDirActive]["S"];
       txt = `Pass 3 to ${target} (${selected.size}/3)`;
       passBtnEl.style.display = "";
       passBtnEl.disabled = selected.size !== 3;
@@ -219,9 +340,9 @@ export function mount(boardEl, ctx) {
     statusEl.textContent = txt;
   }
 
-  function renderScore() {
+  function renderScore(): void {
     if (!scoreEl) return;
-    const taken = (seat) => {
+    const taken = (seat: Seat): number => {
       let h = 0,
         q = 0;
       for (const c of players[seat].takenThisHand) {
@@ -239,18 +360,21 @@ export function mount(boardEl, ctx) {
     }
   }
 
-  function onPassClick() {
+  function onPassClick(): void {
     if (phase !== "pass-select" || selected.size !== 3) return;
     // Capture human's passes
-    const outgoing = { S: [], W: [], N: [], E: [] };
-    outgoing.S = [...selected].map((id) => players.S.hand.find((c) => c.id === id)).filter(Boolean);
+    const outgoing: Record<Seat, Card[]> = { S: [], W: [], N: [], E: [] };
+    outgoing.S = [...selected]
+      .map((cardId) => players.S.hand.find((c) => c.id === cardId))
+      .filter((c): c is Card => Boolean(c));
     // AI picks 3 cards each
-    for (const seat of ["W", "N", "E"]) {
+    for (const seat of ["W", "N", "E"] as Seat[]) {
       outgoing[seat] = aiPickPass(seat, passDir);
     }
     // Apply passes simultaneously
+    const activeDir = passDir as PassDirActive;
     for (const seat of SEATS) {
-      const target = PASS_TO[passDir][seat];
+      const target = PASS_TO[activeDir][seat];
       const passed = outgoing[seat];
       players[seat].hand = players[seat].hand.filter((c) => !passed.includes(c));
       players[target].hand.push(...passed);
@@ -268,7 +392,7 @@ export function mount(boardEl, ctx) {
     // animate each card to its new slot.
     for (const seat of SEATS) {
       for (const c of players[seat].hand) {
-        const el = boardEl.querySelector(`.card[data-id="${c.id}"]`);
+        const el = cardEl(c.id);
         if (!el) continue;
         el.dataset.pile = seat;
         setFaceUp(el, c, c.faceUp);
@@ -278,14 +402,14 @@ export function mount(boardEl, ctx) {
     // animate-then-relayout: animateToSlot reads each card's existing
     // left/top as the start, so we call it before relayoutAll would
     // teleport the cards.
-    const animMoves = [];
+    const animMoves: Promise<void>[] = [];
     for (const seat of SEATS) {
       const p = piles[seat];
       for (let i = 0; i < p.cards.length; i++) {
         animMoves.push(animateToSlot(p, i));
       }
     }
-    Promise.all(animMoves);
+    void Promise.all(animMoves);
     phase = "play";
     leadSeat = findHolder("2♣");
     sfx("flip");
@@ -293,23 +417,23 @@ export function mount(boardEl, ctx) {
     maybeAiTurn();
   }
 
-  function onHumanClick(id, _e) {
+  function onHumanClick(cardId: string, _e: PointerEvent): void {
     if (phase === "pass-select") {
-      const card = players.S.hand.find((c) => c.id === id);
+      const card = players.S.hand.find((c) => c.id === cardId);
       if (!card) return;
-      if (selected.has(id)) {
-        selected.delete(id);
-        boardEl.querySelector(`.card[data-id="${id}"]`)?.classList.remove("hearts-selected");
+      if (selected.has(cardId)) {
+        selected.delete(cardId);
+        cardEl(cardId)?.classList.remove("hearts-selected");
       } else {
         if (selected.size >= 3) return;
-        selected.add(id);
-        boardEl.querySelector(`.card[data-id="${id}"]`)?.classList.add("hearts-selected");
+        selected.add(cardId);
+        cardEl(cardId)?.classList.add("hearts-selected");
       }
       updateStatus();
       return;
     }
     if (phase === "play" && leadSeat === "S") {
-      const card = players.S.hand.find((c) => c.id === id);
+      const card = players.S.hand.find((c) => c.id === cardId);
       if (!card) return;
       if (!isLegalPlay("S", card)) {
         sfx("invalid");
@@ -319,7 +443,7 @@ export function mount(boardEl, ctx) {
     }
   }
 
-  function isLegalPlay(seat, card) {
+  function isLegalPlay(seat: Seat, card: Card): boolean {
     const hand = players[seat].hand;
     // First trick of the hand: 2♣ must be led, no points may be discarded.
     const firstTrick = isFirstTrickOfHand();
@@ -348,9 +472,7 @@ export function mount(boardEl, ctx) {
     return true;
   }
 
-  function isFirstTrickOfHand() {
-    let played = 0;
-    for (const seat of SEATS) played += players[seat].takenThisHand.length;
+  function isFirstTrickOfHand(): boolean {
     if (trick.length === 0) {
       // Are we *about* to start the first trick (no one has played at all)?
       let cardsInHands = 0;
@@ -363,13 +485,13 @@ export function mount(boardEl, ctx) {
     return cardsInHands >= 52 - trick.length;
   }
 
-  function playCard(seat, card) {
+  function playCard(seat: Seat, card: Card): void {
     // Remove from hand
     players[seat].hand = players[seat].hand.filter((c) => c !== card);
     piles[seat].cards = players[seat].hand.slice();
     // Face up before placing
     card.faceUp = true;
-    const el = boardEl.querySelector(`.card[data-id="${card.id}"]`);
+    const el = cardEl(card.id);
     if (el) setFaceUp(el, card, true);
     // Mark hearts broken
     if (card.suit === "♥") heartsBroken = true;
@@ -380,7 +502,7 @@ export function mount(boardEl, ctx) {
     if (el) {
       el.style.zIndex = "900";
       const dest = { x: trickPile.x, y: trickPile.y };
-      moveTo(el, dest.x, dest.y).then(() => {
+      void moveTo(el, dest.x, dest.y).then(() => {
         el.style.zIndex = "900";
       });
     }
@@ -396,12 +518,12 @@ export function mount(boardEl, ctx) {
     maybeAiTurn();
   }
 
-  function nextSeat(seat) {
+  function nextSeat(seat: Seat): Seat {
     const i = SEATS.indexOf(seat);
     return SEATS[(i + 1) % 4];
   }
 
-  function resolveTrick() {
+  function resolveTrick(): void {
     const ledSuit = trick[0].card.suit;
     let winner = trick[0];
     for (const entry of trick) {
@@ -415,7 +537,7 @@ export function mount(boardEl, ctx) {
     // Award captured cards to winner
     for (const entry of trick) {
       players[winner.seat].takenThisHand.push(entry.card);
-      const el = boardEl.querySelector(`.card[data-id="${entry.card.id}"]`);
+      const el = cardEl(entry.card.id);
       if (el) el.remove();
       piles["t" + entry.seat].cards = [];
     }
@@ -434,8 +556,8 @@ export function mount(boardEl, ctx) {
     maybeAiTurn();
   }
 
-  let matchOverEl = null;
-  function showMatchOver(ranked) {
+  let matchOverEl: HTMLDivElement | null = null;
+  function showMatchOver(ranked: Seat[]): void {
     if (matchOverEl) matchOverEl.remove();
     matchOverEl = document.createElement("div");
     matchOverEl.className = "hearts-match-over";
@@ -472,8 +594,8 @@ export function mount(boardEl, ctx) {
     boardEl.appendChild(matchOverEl);
   }
 
-  function scoreHand() {
-    const got = {};
+  function scoreHand(): void {
+    const got: Record<Seat, number> = { S: 0, W: 0, N: 0, E: 0 };
     for (const seat of SEATS) {
       let p = 0;
       for (const c of players[seat].takenThisHand) {
@@ -510,7 +632,7 @@ export function mount(boardEl, ctx) {
     later(newHand, 1200);
   }
 
-  function maybeAiTurn() {
+  function maybeAiTurn(): void {
     if (phase !== "play") return;
     if (leadSeat === "S") return;
     later(() => {
@@ -522,9 +644,9 @@ export function mount(boardEl, ctx) {
 
   // ── AI ─────────────────────────────────────────────────────────────
 
-  function aiPickPass(seat, _dir) {
+  function aiPickPass(seat: Seat, _dir: PassDir): Card[] {
     const hand = players[seat].hand.slice();
-    const chosen = [];
+    const chosen: Card[] = [];
     // Q♠ is liability if you have <4 spades or no low spades to push it
     const spades = hand.filter((c) => c.suit === "♠");
     const hasQS = spades.find((c) => c.rank === 12);
@@ -539,7 +661,7 @@ export function mount(boardEl, ctx) {
     }
     // Fill with high non-spade cards from short suits (to enable voiding)
     const rest = hand.filter((c) => !chosen.includes(c));
-    const bySuit = { "♣": [], "♦": [], "♥": [], "♠": [] };
+    const bySuit: Record<Suit, Card[]> = { "♣": [], "♦": [], "♥": [], "♠": [] };
     for (const c of rest) bySuit[c.suit].push(c);
     for (const s of Object.values(bySuit)) s.sort((a, b) => b.rank - a.rank);
     // Prefer high hearts (A♥, K♥, Q♥)
@@ -557,12 +679,15 @@ export function mount(boardEl, ctx) {
     // Fallback: highest of anything
     if (chosen.length < 3) {
       const remaining = hand.filter((c) => !chosen.includes(c)).sort((a, b) => b.rank - a.rank);
-      while (chosen.length < 3 && remaining.length) chosen.push(remaining.shift());
+      while (chosen.length < 3 && remaining.length) {
+        const next = remaining.shift();
+        if (next) chosen.push(next);
+      }
     }
     return chosen.slice(0, 3);
   }
 
-  function aiPick(seat) {
+  function aiPick(seat: Seat): Card | null {
     const hand = players[seat].hand;
     if (hand.length === 0) return null;
     const firstTrick = isFirstTrickOfHand();
@@ -592,8 +717,8 @@ export function mount(boardEl, ctx) {
       }
       // Normal: lead lowest from longest non-heart suit
       const bySuit = groupBy(hand);
-      const order = ["♣", "♦", "♠", "♥"];
-      let pick = null;
+      const order: Suit[] = ["♣", "♦", "♠", "♥"];
+      let pick: Card | null = null;
       for (const s of order) {
         const list = bySuit[s];
         if (!list || list.length === 0) continue;
@@ -655,15 +780,15 @@ export function mount(boardEl, ctx) {
     return hand[hand.length - 1];
   }
 
-  function groupBy(cards) {
-    const out = { "♣": [], "♦": [], "♥": [], "♠": [] };
+  function groupBy(cards: Card[]): Record<Suit, Card[]> {
+    const out: Record<Suit, Card[]> = { "♣": [], "♦": [], "♥": [], "♠": [] };
     for (const c of cards) out[c.suit].push(c);
     return out;
   }
 
   // ── Lifecycle ──────────────────────────────────────────────────────
 
-  function newGame() {
+  function newGame(): void {
     for (const seat of SEATS) {
       players[seat].score = 0;
       players[seat].takenThisHand = [];
@@ -677,7 +802,7 @@ export function mount(boardEl, ctx) {
     newHand();
   }
 
-  function undo() {
+  function undo(): boolean {
     // Hearts undo is tricky (AI choices are non-deterministic). Skipping
     // mid-hand undo; ctrl+Z is a no-op once a play is committed.
     return false;
@@ -686,8 +811,9 @@ export function mount(boardEl, ctx) {
   build();
   if (ctx.restore && ctx.restore.scores) {
     // Restore cumulative scores only — start a fresh hand at that score.
+    const scores = ctx.restore.scores;
     for (const seat of SEATS) {
-      players[seat].score = ctx.restore.scores[seat] || 0;
+      players[seat].score = scores[seat] || 0;
     }
     handNum = ctx.restore.handNum || 0;
   }
@@ -708,7 +834,8 @@ export function mount(boardEl, ctx) {
     newGame,
     undo,
     serialize() {
-      const scores = Object.fromEntries(SEATS.map((s) => [s, players[s].score]));
+      const scores: Partial<Record<Seat, number>> = {};
+      for (const s of SEATS) scores[s] = players[s].score;
       return { scores, handNum };
     },
     canUndo() {

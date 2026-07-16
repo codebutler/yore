@@ -1,6 +1,6 @@
 // Hearts store — the small headless seam the view/index read instead of
 // reaching into card-engine directly. The GAME itself (dealing, AI, rules,
-// scoring, the in-board status/score/pass overlays) lives in hearts.js
+// scoring, the in-board status/score/pass overlays) lives in hearts.ts
 // (unchanged .js) and the DOM board is owned by hearts-window.ts; there is no
 // app-level reactive game state to hold here beyond the shared mute flag, which
 // this module wraps so nothing else imports card-engine/sfx for it.

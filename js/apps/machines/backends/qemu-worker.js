@@ -258,26 +258,31 @@ function clipSet(text) {
 // ctl = Int32Array[2]: [0] status (0 pending, 1 ok, 2 error), [1] byte length.
 // The worker answers a "ping" with "ready" (the warmup handshake) and services
 // disk requests over the SAB (no reply message — it uses Atomics.notify).
-const DISK_FETCH_WORKER_SRC = `
-self.onmessage = async (e) => {
-  if (e.data === "ping") { self.postMessage("ready"); return; }
-  const { url, ctl, data } = e.data;
-  const c = new Int32Array(ctl);
-  const d = new Uint8Array(data);
-  try {
-    const r = await fetch(url, { referrerPolicy: "no-referrer" });
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const buf = new Uint8Array(await r.arrayBuffer());
-    d.set(buf.subarray(0, Math.min(buf.length, d.length)));
-    Atomics.store(c, 1, buf.length);
-    Atomics.store(c, 0, 1);
-  } catch {
-    Atomics.store(c, 0, 2);
-  }
-  Atomics.notify(c, 0);
-};
-`;
 let diskWorker = null;
+
+// Per-attempt fetch timeout (the fetch worker's AbortSignal). Generous — a
+// 256KB part on a slow link shouldn't be cut off, but a genuinely stuck
+// connection must not hang the guest forever.
+const DISK_FETCH_TIMEOUT_MS = 20_000;
+// Cap on the reader's blocking wait, set ABOVE the fetch timeout so a working-
+// but-slow fetch is never severed — this only trips if the fetch worker itself
+// died/hung and never answered even its own abort, in which case we respawn it.
+const DISK_WAIT_TIMEOUT_MS = 25_000;
+const DISK_MAX_ATTEMPTS = 3;
+
+// A throwaway SAB for synchronous back-off sleeps between retries (Atomics.wait
+// on a value that never changes = a precise sleep on this worker thread).
+const sleepBuf = new Int32Array(new SharedArrayBuffer(4));
+function syncSleep(ms) {
+  if (ms > 0) Atomics.wait(sleepBuf, 0, 0, ms);
+}
+
+// Same-origin classic worker (disk-fetch-worker.js), resolved against THIS
+// module's URL so it loads correctly whatever the document base / pr-preview
+// subpath — the vendorUrl pattern.
+function spawnDiskWorker() {
+  return new Worker(new URL("./disk-fetch-worker.js", import.meta.url));
+}
 
 // Create + warm up the fetch worker EAGERLY (from the async boot path), before
 // any blocking read. Critical: a worker created lazily and then blocked-on in
@@ -287,9 +292,7 @@ let diskWorker = null;
 // synchronous read blocks this thread.
 function warmDiskWorker() {
   if (diskWorker) return Promise.resolve();
-  const w = new Worker(
-    URL.createObjectURL(new Blob([DISK_FETCH_WORKER_SRC], { type: "text/javascript" })),
-  );
+  const w = spawnDiskWorker();
   return new Promise((resolve) => {
     w.onmessage = (e) => {
       if (e.data === "ready") {
@@ -304,24 +307,46 @@ function warmDiskWorker() {
 /** Fetch `url` into `data` (SAB-backed), blocking until it lands. Returns the
  *  byte length, or -1 on failure. The worker must already be warmed.
  *
- *  Each attempt is bracketed by "disk-fetch" trace posts — and the ordering
- *  is the forensic point: postMessage ENQUEUES synchronously, so the "start"
- *  event escapes to the host even when the Atomics.wait right after it never
- *  wakes (a stalled fetch parks this whole thread). A "start"/"retry" left
- *  open with no following message names the exact part URL the machine wedged
- *  on — the host's watchdog (qemu.js) turns that into a visible diagnosis. */
+ *  Each attempt is bracketed by "disk-fetch" trace posts — the ordering is the
+ *  forensic point: postMessage ENQUEUES synchronously, so "start" escapes to
+ *  the host even while this thread then blocks in Atomics.wait; the host
+ *  watchdog turns an outstanding start into a named-URL stall report.
+ *
+ *  NO path parks the guest forever: the fetch worker's AbortSignal.timeout
+ *  guarantees every attempt terminates, the reader's wait is itself bounded
+ *  (DISK_WAIT_TIMEOUT_MS) so even a dead worker can't hang it, a dead/hung
+ *  worker is respawned, and after DISK_MAX_ATTEMPTS the read faults cleanly
+ *  (disk-error → the guest sees an I/O error, not a freeze). */
 function diskFetchSync(url, ctl, data) {
-  // One retry — a transient network blip shouldn't fault the guest's disk.
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < DISK_MAX_ATTEMPTS; attempt++) {
     self.postMessage({ type: "disk-fetch", phase: attempt ? "retry" : "start", url });
     const t0 = Date.now();
     Atomics.store(ctl, 0, 0);
-    diskWorker.postMessage({ url, ctl: ctl.buffer, data: data.buffer });
-    Atomics.wait(ctl, 0, 0);
-    if (Atomics.load(ctl, 0) === 1) {
+    if (!diskWorker) diskWorker = spawnDiskWorker();
+    diskWorker.postMessage({
+      url,
+      ctl: ctl.buffer,
+      data: data.buffer,
+      timeoutMs: DISK_FETCH_TIMEOUT_MS,
+    });
+    const woke = Atomics.wait(ctl, 0, 0, DISK_WAIT_TIMEOUT_MS); // "ok"|"not-equal"|"timed-out"
+    const status = Atomics.load(ctl, 0);
+    if (status === 1) {
       self.postMessage({ type: "disk-fetch", phase: "ok", url, ms: Date.now() - t0 });
       return Atomics.load(ctl, 1);
     }
+    // status 2 = the fetch failed (network error or its own abort-timeout).
+    // status 0 + a timed-out wait = the worker never answered → it's hung or
+    // dead; replace it before the next attempt so a corpse can't eat retries.
+    if (status === 0 && woke === "timed-out") {
+      try {
+        diskWorker?.terminate();
+      } catch {
+        /* already gone */
+      }
+      diskWorker = spawnDiskWorker();
+    }
+    if (attempt < DISK_MAX_ATTEMPTS - 1) syncSleep(500 * (attempt + 1)); // linear back-off
   }
   self.postMessage({ type: "disk-fetch", phase: "error", url });
   return -1;

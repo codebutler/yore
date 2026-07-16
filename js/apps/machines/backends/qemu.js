@@ -25,6 +25,7 @@
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.js";
 import { getInstalledImage, imageName } from "../image-store.ts";
+import { createDiskWatchdog } from "./qemu-disk-watchdog.js";
 import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.js";
 import { qcodeForKeyEvent } from "./qemu-keymap.js";
 import { mountGuestScreen } from "./screen.js";
@@ -43,10 +44,11 @@ const MEMORY_CHOICES = [256, 512, 1024].map((n) => n * MB);
 // it never wakes (a stalled part parks the worker thread). A blocking fetch
 // left open for DISK_STALL_MS = the thread is wedged on that exact part URL —
 // surface it in the status bar instead of the silent half-drawn-frame freeze
-// this replaced. (This targets the KNOWN freeze — a disk-fetch park. A worker
-// wedge with no fetch outstanding, e.g. a busy wasm loop, isn't caught here;
-// the queued fix is a timeout on the sync-fetch Atomics.wait itself.) 5s is
-// well clear of any real cold-boot part fetch, so no false positives.
+// this replaced. 5s is well clear of any real cold-boot part fetch (no false
+// positives) and well below the bridge's own per-attempt abort
+// (DISK_FETCH_TIMEOUT_MS, 20s in qemu-worker.js) — the banner names the wedged
+// part while it's still wedged, then clears when the abort/retry/ok lands.
+// The verdict logic lives in qemu-disk-watchdog.js (pure, bun-tested).
 const DISK_STALL_MS = 5000;
 
 // `-monitor none` (BASE_ARGS) suppresses QEMU's default monitor on every
@@ -169,12 +171,8 @@ export const qemuBackend = {
     const pendingClipProbes = new Map();
     let clipProbeSeq = 0;
 
-    // Watchdog state (see DISK_STALL_MS): the worker brackets every blocking
-    // lazy-disk fetch with "disk-fetch" trace posts, so a stall report can
-    // name the exact part URL the thread parked on.
-    let stalled = false;
-    /** @type {{ phase: string, url: string, at: number } | null} */
-    let lastDisk = null;
+    // Stall verdicts from the disk-fetch trace (see DISK_STALL_MS above).
+    const diskWatchdog = createDiskWatchdog({ stallMs: DISK_STALL_MS });
 
     worker.onmessage = (e) => {
       const m = e.data;
@@ -223,20 +221,24 @@ export const qemuBackend = {
           console.error("[qemu]", m.message);
           onProgress?.({ loaded: 0, error: "disk error — image unreachable" });
           break;
-        case "disk-fetch":
-          // Any disk-fetch message that arrives while stalled means the worker
-          // thread executed past the park (a glacial part finally landed, or a
-          // retry advanced) — clear the stall banner via the progress seam.
-          if (stalled) {
-            stalled = false;
+        case "disk-fetch": {
+          diskWatchdog.onDiskFetch({ phase: m.phase, url: m.url, at: Date.now() });
+          // Log the whole trace so a stuck fetch is visible immediately (the
+          // Step-0 gap: only retry/error were logged, so a fetch hung in
+          // `start` — the exact freeze case — printed nothing). start/ok are
+          // debug-level; retry/error are warnings.
+          if (m.phase === "start") console.debug(`[qemu] disk fetch → ${m.url}`);
+          else if (m.phase === "ok") console.debug(`[qemu] disk fetch ✓ ${m.url} (${m.ms}ms)`);
+          else console.warn(`[qemu] disk fetch ${m.phase}: ${m.url}`);
+          // ANY disk-fetch arrival while stalled means the worker thread
+          // executed past the park (a glacial part finally landed, or a retry
+          // advanced) — clear the stall banner via the progress seam.
+          if (diskWatchdog.recover()) {
             console.warn("[qemu] worker recovered — disk fetch advanced");
             onProgress?.({ loaded: 0, done: true });
           }
-          lastDisk = { phase: m.phase, url: m.url, at: Date.now() };
-          if (m.phase === "retry" || m.phase === "error") {
-            console.warn(`[qemu] lazy-disk fetch ${m.phase}: ${m.url}`);
-          }
           break;
+        }
         case "serial-out":
           if (gaBridge && m.uart === gaBridge.uart) gaBridge.deliver(m.data);
           else if (monBridge && m.uart === monBridge.uart) monBridge.deliver(m.data);
@@ -262,17 +264,13 @@ export const qemuBackend = {
     };
 
     // The watchdog runs host-side on purpose: it must keep ticking while the
-    // WORKER's thread is the thing that parked. A blocking lazy-disk fetch
-    // (phase "start"/"retry") left open past DISK_STALL_MS = the worker parked
-    // on that part's Atomics.wait. Fires once per stall episode.
+    // WORKER's thread is the thing that parked. Fires once per stall episode
+    // (the module latches until a disk-fetch arrival recovers it above).
     const watchdog = setInterval(() => {
-      if (stalled || !lastDisk) return;
-      if (lastDisk.phase !== "start" && lastDisk.phase !== "retry") return;
-      const openMs = Date.now() - lastDisk.at;
-      if (openMs < DISK_STALL_MS) return;
-      stalled = true;
+      const hit = diskWatchdog.poll(Date.now());
+      if (!hit) return;
       console.error(
-        `[qemu] emulator worker stalled — blocked on disk fetch ${lastDisk.url} (${Math.round(openMs / 1000)}s)`,
+        `[qemu] emulator worker stalled — blocked on disk fetch ${hit.url} (${Math.round(hit.ageMs / 1000)}s)`,
       );
       onProgress?.({ loaded: 0, error: "emulator stalled on a disk fetch (see console)" });
     }, 1000);

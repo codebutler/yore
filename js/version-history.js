@@ -6,9 +6,27 @@
 // version's content back onto the live record (the pre-restore state is
 // captured as a new version first, so restoring is always undoable —
 // hence no confirm step), Delete drops a single snapshot from history.
+//
+// Body is built from sdk/gui toolkit widgets (shell-migration epic #420,
+// picker-family PR-A6) — css/version-history.css is retired; every rule
+// that survives lives as a fluent style call below. The dead-CSS
+// archaeology finding worth recording: the classic sheet's
+// `.cb-vh-row + .cb-vh-row { border-top: ... }` adjacent-sibling rule
+// NEVER matched — a `.cb-vh-panel` element is unconditionally inserted
+// between every pair of rows (present even while `hidden`), so no two
+// `.cb-vh-row` elements were ever direct siblings. Verified via
+// getComputedStyle on the pre-port rev (both `border-top: 0px none`).
+// So the port carries no row-separator styling — that's parity, not a
+// regression.
+//
+// This module sits in the shared icon-context-menu's static import graph
+// (desktop/filer → icon-menu.js → version-history.js, pre-swControlled),
+// so — exactly like js/dialog.js and js/properties-window.js — the
+// toolkit is pulled in with a memoized DYNAMIC import rather than a
+// static top-level one; a static `sdk/gui/toolkit.ts` import here would
+// break the very first, pre-service-worker page load.
 
 import { customDialog } from "./dialog.js";
-import { importCss } from "./css-import.js";
 import {
   listVersionsById,
   readVersionById,
@@ -18,7 +36,10 @@ import {
 } from "./vfs/index.js";
 import { diffLines, collapseContext } from "./diff-lines.js";
 
-const sheet = importCss(import.meta.url, "../css/version-history.css");
+let toolkitPromise = null;
+function loadToolkit() {
+  return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
+}
 
 function formatSize(bytes) {
   if (!bytes) return "0 B";
@@ -32,67 +53,79 @@ function isImageBody(snapshot) {
   return typeof snapshot?.body === "string" && snapshot.body.startsWith("data:image/");
 }
 
-// Render a collapsed line diff (version → current) into `panel`.
-// Marker glyphs are textContent on a presentational column, not icons —
-// they're diff notation, same as a terminal diff.
-function renderDiff(panel, versionBody, currentBody) {
+// A dim 13px note line — reproduces `.cb-vh-note` (fg(.6), 2px 0 4px pad).
+function note(tk, text) {
+  return new tk.Label().size(13).color(tk.fg(0.6)).padT(2).padB(4).text(text);
+}
+
+// Render a collapsed line diff (version → current) into `panel` (a Box
+// widget, already cleared by the caller). Marker glyphs are plain text on
+// a presentational column, not icons — they're diff notation, same as a
+// terminal diff (kept as literal +/− characters, not glyph sprites).
+function renderDiff(tk, panel, versionBody, currentBody) {
+  const { Box, Span, CodeBlock } = tk;
   const diff = collapseContext(diffLines(versionBody, currentBody));
   if (!diff) {
-    const note = document.createElement("div");
-    note.className = "cb-vh-note";
-    note.textContent = "Too large to diff — showing this version's content.";
-    const pre = document.createElement("pre");
-    pre.className = "cb-vh-plain";
-    pre.textContent = versionBody;
-    panel.append(note, pre);
+    panel.child(note(tk, "Too large to diff — showing this version's content."));
+    panel.child(new CodeBlock(versionBody).maxH(160).scrollY().size(14).lineHeight(1.25).m(0));
     return;
   }
   if (!diff.some((l) => l.kind === "del" || l.kind === "add")) {
-    const note = document.createElement("div");
-    note.className = "cb-vh-note";
-    note.textContent = "Same content as the current file.";
-    panel.appendChild(note);
+    panel.child(note(tk, "Same content as the current file."));
     return;
   }
-  const legend = document.createElement("div");
-  legend.className = "cb-vh-note";
-  legend.textContent = "Changes since this version — − this version, + current";
-  panel.appendChild(legend);
-  const box = document.createElement("div");
-  box.className = "cb-vh-diff";
+  panel.child(note(tk, "Changes since this version — − this version, + current"));
+  const box = new Box().maxH(160).scrollY().size(14).lineHeight(1.25);
   for (const line of diff) {
-    const row = document.createElement("div");
     if (line.kind === "skip") {
-      row.className = "cb-vh-diff-skip";
-      row.textContent = `⋯ ${line.count} unchanged line${line.count === 1 ? "" : "s"}`;
-    } else {
-      row.className = "cb-vh-diff-line is-" + line.kind;
-      const marker = document.createElement("span");
-      marker.className = "cb-vh-diff-marker";
-      marker.textContent = line.kind === "del" ? "−" : line.kind === "add" ? "+" : " ";
-      const text = document.createElement("span");
-      text.className = "cb-vh-diff-text";
-      text.textContent = line.text || " ";
-      row.append(marker, text);
+      box.child(
+        new Box()
+          .color(tk.fg(0.45))
+          .italic()
+          .padY(1)
+          .text(`⋯ ${line.count} unchanged line${line.count === 1 ? "" : "s"}`),
+      );
+      continue;
     }
-    box.appendChild(row);
+    const row = new Box().flexRow().gap(6).preWrap().wordBreak("break-word");
+    if (line.kind === "del") row.color(tk.warn(1)).bg(tk.warn(0.08));
+    else if (line.kind === "add") row.color(tk.share(1)).bg(tk.share(0.08));
+    const marker = new Span(line.kind === "del" ? "−" : line.kind === "add" ? "+" : " ")
+      .flexNone()
+      .w("1ch")
+      .noSelect();
+    const text = new Span(line.text || " ");
+    row.child(marker).child(text);
+    box.child(row);
   }
-  panel.appendChild(box);
+  panel.child(box);
 }
 
-async function buildPreview(panel, entryId, vid) {
+async function buildPreview(tk, panel, entryId, vid) {
   const version = await readVersionById(entryId, vid);
   const snapshot = version?.snapshot;
   if (!snapshot) {
-    panel.textContent = "This version is gone.";
+    panel.child(new tk.Label().text("This version is gone."));
     return;
   }
   if (isImageBody(snapshot)) {
-    const img = document.createElement("img");
-    img.className = "cb-vh-image";
-    img.alt = "Version preview";
-    img.src = snapshot.body;
-    panel.appendChild(img);
+    const img = new tk.Img()
+      .w("auto")
+      .h("auto")
+      .maxW("100%")
+      .maxH(160)
+      .border(tk.fg(0.2))
+      .bg(tk.bgInput());
+    // `<img>` is inline by default — its containing line box stays at least
+    // font-line-height tall even with vertical-align, so a 1px-tall preview
+    // still reserved ~20px of panel height. The classic `.cb-vh-image` rule
+    // set `display: block` to collapse the panel to the image's own height;
+    // no toolkit fluent method exposes `display`, so this is a direct style
+    // write (allowed here — this is a system module, not gated app code).
+    img.el.style.display = "block";
+    img.attr("alt", "Version preview");
+    img.src(snapshot.body);
+    panel.child(img);
     return;
   }
   if (typeof snapshot.body === "string") {
@@ -101,105 +134,108 @@ async function buildPreview(panel, entryId, vid) {
       const cur = await readById(entryId);
       currentBody = typeof cur?.body === "string" ? cur.body : "";
     } catch {}
-    renderDiff(panel, snapshot.body, currentBody);
+    renderDiff(tk, panel, snapshot.body, currentBody);
     return;
   }
-  const note = document.createElement("div");
-  note.className = "cb-vh-note";
-  note.textContent = "No preview for this file type.";
-  panel.appendChild(note);
+  panel.child(note(tk, "No preview for this file type."));
 }
 
 export async function openVersionHistory(entry) {
-  const body = document.createElement("div");
-  body.className = "cb-vh";
+  const tk = await loadToolkit();
+  const { Box, Label, Button } = tk;
 
-  const list = document.createElement("div");
-  list.className = "cb-vh-list";
-  const status = document.createElement("div");
-  status.className = "cb-vh-status";
-  body.append(list, status);
+  const list = new Box().maxH(320).scrollY().border(tk.fg(0.25)).bg(tk.bgInput());
+  const status = new Label().minH(18).mT(6).size(13).color(tk.fg(0.65));
+  const body = new Box().w(440).maxW("70vw");
+  body.child(list).child(status);
+
+  function clearList() {
+    while (list.el.firstChild) list.el.removeChild(list.el.firstChild);
+  }
 
   async function refresh() {
+    clearList();
     const versions = await listVersionsById(entry.id);
-    list.textContent = "";
     if (versions.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "cb-vh-empty";
-      empty.textContent = "No older versions. Edits create them automatically.";
-      list.appendChild(empty);
+      list.child(
+        new Label()
+          .padX(10)
+          .padY(14)
+          .italic()
+          .color(tk.fg(0.55))
+          .text("No older versions. Edits create them automatically."),
+      );
       return;
     }
     for (const v of versions) {
-      const row = document.createElement("div");
-      row.className = "cb-vh-row";
+      const whenText = new Date(v.ts).toLocaleString();
 
-      const meta = document.createElement("div");
-      meta.className = "cb-vh-meta";
-      const when = document.createElement("span");
-      when.className = "cb-vh-when";
-      when.textContent = new Date(v.ts).toLocaleString();
-      const size = document.createElement("span");
-      size.className = "cb-vh-size";
-      size.textContent = formatSize(v.size);
-      meta.append(when, size);
+      const when = new Label().ellipsis().text(whenText);
+      const size = new Label()
+        .size(13)
+        .color(tk.fg(0.55))
+        .whiteSpace("nowrap")
+        .text(formatSize(v.size));
+      const meta = new Box().flexRow().items("baseline").gap(8).minW(0);
+      meta.child(when).child(size);
 
-      const actions = document.createElement("div");
-      actions.className = "cb-vh-actions";
-      const viewBtn = document.createElement("button");
-      viewBtn.textContent = "View";
-      const restoreBtn = document.createElement("button");
-      restoreBtn.textContent = "Restore";
-      restoreBtn.addEventListener("click", async () => {
-        try {
-          await restoreVersionById(entry.id, v.vid);
-          status.textContent = "Restored the version from " + when.textContent + ".";
-        } catch (err) {
-          console.error("[version-history] restore failed:", err);
-          status.textContent = "Restore failed.";
-        }
-        await refresh();
-      });
-      const deleteBtn = document.createElement("button");
-      deleteBtn.textContent = "Delete";
-      deleteBtn.addEventListener("click", async () => {
-        try {
-          await deleteVersionById(entry.id, v.vid);
-          status.textContent = "Deleted the version from " + when.textContent + ".";
-        } catch (err) {
-          console.error("[version-history] delete failed:", err);
-          status.textContent = "Delete failed.";
-        }
-        await refresh();
-      });
-      actions.append(viewBtn, restoreBtn, deleteBtn);
+      // Inline preview panel, toggled by View. Built lazily on first open;
+      // rebuilt on each re-open so the diff tracks the current content (a
+      // Restore in between changes the right-hand side).
+      const panel = new Box()
+        .padT(4)
+        .padX(8)
+        .padB(8)
+        .borderTop(tk.fg(0.2), "dashed")
+        .bg(tk.fg(0.04));
+      panel.el.hidden = true;
 
-      row.append(meta, actions);
-      list.appendChild(row);
-
-      // Inline preview panel, toggled by View. Built lazily on first
-      // open; rebuilt on each re-open so the diff tracks the current
-      // content (a Restore in between changes the right-hand side).
-      const panel = document.createElement("div");
-      panel.className = "cb-vh-panel";
-      panel.hidden = true;
-      list.appendChild(panel);
-      viewBtn.addEventListener("click", async () => {
-        if (!panel.hidden) {
-          panel.hidden = true;
-          viewBtn.textContent = "View";
+      const viewBtn = new Button("View").minW(0);
+      viewBtn.onClick(async () => {
+        if (!panel.el.hidden) {
+          panel.el.hidden = true;
+          viewBtn.text("View");
           return;
         }
-        panel.textContent = "";
+        while (panel.el.firstChild) panel.el.removeChild(panel.el.firstChild);
         try {
-          await buildPreview(panel, entry.id, v.vid);
+          await buildPreview(tk, panel, entry.id, v.vid);
         } catch (err) {
           console.error("[version-history] preview failed:", err);
-          panel.textContent = "Preview failed.";
+          panel.child(new Label().text("Preview failed."));
         }
-        panel.hidden = false;
-        viewBtn.textContent = "Hide";
+        panel.el.hidden = false;
+        viewBtn.text("Hide");
       });
+      const restoreBtn = new Button("Restore").minW(0);
+      restoreBtn.onClick(async () => {
+        try {
+          await restoreVersionById(entry.id, v.vid);
+          status.text("Restored the version from " + whenText + ".");
+        } catch (err) {
+          console.error("[version-history] restore failed:", err);
+          status.text("Restore failed.");
+        }
+        await refresh();
+      });
+      const deleteBtn = new Button("Delete").minW(0);
+      deleteBtn.onClick(async () => {
+        try {
+          await deleteVersionById(entry.id, v.vid);
+          status.text("Deleted the version from " + whenText + ".");
+        } catch (err) {
+          console.error("[version-history] delete failed:", err);
+          status.text("Delete failed.");
+        }
+        await refresh();
+      });
+      const actions = new Box().flexRow().gap(4).flexNone();
+      actions.child(viewBtn).child(restoreBtn).child(deleteBtn);
+
+      const row = new Box().flexRow().items("center").justify("between").gap(10).padY(4).padX(8);
+      row.child(meta).child(actions);
+
+      list.child(row).child(panel);
     }
   }
 
@@ -209,6 +245,5 @@ export async function openVersionHistory(entry) {
     body,
     okLabel: "Close",
     cancel: false,
-    styles: [sheet],
   });
 }

@@ -306,12 +306,15 @@ view.ts are the counter-examples being unwound.)
   — a plain-element reproduction of the `cb-window` custom element (frame,
   titlebar, close/minimize/maximize/collapse buttons, resize handle, drag/
   resize/collapse/activate behaviors) as a toolkit widget, `Box`-based (not
-  `Surface` — a window mounts into `#content`, not `document.body`). This is a
-  **non-breaking foundation only**: nothing constructs it yet (no
-  `mountWindow` call site is touched); it exists so a later phase (3c) can
-  swap `mountWindow`'s DOM backend without changing any app-facing API. Do
-  not construct it from app code — it's plumbing for the window-manager
-  layer, not an app-facing widget like the ones above.
+  `Surface` — a window mounts into `#content`, not `document.body`). **Live
+  since Phase 3c: `mountWindow` now builds every window as a `WindowSurface`
+  `.tk-window` div — the `cb-window` custom element is deleted.** Do not
+  construct `WindowSurface` from app code — it's plumbing for the
+  window-manager layer, not an app-facing widget like the ones above; apps
+  still mount via `mountWindow`/`toolkitApp` and the API is unchanged.
+  (Playwright: the live window selector is `.tk-window[app="<id>"]`, not the
+  retired `cb-window[app="<id>"]`; body content is still reached via
+  `win.$root`.)
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
   that's how everything in the list above got there. Visual fidelity is

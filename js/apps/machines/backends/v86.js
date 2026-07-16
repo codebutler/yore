@@ -14,6 +14,7 @@
 // documented remote-content exception. v86 is plain JS+wasm so it does NOT use
 // emscripten-slot: exclusive = false (multiple VMs may run at once).
 import { V86_PROFILES } from "./v86-catalog.js";
+import { getInstalledImage, v86StreamedAssets } from "../image-store.ts";
 import { createKeyTranslator } from "./v86-keymap.js";
 import { mountGuestScreen } from "./screen.js";
 import { createNetBridge } from "./v86-net-bridge.js";
@@ -84,6 +85,14 @@ export const v86Backend = {
   exclusive: false,
   catalog() {
     return V86_PROFILES;
+  },
+  imageAssets(profile) {
+    // The profile's part-streamed boot media (the copy.sh scheme) — the
+    // manager pre-downloads these into the machines image store (#605); the
+    // boot() below swaps each installed one to a local Blob-backed File.
+    return v86StreamedAssets(/** @type {Record<string, unknown>} */ (profile.config)).map(
+      (m) => m.asset,
+    );
   },
   settingsFields(profile) {
     // The v86-native config knobs safe to override per-VM. Keys are passed
@@ -253,6 +262,21 @@ export const v86Backend = {
     }
 
     const config = { ...profile.config };
+    // Downloaded-image swap (#605): every part-streamed medium already in the
+    // machines image store boots from the local bytes instead of the network.
+    // v86's buffer resolver takes a File with `async: true` as a lazily-read
+    // disk (FileReader on Blob slices — never materialized whole in memory),
+    // so wrap the store's composite Blob in a File. Not installed (user
+    // cancelled the download, or deleted the store) → the original url config
+    // streams exactly as before.
+    for (const { kind, asset } of v86StreamedAssets(config)) {
+      try {
+        const blob = await getInstalledImage(asset.url);
+        if (blob) config[kind] = { buffer: new File([blob], asset.name), async: true };
+      } catch (e) {
+        console.warn(`[machines] image store read failed for ${asset.name} — streaming:`, e);
+      }
+    }
     // ArrayBuffers are transferred to the worker so restore is zero-copy.
     const transfer = [];
     let savedBuf = null;

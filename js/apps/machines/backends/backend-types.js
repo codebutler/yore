@@ -72,6 +72,20 @@
 //   we host ourselves. A new backend's engine wasm is vendored per the no-CDN
 //   rules (vendor/build.sh).
 //
+// imageAssets(profile) — OPTIONAL, synchronous, side-effect free. Returns the
+//   large part-streamed OS images (ImageAsset[]) this profile boots from —
+//   the ones worth downloading ONCE into the machines image store
+//   (js/apps/machines/image-store.ts, issue #605) instead of re-streaming
+//   from the network on every boot. The MANAGER consumes this before boot():
+//   for each asset not yet installed it runs the one-time download flow
+//   (progress / cancel / resume / quota guard). The BACKEND then consults the
+//   store itself inside boot() (getInstalledImage(url)) and serves guest disk
+//   reads from the local Blob when present — and falls back to live streaming
+//   when absent (the user cancelled, or the store was deleted mid-session),
+//   so declaring an asset never makes a boot hard-depend on the store.
+//   Backends whose images are vendored/whole-fetched (Mini vMac, qemu's
+//   native profile) simply omit the method.
+//
 // Save-state: saveState() Blobs are stored per-VM in IndexedDB (store.ts) and
 //   round-tripped verbatim. There is no cross-version migration seam — a
 //   backend that changes its snapshot format must reject old blobs cleanly in
@@ -175,6 +189,17 @@
  *  @property {string} [label]   tooltip override; defaults per kind
  */
 
+/** One large part-streamed OS image a profile boots from (see imageAssets).
+ *  The manager treats it opaquely except for display: url/size/chunkSize
+ *  parameterize the image store's downloader (the copy.sh part scheme),
+ *  `name` labels the download UI.
+ *  @typedef {Object} ImageAsset
+ *  @property {string} url        absolute https URL of the whole image
+ *  @property {number} size       total image bytes (catalog-declared)
+ *  @property {number} chunkSize  the part scheme's fixed chunk size
+ *  @property {string} name       display name (basename of the URL)
+ */
+
 /** @typedef {Object} BootProgress   asset-download progress during boot (see header)
  *  @property {number} loaded        bytes fetched so far for the current asset
  *  @property {number} [total]       total bytes when the server sends a length; omitted otherwise
@@ -203,6 +228,7 @@
  *  @property {boolean} exclusive   true => only one running instance (acquire emscripten-slot)
  *  @property {() => Profile[]} catalog
  *  @property {(profile: Profile) => SettingsField[]} [settingsFields]  optional per-profile tunables (see below)
+ *  @property {(profile: Profile) => ImageAsset[]} [imageAssets]  optional: the profile's downloadable part-streamed OS images (see header)
  *  @property {(container: HTMLElement, profile: Profile, savedState?: Blob, onProgress?: (p: BootProgress) => void) => Promise<VmHandle>} boot
  */
 

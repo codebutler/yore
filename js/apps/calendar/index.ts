@@ -24,7 +24,7 @@ import {
   getEvent,
 } from "./store.js";
 import { installRsvpListener, INVITE_KIND, sendInvite } from "./invites.js";
-import { renderInviteCard } from "./invite-card.js";
+import { renderInviteCard } from "./invite-card.ts";
 import { ensureTray } from "./tray.js";
 import { startOfMonth, startOfDay } from "./util/date.js";
 import { headerFor, filterByCategories, parseWhen, type ViewName } from "./calendar-model.ts";

@@ -42,8 +42,7 @@
    .cb-dialog-note) had gone fully dead across PR1/PR3 — js/dialog.js's alert/
    confirm/prompt/custom bodies are built as sdk/gui toolkit widgets with
    every visual property a fluent call, so those class names now survive only
-   as compatibility hooks (css/cb-file-picker.css's `:has()` selector,
-   base-sheet.js's user-select reset, primary-button querySelector hooks) —
+   as compatibility hooks (base-sheet.js's user-select reset) —
    verified dead via getComputedStyle probes, not just code inspection.
    The two surviving rule tiers relocated to their proper owners: the WINDOW
    FRAME rules (.tk-window.cb-dialog sizing/titlebar/collapse-hide/force-
@@ -63,8 +62,24 @@
    widget itself, not document-wide. No light-DOM consumer ever needed this
    sheet (path-bar.js only ever renders inside Filer's / the file picker's
    shadow roots), same posture as cb-folder-view.css below. */
-@import "cb-view-toggle.css";
-@import "cb-file-picker.css";
+/* cb-view-toggle.css used to @import here. Shell-migration epic #420,
+   picker-family PR-A4: its two-button segmented-toggle rules are now the
+   toolkit's `ViewToggle` widget (sdk/gui/toolkit.ts) — Filer's own
+   hand-rolled reproduction of this exact recipe was promoted into the
+   shared widget in the same change, so both consumers (Filer, the file
+   picker) render it with zero CSS. */
+/* cb-file-picker.css used to @import here — its BODY rules (sidebar/pane/
+   topbar/savebar layout, the `.cb-dialog-body:has(.cb-file-picker)` growth
+   hook) are retired: js/file-picker.js's pickPath() now builds the whole
+   dialog body as a toolkit Widget tree (a SplitView rail|pane, path bar +
+   ViewToggle topbar, folder-view host, Input+FieldLabel save bar), every
+   visual property a fluent call, and customDialog's `growBody: true` option
+   flexes the body box in place of the `:has()` selector (which could never
+   reach into a widget in a DIFFERENT shadow root anyway). The one rule that
+   genuinely can't move into a widget — the light-DOM `.tk-window` window-
+   frame sizing (600×460, resizable) — survives as cb-file-picker-dialog.css,
+   same posture as cb-run-dialog.css below. */
+@import "cb-file-picker-dialog.css";
 @import "cb-run-dialog.css";
 /* cb-folder-view.css used to @import here. Shell-migration epic #420,
    picker-family PR-A2: its rules moved into js/folder-view.js's

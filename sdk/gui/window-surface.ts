@@ -620,7 +620,7 @@ html.cb-window-dragging * {
  * chrome selectors no widget call can reach — survive. Sizing: shrink-to-fit
  * (noResize) but clamped so alerts aren't too narrow and long messages don't
  * run edge-to-edge. The file picker widens this via
- * .tk-window.cb-file-picker-dialog in css/cb-file-picker.css. */
+ * .tk-window.cb-file-picker-dialog in css/cb-file-picker-dialog.css. */
 .tk-window.cb-dialog {
   min-width: 280px;
   max-width: 440px;
@@ -854,7 +854,7 @@ class WinButton extends Widget {
  *     styling classes — free of charge for any global (non-shadow) stylesheet
  *     keyed on those descendant tags (this file's own dialog-frame FRAME_CSS
  *     rules — see below — `.tk-window-titlebar`/`.tkw-btn--collapse`/
- *     `.cb-title`; `css/cb-file-picker.css`'s `cb-body` rule) once its ROOT
+ *     `.cb-title`; `css/cb-file-picker-dialog.css`'s `cb-body` rule) once its ROOT
  *     selector is updated to the tag-agnostic union (see that file's Phase 3c
  *     edit) — only the OUTER `cb-window` root token needed fixing, every
  *     descendant-tag selector kept matching for free.
@@ -1130,7 +1130,7 @@ export class WindowSurface extends Box {
     // ── Body ── a plain host element; the shadow root attaches lazily in
     // `mountToContent()` (see that method's comment for why). Tagged
     // `cb-body` (like cb-window.js's real body host) so a global stylesheet
-    // keyed on that descendant tag (css/cb-file-picker.css's
+    // keyed on that descendant tag (css/cb-file-picker-dialog.css's
     // `cb-body { min-width/min-height }` rule) keeps matching once its root
     // selector is updated to the tag-agnostic union.
     this.bodyHost = document.createElement("cb-body");

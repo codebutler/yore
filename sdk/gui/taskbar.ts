@@ -46,10 +46,17 @@
 //                              .cb-tooltip block — see next bullet)
 //   css/cb-quick-launch.css  → TASKBAR_CSS below (verbatim, incl. its
 //                              `@scope (cb-taskbar)` block — kept as-is;
-//                              it resolves the `.cb-ql-glyph` collision
-//                              with css/cb-quick-look.css by @scope
-//                              proximity, not sheet order, so merging it
-//                              into this sheet doesn't change the winner)
+//                              it used to resolve a `.cb-ql-glyph` collision
+//                              with css/cb-quick-look.css (Quick Look, a
+//                              different feature that happened to share the
+//                              "ql" abbreviation) by @scope proximity, not
+//                              sheet order. That source retired — Quick
+//                              Look's toolkit rebuild (shell-migration epic
+//                              #420, picker-family PR-A7) sets its glyph
+//                              size vars inline instead of via a css/ class
+//                              rule — so the collision is moot, but the
+//                              @scope wrapper stays: it's still the correct
+//                              way to scope Quick Launch's OWN chrome.
 //   .cb-tooltip / .cb-tooltip.open / .cb-tooltip.measuring
 //                            → js/tooltip.js's own adopted micro-sheet
 //                              (installTooltipManager() below all still
@@ -86,7 +93,9 @@
 // Adopted stylesheets sort AFTER every real <link>/@import sheet at equal
 // specificity (constructed-sheet ordering rule). The audited same-specificity
 // ties were confirmed unaffected by this flip:
-//   - `.cb-ql-glyph` — resolved by `@scope` proximity, not document order.
+//   - `.cb-ql-glyph` — used to be resolved by `@scope` proximity, not
+//     document order, against css/cb-quick-look.css's now-retired bare
+//     rule (see the parity-ledger bullet above); moot today, but harmless.
 //   - `.cb-start-label` — the START_MENU_CSS override
 //     (`.cb-start-item .cb-start-label`) sits at higher specificity (0,2,0)
 //     than TASKBAR_CSS's bare `.cb-start-label` (0,1,0), so the start-menu
@@ -1154,10 +1163,13 @@ html[data-taskbar-edge="right"] .cb-desktop-buzz {
     justify-content: center;
     width: 16px;
     height: 16px;
-    /* cb-quick-look.css owns a bare \`.cb-ql-glyph { color: c-accent }\`
-       rule (different feature, same abbreviation) that leaks into the
-       taskbar. Force inherit so the icon picks up cb-quick-launch-icon's
-       c-fg / 0.85 — matching the start menu items. */
+    /* css/cb-quick-look.css used to own a bare \`.cb-ql-glyph { color:
+       c-accent }\` rule (different feature, same "ql" abbreviation — Quick
+       Look, not Quick Launch) that leaked into the taskbar; that source is
+       now retired (shell-migration epic #420, picker-family PR-A7), but
+       forcing inherit is still correct on its own merits — the icon should
+       pick up cb-quick-launch-icon's c-fg / 0.85, matching the start menu
+       items. */
     color: inherit;
   }
   /* The .px-icon child paintGlyph stamps inside .cb-ql-glyph defaults to

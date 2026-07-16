@@ -1588,9 +1588,9 @@ export function layeredScrollbarSheet(layerName) {
 //   1. UNLAYERED document.adoptedStyleSheets: adopted sheets always sort
 //      AFTER every <link>/@import sheet, so base.css WON every
 //      equal-specificity tie it is supposed to LOSE by source order.
-//      Five css/ files override base.css's `.cb-glyph` size vars with
-//      equal-specificity rules (cb-start-menu, cb-quick-look,
-//      cb-properties, cb-file-picker, cb-run-dialog) — the harness flagged
+//      Four css/ files override base.css's `.cb-glyph` size vars with
+//      equal-specificity rules (cb-start-menu, cb-properties,
+//      cb-file-picker, cb-run-dialog) — the harness flagged
 //      sys-start-menu.png growing 224×340 → 224×508 (menu icons painted at
 //      the 28px `.cb-glyph` default instead of the intended 16px
 //      `.cb-start-icon` override). `.cb-desktop-glyph`'s override left this
@@ -1607,6 +1607,13 @@ export function layeredScrollbarSheet(layerName) {
 //      classic file's own comment said so), so there was nothing to
 //      preserve; properties-window.js's toolkit body just rides the
 //      unmodified 28px `.cb-glyph` default.
+//      `cb-quick-look` left the list too, when css/cb-quick-look.css was
+//      retired (shell-migration epic #420, picker-family PR-A7) — Quick
+//      Look's HUD is now sdk/gui toolkit widgets on a Surface-based
+//      backdrop; its header/detection-card glyph size vars are set inline
+//      (`el.style.setProperty("--cb-glyph-icon", …)`) on the widget's own
+//      element instead of via a css/ file, so there's no adopted-sheet tie
+//      left to fight base.css's `.cb-glyph` default.
 //
 //   2. WRAPPED in `@layer` (so it always loses to unlayered rules): now
 //      base.css also lost the fights it must WIN on SPECIFICITY —

@@ -30,6 +30,8 @@ import { startOfMonth, startOfDay } from "./util/date.js";
 import { headerFor, filterByCategories, parseWhen, type ViewName } from "./calendar-model.ts";
 import { buildCalendarView, type CalendarViewHandle } from "./view.ts";
 import { createCalendarDriver, type CalendarDriver } from "./calendar-window.ts";
+import { buildView } from "./views/index.ts";
+import type { CalEvent } from "./views/common.ts";
 import { buildCalendarEditorView } from "./editor-view.ts";
 import { createEditorDriver, type EditorDriver } from "./calendar-editor-window.ts";
 
@@ -105,10 +107,8 @@ export function create() {
   function ensureDriver(): void {
     if (driver || !view) return;
     let miniEl: unknown = null;
-    let viewEl: unknown = null;
     view.withMiniMonthHost((el) => (miniEl = el));
-    view.withViewHost((el) => (viewEl = el));
-    driver = createCalendarDriver(miniEl, viewEl, {
+    driver = createCalendarDriver(miniEl, {
       onPickDay: (d) => {
         focusDate = d;
         renderCurrentView();
@@ -154,13 +154,14 @@ export function create() {
   function renderCurrentView(): void {
     if (!driver || !view) return;
     view.setTitle(headerFor(currentViewName, focusDate));
-    const events = filterByCategories(getAllSync(), activeCategories);
-    driver.renderView(currentViewName, {
+    const events = filterByCategories(getAllSync(), activeCategories) as CalEvent[];
+    const widget = buildView(currentViewName, {
       focusDate,
       events,
       onCreate: (d: Date) => void openEditor({ defaultDate: d }),
-      onEdit: (e: any) => void openEditor({ event: e }),
+      onEdit: (e: CalEvent) => void openEditor({ event: e }),
     });
+    view.setViewContent(widget);
   }
 
   // ── event editor (a utility window per open) ─────────────────────────────

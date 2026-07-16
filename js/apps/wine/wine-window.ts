@@ -48,7 +48,12 @@
 
 import { loadScript } from "../../audio.js";
 import { mountToolkitWindow } from "../../gui-app.ts";
-import { closeWindow, showWindowGroup } from "../../window-actions.js";
+import {
+  closeWindow,
+  minimizeWindow,
+  restoreWindow,
+  showWindowGroup,
+} from "../../window-actions.js";
 import { alertDialog } from "../../dialog.js";
 import { createVfsMirror } from "../../wasm-fs/index.js";
 import { buildGuestFrame } from "./view.ts";
@@ -60,6 +65,8 @@ import {
   GUEST_W,
   GUEST_H,
   WM_CLOSE,
+  WM_SYSCOMMAND,
+  SC_RESTORE,
   NEEDS_DLL_FILE,
   contentCrop,
   cleanErrorLine,
@@ -86,6 +93,9 @@ interface GuestWin {
   isChild: boolean;
   zOrder?: number;
   title?: string;
+  /** SC_MINIMIZE hid this window (cleared on SC_RESTORE) — minimized, not
+   *  destroyed. The compositor minimizes the pc window instead of closing it. */
+  _minimized?: boolean;
   wasm?: { exports: WineExports } | null;
   wasmMemory?: unknown;
   _backCanvas?: CanvasImageSource & { width: number; height: number };
@@ -315,6 +325,11 @@ interface View {
   /** Secondary views: created by us, closed by us. */
   closeHost: (() => void) | null;
   fitted: boolean;
+  /** The guest minimized this window: its pc window is in the taskbar. */
+  minimized: boolean;
+  /** Watches the pc window's `.minimized` class so a user taskbar restore is
+   *  relayed to the guest (SC_RESTORE). Live only while minimized. */
+  restoreObserver: MutationObserver | null;
 }
 
 export function createWineDriver(
@@ -359,6 +374,15 @@ export function createWineDriver(
     return true;
   }
 
+  // Ask the guest to un-minimize its window (SC_RESTORE): the guest sets
+  // visible=true and relays out, so the compositor paints it again.
+  function postRestore(hwnd: number): boolean {
+    const ex = exports();
+    if (!ex?.post_message_q || !renderer?.windows[hwnd]) return false;
+    ex.post_message_q(hwnd, WM_SYSCOMMAND, SC_RESTORE, 0);
+    return true;
+  }
+
   // ── Managed window manager: view lifecycle ───────────────────────────────
 
   function topLevelOf(hwnd: number): number {
@@ -392,6 +416,8 @@ export function createWineDriver(
       unwire: null,
       closeHost: null,
       fitted: false,
+      minimized: false,
+      restoreObserver: null,
     };
     view.unwire = wireViewInput(view);
     cb.setStatusVisible(false);
@@ -416,6 +442,8 @@ export function createWineDriver(
       unwire: null,
       closeHost: null,
       fitted: false,
+      minimized: false,
+      restoreObserver: null,
     };
     const crop = contentCrop(win, mode);
     const hwnd = win.hwnd;
@@ -471,7 +499,55 @@ export function createWineDriver(
     return view;
   }
 
+  // ── Minimize / restore ───────────────────────────────────────────────────
+  // The guest's own Win98 minimize button (native mode) or an SC_MINIMIZE from
+  // the program minimizes the pc window to the taskbar rather than freezing it
+  // (the compositor otherwise just stops painting a hidden window). Restoring
+  // from the taskbar posts SC_RESTORE so the guest un-minimizes and paints.
+
+  function stopRestoreWatch(view: View): void {
+    view.restoreObserver?.disconnect();
+    view.restoreObserver = null;
+  }
+
+  function watchRestore(view: View): void {
+    const winEl = view.winEl;
+    if (!winEl) return;
+    stopRestoreWatch(view);
+    let wasMin = winEl.classList.contains("minimized");
+    const obs = new MutationObserver(() => {
+      const isMin = winEl.classList.contains("minimized");
+      // .minimized present → absent while we still consider it minimized = the
+      // user restored it from the taskbar. Ask the guest to un-minimize.
+      if (wasMin && !isMin && view.minimized) {
+        view.minimized = false;
+        stopRestoreWatch(view);
+        postRestore(view.hwnd);
+      }
+      wasMin = isMin;
+    });
+    obs.observe(winEl, { attributes: true, attributeFilter: ["class"] });
+    view.restoreObserver = obs;
+  }
+
+  function minimizeGuestView(view: View): void {
+    if (view.minimized || !view.winEl) return;
+    view.minimized = true;
+    minimizeWindow(view.winEl);
+    watchRestore(view);
+  }
+
+  function restoreGuestView(view: View): void {
+    if (!view.minimized) return;
+    view.minimized = false;
+    // Disconnect first: restoreWindow() removes .minimized, which would
+    // otherwise trip the observer into a redundant SC_RESTORE.
+    stopRestoreWatch(view);
+    if (view.winEl?.classList.contains("minimized")) restoreWindow(view.winEl);
+  }
+
   function destroyView(view: View): void {
+    stopRestoreWatch(view);
     view.unwire?.();
     view.unwire = null;
     if (view.primary) {
@@ -540,6 +616,9 @@ export function createWineDriver(
         }
         views.set(win.hwnd, view);
       }
+      // Visible again: if it was minimized, un-minimize its pc window (guest-
+      // initiated restore, or the follow-up to a taskbar restore).
+      if (view.minimized) restoreGuestView(view);
       if (!view.canvas) continue; // secondary still mounting
 
       // Geometry: crop (content-only for managed, whole-window for native) →
@@ -590,10 +669,18 @@ export function createWineDriver(
       }
     }
 
-    // Views whose guest window is gone (destroyed or hidden) close their pc
-    // window — except the primary frame, which the app session owns.
+    // Views whose guest window dropped out of the visible set. A MINIMIZED
+    // window (still in windows, hidden by SC_MINIMIZE) is not gone: minimize
+    // its pc window to the taskbar instead of closing/freezing it. A truly
+    // gone (destroyed or SW_HIDE) window closes its pc window — except the
+    // primary frame, which the app session owns.
     for (const view of Array.from(views.values())) {
-      if (!live.has(view.hwnd) && (!view.primary || exited)) destroyView(view);
+      if (live.has(view.hwnd)) continue;
+      if (r.windows[view.hwnd]?._minimized) {
+        minimizeGuestView(view);
+        continue;
+      }
+      if (!view.primary || exited) destroyView(view);
     }
 
     composeDropdown(r);
@@ -1076,6 +1163,7 @@ export function createWineDriver(
       exitWatch = null;
     }
     for (const view of Array.from(views.values())) {
+      stopRestoreWatch(view);
       view.unwire?.();
       view.unwire = null;
       if (!view.primary && view.winEl) closeWindow(view.winEl);

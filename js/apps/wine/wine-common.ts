@@ -43,6 +43,8 @@ export const GUEST_W = 640;
 export const GUEST_H = 480;
 
 export const WM_CLOSE = 0x0010;
+export const WM_SYSCOMMAND = 0x0112;
+export const SC_RESTORE = 0xf120;
 const WS_CAPTION = 0x00c00000;
 const WS_BORDER = 0x00800000;
 

@@ -2,9 +2,9 @@
 // (PROXY_TO_PTHREAD) in a single cb-window. This is an sdk/gui toolkit app:
 // index.ts (lifecycle, DOM-free), view.ts (window UI, DOM-free — the black
 // stage host), and doom-window.ts (the DOM-owning canvas + mode-picker + net
-// state-machine driver behind the view's `.hostEl()` host). engine.js (wasm),
-// net.js (Trystero + WebSocket polyfill), and buzz-bridge.js stay `.js`
-// modules.
+// state-machine driver behind the view's `.hostEl()` host). engine.ts (wasm)
+// is also a DOM-typed driver; net.js (Trystero + WebSocket polyfill) and
+// buzz-bridge.js stay `.js` modules.
 //
 // The picker has three steps, all inside the same window (root → mp → join);
 // network connection only fires when the user clicks Host/Join (or enters the

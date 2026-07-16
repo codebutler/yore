@@ -5,10 +5,12 @@
 // window) lifecycle — lives here. Same seam as dosbox/dosbox-window.ts. DOM-typed
 // driver: checked with the real `dom` lib by tsconfig.drivers.json (whose
 // `files` list also exempts it from the no-DOM gate), zero `any` — the
-// `.hostEl()` element arrives as `unknown` and is cast once. engine.js / scummvm-worker.js / games.js stay `.js`
-// modules (the wasm host + worker + bundled-game seeding).
+// `.hostEl()` element arrives as `unknown` and is cast once. engine.ts is
+// also a DOM-typed driver (its real exported types are imported here instead
+// of a cast); scummvm-worker.js / games.js stay `.js` modules (the worker +
+// bundled-game seeding).
 //
-// engine.js transfers the canvas to the worker as an OffscreenCanvas; ScummVM
+// engine.ts transfers the canvas to the worker as an OffscreenCanvas; ScummVM
 // (running in the worker) drives its backing-store resolution, and the result
 // displays here scaled to the canvas's CSS box. So the CSS size is the on-screen
 // display size — resizing the cb-window just rescales it (SDL's resolution is
@@ -161,14 +163,8 @@ export function createScummvmDriver(hostEl: unknown): ScummvmDriver {
       const label = stage.querySelector<HTMLElement>(".svm-progress-label");
       const bar = stage.querySelector<HTMLProgressElement>(".svm-progress");
       try {
-        const engine = await import("./engine.js");
-        // engine.js's un-JSDoc'd `{ canvas = null, onProgress = null } = {}`
-        // destructure infers null-only fields — widen at the seam.
-        const bootEngine = engine.bootEngine as unknown as (opts: {
-          canvas: HTMLCanvasElement;
-          onProgress: (p: { label: string; received: number; total: number }) => void;
-        }) => Promise<unknown>;
-        await bootEngine({
+        const engine = await import("./engine.ts");
+        await engine.bootEngine({
           canvas,
           onProgress: ({ label: text, received, total }) => {
             if (label) label.textContent = text;
@@ -218,10 +214,10 @@ export function createScummvmDriver(hostEl: unknown): ScummvmDriver {
   }
 
   function teardown(): void {
-    // shutdownEngine releases the emulator slot internally (see engine.js).
-    import("./engine.js")
+    // shutdownEngine releases the emulator slot internally (see engine.ts).
+    import("./engine.ts")
       .then((engine) => engine.shutdownEngine())
-      .catch((e) => console.warn("[scummvm] quit teardown failed:", e));
+      .catch((e: unknown) => console.warn("[scummvm] quit teardown failed:", e));
     bootStarted = false;
   }
 

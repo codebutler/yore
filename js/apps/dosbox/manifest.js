@@ -1,6 +1,6 @@
 // DOSBox — DOSBox compiled to wasm (js-dos 6.22, vendored under
 // vendor/dosbox/). Single windowed app: boots straight to a C:\> prompt
-// on a virtual disk. engine.js owns the wasm + canvas binding; this
+// on a virtual disk. engine.ts owns the wasm + canvas binding; this
 // manifest is pure data so importing it at boot stays cheap.
 export const manifest = {
   label: "DOSBox",

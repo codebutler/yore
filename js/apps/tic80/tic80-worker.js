@@ -11,7 +11,7 @@
 // glue works as-is here because each launch is a FRESH worker (the host
 // terminates + respawns), so its globals never collide across launches.
 //
-// The worker owns no DOM and no AudioContext, so the host (engine.js) transfers
+// The worker owns no DOM and no AudioContext, so the host (engine.ts) transfers
 // an OffscreenCanvas (SDL renders into it via WebGL), forwards input we inject
 // into SDL, and plays the PCM we ship out. It also owns TIC-80's filesystem:
 // the persist dir (IDBFS) lives here, so the cart seed/mirror runs here too —

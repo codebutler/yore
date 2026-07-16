@@ -6,10 +6,12 @@
 // MEMFS, so there's no VFS mirror here.
 //
 // This is a sdk/gui toolkit app: index.ts (lifecycle, DOM-free) + view.ts (the
-// window UI, DOM-free) + engine.js (the genuinely DOM-owning wasm host, a .js
-// module dynamically imported so it stays outside the no-DOM gate — same split
-// as Machines' typed views vs its .js backends). index.ts treats the view's
-// `screenHost` as an opaque value and hands it straight to engine.js.
+// window UI, DOM-free) + engine.ts (the genuinely DOM-owning wasm host, a
+// DOM-typed driver dynamically imported so it stays outside the no-DOM gate —
+// same split as Machines' typed views vs its DOM drivers). index.ts treats
+// the view's `screenHost` as an opaque value and hands it straight to
+// engine.ts, deliberately typed `any` at THIS boundary (engine.ts itself is
+// fully typed, zero `any` — see its own header).
 //
 // The app holds the shared emscripten emulator slot (only one classic-glue
 // SDL/emscripten engine — DOOM/ScummVM/TIC-80/ClassiCube — can run at a time;
@@ -46,13 +48,14 @@ export function create() {
   );
 
   // Boot the wasm host into the view's stage (no-op when already running). The
-  // slot is already held (claimed in show() below). engine.js is a .js module,
-  // dynamically imported so it stays outside the no-DOM gate; its exports are
-  // untyped here (that's fine — this is the DOM boundary).
+  // slot is already held (claimed in show() below). engine.ts is a DOM-typed
+  // driver, dynamically imported so it stays outside the no-DOM gate; its
+  // exports are untyped here (that's fine — this is the DOM boundary).
   async function boot(): Promise<void> {
     if (!view) return;
-    // engine.js is the DOM-owning wasm host — untyped at this boundary.
-    const engine: any = await import("./engine.js");
+    // engine.ts is the DOM-owning wasm host — untyped at THIS boundary (its
+    // own file is fully DOM-typed; index.ts stays DOM-free per the no-DOM gate).
+    const engine: any = await import("./engine.ts");
     if (engine.getInstance()) return; // already running (re-show)
 
     const v = view;
@@ -76,7 +79,7 @@ export function create() {
   }
 
   async function teardown(): Promise<void> {
-    const engine = await import("./engine.js").catch(() => null);
+    const engine = await import("./engine.ts").catch(() => null);
     try {
       engine?.shutdownEngine();
     } catch (e) {

@@ -97,7 +97,8 @@ export interface WineExports {
   set_exe_name?(ptr: number, len: number): void;
   set_extra_cmdline?(ptr: number, len: number): void;
   set_winver?(ver: number): void;
-  post_message_q?(hwnd: number, msg: number, wParam: number, lParam: number): void;
+  /** Returns 1 when queued, 0 when the 64-slot post queue was full (DROPPED). */
+  post_message_q?(hwnd: number, msg: number, wParam: number, lParam: number): number;
   menu_open_hwnd?(): number;
   menu_open_top?(): number;
   menu_open_hover?(): number;
@@ -112,6 +113,30 @@ export interface WineExports {
 
 /** HTCLIENT — do_nchittest's "inside the client area" answer. */
 export const HTCLIENT = 1;
+
+const WM_SETCURSOR = 0x0020;
+const WM_MOUSEMOVE = 0x0200;
+const HTBORDER = 18;
+
+/** Queue an arrow reset IN GUEST MESSAGE ORDER. A host-side immediate cursor
+ *  reset races the guest: WM_SETCURSOR rides the guest's message queue, so a
+ *  border hit still queued when the pointer crosses into the client lands
+ *  AFTER the reset and re-sticks the resize cursor (visible on busy guests,
+ *  whose pump lags the host's mouse moves — and once lost, the transition
+ *  edge has passed and nothing heals it). Posting a synthetic WM_SETCURSOR
+ *  with a chrome hit (HTBORDER — the WAT's defwndproc maps every non-client,
+ *  non-resize hit to IDC_ARROW) through the SAME queue is ordered after any
+ *  stale border message by FIFO, closing the window entirely.
+ *
+ *  Returns false when the 64-slot post queue was full and the reset was
+ *  DROPPED — the caller must retry until it lands: a stale border message
+ *  either entered the queue (then a later-queued reset beats it by FIFO) or
+ *  was itself dropped (then it never sets a cursor at all), so one successful
+ *  push is always sufficient. */
+export function postClientCursorReset(ex: WineExports, hwnd: number): boolean {
+  const lp = (HTBORDER & 0xffff) | (WM_MOUSEMOVE << 16);
+  return (ex.post_message_q?.(hwnd, WM_SETCURSOR, hwnd, lp >>> 0) ?? 0) !== 0;
+}
 
 /** The slice of a WineAssembly instance the exe/sibling loaders touch. */
 export interface WineExeHost {

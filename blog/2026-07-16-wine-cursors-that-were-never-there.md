@@ -117,6 +117,37 @@ corners, client-area reset, and an actual border drag that grew the window
 ![Win98 notepad.exe in native (CSD) mode with the pixelart nwse-resize cursor
 at its bottom-right corner](assets/wine-cursors-that-were-never-there/corner-nwse.png)
 
+## "It works… most of the time?"
+
+Eric tried it and came back with the report every state machine dreads:
+unreliable. The transition reset had a race I'd built in myself: the border's
+`WM_SETCURSOR` rides the *guest's* message queue and gets processed whenever
+the interpreter's pump gets a slice — but my reset was applied host-side,
+immediately. Cross from border to client while a border message is still
+queued and the stale resize cursor lands *after* the reset. And because the
+transition edge has already fired, nothing ever heals it: one lost race means
+stuck-until-you-touch-the-border-again.
+
+An idle notepad drains its queue between mouse moves, so 20 rounds of
+Playwright sweeps couldn't reproduce it. Dispatching 200 raw `mousemove`
+events in a synchronous burst could: **15/15 stuck** on the shipped code.
+
+The fix follows a rule worth framing: **don't race a queue — join it.** On the
+client transition, the drivers now post a synthetic `WM_SETCURSOR` carrying
+`HTBORDER` (a chrome hit the WAT maps to `IDC_ARROW`) through the same
+`post_message_q` the border messages ride. FIFO ordering does the rest — the
+reset provably lands after any stale border hit.
+
+Which exposed bug number three: the WAT's post queue is a **64-slot ring that
+silently drops on overflow** (`post_queue_push` returns 0 and nobody was
+looking). Under the flood, stale border messages filled the queue and the
+synthetic reset itself got dropped — still 12/15 stuck. But the return value
+is right there, so the drivers now retry on a 50ms timer until the push
+lands. The invariant that makes one successful push sufficient: a stale
+border message either entered the queue (a later-queued reset beats it by
+FIFO) or was itself dropped (it never sets a cursor at all). After the retry:
+0/15 stuck, both runners.
+
 ## One thing that stayed honest
 
 Headless screenshots never paint the mouse pointer, so "verify visually" needed
@@ -146,6 +177,15 @@ arrow, which is exactly what the old code did, minus the theme.
   alone" is correct for their embedding and wrong for window-manager parity;
   the answer wasn't to patch their code but to add the missing Win32 semantic
   (class-cursor-on-entry) at our layer.
+- **Don't race a queue — join it.** Any host-side "fix-up" applied outside the
+  guest's message order will eventually lose to a message still in flight.
+  Posting the correction through the same queue turns a timing bet into a
+  FIFO guarantee.
+- **"Works most of the time" is a scheduling clue.** The repro wasn't more
+  patience, it was more pressure: an idle guest drains its queue faster than a
+  human can move a mouse, so the race only showed under a synthetic event
+  flood — and under load, the queue's silent 64-slot overflow became a second,
+  separate bug.
 
 The nicest part: the Win98 window now hands you the same pixelart resize
 arrows as every native pc window. The guest is a guest, but it dresses for the

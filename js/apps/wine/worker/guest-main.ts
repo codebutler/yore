@@ -30,6 +30,7 @@ import {
   contentCrop,
   cleanErrorLine,
   cursorTokenForHandle,
+  postClientCursorReset,
   loadExeBytes,
   importSiblings,
   resolveDllSet,
@@ -216,6 +217,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // and the pointer's last hit-test code (HTCLIENT-transition detection).
   let lastCursor = "default";
   let lastHit = HTCLIENT;
+  // In-queue arrow reset still owed to this hwnd (its post was DROPPED by a
+  // full post queue) — retried until it lands (see scheduleClientReset).
+  let clientResetHwnd = 0;
+  let clientResetTimer: ReturnType<typeof setInterval> | null = null;
   let missingDlls: string[] = [];
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let exitWatch: ReturnType<typeof setInterval> | null = null;
@@ -254,6 +259,34 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     post({ type: "cursor", name });
   }
 
+  function cancelClientReset(): void {
+    clientResetHwnd = 0;
+    if (clientResetTimer) {
+      clearInterval(clientResetTimer);
+      clientResetTimer = null;
+    }
+  }
+
+  // Post the in-queue arrow reset, retrying on a short timer while the post
+  // queue is full (a mouse-move flood can hold it at its 64-slot cap for a
+  // while; the drop is silent, so an un-retried reset loses to the stale
+  // border WM_SETCURSORs that DID get in — see postClientCursorReset).
+  function scheduleClientReset(hwnd: number): void {
+    const we = exports();
+    if (!we) return;
+    if (postClientCursorReset(we, hwnd)) {
+      cancelClientReset();
+      return;
+    }
+    clientResetHwnd = hwnd;
+    clientResetTimer ??= setInterval(() => {
+      const ex = exports();
+      if (!clientResetHwnd || !ex || postClientCursorReset(ex, clientResetHwnd)) {
+        cancelClientReset();
+      }
+    }, 50);
+  }
+
   // The WAT's default WM_SETCURSOR handler deliberately leaves HTCLIENT alone
   // (apps that SetCursor from WM_MOUSEMOVE must not flicker back to arrow), so
   // a resize cursor picked up on the frame border would STICK when the pointer
@@ -267,16 +300,28 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     if (r._draggingWin || r._resizingWin || (we.get_capture_hwnd?.() ?? 0)) return;
     // Same window pick as the vendored handleMouseMove's hover loop.
     let hit = HTCLIENT;
+    let hitHwnd = 0;
     for (const win of Object.values(r.windows)) {
       if (!win.visible) continue;
       if (gx >= win.x && gx < win.x + win.w && gy >= win.y && gy < win.y + win.h) {
         hit = we.hittest_sync(win.hwnd, gx, gy) | 0;
+        hitHwnd = win.hwnd;
         break;
       }
     }
     const enteredClient = hit === HTCLIENT && lastHit !== HTCLIENT;
     lastHit = hit;
-    if (enteredClient) postCursor("default");
+    if (hit !== HTCLIENT) {
+      // Back on the frame — any owed client reset is moot (a fresh border
+      // WM_SETCURSOR takes over from here).
+      cancelClientReset();
+    } else if (enteredClient) {
+      // Instant feedback for the common (drained-queue) case…
+      postCursor("default");
+      // …and the ordered in-queue reset that can't lose to a stale border
+      // WM_SETCURSOR still queued (see postClientCursorReset).
+      if (hitHwnd) scheduleClientReset(hitHwnd);
+    }
   }
 
   function topLevelOf(hwnd: number): number {
@@ -297,6 +342,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       clearInterval(exitWatch);
       exitWatch = null;
     }
+    cancelClientReset();
   }
 
   // ── Mirror ────────────────────────────────────────────────────────────────

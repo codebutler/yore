@@ -4,10 +4,29 @@
 // Bg-layer DOM is stamped with data-layer="bg"; card-layer with
 // data-layer="card". Click handlers and the author's selection logic
 // use that attribute to resolve the right objects array.
+//
+// DOM-typed driver (a companion module of slide-window.ts's `.hostEl()`
+// stage — stamps card DOM into a target element): checked with the real
+// `dom` lib by tsconfig.drivers.json (whose `files` list also exempts it
+// from the no-DOM gate), zero `any`. Card/background/object shapes are
+// the structural types slide-window.ts already exports (`import type`
+// only, so this doesn't create a runtime import cycle with its caller).
 
-import { hasFormatting, renderRich } from "./rich.js";
+import { hasFormatting, renderRich } from "./rich.ts";
+import type { SlideCard, SlideBackground, SlideObj } from "./slide-window.ts";
 
-export function renderCard(targetEl, card, background, opts = {}) {
+export interface RenderOpts {
+  mode?: "author" | "present";
+  width?: number;
+  height?: number;
+}
+
+export function renderCard(
+  targetEl: HTMLElement,
+  card: SlideCard,
+  background: SlideBackground | null | undefined,
+  opts: RenderOpts = {},
+): void {
   const mode = opts.mode || "author";
   const width = opts.width || 640;
   const height = opts.height || 400;
@@ -29,7 +48,13 @@ export function renderCard(targetEl, card, background, opts = {}) {
   }
 }
 
-function appendPaintCanvas(targetEl, dataURL, width, height, layer) {
+function appendPaintCanvas(
+  targetEl: HTMLElement,
+  dataURL: string,
+  width: number,
+  height: number,
+  layer: string,
+): void {
   const canvas = document.createElement("canvas");
   canvas.className = "slide-paint";
   canvas.dataset.layer = layer;
@@ -37,13 +62,13 @@ function appendPaintCanvas(targetEl, dataURL, width, height, layer) {
   canvas.height = height;
   if (dataURL) {
     const img = new Image();
-    img.onload = () => canvas.getContext("2d").drawImage(img, 0, 0);
+    img.onload = () => canvas.getContext("2d")?.drawImage(img, 0, 0);
     img.src = dataURL;
   }
   targetEl.appendChild(canvas);
 }
 
-function buildObjectEl(obj, mode, layer) {
+function buildObjectEl(obj: SlideObj, mode: "author" | "present", layer: string): HTMLElement {
   const el = document.createElement("div");
   el.className = "slide-obj slide-obj-" + obj.kind;
   el.dataset.id = obj.id;
@@ -84,10 +109,10 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 // the object box. viewBox matches the object's pixel size so stroke-width
 // reads in real pixels after a render; preserveAspectRatio="none" lets it
 // stretch with the box during a live resize until the next full render.
-function buildShapeSvg(obj) {
+function buildShapeSvg(obj: SlideObj): SVGElement {
   const w = Math.max(1, obj.w),
     h = Math.max(1, obj.h);
-  const sw = Number.isFinite(obj.strokeWidth) ? obj.strokeWidth : 2;
+  const sw = Number.isFinite(obj.strokeWidth) ? obj.strokeWidth! : 2;
   const stroke = obj.stroke || "#000000";
   const fill = obj.fill && obj.fill !== "none" ? obj.fill : "none";
   const inset = sw / 2;
@@ -98,7 +123,7 @@ function buildShapeSvg(obj) {
   svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
   svg.setAttribute("preserveAspectRatio", "none");
 
-  let shape;
+  let shape: SVGElement;
   if (obj.shape === "ellipse") {
     shape = document.createElementNS(SVG_NS, "ellipse");
     shape.setAttribute("cx", String(w / 2));

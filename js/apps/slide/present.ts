@@ -1,15 +1,31 @@
-import { renderCard } from "./render.js";
+// The fullscreen presentation overlay, appended to <body> (outside the
+// slide window's shadow root, so its CSS must be global — not the
+// shadow-adopted style.css; ensureOverlayCss adopts present.css into
+// document.adoptedStyleSheets once).
+//
+// DOM-typed driver (a companion module of slide-window.ts's `.hostEl()`
+// stage): checked with the real `dom` lib by tsconfig.drivers.json (whose
+// `files` list also exempts it from the no-DOM gate), zero `any`. The
+// win/entry shapes are slide-window.ts's own exported types (`import type`
+// only, so this doesn't create a runtime import cycle with its caller).
+
+import { renderCard } from "./render.ts";
 import { executeLink } from "./link.js";
 import { bgForCard } from "./model.js";
 import { playTransition } from "./transition.js";
 import { createScriptSession } from "./script.js";
 import { importCss } from "../../css-import.js";
+import type { SlideEntry, SlideWin, SlideBackground, SlideLink, SlideObj } from "./slide-window.ts";
+
+// The window handle startPresentation actually needs: a mounted Slide
+// window whose `_instance` holds the live entry (goto/stack).
+export type PresentWin = SlideWin & { _instance: SlideEntry };
 
 // The overlay is appended to <body>, outside the slide window's shadow root,
 // so its CSS must be global — not the shadow-adopted style.css. Adopt the
 // .slide-present-overlay-scoped sheet into document.adoptedStyleSheets once.
 let overlayCssAdopted = false;
-async function ensureOverlayCss() {
+async function ensureOverlayCss(): Promise<void> {
   if (overlayCssAdopted) return;
   overlayCssAdopted = true;
   try {
@@ -22,9 +38,10 @@ async function ensureOverlayCss() {
   }
 }
 
-export function startPresentation(win) {
-  ensureOverlayCss();
+export function startPresentation(win: PresentWin): void {
+  void ensureOverlayCss();
   const { stack } = win._instance;
+  if (!stack) return;
   let idx = stack.current;
 
   const overlay = document.createElement("div");
@@ -35,34 +52,34 @@ export function startPresentation(win) {
   overlay.appendChild(card);
   document.body.appendChild(overlay);
 
-  function fit() {
-    const scaleX = window.innerWidth / stack.width;
-    const scaleY = window.innerHeight / stack.height;
+  function fit(): void {
+    const scaleX = window.innerWidth / stack!.width;
+    const scaleY = window.innerHeight / stack!.height;
     const scale = Math.min(scaleX, scaleY) * 0.95;
     card.style.transform = `scale(${scale})`;
   }
 
-  function paintCurrent() {
-    const c = stack.cards[idx];
-    renderCard(card, c, bgForCard(stack, c), {
+  function paintCurrent(): void {
+    const c = stack!.cards[idx];
+    renderCard(card, c, bgForCard(stack, c) as SlideBackground, {
       mode: "present",
-      width: stack.width,
-      height: stack.height,
+      width: stack!.width,
+      height: stack!.height,
     });
   }
 
-  function gotoIndex(i) {
+  function gotoIndex(i: number): void {
     const prev = idx;
-    idx = Math.max(0, Math.min(i, stack.cards.length - 1));
-    stack.current = idx;
+    idx = Math.max(0, Math.min(i, stack!.cards.length - 1));
+    stack!.current = idx;
     paintCurrent();
-    if (idx !== prev) playTransition(card, stack.cards[idx].transition);
+    if (idx !== prev) playTransition(card, stack!.cards[idx].transition);
   }
 
   // One persistent VM for the whole presentation, so script state (the G
   // map) survives across clicks. Disposed in close(); built on first script.
   const scripts = createScriptSession({
-    go: (i) => gotoIndex(i),
+    go: (i: number) => gotoIndex(i),
     count: stack.cards.length,
     current: () => idx,
   });
@@ -71,58 +88,58 @@ export function startPresentation(win) {
   paintCurrent();
   window.addEventListener("resize", fit);
 
-  card.addEventListener("click", (e) => {
-    const btnEl = /** @type {HTMLElement | null} */ (
-      /** @type {HTMLElement} */ (e.target).closest(".slide-obj-button")
-    );
+  card.addEventListener("click", (e: MouseEvent) => {
+    const btnEl = (e.target as HTMLElement).closest<HTMLElement>(".slide-obj-button");
     if (!btnEl) return;
     const layer = btnEl.dataset.layer;
-    const c = stack.cards[idx];
-    const objs = layer === "bg" ? bgForCard(stack, c).objects : c.objects;
+    const c = stack!.cards[idx];
+    const objs: SlideObj[] =
+      layer === "bg" ? (bgForCard(stack, c) as SlideBackground).objects : c.objects;
     const obj = objs.find((o) => o.id === btnEl.dataset.id);
     if (!obj?.link) return;
+    const link: SlideLink = obj.link;
     // For in-stack nav, drive local idx so we don't re-render the
     // author window mid-presentation. For url/file, defer to executeLink.
-    if (obj.link.kind === "rel") {
+    if (link.kind === "rel") {
       const i = idx,
-        d = obj.link.dir;
+        d = link.dir;
       gotoIndex(
         d === "next"
-          ? Math.min(i + 1, stack.cards.length - 1)
+          ? Math.min(i + 1, stack!.cards.length - 1)
           : d === "prev"
             ? Math.max(i - 1, 0)
             : d === "first"
               ? 0
               : d === "last"
-                ? stack.cards.length - 1
+                ? stack!.cards.length - 1
                 : i,
       );
-    } else if (obj.link.kind === "card") {
-      gotoIndex(obj.link.index);
-    } else if (obj.link.kind === "script") {
-      scripts.run(obj.link.src);
+    } else if (link.kind === "card") {
+      gotoIndex(link.index);
+    } else if (link.kind === "script") {
+      scripts.run(link.src);
     } else {
-      executeLink(win, obj.link);
+      executeLink(win, link);
     }
   });
 
-  const onKey = (e) => {
+  const onKey = (e: KeyboardEvent): void => {
     if (e.key === "Escape") close();
     else if (e.key === "ArrowRight" || e.key === " ") gotoIndex(idx + 1);
     else if (e.key === "ArrowLeft") gotoIndex(idx - 1);
     else if (e.key === "Home") gotoIndex(0);
-    else if (e.key === "End") gotoIndex(stack.cards.length - 1);
+    else if (e.key === "End") gotoIndex(stack!.cards.length - 1);
   };
   window.addEventListener("keydown", onKey);
 
-  function close() {
+  function close(): void {
     window.removeEventListener("keydown", onKey);
     window.removeEventListener("resize", fit);
     scripts.dispose();
     overlay.remove();
     win._instance.goto(idx);
   }
-  overlay.addEventListener("click", (e) => {
+  overlay.addEventListener("click", (e: MouseEvent) => {
     if (e.target === overlay) close();
   });
 }

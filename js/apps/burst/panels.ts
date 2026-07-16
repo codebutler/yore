@@ -278,7 +278,11 @@ function numberInput(
   return i;
 }
 
-function selectField(options: SelectOption[], value: string, onChange: (v: string) => void): Select {
+function selectField(
+  options: SelectOption[],
+  value: string,
+  onChange: (v: string) => void,
+): Select {
   return new Select(options).value(value).minW(92).onChange(onChange);
 }
 
@@ -315,7 +319,10 @@ function alignBar(onPick: (where: string) => void): Box {
   const bar = new Box().flexRow().gap(2).mT(4);
   for (const [glyph, title, where] of ALIGN_GLYPHS) {
     bar.child(
-      iconButton(glyph, title, () => onPick(where)).w(26).h(24).border(fg(0.2)),
+      iconButton(glyph, title, () => onPick(where))
+        .w(26)
+        .h(24)
+        .border(fg(0.2)),
     );
   }
   return bar;
@@ -428,7 +435,14 @@ function buildDocSection(container: Box, doc: BurstDoc, cb: BurstPanelsCallbacks
   if (doc.bg) {
     const bgDoc = doc;
     container.child(
-      row("Color", colorInput(() => bgDoc.bg as string, (c) => (bgDoc.bg = c), cb)),
+      row(
+        "Color",
+        colorInput(
+          () => bgDoc.bg as string,
+          (c) => (bgDoc.bg = c),
+          cb,
+        ),
+      ),
     );
   }
 }
@@ -445,7 +459,14 @@ function buildSymbolsSection(container: Box, doc: BurstDoc, cb: BurstPanelsCallb
       .child(iconButton("plus", "Place instance", () => cb.placeInstance(s.id)))
       .child(iconButton("close", "Delete symbol", () => cb.deleteSymbol(s.id)));
     container.child(
-      new Box().flexRow().items("center").justify("between").gap(6).padY(1).child(name).child(tools),
+      new Box()
+        .flexRow()
+        .items("center")
+        .justify("between")
+        .gap(6)
+        .padY(1)
+        .child(name)
+        .child(tools),
     );
   }
 }
@@ -462,12 +483,24 @@ function buildSlicesSection(container: Box, doc: BurstDoc, cb: BurstPanelsCallba
       .child(iconButton("download", "Export PNG", () => cb.exportSlice(s)))
       .child(iconButton("close", "Delete slice", () => cb.deleteSlice(s.id)));
     container.child(
-      new Box().flexRow().items("center").justify("between").gap(6).padY(1).child(name).child(tools),
+      new Box()
+        .flexRow()
+        .items("center")
+        .justify("between")
+        .gap(6)
+        .padY(1)
+        .child(name)
+        .child(tools),
     );
   }
 }
 
-function buildArrangeSection(container: Box, obj: BurstObj, doc: BurstDoc, cb: BurstPanelsCallbacks): void {
+function buildArrangeSection(
+  container: Box,
+  obj: BurstObj,
+  doc: BurstDoc,
+  cb: BurstPanelsCallbacks,
+): void {
   container.child(sectionTitle("Align to canvas"));
   container.child(alignBar((where) => cb.commit(() => alignInDoc(obj, doc, where))));
 }
@@ -492,14 +525,27 @@ function buildFillSection(container: Box, obj: BurstObj, cb: BurstPanelsCallback
   );
   if (fill.type === "solid") {
     const solid = fill;
-    container.child(row("Color", colorInput(() => solid.color, (c) => (solid.color = c), cb)));
+    container.child(
+      row(
+        "Color",
+        colorInput(
+          () => solid.color,
+          (c) => (solid.color = c),
+          cb,
+        ),
+      ),
+    );
   } else {
     const gradient = fill;
     gradient.stops.forEach((stop, i) => {
       container.child(
         row(
           i === 0 ? "Start" : i === gradient.stops.length - 1 ? "End" : `Stop ${i}`,
-          colorInput(() => stop.color, (c) => (stop.color = c), cb),
+          colorInput(
+            () => stop.color,
+            (c) => (stop.color = c),
+            cb,
+          ),
         ),
       );
     });
@@ -508,7 +554,12 @@ function buildFillSection(container: Box, obj: BurstObj, cb: BurstPanelsCallback
       container.child(
         row(
           "Angle",
-          numberInput(() => linear.angle ?? 90, (n) => (linear.angle = n), cb, { step: 15 }),
+          numberInput(
+            () => linear.angle ?? 90,
+            (n) => (linear.angle = n),
+            cb,
+            { step: 15 },
+          ),
         ),
       );
     }
@@ -519,14 +570,28 @@ function buildStrokeSection(container: Box, obj: BurstObj, cb: BurstPanelsCallba
   const stroke = obj.stroke;
   if (!stroke) return;
   container.child(sectionTitle("Stroke"));
-  container.child(row("Color", colorInput(() => stroke.color, (c) => (stroke.color = c), cb)));
+  container.child(
+    row(
+      "Color",
+      colorInput(
+        () => stroke.color,
+        (c) => (stroke.color = c),
+        cb,
+      ),
+    ),
+  );
   container.child(
     row(
       "Width",
-      numberInput(() => stroke.width, (n) => (stroke.width = Math.max(0, n)), cb, {
-        min: 0,
-        step: 1,
-      }),
+      numberInput(
+        () => stroke.width,
+        (n) => (stroke.width = Math.max(0, n)),
+        cb,
+        {
+          min: 0,
+          step: 1,
+        },
+      ),
     ),
   );
   container.child(
@@ -588,29 +653,64 @@ function buildStrokeSection(container: Box, obj: BurstObj, cb: BurstPanelsCallba
 
 function buildEffectParams(container: Box, fx: BurstEffect, cb: BurstPanelsCallbacks): void {
   if (fx.type === "shadow" || fx.type === "glow") {
-    container.child(row("Color", colorInput(() => fx.color, (c) => (fx.color = c), cb)));
+    container.child(
+      row(
+        "Color",
+        colorInput(
+          () => fx.color,
+          (c) => (fx.color = c),
+          cb,
+        ),
+      ),
+    );
     container.child(
       row(
         "Blur",
-        numberInput(() => fx.blur, (n) => (fx.blur = Math.max(0, n)), cb, { min: 0, step: 1 }),
+        numberInput(
+          () => fx.blur,
+          (n) => (fx.blur = Math.max(0, n)),
+          cb,
+          { min: 0, step: 1 },
+        ),
       ),
     );
     if (fx.type === "shadow") {
       container.child(
-        row("Offset X", numberInput(() => fx.dx, (n) => (fx.dx = n), cb, { step: 1 })),
+        row(
+          "Offset X",
+          numberInput(
+            () => fx.dx,
+            (n) => (fx.dx = n),
+            cb,
+            { step: 1 },
+          ),
+        ),
       );
       container.child(
-        row("Offset Y", numberInput(() => fx.dy, (n) => (fx.dy = n), cb, { step: 1 })),
+        row(
+          "Offset Y",
+          numberInput(
+            () => fx.dy,
+            (n) => (fx.dy = n),
+            cb,
+            { step: 1 },
+          ),
+        ),
       );
     }
   } else if (fx.type === "blur") {
     container.child(
       row(
         "Amount",
-        numberInput(() => fx.amount, (n) => (fx.amount = Math.max(0, n)), cb, {
-          min: 0,
-          step: 1,
-        }),
+        numberInput(
+          () => fx.amount,
+          (n) => (fx.amount = Math.max(0, n)),
+          cb,
+          {
+            min: 0,
+            step: 1,
+          },
+        ),
       ),
     );
   } else if (fx.type === "adjust") {
@@ -676,9 +776,19 @@ function buildEffectsSection(container: Box, obj: BurstObj, cb: BurstPanelsCallb
   });
 }
 
-function buildStylesSection(container: Box, obj: BurstObj, doc: BurstDoc, cb: BurstPanelsCallbacks): void {
+function buildStylesSection(
+  container: Box,
+  obj: BurstObj,
+  doc: BurstDoc,
+  cb: BurstPanelsCallbacks,
+): void {
   container.child(sectionTitle("Styles"));
-  container.child(new Button("Save selection as style…").w("100%").mT(4).onClick(() => cb.saveStyle()));
+  container.child(
+    new Button("Save selection as style…")
+      .w("100%")
+      .mT(4)
+      .onClick(() => cb.saveStyle()),
+  );
   const styles = doc.styles || [];
   if (styles.length) {
     const list = new Box().flexRow().flexWrap("wrap").gap(4).mT(4);
@@ -702,7 +812,12 @@ function buildStylesSection(container: Box, obj: BurstObj, doc: BurstDoc, cb: Bu
   }
 }
 
-function buildProps(container: Box, objs: BurstObj[], doc: BurstDoc, cb: BurstPanelsCallbacks): void {
+function buildProps(
+  container: Box,
+  objs: BurstObj[],
+  doc: BurstDoc,
+  cb: BurstPanelsCallbacks,
+): void {
   if (objs.length === 0) {
     buildDocSection(container, doc, cb);
     buildSymbolsSection(container, doc, cb);

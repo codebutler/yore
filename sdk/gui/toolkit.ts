@@ -20,6 +20,7 @@ import {
   root,
   onCleanup,
   mapArray,
+  untrack,
   type ReadSignal,
   type Signal,
 } from "./reactive.ts";
@@ -4615,7 +4616,16 @@ export class Select extends Widget {
   private setEntries(entries: ReadonlyArray<SelectEntry>): void {
     this._entries.set(entries);
     const selectable = entries.filter(isSelectOption);
-    if (selectable.length && !selectable.some((o) => o.value === this._value.get())) {
+    // untrack: this is a pure internal check ("is the current value still one
+    // of the options"), not a dependency the CALLER's computation should pick
+    // up. A bare `.get()` here would otherwise subscribe whatever computation
+    // happens to be running when a Select is constructed (e.g. a `bindWidget`/
+    // `each()` render pass) to this Select's own private `_value` signal —
+    // and since that computation is exactly what CREATES the Select (and, via
+    // `.value()`, may set `_value` again in the same tick), the two ends up
+    // retriggering each other forever (issue #554 PR-B1: a `Select` built
+    // inside Burst's panels.ts `bindWidget` blew the stack on first render).
+    if (selectable.length && !selectable.some((o) => o.value === untrack(() => this._value.get()))) {
       this._value.set(selectable[0].value);
     }
   }

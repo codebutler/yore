@@ -79,8 +79,60 @@ export function initWindowShortcuts() {
 // Triggered by `?` from the bare desktop (the desktop's key handler calls
 // toggleHelp). Lists the global shortcuts; clicking anywhere or pressing
 // Escape dismisses it.
+//
+// ── Toolkit widgets via memoized dynamic import (boot-graph discipline) ──
+// This module is statically imported by js/desktop/index.js (toggleHelp) and
+// js/main.js runs initWindowShortcuts() at boot, so it sits in main.js's
+// pre-swControlled static graph — it must stay plain .js and must NEVER
+// statically import a `.ts` file (the very first uncontrolled page load
+// can't parse raw TypeScript; see js/quick-look.js / js/path-bar.js for the
+// identical idiom). sdk/gui/toolkit.ts, sdk/gui/surface.ts, and
+// js/app-styles.js are loaded lazily inside loadEngine() instead, cached
+// after first resolution so every call after the very first is instant.
+//
+// ── The Surface + shadow + layered-base cascade ──
+// A body-mounted floater built from toolkit widgets loses the cascade
+// unless its content lives in a shadow root with layeredBaseSheets()
+// adopted (see sdk/gui/surface.ts's header comment) — otherwise unlayered
+// base.css beats the toolkit's @layer-wrapped widget state classes. This
+// mirrors js/quick-look.js's buildShell(): a Surface host, stamped
+// `cb-popup` (the hit-test contract — a click on the panel must not read as
+// "clicked outside" and deactivate the window underneath), with its OWN
+// shadow root adopting layeredBaseSheets(). The Surface doubles as the
+// dimmed, full-viewport backdrop (flex-centering its shadow content) rather
+// than a small anchored bubble.
+//
+// z-index: the classic overlay sat at z-index 11000 — ABOVE the taskbar
+// (1000) so the dim covers it too. None of Surface's named z-bands land
+// there (taskbar=1000, modal=800, menu=110000), so the z is set explicitly
+// to preserve that exact stacking rather than reaching for a named band
+// that would either sit under the taskbar or (at `menu`) absurdly high.
+const HELP_Z = 11000;
 
-const HELP_ID = "kb-help-overlay";
+// The classic css/cb-kb-help.css dark-mode override used hand-picked blues
+// that don't quite match the token helpers' dark accent (rgb(120 180 255)
+// at 0.55/0.6 vs the classic's rgb(140 195 255) at the same alphas) — close
+// but a real byte-diff delta. Reproduced verbatim via the toolkit's rootCss
+// escape hatch (gui-apps.md: legitimate here since this module sits outside
+// js/apps/**, so the toolkit-purity gate banning app-side rootCss doesn't
+// apply) keyed on classes the two widgets below carry, instead of dropping
+// dark-mode fidelity for token convenience.
+const DARK_CSS = `
+@media (prefers-color-scheme: dark) {
+  .kb-help-panel {
+    border-color: rgb(140 195 255 / 0.6);
+    box-shadow: 4px 4px 0 rgb(120 180 255 / 0.18);
+  }
+  .kb-help-kbd {
+    border-color: rgb(140 195 255 / 0.5);
+    background: rgb(100 170 255 / 0.07);
+    color: rgb(200 225 255 / 0.95);
+  }
+}
+`;
+
+let shell = null; // { surface, panel }
+let buildToken = 0;
 let helpUnregister = null;
 
 /** @type {Array<[string, Array<[string, string]>]>} */
@@ -124,7 +176,7 @@ const HELP_SECTIONS = [
 ];
 
 export function toggleHelp() {
-  if (document.getElementById(HELP_ID)) {
+  if (shell) {
     closeHelp();
     return;
   }
@@ -132,54 +184,41 @@ export function toggleHelp() {
 }
 
 function closeHelp() {
+  // Bump the token even with no shell up yet — cancels an in-flight
+  // openHelp() build so a rapid toggle-toggle can't land a stale open.
+  buildToken++;
   if (helpUnregister) {
     helpUnregister();
     helpUnregister = null;
   }
-  const el = document.getElementById(HELP_ID);
-  if (el) el.remove();
+  if (!shell) return;
+  const s = shell;
+  shell = null;
+  // Fade the whole backdrop (panel + dim) out, then tear down — the classic
+  // overlay removed itself instantly on click/Esc; this adds a brief exit
+  // fade instead, matching quick-look's exit choreography.
+  void s.surface.exit({ opacity: "0" }, 120).then(() => teardownShell(s));
 }
 
-function row(parent, key, label) {
-  const r = document.createElement("div");
-  r.className = "cb-kb-help-row";
-  const k = document.createElement("kbd");
-  k.textContent = key;
-  const s = document.createElement("span");
-  s.textContent = label;
-  r.appendChild(k);
-  r.appendChild(s);
-  parent.appendChild(r);
+function teardownShell(s) {
+  // panel.dispose() rides surface.own()'s registered disposer (wired in
+  // buildShell) — mirrors js/quick-look.js's teardownShell.
+  s.surface.dispose();
 }
 
-function openHelp() {
-  const root = document.createElement("div");
-  root.id = HELP_ID;
-  root.className = "cb-kb-help";
-  const panel = document.createElement("div");
-  panel.className = "cb-kb-help-panel";
-  root.appendChild(panel);
+async function openHelp() {
+  const myToken = ++buildToken;
+  const tk = await loadEngine();
+  if (myToken !== buildToken) return; // closed (or re-toggled) before ready
 
-  const title = document.createElement("div");
-  title.className = "cb-kb-help-title";
-  title.textContent = "KEYBOARD SHORTCUTS";
-  panel.appendChild(title);
-
-  for (const [header, rows] of HELP_SECTIONS) {
-    const s = document.createElement("div");
-    s.className = "cb-kb-help-section";
-    s.textContent = header;
-    panel.appendChild(s);
-    for (const [key, label] of rows) row(panel, key, label);
+  const s = await buildShell(tk);
+  if (myToken !== buildToken) {
+    // Closed while the shell was still being built — tear the orphan down
+    // instead of leaving an unowned Surface attached to the page.
+    teardownShell(s);
+    return;
   }
-
-  const foot = document.createElement("div");
-  foot.className = "cb-kb-help-foot";
-  foot.textContent = "click anywhere or press Esc to dismiss";
-  panel.appendChild(foot);
-
-  document.body.appendChild(root);
-  root.addEventListener("click", closeHelp);
+  shell = s;
 
   // High-priority handler so Esc closes the overlay (and games don't also
   // see it). The underlying shortcut handler still owns `?` for re-toggle.
@@ -190,4 +229,132 @@ function openHelp() {
     }
     return false;
   });
+
+  // Open animation — the backdrop fades in, the panel pops in — matching
+  // the classic instant-appear overlay with a bit more polish (same choice
+  // quick-look made porting its own backdrop).
+  s.surface.enter({ opacity: "0" }, 120);
+  s.panel.enter({ opacity: "0", transform: "scale(0.96)" }, 140);
+}
+
+// ── Engine loading (memoized dynamic import) ────────────────────────────
+
+let enginePromise = null;
+function loadEngine() {
+  return (enginePromise ??= Promise.all([
+    import("../sdk/gui/toolkit.ts"),
+    import("../sdk/gui/surface.ts"),
+    import("./app-styles.js"),
+  ]).then(([tk, surfaceMod, stylesMod]) => ({
+    Box: tk.Box,
+    accent: tk.accent,
+    fg: tk.fg,
+    bgWindow: tk.bgWindow,
+    Surface: surfaceMod.Surface,
+    layeredBaseSheets: stylesMod.layeredBaseSheets,
+  })));
+}
+
+// ── Shell (Surface + panel chrome) ──────────────────────────────────────
+
+async function buildShell(tk) {
+  const { Box, Surface, layeredBaseSheets, accent, fg, bgWindow } = tk;
+
+  const surface = new Surface();
+  surface.cls("cb-popup"); // hit-test contract — see sdk/gui/menu.ts's header
+  const se = surface.el;
+  se.style.inset = "0";
+  se.style.zIndex = String(HELP_Z);
+  se.style.display = "flex";
+  se.style.alignItems = "center";
+  se.style.justifyContent = "center";
+  se.style.background = "rgb(0 0 0 / 0.35)";
+  surface.mountToBody();
+  // Click ANYWHERE dismisses — including the panel itself (parity with the
+  // classic `root.addEventListener("click", closeHelp)`, where the panel
+  // was a descendant of the full-viewport root so every click bubbled to
+  // it). A `click` on the Surface host fires for shadow-content clicks too
+  // (composed, bubbles across the shadow boundary), so one listener here
+  // covers backdrop AND panel.
+  const onClick = () => closeHelp();
+  se.addEventListener("click", onClick);
+  surface.own(() => se.removeEventListener("click", onClick));
+
+  const shadow = se.attachShadow({ mode: "open" });
+  shadow.adoptedStyleSheets = await layeredBaseSheets();
+
+  const panel = new Box().flexCol().cls("kb-help-panel");
+  panel.minW(320).maxW(480);
+  panel.padT(18).padX(22).padB(14);
+  panel.border(accent(0.55));
+  panel.bg(bgWindow());
+  panel.color(fg(0.85));
+  panel.shadow(`4px 4px 0 ${accent(0.2)}`);
+  panel.rootCss(DARK_CSS);
+
+  // The classic sheet declared `.cb-kb-help-title { margin-bottom: 6px }`,
+  // but the panel was a plain (non-flex) block container there, where
+  // adjacent-sibling margins COLLAPSE — the title's 6px never painted; only
+  // the first section header's own 10px margin-top did (max(6,10)=10). A
+  // toolkit Box panel is flexCol() (display:flex), where flex-children
+  // margins do NOT collapse, so keeping mB(6) here would paint a real
+  // 16px gap instead of the classic's rendered 10px. Omit it — the first
+  // section header's mT(10) below reproduces the painted spacing exactly
+  // (gui-apps.md: "port what painted, not what the stylesheet declares").
+  const title = new Box()
+    .size(16)
+    .letterSpacing(0.08)
+    .padB(10)
+    .borderBottom(accent(0.4))
+    .color(accent(0.95))
+    .text("KEYBOARD SHORTCUTS");
+  panel.child(title);
+
+  for (const [header, rows] of HELP_SECTIONS) {
+    const sectionHeader = new Box()
+      .mT(10)
+      .mB(4)
+      .size(11)
+      .letterSpacing(0.08)
+      .color(fg(0.55))
+      .text(header);
+    panel.child(sectionHeader);
+    for (const [key, label] of rows) panel.child(buildRow(tk, key, label));
+  }
+
+  const foot = new Box()
+    .mT(12)
+    .padT(8)
+    .borderTop(accent(0.25), "dashed")
+    .size(12)
+    .color(fg(0.45))
+    .align("center")
+    .text("click anywhere or press Esc to dismiss");
+  panel.child(foot);
+
+  shadow.appendChild(panel.el);
+  surface.own(() => panel.dispose());
+
+  return { surface, panel };
+}
+
+function buildRow(tk, key, label) {
+  const { Box, accent, fg } = tk;
+  const row = new Box().flexRow().gap(12).padY(2).size(15);
+  row.items("baseline"); // flexRow() defaults align-items to center
+
+  const kbd = new Box().cls("kb-help-kbd");
+  kbd.flex("0 0 auto").minW(86);
+  kbd.padY(1).padX(6);
+  kbd.border(accent(0.5));
+  kbd.bg(accent(0.06));
+  kbd.size(14);
+  kbd.color(fg(0.95));
+  kbd.align("center");
+  kbd.text(key);
+
+  const labelSpan = new Box().growAuto().color(fg(0.75)).text(label);
+
+  row.children([kbd, labelSpan]);
+  return row;
 }

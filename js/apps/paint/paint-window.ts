@@ -23,7 +23,7 @@ import { readById, writeById, isWritablePath } from "../../vfs/index.js";
 import { activateWindow } from "../../windows.js";
 import { tooltip } from "../../tooltip.js";
 import { isTextInput } from "../../keyboard.js";
-import { newStrokeId } from "./strokes.js";
+import { newStrokeId } from "./strokes.ts";
 import type { PaintViewHandle } from "./view.ts";
 import {
   toolLabel,
@@ -83,6 +83,8 @@ export interface PaintDraft {
   start?: { x: number; y: number };
   end?: { x: number; y: number };
   point?: { x: number; y: number };
+  /** `tool: "image"` — full-canvas baseline blit (data URL), collab-only. */
+  dataURL?: string;
 }
 
 // The shared mutable per-window record. share.js reads/writes

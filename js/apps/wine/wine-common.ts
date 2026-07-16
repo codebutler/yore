@@ -48,6 +48,44 @@ export const SC_RESTORE = 0xf120;
 const WS_CAPTION = 0x00c00000;
 const WS_BORDER = 0x00800000;
 
+// ── Guest cursor → pc cursor theme token ───────────────────────────────────
+// The guest's WM_SETCURSOR flow (defwndproc maps HT codes to IDC_SIZE* over
+// the resize borders, apps SetCursor their own stock cursors) lands on the
+// `set_cursor` host import with an IDC handle. Both drivers override that
+// import (the vendored one writes to a canvas that's detached on main /
+// offscreen in the worker — dead either way) and translate the handle to one
+// of pc's cursor THEME TOKENS (css/cursors.css `--cursor-<token>`), so guest
+// cursors — including the frame resize arrows — render as the pixelart set,
+// not bare browser cursors. Low 16 bits of the handle = the IDC resource id.
+const IDC_CURSOR_TOKENS: Record<number, string> = {
+  0x7f00: "default", // IDC_ARROW
+  0x7f01: "text", // IDC_IBEAM
+  0x7f02: "wait", // IDC_WAIT
+  0x7f03: "crosshair", // IDC_CROSS
+  0x7f04: "crosshair", // IDC_UPARROW → closest themed match
+  0x7f82: "nwse-resize", // IDC_SIZENWSE
+  0x7f83: "nesw-resize", // IDC_SIZENESW
+  0x7f84: "ew-resize", // IDC_SIZEWE
+  0x7f85: "ns-resize", // IDC_SIZENS
+  0x7f86: "move", // IDC_SIZEALL
+  0x7f88: "not-allowed", // IDC_NO
+  0x7f89: "pointer", // IDC_HAND
+  0x7f8a: "progress", // IDC_APPSTARTING
+  0x7f8b: "help", // IDC_HELP
+};
+
+/** Every token cursorTokenForHandle can emit — the shell validates worker-sent
+ *  cursor names against this before touching the DOM (the worker runs guest
+ *  code; never let it inject arbitrary style text). */
+export const CURSOR_TOKENS: ReadonlySet<string> = new Set(Object.values(IDC_CURSOR_TOKENS));
+
+/** Map a guest cursor handle (load_cursor's `0x60000 | IDC id`, or a WAT
+ *  stock-handle like 0x67F84) to a pc cursor theme token. Unknown / custom
+ *  cursor handles fall back to the arrow. */
+export function cursorTokenForHandle(hcur: number): string {
+  return IDC_CURSOR_TOKENS[hcur & 0xffff] ?? "default";
+}
+
 // ── Structural types for the vendored classic-script globals ──────────────
 // (The slices both drivers touch; each side declares its own richer local
 // types where it needs more.)
@@ -68,7 +106,12 @@ export interface WineExports {
   menu_dropdown_height?(hwnd: number, top: number): number;
   wnd_top_level?(hwnd: number): number;
   opendlg_refresh_listbox?(dlgHwnd: number): void;
+  hittest_sync?(hwnd: number, x: number, y: number): number;
+  get_capture_hwnd?(): number;
 }
+
+/** HTCLIENT — do_nchittest's "inside the client area" answer. */
+export const HTCLIENT = 1;
 
 /** The slice of a WineAssembly instance the exe/sibling loaders touch. */
 export interface WineExeHost {

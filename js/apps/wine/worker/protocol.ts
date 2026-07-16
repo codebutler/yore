@@ -277,6 +277,16 @@ export interface ViewRestoreMessage {
   hwnd: number;
 }
 
+/** The guest set the mouse cursor (WM_SETCURSOR / SetCursor): `name` is a pc
+ *  cursor theme token from wine-common.ts's cursorTokenForHandle (the shell
+ *  re-validates against CURSOR_TOKENS before styling — worker messages are
+ *  guest-driven). Applied to every view canvas: Win32 has one screen cursor,
+ *  and only the canvas under the pointer can be showing it anyway. */
+export interface CursorMessage {
+  type: "cursor";
+  name: string;
+}
+
 /** Show/hide/position the dropdown-menu float. dx/dy are the dropdown
  *  anchor's offset from the OWNER view's canvas origin, in guest px — main
  *  maps through that canvas's client rect (its own device→css scale). The
@@ -374,6 +384,7 @@ export type WorkerToMain =
   | ViewCloseMessage
   | ViewMinimizeMessage
   | ViewRestoreMessage
+  | CursorMessage
   | DropdownMessage
   | MirrorOpsMessage
   | StorageSetMessage

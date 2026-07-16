@@ -43,7 +43,7 @@ import {
   type WineDriver,
 } from "./wine-window.ts";
 import type { WineDecorations } from "./settings.ts";
-import { VENDOR_BASE, GUEST_W, GUEST_H } from "./wine-common.ts";
+import { CURSOR_TOKENS, VENDOR_BASE, GUEST_W, GUEST_H } from "./wine-common.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
   SHUTDOWN_GRACE_MS,
@@ -199,6 +199,26 @@ export function createWineWorkerDriver(
     s?.reject(err);
   }
 
+  // ── Guest cursor (worker `cursor` messages) ──────────────────────────────
+  // Win32 has ONE screen cursor, so apply the guest's choice to every view
+  // canvas — only the one under the pointer shows it. Tokens resolve through
+  // pc's cursor theme vars so guest cursors (frame resize arrows included)
+  // match the desktop's pixelart set. `name` is guest-driven: validate against
+  // the fixed token set before it touches style.
+  let guestCursor = "default";
+
+  function cursorCss(name: string): string {
+    return `var(--cursor-${name})`;
+  }
+
+  function onCursor(name: string): void {
+    if (!CURSOR_TOKENS.has(name) || name === guestCursor) return;
+    guestCursor = name;
+    for (const v of views.values()) {
+      if (v.canvasEl) v.canvasEl.style.cursor = cursorCss(name);
+    }
+  }
+
   // ── View lifecycle (port of wine-window.ts's managed window manager) ─────
 
   // Build a view canvas at the CURRENT tracked size, then transfer control to
@@ -211,6 +231,7 @@ export function createWineWorkerDriver(
     canvas.height = view.lastH;
     canvas.tabIndex = 0;
     canvas.style.cssText = "position:absolute;left:0;top:0;display:block;outline:none;";
+    canvas.style.cursor = cursorCss(guestCursor);
     canvas.style.width = view.lastW + "px";
     canvas.style.height = view.lastH + "px";
     // Native (CSD): the guest's own titlebar handles dragging — mark the canvas
@@ -1043,6 +1064,9 @@ export function createWineWorkerDriver(
         break;
       case "view-restore":
         onViewRestore(m.hwnd);
+        break;
+      case "cursor":
+        onCursor(m.name);
         break;
       case "dropdown":
         onDropdown(m);

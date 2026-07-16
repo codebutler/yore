@@ -25,9 +25,11 @@ import {
   WM_CLOSE,
   WM_SYSCOMMAND,
   SC_RESTORE,
+  HTCLIENT,
   NEEDS_DLL_FILE,
   contentCrop,
   cleanErrorLine,
+  cursorTokenForHandle,
   loadExeBytes,
   importSiblings,
   resolveDllSet,
@@ -98,6 +100,8 @@ interface Renderer {
   _menuBarPos(win: GuestWin): { barX: number; barY: number; barH: number };
   _modalDialogHwnd(): number;
   _draggingWin: { win: GuestWin; pendingX: number; pendingY: number } | null;
+  /** Live resize-edge drag — win.x/y/w/h update in place each move. */
+  _resizingWin: { win: GuestWin } | null;
   _activeChildDraw: {
     canvas: OffscreenCanvas;
     ctx: OffscreenCanvasRenderingContext2D;
@@ -208,6 +212,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // The last crash/error line the interpreter logged — the failure reason we
   // report if the program dies before opening a window.
   let lastError: string | null = null;
+  // Last cursor token posted to the shell (set_cursor fires per mouse move)
+  // and the pointer's last hit-test code (HTCLIENT-transition detection).
+  let lastCursor = "default";
+  let lastHit = HTCLIENT;
   let missingDlls: string[] = [];
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let exitWatch: ReturnType<typeof setInterval> | null = null;
@@ -237,6 +245,39 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   let mirrorTimer: ReturnType<typeof setTimeout> | null = null;
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
+
+  // ── Guest cursor ──────────────────────────────────────────────────────────
+
+  function postCursor(name: string): void {
+    if (name === lastCursor) return;
+    lastCursor = name;
+    post({ type: "cursor", name });
+  }
+
+  // The WAT's default WM_SETCURSOR handler deliberately leaves HTCLIENT alone
+  // (apps that SetCursor from WM_MOUSEMOVE must not flicker back to arrow), so
+  // a resize cursor picked up on the frame border would STICK when the pointer
+  // re-enters the client area. Mirror real Win32's class-cursor behavior: on
+  // the transition into HTCLIENT, reset to the arrow — an app's own SetCursor
+  // re-wins on its very next WM_MOUSEMOVE. Skipped while a caption/resize drag
+  // or mouse capture is live (the drag owns the cursor).
+  function trackHoverHit(r: Renderer, gx: number, gy: number): void {
+    const we = exports();
+    if (!we?.hittest_sync) return;
+    if (r._draggingWin || r._resizingWin || (we.get_capture_hwnd?.() ?? 0)) return;
+    // Same window pick as the vendored handleMouseMove's hover loop.
+    let hit = HTCLIENT;
+    for (const win of Object.values(r.windows)) {
+      if (!win.visible) continue;
+      if (gx >= win.x && gx < win.x + win.w && gy >= win.y && gy < win.y + win.h) {
+        hit = we.hittest_sync(win.hwnd, gx, gy) | 0;
+        break;
+      }
+    }
+    const enteredClient = hit === HTCLIENT && lastHit !== HTCLIENT;
+    lastHit = hit;
+    if (enteredClient) postCursor("default");
+  }
 
   function topLevelOf(hwnd: number): number {
     const ex = exports();
@@ -575,6 +616,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         r.handleMouseUp(gx, gy, msg.button ?? 0);
         break;
       case "move": {
+        if (!isDropdown) trackHoverHit(r, gx, gy);
         r.handleMouseMove(gx, gy);
         // Native live window-move (port of syncLiveDrag): the guest only
         // commits win.x/y on mouseup, so mirror the pending drag position to
@@ -690,6 +732,14 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           const reqId = nextPickReq++;
           pickPending.set(reqId, { dlgHwnd, destDir });
           post({ type: "pick-file", reqId });
+        };
+        // Cursor: the vendored set_cursor writes canvas.style — dead on an
+        // OffscreenCanvas. Translate the guest cursor handle (WM_SETCURSOR's
+        // IDC_SIZE* over resize borders, apps' own SetCursor) to a pc cursor
+        // theme token and let the shell style the view canvases (deduped —
+        // the guest re-posts WM_SETCURSOR on every mouse move).
+        im.host.set_cursor = (hcur: number) => {
+          postCursor(cursorTokenForHandle(hcur));
         };
         // Download: read the guest file and hand the bytes to the shell,
         // which asks for a pc folder and writes it there.

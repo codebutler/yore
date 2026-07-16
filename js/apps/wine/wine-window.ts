@@ -67,9 +67,11 @@ import {
   WM_CLOSE,
   WM_SYSCOMMAND,
   SC_RESTORE,
+  HTCLIENT,
   NEEDS_DLL_FILE,
   contentCrop,
   cleanErrorLine,
+  cursorTokenForHandle,
   loadExeBytes,
   importSiblings,
   resolveDllSet,
@@ -162,6 +164,14 @@ interface WineInstance {
   init(canvas: HTMLCanvasElement): Promise<void>;
   loadDlls(dlls: Array<{ name: string; bytes: Uint8Array }>): Promise<void>;
   run(stepsPerSlice?: number): void;
+  /** pc-installed cursor sink (see installCursorHook): the driver instance that
+   *  owns this WineAssembly receives the guest's cursor token here. */
+  _pcSetCursor?: (name: string) => void;
+}
+
+interface HostImports {
+  host: Record<string, unknown>;
+  gdi: unknown;
 }
 
 interface WineAssemblyCtor {
@@ -172,6 +182,9 @@ interface WineAssemblyCtor {
   _wasmModulePromise?: Promise<WebAssembly.Module>;
   /** pc-side session cache for src/api_table.json. */
   _pcApiTable?: Promise<unknown>;
+  prototype: {
+    getImports(this: unknown, opts?: unknown): HostImports;
+  };
 }
 
 interface DllLoaderApi {
@@ -260,6 +273,29 @@ function setupMirror(
 
 async function ensureRuntime(): Promise<void> {
   for (const f of RUNTIME_SCRIPTS) await loadScript(VENDOR_BASE + f);
+}
+
+// The vendored set_cursor writes style.cursor on the renderer's canvas — which
+// is a DETACHED staging canvas here (nothing composites to it), so guest cursor
+// changes (WM_SETCURSOR's IDC_SIZE* over the Win98 resize borders, apps' own
+// SetCursor) never showed. Replace the import with one that routes the cursor
+// token to the owning driver's view canvases. Prototype patch installed ONCE
+// (WineAssembly is a shared classic-script global; boot runs per launch), keyed
+// per instance via _pcSetCursor — same runtime-override spirit as the worker's
+// getImports wrapper in worker/guest-main.ts.
+let cursorHookInstalled = false;
+function installCursorHook(W: WineAssemblyCtor): void {
+  if (cursorHookInstalled) return;
+  cursorHookInstalled = true;
+  const origGetImports = W.prototype.getImports;
+  W.prototype.getImports = function (this: unknown, opts?: unknown): HostImports {
+    const inst = this as WineInstance;
+    const im = origGetImports.call(this, opts);
+    im.host.set_cursor = (hcur: number) => {
+      inst._pcSetCursor?.(cursorTokenForHandle(hcur));
+    };
+    return im;
+  };
 }
 
 // Compile src/*.wat → WebAssembly.Module in a classic Worker (wat-worker.js).
@@ -366,8 +402,49 @@ export function createWineDriver(
   // The last crash/error line the interpreter logged — the failure reason we
   // show if the program dies before opening a window.
   let lastError: string | null = null;
+  // Current guest cursor token — applied to every view canvas (Win32 has one
+  // screen cursor; only the canvas under the pointer shows it) and to canvases
+  // created after a change. Fed by installCursorHook via _pcSetCursor.
+  let guestCursor = "default";
+  // The pointer's last hit-test code (HTCLIENT-transition detection below).
+  let lastHit = HTCLIENT;
+
+  const guestCursorCss = (): string => `var(--cursor-${guestCursor})`;
+
+  function applyGuestCursor(name: string): void {
+    if (name === guestCursor) return;
+    guestCursor = name;
+    for (const v of views.values()) {
+      if (v.canvas) v.canvas.style.cursor = guestCursorCss();
+    }
+  }
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
+
+  // The WAT's default WM_SETCURSOR handler deliberately leaves HTCLIENT alone
+  // (apps that SetCursor from WM_MOUSEMOVE must not flicker back to arrow), so
+  // a resize cursor picked up on the frame border would STICK when the pointer
+  // re-enters the client area. Mirror real Win32's class-cursor behavior: on
+  // the transition into HTCLIENT, reset to the arrow — an app's own SetCursor
+  // re-wins on its very next WM_MOUSEMOVE. Skipped while a caption/resize drag
+  // or mouse capture is live (the drag owns the cursor).
+  function trackHoverHit(r: Renderer, gx: number, gy: number): void {
+    const we = exports();
+    if (!we?.hittest_sync) return;
+    if (r._draggingWin || r._resizingWin || (we.get_capture_hwnd?.() ?? 0)) return;
+    // Same window pick as the vendored handleMouseMove's hover loop.
+    let hit = HTCLIENT;
+    for (const win of Object.values(r.windows)) {
+      if (!win.visible) continue;
+      if (gx >= win.x && gx < win.x + win.w && gy >= win.y && gy < win.y + win.h) {
+        hit = we.hittest_sync(win.hwnd, gx, gy) | 0;
+        break;
+      }
+    }
+    const enteredClient = hit === HTCLIENT && lastHit !== HTCLIENT;
+    lastHit = hit;
+    if (enteredClient) applyGuestCursor("default");
+  }
 
   function postClose(hwnd: number): boolean {
     const ex = exports();
@@ -400,6 +477,7 @@ export function createWineDriver(
     const canvas = document.createElement("canvas");
     canvas.tabIndex = 0;
     canvas.style.cssText = "position:absolute;left:0;top:0;display:block;outline:none;";
+    canvas.style.cursor = guestCursorCss();
     // Native (CSD): the guest's own titlebar handles dragging — mark the canvas
     // [data-no-drag] so pc's whole-window drag never hijacks a guest click
     // (same seam the Wayland compositor uses for CSD clients).
@@ -477,6 +555,7 @@ export function createWineDriver(
           const canvas = document.createElement("canvas");
           canvas.tabIndex = 0;
           canvas.style.cssText = "position:absolute;left:0;top:0;display:block;outline:none;";
+          canvas.style.cursor = guestCursorCss();
           if (native) canvas.setAttribute("data-no-drag", "");
           hostBox.appendChild(canvas);
           view.host = hostBox;
@@ -919,7 +998,11 @@ export function createWineDriver(
     const onMouseMove = (e: MouseEvent) => {
       if (dragging) return; // window-capture handler owns it
       const { x, y } = toGuest(e.clientX, e.clientY);
-      r()?.handleMouseMove(x, y);
+      const rd = r();
+      if (rd) {
+        trackHoverHit(rd, x, y);
+        rd.handleMouseMove(x, y);
+      }
       syncLiveDrag();
     };
     const onWheel = (e: WheelEvent) => {
@@ -1014,7 +1097,9 @@ export function createWineDriver(
         window.addEventListener("resize", onResize);
       }
 
+      installCursorHook(W);
       const w = new W();
+      w._pcSetCursor = applyGuestCursor;
       wine = w;
       // Upstream narrates every run slice to a #log element pc doesn't have —
       // silence the noise, but KEEP the crash/error line (that's the failure

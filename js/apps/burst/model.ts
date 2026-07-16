@@ -6,86 +6,128 @@
 // The document is a plain JSON-able object (see SPEC.md §3). Phase 0 only
 // needs the container: create a blank doc, allocate object ids, and compute
 // an object's bounding box / pixel-snap. Shapes/tools land in later phases.
+//
+// This file defines its OWN structural domain types rather than importing
+// from panels.ts (which imports FROM this module — a real import cycle) or
+// burst-window.ts (a DOM-typed driver). panels.ts's own BurstObj/BurstDoc are
+// a narrower panel-facing subset of the shapes below; burst-window.ts extends
+// panels.ts's shapes right back into (a copy of) what this file already
+// defines. See panels.ts's file-header comment for the full rationale.
 
-import { BurstDoc } from "./burst-window";
+export type BurstId = number | string;
 
-import { BurstObj } from "./burst-window";
-import { BurstStyle } from "./panels";
+export interface BurstFillStop {
+  offset: number;
+  color: string;
+}
+export type BurstFill =
+  | { type: "solid"; color: string }
+  | { type: "linear"; angle?: number; stops: BurstFillStop[] }
+  | { type: "radial"; stops: BurstFillStop[] };
 
-import { BurstObj } from "./burst-window";
+export interface BurstStroke {
+  color: string;
+  width: number;
+  align?: string;
+  cap?: string;
+  join?: string;
+  dash?: number[] | null;
+}
 
-import { BurstObj } from "./panels";
+export type BurstEffect =
+  | { type: "shadow"; color: string; blur: number; dx: number; dy: number }
+  | { type: "glow"; color: string; blur: number }
+  | { type: "blur"; amount: number }
+  | { type: "adjust"; brightness: number; saturation: number };
 
-import { BurstObj } from "./panels";
+export interface BurstStyle {
+  name: string;
+  fill?: BurstFill | null;
+  stroke?: BurstStroke | null;
+  effects?: BurstEffect[];
+}
 
-import { BurstObj } from "./panels";
+export interface BurstBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
-import { BurstDoc, BurstBox } from "./burst-window";
+export interface BurstPathPoint {
+  x: number;
+  y: number;
+  h1?: number[] | null;
+  h2?: number[] | null;
+}
 
-import { BurstObj, BurstDoc } from "./panels";
+export interface BurstSlice {
+  id: BurstId;
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
-import { BurstDoc } from "./burst-window";
-import { BurstId } from "./panels";
+export interface BurstObj {
+  id: BurstId;
+  kind: string;
+  name?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rotation?: number;
+  opacity?: number;
+  fill?: BurstFill | null;
+  stroke?: BurstStroke | null;
+  effects?: BurstEffect[];
+  styleRef?: string;
+  symbolId?: BurstId;
+  x2?: number;
+  y2?: number;
+  rx?: number;
+  points?: BurstPathPoint[];
+  subpaths?: { x: number; y: number }[][];
+  closed?: boolean;
+  text?: string | any[];
+  font?: string;
+  size?: number;
+  weight?: number;
+  align?: "left" | "center" | "right";
+  lineHeight?: number;
+  src?: string;
+  children?: BurstObj[];
+}
 
-import { BurstDoc } from "./burst-window";
-import { BurstId } from "./panels";
+export interface BurstLayer {
+  id: BurstId;
+  name?: string;
+  visible: boolean;
+  locked: boolean;
+  objects: BurstObj[];
+}
 
-import { BurstDoc } from "./burst-window";
-import { BurstId } from "./panels";
+export interface BurstSymbol {
+  id: BurstId;
+  name: string;
+  w: number;
+  h: number;
+  children: BurstObj[];
+}
 
-import { BurstDoc } from "./burst-window";
-
-import { BurstDoc } from "./burst-window";
-
-import { BurstDoc } from "./burst-window";
-import { BurstId } from "./panels";
-
-import { BurstObj, BurstBox } from "./burst-window";
-
-import { BurstObj } from "./burst-window";
-
-import { BurstDoc } from "./burst-window";
-
-import { BurstDoc } from "./burst-window";
-import { BurstId } from "./panels";
-
-import { BurstDoc } from "./burst-window";
-import { BurstId } from "./panels";
-
-import { BurstDoc, BurstObj } from "./burst-window";
-
-import { BurstDoc } from "./burst-window";
-
-import { BurstDoc } from "./burst-window";
-
-import { BurstObj } from "./burst-window";
-
-import { BurstDoc } from "./burst-window";
-
-import { BurstDoc } from "./burst-window";
-
-import { BurstDoc } from "./burst-window";
-
-import { BurstDoc } from "./burst-window";
-
-import { BurstObj } from "./burst-window";
-
-import { BurstObj } from "./burst-window";
-
-import { BurstDoc } from "./burst-window";
-import { BurstId } from "./panels";
-
-import { BurstDoc, BurstBox } from "./burst-window";
-
-import { BurstSymbol } from "./burst-window";
-
-import { BurstDoc } from "./burst-window";
-import { BurstId } from "./panels";
-
-import { BurstDoc } from "./burst-window";
-import { BurstId } from "./panels";
-
-import { BurstDoc } from "./burst-window";
+export interface BurstDoc {
+  version?: number;
+  width: number;
+  height: number;
+  bg?: string | null;
+  layers: BurstLayer[];
+  styles: BurstStyle[];
+  slices: BurstSlice[];
+  symbols?: BurstSymbol[];
+  nextId: number;
+}
 
 export const DOC_VERSION = 1;
 
@@ -97,7 +139,7 @@ export const DEFAULT_HEIGHT = 360;
  * @param {number} [w]
  * @param {number} [h]
  */
-export function newDoc(w: number = DEFAULT_WIDTH, h: number = DEFAULT_HEIGHT) {
+export function newDoc(w: number = DEFAULT_WIDTH, h: number = DEFAULT_HEIGHT): BurstDoc {
   return {
     version: DOC_VERSION,
     width: Math.max(1, Math.round(w)),
@@ -121,16 +163,17 @@ export function newDoc(w: number = DEFAULT_WIDTH, h: number = DEFAULT_HEIGHT) {
  * that replaces them. Returns { symbol, instance }; the caller removes the
  * originals and adds the instance.
  */
-export function createSymbolFromSelection(doc: BurstDoc, objs: any[], name: string) {
+export function createSymbolFromSelection(doc: BurstDoc, objs: BurstObj[], name: string) {
   if (!objs.length) return null;
   const box = unionBox(objs);
-  const children = objs.map((o: any) => {
+  if (!box) return null;
+  const children = objs.map((o: BurstObj) => {
     const clone = structuredClone(o);
     moveObj(clone, -box.x, -box.y); // normalize to the symbol's origin
     return clone;
   });
   if (!Array.isArray(doc.symbols)) doc.symbols = [];
-  const symbol = {
+  const symbol: BurstSymbol = {
     id: allocId(doc),
     name: name || `Symbol ${doc.symbols.length + 1}`,
     w: box.w,
@@ -144,7 +187,14 @@ export function createSymbolFromSelection(doc: BurstDoc, objs: any[], name: stri
 }
 
 /** A placed instance of a symbol (behaves like a box for move/resize). */
-export function createInstance(doc: BurstDoc, symbolId: BurstId, x: number, y: number, w: number, h: number) {
+export function createInstance(
+  doc: BurstDoc,
+  symbolId: BurstId,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): BurstObj {
   return {
     id: allocId(doc),
     kind: "instance",
@@ -162,8 +212,8 @@ export function createInstance(doc: BurstDoc, symbolId: BurstId, x: number, y: n
   };
 }
 
-export function findSymbol(doc: BurstDoc, symbolId: BurstId) {
-  return (doc.symbols || []).find((s: { id: any; }) => s.id === symbolId) || null;
+export function findSymbol(doc: BurstDoc, symbolId: BurstId): BurstSymbol | null {
+  return (doc.symbols || []).find((s: BurstSymbol) => s.id === symbolId) || null;
 }
 
 /** Recompute a symbol's box from its children (after a master edit). */
@@ -177,10 +227,10 @@ export function syncSymbolBox(symbol: BurstSymbol) {
 // Named export rectangles (Fireworks slices). They are NOT part of the
 // rendered document — they're guides + per-region PNG export targets.
 
-export function addSlice(doc: BurstDoc, rect: BurstBox, name: string) {
+export function addSlice(doc: BurstDoc, rect: BurstBox, name: string): BurstSlice {
   if (!Array.isArray(doc.slices)) doc.slices = [];
   const id = allocId(doc);
-  const slice = {
+  const slice: BurstSlice = {
     id,
     name: name || `Slice ${doc.slices.length + 1}`,
     x: Math.round(rect.x),
@@ -192,29 +242,29 @@ export function addSlice(doc: BurstDoc, rect: BurstBox, name: string) {
   return slice;
 }
 
-export function removeSlice(doc: BurstDoc, sliceId: BurstId) {
+export function removeSlice(doc: BurstDoc, sliceId: BurstId): boolean {
   if (!Array.isArray(doc.slices)) return false;
-  const i = doc.slices.findIndex((s: { id: any; }) => s.id === sliceId);
+  const i = doc.slices.findIndex((s: BurstSlice) => s.id === sliceId);
   if (i < 0) return false;
   doc.slices.splice(i, 1);
   return true;
 }
 
 /** Allocate and reserve the next monotonic object id, mutating `doc`. */
-export function allocId(doc: { version?: number; width?: number; height?: number; bg?: string; layers?: { id: number; name: string; visible: boolean; locked: boolean; objects: any[]; }[] | { id: number; name: string; visible: boolean; locked: boolean; objects: any[]; }[]; styles?: any[]; slices?: any[]; symbols?: any[]; nextId: any; }) {
+export function allocId(doc: BurstDoc): number {
   const id = doc.nextId || 1;
   doc.nextId = id + 1;
   return id;
 }
 
 /** Every object across every layer, bottom-to-top. */
-export function allObjects(doc: { version?: number; width?: number; height?: number; bg?: string; layers: any; styles?: any[]; slices?: any[]; symbols?: any[]; nextId?: number; }) {
-  const out: any[] = [];
+export function allObjects(doc: BurstDoc): BurstObj[] {
+  const out: BurstObj[] = [];
   for (const layer of doc.layers) walk(layer.objects, out);
   return out;
 }
 
-function walk(objects: any, out: any[]) {
+function walk(objects: BurstObj[], out: BurstObj[]) {
   for (const obj of objects) {
     out.push(obj);
     if (obj.kind === "group" && Array.isArray(obj.children)) walk(obj.children, out);
@@ -226,11 +276,13 @@ function walk(objects: any, out: any[]) {
  * rotation (a rotation-aware box is a later-phase concern). Returns
  * { x, y, w, h }.
  */
-export function bbox(obj: BurstObj) {
+export function bbox(obj: BurstObj): BurstBox {
   if (obj.kind === "line") {
-    const x = Math.min(obj.x, obj.x2);
-    const y = Math.min(obj.y, obj.y2);
-    return { x, y, w: Math.abs(obj.x2 - obj.x), h: Math.abs(obj.y2 - obj.y) };
+    const x2 = obj.x2 ?? obj.x;
+    const y2 = obj.y2 ?? obj.y;
+    const x = Math.min(obj.x, x2);
+    const y = Math.min(obj.y, y2);
+    return { x, y, w: Math.abs(x2 - obj.x), h: Math.abs(y2 - obj.y) };
   }
   if (obj.kind === "path") {
     const pts = obj.subpaths ? obj.subpaths.flat() : obj.points;
@@ -255,8 +307,8 @@ export function bbox(obj: BurstObj) {
 }
 
 /** Union of several objects' boxes, or null for an empty list. */
-export function unionBox(objs: BurstObj[] | { kind: string; x: number; y: number; w: number; h: number; }[]) {
-  let box = null;
+export function unionBox(objs: BurstObj[]): BurstBox | null {
+  let box: BurstBox | null = null;
   for (const obj of objs) {
     const b = bbox(obj);
     if (!box) {
@@ -281,7 +333,7 @@ export function snapPx(v: number) {
  * Point-in-box hit test in document coordinates. `pad` widens the box (e.g.
  * for fat-finger / stroke tolerance).
  */
-export function hitBox(box: { x: any; y: any; w: any; h: any; }, px: number, py: number, pad = 0) {
+export function hitBox(box: BurstBox, px: number, py: number, pad = 0) {
   return (
     px >= box.x - pad && px <= box.x + box.w + pad && py >= box.y - pad && py <= box.y + box.h + pad
   );
@@ -291,10 +343,10 @@ export function hitBox(box: { x: any; y: any; w: any; h: any; }, px: number, py:
 // Phase 1 ships rect / ellipse / line with a solid fill + stroke. Each
 // factory allocates an id from `doc` and stamps the shared Base fields.
 
-export function defaultFill() {
+export function defaultFill(): BurstFill {
   return { type: "solid", color: "#4a90d9" };
 }
-export function defaultStroke() {
+export function defaultStroke(): BurstStroke {
   return {
     color: "#1f3a5f",
     width: 1,
@@ -305,7 +357,15 @@ export function defaultStroke() {
   };
 }
 
-function base(doc: any, kind: string, x: number, y: number, w: number, h: number, name: string) {
+function base(
+  doc: BurstDoc,
+  kind: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  name: string,
+): BurstObj {
   return {
     id: allocId(doc),
     kind,
@@ -350,10 +410,10 @@ export function createLine(doc: BurstDoc, x1: number, y1: number, x2: number, y2
  * control point and h2 the outgoing one (absolute coords). Anchors with no
  * handles render as straight segments; with handles, as cubic béziers.
  */
-export function createPath(doc: BurstDoc, points: any[], closed = false) {
+export function createPath(doc: BurstDoc, points: BurstPathPoint[], closed = false) {
   const obj = base(doc, "path", 0, 0, 0, 0, "Path");
-  obj.points = points.map((p: { x: any; y: any; h1: any[]; h2: any[]; }) => {
-    const a = { x: p.x, y: p.y };
+  obj.points = points.map((p: BurstPathPoint) => {
+    const a: BurstPathPoint = { x: p.x, y: p.y };
     if (p.h1) a.h1 = [p.h1[0], p.h1[1]];
     if (p.h2) a.h2 = [p.h2[0], p.h2[1]];
     return a;
@@ -379,7 +439,8 @@ export function syncPathBox(obj: BurstObj) {
  * rendered box and writes back the real extent.
  */
 export function createText(doc: BurstDoc, x: number, y: number, text: string | any[], size = 18) {
-  const obj = base(doc, "text", x, y, Math.max(20, text.length * size * 0.6), size * 1.3, "Text");
+  const len = typeof text === "string" ? text.length : text.length;
+  const obj = base(doc, "text", x, y, Math.max(20, len * size * 0.6), size * 1.3, "Text");
   obj.text = text;
   obj.font = "VT323, monospace";
   obj.size = size;
@@ -392,7 +453,14 @@ export function createText(doc: BurstDoc, x: number, y: number, text: string | a
 }
 
 /** Embedded bitmap (data: URL src). The only raster citizen in Burst. */
-export function createBitmap(doc: BurstDoc, x: number, y: number, w: number, h: number, src: string) {
+export function createBitmap(
+  doc: BurstDoc,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  src: string,
+) {
   const obj = base(doc, "bitmap", x, y, w, h, "Image");
   obj.src = src;
   obj.fill = null;
@@ -401,7 +469,7 @@ export function createBitmap(doc: BurstDoc, x: number, y: number, w: number, h: 
 }
 
 /** Normalize a drag (start → current) into a positive-extent box. */
-export function normalizeBox(x0: number, y0: number, x1: number, y1: number) {
+export function normalizeBox(x0: number, y0: number, x1: number, y1: number): BurstBox {
   return {
     x: Math.min(x0, x1),
     y: Math.min(y0, y1),
@@ -422,7 +490,7 @@ export function addObject(doc: BurstDoc, obj: BurstObj, layerIndex = 0) {
 /** Find an object (and its containing array + index) by id. */
 export function findById(doc: BurstDoc, id: BurstId) {
   for (const layer of doc.layers) {
-    const i = layer.objects.findIndex((o: { id: any; }) => o.id === id);
+    const i = layer.objects.findIndex((o: BurstObj) => o.id === id);
     if (i >= 0) return { obj: layer.objects[i], list: layer.objects, index: i, layer };
   }
   return null;
@@ -457,8 +525,8 @@ export function moveObj(obj: BurstObj, dx: number, dy: number) {
   obj.x += dx;
   obj.y += dy;
   if (obj.kind === "line") {
-    obj.x2 += dx;
-    obj.y2 += dy;
+    obj.x2 = (obj.x2 ?? obj.x) + dx;
+    obj.y2 = (obj.y2 ?? obj.y) + dy;
   } else if (obj.kind === "path") {
     if (obj.subpaths) {
       for (const ring of obj.subpaths)
@@ -467,7 +535,7 @@ export function moveObj(obj: BurstObj, dx: number, dy: number) {
           p.y += dy;
         }
     } else {
-      for (const p of obj.points) {
+      for (const p of obj.points || []) {
         p.x += dx;
         p.y += dy;
         if (p.h1) {
@@ -481,7 +549,7 @@ export function moveObj(obj: BurstObj, dx: number, dy: number) {
       }
     }
   } else if (obj.kind === "group") {
-    for (const c of obj.children) moveObj(c, dx, dy);
+    for (const c of obj.children || []) moveObj(c, dx, dy);
   }
 }
 
@@ -494,10 +562,14 @@ export function setBox(obj: BurstObj, box: BurstBox) {
     const old = bbox(obj);
     const sx = old.w === 0 ? 1 : box.w / old.w;
     const sy = old.h === 0 ? 1 : box.h / old.h;
-    obj.x = box.x + (obj.x - old.x) * sx;
-    obj.y = box.y + (obj.y - old.y) * sy;
-    obj.x2 = box.x + (obj.x2 - old.x) * sx;
-    obj.y2 = box.y + (obj.y2 - old.y) * sy;
+    const oldX2 = obj.x2 ?? obj.x;
+    const oldY2 = obj.y2 ?? obj.y;
+    const x = obj.x;
+    const y = obj.y;
+    obj.x = box.x + (x - old.x) * sx;
+    obj.y = box.y + (y - old.y) * sy;
+    obj.x2 = box.x + (oldX2 - old.x) * sx;
+    obj.y2 = box.y + (oldY2 - old.y) * sy;
   } else if (obj.kind === "path") {
     const old = bbox(obj);
     const sx = old.w === 0 ? 1 : box.w / old.w;
@@ -511,7 +583,7 @@ export function setBox(obj: BurstObj, box: BurstBox) {
           p.y = mapY(p.y);
         }
     } else {
-      for (const p of obj.points) {
+      for (const p of obj.points || []) {
         p.x = mapX(p.x);
         p.y = mapY(p.y);
         if (p.h1) p.h1 = [mapX(p.h1[0]), mapY(p.h1[1])];
@@ -523,7 +595,7 @@ export function setBox(obj: BurstObj, box: BurstBox) {
     const old = bbox(obj);
     const sx = old.w === 0 ? 1 : box.w / old.w;
     const sy = old.h === 0 ? 1 : box.h / old.h;
-    for (const c of obj.children) {
+    for (const c of obj.children || []) {
       const cb = bbox(c);
       setBox(c, {
         x: box.x + (cb.x - old.x) * sx,
@@ -556,7 +628,7 @@ export function reorder(doc: BurstDoc, id: BurstId, where: string) {
 }
 
 /** Snap a box's position + size to the integer pixel grid. */
-export function snapBox(box: { x: any; y: any; w: any; h: any; }) {
+export function snapBox(box: BurstBox): BurstBox {
   return { x: snapPx(box.x), y: snapPx(box.y), w: snapPx(box.w), h: snapPx(box.h) };
 }
 
@@ -566,8 +638,8 @@ export function snapBox(box: { x: any; y: any; w: any; h: any; }) {
 // inside a group) is a later refinement — for now a group moves/resizes as
 // one unit.
 
-export function syncGroupBox(obj: { id?: any; kind?: string; name?: string; x: any; y: any; w: any; h: any; rotation?: number; opacity?: number; fill?: any; stroke?: any; effects?: any[]; children: any; }) {
-  const b = unionBox(obj.children) || { x: 0, y: 0, w: 0, h: 0 };
+export function syncGroupBox(obj: BurstObj) {
+  const b = unionBox(obj.children || []) || { x: 0, y: 0, w: 0, h: 0 };
   obj.x = b.x;
   obj.y = b.y;
   obj.w = b.w;
@@ -579,15 +651,15 @@ export function syncGroupBox(obj: { id?: any; kind?: string; name?: string; x: a
  * replaces them at the position of the front-most member. Returns the new
  * group, or null if the objects span layers / there are fewer than two.
  */
-export function groupObjects(doc: BurstDoc, objs: any[]) {
+export function groupObjects(doc: BurstDoc, objs: BurstObj[]) {
   if (objs.length < 2) return null;
-  const ids = new Set(objs.map((o: { id: any; }) => o.id));
+  const ids = new Set(objs.map((o: BurstObj) => o.id));
   for (const layer of doc.layers) {
-    const ordered = layer.objects.filter((o: { id: unknown; }) => ids.has(o.id));
+    const ordered = layer.objects.filter((o: BurstObj) => ids.has(o.id));
     if (ordered.length !== objs.length) continue; // must all live in this layer
-    const insertAt = layer.objects.findIndex((o: { id: unknown; }) => ids.has(o.id));
-    layer.objects = layer.objects.filter((o: { id: unknown; }) => !ids.has(o.id));
-    const group = {
+    const insertAt = layer.objects.findIndex((o: BurstObj) => ids.has(o.id));
+    layer.objects = layer.objects.filter((o: BurstObj) => !ids.has(o.id));
+    const group: BurstObj = {
       id: allocId(doc),
       kind: "group",
       name: "Group",
@@ -612,9 +684,9 @@ export function groupObjects(doc: BurstDoc, objs: any[]) {
 // ── Layers ────────────────────────────────────────────────────────────
 
 /** Append a new empty layer on top; returns it. */
-export function addLayer(doc: BurstDoc, name: undefined) {
+export function addLayer(doc: BurstDoc, name?: string): BurstLayer {
   const id = allocId(doc);
-  const layer = {
+  const layer: BurstLayer = {
     id,
     name: name || `Layer ${doc.layers.length + 1}`,
     visible: true,
@@ -628,7 +700,7 @@ export function addLayer(doc: BurstDoc, name: undefined) {
 /** Remove a layer by id (never the last one). Returns true if removed. */
 export function removeLayer(doc: BurstDoc, layerId: BurstId) {
   if (doc.layers.length <= 1) return false;
-  const i = doc.layers.findIndex((l: { id: any; }) => l.id === layerId);
+  const i = doc.layers.findIndex((l: BurstLayer) => l.id === layerId);
   if (i < 0) return false;
   doc.layers.splice(i, 1);
   return true;
@@ -636,11 +708,11 @@ export function removeLayer(doc: BurstDoc, layerId: BurstId) {
 
 /** Index of a layer by id (or -1). */
 export function layerIndex(doc: BurstDoc, layerId: BurstId) {
-  return doc.layers.findIndex((l: { id: any; }) => l.id === layerId);
+  return doc.layers.findIndex((l: BurstLayer) => l.id === layerId);
 }
 
 /** Move a layer up (dir +1, toward front) or down (dir -1) in the stack. */
-export function moveLayer(doc: { version?: number; width?: number; height?: number; bg?: string; layers: any; styles?: any[]; slices?: any[]; symbols?: any[]; nextId?: number; }, layerId: any, dir: number) {
+export function moveLayer(doc: BurstDoc, layerId: BurstId, dir: number) {
   const i = layerIndex(doc, layerId);
   const j = i + dir;
   if (i < 0 || j < 0 || j >= doc.layers.length) return false;
@@ -649,13 +721,14 @@ export function moveLayer(doc: { version?: number; width?: number; height?: numb
 }
 
 /** Dissolve a group, splicing its children back in place. Returns child ids. */
-export function ungroupObject(doc: BurstDoc, groupId: BurstId) {
+export function ungroupObject(doc: BurstDoc, groupId: BurstId): BurstId[] {
   for (const layer of doc.layers) {
-    const i = layer.objects.findIndex((o: { id: any; kind: string; }) => o.id === groupId && o.kind === "group");
+    const i = layer.objects.findIndex((o: BurstObj) => o.id === groupId && o.kind === "group");
     if (i >= 0) {
       const group = layer.objects[i];
-      layer.objects.splice(i, 1, ...group.children);
-      return group.children.map((c: { id: any; }) => c.id);
+      const children = group.children || [];
+      layer.objects.splice(i, 1, ...children);
+      return children.map((c: BurstObj) => c.id);
     }
   }
   return [];
@@ -680,13 +753,13 @@ export function alignInDoc(obj: BurstObj, doc: BurstDoc, where: string) {
 }
 
 /** Do two boxes overlap (used for marquee rubber-band selection)? */
-export function boxesIntersect(a: { x: any; y: any; w: any; h: any; }, b: { x: any; y: any; w: any; h: any; }) {
+export function boxesIntersect(a: BurstBox, b: BurstBox) {
   return !(a.x + a.w < b.x || b.x + b.w < a.x || a.y + a.h < b.y || b.y + b.h < a.y);
 }
 
 /** Objects whose bbox intersects `rect`, across visible/unlocked layers. */
-export function objectsInRect(doc: BurstDoc, rect: BurstBox) {
-  const out = [];
+export function objectsInRect(doc: BurstDoc, rect: BurstBox): BurstObj[] {
+  const out: BurstObj[] = [];
   for (const layer of doc.layers) {
     if (!layer.visible || layer.locked) continue;
     for (const obj of layer.objects) {
@@ -700,9 +773,10 @@ export function objectsInRect(doc: BurstDoc, rect: BurstBox) {
  * Align several objects relative to their shared union box. `where` ∈ left |
  * hcenter | right | top | vcenter | bottom. Delta-based so geometry survives.
  */
-export function alignObjects(objs: string | any[], where: string) {
+export function alignObjects(objs: BurstObj[], where: string) {
   if (objs.length < 2) return;
   const u = unionBox(objs);
+  if (!u) return;
   for (const obj of objs) {
     const b = bbox(obj);
     let dx = 0;
@@ -721,7 +795,7 @@ export function alignObjects(objs: string | any[], where: string) {
  * Evenly distribute objects so the gaps between them are equal along `axis`
  * ("h" or "v"). Needs ≥3 objects; the outermost two stay put.
  */
-export function distributeObjects(objs: string | any[], axis: string) {
+export function distributeObjects(objs: BurstObj[], axis: string) {
   if (objs.length < 3) return;
   const horiz = axis === "h";
   const sorted = [...objs].sort((a, b) => center(a, horiz) - center(b, horiz));
@@ -745,7 +819,7 @@ export function distributeObjects(objs: string | any[], axis: string) {
   }
 }
 
-function center(obj: any, horiz: boolean) {
+function center(obj: BurstObj, horiz: boolean) {
   const b = bbox(obj);
   return horiz ? b.x + b.w / 2 : b.y + b.h / 2;
 }
@@ -753,7 +827,7 @@ function center(obj: any, horiz: boolean) {
 // ── Fills ─────────────────────────────────────────────────────────────
 // Solid is the createRect/Ellipse default; these build the gradient fills.
 
-export function makeLinearFill(c0 = "#4a90d9", c1 = "#1f3a5f", angle = 90) {
+export function makeLinearFill(c0 = "#4a90d9", c1 = "#1f3a5f", angle = 90): BurstFill {
   return {
     type: "linear",
     angle,
@@ -764,7 +838,7 @@ export function makeLinearFill(c0 = "#4a90d9", c1 = "#1f3a5f", angle = 90) {
   };
 }
 
-export function makeRadialFill(c0 = "#ffffff", c1 = "#4a90d9") {
+export function makeRadialFill(c0 = "#ffffff", c1 = "#4a90d9"): BurstFill {
   return {
     type: "radial",
     stops: [
@@ -778,18 +852,21 @@ export function makeRadialFill(c0 = "#ffffff", c1 = "#4a90d9") {
  * Switch a fill between solid/linear/radial, preserving a representative
  * color so toggling type doesn't lose the user's hue.
  */
-export function convertFill(fill: { type: string; stops: { offset: number; color: string; }[]; } | { type: string; color: any; }, type: string) {
-  const color = fill?.type === "solid" ? fill.color : fill?.stops?.[0]?.color || "#4a90d9";
+export function convertFill(fill: BurstFill | null | undefined, type: string): BurstFill {
+  // Only linear/radial fills carry `.stops` — narrow once so both usages
+  // below stay type-safe without repeating the `fill.type !== "solid"` check.
+  const stops = fill && fill.type !== "solid" ? fill.stops : undefined;
+  const color = fill?.type === "solid" ? fill.color : stops?.[0]?.color || "#4a90d9";
   if (type === "solid") return { type: "solid", color };
-  if (type === "linear") return makeLinearFill(color, fill?.stops?.[1]?.color || "#1f3a5f");
-  return makeRadialFill(color, fill?.stops?.[1]?.color || "#1f3a5f");
+  if (type === "linear") return makeLinearFill(color, stops?.[1]?.color || "#1f3a5f");
+  return makeRadialFill(color, stops?.[1]?.color || "#1f3a5f");
 }
 
 // ── Live effects ──────────────────────────────────────────────────────
 // A per-object, re-orderable, non-destructive filter stack (Fireworks Live
 // Filters). Each factory returns a fresh effect with sane defaults.
 
-export function makeEffect(type: string) {
+export function makeEffect(type: string): BurstEffect {
   switch (type) {
     case "shadow":
       return { type: "shadow", dx: 3, dy: 3, blur: 3, color: "#000000" };
@@ -826,7 +903,7 @@ export function moveEffect(obj: BurstObj, index: number, dir: number) {
 // ── Styles (reusable fill+stroke+effects bundles) ─────────────────────
 
 /** Capture the selection's look as a named style (deep-cloned). */
-export function styleFromObject(name: string, obj: BurstObj) {
+export function styleFromObject(name: string, obj: BurstObj): BurstStyle {
   return {
     name,
     fill: obj.fill ? structuredClone(obj.fill) : null,
@@ -843,9 +920,9 @@ export function applyStyle(obj: BurstObj, style: BurstStyle) {
   obj.styleRef = style.name;
 }
 
-export function addStyle(doc: BurstDoc, style: { name: any; fill?: any; stroke?: any; effects?: any; }) {
+export function addStyle(doc: BurstDoc, style: BurstStyle): BurstStyle {
   if (!Array.isArray(doc.styles)) doc.styles = [];
-  const i = doc.styles.findIndex((s: { name: any; }) => s.name === style.name);
+  const i = doc.styles.findIndex((s: BurstStyle) => s.name === style.name);
   if (i >= 0) doc.styles[i] = style;
   else doc.styles.push(style);
   return style;

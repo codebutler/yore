@@ -136,7 +136,19 @@ export function renderPage(body: string, ctx = {}) {
   return run;
 }
 
-async function renderScripted(body: string, ctx: { storeOverlay?: any; query?: any; post?: any; onLog?: any; onError?: any; path?: any; method?: any; preview?: any; }) {
+async function renderScripted(
+  body: string,
+  ctx: {
+    storeOverlay?: any;
+    query?: any;
+    post?: any;
+    onLog?: any;
+    onError?: any;
+    path?: any;
+    method?: any;
+    preview?: any;
+  },
+) {
   // Reads: from the supplied overlay if any (Weave's "Preview store"), else
   // straight from the real IDB. Writes are routed below.
   const store = ctx.storeOverlay

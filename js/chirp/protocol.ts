@@ -45,13 +45,26 @@ function canonicalJSON(value: unknown): string {
     const keys = Object.keys(obj)
       .filter((k) => obj[k] !== undefined)
       .sort();
-    return "{" + keys.map((k): string => JSON.stringify(k) + ":" + canonicalJSON(obj[k])).join(",") + "}";
+    return (
+      "{" + keys.map((k): string => JSON.stringify(k) + ":" + canonicalJSON(obj[k])).join(",") + "}"
+    );
   }
   return JSON.stringify(value);
 }
 
 // Canonical JSON over the SIGNED fields (everything but `sig`).
-export function canonicalize(event: { [x: string]: any; kind?: string; author?: string; ts?: number; text?: string; sig?: string; id?: string; media?: { w: number; mime: string; h: number; hash: string; } | { hash: string; h: number; w: number; mime: string; }; }) {
+export function canonicalize(event: {
+  [x: string]: any;
+  kind?: string;
+  author?: string;
+  ts?: number;
+  text?: string;
+  sig?: string;
+  id?: string;
+  media?:
+    | { w: number; mime: string; h: number; hash: string }
+    | { hash: string; h: number; w: number; mime: string };
+}) {
   const signed: Record<string, unknown> = {};
   for (const k of Object.keys(event)) {
     if (k === "sig") continue;
@@ -69,7 +82,19 @@ export async function eventId(event: any) {
 // Build a fully-formed event from its fields + the author's signing key.
 // `fields` must include kind, author (pubkey hex), ts, and kind-specific
 // body (e.g. text). Returns { v, id, kind, author, ts, ...body, sig }.
-export async function makeEvent(fields: { kind: string; author: any; ts: number; text?: string; replyTo?: string; target?: string; comment?: string; media?: { hash: string; mime: string; w: number; h: number; }; }, signingPrivateKey: CryptoKey) {
+export async function makeEvent(
+  fields: {
+    kind: string;
+    author: any;
+    ts: number;
+    text?: string;
+    replyTo?: string;
+    target?: string;
+    comment?: string;
+    media?: { hash: string; mime: string; w: number; h: number };
+  },
+  signingPrivateKey: CryptoKey,
+) {
   const base = { v: PROTOCOL_VERSION, ...fields };
   const id = await eventId(base);
   const withId = { ...base, id };

@@ -15,8 +15,20 @@ const ROW = {
 
 const STATIC = { ...ROW, pkgId: "sample", channel: false };
 
-function jsonResp(body: { version?: string | number; image?: { url: string; bytes: number; sha256: string; } | { url: string; bytes: number; sha256: string; } | { url: string; bytes: number; sha256: string; }; nope?: boolean; minEngine?: number; }, ok = true, status = 200) {
-  return ({ ok, status, json: async () => body } as any);
+function jsonResp(
+  body: {
+    version?: string | number;
+    image?:
+      | { url: string; bytes: number; sha256: string }
+      | { url: string; bytes: number; sha256: string }
+      | { url: string; bytes: number; sha256: string };
+    nope?: boolean;
+    minEngine?: number;
+  },
+  ok = true,
+  status = 200,
+) {
+  return { ok, status, json: async () => body } as any;
 }
 
 test("non-channel package returns the static row unchanged", async () => {

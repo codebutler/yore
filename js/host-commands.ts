@@ -183,7 +183,10 @@ export function createHostCommands(
  * @param {Parameters<typeof createHostCommands>[0]} desktop
  * @returns {string[]} the registered command names (for completion lists)
  */
-export function installHostCommands(kernel: { register: (name: string, fn: Function) => void; }, desktop: Parameters<typeof createHostCommands>[0]): string[] {
+export function installHostCommands(
+  kernel: { register: (name: string, fn: Function) => void },
+  desktop: Parameters<typeof createHostCommands>[0],
+): string[] {
   const m = createHostCommands(desktop);
   for (const [name, fn] of m) kernel.register(name, fn);
   return [...m.keys()];

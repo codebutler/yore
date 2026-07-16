@@ -17,7 +17,7 @@ test("guest→host: a worker net-send frame surfaces on the network stream's rea
   const worker = fakeWorker();
   const bridge = createNetBridge(worker);
   // createV86NetworkStream wires its readable to add_listener("net0-send").
-  const stream = createV86NetworkStream((bridge.netShim as any));
+  const stream = createV86NetworkStream(bridge.netShim as any);
   const reader = stream.readable.getReader();
 
   const frame = new Uint8Array([0xde, 0xad, 0xbe, 0xef]);
@@ -31,7 +31,7 @@ test("guest→host: a worker net-send frame surfaces on the network stream's rea
 test("host→guest: writing to the stream posts a net-recv message to the worker", async () => {
   const worker = fakeWorker();
   const bridge = createNetBridge(worker);
-  const stream = createV86NetworkStream((bridge.netShim as any));
+  const stream = createV86NetworkStream(bridge.netShim as any);
 
   const frame = new Uint8Array([1, 2, 3]);
   const writer = stream.writable.getWriter();

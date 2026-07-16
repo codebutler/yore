@@ -14,7 +14,38 @@ function canonical(payload: {}) {
   return JSON.stringify(payload, Object.keys(payload).sort());
 }
 
-export async function sign(payload: { pubkey?: any; screenName?: any; ts?: number; leaving?: true; sinceTs?: any; requesterPubkey?: any; founderPubkey?: any; ops?: any[]; createdTs?: number; msgId?: any; fromPubkey?: any; body?: { text: any; } | Body | { text: string; }; text?: string; setterPubkey?: any; targetPubkey?: string; reason?: string; signerPubkey?: any; msgIds?: string[]; iv?: string; ciphertext?: string; ecdhPubkey?: any; status?: string; awayMsg?: string; profile?: any; rooms?: string | any[]; nowPlaying?: string; playingGame?: string; }, signingPrivateKey: string | CryptoKey) {
+export async function sign(
+  payload: {
+    pubkey?: any;
+    screenName?: any;
+    ts?: number;
+    leaving?: true;
+    sinceTs?: any;
+    requesterPubkey?: any;
+    founderPubkey?: any;
+    ops?: any[];
+    createdTs?: number;
+    msgId?: any;
+    fromPubkey?: any;
+    body?: { text: any } | Body | { text: string };
+    text?: string;
+    setterPubkey?: any;
+    targetPubkey?: string;
+    reason?: string;
+    signerPubkey?: any;
+    msgIds?: string[];
+    iv?: string;
+    ciphertext?: string;
+    ecdhPubkey?: any;
+    status?: string;
+    awayMsg?: string;
+    profile?: any;
+    rooms?: string | any[];
+    nowPlaying?: string;
+    playingGame?: string;
+  },
+  signingPrivateKey: CryptoKey,
+) {
   const bytes = enc.encode(canonical(payload));
   const sig = await crypto.subtle.sign({ name: "Ed25519" }, signingPrivateKey, bytes);
   return bytesToHex(new Uint8Array(sig));
@@ -32,7 +63,11 @@ async function importVerifyKey(pubkeyHex: any) {
   return key;
 }
 
-export async function verify(payload: { [x: string]: any; pubkey?: any; }, sigHex: any, signerPubkeyHex: any) {
+export async function verify(
+  payload: { [x: string]: any; pubkey?: any },
+  sigHex: any,
+  signerPubkeyHex: any,
+) {
   try {
     const bytes = enc.encode(canonical(payload));
     const sig = hexToBytes(sigHex);
@@ -85,7 +120,11 @@ async function deriveEcdhKey(ourPrivKey: CryptoKey, theirPubHex: string, context
   return key;
 }
 
-export async function encryptForPeer(payload: { roomSlug: string; fromName: any; password: string | null; ts: number; }, ourEcdhPrivKey: any, theirEcdhPubHex: any) {
+export async function encryptForPeer(
+  payload: { roomSlug: string; fromName: any; password: string | null; ts: number },
+  ourEcdhPrivKey: any,
+  theirEcdhPubHex: any,
+) {
   const key = await deriveEcdhKey(ourEcdhPrivKey, theirEcdhPubHex, "invite");
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt(
@@ -96,7 +135,11 @@ export async function encryptForPeer(payload: { roomSlug: string; fromName: any;
   return { iv: bytesToHex(iv), ciphertext: bytesToHex(new Uint8Array(ct)) };
 }
 
-export async function decryptFromPeer(envelope: { iv: any; ciphertext: any; }, ourEcdhPrivKey: any, theirEcdhPubHex: any) {
+export async function decryptFromPeer(
+  envelope: { iv: any; ciphertext: any },
+  ourEcdhPrivKey: any,
+  theirEcdhPubHex: any,
+) {
   const key = await deriveEcdhKey(ourEcdhPrivKey, theirEcdhPubHex, "invite");
   const iv = hexToBytes(envelope.iv);
   const ct = hexToBytes(envelope.ciphertext);
@@ -129,7 +172,10 @@ export async function passwordKey(password: string, slug: string) {
   return key;
 }
 
-export async function encryptWithKey(payload: { msgId: string; ts: number; fromPubkey: any; screenName: any; body: { text: any; }; }, key: CryptoKey) {
+export async function encryptWithKey(
+  payload: { msgId: string; ts: number; fromPubkey: any; screenName: any; body: { text: any } },
+  key: CryptoKey,
+) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
@@ -139,7 +185,7 @@ export async function encryptWithKey(payload: { msgId: string; ts: number; fromP
   return { iv: bytesToHex(iv), ciphertext: bytesToHex(new Uint8Array(ct)) };
 }
 
-export async function decryptWithKey(envelope: { iv: any; ciphertext: any; }, key: CryptoKey) {
+export async function decryptWithKey(envelope: { iv: any; ciphertext: any }, key: CryptoKey) {
   const iv = hexToBytes(envelope.iv);
   const ct = hexToBytes(envelope.ciphertext);
   const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);

@@ -43,7 +43,7 @@ const MAX_LINK_HOPS = 40; // symlink resolution bound (Linux's ELOOP is 40)
 const IO_HEADROOM = 24;
 
 // Linux errno → VFS error code (the subset the read path can surface).
-const ERRNO_CODE = {
+const ERRNO_CODE: Record<number, string> = {
   1: "EPERM",
   2: "ENOENT",
   5: "EIO",
@@ -91,12 +91,15 @@ function segmentsOf(path: string) {
  *           close?: () => any }} conn
  * @param {{ msize?: number, uname?: string, aname?: string }} [opts]
  */
-export function createNinePClient(conn: {
-        onData: (cb: (b: Uint8Array) => void) => any;
-        write: (b: Uint8Array) => any;
-        onClose?: (cb: () => void) => any;
-        close?: () => any;
-    }, opts: { msize?: number; uname?: string; aname?: string; } = {}) {
+export function createNinePClient(
+  conn: {
+    onData: (cb: (b: Uint8Array) => void) => any;
+    write: (b: Uint8Array) => any;
+    onClose?: (cb: () => void) => any;
+    close?: () => any;
+  },
+  opts: { msize?: number; uname?: string; aname?: string } = {},
+) {
   let msize = opts.msize || 65536;
   let dead = false;
   /** @type {Set<() => void>} */
@@ -132,7 +135,7 @@ export function createNinePClient(conn: {
   // ── tag / request demux ──────────────────────────────────────────────
   let nextTag = 1;
   /** @type {Map<number, { resolve: (m: any) => void, reject: (e: Error) => void }>} */
-  const pending: Map<number, { resolve: (m: any) => void; reject: (e: Error) => void; }> = new Map();
+  const pending: Map<number, { resolve: (m: any) => void; reject: (e: Error) => void }> = new Map();
 
   function dispatch(frame: ArrayBuffer | Uint8Array<ArrayBufferLike>) {
     /** @type {any} */
@@ -171,7 +174,7 @@ export function createNinePClient(conn: {
   }
 
   /** @param {Record<string, any>} msg */
-  function rpc(msg: Record<string, any>) {
+  function rpc(msg: Record<string, any>): Promise<Record<string, any>> {
     if (dead) return Promise.reject(vfsError("EIO", "guest 9p connection closed"));
     let tag = nextTag++;
     if (nextTag > 0xfffe) nextTag = 1;
@@ -204,7 +207,7 @@ export function createNinePClient(conn: {
   }
 
   /** @type {{ type: number, version: number, path: number } | null} */
-  let rootQid: { type: number; version: number; path: number; } | null = null;
+  let rootQid: { type: number; version: number; path: number } | null = null;
 
   /** Version + attach handshake. Must complete before any other op. */
   async function start() {
@@ -231,7 +234,7 @@ export function createNinePClient(conn: {
    * @param {string[]} names
    * @returns {Promise<{ fid: number | null, qids: any[] }>}
    */
-  async function walkFromRoot(names: string[]): Promise<{ fid: number | null; qids: any[]; }> {
+  async function walkFromRoot(names: string[]): Promise<{ fid: number | null; qids: any[] }> {
     let cur = ROOT_FID;
     let owned = false;
     /** @type {any[]} */
@@ -280,7 +283,10 @@ export function createNinePClient(conn: {
    * @param {{ follow?: boolean }} [o]
    * @returns {Promise<{ fid: number, qid: any }>}
    */
-  async function resolvePath(sub: string, o: { follow?: boolean; } = {}): Promise<{ fid: number; qid: any; }> {
+  async function resolvePath(
+    sub: string,
+    o: { follow?: boolean } = {},
+  ): Promise<{ fid: number; qid: any }> {
     const follow = o.follow !== false;
     let segs = segmentsOf(sub);
     for (let hops = 0; hops <= MAX_LINK_HOPS; hops++) {
@@ -324,8 +330,15 @@ export function createNinePClient(conn: {
   }
 
   /** @param {number} fid */
-  async function getattr(fid: number) {
-    return rpc({ type: P9.Tgetattr, fid, request_mask: 0x7ff /* GETATTR_BASIC */ });
+  async function getattr(
+    fid: number,
+  ): Promise<{ mode: number; mtime_sec: number; mtime_nsec: number; size: number }> {
+    return rpc({ type: P9.Tgetattr, fid, request_mask: 0x7ff /* GETATTR_BASIC */ }) as Promise<{
+      mode: number;
+      mtime_sec: number;
+      mtime_nsec: number;
+      size: number;
+    }>;
   }
 
   /** Open `fid` read-only (O_RDONLY = 0). */
@@ -340,7 +353,7 @@ export function createNinePClient(conn: {
     const max = Math.max(512, msize - IO_HEADROOM);
     while (off < size) {
       const r = await rpc({ type: P9.Tread, fid, offset: off, count: Math.min(max, size - off) });
-      const data = (r.data as Uint8Array);
+      const data = r.data as Uint8Array;
       if (data.length === 0) break; // EOF short of getattr size — take what we got
       out.set(data, off);
       off += data.length;
@@ -354,9 +367,11 @@ export function createNinePClient(conn: {
    * @param {number} fid
    * @returns {Promise<{ qid: any, offset: number, dtype: number, name: string }[]>}
    */
-  async function readdir(fid: number): Promise<{ qid: any; offset: number; dtype: number; name: string; }[]> {
+  async function readdir(
+    fid: number,
+  ): Promise<{ qid: any; offset: number; dtype: number; name: string }[]> {
     /** @type {{ qid: any, offset: number, dtype: number, name: string }[]} */
-    const out: { qid: any; offset: number; dtype: number; name: string; }[] = [];
+    const out: { qid: any; offset: number; dtype: number; name: string }[] = [];
     const dec = new TextDecoder();
     let offset = 0;
     for (;;) {
@@ -366,7 +381,7 @@ export function createNinePClient(conn: {
         offset,
         count: Math.max(512, msize - IO_HEADROOM),
       });
-      const data = (r.data as Uint8Array);
+      const data = r.data as Uint8Array;
       if (data.length === 0) return out;
       const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
       let p = 0;
@@ -414,14 +429,24 @@ const S_IFDIR = 0o040000;
  * @param {{ client: ReturnType<typeof createNinePClient>, key?: string,
  *           rootName?: string, icon?: string }} cfg
  */
-export function createGuest9pFs({ client, key = "linux", rootName = "Linux", icon = "px-linux" }: {
-        client: ReturnType<typeof createNinePClient>; key?: string;
-        rootName?: string; icon?: string;
-    }) {
+export function createGuest9pFs({
+  client,
+  key = "linux",
+  rootName = "Linux",
+  icon = "px-linux",
+}: {
+  client: ReturnType<typeof createNinePClient>;
+  key?: string;
+  rootName?: string;
+  icon?: string;
+}) {
   const idPrefix = "guest9p:" + key + ":";
 
   /** Build a VFS record from a resolved path + Rgetattr reply. */
-  function recordFor(sub: string | string[], attr: unknown) {
+  function recordFor(
+    sub: string,
+    attr: { mode: number; mtime_sec: number; mtime_nsec: number; size: number },
+  ) {
     const isDir = (attr.mode & S_IFMT) === S_IFDIR;
     const name = sub === "/" ? rootName : sub.slice(sub.lastIndexOf("/") + 1);
     const modifiedAt = attr.mtime_sec * 1000 + Math.floor(attr.mtime_nsec / 1e6);
@@ -473,7 +498,7 @@ export function createGuest9pFs({ client, key = "linux", rootName = "Linux", ico
     async list(sub: string) {
       const { fid } = await client.resolvePath(sub);
       /** @type {{ qid: any, offset: number, dtype: number, name: string }[]} */
-      let ents: { qid: any; offset: number; dtype: number; name: string; }[];
+      let ents: { qid: any; offset: number; dtype: number; name: string }[];
       try {
         await client.openRead(fid);
         ents = await client.readdir(fid);

@@ -42,7 +42,7 @@ const RATE_KEY = "cb.tts.rate";
 export const RATE_MIN = 0.5;
 export const RATE_MAX = 2;
 
-export function clampRate(r: string) {
+export function clampRate(r: string | number) {
   const n = Number(r);
   if (!Number.isFinite(n)) return 1;
   return Math.min(RATE_MAX, Math.max(RATE_MIN, n));
@@ -62,13 +62,31 @@ export function setPreferredRate(r: number) {
   } catch {}
 }
 
+// Synthesis result every voice engine's render() resolves to.
+interface RenderResult {
+  pcm: Float32Array | number[];
+  sampleRate: number;
+  lowpass?: number;
+}
+
+// Structural shape of a loaded voice engine module's default export. Entries
+// vary (configure/load are both optional — see voices/index.ts), so this is
+// the seam that gives the loaded module a single real type here.
+interface TtsEngine {
+  id: string;
+  label: string;
+  configure?(cfg: unknown): void;
+  load?(): Promise<void>;
+  render(text: string): Promise<RenderResult | null>;
+}
+
 export function createVoice() {
-  let ctx: { createAnalyser: () => any; createBiquadFilter: () => any; sampleRate: number; createGain: () => any; destination: any; currentTime: number; close: () => Promise<any>; } = (null as AudioContext | null);
-  let analyser: { fftSize: number; smoothingTimeConstant: number; connect: (arg0: any) => void; getByteTimeDomainData: (arg0: any) => void; } = (null as AnalyserNode | null);
-  let lowpass: { type: string; frequency: { value: number; }; connect: (arg0: any) => void; } = (null as BiquadFilterNode | null);
-  let gain = (null as GainNode | null);
-  let source: null = (null as AudioBufferSourceNode | null);
-  let waveBuf: string | any[] | Uint8Array<any> = (null as Uint8Array<ArrayBuffer> | null);
+  let ctx: AudioContext | null = null;
+  let analyser: AnalyserNode | null = null;
+  let lowpass: BiquadFilterNode | null = null;
+  let gain: GainNode | null = null;
+  let source: AudioBufferSourceNode | null = null;
+  let waveBuf: Uint8Array<ArrayBuffer> | null = null;
   let playStartedAt = 0;
   let playDuration = 0;
   // Cumulative-energy curve of the current utterance, bucketed by time
@@ -76,10 +94,10 @@ export function createVoice() {
   // progress() maps elapsed time → speech-emitted, so the text reveal
   // pauses through silence and tracks the actual talking instead of a flat
   // chars-per-second pace.
-  let energyLUT: Float32Array<ArrayBuffer> | number[] = (null as Float32Array | null);
+  let energyLUT: Float32Array | null = null;
   const ENERGY_BUCKETS = 256;
 
-  function buildEnergyLUT(pcm: string | any[]) {
+  function buildEnergyLUT(pcm: Float32Array | number[]) {
     const n = pcm.length;
     const buckets = new Float64Array(ENERGY_BUCKETS);
     for (let i = 0; i < n; i++) {
@@ -102,7 +120,7 @@ export function createVoice() {
   }
 
   let engineId = DEFAULT_ENGINE;
-  let enginePromise: Promise<{ id: string; label: string; load(): Promise<void>; render(text: any): Promise<{ pcm: Float32Array<any>; sampleRate: number; }>; } | { id: string; label: string; configure(cfg: any): void; render(text: any): Promise<{ pcm: any; sampleRate: number; lowpass: number; }>; } | { id: string; label: string; configure(cfg: any): void; load(): Promise<void>; render(text: any): Promise<unknown>; }> = (null as Promise<any> | null);
+  let enginePromise: Promise<TtsEngine> | null = null;
   // Playback rate for the NEXT utterance (applied per speak(); an in-flight
   // one keeps the rate it started with). Apps sync it from preferredRate().
   let rate = 1;
@@ -135,12 +153,14 @@ export function createVoice() {
   // registry entry may carry a `config` (e.g. a SAM preset or eSpeak
   // variant) applied via the engine's configure() — several entries can
   // share one engine module that way, since only one is active at a time.
-  function loadEngine(id: string) {
+  function loadEngine(id: string): Promise<TtsEngine> {
     const entry = engineEntry(id);
     engineId = entry.id;
-    enginePromise = entry.load().then(async (mod) => {
+    const config: unknown = (entry as { config?: unknown }).config;
+    const loadModule = entry.load as () => Promise<{ default: TtsEngine }>;
+    enginePromise = loadModule().then(async (mod) => {
       const engine = mod.default;
-      if (engine.configure) engine.configure(entry.config);
+      if (engine.configure) engine.configure(config);
       if (engine.load) await engine.load();
       return engine;
     });
@@ -150,7 +170,7 @@ export function createVoice() {
   // Switch engines cheaply — just record the id and drop the cached promise
   // so the next speak() lazily imports the new one (avoids loading a bundle
   // the user may not speak with yet).
-  function setEngine(id: any) {
+  function setEngine(id: string) {
     const entry = engineEntry(id);
     if (entry.id !== engineId) {
       engineId = entry.id;
@@ -162,7 +182,7 @@ export function createVoice() {
     return engineId;
   }
 
-  function setRate(r: any) {
+  function setRate(r: string | number) {
     rate = clampRate(r);
   }
 
@@ -177,15 +197,22 @@ export function createVoice() {
    * @param {{ onPrepare?: () => void, onStart?: (duration: number) => void, onEnd?: () => void }} [opts]
    * @returns {Promise<boolean>}
    */
-  async function speak(text: string, { onPrepare, onStart, onEnd }: { onPrepare?: () => void; onStart?: (duration: number) => void; onEnd?: () => void; } = {}): Promise<boolean> {
+  async function speak(
+    text: string,
+    {
+      onPrepare,
+      onStart,
+      onEnd,
+    }: { onPrepare?: () => void; onStart?: (duration: number) => void; onEnd?: () => void } = {},
+  ): Promise<boolean> {
     stop();
-    if (!enginePromise) loadEngine(engineId);
+    const promise = enginePromise || loadEngine(engineId);
     // Engine import + render can take a beat (lazy bundle load on first
     // use), so let the caller show a "synthesizing" state.
     onPrepare?.();
-    let result = null;
+    let result: RenderResult | null = null;
     try {
-      const engine = await enginePromise;
+      const engine = await promise;
       result = await engine.render(text);
     } catch (e) {
       console.warn("[tts] voice render failed", e);
@@ -199,14 +226,13 @@ export function createVoice() {
     if (audio.state === "suspended") audio.resume().catch(() => {});
     energyLUT = buildEnergyLUT(pcm);
     // Engine-specified low-pass cutoff (Hz), else Nyquist = pass-through.
-    (lowpass as BiquadFilterNode).frequency.value =
-      result.lowpass || audio.sampleRate / 2;
+    (lowpass as BiquadFilterNode).frequency.value = result.lowpass || audio.sampleRate / 2;
     const buf = audio.createBuffer(1, pcm.length, sampleRate);
     buf.getChannelData(0).set(pcm);
     const src = audio.createBufferSource();
     src.buffer = buf;
     src.playbackRate.value = rate;
-    src.connect((lowpass as BiquadFilterNode));
+    src.connect(lowpass as BiquadFilterNode);
     source = src;
     // Wall-clock duration — rate stretches/shrinks it, and progress()/the
     // fallback timer pace off this, so both stay in sync with what's heard.

@@ -27,9 +27,10 @@ const MOUNTERS: Array<any> = [
     argForm: "<file.iso>",
     summary: "mount a disc image as a volume",
     available: () => true,
-    matchesEntry: (entry: { type: string; origName: any; name: any; }) =>
+    matchesEntry: (entry: { type: string; origName: any; name: any }) =>
       entry?.type === "file" && /\.iso$/i.test(entry.origName || entry.name || ""),
-    mountEntry: async (entry: { id: any; path: any; }) => (await import("./iso-mount.ts")).mountIso(entry),
+    mountEntry: async (entry: { id: any; path: any }) =>
+      (await import("./iso-mount.ts")).mountIso(entry),
     eject: async (path: any) => (await import("./iso-mount.ts")).ejectIso(path),
   },
   {
@@ -67,7 +68,7 @@ export async function mountByType(type: string) {
 
 // Mount a VFS file entry with whichever mounter claims it. Throws when
 // nothing does, naming the forms that would work.
-export async function mountEntry(entry: { type?: string; name?: string; path: any; }) {
+export async function mountEntry(entry: { type?: string; name?: string; path: any }) {
   for (const m of MOUNTERS) {
     if (m.available() && m.matchesEntry?.(entry)) return m.mountEntry(entry);
   }

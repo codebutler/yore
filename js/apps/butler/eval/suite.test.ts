@@ -27,7 +27,11 @@ function scripted(messages: any[]) {
     },
   };
 }
-const dec = (o: { name: string; arguments: { app: string; verb: string; args: { expression: string; }; }; }[] | { name: string; arguments: { app: string; }; }[]) => ({ content: JSON.stringify(o) });
+const dec = (
+  o:
+    | { name: string; arguments: { app: string; verb: string; args: { expression: string } } }[]
+    | { name: string; arguments: { app: string } }[],
+) => ({ content: JSON.stringify(o) });
 const byId = (id: string) => SCENARIOS.find((s) => s.id === id);
 
 describe("eval suite grading", () => {

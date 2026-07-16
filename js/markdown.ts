@@ -22,7 +22,7 @@ export function escapeHtml(s: string) {
 
 export function mdToHtml(md: string) {
   // Synchronous by default (no `async` option); GFM is on by default.
-  return (marked.parse(md ?? "") as string);
+  return marked.parse(md ?? "") as string;
 }
 
 export function wrapMarkdownHtml(bodyHtml: string | Promise<string>) {

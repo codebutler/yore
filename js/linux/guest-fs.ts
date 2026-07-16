@@ -33,11 +33,19 @@ export const GUEST_FS_MOUNT = "/Linux";
  *           onMount?: (path: string) => void, onUnmount?: (path: string) => void }} opts
  * @returns {() => void}
  */
-export function serveGuestFs(device: { listen: (port: number, cb: (conn: any) => void) => any; unlisten?: (port: number) => any; }, opts: {
-        vfs: { mount: Function; unmount: Function; };
-        mountPath?: string; port?: number;
-        onMount?: (path: string) => void; onUnmount?: (path: string) => void;
-    }): () => void {
+export function serveGuestFs(
+  device: {
+    listen: (port: number, cb: (conn: any) => void) => any;
+    unlisten?: (port: number) => any;
+  },
+  opts: {
+    vfs: { mount: Function; unmount: Function };
+    mountPath?: string;
+    port?: number;
+    onMount?: (path: string) => void;
+    onUnmount?: (path: string) => void;
+  },
+): () => void {
   const { vfs, onMount, onUnmount } = opts;
   const mountPath = opts.mountPath || GUEST_FS_MOUNT;
   const port = opts.port ?? GUEST_FS_PORT;

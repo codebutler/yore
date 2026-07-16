@@ -17,7 +17,7 @@ import {
 // without bumping the project's `lib` setting.
 declare global {
   interface Map<K, V> {
-    getOrInsertComputed?(key: K, callback: (key: K) => V): V;
+    getOrInsertComputed(key: K, callback: (key: K) => V): V;
   }
 }
 

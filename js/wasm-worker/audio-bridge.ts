@@ -17,7 +17,7 @@ import { ensureAudio, getAudioCtx, getMasterGain } from "../audio.js";
  *   `port` is handed to the worker as its audioPort (transfer it); `stop` tears
  *   the bridge down.
  */
-export function createAudioBridge(): { port: MessagePort; stop: () => void; } {
+export function createAudioBridge(): { port: MessagePort; stop: () => void } {
   const channel = new MessageChannel();
   let sampleRate = 22255;
   // The next time (in AudioContext time) a chunk should start. Kept slightly

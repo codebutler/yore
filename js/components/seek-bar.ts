@@ -28,12 +28,14 @@ import { importCss } from "../css-import.js";
 
 const sheet = await importCss(import.meta.url, "../../css/cb-seek.css");
 
-export function createSeekBar({
-  onScrubStart,
-  onScrub,
-  onScrubEnd,
-  ariaLabel = "Seek",
-} = ({} as { onScrubStart?: () => void, onScrub?: (v: number) => void, onScrubEnd?: (v: number) => void, ariaLabel?: string })) {
+export function createSeekBar(
+  { onScrubStart, onScrub, onScrubEnd, ariaLabel = "Seek" } = {} as {
+    onScrubStart?: () => void;
+    onScrub?: (v: number) => void;
+    onScrubEnd?: (v: number) => void;
+    ariaLabel?: string;
+  },
+) {
   const root = document.createElement("div");
   root.className = "cb-seek";
   root.setAttribute("role", "slider");
@@ -86,7 +88,7 @@ export function createSeekBar({
     paint();
     onScrub?.(value);
   });
-  const release = (e: { pointerId: number; }) => {
+  const release = (e: { pointerId: number }) => {
     if (!scrubbing) return;
     scrubbing = false;
     root.classList.remove("is-scrubbing");

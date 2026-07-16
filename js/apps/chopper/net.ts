@@ -62,7 +62,7 @@ export async function joinLobby() {
   };
   const lobbyRef = lobby;
 
-  recvMatchAnnounce((p: { matchId: any; }, peerId: any) => {
+  recvMatchAnnounce((p: { matchId: any }, peerId: any) => {
     if (!p || typeof p !== "object" || !p.matchId) return;
     lobbyRef.matches.set(p.matchId, { ...p, hostPeerId: peerId, ts: Date.now() });
   });
@@ -81,7 +81,7 @@ export async function joinLobby() {
         ts: Date.now(),
       };
     },
-    recv: (p: { pubkey: any; }, peerId: any) => {
+    recv: (p: { pubkey: any }, peerId: any) => {
       if (!p || typeof p !== "object" || !p.pubkey) return;
       lobbyRef.peers.set(peerId, { ...p, peerId });
     },
@@ -216,7 +216,13 @@ export function getMatch() {
 export function sendState(payload: unknown) {
   match?.sendState(payload);
 }
-export function sendInput(payload: { rematch?: boolean; aimX?: number; aimY?: number; firing?: boolean; bombing?: boolean; }) {
+export function sendInput(payload: {
+  rematch?: boolean;
+  aimX?: number;
+  aimY?: number;
+  firing?: boolean;
+  bombing?: boolean;
+}) {
   match?.sendInput(payload);
 }
 

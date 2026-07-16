@@ -8,7 +8,11 @@ import { openMenu } from "../../../../sdk/gui/menu.ts";
 import { loadAppModule } from "../../../app-registry.js";
 import { showConsole, reload, listScripts, setEnabled, SCRIPTS_DIR } from "./index.ts";
 
-export async function openScriptsMenu(anchor: { left?: number; bottom?: number; getBoundingClientRect?: any; }) {
+export async function openScriptsMenu(anchor: {
+  left?: number;
+  bottom?: number;
+  getBoundingClientRect?: any;
+}) {
   /** @type {any[]} */
   const items: any[] = [
     { label: "Show Console", action: () => void showConsole() },

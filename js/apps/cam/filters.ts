@@ -16,12 +16,12 @@
 
 const ASCII_RAMP = " .,:;i1tfLCG08@";
 
-function ensureSize(canvas: { width: any; height: any; }, w: number, h: number) {
+function ensureSize(canvas: { width: any; height: any }, w: number, h: number) {
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
 }
 
-function sampleVideo(sampler: { canvas: any; ctx: any; }, video: any, cols: number, rows: number) {
+function sampleVideo(sampler: { canvas: any; ctx: any }, video: any, cols: number, rows: number) {
   ensureSize(sampler.canvas, cols, rows);
   const ctx = sampler.ctx;
   ctx.save();
@@ -33,7 +33,11 @@ function sampleVideo(sampler: { canvas: any; ctx: any; }, video: any, cols: numb
 }
 
 // ── PHOTO — native frame, mirrored. The "no filter" option. ─────────
-function renderPhoto(out: { canvas: any; ctx: any; }, _sampler: any, video: { videoWidth: any; videoHeight: any; }) {
+function renderPhoto(
+  out: { canvas: any; ctx: any },
+  _sampler: any,
+  video: { videoWidth: any; videoHeight: any },
+) {
   const vw = video.videoWidth,
     vh = video.videoHeight;
   ensureSize(out.canvas, vw, vh);
@@ -46,7 +50,12 @@ function renderPhoto(out: { canvas: any; ctx: any; }, _sampler: any, video: { vi
 }
 
 // ── ASCII — green-on-black phosphor text. ──────────────────────────
-function renderAscii(out: { canvas: { width: any; height: any; }; ctx: any; }, sampler: any, video: { videoHeight: number; videoWidth: number; }, detail: any) {
+function renderAscii(
+  out: { canvas: { width: any; height: any }; ctx: any },
+  sampler: any,
+  video: { videoHeight: number; videoWidth: number },
+  detail: any,
+) {
   const cols = clamp(detail, 30, 220);
   const rows = Math.floor((video.videoHeight / video.videoWidth) * cols * 0.5);
   const data = sampleVideo(sampler, video, cols, rows);
@@ -78,7 +87,12 @@ function renderAscii(out: { canvas: { width: any; height: any; }; ctx: any; }, s
 }
 
 // ── BLOCKS — color pixelate via fillRect tiles. ────────────────────
-function renderBlocks(out: { canvas: any; ctx: any; }, sampler: any, video: { videoHeight: number; videoWidth: number; }, detail: number) {
+function renderBlocks(
+  out: { canvas: any; ctx: any },
+  sampler: any,
+  video: { videoHeight: number; videoWidth: number },
+  detail: number,
+) {
   const cols = clamp(Math.round(detail * 0.6), 24, 160);
   const rows = Math.floor((video.videoHeight / video.videoWidth) * cols);
   const data = sampleVideo(sampler, video, cols, rows);
@@ -99,7 +113,18 @@ function renderBlocks(out: { canvas: any; ctx: any; }, sampler: any, video: { vi
 // ── DITHER — 4×4 Bayer ordered dither, 1-bit B&W. Mac Plus vibe. ───
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16); // 0..1
 
-function renderDither(out: { canvas: any; ctx: { createImageData: (arg0: number, arg1: number) => any; putImageData: (arg0: any, arg1: number, arg2: number) => void; }; }, sampler: any, video: { videoHeight: number; videoWidth: number; }, detail: number) {
+function renderDither(
+  out: {
+    canvas: any;
+    ctx: {
+      createImageData: (arg0: number, arg1: number) => any;
+      putImageData: (arg0: any, arg1: number, arg2: number) => void;
+    };
+  },
+  sampler: any,
+  video: { videoHeight: number; videoWidth: number },
+  detail: number,
+) {
   const cols = clamp(detail * 2, 120, 480);
   const rows = Math.floor((video.videoHeight / video.videoWidth) * cols);
   const data = sampleVideo(sampler, video, cols, rows);
@@ -128,7 +153,18 @@ const GB_PALETTE = [
   [0x9b, 0xbc, 0x0f], // lightest
 ];
 
-function renderGameboy(out: { canvas: any; ctx: { createImageData: (arg0: number, arg1: number) => any; putImageData: (arg0: any, arg1: number, arg2: number) => void; }; }, sampler: any, video: { videoHeight: number; videoWidth: number; }, detail: number) {
+function renderGameboy(
+  out: {
+    canvas: any;
+    ctx: {
+      createImageData: (arg0: number, arg1: number) => any;
+      putImageData: (arg0: any, arg1: number, arg2: number) => void;
+    };
+  },
+  sampler: any,
+  video: { videoHeight: number; videoWidth: number },
+  detail: number,
+) {
   // Detail nudges the GB resolution up/down. Native GB is 160x144.
   const cols = clamp(Math.round(detail * 1.6), 100, 240);
   const rows = Math.floor((video.videoHeight / video.videoWidth) * cols);
@@ -155,7 +191,12 @@ function renderGameboy(out: { canvas: any; ctx: { createImageData: (arg0: number
 }
 
 // ── CRT — video at near-native res, scanlines + slight green push. ─
-function renderCRT(out: { canvas: any; ctx: any; }, sampler: any, video: { videoWidth: any; videoHeight: any; }, _detail: any) {
+function renderCRT(
+  out: { canvas: any; ctx: any },
+  sampler: any,
+  video: { videoWidth: any; videoHeight: any },
+  _detail: any,
+) {
   const vw = video.videoWidth,
     vh = video.videoHeight;
   ensureSize(out.canvas, vw, vh);
@@ -192,7 +233,7 @@ export const FILTERS = [
 // clip to the segmentation mask, drop chroma green underneath. The mask
 // comes from the unmirrored video, so we mirror it here to align with
 // the filter outputs (which all bake in the selfie horizontal flip).
-export function applyNoBg(out: { canvas: any; ctx: any; }, mask: CanvasImageSource) {
+export function applyNoBg(out: { canvas: any; ctx: any }, mask: CanvasImageSource) {
   const w = out.canvas.width,
     h = out.canvas.height;
   const ctx = out.ctx;

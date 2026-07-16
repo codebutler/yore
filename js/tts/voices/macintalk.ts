@@ -15,8 +15,8 @@ import { stripMarkup } from "./text.ts";
 
 let worker: Worker | null = null;
 let nextId = 1;
-const pending = (new Map() as Map<number, {resolve: Function, reject: Function}>);
-let opts = ({} as { voice?: string });
+const pending = new Map() as Map<number, { resolve: Function; reject: Function }>;
+let opts = {} as { voice?: string };
 
 function getWorker() {
   if (!worker) {
@@ -41,10 +41,7 @@ function getWorker() {
   return worker;
 }
 
-function request(
-  voice: any,
-  text: string,
-): Promise<{ pcm: Float32Array; sampleRate: number }> {
+function request(voice: any, text: string): Promise<{ pcm: Float32Array; sampleRate: number }> {
   const id = nextId++;
   const w = getWorker();
   return new Promise((resolve, reject) => {
@@ -65,7 +62,7 @@ export default {
     getWorker();
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number } | null>} */
-  async render(text: any): Promise<{ pcm: Float32Array; sampleRate: number; } | null> {
+  async render(text: any): Promise<{ pcm: Float32Array; sampleRate: number } | null> {
     const clean = stripMarkup(text);
     if (!clean) return null;
     try {

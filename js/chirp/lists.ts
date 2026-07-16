@@ -182,7 +182,7 @@ export async function getLists() {
   }
 }
 
-async function saveLists(list: { id: any; name: any; members: any; }[]) {
+async function saveLists(list: { id: any; name: any; members: any }[]) {
   await ensureDir();
   const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
   await write(LISTS_PATH, {
@@ -205,7 +205,7 @@ function newListId(lists: any[]) {
   let id: string;
   do {
     id = "l" + Math.random().toString(36).slice(2, 10);
-  } while (lists.some((l: { id: any; }) => l.id === id));
+  } while (lists.some((l: { id: any }) => l.id === id));
   return id;
 }
 
@@ -235,7 +235,7 @@ export async function deleteList(id: string) {
 export async function addToList(id: string, pubkey: string, screenName: string) {
   const lists = await getLists();
   const target = lists.find((l) => l.id === id);
-  if (!target || target.members.some((m: { pubkey: any; }) => m.pubkey === pubkey)) return;
+  if (!target || target.members.some((m: { pubkey: any }) => m.pubkey === pubkey)) return;
   target.members.push({ pubkey, screenName: screenName || "" });
   await saveLists(lists);
 }
@@ -245,7 +245,7 @@ export async function removeFromList(id: any, pubkey: string) {
   const target = lists.find((l) => l.id === id);
   if (!target) return;
   const before = target.members.length;
-  target.members = target.members.filter((m: { pubkey: any; }) => m.pubkey !== pubkey);
+  target.members = target.members.filter((m: { pubkey: any }) => m.pubkey !== pubkey);
   if (target.members.length === before) return;
   await saveLists(lists);
 }

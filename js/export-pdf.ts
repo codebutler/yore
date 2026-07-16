@@ -17,8 +17,8 @@ import { jsPDF, html2canvas } from "../vendor/pdf/pdf.mjs";
 
 // The vendored bundle ships with `// @ts-nocheck`, so its exports carry
 // no usable type info — alias to `any` so construction/calls type-check.
-const JsPdf = (jsPDF as any);
-const toCanvas = (html2canvas as any);
+const JsPdf = jsPDF as any;
+const toCanvas = html2canvas as any;
 
 // Letter, in points. jsPDF is created with unit:'pt' so 1 unit == 1 pt.
 const PAGE = { w: 612, h: 792 };
@@ -115,7 +115,14 @@ export async function pdfFromTallElement(el: any, opts = {}) {
 interface PdfDoc {
   addPage: (arg0: string, arg1: string) => void;
   internal: { pageSize: { getWidth: () => any; getHeight: () => any } };
-  addImage: (arg0: any, arg1: string, arg2: number, arg3: number, arg4: number, arg5: number) => void;
+  addImage: (
+    arg0: any,
+    arg1: string,
+    arg2: number,
+    arg3: number,
+    arg4: number,
+    arg5: number,
+  ) => void;
   output: (arg0: string) => any;
 }
 

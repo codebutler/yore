@@ -57,7 +57,10 @@ export async function getBuddy(pubkey: any) {
   return reqP((await tx("buddies")).get(pubkey));
 }
 
-export async function setBuddy(pubkey: string, rec: { screenName: string; addedTs: number; notes: string; blocked: boolean; }) {
+export async function setBuddy(
+  pubkey: string,
+  rec: { screenName: string; addedTs: number; notes: string; blocked: boolean },
+) {
   return reqP((await tx("buddies", "readwrite")).put(rec, pubkey));
 }
 
@@ -80,11 +83,23 @@ export async function allBuddies() {
   });
 }
 
-export async function addMessage(scope: string, ts: number, rec: { msgId: any; direction: string; fromPubkey: any; body: any; screenName?: any; local?: boolean; state?: string; }) {
+export async function addMessage(
+  scope: string,
+  ts: number,
+  rec: {
+    msgId: any;
+    direction: string;
+    fromPubkey: any;
+    body: any;
+    screenName?: any;
+    local?: boolean;
+    state?: string;
+  },
+) {
   return reqP((await tx("messages", "readwrite")).put({ scope, ts, ...rec }));
 }
 
-export async function updateMessage(scope: string, ts: any, patch: { state: string; }) {
+export async function updateMessage(scope: string, ts: any, patch: { state: string }) {
   const store = await tx("messages", "readwrite");
   const existing = await reqP(store.get([scope, ts]));
   if (!existing) return;
@@ -134,7 +149,17 @@ export async function getRoomMeta(slug: string) {
   return reqP((await tx("roomMeta")).get(slug));
 }
 
-export async function setRoomMeta(slug: any, rec: { latestTopic?: any; mutedPubkeys?: any[]; founderPubkey?: any; ops?: any; createdTs?: any; isCurated?: any; }) {
+export async function setRoomMeta(
+  slug: any,
+  rec: {
+    latestTopic?: any;
+    mutedPubkeys?: any[];
+    founderPubkey?: any;
+    ops?: any;
+    createdTs?: any;
+    isCurated?: any;
+  },
+) {
   return reqP((await tx("roomMeta", "readwrite")).put(rec, slug));
 }
 

@@ -16,7 +16,19 @@ const SECTOR = 2048;
 /**
  * @param {{ blob: Blob, parsed: { volumeLabel: string, root: any }, key: string, rootName: string, icon?: string }} cfg
  */
-export function createIsoFs({ blob, parsed, key, rootName, icon = "px-cd" }: { blob: Blob; parsed: { volumeLabel: string; root: any; }; key: string; rootName: string; icon?: string; }) {
+export function createIsoFs({
+  blob,
+  parsed,
+  key,
+  rootName,
+  icon = "px-cd",
+}: {
+  blob: Blob;
+  parsed: { volumeLabel: string; root: any };
+  key: string;
+  rootName: string;
+  icon?: string;
+}) {
   const idPrefix = "iso:" + key + ":";
 
   // Flatten the parsed tree into subPath → record once at mount time.
@@ -24,7 +36,7 @@ export function createIsoFs({ blob, parsed, key, rootName, icon = "px-cd" }: { b
   const byPath = new Map();
   const childrenOf = new Map(); // subPath → record[]
 
-  function recordFor(node: { isDir: any; name: any; size: any; lba: any; }, subPath: string) {
+  function recordFor(node: { isDir: any; name: any; size: any; lba: any }, subPath: string) {
     if (node.isDir) {
       return {
         id: idPrefix + subPath,
@@ -46,7 +58,10 @@ export function createIsoFs({ blob, parsed, key, rootName, icon = "px-cd" }: { b
     };
   }
 
-  function indexDir(node: { isDir: any; name: any; size: any; lba: any; children: any; }, subPath: string) {
+  function indexDir(
+    node: { isDir: any; name: any; size: any; lba: any; children: any },
+    subPath: string,
+  ) {
     byPath.set(subPath, recordFor(node, subPath));
     const kids = [];
     for (const child of node.children || []) {
@@ -62,7 +77,7 @@ export function createIsoFs({ blob, parsed, key, rootName, icon = "px-cd" }: { b
   }
   indexDir(parsed.root, "/");
 
-  function clean(rec: { [x: string]: any; _lba: any; }) {
+  function clean(rec: { [x: string]: any; _lba: any }) {
     if (!rec) return null;
     const { _lba, ...out } = rec;
     return out;

@@ -253,7 +253,7 @@ export function createBuzzStore(): BuzzStore {
     body: Body;
     ts: number;
     peerId: string;
-    signingPrivateKey: string;
+    signingPrivateKey: CryptoKey;
   }): Promise<void> {
     const payload = { msgId: opts.msgId, body: opts.body, ts: opts.ts };
     const sig = await sign(payload, opts.signingPrivateKey);

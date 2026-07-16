@@ -39,7 +39,7 @@ export function unwrapRiffMidi(buffer: ArrayBuffer) {
 // exactly on it, so the synth has a beat to settle.
 const SKIP_LEAD_SEC = 0.25;
 
-export function firstNoteSec(midi: { tracks: any; }) {
+export function firstNoteSec(midi: { tracks: any }) {
   let first = Infinity;
   for (const t of midi.tracks) {
     if (t.notes.length && t.notes[0].time < first) first = t.notes[0].time;

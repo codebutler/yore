@@ -13,7 +13,11 @@ export const MOVE_MS = 200;
 // Returns a cancel fn. Useful for staggered deal animations — each game
 // passes a step function that animates the i-th card to its slot.
 // Skips the wait entirely under prefers-reduced-motion.
-export function staggerSequence(n: number, step: { (i: number): void; (arg0: number): void; }, stagger = DEAL_STAGGER_MS) {
+export function staggerSequence(
+  n: number,
+  step: { (i: number): void; (arg0: number): void },
+  stagger = DEAL_STAGGER_MS,
+) {
   let canceled = false;
   const reduce = reduceMotion();
   (async () => {
@@ -50,7 +54,7 @@ export function moveTo(el: HTMLElement, toX: number, toY: number, ms = MOVE_MS) 
 }
 
 // 3D card flip. We swap the card's visible face at the midpoint.
-export function flipCard(el: HTMLElement, doSwap: { (): void; (): void; }, ms = FLIP_MS) {
+export function flipCard(el: HTMLElement, doSwap: { (): void; (): void }, ms = FLIP_MS) {
   if (!el) return Promise.resolve();
   if (reduceMotion()) {
     doSwap();
@@ -94,7 +98,9 @@ export function fadeOut(el: HTMLElement, ms = 220) {
 
 // Hint/snap-back when an invalid drop is attempted. The card is already
 // at its current spot; we shake it briefly.
-export function shake(el: { animate: (arg0: { transform: string; }[], arg1: { duration: number; easing: string; }) => any; }) {
+export function shake(el: {
+  animate: (arg0: { transform: string }[], arg1: { duration: number; easing: string }) => any;
+}) {
   if (!el || reduceMotion()) return Promise.resolve();
   const a = el.animate(
     [
@@ -117,20 +123,22 @@ export function winWaterfall(boardEl: HTMLElement, cardEls: any[], _opts = {}) {
   if (!boardEl || cardEls.length === 0) return Promise.resolve();
   if (reduceMotion()) return Promise.resolve();
   const board = boardEl.getBoundingClientRect();
-  const cards = cardEls.map((el: { getBoundingClientRect: () => any; style: { left: string; top: string; }; }, i: number) => {
-    const r = el.getBoundingClientRect();
-    return {
-      el,
-      i,
-      x: parseFloat(el.style.left) || 0,
-      y: parseFloat(el.style.top) || 0,
-      vx: (Math.random() - 0.5) * 8 - (i % 2 ? 4 : -4),
-      vy: -Math.random() * 4 - 1,
-      w: r.width,
-      h: r.height,
-      alive: true,
-    };
-  });
+  const cards = cardEls.map(
+    (el: { getBoundingClientRect: () => any; style: { left: string; top: string } }, i: number) => {
+      const r = el.getBoundingClientRect();
+      return {
+        el,
+        i,
+        x: parseFloat(el.style.left) || 0,
+        y: parseFloat(el.style.top) || 0,
+        vx: (Math.random() - 0.5) * 8 - (i % 2 ? 4 : -4),
+        vy: -Math.random() * 4 - 1,
+        w: r.width,
+        h: r.height,
+        alive: true,
+      };
+    },
+  );
   const gravity = 0.35;
   const restitution = 0.78;
   const bottom = board.height;

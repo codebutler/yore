@@ -2,7 +2,10 @@ import { test, expect } from "bun:test";
 import { downloadStream, CancelError } from "./install.ts";
 
 /** @param {any[]} chunks @param {{ ok?: boolean, status?: number, total?: number }} [opts] */
-function fakeResponse(chunks: any[], { ok = true, status = 200, total }: { ok?: boolean; status?: number; total?: number; } = ({} as any)) {
+function fakeResponse(
+  chunks: any[],
+  { ok = true, status = 200, total }: { ok?: boolean; status?: number; total?: number } = {} as any,
+) {
   const stream = new ReadableStream({
     start(c) {
       for (const ch of chunks) c.enqueue(ch);
@@ -11,18 +14,18 @@ function fakeResponse(chunks: any[], { ok = true, status = 200, total }: { ok?: 
   });
   const headers = new Map();
   if (total != null) headers.set("content-length", String(total));
-  return ({
+  return {
     ok,
     status,
     body: stream,
     headers: { get: (k: any) => headers.get(k) ?? null },
-  } as any);
+  } as any;
 }
 
 test("downloadStream concatenates chunks into a Blob and reports progress", async () => {
   const chunks = [new Uint8Array([1, 2, 3]), new Uint8Array([4, 5])];
   const progress: number[][] = [];
-  const fetchImpl = (async () => fakeResponse(chunks, { total: 5 }) as any);
+  const fetchImpl = async () => fakeResponse(chunks, { total: 5 }) as any;
   const out = await downloadStream(fetchImpl, "x", { onProgress: (l, t) => progress.push([l, t]) });
   // Returns a Blob (disk-backed, no >2GB single-ArrayBuffer cap), not a Uint8Array.
   expect(out).toBeInstanceOf(Blob);
@@ -35,7 +38,7 @@ test("downloadStream concatenates chunks into a Blob and reports progress", asyn
 });
 
 test("downloadStream throws on a non-ok response", async () => {
-  const fetchImpl = (async () => fakeResponse([], { ok: false, status: 404 }) as any);
+  const fetchImpl = async () => fakeResponse([], { ok: false, status: 404 }) as any;
   await expect(downloadStream(fetchImpl, "x")).rejects.toThrow("HTTP 404");
 });
 
@@ -72,11 +75,11 @@ function fakeUi() {
     events: [],
     // installCore now always shows a single-row Choose Components page; the
     // lone component is required, so simulate Next with it checked.
-    async chooseComponents(o: { components: any[]; }) {
-      this.events.push(["chooseComponents", o.components.map((c: { pkgId: any; }) => c.pkgId)]);
-      return o.components.map((c: { pkgId: any; }) => c.pkgId);
+    async chooseComponents(o: { components: any[] }) {
+      this.events.push(["chooseComponents", o.components.map((c: { pkgId: any }) => c.pkgId)]);
+      return o.components.map((c: { pkgId: any }) => c.pkgId);
     },
-    begin(o: { title: any; }) {
+    begin(o: { title: any }) {
       this.events.push(["begin", o.title]);
       return { signal: new AbortController().signal };
     },
@@ -94,7 +97,7 @@ function fakeUi() {
 }
 
 function baseDeps(over = {}) {
-  return ({
+  return {
     stat: async () => null,
     mkdirp: async () => {},
     write: async (path: any, rec: any) => ({ ...rec, id: "id1", path }),
@@ -103,7 +106,7 @@ function baseDeps(over = {}) {
     fetchImpl: async () => bytesResponse([1, 2, 3]),
     ui: fakeUi(),
     ...over,
-  } as any);
+  } as any;
 }
 
 test("fresh install: fetch → verify → write → mount", async () => {
@@ -221,11 +224,11 @@ test("planComponents classifies missing / current / stale", async () => {
 function fakeAppUi(selected: string[]) {
   return {
     events: [],
-    async chooseComponents(o: { components: any[]; }) {
-      this.events.push(["chooseComponents", o.components.map((c: { pkgId: any; }) => c.pkgId)]);
+    async chooseComponents(o: { components: any[] }) {
+      this.events.push(["chooseComponents", o.components.map((c: { pkgId: any }) => c.pkgId)]);
       return selected;
     },
-    begin(o: { title: any; isUpdate: any; }) {
+    begin(o: { title: any; isUpdate: any }) {
       this.events.push(["begin", o.title, o.isUpdate]);
       return { signal: new AbortController().signal };
     },
@@ -363,7 +366,7 @@ test("installAppCore: a picked component's throwing preflight vetoes before ANY 
   const mk = (pkgId: string, preflight: () => Promise<never>) => ({
     entry: { ...ENTRY, pkgId, preflight },
     optional: false,
-    state: ("missing" as const),
+    state: "missing" as const,
     existing: null,
   });
   await expect(

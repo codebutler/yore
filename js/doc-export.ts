@@ -54,7 +54,7 @@ function stripExt(name: string) {
 
 // Current path of the document this window shows — resolved live from the
 // inode so it tracks renames/moves (same approach as document-window.js).
-async function currentPath(win: { dataset: { instanceKey: any; }; }) {
+async function currentPath(win: { dataset: { instanceKey: any } }) {
   const id = win?.dataset?.instanceKey;
   if (!id) return null;
   try {
@@ -64,7 +64,7 @@ async function currentPath(win: { dataset: { instanceKey: any; }; }) {
   }
 }
 
-function formatIds(documentCfg: { exporter: any; }, win: any) {
+function formatIds(documentCfg: { exporter: any }, win: any) {
   const ex = documentCfg?.exporter;
   if (!ex) return [];
   const ids = typeof ex.formats === "function" ? ex.formats(win) : ex.formats;
@@ -95,7 +95,11 @@ export function buildExportMenuItem(win: any, documentCfg: any) {
 
 // Produce the payload, ask the user where to put it, then write it into
 // the VFS. Errors surface as a dialog rather than failing silently.
-export async function runExport(win: any, documentCfg: { exporter: any; appLabel: any; }, formatId: string) {
+export async function runExport(
+  win: any,
+  documentCfg: { exporter: any; appLabel: any },
+  formatId: string,
+) {
   const meta = FORMAT_META[formatId];
   const ex = documentCfg?.exporter;
   if (!meta || typeof ex?.build !== "function") return;
@@ -151,7 +155,7 @@ export async function runExport(win: any, documentCfg: { exporter: any; appLabel
 }
 
 // Shape a VFS record for the chosen format from whatever build() returned.
-function recordFor(meta: { record: string; mime: any; }, content: any, name: any) {
+function recordFor(meta: { record: string; mime: any }, content: any, name: any) {
   if (meta.record === "image") {
     return { type: "image", creator: "export", body: String(content) };
   }

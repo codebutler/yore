@@ -15,7 +15,10 @@ import { INPUT } from "./protocol.ts";
 
 /** @type {Int32Array} */ let control: Int32Array; // view on the control SAB
 /** @type {Uint8Array} */ let frame: Uint8Array; // view on the framebuffer SAB
-/** @type {Array<{name:string, bytes:Uint8Array}>} */ let disks: Array<{ name: string; bytes: Uint8Array; }> = [];
+/** @type {Array<{name:string, bytes:Uint8Array}>} */ let disks: Array<{
+  name: string;
+  bytes: Uint8Array;
+}> = [];
 /** @type {MessagePort|null} */ let audioPort: MessagePort | null = null;
 
 self.onmessage = (e) => {
@@ -37,14 +40,21 @@ self.onmessage = (e) => {
  *   audioPort?: MessagePort,
  * }} msg
  */
-async function boot({ engineUrl, romBytes, diskSAB, framebufferSAB, controlSAB, audioPort: ap }: {
-        engineUrl: string;
-        romBytes: ArrayBuffer;
-        diskSAB: SharedArrayBuffer;
-        framebufferSAB: SharedArrayBuffer;
-        controlSAB: SharedArrayBuffer;
-        audioPort?: MessagePort;
-    }) {
+async function boot({
+  engineUrl,
+  romBytes,
+  diskSAB,
+  framebufferSAB,
+  controlSAB,
+  audioPort: ap,
+}: {
+  engineUrl: string;
+  romBytes: ArrayBuffer;
+  diskSAB: SharedArrayBuffer;
+  framebufferSAB: SharedArrayBuffer;
+  controlSAB: SharedArrayBuffer;
+  audioPort?: MessagePort;
+}) {
   control = new Int32Array(controlSAB);
   frame = new Uint8Array(framebufferSAB);
 
@@ -63,8 +73,26 @@ async function boot({ engineUrl, romBytes, diskSAB, framebufferSAB, controlSAB, 
 
   // Correction #2: pass a moduleArg object; DO NOT await emulator() — main()
   // is a blocking loop that never returns.
+  interface EmuModule {
+    arguments: string[];
+    preRun: (() => void)[];
+    onExit: () => void;
+    // Attached by the emscripten glue before any preRun callback runs —
+    // absent on this literal (which only seeds the callbacks), so the cast
+    // below is a known-safe assertion, not an `any` escape hatch.
+    FS: {
+      createDataFile: (
+        parent: string,
+        name: string,
+        data: Uint8Array,
+        canRead: boolean,
+        canWrite: boolean,
+      ) => void;
+    };
+    HEAPU8: Uint8Array;
+  }
   const module = {
-    arguments: [],
+    arguments: [] as string[],
     preRun: [
       () => {
         module.FS.createDataFile("/", "rom", rom, true, false);
@@ -73,7 +101,7 @@ async function boot({ engineUrl, romBytes, diskSAB, framebufferSAB, controlSAB, 
       },
     ],
     onExit: () => self.postMessage({ type: "exit" }),
-  };
+  } as EmuModule;
 
   // Expose workerApi BEFORE calling emulator() so any synchronous preRun or
   // early engine callback can reach it. Cast through unknown to bypass the

@@ -32,7 +32,17 @@ export function parse(body: string) {
  * Bring an older document forward to DOC_VERSION. Phase 0 has only v1, so
  * this is an identity + a version stamp; new versions add cases here.
  */
-export function migrate(doc: { width?: number; height?: number; bg?: any; layers: any; version?: any; nextId?: any; styles?: any; slices?: any; symbols?: any; }) {
+export function migrate(doc: {
+  width?: number;
+  height?: number;
+  bg?: any;
+  layers: any;
+  version?: any;
+  nextId?: any;
+  styles?: any;
+  slices?: any;
+  symbols?: any;
+}) {
   if (!doc.version || doc.version < DOC_VERSION) {
     doc.version = DOC_VERSION;
   }

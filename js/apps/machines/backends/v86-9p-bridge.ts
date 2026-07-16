@@ -21,12 +21,17 @@
  *   onError?: (...args: unknown[]) => void,
  * }} opts
  */
-export function createNinePBridge({ server, cid, postReply, onError = console.warn }: {
-        server: { handle: (bytes: Uint8Array, cid: number) => Promise<Uint8Array> | Uint8Array; };
-        cid: number;
-        postReply: (id: number, bytes: Uint8Array) => void;
-        onError?: (...args: unknown[]) => void;
-    }) {
+export function createNinePBridge({
+  server,
+  cid,
+  postReply,
+  onError = console.warn,
+}: {
+  server: { handle: (bytes: Uint8Array, cid: number) => Promise<Uint8Array> | Uint8Array };
+  cid: number;
+  postReply: (id: number, bytes: Uint8Array) => void;
+  onError?: (...args: unknown[]) => void;
+}) {
   let closed = false;
   return {
     cid,

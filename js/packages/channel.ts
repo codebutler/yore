@@ -45,7 +45,14 @@ const DISCS_DIR = "/Home/Library/Discs";
  * @param {(p:string)=>Promise<any>} [deps.stat] VFS stat for the offline path
  * @returns {Promise<any>}
  */
-export async function resolvePackageEntry(pkgId: string, deps: { getPackage?: (id: string) => any; fetchImpl?: typeof fetch; stat?: (p: string) => Promise<any>; } = {}): Promise<any> {
+export async function resolvePackageEntry(
+  pkgId: string,
+  deps: {
+    getPackage?: (id: string) => any;
+    fetchImpl?: typeof fetch;
+    stat?: (p: string) => Promise<any>;
+  } = {},
+): Promise<any> {
   const getPackage = deps.getPackage || (await import("./registry.ts")).getPackage;
   const row = getPackage(pkgId);
   if (!row.channel) return row;

@@ -27,7 +27,7 @@ export function makeFreshChat({ model = DEFAULT_MODEL_ID } = {}) {
   const id = crypto.randomUUID?.() ?? `c-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const now = Date.now();
   return {
-    schema: 2 as 2,
+    schema: 2 as const,
     id,
     model,
     messages: [] as ChatMessage[],

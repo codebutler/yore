@@ -19,8 +19,14 @@
  *             exec: string, categories: string[], noDisplay: boolean, terminal: boolean }}
  */
 export function parseDesktopEntry(text: string): {
-    type: string; name: string; comment: string; icon: string;
-    exec: string; categories: string[]; noDisplay: boolean; terminal: boolean;
+  type: string;
+  name: string;
+  comment: string;
+  icon: string;
+  exec: string;
+  categories: string[];
+  noDisplay: boolean;
+  terminal: boolean;
 } {
   const out = {
     type: "",
@@ -135,7 +141,9 @@ export function menuCategoryFor(categories: string[]): string {
  * @param {{ file: string, text: string }[]} files
  * @returns {{ name: string, comment: string, icon: string, cmd: string, file: string, category: string }[]}
  */
-export function collectApplications(files: { file: string; text: string; }[]): { name: string; comment: string; icon: string; cmd: string; file: string; category: string; }[] {
+export function collectApplications(
+  files: { file: string; text: string }[],
+): { name: string; comment: string; icon: string; cmd: string; file: string; category: string }[] {
   const apps = [];
   for (const { file, text } of files) {
     const e = parseDesktopEntry(text);
@@ -162,7 +170,9 @@ export function collectApplications(files: { file: string; text: string; }[]): {
  * @param {ReturnType<typeof collectApplications>} apps
  * @returns {{ category: string, apps: ReturnType<typeof collectApplications> }[]}
  */
-export function groupApplications(apps: ReturnType<typeof collectApplications>): { category: string; apps: ReturnType<typeof collectApplications>; }[] {
+export function groupApplications(
+  apps: ReturnType<typeof collectApplications>,
+): { category: string; apps: ReturnType<typeof collectApplications> }[] {
   /** @type {Map<string, any[]>} */
   const byCat: Map<string, any[]> = new Map();
   for (const a of apps) {

@@ -18,7 +18,14 @@
  * @param {number} uart which COM port (0–3)
  * @returns {{ channel: { write(bytes: Uint8Array): void, onData(cb: (b: Uint8Array) => void): void }, uart: number, deliver: (data: Uint8Array) => void }}
  */
-export function createSerialBridge(worker: { postMessage: (m: any, t?: any[]) => void; }, uart: number): { channel: { write(bytes: Uint8Array): void; onData(cb: (b: Uint8Array) => void): void; }; uart: number; deliver: (data: Uint8Array) => void; } {
+export function createSerialBridge(
+  worker: { postMessage: (m: any, t?: any[]) => void },
+  uart: number,
+): {
+  channel: { write(bytes: Uint8Array): void; onData(cb: (b: Uint8Array) => void): void };
+  uart: number;
+  deliver: (data: Uint8Array) => void;
+} {
   /** @type {((b: Uint8Array) => void) | null} */
   let onData: ((b: Uint8Array) => void) | null = null;
   return {

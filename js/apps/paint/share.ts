@@ -64,15 +64,15 @@ let sharedEntry: PaintShareEntry | null = null;
  * } | null}
  */
 let board: {
-    role: string;
-    state: string;
-    ydoc: any;
-    yArr: any;
-    awareness: any;
-    session: { leave: () => Promise<void>; } | null;
-    yArrObserver: any;
-    memberCount: number;
-    leaving: boolean;
+  role: string;
+  state: string;
+  ydoc: any;
+  yArr: any;
+  awareness: any;
+  session: { leave: () => Promise<void> } | null;
+  yArrObserver: any;
+  memberCount: number;
+  leaving: boolean;
 } | null = null;
 
 export function isSharing(entry: PaintShareEntry) {
@@ -120,7 +120,7 @@ async function beginSession(
   // sync handshake's initial backfill triggers applyStroke for every
   // historical stroke. Walk the delta: for each `insert` op, iterate
   // the items and applyStroke.
-  const yArrObserver = (event: { changes: { delta: any[]; }; }, transaction: { origin: string; }) => {
+  const yArrObserver = (event: { changes: { delta: any[] } }, transaction: { origin: string }) => {
     if (transaction.origin === "local") return;
     const delta = event.changes?.delta || [];
     for (const op of delta) {
@@ -157,7 +157,7 @@ async function beginSession(
     ydoc,
     awareness,
     hooks: {
-      onStatusChange: (s: { memberCount: number; state: string; }) => {
+      onStatusChange: (s: { memberCount: number; state: string }) => {
         if (!board) return;
         board.memberCount = s.memberCount;
         board.state = s.state;

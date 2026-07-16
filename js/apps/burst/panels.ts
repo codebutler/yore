@@ -180,6 +180,11 @@ function asModelDoc<Fn extends (arg: any, doc: any, ...rest: any[]) => any>(
 ): Parameters<Fn>[1] {
   return doc as unknown as Parameters<Fn>[1];
 }
+function asModelArgs<Fn extends (arg: any, ...rest: any[]) => any>(
+  objs: BurstObj[],
+): Parameters<Fn>[0] {
+  return objs as unknown as Parameters<Fn>[0];
+}
 
 // ── Small recipes shared by every panel row (measured against the classic
 // rev's computed styles, not just its stylesheet — see gui-apps.md's "port
@@ -371,14 +376,20 @@ function styleSwatchColor(fill: BurstFill | null | undefined): string {
 function buildMultiArrange(container: Box, list: BurstObj[], cb: BurstPanelsCallbacks): void {
   container.child(sectionTitle(`${list.length} selected`));
   container.child(sectionTitle("Align"));
-  container.child(alignBar((where) => cb.commitMany((objs) => alignObjects(objs, where))));
+  container.child(
+    alignBar((where) =>
+      cb.commitMany((objs) => alignObjects(asModelArgs<typeof alignObjects>(objs), where)),
+    ),
+  );
 
   if (list.length >= 3) {
     container.child(sectionTitle("Distribute"));
     const dbar = new Box().flexRow().gap(2).mT(4);
     dbar.child(
       iconButton("align-middle", "Horizontally", () =>
-        cb.commitMany((objs) => distributeObjects(objs, "h")),
+        cb.commitMany((objs) =>
+          distributeObjects(asModelArgs<typeof distributeObjects>(objs), "h"),
+        ),
       )
         .w(26)
         .h(24)
@@ -386,7 +397,9 @@ function buildMultiArrange(container: Box, list: BurstObj[], cb: BurstPanelsCall
     );
     dbar.child(
       iconButton("align-middle-vert", "Vertically", () =>
-        cb.commitMany((objs) => distributeObjects(objs, "v")),
+        cb.commitMany((objs) =>
+          distributeObjects(asModelArgs<typeof distributeObjects>(objs), "v"),
+        ),
       )
         .w(26)
         .h(24)

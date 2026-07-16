@@ -46,12 +46,19 @@ export function stop() {
   // down the room invalidates the handlers, so we just flip the flag.
 }
 
-async function handleRequest(payload: { reqId: any; v: number; path: any; kind: any; payload: any; }, peerId: any) {
+async function handleRequest(
+  payload: { reqId: any; v: number; path: any; kind: any; payload: any },
+  peerId: any,
+) {
   const actions = getActions();
   if (!actions) return;
   const reqId = payload && payload.reqId;
   if (!reqId) return;
-  const respond = (resp: { ok: boolean; data: any; error?: undefined; } | { ok: boolean; error: any; data?: undefined; }) => {
+  const respond = (
+    resp:
+      | { ok: boolean; data: any; error?: undefined }
+      | { ok: boolean; error: any; data?: undefined },
+  ) => {
     try {
       actions.sendResp({ ...resp, v: PROTOCOL_VERSION, reqId }, peerId);
     } catch (e) {
@@ -124,10 +131,13 @@ function sharedParentOf(remotePath: string, shared: any) {
   return null;
 }
 
-function sanitizeEntry(e: { name: any; type: any; path: string; modifiedAt: any; icon?: any; creator?: any; }, prefixLen: number) {
+function sanitizeEntry(
+  e: { name: any; type: any; path: string; modifiedAt: any; icon?: any; creator?: any },
+  prefixLen: number,
+) {
   // Strip local-only fields; convert local path back to remote-relative.
   // prefixLen is HOME.length so paths under /Home become /...
-  const out: { name: any; type: any; path: string; modifiedAt: any; icon?: any; creator?: any; } = {
+  const out: { name: any; type: any; path: string; modifiedAt: any; icon?: any; creator?: any } = {
     name: e.name,
     type: e.type,
     path: e.path.slice(prefixLen) || "/",
@@ -205,7 +215,11 @@ async function doRead(remotePath: string, shared: any) {
   };
 }
 
-async function doWrite(remotePath: string, recordPayload: { body: any; type: any; creator: any; }, shared: any) {
+async function doWrite(
+  remotePath: string,
+  recordPayload: { body: any; type: any; creator: any },
+  shared: any,
+) {
   // Writes are scoped to <sharedRoot>/<filename>. No subfolders, no
   // overwrite, sanitized basename.
   const parent = sharedParentOf(remotePath, shared);
@@ -233,7 +247,7 @@ async function doWrite(remotePath: string, recordPayload: { body: any; type: any
     if (existing) return { ok: false, error: "EEXIST" };
   } catch {}
 
-  const record: { type: string; body: any; creator?: string; } = {
+  const record: { type: string; body: any; creator?: string } = {
     type: typeof recordPayload.type === "string" ? recordPayload.type : "page",
     body: body ?? "",
   };

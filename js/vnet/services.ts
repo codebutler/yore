@@ -42,7 +42,15 @@ let generation = 0;
  * @param {{ port: number, label: string, onConnection: (conn: TcpConn) => void }} opts
  * @returns {{ port: number, unregister: () => void }}
  */
-export function registerService({ port, label, onConnection }: { port: number; label: string; onConnection: (conn: TcpConn) => void; }): { port: number; unregister: () => void; } {
+export function registerService({
+  port,
+  label,
+  onConnection,
+}: {
+  port: number;
+  label: string;
+  onConnection: (conn: TcpConn) => void;
+}): { port: number; unregister: () => void } {
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
     throw new Error(`vnet service: invalid port ${port}`);
   }
@@ -50,7 +58,12 @@ export function registerService({ port, label, onConnection }: { port: number; l
     throw new Error(`vnet service: port ${port} already registered (${services.get(port)!.label})`);
   }
   /** @type {ServiceEntry} */
-  const entry: ServiceEntry = { port, label: label || `port ${port}`, onConnection, listening: false };
+  const entry: ServiceEntry = {
+    port,
+    label: label || `port ${port}`,
+    onConnection,
+    listening: false,
+  };
   services.set(port, entry);
   if (liveStack) {
     startListener(liveStack, entry, generation).catch((err) => {

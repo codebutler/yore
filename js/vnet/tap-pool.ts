@@ -30,10 +30,14 @@ type FrameStream = { readable: ReadableStream; writable: WritableStream };
  * @param {{ readable: ReadableStream, writable: WritableStream }} tap
  * @returns {{ tap: any, leased: () => boolean, lease: (stream: FrameStream) => () => void }}
  */
-export function makeSlot(tap: { readable: ReadableStream; writable: WritableStream; }): { tap: any; leased: () => boolean; lease: (stream: FrameStream) => () => void; } {
+export function makeSlot(tap: { readable: ReadableStream; writable: WritableStream }): {
+  tap: any;
+  leased: () => boolean;
+  lease: (stream: FrameStream) => () => void;
+} {
   const tapWriter = tap.writable.getWriter();
   /** @type {{ guestWriter: WritableStreamDefaultWriter } | null} current lease */
-  let current: { guestWriter: WritableStreamDefaultWriter; } | null = null;
+  let current: { guestWriter: WritableStreamDefaultWriter } | null = null;
   let gen = 0;
 
   // The tap's outbound pump: runs for the tap's whole life, forwarding frames

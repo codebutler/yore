@@ -19,7 +19,7 @@ const DEFAULT_META = {
 };
 
 export function getMeta() {
-  return { ...DEFAULT_META, ...(storage.getJson(META_KEY) || {}) };
+  return { ...DEFAULT_META, ...storage.getJson(META_KEY) };
 }
 
 export function setMeta(patch: Partial<CardsMeta>) {

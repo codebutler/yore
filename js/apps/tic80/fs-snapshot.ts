@@ -31,7 +31,10 @@ export interface TreeReader {
  * @param {{ exclude?: Set<string> }} [opts]
  * @returns {Map<string, Uint8Array>}
  */
-export function snapshotTree(reader: TreeReader, { exclude = new Set() }: { exclude?: Set<string>; } = {}): Map<string, Uint8Array> {
+export function snapshotTree(
+  reader: TreeReader,
+  { exclude = new Set() }: { exclude?: Set<string> } = {},
+): Map<string, Uint8Array> {
   const snap = new Map();
   const walk = (rel: string) => {
     for (const e of reader.list(rel)) {
@@ -57,7 +60,10 @@ export function snapshotTree(reader: TreeReader, { exclude = new Set() }: { excl
  * @param {Map<string, Uint8Array>} next
  * @returns {SnapshotChange[]}
  */
-export function diffSnapshots(prev: Map<string, Uint8Array>, next: Map<string, Uint8Array>): SnapshotChange[] {
+export function diffSnapshots(
+  prev: Map<string, Uint8Array>,
+  next: Map<string, Uint8Array>,
+): SnapshotChange[] {
   /** @type {SnapshotChange[]} */
   const changes: SnapshotChange[] = [];
   for (const [path, bytes] of next) {

@@ -86,7 +86,11 @@ function ensureWorker() {
  *   MLC prebuilt default of 4096 (see appConfigWithContext). Pass this when
  *   tool calling is enabled; omit for plain chat to keep VRAM lower.
  */
-export async function loadModel(modelId: string, onProgress: (data: any) => void, opts: { contextWindowSize?: number; }) {
+export async function loadModel(
+  modelId: string,
+  onProgress: (data: any) => void,
+  opts: { contextWindowSize?: number },
+) {
   if (loadedModelId === modelId && model) return;
   if (model) await unload();
   const cb = onProgress ?? (() => {});

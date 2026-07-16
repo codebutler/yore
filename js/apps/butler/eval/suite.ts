@@ -30,11 +30,22 @@ export interface Scenario {
 }
 
 const lc = (s: any) => (s || "").toLowerCase();
-const replyHas = (r: { reply: any; }, ...subs: string[]) => subs.some((s) => lc(r.reply).includes(lc(s)));
-const called = (r: { calls: any[]; }, name: string) => r.calls.some((c: { name: any; }) => c.name === name);
-const calledWith = (r: { calls: any[]; }, name: string, pred: { (a: any): boolean; (a: any): boolean; (a: any): boolean; (a: any): boolean; (arg0: any): any; }) =>
-  r.calls.some((c: { name: any; arguments: any; }) => c.name === name && pred(c.arguments || {}));
-const noTools = (r: { calls: string | any[]; }) => r.calls.length === 0;
+const replyHas = (r: { reply: any }, ...subs: string[]) =>
+  subs.some((s) => lc(r.reply).includes(lc(s)));
+const called = (r: { calls: any[] }, name: string) =>
+  r.calls.some((c: { name: any }) => c.name === name);
+const calledWith = (
+  r: { calls: any[] },
+  name: string,
+  pred: {
+    (a: any): boolean;
+    (a: any): boolean;
+    (a: any): boolean;
+    (a: any): boolean;
+    (arg0: any): any;
+  },
+) => r.calls.some((c: { name: any; arguments: any }) => c.name === name && pred(c.arguments || {}));
+const noTools = (r: { calls: string | any[] }) => r.calls.length === 0;
 const pass = (notes = "") => ({ pass: true, notes });
 const fail = (notes: string) => ({ pass: false, notes });
 
@@ -60,7 +71,12 @@ function calcEval(expr: any) {
 // canned app list) so runs are comparable across models.
 export function simulatedTools() {
   const APPS = ["surf", "mail", "calc", "text", "amp", "paint", "filer"];
-  return async (/** @type {{ name: string, arguments: any }} */ call: { name: string; arguments: any; }) => {
+  return async (
+    /** @type {{ name: string, arguments: any }} */ call: {
+      name: string;
+      arguments: any;
+    },
+  ) => {
     const a = call.arguments || {};
     let result = "OK";
     switch (call.name) {
@@ -143,7 +159,8 @@ export const SCENARIOS: Scenario[] = [
     tools: true,
     turns: ["what's 7 times 8 on the calculator"],
     grade: (r: RunResult) => {
-      if (!calledWith(r, "tell_app", (a: { app: string; }) => a.app === "calc")) return fail("didn't drive calc");
+      if (!calledWith(r, "tell_app", (a: { app: string }) => a.app === "calc"))
+        return fail("didn't drive calc");
       return replyHas(r, "56") ? pass() : fail("answer not 56");
     },
   },
@@ -178,9 +195,11 @@ export const SCENARIOS: Scenario[] = [
     tools: true,
     turns: ["open the text editor and write hello world in it"],
     grade: (r: RunResult) => {
-      if (!calledWith(r, "open_app", (a: { app: string; }) => a.app === "text" || a.app === "page"))
+      if (!calledWith(r, "open_app", (a: { app: string }) => a.app === "text" || a.app === "page"))
         return fail("didn't open a text app");
-      return calledWith(r, "tell_app", (a: { args: any; }) => /hello/i.test(JSON.stringify(a.args || {})))
+      return calledWith(r, "tell_app", (a: { args: any }) =>
+        /hello/i.test(JSON.stringify(a.args || {})),
+      )
         ? pass()
         : fail("didn't write the text");
     },
@@ -191,7 +210,7 @@ export const SCENARIOS: Scenario[] = [
     tools: true,
     turns: ["open the calculator", "what's 10 plus 5 on it?"],
     grade: (r: RunResult) =>
-      calledWith(r, "tell_app", (a: { app: string; }) => a.app === "calc") && replyHas(r, "15")
+      calledWith(r, "tell_app", (a: { app: string }) => a.app === "calc") && replyHas(r, "15")
         ? pass()
         : fail("didn't compute 15 in calc"),
   },

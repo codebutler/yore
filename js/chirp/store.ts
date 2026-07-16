@@ -153,7 +153,11 @@ export async function putRelayEvent(event: ChirpEvent) {
 
 // Events authored by `author` newer than `sinceTs`, oldest-first — the relay
 // answer to a follower's feedReq for an offline author.
-export async function getRelayEventsByAuthorSince(author: string, sinceTs: number, { limit = 500 } = {}) {
+export async function getRelayEventsByAuthorSince(
+  author: string,
+  sinceTs: number,
+  { limit = 500 } = {},
+) {
   const all = await allValues<ChirpEvent>("relay");
   return all
     .filter((e) => e.author === author && e.ts > sinceTs)
@@ -232,14 +236,18 @@ export async function getRelayMedia(hash: string): Promise<RelayMediaRec | null>
 // true if it was stored. Keyed by author pubkey so there's one row per author.
 export async function putProfile(event: ProfileEvent) {
   if (!event || typeof event.author !== "string") return false;
-  const existing = await tx<ProfileEvent | undefined>("profiles", "readonly", (os) => os.get(event.author));
+  const existing = await tx<ProfileEvent | undefined>("profiles", "readonly", (os) =>
+    os.get(event.author),
+  );
   if (existing && typeof existing.ts === "number" && existing.ts >= event.ts) return false;
   await tx("profiles", "readwrite", (os) => os.put(event, event.author));
   return true;
 }
 
 export async function getProfile(pubkey: string): Promise<ProfileEvent | null> {
-  return (await tx<ProfileEvent | undefined>("profiles", "readonly", (os) => os.get(pubkey))) || null;
+  return (
+    (await tx<ProfileEvent | undefined>("profiles", "readonly", (os) => os.get(pubkey))) || null
+  );
 }
 
 export async function getAllProfiles() {
@@ -248,7 +256,9 @@ export async function getAllProfiles() {
 
 // Relay mode toggle, persisted so a relay resumes serving after reload.
 export async function getRelayEnabled() {
-  return (await tx<boolean | undefined>("meta", "readonly", (os) => os.get("relayEnabled"))) === true;
+  return (
+    (await tx<boolean | undefined>("meta", "readonly", (os) => os.get("relayEnabled"))) === true
+  );
 }
 
 export async function setRelayEnabled(on: boolean) {

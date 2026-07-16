@@ -18,12 +18,27 @@ import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../collab/invite
 import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.js";
 import { networkState } from "../../network/index.js";
 import { cursorColorForPubkey } from "../../cursor-colors.ts";
-import { Extension } from "@codemirror/state";
 
 const APP_ID = "cb-text";
 
+// Structural shape share.ts needs off an app's window entry — Text's
+// TextEntry (js/apps/text/index.ts) satisfies this via its `.editor` alias.
+interface ShareEntry {
+  editor: {
+    getValue(): string;
+    setCollab(ext: unknown[] | null): void;
+  };
+  win?: { getAttribute(name: string): string | null };
+}
+
+interface ShareHooks {
+  onStart?: (link: string) => void;
+  onStatus?: (s: unknown) => void;
+  onStop?: () => void;
+}
+
 // At most one Text window may be sharing globally.
-let sharedEntry: { editor: { setCollab: (arg0: null) => void; }; } = null;
+let sharedEntry: ShareEntry | null = null;
 /**
  * @type {{
  *   ydoc: any,
@@ -39,19 +54,19 @@ let sharedEntry: { editor: { setCollab: (arg0: null) => void; }; } = null;
  * } | null}
  */
 let session: {
-    ydoc: any;
-    yText: any;
-    awareness: any;
-    undoManager: any;
-    transport: { leave: () => Promise<void>; } | null;
-    memberCount: number;
-    state: string;
-    role: string;
-    leaving: boolean;
-    hooks: object;
+  ydoc: any;
+  yText: any;
+  awareness: any;
+  undoManager: any;
+  transport: { leave: () => Promise<void> } | null;
+  memberCount: number;
+  state: string;
+  role: string;
+  leaving: boolean;
+  hooks: ShareHooks;
 } | null = null;
 
-export function isSharing(entry) {
+export function isSharing(entry: ShareEntry) {
   return sharedEntry === entry && session !== null;
 }
 
@@ -60,7 +75,7 @@ export function isSharing(entry) {
 // editor's local view (the editor's value already mirrors yText through
 // yCollab, but reading from yText is authoritative and lets index.js skip a
 // dispatch round-trip).
-export function currentText(entry) {
+export function currentText(entry: ShareEntry) {
   if (sharedEntry !== entry || !session) return null;
   return session.yText.toString();
 }
@@ -70,7 +85,7 @@ export function currentText(entry) {
 // Start sharing `entry`'s editor. Mints a fresh secret, derives the
 // room id, seeds the Y.Doc from the current editor content, and joins
 // as host. Returns the invite link.
-export async function startSharing(entry, hooks = {}) {
+export async function startSharing(entry: ShareEntry, hooks: ShareHooks = {}) {
   if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
   if (session) await leaveSession();
   await loadIdentity();
@@ -111,7 +126,11 @@ export async function startSharing(entry, hooks = {}) {
 // populate it from the owner, and yCollab's ySync will drop the host's
 // content into the editor as it lands. `descriptor` is { roomId, secret,
 // hostPubkey }.
-export async function startPeerSession(entry, descriptor: { roomId: any; secret: any; hostPubkey: any; }, hooks = {}) {
+export async function startPeerSession(
+  entry: ShareEntry,
+  descriptor: { roomId: any; secret: any; hostPubkey: any },
+  hooks: ShareHooks = {},
+) {
   if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
   if (session) await leaveSession();
 
@@ -136,7 +155,7 @@ export async function startPeerSession(entry, descriptor: { roomId: any; secret:
   );
 }
 
-export async function stopSharing(entry) {
+export async function stopSharing(entry: ShareEntry) {
   if (sharedEntry !== entry) return;
   const hooks = session?.hooks;
   await leaveSession();
@@ -177,7 +196,14 @@ function setLocalAwarenessUser(awareness: awarenessProtocol.Awareness) {
 /**
  * @param {{ roomId: string, password: string, role: 'host' | 'peer', expectHostPubkey?: string }} conn
  */
-async function beginSession(entry: { editor: { setCollab: (arg0: Extension[]) => void; }; win: { getAttribute: (arg0: string) => any; }; }, conn: { roomId: string; password: string; role: 'host' | 'peer'; expectHostPubkey?: string; }, ydoc: Y.Doc, yText: Y.Doc | Y.AbstractType<any> | Y.AbstractType<any>[], awareness: awarenessProtocol.Awareness, hooks: { onStatus?: any; onStop?: any; }) {
+async function beginSession(
+  entry: ShareEntry,
+  conn: { roomId: string; password: string; role: "host" | "peer"; expectHostPubkey?: string },
+  ydoc: Y.Doc,
+  yText: Y.Text,
+  awareness: awarenessProtocol.Awareness,
+  hooks: ShareHooks,
+) {
   sharedEntry = entry;
 
   // yCollab default-creates a Y.UndoManager(ytext) per binding; we pass one in
@@ -218,7 +244,7 @@ async function beginSession(entry: { editor: { setCollab: (arg0: Extension[]) =>
     ydoc,
     awareness,
     hooks: {
-      onStatusChange: (s: { state: string; memberCount: number; }) => {
+      onStatusChange: (s: { state: string; memberCount: number }) => {
         if (!session) return;
         session.state = s.state;
         session.memberCount = s.memberCount;

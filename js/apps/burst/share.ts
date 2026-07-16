@@ -37,9 +37,15 @@ let sharedEntry: BurstShareEntry | null = null;
  * } | null}
  */
 let board: {
-    role: string; state: string; ydoc: any; yMap: any; awareness: any;
-    session: { leave: () => Promise<void>; } | null; observer: any;
-    memberCount: number; leaving: boolean;
+  role: string;
+  state: string;
+  ydoc: any;
+  yMap: any;
+  awareness: any;
+  session: { leave: () => Promise<void> } | null;
+  observer: any;
+  memberCount: number;
+  leaving: boolean;
 } | null = null;
 
 export function isSharing(entry: BurstShareEntry) {
@@ -77,7 +83,10 @@ async function beginSession(
 
   // Remote document updates → hand the serialized doc to the app, which
   // parses + re-renders (read-only for peers).
-  const observer = (event: { keysChanged: { has: (arg0: string) => any; }; }, transaction: { origin: string; }) => {
+  const observer = (
+    event: { keysChanged: { has: (arg0: string) => any } },
+    transaction: { origin: string },
+  ) => {
     if (transaction.origin === "local") return;
     if (event.keysChanged?.has("doc")) {
       const docStr = yMap.get("doc");
@@ -108,7 +117,7 @@ async function beginSession(
     ydoc,
     awareness,
     hooks: {
-      onStatusChange: (s: { memberCount: number; state: string; }) => {
+      onStatusChange: (s: { memberCount: number; state: string }) => {
         if (!board) return;
         board.memberCount = s.memberCount;
         board.state = s.state;

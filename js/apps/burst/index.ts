@@ -297,10 +297,10 @@ export function create() {
     if (!target) {
       const { restoreDrafts, createDraft } = await import("../../document-window.ts");
       if (liveBursts().length === 0) {
-        const opened = await restoreDrafts(burstDocumentCfg);
+        const opened = await restoreDrafts(burstDocumentCfg as Parameters<typeof restoreDrafts>[0]);
         if (opened > 0) return;
       }
-      target = await createDraft(burstDocumentCfg);
+      target = await createDraft(burstDocumentCfg as Parameters<typeof createDraft>[0]);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {

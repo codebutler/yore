@@ -9,17 +9,30 @@ import { stripMarkup } from "./text.ts";
 const SAMPLE_RATE = 11025;
 const FORMAT_11KHZ = 0x0001;
 
-let modulePromise: Promise<unknown> = (null as Promise<any> | null);
+// Structural shape of the DECtalk emscripten module — vendor/dectalk/dectalk.mjs
+// is @ts-nocheck, so this is the seam that gives its surface real types here.
+interface DectalkModule {
+  _tts_init(): number;
+  _tts_reset(): void;
+  _tts_speak(ptr: number, format: number): number;
+  _tts_get_buffer(): number;
+  _tts_get_buffer_length(): number;
+  _malloc(size: number): number;
+  _free(ptr: number): void;
+  HEAP16: { buffer: ArrayBufferLike };
+}
 
-function loadModule() {
+let modulePromise: Promise<DectalkModule> | null = null;
+
+function loadModule(): Promise<DectalkModule> {
   if (!modulePromise) {
-    modulePromise = (async () => {
+    modulePromise = (async (): Promise<DectalkModule> => {
       const { ModuleFactory } = await import("../../../vendor/dectalk/dectalk.mjs");
       const wasmUrl = new URL("../../../vendor/dectalk/DECtalkMini.wasm", import.meta.url).href;
-      const m = await new Promise((resolve) => {
+      const m = await new Promise<DectalkModule>((resolve) => {
         ModuleFactory({
-          locateFile: (p) => (p.endsWith(".wasm") ? wasmUrl : p),
-          onRuntimeInitialized() {
+          locateFile: (p: string) => (p.endsWith(".wasm") ? wasmUrl : p),
+          onRuntimeInitialized(this: DectalkModule) {
             resolve(this);
           },
         });
@@ -38,7 +51,7 @@ export default {
     await loadModule();
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number } | null>} */
-  async render(text: any): Promise<{ pcm: Float32Array; sampleRate: number; } | null> {
+  async render(text: any): Promise<{ pcm: Float32Array; sampleRate: number } | null> {
     const clean = stripMarkup(text);
     if (!clean) return null;
     let m;

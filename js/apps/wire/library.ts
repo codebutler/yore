@@ -156,7 +156,7 @@ export function isPathShared(path: string) {
 // supersedes an in-flight one. When called with a subset of roots, only
 // those roots are re-walked; rows belonging to other roots are kept.
 /** @param {{ roots?: string[] }} [opts] */
-export async function scan({ roots }: { roots?: string[]; } = {}) {
+export async function scan({ roots }: { roots?: string[] } = {}) {
   const myToken = ++scanToken;
   const fullScan = !roots;
   const walkRoots = roots || settings.getShareRoots();
@@ -222,7 +222,13 @@ function mergeFromPrev(id: string, row: Row): Row {
   return row;
 }
 
-async function walk(root: string, path: string, depth: number, into: Map<string, Row>, token: number) {
+async function walk(
+  root: string,
+  path: string,
+  depth: number,
+  into: Map<string, Row>,
+  token: number,
+) {
   if (depth > MAX_DEPTH) return;
   if (into.size >= MAX_FILES) return;
   if (token !== scanToken) return;
@@ -247,7 +253,7 @@ async function walk(root: string, path: string, depth: number, into: Map<string,
     }
     const id = idFor(root, e.path);
     const ext = extOf(e.name);
-    const row = {
+    const row: Row = {
       id,
       root,
       path: e.path,
@@ -285,7 +291,7 @@ function scheduleIndexing(scanTokenAtStart: number) {
   const queue = catalog.filter((r) => r.indexState === "pending" && !r.oversize);
   if (!queue.length) return;
   let active = 0;
-  const idle = (cb: TimerHandler) =>
+  const idle = (cb: () => void) =>
     typeof requestIdleCallback === "function"
       ? requestIdleCallback(cb, { timeout: 500 })
       : setTimeout(cb, 0);
@@ -294,6 +300,7 @@ function scheduleIndexing(scanTokenAtStart: number) {
     if (scanTokenAtStart !== scanToken) return;
     while (active < HASH_CONCURRENCY && queue.length) {
       const row = queue.shift();
+      if (!row) break;
       active++;
       idle(() =>
         indexOne(row).finally(() => {
@@ -306,7 +313,7 @@ function scheduleIndexing(scanTokenAtStart: number) {
   next();
 }
 
-async function indexOne(row: { indexState: string; path: any; oversize: boolean; size: number; kind: string; mime: string; meta: {}; hash: string; }) {
+async function indexOne(row: Row) {
   row.indexState = "indexing";
   notify();
   try {
@@ -329,9 +336,15 @@ async function indexOne(row: { indexState: string; path: any; oversize: boolean;
 
     // (1) Magic-byte classification (real libmagic, async worker-backed;
     // same-tick requests batch into one spawn) — overrides the extension hint.
-    const sniff = await sniffMagic(bytes);
+    const sniff = (await sniffMagic(bytes)) as {
+      kind: string | null;
+      mime: string;
+      description: string;
+    } | null;
     if (sniff) {
-      row.kind = sniff.kind;
+      // Only override when magic sniffing actually classified the file —
+      // a null kind means "couldn't tell", so keep the extension-based guess.
+      if (sniff.kind) row.kind = sniff.kind as Kind;
       row.mime = sniff.mime;
     }
 
@@ -339,7 +352,7 @@ async function indexOne(row: { indexState: string; path: any; oversize: boolean;
     row.meta = await extractMeta(row, bytes);
 
     // (3) Hash.
-    const buf = await crypto.subtle.digest("SHA-256", bytes);
+    const buf = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
     row.hash = bytesToHex(new Uint8Array(buf));
     row.indexState = "done";
   } catch (e) {
@@ -349,8 +362,12 @@ async function indexOne(row: { indexState: string; path: any; oversize: boolean;
   notify();
 }
 
-async function materializeBytesForIndex(rec: { body: string; file: RequestInfo | URL; }) {
-  if (rec.body instanceof ArrayBuffer) return new Uint8Array(rec.body);
+async function materializeBytesForIndex(rec: {
+  body?: unknown;
+  file?: unknown;
+}): Promise<Uint8Array | null> {
+  if (typeof rec.body === "object" && rec.body !== null && rec.body instanceof ArrayBuffer)
+    return new Uint8Array(rec.body);
   if (ArrayBuffer.isView(rec.body))
     return new Uint8Array(rec.body.buffer, rec.body.byteOffset, rec.body.byteLength);
   if (typeof rec.body === "string" && rec.body.startsWith("data:")) {
@@ -380,14 +397,15 @@ async function materializeBytesForIndex(rec: { body: string; file: RequestInfo |
   return null;
 }
 
-function bytesToHex(u8: Iterable<unknown> | ArrayLike<unknown>) {
+function bytesToHex(u8: Iterable<number> | ArrayLike<number>) {
   return Array.from(u8, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function guessSize(entry: { size: any; body: string; }) {
+function guessSize(entry: { size?: unknown; body?: unknown }): number {
   if (typeof entry.size === "number") return entry.size;
   if (typeof entry.body === "string") return new TextEncoder().encode(entry.body).byteLength;
-  if (entry.body instanceof ArrayBuffer) return entry.body.byteLength;
+  if (typeof entry.body === "object" && entry.body !== null && entry.body instanceof ArrayBuffer)
+    return entry.body.byteLength;
   if (ArrayBuffer.isView(entry.body)) return entry.body.byteLength;
   return 0;
 }
@@ -420,8 +438,8 @@ export function reset() {
 
 // ── Watchers (auto-rescan on VFS mutations) ────────────────────────
 
-let watchTimer: number = null;
-const dirtyRoots = new Set();
+let watchTimer: number | null = null;
+const dirtyRoots = new Set<string>();
 
 export function installWatchers() {
   // Tear down any prior watchers, then re-subscribe to the current roots.
@@ -436,7 +454,7 @@ export function installWatchers() {
   }
 }
 
-function onRootChange(root: unknown) {
+function onRootChange(root: string) {
   dirtyRoots.add(root);
   if (watchTimer) return;
   watchTimer = setTimeout(() => {
@@ -505,13 +523,13 @@ export async function listTree(path: string) {
   const root = rootOf(path);
   return entries
     .filter(
-      (e: { name: string; }) =>
+      (e: { name: string }) =>
         e &&
         e.name &&
         !IGNORE_NAMES.has(e.name) &&
         !IGNORE_PREFIXES.some((p) => e.name.startsWith(p)),
     )
-    .map((e: { type: string; name: any; path: any; size: any; }) => {
+    .map((e: { type: string; name: any; path: any; size: any }) => {
       if (e.type === "folder") return { name: e.name, kind: "folder" };
       const ext = extOf(e.name);
       const id = idFor(root, e.path);

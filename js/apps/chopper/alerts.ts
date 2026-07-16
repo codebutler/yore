@@ -14,7 +14,10 @@ const SEPARATOR = "  ..  ";
 
 /** @param {Element | null} barEl
  *  @param {{ onPush?: (text?: string) => void }} [opts] */
-export function createAlerts(barEl: Element | null, { onPush }: { onPush?: (text?: string) => void; } = {}) {
+export function createAlerts(
+  barEl: Element | null,
+  { onPush }: { onPush?: (text?: string) => void } = {},
+) {
   // Defensive: if the caller hands us a missing element (e.g. template
   // not yet mounted, or a teardown race), return a noop API so callers
   // can wire push/tick unconditionally without null-guarding.

@@ -39,7 +39,13 @@ let rafId: number | null = null;
 
 // Draw a 2D-array sprite at (x, y). `invert` swaps on/off so the selected
 // icon appears as a dark block with light glyph.
-function blit(ctx: CanvasRenderingContext2D, sprite: number[][] | null, x: number, y: number, invert = false) {
+function blit(
+  ctx: CanvasRenderingContext2D,
+  sprite: number[][] | null,
+  x: number,
+  y: number,
+  invert = false,
+) {
   if (!sprite) return;
   for (let row = 0; row < sprite.length; row++) {
     const r = sprite[row];
@@ -51,7 +57,11 @@ function blit(ctx: CanvasRenderingContext2D, sprite: number[][] | null, x: numbe
 }
 
 // Single full LCD render. Pure function of (state, frameToggle).
-export function drawLCD(canvas: HTMLCanvasElement | null, state: EggState | null, now = Date.now()) {
+export function drawLCD(
+  canvas: HTMLCanvasElement | null,
+  state: EggState | null,
+  now = Date.now(),
+) {
   if (!canvas || !state) return;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;

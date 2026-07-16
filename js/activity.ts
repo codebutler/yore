@@ -15,7 +15,7 @@ import { WINDOW_SEL } from "./window-manager/window-el.js";
 export const TOPIC_ACTIVITY = "cb.activity";
 export const activityProp = busProperty(TOPIC_ACTIVITY, { music: null, game: null });
 
-export function setMusic(track: { title: string; }) {
+export function setMusic(track: { title: string }) {
   const cur = activityProp.get();
   activityProp.set({ ...cur, music: track || null });
 }
@@ -40,16 +40,21 @@ function detectGame(): { id: string; label: string } | null {
   for (const w of wins) {
     const id = w.getAttribute("app");
     if (!id) continue;
-    const entry = APPS[id];
+    const entry = APPS[id as keyof typeof APPS] as
+      | { label: string; kind?: string; category?: string }
+      | undefined;
     const cat = entry && (entry.category || entry.kind);
     if (cat === "game" || cat === "game-beta") {
-      return { id, label: entry.label };
+      return { id, label: entry!.label };
     }
   }
   return null;
 }
 
-function gamesEqual(a: { id: string; label?: string } | null, b: { id: string; label?: string } | null) {
+function gamesEqual(
+  a: { id: string; label?: string } | null,
+  b: { id: string; label?: string } | null,
+) {
   if (a === b) return true;
   if (!a || !b) return false;
   return a.id === b.id;

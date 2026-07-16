@@ -66,7 +66,7 @@ async function serve(payload: {
 }
 
 async function handleRequest(
-  payload: { v: number; reqId: any; kind: any; path: any; query: any; body: any; },
+  payload: { v: number; reqId: any; kind: any; path: any; query: any; body: any },
   peerId: any,
 ) {
   const actions = getActions();
@@ -124,8 +124,11 @@ async function listPages(dir: string) {
     return [];
   }
   return entries
-    .filter((e: { type: string; }) => e.type === "webpage" || e.type === "note")
-    .map((e: { name: any; path: string | any[]; }) => ({ name: e.name, path: e.path.slice(PUBLIC_ROOT.length) }));
+    .filter((e: { type: string }) => e.type === "webpage" || e.type === "note")
+    .map((e: { name: any; path: string | any[] }) => ({
+      name: e.name,
+      path: e.path.slice(PUBLIC_ROOT.length),
+    }));
 }
 
 // Recognized index filenames, in priority order — html before md is a
@@ -147,13 +150,13 @@ async function folderIndex(fullDir: string) {
     return null;
   }
   const pages = entries
-    .filter((e: { type: string; }) => e.type === "webpage" || e.type === "note")
-    .sort((a: { name: string; }, b: { name: any; }) => a.name.localeCompare(b.name));
+    .filter((e: { type: string }) => e.type === "webpage" || e.type === "note")
+    .sort((a: { name: string }, b: { name: any }) => a.name.localeCompare(b.name));
   for (const name of INDEX_NAMES) {
-    const hit = pages.find((e: { name: string; }) => e.name.toLowerCase() === name);
+    const hit = pages.find((e: { name: string }) => e.name.toLowerCase() === name);
     if (hit) return hit.path;
   }
-  const anyIndex = pages.find((e: { name: string; }) => INDEX_RE.test(e.name));
+  const anyIndex = pages.find((e: { name: string }) => INDEX_RE.test(e.name));
   return (anyIndex || pages[0])?.path ?? null;
 }
 

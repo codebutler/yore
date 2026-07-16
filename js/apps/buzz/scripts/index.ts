@@ -49,9 +49,9 @@ export async function listScripts() {
   const entries = await vfs.list(SCRIPTS_DIR);
   const disabled = getDisabledSet();
   return entries
-    .filter((e: { type: string; name: string; }) => e.type !== "folder" && e.name.endsWith(".wren"))
-    .sort((a: { name: string; }, b: { name: any; }) => a.name.localeCompare(b.name))
-    .map((e: { name: unknown; path: any; }) => ({
+    .filter((e: { type: string; name: string }) => e.type !== "folder" && e.name.endsWith(".wren"))
+    .sort((a: { name: string }, b: { name: any }) => a.name.localeCompare(b.name))
+    .map((e: { name: unknown; path: any }) => ({
       name: e.name,
       path: e.path,
       enabled: !disabled.has(e.name),
@@ -136,8 +136,8 @@ async function ensureSeedScripts() {
 async function scan() {
   const entries = await vfs.list(SCRIPTS_DIR);
   const wrenFiles = entries
-    .filter((e: { type: string; name: string; }) => e.type !== "folder" && e.name.endsWith(".wren"))
-    .sort((a: { name: string; }, b: { name: any; }) => a.name.localeCompare(b.name));
+    .filter((e: { type: string; name: string }) => e.type !== "folder" && e.name.endsWith(".wren"))
+    .sort((a: { name: string }, b: { name: any }) => a.name.localeCompare(b.name));
   const disabled = getDisabledSet();
   for (const entry of wrenFiles) {
     if (disabled.has(entry.name)) {

@@ -14,7 +14,10 @@
  * @param {{ postMessage: (m: any) => void }} worker  the v86 worker (or any postMessage target)
  * @returns {{ netShim: any, deliver: (frame: Uint8Array) => void }}
  */
-export function createNetBridge(worker: { postMessage: (m: any) => void; }): { netShim: any; deliver: (frame: Uint8Array) => void; } {
+export function createNetBridge(worker: { postMessage: (m: any) => void }): {
+  netShim: any;
+  deliver: (frame: Uint8Array) => void;
+} {
   /** @type {((frame: Uint8Array) => void) | null} */
   let onNetSend: ((frame: Uint8Array) => void) | null = null;
   const netShim = {

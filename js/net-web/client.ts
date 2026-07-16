@@ -19,7 +19,12 @@ import {
 
 const INFO_TTL_MS = 5000;
 
-type WebResp = { ok: true; data: any } | { ok: false; error: string };
+// Both arms carry the other's field as an optional-undefined so the
+// loose jsconfig gate (strict:false, weaker union narrowing) can read
+// resp.error / resp.data without a discriminant narrow.
+type WebResp =
+  | { ok: true; data: any; error?: undefined }
+  | { ok: false; error: string; data?: undefined };
 type WebRespPayload = WebResp & { reqId: string };
 
 // reqId → { resolve, timer }

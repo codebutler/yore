@@ -59,7 +59,7 @@ export function flatten(obj: BurstObj) {
   if (obj.kind === "path") {
     if (obj.subpaths) {
       return obj.subpaths.map((ring: any[]) => {
-        const out = ring.map((p: { x: any; y: any; }) => P(p.x, p.y));
+        const out = ring.map((p: { x: any; y: any }) => P(p.x, p.y));
         if (out.length) out.push(out[0]);
         return out;
       });

@@ -29,10 +29,12 @@ function endedStream() {
  *   onChange?: () => void,                          // notify (service/UI)
  * }} [opts]
  */
-export function createKernel(opts: {
+export function createKernel(
+  opts: {
     wasiRunner?: (ctx: object) => Promise<number>; // step-4 WASI host
     onChange?: () => void; // notify (service/UI)
-} = {}) {
+  } = {},
+) {
   /** @type {Map<number, Process>} live + stopped + (un-reaped) exited */
   const procs: Map<number, Process> = new Map();
   /** @type {Map<string, (ctx: object) => Promise<number>|number>} intrinsics */
@@ -71,12 +73,15 @@ export function createKernel(opts: {
    * @returns {Process}
    */
   function spawn(spec: {
-          argv: string[];
-          env?: Record<string, string>; cwd?: string;
-          stdin?: Stream; stdout?: Stream; stderr?: Stream;
-          pgid?: number;
-          winsize?: () => { cols: number; rows: number; };
-      }): Process {
+    argv: string[];
+    env?: Record<string, string>;
+    cwd?: string;
+    stdin?: Stream;
+    stdout?: Stream;
+    stderr?: Stream;
+    pgid?: number;
+    winsize?: () => { cols: number; rows: number };
+  }): Process {
     if (!spec || !Array.isArray(spec.argv) || spec.argv.length === 0) {
       throw new Error("spawn: argv must be a non-empty array");
     }

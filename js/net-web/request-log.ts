@@ -26,7 +26,15 @@ export type RequestEntry = {
 const MAX = 200;
 
 /** @type {Array<{time:number, peer:string, kind:string, path:string, ok:boolean, error?:string, ms:number}>} */
-const log: Array<{ time: number; peer: string; kind: string; path: string; ok: boolean; error?: string; ms: number; }> = [];
+const log: Array<{
+  time: number;
+  peer: string;
+  kind: string;
+  path: string;
+  ok: boolean;
+  error?: string;
+  ms: number;
+}> = [];
 const subscribers = new Set<(entry: RequestEntry | null) => void>();
 // Lifetime counters live alongside the ring buffer so the Server app can
 // show total served / unique peers even after the log fills past MAX. They

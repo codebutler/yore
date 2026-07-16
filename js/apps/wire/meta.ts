@@ -12,7 +12,9 @@
 // Ogg/Vorbis, FLAC, and MP4 ilst atoms are deferred (kind is still
 // classified correctly by magic.js; their tag fields just stay empty).
 
-export async function extractMeta(row: { indexState?: string; path: any; oversize?: boolean; size?: number; kind: any; mime?: string; meta?: {}; hash?: string; }, bytes: Uint8Array<ArrayBufferLike>) {
+import type { Row } from "./library.ts";
+
+export async function extractMeta(row: Row, bytes: Uint8Array) {
   try {
     switch (row.kind) {
       case "audio":
@@ -32,7 +34,7 @@ export async function extractMeta(row: { indexState?: string; path: any; oversiz
 
 // ── Audio dispatcher ───────────────────────────────────────────────
 
-function extractAudio(row: { mime: string; ext: string; }, bytes: any) {
+function extractAudio(row: { mime: string | null; ext: string }, bytes: Uint8Array) {
   // MIDI: nothing reliable to extract without walking events.
   if (row.mime === "audio/midi" || row.ext === "mid" || row.ext === "midi") {
     return { format: "midi" };
@@ -50,8 +52,25 @@ function extractAudio(row: { mime: string; ext: string; }, bytes: any) {
 
 // ── ID3v2 / MP3 ────────────────────────────────────────────────────
 
-function parseMp3(bytes: any[]) {
-  let meta = {};
+interface Id3Fields {
+  title?: string;
+  artist?: string;
+  albumArtist?: string;
+  album?: string;
+  trackNo?: number;
+  year?: number;
+  genre?: string;
+}
+
+interface Mp3Meta extends Id3Fields {
+  bitrateKbps?: number;
+  sampleRateHz?: number;
+  channels?: number;
+  durationSec?: number;
+}
+
+function parseMp3(bytes: Uint8Array): Mp3Meta | null {
+  let meta: Mp3Meta = {};
   let frameOffset = 0;
 
   if (bytes.byteLength >= 10 && asciiAt(bytes, 0, 3) === "ID3") {
@@ -71,8 +90,8 @@ function parseMp3(bytes: any[]) {
     const tail = bytes.subarray(bytes.byteLength - 128);
     if (asciiAt(tail, 0, 3) === "TAG") {
       const id3v1 = parseID3v1(tail);
-      for (const [k, v] of Object.entries(id3v1)) {
-        if (v && !meta[k]) meta[k] = v;
+      for (const [k, v] of Object.entries(id3v1) as [keyof Id3Fields, unknown][]) {
+        if (v && !meta[k]) (meta as Record<string, unknown>)[k] = v;
       }
     }
   }
@@ -96,8 +115,8 @@ function parseMp3(bytes: any[]) {
   return Object.keys(meta).length ? meta : null;
 }
 
-function parseID3v2(bytes: number[], version: number) {
-  const out = {};
+function parseID3v2(bytes: Uint8Array, version: number): Id3Fields {
+  const out: Id3Fields = {};
   const isV2 = version === 2; // 3-char frame ids in v2; 4-char in v3/4
   let i = 0;
   while (i < bytes.byteLength - 10) {
@@ -163,7 +182,7 @@ function stripTrailingNul(s: string) {
   return s.slice(0, end);
 }
 
-function readId3Text(data: any[]) {
+function readId3Text(data: Uint8Array) {
   if (!data.byteLength) return "";
   const enc = data[0];
   let buf = data.subarray(1);
@@ -190,7 +209,7 @@ function readId3Text(data: any[]) {
   }
 }
 
-function parseID3v1(tail: { subarray: (arg0: number, arg1: number) => AllowSharedBufferSource; }) {
+function parseID3v1(tail: Uint8Array): Id3Fields {
   // 128-byte fixed-offset record. ASCII/Latin-1.
   const dec = new TextDecoder("iso-8859-1");
   const trim = (s: string) => stripTrailingNul(s).trim();
@@ -208,7 +227,7 @@ function parseID3v1(tail: { subarray: (arg0: number, arg1: number) => AllowShare
 
 // MPEG audio frame parser. Returns { offset, bitrate, sampleRate, channels, samplesPerFrame }
 // for the first valid frame at or after `from`, or null.
-function findMpegFrame(bytes: { [x: string]: number; byteLength: number; }, from: number) {
+function findMpegFrame(bytes: Uint8Array, from: number) {
   const max = Math.min(bytes.byteLength - 4, from + 1024 * 64); // give up after 64 KB
   for (let i = from; i < max; i++) {
     if (bytes[i] === 0xff && (bytes[i + 1] & 0xe0) === 0xe0) {
@@ -219,7 +238,7 @@ function findMpegFrame(bytes: { [x: string]: number; byteLength: number; }, from
   return null;
 }
 
-const BITRATE_TABLE = {
+const BITRATE_TABLE: Record<string, (number | null)[]> = {
   // [version, layer] → kbps[16]
   "1_1": [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, null],
   "1_2": [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, null],
@@ -228,12 +247,12 @@ const BITRATE_TABLE = {
   "2_2": [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, null],
   "2_3": [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, null],
 };
-const SAMPLE_RATES = {
-  1: [44100, 48000, 32000, null],
-  2: [22050, 24000, 16000, null],
-  2.5: [11025, 12000, 8000, null],
+const SAMPLE_RATES: Record<string, (number | null)[]> = {
+  "1": [44100, 48000, 32000, null],
+  "2": [22050, 24000, 16000, null],
+  "2.5": [11025, 12000, 8000, null],
 };
-const SAMPLES_PER_FRAME = {
+const SAMPLES_PER_FRAME: Record<string, number> = {
   "1_1": 384,
   "1_2": 1152,
   "1_3": 1152,
@@ -242,7 +261,7 @@ const SAMPLES_PER_FRAME = {
   "2_3": 576,
 };
 
-function parseMpegHeader(bytes: { [x: string]: any; byteLength: number; }, off: number) {
+function parseMpegHeader(bytes: Uint8Array, off: number) {
   if (off + 4 > bytes.byteLength) return null;
   const b1 = bytes[off + 1],
     b2 = bytes[off + 2],
@@ -276,7 +295,7 @@ function parseMpegHeader(bytes: { [x: string]: any; byteLength: number; }, off: 
 
 // Xing/Info VBR header inside the first frame: find 'Xing' or 'Info'
 // after the frame header, then parse the 4 flag bits + frame count.
-function findXing(bytes: { byteLength: number; }, frameOff: number) {
+function findXing(bytes: Uint8Array, frameOff: number) {
   // Xing sits at a fixed offset from the frame header. The exact offset
   // depends on MPEG version + channel mode, so just scan a small window.
   const start = frameOff + 4;
@@ -296,7 +315,7 @@ function findXing(bytes: { byteLength: number; }, frameOff: number) {
 
 // ── WAV ────────────────────────────────────────────────────────────
 
-function parseWav(bytes: { byteLength: number; }) {
+function parseWav(bytes: Uint8Array) {
   if (asciiAt(bytes, 0, 4) !== "RIFF" || asciiAt(bytes, 8, 4) !== "WAVE") return null;
   let i = 12;
   let sampleRate = 0,
@@ -316,7 +335,13 @@ function parseWav(bytes: { byteLength: number; }) {
     }
     i += 8 + sz + (sz & 1); // chunks pad to even
   }
-  const out = { format: "wav" };
+  const out: {
+    format: string;
+    channels?: number;
+    sampleRateHz?: number;
+    bitrateKbps?: number;
+    durationSec?: number;
+  } = { format: "wav" };
   if (channels) out.channels = channels;
   if (sampleRate) out.sampleRateHz = sampleRate;
   if (byteRate) out.bitrateKbps = Math.round((byteRate * 8) / 1000);
@@ -326,7 +351,7 @@ function parseWav(bytes: { byteLength: number; }) {
 
 // ── Image dimensions ───────────────────────────────────────────────
 
-function extractImage(row: { mime: string; ext: string; }, bytes: any) {
+function extractImage(row: { mime: string | null; ext: string }, bytes: Uint8Array) {
   const m = row.mime || "";
   if (m === "image/png" || row.ext === "png") return pngDims(bytes);
   if (m === "image/jpeg" || row.ext === "jpg" || row.ext === "jpeg") return jpegDims(bytes);
@@ -336,12 +361,12 @@ function extractImage(row: { mime: string; ext: string; }, bytes: any) {
   return null;
 }
 
-function pngDims(bytes: { byteLength: number; }) {
+function pngDims(bytes: Uint8Array) {
   if (bytes.byteLength < 24) return null;
   return { width: readU32(bytes, 16), height: readU32(bytes, 20) };
 }
 
-function jpegDims(bytes: number[]) {
+function jpegDims(bytes: Uint8Array) {
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
   let i = 2;
   while (i < bytes.byteLength - 8) {
@@ -367,12 +392,12 @@ function jpegDims(bytes: number[]) {
   return null;
 }
 
-function gifDims(bytes: { byteLength: number; }) {
+function gifDims(bytes: Uint8Array) {
   if (bytes.byteLength < 10) return null;
   return { width: readU16LE(bytes, 6), height: readU16LE(bytes, 8) };
 }
 
-function webpDims(bytes: number[]) {
+function webpDims(bytes: Uint8Array) {
   // RIFF....WEBPVP8X (extended), VP8 (lossy), VP8L (lossless).
   if (asciiAt(bytes, 0, 4) !== "RIFF" || asciiAt(bytes, 8, 4) !== "WEBP") return null;
   const tag = asciiAt(bytes, 12, 4);
@@ -398,14 +423,14 @@ function webpDims(bytes: number[]) {
   return null;
 }
 
-function bmpDims(bytes: { byteLength: number; }) {
+function bmpDims(bytes: Uint8Array) {
   if (bytes.byteLength < 26) return null;
   return { width: readI32LE(bytes, 18), height: Math.abs(readI32LE(bytes, 22)) };
 }
 
 // ── Doc (line count for text-like) ────────────────────────────────
 
-function extractDoc(bytes: number[]) {
+function extractDoc(bytes: Uint8Array) {
   let lines = 0;
   const n = Math.min(bytes.byteLength, 256 * 1024); // cap at 256 KB
   for (let i = 0; i < n; i++) if (bytes[i] === 0x0a) lines++;
@@ -414,7 +439,7 @@ function extractDoc(bytes: number[]) {
 
 // ── Small byte-stream helpers ──────────────────────────────────────
 
-function syncsafe(bytes: { [x: string]: number; }, off: number) {
+function syncsafe(bytes: Uint8Array, off: number) {
   return (
     ((bytes[off] & 0x7f) << 21) |
     ((bytes[off + 1] & 0x7f) << 14) |
@@ -422,22 +447,22 @@ function syncsafe(bytes: { [x: string]: number; }, off: number) {
     (bytes[off + 3] & 0x7f)
   );
 }
-function readU32(bytes: { [x: string]: number; }, off: number) {
+function readU32(bytes: Uint8Array, off: number) {
   return (
     ((bytes[off] << 24) >>> 0) | (bytes[off + 1] << 16) | (bytes[off + 2] << 8) | bytes[off + 3]
   );
 }
-function readU32LE(bytes: { [x: string]: number; }, off: number) {
+function readU32LE(bytes: Uint8Array, off: number) {
   return bytes[off] | (bytes[off + 1] << 8) | (bytes[off + 2] << 16) | (bytes[off + 3] * 0x1000000);
 }
-function readI32LE(bytes: any, off: number) {
+function readI32LE(bytes: Uint8Array, off: number) {
   const v = readU32LE(bytes, off);
   return v >= 0x80000000 ? v - 0x100000000 : v;
 }
-function readU16LE(bytes: { [x: string]: number; }, off: number) {
+function readU16LE(bytes: Uint8Array, off: number) {
   return bytes[off] | (bytes[off + 1] << 8);
 }
-function asciiAt(bytes: { [x: string]: number; byteLength: number; }, off: number, len: number) {
+function asciiAt(bytes: Uint8Array, off: number, len: number) {
   if (bytes.byteLength < off + len) return "";
   let s = "";
   for (let i = 0; i < len; i++) s += String.fromCharCode(bytes[off + i]);

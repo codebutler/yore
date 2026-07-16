@@ -30,7 +30,10 @@ let room: BeaconRoom | null = null;
 let actions: BeaconActions | null = null;
 let started = false;
 /** @type {{ onEvent: ((e: object) => void) | null | undefined, onRoster: ((r: object[]) => void) | null | undefined }} */
-let handlers: { onEvent: ((e: BeaconEvent) => void) | null | undefined; onRoster: ((r: object[]) => void) | null | undefined; } = { onEvent: null, onRoster: null };
+let handlers: {
+  onEvent: ((e: BeaconEvent) => void) | null | undefined;
+  onRoster: ((r: object[]) => void) | null | undefined;
+} = { onEvent: null, onRoster: null };
 const roster = new Map(); // peerId -> { peerId, pubkey, screenName }
 const pubkeyToPeer = new Map(); // pubkey -> peerId
 const pendingReq = new Map(); // reqId -> { resolve, events: [] }
@@ -95,7 +98,7 @@ function setupActions(r: BeaconRoom) {
     await ingest(event);
   });
 
-  recvHello((hello: { pubkey: string; screenName: any; }, peerId: any) => {
+  recvHello((hello: { pubkey: string; screenName: any }, peerId: any) => {
     if (!hello || typeof hello.pubkey !== "string" || !/^[0-9a-f]{64}$/.test(hello.pubkey)) return;
     const rec = { peerId, pubkey: hello.pubkey, screenName: hello.screenName || "" };
     roster.set(peerId, rec);
@@ -114,7 +117,7 @@ function setupActions(r: BeaconRoom) {
     const { reqId, events } = payload || {};
     const pend = pendingReq.get(reqId);
     if (!pend) return;
-    for (const ev of (events || [] as any[])) {
+    for (const ev of events || ([] as any[])) {
       if (await verifyEvent(ev)) {
         await putSeen(ev);
         handlers.onEvent?.(ev);

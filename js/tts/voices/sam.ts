@@ -47,9 +47,9 @@ export default {
     const clean = sanitizeForSam(text);
     if (!clean) return null;
     if (!sam) sam = new SamJs(voice);
-    let pcm: Float32Array | Boolean;
+    let pcm: Float32Array | boolean;
     try {
-      pcm = sam.buf32(clean);
+      pcm = sam.buf32(clean) as Float32Array | boolean;
     } catch (e) {
       console.warn("[butler] SAM render failed", e);
       return null;

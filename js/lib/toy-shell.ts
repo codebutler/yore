@@ -90,7 +90,13 @@ function isDark() {
 // pointer-events:none by default so windows underneath stay draggable —
 // games that need raw mouse input (Arkanoid) listen at the window level
 // and filter targets themselves.
-export function makeWallpaperHost({ id, pointerEvents = "none" }: { id: string; pointerEvents?: string; }) {
+export function makeWallpaperHost({
+  id,
+  pointerEvents = "none",
+}: {
+  id: string;
+  pointerEvents?: string;
+}) {
   const proc = getProc(id);
   const canvas = document.createElement("canvas");
   canvas.id = id + "-canvas";
@@ -112,7 +118,7 @@ export function makeWallpaperHost({ id, pointerEvents = "none" }: { id: string; 
   // when host.teardown() never runs. Cooperative path: stop() →
   // teardown() → cleanups fire (each cleanup also unregisters from the
   // record). Both paths are idempotent.
-  const cleanups: { (): void; (): void; (): void; }[] = [];
+  const cleanups: { (): void; (): void; (): void }[] = [];
   const resizeCbs: any[] = [];
   const onResize = () => {
     sizeCanvas();
@@ -141,7 +147,13 @@ export function makeWallpaperHost({ id, pointerEvents = "none" }: { id: string; 
     getObstacleCellSet(cell: number, selectors: string[]) {
       return getObstacleCellSet(cell, selectors);
     },
-    fillObstacleMask(buf: number[] | Uint8Array<ArrayBuffer>, cell: number, cols: number, rows: number, selectors: string[]) {
+    fillObstacleMask(
+      buf: number[] | Uint8Array<ArrayBuffer>,
+      cell: number,
+      cols: number,
+      rows: number,
+      selectors: string[],
+    ) {
       fillObstacleMask(buf, cell, cols, rows, selectors);
     },
     registerKeyHandler(name: any, fn: any) {
@@ -185,8 +197,8 @@ export function makeWindowedHost({
   win,
   pointerEvents = "auto",
 }: {
-  root: { appendChild: (el: Node) => void; };
-  win: { setKeyHandler: (fn: unknown) => void; };
+  root: { appendChild: (el: Node) => void };
+  win: { setKeyHandler: (fn: unknown) => void };
   pointerEvents?: string;
 }) {
   const canvas = document.createElement("canvas");
@@ -209,7 +221,7 @@ export function makeWindowedHost({
   }
   sizeCanvas();
 
-  const cleanups: { (): void; (): void; (): void; }[] = [];
+  const cleanups: { (): void; (): void; (): void }[] = [];
   const resizeCbs: any[] = [];
   const ro = new ResizeObserver(() => {
     const prevW = widthCss,
@@ -259,7 +271,11 @@ export function makeWindowedHost({
       cleanups.push(off);
       return off;
     },
-    addPointerListener(type: any, fn: { (this: HTMLCanvasElement, ev: any): any; (this: HTMLCanvasElement, ev: any): any; }, opts: boolean | EventListenerOptions) {
+    addPointerListener(
+      type: any,
+      fn: { (this: HTMLCanvasElement, ev: any): any; (this: HTMLCanvasElement, ev: any): any },
+      opts: boolean | EventListenerOptions,
+    ) {
       // Scope to the canvas, not document — clicks on the window chrome
       // (titlebar, resize handle) go to cb-window and not the game.
       canvas.addEventListener(type, fn, opts);

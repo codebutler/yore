@@ -50,7 +50,7 @@ class FakeDir {
     this.children = new Map();
   }
   /** @param {string} name @param {{ create?: boolean }} [opts] */
-  async getDirectoryHandle(name: string, { create }: { create?: boolean; } = {}) {
+  async getDirectoryHandle(name: string, { create }: { create?: boolean } = {}) {
     const child = this.children.get(name);
     if (child?.kind === "directory") return child;
     if (child) throw Object.assign(new Error("is a file"), { name: "TypeMismatchError" });
@@ -60,7 +60,7 @@ class FakeDir {
     return dir;
   }
   /** @param {string} name @param {{ create?: boolean }} [opts] */
-  async getFileHandle(name: string, { create }: { create?: boolean; } = {}) {
+  async getFileHandle(name: string, { create }: { create?: boolean } = {}) {
     const child = this.children.get(name);
     if (child?.kind === "file") return child;
     if (child) throw Object.assign(new Error("is a dir"), { name: "TypeMismatchError" });
@@ -113,7 +113,7 @@ describe("hostFS read side", () => {
       root.addFile("notes.txt", "hello", "text/plain");
       root.addDir("Photos").addFile("cat.png", "PNG!", "image/png");
     });
-    const rows = (await fs.list("/") as any[]);
+    const rows = (await fs.list("/")) as any[];
     expect(rows.map((r) => r.name)).toEqual(["notes.txt", "Photos"]);
     const [txt] = rows;
     expect(txt.type).toBe("file");

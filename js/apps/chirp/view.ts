@@ -669,7 +669,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         "background",
         computed(() => (unread.get() ? accent(0.08) : "transparent")),
       )
-      .onClick(() => openThread(store.knownEvents.get(n.targetId) || n.event));
+      .onClick(() =>
+        openThread((n.targetId ? store.knownEvents.get(n.targetId) : null) || n.event),
+      );
     row.child(
       new Box().child(new Icon(glyphName(NOTIF_GLYPH[n.kind])).w(16).h(16).color(accent(1))),
     );

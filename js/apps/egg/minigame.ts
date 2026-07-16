@@ -7,13 +7,23 @@
 // pet + arrows over the regular play area. menu.js routes button presses
 // here while menu.screen === 'minigame'.
 
-import { mutate, getState } from "./state.ts";
+import { mutate, getState, EggState } from "./state.ts";
 import { spriteFor } from "./sprites.ts";
 
 const ROUNDS = 5;
 const WIN_THRESHOLD = 3;
 
-const game = {
+const game: {
+  active: boolean;
+  phase: "idle" | "guess" | "resolve" | "result";
+  rounds: number;
+  wins: number;
+  losses: number;
+  facing: "L" | "R" | null;
+  spriteA: ReturnType<typeof spriteFor>["a"] | null;
+  resolveAt: number;
+  endAt: number;
+} = {
   active: false,
   phase: "idle", // 'idle' | 'guess' | 'resolve' | 'result'
   rounds: 0,
@@ -25,7 +35,7 @@ const game = {
   endAt: 0, // timestamp when 'result' flips back to idle
 };
 
-let soundsMod: Promise<typeof import("./sounds.ts")> = null;
+let soundsMod: Promise<typeof import("./sounds.ts")> | null = null;
 function lazySounds() {
   if (!soundsMod) soundsMod = import("./sounds.ts");
   return soundsMod;
@@ -62,7 +72,9 @@ export function onButton(label: string) {
     const correct = guess === game.facing;
     if (correct) game.wins += 1;
     else game.losses += 1;
-    lazySounds().then((m: { gameWin: () => any; gameLose: () => any; }) => (correct ? m.gameWin && m.gameWin() : m.gameLose && m.gameLose()));
+    lazySounds().then((m: { gameWin: () => any; gameLose: () => any }) =>
+      correct ? m.gameWin && m.gameWin() : m.gameLose && m.gameLose(),
+    );
     // Linger on the reveal for a beat, then either start the next round
     // or finish.
     setTimeout(() => {
@@ -88,7 +100,7 @@ function finish() {
   const won = game.wins > game.losses;
   game.phase = "result";
   // Apply outcome to pet stats.
-  mutate((s: { happyF: number; weight: number; }) =>
+  mutate((s: EggState) =>
     won
       ? {
           ...s,

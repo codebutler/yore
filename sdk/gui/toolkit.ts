@@ -4276,7 +4276,7 @@ export class CodeEditor extends Widget {
   /** 'markdown' | 'html' | 'wren' | null (plain) — live-updatable after mount. */
   language(lang: string | null): this {
     this.#language = lang;
-    this.#handle?.setLanguage(lang ?? undefined);
+    this.#handle?.setLanguage(lang);
     return this;
   }
 
@@ -4625,7 +4625,10 @@ export class Select extends Widget {
     // `.value()`, may set `_value` again in the same tick), the two ends up
     // retriggering each other forever (issue #554 PR-B1: a `Select` built
     // inside Burst's panels.ts `bindWidget` blew the stack on first render).
-    if (selectable.length && !selectable.some((o) => o.value === untrack(() => this._value.get()))) {
+    if (
+      selectable.length &&
+      !selectable.some((o) => o.value === untrack(() => this._value.get()))
+    ) {
       this._value.set(selectable[0].value);
     }
   }

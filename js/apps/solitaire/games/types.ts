@@ -58,8 +58,6 @@ export interface CardSnap {
   faceUp: boolean;
 }
 
-
-
 // ── The GameModule contract every variant implements ────────────────────
 // (previously private to solitaire-window.ts; hoisted here so the four
 // variants can genuinely `import type` and structurally satisfy it, and

@@ -30,7 +30,6 @@ type MidiData = { duration: number; durationTicks?: number };
 
 let backend: FluidSynthBackend | null = null;
 let midi: MidiData | null = null;
-let midiBuffer: ArrayBuffer | null = null;
 let skipToSec = 0;
 let dest: GainNode | null = null;
 let wantPlaying = false;
@@ -56,7 +55,6 @@ async function doInit() {
   const loadedMidi: MidiData = loaded.midi;
   midi = loadedMidi;
   const buffer: ArrayBuffer = loaded.buffer;
-  midiBuffer = buffer;
   skipToSec = loaded.skipToSec;
   await fsBackend.loadMidi(loadedMidi, buffer);
 }
@@ -204,7 +202,6 @@ export function dispose() {
     dest = null;
   }
   midi = null;
-  midiBuffer = null;
   skipToSec = 0;
   initPromise = null;
 }

@@ -9,15 +9,15 @@ import {
 } from "./files-install.ts";
 import { CancelError } from "./install.ts";
 
-const ENTRY = ({
+const ENTRY = {
   pkgId: "butler-test",
   title: "Butler Model — Test",
   kind: "files",
   bytes: 8,
   version: 2,
-} as any);
+} as any;
 
-const MANIFEST = ({
+const MANIFEST = {
   pkgId: "butler-test",
   totalBytes: 8,
   files: [
@@ -43,7 +43,7 @@ const MANIFEST = ({
       sha256: "sha-w",
     },
   ],
-} as any);
+} as any;
 
 // In-memory FileStore fake: Map<scope, Map<key, Blob>>.
 function fakeStore(seed = {}) {
@@ -72,8 +72,8 @@ function fakeStore(seed = {}) {
 
 function fakeUi() {
   return {
-    events: ([] as any[]),
-    begin(o: { isUpdate: any; }) {
+    events: [] as any[],
+    begin(o: { isUpdate: any }) {
       this.events.push(["begin", o.isUpdate]);
       return { signal: new AbortController().signal };
     },
@@ -83,45 +83,53 @@ function fakeUi() {
     async fail(m: any) {
       this.events.push(["fail", m]);
     },
-    async finish(o: { isUpdate: any; }) {
+    async finish(o: { isUpdate: any }) {
       this.events.push(["finish", o.isUpdate]);
     },
   };
 }
 
 // fetch fake: serves each url with `bytes` matching the manifest row.
-function fakeFetch(log = []) {
-  return (
-    async (url: string) => {
-      log.push(url);
-      const row = MANIFEST.files.find((f) => f.url === url);
-      const body = new Uint8Array(row ? row.bytes : 1);
-      return {
-        ok: true,
-        status: 200,
-        headers: { get: () => String(body.length) },
-        body: new ReadableStream({
-          start(c) {
-            c.enqueue(body);
-            c.close();
-          },
-        }),
-      };
-    } as any);
+function fakeFetch(log: string[] = []) {
+  return (async (url: string) => {
+    log.push(url);
+    const row = MANIFEST.files.find((f) => f.url === url);
+    const body = new Uint8Array(row ? row.bytes : 1);
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => String(body.length) },
+      body: new ReadableStream({
+        start(c) {
+          c.enqueue(body);
+          c.close();
+        },
+      }),
+    };
+  }) as unknown as typeof fetch;
 }
 
 // verify fake: accepts when the expected sha matches the manifest row's.
-const verifyBySize = async (blob: { size: number; }, sha: string) =>
+const verifyBySize = async (blob: { size: number }, sha: string) =>
   MANIFEST.files.some((f) => f.sha256 === sha && f.bytes === blob.size);
 
-function deps(store: { scopes: Map<string, Map<string, Blob>>; has: (scope: any, key: any) => Promise<boolean>; put: (scope: any, key: any, blob: any) => Promise<void>; read: (scope: any, key: any) => Promise<Blob>; delete: (scope: any, key: any) => Promise<boolean>; }, over = {}) {
-  return ({
+function deps(
+  store: {
+    scopes: Map<string, Map<string, Blob>>;
+    has: (scope: any, key: any) => Promise<boolean>;
+    put: (scope: any, key: any, blob: any) => Promise<void>;
+    read: (scope: any, key: any) => Promise<Blob>;
+    delete: (scope: any, key: any) => Promise<boolean>;
+  },
+  over = {},
+) {
+  return {
     store,
     verify: verifyBySize,
     ui: fakeUi(),
     fetchImpl: fakeFetch(),
     ...over,
-  } as any);
+  } as any;
 }
 
 test("fresh install: every file fetched, verified, stored; receipt written", async () => {

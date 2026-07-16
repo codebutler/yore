@@ -3,7 +3,12 @@
 // edges.
 
 import * as ToyShellRaw from "../../lib/toy-shell.ts";
-import type { CreateGameFn, ToyGameHandle, ToyHost, ToyShellModule } from "../../lib/toy-shell-types.ts";
+import type {
+  CreateGameFn,
+  ToyGameHandle,
+  ToyHost,
+  ToyShellModule,
+} from "../../lib/toy-shell-types.ts";
 import { createGame as createGameRaw } from "./game.ts";
 
 const ToyShell = ToyShellRaw as unknown as ToyShellModule;

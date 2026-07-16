@@ -93,9 +93,7 @@ export interface DocumentCfg {
   folderIcon?: string;
   draftBody?: unknown | (() => unknown);
   open: (path: string) => unknown;
-  extraMenuItems?: (
-    win: DocWin,
-  ) => Array<
+  extraMenuItems?: (win: DocWin) => Array<
     // `separator` is boolean (not the literal `true`) so an app's inferred
     // `{ separator: true }` literal — which TS widens to boolean in an array —
     // assigns without per-app `as const` annotations.

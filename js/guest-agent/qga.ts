@@ -61,13 +61,20 @@ export class QgaTimeoutError extends Error {
  * @param {ByteChannel} channel
  * @param {{ defaultTimeoutMs?: number }} [opts]
  */
-export function createQgaClient(channel: ByteChannel, { defaultTimeoutMs = 5000 }: { defaultTimeoutMs?: number; } = {}) {
+export function createQgaClient(
+  channel: ByteChannel,
+  { defaultTimeoutMs = 5000 }: { defaultTimeoutMs?: number } = {},
+) {
   let disposed = false;
   let textBuf = "";
   /** Head-of-line pending request, or null. QGA has no ids → strictly one in
    *  flight; execute() chains on `chain` to serialize. */
   /** @type {{ resolve: (v: any) => void, reject: (e: Error) => void, syncToken?: number } | null} */
-  let pending: { resolve: (v: any) => void; reject: (e: Error) => void; syncToken?: number; } | null = null;
+  let pending: {
+    resolve: (v: any) => void;
+    reject: (e: Error) => void;
+    syncToken?: number;
+  } | null = null;
   /** @type {Promise<any>} */
   let chain: Promise<any> = Promise.resolve();
 
@@ -134,7 +141,11 @@ export function createQgaClient(channel: ByteChannel, { defaultTimeoutMs = 5000 
   function execute(
     cmd: string,
     args?: Record<string, any>,
-    { timeoutMs = defaultTimeoutMs, expectResponse = true, syncToken }: { timeoutMs?: number; expectResponse?: boolean; syncToken?: number; } = {},
+    {
+      timeoutMs = defaultTimeoutMs,
+      expectResponse = true,
+      syncToken,
+    }: { timeoutMs?: number; expectResponse?: boolean; syncToken?: number } = {},
   ): Promise<any> {
     const run = () =>
       new Promise((resolve, reject) => {
@@ -186,16 +197,16 @@ export function createQgaClient(channel: ByteChannel, { defaultTimeoutMs = 5000 
      * when no agent responds — the "is qemu-ga running?" probe.
      * @param {{ timeoutMs?: number }} [opts]
      */
-    sync({ timeoutMs = 2000 }: { timeoutMs?: number; } = {}) {
+    sync({ timeoutMs = 2000 }: { timeoutMs?: number } = {}) {
       const token = Math.floor(Math.random() * 0x7fffffff) + 1;
       return execute("guest-sync-delimited", { id: token }, { timeoutMs, syncToken: token });
     },
     /** guest-ping → resolves undefined when the agent answers. */
-    ping(opts: { timeoutMs?: number; expectResponse?: boolean; syncToken?: number; }) {
+    ping(opts: { timeoutMs?: number; expectResponse?: boolean; syncToken?: number }) {
       return execute("guest-ping", undefined, opts);
     },
     /** guest-info → { version, supported_commands: [...] } */
-    info(opts: { timeoutMs: number; expectResponse?: boolean; syncToken?: number; }) {
+    info(opts: { timeoutMs: number; expectResponse?: boolean; syncToken?: number }) {
       return execute("guest-info", undefined, opts);
     },
     /**
@@ -212,7 +223,11 @@ export function createQgaClient(channel: ByteChannel, { defaultTimeoutMs = 5000 
      * @param {string} path @param {string[]} [argv] @param {{ input?: Uint8Array, env?: string[] }} [opts]
      * @returns {Promise<{ pid: number }>}
      */
-    exec(path: string, argv: string[] = [], opts: { input?: Uint8Array; env?: string[]; } = {}): Promise<{ pid: number; }> {
+    exec(
+      path: string,
+      argv: string[] = [],
+      opts: { input?: Uint8Array; env?: string[] } = {},
+    ): Promise<{ pid: number }> {
       /** @type {Record<string, any>} */
       const args: Record<string, any> = { path, arg: argv, "capture-output": true };
       if (opts.env) args.env = opts.env;
@@ -224,7 +239,9 @@ export function createQgaClient(channel: ByteChannel, { defaultTimeoutMs = 5000 
      * @param {number} pid
      * @returns {Promise<{ exited: boolean, exitcode?: number, outData?: Uint8Array, errData?: Uint8Array }>}
      */
-    async execStatus(pid: number): Promise<{ exited: boolean; exitcode?: number; outData?: Uint8Array; errData?: Uint8Array; }> {
+    async execStatus(
+      pid: number,
+    ): Promise<{ exited: boolean; exitcode?: number; outData?: Uint8Array; errData?: Uint8Array }> {
       const r = await execute("guest-exec-status", { pid });
       return {
         exited: !!r?.exited,

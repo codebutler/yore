@@ -43,7 +43,8 @@ export function allocCid() {
 }
 
 /** @type {Promise<{ handle: (b: Uint8Array, cid: number) => Promise<Uint8Array> }> | null} */
-let serverPromise: Promise<{ handle: (b: Uint8Array, cid: number) => Promise<Uint8Array>; }> | null = null;
+let serverPromise: Promise<{ handle: (b: Uint8Array, cid: number) => Promise<Uint8Array> }> | null =
+  null;
 
 /**
  * The lazily-constructed shared 9P server (bytes-in/bytes-out, cid-isolated).
@@ -51,7 +52,7 @@ let serverPromise: Promise<{ handle: (b: Uint8Array, cid: number) => Promise<Uin
  * handled frame.
  * @returns {{ handle: (b: Uint8Array, cid: number) => Promise<Uint8Array> }}
  */
-export function getNinePServer(): { handle: (b: Uint8Array, cid: number) => Promise<Uint8Array>; } {
+export function getNinePServer(): { handle: (b: Uint8Array, cid: number) => Promise<Uint8Array> } {
   return lazyServer;
 }
 

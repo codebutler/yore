@@ -69,7 +69,13 @@ export const PARACHUTE = bitmap(16, 14, [
   ".......####.....",
 ]);
 
-export function drawSprite(ctx: CanvasRenderingContext2D, sprite: { w: any; h: any; pixels: any; }, x: number, y: number, color: string) {
+export function drawSprite(
+  ctx: CanvasRenderingContext2D,
+  sprite: { w: any; h: any; pixels: any },
+  x: number,
+  y: number,
+  color: string,
+) {
   ctx.fillStyle = color;
   const { w, h, pixels } = sprite;
   for (let py = 0; py < h; py++) {
@@ -81,7 +87,14 @@ export function drawSprite(ctx: CanvasRenderingContext2D, sprite: { w: any; h: a
 
 // Rotor disc — drawn as an ellipse rather than a bitmap so it can
 // animate by oscillating its squash factor each frame.
-export function drawRotor(ctx: CanvasRenderingContext2D, cx: number, cy: number, halfW: number, halfH: number, color: string) {
+export function drawRotor(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  halfW: number,
+  halfH: number,
+  color: string,
+) {
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.ellipse(cx, cy, halfW, halfH, 0, 0, Math.PI * 2);

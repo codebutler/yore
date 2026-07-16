@@ -71,7 +71,11 @@ var G = {}
  * @param {{ go: (i: number) => void, count: number, current: () => number }} api
  * @returns {{ run: (src: string) => Promise<void>, dispose: () => void }}
  */
-export function createScriptSession(api: { go: (i: number) => void; count: number; current: () => number; }): { run: (src: string) => Promise<void>; dispose: () => void; } {
+export function createScriptSession(api: {
+  go: (i: number) => void;
+  count: number;
+  current: () => number;
+}): { run: (src: string) => Promise<void>; dispose: () => void } {
   const count = Math.max(1, api.count | 0);
   const clamp = (i: number) => Math.max(0, Math.min(i | 0, count - 1));
 
@@ -163,7 +167,10 @@ export function createScriptSession(api: { go: (i: number) => void; count: numbe
 }
 
 // One-shot convenience for author-mode test clicks: single-use session.
-export async function runScript(src: string, api: { go: (i: number) => void; count: number; current: () => number; }) {
+export async function runScript(
+  src: string,
+  api: { go: (i: number) => void; count: number; current: () => number },
+) {
   const session = createScriptSession(api);
   try {
     await session.run(src);

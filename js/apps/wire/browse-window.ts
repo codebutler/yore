@@ -36,6 +36,14 @@ interface BrowseEntry {
   hash?: string | null;
 }
 
+// net.lsReq's Promise executor stores its `resolve` in an untyped Map, so
+// its inferred result is `unknown` — cast this shape at the seam.
+interface LsResponse {
+  ok: boolean;
+  error?: string;
+  entries?: BrowseEntry[];
+}
+
 /** Open (or raise) the browse window for a peer. */
 export async function openBrowse(pubkey: string): Promise<void> {
   if (!pubkey) return;
@@ -76,7 +84,7 @@ function browseView(cx: ViewCx, pubkey: string) {
       statusSig.set("Peer is offline.");
       return;
     }
-    const resp = await net.lsReq(peerId, path);
+    const resp = (await net.lsReq(peerId, path)) as LsResponse;
     if (!resp.ok) {
       statusSig.set("Error: " + (resp.error || "unknown"));
       return;
@@ -100,7 +108,7 @@ function browseView(cx: ViewCx, pubkey: string) {
         path: fullPath,
         name: r.name,
         size: r.size || 0,
-        hash: r.hash || null,
+        hash: r.hash || undefined,
       });
     }
   }

@@ -204,7 +204,7 @@ export function createGame(
     };
   }
 
-  function nextCellSolid(w: { dir: string; cy: number; cx: number; }, sign: number, end: number) {
+  function nextCellSolid(w: { dir: string; cy: number; cx: number }, sign: number, end: number) {
     const tip = Math.floor(end);
     const next = tip + 1;
     if (w.dir === "v") {
@@ -216,7 +216,12 @@ export function createGame(
     }
   }
 
-  function advanceEnd(w: { dir: string; cx: number; cy: number; }, sign: number, end: any, stepCells: number) {
+  function advanceEnd(
+    w: { dir: string; cx: number; cy: number },
+    sign: number,
+    end: any,
+    stepCells: number,
+  ) {
     let cur = end;
     let remaining = stepCells;
     while (remaining > 0) {
@@ -235,7 +240,7 @@ export function createGame(
     return cur;
   }
 
-  function wallRect(w: { end1: number; end2: number; dir: string; cx: number; cy: number; }) {
+  function wallRect(w: { end1: number; end2: number; dir: string; cx: number; cy: number }) {
     const tip1 = Math.floor(w.end1);
     const tip2 = Math.floor(w.end2);
     if (w.dir === "v") {
@@ -254,11 +259,14 @@ export function createGame(
     };
   }
 
-  function rectsOverlap(a: { left: any; top: any; right: any; bottom: any; }, b: { left: any; right: any; top: any; bottom: any; }) {
+  function rectsOverlap(
+    a: { left: any; top: any; right: any; bottom: any },
+    b: { left: any; right: any; top: any; bottom: any },
+  ) {
     return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   }
 
-  function commitWall(w: { end1: number; end2: number; dir: string; cy: number; cx: number; }) {
+  function commitWall(w: { end1: number; end2: number; dir: string; cy: number; cx: number }) {
     const tip1 = Math.floor(w.end1);
     const tip2 = Math.floor(w.end2);
     if (w.dir === "v") {
@@ -556,12 +564,12 @@ export function createGame(
     rafId = requestAnimationFrame(loop);
   }
 
-  function pointerToLocal(e: { clientX: number; clientY: number; }) {
+  function pointerToLocal(e: { clientX: number; clientY: number }) {
     const r = host.canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
-  host.registerKeyHandler("walls", (e: { key: string; code: string; }) => {
+  host.registerKeyHandler("walls", (e: { key: string; code: string }) => {
     if (e.key === "Escape") {
       host.requestQuit?.();
       return true;

@@ -11,7 +11,23 @@ const STAR_COUNT = 220;
 const SPEED = 0.45; // depth units / sec (smaller = slower warp)
 const COLOR = [180, 220, 255];
 
-function spawnStar(initial = false) {
+interface Star {
+  angle: number;
+  depth: number;
+  // Per-star random speed so different stars sweep out separate
+  // trajectories instead of all sharing a single radius.
+  speed: number;
+}
+
+interface DrawArgs {
+  ctx: CanvasRenderingContext2D;
+  dt: number;
+  W: number;
+  H: number;
+  CELL: number;
+}
+
+function spawnStar(initial = false): Star {
   return {
     angle: Math.random() * Math.PI * 2,
     depth: initial ? Math.random() : 1.0,
@@ -23,8 +39,8 @@ function spawnStar(initial = false) {
 
 export function create() {
   let active = false;
-  let unregister: () => void = null;
-  let stars: string | any[] = null;
+  let unregister: (() => void) | null = null;
+  let stars: Star[] | null = null;
 
   function start() {
     if (active) return;
@@ -47,7 +63,7 @@ export function create() {
     return active;
   }
 
-  function draw({ ctx, dt, W, H, CELL }) {
+  function draw({ ctx, dt, W, H, CELL }: DrawArgs) {
     if (!stars) return;
     const cx = W / 2;
     const cy = H / 2;

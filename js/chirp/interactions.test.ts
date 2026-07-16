@@ -1,7 +1,10 @@
 import { test, expect } from "bun:test";
 import { likesFor, repostsFor, repliesTo, likedBy, topLevelPosts } from "./interactions.ts";
 
-const ev = (o: { id: string; author: string; ts: number; text: string; replyTo?: string; }) => ({ kind: "post", ...o });
+const ev = (o: { id: string; author: string; ts: number; text: string; replyTo?: string }) => ({
+  kind: "post",
+  ...o,
+});
 const FIX = [
   ev({ id: "p1", author: "a", ts: 1, text: "root" }),
   ev({ id: "r1", author: "b", ts: 2, text: "reply", replyTo: "p1" }),

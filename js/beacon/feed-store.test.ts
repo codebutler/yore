@@ -73,7 +73,8 @@ test("eventsForFeed does not mutate the input array", () => {
 
 // ── discoveredFeeds ─────────────────────────────────────────────────────
 
-const nameFor = (pk: string | any[]) => (pk === ALICE ? "Alice" : pk === BOB ? "Bob" : pk.slice(0, 8));
+const nameFor = (pk: string | any[]) =>
+  pk === ALICE ? "Alice" : pk === BOB ? "Bob" : pk.slice(0, 8);
 
 test("discoveredFeeds excludes self and lists every other seen author", () => {
   const d = discoveredFeeds(events, ME, [], nameFor);

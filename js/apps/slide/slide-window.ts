@@ -30,7 +30,7 @@ import {
 } from "./model.ts";
 import { stampLine, strokeRect, strokeEllipse, floodFill } from "../../pixel-draw.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
-import { markDocumentEdited } from "../../document-window.ts";
+import { markDocumentEdited, DocWin } from "../../document-window.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.js";
 import { savedRangeWithin, restoreRange } from "../../shadow-selection.ts";
 import { tooltip } from "../../tooltip.js";
@@ -57,8 +57,8 @@ export interface SlideWin extends HTMLElement {
   // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
   // fails to resolve — still sees the members it drives on the opaque handle.
   dataset: Record<string, string | undefined>;
-  _history?: unknown;
-  _revert?: unknown;
+  _history?: DocWin["_history"];
+  _revert?: DocWin["_revert"];
 }
 
 // ── structural slices of model.js's stack shapes (checkJs:false) ──
@@ -1032,7 +1032,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     writeById(entry.id!, {
       type: "slide",
       creator: "slide",
-      body: serializeStack(entry.stack),
+      body: serializeStack(entry.stack!),
     }).catch((e: unknown) => console.error("[slide] save failed:", e));
   }
 
@@ -1095,7 +1095,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
         (await scriptsPromise).run(obj.link.src);
       } else {
         const { executeLink } = await import("./link.ts");
-        executeLink(entry.win, obj.link);
+        executeLink(entry.win as import("./present.ts").PresentWin, obj.link);
       }
     };
     cardEl.addEventListener("click", onClick);
@@ -1125,7 +1125,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       });
       if (stack.current !== p) {
         const { playTransition } = await import("./transition.ts");
-        playTransition(cardEl, card.transition);
+        playTransition(cardEl, card.transition || "none");
       }
     }
 
@@ -1213,7 +1213,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     updateStatusLabel();
 
     entry.history = createHistory({
-      snapshot: () => serializeStack(entry.stack),
+      snapshot: () => serializeStack(entry.stack!),
       restore: (json: string) => {
         entry.stack = parseStack(json) as SlideStack;
         gotoCard(entry.stack.current);

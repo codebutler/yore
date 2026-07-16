@@ -428,7 +428,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   async function attachMediaFromPicker(): Promise<void> {
     openFilePicker("image/*,video/*,audio/*", async (file) => {
       try {
-        const prepared: any = await prepareMedia(file);
+        const prepared: any = await prepareMedia(file as Blob);
         await putMedia(prepared.hash, {
           blob: prepared.blob,
           mime: prepared.mime,

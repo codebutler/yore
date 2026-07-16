@@ -419,7 +419,7 @@ function mentionTargets(text: any) {
   return out;
 }
 
-export async function post(text: string, media: { hash: any; mime: any; w: any; h: any; }) {
+export async function post(text: string, media?: { hash: any; mime: any; w: any; h: any; }) {
   const c = current();
   const fields = { kind: EVENT_KINDS.POST, author: c.signingPubkey, ts: now().getTime(), text };
   if (media) fields.media = media;

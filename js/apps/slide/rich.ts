@@ -3,17 +3,29 @@
 // renders as a <br>. Editing happens in a contenteditable (native
 // Cmd/Ctrl+B/I/U plus the floating format bar); serializeRich() then walks
 // the resulting DOM back into runs, so we never store or inject raw HTML.
+//
+// DOM-typed driver (a companion module of slide-window.ts's `.hostEl()`
+// stage — renderRich/serializeRich build and walk contenteditable DOM):
+// checked with the real `dom` lib by tsconfig.drivers.json (whose `files`
+// list also exempts it from the no-DOM gate), zero `any`.
 
-export function hasFormatting(rich) {
-  return Array.isArray(rich) && rich.some((r) => r && (r.b || r.i || r.u));
+export interface RichRun {
+  text: string;
+  b?: boolean;
+  i?: boolean;
+  u?: boolean;
 }
 
-export function richToPlain(rich) {
+export function hasFormatting(rich: unknown): rich is RichRun[] {
+  return Array.isArray(rich) && rich.some((r: RichRun) => r && (r.b || r.i || r.u));
+}
+
+export function richToPlain(rich: unknown): string {
   if (!Array.isArray(rich)) return "";
-  return rich.map((r) => (r && typeof r.text === "string" ? r.text : "")).join("");
+  return (rich as RichRun[]).map((r) => (r && typeof r.text === "string" ? r.text : "")).join("");
 }
 
-export function renderRich(el, rich) {
+export function renderRich(el: HTMLElement, rich: RichRun[]): void {
   el.replaceChildren();
   for (const run of rich) {
     if (!run || typeof run.text !== "string") continue;
@@ -31,12 +43,10 @@ export function renderRich(el, rich) {
   }
 }
 
-export function serializeRich(rootEl) {
-  /** @type {{ text: string, b: boolean, i: boolean, u: boolean }[]} */
-  const runs = [];
+export function serializeRich(rootEl: Element): RichRun[] {
+  const runs: RichRun[] = [];
 
-  /** @param {Node} node @param {{ b: boolean, i: boolean, u: boolean }} fmt */
-  const walk = (node, fmt) => {
+  const walk = (node: Node, fmt: { b: boolean; i: boolean; u: boolean }): void => {
     node.childNodes.forEach((child) => {
       if (child.nodeType === Node.TEXT_NODE) {
         const text = child.nodeValue || "";
@@ -44,7 +54,7 @@ export function serializeRich(rootEl) {
         return;
       }
       if (child.nodeType !== Node.ELEMENT_NODE) return;
-      const elc = /** @type {HTMLElement} */ (child);
+      const elc = child as HTMLElement;
       const tag = elc.tagName;
       if (tag === "BR") {
         runs.push({ text: "\n", ...fmt });
@@ -77,8 +87,7 @@ export function serializeRich(rootEl) {
   walk(rootEl, { b: false, i: false, u: false });
 
   // Merge adjacent runs that share the same formatting.
-  /** @type {{ text: string, b: boolean, i: boolean, u: boolean }[]} */
-  const merged = [];
+  const merged: RichRun[] = [];
   for (const r of runs) {
     const last = merged[merged.length - 1];
     if (last && last.b === r.b && last.i === r.i && last.u === r.u) last.text += r.text;

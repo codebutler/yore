@@ -6,7 +6,24 @@
 
 import { isMuted, getMasterVolume } from "../../audio.js";
 
-let TonePromise = null;
+// Minimal structural view of the vendored Tone.js surface this module uses.
+// The vendored bundle is untyped; every synth node here shares one shape.
+type ToneSynthNode = {
+  toDestination: () => ToneSynthNode;
+  volume: { value: number };
+  start: () => void;
+  stop: (time: string) => void;
+  triggerAttackRelease: (note: string, duration: string, time?: string) => void;
+  dispose: () => void;
+};
+type ToneModule = {
+  start: () => Promise<void>;
+  Oscillator: new (opts: { type: string; frequency: number }) => ToneSynthNode;
+  MembraneSynth: new (opts: { pitchDecay: number; octaves: number }) => ToneSynthNode;
+  Synth: new (opts: { oscillator: { type: string } }) => ToneSynthNode;
+};
+
+let TonePromise: Promise<ToneModule | null> | null = null;
 function getTone() {
   if (TonePromise) return TonePromise;
   // Vendored Tone.js (issue #72) — local bundle, no CDN.

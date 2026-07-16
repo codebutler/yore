@@ -41,7 +41,7 @@ function lazyGraveyard() {
   return graveyardMod;
 }
 function lazySounds() {
-  if (!soundsMod) soundsMod = import("./sounds.js");
+  if (!soundsMod) soundsMod = import("./sounds.ts");
   return soundsMod;
 }
 

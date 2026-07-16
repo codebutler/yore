@@ -8,6 +8,23 @@
 // refills when cleared). Opt into the synthetic grid with { bricks: true }.
 
 import { getWindowsInGroup } from "../../window-manager/index.js";
+import type { ToyHost, CreateGameOpts, ToyGameHandle } from "../../lib/toy-shell-types.ts";
+
+// A hit-able desktop window: an HTMLElement carrying WindowSurface's
+// toggleCollapse expando (wallpaper mode's "bricks" are real windows).
+type WindowEl = HTMLElement & { toggleCollapse?: () => void };
+
+type Brick = { left: number; top: number; right: number; bottom: number; row: number };
+type Ball = {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  speed: number;
+  lastHitEl?: Element | null;
+  lastHitT?: number;
+};
+type GameState = { score: number; phase: string; paddleX: number; ball: Ball; bricks: Brick[] };
 
 const BALL_R = 4;
 const PADDLE_W = 90;
@@ -29,12 +46,12 @@ const BRICK_SIDE_PAD = 24;
 const BRICK_COLORS_LIGHT = ["#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5"];
 const BRICK_COLORS_DARK = ["#ef5350", "#ffa726", "#ffee58", "#66bb6a", "#42a5f5"];
 
-export function createGame(host, opts = {}) {
+export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHandle {
   const generateBricks = opts.bricks === true;
   const onState = opts.onState || null;
   let paused = false;
-  let game = null;
-  let rafId = null;
+  let game: GameState | null = null;
+  let rafId: number | null = null;
   let lastT = 0;
   let destroyed = false;
 
@@ -88,7 +105,7 @@ export function createGame(host, opts = {}) {
     };
   }
 
-  function pointerToLocal(e) {
+  function pointerToLocal(e: { clientX: number; clientY: number }) {
     // Wallpaper host: clientX/Y is already in viewport pixels which
     // matches the canvas. Windowed host: convert relative to the
     // canvas's bounding rect.
@@ -96,7 +113,8 @@ export function createGame(host, opts = {}) {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
-  function onMove(e) {
+  function onMove(ev: Event) {
+    const e = ev as MouseEvent;
     if (!game) return;
     const W = host.getWidth();
     const p = pointerToLocal(e);
@@ -104,7 +122,8 @@ export function createGame(host, opts = {}) {
     if (game.phase === "aim") game.ball.x = game.paddleX + PADDLE_W / 2;
   }
 
-  function onDown(e) {
+  function onDown(ev: Event) {
+    const e = ev as MouseEvent & { target: Element | null };
     if (!game) return;
     // Wallpaper mode: clicks on real desktop chrome (windows, dock,
     // buttons) should go to those elements, not the game.
@@ -132,9 +151,9 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function nudgeCluster(el, dx, dy) {
+  function nudgeCluster(el: WindowEl, dx: number, dy: number) {
     const group = el.getAttribute("group");
-    const members = group ? getWindowsInGroup(group) : [el];
+    const members: WindowEl[] = group ? (getWindowsInGroup(group) as WindowEl[]) : [el];
     const W = window.innerWidth;
     const H = window.innerHeight;
     for (const m of members) {
@@ -150,18 +169,24 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function hitObstacle(el, b) {
+  function hitObstacle(el: WindowEl, b: Ball) {
     if (!el.classList.contains("tk-window")) return;
     if (typeof el.toggleCollapse === "function") el.toggleCollapse();
     const speed = Math.hypot(b.vx, b.vy);
     if (speed > 0) nudgeCluster(el, (b.vx / speed) * NUDGE_PX, (b.vy / speed) * NUDGE_PX);
   }
 
-  function rectsOverlap(a, b) {
+  function rectsOverlap(
+    a: { left: number; right: number; top: number; bottom: number },
+    b: { left: number; right: number; top: number; bottom: number },
+  ) {
     return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   }
 
-  function reflectOffPaddle(b, paddleX) {
+  function reflectOffPaddle(
+    b: { x: number; speed: number; vx: number; vy: number },
+    paddleX: number,
+  ) {
     const hit = (b.x - (paddleX + PADDLE_W / 2)) / (PADDLE_W / 2);
     const clamped = Math.max(-1, Math.min(1, hit));
     const angle = -Math.PI / 2 + clamped * PADDLE_MAX_ANGLE_RAD;
@@ -170,7 +195,7 @@ export function createGame(host, opts = {}) {
     b.vy = Math.sin(angle) * b.speed;
   }
 
-  function update(dt) {
+  function update(dt: number) {
     if (!game || game.phase !== "play" || paused) return;
     const W = host.getWidth();
     const H = host.getHeight();
@@ -278,7 +303,7 @@ export function createGame(host, opts = {}) {
         const min = Math.min(oL, oR, oT, oB);
         const now = performance.now();
         if (r.el !== b.lastHitEl || now - (b.lastHitT || 0) > 200) {
-          hitObstacle(r.el, b);
+          hitObstacle(r.el as WindowEl, b);
           game.score++;
           publishState();
           b.lastHitT = now;
@@ -318,6 +343,7 @@ export function createGame(host, opts = {}) {
   }
 
   function render() {
+    if (!game) return;
     const ctx = host.ctx;
     const W = host.getWidth();
     const H = host.getHeight();
@@ -377,7 +403,7 @@ export function createGame(host, opts = {}) {
     }
   }
 
-  function loop(now) {
+  function loop(now: number) {
     if (destroyed) return;
     const dt = Math.min((now - lastT) / 1000, 0.033);
     lastT = now;
@@ -394,7 +420,7 @@ export function createGame(host, opts = {}) {
       publishState();
     }
   });
-  host.registerKeyHandler("arkanoid", (e) => {
+  host.registerKeyHandler("arkanoid", (e: { key: string }) => {
     if (e.key === "Escape") {
       host.requestQuit?.();
       return true;

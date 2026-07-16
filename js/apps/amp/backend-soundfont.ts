@@ -143,43 +143,76 @@ const GM_SOUNDFONT = [
   "gunshot",
 ];
 
+// Structural view of the soundfont-player UMD surface (window.Soundfont) and
+// the parsed-MIDI slice this backend reads.
+type SoundfontPlayHandle = { stop: () => void };
+type SoundfontInstrument = {
+  play: (
+    note: string,
+    when: number,
+    opts: { duration: number; gain: number },
+  ) => SoundfontPlayHandle | null;
+  stop?: () => void;
+  out?: { disconnect: () => void };
+};
+type SoundfontModule = {
+  instrument: (
+    ctx: AudioContext,
+    name: string,
+    opts: { soundfont: string; destination: AudioNode | null },
+  ) => Promise<SoundfontInstrument>;
+};
+const globalWithSoundfont = window as Window & { Soundfont?: SoundfontModule };
+
+type SfNote = { time: number; duration: number; midi: number; name: string; velocity: number };
+type SfTrack = {
+  notes: SfNote[];
+  channel?: number;
+  instrument: { number: number; percussion?: boolean };
+};
+type SfMidi = { tracks: SfTrack[]; duration?: number };
+// Anything schedulable-then-stoppable: soundfont handles + raw source nodes.
+type Stoppable = { stop: (when?: number) => void };
+
 const SCHEDULE_AHEAD = 0.4; // schedule notes up to 400ms ahead of audio clock
 const SCHEDULE_INTERVAL_MS = 80; // tick this often to top up
 
 export class SoundfontBackend {
-  constructor() {
-    this.instruments = new Map(); // name → Promise<Player> | Player | null
-    this.scheduledNodes = [];
-    this.destination = null;
-    this.currentMidi = null;
-    this.playing = false;
-    this.startTime = 0; // audioCtx.currentTime - songTime at play start
-    this.pausedAt = 0;
-    this.trackCursors = [];
-    this.tickTimerId = null;
-    this.mutedChannels = new Set();
-  }
+  // name → in-flight load Promise, then the loaded instrument (or null on failure)
+  instruments: Map<string, Promise<SoundfontInstrument | null> | SoundfontInstrument | null> =
+    new Map();
+  scheduledNodes: Stoppable[] = [];
+  destination: AudioNode | null = null;
+  currentMidi: SfMidi | null = null;
+  playing = false;
+  startTime = 0; // audioCtx.currentTime - songTime at play start
+  pausedAt = 0;
+  trackCursors: number[] = [];
+  tickTimerId: number | null = null;
+  mutedChannels: Set<number> = new Set();
 
-  async init(audioCtx, destination) {
+  async init(_audioCtx: AudioContext, destination: AudioNode) {
     this.destination = destination;
     await loadScript(SOUNDFONT_PLAYER_URL);
   }
 
-  _trackInstrumentName(track) {
+  _trackInstrumentName(track: SfTrack) {
     return GM_SOUNDFONT[track.instrument.number] || "acoustic_grand_piano";
   }
 
-  async _loadInstrument(name) {
+  async _loadInstrument(name: string): Promise<SoundfontInstrument | null> {
     if (this.instruments.has(name)) {
-      const v = this.instruments.get(name);
-      return v && typeof v.then === "function" ? await v : v;
+      const v = this.instruments.get(name) ?? null;
+      return v instanceof Promise ? await v : v;
     }
     const audioCtx = getAudioCtx();
-    const promise = window.Soundfont.instrument(audioCtx, name, {
+    const Soundfont = globalWithSoundfont.Soundfont;
+    if (!Soundfont) return null;
+    const promise = Soundfont.instrument(audioCtx, name, {
       soundfont: "FluidR3_GM",
       destination: this.destination,
-    }).catch((e) => {
-      console.warn("Failed to load instrument:", name, e.message);
+    }).catch((e: unknown) => {
+      console.warn("Failed to load instrument:", name, e instanceof Error ? e.message : e);
       return null;
     });
     this.instruments.set(name, promise);
@@ -188,10 +221,10 @@ export class SoundfontBackend {
     return inst;
   }
 
-  async loadMidi(midi, _midiArrayBuffer) {
+  async loadMidi(midi: SfMidi, _midiArrayBuffer: ArrayBuffer) {
     this.currentMidi = midi;
     this.mutedChannels.clear();
-    const names = new Set();
+    const names = new Set<string>();
     midi.tracks.forEach((track) => {
       if (track.notes.length === 0 || track.instrument.percussion) return;
       names.add(this._trackInstrumentName(track));
@@ -199,17 +232,17 @@ export class SoundfontBackend {
     await Promise.all([...names].map((n) => this._loadInstrument(n)));
   }
 
-  isReady(midi) {
+  isReady(midi: SfMidi | null) {
     if (!midi) return false;
     for (const track of midi.tracks) {
       if (track.notes.length === 0 || track.instrument.percussion) continue;
       const inst = this.instruments.get(this._trackInstrumentName(track));
-      if (!inst || typeof inst.then === "function") return false;
+      if (!inst || inst instanceof Promise) return false;
     }
     return true;
   }
 
-  async play(fromSec) {
+  async play(fromSec: number) {
     if (!this.currentMidi) return;
     const audioCtx = getAudioCtx();
     this.startTime = audioCtx.currentTime + 0.05 - fromSec;
@@ -238,7 +271,8 @@ export class SoundfontBackend {
         return;
       }
       const isDrum = track.instrument.percussion;
-      const inst = isDrum ? null : this.instruments.get(this._trackInstrumentName(track));
+      const loaded = isDrum ? null : this.instruments.get(this._trackInstrumentName(track));
+      const inst = loaded instanceof Promise ? null : (loaded ?? null);
       if (!isDrum && !inst) return;
       let cursor = this.trackCursors[i];
       while (cursor < track.notes.length) {
@@ -249,7 +283,7 @@ export class SoundfontBackend {
           this._playDrumHit(note.midi, when, note.velocity);
         } else {
           try {
-            const handle = inst.play(note.name, when, {
+            const handle = inst!.play(note.name, when, {
               duration: note.duration,
               gain: note.velocity,
             });
@@ -291,7 +325,7 @@ export class SoundfontBackend {
     this._silence();
   }
 
-  seek(toSec) {
+  seek(toSec: number) {
     const wasPlaying = this.playing;
     this._stopTick();
     this._silence();
@@ -317,7 +351,7 @@ export class SoundfontBackend {
     return ac.outputLatency || ac.baseLatency || 0;
   }
 
-  setChannelMuted(channel, muted) {
+  setChannelMuted(channel: number, muted: boolean) {
     if (channel < 0 || channel > 15) return;
     if (muted) {
       this.mutedChannels.add(channel);
@@ -338,7 +372,7 @@ export class SoundfontBackend {
     });
     this.scheduledNodes = [];
     this.instruments.forEach((inst) => {
-      if (inst && inst.stop) {
+      if (inst && !(inst instanceof Promise) && inst.stop) {
         try {
           inst.stop();
         } catch {}
@@ -352,7 +386,7 @@ export class SoundfontBackend {
     // Each soundfont-player instrument has its own GainNode routed to
     // `destination`; detach so a fresh backend doesn't double up audio.
     this.instruments.forEach((inst) => {
-      if (inst && inst.out && inst.out.disconnect) {
+      if (inst && !(inst instanceof Promise) && inst.out && inst.out.disconnect) {
         try {
           inst.out.disconnect();
         } catch {}
@@ -369,11 +403,11 @@ export class SoundfontBackend {
   // so a stop / pause / silence wipes the whole hit cleanly. Returning
   // only one of two nodes (the previous snare bug) left dangling
   // oscillators that kept ringing after the song stopped.
-  _track(node) {
+  _track(node: Stoppable) {
     this.scheduledNodes.push(node);
   }
 
-  _playDrumHit(noteNum, when, velocity) {
+  _playDrumHit(noteNum: number, when: number, velocity: number) {
     const v = velocity || 0.7;
     if (noteNum === 35 || noteNum === 36) {
       this._playKick(when, v);
@@ -402,7 +436,7 @@ export class SoundfontBackend {
     this._playSnare(when, v * 0.5);
   }
 
-  _playKick(when, v) {
+  _playKick(when: number, v: number) {
     const audioCtx = getAudioCtx();
     const osc = audioCtx.createOscillator();
     const g = audioCtx.createGain();
@@ -418,7 +452,7 @@ export class SoundfontBackend {
     this._track(osc);
   }
 
-  _playSnare(when, v) {
+  _playSnare(when: number, v: number) {
     const audioCtx = getAudioCtx();
     const osc = audioCtx.createOscillator();
     osc.type = "triangle";
@@ -451,7 +485,7 @@ export class SoundfontBackend {
     this._track(src);
   }
 
-  _playHat(when, v, decay) {
+  _playHat(when: number, v: number, decay: number) {
     const audioCtx = getAudioCtx();
     const bufLen = Math.floor(audioCtx.sampleRate * decay);
     const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
@@ -473,7 +507,7 @@ export class SoundfontBackend {
     this._track(src);
   }
 
-  _playCymbal(when, v) {
+  _playCymbal(when: number, v: number) {
     const audioCtx = getAudioCtx();
     const bufLen = Math.floor(audioCtx.sampleRate * 0.6);
     const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
@@ -494,7 +528,7 @@ export class SoundfontBackend {
     this._track(src);
   }
 
-  _playTom(when, v, noteNum) {
+  _playTom(when: number, v: number, noteNum: number) {
     const audioCtx = getAudioCtx();
     const baseFreq = 90 + (noteNum - 41) * 18;
     const osc = audioCtx.createOscillator();

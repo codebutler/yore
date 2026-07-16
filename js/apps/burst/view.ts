@@ -2,12 +2,14 @@
 // toolbox (select / shape / pen / subselect / text / slice tools, then the
 // place-image action + pixel-snap toggle), the symbol-edit banner (shown while
 // editing a symbol master), and the cb-statusbar (status text + live pointer
-// coords + the collab share chip). The two irreducibly-DOM regions — the SVG
-// document canvas + selection overlay, and the dynamic Properties/Layers rail
-// (built and driven by panels.js) — are empty host boxes handed to
-// burst-window.ts (the DOM driver) via `.hostEl()`, paired in a resizable
-// SplitView. Zero app CSS: fluent styles + token colors only; the canvas/panel
-// styling is the driver's adopted sheet.
+// coords + the collab share chip). The one irreducibly-DOM region — the SVG
+// document canvas + selection overlay — is an empty host box handed to
+// burst-window.ts (the DOM driver) via `.hostEl()`; the Properties/Layers rail
+// is a SECOND host box, but the driver only mounts a panels.ts widget tree
+// into it (`createPanelsView` — issue #554 PR-B1) rather than owning its DOM
+// directly. Both hosts sit in a resizable SplitView. Zero app CSS: fluent
+// styles + token colors only; the canvas's own styling is the driver's
+// adopted sheet.
 
 import {
   Window,

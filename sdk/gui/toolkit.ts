@@ -20,6 +20,7 @@ import {
   root,
   onCleanup,
   mapArray,
+  untrack,
   type ReadSignal,
   type Signal,
 } from "./reactive.ts";
@@ -760,8 +761,10 @@ export class Widget {
   maxW(v: number | string): this {
     return this.set("max-width", typeof v === "number" ? `${v}px` : v);
   }
-  maxH(px: number): this {
-    return this.set("max-height", `${px}px`);
+  /** Max height — number = px; string passes through raw CSS (`"60%"`) for
+   *  proportional caps the numeric form can't express (mirrors `maxW`). */
+  maxH(v: number | string): this {
+    return this.set("max-height", typeof v === "number" ? `${v}px` : v);
   }
   upper(): this {
     return this.set("text-transform", "uppercase");
@@ -3528,8 +3531,10 @@ export class MenuButton extends Widget {
 // archiver's extract/add strip). A GhostButton composition: inline-flex centered
 // square, 16px icon child, tooltip + aria-label wired from `label` when given.
 export class IconButton extends GhostButton {
+  private readonly iconWidget: Icon;
   constructor(icon: string, label?: string) {
     super();
+    this.iconWidget = new Icon(icon).w(16).h(16);
     this.inlineFlex()
       .justify("center")
       .minW(28)
@@ -3541,8 +3546,15 @@ export class IconButton extends GhostButton {
       .cursor("pointer")
       .hover((b) => b.bg(fg(0.08)))
       .active((b) => b.bg(accent(0.18)))
-      .child(new Icon(icon).w(16).h(16));
+      .child(this.iconWidget);
     if (label != null) this.tooltip(label).attr("aria-label", label);
+  }
+  /** Resize the inner glyph (default 16×16) — a compact affordance row
+   *  (Burst's property-panel tool buttons, 14px) wants a smaller icon than
+   *  the standard toolbar size without hand-rolling a second component. */
+  iconSize(px: number): this {
+    this.iconWidget.w(px).h(px);
+    return this;
   }
 }
 
@@ -3882,17 +3894,30 @@ export class FormRow extends Box {
   constructor(
     labelText: string,
     control: Widget | Widget[],
-    opts: { labelWidth?: number; gap?: number; align?: "center" | "start" } = {},
+    opts: {
+      labelWidth?: number | "auto";
+      gap?: number;
+      align?: "center" | "start";
+      /** `"between"` pushes the control to the row's far edge instead of
+       *  sitting `gap` px after a fixed-width label (Burst's property rows —
+       *  a natural-width label + a right-pushed control, no shared column). */
+      justify?: "between";
+      /** Burst's property rows left-align a dim natural-width label instead
+       *  of the settings-panel right-aligned fixed column. */
+      labelAlign?: "left" | "right";
+    } = {},
   ) {
     super();
     this.flexRow();
     if (opts.align) this.items(opts.align);
+    if (opts.justify) this.justify(opts.justify);
     this.gap(opts.gap ?? 8);
     this.labelWidget = new Label()
-      .w(opts.labelWidth ?? 64)
       .flexNone()
-      .align("right")
+      .align(opts.labelAlign ?? "right")
       .text(labelText);
+    if (opts.labelWidth === "auto") this.labelWidget.w("auto");
+    else this.labelWidget.w(opts.labelWidth ?? 64);
     this.child(this.labelWidget);
     for (const w of Array.isArray(control) ? control : [control]) this.child(w);
   }
@@ -4591,7 +4616,16 @@ export class Select extends Widget {
   private setEntries(entries: ReadonlyArray<SelectEntry>): void {
     this._entries.set(entries);
     const selectable = entries.filter(isSelectOption);
-    if (selectable.length && !selectable.some((o) => o.value === this._value.get())) {
+    // untrack: this is a pure internal check ("is the current value still one
+    // of the options"), not a dependency the CALLER's computation should pick
+    // up. A bare `.get()` here would otherwise subscribe whatever computation
+    // happens to be running when a Select is constructed (e.g. a `bindWidget`/
+    // `each()` render pass) to this Select's own private `_value` signal —
+    // and since that computation is exactly what CREATES the Select (and, via
+    // `.value()`, may set `_value` again in the same tick), the two ends up
+    // retriggering each other forever (issue #554 PR-B1: a `Select` built
+    // inside Burst's panels.ts `bindWidget` blew the stack on first render).
+    if (selectable.length && !selectable.some((o) => o.value === untrack(() => this._value.get()))) {
       this._value.set(selectable[0].value);
     }
   }

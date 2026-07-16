@@ -17,20 +17,22 @@
 
 import { importCss } from "../../css-import.js";
 // Adopted into this window's shadow root (mountToolkitInstanceWindow's
-// `styles` passthrough — see js/gui-app.ts). cb-path-bar/cb-folder-view
-// style the adopted path-bar.js / folder-view.js DOM; iconTileSheet()
-// styles the tile grid's marquee + inline-rename input (js/icon-tile.js —
-// shell-migration epic #420 desktop phase D2 split css/cb-desktop-icon.css
-// into a desktop-only half (sdk/gui/desktop.ts) and this shared tile half;
-// this window never painted desktop-icon chrome from that file — folder-
-// view.js's grid tiles use their own `.cb-folder-view-*` classes — so
-// dropping the desktop-only half here changes nothing). folder-view.js's
-// list mode embeds a raw <cb-table>; its rules (js/app-styles.js's
-// `cbTableSheet()`) are a base sheet adopted into every app root, so no
-// per-window adoption is needed for it — only path-bar/folder-view/icon-tile
-// (the classic shared components this window hosts) are adopted here.
+// `styles` passthrough — see js/gui-app.ts). cb-path-bar styles the adopted
+// path-bar.js DOM; iconTileSheet() styles the tile grid's marquee +
+// inline-rename input (js/icon-tile.js — shell-migration epic #420 desktop
+// phase D2 split css/cb-desktop-icon.css into a desktop-only half
+// (sdk/gui/desktop.ts) and this shared tile half; this window never painted
+// desktop-icon chrome from that file — folder-view.js's grid tiles use their
+// own `.cb-folder-view-*` classes — so dropping the desktop-only half here
+// changes nothing); folderViewSheet() (js/folder-view.js — picker-family
+// PR-A2) styles that module's own `.cb-folder-view-*` DOM (the flex
+// container, list-mode chrome, icon-mode tile content), replacing the
+// retired `css/cb-folder-view.css`. folder-view.js's list mode embeds a raw
+// <cb-table>; its rules (js/app-styles.js's `cbTableSheet()`) are a base
+// sheet adopted into every app root, so no per-window adoption is needed for
+// it — only path-bar/folder-view/icon-tile (the classic shared components
+// this window hosts) are adopted here.
 const pathBarSheet = importCss(import.meta.url, "../../../css/cb-path-bar.css");
-const folderSheet = importCss(import.meta.url, "../../../css/cb-folder-view.css");
 
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
 import { appWindows } from "../../app-registry.js";
@@ -46,7 +48,7 @@ import { isTextInput } from "../../keyboard.js";
 import { followById } from "../../follow-by-id.js";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../../quick-look.js";
 import { glyphForPath } from "../../icon-glyph.js";
-import { createFolderView } from "../../folder-view.js";
+import { createFolderView, folderViewSheet } from "../../folder-view.js";
 import { createPathBar } from "../../path-bar.js";
 import { iconTileSheet } from "../../icon-tile.js";
 import { effect } from "../../../sdk/gui/toolkit.ts";
@@ -144,7 +146,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
       // compact single-pane browser (the sidebar/content split is resizable).
       width: 640,
       height: 440,
-      styles: [pathBarSheet, folderSheet, iconTileSheet()],
+      styles: [pathBarSheet, folderViewSheet(), iconTileSheet()],
     },
     (chrome) =>
       buildFilerView(chrome, {

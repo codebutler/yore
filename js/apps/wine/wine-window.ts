@@ -208,9 +208,11 @@ export interface WineDriver {
 }
 
 export interface WineCallbacks {
+  /** Boot-phase status line, shown in the standard progress dialog. */
   onStatus: (msg: string) => void;
-  /** Hide/show the primary window's boot statusbar (hidden once adopted). */
-  setStatusVisible: (visible: boolean) => void;
+  /** The first guest window appeared and adopted the primary window — index.ts
+   *  closes the progress dialog and reveals this (until-now hidden) window. */
+  onAdopted: () => void;
   setTitle: (title: string) => void;
   /** The primary cb-window element (set by index.ts right after mount). */
   getPrimaryWin: () => unknown;
@@ -394,7 +396,7 @@ export function createWineDriver(
       fitted: false,
     };
     view.unwire = wireViewInput(view);
-    cb.setStatusVisible(false);
+    cb.onAdopted();
     // Native: strip pc's own frame (background/border/shadow) so only the
     // guest's Win98 decoration shows. The window snaps to the guest's own
     // screen coordinates on the first compose (positionNative) — an identity

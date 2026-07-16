@@ -223,6 +223,7 @@
             "alertDialog",
             "confirmDialog",
             "customDialog",
+            "progressDialog",
             "promptDialog",
             "promptDate",
             "textFieldDialog"

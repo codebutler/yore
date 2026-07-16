@@ -4,6 +4,11 @@
 // apply it on receive, so what the artist sees is exactly what arrives
 // for everyone else.
 //
+// DOM-typed driver: strokes.ts + palette.ts are the DOM surfaces of the
+// paint-window.ts driver (canvas replay / swatch DOM), checked with the
+// real `dom` lib by tsconfig.drivers.json (whose `files` list also exempts
+// them from the no-DOM gate), zero `any`.
+//
 // Wire format:
 //   { strokeId, fromPubkey, fromName, ts, tool, color, size, ...op }
 //
@@ -16,10 +21,20 @@
 //                            host's pre-share artwork, seeded once at start)
 
 import { stampLine, strokeRect, strokeEllipse, floodFill } from "../../pixel-draw.js";
+import type { PaintDraft } from "./paint-window.ts";
 
 const ERASER_COLOR = "#ffffff";
 
-export function applyStroke(stroke, baseCtx) {
+// The wire envelope is a `PaintDraft` (the local in-progress-stroke shape
+// paint-window.ts already builds) plus the peer/replay-only fields
+// broadcastStroke (share.js) stamps on before pushing to the Y.Array.
+export interface StrokeEnvelope extends PaintDraft {
+  fromPubkey?: string;
+  fromName?: string;
+  ts?: number;
+}
+
+export function applyStroke(stroke: StrokeEnvelope, baseCtx: CanvasRenderingContext2D): void {
   const color = stroke.tool === "eraser" ? ERASER_COLOR : stroke.color;
   const size = stroke.tool === "pencil" ? 1 : stroke.size || 1;
 
@@ -41,24 +56,40 @@ export function applyStroke(stroke, baseCtx) {
       return;
     }
     case "line":
-      stampLine(baseCtx, stroke.start.x, stroke.start.y, stroke.end.x, stroke.end.y, color, size);
+      stampLine(
+        baseCtx,
+        stroke.start!.x,
+        stroke.start!.y,
+        stroke.end!.x,
+        stroke.end!.y,
+        color,
+        size,
+      );
       return;
     case "rect":
-      strokeRect(baseCtx, stroke.start.x, stroke.start.y, stroke.end.x, stroke.end.y, color, size);
+      strokeRect(
+        baseCtx,
+        stroke.start!.x,
+        stroke.start!.y,
+        stroke.end!.x,
+        stroke.end!.y,
+        color,
+        size,
+      );
       return;
     case "ellipse":
       strokeEllipse(
         baseCtx,
-        stroke.start.x,
-        stroke.start.y,
-        stroke.end.x,
-        stroke.end.y,
+        stroke.start!.x,
+        stroke.start!.y,
+        stroke.end!.x,
+        stroke.end!.y,
         color,
         size,
       );
       return;
     case "fill":
-      floodFill(baseCtx, stroke.point.x, stroke.point.y, color);
+      floodFill(baseCtx, stroke.point!.x, stroke.point!.y, color);
       return;
     case "clear":
       baseCtx.fillStyle = "#ffffff";
@@ -77,7 +108,7 @@ export function applyStroke(stroke, baseCtx) {
   }
 }
 
-export function newStrokeId() {
+export function newStrokeId(): string {
   const b = crypto.getRandomValues(new Uint8Array(16));
   b[6] = (b[6] & 0x0f) | 0x40;
   b[8] = (b[8] & 0x3f) | 0x80;

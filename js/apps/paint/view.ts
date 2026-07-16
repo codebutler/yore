@@ -26,7 +26,7 @@ import {
   type ShareStatusInfo,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import { PALETTE } from "./palette.js";
+import { PALETTE } from "./palette.ts";
 import { TOOLS, SIZES, toolLabel } from "./paint-model.ts";
 
 export interface PaintViewOpts {

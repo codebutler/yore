@@ -5,8 +5,9 @@
 // chrome is toolkit widgets (view.ts); the base/preview/cursor canvases +
 // drawing + undo + load/save + collab canvas prep live in the paint-window.ts
 // DOM driver behind a single `.hostEl()` host. Pure logic is in paint-model.ts;
-// collab transport + peer replay stay in share.js/strokes.js (unchanged — they
-// read the shared `entry`). Mirrors the document-editor spine (see
+// collab transport stays in share.js (unchanged — it reads the shared
+// `entry`); replay is strokes.ts, a DOM-typed driver alongside
+// paint-window.ts. Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
 import {
@@ -178,7 +179,7 @@ export function create() {
     // Seed the shared board with the host's current artwork as the baseline
     // image stroke so late joiners replay it first.
     mod.broadcastStroke(entry, {
-      strokeId: (await import("./strokes.js")).newStrokeId(),
+      strokeId: (await import("./strokes.ts")).newStrokeId(),
       tool: "image",
       color: "#ffffff",
       size: 1,

@@ -25,16 +25,11 @@
 // dynamic-imported inside the functions that need it, so the pure part-scheme
 // helpers below bun-test without indexedDB (image-store.test.ts).
 
-export interface ImageAsset {
-  /** Absolute https URL of the whole image (the part scheme derives from it). */
-  url: string;
-  /** Total image bytes (the catalog's declared size — trusted). */
-  size: number;
-  /** The part scheme's fixed chunk size (v86's `fixed_chunk_size`). */
-  chunkSize: number;
-  /** Display name (basename of the image URL). */
-  name: string;
-}
+// ImageAsset is owned by the Backend contract (backend-types.ts, which the
+// B5b driver conversion made real TS interfaces); re-exported here since the
+// image store's own consumers address assets by this shape too.
+import type { ImageAsset } from "./backends/backend-types.ts";
+export type { ImageAsset };
 
 export interface ImageDownloadProgress {
   /** Bytes present locally so far (pre-existing segments included). */

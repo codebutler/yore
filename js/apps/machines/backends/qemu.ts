@@ -385,7 +385,7 @@ export const qemuBackend: Backend = {
     // Atomics fetch bridge in the hot path. Not installed → the url streams
     // part-by-part exactly as before.
     let media = config.media ?? null;
-    if (media?.lazy) {
+    if (media?.lazy && media.url) {
       try {
         const blob = await getInstalledImage(media.url);
         if (blob) media = { ...media, blob };

@@ -171,15 +171,19 @@ function netReceive(frame) {
 }
 
 // ── chardev rings (the -chardev wasm seam; chardev/char-wasm.c) ────────────
-// Per-slot byte rings bridging a virtio-serial port to the host. Slot 0 is
-// the qemu-guest-agent channel (org.qemu.guest_agent.0); the host speaks the
-// v86 serial-bridge message shape ("serial-out"/"serial-in", with `uart` ≡
-// the chardev slot here). Byte-wise copies are fine — agent traffic is tiny.
-const CHR_SLOTS = [0];
+// Per-slot byte rings bridging a virtio-serial port to the host. The host
+// picks the slots per boot (init's `chrSlots`): slot 0 is the
+// qemu-guest-agent channel (org.qemu.guest_agent.0), the top slot is the
+// human monitor when the Debug Console setting is on (MONITOR_CHR_SLOT in
+// qemu-catalog.js). The host speaks the v86 serial-bridge message shape
+// ("serial-out"/"serial-in", with `uart` ≡ the chardev slot here).
+// Byte-wise copies are fine — agent/monitor traffic is tiny.
+/** @type {number[]} */
+let chrSlots = [];
 
 function pumpChr() {
   if (!engine) return;
-  for (const slot of CHR_SLOTS) {
+  for (const slot of chrSlots) {
     const head = engine._qemu_wasm_chr_out_head(slot);
     const tail = engine._qemu_wasm_chr_out_tail(slot);
     if (head === tail) continue;
@@ -298,15 +302,28 @@ function warmDiskWorker() {
 }
 
 /** Fetch `url` into `data` (SAB-backed), blocking until it lands. Returns the
- *  byte length, or -1 on failure. The worker must already be warmed. */
+ *  byte length, or -1 on failure. The worker must already be warmed.
+ *
+ *  Each attempt is bracketed by "disk-fetch" trace posts — and the ordering
+ *  is the forensic point: postMessage ENQUEUES synchronously, so the "start"
+ *  event escapes to the host even when the Atomics.wait right after it never
+ *  wakes (a stalled fetch parks this whole thread). A "start"/"retry" left
+ *  open with no following message names the exact part URL the machine wedged
+ *  on — the host's watchdog (qemu.js) turns that into a visible diagnosis. */
 function diskFetchSync(url, ctl, data) {
   // One retry — a transient network blip shouldn't fault the guest's disk.
   for (let attempt = 0; attempt < 2; attempt++) {
+    self.postMessage({ type: "disk-fetch", phase: attempt ? "retry" : "start", url });
+    const t0 = Date.now();
     Atomics.store(ctl, 0, 0);
     diskWorker.postMessage({ url, ctl: ctl.buffer, data: data.buffer });
     Atomics.wait(ctl, 0, 0);
-    if (Atomics.load(ctl, 0) === 1) return Atomics.load(ctl, 1);
+    if (Atomics.load(ctl, 0) === 1) {
+      self.postMessage({ type: "disk-fetch", phase: "ok", url, ms: Date.now() - t0 });
+      return Atomics.load(ctl, 1);
+    }
   }
+  self.postMessage({ type: "disk-fetch", phase: "error", url });
   return -1;
 }
 
@@ -511,7 +528,8 @@ async function boot(m) {
   // Net pump runs tighter than the frame pump — a 33ms tx latency would gate
   // every TCP round trip; 4ms matches the C side's rx poll.
   if (m.net) netTimer = setInterval(pumpNet, 4);
-  if (m.chr) {
+  chrSlots = m.chrSlots || [];
+  if (chrSlots.length) {
     chrRingSize = engine._qemu_wasm_chr_ring_size();
     chrTimer = setInterval(pumpChr, 10);
   }

@@ -17,6 +17,10 @@ The main window lists the machines you have. From the toolbar you can:
 - **Start** — boot the selected machine.
 - **Power Off** — stop a running machine.
 - **Remove** — delete a machine.
+- **Images** — see the OS disk images downloaded to this computer, with
+  their sizes, and remove any you no longer need. Removing an image doesn't
+  remove machines that use it — the download is simply offered again the
+  next time one starts.
 
 ## Running a machine
 
@@ -43,11 +47,22 @@ machine and the desktop with the clipboard when the guest runs a graphical
 spice-vdagent.
 
 Most classic x86 systems in the gallery can run on QEMU too — picking one
-that supports several engines asks which to use. Large operating systems
-(Windows 2000/98/NT, ReactOS, the BSDs, BeOS, Haiku, …) stream their disk
-on demand rather than downloading it up front, so they start quickly; disk
-writes go to a temporary overlay for the session. Expect old Windows to
+that supports several engines asks which to use. Expect old Windows to
 boot slowly — a full PC is being emulated an instruction at a time.
+
+## Disk images
+
+Large operating systems (Windows 2000/98/NT, ReactOS, the BSDs, BeOS,
+Haiku, …) boot from a big disk image. The first time you start one, the
+machine offers to **download the image once** — with live progress and a
+Cancel that keeps everything fetched so far (starting again resumes where
+it left off). After that the machine boots entirely from local storage:
+offline-capable, with no network stalls mid-run. Disk writes go to a
+temporary overlay for the session, so the downloaded image stays pristine.
+
+Downloaded images live in `/Home/Library/Machines` — the toolbar's
+**Images** button lists them; deleting an image's folder there (or
+Remove in the Images list) uninstalls it.
 
 ### Debug Console
 

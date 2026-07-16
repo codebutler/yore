@@ -24,6 +24,7 @@
 // at once, and no emscripten-slot is needed.
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.js";
+import { getInstalledImage, imageName } from "../image-store.ts";
 import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.js";
 import { qcodeForKeyEvent } from "./qemu-keymap.js";
 import { mountGuestScreen } from "./screen.js";
@@ -87,6 +88,15 @@ export const qemuBackend = {
   exclusive: false,
   catalog() {
     return QEMU_PROFILES;
+  },
+  imageAssets(profile) {
+    // The derived x86 profiles' lazy (part-streamed) boot medium — the
+    // manager pre-downloads it into the machines image store (#605); boot()
+    // below hands the stored Blob to the worker, which serves guest disk
+    // reads via FileReaderSync instead of the sync network-fetch bridge.
+    const m = /** @type {any} */ (profile.config).media;
+    if (!m?.lazy || !m.url || !m.size || !m.chunkSize) return [];
+    return [{ url: m.url, size: m.size, chunkSize: m.chunkSize, name: imageName(m.url) }];
   },
   settingsFields(profile) {
     const c = /** @type {{ memoryBytes?: number }} */ (profile.config);
@@ -299,6 +309,22 @@ export const qemuBackend = {
       savedBuf = await savedState.arrayBuffer();
       transfer.push(savedBuf);
     }
+    // Downloaded-image swap (#605): a lazy medium already in the machines
+    // image store rides into the worker as a Blob (structured clone is a
+    // reference to the disk-backed bytes, not a copy); the worker then serves
+    // guest disk reads synchronously via FileReaderSync — no network, no
+    // Atomics fetch bridge in the hot path. Not installed → the url streams
+    // part-by-part exactly as before.
+    let media = config.media ?? null;
+    if (media?.lazy) {
+      try {
+        const blob = await getInstalledImage(media.url);
+        if (blob) media = { ...media, blob };
+      } catch (e) {
+        console.warn("[machines] image store read failed — streaming:", e);
+      }
+    }
+
     // Chardev ring slots the worker should pump: the monitor slot (always) and
     // the guest-agent slot (0) when the profile has an agent.
     const chrSlots = [...(config.guestAgent ? [gaBridge.uart] : []), monBridge.uart];
@@ -308,7 +334,7 @@ export const qemuBackend = {
         engineJs: config.engineJs,
         files,
         pack: config.pack,
-        media: config.media ?? null,
+        media,
         net: !!config.net,
         chrSlots,
         clip: !!config.clipboard,

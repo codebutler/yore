@@ -64,7 +64,7 @@ const MOUNTS = [
       mountPath: "/Apps",
       subtree: {
         "/": () => appsByCategory("app").map(appEntry),
-        "/Tools": () => appsByCategory("tool").map(appEntry),
+        "/Accessories": () => appsByCategory("accessories").map(appEntry),
         "/Reference": () => appsByCategory("reference").map(appEntry),
         "/Personal": () => appsByCategory("personal").map(appEntry),
         "/System": () => appsByCategory("system").map(appEntry),
@@ -83,7 +83,7 @@ const MOUNTS = [
         "/Legacy": { icon: "px-save" },
         "/Internet": { icon: "px-cloud" },
         "/Media": { icon: "px-image" },
-        "/Tools": { icon: "px-toolcase" },
+        "/Accessories": { icon: "px-toolcase" },
         "/Reference": { icon: "px-library" },
         "/Personal": { icon: "px-avatar-square" },
         "/System": { icon: "px-cpu" },

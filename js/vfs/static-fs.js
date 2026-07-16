@@ -8,7 +8,7 @@
 // Spec:
 //   mountPath  — full path this backend will be mounted at (e.g. '/Apps').
 //   subtree    — { [sub]: () => entries[] }. `sub` is mount-relative
-//                ('/' for the mount root, '/Tools' for /Apps/Tools, …).
+//                ('/' for the mount root, '/Accessories' for /Apps/Accessories, …).
 //                Folder entries between known keys are synthesized.
 //   xattrs     — optional { [sub]: { icon, … } } folder metadata for
 //                the mount root and synthesized intermediate folders.
@@ -21,7 +21,7 @@
 //                resolves.
 //
 // Entry paths returned by subtree functions may be full (e.g.
-// '/Apps/Tools/Hearts.app') or mount-relative — the backend strips the
+// '/Apps/Accessories/Hearts.app') or mount-relative — the backend strips the
 // mount prefix before handing them back to the dispatcher.
 
 function basename(path) {

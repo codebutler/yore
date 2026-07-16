@@ -17,7 +17,7 @@ function basename(label, ext) {
 // Where each category's entries live in the VFS tree.
 const CATEGORY_PATHS = {
   app: "/Apps/",
-  tool: "/Apps/Tools/",
+  accessories: "/Apps/Accessories/",
   reference: "/Apps/Reference/",
   personal: "/Apps/Personal/",
   system: "/Apps/System/",

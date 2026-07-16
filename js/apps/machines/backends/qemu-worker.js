@@ -339,7 +339,54 @@ function diskFetchSync(url, ctl, data) {
 //
 // The chunk cache lives in THIS worker's JS heap (not the engine's 2.3 GB
 // wasm memory), and grows only with chunks the guest actually touches.
-function createLazyPartsFile(FS, parent, name, { url, size, chunkSize }) {
+//
+// DOWNLOADED image (media.blob set — the machines image store, #605): the
+// same lazy MEMFS node, but every read is served synchronously from the
+// disk-backed Blob via FileReaderSync on exact slices — no network, no fetch
+// worker, no Atomics bridge, no prefetch, no cache growth. FileReaderSync is
+// worker-only and the FS reads run on this worker's own thread, so it's
+// legal here; a slice read off IDB-backed storage is microseconds-cheap.
+function createLazyPartsFile(FS, parent, name, { url, size, chunkSize, blob }) {
+  if (blob) {
+    const reader = new FileReaderSync();
+    const readSpan = (position, length) =>
+      new Uint8Array(reader.readAsArrayBuffer(blob.slice(position, position + length)));
+    // Single-chunk memo for the byte-at-a-time mmap fallback path
+    // (contents.get) so it doesn't do one Blob read per byte.
+    let memoIdx = -1;
+    let memo = null;
+    const contents = {
+      length: size,
+      get(idx) {
+        if (idx < 0 || idx >= size) return undefined;
+        const n = (idx / chunkSize) | 0;
+        if (n !== memoIdx) {
+          const start = n * chunkSize;
+          memo = readSpan(start, Math.min(chunkSize, size - start));
+          memoIdx = n;
+        }
+        return memo[idx % chunkSize];
+      },
+    };
+    const node = FS.createFile(parent, name, { isDevice: false }, true, false);
+    node.contents = contents;
+    Object.defineProperties(node, {
+      usedBytes: {
+        get() {
+          return size;
+        },
+      },
+    });
+    const stream_ops = { ...node.stream_ops };
+    stream_ops.read = (stream, buffer, offset, length, position) => {
+      if (position >= size) return 0;
+      const n = Math.min(size - position, length);
+      buffer.set(readSpan(position, n), offset);
+      return n;
+    };
+    node.stream_ops = stream_ops;
+    return;
+  }
   const extMatch = url.match(/\.[^./]+$/);
   const ext = extMatch ? extMatch[0] : "";
   let base = url.slice(0, url.length - ext.length);
@@ -489,7 +536,9 @@ async function boot(m) {
 
   // Warm the disk fetch worker before the engine can issue a (synchronous)
   // lazy-disk read — see warmDiskWorker's note on the deadlock this avoids.
-  if (m.media?.lazy) await warmDiskWorker();
+  // A downloaded image (media.blob, #605) reads via FileReaderSync instead —
+  // no fetch bridge to warm.
+  if (m.media?.lazy && !m.media.blob) await warmDiskWorker();
 
   const factory = (await import(/* @vite-ignore */ urls.get(m.engineJs))).default;
 

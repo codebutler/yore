@@ -75,6 +75,7 @@ export interface MachinesViewOpts {
   onStart: () => void;
   onPowerOff: () => void;
   onRemove: () => void;
+  onImages: () => void;
   onSelect: (id: string) => void;
 }
 
@@ -167,6 +168,14 @@ export function buildMachinesView(
       label: "Remove",
       tip: "Remove machine",
       onClick: opts.onRemove,
+    }),
+    // Downloaded OS disk images (the machines image store, #605) — list +
+    // remove. A store concern, not a per-VM one, so it's never disabled.
+    toolbarBtn({
+      icon: "hdd",
+      label: "Images",
+      tip: "Downloaded disk images",
+      onClick: opts.onImages,
     }),
   ]);
 

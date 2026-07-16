@@ -475,10 +475,14 @@ const USER_READONLY_PREFIXES = ["/Home/Library", "/Home/Trash"];
 // holds installed disc-package .iso files (issue #288); the user deletes
 // one in Filer to uninstall that package, so it must be user-writable
 // through the shell even though Library otherwise isn't.
+// /Home/Library/Machines holds Machines' downloaded OS disk images
+// (issue #605, js/apps/machines/image-store.ts) — same deal as Discs:
+// deleting an image's folder in Filer uninstalls it.
 const USER_WRITABLE_EXCEPTIONS = [
   "/Home/Library/Startup",
   "/Home/Library/Scripts",
   "/Home/Library/Discs",
+  "/Home/Library/Machines",
 ];
 export function isUserReadOnly(path) {
   if (typeof path !== "string") return false;

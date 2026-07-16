@@ -951,6 +951,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
       }
       const viewSide = mp?.role === "joiner" ? "enemy" : "player";
       updateCamera(viewSide);
+      if (!ctx || !radarCtx || !theme) return;
       renderFrame(ctx, gm as never, camera, theme, viewSide);
       renderRadar(radarCtx, gm as never, camera, theme, viewSide);
       updateStatusbar(viewSide);
@@ -1006,7 +1007,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
 
   game = newGame({ difficulty: currentDifficulty });
   ai = newAI(game, currentDifficulty);
-  theme = readTheme(win);
+  if (win) theme = readTheme(win);
   camera.x = 0;
   camera.y = 0;
 

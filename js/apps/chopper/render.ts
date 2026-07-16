@@ -23,12 +23,43 @@ const DAY_NIGHT_PERIOD_MS = 240_000;
 
 // Phase 0 = noon, 0.5 = midnight, 1 = noon again. Returns a 0..1 night
 // factor: 0 = full sun, 1 = deep night. Cosine gives a smooth ease.
-function dayNightFactor(tMs) {
+function dayNightFactor(tMs: number) {
   const phase = (tMs % DAY_NIGHT_PERIOD_MS) / DAY_NIGHT_PERIOD_MS;
   return 0.5 - 0.5 * Math.cos(phase * Math.PI * 2);
 }
 
-export function readTheme(win) {
+// Structural slices of the chopper game model (js/apps/chopper/game.js —
+// untyped .js) that the renderer reads. Fields beyond these stay invisible.
+type Bullet = { x: number; y: number; side: string };
+type Bomb = { x: number; y: number };
+type Missile = { x: number; y: number; angle: number; side: string };
+type Explosion = { x: number; y: number; r: number; t: number };
+type Heli = { x: number; y: number; facing: number; hp: number; side: string; alive: boolean };
+type Parachute = { x: number; y: number; side: string };
+type Bunker = { x: number; hp: number; side: string; owner: string; super?: boolean };
+type Base = { x: number; hp: number; side: string };
+type Turret = { x: number; hp: number; alive: boolean; _target?: { x: number; y: number } | null };
+type Unit = { x: number; kind: string; side: string };
+type ChopperState = {
+  tMs: number;
+  difficulty: string;
+  bunkers: Bunker[];
+  bases: Base[];
+  turrets: Turret[];
+  units: Unit[];
+  helicopters: Heli[];
+  parachutes: Parachute[];
+  bullets: Bullet[];
+  bombs: Bomb[];
+  missiles: Missile[];
+  explosions: Explosion[];
+};
+
+// The theme object every draw helper receives — derived once per frame
+// from the window's CSS custom properties.
+export type ChopperTheme = ReturnType<typeof readTheme>;
+
+export function readTheme(win: Element) {
   const cs = getComputedStyle(win);
   const fg = cs.getPropertyValue("--c-fg").trim() || "230 230 230";
   const accent = cs.getPropertyValue("--c-accent").trim() || "180 180 200";
@@ -49,7 +80,13 @@ export function readTheme(win) {
 // player is always 'player'. In a Net Battle the joiner's helicopter is
 // the host's 'enemy' — passing viewSide='enemy' flips the color mapping
 // so the joiner sees themselves as --c-fg on the left of the radar.
-export function renderFrame(ctx, game, camera, theme, viewSide = "player") {
+export function renderFrame(
+  ctx: CanvasRenderingContext2D,
+  game: { state: ChopperState },
+  camera: { x: number; w: number; h: number },
+  theme: ChopperTheme,
+  viewSide = "player",
+) {
   const { canvas } = ctx;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -91,26 +128,36 @@ export function renderFrame(ctx, game, camera, theme, viewSide = "player") {
 // is 'enemy' (a joiner peering at host-owned state), the 'enemy' side IS
 // the local peer; otherwise 'player' is local. The result drives every
 // fg-vs-accent color decision in this module.
-function isMyColor(unitSide, viewSide) {
+function isMyColor(unitSide: string, viewSide: string) {
   if (viewSide === "enemy") return unitSide === "enemy";
   return unitSide === "player";
 }
 
-function drawBullets(ctx, bullets, theme, viewSide) {
+function drawBullets(
+  ctx: CanvasRenderingContext2D,
+  bullets: Bullet[],
+  theme: ChopperTheme,
+  viewSide: string,
+) {
   for (const b of bullets) {
     ctx.fillStyle = isMyColor(b.side, viewSide) ? theme.fgFull : theme.accentFull;
     ctx.fillRect(b.x - 2, b.y - 1, 4, 2);
   }
 }
 
-function drawBombs(ctx, bombs, theme) {
+function drawBombs(ctx: CanvasRenderingContext2D, bombs: Bomb[], theme: ChopperTheme) {
   for (const b of bombs) {
     ctx.fillStyle = theme.fgFull;
     ctx.fillRect(b.x - 2, b.y - 4, 4, 8);
   }
 }
 
-function drawMissiles(ctx, missiles, theme, viewSide) {
+function drawMissiles(
+  ctx: CanvasRenderingContext2D,
+  missiles: Missile[],
+  theme: ChopperTheme,
+  viewSide: string,
+) {
   for (const m of missiles) {
     ctx.save();
     ctx.translate(m.x, m.y);
@@ -125,7 +172,11 @@ function drawMissiles(ctx, missiles, theme, viewSide) {
   }
 }
 
-function drawExplosions(ctx, explosions, theme) {
+function drawExplosions(
+  ctx: CanvasRenderingContext2D,
+  explosions: Explosion[],
+  theme: ChopperTheme,
+) {
   for (const e of explosions) {
     const t = e.t / 280;
     const r = e.r * (0.4 + 0.6 * t);
@@ -145,7 +196,13 @@ function drawExplosions(ctx, explosions, theme) {
   }
 }
 
-function drawHelicopters(ctx, helis, theme, tMs, viewSide) {
+function drawHelicopters(
+  ctx: CanvasRenderingContext2D,
+  helis: Heli[],
+  theme: ChopperTheme,
+  tMs: number,
+  viewSide: string,
+) {
   for (const h of helis) {
     if (!h.alive) continue;
     const sprite = h.facing >= 0 ? HELICOPTER_RIGHT : HELICOPTER_LEFT;
@@ -162,7 +219,12 @@ function drawHelicopters(ctx, helis, theme, tMs, viewSide) {
 
 // Parachuting pilots — tinted by side, anchored so (p.x, p.y) is the
 // canopy's top-center / pilot's foot point.
-function drawParachutes(ctx, parachutes, theme, viewSide) {
+function drawParachutes(
+  ctx: CanvasRenderingContext2D,
+  parachutes: Parachute[],
+  theme: ChopperTheme,
+  viewSide: string,
+) {
   for (const p of parachutes || []) {
     const color = isMyColor(p.side, viewSide) ? theme.fgFull : theme.accentFull;
     drawSprite(ctx, PARACHUTE, p.x - 8, p.y - 14, color);
@@ -171,14 +233,21 @@ function drawParachutes(ctx, parachutes, theme, viewSide) {
 
 // Small fixed-width HP bar for any entity. Color flips from theme.fg
 // (healthy) to theme.accent (warning) below 40%.
-function drawHpBar(ctx, cx, topY, w, frac, theme) {
+function drawHpBar(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  topY: number,
+  w: number,
+  frac: number,
+  theme: ChopperTheme,
+) {
   ctx.fillStyle = theme.fgSoft;
   ctx.fillRect(cx - w / 2, topY, w, 3);
   ctx.fillStyle = frac > 0.4 ? theme.fgFull : theme.accentFull;
   ctx.fillRect(cx - w / 2, topY, w * frac, 3);
 }
 
-function drawGround(ctx, theme) {
+function drawGround(ctx: CanvasRenderingContext2D, theme: ChopperTheme) {
   ctx.fillStyle = theme.fgGround;
   ctx.fillRect(0, GROUND_LINE, WORLD_W, 360 - GROUND_LINE);
   // Ground line
@@ -190,7 +259,12 @@ function drawGround(ctx, theme) {
   ctx.stroke();
 }
 
-function drawBunkers(ctx, bunkers, theme, viewSide) {
+function drawBunkers(
+  ctx: CanvasRenderingContext2D,
+  bunkers: Bunker[],
+  theme: ChopperTheme,
+  viewSide: string,
+) {
   for (const b of bunkers) {
     const w = b.super ? 80 : 40;
     const h = b.super ? 36 : 22;
@@ -212,7 +286,12 @@ function drawBunkers(ctx, bunkers, theme, viewSide) {
   }
 }
 
-function drawBases(ctx, bases, theme, viewSide) {
+function drawBases(
+  ctx: CanvasRenderingContext2D,
+  bases: Base[],
+  theme: ChopperTheme,
+  viewSide: string,
+) {
   for (const base of bases) {
     const x = base.x - BASE_WIDTH / 2;
     const y = GROUND_LINE - 60;
@@ -233,7 +312,7 @@ function drawBases(ctx, bases, theme, viewSide) {
   }
 }
 
-function drawTurrets(ctx, turrets, theme) {
+function drawTurrets(ctx: CanvasRenderingContext2D, turrets: Turret[], theme: ChopperTheme) {
   for (const t of turrets) {
     if (!t.alive) continue;
     const baseY = GROUND_LINE - 12;
@@ -256,9 +335,14 @@ function drawTurrets(ctx, turrets, theme) {
   }
 }
 
-function drawUnits(ctx, units, theme, viewSide) {
+function drawUnits(
+  ctx: CanvasRenderingContext2D,
+  units: Unit[],
+  theme: ChopperTheme,
+  viewSide: string,
+) {
   for (const u of units) {
-    const def = UNITS[u.kind];
+    const def = UNITS[u.kind as keyof typeof UNITS];
     const color = isMyColor(u.side, viewSide) ? theme.fgFull : theme.accentFull;
     const y = GROUND_LINE - def.height;
     switch (u.kind) {
@@ -301,7 +385,13 @@ function drawUnits(ctx, units, theme, viewSide) {
 // Mini-radar: a top strip that maps the whole WORLD_W into the radar
 // canvas width. Shows bases, bunkers, units, helicopter blips, and the
 // current camera viewport rectangle.
-export function renderRadar(ctx, game, camera, theme, viewSide = "player") {
+export function renderRadar(
+  ctx: CanvasRenderingContext2D,
+  game: { state: Pick<ChopperState, "bunkers" | "bases" | "units" | "helicopters"> },
+  camera: { x: number; w: number },
+  theme: ChopperTheme,
+  viewSide = "player",
+) {
   const { width: W, height: H } = ctx.canvas;
   ctx.clearRect(0, 0, W, H);
   // Ground line (full width)
@@ -351,7 +441,12 @@ export function renderRadar(ctx, game, camera, theme, viewSide = "player") {
 // always have full visibility. The gradient covers only the upper 70%
 // of the canvas; the lower ground band is drawn by drawGround() later
 // under the world transform.
-function drawSky(ctx, theme, tMs, difficulty) {
+function drawSky(
+  ctx: CanvasRenderingContext2D,
+  theme: ChopperTheme,
+  tMs: number,
+  difficulty: string,
+) {
   const { canvas } = ctx;
   const night = difficulty === "tutorial" ? 0 : dayNightFactor(tMs);
   const g = ctx.createLinearGradient(0, 0, 0, canvas.height * 0.7);
@@ -365,7 +460,7 @@ function drawSky(ctx, theme, tMs, difficulty) {
 // they scroll at 40% of foreground speed — classic parallax. The wave
 // uses sin(worldX * k) so a continuous worldX produces a stable
 // silhouette regardless of where the camera is.
-function drawRidges(ctx, offset, theme) {
+function drawRidges(ctx: CanvasRenderingContext2D, offset: number, theme: ChopperTheme) {
   const { canvas } = ctx;
   const yScale = canvas.height / 360;
   ctx.fillStyle = `rgb(${theme.fg} / 0.12)`;
@@ -387,7 +482,12 @@ function drawRidges(ctx, offset, theme) {
 // canvas at 60% of foreground parallax plus an absolute drift driven
 // by tMs. The modulo wraps the world so the clouds never bunch up at
 // the far edges of the level.
-function drawClouds(ctx, offset, theme, tMs) {
+function drawClouds(
+  ctx: CanvasRenderingContext2D,
+  offset: number,
+  theme: ChopperTheme,
+  tMs: number,
+) {
   const { canvas } = ctx;
   ctx.fillStyle = `rgb(${theme.fg} / 0.10)`;
   const span = canvas.width + 200;

@@ -48,22 +48,22 @@ const ANSI_LIGHT = {
   brightWhite: "#f2f6fa",
 };
 
-const hex2 = (n) =>
+const hex2 = (n: number) =>
   Math.max(0, Math.min(255, Math.round(n)))
     .toString(16)
     .padStart(2, "0");
 
 // "40 70 140" (an rgb-triplet token) -> [40, 70, 140]
-function triplet(cs, name) {
+function triplet(cs: CSSStyleDeclaration, name: string): number[] {
   return cs.getPropertyValue(name).trim().split(/\s+/).map(Number);
 }
 
-function hexFromTriplet([r, g, b]) {
+function hexFromTriplet([r, g, b]: number[]) {
   return `#${hex2(r)}${hex2(g)}${hex2(b)}`;
 }
 
 // alpha-blend `top` (triplet) over `bottom` (#rrggbb) — selection tint.
-function blend(top, bottom, alpha) {
+function blend(top: number[], bottom: string, alpha: number) {
   const b = [1, 3, 5].map((i) => parseInt(bottom.slice(i, i + 2), 16));
   return hexFromTriplet(top.map((t, i) => t * alpha + b[i] * (1 - alpha)));
 }
@@ -75,7 +75,7 @@ const darkQuery = () => window.matchMedia("(prefers-color-scheme: dark)");
  * both renderers' `theme` option takes (hex strings).
  * @returns {Record<string, string>}
  */
-export function currentTheme() {
+export function currentTheme(): Record<string, string> {
   const dark = darkQuery().matches;
   const cs = getComputedStyle(document.documentElement);
   const background = cs.getPropertyValue("--bg-input").trim() || (dark ? "#0c1422" : "#ffffff");
@@ -94,7 +94,7 @@ export function currentTheme() {
  * Subscribe to OS light/dark flips. Returns the unsubscribe.
  * @param {() => void} cb
  */
-export function onThemeChange(cb) {
+export function onThemeChange(cb: () => void) {
   const mq = darkQuery();
   const handler = () => cb();
   mq.addEventListener("change", handler);

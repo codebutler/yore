@@ -13,6 +13,41 @@
 import { getAudioCtx, loadScript, loadWorkletModule } from "../../audio.js";
 import { storage } from "../../app-state.js";
 
+// Structural view of the vendored js-synthesizer surface this backend uses
+// (window.JSSynth is a UMD global loaded via loadScript).
+type JsSynth = {
+  init: (sampleRate: number) => void;
+  createAudioNode: (ctx: AudioContext) => AudioNode;
+  loadSFont: (buf: ArrayBuffer) => Promise<unknown>;
+  addSMFDataToPlayer: (buf: ArrayBuffer) => Promise<unknown>;
+  playPlayer: () => Promise<unknown>;
+  stopPlayer: () => unknown;
+  resetPlayer: () => unknown;
+  seekPlayer: (tick: number) => unknown;
+  midiControl: (chan: number, cc: number, val: number) => void;
+  midiAllSoundsOff: (chan: number) => void;
+  midiAllNotesOff: (chan: number) => void;
+  close: () => void;
+};
+type SynthPair = { synth: JsSynth; node: AudioNode };
+
+// The slice of the parsed-MIDI model (js/midi.js) this backend reads.
+type MidiNote = { time: number; duration: number; midi: number };
+type MidiTrack = {
+  notes?: MidiNote[];
+  channel?: number;
+  instrument: { number: number };
+  name?: string;
+};
+export type ParsedMidi = { tracks: MidiTrack[]; duration?: number; durationTicks?: number };
+
+type ChannelAggregate = { channel: number; notes: MidiNote[]; programs: number[]; names: string[] };
+
+const globalWithSynth = window as Window & {
+  JSSynth?: { AudioWorkletNodeSynthesizer: new () => JsSynth };
+  __setCatChannels?: (file: string, chans: number[] | null) => void;
+};
+
 const MAIN_SF_URL = "soundfonts/GeneralUser-GS.sf3";
 const CAT_SF_URL = "soundfonts/Meowsic-Cat.sf3";
 const LIBFLUIDSYNTH_URL = new URL(
@@ -66,8 +101,8 @@ const BASS_PROGRAMS_HI = 39;
 // Aggregate notes per channel across all tracks that target the same MIDI
 // channel — many MIDIs split a single vocal line across multiple tracks
 // with program changes. Returns Map<channel, {channel, notes[], programs[], names[]}>.
-function aggregateByChannel(midi) {
-  const out = new Map();
+function aggregateByChannel(midi: ParsedMidi): Map<number, ChannelAggregate> {
+  const out = new Map<number, ChannelAggregate>();
   for (const t of midi.tracks) {
     if (!t.notes || t.notes.length === 0) continue;
     if (typeof t.channel !== "number") continue;
@@ -86,7 +121,7 @@ function aggregateByChannel(midi) {
 // Score one channel's aggregate signal as a "looks like the lead vocal line"
 // likelihood. Returns a score (higher = more vocal-like) and the features so
 // they can be logged for debugging.
-function scoreChannel(e) {
+function scoreChannel(e: ChannelAggregate) {
   if (e.channel === 9) return { score: -Infinity, why: "drums" };
   const count = e.notes.length;
   if (count < 30) return { score: -Infinity, why: "too few notes" };
@@ -135,8 +170,8 @@ function scoreChannel(e) {
 // Pick the single best vocal channel by scoring every channel and taking
 // the highest. Returns { chans: Set<number>, mode, why } so the caller can
 // log what was picked and why.
-function findVocalChannels(midi) {
-  if (!midi || !midi.tracks) return { chans: new Set(), mode: "none", why: "" };
+function findVocalChannels(midi: ParsedMidi): { chans: Set<number>; mode: string; why: string } {
+  if (!midi || !midi.tracks) return { chans: new Set<number>(), mode: "none", why: "" };
   const byChan = aggregateByChannel(midi);
   let best = { channel: -1, score: -Infinity, why: "" };
   for (const e of byChan.values()) {
@@ -144,7 +179,10 @@ function findVocalChannels(midi) {
     if (s.score > best.score) best = { channel: e.channel, score: s.score, why: s.why };
   }
   return {
-    chans: best.channel >= 0 && Number.isFinite(best.score) ? new Set([best.channel]) : new Set(),
+    chans:
+      best.channel >= 0 && Number.isFinite(best.score)
+        ? new Set([best.channel])
+        : new Set<number>(),
     mode: "best-score",
     why: best.why,
   };
@@ -153,7 +191,7 @@ function findVocalChannels(midi) {
 // Per-MIDI manual override. Set via `window.__setCatChannels(file, [chan,...])`
 // from the console; we read it back on loadMidi keyed by current track file.
 // Persists across sessions.
-function manualOverride(file) {
+function manualOverride(file: string): Set<number> | null {
   if (!file) return null;
   const arr = storage.getJson("cb-hybrid-channels:" + file, null);
   if (!Array.isArray(arr) || !arr.every((n) => typeof n === "number")) return null;
@@ -164,15 +202,21 @@ function manualOverride(file) {
 // __setCatChannels('numb.mid', [7])  routes channel 7 to the cat synth.
 // Pass null/[] to clear the override and fall back to auto-detection.
 if (typeof window !== "undefined") {
-  /** @type {any} */ (window).__setCatChannels = (file, chans) => {
+  globalWithSynth.__setCatChannels = (file, chans) => {
     if (!chans || chans.length === 0) storage.remove("cb-hybrid-channels:" + file);
     else storage.setJson("cb-hybrid-channels:" + file, chans);
     console.log("[hybrid] override saved for", file, "→", chans);
   };
 }
 
-async function loadSynth(audioCtx, destination, sfUrl) {
-  const synth = new window.JSSynth.AudioWorkletNodeSynthesizer();
+async function loadSynth(
+  audioCtx: AudioContext,
+  destination: AudioNode,
+  sfUrl: string,
+): Promise<SynthPair> {
+  const JSSynth = globalWithSynth.JSSynth;
+  if (!JSSynth) throw new Error("js-synthesizer script not loaded");
+  const synth = new JSSynth.AudioWorkletNodeSynthesizer();
   synth.init(audioCtx.sampleRate);
   // Must create the node (and thus open the worklet message port) before
   // any other synth method — including loadSFont.
@@ -186,18 +230,16 @@ async function loadSynth(audioCtx, destination, sfUrl) {
 }
 
 export class HybridBackend {
-  constructor() {
-    this.main = null; // { synth, node }
-    this.cat = null;
-    this.currentMidi = null;
-    this.playing = false;
-    this.playStartTime = 0;
-    this.pausedAt = 0;
-    this.vocalChannels = new Set();
-    this.userMutedChannels = new Set();
-  }
+  main: SynthPair | null = null;
+  cat: SynthPair | null = null;
+  currentMidi: ParsedMidi | null = null;
+  playing = false;
+  playStartTime = 0;
+  pausedAt = 0;
+  vocalChannels: Set<number> = new Set();
+  userMutedChannels: Set<number> = new Set();
 
-  async init(audioCtx, destination) {
+  async init(audioCtx: AudioContext, destination: AudioNode) {
     await loadScript(JS_SYNTH_URL);
     await loadWorkletModule(audioCtx, LIBFLUIDSYNTH_URL);
     await loadWorkletModule(audioCtx, JS_SYNTH_WORKLET_URL);
@@ -233,7 +275,7 @@ export class HybridBackend {
     return !!(this.main && this.cat);
   }
 
-  _secToTick(sec) {
+  _secToTick(sec: number) {
     if (!this.currentMidi || !this.currentMidi.duration) return 0;
     const totalTicks = this.currentMidi.durationTicks || 0;
     return Math.max(0, Math.floor(totalTicks * (sec / this.currentMidi.duration)));
@@ -242,7 +284,7 @@ export class HybridBackend {
   // Per-MIDI prep: identify the vocal channels, load the raw .mid into both
   // SMF players, then mute the opposite synth's vocal/non-vocal channels via
   // CC7 so each channel is audible on exactly one synth.
-  async loadMidi(midi, midiArrayBuffer, file) {
+  async loadMidi(midi: ParsedMidi, midiArrayBuffer: ArrayBuffer, file: string) {
     this.currentMidi = midi;
     this.userMutedChannels.clear();
     if (!this.main || !this.cat) return;
@@ -308,7 +350,7 @@ export class HybridBackend {
     }
   }
 
-  async play(fromSec) {
+  async play(fromSec: number) {
     if (!this.main || !this.cat) return;
     const tick = this._secToTick(fromSec);
     for (const s of [this.main, this.cat]) {
@@ -360,7 +402,7 @@ export class HybridBackend {
     }
   }
 
-  seek(toSec) {
+  seek(toSec: number) {
     if (!this.main || !this.cat || !this.currentMidi) return;
     const wasPlaying = this.playing;
     const tick = this._secToTick(toSec);
@@ -408,7 +450,7 @@ export class HybridBackend {
     return [...this.vocalChannels];
   }
 
-  setChannelMuted(channel, muted) {
+  setChannelMuted(channel: number, muted: boolean) {
     if (channel < 0 || channel > 15) return;
     if (muted) this.userMutedChannels.add(channel);
     else this.userMutedChannels.delete(channel);

@@ -4,7 +4,7 @@
 export const manifest = {
   label: "Glyphs",
   kind: "app",
-  category: "tool",
+  category: "accessories",
   icon: "px-icons",
   description: "Browse and copy icon glyphs and emoji.",
   keywords: ["icons", "glyphs", "character map", "symbols", "emoji", "pictograms"],

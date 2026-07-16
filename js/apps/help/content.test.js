@@ -11,7 +11,7 @@ const FIXTURE = {
   calc: {
     label: "Calc",
     kind: "app",
-    category: "tool",
+    category: "accessories",
     description: "Calculator.",
     help: "js/apps/calc/help.md",
     verbs: {

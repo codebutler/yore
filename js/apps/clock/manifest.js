@@ -1,7 +1,7 @@
 export const manifest = {
   label: "Clock",
   kind: "app",
-  category: "tool",
+  category: "accessories",
   icon: "px-clock",
   description: "Analog and digital clock with a month calendar.",
   keywords: ["clock", "time", "calendar", "date", "month", "watch", "analog", "digital"],

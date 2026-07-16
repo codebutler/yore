@@ -64,7 +64,7 @@ export const APP_CATEGORY_LABELS: Record<string, string> = {
   studio: "Studio",
   desk: "Desk",
   personal: "Personal",
-  tool: "Tools",
+  accessories: "Accessories",
   system: "System",
   setting: "Settings",
   game: "Games",
@@ -77,7 +77,7 @@ export const APP_CATEGORY_ORDER = [
   "studio",
   "desk",
   "personal",
-  "tool",
+  "accessories",
   "system",
   "setting",
 ];

@@ -1129,12 +1129,12 @@ export function ownerOfPackage(pkgId) {
 }
 
 // Canonical VFS .app path for a registry id (e.g. 'notes' →
-// '/Apps/Tools/Notes.app'). Mirrors the mapping appEntry in
+// '/Apps/Accessories/Notes.app'). Mirrors the mapping appEntry in
 // vfs/entries.js uses to populate /Apps. Returns null for shells like
 // Filer that don't surface under /Apps at all.
 const CATEGORY_PATHS = {
   app: "/Apps/",
-  tool: "/Apps/Tools/",
+  accessories: "/Apps/Accessories/",
   reference: "/Apps/Reference/",
   personal: "/Apps/Personal/",
   system: "/Apps/System/",

@@ -79,7 +79,13 @@ const DESKTOP_ITEMS = [
     icon: "px-buzz",
     ordinal: 3,
   },
-  { kind: "alias", name: "Butler", target: "/Apps/Tools/Butler.app", icon: "px-robot", ordinal: 4 },
+  {
+    kind: "alias",
+    name: "Butler",
+    target: "/Apps/Personal/Butler.app",
+    icon: "px-robot",
+    ordinal: 4,
+  },
   {
     kind: "shortcut",
     name: "codebutler.com",
@@ -100,8 +106,8 @@ const DESKTOP_ITEMS = [
 // aliases; js/taskbar/quick-launch.js sorts by `ordinal`.
 const QUICKLAUNCH_PINS = [
   { name: "Surf", target: "/Apps/Internet/Surf.app", icon: "px-globe", ordinal: 100 },
-  { name: "Text", target: "/Apps/Tools/Text.app", icon: "px-file-text", ordinal: 200 },
-  { name: "Calc", target: "/Apps/Tools/Calc.app", icon: "px-calculator", ordinal: 300 },
+  { name: "Text", target: "/Apps/Accessories/Text.app", icon: "px-file-text", ordinal: 200 },
+  { name: "Calc", target: "/Apps/Accessories/Calc.app", icon: "px-calculator", ordinal: 300 },
 ];
 
 // Shortcuts dropped into /Home/Library/Startup — opened on every boot

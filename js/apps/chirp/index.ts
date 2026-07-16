@@ -15,13 +15,13 @@ import {
   backfillFrom as netBackfillFrom,
   backfillAuthorVia as netBackfillAuthorVia,
   findRelay,
-} from "../../chirp/net.js";
+} from "../../chirp/net.ts";
 import {
   TOPIC_BLOCKS_CHANGED,
   TOPIC_FOLLOWS_CHANGED,
   TOPIC_LISTS_CHANGED,
   TOPIC_MUTES_CHANGED,
-} from "../../chirp/lists.js";
+} from "../../chirp/lists.ts";
 import { createChirpStore } from "./store.ts";
 import { buildChirpView, type ChirpViewHandle } from "./view.ts";
 

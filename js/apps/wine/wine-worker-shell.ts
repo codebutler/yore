@@ -34,7 +34,7 @@ import { alertDialog, confirmDialog } from "../../dialog.js";
 import { pickPath } from "../../file-picker.js";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.js";
 import { readBlob, write as vfsWrite } from "../../vfs/index.js";
-import { persistMirrorOps } from "../../wasm-fs/index.js";
+import { persistMirrorOps } from "../../wasm-fs/index.ts";
 import { buildGuestFrame } from "./view.ts";
 import {
   keepForBrowser,
@@ -1150,7 +1150,7 @@ export function createWineWorkerDriver(
       const apiTable = await ensureApiTable();
       if (tornDown) return;
 
-      const w = new Worker(new URL("./worker/guest-worker.js", import.meta.url));
+      const w = new Worker(new URL("./worker/guest-worker.ts", import.meta.url));
       worker = w;
       w.onmessage = (e: MessageEvent<WorkerToMain>) => dispatch(e.data);
       // A worker-script error that escapes the guest-main harness is a crash.

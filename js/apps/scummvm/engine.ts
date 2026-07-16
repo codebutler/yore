@@ -25,13 +25,13 @@
 // + driver" seam. scummvm-window.ts imports this module's real exported types
 // instead of casting `as unknown as` a local interface.
 
-import { GAMES } from "./games.js";
-import { readVfsTree } from "../../wasm-fs/index.js";
-import { releaseSlot } from "../../emscripten-slot.js";
+import { GAMES } from "./games.ts";
+import { readVfsTree } from "../../wasm-fs/index.ts";
+import { releaseSlot } from "../../emscripten-slot.ts";
 import { WINDOW_SEL } from "../../window-manager/window-el.js";
 
 const USER_GAMES_DIR = "/Home/Games";
-const WORKER_URL = new URL("./scummvm-worker.js", import.meta.url);
+const WORKER_URL = new URL("./scummvm-worker.ts", import.meta.url);
 // Repo-root base the worker fetches assets against (engine.ts is 3 dirs deep).
 const BASE = new URL("../../../", import.meta.url).href;
 

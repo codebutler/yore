@@ -20,9 +20,9 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../wind
 import { on as busOn } from "../../bus.js";
 import { getAllInstanceWindows } from "../../app-mount.js";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
-import { makeShareInfo } from "../../collab/share-dialogs.js";
-import { buildJoinUrl } from "../../collab/invite.js";
-import { serializeStack } from "./model.js";
+import { makeShareInfo } from "../../collab/share-dialogs.ts";
+import { buildJoinUrl } from "../../collab/invite.ts";
+import { serializeStack } from "./model.ts";
 import { buildSlideView, type SlideViewHandle, type SlideViewOpts } from "./view.ts";
 import { createSlideDriver, bindPageHide, type SlideEntry } from "./slide-window.ts";
 import { pathLabel } from "./slide-model.ts";
@@ -124,7 +124,7 @@ export function create() {
   // Sharing module is lazy — the network stack stays offline until Share.
   let _share: any = null;
   async function shareModule(): Promise<any> {
-    if (!_share) _share = await import("./share.js");
+    if (!_share) _share = await import("./share.ts");
     return _share;
   }
 
@@ -259,7 +259,7 @@ export function create() {
       show();
       return;
     }
-    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.js");
+    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.ts");
     const params = parseJoinParams(u);
     if (!params) {
       show();
@@ -295,7 +295,7 @@ export function create() {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
-      const { restoreDrafts, createDraft } = await import("../../document-window.js");
+      const { restoreDrafts, createDraft } = await import("../../document-window.ts");
       if (liveSlides().length === 0) {
         const opened = await restoreDrafts(slideDocumentCfg);
         if (opened > 0) return;
@@ -353,7 +353,7 @@ export function create() {
       flush: () => entry.driver?.flushSave(),
       apply: async () => {
         const { readById } = await import("../../vfs/index.js");
-        const { parseStack } = await import("./model.js");
+        const { parseStack } = await import("./model.ts");
         const rec = await readById(entry.id).catch(() => null);
         entry.stack = parseStack(rec?.body || "");
         entry.driver?.gotoCard(entry.stack.current);

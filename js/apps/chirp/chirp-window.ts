@@ -13,14 +13,14 @@
 
 import { alertDialog, customDialog } from "../../dialog.js";
 import { current, setScreenName } from "../../identity.js";
-import { identiconSvg } from "../../identicon.js";
+import { identiconSvg } from "../../identicon.ts";
 import { Box, Input, TextArea, Button, FieldLabel, Widget, fg } from "../../../sdk/gui/toolkit.ts";
-import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "../../chirp/media.js";
-import { getMedia, hasMedia, putMedia } from "../../chirp/store.js";
+import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "../../chirp/media.ts";
+import { getMedia, hasMedia, putMedia } from "../../chirp/store.ts";
 import {
   publishProfile as netPublishProfile,
   requestMedia as netRequestMedia,
-} from "../../chirp/net.js";
+} from "../../chirp/net.ts";
 
 // Structural slices of the chirp protocol payloads this driver reads
 // (payload typing across chirp is a separate burn-down).

@@ -16,9 +16,9 @@ import {
   strokeEllipse,
   floodFill as floodFillCtx,
   pickColorAt as pickColorAtCtx,
-} from "../../pixel-draw.js";
-import { createHistory, historyKeydown } from "../../undo-history.js";
-import { markDocumentEdited } from "../../document-window.js";
+} from "../../pixel-draw.ts";
+import { createHistory, historyKeydown } from "../../undo-history.ts";
+import { markDocumentEdited } from "../../document-window.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.js";
 import { activateWindow } from "../../windows.js";
 import { tooltip } from "../../tooltip.js";

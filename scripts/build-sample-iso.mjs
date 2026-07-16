@@ -5,7 +5,7 @@
 //
 //   bun scripts/build-sample-iso.mjs
 
-import { buildIso } from "../js/vfs/iso-builder.js";
+import { buildIso } from "../js/vfs/iso-builder.ts";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 

@@ -26,7 +26,7 @@ import {
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.js";
 import { isMobile } from "../../mobile.js";
-import { VOICES } from "./drums.js";
+import { VOICES } from "./drums.ts";
 import { createSequencer } from "./sequencer.ts";
 import { STEP_COUNT, clampBpm, loadState, saveState as persistState } from "./store.ts";
 

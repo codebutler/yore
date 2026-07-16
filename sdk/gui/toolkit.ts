@@ -48,7 +48,7 @@ import {
 // Type-only — erased at runtime, so CodeMirror is NOT pulled into the shared
 // toolkit bundle. CodeEditor loads js/code-editor.js via dynamic import() at
 // mount time (see #mount), so apps that never use an editor pay nothing.
-import type { createCodeEditor } from "../../js/code-editor.js";
+import type { createCodeEditor } from "../../js/code-editor.ts";
 import {
   styleRule,
   styleKeyframes,
@@ -4246,7 +4246,7 @@ export class CodeEditor extends Widget {
   async #mount(): Promise<void> {
     if (this.#mounted) return;
     this.#mounted = true;
-    const { createCodeEditor } = await import("../../js/code-editor.js");
+    const { createCodeEditor } = await import("../../js/code-editor.ts");
     this.#handle = createCodeEditor({
       parent: this.el,
       doc: this.#doc,

@@ -17,9 +17,9 @@ await page.waitForSelector('.tk-window[app="chirp"]', { timeout: 5000 });
 await page.waitForTimeout(500);
 
 const ok = await page.evaluate(async () => {
-  const media = await import("/js/chirp/media.js");
-  const store = await import("/js/chirp/store.js");
-  const net = await import("/js/chirp/net.js");
+  const media = await import("/js/chirp/media.ts");
+  const store = await import("/js/chirp/store.ts");
+  const net = await import("/js/chirp/net.ts");
   const cnv = document.createElement("canvas");
   cnv.width = 240; cnv.height = 160;
   const ctx = cnv.getContext("2d");

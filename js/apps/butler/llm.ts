@@ -1,0 +1,123 @@
+// Thin wrapper over @browser-ai/web-llm's AI-SDK provider. The
+// `webLLM(modelId)` factory returns a LanguageModelV2-compatible
+// instance that Vercel AI SDK's streamText() drives directly — no
+// hand-rolled worker / RPC layer needed (WebLLM spawns its own
+// Web Worker internally).
+//
+// We expose load/unload + isLoaded/currentModel + getModel so the
+// rest of Butler can keep its current vocabulary; streamReply in
+// index.js calls streamText(getModel(), …) when it wants to chat.
+
+import { webLLM, prebuiltAppConfig } from "../../../vendor/web-llm/web-llm.mjs";
+import { createModuleWorker } from "../../make-worker.js";
+
+// Build an appConfig whose target model record carries a larger
+// `overrides.context_window_size`. Every MLC prebuilt in the catalog
+// ships a conservative 4096-token window (the wasm is `cs1k` — 1024
+// prefill chunk — but the context window itself is a runtime KV-cache
+// allocation, not baked in, so it can be raised up to the model's
+// native range at the cost of ~linear extra VRAM). 4096 is fine for
+// plain chat but the tool path injects the tool JSON schemas into every
+// prompt and overflows it fast (ContextWindowSizeExceededError). We bump
+// it only when tools are on so plain chat keeps the smaller KV cache.
+//
+// The knob lives in the model record's `overrides`, NOT on engineConfig
+// or as a bare getEngine() arg — the @browser-ai/web-llm provider never
+// forwards a chatOpts to reload(), so appConfig is the only override seam.
+function appConfigWithContext(modelId, contextWindowSize) {
+  const cfg = structuredClone(prebuiltAppConfig);
+  const rec = cfg.model_list.find((m) => m.model_id === modelId);
+  if (rec) {
+    rec.overrides = { ...rec.overrides, context_window_size: contextWindowSize };
+  }
+  return cfg;
+}
+
+/** @type {import('../../../vendor/web-llm/web-llm.mjs').webLLM extends (...a:any)=>infer R ? R|null : never} */
+let model = null;
+let loadedModelId = null;
+
+export function isLoaded() {
+  return loadedModelId !== null;
+}
+
+export function currentModel() {
+  return loadedModelId;
+}
+
+export function getModel() {
+  return model;
+}
+
+// The raw (WebWorker)MLCEngine behind the AI-SDK provider wrapper, for
+// paths that must drive WebLLM's OpenAI-style API directly — Butler's
+// native tool-calling loop (see tool-protocol.js) bypasses the provider's
+// text-fence tool protocol entirely. Null until loadModel resolves.
+export function getRawEngine() {
+  return /** @type {any} */ (model)?.engine ?? null;
+}
+
+// Build the WebLLM provider's LanguageModelV2 instance for `modelId`
+// and eagerly init its engine. Eagerness matters for UX: without it,
+// the engine init runs lazily during the first streamText() call —
+// by which point Butler's status label has already flipped from
+// "Loading" to "Thinking", so the user never sees the load progress.
+// getEngine() builds + caches the engine on the model instance so the
+// subsequent streamText() reuses it. (createSessionWithProgress is
+// the other option but it DISPOSES after warmup, breaking streamText
+// with "Object has already been disposed".)
+let worker = /** @type {Worker|null} */ (null);
+
+function ensureWorker() {
+  if (worker) return worker;
+  worker = createModuleWorker(new URL("./worker.ts", import.meta.url));
+  worker.addEventListener("error", (e) => {
+    console.error("[butler] worker error:", e.message ?? e, e);
+  });
+  console.log("[butler] inference worker spawned");
+  return worker;
+}
+
+/**
+ * @param {string} modelId
+ * @param {(data: any) => void} [onProgress]
+ * @param {{ contextWindowSize?: number }} [opts]
+ *   contextWindowSize: raise the model's KV-cache context window above the
+ *   MLC prebuilt default of 4096 (see appConfigWithContext). Pass this when
+ *   tool calling is enabled; omit for plain chat to keep VRAM lower.
+ */
+export async function loadModel(modelId, onProgress, opts) {
+  if (loadedModelId === modelId && model) return;
+  if (model) await unload();
+  const cb = onProgress ?? (() => {});
+  // Pass a Worker via the provider's `worker` option so generation runs
+  // off the main thread — without this, big models freeze the desktop
+  // UI during streaming and tool dispatch.
+  model = webLLM(modelId, { worker: ensureWorker(), initProgressCallback: cb });
+  // getEngine/engine are typed private on WebLLMLanguageModel, but preloading
+  // the engine (and unloading it below) is the supported lifecycle hook.
+  // getEngine(options) merges `options` into the MLCEngineConfig, so a custom
+  // `appConfig` (with the bumped context_window_size override) takes effect.
+  const engineOpts = opts?.contextWindowSize
+    ? { appConfig: appConfigWithContext(modelId, opts.contextWindowSize) }
+    : {};
+  await /** @type {any} */ (model).getEngine(engineOpts, cb);
+  loadedModelId = modelId;
+}
+
+export async function unload() {
+  if (!model) return;
+  try {
+    await /** @type {any} */ (model).engine?.unload?.();
+  } catch (e) {
+    console.warn("[butler] unload error", e);
+  }
+  model = null;
+  loadedModelId = null;
+  // Tear down the Worker too — keeping it across model switches risks
+  // a stale engine handle inside the worker context.
+  if (worker) {
+    worker.terminate();
+    worker = null;
+  }
+}

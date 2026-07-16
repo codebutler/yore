@@ -20,7 +20,7 @@ import {
 import { pickPath } from "../../file-picker.js";
 import { alertDialog, promptDialog } from "../../dialog.js";
 import { recordForFile } from "../../external-drop.js";
-import { openArchive } from "./engine.js";
+import { openArchive } from "./engine.ts";
 import { childrenOf, segs, summarize, formatSize, typeLabel, type ArchiveEntry } from "./tree.ts";
 
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif"]);

@@ -10,5 +10,5 @@ export const manifest = {
   // it here makes Add/Remove Programs list it under this app and ownerOfPackage("linux")
   // resolve to "linux". The boot path still installs/updates it via linux-channel.js.
   packages: ["linux"],
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };

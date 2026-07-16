@@ -33,7 +33,7 @@ await page.evaluate(() => {
 const mounted = await page.evaluate(async () => {
   const { createNinePServer } = await import("/vendor/linux-wasm/runtime/ninep/server.js");
   const { MemVfs } = await import("/vendor/linux-wasm/runtime/ninep/mem-vfs.js");
-  const { serveGuestFs } = await import("/js/linux/guest-fs.js");
+  const { serveGuestFs } = await import("/js/linux/guest-fs.ts");
   const vfs = await import("/js/vfs/index.js");
 
   const desktop = (name, exec, categories, comment = "") =>

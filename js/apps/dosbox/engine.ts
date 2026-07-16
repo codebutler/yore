@@ -32,7 +32,7 @@
 // loader itself stays an untyped vendored blackbox — its surface is
 // described here with small structural interfaces, not `any`.
 
-import { createFsBridge } from "../../wasm-fs/index.js";
+import { createFsBridge } from "../../wasm-fs/index.ts";
 import type { EmscriptenFS } from "../../emscripten-types.ts";
 
 const LOADER_URL = "vendor/dosbox/js-dos.js";

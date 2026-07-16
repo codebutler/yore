@@ -31,13 +31,13 @@ import {
   TOOL_CONTEXT_WINDOW,
   modelById,
   modelSupportsNativeTools,
-} from "./models.js";
+} from "./models.ts";
 import { streamText, z } from "../../../vendor/web-llm/web-llm.mjs";
-import { TOOLS } from "./tools.js";
-import { runGrammarToolTurn, runNativeToolTurn } from "./tool-loop.js";
-import * as llm from "./llm.js";
+import { TOOLS } from "./tools.ts";
+import { runGrammarToolTurn, runNativeToolTurn } from "./tool-loop.ts";
+import * as llm from "./llm.ts";
 import { STANDARD_ANIMATIONS } from "./agent.ts";
-import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.js";
+import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.ts";
 import { now } from "../../time.js";
 import { createButlerStore } from "./store.ts";
 import { formatSize } from "./butler-model.ts";
@@ -340,7 +340,7 @@ export function create() {
     // wizard; once installed this resolves instantly (100% cache hits).
     if (entry.pkgId) {
       try {
-        const { ensurePackage } = await import("../../packages/install.js");
+        const { ensurePackage } = await import("../../packages/install.ts");
         await ensurePackage(entry.pkgId);
       } catch (e: any) {
         const cancelled = e?.name === "CancelError";

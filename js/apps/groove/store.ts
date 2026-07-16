@@ -3,7 +3,7 @@
 // bun-test rule. See .claude/rules/gui-apps.md "Views are UI-only".
 
 import { storage } from "../../app-state.js";
-import { VOICES } from "./drums.js";
+import { VOICES } from "./drums.ts";
 
 export const STEP_COUNT = 16;
 export const STORAGE_KEY = "cb-groove-state";

@@ -12,13 +12,13 @@
 
 import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { current as currentIdentity } from "../../identity.js";
-import * as settings from "./settings.js";
-import * as library from "./library.js";
-import * as net from "./net.js";
-import * as peerState from "./peer-state.js";
-import * as transfer from "./transfer.js";
-import * as lobby from "./lobby.js";
-import * as wishlist from "./wishlist.js";
+import * as settings from "./settings.ts";
+import * as library from "./library.ts";
+import * as net from "./net.ts";
+import * as peerState from "./peer-state.ts";
+import * as transfer from "./transfer.ts";
+import * as lobby from "./lobby.ts";
+import * as wishlist from "./wishlist.ts";
 import { formatWireLink, parseWireLink } from "./wire-model.ts";
 
 // ── Row shapes the view renders ──────────────────────────────────────

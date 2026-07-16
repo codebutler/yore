@@ -15,7 +15,7 @@ import {
   shuffle as shuffleRaw,
   isRed as isRedRaw,
   SUITS as SUITS_RAW,
-} from "../../../card-engine/deck.js";
+} from "../../../card-engine/deck.ts";
 import {
   makePile as makePileRaw,
   pushCard as pushCardRaw,
@@ -23,23 +23,23 @@ import {
   relayout as relayoutRaw,
   relayoutAll as relayoutAllRaw,
   animateToSlot as animateToSlotRaw,
-} from "../../../card-engine/pile.js";
+} from "../../../card-engine/pile.ts";
 import {
   makeCardEl as makeCardElRaw,
   setFaceUp as setFaceUpRaw,
   CARD_W as CARD_W_RAW,
   CARD_H as CARD_H_RAW,
-} from "../../../card-engine/card-el.js";
-import { makeDnd as makeDndRaw } from "../../../card-engine/dnd.js";
+} from "../../../card-engine/card-el.ts";
+import { makeDnd as makeDndRaw } from "../../../card-engine/dnd.ts";
 import {
   flipCard as flipCardRaw,
   winWaterfall as winWaterfallRaw,
   staggerSequence as staggerSequenceRaw,
   moveTo as moveToRaw,
   fadeOut as fadeOutRaw,
-} from "../../../card-engine/anim.js";
-import { play as sfxRaw } from "../../../card-engine/sfx.js";
-import { getMeta as getMetaRaw, setMeta as setMetaRaw } from "../../../card-engine/persist.js";
+} from "../../../card-engine/anim.ts";
+import { play as sfxRaw } from "../../../card-engine/sfx.ts";
+import { getMeta as getMetaRaw, setMeta as setMetaRaw } from "../../../card-engine/persist.ts";
 
 // ── Domain types ──────────────────────────────────────────────────────
 

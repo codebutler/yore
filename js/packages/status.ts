@@ -5,10 +5,10 @@
 // control panel (js/apps/settings-packages/); pure aside from the injected
 // VFS/registry reads, so it's headless-importable per the bun-test rule.
 
-import { listPackages } from "./registry.js";
-import { resolvePackageEntry } from "./channel.js";
-import { filesStatus, removeFiles, readReceipt } from "./files-install.js";
-import { cacheFileStore } from "./file-store.js";
+import { listPackages } from "./registry.ts";
+import { resolvePackageEntry } from "./channel.ts";
+import { filesStatus, removeFiles, readReceipt } from "./files-install.ts";
+import { cacheFileStore } from "./file-store.ts";
 import { stat } from "../vfs/index.js";
 
 const DISCS_DIR = "/Home/Library/Discs";

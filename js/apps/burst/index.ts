@@ -22,8 +22,8 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../wind
 import { on as busOn } from "../../bus.js";
 import { getAllInstanceWindows } from "../../app-mount.js";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
-import { makeShareInfo } from "../../collab/share-dialogs.js";
-import { buildJoinUrl } from "../../collab/invite.js";
+import { makeShareInfo } from "../../collab/share-dialogs.ts";
+import { buildJoinUrl } from "../../collab/invite.ts";
 import { buildBurstView, type BurstViewHandle, type BurstViewOpts } from "./view.ts";
 import { createBurstDriver, bindPageHide, type BurstEntry } from "./burst-window.ts";
 
@@ -137,7 +137,7 @@ export function create() {
   // The sharing module is lazy — the network stack stays offline until Collab.
   let _share: any = null;
   async function shareModule(): Promise<any> {
-    if (!_share) _share = await import("./share.js");
+    if (!_share) _share = await import("./share.ts");
     return _share;
   }
 
@@ -262,7 +262,7 @@ export function create() {
 
   async function openUrl(url: unknown): Promise<void> {
     if (!(url instanceof URL)) return;
-    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.js");
+    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.ts");
     const params = parseJoinParams(url);
     if (!params) return;
     const roomId = await roomIdForSecret(params.secret);
@@ -295,7 +295,7 @@ export function create() {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
-      const { restoreDrafts, createDraft } = await import("../../document-window.js");
+      const { restoreDrafts, createDraft } = await import("../../document-window.ts");
       if (liveBursts().length === 0) {
         const opened = await restoreDrafts(burstDocumentCfg);
         if (opened > 0) return;

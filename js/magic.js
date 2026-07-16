@@ -19,7 +19,7 @@
 import { createModuleWorker } from "./make-worker.js";
 import { SNIFF_HEAD_BYTES } from "./magic-core.js";
 
-const WORKER_URL = new URL("./magic-worker.js", import.meta.url);
+const WORKER_URL = new URL("./magic-worker.ts", import.meta.url);
 const MAX_BATCH = 64; // bounds the worker's transient MemVfs (~32 MB worst case)
 
 let worker = /** @type {Worker | null} */ (null);

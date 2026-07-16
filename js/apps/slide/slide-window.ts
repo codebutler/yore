@@ -27,16 +27,16 @@ import {
   duplicateCard as modelDuplicateCard,
   assignBg,
   TRANSITIONS,
-} from "./model.js";
-import { stampLine, strokeRect, strokeEllipse, floodFill } from "../../pixel-draw.js";
-import { createHistory, historyKeydown } from "../../undo-history.js";
-import { markDocumentEdited } from "../../document-window.js";
+} from "./model.ts";
+import { stampLine, strokeRect, strokeEllipse, floodFill } from "../../pixel-draw.ts";
+import { createHistory, historyKeydown } from "../../undo-history.ts";
+import { markDocumentEdited } from "../../document-window.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.js";
-import { savedRangeWithin, restoreRange } from "../../shadow-selection.js";
+import { savedRangeWithin, restoreRange } from "../../shadow-selection.ts";
 import { tooltip } from "../../tooltip.js";
 import type { SlideViewHandle } from "./view.ts";
 import { SAVE_DEBOUNCE_MS, UNDO_MAX, stripSlideNav, truncate } from "./slide-model.ts";
-import { createSelect } from "../../components/cb-select.js";
+import { createSelect } from "../../components/cb-select.ts";
 import { Box, FieldLabel, Input, TextArea, Button } from "../../../sdk/gui/toolkit.ts";
 
 const ERASER = "#ffffff";
@@ -352,7 +352,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   async function insertClipart(): Promise<void> {
     if (entry.playState) return;
     setTool("pointer");
-    const { openClipartPicker } = await import("../../clipart.js");
+    const { openClipartPicker } = await import("../../clipart.ts");
     const result = await openClipartPicker();
     if (!result) return;
     const stack = entry.stack!;
@@ -1065,7 +1065,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     view.setPlayActive(true);
 
     let scriptsSession: { dispose(): void; run(src: string): unknown } | null = null;
-    const scriptsPromise = import("./script.js").then(({ createScriptSession }) => {
+    const scriptsPromise = import("./script.ts").then(({ createScriptSession }) => {
       scriptsSession = createScriptSession({
         go: (i: number) => gotoIndex(i),
         count: stack.cards.length,
@@ -1092,7 +1092,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       } else if (obj.link.kind === "script") {
         (await scriptsPromise).run(obj.link.src);
       } else {
-        const { executeLink } = await import("./link.js");
+        const { executeLink } = await import("./link.ts");
         executeLink(entry.win, obj.link);
       }
     };
@@ -1122,7 +1122,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
         height: stack.height,
       });
       if (stack.current !== p) {
-        const { playTransition } = await import("./transition.js");
+        const { playTransition } = await import("./transition.ts");
         playTransition(cardEl, card.transition);
       }
     }
@@ -1155,8 +1155,8 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   async function exportPdf(): Promise<unknown> {
     const stack = entry.stack;
     if (!stack) return null;
-    const { bgForCard: bgFor } = await import("./model.js");
-    const { pdfFromElementPages } = await import("../../export-pdf.js");
+    const { bgForCard: bgFor } = await import("./model.ts");
+    const { pdfFromElementPages } = await import("../../export-pdf.ts");
     const holder = document.createElement("div");
     holder.style.cssText = "position:absolute;left:-100000px;top:0;pointer-events:none;";
     stage.appendChild(holder);

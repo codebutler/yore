@@ -15,7 +15,7 @@
 
 import { mountToolkitWindow } from "../../gui-app.ts";
 import { closeWindow, showWindowGroup } from "../../window-actions.js";
-import { toMacKeyCode } from "../../wasm-worker/keymap.js";
+import { toMacKeyCode } from "../../wasm-worker/keymap.ts";
 import { buildExecutorView } from "./view.ts";
 
 // ── wasm ABI (byte-for-byte sync with vendor/executor pcbridge.cpp) ──────

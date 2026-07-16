@@ -14,12 +14,12 @@
 // stays .js. overlay.ts is a sibling DOM-typed driver, also registered in
 // tsconfig.drivers.json (they read the shared `entry` + the model helpers).
 
-import { createHistory, historyKeydown } from "../../undo-history.js";
-import { markDocumentEdited } from "../../document-window.js";
+import { createHistory, historyKeydown } from "../../undo-history.ts";
+import { markDocumentEdited } from "../../document-window.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.js";
-import { restoreRange } from "../../shadow-selection.js";
+import { restoreRange } from "../../shadow-selection.ts";
 import { notify } from "../../notify.js";
-import { recalc } from "./formula.js";
+import { recalc } from "./formula.ts";
 import type { SheetViewHandle } from "./view.ts";
 import {
   cellRef,

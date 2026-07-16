@@ -20,8 +20,8 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../wind
 import { on as busOn } from "../../bus.js";
 import { getAllInstanceWindows } from "../../app-mount.js";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
-import { makeShareInfo } from "../../collab/share-dialogs.js";
-import { buildJoinUrl } from "../../collab/invite.js";
+import { makeShareInfo } from "../../collab/share-dialogs.ts";
+import { buildJoinUrl } from "../../collab/invite.ts";
 import { buildSheetView, type SheetViewHandle, type SheetViewOpts } from "./view.ts";
 import { createSheetDriver, bindSheetHide, type SheetEntry } from "./sheet-window.ts";
 import { pathLabel, emptyBody, emptyBodyJson, toCsv } from "./sheet-model.ts";
@@ -105,7 +105,7 @@ export function create() {
         const entry = win._instance as SheetEntry | undefined;
         if (!entry?.driver) return null;
         if (format === "csv") return toCsv(entry.state);
-        const { pdfFromTallElement } = await import("../../export-pdf.js");
+        const { pdfFromTallElement } = await import("../../export-pdf.ts");
         return pdfFromTallElement(entry.driver.buildExportTable(), { background: "#ffffff" });
       },
     },
@@ -124,7 +124,7 @@ export function create() {
   // Collab module is lazy — the network stack stays offline until Share.
   let _share: any = null;
   async function shareModule(): Promise<any> {
-    if (!_share) _share = await import("./share.js");
+    if (!_share) _share = await import("./share.ts");
     return _share;
   }
 
@@ -252,7 +252,7 @@ export function create() {
       if (typeof url === "string") show();
       return;
     }
-    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.js");
+    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.ts");
     const params = parseJoinParams(u);
     if (!params) {
       show();
@@ -287,7 +287,7 @@ export function create() {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
-      const { restoreDrafts, createDraft } = await import("../../document-window.js");
+      const { restoreDrafts, createDraft } = await import("../../document-window.ts");
       if (liveSheets().length === 0) {
         const opened = await restoreDrafts(sheetDocumentCfg);
         if (opened > 0) return;

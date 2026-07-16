@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { extractExports, extractHeader } from "../js/apps/help/api-doc.js";
+import { extractExports, extractHeader } from "../js/apps/help/api-doc.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const JS_DIR = join(ROOT, "js");

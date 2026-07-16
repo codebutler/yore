@@ -42,8 +42,8 @@ import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
 import { loadAppModule } from "../../app-registry.js";
 import { networkState } from "../../network/index.js";
 import { now } from "../../time.js";
-import { setLastReadTs } from "../../chirp/store.js";
-import { getMedia, hasMedia, putMedia } from "../../chirp/store.js";
+import { setLastReadTs } from "../../chirp/store.ts";
+import { getMedia, hasMedia, putMedia } from "../../chirp/store.ts";
 import {
   like as netLike,
   post as netPost,
@@ -54,8 +54,8 @@ import {
   search as netSearch,
   setRelayMode,
   isRelayMode,
-} from "../../chirp/net.js";
-import { MAX_MEDIA_BYTES, MediaTooLargeError, mediaKind, prepareMedia } from "../../chirp/media.js";
+} from "../../chirp/net.ts";
+import { MAX_MEDIA_BYTES, MediaTooLargeError, mediaKind, prepareMedia } from "../../chirp/media.ts";
 import {
   addToList,
   createList,
@@ -69,8 +69,8 @@ import {
   unblock as doUnblock,
   mute as doMute,
   unmute as doUnmute,
-} from "../../chirp/lists.js";
-import { getRelayStats } from "../../chirp/store.js";
+} from "../../chirp/lists.ts";
+import { getRelayStats } from "../../chirp/store.ts";
 import {
   linkLabel,
   MAX_CHARS,

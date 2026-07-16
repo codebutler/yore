@@ -24,17 +24,17 @@
 // untyped, so this file wraps each import with a small typed function at the
 // seam rather than letting `any` leak into the game logic below.
 
-import { makeDeck as makeDeckRaw, shuffle as shuffleRaw } from "../../card-engine/deck.js";
+import { makeDeck as makeDeckRaw, shuffle as shuffleRaw } from "../../card-engine/deck.ts";
 import {
   makePile as makePileRaw,
   pushCard as pushCardRaw,
   relayout as relayoutRaw,
   relayoutAll as relayoutAllRaw,
   animateToSlot as animateToSlotRaw,
-} from "../../card-engine/pile.js";
-import { setFaceUp as setFaceUpRaw } from "../../card-engine/card-el.js";
-import { moveTo as moveToRaw } from "../../card-engine/anim.js";
-import { play as sfxRaw } from "../../card-engine/sfx.js";
+} from "../../card-engine/pile.ts";
+import { setFaceUp as setFaceUpRaw } from "../../card-engine/card-el.ts";
+import { moveTo as moveToRaw } from "../../card-engine/anim.ts";
+import { play as sfxRaw } from "../../card-engine/sfx.ts";
 
 // ── Domain types ──────────────────────────────────────────────────────
 

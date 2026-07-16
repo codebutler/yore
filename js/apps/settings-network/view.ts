@@ -47,8 +47,8 @@ import {
   isEnabled,
   getStatus,
   TOPIC_VNET_STATE,
-} from "../../vnet/index.js";
-import { validateConfig, parseCidr, maskToPrefix, parseDnsRecords } from "../../vnet/config.js";
+} from "../../vnet/index.ts";
+import { validateConfig, parseCidr, maskToPrefix, parseDnsRecords } from "../../vnet/config.ts";
 
 // vnet is an inferred-typed .js module — widen its shapes once at the boundary.
 interface VnetPort {

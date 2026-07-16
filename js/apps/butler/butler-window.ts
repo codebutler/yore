@@ -11,7 +11,7 @@
 // no-DOM gate), zero `any`. The pure agent helpers + STANDARD_ANIMATIONS stay in
 // agent.js (with agent.test.js); the pure reply/label helpers in butler-model.ts.
 
-import { createVoice } from "../../tts/index.js";
+import { createVoice } from "../../tts/index.ts";
 import { createAgent, STANDARD_ANIMATIONS } from "./agent.ts";
 import { splitStageDirections } from "./butler-model.ts";
 import { effect } from "../../../sdk/gui/reactive.ts";

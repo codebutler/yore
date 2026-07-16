@@ -59,8 +59,8 @@ import {
   styleFromObject,
   applyStyle as applyStyleModel,
   addStyle,
-} from "./model.js";
-import { serialize, parse } from "./serialize.js";
+} from "./model.ts";
+import { serialize, parse } from "./serialize.ts";
 import { renderDoc, drawSelection, drawPathEdit, pathData } from "./render.ts";
 import {
   createPanelsView,
@@ -77,8 +77,8 @@ import {
   type BurstPanelsCallbacks,
   type BurstPanelsHandle,
 } from "./panels.ts";
-import { createHistory, historyKeydown } from "../../undo-history.js";
-import { markDocumentEdited } from "../../document-window.js";
+import { createHistory, historyKeydown } from "../../undo-history.ts";
+import { markDocumentEdited } from "../../document-window.ts";
 import { isTextInput } from "../../keyboard.js";
 import { activateWindow } from "../../windows.js";
 import { readById, readBlob, writeById, isWritablePath } from "../../vfs/index.js";
@@ -1193,7 +1193,7 @@ async function booleanSelection(entry: BurstEntry, op: string): Promise<void> {
   if (entry.readOnly) return;
   const ordered = orderedSelection(entry);
   if (ordered.length < 2) return;
-  const { canBoolean, booleanOp } = await import("./boolean.js");
+  const { canBoolean, booleanOp } = await import("./boolean.ts");
   if (!ordered.every(canBoolean)) return;
   const result = booleanOp(entry.doc, ordered, op) as BurstObj | null;
   if (!result) return;

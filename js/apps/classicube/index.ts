@@ -21,7 +21,7 @@
 
 import { toolkitApp } from "../../gui-app.ts";
 import { alertDialog } from "../../dialog.js";
-import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.js";
+import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
 import { buildClassicubeView, type ClassicubeView } from "./view.ts";
 
 export function create() {

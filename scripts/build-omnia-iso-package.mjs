@@ -14,8 +14,8 @@
 //     --content-type application/x-iso9660-image --remote
 // Verify: curl -I https://pc-previews.eric-c6b.workers.dev/packages/omnia/1.iso
 
-import { buildIso } from "../js/vfs/iso-builder.js";
-import { sha256Hex } from "../js/packages/verify.js";
+import { buildIso } from "../js/vfs/iso-builder.ts";
+import { sha256Hex } from "../js/packages/verify.ts";
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";

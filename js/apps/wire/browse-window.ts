@@ -23,9 +23,9 @@ import {
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
 import { showWindowGroup } from "../../window-actions.js";
-import * as net from "./net.js";
-import * as peerState from "./peer-state.js";
-import * as transfer from "./transfer.js";
+import * as net from "./net.ts";
+import * as peerState from "./peer-state.ts";
+import * as transfer from "./transfer.ts";
 import { fmtBytes } from "./wire-model.ts";
 
 interface BrowseEntry {

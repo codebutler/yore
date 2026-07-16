@@ -20,8 +20,8 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../wind
 import { on as busOn } from "../../bus.js";
 import { getAllInstanceWindows } from "../../app-mount.js";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
-import { makeShareInfo } from "../../collab/share-dialogs.js";
-import { buildJoinUrl } from "../../collab/invite.js";
+import { makeShareInfo } from "../../collab/share-dialogs.ts";
+import { buildJoinUrl } from "../../collab/invite.ts";
 import { buildPageView, type PageViewHandle, type PageViewOpts } from "./view.ts";
 import { createPageDriver, bindPageHide, type PageEntry } from "./page-window.ts";
 import { pathLabel } from "./page-model.ts";
@@ -96,10 +96,10 @@ export function create() {
         const entry = win._instance as PageEntry | undefined;
         if (!entry?.editor) return null;
         if (format === "pdf") {
-          const { pdfFromTallElement } = await import("../../export-pdf.js");
+          const { pdfFromTallElement } = await import("../../export-pdf.ts");
           return pdfFromTallElement(entry.editor, { background: "#ffffff" });
         }
-        const { toHtmlDocument, toMarkdown } = await import("./export.js");
+        const { toHtmlDocument, toMarkdown } = await import("./export.ts");
         return format === "html" ? toHtmlDocument(entry) : toMarkdown(entry);
       },
     },
@@ -118,7 +118,7 @@ export function create() {
   // Collab module is lazy — the network stack stays offline until Share.
   let _share: any = null;
   async function shareModule(): Promise<any> {
-    if (!_share) _share = await import("./share.js");
+    if (!_share) _share = await import("./share.ts");
     return _share;
   }
 
@@ -251,7 +251,7 @@ export function create() {
       if (typeof url === "string") show();
       return;
     }
-    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.js");
+    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.ts");
     const params = parseJoinParams(u);
     if (!params) {
       show();
@@ -286,7 +286,7 @@ export function create() {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
-      const { restoreDrafts, createDraft } = await import("../../document-window.js");
+      const { restoreDrafts, createDraft } = await import("../../document-window.ts");
       if (livePages().length === 0) {
         const opened = await restoreDrafts(pageDocumentCfg);
         if (opened > 0) return;

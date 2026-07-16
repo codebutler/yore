@@ -22,7 +22,7 @@ import {
   BATTERY,
   BALLOON,
   RUBBERBAND,
-} from "./sprites.js";
+} from "./sprites.ts";
 import {
   ventHitbox,
   rectsOverlap,
@@ -36,8 +36,8 @@ import {
   tickClock,
   clockHitbox,
   pickupHitbox,
-} from "./entities.js";
-import { ROOMS, START_ROOM_ID, spawnFor } from "./rooms.js";
+} from "./entities.ts";
+import { ROOMS, START_ROOM_ID, spawnFor } from "./rooms.ts";
 
 // ── Types ──────────────────────────────────────────────────────────
 // One shared shape for the game state — every step/render helper takes

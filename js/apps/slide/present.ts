@@ -10,10 +10,10 @@
 // only, so this doesn't create a runtime import cycle with its caller).
 
 import { renderCard } from "./render.ts";
-import { executeLink } from "./link.js";
-import { bgForCard } from "./model.js";
-import { playTransition } from "./transition.js";
-import { createScriptSession } from "./script.js";
+import { executeLink } from "./link.ts";
+import { bgForCard } from "./model.ts";
+import { playTransition } from "./transition.ts";
+import { createScriptSession } from "./script.ts";
 import { importCss } from "../../css-import.js";
 import type { SlideEntry, SlideWin, SlideBackground, SlideLink, SlideObj } from "./slide-window.ts";
 

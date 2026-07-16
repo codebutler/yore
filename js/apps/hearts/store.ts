@@ -9,7 +9,7 @@
 // load, so this module is NOT bun-tested (the headless-import rule). Pure,
 // testable helpers live in solitaire/store.ts; hearts has none worth a test.
 
-import { isMuted, setMuted } from "../../card-engine/sfx.js";
+import { isMuted, setMuted } from "../../card-engine/sfx.ts";
 
 export const GAME_ID = "hearts";
 

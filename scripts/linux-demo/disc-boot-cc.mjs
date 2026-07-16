@@ -80,7 +80,7 @@ await page.waitForSelector("cb-taskbar", { timeout: 20000 });
 
 // Verify our route URL matches the live registry entry (catch a registry bump).
 const linuxBaseUrl = await page.evaluate(async () => {
-  const { getPackage } = await import("/js/packages/registry.js");
+  const { getPackage } = await import("/js/packages/registry.ts");
   return getPackage("linux-base").url;
 });
 if (linuxBaseUrl !== SQUASHFS_URL) {

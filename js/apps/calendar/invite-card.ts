@@ -31,10 +31,10 @@ import { Box, Span, Label, Button, type Widget } from "../../../sdk/gui/toolkit.
 import {
   current as currentMailIdentity,
   loadOrCreate as loadMailIdentity,
-} from "../../mail/identity.js";
-import { respondToInvite } from "./invites.js";
-import { categoryColor, categoryFor } from "./categories.js";
-import { formatDateLong, formatTimeRange } from "./util/date.js";
+} from "../../mail/identity.ts";
+import { respondToInvite } from "./invites.ts";
+import { categoryColor, categoryFor } from "./categories.ts";
+import { formatDateLong, formatTimeRange } from "./util/date.ts";
 
 // The slice of the invite payload this card reads (mirrors invites.js's
 // `invitePayload()` — the calendar-invite envelope's JSON `body`).

@@ -71,9 +71,9 @@ import {
   kvVersions,
   kvRestore,
   TOPIC_KV_CHANGED,
-} from "../../net-web/storage.js";
-import { getLog, getStats, clearLog, subscribe as subLog } from "../../net-web/request-log.js";
-import { KIND_INFO, KIND_GET, KIND_POST } from "../../net-web/protocol.js";
+} from "../../net-web/storage.ts";
+import { getLog, getStats, clearLog, subscribe as subLog } from "../../net-web/request-log.ts";
+import { KIND_INFO, KIND_GET, KIND_POST } from "../../net-web/protocol.ts";
 import { buildFileNodes, loadKvRows } from "./store.ts";
 
 const KIND_LABEL: Record<string, string> = {

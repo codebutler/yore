@@ -17,9 +17,9 @@ import {
   formatDateShort,
   formatDateLong,
   formatTime,
-} from "../util/date.js";
-import { categoryColor } from "../categories.js";
-import { expandEvents } from "../recurrence.js";
+} from "../util/date.ts";
+import { categoryColor } from "../categories.ts";
+import { expandEvents } from "../recurrence.ts";
 import { openContextMenu } from "../../../../sdk/gui/menu.ts";
 import { now } from "../../../time.js";
 import { brighten, type CalEvent } from "./common.ts";

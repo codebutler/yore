@@ -50,7 +50,7 @@ import {
   alignInDoc,
   alignObjects,
   distributeObjects,
-} from "./model.js";
+} from "./model.ts";
 
 // ── Domain shapes (the panel-facing subset — see file header) ──────────
 export type BurstId = number | string;

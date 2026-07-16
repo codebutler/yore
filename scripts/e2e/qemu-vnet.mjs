@@ -52,7 +52,7 @@ await page.waitForTimeout(1500);
 
 // ── 1. vnet up + 9P listening ────────────────────────────────────────────────
 const status = await page.evaluate(async () => {
-  const vnet = await import("/js/vnet/index.js");
+  const vnet = await import("/js/vnet/index.ts");
   await vnet.enable({ persist: false });
   return vnet.getStatus();
 });

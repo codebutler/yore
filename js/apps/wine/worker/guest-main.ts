@@ -39,7 +39,7 @@ import {
   type WineExports,
 } from "../wine-common.ts";
 import { makeMirrorBridge, wrapVfsForMirror, type GuestFs, type MirrorBridge } from "../mirror.ts";
-import { createPendingOps } from "../../../wasm-fs/paths.js";
+import { createPendingOps } from "../../../wasm-fs/paths.ts";
 import { installWorkerShim } from "./shim.ts";
 import { createWorkerAudio } from "./audio.ts";
 import {

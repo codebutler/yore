@@ -19,9 +19,9 @@ import {
   savedRangeWithin,
   restoreRange,
   selectionInside,
-} from "../../shadow-selection.js";
-import { createHistory, historyKeydown } from "../../undo-history.js";
-import { markDocumentEdited } from "../../document-window.js";
+} from "../../shadow-selection.ts";
+import { createHistory, historyKeydown } from "../../undo-history.ts";
+import { markDocumentEdited } from "../../document-window.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.js";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "../../url-schemes.js";
 import { customDialog } from "../../dialog.js";
@@ -457,7 +457,7 @@ export function createPageDriver(
 
   async function insertFancyText(): Promise<void> {
     const savedRange = savedRangeWithin(entry.root, editor);
-    const { openFancyTextPicker, renderFancyText } = await import("../../fancytext.js");
+    const { openFancyTextPicker, renderFancyText } = await import("../../fancytext.ts");
     const result = await openFancyTextPicker({ initialText: "", initialStyle: null });
     if (!result) {
       editor.focus();
@@ -473,7 +473,7 @@ export function createPageDriver(
 
   async function insertClipart(): Promise<void> {
     const savedRange = savedRangeWithin(entry.root, editor);
-    const { openClipartPicker } = await import("../../clipart.js");
+    const { openClipartPicker } = await import("../../clipart.ts");
     const result = await openClipartPicker();
     if (!result) {
       editor.focus();
@@ -714,7 +714,7 @@ export function createPageDriver(
     const ft = (e.target as HTMLElement | null)?.closest("svg.fancytext");
     if (!ft) return;
     e.preventDefault();
-    const { openFancyTextPicker, renderFancyText } = await import("../../fancytext.js");
+    const { openFancyTextPicker, renderFancyText } = await import("../../fancytext.ts");
     const result = await openFancyTextPicker({
       initialText: ft.getAttribute("data-text") || "",
       initialStyle: (Number(ft.getAttribute("data-style")) || null) as null,

@@ -22,11 +22,11 @@ import {
   updateEvent,
   deleteEvent,
   getEvent,
-} from "./store.js";
-import { installRsvpListener, INVITE_KIND, sendInvite } from "./invites.js";
+} from "./store.ts";
+import { installRsvpListener, INVITE_KIND, sendInvite } from "./invites.ts";
 import { renderInviteCard } from "./invite-card.ts";
-import { ensureTray } from "./tray.js";
-import { startOfMonth, startOfDay } from "./util/date.js";
+import { ensureTray } from "./tray.ts";
+import { startOfMonth, startOfDay } from "./util/date.ts";
 import { headerFor, filterByCategories, parseWhen, type ViewName } from "./calendar-model.ts";
 import { buildCalendarView, type CalendarViewHandle } from "./view.ts";
 import { createCalendarDriver, type CalendarDriver } from "./calendar-window.ts";
@@ -43,7 +43,7 @@ async function installMailIntegration(): Promise<void> {
   if (mailIntegrationInstalled) return;
   mailIntegrationInstalled = true;
   try {
-    const { registerPreviewRenderer } = await import("../../mail/preview-renderers.js");
+    const { registerPreviewRenderer } = await import("../../mail/preview-renderers.ts");
     registerPreviewRenderer(INVITE_KIND, renderInviteCard);
   } catch (e) {
     console.warn("[calendar] could not register Mail preview renderer:", e);

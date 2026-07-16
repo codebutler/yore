@@ -57,7 +57,7 @@ interface KeyboardModule {
 
 let appStylesPromise: Promise<AppStylesModule> | null = null;
 function loadAppStyles(): Promise<AppStylesModule> {
-  return (appStylesPromise ??= import("../../js/app-styles.js") as Promise<AppStylesModule>);
+  return (appStylesPromise ??= import("../../js/app-styles.ts") as Promise<AppStylesModule>);
 }
 let keyboardPromise: Promise<KeyboardModule> | null = null;
 function loadKeyboard(): Promise<KeyboardModule> {

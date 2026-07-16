@@ -21,8 +21,8 @@ import {
   addDays,
   WEEKDAY_CODES,
   WEEKDAY_SHORT,
-} from "./util/date.js";
-import { CATEGORIES } from "./categories.js";
+} from "./util/date.ts";
+import { CATEGORIES } from "./categories.ts";
 
 let counter = 0;
 
@@ -338,7 +338,7 @@ async function populateAttendeePicker(
   els.attendeeList.replaceChildren();
   let peers: Array<{ pubkey: string; screenName?: string; lastSeen?: number }> = [];
   try {
-    const { getKnownPeers } = await import("../../mail/net.js");
+    const { getKnownPeers } = await import("../../mail/net.ts");
     peers = getKnownPeers().sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
   } catch (e) {
     console.warn("[calendar] could not load peer roster:", e);

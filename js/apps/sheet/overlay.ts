@@ -193,7 +193,7 @@ interface FancyTextModule {
 }
 
 async function importFancyText(): Promise<FancyTextModule> {
-  return (await import("../../fancytext.js")) as unknown as FancyTextModule;
+  return (await import("../../fancytext.ts")) as unknown as FancyTextModule;
 }
 
 // Lazy-loaded FancyText renderer — kept as a module-level cache so we
@@ -245,7 +245,7 @@ function remountImage(entry: SheetEntry, record: SheetImage): void {
 // ── Inserts ───────────────────────────────────────────────────────────
 
 export async function insertClipart(entry: SheetEntry): Promise<void> {
-  const { openClipartPicker } = await import("../../clipart.js");
+  const { openClipartPicker } = await import("../../clipart.ts");
   const result = await openClipartPicker();
   if (!result) return;
   recordHistory(entry);

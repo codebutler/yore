@@ -14,10 +14,10 @@ await page.evaluate(() => localStorage.setItem("cb.boot.mobileWarningDismissed",
 // 1. Install via installCore against the same-origin fixture, with a fake UI
 //    (the wizard window is screenshotted separately in step 3).
 const result = await page.evaluate(async (base) => {
-  const { installCore } = await import("/js/packages/install.js");
-  const { verifyBytes, sha256Hex } = await import("/js/packages/verify.js");
+  const { installCore } = await import("/js/packages/install.ts");
+  const { verifyBytes, sha256Hex } = await import("/js/packages/verify.ts");
   const vfs = await import("/js/vfs/index.js");
-  const { mountIso, ejectIso } = await import("/js/vfs/iso-mount.js");
+  const { mountIso, ejectIso } = await import("/js/vfs/iso-mount.ts");
 
   // Compute the fixture's real hash so the entry matches what we serve.
   const buf = new Uint8Array(await (await fetch(base + "/test-fixtures/sample-disc.iso")).arrayBuffer());

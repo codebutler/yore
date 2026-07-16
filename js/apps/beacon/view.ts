@@ -56,13 +56,13 @@ import {
   stop as netStop,
   post as netPost,
   backfillFrom as netBackfillFrom,
-} from "../../beacon/net.js";
+} from "../../beacon/net.ts";
 import {
   getSubs,
   subscribe as doSubscribe,
   unsubscribe as doUnsubscribe,
   TOPIC_SUBS_CHANGED,
-} from "../../beacon/subs.js";
+} from "../../beacon/subs.ts";
 import {
   getSeen,
   getReadIds,
@@ -70,7 +70,7 @@ import {
   markUnread as storeMarkUnread,
   markManyRead,
   deleteMyEvent,
-} from "../../beacon/store.js";
+} from "../../beacon/store.ts";
 import {
   parseFollowTarget as parseFollowTargetPure,
   eventsForFeed as eventsForFeedPure,
@@ -79,10 +79,10 @@ import {
   totalUnread as totalUnreadPure,
   maybeBackfill as maybeBackfillPure,
   refreshAll as refreshAllPure,
-} from "../../beacon/feed-store.js";
+} from "../../beacon/feed-store.ts";
 import { promptDialog, alertDialog, confirmDialog } from "../../dialog.js";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
+import { mdToHtml, wrapMarkdownHtml } from "../../markdown.ts";
 import { on as busOn } from "../../bus.js";
 import { current } from "../../identity.js";
 import { now } from "../../time.js";

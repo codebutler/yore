@@ -32,9 +32,9 @@ import {
   setPreferredRate,
   RATE_MIN,
   RATE_MAX,
-} from "../../tts/index.js";
-import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.js";
-import { ALERT_PHRASES, alertPrefs, setAlertPrefs } from "../../tts/alerts.js";
+} from "../../tts/index.ts";
+import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.ts";
+import { ALERT_PHRASES, alertPrefs, setAlertPrefs } from "../../tts/alerts.ts";
 
 const SAMPLE_SENTENCE = "This is the system voice. The quick brown fox jumps over the lazy dog.";
 // The classic panel's discrete delay stops, as slider indexes.

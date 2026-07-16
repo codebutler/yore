@@ -17,7 +17,7 @@
 // (whose `files` list also exempts it from the no-DOM gate), zero `any`.
 // `entry` is the shared PageEntry from page-window.ts.
 
-import { editorSelection, savedRangeWithin, restoreRange } from "../../shadow-selection.js";
+import { editorSelection, savedRangeWithin, restoreRange } from "../../shadow-selection.ts";
 import { tooltip } from "../../tooltip.js";
 import type { PageEntry } from "./page-window.ts";
 

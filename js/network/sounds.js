@@ -42,7 +42,7 @@ const pending = new Map();
 function ensureWorker() {
   if (worker) return worker;
   try {
-    worker = new Worker(new URL("./modem-worker.js", import.meta.url), { type: "module" });
+    worker = new Worker(new URL("./modem-worker.ts", import.meta.url), { type: "module" });
     worker.onmessage = (e) => {
       const { id, error } = e.data;
       const resolve = pending.get(id);

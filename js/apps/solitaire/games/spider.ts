@@ -16,21 +16,38 @@
 //     13 cards are removed automatically.
 //   - Win: all 8 suit runs removed.
 //   - Empty column accepts any card / valid run.
+//
+// DOM-typed driver (`.claude/rules/gui-apps.md`'s `.hostEl()` seam): checked
+// with the real `dom` lib by tsconfig.drivers.json, zero `any`. See
+// `./types.ts` for the shared card-engine seam + GameCtx/GameHandle
+// vocabulary (also used by klondike/freecell/pyramid.ts).
 
-import { makeDecks, shuffle, SUITS } from "../../../card-engine/deck.js";
 import {
+  SUITS,
+  makeDecks,
+  shuffle,
   makePile,
   pushCard,
   topCard,
   relayout,
   relayoutAll,
   animateToSlot,
-} from "../../../card-engine/pile.js";
-import { setFaceUp, CARD_W, CARD_H } from "../../../card-engine/card-el.js";
-import { makeDnd } from "../../../card-engine/dnd.js";
-import { flipCard, staggerSequence } from "../../../card-engine/anim.js";
-import { play as sfx } from "../../../card-engine/sfx.js";
-import { getMeta, setMeta } from "../../../card-engine/persist.js";
+  setFaceUp,
+  CARD_W,
+  CARD_H,
+  makeDnd,
+  flipCard,
+  staggerSequence,
+  sfx,
+  getMeta,
+  setMeta,
+  type Card,
+  type CardSnap,
+  type Pile,
+  type Dnd,
+  type GameCtx,
+  type Suit,
+} from "./types.ts";
 
 const GAP = 12;
 const STEP = CARD_W + GAP;
@@ -47,20 +64,34 @@ const TABLEAU_Y = CARD_H + 24;
 export const id = "spider";
 export const label = "Spider";
 
-export function mount(boardEl, ctx) {
-  let piles = {};
-  let dnd = null;
+// snapshot() returns `completed` flattened alongside the per-pile card
+// arrays (not nested), so the type has to allow both value shapes on the
+// same index signature.
+interface SpiderSnapshot {
+  completed?: number;
+  [pileId: string]: CardSnap[] | number | undefined;
+}
+interface SpiderSaved {
+  piles?: SpiderSnapshot;
+}
+function isSpiderSaved(x: unknown): x is SpiderSaved {
+  return typeof x === "object" && x !== null && "piles" in x;
+}
+
+export function mount(boardEl: HTMLElement, ctx: GameCtx) {
+  let piles: Record<string, Pile> = {};
+  let dnd: Dnd | null = null;
   let won = false;
   let completed = 0;
-  let suits = getMeta().spiderSuits || 1;
+  let suits: number = getMeta().spiderSuits || 1;
 
-  function suitsFor(level) {
+  function suitsFor(level: number): Suit[] {
     if (level === 1) return ["♠"];
     if (level === 2) return ["♠", "♥"];
     return SUITS;
   }
 
-  function build() {
+  function build(): void {
     boardEl.replaceChildren();
     piles = {};
     piles.stock = makePile({
@@ -80,39 +111,41 @@ export function mount(boardEl, ctx) {
     for (let i = 0; i < NCOLS; i++) {
       const tid = "T" + i;
       piles[tid] = makePile({ id: tid, type: "tableau", x: i * STEP, y: TABLEAU_Y });
-      piles[tid].maxHeight = TABLEAU_MAX_H;
+      (piles[tid] as Pile).maxHeight = TABLEAU_MAX_H;
     }
     for (const p of Object.values(piles)) boardEl.appendChild(p.el);
   }
 
-  let cancelDeal = null;
-  function deal() {
+  let cancelDeal: (() => void) | null = null;
+  function deal(): void {
     won = false;
     completed = 0;
     if (cancelDeal) cancelDeal();
     const deck = shuffle([...makeDecks(2, suitsFor(suits))]);
     let idx = 0;
-    const order = [];
+    const order: { pile: Pile; idx: number }[] = [];
     for (let col = 0; col < NCOLS; col++) {
       const n = col < 4 ? 6 : 5;
       for (let i = 0; i < n; i++) {
-        const card = deck[idx++];
+        const card = deck[idx++] as Card;
         card.faceUp = i === n - 1;
-        pushCard(piles["T" + col], card, boardEl);
-        order.push({ pile: piles["T" + col], idx: piles["T" + col].cards.length - 1 });
+        const t = piles["T" + col] as Pile;
+        pushCard(t, card, boardEl);
+        order.push({ pile: t, idx: t.cards.length - 1 });
       }
     }
     while (idx < deck.length) {
-      const card = deck[idx++];
+      const card = deck[idx++] as Card;
       card.faceUp = false;
-      pushCard(piles.stock, card, boardEl);
+      pushCard(piles.stock as Pile, card, boardEl);
     }
-    relayout(piles.stock);
-    const sx = piles.stock.x,
-      sy = piles.stock.y;
+    relayout(piles.stock as Pile);
+    const stock = piles.stock as Pile;
+    const sx = stock.x,
+      sy = stock.y;
     for (const o of order) {
       const card = o.pile.cards[o.idx];
-      const el = boardEl.querySelector(`.card[data-id="${card.id}"]`);
+      const el = card ? boardEl.querySelector<HTMLElement>(`.card[data-id="${card.id}"]`) : null;
       if (el) {
         el.style.left = sx + "px";
         el.style.top = sy + "px";
@@ -124,22 +157,23 @@ export function mount(boardEl, ctx) {
     cancelDeal = staggerSequence(
       order.length,
       (i) => {
-        animateToSlot(order[i].pile, order[i].idx);
+        const o = order[i];
+        if (o) animateToSlot(o.pile, o.idx);
       },
       25,
     );
     ctx.history.clear();
   }
 
-  function snapshot() {
-    const snap = { completed };
+  function snapshot(): SpiderSnapshot {
+    const snap: SpiderSnapshot = { completed };
     for (const [pid, p] of Object.entries(piles)) {
       snap[pid] = p.cards.map((c) => ({ id: c.id, suit: c.suit, rank: c.rank, faceUp: c.faceUp }));
     }
     return snap;
   }
 
-  function restore(snap) {
+  function restore(snap: SpiderSnapshot): void {
     completed = snap.completed || 0;
     for (const p of Object.values(piles)) p.cards = [];
     for (const [pileId, list] of Object.entries(snap)) {
@@ -147,33 +181,33 @@ export function mount(boardEl, ctx) {
       const p = piles[pileId];
       if (!p || !Array.isArray(list)) continue;
       for (const c of list) {
-        const card = { id: c.id, suit: c.suit, rank: c.rank, faceUp: c.faceUp };
+        const card: Card = { id: c.id, suit: c.suit, rank: c.rank, faceUp: c.faceUp };
         p.cards.push(card);
-        const el = boardEl.querySelector(`.card[data-id="${c.id}"]`);
+        const el = boardEl.querySelector<HTMLElement>(`.card[data-id="${c.id}"]`);
         if (el) setFaceUp(el, card, c.faceUp);
       }
     }
     relayoutAll(piles);
   }
 
-  function pushUndo() {
+  function pushUndo(): void {
     ctx.history.commit(snapshot());
   }
-  function afterMove() {
+  function afterMove(): void {
     ctx.markDirty?.();
     checkCompletedRuns();
     checkWin();
   }
 
-  function checkCompletedRuns() {
+  function checkCompletedRuns(): void {
     for (let i = 0; i < NCOLS; i++) {
-      const p = piles["T" + i];
+      const p = piles["T" + i] as Pile;
       if (p.cards.length < 13) continue;
       const tail = p.cards.slice(-13);
-      const suit = tail[0].suit;
+      const suit = (tail[0] as Card).suit;
       let ok = true;
       for (let j = 0; j < 13; j++) {
-        const c = tail[j];
+        const c = tail[j] as Card;
         if (!c.faceUp) {
           ok = false;
           break;
@@ -191,15 +225,15 @@ export function mount(boardEl, ctx) {
       // Remove the run from this column entirely. We don't need to keep
       // the cards visible; fade them out via DOM removal.
       for (let j = 0; j < 13; j++) {
-        const c = p.cards.pop();
-        const el = boardEl.querySelector(`.card[data-id="${c.id}"]`);
+        const c = p.cards.pop() as Card;
+        const el = boardEl.querySelector<HTMLElement>(`.card[data-id="${c.id}"]`);
         if (el) el.remove();
       }
       completed++;
       // Flip the new top of the column if face-down
       const top = topCard(p);
       if (top && !top.faceUp) {
-        const el = boardEl.querySelector(`.card[data-id="${top.id}"]`);
+        const el = boardEl.querySelector<HTMLElement>(`.card[data-id="${top.id}"]`);
         if (el) flipCard(el, () => setFaceUp(el, top, true));
       }
       relayout(p);
@@ -208,18 +242,18 @@ export function mount(boardEl, ctx) {
     }
   }
 
-  function isWin() {
+  function isWin(): boolean {
     return completed === 8;
   }
 
-  function checkWin() {
+  function checkWin(): void {
     if (won || !isWin()) return;
     won = true;
     sfx("win");
     ctx.onWin?.();
   }
 
-  function canPlaceOnTableau(card, tpile) {
+  function canPlaceOnTableau(card: Card, tpile: Pile): boolean {
     const top = topCard(tpile);
     if (!top) return true;
     if (!top.faceUp) return false;
@@ -227,17 +261,17 @@ export function mount(boardEl, ctx) {
     return top.rank === card.rank + 1;
   }
 
-  function isSameSuitRun(cards) {
+  function isSameSuitRun(cards: Card[]): boolean {
     for (let i = 1; i < cards.length; i++) {
-      const a = cards[i - 1],
-        b = cards[i];
+      const a = cards[i - 1] as Card,
+        b = cards[i] as Card;
       if (a.suit !== b.suit) return false;
       if (a.rank !== b.rank + 1) return false;
     }
     return true;
   }
 
-  function canDrag(card, pile, idx) {
+  function canDrag(card: Card, pile: Pile, idx: number): Card[] | null {
     if (!card.faceUp) return null;
     if (pile.type !== "tableau") return null;
     const tail = pile.cards.slice(idx);
@@ -246,17 +280,17 @@ export function mount(boardEl, ctx) {
     return tail;
   }
 
-  function canDrop(picks, fromPile, toPile) {
+  function canDrop(picks: Card[], _fromPile: Pile, toPile: Pile): boolean {
     if (toPile.type !== "tableau") return false;
-    return canPlaceOnTableau(picks[0], toPile);
+    return canPlaceOnTableau(picks[0] as Card, toPile);
   }
 
-  function onCommit(picks, fromPile, toPile) {
+  function onCommit(picks: Card[], fromPile: Pile, toPile: Pile): void {
     pushUndo();
     fromPile.cards.length -= picks.length;
     const startIdx = toPile.cards.length;
     for (const c of picks) toPile.cards.push(c);
-    const moves = [];
+    const moves: Promise<void>[] = [];
     for (let i = 0; i < picks.length; i++) {
       moves.push(animateToSlot(toPile, startIdx + i));
     }
@@ -265,7 +299,7 @@ export function mount(boardEl, ctx) {
       if (fromPile.type === "tableau") {
         const top = topCard(fromPile);
         if (top && !top.faceUp) {
-          const el = boardEl.querySelector(`.card[data-id="${top.id}"]`);
+          const el = boardEl.querySelector<HTMLElement>(`.card[data-id="${top.id}"]`);
           if (el) flipCard(el, () => setFaceUp(el, top, true));
         }
       }
@@ -273,24 +307,24 @@ export function mount(boardEl, ctx) {
     afterMove();
   }
 
-  function onStockClick(pile) {
+  function onStockClick(pile: Pile): void {
     if (pile.type !== "stock" || pile.cards.length === 0) return;
     // Disallow dealing if any column is empty
     for (let i = 0; i < NCOLS; i++) {
-      if (piles["T" + i].cards.length === 0) {
+      if ((piles["T" + i] as Pile).cards.length === 0) {
         sfx("invalid");
         return;
       }
     }
     pushUndo();
-    const destSlots = [];
+    const destSlots: { pile: Pile; idx: number }[] = [];
     for (let i = 0; i < NCOLS; i++) {
       const c = pile.cards.pop();
       if (!c) break;
       c.faceUp = true;
-      const el = boardEl.querySelector(`.card[data-id="${c.id}"]`);
+      const el = boardEl.querySelector<HTMLElement>(`.card[data-id="${c.id}"]`);
       if (el) setFaceUp(el, c, true);
-      const t = piles["T" + i];
+      const t = piles["T" + i] as Pile;
       t.cards.push(c);
       destSlots.push({ pile: t, idx: t.cards.length - 1 });
     }
@@ -301,30 +335,30 @@ export function mount(boardEl, ctx) {
     afterMove();
   }
 
-  function onTap(card, pile, _idx) {
+  function onTap(_card: Card, pile: Pile, _idx: number): void {
     if (pile.type === "stock") {
       onStockClick(pile);
       return;
     }
   }
-  function onDoubleTap(card, pile, idx) {
+  function onDoubleTap(card: Card, pile: Pile, idx: number): void {
     onTap(card, pile, idx);
   }
 
-  function getPiles() {
+  function getPiles(): Record<string, Pile> {
     return piles;
   }
 
-  function undo() {
+  function undo(): boolean {
     const snap = ctx.history.undo();
     if (!snap) return false;
-    restore(snap);
+    restore(snap as SpiderSnapshot);
     won = false;
     ctx.markDirty?.();
     return true;
   }
 
-  function newGame() {
+  function newGame(): void {
     won = false;
     boardEl.replaceChildren();
     build();
@@ -333,7 +367,7 @@ export function mount(boardEl, ctx) {
     ctx.markDirty?.();
   }
 
-  function setDifficulty(level) {
+  function setDifficulty(level: number): void {
     if (![1, 2, 4].includes(level)) return;
     suits = level;
     setMeta({ spiderSuits: level });
@@ -341,18 +375,19 @@ export function mount(boardEl, ctx) {
   }
 
   build();
-  if (ctx.restore && ctx.restore.piles) {
+  if (isSpiderSaved(ctx.restore) && ctx.restore.piles) {
     for (const [pileId, list] of Object.entries(ctx.restore.piles)) {
       const p = piles[pileId];
-      if (!p) continue;
+      if (!p || !Array.isArray(list)) continue;
       for (const c of list) {
-        const card = { id: c.id, suit: c.suit, rank: c.rank, faceUp: c.faceUp };
+        const card: Card = { id: c.id, suit: c.suit, rank: c.rank, faceUp: c.faceUp };
         pushCard(p, card, boardEl);
-        const el = boardEl.querySelector(`.card[data-id="${c.id}"]`);
+        const el = boardEl.querySelector<HTMLElement>(`.card[data-id="${c.id}"]`);
         if (el) setFaceUp(el, card, c.faceUp);
       }
     }
-    completed = ctx.restore.completed || 0;
+    completed = 0; // `restore.completed` lives on `ctx.restore.piles.completed`, not
+    // here — mirrors the pre-port code exactly (this branch never read it either).
     relayoutAll(piles);
   } else {
     deal();
@@ -373,21 +408,21 @@ export function mount(boardEl, ctx) {
   return {
     id,
     label,
-    unmount() {
+    unmount(): void {
       if (cancelDeal) cancelDeal();
       dnd?.detach();
       boardEl.replaceChildren();
     },
     newGame,
     undo,
-    serialize() {
+    serialize(): { piles: SpiderSnapshot } {
       return { piles: snapshot() };
     },
-    canUndo() {
+    canUndo(): boolean {
       return ctx.history.canUndo();
     },
     setDifficulty,
-    getDifficulty() {
+    getDifficulty(): number {
       return suits;
     },
     minSize: { w: MIN_W, h: MIN_H },

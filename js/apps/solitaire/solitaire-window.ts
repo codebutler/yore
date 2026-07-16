@@ -3,17 +3,22 @@
 // new + mute) and hands this file the empty board host element (via
 // Widget.hostEl); everything genuinely DOM — the felt board, every card/pile,
 // the pointer/drag interaction, and the lifetime-stats popover — lives here or
-// inside the game modules (games/*.js, unchanged). Same seam as cam/machines/
-// burst: a typed .ts driver reached from index.ts. DOM-typed: checked with the
-// real `dom` lib by tsconfig.drivers.json (whose `files` list also exempts it
-// from the no-DOM gate), zero `any`. Menu wiring, keyboard shortcuts, and reactive chrome
+// inside the game modules (games/*.ts — DOM-typed drivers in their own right,
+// PR-B4b). Same seam as cam/machines/burst: a typed .ts driver reached from
+// index.ts. DOM-typed: checked with the real `dom` lib by
+// tsconfig.drivers.json (whose `files` list also exempts it from the no-DOM
+// gate), zero `any`. Menu wiring, keyboard shortcuts, and reactive chrome
 // state stay in index.ts/view.ts; this file owns game load/undo/persist/mute
 // and the difficulty selector, mirroring the classic index.js.
+//
+// The GameModule/GameCtx/GameHandle contract every variant implements lives
+// in `games/types.ts` (hoisted there in PR-B4b so both this driver and the
+// four game files import ONE definition instead of each keeping a copy).
 
-import * as klondike from "./games/klondike.js";
-import * as freecell from "./games/freecell.js";
-import * as spider from "./games/spider.js";
-import * as pyramid from "./games/pyramid.js";
+import * as klondike from "./games/klondike.ts";
+import * as freecell from "./games/freecell.ts";
+import * as spider from "./games/spider.ts";
+import * as pyramid from "./games/pyramid.ts";
 import { makeHistory } from "../../card-engine/history.js";
 import { isMuted, setMuted, play as sfx } from "../../card-engine/sfx.js";
 import {
@@ -26,36 +31,17 @@ import {
 } from "../../card-engine/persist.js";
 import { notify } from "../../notify.js";
 import { GAME_ORDER, GAME_LABELS, isGameId, cycleDifficulty, formatStatsValue } from "./store.ts";
+import type { GameCtx, GameHandle, GameModule } from "./games/types.ts";
 
-// Structural slice of a games/*.js module + its mounted handle (checkJs:false).
-interface GameHandle {
-  serialize(): unknown;
-  unmount(): void;
-  newGame(): void;
-  canUndo?(): boolean;
-  undo?(): boolean;
-  getDifficulty?(): number;
-  setDifficulty?(n: number): void;
-}
-interface GameModule {
-  MIN_W?: number;
-  MIN_H?: number;
-  mount(board: HTMLElement, ctx: GameCtx): GameHandle;
-}
-interface GameCtx {
-  history: ReturnType<typeof makeHistory>;
-  markDirty(): void;
-  onWin(): void;
-  onLose(): void;
-  restore: unknown;
-}
-
+// Keyed by plain string (not GameId) to match how it's indexed below —
+// `loadGame`/`selectGame` take arbitrary ids from persisted meta/scripting,
+// not just the known GameId set (mirrors the pre-port loose Record<string,…>).
 const GAMES: Record<string, GameModule> = {
   klondike,
   freecell,
   spider,
   pyramid,
-} as unknown as Record<string, GameModule>;
+};
 
 // The classic style.css board rules, verbatim minus the `.solitaire-app`/
 // `.solitaire-menu*` chrome (now toolkit widgets). The felt gradient lived on

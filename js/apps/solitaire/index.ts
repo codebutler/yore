@@ -1,9 +1,9 @@
 // Solitaire — classic patience card games (Klondike, FreeCell, Spider, Pyramid)
 // on the sdk/gui toolkit. DOM-free lifecycle (the no-DOM gate): windowing goes
 // through toolkitApp, the menu strip is widgets (view.ts), and the felt board +
-// game modules (games/*.js) live behind a `.hostEl()` host owned by
-// solitaire-window.ts, which also owns game load/undo/persist/mute + the
-// difficulty selector. Mirrors the cards toolkit port.
+// game modules (games/*.ts, DOM-typed drivers) live behind a `.hostEl()` host
+// owned by solitaire-window.ts, which also owns game load/undo/persist/mute +
+// the difficulty selector. Mirrors the cards toolkit port.
 
 import { toolkitApp } from "../../gui-app.ts";
 import { buildSolitaireView, type SolitaireView } from "./view.ts";

@@ -23,7 +23,23 @@ const TOAST_RATIO = 0.3; // fraction of items that are lone toast
 const SPRITE_W = 44;
 const SPRITE_H = 30;
 
-function spawn(W: number, H: number) {
+interface ToastItem {
+  x: number;
+  y: number;
+  scale: number;
+  kind: "toast" | "toaster";
+  wingPhase: number;
+  wingHz: number;
+}
+
+interface LayerFrame {
+  ctx: CanvasRenderingContext2D;
+  dt: number;
+  W: number;
+  H: number;
+}
+
+function spawn(W: number, H: number): ToastItem {
   // Spawn off the top/right edges so items appear to fly in from sky.
   const fromTop = Math.random() < 0.5;
   const scale = 0.7 + Math.random() * 0.9;

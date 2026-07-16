@@ -21,22 +21,35 @@ export const EVENT_KINDS = { POST: "post" };
 
 const enc = new TextEncoder();
 
+// A beacon event as it appears on the wire, fully signed.
+export interface BeaconEvent {
+  v: number;
+  id: string;
+  kind: string;
+  author: string;
+  ts: number;
+  title: string;
+  body: string;
+  sig: string;
+}
+
 // Deterministic JSON: object keys sorted at EVERY depth, `undefined`
 // dropped, arrays preserved in order.
-function canonicalJSON(value: any[]) {
+function canonicalJSON(value: unknown): string {
   if (Array.isArray(value)) return "[" + value.map(canonicalJSON).join(",") + "]";
   if (value && typeof value === "object") {
-    const keys = Object.keys(value)
-      .filter((k) => value[k] !== undefined)
+    const obj = value as Record<string, unknown>;
+    const keys = Object.keys(obj)
+      .filter((k) => obj[k] !== undefined)
       .sort();
-    return "{" + keys.map((k) => JSON.stringify(k) + ":" + canonicalJSON(value[k])).join(",") + "}";
+    return "{" + keys.map((k) => JSON.stringify(k) + ":" + canonicalJSON(obj[k])).join(",") + "}";
   }
   return JSON.stringify(value);
 }
 
 // Canonical JSON over the SIGNED fields (everything but `sig`).
-export function canonicalize(event: { [x: string]: any; kind?: string; author?: string; ts?: number; title?: string; body?: string; sig?: string; }) {
-  const signed = {};
+export function canonicalize(event: Record<string, unknown>): string {
+  const signed: Record<string, unknown> = {};
   for (const k of Object.keys(event)) {
     if (k === "sig") continue;
     signed[k] = event[k];
@@ -44,7 +57,7 @@ export function canonicalize(event: { [x: string]: any; kind?: string; author?: 
   return canonicalJSON(signed);
 }
 
-export async function eventId(event: any) {
+export async function eventId(event: Record<string, unknown>): Promise<string> {
   const bytes = enc.encode(canonicalize({ ...event, id: undefined }));
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return bytesToHex(new Uint8Array(digest));
@@ -53,7 +66,10 @@ export async function eventId(event: any) {
 // Build a fully-formed event from its fields + the author's signing key.
 // `fields` must include kind, author (pubkey hex), ts, and kind-specific
 // body (title + body). Returns { v, id, kind, author, ts, ...body, sig }.
-export async function makeEvent(fields: { kind: string; author: any; ts: number; title: string; body: string; }, signingPrivateKey: CryptoKey) {
+export async function makeEvent(
+  fields: { kind: string; author: string; ts: number; title: string; body: string },
+  signingPrivateKey: CryptoKey,
+): Promise<BeaconEvent> {
   const base = { v: PROTOCOL_VERSION, ...fields };
   const id = await eventId(base);
   const withId = { ...base, id };
@@ -65,8 +81,8 @@ export async function makeEvent(fields: { kind: string; author: any; ts: number;
   return { ...withId, sig: bytesToHex(new Uint8Array(sigBytes)) };
 }
 
-const verifyKeyCache = new Map();
-async function importVerifyKey(pubkeyHex: any) {
+const verifyKeyCache = new Map<string, CryptoKey>();
+async function importVerifyKey(pubkeyHex: string): Promise<CryptoKey> {
   let key = verifyKeyCache.get(pubkeyHex);
   if (key) return key;
   key = await crypto.subtle.importKey("raw", hexToBytes(pubkeyHex), { name: "Ed25519" }, true, [
@@ -78,18 +94,20 @@ async function importVerifyKey(pubkeyHex: any) {
 
 // True iff `id` matches the canonical body AND `sig` is a valid Ed25519
 // signature by `author` over the canonical signed body.
-export async function verifyEvent(event: object) {
+export async function verifyEvent(event: unknown): Promise<boolean> {
   try {
-    if (!event || typeof event.sig !== "string" || typeof event.author !== "string") return false;
-    if (event.kind !== EVENT_KINDS.POST) return false;
-    if (typeof event.title !== "string" || typeof event.body !== "string") return false;
-    if (event.id !== (await eventId(event))) return false;
-    const { sig, ...signed } = event;
-    const key = await importVerifyKey(event.author);
+    if (!event || typeof event !== "object") return false;
+    const e = event as Record<string, unknown>;
+    if (typeof e.sig !== "string" || typeof e.author !== "string") return false;
+    if (e.kind !== EVENT_KINDS.POST) return false;
+    if (typeof e.title !== "string" || typeof e.body !== "string") return false;
+    if (e.id !== (await eventId(e))) return false;
+    const { sig, ...signed } = e;
+    const key = await importVerifyKey(e.author);
     return await crypto.subtle.verify(
       { name: "Ed25519" },
       key,
-      hexToBytes(sig),
+      hexToBytes(sig as string),
       enc.encode(canonicalize(signed)),
     );
   } catch {

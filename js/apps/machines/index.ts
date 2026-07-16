@@ -16,7 +16,7 @@
 import { toolkitApp, mountToolkitWindow, mountToolkitInstanceWindow } from "../../gui-app.ts";
 import { showWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 import { on as busOn } from "../../bus.js";
-import { confirmDialog } from "../../dialog.js";
+import { alertDialog, confirmDialog } from "../../dialog.js";
 import {
   listVms,
   deleteVm,
@@ -41,6 +41,17 @@ import {
   type SettingValue,
 } from "./settings-view.ts";
 import { buildVmView } from "./vm-view.ts";
+import { buildDownloadView } from "./download-view.ts";
+import { buildImagesView } from "./images-view.ts";
+import {
+  downloadImage,
+  installedBytes,
+  listInstalledImages,
+  quotaShortfall,
+  removeImage,
+  type ImageAsset,
+  type InstalledImageRow,
+} from "./image-store.ts";
 import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
 import { createMonitorParser } from "./monitor-text.ts";
@@ -263,6 +274,143 @@ export function createMachines() {
     });
   }
 
+  // ── OS-image download flow (issue #605) ─────────────────────────────────
+  // A profile whose disk image part-streams from the network gets it
+  // downloaded ONCE into the machines image store (image-store.ts) before the
+  // first boot; the backend then serves guest disk reads from the local bytes
+  // — offline, with no mid-run network stalls. Cancel keeps every completed
+  // segment, so starting the machine again resumes where it left off.
+
+  async function ensureImagesInstalled(vmName: string, assets: ImageAsset[]): Promise<boolean> {
+    for (const asset of assets) {
+      const have = await installedBytes(asset);
+      if (have >= asset.size) continue;
+      // Quota guard: refuse to commit to a multi-GB download that can't fit.
+      const shortfall = await quotaShortfall(asset.size - have);
+      if (shortfall) {
+        await alertDialog(shortfall);
+        return false;
+      }
+      if (!(await runImageDownload(vmName, asset, have))) return false;
+    }
+    return true;
+  }
+
+  // One asset's download sheet (prompt → progress → done). Resolves true when
+  // the image is fully stored, false on cancel (Escape/×/Cancel all abort the
+  // in-flight fetches via the shared AbortController).
+  function runImageDownload(
+    vmName: string,
+    asset: ImageAsset,
+    resumeBytes: number,
+  ): Promise<boolean> {
+    const managerWin = findManagerWindow();
+    const ctl = new AbortController();
+    let finished = false;
+    return new Promise<boolean>((resolve) => {
+      const done = (ok: boolean) => {
+        if (!finished) {
+          finished = true;
+          resolve(ok);
+        }
+      };
+      void (async () => {
+        const { win, value: dlView } = await mountToolkitWindow(
+          {
+            app: "machines",
+            title: `Download ${asset.name}`,
+            sheet: managerWin ?? undefined,
+            noTaskButton: true,
+            width: 440,
+            height: 280,
+            minWidth: 360,
+            minHeight: 220,
+          },
+          (chrome) =>
+            buildDownloadView(chrome, {
+              vmName,
+              imageName: asset.name,
+              size: asset.size,
+              resumeBytes,
+              onCancel: () => closeWindow(win),
+              onDownload: () => start(),
+            }),
+        );
+        // Every close path (Cancel button, Escape, ×) lands here: abort the
+        // download and, unless it already completed, report a cancel.
+        const unsub = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
+          if (closingWin !== win) return;
+          unsub();
+          ctl.abort();
+          done(false);
+        });
+        function start(): void {
+          dlView?.setPhase("downloading");
+          downloadImage(asset, {
+            signal: ctl.signal,
+            onProgress: (p) => dlView?.setProgress(p),
+          })
+            .then(() => {
+              done(true);
+              closeWindow(win);
+            })
+            .catch((err: unknown) => {
+              if (ctl.signal.aborted) return; // the close handler resolved it
+              console.error("[machines] image download failed", err);
+              const msg = (err as { message?: string } | undefined)?.message ?? String(err);
+              dlView?.setError(
+                `Download failed: ${msg}. Everything fetched so far is kept — ` +
+                  `Download resumes from there.`,
+              );
+            });
+        }
+      })();
+    });
+  }
+
+  // "Images" opens the Disk Images sheet: the store's contents with size,
+  // state, and per-row Remove (the same uninstall as deleting the image's
+  // folder in Filer).
+  let imagesOpen = false;
+  async function openImages(): Promise<void> {
+    if (imagesOpen) return;
+    const managerWin = findManagerWindow();
+    if (!managerWin) return;
+    imagesOpen = true;
+    const { win, value: imagesView } = await mountToolkitWindow(
+      {
+        app: "machines",
+        title: "Disk Images",
+        sheet: managerWin,
+        noTaskButton: true,
+        width: 500,
+        height: 340,
+        minWidth: 380,
+        minHeight: 220,
+      },
+      (chrome) =>
+        buildImagesView(chrome, {
+          onClose: () => closeWindow(win),
+          onRemove: (row) => void remove(row),
+        }),
+    );
+    const reload = async () => imagesView?.rows.set(await listInstalledImages());
+    async function remove(row: InstalledImageRow): Promise<void> {
+      const ok = await confirmDialog(
+        `Remove the downloaded image “${row.name}”? A machine that needs it will offer the download again.`,
+      );
+      if (!ok) return;
+      await removeImage(row.dirPath);
+      await reload();
+    }
+    void reload();
+    const unsub = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
+      if (closingWin !== win) return;
+      unsub();
+      imagesOpen = false;
+    });
+  }
+
   async function bootVm(id: string | null): Promise<void> {
     if (!id || running.has(id)) return;
     const vmId = id;
@@ -283,6 +431,11 @@ export function createMachines() {
           config: mergeVmConfig(catalogProfile.config as Record<string, unknown>, vm.overrides),
         }
       : catalogProfile;
+    // One-time OS-image download (issue #605): make sure every part-streamed
+    // image the backend declares is in the local store before booting; the
+    // backend's boot() then reads it from there. Cancel abandons the boot.
+    const assets = backend.imageAssets?.(catalogProfile) ?? [];
+    if (assets.length && !(await ensureImagesInstalled(vm.name, assets))) return;
     const savedState = await loadSnapshot(id);
 
     let handle: any = null;
@@ -526,6 +679,7 @@ export function createMachines() {
         onStart: () => bootVm(view?.selectedId.get() ?? null),
         onPowerOff: () => powerOffSelected(),
         onRemove: () => removeSelected(),
+        onImages: () => openImages(),
         onSelect: (id) => view?.selectedId.set(id),
       });
       refresh();

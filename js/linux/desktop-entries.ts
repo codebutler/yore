@@ -29,7 +29,7 @@ export function parseDesktopEntry(text: string): {
     icon: "",
     exec: "",
     /** @type {string[]} */
-    categories: [],
+    categories: [] as string[],
     noDisplay: false,
     terminal: false,
   };

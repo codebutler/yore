@@ -35,10 +35,24 @@
 // ./paths.js so they stay bun-testable; this module touches the VFS.
 
 import { readBlob, list, stat, mkdir, write, remove, subscribe } from "../vfs/index.js";
-import { toRel, isUserPath, bytesEqual, createPendingOps, parentDirs } from "./paths.ts";
+import {
+  toRel,
+  isUserPath,
+  bytesEqual,
+  createPendingOps,
+  parentDirs,
+  type FsChange,
+} from "./paths.ts";
 
 /** @typedef {import('./paths.ts').FsChange} FsChange */
-/** @typedef {{ path: string, bytes: Uint8Array }} TreeFile */
+type TreeFile = { path: string; bytes: Uint8Array };
+interface MirrorBridge {
+  readFile(rel: string): Uint8Array | null;
+  writeFile(rel: string, bytes: Uint8Array): void;
+  mkdir(rel: string): void;
+  removePath(rel: string): void;
+  dirExists(rel: string): boolean;
+}
 
 // mkdir -p for a VFS folder path (each segment statted, created when
 // missing). Mutations only succeed under /Home — the VFS throws EROFS
@@ -65,7 +79,7 @@ export async function ensureVfsDir(path: string) {
  * @param {{ ensure?: boolean, filter?: (rel: string, entry: any) => boolean }} [opts]
  * @returns {Promise<TreeFile[]>}
  */
-export async function readVfsTree(vfsPath: string, { ensure = false, filter = null }: { ensure?: boolean; filter?: (rel: string, entry: any) => boolean; } = {}): Promise<TreeFile[]> {
+export async function readVfsTree(vfsPath: string, { ensure = false, filter = null }: { ensure?: boolean; filter?: ((rel: string, entry: any) => boolean) | null; } = {}): Promise<TreeFile[]> {
   if (ensure) await ensureVfsDir(vfsPath);
   /** @type {TreeFile[]} */
   const files: TreeFile[] = [];
@@ -358,14 +372,14 @@ export function createVfsMirror({
         rescan?: (() => void) | null;
     }) {
   const pending = createPendingOps();
-  let flushTimer: number = (null as any);
+  let flushTimer: number | null = null;
 
   // Inbound state. selfEcho holds VFS paths we are mutating ourselves
   // so the subscription ignores their notifications.
-  let unsubInbound: () => void = (null as (() => void) | null);
-  const inboundPending = new Set();
-  let inboundTimer: number = (null as any);
-  const selfEcho = new Set();
+  let unsubInbound: (() => void) | null = null;
+  const inboundPending = new Set<string>();
+  let inboundTimer: number | null = null;
+  const selfEcho = new Set<string>();
 
   // ── Outbound: live FS → VFS folder ────────────────────────────────
 
@@ -383,7 +397,7 @@ export function createVfsMirror({
   // Drain pending ops, reading current bytes off the live FS NOW
   // (must run before shutdown). Returns a self-contained job.
   function capturePending() {
-    const { writes, deletes } = pending.drain();
+    const { writes, deletes } = pending.drain() as { writes: string[]; deletes: string[] };
     if (flushTimer) {
       clearTimeout(flushTimer);
       flushTimer = null;

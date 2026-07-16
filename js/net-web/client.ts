@@ -23,7 +23,10 @@ type WebResp = { ok: true; data: any } | { ok: false; error: string };
 type WebRespPayload = WebResp & { reqId: string };
 
 // reqId → { resolve, timer }
-const pending = new Map<string, { resolve: (v: WebResp) => void; timer: ReturnType<typeof setTimeout> }>();
+const pending = new Map<
+  string,
+  { resolve: (v: WebResp) => void; timer: ReturnType<typeof setTimeout> }
+>();
 // pubkey → { data, ts }
 const infoCache = new Map();
 

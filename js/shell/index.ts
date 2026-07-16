@@ -20,7 +20,7 @@ import { createIntrinsics } from "./intrinsics.ts";
 // (hasBuiltin for the completer/isExternal default, list for ^C fan-out).
 type Kernel = ExecKernel & {
   hasBuiltin?: (name: string) => boolean;
-  list?: () => { signal: (sig: string) => void; }[];
+  list?: () => { signal: (sig: string) => void }[];
 };
 
 const enc = new TextEncoder();
@@ -70,17 +70,17 @@ function makeCompleter(intrinsics: any[] | Map<any, any>, commandNames: string[]
  * }} opts
  */
 export async function createShell(opts: {
-        input: { onData: (cb: (b: Uint8Array) => void) => () => void; };
-        output: { write: (b: Uint8Array) => void; };
-        kernel: Kernel;
-        vfs: ShellVfs; // exec's vfs hook (read/write/append/list, async)
-        env?: Record<string, string>;
-        cwd?: string;
-        winsize?: { cols: number; rows: number; };
-        isExternal?: (name: string) => boolean;
-        commandNames?: string[]; // for tab-completion
-        history?: string[];
-    }) {
+  input: { onData: (cb: (b: Uint8Array) => void) => () => void };
+  output: Stream;
+  kernel: Kernel;
+  vfs: ShellVfs; // exec's vfs hook (read/write/append/list, async)
+  env?: Record<string, string>;
+  cwd?: string;
+  winsize?: { cols: number; rows: number };
+  isExternal?: (name: string) => boolean;
+  commandNames?: string[]; // for tab-completion
+  history?: string[];
+}) {
   await initParser();
   const { input, output, kernel, vfs } = opts;
   const env = opts.env ?? {};
@@ -100,12 +100,21 @@ export async function createShell(opts: {
       LINES: String(winsize.rows),
       ...env,
     },
-    exported: new Set(["HOME", "PATH", "PWD", "USER", "TERM", "COLUMNS", "LINES", ...Object.keys(env)]),
+    exported: new Set([
+      "HOME",
+      "PATH",
+      "PWD",
+      "USER",
+      "TERM",
+      "COLUMNS",
+      "LINES",
+      ...Object.keys(env),
+    ]),
   });
 
   const isExternal = opts.isExternal ?? ((n) => Boolean(kernel.hasBuiltin?.(n)));
   const intrinsics = createIntrinsics({ vfs, isExternal });
-  const homeFn = (user: any) => (user ? null : scope.vars.HOME);
+  const homeFn = (user: any) => (user ? undefined : scope.vars.HOME);
   const vfsHook = defaultVfsHook(vfs);
 
   // Terminal title (OSC 0): the shell sets it the way bash's PS1 does — to the
@@ -195,7 +204,8 @@ export async function createShell(opts: {
   // ── interactive REPL ──────────────────────────────────────────────────
   let running = true;
   let atPrompt = true;
-  let cmdStdin: { write: (arg0: Uint8Array<ArrayBufferLike>) => void; end: () => void; } = null;
+  let cmdStdin: { write: (arg0: Uint8Array<ArrayBufferLike>) => void; end: () => void } | null =
+    null;
   let rawForeground = false; // a full-screen TUI (vi) owns the input right now
 
   // tty controller handed to exec via ctx: exec calls enterForeground(argv)

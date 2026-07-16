@@ -1,3 +1,5 @@
+type FrameStream = { readable: ReadableStream; writable: WritableStream };
+
 // tap-pool.js — persistent tap-slot plumbing for the vnet bridge (js/vnet).
 //
 // Why this exists: the bridge is created once with a fixed pool of taps and a
@@ -20,7 +22,7 @@
 // drive it headless under `bun test` against the real tcpip.js stack.
 
 /**
- * @typedef {{ readable: ReadableStream, writable: WritableStream }} FrameStream
+ * (FrameStream: a paired readable/writable of ethernet frames.)
  */
 
 /**
@@ -41,7 +43,9 @@ export function makeSlot(tap: { readable: ReadableStream; writable: WritableStre
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      const c = current;
+      // Widened binding: TS flow-analyzes this IIFE inline (where `current`
+      // is still null); the lease assignment happens later at runtime.
+      const c: typeof current = current;
       if (c && value) c.guestWriter.write(value).catch(() => {});
     }
   })();

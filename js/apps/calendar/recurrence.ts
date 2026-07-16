@@ -25,6 +25,25 @@ import { WEEKDAY_CODES } from "./util/date.ts";
 
 const MAX_INSTANCES_PER_EVENT = 500;
 
+interface RecurRule {
+  freq: string;
+  interval?: number;
+  count?: number;
+  until?: number;
+  byday?: string[];
+  bymonthday?: number;
+}
+
+interface CalendarEvent {
+  id?: unknown;
+  dtStart: number;
+  dtEnd: number;
+  recur?: RecurRule | null;
+  exdates?: number[] | null;
+  overrides?: Record<string, { dtStart?: number; dtEnd?: number } & Record<string, unknown>> | null;
+  [key: string]: unknown;
+}
+
 export function expandEvents(events: any[], { start, end }: { start: number; end: number; }) {
   const out: any[] = [];
   for (const ev of events) {
@@ -34,7 +53,7 @@ export function expandEvents(events: any[], { start, end }: { start: number; end
   return out;
 }
 
-function expandOne(ev: { recur: any; dtEnd: number; dtStart: number; exdates: any; overrides: {}; }, winStart: number, winEnd: number, out: any[]) {
+function expandOne(ev: CalendarEvent, winStart: number, winEnd: number, out: any[]) {
   if (!ev.recur) {
     // One-shot event. Include if it overlaps the window.
     if (ev.dtEnd <= winStart) return;
@@ -75,7 +94,13 @@ function expandOne(ev: { recur: any; dtEnd: number; dtStart: number; exdates: an
   }
 }
 
-function materialize(parent: { dtStart: any; dtEnd: any; id: any; }, originalStart: any, dtStart: null, dtEnd: null, override: undefined) {
+function materialize(
+  parent: CalendarEvent,
+  originalStart: number,
+  dtStart?: number | null,
+  dtEnd?: number | null,
+  override?: Record<string, unknown> | null,
+) {
   // For one-shot events the optional args are undefined → pass through.
   const start = dtStart != null ? dtStart : parent.dtStart;
   const end = dtEnd != null ? dtEnd : parent.dtEnd;
@@ -92,7 +117,7 @@ function materialize(parent: { dtStart: any; dtEnd: any; id: any; }, originalSta
 
 // Generator of instance start timestamps for a recurrence rule. Stops
 // after MAX_INSTANCES_PER_EVENT iterations to avoid unbounded loops.
-function* iterateRule(dtStart: any, rule: { freq: string; }, interval: number) {
+function* iterateRule(dtStart: number, rule: RecurRule, interval: number) {
   if (rule.freq === "WEEKLY") {
     yield* iterateWeekly(dtStart, rule, interval);
   } else if (rule.freq === "MONTHLY") {
@@ -107,9 +132,10 @@ function* iterateRule(dtStart: any, rule: { freq: string; }, interval: number) {
 
 // WEEKLY: every `interval` weeks. If byday is set, emit on each listed
 // weekday within each window-week; otherwise emit on dtStart's weekday.
-function* iterateWeekly(dtStart: string | number | Date, rule: { byday: string | any[]; }, interval: number) {
+function* iterateWeekly(dtStart: number, rule: RecurRule, interval: number) {
   const seed = new Date(dtStart);
-  const dayCodes = rule.byday && rule.byday.length ? rule.byday : [WEEKDAY_CODES[seed.getDay()]];
+  const dayCodes: string[] =
+    rule.byday && rule.byday.length ? rule.byday : [WEEKDAY_CODES[seed.getDay()] as string];
   const dayIdxs = dayCodes
     .map((code: string) => WEEKDAY_CODES.indexOf(code))
     .filter((i: number) => i >= 0)
@@ -144,7 +170,7 @@ function* iterateWeekly(dtStart: string | number | Date, rule: { byday: string |
 // MONTHLY: every `interval` months on bymonthday (defaults to dtStart's
 // day-of-month). For days 29/30/31, months that lack that date are
 // skipped silently (Outlook 2003 behavior).
-function* iterateMonthly(dtStart: string | number | Date, rule: { bymonthday: number; }, interval: number) {
+function* iterateMonthly(dtStart: number, rule: RecurRule, interval: number) {
   const seed = new Date(dtStart);
   const targetDay = rule.bymonthday || seed.getDate();
   const hours = seed.getHours();
@@ -174,7 +200,7 @@ function* iterateMonthly(dtStart: string | number | Date, rule: { bymonthday: nu
 // YEARLY: every `interval` years on dtStart's month/day. Feb-29 yearly
 // skips non-leap years (Outlook 2003 behavior — pick the policy, don't
 // silently jitter to Feb-28).
-function* iterateYearly(dtStart: string | number | Date, rule: any, interval: number) {
+function* iterateYearly(dtStart: number, rule: RecurRule, interval: number) {
   const seed = new Date(dtStart);
   const targetMonth = seed.getMonth();
   const targetDay = seed.getDate();

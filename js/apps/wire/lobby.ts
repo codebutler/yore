@@ -4,7 +4,14 @@
 
 const SCROLLBACK_CAP = 500;
 
-type ScrollbackEntry = { fromPubkey: any; screenName: any; body: any; ts: any; kind: string; peerId?: any };
+type ScrollbackEntry = {
+  fromPubkey: any;
+  screenName: any;
+  body: any;
+  ts: any;
+  kind: string;
+  peerId?: any;
+};
 type ScrollbackListener = (scrollback: ScrollbackEntry[]) => void;
 
 const scrollback: ScrollbackEntry[] = []; // [{ fromPubkey, screenName, body, ts, kind }]
@@ -29,7 +36,10 @@ function notify() {
     }
 }
 
-export function handleIncoming(payload: { body: string | any[]; fromPubkey: any; screenName: any; ts: any; }, peerId: any) {
+export function handleIncoming(
+  payload: { body: string | any[]; fromPubkey: any; screenName: any; ts: any },
+  peerId: any,
+) {
   if (!payload || typeof payload.body !== "string") return;
   const body = payload.body.slice(0, 1000);
   scrollback.push({

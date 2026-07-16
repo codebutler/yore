@@ -44,9 +44,14 @@ function sameValue(a: unknown, b: any) {
   }
 }
 
+interface KvVersion {
+  ts: number;
+  value: unknown;
+}
+
 async function captureVersion(key: string, prior: unknown) {
   if (prior === null || prior === undefined) return;
-  const list = (await idbGet(VERSIONS_STORE, key)) || [];
+  const list = ((await idbGet(VERSIONS_STORE, key)) as KvVersion[] | null) || [];
   list.unshift({ ts: Date.now(), value: prior });
   if (list.length > KV_VERSIONS_MAX) list.length = KV_VERSIONS_MAX;
   await idbPut(VERSIONS_STORE, key, list);
@@ -76,7 +81,8 @@ export async function kvDelete(key: string) {
 }
 
 export async function kvClear() {
-  for (const [k, v] of await idbEntries(STORE)) {
+  const entries = (await idbEntries(STORE)) as [string, unknown][];
+  for (const [k, v] of entries) {
     await captureVersion(String(k), v);
   }
   const r = await idbClear(STORE);
@@ -88,8 +94,8 @@ export async function kvClear() {
 // into a script's Wren environment so `Store.get(k)` reads are a pure,
 // foreign-call-free map lookup.
 export async function kvSnapshot() {
-  const entries = await idbEntries(STORE);
-  const out = {};
+  const entries = (await idbEntries(STORE)) as [string, unknown][];
+  const out: Record<string, unknown> = {};
   for (const [k, v] of entries) out[k] = v;
   return out;
 }
@@ -97,14 +103,15 @@ export async function kvSnapshot() {
 // ── Version API (consumed by the Server app's Live KV view) ─────────
 
 // Newest-first [{ ts, value }] for a key; [] when no history.
-export async function kvVersions(key: string) {
-  return (await idbGet(VERSIONS_STORE, String(key))) || [];
+export async function kvVersions(key: string): Promise<KvVersion[]> {
+  return ((await idbGet(VERSIONS_STORE, String(key))) as KvVersion[] | null) || [];
 }
 
 // Keys that have history — includes keys whose live value was deleted,
 // so the inspector can surface them for recovery.
 export async function kvVersionedKeys() {
-  return (await idbEntries(VERSIONS_STORE)).map(([k]) => String(k));
+  const entries = (await idbEntries(VERSIONS_STORE)) as [string, unknown][];
+  return entries.map(([k]) => String(k));
 }
 
 // Write a prior value back. Plain kvSet — the current value (if any)

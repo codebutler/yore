@@ -37,15 +37,25 @@ function makeWindowBody(cx: number, cy: number, w: number, h: number) {
   });
 }
 
+interface WindowBodyEntry {
+  body: any;
+  cx: number;
+  cy: number;
+  prevCx: number;
+  prevCy: number;
+  w: number;
+  h: number;
+}
+
 export function create() {
   let active = false;
-  let unregister: () => void = null;
-  let unregisterKey: () => void = null;
+  let unregister: (() => void) | null = null;
+  let unregisterKey: (() => void) | null = null;
   let paused = false;
-  let engine: { world: any; } = null;
-  let world: null = null;
+  let engine: { world: any } | null = null;
+  let world: any = null;
   let bodies: any[] = [];
-  const windowBodies = new Map(); // el → { body, cx, cy, prevCx, prevCy, w, h }
+  const windowBodies = new Map<unknown, WindowBodyEntry>(); // el → { body, cx, cy, prevCx, prevCy, w, h }
 
   function start() {
     if (active) return;
@@ -54,11 +64,12 @@ export function create() {
       return;
     }
     active = true;
-    engine = Matter.Engine.create({
+    const eng = Matter.Engine.create({
       gravity: { x: 0, y: 1, scale: 0.0008 },
       enableSleeping: false,
     });
-    world = engine.world;
+    engine = eng;
+    world = eng.world;
     bodies = [];
     windowBodies.clear();
     paused = false;
@@ -164,7 +175,21 @@ export function create() {
     bodies.push(body);
   }
 
-  function draw({ ctx, theme, dt: rawDt, W, H, CELL }) {
+  function draw({
+    ctx,
+    theme,
+    dt: rawDt,
+    W,
+    H,
+    CELL,
+  }: {
+    ctx: CanvasRenderingContext2D;
+    theme: { crosshair: number[] };
+    dt: number;
+    W: number;
+    H: number;
+    CELL: number;
+  }) {
     const dt = paused ? 0 : rawDt;
     syncWindows(dt);
 

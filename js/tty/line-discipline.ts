@@ -61,14 +61,16 @@ export class LineDiscipline {
    *   mode?: 'canonical' | 'raw',
    * }} [opts]
    */
-  constructor(opts: {
+  constructor(
+    opts: {
       onEcho?: (b: Uint8Array) => void; // bytes to draw back on the terminal
       onLine?: (b: Uint8Array) => void; // a cooked line (incl. trailing \n)
       onRaw?: (b: Uint8Array) => void; // raw-mode passthrough to the process
       onSignal?: (sig: string) => void; // 'SIGINT' | 'SIGTSTP' | 'SIGQUIT'
       onEof?: () => void; // ^D on an empty line
-      mode?: 'canonical' | 'raw';
-  } = {}) {
+      mode?: "canonical" | "raw";
+    } = {},
+  ) {
     this._onEcho = opts.onEcho ?? (() => {});
     this._onLine = opts.onLine ?? (() => {});
     this._onRaw = opts.onRaw ?? (() => {});

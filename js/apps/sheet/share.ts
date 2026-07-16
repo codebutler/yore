@@ -12,6 +12,19 @@
 import { createDocCollab } from "../../collab/doc-collab.ts";
 import { snapshotUnits, pushUnits, readUnits } from "../../collab/model-diff.ts";
 
+// model-diff.ts's readUnits/pushUnits are typed against a plain array-like
+// (`any[]`) though callers always pass a Y.Map — the yjs `.forEach(value, key)`
+// shape both satisfy. Cast through the declared param type at the seam rather
+// than widening model-diff.ts's signature (shared by slide/share.ts too, which
+// casts the same way).
+type UnitsMap = Parameters<typeof readUnits>[0];
+
+interface SheetMeta {
+  cols?: any;
+  rows?: any;
+  images?: any;
+}
+
 const cloneJson = (v: { cols?: any; rows?: any; images?: any; }) => JSON.parse(JSON.stringify(v));
 const metaOf = (state: { cols: any; rows: any; images: any; }) => ({ cols: state.cols, rows: state.rows, images: state.images });
 

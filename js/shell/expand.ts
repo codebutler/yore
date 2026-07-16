@@ -127,7 +127,12 @@ function expandWordLiteral(text: string, ctx: ExpandCtx, isFirst: boolean) {
 }
 
 /** Apply a ${VAR:op word} parameter-expansion operator. */
-async function applyOperator(name: string, opToken: string, operandNode: CstNode | null, ctx: ExpandCtx) {
+async function applyOperator(
+  name: string,
+  opToken: string,
+  operandNode: CstNode | null,
+  ctx: ExpandCtx,
+) {
   const raw = paramValue(name, ctx);
   const set = isSpecial(name) ? true : raw !== undefined;
   const value = raw ?? "";
@@ -161,7 +166,7 @@ async function expandBraceExpansion(node: CstNode, ctx: ExpandCtx) {
   // the ${VAR#pat} remove-prefix operator, where '#' follows the name).
   const lengthOp = node.children[1] && !node.children[1].isNamed && node.children[1].type === "#";
   const nameNode = named.find(
-    (n: { type: string; }) => n.type === "variable_name" || n.type === "special_variable_name",
+    (n: { type: string }) => n.type === "variable_name" || n.type === "special_variable_name",
   );
   const name = nameNode ? nameNode.text : "";
   if (lengthOp) return String((paramValue(name, ctx) ?? "").length);
@@ -177,7 +182,7 @@ async function expandBraceExpansion(node: CstNode, ctx: ExpandCtx) {
 /** The variable name of a `$NAME` simple expansion (incl. specials). */
 function simpleExpansionName(node: CstNode) {
   const n = node.namedChildren.find(
-    (c: { type: string; }) => c.type === "variable_name" || c.type === "special_variable_name",
+    (c: { type: string }) => c.type === "variable_name" || c.type === "special_variable_name",
   );
   return n ? n.text : "";
 }

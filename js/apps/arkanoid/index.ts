@@ -1,18 +1,19 @@
 // Arkanoid wallpaper entry. Fullscreen takeover; visible windows act as
 // bricks and get nudged/collapsed on hit. Game logic in ./game.js.
 
-import { ToyGameHandle } from "../../lib/toy-shell-types.ts";
-import { ToyHost } from "../../lib/toy-shell-types.ts";
-import { makeWallpaperHost } from "../../lib/toy-shell.ts";
+import * as ToyShellRaw from "../../lib/toy-shell.ts";
+import type { ToyGameHandle, ToyHost, ToyShellModule } from "../../lib/toy-shell-types.ts";
 import { createGame } from "./game.ts";
 
+const ToyShell = ToyShellRaw as unknown as ToyShellModule;
+
 export function create() {
-  let host: ToyHost = null;
-  let game: ToyGameHandle = null;
+  let host: ToyHost | null = null;
+  let game: ToyGameHandle | null = null;
 
   function start() {
     if (game) return;
-    host = makeWallpaperHost({ id: "arkanoid" });
+    host = ToyShell.makeWallpaperHost({ id: "arkanoid" });
     host.requestQuit = stop;
     game = createGame(host);
   }

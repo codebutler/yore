@@ -40,9 +40,10 @@ export function bytesEqual(a: Uint8Array | null | undefined, b: Uint8Array | nul
  * A change reported by the emscripten FS trackingDelegate, already
  * normalized to root-relative user paths (null = non-user side of a
  * move).
- * @typedef {{ kind: "write" | "delete", path: string }
- *   | { kind: "move", from: string | null, to: string | null }} FsChange
  */
+export type FsChange =
+  | { kind: "write" | "delete"; path: string }
+  | { kind: "move"; from: string | null; to: string | null };
 
 /**
  * Coalescing accumulator for outbound (wasm → VFS) changes. Repeated

@@ -95,7 +95,10 @@ function withNoExtraProps(params: object | undefined) {
  * @param {ToolSpec[]} specs
  * @param {{ appVerbs?: string, runningApps?: string }} [ctx]
  */
-export function buildToolDecisionPrompt(specs: ToolSpec[], ctx: { appVerbs?: string; runningApps?: string; } = {}) {
+export function buildToolDecisionPrompt(
+  specs: ToolSpec[],
+  ctx: { appVerbs?: string; runningApps?: string } = {},
+) {
   const { appVerbs = "", runningApps = "" } = ctx;
   const names = new Set(specs.map((s) => s.name));
   const catalog = specs

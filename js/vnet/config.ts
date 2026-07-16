@@ -98,7 +98,7 @@ export function maskToPrefix(dottedMask: string) {
  * @param {string} text
  * @returns {{ name: string, ip: string }[]}
  */
-export function parseDnsRecords(text: string): { name: string; ip: string; }[] {
+export function parseDnsRecords(text: string): { name: string; ip: string }[] {
   return text
     .split("\n")
     .map((line) => line.trim())

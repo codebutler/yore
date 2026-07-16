@@ -53,7 +53,10 @@ export async function hashBlob(blob: Blob) {
 //   video/audio → pass through verbatim under the byte cap, returns { blob, mime, hash }
 // Throws MediaTooLargeError for an oversized A/V file, or a plain Error for an
 // unsupported type.
-export async function prepareMedia(fileOrBlob: Blob, { maxDim = 1600, maxBytes = MAX_MEDIA_BYTES } = {}) {
+export async function prepareMedia(
+  fileOrBlob: Blob,
+  { maxDim = 1600, maxBytes = MAX_MEDIA_BYTES } = {},
+) {
   const kind = mediaKind(fileOrBlob.type);
   if (kind === "image") return prepareImage(fileOrBlob, maxDim);
   if (kind === "video" || kind === "audio") {

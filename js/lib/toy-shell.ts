@@ -141,7 +141,7 @@ export function makeWallpaperHost({ id, pointerEvents = "none" }: { id: string; 
     getObstacleCellSet(cell: number, selectors: string[]) {
       return getObstacleCellSet(cell, selectors);
     },
-    fillObstacleMask(buf: string | any[] | Uint8Array<ArrayBuffer>, cell: number, cols: number, rows: number, selectors: string[]) {
+    fillObstacleMask(buf: number[] | Uint8Array<ArrayBuffer>, cell: number, cols: number, rows: number, selectors: string[]) {
       fillObstacleMask(buf, cell, cols, rows, selectors);
     },
     registerKeyHandler(name: any, fn: any) {

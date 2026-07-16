@@ -60,7 +60,7 @@ export function parseStack(body: string) {
 
   // Cards: every card needs a valid bgId pointing into backgrounds.
   // If missing or stale, fall back to the first bg.
-  const validBgIds = new Set(backgrounds.map((b: { id: any; }) => b.id));
+  const validBgIds = new Set(backgrounds.map((b: { id: any }) => b.id));
   const fallbackBgId = backgrounds[0].id;
   const cards =
     Array.isArray(raw.cards) && raw.cards.length
@@ -77,7 +77,7 @@ export function parseStack(body: string) {
   };
 }
 
-function normalizeBackground(b: { id: any; paint: any; objects: any[]; }) {
+function normalizeBackground(b: { id: any; paint: any; objects: any[] }) {
   return {
     id: typeof b?.id === "string" ? b.id : "bg-" + rand(),
     paint: typeof b?.paint === "string" ? b.paint : "",
@@ -85,7 +85,11 @@ function normalizeBackground(b: { id: any; paint: any; objects: any[]; }) {
   };
 }
 
-function normalizeCard(c: { bgId: any; id: any; transition: any; paint: any; objects: any[]; }, validBgIds: Set<unknown>, fallbackBgId: any) {
+function normalizeCard(
+  c: { bgId: any; id: any; transition: any; paint: any; objects: any[] },
+  validBgIds: Set<unknown>,
+  fallbackBgId: any,
+) {
   const bgId = typeof c?.bgId === "string" && validBgIds.has(c.bgId) ? c.bgId : fallbackBgId;
   return {
     id: typeof c?.id === "string" ? c.id : "card-" + rand(),
@@ -96,7 +100,7 @@ function normalizeCard(c: { bgId: any; id: any; transition: any; paint: any; obj
   };
 }
 
-function isValidObject(o: { kind: string; x: unknown; y: unknown; w: unknown; h: unknown; }) {
+function isValidObject(o: { kind: string; x: unknown; y: unknown; w: unknown; h: unknown }) {
   return (
     o &&
     typeof o === "object" &&
@@ -133,13 +137,17 @@ export function newObject(kind: string, props = {}) {
 
 // Background of the currently-visible card. Always returns a bg
 // (parseStack guarantees at least one bg + every card has a valid bgId).
-export function currentBg(stack: { cards: { [x: string]: any; }; current: string | number; backgrounds: any[]; }) {
+export function currentBg(stack: {
+  cards: { [x: string]: any };
+  current: string | number;
+  backgrounds: any[];
+}) {
   const card = stack.cards[stack.current];
-  return stack.backgrounds.find((b: { id: any; }) => b.id === card.bgId) ?? stack.backgrounds[0];
+  return stack.backgrounds.find((b: { id: any }) => b.id === card.bgId) ?? stack.backgrounds[0];
 }
 
 export function bgForCard(stack: SlideStack, card: SlideCard) {
-  return stack.backgrounds.find((b: { id: any; }) => b.id === card.bgId) ?? stack.backgrounds[0];
+  return stack.backgrounds.find((b: { id: any }) => b.id === card.bgId) ?? stack.backgrounds[0];
 }
 
 export function addCardAfter(stack: SlideStack, index: number) {
@@ -171,10 +179,10 @@ export function deleteCard(stack: SlideStack, index: number) {
 
 // Drop any background no card points to. Always preserves at least one
 // background (we still need a target for the surviving card[s]).
-export function cleanupOrphanBgs(stack: { backgrounds: any[]; cards: any[]; }) {
+export function cleanupOrphanBgs(stack: { backgrounds: any[]; cards: any[] }) {
   if (stack.backgrounds.length <= 1) return;
-  const used = new Set(stack.cards.map((c: { bgId: any; }) => c.bgId));
-  stack.backgrounds = stack.backgrounds.filter((b: { id: unknown; }) => used.has(b.id));
+  const used = new Set(stack.cards.map((c: { bgId: any }) => c.bgId));
+  stack.backgrounds = stack.backgrounds.filter((b: { id: unknown }) => used.has(b.id));
   if (stack.backgrounds.length === 0) {
     // Defensive: should never happen given the early-return above plus
     // the card-list-not-empty invariant, but if it does, recreate one
@@ -191,7 +199,7 @@ export function cleanupOrphanBgs(stack: { backgrounds: any[]; cards: any[]; }) {
 export function assignBg(stack: SlideStack, cardIndex: number, bgId: string) {
   const card = stack.cards[cardIndex];
   if (!card) return;
-  if (!stack.backgrounds.some((b: { id: any; }) => b.id === bgId)) return;
+  if (!stack.backgrounds.some((b: { id: any }) => b.id === bgId)) return;
   card.bgId = bgId;
   cleanupOrphanBgs(stack);
 }

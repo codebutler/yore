@@ -53,9 +53,25 @@ function packageArgv(pkg: { multicall: boolean; argv0: any; }, argv: any) {
   return pkg.multicall === false ? argv : [pkg.argv0, ...argv];
 }
 
-let coreutilsPromise = null;
-let busyboxPromise = null;
-let filePromise = null;
+// Shape of the kernel's process context handed to a wasiRunner. Loosely
+// typed (`any` for stream contents) — the real shapes live in process.ts /
+// stream.ts, which this module doesn't want a hard dependency on.
+interface WasiCtx {
+  argv: string[];
+  env: Record<string, string>;
+  cwd: string;
+  stdin: { read: () => any; readAll: () => Promise<Uint8Array> };
+  stdout: { write: (b: Uint8Array) => void };
+  stderr: { write: (b: Uint8Array) => void };
+  proc?: { setOnKill?: (fn: () => void) => void };
+  signal?: { addEventListener?: (t: string, fn: () => void) => void; removeEventListener?: (t: string, fn: () => void) => void };
+  winsize?: () => { cols: number; rows: number };
+  tty?: boolean;
+}
+
+let coreutilsPromise: Promise<{ argv0: string; module: WebAssembly.Module; applets: string[]; multicall: boolean; }> | null = null;
+let busyboxPromise: Promise<{ argv0: string; module: WebAssembly.Module; applets: string[]; multicall: boolean; }> | null = null;
+let filePromise: Promise<{ argv0: string; module: WebAssembly.Module; applets: string[]; multicall: boolean; }> | null = null;
 
 /** uutils coreutils package (the real ls/cat/cp/…). */
 export function loadCoreutils() {
@@ -95,11 +111,19 @@ function appletMap(packages: { argv0: string; module: WebAssembly.Module; applet
  */
 export function makeWorkerBinRunner({ packages, asyncVfs, workerUrl = WORKER_URL }: {
         packages: { argv0: string; module: WebAssembly.Module; applets: string[]; }[];
-        asyncVfs: object; // async SyncVfs-shaped backing (the real VFS)
+        asyncVfs: {
+          stat: Function;
+          list: Function;
+          read: Function;
+          write: Function;
+          truncate: Function;
+          mkdir: Function;
+          remove: Function;
+        }; // async SyncVfs-shaped backing (the real VFS)
         workerUrl?: URL;
-    }): (ctx: object) => Promise<number> {
+    }): (ctx: WasiCtx) => Promise<number> {
   const map = appletMap(packages);
-  return (ctx) => {
+  return (ctx: WasiCtx) => {
     const applet = ctx.argv[0];
     const pkg = map.get(applet);
     if (!pkg) {
@@ -174,9 +198,9 @@ export function makeWorkerBinRunner({ packages, asyncVfs, workerUrl = WORKER_URL
 export function makeBinRunner({ packages, syncVfs }: {
         packages: { argv0: string; module: WebAssembly.Module; applets: string[]; }[];
         syncVfs: object;
-    }): (ctx: object) => Promise<number> {
+    }): (ctx: WasiCtx) => Promise<number> {
   const map = appletMap(packages);
-  return async (ctx) => {
+  return async (ctx: WasiCtx) => {
     const applet = ctx.argv[0];
     const pkg = map.get(applet);
     if (!pkg) {
@@ -200,7 +224,20 @@ export function makeBinRunner({ packages, syncVfs }: {
 // --- back-compat single-package wrappers (coreutils-only callers/tests) ------
 
 /** @deprecated use makeWorkerBinRunner with a coreutils package. */
-export function makeWorkerCoreutilsRunner({ module, applets, asyncVfs, workerUrl = WORKER_URL }) {
+export function makeWorkerCoreutilsRunner({ module, applets, asyncVfs, workerUrl = WORKER_URL }: {
+  module: WebAssembly.Module;
+  applets: string[];
+  asyncVfs: {
+    stat: Function;
+    list: Function;
+    read: Function;
+    write: Function;
+    truncate: Function;
+    mkdir: Function;
+    remove: Function;
+  };
+  workerUrl?: URL;
+}) {
   return makeWorkerBinRunner({
     packages: [{ argv0: "coreutils", module, applets }],
     asyncVfs,
@@ -209,6 +246,6 @@ export function makeWorkerCoreutilsRunner({ module, applets, asyncVfs, workerUrl
 }
 
 /** @deprecated use makeBinRunner with a coreutils package. */
-export function makeCoreutilsRunner({ module, applets, syncVfs }) {
+export function makeCoreutilsRunner({ module, applets, syncVfs }: { module: WebAssembly.Module; applets: string[]; syncVfs: object }) {
   return makeBinRunner({ packages: [{ argv0: "coreutils", module, applets }], syncVfs });
 }

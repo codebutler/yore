@@ -69,7 +69,7 @@ export function createOscScanner(
 
 // OSC 7 carries the cwd as a file URL (`file://host/Path`); return just the
 // path. Falls back to the raw payload if it isn't a file URL.
-export function pathFromOsc7(payload: string | URL) {
+export function pathFromOsc7(payload: string): string {
   try {
     const u = new URL(payload);
     if (u.protocol === "file:") return decodeURIComponent(u.pathname) || payload;

@@ -43,15 +43,24 @@
  *   coalesceMs?: number,
  * }} [opts]
  */
-export function createHistory<S>(opts: {
+export function createHistory<S>(
+  opts: {
     snapshot?: () => S;
     restore?: (s: S) => void;
     max?: number;
     enabled?: () => boolean;
     equals?: (a: S, b: S) => boolean;
     coalesceMs?: number;
-} = {}) {
-  const { snapshot: snapshotOpt, restore: restoreOpt, max = 50, enabled, equals, coalesceMs = 0 } = opts;
+  } = {},
+) {
+  const {
+    snapshot: snapshotOpt,
+    restore: restoreOpt,
+    max = 50,
+    enabled,
+    equals,
+    coalesceMs = 0,
+  } = opts;
   if (typeof snapshotOpt !== "function" || typeof restoreOpt !== "function") {
     throw new TypeError("createHistory: snapshot() and restore() are required");
   }
@@ -153,7 +162,7 @@ export function createHistory<S>(opts: {
     undo() {
       if (!isEnabled() || !undoStack.length) return false;
       redoStack.push(snapshot());
-      runRestore((undoStack.pop() as S));
+      runRestore(undoStack.pop() as S);
       last = snapshot();
       primed = true;
       lastAt = 0;
@@ -162,7 +171,7 @@ export function createHistory<S>(opts: {
     redo() {
       if (!isEnabled() || !redoStack.length) return false;
       undoStack.push(snapshot());
-      runRestore((redoStack.pop() as S));
+      runRestore(redoStack.pop() as S);
       last = snapshot();
       primed = true;
       lastAt = 0;

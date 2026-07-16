@@ -28,16 +28,21 @@ const styleSheet = importCss(import.meta.url, "../../css/cb-shareinfo.css");
 /**
  * @param {{ app: string, role: 'host'|'peer', link: string, parentWin?: any, onStop?: () => void }} opts
  */
+interface ShareInfoWin {
+  setKeyHandler?: (fn: (e: { key: string }) => boolean) => void;
+  remove: () => void;
+}
+
 export function makeShareInfo({ app, role, link, parentWin, onStop }: { app: string; role: 'host' | 'peer'; link: string; parentWin?: any; onStop?: () => void; }) {
-  let win: { setKeyHandler: (arg0: (e: any) => boolean) => void; } = null;
-  let listEl: string | Node = null;
-  let headingEl: string | Node = null;
+  let win: ShareInfoWin | null = null;
+  let listEl: HTMLElement | null = null;
+  let headingEl: HTMLElement | null = null;
   let shown = false;
   let opening = false;
   let participants: any[] = [];
   let state = role === "host" ? "connected" : "connecting";
   let hostName = "";
-  let parentUnsub: () => any = null; // child-of-parentWin: tear down when it closes
+  let parentUnsub: (() => any) | null = null; // child-of-parentWin: tear down when it closes
 
   // The heading reflects live connection state (so it changes when the
   // host drops), not a fixed string.
@@ -121,7 +126,7 @@ export function makeShareInfo({ app, role, link, parentWin, onStop }: { app: str
       parentUnsub = busOn(TOPIC_BEFORE_CLOSE, (w: any) => {
         if (w === parentWin) destroy();
       });
-    let copiedTimer: number = null;
+    let copiedTimer: number | null = null;
     copyBtn.addEventListener("click", () => {
       copyText(link);
       copyBtn.textContent = "Copied!";
@@ -139,7 +144,7 @@ export function makeShareInfo({ app, role, link, parentWin, onStop }: { app: str
         console.error("[share-info] onStop threw:", e);
       }
     });
-    win.setKeyHandler?.((e: { key: string; }) => {
+    win?.setKeyHandler?.((e: { key: string; }) => {
       if (e.key === "Escape") {
         hide();
         return true;
@@ -198,7 +203,7 @@ export function makeShareInfo({ app, role, link, parentWin, onStop }: { app: str
       if (shown) hide();
       else await open();
     },
-    update(s = {}) {
+    update(s: { participants?: any[]; state?: string; hostName?: string } = {}) {
       participants = s.participants || [];
       if (s.state) state = s.state;
       if (s.hostName !== undefined) hostName = s.hostName;

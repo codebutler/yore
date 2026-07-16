@@ -67,7 +67,7 @@ export function buildAgendaView({ focusDate, events: rawEvents, onEdit }: Agenda
 }
 
 function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
-  const color = categoryColor(ev.category);
+  const color = categoryColor(ev.category ?? "other");
   const swatch = new Box().w(8).h(8).rounded(2).flexNone().bg(color);
   const timeCell = new Box()
     .color(fg(0.75))

@@ -36,10 +36,12 @@ function resolvePath(cwd: string, p: string) {
  * }} [deps]
  * @returns {Map<string, Function>}
  */
-export function createIntrinsics(deps: {
-    vfs?: { stat?: (p: string) => Promise<{ type: string; } | null>; };
+export function createIntrinsics(
+  deps: {
+    vfs?: { stat?: (p: string) => Promise<{ type: string } | null> };
     isExternal?: (name: string) => boolean;
-} = {}): Map<string, (args: BuiltinArgs) => number | Promise<number>> {
+  } = {},
+): Map<string, (args: BuiltinArgs) => number | Promise<number>> {
   const { vfs, isExternal } = deps;
   const m = new Map<string, (args: BuiltinArgs) => number | Promise<number>>();
   const out = (io: IoMap, s: string) => io.stdout.write(enc.encode(s));

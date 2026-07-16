@@ -30,8 +30,19 @@ import {
   newReqId,
 } from "./protocol.ts";
 
-let room: { onPeerLeave: (arg0: (peerId: any) => void) => void; makeAction: (arg0: any) => any; leave: () => void; } = null;
-let presence: { announce: any; stop: any; } = null;
+// A Trystero action receiver: payload always present, peerId/meta only for
+// some action kinds (xfChunk carries binary payload + meta).
+type ActionRecv = (payload: any, peerId?: any, meta?: any) => any;
+// [sender, registerReceiver] — the shape Trystero's makeAction returns.
+type ActionPair = [(...args: any[]) => any, (recv: ActionRecv) => void];
+interface TrysteroRoom {
+  onPeerLeave: (arg0: (peerId: any) => void) => void;
+  makeAction: (arg0: any) => ActionPair;
+  leave: () => void;
+}
+
+let room: TrysteroRoom | null = null;
+let presence: { announce: any; stop: any } | null = null;
 let started = false;
 
 // Senders are populated by start(). Other modules import { send } and
@@ -58,14 +69,23 @@ const pendingPings = new Map();
 // Pending lsReqs we initiated.
 const pendingLs = new Map();
 
-let onXfReq: (arg0: any, arg1: any) => any = null;
-let onXfChunk: (arg0: any, arg1: any, arg2: any) => any = null;
-let onXfErr: (arg0: any, arg1: any) => any = null;
-let onXfQueued: (arg0: any, arg1: any) => any = null;
-let onLsReq: (arg0: any, arg1: any) => void = null;
-let onChat: (arg0: any, arg1: any) => any = null;
+interface WireHandlers {
+  onXfReq?: (arg0: any, arg1: any) => any;
+  onXfChunk?: (arg0: any, arg1: any, arg2: any) => any;
+  onXfErr?: (arg0: any, arg1: any) => any;
+  onXfQueued?: (arg0: any, arg1: any) => any;
+  onLsReq?: (arg0: any, arg1: any) => void;
+  onChat?: (arg0: any, arg1: any) => any;
+}
 
-export async function start(handlers = {}) {
+let onXfReq: (arg0: any, arg1: any) => any = () => {};
+let onXfChunk: (arg0: any, arg1: any, arg2: any) => any = () => {};
+let onXfErr: (arg0: any, arg1: any) => any = () => {};
+let onXfQueued: (arg0: any, arg1: any) => any = () => {};
+let onLsReq: (arg0: any, arg1: any) => void = () => {};
+let onChat: (arg0: any, arg1: any) => any = () => {};
+
+export async function start(handlers: WireHandlers = {}) {
   if (started) return;
   onXfReq = handlers.onXfReq || (() => {});
   onXfChunk = handlers.onXfChunk || (() => {});
@@ -131,12 +151,13 @@ export async function start(handlers = {}) {
     recv: (payload: any, peerId: any) => peerState.upsert(peerId, payload),
   });
 
-  room.onPeerLeave?.((peerId: any) => peerState.drop(peerId));
+  room?.onPeerLeave?.((peerId: any) => peerState.drop(peerId));
 
   started = true;
 }
 
-function makeAction(name: string, recv: { (payload: any, peerId: any): void; (payload: any, peerId: any): void; (p: any, peerId: any): any; (bytes: any, peerId: any, meta: any): any; (p: any, peerId: any): any; (p: any, peerId: any): any; (payload: any, peerId: any): Promise<void>; (payload: any): void; (p: any, peerId: any): any; (payload: any, peerId: any): void; (payload: any): void; }) {
+function makeAction(name: string, recv?: ActionRecv) {
+  if (!room) throw new Error("[wire/net] makeAction called before room is ready");
   const pair = room.makeAction(name);
   if (recv) pair[1](recv);
   return pair;
@@ -174,7 +195,11 @@ export function stop() {
 
 // Initiate a search. `onHit` fires for each result peer (`payload`,
 // `peerId`). Returns the reqId.
-export function search(query: string, kind: string, onHit: { (payload: any): void; (payload: any, peerId: string): void; }) {
+export function search(
+  query: string,
+  kind: string,
+  onHit: { (payload: any): void; (payload: any, peerId: string): void },
+) {
   if (!started) return null;
   const reqId = newReqId();
   pendingSearches.set(reqId, {
@@ -205,7 +230,10 @@ export function cancelSearch(reqId: string) {
   pendingSearches.delete(reqId);
 }
 
-function handleSearchQuery(payload: { v: number; fromPubkey: any; query: any; kind: any; reqId: any; }, peerId: any) {
+function handleSearchQuery(
+  payload: { v: number; fromPubkey: any; query: any; kind: any; reqId: any },
+  peerId: any,
+) {
   if (!payload || payload.v !== PROTOCOL_VERSION) return;
   const id = currentIdentity();
   // Defensive self-filter: Trystero doesn't loop sends but be safe.
@@ -229,7 +257,7 @@ function handleSearchQuery(payload: { v: number; fromPubkey: any; query: any; ki
   }
 }
 
-function handleHit(payload: { reqId: any; }, peerId: any) {
+function handleHit(payload: { reqId: any }, peerId: any) {
   const entry = pendingSearches.get(payload?.reqId);
   if (!entry) return; // late or cancelled
   try {
@@ -260,19 +288,20 @@ export function lsReq(peerId: any, path: string) {
   });
 }
 
-async function handleLsReq(payload: { v: number; path: string; reqId: any; }, peerId: any) {
+async function handleLsReq(payload: { v: number; path: string; reqId: any }, peerId: any) {
   if (!payload || payload.v !== PROTOCOL_VERSION) return;
   let entries;
   try {
     entries = await library.listTree(payload.path);
   } catch (e) {
+    const code = (e as { code?: string } | undefined)?.code;
     try {
       send.lsResp(
         {
           v: PROTOCOL_VERSION,
           reqId: payload.reqId,
           path: payload.path,
-          error: e.code || "EINTERNAL",
+          error: code || "EINTERNAL",
         },
         peerId,
       );
@@ -287,7 +316,7 @@ async function handleLsReq(payload: { v: number; path: string; reqId: any; }, pe
   onLsReq(payload, peerId);
 }
 
-function handleLsResp(payload: { reqId: any; error: any; entries: any; path: any; }) {
+function handleLsResp(payload: { reqId: any; error: any; entries: any; path: any }) {
   const entry = pendingLs.get(payload?.reqId);
   if (!entry) return;
   clearTimeout(entry.timer);
@@ -319,14 +348,14 @@ export function ping(peerId: string) {
   });
 }
 
-function handlePing(payload: { v: number; reqId: any; ts: any; }, peerId: any) {
+function handlePing(payload: { v: number; reqId: any; ts: any }, peerId: any) {
   if (!payload || payload.v !== PROTOCOL_VERSION) return;
   try {
     send.pong({ v: PROTOCOL_VERSION, reqId: payload.reqId, ts: payload.ts }, peerId);
   } catch {}
 }
 
-function handlePong(payload: { reqId: any; }) {
+function handlePong(payload: { reqId: any }) {
   const entry = pendingPings.get(payload?.reqId);
   if (!entry) return;
   clearTimeout(entry.timer);

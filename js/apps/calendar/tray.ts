@@ -16,7 +16,7 @@ let registered = false;
 let dailyTimer: number | null = null;
 
 /** @param {{ onClick?: () => void }} [opts] */
-export function ensureTray({ onClick }: { onClick?: () => void; } = {}) {
+export function ensureTray({ onClick }: { onClick?: () => void } = {}) {
   if (registered) return;
   registered = true;
   addTray({

@@ -64,7 +64,7 @@ function spawn(W: number, H: number): ToastItem {
 
 // ── Sprites ──────────────────────────────────────────────────────────
 
-function drawToaster(ctx: { fillStyle: string; fillRect: (arg0: any, arg1: any, arg2: number, arg3: number) => void; strokeStyle: string; lineWidth: number; beginPath: () => void; moveTo: (arg0: any, arg1: number) => void; lineTo: (arg0: number, arg1: number) => void; closePath: () => void; fill: () => void; stroke: () => void; }, x: number, y: number, scale: any, flap: number) {
+function drawToaster(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, flap: number) {
   const px = (n: number) => Math.round(n);
   const s = scale;
   x = Math.round(x);
@@ -126,7 +126,7 @@ function drawToaster(ctx: { fillStyle: string; fillRect: (arg0: any, arg1: any, 
   ctx.stroke();
 }
 
-function drawToast(ctx: { fillStyle: string; fillRect: (arg0: any, arg1: any, arg2: number, arg3: number) => void; beginPath: () => void; moveTo: (arg0: any, arg1: any) => void; lineTo: (arg0: number, arg1: any) => void; closePath: () => void; fill: () => void; strokeStyle: string; lineWidth: number; stroke: () => void; }, x: number, y: number, scale: any, flap: number) {
+function drawToast(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, flap: number) {
   const px = (n: number) => Math.round(n);
   const s = scale;
   x = Math.round(x);
@@ -163,8 +163,8 @@ function drawToast(ctx: { fillStyle: string; fillRect: (arg0: any, arg1: any, ar
 
 export function create() {
   let active = false;
-  let unregister: () => void = null;
-  let state: { items: any[]; spawnAcc: number; } = null;
+  let unregister: (() => void) | null = null;
+  let state: { items: ToastItem[]; spawnAcc: number } | null = null;
 
   function start() {
     if (active) return;
@@ -187,7 +187,7 @@ export function create() {
     return active;
   }
 
-  function draw({ ctx, dt, W, H }) {
+  function draw({ ctx, dt, W, H }: LayerFrame) {
     if (!state) return;
     const s = state;
 

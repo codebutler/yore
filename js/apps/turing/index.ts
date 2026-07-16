@@ -5,8 +5,8 @@ import { makeWallpaperHost } from "../../lib/toy-shell.ts";
 import { createGame } from "./game.ts";
 
 export function create() {
-  let host: { requestQuit?: any; teardown: any; canvas?: any; isWindowed?: boolean; ctx?: CanvasRenderingContext2D; getWidth?: any; getHeight?: any; onResize?: any; getObstacleRects?: any; getObstacleCellSet?: ((cell: any, selectors: any) => Set<unknown>) | ((cell: any, selectors: any) => Set<unknown>); fillObstacleMask?: ((buf: any, cell: any, cols: any, rows: any, selectors: any) => void) | ((buf: any, cell: any, cols: any, rows: any, selectors: any) => void); registerKeyHandler?: any; addPointerListener?: any; isDark?: any; onQuit?: ((fn: any) => void) | ((fn: any) => void); } = null;
-  let game: { destroy: any; } = null;
+  let host: (ReturnType<typeof makeWallpaperHost> & { requestQuit?: () => void }) | null = null;
+  let game: ReturnType<typeof createGame> | null = null;
 
   function start() {
     if (game) return;

@@ -23,16 +23,68 @@ const CELL_OPEN = 0;
 const CELL_WALL = 2;
 const CELL_CAPTURED = 3;
 
-export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWidth: any; getHeight: any; onResize: any; getObstacleRects: any; getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener: any; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }, opts = {}) {
+interface WallsBall {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+}
+
+interface WallsWall {
+  dir: string;
+  cx: number;
+  cy: number;
+  end1: number;
+  end2: number;
+  end1Locked: boolean;
+  end2Locked: boolean;
+}
+
+interface WallsGameState {
+  phase: string;
+  level: number;
+  lives: number;
+  score: number;
+  direction: string;
+  wall: WallsWall | null;
+  balls: WallsBall[];
+  coverage: number;
+  levelClearT: number;
+}
+
+export function createGame(
+  host: {
+    canvas: any;
+    isWindowed: any;
+    ctx: any;
+    getWidth: any;
+    getHeight: any;
+    onResize: any;
+    getObstacleRects: any;
+    getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>;
+    fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void;
+    registerKeyHandler: any;
+    addPointerListener: any;
+    isDark: any;
+    onQuit?: (fn: any) => void;
+    teardown?: () => void;
+    requestQuit?: any;
+  },
+  opts: { onState?: ((s: unknown) => void) | null } = {},
+) {
   const onState = opts.onState || null;
-  let game: { level: any; coverage: any; lives: any; score: any; direction: any; phase: any; balls: any; wall: any; levelClearT: any; } = null;
-  let rafId: number = null;
+  // game/permanent/obstacles are set for real by resizeGrid()+resetGame()
+  // before any other function runs (see the bottom of this function) — the
+  // null! placeholders match that "non-null in practice" contract without
+  // threading null-guards through every read below.
+  let game: WallsGameState = null!;
+  let rafId: number | null = null;
   let lastT = 0;
   let destroyed = false;
   let cols = 0,
     rows = 0;
-  let permanent: any[] | Uint8Array<ArrayBuffer> = null;
-  let obstacles: number[] | Uint8Array<ArrayBuffer> = null;
+  let permanent: number[] | Uint8Array<ArrayBuffer> = null!;
+  let obstacles: number[] | Uint8Array<ArrayBuffer> = null!;
   let mouseX = 0;
   let mouseY = 0;
 
@@ -96,8 +148,8 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
     const W = host.getWidth();
     const H = host.getHeight();
     for (let i = 0; i < n; i++) {
-      let x,
-        y,
+      let x = 0,
+        y = 0,
         tries = 0;
       while (tries++ < 200) {
         x = BALL_R + Math.random() * (W - 2 * BALL_R);
@@ -528,10 +580,11 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
     mouseX = p.x;
     mouseY = p.y;
   });
-  host.addPointerListener("mousedown", (e: { target: { closest: (arg0: string) => any; }; button: number; }) => {
+  host.addPointerListener("mousedown", (e: MouseEvent) => {
     if (!game) return;
-    if (e.target && e.target.closest && e.target.closest(POINTER_GUARD)) {
-      if (e.target !== host.canvas) return;
+    const target = e.target as Element | null;
+    if (target && target.closest && target.closest(POINTER_GUARD)) {
+      if (target !== host.canvas) return;
     }
     if (e.button !== 0) return;
     if (game.phase === "play") {
@@ -569,8 +622,8 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
         cancelAnimationFrame(rafId);
         rafId = null;
       }
-      game = null;
-      permanent = obstacles = null;
+      game = null!;
+      permanent = obstacles = null!;
     },
     restart() {
       resetGame();

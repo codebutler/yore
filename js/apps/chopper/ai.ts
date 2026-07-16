@@ -17,7 +17,11 @@
 
 import { UNITS } from "./units.ts";
 
-const SPAWN_INTERVAL: Record<string, number> = { tutorial: 6000, "armor-alley": 4000, "net-battle": 0 };
+const SPAWN_INTERVAL: Record<string, number> = {
+  tutorial: 6000,
+  "armor-alley": 4000,
+  "net-battle": 0,
+};
 const BAG: Record<string, string[]> = {
   tutorial: ["infantry", "infantry", "tank"],
   "armor-alley": [
@@ -65,7 +69,7 @@ export function createAI(game: ChopperGame, difficulty: string) {
   // Cache the enemy heli ref once. integrateHelicopterRebuild mutates
   // the existing slot in place on respawn, so this reference stays
   // valid across deaths.
-  const heli = game.state.helicopters.find((h: { side: string; }) => h.side === "enemy");
+  const heli = game.state.helicopters.find((h: { side: string }) => h.side === "enemy");
 
   function tick(dtMs: any) {
     if (game.state.over) return;
@@ -85,7 +89,7 @@ export function createAI(game: ChopperGame, difficulty: string) {
     // up a timer on the enemy heli; once it exceeds 12s, half the time
     // force a missile-launcher to push back. Reset whenever the player
     // retreats or after we react.
-    const player = game.state.helicopters.find((h: { side: string; }) => h.side === "player");
+    const player = game.state.helicopters.find((h: { side: string }) => h.side === "player");
     if (heli && player && player.x > 3000) {
       heli._counterAirTimer = (heli._counterAirTimer || 0) + dtMs;
       if (heli._counterAirTimer > 12_000 && Math.random() < 0.5) {
@@ -98,7 +102,7 @@ export function createAI(game: ChopperGame, difficulty: string) {
     // Engineer dispatch: any bunker player-owned? Re-capture priority
     // overrides the bag pick. Cost-check first so we don't waste the
     // tick on an order that queueOrder would silently reject.
-    const playerBunkers = game.state.bunkers.filter((b: { owner: string; }) => b.owner === "player");
+    const playerBunkers = game.state.bunkers.filter((b: { owner: string }) => b.owner === "player");
     if (playerBunkers.length && game.state.funds.enemy >= UNITS.engineer.cost) {
       kind = "engineer";
     }
@@ -109,8 +113,8 @@ export function createAI(game: ChopperGame, difficulty: string) {
 
   function tickHeli(_dtMs: any) {
     if (!heli || !heli.alive) return;
-    const player = game.state.helicopters.find((h: { side: string; }) => h.side === "player");
-    const base = game.state.bases.find((b: { side: string; }) => b.side === "enemy");
+    const player = game.state.helicopters.find((h: { side: string }) => h.side === "player");
+    const base = game.state.bases.find((b: { side: string }) => b.side === "enemy");
     if (!base) return;
 
     // State machine: 'patrol' | 'engage' | 'retreat'.

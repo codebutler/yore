@@ -15,7 +15,10 @@ import { CTL_PORT, handleCtlConnection } from "./protocol.ts";
  * @param {{ port?: number }} [opts]
  * @returns {{ port: number, unregister: () => void }}
  */
-export function serveCtlTcp(seams: import("./protocol.ts").CtlSeams, opts: { port?: number; } = {}): { port: number; unregister: () => void; } {
+export function serveCtlTcp(
+  seams: import("./protocol.ts").CtlSeams,
+  opts: { port?: number } = {},
+): { port: number; unregister: () => void } {
   const port = opts.port ?? CTL_PORT;
   return registerService({
     port,

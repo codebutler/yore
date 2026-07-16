@@ -46,8 +46,28 @@ const DOOM_WSS_URL = "ws://router/";
 
 // ── State ──────────────────────────────────────────────────────────────
 
-let lobby: { room: any; matches: any; presence: any; peers: any; } = null; // { room, actions, peers: Map<peerId,{pubkey,screenName,ts}>, listeners }
-let match: { localWs: any; localUid: any; role: any; routerPeerId: any; actions: any; uidMap: any; debug: any; room: any; matchId?: any; routerPubkey?: any; } = null; // { room, actions, role, uidMap, localWs, ... }
+interface LobbyState {
+  room: any;
+  matches: Map<any, any>;
+  presence: { stop: () => void } | null;
+  peers: Map<any, any>;
+}
+
+interface MatchState {
+  matchId: string;
+  room: any;
+  actions: { sendPacket: (bytes: Uint8Array<ArrayBufferLike>, peerId?: any) => void };
+  role: "router" | "client";
+  routerPubkey: string | null;
+  routerPeerId: any;
+  uidMap: Map<number, any>;
+  localUid: number | null;
+  localWs: DoomWebSocket | null;
+  debug: boolean;
+}
+
+let lobby: LobbyState | null = null; // { room, actions, peers: Map<peerId,{pubkey,screenName,ts}>, listeners }
+let match: MatchState | null = null; // { room, actions, role, uidMap, localWs, ... }
 let installed = false;
 
 // ── WebSocket polyfill ─────────────────────────────────────────────────
@@ -69,6 +89,19 @@ WebSocketProxy.CLOSING = realWebSocket.CLOSING;
 WebSocketProxy.CLOSED = realWebSocket.CLOSED;
 
 class DoomWebSocket extends EventTarget {
+  static CONNECTING = 0;
+  static OPEN = 1;
+  static CLOSING = 2;
+  static CLOSED = 3;
+
+  url: string;
+  protocol: string;
+  binaryType: string;
+  bufferedAmount: number;
+  extensions: string;
+  readyState: number;
+  [key: string]: unknown;
+
   constructor(url: any, _protocols: any) {
     super();
     this.url = url;
@@ -90,7 +123,7 @@ class DoomWebSocket extends EventTarget {
     });
   }
 
-  send(data: ArrayBuffer) {
+  send(data: ArrayBuffer | ArrayBufferView | string) {
     if (this.readyState !== DoomWebSocket.OPEN) {
       console.warn("[doom-ws] send() before OPEN; dropping");
       return;
@@ -117,7 +150,7 @@ class DoomWebSocket extends EventTarget {
   }
 
   // Internal: deliver a `[from-ip][payload]` envelope to chocolate-doom.
-  _deliver(bytes: { buffer: string | any[]; byteOffset: any; byteLength: any; }) {
+  _deliver(bytes: Uint8Array<ArrayBufferLike>) {
     if (this.readyState !== DoomWebSocket.OPEN) return;
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     this._fire("message", { data: buffer });
@@ -133,10 +166,6 @@ class DoomWebSocket extends EventTarget {
     if (typeof handler === "function") handler.call(this, ev);
   }
 }
-DoomWebSocket.CONNECTING = 0;
-DoomWebSocket.OPEN = 1;
-DoomWebSocket.CLOSING = 2;
-DoomWebSocket.CLOSED = 3;
 
 export function installPolyfill() {
   if (installed) return;
@@ -178,7 +207,7 @@ function routeOutbound(bytes: Uint8Array<ArrayBufferLike>) {
 }
 
 // Router-side dispatch: decide who gets a packet and in what shape.
-function routerDispatch(toIp: number, fromIp: number, payload: string | any[] | ArrayLike<number>) {
+function routerDispatch(toIp: number, fromIp: number, payload: Uint8Array<ArrayBufferLike>) {
   if (!match) return;
   const envelope = new Uint8Array(4 + payload.length);
   writeU32LE(envelope, 0, fromIp);
@@ -227,14 +256,14 @@ export async function hostMatch(matchId: string) {
   return match;
 }
 
-export async function joinMatch(matchId: string, routerPubkey: string) {
+export async function joinMatch(matchId: string, routerPubkey?: string | null) {
   installPolyfill();
   await beginMatch(matchId, /* asRouter */ false, routerPubkey);
   syncBuzzRoom("in-match");
   return match;
 }
 
-async function beginMatch(matchId: string, asRouter: boolean, routerPubkey = null) {
+async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: string | null = null) {
   if (match) await leaveMatch();
 
   await ensureOnline();
@@ -264,7 +293,7 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey = nul
       const toIp = readU32LE(data, 0);
       const fromIp = readU32LE(data, 4);
       const payload = data.subarray(8);
-      if (fromIp !== 0) match.uidMap.set(fromIp, peerId);
+      if (fromIp !== 0) match!.uidMap.set(fromIp, peerId);
       routerDispatch(toIp, fromIp, payload);
     } else {
       // We're a client. Bytes are already `[from][payload]` — only the
@@ -278,20 +307,20 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey = nul
   // For routers, every peer is a client to learn UIDs for.
   room.onPeerJoin((id: any) => {
     console.log("[doom-net] peer joined match:", id);
-    if (!asRouter && !match.routerPeerId) {
+    if (!asRouter && !match!.routerPeerId) {
       // Simplification for first cut: assume the first peer we see IS
       // the router. Phase D will improve this by passing pubkey + doing
       // the proper election.
-      match.routerPeerId = id;
+      match!.routerPeerId = id;
     }
   });
   room.onPeerLeave((id: any) => {
     console.log("[doom-net] peer left match:", id);
-    if (!asRouter && id === match.routerPeerId) {
+    if (!asRouter && id === match!.routerPeerId) {
       console.warn("[doom-net] router peer left; match is dead");
     }
-    for (const [uid, mappedPeer] of match.uidMap) {
-      if (mappedPeer === id) match.uidMap.delete(uid);
+    for (const [uid, mappedPeer] of match!.uidMap) {
+      if (mappedPeer === id) match!.uidMap.delete(uid);
     }
   });
 

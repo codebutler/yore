@@ -50,7 +50,7 @@ export function getObstacleCellSet(cellSize: number, selectors = DEFAULT_SELECTO
 // Fill an existing Uint8Array (1 = blocked, 0 = open) for a fixed-grid
 // sim. Caller owns the buffer; we only write to it. Out-of-bounds cells
 // are clipped.
-export function fillObstacleMask(buf: string | any[] | Uint8Array<ArrayBuffer>, cellSize: number, cols: number, rows: number, selectors = DEFAULT_SELECTORS) {
+export function fillObstacleMask(buf: number[] | Uint8Array<ArrayBuffer>, cellSize: number, cols: number, rows: number, selectors = DEFAULT_SELECTORS) {
   buf.fill(0);
   for (const r of getObstacleRects(selectors)) {
     const cx0 = Math.max(0, Math.floor(r.left / cellSize));

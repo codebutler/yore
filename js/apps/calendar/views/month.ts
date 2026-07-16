@@ -110,7 +110,7 @@ export function buildMonthView(opts: MonthViewOpts): Widget {
 }
 
 function makeChip(event: CalEvent, onEdit: (e: CalEvent) => void): Widget {
-  const color = categoryColor(event.category);
+  const color = categoryColor(event.category ?? "other");
   const label = event.allDay
     ? event.title || "(untitled)"
     : formatTime(new Date(event.dtStart)) + " " + (event.title || "(untitled)");

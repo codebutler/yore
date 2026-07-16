@@ -7,7 +7,7 @@
 
 // Standalone, self-styled HTML document (Times body, sans headings) —
 // readable on its own, independent of the desktop's app CSS.
-export function toHtmlDocument(entry: { path: any; editor: { innerHTML: any; }; }) {
+export function toHtmlDocument(entry: { path: any; editor: { innerHTML: any } }) {
   const title = stripExt(pathBase(entry.path)) || "Document";
   const body = entry.editor.innerHTML;
   return [
@@ -29,7 +29,7 @@ export function toHtmlDocument(entry: { path: any; editor: { innerHTML: any; }; 
   ].join("\n");
 }
 
-export function toMarkdown(entry: { editor: any; }) {
+export function toMarkdown(entry: { editor: any }) {
   return htmlToMarkdown(entry.editor).trim() + "\n";
 }
 
@@ -50,14 +50,18 @@ interface DomWalkNode {
   outerHTML: string;
 }
 
-function htmlToMarkdown(root: { childNodes: Iterable<DomWalkNode>; }) {
+function htmlToMarkdown(root: { childNodes: Iterable<DomWalkNode> }) {
   const out: any[] = [];
   for (const child of root.childNodes)
     walk(child, out, { listDepth: 0, ordered: false, ordinal: 1 });
   return out.join("").replace(/\n{3,}/g, "\n\n");
 }
 
-function walk(node: DomWalkNode, out: any[], ctx: { listDepth: any; ordered?: boolean; ordinal?: number; }) {
+function walk(
+  node: DomWalkNode,
+  out: any[],
+  ctx: { listDepth: any; ordered?: boolean; ordinal?: number },
+) {
   if (node.nodeType === 3) {
     // text
     out.push(escapeMd(node.nodeValue));
@@ -201,7 +205,7 @@ function walk(node: DomWalkNode, out: any[], ctx: { listDepth: any; ordered?: bo
   }
 }
 
-function walkChildren(node: { childNodes: Iterable<DomWalkNode>; }, out: any[], ctx: any) {
+function walkChildren(node: { childNodes: Iterable<DomWalkNode> }, out: any[], ctx: any) {
   for (const child of node.childNodes) walk(child, out, ctx);
 }
 

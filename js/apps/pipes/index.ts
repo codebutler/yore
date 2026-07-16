@@ -31,6 +31,36 @@ const DIRS = [
   { dx: 0, dy: -1 },
 ];
 
+interface PipeDir {
+  dx: number;
+  dy: number;
+}
+
+interface Pipe {
+  x: number;
+  y: number;
+  dir: PipeDir;
+  color: number[];
+  alive: boolean;
+}
+
+interface Segment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  color: number[];
+}
+
+interface PipesState {
+  occupied: Set<number>;
+  segments: Segment[];
+  pipes: Pipe[];
+  lastStep: number;
+  cols: number;
+  rows: number;
+}
+
 function key(x: number, y: number) {
   return x * 100000 + y;
 }
@@ -39,7 +69,7 @@ function pickColor() {
   return COLORS[Math.floor(Math.random() * COLORS.length)];
 }
 
-function freshState() {
+function freshState(): PipesState {
   return {
     occupied: new Set(),
     segments: [],
@@ -50,7 +80,7 @@ function freshState() {
   };
 }
 
-function spawnPipe(s: { cols: number; rows: number; occupied: { has: (arg0: any) => any; add: (arg0: any) => void; }; pipes: { x: number; y: number; dir: { dx: number; dy: number; }; color: number[]; alive: boolean; }[]; }) {
+function spawnPipe(s: PipesState) {
   // Pick an unoccupied cell and a random outward direction.
   for (let attempt = 0; attempt < 16; attempt++) {
     const x = Math.floor(Math.random() * s.cols);
@@ -63,8 +93,8 @@ function spawnPipe(s: { cols: number; rows: number; occupied: { has: (arg0: any)
   }
 }
 
-function step(s: { pipes: any[]; cols: number; rows: number; occupied: { has: (arg0: any) => any; add: (arg0: any) => void; size: number; clear: () => void; }; segments: { x1: any; y1: any; x2: number; y2: number; color: any; }[]; }) {
-  const aliveCount = s.pipes.reduce((n: string | number, p: { alive: any; }) => n + (p.alive ? 1 : 0), 0);
+function step(s: PipesState) {
+  const aliveCount = s.pipes.reduce((n: number, p: Pipe) => n + (p.alive ? 1 : 0), 0);
   for (let i = aliveCount; i < MAX_PIPES; i++) spawnPipe(s);
 
   for (const p of s.pipes) {
@@ -85,7 +115,7 @@ function step(s: { pipes: any[]; cols: number; rows: number; occupied: { has: (a
 
     // Try the chosen direction; if blocked, try the other three.
     const order = [dir, ...DIRS.filter((d) => d !== dir).sort(() => Math.random() - 0.5)];
-    let chosen = null;
+    let chosen: PipeDir | null = null;
     let nx = 0,
       ny = 0;
     for (const d of order) {
@@ -119,8 +149,8 @@ function step(s: { pipes: any[]; cols: number; rows: number; occupied: { has: (a
 
 export function create() {
   let active = false;
-  let unregister: () => void = null;
-  let state: { occupied: Set<unknown>; segments: any[]; pipes: any[]; lastStep: number; cols: number; rows: number; } = null;
+  let unregister: (() => void) | null = null;
+  let state: PipesState | null = null;
 
   function start() {
     if (active) return;

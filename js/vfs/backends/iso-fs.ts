@@ -46,7 +46,7 @@ export function createIsoFs({ blob, parsed, key, rootName, icon = "px-cd" }: { b
     };
   }
 
-  function indexDir(node: { children: any; }, subPath: string) {
+  function indexDir(node: { isDir: any; name: any; size: any; lba: any; children: any; }, subPath: string) {
     byPath.set(subPath, recordFor(node, subPath));
     const kids = [];
     for (const child of node.children || []) {

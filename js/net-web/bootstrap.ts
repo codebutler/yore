@@ -20,7 +20,7 @@ import * as host from "./host.ts";
 import * as client from "./client.ts";
 
 let booted = false;
-let pendingEnsure: Promise<any> = null;
+let pendingEnsure: Promise<any> | null = null;
 
 // Active = serving switch on AND the network up so peers can reach us.
 function isWebActive() {

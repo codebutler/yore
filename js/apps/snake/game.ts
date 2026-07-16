@@ -9,7 +9,36 @@ import { CELL } from "../../state.js";
 
 const TICK_MS = 110;
 
-export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; ctx: any; getWidth: any; getHeight: any; onResize: any; getObstacleRects?: (selectors: any) => { el: Element; left: number; top: number; right: number; bottom: number; }[]; getObstacleCellSet: any; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener?: (type: any, fn: any, opts: any) => () => void; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }, { clickX = null, clickY = null, onState = null }: { clickX?: number | null; clickY?: number | null; onState?: ((s: { score: number; paused: boolean; dead: boolean; }) => void) | null; } = {}) {
+export function createGame(
+  host: {
+    canvas?: HTMLCanvasElement;
+    isWindowed: any;
+    ctx: any;
+    getWidth: any;
+    getHeight: any;
+    onResize: any;
+    getObstacleRects?: (
+      selectors: any,
+    ) => { el: Element; left: number; top: number; right: number; bottom: number }[];
+    getObstacleCellSet: any;
+    fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void;
+    registerKeyHandler: any;
+    addPointerListener?: (type: any, fn: any, opts: any) => () => void;
+    isDark: any;
+    onQuit?: (fn: any) => void;
+    teardown?: () => void;
+    requestQuit?: any;
+  },
+  {
+    clickX = null,
+    clickY = null,
+    onState = null,
+  }: {
+    clickX?: number | null;
+    clickY?: number | null;
+    onState?: ((s: { score: number; paused: boolean; dead: boolean }) => void) | null;
+  } = {},
+) {
   let dead = false;
   let paused = false;
   let score = 0;
@@ -40,7 +69,8 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
   function findClearSpawn(cx: number, cy: number) {
     const c = cols(),
       r = rows();
-    const isClear = (x: number, y: number) => !obstacles.has(x + "," + y) && x >= 0 && y >= 0 && x < c && y < r;
+    const isClear = (x: number, y: number) =>
+      !obstacles.has(x + "," + y) && x >= 0 && y >= 0 && x < c && y < r;
     // Returned (x, y) is the TAIL position; body occupies x..x+3 and the
     // next move needs x+4 clear, so check those 5 cells.
     const fits = (x: number, y: any) =>
@@ -189,7 +219,7 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
     }
   }
 
-  host.registerKeyHandler("snake", (e: { key: string; }) => {
+  host.registerKeyHandler("snake", (e: { key: string }) => {
     if (e.key === "Escape") {
       host.requestQuit?.();
       return true;

@@ -11,7 +11,12 @@
 import { Card } from "../apps/solitaire/games/types";
 
 export const SUITS = ["♠", "♥", "♦", "♣"];
-export const SUIT_NAMES: Record<string, string> = { "♠": "spade", "♥": "heart", "♦": "diamond", "♣": "club" };
+export const SUIT_NAMES: Record<string, string> = {
+  "♠": "spade",
+  "♥": "heart",
+  "♦": "diamond",
+  "♣": "club",
+};
 export const RED_SUITS = new Set(["♥", "♦"]);
 export const RANK_LABELS: Record<number, string> = { 1: "A", 11: "J", 12: "Q", 13: "K" };
 export const RANKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
@@ -25,7 +30,7 @@ export function isBlack(card: any) {
 export function rankLabel(r: string | number) {
   return RANK_LABELS[Number(r)] || String(r);
 }
-export function cardLabel(c: { rank: any; suit: any; }) {
+export function cardLabel(c: { rank: any; suit: any }) {
   return rankLabel(c.rank) + c.suit;
 }
 

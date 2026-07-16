@@ -7,7 +7,7 @@
 // which rules out a module worker) fetches + compiles the sources and posts
 // back the WebAssembly.Module (structured-clonable same-origin). The caller
 // (wine-window.ts ensureWasmModule) caches the module for the whole session.
-const scope = (self as any);
+const scope = self as any;
 
 scope.onmessage = async (e: MessageEvent) => {
   const tailCalls = !!(e.data && e.data.tailCalls);

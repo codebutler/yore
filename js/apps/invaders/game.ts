@@ -84,9 +84,37 @@ const SPRITE_ALIEN_B1 = [
 ];
 const SPRITE_SHIP = ["....X....", "....X....", "..XXXXX..", "XXXXXXXXX", "XXXXXXXXX"];
 
-export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWidth: any; getHeight: any; onResize: any; getObstacleRects: any; getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener: any; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }, opts: { onState?: (state: { score: number; lives: number; phase: string; }) => void; } = {}) {
+export function createGame(
+  host: {
+    canvas: any;
+    isWindowed: any;
+    ctx: any;
+    getWidth: any;
+    getHeight: any;
+    onResize: any;
+    getObstacleRects: any;
+    getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>;
+    fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void;
+    registerKeyHandler: any;
+    addPointerListener: any;
+    isDark: any;
+    onQuit?: (fn: any) => void;
+    teardown?: () => void;
+    requestQuit?: any;
+  },
+  opts: { onState?: (state: { score: number; lives: number; phase: string }) => void } = {},
+) {
   const onState = opts.onState || null;
-  let game: { score: any; player: any; phase: any; aliens: any; bombs: any; lastBombT: any; bullets: any; explosions: any; } | null = null;
+  let game: {
+    score: any;
+    player: any;
+    phase: any;
+    aliens: any;
+    bombs: any;
+    lastBombT: any;
+    bullets: any;
+    explosions: any;
+  } | null = null;
   let rafId: number | null = null;
   let lastT = 0;
   let destroyed = false;
@@ -104,7 +132,10 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
     return host.getObstacleRects(INVADERS_OBSTACLES);
   }
 
-  function rectsOverlap(a: { left: any; right: any; top: any; bottom: any; }, b: { left: any; right: any; top: any; bottom: any; }) {
+  function rectsOverlap(
+    a: { left: any; right: any; top: any; bottom: any },
+    b: { left: any; right: any; top: any; bottom: any },
+  ) {
     return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   }
 
@@ -160,7 +191,7 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
     };
   }
 
-  function pointerToLocal(e: { clientX: number; clientY: number; }) {
+  function pointerToLocal(e: { clientX: number; clientY: number }) {
     const r = host.canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
@@ -174,7 +205,7 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
 
     const obstacles = getObstacles();
 
-    const alive = game.aliens.filter((a: { alive: any; }) => a.alive);
+    const alive = game.aliens.filter((a: { alive: any }) => a.alive);
     const ratio = alive.length / ALIEN_COUNT;
     const interval =
       ALIEN_MIN_INTERVAL_MS + (ALIEN_BASE_INTERVAL_MS - ALIEN_MIN_INTERVAL_MS) * ratio;
@@ -284,7 +315,7 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
       }
     }
 
-    game.explosions = game.explosions.filter((e: { t: number; }) => now - e.t < EXPLOSION_LIFE_MS);
+    game.explosions = game.explosions.filter((e: { t: number }) => now - e.t < EXPLOSION_LIFE_MS);
 
     if (alive.length === 0) {
       game.phase = "won";
@@ -402,7 +433,7 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
     game.player.x = Math.max(0, Math.min(W - PLAYER_W, p.x - PLAYER_W / 2));
   }
 
-  function onDown(e: { target: { closest: (arg0: string) => any; }; button: number; }) {
+  function onDown(e: { target: { closest: (arg0: string) => any }; button: number }) {
     if (!game) return;
     if (e.target && e.target.closest && e.target.closest(POINTER_GUARD)) {
       if (e.target !== host.canvas) return;
@@ -422,7 +453,7 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
     }
   }
 
-  host.registerKeyHandler("invaders", (e: { key: string; }) => {
+  host.registerKeyHandler("invaders", (e: { key: string }) => {
     if (e.key === "Escape") {
       host.requestQuit?.();
       return true;

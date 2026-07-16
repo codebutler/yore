@@ -23,14 +23,20 @@ import { createVfsAdapter } from "./vfs-adapter.ts";
 // compile + applet list are cached by its loader). Returns the union of applet
 // names for the shell.
 let installed: Promise<any[]> | null = null;
-async function ensureBins(kernel: ReturnType<typeof getKernel>, asyncVfs: ReturnType<typeof createVfsAdapter>["sync"]) {
+async function ensureBins(
+  kernel: ReturnType<typeof getKernel>,
+  asyncVfs: ReturnType<typeof createVfsAdapter>["sync"],
+) {
   if (!installed) {
     installed = Promise.all([loadCoreutils(), loadBusybox(), loadFile()]).then((packages) => {
       kernel.setWasiRunner!(makeWorkerBinRunner({ packages, asyncVfs }));
       // Desktop verbs (`open`, `quit`) are kernel JS builtins from the shared
       // host-command registry — resolved by exec.js's normal kernel.spawn
       // path, not shell intrinsics (#106 item 5).
-      const hostNames = installHostCommands(kernel as { register: (name: string, fn: Function) => void; }, desktop);
+      const hostNames = installHostCommands(
+        kernel as { register: (name: string, fn: Function) => void },
+        desktop,
+      );
       return packages.flatMap((pkg) => pkg.applets).concat(hostNames);
     });
   }
@@ -41,7 +47,9 @@ async function ensureBins(kernel: ReturnType<typeof getKernel>, asyncVfs: Return
  * Open a shell session. Returns the byte-duplex the renderer wires to.
  * @param {{ winsize?: { cols: number, rows: number }, cwd?: string }} [opts]
  */
-export async function openSession(opts: { winsize?: { cols: number; rows: number; }; cwd?: string; } = {}) {
+export async function openSession(
+  opts: { winsize?: { cols: number; rows: number }; cwd?: string } = {},
+) {
   const kernel = getKernel();
   const adapter = createVfsAdapter(vfs);
   const applets = await ensureBins(kernel, adapter.sync);
@@ -51,8 +59,14 @@ export async function openSession(opts: { winsize?: { cols: number; rows: number
   const shell = await createShell({
     input,
     output,
-    kernel,
-    vfs: adapter.execHook,
+    // Both the shared kernel and the VFS exec-hook are real, fully-formed
+    // implementations at runtime (createKernel always implements pipe/spawn/
+    // openDev; execHook's write always resolves) — their declared TS shapes
+    // are just looser (optional/wider) than createShell's ExecCtx-derived
+    // params. Neither bootstrap.ts nor vfs-adapter.ts is worth tightening
+    // just for this call site.
+    kernel: kernel as unknown as Parameters<typeof createShell>[0]["kernel"],
+    vfs: adapter.execHook as unknown as Parameters<typeof createShell>[0]["vfs"],
     env: { HOME: "/Home", USER: "user" },
     cwd: opts.cwd || "/Home",
     winsize: opts.winsize ?? { cols: 80, rows: 24 },

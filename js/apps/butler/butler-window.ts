@@ -343,7 +343,7 @@ export function createButlerDriver(
       const trace = mouthTrace();
       const tick = () => {
         if (!speaking) return;
-        drawMouth(voice.getWaveform(), trace);
+        drawMouth(voice.getWaveform() as Uint8Array | number[] | null, trace);
         revealTo(Math.round(voice.progress() * text.length));
         mouthRaf = requestAnimationFrame(tick);
       };

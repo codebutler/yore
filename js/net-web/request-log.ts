@@ -13,20 +13,30 @@
 //   error: error code if !ok ("ENOENT", "EDISABLED", …)
 //   ms:    server-side render time, rounded ms
 
+export type RequestEntry = {
+  time: number;
+  peer: string;
+  kind: string;
+  path: string;
+  ok: boolean;
+  error?: string;
+  ms: number;
+};
+
 const MAX = 200;
 
 /** @type {Array<{time:number, peer:string, kind:string, path:string, ok:boolean, error?:string, ms:number}>} */
 const log: Array<{ time: number; peer: string; kind: string; path: string; ok: boolean; error?: string; ms: number; }> = [];
-const subscribers = new Set();
+const subscribers = new Set<(entry: RequestEntry | null) => void>();
 // Lifetime counters live alongside the ring buffer so the Server app can
 // show total served / unique peers even after the log fills past MAX. They
 // reset only on page reload.
 let totalCount = 0;
-let lastEntry: null = null;
+let lastEntry: RequestEntry | null = null;
 /** @type {Set<string>} */
 const peersSeen: Set<string> = new Set();
 
-export function logRequest(entry: { time?: number; peer: any; kind?: any; path?: any; ok?: boolean; error?: any; ms?: number; }) {
+export function logRequest(entry: RequestEntry) {
   totalCount++;
   lastEntry = entry;
   // "self" is the in-process loopback (your own machine fetching its own
@@ -72,7 +82,7 @@ export function clearLog() {
 
 // fn is called with the entry on each new request, and with null after a
 // clearLog(). Returns an unsubscribe function.
-export function subscribe(fn: unknown) {
+export function subscribe(fn: (entry: RequestEntry | null) => void) {
   subscribers.add(fn);
   return () => subscribers.delete(fn);
 }

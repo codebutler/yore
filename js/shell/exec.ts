@@ -83,9 +83,18 @@ export type Tty = {
   enterForeground?: (argv: string[]) => (() => void) | undefined;
 };
 
-export type BuiltinArgs = { scope: Scope; argv: string[]; io: IoMap; kernel: Kernel; env: Record<string, string>; ctx: ExecCtx };
+export type BuiltinArgs = {
+  scope: Scope;
+  argv: string[];
+  io: IoMap;
+  kernel: Kernel;
+  env: Record<string, string>;
+  ctx: ExecCtx;
+};
 
-export type Builtins = { get: (name: string) => ((args: BuiltinArgs) => Promise<number> | number) | undefined };
+export type Builtins = {
+  get: (name: string) => ((args: BuiltinArgs) => Promise<number> | number) | undefined;
+};
 
 export type ExecCtx = {
   scope: Scope;
@@ -101,9 +110,7 @@ export type ExecCtx = {
 /** A shell execution scope: cwd + variables (with an exported subset) +
  * positionals + last status. Subshells get a clone; `cd`/`export` mutate the
  * current one. */
-export function makeScope(
-  init: Partial<Scope> = {},
-): Scope {
+export function makeScope(init: Partial<Scope> = {}): Scope {
   return {
     cwd: init.cwd ?? "/",
     vars: { ...init.vars },
@@ -236,7 +243,8 @@ async function applyRedirect(
   const op = firstUnnamed(r)?.type;
   const desc = r.childForFieldName("descriptor")?.text;
   const dest = r.childForFieldName("destination");
-  const target = async () => resolvePath(ctx.scope.cwd, (await expandOne(dest as CstNode, ctx)).join(""));
+  const target = async () =>
+    resolvePath(ctx.scope.cwd, (await expandOne(dest as CstNode, ctx)).join(""));
 
   if (op === ">" || op === ">>") {
     const { stream, done } = makeSink(ctx, await target(), op === ">>");
@@ -307,7 +315,7 @@ async function execCommand(node: CstNode, ctx: ExecCtx, io: IoMap) {
   }
 
   const explicitAssigns = Object.fromEntries(assignKV);
-  const env = (childEnv(ctx.scope, explicitAssigns) as Record<string, string>);
+  const env = childEnv(ctx.scope, explicitAssigns) as Record<string, string>;
   // A full-screen TUI (vi) reads its size live via ctx.winsize (#119); strip
   // the auto-exported COLUMNS/LINES from ITS env only — BusyBox prefers the
   // env over a successful ioctl(TIOCGWINSZ), which would pin the launch-time

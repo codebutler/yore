@@ -33,13 +33,13 @@ const ENABLED_KEY = "cb.vnet.enabled";
 
 let config = loadConfig();
 // NetworkStack | null (tcpip types not resolvable from project tsconfig — vendor-excluded)
-let stack = null;
+let stack: any = null;
 // BridgeInterface | null
-let bridge = null;
+let bridge: any = null;
 // DhcpServer | null
-let dhcpServer = null;
+let dhcpServer: any = null;
 // DnsServer | null
-let _dnsServer = null;
+let _dnsServer: any = null;
 let enabled = false;
 const ports = new Map();
 let nextPortId = 1;
@@ -105,7 +105,7 @@ export async function restore() {
   }
 }
 
-export async function setConfig(next) {
+export async function setConfig(next: typeof DEFAULT_CONFIG) {
   const v = validateConfig(next);
   if (!v.ok) throw new Error(v.error);
   config = { ...next };
@@ -226,7 +226,7 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
   for (const r of cfg.dnsRecords || []) {
     aRecords.set(r.name.toLowerCase(), r.ip);
   }
-  return async ({ name, type }) => {
+  return async ({ name, type }: { name: string; type: string }) => {
     if (type !== "A") return undefined;
     const ip = aRecords.get(name.toLowerCase());
     if (!ip) return undefined;

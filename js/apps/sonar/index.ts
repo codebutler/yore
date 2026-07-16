@@ -56,17 +56,32 @@ function raycastRect(ox: number, oy: number, dx: number, dy: number, rect: { el?
   return tNear > 0 ? tNear : tFar; // tNear if outside the rect, tFar if inside
 }
 
-function rgba(c: any[], a: number) {
+function rgba(c: number[], a: number) {
   return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+}
+
+interface Blip {
+  x: number;
+  y: number;
+  time: number;
+}
+
+interface LayerFrame {
+  ctx: CanvasRenderingContext2D;
+  theme: { crosshair: number[] };
+  dt: number;
+  W: number;
+  H: number;
+  CELL: number;
 }
 
 export function create() {
   let active = false;
-  let unregister: () => void = null;
-  let unregisterKey: () => void = null;
+  let unregister: (() => void) | null = null;
+  let unregisterKey: (() => void) | null = null;
   let paused = false;
   let angle = 0;
-  let blips: any[] = [];
+  let blips: Blip[] = [];
 
   function start() {
     if (active) return;
@@ -106,7 +121,7 @@ export function create() {
     return active;
   }
 
-  function draw({ ctx, theme, dt: rawDt, W, H, CELL }) {
+  function draw({ ctx, theme, dt: rawDt, W, H, CELL }: LayerFrame) {
     const dt = paused ? 0 : rawDt;
     const now = performance.now();
     const cx = W / 2;

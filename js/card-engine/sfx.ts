@@ -15,8 +15,19 @@
 
 import { storage } from "../app-state.js";
 
-let ctx: { createGain: () => any; destination: any; currentTime: number; sampleRate: any; createBuffer: (arg0: number, arg1: number, arg2: any) => any; createOscillator: () => any; createBufferSource: () => any; createBiquadFilter: () => any; state: string; resume: () => void; } | null = null;
-let master: { gain: { value: number; }; connect: (arg0: any) => void; } | null = null;
+let ctx: {
+  createGain: () => any;
+  destination: any;
+  currentTime: number;
+  sampleRate: any;
+  createBuffer: (arg0: number, arg1: number, arg2: any) => any;
+  createOscillator: () => any;
+  createBufferSource: () => any;
+  createBiquadFilter: () => any;
+  state: string;
+  resume: () => void;
+} | null = null;
+let master: { gain: { value: number }; connect: (arg0: any) => void } | null = null;
 let muted = storage.getBool("cb-cards-muted", false);
 
 function ensureCtx() {

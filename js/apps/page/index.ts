@@ -100,16 +100,19 @@ export function create() {
           return pdfFromTallElement(entry.editor, { background: "#ffffff" });
         }
         const { toHtmlDocument, toMarkdown } = await import("./export.ts");
-        return format === "html" ? toHtmlDocument(entry) : toMarkdown(entry);
+        const readyEntry = entry as PageEntry & { editor: HTMLElement };
+        return format === "html" ? toHtmlDocument(readyEntry) : toMarkdown(readyEntry);
       },
     },
     extraMenuItems: (win: any) => {
       const entry = win._instance as PageEntry | undefined;
       return [
-        { type: "separator" },
+        { separator: true },
         {
           label: entry?.shareMod?.isSharing(entry) ? "Stop Collab" : "Collab…",
-          action: () => entry && onShareClick(entry),
+          action: async () => {
+            if (entry) await onShareClick(entry);
+          },
         },
       ];
     },

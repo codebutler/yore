@@ -117,17 +117,17 @@ function pushSample(rec: { samples: Sample[] }, bytes: number) {
   const cutoff = now - 2000;
   while (rec.samples.length && rec.samples[0].t < cutoff) rec.samples.shift();
 }
-export function speedBps(rec: { samples: Sample[]; }) {
+export function speedBps(rec: { samples: Sample[] }) {
   if (!rec.samples || rec.samples.length < 2) return 0;
   const span = rec.samples[rec.samples.length - 1].t - rec.samples[0].t;
   if (span <= 0) return 0;
-  const bytes = rec.samples.reduce((s: number, x: { bytes: number; }) => s + x.bytes, 0);
+  const bytes = rec.samples.reduce((s: number, x: { bytes: number }) => s + x.bytes, 0);
   return (bytes * 1000) / span;
 }
 
 // ── Materialize bytes from a VFS record ────────────────────────────
 
-async function materializeBytes(rec: { body: any; file: RequestInfo | URL; }) {
+async function materializeBytes(rec: { body: any; file: RequestInfo | URL }) {
   if (rec.body instanceof ArrayBuffer) return new Uint8Array(rec.body);
   if (ArrayBuffer.isView(rec.body))
     return new Uint8Array(rec.body.buffer, rec.body.byteOffset, rec.body.byteLength);
@@ -157,7 +157,10 @@ async function materializeBytes(rec: { body: any; file: RequestInfo | URL; }) {
 
 // ── Outgoing — handle xfReq from a peer ────────────────────────────
 
-export async function handleIncomingRequest(payload: { reqId: any; path: any; offset: any; length: any; hash: any; }, peerId: any) {
+export async function handleIncomingRequest(
+  payload: { reqId: any; path: any; offset: any; length: any; hash: any },
+  peerId: any,
+) {
   const reqId = payload?.reqId;
   const path = payload?.path;
   if (!reqId || typeof path !== "string") return;
@@ -204,7 +207,14 @@ function pumpQueue(peerId: any) {
   });
 }
 
-async function streamUpload(reqId: any, peerId: string, path: string, offset: number, length: number | null, expectedHash: string) {
+async function streamUpload(
+  reqId: any,
+  peerId: string,
+  path: string,
+  offset: number,
+  length: number | null,
+  expectedHash: string,
+) {
   let bytes;
   try {
     const rec = await vfsRead(path);
@@ -304,7 +314,21 @@ function sendErr(reqId: any, peerId: any, code: string) {
 
 // ── Incoming — initiate a download ─────────────────────────────────
 
-export function download({ peerPubkey, peerScreenName, path, name, size, hash }: { peerPubkey: string; peerScreenName?: string; path: string; name: string; size?: number; hash?: string; }) {
+export function download({
+  peerPubkey,
+  peerScreenName,
+  path,
+  name,
+  size,
+  hash,
+}: {
+  peerPubkey: string;
+  peerScreenName?: string;
+  path: string;
+  name: string;
+  size?: number;
+  hash?: string;
+}) {
   const peerId = peerState.peerIdFor(peerPubkey);
   if (!peerId) return null;
   const reqId = newReqId();
@@ -402,7 +426,7 @@ function failDownload(reqId: any, code: string) {
   notify();
 }
 
-export function handleIncomingError(payload: { reqId: any; error: string; }, _peerId: any) {
+export function handleIncomingError(payload: { reqId: any; error: string }, _peerId: any) {
   // Could be a response to either an upload we're streaming or a
   // download we initiated. Look in both maps.
   const dl = downloads.get(payload?.reqId);
@@ -422,7 +446,7 @@ export function handleIncomingError(payload: { reqId: any; error: string; }, _pe
   }
 }
 
-export function handleIncomingQueued(payload: { reqId: any; position: number; }) {
+export function handleIncomingQueued(payload: { reqId: any; position: number }) {
   const dl = downloads.get(payload?.reqId);
   if (!dl) return;
   if (payload.position > 0) {
@@ -479,7 +503,19 @@ async function finishDownload(dl: DownloadState) {
   notify();
 }
 
-function buildRecord(ext: string, dataUrl: string, dl: { name: string; peerScreenName: any; }): { type: string; name?: string; creator?: string; file?: string; body?: string; title?: string; artist?: any; } {
+function buildRecord(
+  ext: string,
+  dataUrl: string,
+  dl: { name: string; peerScreenName: any },
+): {
+  type: string;
+  name?: string;
+  creator?: string;
+  file?: string;
+  body?: string;
+  title?: string;
+  artist?: any;
+} {
   const kind = library.kindForExt(ext);
   if (kind === "audio") {
     return {

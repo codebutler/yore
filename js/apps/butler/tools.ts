@@ -70,7 +70,8 @@ export const TOOLS = {
     }),
     execute: async ({ app }) => {
       const { openApp, APPS } = await import("../../app-registry.js");
-      if (!(APPS as Record<string, unknown>)[app]) return `Error: no such app "${app}". Call list_apps to see valid ids.`;
+      if (!(APPS as Record<string, unknown>)[app])
+        return `Error: no such app "${app}". Call list_apps to see valid ids.`;
       try {
         await openApp(app);
         return `Opened ${app}.`;

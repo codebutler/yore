@@ -44,7 +44,26 @@ interface ChompState {
   rows?: number;
 }
 
-export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; ctx: any; getWidth: any; getHeight: any; onResize: any; getObstacleRects: any; getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener?: (type: any, fn: any, opts: any) => () => void; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }, opts: { onState?: ((s: any) => void) | null } = {}) {
+export function createGame(
+  host: {
+    canvas?: HTMLCanvasElement;
+    isWindowed: any;
+    ctx: any;
+    getWidth: any;
+    getHeight: any;
+    onResize: any;
+    getObstacleRects: any;
+    getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>;
+    fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void;
+    registerKeyHandler: any;
+    addPointerListener?: (type: any, fn: any, opts: any) => () => void;
+    isDark: any;
+    onQuit?: (fn: any) => void;
+    teardown?: () => void;
+    requestQuit?: any;
+  },
+  opts: { onState?: ((s: any) => void) | null } = {},
+) {
   const onState = opts.onState || null;
   let state: ChompState | null = null;
   let paused = false;
@@ -276,7 +295,11 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
     }
   }
 
-  function entityOverlapsRect(e: { x: number; y: number; }, r: { left: number; right: number; top: number; bottom: number; }, radius: number) {
+  function entityOverlapsRect(
+    e: { x: number; y: number },
+    r: { left: number; right: number; top: number; bottom: number },
+    radius: number,
+  ) {
     return (
       e.x + radius > r.left &&
       e.x - radius < r.right &&
@@ -285,7 +308,10 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
     );
   }
 
-  function shiftEntitiesByObstacle(prev: { left: number; top: number; }, curr: { left: number; top: number; right: any; bottom: any; }) {
+  function shiftEntitiesByObstacle(
+    prev: { left: number; top: number },
+    curr: { left: number; top: number; right: any; bottom: any },
+  ) {
     const dx = curr.left - prev.left;
     const dy = curr.top - prev.top;
     if (dx === 0 && dy === 0) return;
@@ -316,7 +342,10 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
     }
   }
 
-  function shiftPelletsAlongObstacle(prev: { left: number; top: number; }, curr: { left: number; top: number; right: number; bottom: number; }) {
+  function shiftPelletsAlongObstacle(
+    prev: { left: number; top: number },
+    curr: { left: number; top: number; right: number; bottom: number },
+  ) {
     const prevCL = Math.floor(prev.left / GCELL);
     const prevCT = Math.floor(prev.top / GCELL);
     const currCL = Math.floor(curr.left / GCELL);
@@ -498,7 +527,7 @@ export function createGame(host: { canvas?: HTMLCanvasElement; isWindowed: any; 
     rafId = requestAnimationFrame(loop);
   }
 
-  host.registerKeyHandler("chomp", (e: { key: string; }) => {
+  host.registerKeyHandler("chomp", (e: { key: string }) => {
     if (!state) return false;
     if (e.key === "Escape") {
       host.requestQuit?.();

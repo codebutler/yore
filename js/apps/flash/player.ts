@@ -13,7 +13,13 @@
 (function () {
   "use strict";
 
-  var player: { id: string; addEventListener: (arg0: string, arg1: { (): void; (): void; }) => void; load: (arg0: string) => Promise<any>; play: () => void; pause: () => void; } | null = null;
+  var player: {
+    id: string;
+    addEventListener: (arg0: string, arg1: { (): void; (): void }) => void;
+    load: (arg0: string) => Promise<any>;
+    play: () => void;
+    pause: () => void;
+  } | null = null;
   var swfUrl: string | null = null;
 
   // pc is fully self-contained — no remote fetches, ever. Block ALL
@@ -45,14 +51,14 @@
     return (realOpen as any).call(this, method, url, ...rest);
   };
 
-  function send(msg: { type: string; message?: string; }) {
+  function send(msg: { type: string; message?: string }) {
     window.parent.postMessage(msg, window.location.origin);
   }
 
   function loadMovie(name: string, swf: BlobPart) {
     // Ruffle reads its config from a window global (untyped — go through an
     // `any` view of window).
-    var w = (window as any);
+    var w = window as any;
     w.RufflePlayer = w.RufflePlayer || {};
     w.RufflePlayer.config = {
       autoplay: "on",
@@ -75,7 +81,7 @@
         send({ type: "movie-error", message: "Ruffle couldn’t play “" + name + "”." });
       });
       swfUrl = URL.createObjectURL(new Blob([swf]));
-      player!.load(swfUrl).catch(function (err: { message: any; }) {
+      player!.load(swfUrl).catch(function (err: { message: any }) {
         send({ type: "movie-error", message: String((err && err.message) || err) });
       });
     };

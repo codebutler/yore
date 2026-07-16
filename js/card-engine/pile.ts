@@ -128,7 +128,7 @@ export function topCard(pile: Pile) {
   return pile.cards.length ? pile.cards[pile.cards.length - 1] : null;
 }
 
-export function cardElById(root: { querySelector: (arg0: string) => any; }, id: any) {
+export function cardElById(root: { querySelector: (arg0: string) => any }, id: any) {
   return root.querySelector(`.card[data-id="${id}"]`);
 }
 
@@ -164,8 +164,7 @@ export function pileSlotPos(pile: Pile, index: number, _faceUp = true) {
 export function relayout(pile: Pile) {
   for (let i = 0; i < pile.cards.length; i++) {
     const card = pile.cards[i];
-    const el = (
-      document.querySelector(`.card[data-id="${card.id}"]`) as HTMLElement | null);
+    const el = document.querySelector(`.card[data-id="${card.id}"]`) as HTMLElement | null;
     if (!el) continue;
     const { x, y } = pileSlotPos(pile, i, card.faceUp);
     el.style.left = x + "px";
@@ -187,8 +186,7 @@ export function relayoutAll(piles: Record<string, Pile>) {
 export function animateToSlot(pile: Pile, index: number, ms: number) {
   const card = pile.cards[index];
   if (!card) return Promise.resolve();
-  const el = (
-    document.querySelector(`.card[data-id="${card.id}"]`) as HTMLElement | null);
+  const el = document.querySelector(`.card[data-id="${card.id}"]`) as HTMLElement | null;
   if (!el) return Promise.resolve();
   const { x, y } = pileSlotPos(pile, index, card.faceUp);
   el.dataset.pile = pile.id;

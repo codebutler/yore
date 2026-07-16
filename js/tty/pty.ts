@@ -78,8 +78,8 @@ export function openPty(opts: { cols?: number; rows?: number; } = {}): {
   slaveOut.onData(emitMaster);
 
   const master = {
-    write: (bytes: string | any[] | Uint8Array<ArrayBuffer>) => ld.write(bytes),
-    onData: (cb: { (b: Uint8Array): void; (b: Uint8Array): void; }) => {
+    write: (bytes: Uint8Array) => ld.write(bytes as Uint8Array<ArrayBuffer>),
+    onData: (cb: (b: Uint8Array) => void) => {
       masterListeners.add(cb);
       return () => masterListeners.delete(cb);
     },

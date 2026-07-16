@@ -40,10 +40,7 @@ export class Readline {
   _ps2: string;
   _history: string[];
   _accept: (text: string) => boolean;
-  _complete: (
-    text: string,
-    cursor: number,
-  ) => CompletionResult | Promise<CompletionResult>;
+  _complete: (text: string, cursor: number) => CompletionResult | Promise<CompletionResult>;
   _line: string;
   _cursor: number;
   _acc: string[];
@@ -69,13 +66,18 @@ export class Readline {
    * }} opts
    */
   constructor(opts: {
-          write: (bytes: Uint8Array) => void;
-          prompt?: string | (() => string);
-          ps2?: string;
-          history?: string[];
-          accept?: (text: string) => boolean; // is the buffer a complete command?
-          complete?: (text: string, cursor: number) => ({ start: number; end: number; candidates: string[]; } | Promise<{ start: number; end: number; candidates: string[]; }>);
-      }) {
+    write: (bytes: Uint8Array) => void;
+    prompt?: string | (() => string);
+    ps2?: string;
+    history?: string[];
+    accept?: (text: string) => boolean; // is the buffer a complete command?
+    complete?: (
+      text: string,
+      cursor: number,
+    ) =>
+      | { start: number; end: number; candidates: string[] }
+      | Promise<{ start: number; end: number; candidates: string[] }>;
+  }) {
     this._write = opts.write;
     this._prompt = opts.prompt ?? "$ ";
     this._ps2 = opts.ps2 ?? "> ";
@@ -115,7 +117,7 @@ export class Readline {
    * just hands back the next finished line, painting the prompt only when it
    * actually begins an interactive wait. */
   read() {
-    if (this._queue.length > 0) return Promise.resolve(this._queue.shift());
+    if (this._queue.length > 0) return Promise.resolve(this._queue.shift() ?? null);
     if (this._promptPending) {
       this._promptPending = false;
       // Type-ahead may already have edited the next line (echoed via
@@ -124,7 +126,7 @@ export class Readline {
       if (this._line) this._repaint();
       else this._paintPrompt();
     }
-    return new Promise((resolve) => {
+    return new Promise<string | null>((resolve) => {
       this._resolver = resolve;
     });
   }
@@ -362,7 +364,7 @@ export class Readline {
     // the VFS). Keep the sync path fully synchronous; for the async one, snapshot
     // the line and bail if it moved underneath us before the promise resolved.
     const res = this._complete(this._line, this._cursor);
-    if (res && typeof ((res as any).then) === "function") {
+    if (res && typeof (res as any).then === "function") {
       const lineAtCall = this._line;
       const cursorAtCall = this._cursor;
       void Promise.resolve(res).then((r) => {
@@ -371,11 +373,11 @@ export class Readline {
       });
       return;
     }
-    this._applyCompletion((res as any));
+    this._applyCompletion(res as any);
   }
 
   /** @param {{ start: number, end: number, candidates: string[] }} res */
-  _applyCompletion(res: { start: number; end: number; candidates: string[]; }) {
+  _applyCompletion(res: { start: number; end: number; candidates: string[] }) {
     if (!res) return;
     const { start, end, candidates } = res;
     if (!candidates || candidates.length === 0) return;
@@ -466,7 +468,18 @@ export class Readline {
 }
 
 /** Convenience factory. */
-export function createReadline(opts: { write: ((bytes: Uint8Array) => void) | ((b: any) => number) | ((b: Uint8Array<ArrayBufferLike>) => void) | ((b: any) => void); prompt: string | (() => string) | (() => string); ps2: string; history: any; accept: any; complete: any; }) {
+export function createReadline(opts: {
+  write:
+    | ((bytes: Uint8Array) => void)
+    | ((b: any) => number)
+    | ((b: Uint8Array<ArrayBufferLike>) => void)
+    | ((b: any) => void);
+  prompt: string | (() => string) | (() => string);
+  ps2: string;
+  history: any;
+  accept: any;
+  complete: any;
+}) {
   return new Readline(opts);
 }
 

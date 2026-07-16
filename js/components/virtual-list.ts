@@ -23,9 +23,9 @@ export function createVirtualList(scrollEl: Element, { estimateSize = 28, oversc
   spacer.style.width = "100%";
   scrollEl.appendChild(spacer);
 
-  let items: string | any[] = [];
-  let virt: Virtualizer = null;
-  let cleanup: () => void = null;
+  let items: any[] = [];
+  let virt: Virtualizer | null = null;
+  let cleanup: (() => void) | null = null;
 
   function paint() {
     if (!virt) return;

@@ -92,13 +92,7 @@ import * as tray from "../../taskbar/tray.js";
 
 const TRAY_ID = "beacon";
 
-interface BeaconEvent {
-  id: string;
-  author: string;
-  title?: string;
-  body?: string;
-  ts: number;
-}
+import type { BeaconEvent } from "../../beacon/feed-store.ts";
 interface RosterPeer {
   pubkey: string;
   screenName?: string;

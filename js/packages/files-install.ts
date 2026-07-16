@@ -79,7 +79,10 @@ export function receiptKey(pkgId: string) {
  * @param {string} pkgId
  * @returns {Promise<{ version: number|string }|null>}
  */
-export async function readReceipt(store: FileStore, pkgId: string): Promise<{ version: number | string; } | null> {
+export async function readReceipt(
+  store: FileStore,
+  pkgId: string,
+): Promise<{ version: number | string } | null> {
   const blob = await store.read(RECEIPT_SCOPE, receiptKey(pkgId));
   if (!blob) return null;
   try {
@@ -94,7 +97,11 @@ export async function readReceipt(store: FileStore, pkgId: string): Promise<{ ve
  * @param {string} pkgId
  * @param {{ version: number|string }} receipt
  */
-async function writeReceipt(store: FileStore, pkgId: string, receipt: { version: number | string; }) {
+async function writeReceipt(
+  store: FileStore,
+  pkgId: string,
+  receipt: { version: number | string },
+) {
   await store.put(
     RECEIPT_SCOPE,
     receiptKey(pkgId),
@@ -123,7 +130,14 @@ async function allKeysPresent(manifest: FilesManifest, store: FileStore) {
  * @param {FileStore} store
  * @returns {Promise<{ state: 'missing'|'current'|'stale', receipt: { version: number|string }|null }>}
  */
-export async function filesStatus(entry: import('./registry.ts').PackageEntry, manifest: FilesManifest, store: FileStore): Promise<{ state: 'missing' | 'current' | 'stale'; receipt: { version: number | string; } | null; }> {
+export async function filesStatus(
+  entry: import("./registry.ts").PackageEntry,
+  manifest: FilesManifest,
+  store: FileStore,
+): Promise<{
+  state: "missing" | "current" | "stale";
+  receipt: { version: number | string } | null;
+}> {
   const receipt = await readReceipt(store, entry.pkgId);
   const complete = await allKeysPresent(manifest, store);
   if (complete && (!receipt || receipt.version === entry.version)) {
@@ -145,7 +159,12 @@ export async function filesStatus(entry: import('./registry.ts').PackageEntry, m
  * @param {FilesInstallDeps} deps
  * @param {boolean} isUpdate
  */
-async function runInstallFiles(entry: import('./registry.ts').PackageEntry, manifest: FilesManifest, deps: FilesInstallDeps, isUpdate: boolean) {
+async function runInstallFiles(
+  entry: import("./registry.ts").PackageEntry,
+  manifest: FilesManifest,
+  deps: FilesInstallDeps,
+  isUpdate: boolean,
+) {
   const { store, verify, ui, fetchImpl = fetch } = deps;
   const { signal } = await ui.begin({
     title: entry.title,
@@ -187,7 +206,11 @@ async function runInstallFiles(entry: import('./registry.ts').PackageEntry, mani
  * @param {FilesManifest} manifest
  * @param {FilesInstallDeps} deps
  */
-export async function installFilesCore(entry: import('./registry.ts').PackageEntry, manifest: FilesManifest, deps: FilesInstallDeps) {
+export async function installFilesCore(
+  entry: import("./registry.ts").PackageEntry,
+  manifest: FilesManifest,
+  deps: FilesInstallDeps,
+) {
   const { store, ui } = deps;
   const status = await filesStatus(entry, manifest, store);
   if (status.state === "current") {
@@ -207,7 +230,11 @@ export async function installFilesCore(entry: import('./registry.ts').PackageEnt
  * @param {FilesManifest} manifest
  * @param {FileStore} store
  */
-export async function removeFiles(entry: import('./registry.ts').PackageEntry, manifest: FilesManifest, store: FileStore) {
+export async function removeFiles(
+  entry: import("./registry.ts").PackageEntry,
+  manifest: FilesManifest,
+  store: FileStore,
+) {
   for (const f of manifest.files) {
     await store.delete(f.scope, f.key);
   }

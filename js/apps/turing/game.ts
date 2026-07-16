@@ -28,7 +28,7 @@ import { isTextInput } from "../../keyboard.js";
 export function createGame(host: {
   canvas: any;
   isWindowed?: boolean;
-  ctx?: CanvasRenderingContext2D;
+  ctx?: CanvasRenderingContext2D | null;
   getWidth: any;
   getHeight: any;
   onResize: any;

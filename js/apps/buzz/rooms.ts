@@ -447,15 +447,17 @@ async function handleBackfillReq(state: RoomState, payload: WirePayload, peerId:
   const sc = scopeFor(state.slug);
   const all = (await messagesFor(sc, { limit: 100 })) as MessageRecord[];
   const cutoff = Date.now() - 24 * 3_600_000;
-  const recent = all.filter((m: { ts: number; }) => m.ts >= cutoff && m.ts > (inner.sinceTs || 0));
+  const recent = all.filter((m: { ts: number }) => m.ts >= cutoff && m.ts > (inner.sinceTs || 0));
   const resp = {
-    messages: recent.map((m: { msgId: any; ts: any; fromPubkey: any; screenName: any; body: any; }) => ({
-      msgId: m.msgId,
-      ts: m.ts,
-      fromPubkey: m.fromPubkey,
-      screenName: m.screenName,
-      body: m.body,
-    })),
+    messages: recent.map(
+      (m: { msgId: any; ts: any; fromPubkey: any; screenName: any; body: any }) => ({
+        msgId: m.msgId,
+        ts: m.ts,
+        fromPubkey: m.fromPubkey,
+        screenName: m.screenName,
+        body: m.body,
+      }),
+    ),
     roomMeta: state.meta.founderPubkey
       ? {
           founderPubkey: state.meta.founderPubkey,
@@ -488,7 +490,7 @@ async function handleBackfillResp(state: RoomState, payload: WirePayload, _peerI
   }
   const sc = scopeFor(state.slug);
   const existing = (await messagesFor(sc, { limit: 200 })) as MessageRecord[];
-  const have = new Set(existing.map((m: { msgId: any; }) => m.msgId));
+  const have = new Set(existing.map((m: { msgId: any }) => m.msgId));
   for (const m of payload.messages || []) {
     if (have.has(m.msgId)) continue;
     await addMessage(sc, m.ts, {
@@ -573,7 +575,13 @@ async function wireActions(state: RoomState) {
   });
 }
 
-type ChatStyle = { action?: boolean; bold?: boolean; italic?: boolean; underline?: boolean; color?: string };
+type ChatStyle = {
+  action?: boolean;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  color?: string;
+};
 
 export async function sendChatMessage(slug: string, text: string, style: ChatStyle = {}) {
   const state = rooms.get(slug);

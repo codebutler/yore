@@ -38,11 +38,22 @@ export function setAlertPrefs(patch: Partial<any>) {
   return next;
 }
 
-let voice: { stop: any; setEngine: any; setRate: any; speak: any; unlock?: () => void; isSpeaking?: () => boolean; getWaveform?: () => any; progress?: () => any; dispose?: () => void; currentEngineId?: () => string; } | null = null;
+let voice: {
+  stop: any;
+  setEngine: any;
+  setRate: any;
+  speak: any;
+  unlock?: () => void;
+  isSpeaking?: () => boolean;
+  getWaveform?: () => any;
+  progress?: () => any;
+  dispose?: () => void;
+  currentEngineId?: () => string;
+} | null = null;
 let delayTimer = 0;
 let announceToken = 0;
 
-function pickPhrase(prefs: { phrase: string; }) {
+function pickPhrase(prefs: { phrase: string }) {
   if (prefs.phrase !== "random" && ALERT_PHRASES.includes(prefs.phrase)) return prefs.phrase;
   return ALERT_PHRASES[Math.floor(Math.random() * ALERT_PHRASES.length)];
 }

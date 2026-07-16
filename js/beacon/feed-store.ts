@@ -27,12 +27,17 @@ export function parseFollowTarget(raw: string) {
   return null;
 }
 
-type BeaconEvent = { id: string; author: string; ts: number; title?: string; body: string };
+export type BeaconEvent = { id: string; author: string; ts: number; title?: string; body: string };
 type RosterEntry = { pubkey: string };
 
 // Filter+sort a feed's timeline (newest first). `feed` is one of
 // 'all' | 'mine' | 'public' | '<author pubkey>'.
-export function eventsForFeed(events: Iterable<BeaconEvent>, feed: string, myPubkey: string, subSet: Set<string>) {
+export function eventsForFeed(
+  events: Iterable<BeaconEvent>,
+  feed: string,
+  myPubkey: string,
+  subSet: Set<string>,
+) {
   let list = [...events];
   if (feed === "mine") {
     list = list.filter((e) => e.author === myPubkey);
@@ -84,7 +89,12 @@ export function unreadCountFor(
   return eventsForFeed(events, feed, myPubkey, subSet).filter((e) => !readIds.has(e.id)).length;
 }
 
-export function totalUnread(events: Iterable<BeaconEvent>, myPubkey: string, subSet: Set<string>, readIds: Set<string>) {
+export function totalUnread(
+  events: Iterable<BeaconEvent>,
+  myPubkey: string,
+  subSet: Set<string>,
+  readIds: Set<string>,
+) {
   let n = 0;
   for (const e of events) {
     if (readIds.has(e.id)) continue;

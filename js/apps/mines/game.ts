@@ -12,10 +12,32 @@ import { isTextInput } from "../../keyboard.js";
 const GCELL = CELL * 4;
 const MINE_DENSITY = 0.12;
 
-export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWidth: any; getHeight: any; onResize: any; getObstacleRects: any; getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener: any; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }, opts = {}) {
+interface MinesCell {
+  wall: boolean;
+  mine: boolean;
+  revealed: boolean;
+  flagged: boolean;
+  n: number;
+}
+
+interface MinesState {
+  totalMines: number;
+  flagCount: number;
+  phase: string;
+  cols: number;
+  rows: number;
+  cells: MinesCell[];
+  losingIdx: number;
+  endedAt: number;
+  revealedCount: number;
+  totalOpen: number;
+  startedAt: number;
+}
+
+export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWidth: any; getHeight: any; onResize: any; getObstacleRects: any; getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>; fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void; registerKeyHandler: any; addPointerListener: any; isDark: any; onQuit?: (fn: any) => void; teardown?: () => void; requestQuit?: any; }, opts: { onState?: ((s: { remaining: number; seconds: number; phase: string; }) => void) | null } = {}) {
   const onState = opts.onState || null;
-  let state: { totalMines: any; flagCount: any; phase: any; cols: any; rows: any; cells: any; losingIdx: any; endedAt: any; revealedCount: any; totalOpen: any; startedAt: any; } = null;
-  let rafId: number = null;
+  let state: MinesState | null = null;
+  let rafId: number | null = null;
   let destroyed = false;
   let lastPublishedSec = -1;
 
@@ -23,7 +45,7 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
     if (!onState) return;
     lastPublishedSec = elapsedSec();
     onState({
-      remaining: state ? state.totalMines - state.flagCount : 0,
+      remaining: state ? state!.totalMines - state!.flagCount : 0,
       seconds: lastPublishedSec,
       phase: state?.phase ?? "fresh",
     });
@@ -42,14 +64,14 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
   }
 
   function idx(c: number, r: number) {
-    return r * state.cols + c;
+    return r * state!.cols + c;
   }
   function inBounds(c: number, r: number) {
-    return c >= 0 && c < state.cols && r >= 0 && r < state.rows;
+    return c >= 0 && c < state!.cols && r >= 0 && r < state!.rows;
   }
 
-  function neighbours(c: number, r: number) {
-    const out = [];
+  function neighbours(c: number, r: number): [number, number][] {
+    const out: [number, number][] = [];
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
         if (dx === 0 && dy === 0) continue;
@@ -66,7 +88,7 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
     const rows = Math.floor(host.getHeight() / GCELL);
     const obstacles = host.getObstacleRects();
 
-    const cells = Array.from({ length: cols * rows });
+    const cells: MinesCell[] = Array.from({ length: cols * rows });
     let openCount = 0;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -92,32 +114,32 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
   }
 
   function placeMines(safeC: number, safeR: number) {
-    const forbidden = new Set();
+    const forbidden = new Set<number>();
     forbidden.add(idx(safeC, safeR));
     for (const [nc, nr] of neighbours(safeC, safeR)) forbidden.add(idx(nc, nr));
-    const candidates = [];
-    for (let i = 0; i < state.cells.length; i++) {
-      if (state.cells[i].wall) continue;
+    const candidates: number[] = [];
+    for (let i = 0; i < state!.cells.length; i++) {
+      if (state!.cells[i].wall) continue;
       if (forbidden.has(i)) continue;
       candidates.push(i);
     }
-    const want = Math.min(state.totalMines, candidates.length);
+    const want = Math.min(state!.totalMines, candidates.length);
     for (let i = 0; i < want; i++) {
       const j = i + Math.floor(Math.random() * (candidates.length - i));
       const tmp = candidates[i];
       candidates[i] = candidates[j];
       candidates[j] = tmp;
-      state.cells[candidates[i]].mine = true;
+      state!.cells[candidates[i]].mine = true;
     }
-    state.totalMines = want;
+    state!.totalMines = want;
 
-    for (let r = 0; r < state.rows; r++) {
-      for (let c = 0; c < state.cols; c++) {
-        const cell = state.cells[idx(c, r)];
+    for (let r = 0; r < state!.rows; r++) {
+      for (let c = 0; c < state!.cols; c++) {
+        const cell = state!.cells[idx(c, r)];
         if (cell.wall || cell.mine) continue;
         let n = 0;
         for (const [nc, nr] of neighbours(c, r)) {
-          const nb = state.cells[idx(nc, nr)];
+          const nb = state!.cells[idx(nc, nr)];
           if (nb && !nb.wall && nb.mine) n++;
         }
         cell.n = n;
@@ -126,21 +148,21 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
   }
 
   function reveal(c: number, r: number) {
-    const stack = [[c, r]];
+    const stack: [number, number][] = [[c, r]];
     while (stack.length) {
-      const [cc, rr] = stack.pop();
-      const cell = state.cells[idx(cc, rr)];
+      const [cc, rr] = stack.pop()!;
+      const cell = state!.cells[idx(cc, rr)];
       if (!cell || cell.wall || cell.revealed || cell.flagged) continue;
       cell.revealed = true;
       if (cell.mine) {
-        state.phase = "lost";
-        state.losingIdx = idx(cc, rr);
-        state.endedAt = performance.now();
-        for (const m of state.cells) if (m.mine) m.revealed = true;
+        state!.phase = "lost";
+        state!.losingIdx = idx(cc, rr);
+        state!.endedAt = performance.now();
+        for (const m of state!.cells) if (m.mine) m.revealed = true;
         publishState();
         return;
       }
-      state.revealedCount++;
+      state!.revealedCount++;
       if (cell.n === 0) {
         for (const [nc, nr] of neighbours(cc, rr)) stack.push([nc, nr]);
       }
@@ -148,7 +170,7 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
   }
 
   function checkWin() {
-    return state.revealedCount === state.totalOpen - state.totalMines;
+    return state!.revealedCount === state!.totalOpen - state!.totalMines;
   }
 
   function pointerCell(e: { clientX: number; clientY: number; }) {
@@ -163,37 +185,37 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
 
   function handleClick(e: any, isRight: boolean) {
     if (!state) return false;
-    if (state.phase === "won" || state.phase === "lost") {
+    if (state!.phase === "won" || state!.phase === "lost") {
       resetGame();
       return true;
     }
     const hit = pointerCell(e);
     if (!hit) return false;
-    const cell = state.cells[idx(hit.c, hit.r)];
+    const cell = state!.cells[idx(hit.c, hit.r)];
     if (!cell || cell.wall) return false;
 
     if (isRight) {
       if (cell.revealed) return true;
       cell.flagged = !cell.flagged;
-      state.flagCount += cell.flagged ? 1 : -1;
+      state!.flagCount += cell.flagged ? 1 : -1;
       publishState();
       return true;
     }
     if (cell.flagged) return true;
 
-    if (state.phase === "fresh") {
+    if (state!.phase === "fresh") {
       placeMines(hit.c, hit.r);
-      state.phase = "playing";
-      state.startedAt = performance.now();
+      state!.phase = "playing";
+      state!.startedAt = performance.now();
     }
     reveal(hit.c, hit.r);
-    if (state.phase !== "lost" && checkWin()) {
-      state.phase = "won";
-      state.endedAt = performance.now();
-      for (const m of state.cells)
+    if (state!.phase !== "lost" && checkWin()) {
+      state!.phase = "won";
+      state!.endedAt = performance.now();
+      for (const m of state!.cells)
         if (m.mine && !m.flagged) {
           m.flagged = true;
-          state.flagCount++;
+          state!.flagCount++;
         }
     }
     publishState();
@@ -224,14 +246,14 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
   ];
 
   function elapsedSec() {
-    if (!state.startedAt) return 0;
-    const end = state.endedAt || performance.now();
-    return Math.min(999, Math.floor((end - state.startedAt) / 1000));
+    if (!state!.startedAt) return 0;
+    const end = state!.endedAt || performance.now();
+    return Math.min(999, Math.floor((end - state!.startedAt) / 1000));
   }
 
-  function drawGlyph(cx: number, cy: number, text: string, color: string, sizePx: number, bold: boolean) {
+  function drawGlyph(cx: number, cy: number, text: string, color: string | null, sizePx: number, bold: boolean) {
     const ctx = host.ctx;
-    ctx.fillStyle = color;
+    ctx.fillStyle = color ?? "#000";
     ctx.font = (bold ? "700 " : "") + sizePx + 'px "VT323", monospace';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -289,16 +311,16 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
 
     ctx.clearRect(0, 0, W, H);
 
-    for (let r = 0; r < state.rows; r++) {
-      for (let c = 0; c < state.cols; c++) {
-        const cell = state.cells[idx(c, r)];
+    for (let r = 0; r < state!.rows; r++) {
+      for (let c = 0; c < state!.cols; c++) {
+        const cell = state!.cells[idx(c, r)];
         if (cell.wall) continue;
         const x = c * GCELL;
         const y = r * GCELL;
 
         if (cell.revealed) {
           if (cell.mine) {
-            ctx.fillStyle = idx(c, r) === state.losingIdx ? mineHitFill : unrevealedFill;
+            ctx.fillStyle = idx(c, r) === state!.losingIdx ? mineHitFill : unrevealedFill;
             ctx.fillRect(x, y, GCELL, GCELL);
             drawPixelBomb(x + GCELL / 2, y + GCELL / 2, 22, textColor);
           } else {
@@ -332,7 +354,7 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
     // statusbar gets a periodic tick via publishState() in the loop so
     // the timer keeps advancing while the windowed game is open.
     if (!host.isWindowed) {
-      const remaining = state.totalMines - state.flagCount;
+      const remaining = state!.totalMines - state!.flagCount;
       const hud = `MINES · ${String(remaining).padStart(3, "0")}  TIME ${String(sec).padStart(3, "0")}  R restart · ESC quit`;
       ctx.font = '20px "VT323", monospace';
       const padX = 12;
@@ -350,13 +372,13 @@ export function createGame(host: { canvas: any; isWindowed: any; ctx: any; getWi
       publishState();
     }
 
-    if (state.phase === "won" || state.phase === "lost") {
+    if (state!.phase === "won" || state!.phase === "lost") {
       ctx.fillStyle = dark ? "rgba(0, 0, 0, 0.55)" : "rgba(255, 255, 255, 0.55)";
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = textColor;
       ctx.textAlign = "center";
       ctx.font = '64px "VT323", monospace';
-      ctx.fillText(state.phase === "won" ? "CLEARED!" : "BOOM", W / 2, H / 2 - 30);
+      ctx.fillText(state!.phase === "won" ? "CLEARED!" : "BOOM", W / 2, H / 2 - 30);
       ctx.font = '24px "VT323", monospace';
       ctx.fillText(`Time: ${sec}s`, W / 2, H / 2 + 16);
       ctx.font = '20px "VT323", monospace';

@@ -9,6 +9,10 @@
 //   entry.imagePopover — { el, target }
 //
 // One popover per Sheet window, lazy-created on first selection.
+//
+// DOM-typed driver (`.hostEl()` companion module of sheet-window.ts):
+// checked with the real `dom` lib by tsconfig.drivers.json (whose `files`
+// list also exempts it from the no-DOM gate), zero `any`.
 
 import {
   colLetter,
@@ -16,13 +20,17 @@ import {
   DEFAULT_ROWS,
   DEFAULT_COL_WIDTH,
   DEFAULT_ROW_HEIGHT,
+  type SheetAnchor,
+  type SheetImage,
+  type SheetState,
 } from "./sheet-model.ts";
+import type { SheetEntry } from "./sheet-window.ts";
 import { tooltip } from "../../tooltip.js";
 
 // scheduleSave / recordHistory are exposed on the Sheet `entry` by the
 // sheet-window.ts driver (this module no longer imports index.js).
-const scheduleSave = (entry) => entry.scheduleSave();
-const recordHistory = (entry) => entry.recordHistory();
+const scheduleSave = (entry: SheetEntry) => entry.scheduleSave();
+const recordHistory = (entry: SheetEntry) => entry.recordHistory();
 
 const HEADER_COL_WIDTH = 36;
 const HEADER_ROW_HEIGHT = 22; // matches DEFAULT_ROW_HEIGHT for the header
@@ -33,7 +41,7 @@ let nextId = Math.floor(Math.random() * 1e6);
 
 // ── Geometry ──────────────────────────────────────────────────────────
 
-function colX(state, col) {
+function colX(state: SheetState, col: number): number {
   // x of the left edge of `col` (1-based) relative to the table's
   // content origin. Includes the row-header column on the left.
   let x = HEADER_COL_WIDTH;
@@ -44,7 +52,7 @@ function colX(state, col) {
   return x;
 }
 
-function rowY(state, row) {
+function rowY(state: SheetState, row: number): number {
   let y = HEADER_ROW_HEIGHT;
   for (let r = 1; r < row; r++) {
     y += state.rows[String(r)] || DEFAULT_ROW_HEIGHT;
@@ -52,7 +60,7 @@ function rowY(state, row) {
   return y;
 }
 
-function anchorToPixels(state, anchor) {
+function anchorToPixels(state: SheetState, anchor: SheetAnchor): { x: number; y: number } {
   return {
     x: colX(state, anchor.col) + (anchor.dx || 0),
     y: rowY(state, anchor.row) + (anchor.dy || 0),
@@ -62,7 +70,7 @@ function anchorToPixels(state, anchor) {
 // Find the cell whose top-left is at-or-before (x, y), and the
 // pixel offset within that cell. Used when an image is dropped/resized
 // so the anchor stays tied to a sensible cell.
-function pixelsToAnchor(state, x, y) {
+function pixelsToAnchor(state: SheetState, x: number, y: number): SheetAnchor {
   let cx = HEADER_COL_WIDTH,
     col = 1;
   for (let c = 1; c <= DEFAULT_COLS; c++) {
@@ -97,7 +105,7 @@ function pixelsToAnchor(state, x, y) {
 
 // ── Render ────────────────────────────────────────────────────────────
 
-export async function mountOverlay(entry) {
+export async function mountOverlay(entry: SheetEntry): Promise<void> {
   if (entry.images) return;
   entry.images = new Map();
   // If the sheet already has FancyText records, pre-load the renderer
@@ -112,22 +120,24 @@ export async function mountOverlay(entry) {
   entry.onRowResize = () => repositionAll(entry);
 }
 
-export function renderAll(entry) {
+export function renderAll(entry: SheetEntry): void {
   // Wipe and rebuild — cheap for handfuls of images.
-  while (entry.overlay.firstChild) entry.overlay.removeChild(entry.overlay.firstChild);
+  const overlay = entry.overlay as HTMLElement;
+  while (overlay.firstChild) overlay.removeChild(overlay.firstChild);
   entry.images = new Map();
   for (const rec of entry.state.images) mountImage(entry, rec);
 }
 
-function repositionAll(entry) {
-  for (const { record, el } of entry.images.values()) {
+function repositionAll(entry: SheetEntry): void {
+  for (const { record, el } of (entry.images as NonNullable<SheetEntry["images"]>).values()) {
     const { x, y } = anchorToPixels(entry.state, record.anchor);
     el.style.left = x + "px";
     el.style.top = y + "px";
   }
 }
 
-function mountImage(entry, record) {
+function mountImage(entry: SheetEntry, record: SheetImage): HTMLElement {
+  const overlay = entry.overlay as HTMLElement;
   const el = document.createElement("div");
   el.className = "sheet-image";
   el.dataset.id = record.id;
@@ -141,18 +151,18 @@ function mountImage(entry, record) {
   el.addEventListener("dblclick", (e) => {
     if (record.kind !== "fancytext") return;
     e.preventDefault();
-    editImage(entry, el);
+    void editImage(entry, el);
   });
-  entry.overlay.appendChild(el);
-  entry.images.set(record.id, { record, el });
+  overlay.appendChild(el);
+  (entry.images as NonNullable<SheetEntry["images"]>).set(record.id, { record, el });
   return el;
 }
 
-function renderInner(record) {
+function renderInner(record: SheetImage): Element {
   if (record.kind === "clipart") {
     const img = document.createElement("img");
-    img.src = record.src;
-    img.alt = record.title || "Clipart";
+    img.src = record.src as string;
+    img.alt = (record.title as string) || "Clipart";
     img.draggable = false;
     return img;
   }
@@ -164,27 +174,47 @@ function renderInner(record) {
   return fallback;
 }
 
+// fancytext.js's exported picker/renderer shape, typed by hand: its own
+// JS-inferred signature over-narrows `initialStyle`/`styleId` to the
+// literal `null` default (no JSDoc to widen it), which rejects the
+// `unknown` values SheetImage.styleId actually carries. A small structural
+// interface at the import site — per the driver rule for untyped .js
+// seams — is more accurate than trusting that inference.
+interface FancyTextPickerResult {
+  text: string;
+  styleId: number;
+}
+interface FancyTextModule {
+  renderFancyText(text: string, styleId: unknown): SVGElement | null;
+  openFancyTextPicker(opts?: {
+    initialText?: string;
+    initialStyle?: unknown;
+  }): Promise<FancyTextPickerResult | null>;
+}
+
+async function importFancyText(): Promise<FancyTextModule> {
+  return (await import("../../fancytext.js")) as unknown as FancyTextModule;
+}
+
 // Lazy-loaded FancyText renderer — kept as a module-level cache so we
 // only import the Write module once. Callers that need it before a
 // render (insertFancyText, mountOverlay with existing fancytext)
 // await ensureFancyTextRenderer.
-let _renderFancyText = null;
-let _renderFancyTextLoading = null;
+let fancyTextMod: FancyTextModule | null = null;
+let fancyTextLoading: Promise<FancyTextModule> | null = null;
 
-async function ensureFancyTextRenderer() {
-  if (_renderFancyText) return _renderFancyText;
-  if (!_renderFancyTextLoading) {
-    _renderFancyTextLoading = import("../../fancytext.js").then((m) => {
-      _renderFancyText = m.renderFancyText;
-      return _renderFancyText;
-    });
-  }
-  return _renderFancyTextLoading;
+async function ensureFancyTextRenderer(): Promise<FancyTextModule> {
+  if (fancyTextMod) return fancyTextMod;
+  fancyTextLoading ??= importFancyText().then((m) => {
+    fancyTextMod = m;
+    return m;
+  });
+  return fancyTextLoading;
 }
 
-function renderFancyTextNode(record) {
-  if (_renderFancyText) {
-    const real = _renderFancyText(record.text || "", record.styleId);
+function renderFancyTextNode(record: SheetImage): Element {
+  if (fancyTextMod) {
+    const real = fancyTextMod.renderFancyText((record.text as string) || "", record.styleId);
     if (real) return real;
   }
   // Placeholder used only when the renderer hasn't loaded yet — every
@@ -195,9 +225,13 @@ function renderFancyTextNode(record) {
   return ph;
 }
 
-function remountImage(entry, record) {
-  const old = entry.images.get(record.id);
-  if (!old) return mountImage(entry, record);
+function remountImage(entry: SheetEntry, record: SheetImage): void {
+  const images = entry.images as NonNullable<SheetEntry["images"]>;
+  const old = images.get(record.id);
+  if (!old) {
+    mountImage(entry, record);
+    return;
+  }
   while (old.el.firstChild) old.el.removeChild(old.el.firstChild);
   old.el.appendChild(renderInner(record));
   const { x, y } = anchorToPixels(entry.state, record.anchor);
@@ -210,13 +244,13 @@ function remountImage(entry, record) {
 
 // ── Inserts ───────────────────────────────────────────────────────────
 
-export async function insertClipart(entry) {
+export async function insertClipart(entry: SheetEntry): Promise<void> {
   const { openClipartPicker } = await import("../../clipart.js");
   const result = await openClipartPicker();
   if (!result) return;
   recordHistory(entry);
-  const anchor = { col: entry.active.col, row: entry.active.row, dx: 4, dy: 4 };
-  const record = {
+  const anchor: SheetAnchor = { col: entry.active.col, row: entry.active.row, dx: 4, dy: 4 };
+  const record: SheetImage = {
     id: "img_" + (++nextId).toString(36),
     kind: "clipart",
     anchor,
@@ -232,14 +266,13 @@ export async function insertClipart(entry) {
   scheduleSave(entry);
 }
 
-export async function insertFancyText(entry) {
-  await ensureFancyTextRenderer();
-  const { openFancyTextPicker } = await import("../../fancytext.js");
-  const result = await openFancyTextPicker({ initialText: "", initialStyle: null });
+export async function insertFancyText(entry: SheetEntry): Promise<void> {
+  const mod = await ensureFancyTextRenderer();
+  const result = await mod.openFancyTextPicker({ initialText: "", initialStyle: null });
   if (!result) return;
   recordHistory(entry);
-  const anchor = { col: entry.active.col, row: entry.active.row, dx: 4, dy: 4 };
-  const record = {
+  const anchor: SheetAnchor = { col: entry.active.col, row: entry.active.row, dx: 4, dy: 4 };
+  const record: SheetImage = {
     id: "img_" + (++nextId).toString(36),
     kind: "fancytext",
     anchor,
@@ -256,10 +289,16 @@ export async function insertFancyText(entry) {
 
 // ── Drag / resize / select ────────────────────────────────────────────
 
-function onImagePointerDown(entry, record, el, e) {
+function onImagePointerDown(
+  entry: SheetEntry,
+  record: SheetImage,
+  el: HTMLElement,
+  e: PointerEvent,
+): void {
   // Resize handle's own pointerdown beats us via stopPropagation; we
   // only handle body drag here. Click → select; drag → move.
-  if (e.target.classList.contains("sheet-handle")) return;
+  const target = e.target as HTMLElement | null;
+  if (target?.classList.contains("sheet-handle")) return;
   e.preventDefault();
   selectImage(entry, el);
   const startX = e.clientX,
@@ -270,7 +309,7 @@ function onImagePointerDown(entry, record, el, e) {
   let recorded = false;
   el.classList.add("dragging");
 
-  const move = (mv) => {
+  const move = (mv: PointerEvent) => {
     const dx = mv.clientX - startX;
     const dy = mv.clientY - startY;
     if (!moved && Math.abs(dx) + Math.abs(dy) > 2) {
@@ -302,7 +341,7 @@ function onImagePointerDown(entry, record, el, e) {
   document.addEventListener("pointerup", up);
 }
 
-function selectImage(entry, el) {
+function selectImage(entry: SheetEntry, el: HTMLElement): void {
   clearSelectedImage(entry);
   el.classList.add("selected");
   addHandles(entry, el);
@@ -310,8 +349,9 @@ function selectImage(entry, el) {
   positionPopover(entry, el);
 }
 
-function clearSelectedImage(entry) {
-  for (const img of entry.overlay.querySelectorAll(".sheet-image.selected")) {
+function clearSelectedImage(entry: SheetEntry): void {
+  const overlay = entry.overlay as HTMLElement;
+  for (const img of overlay.querySelectorAll(".sheet-image.selected")) {
     img.classList.remove("selected");
     for (const h of img.querySelectorAll(".sheet-handle")) h.remove();
   }
@@ -321,7 +361,7 @@ function clearSelectedImage(entry) {
   }
 }
 
-function addHandles(entry, el) {
+function addHandles(entry: SheetEntry, el: HTMLElement): void {
   for (const h of el.querySelectorAll(".sheet-handle")) h.remove();
   for (const corner of ["nw", "ne", "sw", "se"]) {
     const h = document.createElement("div");
@@ -332,7 +372,12 @@ function addHandles(entry, el) {
   }
 }
 
-function onResizeHandlePointerDown(entry, el, corner, e) {
+function onResizeHandlePointerDown(
+  entry: SheetEntry,
+  el: HTMLElement,
+  corner: string,
+  e: PointerEvent,
+): void {
   e.preventDefault();
   e.stopPropagation();
   const id = el.dataset.id;
@@ -348,7 +393,7 @@ function onResizeHandlePointerDown(entry, el, corner, e) {
     minH = 20;
   let recorded = false;
 
-  const move = (mv) => {
+  const move = (mv: PointerEvent) => {
     if (!recorded) {
       recordHistory(entry);
       recorded = true;
@@ -401,7 +446,8 @@ function onResizeHandlePointerDown(entry, el, corner, e) {
 
 // ── Popover ────────────────────────────────────────────────────────────
 
-function ensurePopover(entry, el) {
+function ensurePopover(entry: SheetEntry, el: HTMLElement): void {
+  const overlay = entry.overlay as HTMLElement;
   if (!entry.imagePopover) {
     const pop = document.createElement("div");
     pop.className = "sheet-image-popover";
@@ -423,22 +469,22 @@ function ensurePopover(entry, el) {
     delBtn.appendChild(delIcon);
     tooltip(delBtn, "Delete (Backspace)");
     pop.append(editBtn, delBtn);
-    entry.overlay.appendChild(pop);
+    overlay.appendChild(pop);
     entry.imagePopover = { el: pop, target: null };
 
     pop.addEventListener("pointerdown", (e) => {
-      const evtTarget = /** @type {HTMLElement} */ (e.target);
-      const btn = /** @type {HTMLElement | null} */ (evtTarget.closest("button[data-action]"));
+      const evtTarget = e.target as HTMLElement;
+      const btn = evtTarget.closest("button[data-action]") as HTMLElement | null;
       if (!btn) return;
       e.preventDefault();
       e.stopPropagation();
       const action = btn.dataset.action;
-      const target = entry.imagePopover.target;
-      if (!target) return;
+      const popoverTarget = entry.imagePopover?.target;
+      if (!popoverTarget) return;
       if (action === "delete") {
-        deleteImage(entry, target);
+        deleteImage(entry, popoverTarget);
       } else if (action === "edit") {
-        editImage(entry, target);
+        void editImage(entry, popoverTarget);
       }
     });
   }
@@ -446,11 +492,11 @@ function ensurePopover(entry, el) {
   entry.imagePopover.target = el;
   const rec = recordFor(entry, el);
   // Edit button only meaningful for FancyText for now.
-  const editBtn = entry.imagePopover.el.querySelector('[data-action="edit"]');
+  const editBtn = entry.imagePopover.el.querySelector('[data-action="edit"]') as HTMLElement | null;
   if (editBtn) editBtn.style.display = rec?.kind === "fancytext" ? "" : "none";
 }
 
-function positionPopover(entry, el) {
+function positionPopover(entry: SheetEntry, el: HTMLElement): void {
   const pop = entry.imagePopover;
   if (!pop || pop.el.hidden) return;
   // Anchor above the image, falling below if there's no room.
@@ -463,19 +509,19 @@ function positionPopover(entry, el) {
   pop.el.style.top = Math.max(0, top) + "px";
 }
 
-function recordFor(entry, el) {
+function recordFor(entry: SheetEntry, el: HTMLElement): SheetImage | undefined {
   return entry.state.images.find((im) => im.id === el.dataset.id);
 }
 
 // ── Edit / delete ─────────────────────────────────────────────────────
 
-async function editImage(entry, el) {
+async function editImage(entry: SheetEntry, el: HTMLElement): Promise<void> {
   const rec = recordFor(entry, el);
   if (!rec || rec.kind !== "fancytext") return;
-  const { openFancyTextPicker } = await import("../../fancytext.js");
-  const result = await openFancyTextPicker({
-    initialText: rec.text || "",
-    initialStyle: rec.styleId || null,
+  const mod = await importFancyText();
+  const result = await mod.openFancyTextPicker({
+    initialText: (rec.text as string) || "",
+    initialStyle: rec.styleId ?? null,
   });
   if (!result) return;
   recordHistory(entry);
@@ -485,11 +531,11 @@ async function editImage(entry, el) {
   scheduleSave(entry);
 }
 
-export function deleteImage(entry, el) {
+export function deleteImage(entry: SheetEntry, el: HTMLElement): void {
   recordHistory(entry);
   const id = el.dataset.id;
   entry.state.images = entry.state.images.filter((im) => im.id !== id);
-  entry.images.delete(id);
+  (entry.images as NonNullable<SheetEntry["images"]>).delete(id as string);
   el.remove();
   if (entry.imagePopover) {
     entry.imagePopover.el.hidden = true;
@@ -500,16 +546,18 @@ export function deleteImage(entry, el) {
 
 // Public hook: called by the grid keydown handler when Backspace fires
 // and an image is selected.
-export function deleteSelectedImage(entry) {
-  const sel = entry.overlay.querySelector(".sheet-image.selected");
+export function deleteSelectedImage(entry: SheetEntry): void {
+  const overlay = entry.overlay as HTMLElement;
+  const sel = overlay.querySelector(".sheet-image.selected") as HTMLElement | null;
   if (sel) deleteImage(entry, sel);
 }
 
-export function hasSelectedImage(entry) {
-  return !!entry.overlay.querySelector(".sheet-image.selected");
+export function hasSelectedImage(entry: SheetEntry): boolean {
+  const overlay = entry.overlay as HTMLElement;
+  return !!overlay.querySelector(".sheet-image.selected");
 }
 
 // Public hook: clears selection when user clicks outside the overlay.
-export function clearOverlaySelection(entry) {
+export function clearOverlaySelection(entry: SheetEntry): void {
   clearSelectedImage(entry);
 }

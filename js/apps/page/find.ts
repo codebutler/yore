@@ -9,75 +9,101 @@
 // scrolls into view.
 //
 // The spans are presentation-only and must not survive a save —
-// stripFindHighlights() in index.js's save path removes them before
-// writeById. Closing the panel also unwraps them.
+// stripFindHighlights() unwraps them before a save serializes the body
+// (see page-window.ts's serializeBody, which strips them inline).
+// Closing the panel also unwraps them.
+//
+// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
+// (whose `files` list also exempts it from the no-DOM gate), zero `any`.
+// `entry` is the shared PageEntry from page-window.ts.
 
 import { editorSelection, savedRangeWithin, restoreRange } from "../../shadow-selection.js";
 import { tooltip } from "../../tooltip.js";
+import type { PageEntry } from "./page-window.ts";
 
 const PANEL_CLASS = "write-find-panel";
 const HIT_CLASS = "write-find-hit";
 const ACTIVE_CLASS = "active";
 
-const panels = new WeakMap(); // entry → { panel, ...state }
+interface FindState {
+  panel: HTMLDivElement;
+  searchInput: HTMLInputElement;
+  replaceInput: HTMLInputElement;
+  countEl: HTMLSpanElement;
+  caseToggle: HTMLInputElement;
+  matches: HTMLSpanElement[];
+  activeIdx: number;
+}
 
-export function openFind(entry, { focusReplace = false } = {}) {
+const panels = new WeakMap<PageEntry, FindState>();
+
+export function openFind(entry: PageEntry, opts: { focusReplace?: boolean } = {}): void {
+  const { focusReplace = false } = opts;
   let state = panels.get(entry);
   if (!state) state = mountPanel(entry);
   state.panel.hidden = false;
   // Seed the search from the current selection when it's plain text. The
   // editor lives in the window's shadow root, so resolve the selection
   // shadow-aware (document.getSelection() reports the host on Safari/Firefox).
-  const selText = savedRangeWithin(entry.root, entry.editor)
+  const editor = entry.editor!;
+  const selText = savedRangeWithin(entry.root, editor)
     ? editorSelection(entry.root).toString().trim()
     : "";
   if (selText && selText.length <= 120) {
     state.searchInput.value = selText;
     runSearch(entry, state);
   }
-  (focusReplace ? state.replaceInput : state.searchInput).focus();
-  (focusReplace ? state.replaceInput : state.searchInput).select();
+  const target = focusReplace ? state.replaceInput : state.searchInput;
+  target.focus();
+  target.select();
 }
 
-export function closeFind(entry) {
+export function closeFind(entry: PageEntry): void {
   const state = panels.get(entry);
   if (!state) return;
   state.panel.hidden = true;
-  clearHighlights(entry.editor);
+  clearHighlights(entry.editor!);
   state.matches = [];
   state.activeIdx = -1;
 }
 
-// Walk all <span class="write-find-hit"> in the editor and unwrap them
-// in place (replace with their child nodes, then merge adjacent text
-// nodes so the DOM doesn't fragment forever). Called from the save
-// path so persisted HTML never carries the temporary highlights.
-export function stripFindHighlights(root) {
+// Walk all <span class="write-find-hit"> in `root` and unwrap them in place
+// (replace with their child nodes, then merge adjacent text nodes so the DOM
+// doesn't fragment forever).
+export function stripFindHighlights(root: HTMLElement): void {
   const spans = root.querySelectorAll("span." + HIT_CLASS);
   for (const span of spans) {
-    const parent = span.parentNode;
+    const parent = span.parentNode!;
     while (span.firstChild) parent.insertBefore(span.firstChild, span);
     parent.removeChild(span);
   }
   root.normalize();
 }
 
-function el(tag, attrs = {}, text) {
+type ElAttrs = Record<string, string | boolean | undefined>;
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attrs: ElAttrs = {},
+  text?: string,
+): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
-    if (k === "class") node.className = v;
+    if (v === undefined) continue;
+    if (k === "class") node.className = String(v);
     // The find panel mounts inside the window's shadow root, so use the
     // shadow-aware tooltip() instead of a native title= (the global tooltip
     // scraper can't see shadow nodes, and native titles break the OS look).
-    else if (k === "title") tooltip(node, v);
-    else if (k === "type" || k === "placeholder") node.setAttribute(k, v);
-    else node[k] = v;
+    else if (k === "title") tooltip(node, String(v));
+    else if (k === "type" || k === "placeholder") node.setAttribute(k, String(v));
+    else if (k === "hidden") (node as HTMLElement).hidden = Boolean(v);
+    else (node as unknown as Record<string, unknown>)[k] = v;
   }
   if (text != null) node.textContent = text;
   return node;
 }
 
-function mountPanel(entry) {
+function mountPanel(entry: PageEntry): FindState {
   const panel = el("div", { class: PANEL_CLASS, hidden: true });
 
   // Row 1: search + count + nav + close.
@@ -119,9 +145,10 @@ function mountPanel(entry) {
   row2.append(replaceInput, replOne, replAll, caseLabel);
 
   panel.append(row1, row2);
-  entry.editor.parentNode.insertBefore(panel, entry.editor);
+  const editor = entry.editor!;
+  editor.parentNode!.insertBefore(panel, editor);
 
-  const state = {
+  const state: FindState = {
     panel,
     searchInput,
     replaceInput,
@@ -141,21 +168,21 @@ function mountPanel(entry) {
     } else if (e.key === "Escape") {
       e.preventDefault();
       closeFind(entry);
-      entry.editor.focus();
+      editor.focus();
     }
   });
   replaceInput.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       e.preventDefault();
       closeFind(entry);
-      entry.editor.focus();
+      editor.focus();
     }
   });
   prevBtn.addEventListener("click", () => step(entry, state, -1));
   nextBtn.addEventListener("click", () => step(entry, state, 1));
   closeBtn.addEventListener("click", () => {
     closeFind(entry);
-    entry.editor.focus();
+    editor.focus();
   });
   replOne.addEventListener("click", () => replaceOne(entry, state));
   replAll.addEventListener("click", () => replaceAll(entry, state));
@@ -163,8 +190,9 @@ function mountPanel(entry) {
   return state;
 }
 
-function runSearch(entry, state) {
-  clearHighlights(entry.editor);
+function runSearch(entry: PageEntry, state: FindState): void {
+  const editor = entry.editor!;
+  clearHighlights(editor);
   state.matches = [];
   state.activeIdx = -1;
   const q = state.searchInput.value;
@@ -172,52 +200,57 @@ function runSearch(entry, state) {
     updateCount(state);
     return;
   }
-  highlightMatches(entry.editor, q, state.caseToggle.checked, state);
+  highlightMatches(editor, q, state.caseToggle.checked, state);
   if (state.matches.length > 0) setActive(state, 0, entry.root);
   updateCount(state);
 }
 
-function highlightMatches(root, q, caseSensitive, state) {
+function highlightMatches(
+  root: HTMLElement,
+  q: string,
+  caseSensitive: boolean,
+  state: FindState,
+): void {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(n) {
-      if (n.parentElement?.classList?.contains(HIT_CLASS)) return NodeFilter.FILTER_REJECT;
+      if (n.parentElement?.classList?.contains(HIT_CLASS) ?? false) return NodeFilter.FILTER_REJECT;
       return n.nodeValue ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
     },
   });
-  const textNodes = [];
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) textNodes.push(n);
+  const textNodes: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) textNodes.push(n as Text);
 
   const needle = caseSensitive ? q : q.toLowerCase();
   for (const node of textNodes) {
-    const hay = caseSensitive ? node.nodeValue : node.nodeValue.toLowerCase();
+    const value = node.nodeValue!;
+    const hay = caseSensitive ? value : value.toLowerCase();
     let cursor = 0;
-    const pieces = [];
-    let idx;
+    const pieces: Node[] = [];
+    let idx: number;
     while ((idx = hay.indexOf(needle, cursor)) !== -1) {
-      if (idx > cursor) pieces.push(document.createTextNode(node.nodeValue.slice(cursor, idx)));
+      if (idx > cursor) pieces.push(document.createTextNode(value.slice(cursor, idx)));
       const span = el("span", { class: HIT_CLASS });
-      span.textContent = node.nodeValue.slice(idx, idx + q.length);
+      span.textContent = value.slice(idx, idx + q.length);
       pieces.push(span);
       state.matches.push(span);
       cursor = idx + q.length;
       if (q.length === 0) break;
     }
     if (pieces.length === 0) continue;
-    if (cursor < node.nodeValue.length)
-      pieces.push(document.createTextNode(node.nodeValue.slice(cursor)));
+    if (cursor < value.length) pieces.push(document.createTextNode(value.slice(cursor)));
     const frag = document.createDocumentFragment();
     for (const p of pieces) frag.appendChild(p);
-    /** @type {Text} */ (node).replaceWith(frag);
+    node.replaceWith(frag);
   }
 }
 
-function clearHighlights(root) {
+function clearHighlights(root: HTMLElement): void {
   stripFindHighlights(root);
 }
 
-function setActive(state, idx, root) {
+function setActive(state: FindState, idx: number, root: PageEntry["root"]): void {
   if (state.activeIdx >= 0 && state.matches[state.activeIdx]) {
-    state.matches[state.activeIdx].classList.remove(ACTIVE_CLASS);
+    state.matches[state.activeIdx]!.classList.remove(ACTIVE_CLASS);
   }
   state.activeIdx = idx;
   const span = state.matches[idx];
@@ -233,20 +266,20 @@ function setActive(state, idx, root) {
   updateCount(state);
 }
 
-function step(entry, state, dir) {
+function step(entry: PageEntry, state: FindState, dir: 1 | -1): void {
   if (state.matches.length === 0) return;
   const n = state.matches.length;
   const next = (state.activeIdx + dir + n) % n;
   setActive(state, next, entry.root);
 }
 
-function updateCount(state) {
+function updateCount(state: FindState): void {
   const total = state.matches.length;
   const idx = total === 0 ? 0 : state.activeIdx + 1;
   state.countEl.textContent = `${idx}/${total}`;
 }
 
-function replaceOne(entry, state) {
+function replaceOne(entry: PageEntry, state: FindState): void {
   const span = state.matches[state.activeIdx];
   if (!span) return;
   span.replaceWith(document.createTextNode(state.replaceInput.value));
@@ -256,7 +289,7 @@ function replaceOne(entry, state) {
   runSearch(entry, state);
 }
 
-function replaceAll(entry, state) {
+function replaceAll(entry: PageEntry, state: FindState): void {
   if (state.matches.length === 0) return;
   const repl = state.replaceInput.value;
   for (const span of state.matches) {
@@ -265,7 +298,7 @@ function replaceAll(entry, state) {
   state.matches = [];
   state.activeIdx = -1;
   updateCount(state);
-  entry.editor.normalize();
+  entry.editor!.normalize();
   entry.scheduleSaveOnFind?.();
   runSearch(entry, state);
 }

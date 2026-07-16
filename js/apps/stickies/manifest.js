@@ -1,7 +1,7 @@
 export const manifest = {
   label: "Stickies",
   kind: "app",
-  category: "tool",
+  category: "personal",
   icon: "px-sticker",
   description: "Sticky notes pinned to the desktop.",
   help: "js/apps/stickies/help.md",

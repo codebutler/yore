@@ -35,7 +35,7 @@ const ARCHIVE_EXTS = [
 export const manifest = {
   label: "Archiver",
   kind: "app",
-  category: "tool",
+  category: "accessories",
   icon: "px-archive",
   fileIcon: "px-archive",
   description: "Open, browse, and extract archive files — zip, rar, 7z, tar, gz, and more.",

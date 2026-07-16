@@ -1,7 +1,7 @@
 export const manifest = {
   label: "Viewer",
   kind: "app",
-  category: "tool",
+  category: "accessories",
   icon: "px-sunglasses",
   fileIcon: "px-file-text",
   description: "PDF document viewer.",

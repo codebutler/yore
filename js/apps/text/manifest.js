@@ -1,7 +1,7 @@
 export const manifest = {
   label: "Text",
   kind: "app",
-  category: "tool",
+  category: "accessories",
   icon: "px-file-text",
   fileIcon: "px-file-text",
   description: "Plain-text editor.",

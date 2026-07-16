@@ -72,9 +72,11 @@ const VIEW_KEY = "cb.file-picker.view";
 // out of this literal on principle; see the desktop-icon split note in
 // sdk/gui/desktop.ts (shell-migration epic #420 desktop phase D2 — this
 // array used to include css/cb-desktop-icon.css, now split in two).
+// cb-path-bar.css is retired (shell-migration epic #420, picker-family
+// PR-A3) — js/path-bar.js now renders itself as sdk/gui toolkit widgets and
+// needs no adopted sheet.
 const pickerSheets = [
   importCss(import.meta.url, "../css/cb-file-picker.css"),
-  importCss(import.meta.url, "../css/cb-path-bar.css"),
   importCss(import.meta.url, "../css/cb-view-toggle.css"),
 ];
 
@@ -253,7 +255,9 @@ export async function pickPath({
 
   // Nav buttons + breadcrumb/type-a-path hybrid (shared with Filer). The
   // picker owns history, so we hand the bar our go*/canGo* + navigateTo.
-  const pathBar = createPathBar({
+  // createPathBar is async (it lazy-loads sdk/gui toolkit widgets) — see
+  // js/path-bar.js's header comment; pickPath is already an async function.
+  const pathBar = await createPathBar({
     path: currentPath,
     onNavigate: navigateTo,
     goBack,

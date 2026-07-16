@@ -54,7 +54,15 @@
    an adopted micro-sheet owned by js/window-manager/dialog-host.js — the
    module whose own DOM (the modal host, its backdrop, the sheet dim) is the
    only thing those rules ever style. */
-@import "cb-path-bar.css";
+/* cb-path-bar.css used to @import here. Shell-migration epic #420,
+   picker-family PR-A3: js/path-bar.js now renders itself entirely as
+   sdk/gui toolkit widgets (nav-button cluster, crumb frame, edit-toggle,
+   text input) with every visual property a fluent call plus one rootCss
+   micro-sheet (the crumb scroller's hidden `::-webkit-scrollbar`, the one
+   thing inline styles can't express) — adopted per shadow root by the
+   widget itself, not document-wide. No light-DOM consumer ever needed this
+   sheet (path-bar.js only ever renders inside Filer's / the file picker's
+   shadow roots), same posture as cb-folder-view.css below. */
 @import "cb-view-toggle.css";
 @import "cb-file-picker.css";
 @import "cb-run-dialog.css";

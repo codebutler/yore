@@ -2,7 +2,7 @@
 <!-- EmulatorJS host page for the Retro app. Loaded as a same-origin iframe
      so the emulator (which injects scripts/styles into the document and
      assumes it owns it) can't touch the desktop page. Driven entirely by
-     postMessage from js/apps/retro/index.js — see player.js. -->
+     postMessage from js/apps/retro/index.js — see player.ts. -->
 <html>
 <head>
   <meta charset="utf-8">
@@ -13,6 +13,6 @@
 </head>
 <body>
   <div id="game"></div>
-  <script src="player.js"></script>
+  <script type="module" src="player.ts"></script>
 </body>
 </html>

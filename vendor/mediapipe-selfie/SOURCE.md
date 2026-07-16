@@ -4,7 +4,7 @@
 background-segmentation model the Cam app uses for background blur/replace.
 `selfie_segmentation.js` is loaded via `<script>`; it then pulls its wasm +
 model assets from this directory via the `locateFile` base
-(`js/apps/cam/segmenter.js`).
+(`js/apps/cam/segmenter.ts`).
 
 Files (both the SIMD and non-SIMD wasm variants are included so MediaPipe's
 runtime SIMD feature-detection always resolves):

@@ -7,12 +7,13 @@
 // typed .ts driver reached from index.ts. DOM-typed: checked with the real
 // `dom` lib by tsconfig.drivers.json (whose `files` list also exempts it from
 // the no-DOM gate), zero `any` — the `.hostEl()` element arrives as `unknown`
-// and is cast once at entry. The pure filter render math (filters.js) and the
-// segmenter worker (segmenter.js) stay untouched.
+// and is cast once at entry. The pure filter render math (filters.js) stays
+// untouched; segmenter.ts is its own DOM-typed driver (registered
+// independently in tsconfig.drivers.json).
 
 import { write as vfsWrite, stat as vfsStat } from "../../vfs/index.js";
 import { FILTERS, applyNoBg } from "./filters.js";
-import * as seg from "./segmenter.js";
+import * as seg from "./segmenter.ts";
 
 // One entry of filters.js's FILTERS table (checkJs:false — typed at the seam).
 type CamFilter = (typeof FILTERS)[number];

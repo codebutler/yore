@@ -28,8 +28,9 @@ import { storage } from "../../app-state.js";
 import { readURL as vfsReadURL } from "../../vfs/index.js";
 import { isMobile } from "../../mobile.js";
 import { FRAME_ROWS } from "./asciimation.ts";
-import { createAsciimationBackend } from "./asciimation-backend.js";
-import { createVideoBackend } from "./video-backend.js";
+import { createAsciimationBackend } from "./asciimation-backend.ts";
+import { createVideoBackend } from "./video-backend.ts";
+import type { PlaybackBackend } from "./backend-types.ts";
 
 // Canonical ASCIImation viewport. Jansen's original player ran at a fixed
 // 67×13 grid; locking the on-screen <pre> to those dimensions keeps content
@@ -41,21 +42,7 @@ const DEFAULT_TITLE = "Star Wars";
 const DEFAULT_FILE = "movies/starwars";
 const chrome40 = accent(0.4); // --flick-chrome
 
-interface Backend {
-  kind: string;
-  load(spec: { file?: string; url?: string }): Promise<void>;
-  play(): Promise<void> | void;
-  pause(): void;
-  seek(v: number): void;
-  isPlaying(): boolean;
-  getCurrentMs(): number;
-  getDurationMs(): number;
-  getSeekMax(): number;
-  getSeekValue(): number;
-  getFrameIdx?(): number;
-  getFrameCount?(): number;
-  dispose(): void;
-}
+type Backend = PlaybackBackend;
 
 export interface FlickEntry {
   kind?: string;

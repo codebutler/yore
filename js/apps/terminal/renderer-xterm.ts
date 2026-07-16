@@ -1,7 +1,7 @@
-// js/apps/terminal/renderer-xterm.js — the xterm.js renderer (the "+" menu's
+// js/apps/terminal/renderer-xterm.ts — the xterm.js renderer (the "+" menu's
 // alternative to the default Ghostty one). Wraps xterm.js in the byte-duplex
 // interface (write bytes in → glyphs; keys → bytes out; resize) that the
-// Terminal app and session speak. renderer-ghostty.js implements the identical
+// Terminal app and session speak. renderer-ghostty.ts implements the identical
 // shape over ghostty-web, so nothing downstream changes between them.
 //
 // xterm.js handles most escape features natively — mouse reporting (DECSET
@@ -14,8 +14,17 @@
 // wrapper-owned (term-colors.js, shared with the ghostty wrapper) so both
 // renderers behave identically; the parser-level registrations consume the
 // color OSCs to keep xterm's native machinery from double-applying.
+//
+// DOM-typed driver (real `dom` lib via tsconfig.drivers.json, zero `any`): the
+// vendored xterm.js bundle (vendor/xterm/xterm.mjs) ships no types, so the
+// `Terminal`/`FitAddon` constructors are cast ONCE at the import seam below to
+// the structural `XtermTerminal`/`XtermFitAddon` shapes this file touches —
+// everything past that seam is real TypeScript.
 
-import { Terminal, FitAddon } from "../../../vendor/xterm/xterm.mjs";
+import {
+  Terminal as TerminalCtorUntyped,
+  FitAddon as FitAddonCtorUntyped,
+} from "../../../vendor/xterm/xterm.mjs";
 import {
   createOscScanner,
   pathFromOsc7,
@@ -26,35 +35,69 @@ import {
 import { createDynamicColors } from "./term-colors.js";
 import { parseOsc133 } from "./term-marks.js";
 import { currentTheme, onThemeChange } from "./term-theme.js";
+import type { TerminalRenderer, PromptMark } from "./renderer-types.ts";
 
 const enc = new TextEncoder();
 
-/**
- * @returns {{
- *   write: (b: Uint8Array) => void,
- *   onData: (cb: (b: Uint8Array) => void) => () => void,
- *   onResize: (cb: (cols: number, rows: number) => void) => () => void,
- *   open: (el: HTMLElement) => void,
- *   fit: () => void,
- *   cols: () => number, rows: () => number,
- *   focus: () => void,
- *   onTitle: (cb: (title: string) => void) => () => void,
- *   onBell: (cb: () => void) => () => void,
- *   onCwd: (cb: (path: string) => void) => () => void,
- *   onClipboard: (cb: (text: string) => void) => () => void,
- *   onNotify: (cb: (n: { title?: string, body?: string }) => void) => () => void,
- *   onLink: (cb: (url: string) => void) => () => void,
- *   onKey: (cb: (e: KeyboardEvent) => boolean) => void,
- *   marks: () => { line: number, exit: number | undefined, running: boolean }[],
- *   onMarksChanged: (cb: () => void) => () => void,
- *   viewport: () => { top: number, rows: number, cellHeight: number },
- *   onViewportChange: (cb: () => void) => () => void,
- *   scrollToAbsLine: (line: number) => void,
- *   dispose: () => void,
- * }}
- */
-export function createXtermRenderer() {
-  const linkCbs = new Set();
+// ── Vendor seam: xterm.js is an untyped bundle, so its two constructors are
+// cast once here to the structural shape this file relies on. ─────────────
+type XtermTheme = Record<string, string | undefined>;
+interface XtermDisposable {
+  dispose(): void;
+}
+interface XtermMarker {
+  line: number;
+  isDisposed: boolean;
+  onDispose(cb: () => void): void;
+}
+interface XtermBuffer {
+  viewportY: number;
+}
+interface XtermTerminal {
+  cols: number;
+  rows: number;
+  options: { theme: XtermTheme };
+  buffer: { active: XtermBuffer };
+  parser: {
+    registerOscHandler(code: number, handler: (data: string) => boolean): XtermDisposable;
+  };
+  loadAddon(addon: XtermFitAddon): void;
+  onData(cb: (s: string) => void): void;
+  onResize(cb: (e: { cols: number; rows: number }) => void): void;
+  onTitleChange(cb: (title: string) => void): XtermDisposable;
+  onBell(cb: () => void): XtermDisposable;
+  onScroll(cb: () => void): XtermDisposable;
+  registerMarker(line: number): XtermMarker | undefined;
+  scrollToLine(n: number): void;
+  open(el: HTMLElement): void;
+  write(bytes: Uint8Array): void;
+  focus(): void;
+  dispose(): void;
+  attachCustomKeyEventHandler(fn: (e: KeyboardEvent) => boolean): void;
+}
+interface XtermFitAddon {
+  fit(): void;
+}
+interface XtermTerminalCtor {
+  new (opts: {
+    fontFamily: string;
+    fontSize: number;
+    lineHeight: number;
+    cursorBlink: boolean;
+    convertEol: boolean;
+    theme: XtermTheme;
+    scrollback: number;
+    linkHandler: { activate: (e: MouseEvent, uri: string) => void };
+  }): XtermTerminal;
+}
+interface XtermFitAddonCtor {
+  new (): XtermFitAddon;
+}
+const Terminal = TerminalCtorUntyped as unknown as XtermTerminalCtor;
+const FitAddon = FitAddonCtorUntyped as unknown as XtermFitAddonCtor;
+
+export function createXtermRenderer(): TerminalRenderer {
+  const linkCbs = new Set<(url: string) => void>();
   const term = new Terminal({
     fontFamily: "'VT323', monospace",
     fontSize: 17,
@@ -68,7 +111,7 @@ export function createXtermRenderer() {
     // OSC 8 hyperlinks → the desktop URL dispatcher (Surf / scheme apps),
     // instead of a real browser tab. Ctrl/⌘-click activates, matching terminals.
     linkHandler: {
-      activate: (e, uri) => {
+      activate: (e: MouseEvent, uri: string) => {
         if (e.ctrlKey || e.metaKey || e.type === "click") for (const cb of linkCbs) cb(uri);
       },
     },
@@ -76,13 +119,13 @@ export function createXtermRenderer() {
   const fit = new FitAddon();
   term.loadAddon(fit);
 
-  const dataCbs = new Set();
-  const resizeCbs = new Set();
-  const emitData = (bytes) => {
+  const dataCbs = new Set<(b: Uint8Array) => void>();
+  const resizeCbs = new Set<(cols: number, rows: number) => void>();
+  const emitData = (bytes: Uint8Array) => {
     for (const cb of dataCbs) cb(bytes);
   };
-  term.onData((s) => emitData(enc.encode(s)));
-  term.onResize(({ cols, rows }) => {
+  term.onData((s: string) => emitData(enc.encode(s)));
+  term.onResize(({ cols, rows }: { cols: number; rows: number }) => {
     for (const cb of resizeCbs) cb(cols, rows);
   });
 
@@ -96,13 +139,13 @@ export function createXtermRenderer() {
   // double-apply or double-answer.
   const colors = createDynamicColors({
     getBase: currentTheme,
-    apply: (theme) => {
+    apply: (theme: XtermTheme) => {
       term.options.theme = theme;
     },
-    respond: (s) => emitData(enc.encode(s)),
+    respond: (s: string) => emitData(enc.encode(s)),
   });
   const offTheme = onThemeChange(() => colors.reapply());
-  const parserDisposables = [];
+  const parserDisposables: XtermDisposable[] = [];
   for (const code of [4, 10, 11, 12, 104, 110, 111, 112]) {
     parserDisposables.push(term.parser.registerOscHandler(code, () => true));
   }
@@ -111,14 +154,18 @@ export function createXtermRenderer() {
   // mark lands on the exact line the cursor is on when the sequence is
   // parsed; term.registerMarker(0) tracks that line through scroll/trim
   // (disposing itself when the line leaves the scrollback).
-  const markCbs = new Set();
-  /** @type {{ marker: any, exit: number | undefined, running: boolean }[]} */
-  let markRecs = [];
+  const markCbs = new Set<() => void>();
+  interface MarkRec {
+    marker: XtermMarker;
+    exit: number | undefined;
+    running: boolean;
+  }
+  let markRecs: MarkRec[] = [];
   const fireMarks = () => {
     for (const cb of markCbs) cb();
   };
   parserDisposables.push(
-    term.parser.registerOscHandler(133, (data) => {
+    term.parser.registerOscHandler(133, (data: string) => {
       const m = parseOsc133(data);
       if (!m) return true;
       if (m.kind === "prompt") {
@@ -153,13 +200,13 @@ export function createXtermRenderer() {
   // registerOscHandler at runtime, so scan the byte stream ourselves (same
   // scanner + helpers the ghostty wrapper uses) — title (0/2) and bell stay on
   // xterm's native events below.
-  const cwdCbs = new Set();
-  const clipboardCbs = new Set();
-  const notifyCbs = new Set();
-  const kittyNotify = createKittyNotifications((n) => {
+  const cwdCbs = new Set<(path: string) => void>();
+  const clipboardCbs = new Set<(text: string) => void>();
+  const notifyCbs = new Set<(n: { title?: string; body?: string }) => void>();
+  const kittyNotify = createKittyNotifications((n: { title?: string; body?: string }) => {
     for (const cb of notifyCbs) cb(n);
   });
-  const scanOsc = createOscScanner((code, payload, terminator) => {
+  const scanOsc = createOscScanner((code: string, payload: string, terminator: string) => {
     if (colors.handle(code, payload, terminator)) return; // 10/11/12, 4/104, 110-112
     if (code === "7") for (const cb of cwdCbs) cb(pathFromOsc7(payload));
     else if (code === "52") {
@@ -177,7 +224,7 @@ export function createXtermRenderer() {
     }
   });
 
-  let host = null;
+  let host: HTMLElement | null = null;
   const safeFit = () => {
     try {
       fit.fit();
@@ -186,16 +233,21 @@ export function createXtermRenderer() {
     }
   };
 
-  const subscribe = (set) => (cb) => (set.add(cb), () => set.delete(cb));
+  const subscribe =
+    <T>(set: Set<(arg: T) => void>) =>
+    (cb: (arg: T) => void) => (set.add(cb), () => set.delete(cb));
 
   return {
-    write: (bytes) => {
+    write: (bytes: Uint8Array) => {
       scanOsc(bytes);
       term.write(bytes);
     },
     onData: subscribe(dataCbs),
-    onResize: subscribe(resizeCbs),
-    open: (el) => {
+    onResize: (cb: (cols: number, rows: number) => void) => {
+      resizeCbs.add(cb);
+      return () => resizeCbs.delete(cb);
+    },
+    open: (el: HTMLElement) => {
       host = el;
       term.open(el);
       safeFit();
@@ -206,11 +258,11 @@ export function createXtermRenderer() {
     focus: () => term.focus(),
     // xterm parses titles at the VT level for byte input, so its native events
     // are enough; same for the bell.
-    onTitle: (cb) => {
+    onTitle: (cb: (title: string) => void) => {
       const d = term.onTitleChange(cb);
       return () => d.dispose();
     },
-    onBell: (cb) => {
+    onBell: (cb: () => void) => {
       const d = term.onBell(cb);
       return () => d.dispose();
     },
@@ -220,16 +272,16 @@ export function createXtermRenderer() {
     onLink: subscribe(linkCbs),
     // The app intercepts tab shortcuts (new/close/cycle) here: returning
     // false swallows the key so xterm never forwards it to the shell.
-    onKey: (cb) => term.attachCustomKeyEventHandler(cb),
+    onKey: (cb: (e: KeyboardEvent) => boolean) => term.attachCustomKeyEventHandler(cb),
     // OSC 133 prompt marks + the viewport geometry the gutter overlay needs.
     // marker.line and buffer.active.viewportY are both absolute buffer lines.
-    marks: () =>
+    marks: (): PromptMark[] =>
       markRecs
         .filter((r) => !r.marker.isDisposed && r.marker.line >= 0)
         .map((r) => ({ line: r.marker.line, exit: r.exit, running: r.running })),
-    onMarksChanged: (cb) => (markCbs.add(cb), () => markCbs.delete(cb)),
+    onMarksChanged: (cb: () => void) => (markCbs.add(cb), () => markCbs.delete(cb)),
     viewport: () => {
-      const screenEl = host?.querySelector(".xterm-screen");
+      const screenEl = host?.querySelector<HTMLElement>(".xterm-screen");
       const h = screenEl ? screenEl.getBoundingClientRect().height : 0;
       return {
         top: term.buffer.active.viewportY,
@@ -237,11 +289,11 @@ export function createXtermRenderer() {
         cellHeight: term.rows ? h / term.rows : 0,
       };
     },
-    onViewportChange: (cb) => {
+    onViewportChange: (cb: () => void) => {
       const d = term.onScroll(() => cb());
       return () => d.dispose();
     },
-    scrollToAbsLine: (line) => term.scrollToLine(line),
+    scrollToAbsLine: (line: number) => term.scrollToLine(line),
     dispose: () => {
       offTheme();
       for (const d of parserDisposables) d.dispose();

@@ -6,6 +6,11 @@
 // Game state is per-window: opening the windowed Snake doesn't disturb
 // the wallpaper-mode game and vice versa (separate host + separate
 // createGame instance).
+//
+// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
+// (whose `files` list also exempts it from the no-DOM gate), zero `any`. Not
+// a toolkit app — it drives cb-window/toy-shell directly, same shape as the
+// other 7 toy games (see js/lib/toy-shell-types.ts for the shared cast seam).
 
 import { importCss } from "../../css-import.js";
 // The toy-shell layout (.toy-shell flex column + .toy-area canvas host)
@@ -16,36 +21,46 @@ const shellSheet = importCss(import.meta.url, "../../lib/toy-shell.css");
 
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.js";
-import { createGame } from "./game.js";
+import * as ToyShellRaw from "../../lib/toy-shell.js";
+import type {
+  CreateGameFn,
+  ToyGameHandle,
+  ToyGameState,
+  ToyHost,
+  ToyShellModule,
+} from "../../lib/toy-shell-types.ts";
+import { createGame as createGameRaw } from "./game.js";
+
+const ToyShell = ToyShellRaw as unknown as ToyShellModule;
+const createGame = createGameRaw as unknown as CreateGameFn;
 
 const TITLE = "Snake";
 const APP_ID = "snake-app";
 
 export function create() {
-  let win = null;
-  let host = null;
-  let game = null;
-  let scoreEl = null;
-  let pauseBtn = null;
-  let mountPromise = null;
+  let win: HTMLElement | null = null;
+  let host: ToyHost | null = null;
+  let game: ToyGameHandle | null = null;
+  let scoreEl: HTMLElement | null = null;
+  let pauseBtn: HTMLButtonElement | null = null;
+  let mountPromise: Promise<void> | null = null;
 
-  function isVisible() {
-    const w = getSingletonWindow(APP_ID);
+  function isVisible(): boolean {
+    const w = getSingletonWindow(APP_ID) as unknown as HTMLElement | null;
     return !!(w && !w.classList.contains("minimized"));
   }
 
-  async function show() {
+  async function show(): Promise<void> {
     await ensureMounted();
     showWindowGroup(win);
     if (!game) startGame();
   }
 
-  function hide() {
+  function hide(): void {
     if (win) hideWindowGroup(win);
   }
 
-  function onQuit() {
+  function onQuit(): void {
     if (game) {
       game.destroy();
       game = null;
@@ -60,25 +75,26 @@ export function create() {
     mountPromise = null;
   }
 
-  function applyState(state) {
+  function applyState(state: ToyGameState): void {
     if (scoreEl) scoreEl.textContent = "SCORE " + state.score;
     if (pauseBtn) {
       pauseBtn.textContent = state.dead ? "New Game" : state.paused ? "Resume" : "Pause";
     }
   }
 
-  function startGame() {
+  function startGame(): void {
+    if (!host) return;
     game = createGame(host, { onState: applyState });
     host.requestQuit = () => hide();
   }
 
-  function ensureMounted() {
+  function ensureMounted(): Promise<void> {
     if (!mountPromise) mountPromise = buildWindow();
     return mountPromise;
   }
 
-  async function buildWindow() {
-    const { wrapper, toolbar, area, statusbar } = buildToyShell();
+  async function buildWindow(): Promise<void> {
+    const { wrapper, toolbar, area, statusbar } = ToyShell.buildToyShell();
 
     const restartBtn = document.createElement("button");
     restartBtn.className = "cb-toolbar-btn";
@@ -92,7 +108,7 @@ export function create() {
     scoreEl.textContent = "SCORE 0";
     statusbar.appendChild(scoreEl);
 
-    win = await mountWindow({
+    win = (await mountWindow({
       app: APP_ID,
       title: TITLE,
       singleton: true,
@@ -104,14 +120,14 @@ export function create() {
       width: 640,
       height: 480,
       body: wrapper,
-    });
+    })) as unknown as HTMLElement;
     // Default size: roomy enough for a fun playfield without dominating
     // the desktop. Eric's grid has 10px cells, so 640×480 = 64×48 cells.
 
     restartBtn.addEventListener("click", () => game?.restart());
-    pauseBtn.addEventListener("click", () => game?.togglePause());
+    pauseBtn.addEventListener("click", () => game?.togglePause?.());
 
-    host = makeWindowedHost({ root: area, win, pointerEvents: "none" });
+    host = ToyShell.makeWindowedHost({ root: area, win, pointerEvents: "none" });
   }
 
   return { show, hide, isVisible, onQuit };

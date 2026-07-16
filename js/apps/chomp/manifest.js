@@ -20,5 +20,5 @@ export const appManifest = {
   keywords: ["chomp", "pacman", "pac-man", "arcade", "maze", "ghosts", "game"],
   help: "js/apps/chomp/help.md",
   scheme: "chomp",
-  module: () => import("./app.js"),
+  module: () => import("./app.ts"),
 };

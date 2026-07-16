@@ -9,5 +9,5 @@ export const appManifest = {
   keywords: ["tetris", "blocks", "falling", "puzzle", "tetrominoes", "arcade", "game"],
   help: "js/apps/tetris/help.md",
   scheme: "tetris",
-  module: () => import("./app.js"),
+  module: () => import("./app.ts"),
 };

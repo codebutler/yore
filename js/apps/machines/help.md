@@ -55,6 +55,17 @@ QEMU also powers the non-x86 machines: **Linux (aarch64)** (64-bit ARM) and
 console. They join the virtual network and mount pc's files at `/mnt/pc`
 just like the x86_64 machine.
 
+## Lightweight RISC-V (TinyEMU)
+
+The gallery's **Linux (RISC-V 64)** machine runs on **TinyEMU** — Fabrice
+Bellard's tiny emulator (the engine behind JSLinux). It's a deliberately
+lightweight alternative to QEMU's RISC-V machine: a ~100 KB engine (versus
+QEMU's ~11 MB) that boots a busybox Linux to an interactive shell in about a
+second. Instead of a graphical framebuffer it presents a **text console** —
+click the terminal and type. Use pause/reset/power from the toolbar like any
+other machine. It boots fresh each time (there's no saved-state or network in
+this first cut); it's here mainly to show how far a minimal emulator gets.
+
 ## Disk images
 
 Large operating systems (Windows 2000/98/NT, ReactOS, the BSDs, BeOS,

@@ -334,21 +334,19 @@ export function serialize(state: GameState): SerializedState {
     joinerRematchVote: !!state.joinerRematchVote,
     difficulty: state.difficulty,
     funds: { ...state.funds },
-    bases: state.bases.map((b: { side: any; x: any; hp: number }) => ({
+    bases: state.bases.map((b) => ({
       side: b.side,
       x: b.x,
       hp: b.hp | 0,
     })),
-    bunkers: state.bunkers.map(
-      (b: { x: any; hp: number; owner: any; capacity: any; occupants: any; super: any }) => ({
-        x: b.x,
-        hp: b.hp | 0,
-        owner: b.owner,
-        capacity: b.capacity,
-        occupants: b.occupants,
-        super: !!b.super,
-      }),
-    ),
+    bunkers: state.bunkers.map((b) => ({
+      x: b.x,
+      hp: b.hp | 0,
+      owner: b.owner,
+      capacity: b.capacity,
+      occupants: b.occupants,
+      super: !!b.super,
+    })),
     turrets: state.turrets.map((t: Turret) => ({
       x: t.x,
       hp: t.hp | 0,
@@ -358,27 +356,25 @@ export function serialize(state: GameState): SerializedState {
     })),
     units: state.units.map(stripUnit),
     helicopters: state.helicopters.map(stripHeli),
-    bullets: state.bullets.map((b: { side: any; x: number; y: number }) => ({
+    bullets: state.bullets.map((b) => ({
       side: b.side,
       x: b.x | 0,
       y: b.y | 0,
     })),
-    bombs: state.bombs.map((b: { x: number; y: number }) => ({ x: b.x | 0, y: b.y | 0 })),
-    missiles: state.missiles.map((m: { side: any; x: number; y: number; angle: number }) => ({
+    bombs: state.bombs.map((b) => ({ x: b.x | 0, y: b.y | 0 })),
+    missiles: state.missiles.map((m) => ({
       side: m.side,
       x: m.x | 0,
       y: m.y | 0,
       angle: +m.angle.toFixed(2),
     })),
-    parachutes: (state.parachutes || []).map(
-      (p: { side: any; x: number; y: number; alive: any }) => ({
-        side: p.side,
-        x: p.x | 0,
-        y: p.y | 0,
-        alive: p.alive,
-      }),
-    ),
-    explosions: state.explosions.map((e: { x: number; y: number; r: any; t: number }) => ({
+    parachutes: (state.parachutes || []).map((p) => ({
+      side: p.side,
+      x: p.x | 0,
+      y: p.y | 0,
+      alive: p.alive,
+    })),
+    explosions: state.explosions.map((e) => ({
       x: e.x | 0,
       y: e.y | 0,
       r: e.r,
@@ -436,7 +432,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
         super: true,
       },
     ]),
-    turrets: (TURRET_XS[difficulty] || []).map((x: any) => ({ x, hp: TURRET_HP_MAX, alive: true })),
+    turrets: (TURRET_XS[difficulty] || []).map((x) => ({ x, hp: TURRET_HP_MAX, alive: true })),
     units: [],
     bullets: [],
     bombs: [],
@@ -1097,7 +1093,7 @@ export function createGame({ difficulty = "armor-alley" } = {}) {
     pushSound("explosion");
   }
 
-  function integrateExplosions(dtMs: any) {
+  function integrateExplosions(dtMs: number) {
     for (const e of state.explosions) e.t += dtMs;
     state.explosions = state.explosions.filter((e) => e.t < EXPLOSION_TTL_MS);
   }

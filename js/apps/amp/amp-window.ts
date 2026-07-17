@@ -31,10 +31,18 @@ type MidiData = unknown;
 // WindowSurface resolves titlebar metrics INLINE at construction, so a
 // stylesheet override of any specificity can never shrink them — the cluster
 // windows now mount with `compact: true` instead (index.ts), which yields the
-// exact same metrics through the surface's own compact mode. Only the rule a
-// mount opt can't express remains: the mobile Viz separator tint (overrides
-// window-surface.ts's generic `[group="amp"]` mobile border).
+// exact same metrics through the surface's own compact mode. What remains is
+// what a mount opt can't express: subordinate windows regain their × (the
+// generic cluster chrome in window-surface.ts's FRAME_CSS hides all
+// subordinate window buttons — the cluster minimizes as a unit through the
+// lead — but each Amp panel dismisses individually; same specificity as the
+// hide rule, this sheet is adopted later so it wins), and the mobile Viz
+// separator tint (overrides window-surface.ts's generic `[group="amp"]`
+// mobile border).
 const CLUSTER_CHROME_CSS = `
+.tk-window[group="amp"]:not([group-lead]) cb-close {
+  display: block;
+}
 html.mobile .tk-window[app="amp"][name="Viz"] {
   border-top-color: rgb(var(--c-accent) / 0.55) !important;
 }

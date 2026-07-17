@@ -2,7 +2,7 @@ import { ensureOnline, getTrystero, SELF } from "../network/index.js";
 import { installPresenceProtocol } from "../network/presence.js";
 import { emit as busEmit } from "../bus.js";
 import { current as currentIdentity, loadOrCreate as loadIdentity } from "./identity.ts";
-import { verifyEnvelope } from "./protocol.ts";
+import { verifyEnvelope, isSignedMailEnvelope, type SignedMailEnvelope } from "./protocol.ts";
 import {
   ensureAllFolders,
   writeMessage,
@@ -21,19 +21,53 @@ export const TOPIC_SENT = "cb.mail.sent";
 export const TOPIC_ROSTER = "cb.mail.roster.changed";
 export const TOPIC_OUTBOX = "cb.mail.outbox.changed";
 
-let room: {
-  makeAction: (arg0: string) => [any, any];
-  onPeerLeave: (arg0: (peerId: any) => void) => void;
-  onPeerJoin: (arg0: (peerId: any) => void) => void;
+// Loose structural shape of the Trystero room + its action pairs — this
+// module only ever calls these members, so a narrow local interface (rather
+// than importing Trystero's full types) is the right level of typing here.
+// `SELF` is the network module's loopback sentinel — accepted anywhere a
+// real peerId is, so every send target is either a peerId or SELF.
+type MailTarget = string | typeof SELF;
+type MailAction<T = unknown> = [
+  (data: T, target?: MailTarget) => void,
+  (fn: (data: T, peerId: string) => void) => void,
+];
+interface MailRoom {
+  makeAction: <T = unknown>(name: string) => MailAction<T>;
+  onPeerLeave: (fn: (peerId: string) => void) => void;
+  onPeerJoin: (fn: (peerId: string) => void) => void;
   leave: () => void;
-} | null = null;
-let actions: { sendAck: any; sendMail: any } | null = null;
-let presence: { stop: any; announce?: (target: any) => Promise<void> } | null = null;
-let inboxMsgIds: Set<unknown> | null = null;
-const roster = new Map(); // peerId → { pubkey, screenName, lastSeen }
-const pubkeyIndex = new Map(); // pubkey → peerId
-const knownPeers = new Map(); // pubkey → { screenName, lastSeen }
-const pendingAcks = new Map(); // msgId → { timer, outboxId }
+}
+interface MailAck {
+  msgId: string;
+  ts: number;
+}
+interface MailActions {
+  sendMail: (envelope: SignedMailEnvelope, target?: MailTarget) => void;
+  sendAck: (payload: MailAck, target?: MailTarget) => void;
+}
+interface RosterRec {
+  peerId: string;
+  pubkey: string;
+  screenName: string;
+  lastSeen: number;
+}
+interface KnownPeerRec {
+  screenName: string;
+  lastSeen: number;
+}
+interface PendingAck {
+  timer: ReturnType<typeof setTimeout>;
+  outboxId: string;
+}
+
+let room: MailRoom | null = null;
+let actions: MailActions | null = null;
+let presence: { stop: () => void } | null = null;
+let inboxMsgIds: Set<string> | null = null;
+const roster = new Map<string, RosterRec>(); // peerId → { pubkey, screenName, lastSeen }
+const pubkeyIndex = new Map<string, string>(); // pubkey → peerId
+const knownPeers = new Map<string, KnownPeerRec>(); // pubkey → { screenName, lastSeen }
+const pendingAcks = new Map<string, PendingAck>(); // msgId → { timer, outboxId }
 
 function notifyRoster() {
   busEmit(TOPIC_ROSTER);
@@ -53,17 +87,17 @@ export async function start() {
   inboxMsgIds = await findInboxMsgIds();
   await ensureOnline();
   const trystero = getTrystero();
-  const joinedRoom = trystero.joinRoom({ appId: APP_ID }, ROOM_ID);
+  const joinedRoom: MailRoom = trystero.joinRoom({ appId: APP_ID }, ROOM_ID);
   room = joinedRoom;
 
-  const [sendMail, recvMail] = joinedRoom.makeAction("mail");
-  const [sendAck, recvAck] = joinedRoom.makeAction("ack");
+  const [sendMail, recvMail] = joinedRoom.makeAction<SignedMailEnvelope>("mail");
+  const [sendAck, recvAck] = joinedRoom.makeAction<MailAck>("ack");
   actions = { sendMail, sendAck };
 
-  recvMail((payload: any, peerId: any) =>
+  recvMail((payload: unknown, peerId: string) =>
     handleMail(payload, peerId).catch((e) => console.error("[mail] recv mail:", e)),
   );
-  recvAck((payload: any, peerId: any) =>
+  recvAck((payload: unknown, peerId: string) =>
     handleAck(payload, peerId).catch((e) => console.error("[mail] recv ack:", e)),
   );
 
@@ -81,7 +115,7 @@ export async function start() {
   });
 
   joinedRoom.onPeerLeave(handlePeerLeave);
-  joinedRoom.onPeerJoin((peerId: any) => {
+  joinedRoom.onPeerJoin((peerId) => {
     setTimeout(
       () => retryOutboxFor(peerId).catch((e) => console.error("[mail] retry outbox:", e)),
       250,
@@ -110,19 +144,21 @@ export function stop() {
   notifyRoster();
 }
 
-function handlePresence(payload: { pubkey: any; screenName: any }, peerId: any) {
+function handlePresence(payload: unknown, peerId: string) {
   if (!payload || typeof payload !== "object") return;
-  const { pubkey, screenName } = payload;
-  if (typeof pubkey !== "string" || pubkey.length === 0) return;
+  const p = payload as { pubkey?: unknown; screenName?: unknown };
+  if (typeof p.pubkey !== "string" || p.pubkey.length === 0) return;
+  const pubkey = p.pubkey;
   const now = Date.now();
-  roster.set(peerId, { peerId, pubkey, screenName: String(screenName || ""), lastSeen: now });
+  const screenName = String(p.screenName || "");
+  roster.set(peerId, { peerId, pubkey, screenName, lastSeen: now });
   pubkeyIndex.set(pubkey, peerId);
-  knownPeers.set(pubkey, { screenName: String(screenName || ""), lastSeen: now });
+  knownPeers.set(pubkey, { screenName, lastSeen: now });
   notifyRoster();
   retryOutboxFor(peerId).catch((e) => console.error("[mail] retry on presence:", e));
 }
 
-function handlePeerLeave(peerId: any) {
+function handlePeerLeave(peerId: string) {
   const rec = roster.get(peerId);
   if (!rec) return;
   pubkeyIndex.delete(rec.pubkey);
@@ -130,14 +166,9 @@ function handlePeerLeave(peerId: any) {
   notifyRoster();
 }
 
-async function handleMail(
-  envelope: { from: any; to: any; msgId: any; sig: any; fromName: any },
-  peerId: any,
-) {
-  if (!envelope || typeof envelope !== "object") return;
-  if (typeof envelope.from !== "string" || typeof envelope.to !== "string") return;
-  if (typeof envelope.msgId !== "string") return;
-  if (typeof envelope.sig !== "string") return;
+async function handleMail(payload: unknown, peerId: string) {
+  if (!isSignedMailEnvelope(payload)) return;
+  const envelope = payload;
   const me = currentIdentity();
   if (envelope.to !== me.signingPubkey) return;
   const ok = await verifyEnvelope(envelope);
@@ -164,7 +195,7 @@ async function handleMail(
   busEmit(TOPIC_RECEIVED, { id, envelope: stored });
 }
 
-function sendAckFor(msgId: any, peerId: any) {
+function sendAckFor(msgId: string, peerId: string) {
   if (!actions) return;
   try {
     actions.sendAck({ msgId, ts: Date.now() }, peerId);
@@ -173,19 +204,21 @@ function sendAckFor(msgId: any, peerId: any) {
   }
 }
 
-async function handleAck(payload: { msgId: any }, _peerId: any) {
-  if (!payload || typeof payload.msgId !== "string") return;
-  const pending = pendingAcks.get(payload.msgId);
+async function handleAck(payload: unknown, _peerId: string) {
+  if (!payload || typeof payload !== "object") return;
+  const msgId = (payload as { msgId?: unknown }).msgId;
+  if (typeof msgId !== "string") return;
+  const pending = pendingAcks.get(msgId);
   if (!pending) return;
   clearTimeout(pending.timer);
-  pendingAcks.delete(payload.msgId);
+  pendingAcks.delete(msgId);
   try {
     await moveMessage(pending.outboxId, "Sent");
   } catch (e) {
     console.error("[mail] move to Sent failed:", e);
     return;
   }
-  busEmit(TOPIC_SENT, { msgId: payload.msgId });
+  busEmit(TOPIC_SENT, { msgId });
   notifyOutbox();
 }
 
@@ -193,12 +226,12 @@ async function handleAck(payload: { msgId: any }, _peerId: any) {
 // address has no peer presence to wait on, so it routes to the network
 // layer's SELF target, which loops it back through handleMail (Inbox) and
 // the ack through handleAck (Outbox -> Sent) — the same path a peer takes.
-function resolveTarget(toPubkey: any) {
+function resolveTarget(toPubkey: string): MailTarget | null {
   if (toPubkey === currentIdentity().signingPubkey) return SELF;
   return pubkeyIndex.get(toPubkey) || null;
 }
 
-async function attemptDelivery(outboxId: any, envelope: { msgId: any; to: any; attempts: any }) {
+async function attemptDelivery(outboxId: string, envelope: SignedMailEnvelope) {
   if (!actions) return;
   if (pendingAcks.has(envelope.msgId)) return;
   const target = resolveTarget(envelope.to);
@@ -219,12 +252,13 @@ async function attemptDelivery(outboxId: any, envelope: { msgId: any; to: any; a
   pendingAcks.set(envelope.msgId, { timer, outboxId });
 }
 
-async function retryOutboxFor(peerId: any) {
+async function retryOutboxFor(peerId: string) {
   if (!actions) return;
   const rec = roster.get(peerId);
   if (!rec) return;
   const items = await findOutboxEnvelopes();
   for (const item of items) {
+    if (!isSignedMailEnvelope(item.envelope)) continue;
     if (item.envelope.to !== rec.pubkey) continue;
     if (pendingAcks.has(item.envelope.msgId)) continue;
     attemptDelivery(item.id, item.envelope).catch((e) => console.error("[mail] retry:", e));
@@ -235,13 +269,14 @@ export async function retryAllPending() {
   if (!actions) return;
   const items = await findOutboxEnvelopes();
   for (const item of items) {
+    if (!isSignedMailEnvelope(item.envelope)) continue;
     if (pendingAcks.has(item.envelope.msgId)) continue;
     if (!resolveTarget(item.envelope.to)) continue;
     attemptDelivery(item.id, item.envelope).catch((e) => console.error("[mail] retry all:", e));
   }
 }
 
-export function registerKnownPeer(pubkey: string | any[], screenName: string) {
+export function registerKnownPeer(pubkey: string, screenName: string) {
   if (typeof pubkey !== "string" || pubkey.length === 0) return;
   const prev = knownPeers.get(pubkey);
   knownPeers.set(pubkey, {

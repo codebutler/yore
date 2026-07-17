@@ -8,15 +8,38 @@
 import { describe, expect, test } from "bun:test";
 import { createHostFs } from "./host-fs.js";
 
+// The record shape hostFS's list()/stat() resolve to (mirrors host-fs.js's
+// dirRecord()/fileRecord() — file-only fields are optional since a folder
+// row omits them).
+interface HostRecord {
+  id: string;
+  type: string;
+  name: string;
+  path: string;
+  mime?: string;
+  size?: number;
+  modifiedAt?: number;
+  origName?: string;
+  icon?: string;
+}
+
 function notFound() {
   const err = new Error("not found");
   err.name = "NotFoundError";
   return err;
 }
 
+type FakeEntry = FakeFile | FakeDir;
+
 class FakeFile {
+  kind = "file" as const;
+  name: string;
+  type: string;
+  blob: Blob;
+  lastModified: number;
+  _parent: FakeDir | null = null;
+
   constructor(name: string, content = "", type = "") {
-    this.kind = "file";
     this.name = name;
     this.type = type;
     this.blob = new Blob([content], { type });
@@ -26,17 +49,17 @@ class FakeFile {
     return new File([this.blob], this.name, { type: this.type, lastModified: this.lastModified });
   }
   async createWritable() {
-    const chunks: any[] = [];
+    const chunks: BlobPart[] = [];
     return {
-      write: async (data: any) => void chunks.push(data),
+      write: async (data: BlobPart) => void chunks.push(data),
       close: async () => {
         this.blob = new Blob(chunks, { type: this.type });
       },
       abort: async () => {},
     };
   }
-  async move(destDir, newName: any) {
-    this._parent.children.delete(this.name);
+  async move(destDir: FakeDir, newName: string) {
+    this._parent?.children.delete(this.name);
     this.name = newName;
     this._parent = destDir;
     destDir.children.set(newName, this);
@@ -44,12 +67,14 @@ class FakeFile {
 }
 
 class FakeDir {
+  kind = "directory" as const;
+  name: string;
+  children: Map<string, FakeEntry>;
+
   constructor(name: string) {
-    this.kind = "directory";
     this.name = name;
     this.children = new Map();
   }
-  /** @param {string} name @param {{ create?: boolean }} [opts] */
   async getDirectoryHandle(name: string, { create }: { create?: boolean } = {}) {
     const child = this.children.get(name);
     if (child?.kind === "directory") return child;
@@ -59,7 +84,6 @@ class FakeDir {
     this.children.set(name, dir);
     return dir;
   }
-  /** @param {string} name @param {{ create?: boolean }} [opts] */
   async getFileHandle(name: string, { create }: { create?: boolean } = {}) {
     const child = this.children.get(name);
     if (child?.kind === "file") return child;
@@ -70,7 +94,7 @@ class FakeDir {
     this.children.set(name, file);
     return file;
   }
-  async removeEntry(name: any) {
+  async removeEntry(name: string) {
     if (!this.children.has(name)) throw notFound();
     this.children.delete(name);
   }
@@ -91,8 +115,10 @@ class FakeDir {
   }
 }
 
-/** @param {(root: FakeDir) => void} [build] @param {any} [opts] */
-function makeFs(build: (root: FakeDir) => void = () => {}, opts: any = {}) {
+function makeFs(
+  build: (root: FakeDir) => void = () => {},
+  opts: { ensurePermission?: (mode: "read" | "readwrite") => Promise<void> } = {},
+) {
   const root = new FakeDir("Stuff");
   build(root);
   const fs = createHostFs({ root, key: "t", rootName: "Stuff", ...opts });
@@ -113,7 +139,7 @@ describe("hostFS read side", () => {
       root.addFile("notes.txt", "hello", "text/plain");
       root.addDir("Photos").addFile("cat.png", "PNG!", "image/png");
     });
-    const rows = (await fs.list("/")) as any[];
+    const rows = (await fs.list("/")) as HostRecord[];
     expect(rows.map((r) => r.name)).toEqual(["notes.txt", "Photos"]);
     const [txt] = rows;
     expect(txt.type).toBe("file");
@@ -223,9 +249,9 @@ describe("hostFS write side", () => {
 
 describe("hostFS permission gate", () => {
   test("read ops gate on 'read', mutations on 'readwrite'; denial propagates", async () => {
-    const calls: any[] = [];
+    const calls: ("read" | "readwrite")[] = [];
     const { fs } = makeFs((r) => r.addFile("a.txt", "a"), {
-      ensurePermission: async (mode: any) => void calls.push(mode),
+      ensurePermission: async (mode: "read" | "readwrite") => void calls.push(mode),
     });
     await fs.list("/");
     await fs.readBlob("/a.txt");

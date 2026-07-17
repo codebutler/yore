@@ -20,8 +20,15 @@
 //
 // Non-recurring events fall through unchanged — for them an instance is
 // just `{ ...event, parentId: event.id, originalStart: event.dtStart }`.
+//
+// Events are the shared `CalEvent` shape (views/common.ts) — the same type
+// store records and expanded instances both satisfy, per that module's own
+// doc comment. `recur`/`overrides` are typed loosely (`unknown`) there since
+// the underlying store is plain untyped JS, so this module narrows them
+// locally to the RecurRule / override shapes it actually reads.
 
 import { WEEKDAY_CODES } from "./util/date.ts";
+import type { CalEvent } from "./views/common.ts";
 
 const MAX_INSTANCES_PER_EVENT = 500;
 
@@ -34,18 +41,13 @@ interface RecurRule {
   bymonthday?: number;
 }
 
-interface CalendarEvent {
-  id?: unknown;
-  dtStart: number;
-  dtEnd: number;
-  recur?: RecurRule | null;
-  exdates?: number[] | null;
-  overrides?: Record<string, { dtStart?: number; dtEnd?: number } & Record<string, unknown>> | null;
-  [key: string]: unknown;
-}
+type EventOverride = { dtStart?: number; dtEnd?: number } & Record<string, unknown>;
 
-export function expandEvents(events: any[], { start, end }: { start: number; end: number }) {
-  const out: any[] = [];
+export function expandEvents(
+  events: CalEvent[],
+  { start, end }: { start: number; end: number },
+): CalEvent[] {
+  const out: CalEvent[] = [];
   for (const ev of events) {
     expandOne(ev, start, end, out);
   }
@@ -53,7 +55,7 @@ export function expandEvents(events: any[], { start, end }: { start: number; end
   return out;
 }
 
-function expandOne(ev: CalendarEvent, winStart: number, winEnd: number, out: any[]) {
+function expandOne(ev: CalEvent, winStart: number, winEnd: number, out: CalEvent[]): void {
   if (!ev.recur) {
     // One-shot event. Include if it overlaps the window.
     if (ev.dtEnd <= winStart) return;
@@ -63,8 +65,8 @@ function expandOne(ev: CalendarEvent, winStart: number, winEnd: number, out: any
   }
   const duration = Math.max(0, ev.dtEnd - ev.dtStart);
   const exSet = new Set(ev.exdates || []);
-  const overrides = ev.overrides || {};
-  const rule = ev.recur;
+  const overrides = (ev.overrides || {}) as Record<string, EventOverride>;
+  const rule = ev.recur as RecurRule;
   const interval = Math.max(1, rule.interval || 1);
   const countLimit = rule.count != null ? rule.count : Infinity;
   const untilMs = rule.until != null ? rule.until : Infinity;
@@ -95,12 +97,12 @@ function expandOne(ev: CalendarEvent, winStart: number, winEnd: number, out: any
 }
 
 function materialize(
-  parent: CalendarEvent,
+  parent: CalEvent,
   originalStart: number,
   dtStart?: number | null,
   dtEnd?: number | null,
-  override?: Record<string, unknown> | null,
-) {
+  override?: EventOverride | null,
+): CalEvent {
   // For one-shot events the optional args are undefined → pass through.
   const start = dtStart != null ? dtStart : parent.dtStart;
   const end = dtEnd != null ? dtEnd : parent.dtEnd;

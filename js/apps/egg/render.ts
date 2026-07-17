@@ -20,7 +20,7 @@ import { drawGraveyardScreen } from "./graveyard.ts";
 // Parse an ASCII-art block into 0/1 rows ("#" = ink, anything else = off).
 // Same shape as sprites.js — duplicated rather than imported to keep this
 // module standalone for the tiny digit/letter/arrow glyphs below.
-function px(rows: any[]) {
+function px(rows: string[]) {
   return rows.map((row: string) => row.split("").map((c: string) => (c === "#" ? 1 : 0)));
 }
 
@@ -245,7 +245,7 @@ const Q_MARK = px(["###.", "..#.", ".##.", "....", ".#.."]);
 const ARROW_L = px(["..#.", ".##.", "####", ".##.", "..#."]);
 const ARROW_R = px([".#..", ".##.", "####", ".##.", ".#.."]);
 
-function drawGraveyard(ctx: any, state: any) {
+function drawGraveyard(ctx: CanvasRenderingContext2D, state: EggState) {
   drawGraveyardScreen(ctx, state, { blit, drawNumber });
 }
 

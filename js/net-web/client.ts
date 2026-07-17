@@ -15,17 +15,14 @@ import {
   PROTOCOL_VERSION,
   REQ_TIMEOUT_MS,
   newReqId,
+  type WebReqBody,
+  type WebResp,
+  type WebRespPayload,
+  type WebInfoData,
+  type WebPageData,
 } from "./protocol.ts";
 
 const INFO_TTL_MS = 5000;
-
-// Both arms carry the other's field as an optional-undefined so the
-// loose jsconfig gate (strict:false, weaker union narrowing) can read
-// resp.error / resp.data without a discriminant narrow.
-type WebResp =
-  | { ok: true; data: any; error?: undefined }
-  | { ok: false; error: string; data?: undefined };
-type WebRespPayload = WebResp & { reqId: string };
 
 // reqId → { resolve, timer }
 const pending = new Map<
@@ -33,7 +30,7 @@ const pending = new Map<
   { resolve: (v: WebResp) => void; timer: ReturnType<typeof setTimeout> }
 >();
 // pubkey → { data, ts }
-const infoCache = new Map();
+const infoCache = new Map<string, { data: WebInfoData; ts: number }>();
 
 let started = false;
 
@@ -62,18 +59,15 @@ export function stop() {
   started = false;
 }
 
-export function evictForPubkey(pubkey: any) {
+export function evictForPubkey(pubkey: string) {
   infoCache.delete(pubkey);
 }
 
-function sendAndWait(
-  pubkey: any,
-  body: { kind: string; path?: any; query?: any; body?: any },
-): Promise<WebResp> {
+function sendAndWait(pubkey: string, body: WebReqBody): Promise<WebResp> {
   // A request addressed to our own pubkey routes to the network layer's
   // SELF target, which loops it back to our own host handler — the full
   // req→serve→resp path a peer would take, no special-case here.
-  const self = getIdentitySync();
+  const self: { pubkey: string } | null = getIdentitySync();
   const target = self && pubkey === self.pubkey ? SELF : findPeerByPubkey(pubkey);
   if (!target) return Promise.resolve({ ok: false, error: "EOFFLINE" });
   const actions = getActions();
@@ -99,25 +93,37 @@ function sendAndWait(
 
 // ── Public API ──────────────────────────────────────────────────────
 
-export async function info(pubkey: any) {
+export async function info(pubkey: string): Promise<WebInfoData> {
   const hit = infoCache.get(pubkey);
   if (hit && Date.now() - hit.ts < INFO_TTL_MS) return hit.data;
   const resp = await sendAndWait(pubkey, { kind: KIND_INFO });
   if (!resp.ok) throw makeErr(resp.error);
-  infoCache.set(pubkey, { data: resp.data, ts: Date.now() });
-  return resp.data;
+  // The wire protocol always answers a KIND_INFO request with WebInfoData —
+  // WebRespData is a union because the two kinds share one wire response
+  // shape, not because this call site's answer is ambiguous.
+  const data = resp.data as WebInfoData;
+  infoCache.set(pubkey, { data, ts: Date.now() });
+  return data;
 }
 
-export async function get(pubkey: any, path: any, query: any) {
+export async function get(
+  pubkey: string,
+  path: string,
+  query: Record<string, string>,
+): Promise<WebPageData> {
   const resp = await sendAndWait(pubkey, { kind: KIND_GET, path, query: query || {} });
   if (!resp.ok) throw makeErr(resp.error);
-  return resp.data;
+  return resp.data as WebPageData;
 }
 
-export async function post(pubkey: any, path: any, body: any) {
+export async function post(
+  pubkey: string,
+  path: string,
+  body: Record<string, string>,
+): Promise<WebPageData> {
   const resp = await sendAndWait(pubkey, { kind: KIND_POST, path, body: body || {} });
   if (!resp.ok) throw makeErr(resp.error);
-  return resp.data;
+  return resp.data as WebPageData;
 }
 
 function makeErr(code: string) {

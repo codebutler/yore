@@ -22,22 +22,29 @@ import { createNinePClient, createGuest9pFs } from "../vfs/backends/guest-9p.ts"
 export const GUEST_FS_PORT = 1025;
 export const GUEST_FS_MOUNT = "/Linux";
 
+// The connection handed to `device.listen`'s callback — same shape
+// `createNinePClient` expects, so a fake test device and the real vsock
+// device both type-check against one definition.
+export type GuestFsConn = Parameters<typeof createNinePClient>[0];
+
+export interface GuestFsDevice {
+  listen: (port: number, cb: (conn: GuestFsConn) => void) => void;
+  unlisten?: (port: number) => void;
+}
+
 /**
  * Listen for the guest's 9P server connection on `device` and keep /Linux
  * mounted while it lives. Returns a teardown fn (unlisten + unmount) for the
  * kernel service's shutdown path.
  *
- * @param {{ listen: (port: number, cb: (conn: any) => void) => any, unlisten?: (port: number) => any }} device
+ * @param {GuestFsDevice} device
  * @param {{ vfs: { mount: Function, unmount: Function },
  *           mountPath?: string, port?: number,
  *           onMount?: (path: string) => void, onUnmount?: (path: string) => void }} opts
  * @returns {() => void}
  */
 export function serveGuestFs(
-  device: {
-    listen: (port: number, cb: (conn: any) => void) => any;
-    unlisten?: (port: number) => any;
-  },
+  device: GuestFsDevice,
   opts: {
     vfs: { mount: Function; unmount: Function };
     mountPath?: string;

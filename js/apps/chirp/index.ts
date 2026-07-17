@@ -101,12 +101,12 @@ export function create() {
         if (!netStarted) {
           netStarted = true;
           await netStart({
-            onEvent: (ev: any) => {
+            onEvent: (ev) => {
               store.ingestEvent(ev);
               app.active()?.bumpStatus();
             },
-            onProfile: (ev: any) => store.ingestProfile(ev),
-            onRoster: (r: any) => {
+            onProfile: (ev) => store.ingestProfile(ev),
+            onRoster: (r) => {
               store.setRoster(r);
               void maybeBackfill();
               app.active()?.bumpStatus();

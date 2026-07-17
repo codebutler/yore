@@ -3,7 +3,9 @@
 // idle timer that auto-flips Available → Idle after 5 minutes.
 
 import { getLobbyActions } from "./net.ts";
+import type { LobbyRoom } from "./net.ts";
 import { sign, verify } from "./protocol.ts";
+import type { PresencePayload, PresenceEnvelope } from "./protocol.ts";
 import { current as currentIdentity } from "../identity.js";
 import { log, dbg, warn, shortPub } from "./debug.ts";
 import { doorOpen, doorSlam } from "./sounds.ts";
@@ -12,13 +14,19 @@ import { emit as busEmit } from "../bus.js";
 
 export const TOPIC_PRESENCE_CHANGED = "cb.buzz.presence.changed";
 
+// A roster record is exactly the unsigned presence payload another peer
+// last broadcast (see protocol.ts's PresencePayload), keyed by peerId.
+export interface RosterEntry extends PresencePayload {
+  peerId: string;
+}
+
 // peerId → { pubkey, ecdhPubkey, screenName, status, awayMsg, profile, rooms,
-//             nowPlaying, playingGame, lastTs }
-const roster = new Map();
+//             nowPlaying, playingGame, ts }
+const roster = new Map<string, PresencePayload>();
 // Cap-length for activity strings on receive so a hostile/buggy peer can't
 // blow up the buddy-row layout with a runaway label.
 const ACTIVITY_MAX = 80;
-function trimActivity(s: string | any[]) {
+function trimActivity(s: unknown): string {
   if (typeof s !== "string") return "";
   return s.length > ACTIVITY_MAX ? s.slice(0, ACTIVITY_MAX) : s;
 }
@@ -30,7 +38,7 @@ const DOOR_BOOT_SUPPRESS_MS = 3000;
 const DOOR_THROTTLE_MS = 2500;
 let suppressDoorUntil = 0;
 let lastDoorTs = 0;
-function maybePlayDoor(fn: { (): Promise<void>; (): Promise<void>; (): Promise<void>; (): any }) {
+function maybePlayDoor(fn: () => Promise<void>): void {
   const now = Date.now();
   if (now < suppressDoorUntil) return;
   if (now - lastDoorTs < DOOR_THROTTLE_MS) return;
@@ -38,20 +46,20 @@ function maybePlayDoor(fn: { (): Promise<void>; (): Promise<void>; (): Promise<v
   Promise.resolve(fn()).catch(() => {});
 }
 // pubkey → peerId (for resolving outgoing IMs to a peer-id)
-const pubkeyIndex = new Map();
+const pubkeyIndex = new Map<string, string>();
 let myStatus = "available";
 let myAwayMsg = "";
-let myRooms: string | any[] = [];
+let myRooms: string[] = [];
 let myNowPlaying = "";
 let myPlayingGame = "";
-let unsubActivity: (() => any) | null = null;
+let unsubActivity: (() => void) | null = null;
 const ACTIVITY_DEBOUNCE_MS = 500;
-let pendingActivityRebroadcast: number | null = null;
+let pendingActivityRebroadcast: ReturnType<typeof setTimeout> | null = null;
 // When the screensaver flips us to Away, remember what we were before so
 // we can flip back on dismiss. Cleared if the user manually picks a
 // status while the auto-away is in effect.
 let autoAwayPriorStatus: string | null = null;
-let heartbeatTimer: number | null = null;
+let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 const HEARTBEAT_MS = 15_000;
 // Multi-shot retry schedule (ms after peer-join) for re-announcing
 // presence to a freshly-joined peer. The Trystero data channel can
@@ -59,35 +67,35 @@ const HEARTBEAT_MS = 15_000;
 // packets can drop, so we send three times. The other peer's presence
 // handler dedupes by pubkey+ts, so dupes are harmless.
 const REBROADCAST_DELAYS_MS = [100, 1500, 5000];
-let pendingRebroadcast: number[] | null = null;
+let pendingRebroadcast: ReturnType<typeof setTimeout>[] | null = null;
 const IDLE_MS = 5 * 60_000;
 let lastActivityTs = Date.now();
-let idleTimer: number | null = null;
+let idleTimer: ReturnType<typeof setInterval> | null = null;
 
-function notify() {
+function notify(): void {
   busEmit(TOPIC_PRESENCE_CHANGED);
 }
 
-export function getRoster() {
+export function getRoster(): RosterEntry[] {
   return [...roster.entries()].map(([peerId, rec]) => ({ peerId, ...rec }));
 }
 
-export function findPeerByPubkey(pubkey: string) {
+export function findPeerByPubkey(pubkey: string): string | null {
   return pubkeyIndex.get(pubkey) || null;
 }
 
-export function getRecord(peerId: any) {
-  return roster.get(peerId) || null;
+export function getRecord(peerId: string | null): PresencePayload | null {
+  return (peerId && roster.get(peerId)) || null;
 }
 
-export function getStatus() {
+export function getStatus(): string {
   return myStatus;
 }
-export function getAwayMessage() {
+export function getAwayMessage(): string {
   return myAwayMsg;
 }
 
-export async function setStatus(status: string, awayMsg = "") {
+export async function setStatus(status: string, awayMsg = ""): Promise<void> {
   myStatus = status;
   myAwayMsg = awayMsg;
   lastActivityTs = Date.now();
@@ -103,7 +111,7 @@ export async function setStatus(status: string, awayMsg = "") {
 // Called by the screensaver bridge. Saves the prior status so we can
 // flip back automatically when the saver dismisses — unless the user
 // manually changes status in the meantime (which clears the saved one).
-export async function beginAutoAway(awayMsg: string) {
+export async function beginAutoAway(awayMsg: string): Promise<void> {
   if (autoAwayPriorStatus !== null) return; // already auto-away
   autoAwayPriorStatus = myStatus;
   myStatus = "away";
@@ -112,7 +120,7 @@ export async function beginAutoAway(awayMsg: string) {
   notify();
 }
 
-export async function endAutoAway() {
+export async function endAutoAway(): Promise<void> {
   if (autoAwayPriorStatus === null) return;
   const restore = autoAwayPriorStatus;
   autoAwayPriorStatus = null;
@@ -126,7 +134,7 @@ export async function endAutoAway() {
   }
 }
 
-export function noteActivity() {
+export function noteActivity(): void {
   lastActivityTs = Date.now();
   if (myStatus === "idle") {
     myStatus = "available";
@@ -134,14 +142,14 @@ export function noteActivity() {
   }
 }
 
-export function setRoomList(rooms: any[]) {
+export function setRoomList(rooms: string[]): void {
   myRooms = [...rooms];
   broadcastPresence();
 }
 
 // Send our presence to everyone (target=undefined, default) or to a
 // specific peer (used for the immediate per-peer-join targeted hello).
-export async function broadcastPresence(targetPeerId?: string) {
+export async function broadcastPresence(targetPeerId?: string): Promise<void> {
   const actions = getLobbyActions();
   if (!actions) {
     dbg("broadcastPresence: no lobby actions yet");
@@ -156,7 +164,7 @@ export async function broadcastPresence(targetPeerId?: string) {
   // this pref recorded yet, so treat anything other than an explicit
   // `false` as opted-in.
   const shareActivity = id.prefs?.shareActivity !== false;
-  const payload = {
+  const payload: PresencePayload = {
     pubkey: id.signingPubkey,
     ecdhPubkey: id.ecdhPubkey,
     screenName: id.screenName,
@@ -179,16 +187,20 @@ export async function broadcastPresence(targetPeerId?: string) {
   actions.sendPresence?.({ ...payload, sig }, targetPeerId);
 }
 
-async function handleIncomingPresence(payload: { [x: string]: any; sig: any }, peerId: string) {
+async function handleIncomingPresence(payload: unknown, peerId: string): Promise<void> {
   if (!payload || typeof payload !== "object") {
     warn("presence: malformed payload from", peerId);
     return;
   }
-  const { sig, ...inner } = payload;
-  if (!sig || !inner.pubkey) {
+  const { sig, ...rest } = payload as Partial<PresenceEnvelope>;
+  if (!sig || !rest.pubkey) {
     warn("presence: missing sig/pubkey from", peerId);
     return;
   }
+  // Trusted-shape cast: sig + pubkey presence has been checked above and
+  // the signature is verified next — same trust boundary the old `any`-
+  // typed payload implicitly relied on, just made explicit.
+  const inner = rest as PresencePayload;
   const ok = await verify(inner, sig, inner.pubkey);
   if (!ok) {
     warn(
@@ -241,7 +253,7 @@ async function handleIncomingPresence(payload: { [x: string]: any; sig: any }, p
   notify();
 }
 
-function handlePeerJoin(peerId: string) {
+function handlePeerJoin(peerId: string): void {
   log("lobby peer joined: peerId=" + peerId, "(WebRTC channel open)");
   // Fast path: immediately send our presence DIRECTLY to the new peer.
   // Targeted sends bypass the broadcast fanout and reach exactly one
@@ -274,7 +286,7 @@ function handlePeerJoin(peerId: string) {
   );
 }
 
-function handlePeerLeave(peerId: string | any[]) {
+function handlePeerLeave(peerId: string): void {
   const rec = roster.get(peerId);
   if (rec) {
     log("lobby peer left: peerId=" + peerId, "pubkey=" + shortPub(rec.pubkey));
@@ -287,10 +299,7 @@ function handlePeerLeave(peerId: string | any[]) {
   }
 }
 
-export function start(room: {
-  onPeerJoin: (arg0: (peerId: any) => void) => void;
-  onPeerLeave: (arg0: (peerId: any) => void) => void;
-}) {
+export function start(room: LobbyRoom): void {
   const actions = getLobbyActions();
   actions?.recvPresence?.(handleIncomingPresence);
   room.onPeerJoin(handlePeerJoin);
@@ -332,7 +341,7 @@ export function start(room: {
   document.addEventListener("keydown", noteActivity, { passive: true });
 }
 
-export function stop() {
+export function stop(): void {
   if (heartbeatTimer) clearInterval(heartbeatTimer);
   if (idleTimer) clearInterval(idleTimer);
   if (pendingRebroadcast) {
@@ -364,7 +373,7 @@ export function stop() {
   notify();
 }
 
-export async function announceGoodbye() {
+export async function announceGoodbye(): Promise<void> {
   myStatus = "offline";
   await broadcastPresence();
 }

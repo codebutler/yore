@@ -1,7 +1,7 @@
 // Egg — a virtual pet you raise from an egg, on the sdk/gui toolkit. DOM-free
 // lifecycle (the no-DOM gate): windowing goes through toolkitApp; the whole
 // skeuomorphic LCD device (canvas + A/B/C buttons) lives behind a `.hostEl()`
-// host owned by egg-window.ts (an `any`-typed DOM driver); the sim, alerts, and
+// host owned by egg-window.ts (a DOM-typed driver, zero `any`); the sim, alerts, and
 // tray icon are the running app's background services (started on first show,
 // stopped on quit) so the pet keeps decaying / beeping whether or not the
 // window is open. Tray-resident singleton (noTaskButton + trayId + hideOnClose),
@@ -60,7 +60,7 @@ export function create() {
       label: "Egg",
       icon: "px-egg",
       onClick: () => void toggleAppVisibility("egg"),
-      onContextMenu: (e: any) =>
+      onContextMenu: (e: { clientX: number; clientY: number }) =>
         openContextMenu(e.clientX, e.clientY, [{ label: "Quit", action: () => quitApp("egg") }]),
     });
   }

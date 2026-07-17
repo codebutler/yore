@@ -52,7 +52,7 @@ import { getResizingWindow } from "../state.js";
 let sessionPromise: Promise<WaylandCompositor> | null = null;
 
 // Gated diagnostic logging (set `window.__linuxWlDebug = true` before boot).
-const wlDebug = typeof window !== "undefined" && (window as any).__linuxWlDebug === true;
+const wlDebug = typeof window !== "undefined" && window.__linuxWlDebug === true;
 
 /**
  * @property session
@@ -75,7 +75,7 @@ const wlDebug = typeof window !== "undefined" && (window as any).__linuxWlDebug 
  * @property pointerMove
  *   Phase 2 (2c): forward pointer motion to a guest surface (input + repaint nudge).
  */
-type WaylandCompositor = {
+export type WaylandCompositor = {
   session: CompositorSession;
   launchWebApp: (url: string | URL) => AppContext;
   windows: () => Map<string, HTMLElement>;
@@ -400,7 +400,7 @@ async function boot() {
     // Map browser MouseEvent.button (0 left / 1 middle / 2 right) to Greenfield's
     // ButtonCode enum (MAIN/AUX/SECONDARY = 0/1/2). Ignore other buttons.
     const toButtonCode = (b: number) => (b === 0 || b === 1 || b === 2 ? b : null);
-    canvas.addEventListener("pointerdown", (ev: { button: any; pointerId: any }) => {
+    canvas.addEventListener("pointerdown", (ev: PointerEvent) => {
       focus();
       canvas.focus();
       const code = toButtonCode(ev.button);
@@ -416,7 +416,7 @@ async function boot() {
         console.debug("[wayland] pointerButton failed", String(e));
       }
     });
-    canvas.addEventListener("pointerup", (ev: { button: any; pointerId: any }) => {
+    canvas.addEventListener("pointerup", (ev: PointerEvent) => {
       const code = toButtonCode(ev.button);
       record._moving = false; // end any interactive move on release
       if (record._resizing) {
@@ -993,7 +993,7 @@ async function boot() {
       console.error(`[wayland] feedFromGuest message() threw for client=${clientId}`, e);
       return;
     }
-    result?.catch?.((e: any) =>
+    result?.catch?.((e: unknown) =>
       console.error(`[wayland] feedFromGuest message() rejected for client=${clientId}`, e),
     );
   }
@@ -1005,7 +1005,7 @@ async function boot() {
   // kept emitting events (pointer, etc.) to the dead ctx (the "recv for unknown
   // vfd_id" flood). clientId is the guest ctx vfd_id, which is also the Greenfield
   // client id (guestClientFor keys the createClient id off it).
-  function destroyGuestClient(clientId: any) {
+  function destroyGuestClient(clientId: number | string) {
     const key = String(clientId);
     guestClients.delete(key);
     // Stop Greenfield emitting to this gone client.
@@ -1091,7 +1091,7 @@ const GUEST_FD_TAG = Symbol("cb-guest-fd");
 /** Build the per-client InputOutput facility Greenfield needs for fd passing. */
 function makeGuestInputOutput() {
   return {
-    async mkstempMmap(data: { arrayBuffer: () => any }) {
+    async mkstempMmap(data: { arrayBuffer: () => Promise<ArrayBuffer> }) {
       const bytes = new Uint8Array(await data.arrayBuffer());
       return makeCarrier(bytes);
     },
@@ -1100,7 +1100,9 @@ function makeGuestInputOutput() {
     async mkfifo() {
       throw new Error("[wayland] mkfifo unsupported for guest clients");
     },
-    wrapFD(fd: any) {
+    // fd is one of Greenfield's own marshalled-fd shapes (WireMessage.fds:
+    // Uint8Array | number | object) — opaque to us except the Uint8Array case.
+    wrapFD(fd: unknown) {
       if (fd instanceof Uint8Array) return makeCarrier(fd);
       throw new Error("[wayland] wrapFD unsupported for guest clients");
     },

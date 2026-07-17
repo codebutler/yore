@@ -27,11 +27,11 @@ type FrameStream = { readable: ReadableStream; writable: WritableStream };
 
 /**
  * Wrap one pool tap in a leasable slot.
- * @param {{ readable: ReadableStream, writable: WritableStream }} tap
- * @returns {{ tap: any, leased: () => boolean, lease: (stream: FrameStream) => () => void }}
+ * @param {FrameStream} tap
+ * @returns {{ tap: FrameStream, leased: () => boolean, lease: (stream: FrameStream) => () => void }}
  */
-export function makeSlot(tap: { readable: ReadableStream; writable: WritableStream }): {
-  tap: any;
+export function makeSlot(tap: FrameStream): {
+  tap: FrameStream;
   leased: () => boolean;
   lease: (stream: FrameStream) => () => void;
 } {

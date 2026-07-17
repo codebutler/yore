@@ -91,7 +91,7 @@ export interface BurstObj {
   points?: BurstPathPoint[];
   subpaths?: { x: number; y: number }[][];
   closed?: boolean;
-  text?: string | any[];
+  text?: string;
   font?: string;
   size?: number;
   weight?: number;
@@ -438,8 +438,8 @@ export function syncPathBox(obj: BurstObj) {
  * Text object. `w`/`h` are an initial estimate; the editor measures the
  * rendered box and writes back the real extent.
  */
-export function createText(doc: BurstDoc, x: number, y: number, text: string | any[], size = 18) {
-  const len = typeof text === "string" ? text.length : text.length;
+export function createText(doc: BurstDoc, x: number, y: number, text: string, size = 18) {
+  const len = text.length;
   const obj = base(doc, "text", x, y, Math.max(20, len * size * 0.6), size * 1.3, "Text");
   obj.text = text;
   obj.font = "VT323, monospace";

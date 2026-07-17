@@ -18,25 +18,41 @@ import { makeEvent, verifyEvent, ROOM, APP_ID, EVENT_KINDS } from "./protocol.ts
 import { now } from "../time.js";
 import { putSeen, putMyEvent, getMyEventsSince, type BeaconEvent } from "./store.ts";
 
+// Loose structural shape of the Trystero room + its action pairs — this
+// module only ever calls these members, so a narrow local interface (rather
+// than importing Trystero's full types) is the right level of typing here.
+type BeaconAction<T = unknown> = [
+  (data: T, peerId?: string) => void,
+  (fn: (data: T, peerId: string) => void) => void,
+];
 type BeaconRoom = {
   onPeerJoin: (cb: () => void) => void;
   onPeerLeave: (cb: (peerId: string) => void) => void;
   leave: () => void;
-  makeAction: (name: string) => [any, any];
+  makeAction: <T = unknown>(name: string) => BeaconAction<T>;
 };
-type BeaconActions = { sendHello: any; sendEvt: any; sendFreq: any; sendFresp?: any };
+type HelloPayload = { pubkey?: string; screenName?: string };
+type FreqPayload = { reqId: string; sinceTs?: number };
+type FrespPayload = { reqId: string; events?: BeaconEvent[] };
+type BeaconActions = {
+  sendHello: (payload: HelloPayload) => void;
+  sendEvt: (event: BeaconEvent, peerId?: string) => void;
+  sendFreq: (payload: FreqPayload, peerId: string) => void;
+  sendFresp?: (payload: FrespPayload, peerId: string) => void;
+};
+type RosterEntry = { peerId: string; pubkey: string; screenName: string };
+type PendingReq = { resolve: (n: number) => void; events: BeaconEvent[] };
 
 let room: BeaconRoom | null = null;
 let actions: BeaconActions | null = null;
 let started = false;
-/** @type {{ onEvent: ((e: object) => void) | null | undefined, onRoster: ((r: object[]) => void) | null | undefined }} */
 let handlers: {
   onEvent: ((e: BeaconEvent) => void) | null | undefined;
   onRoster: ((r: object[]) => void) | null | undefined;
 } = { onEvent: null, onRoster: null };
-const roster = new Map(); // peerId -> { peerId, pubkey, screenName }
-const pubkeyToPeer = new Map(); // pubkey -> peerId
-const pendingReq = new Map(); // reqId -> { resolve, events: [] }
+const roster = new Map<string, RosterEntry>(); // peerId -> { peerId, pubkey, screenName }
+const pubkeyToPeer = new Map<string, string>(); // pubkey -> peerId
+const pendingReq = new Map<string, PendingReq>(); // reqId -> { resolve, events: [] }
 
 export function MY_PUBKEY() {
   const c = current();
@@ -47,7 +63,7 @@ export function getRoster() {
   return [...roster.values()];
 }
 
-export function peerForPubkey(pubkey: any) {
+export function peerForPubkey(pubkey: string) {
   return pubkeyToPeer.get(pubkey) || null;
 }
 
@@ -65,7 +81,7 @@ export async function start(
   started = true;
   broadcastHello();
   joinedRoom.onPeerJoin(() => broadcastHello());
-  joinedRoom.onPeerLeave((peerId: any) => {
+  joinedRoom.onPeerLeave((peerId: string) => {
     const rec = roster.get(peerId);
     if (rec) pubkeyToPeer.delete(rec.pubkey);
     roster.delete(peerId);
@@ -88,17 +104,17 @@ export async function stop() {
   pendingReq.clear();
 }
 
-function setupActions(r: BeaconRoom) {
-  const [sendEvt, recvEvt] = r.makeAction("evt");
-  const [sendHello, recvHello] = r.makeAction("hello");
-  const [sendFreq, recvFreq] = r.makeAction("freq");
-  const [sendFresp, recvFresp] = r.makeAction("fresp");
+function setupActions(r: BeaconRoom): BeaconActions {
+  const [sendEvt, recvEvt] = r.makeAction<BeaconEvent>("evt");
+  const [sendHello, recvHello] = r.makeAction<HelloPayload>("hello");
+  const [sendFreq, recvFreq] = r.makeAction<FreqPayload>("freq");
+  const [sendFresp, recvFresp] = r.makeAction<FrespPayload>("fresp");
 
-  recvEvt(async (event: any) => {
+  recvEvt(async (event) => {
     await ingest(event);
   });
 
-  recvHello((hello: { pubkey: string; screenName: any }, peerId: any) => {
+  recvHello((hello, peerId) => {
     if (!hello || typeof hello.pubkey !== "string" || !/^[0-9a-f]{64}$/.test(hello.pubkey)) return;
     const rec = { peerId, pubkey: hello.pubkey, screenName: hello.screenName || "" };
     roster.set(peerId, rec);
@@ -106,18 +122,18 @@ function setupActions(r: BeaconRoom) {
     handlers.onRoster?.(getRoster());
   });
 
-  recvFreq(async (/** @type {any} */ payload: any, peerId: any) => {
-    const { reqId, sinceTs } = payload || {};
+  recvFreq(async (payload, peerId) => {
+    const { reqId, sinceTs } = payload || ({} as FreqPayload);
     const events = await getMyEventsSince(typeof sinceTs === "number" ? sinceTs : 0);
     sendFresp({ reqId, events }, peerId);
   });
 
-  recvFresp(async (/** @type {any} */ payload: any) => {
+  recvFresp(async (payload) => {
     noteActivity();
-    const { reqId, events } = payload || {};
+    const { reqId, events } = payload || ({} as FrespPayload);
     const pend = pendingReq.get(reqId);
     if (!pend) return;
-    for (const ev of events || ([] as any[])) {
+    for (const ev of events || []) {
       if (await verifyEvent(ev)) {
         await putSeen(ev);
         handlers.onEvent?.(ev);
@@ -161,16 +177,16 @@ export async function post(title: string, body: string) {
 
 // Ask `pubkey`'s peer for everything they've published since `sinceTs`.
 // Resolves the number of new events ingested, or 0 on timeout / offline.
-export async function backfillFrom(pubkey: any, sinceTs: any) {
+export async function backfillFrom(pubkey: string, sinceTs: number) {
   if (!actions) return 0;
   const peerId = pubkeyToPeer.get(pubkey);
   if (!peerId) return 0;
   const reqId = Math.random().toString(36).slice(2, 10);
-  const done = new Promise((resolve) => pendingReq.set(reqId, { resolve, events: [] }));
+  const done = new Promise<number>((resolve) => pendingReq.set(reqId, { resolve, events: [] }));
   actions.sendFreq({ reqId, sinceTs: sinceTs || 0 }, peerId);
   const result = await Promise.race([
     done,
-    new Promise((resolve) => setTimeout(() => resolve(0), 8000)),
+    new Promise<number>((resolve) => setTimeout(() => resolve(0), 8000)),
   ]);
   pendingReq.delete(reqId);
   return result;

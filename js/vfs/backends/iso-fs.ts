@@ -10,12 +10,32 @@
 // gone after eject (the disc has no persistent identity).
 
 import { mimeForName as mimeFor } from "../mime.js";
+import type { IsoNode } from "../iso9660.ts";
 
 const SECTOR = 2048;
 
-/**
- * @param {{ blob: Blob, parsed: { volumeLabel: string, root: any }, key: string, rootName: string, icon?: string }} cfg
- */
+// A folder record (no size/mime — ISO 9660 doesn't size directories the way
+// files are sized) or a file record; file records carry `_lba` internally
+// (stripped by clean() before a record ever leaves this module).
+interface FolderRecord {
+  id: string;
+  type: "folder";
+  name: string;
+  path: string;
+  icon?: string;
+}
+interface FileRecord {
+  id: string;
+  type: "file";
+  name: string;
+  origName: string;
+  path: string;
+  size: number;
+  mime: string;
+  _lba: number;
+}
+type IsoRecord = FolderRecord | FileRecord;
+
 export function createIsoFs({
   blob,
   parsed,
@@ -24,7 +44,7 @@ export function createIsoFs({
   icon = "px-cd",
 }: {
   blob: Blob;
-  parsed: { volumeLabel: string; root: any };
+  parsed: { volumeLabel: string; root: IsoNode };
   key: string;
   rootName: string;
   icon?: string;
@@ -33,10 +53,10 @@ export function createIsoFs({
 
   // Flatten the parsed tree into subPath → record once at mount time.
   // ISO directory trees are small; the file *bytes* stay lazy.
-  const byPath = new Map();
-  const childrenOf = new Map(); // subPath → record[]
+  const byPath = new Map<string, IsoRecord>();
+  const childrenOf = new Map<string, IsoRecord[]>(); // subPath → record[]
 
-  function recordFor(node: { isDir: any; name: any; size: any; lba: any }, subPath: string) {
+  function recordFor(node: IsoNode, subPath: string): IsoRecord {
     if (node.isDir) {
       return {
         id: idPrefix + subPath,
@@ -58,12 +78,9 @@ export function createIsoFs({
     };
   }
 
-  function indexDir(
-    node: { isDir: any; name: any; size: any; lba: any; children: any },
-    subPath: string,
-  ) {
+  function indexDir(node: IsoNode, subPath: string) {
     byPath.set(subPath, recordFor(node, subPath));
-    const kids = [];
+    const kids: IsoRecord[] = [];
     for (const child of node.children || []) {
       const childPath = (subPath === "/" ? "" : subPath) + "/" + child.name;
       if (child.isDir) {
@@ -71,16 +88,20 @@ export function createIsoFs({
       } else {
         byPath.set(childPath, recordFor(child, childPath));
       }
-      kids.push(byPath.get(childPath));
+      const kid = byPath.get(childPath);
+      if (kid) kids.push(kid);
     }
     childrenOf.set(subPath, kids);
   }
   indexDir(parsed.root, "/");
 
-  function clean(rec: { [x: string]: any; _lba: any }) {
+  function clean(rec: IsoRecord | undefined) {
     if (!rec) return null;
-    const { _lba, ...out } = rec;
-    return out;
+    if (rec.type === "file") {
+      const { _lba: _unused, ...out } = rec;
+      return out;
+    }
+    return rec;
   }
 
   return {

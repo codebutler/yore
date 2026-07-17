@@ -8,6 +8,12 @@
 // and ghosts can roam freely.
 
 import { CELL } from "../../state.js";
+import type {
+  ToyHost,
+  CreateGameOpts,
+  ToyGameHandle,
+  ObstacleRect,
+} from "../../lib/toy-shell-types.ts";
 
 const GCELL = CELL * 4;
 const CHOMPER_SPEED = 180;
@@ -31,39 +37,22 @@ interface ChompEntity {
   queuedDirY: number;
 }
 
+type ObsSnapshot = { left: number; top: number; right: number; bottom: number };
+
 interface ChompState {
   score: number;
   totalPellets: number;
   phase: string;
   chomper: ChompEntity;
-  obstacles: any;
+  obstacles: ObstacleRect[];
   pellets: Set<string>;
   ghosts: ChompEntity[];
-  prevObs?: Map<any, any>;
+  prevObs?: Map<Element, ObsSnapshot>;
   cols?: number;
   rows?: number;
 }
 
-export function createGame(
-  host: {
-    canvas?: HTMLCanvasElement;
-    isWindowed: any;
-    ctx: any;
-    getWidth: any;
-    getHeight: any;
-    onResize: any;
-    getObstacleRects: any;
-    getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>;
-    fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void;
-    registerKeyHandler: any;
-    addPointerListener?: (type: any, fn: any, opts: any) => () => void;
-    isDark: any;
-    onQuit?: (fn: any) => void;
-    teardown?: () => void;
-    requestQuit?: any;
-  },
-  opts: { onState?: ((s: any) => void) | null } = {},
-) {
+export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHandle {
   const onState = opts.onState || null;
   let state: ChompState | null = null;
   let paused = false;
@@ -81,7 +70,7 @@ export function createGame(
     });
   }
 
-  function isWallCell(col: number, row: number, obstacles: string | any[]) {
+  function isWallCell(col: number, row: number, obstacles: ObstacleRect[]) {
     const x1 = col * GCELL;
     const y1 = row * GCELL;
     const x2 = x1 + GCELL;
@@ -284,7 +273,7 @@ export function createGame(
     }
   }
 
-  function shiftPelletsStrip(leavingKeys: string | any[], arrivingKeys: string | any[]) {
+  function shiftPelletsStrip(leavingKeys: string[], arrivingKeys: string[]) {
     const n = Math.min(leavingKeys.length, arrivingKeys.length);
     for (let i = 0; i < n; i++) {
       const ak = arrivingKeys[i];
@@ -310,7 +299,7 @@ export function createGame(
 
   function shiftEntitiesByObstacle(
     prev: { left: number; top: number },
-    curr: { left: number; top: number; right: any; bottom: any },
+    curr: { left: number; top: number; right: number; bottom: number },
   ) {
     const dx = curr.left - prev.left;
     const dy = curr.top - prev.top;
@@ -318,7 +307,7 @@ export function createGame(
     const horizontal = Math.abs(dx) >= Math.abs(dy);
     const all = [
       { e: state!.chomper, r: CHOMPER_R },
-      ...state!.ghosts.map((g: any) => ({ e: g, r: GHOST_R })),
+      ...state!.ghosts.map((g) => ({ e: g, r: GHOST_R })),
     ];
     for (const { e, r } of all) {
       if (!entityOverlapsRect(e, curr, r)) continue;

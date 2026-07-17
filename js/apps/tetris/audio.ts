@@ -34,7 +34,7 @@ let skipToSec = 0;
 let dest: GainNode | null = null;
 let wantPlaying = false;
 let muted = false;
-let loop: { stop: any } | null = null;
+let loop: ReturnType<typeof startPlaybackLoop> | null = null;
 let initPromise: Promise<void> | null = null;
 
 async function doInit() {
@@ -96,7 +96,7 @@ function installLoop() {
         .then(() => {
           if (wantPlaying) installLoop();
         })
-        .catch((e: any) => console.warn("[tetris/audio] loop restart failed:", e));
+        .catch((e: unknown) => console.warn("[tetris/audio] loop restart failed:", e));
     },
   });
 }
@@ -144,7 +144,7 @@ export function stop() {
   }
 }
 
-export function setMuted(m: any) {
+export function setMuted(m: boolean) {
   muted = !!m;
   if (!dest) return;
   dest.gain.value = muted ? 0 : 1;

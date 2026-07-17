@@ -8,7 +8,8 @@
 // nix-wasm/docs/superpowers/specs/2026-06-24-linux-bundle-channel-design.md.
 
 import { ENGINE_ABI } from "../../vendor/linux-wasm/runtime/index.js";
-import { installCore } from "./install.ts";
+import { installCore, type InstallDeps, type DiscRecord } from "./install.ts";
+import type { PackageEntry } from "./registry.ts";
 
 const CHANNEL_URL = "https://pc-previews.eric-c6b.workers.dev/packages/linux/latest.json";
 const ISO_NAME = "linux.iso";
@@ -17,6 +18,56 @@ const DISCS_DIR = "/Home/Library/Discs";
 // nix-cache URL the image was published with (the .iso itself carries only the
 // guest data, not the channel metadata).
 const SIDECAR = `${DISCS_DIR}/linux.channel.json`;
+
+// The offline fallback only needs the fields recorded on an installed disc's
+// VFS record — a stat() dependency only has to satisfy this shape.
+interface OfflineDiscStat {
+  size?: number;
+  sha256?: string;
+  pkgVersion?: number | string;
+}
+
+// The shape of packages/linux/latest.json — fetched as opaque JSON, so it's
+// cast rather than trusted; a malformed payload throws when a field is used
+// (caught by the surrounding try, which falls back to the offline path),
+// matching this module's pre-existing (unvalidated) behavior.
+interface LinuxLatestPointer {
+  version: number | string;
+  minEngine: number;
+  nixCacheBaseUrl: string | null;
+  image: { url: string; bytes: number; sha256: string };
+}
+
+// The record shape `vfs.write()` is called with here — the disc .iso (via
+// installCore, matching InstallDeps.write's DiscWriteRecord) and the plain
+// JSON sidecar file, which don't share all fields, so only `type`+`blob` are
+// required.
+interface VfsFileWrite {
+  type: string;
+  blob: Blob;
+  mime?: string;
+  size?: number;
+  kind?: string;
+  origName?: string;
+  icon?: string;
+  pkgVersion?: number | string;
+  versioning?: boolean;
+}
+
+// The subset of js/vfs/index.js this module drives directly (plus what it
+// hands to installCore's InstallDeps — stat/write feed installCore directly,
+// so they carry the fuller DiscRecord shape rather than OfflineDiscStat's
+// narrower one).
+interface LinuxVfs {
+  stat: (p: string) => Promise<DiscRecord | null>;
+  mkdir: (p: string) => Promise<unknown>;
+  write: (p: string, rec: VfsFileWrite) => Promise<DiscRecord>;
+  readBlob: (p: string) => Promise<Blob>;
+}
+
+interface LinuxInstaller {
+  installerUI: () => InstallDeps["ui"];
+}
 
 // The guest image and the vendored engine must speak the EXACT SAME ABI: every
 // ENGINE_ABI bump is an incompatible change to the guest↔engine contract (see
@@ -77,14 +128,17 @@ export function checkImageAbi(imageAbi: number) {
  * previously installed guest still boots; rethrow if nothing is installed.
  * @param {Object} [opts]
  * @param {typeof fetch} [opts.fetchImpl]
- * @param {(p:string)=>Promise<any>} [opts.stat]
- * @returns {Promise<{entry: any, minEngine: number, nixCacheBaseUrl: string|null, offline: boolean}>}
+ * @param {(p:string)=>Promise<OfflineDiscStat|null>} [opts.stat]
+ * @returns {Promise<{entry: PackageEntry, minEngine: number, nixCacheBaseUrl: string|null, offline: boolean}>}
  */
 export async function resolveLinuxChannel({
   fetchImpl = fetch,
   stat,
-}: { fetchImpl?: typeof fetch; stat?: (p: string) => Promise<any> } = {}): Promise<{
-  entry: any;
+}: {
+  fetchImpl?: typeof fetch;
+  stat?: (p: string) => Promise<OfflineDiscStat | null>;
+} = {}): Promise<{
+  entry: PackageEntry;
   minEngine: number;
   nixCacheBaseUrl: string | null;
   offline: boolean;
@@ -92,7 +146,7 @@ export async function resolveLinuxChannel({
   try {
     const resp = await fetchImpl(CHANNEL_URL, { cache: "no-store" });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const m = await resp.json();
+    const m = (await resp.json()) as LinuxLatestPointer;
     return {
       entry: {
         pkgId: "linux",
@@ -121,7 +175,7 @@ export async function resolveLinuxChannel({
         url: "",
         bytes: existing.size || 0,
         sha256: existing.sha256 || "",
-        version: existing.pkgVersion,
+        version: existing.pkgVersion || 0,
         volumeName: "Linux System",
       },
       minEngine: 0,
@@ -136,22 +190,22 @@ export async function resolveLinuxChannel({
  * members + the nix-cache URL. Runs the ABI guard before any download.
  * @param {Object} [deps]
  * @param {typeof resolveLinuxChannel} [deps._resolve]
- * @param {any} [deps.vfs]
- * @param {any} [deps.installer]
- * @param {any} [deps.mountIso]
- * @param {any} [deps.ejectBySourceId]
- * @param {any} [deps.verify]
+ * @param {LinuxVfs} [deps.vfs]
+ * @param {LinuxInstaller} [deps.installer]
+ * @param {InstallDeps['mountIso']} [deps.mountIso]
+ * @param {(id: string) => unknown} [deps.ejectBySourceId]
+ * @param {InstallDeps['verify']} [deps.verify]
  * @param {typeof fetch} [deps.fetchImpl]
  * @returns {Promise<{vmlinux: Blob, initramfs: Blob, squashfs: ArrayBuffer, nixCacheBaseUrl: string|null}>}
  */
 export async function ensureLinuxImage(
   deps: {
     _resolve?: typeof resolveLinuxChannel;
-    vfs?: any;
-    installer?: any;
-    mountIso?: any;
-    ejectBySourceId?: any;
-    verify?: any;
+    vfs?: LinuxVfs;
+    installer?: LinuxInstaller;
+    mountIso?: InstallDeps["mountIso"];
+    ejectBySourceId?: (id: string) => unknown;
+    verify?: InstallDeps["verify"];
     fetchImpl?: typeof fetch;
   } = {},
 ): Promise<{
@@ -163,7 +217,7 @@ export async function ensureLinuxImage(
   // Load vfs first so its stat is available for the offline fallback in
   // resolveLinuxChannel. Without this, production calls (no args) have
   // deps.stat === undefined and offline boot can never recover.
-  const vfs = deps.vfs || (await import("../vfs/index.js"));
+  const vfs: LinuxVfs = deps.vfs || (await import("../vfs/index.js"));
   const resolve = deps._resolve || resolveLinuxChannel;
   const fetchImpl = deps.fetchImpl || fetch;
 
@@ -187,13 +241,16 @@ export async function ensureLinuxImage(
   // on only mountIso would null `isoMount` yet still deref it for ejectBySourceId.
   const isoMount =
     deps.mountIso && deps.ejectBySourceId ? null : await import("../vfs/iso-mount.ts");
-  const mountIso = deps.mountIso || isoMount?.mountIso;
+  // Always defined by construction: either deps.mountIso was passed, or
+  // isoMount was just loaded (the ternary above only skips loading it when
+  // deps.mountIso already is set) — TS can't see that cross-branch invariant.
+  const mountIso = (deps.mountIso || isoMount?.mountIso) as InstallDeps["mountIso"];
   const ejectBySourceId = deps.ejectBySourceId || isoMount?.ejectBySourceId;
   const verify = deps.verify || (await import("./verify.ts")).verifyBytes;
 
   // Install (or instant re-mount) via the existing disc wizard machinery, then
   // mount the .iso as a real volume so we can read its three members.
-  const installer =
+  const installer: LinuxInstaller =
     deps.installer ||
     (await import("../app-registry.js").then((m) => m.loadAppModule("installer")));
   const mkdirp = async (dir: string) => {

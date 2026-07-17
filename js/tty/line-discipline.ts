@@ -103,7 +103,7 @@ export class LineDiscipline {
   }
 
   /** Feed input bytes (keystrokes / paste) from the terminal side. */
-  write(bytes: string | any[] | Uint8Array<ArrayBuffer>) {
+  write(bytes: string | number[] | Uint8Array<ArrayBuffer>) {
     // Raw mode delivers a whole write() as ONE chunk to onRaw rather than
     // byte-by-byte. A multi-byte escape sequence (an arrow key is ESC [ A)
     // arrives from the terminal in a single event; keeping it intact means the
@@ -113,13 +113,15 @@ export class LineDiscipline {
     // arrows to their component keys (#112). Canonical mode stays per-byte (it
     // cooks the line, handling Backspace/^U/^W as it goes).
     if (!this.canonical) return this._raw(bytes);
-    for (let i = 0; i < bytes.length; i++) this._byte(bytes[i]);
+    for (let i = 0; i < bytes.length; i++) {
+      this._byte(typeof bytes === "string" ? bytes.charCodeAt(i) : bytes[i]);
+    }
   }
 
   /** Raw passthrough. With ISIG off (the vi default) the whole buffer goes to
    * onRaw in one chunk; with ISIG on, control-char signals are split out and
    * the byte runs between them are still delivered whole. */
-  _raw(bytes: string | any[] | Uint8Array<ArrayBuffer>) {
+  _raw(bytes: string | number[] | Uint8Array<ArrayBuffer>) {
     const buf = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes as Iterable<number>);
     if (!this.isig) {
       if (buf.length) this._onRaw(buf);

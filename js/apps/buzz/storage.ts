@@ -8,6 +8,41 @@
 const DB_NAME = "cb-chat";
 const DB_VERSION = 1;
 
+// A message's body, as persisted. Mirrors store.ts's `Body` shape (kept as a
+// local duplicate rather than importing store.ts, which would create a
+// storage.ts ↔ store.ts import cycle — storage.ts is the lower-level layer).
+interface StoredBody {
+  text?: string;
+  style?: { bold?: boolean; italic?: boolean; underline?: boolean; color?: string };
+  action?: boolean;
+}
+
+export interface StoredMessage {
+  scope: string;
+  ts: number;
+  msgId: string;
+  direction: string;
+  fromPubkey: string;
+  body: StoredBody;
+  screenName?: string;
+  local?: boolean;
+  state?: string;
+}
+
+export interface BuddyRecord {
+  pubkey: string;
+  screenName: string;
+  addedTs: number;
+  notes: string;
+  blocked: boolean;
+}
+
+export interface WarningRecord {
+  target: string;
+  signer: string;
+  ts: number;
+}
+
 let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openDb(): Promise<IDBDatabase> {
@@ -53,7 +88,7 @@ function reqP<T = unknown>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
-export async function getBuddy(pubkey: any) {
+export async function getBuddy(pubkey: string) {
   return reqP((await tx("buddies")).get(pubkey));
 }
 
@@ -68,15 +103,15 @@ export async function removeBuddy(pubkey: string) {
   return reqP((await tx("buddies", "readwrite")).delete(pubkey));
 }
 
-export async function allBuddies() {
+export async function allBuddies(): Promise<BuddyRecord[]> {
   const store = await tx("buddies");
   return new Promise((resolve, reject) => {
-    const out: unknown[] = [];
+    const out: BuddyRecord[] = [];
     const req = store.openCursor();
     req.onsuccess = () => {
       const cur = req.result;
       if (!cur) return resolve(out);
-      out.push({ pubkey: cur.key, ...cur.value });
+      out.push({ pubkey: cur.key as string, ...cur.value });
       cur.continue();
     };
     req.onerror = () => reject(req.error);
@@ -87,11 +122,11 @@ export async function addMessage(
   scope: string,
   ts: number,
   rec: {
-    msgId: any;
+    msgId: string;
     direction: string;
-    fromPubkey: any;
-    body: any;
-    screenName?: any;
+    fromPubkey: string;
+    body: StoredBody;
+    screenName?: string;
     local?: boolean;
     state?: string;
   },
@@ -99,7 +134,7 @@ export async function addMessage(
   return reqP((await tx("messages", "readwrite")).put({ scope, ts, ...rec }));
 }
 
-export async function updateMessage(scope: string, ts: any, patch: { state: string }) {
+export async function updateMessage(scope: string, ts: number, patch: { state: string }) {
   const store = await tx("messages", "readwrite");
   const existing = await reqP(store.get([scope, ts]));
   if (!existing) return;
@@ -110,10 +145,13 @@ export async function getMessage(scope: string, ts: number) {
   return reqP((await tx("messages")).get([scope, ts]));
 }
 
-export async function messagesFor(scope: string, { sinceTs = 0, limit = 1000 } = {}) {
+export async function messagesFor(
+  scope: string,
+  { sinceTs = 0, limit = 1000 }: { sinceTs?: number; limit?: number } = {},
+): Promise<StoredMessage[]> {
   const store = await tx("messages");
   return new Promise((resolve, reject) => {
-    const out: any[] = [];
+    const out: StoredMessage[] = [];
     const range = IDBKeyRange.bound([scope, sinceTs], [scope, Number.MAX_SAFE_INTEGER]);
     const req = store.openCursor(range, "prev");
     req.onsuccess = () => {
@@ -126,7 +164,7 @@ export async function messagesFor(scope: string, { sinceTs = 0, limit = 1000 } =
   });
 }
 
-export async function pruneMessages(scope: any, keep = 1000) {
+export async function pruneMessages(scope: string, keep = 1000) {
   const store = await tx("messages", "readwrite");
   const all = await new Promise<IDBValidKey[]>((resolve, reject) => {
     const out: IDBValidKey[] = [];
@@ -150,28 +188,28 @@ export async function getRoomMeta(slug: string) {
 }
 
 export async function setRoomMeta(
-  slug: any,
+  slug: string,
   rec: {
-    latestTopic?: any;
-    mutedPubkeys?: any[];
-    founderPubkey?: any;
-    ops?: any;
-    createdTs?: any;
-    isCurated?: any;
+    latestTopic?: string | null;
+    mutedPubkeys?: string[];
+    founderPubkey?: string | null;
+    ops?: string[];
+    createdTs?: number | null;
+    isCurated?: boolean;
   },
 ) {
   return reqP((await tx("roomMeta", "readwrite")).put(rec, slug));
 }
 
-export async function recordWarning(target: any, signer: any, ts: number) {
+export async function recordWarning(target: string, signer: string, ts: number) {
   return reqP((await tx("warnings", "readwrite")).put({ target, signer, ts }));
 }
 
-export async function warningsFor(target: string) {
+export async function warningsFor(target: string): Promise<WarningRecord[]> {
   const store = await tx("warnings");
   const idx = store.index("by-target");
   return new Promise((resolve, reject) => {
-    const out: unknown[] = [];
+    const out: WarningRecord[] = [];
     const req = idx.openCursor(IDBKeyRange.only(target));
     req.onsuccess = () => {
       const cur = req.result;

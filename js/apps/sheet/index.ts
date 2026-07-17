@@ -1,12 +1,16 @@
 // Sheet — spreadsheet on the sdk/gui toolkit. One window per open file, keyed by
 // VFS inode (survives renames via followById). This file is the DOM-free
-// lifecycle (the no-DOM gate): every cb-window handle is an opaque `any`, the
-// same posture as text/page/paint. The format toolbar + formula bar + statusbar
-// chrome are toolkit widgets (view.ts); the `<table>` grid, the floating-image
-// overlay, and all cell/selection/edit/fill/resize/formula logic live in the
+// lifecycle (the no-DOM gate): every cb-window handle is typed `unknown`
+// (never introspected as a DOM element) and narrowed to a local structural
+// `WinHandle` at each point of use, the same opaque-handle posture as
+// text/page/paint towards a DOM boundary — just spelled with a real type
+// instead of `any`. The format toolbar + formula bar + statusbar chrome are
+// toolkit widgets (view.ts); the `<table>` grid, the floating-image overlay,
+// and all cell/selection/edit/fill/resize/formula logic live in the
 // sheet-window.ts DOM driver behind a grid-host + formula-host `.hostEl()`. Pure
-// logic is in sheet-model.ts; formula.js/overlay.js/share.js stay .js (they read
-// the shared `entry`). Mirrors the document-editor spine (see
+// logic is in sheet-model.ts; formula.js/overlay.js stay .js (they read the
+// shared `entry`); share.ts is a per-cell CRDT binding over
+// js/collab/doc-collab.ts. Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
 import {
@@ -23,8 +27,47 @@ import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts
 import { makeShareInfo } from "../../collab/share-dialogs.ts";
 import { buildJoinUrl } from "../../collab/invite.ts";
 import { buildSheetView, type SheetViewHandle, type SheetViewOpts } from "./view.ts";
-import { createSheetDriver, bindSheetHide, type SheetEntry } from "./sheet-window.ts";
+import {
+  createSheetDriver,
+  bindSheetHide,
+  type SheetEntry,
+  type SheetWin,
+} from "./sheet-window.ts";
 import { pathLabel, emptyBody, emptyBodyJson, toCsv } from "./sheet-model.ts";
+
+// Minimal, DOM-lib-independent view of the members this DOM-free lifecycle
+// file touches on a cb-window element — same posture as text/page/paint
+// towards the DOM boundary, spelled with a real type instead of `any`.
+interface WinHandle {
+  classList: { contains(name: string): boolean };
+  dataset: Record<string, string | undefined>;
+  getAttribute(name: string): string | null;
+  setTitle(label: string): void;
+  _instance?: SheetEntry;
+}
+
+// The lazily-imported collab module (./share.ts), typed off its own exports
+// rather than duplicating collab/doc-collab.ts's unexported hook/status
+// shapes — same `typeof import(...)` pattern as js/apps/page's share module.
+type ShareModule = typeof import("./share.ts");
+
+// The subset of doc-collab.ts's (unexported) DocCollabStatus this file reads
+// off a share-status callback.
+interface CollabStatus {
+  role: string;
+  state: string;
+  memberCount: number;
+  hostName: string;
+  hostDocName: string;
+}
+
+// Connection descriptor for a joining peer: collab/invite.ts's
+// parseJoinParams() result plus the room id derived from its secret.
+interface PeerDescriptor {
+  roomId: string;
+  secret: string;
+  hostPubkey: string;
+}
 
 async function ensureParentFolders(path: string): Promise<void> {
   const parts = path.split("/").slice(1, -1);
@@ -41,16 +84,17 @@ async function ensureParentFolders(path: string): Promise<void> {
   }
 }
 
-function liveSheets(): any[] {
+function liveSheets(): unknown[] {
   return getAllInstanceWindows("sheet");
 }
-function isWinVisible(win: any): boolean {
-  return !win.classList.contains("minimized") && !win.dataset.closed;
+function isWinVisible(win: unknown): boolean {
+  const w = win as WinHandle;
+  return !w.classList.contains("minimized") && !w.dataset.closed;
 }
 
-function newEntry(path: string | null, win: any, view: SheetViewHandle): SheetEntry {
+function newEntry(path: string | null, win: unknown, view: SheetViewHandle): SheetEntry {
   return {
-    win,
+    win: win as SheetWin,
     view,
     driver: null,
     id: null,
@@ -101,16 +145,16 @@ export function create() {
     open: (p: string) => show(p),
     exporter: {
       formats: ["pdf", "csv"],
-      async build(win: any, format: string) {
-        const entry = win._instance as SheetEntry | undefined;
+      async build(win: unknown, format: string) {
+        const entry = (win as WinHandle)._instance;
         if (!entry?.driver) return null;
         if (format === "csv") return toCsv(entry.state);
         const { pdfFromTallElement } = await import("../../export-pdf.ts");
         return pdfFromTallElement(entry.driver.buildExportTable(), { background: "#ffffff" });
       },
     },
-    extraMenuItems: (win: any) => {
-      const entry = win._instance as SheetEntry | undefined;
+    extraMenuItems: (win: unknown) => {
+      const entry = (win as WinHandle)._instance;
       return [
         { type: "separator" },
         {
@@ -122,8 +166,8 @@ export function create() {
   };
 
   // Collab module is lazy — the network stack stays offline until Share.
-  let _share: any = null;
-  async function shareModule(): Promise<any> {
+  let _share: ShareModule | null = null;
+  async function shareModule(): Promise<ShareModule> {
     if (!_share) _share = await import("./share.ts");
     return _share;
   }
@@ -146,7 +190,7 @@ export function create() {
       return;
     }
     const link = await mod.startHost(entry, {
-      onStatus: (s: any) => onShareStatus(entry, s),
+      onStatus: (s: CollabStatus) => onShareStatus(entry, s),
       onStop: () => onShareStopped(entry),
     });
     if (link) {
@@ -161,9 +205,13 @@ export function create() {
     }
   }
 
-  function onShareStatus(entry: SheetEntry, s: any): void {
+  function onShareStatus(entry: SheetEntry, s: CollabStatus): void {
     const { role, state, memberCount, hostName, hostDocName } = s;
-    entry.view.setShareStatus({ role, state, memberCount, hostName });
+    // role is always "host"/"peer" at runtime (doc-collab.ts pins it from the
+    // connection descriptor) — CollabStatus keeps it as `string` so this
+    // handler stays assignable as doc-collab's onStatus hook (whose upstream
+    // DocCollabStatus.role is also untyped-narrower `string`).
+    entry.view.setShareStatus({ role: role as "host" | "peer", state, memberCount, hostName });
     entry.shareInfo?.update(s);
     if (role !== "peer") return;
     if (hostDocName && entry.win) entry.win.setTitle(String(hostDocName));
@@ -186,7 +234,7 @@ export function create() {
   }
 
   // Mount a transient fileless window for a joining peer.
-  async function mountPeerWindow(descriptor: any): Promise<void> {
+  async function mountPeerWindow(descriptor: PeerDescriptor): Promise<void> {
     bindLifecycleListeners();
     let entryRef: SheetEntry | undefined;
     const { win, value } = await mountToolkitWindow(
@@ -208,7 +256,7 @@ export function create() {
     const view = value as SheetViewHandle;
     const entry = newEntry(null, win, view);
     entry.isPeer = true;
-    (win as any)._instance = entry;
+    (win as unknown as WinHandle)._instance = entry;
     entryRef = entry;
     await attachDriver(entry);
     (async () => {
@@ -226,7 +274,7 @@ export function create() {
         onStop: () => mod.stopSharing(entry),
       });
       await mod.startPeer(entry, descriptor, {
-        onStatus: (s: any) => onShareStatus(entry, s),
+        onStatus: (s: CollabStatus) => onShareStatus(entry, s),
         onStop: () => {
           try {
             entry.shareInfo?.close();
@@ -267,9 +315,10 @@ export function create() {
 
   function bindLifecycleListeners(): void {
     if (beforeCloseUnsub) return;
-    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: any) => {
-      const entry = win._instance as SheetEntry | undefined;
-      if (!entry || win.getAttribute("app") !== "sheet") return;
+    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: unknown) => {
+      const w = win as WinHandle;
+      const entry = w._instance;
+      if (!entry || w.getAttribute("app") !== "sheet") return;
       entry.driver?.flushSave();
       entry.unfollow?.();
       if (entry.saveTimer) {
@@ -279,7 +328,7 @@ export function create() {
       if (entry.shareMod?.isSharing(entry)) entry.shareMod.stopSharing(entry);
     });
     unbindSheetHide = bindSheetHide(() => {
-      for (const win of liveSheets()) win._instance?.driver?.flushSave();
+      for (const win of liveSheets()) (win as WinHandle)._instance?.driver?.flushSave();
     });
   }
 
@@ -334,7 +383,7 @@ export function create() {
           sheetViewOpts(() => entryRef),
         ),
     );
-    const mountedWin: any = win;
+    const mountedWin = win as unknown as WinHandle;
     if (!mountedWin._instance) {
       const entry = newEntry(startPath, mountedWin, view);
       entry.id = id;
@@ -343,7 +392,7 @@ export function create() {
       await attachDriver(entry);
       wireOwnerWindow(entry);
     }
-    await mountedWin._instance.driver?.ready;
+    await mountedWin._instance?.driver?.ready;
     showWindowGroup(mountedWin);
     setTimeout(() => mountedWin._instance?.driver?.focus(), 80);
   }
@@ -373,7 +422,7 @@ export function create() {
   function hide(): void {
     for (const win of liveSheets()) {
       if (isWinVisible(win)) {
-        win._instance?.driver?.flushSave();
+        (win as WinHandle)._instance?.driver?.flushSave();
         hideWindowGroup(win);
       }
     }

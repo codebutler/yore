@@ -47,12 +47,12 @@ export async function downloadStream(
   /** @type {Blob[]} */
   const parts: Blob[] = []; // disk-backed Blob segments — cheap to hold
   /** @type {Uint8Array[]} */
-  let pending: Uint8Array[] = []; // chunks since the last coalesce
+  let pending: Uint8Array<ArrayBuffer>[] = []; // chunks since the last coalesce
   let pendingBytes = 0;
   let loaded = 0;
   const flush = () => {
     if (pending.length) {
-      parts.push(new Blob(pending as any));
+      parts.push(new Blob(pending));
       pending = [];
       pendingBytes = 0;
     }
@@ -72,13 +72,67 @@ export async function downloadStream(
 
 const DISCS_DIR = "/Home/Library/Discs";
 
+// A VFS record for an installed disc's .iso — only the fields this module
+// actually reads/writes (the real userFS record carries many more; a stat/
+// write dependency only needs to satisfy this shape structurally).
+export interface DiscRecord {
+  id: string;
+  path: string;
+  pkgVersion?: number | string;
+  size?: number;
+  sha256?: string;
+  origName?: string;
+  name?: string;
+}
+
+// The record shape `write()` is called with to persist a downloaded disc.
+export interface DiscWriteRecord {
+  type: "file";
+  blob: Blob;
+  mime: string;
+  size: number;
+  kind: string;
+  origName?: string;
+  icon: string;
+  pkgVersion: number | string;
+  versioning: boolean;
+}
+
+// One row of the NSIS-style "Choose Components" checklist.
+export interface ComponentSpec {
+  pkgId: string;
+  title: string;
+  optional: boolean;
+  state: "missing" | "current" | "stale";
+  totalBytes: number;
+}
+
+// The controller js/apps/installer/index.js's installerUI() returns — drives
+// the Setup wizard's Welcome/Components/progress/Finish pages. Injected so
+// this module unit-tests headless with a fake.
+export interface InstallerUI {
+  begin(opts: {
+    title: string;
+    totalBytes: number;
+    isUpdate?: boolean;
+  }): Promise<{ signal: AbortSignal }>;
+  progress(loaded: number): void;
+  fail(message: string): Promise<unknown>;
+  chooseComponents(opts: {
+    appTitle: string;
+    components: ComponentSpec[];
+  }): Promise<string[] | null>;
+  finish(opts?: { isUpdate?: boolean }): Promise<void>;
+  close?(): void;
+}
+
 export interface InstallDeps {
-  stat: (p: string) => Promise<any>;
+  stat: (p: string) => Promise<DiscRecord | null>;
   mkdirp: (p: string) => Promise<void>;
-  write: (p: string, rec: any) => Promise<any>;
-  mountIso: (rec: any, opts: { base: string }) => Promise<string>;
+  write: (p: string, rec: DiscWriteRecord) => Promise<DiscRecord>;
+  mountIso: (rec: DiscRecord, opts: { base: string }) => Promise<string>;
   verify: (blob: Blob, sha: string) => Promise<boolean>;
-  ui: any;
+  ui: InstallerUI;
   fetchImpl?: typeof fetch;
   unmountExisting?: (id: string) => unknown;
 }
@@ -203,7 +257,7 @@ export interface ComponentPlan {
   entry: import("./registry.ts").PackageEntry;
   optional: boolean;
   state: "missing" | "current" | "stale";
-  existing: any;
+  existing: DiscRecord | null;
 }
 
 // Per-package install state for an app's declared components: missing (no
@@ -211,13 +265,13 @@ export interface ComponentPlan {
 /**
  * @param {ComponentPlan['entry'][]} entries  resolved package entries
  * @param {{ optional?: boolean }[]} flags     parallel optional flags
- * @param {(p:string)=>Promise<any>} stat
+ * @param {(p:string)=>Promise<DiscRecord|null>} stat
  * @returns {Promise<ComponentPlan[]>}
  */
 export async function planComponents(
   entries: ComponentPlan["entry"][],
   flags: { optional?: boolean }[],
-  stat: (p: string) => Promise<any>,
+  stat: (p: string) => Promise<DiscRecord | null>,
 ): Promise<ComponentPlan[]> {
   const out = [];
   for (let i = 0; i < entries.length; i++) {
@@ -279,12 +333,14 @@ export async function installAppCore(
   for (const c of components) {
     if (!picked.has(c.entry.pkgId)) continue;
     if (c.state === "current") {
-      // Already installed at the right version — just (re)mount it.
-      out[c.entry.pkgId] = await mountIso(c.existing, { base: "/Discs" });
+      // Already installed at the right version — just (re)mount it. state is
+      // only ever "current" when planComponents found a real stat() record.
+      out[c.entry.pkgId] = await mountIso(c.existing!, { base: "/Discs" });
       continue;
     }
     const isUpdate = c.state === "stale";
-    if (isUpdate) await unmountExisting?.(c.existing.id);
+    // Likewise "stale" only happens off a real existing record.
+    if (isUpdate) await unmountExisting?.(c.existing!.id);
     out[c.entry.pkgId] = await runInstall(c.entry, deps, isUpdate);
     installedAny = true;
   }
@@ -333,8 +389,8 @@ export function ensureDisc(pkgId: string): Promise<string> {
   return work.finally(() => inflight.delete(pkgId));
 }
 
-/** @type {Map<string, Promise<void>>} */
-const inflightFiles: Map<string, Promise<void>> = new Map();
+/** @type {Map<string, Promise<string|void>>} */
+const inflightFiles: Map<string, Promise<string | void>> = new Map();
 
 /**
  * Ensure a package of ANY kind is installed. Dispatches on the registry
@@ -348,7 +404,7 @@ const inflightFiles: Map<string, Promise<void>> = new Map();
  * @returns {Promise<string|void>}
  */
 export function ensurePackage(pkgId: string): Promise<string | void> {
-  if (inflightFiles.has(pkgId)) return inflightFiles.get(pkgId) as Promise<void>;
+  if (inflightFiles.has(pkgId)) return inflightFiles.get(pkgId) as Promise<string | void>;
   const work = (async () => {
     const { getPackage } = await import("./registry.ts");
     const entry = getPackage(pkgId);
@@ -366,7 +422,7 @@ export function ensurePackage(pkgId: string): Promise<string | void> {
       ui: installer.installerUI(),
     });
   })();
-  inflightFiles.set(pkgId, work as any);
+  inflightFiles.set(pkgId, work);
   return work.finally(() => inflightFiles.delete(pkgId));
 }
 

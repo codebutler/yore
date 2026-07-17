@@ -41,7 +41,7 @@ export function setState(gameId: string, state: unknown) {
   storage.setJson(STATE_KEY, all);
 }
 
-export function clearState(gameId: any) {
+export function clearState(gameId: string) {
   setState(gameId, null);
 }
 

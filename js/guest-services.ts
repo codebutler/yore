@@ -16,6 +16,7 @@
 // bringing the LAN up doesn't pull them in.
 
 import { serveCtlTcp } from "./guest-ctl/tcp.ts";
+import type { CtlSeams } from "./guest-ctl/protocol.ts";
 import { serveNinePTcp } from "./ninep-tcp.ts";
 import { openApp, APPS } from "./app-registry.js";
 import { openEntry } from "./file-opener.js";
@@ -69,9 +70,9 @@ const lazyServer = {
 /** /Ctl seams for LAN guests — same contract as the Linux app's vsock seams
  *  (js/guest-ctl/protocol.js CtlSeams), branded "Guest" since any VM on the
  *  bridge may be the caller. */
-function buildSeams() {
+function buildSeams(): CtlSeams {
   return {
-    openApp: (id: any) => openApp(id),
+    openApp: (id: string) => openApp(id),
     openPath: async (p: string) => {
       // Guests typically mount the 9P export at /mnt/pc; accept both that
       // prefix and a bare pc VFS path.
@@ -80,9 +81,9 @@ function buildSeams() {
       if (entry) await openEntry(entry);
       else notify(`Can't open "${p}" — not found`, { title: "Guest" });
     },
-    isAppId: (s: PropertyKey) => Object.hasOwn(APPS, s),
+    isAppId: (s: string) => Object.hasOwn(APPS, s),
     getClipboard: () => getClipboardText(),
-    setClipboard: (s: any) => copyText(s),
+    setClipboard: (s: string) => copyText(s),
     notify: (s: string) => notify(s, { title: "Guest" }),
   };
 }

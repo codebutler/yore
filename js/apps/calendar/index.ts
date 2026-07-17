@@ -22,6 +22,7 @@ import {
   updateEvent,
   deleteEvent,
   getEvent,
+  type CalendarEventRecord,
 } from "./store.ts";
 import { installRsvpListener, INVITE_KIND, sendInvite } from "./invites.ts";
 import { renderInviteCard } from "./invite-card.ts";
@@ -159,18 +160,27 @@ export function create() {
       focusDate,
       events,
       onCreate: (d: Date) => void openEditor({ defaultDate: d }),
-      onEdit: (e: CalEvent) => void openEditor({ event: e }),
+      // The views only ever render store-backed events (or recurrence
+      // instances spread from one), so `e` always carries a real id — same
+      // cast as the `getAllSync() as CalEvent[]` above, at the other side of
+      // the store/view boundary.
+      onEdit: (e: CalEvent) => void openEditor({ event: e as CalendarEventRecord }),
     });
     view.setViewContent(widget);
   }
 
   // ── event editor (a utility window per open) ─────────────────────────────
-  async function openEditor(opts: { event?: any; defaultDate?: Date }): Promise<void> {
+  async function openEditor(opts: {
+    event?: CalendarEventRecord;
+    defaultDate?: Date;
+  }): Promise<void> {
     const { event, defaultDate } = opts || {};
     const isNew = !event;
     // An expanded instance resolves back to its parent series for editing.
-    const parent = event ? getEvent(event.parentId || event.id) || event : null;
-    const seed = parent || newEventSeed(defaultDate);
+    const parent: CalendarEventRecord | null = event
+      ? getEvent(event.parentId || event.id) || event
+      : null;
+    const seed: CalendarEventRecord | NewEventSeed = parent || newEventSeed(defaultDate);
     const isRecurring = !!seed.recur;
     const instanceOriginalStart = event?.originalStart;
 
@@ -210,7 +220,14 @@ export function create() {
       if (!editorDriver) return;
       try {
         const data = editorDriver.collect();
-        const saved = isNew ? await createEvent(data) : await updateEvent(parent.id, data);
+        // Condition on `parent` (not `isNew`) so TS narrows it non-null in
+        // the update branch — the two are equivalent by construction above
+        // (parent is null exactly when there was no `event` to seed from).
+        const saved = parent
+          ? await updateEvent(parent.id, data as Partial<CalendarEventRecord>)
+          : await createEvent(
+              data as Partial<CalendarEventRecord> & Pick<CalendarEventRecord, "dtStart" | "dtEnd">,
+            );
         const inviteList = editorDriver.getInvites();
         if (inviteList.length > 0) {
           sendInvite(saved, inviteList).catch((e: unknown) =>
@@ -224,7 +241,7 @@ export function create() {
     }
 
     async function doDelete(): Promise<void> {
-      if (isNew) {
+      if (!parent) {
         closeWindow(win);
         return;
       }
@@ -233,7 +250,7 @@ export function create() {
   }
 
   async function handleDelete(
-    parent: any,
+    parent: CalendarEventRecord,
     isRecurring: boolean,
     instanceOriginalStart: number | undefined,
     win: unknown,
@@ -267,7 +284,17 @@ export function create() {
   }
 
   // ── scripting verbs (manifest `verbs:`) ──────────────────────────────────
-  async function addEvent(args: any): Promise<string> {
+  // Argument shapes mirror manifest.js's `verbs.addEvent.args` /
+  // `verbs.eventsBetween.args` declarations.
+  async function addEvent(args: {
+    title: string;
+    start: string;
+    end?: string;
+    allDay?: boolean;
+    location?: string;
+    notes?: string;
+    category?: string;
+  }): Promise<string> {
     await loadAll();
     const dtStart = parseWhen(args.start, "start");
     const dtEnd = args.end != null ? parseWhen(args.end, "end") : dtStart + 60 * 60 * 1000;
@@ -286,15 +313,25 @@ export function create() {
     return event.id;
   }
 
-  async function eventsBetween(args: any): Promise<any[]> {
+  async function eventsBetween(args: { from: string; to: string }): Promise<
+    Array<{
+      id: string;
+      title: string;
+      start: string;
+      end: string;
+      allDay: boolean;
+      location: string;
+      category: string;
+    }>
+  > {
     await loadAll();
     const from = parseWhen(args.from, "from");
     const to = parseWhen(args.to, "to");
     const iso = (ms: number) => new Date(ms).toISOString();
     return getAllSync()
-      .filter((e: any) => e.dtStart < to && (e.dtEnd ?? e.dtStart) > from)
-      .sort((a: any, b: any) => a.dtStart - b.dtStart)
-      .map((e: any) => ({
+      .filter((e) => e.dtStart < to && (e.dtEnd ?? e.dtStart) > from)
+      .sort((a, b) => a.dtStart - b.dtStart)
+      .map((e) => ({
         id: e.id,
         title: e.title || "",
         start: iso(e.dtStart),
@@ -318,7 +355,23 @@ export function create() {
   return { show, hide, isVisible, onQuit, addEvent, eventsBetween };
 }
 
-function newEventSeed(defaultDate?: Date): any {
+// The seed handed to the editor for a brand-new (unsaved) event — same
+// shape as CalendarEventRecord minus a real `id` (none assigned yet).
+interface NewEventSeed {
+  id: null;
+  title: string;
+  location: string;
+  notes: string;
+  category: string;
+  allDay: boolean;
+  dtStart: number;
+  dtEnd: number;
+  recur: null;
+  exdates: number[];
+  overrides: Record<string, unknown>;
+}
+
+function newEventSeed(defaultDate?: Date): NewEventSeed {
   const base = defaultDate ? startOfDay(defaultDate) : startOfDay(now());
   const start = new Date(base);
   start.setHours(9, 0, 0, 0);

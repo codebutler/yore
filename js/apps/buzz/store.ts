@@ -11,7 +11,7 @@ import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/gui
 import { current } from "../../identity.js";
 import { identiconSvg } from "../../identicon.ts";
 import { getStatus, getRoster, getRecord, findPeerByPubkey } from "../../buzz/presence.ts";
-import { getLobbyActions, sign, newMsgId } from "../../buzz/net.ts";
+import { getLobbyActions, sign, newMsgId, type PeerTarget } from "../../buzz/net.ts";
 import { SELF } from "../../network/index.js";
 import { messageDing } from "../../buzz/sounds.ts";
 import {
@@ -94,6 +94,27 @@ export interface RoomListItem {
   count: number;
 }
 
+// What `../../identity.js`'s `current()` actually returns once loaded — a
+// local, honest interface for that untyped-JS boundary (same posture as
+// mail/identity.ts's own MailIdentity). Only store.me()'s exposed surface;
+// internal store.ts code calls current() directly and stays implicit-any,
+// matching js/buzz/presence.ts's established convention for this same seam.
+export interface CurrentIdentity {
+  signingPubkey: string;
+  ecdhPubkey: string;
+  signingPublicKey: CryptoKey;
+  signingPrivateKey: CryptoKey;
+  ecdhPrivateKey: CryptoKey;
+  screenName: string | null;
+  profile: string;
+  prefs: {
+    soundsEnabled: boolean;
+    sendReadReceipts: boolean;
+    shareActivity: boolean;
+    awayMessage: string;
+  };
+}
+
 export interface ImConvo {
   pubkey: string;
   screenName: Signal<string>;
@@ -123,7 +144,7 @@ export interface BuzzStore {
   identityVersion: ReadSignal<number>;
   selfStatus: Signal<string>;
 
-  me(): { signingPubkey: string; screenName?: string } | null;
+  me(): CurrentIdentity | null;
   refreshRoster(): void;
   refreshIdentity(): void;
   refreshBuddies(): Promise<void>;
@@ -204,9 +225,11 @@ export function createBuzzStore(): BuzzStore {
     const all = roster();
     const out: RoomListItem[] = [];
     const seen = new Set<string>();
-    for (const [slug, info] of Object.entries(CURATED_ROOMS) as [string, any][]) {
+    for (const [slug, info] of Object.entries(CURATED_ROOMS)) {
       const count = all.filter((r) => (r.rooms || []).includes(slug)).length;
-      out.push({ slug, label: info.label || slug, isPrivate: !!info.isPrivate, count });
+      // CURATED_ROOMS entries have no isPrivate field (curated-rooms.ts) — the
+      // curated room list has always been all-public.
+      out.push({ slug, label: info.label || slug, isPrivate: false, count });
       seen.add(slug);
     }
     const active = new Map<string, number>();
@@ -252,7 +275,7 @@ export function createBuzzStore(): BuzzStore {
     msgId: string;
     body: Body;
     ts: number;
-    peerId: string;
+    peerId: PeerTarget;
     signingPrivateKey: CryptoKey;
   }): Promise<void> {
     const payload = { msgId: opts.msgId, body: opts.body, ts: opts.ts };
@@ -365,12 +388,14 @@ export function createBuzzStore(): BuzzStore {
 
     async loadImHistory(pubkey) {
       const convo = store.imConvo(pubkey);
-      const msgs = (await messagesFor(imScope(pubkey), { limit: 200 })) as any[];
+      const msgs = await messagesFor(imScope(pubkey), { limit: 200 });
       const mine = me();
       const out: ImMsg[] = msgs.map((m) => ({
         key: m.ts,
         msgId: m.msgId,
-        direction: m.direction,
+        // Stored as the literal "in"/"out" our own writes use — trusted-shape
+        // narrowing of storage's looser `string` field.
+        direction: m.direction as "in" | "out",
         screenName:
           m.direction === "out" ? mine?.screenName || "" : convo.screenName.get() || "(unknown)",
         body: m.body,
@@ -451,7 +476,7 @@ export function createBuzzStore(): BuzzStore {
     },
 
     async ackIm(pubkey, msgId) {
-      const msgs = (await messagesFor(imScope(pubkey), { limit: 50 })) as any[];
+      const msgs = await messagesFor(imScope(pubkey), { limit: 50 });
       const m = msgs.find((x) => x.msgId === msgId && x.direction === "out");
       if (!m) return;
       await updateMessage(imScope(pubkey), m.ts, { state: "delivered" });
@@ -461,7 +486,7 @@ export function createBuzzStore(): BuzzStore {
 
     async readIm(pubkey, msgIds) {
       const sc = imScope(pubkey);
-      const msgs = (await messagesFor(sc, { limit: 200 })) as any[];
+      const msgs = await messagesFor(sc, { limit: 200 });
       const convo = imConvos.get(pubkey);
       for (const mid of msgIds) {
         const m = msgs.find((x) => x.msgId === mid && x.direction === "out");
@@ -477,7 +502,7 @@ export function createBuzzStore(): BuzzStore {
       const id = current();
       if (!id) return;
       const sc = imScope(pubkey);
-      const msgs = (await messagesFor(sc, { limit: 200 })) as any[];
+      const msgs = await messagesFor(sc, { limit: 200 });
       const stuck = msgs.filter(
         (m) => m.direction === "out" && (m.state === "pending" || m.state === "sending"),
       );
@@ -596,7 +621,7 @@ export function createBuzzStore(): BuzzStore {
     async openRoom(slug, password) {
       const convo = store.roomConvo(slug);
       const loadHistory = async () => {
-        const msgs = (await messagesFor(roomScope(slug), { limit: 200 })) as any[];
+        const msgs = await messagesFor(roomScope(slug), { limit: 200 });
         const myPub = current()?.signingPubkey;
         convo.messages.set(
           msgs.map((m) => ({
@@ -609,18 +634,19 @@ export function createBuzzStore(): BuzzStore {
           })),
         );
       };
-      await joinRoom(slug, password as any);
-      convo.unsub = onRoomEvent(slug, (event: string, data: any) => {
+      await joinRoom(slug, password);
+      convo.unsub = onRoomEvent(slug, (event, data) => {
         if (event === "message") {
           const myPub = current()?.signingPubkey;
+          const ts = data.ts ?? Date.now();
           convo.messages.set([
             ...convo.messages.get(),
             {
-              key: data.ts + Math.random() * 0.001,
+              key: ts + Math.random() * 0.001,
               fromPubkey: data.fromPubkey,
               screenName: data.screenName,
-              body: data.body,
-              ts: data.ts,
+              body: data.body ?? {},
+              ts,
               fromSelf: data.fromSelf || data.fromPubkey === myPub,
             },
           ]);
@@ -669,7 +695,7 @@ export function createBuzzStore(): BuzzStore {
           pubkey: mine.signingPubkey,
           screenName: mine.screenName,
         });
-      for (const m of roomMembers(slug) as any[]) byPubkey.set(m.pubkey, m);
+      for (const m of roomMembers(slug)) byPubkey.set(m.pubkey, m);
       convo.members.set([...byPubkey.values()]);
       convo.topic.set(roomTopic(slug) || "");
     },

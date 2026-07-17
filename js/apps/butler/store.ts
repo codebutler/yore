@@ -29,7 +29,14 @@ export interface Chat {
   updatedAt: number;
 }
 
-const g: any = globalThis;
+// Minimal structural view of `localStorage` — store.ts is DOM-free (no-DOM
+// gate, tsconfig.nodom.json's webworker-only lib), so the real `Storage`
+// DOM type isn't available; this captures just the two members used below.
+interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+const g = globalThis as unknown as { localStorage?: StorageLike };
 
 // User prefs (model / voice / tools / engine) persist across launches via
 // localStorage; conversation messages do not.
@@ -111,7 +118,7 @@ export function createButlerStore(): ButlerStore {
   const inputReadOnly = computed(() => ready.get() && busy.get());
 
   let chat: Chat | null = null;
-  let spinnerTimer: any = null;
+  let spinnerTimer: number | null = null;
 
   function stopSpinner(): void {
     if (spinnerTimer) {

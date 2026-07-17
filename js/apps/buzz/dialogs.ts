@@ -170,10 +170,8 @@ export function buildGetinfoView(
     const peerId = findPeerByPubkey(pubkey);
     const rec = peerId ? getRecord(peerId) : null;
     const icon = new Img().w(48).h(48);
-    icon.hostEl((raw) => {
-      identiconSvg(pubkey, 48).then((svg: string) => {
-        (raw as any).src = "data:image/svg+xml;utf8," + encodeURIComponent(svg);
-      });
+    identiconSvg(pubkey, 48).then((svg: string) => {
+      icon.src("data:image/svg+xml;utf8," + encodeURIComponent(svg));
     });
     const warn = signal("…");
     warnLevel(pubkey).then((l: number) => warn.set(l + "%"));

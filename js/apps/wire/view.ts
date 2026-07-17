@@ -74,9 +74,15 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   const store = opts.store;
 
   // ---- Peer context menu (shared: results user cell + hot list rows) --------
+  // loadAppModule's return is an untyped .js export — cast at the seam to the
+  // slice of Buzz's app-instance surface this call site actually uses.
+  interface BuzzModule {
+    openIm?: (pubkey: string) => void;
+    show?: () => Promise<void> | void;
+  }
   async function openImInBuzz(pubkey: string): Promise<void> {
     try {
-      const buzz: any = await loadAppModule("buzz");
+      const buzz = (await loadAppModule("buzz")) as BuzzModule;
       if (typeof buzz.openIm === "function") buzz.openIm(pubkey);
       else if (typeof buzz.show === "function") await buzz.show();
     } catch (e) {

@@ -71,7 +71,7 @@ export function createAI(game: ChopperGame, difficulty: string) {
   // valid across deaths.
   const heli = game.state.helicopters.find((h: { side: string }) => h.side === "enemy");
 
-  function tick(dtMs: any) {
+  function tick(dtMs: number) {
     if (game.state.over) return;
     tickSpawn(dtMs);
     tickHeli(dtMs);
@@ -111,7 +111,7 @@ export function createAI(game: ChopperGame, difficulty: string) {
     }
   }
 
-  function tickHeli(_dtMs: any) {
+  function tickHeli(_dtMs: number) {
     if (!heli || !heli.alive) return;
     const player = game.state.helicopters.find((h: { side: string }) => h.side === "player");
     const base = game.state.bases.find((b: { side: string }) => b.side === "enemy");

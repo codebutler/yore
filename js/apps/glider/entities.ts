@@ -111,10 +111,9 @@ export function ventHitbox(v: Vent) {
 
 // ── AABB helper ────────────────────────────────────────────────────
 
-export function rectsOverlap(
-  a: { x: any; y: any; w: any; h: any },
-  b: { x: any; y: any; w: number; h: any } | { x: any; y: number; w: any; h: number },
-) {
+type Rect = { x: number; y: number; w: number; h: number };
+
+export function rectsOverlap(a: Rect | null | undefined, b: Rect | null | undefined) {
   if (!a || !b) return false;
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }

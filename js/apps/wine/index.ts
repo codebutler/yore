@@ -54,21 +54,33 @@ interface WineWindowInstance {
   booted: boolean;
 }
 
-function entryName(entry: any): string {
+// Minimal structural view of a VFS record as this app touches it (js/vfs/
+// index.js's stat()/list() results — the .js module carries no exported
+// types, so callers cast to a local shape, same convention as
+// dosbox-window.ts/tic80-window.ts's `{ path?; origName?; name? }` casts).
+interface WineEntry {
+  id?: string | number;
+  path: string;
+  type?: string;
+  origName?: string;
+  name?: string;
+}
+
+function entryName(entry: WineEntry): string {
   return String(entry?.origName || entry?.name || "app.exe");
 }
 
 // Read the exe's folder (recursively, capped) into guest-VFS material.
-async function gatherSiblings(entry: any): Promise<WineBootInput["siblings"]> {
+async function gatherSiblings(entry: WineEntry): Promise<WineBootInput["siblings"]> {
   const out: WineBootInput["siblings"] = [];
   const dir = String(entry.path).slice(0, String(entry.path).lastIndexOf("/"));
   if (!dir) return out;
   let total = 0;
   async function walk(path: string, prefix: string, depth: number): Promise<void> {
     if (depth > MAX_SIBLING_DEPTH) return;
-    let entries: any[] = [];
+    let entries: WineEntry[] = [];
     try {
-      entries = await vfsList(path);
+      entries = (await vfsList(path)) as WineEntry[];
     } catch {
       return;
     }
@@ -101,7 +113,7 @@ export function create() {
   // toolkit hooks could reach them — same reasoning as DOSBox/ClassiCube).
   const drivers = new Set<WineDriver>();
 
-  async function openExeEntry(entry: any, opts: WineLaunchOptions): Promise<void> {
+  async function openExeEntry(entry: WineEntry, opts: WineLaunchOptions): Promise<void> {
     const name = entryName(entry);
     const blob = await readBlob(entry.path).catch(() => null);
     if (!blob) {
@@ -112,7 +124,9 @@ export function create() {
     const kind = sniffExeKind(bytes);
     if (kind === "dos") {
       // DOS/Win16 program — DOSBox's territory. Hand the entry over.
-      const dos: any = await loadAppModule("dosbox");
+      const dos = (await loadAppModule("dosbox")) as
+        | { openFile?: (entry: WineEntry) => Promise<void> | void }
+        | undefined;
       if (typeof dos?.openFile === "function") return dos.openFile(entry);
       return;
     }
@@ -257,7 +271,7 @@ export function create() {
       okLabel: "Run",
     });
     if (!path || typeof path !== "string") return;
-    const entry: any = await vfsStat(path);
+    const entry = (await vfsStat(path)) as WineEntry | null;
     if (!entry) return;
     if (!/\.(exe|scr)$/i.test(entryName(entry))) {
       await alertDialog("Pick a Windows program (.exe or .scr).", { title: "Wine" });
@@ -298,7 +312,7 @@ export function create() {
         await refreshCatalog(view);
       }
       view.setStatus(`Launching ${demo.label}…`);
-      const entry: any = await vfsStat(exePath(demo));
+      const entry = (await vfsStat(exePath(demo))) as WineEntry | null;
       if (!entry) throw new Error("installed file vanished");
       await openExeEntry(entry, {
         args: demo.args,
@@ -363,17 +377,20 @@ export function create() {
   }
 
   function isVisible(): boolean {
-    return appWindows("wine").some((w: any) => !w.classList.contains("minimized"));
+    return appWindows("wine").some(
+      (w: unknown) =>
+        !(w as { classList: { contains(name: string): boolean } }).classList.contains("minimized"),
+    );
   }
 
   return {
     show: showCatalog,
     hide,
     isVisible,
-    openFile: (entry: any) => openExeEntry(entry, {}),
+    openFile: (entry: WineEntry) => openExeEntry(entry, {}),
     /** Published intent: run an exe by VFS path with hints. */
     async openExe(path: string, opts: WineLaunchOptions = {}): Promise<void> {
-      const entry: any = await vfsStat(path);
+      const entry = (await vfsStat(path)) as WineEntry | null;
       if (!entry) {
         await alertDialog(`“${path}” isn’t there any more.`, { title: "Wine" });
         return;

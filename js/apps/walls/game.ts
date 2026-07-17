@@ -9,6 +9,8 @@
 // Windowed-app host: no obstacles — the playfield is the bare interior
 // of the cb-window, just balls bouncing in a rectangle.
 
+import type { ToyHost } from "../../lib/toy-shell-types.ts";
+
 const CELL = 10;
 const BALL_R = 6;
 const BALL_SPEED = 180;
@@ -52,26 +54,7 @@ interface WallsGameState {
   levelClearT: number;
 }
 
-export function createGame(
-  host: {
-    canvas: any;
-    isWindowed: any;
-    ctx: any;
-    getWidth: any;
-    getHeight: any;
-    onResize: any;
-    getObstacleRects: any;
-    getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>;
-    fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void;
-    registerKeyHandler: any;
-    addPointerListener: any;
-    isDark: any;
-    onQuit?: (fn: any) => void;
-    teardown?: () => void;
-    requestQuit?: any;
-  },
-  opts: { onState?: ((s: unknown) => void) | null } = {},
-) {
+export function createGame(host: ToyHost, opts: { onState?: ((s: unknown) => void) | null } = {}) {
   const onState = opts.onState || null;
   // game/permanent/obstacles are set for real by resizeGrid()+resetGame()
   // before any other function runs (see the bottom of this function) — the
@@ -219,7 +202,7 @@ export function createGame(
   function advanceEnd(
     w: { dir: string; cx: number; cy: number },
     sign: number,
-    end: any,
+    end: number,
     stepCells: number,
   ) {
     let cur = end;
@@ -260,8 +243,8 @@ export function createGame(
   }
 
   function rectsOverlap(
-    a: { left: any; top: any; right: any; bottom: any },
-    b: { left: any; right: any; top: any; bottom: any },
+    a: { left: number; top: number; right: number; bottom: number },
+    b: { left: number; top: number; right: number; bottom: number },
   ) {
     return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   }
@@ -311,7 +294,7 @@ export function createGame(
     return -1;
   }
 
-  function tryVisit(i: number, visited: Uint8Array<ArrayBuffer>, queue: any[]) {
+  function tryVisit(i: number, visited: Uint8Array<ArrayBuffer>, queue: number[]) {
     if (visited[i]) return;
     if (permanent[i] !== CELL_OPEN) return;
     if (obstacles[i] === 1) return;
@@ -583,12 +566,14 @@ export function createGame(
     }
     return false;
   });
-  host.addPointerListener("mousemove", (e: any) => {
+  host.addPointerListener("mousemove", (evt: Event) => {
+    const e = evt as MouseEvent;
     const p = pointerToLocal(e);
     mouseX = p.x;
     mouseY = p.y;
   });
-  host.addPointerListener("mousedown", (e: MouseEvent) => {
+  host.addPointerListener("mousedown", (evt: Event) => {
+    const e = evt as MouseEvent;
     if (!game) return;
     const target = e.target as Element | null;
     if (target && target.closest && target.closest(POINTER_GUARD)) {

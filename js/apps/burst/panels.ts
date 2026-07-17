@@ -170,20 +170,18 @@ export interface BurstPanelsHandle {
 // panel-facing shape. The panel only ever reads/mutates the canonical fields,
 // so a same-object cast at the seam is safe (no behavior change, just satisfies
 // whichever structural shape that particular model.ts signature landed on).
-function asModelArg<Fn extends (arg: any, ...rest: any[]) => any>(
-  obj: BurstObj,
-): Parameters<Fn>[0] {
-  return obj as unknown as Parameters<Fn>[0];
+// Unconstrained — no generic function-shape bound needed — because the
+// target parameter type is always supplied explicitly at the call site as
+// `Parameters<typeof someModelFn>[N]`, e.g. `asModelArg<Parameters<typeof
+// alignInDoc>[0]>(obj)`.
+function asModelArg<T>(obj: BurstObj): T {
+  return obj as unknown as T;
 }
-function asModelDoc<Fn extends (arg: any, doc: any, ...rest: any[]) => any>(
-  doc: BurstDoc,
-): Parameters<Fn>[1] {
-  return doc as unknown as Parameters<Fn>[1];
+function asModelDoc<T>(doc: BurstDoc): T {
+  return doc as unknown as T;
 }
-function asModelArgs<Fn extends (arg: any, ...rest: any[]) => any>(
-  objs: BurstObj[],
-): Parameters<Fn>[0] {
-  return objs as unknown as Parameters<Fn>[0];
+function asModelArgs<T>(objs: BurstObj[]): T {
+  return objs as unknown as T;
 }
 
 // ── Small recipes shared by every panel row (measured against the classic
@@ -378,7 +376,9 @@ function buildMultiArrange(container: Box, list: BurstObj[], cb: BurstPanelsCall
   container.child(sectionTitle("Align"));
   container.child(
     alignBar((where) =>
-      cb.commitMany((objs) => alignObjects(asModelArgs<typeof alignObjects>(objs), where)),
+      cb.commitMany((objs) =>
+        alignObjects(asModelArgs<Parameters<typeof alignObjects>[0]>(objs), where),
+      ),
     ),
   );
 
@@ -388,7 +388,7 @@ function buildMultiArrange(container: Box, list: BurstObj[], cb: BurstPanelsCall
     dbar.child(
       iconButton("align-middle", "Horizontally", () =>
         cb.commitMany((objs) =>
-          distributeObjects(asModelArgs<typeof distributeObjects>(objs), "h"),
+          distributeObjects(asModelArgs<Parameters<typeof distributeObjects>[0]>(objs), "h"),
         ),
       )
         .w(26)
@@ -398,7 +398,7 @@ function buildMultiArrange(container: Box, list: BurstObj[], cb: BurstPanelsCall
     dbar.child(
       iconButton("align-middle-vert", "Vertically", () =>
         cb.commitMany((objs) =>
-          distributeObjects(asModelArgs<typeof distributeObjects>(objs), "v"),
+          distributeObjects(asModelArgs<Parameters<typeof distributeObjects>[0]>(objs), "v"),
         ),
       )
         .w(26)
@@ -536,7 +536,11 @@ function buildArrangeSection(
   container.child(
     alignBar((where) =>
       cb.commit(() =>
-        alignInDoc(asModelArg<typeof alignInDoc>(obj), asModelDoc<typeof alignInDoc>(doc), where),
+        alignInDoc(
+          asModelArg<Parameters<typeof alignInDoc>[0]>(obj),
+          asModelDoc<Parameters<typeof alignInDoc>[1]>(doc),
+          where,
+        ),
       ),
     ),
   );
@@ -787,7 +791,7 @@ function buildEffectsSection(container: Box, obj: BurstObj, cb: BurstPanelsCallb
     ],
     "",
     (v) => {
-      if (v) cb.commit(() => addEffect(asModelArg<typeof addEffect>(obj), v));
+      if (v) cb.commit(() => addEffect(asModelArg<Parameters<typeof addEffect>[0]>(obj), v));
     },
   ).minW(72);
   container.child(sectionTitle("Effects").child(addSelect));
@@ -798,17 +802,17 @@ function buildEffectsSection(container: Box, obj: BurstObj, cb: BurstPanelsCallb
       .gap(1)
       .child(
         iconButton("chevron-up", "Move up", () =>
-          cb.commit(() => moveEffect(asModelArg<typeof moveEffect>(obj), i, -1)),
+          cb.commit(() => moveEffect(asModelArg<Parameters<typeof moveEffect>[0]>(obj), i, -1)),
         ),
       )
       .child(
         iconButton("chevron-down", "Move down", () =>
-          cb.commit(() => moveEffect(asModelArg<typeof moveEffect>(obj), i, 1)),
+          cb.commit(() => moveEffect(asModelArg<Parameters<typeof moveEffect>[0]>(obj), i, 1)),
         ),
       )
       .child(
         iconButton("close", "Remove", () =>
-          cb.commit(() => removeEffect(asModelArg<typeof removeEffect>(obj), i)),
+          cb.commit(() => removeEffect(asModelArg<Parameters<typeof removeEffect>[0]>(obj), i)),
         ),
       );
     container.child(

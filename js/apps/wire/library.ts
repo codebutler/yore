@@ -22,7 +22,49 @@ const HASH_CONCURRENCY = 2;
 const IGNORE_PREFIXES = ["."];
 const IGNORE_NAMES = new Set([".DS_Store", "Thumbs.db"]);
 
+// Minimal structural view of a VFS directory-listing row (js/vfs/index.js's
+// list() is an untyped .js export — see document-window.ts's VfsListEntry
+// for the same convention).
+interface VfsListRow {
+  type: string;
+  name: string;
+  path: string;
+  size?: number;
+  mtime?: number;
+}
+
 export type Kind = "audio" | "image" | "video" | "doc" | "archive" | "other";
+
+// The union of every extractMeta() result shape (audio/image/doc tag data),
+// derived from meta.ts rather than redeclared here so the two stay in sync.
+export type Meta = Awaited<ReturnType<typeof extractMeta>>;
+
+// A flattened, all-optional view over Meta's shape-specific fields — lets
+// callers read e.g. `.title`/`.width` without a per-shape narrowing dance.
+export interface MetaView {
+  title?: string;
+  artist?: string;
+  album?: string;
+  albumArtist?: string;
+  durationSec?: number;
+  bitrateKbps?: number;
+  width?: number;
+  height?: number;
+}
+
+export function metaView(meta: Meta): MetaView {
+  if (!meta) return {};
+  const out: MetaView = {};
+  if ("title" in meta) out.title = meta.title;
+  if ("artist" in meta) out.artist = meta.artist;
+  if ("album" in meta) out.album = meta.album;
+  if ("albumArtist" in meta) out.albumArtist = meta.albumArtist;
+  if ("durationSec" in meta) out.durationSec = meta.durationSec;
+  if ("bitrateKbps" in meta) out.bitrateKbps = meta.bitrateKbps;
+  if ("width" in meta) out.width = meta.width;
+  if ("height" in meta) out.height = meta.height;
+  return out;
+}
 
 export interface Row {
   id: string;
@@ -39,7 +81,7 @@ export interface Row {
   indexState: "pending" | "indexing" | "done" | "failed" | "skipped";
   mtime: number | null;
   scanTs: number;
-  meta: Record<string, any> | null;
+  meta: Meta;
 }
 
 const EXT_BY_KIND: Record<Exclude<Kind, "other">, string[]> = {
@@ -233,7 +275,7 @@ async function walk(
   if (into.size >= MAX_FILES) return;
   if (token !== scanToken) return;
 
-  let entries;
+  let entries: VfsListRow[];
   try {
     entries = await vfsList(path);
   } catch (e) {
@@ -467,15 +509,26 @@ function onRootChange(root: string) {
 
 // ── Search ─────────────────────────────────────────────────────────
 
-export function search(q: any, kind: any, cap = 50) {
+export interface SearchHit {
+  name: string;
+  size: number;
+  ext: string;
+  kind: Kind;
+  mime: string | null;
+  path: string;
+  hash: string | null;
+  meta: Meta;
+}
+
+export function search(q: string, kind: Kind | null, cap = 50): SearchHit[] {
   const needle = (q || "").toLowerCase().trim();
   if (!needle) return [];
-  const hits = [];
+  const hits: SearchHit[] = [];
   for (const row of catalog) {
     if (kind && row.kind !== kind) continue;
     // Match filename + extracted metadata fields (title/artist/album).
-    const meta = row.meta || {};
-    const hay = [row.name, meta.title, meta.artist, meta.album, meta.albumArtist]
+    const mv = metaView(row.meta);
+    const hay = [row.name, mv.title, mv.artist, mv.album, mv.albumArtist]
       .filter(Boolean)
       .join("\n")
       .toLowerCase();
@@ -497,22 +550,37 @@ export function search(q: any, kind: any, cap = 50) {
 
 // ── Browse (lsTree) ────────────────────────────────────────────────
 
+export interface FolderEntry {
+  name: string;
+  kind: "folder";
+}
+export interface FileEntry {
+  name: string;
+  kind: "file";
+  size: number;
+  ext: string;
+  hash: string | null;
+}
+export type ListEntry = FolderEntry | FileEntry;
+
 // listTree(path) — peer-visible listing. Used by the lsReq handler.
 //   path === '/' or '' → list configured share roots themselves
 //   otherwise → vfs.list under the appropriate share root
-export async function listTree(path: string) {
+export async function listTree(path: string): Promise<ListEntry[]> {
   if (!path || path === "/") {
-    return settings.getShareRoots().map((r: any) => ({
-      name: r,
-      kind: "folder",
-    }));
+    return settings.getShareRoots().map(
+      (r): FolderEntry => ({
+        name: r,
+        kind: "folder",
+      }),
+    );
   }
   if (!isPathShared(path)) {
     const err = new Error("EFORBIDDEN");
     err.code = "EFORBIDDEN";
     throw err;
   }
-  let entries;
+  let entries: VfsListRow[];
   try {
     entries = await vfsList(path);
   } catch {
@@ -520,16 +588,17 @@ export async function listTree(path: string) {
     err.code = "ENOENT";
     throw err;
   }
-  const root = rootOf(path);
+  // path already passed isPathShared() above, so rootOf(path) is non-null.
+  const root = rootOf(path) as string;
   return entries
     .filter(
-      (e: { name: string }) =>
+      (e) =>
         e &&
         e.name &&
         !IGNORE_NAMES.has(e.name) &&
         !IGNORE_PREFIXES.some((p) => e.name.startsWith(p)),
     )
-    .map((e: { type: string; name: any; path: any; size: any }) => {
+    .map((e): ListEntry => {
       if (e.type === "folder") return { name: e.name, kind: "folder" };
       const ext = extOf(e.name);
       const id = idFor(root, e.path);

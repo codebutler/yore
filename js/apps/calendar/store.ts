@@ -21,27 +21,60 @@ import {
   subscribe as vfsSubscribe,
 } from "../../vfs/index.js";
 import { emit as busEmit, on as busOn } from "../../bus.js";
+import type { CalEvent } from "./views/common.ts";
 
 const ROOT = "/Home/Library/Calendar";
 const ROOT_ICON = appFolderIcon("px-calendar-2");
 export const TOPIC_EVENTS_CHANGED = "cb.calendar.events.changed";
 
-// id → { id, inodeId, event }
-const cache = new Map();
-let loaded = false;
-let loading: Promise<any[]> | null = null;
+// An attendee/invitee on a stored event — the shape both invites.ts (send)
+// and the RSVP listener (receive) read/write into `attendees`.
+export interface Attendee {
+  pubkey: string;
+  name?: string;
+  rsvp?: string;
+}
 
-async function ensureRoot() {
+// A persisted calendar event. CalEvent (views/common.ts) is the loose
+// event-instance shape shared with the recurrence/view modules (id/dtStart/
+// dtEnd/etc, with an index signature for everything else since "the
+// underlying store is plain untyped JS" per its own doc comment) — this is
+// the store's own fuller view of that same JSON record: a real `id` is
+// always assigned at creation, plus the invite-related fields (notes,
+// organizer identity, attendee list, createdAt) invites.ts and the editor
+// read/write, narrowed out of CalEvent's generic index signature.
+export interface CalendarEventRecord extends CalEvent {
+  id: string;
+  notes?: string;
+  organizer?: string;
+  organizerName?: string;
+  attendees?: Attendee[];
+  createdAt?: number;
+}
+
+interface CacheSlot {
+  id: string;
+  inodeId: unknown;
+  event: CalendarEventRecord;
+}
+
+// id → { id, inodeId, event }
+const cache = new Map<string, CacheSlot>();
+let loaded = false;
+let loading: Promise<CalendarEventRecord[]> | null = null;
+
+async function ensureRoot(): Promise<void> {
   try {
     await vfsMkdir(ROOT, { icon: ROOT_ICON });
-  } catch (err: any) {
-    if (err?.code === "EEXIST" || err?.code === "EISDIR") return;
+  } catch (err) {
+    const code = err instanceof Error ? err.code : undefined;
+    if (code === "EEXIST" || code === "EISDIR") return;
     const existing = await vfsStat(ROOT).catch(() => null);
     if (!existing) throw err;
   }
 }
 
-function recordFor(event: Record<string, any>) {
+function recordFor(event: CalendarEventRecord) {
   return {
     type: "event",
     creator: "calendar",
@@ -50,7 +83,7 @@ function recordFor(event: Record<string, any>) {
   };
 }
 
-function eventFromRecord(rec: { body: any }) {
+function eventFromRecord(rec: { body?: string } | null | undefined): CalendarEventRecord | null {
   try {
     return JSON.parse(rec?.body || "{}");
   } catch {
@@ -58,7 +91,7 @@ function eventFromRecord(rec: { body: any }) {
   }
 }
 
-function sanitizeName(s: any) {
+function sanitizeName(s: unknown): string {
   return (
     String(s || "event")
       .replace(/[/\\:*?"<>|\n\r\t]+/g, " ")
@@ -66,7 +99,7 @@ function sanitizeName(s: any) {
   );
 }
 
-async function uniquePath(base: string) {
+async function uniquePath(base: string): Promise<string> {
   if (!(await vfsStat(base).catch(() => null))) return base;
   for (let i = 2; i < 1000; i++) {
     const candidate = `${base}-${i}`;
@@ -82,7 +115,7 @@ export function newId() {
   return "evt-" + Math.random().toString(36).slice(2, 10) + "-" + Date.now().toString(36);
 }
 
-export async function loadAll() {
+export async function loadAll(): Promise<CalendarEventRecord[]> {
   if (loaded) return [...cache.values()].map((e) => e.event);
   if (loading) return loading;
   loading = (async () => {
@@ -106,18 +139,24 @@ export async function loadAll() {
   return loading;
 }
 
-export function getAllSync() {
+export function getAllSync(): CalendarEventRecord[] {
   return [...cache.values()].map((e) => e.event);
 }
 
-export function getEvent(id: any) {
+export function getEvent(id: string): CalendarEventRecord | null {
   return cache.get(id)?.event || null;
 }
 
-export async function createEvent(partial: Record<string, any>) {
+export async function createEvent(
+  partial: Partial<CalendarEventRecord> & Pick<CalendarEventRecord, "dtStart" | "dtEnd">,
+): Promise<CalendarEventRecord> {
   await ensureRoot();
   const id = partial.id || newId();
-  const event: Record<string, any> = { ...partial, id, createdAt: partial.createdAt || Date.now() };
+  const event: CalendarEventRecord = {
+    ...partial,
+    id,
+    createdAt: partial.createdAt || Date.now(),
+  };
   const name = sanitizeName(event.title);
   const path = await uniquePath(`${ROOT}/${name}`);
   const entry = await vfsWrite(path, recordFor(event));
@@ -126,17 +165,20 @@ export async function createEvent(partial: Record<string, any>) {
   return event;
 }
 
-export async function updateEvent(id: string, partial: Record<string, any>) {
+export async function updateEvent(
+  id: string,
+  partial: Partial<CalendarEventRecord>,
+): Promise<CalendarEventRecord> {
   const slot = cache.get(id);
   if (!slot) throw new Error("Unknown event: " + id);
-  const next = { ...slot.event, ...partial, id };
+  const next: CalendarEventRecord = { ...slot.event, ...partial, id };
   await writeById(slot.inodeId, recordFor(next));
   slot.event = next;
   busEmit(TOPIC_EVENTS_CHANGED, { kind: "update", id, event: next });
   return next;
 }
 
-export async function deleteEvent(id: any) {
+export async function deleteEvent(id: string): Promise<void> {
   const slot = cache.get(id);
   if (!slot) return;
   try {

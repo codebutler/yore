@@ -42,7 +42,7 @@ export default {
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number, lowpass?: number } | null>} */
   async render(
-    text: any,
+    text: string,
   ): Promise<{ pcm: Float32Array; sampleRate: number; lowpass?: number } | null> {
     const clean = sanitizeForSam(text);
     if (!clean) return null;

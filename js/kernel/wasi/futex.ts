@@ -138,7 +138,7 @@ export function encodeRequest(
 }
 
 /** Read a request back out. `writeData` is only present for WRITE. */
-export function decodeRequest(v: { ctrl: any; data: any; capacity?: number }) {
+export function decodeRequest(v: ReturnType<typeof viewsOf>) {
   const op = v.ctrl[I_OP];
   const reqLen = v.ctrl[I_REQ_LEN];
   const offset = v.ctrl[I_ARG_OFF];
@@ -177,7 +177,7 @@ export function encodeResponse(
 }
 
 /** Read a response back out: { status, bytes, wrote }. */
-export function decodeResponse(v: { ctrl: any; data: any; capacity?: number }) {
+export function decodeResponse(v: ReturnType<typeof viewsOf>) {
   return {
     status: v.ctrl[I_STATUS],
     bytes: v.data.slice(0, v.ctrl[I_RES_LEN]),
@@ -248,7 +248,7 @@ export function encodeSpawnResult(v: ReturnType<typeof viewsOf>, exitCode: numbe
 }
 
 /** Read the SPAWN result: exit code from I_WROTE (I_STATUS must be 0). */
-export function decodeSpawnResult(v: { ctrl: any; data?: Uint8Array<any>; capacity?: number }) {
+export function decodeSpawnResult(v: ReturnType<typeof viewsOf>) {
   return v.ctrl[I_WROTE]; // exit code
 }
 
@@ -572,7 +572,11 @@ export class SyncVfsClient {
   }
 
   /** One synchronous request/response round-trip. */
-  _round(op: number, args: { path?: any; offset?: any; argLen?: any; data?: any }, path: string) {
+  _round(
+    op: number,
+    args: { path?: string; offset?: number; argLen?: number; data?: Uint8Array | null },
+    path: string,
+  ) {
     encodeRequest(this._v, op, args);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
@@ -584,23 +588,23 @@ export class SyncVfsClient {
     return res;
   }
 
-  stat(path: any) {
+  stat(path: string): { type: "file" | "dir"; size: number } | null {
     const { bytes } = this._round(OP.STAT, { path }, path);
     return JSON.parse(dec.decode(bytes));
   }
 
-  list(path: any) {
+  list(path: string): Array<{ name: string; type: "file" | "dir" }> {
     const { bytes } = this._round(OP.LIST, { path }, path);
     return JSON.parse(dec.decode(bytes));
   }
 
-  read(path: any, offset = 0, length = Infinity) {
+  read(path: string, offset = 0, length = Infinity) {
     const want = Math.min(length === Infinity ? this.capacity : length, this.capacity);
     const { bytes } = this._round(OP.READ, { path, offset, argLen: want }, path);
     return bytes;
   }
 
-  write(path: string, offset: any, bytes: string | any[]) {
+  write(path: string, offset: number, bytes: Uint8Array) {
     if (bytes.length > this.capacity) {
       // The Fd layer chunks writes under capacity; guard anyway.
       throw new VfsError("EMSGSIZE", path);
@@ -613,15 +617,15 @@ export class SyncVfsClient {
     return wrote;
   }
 
-  truncate(path: any, size: any) {
+  truncate(path: string, size: number) {
     this._round(OP.TRUNCATE, { path, argLen: size }, path);
   }
 
-  mkdir(path: any) {
+  mkdir(path: string) {
     this._round(OP.MKDIR, { path }, path);
   }
 
-  remove(path: any) {
+  remove(path: string) {
     this._round(OP.REMOVE, { path }, path);
   }
 

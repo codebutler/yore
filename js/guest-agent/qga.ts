@@ -31,6 +31,27 @@ interface ByteChannel {
   onData(cb: (b: Uint8Array) => void): void;
 }
 
+/** guest-info's `return` payload. */
+interface QgaGuestInfo {
+  version: string;
+  supported_commands: unknown[];
+}
+
+/** guest-exec-status's raw `return` payload (base64 fields, wire-cased). */
+interface QgaExecStatusRaw {
+  exited?: boolean;
+  exitcode?: number;
+  "out-data"?: string;
+  "err-data"?: string;
+}
+
+/** guest-file-read's raw `return` payload. */
+interface QgaFileReadRaw {
+  "buf-b64"?: string;
+  eof?: boolean;
+  count?: number;
+}
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -56,6 +77,18 @@ export class QgaTimeoutError extends Error {
   }
 }
 
+/** The QGA wire envelope — either a success `return` or an `error`; the
+ *  `return` payload's shape depends entirely on which command was issued
+ *  (genuinely dynamic per-command JSON, hence `unknown`). */
+interface QgaEnvelope {
+  return?: unknown;
+  error?: { desc?: string; class?: string };
+}
+
+function isQgaEnvelope(v: unknown): v is QgaEnvelope {
+  return typeof v === "object" && v !== null;
+}
+
 /**
  * Create a QGA client over a byte channel. Takes over the channel's onData.
  * @param {ByteChannel} channel
@@ -69,14 +102,12 @@ export function createQgaClient(
   let textBuf = "";
   /** Head-of-line pending request, or null. QGA has no ids → strictly one in
    *  flight; execute() chains on `chain` to serialize. */
-  /** @type {{ resolve: (v: any) => void, reject: (e: Error) => void, syncToken?: number } | null} */
   let pending: {
-    resolve: (v: any) => void;
+    resolve: (v: unknown) => void;
     reject: (e: Error) => void;
     syncToken?: number;
   } | null = null;
-  /** @type {Promise<any>} */
-  let chain: Promise<any> = Promise.resolve();
+  let chain: Promise<unknown> = Promise.resolve();
 
   channel.onData((bytes: Uint8Array) => {
     if (disposed) return;
@@ -104,25 +135,25 @@ export function createQgaClient(
     }
   });
 
-  /** @param {any} msg */
-  function dispatch(msg: any) {
+  function dispatch(msg: unknown) {
     const p = pending;
     if (!p) return; // unsolicited (e.g. a late response after a timeout) — drop
+    const envelope = isQgaEnvelope(msg) ? msg : undefined;
     if (p.syncToken !== undefined) {
       // Waiting on a sync: ONLY the matching token completes it; anything
       // else on the wire is pre-sync residue and is discarded.
-      if (msg && msg.return === p.syncToken) {
+      if (envelope && envelope.return === p.syncToken) {
         pending = null;
-        p.resolve(msg.return);
+        p.resolve(envelope.return);
       }
       return;
     }
     pending = null;
-    if (msg && typeof msg === "object" && "error" in msg) {
-      const e = msg.error || {};
-      p.reject(new QgaError(e.desc || "guest agent error", e.class));
+    if (envelope && "error" in envelope) {
+      const e = envelope.error || {};
+      p.reject(new QgaError(e.desc || "guest agent error", e.class || "unknown"));
     } else {
-      p.resolve(msg?.return);
+      p.resolve(envelope?.return);
     }
   }
 
@@ -132,23 +163,26 @@ export function createQgaClient(
   }
 
   /**
-   * Low-level: run one QGA command (serialized with every other call).
+   * Low-level: run one QGA command (serialized with every other call). The
+   * response's `return` member is genuinely per-command JSON with no shared
+   * schema — callers that know the shape pass it as the type parameter T;
+   * everything else stays `unknown` at the wire boundary.
    * @param {string} cmd
-   * @param {Record<string, any>} [args]
+   * @param {Record<string, unknown>} [args]
    * @param {{ timeoutMs?: number, expectResponse?: boolean, syncToken?: number }} [opts]
-   * @returns {Promise<any>} the response's `return` member
+   * @returns {Promise<T>} the response's `return` member
    */
-  function execute(
+  function execute<T = unknown>(
     cmd: string,
-    args?: Record<string, any>,
+    args?: Record<string, unknown>,
     {
       timeoutMs = defaultTimeoutMs,
       expectResponse = true,
       syncToken,
     }: { timeoutMs?: number; expectResponse?: boolean; syncToken?: number } = {},
-  ): Promise<any> {
+  ): Promise<T> {
     const run = () =>
-      new Promise((resolve, reject) => {
+      new Promise<T>((resolve, reject) => {
         if (disposed) return reject(new Error("qemu-ga client disposed"));
         const req = { execute: cmd, ...(args ? { arguments: args } : {}) };
         const payload = encoder.encode(JSON.stringify(req) + "\n");
@@ -158,9 +192,9 @@ export function createQgaClient(
           // resolve.
           const timer = setTimeout(() => {
             if (pending?.reject === wrappedReject) pending = null;
-            resolve(undefined);
+            resolve(undefined as T);
           }, NO_RESPONSE_ERROR_WINDOW_MS);
-          const wrappedReject = (/** @type {Error} */ e: Error) => {
+          const wrappedReject = (e: Error) => {
             clearTimeout(timer);
             reject(e);
           };
@@ -172,11 +206,11 @@ export function createQgaClient(
           if (pending?.reject === wrappedReject) pending = null;
           reject(new QgaTimeoutError(cmd));
         }, timeoutMs);
-        const wrappedResolve = (/** @type {any} */ v: any) => {
+        const wrappedResolve = (v: unknown) => {
           clearTimeout(timer);
-          resolve(v);
+          resolve(v as T);
         };
-        const wrappedReject = (/** @type {Error} */ e: Error) => {
+        const wrappedReject = (e: Error) => {
           clearTimeout(timer);
           reject(e);
         };
@@ -199,15 +233,19 @@ export function createQgaClient(
      */
     sync({ timeoutMs = 2000 }: { timeoutMs?: number } = {}) {
       const token = Math.floor(Math.random() * 0x7fffffff) + 1;
-      return execute("guest-sync-delimited", { id: token }, { timeoutMs, syncToken: token });
+      return execute<number>(
+        "guest-sync-delimited",
+        { id: token },
+        { timeoutMs, syncToken: token },
+      );
     },
     /** guest-ping → resolves undefined when the agent answers. */
     ping(opts: { timeoutMs?: number; expectResponse?: boolean; syncToken?: number }) {
-      return execute("guest-ping", undefined, opts);
+      return execute<undefined>("guest-ping", undefined, opts);
     },
     /** guest-info → { version, supported_commands: [...] } */
     info(opts: { timeoutMs: number; expectResponse?: boolean; syncToken?: number }) {
-      return execute("guest-info", undefined, opts);
+      return execute<QgaGuestInfo>("guest-info", undefined, opts);
     },
     /**
      * Clean guest shutdown. No success response — resolves once sent (after a
@@ -228,11 +266,10 @@ export function createQgaClient(
       argv: string[] = [],
       opts: { input?: Uint8Array; env?: string[] } = {},
     ): Promise<{ pid: number }> {
-      /** @type {Record<string, any>} */
-      const args: Record<string, any> = { path, arg: argv, "capture-output": true };
+      const args: Record<string, unknown> = { path, arg: argv, "capture-output": true };
       if (opts.env) args.env = opts.env;
       if (opts.input) args["input-data"] = toBase64(opts.input);
-      return execute("guest-exec", args);
+      return execute<{ pid: number }>("guest-exec", args);
     },
     /**
      * Poll a guest-exec pid. out-data/err-data are decoded from base64.
@@ -242,7 +279,7 @@ export function createQgaClient(
     async execStatus(
       pid: number,
     ): Promise<{ exited: boolean; exitcode?: number; outData?: Uint8Array; errData?: Uint8Array }> {
-      const r = await execute("guest-exec-status", { pid });
+      const r = await execute<QgaExecStatusRaw | undefined>("guest-exec-status", { pid });
       return {
         exited: !!r?.exited,
         exitcode: r?.exitcode,
@@ -255,11 +292,14 @@ export function createQgaClient(
      * @param {string} path @returns {Promise<Uint8Array>}
      */
     async readFile(path: string): Promise<Uint8Array> {
-      const handle = await execute("guest-file-open", { path, mode: "r" });
+      const handle = await execute<number>("guest-file-open", { path, mode: "r" });
       try {
-        const chunks = [];
+        const chunks: Uint8Array[] = [];
         for (;;) {
-          const r = await execute("guest-file-read", { handle, count: 48 * 1024 });
+          const r = await execute<QgaFileReadRaw | undefined>("guest-file-read", {
+            handle,
+            count: 48 * 1024,
+          });
           if (r?.["buf-b64"]) chunks.push(fromBase64(r["buf-b64"]));
           if (!r || r.eof || !r.count) break;
         }
@@ -280,7 +320,7 @@ export function createQgaClient(
      * @param {string} path @param {Uint8Array} data
      */
     async writeFile(path: string, data: Uint8Array) {
-      const handle = await execute("guest-file-open", { path, mode: "w" });
+      const handle = await execute<number>("guest-file-open", { path, mode: "w" });
       try {
         for (let off = 0; off < data.length || off === 0; off += 48 * 1024) {
           const chunk = data.subarray(off, Math.min(off + 48 * 1024, data.length));

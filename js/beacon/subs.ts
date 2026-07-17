@@ -12,22 +12,28 @@ export const SUBS_PATH = "/Home/Library/Beacon/subscriptions.json";
 const DIR = "/Home/Library/Beacon";
 export const TOPIC_SUBS_CHANGED = "cb.beacon.subs-changed";
 
+export type Subscription = { pubkey: string; title: string; addedAt: number };
+
+function isSubscription(v: unknown): v is Subscription {
+  return !!v && typeof v === "object" && typeof (v as Record<string, unknown>).pubkey === "string";
+}
+
 async function ensureDir() {
   const existing = await stat(DIR);
   if (!existing) await mkdir(DIR);
 }
 
-export async function getSubs() {
+export async function getSubs(): Promise<Subscription[]> {
   try {
     const blob = await readBlob(SUBS_PATH);
-    const arr = JSON.parse(await blob.text());
-    return Array.isArray(arr) ? arr : [];
+    const arr: unknown = JSON.parse(await blob.text());
+    return Array.isArray(arr) ? arr.filter(isSubscription) : [];
   } catch {
     return [];
   }
 }
 
-async function save(list: any[]) {
+async function save(list: Subscription[]) {
   await ensureDir();
   const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
   await write(SUBS_PATH, {
@@ -40,7 +46,7 @@ async function save(list: any[]) {
   busEmit(TOPIC_SUBS_CHANGED, null);
 }
 
-export async function isSubscribed(pubkey: any) {
+export async function isSubscribed(pubkey: string) {
   return (await getSubs()).some((s) => s.pubkey === pubkey);
 }
 

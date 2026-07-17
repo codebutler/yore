@@ -20,7 +20,10 @@ import * as host from "./host.ts";
 import * as client from "./client.ts";
 
 let booted = false;
-let pendingEnsure: Promise<any> | null = null;
+// The resolved value is never read (see ensureNetworkForBrowse below) — only
+// used as an in-flight guard — so `unknown` rather than typing out
+// ensureOnline()'s (untyped-JS) resolution value.
+let pendingEnsure: Promise<unknown> | null = null;
 
 // Active = serving switch on AND the network up so peers can reach us.
 function isWebActive() {
@@ -50,7 +53,7 @@ export async function start() {
   });
 
   // Re-announce + refresh the Task Manager row when serving is toggled.
-  servingEnabledProp.on((_v: any, prev: any) => {
+  servingEnabledProp.on((_v: boolean, prev: boolean | undefined) => {
     if (prev === undefined) return;
     notifyServicesChanged();
     if (lobby.isStarted()) lobby.broadcastHello();

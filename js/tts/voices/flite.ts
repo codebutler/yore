@@ -11,7 +11,10 @@ import { parseWav } from "./wav.ts";
 
 const VOICE = "slt";
 
-let shimP = null as Promise<any> | null;
+// Type sibling for the vendored WASI shim — see vendor/wasi/wasi.d.mts.
+type WasiShim = typeof import("../../../vendor/wasi/wasi.mjs");
+
+let shimP = null as Promise<WasiShim> | null;
 let moduleP = null as Promise<WebAssembly.Module> | null;
 
 function ensureShim() {
@@ -31,7 +34,7 @@ export default {
     await Promise.all([ensureShim(), ensureModule()]);
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number } | null>} */
-  async render(text: any): Promise<{ pcm: Float32Array; sampleRate: number } | null> {
+  async render(text: string): Promise<{ pcm: Float32Array; sampleRate: number } | null> {
     const clean = stripMarkup(text);
     if (!clean) return null;
     let shim, mod;
@@ -59,7 +62,13 @@ export default {
         wasi_snapshot_preview1: wasi.wasiImport,
       });
       try {
-        wasi.start(inst);
+        // wasi.start() wants a narrower exports shape (memory + _start) than
+        // WebAssembly.Instance's generic index-signature `exports` type
+        // exposes; the compiled flite.wasm genuinely has both (it's a WASI
+        // command build), so this bridges the two real shapes.
+        wasi.start(
+          inst as unknown as { exports: { memory: WebAssembly.Memory; _start: () => unknown } },
+        );
       } catch (e) {
         // proc_exit unwinds via WASIProcExit; a non-zero code means failure.
         if (!(e instanceof WASIProcExit)) throw e;
@@ -70,9 +79,12 @@ export default {
         }
       }
       const out = root.dir.contents.get("out.wav");
-      if (!out || !out.data || !out.data.length) return null;
+      if (!out || !(out instanceof File) || !out.data.length) return null;
       const d = out.data;
-      const ab = d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength);
+      // File.data's buffer is typed ArrayBufferLike (ArrayBuffer |
+      // SharedArrayBuffer); it's always a plain ArrayBuffer here — File was
+      // constructed from a fetched Uint8Array, never backed by a SAB.
+      const ab = d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) as ArrayBuffer;
       const { pcm, sampleRate } = parseWav(ab);
       return pcm.length ? { pcm, sampleRate } : null;
     } catch (e) {

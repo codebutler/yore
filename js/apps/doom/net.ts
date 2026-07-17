@@ -46,21 +46,52 @@ const DOOM_WSS_URL = "ws://router/";
 
 // ── State ──────────────────────────────────────────────────────────────
 
+// Loose structural shape of the Trystero room + its action pairs — this
+// module only ever calls these members, so a narrow local interface (rather
+// than importing Trystero's full types) is the right level of typing here
+// (same convention as js/beacon/net.ts, js/chirp/net.ts, js/mail/net.ts).
+type DoomAction<T = unknown> = [
+  (data: T, peerId?: string) => void,
+  (fn: (data: T, peerId: string) => void) => void,
+];
+interface DoomRoom {
+  onPeerJoin: (fn: (peerId: string) => void) => void;
+  onPeerLeave: (fn: (peerId: string) => void) => void;
+  leave: () => void;
+  makeAction: <T = unknown>(name: string) => DoomAction<T>;
+}
+
+// Wire payloads for the lobby's presence + match-announce actions.
+interface PresencePayload {
+  pubkey: string;
+  screenName: string;
+  inMatch: boolean;
+  ts: number;
+}
+interface MatchAnnouncePayload {
+  matchId: string;
+  hostPubkey: string | null;
+  label: string;
+  currentPlayers: number;
+  maxPlayers: number;
+  ts: number;
+}
+
 interface LobbyState {
-  room: any;
-  matches: Map<any, any>;
+  room: DoomRoom;
+  matches: Map<string, MatchAnnouncePayload & { hostPeerId: string }>;
   presence: { stop: () => void } | null;
-  peers: Map<any, any>;
+  peers: Map<string, PresencePayload & { peerId: string }>;
 }
 
 interface MatchState {
   matchId: string;
-  room: any;
-  actions: { sendPacket: (bytes: Uint8Array<ArrayBufferLike>, peerId?: any) => void };
+  room: DoomRoom;
+  actions: { sendPacket: (bytes: Uint8Array<ArrayBufferLike>, peerId?: string) => void };
   role: "router" | "client";
   routerPubkey: string | null;
-  routerPeerId: any;
-  uidMap: Map<number, any>;
+  routerPeerId: string | null;
+  uidMap: Map<number, string>;
   localUid: number | null;
   localWs: DoomWebSocket | null;
   debug: boolean;
@@ -102,7 +133,7 @@ class DoomWebSocket extends EventTarget {
   readyState: number;
   [key: string]: unknown;
 
-  constructor(url: any, _protocols: any) {
+  constructor(url: string, _protocols: string | string[]) {
     super();
     this.url = url;
     this.protocol = "";
@@ -143,7 +174,7 @@ class DoomWebSocket extends EventTarget {
     routeOutbound(bytes);
   }
 
-  close(code: any, reason: any) {
+  close(code?: number, reason?: string) {
     if (this.readyState === DoomWebSocket.CLOSED) return;
     this.readyState = DoomWebSocket.CLOSED;
     this._fire("close", { code: code ?? 1000, reason: reason ?? "", wasClean: true });
@@ -170,7 +201,7 @@ class DoomWebSocket extends EventTarget {
 export function installPolyfill() {
   if (installed) return;
   installed = true;
-  globalThis.WebSocket = WebSocketProxy as any;
+  globalThis.WebSocket = WebSocketProxy as unknown as typeof WebSocket;
   console.log("[doom-net] WebSocket polyfill installed (gated to", DOOM_WSS_URL + ")");
 }
 
@@ -238,7 +269,7 @@ function routerDispatch(toIp: number, fromIp: number, payload: Uint8Array<ArrayB
   }
 }
 
-function deliverLocal(envelope: Uint8Array<any>) {
+function deliverLocal(envelope: Uint8Array<ArrayBufferLike>) {
   if (match?.localWs) match.localWs._deliver(envelope);
 }
 
@@ -268,9 +299,9 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
 
   await ensureOnline();
   const trystero = getTrystero();
-  const room = trystero.joinRoom({ appId: APP_ID }, MATCH_ROOM_PREFIX + matchId);
+  const room: DoomRoom = trystero.joinRoom({ appId: APP_ID }, MATCH_ROOM_PREFIX + matchId);
 
-  const [sendPacket, recvPacket] = room.makeAction("p");
+  const [sendPacket, recvPacket] = room.makeAction<Uint8Array<ArrayBufferLike> | ArrayBuffer>("p");
 
   match = {
     matchId,
@@ -285,7 +316,7 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
     debug: false,
   };
 
-  recvPacket((bytes: any, peerId: any) => {
+  recvPacket((bytes, peerId) => {
     const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     if (asRouter) {
       // Incoming `[to][from][payload]` envelope from a client.
@@ -305,7 +336,7 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
   // Track who's in the room. For clients, the router is whichever peer's
   // pubkey matches routerPubkey (announced ahead of time via the lobby).
   // For routers, every peer is a client to learn UIDs for.
-  room.onPeerJoin((id: any) => {
+  room.onPeerJoin((id) => {
     console.log("[doom-net] peer joined match:", id);
     if (!asRouter && !match!.routerPeerId) {
       // Simplification for first cut: assume the first peer we see IS
@@ -314,7 +345,7 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
       match!.routerPeerId = id;
     }
   });
-  room.onPeerLeave((id: any) => {
+  room.onPeerLeave((id) => {
     console.log("[doom-net] peer left match:", id);
     if (!asRouter && id === match!.routerPeerId) {
       console.warn("[doom-net] router peer left; match is dead");
@@ -342,8 +373,8 @@ export async function leaveMatch() {
 // reads the matches map populated by these announces. Driven by the
 // shared presence protocol — targeted hello on each peer-join,
 // retries, plus heartbeat — installed only while we're hosting.
-let matchAnnouncer: { stop: any; announce?: (target: any) => Promise<void> } | null = null;
-function startAnnouncingMatch(matchId: any) {
+let matchAnnouncer: { stop: () => void } | null = null;
+function startAnnouncingMatch(matchId: string) {
   stopAnnouncingMatch();
   if (!lobby) return;
   matchAnnouncer = installPresenceProtocol(lobby.room, {
@@ -385,11 +416,11 @@ export async function joinLobby() {
   if (lobby) return lobby;
   await ensureOnline();
   const trystero = getTrystero();
-  const room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ROOM);
+  const room: DoomRoom = trystero.joinRoom({ appId: APP_ID }, LOBBY_ROOM);
 
   // 'match' action: recv only here; the host installs its own sender
   // via startAnnouncingMatch when entering host mode.
-  const [, recvMatchAnnounce] = room.makeAction("match");
+  const [, recvMatchAnnounce] = room.makeAction<unknown>("match");
 
   lobby = {
     room,
@@ -398,9 +429,10 @@ export async function joinLobby() {
     presence: null, // set below
   };
 
-  recvMatchAnnounce((payload: { matchId: any }, peerId: any) => {
-    if (!payload || typeof payload !== "object" || !payload.matchId) return;
-    lobby!.matches.set(payload.matchId, { ...payload, hostPeerId: peerId });
+  recvMatchAnnounce((payload, peerId) => {
+    const p = payload as Partial<MatchAnnouncePayload> | null | undefined;
+    if (!p || typeof p !== "object" || !p.matchId) return;
+    lobby!.matches.set(p.matchId, { ...(p as MatchAnnouncePayload), hostPeerId: peerId });
   });
 
   // Shared presence protocol owns the 'presence' action + the targeted-
@@ -417,13 +449,13 @@ export async function joinLobby() {
         ts: Date.now(),
       };
     },
-    recv: (payload: any, peerId: any) => {
+    recv: (payload: unknown, peerId: string) => {
       if (!payload || typeof payload !== "object") return;
-      lobby!.peers.set(peerId, { ...payload, peerId });
+      lobby!.peers.set(peerId, { ...(payload as PresencePayload), peerId });
     },
   });
 
-  room.onPeerLeave((id: any) => lobby!.peers.delete(id));
+  room.onPeerLeave((id) => lobby!.peers.delete(id));
 
   syncBuzzRoom("in-lobby");
   return lobby;
@@ -448,7 +480,7 @@ export function getLobby() {
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
-function readU32LE(bytes: Uint8Array<any>, offset: number) {
+function readU32LE(bytes: Uint8Array<ArrayBufferLike>, offset: number) {
   return (
     (bytes[offset] |
       (bytes[offset + 1] << 8) |
@@ -457,7 +489,7 @@ function readU32LE(bytes: Uint8Array<any>, offset: number) {
     0
   );
 }
-function writeU32LE(bytes: Uint8Array<any>, offset: number, value: number) {
+function writeU32LE(bytes: Uint8Array<ArrayBufferLike>, offset: number, value: number) {
   bytes[offset] = value & 0xff;
   bytes[offset + 1] = (value >>> 8) & 0xff;
   bytes[offset + 2] = (value >>> 16) & 0xff;

@@ -6,29 +6,12 @@
 // no obstacles.
 
 import { CELL } from "../../state.js";
+import type { ToyHost } from "../../lib/toy-shell-types.ts";
 
 const TICK_MS = 110;
 
 export function createGame(
-  host: {
-    canvas?: HTMLCanvasElement;
-    isWindowed: any;
-    ctx: any;
-    getWidth: any;
-    getHeight: any;
-    onResize: any;
-    getObstacleRects?: (
-      selectors: any,
-    ) => { el: Element; left: number; top: number; right: number; bottom: number }[];
-    getObstacleCellSet: any;
-    fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void;
-    registerKeyHandler: any;
-    addPointerListener?: (type: any, fn: any, opts: any) => () => void;
-    isDark: any;
-    onQuit?: (fn: any) => void;
-    teardown?: () => void;
-    requestQuit?: any;
-  },
+  host: ToyHost,
   {
     clickX = null,
     clickY = null,
@@ -42,7 +25,7 @@ export function createGame(
   let dead = false;
   let paused = false;
   let score = 0;
-  let snake: any[][] = [];
+  let snake: number[][] = [];
   let dir = [1, 0];
   let nextDir = [1, 0];
   let food: number[] | null = null;
@@ -73,7 +56,7 @@ export function createGame(
       !obstacles.has(x + "," + y) && x >= 0 && y >= 0 && x < c && y < r;
     // Returned (x, y) is the TAIL position; body occupies x..x+3 and the
     // next move needs x+4 clear, so check those 5 cells.
-    const fits = (x: number, y: any) =>
+    const fits = (x: number, y: number) =>
       isClear(x, y) &&
       isClear(x + 1, y) &&
       isClear(x + 2, y) &&

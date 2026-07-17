@@ -13,13 +13,27 @@
 (function () {
   "use strict";
 
-  var player: {
+  // Ruffle's ruffle.js has no vendored types — its player element and
+  // window-global config are typed once here at the seam (same posture as
+  // Retro player.ts's EjsEmulator/EjsWindow).
+  interface RufflePlayer {
     id: string;
     addEventListener: (arg0: string, arg1: { (): void; (): void }) => void;
-    load: (arg0: string) => Promise<any>;
+    load: (arg0: string) => Promise<void>;
     play: () => void;
     pause: () => void;
-  } | null = null;
+  }
+  interface RuffleInstance {
+    createPlayer(): RufflePlayer;
+  }
+  interface RuffleWindow extends Window {
+    RufflePlayer?: {
+      config?: Record<string, unknown>;
+      newest?: () => RuffleInstance;
+    };
+  }
+
+  var player: RufflePlayer | null = null;
   var swfUrl: string | null = null;
 
   // pc is fully self-contained — no remote fetches, ever. Block ALL
@@ -44,11 +58,16 @@
     return realFetch(url, opts);
   };
   var realOpen = XMLHttpRequest.prototype.open;
-  XMLHttpRequest.prototype.open = function (method: string, url: string | URL, ...rest: any[]) {
+  XMLHttpRequest.prototype.open = function (
+    this: XMLHttpRequest,
+    method: string,
+    url: string | URL,
+    ...rest: unknown[]
+  ) {
     if (typeof url === "string" && isRemote(url)) {
       throw new Error("Remote fetch disabled (pc is self-contained)");
     }
-    return (realOpen as any).call(this, method, url, ...rest);
+    return (realOpen as (...args: unknown[]) => void).apply(this, [method, url, ...rest]);
   };
 
   function send(msg: { type: string; message?: string }) {
@@ -56,9 +75,8 @@
   }
 
   function loadMovie(name: string, swf: BlobPart) {
-    // Ruffle reads its config from a window global (untyped — go through an
-    // `any` view of window).
-    var w = window as any;
+    // Ruffle reads its config from a window global — typed via RuffleWindow.
+    var w = window as RuffleWindow;
     w.RufflePlayer = w.RufflePlayer || {};
     w.RufflePlayer.config = {
       autoplay: "on",
@@ -70,7 +88,7 @@
     var script = document.createElement("script");
     script.src = "../../../vendor/ruffle/ruffle.js";
     script.onload = function () {
-      var ruffle = w.RufflePlayer.newest();
+      var ruffle = w.RufflePlayer!.newest!();
       player = ruffle.createPlayer();
       player!.id = "player";
       document.getElementById("game")?.appendChild(player as unknown as Node);
@@ -81,8 +99,11 @@
         send({ type: "movie-error", message: "Ruffle couldn’t play “" + name + "”." });
       });
       swfUrl = URL.createObjectURL(new Blob([swf]));
-      player!.load(swfUrl).catch(function (err: { message: any }) {
-        send({ type: "movie-error", message: String((err && err.message) || err) });
+      player!.load(swfUrl).catch(function (err: unknown) {
+        send({
+          type: "movie-error",
+          message: String((err instanceof Error && err.message) || err),
+        });
       });
     };
     document.body.appendChild(script);

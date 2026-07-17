@@ -15,18 +15,33 @@
 // Responses carry our hostname so the client can label this pubkey.
 
 import { stat as vfsStat, list as vfsList } from "../vfs/index.js";
-import { KIND_INFO, KIND_GET, KIND_POST, MAX_BYTES, PROTOCOL_VERSION } from "./protocol.ts";
+import {
+  KIND_INFO,
+  KIND_GET,
+  KIND_POST,
+  MAX_BYTES,
+  PROTOCOL_VERSION,
+  type WebReqPayload,
+  type WebResp,
+  type WebPageEntry,
+} from "./protocol.ts";
 import { getActions } from "./lobby.ts";
 import { PUBLIC_ROOT, getWebIdentity, getServingEnabledSync } from "./config.js";
 import { renderPage } from "./render.ts";
 import { logRequest } from "./request-log.ts";
+import { SELF } from "../network/index.js";
 
 let started = false;
 
-interface WebResp {
-  ok: boolean;
-  data?: any;
-  error?: string;
+// The minimal shape this module reads off a VFS record / listing entry.
+// vfs/index.js's stat()/list() are untyped JS (return `any`) — this is the
+// real shape a folder/webpage/note record has, per js/vfs/user-fs.js's
+// documented record shape.
+interface VfsEntry {
+  type: string;
+  name: string;
+  path: string;
+  body?: unknown;
 }
 
 export function start() {
@@ -44,13 +59,7 @@ export function stop() {
 // Core request logic — returns a response object. Shared by the wire
 // handler (handleRequest) and the in-process loopback (handleLocal), so a
 // peer's request and your own self-request run the exact same path.
-async function serve(payload: {
-  v: number;
-  kind: any;
-  path: any;
-  query: any;
-  body: any;
-}): Promise<WebResp> {
+async function serve(payload: WebReqPayload): Promise<WebResp> {
   if (!payload || payload.v !== PROTOCOL_VERSION) return { ok: false, error: "EPROTO" };
   if (!getServingEnabledSync()) return { ok: false, error: "EDISABLED" };
   switch (payload.kind) {
@@ -65,10 +74,7 @@ async function serve(payload: {
   }
 }
 
-async function handleRequest(
-  payload: { v: number; reqId: any; kind: any; path: any; query: any; body: any },
-  peerId: any,
-) {
+async function handleRequest(payload: WebReqPayload, peerId: string | typeof SELF) {
   const actions = getActions();
   if (!actions) return;
   const reqId = payload && payload.reqId;
@@ -116,16 +122,16 @@ function normalizeRel(p: string) {
 
 // Pages (markdown-ish records) directly in `dir` — site-relative paths.
 // Used for the info response's page list.
-async function listPages(dir: string) {
-  let entries = [];
+async function listPages(dir: string): Promise<WebPageEntry[]> {
+  let entries: VfsEntry[] = [];
   try {
     entries = await vfsList(dir);
   } catch {
     return [];
   }
   return entries
-    .filter((e: { type: string }) => e.type === "webpage" || e.type === "note")
-    .map((e: { name: any; path: string | any[] }) => ({
+    .filter((e) => e.type === "webpage" || e.type === "note")
+    .map((e) => ({
       name: e.name,
       path: e.path.slice(PUBLIC_ROOT.length),
     }));
@@ -142,21 +148,21 @@ const INDEX_RE = /^index(\.\w+)?$/i;
 // other index.*, else the first page (so a populated folder still resolves),
 // else null. Returns the full VFS path. This is the directory-index rule —
 // requesting "/" or "/blog/" serves the index inside that folder.
-async function folderIndex(fullDir: string) {
-  let entries = [];
+async function folderIndex(fullDir: string): Promise<string | null> {
+  let entries: VfsEntry[] = [];
   try {
     entries = await vfsList(fullDir);
   } catch {
     return null;
   }
   const pages = entries
-    .filter((e: { type: string }) => e.type === "webpage" || e.type === "note")
-    .sort((a: { name: string }, b: { name: any }) => a.name.localeCompare(b.name));
+    .filter((e) => e.type === "webpage" || e.type === "note")
+    .sort((a, b) => a.name.localeCompare(b.name));
   for (const name of INDEX_NAMES) {
-    const hit = pages.find((e: { name: string }) => e.name.toLowerCase() === name);
+    const hit = pages.find((e) => e.name.toLowerCase() === name);
     if (hit) return hit.path;
   }
-  const anyIndex = pages.find((e: { name: string }) => INDEX_RE.test(e.name));
+  const anyIndex = pages.find((e) => INDEX_RE.test(e.name));
   return (anyIndex || pages[0])?.path ?? null;
 }
 
@@ -182,13 +188,13 @@ async function doInfo(): Promise<WebResp> {
 // "/blog/") serves that folder's index page, so surf://host/ and
 // surf://host/blog/ both land on a page.
 async function servePage(
-  relPath: any,
-  reqCtx: { query?: any; method?: string; post?: any },
+  relPath: string,
+  reqCtx: { query?: Record<string, string>; method?: string; post?: Record<string, string> },
 ): Promise<WebResp> {
   const rel0 = normalizeRel(relPath);
   if (rel0 == null) return { ok: false, error: "EINVAL" };
   let full = rel0 === "/" ? PUBLIC_ROOT : PUBLIC_ROOT + rel0;
-  let rec;
+  let rec: VfsEntry | null;
   try {
     rec = await vfsStat(full);
   } catch {
@@ -209,7 +215,7 @@ async function servePage(
 
   const rel = full.slice(PUBLIC_ROOT.length) || "/";
   const body = typeof rec.body === "string" ? rec.body : "";
-  let rendered;
+  let rendered: string;
   try {
     rendered = await renderPage(body, { path: rel, ...reqCtx });
   } catch (e) {

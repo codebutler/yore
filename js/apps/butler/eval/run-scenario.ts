@@ -4,30 +4,31 @@
 // in the browser. Tools-on scenarios go through the real tool loop
 // (runGrammarToolTurn); tools-off scenarios do a plain chat completion.
 
-import { runGrammarToolTurn } from "../tool-loop.ts";
-import type { Scenario } from "./suite.ts";
+import { runGrammarToolTurn, type ToolTurnDeps } from "../tool-loop.ts";
+import type { Scenario, RanCall } from "./suite.ts";
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
-const stripThink = (s: any) => (s ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
+const stripThink = (s: string | undefined | null) =>
+  (s ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
 
 /**
  * @param {import('./suite.ts').Scenario} scenario
- * @param {{ engine: any, execToolCall: (c:any)=>Promise<{name:string,result:string}>,
- *   specs: any[], persona?: string, extra?: object }} deps
- * @returns {Promise<{ calls: any[], reply: string, ms: number, steps: number,
+ * @param {{ engine: ToolTurnDeps['engine'], execToolCall: ToolTurnDeps['execToolCall'],
+ *   specs: ToolTurnDeps['specs'], persona?: string, extra?: object }} deps
+ * @returns {Promise<{ calls: RanCall[], reply: string, ms: number, steps: number,
  *   grade: { pass: boolean, notes: string } }>}
  */
 export async function runScenario(
   scenario: Scenario,
   deps: {
-    engine: any;
-    execToolCall: (c: any) => Promise<{ name: string; result: string }>;
-    specs: any[];
+    engine: ToolTurnDeps["engine"];
+    execToolCall: ToolTurnDeps["execToolCall"];
+    specs: ToolTurnDeps["specs"];
     persona?: string;
     extra?: object;
   },
 ): Promise<{
-  calls: any[];
+  calls: RanCall[];
   reply: string;
   ms: number;
   steps: number;
@@ -36,7 +37,7 @@ export async function runScenario(
   const { engine, execToolCall, specs, persona = "You are B.U.T.L.E.R.", extra = {} } = deps;
   const history: { role: string; content: string }[] = [];
   let last: {
-    calls: { name: string; arguments: unknown; result: string }[];
+    calls: RanCall[];
     reply: string;
     ms: number;
     steps: number;
@@ -44,9 +45,9 @@ export async function runScenario(
 
   for (const userTurn of scenario.turns) {
     history.push({ role: "user", content: userTurn });
-    const calls: { name: any; arguments: any; result: string }[] = [];
+    const calls: RanCall[] = [];
     // Record every executed call (name + args + result) for grading.
-    const recExec = async (call: { name: any; arguments: any }) => {
+    const recExec = async (call: { name: string; arguments: object }) => {
       const r = await execToolCall(call);
       calls.push({ name: call.name, arguments: call.arguments, result: r.result });
       return r;
@@ -89,15 +90,10 @@ export function scorecard(
   const bucket = (tools: boolean) => runs.filter((r) => r.scenario.tools === tools);
   const rate = (
     rs: { scenario: { tools: boolean }; result: { grade: { pass: boolean }; ms: number } }[],
-  ) =>
-    rs.length
-      ? rs.filter((r: { result: { grade: { pass: any } } }) => r.result.grade.pass).length /
-        rs.length
-      : 0;
-  const avgMs = (rs: any[]) =>
-    rs.length
-      ? rs.reduce((s: any, r: { result: { ms: any } }) => s + r.result.ms, 0) / rs.length
-      : 0;
+  ) => (rs.length ? rs.filter((r) => r.result.grade.pass).length / rs.length : 0);
+  const avgMs = (
+    rs: { scenario: { tools: boolean }; result: { grade: { pass: boolean }; ms: number } }[],
+  ) => (rs.length ? rs.reduce((s, r) => s + r.result.ms, 0) / rs.length : 0);
   const chat = bucket(false);
   const tool = bucket(true);
   return {

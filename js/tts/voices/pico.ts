@@ -20,9 +20,37 @@ const OUT_BUF = 16384;
 const STEP_IDLE = 200; // pico_getData: utterance done
 const STEP_BUSY = 201; // pico_getData: more to pull
 
-let ready: Promise<{ m: Record<string, any>; engine: any }> | null = null;
+// Structural shape of the Pico emscripten module — vendor/pico/pico.d.mts
+// types ModuleFactory's resolved value as Record<string, any> (no real
+// upstream types), so this is the seam that gives its surface real types
+// here. Only the members this file actually calls.
+interface PicoModule {
+  HEAPU32: Uint32Array;
+  HEAPU8: Uint8Array;
+  HEAP32: Int32Array;
+  HEAP16: Int16Array;
+  FS: { writeFile(path: string, data: Uint8Array): void };
+  _malloc(size: number): number;
+  _free(ptr: number): void;
+  _pico_initialize(memArea: number, memSize: number, sysPP: number): number;
+  _pico_loadResource(sys: number, pathP: number, resPP: number): number;
+  _pico_getResourceName(sys: number, res: number, nameP: number): number;
+  _pico_createVoiceDefinition(sys: number, voiceP: number): number;
+  _pico_addResourceToVoiceDefinition(sys: number, voiceP: number, nameP: number): number;
+  _pico_newEngine(sys: number, voiceP: number, engPP: number): number;
+  _pico_putTextUtf8(engine: number, textP: number, textLen: number, writtenP: number): number;
+  _pico_getData(
+    engine: number,
+    outBuf: number,
+    outBufSize: number,
+    outCountP: number,
+    outTypeP: number,
+  ): number;
+}
 
-async function fetchBin(name: any) {
+let ready: Promise<{ m: PicoModule; engine: number }> | null = null;
+
+async function fetchBin(name: string) {
   const url = new URL(`../../../vendor/pico/${name}`, import.meta.url).href;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`pico lingware ${name}: HTTP ${res.status}`);
@@ -34,9 +62,9 @@ function init() {
   ready = (async () => {
     const { ModuleFactory } = await import("../../../vendor/pico/pico.mjs");
     const wasmUrl = new URL("../../../vendor/pico/svoxpico.wasm", import.meta.url).href;
-    const m = await ModuleFactory({
+    const m = (await ModuleFactory({
       locateFile: (p) => (p.endsWith(".wasm") ? wasmUrl : p),
-    });
+    })) as PicoModule;
 
     const u32 = (p: number) => m.HEAPU32[p >>> 2];
     const writeCStr = (s: string) => {
@@ -94,7 +122,7 @@ export default {
     await init();
   },
   /** @returns {Promise<{ pcm: Float32Array, sampleRate: number } | null>} */
-  async render(text: any): Promise<{ pcm: Float32Array; sampleRate: number } | null> {
+  async render(text: string): Promise<{ pcm: Float32Array; sampleRate: number } | null> {
     const clean = stripMarkup(text);
     if (!clean) return null;
     let m, engine;

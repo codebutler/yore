@@ -95,27 +95,9 @@ function stage(): CubeStage {
   return _stage;
 }
 
-function texFromCanvas(
-  gl: {
-    createTexture: () => any;
-    bindTexture: (arg0: any, arg1: any) => void;
-    TEXTURE_2D: any;
-    pixelStorei: (arg0: any, arg1: boolean) => void;
-    UNPACK_FLIP_Y_WEBGL: any;
-    texParameteri: (arg0: any, arg1: any, arg2: any) => void;
-    TEXTURE_MIN_FILTER: any;
-    LINEAR: any;
-    TEXTURE_MAG_FILTER: any;
-    TEXTURE_WRAP_S: any;
-    CLAMP_TO_EDGE: any;
-    TEXTURE_WRAP_T: any;
-    texImage2D: (arg0: any, arg1: number, arg2: any, arg3: any, arg4: any, arg5: any) => void;
-    RGBA: any;
-    UNSIGNED_BYTE: any;
-  },
-  src: HTMLCanvasElement,
-) {
+function texFromCanvas(gl: WebGLRenderingContext, src: HTMLCanvasElement): WebGLTexture {
   const tex = gl.createTexture();
+  if (!tex) throw new Error("cube stage: createTexture failed");
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -131,7 +113,7 @@ function easeInOut(t: number) {
 }
 
 // Project a face quad (at base angle phi, cube rotated by A) into clip space.
-function faceClip(phi: any, A: any, vw: number, vh: number) {
+function faceClip(phi: number, A: number, vw: number, vh: number) {
   const W = vw;
   const H = vh;
   const d = W / 2;
@@ -165,10 +147,10 @@ function faceClip(phi: any, A: any, vw: number, vh: number) {
 }
 
 function drawFaceWith(
-  st: { clipBuf?: any; gl?: any; loc?: any },
+  st: CubeStage,
   phi: number,
   A: number,
-  tex: any,
+  tex: WebGLTexture,
   shade: number,
   vw: number,
   vh: number,
@@ -212,7 +194,7 @@ export function warmCube() {
 // Put the cube stage up immediately with the outgoing desktop drawn square-on,
 // covering the live desktop so the caller can flip window visibility + capture
 // the incoming face behind it without a flash. Pairs with runCube().
-export function primeCube(fromCanvas: any) {
+export function primeCube(fromCanvas: HTMLCanvasElement) {
   const st = stage();
   const { gl, loc } = st;
   const dpr = window.devicePixelRatio || 1;
@@ -240,14 +222,17 @@ export function primeCube(fromCanvas: any) {
 // quarter turns (±1 single, ±2 passes one desktop in the middle, …). Compiz
 // convention: next desktop (steps +1) turns the cube by −90° so the current
 // face exits left and the next enters from the right.
-export function runCube(faces: any[], steps = 1): Promise<void> {
+export function runCube(
+  faces: { canvas: HTMLCanvasElement; phi: number }[],
+  steps = 1,
+): Promise<void> {
   const st = stage();
   const { gl, loc } = st;
   if (!st._primed) throw new Error("runCube: must follow primeCube()");
   const { fromTex, vw, vh } = st._primed;
 
   // Upload every face texture. (The prime's fromTex was just the cover.)
-  const items: { phi: number; tex: WebGLTexture }[] = faces.map((f: { phi: any; canvas: any }) => ({
+  const items: { phi: number; tex: WebGLTexture }[] = faces.map((f) => ({
     phi: f.phi,
     tex: texFromCanvas(gl, f.canvas),
   }));

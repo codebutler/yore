@@ -13,14 +13,28 @@ import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../
 
 const APP_ID = "cb-burst";
 
+// The status payload `beginSession`'s onStatusChange hook forwards to
+// `hooks.onStatus` — y-session.ts's fuller status shape narrowed to just the
+// fields this module actually forwards (`{ ...s, role }`, see beginSession
+// below), plus the optional `hostDocName` a peer window titles itself from.
+// (Burst's hand-rolled session currently only forwards state/memberCount/
+// role — hostDocName isn't wired through yet, hence optional here too;
+// widening beginSession's forwarding is a separate, non-typing change.)
+export interface BurstShareStatus {
+  role: "host" | "peer";
+  state: string;
+  memberCount: number;
+  hostDocName?: string;
+}
+
 interface BurstShareHooks {
   onDoc?: (docStr: string) => void;
   onStart?: () => void;
-  onStatus?: (status: unknown) => void;
+  onStatus?: (status: BurstShareStatus) => void;
   onStop?: () => void;
 }
 
-interface BurstShareEntry {
+export interface BurstShareEntry {
   share?: { hooks: BurstShareHooks } | null;
   win?: { getAttribute: (name: string) => string | null } | null;
   serializeDoc?: () => string;
@@ -29,21 +43,14 @@ interface BurstShareEntry {
 // At most one Burst window shares at a time (the y-session room is a
 // singleton here, like Paint).
 let sharedEntry: BurstShareEntry | null = null;
-/**
- * @type {{
- *   role: string, state: string, ydoc: any, yMap: any, awareness: any,
- *   session: { leave: () => Promise<void> } | null, observer: any,
- *   memberCount: number, leaving: boolean,
- * } | null}
- */
 let board: {
   role: string;
   state: string;
-  ydoc: any;
-  yMap: any;
-  awareness: any;
+  ydoc: Y.Doc;
+  yMap: Y.Map<unknown>;
+  awareness: awarenessProtocol.Awareness;
   session: { leave: () => Promise<void> } | null;
-  observer: any;
+  observer: (event: Y.YMapEvent<unknown>, transaction: Y.Transaction) => void;
   memberCount: number;
   leaving: boolean;
 } | null = null;
@@ -83,10 +90,7 @@ async function beginSession(
 
   // Remote document updates → hand the serialized doc to the app, which
   // parses + re-renders (read-only for peers).
-  const observer = (
-    event: { keysChanged: { has: (arg0: string) => any } },
-    transaction: { origin: string },
-  ) => {
+  const observer = (event: Y.YMapEvent<unknown>, transaction: Y.Transaction) => {
     if (transaction.origin === "local") return;
     if (event.keysChanged?.has("doc")) {
       const docStr = yMap.get("doc");

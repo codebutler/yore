@@ -24,7 +24,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { openContextMenu } from "../../../sdk/gui/menu.ts";
+import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { activityProp } from "../../activity.ts";
 import { STATUS_LABEL } from "./buzz-model.ts";
 import type { BuzzStore, RoomListItem, RosterRec } from "./store.ts";
@@ -89,9 +89,15 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
   // TOPIC_ACTIVITY via store.identityVersion.
   const sharing = computed(() => {
     store.identityVersion.get();
-    const id = store.me() as any;
+    const id = store.me();
     const shareActivity = id?.prefs?.shareActivity !== false;
-    const { music, game } = activityProp.get() as any;
+    // activityProp is a js/activity.ts bus property; the untyped js/bus.js
+    // property() plumbing makes its .get() implicit-any, so cast to the
+    // real shape (setMusic's track / detectGame's return in activity.ts).
+    const { music, game } = activityProp.get() as {
+      music: { title: string } | null;
+      game: { id: string; label: string } | null;
+    };
     return {
       music: shareActivity && music?.title ? String(music.title) : "",
       game: shareActivity && game?.label ? String(game.label) : "",
@@ -100,10 +106,8 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
 
   function avatar(pk: string, size: number): Img {
     const img = new Img().w(size).h(size).flexNone();
-    img.hostEl((raw) => {
-      store.identiconUri(pk, size).then((uri) => {
-        (raw as any).src = uri;
-      });
+    store.identiconUri(pk, size).then((uri) => {
+      img.src(uri);
     });
     return img;
   }
@@ -185,7 +189,7 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
     );
 
   // ── row builders ─────────────────────────────────────────────────────────
-  function buddyContextItems(target: RosterRec): any[] {
+  function buddyContextItems(target: RosterRec): MenuItem[] {
     const name = target.screenName || "";
     const isBuddy = store.isBuddy(target.pubkey);
     return [
@@ -265,11 +269,7 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
     );
 
     row.on("dblclick", () => cb.onOpenIm(target.pubkey));
-    row.on("contextmenu", (e) => {
-      const ev = e as any;
-      ev.preventDefault();
-      openContextMenu(ev.clientX, ev.clientY, buddyContextItems(target));
-    });
+    row.onRightClick((e) => openContextMenu(e.x, e.y, buddyContextItems(target)));
     row.onClick(() => selected.set(target.pubkey));
     return row;
   }

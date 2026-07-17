@@ -597,8 +597,16 @@ export function layeredCbTableSheet(layerName: string) {
   return sheet;
 }
 
-let basePromise: Promise<[any, any, any, any, any, CSSStyleSheet]> | null = null;
-let layeredBasePromise: Promise<[any, any, any, any, any, CSSStyleSheet]> | null = null;
+type BaseSheetTuple = [
+  CSSStyleSheet,
+  CSSStyleSheet,
+  CSSStyleSheet,
+  CSSStyleSheet,
+  CSSStyleSheet,
+  CSSStyleSheet,
+];
+let basePromise: Promise<BaseSheetTuple> | null = null;
+let layeredBasePromise: Promise<BaseSheetTuple> | null = null;
 
 // The named layer classic base-sheet rules are wrapped in for toolkit
 // windows (see `layeredBaseSheets()` below) — declared LOWEST-priority by
@@ -674,7 +682,10 @@ export function layeredBaseSheets() {
 // in any mix. App sheets come last so they win specificity ties with base.
 // `opts.layeredBase` (toolkit windows only — see gui-app.ts) swaps in
 // `layeredBaseSheets()` instead of the default unlayered `appBaseSheets()`.
-export async function resolveAppSheets(styles: any[], opts: { layeredBase?: boolean } = {}) {
+export async function resolveAppSheets(
+  styles: Array<CSSStyleSheet | Promise<CSSStyleSheet>> | undefined,
+  opts: { layeredBase?: boolean } = {},
+) {
   const base = await (opts.layeredBase ? layeredBaseSheets() : appBaseSheets());
   const own = Array.isArray(styles) ? await Promise.all(styles) : [];
   return [...base, ...own];

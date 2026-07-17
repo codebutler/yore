@@ -17,7 +17,7 @@ const SPECS = [
 // A mock engine that replies with a fixed queue of assistant messages. For a
 // tools scenario each turn consumes: decisions… then a reply. For chat it's
 // one message per turn.
-function scripted(messages: any[]) {
+function scripted(messages: { content: string }[]) {
   let i = 0;
   return {
     chat: {

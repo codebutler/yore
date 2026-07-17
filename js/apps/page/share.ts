@@ -12,16 +12,18 @@
 import { createDocCollab } from "../../collab/doc-collab.ts";
 import { applyTextDiff } from "../../collab/text-diff.ts";
 
-const collab = createDocCollab({
+// Structural slice of PageEntry (js/apps/page/page-window.ts) this binding
+// needs — kept local (not imported) so this module doesn't reach into the
+// app's DOM-adjacent types.
+interface PageShareEntry {
+  collabRead: () => string;
+  collabWrite: (html: string) => void;
+}
+
+const collab = createDocCollab<PageShareEntry>({
   appId: "cb-page",
   scheme: "page",
-  createBinding({
-    ydoc,
-    entry,
-  }: {
-    ydoc: any;
-    entry: { collabRead: () => string; collabWrite: (html: string) => void };
-  }) {
+  createBinding({ ydoc, entry }) {
     const yText = ydoc.getText("html");
     let lastSnapshot = entry.collabRead();
     let applyingRemote = false;

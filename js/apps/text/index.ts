@@ -4,8 +4,9 @@
 // markdown/html preview, with a cb-statusbar (line/col + word/char counts, a
 // preview-toggle eye, and the collab share-status chip) — all in view.ts. This
 // file is the DOM-free lifecycle (the no-DOM gate): every cb-window handle it
-// touches is an opaque `any` (never typed/introspected as a DOM element), the
-// same posture as stickies' index.ts. Pure logic lives in text-model.ts; the
+// touches is typed only as the local `WinHandle` structural interface (never
+// a real DOM element type), the same posture as stickies' index.ts. Pure
+// logic lives in text-model.ts; the
 // one genuine `window` global (pagehide flush) lives in text-window.ts; collab
 // transport stays in share.js.
 
@@ -48,8 +49,32 @@ import {
   statusCounts,
 } from "./text-model.ts";
 
+// Opaque cb-window handle this DOM-free file touches (checked under
+// tsconfig.nodom.json — no real DOM type is available here). Mirrors
+// gui-app.ts's CbWindow plus the document-window fields app-mount.js
+// stamps on it (`_instance`, `_history`, `_revert` — see
+// .claude/rules/document-windows.md).
+interface WinHandle {
+  classList: { contains(cls: string): boolean };
+  dataset: { closed?: string };
+  getAttribute(name: string): string | null;
+  setTitle(title: string): void;
+  _instance?: TextEntry;
+  _history?: {
+    canUndo(): boolean;
+    canRedo(): boolean;
+    undo(): void;
+    redo(): void;
+  };
+  _revert?: {
+    enabled(): boolean;
+    flush(): void | Promise<void>;
+    apply(): Promise<void>;
+  };
+}
+
 interface TextEntry {
-  win: any;
+  win: WinHandle;
   view: TextViewHandle;
   // Alias for share.js, which reads .editor.getValue()/.setCollab() and
   // .win.getAttribute("label") off the entry.
@@ -82,11 +107,24 @@ async function ensureParentFolders(path: string): Promise<void> {
   }
 }
 
-function liveTexts(): any[] {
-  return getAllInstanceWindows("text");
+function liveTexts(): WinHandle[] {
+  return getAllInstanceWindows("text") as WinHandle[];
 }
-function isWinVisible(win: any): boolean {
+function isWinVisible(win: WinHandle): boolean {
   return !win.classList.contains("minimized") && !win.dataset.closed;
+}
+
+// js/tts/voices/index.ts's groupedEngines() is a loosely-typed .ts leaf (its
+// Map-based grouping infers to `any[]`) — annotate its actual runtime shape
+// here rather than letting `any` leak into this file's callbacks.
+interface VoiceEngineOption {
+  id: string;
+  label: string;
+  short: string;
+}
+interface VoiceEngineGroup {
+  group: string;
+  engines: VoiceEngineOption[];
 }
 
 export function create() {
@@ -99,14 +137,14 @@ export function create() {
     open: (p: string) => show(p),
     exporter: {
       formats: ["pdf", "md"],
-      async build(win: any, format: string) {
+      async build(win: WinHandle, format: string) {
         const text = (win._instance as TextEntry | undefined)?.view.editor.getValue() ?? "";
         if (format === "md") return text; // already plain text / markdown
         const { pdfFromText } = await import("../../export-pdf.ts");
         return pdfFromText(text);
       },
     },
-    extraMenuItems: (win: any) => {
+    extraMenuItems: (win: WinHandle) => {
       const entry = win._instance as TextEntry | undefined;
       return [
         { type: "separator" },
@@ -116,18 +154,16 @@ export function create() {
         },
         {
           label: "Voice",
-          items: groupedEngines().flatMap(
-            ({ group, engines }: { group: string; engines: any[] }) => [
-              { header: group },
-              ...engines.map((e: any) => ({
-                label: e.short,
-                indicator: "radio",
-                trailingIcon: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
-                current: e.id === preferredEngine(),
-                action: () => setPreferredEngine(e.id),
-              })),
-            ],
-          ),
+          items: groupedEngines().flatMap(({ group, engines }: VoiceEngineGroup) => [
+            { header: group },
+            ...engines.map((e: VoiceEngineOption) => ({
+              label: e.short,
+              indicator: "radio",
+              trailingIcon: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
+              current: e.id === preferredEngine(),
+              action: () => setPreferredEngine(e.id),
+            })),
+          ]),
         },
         { type: "separator" },
         {
@@ -171,13 +207,13 @@ export function create() {
 
   let beforeCloseUnsub: (() => void) | null = null;
   let unbindPageHide: (() => void) | null = null;
-  function entryOf(win: any): TextEntry | undefined {
+  function entryOf(win: WinHandle | null | undefined): TextEntry | undefined {
     return win?._instance;
   }
 
   function bindLifecycleListeners(): void {
     if (beforeCloseUnsub) return;
-    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: any) => {
+    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: WinHandle) => {
       const entry = entryOf(win);
       if (!entry || win.getAttribute("app") !== "text") return;
       if (entry === speakingEntry) stopSpeaking();
@@ -259,7 +295,7 @@ export function create() {
           viewOpts(() => entryRef),
         ),
     );
-    const mountedWin: any = win;
+    const mountedWin = win as unknown as WinHandle;
 
     // First mount only (cache hits skip straight through — _instance is set).
     if (!mountedWin._instance) {
@@ -459,10 +495,23 @@ export function create() {
     return share.isSharing(entry);
   }
 
+  // Status payload forwarded from js/collab/y-session.ts's onStatusChange via
+  // text/share.ts's ShareHooks.onStatus (declared `unknown` there, since
+  // share.ts is a generic transport surface) — the real shape is known at
+  // this one point of use, so it's cast in at the call sites below rather
+  // than threaded through as unknown.
+  interface ShareStatusPayload {
+    role: "host" | "peer";
+    state: string;
+    memberCount: number;
+    hostName: string;
+    hostDocName: string;
+  }
+
   // Drive chrome from a session status update. Host stays editable; a peer is
   // editable only while connected, and the banner narrates connecting /
   // disconnected states.
-  function onShareStatus(entry: TextEntry, s: any): void {
+  function onShareStatus(entry: TextEntry, s: ShareStatusPayload): void {
     const { role, state, memberCount, hostName, hostDocName } = s;
     entry.view.setShareStatus({ role, state, memberCount, hostName });
     entry.shareInfo?.update(s);
@@ -497,7 +546,7 @@ export function create() {
       return;
     }
     const link = await share.startSharing(entry, {
-      onStatus: (s: unknown) => onShareStatus(entry, s),
+      onStatus: (s: unknown) => onShareStatus(entry, s as ShareStatusPayload),
       onStop: () => onShareStopped(entry),
     });
     if (link) {
@@ -539,7 +588,7 @@ export function create() {
         }),
     );
     if (!view) return;
-    const mountedWin: any = win;
+    const mountedWin = win as unknown as WinHandle;
     const entry: TextEntry = {
       win: mountedWin,
       view,
@@ -577,7 +626,7 @@ export function create() {
       onStop: () => share.stopSharing(entry),
     });
     await share.startPeerSession(entry, descriptor, {
-      onStatus: (s: unknown) => onShareStatus(entry, s),
+      onStatus: (s: unknown) => onShareStatus(entry, s as ShareStatusPayload),
       onStop: () => {
         entry.shareInfo?.close();
         entry.shareInfo = null;

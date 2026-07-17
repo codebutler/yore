@@ -82,6 +82,10 @@ interface Window {
   // Cross-module runtime state we hang off window rather than threading
   // through every callsite (resize gate — js/state.js).
   __resizingWindow?: HTMLElement | null;
+
+  // Linux/Wayland gated diagnostic logging — set `window.__linuxWlDebug = true`
+  // from DevTools before boot (js/linux/kernel-service.ts, wayland-compositor.ts).
+  __linuxWlDebug?: boolean;
 }
 
 // cb-window custom methods. cb-window extends HTMLElement and adds
@@ -231,6 +235,31 @@ declare var sampleRate: number;
 // imports are listed; the full runtime surface lives in the nix-wasm repo's
 // runtime/ package.
 declare module "*vendor/linux-wasm/runtime/index.js" {
+  // One hvc console's byte duplex, per boot.js's `console(vtermno)` JSDoc.
+  export interface NixConsole {
+    write(data: Uint8Array | string): void;
+    onData(cb: (bytes: Uint8Array) => void): () => void;
+    resize(cols: number, rows: number): void;
+    reset(): void;
+  }
+  // Guest virtio-net eth0 seam, per boot.js's `net` JSDoc — the shape
+  // js/vnet/index.ts's addPort() consumes.
+  export interface NixNetDevice {
+    readable: ReadableStream<Uint8Array>;
+    writable: WritableStream<Uint8Array>;
+    setLinkUp(up: boolean): void;
+  }
+  // What `bootNixSystem` resolves to (boot.js's bootLinux() return, per its own
+  // JSDoc `@returns`). pc's own documented view of the vendored engine's
+  // contract, not a real .d.ts.
+  export interface NixSystemHandle {
+    consoleCount: number;
+    memory: WebAssembly.Memory;
+    console(vtermno: number): NixConsole;
+    pushIn(clientId: number, bytes: Uint8Array, fds?: Uint8Array[]): void;
+    net?: NixNetDevice;
+    kill(): void;
+  }
   export const HVC_CONSOLES: number;
   export function bootNixSystem(opts: {
     vfs: unknown;
@@ -242,16 +271,25 @@ declare module "*vendor/linux-wasm/runtime/index.js" {
     onLog?: (line: string) => void;
     nix?: unknown;
     wayland?: {
-      onOut: (
-        clientId: number,
-        buffer: Uint8Array,
-        fds: Uint8Array[],
-        replyTo: (reply: Uint8Array) => void,
-      ) => void;
+      sendOut: (clientId: number, buffer: Uint8Array, fds: Uint8Array[]) => void;
+      onClose?: (clientId: number) => void;
     };
     vsock?: { onReady: (device: unknown) => void }; // nix-wasm#10 option 3: /Ctl bridge
     snd?: { onReady: (device: unknown) => void }; // nix-wasm#145: virtio-snd PCM sink
     [key: string]: unknown;
-  }): Promise<unknown>;
-  export function makeConsoleSession(con: unknown, opts?: unknown): unknown;
+  }): Promise<NixSystemHandle>;
+  // makeConsoleSession wraps one NixConsole with line-buffering/hangup
+  // behavior (session.js's own JSDoc). Its wrapper omits reset() (only the
+  // underlying NixConsole exposes that) and adds kill/hangup.
+  export interface NixConsoleSession {
+    write(data: Uint8Array | string): void;
+    onData(cb: (bytes: Uint8Array) => void): () => void;
+    resize(cols: number, rows: number): void;
+    kill(): void;
+    hangup(text?: string): void;
+  }
+  export function makeConsoleSession(
+    con: NixConsole,
+    opts?: { onKill?: () => void },
+  ): NixConsoleSession;
 }

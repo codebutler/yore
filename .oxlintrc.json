@@ -10,22 +10,6 @@
         "typescript/no-explicit-any": "off"
       }
     },
-    // #170 Phase-1 any-ledger: files converted .js->.ts by the mega-conversion
-    // carry pre-existing implicit-any looseness; the rule is scoped off HERE (not
-    // globally) so previously-clean .ts stays ratcheted. Harden a file, remove it
-    // from this list. Burn-down tracked on issue #170's follow-up.
-    {
-      "files": [
-        "js/linux/desktop-entries.ts",
-        "js/linux/guest-fs.test.ts",
-        "js/linux/guest-fs.ts",
-        "js/linux/kernel-service.ts",
-        "js/linux/wayland-compositor.ts"
-      ],
-      "rules": {
-        "typescript/no-explicit-any": "off"
-      }
-    },
     {
       "files": [
         "js/apps/amp/amp-window.ts",

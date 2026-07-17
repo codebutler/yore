@@ -181,7 +181,7 @@ bindings) — only the backing bucket differs per route.
 | Bucket | Worker route → key | Holds | Written by |
 |---|---|---|---|
 | **`pc-previews`** | `/base/*`, `/pr-<N>/*` → `base/<path>`, `pr-<N>/<path>` | The site preview overlay: one shared `base/` mirror of `main` + per-PR diff layers. Thousands of small files, ~0.5 GB. | `preview-base-sync.yml` (base/), `pr-preview.yml` (pr-<N>/) |
-| **`pc-packages`** | `/packages/*` → `<id>/<version>.iso`; `/cachix/<v>/{pkgs,paths}.nix` → `linux/<v>/nix-cache/…` | Disc-package ISOs, **flattened to the root** (`<id>/<version>.iso` + `<id>/latest.json`). A few big ISOs, ~12 GB. | the disc workflows (`omnia-disc.yml`, `atlas-*-disc.yml`) + the linux cross-repo channel |
+| **`pc-packages`** | `/packages/*` → `<id>/<version>.iso`; `/cachix/<v>/{pkgs,paths}.nix` → `linux/<v>/nix-cache/…` | Disc-package ISOs, **flattened to the root** (`<id>/<version>.iso` + `<id>/latest.json`). A few big ISOs, ~12 GB. | the disc workflows (`omnia-disc.yml`, `atlas-*-disc.yml`, `qemu-arch-disc.yml`) + the linux cross-repo channel |
 
 Bindings in `wrangler.toml`: `PREVIEWS → pc-previews`, `PACKAGES → pc-packages`.
 The disc `.iso`/`latest.json` keys carry **no `packages/` prefix** — the bucket is

@@ -50,6 +50,13 @@ Most classic x86 systems in the gallery can run on QEMU too — picking one
 that supports several engines asks which to use. Expect old Windows to
 boot slowly — a full PC is being emulated an instruction at a time.
 
+QEMU also powers the non-x86 machines: **Linux (aarch64)** (64-bit ARM) and
+**Linux (riscv64)** (64-bit RISC-V), each a `virt` board with a virtio-gpu
+console. Their engine and guest are installed on demand as a disc package
+the first time you start one (a one-time Setup download; Add/Remove
+Programs manages it afterwards). They join the virtual network and mount
+pc's files at `/mnt/pc` just like the x86_64 machine.
+
 ## Disk images
 
 Large operating systems (Windows 2000/98/NT, ReactOS, the BSDs, BeOS,

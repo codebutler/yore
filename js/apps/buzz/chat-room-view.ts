@@ -23,7 +23,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { openContextMenu } from "../../../sdk/gui/menu.ts";
+import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { alertDialog, promptDialog } from "../../dialog.js";
 import { current as currentIdentity } from "../../identity.js";
 import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "./rooms.ts";
@@ -107,11 +107,11 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     await store.roomSend(slug, text);
   }
 
-  function memberMenuItems(pubkey: string, _screenName?: string): any[] {
+  function memberMenuItems(pubkey: string, _screenName?: string): MenuItem[] {
     const id = currentIdentity();
     const isSelf = pubkey === id.signingPubkey;
     const canKick = !isSelf && isOwnerOrOpOf(slug, id.signingPubkey);
-    const items: any[] = [
+    const items: MenuItem[] = [
       { label: "Send IM", action: () => cb.onOpenIm(pubkey) },
       { label: "Get Info", action: () => cb.onOpenGetInfo(pubkey) },
     ];
@@ -160,11 +160,8 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     if (mentionsMe) row.bg(accent(0.06)).borderLeft(accent(0.8), 2).padL(6).mL(-8);
     if (m.fromPubkey) {
       const av = new Img().w(16).h(16).inlineFlex().vAlign(-3).mR(4);
-      const pk = m.fromPubkey;
-      av.hostEl((raw) => {
-        store.identiconUri(pk, 16).then((uri) => {
-          (raw as any).src = uri;
-        });
+      store.identiconUri(m.fromPubkey, 16).then((uri) => {
+        av.src(uri);
       });
       row.child(av);
     }
@@ -184,11 +181,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         .text((m.screenName || "(unknown)") + ":");
       if (m.fromPubkey) {
         const pk = m.fromPubkey;
-        who.on("contextmenu", (e) => {
-          const ev = e as any;
-          ev.preventDefault();
-          openContextMenu(ev.clientX, ev.clientY, memberMenuItems(pk, m.screenName));
-        });
+        who.onRightClick((e) => openContextMenu(e.x, e.y, memberMenuItems(pk, m.screenName)));
       }
       row.child(who);
       const tx = bodyRun(m.body.text || "", mySelf);
@@ -316,10 +309,8 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
   // ── members pane ─────────────────────────────────────────────────────────
   function memberRow(m: { pubkey: string; screenName?: string }): Box {
     const av = new Img().w(16).h(16);
-    av.hostEl((raw) => {
-      store.identiconUri(m.pubkey, 16).then((uri) => {
-        (raw as any).src = uri;
-      });
+    store.identiconUri(m.pubkey, 16).then((uri) => {
+      av.src(uri);
     });
     const row = new Box()
       .flexRow()
@@ -335,11 +326,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     if (isOwnerOrOpOf(slug, m.pubkey)) {
       row.child(new Icon("shield").size(12).color(accent(1)).tooltip("Owner/Op"));
     }
-    row.on("contextmenu", (e) => {
-      const ev = e as any;
-      ev.preventDefault();
-      openContextMenu(ev.clientX, ev.clientY, memberMenuItems(m.pubkey, m.screenName));
-    });
+    row.onRightClick((e) => openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName)));
     row.on("dblclick", () => {
       if (m.pubkey !== currentIdentity().signingPubkey) cb.onOpenIm(m.pubkey);
     });

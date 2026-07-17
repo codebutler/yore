@@ -8,7 +8,7 @@
 // Butler's own tell_app can drive the character.
 //
 // The toolkit split: view.ts builds the chrome (state label, input, statusbar)
-// as widgets; butler-window.ts (the `any`-typed DOM driver) owns the irreducibly
+// as widgets; butler-window.ts (the DOM-typed driver) owns the irreducibly
 // imperative half — the robot sprite, the mouth-waveform canvas, and the
 // playback-synced reply reveal; store.ts holds the reactive UI state. agent.js,
 // llm.js, tool-loop.js, tool-protocol.js, tools.js, models.js, storage.js, and
@@ -34,7 +34,7 @@ import {
 } from "./models.ts";
 import { streamText, z } from "../../../vendor/web-llm/web-llm.mjs";
 import { TOOLS } from "./tools.ts";
-import { runGrammarToolTurn, runNativeToolTurn } from "./tool-loop.ts";
+import { runGrammarToolTurn, runNativeToolTurn, type ToolTurnDeps } from "./tool-loop.ts";
 import * as llm from "./llm.ts";
 import { STANDARD_ANIMATIONS } from "./agent.ts";
 import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.ts";
@@ -44,8 +44,24 @@ import { formatSize } from "./butler-model.ts";
 import { buildButlerView, buildButlerSettingsView } from "./view.ts";
 import { createButlerDriver, type ButlerDriver } from "./butler-window.ts";
 import type { ButlerViewHandle, ButlerSettingsHandle } from "./view.ts";
+import type { ModelMessage, JSONValue } from "ai";
 
-const g: any = globalThis;
+// index.ts is DOM-free (no-DOM gate, tsconfig.nodom.json's webworker-only
+// lib), so `addEventListener`/`removeEventListener` on globalThis need a
+// structural view instead of the real (dom-lib) Window type — this file only
+// ever listens for "unhandledrejection" (the engine-error race in
+// streamReply below).
+interface UnhandledRejectionTarget {
+  addEventListener?(
+    type: "unhandledrejection",
+    listener: (ev: PromiseRejectionEvent) => void,
+  ): void;
+  removeEventListener?(
+    type: "unhandledrejection",
+    listener: (ev: PromiseRejectionEvent) => void,
+  ): void;
+}
+const g = globalThis as unknown as UnhandledRejectionTarget;
 const TRAY_ID = "butler";
 
 export function create() {
@@ -54,7 +70,11 @@ export function create() {
   let viewHandle: (ButlerViewHandle & { dispose?: () => void }) | null = null;
   let abort: AbortController | null = null;
 
-  let settingsWin: any = null;
+  // Opaque cb-window handle (see gui-app.ts's mountToolkitWindow) — passed
+  // straight through to showWindowGroup/hideWindowGroup, never touched
+  // directly, so it's genuinely opaque data rather than a DOM type this
+  // DOM-free module can't reference under the no-DOM gate.
+  let settingsWin: unknown = null;
   let settingsHandle: ButlerSettingsHandle | null = null;
   let settingsPromise: Promise<void> | null = null;
 
@@ -132,7 +152,7 @@ export function create() {
       label: "B.U.T.L.E.R.",
       icon: "px-robot",
       onClick: () => toggleAppVisibility("butler"),
-      onContextMenu: (e: any) => {
+      onContextMenu: (e: { preventDefault(): void; clientX: number; clientY: number }) => {
         e.preventDefault();
         openSettingsMenu(e.clientX, e.clientY);
       },
@@ -204,7 +224,7 @@ export function create() {
 
   // ── settings window ──────────────────────────────────────────────────────
   function modelSelectOptions() {
-    return MODELS.map((m: any) => ({
+    return MODELS.map((m) => ({
       value: m.id,
       label:
         m.vramMb && m.vramMb >= 4000
@@ -213,9 +233,9 @@ export function create() {
     }));
   }
   function engineSelectOptions() {
-    return groupedEngines().flatMap(({ group, engines }: any) => [
+    return groupedEngines().flatMap(({ group, engines }) => [
       { header: group },
-      ...engines.map((e: any) => ({
+      ...(engines as { id: string; label: string; short: string }[]).map((e) => ({
         value: e.id,
         label: e.short,
         trailingIcon: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
@@ -342,13 +362,15 @@ export function create() {
       try {
         const { ensurePackage } = await import("../../packages/install.ts");
         await ensurePackage(entry.pkgId);
-      } catch (e: any) {
-        const cancelled = e?.name === "CancelError";
+      } catch (e) {
+        const cancelled = e instanceof Error && e.name === "CancelError";
         console.warn("[butler] model install did not complete:", e);
         store.loading.set(false);
         store.loadProgress.set(null);
         driver?.setLoadingMessage(
-          cancelled ? "Model install cancelled." : `Couldn't install model: ${e?.message ?? e}`,
+          cancelled
+            ? "Model install cancelled."
+            : `Couldn't install model: ${e instanceof Error ? e.message : String(e)}`,
         );
         return;
       }
@@ -356,15 +378,15 @@ export function create() {
     try {
       await llm.loadModel(
         entry.id,
-        (data: any) => {
+        (data) => {
           if (typeof data?.progress === "number") {
             store.loadProgress.set(Math.round(data.progress * 100));
           }
         },
         { contextWindowSize: store.toolsOn() ? TOOL_CONTEXT_WINDOW : undefined },
       );
-    } catch (e: any) {
-      const msg = `Couldn't wake up: ${e?.message ?? e}. WebGPU required.`;
+    } catch (e) {
+      const msg = `Couldn't wake up: ${e instanceof Error ? e.message : String(e)}. WebGPU required.`;
       console.error("[butler] load failed —", msg, e);
       store.loading.set(false);
       store.loadProgress.set(null);
@@ -406,7 +428,7 @@ export function create() {
   }
 
   // Provider options for the current model. enable_thinking is Qwen3-specific.
-  function butlerProviderOptions(): any {
+  function butlerProviderOptions(): Record<string, Record<string, JSONValue>> | undefined {
     const id = store.model();
     if (id.startsWith("Qwen3")) {
       return { "web-llm": { extra_body: { enable_thinking: false } } };
@@ -414,12 +436,31 @@ export function create() {
     return undefined;
   }
 
+  // A TOOLS entry, as built by tools.ts's `tool()` calls — a real zod schema
+  // (so z.toJSONSchema below stays genuinely typed) plus the minimal execute
+  // shape this file actually invokes (one positional args value; the wider
+  // ai-sdk ToolExecuteFunction also threads a ToolExecutionOptions second
+  // arg that nothing here passes or needs).
+  interface ToolEntry {
+    description?: string;
+    inputSchema: z.ZodType;
+    execute: (args: unknown) => Promise<unknown>;
+  }
+  // z.toJSONSchema's real return type is zod's fully recursive JSONSchema
+  // union; this is the flat slice toolSpecs actually reads/mutates (drops
+  // $schema, enum-constrains the `app` property).
+  interface ToolParamSchema {
+    $schema?: string;
+    properties?: Record<string, { type?: string; enum?: string[] } | undefined>;
+    [key: string]: unknown;
+  }
+
   // Plain-JSON tool specs for the prompt + grammar, derived from TOOLS. Any
   // string `app` param is constrained to the real windowed-app ids (an enum).
-  function toolSpecs(): any[] {
-    const appIds = appsByKind("app").map((a: any) => a.id);
-    return Object.entries(TOOLS).map(([name, t]: [string, any]) => {
-      const parameters = (z as any).toJSONSchema(t.inputSchema);
+  function toolSpecs(): { name: string; description: string; parameters: object }[] {
+    const appIds = appsByKind("app").map((a) => a.id);
+    return Object.entries(TOOLS as unknown as Record<string, ToolEntry>).map(([name, t]) => {
+      const parameters = z.toJSONSchema(t.inputSchema) as ToolParamSchema;
       delete parameters.$schema;
       const appProp = parameters?.properties?.app;
       if (appProp && appProp.type === "string" && appIds.length) appProp.enum = appIds;
@@ -427,15 +468,23 @@ export function create() {
     });
   }
 
+  // The slice of listDictionaries()'s rows (js/scripting/dictionary.js) this
+  // file reads — every app's declared verbs with their arg names.
+  interface VerbDictEntry {
+    appId: string;
+    verbs: Record<string, { args?: Record<string, unknown> }>;
+  }
+
   // Compact "appId: verb(args), …" catalog inlined into the decision prompt.
   async function appVerbCatalog(): Promise<string> {
     try {
       const { APPS } = await import("../../app-registry.js");
       const { listDictionaries } = await import("../../scripting/dictionary.js");
-      return listDictionaries(APPS)
-        .filter((d: any) => Object.keys(d.verbs).length)
-        .map((d: any) => {
-          const verbs = Object.entries(d.verbs).map(([n, decl]: [string, any]) => {
+      const dicts = listDictionaries(APPS) as unknown as VerbDictEntry[];
+      return dicts
+        .filter((d) => Object.keys(d.verbs).length)
+        .map((d) => {
+          const verbs = Object.entries(d.verbs).map(([n, decl]) => {
             const args = Object.keys(decl.args || {});
             return args.length ? `${n}(${args.join(",")})` : n;
           });
@@ -449,8 +498,11 @@ export function create() {
   }
 
   // Execute one parsed tool call, zod-validating args first. Never throws.
-  async function execToolCall(call: { name: string; arguments: object }): Promise<any> {
-    const t = (TOOLS as any)[call.name];
+  async function execToolCall(call: {
+    name: string;
+    arguments: object;
+  }): Promise<{ name: string; result: string }> {
+    const t = (TOOLS as unknown as Record<string, ToolEntry>)[call.name];
     if (!t) return { name: call.name, result: `Error: unknown tool "${call.name}".` };
     try {
       const args = t.inputSchema?.parse
@@ -458,31 +510,41 @@ export function create() {
         : call.arguments;
       const out = await t.execute(args);
       return { name: call.name, result: String(out ?? "OK") };
-    } catch (e: any) {
-      return { name: call.name, result: `Error: ${e?.message ?? e}` };
+    } catch (e) {
+      return { name: call.name, result: `Error: ${e instanceof Error ? e.message : String(e)}` };
     }
   }
 
-  async function runToolTurn(persona: string, history: any[], signal: any): Promise<any> {
+  async function runToolTurn(
+    persona: string,
+    history: { role: string; content: string }[],
+    signal: AbortSignal,
+  ): Promise<{ text: string; lastToolResult: string | null }> {
     const engine = llm.getRawEngine();
     if (!engine) throw new Error("model not loaded");
     const extra = store.model().startsWith("Qwen3")
       ? { extra_body: { enable_thinking: false } }
       : {};
-    const deps: any = {
-      engine,
+    const deps: ToolTurnDeps = {
+      // MLCEngineInterface's real chat.completions.create() is the strict
+      // OpenAI-shaped overload set (literal message `role` unions); tool-loop.ts's
+      // ToolTurnDeps.engine is a deliberately looser duck-typed contract shared
+      // with the plain scripted mock in tool-loop.test.ts. The real engine
+      // satisfies it structurally at runtime — only the static role-literal
+      // strictness needs bridging here.
+      engine: engine as unknown as ToolTurnDeps["engine"],
       execToolCall,
       specs: toolSpecs(),
       extra,
-      log: (...a: any[]) => console.log("[butler]", ...a),
+      log: (...a: unknown[]) => console.log("[butler]", ...a),
     };
     if (modelSupportsNativeTools(store.model())) {
       return runNativeToolTurn(persona, history, deps, signal);
     }
     deps.appVerbs = await appVerbCatalog();
-    deps.runningApps = listRunningProcesses()
-      .filter((p: any) => p.id !== "butler" && p.windowCount > 0)
-      .map((p: any) => p.id)
+    deps.runningApps = (listRunningProcesses() as { id: string; windowCount: number }[])
+      .filter((p) => p.id !== "butler" && p.windowCount > 0)
+      .map((p) => p.id)
       .join(", ");
     return runGrammarToolTurn(persona, history, deps, signal);
   }
@@ -497,10 +559,10 @@ export function create() {
     stopSpeaking();
 
     let acc = "";
-    let lastError: any = null;
-    let onRejection: ((e: any) => void) | null = null;
+    let lastError: unknown = null;
+    let onRejection: ((e: PromiseRejectionEvent) => void) | null = null;
     const engineFailed = new Promise<never>((_, reject) => {
-      onRejection = (ev: any) => reject(ev?.reason ?? new Error("inference engine error"));
+      onRejection = (ev) => reject(ev.reason ?? new Error("inference engine error"));
       g.addEventListener?.("unhandledrejection", onRejection);
     });
     try {
@@ -514,10 +576,10 @@ export function create() {
           const turn = await runToolTurn(systemForModel, messagesForModel, abort!.signal);
           return { text: turn.text, toolResult: turn.lastToolResult ?? null };
         }
-        const result = (streamText as any)({
-          model: llm.getModel(),
+        const result = streamText({
+          model: llm.getModel()!,
           system: systemForModel,
-          messages: messagesForModel,
+          messages: messagesForModel as unknown as ModelMessage[],
           abortSignal: abort!.signal,
           providerOptions: butlerProviderOptions(),
         });
@@ -532,7 +594,7 @@ export function create() {
       if (!acc && res.toolResult) {
         acc = /^\s*[[{]/.test(res.toolResult) ? "Done." : res.toolResult.trim();
       }
-    } catch (e: any) {
+    } catch (e) {
       console.error("[butler] stream failed", e);
       lastError = e;
     } finally {
@@ -542,7 +604,8 @@ export function create() {
     store.setGenerating(false);
     abort = null;
     if (lastError) {
-      driver?.setError(`[error: ${lastError?.message ?? lastError}]`);
+      const msg = lastError instanceof Error ? lastError.message : String(lastError);
+      driver?.setError(`[error: ${msg}]`);
       return;
     }
     if (acc.trim() && store.chat) {
@@ -564,15 +627,15 @@ export function create() {
   }
 
   // ── Microsoft Agent scripting surface ──────────────────────────────────
-  async function play({ animation }: { animation?: string } = {}): Promise<any> {
+  async function play({ animation }: { animation?: string } = {}): Promise<unknown> {
     await app.show();
     return driver?.play(animation);
   }
-  async function speak({ text }: { text?: string } = {}): Promise<any> {
+  async function speak({ text }: { text?: string } = {}): Promise<unknown> {
     await app.show();
     return driver?.speak(text);
   }
-  async function think({ text }: { text?: string } = {}): Promise<any> {
+  async function think({ text }: { text?: string } = {}): Promise<unknown> {
     await app.show();
     return driver?.think(text);
   }
@@ -580,11 +643,11 @@ export function create() {
     x,
     y,
     speed,
-  }: { x?: number; y?: number; speed?: number } = {}): Promise<any> {
+  }: { x?: number; y?: number; speed?: number } = {}): Promise<unknown> {
     await app.show();
     return driver?.moveTo(x, y, speed);
   }
-  async function gestureAt({ x, y }: { x?: number; y?: number } = {}): Promise<any> {
+  async function gestureAt({ x, y }: { x?: number; y?: number } = {}): Promise<unknown> {
     await app.show();
     return driver?.gestureAt(x, y);
   }

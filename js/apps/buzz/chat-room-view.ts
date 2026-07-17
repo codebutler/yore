@@ -24,8 +24,8 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { alertDialog, promptDialog } from "../../dialog.js";
-import { current as currentIdentity } from "../../identity.js";
+import { alertDialog, promptDialog } from "../../dialog.ts";
+import { current as currentIdentity } from "../../identity.ts";
 import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "./rooms.ts";
 import { createComposer, scrollToBottom } from "./buzz-window.ts";
 import { clockLabel, containsMentionOf, messageTokens } from "./buzz-model.ts";
@@ -109,6 +109,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
 
   function memberMenuItems(pubkey: string, _screenName?: string): MenuItem[] {
     const id = currentIdentity();
+    if (!id) return [];
     const isSelf = pubkey === id.signingPubkey;
     const canKick = !isSelf && isOwnerOrOpOf(slug, id.signingPubkey);
     const items: MenuItem[] = [
@@ -154,7 +155,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         .child(new Span().text(m.system))
         .child(new Span().color(accent(0.4)).text(" — "));
     }
-    const mySelf = currentIdentity().screenName;
+    const mySelf = currentIdentity()?.screenName ?? "";
     const mentionsMe = !m.fromSelf && containsMentionOf(m.body.text || "", mySelf);
     const row = new Box().mY(2).wrapAnywhere();
     if (mentionsMe) row.bg(accent(0.06)).borderLeft(accent(0.8), 2).padL(6).mL(-8);
@@ -328,7 +329,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     }
     row.onRightClick((e) => openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName)));
     row.on("dblclick", () => {
-      if (m.pubkey !== currentIdentity().signingPubkey) cb.onOpenIm(m.pubkey);
+      if (m.pubkey !== currentIdentity()?.signingPubkey) cb.onOpenIm(m.pubkey);
     });
     return row;
   }
@@ -378,7 +379,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .text("Topic")
     .onClick(async () => {
       const id = currentIdentity();
-      if (!isOwnerOrOpOf(slug, id.signingPubkey)) {
+      if (!id || !isOwnerOrOpOf(slug, id.signingPubkey)) {
         await alertDialog("Only the room owner or an op can set the topic.");
         return;
       }

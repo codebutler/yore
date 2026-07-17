@@ -5,7 +5,7 @@ import {
   payloadSize,
   pruneVersions,
   DEFAULT_BYTE_BUDGET,
-} from "./versions-policy.js";
+} from "./versions-policy.ts";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;

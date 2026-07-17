@@ -213,9 +213,9 @@ interface Manifest {
   name: string;
 }
 
-type Vfs = typeof import("../../vfs/index.js");
+type Vfs = typeof import("../../vfs/index.ts");
 
-const vfs = (): Promise<Vfs> => import("../../vfs/index.js");
+const vfs = (): Promise<Vfs> => import("../../vfs/index.ts");
 
 function dirFor(url: string): string {
   return `${MACHINES_DIR}/${imageStoreId(url)}`;

@@ -12,7 +12,7 @@ import {
   loadFile,
   makeWorkerBinRunner,
 } from "../../kernel/wasi/coreutils.ts";
-import * as vfs from "../../vfs/index.js";
+import * as vfs from "../../vfs/index.ts";
 import { installHostCommands } from "../../host-commands.ts";
 import { desktop } from "./desktop.ts";
 import { createVfsAdapter } from "./vfs-adapter.ts";

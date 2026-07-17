@@ -6,11 +6,11 @@
 // Count refreshes on store changes (subscribed via onChange) and on a
 // daily tick so the day-rollover at midnight updates the badge.
 
-import { add as addTray, update as updateTray } from "../../taskbar/tray.js";
+import { add as addTray, update as updateTray } from "../../taskbar/tray.ts";
 import { onChange, getAllSync, loadAll } from "./store.ts";
 import { expandEvents } from "./recurrence.ts";
 import { startOfDay, addDays } from "./util/date.ts";
-import { now } from "../../time.js";
+import { now } from "../../time.ts";
 
 let registered = false;
 let dailyTimer: number | null = null;

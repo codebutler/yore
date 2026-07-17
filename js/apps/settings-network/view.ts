@@ -38,7 +38,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
-import { on } from "../../bus.js";
+import { on } from "../../bus.ts";
 import { TOPIC_VNET_STATE } from "../../vnet/index.ts";
 import {
   loadFields,

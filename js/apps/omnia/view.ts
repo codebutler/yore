@@ -38,7 +38,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { isMobile } from "../../mobile.js";
+import { isMobile } from "../../mobile.ts";
 import {
   LETTERS,
   buildSections,

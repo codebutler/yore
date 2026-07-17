@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { test, expect } from "bun:test";
-import { createAppDispatcher, DispatchError, isStandardVerb } from "./app-dispatch.js";
+import { createAppDispatcher, DispatchError, isStandardVerb } from "./app-dispatch.ts";
 
 // Build a minimal stub registry/wm. Each test customises as needed.
 function makeFixture({

@@ -136,7 +136,7 @@ import {
   layeredBaseSheet,
   layeredIconsSheet,
   layeredScrollbarSheet,
-} from "./base-sheet.js";
+} from "./base-sheet.ts";
 
 // The app-body chrome rules, verbatim from the retired css/window-body.css
 // (see the module header above for why this one moved to a constructed

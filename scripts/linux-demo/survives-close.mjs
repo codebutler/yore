@@ -42,7 +42,7 @@ const termText = () => page.evaluate(() =>
   [...document.querySelectorAll('.tk-window[app="terminal"]')].map((w) => w.$root?.textContent || w.textContent || "").join("\n"));
 const panicked = async () => /panic/i.test(await termText());
 
-const openLinux = () => page.evaluate(async () => { const r = await import("/js/app-registry.js"); await r.openApp("linux"); });
+const openLinux = () => page.evaluate(async () => { const r = await import("/js/app-registry.ts"); await r.openApp("linux"); });
 
 await openLinux();
 await new Promise((r) => setTimeout(r, 20000)); // boot
@@ -55,7 +55,7 @@ check(await trayShown(), "tray icon present");
 
 // Close the window — kernel must survive (tray icon stays).
 await page.evaluate(async () => {
-  const r = await import("/js/window-actions.js");
+  const r = await import("/js/window-actions.ts");
   r.closeWindow(document.querySelector('.tk-window[app="terminal"]'));
 });
 await new Promise((r) => setTimeout(r, 1500));
@@ -69,7 +69,7 @@ check((await winCount()) === 1, "relaunch → new window on the same kernel");
 
 // Shut Down (what the tray menu's item calls) — with the window still open:
 // the kernel + tray go away; the Terminal window STAYS, its tab hung up.
-await page.evaluate(async () => { const r = await import("/js/app-registry.js"); await r.quitApp("linux"); });
+await page.evaluate(async () => { const r = await import("/js/app-registry.ts"); await r.quitApp("linux"); });
 await new Promise((r) => setTimeout(r, 2000));
 check((await winCount()) === 1, "Shut Down → Terminal window stays open");
 check(/Linux has shut down/.test(await termText()), "Shut Down → tab shows the hangup notice");

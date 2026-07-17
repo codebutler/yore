@@ -2,9 +2,9 @@
 // Runs the REAL vendored uutils coreutils.wasm over a MemVfs — proving the
 // "real coreutils over our live SyncVfs" stack end-to-end, headless.
 import { test, expect, describe, beforeAll } from "bun:test";
-import { runWasi } from "./host.js";
+import { runWasi } from "./host.ts";
 import { loadCoreutils, makeCoreutilsRunner } from "./coreutils.ts";
-import { MemVfs } from "./sync-vfs.js";
+import { MemVfs } from "./sync-vfs.ts";
 import { createKernel } from "../index.ts";
 import { Stream } from "../stream.ts";
 

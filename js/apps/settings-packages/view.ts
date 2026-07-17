@@ -34,7 +34,7 @@ import {
   installPackage,
   performUninstall,
 } from "./store.ts";
-import { confirmDialog } from "../../dialog.js";
+import { confirmDialog } from "../../dialog.ts";
 
 function fmtSize(bytes?: number): string {
   if (!bytes) return "";

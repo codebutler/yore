@@ -9,7 +9,7 @@
 // click re-issues xfReq with { offset, length } so the uploader streams
 // only the missing tail.
 
-import { read as vfsRead, write as vfsWrite, uniqueName } from "../../vfs/index.js";
+import { read as vfsRead, write as vfsWrite, uniqueName } from "../../vfs/index.ts";
 import * as peerState from "./peer-state.ts";
 import * as library from "./library.ts";
 import * as partialsDb from "./partials-db.ts";
@@ -501,7 +501,7 @@ async function finishDownload(dl: DownloadState) {
   const ext = (dl.name.split(".").pop() || "").toLowerCase();
   const mime = mimeFor(ext);
   const dataUrl = "data:" + mime + ";base64," + base64FromBytes(merged);
-  const target = await uniqueName("/Home/Shared", dl.name);
+  const target = (await uniqueName("/Home/Shared", dl.name)) as string;
   const savePath = "/Home/Shared/" + target;
 
   const record = buildRecord(ext, dataUrl, dl);

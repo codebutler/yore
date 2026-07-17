@@ -15,9 +15,9 @@
 // sets are dropped — by design. Callers wire listeners AFTER the match
 // has been established (same contract as js/apps/doom/net.js).
 
-import { ensureOnline, getTrystero } from "../../network/index.js";
-import { installPresenceProtocol } from "../../network/presence.js";
-import { current as currentIdentity } from "../../identity.js";
+import { ensureOnline, getTrystero } from "../../network/index.ts";
+import { installPresenceProtocol } from "../../network/presence.ts";
+import { current as currentIdentity } from "../../identity.ts";
 
 const APP_ID = "cb-chopper";
 const LOBBY_ROOM = "cb-chopper-lobby";
@@ -112,7 +112,10 @@ let match: {
 export async function joinLobby() {
   if (lobby) return lobby;
   await ensureOnline();
-  const room: ChopperRoom = getTrystero().joinRoom({ appId: APP_ID }, LOBBY_ROOM);
+  const room: ChopperRoom = getTrystero().joinRoom(
+    { appId: APP_ID },
+    LOBBY_ROOM,
+  ) as unknown as ChopperRoom;
 
   // 'match' action: recv only here; hosts install their own sender via
   // startMatchAnnounce() when entering host mode.
@@ -227,7 +230,10 @@ export async function joinMatch(matchId: string) {
 
 async function beginMatch(matchId: string, asHost: boolean) {
   if (match) leaveMatch();
-  const room: ChopperRoom = getTrystero().joinRoom({ appId: APP_ID }, MATCH_ROOM_PREFIX + matchId);
+  const room: ChopperRoom = getTrystero().joinRoom(
+    { appId: APP_ID },
+    MATCH_ROOM_PREFIX + matchId,
+  ) as unknown as ChopperRoom;
 
   // Trystero action names are short tags transmitted with every payload.
   // 'inpt' = joiner → host input packets, 'stte' = host → joiner state

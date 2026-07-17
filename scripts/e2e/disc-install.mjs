@@ -16,7 +16,7 @@ await page.evaluate(() => localStorage.setItem("cb.boot.mobileWarningDismissed",
 const result = await page.evaluate(async (base) => {
   const { installCore } = await import("/js/packages/install.ts");
   const { verifyBytes, sha256Hex } = await import("/js/packages/verify.ts");
-  const vfs = await import("/js/vfs/index.js");
+  const vfs = await import("/js/vfs/index.ts");
   const { mountIso, ejectIso } = await import("/js/vfs/iso-mount.ts");
 
   // Compute the fixture's real hash so the entry matches what we serve.

@@ -5,8 +5,8 @@
 // no worker/futex is needed; the cb imports are stubbed inert (the smoke
 // commands are pure builtins / in-binary applets).
 import { test, expect, describe } from "bun:test";
-import { runWasi } from "./host.js";
-import { MemVfs } from "./sync-vfs.js";
+import { runWasi } from "./host.ts";
+import { MemVfs } from "./sync-vfs.ts";
 
 const dec = new TextDecoder();
 

@@ -30,7 +30,7 @@ await page.evaluate(() => {
 
 // 1. Base map.
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.js");
+  const reg = await import("/js/app-registry.ts");
   await reg.openApp("atlas");
 });
 const win = page.locator('.tk-window[app="atlas"]');
@@ -45,7 +45,7 @@ await win.screenshot({ path: `${OUT}/atlas-base.png` });
 const installed = await page.evaluate(async (base) => {
   const { installCore } = await import("/js/packages/install.ts");
   const { verifyBytes, sha256Hex } = await import("/js/packages/verify.ts");
-  const vfs = await import("/js/vfs/index.js");
+  const vfs = await import("/js/vfs/index.ts");
   const { mountIso } = await import("/js/vfs/iso-mount.ts");
   const buf = new Uint8Array(await (await fetch(base + "/test-fixtures/atlas-data.iso")).arrayBuffer());
   const entry = {

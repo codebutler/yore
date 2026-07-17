@@ -24,8 +24,8 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.js";
-import { isMobile } from "../../mobile.js";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
+import { isMobile } from "../../mobile.ts";
 import { VOICES } from "./drums.ts";
 import { createSequencer, type SequencerVoice } from "./sequencer.ts";
 import { STEP_COUNT, clampBpm, loadState, saveState as persistState } from "./store.ts";
@@ -51,7 +51,8 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
     voices: VOICES as unknown as readonly SequencerVoice[],
     getBpm: () => bpm,
     ensureAudio,
-    getAudioCtx,
+    // The sequencer only calls this after ensureAudio(), so the context exists.
+    getAudioCtx: () => getAudioCtx()!,
     getMasterGain,
   });
   const { playing, playhead: currentStep } = seq;

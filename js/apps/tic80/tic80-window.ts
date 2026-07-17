@@ -18,11 +18,11 @@
 // (the shared js/wasm-fs createVfsMirror). On first launch ever the bundled
 // cartridges are copied into /Home/TIC-80 (into the VFS, so Filer deletes stick).
 
-import { write, readBlob } from "../../vfs/index.js";
+import { write, readBlob } from "../../vfs/index.ts";
 import { readVfsTree, ensureVfsDir, createVfsMirror } from "../../wasm-fs/index.ts";
-import { alertDialog } from "../../dialog.js";
+import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { WINDOW_SEL } from "../../window-manager/window-el.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.ts";
 import type { FsBridge, EngineInstance } from "./engine.ts";
 
 // The VFS folder bridged to TIC-80's filesystem.

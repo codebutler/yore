@@ -15,8 +15,8 @@ import {
   listRunningProcesses,
   listActiveServices,
   quitApp,
-} from "../../app-registry.js";
-import { moveToTrash, stat } from "../../vfs/index.js";
+} from "../../app-registry.ts";
+import { moveToTrash, stat } from "../../vfs/index.ts";
 import { ejectBySourceId } from "../../vfs/iso-mount.ts";
 
 const DISCS_DIR = "/Home/Library/Discs";

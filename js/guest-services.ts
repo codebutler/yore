@@ -18,11 +18,11 @@
 import { serveCtlTcp } from "./guest-ctl/tcp.ts";
 import type { CtlSeams } from "./guest-ctl/protocol.ts";
 import { serveNinePTcp } from "./ninep-tcp.ts";
-import { openApp, APPS } from "./app-registry.js";
-import { openEntry } from "./file-opener.js";
-import { copyText, getClipboardText } from "./clipboard.js";
-import { notify } from "./notify.js";
-import * as vfs from "./vfs/index.js";
+import { openApp, APPS } from "./app-registry.ts";
+import { openEntry } from "./file-opener.ts";
+import { copyText, getClipboardText } from "./clipboard.ts";
+import { notify } from "./notify.ts";
+import * as vfs from "./vfs/index.ts";
 
 let registered = false;
 

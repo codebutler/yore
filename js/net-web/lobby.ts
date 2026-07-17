@@ -11,10 +11,10 @@
 // Exposes the request/response action handles so host.js and client.js
 // can use them without re-entering Trystero.
 
-import { getTrystero, noteActivity, SELF } from "../network/index.js";
-import { installPresenceProtocol } from "../network/presence.js";
-import { getWebIdentity, getServingEnabledSync } from "./config.js";
-import { emit as busEmit } from "../bus.js";
+import { getTrystero, noteActivity, SELF } from "../network/index.ts";
+import { installPresenceProtocol } from "../network/presence.ts";
+import { getWebIdentity, getServingEnabledSync } from "./config.ts";
+import { emit as busEmit } from "../bus.ts";
 import {
   ROOM,
   APP_ID,
@@ -98,7 +98,7 @@ export function isStarted() {
 export async function start() {
   if (room) return;
   const trystero = getTrystero();
-  room = trystero.joinRoom({ appId: APP_ID }, ROOM) as NetWebRoom;
+  room = trystero.joinRoom({ appId: APP_ID }, ROOM) as unknown as NetWebRoom;
 
   const [sendReq, recvReq] = room.makeAction<WebReqPayload>(ACT_REQ);
   const [sendResp, recvResp] = room.makeAction<WebRespPayload>(ACT_RESP);

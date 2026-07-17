@@ -10,16 +10,16 @@
 
 import { toolkitApp, mountToolkitWindow } from "../../gui-app.ts";
 import type { AddressBookCard } from "../../address-book.ts";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
-import { toggleAppVisibility, loadAppModule } from "../../app-registry.js";
-import { on as busOn, emit as busEmit } from "../../bus.js";
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
+import { toggleAppVisibility, loadAppModule } from "../../app-registry.ts";
+import { on as busOn, emit as busEmit } from "../../bus.ts";
 import {
   moveToTrash,
   pathFor,
   removeById,
   move as vfsMove,
   stat as vfsStat,
-} from "../../vfs/index.js";
+} from "../../vfs/index.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import {
   listFolder,

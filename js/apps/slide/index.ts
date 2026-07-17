@@ -15,11 +15,11 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
-} from "../../vfs/index.js";
-import { followById } from "../../follow-by-id.js";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
-import { on as busOn } from "../../bus.js";
-import { getAllInstanceWindows } from "../../app-mount.js";
+} from "../../vfs/index.ts";
+import { followById } from "../../follow-by-id.ts";
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
+import { on as busOn } from "../../bus.ts";
+import { getAllInstanceWindows } from "../../app-mount.ts";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
 import { makeShareInfo } from "../../collab/share-dialogs.ts";
 import { buildJoinUrl } from "../../collab/invite.ts";
@@ -88,7 +88,7 @@ async function ensureParentFolders(path: string): Promise<void> {
 }
 
 function liveSlides(): SlideWin[] {
-  return getAllInstanceWindows("slide");
+  return getAllInstanceWindows("slide") as SlideWin[];
 }
 function isWinVisible(win: SlideWin): boolean {
   return !win.classList.contains("minimized") && !win.dataset.closed;
@@ -365,8 +365,8 @@ export function create() {
       await ensureParentFolders(target).catch(() => null);
       entryStat = await vfsWrite(target, draftBody());
     }
-    const id = entryStat.id;
-    const startPath = entryStat.path;
+    const id = entryStat.id!;
+    const startPath = entryStat.path!;
     let entryRef: SlideEntry | undefined;
     const { win, value: view } = await mountToolkitInstanceWindow(
       {
@@ -403,19 +403,20 @@ export function create() {
   function wireOwnerWindow(entry: SlideEntry): void {
     entry.win._history = entry.history;
     entry.win._revert = {
-      enabled: () => !entry.shareMod?.isSharing(entry) && isWritablePath(entry.path),
+      enabled: () => !entry.shareMod?.isSharing(entry) && isWritablePath(entry.path!),
       flush: () => entry.driver?.flushSave(),
       apply: async () => {
-        const { readById } = await import("../../vfs/index.js");
+        const { readById } = await import("../../vfs/index.ts");
         const { parseStack } = await import("./model.ts");
-        const rec = await readById(entry.id).catch(() => null);
+        const rec = await readById(entry.id!).catch(() => null);
         entry.stack = parseStack(rec?.body || "");
         entry.driver?.gotoCard(entry.stack.current);
         entry.history?.sync();
       },
     };
     entry.unfollow = followById(entry.id as string, {
-      onPath: (newPath: string) => {
+      onPath: (newPath) => {
+        if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
         entry.win.setTitle(pathLabel(newPath));
       },

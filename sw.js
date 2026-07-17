@@ -32,23 +32,16 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
-// Cross-origin isolation — this SW must SUSTAIN it, not just coexist with it.
-// gh-pages can't send COOP/COEP, so isolation is bootstrapped by
-// coi-serviceworker.js (the first <script> in index.html). But a scope holds
-// exactly ONE service-worker registration: registering THIS worker replaces
-// coi's. If the documents this worker serves lack the isolation headers, the
-// next reload's page has crossOriginIsolated === false, coi's bootstrap
-// re-registers itself (replacing us) and force-reloads — and the two workers
-// flap forever. Symptoms of the flap: loads where sw.js controls but the page
-// is NOT isolated (SharedArrayBuffer gone → the Linux/Terminal wasm workers
-// die opaquely), and loads where the first startup `.ts` import races the
-// takeover (gh-pages serves raw `.ts` as `video/mp2t` → module load fails).
-// Stamping the same headers coi-serviceworker injects (and dev-server.py
-// sends natively) keeps every page served by this worker isolated, so coi's
-// bootstrap stays dormant and the registration is stable.
+// Cross-origin isolation — this SW OWNS it (issue #625). gh-pages can't send
+// COOP/COEP, so this worker stamps the headers on every same-origin response,
+// documents included: boot.js registers this worker before importing any
+// module, and on hosts without native headers the first visit reloads once so
+// the document itself is served through here → crossOriginIsolated. (This
+// subsumed the old coi-serviceworker bootstrap — one worker, one job, no
+// two-registration flap. dev-server.py sends the headers natively, so the
+// stamp is a no-op difference there.)
 // `status 0` / opaqueredirect responses pass through untouched (navigation
-// redirects — reconstructing them breaks redirect semantics; same guard as
-// coi-serviceworker).
+// redirects — reconstructing them breaks redirect semantics).
 function withIsolationHeaders(res) {
   if (res.status === 0 || res.type === "opaqueredirect") return res;
   const headers = new Headers(res.headers);

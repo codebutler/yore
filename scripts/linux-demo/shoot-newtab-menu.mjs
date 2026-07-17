@@ -21,7 +21,7 @@ await page.addInitScript(() => { try { localStorage.setItem("cb.boot.mobileWarni
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
 await page.waitForSelector("cb-taskbar", { timeout: 20000 });
 
-await page.evaluate(async () => { const r = await import("/js/app-registry.js"); await r.openApp("terminal"); });
+await page.evaluate(async () => { const r = await import("/js/app-registry.ts"); await r.openApp("terminal"); });
 await page.waitForSelector('.tk-window[app="terminal"]', { timeout: 15000 });
 await new Promise((r) => setTimeout(r, 3000)); // let the first tab settle
 

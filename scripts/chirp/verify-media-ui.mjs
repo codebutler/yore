@@ -10,7 +10,7 @@ await page.waitForTimeout(800);
 if (await page.$("#bsod")) throw new Error("BSOD on boot");
 
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.js");
+  const reg = await import("/js/app-registry.ts");
   await reg.openApp("chirp");
 });
 await page.waitForSelector('.tk-window[app="chirp"]', { timeout: 5000 });

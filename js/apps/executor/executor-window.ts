@@ -186,7 +186,21 @@ export function createExecutorDriver(
     return new Promise((resolve) => m.FS.syncfs(false, () => resolve()));
   }
 
-  type VfsModule = typeof import("../../vfs/index.js");
+  type VfsModule = typeof import("../../vfs/index.ts");
+
+  // A VFS entry carrying classic-Mac xattrs. vfs.list/stat return the loose
+  // VfsEntry (mac fields via its index signature, typed `unknown`); this is
+  // the concrete slice this driver reads. path/name are always present on a
+  // real listing row.
+  interface MacEntry {
+    name: string;
+    path: string;
+    type?: string;
+    macType?: string;
+    macCreator?: string;
+    finderFlags?: number;
+    forks?: { rsrc?: Blob } | null;
+  }
 
   // ── BasiliskII sidecar translation (phase 3 plan B; see
   //    js/vfs/plugins/classic-mac/basilisk-sidecars.ts) ──
@@ -203,7 +217,7 @@ export function createExecutorDriver(
   ): Promise<{ path: string; bytes: Uint8Array }[]> {
     const out: { path: string; bytes: Uint8Array }[] = [];
     const walk = async (dir: string, rel: string): Promise<void> => {
-      const kids = await vfs.list(dir).catch(() => []);
+      const kids = (await vfs.list(dir).catch(() => [])) as MacEntry[];
       for (const k of kids) {
         const krel = rel ? rel + "/" + k.name : k.name;
         if (k.type === "folder") {
@@ -219,8 +233,8 @@ export function createExecutorDriver(
           out.push({
             path: sc.finf,
             bytes: encodeFInfo({
-              macType: k.macType,
-              macCreator: k.macCreator,
+              macType: k.macType!, // guaranteed by hasFinf
+              macCreator: k.macCreator!,
               finderFlags: k.finderFlags ?? 0,
             }),
           });
@@ -401,7 +415,7 @@ export function createExecutorDriver(
       const rel = path.slice(USER_DIR.length + 1);
       if (!rel || rel.includes("/.")) return;
       const sc = sidecarPathsFor(rel);
-      const rec = await vfs.stat(path).catch(() => null);
+      const rec = (await vfs.stat(path).catch(() => null)) as MacEntry | null;
       if (!rec || rec.type === "folder") {
         raw.removePath(sub(sc.rsrc));
         raw.removePath(sub(sc.finf));
@@ -433,7 +447,7 @@ export function createExecutorDriver(
   // already exists (fresh install ran first), children move over
   // individually and the emptied legacy folder is removed.
   async function migrateLegacyMacDir(): Promise<void> {
-    const vfs = await import("../../vfs/index.js");
+    const vfs = await import("../../vfs/index.ts");
     const legacy = await vfs.stat(LEGACY_USER_DIR).catch(() => null);
     if (!legacy || legacy.type !== "folder") return;
     const dest = await vfs.stat(USER_DIR).catch(() => null);
@@ -442,7 +456,7 @@ export function createExecutorDriver(
       await vfs.move(LEGACY_USER_DIR, USER_DIR);
       return;
     }
-    const kids = await vfs.list(LEGACY_USER_DIR).catch(() => []);
+    const kids = (await vfs.list(LEGACY_USER_DIR).catch(() => [])) as MacEntry[];
     for (const k of kids) {
       await vfs
         .move(k.path, USER_DIR + "/" + k.name)
@@ -467,7 +481,7 @@ export function createExecutorDriver(
       });
       // Records carrying Mac xattrs seed .finf/.rsrc sidecars alongside
       // their data forks, so the guest sees real type/creator + forks.
-      const vfsMod: VfsModule = await import("../../vfs/index.js");
+      const vfsMod: VfsModule = await import("../../vfs/index.ts");
       const sidecars = await collectSidecarFiles(vfsMod).catch((e: unknown) => {
         console.warn("[executor] sidecar seed failed:", e);
         return [] as { path: string; bytes: Uint8Array }[];

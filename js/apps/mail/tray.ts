@@ -1,4 +1,4 @@
-import { add as addTray, update as updateTray } from "../../taskbar/tray.js";
+import { add as addTray, update as updateTray } from "../../taskbar/tray.ts";
 
 let registered = false;
 let lastCount = 0;

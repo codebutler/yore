@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { test, expect } from "bun:test";
-import { createPermissionGate, PermissionError, PERMISSIONS_PREF_KEY } from "./permissions.js";
+import { createPermissionGate, PermissionError, PERMISSIONS_PREF_KEY } from "./permissions.ts";
 
 function makeGate({ saved = {}, answer } = {}) {
   let store = { ...saved };

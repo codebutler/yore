@@ -33,7 +33,7 @@ import {
   encode,
   decode,
 } from "../../../vendor/linux-wasm/runtime/ninep/protocol.js";
-import { mimeForName } from "../mime.js";
+import { mimeForName } from "../mime.ts";
 
 const ROOT_FID = 0;
 const MAXWELEM = 16; // 9P spec: max path components per Twalk

@@ -15,8 +15,8 @@ import { keymap, Prec } from "../../../vendor/codemirror/codemirror.mjs";
 import { yCollab, yUndoManagerKeymap } from "../../../vendor/y-codemirror/y-codemirror.mjs";
 import { joinSession } from "../../collab/y-session.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../collab/invite.ts";
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.js";
-import { networkState } from "../../network/index.js";
+import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.ts";
+import { networkState } from "../../network/index.ts";
 import { cursorColorForPubkey } from "../../cursor-colors.ts";
 
 const APP_ID = "cb-text";

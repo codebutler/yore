@@ -34,7 +34,7 @@
 // Shared by host.js (serving peers) and Surf (previewing your own pages),
 // so the hit counter ticks identically whether you or a visitor loads it.
 
-import { createVM } from "../wren/index.js";
+import { createVM } from "../wren/index.ts";
 import { kvSnapshot, kvSet } from "./storage.ts";
 import { wrenStrExpr, wrenKeysVals } from "./wren-encode.ts";
 

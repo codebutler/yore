@@ -3,7 +3,7 @@
 // synthesised since the soundfont collection has no drum kit, only melodic
 // instruments.
 
-import { getAudioCtx, loadScript } from "../../audio.js";
+import { getAudioCtx, loadScript } from "../../audio.ts";
 
 const SOUNDFONT_PLAYER_URL = new URL(
   "../../../vendor/soundfont-player/soundfont-player.js",
@@ -205,7 +205,7 @@ export class SoundfontBackend {
       const v = this.instruments.get(name) ?? null;
       return v instanceof Promise ? await v : v;
     }
-    const audioCtx = getAudioCtx();
+    const audioCtx = getAudioCtx()!;
     const Soundfont = globalWithSoundfont.Soundfont;
     if (!Soundfont) return null;
     const promise = Soundfont.instrument(audioCtx, name, {
@@ -244,7 +244,7 @@ export class SoundfontBackend {
 
   async play(fromSec: number) {
     if (!this.currentMidi) return;
-    const audioCtx = getAudioCtx();
+    const audioCtx = getAudioCtx()!;
     this.startTime = audioCtx.currentTime + 0.05 - fromSec;
     this.trackCursors = this.currentMidi.tracks.map((track) => {
       let i = 0;
@@ -258,7 +258,7 @@ export class SoundfontBackend {
 
   _tick() {
     if (!this.playing || !this.currentMidi) return;
-    const audioCtx = getAudioCtx();
+    const audioCtx = getAudioCtx()!;
     const horizon = audioCtx.currentTime - this.startTime + SCHEDULE_AHEAD;
     this.currentMidi.tracks.forEach((track, i) => {
       if (track.notes.length === 0) return;
@@ -308,7 +308,7 @@ export class SoundfontBackend {
 
   pause() {
     if (!this.playing) return;
-    const audioCtx = getAudioCtx();
+    const audioCtx = getAudioCtx()!;
     this.pausedAt = Math.max(
       0,
       Math.min(this.currentMidi?.duration ?? 0, audioCtx.currentTime - this.startTime),
@@ -336,7 +336,7 @@ export class SoundfontBackend {
 
   getPositionSec() {
     if (this.playing) {
-      const audioCtx = getAudioCtx();
+      const audioCtx = getAudioCtx()!;
       return Math.max(0, audioCtx.currentTime - this.startTime);
     }
     return this.pausedAt;
@@ -437,7 +437,7 @@ export class SoundfontBackend {
   }
 
   _playKick(when: number, v: number) {
-    const audioCtx = getAudioCtx();
+    const audioCtx = getAudioCtx()!;
     const osc = audioCtx.createOscillator();
     const g = audioCtx.createGain();
     osc.frequency.setValueAtTime(150, when);
@@ -446,14 +446,14 @@ export class SoundfontBackend {
     g.gain.exponentialRampToValueAtTime(0.95 * v, when + 0.005);
     g.gain.exponentialRampToValueAtTime(0.001, when + 0.2);
     osc.connect(g);
-    g.connect(this.destination);
+    g.connect(this.destination!);
     osc.start(when);
     osc.stop(when + 0.25);
     this._track(osc);
   }
 
   _playSnare(when: number, v: number) {
-    const audioCtx = getAudioCtx();
+    const audioCtx = getAudioCtx()!;
     const osc = audioCtx.createOscillator();
     osc.type = "triangle";
     osc.frequency.value = 210;
@@ -461,7 +461,7 @@ export class SoundfontBackend {
     oscG.gain.setValueAtTime(0.4 * v, when);
     oscG.gain.exponentialRampToValueAtTime(0.001, when + 0.09);
     osc.connect(oscG);
-    oscG.connect(this.destination);
+    oscG.connect(this.destination!);
     osc.start(when);
     osc.stop(when + 0.1);
     this._track(osc);
@@ -479,14 +479,14 @@ export class SoundfontBackend {
     g.gain.exponentialRampToValueAtTime(0.001, when + 0.12);
     src.connect(hp);
     hp.connect(g);
-    g.connect(this.destination);
+    g.connect(this.destination!);
     src.start(when);
     src.stop(when + 0.15);
     this._track(src);
   }
 
   _playHat(when: number, v: number, decay: number) {
-    const audioCtx = getAudioCtx();
+    const audioCtx = getAudioCtx()!;
     const bufLen = Math.floor(audioCtx.sampleRate * decay);
     const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
     const d = buf.getChannelData(0);
@@ -501,14 +501,14 @@ export class SoundfontBackend {
     g.gain.exponentialRampToValueAtTime(0.001, when + decay);
     src.connect(hp);
     hp.connect(g);
-    g.connect(this.destination);
+    g.connect(this.destination!);
     src.start(when);
     src.stop(when + decay + 0.02);
     this._track(src);
   }
 
   _playCymbal(when: number, v: number) {
-    const audioCtx = getAudioCtx();
+    const audioCtx = getAudioCtx()!;
     const bufLen = Math.floor(audioCtx.sampleRate * 0.6);
     const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
     const d = buf.getChannelData(0);
@@ -522,14 +522,14 @@ export class SoundfontBackend {
     g.gain.value = 0.28 * v;
     src.connect(hp);
     hp.connect(g);
-    g.connect(this.destination);
+    g.connect(this.destination!);
     src.start(when);
     src.stop(when + 0.65);
     this._track(src);
   }
 
   _playTom(when: number, v: number, noteNum: number) {
-    const audioCtx = getAudioCtx();
+    const audioCtx = getAudioCtx()!;
     const baseFreq = 90 + (noteNum - 41) * 18;
     const osc = audioCtx.createOscillator();
     osc.frequency.setValueAtTime(baseFreq, when);
@@ -538,7 +538,7 @@ export class SoundfontBackend {
     g.gain.setValueAtTime(0.5 * v, when);
     g.gain.exponentialRampToValueAtTime(0.001, when + 0.28);
     osc.connect(g);
-    g.connect(this.destination);
+    g.connect(this.destination!);
     osc.start(when);
     osc.stop(when + 0.3);
     this._track(osc);

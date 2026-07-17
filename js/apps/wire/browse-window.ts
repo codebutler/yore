@@ -22,7 +22,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
-import { showWindowGroup } from "../../window-actions.js";
+import { showWindowGroup } from "../../window-actions.ts";
 import * as net from "./net.ts";
 import * as peerState from "./peer-state.ts";
 import * as transfer from "./transfer.ts";

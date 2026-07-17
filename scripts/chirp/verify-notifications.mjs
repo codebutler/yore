@@ -11,7 +11,7 @@ await page.waitForTimeout(800);
 if (await page.$("#bsod")) throw new Error("BSOD on boot");
 
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.js");
+  const reg = await import("/js/app-registry.ts");
   await reg.openApp("chirp");
 });
 await page.waitForSelector('.tk-window[app="chirp"]', { timeout: 5000 });
@@ -25,7 +25,7 @@ const counts = await page.evaluate(async () => {
   const net = await import("/js/chirp/net.ts");
   const proto = await import("/js/chirp/protocol.ts");
   const store = await import("/js/chirp/store.ts");
-  const id = await import("/js/identity.js");
+  const id = await import("/js/identity.ts");
   const me = await id.loadOrCreate();
   const mine = await net.post("original post for notifs");
   // throwaway author
@@ -47,12 +47,12 @@ if (counts.derived < 2) throw new Error("derivation wrong: " + JSON.stringify(co
 
 // Re-open so the app hydrates the crafted events from `seen`, then view the tab.
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.js");
+  const reg = await import("/js/app-registry.ts");
   reg.killApp("chirp");
 });
 await page.waitForTimeout(300);
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.js");
+  const reg = await import("/js/app-registry.ts");
   await reg.openApp("chirp");
 });
 await page.waitForSelector('.tk-window[app="chirp"]', { timeout: 5000 });

@@ -11,13 +11,13 @@
 // auto-connect): first use boots the kernel on demand, later uses share it.
 // Kernel boot + console multiplexing live in js/linux/kernel-service.js.
 
-import { loadAppModule, registerService, quitApp, openApp, APPS } from "../../app-registry.js";
+import { loadAppModule, registerService, quitApp, openApp, APPS } from "../../app-registry.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
-import * as tray from "../../taskbar/tray.js";
-import * as vfs from "../../vfs/index.js";
-import { openEntry } from "../../file-opener.js";
-import { copyText, getClipboardText } from "../../clipboard.js";
-import { notify, notifyProgress } from "../../notify.js";
+import * as tray from "../../taskbar/tray.ts";
+import * as vfs from "../../vfs/index.ts";
+import { openEntry } from "../../file-opener.ts";
+import { copyText, getClipboardText } from "../../clipboard.ts";
+import { notify, notifyProgress } from "../../notify.ts";
 import { createKernelService } from "../../linux/kernel-service.ts";
 import { collectApplications, groupApplications } from "../../linux/desktop-entries.ts";
 import { GUEST_FS_MOUNT } from "../../linux/guest-fs.ts";
@@ -142,7 +142,7 @@ export function create() {
     try {
       // The live mount is the source of truth — consult it first, and use the
       // kernel state only to word the placeholder when it isn't there.
-      entries = await vfs.list(APPLICATIONS_DIR);
+      entries = (await vfs.list(APPLICATIONS_DIR)) as DesktopFileEntry[];
     } catch {
       return [
         kernel.isBooted()
@@ -207,7 +207,7 @@ export function create() {
   // Open a Terminal window whose first tab runs the Linux shell. Terminal owns
   // the window (app:"terminal") — launcher/tray entry points are just this.
   function openTerminal() {
-    return loadAppModule("terminal").then((terminal) => terminal.openWith({ shell: "linux" }));
+    return loadAppModule("terminal").then((terminal) => terminal.openWith?.({ shell: "linux" }));
   }
 
   // Published intent (Phase 4a): launch a guest Wayland GUI app. Boots the kernel

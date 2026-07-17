@@ -3,7 +3,7 @@
 // other apps can hand off to the right help page via loadAppModule("help").
 
 import { toolkitApp } from "../../gui-app.ts";
-import { APPS as APPS_RAW } from "../../app-registry.js";
+import { APPS as APPS_RAW } from "../../app-registry.ts";
 
 const APPS = APPS_RAW as Record<string, { help?: string }>;
 import { buildHelpView, type HelpView } from "./view.ts";

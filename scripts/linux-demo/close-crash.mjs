@@ -42,14 +42,14 @@ const panicked = () => page.evaluate(() =>
   [...document.querySelectorAll('.tk-window[app="terminal"]')].some((e) => /panic/i.test(e.textContent || "")));
 
 // Open Linux, let the kernel boot to a prompt.
-await page.evaluate(async () => { const r = await import("/js/app-registry.js"); await r.openApp("linux"); });
+await page.evaluate(async () => { const r = await import("/js/app-registry.ts"); await r.openApp("linux"); });
 await new Promise((r) => setTimeout(r, 20000));
 if (await panicked()) { console.log("[close-crash] INCONCLUSIVE — boot panic (#108); re-run"); await browser.close(); stop(); process.exit(2); }
 
 // Close the window through the real close path (× → closeWindow): SIGHUPs the
 // session, disposes the renderer, then the kernel respawns the shell.
 await page.evaluate(async () => {
-  const { closeWindow } = await import("/js/window-actions.js");
+  const { closeWindow } = await import("/js/window-actions.ts");
   const win = document.querySelector('.tk-window[app="terminal"]');
   if (!win) throw new Error("no linux window to close");
   await closeWindow(win);

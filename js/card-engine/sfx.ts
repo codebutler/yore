@@ -13,7 +13,7 @@
 // Master mute lives in localStorage as cb-cards-muted. App's "mute"
 // toggle just calls setMuted(); state survives reloads.
 
-import { storage } from "../app-state.js";
+import { storage } from "../app-state.ts";
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;

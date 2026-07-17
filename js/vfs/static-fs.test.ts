@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { describe, expect, test } from "bun:test";
-import { staticFs } from "./static-fs.js";
+import { staticFs } from "./static-fs.ts";
 
 function makeFs() {
   return staticFs({

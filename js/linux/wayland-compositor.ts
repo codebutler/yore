@@ -32,16 +32,16 @@ import type {
   CompositorSession,
   AppContext,
 } from "../../vendor/greenfield/greenfield.d.mts";
-import { mountWindow } from "../app-mount.js";
+import { mountWindow } from "../app-mount.ts";
 import {
   closeWindow,
   minimizeWindow,
   maximizeWindow,
   unmaximizeWindow,
-} from "../window-actions.js";
-import { activateWindow, workingArea } from "../window-manager/index.js";
+} from "../window-actions.ts";
+import { activateWindow, workingArea } from "../window-manager/index.ts";
 import { computeResizeGeometry } from "./wl-resize.ts";
-import { getResizingWindow } from "../state.js";
+import { getResizingWindow } from "../state.ts";
 
 // Module-level guard: a Greenfield session owns process-global state (the single
 // window `message` listener for web-app frames, the wasm libs). Only one

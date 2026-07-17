@@ -17,13 +17,13 @@ import {
   accent,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { on } from "../../bus.js";
+import { on } from "../../bus.ts";
 import {
   quitApp,
   killApp,
   TOPIC_PROCESSES_CHANGED,
   TOPIC_SERVICES_CHANGED,
-} from "../../app-registry.js";
+} from "../../app-registry.ts";
 import { listProcessRows, processSummary, type ProcessRow } from "./catalog.ts";
 import { monBtn, monKillBtn } from "./chrome.ts";
 

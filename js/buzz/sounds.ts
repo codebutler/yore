@@ -3,7 +3,7 @@
 // is loaded lazily on first sound play so users who never sign on
 // don't pay for it.
 
-import { current as currentIdentity } from "../identity.js";
+import { current as currentIdentity } from "../identity.ts";
 
 // Tone.js ships with no .d.ts (vendor/tone/tone.mjs is a bare bundle), so
 // this is a narrow structural view of exactly the surface this file

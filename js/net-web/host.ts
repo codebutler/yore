@@ -14,7 +14,7 @@
 // the same starter, so "never published" isn't a special case here.
 // Responses carry our hostname so the client can label this pubkey.
 
-import { stat as vfsStat, list as vfsList } from "../vfs/index.js";
+import { stat as vfsStat, list as vfsList } from "../vfs/index.ts";
 import {
   KIND_INFO,
   KIND_GET,
@@ -26,10 +26,10 @@ import {
   type WebPageEntry,
 } from "./protocol.ts";
 import { getActions } from "./lobby.ts";
-import { PUBLIC_ROOT, getWebIdentity, getServingEnabledSync } from "./config.js";
+import { PUBLIC_ROOT, getWebIdentity, getServingEnabledSync } from "./config.ts";
 import { renderPage } from "./render.ts";
 import { logRequest } from "./request-log.ts";
-import { SELF } from "../network/index.js";
+import { SELF } from "../network/index.ts";
 
 let started = false;
 
@@ -125,7 +125,7 @@ function normalizeRel(p: string) {
 async function listPages(dir: string): Promise<WebPageEntry[]> {
   let entries: VfsEntry[] = [];
   try {
-    entries = await vfsList(dir);
+    entries = (await vfsList(dir)) as VfsEntry[];
   } catch {
     return [];
   }
@@ -151,7 +151,7 @@ const INDEX_RE = /^index(\.\w+)?$/i;
 async function folderIndex(fullDir: string): Promise<string | null> {
   let entries: VfsEntry[] = [];
   try {
-    entries = await vfsList(fullDir);
+    entries = (await vfsList(fullDir)) as VfsEntry[];
   } catch {
     return null;
   }
@@ -196,7 +196,7 @@ async function servePage(
   let full = rel0 === "/" ? PUBLIC_ROOT : PUBLIC_ROOT + rel0;
   let rec: VfsEntry | null;
   try {
-    rec = await vfsStat(full);
+    rec = (await vfsStat(full)) as VfsEntry | null;
   } catch {
     return { ok: false, error: "ENOENT" };
   }
@@ -205,7 +205,7 @@ async function servePage(
     if (!indexPath) return { ok: false, error: "ENOENT" };
     full = indexPath;
     try {
-      rec = await vfsStat(full);
+      rec = (await vfsStat(full)) as VfsEntry | null;
     } catch {
       return { ok: false, error: "ENOENT" };
     }

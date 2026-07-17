@@ -11,7 +11,7 @@
 // the user has put there. reload() disposes every VM and re-scans —
 // triggered by the menu in step 6 or programmatically.
 
-import * as vfs from "../../../vfs/index.js";
+import * as vfs from "../../../vfs/index.ts";
 import { loadScript } from "./runtime.ts";
 import {
   append as consoleAppend,
@@ -55,7 +55,7 @@ function saveDisabledSet(set: Set<unknown>) {
 
 /** Lists every .wren file in the scripts dir with its loaded/enabled state. */
 export async function listScripts() {
-  const entries: WrenFileEntry[] = await vfs.list(SCRIPTS_DIR);
+  const entries: WrenFileEntry[] = (await vfs.list(SCRIPTS_DIR)) as WrenFileEntry[];
   const disabled = getDisabledSet();
   return entries
     .filter((e) => e.type !== "folder" && e.name.endsWith(".wren"))
@@ -143,7 +143,7 @@ async function ensureSeedScripts() {
 }
 
 async function scan() {
-  const entries: WrenFileEntry[] = await vfs.list(SCRIPTS_DIR);
+  const entries: WrenFileEntry[] = (await vfs.list(SCRIPTS_DIR)) as WrenFileEntry[];
   const wrenFiles = entries
     .filter((e) => e.type !== "folder" && e.name.endsWith(".wren"))
     .sort((a, b) => a.name.localeCompare(b.name));

@@ -6,7 +6,7 @@
 // from a /pr-preview/ subpath (or with the `?previewstamp=1` dev override).
 // System chrome, not an app — light-DOM, globally-adopted CSS.
 
-import { importCss } from "./css-import.js";
+import { importCss } from "./css-import.ts";
 
 export async function initPreviewStamp() {
   let stamp;

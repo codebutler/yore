@@ -8,7 +8,7 @@
 // Strokes are batched per-color so the per-frame redraw is ~6 stroke
 // calls regardless of segment count.
 
-import { registerLayer } from "../../canvas-grid.js";
+import { registerLayer } from "../../canvas-grid.ts";
 
 const STEP_HZ = 14;
 const MAX_PIPES = 5;

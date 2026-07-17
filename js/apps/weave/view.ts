@@ -57,12 +57,12 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { storage } from "../../app-state.js";
-import { promptDialog, confirmDialog, alertDialog, textFieldDialog } from "../../dialog.js";
+import { storage } from "../../app-state.ts";
+import { promptDialog, confirmDialog, alertDialog, textFieldDialog } from "../../dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
-import { openApp } from "../../app-registry.js";
-import { getIdentity } from "../../net-fs/identity.js";
-import { SITE_ROOT } from "../../net-web/config.js";
+import { openApp } from "../../app-registry.ts";
+import { getIdentity } from "../../net-fs/identity.ts";
+import { SITE_ROOT } from "../../net-web/config.ts";
 import { wrapPageDoc, isHtmlPath } from "../../markdown.ts";
 import { wireFrame } from "./frame-nav.ts";
 import {
@@ -854,7 +854,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     await doSave();
     let pubkey: string | null = null;
     try {
-      pubkey = (await getIdentity()).pubkey;
+      pubkey = ((await getIdentity()) as { pubkey: string }).pubkey;
     } catch {
       /* no identity → no-op */
     }

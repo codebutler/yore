@@ -8,7 +8,7 @@ page.on("pageerror", (e) => pageErrors.push(e));
 
 await page.goto(`http://localhost:${PORT}/?user=Tester`);
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.js");
+  const reg = await import("/js/app-registry.ts");
   await reg.openApp("chirp");
 });
 await page.waitForSelector('.tk-window[app="chirp"]', { timeout: 5000 });

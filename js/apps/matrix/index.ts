@@ -6,8 +6,8 @@
 // with their glow baked in — the per-frame draw becomes a cheap
 // drawImage instead of fillText + shadowBlur. Press Escape to stop.
 
-import { registerLayer } from "../../canvas-grid.js";
-import { pushHandler } from "../../keyboard.js";
+import { registerLayer } from "../../canvas-grid.ts";
+import { pushHandler } from "../../keyboard.ts";
 
 const TRAIL_MIN = 8;
 const TRAIL_MAX = 22;

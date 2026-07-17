@@ -21,7 +21,7 @@ import {
   OP,
   DATA_OFFSET,
 } from "./futex.ts";
-import { MemVfs, toAsyncVfs, ERRNO } from "./sync-vfs.js";
+import { MemVfs, toAsyncVfs, ERRNO } from "./sync-vfs.ts";
 
 const enc = (s) => new TextEncoder().encode(s);
 const dec = (b) => new TextDecoder().decode(b);

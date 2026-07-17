@@ -12,7 +12,7 @@
 // the surface BODY styles + keyframes (adopted into each window's shadow root).
 
 import { ditherPattern } from "../../../sdk/gui/dither.ts";
-import { getAnalyserFFT, getAnalyserWave } from "../../audio.js";
+import { getAnalyserFFT, getAnalyserWave } from "../../audio.ts";
 import { createSeekBar } from "../../components/seek-bar.ts";
 import * as sequencer from "./sequencer.ts";
 import type { AmpStore, VizMode } from "./store.ts";
@@ -519,7 +519,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     const canvas = vizCanvas;
     const analyserFFT = getAnalyserFFT();
     const analyserWave = getAnalyserWave();
-    if (!canvas || !analyserFFT) return;
+    if (!canvas || !analyserFFT || !analyserWave) return;
     ensureVizCanvas();
     const ctx = canvas.getContext("2d")!;
     const W = canvas.clientWidth;

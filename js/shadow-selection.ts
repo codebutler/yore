@@ -83,7 +83,7 @@ export function savedRangeWithin(root: SelectionRoot, container: HTMLElement) {
 }
 
 // Re-select a previously saved range. No-op for a null/detached range.
-export function restoreRange(root: SelectionRoot, range: Range) {
+export function restoreRange(root: SelectionRoot, range: Range | null) {
   if (!range) return;
   const sel = editorSelection(root);
   if (!sel) return;

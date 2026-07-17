@@ -423,6 +423,7 @@ export function createPageDriver(
   function insertNodeAtRange(node: Node, range: Range | null): void {
     const useRange = range && editor.contains(range.startContainer) ? range : null;
     const sel = editorSelection(entry.root!);
+    if (!sel) return;
     if (useRange) {
       sel.removeAllRanges();
       sel.addRange(useRange);

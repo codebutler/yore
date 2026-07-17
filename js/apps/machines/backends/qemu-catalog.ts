@@ -21,6 +21,30 @@ import type { Profile } from "./backend-types.ts";
 
 const MB = 1024 * 1024;
 
+// The subset of a v86 catalog entry's config this derivation reads. Mirrors
+// v86.ts's own V86Config narrowing (Profile.config is backend-private per
+// backend-types.ts — each backend that reads another's catalog shape narrows
+// it locally at the point of use).
+interface V86MediaImage {
+  url: string;
+  size: number;
+  async?: boolean;
+  use_parts?: boolean;
+  fixed_chunk_size?: number;
+}
+type V86MediaKind = "fda" | "hda" | "cdrom";
+interface V86SourceConfig {
+  state?: unknown;
+  initial_state?: unknown;
+  filesystem?: unknown;
+  bzimage?: unknown;
+  multiboot?: unknown;
+  memory_size?: number;
+  fda?: V86MediaImage;
+  hda?: V86MediaImage;
+  cdrom?: V86MediaImage;
+}
+
 // Whole images are fetched into MEMFS (no streaming/chunked reads like v86's
 // async mode), so cap what a derived profile may pull.
 const MAX_MEDIA_BYTES = 256 * MB;
@@ -102,11 +126,11 @@ export function deriveQemuX86Profiles(v86Profiles: Profile[]): Profile[] {
   /** @type {Profile[]} */
   const out: Profile[] = [];
   for (const p of v86Profiles) {
-    const c = p.config as any;
+    const c = p.config as V86SourceConfig;
     if (c.state || c.initial_state || c.filesystem || c.bzimage || c.multiboot) continue;
-    const kinds = ["fda", "hda", "cdrom"].filter((k) => c[k]);
+    const kinds = (["fda", "hda", "cdrom"] as const).filter((k) => c[k]);
     if (kinds.length !== 1) continue;
-    const kind = kinds[0];
+    const kind: V86MediaKind = kinds[0];
     const media = c[kind];
     if (!media?.url || !media.size) continue;
     // Part-streamed (lazy) vs whole-fetch. zstd-compressed parts would need

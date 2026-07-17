@@ -4,34 +4,66 @@ x86 PC emulator in WebAssembly/JavaScript. Used by the Machines app
 (`js/apps/machines/`) to run OS images in the browser.
 
 - Upstream: https://github.com/copy/v86
-- Artifacts: prebuilt from the `latest` GitHub release (engine) + `master` branch `bios/` (BIOS blobs); fetched 2026-06-21
+- Pinned commit: `2f1346b0e7d88d4cbbbcc05fe15b4e369c3de23f` (master @ 2026-07-05)
 - License: BSD-2-Clause (`LICENSE` — see upstream)
 
 ## What's vendored
 
-- `libv86.js` — the v86 JavaScript engine (prebuilt from the `latest` GitHub release:
-  `https://github.com/copy/v86/releases/download/latest/libv86.js`)
-- `v86.wasm` — the v86 WebAssembly binary (same release:
-  `https://github.com/copy/v86/releases/download/latest/v86.wasm`)
-- `bios/seabios.bin` — SeaBIOS x86 BIOS blob (from `master` branch:
-  `https://raw.githubusercontent.com/copy/v86/master/bios/seabios.bin`)
-- `bios/vgabios.bin` — VGA BIOS blob (from `master` branch:
-  `https://raw.githubusercontent.com/copy/v86/master/bios/vgabios.bin`)
+- `libv86.js` — the v86 JavaScript engine, **rebuilt from source** (Closure
+  Compiler) with pc's device patches.
+- `v86.wasm` — the v86 WebAssembly CPU core, **rebuilt from source** (Rust →
+  wasm32) from the same pinned commit. Our patches don't touch the Rust core,
+  but both artifacts are built from one commit so the JS↔wasm ABI always
+  matches.
+- `bios/seabios.bin` — SeaBIOS x86 BIOS blob (unpatched upstream binary).
+- `bios/vgabios.bin` — VGA BIOS blob (unpatched upstream binary).
 
-These are **prebuilt artifacts** — do not hand-edit them. To update, re-download
-from the URLs above.
+**These are SELF-BUILT artifacts** (like `vendor/doom`, `vendor/wren`,
+`vendor/tcpip`) — NOT the pristine `latest` GitHub release. They are rebuilt so
+v86 exposes device capabilities the prebuilt bundle can't reach:
+
+- **Configurable virtio-console NAMED ports** (#642) — the stock bundle
+  hardcodes port names to `virtio-<n>`, so stock qemu-ga can't bind its
+  canonical `/dev/virtio-ports/org.qemu.guest_agent.0` channel. Our patch makes
+  the port count + names configurable.
+- **Configurable virtio-9p mount tag + MULTIPLE 9p devices** (#643) — the stock
+  bundle hardcodes the mount tag to `host9p` and builds one 9p device, so an
+  fs9p-rooted guest (Arch) can't also mount pc's VFS. Our patch adds a
+  per-device mount tag and distinct PCI slots so multiple virtio-9p devices
+  coexist.
+
+See `V86-PATCH.md` for the full story (root cause, the exact JS seams, why the
+prebuilt bundle can't reach these) and `patches/pc-virtio-devices.patch` for the
+source diff.
 
 OS images are NOT vendored — they are fetched at boot from the v86 author's
-image repo (`copy/images`) via `raw.githubusercontent.com`, which sends
-`access-control-allow-origin: *` + `cross-origin-resource-policy: cross-origin`
-(COEP-safe). This is the documented remote-content exception, modeled on
-`js/apps/wasm4/`.
+image repo (`copy/images` / `i.copy.sh`) via `raw.githubusercontent.com`, which
+sends `access-control-allow-origin: *` + `cross-origin-resource-policy:
+cross-origin` (COEP-safe). This is the documented remote-content exception,
+modeled on `js/apps/wasm4/`.
 
-## Refresh
+## Rebuild
+
+The build toolchain is NOT in the default dev container (same as emscripten for
+doom/wren) — install it first:
+
+- `rustc` + `cargo` (rustup; the `wasm32-unknown-unknown` target is added
+  automatically by the script)
+- `clang` (>=15, for `--target=wasm32` — builds softfloat/zstd objects)
+- `java` (>=11, for Closure Compiler)
+- `wget`, `python3`, `git`
+
+Then, from anywhere:
 
 ```bash
-curl -L -o vendor/v86/libv86.js  https://github.com/copy/v86/releases/download/latest/libv86.js
-curl -L -o vendor/v86/v86.wasm   https://github.com/copy/v86/releases/download/latest/v86.wasm
-curl -L -o vendor/v86/bios/seabios.bin https://raw.githubusercontent.com/copy/v86/master/bios/seabios.bin
-curl -L -o vendor/v86/bios/vgabios.bin https://raw.githubusercontent.com/copy/v86/master/bios/vgabios.bin
+bash vendor/v86/build.sh
 ```
+
+It clones the pinned commit, applies `patches/pc-virtio-devices.patch`, builds
+`v86.wasm` (cargo) + `libv86.js` (Closure), and copies all four artifacts into
+`vendor/v86/`. **Never hand-edit the committed `libv86.js` / `v86.wasm`** — edit
+`patches/pc-virtio-devices.patch` (or add a patch) and rebuild.
+
+To bump the upstream commit: change `UPSTREAM_REF` in `build.sh`, re-apply the
+patch against the new tree (fix any conflicts, regenerate the patch), and
+rebuild.

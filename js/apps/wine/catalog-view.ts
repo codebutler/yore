@@ -15,6 +15,7 @@ import {
   StatusBar,
   Sidebar,
   SplitView,
+  SearchField,
   DataTable,
   Progress,
   signal,
@@ -51,11 +52,19 @@ const ALL = "__all__";
 export function buildDemosView(chrome: WindowChrome, opts: DemosViewOpts): DemosViewHandle {
   const rows = signal<DemoRow[]>([]);
   const group = signal<string>(ALL);
+  const query = signal<string>("");
   const selectedId = signal<string | null>(null);
 
-  const filtered = computed(() =>
-    group.get() === ALL ? rows.get() : rows.get().filter((r) => r.demo.group === group.get()),
-  );
+  const filtered = computed(() => {
+    const g = group.get();
+    const q = query.get().trim().toLowerCase();
+    let list = g === ALL ? rows.get() : rows.get().filter((r) => r.demo.group === g);
+    if (q)
+      list = list.filter(
+        (r) => r.demo.label.toLowerCase().includes(q) || r.demo.group.toLowerCase().includes(q),
+      );
+    return list;
+  });
 
   const selectedRow = computed(
     () => filtered.get().find((r) => r.demo.id === selectedId.get()) ?? null,
@@ -88,7 +97,14 @@ export function buildDemosView(chrome: WindowChrome, opts: DemosViewOpts): Demos
       if (r?.installed) opts.onRemove(r.demo);
     });
 
-  const toolbar = new Toolbar().child(openBtn).child(runBtn).child(removeBtn).child(new Spacer());
+  const search = new SearchField(query, { placeholder: "Search programs" }).w(200);
+
+  const toolbar = new Toolbar()
+    .child(openBtn)
+    .child(runBtn)
+    .child(removeBtn)
+    .child(new Spacer())
+    .child(search);
 
   const table = new DataTable<DemoRow>()
     .columns([

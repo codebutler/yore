@@ -14,7 +14,7 @@
 // Filesystem: MEMFS. ~/.executor (System Folder, prefs, cnid map) is an
 // IDBFS mount restored before main() runs and flushed periodically + at
 // teardown, so Mac-side prefs and anything saved into the System Folder
-// survive relaunch. /Home/Mac (pc VFS) ↔ vol:/mac is a live two-way mirror
+// survive relaunch. /Home/Library/Mac (pc VFS) ↔ vol:/mac is a live two-way
 // (the shared createVfsMirror, same as Wine/DOSBox): seeded before boot,
 // then guest writes flush back into the VFS (version history applies) and
 // Filer-side changes push into the running Mac. AppleDouble "%name"
@@ -32,7 +32,7 @@ import {
 } from "../../wasm-fs/index.ts";
 import { installCanvasRefocus } from "../../wasm-canvas.ts";
 import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
-import { executorDecorations } from "./settings.ts";
+import { executorDecorations, MAC_DIR, MAC_DISKS_DIR } from "./settings.ts";
 
 // Rootless (frameless) window mode — each Mac window becomes a real pc
 // window via the engine's pc-bridge (see rootless-window.ts). The DEFAULT;
@@ -43,16 +43,22 @@ function rootlessEnabled(): boolean {
 
 const SCREEN_W = 640;
 const SCREEN_H = 480;
-const USER_DIR = "/Home/Mac";
+// The Mac's disk (MAC_DIR in settings.ts) lives under Library — an
+// app-managed location like /Home/Library/Discs, shell-writable via the
+// USER_WRITABLE_EXCEPTIONS carve-out in js/vfs/index.js so Filer drops
+// keep working. Pre-#632 installs used /Home/Mac; migrateLegacyMacDir()
+// moves it on boot.
+const USER_DIR = MAC_DIR;
+const LEGACY_USER_DIR = "/Home/Mac";
 const GUEST_DIR = "/mac";
 const GUEST_PREFIX = "mac/"; // GUEST_DIR as a bridge-relative prefix
 const IDBFS_DIR = "/home/web_user/.executor";
-// HFS disk images dropped in /Home/Mac/Disks mount as real Mac volumes:
+// HFS disk images dropped in the Mac folder's Disks/ mount as real Mac volumes:
 // MacVolumes (env override, see fileMisc.cpp InitPaths) points at the
 // mirrored guest twin, so boot mounts what's already there and the
 // Browser's File > Check For Disk (patched to rescan MacVolumes) picks up
 // images dropped while the Mac is running.
-const DISKS_DIR = USER_DIR + "/Disks";
+const DISKS_DIR = MAC_DISKS_DIR;
 const GUEST_DISKS = GUEST_DIR + "/Disks";
 const SYNC_INTERVAL_MS = 30_000;
 
@@ -150,7 +156,7 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
   }
 
   // The shared bridge is FS-root-relative; the mirror wants paths relative
-  // to /Home/Mac. Confine + remap everything to the /mac subtree.
+  // to the Mac folder. Confine + remap everything to the /mac subtree.
   function setupMirror(m: ExecutorModule): void {
     const raw = createFsBridge(m.FS, { sysDirs: SYS_DIRS });
     const sub = (rel: string): string => GUEST_PREFIX + rel;
@@ -190,14 +196,41 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
     mirror.install(); // inbound: Filer-side changes → live FS
   }
 
+  // One-time migration: a pre-#632 install's /Home/Mac moves (inode-
+  // preserving folder rename) to /Home/Library/Mac. If the destination
+  // already exists (fresh install ran first), children move over
+  // individually and the emptied legacy folder is removed.
+  async function migrateLegacyMacDir(): Promise<void> {
+    const vfs = await import("../../vfs/index.js");
+    const legacy = await vfs.stat(LEGACY_USER_DIR).catch(() => null);
+    if (!legacy || legacy.type !== "folder") return;
+    const dest = await vfs.stat(USER_DIR).catch(() => null);
+    if (!dest) {
+      await ensureVfsDir("/Home/Library");
+      await vfs.move(LEGACY_USER_DIR, USER_DIR);
+      return;
+    }
+    const kids = await vfs.list(LEGACY_USER_DIR).catch(() => []);
+    for (const k of kids) {
+      await vfs
+        .move(k.path, USER_DIR + "/" + k.name)
+        .catch((e: unknown) => console.warn("[executor] migrate failed:", k.path, e));
+    }
+    const left = await vfs.list(LEGACY_USER_DIR).catch(() => null);
+    if (left && left.length === 0) await vfs.remove(LEGACY_USER_DIR).catch(() => {});
+  }
+
   async function boot(): Promise<void> {
     if (module || bootPromise) return bootPromise ?? undefined;
     bootPromise = (async () => {
+      await migrateLegacyMacDir().catch((e: unknown) =>
+        console.warn("[executor] /Home/Mac migration failed:", e),
+      );
       // Read the user's Mac files up front so preRun can write them
-      // synchronously. ensure:true creates /Home/Mac on first launch so the
-      // drop-folder is discoverable in Filer.
+      // synchronously. ensure:true creates the Mac folder on first launch
+      // so the drop-folder is discoverable in Filer.
       const userFiles = await readVfsTree(USER_DIR, { ensure: true }).catch((e: unknown) => {
-        console.warn("[executor] /Home/Mac import failed:", e);
+        console.warn("[executor]", USER_DIR, "import failed:", e);
         return [] as { path: string; bytes: Uint8Array }[];
       });
       // The disk-image drop folder must exist so it's discoverable in Filer
@@ -275,7 +308,7 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
         compositor.start();
       }
 
-      // Live two-way /Home/Mac ↔ vol:/mac mirror. Installed after boot so
+      // Live two-way Mac-folder ↔ vol:/mac mirror. Installed after boot so
       // the preRun seed isn't echoed back out as guest writes.
       setupMirror(module);
 

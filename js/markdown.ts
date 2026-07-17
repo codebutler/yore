@@ -25,19 +25,24 @@ export function mdToHtml(md: string) {
   return marked.parse(md ?? "") as string;
 }
 
-export function wrapMarkdownHtml(bodyHtml: string | Promise<string>) {
-  return `<!doctype html>
-<html>
-<head>
-<meta charset="utf-8">
-<link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/tokens.css">
-<style>${SCROLLBAR_CSS}</style>
-<style>
-  html, body { margin: 0; padding: 0; }
-  body {
+// The markdown content stylesheet, rooted on a `.md-doc` container class so
+// ONE copy of the rules styles both render targets: the sandboxed-iframe
+// document (`wrapMarkdownHtml` puts the class on <body> — Text preview, Surf,
+// Weave, Beacon, which render user/remote content) and an in-process WebView's
+// nested shadow root (a wrapper <div class="md-doc"> carries it — Help, which
+// renders trusted in-app content; issue #510). The element rules stay bare:
+// both targets are their own selector scope (a document / a shadow root), so
+// they can't leak. Fonts and theme tokens need no <link> in the WebView case —
+// @font-face and :root custom properties from the main document reach through
+// shadow boundaries.
+export const MARKDOWN_CSS = `
+  .md-doc {
     font-family: 'Cairo', sans-serif;
     font-size: 16px;
+    /* An iframe document starts from UA defaults; an in-process WebView
+       INHERITS through the shadow boundary (help) — base.css's chrome
+       letter-spacing would widen the text, so pin it to the iframe look. */
+    letter-spacing: normal;
     line-height: 1.55;
     padding: 32px 40px;
     max-width: 680px;
@@ -99,9 +104,22 @@ export function wrapMarkdownHtml(bodyHtml: string | Promise<string>) {
   th { background: rgb(var(--c-accent) / 0.1); font-weight: 600; }
   del { opacity: 0.6; }
   li > input[type="checkbox"] { margin-right: 6px; vertical-align: middle; }
+`;
+
+export function wrapMarkdownHtml(bodyHtml: string | Promise<string>) {
+  return `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/tokens.css">
+<style>${SCROLLBAR_CSS}</style>
+<style>
+  html, body { margin: 0; padding: 0; }
+${MARKDOWN_CSS}
 </style>
 </head>
-<body>
+<body class="md-doc">
 ${bodyHtml}
 </body>
 </html>`;

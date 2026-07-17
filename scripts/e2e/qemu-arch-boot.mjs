@@ -63,7 +63,13 @@ await page.route(`${channelBase}/1.iso`, (route) =>
 );
 
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
-await page.evaluate(() => localStorage.setItem("cb.boot.mobileWarningDismissed", "1"));
+await page.evaluate(() => {
+  localStorage.setItem("cb.boot.mobileWarningDismissed", "1");
+  // Disable the screensaver ("Never") — a TCG-on-wasm boot leaves the page
+  // idle for minutes, and a saver kicking in would steal the keyboard from
+  // the guest and cover the canvas (cb.saver is read by initScreensaver).
+  localStorage.setItem("cb.saver", JSON.stringify({ timeoutSec: null, enabled: false }));
+});
 // Machines is a .ts app — the page must be SW-controlled before openApp fires
 // the manifest's import("./index.ts") thunk (same dance as qemu-vnet.mjs).
 await page.evaluate(async () => {
@@ -127,7 +133,9 @@ async function canvasHash() {
 }
 
 // Wait for the console to settle (kernel log + shell prompt painted, then
-// nothing for a few seconds). TCG-on-wasm boots take a while.
+// nothing for a while). TCG-on-wasm boots take a while, and the kernel log
+// has multi-second probe pauses mid-boot — require a LONG stable window
+// (8 × 3 s) so a driver-probe stall doesn't read as "booted".
 let last = "";
 let stable = 0;
 const deadline = Date.now() + 600_000;
@@ -137,7 +145,7 @@ for (;;) {
   if (h === last && !h.endsWith(":0")) stable++;
   else stable = 0;
   last = h;
-  if (stable >= 3) break;
+  if (stable >= 8) break;
   if (Date.now() > deadline) fail("guest console never settled");
 }
 console.log("console settled:", last);

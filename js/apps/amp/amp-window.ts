@@ -11,6 +11,7 @@
 // express: the cluster CHROME (light-DOM host selectors, adopted GLOBALLY) and
 // the surface BODY styles + keyframes (adopted into each window's shadow root).
 
+import { ditherPattern } from "../../../sdk/gui/dither.ts";
 import { getAnalyserFFT, getAnalyserWave } from "../../audio.js";
 import { createSeekBar } from "../../components/seek-bar.ts";
 import * as sequencer from "./sequencer.ts";
@@ -548,7 +549,9 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       }
       const HOLD_FRAMES = 18;
       const GRAVITY = 0.00045;
-      ctx.fillStyle = fg;
+      // Bayer-dithered bar fills (sdk/gui/dither.ts, cached pattern — cheap
+      // at 60fps); the peak caps below stay solid fg for a crisp edge.
+      const barFill = ditherPattern(ctx, fg, 0.5) ?? fg;
       for (let i = 0; i < N_BARS; i++) {
         const x0 = Math.round((i / N_BARS) * W);
         const x1 = Math.round(((i + 1) / N_BARS) * W);
@@ -559,6 +562,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         for (let b = lo; b <= hi && b < raw.length; b++) if (raw[b] > peak) peak = raw[b];
         const v = peak / 255;
         const barH = v * H;
+        ctx.fillStyle = barFill;
         ctx.fillRect(x0, H - barH, w, barH);
         if (v >= barPeaks[i]) {
           barPeaks[i] = v;
@@ -572,6 +576,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         }
         if (barPeaks[i] > v + 0.02) {
           const peakY = Math.round(H - barPeaks[i] * H);
+          ctx.fillStyle = fg;
           ctx.fillRect(x0, peakY, w, 2);
         }
       }

@@ -92,16 +92,6 @@ export interface SunburstArc {
   density: number;
 }
 
-/** 4×4 Bayer ordered-dither matrix (thresholds 0..15) — the classic
- *  pattern behind the dither-kit / old-Mac halftone look. A pixel at
- *  (x, y) is painted when BAYER4[y][x] / 16 < density. */
-export const BAYER4: readonly (readonly number[])[] = [
-  [0, 8, 2, 10],
-  [12, 4, 14, 6],
-  [3, 11, 1, 9],
-  [15, 7, 13, 5],
-];
-
 /** Dither coverage per ring: dense near the hub, airier outward — depth is
  *  encoded by halftone density instead of the old lightness ramp. */
 export function ringDensity(ring: number): number {

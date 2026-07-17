@@ -36,6 +36,9 @@
 /* provided in pclib.js */
 extern void console_write(void *opaque, const uint8_t *buf, int len);
 extern void console_get_size(int *pw, int *ph);
+/* guest → host: a frame the emulated NIC wants to transmit. Set as the
+   EthernetDevice's write_packet; pclib.js forwards it to the worker. */
+extern void net_recv_packet(EthernetDevice *bs, const uint8_t *buf, int len);
 
 /* ------------------------------------------------------------------ */
 /* console fifo (guest input) — same ring as upstream jsemu.c          */
@@ -225,11 +228,11 @@ static BOOL vm_paused;
 #define PACK_KERNEL "/pack/kernel.bin"
 #define PACK_DRIVE  "/pack/root.bin"
 
-static VirtMachine *build_machine(int ram_mb, const char *cmdline)
+static VirtMachine *build_machine(int ram_mb, const char *cmdline, int net_enabled)
 {
     VirtMachineParams *p;
     VirtMachine *m;
-    int len;
+    int len, i;
 
     p = mallocz(sizeof(VirtMachineParams));
     virt_machine_set_defaults(p);
@@ -258,9 +261,27 @@ static VirtMachine *build_machine(int ram_mb, const char *cmdline)
         return NULL;
     p->drive_count = 1;
 
+    /* virtio-net: the guest→host TX handler is net_recv_packet (pclib.js);
+       the host→guest RX path (device_write_packet) is filled in by the
+       virtio-net device during virt_machine_init. Frames are bridged to pc's
+       js/vnet LAN by the backend. (Same wiring as upstream jsemu.c.) */
+    if (net_enabled) {
+        EthernetDevice *net = mallocz(sizeof(EthernetDevice));
+        net->mac_addr[0] = 0x02;
+        for (i = 1; i < 6; i++)
+            net->mac_addr[i] = (int)(emscripten_random() * 256);
+        net->write_packet = net_recv_packet;
+        net->opaque = NULL;
+        p->tab_eth[0].net = net;
+        p->eth_count = 1;
+    }
+
     p->console = console_init();
 
     m = virt_machine_init(p);
+
+    if (m && m->net)
+        m->net->device_set_carrier(m->net, TRUE);
 
     virt_machine_free_config(p);
     free(p);
@@ -322,9 +343,9 @@ void virt_machine_run(void *opaque)
 
 /* called from JS — boot a fresh riscv64 machine */
 EMSCRIPTEN_KEEPALIVE
-int pc_vm_start(int ram_mb, const char *cmdline)
+int pc_vm_start(int ram_mb, const char *cmdline, int net_enabled)
 {
-    VirtMachine *m = build_machine(ram_mb, cmdline);
+    VirtMachine *m = build_machine(ram_mb, cmdline, net_enabled);
     if (!m)
         return -1;
     global_vm = m;
@@ -342,18 +363,26 @@ void pc_vm_resume(void) { vm_paused = FALSE; }
 /* reset = tear the machine down and rebuild it from the pristine MEMFS
    image (the block device is copy-on-write, so this is a clean boot). */
 EMSCRIPTEN_KEEPALIVE
-int pc_vm_reset(int ram_mb, const char *cmdline)
+int pc_vm_reset(int ram_mb, const char *cmdline, int net_enabled)
 {
     VirtMachine *old = global_vm;
     VirtMachine *m;
     global_vm = NULL; /* stop the run loop of the old instance */
     if (old)
         virt_machine_end(old);
-    m = build_machine(ram_mb, cmdline);
+    m = build_machine(ram_mb, cmdline, net_enabled);
     if (!m)
         return -1;
     global_vm = m;
     vm_paused = FALSE;
     schedule_run(m, 0);
     return 0;
+}
+
+/* called from JS — inject an inbound frame (host → guest NIC). */
+EMSCRIPTEN_KEEPALIVE
+void pc_net_rx(const uint8_t *buf, int len)
+{
+    if (global_vm && global_vm->net)
+        global_vm->net->device_write_packet(global_vm->net, buf, len);
 }

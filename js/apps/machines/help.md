@@ -63,8 +63,10 @@ lightweight alternative to QEMU's RISC-V machine: a ~100 KB engine (versus
 QEMU's ~11 MB) that boots a busybox Linux to an interactive shell in about a
 second. Instead of a graphical framebuffer it presents a **text console** —
 click the terminal and type. Use pause/reset/power from the toolbar like any
-other machine. It boots fresh each time (there's no saved-state or network in
-this first cut); it's here mainly to show how far a minimal emulator gets.
+other machine. It joins the desktop's virtual network and **mounts pc's files
+at `/mnt/pc`** (9P over the gateway) automatically, just like the QEMU machines.
+It boots fresh each time (there's no saved-state in this first cut); it's here
+mainly to show how far a minimal emulator gets.
 
 ## Disk images
 

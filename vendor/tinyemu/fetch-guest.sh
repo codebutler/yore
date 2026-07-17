@@ -34,6 +34,18 @@ cp "$WORK/img/bbl64.bin" "$DIST/bbl64.bin"
 cp "$WORK/img/kernel-riscv64.bin" "$DIST/kernel-riscv64.bin"
 cp "$WORK/img/root-riscv64.bin" "$DIST/root-riscv64.bin"
 
+# Patch /sbin/init in the ext2 rootfs to bring up the NIC and auto-mount pc's
+# VFS at /mnt/pc over 9P (src/guest-init.sh replaces Bellard's original init —
+# see SOURCE.md). debugfs edits the image in place; no loopback mount needed.
+echo "=== patch guest /sbin/init (network + 9P mount) ==="
+command -v debugfs >/dev/null 2>&1 || { echo "debugfs (e2fsprogs) required to patch the rootfs"; exit 1; }
+debugfs -w -R "rm /sbin/init" "$DIST/root-riscv64.bin" >/dev/null 2>&1 || true
+debugfs -w -R "write $SCRIPT_DIR/src/guest-init.sh /sbin/init" "$DIST/root-riscv64.bin" >/dev/null
+# Restore root ownership + the executable bit debugfs's `write` doesn't set.
+debugfs -w -R "sif /sbin/init mode 0100755" "$DIST/root-riscv64.bin" >/dev/null
+debugfs -w -R "sif /sbin/init uid 0" "$DIST/root-riscv64.bin" >/dev/null
+debugfs -w -R "sif /sbin/init gid 0" "$DIST/root-riscv64.bin" >/dev/null
+
 echo "=== vendored guest ==="
 ( cd "$DIST" && sha256sum bbl64.bin kernel-riscv64.bin root-riscv64.bin )
 echo "done — guest refreshed (commit it per vendor rules)"

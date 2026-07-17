@@ -25,4 +25,12 @@ mergeInto(LibraryManager.library, {
         HEAPU32[pw >> 2] = Module.pcCols || 80;
         HEAPU32[ph >> 2] = Module.pcRows || 25;
     },
+
+    /* guest → host: a frame the emulated NIC transmitted. Copy it out of the
+       wasm heap and hand it to the worker (which bridges to pc's vnet LAN). */
+    net_recv_packet: function (bs, buf, len) {
+        if (Module.pcOnNetTx) {
+            Module.pcOnNetTx(HEAPU8.slice(buf, buf + len));
+        }
+    },
 });

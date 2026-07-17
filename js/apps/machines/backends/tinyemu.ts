@@ -19,9 +19,20 @@ import {
   Terminal as TerminalCtorUntyped,
   FitAddon as FitAddonCtorUntyped,
 } from "../../../../vendor/xterm/xterm.mjs";
+import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import { importCss } from "../../../css-import.js";
+import * as vnet from "../../../vnet/index.ts";
 import { TINYEMU_PROFILES, type TinyEmuConfig } from "./tinyemu-catalog.ts";
+import { createNetBridge } from "./v86-net-bridge.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
+
+// Guest NIC MAC allocation on the shared vnet bridge — a module-level counter
+// so two running TinyEMU VMs never collide (mirrors qemu.ts's nextMacByte).
+let nextMacByte = 0x40;
+function nextMac(): string {
+  const n = nextMacByte++ & 0xff;
+  return `02:00:00:00:00:${n.toString(16).padStart(2, "0")}`;
+}
 
 // ── Vendor asset URLs (fully-qualified so they resolve under the /pc/ base
 // path AND from inside the worker). Four `../` from js/apps/machines/backends/
@@ -88,6 +99,10 @@ interface WorkerConsoleMsg {
   type: "console";
   bytes: Uint8Array;
 }
+interface WorkerNetSendMsg {
+  type: "net-send";
+  frame: Uint8Array;
+}
 interface WorkerReadyMsg {
   type: "ready";
 }
@@ -99,7 +114,12 @@ interface WorkerLogMsg {
   type: "log";
   message: string;
 }
-type WorkerMsg = WorkerConsoleMsg | WorkerReadyMsg | WorkerErrorMsg | WorkerLogMsg;
+type WorkerMsg =
+  | WorkerConsoleMsg
+  | WorkerNetSendMsg
+  | WorkerReadyMsg
+  | WorkerErrorMsg
+  | WorkerLogMsg;
 
 const enc = new TextEncoder();
 
@@ -149,6 +169,13 @@ export const tinyemuBackend: Backend = {
 
     const worker = new Worker(new URL("./tinyemu-worker.ts", import.meta.url), { type: "module" });
 
+    // vnet bridge (profiles with `net: true`): the emulated NIC lives in the
+    // worker, so guest→host frames arrive as "net-send" and host→guest frames
+    // go back as "net-recv" — the exact v86/qemu shape, so the shared bridge +
+    // tcpip stream helper are reused unchanged.
+    const postToWorker = { postMessage: (msg: unknown) => worker.postMessage(msg) };
+    const netBridge = config.net ? createNetBridge(postToWorker) : null;
+
     let bootResolve!: () => void;
     let bootReject!: (err: Error) => void;
     const booted = new Promise<void>((res, rej) => {
@@ -165,6 +192,9 @@ export const tinyemuBackend: Backend = {
           break;
         case "console":
           term.write(m.bytes);
+          break;
+        case "net-send":
+          netBridge?.deliver(m.frame);
           break;
         case "error":
           bootReject(new Error(m.message));
@@ -197,17 +227,33 @@ export const tinyemuBackend: Backend = {
       root: ENGINE_ROOT,
       ramMB: config.ramMB,
       cmdline: config.cmdline,
+      net: !!config.net,
       cols: term.cols,
       rows: term.rows,
     });
 
     await booted;
 
+    // ── vnet: bridge the guest NIC onto the virtual LAN (qemu.ts's shape) ────
+    // Bring the LAN up transiently (persist:false) so a VM boot never clobbers
+    // the user's saved TCP/IP preference. Best-effort: a vnet failure degrades
+    // to "no network", never a boot failure.
+    let netPort: { id: string; detach(): void } | null = null;
+    if (netBridge) {
+      try {
+        const stream = createV86NetworkStream(netBridge.netShim);
+        if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+        netPort = vnet.addPort(stream, { mac: nextMac() });
+      } catch (e) {
+        console.warn("[machines] tinyemu vnet attach failed — guest will have no network:", e);
+      }
+    }
+
     let destroyed = false;
     return {
-      // The rootfs is a virtio-block device (/dev/vda); no optical drive or NIC
-      // in this first cut.
-      devices: [{ kind: "hdd" }],
+      // The rootfs is a virtio-block device (/dev/vda); a virtio NIC when the
+      // profile enables networking.
+      devices: config.net ? [{ kind: "hdd" }, { kind: "network" }] : [{ kind: "hdd" }],
       pause() {
         worker.postMessage({ type: "pause" });
       },
@@ -215,7 +261,12 @@ export const tinyemuBackend: Backend = {
         worker.postMessage({ type: "resume" });
       },
       reset() {
-        worker.postMessage({ type: "reset", ramMB: config.ramMB, cmdline: config.cmdline });
+        worker.postMessage({
+          type: "reset",
+          ramMB: config.ramMB,
+          cmdline: config.cmdline,
+          net: !!config.net,
+        });
       },
       // TinyEMU has no VM snapshot mechanism, so there's nothing to persist.
       // Return an empty Blob (NOT a rejection — the manager's power-off handler
@@ -228,6 +279,7 @@ export const tinyemuBackend: Backend = {
       async destroy(): Promise<void> {
         if (destroyed) return;
         destroyed = true;
+        netPort?.detach();
         ro.disconnect();
         worker.terminate();
         term.dispose();

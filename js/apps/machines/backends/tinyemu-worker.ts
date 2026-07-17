@@ -57,6 +57,9 @@ async function boot(msg) {
     // guest → host: virtio-console output. `bytes` is a fresh Uint8Array copy
     // (pclib.js HEAPU8.slice), so transfer its buffer.
     pcOnConsole: (bytes) => scope.postMessage({ type: "console", bytes }, [bytes.buffer]),
+    // guest → host: a frame the emulated NIC transmitted. Bridged to pc's
+    // vnet LAN on the host side (transfer the buffer).
+    pcOnNetTx: (frame) => scope.postMessage({ type: "net-send", frame }, [frame.buffer]),
     // Route the engine's stdout (kernel printf via emscripten) to the host log
     // rather than the worker's own console, so it's visible in one place.
     print: (s) => scope.postMessage({ type: "log", message: s }),
@@ -69,7 +72,12 @@ async function boot(msg) {
   mod.FS.writeFile("/pack/kernel.bin", kernel);
   mod.FS.writeFile("/pack/root.bin", root);
 
-  const rc = mod.ccall("pc_vm_start", "number", ["number", "string"], [msg.ramMB, msg.cmdline]);
+  const rc = mod.ccall(
+    "pc_vm_start",
+    "number",
+    ["number", "string", "number"],
+    [msg.ramMB, msg.cmdline, msg.net ? 1 : 0],
+  );
   if (rc !== 0) throw new Error("pc_vm_start failed (rc=" + rc + ")");
   scope.postMessage({ type: "ready" });
 }
@@ -89,6 +97,12 @@ scope.onmessage = (e) => {
       mod.ccall("pc_console_queue", null, ["array", "number"], [b, b.length]);
       break;
     }
+    case "net-recv": {
+      // host → guest: an inbound frame from the vnet LAN.
+      const f = m.frame;
+      mod.ccall("pc_net_rx", null, ["array", "number"], [f, f.length]);
+      break;
+    }
     case "resize":
       Module.pcCols = m.cols;
       Module.pcRows = m.rows;
@@ -101,7 +115,12 @@ scope.onmessage = (e) => {
       mod.ccall("pc_vm_resume", null, [], []);
       break;
     case "reset":
-      mod.ccall("pc_vm_reset", "number", ["number", "string"], [m.ramMB, m.cmdline]);
+      mod.ccall(
+        "pc_vm_reset",
+        "number",
+        ["number", "string", "number"],
+        [m.ramMB, m.cmdline, m.net ? 1 : 0],
+      );
       break;
   }
 };

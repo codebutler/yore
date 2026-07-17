@@ -150,9 +150,41 @@ warm cache:
 About **8× faster to an interactive guest, in an engine ~113× smaller.** The
 markers differ a little — TinyEMU's "usable" is a shell prompt, qemu's is the
 first painted framebuffer — but both mean "the guest is up." TinyEMU buys that
-with austerity: a pure interpreter, a text console, a virtio-block rootfs, and
-none of qemu's device zoo, snapshots, or networking. That's the trade the
-ticket wanted to see drawn, and now you can boot both and feel it.
+with austerity: a pure interpreter, a text console, a virtio-block rootfs. That's
+the trade the ticket wanted to see drawn, and now you can boot both and feel it.
+
+## Then: networking and pc's files, almost for free
+
+Eric's next ask was to close the two gaps that mattered — a network, and pc's
+files in the guest. Both turned out small, because TinyEMU *already* has a
+virtio-net device; I'd just compiled it out. Re-enabling it was a dozen lines of
+C (crib the eth setup straight from upstream `jsemu.c`, add a `pc_net_rx` export
+for inbound frames) and reusing the **shared `v86-net-bridge.js`** — the exact
+same bridge v86 and qemu use to reach pc's `js/vnet` LAN. Guest gets a NIC on
+the desktop network, no new infrastructure.
+
+The files came *free* on top of that. TinyEMU's `/sbin/init` is a 229-byte shell
+script; I dropped in a version that brings up `eth0` and background-mounts pc's
+9P export at `/mnt/pc` over **plain 9p-over-TCP** — the identical transport the
+qemu guests use, so zero new emulator code. The one wrinkle was a race: the guest
+runs `init` and tries to mount before the host attaches the vnet bridge port, so
+the first attempt always loses. A backgrounded retry loop (again, exactly what
+qemu's rcS does) fixes it. Editing the vendored ext2 image reproducibly, without
+a loopback mount, is a `debugfs write` one-liner in `fetch-guest.sh`.
+
+The payoff, in the guest:
+
+```
+~ # mount | grep 9p
+10.0.2.1 on /mnt/pc type 9p (rw,...,trans=tcp)
+~ # ls /mnt/pc
+Apps     Home     Network  System
+```
+
+That's pc's real VFS, read-write, in a 97 KB emulator. The lesson repeats:
+**match the engine's grain** — the network and the filesystem were both things
+TinyEMU (or the surrounding infra) already knew how to do; the work was mostly
+turning them on.
 
 ## Lessons
 

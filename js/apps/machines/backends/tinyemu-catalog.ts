@@ -18,17 +18,22 @@ export interface TinyEmuConfig {
   ramMB: number;
   /** kernel command line */
   cmdline: string;
+  /** enable the virtio NIC, bridged onto pc's js/vnet LAN (the guest DHCPs and
+   *  mounts pc's VFS at /mnt/pc over 9P — see the rootfs rcS) */
+  net?: boolean;
 }
 
 export const TINYEMU_PROFILES: Profile[] = [
   {
     id: "tinyemu-linux-riscv64",
     name: "Linux (RISC-V 64)",
-    description: "TinyEMU — riscv64 busybox, text console. ~100 KB engine, sub-second boot.",
+    description:
+      "TinyEMU — riscv64 busybox, text console + network. ~100 KB engine, sub-second boot.",
     icon: "px-linux",
     config: {
       ramMB: 256,
       cmdline: "console=hvc0 root=/dev/vda rw",
+      net: true,
     } satisfies TinyEmuConfig,
   },
 ];

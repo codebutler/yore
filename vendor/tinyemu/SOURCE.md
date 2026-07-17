@@ -58,7 +58,26 @@ pinned tree by `build.sh`:
   in-engine network / file-buffer / HTTP glue is dropped.
 
 Compiled **without** `fs_net` / `fs_wget` / `block_net` / slirp (no runtime
-HTTP, no in-engine networking in this first cut) and **without** `jsemu.c`.
+HTTP asset loading) and **without** `jsemu.c`.
+
+### Networking + pc's files (9P)
+
+The riscv64 machine's **virtio-net** device is enabled (`pcemu.c`'s
+`net_enabled` path, wired exactly like upstream `jsemu.c`): guest→host frames go
+out through `net_recv_packet` (pclib.js → the worker), host→guest frames come in
+through the `pc_net_rx` export. The backend bridges those frames onto pc's
+`js/vnet` virtual LAN with the **shared `v86-net-bridge.js` + `tcpip` stream**
+(the same path v86/qemu use), so the guest gets a NIC on the desktop LAN.
+
+The guest then reaches pc's files with **no new emulator code** — plain 9p over
+TCP, the same transport the QEMU guests use. `src/guest-init.sh` replaces
+Bellard's `/sbin/init` (a tiny shell script) with one that additionally brings
+up `eth0` (static `10.0.2.15`, on the gateway's subnet so no route is needed)
+and background-mounts the gateway's `:564` 9P export at `/mnt/pc`
+(`trans=tcp,version=9p2000.L`). `fetch-guest.sh` writes it over `/sbin/init` in
+the fetched ext2 image with `debugfs` (no loopback mount; needs `e2fsprogs`).
+Single-instance: two networked TinyEMU VMs at once would collide on the static
+IP — DHCP would be the upgrade.
 
 ## Runtime shape (what the backend relies on)
 

@@ -76,7 +76,7 @@ emcc -O3 --closure 0 \
   -s FORCE_FILESYSTEM=1 \
   -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=67108864 \
   -s "EXPORTED_RUNTIME_METHODS=['ccall','cwrap','FS']" \
-  -s "EXPORTED_FUNCTIONS=['_pc_vm_start','_pc_vm_pause','_pc_vm_resume','_pc_vm_reset','_pc_console_queue','_pc_console_resize','_malloc','_free']" \
+  -s "EXPORTED_FUNCTIONS=['_pc_vm_start','_pc_vm_pause','_pc_vm_resume','_pc_vm_reset','_pc_console_queue','_pc_console_resize','_pc_net_rx','_malloc','_free']" \
   --js-library pclib.js \
   -o tinyemu-riscv64.mjs $OBJS
 

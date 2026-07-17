@@ -10,6 +10,8 @@
 // here and everything stays same-origin under COOP/COEP isolation.
 
 import { Archive } from "../../../vendor/libarchive/libarchive.mjs";
+import { openStuffit, isStuffit, macTimeToMillis } from "../../stuffit/index.js";
+import type { ArchiveEntry as TreeEntry } from "./tree.ts";
 
 let inited = false;
 function ensureInit() {
@@ -32,12 +34,93 @@ function toMillis(raw: number) {
   return Math.round(raw);
 }
 
-// Open a Blob/File as an archive. Returns a handle (see makeHandle).
-// Throws if libarchive can't recognize the container.
+// Open a Blob/File as an archive. Returns a handle (see makeHandle /
+// makeStuffitHandle). Throws if the container can't be recognized.
+//
+// StuffIt (.sit) is sniffed by magic and routed to the vendored wasm decoder
+// (js/stuffit/) — libarchive has no StuffIt support — so classic Mac forks
+// survive extraction. Everything else goes through libarchive.
 export async function openArchive(blob: Blob) {
+  if (await isStuffit(blob)) {
+    return makeStuffitHandle(await openStuffit(blob));
+  }
   ensureInit();
   const archive = await Archive.open(blob);
   return makeHandle(archive);
+}
+
+// Real OSType? StuffIt stores "unset" as all-NUL (surfaced as "") or the
+// Finder placeholder "????"; neither means "this is a typed Mac file".
+function isRealOsType(code: string): boolean {
+  return !!code && code !== "????" && code.trim() !== "";
+}
+
+type SitHandle = Awaited<ReturnType<typeof openStuffit>>;
+
+// Adapt a StuffIt handle to the same surface the store consumes from the
+// libarchive handle (list / extractFile / hasEncryptedData / usePassword /
+// close), plus extractResourceFork for the Mac fork. `ref` carries the
+// entry's index into the wasm archive; `mac` carries Finder info + fork size.
+function makeStuffitHandle(sit: SitHandle) {
+  let entries: TreeEntry[] | null = null;
+
+  function list(): Promise<TreeEntry[]> {
+    if (entries) return Promise.resolve(entries);
+    const out: TreeEntry[] = [];
+    sit.entries.forEach((meta, index) => {
+      // Folder marker entries are implied by child paths (childrenOf derives
+      // the tree), so skip them — an empty folder is simply not recreated.
+      if (meta.isFolder) return;
+      const full = meta.name.replace(/^\/+/, "");
+      const slash = full.lastIndexOf("/");
+      const dir = slash >= 0 ? full.slice(0, slash) : "";
+      const name = (slash >= 0 ? full.slice(slash + 1) : full) || "Untitled";
+      const hasMac = meta.rsrcLen > 0 || isRealOsType(meta.macType);
+      out.push({
+        name,
+        size: meta.dataLen,
+        mtime: macTimeToMillis(meta.mtimeMac),
+        dir,
+        path: dir ? `${dir}/${name}` : name,
+        ref: { index },
+        mac: hasMac
+          ? {
+              type: meta.macType,
+              creator: meta.macCreator,
+              finderFlags: meta.finderFlags,
+              rsrcLen: meta.rsrcLen,
+            }
+          : undefined,
+      });
+    });
+    entries = out;
+    return Promise.resolve(entries);
+  }
+
+  async function extractFile(entry: TreeEntry): Promise<File> {
+    const ref = entry?.ref as { index: number } | undefined;
+    if (!ref) throw new Error("Nothing to extract");
+    const bytes = await sit.fork(ref.index, 0);
+    return new File([bytes], entry.name || "file");
+  }
+
+  // The resource fork's raw bytes, or null when the entry has none.
+  async function extractResourceFork(entry: TreeEntry): Promise<Uint8Array<ArrayBuffer> | null> {
+    const ref = entry?.ref as { index: number } | undefined;
+    if (!ref || !entry.mac || !entry.mac.rsrcLen) return null;
+    return sit.fork(ref.index, 1);
+  }
+
+  return {
+    list,
+    extractFile,
+    extractResourceFork,
+    hasEncryptedData: async () => false,
+    async usePassword() {
+      throw new Error("Encrypted StuffIt archives aren’t supported");
+    },
+    close: () => sit.close(),
+  };
 }
 
 // Structural view of libarchive.js's CompressedFile handle (the `R` class in

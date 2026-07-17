@@ -30,6 +30,7 @@ const ARCHIVE_EXTS = [
   "jar",
   "war",
   "apk",
+  "sit",
 ];
 
 export const manifest = {
@@ -54,6 +55,10 @@ export const manifest = {
     "winzip",
     "winrar",
     "compress",
+    "sit",
+    "stuffit",
+    "macintosh",
+    "resource fork",
   ],
   // Default opener for archive extensions (file-opener.js scans
   // manifests' openExts) — except .iso, which mounts as a removable

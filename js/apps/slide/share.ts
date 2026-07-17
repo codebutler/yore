@@ -12,28 +12,38 @@
 // remote change (it lives in the app closure, next to renderCard).
 
 import { createDocCollab } from "../../collab/doc-collab.ts";
-import { snapshotUnits, pushUnits, readUnits } from "../../collab/model-diff.ts";
+import { snapshotUnits, pushUnits, readUnits, type ModelUnit } from "../../collab/model-diff.ts";
+import { type Y } from "../../../vendor/yjs/yjs.mjs";
 
-const cloneJson = (v: { width?: any; height?: any; order?: any }) => JSON.parse(JSON.stringify(v));
-const byId = (arr: any) => {
-  const o: Record<string, any> = {};
+const cloneJson = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+
+// A card/background unit as it round-trips through the Y.Maps: genuinely
+// dynamic plain-JSON content (the app's real SlideCard/SlideBackground shape
+// — checked at the seams that build/consume the live stack, not here) whose
+// only field this module's own bookkeeping (byId/metaOf) relies on is `id`.
+interface ShareUnit {
+  id: string;
+}
+
+const byId = (arr: ShareUnit[]): Record<string, ShareUnit> => {
+  const o: Record<string, ShareUnit> = {};
   for (const x of arr) o[x.id] = x;
   return o;
 };
-const metaOf = (stack: { width: any; height: any; cards: any[] }) => ({
+const metaOf = (stack: { width: number; height: number; cards: ShareUnit[] }) => ({
   width: stack.width,
   height: stack.height,
-  order: stack.cards.map((c: { id: any }) => c.id),
+  order: stack.cards.map((c) => c.id),
 });
 
 // Structural slice of SlideEntry (js/apps/slide/slide-window.ts) this
-// binding needs. `stack`'s card/background lists are kept as `unknown[]`
-// (not the app's real card/background model types) since they round-trip
-// through model-diff's plain-JSON `readUnits`/`pushUnits`.
-interface SlideShareEntry {
+// binding needs. `stack`'s card/background lists are kept as the minimal
+// `ShareUnit` shape (not the app's real card/background model types) since
+// they round-trip through model-diff's plain-JSON `readUnits`/`pushUnits`.
+export interface SlideShareEntry {
   stack: {
-    cards: unknown[];
-    backgrounds: unknown[];
+    cards: ShareUnit[];
+    backgrounds: ShareUnit[];
     width: number;
     height: number;
     current: number;
@@ -45,9 +55,9 @@ const collab = createDocCollab<SlideShareEntry>({
   appId: "cb-slide",
   scheme: "slide",
   createBinding({ ydoc, entry }) {
-    const yCards = ydoc.getMap("cards");
-    const yBgs = ydoc.getMap("bgs");
-    const yMeta = ydoc.getMap("meta");
+    const yCards = ydoc.getMap<ModelUnit>("cards");
+    const yBgs = ydoc.getMap<ModelUnit>("bgs");
+    const yMeta = ydoc.getMap<ModelUnit>("meta");
     let cardsSnap = {};
     let bgsSnap = {};
     let metaSnap = {};
@@ -58,9 +68,9 @@ const collab = createDocCollab<SlideShareEntry>({
       applyingRemote = true;
       try {
         const stack = entry.stack;
-        const cards = cloneJson(readUnits(yCards as any)); // { id: card }
-        const bgs = cloneJson(readUnits(yBgs as any)); // { id: bg }
-        const meta = readUnits(yMeta as any) as {
+        const cards = cloneJson(readUnits(yCards)) as Record<string, ShareUnit>; // { id: card }
+        const bgs = cloneJson(readUnits(yBgs)) as Record<string, ShareUnit>; // { id: bg }
+        const meta = readUnits(yMeta) as {
           order?: (string | number)[];
           width?: number;
           height?: number;
@@ -99,7 +109,7 @@ const collab = createDocCollab<SlideShareEntry>({
         applyRemote();
       });
     }
-    const onRemote = (_event: any, transaction: { origin: string }) => {
+    const onRemote = (_event: Y.YMapEvent<ModelUnit>, transaction: { origin: string }) => {
       if (transaction?.origin === "local") return; // ignore our own writes
       queueApply();
     };

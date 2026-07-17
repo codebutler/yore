@@ -34,21 +34,21 @@ import { alertDialog } from "./dialog.ts";
 import { appHandlesAsSecondary } from "./file-handlers.ts";
 import { MountableEntry } from "./vfs/iso-mount.ts";
 
-// Minimal structural shape of a VFS entry as this module reads it — a
-// SUPERTYPE of js/vfs/entries.ts's VfsEntry (label/creator/appId are
-// `unknown` because VfsEntry carries them through its index signature),
-// so stat()/list() results flow in without casts; the opener narrows the
-// unknowns where it reads them.
+// The VFS-entry slice the opener reads. Deliberately loose (all optional +
+// index signature) — entries arrive from stat/list, from OS-drag payloads,
+// and from callers' synthetic "Open With" objects, and only a subset of
+// fields is present on any given one.
 export interface OpenableEntry {
   type?: string;
+  path?: string | null;
   name?: string;
   origName?: string;
-  path?: string | null;
-  mime?: string;
-  target?: string;
   label?: unknown;
   creator?: unknown;
-  appId?: unknown;
+  appId?: string;
+  target?: string;
+  mime?: string;
+  id?: string;
   [key: string]: unknown;
 }
 
@@ -65,7 +65,7 @@ function appForType(type: string | undefined) {
 // so adding a handler app means touching its manifest only. Mime
 // matches outrank extension matches: a mime is asserted by whatever
 // produced the file, a name is just a name.
-function appForMime(mime: string | null | undefined) {
+function appForMime(mime: string) {
   if (!mime) return null;
   for (const [id, app] of Object.entries(APPS)) {
     if (Array.isArray(app.openMimes) && app.openMimes.includes(mime)) return id;
@@ -76,10 +76,7 @@ function appForMime(mime: string | null | undefined) {
 function appForExt(fileName: string) {
   const lower = fileName.toLowerCase();
   for (const [id, app] of Object.entries(APPS)) {
-    if (
-      Array.isArray(app.openExts) &&
-      app.openExts.some((ext: string) => lower.endsWith("." + ext))
-    ) {
+    if (Array.isArray(app.openExts) && app.openExts.some((ext) => lower.endsWith("." + ext))) {
       return id;
     }
   }
@@ -88,14 +85,16 @@ function appForExt(fileName: string) {
 
 // Content-sniff a `file` entry whose stored mime/extension didn't resolve a
 // handler. The stored mime is often missing or useless — the terminal writes
-// `application/octet-stream` for every `>` redirect — so identify the real
-// bytes with libmagic (type-detect.js, authoritative over extension) to
-// recover a true mime. A plain-text file then re-resolves to Text via its
-// openMimes. Returns the sniffed mime or null (unreadable / unidentified).
-async function sniffEntryMime(entry: OpenableEntry) {
+// `application/octet-stream` for every `>` redirect — so run the detection
+// chain (type-detect.js: VFS plugins first, then libmagic, authoritative
+// over extension). A plugin may name its opener directly (detection.openWith
+// — e.g. classic-mac routing Mac software to Executor); otherwise the
+// recovered mime re-resolves through openMimes (a plain-text file lands in
+// Text). Returns the full Detection or null (unreadable / unidentified).
+async function sniffEntry(entry: OpenableEntry) {
   try {
     const { detectEntry } = await import("./type-detect.ts");
-    return (await detectEntry(entry))?.mime || null;
+    return await detectEntry(entry);
   } catch {
     return null;
   }
@@ -106,7 +105,7 @@ async function sniffEntryMime(entry: OpenableEntry) {
 // creator/opens branch. Returns an app id or null. App-like /
 // indirection types (app, game, wallpaper, saver, alias, shortcut)
 // open themselves and have no file-handler app, so they return null.
-function defaultAppFor(entry: OpenableEntry) {
+function defaultAppFor(entry: OpenableEntry): string | null {
   if (!entry) return null;
   const creator = typeof entry.creator === "string" ? entry.creator : null;
   if (entry.type === "file") {
@@ -115,7 +114,7 @@ function defaultAppFor(entry: OpenableEntry) {
     // No app claims .iso as default — disc images mount as removable
     // volumes (the isIsoEntry branch in openEntry); Archiver lists it
     // in secondaryOpens only.
-    return appForMime(entry.mime) || appForExt(fileName);
+    return appForMime(entry.mime || "") || appForExt(fileName);
   }
   if (creator && APPS[creator]) return creator;
   return appForType(entry.type);
@@ -133,13 +132,12 @@ function isIsoEntry(entry: OpenableEntry) {
 async function mountAndOpenIso(entry: OpenableEntry): Promise<unknown> {
   const { mountIso } = await import("./vfs/iso-mount.ts");
   try {
-    // ISO entries always carry a path — recover MountableEntry's required field.
     const volPath = await mountIso(entry as MountableEntry);
     const vol = await vfsStat(volPath);
     if (vol) return openEntry(vol);
   } catch (err) {
     showOpenError(
-      `Can’t mount “${entryName(entry)}” — ${(err as { message?: string } | null)?.message || "not a readable disc image"}.`,
+      `Can’t mount “${entryName(entry)}” — ${(err instanceof Error && err.message) || "not a readable disc image"}.`,
       entry,
     );
   }
@@ -154,11 +152,11 @@ const SELF_OPENING_TYPES = new Set(["app", "game", "wallpaper", "saver", "alias"
 // `secondaryOpens`. Each result is { id, label, icon, isDefault }.
 // Empty for self-opening types and for entries nothing handles. The
 // context menu builds its "Open With ▸" submenu from this.
-export function candidateAppsFor(entry: OpenableEntry) {
+export function candidateAppsFor(entry: OpenableEntry | null | undefined) {
   if (!entry || !entry.type || SELF_OPENING_TYPES.has(entry.type)) return [];
-  const out: { id: string; label: string; icon: string | null; isDefault: boolean }[] = [];
+  const out: Array<{ id: string; label: string; icon: string | null; isDefault: boolean }> = [];
   const seen = new Set<string>();
-  const add = (id: string | null | undefined, isDefault: boolean) => {
+  const add = (id: string | null, isDefault: boolean) => {
     if (!id || seen.has(id) || !APPS[id]) return;
     seen.add(id);
     out.push({ id, label: APPS[id].label || id, icon: APPS[id].icon || null, isDefault });
@@ -174,7 +172,7 @@ export function candidateAppsFor(entry: OpenableEntry) {
 }
 
 function entryName(entry: OpenableEntry) {
-  return entry?.label || entry?.name || entry?.path || "this file";
+  return String(entry?.label || entry?.name || entry?.path || "this file");
 }
 
 function showOpenError(message: string, entry: OpenableEntry) {
@@ -199,12 +197,12 @@ async function openViaApp(appId: string, entry: OpenableEntry) {
   return mod.openFile(entry);
 }
 
-export async function openEntry(entry: OpenableEntry): Promise<unknown> {
+export async function openEntry(entry: OpenableEntry | null | undefined): Promise<unknown> {
   if (!entry) return;
 
   // 1. Aliases: resolve once and re-dispatch.
   if (entry.type === "alias") {
-    const resolved = await resolveAlias(entry.path ?? "");
+    const resolved = await resolveAlias(entry.path || "");
     if (!resolved) {
       const err = new Error("Broken alias: " + entry.path) as Error & {
         code?: string;
@@ -219,20 +217,20 @@ export async function openEntry(entry: OpenableEntry): Promise<unknown> {
 
   // 2-4. App-like entries — launch semantics, not file-open.
   if (entry.type === "app" || entry.type === "game") {
-    if (entry.appId) openApp(String(entry.appId));
+    if (entry.appId) openApp(entry.appId);
     return;
   }
   if (entry.type === "wallpaper") {
     if (entry.appId) {
       const { setWallpaper } = await import("./desktop/wallpaper.ts");
-      await setWallpaper(String(entry.appId));
+      await setWallpaper(entry.appId);
     }
     return;
   }
   if (entry.type === "saver") {
     if (entry.appId) {
       const { activateSaver } = await import("./screensaver-orchestrator.ts");
-      activateSaver(String(entry.appId));
+      activateSaver(entry.appId);
     }
     return;
   }
@@ -272,16 +270,15 @@ export async function openEntry(entry: OpenableEntry): Promise<unknown> {
     // import time — e.g. Viewer for PDFs), mime, or extension.
     let fileApp = defaultAppFor(entry);
     if (!fileApp) {
-      const sniffed = await sniffEntryMime(entry);
-      if (sniffed) fileApp = appForMime(sniffed);
+      const det = await sniffEntry(entry);
+      if (det?.openWith && APPS[det.openWith]) fileApp = det.openWith;
+      else if (det?.mime) fileApp = appForMime(det.mime);
     }
     if (fileApp) return openViaApp(fileApp, entry);
 
     // Nothing handles it — let the user choose (or save to disk).
     const { openWithDialog } = await import("./open-with-dialog.ts");
-    // A `file` record always carries a path — recover the dialog's required
-    // (and re-declared) fields.
-    return openWithDialog(entry as Parameters<typeof openWithDialog>[0]);
+    return openWithDialog(entry);
   }
 
   // 7-8. Creator first, then type-based lookup.
@@ -301,7 +298,7 @@ export async function openEntry(entry: OpenableEntry): Promise<unknown> {
 // chosen app's openFile(). Used by the context-menu submenu built from
 // candidateAppsFor(). Surfaces the same "doesn't know how to open files"
 // error as a double-click if the app lacks an openFile hook.
-export async function openEntryWith(appId: string, entry: OpenableEntry) {
+export async function openEntryWith(appId: string, entry: OpenableEntry | null | undefined) {
   if (!entry) return;
   if (appId === MOUNT_ISO_ID) return mountAndOpenIso(entry);
   return openViaApp(appId, entry);

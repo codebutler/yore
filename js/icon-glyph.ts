@@ -21,6 +21,11 @@
 //                          For full-color portraits / identicons that
 //                          need to keep their own colors (e.g. Buzz
 //                          IM-window icons).
+//   - { fileImg }        → raster FILE icon (a real extracted icon —
+//                          classic Mac ICN#/icl8, PE .ico), rendered
+//                          as-is with image-rendering: pixelated so a
+//                          32×32 sprite upscales chunky, not blurry.
+//                          Produced by VFS plugins via type-detect.
 //   - null               → caller's fallback runs instead
 //
 // Three resolver entry points cover every input shape:
@@ -40,16 +45,30 @@
 import { APPS, iconForType } from "./app-registry.ts";
 import { stat as vfsStat, resolveAlias } from "./vfs/index.ts";
 
-// A glyph spec (see header comment): a px-icon class string, a composed
-// base/overlay/inside spec, or a raster img/avatarImg spec.
-export type GlyphSpec =
-  | string
-  | { base?: string; overlay?: string; inside?: string; img?: string; avatarImg?: string };
+// A glyph spec: a `px-*` class string, or a composited object — a raster
+// image (`img`/`avatarImg`/`fileImg`) or a class overlay (`base` + optional
+// `inside`/`overlay`). The exact set paintGlyph renders. Shared across the
+// icon system (Filer tiles, desktop, taskbar buttons, tray icons, menus).
+export interface GlyphComposite {
+  img?: string;
+  avatarImg?: string;
+  fileImg?: string;
+  base?: string;
+  inside?: string;
+  overlay?: string;
+  [k: string]: unknown;
+}
+export type GlyphSpec = string | GlyphComposite;
 
-// The slice of a VFS entry the resolvers read. `icon`/`iconImg` are unknown
-// (VfsEntry stores icon as unknown via its index signature) and narrowed at
-// the read site.
-type GlyphEntry = { iconImg?: unknown; icon?: unknown; type?: string; path?: string | null };
+// The slice of a VFS entry the glyph resolvers read. `icon` is `unknown`
+// because a raw VFS entry carries it loosely (a class string or a composited
+// spec set by the record) — glyphForEntry narrows it to GlyphSpec on the way
+// out.
+interface GlyphEntry {
+  type?: string;
+  icon?: unknown;
+  iconImg?: string;
+}
 
 // ── Resolvers ─────────────────────────────────────────────────────────
 
@@ -62,12 +81,8 @@ type GlyphEntry = { iconImg?: unknown; icon?: unknown; type?: string; path?: str
 // A real entry ALWAYS resolves to a glyph; only a missing entry yields null.
 export function glyphForEntry(entry: GlyphEntry | null | undefined): GlyphSpec | null {
   if (!entry) return null;
-  if (entry.iconImg) return { img: entry.iconImg as string };
-  return (
-    (entry.icon as GlyphSpec | undefined) ||
-    iconForType(entry.type) ||
-    defaultGlyphForType(entry.type)
-  );
+  if (entry.iconImg) return { img: entry.iconImg };
+  return (entry.icon as GlyphSpec) || iconForType(entry.type) || defaultGlyphForType(entry.type);
 }
 
 // The generic glyph when nothing more specific is known. Folders read as a
@@ -82,7 +97,7 @@ function defaultGlyphForType(type: string | undefined) {
 // or apps that don't declare an icon.
 export function glyphForApp(appId: string) {
   if (!appId) return null;
-  return (APPS as Record<string, { icon?: string } | undefined>)[appId]?.icon || null;
+  return APPS[appId]?.icon || null;
 }
 
 // Async glyph for a VFS path. Stats the path, follows alias chains, then
@@ -128,23 +143,28 @@ export function createGlyph(
   return el;
 }
 
-// Progressive upgrade for generic `file` entries: when an entry resolves to
-// the plain px-file glyph (no stored icon, no type mapping), identify its
-// content with libmagic (type-detect.js, async + cached) and repaint the
-// container with the mime-family icon once known. Fire-and-forget — callers
-// paint the generic glyph first, this swaps it in place when detection lands.
-// type-detect is dynamically imported so the WASI host stays out of the
-// desktop's eager boot graph.
+// Progressive upgrade for `file` entries: identify content through the
+// detection chain (type-detect.js — VFS plugins first, then libmagic; async
+// + cached) and repaint the container once known. Two tiers:
+//   - a plugin's RASTER icon ({ fileImg } — the file's real extracted icon)
+//     beats whatever class glyph is currently painted;
+//   - a class-glyph detection (mime-family icon) only upgrades the plain
+//     generic px-file glyph — it never stomps a stored/curated icon.
+// Fire-and-forget — callers paint the sync glyph first, this swaps it in
+// place when detection lands. type-detect is dynamically imported so the
+// WASI host stays out of the desktop's eager boot graph.
 export function upgradeGlyphWhenDetected(
   container: HTMLElement,
   entry: GlyphEntry | null | undefined,
 ) {
   if (!entry || entry.type !== "file") return;
-  if (glyphForEntry(entry) !== GENERIC_GLYPH) return; // already specific
+  const isGeneric = glyphForEntry(entry) === GENERIC_GLYPH;
   import("./type-detect.ts")
     .then(({ detectEntry }) => detectEntry(entry))
     .then((det) => {
       if (!det?.icon || !container.isConnected) return;
+      const isRaster = typeof det.icon === "object" && det.icon.fileImg;
+      if (!isRaster && !isGeneric) return; // class glyphs don't stomp curated icons
       while (container.firstChild) container.removeChild(container.firstChild);
       paintGlyph(container, det.icon);
     })
@@ -171,6 +191,14 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphSpec | null | und
     const im = document.createElement("img");
     im.className = "cb-avatar-img";
     im.src = glyph.avatarImg;
+    im.alt = "";
+    container.appendChild(im);
+    return true;
+  }
+  if (glyph.fileImg) {
+    const im = document.createElement("img");
+    im.className = "cb-file-icon-img";
+    im.src = glyph.fileImg;
     im.alt = "";
     container.appendChild(im);
     return true;

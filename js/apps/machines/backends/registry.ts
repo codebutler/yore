@@ -34,5 +34,5 @@ export const GALLERY_BACKEND_IDS = ["v86", "minivmac", "qemu"];
 export const BACKEND_LABELS: Record<string, string> = {
   v86: "v86 (x86 PC)",
   minivmac: "Mini vMac (68k Mac)",
-  qemu: "QEMU (x86-64 PC)",
+  qemu: "QEMU",
 };

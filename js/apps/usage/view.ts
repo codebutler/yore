@@ -34,6 +34,7 @@ import {
   formatAge,
   flattenVisible,
   ancestorPaths,
+  findNode,
   layoutSunburst,
   sunburstGeom,
   arcAtPoint,
@@ -53,14 +54,6 @@ import {
 import { now } from "../../time.ts";
 
 const MAX_DEPTH = 5;
-
-function findNode(node: UsageNode, path: string): UsageNode | null {
-  if (node.path === path) return node;
-  for (const c of node.children) {
-    if (path === c.path || path.startsWith(c.path + "/")) return findNode(c, path);
-  }
-  return null;
-}
 
 export interface UsageView {
   rescan(): void;

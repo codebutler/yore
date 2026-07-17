@@ -8,20 +8,24 @@
 // (b) how big a snapshot's payload is, and (c) which versions to drop
 // at prune time.
 
+import { UserRecord } from "./user-fs.ts";
+import { VfsEntry } from "./entries.ts";
+
 // Fields that constitute a record's *content* (vs metadata like name,
 // parentId, icon, x/y, originalPath — none of which warrant a version).
 // `target` counts for aliases; `mime` rides along with byte payloads.
-const CONTENT_FIELDS = ["body", "blob", "file", "target", "mime"];
+// `forks` is the named-alternate-streams bag (e.g. a classic Mac
+// resource fork at forks.rsrc — see user-fs.js) — its bytes are content
+// exactly like `blob`.
+const CONTENT_FIELDS = ["body", "blob", "file", "target", "mime", "forks"];
 
 // True when any content field differs between the prior and next record.
-// Strings/primitives compare by value; Blobs by identity — patch flows
-// spread the existing record, so an untouched blob is the same object.
+// Strings/primitives compare by value; Blobs (and the `forks` bag) by
+// identity — patch flows spread the existing record, so an untouched
+// blob/forks is the same object, and a fork write must install a NEW
+// forks object to register as a content change.
 // (Exact-compare beats hashing here: no async, no false "unchanged".)
-// The slice of a record the policy inspects — structural (not the full
-// VfsEntry) so this module stays a dependency-free bun-testable leaf.
-type RecordLike = { [key: string]: unknown } | null | undefined;
-
-export function contentChanged(prev: RecordLike, next: RecordLike) {
+export function contentChanged(prev: UserRecord, next: VfsEntry) {
   for (const k of CONTENT_FIELDS) {
     const a = prev ? prev[k] : undefined;
     const b = next ? next[k] : undefined;
@@ -35,12 +39,19 @@ export function contentChanged(prev: RecordLike, next: RecordLike) {
 // Approximate byte size of a record's content payload. Inline bodies
 // (notes, Paint data: URLs) are ASCII-dominated strings, so length is
 // close enough; blobs report exactly.
-export function payloadSize(record: RecordLike) {
+export function payloadSize(record: UserRecord) {
   if (!record) return 0;
-  const blob = record.blob as { size?: unknown } | null | undefined;
-  if (blob && typeof blob.size === "number") return blob.size;
-  if (typeof record.body === "string") return record.body.length;
-  return 0;
+  let n = 0;
+  if (record.blob && typeof record.blob.size === "number") n += record.blob.size;
+  else if (typeof record.body === "string") n += record.body.length;
+  // Named alternate streams (forks.rsrc etc.) count toward the budget —
+  // they snapshot with the record like any other payload.
+  if (record.forks && typeof record.forks === "object") {
+    for (const f of Object.values(record.forks)) {
+      if (f && typeof (/** @type {any} */ (f).size) === "number") n += /** @type {any} */ (f).size;
+    }
+  }
+  return n;
 }
 
 const HOUR = 60 * 60 * 1000;
@@ -58,11 +69,17 @@ export const DEFAULT_BYTE_BUDGET = 20 * 1024 * 1024;
 // oldest survivors are dropped while the per-record byte budget is
 // exceeded (never the newest).
 //
+// One stored version snapshot's retention metadata.
+interface VersionRow {
+  vid: number;
+  ts: number;
+  size?: number;
+}
+
 // `versions` is [{ vid, ts, size }] in any order; returns the vids to
 // delete. Pure — `nowTs` is injected so tests control the clock.
-export type VersionMeta = { vid: number; ts: number; size?: number };
 export function pruneVersions(
-  versions: VersionMeta[],
+  versions: VersionRow[],
   nowTs: number,
   { byteBudget = DEFAULT_BYTE_BUDGET } = {},
 ) {

@@ -15,6 +15,14 @@
 
 export type ExecutorDecorations = "frameless" | "framed";
 
+// The Mac's disk in the pc VFS (mirrored into the guest as vol:/mac).
+// Lives here (DOM-free, bun-importable) so the lifecycle (index.ts) and
+// the driver (executor-window.ts) share one definition without index.ts
+// importing the DOM-typed driver. App-managed Library location — see the
+// USER_WRITABLE_EXCEPTIONS carve-out in js/vfs/index.js.
+export const MAC_DIR = "/Home/Library/Mac";
+export const MAC_DISKS_DIR = MAC_DIR + "/Disks";
+
 const KEY = "cb.executor.decorations";
 const DEFAULT: ExecutorDecorations = "frameless";
 

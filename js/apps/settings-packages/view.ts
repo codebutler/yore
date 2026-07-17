@@ -26,40 +26,15 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { ensurePackage, CancelError } from "../../packages/install.ts";
-import { removeFiles } from "../../packages/files-install.ts";
-import { cacheFileStore } from "../../packages/file-store.ts";
+import { loadPackageRows, type Pkg, type DiscRec, type Row } from "../../packages/status.ts";
 import {
-  loadPackageRows,
-  type Pkg,
-  type PkgEntry,
-  type DiscRec,
-  type Row,
-} from "../../packages/status.ts";
-import {
-  ownerOfPackage,
-  APPS,
-  listRunningProcesses,
-  listActiveServices,
-  quitApp,
-} from "../../app-registry.ts";
-import { moveToTrash, stat } from "../../vfs/index.ts";
-import { ejectBySourceId } from "../../vfs/iso-mount.ts";
+  ownerLabel,
+  runningOwner,
+  stopRunningOwner,
+  installPackage,
+  performUninstall,
+} from "./store.ts";
 import { confirmDialog } from "../../dialog.ts";
-
-const DISCS_DIR = "/Home/Library/Discs";
-const APP_LABELS = APPS as Record<string, { label?: string } | undefined>;
-
-// Poll `pred` until true or `ms` elapses (quitApp's teardown is deferred, so
-// "did the owner stop?" can't be read synchronously right after it resolves).
-async function waitFor(pred: () => boolean, ms: number): Promise<boolean> {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    if (pred()) return true;
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  return pred();
-}
 
 function fmtSize(bytes?: number): string {
   if (!bytes) return "";
@@ -73,24 +48,6 @@ function fmtVersion(v: number | string | undefined | null): string {
   if (v === undefined || v === null || v === "") return "";
   const s = String(v);
   return s.length > 16 ? `${s.slice(0, 12)}…` : s;
-}
-
-function ownerLabel(pkgId: string): string {
-  const owner = ownerOfPackage(pkgId) as string | null;
-  return owner ? APP_LABELS[owner]?.label || owner : "—";
-}
-
-// Remove-while-running guard (#401): is the app that declares this package
-// currently running? Covers window/tray-kept apps (linux's resident kernel is
-// tray-kept) via the process roster, and window-less background services via
-// the service roster (linux registers its service under its app id).
-function runningOwner(pkgId: string): string | null {
-  const owner = ownerOfPackage(pkgId) as string | null;
-  if (!owner) return null;
-  const running =
-    listRunningProcesses().some((p: { id: string }) => p.id === owner) ||
-    listActiveServices().some((s: { id: string }) => s.id === owner);
-  return running ? owner : null;
 }
 
 export interface PackagesView {
@@ -116,12 +73,9 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     if (busy.get()) return;
     busy.set(true);
     try {
-      await ensurePackage(pkg.pkgId);
+      await installPackage(pkg); // a user cancel resolves quietly
     } catch (err) {
-      // A user cancel is expected; surface anything else.
-      if (!(err instanceof CancelError)) {
-        status.set(`Couldn't install ${pkg.title}: ${(err as Error).message}`);
-      }
+      status.set(`Couldn't install ${pkg.title}: ${(err as Error).message}`);
     } finally {
       busy.set(false);
       void refresh();
@@ -134,7 +88,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     // its running owner (linux's resident kernel) is surprising — offer to
     // shut the app down as part of the removal instead of silently yanking it.
     const owner = runningOwner(pkg.pkgId);
-    const label = owner ? APP_LABELS[owner]?.label || owner : "";
+    const label = owner ? ownerLabel(pkg.pkgId) : "";
     const ok = await confirmDialog(
       owner
         ? `${label} is currently running and using ${pkg.title}. Shut down ${label} and remove the package?`
@@ -150,29 +104,13 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     if (!ok) return;
     busy.set(true);
     try {
-      if (owner) {
-        await quitApp(owner);
-        // quitApp resolves before its deferred teardown runs (a windowless app
-        // tears down on a SHOW_HIDE_MS timer), and can be vetoed outright by a
-        // close prompt. Wait (bounded) for the owner to actually stop; if it
-        // never does, it was cancelled — abort without touching the files.
-        const stopped = await waitFor(() => !runningOwner(pkg.pkgId), 3000);
-        if (!stopped) {
-          status.set(`${label} is still running — ${pkg.title} was not removed.`);
-          return;
-        }
+      // Shut the owner down first if needed; if it won't stop (a vetoed close
+      // prompt), abort without touching the files.
+      if (owner && !(await stopRunningOwner(pkg.pkgId))) {
+        status.set(`${label} is still running — ${pkg.title} was not removed.`);
+        return;
       }
-      if (pkg.kind === "files" && pkg.manifest) {
-        await removeFiles(pkg as PkgEntry, (await pkg.manifest()).default, cacheFileStore());
-      } else {
-        if (rec?.id) ejectBySourceId(rec.id); // drop the mounted volume first
-        await moveToTrash(`${DISCS_DIR}/${pkg.isoName}`);
-        // Sidecar cleanup (#401): trash any extra files the package declares
-        // (linux's offline channel sidecar). Best-effort — skip missing paths.
-        for (const p of pkg.removeAlso || []) {
-          if (await stat(p)) await moveToTrash(p);
-        }
-      }
+      await performUninstall(pkg, rec);
       status.set(`${pkg.title} removed.`);
     } catch (err) {
       status.set(`Couldn't remove ${pkg.title}: ${(err as Error).message}`);

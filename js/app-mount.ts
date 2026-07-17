@@ -42,6 +42,12 @@
 //                   by short-lived dialogs (Info, Preferences,
 //                   connection prompts) where the full chrome reads as
 //                   too heavy.
+//   compact       — compact titlebar metrics only (boolean): the same
+//                   14px bar / 8px buttons / 11px title as `utility`,
+//                   WITHOUT utility's behavioral semantics (mobile
+//                   drag/resize allowance, the `utility` attribute).
+//                   For grouped panel clusters (Amp) whose chrome should
+//                   read smaller but which are otherwise normal windows.
 //   skin          — structural chrome variant (string, e.g. "paper" for
 //                   Stickies' borderless note look). See
 //                   sdk/gui/window-surface.ts's `.tk-window[skin="paper"]`
@@ -237,6 +243,7 @@ export interface WindowManifest {
   noActivate?: boolean;
   noTaskButton?: boolean;
   utility?: boolean;
+  compact?: boolean;
   skin?: string;
   sticky?: boolean;
   alwaysOnTop?: boolean;
@@ -443,6 +450,7 @@ async function doMountWindow(manifest: WindowManifest) {
     noActivate: manifest.noActivate,
     noTaskButton: manifest.noTaskButton,
     utility: manifest.utility,
+    compact: manifest.compact,
     // Structural skin variant (currently just "paper", Stickies) — must
     // reach the surface at CONSTRUCTION time, not via a post-mount
     // setAttribute, because the titlebar's compact/accent metrics below are

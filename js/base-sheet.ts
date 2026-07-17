@@ -626,6 +626,17 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
   image-rendering: pixelated;
 }
 
+/* Extracted FILE icon ({ fileImg } specs from VFS plugins via
+   type-detect — classic Mac ICN#/icl8 families, PE .ico). Same
+   full-color fill-the-slot treatment as .cb-avatar-img; pixelated is
+   load-bearing here (a 32×32 sprite upscaling into a 48px slot). */
+.cb-file-icon-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
 /* Shared glyph wrap. The single source of truth for "icon container"
    styling — used by the desktop, Filer, Info window, Quick Look,
    Quick Launch, and the Start menu. Surfaces tune dimensions via

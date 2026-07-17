@@ -19,14 +19,15 @@
 // would be a larger feature.)
 
 import { write as vfsWrite, uniqueName } from "./vfs/index.ts";
+import { pluginsFoldClaiming, loadPlugin } from "./vfs/plugins.js";
 import { sniffMagic } from "./magic.ts";
 import { SNIFF_HEAD_BYTES } from "./magic-core.ts";
 
 // True iff a DataTransfer is carrying OS files (the "Files" type is
 // stamped by the browser for cross-origin file drags).
-export function dataTransferHasFiles(dt: DataTransfer) {
+export function dataTransferHasFiles(dt: { types?: ArrayLike<string> } | null | undefined) {
   if (!dt || !dt.types) return false;
-  for (const t of dt.types) if (t === "Files") return true;
+  for (const t of Array.from(dt.types)) if (t === "Files") return true;
   return false;
 }
 
@@ -47,14 +48,14 @@ export async function extractDropFiles(dataTransfer: DataTransfer) {
       if (item.kind !== "file") continue;
       const file = item.getAsFile();
       if (!file) continue;
-      let handleP: Promise<FileSystemHandle | null> | null = null;
-      // getAsFileSystemHandle is Chromium-only — not in lib.dom yet.
-      const it = item as DataTransferItem & {
+      // getAsFileSystemHandle is a Chromium extension absent from lib.dom.
+      const fsItem = item as DataTransferItem & {
         getAsFileSystemHandle?: () => Promise<FileSystemHandle | null>;
       };
+      let handleP = null;
       try {
-        if (typeof it.getAsFileSystemHandle === "function") {
-          handleP = it.getAsFileSystemHandle();
+        if (typeof fsItem.getAsFileSystemHandle === "function") {
+          handleP = fsItem.getAsFileSystemHandle();
         }
       } catch {
         handleP = null;
@@ -63,7 +64,7 @@ export async function extractDropFiles(dataTransfer: DataTransfer) {
     }
     const out = [];
     for (const { file, handleP } of pending) {
-      let handle: FileSystemHandle | null = null;
+      let handle = null;
       if (handleP) {
         try {
           const h = await handleP;
@@ -104,7 +105,7 @@ function iconForKindMime(kind: string | null, mime: string) {
 // Drop the trailing extension off a filename so the entry name reads
 // the way other VFS entries do. Leading dots stay (".env" → ".env"),
 // and an extensionless name is returned unchanged.
-function stripExt(name: string) {
+function stripExt(name: string | string[]) {
   if (!name) return "untitled";
   const dot = name.lastIndexOf(".");
   if (dot <= 0) return name;
@@ -145,12 +146,44 @@ function makeBlob(file: Blob, mime: string) {
   return file.slice(0, file.size, mime);
 }
 
+// Offer one incoming file to the VFS plugins' ingest fold (a container
+// format — MacBinary etc. — collapsing into one record-with-xattrs; see
+// js/vfs/plugins.js). Cheap name gate first; full bytes only read when a
+// plugin actually claims the name. Returns the plugin's
+// { nameHint, record, noHandle } plan or null (→ normal classify path).
+async function tryPluginFold(file: File) {
+  const name = file.name || "";
+  const claimants = pluginsFoldClaiming(name);
+  if (!claimants.length) return null;
+  let bytes;
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } catch {
+    return null;
+  }
+  for (const p of claimants) {
+    try {
+      const mod = await loadPlugin(p);
+      const plan = await mod.foldIngest?.(name, bytes);
+      if (plan) return plan;
+    } catch (err) {
+      console.warn("[external-drop] plugin fold failed:", p.id, name, err);
+    }
+  }
+  return null;
+}
+
 // Decide what record to write for one dropped File. Magic bytes drive
 // routing; the result is a proper-type record (never `blob`). Exported
 // because it's the canonical "classify a File into a VFS record" helper
 // — the Archiver app reuses it so extracted files land as the same
 // proper types (image/music/movie/note/file) an OS drop would produce.
 export async function recordForFile(file: File) {
+  // VFS plugins get first claim — a container format folds into one
+  // record-with-xattrs and skips the generic routing entirely.
+  const folded = await tryPluginFold(file);
+  if (folded) return folded;
+
   const sample = await readMagicBytes(file);
   const sniff = sample ? await sniffMagic(sample) : null;
   // Sniff is authoritative over the browser-supplied MIME.
@@ -254,13 +287,19 @@ export async function importDropFilesInto(
       console.warn("[external-drop] classify failed for", file?.name, err);
       continue;
     }
-    const { nameHint, record } = built;
+    const { nameHint, record, noHandle } = built;
     const finalName = await uniqueName(destFolder, nameHint);
     const dst = destFolder === "/" ? "/" + finalName : destFolder + "/" + finalName;
     // Handle only helps blob-backed records; text/image converted to
-    // editable native records no longer reference the live OS file.
-    if (handle && (record.type === "music" || record.type === "movie" || record.type === "file")) {
-      (record as { handle?: unknown }).handle = handle;
+    // editable native records no longer reference the live OS file, and
+    // plugin-folded records (noHandle) store transformed bytes a handle
+    // refresh would clobber.
+    if (
+      handle &&
+      !noHandle &&
+      (record.type === "music" || record.type === "movie" || record.type === "file")
+    ) {
+      record.handle = handle;
     }
     try {
       await vfsWrite(dst, record);

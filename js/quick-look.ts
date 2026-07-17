@@ -46,7 +46,7 @@
 
 import { readById, readBlob, readURL, list as vfsList, resolveAlias } from "./vfs/index.ts";
 import { paintGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-glyph.ts";
-import { detectEntry } from "./type-detect.ts";
+import { detectEntry, type Detection } from "./type-detect.ts";
 import { pushHandler } from "./keyboard.ts";
 import { SCROLLBAR_CSS } from "./base-sheet.ts";
 
@@ -67,7 +67,7 @@ type QlEntry = {
 };
 
 // What libmagic detection hands back (js/type-detect.ts's Detection).
-type QlDetection = { mime: string; description: string; kind: string | null; icon: string | null };
+type QlDetection = Detection;
 
 // A mounted body widget — every renderer returns one of these (toolkit
 // widgets satisfy it structurally).

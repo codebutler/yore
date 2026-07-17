@@ -42,6 +42,12 @@ describe("contentChanged", () => {
     expect(contentChanged({ blob }, { blob })).toBe(false);
     expect(contentChanged({ blob }, { blob: { size: 5 } })).toBe(true);
   });
+  test("forks identity: same bag is unchanged, new bag counts", () => {
+    const forks = { rsrc: { size: 9 } };
+    expect(contentChanged({ blob: null, forks }, { forks })).toBe(false);
+    expect(contentChanged({ forks }, { forks: { rsrc: forks.rsrc } })).toBe(true);
+    expect(contentChanged({}, { forks })).toBe(true);
+  });
 });
 
 describe("payloadSize", () => {
@@ -54,6 +60,10 @@ describe("payloadSize", () => {
   test("no payload is zero", () => {
     expect(payloadSize({ type: "folder" })).toBe(0);
     expect(payloadSize(null)).toBe(0);
+  });
+  test("forks add to the payload", () => {
+    expect(payloadSize({ blob: { size: 100 }, forks: { rsrc: { size: 50 } } })).toBe(150);
+    expect(payloadSize({ forks: { rsrc: { size: 50 }, extra: { size: 5 } } })).toBe(55);
   });
 });
 

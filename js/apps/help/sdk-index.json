@@ -339,7 +339,7 @@
           "path": "js/file-picker.ts",
           "title": "file-picker",
           "blurb": "Reusable file / directory picker dialog.",
-          "exports": ["pickPath"]
+          "exports": ["pickPath", "pickPath", "pickPath"]
         },
         {
           "path": "js/folder-view.ts",
@@ -824,6 +824,7 @@
             "copy",
             "move",
             "readBlob",
+            "readFork",
             "readURL",
             "remove",
             "statById",
@@ -878,6 +879,12 @@
           "title": "mounters",
           "blurb": "Mounter catalog — the registry of MOUNTABLE VOLUME TYPES, so generic surfaces (the terminal's `mount`/`umount`, the i…",
           "exports": ["listMounters", "mountByType", "mountEntry", "ejectVolume"]
+        },
+        {
+          "path": "js/vfs/plugins.js",
+          "title": "plugins",
+          "blurb": "VFS plugins — a format-blind registry for \"foreign file format\" support (docs/classic-mac-vfs-plugin-plan.md).",
+          "exports": ["entryHasExt", "loadPlugin", "pluginsClaiming", "pluginsFoldClaiming"]
         },
         {
           "path": "js/vfs/static-fs.ts",
@@ -2742,6 +2749,78 @@
           "title": "iso-fs",
           "blurb": "isoFS — read-only VFS backend serving the contents of a mounted ISO 9660 image (parsed by vfs/iso9660.js).",
           "exports": ["createIsoFs"]
+        }
+      ]
+    },
+    {
+      "id": "js/vfs/plugins",
+      "label": "js/vfs/plugins",
+      "modules": [
+        {
+          "path": "js/vfs/plugins/icon-encode.ts",
+          "title": "icon-encode",
+          "blurb": "RGBA → PNG data URL for plugin-extracted file icons (classic Mac ICN#/icl8 families, PE .ico entries).",
+          "exports": ["rgbaToDataUrl"]
+        }
+      ]
+    },
+    {
+      "id": "js/vfs/plugins/classic-mac",
+      "label": "js/vfs/plugins/classic-mac",
+      "modules": [
+        {
+          "path": "js/vfs/plugins/classic-mac/basilisk-sidecars.ts",
+          "title": "basilisk-sidecars",
+          "blurb": "BasiliskII sidecar layout — how a record's Mac xattrs cross into Executor's guest filesystem (phase 3 plan B of docs/…",
+          "exports": [
+            "FINFO_SIZE",
+            "encodeFInfo",
+            "decodeFInfo",
+            "sidecarPathsFor",
+            "sidecarOwnerOf"
+          ]
+        },
+        {
+          "path": "js/vfs/plugins/classic-mac/index.ts",
+          "title": "index",
+          "blurb": "classic-mac VFS plugin — heavy half (the cheap claims/foldClaims matchers live in js/vfs/plugins.js's manifest table).",
+          "exports": ["inspect", "foldIngest"]
+        },
+        {
+          "path": "js/vfs/plugins/classic-mac/mac-icons.ts",
+          "title": "mac-icons",
+          "blurb": "Classic Mac icon-family decoding: ICN# (32×32 1-bit + mask), icl4 / icl8 (4/8-bit indexed color, sharing ICN#'s mask)…",
+          "exports": ["CUSTOM_ICON_ID", "decodeIconFamily", "appIconFamilyId", "resolveMacIcon"]
+        },
+        {
+          "path": "js/vfs/plugins/classic-mac/macbinary.ts",
+          "title": "macbinary",
+          "blurb": "MacBinary I/II — the classic Mac single-file interchange container (the `.bin` downloads Macintosh Garden serves): a …",
+          "exports": ["crc16xmodem", "parseMacBinary", "buildMacBinary"]
+        },
+        {
+          "path": "js/vfs/plugins/classic-mac/resource-fork.ts",
+          "title": "resource-fork",
+          "blurb": "Classic Mac resource fork — the resource map format ('Inside Macintosh: More Macintosh Toolbox', ch.",
+          "exports": ["listResources", "getResource", "buildResourceFork"]
+        }
+      ]
+    },
+    {
+      "id": "js/vfs/plugins/pe-icons",
+      "label": "js/vfs/plugins/pe-icons",
+      "modules": [
+        {
+          "path": "js/vfs/plugins/pe-icons/index.ts",
+          "title": "index",
+          "blurb": "pe-icons VFS plugin — heavy half (cheap matchers live in js/vfs/plugins.js).",
+          "exports": ["inspect"]
+        },
+        {
+          "path": "js/vfs/plugins/pe-icons/pe-resources.ts",
+          "title": "pe-resources",
+          "blurb": "PE (.exe/.dll/.scr) resource-section walking + icon extraction, and the shared ICO/DIB pixel decoder that standalone …",
+          "exports": ["decodeIconImage", "decodeIcoFile", "peInfo", "peIcon"]
         }
       ]
     },

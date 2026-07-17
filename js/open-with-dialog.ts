@@ -102,8 +102,10 @@ async function saveToDisk(entry: Pick<OpenableEntry, "path" | "origName" | "name
 // to the top and the first is pre-selected; every other file-capable app
 // follows, alphabetically. OK opens with the selection; "Save to Disk"
 // downloads; Cancel/Escape does nothing.
-export async function openWithDialog(entry: OpenableEntry): Promise<void> {
-  if (!entry) return;
+export async function openWithDialog(entry: FileOpenerEntry): Promise<void> {
+  if (!entry || entry.path == null) return;
+  // Past the guard, `path` is concrete — narrow to the dialog's local shape.
+  const withPath = entry as OpenableEntry;
 
   // Candidate handlers first (these actually claim the entry), then the rest
   // of the file-capable apps so the user can still force-open with anything.
@@ -177,7 +179,7 @@ export async function openWithDialog(entry: OpenableEntry): Promise<void> {
     // system "which app?" prompt, not a sheet about the active window.
   });
 
-  if (result === "__save") return saveToDisk(entry);
+  if (result === "__save") return saveToDisk(withPath);
   if (result === true && selectedId) {
     await openEntryWith(selectedId, entry);
   }

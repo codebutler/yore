@@ -139,8 +139,30 @@ vendor/qemu/build.sh   # Docker; refreshes the committed artifacts in place
 
 Needs Docker + network (toolchain image, QEMU emmake, guest kernel build —
 ~30–60 min total). Commit the refreshed files like any other vendored
-artifact.
+artifact. `build.sh` delegates the engine build to `build-engine.sh` (the
+parameterized configure/make shared with the disc targets below) and then
+builds the x86 guest. `DOCKER_BUILD_FLAGS` env is passed to every
+`docker build` (e.g. `--network=host` in sandboxes whose dockerd runs
+without iptables).
 
-Follow-ups tracked on #428: virtio-9p `/mnt/pc` mount (kernel already has 9p),
-qemu-ga over virtio-serial (#436 parity), vnet NIC bridging, aarch64/riscv64
-targets.
+## aarch64 / riscv64 targets (#640) — disc-packaged, NOT committed
+
+The same fork + patches also build `qemu-system-aarch64` and
+`qemu-system-riscv64` (`build-engine.sh <out> <arch>...` — one configure
+covers multiple targets). Those engines and their busybox `-M virt` guests
+(`guest-virt/` — mainline v6.1 with a virtio-gpu framebuffer console, virtio
+keyboard/mouse/blk/net/9p; `virt-guest.config` is the fragment applied over
+the arch defconfig) are too heavy for the base load, so they ship as CHANNEL
+disc packages (`qemu-aarch64` / `qemu-riscv64` in `js/packages/registry.ts`),
+built by `scripts/build-qemu-arch-disc.mjs` and published to R2 by the
+`qemu-arch-disc` workflow. The backend loads them off the mounted disc as
+blob: URLs — which is exactly the embedding `patch-es6-glue.mjs` guards
+(see below). Firmware per arch: aarch64 needs none (virt direct-boots
+`-kernel`, QEMU gunzips `Image.gz` itself); riscv64 carries
+`opensbi-riscv64-generic-fw_dynamic.bin` from the fork's `pc-bios/`
+(resolved via `-L /pack/`). The virt guests have no qemu-guest-agent: the
+x86 guest copies Ubuntu's x86_64 binary + ldd closure out of the build
+container, which can't produce arm64/riscv64 binaries.
+
+Follow-ups tracked on #428: virtio-9p `/mnt/pc` mount (kernel already has 9p)
+— the virt guests reach pc's VFS over 9P `trans=tcp` like the x86 guest.

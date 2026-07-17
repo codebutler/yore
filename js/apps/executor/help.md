@@ -29,19 +29,25 @@ choose **Switch to Single Window** (this restarts the Mac; switch back the
 same way). It's the `framed` decoration setting, and the automatic fallback
 for software that draws straight to screen memory.
 
-**Running your own programs:** drop classic Mac files into the **/Home/Mac**
-folder (created on first launch). They appear inside Executor under
+**Running your own programs:** drop classic Mac files into the
+**/Home/Library/Mac** folder (created on first launch; older installs'
+/Home/Mac moves there automatically). They appear inside Executor under
 `vol:/mac` — and it's a **live two-way mirror**: files the Mac saves under
-`vol:/mac` show up in /Home/Mac (with version history), and files you add or
-change in Filer appear inside the running Mac. Mac programs usually need
-their resource fork: Executor understands **AppleDouble** siblings — a file
-named `%MyApp` next to `MyApp` is treated as MyApp's resource fork — plus
-BasiliskII-style `.rsrc`/`.finf` folders, so archives unpacked by those
-emulators exchange files cleanly.
+`vol:/mac` show up in /Home/Library/Mac (with version history), and files
+you add or change in Filer appear inside the running Mac. Double-clicking
+classic Mac software anywhere else in your files offers to move it into
+the Mac for you. MacBinary `.bin` downloads unpack on import — the file
+keeps its Mac type, creator, and resource fork (see them in Get Info), and
+opens here with a double-click. Mac programs usually need that resource
+fork: in-guest, Executor also understands **AppleDouble** siblings — a
+file named `%MyApp` next to `MyApp` is treated as MyApp's resource fork —
+plus BasiliskII-style `.rsrc`/`.finf` folders, so archives unpacked by
+those emulators exchange files cleanly.
 
 **Disk images — the best way to install software:** drop a raw HFS disk
 image (`.dsk`, `.img`, `.hfv` — the kind Macintosh Garden serves and
-Basilisk/Mini vMac use) into **/Home/Mac/Disks**. Images there mount as real
+Basilisk/Mini vMac use) into **/Home/Library/Mac/Disks** (double-clicking
+an image elsewhere offers to move it there). Images there mount as real
 Mac volumes with resource forks intact: at launch automatically, or while
 the Mac is running via **File ▸ Check For Disk** in the Browser. Anything
 the Mac writes to a mounted image syncs back to the `.dsk` in your files.

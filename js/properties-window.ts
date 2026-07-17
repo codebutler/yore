@@ -80,6 +80,7 @@ const SYSTEM_FIELDS = new Set([
   "kind",
   "body",
   "blob",
+  "forks", // named alternate streams — payload bytes, like blob
   "file",
   "mime",
   "size",
@@ -202,6 +203,31 @@ async function buildBody(entry: BuildEntry, { onRestore }: { onRestore?: () => v
   }
   root.child(list);
 
+  // Plugin section: when the detection chain (type-detect.js — VFS
+  // plugins first, libmagic fallback) knows more about this file, it may
+  // supply a titled field section ("Classic Mac", "Windows Executable"…).
+  // `covers` lists record keys the section already presents, so the
+  // auto-Metadata block below doesn't duplicate them. Cached per record,
+  // so the await is cheap on repaint.
+  let detSection = null;
+  if (entry.type === "file") {
+    try {
+      const { detectEntry } = await import("./type-detect.ts");
+      detSection = (await detectEntry(entry))?.section || null;
+    } catch {
+      detSection = null;
+    }
+  }
+  const covered = new Set(detSection?.covers || []);
+  if (detSection && Object.keys(detSection.fields || {}).length) {
+    root.child(sectionHeading(tk, detSection.title || "Details"));
+    const sect = new Box().gridCols("max-content 1fr").columnGap(12).rowGap(4);
+    for (const [label, value] of Object.entries(detSection.fields)) {
+      addRow(tk, sect, label, value);
+    }
+    root.child(sect);
+  }
+
   // Auto-metadata: every own field on the record that isn't already
   // shown in the File section above and isn't system bookkeeping. Drives
   // Stickies' x/y/w/h/color rows for free — and any future app's
@@ -210,7 +236,7 @@ async function buildBody(entry: BuildEntry, { onRestore }: { onRestore?: () => v
   // window live.
   const metaEntries = [];
   for (const key of Object.keys(entry)) {
-    if (SYSTEM_FIELDS.has(key)) continue;
+    if (SYSTEM_FIELDS.has(key) || covered.has(key)) continue;
     const value = entry[key];
     if (value === undefined) continue;
     metaEntries.push([titleCase(key), formatValue(value)]);

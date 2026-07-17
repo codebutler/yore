@@ -574,6 +574,40 @@ html.mobile .tk-window[group="amp"]:not([group-lead]) {
   border-top: 1px solid rgb(var(--c-accent) / 0.35) !important;
   border-bottom-width: 0;
 }
+/* ---- Group-clustered windows (classic cb-window.css parity — this block
+ * was lost when css/cb-window.css was deleted in #528, leaving
+ * data-edge-covered stamped by cluster.js's markEdgeCoverage with no CSS
+ * consuming it). Subordinates drop their window buttons — the cluster
+ * minimizes/closes as a unit through the lead (an app that wants a panel's
+ * × back re-shows it in its own chrome sheet, as Amp does). Docked shared
+ * edges collapse to a single line: placeDocked butts the boxes flush and
+ * these rules hide the child's facing border wherever the neighbour fully
+ * spans it, so adjacent members don't draw a double border. !important
+ * because the frame border is committed INLINE at construction (same
+ * posture as the mobile border-width overrides above); the mobile amp
+ * separator rule above still wins on specificity (0-4-2 vs 0-4-0). The
+ * last rule is the pre-first-reflow fallback for a legacy bottom-chain
+ * cluster that hasn't been laid out yet. */
+.tk-window[group]:not([group-lead]) cb-close,
+.tk-window[group]:not([group-lead]) cb-minimize,
+.tk-window[group]:not([group-lead]) cb-maximize {
+  display: none;
+}
+.tk-window[data-dock-side="bottom"][data-edge-covered]:not([data-detached]) {
+  border-top-width: 0 !important;
+}
+.tk-window[data-dock-side="top"][data-edge-covered]:not([data-detached]) {
+  border-bottom-width: 0 !important;
+}
+.tk-window[data-dock-side="right"][data-edge-covered]:not([data-detached]) {
+  border-left-width: 0 !important;
+}
+.tk-window[data-dock-side="left"][data-edge-covered]:not([data-detached]) {
+  border-right-width: 0 !important;
+}
+.tk-window[group]:not([group-lead]):not([data-detached]):not([data-dock-side]) {
+  border-top-width: 0 !important;
+}
 /* The body host's own display:flex/flex-direction:column is already set
  * INLINE unconditionally at construction (see the bodyHost setup above) —
  * unlike the classic cb-body, which only flipped to a flex column on
@@ -741,6 +775,13 @@ export interface WindowSurfaceOptions {
   noActivate?: boolean;
   noTaskButton?: boolean;
   utility?: boolean;
+  /** Compact titlebar metrics (14px bar, 8px buttons, 11px title) WITHOUT
+   *  utility's behavioral semantics (mobile drag/resize allowance, the
+   *  `utility` attribute). For grouped panel clusters like Amp whose classic
+   *  chrome CSS shrank the titlebar via stylesheet overrides — those rules
+   *  can't beat the inline metrics resolved at construction below, so the
+   *  compactness must be requested here instead. */
+  compact?: boolean;
   sticky?: boolean;
   alwaysOnTop?: boolean;
 
@@ -998,7 +1039,7 @@ export class WindowSurface extends Box {
     // paper rules (things that toggle with `.active`, which isn't known at
     // construction time) live in FRAME_CSS below.
     const isPaper = opts.skin === "paper";
-    const compact = opts.utility || isPaper;
+    const compact = opts.utility || isPaper || !!opts.compact;
     if (wantTitlebar) {
       const tb = new Widget("cb-titlebar")
         .cls("tk-window-titlebar")
@@ -1640,8 +1681,10 @@ export class WindowSurface extends Box {
         // itself to the pure snapped value — see the class doc comment).
         const l = parseFloat(this.el.style.left) || 0;
         const t = parseFloat(this.el.style.top) || 0;
-        this.left(snapToCell(l, CELL));
-        this.top(snapToCell(t, CELL));
+        const snappedL = snapToCell(l, CELL);
+        const snappedT = snapToCell(t, CELL);
+        this.left(snappedL);
+        this.top(snappedT);
         setTimeout(() => this.el.classList.remove("settling"), SETTLE_MS);
         this.el.classList.remove("snapped");
         delete this.el.dataset.snapRegion;
@@ -1649,8 +1692,17 @@ export class WindowSurface extends Box {
         if (clusterStarts) {
           const starts = clusterStarts;
           clusterStarts = null;
+          // Carry the release snap too: onMove moved the subtree by the RAW
+          // drag delta, so the head's snap-to-grid just above would otherwise
+          // leave every carried member offset by the snap remainder (up to
+          // half a cell per axis) — the cluster visibly un-docks: a wallpaper
+          // gap under the lead, the right-docked panel overlapped/shifted.
+          const snapDx = snappedL - l;
+          const snapDy = snappedT - t;
           for (const s of starts) {
             if (s.el === this.el) continue;
+            s.el.style.left = (parseFloat(s.el.style.left) || 0) + snapDx + "px";
+            s.el.style.top = (parseFloat(s.el.style.top) || 0) + snapDy + "px";
             s.el.style.transition = "";
             s.el.classList.remove("dragging");
             s.el.classList.add("settling");

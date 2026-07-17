@@ -39,17 +39,15 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { on } from "../../bus.ts";
+import { TOPIC_VNET_STATE } from "../../vnet/index.ts";
 import {
-  getConfig,
-  setConfig,
-  enable,
-  disable,
+  loadFields,
+  saveFields,
+  setEnabled,
   isEnabled,
   getStatus,
-  TOPIC_VNET_STATE,
-} from "../../vnet/index.ts";
-import { validateConfig, parseCidr, maskToPrefix, parseDnsRecords } from "../../vnet/config.ts";
-import type { VnetConfig } from "../../vnet/config.ts";
+  type NetFormFields,
+} from "./store.ts";
 
 // vnet is an inferred-typed .js module — widen its shapes once at the boundary.
 interface VnetPort {
@@ -74,10 +72,6 @@ interface VnetStatus {
   ports: VnetPort[];
   leases: VnetLease[];
   services: VnetService[];
-}
-interface DnsRecord {
-  name: string;
-  ip: string;
 }
 const readStatus = (): VnetStatus => getStatus() as VnetStatus;
 
@@ -210,44 +204,36 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     return new Button(label).tint().nowrap().onClick(onClick);
   }
 
-  // ── data ──
+  // ── widget ↔ form-field marshaling ──
+  // The config shaping / validation / persistence all live in store.ts; these
+  // two helpers are the only widget-aware seam, moving plain strings across.
 
-  /** Read current form values into a config object. */
-  function readForm(): VnetConfig {
-    const prefix = maskToPrefix(subnetMaskInput.getValue());
+  /** Read the panel's widgets into plain form-field strings. */
+  function collectFields(): NetFormFields {
     return {
-      gatewayCidr: `${ipInput.getValue()}/${prefix}`,
+      ip: ipInput.getValue(),
+      mask: subnetMaskInput.getValue(),
+      preferredDns: preferredDnsInput.getValue(),
+      alternateDns: alternateDnsInput.getValue(),
       dhcpStart: dhcpStartInput.getValue(),
       dhcpEnd: dhcpEndInput.getValue(),
-      dnsServers: [preferredDnsInput.getValue(), alternateDnsInput.getValue()]
-        .map((s) => s.trim())
-        .filter((s) => s && s !== "0.0.0.0"),
-      dnsRecords: parseDnsRecords(dnsRecordsArea.getValue()) as DnsRecord[],
+      dnsRecordsText: dnsRecordsArea.getValue(),
     };
   }
 
+  /** Write plain form-field strings back into the panel's widgets. */
+  function applyFields(f: NetFormFields): void {
+    ipInput.setValue(f.ip);
+    subnetMaskInput.setValue(f.mask);
+    preferredDnsInput.setValue(f.preferredDns);
+    alternateDnsInput.setValue(f.alternateDns);
+    dhcpStartInput.setValue(f.dhcpStart);
+    dhcpEndInput.setValue(f.dhcpEnd);
+    dnsRecordsArea.value(f.dnsRecordsText);
+  }
+
   function refresh(): void {
-    const cfg = getConfig() as VnetConfig;
-    let cidrIp = "0.0.0.0";
-    let cidrMask = "0.0.0.0";
-    try {
-      const parsed = parseCidr(cfg.gatewayCidr) as { ip: string; netmask: string };
-      cidrIp = parsed.ip;
-      cidrMask = parsed.netmask;
-    } catch {
-      // leave defaults
-    }
-    ipInput.setValue(cidrIp);
-    subnetMaskInput.setValue(cidrMask);
-
-    const dns = cfg.dnsServers || [];
-    preferredDnsInput.setValue(dns[0] || "0.0.0.0");
-    alternateDnsInput.setValue(dns[1] || "");
-
-    dhcpStartInput.setValue(cfg.dhcpStart || "0.0.0.0");
-    dhcpEndInput.setValue(cfg.dhcpEnd || "0.0.0.0");
-
-    dnsRecordsArea.value((cfg.dnsRecords || []).map((r) => `${r.name}=${r.ip}`).join("\n"));
+    applyFields(loadFields());
     enableCheck.checked(isEnabled());
     validation.set("");
     saveStatus.set("");
@@ -263,12 +249,10 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   // ── event handlers ──
 
   async function onToggleEnabled(next: boolean): Promise<void> {
-    try {
-      if (next) await enable();
-      else await disable();
-    } catch (err) {
+    const err = await setEnabled(next);
+    if (err) {
       enableCheck.checked(!next);
-      validation.set(err instanceof Error ? err.message : String(err));
+      validation.set(err);
     }
   }
 
@@ -276,20 +260,13 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   async function applyConfig(): Promise<boolean> {
     validation.set("");
     saveStatus.set("");
-    const cfg = readForm();
-    const v = validateConfig(cfg) as { ok: boolean; error?: string };
-    if (!v.ok) {
-      validation.set(v.error || "Invalid configuration.");
+    const err = await saveFields(collectFields());
+    if (err) {
+      validation.set(err);
       return false;
     }
-    try {
-      await setConfig(cfg);
-      saveStatus.set("Saved.");
-      return true;
-    } catch (err) {
-      validation.set(err instanceof Error ? err.message : String(err));
-      return false;
-    }
+    saveStatus.set("Saved.");
+    return true;
   }
 
   // ── General tab ──

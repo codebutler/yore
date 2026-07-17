@@ -24,8 +24,112 @@ import { createExecutorDriver, type ExecutorDriver } from "./executor-window.ts"
 import {
   executorDecorations,
   setExecutorDecorations,
+  MAC_DIR,
+  MAC_DISKS_DIR,
   type ExecutorDecorations,
 } from "./settings.ts";
+
+// ── openFile: bring a classic Mac file to the Mac, then run it ──
+// The classic-mac VFS plugin routes Mac software here (folded records'
+// creator, detection openWith — see js/vfs/plugins.js). A file already in
+// the Mac folder just boots/raises the Mac. Anything else gets a prompt to
+// MOVE it in (one record — type/creator + forks.rsrc ride the move; move,
+// not copy, so there's no diverging duplicate). Disk images land in Disks/
+// (where the MacVolumes scan mounts them); read-only sources (mounted
+// ISOs, network peers) fall back to copy since a move is impossible there.
+//
+// Auto-launch (issue #638): once the file is in place, if it's a classic
+// APPLICATION and Executor is cold-booting, hand its path to the driver as a
+// startup app so the Mac boots straight into it (the "double-click means run"
+// half of the Finder illusion) instead of dropping the user at the Browser.
+// v1 is APPL-only — documents (and disk images) boot to the Browser as
+// before; launching a document via its creator app is a follow-up. A Mac
+// that's ALREADY running can't be told to open the file in-guest yet (that
+// needs an engine-side pending-launch hook — a further follow-up on this
+// ticket); the file is still delivered live via the mirror, so the user
+// opens it from the Browser.
+
+function isDiskImage(entry: { origName?: string; name?: string }): boolean {
+  return /\.(img|dsk|hfv)$/i.test(String(entry.origName || entry.name || ""));
+}
+
+interface PlaceResult {
+  /** false = the user cancelled the move/copy prompt (don't boot). */
+  placed: boolean;
+  /** VFS path (under MAC_DIR) of a classic application to auto-launch, or
+   *  null when the placed entry isn't an APPL (document / disk image). */
+  startupApp: string | null;
+}
+
+async function bringFileToMac(entry: {
+  path?: string;
+  name?: string;
+  label?: string;
+  origName?: string;
+}): Promise<PlaceResult> {
+  const path = entry?.path;
+  if (!path) return { placed: true, startupApp: null }; // nothing to place — just boot
+
+  const vfs = await import("../../vfs/index.ts");
+  const diskImage = isDiskImage(entry);
+  const inside = path === MAC_DIR || path.startsWith(MAC_DIR + "/");
+
+  let dst = path;
+  if (!inside) {
+    const destDir = diskImage ? MAC_DISKS_DIR : MAC_DIR;
+    const movable = vfs.isWritablePath(path) && !vfs.isUserReadOnly(path);
+    const displayName = entry.label || entry.name || "this file";
+    const ok = await confirmDialog(
+      movable
+        ? `Move “${displayName}” into the Mac and open it there?`
+        : `Copy “${displayName}” into the Mac and open it there?`,
+      { title: "Executor", okLabel: movable ? "Move" : "Copy", cancelLabel: "Cancel" },
+    );
+    if (!ok) return { placed: false, startupApp: null };
+
+    // mkdir has no -p; walk the segments (mkdir returns the existing
+    // folder when it's already there, so re-running is a no-op).
+    const chain = ["/Home/Library", MAC_DIR];
+    if (destDir !== MAC_DIR) chain.push(destDir);
+    for (const dir of chain) await vfs.mkdir(dir).catch(() => {});
+    const finalName = await vfs.uniqueName(destDir, entry.name || "Untitled");
+    dst = destDir + "/" + finalName;
+    if (movable) await vfs.move(path, dst);
+    else await vfs.copy(path, dst);
+  }
+
+  // Auto-launch only classic applications (v1 APPL-only). Read the placed
+  // record's Mac type/creator xattrs (macType is stamped by the classic-mac
+  // plugin) — a document boots to the Browser, a disk image just mounts.
+  let startupApp: string | null = null;
+  if (!diskImage) {
+    const rec = await vfs.stat(dst).catch(() => null);
+    if (rec && rec.macType === "APPL") startupApp = dst;
+  }
+  return { placed: true, startupApp };
+}
+
+// Build the app's `openFile` handler. `booted` reports whether the Mac is
+// already running (so a startup app only latches on a cold boot), and
+// `setStartupApp` stashes the pending launch for the driver to read at boot.
+function makeOpenFile(booted: () => boolean, setStartupApp: (p: string | null) => void) {
+  return async function openFile(entry: object): Promise<void> {
+    let result: PlaceResult;
+    try {
+      result = await bringFileToMac(entry as Parameters<typeof bringFileToMac>[0]);
+    } catch (err) {
+      console.warn("[executor] openFile move failed:", err);
+      const { alertDialog } = await import("../../dialog.ts");
+      await alertDialog("Couldn’t move the file into the Mac.", { title: "Executor" });
+      return;
+    }
+    if (!result.placed) return; // user cancelled — don't boot
+    // Only a cold boot can auto-launch: latch the startup app so this boot's
+    // driver runs it. If the Mac is already up, we can't inject an open yet.
+    if (result.startupApp && !booted()) setStartupApp(result.startupApp);
+    openApp("executor");
+  };
+}
 
 const TRAY_ID = "executor";
 
@@ -133,6 +237,14 @@ function createFrameless() {
   // Held in the create() closure (not module-level) so onQuit can tear the
   // engine down even after the registry drops the record.
   let driver: ExecutorDriver | null = null;
+  // A double-clicked APPL to launch as the startup app on the next cold boot
+  // (issue #638). Read + cleared once by the driver at boot.
+  let pendingApp: string | null = null;
+  const takeStartupApp = (): string | null => {
+    const a = pendingApp;
+    pendingApp = null;
+    return a;
+  };
 
   return {
     show(): void {
@@ -140,7 +252,10 @@ function createFrameless() {
         // detached canvas — no window; guest self-exit quits the pc app.
         // killApp (forceful): the guest is already gone, so tear down without
         // a graceful close prompt (and without racing quitApp's async close).
-        driver = createExecutorDriver(null, { onGuestExit: () => killApp("executor") });
+        driver = createExecutorDriver(null, {
+          onGuestExit: () => killApp("executor"),
+          startupApp: takeStartupApp,
+        });
         void driver.boot().catch((err: unknown) => console.error("[executor] boot failed:", err));
         addTrayIcon();
       } else {
@@ -152,6 +267,12 @@ function createFrameless() {
       /* the guest windows minimize/hide individually */
     },
     isVisible: (): boolean => !!driver,
+    openFile: makeOpenFile(
+      () => !!driver,
+      (p) => {
+        pendingApp = p;
+      },
+    ),
     onQuit(): void {
       tray.remove(TRAY_ID);
       void driver?.teardown();
@@ -162,6 +283,14 @@ function createFrameless() {
 
 function createFramed() {
   let driver: ExecutorDriver | null = null;
+  // A double-clicked APPL to launch as the startup app on the next cold boot
+  // (issue #638). Read + cleared once by the driver at boot.
+  let pendingApp: string | null = null;
+  const takeStartupApp = (): string | null => {
+    const a = pendingApp;
+    pendingApp = null;
+    return a;
+  };
 
   const app = toolkitApp<{ driver: () => ExecutorDriver }>(
     {
@@ -179,7 +308,10 @@ function createFramed() {
       view.withHost((el) => {
         // Guest self-exit (Browser File ▸ Quit) tears the pc app down. See
         // createFrameless for why killApp rather than quitApp.
-        driver = createExecutorDriver(el, { onGuestExit: () => killApp("executor") });
+        driver = createExecutorDriver(el, {
+          onGuestExit: () => killApp("executor"),
+          startupApp: takeStartupApp,
+        });
       });
       return { driver: () => driver! };
     },
@@ -198,6 +330,12 @@ function createFramed() {
 
   return {
     ...app,
+    openFile: makeOpenFile(
+      () => !!driver,
+      (p) => {
+        pendingApp = p;
+      },
+    ),
     onQuit(): void {
       tray.remove(TRAY_ID);
       void driver?.teardown();

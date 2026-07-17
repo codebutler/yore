@@ -25,13 +25,20 @@ import { HVC_CONSOLES } from "../../../vendor/linux-wasm/runtime/index.js";
 
 const TRAY_ID = "linux";
 
+// Minimal shape consumed from vfs.list() when walking the guest's live
+// share/applications/ mount — only the fields applicationItems() reads.
+interface DesktopFileEntry {
+  name?: string;
+  path: string;
+}
+
 export function create() {
   // /Ctl desktop-control seams (ticket #74 §10): read generates, write acts.
   // The guest drives these over AF_VSOCK via the `pcctl` agent: `pcctl open calc`
   // launches an app, `pcctl clipget` reads pc's clipboard, `pcctl notify hi`
   // posts a toast (see js/guest-ctl).
   const ctl = {
-    openApp: (id: any) => openApp(id),
+    openApp: (id: string) => openApp(id),
     openPath: async (p: string) => {
       // Inside Linux the file lives at /mnt/pc/…; map it back to the pc VFS path.
       const path = p.startsWith("/mnt/pc/") ? p.slice("/mnt/pc".length) : p === "/mnt/pc" ? "/" : p;
@@ -41,7 +48,7 @@ export function create() {
     },
     isAppId: (s: PropertyKey) => Object.hasOwn(APPS, s),
     getClipboard: () => getClipboardText(),
-    setClipboard: (s: any) => copyText(s),
+    setClipboard: (s: string) => copyText(s),
     notify: (s: string) => notify(s, { title: "Linux" }),
   };
   const kernel = createKernelService({ ctl });
@@ -131,8 +138,7 @@ export function create() {
   };
 
   async function applicationItems() {
-    /** @type {any[]} */
-    let entries: any[];
+    let entries: DesktopFileEntry[];
     try {
       // The live mount is the source of truth — consult it first, and use the
       // kernel state only to word the placeholder when it isn't there.
@@ -160,7 +166,7 @@ export function create() {
     return groups.map((g) => ({
       label: g.category,
       icon: CATEGORY_ICONS[g.category] || "px-blocks",
-      items: g.apps.map((a: { name: any; cmd: any }) => ({
+      items: g.apps.map((a) => ({
         label: a.name,
         action: () => launchGuestApp(a.cmd),
       })),
@@ -209,7 +215,7 @@ export function create() {
   // runs the client in the guest — its toplevels surface as cb-windows that the
   // host compositor maps. The tray "Wayland Eyes" item and any future launcher
   // entry route here; surfaces a toast on failure (boot/compositor errors).
-  async function launchGuestApp(cmd: any) {
+  async function launchGuestApp(cmd: string) {
     ensureTray();
     try {
       await kernel.launchGuestApp(cmd);

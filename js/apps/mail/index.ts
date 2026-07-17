@@ -9,6 +9,7 @@
 // mail" intent (loadAppModule("mail").openCompose(...)).
 
 import { toolkitApp, mountToolkitWindow } from "../../gui-app.ts";
+import type { AddressBookCard } from "../../address-book.ts";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 import { toggleAppVisibility, loadAppModule } from "../../app-registry.js";
 import { on as busOn, emit as busEmit } from "../../bus.js";
@@ -19,7 +20,7 @@ import {
   move as vfsMove,
   stat as vfsStat,
 } from "../../vfs/index.js";
-import { openContextMenu } from "../../../sdk/gui/menu.ts";
+import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import {
   listFolder,
   markRead,
@@ -62,7 +63,6 @@ import {
   type MailEnvelope,
 } from "./mail-model.ts";
 
-const g: any = globalThis;
 const AUTOSAVE_MS = 400;
 
 export function create() {
@@ -244,7 +244,9 @@ export function create() {
     const ab = await import("../../address-book.ts");
     await ab.load();
     const existing = ab.findByMailPubkey(pubkey);
-    const cardsMod: any = await loadAppModule("cards");
+    const cardsMod = (await loadAppModule("cards")) as {
+      show: (opts?: { focusCardId?: string }) => Promise<void>;
+    };
     if (existing) {
       await cardsMod.show({ focusCardId: existing.id });
       return;
@@ -272,8 +274,9 @@ export function create() {
   }
 
   async function copyAddress(): Promise<void> {
+    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
     try {
-      await g.navigator?.clipboard?.writeText(currentIdentity().signingPubkey);
+      await nav.clipboard?.writeText(currentIdentity().signingPubkey);
     } catch (e) {
       console.error("[mail] copy:", e);
     }
@@ -282,7 +285,7 @@ export function create() {
   // ── compose windows (per session, no cache) ─────────────────────────────────
   interface ComposeEntry {
     sessionId: string;
-    win: any;
+    win: unknown;
     cview: ComposeViewHandle;
     draftId: string | null;
     msgId: string;
@@ -381,7 +384,7 @@ export function create() {
     }
     let name = knownName;
     if (name === undefined) {
-      const peer = getKnownPeers().find((p: any) => p.pubkey === pubkey);
+      const peer = getKnownPeers().find((p) => p.pubkey === pubkey);
       name = peer?.screenName || "";
     }
     entry.cview.setRecipientLabel(
@@ -398,14 +401,14 @@ export function create() {
     await ab.load();
     const bookEntries = ab
       .getAll()
-      .filter((c: any) => c.mailPubkey)
-      .sort((a: any, b: any) => (a.title || "").localeCompare(b.title || ""));
-    const bookKeys = new Set(bookEntries.map((c: any) => c.mailPubkey.toLowerCase()));
+      .filter((c): c is AddressBookCard & { mailPubkey: string } => !!c.mailPubkey)
+      .sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+    const bookKeys = new Set(bookEntries.map((c) => c.mailPubkey.toLowerCase()));
     const peers = getKnownPeers()
-      .filter((p: any) => !bookKeys.has((p.pubkey || "").toLowerCase()))
-      .sort((a: any, b: any) => (b.lastSeen || 0) - (a.lastSeen || 0));
+      .filter((p) => !bookKeys.has((p.pubkey || "").toLowerCase()))
+      .sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
 
-    const items: any[] = [];
+    const items: MenuItem[] = [];
     if (bookEntries.length > 0) {
       items.push({ header: "Address Book" });
       for (const c of bookEntries) {
@@ -589,7 +592,7 @@ export function create() {
     if (composeCloseWired) return;
     composeCloseWired = true;
     busUnsubs.push(
-      busOn(TOPIC_BEFORE_CLOSE, (win: any) => {
+      busOn(TOPIC_BEFORE_CLOSE, (win: unknown) => {
         for (const entry of composeWindows.values()) {
           if (entry.win === win) {
             flushDraft(entry).catch((e) => console.error("[mail] flush on close:", e));

@@ -13,7 +13,7 @@
 // its consumers load headless under `bun test`.
 
 /** A guest-facing TCP connection as tcpip.js yields it from a listener. */
-interface TcpConn {
+export interface TcpConn {
   readable: ReadableStream;
   writable: WritableStream;
 }
@@ -25,11 +25,25 @@ interface ServiceEntry {
   listening: boolean;
 }
 
+/**
+ * The subset of tcpip.js's NetworkStack this module drives — just enough to
+ * open a listener. tcpip.js is vendored/minified with no shipped .d.ts and
+ * `vendor/` is excluded from the project tsconfig, so this is hand-declared
+ * from actual usage (mirrors the equivalent slice of index.ts's own
+ * NetworkStack interface, kept separate here to avoid a cross-module type
+ * dependency between the two leaf modules).
+ */
+interface TcpStack {
+  tcp: {
+    listen(opts: { port: number }): Promise<AsyncIterable<TcpConn>>;
+  };
+}
+
 /** Map<port, ServiceEntry> — one service per port. */
 const services: Map<number, ServiceEntry> = new Map();
 
 /** The live tcpip.js stack while attached, else null. */
-let liveStack: null = null;
+let liveStack: TcpStack | null = null;
 // Bumped on every attach/detach so a stale accept loop from a torn-down stack
 // can notice and stop dispatching (the old stack object is discarded wholesale
 // on disable; its listeners die with it, but the for-await may still be
@@ -81,8 +95,8 @@ export function registerService({
   };
 }
 
-/** @param {any} stack @param {ServiceEntry} entry @param {number} gen */
-async function startListener(stack: any, entry: ServiceEntry, gen: number) {
+/** @param {TcpStack} stack @param {ServiceEntry} entry @param {number} gen */
+async function startListener(stack: TcpStack, entry: ServiceEntry, gen: number) {
   const listener = await stack.tcp.listen({ port: entry.port });
   if (gen !== generation) return; // stack cycled while awaiting
   entry.listening = true;
@@ -114,9 +128,9 @@ async function startListener(stack: any, entry: ServiceEntry, gen: number) {
  * Start listeners for every registered service on a freshly-enabled stack.
  * Called by index.js enable(); failures are per-service (a bad service must
  * not take the LAN down).
- * @param {any} stack the live tcpip.js stack
+ * @param {TcpStack} stack the live tcpip.js stack
  */
-export async function attachAll(stack: any) {
+export async function attachAll(stack: TcpStack) {
   liveStack = stack;
   const gen = ++generation;
   for (const entry of services.values()) {

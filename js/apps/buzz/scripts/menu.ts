@@ -4,17 +4,16 @@
 // are the standard top entries; "Open Scripts Folder…" launches Filer
 // at the seed dir so the user can drop in / rename / delete files.
 
-import { openMenu } from "../../../../sdk/gui/menu.ts";
+import { openMenu, type MenuItem } from "../../../../sdk/gui/menu.ts";
 import { loadAppModule } from "../../../app-registry.js";
 import { showConsole, reload, listScripts, setEnabled, SCRIPTS_DIR } from "./index.ts";
 
 export async function openScriptsMenu(anchor: {
   left?: number;
   bottom?: number;
-  getBoundingClientRect?: any;
+  getBoundingClientRect?: () => { left: number; bottom: number };
 }) {
-  /** @type {any[]} */
-  const items: any[] = [
+  const items: MenuItem[] = [
     { label: "Show Console", action: () => void showConsole() },
     { label: "Reload Scripts", action: () => void reload() },
     {

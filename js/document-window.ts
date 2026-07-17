@@ -42,7 +42,7 @@ import {
   listVersionsById,
   restoreVersionById,
 } from "./vfs/index.js";
-import { openMenu } from "../sdk/gui/menu.ts";
+import { openMenu, type MenuItem } from "../sdk/gui/menu.ts";
 import { confirmDialog, promptDialog, alertDialog } from "./dialog.js";
 import { pickPath } from "./file-picker.js";
 import { destroyWindowGroup, setWindowDirty } from "./window-actions.js";
@@ -58,7 +58,7 @@ import { buildExportMenuItem } from "./doc-export.ts";
 // here: this module is app-agnostic plumbing, not a Page-specific driver.
 export interface DocWin {
   dataset: Record<string, string | undefined>;
-  querySelector?: (selector: string) => any;
+  querySelector?: (selector: string) => HTMLElement | null;
   hasAttribute?: (name: string) => boolean;
   getAttribute?: (name: string) => string | null;
   setTitle?: (label: string) => void;
@@ -83,6 +83,15 @@ export interface DocWin {
   _docClickTimer?: ReturnType<typeof setTimeout> | null;
 }
 
+// Optional export catalogue (see js/doc-export.ts's file header for the
+// full opt-in contract) — `formats` lists the format ids to offer (or
+// computes them per-window), `build` produces the payload for one of them:
+// a Blob (pdf), a data: URL string (png), or plain text (md/html/csv/…).
+export interface ExporterCfg {
+  formats: string[] | ((win: DocWin) => string[]);
+  build: (win: DocWin, formatId: string) => Promise<unknown>;
+}
+
 // Shared shape of the `document:` manifest field apps pass to mountWindow
 // (see the file header comment above). One type used by every function in
 // this module, instead of a per-function structural fragment.
@@ -93,6 +102,7 @@ export interface DocumentCfg {
   folderIcon?: string;
   draftBody?: unknown | (() => unknown);
   open: (path: string) => unknown;
+  exporter?: ExporterCfg;
   extraMenuItems?: (win: DocWin) => Array<
     // `separator` is boolean (not the literal `true`) so an app's inferred
     // `{ separator: true }` literal — which TS widens to boolean in an array —
@@ -114,7 +124,15 @@ function dirname(p: string) {
 
 const LIBRARY_ROOT = "/Home/Library";
 
-function draftsDir(appLabel: any) {
+// Minimal shape of a VFS directory-listing row this module reads (js/vfs's
+// list() is an untyped .js export, so the real element type is inferred
+// per call site — see places-tree.ts for the same convention).
+interface VfsListEntry {
+  type: string;
+  name: string;
+}
+
+function draftsDir(appLabel: string) {
   return `${LIBRARY_ROOT}/${appLabel}/Drafts`;
 }
 
@@ -151,15 +169,15 @@ async function ensureDraftsDir(documentCfg: DocumentCfg) {
 // Walks the directory listing once; picks the smallest N ≥ 1 such that
 // "Draft" (N=1) or "Draft N" (N≥2) is unused. Skipped names (user
 // deleted Draft 3 while Draft 2 and 4 remain) get reclaimed.
-export async function nextDraftName(appLabel: any) {
+export async function nextDraftName(appLabel: string) {
   const dir = draftsDir(appLabel);
-  let entries = [];
+  let entries: VfsListEntry[] = [];
   try {
     entries = await vfsList(dir);
   } catch {
     entries = [];
   }
-  const used = new Set(entries.map((e: { name: any }) => e.name));
+  const used = new Set(entries.map((e) => e.name));
   if (!used.has("Draft")) return "Draft";
   for (let n = 2; n < 10000; n++) {
     const candidate = `Draft ${n}`;
@@ -205,21 +223,20 @@ export async function currentPath(win: DocWin) {
 export async function openDocumentMenu(
   win: DocWin,
   documentCfg: DocumentCfg,
-  anchorEl: { getBoundingClientRect: () => any },
+  anchorEl: { getBoundingClientRect: () => DOMRect },
 ) {
   const path = await currentPath(win);
   const writable = path ? isWritablePath(path) : false;
   const draft = isDraftPath(documentCfg, path);
-  const recents = loadRecents(documentCfg).filter((p: any) => p !== path);
+  const recents = loadRecents(documentCfg).filter((p) => p !== path);
   const rect = anchorEl.getBoundingClientRect();
-  /** @type {any[]} */
-  const items: any[] = [
+  const items: MenuItem[] = [
     { label: "New", action: () => doNew(documentCfg) },
     { label: "Open…", action: () => doOpen(documentCfg) },
     {
       label: "Recents",
       disabled: recents.length === 0,
-      items: recents.map((p: any) => ({
+      items: recents.map((p) => ({
         label: basename(p),
         action: () => documentCfg.open(p),
       })),
@@ -258,7 +275,7 @@ export async function openDocumentMenu(
   //   apply()   — reload the restored record into the live editor.
   if (win._revert) {
     const inode = win?.dataset?.instanceKey;
-    let versions = [];
+    let versions: VersionRow[] = [];
     if (inode) {
       try {
         versions = await listVersionsById(inode);
@@ -268,12 +285,12 @@ export async function openDocumentMenu(
     items.push({
       label: "Revert to",
       disabled: !revertEnabled || versions.length === 0,
-      items: versions
-        .slice(0, REVERT_MENU_LIMIT)
-        .map((v: { ts: string | number | Date; vid: any }) => ({
-          label: new Date(v.ts).toLocaleString(),
-          action: () => doRevert(win, inode, v.vid),
-        })),
+      // `versions` is only ever non-empty when `inode` resolved above, so
+      // the cast just recovers what the runtime already guarantees.
+      items: versions.slice(0, REVERT_MENU_LIMIT).map((v) => ({
+        label: new Date(v.ts).toLocaleString(),
+        action: () => doRevert(win, inode as string, v.vid),
+      })),
     });
   }
   // Optional per-app extension: extraMenuItems(win) → extra items appended
@@ -294,7 +311,17 @@ export async function openDocumentMenu(
 // recent handful.
 const REVERT_MENU_LIMIT = 10;
 
-async function doRevert(win: DocWin, inode: any, vid: any) {
+// Newest-first version metadata row, as returned by vfs's listVersionsById
+// (see js/vfs/backends/user-fs.js's listVersionsById — an untyped .js
+// export, so the shape is restated here).
+interface VersionRow {
+  vid: number;
+  ts: number;
+  size: number;
+  type?: string;
+}
+
+async function doRevert(win: DocWin, inode: string, vid: number) {
   try {
     await win._revert?.flush?.();
     await restoreVersionById(inode, vid);
@@ -350,7 +377,11 @@ async function doSave(win: DocWin, documentCfg: DocumentCfg) {
 // Move a draft into /Home/Documents/<AppLabel>/<unique name>. Returns
 // the resolved target path. Used by both the "Save…" menu action and
 // the inline-rename commit when the file was still a draft.
-async function promoteDraftToDocuments(documentCfg: DocumentCfg, srcPath: any, basename: string) {
+async function promoteDraftToDocuments(
+  documentCfg: DocumentCfg,
+  srcPath: string,
+  basename: string,
+) {
   const docDir = await ensureDocumentsDir(documentCfg);
   const unique = await vfsUniqueName(docDir, basename);
   const target = `${docDir}/${unique}`;
@@ -403,7 +434,7 @@ async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
 // True when `path` lives inside the drafts dir for `documentCfg.appLabel`.
 // A file Moved out of the drafts folder (e.g. into /Home/Documents) is no
 // longer a draft — close goes through the default hide flow.
-export function isDraftPath(documentCfg: { appLabel: any }, path: string) {
+export function isDraftPath(documentCfg: DocumentCfg, path: string | null) {
   if (!path || !documentCfg?.appLabel) return false;
   const prefix = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts/`;
   return path.startsWith(prefix);
@@ -433,7 +464,7 @@ function defaultDraftBody(documentCfg: DocumentCfg) {
 
 export async function restoreDrafts(documentCfg: DocumentCfg) {
   const dir = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
-  let entries = [];
+  let entries: VfsListEntry[] = [];
   try {
     entries = await vfsList(dir);
   } catch {
@@ -541,22 +572,22 @@ const RECENTS_LIMIT = 10;
 function recentsKey(documentCfg: DocumentCfg) {
   return `cb.document.recents:${documentCfg.appLabel}`;
 }
-function loadRecents(documentCfg: DocumentCfg) {
+function loadRecents(documentCfg: DocumentCfg): string[] {
   try {
     return JSON.parse(localStorage.getItem(recentsKey(documentCfg)) || "[]");
   } catch {
     return [];
   }
 }
-function saveRecents(documentCfg: DocumentCfg, list: any) {
+function saveRecents(documentCfg: DocumentCfg, list: string[]) {
   try {
     localStorage.setItem(recentsKey(documentCfg), JSON.stringify(list));
   } catch {}
 }
-function noteRecent(documentCfg: DocumentCfg, path: any) {
+function noteRecent(documentCfg: DocumentCfg, path: string | null) {
   if (!path || isDraftPath(documentCfg, path)) return;
   const list = loadRecents(documentCfg);
-  const filtered = list.filter((p: any) => p !== path);
+  const filtered = list.filter((p) => p !== path);
   filtered.unshift(path);
   if (filtered.length > RECENTS_LIMIT) filtered.length = RECENTS_LIMIT;
   saveRecents(documentCfg, filtered);

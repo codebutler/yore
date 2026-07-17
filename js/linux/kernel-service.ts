@@ -10,9 +10,10 @@
 
 import { bootNixSystem, makeConsoleSession } from "../../vendor/linux-wasm/runtime/index.js";
 import { serveCtlVsock } from "../guest-ctl/vsock.ts";
+import type { CtlSeams } from "../guest-ctl/protocol.ts";
 import { createGuestAudioSink } from "./guest-audio.ts";
 import { serveGuestFs } from "./guest-fs.ts";
-import { getWaylandCompositor } from "./wayland-compositor.ts";
+import { getWaylandCompositor, type WaylandCompositor } from "./wayland-compositor.ts";
 import * as vfs from "../vfs/index.js";
 import * as vnet from "../vnet/index.ts";
 import { ensureLinuxImage } from "../packages/linux-channel.ts";
@@ -23,12 +24,47 @@ import { ensureLinuxImage } from "../packages/linux-channel.ts";
 // synced from nix-wasm — pc never builds or hand-edits it
 // (see vendor/linux-wasm/SOURCE.md).
 
+// The vendored engine's runtime shapes this module actually calls. The real
+// import resolves straight to the untyped vendor .js on disk (allowJs +
+// moduleResolution:"bundler" — see the note on the wildcard ambient module in
+// js/types/globals.d.ts, which documents the same contract but isn't
+// consulted for this relative import), so these are pc's own local, narrow
+// declarations of the pieces it uses — mirroring boot.js's / session.js's own
+// JSDoc @returns — not a real .d.ts for the whole engine surface.
+interface NixConsole {
+  write(data: Uint8Array | string): void;
+  onData(cb: (bytes: Uint8Array) => void): () => void;
+  resize(cols: number, rows: number): void;
+  reset(): void;
+}
+interface NixNetDevice {
+  readable: ReadableStream<Uint8Array>;
+  writable: WritableStream<Uint8Array>;
+  setLinkUp(up: boolean): void;
+}
+interface NixSystemHandle {
+  consoleCount: number;
+  memory: WebAssembly.Memory;
+  console(vtermno: number): NixConsole;
+  pushIn(clientId: number, bytes: Uint8Array, fds?: Uint8Array[]): void;
+  net?: NixNetDevice;
+  kill(): void;
+}
+interface NixConsoleSession {
+  write(data: Uint8Array | string): void;
+  onData(cb: (bytes: Uint8Array) => void): () => void;
+  resize(cols: number, rows: number): void;
+  kill(): void;
+  hangup(text?: string): void;
+}
+
 /**
- * @param {{ vfs?: any, ctl?: any }} [opts]
+ * @param {{ vfs?: { mount: Function, unmount: Function }, ctl?: CtlSeams }} [opts]
  */
-export function createKernelService(opts: { vfs?: any; ctl?: any } = {}) {
-  /** @type {any} */
-  let handle: any = null;
+export function createKernelService(
+  opts: { vfs?: { mount: Function; unmount: Function }; ctl?: CtlSeams } = {},
+) {
+  let handle: NixSystemHandle | null = null;
   // nix-wasm#10 option 3 (#66, nix-wasm#60 Phase 2): the /Ctl desktop-control
   // bridge rides AF_VSOCK (virtio-vsock) — the standard host↔guest socket. The
   // guest agent is `pcctl` (`pcctl open calc` / `notify` / `clipget` / `clipset`);
@@ -45,25 +81,15 @@ export function createKernelService(opts: { vfs?: any; ctl?: any } = {}) {
   // on drop/shutdown). Images without ninepd never connect → no mount.
   /** @type {(() => void) | null} teardown for the /Linux guest-fs listener */
   let guestFsStop: (() => void) | null = null;
-  /** @type {Promise<any> | null} */
-  let bootPromise: Promise<any> | null = null;
+  /** @type {Promise<NixSystemHandle> | null} */
+  let bootPromise: Promise<NixSystemHandle> | null = null;
   /** @type {{ id: string, detach(): void } | null} active vnet tap port for the guest NIC */
   let netPort: { id: string; detach(): void } | null = null;
   // Wayland: the resolved Greenfield compositor, held so the virtio_wl bridge's
   // sendOut can feed it (see the wayland option below). Pre-warmed at boot; stays
   // null until the ~12MB compositor loads.
-  // wayland-compositor.ts's WaylandCompositor shape isn't exported (it's a
-  // JSDoc-only @typedef there, not a real TS type) — declare the narrow slice
-  // this module actually calls rather than reaching into that file's types.
-  interface WaylandCompositorHandle {
-    feedFromGuest: (clientId: number | string, buffer: Uint8Array, fds?: Uint8Array[]) => void;
-    destroyGuestClient: (clientId: number | string) => void;
-    setPushIn: (
-      fn: ((clientId: string | number, bytes: Uint8Array, fds?: Uint8Array[]) => void) | null,
-    ) => void;
-  }
-  /** @type {WaylandCompositorHandle | null} */
-  let compositorReady: WaylandCompositorHandle | null = null;
+  /** @type {WaylandCompositor | null} */
+  let compositorReady: WaylandCompositor | null = null;
   // Wayland (Phase 4a): a dedicated hvc console reserved for the Wayland control
   // shell — waylandproxyd runs here, and `launchGuestApp` writes its client
   // commands here too. Reserved out of the user terminal pool (the LAST console
@@ -146,10 +172,10 @@ export function createKernelService(opts: { vfs?: any; ctl?: any } = {}) {
     // Pre-warm Greenfield so the synchronous wayland bridge (below) has a
     // resolved compositor by the time the guest first speaks Wayland.
     getWaylandCompositor()
-      .then((c: any) => {
+      .then((c) => {
         compositorReady = c;
       })
-      .catch((e: any) => console.error("[linux] Greenfield pre-warm failed", e));
+      .catch((e: unknown) => console.error("[linux] Greenfield pre-warm failed", e));
     bootPromise = (async () => {
       // The single versioned `linux` image (vmlinux+initramfs+squashfs) is
       // downloaded once via the disc installer, verified, and persisted; we
@@ -169,14 +195,14 @@ export function createKernelService(opts: { vfs?: any; ctl?: any } = {}) {
       const bootFailed = new Promise<never>((_resolve, reject) => {
         rejectBoot = reject;
       });
-      const booted = bootNixSystem({
+      const booted: Promise<NixSystemHandle> = bootNixSystem({
         vmlinux: img.vmlinux,
         initramfs: img.initramfs,
         squashfs: img.squashfs,
         nixCacheBaseUrl: img.nixCacheBaseUrl ?? undefined,
         vfs: baseVfs,
         onLog: (t) => {
-          if (typeof window !== "undefined" && (window as any).__linuxWlDebug) {
+          if (typeof window !== "undefined" && window.__linuxWlDebug) {
             console.debug(t);
           }
           if (!bootDone && typeof t === "string" && t.startsWith("[worker error]")) {
@@ -256,18 +282,14 @@ export function createKernelService(opts: { vfs?: any; ctl?: any } = {}) {
       // Greenfield emits — replies, configure, pointer/keyboard, frame callbacks,
       // wl_buffer.release, and server→client fds (the keymap) — goes over the IN
       // vring + IRQ via the boot handle's `pushIn`, which wakes the parked guest.
-      const wire = (c: {
-        setPushIn: (arg0: (clientId: any, bytes: any, fds: any) => any) => any;
-      }) =>
-        c.setPushIn((clientId: any, bytes: any, fds: any) =>
-          h.pushIn(Number(clientId) >>> 0, bytes, fds),
-        );
+      const wire = (c: WaylandCompositor) =>
+        c.setPushIn((clientId, bytes, fds) => h.pushIn(Number(clientId) >>> 0, bytes, fds));
       if (compositorReady && typeof h.pushIn === "function") {
         wire(compositorReady);
       } else {
         // Compositor may resolve slightly after boot; install when it's ready.
         getWaylandCompositor()
-          .then((c: any) => {
+          .then((c) => {
             if (typeof h.pushIn === "function") wire(c);
           })
           .catch(() => {});
@@ -316,7 +338,7 @@ export function createKernelService(opts: { vfs?: any; ctl?: any } = {}) {
     else if (nextConsole < userConsoleCount()) vt = nextConsole++;
     else throw new Error(`Linux: all ${userConsoleCount()} terminals are already open`);
 
-    const session = makeConsoleSession(h.console(vt), {
+    const session: NixConsoleSession = makeConsoleSession(h.console(vt), {
       // Closing a window frees its console for reuse; the kernel stays running.
       // Reset the freed console so the next tenant starts clean: Ctrl-D (EOF)
       // makes the shell exit — inittab respawns a fresh /bin/sh on that hvc —

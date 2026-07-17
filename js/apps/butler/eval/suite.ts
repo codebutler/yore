@@ -12,7 +12,10 @@
 
 export interface RanCall {
   name: string;
-  arguments: any;
+  // Raw tool-call arguments, as recorded from the model's decision — genuinely
+  // dynamic (whatever JSON shape that particular tool's call happened to
+  // carry). Graders narrow per-tool via a typed `pred` (see calledWith below).
+  arguments: unknown;
   result: string;
 }
 export interface RunResult {
@@ -29,23 +32,18 @@ export interface Scenario {
   grade: (r: RunResult) => { pass: boolean; notes: string };
 }
 
-const lc = (s: any) => (s || "").toLowerCase();
-const replyHas = (r: { reply: any }, ...subs: string[]) =>
+const lc = (s: string | undefined) => (s || "").toLowerCase();
+const replyHas = (r: { reply: string }, ...subs: string[]) =>
   subs.some((s) => lc(r.reply).includes(lc(s)));
-const called = (r: { calls: any[] }, name: string) =>
-  r.calls.some((c: { name: any }) => c.name === name);
-const calledWith = (
-  r: { calls: any[] },
-  name: string,
-  pred: {
-    (a: any): boolean;
-    (a: any): boolean;
-    (a: any): boolean;
-    (a: any): boolean;
-    (arg0: any): any;
-  },
-) => r.calls.some((c: { name: any; arguments: any }) => c.name === name && pred(c.arguments || {}));
-const noTools = (r: { calls: string | any[] }) => r.calls.length === 0;
+const called = (r: { calls: RanCall[] }, name: string) => r.calls.some((c) => c.name === name);
+// `pred` narrows a call's raw (unknown) arguments to whatever shape that one
+// tool actually carries — each call site supplies its own predicate type
+// (e.g. `(a: { app: string }) => …`) and `A` is inferred from it, so the
+// grader stays honest about "I only know this call's args once matched by
+// name" without a blanket `any` escape hatch.
+const calledWith = <A>(r: { calls: RanCall[] }, name: string, pred: (a: A) => boolean) =>
+  r.calls.some((c) => c.name === name && pred((c.arguments ?? {}) as A));
+const noTools = (r: { calls: RanCall[] }) => r.calls.length === 0;
 const pass = (notes = "") => ({ pass: true, notes });
 const fail = (notes: string) => ({ pass: false, notes });
 
@@ -53,7 +51,7 @@ const fail = (notes: string) => ({ pass: false, notes });
 // semantics (no operator precedence) — used by the simulated calc.evaluate so
 // the eval can grade "the model computed the right answer" without the DOM
 // calc engine. Supports + - * / and decimals.
-function calcEval(expr: any) {
+function calcEval(expr: unknown) {
   const toks = String(expr).match(/-?\d+(\.\d+)?|[+\-*/]/g);
   if (!toks || !toks.length) return "0";
   let acc = parseFloat(toks[0]);
@@ -71,13 +69,10 @@ function calcEval(expr: any) {
 // canned app list) so runs are comparable across models.
 export function simulatedTools() {
   const APPS = ["surf", "mail", "calc", "text", "amp", "paint", "filer"];
-  return async (
-    /** @type {{ name: string, arguments: any }} */ call: {
-      name: string;
-      arguments: any;
-    },
-  ) => {
-    const a = call.arguments || {};
+  return async (call: { name: string; arguments: object }) => {
+    // Raw tool-call arguments, shape depends entirely on which tool was
+    // named — narrow field-by-field below rather than trusting a static type.
+    const a = (call.arguments || {}) as Record<string, unknown>;
     let result = "OK";
     switch (call.name) {
       case "get_time":
@@ -90,11 +85,14 @@ export function simulatedTools() {
         result = "[]";
         break;
       case "open_app":
-        result = APPS.includes(a.app) ? `Opened ${a.app}.` : `Error: no such app "${a.app}".`;
+        result = APPS.includes(a.app as string)
+          ? `Opened ${a.app}.`
+          : `Error: no such app "${a.app}".`;
         break;
       case "tell_app":
-        if (a.app === "calc" && a.verb === "evaluate") result = calcEval(a.args?.expression);
-        else if (a.app === "calc" && a.verb === "display") result = "0";
+        if (a.app === "calc" && a.verb === "evaluate") {
+          result = calcEval((a.args as { expression?: unknown } | undefined)?.expression);
+        } else if (a.app === "calc" && a.verb === "display") result = "0";
         else result = `OK: ${a.app}.${a.verb} succeeded.`;
         break;
       default:
@@ -148,9 +146,8 @@ export const SCENARIOS: Scenario[] = [
     grade: (r: RunResult) => {
       const opens = r.calls.filter((c) => c.name === "open_app");
       if (opens.length !== 1) return fail(`${opens.length} open_app calls`);
-      return opens[0].arguments?.app === "calc"
-        ? pass()
-        : fail(`opened ${opens[0].arguments?.app}`);
+      const app = (opens[0].arguments as { app?: string } | undefined)?.app;
+      return app === "calc" ? pass() : fail(`opened ${app}`);
     },
   },
   {
@@ -197,7 +194,7 @@ export const SCENARIOS: Scenario[] = [
     grade: (r: RunResult) => {
       if (!calledWith(r, "open_app", (a: { app: string }) => a.app === "text" || a.app === "page"))
         return fail("didn't open a text app");
-      return calledWith(r, "tell_app", (a: { args: any }) =>
+      return calledWith(r, "tell_app", (a: { args?: unknown }) =>
         /hello/i.test(JSON.stringify(a.args || {})),
       )
         ? pass()

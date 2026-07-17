@@ -15,10 +15,23 @@
 
 import { jsPDF, html2canvas } from "../vendor/pdf/pdf.mjs";
 
-// The vendored bundle ships with `// @ts-nocheck`, so its exports carry
-// no usable type info — alias to `any` so construction/calls type-check.
-const JsPdf = jsPDF as any;
-const toCanvas = html2canvas as any;
+// The vendored bundle ships with `// @ts-nocheck`, so its exports carry no
+// usable type info — describe the slice of the jsPDF/html2canvas surface
+// this module actually calls and cast through that instead of `any`.
+interface JsPdfCtor {
+  new (opts: { unit: string; format: string; orientation: string }): PdfDoc;
+}
+type Html2Canvas = (
+  el: HTMLElement,
+  opts: { backgroundColor?: string; scale?: number; useCORS?: boolean; logging?: boolean },
+) => Promise<HTMLCanvasElement>;
+
+// The vendored class's own inferred shape (from the un-type-checked source)
+// doesn't structurally overlap our minimal surface, so TS requires routing
+// the cast through `unknown` — the standard escape hatch for "I know more
+// about this value's shape than the inferred type says."
+const JsPdf = jsPDF as unknown as JsPdfCtor;
+const toCanvas = html2canvas as unknown as Html2Canvas;
 
 // Letter, in points. jsPDF is created with unit:'pt' so 1 unit == 1 pt.
 const PAGE = { w: 612, h: 792 };
@@ -28,7 +41,7 @@ const RASTER_SCALE = 2; // html2canvas oversample for legible text
 // ── Plain text (Text) ────────────────────────────────────────────────
 // Lays out the text as real PDF text (Courier) with word-wrap +
 // pagination. Output is selectable + tiny, unlike a rasterized capture.
-export function pdfFromText(text: any, _opts = {}) {
+export function pdfFromText(text: string, _opts = {}) {
   const doc = new JsPdf({ unit: "pt", format: "letter", orientation: "portrait" });
   doc.setFont("courier", "normal");
   doc.setFontSize(11);
@@ -49,10 +62,19 @@ export function pdfFromText(text: any, _opts = {}) {
   return doc.output("blob");
 }
 
+// A page image source: either a canvas already sized to its content, or a
+// pre-encoded dataURL string (jsPDF's addImage accepts both directly).
+interface ImageSourceSpec {
+  img: HTMLCanvasElement | string;
+  width: number;
+  height: number;
+}
+type RasterOpts = { background?: string; scale?: number };
+
 // ── Pre-rendered images (Paint) ──────────────────────────────────────
 // sources: [{ img: HTMLCanvasElement | dataURL string, width, height }].
 // One fitted page per source.
-export function pdfFromImageSources(sources: any) {
+export function pdfFromImageSources(sources: ImageSourceSpec[]) {
   let doc: PdfDoc | null = null;
   for (const s of sources) doc = addImagePage(doc, s.img, s.width, s.height);
   return finalize(doc).output("blob");
@@ -63,7 +85,7 @@ export function pdfFromImageSources(sources: any) {
 // already be laid out (connected to the document) so html2canvas can read
 // their geometry + styling; callers that need scoped CSS render them
 // inside their own window off-screen.
-export async function pdfFromElementPages(els: any, opts = {}) {
+export async function pdfFromElementPages(els: HTMLElement[], opts: RasterOpts = {}) {
   let doc: PdfDoc | null = null;
   for (const el of els) {
     const canvas = await rasterize(el, opts);
@@ -77,7 +99,7 @@ export async function pdfFromElementPages(els: any, opts = {}) {
 // ── One tall element, paginated (Page, Sheet) ────────────────────────
 // Rasterizes the whole element to one tall canvas, then slices it into
 // page-height strips so long documents flow across multiple pages.
-export async function pdfFromTallElement(el: any, opts = {}) {
+export async function pdfFromTallElement(el: HTMLElement, opts: RasterOpts = {}) {
   const canvas = await rasterize(el, opts);
   const doc = new JsPdf({ unit: "pt", format: "letter", orientation: "portrait" });
   const availW = PAGE.w - MARGIN * 2;
@@ -113,27 +135,31 @@ export async function pdfFromTallElement(el: any, opts = {}) {
 // `fmt` is the embed codec: 'PNG' for crisp line-art (Paint), 'JPEG' for
 // rasterized captures (Slide) where size matters more than exactness.
 interface PdfDoc {
-  addPage: (arg0: string, arg1: string) => void;
-  internal: { pageSize: { getWidth: () => any; getHeight: () => any } };
+  setFont: (family: string, style: string) => void;
+  setFontSize: (size: number) => void;
+  splitTextToSize: (text: string, maxWidth: number) => string[];
+  text: (text: string, x: number, y: number) => void;
+  addPage: (format?: string, orientation?: string) => void;
+  internal: { pageSize: { getWidth: () => number; getHeight: () => number } };
   addImage: (
-    arg0: any,
-    arg1: string,
-    arg2: number,
-    arg3: number,
-    arg4: number,
-    arg5: number,
+    img: HTMLCanvasElement | string,
+    format: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
   ) => void;
-  output: (arg0: string) => any;
+  output: (type: string) => Blob;
 }
 
 function addImagePage(
   doc: PdfDoc | null,
-  img: { tagName: string; width: any; height: any },
+  img: HTMLCanvasElement | string,
   imgW: number,
   imgH: number,
   fmt = "PNG",
 ): PdfDoc {
-  if (img && img.tagName === "CANVAS") {
+  if (img instanceof HTMLCanvasElement) {
     imgW = img.width;
     imgH = img.height;
   }
@@ -165,7 +191,7 @@ function addImagePage(
 
 // A doc may be null if the caller passed zero sources/elements — hand
 // back a single blank page rather than throwing.
-function finalize(doc: any) {
+function finalize(doc: PdfDoc | null) {
   return doc || new JsPdf({ unit: "pt", format: "letter", orientation: "portrait" });
 }
 

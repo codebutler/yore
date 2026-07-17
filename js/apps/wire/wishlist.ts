@@ -71,11 +71,12 @@ function scanAll() {
   for (const w of settings.getWishlist()) runOne(w);
 }
 
-function runOne(wish: { query: string; kind: any; id: any }) {
+function runOne(wish: settings.WishlistEntry) {
   let matched = 0;
-  net.search(wish.query, wish.kind || null, (payload) => {
+  const onHit: Parameters<typeof net.search>[2] = (payload) => {
     matched += payload.files?.length || 0;
-  });
+  };
+  net.search(wish.query, wish.kind || null, onHit);
   // Allow the search window to settle, then bump the hit count if we got results.
   setTimeout(() => {
     if (!matched) return;

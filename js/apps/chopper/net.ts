@@ -23,34 +23,100 @@ const APP_ID = "cb-chopper";
 const LOBBY_ROOM = "cb-chopper-lobby";
 const MATCH_ROOM_PREFIX = "cb-chopper-match-";
 
+// Loose structural shape of the Trystero room + its action pairs — this
+// module only ever calls these members, so a narrow local interface (rather
+// than importing Trystero's full types) is the right level of typing here.
+// Same convention as js/beacon/net.ts / js/chirp/net.ts.
+type ChopperAction<T = unknown> = [
+  (data: T, peerId?: string) => void,
+  (fn: (data: T, peerId: string) => void) => void,
+];
+type ChopperRoom = {
+  makeAction: <T = unknown>(name: string) => ChopperAction<T>;
+  onPeerJoin: (cb: (peerId: string) => void) => void;
+  onPeerLeave: (cb: (peerId: string) => void) => void;
+  leave: () => void;
+};
+// Handle returned by installPresenceProtocol — only .stop() is used here
+// (matches the minimal subset js/apps/doom/net.js's LobbyState relies on).
+type PresenceHandle = { stop: () => void };
+
+// Host → lobby match-announce broadcast payload. Received over the wire
+// from an unverified peer, so fields are optional until validated.
+type MatchAnnouncePayload = {
+  matchId?: string;
+  hostPubkey?: string | null;
+  label?: string;
+  ts?: number;
+};
+type LobbyMatchEntry = {
+  matchId: string;
+  hostPeerId: string;
+  hostPubkey?: string | null;
+  label?: string;
+  ts: number;
+};
+
+// Lobby presence payload (peer roster). Same "optional until validated"
+// posture as MatchAnnouncePayload.
+type LobbyPresencePayload = {
+  pubkey?: string;
+  screenName?: string;
+  inMatch?: boolean;
+  ts?: number;
+};
+type LobbyPeerEntry = {
+  peerId: string;
+  pubkey: string;
+  screenName?: string;
+  inMatch?: boolean;
+  ts?: number;
+};
+
+// Joiner → host input packet.
+type InputPayload = {
+  rematch?: boolean;
+  aimX?: number;
+  aimY?: number;
+  firing?: boolean;
+  bombing?: boolean;
+};
+
+type MatchListeners = {
+  state: Set<(p: unknown, peerId?: string) => void>;
+  input: Set<(p: unknown, peerId?: string) => void>;
+  peerJoined: Set<(id: string) => void>;
+  peerLeft: Set<(id: string) => void>;
+};
+
 let lobby: {
-  matches: any;
-  presence: any;
-  peers: any;
-  _cull: any;
-  matchAnnouncer: any;
-  room: any;
-} | null = null; // { room, peers, matches, presence, matchAnnouncer, _cull }
+  room: ChopperRoom;
+  peers: Map<string, LobbyPeerEntry>;
+  matches: Map<string, LobbyMatchEntry>;
+  presence: PresenceHandle | null;
+  matchAnnouncer: PresenceHandle | null;
+  _cull: ReturnType<typeof setInterval> | null;
+} | null = null;
 let match: {
-  listeners: any;
-  peerId: any;
-  room: any;
-  sendState: any;
-  sendInput: any;
-  matchId?: any;
-  role?: string;
-} | null = null; // { room, matchId, role, sendInput, sendState, listeners, peerId }
+  matchId: string;
+  room: ChopperRoom;
+  role: "host" | "joiner";
+  sendState: (data: unknown, peerId?: string) => void;
+  sendInput: (data: InputPayload, peerId?: string) => void;
+  peerId: string | null;
+  listeners: MatchListeners;
+} | null = null;
 
 // ── Lobby ──────────────────────────────────────────────────────────────
 
 export async function joinLobby() {
   if (lobby) return lobby;
   await ensureOnline();
-  const room = getTrystero().joinRoom({ appId: APP_ID }, LOBBY_ROOM);
+  const room: ChopperRoom = getTrystero().joinRoom({ appId: APP_ID }, LOBBY_ROOM);
 
   // 'match' action: recv only here; hosts install their own sender via
   // startMatchAnnounce() when entering host mode.
-  const [, recvMatchAnnounce] = room.makeAction("match");
+  const [, recvMatchAnnounce] = room.makeAction<MatchAnnouncePayload>("match");
 
   lobby = {
     room,
@@ -62,9 +128,14 @@ export async function joinLobby() {
   };
   const lobbyRef = lobby;
 
-  recvMatchAnnounce((p: { matchId: any }, peerId: any) => {
+  recvMatchAnnounce((p, peerId) => {
     if (!p || typeof p !== "object" || !p.matchId) return;
-    lobbyRef.matches.set(p.matchId, { ...p, hostPeerId: peerId, ts: Date.now() });
+    lobbyRef.matches.set(p.matchId, {
+      ...p,
+      matchId: p.matchId,
+      hostPeerId: peerId,
+      ts: Date.now(),
+    });
   });
 
   // Shared presence protocol owns the 'presence' action + the targeted-
@@ -81,13 +152,13 @@ export async function joinLobby() {
         ts: Date.now(),
       };
     },
-    recv: (p: { pubkey: any }, peerId: any) => {
+    recv: (p: LobbyPresencePayload, peerId: string) => {
       if (!p || typeof p !== "object" || !p.pubkey) return;
-      lobbyRef.peers.set(peerId, { ...p, peerId });
+      lobbyRef.peers.set(peerId, { ...p, pubkey: p.pubkey, peerId });
     },
   });
 
-  room.onPeerLeave((id: any) => lobbyRef.peers.delete(id));
+  room.onPeerLeave((id) => lobbyRef.peers.delete(id));
 
   // Cull stale match announces. The host re-announces every 3s via the
   // shared presence protocol; anything older than 10s means the host
@@ -156,13 +227,13 @@ export async function joinMatch(matchId: string) {
 
 async function beginMatch(matchId: string, asHost: boolean) {
   if (match) leaveMatch();
-  const room = getTrystero().joinRoom({ appId: APP_ID }, MATCH_ROOM_PREFIX + matchId);
+  const room: ChopperRoom = getTrystero().joinRoom({ appId: APP_ID }, MATCH_ROOM_PREFIX + matchId);
 
   // Trystero action names are short tags transmitted with every payload.
   // 'inpt' = joiner → host input packets, 'stte' = host → joiner state
   // snapshots. Sender + receiver pair returned per action.
-  const [sendInput, recvInput] = room.makeAction("inpt");
-  const [sendState, recvState] = room.makeAction("stte");
+  const [sendInput, recvInput] = room.makeAction<InputPayload>("inpt");
+  const [sendState, recvState] = room.makeAction<unknown>("stte");
 
   match = {
     matchId,
@@ -179,20 +250,20 @@ async function beginMatch(matchId: string, asHost: boolean) {
     },
   };
 
-  recvState((p: any, peerId: any) => {
+  recvState((p, peerId) => {
     if (!match) return;
     for (const fn of match.listeners.state) fn(p, peerId);
   });
-  recvInput((p: any, peerId: any) => {
+  recvInput((p, peerId) => {
     if (!match) return;
     for (const fn of match.listeners.input) fn(p, peerId);
   });
-  room.onPeerJoin((id: any) => {
+  room.onPeerJoin((id) => {
     if (!match) return;
     match.peerId = id;
     for (const fn of match.listeners.peerJoined) fn(id);
   });
-  room.onPeerLeave((id: any) => {
+  room.onPeerLeave((id) => {
     if (!match) return;
     if (match.peerId === id) {
       for (const fn of match.listeners.peerLeft) fn(id);
@@ -216,13 +287,7 @@ export function getMatch() {
 export function sendState(payload: unknown) {
   match?.sendState(payload);
 }
-export function sendInput(payload: {
-  rematch?: boolean;
-  aimX?: number;
-  aimY?: number;
-  firing?: boolean;
-  bombing?: boolean;
-}) {
+export function sendInput(payload: InputPayload) {
   match?.sendInput(payload);
 }
 

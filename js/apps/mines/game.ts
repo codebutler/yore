@@ -8,6 +8,7 @@
 
 import { CELL } from "../../state.js";
 import { isTextInput } from "../../keyboard.js";
+import type { ObstacleRect, ToyHost } from "../../lib/toy-shell-types.ts";
 
 const GCELL = CELL * 4;
 const MINE_DENSITY = 0.12;
@@ -35,23 +36,7 @@ interface MinesState {
 }
 
 export function createGame(
-  host: {
-    canvas: any;
-    isWindowed: any;
-    ctx: any;
-    getWidth: any;
-    getHeight: any;
-    onResize: any;
-    getObstacleRects: any;
-    getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>;
-    fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void;
-    registerKeyHandler: any;
-    addPointerListener: any;
-    isDark: any;
-    onQuit?: (fn: any) => void;
-    teardown?: () => void;
-    requestQuit?: any;
-  },
+  host: ToyHost,
   opts: {
     onState?: ((s: { remaining: number; seconds: number; phase: string }) => void) | null;
   } = {},
@@ -72,7 +57,7 @@ export function createGame(
     });
   }
 
-  function isWallRect(col: number, row: number, obstacles: string | any[]) {
+  function isWallRect(col: number, row: number, obstacles: ObstacleRect[]) {
     const x1 = col * GCELL;
     const y1 = row * GCELL;
     const x2 = x1 + GCELL;
@@ -194,7 +179,7 @@ export function createGame(
     return state!.revealedCount === state!.totalOpen - state!.totalMines;
   }
 
-  function pointerCell(e: { clientX: number; clientY: number }) {
+  function pointerCell(e: MouseEvent) {
     const r = host.canvas.getBoundingClientRect();
     const x = e.clientX - r.left;
     const y = e.clientY - r.top;
@@ -204,7 +189,7 @@ export function createGame(
     return { c, r: row };
   }
 
-  function handleClick(e: any, isRight: boolean) {
+  function handleClick(e: MouseEvent, isRight: boolean) {
     if (!state) return false;
     if (state!.phase === "won" || state!.phase === "lost") {
       resetGame();
@@ -440,7 +425,8 @@ export function createGame(
   // canvas is the target so the desktop menu never fires anyway.
   host.addPointerListener(
     "click",
-    (e: { button: number; preventDefault: () => void; stopPropagation: () => void }) => {
+    (ev: Event) => {
+      const e = ev as MouseEvent;
       if (e.button !== 0) return;
       if (handleClick(e, false)) {
         e.preventDefault();
@@ -451,7 +437,8 @@ export function createGame(
   );
   host.addPointerListener(
     "contextmenu",
-    (e: { preventDefault: () => void; stopPropagation: () => void }) => {
+    (ev: Event) => {
+      const e = ev as MouseEvent;
       if (handleClick(e, true)) {
         e.preventDefault();
         e.stopPropagation();

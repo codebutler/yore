@@ -32,11 +32,15 @@
 // historyKeydown then falls through so the platform's native undo (a
 // Yjs binding, a textarea's built-in stack) can take over.
 
+function isThenable(v: unknown): v is PromiseLike<unknown> {
+  return !!v && typeof v === "object" && typeof (v as { then?: unknown }).then === "function";
+}
+
 /**
  * @template S
  * @param {{
  *   snapshot?: () => S,
- *   restore?: (s: S) => void,
+ *   restore?: (s: S) => unknown,
  *   max?: number,
  *   enabled?: () => boolean,
  *   equals?: (a: S, b: S) => boolean,
@@ -46,7 +50,10 @@
 export function createHistory<S>(
   opts: {
     snapshot?: () => S;
-    restore?: (s: S) => void;
+    // Usually synchronous (void); may return a thenable when the app's
+    // restore triggers async side effects (see runRestore below) — the
+    // restoringDepth guard stays up until it settles.
+    restore?: (s: S) => unknown;
     max?: number;
     enabled?: () => boolean;
     equals?: (a: S, b: S) => boolean;
@@ -65,7 +72,7 @@ export function createHistory<S>(
     throw new TypeError("createHistory: snapshot() and restore() are required");
   }
   const snapshot: () => S = snapshotOpt;
-  const restore: (s: S) => void = restoreOpt;
+  const restore: (s: S) => unknown = restoreOpt;
   const isEnabled = typeof enabled === "function" ? () => !!enabled() : () => true;
   const eq = typeof equals === "function" ? equals : Object.is;
 
@@ -88,14 +95,14 @@ export function createHistory<S>(
   let restoringDepth = 0;
   function runRestore(/** @type {S} */ value: S) {
     restoringDepth++;
-    /** @type {any} */ let result: any;
+    let result: unknown;
     try {
       result = restore(value);
     } catch (e) {
       restoringDepth--;
       throw e;
     }
-    if (result && typeof result.then === "function") {
+    if (isThenable(result)) {
       const release = () => {
         restoringDepth--;
       };

@@ -4,6 +4,7 @@
 
 import { recordWarning, warningsFor } from "./storage.ts";
 import { sign, verify } from "../../buzz/protocol.ts";
+import type { WarnEnvelope, WarnPayload } from "../../buzz/protocol.ts";
 import { getLobbyActions } from "../../buzz/net.ts";
 import { current as currentIdentity } from "../../identity.js";
 
@@ -30,25 +31,25 @@ export async function issueWarn(targetPubkey: string) {
   return true;
 }
 
-export async function handleIncomingWarn(payload: { [x: string]: any; sig: any }) {
+export async function handleIncomingWarn(payload: unknown) {
   if (!payload || typeof payload !== "object") return;
-  const { sig, ...inner } = payload;
-  if (!sig || !inner.targetPubkey || !inner.signerPubkey) return;
+  const { sig, ...rest } = payload as Partial<WarnEnvelope>;
+  if (!sig || !rest.targetPubkey || !rest.signerPubkey) return;
+  const inner = rest as WarnPayload;
   const ok = await verify(inner, sig, inner.signerPubkey);
   if (!ok) return;
   // Deduplicate within an hour: see if we've already recorded this
   // (signer,target) within the last hour.
-  const existing = (await warningsFor(inner.targetPubkey)) as { signer: any; ts: number }[];
+  const existing = await warningsFor(inner.targetPubkey);
   const recent = existing.find(
-    (r: { signer: any; ts: number }) =>
-      r.signer === inner.signerPubkey && Math.abs(r.ts - inner.ts) < HOUR,
+    (r) => r.signer === inner.signerPubkey && Math.abs(r.ts - inner.ts) < HOUR,
   );
   if (recent) return;
   await recordWarning(inner.targetPubkey, inner.signerPubkey, inner.ts);
 }
 
 export async function warnLevel(targetPubkey: string) {
-  const records = (await warningsFor(targetPubkey)) as { ts: number }[];
+  const records = await warningsFor(targetPubkey);
   const now = Date.now();
   let level = 0;
   for (const r of records) {

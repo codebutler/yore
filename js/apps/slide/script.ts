@@ -90,21 +90,21 @@ export function createScriptSession(api: {
   };
 
   // Host methods, dispatched by name from Slide.* (arg arrives as a string).
-  const methods = {
-    goTo: (i: any) => api.go(clamp(Number(i))),
+  const methods: Record<string, (arg: string) => unknown> = {
+    goTo: (i: string) => api.go(clamp(Number(i))),
     count: () => count,
     index: () => api.current(),
     beep: () => beep(),
-    wait: (seconds: any) => sleep(Number(seconds) * 1000),
-    answer: async (message: any) => {
+    wait: (seconds: string) => sleep(Number(seconds) * 1000),
+    answer: async (message: string) => {
       const { alertDialog } = await import("../../dialog.js");
       await alertDialog(String(message));
     },
-    openUrl: async (url: any) => {
+    openUrl: async (url: string) => {
       const { dispatchUrl } = await import("../../url-schemes.js");
       dispatchUrl(String(url).trim());
     },
-    openFile: async (path: any) => {
+    openFile: async (path: string) => {
       const { stat } = await import("../../vfs/index.js");
       const { openEntry } = await import("../../file-opener.js");
       const entry = await stat(String(path).trim()).catch(() => null);
@@ -136,7 +136,7 @@ export function createScriptSession(api: {
     })());
   }
 
-  function run(src: any) {
+  function run(src: string) {
     if (disposed) return Promise.resolve();
     const job = pending.then(async () => {
       if (disposed) return;

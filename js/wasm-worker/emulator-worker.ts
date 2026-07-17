@@ -106,7 +106,7 @@ async function boot({
   // Expose workerApi BEFORE calling emulator() so any synchronous preRun or
   // early engine callback can reach it. Cast through unknown to bypass the
   // Window type — this file runs in a Worker context, not the main thread.
-  (self as any).workerApi = {
+  (self as unknown as { workerApi: unknown }).workerApi = {
     // InputBufferAddresses maps the engine's EXACT field names (OSGLUESC.c reads
     // `InputBufferAddresses.mouseButtonStateAddr` etc. — note the `Addr` suffix)
     // to our protocol.js control-SAB indices. Using INPUT directly would expose

@@ -92,6 +92,15 @@ interface SinkQueue {
   waitReadable: (ms: number) => Promise<boolean>;
 }
 
+/** The read-only subset of SinkQueue forkPipeline's `exec` actually consumes
+ * — a real SinkQueue satisfies it structurally, and so does the ad-hoc
+ * stdin-only wrapper built for a non-interactive (fork-of-a-non-terminal)
+ * caller, with no need to fake `push`/`eof`. */
+interface ReadableQueue {
+  read: () => Promise<Uint8Array | null>;
+  waitReadable: (ms: number) => Promise<boolean>;
+}
+
 interface JobControl {
   kill: (code: number) => void;
   signal?: (signo: number) => void;
@@ -233,11 +242,11 @@ export async function openShSession(
 
   // Output pipe: bytes from ash's stdout/stderr (or from spawned applets whose
   // output is forwarded by the spawn servicer) flow here to the renderer.
-  const listeners: any[] = [];
-  function onData(cb: any) {
+  const listeners: ((bytes: Uint8Array) => void)[] = [];
+  function onData(cb: (bytes: Uint8Array) => void) {
     listeners.push(cb);
   }
-  function emitData(bytes: string | any[] | Uint8Array<ArrayBufferLike>) {
+  function emitData(bytes: Uint8Array) {
     if (bytes.length === 0) return; // ash flushes empty writes (PS1="") — drop them
     for (const cb of listeners) cb(bytes);
   }
@@ -632,7 +641,7 @@ export async function openShSession(
     // M2c: stdin is routed from the terminal's LD while the applet is running.
     // `cwd` is ash's live working directory (#143) — carried by the cb_spawn
     // bridge so `cd` propagates to spawned externals (relative paths, bare `ls`).
-    async function spawnApplet(argv: any[], cwd: string) {
+    async function spawnApplet(argv: string[], cwd: string) {
       const pwd = cwd || DEFAULT_CWD;
       if (cwd) lastCwd = cwd;
       // Full-screen TUIs (vi) need the tty in RAW mode — byte-for-byte keystrokes
@@ -694,7 +703,7 @@ export async function openShSession(
     // backpressure — a producer can outrun its consumer and grow the pipe queue
     // until a downstream exit aborts it (fine for `yes | head`; pathological for
     // an infinite producer piped into a slow-but-never-exiting consumer).
-    async function spawnPipeline(stages: any[], cwd: string) {
+    async function spawnPipeline(stages: string[][], cwd: string) {
       const pwd = cwd || DEFAULT_CWD;
       if (cwd) lastCwd = cwd;
       return withStdin(async (q) => {
@@ -702,7 +711,7 @@ export async function openShSession(
         const pipes = stages.slice(0, -1).map(() => makeSinkQueue());
         const aborters = stages.map(() => new AbortController());
 
-        const runs = stages.map((argv: any[], i: number) => {
+        const runs = stages.map((argv: string[], i: number) => {
           const isLast = i === stages.length - 1;
           const stdinPipe = withReadAll(i === 0 ? () => q.read() : () => pipes[i - 1].read());
           const stdout = isLast
@@ -748,7 +757,11 @@ export async function openShSession(
     //   op 1 = append (>>)            fd 0 = stdin
     //   op 2 = read (<)
     // We only handle fd 0/1/2.  Other fds fall back to plain spawnApplet.
-    async function spawnRedirect(argv: any[], redirs: any, cwd: string) {
+    async function spawnRedirect(
+      argv: string[],
+      redirs: Array<{ fd: number; op: number; path: string }>,
+      cwd: string,
+    ) {
       const pwd = cwd || DEFAULT_CWD;
       if (cwd) lastCwd = cwd;
       return withStdin(async (q) => {
@@ -881,7 +894,7 @@ export async function openShSession(
     // M3b: spawnCapture — run a single external command and capture its stdout.
     // Returns a Uint8Array of captured stdout bytes, or null if the command is
     // not an external applet (host can't run it).
-    async function spawnCapture(argv: any, cwd: string) {
+    async function spawnCapture(argv: string[], cwd: string) {
       const pwd = cwd || DEFAULT_CWD;
       if (cwd) lastCwd = cwd;
       const chunks: Uint8Array[] = [];
@@ -934,7 +947,7 @@ export async function openShSession(
     // it (148 back to ash, like bash). Background (`&`) children are tracked
     // jobs too: ash gets the pid back for `$!`, and `jobs`/`wait`/`fg`/`kill`
     // act on them.
-    async function forkRun(block: Uint8Array<ArrayBufferLike>, bg: any) {
+    async function forkRun(block: Uint8Array<ArrayBufferLike>, bg: number) {
       if (bg) {
         const job = createJob("subshell &");
         void runForkChild(block, { emit: emitData, stdinRead: eofRead, job, tty: true }).then((c) =>
@@ -981,11 +994,13 @@ export async function openShSession(
     // (M5): EOF propagates downstream, an exiting stage tears down the stages
     // before it, exit code is the last stage's. All-external pipelines never
     // get here (the M2b fast path dispatches them as plain applets).
-    async function forkPipeline(blocks: any[], bg: any) {
+    async function forkPipeline(blocks: Uint8Array[], bg: number) {
       const exec = async (
-        /** @type {ReturnType<typeof makeSinkQueue> | null} */ q: ReturnType<
-          typeof makeSinkQueue
-        > | null,
+        // Only `read`/`waitReadable` are used below — a plain SinkQueue (job.
+        // stdinQueue) satisfies this structurally, and so does the ad-hoc
+        // read-only wrapper built for the non-interactive branch (no
+        // push/eof needed there, so no need to fake a full SinkQueue).
+        q: ReadableQueue | null,
         /** @type {Job | null} */ job: Job | null,
       ) => {
         const pipes = blocks.slice(0, -1).map(() => makeSinkQueue());
@@ -1030,9 +1045,7 @@ export async function openShSession(
       }
       if (!interactive) {
         return exec(
-          stdinRead
-            ? ({ read: stdinRead, waitReadable: () => Promise.resolve(true) } as any)
-            : null,
+          stdinRead ? { read: stdinRead, waitReadable: () => Promise.resolve(true) } : null,
           null,
         );
       }
@@ -1127,7 +1140,7 @@ export async function openShSession(
         kill: (code: number) => done(code),
         // #180 trap delivery: store the signo in the child's SAB cell; the
         // child polls it at evaltree/cmdloop and runs its own traps.
-        signal: (signo: any) => raiseSignal(childSab, signo),
+        signal: (signo: number) => raiseSignal(childSab, signo),
       });
       w.onmessage = (e) => {
         const m = e.data;
@@ -1162,7 +1175,7 @@ export async function openShSession(
   // foreground applets/jobs reading the terminal.
   const completionNames = [
     ...new Set([
-      ...packages.flatMap((pkg: { applets: any }) => pkg.applets),
+      ...packages.flatMap((pkg: { applets: string[] }) => pkg.applets),
       ...hostCommands.keys(),
       ...jobCommands.keys(),
       ...ASH_BUILTINS,
@@ -1206,14 +1219,14 @@ export async function openShSession(
     return { start: cursor - base.length, end: cursor, candidates };
   };
   const rl = createReadline({
-    write: (b: any) => emitData(b),
+    write: (b: Uint8Array) => emitData(b),
     prompt: "$ ",
     ps2: "> ",
     history: [],
     // The JS shell's parser is close enough to ash's grammar to drive PS2
     // continuation (quotes, heredocs, compound commands); if it ever
     // disagrees, ash still parses the submitted text itself.
-    accept: (text: any) => tryParse(text).status !== "incomplete",
+    accept: (text: string) => tryParse(text).status !== "incomplete",
     complete,
   });
 
@@ -1241,7 +1254,7 @@ export async function openShSession(
       armReadline(); // ash is at (or returning to) the prompt — paint it
       return ashQueue.read();
     },
-    stdinReadable: (ms: any) => ashQueue.waitReadable(ms), // read -t (#182)
+    stdinReadable: (ms: number) => ashQueue.waitReadable(ms), // read -t (#182)
     ...rootEnv,
   });
 
@@ -1282,9 +1295,9 @@ export async function openShSession(
   // applet's queue, so typed lines go to the applet rather than ash.  ^D and
   // ^C EOF only the applet's queue; ash's queue is untouched.
   const ld = new LineDiscipline({
-    onEcho: (b: any) => emitData(b),
-    onRaw: (b: any) => currentSink.push(b), // raw mode (vi): keystrokes byte-for-byte to the program
-    onLine: (b: any) => currentSink.push(b),
+    onEcho: (b: Uint8Array) => emitData(b),
+    onRaw: (b: Uint8Array) => currentSink.push(b), // raw mode (vi): keystrokes byte-for-byte to the program
+    onLine: (b: Uint8Array) => currentSink.push(b),
     onSignal: (sig: string) => {
       if (sig === "SIGINT") {
         if (fgJob) {
@@ -1334,14 +1347,16 @@ export async function openShSession(
   });
 
   return {
-    write: (bytes: any) => {
+    write: (bytes: Uint8Array) => {
       // Raw mode (vi) and foreground applets/jobs keep the line-discipline
       // path (echo + cooking + ^C/^Z signal handling). At the ash prompt the
       // readline owns the bytes — except ^C, which also delivers SIGINT to
       // ash (trap handlers, #189) alongside readline's discard-line, and ^Z,
       // which is meaningless with no foreground job.
       if (!ld.canonical || currentSink !== ashQueue) {
-        ld.write(bytes);
+        // Same narrowing LineDiscipline.write needs everywhere it's called
+        // with caller-supplied bytes — see js/tty/pty.ts's `master.write`.
+        ld.write(bytes as Uint8Array<ArrayBuffer>);
         return;
       }
       for (const b of bytes) {

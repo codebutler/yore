@@ -363,7 +363,13 @@
           "path": "js/gui-app.ts",
           "title": "gui-app",
           "blurb": "mount an sdk/gui toolkit view inside a pc cb-window.",
-          "exports": ["windowChrome", "onWindowClose"]
+          "exports": [
+            "windowChrome",
+            "toolkitApp",
+            "mountToolkitInstanceWindow",
+            "onWindowClose",
+            "mountToolkitWindow"
+          ]
         },
         {
           "path": "js/host-commands.ts",
@@ -645,7 +651,7 @@
           "path": "js/undo-history.ts",
           "title": "undo-history",
           "blurb": "Reusable snapshot-based undo/redo history for the document apps (Page, Sheet, Slide, Text, Paint).",
-          "exports": ["historyKeydown"]
+          "exports": ["createHistory", "historyKeydown"]
         },
         {
           "path": "js/url-schemes.js",
@@ -1337,7 +1343,7 @@
           "path": "js/mail/protocol.ts",
           "title": "protocol",
           "blurb": "",
-          "exports": ["signEnvelope", "verifyEnvelope", "newMsgId"]
+          "exports": ["signEnvelope", "isSignedMailEnvelope", "verifyEnvelope", "newMsgId"]
         },
         {
           "path": "js/mail/store.ts",
@@ -1606,7 +1612,9 @@
           "blurb": "Core card model.",
           "exports": [
             "SUITS",
+            "SUIT_NAMES",
             "RED_SUITS",
+            "RANK_LABELS",
             "RANKS",
             "isRed",
             "isBlack",
@@ -1614,6 +1622,7 @@
             "cardLabel",
             "makeCard",
             "makeDeck",
+            "shuffle",
             "makeDecks"
           ]
         },
@@ -2148,7 +2157,7 @@
           "path": "js/wasm-worker/keymap.ts",
           "title": "keymap",
           "blurb": "browser KeyboardEvent.code → Mac (MKC) key code for the esc engine.",
-          "exports": ["toMacKeyCode"]
+          "exports": ["MAP", "toMacKeyCode"]
         },
         {
           "path": "js/wasm-worker/protocol.ts",

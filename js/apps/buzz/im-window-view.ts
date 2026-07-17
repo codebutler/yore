@@ -298,10 +298,8 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .p(1);
   {
     const img = new Img().w(44).h(44);
-    img.hostEl((raw) => {
-      store.identiconUri(pubkey, 44).then((uri) => {
-        (raw as any).src = uri;
-      });
+    store.identiconUri(pubkey, 44).then((uri) => {
+      img.src(uri);
     });
     avatar.child(img);
   }

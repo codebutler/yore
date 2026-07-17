@@ -1,13 +1,16 @@
 // Paint — MS-Paint-style pixel editor on the sdk/gui toolkit. One window per
 // open image, keyed by VFS inode (survives renames via followById). This file
-// is the DOM-free lifecycle (the no-DOM gate): every cb-window handle is an
-// opaque `any`, the same posture as text/stickies. The toolbox/palette/status
-// chrome is toolkit widgets (view.ts); the base/preview/cursor canvases +
-// drawing + undo + load/save + collab canvas prep live in the paint-window.ts
-// DOM driver behind a single `.hostEl()` host. Pure logic is in paint-model.ts;
-// collab transport stays in share.js (unchanged — it reads the shared
-// `entry`); replay is strokes.ts, a DOM-typed driver alongside
-// paint-window.ts. Mirrors the document-editor spine (see
+// is the DOM-free lifecycle (the no-DOM gate): every cb-window handle is typed
+// `unknown` (never introspected as a DOM element) and narrowed to a local
+// structural `WinHandle` at each point of use, the same opaque-handle posture
+// as text/page towards a DOM boundary — just spelled with a real type instead
+// of `any`. The toolbox/palette/status chrome is toolkit widgets (view.ts);
+// the base/preview/cursor canvases + drawing + undo + load/save + collab
+// canvas prep live in the paint-window.ts DOM driver behind a single
+// `.hostEl()` host. Pure logic is in paint-model.ts; collab transport is
+// share.ts (a stroke-streaming binding over js/collab/doc-collab.ts — it
+// reads the shared `entry`); replay is strokes.ts, a DOM-typed driver
+// alongside paint-window.ts. Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
 import {
@@ -24,8 +27,32 @@ import { makeShareInfo } from "../../collab/share-dialogs.ts";
 import { buildJoinUrl } from "../../collab/invite.ts";
 import { followById } from "../../follow-by-id.js";
 import { buildPaintView, type PaintViewHandle, type PaintViewOpts } from "./view.ts";
-import { createPaintDriver, bindPageHide, type PaintEntry } from "./paint-window.ts";
+import { createPaintDriver, bindPageHide, type PaintEntry, type PaintWin } from "./paint-window.ts";
 import { pathLabel } from "./paint-model.ts";
+
+// Minimal, DOM-lib-independent view of the members this DOM-free lifecycle
+// file touches on a cb-window element — same posture as text/page towards
+// the DOM boundary, spelled with a real type instead of `any`.
+interface WinHandle {
+  classList: { contains(name: string): boolean };
+  dataset: Record<string, string | undefined>;
+  getAttribute(name: string): string | null;
+  setTitle(label: string): void;
+  _instance?: PaintEntry;
+}
+
+// The lazily-imported collab module (./share.ts), typed off its own exports
+// rather than duplicating collab/doc-collab.ts's unexported hook/status
+// shapes — same `typeof import(...)` pattern as js/apps/page's share module.
+type ShareModule = typeof import("./share.ts");
+
+// Connection descriptor for a joining peer: collab/invite.ts's
+// parseJoinParams() result plus the room id derived from its secret.
+interface PeerDescriptor {
+  roomId: string;
+  secret: string;
+  hostPubkey: string;
+}
 
 async function ensureParentFolders(path: string): Promise<void> {
   const parts = path.split("/").slice(1, -1);
@@ -42,16 +69,17 @@ async function ensureParentFolders(path: string): Promise<void> {
   }
 }
 
-function livePaints(): any[] {
+function livePaints(): unknown[] {
   return getAllInstanceWindows("paint");
 }
-function isWinVisible(win: any): boolean {
-  return !win.classList.contains("minimized") && !win.dataset.closed;
+function isWinVisible(win: unknown): boolean {
+  const w = win as WinHandle;
+  return !w.classList.contains("minimized") && !w.dataset.closed;
 }
 
-function newEntry(path: string | null, win: any, view: PaintViewHandle): PaintEntry {
+function newEntry(path: string | null, win: unknown, view: PaintViewHandle): PaintEntry {
   return {
-    win,
+    win: win as PaintWin,
     view,
     driver: null,
     id: null,
@@ -104,16 +132,16 @@ export function create() {
     open: (p: string) => show(p),
     exporter: {
       formats: ["pdf", "png"],
-      async build(win: any, format: string) {
-        const base = (win._instance as PaintEntry | undefined)?.base;
+      async build(win: unknown, format: string) {
+        const base = (win as WinHandle)._instance?.base;
         if (!base) return null;
         if (format === "png") return base.toDataURL("image/png");
         const { pdfFromImageSources } = await import("../../export-pdf.ts");
         return pdfFromImageSources([{ img: base, width: base.width, height: base.height }]);
       },
     },
-    extraMenuItems: (win: any) => {
-      const entry = win._instance as PaintEntry | undefined;
+    extraMenuItems: (win: unknown) => {
+      const entry = (win as WinHandle)._instance;
       return [
         { type: "separator" },
         {
@@ -125,8 +153,8 @@ export function create() {
   };
 
   // Sharing module is lazy — the network stack stays offline until Share.
-  let _share: any = null;
-  async function shareModule(): Promise<any> {
+  let _share: ShareModule | null = null;
+  async function shareModule(): Promise<ShareModule> {
     if (!_share) _share = await import("./share.ts");
     return _share;
   }
@@ -173,7 +201,7 @@ export function create() {
     entry.shareMod = mod;
     const link = await mod.startHost(entry, {
       onStart: () => entry.driver?.onShareStart(mod),
-      onStatus: (s: any) => entry.driver?.onShareStatus(s),
+      onStatus: (s) => entry.driver?.onShareStatus(s),
       onStop: () => entry.driver?.onShareStop(mod),
     });
     // Seed the shared board with the host's current artwork as the baseline
@@ -188,21 +216,25 @@ export function create() {
     return link;
   }
 
-  async function beginSharingPeer(entry: PaintEntry, descriptor: any): Promise<void> {
+  async function beginSharingPeer(entry: PaintEntry, descriptor: PeerDescriptor): Promise<void> {
     entry.driver?.prepCanvas();
     const mod = await shareModule();
     entry.shareMod = mod;
     await mod.startPeer(entry, descriptor, {
-      onStart: () => entry.driver?.onShareStart(mod),
-      onStatus: (s: any) => entry.driver?.onShareStatus(s),
+      onStatus: (s) => entry.driver?.onShareStatus(s),
       onStop: () => entry.driver?.onShareStop(mod),
     });
+    // doc-collab.ts's startPeer (unlike startHost) doesn't fire an onStart
+    // hook — a peer has no invite link to report — so kick off the cursor
+    // loop directly once the join resolves, mirroring what onStart does for
+    // the host path above.
+    entry.driver?.onShareStart(mod);
   }
 
   // Peer flow: join an existing board in a fresh transient window (no file, no
   // document cfg) so the user's own files are never touched. `descriptor` is
   // { roomId, secret, hostPubkey }.
-  async function mountPeerWindow(descriptor: any): Promise<void> {
+  async function mountPeerWindow(descriptor: PeerDescriptor): Promise<void> {
     bindLifecycleListeners();
     let entryRef: PaintEntry | undefined;
     const { win, value } = await mountToolkitWindow(
@@ -227,7 +259,7 @@ export function create() {
     const entry = newEntry(null, win, view);
     entry.isPeer = true;
     entry.readOnly = true;
-    (win as any)._instance = entry;
+    (win as unknown as WinHandle)._instance = entry;
     entryRef = entry;
     entry.shareInfo = makeShareInfo({
       app: "paint",
@@ -260,9 +292,10 @@ export function create() {
 
   function bindLifecycleListeners(): void {
     if (beforeCloseUnsub) return;
-    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: any) => {
-      const entry = win._instance as PaintEntry | undefined;
-      if (!entry || win.getAttribute("app") !== "paint") return;
+    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: unknown) => {
+      const w = win as WinHandle;
+      const entry = w._instance;
+      if (!entry || w.getAttribute("app") !== "paint") return;
       if (entry.share && entry.shareMod) entry.shareMod.stopSharing(entry);
       entry.driver?.flushSave();
       entry.unfollow?.();
@@ -272,7 +305,7 @@ export function create() {
       }
     });
     unbindPageHide = bindPageHide(() => {
-      for (const win of livePaints()) win._instance?.driver?.flushSave();
+      for (const win of livePaints()) (win as WinHandle)._instance?.driver?.flushSave();
     });
   }
 
@@ -319,7 +352,7 @@ export function create() {
           paintViewOpts(() => entryRef),
         ),
     );
-    const mountedWin: any = win;
+    const mountedWin = win as unknown as WinHandle;
     if (!mountedWin._instance) {
       const entry = newEntry(startPath, mountedWin, view);
       entry.id = id;
@@ -358,7 +391,7 @@ export function create() {
   function hide(): void {
     for (const win of livePaints()) {
       if (isWinVisible(win)) {
-        win._instance?.driver?.flushSave();
+        (win as WinHandle)._instance?.driver?.flushSave();
         hideWindowGroup(win);
       }
     }
@@ -374,7 +407,7 @@ export function create() {
 
   function onQuit(): void {
     for (const win of livePaints()) {
-      const entry = win._instance as PaintEntry | undefined;
+      const entry = (win as WinHandle)._instance;
       if (!entry) continue;
       if (entry.saveTimer) {
         clearTimeout(entry.saveTimer);

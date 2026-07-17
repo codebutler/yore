@@ -24,13 +24,13 @@ export const RANKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 export function isRed(card: Card) {
   return RED_SUITS.has(card.suit);
 }
-export function isBlack(card: any) {
+export function isBlack(card: Card) {
   return !isRed(card);
 }
 export function rankLabel(r: string | number) {
   return RANK_LABELS[Number(r)] || String(r);
 }
-export function cardLabel(c: { rank: any; suit: any }) {
+export function cardLabel(c: { rank: number | string; suit: string }) {
   return rankLabel(c.rank) + c.suit;
 }
 

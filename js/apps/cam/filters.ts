@@ -13,15 +13,64 @@
 //                                toolbar slider; per-filter meaning
 //
 // All filters mirror horizontally (selfie convention).
+//
+// This module is imported both by cam/index.ts (no-DOM gate — tsconfig.nodom.json,
+// lib omits "dom") and by the DOM-typed driver cam-window.ts (tsconfig.drivers.json,
+// real HTMLCanvasElement/CanvasRenderingContext2D/HTMLVideoElement), so its own
+// param types must not name a real DOM type — CamCanvas/CamCtx/CamVideoLike below
+// describe only the members these functions actually touch. The real DOM objects
+// the driver passes in satisfy them structurally (a wider object matches a
+// narrower structural interface for free); `CamImageSource` stays `unknown` since
+// drawImage's argument is opaque here (video/mask), same posture as amp-window.ts's
+// `MidiData = unknown` seam.
 
 const ASCII_RAMP = " .,:;i1tfLCG08@";
 
-function ensureSize(canvas: { width: any; height: any }, w: number, h: number) {
+interface CamCanvas {
+  width: number;
+  height: number;
+}
+type CamImageSource = unknown;
+interface CamCtx {
+  // The real CanvasRenderingContext2D's fillStyle also accepts a
+  // CanvasGradient/CanvasPattern (unavailable under this file's no-DOM lib),
+  // so its declared type isn't assignable to a plain `string` field —
+  // `unknown` since filters.ts only ever WRITES a string here, never reads.
+  fillStyle: unknown;
+  font: string;
+  textBaseline: string;
+  globalCompositeOperation: string;
+  save(): void;
+  restore(): void;
+  translate(x: number, y: number): void;
+  scale(x: number, y: number): void;
+  drawImage(image: CamImageSource, ...rest: number[]): void;
+  fillRect(x: number, y: number, w: number, h: number): void;
+  fillText(text: string, x: number, y: number): void;
+  getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray };
+  createImageData(w: number, h: number): { data: Uint8ClampedArray };
+  putImageData(imageData: { data: Uint8ClampedArray }, x: number, y: number): void;
+}
+interface CamSurface {
+  canvas: CamCanvas;
+  ctx: CamCtx;
+}
+interface CamVideoLike {
+  videoWidth: number;
+  videoHeight: number;
+}
+
+function ensureSize(canvas: CamCanvas, w: number, h: number): void {
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
 }
 
-function sampleVideo(sampler: { canvas: any; ctx: any }, video: any, cols: number, rows: number) {
+function sampleVideo(
+  sampler: CamSurface,
+  video: CamVideoLike,
+  cols: number,
+  rows: number,
+): Uint8ClampedArray {
   ensureSize(sampler.canvas, cols, rows);
   const ctx = sampler.ctx;
   ctx.save();
@@ -33,11 +82,7 @@ function sampleVideo(sampler: { canvas: any; ctx: any }, video: any, cols: numbe
 }
 
 // ── PHOTO — native frame, mirrored. The "no filter" option. ─────────
-function renderPhoto(
-  out: { canvas: any; ctx: any },
-  _sampler: any,
-  video: { videoWidth: any; videoHeight: any },
-) {
+function renderPhoto(out: CamSurface, _sampler: CamSurface, video: CamVideoLike): void {
   const vw = video.videoWidth,
     vh = video.videoHeight;
   ensureSize(out.canvas, vw, vh);
@@ -51,11 +96,11 @@ function renderPhoto(
 
 // ── ASCII — green-on-black phosphor text. ──────────────────────────
 function renderAscii(
-  out: { canvas: { width: any; height: any }; ctx: any },
-  sampler: any,
-  video: { videoHeight: number; videoWidth: number },
-  detail: any,
-) {
+  out: CamSurface,
+  sampler: CamSurface,
+  video: CamVideoLike,
+  detail: number,
+): void {
   const cols = clamp(detail, 30, 220);
   const rows = Math.floor((video.videoHeight / video.videoWidth) * cols * 0.5);
   const data = sampleVideo(sampler, video, cols, rows);
@@ -88,11 +133,11 @@ function renderAscii(
 
 // ── BLOCKS — color pixelate via fillRect tiles. ────────────────────
 function renderBlocks(
-  out: { canvas: any; ctx: any },
-  sampler: any,
-  video: { videoHeight: number; videoWidth: number },
+  out: CamSurface,
+  sampler: CamSurface,
+  video: CamVideoLike,
   detail: number,
-) {
+): void {
   const cols = clamp(Math.round(detail * 0.6), 24, 160);
   const rows = Math.floor((video.videoHeight / video.videoWidth) * cols);
   const data = sampleVideo(sampler, video, cols, rows);
@@ -114,17 +159,11 @@ function renderBlocks(
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16); // 0..1
 
 function renderDither(
-  out: {
-    canvas: any;
-    ctx: {
-      createImageData: (arg0: number, arg1: number) => any;
-      putImageData: (arg0: any, arg1: number, arg2: number) => void;
-    };
-  },
-  sampler: any,
-  video: { videoHeight: number; videoWidth: number },
+  out: CamSurface,
+  sampler: CamSurface,
+  video: CamVideoLike,
   detail: number,
-) {
+): void {
   const cols = clamp(detail * 2, 120, 480);
   const rows = Math.floor((video.videoHeight / video.videoWidth) * cols);
   const data = sampleVideo(sampler, video, cols, rows);
@@ -154,17 +193,11 @@ const GB_PALETTE = [
 ];
 
 function renderGameboy(
-  out: {
-    canvas: any;
-    ctx: {
-      createImageData: (arg0: number, arg1: number) => any;
-      putImageData: (arg0: any, arg1: number, arg2: number) => void;
-    };
-  },
-  sampler: any,
-  video: { videoHeight: number; videoWidth: number },
+  out: CamSurface,
+  sampler: CamSurface,
+  video: CamVideoLike,
   detail: number,
-) {
+): void {
   // Detail nudges the GB resolution up/down. Native GB is 160x144.
   const cols = clamp(Math.round(detail * 1.6), 100, 240);
   const rows = Math.floor((video.videoHeight / video.videoWidth) * cols);
@@ -192,11 +225,11 @@ function renderGameboy(
 
 // ── CRT — video at near-native res, scanlines + slight green push. ─
 function renderCRT(
-  out: { canvas: any; ctx: any },
-  sampler: any,
-  video: { videoWidth: any; videoHeight: any },
-  _detail: any,
-) {
+  out: CamSurface,
+  sampler: CamSurface,
+  video: CamVideoLike,
+  _detail: number,
+): void {
   const vw = video.videoWidth,
     vh = video.videoHeight;
   ensureSize(out.canvas, vw, vh);
@@ -216,7 +249,7 @@ function renderCRT(
   ctx.globalCompositeOperation = "source-over";
 }
 
-function clamp(v: number, lo: number, hi: number) {
+function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v | 0));
 }
 
@@ -233,7 +266,7 @@ export const FILTERS = [
 // clip to the segmentation mask, drop chroma green underneath. The mask
 // comes from the unmirrored video, so we mirror it here to align with
 // the filter outputs (which all bake in the selfie horizontal flip).
-export function applyNoBg(out: { canvas: any; ctx: any }, mask: CanvasImageSource) {
+export function applyNoBg(out: CamSurface, mask: CamImageSource): void {
   const w = out.canvas.width,
     h = out.canvas.height;
   const ctx = out.ctx;

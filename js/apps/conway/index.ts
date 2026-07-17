@@ -12,7 +12,7 @@ const STEP_MS = 110; // ~9 generations/sec
 const INIT_DENSITY = 0.32;
 const CELL_ALPHA = 0.5;
 
-function rgba(c: any[], a: number) {
+function rgba(c: number[], a: number) {
   return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 }
 
@@ -82,7 +82,7 @@ export function create() {
   // reset() always runs before these are called (draw() guards on it), so
   // cur/next/obstacles are non-null in practice; assert it at each read since
   // TS can't track that invariant across separate function calls.
-  function recomputeObstacles(CELL: any) {
+  function recomputeObstacles(CELL: number) {
     const obs = obstacles!;
     const c = cur!;
     fillObstacleMask(obs, CELL, cols, rows);

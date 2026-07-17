@@ -42,7 +42,7 @@ function defaultVfsHook(vfs: ShellVfs) {
 /** First-word command-name completion (intrinsics + a provided command list).
  * Path completion against the async VFS is deferred (readline's `complete` is
  * synchronous). */
-function makeCompleter(intrinsics: any[] | Map<any, any>, commandNames: string[]) {
+function makeCompleter(intrinsics: Map<string, unknown>, commandNames: string[]) {
   const names = [...new Set([...intrinsics.keys(), ...commandNames])].sort();
   return (line: string, cursor: number) => {
     const left = line.slice(0, cursor);
@@ -114,7 +114,7 @@ export async function createShell(opts: {
 
   const isExternal = opts.isExternal ?? ((n) => Boolean(kernel.hasBuiltin?.(n)));
   const intrinsics = createIntrinsics({ vfs, isExternal });
-  const homeFn = (user: any) => (user ? undefined : scope.vars.HOME);
+  const homeFn = (user?: string) => (user ? undefined : scope.vars.HOME);
   const vfsHook = defaultVfsHook(vfs);
 
   // Terminal title (OSC 0): the shell sets it the way bash's PS1 does — to the
@@ -123,7 +123,7 @@ export async function createShell(opts: {
   // only in the interactive loop, so headless runLine() output stays clean.
   const titleForCwd = (c: string) =>
     c === home ? "~" : c.startsWith(home + "/") ? "~" + c.slice(home.length) : c;
-  const setTitle = (t: any) => output.write(enc.encode(`\x1b]0;${t}\x07`));
+  const setTitle = (t: string) => output.write(enc.encode(`\x1b]0;${t}\x07`));
   // OSC 7 reports the cwd as a file URL so the terminal can open a new tab in
   // the same directory. Emitted with the prompt-title, whenever the cwd changes.
   let lastCwd: string | null = null;
@@ -153,12 +153,12 @@ export async function createShell(opts: {
     prompt: () => `${scope.cwd} $ `,
     ps2: "> ",
     history,
-    accept: (text: any) => tryParse(text).status !== "incomplete",
+    accept: (text: string) => tryParse(text).status !== "incomplete",
     complete: makeCompleter(intrinsics, opts.commandNames ?? []),
   });
 
   // Run a single command line through parse → exec with the given stdin.
-  async function execLine(text: any, stdin: any) {
+  async function execLine(text: string, stdin: Stream) {
     const parsed = tryParse(text);
     if (parsed.status === "error") {
       output.write(enc.encode("sh: syntax error\n"));
@@ -197,15 +197,14 @@ export async function createShell(opts: {
 
   /** Run one command line directly (no tty); resolves with its exit status.
    * Handy for scripts/tests and `source`-style use. */
-  function runLine(text: any) {
+  function runLine(text: string) {
     return execLine(text, endedStream());
   }
 
   // ── interactive REPL ──────────────────────────────────────────────────
   let running = true;
   let atPrompt = true;
-  let cmdStdin: { write: (arg0: Uint8Array<ArrayBufferLike>) => void; end: () => void } | null =
-    null;
+  let cmdStdin: Stream | null = null;
   let rawForeground = false; // a full-screen TUI (vi) owns the input right now
 
   // tty controller handed to exec via ctx: exec calls enterForeground(argv)
@@ -283,7 +282,7 @@ export async function createShell(opts: {
      * full-screen TUI (vi) is foreground, wake it with a NUL byte — a no-op
      * key in every vi mode — so its next refresh() re-queries the size via
      * the TIOCGWINSZ shim and reflows immediately (#119). */
-    resize(cols: any, rows: any) {
+    resize(cols: number, rows: number) {
       scope.vars.COLUMNS = String(cols);
       scope.vars.LINES = String(rows);
       if (rawForeground) cmdStdin?.write(Uint8Array.of(0));

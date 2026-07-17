@@ -17,10 +17,28 @@
 //     left/top stay real for mouse coordinate mapping.
 
 import { WINDOW_SEL } from "./window-manager/window-el.js";
+import type { EmscriptenJSEvents } from "./emscripten-types.ts";
+
+// Classic-script emscripten glues (DOOM/ScummVM/TIC-80) land their globals
+// directly on `window` (see js/emscripten-slot.ts) — this is the subset this
+// module reaches into.
+interface WasmGlueWindowGlobals {
+  specialHTMLTargets?: Record<string, HTMLElement>;
+  wasmImports?: Record<string, unknown>;
+  UTF8ToString?: (ptr: number) => string;
+  JSEvents?: EmscriptenJSEvents;
+}
+
+// A `.tk-window` element found via closest(WINDOW_SEL) — setTitle is a JS
+// expando the window manager attaches (js/window-manager/window-surface.ts),
+// not a standard DOM property, so this is the local view of that contract.
+interface TitledWindowEl extends Element {
+  setTitle(label: string): void;
+}
 
 /** @param {HTMLCanvasElement} canvas */
 export function adaptShadowCanvas(canvas: HTMLCanvasElement) {
-  const sht = (globalThis as any).specialHTMLTargets;
+  const sht = (window as unknown as WasmGlueWindowGlobals).specialHTMLTargets;
   if (sht) sht["#canvas"] = canvas;
   const origRect = canvas.getBoundingClientRect.bind(canvas);
   canvas.getBoundingClientRect = () => {
@@ -42,8 +60,9 @@ export function installCanvasRefocus(
 ) {
   // The canvas lives inside the cb-window's shadow root, so closest()
   // can't walk out directly — cross the boundary via the root's host.
-  const canvasRoot = canvas.getRootNode() as any;
-  const win = (canvasRoot.host || canvas).closest(WINDOW_SEL);
+  const canvasRoot = canvas.getRootNode() as ShadowRoot | Document;
+  const rootHost = "host" in canvasRoot ? canvasRoot.host : null;
+  const win = ((rootHost as Element | null) || canvas).closest(WINDOW_SEL);
   if (!win) return;
   const refocus = () => {
     // document.activeElement only resolves to the shadow HOST; compare
@@ -83,17 +102,19 @@ export function routeWindowTitle(
   canvas: HTMLCanvasElement,
   { format = (t) => t }: { format?: (title: string) => string } = {},
 ) {
-  const g = globalThis as any;
+  const g = window as unknown as WasmGlueWindowGlobals;
   const imports = g.wasmImports;
-  if (!imports || typeof g.UTF8ToString !== "function") {
+  const utf8ToString = g.UTF8ToString;
+  if (!imports || typeof utf8ToString !== "function") {
     console.warn("[wasm-canvas] routeWindowTitle: glue not loaded — title not routed");
     return;
   }
-  const canvasRoot = canvas.getRootNode() as any;
-  const win = (canvasRoot.host || canvas).closest(WINDOW_SEL);
+  const canvasRoot = canvas.getRootNode() as ShadowRoot | Document;
+  const rootHost = "host" in canvasRoot ? canvasRoot.host : null;
+  const win = ((rootHost as Element | null) || canvas).closest(WINDOW_SEL) as TitledWindowEl | null;
   if (!win) return;
-  const route = (ptr: any) => {
-    const title = format(g.UTF8ToString(ptr));
+  const route = (ptr: number) => {
+    const title = format(utf8ToString(ptr));
     if (title) win.setTitle(title);
   };
   let patched = false;
@@ -123,7 +144,7 @@ export function routeWindowTitle(
 // `window.Module === m` guard, before Module is dropped).
 export function dropEngineEventListeners() {
   try {
-    (globalThis as any).JSEvents?.removeAllEventListeners?.();
+    (window as unknown as WasmGlueWindowGlobals).JSEvents?.removeAllEventListeners?.();
   } catch (e) {
     console.warn("[wasm-canvas] removeAllEventListeners failed:", e);
   }

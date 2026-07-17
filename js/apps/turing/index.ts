@@ -3,6 +3,7 @@
 
 import { makeWallpaperHost } from "../../lib/toy-shell.ts";
 import { createGame } from "./game.ts";
+import type { ToyHost } from "../../lib/toy-shell-types.ts";
 
 export function create() {
   let host: (ReturnType<typeof makeWallpaperHost> & { requestQuit?: () => void }) | null = null;
@@ -12,7 +13,11 @@ export function create() {
     if (game) return;
     host = makeWallpaperHost({ id: "turing" });
     host.requestQuit = stop;
-    game = createGame(host);
+    // toy-shell.ts's own `ctx` getter is typed nullable (mid-resize it can be),
+    // but createGame's ToyHost contract (shared with the other toy games —
+    // js/lib/toy-shell-types.ts) declares it non-null; tetris/walls's app.ts
+    // sidesteps this the same way, casting at the toy-shell import seam.
+    game = createGame(host as unknown as ToyHost);
   }
 
   function stop() {

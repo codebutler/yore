@@ -72,9 +72,7 @@ export function onButton(label: string) {
     const correct = guess === game.facing;
     if (correct) game.wins += 1;
     else game.losses += 1;
-    lazySounds().then((m: { gameWin: () => any; gameLose: () => any }) =>
-      correct ? m.gameWin && m.gameWin() : m.gameLose && m.gameLose(),
-    );
+    lazySounds().then((m) => (correct ? m.gameWin && m.gameWin() : m.gameLose && m.gameLose()));
     // Linger on the reveal for a beat, then either start the next round
     // or finish.
     setTimeout(() => {

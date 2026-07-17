@@ -50,9 +50,9 @@ type MakePileOpts = {
   y: number;
   fan?: number;
   fanX?: number;
-  accept?: (...args: any[]) => boolean;
-  onClick?: ((...args: any[]) => void) | null;
-  onDoubleClick?: ((...args: any[]) => void) | null;
+  accept?: (card: Card, pile: Pile, idx: number) => boolean;
+  onClick?: ((card: Card, pile: Pile, idx: number) => void) | null;
+  onDoubleClick?: ((card: Card, pile: Pile, idx: number) => void) | null;
   label?: string;
   labelIcon?: string;
 };
@@ -127,8 +127,8 @@ export function topCard(pile: Pile) {
   return pile.cards.length ? pile.cards[pile.cards.length - 1] : null;
 }
 
-export function cardElById(root: { querySelector: (arg0: string) => any }, id: any) {
-  return root.querySelector(`.card[data-id="${id}"]`);
+export function cardElById(root: HTMLElement, id: string): HTMLElement | null {
+  return root.querySelector(`.card[data-id="${id}"]`) as HTMLElement | null;
 }
 
 // Effective fan for a pile. When pile.maxHeight is set (Spider's tall

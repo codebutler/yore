@@ -48,7 +48,7 @@ export function openFind(entry: PageEntry, opts: { focusReplace?: boolean } = {}
   const editor = entry.editor!;
   const selRoot = entry.root as Document | ShadowRoot;
   const selText = savedRangeWithin(selRoot, editor)
-    ? editorSelection(selRoot).toString().trim()
+    ? (editorSelection(selRoot)?.toString().trim() ?? "")
     : "";
   if (selText && selText.length <= 120) {
     state.searchInput.value = selText;

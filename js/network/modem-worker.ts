@@ -33,10 +33,15 @@ self.onmessage = async (e) => {
     samples.set(M.HEAPF32.subarray(base, base + n));
     M._free_buf(ptr);
     M._free(lenPtr);
-    // Transfer the buffer (zero-copy) back to the main thread. Cast through
-    // any: tsc resolves bare `self.postMessage` to the Window overload, which
-    // rejects a transfer list — this is the worker (transferable) overload.
-    (self as any).postMessage({ id, what, sampleRate: 8000, samples }, [samples.buffer]);
+    // Transfer the buffer (zero-copy) back to the main thread. This
+    // project's tsconfig has no `webworker` lib, so the ambient `self` here
+    // resolves to the Window overload (targetOrigin as 2nd arg) instead of
+    // the worker-global one (transfer list as 2nd arg) — narrow to the
+    // shape we actually call through rather than casting to `any`.
+    const worker = self as unknown as {
+      postMessage(message: unknown, transfer: Transferable[]): void;
+    };
+    worker.postMessage({ id, what, sampleRate: 8000, samples }, [samples.buffer]);
   } catch (err) {
     const message = err instanceof Error ? err.message : err;
     self.postMessage({ id, error: String(message) });

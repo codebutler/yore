@@ -7,7 +7,7 @@
 
 // Standalone, self-styled HTML document (Times body, sans headings) —
 // readable on its own, independent of the desktop's app CSS.
-export function toHtmlDocument(entry: { path: any; editor: { innerHTML: any } }) {
+export function toHtmlDocument(entry: { path: string | null; editor: { innerHTML: string } }) {
   const title = stripExt(pathBase(entry.path)) || "Document";
   const body = entry.editor.innerHTML;
   return [
@@ -29,7 +29,7 @@ export function toHtmlDocument(entry: { path: any; editor: { innerHTML: any } })
   ].join("\n");
 }
 
-export function toMarkdown(entry: { editor: any }) {
+export function toMarkdown(entry: { editor: { childNodes: Iterable<DomWalkNode> } }) {
   return htmlToMarkdown(entry.editor).trim() + "\n";
 }
 
@@ -38,11 +38,16 @@ export function toMarkdown(entry: { editor: any }) {
 // Minimal walker covering the tag set the Write toolbar produces.
 // Anything unrecognized falls through to its children's serialization,
 // so unknown wrappers don't lose content.
-
+//
+// A structural (not DOM-lib) node shape on purpose: this module is also
+// reached from page/index.ts's DOM-free lifecycle (the no-DOM gate compiles
+// that file without the `dom` lib), so real Node/Element types aren't
+// available here — the runtime value is always a genuine DOM node, this
+// interface just names the subset the walker reads.
 interface DomWalkNode {
   nodeType: number;
-  nodeValue: any;
-  tagName: any;
+  nodeValue: string | null;
+  tagName: string;
   textContent: string;
   children: Iterable<DomWalkNode>;
   childNodes: Iterable<DomWalkNode>;
@@ -50,21 +55,25 @@ interface DomWalkNode {
   outerHTML: string;
 }
 
+// Walk state: the writer accumulates output pieces (all strings) into `out`,
+// threading list nesting depth + ordered/ordinal bookkeeping through `ctx`.
+interface WalkCtx {
+  listDepth: number;
+  ordered?: boolean;
+  ordinal?: number;
+}
+
 function htmlToMarkdown(root: { childNodes: Iterable<DomWalkNode> }) {
-  const out: any[] = [];
+  const out: string[] = [];
   for (const child of root.childNodes)
     walk(child, out, { listDepth: 0, ordered: false, ordinal: 1 });
   return out.join("").replace(/\n{3,}/g, "\n\n");
 }
 
-function walk(
-  node: DomWalkNode,
-  out: any[],
-  ctx: { listDepth: any; ordered?: boolean; ordinal?: number },
-) {
+function walk(node: DomWalkNode, out: string[], ctx: WalkCtx) {
   if (node.nodeType === 3) {
     // text
-    out.push(escapeMd(node.nodeValue));
+    out.push(escapeMd(node.nodeValue ?? ""));
     return;
   }
   if (node.nodeType !== 1) return;
@@ -134,7 +143,7 @@ function walk(
       out.push("\n\n");
       return;
     case "BLOCKQUOTE": {
-      const buf: any[] = [];
+      const buf: string[] = [];
       walkChildren(node, buf, ctx);
       const text = buf.join("").trim();
       for (const line of text.split("\n")) out.push("> " + line + "\n");
@@ -162,7 +171,7 @@ function walk(
         const indent = "  ".repeat(ctx.listDepth);
         const marker = ordered ? `${ordinal}. ` : "- ";
         out.push(indent + marker);
-        const buf: any[] = [];
+        const buf: string[] = [];
         walkChildren(li, buf, { ...ctx, listDepth: ctx.listDepth + 1 });
         // Strip trailing block whitespace from nested content.
         out.push(buf.join("").replace(/\n+$/, ""));
@@ -180,7 +189,7 @@ function walk(
       return;
     case "A": {
       const href = node.getAttribute("href") || "";
-      const inner: any[] = [];
+      const inner: string[] = [];
       walkChildren(node, inner, ctx);
       out.push("[" + inner.join("") + "](" + href + ")");
       return;
@@ -205,7 +214,7 @@ function walk(
   }
 }
 
-function walkChildren(node: { childNodes: Iterable<DomWalkNode> }, out: any[], ctx: any) {
+function walkChildren(node: { childNodes: Iterable<DomWalkNode> }, out: string[], ctx: WalkCtx) {
   for (const child of node.childNodes) walk(child, out, ctx);
 }
 
@@ -224,7 +233,7 @@ function escapeHtml(text: string) {
     .replace(/"/g, "&quot;");
 }
 
-function pathBase(path: string) {
+function pathBase(path: string | null) {
   if (!path) return "";
   return path.slice(path.lastIndexOf("/") + 1);
 }

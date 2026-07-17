@@ -93,41 +93,25 @@ export function shardsForTerms(terms: Iterable<string>) {
 // articles that merely mention him). Ties break alphabetically by title for
 // a stable, deterministic order. Returns docIds best-first.
 export function rankDocs(
-  terms: any[],
-  postingsFor: {
-    (term: any): Map<number, unknown>;
-    (term: any): Map<number, unknown>;
-    (term: any): Map<number, unknown>;
-    (term: any): Map<number, unknown>;
-    (term: any): Map<number, unknown>;
-    (term: string): Map<number, number>;
-    (arg0: any): any;
-  },
-  titleOf: {
-    (d: any): any;
-    (d: any): any;
-    (): string;
-    (): string;
-    (d: any): any;
-    (docNum: number): string;
-    (arg0: any): any;
-  },
+  terms: string[],
+  postingsFor: (term: string) => Map<number, number> | undefined,
+  titleOf: (docId: number) => string | undefined,
 ) {
   if (!terms.length) return [];
   // Start from the rarest term's postings and intersect inward — cheapest
   // candidate set first.
-  const lists = terms.map((t: any) => ({ t, p: postingsFor(t) || new Map() }));
-  lists.sort((a: { p: { size: number } }, b: { p: { size: number } }) => a.p.size - b.p.size);
+  const lists = terms.map((t) => ({ t, p: postingsFor(t) || new Map<number, number>() }));
+  lists.sort((a, b) => a.p.size - b.p.size);
   if (!lists[0].p.size) return []; // a term with no postings → empty AND result
 
-  const scores = new Map();
+  const scores = new Map<number, number>();
   for (const [docId, tf] of lists[0].p) scores.set(docId, tf);
   for (let i = 1; i < lists.length; i++) {
     const p = lists[i].p;
     for (const docId of Array.from(scores.keys())) {
       const tf = p.get(docId);
       if (tf === undefined) scores.delete(docId);
-      else scores.set(docId, scores.get(docId) + tf);
+      else scores.set(docId, (scores.get(docId) || 0) + tf);
     }
     if (!scores.size) return [];
   }
@@ -138,7 +122,7 @@ export function rankDocs(
     const title = (titleOf(docId) || "").toLowerCase();
     let boost = 0;
     for (const t of lowTerms) if (title.includes(t)) boost += 1000;
-    return { docId, score: scores.get(docId) + boost, title };
+    return { docId, score: (scores.get(docId) || 0) + boost, title };
   });
   ranked.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
   return ranked.map((r) => r.docId);

@@ -1,59 +1,40 @@
 // Sign / verify message envelopes, and the ECDH-derived AES-GCM helpers
 // used by encrypted invites and private rooms.
+//
+// Also the canonical home for Buzz's wire message shapes: the (unsigned)
+// payload interfaces below are what net.ts's LobbyActions type and
+// presence.ts's broadcast/receive functions build and consume. Buzz's
+// protocol has many distinct message shapes (presence, im, ack, read,
+// invite, warn, typing, plus the per-room ones rooms.ts owns), so `sign`
+// and `verify` — the one shared signing primitive for all of them — are
+// generic over the caller's payload type rather than one big enumerated
+// union.
 
-import { Body } from "../apps/buzz/store.js";
+import type { Body } from "../apps/buzz/store.js";
 import { bytesToHex, hexToBytes } from "../identity.js";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-// Sign an arbitrary payload (any JSON-serializable value). Returns a hex
-// signature string. The payload is canonicalized via JSON.stringify with
-// sorted keys so signer and verifier see the same bytes.
-function canonical(payload: {}) {
+// Sign an arbitrary JSON-serializable payload. Returns a hex signature
+// string. The payload is canonicalized via JSON.stringify with sorted
+// keys so signer and verifier see the same bytes.
+function canonical(payload: object): string {
   return JSON.stringify(payload, Object.keys(payload).sort());
 }
 
-export async function sign(
-  payload: {
-    pubkey?: any;
-    screenName?: any;
-    ts?: number;
-    leaving?: true;
-    sinceTs?: any;
-    requesterPubkey?: any;
-    founderPubkey?: any;
-    ops?: any[];
-    createdTs?: number;
-    msgId?: any;
-    fromPubkey?: any;
-    body?: { text: any } | Body | { text: string };
-    text?: string;
-    setterPubkey?: any;
-    targetPubkey?: string;
-    reason?: string;
-    signerPubkey?: any;
-    msgIds?: string[];
-    iv?: string;
-    ciphertext?: string;
-    ecdhPubkey?: any;
-    status?: string;
-    awayMsg?: string;
-    profile?: any;
-    rooms?: string | any[];
-    nowPlaying?: string;
-    playingGame?: string;
-  },
+export async function sign<T extends object>(
+  payload: T,
   signingPrivateKey: CryptoKey,
-) {
+): Promise<string> {
   const bytes = enc.encode(canonical(payload));
   const sig = await crypto.subtle.sign({ name: "Ed25519" }, signingPrivateKey, bytes);
   return bytesToHex(new Uint8Array(sig));
 }
 
-const verifyKeyCache = new Map();
+const verifyKeyCache = new Map<string, CryptoKey>();
 
-async function importVerifyKey(pubkeyHex: any) {
+async function importVerifyKey(pubkeyHex: string): Promise<CryptoKey> {
   let key = verifyKeyCache.get(pubkeyHex);
   if (key) return key;
   key = await crypto.subtle.importKey("raw", hexToBytes(pubkeyHex), { name: "Ed25519" }, true, [
@@ -63,11 +44,11 @@ async function importVerifyKey(pubkeyHex: any) {
   return key;
 }
 
-export async function verify(
-  payload: { [x: string]: any; pubkey?: any },
-  sigHex: any,
-  signerPubkeyHex: any,
-) {
+export async function verify<T extends object>(
+  payload: T,
+  sigHex: string,
+  signerPubkeyHex: string,
+): Promise<boolean> {
   try {
     const bytes = enc.encode(canonical(payload));
     const sig = hexToBytes(sigHex);
@@ -78,9 +59,79 @@ export async function verify(
   }
 }
 
+// ── Wire message shapes ────────────────────────────────────────────────
+// The (unsigned) fields of each lobby-action payload, before `sign()`
+// appends `sig`. `Signed<T>` is the actual envelope shape sent over the
+// wire (what net.ts's `sendX` actions accept and what `{ ...payload, sig
+// }` at each call site produces).
+
+export type Signed<T> = T & { sig: string };
+
+export interface PresencePayload {
+  pubkey: string;
+  ecdhPubkey: string;
+  screenName: string;
+  status: string;
+  awayMsg: string;
+  profile: string;
+  rooms: string[];
+  nowPlaying: string;
+  playingGame: string;
+  ts: number;
+}
+export type PresenceEnvelope = Signed<PresencePayload>;
+
+export interface ImPayload {
+  msgId: string;
+  body: Body;
+  ts: number;
+}
+export type ImEnvelope = Signed<ImPayload>;
+
+export interface AckPayload {
+  msgId: string;
+  ts: number;
+}
+export type AckEnvelope = Signed<AckPayload>;
+
+export interface ReadPayload {
+  msgIds: string[];
+  ts: number;
+}
+export type ReadEnvelope = Signed<ReadPayload>;
+
+export interface TypingPayload {
+  ts: number;
+}
+export type TypingEnvelope = Signed<TypingPayload>;
+
+export interface WarnPayload {
+  targetPubkey: string;
+  signerPubkey: string;
+  ts: number;
+}
+export type WarnEnvelope = Signed<WarnPayload>;
+
+// The invite envelope is itself an encrypted blob (see encryptForPeer/
+// decryptFromPeer below) — `sig` covers the {iv, ciphertext} pair, not
+// the plaintext invite fields.
+export interface InvitePayload {
+  iv: string;
+  ciphertext: string;
+}
+export type InviteEnvelope = Signed<InvitePayload>;
+
+// Plaintext fields of an invite, before ECDH encryption.
+export interface InviteInner {
+  roomSlug: string;
+  fromName: string;
+  password: string | null;
+  ts: number;
+}
+
 // Derive an AES-GCM key from a shared secret + a context salt. Used by
 // both ECDH (for invites) and PBKDF2 (for private-room passwords).
-async function aesKeyFromBits(bits: BufferSource, contextSalt: string) {
+async function aesKeyFromBits(bits: BufferSource, contextSalt: string): Promise<CryptoKey> {
   const baseKey = await crypto.subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
     {
@@ -98,11 +149,16 @@ async function aesKeyFromBits(bits: BufferSource, contextSalt: string) {
 
 // ECDH between our X25519 private key and a peer's X25519 public key,
 // turned into an AES-GCM 128 key.
-const ecdhKeyCache = new Map();
+const ecdhKeyCache = new Map<string, CryptoKey>();
 
-async function deriveEcdhKey(ourPrivKey: CryptoKey, theirPubHex: string, contextSalt: string) {
+async function deriveEcdhKey(
+  ourPrivKey: CryptoKey,
+  theirPubHex: string,
+  contextSalt: string,
+): Promise<CryptoKey> {
   const cacheKey = theirPubHex + ":" + contextSalt;
-  if (ecdhKeyCache.has(cacheKey)) return ecdhKeyCache.get(cacheKey);
+  const cached = ecdhKeyCache.get(cacheKey);
+  if (cached) return cached;
   const theirPub = await crypto.subtle.importKey(
     "raw",
     hexToBytes(theirPubHex),
@@ -121,10 +177,10 @@ async function deriveEcdhKey(ourPrivKey: CryptoKey, theirPubHex: string, context
 }
 
 export async function encryptForPeer(
-  payload: { roomSlug: string; fromName: any; password: string | null; ts: number },
-  ourEcdhPrivKey: any,
-  theirEcdhPubHex: any,
-) {
+  payload: InviteInner,
+  ourEcdhPrivKey: CryptoKey,
+  theirEcdhPubHex: string,
+): Promise<InvitePayload> {
   const key = await deriveEcdhKey(ourEcdhPrivKey, theirEcdhPubHex, "invite");
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt(
@@ -135,11 +191,15 @@ export async function encryptForPeer(
   return { iv: bytesToHex(iv), ciphertext: bytesToHex(new Uint8Array(ct)) };
 }
 
+// The decrypted result is peer-controlled plaintext (a malicious holder
+// of a valid ECDH key could send anything shaped like JSON), so this
+// returns `unknown` — callers narrow before trusting fields, same as
+// index.ts's existing `!inner || !inner.roomSlug` guard.
 export async function decryptFromPeer(
-  envelope: { iv: any; ciphertext: any },
-  ourEcdhPrivKey: any,
-  theirEcdhPubHex: any,
-) {
+  envelope: InvitePayload,
+  ourEcdhPrivKey: CryptoKey,
+  theirEcdhPubHex: string,
+): Promise<unknown> {
   const key = await deriveEcdhKey(ourEcdhPrivKey, theirEcdhPubHex, "invite");
   const iv = hexToBytes(envelope.iv);
   const ct = hexToBytes(envelope.ciphertext);
@@ -148,11 +208,12 @@ export async function decryptFromPeer(
 }
 
 // Symmetric key from a password + slug. Used by private chat rooms.
-const passwordKeyCache = new Map();
+const passwordKeyCache = new Map<string, CryptoKey>();
 
-export async function passwordKey(password: string, slug: string) {
+export async function passwordKey(password: string, slug: string): Promise<CryptoKey> {
   const cacheKey = password + ":" + slug;
-  if (passwordKeyCache.has(cacheKey)) return passwordKeyCache.get(cacheKey);
+  const cached = passwordKeyCache.get(cacheKey);
+  if (cached) return cached;
   const baseKey = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, [
     "deriveKey",
   ]);
@@ -172,10 +233,10 @@ export async function passwordKey(password: string, slug: string) {
   return key;
 }
 
-export async function encryptWithKey(
-  payload: { msgId: string; ts: number; fromPubkey: any; screenName: any; body: { text: any } },
+export async function encryptWithKey<T extends object>(
+  payload: T,
   key: CryptoKey,
-) {
+): Promise<InvitePayload> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
@@ -185,7 +246,9 @@ export async function encryptWithKey(
   return { iv: bytesToHex(iv), ciphertext: bytesToHex(new Uint8Array(ct)) };
 }
 
-export async function decryptWithKey(envelope: { iv: any; ciphertext: any }, key: CryptoKey) {
+// Same "peer-controlled plaintext" reasoning as decryptFromPeer above —
+// callers narrow before trusting fields.
+export async function decryptWithKey(envelope: InvitePayload, key: CryptoKey): Promise<unknown> {
   const iv = hexToBytes(envelope.iv);
   const ct = hexToBytes(envelope.ciphertext);
   const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);
@@ -193,7 +256,7 @@ export async function decryptWithKey(envelope: { iv: any; ciphertext: any }, key
 }
 
 // Generate a v4-ish UUID without pulling in a dep. Good enough for msgIds.
-export function newMsgId() {
+export function newMsgId(): string {
   const b = crypto.getRandomValues(new Uint8Array(16));
   b[6] = (b[6] & 0x0f) | 0x40;
   b[8] = (b[8] & 0x3f) | 0x80;

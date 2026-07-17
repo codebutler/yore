@@ -15,19 +15,8 @@
 
 import { storage } from "../app-state.js";
 
-let ctx: {
-  createGain: () => any;
-  destination: any;
-  currentTime: number;
-  sampleRate: any;
-  createBuffer: (arg0: number, arg1: number, arg2: any) => any;
-  createOscillator: () => any;
-  createBufferSource: () => any;
-  createBiquadFilter: () => any;
-  state: string;
-  resume: () => void;
-} | null = null;
-let master: { gain: { value: number }; connect: (arg0: any) => void } | null = null;
+let ctx: AudioContext | null = null;
+let master: GainNode | null = null;
 let muted = storage.getBool("cb-cards-muted", false);
 
 function ensureCtx() {
@@ -61,7 +50,9 @@ function envGain(start: number, attack: number, peak: number, decay: number, end
   return g;
 }
 
-function noiseBuffer(durationSec: number, type = "white") {
+type NoiseType = "white" | "pink";
+
+function noiseBuffer(durationSec: number, type: NoiseType = "white") {
   const sr = ctx!.sampleRate;
   const len = Math.max(1, Math.floor(durationSec * sr));
   const buf = ctx!.createBuffer(1, len, sr);
@@ -83,18 +74,18 @@ function noiseBuffer(durationSec: number, type = "white") {
   return buf;
 }
 
-function playTone(freq: number, dur: number, type = "sine", vol = 0.2) {
+function playTone(freq: number, dur: number, type: OscillatorType = "sine", vol = 0.2) {
   if (!ensureCtx() || muted) return;
   const o = ctx!.createOscillator();
   o.type = type;
   o.frequency.value = freq;
   const g = envGain(0, 0.005, vol, dur, 0.0001);
-  o.connect(g).connect(master);
+  o.connect(g).connect(master!);
   o.start();
   o.stop(ctx!.currentTime + 0.005 + dur + 0.02);
 }
 
-function playNoise(durationSec: number, filterFreq: number, vol = 0.2, type = "white") {
+function playNoise(durationSec: number, filterFreq: number, vol = 0.2, type: NoiseType = "white") {
   if (!ensureCtx() || muted) return;
   const src = ctx!.createBufferSource();
   src.buffer = noiseBuffer(durationSec, type);
@@ -103,7 +94,7 @@ function playNoise(durationSec: number, filterFreq: number, vol = 0.2, type = "w
   filt.frequency.value = filterFreq;
   filt.Q.value = 1.2;
   const g = envGain(0, 0.003, vol, durationSec, 0.0001);
-  src.connect(filt).connect(g).connect(master);
+  src.connect(filt).connect(g).connect(master!);
   src.start();
   src.stop(ctx!.currentTime + durationSec + 0.02);
 }
@@ -131,7 +122,7 @@ export function play(cue: string) {
         o.frequency.setValueAtTime(360, ctx!.currentTime);
         o.frequency.exponentialRampToValueAtTime(120, ctx!.currentTime + 0.15);
         const g = envGain(0, 0.005, 0.1, 0.15, 0.0001);
-        o.connect(g).connect(master);
+        o.connect(g).connect(master!);
         o.start();
         o.stop(ctx!.currentTime + 0.18);
       }

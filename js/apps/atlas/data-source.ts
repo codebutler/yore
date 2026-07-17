@@ -21,7 +21,7 @@
 import { ensureDisc, CancelError } from "../../packages/install.ts";
 import { readMaybeGzText } from "../../packages/gz.ts";
 import { readBlob, stat as vfsStat } from "../../vfs/index.js";
-import { openTiledSource } from "./tiled-source.ts";
+import { openTiledSource, TiledSource } from "./tiled-source.ts";
 
 export { CancelError };
 
@@ -88,7 +88,7 @@ function setActiveEditionId(id: string) {
   }
 }
 
-const isoPathOf = (id: any) => `/Home/Library/Discs/${id}.iso`;
+const isoPathOf = (id: string) => `/Home/Library/Discs/${id}.iso`;
 
 /** Is a given edition's disc already installed? */
 export async function editionInstalled(id: string) {
@@ -114,32 +114,66 @@ const SHARD_PATHS = {
 
 // Read + inflate a gzipped JSON shard off the mounted disc. `path` is rooted
 // ("/meta.json", "/geometry/states.json"), so it joins to `base` directly.
-async function readShard(base: any, path: string) {
+async function readShard(base: string, path: string) {
   const blob = await readBlob(`${base}${path}`);
   return JSON.parse(await readMaybeGzText(blob));
+}
+
+// Structural shapes of the parsed shard JSON — see the file header comment
+// for the field list the renderer consumes. `readShard`/JSON.parse can't
+// prove these at compile time (untrusted disc content), so this is a
+// documented contract, not a runtime-verified one — same trust boundary the
+// old `any` left implicit.
+interface RingGeom {
+  rings: [number, number][][];
+}
+interface LineGeom {
+  pts: [number, number][];
+}
+interface RoadGeom extends LineGeom {
+  cls?: string;
+}
+interface CityGeom {
+  lon: number;
+  lat: number;
+  name: string;
+  state?: string;
+  pop?: number;
+  cap?: boolean;
+}
+interface WorldLayer {
+  land: RingGeom[];
+  countries: RingGeom[];
+  lakes: RingGeom[];
+  rivers: LineGeom[];
+}
+interface OverlayRecord {
+  id: string;
+  provides: string[];
+  src: TiledSource;
 }
 
 // The shape every backing (disc/base/tiled) resolves to — see the file header
 // comment for the field list the renderer consumes.
 type AtlasDataset = {
-  bbox: any;
+  bbox: [number, number, number, number];
   detailed: boolean;
   source: string;
   edition: string;
-  states?: any[];
-  lakes?: any[];
-  roads?: any[];
-  cities?: any[];
-  counties?: any[];
-  secondaryRoads?: any[];
-  world?: any;
-  tiled?: any;
-  overlays?: any[];
+  states?: RingGeom[];
+  lakes?: RingGeom[];
+  roads?: RoadGeom[];
+  cities?: CityGeom[];
+  counties?: RingGeom[];
+  secondaryRoads?: RoadGeom[];
+  world?: WorldLayer;
+  tiled?: TiledSource;
+  overlays?: OverlayRecord[];
 };
 
 // Load the dataset off a mounted disc. `base` is the mount path; only the layers
 // meta declares are fetched.
-async function loadFromDisc(base: any, editionId: string) {
+async function loadFromDisc(base: string, editionId: string): Promise<AtlasDataset> {
   const meta = await readShard(base, "/meta.json");
   // Vintage editions ship a PMTiles vector-tile archive instead of whole-array
   // JSON shards (the national street networks are far too dense to load whole).
@@ -160,7 +194,11 @@ async function loadFromDisc(base: any, editionId: string) {
 // the vendored base map so the streets draw on a real coastline. The renderer
 // reads `.tiled` (a TiledSource) for roads/cities and falls back to .states/
 // .lakes for the static land. `onTileLoad` is wired by the app after load.
-async function loadTiledDisc(base: any, meta: { tiles: any }, editionId: any) {
+async function loadTiledDisc(
+  base: string,
+  meta: { tiles?: string },
+  editionId: string,
+): Promise<AtlasDataset> {
   const blob = await readBlob(`${base}${meta.tiles || "/roads.pmtiles"}`);
   const tiled = await openTiledSource(blob);
   const land = await loadBase();
@@ -179,16 +217,26 @@ async function loadTiledDisc(base: any, meta: { tiles: any }, editionId: any) {
   };
 }
 
+// us.json's shape — the core dataset fields, pre-merge (bbox/detailed/source/
+// edition get filled in by loadBase() below).
+interface BaseMapJson {
+  bbox: [number, number, number, number];
+  states: RingGeom[];
+  lakes: RingGeom[];
+  roads: RoadGeom[];
+  cities: CityGeom[];
+}
+
 // The vendored base map. Immutable once loaded, so caching the fetch is safe.
 // world.json is the simple global boundaries layer (land/borders/lakes/rivers,
 // whole planet, ~255KB); us.json is the US states/roads/cities detail. Both are
 // bundled, always loaded, and merged into one dataset the renderer draws.
-let basePromise: Promise<any> | null = null;
-let worldPromise: Promise<any> | null = null;
-export async function loadBase() {
+let basePromise: Promise<BaseMapJson> | null = null;
+let worldPromise: Promise<WorldLayer | null> | null = null;
+export async function loadBase(): Promise<AtlasDataset> {
   if (!basePromise) {
     basePromise = fetch(new URL("./us.json", import.meta.url))
-      .then((r) => r.json())
+      .then((r) => r.json() as Promise<BaseMapJson>)
       .catch((err) => {
         basePromise = null; // allow retry on next launch
         throw err;
@@ -198,11 +246,11 @@ export async function loadBase() {
     // The global backdrop is nice-to-have — if it fails to load the US base map
     // still renders, so swallow the error rather than failing the whole app.
     worldPromise = fetch(new URL("./world.json", import.meta.url))
-      .then((r) => r.json())
+      .then((r) => r.json() as Promise<WorldLayer>)
       .catch(() => null);
   }
   const [b, world] = await Promise.all([basePromise, worldPromise]);
-  return { ...b, world, detailed: false, source: "base", edition: "base" };
+  return { ...b, world: world ?? undefined, detailed: false, source: "base", edition: "base" };
 }
 
 // ---- streamed overlays (optional disc addons) -------------------------------
@@ -214,7 +262,7 @@ export async function loadBase() {
 // Attached overlays live on ds.overlays: [{ id, provides, src }] in catalog
 // (coarse→fine) order. All state is keyed by catalog id — nothing per-overlay
 // is hardcoded, so a new overlay is only a catalog row.
-const overlayKey = (id: any) => `cb.atlas.overlay.${id}`;
+const overlayKey = (id: string) => `cb.atlas.overlay.${id}`;
 const overlayOf = (id: string) => OVERLAY_SOURCES.find((o) => o.id === id);
 
 export function overlayEnabled(id: string) {
@@ -224,7 +272,7 @@ export function overlayEnabled(id: string) {
     return false;
   }
 }
-function setOverlayEnabled(id: any, on: boolean) {
+function setOverlayEnabled(id: string, on: boolean) {
   try {
     localStorage.setItem(overlayKey(id), on ? "1" : "0");
   } catch {
@@ -244,19 +292,17 @@ async function openOverlaySource(id: string) {
 
 // Attach every enabled+installed overlay to a dataset — silent no-op for ones
 // that aren't (never triggers an install/wizard).
-async function attachOverlays(ds: {
-  bbox?: any;
-  detailed?: boolean;
-  source?: string;
-  edition?: any;
-  overlays?: any;
-}) {
+async function attachOverlays(ds: AtlasDataset): Promise<AtlasDataset> {
   ds.overlays = [];
   for (const o of OVERLAY_SOURCES) {
     if (!overlayEnabled(o.id)) continue;
     if (!(await overlayInstalled(o.id))) continue;
     try {
-      ds.overlays.push({ id: o.id, provides: o.provides, src: await openOverlaySource(o.id) });
+      ds.overlays.push({
+        id: o.id,
+        provides: o.provides ?? [],
+        src: await openOverlaySource(o.id),
+      });
     } catch (err) {
       console.warn(`atlas: ${o.id} overlay failed to load`, err);
     }

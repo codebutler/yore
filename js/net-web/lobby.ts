@@ -11,7 +11,7 @@
 // Exposes the request/response action handles so host.js and client.js
 // can use them without re-entering Trystero.
 
-import { getTrystero, noteActivity } from "../network/index.js";
+import { getTrystero, noteActivity, SELF } from "../network/index.js";
 import { installPresenceProtocol } from "../network/presence.js";
 import { getWebIdentity, getServingEnabledSync } from "./config.js";
 import { emit as busEmit } from "../bus.js";
@@ -24,6 +24,9 @@ import {
   HEARTBEAT_MS,
   STALE_MS,
   PROTOCOL_VERSION,
+  type HelloPayload,
+  type WebReqPayload,
+  type WebRespPayload,
 } from "./protocol.ts";
 
 // Bus topic for roster changes. Subscribers re-query getServers().
@@ -32,38 +35,59 @@ export const TOPIC_ROSTER_CHANGED = "cb.netweb.roster-changed";
 // are wired, so a pending page load can retry the moment we're reachable.
 export const TOPIC_READY = "cb.netweb.ready";
 
-let room: {
-  makeAction: (arg0: string) => [any, any];
-  onPeerLeave: (arg0: (peerId: any) => void) => void;
-  leave: () => void;
-} | null = null;
-let actions: {
-  sendReq: (payload: any, target: any) => any;
-  recvReq: any;
-  sendResp: (payload: any, target: any) => any;
-  recvResp: any;
-} | null = null;
+// A send target: a specific peer id, the loopback SELF sentinel (see
+// network/index.js), or omitted for a room-wide broadcast.
+export type PeerTarget = string | typeof SELF | undefined;
+
+type SendFn<T> = (payload: T, target?: PeerTarget) => unknown;
+// The network layer's SELF loopback delivers with peerId === SELF (see
+// network/index.js's wrappedSend); a real peer delivers its string peerId.
+type RecvFn<T> = (handler: (payload: T, peerId: string | typeof SELF) => void) => void;
+
+interface NetWebRoom {
+  makeAction<T>(name: string): [SendFn<T>, RecvFn<T>];
+  onPeerJoin(fn: (peerId: string) => void): void;
+  onPeerLeave(fn: (peerId: string) => void): void;
+  leave(): void;
+}
+
+export interface NetWebActions {
+  sendReq: SendFn<WebReqPayload>;
+  recvReq: RecvFn<WebReqPayload>;
+  sendResp: SendFn<WebRespPayload>;
+  recvResp: RecvFn<WebRespPayload>;
+}
+
+interface RosterRec {
+  peerId: string;
+  hostname: string;
+  pubkey: string;
+  ts: number;
+}
+
+let room: NetWebRoom | null = null;
+let actions: NetWebActions | null = null;
 let staleSweepTimer: ReturnType<typeof setInterval> | null = null;
-let presence: { announce: any; stop: any } | null = null;
+let presence: ReturnType<typeof installPresenceProtocol> | null = null;
 
 // peerId → { peerId, hostname, pubkey, ts }
-const roster = new Map();
+const roster = new Map<string, RosterRec>();
 // pubkey → peerId (most-recent connection wins on multi-tab)
-const byPubkey = new Map();
+const byPubkey = new Map<string, string>();
 
 function notify() {
   busEmit(TOPIC_ROSTER_CHANGED);
 }
 
-export function getRoster() {
+export function getRoster(): RosterRec[] {
   return [...roster.values()];
 }
 
-export function findPeerByPubkey(pubkey: any) {
+export function findPeerByPubkey(pubkey: string): string | null {
   return byPubkey.get(pubkey) || null;
 }
 
-export function getActions() {
+export function getActions(): NetWebActions | null {
   return actions;
 }
 
@@ -74,10 +98,10 @@ export function isStarted() {
 export async function start() {
   if (room) return;
   const trystero = getTrystero();
-  room = trystero.joinRoom({ appId: APP_ID }, ROOM);
+  room = trystero.joinRoom({ appId: APP_ID }, ROOM) as NetWebRoom;
 
-  const [sendReq, recvReq] = room!.makeAction(ACT_REQ);
-  const [sendResp, recvResp] = room!.makeAction(ACT_RESP);
+  const [sendReq, recvReq] = room.makeAction<WebReqPayload>(ACT_REQ);
+  const [sendResp, recvResp] = room.makeAction<WebRespPayload>(ACT_RESP);
   actions = {
     sendReq: wrapSend(sendReq),
     recvReq,
@@ -85,12 +109,12 @@ export async function start() {
     recvResp,
   };
 
-  presence = installPresenceProtocol(room!, {
+  presence = installPresenceProtocol(room, {
     action: ACT_HELLO,
     heartbeatMs: HEARTBEAT_MS,
     // Announce who we are (hostname + pubkey) and whether we're serving.
     // A `serving: false` hello drops us from peers' lists promptly.
-    build: async () => {
+    build: async (): Promise<HelloPayload> => {
       const id = await getWebIdentity();
       return {
         v: PROTOCOL_VERSION,
@@ -100,13 +124,13 @@ export async function start() {
         ts: Date.now(),
       };
     },
-    recv: (payload: any, peerId: any) => {
+    recv: (payload: HelloPayload, peerId: string) => {
       noteActivity("rx");
       handleHello(payload, peerId);
     },
   });
 
-  room!.onPeerLeave((peerId: any) => {
+  room.onPeerLeave((peerId: string) => {
     const rec = roster.get(peerId);
     roster.delete(peerId);
     if (rec && byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
@@ -144,10 +168,7 @@ export function stop() {
   notify();
 }
 
-function handleHello(
-  payload: { v: number; hostname: any; pubkey: any; serving: boolean },
-  peerId: any,
-) {
+function handleHello(payload: HelloPayload, peerId: string) {
   if (!payload || typeof payload !== "object") return;
   if (payload.v !== PROTOCOL_VERSION) return;
   if (typeof payload.hostname !== "string" || typeof payload.pubkey !== "string") return;
@@ -183,8 +204,8 @@ function sweepStale() {
   if (changed) notify();
 }
 
-function wrapSend(fn: (arg0: any, arg1: any) => any) {
-  return function tracedSend(payload: any, target: any) {
+function wrapSend<T>(fn: SendFn<T>): SendFn<T> {
+  return function tracedSend(payload: T, target?: PeerTarget) {
     noteActivity("tx");
     return fn(payload, target);
   };

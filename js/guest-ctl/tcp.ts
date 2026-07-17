@@ -5,7 +5,7 @@
 //   printf 'OPEN 4\ncalc' | nc <gateway> 1024
 // Protocol + seams contract: ./protocol.js. Wired by js/guest-services.js.
 
-import { registerService, connSurface } from "../vnet/services.ts";
+import { registerService, connSurface, type TcpConn } from "../vnet/services.ts";
 import { CTL_PORT, handleCtlConnection } from "./protocol.ts";
 
 /**
@@ -23,7 +23,7 @@ export function serveCtlTcp(
   return registerService({
     port,
     label: "/Ctl desktop control",
-    onConnection(conn: any) {
+    onConnection(conn: TcpConn) {
       handleCtlConnection(connSurface(conn), seams);
     },
   });

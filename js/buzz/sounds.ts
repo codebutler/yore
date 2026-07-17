@@ -5,13 +5,55 @@
 
 import { current as currentIdentity } from "../identity.js";
 
+// Tone.js ships with no .d.ts (vendor/tone/tone.mjs is a bare bundle), so
+// this is a narrow structural view of exactly the surface this file
+// touches — same "loose local interface" reasoning as js/beacon/net.ts's
+// BeaconRoom for an untyped third-party shape.
+interface ToneParam {
+  value: number;
+  setValueAtTime(value: number, time: number): ToneParam;
+  linearRampToValueAtTime(value: number, time: number): ToneParam;
+  exponentialRampToValueAtTime(value: number, time: number): ToneParam;
+}
+interface ToneNode {
+  connect(destination: ToneNode): this;
+  dispose(): void;
+}
+interface ToneSynth extends ToneNode {
+  volume: ToneParam;
+  toDestination(): ToneSynth;
+  triggerAttackRelease(note: string, duration: number, time: number): void;
+}
+interface ToneFilter extends ToneNode {
+  toDestination(): ToneFilter;
+}
+interface ToneNoise extends ToneNode {
+  start(time: number): ToneNoise;
+  stop(time: number): ToneNoise;
+}
+interface ToneGain extends ToneNode {
+  gain: ToneParam;
+}
+interface ToneStatic {
+  now(): number;
+  start(): Promise<void>;
+  Destination: ToneNode;
+  Synth: new (opts: {
+    oscillator: { type: string };
+    envelope: { attack: number; decay: number; sustain: number; release: number };
+  }) => ToneSynth;
+  Filter: new (opts: { frequency: number; type: string }) => ToneFilter;
+  Noise: new (type: string) => ToneNoise;
+  Gain: new (initial: number) => ToneGain;
+}
+
 // Tone.js is loaded lazily on first sound play. If the CDN flakes
 // (network drop, transient 5xx, mid-deploy), sounds silently no-op
 // instead of throwing — getTone() catches the import failure once and
 // returns null forever after so the chat app keeps working without
 // audio. Try a couple of CDNs in order before giving up.
-let TonePromise: Promise<any> | null = null;
-function getTone() {
+let TonePromise: Promise<ToneStatic | null> | null = null;
+function getTone(): Promise<ToneStatic | null> {
   if (TonePromise) return TonePromise;
   // Vendored Tone.js (issue #72) — local bundle, no CDN.
   const candidates = [new URL("../../vendor/tone/tone.mjs", import.meta.url).href];
@@ -20,7 +62,7 @@ function getTone() {
     for (const url of candidates) {
       try {
         const mod = await import(/* @vite-ignore */ url);
-        return mod.default || mod;
+        return (mod.default || mod) as ToneStatic;
       } catch (e) {
         lastErr = e;
       }
@@ -32,7 +74,7 @@ function getTone() {
 }
 
 let started = false;
-async function ensureStarted() {
+async function ensureStarted(): Promise<ToneStatic | null> {
   const Tone = await getTone();
   if (!Tone) return null;
   if (!started) {
@@ -47,7 +89,7 @@ async function ensureStarted() {
   return Tone;
 }
 
-function isAllowed() {
+function isAllowed(): boolean {
   if (document.hidden) return false;
   const id = currentIdentity();
   if (id && id.prefs && id.prefs.soundsEnabled === false) return false;
@@ -57,7 +99,7 @@ function isAllowed() {
 // Sign-on / sign-off form a matched pair: same two sine notes, reversed.
 // Rising = arrival, falling = departure. Function names retain the
 // AIM "door" framing for historical continuity with the presence code.
-export async function doorOpen() {
+export async function doorOpen(): Promise<void> {
   if (!isAllowed()) return;
   const Tone = await ensureStarted();
   if (!Tone) return;
@@ -76,7 +118,7 @@ export async function doorOpen() {
   }
 }
 
-export async function doorSlam() {
+export async function doorSlam(): Promise<void> {
   if (!isAllowed()) return;
   const Tone = await ensureStarted();
   if (!Tone) return;
@@ -95,7 +137,7 @@ export async function doorSlam() {
   }
 }
 
-export async function messageDing() {
+export async function messageDing(): Promise<void> {
   if (!isAllowed()) return;
   const Tone = await ensureStarted();
   if (!Tone) return;
@@ -114,7 +156,7 @@ export async function messageDing() {
   }
 }
 
-export async function knock() {
+export async function knock(): Promise<void> {
   if (!isAllowed()) return;
   const Tone = await ensureStarted();
   if (!Tone) return;

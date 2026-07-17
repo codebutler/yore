@@ -1,11 +1,12 @@
 // Slide — HyperCard-style stack editor on the sdk/gui toolkit. One window per
 // open stack, keyed by VFS inode (survives renames via followById). This file
-// is the DOM-free lifecycle (the no-DOM gate): every cb-window handle is an
-// opaque `any`, the same posture as text/paint/page. The toolbar/paint-toolbar/
-// statusbar chrome is toolkit widgets (view.ts); the card stage + author/paint/
-// play machinery lives in the slide-window.ts DOM driver behind one `.hostEl()`
-// host. Pure data is model.js; pure helpers slide-model.ts; render.js/rich.js/
-// link.js/transition.js/script.js/share.js/present.js stay .js (they read the
+// is the DOM-free lifecycle (the no-DOM gate): every cb-window handle is the
+// opaque `SlideWin` handle (slide-window.ts), the same posture as text/paint/
+// page. The toolbar/paint-toolbar/statusbar chrome is toolkit widgets
+// (view.ts); the card stage + author/paint/play machinery lives in the
+// slide-window.ts DOM driver behind one `.hostEl()` host. Pure data is
+// model.js; pure helpers slide-model.ts; render.js/rich.js/link.js/
+// transition.js/script.js/share.js/present.js stay .js (they read the
 // shared `entry`). Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
@@ -24,8 +25,52 @@ import { makeShareInfo } from "../../collab/share-dialogs.ts";
 import { buildJoinUrl } from "../../collab/invite.ts";
 import { serializeStack } from "./model.ts";
 import { buildSlideView, type SlideViewHandle, type SlideViewOpts } from "./view.ts";
-import { createSlideDriver, bindPageHide, type SlideEntry } from "./slide-window.ts";
+import {
+  createSlideDriver,
+  bindPageHide,
+  type SlideEntry,
+  type SlideWin,
+  type SlideShareModule,
+} from "./slide-window.ts";
 import { pathLabel } from "./slide-model.ts";
+import type { SlideShareEntry } from "./share.ts";
+
+// share.ts is dynamically imported at runtime (shareModule(), below) so the
+// network/collab stack stays out of Slide's cold-boot path — this is a
+// type-only import (fully erased) purely to name its exported shape.
+type ShareModule = typeof import("./share.ts");
+
+// The full status payload from share.ts's hooks.onStatus, forwarded
+// verbatim to the statusbar chip + share-info dialog (never destructure-
+// and-rebuild — see .claude/rules/collab.md); mirrors doc-collab.ts's own
+// (unexported) DocCollabStatus shape. Only `role`/`hostDocName` are read
+// directly here, to retitle a peer window to the host's document name.
+interface SlideShareStatus {
+  state: string;
+  memberCount: number;
+  role: string;
+  hostName: string;
+  hostDocName: string;
+  participants: Array<{ name: string; role: string; isSelf: boolean }>;
+}
+
+// A join-link descriptor for a peer window (roomId derived from the
+// secret, hostPubkey from the invite link — see openUrl/mountPeerWindow).
+interface PeerDescriptor {
+  roomId: string;
+  secret: string;
+  hostPubkey: string;
+}
+
+// share.ts's SlideShareEntry is a deliberately looser CRDT-boundary view of
+// SlideEntry (stack cards/backgrounds narrowed to {id} plain-JSON units —
+// see share.ts's own header comment); SlideEntry satisfies it at runtime
+// (stack is always populated by the time collab starts) but not by static
+// nullability, so cross into it with one cast at this seam rather than
+// loosening either type's real shape.
+function asShareEntry(entry: SlideEntry): SlideShareEntry {
+  return entry as unknown as SlideShareEntry;
+}
 
 async function ensureParentFolders(path: string): Promise<void> {
   const parts = path.split("/").slice(1, -1);
@@ -42,14 +87,20 @@ async function ensureParentFolders(path: string): Promise<void> {
   }
 }
 
-function liveSlides(): any[] {
+function liveSlides(): SlideWin[] {
   return getAllInstanceWindows("slide");
 }
-function isWinVisible(win: any): boolean {
+function isWinVisible(win: SlideWin): boolean {
   return !win.classList.contains("minimized") && !win.dataset.closed;
 }
 
-function draftBody(): any {
+interface SlideDraftBody {
+  type: string;
+  creator: string;
+  body: string;
+}
+
+function draftBody(): SlideDraftBody {
   return {
     type: "slide",
     creator: "slide",
@@ -66,7 +117,7 @@ function draftBody(): any {
   };
 }
 
-function newEntry(path: string | null, win: any, view: SlideViewHandle): SlideEntry {
+function newEntry(path: string | null, win: SlideWin, view: SlideViewHandle): SlideEntry {
   return {
     win,
     view,
@@ -107,10 +158,10 @@ export function create() {
     open: (p: string) => show(p),
     exporter: {
       formats: ["pdf"],
-      build: (win: any) => (win._instance as SlideEntry | undefined)?.driver?.exportPdf() ?? null,
+      build: (win: SlideWin) => win._instance?.driver?.exportPdf() ?? null,
     },
-    extraMenuItems: (win: any) => {
-      const entry = win._instance as SlideEntry | undefined;
+    extraMenuItems: (win: SlideWin) => {
+      const entry = win._instance;
       return [
         { type: "separator" },
         {
@@ -122,8 +173,8 @@ export function create() {
   };
 
   // Sharing module is lazy — the network stack stays offline until Share.
-  let _share: any = null;
-  async function shareModule(): Promise<any> {
+  let _share: ShareModule | null = null;
+  async function shareModule(): Promise<ShareModule> {
     if (!_share) _share = await import("./share.ts");
     return _share;
   }
@@ -154,13 +205,13 @@ export function create() {
   // ── Collab ────────────────────────────────────────────────────────────────
   async function onShareClick(entry: SlideEntry): Promise<void> {
     const mod = await shareModule();
-    entry.shareMod = mod;
-    if (mod.isSharing(entry)) {
-      await mod.stopSharing(entry);
+    entry.shareMod = mod as unknown as SlideShareModule;
+    if (mod.isSharing(asShareEntry(entry))) {
+      await mod.stopSharing(asShareEntry(entry));
       return;
     }
-    const link = await mod.startHost(entry, {
-      onStatus: (s: any) => onShareStatus(entry, s),
+    const link = await mod.startHost(asShareEntry(entry), {
+      onStatus: (s) => onShareStatus(entry, s),
       onStop: () => onShareStopped(entry),
     });
     if (link) {
@@ -169,7 +220,7 @@ export function create() {
         role: "host",
         link,
         parentWin: entry.win,
-        onStop: () => mod.stopSharing(entry),
+        onStop: () => mod.stopSharing(asShareEntry(entry)),
       });
       entry.shareInfo.open();
     }
@@ -177,8 +228,8 @@ export function create() {
 
   // Forward the WHOLE status payload to the chip + info dialog — never
   // destructure-and-rebuild (drops hostDocName/participants).
-  function onShareStatus(entry: SlideEntry, s: any): void {
-    entry.view.setShareStatus(s);
+  function onShareStatus(entry: SlideEntry, s: SlideShareStatus): void {
+    entry.view.setShareStatus(s as Parameters<SlideViewHandle["setShareStatus"]>[0]);
     entry.shareInfo?.update(s);
     if (s.role !== "peer") return;
     if (s.hostDocName) entry.win.setTitle(s.hostDocName);
@@ -192,7 +243,7 @@ export function create() {
 
   // Peer flow: join an existing stack in a fresh transient window (no file, no
   // document cfg). `descriptor` is { roomId, secret, hostPubkey }.
-  async function mountPeerWindow(descriptor: any): Promise<void> {
+  async function mountPeerWindow(descriptor: PeerDescriptor): Promise<void> {
     bindLifecycleListeners();
     let entryRef: SlideEntry | undefined;
     const { win, value } = await mountToolkitWindow(
@@ -212,14 +263,15 @@ export function create() {
         ),
     );
     const view = value as SlideViewHandle;
-    const entry = newEntry(null, win, view);
+    const mountedWin = win as unknown as SlideWin;
+    const entry = newEntry(null, mountedWin, view);
     entry.isPeer = true;
-    (win as any)._instance = entry;
+    mountedWin._instance = entry;
     entryRef = entry;
     entry.ready = attachDriver(entry)
       .then(async () => {
         const mod = await shareModule();
-        entry.shareMod = mod;
+        entry.shareMod = mod as unknown as SlideShareModule;
         entry.shareInfo = makeShareInfo({
           app: "slide",
           role: "peer",
@@ -229,10 +281,10 @@ export function create() {
             secret: descriptor.secret,
             hostPubkey: descriptor.hostPubkey,
           }),
-          onStop: () => mod.stopSharing(entry),
+          onStop: () => mod.stopSharing(asShareEntry(entry)),
         });
-        await mod.startPeer(entry, descriptor, {
-          onStatus: (s: any) => onShareStatus(entry, s),
+        await mod.startPeer(asShareEntry(entry), descriptor, {
+          onStatus: (s) => onShareStatus(entry, s),
           onStop: () => {
             try {
               entry.shareInfo?.close();
@@ -275,8 +327,8 @@ export function create() {
 
   function bindLifecycleListeners(): void {
     if (beforeCloseUnsub) return;
-    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: any) => {
-      const entry = win._instance as SlideEntry | undefined;
+    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: SlideWin) => {
+      const entry = win._instance;
       if (!entry || win.getAttribute("app") !== "slide") return;
       entry.driver?.flushSave();
       entry.unfollow?.();
@@ -334,7 +386,7 @@ export function create() {
           slideViewOpts(() => entryRef),
         ),
     );
-    const mountedWin: any = win;
+    const mountedWin = win as unknown as SlideWin;
     if (!mountedWin._instance) {
       const entry = newEntry(startPath, mountedWin, view);
       entry.id = id;
@@ -398,7 +450,7 @@ export function create() {
       /* ignore */
     }
     for (const win of liveSlides()) {
-      const entry = win._instance as SlideEntry | undefined;
+      const entry = win._instance;
       if (entry?.saveTimer) {
         clearTimeout(entry.saveTimer);
         entry.saveTimer = null;
@@ -415,7 +467,10 @@ export function create() {
   }
 
   // ── Scripting verbs (manifest `verbs:`) — act on the frontmost stack ──────
-  function frontStack(): any {
+  // Return type guarantees `_instance` is present (unlike SlideWin's optional
+  // field) — every live/visible Slide window has already run attachDriver by
+  // the time a scripting verb can reach it.
+  function frontStack(): SlideWin & { _instance: SlideEntry } {
     const wins = liveSlides().filter(isWinVisible);
     const win = wins.find((w) => w.classList.contains("active")) || wins[wins.length - 1];
     if (!win) {
@@ -423,32 +478,32 @@ export function create() {
       err.code = "APP_NOT_RUNNING";
       throw err;
     }
-    return win;
+    return win as SlideWin & { _instance: SlideEntry };
   }
 
   function next(): void {
     const win = frontStack();
-    win._instance.driver.gotoCard(win._instance.stack.current + 1);
+    win._instance.driver!.gotoCard(win._instance.stack!.current + 1);
   }
   function previous(): void {
     const win = frontStack();
-    win._instance.driver.gotoCard(win._instance.stack.current - 1);
+    win._instance.driver!.gotoCard(win._instance.stack!.current - 1);
   }
   function first(): void {
-    frontStack()._instance.driver.gotoCard(0);
+    frontStack()._instance.driver!.gotoCard(0);
   }
   function last(): void {
     const win = frontStack();
-    win._instance.driver.gotoCard(win._instance.stack.cards.length - 1);
+    win._instance.driver!.gotoCard(win._instance.stack!.cards.length - 1);
   }
   function goTo({ card }: { card: number }): void {
-    frontStack()._instance.driver.gotoCard(card - 1);
+    frontStack()._instance.driver!.gotoCard(card - 1);
   }
   function count(): number {
-    return frontStack()._instance.stack.cards.length;
+    return frontStack()._instance.stack!.cards.length;
   }
   function current(): number {
-    return frontStack()._instance.stack.current + 1;
+    return frontStack()._instance.stack!.current + 1;
   }
 
   return {

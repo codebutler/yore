@@ -73,8 +73,7 @@ test("eventsForFeed does not mutate the input array", () => {
 
 // ── discoveredFeeds ─────────────────────────────────────────────────────
 
-const nameFor = (pk: string | any[]) =>
-  pk === ALICE ? "Alice" : pk === BOB ? "Bob" : pk.slice(0, 8);
+const nameFor = (pk: string) => (pk === ALICE ? "Alice" : pk === BOB ? "Bob" : pk.slice(0, 8));
 
 test("discoveredFeeds excludes self and lists every other seen author", () => {
   const d = discoveredFeeds(events, ME, [], nameFor);
@@ -128,8 +127,8 @@ test("lastTsForAuthor returns the max ts for that author, 0 if none", () => {
 // ── backfill orchestration ──────────────────────────────────────────────
 
 test("maybeBackfill fetches once per subscribed roster peer, then skips it", async () => {
-  const calls: any[][] = [];
-  const backfillFrom = async (pk: any, since: any) => {
+  const calls: [string, number][] = [];
+  const backfillFrom = async (pk: string, since: number) => {
     calls.push([pk, since]);
     return 0;
   };
@@ -145,8 +144,8 @@ test("maybeBackfill fetches once per subscribed roster peer, then skips it", asy
 });
 
 test("refreshAll re-fetches every subscribed+online feed regardless of the backfilled cache", async () => {
-  const calls: any[] = [];
-  const backfillFrom = async (pk: any) => {
+  const calls: string[] = [];
+  const backfillFrom = async (pk: string) => {
     calls.push(pk);
     return 5;
   };

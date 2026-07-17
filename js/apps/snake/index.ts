@@ -3,16 +3,19 @@
 // The game logic lives in ./game.js; this file just builds the
 // fullscreen host and bridges start/stop/isActive to it.
 
-import { makeWallpaperHost } from "../../lib/toy-shell.ts";
+import * as ToyShellRaw from "../../lib/toy-shell.ts";
+import type { ToyGameHandle, ToyHost, ToyShellModule } from "../../lib/toy-shell-types.ts";
 import { createGame } from "./game.ts";
 
+const ToyShell = ToyShellRaw as unknown as ToyShellModule;
+
 export function create() {
-  let host: (ReturnType<typeof makeWallpaperHost> & { requestQuit?: () => void }) | null = null;
-  let game: ReturnType<typeof createGame> | null = null;
+  let host: ToyHost | null = null;
+  let game: ToyGameHandle | null = null;
 
   function start(clickX: number | null = null, clickY: number | null = null) {
     if (game) return;
-    host = makeWallpaperHost({ id: "snake" });
+    host = ToyShell.makeWallpaperHost({ id: "snake" });
     host.requestQuit = stop;
     game = createGame(host, { clickX, clickY });
   }

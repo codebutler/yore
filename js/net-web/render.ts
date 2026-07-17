@@ -99,6 +99,20 @@ class Console {
 }
 `;
 
+// Request/render context a page script sees. Shared by host.ts (serving
+// peers — path/query/method/post only) and Weave's preview render (adds
+// preview/storeOverlay/onError/onLog — see js/apps/weave/store.ts).
+export interface RenderCtx {
+  path?: string;
+  query?: Record<string, string>;
+  method?: string;
+  post?: Record<string, string>;
+  preview?: boolean;
+  storeOverlay?: Map<string, unknown>;
+  onError?: (e: { type: number; line: number; message: string }) => void;
+  onLog?: (message: string) => void;
+}
+
 // Renders are serialized through this tail so a script's read-modify-write
 // of the Store is atomic: each render snapshots the store, mutates it, and
 // flushes its writes before the next render snapshots. Without this, two
@@ -124,7 +138,7 @@ let renderTail = Promise.resolve();
 // `onError({ type, line, message })` is called per script error (line mapped
 // to the page); `onLog(message)` per Console.log(…) — Weave's console uses
 // both. Without them, errors/logs fall back to the browser console.
-export function renderPage(body: string, ctx = {}) {
+export function renderPage(body: string, ctx: RenderCtx = {}): Promise<string> {
   if (!hasScript(body)) return Promise.resolve(body);
   const run = renderTail.then(() => renderScripted(body, ctx));
   // The tail is a sequencing gate only — discard the value and swallow
@@ -136,19 +150,7 @@ export function renderPage(body: string, ctx = {}) {
   return run;
 }
 
-async function renderScripted(
-  body: string,
-  ctx: {
-    storeOverlay?: any;
-    query?: any;
-    post?: any;
-    onLog?: any;
-    onError?: any;
-    path?: any;
-    method?: any;
-    preview?: any;
-  },
-) {
+async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   // Reads: from the supplied overlay if any (Weave's "Preview store"), else
   // straight from the real IDB. Writes are routed below.
   const store = ctx.storeOverlay
@@ -233,12 +235,12 @@ async function renderScripted(
   // block's output (always — so the rendered page is clean), and splice the
   // rest between the literal segments. The writes are persisted below, unless
   // this is a preview.
-  const writes: any[][] = [];
+  const writes: [string, string][] = [];
   let result = "";
   for (let i = 0; i < segments.length; i++) {
     result += segments[i];
     if (i < outputs.length) {
-      result += outputs[i].replace(SET_RE, (_, k, v) => {
+      result += outputs[i].replace(SET_RE, (_match: string, k: string, v: string) => {
         writes.push([k, v]);
         return "";
       });

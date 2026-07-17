@@ -36,7 +36,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
-import { openMenu } from "../../../sdk/gui/menu.ts";
+import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import * as tray from "../../taskbar/tray.js";
 import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
 import { loadAppModule } from "../../app-registry.js";
@@ -69,6 +69,7 @@ import {
   unblock as doUnblock,
   mute as doMute,
   unmute as doUnmute,
+  type AuthorList,
 } from "../../chirp/lists.ts";
 import { getRelayStats } from "../../chirp/store.ts";
 import {
@@ -97,6 +98,27 @@ const TABS = [
 const TOKEN_RE = /(^|[^\w])([@#])([A-Za-z0-9_]{1,32})/g;
 
 const TRAY_ID = "chirp";
+
+// Structural views of the raw DOM element a `.hostEl()` callback hands back —
+// this file is checked under the no-DOM gate (tsconfig.nodom.json), so the
+// element itself stays `unknown` and is cast to the narrow shape each call
+// site actually touches (never a real HTMLElement/HTMLImageElement name).
+interface ImgSrcEl {
+  src: string;
+}
+interface ListenableEl {
+  addEventListener(type: string, listener: () => void, opts?: { once?: boolean }): void;
+}
+
+// A queued composer/reply attachment, mirroring prepareMedia's resolved shape
+// (js/chirp/media.ts) plus the local object URL used for the preview.
+interface PendingMedia {
+  hash: string;
+  mime: string;
+  w?: number;
+  h?: number;
+  url: string;
+}
 
 export interface ChirpViewOpts {
   store: ChirpStore;
@@ -143,11 +165,11 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   const threadRoot = signal<ChirpEvent | null>(null);
   const hashtagTag = signal<string | null>(null);
   const openListId = signal<string | null>(null);
-  const listMeta = signal<any>(null); // { id, name, members: [{pubkey, screenName}] }
+  const listMeta = signal<AuthorList | null>(null);
   const listMembers = computed(
-    () => new Set<string>((listMeta.get()?.members ?? []).map((m: any) => m.pubkey)),
+    () => new Set<string>((listMeta.get()?.members ?? []).map((m) => m.pubkey)),
   );
-  const listsSig = signal<any[]>([]);
+  const listsSig = signal<AuthorList[]>([]);
   const relayMode = signal(false);
   const statusVersion = signal(0);
   const relayStats = signal({ events: 0, authors: 0, media: 0 });
@@ -172,7 +194,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     // resolutions run against the raw element off the toolkit's `.hostEl()`
     // escape hatch (never `.el`, which is a DOM type the gate forbids naming).
     img.hostEl((raw) => {
-      const el = raw as any;
+      const el = raw as ImgSrcEl;
       let custom = false;
       store.identiconDataUri(pk, size).then((uri) => {
         if (!custom) el.src = uri;
@@ -258,7 +280,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .cursor("var(--cursor-zoom-in)");
         // An <img> decodes once; reclaim its object URL as soon as it loads.
         img.hostEl((raw) => {
-          const el = raw as any;
+          const el = raw as ListenableEl;
           el.addEventListener("load", () => URL.revokeObjectURL(url), { once: true });
           el.addEventListener("error", () => URL.revokeObjectURL(url), { once: true });
         });
@@ -407,7 +429,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   // ---- Composer -------------------------------------------------------------
   const composeText = signal("");
-  const pendingMedia = signal<any>(null); // { hash, mime, w?, h?, url }
+  const pendingMedia = signal<PendingMedia | null>(null);
 
   function autocompleteCandidates(fragment: string): string[] {
     const frag = fragment.toLowerCase();
@@ -428,20 +450,19 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   async function attachMediaFromPicker(): Promise<void> {
     openFilePicker("image/*,video/*,audio/*", async (file) => {
       try {
-        const prepared: any = await prepareMedia(file as Blob);
-        await putMedia(prepared.hash, {
-          blob: prepared.blob,
-          mime: prepared.mime,
-          w: prepared.w,
-          h: prepared.h,
-        });
+        const prepared = await prepareMedia(file as Blob);
+        // The video/audio pass-through branch doesn't carry w/h at all (only
+        // the downscaled-image branch does) — narrow per-field via `in`.
+        const w = "w" in prepared ? prepared.w : undefined;
+        const h = "h" in prepared ? prepared.h : undefined;
+        await putMedia(prepared.hash, { blob: prepared.blob, mime: prepared.mime, w, h });
         const prev = pendingMedia.get();
         if (prev && prev.url) URL.revokeObjectURL(prev.url);
         pendingMedia.set({
           hash: prepared.hash,
           mime: prepared.mime,
-          w: prepared.w,
-          h: prepared.h,
+          w,
+          h,
           url: URL.createObjectURL(prepared.blob),
         });
       } catch (e) {
@@ -794,22 +815,26 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   async function openExternal(url: string): Promise<void> {
     if (!/^https?:\/\//i.test(url)) return;
-    const surf: any = await loadAppModule("surf");
+    // The registry's return shape varies per app (js/app-registry.js is
+    // untyped) — narrow to the "surf" intent methods this call actually uses.
+    const surf = (await loadAppModule("surf")) as {
+      openUrl?: (url: string) => Promise<void>;
+      show?: () => Promise<void>;
+    } | null;
     if (surf && surf.openUrl) await surf.openUrl(url);
     else if (surf && surf.show) await surf.show();
   }
 
   async function openAddToListMenu(x: number, y: number, pk: string, name: string): Promise<void> {
     const lists = await getLists();
-    const items: any[] = lists.map((l: any) => ({
+    const items: MenuItem[] = lists.map((l) => ({
       label: l.name,
       indicator: "check",
-      current: l.members.some((mm: any) => mm.pubkey === pk),
+      current: l.members.some((mm) => mm.pubkey === pk),
       keepOpen: true,
       action: async () => {
-        const fresh = (await getLists()).find((x2: any) => x2.id === l.id);
-        if (fresh && fresh.members.some((mm: any) => mm.pubkey === pk))
-          await removeFromList(l.id, pk);
+        const fresh = (await getLists()).find((x2) => x2.id === l.id);
+        if (fresh && fresh.members.some((mm) => mm.pubkey === pk)) await removeFromList(l.id, pk);
         else await addToList(l.id, pk, name);
       },
     }));
@@ -971,7 +996,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     listsSig.set(await getLists());
     const id = openListId.get();
     if (id) {
-      const l = (await getLists()).find((x: any) => x.id === id);
+      const l = (await getLists()).find((x) => x.id === id);
       listMeta.set(l || null);
       if (!l) {
         openListId.set(null);
@@ -1019,7 +1044,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         ),
     );
 
-  function listRow(list: any): Box {
+  function listRow(list: AuthorList): Box {
     const n = list.members.length;
     return new Box()
       .flexRow()
@@ -1039,7 +1064,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   // ---- List feed ------------------------------------------------------------
   async function openListFeed(id: string): Promise<void> {
-    const list = (await getLists()).find((l: any) => l.id === id);
+    const list = (await getLists()).find((l) => l.id === id);
     if (!list) return;
     openListId.set(id);
     listMeta.set(list);
@@ -1149,7 +1174,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           label: "Rename list…",
           icon: "px-edit",
           action: async () => {
-            const list = (await getLists()).find((l: any) => l.id === id);
+            const list = (await getLists()).find((l) => l.id === id);
             const name = await promptDialog("Rename list:", {
               title: "Rename List",
               defaultValue: list ? list.name : "",
@@ -1161,7 +1186,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           label: "Delete list",
           icon: "px-trash",
           action: async () => {
-            const list = (await getLists()).find((l: any) => l.id === id);
+            const list = (await getLists()).find((l) => l.id === id);
             const ok = await confirmDialog(
               `Delete the list "${list ? list.name : ""}"? Its members aren't unfollowed — only the list is removed.`,
               { title: "Delete List", okLabel: "Delete" },

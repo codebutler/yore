@@ -112,14 +112,17 @@ function signatureFor(name: string, afterName: string): string {
 }
 
 const DECL = [
-  // export function foo( / export async function foo(
-  { re: /^export\s+(?:async\s+)?function\s+([A-Za-z0-9_$]+)\s*(\(.*)?$/, kind: "function" },
+  // export function foo( / export async function foo( / export function foo<T>(
+  {
+    re: /^export\s+(?:async\s+)?function\s+([A-Za-z0-9_$]+)\s*(?:<[^(]*>)?\s*(\(.*)?$/,
+    kind: "function",
+  },
   // export class Foo
   { re: /^export\s+class\s+([A-Za-z0-9_$]+)/, kind: "class" },
   // export const foo = (args) => / export const foo = async (args) =>
   { re: /^export\s+const\s+([A-Za-z0-9_$]+)\s*=\s*(?:async\s*)?(\(.*)?=>/, kind: "function" },
-  // export const NAME = value (constant / non-arrow)
-  { re: /^export\s+const\s+([A-Za-z0-9_$]+)\s*=/, kind: "const" },
+  // export const NAME = value / export const NAME: Type = value (constant / non-arrow)
+  { re: /^export\s+const\s+([A-Za-z0-9_$]+)\s*(?::[^=]+)?=/, kind: "const" },
 ];
 
 /**

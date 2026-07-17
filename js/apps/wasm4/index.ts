@@ -44,7 +44,7 @@ export function create() {
 
   return {
     ...app,
-    async openFile(entry: any): Promise<void> {
+    async openFile(entry: { path?: string } | null | undefined): Promise<void> {
       if (!entry?.path) return;
       await app.show();
       await driver?.openFile(entry);

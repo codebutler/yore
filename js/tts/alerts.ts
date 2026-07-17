@@ -15,14 +15,22 @@ const PREFS_KEY = "cb.tts.alerts";
 
 // The classic phrase list; "random" picks one per alert.
 export const ALERT_PHRASES = ["Alert!", "Attention!", "Excuse me!", "Pardon me!"];
-export const DEFAULT_ALERT_PREFS = Object.freeze({
+
+export interface AlertPrefs {
+  phraseOn: boolean;
+  phrase: string; // "random" | one of ALERT_PHRASES
+  textOn: boolean;
+  delaySeconds: number;
+}
+
+export const DEFAULT_ALERT_PREFS: Readonly<AlertPrefs> = Object.freeze({
   phraseOn: false,
-  phrase: "random", // "random" | one of ALERT_PHRASES
+  phrase: "random",
   textOn: false,
   delaySeconds: 0,
 });
 
-export function alertPrefs() {
+export function alertPrefs(): AlertPrefs {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
     if (raw) return { ...DEFAULT_ALERT_PREFS, ...JSON.parse(raw) };
@@ -30,7 +38,7 @@ export function alertPrefs() {
   return { ...DEFAULT_ALERT_PREFS };
 }
 
-export function setAlertPrefs(patch: Partial<any>) {
+export function setAlertPrefs(patch: Partial<AlertPrefs>) {
   const next = { ...alertPrefs(), ...patch };
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify(next));
@@ -38,18 +46,9 @@ export function setAlertPrefs(patch: Partial<any>) {
   return next;
 }
 
-let voice: {
-  stop: any;
-  setEngine: any;
-  setRate: any;
-  speak: any;
-  unlock?: () => void;
-  isSpeaking?: () => boolean;
-  getWaveform?: () => any;
-  progress?: () => any;
-  dispose?: () => void;
-  currentEngineId?: () => string;
-} | null = null;
+// Same shape createVoice() (./index.ts) returns — the alert announcer holds
+// one lazily-created voice instance, same as any app-level caller.
+let voice: ReturnType<typeof createVoice> | null = null;
 let delayTimer = 0;
 let announceToken = 0;
 
@@ -71,7 +70,7 @@ export function stopAnnouncement() {
 // the dialog's own) cancels the announcement when it settles, so a
 // dismissed alert stops talking mid-sentence instead of finishing.
 // Returns true when an announcement was scheduled (false = disabled/no-op).
-export function announceAlert(message: any, until: Promise<any>) {
+export function announceAlert(message: string, until: Promise<unknown>) {
   const prefs = alertPrefs();
   if (!prefs.phraseOn && !prefs.textOn) return false;
   const parts = [];

@@ -6,16 +6,20 @@
 import { describe, expect, test } from "bun:test";
 import { createNinePServer } from "../../vendor/linux-wasm/runtime/ninep/server.js";
 import { MemVfs } from "../../vendor/linux-wasm/runtime/ninep/mem-vfs.js";
-import { serveGuestFs, GUEST_FS_PORT } from "./guest-fs.ts";
+import type { createGuest9pFs } from "../vfs/backends/guest-9p.ts";
+import { serveGuestFs, GUEST_FS_PORT, type GuestFsConn, type GuestFsDevice } from "./guest-fs.ts";
 
 function fakeWorld() {
   const guestFs = MemVfs.from({ etc: { "os-release": "ID=nix-wasm\n" } });
   const server = createNinePServer({ vfs: guestFs });
-  /** @type {Map<number, (conn: any) => void>} */
-  const listeners: Map<number, (conn: any) => void> = new Map();
-  const device = {
-    listen: (port: number, cb: (conn: any) => void) => listeners.set(port, cb),
-    unlisten: (port: number) => listeners.delete(port),
+  const listeners: Map<number, (conn: GuestFsConn) => void> = new Map();
+  const device: GuestFsDevice = {
+    listen: (port: number, cb: (conn: GuestFsConn) => void) => {
+      listeners.set(port, cb);
+    },
+    unlisten: (port: number) => {
+      listeners.delete(port);
+    },
   };
   /** Simulate the guest's ninepd dialing in; returns a guest-side hangup fn. */
   function dial(port = GUEST_FS_PORT) {
@@ -23,8 +27,8 @@ function fakeWorld() {
     if (!cb) throw new Error("no listener on " + port);
     let onData = (_b: Uint8Array<ArrayBufferLike>) => {};
     let onClose = () => {};
-    const conn = {
-      onData: (fn: (_b: any) => void) => {
+    const conn: GuestFsConn = {
+      onData: (fn: (_b: Uint8Array) => void) => {
         onData = fn;
       },
       onClose: (fn: () => void) => {
@@ -40,9 +44,9 @@ function fakeWorld() {
   }
   /** @type {string[]} */
   const events: string[] = [];
-  const mounts = new Map();
+  const mounts = new Map<string, ReturnType<typeof createGuest9pFs>>();
   const vfs = {
-    mount: (path: string, fs: any) => {
+    mount: (path: string, fs: ReturnType<typeof createGuest9pFs>) => {
       if (mounts.has(path)) throw new Error("EEXIST: " + path);
       mounts.set(path, fs);
       events.push("mount:" + path);

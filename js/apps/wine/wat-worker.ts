@@ -7,10 +7,29 @@
 // which rules out a module worker) fetches + compiles the sources and posts
 // back the WebAssembly.Module (structured-clonable same-origin). The caller
 // (wine-window.ts ensureWasmModule) caches the module for the whole session.
-const scope = self as any;
+//
+// Compiled under the root tsconfig's `dom` lib (alongside every other project
+// .ts), where `self` resolves as `Window` — which has no `importScripts` and
+// doesn't know about the vendored `compileWat` global a classic worker
+// actually gets at runtime via importScripts. `WorkerScope` is the structural
+// slice this file drives (same reasoning/shape as guest-main.ts's own
+// `WorkerScope` cast).
+interface WorkerScope {
+  onmessage: ((e: MessageEvent) => unknown) | null;
+  postMessage(msg: { module: WebAssembly.Module } | { error: string }): void;
+  importScripts(...urls: string[]): void;
+  location: { href: string };
+  compileWat(
+    loadSource: (f: string) => Promise<string>,
+    opts: { tailCalls: boolean; sourceVersion: string },
+  ): Promise<Uint8Array<ArrayBuffer>>;
+}
+
+const scope = self as unknown as WorkerScope;
 
 scope.onmessage = async (e: MessageEvent) => {
-  const tailCalls = !!(e.data && e.data.tailCalls);
+  const data = e.data as { tailCalls?: boolean } | undefined;
+  const tailCalls = !!data?.tailCalls;
   try {
     scope.importScripts(
       new URL("../../../vendor/wine-assembly/lib/compile-wat.js", scope.location.href).href,

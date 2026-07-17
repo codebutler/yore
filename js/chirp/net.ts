@@ -101,7 +101,7 @@ interface PendingSearch {
 }
 
 let blockSet = new Set<string>();
-let blocksOff: (() => any) | null = null; // unsubscribe for the TOPIC_BLOCKS_CHANGED listener
+let blocksOff: (() => void) | null = null; // unsubscribe for the TOPIC_BLOCKS_CHANGED listener
 async function refreshBlocks() {
   blockSet = new Set((await getBlocks()).map((b: { pubkey: string }) => b.pubkey));
 }

@@ -10,6 +10,7 @@
 
 import { webLLM, prebuiltAppConfig } from "../../../vendor/web-llm/web-llm.mjs";
 import { createModuleWorker } from "../../make-worker.js";
+import type { InitProgressReport, MLCEngineConfig, MLCEngineInterface } from "@mlc-ai/web-llm";
 
 // Build an appConfig whose target model record carries a larger
 // `overrides.context_window_size`. Every MLC prebuilt in the catalog
@@ -33,9 +34,25 @@ function appConfigWithContext(modelId: string, contextWindowSize: number) {
   return cfg;
 }
 
-/** @type {import('../../../vendor/web-llm/web-llm.mjs').webLLM extends (...a:any)=>infer R ? R|null : never} */
 let model: ReturnType<typeof webLLM> | null = null;
 let loadedModelId: string | null = null;
+
+// WebLLMLanguageModel (from @browser-ai/web-llm) keeps `engine` and
+// `getEngine` typed private — preloading the engine (and unloading it in
+// unload() below) via these is nonetheless the supported lifecycle hook (see
+// the getModel() doc comment below). This structural view captures exactly
+// the two private members this file reaches for, in place of a bare `any`
+// escape hatch.
+interface WebLLMInternals {
+  engine?: MLCEngineInterface;
+  getEngine(
+    options: MLCEngineConfig,
+    cb: (report: InitProgressReport) => void,
+  ): Promise<MLCEngineInterface>;
+}
+function internals(m: NonNullable<typeof model>): WebLLMInternals {
+  return m as unknown as WebLLMInternals;
+}
 
 export function isLoaded() {
   return loadedModelId !== null;
@@ -53,8 +70,8 @@ export function getModel() {
 // paths that must drive WebLLM's OpenAI-style API directly — Butler's
 // native tool-calling loop (see tool-protocol.js) bypasses the provider's
 // text-fence tool protocol entirely. Null until loadModel resolves.
-export function getRawEngine() {
-  return (model as any)?.engine ?? null;
+export function getRawEngine(): MLCEngineInterface | null {
+  return model ? (internals(model).engine ?? null) : null;
 }
 
 // Build the WebLLM provider's LanguageModelV2 instance for `modelId`
@@ -80,7 +97,7 @@ function ensureWorker() {
 
 /**
  * @param {string} modelId
- * @param {(data: any) => void} [onProgress]
+ * @param {(report: InitProgressReport) => void} [onProgress]
  * @param {{ contextWindowSize?: number }} [opts]
  *   contextWindowSize: raise the model's KV-cache context window above the
  *   MLC prebuilt default of 4096 (see appConfigWithContext). Pass this when
@@ -88,7 +105,7 @@ function ensureWorker() {
  */
 export async function loadModel(
   modelId: string,
-  onProgress: (data: any) => void,
+  onProgress: (report: InitProgressReport) => void,
   opts: { contextWindowSize?: number },
 ) {
   if (loadedModelId === modelId && model) return;
@@ -98,6 +115,7 @@ export async function loadModel(
   // off the main thread — without this, big models freeze the desktop
   // UI during streaming and tool dispatch.
   model = webLLM(modelId, { worker: ensureWorker(), initProgressCallback: cb });
+  const m = model; // narrowed non-null right above; kept local across the awaits below
   // getEngine/engine are typed private on WebLLMLanguageModel, but preloading
   // the engine (and unloading it below) is the supported lifecycle hook.
   // getEngine(options) merges `options` into the MLCEngineConfig, so a custom
@@ -105,14 +123,14 @@ export async function loadModel(
   const engineOpts = opts?.contextWindowSize
     ? { appConfig: appConfigWithContext(modelId, opts.contextWindowSize) }
     : {};
-  await (model as any).getEngine(engineOpts, cb);
+  await internals(m).getEngine(engineOpts, cb);
   loadedModelId = modelId;
 }
 
 export async function unload() {
   if (!model) return;
   try {
-    await (model as any).engine?.unload?.();
+    await internals(model).engine?.unload?.();
   } catch (e) {
     console.warn("[butler] unload error", e);
   }

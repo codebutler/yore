@@ -101,7 +101,7 @@ interface Peer {
 }
 interface Group {
   key: string;
-  file: any;
+  file: library.SearchHit;
   peers: Map<string, Peer>;
 }
 
@@ -174,7 +174,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
   const lobbyV = signal(0);
   const wishlistV = signal(0);
   const searchV = signal(0);
-  const transfersSig = signal<{ uploads: any[]; downloads: any[] }>({ uploads: [], downloads: [] });
+  const transfersSig = signal<ReturnType<typeof transfer.snapshot>>({ uploads: [], downloads: [] });
 
   const bump = (s: Signal<number>) => s.set(s.get() + 1);
 
@@ -193,7 +193,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
     cleanups.push(library.subscribe(() => bump(libraryV)));
     cleanups.push(lobby.subscribe(() => bump(lobbyV)));
     cleanups.push(wishlist.subscribe(() => bump(wishlistV)));
-    cleanups.push(transfer.subscribe((snap: any) => transfersSig.set(snap)));
+    cleanups.push(transfer.subscribe((snap) => transfersSig.set(snap)));
   }
 
   function dispose(): void {
@@ -227,10 +227,10 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
     searchActive.set(true);
     bump(searchV);
     const kind = searchKind.get() || null;
-    const onHit = (payload: any, peerId: string) => {
+    const onHit: Parameters<typeof net.search>[2] = (payload, peerId) => {
       if (payload.reqId !== reqId) return;
       const peer: Peer = {
-        fromPubkey: payload.fromPubkey,
+        fromPubkey: payload.fromPubkey || "",
         screenName: payload.screenName,
         peerId,
       };
@@ -242,7 +242,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
       }
       bump(searchV);
     };
-    const id = net.search(q, kind as string, onHit as Parameters<typeof net.search>[2]);
+    const id = net.search(q, kind, onHit);
     reqId = id;
   }
 
@@ -271,7 +271,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
       const peers = sortedPeers(g);
       const primary = peers[0];
       const rtt = peerState.get(primary?.peerId)?.lastPing;
-      const m = g.file.meta || {};
+      const m = library.metaView(g.file.meta);
       const typeText =
         g.file.kind === "image" && m.width
           ? `${m.width}×${m.height}`
@@ -333,7 +333,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
         path: g.file.path,
         name: g.file.name,
         size: g.file.size,
-        hash: g.file.hash || null,
+        hash: g.file.hash || undefined,
       });
       kicked++;
     }
@@ -345,7 +345,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
   function contacts(): ContactRow[] {
     peersV.get();
     wishlistV.get();
-    return settings.getHotList().map((b: any) => {
+    return settings.getHotList().map((b) => {
       const live = peerState.entryForPubkey(b.pubkey);
       return {
         pubkey: b.pubkey,
@@ -375,7 +375,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
 
   function lobbyLines(): LobbyLine[] {
     lobbyV.get();
-    return lobby.getScrollback().map((l: any) => ({
+    return lobby.getScrollback().map((l) => ({
       fromPubkey: l.fromPubkey,
       screenName: l.screenName || "anon",
       body: l.body,
@@ -394,7 +394,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
 
   function wishRows(): WishRow[] {
     wishlistV.get();
-    return settings.getWishlist().map((w: any) => ({
+    return settings.getWishlist().map((w) => ({
       id: w.id,
       query: w.query,
       kind: w.kind || null,
@@ -416,7 +416,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
 
   // ── Transfers ──────────────────────────────────────────────────────
 
-  function toTransferRow(r: any): TransferRow {
+  function toTransferRow(r: transfer.UploadState | transfer.DownloadState): TransferRow {
     return {
       reqId: r.reqId,
       name: r.name,
@@ -424,9 +424,9 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
       bytesTotal: r.bytesTotal || 0,
       bytesSent: r.bytesSent || 0,
       status: r.status,
-      queuePos: r.queuePos,
+      queuePos: "queuePos" in r ? r.queuePos : undefined,
       errorCode: r.errorCode,
-      savePath: r.savePath || null,
+      savePath: "savePath" in r ? r.savePath : null,
       fraction: r.bytesTotal ? Math.min(1, r.bytesSent / r.bytesTotal) : 0,
       speedBps: transfer.speedBps(r),
     };
@@ -462,7 +462,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
     return {
       count: library.size(),
       bytes: library.totalBytes(),
-      tagged: cat.filter((r: any) => r.indexState === "done").length,
+      tagged: cat.filter((r) => r.indexState === "done").length,
       taggedTotal: cat.length,
       kinds: parts.join(" · "),
       lastScan: library.lastScan(),
@@ -499,13 +499,13 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
 
   function addToHotList(pubkey: string, screenName?: string): void {
     const list = settings.getHotList();
-    if (list.some((b: any) => b.pubkey === pubkey)) return;
+    if (list.some((b) => b.pubkey === pubkey)) return;
     list.push({ pubkey, screenName: screenName || "anon" });
     settings.setHotList(list);
     bump(peersV);
   }
   function removeFromHotList(pubkey: string): void {
-    settings.setHotList(settings.getHotList().filter((x: any) => x.pubkey !== pubkey));
+    settings.setHotList(settings.getHotList().filter((x) => x.pubkey !== pubkey));
     bump(peersV);
   }
 
@@ -534,9 +534,9 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
   }
 
   function copyWireLink(pubkey: string, path: string): void {
-    const g: any = globalThis;
+    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
     try {
-      g.navigator?.clipboard?.writeText(formatWireLink(pubkey, path));
+      void nav.clipboard?.writeText(formatWireLink(pubkey, path));
     } catch {}
   }
 

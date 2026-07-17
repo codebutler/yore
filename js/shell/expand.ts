@@ -28,7 +28,7 @@ const DEFAULT_IFS = " \t\n";
 const GLOB_META = "*?[";
 
 /** A length-n boolean array (the per-char glob mask). */
-const mask = (n: any, val: boolean) => Array.from({ length: n }, () => val);
+const mask = (n: number, val: boolean) => Array.from({ length: n }, () => val);
 
 // A tree-sitter CST node, as used by this module + exec.ts. Loosely typed —
 // see js/shell/parser.ts (no vendored .d.ts for web-tree-sitter).
@@ -173,7 +173,7 @@ async function expandBraceExpansion(node: CstNode, ctx: ExpandCtx) {
   // operator token (:- := :? :+ - = ? +) + operand word, if present
   const opTok = node.children.find((c: CstNode) => !c.isNamed && /^:?[-=?+]$/.test(c.type));
   if (opTok) {
-    const operand = named.find((n: any) => n !== nameNode); // the operand word, if any
+    const operand = named.find((n: CstNode) => n !== nameNode); // the operand word, if any
     return applyOperator(name, opTok.type, operand ?? null, ctx);
   }
   return paramValue(name, ctx) ?? "";

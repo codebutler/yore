@@ -6,7 +6,7 @@
 // a canned engine exercises all of it. Each test below pins one of those.
 
 import { describe, expect, test } from "bun:test";
-import { runGrammarToolTurn, runNativeToolTurn } from "./tool-loop.ts";
+import { runGrammarToolTurn, runNativeToolTurn, type EngineChatRequest } from "./tool-loop.ts";
 
 const SPECS = [
   {
@@ -36,12 +36,12 @@ function mockEngine(
   )[],
 ) {
   let i = 0;
-  const requests: any[] = [];
+  const requests: EngineChatRequest[] = [];
   return {
     requests,
     chat: {
       completions: {
-        create: async (req: any) => {
+        create: async (req: EngineChatRequest) => {
           requests.push(req);
           const msg = messages[i++] ?? { content: "" };
           return { choices: [{ message: msg }] };
@@ -53,17 +53,23 @@ function mockEngine(
 
 // Records executed calls; returns a canned result per call.
 function recorder(
-  /** @type {(call: any) => string} */ resultFor: (call: any) => string = () => "OK",
+  resultFor: (call: { name: string; arguments: Record<string, unknown> }) => string = () => "OK",
 ) {
-  const calls: any[] = [];
-  const execToolCall = async (call: { name: any }) => {
-    calls.push(call);
-    return { name: call.name, result: resultFor(call) };
+  const calls: { name: string; arguments: Record<string, unknown> }[] = [];
+  const execToolCall = async (call: { name: string; arguments: object }) => {
+    const entry = { name: call.name, arguments: call.arguments as Record<string, unknown> };
+    calls.push(entry);
+    return { name: call.name, result: resultFor(entry) };
   };
   return { calls, execToolCall };
 }
 
-const dec = (obj: { name: string; arguments: { app: string } }[]) => ({
+const dec = (
+  obj: {
+    name: string;
+    arguments: { app: string; verb?: string; args?: object; window?: string };
+  }[],
+) => ({
   content: JSON.stringify(obj),
 }); // a decision message
 const signal = () => new AbortController().signal;
@@ -87,8 +93,8 @@ describe("runGrammarToolTurn", () => {
     expect(out.text).toBe("The calculator is open.");
     expect(out.lastToolResult).toBe("Opened calc.");
     // Regression: WebLLM's compileJSONSchema throws on an object — must be a string.
-    expect(typeof engine.requests[0].response_format.schema).toBe("string");
-    expect(engine.requests[0].response_format.type).toBe("json_object");
+    expect(typeof engine.requests[0].response_format?.schema).toBe("string");
+    expect(engine.requests[0].response_format?.type).toBe("json_object");
   });
 
   test("a legitimately REPEATED call is NOT deduped (calc 1+1 presses '1' twice)", async () => {
@@ -165,7 +171,7 @@ describe("runNativeToolTurn", () => {
     expect(calls).toEqual([{ name: "open_app", arguments: { app: "calc" } }]);
     expect(out.text).toBe("Opened the calculator.");
     // Native path passes `tools` + tool_choice, never a grammar schema.
-    expect(engine.requests[0].tools[0].function.name).toBe("open_app");
+    expect(engine.requests[0].tools?.[0].function.name).toBe("open_app");
     expect(engine.requests[0].tool_choice).toBe("auto");
     expect(engine.requests[0].response_format).toBeUndefined();
     // The executed result is fed back as a role:"tool" message keyed by id.

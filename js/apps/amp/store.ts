@@ -56,8 +56,18 @@ export interface AmpStore {
   backendKey(): string;
 }
 
-// app-state.js is JSDoc-typed with null-default params; treat it loosely here.
-const storage: any = rawStorage;
+// app-state.js is untyped JS with null-default params, so its inferred
+// `get`/`getJson` signatures don't accept a non-null default at the call
+// site (same gap documented in js/midi-fluidsynth.ts's `getStoredString`) —
+// cast the module to the structural shape this file actually calls.
+interface AmpStorage {
+  get(key: string, defaultValue: string): string;
+  getBool(key: string, defaultValue?: boolean): boolean;
+  set(key: string, value: string): void;
+  setBool(key: string, value: boolean): void;
+  remove(key: string): void;
+}
+const storage = rawStorage as unknown as AmpStorage;
 
 export function createAmpStore(): AmpStore {
   const playing = signal(false);

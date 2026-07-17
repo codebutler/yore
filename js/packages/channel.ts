@@ -22,8 +22,37 @@
 // Pure leaf module: deps (getPackage / fetch / stat) are injected, so it loads
 // clean and unit-tests headless under `bun test`.
 
+import type { PackageEntry } from "./registry.ts";
+
 const CHANNEL_BASE = "https://pc-previews.eric-c6b.workers.dev/packages";
 const DISCS_DIR = "/Home/Library/Discs";
+
+// The offline fallback only needs the fields recorded on an installed disc's
+// VFS record — a stat() dependency only has to satisfy this shape.
+interface OfflineDiscStat {
+  pkgVersion?: number | string;
+  size?: number;
+  sha256?: string;
+}
+
+// The shape of packages/<id>/latest.json (see js/packages/registry.ts's
+// header comment). Fetched as opaque JSON, so it's validated by
+// isLatestPointer before use rather than trusted blindly.
+interface LatestPointer {
+  version: number | string;
+  image: { url: string; bytes: number; sha256: string };
+  minEngine?: number;
+}
+
+function isLatestPointer(v: unknown): v is LatestPointer {
+  if (!v || typeof v !== "object") return false;
+  const o = v as Record<string, unknown>;
+  if (!o.image) return false;
+  const versionType = typeof o.version;
+  return versionType === "number" || versionType === "string";
+}
+
+export type ResolvedPackageEntry = PackageEntry & { minEngine?: number };
 
 /**
  * Resolve a package id to the installer entry installCore consumes.
@@ -40,19 +69,19 @@ const DISCS_DIR = "/Home/Library/Discs";
  *
  * @param {string} pkgId
  * @param {Object} [deps]
- * @param {(id:string)=>any} [deps.getPackage] defaults to registry.getPackage
+ * @param {(id:string)=>PackageEntry} [deps.getPackage] defaults to registry.getPackage
  * @param {typeof fetch} [deps.fetchImpl]      defaults to global fetch
- * @param {(p:string)=>Promise<any>} [deps.stat] VFS stat for the offline path
- * @returns {Promise<any>}
+ * @param {(p:string)=>Promise<OfflineDiscStat|null>} [deps.stat] VFS stat for the offline path
+ * @returns {Promise<ResolvedPackageEntry>}
  */
 export async function resolvePackageEntry(
   pkgId: string,
   deps: {
-    getPackage?: (id: string) => any;
+    getPackage?: (id: string) => PackageEntry;
     fetchImpl?: typeof fetch;
-    stat?: (p: string) => Promise<any>;
+    stat?: (p: string) => Promise<OfflineDiscStat | null>;
   } = {},
-): Promise<any> {
+): Promise<ResolvedPackageEntry> {
   const getPackage = deps.getPackage || (await import("./registry.ts")).getPackage;
   const row = getPackage(pkgId);
   if (!row.channel) return row;
@@ -61,11 +90,10 @@ export async function resolvePackageEntry(
   try {
     const resp = await fetchImpl(`${CHANNEL_BASE}/${pkgId}/latest.json`, { cache: "no-store" });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const m = await resp.json();
+    const m: unknown = await resp.json();
     // version is a number for the in-repo disc channels (omnia/atlas) and a
     // content-hash string for the cross-repo `linux` channel — accept both.
-    const versionType = typeof m.version;
-    if (!m || !m.image || (versionType !== "number" && versionType !== "string")) {
+    if (!isLatestPointer(m)) {
       throw new Error("malformed latest.json");
     }
     return {

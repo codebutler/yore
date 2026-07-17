@@ -1,31 +1,40 @@
 import { test, expect } from "bun:test";
-import { downloadStream, CancelError } from "./install.ts";
+import {
+  downloadStream,
+  CancelError,
+  type ComponentSpec,
+  type DiscRecord,
+  type DiscWriteRecord,
+  type InstallDeps,
+} from "./install.ts";
+import type { PackageEntry } from "./registry.ts";
 
-/** @param {any[]} chunks @param {{ ok?: boolean, status?: number, total?: number }} [opts] */
+/** @param {Uint8Array[]} chunks @param {{ ok?: boolean, status?: number, total?: number }} [opts] */
 function fakeResponse(
-  chunks: any[],
-  { ok = true, status = 200, total }: { ok?: boolean; status?: number; total?: number } = {} as any,
-) {
+  chunks: Uint8Array[],
+  { ok = true, status = 200, total }: { ok?: boolean; status?: number; total?: number } = {},
+): Response {
   const stream = new ReadableStream({
     start(c) {
       for (const ch of chunks) c.enqueue(ch);
       c.close();
     },
   });
-  const headers = new Map();
+  const headers = new Map<string, string>();
   if (total != null) headers.set("content-length", String(total));
+  // A fake Response — downloadStream only reads ok/status/body/headers.get().
   return {
     ok,
     status,
     body: stream,
-    headers: { get: (k: any) => headers.get(k) ?? null },
-  } as any;
+    headers: { get: (k: string) => headers.get(k) ?? null },
+  } as unknown as Response;
 }
 
 test("downloadStream concatenates chunks into a Blob and reports progress", async () => {
   const chunks = [new Uint8Array([1, 2, 3]), new Uint8Array([4, 5])];
   const progress: number[][] = [];
-  const fetchImpl = async () => fakeResponse(chunks, { total: 5 }) as any;
+  const fetchImpl = async () => fakeResponse(chunks, { total: 5 });
   const out = await downloadStream(fetchImpl, "x", { onProgress: (l, t) => progress.push([l, t]) });
   // Returns a Blob (disk-backed, no >2GB single-ArrayBuffer cap), not a Uint8Array.
   expect(out).toBeInstanceOf(Blob);
@@ -38,7 +47,7 @@ test("downloadStream concatenates chunks into a Blob and reports progress", asyn
 });
 
 test("downloadStream throws on a non-ok response", async () => {
-  const fetchImpl = async () => fakeResponse([], { ok: false, status: 404 }) as any;
+  const fetchImpl = async () => fakeResponse([], { ok: false, status: 404 });
   await expect(downloadStream(fetchImpl, "x")).rejects.toThrow("HTTP 404");
 });
 
@@ -49,7 +58,7 @@ test("CancelError is an Error subclass", () => {
 // installCore tests
 import { installCore } from "./install.ts";
 
-const ENTRY = {
+const ENTRY: PackageEntry = {
   pkgId: "sample",
   title: "Sample Disc",
   isoName: "sample.iso",
@@ -60,33 +69,41 @@ const ENTRY = {
   volumeName: "Sample Disc",
 };
 
-function bytesResponse(arr: string | any[]) {
+function bytesResponse(arr: number[]): Response {
   const stream = new ReadableStream({
     start(c) {
       c.enqueue(new Uint8Array(arr));
       c.close();
     },
   });
-  return { ok: true, status: 200, body: stream, headers: { get: () => String(arr.length) } };
+  return {
+    ok: true,
+    status: 200,
+    body: stream,
+    headers: { get: () => String(arr.length) },
+  } as unknown as Response;
 }
 
 function fakeUi() {
   return {
-    events: [],
+    events: [] as unknown[][],
     // installCore now always shows a single-row Choose Components page; the
     // lone component is required, so simulate Next with it checked.
-    async chooseComponents(o: { components: any[] }) {
-      this.events.push(["chooseComponents", o.components.map((c: { pkgId: any }) => c.pkgId)]);
-      return o.components.map((c: { pkgId: any }) => c.pkgId);
+    async chooseComponents(o: {
+      appTitle: string;
+      components: ComponentSpec[];
+    }): Promise<string[] | null> {
+      this.events.push(["chooseComponents", o.components.map((c) => c.pkgId)]);
+      return o.components.map((c) => c.pkgId);
     },
-    begin(o: { title: any }) {
+    async begin(o: { title: string; totalBytes: number; isUpdate?: boolean }) {
       this.events.push(["begin", o.title]);
       return { signal: new AbortController().signal };
     },
-    progress(l: any) {
+    progress(l: number) {
       this.events.push(["progress", l]);
     },
-    async fail(m: any) {
+    async fail(m: string) {
       this.events.push(["fail", m]);
       return "cancel";
     },
@@ -96,17 +113,25 @@ function fakeUi() {
   };
 }
 
-function baseDeps(over = {}) {
+// No explicit InstallDeps return annotation — tests read deps.ui.events, a
+// fakeUi()-only field not on the InstallerUI interface, so this stays
+// inferred (still assignable to InstallDeps at every installCore/
+// installAppCore call site below).
+function baseDeps(over: Partial<InstallDeps> = {}) {
   return {
     stat: async () => null,
     mkdirp: async () => {},
-    write: async (path: any, rec: any) => ({ ...rec, id: "id1", path }),
-    mountIso: async (rec: any, { base }: any) => `${base}/${ENTRY.volumeName}`,
+    write: async (path: string, rec: DiscWriteRecord): Promise<DiscRecord> => ({
+      ...rec,
+      id: "id1",
+      path,
+    }),
+    mountIso: async (rec: DiscRecord, { base }: { base: string }) => `${base}/${ENTRY.volumeName}`,
     verify: async () => true,
     fetchImpl: async () => bytesResponse([1, 2, 3]),
     ui: fakeUi(),
     ...over,
-  } as any;
+  };
 }
 
 test("fresh install: fetch → verify → write → mount", async () => {
@@ -140,7 +165,7 @@ test("checksum mismatch then cancel: rejects with CancelError, nothing written",
   let wrote = false;
   const deps = baseDeps({
     verify: async () => false,
-    write: async (p: any, r: any) => {
+    write: async (p: string, r: DiscWriteRecord) => {
       wrote = true;
       return { ...r, id: "x", path: p };
     },
@@ -150,7 +175,7 @@ test("checksum mismatch then cancel: rejects with CancelError, nothing written",
 });
 
 test("stale version: goes straight to update (no confirm screen), unmount + fetch + write + mount", async () => {
-  let unmountCalledWith = null;
+  let unmountCalledWith: string | null = null;
   let fetched = false;
   let wrote = false;
   const deps = baseDeps({
@@ -159,11 +184,11 @@ test("stale version: goes straight to update (no confirm screen), unmount + fetc
       fetched = true;
       return bytesResponse([1, 2, 3]);
     },
-    write: async (p: any, r: any) => {
+    write: async (p: string, r: DiscWriteRecord) => {
       wrote = true;
       return { ...r, id: "id1", path: p };
     },
-    unmountExisting: (id: any) => {
+    unmountExisting: (id: string) => {
       unmountCalledWith = id;
       return true;
     },
@@ -208,9 +233,17 @@ const CORE = { ...ENTRY, pkgId: "core", isoName: "core.iso", title: "Core", vers
 const EXTRA = { ...ENTRY, pkgId: "extra", isoName: "extra.iso", title: "Extra", version: 1 };
 
 test("planComponents classifies missing / current / stale", async () => {
-  const installed = {
-    "/Home/Library/Discs/core.iso": { id: "c", pkgVersion: 1 },
-    "/Home/Library/Discs/extra.iso": { id: "e", pkgVersion: 0 }, // older → stale
+  const installed: Record<string, DiscRecord> = {
+    "/Home/Library/Discs/core.iso": {
+      id: "c",
+      path: "/Home/Library/Discs/core.iso",
+      pkgVersion: 1,
+    },
+    "/Home/Library/Discs/extra.iso": {
+      id: "e",
+      path: "/Home/Library/Discs/extra.iso",
+      pkgVersion: 0,
+    }, // older → stale
   };
   const plans = await planComponents(
     [CORE, EXTRA, { ...ENTRY, pkgId: "more", isoName: "more.iso" }],
@@ -221,14 +254,19 @@ test("planComponents classifies missing / current / stale", async () => {
   expect(plans.map((p) => p.optional)).toEqual([false, true, true]);
 });
 
-function fakeAppUi(selected: string[]) {
+// selected is null to simulate the user hitting Cancel on the Choose
+// Components page (see the last test in this section).
+function fakeAppUi(selected: string[] | null) {
   return {
-    events: [],
-    async chooseComponents(o: { components: any[] }) {
-      this.events.push(["chooseComponents", o.components.map((c: { pkgId: any }) => c.pkgId)]);
+    events: [] as unknown[][],
+    async chooseComponents(o: {
+      appTitle: string;
+      components: ComponentSpec[];
+    }): Promise<string[] | null> {
+      this.events.push(["chooseComponents", o.components.map((c) => c.pkgId)]);
       return selected;
     },
-    begin(o: { title: any; isUpdate: any }) {
+    async begin(o: { title: string; totalBytes: number; isUpdate?: boolean }) {
       this.events.push(["begin", o.title, o.isUpdate]);
       return { signal: new AbortController().signal };
     },
@@ -277,6 +315,7 @@ test("installAppCore: all-current selection mounts without fetching, no finish",
   const ui = fakeAppUi(["core"]);
   const components = await planComponents([CORE], [{ optional: false }], async () => ({
     id: "c",
+    path: "/Home/Library/Discs/core.iso",
     pkgVersion: 1,
   }));
   const deps = baseDeps({
@@ -294,15 +333,16 @@ test("installAppCore: all-current selection mounts without fetching, no finish",
 });
 
 test("installAppCore: stale picked component updates (begin isUpdate, unmount called)", async () => {
-  let unmounted = null;
+  let unmounted: string | null = null;
   const ui = fakeAppUi(["extra"]);
   const components = await planComponents([EXTRA], [{ optional: true }], async () => ({
     id: "e",
+    path: "/Home/Library/Discs/extra.iso",
     pkgVersion: 0,
   }));
   const deps = baseDeps({
     ui,
-    unmountExisting: (id: any) => {
+    unmountExisting: (id: string) => {
       unmounted = id;
       return true;
     },

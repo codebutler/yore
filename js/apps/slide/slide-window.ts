@@ -57,6 +57,13 @@ export interface SlideWin extends HTMLElement {
   // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
   // fails to resolve — still sees the members it drives on the opaque handle.
   dataset: Record<string, string | undefined>;
+  classList: DOMTokenList;
+  getAttribute(name: string): string | null;
+  // The app's own per-window record, stashed on the cb-window element so it
+  // survives window-cache hits (matches globals.d.ts's global HTMLElement
+  // `_instance?: unknown` — narrowed to Slide's concrete shape here, same
+  // posture as `_history`/`_revert` below).
+  _instance?: SlideEntry;
   _history?: DocWin["_history"];
   _revert?: DocWin["_revert"];
 }

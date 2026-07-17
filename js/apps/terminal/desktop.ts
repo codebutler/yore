@@ -35,13 +35,13 @@ export const desktop = {
 
   // Picker-style mount by type name (`mount host`). Volume path, null
   // on cancel, undefined when `type` isn't a device-style mounter.
-  async mountType(type: any) {
+  async mountType(type: string) {
     return mountByType(type);
   },
 
   // Mount a file entry by absolute VFS path with whichever mounter
   // claims it → the volume's mount path.
-  async mountPath(absPath: any) {
+  async mountPath(absPath: string) {
     const entry = await stat(absPath);
     if (!entry) throw new Error(`${absPath}: no such file`);
     if (entry.type === "folder") throw new Error(`${absPath}: is a folder`);
@@ -49,7 +49,7 @@ export const desktop = {
   },
 
   // Eject a removable volume by mount path, whatever its type.
-  async unmount(path: any) {
+  async unmount(path: string) {
     return ejectVolume(path);
   },
 };

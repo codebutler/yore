@@ -6,18 +6,22 @@ import {
   readReceipt,
   RECEIPT_SCOPE,
   receiptKey,
+  type FileStore,
+  type FilesManifest,
+  type FilesInstallDeps,
 } from "./files-install.ts";
 import { CancelError } from "./install.ts";
+import type { PackageEntry } from "./registry.ts";
 
-const ENTRY = {
+const ENTRY: PackageEntry = {
   pkgId: "butler-test",
   title: "Butler Model — Test",
   kind: "files",
   bytes: 8,
   version: 2,
-} as any;
+};
 
-const MANIFEST = {
+const MANIFEST: FilesManifest = {
   pkgId: "butler-test",
   totalBytes: 8,
   files: [
@@ -43,16 +47,19 @@ const MANIFEST = {
       sha256: "sha-w",
     },
   ],
-} as any;
+};
 
 // In-memory FileStore fake: Map<scope, Map<key, Blob>>.
-function fakeStore(seed = {}) {
-  /** @type {Map<string, Map<string, Blob>>} */
+interface FakeStore extends FileStore {
+  scopes: Map<string, Map<string, Blob>>;
+}
+
+function fakeStore(seed: Record<string, Record<string, Blob>> = {}): FakeStore {
   const scopes: Map<string, Map<string, Blob>> = new Map();
   for (const [scope, entries] of Object.entries(seed)) {
     scopes.set(scope, new Map(Object.entries(entries)));
   }
-  const scopeMap = (s: string) => scopes.get(s) ?? scopes.set(s, new Map()).get(s);
+  const scopeMap = (s: string) => scopes.get(s) ?? scopes.set(s, new Map()).get(s)!;
   return {
     scopes,
     async has(scope: string, key: string) {
@@ -61,7 +68,7 @@ function fakeStore(seed = {}) {
     async put(scope: string, key: string, blob: Blob) {
       scopeMap(scope).set(key, blob);
     },
-    async read(scope: any, key: string) {
+    async read(scope: string, key: string) {
       return scopeMap(scope).get(key) ?? null;
     },
     async delete(scope: string, key: string) {
@@ -72,18 +79,18 @@ function fakeStore(seed = {}) {
 
 function fakeUi() {
   return {
-    events: [] as any[],
-    begin(o: { isUpdate: any }) {
+    events: [] as [string, unknown?][],
+    async begin(o: { title: string; totalBytes: number; isUpdate?: boolean }) {
       this.events.push(["begin", o.isUpdate]);
       return { signal: new AbortController().signal };
     },
-    progress(l: any) {
+    progress(l: number) {
       this.events.push(["progress", l]);
     },
-    async fail(m: any) {
+    async fail(m: string) {
       this.events.push(["fail", m]);
     },
-    async finish(o: { isUpdate: any }) {
+    async finish(o: { isUpdate?: boolean } = {}) {
       this.events.push(["finish", o.isUpdate]);
     },
   };
@@ -113,28 +120,22 @@ function fakeFetch(log: string[] = []) {
 const verifyBySize = async (blob: { size: number }, sha: string) =>
   MANIFEST.files.some((f) => f.sha256 === sha && f.bytes === blob.size);
 
-function deps(
-  store: {
-    scopes: Map<string, Map<string, Blob>>;
-    has: (scope: any, key: any) => Promise<boolean>;
-    put: (scope: any, key: any, blob: any) => Promise<void>;
-    read: (scope: any, key: any) => Promise<Blob>;
-    delete: (scope: any, key: any) => Promise<boolean>;
-  },
-  over = {},
-) {
+// No explicit FilesInstallDeps return annotation — tests read d.ui.events,
+// a fakeUi()-only field not on the FilesInstallerUI interface, so this stays
+// inferred (still assignable to FilesInstallDeps at every call site below).
+function deps(store: FakeStore, over: Partial<FilesInstallDeps> = {}) {
   return {
     store,
     verify: verifyBySize,
     ui: fakeUi(),
     fetchImpl: fakeFetch(),
     ...over,
-  } as any;
+  };
 }
 
 test("fresh install: every file fetched, verified, stored; receipt written", async () => {
   const store = fakeStore();
-  const fetched: any[] = [];
+  const fetched: string[] = [];
   const d = deps(store, { fetchImpl: fakeFetch(fetched) });
   await installFilesCore(ENTRY, MANIFEST, d);
   expect(fetched).toEqual(MANIFEST.files.map((f) => f.url));
@@ -148,7 +149,7 @@ test("interrupted install resumes: already-present keys are not re-fetched", asy
   const store = fakeStore({
     "webllm/model": { [MANIFEST.files[0].key]: new Blob([new Uint8Array(3)]) },
   });
-  const fetched: any[] = [];
+  const fetched: string[] = [];
   await installFilesCore(ENTRY, MANIFEST, deps(store, { fetchImpl: fakeFetch(fetched) }));
   expect(fetched).toEqual([MANIFEST.files[1].url, MANIFEST.files[2].url]);
 });
@@ -156,7 +157,7 @@ test("interrupted install resumes: already-present keys are not re-fetched", asy
 test("already current: no wizard, no fetch", async () => {
   const store = fakeStore();
   await installFilesCore(ENTRY, MANIFEST, deps(store)); // install once
-  const fetched: any[] = [];
+  const fetched: string[] = [];
   const d = deps(store, { fetchImpl: fakeFetch(fetched) });
   await installFilesCore(ENTRY, MANIFEST, d);
   expect(fetched).toEqual([]);
@@ -181,7 +182,7 @@ test("stale receipt: update flow re-fetches everything", async () => {
     receiptKey(ENTRY.pkgId),
     new Blob([JSON.stringify({ version: 1 })]),
   );
-  const fetched: any[] = [];
+  const fetched: string[] = [];
   const d = deps(store, { fetchImpl: fakeFetch(fetched) });
   await installFilesCore(ENTRY, MANIFEST, d);
   expect(fetched).toEqual(MANIFEST.files.map((f) => f.url)); // no skip on update

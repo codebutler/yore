@@ -44,10 +44,24 @@ import { CancelError, downloadStream } from "./install.ts";
  * @typedef {{
  *   store: FileStore,
  *   verify: (blob: Blob, sha: string) => Promise<boolean>,
- *   ui: any,
+ *   ui: FilesInstallerUI,
  *   fetchImpl?: typeof fetch,
  * }} FilesInstallDeps
  */
+
+// The subset of js/apps/installer/index.js's installerUI() controller this
+// module drives (no Choose Components page — a files package is a single
+// implicit component). Injected so this module unit-tests headless.
+export interface FilesInstallerUI {
+  begin(opts: {
+    title: string;
+    totalBytes: number;
+    isUpdate?: boolean;
+  }): Promise<{ signal: AbortSignal }>;
+  progress(loaded: number): void;
+  fail(message: string): Promise<unknown>;
+  finish(opts?: { isUpdate?: boolean }): Promise<void>;
+}
 
 export interface FileSpec {
   key: string;
@@ -75,7 +89,7 @@ export interface FileStore {
 export interface FilesInstallDeps {
   store: FileStore;
   verify: (blob: Blob, sha: string) => Promise<boolean>;
-  ui: any;
+  ui: FilesInstallerUI;
   fetchImpl?: typeof fetch;
 }
 

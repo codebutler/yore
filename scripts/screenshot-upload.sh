@@ -11,10 +11,14 @@
 # constrain size, e.g. a thin scrollbar); with `--table` it prints a complete
 # Before/After HTML `<table>` (one image per `<td>`) for a side-by-side diff.
 # EVERY form is raw markup that renders inline in a GitHub PR (GitHub proxies
-# the public image) — paste it straight into the PR body. Do NOT wrap it in
-# backticks or a ``` fence: that turns it into literal code and the image will
-# not render (this is the exact bug this flag set exists to prevent). NOTHING
-# is committed to the repo.
+# the public image) — paste this stdout VERBATIM into the PR body. Do NOT
+# re-type it, HTML-escape it, or wrap it (or ANY part of it) in backticks or a
+# ``` fence: that turns it into literal code and the image will not render
+# (this is the exact bug this flag set exists to prevent). For --table this
+# includes the `<img>` tags INSIDE each `<td>` — a backtick or `&lt;img&gt;`
+# escape around a cell breaks that image just like a fence around the whole
+# block does. Paste the bytes; never rebuild the markup by hand. NOTHING is
+# committed to the repo.
 #
 # Objects are content-addressed (sha256 of the bytes) so re-uploading the same
 # image is idempotent and never duplicates.

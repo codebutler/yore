@@ -811,6 +811,7 @@
             "copy",
             "move",
             "readBlob",
+            "readFork",
             "readURL",
             "remove",
             "statById",
@@ -865,6 +866,12 @@
           "title": "mounters",
           "blurb": "Mounter catalog — the registry of MOUNTABLE VOLUME TYPES, so generic surfaces (the terminal's `mount`/`umount`, the i…",
           "exports": ["listMounters", "mountByType", "mountEntry", "ejectVolume"]
+        },
+        {
+          "path": "js/vfs/plugins.js",
+          "title": "plugins",
+          "blurb": "VFS plugins — a format-blind registry for \"foreign file format\" support (docs/classic-mac-vfs-plugin-plan.md).",
+          "exports": ["entryHasExt", "loadPlugin", "pluginsClaiming", "pluginsFoldClaiming"]
         },
         {
           "path": "js/vfs/static-fs.js",
@@ -2726,6 +2733,24 @@
           "title": "iso-fs",
           "blurb": "isoFS — read-only VFS backend serving the contents of a mounted ISO 9660 image (parsed by vfs/iso9660.js).",
           "exports": ["createIsoFs"]
+        }
+      ]
+    },
+    {
+      "id": "js/vfs/plugins/classic-mac",
+      "label": "js/vfs/plugins/classic-mac",
+      "modules": [
+        {
+          "path": "js/vfs/plugins/classic-mac/index.ts",
+          "title": "index",
+          "blurb": "classic-mac VFS plugin — heavy half (the cheap claims/foldClaims matchers live in js/vfs/plugins.js's manifest table).",
+          "exports": ["inspect", "foldIngest"]
+        },
+        {
+          "path": "js/vfs/plugins/classic-mac/macbinary.ts",
+          "title": "macbinary",
+          "blurb": "MacBinary I/II — the classic Mac single-file interchange container (the `.bin` downloads Macintosh Garden serves): a …",
+          "exports": ["crc16xmodem", "parseMacBinary", "buildMacBinary"]
         }
       ]
     },

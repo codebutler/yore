@@ -11,12 +11,22 @@ import { readBlob, stat, mount, unmount, isEjectable } from "./index.js";
 import { parseIso } from "./iso9660.ts";
 import { createIsoFs } from "./backends/iso-fs.ts";
 
+// A VFS file record for the .iso being mounted — only the fields this
+// module reads. Matches the shape stat()/list() entries carry throughout
+// js/vfs (see js/vfs/user-fs.js's record-type doc comment).
+export interface MountableEntry {
+  id?: string;
+  path: string;
+  origName?: string;
+  name?: string;
+}
+
 let counter = 0;
-const active = new Map(); // mountPath → { sourceId }
+const active = new Map<string, { sourceId: string | null }>(); // mountPath → { sourceId }
 
 // Volume label → a usable root folder name. ISO labels are often
 // ALL-CAPS d-characters; fall back to the file's stem when blank.
-function volumeName(label: string, entry: { id?: any; path?: any; origName?: any; name?: any }) {
+function volumeName(label: string, entry: MountableEntry) {
   let name = (label || "").trim();
   if (!name) {
     name = (entry.origName || entry.name || "Untitled Disc").replace(/\.iso$/i, "");
@@ -33,10 +43,7 @@ async function freeMountPath(name: string, base = "") {
 // Mount the ISO backing `entry` (a VFS file record). Re-mounting the
 // same source file returns the existing volume path. Resolves to the
 // mounted volume's path.
-export async function mountIso(
-  entry: { id: any; path: any; origName?: any; name?: any },
-  { base = "" } = {},
-) {
+export async function mountIso(entry: MountableEntry, { base = "" } = {}) {
   for (const [path, info] of active) {
     if (entry.id && info.sourceId === entry.id) return path;
   }
@@ -71,7 +78,7 @@ export function ejectBySourceId(id: string) {
   return false;
 }
 
-export function ejectIso(path: any) {
+export function ejectIso(path: string) {
   if (!active.has(path)) return false;
   unmount(path);
   active.delete(path);
@@ -79,6 +86,6 @@ export function ejectIso(path: any) {
 }
 
 // True when `path` is the root of a mounted disc (shows Eject in menus).
-export function isMountedVolume(path: any) {
+export function isMountedVolume(path: string) {
   return active.has(path) && isEjectable(path);
 }

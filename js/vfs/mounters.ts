@@ -20,18 +20,38 @@
 //   mountDevice()?         picker-style mount → volume path | null (cancel)
 //   eject(path)            eject if this type owns `path` → boolean
 
-/** @type {Array<any>} */
-const MOUNTERS: Array<any> = [
+// A VFS file record — only the fields the mounters below read (matches
+// js/vfs/iso-mount.ts's MountableEntry, the shape stat()/list() entries
+// carry throughout js/vfs).
+interface VfsFileLike {
+  id?: string;
+  type?: string;
+  name?: string;
+  origName?: string;
+  path: string;
+}
+
+interface Mounter {
+  type: string;
+  argForm: string;
+  summary: string;
+  available: () => boolean;
+  matchesEntry?: (entry: VfsFileLike) => boolean;
+  mountEntry?: (entry: VfsFileLike) => Promise<string>;
+  mountDevice?: () => Promise<string | null>;
+  eject: (path: string) => Promise<boolean>;
+}
+
+const MOUNTERS: Mounter[] = [
   {
     type: "iso",
     argForm: "<file.iso>",
     summary: "mount a disc image as a volume",
     available: () => true,
-    matchesEntry: (entry: { type: string; origName: any; name: any }) =>
+    matchesEntry: (entry: VfsFileLike) =>
       entry?.type === "file" && /\.iso$/i.test(entry.origName || entry.name || ""),
-    mountEntry: async (entry: { id: any; path: any }) =>
-      (await import("./iso-mount.ts")).mountIso(entry),
-    eject: async (path: any) => (await import("./iso-mount.ts")).ejectIso(path),
+    mountEntry: async (entry: VfsFileLike) => (await import("./iso-mount.ts")).mountIso(entry),
+    eject: async (path: string) => (await import("./iso-mount.ts")).ejectIso(path),
   },
   {
     type: "host",
@@ -39,7 +59,7 @@ const MOUNTERS: Array<any> = [
     summary: "pick a folder on the host computer to mount",
     available: () => typeof window !== "undefined" && "showDirectoryPicker" in window,
     mountDevice: async () => (await import("./host-mount.js")).mountHostFolder(),
-    eject: async (path: any) => (await import("./host-mount.js")).ejectHostMount(path),
+    eject: async (path: string) => (await import("./host-mount.js")).ejectHostMount(path),
   },
 ];
 
@@ -53,7 +73,7 @@ export function listMounters() {
   }));
 }
 
-function mounterByType(type: any) {
+function mounterByType(type: string) {
   return MOUNTERS.find((m) => m.type === type && m.available()) || null;
 }
 
@@ -68,9 +88,9 @@ export async function mountByType(type: string) {
 
 // Mount a VFS file entry with whichever mounter claims it. Throws when
 // nothing does, naming the forms that would work.
-export async function mountEntry(entry: { type?: string; name?: string; path: any }) {
+export async function mountEntry(entry: VfsFileLike) {
   for (const m of MOUNTERS) {
-    if (m.available() && m.matchesEntry?.(entry)) return m.mountEntry(entry);
+    if (m.available() && m.matchesEntry?.(entry) && m.mountEntry) return m.mountEntry(entry);
   }
   const forms = listMounters()
     .map((m) => m.argForm)
@@ -80,7 +100,7 @@ export async function mountEntry(entry: { type?: string; name?: string; path: an
 
 // Eject `path` from whichever mounter owns it. Each eject() checks its
 // own active-mounts table, so probing every type is safe.
-export async function ejectVolume(path: any) {
+export async function ejectVolume(path: string) {
   for (const m of MOUNTERS) {
     if (m.available() && (await m.eject(path))) return true;
   }

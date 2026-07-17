@@ -55,7 +55,7 @@ function noise(duration = 0.18, gain = 0.05, filterFreq = 1200) {
   src.stop(ctx.currentTime + duration + 0.02);
 }
 
-export function play(name: any) {
+export function play(name: string) {
   switch (name) {
     case "vent":
       return noise(0.18, 0.04, 900);

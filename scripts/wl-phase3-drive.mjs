@@ -92,7 +92,7 @@ const guestOut = await page.evaluate(() => window.__wlOut || "");
 console.log("===== GUEST CONSOLE =====\n" + guestOut + "\n===== END GUEST =====");
 
 await page.evaluate(async () => {
-  const mod = await import("/js/linux/wayland-compositor.js");
+  const mod = await import("/js/linux/wayland-compositor.ts");
   window.__comp = await mod.getWaylandCompositor();
 });
 

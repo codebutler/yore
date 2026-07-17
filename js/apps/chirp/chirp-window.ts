@@ -13,14 +13,14 @@
 
 import { alertDialog, customDialog } from "../../dialog.js";
 import { current, setScreenName } from "../../identity.js";
-import { identiconSvg } from "../../identicon.js";
+import { identiconSvg } from "../../identicon.ts";
 import { Box, Input, TextArea, Button, FieldLabel, Widget, fg } from "../../../sdk/gui/toolkit.ts";
-import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "../../chirp/media.js";
-import { getMedia, hasMedia, putMedia } from "../../chirp/store.js";
+import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "../../chirp/media.ts";
+import { getMedia, hasMedia, putMedia } from "../../chirp/store.ts";
 import {
   publishProfile as netPublishProfile,
   requestMedia as netRequestMedia,
-} from "../../chirp/net.js";
+} from "../../chirp/net.ts";
 
 // Structural slices of the chirp protocol payloads this driver reads
 // (payload typing across chirp is a separate burn-down).
@@ -34,6 +34,12 @@ interface ProfileSlice {
   bio?: string;
   links?: string[];
   avatar?: AvatarRef;
+}
+interface MediaRec {
+  blob?: Blob;
+  mime?: string;
+  w?: number;
+  h?: number;
 }
 
 // The popover is a document.body floater, so its CSS is adopted globally once
@@ -240,8 +246,8 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   if (prof && prof.avatar && prof.avatar.hash) {
     const avatarHash = prof.avatar.hash;
     (async () => {
-      let rec = (await hasMedia(avatarHash)) ? await getMedia(avatarHash) : null;
-      if (!rec) rec = await netRequestMedia(myPk, avatarHash);
+      let rec: MediaRec | null = (await hasMedia(avatarHash)) ? await getMedia(avatarHash) : null;
+      if (!rec) rec = (await netRequestMedia(myPk, avatarHash)) as MediaRec | null;
       if (rec && rec.blob) {
         preview.dataset.custom = "1";
         preview.src = URL.createObjectURL(rec.blob);

@@ -47,8 +47,9 @@ import {
   isEnabled,
   getStatus,
   TOPIC_VNET_STATE,
-} from "../../vnet/index.js";
-import { validateConfig, parseCidr, maskToPrefix, parseDnsRecords } from "../../vnet/config.js";
+} from "../../vnet/index.ts";
+import { validateConfig, parseCidr, maskToPrefix, parseDnsRecords } from "../../vnet/config.ts";
+import type { VnetConfig } from "../../vnet/config.ts";
 
 // vnet is an inferred-typed .js module — widen its shapes once at the boundary.
 interface VnetPort {
@@ -77,13 +78,6 @@ interface VnetStatus {
 interface DnsRecord {
   name: string;
   ip: string;
-}
-interface VnetConfig {
-  gatewayCidr: string;
-  dhcpStart?: string;
-  dhcpEnd?: string;
-  dnsServers?: string[];
-  dnsRecords?: DnsRecord[];
 }
 const readStatus = (): VnetStatus => getStatus() as VnetStatus;
 
@@ -373,7 +367,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         .outlineOffset(-1),
     );
 
-  const PORTS_EMPTY: VnetPort = { id: " empty", mac: "" };
+  const PORTS_EMPTY: VnetPort = { id: "\0empty", mac: "" };
   const portsList = each(
     computed(() => {
       const s = vstatus.get();
@@ -451,7 +445,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .gap(2)
     .minH(16);
 
-  const LEASES_EMPTY: VnetLease = { ip: " empty", mac: "" };
+  const LEASES_EMPTY: VnetLease = { ip: "\0empty", mac: "" };
   const leasesTbody = each(
     computed(() => {
       const s = vstatus.get();

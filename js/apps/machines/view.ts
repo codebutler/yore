@@ -30,7 +30,7 @@ import {
   type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import { BACKEND_LABELS } from "./backends/registry.js";
+import { BACKEND_LABELS } from "./backends/registry.ts";
 import { fmtMem, bootSource, mergeVmConfig } from "./store.ts";
 
 // Catalog `icon` fields carry the full "px-foo" class (as stored in the

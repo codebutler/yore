@@ -63,7 +63,7 @@ import { openMenu } from "../../../sdk/gui/menu.ts";
 import { openApp } from "../../app-registry.js";
 import { getIdentity } from "../../net-fs/identity.js";
 import { SITE_ROOT } from "../../net-web/config.js";
-import { wrapPageDoc, isHtmlPath } from "../../markdown.js";
+import { wrapPageDoc, isHtmlPath } from "../../markdown.ts";
 import { wireFrame } from "./frame-nav.ts";
 import {
   EventMap,

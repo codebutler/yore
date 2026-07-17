@@ -8,7 +8,7 @@
 
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import * as ToyShellRaw from "../../lib/toy-shell.js";
+import * as ToyShellRaw from "../../lib/toy-shell.ts";
 import type {
   CreateGameFn,
   ToyGameHandle,

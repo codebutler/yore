@@ -18,7 +18,7 @@
 import { readBlob, stat } from "../../vfs/index.js";
 import { pickPath } from "../../file-picker.js";
 import { alertDialog, promptDialog } from "../../dialog.js";
-import { loadDocument, TextLayer } from "./pdf-engine.js";
+import { loadDocument, TextLayer } from "./pdf-engine.ts";
 import { clampScale, nextZoom, parsePageInput, findMatches, snippet, formatZoom } from "./store.ts";
 import { accent, fg, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import type { ViewerViewHandle, SearchMatchItem } from "./view.ts";

@@ -9,7 +9,7 @@
 // type-only so there's no runtime cycle with burst-window.ts (which imports
 // this module's render entry points). model.js stays untyped JS.
 
-import { bbox, unionBox } from "./model.js";
+import { bbox, unionBox } from "./model.ts";
 import type {
   BurstDoc,
   BurstObj,

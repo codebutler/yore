@@ -244,7 +244,7 @@ function loadEngine() {
   return (enginePromise ??= Promise.all([
     import("../sdk/gui/toolkit.ts"),
     import("../sdk/gui/surface.ts"),
-    import("./app-styles.js"),
+    import("./app-styles.ts"),
   ]).then(([tk, surfaceMod, stylesMod]) => ({
     Box: tk.Box,
     accent: tk.accent,

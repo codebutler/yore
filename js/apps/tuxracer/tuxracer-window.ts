@@ -14,7 +14,7 @@
 // root — so while booting we shim document.getElementById to resolve the game's
 // ids against the shadow root, then restore it.
 
-import { installCanvasRefocus } from "../../wasm-canvas.js";
+import { installCanvasRefocus } from "../../wasm-canvas.ts";
 
 // The engine's DOM element ids (see the stage markup below).
 const GAME_IDS = [

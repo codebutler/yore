@@ -28,7 +28,7 @@ import {
   writeMessage,
   updateEnvelope,
   readEnvelope,
-} from "../../mail/store.js";
+} from "../../mail/store.ts";
 import {
   start as startNet,
   registerKnownPeer,
@@ -38,10 +38,10 @@ import {
   TOPIC_SENT,
   TOPIC_OUTBOX,
   TOPIC_ROSTER,
-} from "../../mail/net.js";
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../mail/identity.js";
-import { signEnvelope, newMsgId } from "../../mail/protocol.js";
-import { ensureTray, updateUnread } from "./tray.js";
+} from "../../mail/net.ts";
+import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../mail/identity.ts";
+import { signEnvelope, newMsgId } from "../../mail/protocol.ts";
+import { ensureTray, updateUnread } from "./tray.ts";
 import { buildMailView, type MailViewHandle, type MailViewOpts } from "./view.ts";
 import { buildComposeView, type ComposeViewHandle } from "./compose-view.ts";
 import {
@@ -241,7 +241,7 @@ export function create() {
     const pubkey = selectedEnv?.from || "";
     if (!isMailPubkey(pubkey)) return;
     const fromName = selectedEnv?.fromName || "";
-    const ab = await import("../../address-book.js");
+    const ab = await import("../../address-book.ts");
     await ab.load();
     const existing = ab.findByMailPubkey(pubkey);
     const cardsMod: any = await loadAppModule("cards");
@@ -394,7 +394,7 @@ export function create() {
     bounds: { left: number; bottom: number },
   ): Promise<void> {
     const me = currentIdentity();
-    const ab = await import("../../address-book.js");
+    const ab = await import("../../address-book.ts");
     await ab.load();
     const bookEntries = ab
       .getAll()
@@ -447,7 +447,7 @@ export function create() {
     if (res.saveName) {
       name = res.saveName;
       try {
-        const ab = await import("../../address-book.js");
+        const ab = await import("../../address-book.ts");
         await ab.load();
         const existing = ab.findByMailPubkey(hex);
         if (existing) await ab.upsert({ id: existing.id, title: name });

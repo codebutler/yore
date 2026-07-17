@@ -6,10 +6,10 @@
 // DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
 // (whose `files` list also exempts it from the no-DOM gate), zero `any`.
 
-import { MINIVMAC_PROFILES } from "./minivmac-catalog.js";
+import { MINIVMAC_PROFILES } from "./minivmac-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
-import { startEngine } from "../../../wasm-worker/worker-host.js";
-import { acquireSlot, releaseSlot } from "../../../emscripten-slot.js";
+import { startEngine } from "../../../wasm-worker/worker-host.ts";
+import { acquireSlot, releaseSlot } from "../../../emscripten-slot.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 
 // The worker resolves import(engineUrl) against its OWN module URL

@@ -8,7 +8,7 @@ import {
   load as loadAddressBook,
   save as saveAddressBook,
   TOPIC_ADDRESS_BOOK_CHANGED,
-} from "../../address-book.js";
+} from "../../address-book.ts";
 import { on as busOn } from "../../bus.js";
 
 export interface Card {
@@ -92,7 +92,7 @@ export function isOnline(pubkey: string | undefined | null): boolean {
 
 export async function refreshOnlineRoster(): Promise<void> {
   try {
-    const presence = await import("../../buzz/presence.js");
+    const presence = await import("../../buzz/presence.ts");
     const next = new Set<string>();
     for (const p of presence.getRoster()) {
       if (!p.pubkey) continue;

@@ -10,7 +10,7 @@
 // the PLAYERS ONLINE + OPEN MATCHES lists. The poll interval is cleared
 // on every exit path (host, join, cancel).
 
-import { joinLobby, getLobbySnapshot } from "./net.js";
+import { joinLobby, getLobbySnapshot } from "./net.ts";
 
 export type LobbyResult = { kind: "host" } | { kind: "join"; matchId: string } | { kind: "cancel" };
 

@@ -32,7 +32,7 @@ interface AppStylesModule {
 }
 let appStylesPromise: Promise<AppStylesModule> | null = null;
 function loadAppStyles(): Promise<AppStylesModule> {
-  return (appStylesPromise ??= import("../../js/app-styles.js") as Promise<AppStylesModule>);
+  return (appStylesPromise ??= import("../../js/app-styles.ts") as Promise<AppStylesModule>);
 }
 
 export interface ListboxOpts<T> {

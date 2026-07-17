@@ -21,10 +21,10 @@
 // + driver" seam. tic80-window.ts imports this module's real exported types
 // (`FsBridge`, `EngineInstance`) instead of redeclaring them locally.
 
-import { diffSnapshots } from "./fs-snapshot.js";
-import { releaseSlot } from "../../emscripten-slot.js";
+import { diffSnapshots } from "./fs-snapshot.ts";
+import { releaseSlot } from "../../emscripten-slot.ts";
 
-const WORKER_URL = new URL("./tic80-worker.js", import.meta.url);
+const WORKER_URL = new URL("./tic80-worker.ts", import.meta.url);
 const BASE = new URL("../../../", import.meta.url).href;
 
 // TIC-80's full frame (240×136 screen + built-in border) — the 16:9 aspect the

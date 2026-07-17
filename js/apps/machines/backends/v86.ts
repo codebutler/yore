@@ -17,15 +17,15 @@
 // DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
 // (whose `files` list also exempts it from the no-DOM gate), zero `any`.
 
-import { V86_PROFILES } from "./v86-catalog.js";
+import { V86_PROFILES } from "./v86-catalog.ts";
 import { getInstalledImage, v86StreamedAssets } from "../image-store.ts";
-import { createKeyTranslator } from "./v86-keymap.js";
+import { createKeyTranslator } from "./v86-keymap.ts";
 import { mountGuestScreen } from "./screen.ts";
-import { createNetBridge } from "./v86-net-bridge.js";
-import { createSerialBridge } from "./v86-serial-bridge.js";
-import { createNinePBridge } from "./v86-9p-bridge.js";
+import { createNetBridge } from "./v86-net-bridge.ts";
+import { createSerialBridge } from "./v86-serial-bridge.ts";
+import { createNinePBridge } from "./v86-9p-bridge.ts";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
-import * as vnet from "../../../vnet/index.js";
+import * as vnet from "../../../vnet/index.ts";
 import type {
   Backend,
   ImageAsset,
@@ -196,7 +196,7 @@ export const v86Backend: Backend = {
     // policy from the worker script's response headers (absent on GitHub
     // Pages), not the document — so it would leak a Referer and 403. A
     // same-origin Blob worker has no response of its own and inherits ours.
-    const workerSrc = await (await fetch(new URL("./v86-worker.js", import.meta.url))).text();
+    const workerSrc = await (await fetch(new URL("./v86-worker.ts", import.meta.url))).text();
     const workerUrl = URL.createObjectURL(new Blob([workerSrc], { type: "text/javascript" }));
     const worker = new Worker(workerUrl);
     URL.revokeObjectURL(workerUrl);
@@ -302,7 +302,7 @@ export const v86Backend: Backend = {
     // await can't open a gap where early worker messages are dropped.
     const config = profile.config as V86Config;
     if (config.pc_vfs_9p) {
-      const { getNinePServer, allocCid } = await import("../../../guest-services.js");
+      const { getNinePServer, allocCid } = await import("../../../guest-services.ts");
       ninepBridge = createNinePBridge({
         server: getNinePServer(),
         cid: allocCid(),

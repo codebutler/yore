@@ -29,8 +29,8 @@ import {
   createFsBridge,
   createVfsMirror,
   ensureVfsDir,
-} from "../../wasm-fs/index.js";
-import { installCanvasRefocus } from "../../wasm-canvas.js";
+} from "../../wasm-fs/index.ts";
+import { installCanvasRefocus } from "../../wasm-canvas.ts";
 import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
 import { executorDecorations } from "./settings.ts";
 

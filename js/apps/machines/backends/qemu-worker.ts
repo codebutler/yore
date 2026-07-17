@@ -1,0 +1,687 @@
+// qemu-worker.js — runs the QEMU (wasm) system emulator OFF the main thread.
+//
+// This is a MODULE worker: the vendored qemu-wasm engine (vendor/qemu/) is an
+// emscripten `-sEXPORT_ES6` build (a default-export factory), dynamically
+// imported from the same-origin URL the host hands us. QEMU itself runs
+// `main()` on a *nested* worker pthread (`-sPROXY_TO_PTHREAD`), so even this
+// worker's JS context only does display/input marshalling — the emulation
+// never blocks anything.
+//
+// Display: the engine carries a custom `-display wasm` backend (vendored
+// patch — vendor/qemu/wasm-display.patch) that mirrors the guest framebuffer
+// into a shadow buffer in wasm memory and exports pollable getters. We poll
+// the frame seq at ~30fps, swizzle the surface's BGRX into RGBA ImageData,
+// and ship an ImageBitmap to the host (same "frame" message as v86-worker).
+// rAF doesn't exist in workers and is hijacked by PROXY_TO_PTHREAD anyway —
+// the pump is a plain setInterval.
+//
+// Input/control: the same patch exports `qemu_wasm_input(type,a,b)` — a
+// lock-free ring the QEMU iothread drains. Key events arrive from the host as
+// QKeyCode NAMES (see qemu-keymap.js) and are resolved to the engine's
+// numeric enum once via the exported `qemu_wasm_qcode(name)` resolver
+// (numeric values are qapi-generated per build — never hardcode them).
+//
+// Save-state: `WASM_CTL_SAVE` runs a SYNCHRONOUS whole-VM save (the HMP
+// savevm sequence) to /state.bin in MEMFS on QEMU's main loop — the
+// thread-based `migrate file:` path wedges on this wasm build, see the patch
+// header. We poll `qemu_wasm_save_status()` and post the file's bytes back.
+// Restore = the host passing savedState, which we write to MEMFS and boot
+// with `-incoming file:/state.bin` (the stream IS a migration stream).
+//
+// Teardown: the host simply terminates this worker — the engine's pthread
+// workers are OUR nested children, so the whole tree dies with us. No global
+// state survives (each boot imports a fresh module instance), which is why
+// qemu does NOT need the emscripten-slot exclusivity of the classic-glue
+// engines.
+//
+// @ts-nocheck — emscripten module surface (Module._exports, FS, HEAPU8) has
+// no types; same posture as v86-worker.js.
+
+"use strict";
+
+self.addEventListener("error", (ev) => {
+  self.postMessage({
+    type: "worker-log",
+    message: "error: " + (ev.message || ev) + " @" + (ev.filename || "?") + ":" + (ev.lineno || 0),
+  });
+});
+self.addEventListener("unhandledrejection", (ev) => {
+  self.postMessage({
+    type: "worker-log",
+    message: "unhandledrejection: " + (ev.reason?.message || ev.reason),
+  });
+});
+
+// Input/control event types — MUST match the enum in the engine patch
+// (vendor/qemu/wasm-display.patch ui/wasm.c).
+const INPUT_KEY = 0;
+const INPUT_MOUSE_REL = 1;
+const INPUT_MOUSE_BTN = 2;
+const INPUT_WHEEL = 3;
+const CTL_PAUSE = 4;
+const CTL_RESUME = 5;
+const CTL_RESET = 6;
+const CTL_SAVE = 7;
+const CTL_CLIP_SET = 8;
+
+const SAVE_IDLE = 0;
+const SAVE_DONE = 2;
+const SAVE_FAILED = 3;
+
+let engine = null; // the emscripten module instance
+let frameTimer = 0;
+let netTimer = 0;
+let netTxTail = 0;
+let chrTimer = 0;
+let chrRingSize = 0;
+let clipTimer = 0;
+let clipOutSeq = 0;
+let lastSeq = -1;
+let lastW = 0;
+let lastH = 0;
+let shipping = false;
+let firstFrameSent = false;
+/** @type {Map<string, number>} QKeyCode name -> engine enum value */
+const qcodeCache: Map<string, number> = new Map();
+
+function qcode(name) {
+  let v = qcodeCache.get(name);
+  if (v === undefined) {
+    v = engine.ccall("qemu_wasm_qcode", "number", ["string"], [name]);
+    qcodeCache.set(name, v);
+  }
+  return v;
+}
+
+// Reusable RGBA staging buffer (ImageData needs a non-shared buffer, and the
+// engine heap is SharedArrayBuffer-backed — a copy is mandatory either way).
+let staging = null;
+
+function pumpFrame() {
+  if (!engine || shipping) return;
+  const seq = engine._qemu_wasm_display_seq();
+  if (seq === lastSeq) return;
+  const w = engine._qemu_wasm_display_width();
+  const h = engine._qemu_wasm_display_height();
+  const ptr = engine._qemu_wasm_display_fb();
+  if (!w || !h || !ptr) return;
+  lastSeq = seq;
+
+  if (!staging || staging.width !== w || staging.height !== h) {
+    staging = new ImageData(w, h);
+  }
+  // Surface bytes are x8r8g8b8 little-endian (B,G,R,X per pixel); ImageData
+  // wants R,G,B,A. Swizzle via Uint32 writes (0xAABBGGRR little-endian).
+  const heap = engine.HEAPU8; // re-read every frame — growth swaps the buffer
+  const dst = new Uint32Array(staging.data.buffer);
+  const n = w * h;
+  for (let i = 0, s = ptr; i < n; i++, s += 4) {
+    dst[i] = heap[s + 2] | (heap[s + 1] << 8) | (heap[s] << 16) | 0xff000000;
+  }
+  shipping = true;
+  createImageBitmap(staging)
+    .then((bitmap) => {
+      const resized = w !== lastW || h !== lastH;
+      lastW = w;
+      lastH = h;
+      self.postMessage({ type: "frame", bitmap, resized }, [bitmap]);
+      if (!firstFrameSent) {
+        firstFrameSent = true;
+        // The guest has painted — the BootProgress seam's "loaded" moment.
+        self.postMessage({ type: "download-progress", done: true });
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      shipping = false;
+    });
+}
+
+// ── net rings (the -netdev wasm seam; see vendor/qemu/wasm-display.patch) ──
+// Guest→host: QEMU's iothread writes outbound ethernet frames into the tx
+// ring; we poll head vs our tail, ship each frame to the host as a
+// transferred "net-send", and publish the new tail. Host→guest: "net-recv"
+// frames are written into the rx slot and published with rx_push; a QEMU
+// timer drains them into the emulated NIC. Ring constants mirror net/wasm.c
+// (256 slots — the modulo below MUST match).
+const NET_RING_SLOTS = 256;
+
+function pumpNet() {
+  if (!engine) return;
+  const head = engine._qemu_wasm_net_tx_head();
+  if (head === netTxTail) return;
+  const heap = engine.HEAPU8; // re-read per pump — growth swaps the buffer
+  while (netTxTail !== head) {
+    const len = engine._qemu_wasm_net_tx_len(netTxTail);
+    const ptr = engine._qemu_wasm_net_tx_slot(netTxTail);
+    const frame = new Uint8Array(len);
+    frame.set(heap.subarray(ptr, ptr + len));
+    self.postMessage({ type: "net-send", frame }, [frame.buffer]);
+    netTxTail = (netTxTail + 1) % NET_RING_SLOTS;
+  }
+  engine._qemu_wasm_net_tx_set_tail(netTxTail);
+}
+
+/** @param {Uint8Array} frame host→guest ethernet frame */
+function netReceive(frame: Uint8Array) {
+  if (!engine || engine._qemu_wasm_net_rx_full()) return; // drop under pressure
+  const ptr = engine._qemu_wasm_net_rx_slot();
+  engine.HEAPU8.set(frame, ptr);
+  engine._qemu_wasm_net_rx_push(frame.byteLength);
+}
+
+// ── chardev rings (the -chardev wasm seam; chardev/char-wasm.c) ────────────
+// Per-slot byte rings bridging a virtio-serial port to the host. The host
+// picks the slots per boot (init's `chrSlots`): slot 0 is the
+// qemu-guest-agent channel (org.qemu.guest_agent.0), the top slot is the
+// human monitor when the Debug Console setting is on (MONITOR_CHR_SLOT in
+// qemu-catalog.js). The host speaks the v86 serial-bridge message shape
+// ("serial-out"/"serial-in", with `uart` ≡ the chardev slot here).
+// Byte-wise copies are fine — agent/monitor traffic is tiny.
+/** @type {number[]} */
+let chrSlots: number[] = [];
+
+function pumpChr() {
+  if (!engine) return;
+  for (const slot of chrSlots) {
+    const head = engine._qemu_wasm_chr_out_head(slot);
+    const tail = engine._qemu_wasm_chr_out_tail(slot);
+    if (head === tail) continue;
+    const base = engine._qemu_wasm_chr_out_buf(slot);
+    const heap = engine.HEAPU8;
+    const n = (head - tail + chrRingSize) % chrRingSize;
+    const data = new Uint8Array(n);
+    for (let i = 0; i < n; i++) data[i] = heap[base + ((tail + i) % chrRingSize)];
+    engine._qemu_wasm_chr_out_set_tail(slot, head);
+    self.postMessage({ type: "serial-out", uart: slot, data }, [data.buffer]);
+  }
+}
+
+/** @param {number} slot @param {Uint8Array} bytes host→guest serial bytes */
+function chrReceive(slot: number, bytes: Uint8Array) {
+  if (!engine || !chrRingSize) return;
+  const head = engine._qemu_wasm_chr_in_head(slot);
+  const tail = engine._qemu_wasm_chr_in_tail(slot);
+  const free = (tail + chrRingSize - head - 1) % chrRingSize;
+  if (bytes.length > free) return; // drop whole write; the QGA client retries
+  const base = engine._qemu_wasm_chr_in_buf(slot);
+  const heap = engine.HEAPU8;
+  for (let i = 0; i < bytes.length; i++) {
+    heap[base + ((head + i) % chrRingSize)] = bytes[i];
+  }
+  engine._qemu_wasm_chr_in_set_head(slot, (head + bytes.length) % chrRingSize);
+}
+
+// ── clipboard bridge (the qemu-vdagent hub ↔ browser; ui/wasm.c peer) ──────
+// Guest→browser: poll clip_out_seq; on a bump, read the staged UTF-8 text and
+// post "clip-out" (the host writes navigator.clipboard). Browser→guest: the
+// host posts "clip-in" text; we write it into clip_in and enqueue CTL_CLIP_SET
+// (the main-loop drain publishes it as our clipboard peer → vdagent → guest).
+const clipDec = new TextDecoder();
+const clipEnc = new TextEncoder();
+
+function pumpClip() {
+  if (!engine) return;
+  const seq = engine._qemu_wasm_clip_out_seq();
+  if (seq === clipOutSeq) return;
+  clipOutSeq = seq;
+  const len = engine._qemu_wasm_clip_out_len();
+  if (!len) return;
+  const ptr = engine._qemu_wasm_clip_out_buf();
+  const text = clipDec.decode(engine.HEAPU8.subarray(ptr, ptr + len));
+  self.postMessage({ type: "clip-out", text });
+}
+
+/** @param {string} text browser→guest clipboard text */
+function clipSet(text: string) {
+  if (!engine) return;
+  const bytes = clipEnc.encode(text);
+  const CLIP_MAX = 1 << 20;
+  const n = Math.min(bytes.length, CLIP_MAX);
+  const ptr = engine._qemu_wasm_clip_in_buf();
+  engine.HEAPU8.set(bytes.subarray(0, n), ptr);
+  engine._qemu_wasm_input(CTL_CLIP_SET, n, 0);
+}
+
+// ── sync disk-part fetch (sync→async bridge) ───────────────────────────────
+// QEMU's block reads are SYNCHRONOUS, but the part fetch must send NO Referer
+// (i.copy.sh 403s any request carrying one — the whole-fetch path uses
+// fetch(no-referrer) for exactly this), and sync XHR can't set a referrer
+// policy. So we bridge sync→async through a tiny classic fetch worker + a
+// SharedArrayBuffer: the caller posts the URL and blocks on Atomics.wait while
+// the fetch worker runs fetch(no-referrer) and writes the bytes into shared
+// memory. pc is cross-origin isolated (SAB available), and FS reads run on the
+// worker's main thread — where Atomics.wait is permitted (only the Window main
+// thread forbids it). A separate worker is REQUIRED: an async fetch on THIS
+// thread could never resolve while we block it.
+//
+// ctl = Int32Array[2]: [0] status (0 pending, 1 ok, 2 error), [1] byte length.
+// The worker answers a "ping" with "ready" (the warmup handshake) and services
+// disk requests over the SAB (no reply message — it uses Atomics.notify).
+const DISK_FETCH_WORKER_SRC = `
+self.onmessage = async (e) => {
+  if (e.data === "ping") { self.postMessage("ready"); return; }
+  const { url, ctl, data } = e.data;
+  const c = new Int32Array(ctl);
+  const d = new Uint8Array(data);
+  try {
+    const r = await fetch(url, { referrerPolicy: "no-referrer" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const buf = new Uint8Array(await r.arrayBuffer());
+    d.set(buf.subarray(0, Math.min(buf.length, d.length)));
+    Atomics.store(c, 1, buf.length);
+    Atomics.store(c, 0, 1);
+  } catch {
+    Atomics.store(c, 0, 2);
+  }
+  Atomics.notify(c, 0);
+};
+`;
+let diskWorker = null;
+
+// Create + warm up the fetch worker EAGERLY (from the async boot path), before
+// any blocking read. Critical: a worker created lazily and then blocked-on in
+// the same synchronous turn never finishes starting up (its startup needs an
+// event-loop turn the blocked thread can't give) → deadlock. Pre-warming with
+// a ping/ready round trip guarantees it's alive and listening before the first
+// synchronous read blocks this thread.
+function warmDiskWorker() {
+  if (diskWorker) return Promise.resolve();
+  const w = new Worker(
+    URL.createObjectURL(new Blob([DISK_FETCH_WORKER_SRC], { type: "text/javascript" })),
+  );
+  return new Promise((resolve) => {
+    w.onmessage = (e) => {
+      if (e.data === "ready") {
+        diskWorker = w;
+        resolve();
+      }
+    };
+    w.postMessage("ping");
+  });
+}
+
+/** Fetch `url` into `data` (SAB-backed), blocking until it lands. Returns the
+ *  byte length, or -1 on failure. The worker must already be warmed.
+ *
+ *  Each attempt is bracketed by "disk-fetch" trace posts — and the ordering
+ *  is the forensic point: postMessage ENQUEUES synchronously, so the "start"
+ *  event escapes to the host even when the Atomics.wait right after it never
+ *  wakes (a stalled fetch parks this whole thread). A "start"/"retry" left
+ *  open with no following message names the exact part URL the machine wedged
+ *  on — the host's watchdog (qemu.js) turns that into a visible diagnosis. */
+function diskFetchSync(url, ctl, data) {
+  // One retry — a transient network blip shouldn't fault the guest's disk.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    self.postMessage({ type: "disk-fetch", phase: attempt ? "retry" : "start", url });
+    const t0 = Date.now();
+    Atomics.store(ctl, 0, 0);
+    diskWorker.postMessage({ url, ctl: ctl.buffer, data: data.buffer });
+    Atomics.wait(ctl, 0, 0);
+    if (Atomics.load(ctl, 0) === 1) {
+      self.postMessage({ type: "disk-fetch", phase: "ok", url, ms: Date.now() - t0 });
+      return Atomics.load(ctl, 1);
+    }
+  }
+  self.postMessage({ type: "disk-fetch", phase: "error", url });
+  return -1;
+}
+
+// ── lazy part-streamed disk (media.lazy) ───────────────────────────────────
+// A read-only MEMFS file whose bytes are fetched on demand as fixed-size part
+// files — the v86/copy.sh scheme: `<base>/<start>-<end><ext>` per chunk (the
+// image URL's dirname is the base; e.g. …/windows2k-v2/0-262144.img). Modeled
+// on emscripten's FS.createLazyFile (same node surgery: a length-bearing
+// `contents` object + overridden stream_ops.read), but parts-aware and
+// chunk-wise (createLazyFile is single-URL Range + byte-at-a-time). QEMU opens
+// the file read-only (the drive rides snapshot=on for writes), so
+// stream_ops.write is never hit.
+//
+// The chunk cache lives in THIS worker's JS heap (not the engine's 2.3 GB
+// wasm memory), and grows only with chunks the guest actually touches.
+//
+// DOWNLOADED image (media.blob set — the machines image store, #605): the
+// same lazy MEMFS node, but every read is served synchronously from the
+// disk-backed Blob via FileReaderSync on exact slices — no network, no fetch
+// worker, no Atomics bridge, no prefetch, no cache growth. FileReaderSync is
+// worker-only and the FS reads run on this worker's own thread, so it's
+// legal here; a slice read off IDB-backed storage is microseconds-cheap.
+function createLazyPartsFile(FS, parent, name, { url, size, chunkSize, blob }) {
+  if (blob) {
+    const reader = new FileReaderSync();
+    const readSpan = (position, length) =>
+      new Uint8Array(reader.readAsArrayBuffer(blob.slice(position, position + length)));
+    // Single-chunk memo for the byte-at-a-time mmap fallback path
+    // (contents.get) so it doesn't do one Blob read per byte.
+    let memoIdx = -1;
+    let memo = null;
+    const contents = {
+      length: size,
+      get(idx) {
+        if (idx < 0 || idx >= size) return undefined;
+        const n = (idx / chunkSize) | 0;
+        if (n !== memoIdx) {
+          const start = n * chunkSize;
+          memo = readSpan(start, Math.min(chunkSize, size - start));
+          memoIdx = n;
+        }
+        return memo[idx % chunkSize];
+      },
+    };
+    const node = FS.createFile(parent, name, { isDevice: false }, true, false);
+    node.contents = contents;
+    Object.defineProperties(node, {
+      usedBytes: {
+        get() {
+          return size;
+        },
+      },
+    });
+    const stream_ops = { ...node.stream_ops };
+    stream_ops.read = (stream, buffer, offset, length, position) => {
+      if (position >= size) return 0;
+      const n = Math.min(size - position, length);
+      buffer.set(readSpan(position, n), offset);
+      return n;
+    };
+    node.stream_ops = stream_ops;
+    return;
+  }
+  const extMatch = url.match(/\.[^./]+$/);
+  const ext = extMatch ? extMatch[0] : "";
+  let base = url.slice(0, url.length - ext.length);
+  if (!base.endsWith("/")) base += "-";
+  const numChunks = Math.ceil(size / chunkSize);
+  /** @type {Map<number, Uint8Array>} chunk index -> part bytes */
+  const cache: Map<number, Uint8Array> = new Map();
+  /** @type {Set<number>} chunk indices with a read-ahead fetch in flight */
+  const inflight: Set<number> = new Set();
+  // Shared staging for the sync fetch bridge (one part at a time; blocking
+  // reads are serialized on this thread, so a single buffer is safe).
+  const ctl = new Int32Array(new SharedArrayBuffer(8));
+  const staging = new Uint8Array(new SharedArrayBuffer(chunkSize));
+
+  const partUrlFor = (n) => {
+    const start = n * chunkSize;
+    return `${base}${start}-${start + chunkSize}${ext}`;
+  };
+
+  // Blocking fetch: the guest read is stalled on THIS exact chunk (Atomics.wait
+  // via the sync bridge). Hit only when read-ahead hasn't already landed it.
+  const fetchPart = (n) => {
+    const partUrl = partUrlFor(n);
+    const len = diskFetchSync(partUrl, ctl, staging);
+    if (len < 0) {
+      self.postMessage({ type: "disk-error", message: `disk fetch failed: ${partUrl}` });
+      throw new Error(`lazy disk: ${partUrl}: fetch failed`);
+    }
+    return staging.slice(0, len); // copy out of shared memory (next fetch reuses it)
+  };
+
+  // Read-ahead: guest disk I/O at boot is heavily sequential, so speculatively
+  // fetch the next few chunks in the BACKGROUND — a plain async fetch on this
+  // worker's own event loop, which turns between the guest's blocking reads
+  // (the sync bridge exists precisely because THIS thread blocks during a
+  // guest-driven read; prefetch never blocks, so it resolves in those gaps).
+  // A subsequent read of a prefetched chunk is then a cache hit — no
+  // Atomics.wait stall, which is the dominant cold-boot cost. no-referrer for
+  // the same i.copy.sh reason as the sync path (its 403-on-Referer behaviour);
+  // a prefetch failure is swallowed — if the guest actually reads that chunk,
+  // the blocking path re-fetches it and surfaces the real error.
+  const PREFETCH_AHEAD = 8;
+  const prefetchAhead = (from) => {
+    for (let n = from + 1; n <= from + PREFETCH_AHEAD && n < numChunks; n++) {
+      if (cache.has(n) || inflight.has(n)) continue;
+      inflight.add(n);
+      fetch(partUrlFor(n), { referrerPolicy: "no-referrer" })
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("HTTP " + r.status))))
+        .then((buf) => {
+          if (!cache.has(n)) cache.set(n, new Uint8Array(buf));
+        })
+        .catch(() => {})
+        .finally(() => inflight.delete(n));
+    }
+  };
+
+  const chunk = (n) => {
+    let c = cache.get(n);
+    if (!c) {
+      c = fetchPart(n);
+      cache.set(n, c);
+    }
+    return c;
+  };
+
+  // `contents` needs .length (stat/llseek via usedBytes) and .get(idx)
+  // (mmap's fallback path); bulk reads go through our chunk-wise read below.
+  const contents = {
+    length: size,
+    get(idx) {
+      if (idx < 0 || idx >= size) return undefined;
+      return chunk((idx / chunkSize) | 0)[idx % chunkSize];
+    },
+  };
+  const node = FS.createFile(parent, name, { isDevice: false }, true, false);
+  node.contents = contents;
+  Object.defineProperties(node, {
+    usedBytes: {
+      get() {
+        return size;
+      },
+    },
+  });
+  const stream_ops = { ...node.stream_ops };
+  stream_ops.read = (stream, buffer, offset, length, position) => {
+    if (position >= size) return 0;
+    const n = Math.min(size - position, length);
+    let done = 0;
+    while (done < n) {
+      const p = position + done;
+      const c = chunk((p / chunkSize) | 0);
+      const co = p % chunkSize;
+      const take = Math.min(n - done, chunkSize - co);
+      buffer.set(c.subarray(co, co + take), offset + done);
+      done += take;
+    }
+    // Kick read-ahead from the last chunk this read touched — the next chunks
+    // are very likely the next read (sequential boot I/O).
+    prefetchAhead(((position + n - 1) / chunkSize) | 0);
+    return n;
+  };
+  node.stream_ops = stream_ops;
+}
+
+async function boot(m) {
+  // m.files maps asset name -> same-origin URL under vendor/qemu/ (resolved
+  // by the host against its own module URL).
+  const urls = new Map(Object.entries(m.files));
+
+  // MEMFS payload (BIOS roms + kernel + disk image [+ saved state]) fetched
+  // up front; written into /pack in preRun below.
+  const packEntries = [];
+  for (const name of m.pack) {
+    const resp = await fetch(urls.get(name));
+    if (!resp.ok) throw new Error(`fetch ${name}: ${resp.status}`);
+    packEntries.push([name, new Uint8Array(await resp.arrayBuffer())]);
+  }
+  // Derived x86 profiles boot a remote disk image: fetch it whole into
+  // MEMFS as /pack/media.img, streaming progress to the BootProgress seam.
+  // Lazy (part-streamed) media skips the prefetch entirely — the MEMFS file
+  // is created as a lazy view in preRun (createLazyPartsFile below).
+  // no-referrer: the v86 image host (i.copy.sh) 403s any request carrying a
+  // Referer, and a worker's fetches don't inherit the page's referrer meta.
+  if (m.media && !m.media.lazy) {
+    const resp = await fetch(m.media.url, { referrerPolicy: "no-referrer" });
+    if (!resp.ok) throw new Error(`fetch boot image: ${resp.status}`);
+    const fileName = m.media.url.split("/").pop();
+    const chunks = [];
+    let loaded = 0;
+    const reader = resp.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loaded += value.byteLength;
+      self.postMessage({ type: "download-progress", loaded, total: m.media.size, fileName });
+    }
+    const image = new Uint8Array(loaded);
+    let off = 0;
+    for (const c of chunks) {
+      image.set(c, off);
+      off += c.byteLength;
+    }
+    packEntries.push(["media.img", image]);
+  }
+  const savedState = m.savedState ? new Uint8Array(m.savedState) : null;
+
+  // Warm the disk fetch worker before the engine can issue a (synchronous)
+  // lazy-disk read — see warmDiskWorker's note on the deadlock this avoids.
+  // A downloaded image (media.blob, #605) reads via FileReaderSync instead —
+  // no fetch bridge to warm.
+  if (m.media?.lazy && !m.media.blob) await warmDiskWorker();
+
+  const factory = (await import(/* @vite-ignore */ urls.get(m.engineJs))).default;
+
+  const config = {
+    arguments: m.args,
+    // Pthread workers bootstrap themselves from the main script: the ES6
+    // worker stub does a bare `import(urlOrBlob)`, so this MUST be a URL
+    // string (a Blob would stringify to "[object Blob]").
+    mainScriptUrlOrBlob: urls.get(m.engineJs),
+    locateFile: (path) => urls.get(path) || path,
+    print: (text) => self.postMessage({ type: "worker-log", message: "stdout: " + text }),
+    printErr: (text) => self.postMessage({ type: "worker-log", message: text }),
+    preRun: [
+      (mod) => {
+        const FS = mod.FS;
+        FS.mkdir("/pack");
+        for (const [name, bytes] of packEntries) {
+          FS.writeFile("/pack/" + name, bytes);
+        }
+        if (m.media?.lazy) {
+          createLazyPartsFile(FS, "/pack", "media.img", m.media);
+          // snapshot=on writes its temporary qcow2 overlay to g_get_tmp_dir()
+          // → /var/tmp under emscripten, which MEMFS doesn't create by default.
+          FS.mkdir("/var");
+          FS.mkdir("/var/tmp");
+        }
+        if (savedState) {
+          FS.writeFile("/state.bin", savedState);
+        }
+      },
+    ],
+  };
+
+  engine = await factory(config);
+  frameTimer = setInterval(pumpFrame, 33);
+  // Net pump runs tighter than the frame pump — a 33ms tx latency would gate
+  // every TCP round trip; 4ms matches the C side's rx poll.
+  if (m.net) netTimer = setInterval(pumpNet, 4);
+  chrSlots = m.chrSlots || [];
+  if (chrSlots.length) {
+    chrRingSize = engine._qemu_wasm_chr_ring_size();
+    chrTimer = setInterval(pumpChr, 10);
+  }
+  if (m.clip) {
+    clipOutSeq = engine._qemu_wasm_clip_out_seq();
+    clipTimer = setInterval(pumpClip, 250);
+  }
+  self.postMessage({ type: "ready" });
+}
+
+async function saveState(id) {
+  try {
+    engine._qemu_wasm_input(CTL_SAVE, 0, 0);
+    // Poll until the synchronous save lands (status exported by the patch;
+    // the save itself runs inside one display-refresh tick). Cap at 60s.
+    const deadline = Date.now() + 60_000;
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 250));
+      const st = engine._qemu_wasm_save_status();
+      if (st === SAVE_DONE) break;
+      if (st === SAVE_FAILED) throw new Error("migration failed");
+      if (st === SAVE_IDLE) throw new Error("save did not start");
+      if (Date.now() > deadline) throw new Error("save timed out");
+    }
+    // The C side stops the VM around the save and resumes it itself.
+    const bytes = engine.FS.readFile("/state.bin");
+    self.postMessage({ type: "save-result", id, buf: bytes.buffer }, [bytes.buffer]);
+  } catch (err) {
+    self.postMessage({ type: "save-result", id, error: String(err?.message || err) });
+  }
+}
+
+self.onmessage = async (e) => {
+  const m = e.data;
+  switch (m.type) {
+    case "init":
+      try {
+        await boot(m);
+      } catch (err) {
+        self.postMessage({ type: "error", message: String(err?.message || err) });
+      }
+      break;
+    case "key": {
+      const v = qcode(m.name);
+      if (v >= 0) engine?._qemu_wasm_input(INPUT_KEY, v, m.down ? 1 : 0);
+      break;
+    }
+    case "mouse-delta":
+      engine?._qemu_wasm_input(INPUT_MOUSE_REL, m.dx, m.dy);
+      break;
+    case "mouse-button":
+      engine?._qemu_wasm_input(INPUT_MOUSE_BTN, m.mask, 0);
+      break;
+    case "mouse-wheel":
+      engine?._qemu_wasm_input(INPUT_WHEEL, m.delta, 0);
+      break;
+    case "net-recv":
+      netReceive(m.frame);
+      break;
+    case "serial-in":
+      chrReceive(m.uart, m.data);
+      break;
+    case "clip-in":
+      clipSet(m.text);
+      break;
+    case "clip-owns":
+      // Verification hook (browser→hub proof): does our peer own the hub's
+      // clipboard selection now? Answered on the next tick so a just-enqueued
+      // CTL_CLIP_SET has drained on the main loop first.
+      setTimeout(
+        () =>
+          self.postMessage({ type: "clip-owns", id: m.id, owns: !!engine?._qemu_wasm_clip_owns() }),
+        300,
+      );
+      break;
+    case "pause":
+      engine?._qemu_wasm_input(CTL_PAUSE, 0, 0);
+      break;
+    case "resume":
+      engine?._qemu_wasm_input(CTL_RESUME, 0, 0);
+      break;
+    case "reset":
+      engine?._qemu_wasm_input(CTL_RESET, 0, 0);
+      break;
+    case "save":
+      await saveState(m.id);
+      break;
+    case "destroy":
+      // Best-effort quiesce; the host terminates this worker right after,
+      // which also kills the engine's nested pthread workers.
+      if (frameTimer) clearInterval(frameTimer);
+      frameTimer = 0;
+      if (netTimer) clearInterval(netTimer);
+      netTimer = 0;
+      if (chrTimer) clearInterval(chrTimer);
+      chrTimer = 0;
+      if (clipTimer) clearInterval(clipTimer);
+      clipTimer = 0;
+      try {
+        engine?._qemu_wasm_input(CTL_PAUSE, 0, 0);
+      } catch {}
+      engine = null;
+      self.postMessage({ type: "destroyed" });
+      break;
+  }
+};

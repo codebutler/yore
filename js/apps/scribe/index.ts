@@ -32,9 +32,9 @@ import {
 import { followById } from "../../follow-by-id.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { getAllInstanceWindows } from "../../app-mount.js";
-import { markDocumentEdited, restoreDrafts, createDraft } from "../../document-window.js";
+import { markDocumentEdited, restoreDrafts, createDraft } from "../../document-window.ts";
 import { createVM } from "../../wren/index.js";
-import { needsMore, buildInterpretSource, createHistory } from "../../wren/repl.js";
+import { needsMore, buildInterpretSource, createHistory } from "../../wren/repl.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import { pathLabel } from "./store.ts";

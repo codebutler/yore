@@ -1,0 +1,229 @@
+// Net-web host. Receives `webReq` from peers, serves pages out of the
+// configured site root, and sends `webResp` back. Security policy:
+//
+// • Only files at or under the site root are reachable; the path is
+//   site-relative (the site root is the peer-visible '/').
+// • Page bodies are run through the PHP-style renderer (render.js) before
+//   sending, so script source never leaves this machine.
+// • No writes — the web protocol is read-only over the wire.
+//
+// One fixed site per machine. The host serves the DEPLOYED copy at
+// PUBLIC_ROOT (/Home/Library/Web/Public) — Weave's authoring source at
+// SITE_ROOT (/Home/Site) is the working tree, and edits don't reach peers
+// until the author hits Publish. Both dirs are seeded at site creation with
+// the same starter, so "never published" isn't a special case here.
+// Responses carry our hostname so the client can label this pubkey.
+
+import { stat as vfsStat, list as vfsList } from "../vfs/index.js";
+import { KIND_INFO, KIND_GET, KIND_POST, MAX_BYTES, PROTOCOL_VERSION } from "./protocol.ts";
+import { getActions } from "./lobby.ts";
+import { PUBLIC_ROOT, getWebIdentity, getServingEnabledSync } from "./config.js";
+import { renderPage } from "./render.ts";
+import { logRequest } from "./request-log.ts";
+
+let started = false;
+
+interface WebResp {
+  ok: boolean;
+  data?: any;
+  error?: string;
+}
+
+export function start() {
+  if (started) return;
+  const actions = getActions();
+  if (!actions) return;
+  actions.recvReq(handleRequest);
+  started = true;
+}
+
+export function stop() {
+  started = false;
+}
+
+// Core request logic — returns a response object. Shared by the wire
+// handler (handleRequest) and the in-process loopback (handleLocal), so a
+// peer's request and your own self-request run the exact same path.
+async function serve(payload: {
+  v: number;
+  kind: any;
+  path: any;
+  query: any;
+  body: any;
+}): Promise<WebResp> {
+  if (!payload || payload.v !== PROTOCOL_VERSION) return { ok: false, error: "EPROTO" };
+  if (!getServingEnabledSync()) return { ok: false, error: "EDISABLED" };
+  switch (payload.kind) {
+    case KIND_INFO:
+      return doInfo();
+    case KIND_GET:
+      return servePage(payload.path, { query: payload.query || {}, method: "GET", post: {} });
+    case KIND_POST:
+      return servePage(payload.path, { query: {}, method: "POST", post: payload.body || {} });
+    default:
+      return { ok: false, error: "EINVAL" };
+  }
+}
+
+async function handleRequest(
+  payload: { v: number; reqId: any; kind: any; path: any; query: any; body: any },
+  peerId: any,
+) {
+  const actions = getActions();
+  if (!actions) return;
+  const reqId = payload && payload.reqId;
+  if (!reqId) return;
+  const t0 = performance.now();
+  let resp: WebResp;
+  try {
+    resp = await serve(payload);
+  } catch (e) {
+    console.warn("[net-web/host] handler threw:", e);
+    resp = { ok: false, error: "EINTERNAL" };
+  }
+  logRequest({
+    time: Date.now(),
+    // peerId is a string for real peers, but the network layer's loopback
+    // delivery uses a Symbol (SELF) — normalize so the log's contract stays
+    // "peer is a string". Symbol → "self"; anything else non-string → "self".
+    peer: typeof peerId === "string" ? peerId : "self",
+    kind: payload?.kind ?? "?",
+    path: payload?.path || "",
+    ok: !!resp.ok,
+    error: resp.error,
+    ms: Math.round(performance.now() - t0),
+  });
+  try {
+    actions.sendResp({ ...resp, v: PROTOCOL_VERSION, reqId }, peerId);
+  } catch (e) {
+    console.warn("[net-web/host] resp send failed:", e);
+  }
+}
+
+// Site-relative path → cleaned '/...'; rejects `..` escapes. '' / '/' map
+// to the site root.
+function normalizeRel(p: string) {
+  if (typeof p !== "string" || p === "") return "/";
+  if (!p.startsWith("/")) p = "/" + p;
+  const out = [];
+  for (const seg of p.split("/")) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") return null;
+    out.push(seg);
+  }
+  return "/" + out.join("/");
+}
+
+// Pages (markdown-ish records) directly in `dir` — site-relative paths.
+// Used for the info response's page list.
+async function listPages(dir: string) {
+  let entries = [];
+  try {
+    entries = await vfsList(dir);
+  } catch {
+    return [];
+  }
+  return entries
+    .filter((e: { type: string }) => e.type === "webpage" || e.type === "note")
+    .map((e: { name: any; path: string | any[] }) => ({
+      name: e.name,
+      path: e.path.slice(PUBLIC_ROOT.length),
+    }));
+}
+
+// Recognized index filenames, in priority order — html before md is a
+// deliberate, documented choice (matching conventional web servers) so the
+// pick is stable when a folder has BOTH index.html and index.md, rather than
+// an accident of alphabetical sorting.
+const INDEX_NAMES = ["index.html", "index.htm", "index.md", "index.markdown"];
+const INDEX_RE = /^index(\.\w+)?$/i;
+
+// A folder's landing page: the highest-priority index.* present, else any
+// other index.*, else the first page (so a populated folder still resolves),
+// else null. Returns the full VFS path. This is the directory-index rule —
+// requesting "/" or "/blog/" serves the index inside that folder.
+async function folderIndex(fullDir: string) {
+  let entries = [];
+  try {
+    entries = await vfsList(fullDir);
+  } catch {
+    return null;
+  }
+  const pages = entries
+    .filter((e: { type: string }) => e.type === "webpage" || e.type === "note")
+    .sort((a: { name: string }, b: { name: any }) => a.name.localeCompare(b.name));
+  for (const name of INDEX_NAMES) {
+    const hit = pages.find((e: { name: string }) => e.name.toLowerCase() === name);
+    if (hit) return hit.path;
+  }
+  const anyIndex = pages.find((e: { name: string }) => INDEX_RE.test(e.name));
+  return (anyIndex || pages[0])?.path ?? null;
+}
+
+async function doInfo(): Promise<WebResp> {
+  const { hostname } = await getWebIdentity();
+  const home = await folderIndex(PUBLIC_ROOT);
+  return {
+    ok: true,
+    data: {
+      hostname,
+      home: home ? home.slice(PUBLIC_ROOT.length) : null,
+      pages: await listPages(PUBLIC_ROOT),
+    },
+  };
+}
+
+// Render the page at relPath with the request context (query / method /
+// post). Shared by GET and POST — the only difference is what data the
+// page's scripts see (POST carries a body; GET doesn't), so a reload (GET,
+// no body) re-runs read-only and never repeats a POST's mutation.
+//
+// A request that resolves to a folder (the root, or any subfolder like
+// "/blog/") serves that folder's index page, so surf://host/ and
+// surf://host/blog/ both land on a page.
+async function servePage(
+  relPath: any,
+  reqCtx: { query?: any; method?: string; post?: any },
+): Promise<WebResp> {
+  const rel0 = normalizeRel(relPath);
+  if (rel0 == null) return { ok: false, error: "EINVAL" };
+  let full = rel0 === "/" ? PUBLIC_ROOT : PUBLIC_ROOT + rel0;
+  let rec;
+  try {
+    rec = await vfsStat(full);
+  } catch {
+    return { ok: false, error: "ENOENT" };
+  }
+  if (rec && rec.type === "folder") {
+    const indexPath = await folderIndex(full);
+    if (!indexPath) return { ok: false, error: "ENOENT" };
+    full = indexPath;
+    try {
+      rec = await vfsStat(full);
+    } catch {
+      return { ok: false, error: "ENOENT" };
+    }
+  }
+  if (!rec || (rec.type !== "webpage" && rec.type !== "note"))
+    return { ok: false, error: "ENOENT" };
+
+  const rel = full.slice(PUBLIC_ROOT.length) || "/";
+  const body = typeof rec.body === "string" ? rec.body : "";
+  let rendered;
+  try {
+    rendered = await renderPage(body, { path: rel, ...reqCtx });
+  } catch (e) {
+    console.warn("[net-web/host] render failed:", e);
+    rendered = body;
+  }
+  if (typeof rendered === "string" && rendered.length > MAX_BYTES) {
+    return { ok: false, error: "ETOOBIG" };
+  }
+  // Include our hostname so the client can show a friendly label for this
+  // pubkey even if it never saw our presence broadcast.
+  const { hostname } = await getWebIdentity();
+  return {
+    ok: true,
+    data: { type: "webpage", name: rec.name, path: rel, body: rendered, hostname },
+  };
+}

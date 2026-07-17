@@ -9,7 +9,7 @@
 // covered by the root tsconfig.json's strict `.ts` check like every other
 // file under js/.
 
-import { wireIframeNav } from "../../net-web/iframe-nav.js";
+import { wireIframeNav } from "../../net-web/iframe-nav.ts";
 
 export interface FrameNavHandlers {
   onLink: (href: string) => void;

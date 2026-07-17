@@ -31,9 +31,9 @@ import {
   textFromOsc52,
   parseSimpleNotification,
   createKittyNotifications,
-} from "./term-protocol.js";
-import { createDynamicColors } from "./term-colors.js";
-import { parseOsc133 } from "./term-marks.js";
+} from "./term-protocol.ts";
+import { createDynamicColors } from "./term-colors.ts";
+import { parseOsc133 } from "./term-marks.ts";
 import { currentTheme, onThemeChange } from "./term-theme.ts";
 import type { TerminalRenderer, PromptMark } from "./renderer-types.ts";
 
@@ -208,7 +208,7 @@ export function createXtermRenderer(): TerminalRenderer {
   });
   const scanOsc = createOscScanner((code: string, payload: string, terminator: string) => {
     if (colors.handle(code, payload, terminator)) return; // 10/11/12, 4/104, 110-112
-    if (code === "7") for (const cb of cwdCbs) cb(pathFromOsc7(payload));
+    if (code === "7") for (const cb of cwdCbs) cb(pathFromOsc7(payload) as string);
     else if (code === "52") {
       const text = textFromOsc52(payload);
       if (text != null) for (const cb of clipboardCbs) cb(text);

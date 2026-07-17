@@ -12,9 +12,9 @@ import { current as currentIdentity } from "../../../identity.js";
 import { requestAttention } from "../../../window-actions.js";
 import { beep } from "../../../audio.js";
 import { now } from "../../../time.js";
-import { sendChatMessage, localEcho, roomTopic, setTopic } from "../rooms.js";
-import { getRoster } from "../../../buzz/presence.js";
-import { PRELUDE } from "./prelude.js";
+import { sendChatMessage, localEcho, roomTopic, setTopic } from "../rooms.ts";
+import { getRoster } from "../../../buzz/presence.ts";
+import { PRELUDE } from "./prelude.ts";
 import { append as consoleAppend } from "./console.ts";
 import { WINDOW_SEL } from "../../../window-manager/window-el.js";
 

@@ -137,7 +137,7 @@ async function startSession() {
   // so a boot where the user turned it off doesn't pull in the tcpip stack at
   // all. (Key mirrors ENABLED_KEY in js/vnet/index.js.) Fire-and-forget.
   if (localStorage.getItem("cb.vnet.enabled") !== "0") {
-    import("./vnet/index.js").then((vnet) => vnet.restore());
+    import("./vnet/index.ts").then((vnet) => vnet.restore());
   }
 
   // Host-folder mounts (File System Access API): re-mount every
@@ -225,5 +225,5 @@ if (
   /\/pr-\d+\//.test(location.pathname) ||
   new URLSearchParams(location.search).has("previewstamp")
 ) {
-  import("./preview-stamp.js").then((m) => m.initPreviewStamp());
+  import("./preview-stamp.ts").then((m) => m.initPreviewStamp());
 }

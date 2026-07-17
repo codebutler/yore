@@ -55,8 +55,8 @@ import {
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { isMobile } from "../../mobile.js";
 import { storage } from "../../app-state.js";
-import { escapeHtml, wrapPageDoc } from "../../markdown.js";
-import { getServers, onServersChanged, onReady } from "../../net-web/index.js";
+import { escapeHtml, wrapPageDoc } from "../../markdown.ts";
+import { getServers, onServersChanged, onReady } from "../../net-web/index.ts";
 import { networkState } from "../../network/index.js";
 import {
   buildGetFormUrl,

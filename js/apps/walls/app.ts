@@ -17,7 +17,7 @@ const shellSheet = importCss(import.meta.url, "../../lib/toy-shell.css");
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
 import { tooltip } from "../../tooltip.js";
-import * as ToyShellRaw from "../../lib/toy-shell.js";
+import * as ToyShellRaw from "../../lib/toy-shell.ts";
 import type {
   CreateGameFn,
   ToyGameHandle,
@@ -25,7 +25,7 @@ import type {
   ToyHost,
   ToyShellModule,
 } from "../../lib/toy-shell-types.ts";
-import { createGame as createGameRaw } from "./game.js";
+import { createGame as createGameRaw } from "./game.ts";
 
 const ToyShell = ToyShellRaw as unknown as ToyShellModule;
 const createGame = createGameRaw as unknown as CreateGameFn;

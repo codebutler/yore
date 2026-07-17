@@ -149,6 +149,15 @@ export function isStandardVerb(verb) {
  * the Wren stdlib wires it (js/scripting/permissions.js) — Butler's
  * tell_app tool and in-realm direct callers stay ungated.
  */
+/**
+ * @param {{
+ *   registry: any,
+ *   wm: any,
+ *   serialize?: (v: any) => any,
+ *   dictionary?: { getVerbDecl: (apps: any, appId: any, verb: any) => any, validateArgs: (decl: any, args: any, ctx?: string) => any } | null,
+ *   checkPermission?: ((id: any, verb: any, label: any) => Promise<void>) | null,
+ * }} opts
+ */
 export function createAppDispatcher({
   registry,
   wm,
@@ -438,6 +447,7 @@ export function createAppDispatcher({
   //     targeting every app already uses picks exactly that window. Omitted →
   //     today's frontmost behavior. Intent verbs only — Standard Suite verbs
   //     are app-level (use the Win proxy's focus/minimize for those).
+  /** @param {any} [opts] */
   async function tell(id, verb, args, opts = null) {
     entryOrThrow(registry, id);
     const timeout = opts?.timeout ?? null;

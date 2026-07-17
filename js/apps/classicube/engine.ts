@@ -42,8 +42,8 @@
 // opaque at that boundary (see index.ts's own comment) — this file itself
 // still gets the same DOM-typed, zero-`any` treatment as every other driver.
 
-import { adaptShadowCanvas, installCanvasRefocus } from "../../wasm-canvas.js";
-import { releaseSlot } from "../../emscripten-slot.js";
+import { adaptShadowCanvas, installCanvasRefocus } from "../../wasm-canvas.ts";
+import { releaseSlot } from "../../emscripten-slot.ts";
 import { WINDOW_SEL } from "../../window-manager/window-el.js";
 import type { EmscriptenModuleConfig, EmscriptenModuleInstance } from "../../emscripten-types.ts";
 

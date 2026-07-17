@@ -13,7 +13,7 @@
 // ./sounds.js (play); this file only wires them to the canvas + input + HUD.
 
 import { createGame, stepGame, renderGame } from "./game.ts";
-import { play as playFx } from "./sounds.js";
+import { play as playFx } from "./sounds.ts";
 
 const W = 512;
 const H = 342;

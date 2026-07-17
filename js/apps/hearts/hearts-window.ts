@@ -11,9 +11,9 @@
 // stay untouched.
 
 import * as hearts from "./hearts.ts";
-import { makeHistory } from "../../card-engine/history.js";
-import { play as sfx } from "../../card-engine/sfx.js";
-import { getState, setState, recordWin, recordLoss } from "../../card-engine/persist.js";
+import { makeHistory } from "../../card-engine/history.ts";
+import { play as sfx } from "../../card-engine/sfx.ts";
+import { getState, setState, recordWin, recordLoss } from "../../card-engine/persist.ts";
 import { GAME_ID } from "./store.ts";
 
 // The classic style.css board rules, verbatim minus the `.hearts-app`/

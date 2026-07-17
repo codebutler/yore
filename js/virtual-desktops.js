@@ -185,7 +185,7 @@ export async function switchToDesktop(target) {
   animating = true;
   const outgoing = current;
   try {
-    const { primeCube, runCube } = await import("./window-effects/cube.js");
+    const { primeCube, runCube } = await import("./window-effects/cube.ts");
     // The first capture (the outgoing desktop) would otherwise flash the whole
     // screen to the page void for the 2-frame capture-blank, since nothing has
     // covered the screen yet. Lay an opaque cover (the last face of this desktop
@@ -335,7 +335,7 @@ export function initVirtualDesktops() {
     const warm = () => {
       if (warmed) return;
       warmed = true;
-      import("./window-effects/cube.js").then((m) => m.warmCube?.()).catch(() => {});
+      import("./window-effects/cube.ts").then((m) => m.warmCube?.()).catch(() => {});
     };
     const ric = window.requestIdleCallback;
     if (ric) ric(warm, { timeout: 1500 });

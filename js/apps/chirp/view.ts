@@ -42,8 +42,8 @@ import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
 import { loadAppModule } from "../../app-registry.js";
 import { networkState } from "../../network/index.js";
 import { now } from "../../time.js";
-import { setLastReadTs } from "../../chirp/store.js";
-import { getMedia, hasMedia, putMedia } from "../../chirp/store.js";
+import { setLastReadTs } from "../../chirp/store.ts";
+import { getMedia, hasMedia, putMedia, type MediaRec } from "../../chirp/store.ts";
 import {
   like as netLike,
   post as netPost,
@@ -54,8 +54,8 @@ import {
   search as netSearch,
   setRelayMode,
   isRelayMode,
-} from "../../chirp/net.js";
-import { MAX_MEDIA_BYTES, MediaTooLargeError, mediaKind, prepareMedia } from "../../chirp/media.js";
+} from "../../chirp/net.ts";
+import { MAX_MEDIA_BYTES, MediaTooLargeError, mediaKind, prepareMedia } from "../../chirp/media.ts";
 import {
   addToList,
   createList,
@@ -69,8 +69,8 @@ import {
   unblock as doUnblock,
   mute as doMute,
   unmute as doUnmute,
-} from "../../chirp/lists.js";
-import { getRelayStats } from "../../chirp/store.js";
+} from "../../chirp/lists.ts";
+import { getRelayStats } from "../../chirp/store.ts";
 import {
   linkLabel,
   MAX_CHARS,
@@ -240,7 +240,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     const kind = mediaKind(media.mime) || "image";
     (async () => {
       let rec = (await hasMedia(media.hash)) ? await getMedia(media.hash) : null;
-      if (!rec) rec = await netRequestMedia(ev.author, media.hash);
+      if (!rec) rec = (await netRequestMedia(ev.author, media.hash)) as MediaRec | null;
       if (!rec || !rec.blob) return;
       const url = URL.createObjectURL(rec.blob);
       if (kind === "video") {
@@ -428,7 +428,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   async function attachMediaFromPicker(): Promise<void> {
     openFilePicker("image/*,video/*,audio/*", async (file) => {
       try {
-        const prepared: any = await prepareMedia(file);
+        const prepared: any = await prepareMedia(file as Blob);
         await putMedia(prepared.hash, {
           blob: prepared.blob,
           mime: prepared.mime,
@@ -669,7 +669,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         "background",
         computed(() => (unread.get() ? accent(0.08) : "transparent")),
       )
-      .onClick(() => openThread(store.knownEvents.get(n.targetId) || n.event));
+      .onClick(() =>
+        openThread((n.targetId ? store.knownEvents.get(n.targetId) : null) || n.event),
+      );
     row.child(
       new Box().child(new Icon(glyphName(NOTIF_GLYPH[n.kind])).w(16).h(16).color(accent(1))),
     );

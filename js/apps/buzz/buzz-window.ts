@@ -24,7 +24,7 @@
 // either as chrome, not "outside".
 
 import { PICKER_EMOJI } from "./buzz-model.ts";
-import { identiconSvg } from "../../identicon.js";
+import { identiconSvg } from "../../identicon.ts";
 import { openPopover, type PopoverHandle, type Bounds } from "../../../sdk/gui/surface.ts";
 import { openListbox, type ListboxHandle } from "../../../sdk/gui/listbox.ts";
 import { Box, Span, Widget, accent, bgWindow } from "../../../sdk/gui/toolkit.ts";

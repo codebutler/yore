@@ -8,7 +8,7 @@
 // from the no-DOM gate), zero `any`. index.ts stays DOM-free by calling these
 // seams; the `.hostEl()` element arrives as `unknown` and is cast once.
 
-import { getPreviewRenderer } from "../../mail/preview-renderers.js";
+import { getPreviewRenderer } from "../../mail/preview-renderers.ts";
 import { customDialog } from "../../dialog.js";
 import { Box, Input, Checkbox } from "../../../sdk/gui/toolkit.ts";
 

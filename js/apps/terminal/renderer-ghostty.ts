@@ -40,9 +40,9 @@ import {
   createKittyNotifications,
   encodeMouse,
   mouseTrackingMode,
-} from "./term-protocol.js";
-import { ANSI_KEYS, createDynamicColors } from "./term-colors.js";
-import { createPromptMarks, parseOsc133 } from "./term-marks.js";
+} from "./term-protocol.ts";
+import { ANSI_KEYS, createDynamicColors } from "./term-colors.ts";
+import { createPromptMarks, parseOsc133 } from "./term-marks.ts";
 import { currentTheme, onThemeChange } from "./term-theme.ts";
 import type { TerminalRenderer, PromptMark } from "./renderer-types.ts";
 

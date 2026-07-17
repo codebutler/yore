@@ -19,8 +19,8 @@ import * as klondike from "./games/klondike.ts";
 import * as freecell from "./games/freecell.ts";
 import * as spider from "./games/spider.ts";
 import * as pyramid from "./games/pyramid.ts";
-import { makeHistory } from "../../card-engine/history.js";
-import { isMuted, setMuted, play as sfx } from "../../card-engine/sfx.js";
+import { makeHistory } from "../../card-engine/history.ts";
+import { isMuted, setMuted, play as sfx } from "../../card-engine/sfx.ts";
 import {
   getMeta,
   setMeta,
@@ -28,7 +28,7 @@ import {
   setState,
   recordWin,
   recordLoss,
-} from "../../card-engine/persist.js";
+} from "../../card-engine/persist.ts";
 import { notify } from "../../notify.js";
 import { GAME_ORDER, GAME_LABELS, isGameId, cycleDifficulty, formatStatsValue } from "./store.ts";
 import type { GameCtx, GameHandle, GameModule } from "./games/types.ts";

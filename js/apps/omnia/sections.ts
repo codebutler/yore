@@ -4,10 +4,10 @@
 // buildSections(). All content is public-domain, shipped on the on-demand
 // Omnia disc package (issue #288) and read off the mounted volume via the VFS.
 
-import { ensureDisc } from "../../packages/install.js";
-import { readMaybeGzText } from "../../packages/gz.js";
+import { ensureDisc } from "../../packages/install.ts";
+import { readMaybeGzText } from "../../packages/gz.ts";
 import { readBlob, stat as vfsStat } from "../../vfs/index.js";
-import { queryTerms, shardsForTerms, rankDocs } from "../../omnia/fts.js";
+import { queryTerms, shardsForTerms, rankDocs } from "../../omnia/fts.ts";
 
 export const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];
 
@@ -181,7 +181,11 @@ function makeEncyclopedia(): Section {
         return new Map(arr); // [docNum, tf] pairs
       };
       const titleOf = (docNum: number) => idToEntry!.get(docIds![docNum])?.title;
-      const ranked: number[] = rankDocs(terms, postingsFor, titleOf);
+      const ranked: number[] = rankDocs(
+        terms,
+        postingsFor as Parameters<typeof rankDocs>[1],
+        titleOf as Parameters<typeof rankDocs>[2],
+      );
       const out: Entry[] = [];
       for (const docNum of ranked) {
         const e = idToEntry.get(docIds![docNum]);

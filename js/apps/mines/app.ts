@@ -7,7 +7,7 @@
 
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import * as ToyShellRaw from "../../lib/toy-shell.js";
+import * as ToyShellRaw from "../../lib/toy-shell.ts";
 import type {
   CreateGameFn,
   ToyGameHandle,
@@ -21,7 +21,7 @@ import { importCss } from "../../css-import.js";
 // Adopt the same sheet into the root via the `styles` manifest field —
 // importCss is per-URL cached, so this shares the one sheet, no duplication.
 const shellSheet = importCss(import.meta.url, "../../lib/toy-shell.css");
-import { createGame as createGameRaw } from "./game.js";
+import { createGame as createGameRaw } from "./game.ts";
 
 const ToyShell = ToyShellRaw as unknown as ToyShellModule;
 const createGame = createGameRaw as unknown as CreateGameFn;

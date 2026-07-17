@@ -9,7 +9,7 @@
 // builds a fresh instance per launch (the factory-closure rule).
 
 import { computed, signal, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";
-import { makeFreshChat } from "./storage.js";
+import { makeFreshChat } from "./storage.ts";
 import { statusLabelText } from "./butler-model.ts";
 
 export interface ChatMessage {

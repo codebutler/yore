@@ -48,7 +48,7 @@ import {
 // Type-only — erased at runtime, so CodeMirror is NOT pulled into the shared
 // toolkit bundle. CodeEditor loads js/code-editor.js via dynamic import() at
 // mount time (see #mount), so apps that never use an editor pay nothing.
-import type { createCodeEditor } from "../../js/code-editor.js";
+import type { createCodeEditor } from "../../js/code-editor.ts";
 import {
   styleRule,
   styleKeyframes,
@@ -4246,7 +4246,7 @@ export class CodeEditor extends Widget {
   async #mount(): Promise<void> {
     if (this.#mounted) return;
     this.#mounted = true;
-    const { createCodeEditor } = await import("../../js/code-editor.js");
+    const { createCodeEditor } = await import("../../js/code-editor.ts");
     this.#handle = createCodeEditor({
       parent: this.el,
       doc: this.#doc,
@@ -4276,7 +4276,7 @@ export class CodeEditor extends Widget {
   /** 'markdown' | 'html' | 'wren' | null (plain) — live-updatable after mount. */
   language(lang: string | null): this {
     this.#language = lang;
-    this.#handle?.setLanguage(lang ?? undefined);
+    this.#handle?.setLanguage(lang);
     return this;
   }
 
@@ -4625,7 +4625,10 @@ export class Select extends Widget {
     // `.value()`, may set `_value` again in the same tick), the two ends up
     // retriggering each other forever (issue #554 PR-B1: a `Select` built
     // inside Burst's panels.ts `bindWidget` blew the stack on first render).
-    if (selectable.length && !selectable.some((o) => o.value === untrack(() => this._value.get()))) {
+    if (
+      selectable.length &&
+      !selectable.some((o) => o.value === untrack(() => this._value.get()))
+    ) {
       this._value.set(selectable[0].value);
     }
   }

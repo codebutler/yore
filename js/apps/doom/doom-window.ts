@@ -16,8 +16,8 @@
 // scanning). Single-player never touches the network.
 
 import { alertDialog } from "../../dialog.js";
-import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.js";
-import * as net from "./net.js";
+import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
+import * as net from "./net.ts";
 
 // One lobby match row (net.js is checkJs:false — typed at the seam).
 interface LobbyMatch {

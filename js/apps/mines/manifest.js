@@ -8,7 +8,7 @@ export const wallpaperManifest = {
   kind: "game",
   category: "wallpaper",
   icon: "px-bomb",
-  module: () => import("./index.js"),
+  module: () => import("./index.ts"),
 };
 
 export const appManifest = {

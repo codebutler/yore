@@ -20,7 +20,7 @@
 //     image               → { dataURL }  (full-canvas baseline blit — the
 //                            host's pre-share artwork, seeded once at start)
 
-import { stampLine, strokeRect, strokeEllipse, floodFill } from "../../pixel-draw.js";
+import { stampLine, strokeRect, strokeEllipse, floodFill } from "../../pixel-draw.ts";
 import type { PaintDraft } from "./paint-window.ts";
 
 const ERASER_COLOR = "#ffffff";

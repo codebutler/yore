@@ -14,7 +14,7 @@ import {
   welcomeMarkdown,
   type VerbSpec,
 } from "./content.ts";
-import { moduleApiMarkdown, systemApiIndexMarkdown } from "./api-doc.js";
+import { moduleApiMarkdown, systemApiIndexMarkdown } from "./api-doc.ts";
 
 export const TITLE = "Help";
 

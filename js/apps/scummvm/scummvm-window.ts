@@ -18,7 +18,7 @@
 
 import { isMobile } from "../../mobile.js";
 import { alertDialog } from "../../dialog.js";
-import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.js";
+import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
 import { WINDOW_SEL } from "../../window-manager/window-el.js";
 
 // The classic template.html stage, verbatim (SDL/emscripten looks the canvas up

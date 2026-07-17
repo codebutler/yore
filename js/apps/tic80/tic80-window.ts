@@ -19,9 +19,9 @@
 // cartridges are copied into /Home/TIC-80 (into the VFS, so Filer deletes stick).
 
 import { write, readBlob } from "../../vfs/index.js";
-import { readVfsTree, ensureVfsDir, createVfsMirror } from "../../wasm-fs/index.js";
+import { readVfsTree, ensureVfsDir, createVfsMirror } from "../../wasm-fs/index.ts";
 import { alertDialog } from "../../dialog.js";
-import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.js";
+import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
 import { WINDOW_SEL } from "../../window-manager/window-el.js";
 import type { FsBridge, EngineInstance } from "./engine.ts";
 

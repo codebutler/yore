@@ -153,7 +153,7 @@ function loadEngine() {
   return (enginePromise ??= Promise.all([
     import("../sdk/gui/toolkit.ts"),
     import("../sdk/gui/surface.ts"),
-    import("./app-styles.js"),
+    import("./app-styles.ts"),
     // Side-effect only: registers the toolkit's Glyph-widget icon provider
     // (setGlyphProvider → paintGlyph). Without this, a Glyph widget built
     // before any toolkit app window has ever mounted would silently paint

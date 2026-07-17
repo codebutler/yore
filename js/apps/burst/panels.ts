@@ -50,7 +50,7 @@ import {
   alignInDoc,
   alignObjects,
   distributeObjects,
-} from "./model.js";
+} from "./model.ts";
 
 // ── Domain shapes (the panel-facing subset — see file header) ──────────
 export type BurstId = number | string;
@@ -161,6 +161,29 @@ export interface BurstPanelsHandle {
   root: Widget;
   renderProps(objs: BurstObj[], doc: BurstDoc): void;
   renderLayers(doc: BurstDoc, selectedId: BurstId | null, activeLayerId: BurstId | null): void;
+}
+
+// model.ts (the pure scene-graph core) re-derives its own structural BurstObj
+// per call site from a tangle of duplicated imports (a pre-existing issue in
+// that file, out of scope here) — some resolve to burst-window.ts's superset
+// BurstObj (extra x/y/w/h/… geometry fields) rather than this file's canonical
+// panel-facing shape. The panel only ever reads/mutates the canonical fields,
+// so a same-object cast at the seam is safe (no behavior change, just satisfies
+// whichever structural shape that particular model.ts signature landed on).
+function asModelArg<Fn extends (arg: any, ...rest: any[]) => any>(
+  obj: BurstObj,
+): Parameters<Fn>[0] {
+  return obj as unknown as Parameters<Fn>[0];
+}
+function asModelDoc<Fn extends (arg: any, doc: any, ...rest: any[]) => any>(
+  doc: BurstDoc,
+): Parameters<Fn>[1] {
+  return doc as unknown as Parameters<Fn>[1];
+}
+function asModelArgs<Fn extends (arg: any, ...rest: any[]) => any>(
+  objs: BurstObj[],
+): Parameters<Fn>[0] {
+  return objs as unknown as Parameters<Fn>[0];
 }
 
 // ── Small recipes shared by every panel row (measured against the classic
@@ -353,14 +376,20 @@ function styleSwatchColor(fill: BurstFill | null | undefined): string {
 function buildMultiArrange(container: Box, list: BurstObj[], cb: BurstPanelsCallbacks): void {
   container.child(sectionTitle(`${list.length} selected`));
   container.child(sectionTitle("Align"));
-  container.child(alignBar((where) => cb.commitMany((objs) => alignObjects(objs, where))));
+  container.child(
+    alignBar((where) =>
+      cb.commitMany((objs) => alignObjects(asModelArgs<typeof alignObjects>(objs), where)),
+    ),
+  );
 
   if (list.length >= 3) {
     container.child(sectionTitle("Distribute"));
     const dbar = new Box().flexRow().gap(2).mT(4);
     dbar.child(
       iconButton("align-middle", "Horizontally", () =>
-        cb.commitMany((objs) => distributeObjects(objs, "h")),
+        cb.commitMany((objs) =>
+          distributeObjects(asModelArgs<typeof distributeObjects>(objs), "h"),
+        ),
       )
         .w(26)
         .h(24)
@@ -368,7 +397,9 @@ function buildMultiArrange(container: Box, list: BurstObj[], cb: BurstPanelsCall
     );
     dbar.child(
       iconButton("align-middle-vert", "Vertically", () =>
-        cb.commitMany((objs) => distributeObjects(objs, "v")),
+        cb.commitMany((objs) =>
+          distributeObjects(asModelArgs<typeof distributeObjects>(objs), "v"),
+        ),
       )
         .w(26)
         .h(24)
@@ -502,7 +533,13 @@ function buildArrangeSection(
   cb: BurstPanelsCallbacks,
 ): void {
   container.child(sectionTitle("Align to canvas"));
-  container.child(alignBar((where) => cb.commit(() => alignInDoc(obj, doc, where))));
+  container.child(
+    alignBar((where) =>
+      cb.commit(() =>
+        alignInDoc(asModelArg<typeof alignInDoc>(obj), asModelDoc<typeof alignInDoc>(doc), where),
+      ),
+    ),
+  );
 }
 
 function buildFillSection(container: Box, obj: BurstObj, cb: BurstPanelsCallbacks): void {
@@ -519,7 +556,7 @@ function buildFillSection(container: Box, obj: BurstObj, cb: BurstPanelsCallback
           { value: "radial", label: "Radial" },
         ],
         fill.type,
-        (v) => cb.commit(() => (obj.fill = convertFill(obj.fill, v) as BurstFill)),
+        (v) => cb.commit(() => (obj.fill = convertFill(fill, v) as BurstFill)),
       ),
     ),
   );
@@ -750,7 +787,7 @@ function buildEffectsSection(container: Box, obj: BurstObj, cb: BurstPanelsCallb
     ],
     "",
     (v) => {
-      if (v) cb.commit(() => addEffect(obj, v));
+      if (v) cb.commit(() => addEffect(asModelArg<typeof addEffect>(obj), v));
     },
   ).minW(72);
   container.child(sectionTitle("Effects").child(addSelect));
@@ -759,9 +796,21 @@ function buildEffectsSection(container: Box, obj: BurstObj, cb: BurstPanelsCallb
     const tools = new Box()
       .inlineFlex()
       .gap(1)
-      .child(iconButton("chevron-up", "Move up", () => cb.commit(() => moveEffect(obj, i, -1))))
-      .child(iconButton("chevron-down", "Move down", () => cb.commit(() => moveEffect(obj, i, 1))))
-      .child(iconButton("close", "Remove", () => cb.commit(() => removeEffect(obj, i))));
+      .child(
+        iconButton("chevron-up", "Move up", () =>
+          cb.commit(() => moveEffect(asModelArg<typeof moveEffect>(obj), i, -1)),
+        ),
+      )
+      .child(
+        iconButton("chevron-down", "Move down", () =>
+          cb.commit(() => moveEffect(asModelArg<typeof moveEffect>(obj), i, 1)),
+        ),
+      )
+      .child(
+        iconButton("close", "Remove", () =>
+          cb.commit(() => removeEffect(asModelArg<typeof removeEffect>(obj), i)),
+        ),
+      );
     container.child(
       new Box()
         .flexRow()

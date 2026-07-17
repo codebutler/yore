@@ -27,7 +27,7 @@
 
 import { mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { tokenize, shardKey } from "../../js/omnia/fts.js";
+import { tokenize, shardKey } from "../../js/omnia/fts.ts";
 
 const ENC_DIR = fileURLToPath(new URL("../../data/omnia/encyclopedia/", import.meta.url));
 const OUT_DIR = `${ENC_DIR}fts/`;

@@ -106,7 +106,7 @@ export class Process {
   }
 
   /** Install the kernel's hard-kill hook (wasi worker.terminate, etc.). */
-  setOnKill(fn: { (sig: any): any; (sig: any): any }) {
+  setOnKill(fn: (sig: string) => void) {
     this._onKill = fn;
   }
 
@@ -160,7 +160,7 @@ export class Process {
   }
 
   /** @internal Called by the kernel when the command returns or is killed. */
-  _finish(status: { state: any; signal?: any; code?: any }) {
+  _finish(status: { state: "exited"; code: number } | { state: "signaled"; signal: string }) {
     if (this._settled) return;
     this._settled = true;
     this.status = status;

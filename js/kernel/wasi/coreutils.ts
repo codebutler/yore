@@ -54,18 +54,19 @@ function loadPackage(
 }
 
 /** argv the worker runs for an applet of `pkg` invoked as `ctx.argv`. */
-function packageArgv(pkg: { multicall: boolean; argv0: any }, argv: any) {
+function packageArgv(pkg: { multicall: boolean; argv0: string }, argv: string[]) {
   return pkg.multicall === false ? argv : [pkg.argv0, ...argv];
 }
 
-// Shape of the kernel's process context handed to a wasiRunner. Loosely
-// typed (`any` for stream contents) — the real shapes live in process.ts /
-// stream.ts, which this module doesn't want a hard dependency on.
+// Shape of the kernel's process context handed to a wasiRunner. `stdin.read`
+// mirrors Stream.read()'s Promise<Uint8Array|null> contract structurally —
+// the real shapes live in process.ts / stream.ts, which this module doesn't
+// want a hard dependency on.
 interface WasiCtx {
   argv: string[];
   env: Record<string, string>;
   cwd: string;
-  stdin: { read: () => any; readAll: () => Promise<Uint8Array> };
+  stdin: { read: () => Promise<Uint8Array | null>; readAll: () => Promise<Uint8Array> };
   stdout: { write: (b: Uint8Array) => void };
   stderr: { write: (b: Uint8Array) => void };
   proc?: { setOnKill?: (fn: () => void) => void };

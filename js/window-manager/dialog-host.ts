@@ -34,7 +34,7 @@ import { animDuration } from "../anim-speed.ts";
 import { BASE_DURATION as GENIE_MS } from "../window-effects/genie.ts";
 import { pushHandler } from "../keyboard.ts";
 
-const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
 // ── Owned CSS (relocated verbatim from the deleted css/cb-dialog.css, epic
 // #420 dialogs PR4) ──────────────────────────────────────────────────────
@@ -126,7 +126,7 @@ const DIALOG_HOST_CSS = `
 .tk-window.cb-dialog-sheet .tk-window-titlebar { display: none !important; }
 `;
 
-let dialogHostStyleSheet = null;
+let dialogHostStyleSheet: CSSStyleSheet = null;
 function ensureDialogHostStyles() {
   if (dialogHostStyleSheet) return;
   dialogHostStyleSheet = new CSSStyleSheet();
@@ -139,7 +139,7 @@ const SLIDE_MS = 180;
 const SLIDE = `left ${SLIDE_MS}ms ease-out, top ${SLIDE_MS}ms ease-out`;
 // The genie path slides the parent over the genie's own duration (`ms`), so the
 // two animations finish together.
-const slideFor = (ms) => `left ${ms}ms ease-out, top ${ms}ms ease-out`;
+const slideFor = (ms: number) => `left ${ms}ms ease-out, top ${ms}ms ease-out`;
 
 // Genie sheet effect — reuse the window-minimize genie warp so a sheet warps
 // out of (and sucks back into) its PARENT window's box, the way classic Mac OS X
@@ -150,13 +150,13 @@ const slideFor = (ms) => `left ${ms}ms ease-out, top ${ms}ms ease-out`;
 // drawElementImage capability as the window genie; callers fall back to the
 // plain cb-window fade when it's unavailable.
 
-function titlebarH(winEl) {
+function titlebarH(winEl: HTMLElement) {
   const tb = /** @type {HTMLElement|null} */ (winEl.querySelector("cb-titlebar"));
   return tb ? tb.offsetHeight : 0;
 }
 
 // Restore the sheet to its normal (class-governed) painted state after a warp.
-function revealSheet(win) {
+function revealSheet(win: HTMLElement) {
   win.style.transform = "";
   win.style.opacity = "";
   win.style.visibility = "";
@@ -169,7 +169,7 @@ function revealSheet(win) {
 // the genie's origin moves along with the dialog. `duration` matches the
 // concurrent slide. The sheet is kept unpainted until the warp reveals it.
 // Best-effort: on capture failure it just reveals normally.
-async function genieSheetIn(win, targetFn, winFn, duration) {
+async function genieSheetIn(win: HTMLElement, targetFn: () => { left: number; top: any; width: number; height: number; }, winFn: { (): { left: number; top: any; width: number; height: number; }; (): any; }, duration: number) {
   const [{ captureWindow }, { runGenie }] = await Promise.all([
     import("../html-canvas.ts"),
     import("../window-effects/genie.ts"),
@@ -197,7 +197,7 @@ async function genieSheetIn(win, targetFn, winFn, duration) {
 
 // Reverse: collapse the (visible) sheet back into the parent box (both tracked
 // as functions, so the collapse follows the parent sliding home), then `done()`.
-async function genieSheetOut(win, targetFn, winFn, duration, done) {
+async function genieSheetOut(win: HTMLElement, targetFn: () => { left: number; top: any; width: number; height: number; }, winFn: { (): { left: number; top: any; width: number; height: number; }; (): any; }, duration: number, done: { (): void; (): void; }) {
   try {
     const [{ captureWindow }, { runGenie }] = await Promise.all([
       import("../html-canvas.ts"),
@@ -222,15 +222,15 @@ async function genieSheetOut(win, targetFn, winFn, duration, done) {
 // closing the second only clears `inert` on elements no OTHER open modal
 // still needs inerted — closing them in either order leaves the right state.
 /** @type {Map<Element, number>} */
-const inertCounts = new Map();
+const inertCounts: Map<Element, number> = new Map();
 let openModalCount = 0;
 
 /**
  * @param {Element} host
  * @returns {() => void}
  */
-function inertOutsideChildrenOf(host) {
-  const touched = [];
+function inertOutsideChildrenOf(host: Element): () => void {
+  const touched: Element[] = [];
   for (const child of Array.from(document.body.children)) {
     if (child === host) continue;
     const prev = inertCounts.get(child) || 0;
@@ -256,7 +256,7 @@ const FOCUSABLE_SEL =
   "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), " +
   'textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
-function isVisible(el) {
+function isVisible(el: Element) {
   return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
 }
 
@@ -266,7 +266,7 @@ function isVisible(el) {
  * @param {Element|ShadowRoot} root
  * @param {HTMLElement[]} out
  */
-function collectFocusable(root, out) {
+function collectFocusable(root: Element | ShadowRoot, out: HTMLElement[]) {
   for (const el of Array.from(root.children)) {
     if (el.matches?.(FOCUSABLE_SEL) && isVisible(el)) out.push(/** @type {HTMLElement} */ (el));
     if (el.shadowRoot) collectFocusable(el.shadowRoot, out);
@@ -291,11 +291,11 @@ function deepActiveElement() {
 // element inside — a native <dialog> traps this for free; we don't get it
 // for free from a plain div, so wrap explicitly.
 /** @param {HTMLElement} host */
-function trapTab(host) {
-  const onKeydown = (e) => {
+function trapTab(host: HTMLElement) {
+  const onKeydown = (e: { key: string; preventDefault: () => void; shiftKey: any; }) => {
     if (e.key !== "Tab") return;
     /** @type {HTMLElement[]} */
-    const focusables = [];
+    const focusables: HTMLElement[] = [];
     collectFocusable(host, focusables);
     if (!focusables.length) {
       e.preventDefault();
@@ -348,7 +348,7 @@ export function createModalHost() {
  * @param {HTMLElement} host
  * @param {{ onDismiss?: () => void }} [opts]
  */
-export function hostModal(win, host, { onDismiss } = {}) {
+export function hostModal(win: HTMLElement, host: HTMLElement, { onDismiss }: { onDismiss?: () => void; } = {}) {
   // A system dialog must always be visible — a fullscreen game/video/emulator
   // would otherwise paint over it with no way to reach the dialog underneath.
   if (document.fullscreenElement) {
@@ -396,7 +396,7 @@ export function hostModal(win, host, { onDismiss } = {}) {
   // Backdrop click: a mousedown landing on the host itself or its backdrop
   // child (never on the window, which is a positioned descendant) —
   // mirrors the old click-on-<dialog> behavior.
-  const onDown = (e) => {
+  const onDown = (e: { target: any; }) => {
     const t = /** @type {Element} */ (e.target);
     if (t === host || t.classList?.contains("cb-modal-backdrop")) onDismiss?.();
   };
@@ -453,7 +453,7 @@ export function hostModal(win, host, { onDismiss } = {}) {
  * @param {HTMLElement} parentWin
  * @param {{ onDismiss?: () => void }} [opts]
  */
-export function attachSheet(win, parentWin, { onDismiss } = {}) {
+export function attachSheet(win: HTMLElement, parentWin: HTMLElement, { onDismiss }: { onDismiss?: () => void; } = {}) {
   ensureDialogHostStyles();
   const layer = document.getElementById("content") || document.body;
   const dim = document.createElement("div");

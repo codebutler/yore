@@ -19,13 +19,13 @@ export const WINDOW_SEL = ".tk-window";
  *  `.tk-window` div) — the shared replacement for `el.closest(".tk-window")`
  *  used across window-manager/window-actions/apps. Returns null for a
  *  non-element / detached node the same way `Element.closest` would. */
-export function closestWindow(el) {
+export function closestWindow(el: unknown) {
   return el && typeof el.closest === "function" ? el.closest(WINDOW_SEL) : null;
 }
 
 /** True when `el` itself IS a window element (a WindowSurface's `.tk-window`
  *  div) — the shared replacement for the `el.classList.contains("tk-window")`
  *  fast-path checks scattered through window-actions.js. */
-export function isWindowEl(el) {
+export function isWindowEl(el: unknown) {
   return !!el && !!(el.classList && el.classList.contains("tk-window"));
 }

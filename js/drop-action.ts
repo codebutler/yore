@@ -19,11 +19,11 @@ import {
 } from "./vfs/index.ts";
 import { notify } from "./notify.ts";
 
-function basename(path) {
+function basename(path: string | string[]) {
   if (!path || path === "/") return "";
   return path.slice(path.lastIndexOf("/") + 1);
 }
-function dirname(path) {
+function dirname(path: string | string[]) {
   if (path === "/" || !path) return "/";
   const i = path.lastIndexOf("/");
   return i <= 0 ? "/" : path.slice(0, i);
@@ -32,7 +32,7 @@ function dirname(path) {
 // `srcPath` is the absolute path of the source file (whatever was on
 // the DataTransfer). `targetFolderPath` is the destination folder's
 // path. Returns true if the file landed somewhere new.
-export async function dropOnFolder(srcPath, targetFolderPath) {
+export async function dropOnFolder(srcPath: string, targetFolderPath: string) {
   if (!srcPath || !targetFolderPath) return false;
   const name = basename(srcPath);
   if (!name) return false;
@@ -75,7 +75,7 @@ export async function dropOnFolder(srcPath, targetFolderPath) {
   }
 }
 
-function describe(err) {
+function describe(err: { message: any; code: any; }) {
   if (!err) return "unknown error";
   return err.message || err.code || String(err);
 }

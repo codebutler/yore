@@ -120,7 +120,7 @@ const STARTUP_ITEMS = [
   { name: "Tips", target: "tips:startup", icon: "px-lightbulb" },
 ];
 
-async function wipeFolder(folder) {
+async function wipeFolder(folder: string) {
   const existing = await list(folder);
   for (const e of existing) {
     try {
@@ -460,7 +460,7 @@ async function seedMusic() {
     folder: "/Home/Music",
     versionKey: MUSIC_SEED_VERSION_KEY,
     version: MUSIC_SEED_VERSION,
-    makeRecord: (row) => {
+    makeRecord: (row: { title: string; file: any; artist: any; duration: any; }) => {
       const name = row.title + ".mid";
       return {
         path: "/Home/Music/" + name,
@@ -482,7 +482,7 @@ async function seedMovies() {
     folder: "/Home/Movies",
     versionKey: MOVIES_SEED_VERSION_KEY,
     version: MOVIES_SEED_VERSION,
-    makeRecord: (row) => ({
+    makeRecord: (row: { title: string; file: any; credit: any; format: any; }) => ({
       path: "/Home/Movies/" + row.title,
       record: {
         type: "movie",
@@ -504,7 +504,7 @@ async function seedDocuments() {
     folder: "/Home/Documents",
     versionKey: DOCUMENTS_SEED_VERSION_KEY,
     version: DOCUMENTS_SEED_VERSION,
-    makeRecord: (row) => ({
+    makeRecord: (row: { name: string; mime: any; file: any; icon: any; }) => ({
       path: "/Home/Documents/" + row.name,
       record: {
         type: "file",
@@ -530,7 +530,7 @@ async function seedGames() {
     folder: "/Home/Games",
     versionKey: GAMES_SEED_VERSION_KEY,
     version: GAMES_SEED_VERSION,
-    makeRecord: (row) => ({
+    makeRecord: (row: { name: string; kind: string; file: any; title: any; author: any; }) => ({
       path: "/Home/Games/" + row.name,
       record:
         row.kind === "text"

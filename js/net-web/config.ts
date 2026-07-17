@@ -43,7 +43,7 @@ export function getServingEnabledSync() {
   return servingEnabledProp.get();
 }
 
-export function setServingEnabled(on) {
+export function setServingEnabled(on: boolean) {
   try {
     localStorage.setItem(SERVING_KEY, on ? "1" : "0");
   } catch {

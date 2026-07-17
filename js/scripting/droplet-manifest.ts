@@ -13,7 +13,7 @@ export const DROPLET_ID_PREFIX = "droplet:";
 
 // "AutoOrganize.wren" → "AutoOrganize". Non-.wren names pass through
 // unchanged (callers filter on extension before registering).
-export function dropletStem(name) {
+export function dropletStem(name: any) {
   const base = String(name || "");
   return base.toLowerCase().endsWith(".wren") ? base.slice(0, -5) : base;
 }
@@ -22,11 +22,11 @@ export function dropletStem(name) {
 // ids (manifest ids are bare words) and never matches a URL scheme
 // (RFC 3986 schemes can't contain ":"), so the implicit scheme claim in
 // url-schemes.js is inert for these ids.
-export function dropletIdForStem(stem) {
+export function dropletIdForStem(stem: string) {
   return DROPLET_ID_PREFIX + stem;
 }
 
-export function isDropletId(id) {
+export function isDropletId(id: string) {
   return typeof id === "string" && id.startsWith(DROPLET_ID_PREFIX);
 }
 
@@ -35,7 +35,7 @@ export function isDropletId(id) {
 // or a .wren record whose creator was stamped to its droplet id by
 // "Save as Droplet". A plain .wren with creator "scribe" stays an
 // editor document (double-click → Scribe) even inside the Droplets dir.
-export function isDropletEntry(entry) {
+export function isDropletEntry(entry: { path?: string; type: any; label?: any; name?: any; appId?: any; creator?: any; }) {
   if (!entry) return false;
   if (entry.appId && isDropletId(entry.appId)) return true;
   if (entry.type === "wren" && isDropletId(entry.creator)) return true;
@@ -43,7 +43,7 @@ export function isDropletEntry(entry) {
 }
 
 // The droplet id an entry routes to, or null.
-export function dropletIdForEntry(entry) {
+export function dropletIdForEntry(entry: { appId: any; type: string; creator: any; }) {
   if (!entry) return null;
   if (entry.appId && isDropletId(entry.appId)) return entry.appId;
   if (entry.type === "wren" && isDropletId(entry.creator)) return entry.creator;
@@ -61,7 +61,7 @@ const HANDLER_RE = {
   onQuit: /^\s*static\s+onQuit\s*\(\s*\)/m,
 };
 
-export function detectHandlers(source) {
+export function detectHandlers(source: any) {
   const src = String(source || "");
   const hasMain = /^\s*class\s+Main\b/m.test(src);
   return {

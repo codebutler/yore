@@ -40,7 +40,7 @@ const VISUAL_KINDS = new Set(["game", "wallpaper", "saver"]);
 // RFC 3986 scheme grammar.
 const SCHEME_RE = /^([a-z][a-z0-9+.-]*):/i;
 
-export function parseSchemeUrl(raw) {
+export function parseSchemeUrl(raw: string | any[] | URL) {
   if (typeof raw !== "string") return null;
   const m = SCHEME_RE.exec(raw);
   if (!m) return null;
@@ -88,12 +88,12 @@ function schemeIndex() {
   return idx;
 }
 
-export function appForScheme(scheme) {
+export function appForScheme(scheme: string) {
   if (!scheme) return null;
   return schemeIndex().get(scheme.toLowerCase()) || null;
 }
 
-export function hasScheme(scheme) {
+export function hasScheme(scheme: string) {
   if (!scheme) return false;
   return schemeIndex().has(scheme.toLowerCase());
 }
@@ -107,7 +107,7 @@ export function listSchemes() {
 // through to other dispatch chains, like Run's path/app/browser fallback).
 // Surfaces a user-visible alert when the input parsed as a scheme URL
 // but no app claims it.
-export async function dispatchUrl(raw) {
+export async function dispatchUrl(raw: string) {
   const unwrapped = fromExternalLink(raw);
   if (unwrapped) raw = unwrapped; // accept the web-link form too
   const parsed = parseSchemeUrl(raw);
@@ -141,7 +141,7 @@ export async function dispatchUrl(raw) {
 }
 
 // True when `raw` begins with a scheme this registry can route.
-export function isInternalUrl(raw) {
+export function isInternalUrl(raw: string) {
   const parsed = parseSchemeUrl(raw);
   return !!parsed && hasScheme(parsed.scheme);
 }
@@ -149,7 +149,7 @@ export function isInternalUrl(raw) {
 // Wrap an internal URL into a portable web link that boots this
 // deployment and then routes the inner URL. Fragment-encoded so the
 // payload never reaches the static server or the relays.
-export function toExternalLink(internalUrl) {
+export function toExternalLink(internalUrl: string | number | boolean) {
   const base = location.origin + location.pathname;
   return `${base}#link=${encodeURIComponent(internalUrl)}`;
 }
@@ -157,7 +157,7 @@ export function toExternalLink(internalUrl) {
 // Inverse of toExternalLink. Returns the inner internal URL, or null if
 // `raw` isn't one of our wrappers or the payload isn't a routable
 // internal URL (so unrelated #fragments are never mangled).
-export function fromExternalLink(raw) {
+export function fromExternalLink(raw: string) {
   if (typeof raw !== "string") return null;
   const hash = raw.indexOf("#link=");
   if (hash === -1) return null;

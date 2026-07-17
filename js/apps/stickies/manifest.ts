@@ -15,7 +15,7 @@ export const manifest = {
       // Custom create() handler — lands the sticky in
       // /Home/Documents/Stickies/ no matter where the menu fired,
       // and opens it immediately on the desktop layer.
-      create: async (parentPath, extras) => {
+      create: async (parentPath: string, extras: Record<string, unknown>) => {
         const mod = await import("./index.ts");
         return mod.createSticky(parentPath, extras);
       },

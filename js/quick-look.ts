@@ -68,10 +68,10 @@ const BACKDROP_CSS = `
 const TEXT_PREVIEW_BYTES = 64 * 1024;
 
 let sessionToken = 0;
-let shell = null; // { surface, panel, glyphBox, title, sub, body, bodyContent }
-let shellPromise = null; // in-flight/most-recent shell build, guards concurrent double-mount
-let currentEntry = null;
-let keyOff = null;
+let shell: null = null; // { surface, panel, glyphBox, title, sub, body, bodyContent }
+let shellPromise: Promise<{ surface: any; panel: any; glyphBox: any; title: any; sub: any; body: any; bodyContent: any; }> = null; // in-flight/most-recent shell build, guards concurrent double-mount
+let currentEntry: { id: any; path: any; } = null;
+let keyOff: () => void = null;
 
 export function isQuickLookOpen() {
   return !!shell;
@@ -94,7 +94,7 @@ export function closeQuickLook() {
 // Open (or repaint) Quick Look for `entry`. Re-uses the existing panel
 // when one is up — the body is rebuilt against the new entry without
 // re-running the open animation, which keeps arrow-key flipping snappy.
-export async function openQuickLook(entry) {
+export async function openQuickLook(entry: { type: string; name: string; label: string; path: string; icon: string; }) {
   if (!entry) return;
   currentEntry = entry;
   const myToken = sessionToken;
@@ -128,7 +128,7 @@ export async function openQuickLook(entry) {
   await swapBody(s, entry, tk);
 }
 
-export function toggleQuickLook(entry) {
+export function toggleQuickLook(entry: { id: any; path: any; }) {
   if (
     shell &&
     entry &&
@@ -141,7 +141,7 @@ export function toggleQuickLook(entry) {
   openQuickLook(entry);
 }
 
-function teardownShell(s) {
+function teardownShell(s: { bodyContent: { dispose: () => void; }; surface: { dispose: () => void; }; }) {
   s.bodyContent?.dispose();
   s.surface.dispose();
 }
@@ -175,7 +175,7 @@ function loadEngine() {
 
 // ── Shell (Surface + panel chrome) ──────────────────────────────────────
 
-async function buildShell(tk) {
+async function buildShell(tk: { Box: any; Surface: any; layeredBaseSheets: any; accent: any; fg: any; bgWindow: any; }) {
   const { Box, Surface, layeredBaseSheets, accent, fg, bgWindow } = tk;
 
   const surface = new Surface();
@@ -191,7 +191,7 @@ async function buildShell(tk) {
   surface.mountToBody();
   // Dismiss on a click landing directly on the dimmed backdrop (the host's
   // own painted area) — not inside the panel, which is shadow content.
-  se.addEventListener("pointerdown", (e) => {
+  se.addEventListener("pointerdown", (e: { target: any; }) => {
     if (e.target === se) closeQuickLook();
   });
 
@@ -248,7 +248,7 @@ async function buildShell(tk) {
   return { surface, panel, glyphBox, title, sub, body, bodyContent: null };
 }
 
-function paintHeader(s, entry) {
+function paintHeader(s: { glyphBox: { el: any; }; title: { text: (arg0: any) => void; }; sub: { text: (arg0: any) => void; }; }, entry: unknown) {
   const ge = s.glyphBox.el;
   while (ge.firstChild) ge.removeChild(ge.firstChild);
   if (!paintGlyph(ge, glyphForEntry(entry))) {
@@ -262,7 +262,7 @@ function paintHeader(s, entry) {
   s.sub.text(subtitleFor(entry));
 }
 
-function subtitleFor(entry) {
+function subtitleFor(entry: { type: string; path: any; target: any; artist: any; duration: any; }) {
   if (!entry) return "";
   if (entry.type === "folder") return entry.path || "Folder";
   if (entry.type === "alias") return "Alias → " + (entry.target || "?");
@@ -278,7 +278,7 @@ function subtitleFor(entry) {
   return entry.type || "";
 }
 
-function formatDuration(ms) {
+function formatDuration(ms: unknown) {
   if (!ms || !Number.isFinite(ms)) return "";
   const s = Math.round(ms / 1000);
   const m = Math.floor(s / 60);
@@ -292,7 +292,7 @@ function formatDuration(ms) {
 // 0.75 × the base64 string length — that's the actual decoded image
 // size, not the data-URL string length, which is what the user expects
 // to see for "file size".
-function byteSize(body) {
+function byteSize(body: string) {
   if (typeof body !== "string") return 0;
   if (body.startsWith("data:")) {
     const comma = body.indexOf(",");
@@ -307,7 +307,7 @@ function byteSize(body) {
   return new TextEncoder().encode(body).length;
 }
 
-function formatSize(bytes) {
+function formatSize(bytes: unknown) {
   if (!Number.isFinite(bytes) || bytes < 0) return "";
   if (bytes < 1024) return bytes + " B";
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
@@ -316,7 +316,7 @@ function formatSize(bytes) {
 
 // ── Body swap (in place, with a stale-render guard) ─────────────────────
 
-async function swapBody(s, entry, tk) {
+async function swapBody(s: any, entry: any, tk: any) {
   setBodyContent(s, buildLoadingPlaceholder(tk));
   const startedFor = entry;
   try {
@@ -329,18 +329,18 @@ async function swapBody(s, entry, tk) {
   }
 }
 
-function setBodyContent(s, widget) {
+function setBodyContent(s: { bodyContent: { dispose: () => void; }; body: { el: { appendChild: (arg0: any) => void; }; }; }, widget: { el: any; }) {
   s.bodyContent?.dispose();
   s.body.el.appendChild(widget.el);
   s.bodyContent = widget;
 }
 
-function buildLoadingPlaceholder(tk) {
+function buildLoadingPlaceholder(tk: { Box: any; fg: any; }) {
   const { Box, fg } = tk;
   return new Box().align("center").color(fg(0.4)).p(32).size(24).text("…");
 }
 
-function buildErrorWidget(err, tk) {
+function buildErrorWidget(err: { message: any; }, tk: { Box: any; danger: any; }) {
   const { Box, danger } = tk;
   return new Box()
     .p(12)
@@ -348,12 +348,12 @@ function buildErrorWidget(err, tk) {
     .text("Preview unavailable: " + (err?.message || err));
 }
 
-function buildEmptyBox(tk, text) {
+function buildEmptyBox(tk: { Box: any; fg: any; }, text: string) {
   const { Box, fg } = tk;
   return new Box().align("center").color(fg(0.5)).p(32).italic().text(text);
 }
 
-function buildDocBox(tk, text) {
+function buildDocBox(tk: { Box: any; fg: any; }, text: any) {
   const { Box, fg } = tk;
   const box = new Box();
   box.whiteSpace("pre-wrap");
@@ -367,7 +367,7 @@ function buildDocBox(tk, text) {
 
 const MONO_FONT = "'Geist Mono', 'VT323', monospace";
 
-function buildMetaLine(tk, text) {
+function buildMetaLine(tk: { Box: any; fg: any; }, text: string) {
   const { Box, fg } = tk;
   const meta = new Box();
   meta.el.style.alignSelf = "flex-end";
@@ -378,7 +378,7 @@ function buildMetaLine(tk, text) {
   return meta;
 }
 
-function checkerboardBg(accent) {
+function checkerboardBg(accent: (arg0: number) => any) {
   const c = accent(0.06);
   return (
     `linear-gradient(45deg, ${c} 25%, transparent 25%) 0 0 / 16px 16px,` +
@@ -388,7 +388,7 @@ function checkerboardBg(accent) {
   );
 }
 
-function buildPreviewImg(tk, url) {
+function buildPreviewImg(tk: { Img: any; accent: any; }, url: any) {
   const { Img, accent } = tk;
   const img = new Img().src(url);
   // Img defaults to fill() (width/height 100%) — override back to the
@@ -403,7 +403,7 @@ function buildPreviewImg(tk, url) {
 
 // ── Per-type renderers ───────────────────────────────────────────────
 
-async function renderForEntry(entry, tk) {
+async function renderForEntry(entry: { type: any; }, tk: any) {
   switch (entry.type) {
     case "page":
       return renderDoc(entry, tk);
@@ -427,7 +427,7 @@ async function renderForEntry(entry, tk) {
 // raster images inline, text-ish content as a doc, everything else as a
 // metadata card with the real `file`-style description. Detection works on
 // any backing, including read-only mounts.
-async function renderDetected(entry, tk) {
+async function renderDetected(entry: any, tk: any) {
   const det = await detectEntry(entry).catch(() => null);
   if (!det) return renderNoPreview(tk);
   if (det.kind === "image" && det.mime !== "image/svg+xml")
@@ -439,14 +439,14 @@ async function renderDetected(entry, tk) {
 }
 
 // Meta line above a detected preview: the libmagic description + size.
-function detectionMeta(entry, det, tk) {
+function detectionMeta(entry: { size: any; }, det: { description: any; }, tk: any) {
   return buildMetaLine(
     tk,
     [det.description, entry.size ? formatSize(entry.size) : ""].filter(Boolean).join(" · "),
   );
 }
 
-async function renderDetectedImage(entry, det, tk) {
+async function renderDetectedImage(entry: { path: any; }, det: any, tk: { Box: any; }) {
   const { Box } = tk;
   const wrap = new Box().flexCol().gap(8);
   wrap.child(detectionMeta(entry, det, tk));
@@ -456,7 +456,7 @@ async function renderDetectedImage(entry, det, tk) {
   return wrap;
 }
 
-async function renderDetectedText(entry, det, tk) {
+async function renderDetectedText(entry: { path: any; }, det: any, tk: { Box: any; }) {
   const { Box } = tk;
   const blob = await readBlob(entry.path);
   const text = await blob.slice(0, TEXT_PREVIEW_BYTES).text();
@@ -468,7 +468,7 @@ async function renderDetectedText(entry, det, tk) {
 
 // No inline preview for this content — show what libmagic learned instead of
 // a bare "No preview": the human description plus the mime + size line.
-function renderDetectionCard(entry, det, tk) {
+function renderDetectionCard(entry: { size: any; }, det: { icon: any; description: any; mime: any; }, tk: { Box: any; Glyph: any; fg: any; }) {
   const { Box, Glyph, fg } = tk;
   const wrap = new Box()
     .flexCol()
@@ -501,7 +501,7 @@ function renderDetectionCard(entry, det, tk) {
 // (music, apps, wallpapers, savers, broken aliases, unknown types). The
 // header already carries name + icon + subtitle, so the body just needs a
 // single muted line.
-function renderNoPreview(tk) {
+function renderNoPreview(tk: { Box: any; fg: any; }) {
   const { Box, fg } = tk;
   return new Box()
     .flexRow()
@@ -513,7 +513,7 @@ function renderNoPreview(tk) {
     .text("No preview");
 }
 
-async function renderDoc(entry, tk) {
+async function renderDoc(entry: { id: any; }, tk: { Box: any; }) {
   const { Box } = tk;
   const rec = entry.id ? await readById(entry.id).catch(() => null) : null;
   const body = rec?.body || "";
@@ -530,7 +530,7 @@ async function renderDoc(entry, tk) {
   return wrap;
 }
 
-async function renderImage(entry, tk) {
+async function renderImage(entry: { id: any; }, tk: { Box: any; }) {
   const { Box } = tk;
   const rec = entry.id ? await readById(entry.id).catch(() => null) : null;
   const body = rec?.body || "";
@@ -553,16 +553,16 @@ async function renderImage(entry, tk) {
 // inline instead of linked — css/scrollbar.css no longer exists as a
 // fetchable file (js/base-sheet.js's SCROLLBAR_CSS is the sole surviving
 // copy, shared with wrapMarkdownHtml/surf's messageDoc).
-function injectQuickLookChrome(html) {
+function injectQuickLookChrome(html: string) {
   const inject =
     '<link rel="stylesheet" href="css/tokens.css">' + `<style>${SCROLLBAR_CSS}</style>`;
-  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + inject);
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m: string) => m + inject);
   if (/<html[^>]*>/i.test(html))
-    return html.replace(/<html[^>]*>/i, (m) => `${m}<head>${inject}</head>`);
+    return html.replace(/<html[^>]*>/i, (m: any) => `${m}<head>${inject}</head>`);
   return `<head>${inject}</head>${html}`;
 }
 
-async function renderPage(entry, tk) {
+async function renderPage(entry: { file: RequestInfo | URL; }, tk: { Box: any; ContentFrame: any; accent: any; fg: any; }) {
   const { Box, ContentFrame, accent, fg } = tk;
   const wrap = new Box();
   wrap.w("100%");
@@ -619,7 +619,7 @@ async function renderPage(entry, tk) {
   return wrap;
 }
 
-async function renderFolder(entry, tk) {
+async function renderFolder(entry: { path: string; }, tk: { Box: any; fg: any; }) {
   const { Box, fg } = tk;
   const wrap = new Box().flexRow().justify("center").minH(120);
   let entries = [];
@@ -638,7 +638,7 @@ async function renderFolder(entry, tk) {
 // Aliases: re-dispatch into the resolved entry so the user sees what
 // the alias actually points at (a doc → doc preview, a folder → item
 // count, etc.). A broken alias just reports "No preview".
-async function renderAlias(entry, tk) {
+async function renderAlias(entry: { path: any; }, tk: any) {
   let resolved = null;
   try {
     resolved = await resolveAlias(entry.path);

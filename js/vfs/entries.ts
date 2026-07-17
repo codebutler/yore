@@ -8,7 +8,7 @@
 // Type values mirror the registry's `kind` plus 'folder', 'alias', 'page',
 // 'music', 'movie' (the user-fs.js records).
 
-function basename(label, ext) {
+function basename(label: any, ext: string) {
   // Use the label verbatim — labels are already human-readable. The
   // extension is the "file type" affordance (.app/.wp/.sav).
   return label + ext;
@@ -35,7 +35,7 @@ const CATEGORY_PATHS = {
   setting: "/System/Settings/",
 };
 
-export function appEntry(row) {
+export function appEntry(row: { category: any; kind: any; label: any; id: any; icon: any; }) {
   // type carries launch semantics ('app' or 'game'); category controls
   // placement in the VFS tree. Solitaire is type:'app' (windowed) but
   // category:'game-beta' so it lives in /Apps/Games/Beta.
@@ -54,7 +54,7 @@ export function appEntry(row) {
   };
 }
 
-export function wpEntry(row) {
+export function wpEntry(row: { label: any; id: any; icon: any; }) {
   return {
     type: "wallpaper",
     name: basename(row.label, ".wp"),
@@ -66,7 +66,7 @@ export function wpEntry(row) {
   };
 }
 
-export function saverEntry(row) {
+export function saverEntry(row: { label: any; id: any; icon: any; }) {
   return {
     type: "saver",
     name: basename(row.label, ".sav"),

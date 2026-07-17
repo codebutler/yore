@@ -33,7 +33,7 @@ export function start() {
   if (started) return;
   const actions = getActions();
   if (!actions) return;
-  actions.recvResp((payload) => {
+  actions.recvResp((payload: { reqId: any; }) => {
     if (!payload || typeof payload !== "object") return;
     const entry = pending.get(payload.reqId);
     if (!entry) return; // late / unmatched
@@ -56,14 +56,14 @@ export function stop() {
   started = false;
 }
 
-export function evictForPubkey(pubkey) {
+export function evictForPubkey(pubkey: string) {
   const prefix = pubkey + "|";
   for (const k of Array.from(listCache.keys())) if (k.startsWith(prefix)) listCache.delete(k);
   for (const k of Array.from(statCache.keys())) if (k.startsWith(prefix)) statCache.delete(k);
   for (const k of Array.from(readCache.keys())) if (k.startsWith(prefix)) readCache.delete(k);
 }
 
-function sendAndWait(pubkey, body) {
+function sendAndWait(pubkey: any, body: { kind: string; path: any; payload?: any; }) {
   const peerId = findPeerByPubkey(pubkey);
   if (!peerId) return Promise.resolve({ ok: false, error: "EOFFLINE" });
   const actions = getActions();
@@ -89,7 +89,7 @@ function sendAndWait(pubkey, body) {
 
 // ── Public API ──────────────────────────────────────────────────────
 
-export async function list(pubkey, remotePath) {
+export async function list(pubkey: string, remotePath: string) {
   const key = pubkey + "|" + remotePath;
   const hit = listCache.get(key);
   if (hit && Date.now() - hit.ts < LIST_TTL_MS) return hit.data;
@@ -100,7 +100,7 @@ export async function list(pubkey, remotePath) {
   return data;
 }
 
-export async function stat(pubkey, remotePath) {
+export async function stat(pubkey: string, remotePath: string) {
   const key = pubkey + "|" + remotePath;
   const hit = statCache.get(key);
   if (hit && Date.now() - hit.ts < STAT_TTL_MS) return hit.data;
@@ -116,7 +116,7 @@ export async function stat(pubkey, remotePath) {
   return resp.data;
 }
 
-export async function read(pubkey, remotePath) {
+export async function read(pubkey: string, remotePath: string) {
   const key = pubkey + "|" + remotePath;
   const hit = readCache.get(key);
   if (hit) {
@@ -135,7 +135,7 @@ export async function read(pubkey, remotePath) {
   return resp.data;
 }
 
-export async function write(pubkey, remotePath, record) {
+export async function write(pubkey: any, remotePath: string, record: { type: any; body: any; }) {
   const resp = await sendAndWait(pubkey, {
     kind: KIND_WRITE,
     path: remotePath,
@@ -150,14 +150,14 @@ export async function write(pubkey, remotePath, record) {
 
 // Bust local caches so the next call refetches. Used after a successful
 // write so the new file becomes visible on the next list/stat.
-export function invalidate(pubkey, remotePath) {
+export function invalidate(pubkey: string, remotePath: string) {
   const key = pubkey + "|" + remotePath;
   listCache.delete(key);
   statCache.delete(key);
   readCache.delete(key);
 }
 
-function makeErr(code, path) {
+function makeErr(code: string, path: string) {
   const e = new Error((code || "EIO") + ": " + path);
   e.code = code || "EIO";
   return e;

@@ -15,11 +15,11 @@ const MOVE_TOLERANCE_PX = 8;
 if (isMobile()) install();
 
 function install() {
-  let timer = null;
+  let timer: number = null;
   let startX = 0;
   let startY = 0;
-  let target = null;
-  let pointerId = null;
+  let target: EventTarget = null;
+  let pointerId: number = null;
 
   function cancel() {
     if (timer != null) {

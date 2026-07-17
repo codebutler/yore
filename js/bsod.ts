@@ -10,14 +10,14 @@
 
 let shown = false;
 
-function fileLine(filename, lineno, colno) {
+function fileLine(filename: string, lineno: number, colno: string | number) {
   if (!filename) return "";
   const short = filename.replace(location.origin + "/", "");
   const pos = lineno ? `:${lineno}${colno ? ":" + colno : ""}` : "";
   return short + pos;
 }
 
-function format(err, source) {
+function format(err: Error, source: string) {
   const name = err?.name || "Error";
   const message = err?.message || String(err ?? "Unknown error");
   const stack = err?.stack || "";
@@ -27,7 +27,7 @@ function format(err, source) {
   return { name, message, stack: cleanStack, source };
 }
 
-function el(tag, className, text) {
+function el(tag: string, className: string, text: string) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text != null) node.textContent = text;
@@ -70,7 +70,7 @@ function bsod({ name, message, stack, source }) {
 
   const fullText = [name.toUpperCase(), stopLines.join("\n"), stack].filter(Boolean).join("\n\n");
   const copyables = [nameEl, stopEl, stackEl].filter(Boolean);
-  let promptResetTimer = null;
+  let promptResetTimer: number = null;
   for (const target of copyables) {
     target.addEventListener("click", async () => {
       if (window.getSelection()?.toString()) return;
@@ -92,7 +92,7 @@ function bsod({ name, message, stack, source }) {
   document.body.appendChild(root);
   root.focus();
 
-  root.addEventListener("keydown", (e) => {
+  root.addEventListener("keydown", (e: { key: string; }) => {
     if (e.key !== "Escape") return;
     root.remove();
     shown = false;

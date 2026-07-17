@@ -26,13 +26,16 @@
 // onAny(fn) + snapshotProperties() + debug() are the introspection
 // surface used by the Internals app's Bus tab and window.cbBus in DevTools.
 
+import { CalendarEventRecord } from "./apps/calendar/store";
+import { Task } from "./apps/tasks/store";
+
 const signalHandlers = new Map(); // topic → Set<fn>
 const propertyCells = new Map(); // topic → { value, handlers: Set<fn> }
 const anyHandlers = new Set(); // fn(topic, payload, kind)
 
 // ── Signals ──────────────────────────────────────────────────────────
 
-export function on(topic, fn) {
+export function on(topic: string, fn) {
   let set = signalHandlers.get(topic);
   if (!set) {
     set = new Set();
@@ -42,7 +45,7 @@ export function on(topic, fn) {
   return () => set.delete(fn);
 }
 
-export function emit(topic, payload) {
+export function emit(topic: string, payload: { app?: any; label?: any; group?: any; path?: any; id?: any; key?: string; chan?: string; nick?: any; text?: string; buddy?: string; envelope?: { receivedAt: number; readAt: any; from: string; to: string; msgId: string; sig: string; fromName?: string; v?: number; toName?: string; subject?: string; body?: string; sentAt?: number; attempts?: number; kind?: string; }; msgId?: string; from?: string; subject?: string; body?: string; kind?: string; event?: CalendarEventRecord; task?: Task | { id: string; text: string; done?: boolean; due?: string | null; createdAt?: number; completedAt?: number | null; }; enabled?: boolean; gateway?: string; cidr?: any; ports?: { id: string; mac: string; attached: boolean; waiting: boolean; }[]; services?: { port: number; label: string; listening: boolean; }[]; leases?: { mac: string; ip: string; hostname: any; }[]; }) {
   const set = signalHandlers.get(topic);
   if (set) {
     for (const fn of set) {
@@ -58,7 +61,7 @@ export function emit(topic, payload) {
 
 // ── Properties ───────────────────────────────────────────────────────
 
-export function property(topic, initial) {
+export function property(topic: string, initial: string | boolean | string[]) {
   // First caller wins the initial value. Later callers get the existing
   // cell so multiple modules importing the same topic see the same state.
   let cell = propertyCells.get(topic);
@@ -70,7 +73,7 @@ export function property(topic, initial) {
     get() {
       return cell.value;
     },
-    set(next) {
+    set(next: boolean | any[]) {
       const prev = cell.value;
       if (Object.is(prev, next)) return;
       cell.value = next;
@@ -103,12 +106,12 @@ export function property(topic, initial) {
 // with (topic, payload, kind: 'signal' | 'property'). Used by the
 // Internals Bus tab to show a live event log without subscribing to
 // each topic.
-export function onAny(fn) {
+export function onAny(fn: unknown) {
   anyHandlers.add(fn);
   return () => anyHandlers.delete(fn);
 }
 
-function fireAny(topic, payload, kind) {
+function fireAny(topic: any, payload: any, kind: string) {
   for (const fn of anyHandlers) {
     try {
       fn(topic, payload, kind);
@@ -136,13 +139,13 @@ export function debug() {
     properties: [...propertyCells.keys()].sort(),
     counts: {
       signalSubs: sumSizes(signalHandlers),
-      propertySubs: sumSizes(propertyCells, (c) => c.handlers.size),
+      propertySubs: sumSizes(propertyCells, (c: { handlers: { size: any; }; }) => c.handlers.size),
       anySubs: anyHandlers.size,
     },
   };
 }
 
-function sumSizes(map, sizeOf) {
+function sumSizes(map: any[] | Map<any, any>, sizeOf: { (c: any): any; (arg0: any): any; }) {
   let n = 0;
   for (const v of map.values()) n += sizeOf ? sizeOf(v) : v.size;
   return n;

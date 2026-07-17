@@ -12,15 +12,15 @@ import { property as busProperty } from "./bus.ts";
 
 export const TOPIC_AUDIO = "cb.audio";
 
-let audioCtx = null;
-let masterGain = null;
-let analyserFFT = null;
-let analyserWave = null;
+let audioCtx: { createGain: () => any; destination: any; createAnalyser: () => any; } = null;
+let masterGain: { gain: { value: number; }; connect: (arg0: any) => void; } = null;
+let analyserFFT: { fftSize: number; smoothingTimeConstant: number; } = null;
+let analyserWave: { fftSize: number; } = null;
 
 // Volume state lives here so the slider can adjust it before the AudioContext
 // has been created (no audio plays until the user actually clicks ▶, but the
 // slider is interactive immediately on page load).
-function clampVol(v) {
+function clampVol(v: number) {
   return Math.max(0, Math.min(1, v));
 }
 let desiredVolume = clampVol(storage.getNumber("cb-volume", 0.8));
@@ -52,13 +52,13 @@ export function getMasterVolume() {
 export function isMuted() {
   return muted;
 }
-export function setMasterVolume(v) {
+export function setMasterVolume(v: number) {
   desiredVolume = clampVol(v);
   storage.setNumber("cb-volume", desiredVolume);
   if (masterGain) masterGain.gain.value = effectiveGain();
   audioProp.set({ volume: desiredVolume, muted });
 }
-export function setMuted(m) {
+export function setMuted(m: boolean) {
   muted = !!m;
   storage.setBool("cb-muted", muted);
   if (masterGain) masterGain.gain.value = effectiveGain();
@@ -129,7 +129,7 @@ export function beep({
 // can call it freely during init without re-injecting the tag.
 const _loadedScripts = new Map(); // url -> Promise
 
-export function loadScript(url) {
+export function loadScript(url: string) {
   if (_loadedScripts.has(url)) return _loadedScripts.get(url);
   const p = new Promise((resolve, reject) => {
     const s = document.createElement("script");
@@ -145,7 +145,7 @@ export function loadScript(url) {
 // audioWorklet.addModule throws if called twice for the same URL on the same
 // context. Cache per (ctx, url) so backends can call it freely during init.
 const _loadedWorkletModules = new WeakMap();
-export function loadWorkletModule(audioCtx, url) {
+export function loadWorkletModule(audioCtx: object, url: string) {
   let perCtx = _loadedWorkletModules.get(audioCtx);
   if (!perCtx) {
     perCtx = new Map();

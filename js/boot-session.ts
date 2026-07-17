@@ -56,7 +56,7 @@ const MOBILE_WARN_KEY = "cb.boot.mobileWarningDismissed";
 // pristine, nothing-running login screen rather than a soft re-auth overlay.
 const LOGGED_OUT_KEY = "cb.session.loggedOut";
 
-let bootCurtain = null;
+let bootCurtain: HTMLDivElement = null;
 
 function isLoggedOut() {
   try {
@@ -81,7 +81,7 @@ export function mountBootCurtain() {
   return bootCurtain;
 }
 
-function removeCurtain(c) {
+function removeCurtain(c: HTMLDivElement) {
   c.classList.add("closing");
   setTimeout(() => c.remove(), 220);
 }
@@ -136,14 +136,14 @@ function mountPanel({ title, bodyEl, btns, noClose = false, onDismiss = null }) 
 // Reproduces css/cb-dialog.css's `.cb-dialog-body` exactly (16/16/18 padding,
 // 17px, line-height 1.3, pre-wrap) — the shared body-box recipe every panel
 // below starts from, mirroring js/dialog.js's `bodyBox`.
-function dialogBodyBox(Box) {
+function dialogBodyBox(Box: new () => { (): any; new(): any; padX: { (arg0: number): { (): any; new(): any; padT: { (arg0: number): { (): any; new(): any; padB: { (arg0: number): { (): any; new(): any; size: { (arg0: number): { (): any; new(): any; lineHeight: { (arg0: number): { (): any; new(): any; preWrap: { (): any; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }) {
   return new Box().padX(16).padT(16).padB(18).size(17).lineHeight(1.3).preWrap();
 }
 
 // Reproduces `.cb-actions.cb-dialog-buttons` exactly (end-aligned flex row,
 // 8px gap, 0/12/12 padding) — the shared button-row recipe, mirroring
 // js/dialog.js's `btnsBox`.
-function dialogButtonsBox(Box) {
+function dialogButtonsBox(Box: new () => { (): any; new(): any; flexRow: { (): { (): any; new(): any; justify: { (arg0: string): { (): any; new(): any; flexNone: { (): { (): any; new(): any; gap: { (arg0: number): { (): any; new(): any; padX: { (arg0: number): { (): any; new(): any; padB: { (arg0: number): any; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }) {
   return new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
 }
 
@@ -161,7 +161,7 @@ export function showLogin({ required = true, curtain = null } = {}) {
   // doesn't trigger logoff audio (nothing is being logged out of).
   if (ownCurtain) logoutChime();
   return new Promise((resolve) => {
-    loadToolkit().then((tk) => {
+    loadToolkit().then((tk: { Box: any; FieldLabel: any; Input: any; Button: any; Icon: any; signal: any; }) => {
       const { Box, FieldLabel, Input, Button, Icon, signal } = tk;
 
       const bodyBox = dialogBodyBox(Box).cls("boot-login").minW(340);
@@ -264,14 +264,14 @@ export function showLogin({ required = true, curtain = null } = {}) {
         input.selectAll();
       });
 
-      let off = null;
+      let off: () => void = null;
       let finished = false;
-      let win = /** @type {any} */ (null);
+      let win: { _modalTeardown: () => void; } = /** @type {any} */ (null);
       const disposeContent = () => {
         bodyBox.dispose();
         btnsBox.dispose();
       };
-      const finish = async (commit) => {
+      const finish = async (commit: boolean) => {
         if (finished) return;
         let name = "";
         if (commit) {
@@ -309,7 +309,7 @@ export function showLogin({ required = true, curtain = null } = {}) {
         onDismiss: required ? null : () => finish(false),
       }).then((w) => {
         win = w;
-        off = pushHandler("boot-login", (e) => {
+        off = pushHandler("boot-login", (e: { key: string; }) => {
           if (e.key === "Enter") {
             if (!logOn.el.disabled) finish(true);
             return true;
@@ -393,7 +393,7 @@ export function showLogOffDialog() {
   logoutChime();
 
   return new Promise((resolve) => {
-    loadToolkit().then((tk) => {
+    loadToolkit().then((tk: { Box: any; Para: any; Select: any; Button: any; fg: any; signal: any; }) => {
       const { Box, Para, Select, Button, fg, signal } = tk;
 
       const bodyBox = dialogBodyBox(Box);
@@ -424,9 +424,9 @@ export function showLogOffDialog() {
       const ok = new Button("OK").dialog({ primary: true });
       btnsBox.child(cancel).child(ok);
 
-      let off = null;
+      let off: () => void = null;
       let finished = false;
-      let win = /** @type {any} */ (null);
+      let win: { _modalTeardown: () => void; } = /** @type {any} */ (null);
       const close = () => {
         if (off) off();
         bodyBox.dispose();
@@ -434,7 +434,7 @@ export function showLogOffDialog() {
         win?._modalTeardown?.();
         removeCurtain(c);
       };
-      const finish = async (commit) => {
+      const finish = async (commit: boolean) => {
         if (finished) return;
         finished = true;
         const action = ACTIONS[select.getValue()];
@@ -454,7 +454,7 @@ export function showLogOffDialog() {
         onDismiss: () => finish(false),
       }).then((w) => {
         win = w;
-        off = pushHandler("boot-logoff", (e) => {
+        off = pushHandler("boot-logoff", (e: { key: string; }) => {
           if (e.key === "Enter") {
             finish(true);
             return true;
@@ -483,7 +483,7 @@ function mobileWarningDismissed() {
 // unchecked "Don't show this again" checkbox that persists suppression.
 function showMobileWarning() {
   return new Promise((resolve) => {
-    loadToolkit().then((tk) => {
+    loadToolkit().then((tk: { Box: any; Para: any; Checkbox: any; Button: any; }) => {
       const { Box, Para, Checkbox, Button } = tk;
 
       const bodyBox = dialogBodyBox(Box);
@@ -506,9 +506,9 @@ function showMobileWarning() {
       const ok = new Button("OK").dialog({ primary: true });
       btnsBox.child(ok);
 
-      let off = null;
+      let off: () => void = null;
       let finished = false;
-      let win = /** @type {any} */ (null);
+      let win: { _modalTeardown: () => void; } = /** @type {any} */ (null);
       const finish = () => {
         if (finished) return;
         finished = true;
@@ -532,7 +532,7 @@ function showMobileWarning() {
         onDismiss: finish,
       }).then((w) => {
         win = w;
-        off = pushHandler("boot-mobile-warning", (e) => {
+        off = pushHandler("boot-mobile-warning", (e: { key: string; }) => {
           if (e.key === "Enter" || e.key === "Escape") {
             finish();
             return true;

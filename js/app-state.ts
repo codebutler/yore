@@ -12,21 +12,25 @@
 // flat cb-* keys consistently and changing them would invalidate the
 // user's saved state for no clear win.
 
-function safeGet(k) {
+import { PetRecord } from "./apps/egg/graveyard";
+import { EggState } from "./apps/egg/state";
+import { GrooveState } from "./apps/groove/store";
+
+function safeGet(k: string) {
   try {
     return localStorage.getItem(k);
   } catch {
     return null;
   }
 }
-function safeSet(k, v) {
+function safeSet(k: string, v: string) {
   try {
     localStorage.setItem(k, v);
   } catch {
     /* quota / private mode */
   }
 }
-function safeRemove(k) {
+function safeRemove(k: string) {
   try {
     localStorage.removeItem(k);
   } catch {}
@@ -34,41 +38,41 @@ function safeRemove(k) {
 
 export const storage = {
   // Raw string accessors — return defaultValue if the key is absent.
-  get(key, defaultValue = null) {
+  get(key: string, defaultValue = null) {
     const v = safeGet(key);
     return v === null ? defaultValue : v;
   },
-  set(key, value) {
+  set(key: string, value: string) {
     safeSet(key, String(value));
   },
-  remove(key) {
+  remove(key: string) {
     safeRemove(key);
   },
 
   // Boolean — stored as '1' / '0' for compactness; '0' / '' / 'false' all
   // read as false so legacy data round-trips cleanly.
-  getBool(key, defaultValue = false) {
+  getBool(key: string, defaultValue = false) {
     const v = safeGet(key);
     if (v === null) return defaultValue;
     return v === "1" || v === "true";
   },
-  setBool(key, value) {
+  setBool(key: string, value: boolean) {
     safeSet(key, value ? "1" : "0");
   },
 
   // Number — defaults if absent or unparseable.
-  getNumber(key, defaultValue = 0) {
+  getNumber(key: string, defaultValue = 0) {
     const v = safeGet(key);
     if (v === null) return defaultValue;
     const n = parseFloat(v);
     return Number.isFinite(n) ? n : defaultValue;
   },
-  setNumber(key, value) {
+  setNumber(key: string, value: number) {
     safeSet(key, String(value));
   },
 
   // JSON — defaults if absent or malformed.
-  getJson(key, defaultValue = null) {
+  getJson(key: string, defaultValue = null) {
     const v = safeGet(key);
     if (v === null) return defaultValue;
     try {
@@ -77,7 +81,7 @@ export const storage = {
       return defaultValue;
     }
   },
-  setJson(key, value) {
+  setJson(key: string, value: GrooveState | number[] | EggState | PetRecord[]) {
     safeSet(key, JSON.stringify(value));
   },
 };

@@ -16,7 +16,7 @@
 // the Linux tool-load indicator (#141): update() during the download (a real
 // bar) / compile tail (omit value → indeterminate), done() to finish + auto-fade.
 
-let container = null;
+let container: HTMLDivElement = null;
 
 function ensureContainer() {
   if (container && container.isConnected) return container;
@@ -82,7 +82,7 @@ function buildToast(opts = {}) {
  * @param {{ title?: string, timeout?: number, actions?: Array<{ label: string, onClick?: () => void }> }} [opts]
  * @returns {() => void} a dismiss function
  */
-export function notify(text, opts = {}) {
+export function notify(text: string, opts: { title?: string; timeout?: number; actions?: Array<{ label: string; onClick?: () => void; }>; } = {}): () => void {
   const timeout = opts.timeout ?? 4500;
   const { el, body, dismiss } = buildToast(opts);
   body.textContent = text;
@@ -117,7 +117,7 @@ export function notify(text, opts = {}) {
  *   update: set the label and/or bar (omit value/max → indeterminate animated bar);
  *   done: set a final label, drop the bar, and auto-fade after ~2s.
  */
-export function notifyProgress(text, opts = {}) {
+export function notifyProgress(text: string, opts: { title?: string; } = {}): { update: (p?: { text?: string; value?: number; max?: number; }) => void; done: (text?: string) => void; dismiss: () => void; } {
   const { el, body, dismiss } = buildToast(opts);
   body.textContent = text;
   const bar = document.createElement("progress");

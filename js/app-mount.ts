@@ -212,6 +212,7 @@ import { maximizeWindow } from "./window-actions.ts";
 import { hostModal, createModalHost, attachSheet } from "./window-manager/dialog-host.ts";
 import { APPS, registerWindow } from "./app-registry.ts";
 import { loadGeom, saveGeom } from "./window-geom-store.ts";
+import { DocumentCfg } from "./document-window.ts";
 
 // Cascade tracker for lazy-mounted windows. Each new window without an
 // explicit position lands a step down-right from the previous one, so
@@ -232,7 +233,7 @@ const CASCADE_BASE_Y = 80;
 // author. Picked to roughly match a typical app footprint.
 const DEFAULT_WIDTH = 600;
 const DEFAULT_HEIGHT = 420;
-function snap(v) {
+function snap(v: number) {
   return Math.round(v / CELL) * CELL;
 }
 function cascadePosition() {
@@ -251,7 +252,7 @@ function cascadePosition() {
 // the next call.
 const cachedWindows = new Map();
 
-function cacheKey(manifest) {
+function cacheKey(manifest: { instanceKey: null; app: any; singleton: any; }) {
   if (manifest.instanceKey != null) return `${manifest.app}:${manifest.instanceKey}`;
   if (manifest.singleton) return manifest.app;
   return null;
@@ -262,7 +263,7 @@ function cacheKey(manifest) {
 // last user-applied position / size remembered across reloads. Apps with
 // their own storage scheme (Stickies persists into the VFS record so
 // geom syncs across peers) opt out via `rememberGeom: false`.
-function persistKey(manifest) {
+function persistKey(manifest: { rememberGeom: boolean; }) {
   if (manifest.rememberGeom === false) return null;
   return cacheKey(manifest);
 }
@@ -272,7 +273,7 @@ function persistKey(manifest) {
 // the mount is still pending, or the window has been removed from the
 // DOM. Use this when you need to check for an existing instance
 // (e.g. focus-vs-reopen flows) without triggering a fresh mount.
-export function getInstanceWindow(appId, instanceKey) {
+export function getInstanceWindow(appId: string, instanceKey: null) {
   const key = instanceKey != null ? `${appId}:${instanceKey}` : appId;
   const entry = cachedWindows.get(key);
   if (!entry || typeof entry.then === "function") return null;
@@ -280,7 +281,7 @@ export function getInstanceWindow(appId, instanceKey) {
 }
 
 // Back-compat alias for surf — same as getInstanceWindow without a key.
-export function getSingletonWindow(appId) {
+export function getSingletonWindow(appId: string) {
   return getInstanceWindow(appId);
 }
 
@@ -290,7 +291,7 @@ export function getSingletonWindow(appId) {
 // initial-folder cache key can outlive its meaning). The next
 // mountWindow with the same key will then mount fresh instead of
 // returning the navigated-away window.
-export function clearInstanceCache(appId, instanceKey) {
+export function clearInstanceCache(appId: any, instanceKey: null) {
   const key = instanceKey != null ? `${appId}:${instanceKey}` : appId;
   cachedWindows.delete(key);
 }
@@ -298,7 +299,7 @@ export function clearInstanceCache(appId, instanceKey) {
 // All live cb-windows for an app, across every instanceKey. Skips
 // pending mounts and detached entries. Used by apps that need to walk
 // every open instance (e.g. flushing all paint canvases on pagehide).
-export function getAllInstanceWindows(appId) {
+export function getAllInstanceWindows(appId: string) {
   const out = [];
   const prefix = appId + ":";
   for (const [key, entry] of cachedWindows) {
@@ -337,7 +338,7 @@ export async function mountWindow(manifest) {
   return doMountWindow(manifest);
 }
 
-async function doMountWindow(manifest) {
+async function doMountWindow(manifest: { title: any; label: any; labelSuffix: any; group: any; groupLead: any; minId: any; dockTo: any; dockSide: any; dockAlign: any; noResize: any; resizeY: any; noClose: any; noMinimize: any; noMaximize: any; noTitlebar: any; dragAnywhere: any; noActivate: any; noTaskButton: any; utility: any; skin: any; sticky: any; alwaysOnTop: any; minWidth: any; minHeight: any; aspectBody: any; document: DocumentCfg; minimized: any; app: string; classNames: any; instanceKey: null; trayId: string; startClosed: any; userClosed: any; onClose: any; width: null; height: null; body: () => any; styles: (CSSStyleSheet | Promise<CSSStyleSheet>)[]; layeredBase: any; modal: any; sheet: any; center: any; setup: (arg0: HTMLElement, arg1: any) => any; }) {
   // Dynamically imported (never a static top-level import of this .js file)
   // because window-surface.ts is a `.ts` module: a static import would pull
   // it into app-mount.js's eagerly-loaded module graph (app-mount.js is
@@ -441,7 +442,7 @@ async function doMountWindow(manifest) {
   // must stay an integer multiple of a fixed frame (TIC-80's 256×144),
   // and grid-rounding the height would reintroduce letterbox slivers.
   // The resize handler preserves the ratio from then on.
-  const snapSize = manifest.aspectBody ? (v) => v : snap;
+  const snapSize = manifest.aspectBody ? (v: any) => v : snap;
   if (manifest.width != null) win.style.width = snapSize(manifest.width) + "px";
   if (manifest.height != null) win.style.height = snapSize(manifest.height) + "px";
   // Restore persisted geometry before the cascade/center fallback so the
@@ -669,7 +670,7 @@ async function doMountWindow(manifest) {
 // Task-buttons (and any future window-list renderer) read this via a
 // MutationObserver on the `data-icon-img` attribute, so the taskbar
 // refreshes on every change. Pass null/undefined to clear.
-export function setWindowIcon(win, imageUrl) {
+export function setWindowIcon(win: { dataset: { iconImg: any; }; }, imageUrl: any) {
   if (!win) return;
   if (imageUrl) win.dataset.iconImg = imageUrl;
   else delete win.dataset.iconImg;

@@ -35,7 +35,7 @@ export function animScale() {
   return scale;
 }
 
-export function setAnimScale(n) {
+export function setAnimScale(n: any) {
   const v = Math.min(MAX, Math.max(MIN, Number(n) || 1));
   scale = v;
   try {
@@ -53,7 +53,7 @@ export function shiftSlow() {
 
 // The one call effects make: base duration → scaled by the global multiplier
 // and (if Shift is down right now) the slow-motion factor.
-export function animDuration(baseMs) {
+export function animDuration(baseMs: number) {
   return baseMs * scale * (shiftHeld ? SHIFT_FACTOR : 1);
 }
 

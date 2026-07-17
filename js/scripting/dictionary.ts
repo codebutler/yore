@@ -42,12 +42,12 @@
 const _PRIMITIVE_TYPES = new Set(["string", "int", "num", "bool", "list", "record", "any", "void"]);
 
 class ValidationError extends Error {
-  constructor(code, message) {
+  constructor(code: any, message: string) {
     super(message);
     this.code = code;
   }
 }
-const fail = (code, message) => {
+const fail = (code: string, message: string) => {
   throw new ValidationError(code, message);
 };
 
@@ -55,13 +55,13 @@ const fail = (code, message) => {
 
 // Shorthand "string" → { type: "string" }. Full form { type, optional?,
 // default?, of? } passes through.
-function normalizeSpec(s) {
+function normalizeSpec(s: unknown) {
   if (typeof s === "string") return { type: s };
   if (s && typeof s === "object") return { ...s };
   return { type: "any" };
 }
 
-export function normalizeVerb(decl) {
+export function normalizeVerb(decl: unknown) {
   const args = {};
   for (const [k, v] of Object.entries(decl.args || {})) {
     args[k] = normalizeSpec(v);
@@ -75,7 +75,7 @@ export function normalizeVerb(decl) {
   };
 }
 
-export function normalizeEvent(decl, defaultTopic) {
+export function normalizeEvent(decl: unknown, defaultTopic: string) {
   const payload = {};
   for (const [k, v] of Object.entries(decl.payload || {})) {
     payload[k] = normalizeSpec(v);
@@ -89,12 +89,12 @@ export function normalizeEvent(decl, defaultTopic) {
 
 // ── Inspection ──────────────────────────────────────────────────────────
 
-export function getVerbDecl(apps, appId, verb) {
+export function getVerbDecl(apps: { [x: string]: { verbs: { [x: string]: any; }; }; }, appId: string | number, verb: string | number) {
   const raw = apps[appId]?.verbs?.[verb];
   return raw ? normalizeVerb(raw) : null;
 }
 
-export function getEventDecl(apps, appId, eventName) {
+export function getEventDecl(apps: { [x: string]: { events: { [x: string]: any; }; }; }, appId: string | number, eventName: string | number) {
   const raw = apps[appId]?.events?.[eventName];
   return raw ? normalizeEvent(raw, `${appId}.${eventName}`) : null;
 }
@@ -103,7 +103,7 @@ export function getEventDecl(apps, appId, eventName) {
  * Set of every topic string declared by any app's `events:` block.
  * Used by Bus.emit's gate (scripts can't forge an app-owned event).
  */
-export function listOwnedTopics(apps) {
+export function listOwnedTopics(apps: { [s: string]: unknown; } | ArrayLike<unknown>) {
   const out = new Set();
   for (const [appId, entry] of Object.entries(apps)) {
     for (const [name, raw] of Object.entries(entry.events || {})) {
@@ -114,7 +114,7 @@ export function listOwnedTopics(apps) {
 }
 
 /** {topic: {appId, eventName, decl}} for Dictionary tab + emit lookup. */
-export function listEventTopics(apps) {
+export function listEventTopics(apps: { [s: string]: unknown; } | ArrayLike<unknown>) {
   const out = new Map();
   for (const [appId, entry] of Object.entries(apps)) {
     for (const [name, raw] of Object.entries(entry.events || {})) {
@@ -127,7 +127,7 @@ export function listEventTopics(apps) {
 
 // ── Validation ──────────────────────────────────────────────────────────
 
-function typeMatches(spec, value) {
+function typeMatches(spec: unknown, value: unknown) {
   if (value == null) return !!spec.optional || spec.type === "any";
   switch (spec.type) {
     case "string":
@@ -158,7 +158,7 @@ function typeMatches(spec, value) {
  *
  * @returns the validated/filled args object (a fresh copy).
  */
-export function validateArgs(decl, args, ctx = "") {
+export function validateArgs(decl: { args: any; }, args: null, ctx = "") {
   const provided = args == null ? {} : args;
   if (typeof provided !== "object" || Array.isArray(provided)) {
     fail("BAD_ARGS", `${ctx}: args must be a record (got ${describeKind(provided)})`);
@@ -182,7 +182,7 @@ export function validateArgs(decl, args, ctx = "") {
   return out;
 }
 
-function describeKind(v) {
+function describeKind(v: null) {
   if (v === null) return "null";
   if (Array.isArray(v)) return "list";
   return typeof v;
@@ -197,7 +197,7 @@ function describeKind(v) {
  *   "snake-app" → "SnakeApp"
  *   "settings-screensaver" → "SettingsScreensaver"
  */
-export function pascalCaseLabel(label, appId) {
+export function pascalCaseLabel(label: any, appId: any) {
   const src = (label || appId || "").toString();
   let out = "";
   let upcaseNext = true;
@@ -214,7 +214,7 @@ export function pascalCaseLabel(label, appId) {
   return out || "App";
 }
 
-export function scriptClassFor(apps, appId) {
+export function scriptClassFor(apps: { [x: string]: any; }, appId: string) {
   const entry = apps[appId];
   if (!entry) return null;
   return entry.scriptClass || pascalCaseLabel(entry.label, appId);
@@ -225,7 +225,7 @@ export function scriptClassFor(apps, appId) {
  * boot failure beats silent stomp. Apps that genuinely need to share a
  * label set `scriptClass: "Foo"` explicitly.
  */
-export function assertNoClassCollisions(apps) {
+export function assertNoClassCollisions(apps: { [x: string]: { verbs: any; }; }) {
   const claimed = new Map(); // className -> appId
   for (const appId of Object.keys(apps)) {
     if (!apps[appId].verbs) continue;
@@ -275,7 +275,7 @@ const STANDARD_SUITE_PROXIES = [
  * with "method already defined." So we filter the proxies against the
  * declared set per app.
  */
-export function synthesizeAppClasses(apps) {
+export function synthesizeAppClasses(apps: { [s: string]: unknown; } | ArrayLike<unknown>) {
   assertNoClassCollisions(apps);
   const parts = [
     "// Auto-generated per-app classes from each manifest's verbs: block.",
@@ -325,7 +325,7 @@ export function synthesizeAppClasses(apps) {
  *   events: Record<string, ReturnType<typeof normalizeEvent>>,
  * }>
  */
-export function listDictionaries(apps) {
+export function listDictionaries(apps: { [s: string]: unknown; } | ArrayLike<unknown>) {
   const out = [];
   for (const [appId, entry] of Object.entries(apps)) {
     const verbs = {};
@@ -358,7 +358,7 @@ export function listDictionaries(apps) {
  * the snippet has args, otherwise at the end. Args appear in
  * declaration order.
  */
-export function verbSnippet(className, verb, decl) {
+export function verbSnippet(className: string, verb: string, decl) {
   const args = Object.entries(decl.args || {});
   if (args.length === 0) return { text: `${className}.${verb}()`, cursorOffset: null };
   const fields = args.map(([name, spec]) => `"${name}": ${argPlaceholder(spec)}`).join(", ");
@@ -372,7 +372,7 @@ export function verbSnippet(className, verb, decl) {
   };
 }
 
-function argPlaceholder(spec) {
+function argPlaceholder(spec: unknown) {
   switch (spec.type) {
     case "string":
       return `""`;
@@ -394,7 +394,7 @@ function argPlaceholder(spec) {
  * Bus.on snippet for an event. Cursor lands inside the handler body
  * so the user can drop their logic in immediately.
  */
-export function eventSnippet(topic, decl) {
+export function eventSnippet(topic: string, decl) {
   const sample = Object.keys(decl.payload || {})[0] || null;
   const handlerBody = sample ? `  System.print(e["${sample}"])` : `  System.print(e)`;
   const text = `Bus.on("${topic}", Fn.new {|e|\n${handlerBody}\n})`;

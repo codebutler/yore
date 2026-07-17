@@ -60,6 +60,7 @@ import { createFolderView, folderViewSheet } from "./folder-view.ts";
 import { createPathBar } from "./path-bar.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
 import { iconTileSheet } from "./icon-tile.ts";
+import { Widget } from "../sdk/gui/toolkit.ts";
 
 // NOTE: the toolkit Tree/SplitView/ViewToggle + shared places store (both
 // `.ts`) are imported LAZILY inside pickPath(), not statically here.
@@ -74,13 +75,13 @@ import { iconTileSheet } from "./icon-tile.ts";
 
 const VIEW_KEY = "cb.file-picker.view";
 
-function defaultTitleFor(mode) {
+function defaultTitleFor(mode: string) {
   if (mode === "directory") return "Choose Folder";
   if (mode === "save") return "Save As";
   return "Open File";
 }
 
-function basename(p) {
+function basename(p: string | string[]) {
   return p ? p.slice(p.lastIndexOf("/") + 1) : "";
 }
 
@@ -88,7 +89,7 @@ function basename(p) {
 // list. Returns an array of type strings to pass as selectableTypes, or null
 // (meaning "no positive filter"). A separate acceptFolders flag handles the
 // 'file' mode case (exclude folders) because selectableTypes is positive-only.
-function selectableTypesFor(mode, accept) {
+function selectableTypesFor(mode: string, accept: string | any[]) {
   if (accept && accept.length) return accept;
   if (mode === "directory") return ["folder"];
   return null; // 'file' and 'any' with no accept list have no positive filter
@@ -98,7 +99,7 @@ function loadView() {
   const v = localStorage.getItem(VIEW_KEY);
   return /** @type {'list' | 'icons'} */ (v === "list" ? "list" : "icons");
 }
-function saveView(v) {
+function saveView(v: string) {
   try {
     localStorage.setItem(VIEW_KEY, v);
   } catch {}
@@ -114,7 +115,7 @@ export async function pickPath({
   multi = false,
   defaultName = "",
   parent,
-} = {}) {
+}: { title?: string; mode?: string; startPath?: string; okLabel?: string; accept?: string[]; multi?: boolean; defaultName?: string; parent?: any; } = {}) {
   // Lazily pull in the `.ts` deps (see the import-section note above) — safe
   // here because pickPath only runs on user action, long after sw.js controls
   // the page and transpiles `.ts`.
@@ -130,18 +131,18 @@ export async function pickPath({
   let lastSelectedEntry = /** @type {any} */ (null);
   // In 'save' mode, the typed filename — the OK button keys off this
   // instead of a row selection, and the result is currentPath + name.
-  let nameInput = /** @type {any} */ (null);
+  let nameInput: Widget = /** @type {any} */ (null);
   // The dialog's primary-button handle (js/dialog.js's `.primary` — see the
   // module comment above). Assigned once `customDialog(...)` is called, at
   // the end of this function; every reference below is inside a closure
   // that only ever RUNS after that point (user interaction post-mount), so
   // the temporarily-null value here is never actually read.
-  let primaryCtl = /** @type {{ setEnabled: (v: boolean) => void, accept: () => void } | null} */ (
+  let primaryCtl: { setEnabled: (arg0: boolean) => void; accept: () => void; } = /** @type {{ setEnabled: (v: boolean) => void, accept: () => void } | null} */ (
     null
   );
 
   /** @type {string[]} */
-  const history = [currentPath];
+  const history: string[] = [currentPath];
   let cursor = 0;
 
   function canGoBack() {
@@ -154,7 +155,7 @@ export async function pickPath({
     return currentPath !== "/";
   }
 
-  function pushHistory(next) {
+  function pushHistory(next: string) {
     // Truncate forward stack, then push.
     history.length = cursor + 1;
     history.push(next);
@@ -197,7 +198,7 @@ export async function pickPath({
     primaryCtl?.setEnabled(enabled);
   }
 
-  function isEntrySelectable(entry) {
+  function isEntrySelectable(entry: { type: string; }) {
     if (mode === "directory") return entry.type === "folder";
     if (mode === "file") return entry.type !== "folder";
     if (accept && entry.type !== "folder") return accept.includes(entry.type);
@@ -307,7 +308,7 @@ export async function pickPath({
     multi: !!multi,
     selectableTypes: selectableTypesFor(mode, accept),
     acceptFolders: mode !== "file",
-    onOpen: (entry) => {
+    onOpen: (entry: { type: string; path: unknown; }) => {
       if (entry.type === "folder") {
         navigateTo(entry.path);
         return;
@@ -335,7 +336,7 @@ export async function pickPath({
       updatePrimary();
       primaryCtl?.accept();
     },
-    onSelectionChange: (paths) => {
+    onSelectionChange: (paths: Set<unknown>) => {
       selectedPaths = paths;
       if (mode === "save") {
         // Selecting a file copies its name into the field; the chosen
@@ -390,7 +391,7 @@ export async function pickPath({
     .child(split);
   if (savebar) wrap.child(savebar);
 
-  function navigateTo(nextPath) {
+  function navigateTo(nextPath: string) {
     const next = nextPath || "/";
     if (next === currentPath) return;
     currentPath = next;
@@ -413,7 +414,7 @@ export async function pickPath({
   // the keyboard broker BEFORE customDialog opens, so the dialog's own
   // handler (Enter=confirm / Escape=cancel) sits above us and wins those
   // keys; we only claim the arrows it leaves unhandled.
-  const offKeyNav = pushHandler("file-picker-nav", (e) => {
+  const offKeyNav = pushHandler("file-picker-nav", (e: { key: string; }) => {
     if (isTextInput(e)) return false;
     if (
       e.key !== "ArrowUp" &&

@@ -10,7 +10,7 @@ import { toggleAppVisibility } from "../app-registry.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-function fmtTime(d) {
+function fmtTime(d: Date) {
   let h = d.getHours();
   const m = d.getMinutes();
   const ampm = h >= 12 ? "PM" : "AM";
@@ -20,7 +20,7 @@ function fmtTime(d) {
   return h + ":" + mm + " " + ampm;
 }
 
-function fmtDate(d) {
+function fmtDate(d: Date) {
   return MONTHS[d.getMonth()] + " " + d.getDate() + " " + d.getFullYear();
 }
 
@@ -32,7 +32,7 @@ export function initClock() {
   if (!el) return;
   el.style.cursor = "var(--cursor-pointer)";
   el.addEventListener("click", () => toggleAppVisibility("clock"));
-  let timer = null;
+  let timer: number = null;
   const tick = () => {
     const d = now();
     el.setTime?.(fmtTime(d));

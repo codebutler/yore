@@ -19,7 +19,7 @@ const STORE = "handles";
 const VOLUME_ICON = "px-monitor";
 
 /** @type {Map<string, { key: string, handle?: any }>} */
-const active = new Map(); // mountPath → { key, handle }
+const active: Map<string, { key: string; handle?: any; }> = new Map(); // mountPath → { key, handle }
 
 export function supportsHostMounts() {
   return typeof window !== "undefined" && "showDirectoryPicker" in window;
@@ -38,7 +38,7 @@ function openDb() {
   });
 }
 
-async function idbOp(mode, run) {
+async function idbOp(mode: string, run: { (s: any): any; (s: any): any; (s: any): any; (arg0: any): any; }) {
   const db = await openDb();
   try {
     return await new Promise((resolve, reject) => {
@@ -52,9 +52,9 @@ async function idbOp(mode, run) {
   }
 }
 
-const rememberHandle = (rec) => idbOp("readwrite", (s) => s.put(rec));
-const forgetHandle = (key) => idbOp("readwrite", (s) => s.delete(key));
-const listRemembered = () => idbOp("readonly", (s) => s.getAll());
+const rememberHandle = (rec: { key: `${string}-${string}-${string}-${string}-${string}`; name: any; handle: any; }) => idbOp("readwrite", (s: { put: (arg0: any) => any; }) => s.put(rec));
+const forgetHandle = (key: string) => idbOp("readwrite", (s: { delete: (arg0: any) => any; }) => s.delete(key));
+const listRemembered = () => idbOp("readonly", (s: { getAll: () => any; }) => s.getAll());
 
 // ── Permission ───────────────────────────────────────────────────────
 
@@ -62,7 +62,7 @@ const listRemembered = () => idbOp("readonly", (s) => s.getAll());
 // silent; request needs a user gesture — backend ops run inside the
 // double-click / menu action that triggered them, so in practice the
 // prompt can show. Denial (or a gesture-less request) throws EACCES.
-async function ensurePermission(handle, mode) {
+async function ensurePermission(handle: { queryPermission: (arg0: { mode: any; }) => any; requestPermission: (arg0: { mode: any; }) => any; }, mode: string) {
   if (typeof handle.queryPermission !== "function") return; // fakes / OPFS
   let state = await handle.queryPermission({ mode });
   if (state === "prompt" && typeof handle.requestPermission === "function") {
@@ -83,18 +83,18 @@ async function ensurePermission(handle, mode) {
 
 // ── Mounting ─────────────────────────────────────────────────────────
 
-function volumeName(handle) {
+function volumeName(handle: { name: any; }) {
   const name = (handle.name || "").trim().replace(/[/\\]/g, "_").slice(0, 64);
   return name || "Host Folder";
 }
 
-async function freeMountPath(name) {
+async function freeMountPath(name: string) {
   let candidate = "/" + name;
   for (let n = 2; await stat(candidate); n++) candidate = "/" + name + " " + n;
   return candidate;
 }
 
-async function mountHandle(handle, key) {
+async function mountHandle(handle: any, key: string) {
   const path = await freeMountPath(volumeName(handle));
   const fs = createHostFs({
     root: handle,
@@ -113,7 +113,7 @@ async function mountHandle(handle, key) {
 // mounted folder returns the existing volume path. Pass `handle` to
 // skip the picker (tests use an OPFS directory handle).
 /** @param {{ handle?: any }} [opts] */
-export async function mountHostFolder({ handle } = {}) {
+export async function mountHostFolder({ handle }: { handle?: any; } = {}) {
   if (!handle) {
     if (!supportsHostMounts()) {
       throw new Error("This browser can't mount host folders (File System Access API missing)");
@@ -163,7 +163,7 @@ export async function remountRemembered() {
 
 // Eject the host volume at `path` AND forget its remembered handle.
 // Returns true if one was ejected.
-export function ejectHostMount(path) {
+export function ejectHostMount(path: string) {
   const info = active.get(path);
   if (!info) return false;
   unmount(path);
@@ -173,12 +173,12 @@ export function ejectHostMount(path) {
 }
 
 // True when `path` is the root of a mounted host folder.
-export function isHostMount(path) {
+export function isHostMount(path: string) {
   return active.has(path);
 }
 
 // True when `entry`/id lives on any host mount (used by the shell to
 // swap Move to Trash for a real Delete — the trash can't cross mounts).
-export function isHostEntryId(id) {
+export function isHostEntryId(id: string) {
   return typeof id === "string" && id.startsWith("host:");
 }

@@ -16,7 +16,7 @@ import { isVertical } from "./edge.ts";
 
 // Drop the `.drop-before` / `.drop-after` indicator off every item in the
 // strip. `strip` may be null (init order races) — then this is a no-op.
-export function clearDropIndicators(strip, itemSelector) {
+export function clearDropIndicators(strip: Element, itemSelector: string) {
   if (!strip) return;
   for (const el of strip.querySelectorAll(
     `${itemSelector}.drop-before, ${itemSelector}.drop-after`,
@@ -39,7 +39,13 @@ export function clearDropIndicators(strip, itemSelector) {
  *   `itemSelector` matches sibling items for indicator clearing; `getId`
  *   reads an item's stable id; `onReorder` performs the move.
  */
-export function wireDragReorder(el, opts) {
+export function wireDragReorder(el: HTMLElement, opts: {
+        strip: () => Element | null;
+        mime: string;
+        itemSelector: string;
+        getId: (el: HTMLElement) => string;
+        onReorder: (srcId: string, targetId: string, after: boolean) => void;
+    }) {
   const { strip, mime, itemSelector, getId, onReorder } = opts;
   el.draggable = true;
   el.addEventListener("dragstart", (ev) => {

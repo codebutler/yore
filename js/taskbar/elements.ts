@@ -78,7 +78,7 @@ export function createQuickLaunchIcon() {
  *   occupies its reserved width for layout stability.
  * @param {HTMLElement} el
  */
-function setTaskButtonIcon(el, glyph) {
+function setTaskButtonIcon(el: HTMLElement, glyph: string | Record<string, unknown> | null) {
   const glyphEl = el.querySelector(".cb-task-glyph");
   if (!glyphEl) return;
   glyphEl.className = "cb-task-glyph";
@@ -94,7 +94,7 @@ function setTaskButtonIcon(el, glyph) {
 /**
  * @returns {HTMLElement & { setLabel: (text: string) => void, setIcon: (glyph: unknown) => void }}
  */
-export function createTaskButton() {
+export function createTaskButton(): HTMLElement & { setLabel: (text: string) => void; setIcon: (glyph: unknown) => void; } {
   const el = /** @type {any} */ (document.createElement("cb-task-button"));
   const glyph = document.createElement("span");
   glyph.className = "cb-task-glyph";
@@ -102,11 +102,11 @@ export function createTaskButton() {
   const inner = document.createElement("span");
   inner.className = "cb-task-label";
   el.appendChild(inner);
-  el.setLabel = (text) => {
+  el.setLabel = (text: string) => {
     const labelEl = el.querySelector(".cb-task-label");
     if (labelEl) labelEl.textContent = text;
   };
-  el.setIcon = (spec) => setTaskButtonIcon(el, spec);
+  el.setIcon = (spec: string | Record<string, unknown>) => setTaskButtonIcon(el, spec);
   return el;
 }
 
@@ -133,7 +133,7 @@ export function createTrayIcon() {
 /**
  * @returns {HTMLElement & { setTime: (s: string) => void, setDate: (s: string) => void }}
  */
-export function createClock() {
+export function createClock(): HTMLElement & { setTime: (s: string) => void; setDate: (s: string) => void; } {
   const el = /** @type {any} */ (document.createElement("cb-clock"));
   const time = document.createElement("span");
   time.className = "cb-clock-time";
@@ -141,10 +141,10 @@ export function createClock() {
   date.className = "cb-clock-date";
   el.appendChild(time);
   el.appendChild(date);
-  el.setTime = (t) => {
+  el.setTime = (t: string) => {
     time.textContent = t;
   };
-  el.setDate = (d) => {
+  el.setDate = (d: string) => {
     date.textContent = d;
   };
   return el;

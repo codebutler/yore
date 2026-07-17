@@ -24,8 +24,8 @@ export const TOPIC_SHARING_ENABLED = "cb.netfs.enabled";
 export const sharedPathsProp = busProperty(TOPIC_SHARED_PATHS, [DEFAULT_SHARED]);
 export const sharingEnabledProp = busProperty(TOPIC_SHARING_ENABLED, true);
 
-let dbPromise = null;
-let cached = null;
+let dbPromise: Promise<unknown> = null;
+let cached: unknown = null;
 
 function openDB() {
   if (dbPromise) return dbPromise;
@@ -51,7 +51,7 @@ async function readRecord() {
   });
 }
 
-async function writeRecord(rec) {
+async function writeRecord(rec: unknown) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const t = db.transaction(STORE, "readwrite");
@@ -110,7 +110,7 @@ export function getIdentitySync() {
   return cached;
 }
 
-export async function setHostname(name) {
+export async function setHostname(name: string) {
   // Mutate the cached record in place so anyone holding a reference
   // (e.g. lobby.js after start()) immediately sees the new hostname.
   if (!cached) await getIdentity();
@@ -133,7 +133,7 @@ export function getSharedPathsSync() {
   return [...sharedPathsProp.get()];
 }
 
-export async function setSharedPaths(paths) {
+export async function setSharedPaths(paths: any[]) {
   if (!cached) await getIdentity();
   const cleaned = [...new Set((paths || []).map(normalizeSharedPath).filter(Boolean))];
   cached.sharedPaths = cleaned;
@@ -155,7 +155,7 @@ export function getSharingEnabledSync() {
   return sharingEnabledProp.get();
 }
 
-export async function setSharingEnabled(enabled) {
+export async function setSharingEnabled(enabled: boolean) {
   if (!cached) await getIdentity();
   cached.sharingEnabled = !!enabled;
   await writeRecord(cached);
@@ -163,7 +163,7 @@ export async function setSharingEnabled(enabled) {
   return cached.sharingEnabled;
 }
 
-function normalizeSharedPath(p) {
+function normalizeSharedPath(p: string) {
   if (typeof p !== "string") return null;
   const trimmed = p.trim();
   if (!trimmed) return null;

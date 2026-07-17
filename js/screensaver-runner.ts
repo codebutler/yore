@@ -53,7 +53,7 @@ let run = {
   pointerListeners: null, // {remove} for the dismiss-on-pointer/wheel/touch set
 };
 
-let backdrop = null;
+let backdrop: HTMLDivElement = null;
 let contextmenuGuarded = false;
 
 export function isSaverActive() {
@@ -100,7 +100,7 @@ function ensureContextmenuGuard() {
 function installPointerDismiss() {
   if (run.pointerListeners) return;
   const opts = { capture: true, passive: true };
-  const onMove = (e) => {
+  const onMove = (e: { movementX: any; movementY: any; }) => {
     run.movedSincePicked += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0);
     if (run.movedSincePicked >= POINTERMOVE_THRESHOLD) stopSaver();
   };
@@ -127,7 +127,7 @@ function removePointerDismiss() {
 // runSaver(id, { isPreview, onDismiss }) — take over the screen and run saver
 // `id`. onDismiss fires exactly once when the saver stops (any input, an error,
 // or stopSaver). No-op if a saver is already running or `id` is falsy.
-export async function runSaver(id, { isPreview = false, onDismiss = null } = {}) {
+export async function runSaver(id: string, { isPreview = false, onDismiss = null } = {}) {
   if (run.active || !id) return;
 
   // A recent dismiss may have left the input shield installed for its guard

@@ -339,7 +339,7 @@ export const APPS = {
 // at call time. Callers own VFS invalidation (the registry doesn't know
 // which listing paths an entry surfaces under) and must killApp(id)
 // before unregistering a running app.
-export function registerDynamicApp(id, manifest) {
+export function registerDynamicApp(id: string, manifest: { label: string; kind: string; category: string; icon: string; fileIcon: string; description: string; module: () => Promise<{ create: () => { show: () => Promise<void>; hide: () => void; isVisible: () => boolean; openFile: (entry: any) => Promise<void>; onQuit: () => void; }; }>; }) {
   if (!id || !manifest) throw new Error("registerDynamicApp: id and manifest required");
   if (APPS[id] && !APPS[id]._dynamic) {
     throw new Error("registerDynamicApp: id collides with a static app: " + id);
@@ -348,7 +348,7 @@ export function registerDynamicApp(id, manifest) {
   notifyProcessesChanged();
 }
 
-export function unregisterDynamicApp(id) {
+export function unregisterDynamicApp(id: string | number) {
   const entry = APPS[id];
   if (!entry || !entry._dynamic) return;
   delete APPS[id];
@@ -376,7 +376,7 @@ export const TOPIC_PROCESSES_CHANGED = "cb.processes.changed";
 export const TOPIC_SERVICES_CHANGED = "cb.services.changed";
 
 class ProcessRecord {
-  constructor(id, entry) {
+  constructor(id: any, entry: any) {
     this.id = id;
     this.entry = entry;
     this.module = null; // raw module object (lazy import result)
@@ -441,7 +441,7 @@ class ProcessRecord {
 
 const processes = new Map();
 
-function ensureRecord(id) {
+function ensureRecord(id: string | number) {
   let rec = processes.get(id);
   if (!rec) {
     rec = new ProcessRecord(id, APPS[id]);
@@ -458,7 +458,7 @@ function notifyProcessesChanged() {
 // resource acquisition. Each helper auto-records against the owning
 // record so killApp(id) can walk and tear down even when the module's
 // own onQuit() is missing, broken, or no-ops.
-export function getProc(id) {
+export function getProc(id: string) {
   // Resolve the record on every call rather than capturing it once: a
   // module-level `const proc = getProc(id)` must keep working after the
   // record is swept + recreated (maybeQuit deletes the record on the last
@@ -473,18 +473,18 @@ export function getProc(id) {
       return ensureRecord(id);
     },
 
-    setInterval(fn, ms) {
+    setInterval(fn: TimerHandler, ms: number) {
       const rec = ensureRecord(id);
       const tid = setInterval(fn, ms);
       rec.intervals.add(tid);
       return tid;
     },
-    clearInterval(tid) {
+    clearInterval(tid: number) {
       clearInterval(tid);
       ensureRecord(id).intervals.delete(tid);
     },
 
-    setTimeout(fn, ms) {
+    setTimeout(fn: () => void, ms: number) {
       const rec = ensureRecord(id);
       const tid = setTimeout(() => {
         rec.timeouts.delete(tid);
@@ -493,12 +493,12 @@ export function getProc(id) {
       rec.timeouts.add(tid);
       return tid;
     },
-    clearTimeout(tid) {
+    clearTimeout(tid: number) {
       clearTimeout(tid);
       ensureRecord(id).timeouts.delete(tid);
     },
 
-    rAF(fn) {
+    rAF(fn: { (now: number): void; (now: number): void; (arg0: number): void; }) {
       const rec = ensureRecord(id);
       const rid = requestAnimationFrame((t) => {
         rec.rafIds.delete(rid);
@@ -507,12 +507,12 @@ export function getProc(id) {
       rec.rafIds.add(rid);
       return rid;
     },
-    cancelRAF(rid) {
+    cancelRAF(rid: number) {
       cancelAnimationFrame(rid);
       ensureRecord(id).rafIds.delete(rid);
     },
 
-    addListener(target, type, handler, opts) {
+    addListener(target: Document | (Window & typeof globalThis), type: string, handler: { (): void; (e: Event): void; }, opts: boolean | AddEventListenerOptions) {
       const rec = ensureRecord(id);
       target.addEventListener(type, handler, opts);
       const entry = { target, type, handler, opts };
@@ -527,12 +527,12 @@ export function getProc(id) {
     // IntersectionObserver) so kill() can disconnect it. App still calls
     // observer.observe(target, opts) — wrapping that would hide the
     // target-list, which apps sometimes need.
-    observe(observer) {
+    observe(observer: ResizeObserver) {
       ensureRecord(id).observers.add(observer);
       return observer;
     },
 
-    onBus(topic, fn) {
+    onBus(topic: any, fn: any) {
       const rec = ensureRecord(id);
       const unsub = busOn(topic, fn);
       const wrapped = () => {
@@ -545,7 +545,7 @@ export function getProc(id) {
       return wrapped;
     },
 
-    registerTeardown(fn) {
+    registerTeardown(fn: { (): void; (): void; (): void; }) {
       const rec = ensureRecord(id);
       rec.teardowns.add(fn);
       return () => rec.teardowns.delete(fn);
@@ -555,12 +555,12 @@ export function getProc(id) {
 
 // Registry-internal hooks for window + tray auto-registration. Imported
 // by app-mount.js and taskbar/tray.js, not by app code.
-export function registerWindow(id, winEl) {
+export function registerWindow(id: string, winEl: HTMLElement) {
   if (!id || !winEl) return;
   ensureRecord(id).windows.add(winEl);
   notifyProcessesChanged();
 }
-export function unregisterWindow(id, winEl) {
+export function unregisterWindow(id: any, winEl: any) {
   const rec = processes.get(id);
   if (!rec) return;
   rec.windows.delete(winEl);
@@ -573,7 +573,7 @@ export function unregisterWindow(id, winEl) {
 // to every open instance" — broadcast events, flush state, etc. — and
 // for the focus-existing-or-mount-new pattern when they choose not to
 // rely on the cache.
-export function appWindows(id) {
+export function appWindows(id: string) {
   const rec = processes.get(id);
   if (!rec) return [];
   const out = [];
@@ -582,13 +582,13 @@ export function appWindows(id) {
   }
   return out;
 }
-export function registerTrayIcon(trayId, trayEl) {
+export function registerTrayIcon(trayId: any, trayEl: Element) {
   const ownerId = trayOwnerFor(trayId);
   if (!ownerId || !trayEl) return;
   ensureRecord(ownerId).tray.add(trayEl);
   notifyProcessesChanged();
 }
-export function unregisterTrayIcon(trayId, trayEl) {
+export function unregisterTrayIcon(trayId: any, trayEl: Element) {
   const ownerId = trayOwnerFor(trayId);
   const rec = ownerId && processes.get(ownerId);
   if (!rec) return;
@@ -596,7 +596,7 @@ export function unregisterTrayIcon(trayId, trayEl) {
   notifyProcessesChanged();
 }
 
-function trayOwnerFor(trayId) {
+function trayOwnerFor(trayId: string | number) {
   if (APPS[trayId]) return trayId;
   for (const [appId, entry] of Object.entries(APPS)) {
     if (Array.isArray(entry.trayIds) && entry.trayIds.includes(trayId)) {
@@ -606,10 +606,10 @@ function trayOwnerFor(trayId) {
   return null;
 }
 
-function moduleFor(id) {
+function moduleFor(id: any) {
   return processes.get(id)?.module || null;
 }
-function isLoaded(id) {
+function isLoaded(id: string) {
   return !!moduleFor(id);
 }
 
@@ -623,7 +623,7 @@ function isLoaded(id) {
 // level, the module *is* the instance — `create` is undefined, so we
 // just return the module. Both shapes flow through the same callers
 // (mod.show(...), mod.isVisible(), etc.).
-async function loadApp(id) {
+async function loadApp(id: string) {
   const rec = ensureRecord(id);
   if (rec.instance) return rec.instance;
   if (!rec.module) {
@@ -642,7 +642,7 @@ async function loadApp(id) {
 // resource, stop a visual if applicable, and drop the record. Shared by
 // killApp (forceful) and quitApp (after the close flow's prompts have
 // all been confirmed).
-function teardownApp(id) {
+function teardownApp(id: any) {
   const rec = processes.get(id);
   if (!rec) return;
   try {
@@ -674,7 +674,7 @@ function teardownApp(id) {
 // _quitting guards re-entrancy: amp wires onClose: () => quitApp('amp'),
 // so closeWindow → _closeAction → quitApp would loop forever otherwise.
 // The inner call no-ops; the outer quit's teardownApp removes the window.
-export async function quitApp(id) {
+export async function quitApp(id: string) {
   const rec = processes.get(id);
   if (!rec || rec._quitting) return;
   rec._quitting = true;
@@ -712,7 +712,7 @@ export async function quitApp(id) {
 // Apps that don't define `onQuit()` still get their cb-windows removed
 // here as a safety net, so the DOM doesn't leak; the module-state
 // staleness is on the app to fix.
-export function maybeQuit(id) {
+export function maybeQuit(id: any) {
   const rec = processes.get(id);
   if (!rec) return;
   if (rec.keepsRunning()) return;
@@ -736,7 +736,7 @@ export function maybeQuit(id) {
 // (forceful — runs even if mod.onQuit() threw). The Sets are
 // intentionally walked individually so one failing teardown doesn't
 // skip the rest.
-function sweepRecord(rec, id) {
+function sweepRecord(rec: { windows: any; tray: any; intervals: any; timeouts: any; rafIds: any; listeners: any; observers: any; unsubs: any; teardowns: any; }, id: any) {
   for (const winEl of rec.windows) {
     try {
       winEl.remove();
@@ -791,7 +791,7 @@ function sweepRecord(rec, id) {
 // Forceful shutdown — no prompts, no cancel. Best-effort onQuit() then
 // tear everything down regardless of what the module did. The escape
 // hatch for a wedged app (Monitor's Kill button).
-export function killApp(id) {
+export function killApp(id: string) {
   teardownApp(id);
 }
 
@@ -801,7 +801,7 @@ export function killApp(id) {
 // another visual takes over the grid canvas. Also clears any resources
 // the visual registered through proc.* so an uncooperative stop() can't
 // leak.
-function unloadVisual(id) {
+function unloadVisual(id: string) {
   const rec = processes.get(id);
   if (!rec) return;
   try {
@@ -856,7 +856,7 @@ function unloadVisual(id) {
 // cycles. Hidden windows (minimize, or a tray app's onClose) stay
 // connected and remain registered for re-show. Defer maybeQuit one tick so
 // every cluster member is settled before it re-checks.
-busOn(TOPIC_WINDOW_CLOSED, (win) => {
+busOn(TOPIC_WINDOW_CLOSED, (win: { getAttribute: (arg0: string) => any; isConnected: any; }) => {
   const id = win.getAttribute("app");
   if (!id) return;
   if (!win.isConnected) unregisterWindow(id, win);
@@ -893,7 +893,7 @@ export function listRunningProcesses() {
 
 const services = new Map();
 
-export function registerService(id, spec) {
+export function registerService(id: string, spec: { label?: string; isActive: any; quit?: (() => boolean) | (() => void) | (() => Promise<any>); }) {
   if (!id || typeof spec?.isActive !== "function") return;
   services.set(id, spec);
   notifyServicesChanged();
@@ -929,7 +929,7 @@ export const loadAppModule = loadApp;
 // Quick Launch, file-opener (double-click), taskbar right-click "Open".
 // Tray icons use `toggleAppVisibility` instead (clicking a tray icon
 // for an open app should hide it, since the tray entry persists).
-export async function openApp(id, ...args) {
+export async function openApp(id: string, ...args: { url: string; }[]) {
   const entry = APPS[id];
   if (!entry) throw new Error("Unknown app: " + id);
   const mod = await loadApp(id);
@@ -957,7 +957,7 @@ export async function openApp(id, ...args) {
 // onClick — launchers (Start menu, Run dialog, file open, Quick
 // Launch) must call openApp instead so they never accidentally close
 // an already-running app.
-export async function toggleAppVisibility(id, ...args) {
+export async function toggleAppVisibility(id: string, ...args: undefined[]) {
   const entry = APPS[id];
   if (!entry) throw new Error("Unknown app: " + id);
   const mod = await loadApp(id);
@@ -986,7 +986,7 @@ export async function toggleAppVisibility(id, ...args) {
 
 // Synchronous "is this app active right now" — used by menus to render
 // checkmarks. False for any app whose instance hasn't been created yet.
-export function isAppActive(id) {
+export function isAppActive(id: string | number) {
   const inst = processes.get(id)?.instance;
   if (!inst) return false;
   const entry = APPS[id];
@@ -998,7 +998,7 @@ export function isAppActive(id) {
 // Non-toggling start. Stops any currently-running visual (mutual
 // exclusion) before starting the requested one. Idempotent: if the
 // target is already running, this is a no-op.
-export async function startApp(id, ...args) {
+export async function startApp(id: string, ...args: undefined[]) {
   const entry = APPS[id];
   if (!entry) throw new Error("Unknown app: " + id);
   if (!VISUAL_KINDS.has(entry.kind)) {
@@ -1017,7 +1017,7 @@ export async function startApp(id, ...args) {
 }
 
 // Non-toggling stop. No-op if the app isn't loaded or isn't active.
-export function stopApp(id) {
+export function stopApp(id: string) {
   const entry = APPS[id];
   if (!entry) return;
   if (!isLoaded(id)) return;
@@ -1064,7 +1064,7 @@ export function eligibleSaverIds() {
 // `category` defaults to `kind` but can be overridden per entry to place
 // a windowed app elsewhere (e.g. Solitaire is kind:'app' for launch
 // semantics but category:'game-beta' so it sits in /Apps/Games/Beta).
-export function appsByKind(kind) {
+export function appsByKind(kind: string) {
   const out = [];
   for (const [id, entry] of Object.entries(APPS)) {
     if (entry.kind !== kind) continue;
@@ -1082,7 +1082,7 @@ export function appsByKind(kind) {
 // All apps with a given listing-category. The /Apps and
 // /Apps/Games mounts use this so entries can opt into the Games
 // folder without changing their launch kind.
-export function appsByCategory(category) {
+export function appsByCategory(category: string) {
   const out = [];
   for (const [id, entry] of Object.entries(APPS)) {
     const cat = entry.category || entry.kind;
@@ -1106,7 +1106,7 @@ export function appsByCategory(category) {
  * @param {string} appId
  * @returns {{ id: string, optional: boolean }[]}
  */
-export function appPackages(appId) {
+export function appPackages(appId: string): { id: string; optional: boolean; }[] {
   const list = APPS[appId]?.packages;
   if (!Array.isArray(list)) return [];
   return list.map((p) =>
@@ -1118,7 +1118,7 @@ export function appPackages(appId) {
 // no app claims it (e.g. the standalone 'sample' test package). Used by
 // the Add/Remove control panel to label each disc with its owning app.
 /** @param {string} pkgId @returns {string | null} */
-export function ownerOfPackage(pkgId) {
+export function ownerOfPackage(pkgId: string): string | null {
   for (const [id, entry] of Object.entries(APPS)) {
     if (!Array.isArray(entry.packages)) continue;
     for (const p of entry.packages) {
@@ -1147,7 +1147,7 @@ const CATEGORY_PATHS = {
   desk: "/Apps/Desk/",
   setting: "/System/Settings/",
 };
-export function appPath(id) {
+export function appPath(id: string | number) {
   const entry = APPS[id];
   if (!entry) return null;
   const cat = entry.category || entry.kind;
@@ -1189,7 +1189,7 @@ export function creatableFiles() {
 //   icon      — launcher glyph (Start menu, desktop alias).
 //   fileIcon  — explicit file glyph (no composition). Set when the
 //               composed look would be redundant or wrong.
-export function iconForType(type) {
+export function iconForType(type: any) {
   if (!type) return null;
   for (const app of Object.values(APPS)) {
     if (!Array.isArray(app.opens) || !app.opens.includes(type)) continue;

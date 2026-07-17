@@ -42,10 +42,10 @@ export function installPresenceProtocol(room, opts) {
 
   // Per-room state. Cleared by stop().
   const retryTimers = new Set();
-  let heartbeatTimer = null;
+  let heartbeatTimer: number = null;
   let stopped = false;
 
-  async function announce(targetPeerId) {
+  async function announce(targetPeerId: undefined) {
     if (stopped) return;
     try {
       const payload = await build();
@@ -62,7 +62,7 @@ export function installPresenceProtocol(room, opts) {
   // incoming presence on their own dispatcher.
   if (typeof recv === "function") recvPresence(recv);
 
-  room.onPeerJoin((peerId) => {
+  room.onPeerJoin((peerId: any) => {
     if (stopped) return;
     // Fast path: targeted hello to the peer who just appeared.
     announce(peerId);
@@ -88,7 +88,7 @@ export function installPresenceProtocol(room, opts) {
     // Force an immediate broadcast (or targeted send if a peerId is
     // passed). Useful for "I changed my screen name, push it now"
     // flows that shouldn't wait for the heartbeat.
-    announce(target) {
+    announce(target: undefined) {
       return announce(target);
     },
     stop() {

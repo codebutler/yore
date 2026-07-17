@@ -32,33 +32,33 @@ const _VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 const WINDOWED_KINDS = new Set(["app"]);
 
 class DispatchError extends Error {
-  constructor(code, message) {
+  constructor(code: string, message: string) {
     super(message);
     this.code = code;
   }
 }
-const fail = (code, message) => {
+const fail = (code: string, message: string) => {
   throw new DispatchError(code, message);
 };
 
 // Format a Zod parse error into a one-line BAD_ARGS message. Duck-typed on the
 // `.issues` shape so we don't import zod here (the scripting module owns it).
-function formatZodIssues(error) {
+function formatZodIssues(error: { issues: any[]; }) {
   const issues = error?.issues || [];
   return (
     issues
-      .map((i) => (i.path?.length ? `${i.path.join(".")}: ${i.message}` : i.message))
+      .map((i: { path: any[]; message: any; }) => (i.path?.length ? `${i.path.join(".")}: ${i.message}` : i.message))
       .join("; ") || "invalid arguments"
   );
 }
 
-function entryOrThrow(registry, id) {
+function entryOrThrow(registry: { APPS: { [x: string]: any; }; }, id: string | number) {
   const entry = registry.APPS[id];
   if (!entry) fail("UNKNOWN_APP", `no app "${id}"`);
   return entry;
 }
 
-function assertWindowed(entry, id, verb) {
+function assertWindowed(entry: { kind: string; }, id: any, verb: string) {
   if (!WINDOWED_KINDS.has(entry.kind)) {
     fail("KIND_MISMATCH", `${id} is a ${entry.kind}, "${verb}" requires a windowed app`);
   }
@@ -70,7 +70,7 @@ function assertWindowed(entry, id, verb) {
 // inode); uncached ones (Filer's per-folder, Buzz IM windows) get a
 // fresh `w_<random>` stamped lazily on first snapshot. Stable until the
 // element is removed from the DOM.
-export function ensureWindowId(winEl) {
+export function ensureWindowId(winEl: { dataset: { instanceKey: any; scriptId: string; }; }) {
   if (winEl?.dataset?.instanceKey) return winEl.dataset.instanceKey;
   if (winEl?.dataset?.scriptId) return winEl.dataset.scriptId;
   if (winEl?.dataset) {
@@ -85,7 +85,7 @@ export function ensureWindowId(winEl) {
 // field falls back to `name` because most windowed apps stamp their
 // title there (per-app fixed) — `label` is only set when the per-instance
 // rename overrides it (Filer folders, document apps).
-function snapshotWindow(winEl) {
+function snapshotWindow(winEl: { getBoundingClientRect: () => { left: number; top: number; width: number; height: number; }; getAttribute: (arg0: string) => any; classList: { contains: (arg0: string) => any; }; }) {
   const r = winEl.getBoundingClientRect?.() || { left: 0, top: 0, width: 0, height: 0 };
   return {
     id: ensureWindowId(winEl),
@@ -104,7 +104,7 @@ function snapshotWindow(winEl) {
 const WINDOW_SETTABLE_PROPS = new Set(["title", "bounds"]);
 const WINDOW_READ_ONLY_PROPS = new Set(["group", "app", "id", "label", "minimized", "focused"]);
 
-export function validateWindowSet(prop, value) {
+export function validateWindowSet(prop: string, value: any[]) {
   if (!WINDOW_SETTABLE_PROPS.has(prop)) {
     if (WINDOW_READ_ONLY_PROPS.has(prop)) {
       fail("WINDOW_PROP_READ_ONLY", `window property "${prop}" is read-only`);
@@ -135,7 +135,7 @@ export const STANDARD_VERBS = new Set([
   "windowCount",
 ]);
 
-export function isStandardVerb(verb) {
+export function isStandardVerb(verb: string) {
   return STANDARD_VERBS.has(verb);
 }
 
@@ -164,8 +164,14 @@ export function createAppDispatcher({
   serialize = (v) => v,
   dictionary = null,
   checkPermission = null,
-}) {
-  async function gate(id, verb) {
+}: {
+        registry: any;
+        wm: any;
+        serialize?: (v: any) => any;
+        dictionary?: { getVerbDecl: (apps: any, appId: any, verb: any) => any; validateArgs: (decl: any, args: any, ctx?: string) => any; } | null;
+        checkPermission?: ((id: any, verb: any, label: any) => Promise<void>) | null;
+    }) {
+  async function gate(id: string | number, verb: string) {
     if (!checkPermission) return;
     await checkPermission(id, verb, registry.APPS[id]?.label || id);
   }
@@ -176,7 +182,7 @@ export function createAppDispatcher({
   // instance. Intent methods that double as verbs (Mail.openCompose) keep
   // resolving off the instance via the fallback in intentCall.
   const scriptingModules = new Map();
-  function loadScripting(id) {
+  function loadScripting(id: string | number) {
     const thunk = registry.APPS[id]?.scripting;
     if (!thunk) return Promise.resolve(null);
     if (!scriptingModules.has(id)) scriptingModules.set(id, Promise.resolve(thunk()));
@@ -185,7 +191,7 @@ export function createAppDispatcher({
   // ── Window targeting (issue #440) ──────────────────────────────────
   // Un-minimize + raise a window so a verb's effect is visible. restoreWindow
   // already brings to front, so the two branches never double-raise.
-  async function raiseWindow(winEl) {
+  async function raiseWindow(winEl: { classList: { contains: (arg0: string) => any; }; dataset: { closed: any; }; }) {
     if (!winEl) return;
     // dataset.closed covers a hidden window still mid-fade (hideWindowGroup
     // adds .minimized only after the fade-out completes).
@@ -200,20 +206,20 @@ export function createAppDispatcher({
   // The window a windowless tell should show its effect on: focus order
   // when the WM lookup is injected (matches toolkit apps' active()), else
   // the .active window, else the most recently opened.
-  function frontWindowOf(id) {
+  function frontWindowOf(id: any) {
     if (wm.frontmostWindow) {
       const w = wm.frontmostWindow(id);
       if (w && !w.dataset?.closed) return w;
     }
     const wins = registry.appWindows(id);
-    return wins.find((w) => w.classList?.contains("active")) || wins[wins.length - 1] || null;
+    return wins.find((w: { classList: { contains: (arg0: string) => any; }; }) => w.classList?.contains("active")) || wins[wins.length - 1] || null;
   }
 
   // Resolve an explicit `opts.window` selector — a stable window id
   // (instanceKey / scriptId, as vended by App.windows / Butler's list_open)
   // or a window title. Throws UNKNOWN_WINDOW listing what IS open so a
   // caller (or LLM) can self-correct.
-  function resolveNamedWindow(id, selector) {
+  function resolveNamedWindow(id: any, selector: any) {
     const wins = registry.appWindows(id);
     for (const w of wins) {
       if (ensureWindowId(w) === selector) return w;
@@ -223,7 +229,7 @@ export function createAppDispatcher({
       if (title === selector) return w;
     }
     const open = wins
-      .map((w) => w.getAttribute?.("label") || w.getAttribute?.("name") || ensureWindowId(w))
+      .map((w: { getAttribute: (arg0: string) => any; }) => w.getAttribute?.("label") || w.getAttribute?.("name") || ensureWindowId(w))
       .filter(Boolean);
     fail(
       "UNKNOWN_WINDOW",
@@ -249,11 +255,11 @@ export function createAppDispatcher({
     return out;
   }
 
-  function exists(id) {
+  function exists(id: string | number) {
     return !!registry.APPS[id];
   }
 
-  function isRunning(id) {
+  function isRunning(id: string | number) {
     if (!registry.APPS[id]) return false;
     for (const row of registry.listRunningProcesses()) {
       if (row.id === id) return true;
@@ -267,7 +273,7 @@ export function createAppDispatcher({
   // mod.show() (many callers don't care), but scripts need deterministic
   // completion ("App.launch then App.windows" must see the mounted window).
   // For visuals we still go through openApp so mutual exclusion holds.
-  async function launch(id) {
+  async function launch(id: any) {
     const entry = entryOrThrow(registry, id);
     await gate(id, "launch");
     if (WINDOWED_KINDS.has(entry.kind)) {
@@ -281,7 +287,7 @@ export function createAppDispatcher({
     }
   }
 
-  async function activate(id) {
+  async function activate(id: any) {
     const entry = entryOrThrow(registry, id);
     await gate(id, "activate");
     await launch(id);
@@ -289,24 +295,24 @@ export function createAppDispatcher({
     // are already foreground by virtue of starting.
     if (WINDOWED_KINDS.has(entry.kind)) {
       const wins = registry.appWindows(id);
-      const first = wins.find((w) => !w.classList?.contains("minimized")) || wins[0];
+      const first = wins.find((w: { classList: { contains: (arg0: string) => any; }; }) => !w.classList?.contains("minimized")) || wins[0];
       if (first) wm.activateWindow(first);
     }
   }
 
-  async function quit(id) {
+  async function quit(id: any) {
     entryOrThrow(registry, id);
     await gate(id, "quit");
     await registry.quitApp(id);
   }
 
-  async function kill(id) {
+  async function kill(id: any) {
     entryOrThrow(registry, id);
     await gate(id, "kill");
     registry.killApp(id);
   }
 
-  async function show(id) {
+  async function show(id: any) {
     const entry = entryOrThrow(registry, id);
     assertWindowed(entry, id, "show");
     await gate(id, "show");
@@ -317,7 +323,7 @@ export function createAppDispatcher({
     await mod.show();
   }
 
-  async function hide(id) {
+  async function hide(id: any) {
     const entry = entryOrThrow(registry, id);
     assertWindowed(entry, id, "hide");
     await gate(id, "hide");
@@ -328,19 +334,19 @@ export function createAppDispatcher({
     await mod.hide();
   }
 
-  function isVisible(id) {
+  function isVisible(id: any) {
     const entry = entryOrThrow(registry, id);
     assertWindowed(entry, id, "isVisible");
     return registry.isAppActive(id);
   }
 
-  function windows(id) {
+  function windows(id: any) {
     const entry = entryOrThrow(registry, id);
     assertWindowed(entry, id, "windows");
     return registry.appWindows(id).map(snapshotWindow);
   }
 
-  function windowCount(id) {
+  function windowCount(id: any) {
     return windows(id).length;
   }
 
@@ -350,7 +356,7 @@ export function createAppDispatcher({
   // "this window has been closed since the ref was minted" gracefully:
   // missing → UNKNOWN_WINDOW; the script can wrap in Fiber.try() to
   // tolerate races.
-  function resolveWinRef(ref) {
+  function resolveWinRef(ref: { app: any; id: any; }) {
     const app = ref?.app;
     const id = ref?.id;
     if (!app || id == null) {
@@ -364,12 +370,12 @@ export function createAppDispatcher({
     fail("UNKNOWN_WINDOW", `${app}#${id} not found (closed since vended?)`);
   }
 
-  function getWindow(ref) {
+  function getWindow(ref: any) {
     const winEl = resolveWinRef(ref);
     return snapshotWindow(winEl);
   }
 
-  async function actOnWindow(ref, method) {
+  async function actOnWindow(ref: { app: any; }, method: any) {
     const winEl = resolveWinRef(ref);
     await gate(ref.app, method);
     // Lazy-load to dodge a startup cycle: the window-actions module
@@ -399,7 +405,7 @@ export function createAppDispatcher({
   // is pure (bun-testable); the bounds clamp goes through the injected
   // wm.clampToViewport (real impl: window-manager's helper) so a script
   // can't strand a window's titlebar off-screen.
-  async function setWindowProp(ref, prop, value) {
+  async function setWindowProp(ref: { app: any; id: any; }, prop: any, value: { map: (arg0: (n: any) => number) => [any, any, any, any]; }) {
     validateWindowSet(prop, value);
     const winEl = resolveWinRef(ref);
     await gate(ref.app, "window.set");
@@ -412,7 +418,7 @@ export function createAppDispatcher({
         break;
       }
       case "bounds": {
-        const [x, y, w, h] = value.map((n) => Math.round(n));
+        const [x, y, w, h] = value.map((n: number) => Math.round(n));
         winEl.style.width = w + "px";
         winEl.style.height = h + "px";
         // applyHeight reflows the collapse/body split on cb-window; absent
@@ -448,7 +454,7 @@ export function createAppDispatcher({
   //     today's frontmost behavior. Intent verbs only — Standard Suite verbs
   //     are app-level (use the Win proxy's focus/minimize for those).
   /** @param {any} [opts] */
-  async function tell(id, verb, args, opts = null) {
+  async function tell(id: any, verb: string, args: any, opts: any = null) {
     entryOrThrow(registry, id);
     const timeout = opts?.timeout ?? null;
     if (
@@ -496,7 +502,7 @@ export function createAppDispatcher({
     }
   }
 
-  async function intentCall(id, verb, args, windowSel = null) {
+  async function intentCall(id: any, verb: string | number, args: any, windowSel = null) {
     // Every non-standard tell is a control verb — gate before loading
     // the app module so a denied script doesn't even boot the target.
     await gate(id, verb);
@@ -508,7 +514,7 @@ export function createAppDispatcher({
     if (targetWin) await raiseWindow(targetWin);
     const mod = await registry.loadAppModule(id);
     const handlers = await loadScripting(id);
-    const pick = (name) => (typeof handlers?.[name] === "function" ? handlers[name] : mod[name]);
+    const pick = (name: string | number) => (typeof handlers?.[name] === "function" ? handlers[name] : mod[name]);
     const decl = dictionary?.getVerbDecl ? dictionary.getVerbDecl(registry.APPS, id, verb) : null;
     const jsMethod = decl?.jsMethod || verb;
     const fn = pick(jsMethod);
@@ -550,7 +556,7 @@ export function createAppDispatcher({
     return serialize(result);
   }
 
-  async function standardCall(id, verb, _args) {
+  async function standardCall(id: any, verb: any, _args: any) {
     switch (verb) {
       case "launch":
         await launch(id);

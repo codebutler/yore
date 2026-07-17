@@ -3,7 +3,7 @@
 // no-op (never block boot/login). Matches the pattern of
 // js/network/sounds.js and js/buddies/sounds.js.
 
-let TonePromise = null;
+let TonePromise: Promise<any> = null;
 function getTone() {
   if (TonePromise) return TonePromise;
   // Vendored Tone.js (issue #72) — local bundle, no CDN.

@@ -49,7 +49,7 @@ import { stat as vfsStat, resolveAlias } from "./vfs/index.ts";
 //   4. generic default by type — a folder reads as the plain pixelarticons
 //      folder glyph, every other (or unknown) type as the plain file glyph.
 // A real entry ALWAYS resolves to a glyph; only a missing entry yields null.
-export function glyphForEntry(entry) {
+export function glyphForEntry(entry: unknown) {
   if (!entry) return null;
   if (entry.iconImg) return { img: entry.iconImg };
   return entry.icon || iconForType(entry.type) || defaultGlyphForType(entry.type);
@@ -59,13 +59,13 @@ export function glyphForEntry(entry) {
 // folder; everything else as a plain file. This is the single source of the
 // "unknown thing" icon — there is no anonymous placeholder box anymore.
 const GENERIC_GLYPH = "px-file";
-function defaultGlyphForType(type) {
+function defaultGlyphForType(type: string) {
   return type === "folder" ? "px-folder" : GENERIC_GLYPH;
 }
 
 // Launcher glyph for a registry app id. Returns null for unknown ids
 // or apps that don't declare an icon.
-export function glyphForApp(appId) {
+export function glyphForApp(appId: string) {
   if (!appId) return null;
   return APPS[appId]?.icon || null;
 }
@@ -75,7 +75,7 @@ export function glyphForApp(appId) {
 // in-hand entry always produce the same glyph. A broken alias chain resolves
 // the alias entry itself (its own icon, else the generic default). Returns
 // null only when the path doesn't resolve to an entry at all.
-export async function glyphForPath(path) {
+export async function glyphForPath(path: string) {
   const entry = await vfsStat(path).catch(() => null);
   if (!entry) return null;
   if (entry.type === "alias") {
@@ -100,7 +100,7 @@ export async function glyphForPath(path) {
 // renders a real icon — there is no anonymous placeholder box.
 //
 // Returns the wrap element.
-export function createGlyph(glyph, opts = {}) {
+export function createGlyph(glyph: any, opts = {}) {
   const { className, isAlias, isShared } = opts;
   const el = document.createElement("div");
   el.className = className ? `cb-glyph ${className}` : "cb-glyph";
@@ -117,7 +117,7 @@ export function createGlyph(glyph, opts = {}) {
 // paint the generic glyph first, this swaps it in place when detection lands.
 // type-detect is dynamically imported so the WASI host stays out of the
 // desktop's eager boot graph.
-export function upgradeGlyphWhenDetected(container, entry) {
+export function upgradeGlyphWhenDetected(container: HTMLDivElement, entry: { path?: string; type: any; label?: any; name?: any; }) {
   if (!entry || entry.type !== "file") return;
   if (glyphForEntry(entry) !== GENERIC_GLYPH) return; // already specific
   import("./type-detect.ts")
@@ -130,7 +130,7 @@ export function upgradeGlyphWhenDetected(container, entry) {
     .catch(() => {});
 }
 
-export function paintGlyph(container, glyph) {
+export function paintGlyph(container: HTMLElement, glyph: string) {
   if (!glyph) return false;
   if (typeof glyph === "string") {
     const g = document.createElement("span");

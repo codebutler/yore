@@ -18,26 +18,26 @@
 
 import { mimeForName, iconForMime } from "../mime.ts";
 
-function errWithCode(code, message) {
+function errWithCode(code: string, message: string) {
   const err = new Error(code + ": " + message);
   err.code = code;
   return err;
 }
 
-function enoent(sub) {
+function enoent(sub: string) {
   return errWithCode("ENOENT", sub);
 }
 
-function segmentsOf(sub) {
+function segmentsOf(sub: string) {
   return sub.split("/").filter(Boolean);
 }
 
-function dirnameOf(sub) {
+function dirnameOf(sub: string | string[]) {
   const i = sub.lastIndexOf("/");
   return i <= 0 ? "/" : sub.slice(0, i);
 }
 
-function basenameOf(sub) {
+function basenameOf(sub: string | string[]) {
   return sub.slice(sub.lastIndexOf("/") + 1);
 }
 
@@ -45,7 +45,7 @@ function basenameOf(sub) {
 // bodyToBlob does: Blob field verbatim; data-URL body → bytes; plain
 // string body → text file. Records written into a host mount lose
 // their record-ness — only the bytes land on the host disk.
-function contentBlob(record) {
+function contentBlob(record: { blob: any; body: any; mime: any; }) {
   if (record.blob instanceof Blob) return record.blob;
   const body = record.body;
   if (typeof body !== "string") return new Blob([], { type: record.mime || "" });
@@ -72,7 +72,7 @@ function contentBlob(record) {
 // (external-drop's nameHint convention). On a real host filesystem an
 // extensionless "song" next to the original "song.mp3" is a downgrade,
 // so restore the original extension when the chosen name lacks one.
-function hostFileName(name, record) {
+function hostFileName(name: string | string[], record: { origName: string; }) {
   if (name.includes(".")) return name;
   const orig = record?.origName || "";
   const dot = orig.lastIndexOf(".");
@@ -89,13 +89,19 @@ function hostFileName(name, record) {
  *   ensurePermission?: (mode: 'read' | 'readwrite') => Promise<void>,
  * }} cfg
  */
-export function createHostFs({ root, key, rootName, icon = "px-computer", ensurePermission }) {
+export function createHostFs({ root, key, rootName, icon = "px-computer", ensurePermission }: {
+        root: any; // FileSystemDirectoryHandle (or fake)
+        key: string;
+        rootName: string;
+        icon?: string;
+        ensurePermission?: (mode: 'read' | 'readwrite') => Promise<void>;
+    }) {
   const idPrefix = "host:" + key + ":";
   const ensure = ensurePermission || (async () => {});
 
   // Walk from the root to the directory handle at `sub`. With create,
   // intermediate directories are created too (mkdir semantics).
-  async function dirAt(sub, { create = false } = {}) {
+  async function dirAt(sub: any, { create = false } = {}) {
     let dir = root;
     for (const seg of segmentsOf(sub)) {
       try {
@@ -110,7 +116,7 @@ export function createHostFs({ root, key, rootName, icon = "px-computer", ensure
 
   // Resolve `sub` to { kind: 'dir'|'file', handle, parent, name }.
   // Returns null when nothing exists at the path.
-  async function resolve(sub) {
+  async function resolve(sub: string) {
     if (sub === "/") return { kind: "dir", handle: root, parent: null, name: rootName };
     let parent;
     try {
@@ -133,11 +139,11 @@ export function createHostFs({ root, key, rootName, icon = "px-computer", ensure
     }
   }
 
-  async function fileRecord(handle, sub) {
+  async function fileRecord(handle: { name: any; getFile: () => any; }, sub: string) {
     const mime = mimeForName(handle.name);
     const glyph = iconForMime(mime);
     /** @type {any} */
-    const rec = {
+    const rec: any = {
       id: idPrefix + sub,
       type: "file",
       name: handle.name,
@@ -159,7 +165,7 @@ export function createHostFs({ root, key, rootName, icon = "px-computer", ensure
     return rec;
   }
 
-  function dirRecord(name, sub) {
+  function dirRecord(name: string, sub: string) {
     return {
       id: idPrefix + sub,
       type: "folder",
@@ -169,7 +175,7 @@ export function createHostFs({ root, key, rootName, icon = "px-computer", ensure
     };
   }
 
-  async function writeContent(dir, name, record) {
+  async function writeContent(dir: { getFileHandle: (arg0: any, arg1: { create: boolean; }) => any; }, name: any, record: any) {
     const handle = await dir.getFileHandle(name, { create: true });
     const writable = await handle.createWritable();
     try {
@@ -182,7 +188,7 @@ export function createHostFs({ root, key, rootName, icon = "px-computer", ensure
     return handle;
   }
 
-  function subFor(id) {
+  function subFor(id: string) {
     return typeof id === "string" && id.startsWith(idPrefix) ? id.slice(idPrefix.length) : null;
   }
 
@@ -194,9 +200,9 @@ export function createHostFs({ root, key, rootName, icon = "px-computer", ensure
     // below (it can't be renamed/removed — it's the host folder), and
     // the shell treats ejectable mount roots as non-editable entries
     // (icon-menu.js).
-    ownsId: (id) => typeof id === "string" && id.startsWith(idPrefix),
+    ownsId: (id: string) => typeof id === "string" && id.startsWith(idPrefix),
 
-    async list(sub) {
+    async list(sub: string) {
       await ensure("read");
       const found = await resolve(sub);
       if (!found) throw enoent(sub);
@@ -216,7 +222,7 @@ export function createHostFs({ root, key, rootName, icon = "px-computer", ensure
       return out;
     },
 
-    async stat(sub) {
+    async stat(sub: string) {
       await ensure("read");
       const found = await resolve(sub);
       if (!found) return null;
@@ -224,13 +230,13 @@ export function createHostFs({ root, key, rootName, icon = "px-computer", ensure
       return fileRecord(found.handle, sub);
     },
 
-    async read(sub) {
+    async read(sub: any) {
       const rec = await fs.stat(sub);
       if (!rec) throw enoent(sub);
       return rec;
     },
 
-    async readBlob(sub) {
+    async readBlob(sub: any) {
       await ensure("read");
       const found = await resolve(sub);
       if (!found) throw enoent(sub);
@@ -241,7 +247,7 @@ export function createHostFs({ root, key, rootName, icon = "px-computer", ensure
       return file.type ? file : file.slice(0, file.size, mimeForName(found.name));
     },
 
-    async write(sub, record) {
+    async write(sub: string, record: any) {
       await ensure("readwrite");
       if (sub === "/") throw errWithCode("EISDIR", "cannot write the volume root");
       const dir = await dirAt(dirnameOf(sub));
@@ -251,7 +257,7 @@ export function createHostFs({ root, key, rootName, icon = "px-computer", ensure
       return fs.stat(outSub);
     },
 
-    async mkdir(sub, _opts) {
+    async mkdir(sub: string, _opts: any) {
       await ensure("readwrite");
       if (sub === "/") return dirRecord(rootName, "/");
       await dirAt(sub, { create: true });
@@ -261,7 +267,7 @@ export function createHostFs({ root, key, rootName, icon = "px-computer", ensure
     // Content-bearing fields rewrite the file; cosmetic record fields
     // (icons, positions, originalPath) have nowhere to live on a host
     // filesystem and are dropped silently.
-    async patch(sub, partial) {
+    async patch(sub: string, partial: any) {
       await ensure("readwrite");
       const found = await resolve(sub);
       if (!found) throw enoent(sub);
@@ -271,7 +277,7 @@ export function createHostFs({ root, key, rootName, icon = "px-computer", ensure
       return fs.stat(sub);
     },
 
-    async remove(sub) {
+    async remove(sub: string) {
       await ensure("readwrite");
       if (sub === "/") throw errWithCode("EBUSY", "cannot remove the volume root");
       const found = await resolve(sub);
@@ -279,7 +285,7 @@ export function createHostFs({ root, key, rootName, icon = "px-computer", ensure
       await found.parent.removeEntry(found.name, { recursive: true });
     },
 
-    async move(srcSub, dstSub) {
+    async move(srcSub: string, dstSub: string) {
       await ensure("readwrite");
       if (srcSub === "/") throw errWithCode("EBUSY", "cannot move the volume root");
       const found = await resolve(srcSub);
@@ -298,44 +304,44 @@ export function createHostFs({ root, key, rootName, icon = "px-computer", ensure
     },
 
     // ── Id-keyed ops — translate id → sub, delegate ──────────────────
-    async statById(id) {
+    async statById(id: any) {
       const sub = subFor(id);
       return sub == null ? null : fs.stat(sub);
     },
 
-    async readById(id) {
+    async readById(id: any) {
       const rec = await fs.statById(id);
       if (!rec) throw enoent(String(id));
       return rec;
     },
 
-    async pathFor(id) {
+    async pathFor(id: any) {
       const sub = subFor(id);
       if (sub == null) return null;
       if (sub === "/") return "/";
       return (await resolve(sub)) ? sub : null;
     },
 
-    async writeById(id, record) {
+    async writeById(id: any, record: any) {
       const sub = subFor(id);
       if (sub == null) throw enoent(String(id));
       return fs.write(sub, record);
     },
 
-    async patchById(id, partial) {
+    async patchById(id: any, partial: any) {
       const sub = subFor(id);
       if (sub == null) throw enoent(String(id));
       return fs.patch(sub, partial);
     },
 
-    async removeById(id) {
+    async removeById(id: any) {
       const sub = subFor(id);
       if (sub == null) return;
       await fs.remove(sub);
     },
 
     /** @param {any} id @param {{ name?: string, parentId?: any }} [opts] */
-    async renameById(id, { name, parentId } = {}) {
+    async renameById(id: any, { name, parentId }: { name?: string; parentId?: any; } = {}) {
       const sub = subFor(id);
       if (sub == null) throw enoent(String(id));
       const parentSub = parentId != null ? subFor(parentId) : dirnameOf(sub);

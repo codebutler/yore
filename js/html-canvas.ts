@@ -22,7 +22,7 @@
 // lose their GL context across the brief detach — capture is best-effort and
 // callers fall back to a non-genie path when `isSupported()` is false.
 
-let _supported = null;
+let _supported: boolean = null;
 
 // Feature-detect once. drawElementImage only exists on the 2D context
 // prototype when the flag is on.
@@ -45,7 +45,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
 //
 // `opts.rect` overrides the measured bounding box (callers that already have
 // a transform-free rect can pass it to avoid a reflow).
-export async function captureElement(el, opts = {}) {
+export async function captureElement(el: string | Node, opts = {}) {
   if (!isSupported() || !el || !el.isConnected) return null;
 
   const rect = opts.rect || el.getBoundingClientRect();
@@ -131,7 +131,7 @@ export async function captureElement(el, opts = {}) {
 
 // Convenience wrapper that also returns the geometry callers need to place
 // the texture back on screen.
-export async function captureWindow(win, opts = {}) {
+export async function captureWindow(win: { getBoundingClientRect: () => any; }, opts = {}) {
   const rect = opts.rect || win.getBoundingClientRect();
   const canvas = await captureElement(win, { ...opts, rect });
   if (!canvas) return null;

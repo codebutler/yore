@@ -24,37 +24,37 @@
 // '/Apps/Accessories/Hearts.app') or mount-relative — the backend strips the
 // mount prefix before handing them back to the dispatcher.
 
-function basename(path) {
+function basename(path: string | string[]) {
   if (path === "/" || path === "") return "";
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
-function dirname(path) {
+function dirname(path: string | string[]) {
   if (path === "/" || path === "") return "/";
   const i = path.lastIndexOf("/");
   return i <= 0 ? "/" : path.slice(0, i);
 }
 
 export function staticFs({ mountPath, subtree, xattrs = {} }) {
-  function toSub(path) {
+  function toSub(path: string) {
     if (!path) return "/";
     if (path === mountPath) return "/";
     if (path.startsWith(mountPath + "/")) return path.slice(mountPath.length);
     return path;
   }
 
-  function stampId(entry) {
+  function stampId(entry: { id: any; path: string; }) {
     if (entry.id) return entry;
     const sub = entry.path || "/";
     const full = mountPath + (sub === "/" ? "" : sub);
     return { ...entry, id: "listing:" + full };
   }
 
-  function relativize(entries) {
-    return entries.map((e) => stampId({ ...e, path: toSub(e.path) }));
+  function relativize(entries: any[]) {
+    return entries.map((e: { path: any; }) => stampId({ ...e, path: toSub(e.path) }));
   }
 
-  function syntheticFolders(sub) {
+  function syntheticFolders(sub: string) {
     const childPrefix = sub === "/" ? "/" : sub + "/";
     const names = new Set();
     for (const key of Object.keys(subtree)) {
@@ -69,7 +69,7 @@ export function staticFs({ mountPath, subtree, xattrs = {} }) {
     });
   }
 
-  function folderEntry(sub) {
+  function folderEntry(sub: string) {
     const { hideIfEmpty: _hideIfEmpty, ...meta } = xattrs[sub] || {};
     return stampId({
       type: "folder",
@@ -85,13 +85,13 @@ export function staticFs({ mountPath, subtree, xattrs = {} }) {
     isWritablePath() {
       return false;
     },
-    xattrsFor(sub) {
+    xattrsFor(sub: string | number) {
       return xattrs[sub] || null;
     },
 
     async init() {},
 
-    async list(sub) {
+    async list(sub: string | number) {
       const fn = subtree[sub];
       const leaves = fn ? relativize(await fn()) : [];
       const folders = [];
@@ -102,11 +102,11 @@ export function staticFs({ mountPath, subtree, xattrs = {} }) {
         }
         folders.push(f);
       }
-      const seen = new Set(leaves.map((e) => e.name));
+      const seen = new Set(leaves.map((e: { name: any; }) => e.name));
       return [...leaves, ...folders.filter((f) => !seen.has(f.name))];
     },
 
-    async stat(sub) {
+    async stat(sub: string) {
       if (sub === "/" || sub === "") return folderEntry("/");
       if (subtree[sub]) return folderEntry(sub);
       // Intermediate folder (a prefix of some deeper key).
@@ -119,13 +119,13 @@ export function staticFs({ mountPath, subtree, xattrs = {} }) {
       const parentFn = subtree[parentSub === "" ? "/" : parentSub];
       if (parentFn) {
         const leaves = relativize(await parentFn());
-        const hit = leaves.find((e) => e.name === basename(sub));
+        const hit = leaves.find((e: { name: any; }) => e.name === basename(sub));
         if (hit) return hit;
       }
       return null;
     },
 
-    async read(sub) {
+    async read(sub: string) {
       const r = await this.stat(sub);
       if (!r) throw new Error("ENOENT: " + sub);
       return r;

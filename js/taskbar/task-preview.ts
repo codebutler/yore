@@ -14,10 +14,10 @@ const HOVER_DELAY = 320;
 const MAX_W = 240;
 const MAX_H = 160;
 
-let popover = null;
-let titleEl = null;
-let thumbEl = null;
-let hideTimer = null;
+let popover: HTMLDivElement = null;
+let titleEl: string | Node = null;
+let thumbEl: string | Node = null;
+let hideTimer: number = null;
 
 function ensurePopover() {
   if (popover) return;
@@ -32,7 +32,7 @@ function ensurePopover() {
   document.body.appendChild(popover);
 }
 
-function place(btn) {
+function place(btn: { getBoundingClientRect: () => any; }) {
   const r = btn.getBoundingClientRect();
   const pr = popover.getBoundingClientRect();
   let left = r.left + r.width / 2 - pr.width / 2;
@@ -44,7 +44,7 @@ function place(btn) {
 }
 
 // Draw the captured window canvas into the thumbnail, fit within MAX bounds.
-function paintThumb(cap) {
+function paintThumb(cap: { canvas: any; rect: any; dpr?: any; }) {
   const sw = cap.canvas.width;
   const sh = cap.canvas.height;
   const cssW = cap.rect.width;
@@ -64,7 +64,7 @@ function paintThumb(cap) {
 
 // Capture a window even if it's currently minimized (display:none can't
 // paint, so un-hide it invisibly for the snapshot, then re-hide).
-async function captureMaybeHidden(win) {
+async function captureMaybeHidden(win: { classList?: any; getBoundingClientRect: any; style?: any; offsetWidth?: any; }) {
   const wasMin = win.classList.contains("minimized");
   if (!wasMin) return captureWindow(win, { rect: win.getBoundingClientRect() });
   win.classList.remove("minimized");
@@ -87,9 +87,9 @@ function hide() {
 // Public: attach hover-preview behavior to a task button. `getWindow` returns
 // the live cb-window the button represents (resolved lazily so it tracks
 // re-renders). Returns nothing; listeners live for the button's lifetime.
-export function attachPreview(btn, getWindow) {
+export function attachPreview(btn: { addEventListener: (arg0: string, arg1: { (): void; (): void; (): void; }) => void; getAttribute: (arg0: string) => any; }, getWindow: { (): any; (): any; }) {
   if (!isSupported()) return;
-  let showTimer = null;
+  let showTimer: number = null;
   let token = 0;
 
   const cancel = () => {

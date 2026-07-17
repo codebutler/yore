@@ -50,7 +50,7 @@ export const ERRNO_NAME = Object.fromEntries(Object.entries(ERRNO).map(([k, v]) 
 /** A filesystem error carrying a POSIX-style `.code` (e.g. 'ENOENT'). */
 export class VfsError extends Error {
   /** @param {keyof typeof ERRNO} code @param {string} [path] */
-  constructor(code, path) {
+  constructor(code: keyof typeof ERRNO, path: string) {
     super(path ? `${code}: ${path}` : code);
     this.name = "VfsError";
     this.code = code;
@@ -61,7 +61,7 @@ export class VfsError extends Error {
 
 /** Normalize to an absolute, slash-collapsed path with no trailing slash
  * (root stays "/"). Resolves "." and ".." segments. */
-export function normPath(path) {
+export function normPath(path: string) {
   if (typeof path !== "string" || path.length === 0) return "/";
   const abs = path.startsWith("/") ? path : "/" + path;
   const out = [];
@@ -74,7 +74,7 @@ export function normPath(path) {
 }
 
 /** Split a path into [parentPath, baseName]. */
-export function splitPath(path) {
+export function splitPath(path: any) {
   const p = normPath(path);
   if (p === "/") return ["/", ""];
   const i = p.lastIndexOf("/");
@@ -95,9 +95,9 @@ export class MemVfs {
 
   /** Convenience: seed a tree from a plain object. Values: string/Uint8Array =
    * file; nested object = directory. */
-  static from(tree) {
+  static from(tree: any) {
     const fs = new MemVfs();
-    const walk = (base, obj) => {
+    const walk = (base: string, obj: object) => {
       for (const [name, val] of Object.entries(obj)) {
         const path = normPath(base + "/" + name);
         if (val && typeof val === "object" && !(val instanceof Uint8Array)) {
@@ -113,24 +113,24 @@ export class MemVfs {
     return fs;
   }
 
-  _node(path) {
+  _node(path: any) {
     return this._nodes.get(normPath(path)) ?? null;
   }
 
-  _requireParentDir(path) {
+  _requireParentDir(path: string) {
     const [parent] = splitPath(path);
     const node = this._nodes.get(parent);
     if (!node) throw new VfsError("ENOENT", parent);
     if (node.type !== "dir") throw new VfsError("ENOTDIR", parent);
   }
 
-  stat(path) {
+  stat(path: any) {
     const n = this._node(path);
     if (!n) return null;
     return { type: n.type, size: n.type === "file" ? n.data.length : 0 };
   }
 
-  list(path) {
+  list(path: any) {
     const p = normPath(path);
     const node = this._nodes.get(p);
     if (!node) throw new VfsError("ENOENT", p);
@@ -147,7 +147,7 @@ export class MemVfs {
     return out;
   }
 
-  read(path, offset = 0, length = Infinity) {
+  read(path: string, offset = 0, length = Infinity) {
     const n = this._node(path);
     if (!n) throw new VfsError("ENOENT", path);
     if (n.type === "dir") throw new VfsError("EISDIR", path);
@@ -156,7 +156,7 @@ export class MemVfs {
     return n.data.slice(start, Math.max(start, end));
   }
 
-  write(path, offset, bytes) {
+  write(path: any, offset: number, bytes: string | any[]) {
     const p = normPath(path);
     let n = this._nodes.get(p);
     if (n && n.type === "dir") throw new VfsError("EISDIR", p);
@@ -176,7 +176,7 @@ export class MemVfs {
     return bytes.length;
   }
 
-  truncate(path, size) {
+  truncate(path: string, size: number) {
     const n = this._node(path);
     if (!n) throw new VfsError("ENOENT", path);
     if (n.type === "dir") throw new VfsError("EISDIR", path);
@@ -185,14 +185,14 @@ export class MemVfs {
     n.data = next;
   }
 
-  mkdir(path) {
+  mkdir(path: string) {
     const p = normPath(path);
     if (this._nodes.has(p)) throw new VfsError("EEXIST", p);
     this._requireParentDir(p);
     this._nodes.set(p, { type: "dir" });
   }
 
-  remove(path) {
+  remove(path: any) {
     const p = normPath(path);
     const n = this._nodes.get(p);
     if (!n) throw new VfsError("ENOENT", p);
@@ -209,10 +209,10 @@ export class MemVfs {
 /** Wrap a synchronous SyncVfs so every method returns a Promise — the shape
  * the futex servicer awaits. (The real bridge services the actual async VFS;
  * this lets tests drive the servicer over a MemVfs.) */
-export function toAsyncVfs(sync) {
+export function toAsyncVfs(sync: { [x: string]: (arg0: any) => any; }) {
   const wrap =
-    (name) =>
-    async (...args) =>
+    (name: string) =>
+    async (...args: any) =>
       sync[name](...args);
   return {
     stat: wrap("stat"),

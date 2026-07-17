@@ -71,7 +71,7 @@ export function initTaskbar() {
   // Click anywhere else closes it. Popover is anchored under the chevron
   // (we compute the right offset live since clock/showDesktop widths
   // depend on locale + content).
-  let trayOpenHandler = null;
+  let trayOpenHandler: { (ev: any): void; (this: Document, ev: PointerEvent): any; (this: Document, ev: PointerEvent): any; (this: Document, ev: PointerEvent): any; } = null;
   trayToggle.addEventListener("click", (e) => {
     e.stopPropagation();
     const open = tray.classList.toggle("mobile-open");
@@ -84,7 +84,7 @@ export function initTaskbar() {
       const chevRect = trayToggle.getBoundingClientRect();
       tray.style.right = barRect.right - chevRect.right + "px";
       tray.style.left = "auto";
-      trayOpenHandler = (ev) => {
+      trayOpenHandler = (ev: { target: Node; }) => {
         if (tray.contains(ev.target) || trayToggle.contains(ev.target)) return;
         tray.classList.remove("mobile-open");
         trayToggle.classList.remove("open");
@@ -124,8 +124,8 @@ export function initTaskbar() {
 // screen edge to re-dock there. The bar follows the cursor's nearest edge
 // live; the final edge is persisted on release. A small movement threshold
 // keeps an ordinary click on empty bar space from triggering a re-dock.
-function initTaskbarDrag(bar) {
-  bar.addEventListener("pointerdown", (e) => {
+function initTaskbarDrag(bar: Element) {
+  bar.addEventListener("pointerdown", (e: { button: number; target: any; clientX: any; clientY: any; pointerId: any; }) => {
     if (e.button !== 0) return;
     const t = /** @type {HTMLElement} */ (e.target);
     // Only start from empty bar space — never from an interactive child.
@@ -141,7 +141,7 @@ function initTaskbarDrag(bar) {
     let dragging = false;
     bar.setPointerCapture(e.pointerId);
 
-    const onMove = (ev) => {
+    const onMove = (ev: { clientX: number; clientY: number; }) => {
       if (!dragging) {
         if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 12) return;
         dragging = true;

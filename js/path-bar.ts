@@ -101,7 +101,7 @@ const HIDE_SCROLLBAR_CSS = `
 .tk-path-bar-scroll::-webkit-scrollbar { display: none; }
 `;
 
-function splitPath(path) {
+function splitPath(path: string) {
   // '/' → []; '/Home' → ['Home']; '/Home/Documents' → ['Home','Documents'].
   if (!path || path === "/") return [];
   return path.replace(/^\/+/, "").split("/").filter(Boolean);
@@ -124,7 +124,12 @@ export async function createPathBar({
   canGoBack,
   canGoForward,
   canGoUp,
-}) {
+}: {
+        path?: string;
+        onNavigate: (path: string) => void;
+        goBack?: () => void; goForward?: () => void; goUp?: () => void;
+        canGoBack?: () => boolean; canGoForward?: () => boolean; canGoUp?: () => boolean;
+    }) {
   const engine = await loadEngine();
   const { Box, Span, Icon, GhostButton, Input, accent, fg, openListbox } = engine;
 
@@ -133,21 +138,21 @@ export async function createPathBar({
   // Path-bar text-entry mode: the crumb frame swaps to a text input.
   let editMode = false;
   /** @type {(() => void) | null} */
-  let offEdit = null;
+  let offEdit: (() => void) | null = null;
   /** @type {InstanceType<typeof Input> | null} */
-  let fieldWidget = null;
+  let fieldWidget: InstanceType<typeof Input> | null = null;
   // The current crumb scroller's raw element (recreated on every render).
   // Kept so the resize observer can re-pin it to the end when the frame
   // narrows.
   /** @type {HTMLElement | null} */
-  let scrollEl = null;
+  let scrollEl: HTMLElement | null = null;
 
   // Autocomplete state — edit mode only. `completionToken` is the staleness
   // guard for `updateCompletions`' vfsList await (see the header comment).
   /** @type {import("../sdk/gui/listbox.ts").ListboxHandle<{path: string, label: string}> | null} */
-  let listbox = null;
+  let listbox: import("../sdk/gui/listbox.ts").ListboxHandle<{ path: string; label: string; }> | null = null;
   /** @type {Array<{path: string, label: string}>} */
-  let completions = [];
+  let completions: Array<{ path: string; label: string; }> = [];
   let highlightIndex = -1;
   let completionToken = 0;
 
@@ -195,13 +200,13 @@ export async function createPathBar({
   // the enabled/disabled state depends on the host's canGo*() callbacks. ──
 
   /** @type {InstanceType<typeof GhostButton>[]} */
-  let navBtnWidgets = [];
+  let navBtnWidgets: InstanceType<typeof GhostButton>[] = [];
   function disposeNavButtons() {
     for (const w of navBtnWidgets) w.dispose();
     navBtnWidgets = [];
   }
 
-  function makeNavBtn(iconName, label, onClick, disabled, isFirst) {
+  function makeNavBtn(iconName: string, label: string, onClick: { (): void; (): void; (): void; }, disabled: boolean, isFirst: boolean) {
     // color("inherit") reproduces the classic `.cb-path-bar-nav-btn { color:
     // inherit; }` — GhostButton/Button's own default is fg(0.9), a slightly
     // different alpha from the host's ambient text color (fg(0.95) in the
@@ -218,8 +223,8 @@ export async function createPathBar({
       .padY(0)
       .color("inherit")
       .noBorder()
-      .hover((s) => s.bg(accent(0.12)))
-      .active((s) => s.bg(accent(0.12)));
+      .hover((s: { bg: (arg0: any) => any; }) => s.bg(accent(0.12)))
+      .active((s: { bg: (arg0: any) => any; }) => s.bg(accent(0.12)));
     if (!isFirst) btn.borderLeft(accent(0.35));
     btn.attr("aria-label", label);
     tooltip(btn.el, label);
@@ -253,7 +258,7 @@ export async function createPathBar({
     lb.close();
   }
 
-  function buildCompletionRow(item) {
+  function buildCompletionRow(item: { label: any; }) {
     return new Box()
       .flexRow()
       .gap(6)
@@ -264,7 +269,7 @@ export async function createPathBar({
       .child(new Span(item.label).flexNone().whiteSpace("nowrap"));
   }
 
-  function acceptCompletion(item) {
+  function acceptCompletion(item: { path: any; label?: string; }) {
     closeCompletions();
     if (fieldWidget) fieldWidget.value(item.path);
     void commitInput();
@@ -282,8 +287,8 @@ export async function createPathBar({
         matchWidth: true,
         className: "cb-path-bar-completions",
         renderRow: buildCompletionRow,
-        onActivate: (item) => acceptCompletion(item),
-        onHover: (item, i) => {
+        onActivate: (item: any) => acceptCompletion(item),
+        onHover: (item: any, i: number) => {
           if (highlightIndex !== i) {
             highlightIndex = i;
             listbox?.setHighlight(i);
@@ -415,15 +420,15 @@ export async function createPathBar({
       .noBorder()
       .color(editMode ? accent(1) : accent(0.6))
       .opacity(editMode ? 1 : 0)
-      .hover((s) => s.bg(accent(0.15)))
-      .active((s) => s.bg(accent(0.15)));
-    if (!editMode) b.groupHover((s) => s.opacity(1));
+      .hover((s: { bg: (arg0: any) => any; }) => s.bg(accent(0.15)))
+      .active((s: { bg: (arg0: any) => any; }) => s.bg(accent(0.15)));
+    if (!editMode) b.groupHover((s: { opacity: (arg0: number) => any; }) => s.opacity(1));
     b.el.style.transform = "translateY(-50%)";
     b.attr("aria-label", label);
     tooltip(b.el, label);
     // Keep the input focused when clicking the toggle (so its blur — which
     // would exit edit mode — doesn't race our click).
-    b.on("mousedown", (e) => e.preventDefault());
+    b.on("mousedown", (e: { preventDefault: () => any; }) => e.preventDefault());
     b.onClick(() => (editMode ? exitEdit() : enterEdit()));
     b.child(new Icon("text-box").size(15));
     return b;
@@ -432,7 +437,7 @@ export async function createPathBar({
   // ── Crumb / edit-field render ───────────────────────────────────────────
 
   /** @type {Array<{ dispose(): void }>} */
-  let crumbWidgets = [];
+  let crumbWidgets: Array<{ dispose(): void; }> = [];
   function disposeCrumbWidgets() {
     for (const w of crumbWidgets) w.dispose();
     crumbWidgets = [];
@@ -472,7 +477,7 @@ export async function createPathBar({
         .padY(0)
         .bg("transparent")
         .color(fg(0.95))
-        .focusStyle((i) => i.outline("none"));
+        .focusStyle((i: { outline: (arg0: string) => any; }) => i.outline("none"));
       field.el.style.letterSpacing = "inherit";
       field.attr("spellcheck", "false");
       field.attr("autocapitalize", "off");
@@ -522,7 +527,7 @@ export async function createPathBar({
       .padX(4)
       .padY(1)
       .color(accent(0.95))
-      .hover((s) => s.underline());
+      .hover((s: { underline: () => any; }) => s.underline());
     if (segments.length === 0) {
       rootBtn.disabled(true).color(fg(0.95)).cursor("default");
     } else {
@@ -532,7 +537,7 @@ export async function createPathBar({
     crumbWidgets.push(rootBtn);
 
     let acc = "";
-    segments.forEach((seg, i) => {
+    segments.forEach((seg: string, i: number) => {
       // No separator before the first segment — the root "/" button
       // already supplies that slash.
       if (i > 0) {
@@ -550,7 +555,7 @@ export async function createPathBar({
         .padX(4)
         .padY(1)
         .color(accent(0.95))
-        .hover((s) => s.underline());
+        .hover((s: { underline: () => any; }) => s.underline());
       if (i === segments.length - 1) {
         btn.disabled(true).color(fg(0.95)).cursor("default");
       } else {
@@ -587,7 +592,7 @@ export async function createPathBar({
   return {
     el: root.el,
     /** Reflect a host-driven navigation: re-render crumbs + nav disabled state. */
-    setPath(next) {
+    setPath(next: string) {
       currentPath = next || "/";
       renderNavButtons();
       renderCrumbs();

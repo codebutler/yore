@@ -27,7 +27,7 @@ function loadToolkit() {
 }
 
 const TRASH_PREFIX = "/Home/Trash/";
-function isInTrash(path) {
+function isInTrash(path: string) {
   return typeof path === "string" && path.startsWith(TRASH_PREFIX);
 }
 
@@ -65,7 +65,7 @@ const SYSTEM_FIELDS = new Set([
   "writable", // synthesized by the VFS reshape, not an xattr
 ]);
 
-function formatBytes(n) {
+function formatBytes(n: number) {
   if (!n) return "0 bytes";
   if (n < 1024) return n + (n === 1 ? " byte" : " bytes");
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
@@ -78,7 +78,7 @@ function formatBytes(n) {
 // length. Static `file:`-backed entries (bundled PDFs, etc.) carry none of
 // these, so showProperties resolves their size by reading the blob and
 // stashes it on `_resolvedSize` for the row below.
-function entrySize(entry) {
+function entrySize(entry: { _resolvedSize: any; size: any; blob: { size: any; }; body: string | any[]; }) {
   if (typeof entry._resolvedSize === "number") return entry._resolvedSize;
   if (typeof entry.size === "number") return entry.size;
   if (entry.blob && typeof entry.blob.size === "number") return entry.blob.size;
@@ -86,7 +86,7 @@ function entrySize(entry) {
   return null;
 }
 
-function titleCase(key) {
+function titleCase(key: string) {
   // camelCase / snake_case / kebab-case → "Title Case". Single-letter
   // keys (x, y, w, h) become "X", "Y", "W", "H".
   const spaced = String(key)
@@ -95,7 +95,7 @@ function titleCase(key) {
   return spaced.replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function formatValue(v) {
+function formatValue(v: null) {
   if (v == null) return "";
   if (typeof v === "boolean") return v ? "Yes" : "No";
   if (typeof v === "number") return String(v);
@@ -113,12 +113,12 @@ function formatValue(v) {
 // `gridCols("max-content 1fr")` Box — no row wrapper needed since the grid
 // itself places children two-per-row in document order, the toolkit
 // equivalent of the classic `.cb-props-row { display: contents }`).
-function addRow(tk, list, label, value) {
+function addRow(tk: { Label: new () => { (): any; new(): any; align: { (arg0: string): { (): any; new(): any; color: { (arg0: any): { (): any; new(): any; text: { (arg0: any): any; new(): any; }; }; new(): any; }; }; new(): any; }; wordBreak: { (arg0: string): { (): any; new(): any; color: { (arg0: any): { (): any; new(): any; text: { (arg0: any): any; new(): any; }; }; new(): any; }; }; new(): any; }; }; fg: (arg0: number) => any; }, list: { child: (arg0: any) => void; }, label: string, value: string) {
   list.child(new tk.Label().align("right").color(tk.fg(0.55)).text(label));
   list.child(new tk.Label().wordBreak("break-all").color(tk.fg(0.9)).text(value));
 }
 
-function sectionHeading(tk, text) {
+function sectionHeading(tk: { SectionHeader: new (arg0: any) => { (): any; new(): any; letterSpacing: { (arg0: number): { (): any; new(): any; padT: { (arg0: number): { (): any; new(): any; borderTop: { (arg0: any): any; new(): any; }; }; new(): any; }; }; new(): any; }; }; accent: (arg0: number) => any; }, text: string) {
   // Reproduces the classic `.cb-props-section`: 12px dim uppercase caption
   // with a top hairline + 4px top padding (SectionHeader's own default is a
   // 0.06em tracking + no border — override to the classic 0.05em + top rule).
@@ -129,7 +129,7 @@ function sectionHeading(tk, text) {
  * @param {*} entry
  * @param {{ onRestore?: any }} [opts]
  */
-async function buildBody(entry, { onRestore } = {}) {
+async function buildBody(entry: any, { onRestore }: { onRestore?: any; } = {}) {
   const tk = await loadToolkit();
   const { Box, Label, Button } = tk;
 
@@ -208,7 +208,7 @@ async function buildBody(entry, { onRestore } = {}) {
         .padY(4)
         .bg(tk.accent(0.08))
         .border(tk.accent(0.35))
-        .hover((s) => s.bg(tk.accent(0.18)))
+        .hover((s: { bg: (arg0: any) => any; }) => s.bg(tk.accent(0.18)))
         .onClick(() => onRestore?.()),
     );
     root.child(actions);
@@ -217,7 +217,7 @@ async function buildBody(entry, { onRestore } = {}) {
   return root.el;
 }
 
-function repaint(win, entry, opts) {
+function repaint(win: { $root: any; setTitle: (arg0: any) => void; }, entry: { label: any; name: any; }, opts: { onRestore: any; }) {
   const root = win.$root;
   if (!root) return;
   buildBody(entry, opts).then((el) => {
@@ -236,7 +236,7 @@ function repaint(win, entry, opts) {
 // Read the entry's bytes to learn its size when no cheap field carries it.
 // Mutates `entry` in place (caches `_resolvedSize`) so subsequent repaints
 // reuse it. Returns true if a size was resolved (caller repaints).
-async function resolveSize(entry) {
+async function resolveSize(entry: { type: string; path: any; _resolvedSize: any; }) {
   if (!entry || entry.type === "folder") return false;
   if (entrySize(entry) != null) return false;
   try {
@@ -251,7 +251,7 @@ async function resolveSize(entry) {
   return false;
 }
 
-export async function showProperties(entry) {
+export async function showProperties(entry: { id: string; }) {
   let currentEntry = entry;
   const onRestore = async () => {
     try {
@@ -294,7 +294,7 @@ export async function showProperties(entry) {
   }
 
   const unfollow = followById(entry.id, {
-    onChange: async (fresh) => {
+    onChange: async (fresh: any) => {
       if (!fresh) return;
       currentEntry = fresh;
       repaint(win, fresh, { onRestore });

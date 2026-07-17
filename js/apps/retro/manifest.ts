@@ -19,7 +19,7 @@ export const SYSTEMS = {
 export const ROM_EXTS = Object.values(SYSTEMS).flatMap((s) => s.exts);
 
 // The system a ROM filename belongs to, by extension. Null if unknown.
-export function systemForFilename(name) {
+export function systemForFilename(name: string) {
   const lower = String(name || "").toLowerCase();
   for (const [id, sys] of Object.entries(SYSTEMS)) {
     if (sys.exts.some((e) => lower.endsWith("." + e))) return id;

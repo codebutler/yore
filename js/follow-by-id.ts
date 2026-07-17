@@ -24,9 +24,9 @@ import { subscribe as vfsSubscribe, statById } from "./vfs/index.ts";
  * @param {*} id
  * @param {{ onPath?: any, onGone?: any, onChange?: any }} [callbacks]
  */
-export function followById(id, { onPath, onGone, onChange } = {}) {
+export function followById(id: any, { onPath, onGone, onChange }: { onPath?: any; onGone?: any; onChange?: any; } = {}) {
   if (!id) return () => {};
-  return vfsSubscribe("/", async (evt) => {
+  return vfsSubscribe("/", async (evt: { id: any; fromId: any; toId: any; kind: string; to: any; }) => {
     const eventId = evt.id || evt.fromId || evt.toId;
     if (eventId !== id) return;
     if (evt.kind === "remove") {

@@ -35,7 +35,7 @@ export const DIAL_BEAT_MS = 450;
 export const HANDSHAKE_DURATION_MS = 6600;
 
 // ── render worker ──────────────────────────────────────────────────────
-let worker = null;
+let worker: Worker = null;
 let reqId = 0;
 const pending = new Map();
 
@@ -61,7 +61,7 @@ function ensureWorker() {
   return worker;
 }
 
-function renderInWorker(payload) {
+function renderInWorker(payload: { what: string; seed?: number; rounds?: number; segMs?: number; }) {
   const w = ensureWorker();
   if (!w) return Promise.resolve(null);
   const id = ++reqId;
@@ -108,7 +108,7 @@ async function ensureCtx() {
 
 // Render (via worker) + play a buffer through the master gain. Resolves to
 // the buffer duration in ms (or the fallback when anything is unavailable).
-async function playRendered(render, fallbackMs, gain) {
+async function playRendered(render: { (): any; (): any; (): any; }, fallbackMs: number, gain: number) {
   const [ctx, rendered] = await Promise.all([ensureCtx(), render()]);
   const master = ctx && getMasterGain();
   if (!ctx || !master || !rendered || !rendered.samples?.length) return fallbackMs;
@@ -147,7 +147,7 @@ export function modemScreech() {
 }
 
 // ── small UI sounds (plain Web Audio — not modem signals) ───────────────
-function playNotes(notes, type, volume) {
+function playNotes(notes: number[][], type: string, volume: number) {
   ensureCtx().then((ctx) => {
     const master = ctx && getMasterGain();
     if (!ctx || !master) return;

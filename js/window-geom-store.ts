@@ -18,7 +18,7 @@ function readAll() {
   }
 }
 
-function writeAll(all) {
+function writeAll(all: any) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
   } catch {
@@ -26,7 +26,7 @@ function writeAll(all) {
   }
 }
 
-export function loadGeom(key) {
+export function loadGeom(key: string | number) {
   if (!key) return null;
   const all = readAll();
   const g = all[key];
@@ -34,14 +34,14 @@ export function loadGeom(key) {
   return g;
 }
 
-export function saveGeom(key, geom) {
+export function saveGeom(key: string | number, geom: { left: number; top: number; width: number; height: number; }) {
   if (!key) return;
   const all = readAll();
   all[key] = geom;
   writeAll(all);
 }
 
-export function forgetGeom(key) {
+export function forgetGeom(key: string) {
   if (!key) return;
   const all = readAll();
   if (!(key in all)) return;

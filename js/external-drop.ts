@@ -24,7 +24,7 @@ import { SNIFF_HEAD_BYTES } from "./magic-core.ts";
 
 // True iff a DataTransfer is carrying OS files (the "Files" type is
 // stamped by the browser for cross-origin file drags).
-export function dataTransferHasFiles(dt) {
+export function dataTransferHasFiles(dt: DataTransfer) {
   if (!dt || !dt.types) return false;
   for (const t of dt.types) if (t === "Files") return true;
   return false;
@@ -33,7 +33,7 @@ export function dataTransferHasFiles(dt) {
 // Walk a DataTransfer's items list, pairing each file with an optional
 // FileSystemFileHandle. Async because getAsFileSystemHandle is async.
 // Returns [{ file: File, handle: FileSystemFileHandle|null }, ...].
-export async function extractDropFiles(dataTransfer) {
+export async function extractDropFiles(dataTransfer: DataTransfer) {
   if (!dataTransfer) return [];
   const items = dataTransfer.items;
   // DataTransferItem references are only valid during the synchronous
@@ -91,7 +91,7 @@ const KIND_ICONS = {
   doc: "px-file-text",
   archive: "px-archive",
 };
-function iconForKindMime(kind, mime) {
+function iconForKindMime(kind: string | number, mime: string) {
   if (kind && KIND_ICONS[kind]) return KIND_ICONS[kind];
   if (mime === "application/pdf") return "px-file-text";
   return "px-file";
@@ -100,7 +100,7 @@ function iconForKindMime(kind, mime) {
 // Drop the trailing extension off a filename so the entry name reads
 // the way other VFS entries do. Leading dots stay (".env" → ".env"),
 // and an extensionless name is returned unchanged.
-function stripExt(name) {
+function stripExt(name: string | string[]) {
   if (!name) return "untitled";
   const dot = name.lastIndexOf(".");
   if (dot <= 0) return name;
@@ -111,7 +111,7 @@ function stripExt(name) {
 // run sniffMagic (real libmagic wants a deeper head than a signature
 // table did; SNIFF_HEAD_BYTES covers offsets like ISO9660's 32 KB).
 // Returns null on read failure or empty file.
-async function readMagicBytes(file, n = SNIFF_HEAD_BYTES) {
+async function readMagicBytes(file: { slice: (arg0: number, arg1: number) => any; size: number; }, n = SNIFF_HEAD_BYTES) {
   try {
     const slice = file.slice(0, Math.min(n, file.size));
     const buf = await slice.arrayBuffer();
@@ -121,7 +121,7 @@ async function readMagicBytes(file, n = SNIFF_HEAD_BYTES) {
   }
 }
 
-function readAsDataURL(blob) {
+function readAsDataURL(blob: Blob) {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(r.result);
@@ -135,7 +135,7 @@ function readAsDataURL(blob) {
 // vector content onto its canvas.
 const PAINT_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"]);
 
-function makeBlob(file, mime) {
+function makeBlob(file: { slice: (arg0: number, arg1: any, arg2: any) => any; size: any; }, mime: any) {
   // Slice clones the bytes into a detached Blob — clipping the
   // lifetime to userFS instead of keeping the DataTransferItem alive.
   return file.slice(0, file.size, mime);
@@ -146,7 +146,7 @@ function makeBlob(file, mime) {
 // because it's the canonical "classify a File into a VFS record" helper
 // — the Archiver app reuses it so extracted files land as the same
 // proper types (image/music/movie/note/file) an OS drop would produce.
-export async function recordForFile(file) {
+export async function recordForFile(file: File) {
   const sample = await readMagicBytes(file);
   const sniff = sample ? await sniffMagic(sample) : null;
   // Sniff is authoritative over the browser-supplied MIME.
@@ -237,7 +237,7 @@ export async function recordForFile(file) {
 // type (note / image / music / movie / file). Returns the absolute
 // paths of the successful writes (in input order — gaps for failures,
 // so callers shouldn't index-align with `extracted`).
-export async function importDropFilesInto(extracted, destFolder) {
+export async function importDropFilesInto(extracted: { file: any; handle: any; }[], destFolder: string) {
   const paths = [];
   for (const { file, handle } of extracted) {
     let built;

@@ -82,7 +82,7 @@ const SUFFIX_TEMPLATES = [
   () => "xX",
 ];
 
-function pick(arr) {
+function pick(arr: string | any[]) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 

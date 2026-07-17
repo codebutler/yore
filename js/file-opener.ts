@@ -32,8 +32,9 @@ import { APPS, openApp, loadAppModule } from "./app-registry.ts";
 import { stat as vfsStat, resolveAlias } from "./vfs/index.ts";
 import { alertDialog } from "./dialog.ts";
 import { appHandlesAsSecondary } from "./file-handlers.ts";
+import { MountableEntry } from "./vfs/iso-mount.ts";
 
-function appForType(type) {
+function appForType(type: any) {
   for (const [id, app] of Object.entries(APPS)) {
     if (Array.isArray(app.opens) && app.opens.includes(type)) return id;
   }
@@ -45,7 +46,7 @@ function appForType(type) {
 // so adding a handler app means touching its manifest only. Mime
 // matches outrank extension matches: a mime is asserted by whatever
 // produced the file, a name is just a name.
-function appForMime(mime) {
+function appForMime(mime: any) {
   if (!mime) return null;
   for (const [id, app] of Object.entries(APPS)) {
     if (Array.isArray(app.openMimes) && app.openMimes.includes(mime)) return id;
@@ -53,10 +54,10 @@ function appForMime(mime) {
   return null;
 }
 
-function appForExt(fileName) {
+function appForExt(fileName: string) {
   const lower = fileName.toLowerCase();
   for (const [id, app] of Object.entries(APPS)) {
-    if (Array.isArray(app.openExts) && app.openExts.some((ext) => lower.endsWith("." + ext))) {
+    if (Array.isArray(app.openExts) && app.openExts.some((ext: string) => lower.endsWith("." + ext))) {
       return id;
     }
   }
@@ -69,7 +70,7 @@ function appForExt(fileName) {
 // bytes with libmagic (type-detect.js, authoritative over extension) to
 // recover a true mime. A plain-text file then re-resolves to Text via its
 // openMimes. Returns the sniffed mime or null (unreadable / unidentified).
-async function sniffEntryMime(entry) {
+async function sniffEntryMime(entry: any) {
   try {
     const { detectEntry } = await import("./type-detect.ts");
     return (await detectEntry(entry))?.mime || null;
@@ -83,7 +84,7 @@ async function sniffEntryMime(entry) {
 // creator/opens branch. Returns an app id or null. App-like /
 // indirection types (app, game, wallpaper, saver, alias, shortcut)
 // open themselves and have no file-handler app, so they return null.
-function defaultAppFor(entry) {
+function defaultAppFor(entry: { type: string; creator: string | number; origName: any; name: any; mime: any; }) {
   if (!entry) return null;
   if (entry.type === "file") {
     if (entry.creator && APPS[entry.creator]) return entry.creator;
@@ -102,11 +103,11 @@ function defaultAppFor(entry) {
 // real app handlers (Archiver); openEntryWith special-cases it.
 const MOUNT_ISO_ID = "__mount-iso";
 
-function isIsoEntry(entry) {
+function isIsoEntry(entry: { type: string; origName: any; name: any; }) {
   return entry?.type === "file" && /\.iso$/i.test(entry.origName || entry.name || "");
 }
 
-async function mountAndOpenIso(entry) {
+async function mountAndOpenIso(entry: MountableEntry) {
   const { mountIso } = await import("./vfs/iso-mount.ts");
   try {
     const volPath = await mountIso(entry);
@@ -133,7 +134,7 @@ export function candidateAppsFor(entry) {
   if (!entry || !entry.type || SELF_OPENING_TYPES.has(entry.type)) return [];
   const out = [];
   const seen = new Set();
-  const add = (id, isDefault) => {
+  const add = (id: unknown, isDefault: boolean) => {
     if (!id || seen.has(id) || !APPS[id]) return;
     seen.add(id);
     out.push({ id, label: APPS[id].label || id, icon: APPS[id].icon || null, isDefault });
@@ -148,16 +149,16 @@ export function candidateAppsFor(entry) {
   return out;
 }
 
-function entryName(entry) {
+function entryName(entry: { label: any; name: any; path: any; }) {
   return entry?.label || entry?.name || entry?.path || "this file";
 }
 
-function showOpenError(message, entry) {
+function showOpenError(message: string, entry: any) {
   console.warn("[file-opener]", message, entry);
   alertDialog(message, { title: "Can’t open" });
 }
 
-async function openViaApp(appId, entry) {
+async function openViaApp(appId: string, entry: any) {
   const app = APPS[appId];
   if (!app) {
     showOpenError(`Can’t open “${entryName(entry)}” — the “${appId}” app isn’t installed.`, entry);
@@ -271,7 +272,7 @@ export async function openEntry(entry) {
 // chosen app's openFile(). Used by the context-menu submenu built from
 // candidateAppsFor(). Surfaces the same "doesn't know how to open files"
 // error as a double-click if the app lacks an openFile hook.
-export async function openEntryWith(appId, entry) {
+export async function openEntryWith(appId: string, entry) {
   if (!entry) return;
   if (appId === MOUNT_ISO_ID) return mountAndOpenIso(entry);
   return openViaApp(appId, entry);

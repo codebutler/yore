@@ -13,7 +13,7 @@
 
 const docCache = new Map(); // url → Promise<Document>
 
-async function loadDoc(url) {
+async function loadDoc(url: RequestInfo | URL) {
   let p = docCache.get(url);
   if (p) return p;
   p = (async () => {
@@ -28,7 +28,7 @@ async function loadDoc(url) {
 
 // Returns a fresh clone of the template's content. Caller owns the
 // returned node and can appendChild it directly.
-export async function loadTemplate(url, templateId) {
+export async function loadTemplate(url: string, templateId: string) {
   const doc = await loadDoc(url);
   const tpl = doc.getElementById(templateId);
   if (!tpl) throw new Error(`Template "${templateId}" not found in ${url}`);

@@ -21,7 +21,7 @@ export function getClipboardText() {
 }
 
 // Copy `text`, wrapping a bare internal URL into its portable web link.
-export async function copyText(text) {
+export async function copyText(text: string) {
   lastCopied = text;
   const out = isInternalUrl(text) ? toExternalLink(text) : text;
   try {

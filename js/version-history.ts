@@ -41,20 +41,20 @@ function loadToolkit() {
   return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
 }
 
-function formatSize(bytes) {
+function formatSize(bytes: string | number) {
   if (!bytes) return "0 B";
   if (bytes < 1024) return bytes + " B";
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
   return (bytes / (1024 * 1024)).toFixed(1) + " MB";
 }
 
-function isImageBody(snapshot) {
+function isImageBody(snapshot: { type: string; body: string; }) {
   if (snapshot?.type === "image") return true;
   return typeof snapshot?.body === "string" && snapshot.body.startsWith("data:image/");
 }
 
 // A dim 13px note line — reproduces `.cb-vh-note` (fg(.6), 2px 0 4px pad).
-function note(tk, text) {
+function note(tk: { Label: new () => { (): any; new(): any; size: { (arg0: number): { (): any; new(): any; color: { (arg0: any): { (): any; new(): any; padT: { (arg0: number): { (): any; new(): any; padB: { (arg0: number): { (): any; new(): any; text: { (arg0: any): any; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; fg: (arg0: number) => any; }, text: string) {
   return new tk.Label().size(13).color(tk.fg(0.6)).padT(2).padB(4).text(text);
 }
 
@@ -62,7 +62,7 @@ function note(tk, text) {
 // widget, already cleared by the caller). Marker glyphs are plain text on
 // a presentational column, not icons — they're diff notation, same as a
 // terminal diff (kept as literal +/− characters, not glyph sprites).
-function renderDiff(tk, panel, versionBody, currentBody) {
+function renderDiff(tk: { fg?: any; warn?: any; share?: any; Box?: any; Span?: any; CodeBlock?: any; }, panel: { child: (arg0: any) => void; }, versionBody: any, currentBody: string) {
   const { Box, Span, CodeBlock } = tk;
   const diff = collapseContext(diffLines(versionBody, currentBody));
   if (!diff) {
@@ -101,7 +101,7 @@ function renderDiff(tk, panel, versionBody, currentBody) {
   panel.child(box);
 }
 
-async function buildPreview(tk, panel, entryId, vid) {
+async function buildPreview(tk: { Label: new () => { (): any; new(): any; text: { (arg0: string): any; new(): any; }; }; Img: new () => { (): any; new(): any; w: { (arg0: string): { (): any; new(): any; h: { (arg0: string): { (): any; new(): any; maxW: { (arg0: string): { (): any; new(): any; maxH: { (arg0: number): { (): any; new(): any; border: { (arg0: any): { (): any; new(): any; bg: { (arg0: any): any; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; fg: (arg0: number) => any; bgInput: () => any; }, panel: { child: (arg0: any) => void; }, entryId: any, vid: any) {
   const version = await readVersionById(entryId, vid);
   const snapshot = version?.snapshot;
   if (!snapshot) {
@@ -140,7 +140,7 @@ async function buildPreview(tk, panel, entryId, vid) {
   panel.child(note(tk, "No preview for this file type."));
 }
 
-export async function openVersionHistory(entry) {
+export async function openVersionHistory(entry: { id: any; label: any; name: any; }) {
   const tk = await loadToolkit();
   const { Box, Label, Button } = tk;
 

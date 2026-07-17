@@ -50,10 +50,10 @@ function wallpaperItems() {
 // clamped into the main section so "New" can't drop a file into the
 // area owned by the Trash.
 const GRID = 40;
-function snap(v) {
+function snap(v: number) {
   return Math.round(v / GRID) * GRID;
 }
-function cursorToAnchor(cursor) {
+function cursorToAnchor(cursor: { x: any; y: any; }) {
   return clampToMain(
     {
       x: Math.max(0, snap(window.innerWidth - cursor.x)),

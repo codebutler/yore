@@ -20,7 +20,7 @@
 export const PERMISSIONS_PREF_KEY = "scriptAppPermissions";
 
 export class PermissionError extends Error {
-  constructor(message) {
+  constructor(message: string) {
     super(message);
     this.code = "PERMISSION_DENIED";
   }
@@ -41,12 +41,12 @@ export function createPermissionGate({ load, save, ask }) {
   const onceGrants = new Set(); // appIds granted "Once" for this gate's lifetime
   const pending = new Map(); // appId → in-flight ask() promise
 
-  async function persist(appId, value) {
+  async function persist(appId: any, value: string) {
     const cur = (await load()) || {};
     await save({ ...cur, [appId]: value });
   }
 
-  async function check(appId, verb, label = appId) {
+  async function check(appId: unknown, verb: any, label = appId) {
     const saved = ((await load()) || {})[appId];
     if (saved === "always") return;
     if (saved === "never") {
@@ -87,11 +87,11 @@ export function createScriptPermissionGate() {
       const identity = await import("../identity.ts");
       return (await identity.loadOrCreate()).prefs[PERMISSIONS_PREF_KEY];
     },
-    save: async (map) => {
+    save: async (map: string | boolean) => {
       const identity = await import("../identity.ts");
       await identity.setPref(PERMISSIONS_PREF_KEY, map);
     },
-    ask: async (appId, label) => {
+    ask: async (appId: any, label: string) => {
       const { customDialog } = await import("../dialog.ts");
       const { Box, Bold, Span, Label: TextLabel } = await import("../../sdk/gui/toolkit.ts");
       const body = new Box()

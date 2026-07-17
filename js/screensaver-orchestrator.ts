@@ -99,7 +99,7 @@ function onIdleFired() {
 
 // Start a saver via the runner, re-arming the idle timer when it dismisses.
 // Clearing the idle timer up front avoids a pending timer firing mid-run.
-function startSaver(id, { isPreview = false } = {}) {
+function startSaver(id: string, { isPreview = false } = {}) {
   clearIdleTimer();
   runSaver(id, { isPreview, onDismiss: armIdleTimer });
 }
@@ -153,7 +153,7 @@ export function getConfig() {
   };
 }
 
-export function setConfig(partial) {
+export function setConfig(partial: { enabled?: any; timeoutSec?: any; }) {
   if (partial.timeoutSec !== undefined) state.timeoutSec = partial.timeoutSec;
   if (partial.enabled) {
     for (const [id, on] of Object.entries(partial.enabled)) state.enabled[id] = on;
@@ -162,14 +162,14 @@ export function setConfig(partial) {
   armIdleTimer();
 }
 
-export function previewSaver(id) {
+export function previewSaver(id: string) {
   if (isSaverActive()) return;
   startSaver(id, { isPreview: true });
 }
 
 // Fire a specific saver as a proper takeover — same chrome as idle-fire and
 // Lock Screen. Used when the user double-clicks a saver entry in the VFS.
-export function activateSaver(id) {
+export function activateSaver(id: any) {
   if (isSaverActive()) return;
   startSaver(id);
 }

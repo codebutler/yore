@@ -23,7 +23,7 @@ function visibleWindows() {
   );
 }
 
-function cycleWindow(direction) {
+function cycleWindow(direction: number) {
   const list = visibleWindows();
   if (list.length < 2) return;
   const cur = activeWindow();
@@ -131,12 +131,12 @@ const DARK_CSS = `
 }
 `;
 
-let shell = null; // { surface, panel }
+let shell: { surface: any; panel: any; } = null; // { surface, panel }
 let buildToken = 0;
-let helpUnregister = null;
+let helpUnregister: () => void = null;
 
 /** @type {Array<[string, Array<[string, string]>]>} */
-const HELP_SECTIONS = [
+const HELP_SECTIONS: Array<[string, Array<[string, string]>]> = [
   [
     "PLAYER",
     [
@@ -200,7 +200,7 @@ function closeHelp() {
   void s.surface.exit({ opacity: "0" }, 120).then(() => teardownShell(s));
 }
 
-function teardownShell(s) {
+function teardownShell(s: { surface: any; panel?: any; }) {
   // panel.dispose() rides surface.own()'s registered disposer (wired in
   // buildShell) — mirrors js/quick-look.js's teardownShell.
   s.surface.dispose();
@@ -257,7 +257,7 @@ function loadEngine() {
 
 // ── Shell (Surface + panel chrome) ──────────────────────────────────────
 
-async function buildShell(tk) {
+async function buildShell(tk: { Box: any; Surface: any; layeredBaseSheets: any; accent: any; fg: any; bgWindow: any; }) {
   const { Box, Surface, layeredBaseSheets, accent, fg, bgWindow } = tk;
 
   const surface = new Surface();
@@ -338,7 +338,7 @@ async function buildShell(tk) {
   return { surface, panel };
 }
 
-function buildRow(tk, key, label) {
+function buildRow(tk: { Box: any; accent: any; fg: any; }, key: string, label: string) {
   const { Box, accent, fg } = tk;
   const row = new Box().flexRow().gap(12).padY(2).size(15);
   row.items("baseline"); // flexRow() defaults align-items to center

@@ -42,7 +42,7 @@ const FRAG_SRC = `
   }
 `;
 
-function compile(gl, type, src) {
+function compile(gl: WebGLRenderingContext, type: number, src: string) {
   const sh = gl.createShader(type);
   gl.shaderSource(sh, src);
   gl.compileShader(sh);
@@ -53,7 +53,7 @@ function compile(gl, type, src) {
 }
 
 // Lazily-built singleton GL overlay shared across all genie animations.
-let _stage = null;
+let _stage: { canvas: HTMLCanvasElement; gl: WebGLRenderingContext; prog: WebGLProgram; loc: { clip: number; uv: number; alpha: WebGLUniformLocation; }; clipBuf: WebGLBuffer; uvBuf: WebGLBuffer; idxBuf: WebGLBuffer; idxCount: number; uvs: Float32Array<ArrayBuffer>; } = null;
 function stage() {
   if (_stage) return _stage;
   const canvas = document.createElement("canvas");
@@ -109,7 +109,7 @@ function stage() {
   return _stage;
 }
 
-function easeInOut(t) {
+function easeInOut(t: number) {
   return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 }
 
@@ -117,7 +117,7 @@ function easeInOut(t) {
 // which edge leads into the neck: the dock is BELOW a minimized window so the
 // bottom leads (default); a sheet's parent is ABOVE it, so the top must lead or
 // the mesh folds back over itself.
-function buildPositions(out, winRect, targetRect, p, vw, vh, topLead) {
+function buildPositions(out: Float32Array<ArrayBuffer> | number[], winRect: { left: any; top: any; width: any; height: any; }, targetRect: { left: any; width: any; top: number; height: number; }, p: number, vw: number, vh: number, topLead: boolean) {
   const wx0 = winRect.left;
   const wy0 = winRect.top;
   const ww = winRect.width;
@@ -167,7 +167,7 @@ function buildPositions(out, winRect, targetRect, p, vw, vh, topLead) {
 // hides the live window there, so the overlay covers it with no gap. At the
 // end `opts.onFinish()` fires while the overlay still shows the final frame, so
 // the caller can reveal the live window before the overlay is torn down.
-export async function runGenie(win, targetRect, direction = "minimize", opts = {}) {
+export async function runGenie(win: { getBoundingClientRect: any; }, targetRect: any, direction = "minimize", opts = {}) {
   const winRectFn = typeof opts.rect === "function" ? opts.rect : null;
   const tgtFn = typeof targetRect === "function" ? targetRect : null;
   const winRect = winRectFn ? winRectFn() : opts.rect || win.getBoundingClientRect();
@@ -209,7 +209,7 @@ export async function runGenie(win, targetRect, direction = "minimize", opts = {
   // window/target rects are re-read each frame when given as functions, so an
   // endpoint can track a moving element.
   const topLead = opts.neck === "top";
-  function drawAt(raw) {
+  function drawAt(raw: number) {
     const p = direction === "restore" ? 1 - raw : raw;
     const wr = winRectFn ? winRectFn() : winRect;
     const tr = tgtFn ? tgtFn() : targetRect;
@@ -235,7 +235,7 @@ export async function runGenie(win, targetRect, direction = "minimize", opts = {
   const duration = opts.duration ?? animDuration(BASE_DURATION);
   const start = performance.now();
   return new Promise((resolve) => {
-    function frame(now) {
+    function frame(now: number) {
       const raw = Math.min(1, (now - start) / duration);
       drawAt(raw);
       if (raw < 1) {

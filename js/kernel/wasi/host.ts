@@ -17,13 +17,13 @@ import { WASI, Fd, wasi } from "../../../vendor/wasi/wasi.mjs";
 // ── helpers ──────────────────────────────────────────────────────────────
 
 /** VfsError code → WASI errno (falls back to EIO). */
-function errnoOf(code) {
+function errnoOf(code: any) {
   const e = wasi[`ERRNO_${String(code).replace(/^E/, "")}`];
   return typeof e === "number" ? e : wasi.ERRNO_IO;
 }
 
 /** Join + normalize a child path against an absolute VFS base. */
-function joinVfs(base, rel) {
+function joinVfs(base: string, rel: string) {
   const abs = rel.startsWith("/") ? rel : (base === "/" ? "" : base) + "/" + rel;
   const parts = [];
   for (const seg of abs.split("/")) {
@@ -34,11 +34,11 @@ function joinVfs(base, rel) {
   return "/" + parts.join("/");
 }
 
-const parentOf = (path) => joinVfs(path, "..");
+const parentOf = (path: any) => joinVfs(path, "..");
 
 /** Stable inode number from a path (FNV-1a) — coreutils wants a non-zero ino
  * per dirent; it doesn't require cross-open stability. */
-function inoFor(path) {
+function inoFor(path: string) {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < path.length; i++) {
     h ^= path.charCodeAt(i);
@@ -49,7 +49,7 @@ function inoFor(path) {
 
 const FT_DIR = () => wasi.FILETYPE_DIRECTORY;
 const FT_REG = () => wasi.FILETYPE_REGULAR_FILE;
-const ftOf = (type) => (type === "dir" ? FT_DIR() : FT_REG());
+const ftOf = (type: string) => (type === "dir" ? FT_DIR() : FT_REG());
 
 // ── fds ──────────────────────────────────────────────────────────────────
 
@@ -58,7 +58,7 @@ const ftOf = (type) => (type === "dir" ? FT_DIR() : FT_REG());
  * cb.here_fd heredoc bridge (#182): the sh-worker inserts one of these into
  * the live WASI fd table so ash can dup2 a heredoc body onto fd 0. */
 export class BytesStdin extends Fd {
-  constructor(bytes) {
+  constructor(bytes: Uint8Array<ArrayBufferLike>) {
     super();
     this.data = bytes ?? new Uint8Array(0);
     this.pos = 0;
@@ -66,7 +66,7 @@ export class BytesStdin extends Fd {
   fd_fdstat_get() {
     return { ret: 0, fdstat: new wasi.Fdstat(wasi.FILETYPE_CHARACTER_DEVICE, 0) };
   }
-  fd_read(size) {
+  fd_read(size: any) {
     const slice = this.data.slice(this.pos, this.pos + size);
     this.pos += slice.length;
     return { ret: 0, data: slice };
@@ -76,14 +76,14 @@ export class BytesStdin extends Fd {
 /** stdin that blocks on a synchronous reader (the futex `readStdin` in the
  * worker) — `read(size)` returns up to `size` bytes, or empty at EOF. */
 export class BlockingStdin extends Fd {
-  constructor(read) {
+  constructor(read: any) {
     super();
     this.read = read;
   }
   fd_fdstat_get() {
     return { ret: 0, fdstat: new wasi.Fdstat(wasi.FILETYPE_CHARACTER_DEVICE, 0) };
   }
-  fd_read(size) {
+  fd_read(size: any) {
     return { ret: 0, data: this.read(size) };
   }
 }
@@ -93,7 +93,7 @@ export class BlockingStdin extends Fd {
  * fork children real backpressure AND makes them suspendable at their next
  * write (^Z via deferred service, #180). */
 export class BlockingStdout extends Fd {
-  constructor(write, tty = true) {
+  constructor(write: any, tty = true) {
     super();
     this.write = write;
     this.filetype = tty ? wasi.FILETYPE_CHARACTER_DEVICE : wasi.FILETYPE_UNKNOWN;
@@ -106,7 +106,7 @@ export class BlockingStdout extends Fd {
   fd_filestat_get() {
     return { ret: 0, filestat: new wasi.Filestat(0n, this.filetype, 0n) };
   }
-  fd_write(data) {
+  fd_write(data: string | any[]) {
     return { ret: 0, nwritten: this.write(data.slice()) };
   }
 }
@@ -116,7 +116,7 @@ export class BlockingStdout extends Fd {
  * reports FILETYPE_UNKNOWN so isatty(1) is false for pipeline/capture stages
  * (#182 item 5 — `ls | grep` sees a pipe and lists one-per-line). */
 class SinkStdout extends Fd {
-  constructor(onWrite, tty = true) {
+  constructor(onWrite: { (b: Uint8Array): void; (b: Uint8Array): void; }, tty = true) {
     super();
     this.onWrite = onWrite;
     this.filetype = tty ? wasi.FILETYPE_CHARACTER_DEVICE : wasi.FILETYPE_UNKNOWN;
@@ -129,7 +129,7 @@ class SinkStdout extends Fd {
   fd_filestat_get() {
     return { ret: 0, filestat: new wasi.Filestat(0n, this.filetype, 0n) };
   }
-  fd_write(data) {
+  fd_write(data: { slice: () => any; byteLength: any; }) {
     this.onWrite(data.slice());
     return { ret: 0, nwritten: data.byteLength };
   }
@@ -137,7 +137,7 @@ class SinkStdout extends Fd {
 
 /** An open regular file backed by SyncVfs range read/write. */
 class SyncVfsFile extends Fd {
-  constructor(vfs, path, append) {
+  constructor(vfs: { stat: (arg0: any) => { (): any; new(): any; size: any; }; }, path: string, append: boolean) {
     super();
     this.vfs = vfs;
     this.path = path;
@@ -153,7 +153,7 @@ class SyncVfsFile extends Fd {
   fd_filestat_get() {
     return { ret: 0, filestat: new wasi.Filestat(inoFor(this.path), FT_REG(), this._size()) };
   }
-  fd_read(size) {
+  fd_read(size: any) {
     try {
       const data = this.vfs.read(this.path, Number(this.pos), size);
       this.pos += BigInt(data.length);
@@ -162,14 +162,14 @@ class SyncVfsFile extends Fd {
       return { ret: errnoOf(e.code), data: new Uint8Array(0) };
     }
   }
-  fd_pread(size, offset) {
+  fd_pread(size: any, offset: any) {
     try {
       return { ret: 0, data: this.vfs.read(this.path, Number(offset), size) };
     } catch (e) {
       return { ret: errnoOf(e.code), data: new Uint8Array(0) };
     }
   }
-  fd_write(data) {
+  fd_write(data: any) {
     try {
       const n = this.vfs.write(this.path, Number(this.pos), data);
       this.pos += BigInt(n);
@@ -178,7 +178,7 @@ class SyncVfsFile extends Fd {
       return { ret: errnoOf(e.code), nwritten: 0 };
     }
   }
-  fd_pwrite(data, offset) {
+  fd_pwrite(data: any, offset: any) {
     try {
       const n = this.vfs.write(this.path, Number(offset), data);
       return { ret: 0, nwritten: n };
@@ -186,7 +186,7 @@ class SyncVfsFile extends Fd {
       return { ret: errnoOf(e.code), nwritten: 0 };
     }
   }
-  fd_seek(offset, whence) {
+  fd_seek(offset: string | number, whence: number) {
     let p;
     if (whence === wasi.WHENCE_SET) p = offset;
     else if (whence === wasi.WHENCE_CUR) p = this.pos + offset;
@@ -199,7 +199,7 @@ class SyncVfsFile extends Fd {
   fd_tell() {
     return { ret: 0, offset: this.pos };
   }
-  fd_filestat_set_size(size) {
+  fd_filestat_set_size(size: any) {
     try {
       this.vfs.truncate(this.path, Number(size));
       return 0;
@@ -207,7 +207,7 @@ class SyncVfsFile extends Fd {
       return errnoOf(e.code);
     }
   }
-  fd_allocate(offset, len) {
+  fd_allocate(offset: any, len: any) {
     const need = Number(offset + len);
     try {
       if (Number(this._size()) < need) this.vfs.truncate(this.path, need);
@@ -221,7 +221,7 @@ class SyncVfsFile extends Fd {
 /** An open directory backed by SyncVfs. The preopen roots carry a prestat
  * name; directories opened beneath them don't. */
 class SyncVfsDir extends Fd {
-  constructor(vfs, path, prestatName = null) {
+  constructor(vfs: object, path: string, prestatName = null) {
     super();
     this.vfs = vfs;
     this.path = path;
@@ -237,7 +237,7 @@ class SyncVfsDir extends Fd {
     if (this.prestatName == null) return { ret: wasi.ERRNO_NOTSUP, prestat: null };
     return { ret: 0, prestat: wasi.Prestat.dir(this.prestatName) };
   }
-  fd_readdir_single(cookie) {
+  fd_readdir_single(cookie: number | bigint) {
     if (cookie === 0n) {
       return { ret: 0, dirent: new wasi.Dirent(1n, inoFor(this.path), ".", FT_DIR()) };
     }
@@ -256,13 +256,13 @@ class SyncVfsDir extends Fd {
     const ino = inoFor(joinVfs(this.path, ent.name));
     return { ret: 0, dirent: new wasi.Dirent(cookie + 1n, ino, ent.name, ftOf(ent.type)) };
   }
-  path_filestat_get(_flags, pathStr) {
+  path_filestat_get(_flags: any, pathStr: any) {
     const p = joinVfs(this.path, pathStr);
     const st = this.vfs.stat(p);
     if (!st) return { ret: wasi.ERRNO_NOENT, filestat: null };
     return { ret: 0, filestat: new wasi.Filestat(inoFor(p), ftOf(st.type), BigInt(st.size || 0)) };
   }
-  path_open(_dirflags, pathStr, oflags, _rightsBase, _rightsInh, fdFlags) {
+  path_open(_dirflags: any, pathStr: any, oflags: number, _rightsBase: any, _rightsInh: any, fdFlags: number) {
     const p = joinVfs(this.path, pathStr);
     const wantDir = (oflags & wasi.OFLAGS_DIRECTORY) === wasi.OFLAGS_DIRECTORY;
     const creat = (oflags & wasi.OFLAGS_CREAT) === wasi.OFLAGS_CREAT;
@@ -292,7 +292,7 @@ class SyncVfsDir extends Fd {
     const append = (fdFlags & wasi.FDFLAGS_APPEND) === wasi.FDFLAGS_APPEND;
     return { ret: 0, fd_obj: new SyncVfsFile(this.vfs, p, append) };
   }
-  path_create_directory(pathStr) {
+  path_create_directory(pathStr: any) {
     try {
       this.vfs.mkdir(joinVfs(this.path, pathStr));
       return 0;
@@ -300,7 +300,7 @@ class SyncVfsDir extends Fd {
       return errnoOf(e.code);
     }
   }
-  path_unlink_file(pathStr) {
+  path_unlink_file(pathStr: any) {
     const p = joinVfs(this.path, pathStr);
     const st = this.vfs.stat(p);
     if (!st) return wasi.ERRNO_NOENT;
@@ -312,7 +312,7 @@ class SyncVfsDir extends Fd {
       return errnoOf(e.code);
     }
   }
-  path_remove_directory(pathStr) {
+  path_remove_directory(pathStr: any) {
     const p = joinVfs(this.path, pathStr);
     const st = this.vfs.stat(p);
     if (!st) return wasi.ERRNO_NOENT;
@@ -369,7 +369,22 @@ export function runWasi({
   extraImports,
   onInstance,
   onWasi,
-}) {
+}: {
+        module: WebAssembly.Module;
+        argv: string[];
+        env?: Record<string, string>;
+        cwd?: string;
+        syncVfs: object;
+        stdin?: Uint8Array;
+        stdinFd?: object;
+        stdoutFd?: object;
+        stdoutIsTty?: boolean;
+        onStdout?: (b: Uint8Array) => void;
+        onStderr?: (b: Uint8Array) => void;
+        extraImports?: Record<string, Record<string, Function>>;
+        onInstance?: (inst: WebAssembly.Instance) => void;
+        onWasi?: (w: object) => void;
+    }): number {
   // PWD defaults to cwd: the vendored guests chdir(getenv("PWD")) at startup
   // (wasi-pwd-chdir.patch in vendor/coreutils + vendor/busybox) so wasi-libc's
   // emulated cwd — which a WASI host cannot set directly — matches `cwd` and

@@ -19,7 +19,7 @@ const KEY = "me";
 const LEGACY_DB_NAME = "cb-chat";
 const LEGACY_STORE = "identity";
 
-let dbPromise = null;
+let dbPromise: Promise<unknown> = null;
 
 function openDb() {
   if (dbPromise) return dbPromise;
@@ -35,7 +35,7 @@ function openDb() {
   return dbPromise;
 }
 
-function reqP(req) {
+function reqP(req: { onsuccess: () => void; result: unknown; onerror: () => void; error: any; }) {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -91,7 +91,7 @@ export async function getIdentity() {
   return null;
 }
 
-export async function setIdentity(rec) {
+export async function setIdentity(rec: unknown) {
   const db = await openDb();
   return reqP(db.transaction(STORE, "readwrite").objectStore(STORE).put(rec, KEY));
 }

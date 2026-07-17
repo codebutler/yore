@@ -20,24 +20,25 @@ import { paintGlyph, glyphForEntry, glyphForApp } from "../icon-glyph.ts";
 
 import { wireDragReorder } from "./drag-reorder.ts";
 import { createQuickLaunchIcon } from "./elements.ts";
+import { MenuItem } from "../../sdk/gui/menu.ts";
 
 // Dynamic import: this module is statically imported by main.js (via
 // js/taskbar/index.js — part of the pre-swControlled boot graph), so a
 // static import of the .ts engine would break the first uncontrolled page
 // load — see main.js's `swControlled` comment.
-function openContextMenu(x, y, items) {
+function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
 }
 
 const PIN_DIR = "/Home/Library/Launcher";
 const REORDER_MIME = "application/x-cb-ql-reorder";
 
-let stripEl = null;
+let stripEl: Element = null;
 
 // Resolve a pin's alias chain once to figure out what to launch and
 // which glyph to draw. Returns { entry, glyph, appId } or null when
 // the chain is broken (target was deleted).
-async function resolvePin(pinEntry) {
+async function resolvePin(pinEntry: { path: any; icon: any; }) {
   try {
     const target = await resolveAlias(pinEntry.path);
     if (!target) return null;
@@ -51,7 +52,7 @@ async function resolvePin(pinEntry) {
   }
 }
 
-function tooltipFor(pinEntry) {
+function tooltipFor(pinEntry: { label: any; name: any; }) {
   // Strip trailing extensions like ".app" so the tooltip reads as the
   // human name, not "Notes.app".
   const name = pinEntry.label || pinEntry.name || "";
@@ -61,7 +62,7 @@ function tooltipFor(pinEntry) {
 async function rebuild() {
   if (!stripEl) return;
   const entries = await vfsList(PIN_DIR);
-  entries.sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
+  entries.sort((a: { ordinal: any; }, b: { ordinal: any; }) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
 
   const resolved = [];
   for (const e of entries) {
@@ -124,8 +125,8 @@ async function rebuild() {
   }
 }
 
-function wireIcon(el) {
-  el.addEventListener("click", async (ev) => {
+function wireIcon(el: HTMLElement) {
+  el.addEventListener("click", async (ev: { preventDefault: () => void; stopPropagation: () => void; }) => {
     ev.preventDefault();
     ev.stopPropagation();
     // If the icon was clicked while hosted inside the Start menu (mobile),
@@ -149,7 +150,7 @@ function wireIcon(el) {
     openEntry(r.entry);
   });
 
-  el.addEventListener("contextmenu", async (ev) => {
+  el.addEventListener("contextmenu", async (ev: { preventDefault: () => void; stopPropagation: () => void; clientX: any; clientY: any; }) => {
     ev.preventDefault();
     ev.stopPropagation();
     const pinPath = el.dataset.pinPath;
@@ -190,15 +191,15 @@ function wireIcon(el) {
 // `refPath` the pointer was over) is what lets a pin move rightward or to
 // the very end — the old before-only logic couldn't. Renumbers the whole
 // strip with a 100-gap when neighbors are too close to fit a fresh value.
-async function reorder(srcPath, refPath, after) {
+async function reorder(srcPath: string, refPath: string, after: boolean) {
   if (srcPath === refPath) return;
   const entries = await vfsList(PIN_DIR);
-  entries.sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
-  const srcIdx = entries.findIndex((e) => e.path === srcPath);
+  entries.sort((a: { ordinal: any; }, b: { ordinal: any; }) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
+  const srcIdx = entries.findIndex((e: { path: any; }) => e.path === srcPath);
   if (srcIdx < 0) return;
   // Index space excluding the dragged pin — `insertIdx` is where it lands.
-  const others = entries.filter((e) => e.path !== srcPath);
-  const refIdx = others.findIndex((e) => e.path === refPath);
+  const others = entries.filter((e: { path: any; }) => e.path !== srcPath);
+  const refIdx = others.findIndex((e: { path: any; }) => e.path === refPath);
   if (refIdx < 0) return;
   const insertIdx = after ? refIdx + 1 : refIdx;
   // No-op: the pin already occupies that slot (its gap index in the
@@ -228,7 +229,7 @@ async function reorder(srcPath, refPath, after) {
 // Check whether any pin already resolves to (or directly aliases) the
 // given target path. Used to gate the menu label between "Pin to
 // Taskbar" and "Unpin from Taskbar".
-export async function isPinned(targetPath) {
+export async function isPinned(targetPath: string) {
   if (!targetPath) return false;
   const entries = await vfsList(PIN_DIR).catch(() => []);
   for (const e of entries) {
@@ -248,19 +249,19 @@ export async function isPinned(targetPath) {
 // `entry.path` as the alias target) or a `{ name, target, icon }`
 // object for callers that already have a target path in hand (e.g. the
 // task-button menu, which resolves the running app's .app path).
-export async function pinToQuickLaunch(spec) {
+export async function pinToQuickLaunch(spec: { name: any; target: any; icon: any; path?: any; label?: any; }) {
   const target = spec.target || spec.path;
   if (!target) return;
   const baseName = (spec.name || spec.label || "Pin").replace(/\.(app|wp|sav)$/, "");
   const entries = await vfsList(PIN_DIR).catch(() => []);
-  const names = new Set(entries.map((e) => e.name));
+  const names = new Set(entries.map((e: { name: any; }) => e.name));
   let name = baseName;
   let n = 2;
   while (names.has(name)) {
     name = baseName + " " + n;
     n++;
   }
-  const maxOrd = entries.reduce((m, e) => Math.max(m, e.ordinal ?? 0), 0);
+  const maxOrd = entries.reduce((m: number, e: { ordinal: any; }) => Math.max(m, e.ordinal ?? 0), 0);
   const icon = spec.icon || null;
   try {
     await vfsMkAlias(PIN_DIR + "/" + name, target, { ordinal: maxOrd + 100, icon });
@@ -270,7 +271,7 @@ export async function pinToQuickLaunch(spec) {
 }
 
 // Remove a pin by its alias path inside /Home/Library/Launcher.
-export async function unpinFromQuickLaunch(pinPath) {
+export async function unpinFromQuickLaunch(pinPath: any) {
   try {
     await vfsRemove(pinPath);
   } catch (err) {
@@ -281,7 +282,7 @@ export async function unpinFromQuickLaunch(pinPath) {
 // Find the pin path (inside /Home/Library/Launcher) that resolves to the
 // given target, or null. Used by Unpin actions invoked from places
 // that don't already know the pin's own path (desktop / start menu).
-export async function findPinByTarget(targetPath) {
+export async function findPinByTarget(targetPath: string) {
   if (!targetPath) return null;
   const entries = await vfsList(PIN_DIR).catch(() => []);
   for (const e of entries) {

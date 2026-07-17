@@ -20,7 +20,7 @@ function showDesktop() {
   }
 }
 
-function openAt(x, y) {
+function openAt(x: any, y: any) {
   import("../../sdk/gui/menu.ts").then(({ openMenu }) => {
     openMenu({
       x,

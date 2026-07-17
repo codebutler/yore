@@ -8,7 +8,7 @@
 
 let x = 0,
   y = 0;
-function track(e) {
+function track(e: { clientX: number; clientY: number; }) {
   x = e.clientX;
   y = e.clientY;
 }

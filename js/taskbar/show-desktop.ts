@@ -15,17 +15,17 @@ const FLOAT_MS = 300;
 // How much of a window stays on-screen after it floats off its edge.
 const PEEK = 28;
 
-let snapshot = null; // Array<{ win, left, top }> or null when not floated
-let guards = []; // Array<{ win, handler }> — capture-phase click interceptors
+let snapshot: { win: Element; left: number; top: number; }[] = null; // Array<{ win, left, top }> or null when not floated
+let guards: { win: any; handler: (e: any) => void; }[] = []; // Array<{ win, handler }> — capture-phase click interceptors
 
 // Stickies live on the desktop conceptually — they aren't windowed apps the
 // user wants to clear out of the way. Skip them so a Show Desktop click
 // leaves the sticky notes in place.
-function isDesktopWidget(win) {
+function isDesktopWidget(win: { getAttribute: (arg0: string) => string; }) {
   return win.getAttribute("app") === "stickies";
 }
 
-function isVisible(win) {
+function isVisible(win: { classList: { contains: (arg0: string) => any; }; dataset: { closed: string; }; }) {
   return (
     !win.classList.contains("minimized") && win.dataset.closed !== "1" && !isDesktopWidget(win)
   );
@@ -39,7 +39,7 @@ function visibleWindows() {
 }
 
 // Slide a window to (left, top), animating the move.
-function moveWindow(win, left, top) {
+function moveWindow(win: Element, left: string | number, top: string | number) {
   win.style.transition = `left ${FLOAT_MS}ms ease, top ${FLOAT_MS}ms ease`;
   win.style.left = left + "px";
   win.style.top = top + "px";
@@ -83,8 +83,8 @@ function floatToEdges() {
 // swallowed — the click must NOT reach the window's own controls (focus,
 // drag, buttons). Capture phase + stopImmediatePropagation beats every
 // handler inside the window (including shadow-DOM body content).
-function armRestoreGuard(win) {
-  const handler = (e) => {
+function armRestoreGuard(win: Element) {
+  const handler = (e: { preventDefault: () => void; stopImmediatePropagation: () => void; }) => {
     e.preventDefault();
     e.stopImmediatePropagation();
     restoreSnapshot();

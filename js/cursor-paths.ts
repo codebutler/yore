@@ -21,8 +21,8 @@
 
 let done = false;
 
-function absolutize(value, base) {
-  return value.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (m, quote, ref) => {
+function absolutize(value: string, base: string | URL) {
+  return value.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (m: any, quote: any, ref: string) => {
     const target = ref.trim();
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#)/i.test(target)) return m;
     try {
@@ -37,7 +37,7 @@ function absolutize(value, base) {
 // @import children of css/main.css. Guards against cross-origin rule access.
 function findCursorsSheet() {
   const seen = new Set();
-  const scan = (sheet) => {
+  const scan = (sheet: unknown) => {
     if (!sheet || seen.has(sheet)) return null;
     seen.add(sheet);
     let rules;
@@ -65,7 +65,7 @@ function findCursorsSheet() {
 // Reproduce just the `--cursor-*` declarations of a style rule, with their
 // url()s absolutized. Returns '' for rules that declare none (e.g. the
 // `cursor: var(--cursor-X)` usage rules), so the override stays minimal.
-function cursorDecls(styleRule, base) {
+function cursorDecls(styleRule: { style: any; selectorText: any; }, base: any) {
   const style = styleRule.style;
   let body = "";
   for (let i = 0; i < style.length; i++) {

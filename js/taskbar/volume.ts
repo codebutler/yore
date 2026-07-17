@@ -11,16 +11,17 @@ import { add as addTray, update as updateTray } from "./tray.ts";
 import { getMasterVolume, setMasterVolume, isMuted, setMuted, audioProp } from "../audio.ts";
 
 import { getEdge } from "./edge.ts";
+import { MenuItem } from "../../sdk/gui/menu.ts";
 
 // Dynamic import: this module is statically imported by main.js (via
 // js/taskbar/index.js — part of the pre-swControlled boot graph), so a
 // static import of the .ts engine would break the first uncontrolled page
 // load — see main.js's `swControlled` comment.
-function openContextMenu(x, y, items) {
+function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
 }
 
-let flyoutEl = null;
+let flyoutEl: HTMLDivElement = null;
 
 function iconClass() {
   const v = getMasterVolume();
@@ -50,7 +51,7 @@ function makeSlider() {
   }
   paint();
 
-  function setFromY(clientY) {
+  function setFromY(clientY: number) {
     const r = track.getBoundingClientRect();
     const fromBottom = r.bottom - clientY;
     const v = Math.max(0, Math.min(1, fromBottom / r.height));
@@ -66,7 +67,7 @@ function makeSlider() {
     e.preventDefault();
     track.setPointerCapture(e.pointerId);
     setFromY(e.clientY);
-    const onMove = (ev) => setFromY(ev.clientY);
+    const onMove = (ev: { clientY: any; }) => setFromY(ev.clientY);
     const onUp = () => {
       track.removeEventListener("pointermove", onMove);
       track.removeEventListener("pointerup", onUp);
@@ -80,7 +81,7 @@ function makeSlider() {
   return track;
 }
 
-function openFlyout(anchorEl) {
+function openFlyout(anchorEl: { getBoundingClientRect: () => any; }) {
   closeFlyout({ instant: true });
   flyoutEl = document.createElement("div");
   flyoutEl.className = "cb-popup cb-volume-flyout";
@@ -94,8 +95,8 @@ function openFlyout(anchorEl) {
   const a = anchorEl.getBoundingClientRect();
   const fw = flyoutEl.offsetWidth;
   const fh = flyoutEl.offsetHeight;
-  const clampX = (v) => Math.max(8, Math.min(window.innerWidth - fw - 8, v));
-  const clampY = (v) => Math.max(8, Math.min(window.innerHeight - fh - 8, v));
+  const clampX = (v: number) => Math.max(8, Math.min(window.innerWidth - fw - 8, v));
+  const clampY = (v: number) => Math.max(8, Math.min(window.innerHeight - fh - 8, v));
   // Pop the flyout away from the taskbar's docked edge so it never
   // overlaps the bar: above for a bottom bar, below for a top bar, and
   // to the side for a vertical bar.
@@ -142,7 +143,7 @@ function closeFlyout(opts = {}) {
   setTimeout(() => el.remove(), 160);
 }
 
-function onOutside(e) {
+function onOutside(e: { target: { closest: (arg0: string) => any; }; }) {
   if (!flyoutEl) return;
   if (flyoutEl.contains(e.target)) return;
   // A click on the tray icon itself toggles via the onClick handler;
@@ -156,12 +157,12 @@ export function initVolume() {
     id: "volume",
     label: "Volume",
     icon: iconClass(),
-    onClick: (e) => {
+    onClick: (e: { currentTarget: any; }) => {
       const icon = e.currentTarget;
       if (flyoutEl) closeFlyout();
       else openFlyout(icon);
     },
-    onContextMenu: (e) => {
+    onContextMenu: (e: { clientX: any; clientY: any; }) => {
       closeFlyout();
       openContextMenu(e.clientX, e.clientY, [
         { label: isMuted() ? "Unmute" : "Mute", action: () => setMuted(!isMuted()) },

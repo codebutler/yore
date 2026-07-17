@@ -36,19 +36,19 @@ import { createTaskButton } from "./elements.ts";
 // js/taskbar/index.js — part of the pre-swControlled boot graph), so a
 // static import of the .ts engine would break the first uncontrolled page
 // load — see main.js's `swControlled` comment.
-function openContextMenu(x, y, items) {
+function openContextMenu(x: number, y: number, items: { label?: string; action?: () => unknown; disabled?: boolean; separator?: boolean; }[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
 }
 
-let stripEl = null;
+let stripEl: Element = null;
 
 // User-defined order of task buttons by target id. Drag-reorder updates
 // this; rebuild() sorts the live wins by it. In-memory only — task
 // buttons disappear with their windows, so there's no point persisting.
-const userOrder = [];
+const userOrder: any[] = [];
 const REORDER_MIME = "application/x-cb-task-reorder";
 
-function isLead(win) {
+function isLead(win: { hasAttribute: (arg0: string) => any; classList: { contains: (arg0: string) => any; }; dataset: { closed: any; }; getAttribute: (arg0: string) => any; }) {
   // Tray-only windows (e.g. Egg) opt out of task buttons on desktop —
   // they minimize/restore to/from their tray icon instead. On mobile the
   // switcher is the only path to bring a hidden window back, so include
@@ -70,7 +70,7 @@ function isLead(win) {
   return !group || win.hasAttribute("group-lead");
 }
 
-function titleFor(win) {
+function titleFor(win: { getAttribute: (arg0: string) => any; }) {
   // `task-label` overrides just the taskbar button (and mobile switcher),
   // leaving the titlebar text alone. Amp uses this to show the playing
   // track in the taskbar while the titlebar stays "Amp".
@@ -90,12 +90,12 @@ function titleFor(win) {
 //      navigating between root/folders; apps with shifting identity
 //      over their lifetime use the same hook).
 //   3. App-registry launcher glyph for the owning app id.
-function glyphForWindow(win) {
+function glyphForWindow(win: { dataset: { iconImg: any; }; getAttribute: (arg0: string) => string; }) {
   if (win.dataset.iconImg) return { avatarImg: win.dataset.iconImg };
   return win.getAttribute("icon") || glyphForApp(win.getAttribute("app"));
 }
 
-function targetIdFor(win) {
+function targetIdFor(win: unknown) {
   // Stable, opaque id for the FLIP morph to point at later. Freshly
   // minted UUID stashed on the element on first call; opaque on
   // purpose — never derived from title / app id / any user-visible
@@ -164,7 +164,7 @@ function rebuild() {
       btn.setIcon(glyphForWindow(win));
       requestAnimationFrame(() => btn.classList.remove("entering"));
       btn.addEventListener("click", () => clickButton(win));
-      btn.addEventListener("contextmenu", (e) => {
+      btn.addEventListener("contextmenu", (e: { preventDefault: () => void; stopPropagation: () => void; clientX: any; clientY: any; }) => {
         e.preventDefault();
         e.stopPropagation();
         openButtonContextMenu(e.clientX, e.clientY, win);
@@ -193,7 +193,7 @@ function rebuild() {
 // Reconcile userOrder with the live set of lead windows: drop ids whose
 // windows have closed, append ids for newly opened windows in their
 // natural insertion order.
-function syncUserOrder(byId) {
+function syncUserOrder(byId: Map<any, any>) {
   for (let i = userOrder.length - 1; i >= 0; i--) {
     if (!byId.has(userOrder[i])) userOrder.splice(i, 1);
   }
@@ -205,7 +205,7 @@ function syncUserOrder(byId) {
 // HTML5 drag-to-reorder via the shared taskbar helper (js/taskbar/
 // drag-reorder.js) — same vertical drop-indicator + half-of-target
 // after-semantics used by the Quick Launch strip.
-function wireDragReorder(btn) {
+function wireDragReorder(btn: HTMLElement) {
   installDragReorder(btn, {
     strip: () => stripEl,
     mime: REORDER_MIME,
@@ -215,7 +215,7 @@ function wireDragReorder(btn) {
   });
 }
 
-function reorderTask(srcId, targetId, after) {
+function reorderTask(srcId: any, targetId: any, after: any) {
   const srcIdx = userOrder.indexOf(srcId);
   if (srcIdx < 0) return;
   userOrder.splice(srcIdx, 1);
@@ -230,7 +230,7 @@ function reorderTask(srcId, targetId, after) {
   rebuild();
 }
 
-function clickButton(win) {
+function clickButton(win: { classList: { contains: (arg0: string) => any; }; }) {
   const minimized = win.classList.contains("minimized");
   const active = win.classList.contains("active");
   if (minimized) {
@@ -248,7 +248,7 @@ function clickButton(win) {
 // non-minimized, non-maximized window). Built as data and handed to the
 // shared openContextMenu helper, which owns animation, keyboard nav,
 // click-outside, and viewport clamping.
-async function openButtonContextMenu(x, y, win) {
+async function openButtonContextMenu(x: any, y: any, win: { classList: { contains: (arg0: string) => any; }; hasAttribute: (arg0: string) => any; getAttribute: (arg0: string) => any; }) {
   const minimized = win.classList.contains("minimized");
   const maximized = win.classList.contains("maximized");
   const active = win.classList.contains("active");
@@ -263,7 +263,7 @@ async function openButtonContextMenu(x, y, win) {
   const pinned = pinTarget ? await isQlPinned(pinTarget) : false;
 
   /** @type {Array<{ label?: string, action?: () => unknown, disabled?: boolean, separator?: boolean }>} */
-  const items = [
+  const items: Array<{ label?: string; action?: () => unknown; disabled?: boolean; separator?: boolean; }> = [
     {
       label: "Restore",
       action: () => {
@@ -316,25 +316,25 @@ async function openButtonContextMenu(x, y, win) {
 // row + per-row close. There's no per-window-button enter/leave
 // animation here — the drawer rebuilds wholesale on every change.
 
-let switcherBtn = null;
-let drawerEl = null;
+let switcherBtn: HTMLElement & { setLabel: (text: string) => void; setIcon: (glyph: unknown) => void; } = null;
+let drawerEl: HTMLDivElement = null;
 let drawerOpen = false;
-let drawerOutsideHandler = null;
+let drawerOutsideHandler: { (e: any): void; (this: Document, ev: PointerEvent): any; (this: Document, ev: PointerEvent): any; } = null;
 
-function activeWindow(wins) {
+function activeWindow(wins: any[]) {
   // Only return a window that's actually onscreen — when everything is
   // minimized (e.g. just after Show Desktop), the switcher should fall to
   // its empty state and hide, not paint the last visible window's label.
   return (
-    wins.find((w) => w.classList.contains("active") && !w.classList.contains("minimized")) ||
-    wins.find((w) => !w.classList.contains("minimized")) ||
+    wins.find((w: { classList: { contains: (arg0: string) => any; }; }) => w.classList.contains("active") && !w.classList.contains("minimized")) ||
+    wins.find((w: { classList: { contains: (arg0: string) => any; }; }) => !w.classList.contains("minimized")) ||
     null
   );
 }
 
 // Track which window the inline X currently targets so its click handler
 // closes that specific lead even after a presence change.
-let switcherActiveWin = null;
+let switcherActiveWin: null = null;
 
 function rebuildMobile() {
   const wins = listWindows().filter(isLead);
@@ -364,7 +364,7 @@ function ensureSwitcherButton() {
   switcherBtn.appendChild(close);
 }
 
-function paintSwitcher(win, totalWins) {
+function paintSwitcher(win: null, totalWins: string | number) {
   if (!switcherBtn) return;
   switcherActiveWin = win || null;
   switcherBtn.classList.remove("empty", "all-min");
@@ -405,7 +405,7 @@ function openDrawer() {
   switcherBtn?.classList.add("pressed");
   // Close on any outside tap. Capture phase so listeners inside the
   // drawer can stopPropagation if they need to.
-  drawerOutsideHandler = (e) => {
+  drawerOutsideHandler = (e: { target: any; }) => {
     if (drawerEl?.contains(e.target)) return;
     if (switcherBtn?.contains(e.target)) return;
     closeDrawer();
@@ -424,7 +424,7 @@ function closeDrawer() {
   }
 }
 
-function renderDrawerRows(wins) {
+function renderDrawerRows(wins: string | any[]) {
   if (!drawerEl) return;
   // Closing the last window from inside the drawer should dismiss the
   // popup rather than leaving an "empty" panel hanging open.

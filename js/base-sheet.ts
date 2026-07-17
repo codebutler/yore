@@ -1516,7 +1516,7 @@ export const SCROLLBAR_CSS = `
 }
 `;
 
-function buildSheet(text, layerName) {
+function buildSheet(text: string, layerName: undefined) {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(layerName ? `@layer ${layerName} {\n${text}\n}` : text);
   return sheet;
@@ -1549,7 +1549,7 @@ export function scrollbarSheet() {
 // for the full rationale (identical to the one app-styles.js documents on
 // its own `layeredWindowBodySheet()`/`layeredCbTableSheet()` for its two
 // embedded sheets).
-export function layeredBaseSheet(layerName) {
+export function layeredBaseSheet(layerName: string) {
   let sheet = layeredBase.get(layerName);
   if (!sheet) {
     sheet = buildSheet(BASE_CSS_ABS, layerName);
@@ -1557,7 +1557,7 @@ export function layeredBaseSheet(layerName) {
   }
   return sheet;
 }
-export function layeredIconsSheet(layerName) {
+export function layeredIconsSheet(layerName: string) {
   let sheet = layeredIcons.get(layerName);
   if (!sheet) {
     sheet = buildSheet(ICONS_CSS_ABS, layerName);
@@ -1565,7 +1565,7 @@ export function layeredIconsSheet(layerName) {
   }
   return sheet;
 }
-export function layeredScrollbarSheet(layerName) {
+export function layeredScrollbarSheet(layerName: string) {
   let sheet = layeredScrollbar.get(layerName);
   if (!sheet) {
     sheet = buildSheet(SCROLLBAR_CSS, layerName);
@@ -1651,7 +1651,7 @@ export function layeredScrollbarSheet(layerName) {
 // classes can paint before this runs.
 export function installDocumentBaseSheets() {
   const anchor = document.querySelector('link[rel="stylesheet"][href$="css/main.css"]');
-  const make = (cssText) => {
+  const make = (cssText: string) => {
     const el = document.createElement("style");
     el.textContent = cssText;
     return el;

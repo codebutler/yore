@@ -68,9 +68,9 @@ const TOOLTIP_CSS = `
 }
 `;
 
-let tooltipEl = null;
+let tooltipEl: HTMLDivElement = null;
 let tooltipShowTimer = 0;
-let currentTarget = null;
+let currentTarget: null = null;
 const SHOW_DELAY_MS = 350;
 const GAP_PX = 6;
 
@@ -88,13 +88,13 @@ function ensureEl() {
   return tooltipEl;
 }
 
-function tooltipText(target) {
+function tooltipText(target: { __cbTooltip: null; dataset: { tooltip: any; }; }) {
   // The proper API stashes text on the element; the legacy global scraper
   // reads the data-tooltip attribute. Support both from one place.
   return target.__cbTooltip != null ? target.__cbTooltip : target.dataset.tooltip;
 }
 
-function place(target) {
+function place(target: { isConnected: any; getBoundingClientRect: () => any; }) {
   if (!target.isConnected) return hideNow();
   const el = ensureEl();
   const text = tooltipText(target);
@@ -132,7 +132,7 @@ function hideNow() {
 // in-place from target.dataset.tooltip. Used by sources whose label
 // changes live (e.g. Amp's now-playing title) so updates don't wait
 // for a re-hover.
-export function refreshIfShowing(target) {
+export function refreshIfShowing(target: Element) {
   if (currentTarget !== target || !tooltipEl) return;
   if (!tooltipEl.classList.contains("open")) return;
   tooltipEl.textContent = tooltipText(target) || "";
@@ -150,7 +150,7 @@ export function refreshIfShowing(target) {
 // Idempotent: calling again with new text just updates it. Listeners are
 // attached once per element. The shared popup <div> and placement logic are
 // reused, so styling matches the legacy path exactly.
-export function tooltip(el, text) {
+export function tooltip(el: HTMLElement, text: string) {
   if (!el) return () => {};
   el.__cbTooltip = text == null ? null : String(text);
   if (currentTarget === el) refreshIfShowing(el);
@@ -163,7 +163,7 @@ export function tooltip(el, text) {
     currentTarget = el;
     tooltipShowTimer = setTimeout(() => place(el), SHOW_DELAY_MS);
   };
-  const onLeave = (e) => {
+  const onLeave = (e: { relatedTarget: any; }) => {
     if (currentTarget !== el) return;
     if (e.relatedTarget && el.contains(/** @type {Node} */ (e.relatedTarget))) return;
     hideNow();

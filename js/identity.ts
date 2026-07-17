@@ -12,25 +12,25 @@
 
 import { getIdentity, setIdentity } from "./identity-storage.ts";
 
-let cached = null;
-let loadPromise = null; // in-flight loadOrCreate(), shared by concurrent callers
+let cached: { screenName: any; profile: any; prefs: any; signingPubkey?: any; ecdhPubkey?: any; signingPublicKey?: CryptoKey; signingPrivateKey?: CryptoKey; ecdhPrivateKey?: CryptoKey; } = null;
+let loadPromise: Promise<{ signingPubkey: any; ecdhPubkey: any; signingPublicKey: CryptoKey; signingPrivateKey: CryptoKey; ecdhPrivateKey: CryptoKey; screenName: any; profile: any; prefs: any; }> = null; // in-flight loadOrCreate(), shared by concurrent callers
 
-function bytesToHex(bytes) {
+function bytesToHex(bytes: Iterable<unknown> | ArrayLike<unknown>) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function hexToBytes(hex) {
+function hexToBytes(hex: string) {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
   return out;
 }
 
-async function exportRaw(key) {
+async function exportRaw(key: CryptoKey) {
   const buf = await crypto.subtle.exportKey("raw", key);
   return new Uint8Array(buf);
 }
 
-async function exportPkcs8(key) {
+async function exportPkcs8(key: CryptoKey) {
   const buf = await crypto.subtle.exportKey("pkcs8", key);
   return new Uint8Array(buf);
 }
@@ -90,7 +90,7 @@ export async function loadOrCreate() {
   return loadPromise;
 }
 
-async function rehydrate(rec) {
+async function rehydrate(rec: unknown) {
   // Re-import the private keys as CryptoKey objects so we can sign / derive
   // without re-reading IndexedDB on every operation.
   const signingPrivateKey = await crypto.subtle.importKey(
@@ -126,7 +126,7 @@ async function rehydrate(rec) {
   };
 }
 
-export async function setScreenName(name) {
+export async function setScreenName(name: string) {
   if (!cached) await loadOrCreate();
   cached.screenName = name;
   const rec = await getIdentity();
@@ -134,7 +134,7 @@ export async function setScreenName(name) {
   await setIdentity(rec);
 }
 
-export async function setProfile(text) {
+export async function setProfile(text: string) {
   if (!cached) await loadOrCreate();
   cached.profile = text;
   const rec = await getIdentity();
@@ -142,7 +142,7 @@ export async function setProfile(text) {
   await setIdentity(rec);
 }
 
-export async function setPref(key, value) {
+export async function setPref(key: string, value: string | boolean) {
   if (!cached) await loadOrCreate();
   cached.prefs[key] = value;
   const rec = await getIdentity();

@@ -20,8 +20,8 @@ const KEY = "cb.taskbar.edge";
 const VALID = ["bottom", "top", "left", "right"];
 
 let currentEdge = "bottom";
-let releaseStrut = null;
-let barEl = null;
+let releaseStrut: () => void = null;
+let barEl: { dataset: { edge: any; }; offsetWidth: any; offsetHeight: any; } = null;
 
 export function isVertical(edge = currentEdge) {
   return edge === "left" || edge === "right";
@@ -33,7 +33,7 @@ export function getEdge() {
 
 // Nearest screen edge for a viewport point — used by the drag handler to
 // pick a dock target as the cursor moves.
-export function edgeForPoint(x, y) {
+export function edgeForPoint(x: number, y: number) {
   const w = window.innerWidth;
   const h = window.innerHeight;
   const dist = { left: x, right: w - x, top: y, bottom: h - y };
@@ -45,7 +45,7 @@ export function edgeForPoint(x, y) {
 // Stamp the edge onto the DOM, re-reserve the WM strut, optionally
 // persist, and broadcast so floaters (start menu, volume flyout) can
 // re-anchor.
-export function applyEdge(edge, { persist = true } = {}) {
+export function applyEdge(edge: string, { persist = true } = {}) {
   if (!VALID.includes(edge)) return;
   currentEdge = edge;
   document.documentElement.dataset.taskbarEdge = edge;
@@ -65,7 +65,7 @@ export function applyEdge(edge, { persist = true } = {}) {
 }
 
 // Called once at taskbar init with the live <cb-taskbar> element.
-export function initEdge(bar) {
+export function initEdge(bar: Element) {
   barEl = bar;
   // Mobile is pinned to the top; desktop restores the saved edge.
   const saved = isMobile() ? "top" : storage.get(KEY, "bottom");

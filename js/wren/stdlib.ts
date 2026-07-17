@@ -77,7 +77,7 @@ function appMethods() {
     checkPermission: createScriptPermissionGate().check,
   });
 
-  const wrap = (fn) => async (json) => {
+  const wrap = (fn: { (): Promise<{ id: string; label: any; kind: any; category: any; icon: any; isRunning: boolean; }[]>; (j: any): Promise<boolean>; (j: any): Promise<boolean>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<{ id: any; app: any; label: any; group: any; minimized: boolean; focused: boolean; bounds: number[]; }>; (j: any): Promise<any>; (j: any): Promise<{ id: any; app: any; label: any; group: any; minimized: boolean; focused: boolean; bounds: number[]; }>; (arg0: any): any; }) => async (json: any) => {
     try {
       const result = await fn(json);
       return JSON.stringify(result == null ? null : result);
@@ -92,53 +92,53 @@ function appMethods() {
 
   return {
     "app.list": wrap(async () => dispatch.listApps()),
-    "app.exists": wrap(async (j) => dispatch.exists(JSON.parse(j))),
-    "app.isRunning": wrap(async (j) => dispatch.isRunning(JSON.parse(j))),
-    "app.launch": wrap(async (j) => {
+    "app.exists": wrap(async (j: string) => dispatch.exists(JSON.parse(j))),
+    "app.isRunning": wrap(async (j: string) => dispatch.isRunning(JSON.parse(j))),
+    "app.launch": wrap(async (j: string) => {
       await dispatch.launch(JSON.parse(j));
       return null;
     }),
-    "app.activate": wrap(async (j) => {
+    "app.activate": wrap(async (j: string) => {
       await dispatch.activate(JSON.parse(j));
       return null;
     }),
-    "app.quit": wrap(async (j) => {
+    "app.quit": wrap(async (j: string) => {
       await dispatch.quit(JSON.parse(j));
       return null;
     }),
-    "app.kill": wrap(async (j) => {
+    "app.kill": wrap(async (j: string) => {
       await dispatch.kill(JSON.parse(j));
       return null;
     }),
-    "app.show": wrap(async (j) => {
+    "app.show": wrap(async (j: string) => {
       await dispatch.show(JSON.parse(j));
       return null;
     }),
-    "app.hide": wrap(async (j) => {
+    "app.hide": wrap(async (j: string) => {
       await dispatch.hide(JSON.parse(j));
       return null;
     }),
-    "app.isVisible": wrap(async (j) => dispatch.isVisible(JSON.parse(j))),
-    "app.windows": wrap(async (j) => dispatch.windows(JSON.parse(j))),
-    "app.windowCount": wrap(async (j) => dispatch.windowCount(JSON.parse(j))),
-    "app.tell": wrap(async (j) => {
+    "app.isVisible": wrap(async (j: string) => dispatch.isVisible(JSON.parse(j))),
+    "app.windows": wrap(async (j: string) => dispatch.windows(JSON.parse(j))),
+    "app.windowCount": wrap(async (j: string) => dispatch.windowCount(JSON.parse(j))),
+    "app.tell": wrap(async (j: string) => {
       const { app, verb, args, opts } = JSON.parse(j);
       return await dispatch.tell(app, verb, args, opts ?? null);
     }),
-    "window.get": wrap(async (j) => dispatch.getWindow(JSON.parse(j))),
-    "window.act": wrap(async (j) => {
+    "window.get": wrap(async (j: string) => dispatch.getWindow(JSON.parse(j))),
+    "window.act": wrap(async (j: string) => {
       const { ref, method } = JSON.parse(j);
       await dispatch.actOnWindow(ref, method);
       return null;
     }),
-    "window.set": wrap(async (j) => {
+    "window.set": wrap(async (j: string) => {
       const { ref, prop, value } = JSON.parse(j);
       return await dispatch.setWindowProp(ref, prop, value);
     }),
   };
 }
 
-let cachedSource = null;
+let cachedSource: string = null;
 
 export async function loadStdlibSource() {
   if (cachedSource) return cachedSource;
@@ -162,7 +162,7 @@ export async function loadStdlibSource() {
 // Glue between the JS bus-bridge and the host-call envelope. Same
 // wrap/error pattern as appMethods; per-VM cleanup hangs off vmRef.disposers
 // so Bus.on subscriptions get released on vm.dispose().
-function busMethods(vmRef) {
+function busMethods(vmRef: { vm: { interpret: (arg0: string) => Promise<number>; }; disposers: (() => void)[]; }) {
   if (!vmRef) {
     // Legacy `stdlibMethods()` callers (none today) won't get the Bus
     // namespace. Bus.on from Wren would fail with UNKNOWN host method,
@@ -182,7 +182,7 @@ function busMethods(vmRef) {
 
   vmRef.disposers.push(() => bridge.dispose());
 
-  const wrap = (fn) => async (json) => {
+  const wrap = (fn: { (j: any): Promise<any>; (j: any): Promise<any>; (): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (arg0: any): any; }) => async (json: any) => {
     try {
       const result = await fn(json);
       return JSON.stringify(result == null ? null : result);
@@ -194,12 +194,12 @@ function busMethods(vmRef) {
   };
 
   return {
-    "bus.on": wrap(async (j) => {
+    "bus.on": wrap(async (j: string) => {
       const { topic, id } = JSON.parse(j);
       bridge.on(topic, id);
       return null;
     }),
-    "bus.off": wrap(async (j) => {
+    "bus.off": wrap(async (j: string) => {
       bridge.off(JSON.parse(j));
       return null;
     }),
@@ -207,12 +207,12 @@ function busMethods(vmRef) {
       bridge.offAll();
       return null;
     }),
-    "bus.emit": wrap(async (j) => {
+    "bus.emit": wrap(async (j: string) => {
       const { topic, payload } = JSON.parse(j);
       bridge.emit(topic, payload);
       return null;
     }),
-    "bus.onAny": wrap(async (j) => {
+    "bus.onAny": wrap(async (j: string) => {
       const { id } = JSON.parse(j);
       bridge.onAny(id);
       return null;
@@ -232,55 +232,55 @@ export function stdlibMethods(opts = {}) {
     ...appMethods(),
     ...busMethods(opts.vmRef),
 
-    "vfs.read": async (json) => {
+    "vfs.read": async (json: string) => {
       const path = JSON.parse(json);
       const blob = await readBlob(path);
       return JSON.stringify(await blob.text());
     },
-    "vfs.write": async (json) => {
+    "vfs.write": async (json: string) => {
       const { path, body } = JSON.parse(json);
       const entry = await write(path, { type: "txt", creator: "script", body });
       return JSON.stringify({ path: entry.path, id: entry.id });
     },
-    "vfs.list": async (json) => {
+    "vfs.list": async (json: string) => {
       const path = JSON.parse(json);
       const entries = await list(path);
       return JSON.stringify(
         entries.map((e) => ({ path: e.path, name: e.name, type: e.type, id: e.id })),
       );
     },
-    "vfs.stat": async (json) => {
+    "vfs.stat": async (json: string) => {
       const path = JSON.parse(json);
       const s = await stat(path).catch(() => null);
       return JSON.stringify(s ? { path: s.path, type: s.type, id: s.id } : null);
     },
-    "vfs.exists": async (json) => {
+    "vfs.exists": async (json: string) => {
       const path = JSON.parse(json);
       const s = await stat(path).catch(() => null);
       return JSON.stringify(!!s);
     },
-    "vfs.mkdir": async (json) => {
+    "vfs.mkdir": async (json: string) => {
       const path = JSON.parse(json);
       await mkdir(path);
       return JSON.stringify(null);
     },
-    "vfs.moveToTrash": async (json) => {
+    "vfs.moveToTrash": async (json: string) => {
       const path = JSON.parse(json);
       await moveToTrash(path);
       return JSON.stringify(null);
     },
 
-    "dialog.alert": async (json) => {
+    "dialog.alert": async (json: string) => {
       const { message, title } = JSON.parse(json);
       await alertDialog(message, title ? { title } : undefined);
       return JSON.stringify(null);
     },
-    "dialog.confirm": async (json) => {
+    "dialog.confirm": async (json: string) => {
       const { message, title } = JSON.parse(json);
       const ok = await confirmDialog(message, title ? { title } : undefined);
       return JSON.stringify(!!ok);
     },
-    "dialog.prompt": async (json) => {
+    "dialog.prompt": async (json: string) => {
       const { message, default: def, title } = JSON.parse(json);
       const opts = {};
       if (def != null) opts.defaultValue = def;
@@ -293,14 +293,14 @@ export function stdlibMethods(opts = {}) {
       const t = await navigator.clipboard.readText();
       return JSON.stringify(t);
     },
-    "clipboard.write": async (json) => {
+    "clipboard.write": async (json: string) => {
       const text = JSON.parse(json);
       await navigator.clipboard.writeText(String(text));
       return JSON.stringify(null);
     },
 
     "time.now": async () => JSON.stringify(Date.now()),
-    "time.sleep": async (json) => {
+    "time.sleep": async (json: string) => {
       const ms = JSON.parse(json);
       await new Promise((r) => setTimeout(r, Math.max(0, Number(ms) || 0)));
       return JSON.stringify(null);
@@ -325,7 +325,7 @@ const MIME_BY_EXT = {
   pdf: "application/pdf",
 };
 
-function mimeForPath(path) {
+function mimeForPath(path: string) {
   const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
   return (ext && MIME_BY_EXT[ext]) || "application/octet-stream";
 }
@@ -337,12 +337,12 @@ function mimeForPath(path) {
 export function stdlibBinMethods() {
   const td = new TextDecoder();
   return {
-    "vfs.readBlob": async (bytes) => {
+    "vfs.readBlob": async (bytes: AllowSharedBufferSource) => {
       const path = td.decode(bytes);
       const blob = await readBlob(path);
       return new Uint8Array(await blob.arrayBuffer());
     },
-    "vfs.writeBin": async (bytes) => {
+    "vfs.writeBin": async (bytes: { indexOf: (arg0: number) => any; subarray: (arg0: number, arg1: any) => AllowSharedBufferSource; slice: (arg0: any) => any; }) => {
       const nl = bytes.indexOf(0x0a);
       if (nl < 0) throw new Error("vfs.writeBin: malformed payload (no header separator)");
       const path = JSON.parse(td.decode(bytes.subarray(0, nl)));

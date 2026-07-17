@@ -35,12 +35,12 @@
 // dialog on the second — see sdk/gui/surface.ts's header comment for the
 // full z-band + Esc layering picture.
 
-const stack = [];
+const stack: { name: string; }[] | { name: any; handler: any; }[] = [];
 
 // Push a handler onto the stack. Returns an unregister function — call it
 // when the component closes. The optional `name` is for debugging only
 // (visible in window.__kbStack()).
-export function pushHandler(name, handler) {
+export function pushHandler(name: string, handler: { (e: { key: string; }): boolean; (): boolean; (e: any): boolean; (e: any): boolean; (e: { key: string; }): boolean; (e: KeyboardEvent): boolean | void; (e: { key: string; }): boolean; (e: { key: string; }): boolean; (e: { key: string; }): boolean; (e: { key: string; }): boolean; (e: { key: string; }): boolean; (e: { key: string; }): boolean; (e: any): boolean; (e: { key: string; }): boolean; (e: { key: string; }): boolean; (e: { key: string; }): boolean; (e: any): boolean; (e: any): boolean; (e: { key: string; metaKey: any; ctrlKey: any; altKey: any; shiftKey: any; code: string; }): boolean; (e: any): boolean; (e: any): boolean; (e: any): boolean; }) {
   const entry = { name, handler };
   stack.push(entry);
   return () => {

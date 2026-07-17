@@ -62,11 +62,11 @@ function loadPopupEngine() {
 // buildSuggestionRow below — not CSS either.)
 const runSheets = [importCss(import.meta.url, "../css/cb-run-dialog.css")];
 
-let activeWin = null;
-let activeListbox = null; // ListboxHandle from sdk/gui/listbox.ts, once open
-let activeInput = null;
-let activeKeyUnregister = null;
-let activeOutsideListener = null;
+let activeWin: null = null;
+let activeListbox: { setHighlight: (arg0: number) => void; setItems: (arg0: any[]) => void; contains: (arg0: any) => any; } = null; // ListboxHandle from sdk/gui/listbox.ts, once open
+let activeInput: { focus: () => void; select: () => void; } = null;
+let activeKeyUnregister: () => void = null;
+let activeOutsideListener: { (this: Document, ev: PointerEvent): any; (e: any): void; (this: Document, ev: PointerEvent): any; } = null;
 
 function close() {
   if (activeKeyUnregister) {
@@ -106,7 +106,7 @@ function appCandidates() {
   return out;
 }
 
-function matchApps(q) {
+function matchApps(q: string) {
   const needle = q.toLowerCase();
   if (!needle) return [];
   const all = appCandidates();
@@ -123,7 +123,7 @@ function matchApps(q) {
   return [...prefix, ...substr].slice(0, MAX_SUGGESTIONS);
 }
 
-async function matchPath(q) {
+async function matchPath(q: string) {
   // Treat the user's input as "directory part + basename prefix" so
   // typing "/Apps/T" lists everything under /Apps that starts with T,
   // and "/Apps/" lists the folder contents.
@@ -155,7 +155,7 @@ async function matchPath(q) {
 
 // Best-effort dispatch. Returns true on a successful launch; false when
 // nothing matched (caller surfaces an inline error).
-async function dispatch(raw) {
+async function dispatch(raw: string) {
   const value = raw.trim();
   if (!value) return false;
 
@@ -203,7 +203,7 @@ async function dispatch(raw) {
 
 // Selection-aware activation: if there's a highlighted suggestion, use
 // it; otherwise dispatch the raw input string.
-async function activate(state) {
+async function activate(state: { input: any; suggestions: any; selectedIndex: any; showError: any; }) {
   const selected = state.suggestions[state.selectedIndex];
   if (selected) {
     close();
@@ -256,7 +256,7 @@ export async function openRunDialog(initialValue = "") {
   // base's plain `input:focus`) ever won. "Port what painted", not "fix".
   const inputWidget = new Input({ bare: true })
     .w("100%")
-    .focusStyle((s) => s.border(accent(0.95)).shadow(`0 0 0 1px ${accent(0.35)}`));
+    .focusStyle((s: { border: (arg0: any) => { (): any; new(): any; shadow: { (arg0: string): any; new(): any; }; }; }) => s.border(accent(0.95)).shadow(`0 0 0 1px ${accent(0.35)}`));
   const input = /** @type {HTMLInputElement} */ (inputWidget.el);
   input.spellcheck = false;
   input.autocomplete = "off";
@@ -282,7 +282,7 @@ export async function openRunDialog(initialValue = "") {
   const browseWidget = new Button("Browse…").dialog();
   const browse = browseWidget.el;
   browse.style.marginRight = "auto";
-  browse.addEventListener("mousedown", async (e) => {
+  browse.addEventListener("mousedown", async (e: { preventDefault: () => void; }) => {
     e.preventDefault();
     const picked = await pickPath({
       title: "Browse",
@@ -299,14 +299,14 @@ export async function openRunDialog(initialValue = "") {
   btnsBox.child(browseWidget);
   const cancelWidget = new Button("Cancel").dialog();
   const cancel = cancelWidget.el;
-  cancel.addEventListener("mousedown", (e) => {
+  cancel.addEventListener("mousedown", (e: { preventDefault: () => void; }) => {
     e.preventDefault();
     close();
   });
   btnsBox.child(cancelWidget);
   const okWidget = new Button("Run").dialog({ primary: true });
   const ok = okWidget.el;
-  ok.addEventListener("mousedown", (e) => {
+  ok.addEventListener("mousedown", (e: { preventDefault: () => void; }) => {
     e.preventDefault();
     activate(state);
   });
@@ -318,7 +318,7 @@ export async function openRunDialog(initialValue = "") {
     input,
     suggestions: /** @type {Array<any>} */ ([]),
     selectedIndex: -1,
-    showError(msg) {
+    showError(msg: string) {
       error.textContent = msg || "";
       error.style.display = msg ? "block" : "none";
     },
@@ -332,7 +332,7 @@ export async function openRunDialog(initialValue = "") {
   // module, so touching `.el` directly (for paintGlyph, which wants a raw
   // DOM container) is fine — the no-DOM/toolkit-purity gates only cover
   // js/apps/**/*.ts.
-  function buildSuggestionRow(s) {
+  function buildSuggestionRow(s: { icon: string; label: any; kind: string; entry: { path: any; }; }) {
     const row = new engine.Box().flexRow().gap(10).padX(10).padY(4).lineHeight("16px");
     const icoBox = new engine.Box()
       .flexNone()
@@ -395,11 +395,11 @@ export async function openRunDialog(initialValue = "") {
         matchWidth: true,
         className: "cb-run-popup",
         renderRow: buildSuggestionRow,
-        onActivate: (s, i) => {
+        onActivate: (s: any, i: number) => {
           state.selectedIndex = i;
           activate(state);
         },
-        onHover: (s, i) => {
+        onHover: (s: any, i: number) => {
           if (state.selectedIndex !== i) {
             state.selectedIndex = i;
             activeListbox?.setHighlight(i);
@@ -421,7 +421,7 @@ export async function openRunDialog(initialValue = "") {
     state.showError("");
     const raw = input.value;
     const q = raw.trim();
-    let next = [];
+    let next: string | any[] = [];
     const schemeMatch = parseSchemeUrl(q);
     if (q.startsWith("/")) {
       next = await matchPath(q);
@@ -441,7 +441,7 @@ export async function openRunDialog(initialValue = "") {
   }
 
   input.addEventListener("input", updateSuggestions);
-  input.addEventListener("keydown", (e) => {
+  input.addEventListener("keydown", (e: { key: string; preventDefault: () => void; }) => {
     if (e.key === "Enter") {
       e.preventDefault();
       activate(state);
@@ -513,7 +513,7 @@ export async function openRunDialog(initialValue = "") {
   // A click outside Run dismisses the autocomplete popup but does NOT close
   // Run itself — Run stays open until Esc / Cancel / Run / a pick. pointerdown
   // capture so we beat any in-app handlers.
-  activeOutsideListener = (e) => {
+  activeOutsideListener = (e: { target: any; }) => {
     if (win.contains(e.target)) return;
     if (activeListbox?.contains(e.target)) return;
     // A dialog/sheet is open on top of Run (e.g. the Browse picker): let it

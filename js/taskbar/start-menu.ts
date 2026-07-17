@@ -26,6 +26,9 @@ import {
 } from "./quick-launch.ts";
 import { openRunDialog } from "../run-dialog.ts";
 import { DROPLETS_DIR } from "../scripting/droplet-manifest.ts";
+import { SafeZone } from "../../sdk/gui/menu.ts";
+import { Viewport, RootPlacement, FlyoutPlacement, Point, MenuOpenOpts, MenuHandle, SafeZone, MenuStack } from "../../sdk/gui/menu.ts";
+import { Bounds } from "../../sdk/gui/surface.ts";
 
 // Dynamic import: this module is statically imported by main.js (via
 // js/taskbar/index.js — part of the pre-swControlled boot graph), so a
@@ -36,8 +39,8 @@ import { DROPLETS_DIR } from "../scripting/droplet-manifest.ts";
 // SEPARATE instance from the engine's own module-scoped one — the start
 // menu manages its own independent submenu stack, mirroring the old
 // module-scoped menu-triangle.js singleton this file used exclusively).
-let menuMod = null;
-let safeZone = null;
+let menuMod: { wireMenuKeyboard: any; openContextMenu: any; placeRootMenu?: (x: number, y: number, menuW: number, menuH: number, vp: Viewport, margin?: number) => RootPlacement; placeFlyoutMenu?: (parentRect: Bounds, rowRect: Bounds, menuW: number, menuH: number, vp: Viewport, margin?: number) => FlyoutPlacement; clampToViewport?: (left: number, top: number, w: number, h: number, vp: Viewport, margin?: number) => { left: number; top: number; }; pointInTriangle?: (p: Point, a: Point, b: Point, c: Point) => boolean; jumpToLetter?: (labels: ReadonlyArray<string | undefined>, active: number, ch: string) => number | null; closeAllMenus?: () => void; openMenu?: (opts: MenuOpenOpts) => MenuHandle; HOVER_OPEN_DELAY_MS?: 200; SAFE_ZONE_DELAY_MS?: 300; SafeZone?: SafeZone; MenuStack?: MenuStack; } = null;
+let safeZone: SafeZone = null;
 let menuModPromise = null;
 function loadMenuMod() {
   return (menuModPromise ??= import("../../sdk/gui/menu.ts").then((m) => {
@@ -47,8 +50,8 @@ function loadMenuMod() {
   }));
 }
 
-let menuEl = null;
-let activeUnregister = null;
+let menuEl: HTMLElement = null;
+let activeUnregister: () => void = null;
 let _activeOnClose = null;
 
 function closeMenu() {
@@ -80,7 +83,7 @@ function closeMenu() {
   _activeOnClose = null;
 }
 
-function onOutsidePointer(e) {
+function onOutsidePointer(e: { target: { closest: (arg0: string) => any; }; }) {
   if (!menuEl) return;
   if (menuEl.contains(e.target)) return;
   if (submenuStack.some((s) => s.el.contains(e.target))) return;
@@ -225,7 +228,7 @@ async function openMenu() {
 // hovering expands a submenu of its contents (every level open-on-click).
 // Icon comes from the folder's own VFS stat so both items share their
 // look with how the folder appears elsewhere (Filer, desktop).
-async function folderShortcut(path, label) {
+async function folderShortcut(path: string, label: string) {
   const entry = await vfsStat(path).catch(() => null);
   return {
     label,
@@ -247,18 +250,18 @@ function hasStartMenuDroplets() {
 // `opts.openOnClick` — when true (PC subtree), folder items also carry
 // an `activate` that opens them in Filer, and file entries dispatch
 // through the file-opener instead of being inert.
-async function buildItems(path, opts = {}) {
+async function buildItems(path: string, opts = {}) {
   const entries = await vfsList(path);
   // Sort: folders first, then files; alphabetical within each group.
   // An app entry with `subItems()` defined behaves as a folder too.
-  entries.sort((a, b) => {
+  entries.sort((a: { type: string; label: any; name: any; }, b: { type: string; label: any; name: any; }) => {
     const af = a.type === "folder" || hasSubItems(a);
     const bf = b.type === "folder" || hasSubItems(b);
     if (af !== bf) return af ? -1 : 1;
     return (a.label || a.name).localeCompare(b.label || b.name);
   });
   /** @type {any[]} */
-  const out = [];
+  const out: any[] = [];
   for (const e of entries) {
     if (e.type === "folder") {
       const item = {
@@ -288,7 +291,7 @@ async function buildItems(path, opts = {}) {
         vfsEntry: e,
         submenuItems: async () => {
           const items = await app.subItems();
-          return items.map((it) => ({
+          return items.map((it: { label: any; icon: any; onClick: any; }) => ({
             label: it.label,
             icon: it.icon || glyph,
             activate: it.onClick,
@@ -325,13 +328,13 @@ const PINNABLE_TYPES = new Set([
   "saver",
   "webpage",
 ]);
-function pinTargetForEntry(e) {
+function pinTargetForEntry(e: { type: string; target: any; path: any; }) {
   if (!e) return null;
   if (!PINNABLE_TYPES.has(e.type)) return null;
   return e.type === "alias" ? e.target || e.path : e.path;
 }
 
-function hasSubItems(entry) {
+function hasSubItems(entry: { appId: string | number; }) {
   if (!entry.appId) return false;
   const app = APPS[entry.appId];
   return app && typeof app.subItems === "function";
@@ -340,7 +343,7 @@ function hasSubItems(entry) {
 // Shared row builder — used by both the top-level menu and every
 // submenu so the interaction (hover-to-expand, click-to-activate,
 // arrow-key nav) stays identical at every depth.
-function buildRow(it) {
+function buildRow(it: { separator: any; icon: any; vfsEntry: { label: any; name: any; icon: any; }; label: string; submenuPath: any; submenuItems: any; activate: () => void; }) {
   if (it.separator) {
     const sep = document.createElement("div");
     sep.className = "cb-start-separator";
@@ -467,18 +470,18 @@ function buildRow(it) {
 // menu) because the main menu is `transform`ed for the slide
 // animation, which traps `position: fixed` children — submenus would
 // render inside the parent's clip rect otherwise.
-const submenuStack = [];
+const submenuStack: { el: any; unregister: any; }[] = [];
 
 // Depth of the menu/submenu that contains `row`. 0 if it lives in the
 // main menu; otherwise (stack index of its containing submenu) + 1.
-function depthOfRow(row) {
+function depthOfRow(row: { closest: (arg0: string) => any; }) {
   const containingSub = row.closest(".cb-start-submenu");
   if (!containingSub) return 0;
   const idx = submenuStack.findIndex((s) => s.el === containingSub);
   return idx + 1;
 }
 
-function removeSubmenusFromDepth(depth) {
+function removeSubmenusFromDepth(depth: number) {
   while (submenuStack.length > depth) {
     const { el, unregister } = submenuStack.pop();
     unregister?.();
@@ -490,7 +493,7 @@ function removeSubmenusFromDepth(depth) {
   if (submenuStack.length === 0) safeZone.end();
 }
 
-function removeSubmenusBelowRow(row) {
+function removeSubmenusBelowRow(row: HTMLDivElement) {
   removeSubmenusFromDepth(depthOfRow(row));
 }
 
@@ -498,7 +501,7 @@ function removeAllSubmenus() {
   removeSubmenusFromDepth(0);
 }
 
-async function showSubmenu(parentRow, spec, cursor = null) {
+async function showSubmenu(parentRow: HTMLDivElement, spec: { submenuPath: any; openOnClick: any; submenuItems: () => any; }, cursor = null) {
   const depth = depthOfRow(parentRow);
   // Close anything at this depth or deeper before opening a sibling.
   removeSubmenusFromDepth(depth);

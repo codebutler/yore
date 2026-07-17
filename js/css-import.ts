@@ -18,8 +18,8 @@ const cache = new Map();
 // (the stylesheet's own URL). Already-absolute refs are left untouched:
 // any `scheme:` (data:, blob:, http:, https:), protocol-relative `//`,
 // root-absolute `/`, and `#fragment` (in-document SVG paint/filter refs).
-export function absolutizeUrls(cssText, base) {
-  return cssText.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (match, quote, ref) => {
+export function absolutizeUrls(cssText: string, base: string | URL) {
+  return cssText.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (match: any, quote: any, ref: string) => {
     const target = ref.trim();
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#)/i.test(target)) return match;
     let abs;
@@ -37,7 +37,7 @@ const textCache = new Map();
 // Fetch + absolutize a CSS file's raw text — cached per URL, independent of
 // the sheet cache so repeated imports of the same file don't duplicate
 // fetches.
-function fetchCssText(metaUrl, relPath) {
+function fetchCssText(metaUrl: string | URL, relPath: string | URL) {
   const url = new URL(relPath, metaUrl).href;
   let promise = textCache.get(url);
   if (!promise) {
@@ -51,7 +51,7 @@ function fetchCssText(metaUrl, relPath) {
   return promise;
 }
 
-export function importCss(metaUrl, relPath) {
+export function importCss(metaUrl: string | URL, relPath: string | URL) {
   const url = new URL(relPath, metaUrl).href;
   let promise = cache.get(url);
   if (!promise) {

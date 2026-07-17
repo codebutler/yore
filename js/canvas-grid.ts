@@ -11,7 +11,7 @@ import { CELL } from "./state.ts";
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("grid"));
 const ctx = canvas.getContext("2d");
 
-let W, H, cols, rows;
+let W: string | number, H: string | number, cols: number, rows: number;
 let lastDrawTime = 0;
 let dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
 let dpr = window.devicePixelRatio || 1;
@@ -42,7 +42,7 @@ const theme = {
 function t() {
   return dark ? theme.dark : theme.light;
 }
-function rgba(c, a) {
+function rgba(c: any[], a: number) {
   return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 }
 
@@ -59,7 +59,7 @@ function resize() {
   rows = Math.ceil(H / CELL) + 1;
 }
 
-function draw(now) {
+function draw(now: number) {
   const c = t();
   const oY = -(window.scrollY % CELL);
   const dt = lastDrawTime ? (now - lastDrawTime) / 1000 : 0.016;
@@ -108,7 +108,7 @@ function draw(now) {
 
 // Background layers (e.g. matrix rain, crosshair). Each registered fn is
 // called once per frame with the shared draw state.
-let layers = [];
+let layers: any[] = [];
 export function registerLayer(fn) {
   layers.push(fn);
   return () => {

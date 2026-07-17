@@ -19,9 +19,9 @@ import {
   patch as vfsPatch,
 } from "./vfs/index.ts";
 
-async function uniqueName(parentPath, base) {
+async function uniqueName(parentPath: any, base: unknown) {
   const items = await vfsList(parentPath);
-  const names = new Set(items.map((i) => i.name));
+  const names = new Set(items.map((i: { name: any; }) => i.name));
   if (!names.has(base)) return base;
   const ext = base.includes(".") ? base.match(/(\.[^.]+)?$/)[0] : "";
   const stem = base.replace(/(\.[^.]+)?$/, "");
@@ -36,7 +36,7 @@ async function uniqueName(parentPath, base) {
 //               to stamp { x, y } onto items created at the cursor.
 //
 // Returns the full path of the newly-created entry.
-export async function createFile(spec, parentPath, extras = {}) {
+export async function createFile(spec: { create: (arg0: any, arg1: {}) => any; defaultName: any; defaultRecord: { type: any; }; type: string; }, parentPath: string, extras = {}) {
   if (typeof spec.create === "function") {
     return spec.create(parentPath, extras);
   }

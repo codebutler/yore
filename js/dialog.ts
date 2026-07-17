@@ -65,7 +65,7 @@ function loadToolkit() {
 // Concurrency: one full-screen modal at a time (this slot); one sheet per
 // parent window (tracked on parentWin._cbSheet). Each slot holds { reject }.
 /** @type {any} */
-let screenDialog = null;
+let screenDialog: any = null;
 
 /**
  * @param {{ title?: any, message?: any, body?: any, okLabel?: any,
@@ -88,7 +88,13 @@ function openDialog({
   windowClass,
   growBody = false,
   primaryEnabled = true,
-}) {
+}: {
+        title?: any; message?: any; body?: any; okLabel?: any;
+        cancelLabel?: any; extraButtons?: { label: string; value: any; }[];
+        mode?: any; parent?: any;
+        cancel?: boolean; styles?: any[]; windowClass?: string;
+        growBody?: boolean; primaryEnabled?: boolean;
+    }) {
   // The primary-button control handle (Risk #1 fix, shell-migration epic
   // #420 picker-family PR-A4): a caller that needs to enable/disable the OK
   // button or programmatically accept — the file picker's OK-enable-on-
@@ -140,11 +146,11 @@ function openDialog({
     // no-op — settling can race the async toolkit import/mount below (a
     // second dialog request replaces this one before its widgets exist).
     let settled = false;
-    let offKeys = /** @type {null | (() => void)} */ (null);
-    let win = /** @type {any} */ (null);
+    let offKeys: () => void = /** @type {null | (() => void)} */ (null);
+    let win: { _sheetTeardown: () => void; _modalTeardown: () => void; _onDialogDismiss: () => void; _closeAction: () => void; } = /** @type {any} */ (null);
     let disposeContent = () => {};
     const slot = { reject: () => resolveWith(cancelValue) };
-    function resolveWith(value) {
+    function resolveWith(value: unknown) {
       if (settled) return;
       settled = true;
       offKeys?.();
@@ -165,11 +171,11 @@ function openDialog({
     // live for as long as the dialog is open, no matter when the caller
     // invokes them relative to the async mount below.
     let primaryOn = !!primaryEnabled;
-    let okBtnRef = /** @type {any} */ (null);
+    let okBtnRef: { disabled: (arg0: boolean) => void; } = /** @type {any} */ (null);
     function applyPrimaryEnabled() {
       okBtnRef?.disabled(!primaryOn);
     }
-    primaryControl.setEnabled = (v) => {
+    primaryControl.setEnabled = (v: any) => {
       primaryOn = !!v;
       applyPrimaryEnabled();
     };
@@ -297,7 +303,7 @@ function openDialog({
         // which is never `.active` but IS the focus while its sheet is open. The
         // sheet must consume Esc here, or it would fall through to the parent's
         // own Escape handler and close the parent out from under the sheet.
-        offKeys = pushHandler("cb-dialog", (e) => {
+        offKeys = pushHandler("cb-dialog", (e: { key: string; }) => {
           if (
             parentWin &&
             !parentWin.classList.contains("active") &&
@@ -334,7 +340,7 @@ function openDialog({
   return promise;
 }
 
-export function alertDialog(message, opts = {}) {
+export function alertDialog(message: string, opts = {}) {
   const p = openDialog({ ...opts, message, mode: "alert" });
   // Talking Alerts (Speech control panel): announce the alert through the
   // system voice. The module reads its own prefs and no-ops when disabled;
@@ -344,7 +350,7 @@ export function alertDialog(message, opts = {}) {
   return p;
 }
 
-export function confirmDialog(message, opts = {}) {
+export function confirmDialog(message: string, opts = {}) {
   return openDialog({ ...opts, message, mode: "confirm" });
 }
 
@@ -410,7 +416,13 @@ export function customDialog({
   windowClass,
   growBody,
   primaryEnabled,
-} = {}) {
+}: {
+        title?: any; body?: any; okLabel?: any; cancelLabel?: any;
+        extraButtons?: { label: string; value: any; }[];
+        parent?: any; cancel?: boolean; styles?: any[];
+        windowClass?: string; growBody?: boolean;
+        primaryEnabled?: boolean;
+    } = {}) {
   return openDialog({
     title,
     body,
@@ -451,15 +463,18 @@ export function customDialog({
  *           onCancel?: () => void }} [opts]
  * @returns {{ setMessage: (m: string) => void, close: () => void }}
  */
-export function progressDialog({ title, message = "", cancelLabel, onCancel } = {}) {
+export function progressDialog({ title, message = "", cancelLabel, onCancel }: {
+    title?: string; message?: string; cancelLabel?: string;
+    onCancel?: () => void;
+} = {}): { setMessage: (m: string) => void; close: () => void; } {
   let settled = false;
-  let win = /** @type {any} */ (null);
+  let win: { _closeAction: () => void; } = /** @type {any} */ (null);
   let disposeContent = () => {};
-  let labelRef = /** @type {any} */ (null);
+  let labelRef: { text: (arg0: string) => void; } = /** @type {any} */ (null);
   // Captured from the dynamic window-actions import (static import would cycle:
   // window-actions.js imports confirmDialog from here). destroyWindowGroup
   // removes the floating window WITHOUT re-entering closeWindow → _closeAction.
-  let destroyFn = /** @type {null | ((w: any) => void)} */ (null);
+  let destroyFn: (win: any) => void = /** @type {null | ((w: any) => void)} */ (null);
 
   function teardown() {
     if (settled) return;
@@ -573,7 +588,11 @@ export function progressDialog({ title, message = "", cancelLabel, onCancel } = 
  *           parent?: any }} [opts]
  * @returns {Promise<string | null>}
  */
-export async function promptDialog(message, opts = {}) {
+export async function promptDialog(message: string, opts: {
+    title?: string; defaultValue?: string; placeholder?: string;
+    okLabel?: string; cancelLabel?: string; trim?: boolean;
+    parent?: any;
+} = {}): Promise<string | null> {
   const { Box, Label, Input } = await loadToolkit();
   const body = new Box();
   if (message) body.child(new Label().text(message));
@@ -616,7 +635,10 @@ export async function promptDialog(message, opts = {}) {
  *           cancelLabel?: string, parent?: any }} [opts]
  * @returns {Promise<string | null>}
  */
-export async function promptDate(opts = {}) {
+export async function promptDate(opts: {
+    title?: string; defaultValue?: string; okLabel?: string;
+    cancelLabel?: string; parent?: any;
+} = {}): Promise<string | null> {
   const { Box, Input, fg, accent } = await loadToolkit();
   const body = new Box().flexRow().justify("center").padY(4);
   const input = new Input({ bare: true })
@@ -657,7 +679,15 @@ export async function promptDate(opts = {}) {
  *                          options: { value: string, label: string }[] } }} [opts]
  * @returns {Promise<{ value: string, extra?: string } | null>}
  */
-export async function textFieldDialog(opts = {}) {
+export async function textFieldDialog(opts: {
+    title?: string; label?: string; defaultValue?: string;
+    placeholder?: string; okLabel?: string; cancelLabel?: string;
+    trim?: boolean; parent?: any;
+    extraField?: {
+        label: string; defaultValue?: string;
+        options: { value: string; label: string; }[];
+    };
+} = {}): Promise<{ value: string; extra?: string; } | null> {
   const { Box, Label, Span, Input, Select } = await loadToolkit();
   const body = new Box();
   if (opts.label) body.child(new Label().text(opts.label));
@@ -667,7 +697,7 @@ export async function textFieldDialog(opts = {}) {
   body.child(input);
 
   /** @type {any} */
-  let select = null;
+  let select: any = null;
   if (opts.extraField) {
     const row = new Box().flexRow().gap(8).mT(10);
     row.child(new Span(opts.extraField.label));

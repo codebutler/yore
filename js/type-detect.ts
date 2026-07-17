@@ -31,7 +31,7 @@ const ICON_BY_KIND = {
 /** @typedef {{ mime: string, description: string, kind: string|null, icon: string|null }} Detection */
 
 /** @type {Map<string, Promise<Detection | null>>} */
-const cache = new Map();
+const cache: Map<string, Promise<Detection | null>> = new Map();
 
 /**
  * Detect the content type of a generic `file` entry. Resolves null for
@@ -40,7 +40,7 @@ const cache = new Map();
  * @param {any} entry a VFS entry (from stat/list)
  * @returns {Promise<Detection | null>}
  */
-export function detectEntry(entry) {
+export function detectEntry(entry: any): Promise<Detection | null> {
   if (!entry || entry.type !== "file" || !entry.path) return Promise.resolve(null);
   const key = `${entry.id || entry.path}:${entry.size ?? ""}`;
   let hit = cache.get(key);
@@ -54,7 +54,7 @@ export function detectEntry(entry) {
 }
 
 /** @returns {Promise<Detection | null>} */
-async function detect(path) {
+async function detect(path: any): Promise<Detection | null> {
   const blob = await readBlob(path);
   if (!blob || !blob.size) return null;
   const head = new Uint8Array(await blob.slice(0, SNIFF_HEAD_BYTES).arrayBuffer());

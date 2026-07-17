@@ -9,6 +9,6 @@ export const CELL = 10;
 export function getResizingWindow() {
   return window.__resizingWindow || null;
 }
-export function setResizingWindow(el) {
+export function setResizingWindow(el: any) {
   window.__resizingWindow = el;
 }

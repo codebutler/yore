@@ -12,7 +12,7 @@ export const layoutWindows = layout;
 export const initWindows = initWM;
 
 // Open a minimized window directly (e.g. from the music tile click handler).
-export function openWindow(targetId) {
+export function openWindow(targetId: any) {
   const win = /** @type {HTMLElement & { activate?: () => void } | null} */ (
     document.querySelector(`${WINDOW_SEL}[data-min-id="${targetId}"]`)
   );

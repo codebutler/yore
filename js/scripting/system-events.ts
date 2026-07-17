@@ -60,7 +60,7 @@ export const PUBLIC_TOPICS = {
 //     scripts use this for script-to-script messaging)
 // Returns false for `cb.*` (internal topics with JS-only payloads that
 // can wedge the close-flow control path if a script subscriber throws).
-export function isPublicTopic(topic) {
+export function isPublicTopic(topic: string) {
   if (typeof topic !== "string" || !topic) return false;
   if (Object.prototype.hasOwnProperty.call(PUBLIC_TOPICS, topic)) return true;
   return !topic.startsWith("cb.");
@@ -72,14 +72,14 @@ export function isPublicTopic(topic) {
 // by an app's `events:` block.
 const SYSTEM_OWNED = new Set(Object.keys(PUBLIC_TOPICS));
 
-export function isEmittableByScript(topic) {
+export function isEmittableByScript(topic: unknown) {
   if (SYSTEM_OWNED.has(topic)) return false;
   if (listOwnedTopics(APPS).has(topic)) return false;
   return true;
 }
 
 // Snapshot a cb-window into the shape scripts see in window.* payloads.
-function snapshotWindow(winEl) {
+function snapshotWindow(winEl: Node) {
   return {
     app: winEl?.getAttribute?.("app") || null,
     label: winEl?.getAttribute?.("label") || null,
@@ -88,7 +88,7 @@ function snapshotWindow(winEl) {
 }
 
 let installed = false;
-const unsubs = [];
+const unsubs: { (): any; (): any; (): void; (): any; (): boolean; }[] = [];
 
 /**
  * Wire internal sources to script-public topics. Idempotent — calling
@@ -100,12 +100,12 @@ export function installScriptingBridges() {
 
   // window.* — wrap the existing cb.window.* topics with sanitized snapshots
   unsubs.push(
-    busOn(TOPIC_WINDOW_CLOSED, (winEl) => {
+    busOn(TOPIC_WINDOW_CLOSED, (winEl: any) => {
       busEmit("window.closed", snapshotWindow(winEl));
     }),
   );
   unsubs.push(
-    busOn(TOPIC_BEFORE_MINIMIZE, (winEl) => {
+    busOn(TOPIC_BEFORE_MINIMIZE, (winEl: any) => {
       busEmit("window.minimized", snapshotWindow(winEl));
     }),
   );
@@ -147,7 +147,7 @@ export function installScriptingBridges() {
   // path's first write completes (heuristic: id wasn't seen before).
   const seenIds = new Set();
   unsubs.push(
-    vfsSubscribe("/", (evt) => {
+    vfsSubscribe("/", (evt: {}) => {
       const { path, id, kind } = evt || {};
       if (kind === "remove") {
         if (id != null) seenIds.delete(id);

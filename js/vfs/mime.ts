@@ -26,7 +26,7 @@ const MIME_BY_EXT = {
   webm: "video/webm",
 };
 
-export function mimeForName(name) {
+export function mimeForName(name: string | string[]) {
   const dot = (name || "").lastIndexOf(".");
   const ext = dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
   return MIME_BY_EXT[ext] || "application/octet-stream";
@@ -35,7 +35,7 @@ export function mimeForName(name) {
 // Coarse glyph class for a mime — same families external-drop assigns
 // at import time. Returns null when nothing specific applies so callers
 // can fall back to the registry's type→icon default.
-export function iconForMime(mime) {
+export function iconForMime(mime: string) {
   if (!mime) return null;
   if (mime.startsWith("image/")) return "px-image";
   if (mime.startsWith("audio/")) return "px-volume-1";

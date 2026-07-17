@@ -135,6 +135,7 @@ const PASSES = [
 for (const f of files) {
   for (const pass of PASSES) {
   let rounds = 0;
+  try {
   for (;;) {
     const diags = pass.source === "suggestions"
       ? service.getSuggestionDiagnostics(f)
@@ -158,6 +159,12 @@ for (const f of files) {
     fileText.set(f, text);
     fileVersions.set(f, fileVersions.get(f) + 1);
     if (++rounds > 10) break; // safety
+  }
+  } catch (err) {
+    // A codefix crash (compiler bug on one construct) must not abort the
+    // whole batch — keep the file's last good text and move on; whatever
+    // the fix couldn't express is hand-pass residue anyway.
+    console.log(`${relative(process.cwd(), f)}: ${pass.fixId} CRASHED (${String(err && err.message || err).slice(0, 120)})`);
   }
   console.log(`${relative(process.cwd(), f)}: ${pass.fixId} (${rounds} round(s))`);
   }

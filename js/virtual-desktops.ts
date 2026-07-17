@@ -30,7 +30,7 @@ let animating = false;
 // fresh face the instant the cube is primed.
 const faceCache = new Map();
 
-function workspaceOf(win) {
+function workspaceOf(win: unknown) {
   const w = win.dataset.workspace;
   return w == null ? current : parseInt(w, 10) || 0;
 }
@@ -43,7 +43,7 @@ function stampUnassigned() {
   }
 }
 
-export function isOnCurrentWorkspace(win) {
+export function isOnCurrentWorkspace(win: { hasAttribute: (arg0: string) => any; classList: { contains: (arg0: string) => any; }; dataset: { closed: any; }; getAttribute: (arg0: string) => any; }) {
   return workspaceOf(win) === current;
 }
 
@@ -58,7 +58,7 @@ export function currentDesktop() {
 }
 
 // Move a window to another desktop (used by the window context menu / drag).
-export function moveWindowToDesktop(win, index) {
+export function moveWindowToDesktop(win: { dataset: { workspace: string; }; classList: { add: (arg0: string) => void; }; }, index: number) {
   win.dataset.workspace = String(index);
   if (index !== current) win.classList.add("cb-ws-hidden");
   busEmit(TOPIC_WINDOWS_CHANGED);
@@ -127,7 +127,7 @@ async function captureDesktopFace() {
 // body bg) as a soft fallback for the first-ever switch. Sits just below the
 // cube stage (z 95000) so primeCube draws the fresh face on top before we drop
 // the cover.
-function makeDesktopCover(forIndex) {
+function makeDesktopCover(forIndex: number) {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const dpr = window.devicePixelRatio || 1;
@@ -153,7 +153,7 @@ function makeDesktopCover(forIndex) {
 // the ring, so the cube spins whichever direction reaches the target fastest
 // (3→0 is +1 forward, 0→3 is −1 backward). A diametric tie (0↔2 on a 4-ring)
 // resolves forward.
-function ringSteps(target) {
+function ringSteps(target: number) {
   let s = target - current;
   const half = NUM_DESKTOPS / 2;
   while (s > half) s -= NUM_DESKTOPS;
@@ -166,7 +166,7 @@ function ringSteps(target) {
 // target is more than one step away, the cube rotates THROUGH the desktops in
 // between (each rendered on its own face as it passes), taking the shortest
 // path around the ring.
-export async function switchToDesktop(target) {
+export async function switchToDesktop(target: number) {
   if (animating) return;
   target = ((target % NUM_DESKTOPS) + NUM_DESKTOPS) % NUM_DESKTOPS;
   if (target === current) return;
@@ -280,7 +280,7 @@ export function initVirtualDesktops() {
   // Activating a window that's parked on another desktop (app re-launch,
   // taskbar, etc.) spins the cube back to that desktop instead of doing
   // nothing. Returns true when a switch was kicked off.
-  setWindowRevealHook((win) => {
+  setWindowRevealHook((win: any) => {
     const ws = workspaceOf(win);
     if (ws === current) return false;
     switchToDesktop(ws);
@@ -298,7 +298,7 @@ export function initVirtualDesktops() {
       e.stopPropagation();
       const { openContextMenu } = await import("../sdk/gui/menu.ts");
       /** @type {import("../sdk/gui/menu.ts").MenuItem[]} */
-      const items = [];
+      const items: import("../sdk/gui/menu.ts").MenuItem[] = [];
       for (let i = 0; i < NUM_DESKTOPS; i++) {
         items.push({
           label: `Desktop ${i + 1}`,

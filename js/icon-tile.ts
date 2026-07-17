@@ -80,7 +80,7 @@ const TILE_CSS = `
 }
 `;
 
-let tileSheet = null;
+let tileSheet: CSSStyleSheet = null;
 
 // Lazily constructs (once) and returns the shared CSSStyleSheet — for a
 // shadow-DOM caller to include in its own `styles: [...]` array. Never
@@ -109,26 +109,26 @@ export function adoptIconTileStyles() {
  * @param {{ onOpen?: any, onContextMenu?: any, onPointerDown?: any }} [opts]
  */
 export function wireTileBehaviors(
-  tileEl,
-  container,
-  { onOpen, onContextMenu, onPointerDown } = {},
+  tileEl: any,
+  container: any,
+  { onOpen, onContextMenu, onPointerDown }: { onOpen?: any; onContextMenu?: any; onPointerDown?: any; } = {},
 ) {
   function select() {
     if (!container) return;
-    container.querySelectorAll(".is-selected").forEach((el) => {
+    container.querySelectorAll(".is-selected").forEach((el: { classList: { remove: (arg0: string) => void; }; }) => {
       if (el !== tileEl) el.classList.remove("is-selected");
     });
     tileEl.classList.add("is-selected");
   }
 
-  tileEl.addEventListener("click", (e) => {
+  tileEl.addEventListener("click", (e: { stopPropagation: () => void; }) => {
     e.stopPropagation();
     select();
     // Mobile: single tap opens. No double-click on touch. (long-press.js
     // synthesizes contextmenu, so right-click parity is preserved.)
     if (isMobile()) onOpen?.(e);
   });
-  tileEl.addEventListener("dblclick", (e) => {
+  tileEl.addEventListener("dblclick", (e: { preventDefault: () => void; }) => {
     e.preventDefault();
     select();
     onOpen?.(e);
@@ -136,7 +136,7 @@ export function wireTileBehaviors(
   // Stashed so keyboard handlers (Enter on the selected tile) can
   // trigger the same open path without resynthesizing a dblclick event.
   tileEl._tileOpen = onOpen;
-  tileEl.addEventListener("contextmenu", (e) => {
+  tileEl.addEventListener("contextmenu", (e: { preventDefault: () => void; stopPropagation: () => void; }) => {
     e.preventDefault();
     e.stopPropagation();
     select();
@@ -149,11 +149,11 @@ export function wireTileBehaviors(
 
 // Call once per icon-grid container. Clicks on the empty area of the
 // container (not on a tile) clear the selection.
-export function wireGridDeselect(container, tileSelector) {
+export function wireGridDeselect(container: HTMLElement, tileSelector: string) {
   if (!container) return;
-  container.addEventListener("click", (e) => {
+  container.addEventListener("click", (e: { target: { closest: (arg0: any) => any; }; }) => {
     if (e.target.closest(tileSelector)) return;
-    container.querySelectorAll(".is-selected").forEach((el) => el.classList.remove("is-selected"));
+    container.querySelectorAll(".is-selected").forEach((el: { classList: { remove: (arg0: string) => any; }; }) => el.classList.remove("is-selected"));
   });
 }
 
@@ -197,11 +197,11 @@ const AUTOSCROLL_SPEED_PX = 10;
 // LOCAL grid (the filer's background grid lines are drawn from the
 // padding-box top-left, not from the viewport's 0,0). Origin defaults to
 // 0 — the system-wide viewport grid — for unbounded marquees (desktop).
-function snap(v, origin = 0) {
+function snap(v: number, origin = 0) {
   return Math.round((v - origin) / CELL) * CELL + origin;
 }
 
-function boundsOf(b) {
+function boundsOf(b: { (): any; (): any; getBoundingClientRect: any; clientWidth: any; clientHeight: any; }) {
   if (!b) return null;
   if (typeof b === "function") return b();
   if (b.getBoundingClientRect) {
@@ -229,20 +229,20 @@ export function wireMarquee({
   containment,
   scrollContainer,
   appendTo,
-}) {
+}: { trigger: any; getTiles: any; shouldStart?: any; containment?: any; scrollContainer?: any; appendTo?: any; }) {
   adoptIconTileStyles();
   if (!trigger) return () => {};
-  function onDown(e) {
+  function onDown(e: { button: number; clientX: any; clientY: any; }) {
     if (e.button !== 0) return;
     if (shouldStart && !shouldStart(e)) return;
     const startX = e.clientX;
     const startY = e.clientY;
     let dragging = false;
-    let marquee = null;
+    let marquee: HTMLDivElement = null;
     let lastEv = e;
-    let scrollRaf = null;
+    let scrollRaf: number = null;
 
-    function rect(ev) {
+    function rect(ev: { clientX: number; clientY: number; }) {
       let x1 = Math.min(startX, ev.clientX);
       let y1 = Math.min(startY, ev.clientY);
       let x2 = Math.max(startX, ev.clientX);
@@ -320,7 +320,7 @@ export function wireMarquee({
       scrollRaf = requestAnimationFrame(autoScroll);
     }
 
-    function onMove(ev) {
+    function onMove(ev: { clientX: number; clientY: number; }) {
       lastEv = ev;
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
@@ -383,13 +383,13 @@ export function wireMarquee({
 // Returns true (consumed) when the key was handled, false otherwise —
 // matches the pushHandler / setKeyHandler contract.
 export function arrowKeyTileNav({ getTiles }) {
-  return function (e) {
+  return function (e: { metaKey: any; ctrlKey: any; altKey: any; shiftKey: any; key: string | number; }) {
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
     const dir = ARROW_DIRS[e.key];
     if (!dir) return false;
     const tiles = getTiles();
     if (!tiles.length) return false;
-    const current = tiles.find((t) => t.classList.contains("is-selected"));
+    const current = tiles.find((t: { classList: { contains: (arg0: string) => any; }; }) => t.classList.contains("is-selected"));
     let next;
     if (!current) {
       next = tiles[0];
@@ -412,12 +412,12 @@ const ARROW_DIRS = {
   ArrowDown: "down",
 };
 
-function centerOf(el) {
+function centerOf(el: { getBoundingClientRect: () => any; }) {
   const r = el.getBoundingClientRect();
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }
 
-function nearestInDirection(current, tiles, dir) {
+function nearestInDirection(current: any, tiles: any, dir: string) {
   const cur = centerOf(current);
   let best = null;
   let bestScore = Infinity;
@@ -452,7 +452,7 @@ function nearestInDirection(current, tiles, dir) {
  * @param {string} entryPath
  * @param {{ onCommit?: any, root?: any }} [opts]
  */
-export function startInlineRename(entryPath, { onCommit, root } = {}) {
+export function startInlineRename(entryPath: string, { onCommit, root }: { onCommit?: any; root?: any; } = {}) {
   adoptIconTileStyles();
   // `root` is the tile's root node — a ShadowRoot for isolated app windows
   // (where document.querySelector can't reach the tile) or document for
@@ -491,7 +491,7 @@ export function startInlineRename(entryPath, { onCommit, root } = {}) {
   }, 0);
 
   let done = false;
-  function finish(commit) {
+  function finish(commit: boolean) {
     if (done) return;
     done = true;
     const next = (input.value || "").trim();
@@ -517,6 +517,6 @@ export function startInlineRename(entryPath, { onCommit, root } = {}) {
   });
 }
 
-function cssEscape(s) {
+function cssEscape(s: string) {
   return typeof CSS !== "undefined" && CSS.escape ? CSS.escape(s) : String(s).replace(/"/g, '\\"');
 }

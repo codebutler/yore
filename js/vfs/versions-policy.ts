@@ -17,7 +17,7 @@ const CONTENT_FIELDS = ["body", "blob", "file", "target", "mime"];
 // Strings/primitives compare by value; Blobs by identity — patch flows
 // spread the existing record, so an untouched blob is the same object.
 // (Exact-compare beats hashing here: no async, no false "unchanged".)
-export function contentChanged(prev, next) {
+export function contentChanged(prev: unknown, next: { [x: string]: any; versioning?: boolean; }) {
   for (const k of CONTENT_FIELDS) {
     const a = prev ? prev[k] : undefined;
     const b = next ? next[k] : undefined;
@@ -31,7 +31,7 @@ export function contentChanged(prev, next) {
 // Approximate byte size of a record's content payload. Inline bodies
 // (notes, Paint data: URLs) are ASCII-dominated strings, so length is
 // close enough; blobs report exactly.
-export function payloadSize(record) {
+export function payloadSize(record: unknown) {
   if (!record) return 0;
   if (record.blob && typeof record.blob.size === "number") return record.blob.size;
   if (typeof record.body === "string") return record.body.length;
@@ -55,10 +55,10 @@ export const DEFAULT_BYTE_BUDGET = 20 * 1024 * 1024;
 //
 // `versions` is [{ vid, ts, size }] in any order; returns the vids to
 // delete. Pure — `nowTs` is injected so tests control the clock.
-export function pruneVersions(versions, nowTs, { byteBudget = DEFAULT_BYTE_BUDGET } = {}) {
+export function pruneVersions(versions: any[], nowTs: number, { byteBudget = DEFAULT_BYTE_BUDGET } = {}) {
   if (!versions || versions.length === 0) return [];
   // Oldest first; vid (autoIncrement) breaks same-ts ties in insert order.
-  const sorted = versions.slice().sort((a, b) => a.ts - b.ts || a.vid - b.vid);
+  const sorted = versions.slice().sort((a: { ts: number; vid: number; }, b: { ts: number; vid: number; }) => a.ts - b.ts || a.vid - b.vid);
   const keep = new Set();
   const seenBuckets = new Set();
   for (const v of sorted) {
@@ -76,13 +76,13 @@ export function pruneVersions(versions, nowTs, { byteBudget = DEFAULT_BYTE_BUDGE
   const newest = sorted[sorted.length - 1];
   keep.add(newest.vid);
   // Byte budget: shed oldest kept versions until under budget.
-  const kept = sorted.filter((v) => keep.has(v.vid));
-  let total = kept.reduce((sum, v) => sum + (v.size || 0), 0);
+  const kept = sorted.filter((v: { vid: unknown; }) => keep.has(v.vid));
+  let total = kept.reduce((sum: any, v: { size: any; }) => sum + (v.size || 0), 0);
   for (const v of kept) {
     if (total <= byteBudget) break;
     if (v.vid === newest.vid) break;
     keep.delete(v.vid);
     total -= v.size || 0;
   }
-  return sorted.filter((v) => !keep.has(v.vid)).map((v) => v.vid);
+  return sorted.filter((v: { vid: unknown; }) => !keep.has(v.vid)).map((v: { vid: any; }) => v.vid);
 }

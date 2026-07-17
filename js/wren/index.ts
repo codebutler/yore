@@ -25,7 +25,7 @@
 import createWrenModule from "../../vendor/wren/wren.mjs";
 import { loadStdlibSource, stdlibMethods, stdlibBinMethods } from "./stdlib.ts";
 
-let modulePromise = null;
+let modulePromise: Promise<{}> = null;
 function loadModule() {
   if (!modulePromise) modulePromise = createWrenModule();
   return modulePromise;
@@ -38,15 +38,15 @@ const hosts = new Map();
 const noop = () => {};
 
 globalThis.__wrenHosts = {
-  write(id, text) {
+  write(id: any, text: any) {
     const h = hosts.get(id);
     if (h) h.write(text);
   },
-  error(id, type, module, line, message) {
+  error(id: any, type: any, module: any, line: any, message: any) {
     const h = hosts.get(id);
     if (h && h.onError) h.onError(type, module, line, message);
   },
-  async call(id, name, arg) {
+  async call(id: any, name: string | number, arg: any) {
     const h = hosts.get(id);
     const fn = h && h.methods[name];
     if (!fn) return "";
@@ -57,7 +57,7 @@ globalThis.__wrenHosts = {
   // the Wren String arg) and may return a Uint8Array, an ArrayBuffer, or a
   // string (UTF-8 encoded on the way back). The C shim copies the returned
   // bytes into a fresh Wren String — no base64, no transcode.
-  async callBin(id, name, argBytes) {
+  async callBin(id: any, name: string | number, argBytes: any) {
     const h = hosts.get(id);
     const fn = h && h.binMethods[name];
     if (!fn) return new Uint8Array(0);
@@ -82,13 +82,13 @@ let tail = Promise.resolve();
  * @param {() => Promise<number>} job
  * @returns {Promise<number>}
  */
-function enqueue(job) {
+function enqueue(job: () => Promise<number>): Promise<number> {
   const p = tail.then(job, job);
   tail = p.then(noop, noop); // keep the chain alive past a failed run
   return p;
 }
 
-async function interpret(Module, id, source) {
+async function interpret(Module: { ccall: (arg0: string, arg1: string, arg2: string[], arg3: any[], arg4: { async: boolean; }) => any; _free: (arg0: any) => void; }, id: any, source: any) {
   const ptr = allocUtf8(Module, String(source ?? ""));
   try {
     return await Module.ccall("wren_vm_interpret", "number", ["number", "number"], [id, ptr], {
@@ -123,7 +123,17 @@ async function interpret(Module, id, source) {
  *   dispose: () => void,
  * }>} interpret resolves to the Wren result (0 ok / 1 compile / 2 runtime).
  */
-export async function createVM(opts = {}) {
+export async function createVM(opts: {
+    write?: (text: string) => void;
+    methods?: Record<string, (arg: string) => unknown>;
+    binMethods?: Record<string, (arg: Uint8Array) => unknown>;
+    onError?: (type: number, module: string, line: number, message: string) => void;
+    stdlib?: boolean;
+} = {}): Promise<{
+    id: number;
+    interpret: (source: string) => Promise<number>;
+    dispose: () => void;
+}> {
   const Module = await loadModule();
   const id = Module.ccall("wren_vm_new", "number", [], []);
   if (id < 0) throw new Error("wren: VM table full");
@@ -149,7 +159,7 @@ export async function createVM(opts = {}) {
   await enqueue(() => interpret(Module, id, bootstrap));
   const vm = {
     id,
-    interpret: (source) => enqueue(() => interpret(Module, id, source)),
+    interpret: (source: any) => enqueue(() => interpret(Module, id, source)),
     dispose() {
       for (const fn of vmRef.disposers) {
         try {
@@ -167,7 +177,7 @@ export async function createVM(opts = {}) {
   return vm;
 }
 
-function allocUtf8(Module, str) {
+function allocUtf8(Module: { lengthBytesUTF8: (arg0: any) => number; _malloc: (arg0: any) => any; stringToUTF8: (arg0: any, arg1: any, arg2: any) => void; }, str: string) {
   const bytes = Module.lengthBytesUTF8(str) + 1;
   const ptr = Module._malloc(bytes);
   Module.stringToUTF8(str, ptr, bytes);

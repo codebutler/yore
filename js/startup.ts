@@ -39,7 +39,7 @@ export async function runStartupItems() {
   // Sort by name for predictable launch order. Folders / aliases /
   // shortcuts all route through openEntry, which already knows how to
   // dispatch each type — there's nothing startup-specific in here.
-  items.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  items.sort((a: { name: any; }, b: { name: any; }) => (a.name || "").localeCompare(b.name || ""));
   for (const entry of items) {
     try {
       await openEntry(entry);

@@ -27,13 +27,13 @@
 // (whose `files` list also exempts it from the no-DOM gate), zero `any`.
 
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
-import * as vnet from "../../../vnet/index.js";
+import * as vnet from "../../../vnet/index.ts";
 import { getInstalledImage, imageName } from "../image-store.ts";
-import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.js";
-import { qcodeForKeyEvent } from "./qemu-keymap.js";
+import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.ts";
+import { qcodeForKeyEvent } from "./qemu-keymap.ts";
 import { mountGuestScreen } from "./screen.ts";
-import { createNetBridge } from "./v86-net-bridge.js";
-import { createSerialBridge } from "./v86-serial-bridge.js";
+import { createNetBridge } from "./v86-net-bridge.ts";
+import { createSerialBridge } from "./v86-serial-bridge.ts";
 import type {
   Backend,
   ImageAsset,
@@ -193,7 +193,7 @@ export const qemuBackend: Backend = {
     const screen = mountGuestScreen(container, canvas);
     const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
 
-    const worker = new Worker(new URL("./qemu-worker.js", import.meta.url), {
+    const worker = new Worker(new URL("./qemu-worker.ts", import.meta.url), {
       type: "module",
     });
 

@@ -252,7 +252,7 @@ async function networkSpec() {
   // to know they need to dial via the tray.
   const openNetwork = async () => {
     try {
-      const m = await import("../net-fs/bootstrap.js");
+      const m = await import("../net-fs/bootstrap.ts");
       m.ensureNetworkForBrowse();
     } catch (e) {
       console.warn("[desktop] net-fs ensure failed:", e);
@@ -515,12 +515,12 @@ export async function initDesktop() {
   // safe — once the user dials (via Buzz / the tray icon / the
   // Network desktop icon below), the cb-netfs lobby joins and peers
   // populate /Network.
-  import("../net-fs/bootstrap.js")
+  import("../net-fs/bootstrap.ts")
     .then((m) => m.start())
     .catch((e) => console.warn("[desktop] net-fs bootstrap failed:", e));
   // Same deal for the in-world web (net-web): joins its room once online so
   // Surf can discover peers' servers, and serves our own site if configured.
-  import("../net-web/bootstrap.js")
+  import("../net-web/bootstrap.ts")
     .then((m) => m.start())
     .catch((e) => console.warn("[desktop] net-web bootstrap failed:", e));
   await rerender();

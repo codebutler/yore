@@ -4,7 +4,7 @@
 // bun-test rule. See .claude/rules/gui-apps.md "Views are UI-only".
 
 import { list as vfsList } from "../../vfs/index.js";
-import { kvSnapshot, kvVersionedKeys } from "../../net-web/storage.js";
+import { kvSnapshot, kvVersionedKeys } from "../../net-web/storage.ts";
 
 export interface FileTreeNode {
   id: string;

@@ -12,9 +12,9 @@ import {
   BUNKER_HP_MAX,
   SUPER_BUNKER_HP_MAX,
   TURRET_HP_MAX,
-} from "./game.js";
-import { UNITS } from "./units.js";
-import { HELICOPTER_RIGHT, HELICOPTER_LEFT, PARACHUTE, drawSprite, drawRotor } from "./sprites.js";
+} from "./game.ts";
+import { UNITS } from "./units.ts";
+import { HELICOPTER_RIGHT, HELICOPTER_LEFT, PARACHUTE, drawSprite, drawRotor } from "./sprites.ts";
 
 // Day/night cycle period. 4 minutes is long enough that a single match
 // usually sees one full transition; the player notices the color drift

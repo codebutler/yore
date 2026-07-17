@@ -12,7 +12,7 @@
 // independently in tsconfig.drivers.json).
 
 import { write as vfsWrite, stat as vfsStat } from "../../vfs/index.js";
-import { FILTERS, applyNoBg } from "./filters.js";
+import { FILTERS, applyNoBg } from "./filters.ts";
 import * as seg from "./segmenter.ts";
 
 // One entry of filters.js's FILTERS table (checkJs:false — typed at the seam).
@@ -52,7 +52,7 @@ export function createCamDriver(hostEl: unknown, cb: CamCallbacks): CamDriver {
   // filter (chunky filters want pixelated, PHOTO/CRT want smooth).
   canvas.style.cssText =
     "position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;image-rendering:auto;";
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
 
   const video = document.createElement("video");
   video.autoplay = true;
@@ -78,7 +78,9 @@ export function createCamDriver(hostEl: unknown, cb: CamCallbacks): CamDriver {
   const samplerCanvas = document.createElement("canvas");
   const sampler = {
     canvas: samplerCanvas,
-    ctx: samplerCanvas.getContext("2d", { willReadFrequently: true }),
+    ctx: samplerCanvas.getContext("2d", {
+      willReadFrequently: true,
+    }) as CanvasRenderingContext2D,
   };
 
   const state = {

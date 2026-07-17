@@ -25,7 +25,7 @@ import {
   type WindowChrome,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { CATEGORIES } from "./categories.js";
+import { CATEGORIES } from "./categories.ts";
 import { VIEW_NAMES, VIEW_LABELS, type ViewName } from "./calendar-model.ts";
 
 export interface CalendarViewOpts {

@@ -55,7 +55,7 @@ import {
   showWindowGroup,
 } from "../../window-actions.js";
 import { alertDialog } from "../../dialog.js";
-import { createVfsMirror } from "../../wasm-fs/index.js";
+import { createVfsMirror } from "../../wasm-fs/index.ts";
 import { buildGuestFrame } from "./view.ts";
 import { makeMirrorBridge, wrapVfsForMirror, type GuestFs } from "./mirror.ts";
 import { wineCursorDebug, type WineDecorations } from "./settings.ts";
@@ -313,7 +313,7 @@ function installCursorHook(W: WineAssemblyCtor): void {
 function ensureWasmModule(W: WineAssemblyCtor): Promise<WebAssembly.Module> {
   if (!W._wasmModulePromise) {
     W._wasmModulePromise = new Promise<WebAssembly.Module>((resolve, reject) => {
-      const worker = new Worker(new URL("./wat-worker.js", import.meta.url));
+      const worker = new Worker(new URL("./wat-worker.ts", import.meta.url));
       const fail = (msg: string) => {
         W._wasmModulePromise = undefined; // allow a retry after a failure
         worker.terminate();

@@ -23,9 +23,9 @@
 // doom-window.ts (the DOM-owning canvas/picker driver) imports its real
 // exported types instead of casting `as unknown as` a local interface.
 
-import { readVfsTree } from "../../wasm-fs/index.js";
-import { routeWindowTitle, dropEngineEventListeners } from "../../wasm-canvas.js";
-import { releaseSlot } from "../../emscripten-slot.js";
+import { readVfsTree } from "../../wasm-fs/index.ts";
+import { routeWindowTitle, dropEngineEventListeners } from "../../wasm-canvas.ts";
+import { releaseSlot } from "../../emscripten-slot.ts";
 import { WINDOW_SEL } from "../../window-manager/window-el.js";
 import type { EmscriptenModuleConfig, EmscriptenModuleInstance } from "../../emscripten-types.ts";
 

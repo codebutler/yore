@@ -23,7 +23,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { createSeekBar } from "../../components/seek-bar.js";
+import { createSeekBar } from "../../components/seek-bar.ts";
 import { storage } from "../../app-state.js";
 import { readURL as vfsReadURL } from "../../vfs/index.js";
 import { isMobile } from "../../mobile.js";

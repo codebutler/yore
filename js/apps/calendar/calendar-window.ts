@@ -19,7 +19,7 @@ import {
   WEEKDAY_SHORT,
   WEEKDAY_LABELS,
   MONTH_LABELS,
-} from "./util/date.js";
+} from "./util/date.ts";
 import { now } from "../../time.js";
 
 export interface CalendarDriverOpts {

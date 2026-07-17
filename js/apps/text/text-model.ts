@@ -3,7 +3,7 @@
 // widget, VFS, or DOM here (bun-testable leaf per the toolkit rule); the view
 // consumes these, index.ts drives them.
 
-import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
+import { mdToHtml, wrapMarkdownHtml } from "../../markdown.ts";
 
 // Editor/preview split, stored as the editor's fraction of the row width so it
 // adapts to window resizes. Shared across all preview windows (the SplitView

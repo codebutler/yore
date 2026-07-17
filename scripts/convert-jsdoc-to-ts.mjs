@@ -39,11 +39,14 @@ if (!mode || files.length === 0) {
 
 if (mode === "--rewrite-specifiers") {
   // Deterministic string rewrite of references to the renamed modules.
-  // Matches quoted specifiers ending in /<base>.js (or exactly ./<base>.js).
-  const targets = files.map((f) => basename(f).replace(/\.ts$/, ".js"));
+  // Single pass: match ANY quoted specifier ending in .js, resolve it against
+  // the referencing file, and rewrite the suffix only when it resolves to one
+  // of the renamed files. O(files) regardless of how many targets there are.
+  const renamedJs = new Set(files.map((f) => f.replace(/\.ts$/, ".js")));
   const roots = ["js", "sdk", "scripts", "index.html", "sw.js"];
   const exts = new Set([".js", ".ts", ".mjs", ".html"]);
   const hits = [];
+  const SPEC_RE = /(["'`])((?:\.{1,2}|\/js|\/sdk)[^"'`\n]*)\.js\1/g;
   const walk = (p) => {
     const st = statSync(p);
     if (st.isDirectory()) {
@@ -52,36 +55,29 @@ if (mode === "--rewrite-specifiers") {
       return;
     }
     if (![...exts].some((x) => p.endsWith(x))) return;
-    let src = readFileSync(p, "utf8");
     let changed = false;
-    for (const t of targets) {
-      // "./foo.js" | "../x/foo.js" | "/js/.../foo.js" in quotes — rewrite the
-      // .js suffix only when the path segment matches the renamed basename.
-      const re = new RegExp(`(["'\`])((?:[^"'\`]*/)?${t.replace(".js", "")})\\.js\\1`, "g");
-      const next = src.replace(re, (m, q, stem) => {
-        // Only rewrite if the referenced file IS one of the renamed ones:
-        // resolve relative to the referencing file when path is relative.
-        const spec = `${stem}.js`;
-        let abs;
-        if (spec.startsWith(".")) abs = resolve(dirname(p), spec);
-        else if (spec.startsWith("/")) abs = resolve(process.cwd(), spec.slice(1));
-        else return m; // bare specifier — not ours
-        const renamed = files.some((f) => f.replace(/\.ts$/, ".js") === abs);
-        if (!renamed) return m;
-        changed = true;
-        return `${q}${stem}.ts${q}`;
-      });
-      src = next;
-    }
+    const src = readFileSync(p, "utf8");
+    const next = src.replace(SPEC_RE, (m, q, stem) => {
+      const spec = `${stem}.js`;
+      let abs;
+      if (spec.startsWith(".")) abs = resolve(dirname(p), spec);
+      else if (spec.startsWith("/")) abs = resolve(process.cwd(), spec.slice(1));
+      else return m;
+      if (!renamedJs.has(abs)) return m;
+      changed = true;
+      return `${q}${stem}.ts${q}`;
+    });
     if (changed) {
-      writeFileSync(p, src);
+      writeFileSync(p, next);
       hits.push(relative(process.cwd(), p));
     }
   };
   for (const r of roots) {
-    try { walk(resolve(r)); } catch {}
+    try {
+      walk(resolve(r));
+    } catch {}
   }
-  console.log(`rewrote specifiers in ${hits.length} file(s):\n` + hits.map((h) => "  " + h).join("\n"));
+  console.log(`rewrote specifiers in ${hits.length} file(s)`);
   process.exit(0);
 }
 

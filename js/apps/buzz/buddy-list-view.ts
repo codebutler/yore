@@ -25,7 +25,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
-import { activityProp } from "../../activity.js";
+import { activityProp } from "../../activity.ts";
 import { STATUS_LABEL } from "./buzz-model.ts";
 import type { BuzzStore, RoomListItem, RosterRec } from "./store.ts";
 

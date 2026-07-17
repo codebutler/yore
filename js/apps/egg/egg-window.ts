@@ -12,9 +12,9 @@
 // ./render.js, ./menu.js, ./sprites.js, ./state.js — index.ts owns the sim +
 // alerts + tray services; this driver only owns the device DOM + render loop.
 
-import { drawLCD, startRenderLoop, stopRenderLoop } from "./render.js";
-import { handleButton } from "./menu.js";
-import { getState } from "./state.js";
+import { drawLCD, startRenderLoop, stopRenderLoop } from "./render.ts";
+import { handleButton } from "./menu.ts";
+import { getState } from "./state.ts";
 
 // The classic style.css device rules, verbatim (bare selectors — the shadow
 // root is the scope, so the leading-indent `.tama-*` selectors apply directly).

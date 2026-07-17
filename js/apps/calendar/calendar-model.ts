@@ -2,7 +2,7 @@
 // DOM drivers. Kept dependency-light (only util/date.js, itself a browser-free
 // leaf) so it imports clean under `bun test`. No widget, no DOM, no store.
 
-import { startOfWeek, addDays, formatMonthYear, formatDateLong } from "./util/date.js";
+import { startOfWeek, addDays, formatMonthYear, formatDateLong } from "./util/date.ts";
 
 export type ViewName = "month" | "week" | "day" | "agenda";
 

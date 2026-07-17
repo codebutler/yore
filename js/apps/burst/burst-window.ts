@@ -59,8 +59,8 @@ import {
   styleFromObject,
   applyStyle as applyStyleModel,
   addStyle,
-} from "./model.js";
-import { serialize, parse } from "./serialize.js";
+} from "./model.ts";
+import { serialize, parse } from "./serialize.ts";
 import { renderDoc, drawSelection, drawPathEdit, pathData } from "./render.ts";
 import {
   createPanelsView,
@@ -77,8 +77,8 @@ import {
   type BurstPanelsCallbacks,
   type BurstPanelsHandle,
 } from "./panels.ts";
-import { createHistory, historyKeydown } from "../../undo-history.js";
-import { markDocumentEdited } from "../../document-window.js";
+import { createHistory, historyKeydown } from "../../undo-history.ts";
+import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { isTextInput } from "../../keyboard.js";
 import { activateWindow } from "../../windows.js";
 import { readById, readBlob, writeById, isWritablePath } from "../../vfs/index.js";
@@ -182,8 +182,8 @@ export interface BurstWin extends HTMLElement {
   // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
   // fails to resolve — still sees the members it drives on the opaque handle.
   dataset: Record<string, string | undefined>;
-  _history?: unknown;
-  _revert?: unknown;
+  _history?: DocWin["_history"];
+  _revert?: DocWin["_revert"];
 }
 
 // The shared mutable per-window record. share.js reads .share/.serializeDoc/.win.
@@ -933,7 +933,7 @@ function onPointerUp(entry: BurstEntry, e: PointerEvent): void {
     entry.marquee = null;
     if (drag.rect && drag.rect.w >= MIN_SIZE && drag.rect.h >= MIN_SIZE) {
       entry.history?.record();
-      addSlice(entry.doc, drag.rect);
+      addSlice(entry.doc, drag.rect, "");
       scheduleSave(entry);
     }
     setTool(entry, "select");
@@ -1153,7 +1153,7 @@ function nudgeSelection(entry: BurstEntry, dx: number, dy: number): void {
 }
 
 function addToActiveLayer(entry: BurstEntry, obj: BurstObj): void {
-  let idx = layerIndex(entry.doc, entry.activeLayerId);
+  let idx = layerIndex(entry.doc, entry.activeLayerId as BurstId);
   if (idx < 0) idx = entry.doc.layers.length - 1;
   addObject(entry.doc, obj, idx);
 }
@@ -1161,7 +1161,7 @@ function addToActiveLayer(entry: BurstEntry, obj: BurstObj): void {
 function addLayerAction(entry: BurstEntry): void {
   if (entry.readOnly) return;
   entry.history?.record();
-  const layer = addLayer(entry.doc) as BurstLayer;
+  const layer = addLayer(entry.doc, undefined) as BurstLayer;
   entry.activeLayerId = layer.id;
   renderAll(entry);
   scheduleSave(entry);
@@ -1172,7 +1172,7 @@ function deleteLayerAction(entry: BurstEntry): void {
   entry.history?.record();
   const layer = entry.doc.layers.find((l) => l.id === entry.activeLayerId);
   if (layer) for (const o of layer.objects) entry.selectedIds.delete(o.id);
-  removeLayer(entry.doc, entry.activeLayerId);
+  removeLayer(entry.doc, entry.activeLayerId as BurstId);
   entry.activeLayerId = entry.doc.layers[entry.doc.layers.length - 1].id;
   if (entry.selectedId != null && !findById(entry.doc, entry.selectedId)) entry.selectedId = null;
   renderAll(entry);
@@ -1193,7 +1193,7 @@ async function booleanSelection(entry: BurstEntry, op: string): Promise<void> {
   if (entry.readOnly) return;
   const ordered = orderedSelection(entry);
   if (ordered.length < 2) return;
-  const { canBoolean, booleanOp } = await import("./boolean.js");
+  const { canBoolean, booleanOp } = await import("./boolean.ts");
   if (!ordered.every(canBoolean)) return;
   const result = booleanOp(entry.doc, ordered, op) as BurstObj | null;
   if (!result) return;
@@ -1211,7 +1211,7 @@ function createSymbolAction(entry: BurstEntry): void {
   const ordered = orderedSelection(entry);
   if (!ordered.length) return;
   entry.history?.record();
-  const res = createSymbolFromSelection(entry.doc, ordered) as { instance: BurstObj } | null;
+  const res = createSymbolFromSelection(entry.doc, ordered, "") as { instance: BurstObj } | null;
   if (!res) return;
   for (const o of ordered) removeById(entry.doc, o.id);
   addToActiveLayer(entry, res.instance);
@@ -1243,7 +1243,7 @@ function deleteSymbolAction(entry: BurstEntry, symbolId: BurstId): void {
 
 function enterSymbolEdit(entry: BurstEntry, instance: BurstObj): void {
   if (entry.readOnly || entry.symbolEdit) return;
-  const symbol = findSymbol(entry.doc, instance.symbolId) as BurstSymbol | null;
+  const symbol = findSymbol(entry.doc, instance.symbolId as BurstId) as BurstSymbol | null;
   if (!symbol) return;
   entry.history?.record();
   entry.symbolEdit = {

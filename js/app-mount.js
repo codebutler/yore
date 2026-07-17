@@ -493,7 +493,7 @@ async function doMountWindow(manifest) {
   // before that call). The shared base (base/icons/cb-window CSS,
   // tokens/cursors inherit for free) is prepended to the app's own sheet(s)
   // from manifest.styles; an app with no styles gets just the base.
-  const { resolveAppSheets } = await import("./app-styles.js");
+  const { resolveAppSheets } = await import("./app-styles.ts");
   surface._appSheets = await resolveAppSheets(manifest.styles, {
     layeredBase: manifest.layeredBase,
   });
@@ -535,7 +535,7 @@ async function doMountWindow(manifest) {
       installDocumentRename,
       installDocumentDirtyTracking,
       openDocumentMenu,
-    } = await import("./document-window.js");
+    } = await import("./document-window.ts");
     installDocumentClose(win, manifest.document);
     installDocumentRename(win, manifest.document);
     installDocumentDirtyTracking(win, manifest.document);

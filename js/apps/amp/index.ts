@@ -49,9 +49,9 @@ import {
 } from "../../taskbar/tray.js";
 import { openMenu, openContextMenu } from "../../../sdk/gui/menu.ts";
 import { openApp, toggleAppVisibility, quitApp } from "../../app-registry.js";
-import { setMusic, clearMusic } from "../../activity.js";
-import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.js";
-import { createBackend } from "./backend.js";
+import { setMusic, clearMusic } from "../../activity.ts";
+import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.ts";
+import { createBackend } from "./backend.ts";
 import {
   BACKEND_OPTIONS,
   formatTime,

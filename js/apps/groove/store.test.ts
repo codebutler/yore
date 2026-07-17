@@ -12,7 +12,7 @@ const memStore = new Map<string, string>();
 };
 
 const { clampBpm, blankPattern, loadState, saveState, STEP_COUNT } = await import("./store.ts");
-const { VOICES } = await import("./drums.js");
+const { VOICES } = await import("./drums.ts");
 
 const STORAGE_KEY = "cb-groove-state";
 

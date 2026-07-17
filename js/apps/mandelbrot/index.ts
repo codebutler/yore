@@ -12,7 +12,7 @@
 // (continuous escape time) softens the contour bands so they don't
 // alias at the boundary.
 
-import { getObstacleRects as getDesktopObstacleRects } from "../../desktop-obstacles.js";
+import { getObstacleRects as getDesktopObstacleRects } from "../../desktop-obstacles.ts";
 import { pushHandler, isTextInput } from "../../keyboard.js";
 
 const SIM_SCALE = 4; // px per sim cell; Mandelbrot is expensive, so 4 stays under ~80k cells

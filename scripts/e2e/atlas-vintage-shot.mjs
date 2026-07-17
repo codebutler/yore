@@ -35,10 +35,10 @@ await page.waitForTimeout(900);
 // Pre-install the fixture under the edition's real package identity so the
 // menu's entry mounts it offline (the channel fetch fails fast via the shim).
 const info = await page.evaluate(async ({ base, fix, edition, label }) => {
-  const { installCore } = await import("/js/packages/install.js");
-  const { verifyBytes, sha256Hex } = await import("/js/packages/verify.js");
+  const { installCore } = await import("/js/packages/install.ts");
+  const { verifyBytes, sha256Hex } = await import("/js/packages/verify.ts");
   const vfs = await import("/js/vfs/index.js");
-  const { mountIso, ejectIso } = await import("/js/vfs/iso-mount.js");
+  const { mountIso, ejectIso } = await import("/js/vfs/iso-mount.ts");
   const buf = new Uint8Array(await (await fetch(base + fix)).arrayBuffer());
   const entry = {
     pkgId: edition, title: `Atlas USA ${label.split(" ")[0]}`, isoName: `${edition}.iso`,

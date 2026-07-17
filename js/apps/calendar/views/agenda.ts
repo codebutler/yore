@@ -7,9 +7,9 @@
 // bounded.
 
 import { Box, accent, fg, type Widget } from "../../../../sdk/gui/toolkit.ts";
-import { startOfDay, addDays, sameDay, formatDateLong, formatTimeRange } from "../util/date.js";
-import { categoryColor } from "../categories.js";
-import { expandEvents } from "../recurrence.js";
+import { startOfDay, addDays, sameDay, formatDateLong, formatTimeRange } from "../util/date.ts";
+import { categoryColor } from "../categories.ts";
+import { expandEvents } from "../recurrence.ts";
 import { now } from "../../../time.js";
 import type { CalEvent } from "./common.ts";
 
@@ -67,7 +67,7 @@ export function buildAgendaView({ focusDate, events: rawEvents, onEdit }: Agenda
 }
 
 function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
-  const color = categoryColor(ev.category);
+  const color = categoryColor(ev.category ?? "other");
   const swatch = new Box().w(8).h(8).rounded(2).flexNone().bg(color);
   const timeCell = new Box()
     .color(fg(0.75))

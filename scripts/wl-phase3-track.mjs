@@ -48,7 +48,7 @@ for (let i = 0; i < 8; i++) {
 }
 
 await page.evaluate(async () => {
-  const mod = await import("/js/linux/wayland-compositor.js");
+  const mod = await import("/js/linux/wayland-compositor.ts");
   window.__comp = await mod.getWaylandCompositor();
 });
 // Wait for the canvas to paint.

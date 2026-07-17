@@ -9,11 +9,11 @@
 
 import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { current } from "../../identity.js";
-import { identiconSvg } from "../../identicon.js";
-import { getStatus, getRoster, getRecord, findPeerByPubkey } from "../../buzz/presence.js";
-import { getLobbyActions, sign, newMsgId } from "../../buzz/net.js";
+import { identiconSvg } from "../../identicon.ts";
+import { getStatus, getRoster, getRecord, findPeerByPubkey } from "../../buzz/presence.ts";
+import { getLobbyActions, sign, newMsgId } from "../../buzz/net.ts";
 import { SELF } from "../../network/index.js";
-import { messageDing } from "../../buzz/sounds.js";
+import { messageDing } from "../../buzz/sounds.ts";
 import {
   addMessage,
   updateMessage,
@@ -23,7 +23,7 @@ import {
   removeBuddy as storageRemoveBuddy,
   allBuddies,
   warningsFor,
-} from "./storage.js";
+} from "./storage.ts";
 import {
   roomMembers,
   roomTopic,
@@ -32,8 +32,8 @@ import {
   leaveRoom,
   sendChatMessage,
   emitInput,
-} from "./rooms.js";
-import { CURATED_ROOMS } from "./curated-rooms.js";
+} from "./rooms.ts";
+import { CURATED_ROOMS } from "./curated-rooms.ts";
 import {
   containsMentionOf,
   imScope,
@@ -253,14 +253,14 @@ export function createBuzzStore(): BuzzStore {
     body: Body;
     ts: number;
     peerId: string;
-    signingPrivateKey: string;
+    signingPrivateKey: CryptoKey;
   }): Promise<void> {
     const payload = { msgId: opts.msgId, body: opts.body, ts: opts.ts };
     const sig = await sign(payload, opts.signingPrivateKey);
     const actions = getLobbyActions();
     if (!actions) return;
     try {
-      await actions.sendIm({ ...payload, sig }, opts.peerId);
+      await actions.sendIm?.({ ...payload, sig }, opts.peerId);
     } catch (e) {
       console.warn("[Buzz] im send failed", e);
     }
@@ -513,7 +513,7 @@ export function createBuzzStore(): BuzzStore {
       const actions = getLobbyActions();
       if (!actions) return;
       try {
-        await actions.sendTyping({ ...payload, sig }, peerId);
+        await actions.sendTyping?.({ ...payload, sig }, peerId);
       } catch (e) {
         console.warn("[Buzz] typing send failed", e);
       }
@@ -542,7 +542,7 @@ export function createBuzzStore(): BuzzStore {
       const actions = getLobbyActions();
       if (!actions) return;
       try {
-        await actions.sendRead({ ...payload, sig }, peerId);
+        await actions.sendRead?.({ ...payload, sig }, peerId);
       } catch (e) {
         console.warn("[Buzz] read receipt failed", e);
       }
@@ -677,7 +677,7 @@ export function createBuzzStore(): BuzzStore {
     async roomSend(slug, text) {
       // Notify scripts of the typed line (mIRC ON INPUT) first.
       emitInput(slug, text);
-      const scripts = await import("./scripts/index.js");
+      const scripts = await import("./scripts/index.ts");
       const action = /^\/me\s+([\s\S]+)$/.exec(text);
       if (action) {
         const t = await scripts.applyTransforms(slug, action[1]);

@@ -14,12 +14,12 @@ import * as tray from "../../taskbar/tray.js";
 import { quitApp } from "../../app-registry.js";
 import { createWireStore } from "./store.ts";
 import { buildWireView, type WireViewHandle } from "./view.ts";
-import * as net from "./net.js";
-import * as library from "./library.js";
-import * as peerState from "./peer-state.js";
-import * as transfer from "./transfer.js";
-import * as lobby from "./lobby.js";
-import * as wishlist from "./wishlist.js";
+import * as net from "./net.ts";
+import * as library from "./library.ts";
+import * as peerState from "./peer-state.ts";
+import * as transfer from "./transfer.ts";
+import * as lobby from "./lobby.ts";
+import * as wishlist from "./wishlist.ts";
 
 const APP_ID = "wire";
 const TRAY_ID = "wire";

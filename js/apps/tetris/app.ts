@@ -11,7 +11,7 @@
 
 import { mountWindow, getSingletonWindow } from "../../app-mount.js";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import * as ToyShellRaw from "../../lib/toy-shell.js";
+import * as ToyShellRaw from "../../lib/toy-shell.ts";
 import type {
   CreateGameFn,
   ToyGameHandle,
@@ -20,8 +20,8 @@ import type {
   ToyShellModule,
 } from "../../lib/toy-shell-types.ts";
 import { importCss } from "../../css-import.js";
-import { createGame as createGameRaw } from "./game.js";
-import * as musicRaw from "./audio.js";
+import { createGame as createGameRaw } from "./game.ts";
+import * as musicRaw from "./audio.ts";
 
 const ToyShell = ToyShellRaw as unknown as ToyShellModule;
 const createGame = createGameRaw as unknown as CreateGameFn;

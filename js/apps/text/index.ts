@@ -24,18 +24,18 @@ import { frontmostWindow } from "../../window-manager/index.js";
 import { on as busOn } from "../../bus.js";
 import { getAllInstanceWindows } from "../../app-mount.js";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
-import { markDocumentEdited } from "../../document-window.js";
-import * as share from "./share.js";
+import { markDocumentEdited } from "../../document-window.ts";
+import * as share from "./share.ts";
 import {
   createVoice,
   preferredEngine,
   preferredRate,
   setPreferredEngine,
-} from "../../tts/index.js";
-import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.js";
-import { splitSpeechChunks } from "../../tts/chunk.js";
-import { makeShareInfo } from "../../collab/share-dialogs.js";
-import { buildJoinUrl } from "../../collab/invite.js";
+} from "../../tts/index.ts";
+import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.ts";
+import { splitSpeechChunks } from "../../tts/chunk.ts";
+import { makeShareInfo } from "../../collab/share-dialogs.ts";
+import { buildJoinUrl } from "../../collab/invite.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
 import { bindPageHide } from "./text-window.ts";
 import {
@@ -102,7 +102,7 @@ export function create() {
       async build(win: any, format: string) {
         const text = (win._instance as TextEntry | undefined)?.view.editor.getValue() ?? "";
         if (format === "md") return text; // already plain text / markdown
-        const { pdfFromText } = await import("../../export-pdf.js");
+        const { pdfFromText } = await import("../../export-pdf.ts");
         return pdfFromText(text);
       },
     },
@@ -216,12 +216,12 @@ export function create() {
     let target = path;
     if (!target) {
       // Cold launch: restore every persisted draft as its own window.
-      const { restoreDrafts, createDraft } = await import("../../document-window.js");
+      const { restoreDrafts, createDraft } = await import("../../document-window.ts");
       if (getAllInstanceWindows("text").length === 0) {
-        const opened = await restoreDrafts(textDocumentCfg);
+        const opened = await restoreDrafts(textDocumentCfg as Parameters<typeof restoreDrafts>[0]);
         if (opened > 0) return;
       }
-      target = await createDraft(textDocumentCfg);
+      target = await createDraft(textDocumentCfg as Parameters<typeof createDraft>[0]);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
@@ -599,7 +599,7 @@ export function create() {
   async function openUrl(url: unknown): Promise<void> {
     const u = url instanceof URL ? url : null;
     if (!u) return;
-    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.js");
+    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.ts");
     const params = parseJoinParams(u);
     if (!params) return;
     const roomId = await roomIdForSecret(params.secret);
@@ -666,8 +666,8 @@ export function create() {
 
   async function newDoc(args: { text?: string } = {}): Promise<string> {
     bindLifecycleListeners();
-    const { createDraft } = await import("../../document-window.js");
-    const target = await createDraft(textDocumentCfg);
+    const { createDraft } = await import("../../document-window.ts");
+    const target = await createDraft(textDocumentCfg as Parameters<typeof createDraft>[0]);
     await show(target);
     const text = typeof args.text === "string" ? args.text : "";
     if (text) {

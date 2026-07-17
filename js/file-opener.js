@@ -107,7 +107,7 @@ function isIsoEntry(entry) {
 }
 
 async function mountAndOpenIso(entry) {
-  const { mountIso } = await import("./vfs/iso-mount.js");
+  const { mountIso } = await import("./vfs/iso-mount.ts");
   try {
     const volPath = await mountIso(entry);
     const vol = await vfsStat(volPath);
@@ -250,7 +250,7 @@ export async function openEntry(entry) {
     if (fileApp) return openViaApp(fileApp, entry);
 
     // Nothing handles it — let the user choose (or save to disk).
-    const { openWithDialog } = await import("./open-with-dialog.js");
+    const { openWithDialog } = await import("./open-with-dialog.ts");
     return openWithDialog(entry);
   }
 

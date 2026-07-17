@@ -5,13 +5,13 @@
       "label": "Core",
       "modules": [
         {
-          "path": "js/activity.js",
+          "path": "js/activity.ts",
           "title": "activity",
           "blurb": "Local \"what is this user doing right now\" broker.",
           "exports": ["TOPIC_ACTIVITY", "activityProp", "setMusic", "clearMusic", "getActivity"]
         },
         {
-          "path": "js/address-book.js",
+          "path": "js/address-book.ts",
           "title": "address-book",
           "blurb": "Address Book — canonical \"people directory\" data layer.",
           "exports": [
@@ -93,7 +93,7 @@
           "exports": ["storage"]
         },
         {
-          "path": "js/app-styles.js",
+          "path": "js/app-styles.ts",
           "title": "app-styles",
           "blurb": "Shared stylesheet bundle adopted into every isolated app's shadow root.",
           "exports": [
@@ -168,7 +168,7 @@
           "exports": ["registerLayer", "enterSaverMode", "exitSaverMode", "isSaverMode"]
         },
         {
-          "path": "js/clipart.js",
+          "path": "js/clipart.ts",
           "title": "clipart",
           "blurb": "Clipart — picker dialog for inserting bundled SVG clipart.",
           "exports": ["openClipartPicker"]
@@ -180,7 +180,7 @@
           "exports": ["getClipboardText", "copyText", "initClipboard"]
         },
         {
-          "path": "js/code-editor.js",
+          "path": "js/code-editor.ts",
           "title": "code-editor",
           "blurb": "Shared CodeMirror 6 editor for the in-world-web page editors (Weave, and Text).",
           "exports": ["createCodeEditor"]
@@ -198,7 +198,7 @@
           "exports": ["cursorPosition"]
         },
         {
-          "path": "js/cursor-colors.js",
+          "path": "js/cursor-colors.ts",
           "title": "cursor-colors",
           "blurb": "Deterministic pubkey → color mapping for multi-user cursor rendering.",
           "exports": ["cursorColorForPubkey"]
@@ -210,7 +210,7 @@
           "exports": ["installCursorPaths"]
         },
         {
-          "path": "js/desktop-obstacles.js",
+          "path": "js/desktop-obstacles.ts",
           "title": "desktop-obstacles",
           "blurb": "Shared \"what are the windows / dock / chrome doing right now\" service.",
           "exports": ["getObstacleRects", "getObstacleCellSet", "fillObstacleMask"]
@@ -236,13 +236,13 @@
           "exports": ["diffLines", "collapseContext"]
         },
         {
-          "path": "js/doc-export.js",
+          "path": "js/doc-export.ts",
           "title": "doc-export",
           "blurb": "Shared \"Export\" for document-window apps (Text/Page/Slide/Sheet/Paint).",
           "exports": ["buildExportMenuItem", "runExport"]
         },
         {
-          "path": "js/document-window.js",
+          "path": "js/document-window.ts",
           "title": "document-window",
           "blurb": "System-level \"Document window\" helper.",
           "exports": [
@@ -278,13 +278,19 @@
           ]
         },
         {
-          "path": "js/emscripten-slot.js",
+          "path": "js/emscripten-slot.ts",
           "title": "emscripten-slot",
           "blurb": "Exclusive slot for classic-script SDL/emscripten engines.",
           "exports": ["EngineBusyError", "acquireSlot", "releaseSlot"]
         },
         {
-          "path": "js/export-pdf.js",
+          "path": "js/emscripten-types.ts",
+          "title": "emscripten-types",
+          "blurb": "Type-only declarations for the emscripten/SDL glue's Module shape, shared by pc's classic-script engine drivers (DOOM…",
+          "exports": []
+        },
+        {
+          "path": "js/export-pdf.ts",
           "title": "export-pdf",
           "blurb": "PDF generation for the document-window Export feature.",
           "exports": [
@@ -306,7 +312,7 @@
           ]
         },
         {
-          "path": "js/fancytext.js",
+          "path": "js/fancytext.ts",
           "title": "fancytext",
           "blurb": "FancyText — picker dialog + 30-style SVG renderer.",
           "exports": ["FANCY_TEXT_STYLES", "renderFancyText", "openFancyTextPicker"]
@@ -348,13 +354,19 @@
           "exports": ["followById"]
         },
         {
-          "path": "js/guest-services.js",
+          "path": "js/guest-services.ts",
           "title": "guest-services",
           "blurb": "the desktop's built-in host services on the virtual LAN.",
           "exports": ["allocCid", "getNinePServer", "ensureGuestServices"]
         },
         {
-          "path": "js/host-commands.js",
+          "path": "js/gui-app.ts",
+          "title": "gui-app",
+          "blurb": "mount an sdk/gui toolkit view inside a pc cb-window.",
+          "exports": ["windowChrome", "onWindowClose"]
+        },
+        {
+          "path": "js/host-commands.ts",
           "title": "host-commands",
           "blurb": "the shared desktop host-command registry (#106 item 5, §11–12 of docs/terminal.md).",
           "exports": ["createHostCommands", "installHostCommands"]
@@ -399,7 +411,7 @@
           ]
         },
         {
-          "path": "js/identicon.js",
+          "path": "js/identicon.ts",
           "title": "identicon",
           "blurb": "Deterministic identicon avatars derived from a user's pubkey.",
           "exports": ["identiconSvg", "identiconImg"]
@@ -441,7 +453,7 @@
           "exports": ["createModuleWorker"]
         },
         {
-          "path": "js/markdown.js",
+          "path": "js/markdown.ts",
           "title": "markdown",
           "blurb": "Markdown → HTML rendering, shared by Surf (file viewer) and Text (live preview panel).",
           "exports": ["escapeHtml", "mdToHtml", "wrapMarkdownHtml", "isHtmlPath", "wrapPageDoc"]
@@ -453,13 +465,13 @@
           "exports": ["TOPIC_META_TAP"]
         },
         {
-          "path": "js/midi-fluidsynth.js",
+          "path": "js/midi-fluidsynth.ts",
           "title": "midi-fluidsynth",
           "blurb": "FluidSynth WASM backend via js-synthesizer with the built-in SMF player.",
           "exports": ["FluidSynthBackend"]
         },
         {
-          "path": "js/midi-playback.js",
+          "path": "js/midi-playback.ts",
           "title": "midi-playback",
           "blurb": "Shared MIDI playback helpers.",
           "exports": ["unwrapRiffMidi", "firstNoteSec", "loadMidiFile", "startPlaybackLoop"]
@@ -471,7 +483,7 @@
           "exports": ["isMobile"]
         },
         {
-          "path": "js/ninep-tcp.js",
+          "path": "js/ninep-tcp.ts",
           "title": "ninep-tcp",
           "blurb": "9P2000.L over TCP on the virtual LAN.",
           "exports": ["NINEP_TCP_PORT", "createNinePFramer", "serveNinePTcp"]
@@ -483,7 +495,7 @@
           "exports": ["notify", "notifyProgress"]
         },
         {
-          "path": "js/open-with-dialog.js",
+          "path": "js/open-with-dialog.ts",
           "title": "open-with-dialog",
           "blurb": "\"Open With…\" dialog — shown when the user opens a file the system has no default handler for.",
           "exports": ["openWithDialog"]
@@ -495,7 +507,7 @@
           "exports": ["createPathBar"]
         },
         {
-          "path": "js/pixel-draw.js",
+          "path": "js/pixel-draw.ts",
           "title": "pixel-draw",
           "blurb": "Pure pixel-art drawing primitives — Bresenham line, stroked rect / ellipse, flood fill, color-pick.",
           "exports": [
@@ -508,7 +520,13 @@
           ]
         },
         {
-          "path": "js/preview-stamp.js",
+          "path": "js/places-tree.ts",
+          "title": "places-tree",
+          "blurb": "Shared \"Locations\" tree store — the places sidebar model used by BOTH Filer (js/apps/filer/) and the open/save file p…",
+          "exports": ["HOST_SLOT_ID", "isHostSlotId", "createTreeStore"]
+        },
+        {
+          "path": "js/preview-stamp.ts",
           "title": "preview-stamp",
           "blurb": "PR-preview desktop stamp — the Windows-beta \"evaluation copy\" watermark.",
           "exports": ["initPreviewStamp"]
@@ -564,13 +582,13 @@
           ]
         },
         {
-          "path": "js/shadow-selection.js",
+          "path": "js/shadow-selection.ts",
           "title": "shadow-selection",
           "blurb": "Selection helpers for contenteditable content that may live inside a window's shadow root.",
           "exports": ["editorSelection", "savedRangeWithin", "restoreRange", "selectionInside"]
         },
         {
-          "path": "js/splitter.js",
+          "path": "js/splitter.ts",
           "title": "splitter",
           "blurb": "Lightweight pane splitter — drag a thin divider between two flex children to resize them.",
           "exports": ["wireSplitter"]
@@ -624,10 +642,10 @@
           "exports": ["detectEntry"]
         },
         {
-          "path": "js/undo-history.js",
+          "path": "js/undo-history.ts",
           "title": "undo-history",
           "blurb": "Reusable snapshot-based undo/redo history for the document apps (Page, Sheet, Slide, Text, Paint).",
-          "exports": ["createHistory", "historyKeydown"]
+          "exports": ["historyKeydown"]
         },
         {
           "path": "js/url-schemes.js",
@@ -667,7 +685,7 @@
           ]
         },
         {
-          "path": "js/wasm-canvas.js",
+          "path": "js/wasm-canvas.ts",
           "title": "wasm-canvas",
           "blurb": "Shadow-DOM canvas adapter for SDL2/Emscripten apps (#201, diagnosed in PR #196).",
           "exports": [
@@ -727,19 +745,19 @@
       "label": "UI components",
       "modules": [
         {
-          "path": "js/components/cb-select.js",
+          "path": "js/components/cb-select.ts",
           "title": "cb-select",
           "blurb": "createSelect — factory for a <cb-select>-shaped select-dropdown control.",
           "exports": ["createSelect"]
         },
         {
-          "path": "js/components/seek-bar.js",
+          "path": "js/components/seek-bar.ts",
           "title": "seek-bar",
           "blurb": "Shared seek-bar component.",
           "exports": ["createSeekBar"]
         },
         {
-          "path": "js/components/virtual-list.js",
+          "path": "js/components/virtual-list.ts",
           "title": "virtual-list",
           "blurb": "Thin vanilla wrapper around @tanstack/virtual-core: renders only the visible window of a (potentially huge) flat list…",
           "exports": ["createVirtualList"]
@@ -819,19 +837,19 @@
           ]
         },
         {
-          "path": "js/vfs/iso-builder.js",
+          "path": "js/vfs/iso-builder.ts",
           "title": "iso-builder",
           "blurb": "ISO 9660 image *writer* — a thin, deterministic wrapper around the battle-tested `xorriso` CLI (replaces the former h…",
           "exports": ["buildIso"]
         },
         {
-          "path": "js/vfs/iso-mount.js",
+          "path": "js/vfs/iso-mount.ts",
           "title": "iso-mount",
           "blurb": "ISO mounting service — glues an .iso file in the VFS to a mounted removable volume at <base>/<Volume Name> (base defa…",
           "exports": ["mountIso", "ejectBySourceId", "ejectIso", "isMountedVolume"]
         },
         {
-          "path": "js/vfs/iso9660.js",
+          "path": "js/vfs/iso9660.ts",
           "title": "iso9660",
           "blurb": "ISO 9660 image parser — pure, browser-free leaf module (bun-tested).",
           "exports": ["parseIso"]
@@ -843,7 +861,7 @@
           "exports": ["mimeForName", "iconForMime"]
         },
         {
-          "path": "js/vfs/mounters.js",
+          "path": "js/vfs/mounters.ts",
           "title": "mounters",
           "blurb": "Mounter catalog — the registry of MOUNTABLE VOLUME TYPES, so generic surfaces (the terminal's `mount`/`umount`, the i…",
           "exports": ["listMounters", "mountByType", "mountEntry", "ejectVolume"]
@@ -1155,13 +1173,13 @@
       "label": "Collaboration",
       "modules": [
         {
-          "path": "js/collab/doc-collab.js",
+          "path": "js/collab/doc-collab.ts",
           "title": "doc-collab",
           "blurb": "Reusable single-session collab controller for document apps that join over Yjs + Trystero.",
           "exports": ["createDocCollab"]
         },
         {
-          "path": "js/collab/invite.js",
+          "path": "js/collab/invite.ts",
           "title": "invite",
           "blurb": "Invite crypto + internal-URL minting/parsing.",
           "exports": [
@@ -1175,25 +1193,25 @@
           ]
         },
         {
-          "path": "js/collab/model-diff.js",
+          "path": "js/collab/model-diff.ts",
           "title": "model-diff",
           "blurb": "Pure keyed-collection diffing for the model-backed collab bindings (Sheet cells, Slide cards/backgrounds).",
           "exports": ["stableStringify", "snapshotUnits", "diffSnapshots", "pushUnits", "readUnits"]
         },
         {
-          "path": "js/collab/share-dialogs.js",
+          "path": "js/collab/share-dialogs.ts",
           "title": "share-dialogs",
           "blurb": "Shared \"collab info\" dialog for collaborative apps (Text, Paint, …).",
           "exports": ["makeShareInfo"]
         },
         {
-          "path": "js/collab/text-diff.js",
+          "path": "js/collab/text-diff.ts",
           "title": "text-diff",
           "blurb": "Pure text-diffing helpers shared by the string-backed collab bindings (Text's textarea, Page's contenteditable HTML).",
           "exports": ["computeTextDiff", "applyTextDiff", "adjustCaretAcrossDelta"]
         },
         {
-          "path": "js/collab/y-session.js",
+          "path": "js/collab/y-session.ts",
           "title": "y-session",
           "blurb": "Generic Yjs↔Trystero session shim.",
           "exports": ["joinSession"]
@@ -1282,19 +1300,19 @@
       "label": "Mail service",
       "modules": [
         {
-          "path": "js/mail/api.js",
+          "path": "js/mail/api.ts",
           "title": "api",
           "blurb": "Shared send pipeline for Mail.",
           "exports": ["sendEnvelope"]
         },
         {
-          "path": "js/mail/identity.js",
+          "path": "js/mail/identity.ts",
           "title": "identity",
           "blurb": "",
           "exports": ["loadOrCreate", "current"]
         },
         {
-          "path": "js/mail/net.js",
+          "path": "js/mail/net.ts",
           "title": "net",
           "blurb": "",
           "exports": [
@@ -1310,19 +1328,19 @@
           ]
         },
         {
-          "path": "js/mail/preview-renderers.js",
+          "path": "js/mail/preview-renderers.ts",
           "title": "preview-renderers",
           "blurb": "Preview-renderer registry.",
           "exports": ["registerPreviewRenderer", "getPreviewRenderer"]
         },
         {
-          "path": "js/mail/protocol.js",
+          "path": "js/mail/protocol.ts",
           "title": "protocol",
           "blurb": "",
           "exports": ["signEnvelope", "verifyEnvelope", "newMsgId"]
         },
         {
-          "path": "js/mail/store.js",
+          "path": "js/mail/store.ts",
           "title": "store",
           "blurb": "",
           "exports": [
@@ -1348,13 +1366,13 @@
       "label": "Buzz service",
       "modules": [
         {
-          "path": "js/buzz/debug.js",
+          "path": "js/buzz/debug.ts",
           "title": "debug",
           "blurb": "Diagnostic logging for the Buzz app.",
           "exports": ["log", "dbg", "warn", "err", "shortPub", "payloadSize", "installDumper"]
         },
         {
-          "path": "js/buzz/net.js",
+          "path": "js/buzz/net.ts",
           "title": "net",
           "blurb": "Buzz-specific lobby + per-chat-room joins on top of the shared Network service.",
           "exports": [
@@ -1370,7 +1388,7 @@
           ]
         },
         {
-          "path": "js/buzz/presence.js",
+          "path": "js/buzz/presence.ts",
           "title": "presence",
           "blurb": "Online roster: who's connected to the lobby right now, what their announced status / screen name / pubkeys are.",
           "exports": [
@@ -1392,7 +1410,7 @@
           ]
         },
         {
-          "path": "js/buzz/protocol.js",
+          "path": "js/buzz/protocol.ts",
           "title": "protocol",
           "blurb": "Sign / verify message envelopes, and the ECDH-derived AES-GCM helpers used by encrypted invites and private rooms.",
           "exports": [
@@ -1407,7 +1425,7 @@
           ]
         },
         {
-          "path": "js/buzz/sounds.js",
+          "path": "js/buzz/sounds.ts",
           "title": "sounds",
           "blurb": "Sounds synthesized via Tone.js.",
           "exports": ["doorOpen", "doorSlam", "messageDing", "knock"]
@@ -1419,13 +1437,13 @@
       "label": "Chirp service",
       "modules": [
         {
-          "path": "js/chirp/interactions.js",
+          "path": "js/chirp/interactions.ts",
           "title": "interactions",
           "blurb": "Pure derivation of interaction state from a flat event list.",
           "exports": ["likesFor", "likedBy", "repostsFor", "repliesTo", "topLevelPosts"]
         },
         {
-          "path": "js/chirp/lists.js",
+          "path": "js/chirp/lists.ts",
           "title": "lists",
           "blurb": "js/chirp/lists.js Chirp's private follow list.",
           "exports": [
@@ -1458,7 +1476,7 @@
           ]
         },
         {
-          "path": "js/chirp/media.js",
+          "path": "js/chirp/media.ts",
           "title": "media",
           "blurb": "js/chirp/media.js Media preparation for Chirp posts.",
           "exports": [
@@ -1471,7 +1489,7 @@
           ]
         },
         {
-          "path": "js/chirp/net.js",
+          "path": "js/chirp/net.ts",
           "title": "net",
           "blurb": "js/chirp/net.js Chirp's networking.",
           "exports": [
@@ -1496,13 +1514,13 @@
           ]
         },
         {
-          "path": "js/chirp/notifications.js",
+          "path": "js/chirp/notifications.ts",
           "title": "notifications",
           "blurb": "Pure derivation of \"events that notify me\" from a flat event list.",
           "exports": ["notificationsFor", "unreadCount"]
         },
         {
-          "path": "js/chirp/protocol.js",
+          "path": "js/chirp/protocol.ts",
           "title": "protocol",
           "blurb": "Pure event protocol for Chirp — the signed, content-addressed envelope every post rides in.",
           "exports": [
@@ -1522,7 +1540,7 @@
           ]
         },
         {
-          "path": "js/chirp/store.js",
+          "path": "js/chirp/store.ts",
           "title": "store",
           "blurb": "js/chirp/store.js Chirp's durable storage.",
           "exports": [
@@ -1560,7 +1578,7 @@
       "label": "Card engine",
       "modules": [
         {
-          "path": "js/card-engine/anim.js",
+          "path": "js/card-engine/anim.ts",
           "title": "anim",
           "blurb": "Animations driven by Web Animations API so we can await them.",
           "exports": [
@@ -1577,20 +1595,18 @@
           ]
         },
         {
-          "path": "js/card-engine/card-el.js",
+          "path": "js/card-engine/card-el.ts",
           "title": "card-el",
           "blurb": "DOM factory for a single card.",
           "exports": ["CARD_W", "CARD_H", "makeCardEl", "setFaceUp"]
         },
         {
-          "path": "js/card-engine/deck.js",
+          "path": "js/card-engine/deck.ts",
           "title": "deck",
           "blurb": "Core card model.",
           "exports": [
             "SUITS",
-            "SUIT_NAMES",
             "RED_SUITS",
-            "RANK_LABELS",
             "RANKS",
             "isRed",
             "isBlack",
@@ -1598,24 +1614,23 @@
             "cardLabel",
             "makeCard",
             "makeDeck",
-            "shuffle",
             "makeDecks"
           ]
         },
         {
-          "path": "js/card-engine/dnd.js",
+          "path": "js/card-engine/dnd.ts",
           "title": "dnd",
           "blurb": "Pointer-based drag & drop between piles.",
           "exports": ["makeDnd"]
         },
         {
-          "path": "js/card-engine/history.js",
+          "path": "js/card-engine/history.ts",
           "title": "history",
           "blurb": "Bounded undo stack.",
           "exports": ["makeHistory"]
         },
         {
-          "path": "js/card-engine/persist.js",
+          "path": "js/card-engine/persist.ts",
           "title": "persist",
           "blurb": "Shared persistence for card games (Solitaire + Hearts).",
           "exports": [
@@ -1629,7 +1644,7 @@
           ]
         },
         {
-          "path": "js/card-engine/pile.js",
+          "path": "js/card-engine/pile.ts",
           "title": "pile",
           "blurb": "A Pile owns a logical stack of cards plus the DOM container that positions them.",
           "exports": [
@@ -1648,10 +1663,16 @@
           ]
         },
         {
-          "path": "js/card-engine/sfx.js",
+          "path": "js/card-engine/sfx.ts",
           "title": "sfx",
           "blurb": "Synthesized sound effects shared by Solitaire + Hearts.",
           "exports": ["isMuted", "setMuted", "play"]
+        },
+        {
+          "path": "js/card-engine/types.ts",
+          "title": "types",
+          "blurb": "Shared card-engine domain types — the vocabulary of the deck/pile/anim/ dnd modules, consumed by BOTH card games (Sol…",
+          "exports": []
         }
       ]
     },
@@ -1660,10 +1681,16 @@
       "label": "App-shape frames",
       "modules": [
         {
-          "path": "js/lib/toy-shell.js",
+          "path": "js/lib/toy-shell.ts",
           "title": "toy-shell",
           "blurb": "Shared scaffolding for the 7 toy games (Snake, Arkanoid, Chomp, Invaders, Mines, Turing, Walls).",
           "exports": ["buildToyShell", "makeWallpaperHost", "makeWindowedHost"]
+        },
+        {
+          "path": "js/lib/toy-shell-types.ts",
+          "title": "toy-shell-types",
+          "blurb": "Type-only declarations for the toy-shell frame (js/lib/toy-shell.js) and the shared shape of each toy game's `./game.…",
+          "exports": []
         }
       ]
     },
@@ -1672,37 +1699,37 @@
       "label": "Shell",
       "modules": [
         {
-          "path": "js/shell/exec.js",
+          "path": "js/shell/exec.ts",
           "title": "exec",
           "blurb": "the executor (§10.5–10.6 of docs/terminal.md).",
           "exports": ["makeScope", "exec"]
         },
         {
-          "path": "js/shell/expand.js",
+          "path": "js/shell/expand.ts",
           "title": "expand",
           "blurb": "the POSIX word-expansion pipeline (§10.2 of docs/terminal.md), evaluating the tree-sitter CST's expansion nodes again…",
           "exports": ["expandWord", "expandArgs"]
         },
         {
-          "path": "js/shell/index.js",
+          "path": "js/shell/index.ts",
           "title": "index",
           "blurb": "createShell: the REPL (§10 of docs/terminal.md).",
           "exports": ["createShell"]
         },
         {
-          "path": "js/shell/intrinsics.js",
+          "path": "js/shell/intrinsics.ts",
           "title": "intrinsics",
           "blurb": "the JS shell intrinsics (§11–12 of docs/terminal.md): the ONLY commands that aren't kernel-spawned, because they muta…",
           "exports": ["createIntrinsics"]
         },
         {
-          "path": "js/shell/parser.js",
+          "path": "js/shell/parser.ts",
           "title": "parser",
           "blurb": "the shell's grammar seam (§10.1 of docs/terminal.md).",
           "exports": ["initParser", "parseScript", "tryParse"]
         },
         {
-          "path": "js/shell/readline.js",
+          "path": "js/shell/readline.ts",
           "title": "readline",
           "blurb": "the shell's interactive line editor (§10.7 of docs/terminal.md).",
           "exports": ["Readline", "createReadline", "decodeEcho"]
@@ -1714,31 +1741,31 @@
       "label": "Linux kernel",
       "modules": [
         {
-          "path": "js/kernel/bootstrap.js",
+          "path": "js/kernel/bootstrap.ts",
           "title": "bootstrap",
           "blurb": "Kernel bootstrap — the singleton kernel + its registry service (§8.3 of docs/terminal.md).",
           "exports": ["getKernel"]
         },
         {
-          "path": "js/kernel/devfs.js",
+          "path": "js/kernel/devfs.ts",
           "title": "devfs",
           "blurb": "devfs — the kernel's tiny device filesystem (§8.2 / §10.5 of docs/terminal.md).",
           "exports": ["nullDevice", "zeroDevice", "fullDevice", "isDevPath", "devName", "openDev"]
         },
         {
-          "path": "js/kernel/index.js",
+          "path": "js/kernel/index.ts",
           "title": "index",
           "blurb": "Kernel — the process service (§8 of docs/terminal.md).",
           "exports": ["createKernel"]
         },
         {
-          "path": "js/kernel/process.js",
+          "path": "js/kernel/process.ts",
           "title": "process",
           "blurb": "Process — a single entry in the kernel's process table (§8.1 of docs/terminal.md).",
           "exports": ["SIGNUM", "Process"]
         },
         {
-          "path": "js/kernel/stream.js",
+          "path": "js/kernel/stream.ts",
           "title": "stream",
           "blurb": "Stream — the byte-pipe primitive the whole terminal stack is built on (it's the \"fd\" in §9.1 of docs/terminal.md).",
           "exports": ["Stream", "createStream"]
@@ -1750,19 +1777,19 @@
       "label": "TTY",
       "modules": [
         {
-          "path": "js/tty/index.js",
+          "path": "js/tty/index.ts",
           "title": "index",
           "blurb": "js/tty/ — the pseudo-terminal layer (§7 of docs/terminal.md).",
           "exports": []
         },
         {
-          "path": "js/tty/line-discipline.js",
+          "path": "js/tty/line-discipline.ts",
           "title": "line-discipline",
           "blurb": "LineDiscipline — the cooked/raw editing layer of a tty (§7.2 of docs/terminal.md).",
           "exports": ["LineDiscipline"]
         },
         {
-          "path": "js/tty/pty.js",
+          "path": "js/tty/pty.ts",
           "title": "pty",
           "blurb": "Pty — a pseudo-terminal pair (§7.1 of docs/terminal.md).",
           "exports": ["openPty"]
@@ -1774,13 +1801,13 @@
       "label": "Net: web",
       "modules": [
         {
-          "path": "js/net-web/bootstrap.js",
+          "path": "js/net-web/bootstrap.ts",
           "title": "bootstrap",
           "blurb": "Net-web bootstrap.",
           "exports": ["start", "ensureNetworkForBrowse"]
         },
         {
-          "path": "js/net-web/client.js",
+          "path": "js/net-web/client.ts",
           "title": "client",
           "blurb": "Net-web client.",
           "exports": ["start", "stop", "evictForPubkey", "info", "get", "post"]
@@ -1800,25 +1827,25 @@
           ]
         },
         {
-          "path": "js/net-web/db.js",
+          "path": "js/net-web/db.ts",
           "title": "db",
           "blurb": "Shared IndexedDB handle for the net-web subsystem.",
           "exports": ["openDB", "idbGet", "idbPut", "idbEntries", "idbDelete", "idbClear"]
         },
         {
-          "path": "js/net-web/host.js",
+          "path": "js/net-web/host.ts",
           "title": "host",
           "blurb": "Net-web host.",
           "exports": ["start", "stop"]
         },
         {
-          "path": "js/net-web/iframe-nav.js",
+          "path": "js/net-web/iframe-nav.ts",
           "title": "iframe-nav",
           "blurb": "Form-submit + link-click interception for a page-rendering iframe.",
           "exports": ["wireIframeNav"]
         },
         {
-          "path": "js/net-web/index.js",
+          "path": "js/net-web/index.ts",
           "title": "index",
           "blurb": "Public façade for the net-web subsystem, consumed by the Surf app.",
           "exports": [
@@ -1835,7 +1862,7 @@
           ]
         },
         {
-          "path": "js/net-web/lobby.js",
+          "path": "js/net-web/lobby.ts",
           "title": "lobby",
           "blurb": "Net-web lobby.",
           "exports": [
@@ -1851,7 +1878,7 @@
           ]
         },
         {
-          "path": "js/net-web/protocol.js",
+          "path": "js/net-web/protocol.ts",
           "title": "protocol",
           "blurb": "Wire protocol for the net-web subsystem — the in-world web.",
           "exports": [
@@ -1872,19 +1899,19 @@
           ]
         },
         {
-          "path": "js/net-web/render.js",
+          "path": "js/net-web/render.ts",
           "title": "render",
           "blurb": "PHP-style page renderer.",
           "exports": ["hasScript", "renderPage"]
         },
         {
-          "path": "js/net-web/request-log.js",
+          "path": "js/net-web/request-log.ts",
           "title": "request-log",
           "blurb": "In-memory request log for the net-web host.",
           "exports": ["logRequest", "getLog", "getStats", "clearLog", "subscribe"]
         },
         {
-          "path": "js/net-web/storage.js",
+          "path": "js/net-web/storage.ts",
           "title": "storage",
           "blurb": "Sandboxed key/value storage for page scripts.",
           "exports": [
@@ -1901,7 +1928,7 @@
           ]
         },
         {
-          "path": "js/net-web/wren-encode.js",
+          "path": "js/net-web/wren-encode.ts",
           "title": "wren-encode",
           "blurb": "Pure encoders that turn JS request/store data into Wren source the page renderer (render.js) injects ahead of a `<?wr…",
           "exports": ["wrenStrExpr", "wrenValueExpr", "wrenKeysVals"]
@@ -1913,7 +1940,7 @@
       "label": "Net: filesystem",
       "modules": [
         {
-          "path": "js/net-fs/bootstrap.js",
+          "path": "js/net-fs/bootstrap.ts",
           "title": "bootstrap",
           "blurb": "Net-fs bootstrap.",
           "exports": ["start", "ensureNetworkForBrowse"]
@@ -1934,7 +1961,7 @@
           ]
         },
         {
-          "path": "js/net-fs/host.js",
+          "path": "js/net-fs/host.ts",
           "title": "host",
           "blurb": "Net-fs host.",
           "exports": ["start", "stop"]
@@ -2022,7 +2049,7 @@
       "label": "Virtual network",
       "modules": [
         {
-          "path": "js/vnet/config.js",
+          "path": "js/vnet/config.ts",
           "title": "config",
           "blurb": "pure config + validation for the virtual network (js/vnet).",
           "exports": [
@@ -2035,7 +2062,7 @@
           ]
         },
         {
-          "path": "js/vnet/index.js",
+          "path": "js/vnet/index.ts",
           "title": "index",
           "blurb": "the self-contained virtual network service (js/vnet).",
           "exports": [
@@ -2052,15 +2079,15 @@
           ]
         },
         {
-          "path": "js/vnet/services.js",
+          "path": "js/vnet/services.ts",
           "title": "services",
           "blurb": "host services on the virtual LAN (js/vnet).",
           "exports": ["registerService", "attachAll", "detachAll", "connSurface", "listServices"]
         },
         {
-          "path": "js/vnet/tap-pool.js",
+          "path": "js/vnet/tap-pool.ts",
           "title": "tap-pool",
-          "blurb": "persistent tap-slot plumbing for the vnet bridge (js/vnet).",
+          "blurb": "",
           "exports": ["makeSlot"]
         }
       ]
@@ -2094,7 +2121,7 @@
           "exports": ["createVM"]
         },
         {
-          "path": "js/wren/repl.js",
+          "path": "js/wren/repl.ts",
           "title": "repl",
           "blurb": "REPL plumbing for Script Editor.",
           "exports": ["needsMore", "looksLikeExpression", "buildInterpretSource", "createHistory"]
@@ -2112,19 +2139,19 @@
       "label": "WASM worker",
       "modules": [
         {
-          "path": "js/wasm-worker/audio-bridge.js",
+          "path": "js/wasm-worker/audio-bridge.ts",
           "title": "audio-bridge",
           "blurb": "plays the emulator's streamed PCM on the main thread.",
           "exports": ["createAudioBridge"]
         },
         {
-          "path": "js/wasm-worker/keymap.js",
+          "path": "js/wasm-worker/keymap.ts",
           "title": "keymap",
           "blurb": "browser KeyboardEvent.code → Mac (MKC) key code for the esc engine.",
-          "exports": ["MAP", "toMacKeyCode"]
+          "exports": ["toMacKeyCode"]
         },
         {
-          "path": "js/wasm-worker/protocol.js",
+          "path": "js/wasm-worker/protocol.ts",
           "title": "protocol",
           "blurb": "shared SAB layout for the wasm-worker harness.",
           "exports": [
@@ -2138,7 +2165,7 @@
           ]
         },
         {
-          "path": "js/wasm-worker/worker-host.js",
+          "path": "js/wasm-worker/worker-host.ts",
           "title": "worker-host",
           "blurb": "main-thread side of the emulator harness.",
           "exports": ["startEngine"]
@@ -2150,7 +2177,7 @@
       "label": "WASM filesystem",
       "modules": [
         {
-          "path": "js/wasm-fs/index.js",
+          "path": "js/wasm-fs/index.ts",
           "title": "index",
           "blurb": "VFS ↔ Emscripten FS bridge — the shared service every wasm app uses to see pc's files (#201).",
           "exports": [
@@ -2163,7 +2190,7 @@
           ]
         },
         {
-          "path": "js/wasm-fs/paths.js",
+          "path": "js/wasm-fs/paths.ts",
           "title": "paths",
           "blurb": "Pure path/coalescing helpers for the VFS ↔ Emscripten FS bridge (js/wasm-fs/index.js).",
           "exports": ["toRel", "isUserPath", "bytesEqual", "createPendingOps", "parentDirs"]
@@ -2175,7 +2202,7 @@
       "label": "Linux runtime",
       "modules": [
         {
-          "path": "js/linux/desktop-entries.js",
+          "path": "js/linux/desktop-entries.ts",
           "title": "desktop-entries",
           "blurb": "freedesktop .desktop parsing for the guest app launcher.",
           "exports": [
@@ -2187,31 +2214,31 @@
           ]
         },
         {
-          "path": "js/linux/guest-audio.js",
+          "path": "js/linux/guest-audio.ts",
           "title": "guest-audio",
           "blurb": "the Linux guest's speaker (nix-wasm#145).",
           "exports": ["createGuestAudioSink"]
         },
         {
-          "path": "js/linux/guest-fs.js",
+          "path": "js/linux/guest-fs.ts",
           "title": "guest-fs",
           "blurb": "mount the RUNNING Linux guest's filesystem at /Linux (issue #472), the mirror image of the host→guest 9P mount at /mn…",
           "exports": ["GUEST_FS_PORT", "GUEST_FS_MOUNT", "serveGuestFs"]
         },
         {
-          "path": "js/linux/kernel-service.js",
+          "path": "js/linux/kernel-service.ts",
           "title": "kernel-service",
           "blurb": "the singleton linux-wasm kernel behind the Linux app (ticket #74, docs/linux.md §13.1).",
           "exports": ["createKernelService"]
         },
         {
-          "path": "js/linux/wayland-compositor.js",
+          "path": "js/linux/wayland-compositor.ts",
           "title": "wayland-compositor",
           "blurb": "host-side Greenfield Wayland compositor (Phase 2, sub-step 2a).",
           "exports": ["getWaylandCompositor"]
         },
         {
-          "path": "js/linux/wl-resize.js",
+          "path": "js/linux/wl-resize.ts",
           "title": "wl-resize",
           "blurb": "pure geometry for a guest-initiated (CSD) interactive resize.",
           "exports": [
@@ -2229,7 +2256,7 @@
       "label": "js/beacon",
       "modules": [
         {
-          "path": "js/beacon/feed-store.js",
+          "path": "js/beacon/feed-store.ts",
           "title": "feed-store",
           "blurb": "js/beacon/feed-store.js Beacon's feed data model — DOM-free filtering/counting/discovery over the reader's known-even…",
           "exports": [
@@ -2244,7 +2271,7 @@
           ]
         },
         {
-          "path": "js/beacon/net.js",
+          "path": "js/beacon/net.ts",
           "title": "net",
           "blurb": "js/beacon/net.js Beacon's networking.",
           "exports": [
@@ -2258,7 +2285,7 @@
           ]
         },
         {
-          "path": "js/beacon/protocol.js",
+          "path": "js/beacon/protocol.ts",
           "title": "protocol",
           "blurb": "Pure event protocol for Beacon — the signed, content-addressed envelope every feed post rides in.",
           "exports": [
@@ -2273,7 +2300,7 @@
           ]
         },
         {
-          "path": "js/beacon/store.js",
+          "path": "js/beacon/store.ts",
           "title": "store",
           "blurb": "js/beacon/store.js Beacon's durable storage.",
           "exports": [
@@ -2291,7 +2318,7 @@
           ]
         },
         {
-          "path": "js/beacon/subs.js",
+          "path": "js/beacon/subs.ts",
           "title": "subs",
           "blurb": "js/beacon/subs.js Beacon's subscription list — the feeds (author pubkeys) you follow.",
           "exports": [
@@ -2310,7 +2337,7 @@
       "label": "js/guest-agent",
       "modules": [
         {
-          "path": "js/guest-agent/qga.js",
+          "path": "js/guest-agent/qga.ts",
           "title": "qga",
           "blurb": "a host-side qemu-guest-agent (QGA) client (js/guest-agent).",
           "exports": ["QgaError", "QgaTimeoutError", "createQgaClient"]
@@ -2322,19 +2349,19 @@
       "label": "js/guest-ctl",
       "modules": [
         {
-          "path": "js/guest-ctl/protocol.js",
+          "path": "js/guest-ctl/protocol.ts",
           "title": "protocol",
           "blurb": "the /Ctl desktop-control protocol (js/guest-ctl), shared by every guest transport.",
           "exports": ["CTL_PORT", "handleCtlConnection"]
         },
         {
-          "path": "js/guest-ctl/tcp.js",
+          "path": "js/guest-ctl/tcp.ts",
           "title": "tcp",
           "blurb": "the /Ctl protocol over the virtual LAN (js/guest-ctl).",
           "exports": ["serveCtlTcp"]
         },
         {
-          "path": "js/guest-ctl/vsock.js",
+          "path": "js/guest-ctl/vsock.ts",
           "title": "vsock",
           "blurb": "the /Ctl protocol over AF_VSOCK (js/guest-ctl), the wasm Linux guest's transport (nix-wasm#10 option 3, #66, nix-wasm…",
           "exports": ["serveCtlVsock"]
@@ -2346,7 +2373,7 @@
       "label": "js/kernel/wasi",
       "modules": [
         {
-          "path": "js/kernel/wasi/coreutils.js",
+          "path": "js/kernel/wasi/coreutils.ts",
           "title": "coreutils",
           "blurb": "load the vendored wasm multicall binaries and expose them as the kernel's wasiRunner (§14 of docs/terminal.md).",
           "exports": [
@@ -2360,7 +2387,7 @@
           ]
         },
         {
-          "path": "js/kernel/wasi/futex.js",
+          "path": "js/kernel/wasi/futex.ts",
           "title": "futex",
           "blurb": "the lazy, live SyncVfs bridge (route B, §13.2/§13.5 of docs/terminal.md).",
           "exports": [
@@ -2419,7 +2446,7 @@
       "label": "js/omnia",
       "modules": [
         {
-          "path": "js/omnia/fts.js",
+          "path": "js/omnia/fts.ts",
           "title": "fts",
           "blurb": "Omnia full-text search — the shared, pure tokenizer + ranking primitives behind the encyclopedia's \"Full text\" mode (…",
           "exports": [
@@ -2440,19 +2467,19 @@
       "label": "js/packages",
       "modules": [
         {
-          "path": "js/packages/channel.js",
+          "path": "js/packages/channel.ts",
           "title": "channel",
           "blurb": "resolve a disc package's CURRENT version + digest from a remote `latest.json` pointer instead of a baked-in registry …",
           "exports": ["resolvePackageEntry"]
         },
         {
-          "path": "js/packages/file-store.js",
+          "path": "js/packages/file-store.ts",
           "title": "file-store",
           "blurb": "Browser Cache API backend for \"files\"-kind packages (the FileStore dep files-install.js consumes).",
           "exports": ["cacheFileStore"]
         },
         {
-          "path": "js/packages/files-install.js",
+          "path": "js/packages/files-install.ts",
           "title": "files-install",
           "blurb": "\"files\"-kind packages (issue: Butler's LLM model discs).",
           "exports": [
@@ -2465,13 +2492,13 @@
           ]
         },
         {
-          "path": "js/packages/gz.js",
+          "path": "js/packages/gz.ts",
           "title": "gz",
           "blurb": "Transparent gzip for disc-package payloads (issue #297).",
           "exports": ["isGzip", "gunzipBlob", "readMaybeGzText"]
         },
         {
-          "path": "js/packages/install.js",
+          "path": "js/packages/install.ts",
           "title": "install",
           "blurb": "Disc package installer.",
           "exports": [
@@ -2487,7 +2514,7 @@
           ]
         },
         {
-          "path": "js/packages/linux-channel.js",
+          "path": "js/packages/linux-channel.ts",
           "title": "linux-channel",
           "blurb": "resolve + install the single versioned `linux` guest image (pc#315).",
           "exports": [
@@ -2499,13 +2526,19 @@
           ]
         },
         {
-          "path": "js/packages/registry.js",
+          "path": "js/packages/registry.ts",
           "title": "registry",
           "blurb": "In-repo catalog of installable disc packages (issue #288).",
           "exports": ["getPackage", "listPackages"]
         },
         {
-          "path": "js/packages/verify.js",
+          "path": "js/packages/status.ts",
+          "title": "status",
+          "blurb": "resolve each catalog package's install state (missing/current/ stale) across both package kinds (\"files\" Cache-API in…",
+          "exports": ["pkgStatus", "loadPackageRows"]
+        },
+        {
+          "path": "js/packages/verify.ts",
           "title": "verify",
           "blurb": "Pure sha256 verification for downloaded package bytes.",
           "exports": [
@@ -2523,40 +2556,52 @@
       "label": "js/packages/manifests",
       "modules": [
         {
-          "path": "js/packages/manifests/butler-llama-3.2-1b.js",
+          "path": "js/packages/manifests/butler-llama-3.2-1b.ts",
           "title": "butler-llama-3.2-1b",
           "blurb": "GENERATED by scripts/build-butler-model-manifests.mjs — do not hand-edit.",
           "exports": []
         },
         {
-          "path": "js/packages/manifests/butler-llama-3.2-3b.js",
+          "path": "js/packages/manifests/butler-llama-3.2-3b.ts",
           "title": "butler-llama-3.2-3b",
           "blurb": "GENERATED by scripts/build-butler-model-manifests.mjs — do not hand-edit.",
           "exports": []
         },
         {
-          "path": "js/packages/manifests/butler-qwen2.5-3b.js",
+          "path": "js/packages/manifests/butler-qwen2.5-3b.ts",
           "title": "butler-qwen2.5-3b",
           "blurb": "GENERATED by scripts/build-butler-model-manifests.mjs — do not hand-edit.",
           "exports": []
         },
         {
-          "path": "js/packages/manifests/butler-qwen3-0.6b.js",
+          "path": "js/packages/manifests/butler-qwen3-0.6b.ts",
           "title": "butler-qwen3-0.6b",
           "blurb": "GENERATED by scripts/build-butler-model-manifests.mjs — do not hand-edit.",
           "exports": []
         },
         {
-          "path": "js/packages/manifests/butler-qwen3.5-4b.js",
+          "path": "js/packages/manifests/butler-qwen3.5-4b.ts",
           "title": "butler-qwen3.5-4b",
           "blurb": "GENERATED by scripts/build-butler-model-manifests.mjs — do not hand-edit.",
           "exports": []
         },
         {
-          "path": "js/packages/manifests/butler-qwen3.5-9b.js",
+          "path": "js/packages/manifests/butler-qwen3.5-9b.ts",
           "title": "butler-qwen3.5-9b",
           "blurb": "GENERATED by scripts/build-butler-model-manifests.mjs — do not hand-edit.",
           "exports": []
+        }
+      ]
+    },
+    {
+      "id": "js/system",
+      "label": "js/system",
+      "modules": [
+        {
+          "path": "js/system/transpile.ts",
+          "title": "transpile",
+          "blurb": "Headless-testable twin of sw.js's .ts/.tsx transform options.",
+          "exports": ["isTranspileTarget", "transpileSource"]
         }
       ]
     },
@@ -2565,7 +2610,7 @@
       "label": "js/tts",
       "modules": [
         {
-          "path": "js/tts/alerts.js",
+          "path": "js/tts/alerts.ts",
           "title": "alerts",
           "blurb": "Talking Alerts — the Speech control panel's alert announcer (modeled on the classic Mac OS one): when enabled, alert …",
           "exports": [
@@ -2578,13 +2623,13 @@
           ]
         },
         {
-          "path": "js/tts/chunk.js",
+          "path": "js/tts/chunk.ts",
           "title": "chunk",
           "blurb": "Split long text into speakable chunks.",
           "exports": ["splitSpeechChunks"]
         },
         {
-          "path": "js/tts/index.js",
+          "path": "js/tts/index.ts",
           "title": "index",
           "blurb": "System text-to-speech service — any app can speak.",
           "exports": [
@@ -2605,55 +2650,55 @@
       "label": "js/tts/voices",
       "modules": [
         {
-          "path": "js/tts/voices/dectalk.js",
+          "path": "js/tts/voices/dectalk.ts",
           "title": "dectalk",
           "blurb": "DECtalk voice engine — the classic '90s Klatt synth (\"Perfect Paul\", the Stephen Hawking voice), via @dectalk/dectalk…",
           "exports": []
         },
         {
-          "path": "js/tts/voices/espeak.js",
+          "path": "js/tts/voices/espeak.ts",
           "title": "espeak",
           "blurb": "eSpeak voice engine — meSpeak (asm.js eSpeak).",
           "exports": []
         },
         {
-          "path": "js/tts/voices/flite.js",
+          "path": "js/tts/voices/flite.ts",
           "title": "flite",
           "blurb": "Flite voice engine — Festival Lite (festvox/flite), a diphone/clustergen synth that sounds more natural than the form…",
           "exports": []
         },
         {
-          "path": "js/tts/voices/index.js",
+          "path": "js/tts/voices/index.ts",
           "title": "index",
           "blurb": "Registry of the system's selectable voice engines.",
           "exports": ["VOICE_ENGINES", "DEFAULT_ENGINE", "engineEntry", "groupedEngines"]
         },
         {
-          "path": "js/tts/voices/macintalk.js",
+          "path": "js/tts/voices/macintalk.ts",
           "title": "macintalk",
           "blurb": "MacinTalk 3 voice engine — the REAL classic-Mac novelty voices (Zarvox, Trinoids, Cellos, Pipe Organ, …, PlainTalk 1.…",
           "exports": []
         },
         {
-          "path": "js/tts/voices/pico.js",
+          "path": "js/tts/voices/pico.ts",
           "title": "pico",
           "blurb": "SVOX Pico voice engine — the early-Android TTS, noticeably more natural than the formant synths.",
           "exports": []
         },
         {
-          "path": "js/tts/voices/sam.js",
+          "path": "js/tts/voices/sam.ts",
           "title": "sam",
           "blurb": "SAM voice engine — the 1982 Software Automatic Mouth.",
           "exports": ["sanitizeForSam"]
         },
         {
-          "path": "js/tts/voices/text.js",
+          "path": "js/tts/voices/text.ts",
           "title": "text",
           "blurb": "Shared text prep for the voice engines.",
           "exports": ["stripMarkup"]
         },
         {
-          "path": "js/tts/voices/wav.js",
+          "path": "js/tts/voices/wav.ts",
           "title": "wav",
           "blurb": "Decode a PCM WAV container into mono Float32 samples + sample rate.",
           "exports": ["parseWav"]
@@ -2665,7 +2710,7 @@
       "label": "js/vfs/backends",
       "modules": [
         {
-          "path": "js/vfs/backends/guest-9p.js",
+          "path": "js/vfs/backends/guest-9p.ts",
           "title": "guest-9p",
           "blurb": "guest9pFS — read-only VFS backend serving the RUNNING Linux guest's filesystem over 9P2000.L (issue #472).",
           "exports": ["createNinePClient", "createGuest9pFs"]
@@ -2677,7 +2722,7 @@
           "exports": ["createHostFs"]
         },
         {
-          "path": "js/vfs/backends/iso-fs.js",
+          "path": "js/vfs/backends/iso-fs.ts",
           "title": "iso-fs",
           "blurb": "isoFS — read-only VFS backend serving the contents of a mounted ISO 9660 image (parsed by vfs/iso9660.js).",
           "exports": ["createIsoFs"]
@@ -2689,7 +2734,7 @@
       "label": "js/window-effects",
       "modules": [
         {
-          "path": "js/window-effects/cube.js",
+          "path": "js/window-effects/cube.ts",
           "title": "cube",
           "blurb": "Compiz desktop cube — the 3D rotating-cube workspace switch.",
           "exports": ["warmCube", "primeCube", "runCube"]

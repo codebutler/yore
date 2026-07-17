@@ -44,7 +44,7 @@ import {
   installOverlay,
   disableOverlay,
   CancelError,
-} from "./data-source.js";
+} from "./data-source.ts";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 

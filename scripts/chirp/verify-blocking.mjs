@@ -18,8 +18,8 @@ await page.waitForTimeout(400);
 
 // Craft + persist a foreign post, re-open so it hydrates into the firehose.
 const them = await page.evaluate(async () => {
-  const proto = await import("/js/chirp/protocol.js");
-  const store = await import("/js/chirp/store.js");
+  const proto = await import("/js/chirp/protocol.ts");
+  const store = await import("/js/chirp/store.ts");
   const kp = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   const raw = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
   const pk = [...raw].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -36,19 +36,19 @@ if (before < 1) throw new Error("foreign post not in firehose before block");
 
 // Block them; the firehose should drop their post.
 await page.evaluate(async (pk) => {
-  const lists = await import("/js/chirp/lists.js");
+  const lists = await import("/js/chirp/lists.ts");
   await lists.block(pk, "Blockee");
 }, them);
 await page.waitForTimeout(500);
 const after = await page.locator('.tk-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post').count();
 if (after >= before) throw new Error(`block did not hide post (before=${before} after=${after})`);
-const stillBlocked = await page.evaluate(async (pk) => (await import("/js/chirp/lists.js")).isBlocked(pk), them);
+const stillBlocked = await page.evaluate(async (pk) => (await import("/js/chirp/lists.ts")).isBlocked(pk), them);
 if (!stillBlocked) throw new Error("isBlocked false after block");
 
 await page.locator('.tk-window[app="chirp"]').screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-blocking.png" });
 
 // Unblock → posts reappear.
-await page.evaluate(async (pk) => { await (await import("/js/chirp/lists.js")).unblock(pk); }, them);
+await page.evaluate(async (pk) => { await (await import("/js/chirp/lists.ts")).unblock(pk); }, them);
 await page.waitForTimeout(500);
 const restored = await page.locator('.tk-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post').count();
 if (restored < before) throw new Error(`unblock did not restore (before=${before} restored=${restored})`);

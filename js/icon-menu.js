@@ -250,7 +250,7 @@ export async function openIconMenu(x, y, entry, { onOpen, root } = {}) {
         label: "Eject",
         icon: "px-eject",
         action: async () => {
-          const { ejectVolume } = await import("./vfs/mounters.js");
+          const { ejectVolume } = await import("./vfs/mounters.ts");
           await ejectVolume(entry.path);
         },
       }

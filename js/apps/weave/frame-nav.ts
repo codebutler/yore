@@ -12,7 +12,7 @@
 // exempt it) — the cast below is written to survive both that no-dom lib
 // AND the root tsconfig's real dom lib, see the comment on IframeArg.
 
-import { wireIframeNav } from "../../net-web/iframe-nav.js";
+import { wireIframeNav } from "../../net-web/iframe-nav.ts";
 
 export interface FrameNavHandlers {
   onPost?: (fields: Record<string, string>, action: string) => void;

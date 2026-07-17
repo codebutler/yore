@@ -24,17 +24,17 @@
 // untyped, so this file wraps each import with a small typed function at the
 // seam rather than letting `any` leak into the game logic below.
 
-import { makeDeck as makeDeckRaw, shuffle as shuffleRaw } from "../../card-engine/deck.js";
+import { makeDeck as makeDeckRaw, shuffle as shuffleRaw } from "../../card-engine/deck.ts";
 import {
   makePile as makePileRaw,
   pushCard as pushCardRaw,
   relayout as relayoutRaw,
   relayoutAll as relayoutAllRaw,
   animateToSlot as animateToSlotRaw,
-} from "../../card-engine/pile.js";
-import { setFaceUp as setFaceUpRaw } from "../../card-engine/card-el.js";
-import { moveTo as moveToRaw } from "../../card-engine/anim.js";
-import { play as sfxRaw } from "../../card-engine/sfx.js";
+} from "../../card-engine/pile.ts";
+import { setFaceUp as setFaceUpRaw } from "../../card-engine/card-el.ts";
+import { moveTo as moveToRaw, MOVE_MS } from "../../card-engine/anim.ts";
+import { play as sfxRaw } from "../../card-engine/sfx.ts";
 
 // ── Domain types ──────────────────────────────────────────────────────
 
@@ -51,16 +51,7 @@ export interface Card {
   faceUp: boolean;
 }
 
-interface Pile {
-  id: string;
-  type: string;
-  el: HTMLElement;
-  fan: number;
-  fanX: number;
-  cards: Card[];
-  x: number;
-  y: number;
-}
+import type { Pile, PileOpts } from "../../card-engine/types.ts";
 
 interface TrickEntry {
   seat: Seat;
@@ -112,14 +103,6 @@ function shuffle(cards: Card[]): Card[] {
   return shuffleRaw(cards) as Card[];
 }
 
-interface PileOpts {
-  id: string;
-  type: string;
-  x: number;
-  y: number;
-  fanX?: number;
-  fan?: number;
-}
 function makePile(opts: PileOpts): Pile {
   return makePileRaw(opts) as Pile;
 }
@@ -133,7 +116,7 @@ function relayoutAll(piles: Record<string, Pile>): void {
   relayoutAllRaw(piles);
 }
 function animateToSlot(pile: Pile, index: number): Promise<void> {
-  return animateToSlotRaw(pile, index) as Promise<void>;
+  return animateToSlotRaw(pile, index, MOVE_MS) as Promise<void>;
 }
 function setFaceUp(el: HTMLElement, card: Card, faceUp: boolean): void {
   setFaceUpRaw(el, card, faceUp);

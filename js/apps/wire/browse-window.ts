@@ -23,9 +23,9 @@ import {
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
 import { showWindowGroup } from "../../window-actions.js";
-import * as net from "./net.js";
-import * as peerState from "./peer-state.js";
-import * as transfer from "./transfer.js";
+import * as net from "./net.ts";
+import * as peerState from "./peer-state.ts";
+import * as transfer from "./transfer.ts";
 import { fmtBytes } from "./wire-model.ts";
 
 interface BrowseEntry {
@@ -34,6 +34,14 @@ interface BrowseEntry {
   size?: number;
   ext?: string;
   hash?: string | null;
+}
+
+// net.lsReq's Promise executor stores its `resolve` in an untyped Map, so
+// its inferred result is `unknown` — cast this shape at the seam.
+interface LsResponse {
+  ok: boolean;
+  error?: string;
+  entries?: BrowseEntry[];
 }
 
 /** Open (or raise) the browse window for a peer. */
@@ -76,7 +84,7 @@ function browseView(cx: ViewCx, pubkey: string) {
       statusSig.set("Peer is offline.");
       return;
     }
-    const resp = await net.lsReq(peerId, path);
+    const resp = (await net.lsReq(peerId, path)) as LsResponse;
     if (!resp.ok) {
       statusSig.set("Error: " + (resp.error || "unknown"));
       return;
@@ -100,7 +108,7 @@ function browseView(cx: ViewCx, pubkey: string) {
         path: fullPath,
         name: r.name,
         size: r.size || 0,
-        hash: r.hash || null,
+        hash: r.hash || undefined,
       });
     }
   }

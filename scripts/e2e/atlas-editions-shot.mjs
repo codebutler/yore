@@ -30,10 +30,10 @@ await page.waitForTimeout(900);
 // Pre-install the CT 1992 sample as the atlas-1992 edition so the menu's
 // "1992 Edition" entry mounts it offline (channel fetch fails fast via shim).
 await page.evaluate(async (base) => {
-  const { installCore } = await import("/js/packages/install.js");
-  const { verifyBytes, sha256Hex } = await import("/js/packages/verify.js");
+  const { installCore } = await import("/js/packages/install.ts");
+  const { verifyBytes, sha256Hex } = await import("/js/packages/verify.ts");
   const vfs = await import("/js/vfs/index.js");
-  const { mountIso, ejectIso } = await import("/js/vfs/iso-mount.js");
+  const { mountIso, ejectIso } = await import("/js/vfs/iso-mount.ts");
   const buf = new Uint8Array(await (await fetch(base + "/test-fixtures/atlas-1992-ct.iso")).arrayBuffer());
   const entry = {
     pkgId: "atlas-1992", title: "Atlas USA 1992", isoName: "atlas-1992.iso",

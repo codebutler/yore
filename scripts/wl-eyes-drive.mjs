@@ -74,7 +74,7 @@ console.log("===== END GUEST CONSOLE =====");
 // commit Greenfield reads after the buffer is painted. Also exercises the input
 // path. Then keep pumping the guest scheduler so the commit flushes.
 await page.evaluate(async () => {
-  const mod = await import("/js/linux/wayland-compositor.js");
+  const mod = await import("/js/linux/wayland-compositor.ts");
   window.__comp = await mod.getWaylandCompositor();
 });
 for (let k = 0; k < 8; k++) {

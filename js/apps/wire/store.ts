@@ -12,13 +12,13 @@
 
 import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { current as currentIdentity } from "../../identity.js";
-import * as settings from "./settings.js";
-import * as library from "./library.js";
-import * as net from "./net.js";
-import * as peerState from "./peer-state.js";
-import * as transfer from "./transfer.js";
-import * as lobby from "./lobby.js";
-import * as wishlist from "./wishlist.js";
+import * as settings from "./settings.ts";
+import * as library from "./library.ts";
+import * as net from "./net.ts";
+import * as peerState from "./peer-state.ts";
+import * as transfer from "./transfer.ts";
+import * as lobby from "./lobby.ts";
+import * as wishlist from "./wishlist.ts";
 import { formatWireLink, parseWireLink } from "./wire-model.ts";
 
 // ── Row shapes the view renders ──────────────────────────────────────
@@ -227,7 +227,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
     searchActive.set(true);
     bump(searchV);
     const kind = searchKind.get() || null;
-    const id = net.search(q, kind, (payload: any, peerId: string) => {
+    const onHit = (payload: any, peerId: string) => {
       if (payload.reqId !== reqId) return;
       const peer: Peer = {
         fromPubkey: payload.fromPubkey,
@@ -241,7 +241,8 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
         else byKey.set(key, { key, file, peers: new Map([[peer.fromPubkey, peer]]) });
       }
       bump(searchV);
-    });
+    };
+    const id = net.search(q, kind as string, onHit as Parameters<typeof net.search>[2]);
     reqId = id;
   }
 
@@ -404,7 +405,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
   function addWishlist(query: string, kind: string | null): void {
     const q = (query || "").trim();
     if (!q) return;
-    wishlist.add(q, kind || null);
+    wishlist.add(q, (kind || null) as string);
   }
   function removeWishlist(id: string): void {
     wishlist.remove(id);
@@ -519,7 +520,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
       path,
       name: path.split("/").pop() || "file",
       size: 0,
-      hash: null,
+      hash: undefined,
     });
     return true;
   }

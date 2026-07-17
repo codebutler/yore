@@ -56,13 +56,13 @@ import {
   stop as netStop,
   post as netPost,
   backfillFrom as netBackfillFrom,
-} from "../../beacon/net.js";
+} from "../../beacon/net.ts";
 import {
   getSubs,
   subscribe as doSubscribe,
   unsubscribe as doUnsubscribe,
   TOPIC_SUBS_CHANGED,
-} from "../../beacon/subs.js";
+} from "../../beacon/subs.ts";
 import {
   getSeen,
   getReadIds,
@@ -70,7 +70,7 @@ import {
   markUnread as storeMarkUnread,
   markManyRead,
   deleteMyEvent,
-} from "../../beacon/store.js";
+} from "../../beacon/store.ts";
 import {
   parseFollowTarget as parseFollowTargetPure,
   eventsForFeed as eventsForFeedPure,
@@ -79,10 +79,10 @@ import {
   totalUnread as totalUnreadPure,
   maybeBackfill as maybeBackfillPure,
   refreshAll as refreshAllPure,
-} from "../../beacon/feed-store.js";
+} from "../../beacon/feed-store.ts";
 import { promptDialog, alertDialog, confirmDialog } from "../../dialog.js";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
+import { mdToHtml, wrapMarkdownHtml } from "../../markdown.ts";
 import { on as busOn } from "../../bus.js";
 import { current } from "../../identity.js";
 import { now } from "../../time.js";
@@ -92,13 +92,7 @@ import * as tray from "../../taskbar/tray.js";
 
 const TRAY_ID = "beacon";
 
-interface BeaconEvent {
-  id: string;
-  author: string;
-  title?: string;
-  body?: string;
-  ts: number;
-}
+import type { BeaconEvent } from "../../beacon/feed-store.ts";
 interface RosterPeer {
   pubkey: string;
   screenName?: string;
@@ -114,7 +108,7 @@ export interface BeaconView {
 // Re-exported for API compatibility — the implementation moved to
 // js/beacon/feed-store.js.
 export function parseFollowTarget(raw: string | null | undefined): string | null {
-  return parseFollowTargetPure(raw);
+  return parseFollowTargetPure(raw ?? "");
 }
 
 function beaconView(
@@ -180,19 +174,19 @@ function beaconView(
   const eventsSnapshot = (): BeaconEvent[] => [...knownEvents.values()];
 
   function eventsForFeed(feed: string): BeaconEvent[] {
-    return eventsForFeedPure(eventsSnapshot(), feed, myPubkey(), subSet);
+    return eventsForFeedPure(eventsSnapshot(), feed, myPubkey() ?? "", subSet);
   }
 
   // Distinct authors we've ever seen on the network (from cached posts +
   // live presence), excluding ourselves — the auto-built feed directory.
   function discoveredFeeds(): { pubkey: string; online: boolean }[] {
-    return discoveredFeedsPure(eventsSnapshot(), myPubkey(), rosterRef, nameForAuthor);
+    return discoveredFeedsPure(eventsSnapshot(), myPubkey() ?? "", rosterRef, nameForAuthor);
   }
   function unreadCountFor(feed: string): number {
-    return unreadCountForPure(eventsSnapshot(), feed, myPubkey(), subSet, readIds);
+    return unreadCountForPure(eventsSnapshot(), feed, myPubkey() ?? "", subSet, readIds);
   }
   function totalUnread(): number {
-    return totalUnreadPure(eventsSnapshot(), myPubkey(), subSet, readIds);
+    return totalUnreadPure(eventsSnapshot(), myPubkey() ?? "", subSet, readIds);
   }
 
   // ---- status / tray -------------------------------------------------
@@ -812,7 +806,7 @@ function beaconView(
 
   async function startNetwork(): Promise<void> {
     // Hydrate from cache first so the reader isn't empty pre-connect.
-    readIds = await getReadIds();
+    readIds = (await getReadIds()) as Set<string>;
     const cached = (await getSeen({ limit: 500 })) as BeaconEvent[];
     for (const ev of cached) knownEvents.set(ev.id, ev);
     await refreshSubs();

@@ -20,8 +20,8 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../wind
 import { on as busOn } from "../../bus.js";
 import { getAllInstanceWindows } from "../../app-mount.js";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
-import { makeShareInfo } from "../../collab/share-dialogs.js";
-import { buildJoinUrl } from "../../collab/invite.js";
+import { makeShareInfo } from "../../collab/share-dialogs.ts";
+import { buildJoinUrl } from "../../collab/invite.ts";
 import { followById } from "../../follow-by-id.js";
 import { buildPaintView, type PaintViewHandle, type PaintViewOpts } from "./view.ts";
 import { createPaintDriver, bindPageHide, type PaintEntry } from "./paint-window.ts";
@@ -108,7 +108,7 @@ export function create() {
         const base = (win._instance as PaintEntry | undefined)?.base;
         if (!base) return null;
         if (format === "png") return base.toDataURL("image/png");
-        const { pdfFromImageSources } = await import("../../export-pdf.js");
+        const { pdfFromImageSources } = await import("../../export-pdf.ts");
         return pdfFromImageSources([{ img: base, width: base.width, height: base.height }]);
       },
     },
@@ -127,7 +127,7 @@ export function create() {
   // Sharing module is lazy — the network stack stays offline until Share.
   let _share: any = null;
   async function shareModule(): Promise<any> {
-    if (!_share) _share = await import("./share.js");
+    if (!_share) _share = await import("./share.ts");
     return _share;
   }
 
@@ -248,7 +248,7 @@ export function create() {
 
   async function openUrl(url: unknown): Promise<void> {
     if (!(url instanceof URL)) return;
-    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.js");
+    const { parseJoinParams, roomIdForSecret } = await import("../../collab/invite.ts");
     const params = parseJoinParams(url);
     if (!params) return;
     const roomId = await roomIdForSecret(params.secret);
@@ -280,12 +280,12 @@ export function create() {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
-      const { restoreDrafts, createDraft } = await import("../../document-window.js");
+      const { restoreDrafts, createDraft } = await import("../../document-window.ts");
       if (getAllInstanceWindows("paint").length === 0) {
-        const opened = await restoreDrafts(paintDocumentCfg);
+        const opened = await restoreDrafts(paintDocumentCfg as Parameters<typeof restoreDrafts>[0]);
         if (opened > 0) return;
       }
-      target = await createDraft(paintDocumentCfg);
+      target = await createDraft(paintDocumentCfg as Parameters<typeof createDraft>[0]);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {

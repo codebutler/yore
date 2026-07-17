@@ -21,8 +21,8 @@ import {
   addDays,
   WEEKDAY_CODES,
   WEEKDAY_SHORT,
-} from "./util/date.js";
-import { CATEGORIES } from "./categories.js";
+} from "./util/date.ts";
+import { CATEGORIES } from "./categories.ts";
 
 let counter = 0;
 
@@ -90,7 +90,7 @@ type SelectHandle = {
 };
 
 export interface EditorDriver {
-  collect(): unknown;
+  collect(): Record<string, unknown>;
   /** Newly-added (unsaved) attendees to send invites to on Save. */
   getInvites(): Array<{ pubkey: string; name: string }>;
   focusTitle(): void;
@@ -338,7 +338,7 @@ async function populateAttendeePicker(
   els.attendeeList.replaceChildren();
   let peers: Array<{ pubkey: string; screenName?: string; lastSeen?: number }> = [];
   try {
-    const { getKnownPeers } = await import("../../mail/net.js");
+    const { getKnownPeers } = await import("../../mail/net.ts");
     peers = getKnownPeers().sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
   } catch (e) {
     console.warn("[calendar] could not load peer roster:", e);
@@ -374,7 +374,7 @@ function collect(
   selectedAttendees: Map<string, string>,
   freqSelect: SelectHandle,
   categorySelect: SelectHandle,
-): unknown {
+): Record<string, unknown> {
   const allDay = els.allDay.checked;
   const sd = parseDateInput(els.startDate.value) || startOfDay(new Date(seed.dtStart));
   const ed = parseDateInput(els.endDate.value) || sd;

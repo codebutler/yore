@@ -13,7 +13,7 @@
 // logic itself.
 
 import { resolveAlias, stat as vfsStat, list as vfsList } from "../../vfs/index.js";
-import { escapeHtml, isHtmlPath } from "../../markdown.js";
+import { escapeHtml, isHtmlPath } from "../../markdown.ts";
 import { SCROLLBAR_CSS } from "../../base-sheet.js";
 import {
   resolveHost,
@@ -23,7 +23,7 @@ import {
   ensureNetworkForBrowse,
   isReady,
   getServers,
-} from "../../net-web/index.js";
+} from "../../net-web/index.ts";
 
 // ── URL helpers ─────────────────────────────────────────────────────────
 

@@ -10,7 +10,7 @@
 // `el.shadowRoot` is the content root to query/mutate/append into.
 
 import { readURL } from "../../vfs/index.js";
-import { CancelError } from "../../packages/install.js";
+import { CancelError } from "../../packages/install.ts";
 import { corpusBase, imagesBase, imagesInstalled, escapeHtml } from "./sections.ts";
 
 /**

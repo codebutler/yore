@@ -12,7 +12,7 @@
 // the surface BODY styles + keyframes (adopted into each window's shadow root).
 
 import { getAnalyserFFT, getAnalyserWave } from "../../audio.js";
-import { createSeekBar } from "../../components/seek-bar.js";
+import { createSeekBar } from "../../components/seek-bar.ts";
 import * as sequencer from "./sequencer.ts";
 import type { AmpStore, VizMode } from "./store.ts";
 import type { Track } from "./amp-model.ts";

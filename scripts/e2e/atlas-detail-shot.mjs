@@ -43,10 +43,10 @@ await win.screenshot({ path: `${OUT}/atlas-base.png` });
 //    channel resolver falls back to the installed disc when latest.json is
 //    unreachable, which is exactly the sandbox case.
 const installed = await page.evaluate(async (base) => {
-  const { installCore } = await import("/js/packages/install.js");
-  const { verifyBytes, sha256Hex } = await import("/js/packages/verify.js");
+  const { installCore } = await import("/js/packages/install.ts");
+  const { verifyBytes, sha256Hex } = await import("/js/packages/verify.ts");
   const vfs = await import("/js/vfs/index.js");
-  const { mountIso } = await import("/js/vfs/iso-mount.js");
+  const { mountIso } = await import("/js/vfs/iso-mount.ts");
   const buf = new Uint8Array(await (await fetch(base + "/test-fixtures/atlas-data.iso")).arrayBuffer());
   const entry = {
     pkgId: "atlas-data", title: "Atlas Data", isoName: "atlas-data.iso",
@@ -61,7 +61,7 @@ const installed = await page.evaluate(async (base) => {
   const deps = { stat: vfs.stat, mkdirp, write: vfs.write, mountIso, verify: verifyBytes, ui };
   const mountPath = await installCore(entry, deps);
   // Eject the session mount so the app's own ensureDisc re-mounts it (the real path).
-  const { ejectIso } = await import("/js/vfs/iso-mount.js");
+  const { ejectIso } = await import("/js/vfs/iso-mount.ts");
   ejectIso(mountPath);
   return { mountPath };
 }, BASE);
@@ -76,7 +76,7 @@ await page.locator(".cb-context-menu").getByText("Detailed — Natural Earth").c
 await page.locator('.tk-window[app="atlas"] .atlas-msg').filter({ hasText: "Detailed loaded" }).waitFor({ timeout: 20000 });
 await page.waitForTimeout(400);
 const isDetailed = await page.evaluate(() =>
-  import("/js/apps/atlas/data-source.js").then((m) => m.editionInstalled("atlas-data")),
+  import("/js/apps/atlas/data-source.ts").then((m) => m.editionInstalled("atlas-data")),
 );
 await win.screenshot({ path: `${OUT}/atlas-detailed.png` });
 

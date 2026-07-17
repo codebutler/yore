@@ -27,16 +27,16 @@ import {
   duplicateCard as modelDuplicateCard,
   assignBg,
   TRANSITIONS,
-} from "./model.js";
-import { stampLine, strokeRect, strokeEllipse, floodFill } from "../../pixel-draw.js";
-import { createHistory, historyKeydown } from "../../undo-history.js";
-import { markDocumentEdited } from "../../document-window.js";
+} from "./model.ts";
+import { stampLine, strokeRect, strokeEllipse, floodFill } from "../../pixel-draw.ts";
+import { createHistory, historyKeydown } from "../../undo-history.ts";
+import { markDocumentEdited, DocWin } from "../../document-window.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.js";
-import { savedRangeWithin, restoreRange } from "../../shadow-selection.js";
+import { savedRangeWithin, restoreRange } from "../../shadow-selection.ts";
 import { tooltip } from "../../tooltip.js";
 import type { SlideViewHandle } from "./view.ts";
 import { SAVE_DEBOUNCE_MS, UNDO_MAX, stripSlideNav, truncate } from "./slide-model.ts";
-import { createSelect } from "../../components/cb-select.js";
+import { createSelect } from "../../components/cb-select.ts";
 import { Box, FieldLabel, Input, TextArea, Button } from "../../../sdk/gui/toolkit.ts";
 
 const ERASER = "#ffffff";
@@ -57,8 +57,8 @@ export interface SlideWin extends HTMLElement {
   // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
   // fails to resolve — still sees the members it drives on the opaque handle.
   dataset: Record<string, string | undefined>;
-  _history?: unknown;
-  _revert?: unknown;
+  _history?: DocWin["_history"];
+  _revert?: DocWin["_revert"];
 }
 
 // ── structural slices of model.js's stack shapes (checkJs:false) ──
@@ -86,6 +86,7 @@ export interface SlideObj {
   fill?: string;
 }
 export interface SlideCard {
+  id?: string;
   objects: SlideObj[];
   bgId?: string;
   paint?: string;
@@ -97,6 +98,7 @@ export interface SlideBackground {
   paint?: string;
 }
 export interface SlideStack {
+  version?: number;
   cards: SlideCard[];
   backgrounds: SlideBackground[];
   current: number;
@@ -352,7 +354,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   async function insertClipart(): Promise<void> {
     if (entry.playState) return;
     setTool("pointer");
-    const { openClipartPicker } = await import("../../clipart.js");
+    const { openClipartPicker } = await import("../../clipart.ts");
     const result = await openClipartPicker();
     if (!result) return;
     const stack = entry.stack!;
@@ -1030,7 +1032,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     writeById(entry.id!, {
       type: "slide",
       creator: "slide",
-      body: serializeStack(entry.stack),
+      body: serializeStack(entry.stack!),
     }).catch((e: unknown) => console.error("[slide] save failed:", e));
   }
 
@@ -1065,7 +1067,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     view.setPlayActive(true);
 
     let scriptsSession: { dispose(): void; run(src: string): unknown } | null = null;
-    const scriptsPromise = import("./script.js").then(({ createScriptSession }) => {
+    const scriptsPromise = import("./script.ts").then(({ createScriptSession }) => {
       scriptsSession = createScriptSession({
         go: (i: number) => gotoIndex(i),
         count: stack.cards.length,
@@ -1092,8 +1094,8 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       } else if (obj.link.kind === "script") {
         (await scriptsPromise).run(obj.link.src);
       } else {
-        const { executeLink } = await import("./link.js");
-        executeLink(entry.win, obj.link);
+        const { executeLink } = await import("./link.ts");
+        executeLink(entry.win as import("./present.ts").PresentWin, obj.link);
       }
     };
     cardEl.addEventListener("click", onClick);
@@ -1122,8 +1124,8 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
         height: stack.height,
       });
       if (stack.current !== p) {
-        const { playTransition } = await import("./transition.js");
-        playTransition(cardEl, card.transition);
+        const { playTransition } = await import("./transition.ts");
+        playTransition(cardEl, card.transition || "none");
       }
     }
 
@@ -1155,8 +1157,8 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   async function exportPdf(): Promise<unknown> {
     const stack = entry.stack;
     if (!stack) return null;
-    const { bgForCard: bgFor } = await import("./model.js");
-    const { pdfFromElementPages } = await import("../../export-pdf.js");
+    const { bgForCard: bgFor } = await import("./model.ts");
+    const { pdfFromElementPages } = await import("../../export-pdf.ts");
     const holder = document.createElement("div");
     holder.style.cssText = "position:absolute;left:-100000px;top:0;pointer-events:none;";
     stage.appendChild(holder);
@@ -1211,7 +1213,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     updateStatusLabel();
 
     entry.history = createHistory({
-      snapshot: () => serializeStack(entry.stack),
+      snapshot: () => serializeStack(entry.stack!),
       restore: (json: string) => {
         entry.stack = parseStack(json) as SlideStack;
         gotoCard(entry.stack.current);

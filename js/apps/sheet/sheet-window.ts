@@ -14,12 +14,12 @@
 // stays .js. overlay.ts is a sibling DOM-typed driver, also registered in
 // tsconfig.drivers.json (they read the shared `entry` + the model helpers).
 
-import { createHistory, historyKeydown } from "../../undo-history.js";
-import { markDocumentEdited } from "../../document-window.js";
+import { createHistory, historyKeydown } from "../../undo-history.ts";
+import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.js";
-import { restoreRange } from "../../shadow-selection.js";
+import { restoreRange } from "../../shadow-selection.ts";
 import { notify } from "../../notify.js";
-import { recalc } from "./formula.js";
+import { recalc } from "./formula.ts";
 import type { SheetViewHandle } from "./view.ts";
 import {
   cellRef,
@@ -52,8 +52,8 @@ export interface SheetWin extends HTMLElement {
   // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
   // fails to resolve — still sees the members it drives on the opaque handle.
   dataset: Record<string, string | undefined>;
-  _history?: unknown;
-  _revert?: unknown;
+  _history?: DocWin["_history"];
+  _revert?: DocWin["_revert"];
 }
 
 // Structural slices of the .js seams (share.js / share-dialogs.js).
@@ -75,7 +75,7 @@ export interface SheetEntry {
   driver: SheetDriver | null;
   id: string | null;
   path: string | null;
-  root: (Node & { host?: HTMLElement }) | null; // shadow content root (for shadow-selection)
+  root: (Document | ShadowRoot) | null; // shadow content root (for shadow-selection)
   history: ReturnType<typeof createHistory> | null;
   saveTimer: ReturnType<typeof setTimeout> | null;
   writable: boolean;
@@ -211,7 +211,7 @@ export function createSheetDriver(
 ): SheetDriver {
   const host = gridHost as HTMLElement;
   const view = entry.view;
-  entry.root = host.getRootNode();
+  entry.root = host.getRootNode() as ShadowRoot | Document;
 
   // Adopt the grid content sheet into this window's shadow root (once).
   const rootNode = host.getRootNode() as ShadowRoot | Document;
@@ -688,7 +688,7 @@ export function createSheetDriver(
     const range = document.createRange();
     range.selectNodeContents(span);
     range.collapse(false);
-    restoreRange(entry.root, range);
+    restoreRange(entry.root!, range);
     entry.editingTd = td;
     entry.editingPrev = cur ? { ...cur } : null;
     const onBlur = () => {

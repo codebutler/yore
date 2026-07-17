@@ -23,11 +23,11 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { current as currentIdentity, setScreenName, setProfile, setPref } from "../../identity.js";
-import { identiconSvg } from "../../identicon.js";
-import { broadcastPresence, findPeerByPubkey, getRecord, setStatus } from "../../buzz/presence.js";
-import { warnLevel } from "./warnings.js";
-import { knock } from "../../buzz/sounds.js";
-import { slugify } from "./rooms.js";
+import { identiconSvg } from "../../identicon.ts";
+import { broadcastPresence, findPeerByPubkey, getRecord, setStatus } from "../../buzz/presence.ts";
+import { warnLevel } from "./warnings.ts";
+import { knock } from "../../buzz/sounds.ts";
+import { slugify } from "./rooms.ts";
 
 const dialogTitle = (t: string) =>
   new Span().size(16).letterSpacing(0.05).color(fg(0.95)).padB(6).borderBottom(accent(0.3)).text(t);

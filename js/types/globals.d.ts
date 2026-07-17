@@ -59,7 +59,7 @@ interface HTMLElement {
   _history?: any;
   _docClickTimer?: any;
   _geomKey?: string | null;
-  _closePrompt?: (win: HTMLElement) => boolean;
+  _closePrompt?: () => Promise<boolean>;
 
   // Filer stashes navigation state on the window element.
   _filerCurrentId?: string | null;
@@ -75,7 +75,9 @@ interface HTMLElement {
   // cb-window onClose override (apps where × means "quit" rather than
   // "hide", like Player). Set by mountWindow from the manifest's onClose
   // field; consumed by closeWindow in window-actions.js.
-  _closeAction?: (win: HTMLElement) => void;
+  // Loose call shape: window-actions.js invokes it as _closeAction(win), and
+  // apps install sync or async handlers — the caller ignores the return.
+  _closeAction?: (win?: unknown) => unknown;
 }
 
 // navigator.userAgentData (UA Client Hints) isn't in TS's DOM lib yet;

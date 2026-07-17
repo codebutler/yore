@@ -15,7 +15,7 @@ import {
   shuffle as shuffleRaw,
   isRed as isRedRaw,
   SUITS as SUITS_RAW,
-} from "../../../card-engine/deck.js";
+} from "../../../card-engine/deck.ts";
 import {
   makePile as makePileRaw,
   pushCard as pushCardRaw,
@@ -23,34 +23,31 @@ import {
   relayout as relayoutRaw,
   relayoutAll as relayoutAllRaw,
   animateToSlot as animateToSlotRaw,
-} from "../../../card-engine/pile.js";
+} from "../../../card-engine/pile.ts";
 import {
   makeCardEl as makeCardElRaw,
   setFaceUp as setFaceUpRaw,
   CARD_W as CARD_W_RAW,
   CARD_H as CARD_H_RAW,
-} from "../../../card-engine/card-el.js";
-import { makeDnd as makeDndRaw } from "../../../card-engine/dnd.js";
+} from "../../../card-engine/card-el.ts";
+import { makeDnd as makeDndRaw } from "../../../card-engine/dnd.ts";
 import {
   flipCard as flipCardRaw,
   winWaterfall as winWaterfallRaw,
   staggerSequence as staggerSequenceRaw,
   moveTo as moveToRaw,
   fadeOut as fadeOutRaw,
-} from "../../../card-engine/anim.js";
-import { play as sfxRaw } from "../../../card-engine/sfx.js";
-import { getMeta as getMetaRaw, setMeta as setMetaRaw } from "../../../card-engine/persist.js";
+  MOVE_MS,
+} from "../../../card-engine/anim.ts";
+import { play as sfxRaw } from "../../../card-engine/sfx.ts";
+import { getMeta as getMetaRaw, setMeta as setMetaRaw } from "../../../card-engine/persist.ts";
 
 // ── Domain types ──────────────────────────────────────────────────────
+// The card/pile vocabulary itself lives in the shared engine
+// (js/card-engine/types.ts) — Hearts consumes the same definitions.
 
-export type Suit = "♠" | "♥" | "♦" | "♣";
-
-export interface Card {
-  id: string;
-  suit: Suit;
-  rank: number; // 1..13 (1 = Ace, 11 = J, 12 = Q, 13 = K)
-  faceUp: boolean;
-}
+import type { Suit, Card, CardBase, PileType, Pile, PileOpts } from "../../../card-engine/types.ts";
+export type { Suit, Card, CardBase, PileType, Pile, PileOpts };
 
 // Serialized shapes (id/suit/rank only — faceUp is carried separately where
 // a game needs it; Pyramid's snapshot() omits faceUp entirely).
@@ -59,33 +56,6 @@ export interface CardSnap {
   suit: Suit;
   rank: number;
   faceUp: boolean;
-}
-export interface CardBase {
-  id: string;
-  suit: Suit;
-  rank: number;
-}
-
-export type PileType =
-  | "stock"
-  | "waste"
-  | "tableau"
-  | "foundation"
-  | "cell"
-  | "pyramid"
-  | "hand"
-  | "trick";
-
-export interface Pile {
-  id: string;
-  type: PileType;
-  el: HTMLElement;
-  fan: number;
-  fanX: number;
-  cards: Card[];
-  x: number;
-  y: number;
-  maxHeight?: number;
 }
 
 // ── The GameModule contract every variant implements ────────────────────
@@ -142,16 +112,6 @@ export function isRed(card: Card): boolean {
 }
 export const SUITS = SUITS_RAW as Suit[];
 
-export interface PileOpts {
-  id: string;
-  type: PileType;
-  x: number;
-  y: number;
-  fan?: number;
-  fanX?: number;
-  label?: string;
-  labelIcon?: string;
-}
 export function makePile(opts: PileOpts): Pile {
   return makePileRaw(opts) as Pile;
 }
@@ -168,7 +128,7 @@ export function relayoutAll(piles: Record<string, Pile>): void {
   relayoutAllRaw(piles);
 }
 export function animateToSlot(pile: Pile, index: number): Promise<void> {
-  return animateToSlotRaw(pile, index) as Promise<void>;
+  return animateToSlotRaw(pile, index, MOVE_MS) as Promise<void>;
 }
 
 export const CARD_W: number = CARD_W_RAW;

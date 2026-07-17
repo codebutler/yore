@@ -41,8 +41,8 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { APPS as APPS_RAW, loadAppModule } from "../../app-registry.js";
-import { mdToHtml, wrapMarkdownHtml } from "../../markdown.js";
-import { linkifyInlineCode } from "./api-doc.js";
+import { mdToHtml, wrapMarkdownHtml } from "../../markdown.ts";
+import { linkifyInlineCode } from "./api-doc.ts";
 import { wireFrameLinks } from "./frame-links.ts";
 import {
   TITLE,

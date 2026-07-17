@@ -11,7 +11,7 @@
 //      AND the tab is visible (background tabs are quiet — the title
 //      prefix carries the signal there).
 
-import { subscribe, getState } from "./state.js";
+import { subscribe, getState } from "./state.ts";
 import { beep } from "./sounds.ts";
 import { update as updateTray } from "../../taskbar/tray.js";
 import { WINDOW_SEL } from "../../window-manager/window-el.js";

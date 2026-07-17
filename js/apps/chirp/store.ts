@@ -11,19 +11,19 @@
 import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { current } from "../../identity.js";
 import { now } from "../../time.js";
-import { identiconSvg } from "../../identicon.js";
+import { identiconSvg } from "../../identicon.ts";
 import {
   likedBy,
   likesFor,
   repliesTo,
   repostsFor,
   topLevelPosts,
-} from "../../chirp/interactions.js";
-import { notificationsFor, unreadCount } from "../../chirp/notifications.js";
-import { matchesQuery, parseHashtags } from "../../chirp/protocol.js";
-import { getAllProfiles, getLastReadTs, getMedia, getSeen, hasMedia } from "../../chirp/store.js";
-import { getBlocks, getFollows, getMutes } from "../../chirp/lists.js";
-import { requestMedia as netRequestMedia } from "../../chirp/net.js";
+} from "../../chirp/interactions.ts";
+import { notificationsFor, unreadCount } from "../../chirp/notifications.ts";
+import { matchesQuery, parseHashtags } from "../../chirp/protocol.ts";
+import { getAllProfiles, getLastReadTs, getMedia, getSeen, hasMedia } from "../../chirp/store.ts";
+import { getBlocks, getFollows, getMutes } from "../../chirp/lists.ts";
+import { requestMedia as netRequestMedia } from "../../chirp/net.ts";
 
 export interface ChirpEvent {
   id: string;
@@ -57,7 +57,7 @@ export interface Notification {
   id: string;
   kind: string;
   event: ChirpEvent;
-  targetId: string;
+  targetId?: string;
 }
 
 export interface ChirpStore {

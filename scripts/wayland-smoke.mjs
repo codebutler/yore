@@ -18,7 +18,7 @@ await page.waitForTimeout(1500);
 
 // Boot the compositor + launch wl-eyes from the live module.
 const launchResult = await page.evaluate(async () => {
-  const mod = await import("/js/linux/wayland-compositor.js");
+  const mod = await import("/js/linux/wayland-compositor.ts");
   const comp = await mod.getWaylandCompositor();
   const url = new URL("/vendor/greenfield/samples/wl-eyes/eyes.html", document.baseURI);
   const app = comp.launchWebApp(url);

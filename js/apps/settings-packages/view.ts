@@ -26,9 +26,9 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { ensurePackage, CancelError } from "../../packages/install.js";
-import { removeFiles } from "../../packages/files-install.js";
-import { cacheFileStore } from "../../packages/file-store.js";
+import { ensurePackage, CancelError } from "../../packages/install.ts";
+import { removeFiles } from "../../packages/files-install.ts";
+import { cacheFileStore } from "../../packages/file-store.ts";
 import {
   loadPackageRows,
   type Pkg,
@@ -44,7 +44,7 @@ import {
   quitApp,
 } from "../../app-registry.js";
 import { moveToTrash, stat } from "../../vfs/index.js";
-import { ejectBySourceId } from "../../vfs/iso-mount.js";
+import { ejectBySourceId } from "../../vfs/iso-mount.ts";
 import { confirmDialog } from "../../dialog.js";
 
 const DISCS_DIR = "/Home/Library/Discs";

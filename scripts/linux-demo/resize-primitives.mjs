@@ -39,7 +39,7 @@ console.log("[resize] desktop up");
 const r = await page.evaluate(async () => {
   const { mountWindow } = await import("/js/app-mount.js");
   const { computeResizeGeometry, RESIZE_RIGHT, RESIZE_BOTTOM, RESIZE_LEFT, RESIZE_TOP } =
-    await import("/js/linux/wl-resize.js");
+    await import("/js/linux/wl-resize.ts");
   const win = await mountWindow({
     app: "linux",
     title: "csd-resize",

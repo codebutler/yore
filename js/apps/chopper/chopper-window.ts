@@ -18,11 +18,11 @@
 
 import { getProc } from "../../app-registry.js";
 import { hideWindowGroup } from "../../window-actions.js";
-import { createGame, WORLD_H, WORLD_W } from "./game.js";
-import { createAI } from "./ai.js";
+import { createGame, WORLD_H, WORLD_W } from "./game.ts";
+import { createAI } from "./ai.ts";
 import { renderFrame, readTheme, renderRadar } from "./render.ts";
 import { attachInput } from "./input.ts";
-import { createAlerts } from "./alerts.js";
+import { createAlerts } from "./alerts.ts";
 import * as sound from "./sound.ts";
 import { openLobby } from "./lobby.ts";
 import {
@@ -36,7 +36,7 @@ import {
   onInput,
   onPeerJoined,
   onPeerLeft,
-} from "./net.js";
+} from "./net.ts";
 import { WINDOW_SEL } from "../../window-manager/window-el.js";
 
 const STATE_HZ = 20;

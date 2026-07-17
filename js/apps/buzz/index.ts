@@ -14,7 +14,7 @@ import { on as busOn, emit as busEmit } from "../../bus.js";
 import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
 import { add as addTray, remove as removeTray, update as updateTray } from "../../taskbar/tray.js";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
-import { activityProp } from "../../activity.js";
+import { activityProp } from "../../activity.ts";
 import { loadOrCreate as loadIdentity, current as currentIdentity } from "../../identity.js";
 import { ensureOnline, networkState, SELF } from "../../network/index.js";
 import { autogenScreenName } from "../../screen-names.js";
@@ -27,7 +27,7 @@ import {
   signOff as netSignOff,
   sign,
   newMsgId,
-} from "../../buzz/net.js";
+} from "../../buzz/net.ts";
 import {
   start as startPresence,
   stop as stopPresence,
@@ -41,14 +41,14 @@ import {
   getStatus as getMyStatus,
   setStatus as setMyStatus,
   TOPIC_PRESENCE_CHANGED,
-} from "../../buzz/presence.js";
-import { verify, encryptForPeer, decryptFromPeer } from "../../buzz/protocol.js";
-import { doorOpen, doorSlam } from "../../buzz/sounds.js";
-import { log, warn, dbg, shortPub } from "../../buzz/debug.js";
-import { issueWarn, handleIncomingWarn } from "./warnings.js";
-import { isInRoom } from "./rooms.js";
-import * as buzzScripts from "./scripts/index.js";
-import { openScriptsMenu } from "./scripts/menu.js";
+} from "../../buzz/presence.ts";
+import { verify, encryptForPeer, decryptFromPeer } from "../../buzz/protocol.ts";
+import { doorOpen, doorSlam } from "../../buzz/sounds.ts";
+import { log, warn, dbg, shortPub } from "../../buzz/debug.ts";
+import { issueWarn, handleIncomingWarn } from "./warnings.ts";
+import { isInRoom } from "./rooms.ts";
+import * as buzzScripts from "./scripts/index.ts";
+import { openScriptsMenu } from "./scripts/menu.ts";
 import { STATUS_LABEL } from "./buzz-model.ts";
 import { createBuzzStore } from "./store.ts";
 import { buildBuddyListView, type BuddyListHandle } from "./buddy-list-view.ts";
@@ -236,7 +236,7 @@ export function create() {
   };
 
   async function addToAddressBook(pubkey: string, name: string): Promise<void> {
-    const ab: any = await import("../../address-book.js");
+    const ab: any = await import("../../address-book.ts");
     await ab.load();
     const existing = ab.findByBuddiesPubkey(pubkey);
     const card =
@@ -382,6 +382,7 @@ export function create() {
     const envelope = await encryptForPeer(inner, id.ecdhPrivateKey, rec.ecdhPubkey);
     const sig = await sign(envelope, id.signingPrivateKey);
     const actions = getLobbyActions();
+    if (!actions) return;
     try {
       await actions.sendInvite({ ...envelope, sig }, peerId);
     } catch {}
@@ -519,13 +520,14 @@ export function create() {
   const autoRepliedThisSession = new Set<string>();
   async function maybeAutoReplyAway(targetPubkey: string, peerId: any): Promise<void> {
     const id = currentIdentity();
-    const presence: any = await import("../../buzz/presence.js");
+    const presence: any = await import("../../buzz/presence.ts");
     if (presence.getStatus() !== "away") return;
     const awayMsg = presence.getAwayMessage();
     if (!awayMsg) return;
     if (autoRepliedThisSession.has(targetPubkey)) return;
     autoRepliedThisSession.add(targetPubkey);
     const actions = getLobbyActions();
+    if (!actions) return;
     const payload = {
       msgId: newMsgId(),
       body: { text: "[Auto-reply] " + awayMsg },

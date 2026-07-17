@@ -73,6 +73,41 @@ Playwright shots and a computed-style probe: all four titlebars report
 ![Amp cluster with full-size 20px titlebars — the regression](./assets/amp-titlebar-regression/amp-before.png)
 ![Amp cluster with compact 14px titlebars restored](./assets/amp-titlebar-regression/amp-after.png)
 
+## Act two: "docking alignment is messed up look closely"
+
+Eric came back with a screenshot from the preview: compact titlebars, yes —
+but the Playlist sat a few pixels low, tucked *behind* the lead window, and
+a strip of wallpaper showed between Amp and Viz. My fresh headless runs
+were pixel-flush (`vizGap: 0, plTopOff: 0`), through panel toggles,
+viewport resizes, collapse/expand. The repro turned out to be the one
+gesture I hadn't ended sloppily: a drag released **off the cell grid**.
+
+```
+after-offgrid-drag  {"vizGap":-1.81,"plTopOff":-1.81,"plXOff":1.79}
+```
+
+`WindowSurface`'s drag release snaps the dragged window to the 10px grid —
+but a cluster lead drags its whole dock subtree along, carried by the *raw*
+drag delta. The head snapped; the three panels didn't. Every off-grid
+release left the cluster visibly un-docked by the snap remainder. The fix
+is two lines: apply the head's snap delta to every carried member.
+
+While in there, Eric remembered the docking used to prevent a "double
+border" at the seams. The mechanism was CSS, and it was *gone*: the classic
+`css/cb-window.css` carried a generic cluster-chrome block — hide the
+child's facing border when `data-edge-covered` says the neighbour fully
+spans it, hide subordinate window buttons — and that file was deleted in
+the shell-migration close-out (#528). `cluster.js`'s `markEdgeCoverage`
+was still faithfully stamping `data-edge-covered` on every reflow; nothing
+consumed it. Seams drew two borders, and Viz/Playlist had sprouted
+minimize buttons the classic never gave them. The block now lives in
+WindowSurface's own `FRAME_CSS` (retargeted to `.tk-window`, `!important`
+against the inline-committed frame border), with Amp re-showing its
+panels' × in its own sheet, as before.
+
+![After an off-grid drag: wallpaper gap under Amp, Playlist shifted down behind the lead](./assets/amp-titlebar-regression/drag-before.png)
+![Same drag with the fix: cluster stays flush, single-line seams, one close button per panel](./assets/amp-titlebar-regression/drag-after.png)
+
 ## Lessons
 
 - **When chrome moves from CSS to inline styles, every app override of that
@@ -88,3 +123,10 @@ Playwright shots and a computed-style probe: all four titlebars report
   compact metrics with mobile semantics; Amp needed only the former. A
   one-line `compact` opt was cheaper than either fighting inline styles or
   inheriting behavior the cluster doesn't want.
+- **A producer without a consumer is a silent regression.** `markEdgeCoverage`
+  kept stamping `data-edge-covered` after the CSS that read it was deleted —
+  no error, no test failure, just doubled borders. When deleting a stylesheet,
+  grep for every attribute it keyed on and follow each one back to its writer.
+- **End your test gestures sloppily.** Every scripted drag I wrote happened to
+  land on the snap grid, so the release-snap bug was invisible until a probe
+  deliberately released mid-cell. Real users are off-grid by default.

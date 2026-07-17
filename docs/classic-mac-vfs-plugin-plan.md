@@ -250,33 +250,63 @@ the ISO builder), plus one or two real freeware binaries checked in under
   moves an existing `/Home/Mac`'s contents, and update
   `js/apps/executor/help.md`.
 
-### The Executor mirror — forks cross as the BasiliskII layout, not AppleDouble
+### The Executor bridge — a pc-VFS metadata handler in the engine (primary)
 
-The guest filesystem is just files, so fork bytes must take *some* file
-shape inside Executor's MEMFS. Executor 2000's local volume supports the
-**BasiliskII `.rsrc`/`.finf` directory layout natively**: `.rsrc/<Name>`
-is the resource fork as **raw bytes** (no container format — zero
-parsing) and `.finf/<Name>` is a small fixed Finder-info struct. So the
-mirror translation (Executor-side code in `executor-window.ts` /
-`createVfsMirror` hooks — not VFS core) is:
+Executor 2000's local volume resolves each file's Mac metadata through a
+**pluggable `ItemFactory`** (`src/file/localvolume/item.h` upstream). Four
+implementations ship: `appledouble.cpp` (`%` siblings), `basilisk.cpp`
+(`.rsrc`/`.finf` dirs), `mac.cpp` (native macOS xattrs/forks on Mac
+hosts), `plain.cpp` (no metadata). A factory answers
+`createItemForDirEntry` (probe + build the `Item`), `createFile`
+(new-file creation), `isHidden` (hide sidecar artifacts from the HFS
+view); its `FileItem` carries `getInfo()`/`setInfo()` (Finder info) and
+`open()`/`openRF()` (data/resource-fork streams). `mac.cpp` is upstream's
+own proof that a factory can back metadata with *host xattrs* — we write
+the same thing where the host is pc's VFS records.
 
-- **Inbound (VFS → guest):** a record with `forks.rsrc`/`macType`
-  materializes as `Name` + `.rsrc/Name` (byte-copy) + `.finf/Name`
-  (struct encode). Trivial.
-- **Outbound (guest → VFS):** mirror flushes touching `.rsrc/<Name>` or
-  `.finf/<Name>` fold into the owning `Name` record's `forks.rsrc` /
-  `macType`+`macCreator` fields instead of creating host records. Also
-  trivial — the `.rsrc` bytes ARE the fork.
-- **To verify, likely one small engine patch:** which metadata handler
-  Executor 2000 picks when a Mac app *creates a new* forked file on the
-  volume. If new files default to the AppleDouble handler (`%Name`), flip
-  the default to the BasiliskII handler for our build (we already carry
-  source patches — `vendor/executor/patches/`), so `%` files never come
-  into existence on the mirrored volume at all.
-- **Legacy `%` pairs** already on the volume pass through the mirror
-  byte-for-byte in both directions as the plain files they are; Executor's
-  own AppleDouble handler keeps honoring them in-guest. Host-side they
-  remain two visible files — unchanged from today, no machinery.
+**Decided direction: a fifth factory, `pcvfs`** (new patch in
+`vendor/executor/patches/`, alongside the pcbridge rootless-windows
+patch), so the guest reads/writes the host record's xattrs **live** — no
+sidecar files exist in either filesystem, no fold/materialize step, no
+two-representation drift:
+
+- **Bridge mechanism:** a small C ABI (`pc_xattr_get_finfo`/`set_finfo`/
+  `open_fork`/`read`/`write`/`set_eof`) implemented with
+  `MAIN_THREAD_EM_ASM` — the synchronous pthread→main proxy. Precedent is
+  already load-bearing in our build: every FS syscall is proxied to the
+  main runtime thread under PROXY_TO_PTHREAD (that's what makes
+  `FS.trackingDelegate` fire in page JS), and SDL audio uses the same
+  sync-proxy mechanism.
+- **JS side:** an `executor-metadata.ts` service (main thread) holding
+  the volume's metadata table — seeded pre-boot from the records (the
+  mirror already walks the whole tree pre-boot; forks ride the same
+  pass), serving `getInfo`/fork reads synchronously from memory, and
+  flushing guest mutations async into the records'
+  `forks.rsrc`/`macType`/`macCreator` with the mirror's echo
+  suppression. `openRF` pulls the whole fork into a wasm-side buffer
+  (forks are KBs–MBs) and flushes on write/close.
+- **Registration order:** `pcvfs` first; `basilisk`/`appledouble` stay
+  active behind it, so legacy `%` pairs and `.rsrc` dirs on the volume
+  keep working untouched in-guest (host-side they remain plain visible
+  files — no machinery). New files are created through our factory, so
+  `%` sidecars can never come into existence on the mirrored volume —
+  the "default handler for new files" question is resolved by
+  construction.
+- **Costs:** real engine C++ (though smaller than the rootless-windows
+  bridge we already carry); the exact `Item`/`OpenFile` subclass shapes
+  need reading at our pinned rev; frequent `getInfo` calls during
+  Browser directory listings each pay a sync proxy hop (likely fine —
+  every FS syscall already does; an engine-side FInfo cache is the
+  mitigation); any engine change means the per-session emsdk rebuild
+  (`.claude/rules/vendoring.md`).
+
+**Plan B (zero engine changes):** mirror-boundary translation to the
+BasiliskII layout Executor already reads natively — inbound, a record
+with `forks.rsrc`/`macType` materializes as `Name` + `.rsrc/Name`
+(raw-byte copy) + `.finf/Name` (small struct encode); outbound, flushes
+touching `.rsrc/`/`.finf/` fold into the owning record instead of
+creating host records. Kept as the fallback if the factory interface
+fights us at the pinned rev.
 
 ## Plugin #2: `pe-icons` (`js/vfs/plugins/pe-icons/`)
 
@@ -336,11 +366,11 @@ real caller, not speculatively.)
 2. **Icons.** `resource-fork.ts` + `mac-icons.ts`; `{ fileImg }` glyph
    kind + pixelated rendering; custom icons and APPL BNDL icons paint in
    Filer/Desktop/Quick Look/file picker.
-3. **Executor mirror round-trip.** `.rsrc`/`.finf` ↔ `forks`/`macType`
-   translation in the Executor driver; verify (and if needed patch) the
-   engine's default metadata handler for newly created files so `%` never
-   appears on the mirrored volume. *(User-visible: a file saved by a Mac
-   app is ONE host record with its fork attached — and it round-trips.)*
+3. **Executor bridge.** The `pcvfs` ItemFactory engine patch + the
+   `executor-metadata.ts` main-thread service (fallback: the BasiliskII-
+   layout mirror translation — see "The Executor bridge" section).
+   *(User-visible: a file saved by a Mac app is ONE host record with its
+   fork attached — and it round-trips live.)*
 4. **PE plugin.** `pe-resources.ts`/`ico.ts` + fixtures; `.exe`/`.dll`/
    `.ico` icons in Filer. Proves no seam grew Mac-shaped.
 5. **Stretch (separate proposals):** host-side HFS volume mounting
@@ -354,10 +384,11 @@ real caller, not speculatively.)
 
 1. **No AppleDouble support in host code at all** — no parsing, pairing,
    hiding, or emitting of `%`/`._` siblings anywhere in pc. They're plain
-   visible files. Forks cross the Executor mirror via the BasiliskII
-   `.rsrc`/`.finf` layout instead (raw bytes — no container format).
-   MacBinary (a single-file format) remains the one Mac container pc
-   parses.
+   visible files. Forks reach the guest through a **`pcvfs` metadata
+   handler in the engine** that reads/writes the host records' xattrs
+   live (fallback: BasiliskII `.rsrc`/`.finf` translation at the mirror —
+   raw bytes, no container format). MacBinary (a single-file format)
+   remains the one Mac container pc parses.
 2. **Icon cache is session-only at ship** — IDB persistence only if
    cold-boot extraction proves slow in practice.
 3. **Opening a Mac file outside the Mac folder: prompt, then MOVE it in**
@@ -375,11 +406,12 @@ now that siblings are just plain files.)
 
 ## Open questions
 
-1. **Executor's default metadata handler for new files** — verify in the
-   engine source whether a Mac app creating a forked file on the mirrored
-   volume writes AppleDouble `%` or BasiliskII `.rsrc`/`.finf`; if the
-   former, add the small default-flip patch (`vendor/executor/patches/`).
-   Implementation-time check, phase 3.
+1. **`ItemFactory` shapes at the pinned rev** — read
+   `src/file/localvolume/` at `27bc5d88` before phase 3: the exact
+   `Item`/`FileItem`/`OpenFile` subclass surface the `pcvfs` factory must
+   implement, how factories are ordered/selected, and which factory
+   `createFile` routes through. Decides pcvfs vs. the plan-B translation.
+   (Implementation-time check.)
 2. **net-fs record transit** — verify the peer-share protocol passes whole
    records (so `forks`/`macType` survive a copy from a peer's shared
    folder); if it serializes a fixed field set, add the passthrough.

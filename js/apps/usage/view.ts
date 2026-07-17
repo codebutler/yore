@@ -36,6 +36,7 @@ import {
   layoutSunburst,
   sunburstGeom,
   arcAtPoint,
+  BAYER4,
   type UsageNode,
   type UsageRow,
   type SunburstArc,
@@ -279,6 +280,35 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     .relative();
 
   // ── sunburst ──
+  // Dithered fills (the dither-kit look, implemented natively — the React
+  // library itself can't run here): each arc paints a 4×4 Bayer halftone of
+  // its color over the surface, tiled via createPattern. Patterns are cached
+  // by color/density/surface and reused across paints.
+  const patternCache = new Map<string, CanvasPattern>();
+  function ditherPattern(
+    ctx: OffscreenCanvasRenderingContext2D,
+    color: string,
+    density: number,
+    surface: string,
+  ): CanvasPattern | null {
+    const key = `${color}|${density}|${surface}`;
+    let pattern = patternCache.get(key) ?? null;
+    if (!pattern) {
+      const tile = new OffscreenCanvas(4, 4);
+      const tctx = tile.getContext("2d");
+      if (!tctx) return null;
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) {
+          tctx.fillStyle = BAYER4[y][x] / 16 < density ? color : surface;
+          tctx.fillRect(x, y, 1, 1);
+        }
+      }
+      pattern = ctx.createPattern(tile, "repeat");
+      if (pattern) patternCache.set(key, pattern);
+    }
+    return pattern;
+  }
+
   const chart = new Canvas().grow().minH(0).minW(0);
   // The canvas's live CSS-px size, captured from the paint callback — the
   // hit test needs the same box the arcs were laid out in, and apps can't
@@ -308,7 +338,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
         sel != null &&
         sel !== focus.path &&
         (a.node.path === sel || a.node.path.startsWith(sel + "/"));
-      ctx.fillStyle = a.color;
+      ctx.fillStyle = ditherPattern(ctx, a.color, a.density, gapColor) ?? a.color;
       ctx.globalAlpha = hov == null || isHov ? 1 : 0.45;
       ctx.fill();
       ctx.globalAlpha = 1;

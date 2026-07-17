@@ -88,6 +88,24 @@ export interface SunburstArc {
   a0: number;
   a1: number;
   color: string;
+  /** Ordered-dither coverage of `color` over the surface, 0..1. */
+  density: number;
+}
+
+/** 4×4 Bayer ordered-dither matrix (thresholds 0..15) — the classic
+ *  pattern behind the dither-kit / old-Mac halftone look. A pixel at
+ *  (x, y) is painted when BAYER4[y][x] / 16 < density. */
+export const BAYER4: readonly (readonly number[])[] = [
+  [0, 8, 2, 10],
+  [12, 4, 14, 6],
+  [3, 11, 1, 9],
+  [15, 7, 13, 5],
+];
+
+/** Dither coverage per ring: dense near the hub, airier outward — depth is
+ *  encoded by halftone density instead of the old lightness ramp. */
+export function ringDensity(ring: number): number {
+  return Math.max(0.3, 0.85 - (ring - 1) * 0.14);
 }
 
 export interface SunburstOpts {
@@ -98,12 +116,11 @@ export interface SunburstOpts {
 }
 
 // Rainbow-by-angle like Baobab: a segment's hue follows its mid-angle around
-// the circle; deeper rings lighten and desaturate within the family.
-function arcColor(a0: number, a1: number, ring: number, dark: boolean): string {
+// the circle. Tone stays fixed per mode — ring depth is carried by the
+// dither density (ringDensity), not a lightness ramp.
+function arcColor(a0: number, a1: number, _ring: number, dark: boolean): string {
   const hue = Math.round((((a0 + a1) / 2 / (Math.PI * 2)) * 360) % 360);
-  const sat = Math.max(30, 62 - (ring - 1) * 6);
-  const light = dark ? Math.min(72, 40 + (ring - 1) * 7) : Math.min(78, 46 + (ring - 1) * 7);
-  return `hsl(${hue} ${sat}% ${light}%)`;
+  return `hsl(${hue} 62% ${dark ? 62 : 42}%)`;
 }
 
 /** Lay the focus node's subtree out as rings of arcs. The focus itself is the
@@ -124,7 +141,14 @@ export function layoutSunburst(focus: UsageNode, opts: SunburstOpts = {}): Sunbu
       const c1 = at + sweep;
       at = c1;
       if (sweep < minAngle) continue;
-      arcs.push({ node: c, ring, a0: c0, a1: c1, color: arcColor(c0, c1, ring, dark) });
+      arcs.push({
+        node: c,
+        ring,
+        a0: c0,
+        a1: c1,
+        color: arcColor(c0, c1, ring, dark),
+        density: ringDensity(ring),
+      });
       if (c.children.length) walk(c, ring + 1, c0, c1);
     }
   };

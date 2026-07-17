@@ -98,9 +98,7 @@ export function fadeOut(el: HTMLElement, ms = 220) {
 
 // Hint/snap-back when an invalid drop is attempted. The card is already
 // at its current spot; we shake it briefly.
-export function shake(el: {
-  animate: (arg0: { transform: string }[], arg1: { duration: number; easing: string }) => any;
-}) {
+export function shake(el: HTMLElement) {
   if (!el || reduceMotion()) return Promise.resolve();
   const a = el.animate(
     [
@@ -119,26 +117,24 @@ export function shake(el: {
 // the board with a random horizontal velocity, falls under gravity,
 // bounces off the bottom edge. We use rAF directly (not WAAPI) because
 // the trajectory is computed per-frame.
-export function winWaterfall(boardEl: HTMLElement, cardEls: any[], _opts = {}) {
+export function winWaterfall(boardEl: HTMLElement, cardEls: HTMLElement[], _opts = {}) {
   if (!boardEl || cardEls.length === 0) return Promise.resolve();
   if (reduceMotion()) return Promise.resolve();
   const board = boardEl.getBoundingClientRect();
-  const cards = cardEls.map(
-    (el: { getBoundingClientRect: () => any; style: { left: string; top: string } }, i: number) => {
-      const r = el.getBoundingClientRect();
-      return {
-        el,
-        i,
-        x: parseFloat(el.style.left) || 0,
-        y: parseFloat(el.style.top) || 0,
-        vx: (Math.random() - 0.5) * 8 - (i % 2 ? 4 : -4),
-        vy: -Math.random() * 4 - 1,
-        w: r.width,
-        h: r.height,
-        alive: true,
-      };
-    },
-  );
+  const cards = cardEls.map((el: HTMLElement, i: number) => {
+    const r = el.getBoundingClientRect();
+    return {
+      el,
+      i,
+      x: parseFloat(el.style.left) || 0,
+      y: parseFloat(el.style.top) || 0,
+      vx: (Math.random() - 0.5) * 8 - (i % 2 ? 4 : -4),
+      vy: -Math.random() * 4 - 1,
+      w: r.width,
+      h: r.height,
+      alive: true,
+    };
+  });
   const gravity = 0.35;
   const restitution = 0.78;
   const bottom = board.height;

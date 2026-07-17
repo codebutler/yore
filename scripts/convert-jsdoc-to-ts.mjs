@@ -43,7 +43,7 @@ if (mode === "--rewrite-specifiers") {
   // the referencing file, and rewrite the suffix only when it resolves to one
   // of the renamed files. O(files) regardless of how many targets there are.
   const renamedJs = new Set(files.map((f) => f.replace(/\.ts$/, ".js")));
-  const roots = ["js", "sdk", "scripts", "index.html", "sw.js"];
+  const roots = ["js", "sdk", "scripts", "index.html", "sw.js", "boot.js"];
   const exts = new Set([".js", ".ts", ".mjs", ".html"]);
   const hits = [];
   const SPEC_RE = /(["'`])((?:\.{1,2}|\/js|\/sdk)[^"'`\n]*)\.js\1/g;

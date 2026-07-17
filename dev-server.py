@@ -7,8 +7,9 @@
 # Also sets COOP/COEP so the page is cross-origin isolated — that enables
 # SharedArrayBuffer, which the Terminal's WASI worker+futex bridge (route B,
 # js/kernel/wasi/) needs to run real coreutils. GitHub Pages can't set these
-# headers, so production uses coi-serviceworker (gated on issue #72); this
-# dev server provides them directly.
+# headers, so production stamps them in sw.js
+# (registered by boot.js before any module loads); this dev server provides
+# them directly.
 #
 # Usage: python3 dev-server.py [port]   (default 8000)
 
@@ -41,7 +42,7 @@ class NoCacheHandler(SimpleHTTPRequestHandler):
             self.send_header('Expires', '0')
         # Cross-origin isolation → SharedArrayBuffer (the Terminal's WASI
         # worker+futex bridge). Prod (GitHub Pages) gets these via the
-        # coi-serviceworker registered in index.html; this serves them directly.
+        # sw.js isolation stamp (see boot.js); this serves them directly.
         self.send_header('Cross-Origin-Opener-Policy', 'same-origin')
         self.send_header('Cross-Origin-Embedder-Policy', 'require-corp')
         super().end_headers()

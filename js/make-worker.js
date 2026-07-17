@@ -2,7 +2,7 @@
 // cross-origin isolation on GitHub Pages.
 //
 // Prod (GitHub Pages) can't send COOP/COEP headers, so isolation is provided by
-// `coi-serviceworker.js`, which intercepts fetches and re-serves them with COEP.
+// `sw.js`, which intercepts fetches and re-serves them with COEP headers.
 // Chromium then BLOCKS a top-level module-worker *script* fetched through that
 // reconstructed response with `net::ERR_BLOCKED_BY_RESPONSE` — silently breaking
 // every wasm worker in production (the Terminal's WASI bridge, Butler's web-llm).

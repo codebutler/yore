@@ -51,63 +51,12 @@ mountBootCurtain();
 // (inline `cursor: var(--cursor-X)` usages otherwise resolve against the
 // document base and drop the subpath). Best-effort + self-polling.
 installCursorPaths();
-// Register the service worker that transpiles .ts/.tsx on the fly and defeats
-// GitHub Pages' fixed `Cache-Control: max-age=600`, so an ordinary reload picks
-// up new deploys (otherwise only a hard-refresh did — see sw.js). Resolve the
-// URL relative to this module so it lands at the site root under both `/pc/` and
-// PR-preview subpaths; `updateViaCache: 'none'` keeps the SW script itself
-// fresh. `type: 'module'` because sw.js statically imports the vendored sucrase
-// bundle.
+// The service worker (sw.js — the .ts transpiler + gh-pages cache-defeat +
+// isolation-header stamp) is registered by boot.js BEFORE this module is
+// imported: the whole js/ tree is TypeScript, so this file itself only parses
+// because the page is already SW-controlled. No registration or
+// controlled-wait happens here anymore (issue #625).
 //
-// Registration itself is fire-and-forget — it must not block the boot
-// curtain itself (mountBootCurtain() above already ran, synchronously, and
-// imports no .ts). But `swControlled` IS awaited below, right before
-// runBootSession() — since Phase 3c's mountWindow cutover (js/app-mount.js
-// now dynamically imports `sdk/gui/window-surface.ts` inside `doMountWindow`)
-// EVERY mounted window, including the boot session's own Log On panel, needs
-// a .ts import, not just post-login apps. Without this wait, the Log On
-// panel's first mountWindow call can reach the .ts import before the newly-
-// registered SW has activated + claimed this page (skipWaiting + clients.claim()
-// in sw.js are async), so the import goes straight to the network — GitHub
-// Pages serves `.ts` files with a `video/mp2t` (MPEG transport stream)
-// Content-Type, and the browser's strict module-script MIME check rejects it
-// ("Failed to fetch dynamically imported module"). Waiting for
-// `controllerchange` (or an already-set `controller`) guarantees the page is
-// SW-controlled before that first import. The boot curtain (already up)
-// covers the resulting brief wait, so the user sees no flash of unstyled
-// content — just a slightly later Log On panel appearance on a cold SW
-// registration.
-let swControlled = Promise.resolve();
-if ("serviceWorker" in navigator) {
-  swControlled = navigator.serviceWorker
-    .register(new URL("../sw.js", import.meta.url), { type: "module", updateViaCache: "none" })
-    .then(() => {
-      // Wait for OUR transpiler (sw.js) to control the page — NOT merely "some
-      // SW". On GitHub Pages coi-serviceworker (the COOP/COEP isolation SW,
-      // registered first in index.html) reloads the page to take control BEFORE
-      // this runs, so `controller` is already set to IT, not sw.js. Resolving on
-      // any controller (the old bug) let startSession() import a .ts before sw.js
-      // had claimed the page; coi-serviceworker passes .ts through unchanged, so
-      // gh-pages serves it as `video/mp2t` and the module load fails. (On the
-      // dev-server there's no coi-serviceworker — real COOP/COEP headers — so
-      // sw.js is the only, and correct, controller; this never reproduces there.)
-      const ours = () => navigator.serviceWorker.controller?.scriptURL.endsWith("/sw.js");
-      if (ours()) return;
-      return new Promise((resolve) => {
-        const onChange = () => {
-          if (!ours()) return;
-          navigator.serviceWorker.removeEventListener("controllerchange", onChange);
-          resolve();
-        };
-        navigator.serviceWorker.addEventListener("controllerchange", onChange);
-        // Never hang the boot if sw.js can't claim the page: proceed after a short
-        // grace period (degrades to the old behaviour — a .ts import may fail —
-        // rather than a stuck boot).
-        setTimeout(resolve, 3000);
-      });
-    })
-    .catch(() => {});
-}
 // Open the VFS first — the login panel and every subsequent module assume the
 // VFS is open. Opening IndexedDB is firmware, not "the running system": no
 // taskbar, desktop, network, or apps come up here. Everything the user sees as
@@ -207,11 +156,6 @@ document.fonts.ready.then(() => {
 // Gate the system on login: show the boot session (mobile warning + login),
 // THEN build the desktop behind the still-up curtain, THEN reveal it. Invite-
 // link routing runs only after the user has logged in and the system is up.
-// `swControlled` is awaited FIRST — the Log On panel is itself a mountWindow
-// window, which now needs `sdk/gui/window-surface.ts` (see the registration
-// comment above), so the SW must control the page before ANY window mounts,
-// not just before post-login app launches.
-await swControlled;
 await runBootSession();
 await startSession();
 revealDesktop();

@@ -29,12 +29,12 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
-} from "../../vfs/index.js";
-import { followById } from "../../follow-by-id.js";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { getAllInstanceWindows } from "../../app-mount.js";
+} from "../../vfs/index.ts";
+import { followById } from "../../follow-by-id.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
+import { getAllInstanceWindows } from "../../app-mount.ts";
 import { markDocumentEdited, restoreDrafts, createDraft } from "../../document-window.ts";
-import { createVM } from "../../wren/index.js";
+import { createVM } from "../../wren/index.ts";
 import { needsMore, buildInterpretSource, createHistory } from "../../wren/repl.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
@@ -115,7 +115,7 @@ export function create() {
           if (!entry) return;
           flushSave(entry);
           try {
-            const { saveAsDroplet } = await import("../../scripting/droplets.js");
+            const { saveAsDroplet } = await import("../../scripting/droplets.ts");
             entry.creator = await saveAsDroplet(entry.id);
           } catch (e) {
             console.error("[scribe] save as droplet failed:", e);

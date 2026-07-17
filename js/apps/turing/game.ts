@@ -23,7 +23,7 @@ const PRESETS = [
   { name: "worms", F: 0.039, k: 0.058 },
 ];
 
-import { isTextInput } from "../../keyboard.js";
+import { isTextInput } from "../../keyboard.ts";
 import type { ToyHost } from "../../lib/toy-shell-types.ts";
 
 export function createGame(host: ToyHost) {

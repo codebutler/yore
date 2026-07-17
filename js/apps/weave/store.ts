@@ -22,9 +22,9 @@ import {
   moveToTrash,
   remove as vfsRemove,
   appFolderIcon,
-} from "../../vfs/index.js";
-import { getIdentity } from "../../net-fs/identity.js";
-import { SITE_ROOT, PUBLIC_ROOT } from "../../net-web/config.js";
+} from "../../vfs/index.ts";
+import { getIdentity } from "../../net-fs/identity.ts";
+import { SITE_ROOT, PUBLIC_ROOT } from "../../net-web/config.ts";
 import { renderPage } from "../../net-web/render.ts";
 import { kvSnapshot } from "../../net-web/storage.ts";
 import type { TreeNode } from "../../../sdk/gui/toolkit.ts";

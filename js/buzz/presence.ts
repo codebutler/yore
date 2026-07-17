@@ -6,11 +6,11 @@ import { getLobbyActions } from "./net.ts";
 import type { LobbyRoom } from "./net.ts";
 import { sign, verify } from "./protocol.ts";
 import type { PresencePayload, PresenceEnvelope } from "./protocol.ts";
-import { current as currentIdentity } from "../identity.js";
+import { current as currentIdentity } from "../identity.ts";
 import { log, dbg, warn, shortPub } from "./debug.ts";
 import { doorOpen, doorSlam } from "./sounds.ts";
 import { activityProp } from "../activity.ts";
-import { emit as busEmit } from "../bus.js";
+import { emit as busEmit } from "../bus.ts";
 
 export const TOPIC_PRESENCE_CHANGED = "cb.buzz.presence.changed";
 

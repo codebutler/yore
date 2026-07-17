@@ -20,7 +20,7 @@ const ok = (name, cond, extra = "") =>
 
 // ── calc ──
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.js");
+  const reg = await import("/js/app-registry.ts");
   await reg.openApp("calc");
 });
 await page.waitForSelector('.tk-window[app="calc"]', { timeout: 5000 });
@@ -65,7 +65,7 @@ const pendingHighlighted = await page.evaluate(() => {
 ok("calc pending-op selected highlight", pendingHighlighted.hasBg, `bg=${pendingHighlighted.bg}`);
 
 // ── tasks ──
-await page.evaluate(() => import("/js/app-registry.js").then((m) => m.openApp("tasks")));
+await page.evaluate(() => import("/js/app-registry.ts").then((m) => m.openApp("tasks")));
 await page.waitForSelector('.tk-window[app="tasks"]', { timeout: 5000 });
 await page.waitForTimeout(150);
 

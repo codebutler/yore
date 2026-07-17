@@ -22,9 +22,9 @@ import {
   listMounts,
   isEjectable,
   subscribe as vfsSubscribe,
-} from "./vfs/index.js";
-import { glyphForEntry } from "./icon-glyph.js";
-import { supportsHostMounts, mountHostFolder, isHostMount } from "./vfs/host-mount.js";
+} from "./vfs/index.ts";
+import { glyphForEntry } from "./icon-glyph.ts";
+import { supportsHostMounts, mountHostFolder, isHostMount } from "./vfs/host-mount.ts";
 
 export interface TreeNodeData {
   id: string;
@@ -319,7 +319,7 @@ export function createTreeStore(opts: { onChange: () => void }): TreeStoreContro
       /* ignore */
     }
     if (!entry) return;
-    const { openIconMenu } = await import("./icon-menu.js");
+    const { openIconMenu } = await import("./icon-menu.ts");
     await openIconMenu(x, y, entry, { onOpen: () => onOpen((entry as { path: string }).path) });
   }
 

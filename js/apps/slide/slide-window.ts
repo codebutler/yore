@@ -31,9 +31,9 @@ import {
 import { stampLine, strokeRect, strokeEllipse, floodFill } from "../../pixel-draw.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, DocWin } from "../../document-window.ts";
-import { readById, writeById, isWritablePath } from "../../vfs/index.js";
+import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
 import { savedRangeWithin, restoreRange } from "../../shadow-selection.ts";
-import { tooltip } from "../../tooltip.js";
+import { tooltip } from "../../tooltip.ts";
 import type { SlideViewHandle } from "./view.ts";
 import { SAVE_DEBOUNCE_MS, UNDO_MAX, stripSlideNav, truncate } from "./slide-model.ts";
 import { createSelect } from "../../components/cb-select.ts";
@@ -423,13 +423,13 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   });
 
   async function placeImage(e: PointerEvent): Promise<void> {
-    const { pickPath } = await import("../../file-picker.js");
+    const { pickPath } = await import("../../file-picker.ts");
     const path = await pickPath({ mode: "open", accept: ["image"] });
     if (!path) {
       setTool("pointer");
       return;
     }
-    const { readBlob } = await import("../../vfs/index.js");
+    const { readBlob } = await import("../../vfs/index.ts");
     const blob = await readBlob(path);
     const src = await blobToDataURL(blob);
     const dim = await imgDimensions(src);
@@ -591,7 +591,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   });
 
   async function openShapeDialog(obj: SlideObj): Promise<void> {
-    const { customDialog } = await import("../../dialog.js");
+    const { customDialog } = await import("../../dialog.ts");
     // Toolkit widgets for the row structure; the color/range inputs stay
     // native (CLAUDE.md's documented "known gaps" — no custom helper yet)
     // and `createSelect` stays the classic cb-select (an accepted helper, not
@@ -682,7 +682,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       if (result.action === "cancel") return;
       if (result.action === "pickFile") {
         draft = result.draft;
-        const { pickPath } = await import("../../file-picker.js");
+        const { pickPath } = await import("../../file-picker.ts");
         const p = await pickPath({ mode: "open" });
         if (p) draft.path = p;
         continue;
@@ -706,7 +706,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     path: string;
     script: string;
   }): Promise<{ action: "ok" | "cancel" | "pickFile"; draft: typeof draft }> {
-    const { customDialog } = await import("../../dialog.js");
+    const { customDialog } = await import("../../dialog.ts");
     const stack = entry.stack!;
 
     // Toolkit widgets for the row structure; `createSelect` stays the
@@ -956,7 +956,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   }
   async function deleteCard(): Promise<void> {
     if (entry.stack!.cards.length <= 1) return;
-    const { confirmDialog } = await import("../../dialog.js");
+    const { confirmDialog } = await import("../../dialog.ts");
     const ok = await confirmDialog(`Delete card ${entry.stack!.current + 1}?`);
     if (!ok) return;
     modelDeleteCard(entry.stack!, entry.stack!.current);

@@ -8,7 +8,7 @@ import {
   isDropletEntry,
   dropletIdForEntry,
   detectHandlers,
-} from "./droplet-manifest.js";
+} from "./droplet-manifest.ts";
 
 describe("dropletStem", () => {
   test("strips .wren", () => {

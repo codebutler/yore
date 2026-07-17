@@ -34,7 +34,7 @@
 // The pure helpers (path normalization, change coalescing) live in
 // ./paths.js so they stay bun-testable; this module touches the VFS.
 
-import { readBlob, list, stat, mkdir, write, remove, subscribe } from "../vfs/index.js";
+import { readBlob, list, stat, mkdir, write, remove, subscribe } from "../vfs/index.ts";
 import {
   toRel,
   isUserPath,

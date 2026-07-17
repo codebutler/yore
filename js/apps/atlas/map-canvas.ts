@@ -16,8 +16,8 @@
 // the `.hostEl()` element is cast once at entry. The dataset shapes from
 // data-source.js (checkJs:false) are typed structurally at the seam below.
 
-import { promptDialog } from "../../dialog.js";
-import * as vfs from "../../vfs/index.js";
+import { promptDialog } from "../../dialog.ts";
+import * as vfs from "../../vfs/index.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import {
   worldX,

@@ -5,10 +5,10 @@
 // Decoupled both ways: Amp never imports Buzz, Buzz never
 // imports Amp. No persistence — activity is ephemeral session state.
 
-import { TOPIC_WINDOWS_CHANGED } from "./window-manager/index.js";
-import { APPS } from "./app-registry.js";
-import { on as busOn, property as busProperty } from "./bus.js";
-import { WINDOW_SEL } from "./window-manager/window-el.js";
+import { TOPIC_WINDOWS_CHANGED } from "./window-manager/index.ts";
+import { APPS } from "./app-registry.ts";
+import { on as busOn, property as busProperty } from "./bus.ts";
+import { WINDOW_SEL } from "./window-manager/window-el.ts";
 
 // Bus property holding the current activity snapshot. Subscribers get
 // the full { music, game } object on each change.

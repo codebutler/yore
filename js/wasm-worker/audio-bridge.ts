@@ -10,7 +10,7 @@
 // Why not an AudioWorklet ring buffer? For classic-Mac audio (short blips, ~16ms
 // blocks at 22kHz) source-node scheduling is simpler and adequate; a worklet is
 // the upgrade path if we ever need tighter latency or higher rates.
-import { ensureAudio, getAudioCtx, getMasterGain } from "../audio.js";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../audio.ts";
 
 /**
  * @returns {{ port: MessagePort, stop: () => void }}

@@ -6,7 +6,7 @@
 // JSON storage. Keys kept as `cb-cards-*` so stats from the pre-split
 // Cards app survive the rename.
 
-import { storage } from "../app-state.js";
+import { storage } from "../app-state.ts";
 import { CardsMeta } from "../apps/solitaire/games/types.js";
 
 const META_KEY = "cb-cards-meta";

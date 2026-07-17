@@ -58,8 +58,8 @@ const MOUNTERS: Mounter[] = [
     argForm: "host",
     summary: "pick a folder on the host computer to mount",
     available: () => typeof window !== "undefined" && "showDirectoryPicker" in window,
-    mountDevice: async () => (await import("./host-mount.js")).mountHostFolder(),
-    eject: async (path: string) => (await import("./host-mount.js")).ejectHostMount(path),
+    mountDevice: async () => (await import("./host-mount.ts")).mountHostFolder(),
+    eject: async (path: string) => (await import("./host-mount.ts")).ejectHostMount(path),
   },
 ];
 

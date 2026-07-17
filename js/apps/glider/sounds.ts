@@ -7,7 +7,7 @@
 // is idempotent so it's safe to call repeatedly. No buffers to preload
 // (every sound is procedural), no module-level side effects at import.
 
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.js";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
 
 // One pulse-frequency note via oscillator. `decay` is in seconds; the
 // envelope is a tiny attack followed by exponential decay so the click

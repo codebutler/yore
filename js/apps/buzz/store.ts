@@ -8,11 +8,11 @@
 // builds a fresh instance per launch (the factory-closure rule).
 
 import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/gui/reactive.ts";
-import { current } from "../../identity.js";
+import { current } from "../../identity.ts";
 import { identiconSvg } from "../../identicon.ts";
 import { getStatus, getRoster, getRecord, findPeerByPubkey } from "../../buzz/presence.ts";
 import { getLobbyActions, sign, newMsgId, type PeerTarget } from "../../buzz/net.ts";
-import { SELF } from "../../network/index.js";
+import { SELF } from "../../network/index.ts";
 import { messageDing } from "../../buzz/sounds.ts";
 import {
   addMessage,
@@ -94,7 +94,7 @@ export interface RoomListItem {
   count: number;
 }
 
-// What `../../identity.js`'s `current()` actually returns once loaded — a
+// What `../../identity.ts`'s `current()` actually returns once loaded — a
 // local, honest interface for that untyped-JS boundary (same posture as
 // mail/identity.ts's own MailIdentity). Only store.me()'s exposed surface;
 // internal store.ts code calls current() directly and stays implicit-any,

@@ -12,7 +12,7 @@
 // (whose `files` list also exempts it from the no-DOM gate), zero `any`.
 // `entry` is the shared PageEntry from page-window.ts.
 
-import { tooltip } from "../../tooltip.js";
+import { tooltip } from "../../tooltip.ts";
 import type { PageEntry } from "./page-window.ts";
 
 const FLOAT_LEFT = "left";

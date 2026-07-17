@@ -41,13 +41,13 @@ import {
   isWritablePath,
   listVersionsById,
   restoreVersionById,
-} from "./vfs/index.js";
+} from "./vfs/index.ts";
 import { openMenu, type MenuItem } from "../sdk/gui/menu.ts";
-import { confirmDialog, promptDialog, alertDialog } from "./dialog.js";
-import { pickPath } from "./file-picker.js";
-import { destroyWindowGroup, setWindowDirty } from "./window-actions.js";
-import { followById } from "./follow-by-id.js";
-import { getInstanceWindow } from "./app-mount.js";
+import { confirmDialog, promptDialog, alertDialog } from "./dialog.ts";
+import { pickPath } from "./file-picker.ts";
+import { destroyWindowGroup, setWindowDirty } from "./window-actions.ts";
+import { followById } from "./follow-by-id.ts";
+import { getInstanceWindow } from "./app-mount.ts";
 import { buildExportMenuItem } from "./doc-export.ts";
 
 // Shared structural shape of the cb-window/tk-window handle every document

@@ -13,12 +13,12 @@
 // tsconfig.drivers.json since it's a standalone compilation root, not reached
 // via import from this file.
 
-import { alertDialog } from "../../dialog.js";
-import { pickPath } from "../../file-picker.js";
-import { readBlob, stat } from "../../vfs/index.js";
-import { entryFilename } from "../../file-handlers.js";
-import { SYSTEMS, systemForFilename } from "./manifest.js";
-import { WINDOW_SEL } from "../../window-manager/window-el.js";
+import { alertDialog } from "../../dialog.ts";
+import { pickPath } from "../../file-picker.ts";
+import { readBlob, stat } from "../../vfs/index.ts";
+import { entryFilename } from "../../file-handlers.ts";
+import { SYSTEMS, systemForFilename } from "./manifest.ts";
+import { WINDOW_SEL } from "../../window-manager/window-el.ts";
 
 // One row of manifest.js's SYSTEMS table (checkJs:false — typed at the seam).
 interface SystemDef {

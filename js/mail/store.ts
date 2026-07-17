@@ -10,7 +10,7 @@ import {
   mkdir as vfsMkdir,
   appFolderIcon,
   pathFor,
-} from "../vfs/index.js";
+} from "../vfs/index.ts";
 
 const ROOT = "/Home/Library/Mail";
 const ROOT_ICON = appFolderIcon("px-mail");

@@ -39,7 +39,7 @@ interface KeyboardModule {
 }
 let keyboardPromise: Promise<KeyboardModule> | null = null;
 function loadKeyboard(): Promise<KeyboardModule> {
-  return (keyboardPromise ??= import("../../js/keyboard.js") as Promise<KeyboardModule>);
+  return (keyboardPromise ??= import("../../js/keyboard.ts") as Promise<KeyboardModule>);
 }
 interface AppStylesModule {
   layeredBaseSheets(): Promise<CSSStyleSheet[]>;

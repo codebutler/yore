@@ -14,9 +14,9 @@
 // in view.ts/gallery-view.ts/vm-view.ts.
 
 import { toolkitApp, mountToolkitWindow, mountToolkitInstanceWindow } from "../../gui-app.ts";
-import { showWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
-import { on as busOn } from "../../bus.js";
-import { alertDialog, confirmDialog } from "../../dialog.js";
+import { showWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
+import { on as busOn } from "../../bus.ts";
+import { alertDialog, confirmDialog } from "../../dialog.ts";
 import {
   listVms,
   deleteVm,
@@ -490,7 +490,7 @@ export function createMachines() {
     const insertCdImage = async (): Promise<void> => {
       if (!handle?.insertCd) return;
       try {
-        const { pickPath } = await import("../../file-picker.js");
+        const { pickPath } = await import("../../file-picker.ts");
         const path = await pickPath({
           title: "Insert CD Image",
           mode: "file",
@@ -499,7 +499,7 @@ export function createMachines() {
           parent: win,
         });
         if (!path) return;
-        const { readBlob } = await import("../../vfs/index.js");
+        const { readBlob } = await import("../../vfs/index.ts");
         const blob = await readBlob(path);
         handle.insertCd(await blob.arrayBuffer());
         const name = path.split("/").pop();

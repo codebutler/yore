@@ -24,8 +24,8 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.js";
-import { isMobile } from "../../mobile.js";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
+import { isMobile } from "../../mobile.ts";
 import { VOICES } from "./drums.ts";
 import { createSequencer, type SequencerVoice } from "./sequencer.ts";
 import { STEP_COUNT, clampBpm, loadState, saveState as persistState } from "./store.ts";

@@ -28,8 +28,8 @@ function vfsError(code: string, path: string) {
 const DEV_DIR = "/dev";
 const DEV_NULL = "/dev/null";
 
-/** @param {import("../../vfs/index.js")} vfs the js/vfs module */
-export function createVfsAdapter(vfs: typeof import("../../vfs/index.js")) {
+/** @param {import("../../vfs/index.ts")} vfs the js/vfs module */
+export function createVfsAdapter(vfs: typeof import("../../vfs/index.ts")) {
   async function readWhole(path: string) {
     const blob = await vfs.readBlob(path);
     return new Uint8Array(await blob.arrayBuffer());

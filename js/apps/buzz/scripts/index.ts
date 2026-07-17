@@ -11,7 +11,7 @@
 // the user has put there. reload() disposes every VM and re-scans —
 // triggered by the menu in step 6 or programmatically.
 
-import * as vfs from "../../../vfs/index.js";
+import * as vfs from "../../../vfs/index.ts";
 import { loadScript } from "./runtime.ts";
 import {
   append as consoleAppend,

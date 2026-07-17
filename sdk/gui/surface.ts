@@ -61,7 +61,7 @@ function loadAppStyles(): Promise<AppStylesModule> {
 }
 let keyboardPromise: Promise<KeyboardModule> | null = null;
 function loadKeyboard(): Promise<KeyboardModule> {
-  return (keyboardPromise ??= import("../../js/keyboard.js") as Promise<KeyboardModule>);
+  return (keyboardPromise ??= import("../../js/keyboard.ts") as Promise<KeyboardModule>);
 }
 
 // ── Z-bands ──

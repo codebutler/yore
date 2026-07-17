@@ -16,10 +16,10 @@
 // display size — resizing the cb-window just rescales it (SDL's resolution is
 // owned in the worker). See .claude/rules/sdl-emscripten.md § external sizing.
 
-import { isMobile } from "../../mobile.js";
-import { alertDialog } from "../../dialog.js";
+import { isMobile } from "../../mobile.ts";
+import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { WINDOW_SEL } from "../../window-manager/window-el.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.ts";
 
 // The classic template.html stage, verbatim (SDL/emscripten looks the canvas up
 // by id; keep it stable).

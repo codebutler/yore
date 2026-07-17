@@ -19,7 +19,7 @@ import {
   fg,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
+import { alertDialog, confirmDialog, promptDialog } from "../../dialog.ts";
 import { readAllKeys, getItem, setItem, removeItem, onStorageChange } from "./sys-driver.ts";
 import {
   buildRegTree,

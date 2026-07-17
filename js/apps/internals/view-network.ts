@@ -27,8 +27,8 @@ import {
   getMessageLog,
   clearMessageLog,
   TOPIC_NETWORK_MESSAGE,
-} from "../../network/index.js";
-import { on } from "../../bus.js";
+} from "../../network/index.ts";
+import { on } from "../../bus.ts";
 import {
   formatBytes,
   formatAgo,

@@ -38,7 +38,7 @@ await page.addInitScript(() => {
 await page.goto(URL, { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(2000);
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.js");
+  const reg = await import("/js/app-registry.ts");
   const linux = await reg.loadAppModule("linux");
   const sess = await linux.openConsole();
   window.__wlSess = sess;

@@ -7,20 +7,20 @@
 // Filer — see ensureNetworkForBrowse() below for the lazy-dial helper
 // that the netFS backend can call when /Network is first navigated.
 
-import { getState, ensureOnline, networkState } from "../network/index.js";
-import { invalidate as vfsInvalidate } from "../vfs/index.js";
-import { registerService, notifyServicesChanged } from "../app-registry.js";
+import { getState, ensureOnline, networkState } from "../network/index.ts";
+import { invalidate as vfsInvalidate } from "../vfs/index.ts";
+import { registerService, notifyServicesChanged } from "../app-registry.ts";
 import {
   getSharingEnabled,
   getSharingEnabledSync,
   setSharingEnabled,
   sharingEnabledProp,
-} from "./identity.js";
-import { on as busOn } from "../bus.js";
-import * as lobby from "./lobby.js";
-import { TOPIC_ROSTER_CHANGED } from "./lobby.js";
+} from "./identity.ts";
+import { on as busOn } from "../bus.ts";
+import * as lobby from "./lobby.ts";
+import { TOPIC_ROSTER_CHANGED } from "./lobby.ts";
 import * as host from "./host.ts";
-import * as client from "./client.js";
+import * as client from "./client.ts";
 
 let booted = false;
 let _unsubLobby = null;

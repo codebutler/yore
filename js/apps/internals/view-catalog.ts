@@ -16,7 +16,7 @@ import {
   fg,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { openApp } from "../../app-registry.js";
+import { openApp } from "../../app-registry.ts";
 import {
   catalogAppRows,
   fileTypeRows,

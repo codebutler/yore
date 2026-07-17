@@ -6,15 +6,15 @@
 // place the toolkit meets pc's DOM-bound window machinery; toolkit apps
 // themselves stay DOM-free (the no-DOM gate, tsconfig.nodom.json).
 
-import { mountWindow } from "./app-mount.js";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "./window-actions.js";
-import { on as busOn } from "./bus.js";
-import { appWindows } from "./app-registry.js";
-import { frontmostWindow } from "./window-manager/index.js";
-import { activateWindow } from "./windows.js";
-import { isTextInput } from "./keyboard.js";
-import { tooltip } from "./tooltip.js";
-import { paintGlyph } from "./icon-glyph.js";
+import { mountWindow } from "./app-mount.ts";
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "./window-actions.ts";
+import { on as busOn } from "./bus.ts";
+import { appWindows } from "./app-registry.ts";
+import { frontmostWindow } from "./window-manager/index.ts";
+import { activateWindow } from "./windows.ts";
+import { isTextInput } from "./keyboard.ts";
+import { tooltip } from "./tooltip.ts";
+import { paintGlyph } from "./icon-glyph.ts";
 import {
   setTooltipProvider,
   setGlyphProvider,

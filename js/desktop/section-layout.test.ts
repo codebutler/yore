@@ -14,7 +14,7 @@ import {
   cellPosition,
   nextFreeSlot,
   resolvePositions,
-} from "./section-layout.js";
+} from "./section-layout.ts";
 
 const area = (width, height) => ({ width, height, top: 0, left: 0, right: width, bottom: height });
 

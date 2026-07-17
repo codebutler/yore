@@ -3,7 +3,7 @@
 // DOM-free (VFS + net-web storage only): headless-importable per the
 // bun-test rule. See .claude/rules/gui-apps.md "Views are UI-only".
 
-import { list as vfsList } from "../../vfs/index.js";
+import { list as vfsList } from "../../vfs/index.ts";
 import { kvSnapshot, kvVersionedKeys } from "../../net-web/storage.ts";
 
 export interface FileTreeNode {

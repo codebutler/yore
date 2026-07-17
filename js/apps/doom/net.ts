@@ -28,9 +28,9 @@
 // who the packet's from and what it contains. UID 1 = the chocolate-
 // doom server. UID 0 = broadcast.
 
-import { ensureOnline, getTrystero } from "../../network/index.js";
-import { installPresenceProtocol } from "../../network/presence.js";
-import { current as currentIdentity } from "../../identity.js";
+import { ensureOnline, getTrystero } from "../../network/index.ts";
+import { installPresenceProtocol } from "../../network/presence.ts";
+import { current as currentIdentity } from "../../identity.ts";
 import { syncBuzzRoom } from "./buzz-bridge.ts";
 
 const APP_ID = "cb-doom";

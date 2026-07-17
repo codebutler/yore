@@ -4,7 +4,7 @@
 // Respects document.hidden (don't beep at background tabs) and the global
 // audio module's mute/volume so the pet honours the player's mute toggle.
 
-import { isMuted, getMasterVolume } from "../../audio.js";
+import { isMuted, getMasterVolume } from "../../audio.ts";
 
 // Minimal structural view of the vendored Tone.js surface this module uses.
 // The vendored bundle is untyped; every synth node here shares one shape.

@@ -21,7 +21,7 @@ import {
   type Signal,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { onAny, snapshotProperties, debug as busDebug } from "../../bus.js";
+import { onAny, snapshotProperties, debug as busDebug } from "../../bus.ts";
 import {
   formatTs,
   previewPayload,

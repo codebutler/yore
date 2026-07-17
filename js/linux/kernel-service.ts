@@ -14,7 +14,7 @@ import type { CtlSeams } from "../guest-ctl/protocol.ts";
 import { createGuestAudioSink } from "./guest-audio.ts";
 import { serveGuestFs } from "./guest-fs.ts";
 import { getWaylandCompositor, type WaylandCompositor } from "./wayland-compositor.ts";
-import * as vfs from "../vfs/index.js";
+import * as vfs from "../vfs/index.ts";
 import * as vnet from "../vnet/index.ts";
 import { ensureLinuxImage } from "../packages/linux-channel.ts";
 

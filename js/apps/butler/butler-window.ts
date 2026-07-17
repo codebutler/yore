@@ -16,7 +16,7 @@ import { createAgent, STANDARD_ANIMATIONS } from "./agent.ts";
 import { splitStageDirections } from "./butler-model.ts";
 import { effect } from "../../../sdk/gui/reactive.ts";
 import type { ButlerStore } from "./store.ts";
-import { WINDOW_SEL } from "../../window-manager/window-el.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.ts";
 
 // The character surface CSS the toolkit can't express: the mask sprite, the
 // mouth cut-out geometry, the asleep/thought chrome, and the gesture keyframes

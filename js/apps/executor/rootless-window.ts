@@ -14,7 +14,7 @@
 // exempts it from the no-DOM gate).
 
 import { mountToolkitWindow } from "../../gui-app.ts";
-import { closeWindow, showWindowGroup } from "../../window-actions.js";
+import { closeWindow, showWindowGroup } from "../../window-actions.ts";
 import { toMacKeyCode } from "../../wasm-worker/keymap.ts";
 import { buildExecutorView } from "./view.ts";
 

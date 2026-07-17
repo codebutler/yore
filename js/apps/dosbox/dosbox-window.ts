@@ -17,9 +17,9 @@
 // single-instance, so any (re)boot tears down the live session and starts fresh
 // in the same window (swapping in a clean canvas to drop SDL's old listeners).
 
-import { readBlob } from "../../vfs/index.js";
+import { readBlob } from "../../vfs/index.ts";
 import { readVfsTree, createVfsMirror } from "../../wasm-fs/index.ts";
-import { WINDOW_SEL } from "../../window-manager/window-el.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.ts";
 import type { FsBridge, DosProgram as BootProgram, DosMount } from "./engine.ts";
 
 // The VFS folder that backs the persistent C: drive.

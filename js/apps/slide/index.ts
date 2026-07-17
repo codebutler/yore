@@ -15,11 +15,11 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
-} from "../../vfs/index.js";
-import { followById } from "../../follow-by-id.js";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
-import { on as busOn } from "../../bus.js";
-import { getAllInstanceWindows } from "../../app-mount.js";
+} from "../../vfs/index.ts";
+import { followById } from "../../follow-by-id.ts";
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
+import { on as busOn } from "../../bus.ts";
+import { getAllInstanceWindows } from "../../app-mount.ts";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
 import { makeShareInfo } from "../../collab/share-dialogs.ts";
 import { buildJoinUrl } from "../../collab/invite.ts";
@@ -406,7 +406,7 @@ export function create() {
       enabled: () => !entry.shareMod?.isSharing(entry) && isWritablePath(entry.path),
       flush: () => entry.driver?.flushSave(),
       apply: async () => {
-        const { readById } = await import("../../vfs/index.js");
+        const { readById } = await import("../../vfs/index.ts");
         const { parseStack } = await import("./model.ts");
         const rec = await readById(entry.id).catch(() => null);
         entry.stack = parseStack(rec?.body || "");

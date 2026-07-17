@@ -35,7 +35,7 @@
 //
 // ── WM integration (real, but partial) ──
 // Two genuinely stateful, cross-window WM pieces are reused via a lazy
-// dynamic import (`../../js/window-manager/index.js`) rather than
+// dynamic import (`../../js/window-manager/index.ts`) rather than
 // reimplemented — the same "sdk/gui has no static js/ edge" seam
 // surface.ts's Popover uses for js/app-styles.js / js/keyboard.js:
 //   - `clampToViewport(win, left, top)` — the real drag-time viewport clamp
@@ -128,7 +128,7 @@ interface WindowManagerModule {
 }
 let wmPromise: Promise<WindowManagerModule> | null = null;
 function loadWindowManager(): Promise<WindowManagerModule> {
-  return (wmPromise ??= import("../../js/window-manager/index.js") as Promise<WindowManagerModule>);
+  return (wmPromise ??= import("../../js/window-manager/index.ts") as Promise<WindowManagerModule>);
 }
 
 // ── Lazy js/ seam: window-actions.js (close/minimize/maximize/snap) ──
@@ -152,7 +152,7 @@ interface WindowActionsModule {
 }
 let waPromise: Promise<WindowActionsModule> | null = null;
 function loadWindowActions(): Promise<WindowActionsModule> {
-  return (waPromise ??= import("../../js/window-actions.js") as Promise<WindowActionsModule>);
+  return (waPromise ??= import("../../js/window-actions.ts") as Promise<WindowActionsModule>);
 }
 
 // ── Lazy js/ seam: window-manager/cluster.js (dock-subtree drag carry) ──
@@ -178,7 +178,7 @@ interface ClusterModule {
 }
 let clusterPromise: Promise<ClusterModule> | null = null;
 function loadCluster(): Promise<ClusterModule> {
-  return (clusterPromise ??= import("../../js/window-manager/cluster.js") as Promise<ClusterModule>);
+  return (clusterPromise ??= import("../../js/window-manager/cluster.ts") as Promise<ClusterModule>);
 }
 
 // ── Lazy js/ seam: menu.js (right-click snap menu on the maximize button) ──

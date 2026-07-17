@@ -22,7 +22,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { current as currentIdentity, setScreenName, setProfile, setPref } from "../../identity.js";
+import { current as currentIdentity, setScreenName, setProfile, setPref } from "../../identity.ts";
 import { identiconSvg } from "../../identicon.ts";
 import { broadcastPresence, findPeerByPubkey, getRecord, setStatus } from "../../buzz/presence.ts";
 import { warnLevel } from "./warnings.ts";

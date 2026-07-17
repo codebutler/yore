@@ -21,9 +21,9 @@
 // reached through build(), which the apps dynamic-import, so it stays off
 // the boot path.
 
-import { pickPath } from "./file-picker.js";
-import { alertDialog, confirmDialog } from "./dialog.js";
-import { write as vfsWrite, stat as vfsStat, pathFor as vfsPathFor } from "./vfs/index.js";
+import { pickPath } from "./file-picker.ts";
+import { alertDialog, confirmDialog } from "./dialog.ts";
+import { write as vfsWrite, stat as vfsStat, pathFor as vfsPathFor } from "./vfs/index.ts";
 import type { DocWin, DocumentCfg } from "./document-window.ts";
 import type { MenuItem } from "../sdk/gui/menu.ts";
 

@@ -15,7 +15,7 @@
 //   19–24 3D extrude (layered offset for depth)
 //   25–30 Curved / warped (SVG textPath along arcs and waves)
 
-import { customDialog } from "./dialog.js";
+import { customDialog } from "./dialog.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const DEFAULT_TEXT = "FancyText";

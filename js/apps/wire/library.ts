@@ -8,9 +8,9 @@
 // code path that touches a peer-supplied path (xfReq handler, lsReq
 // handler, resume on the uploader side).
 
-import { list as vfsList, read as vfsRead, subscribe as vfsSubscribe } from "../../vfs/index.js";
+import { list as vfsList, read as vfsRead, subscribe as vfsSubscribe } from "../../vfs/index.ts";
 import * as settings from "./settings.ts";
-import { sniffMagic } from "../../magic.js";
+import { sniffMagic } from "../../magic.ts";
 import { extractMeta } from "./meta.ts";
 import { MAX_FILE_BYTES } from "./protocol.ts";
 

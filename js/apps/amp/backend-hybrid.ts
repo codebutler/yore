@@ -10,8 +10,8 @@
 // mid-song are NOT re-routed — if a "vocal" channel later switches to a piano
 // program, you'll hear it as cat-piano, which is on-brand for this mode.
 
-import { getAudioCtx, loadScript, loadWorkletModule } from "../../audio.js";
-import { storage } from "../../app-state.js";
+import { getAudioCtx, loadScript, loadWorkletModule } from "../../audio.ts";
+import { storage } from "../../app-state.ts";
 
 // Structural view of the vendored js-synthesizer surface this backend uses
 // (window.JSSynth is a UMD global loaded via loadScript).

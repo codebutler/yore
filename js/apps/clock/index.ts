@@ -3,7 +3,7 @@
 
 import { toolkitApp } from "../../gui-app.ts";
 import { buildClockView, type ClockView } from "./view.ts";
-import { now } from "../../time.js";
+import { now } from "../../time.ts";
 
 export function create() {
   const app = toolkitApp<ClockView>(

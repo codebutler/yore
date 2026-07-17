@@ -14,7 +14,7 @@
 // the same starter, so "never published" isn't a special case here.
 // Responses carry our hostname so the client can label this pubkey.
 
-import { stat as vfsStat, list as vfsList } from "../vfs/index.js";
+import { stat as vfsStat, list as vfsList } from "../vfs/index.ts";
 import {
   KIND_INFO,
   KIND_GET,
@@ -26,10 +26,10 @@ import {
   type WebPageEntry,
 } from "./protocol.ts";
 import { getActions } from "./lobby.ts";
-import { PUBLIC_ROOT, getWebIdentity, getServingEnabledSync } from "./config.js";
+import { PUBLIC_ROOT, getWebIdentity, getServingEnabledSync } from "./config.ts";
 import { renderPage } from "./render.ts";
 import { logRequest } from "./request-log.ts";
-import { SELF } from "../network/index.js";
+import { SELF } from "../network/index.ts";
 
 let started = false;
 

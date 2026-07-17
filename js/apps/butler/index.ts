@@ -16,15 +16,15 @@
 // module-level mutable state — create() builds a fresh instance per launch.
 
 import { toolkitApp, mountToolkitWindow } from "../../gui-app.ts";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
-import * as tray from "../../taskbar/tray.js";
+import * as tray from "../../taskbar/tray.ts";
 import {
   toggleAppVisibility,
   quitApp,
   appsByKind,
   listRunningProcesses,
-} from "../../app-registry.js";
+} from "../../app-registry.ts";
 import {
   MODELS,
   DEFAULT_MODEL_ID,
@@ -38,7 +38,7 @@ import { runGrammarToolTurn, runNativeToolTurn, type ToolTurnDeps } from "./tool
 import * as llm from "./llm.ts";
 import { STANDARD_ANIMATIONS } from "./agent.ts";
 import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.ts";
-import { now } from "../../time.js";
+import { now } from "../../time.ts";
 import { createButlerStore } from "./store.ts";
 import { formatSize } from "./butler-model.ts";
 import { buildButlerView, buildButlerSettingsView } from "./view.ts";
@@ -478,8 +478,8 @@ export function create() {
   // Compact "appId: verb(args), …" catalog inlined into the decision prompt.
   async function appVerbCatalog(): Promise<string> {
     try {
-      const { APPS } = await import("../../app-registry.js");
-      const { listDictionaries } = await import("../../scripting/dictionary.js");
+      const { APPS } = await import("../../app-registry.ts");
+      const { listDictionaries } = await import("../../scripting/dictionary.ts");
       const dicts = listDictionaries(APPS) as unknown as VerbDictEntry[];
       return dicts
         .filter((d) => Object.keys(d.verbs).length)

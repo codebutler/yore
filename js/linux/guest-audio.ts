@@ -12,7 +12,7 @@
 // Everything is lazy: the AudioContext + worklet module load on the first PCM
 // chunk (the guest may never make a sound), and chunks that arrive while the
 // worklet is still initializing are buffered and flushed in order.
-import { ensureAudio, getAudioCtx, getMasterGain, loadWorkletModule } from "../audio.js";
+import { ensureAudio, getAudioCtx, getMasterGain, loadWorkletModule } from "../audio.ts";
 
 const WORKLET_URL = new URL("./pcm-worklet.js", import.meta.url).href;
 

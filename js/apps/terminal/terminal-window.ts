@@ -12,12 +12,12 @@
 // at the seam below).
 
 import { signal } from "../../../sdk/gui/reactive.ts";
-import { importCss } from "../../css-import.js";
-import { loadAppModule } from "../../app-registry.js";
-import { dispatchUrl, isInternalUrl } from "../../url-schemes.js";
-import { notify } from "../../notify.js";
-import { beep } from "../../audio.js";
-import { tooltip } from "../../tooltip.js";
+import { importCss } from "../../css-import.ts";
+import { loadAppModule } from "../../app-registry.ts";
+import { dispatchUrl, isInternalUrl } from "../../url-schemes.ts";
+import { notify } from "../../notify.ts";
+import { beep } from "../../audio.ts";
+import { tooltip } from "../../tooltip.ts";
 import { createXtermRenderer } from "./renderer-xterm.ts";
 import { openSession } from "./session.ts";
 import { openShSession } from "./sh-session.ts";

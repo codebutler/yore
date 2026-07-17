@@ -13,8 +13,8 @@
 
 import { subscribe, getState } from "./state.ts";
 import { beep } from "./sounds.ts";
-import { update as updateTray } from "../../taskbar/tray.js";
-import { WINDOW_SEL } from "../../window-manager/window-el.js";
+import { update as updateTray } from "../../taskbar/tray.ts";
+import { WINDOW_SEL } from "../../window-manager/window-el.ts";
 
 const TITLE_PREFIX = "(!) ";
 const BEEP_INTERVAL_MS = 45_000;

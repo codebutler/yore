@@ -1,0 +1,173 @@
+// Icon glyph resolution + painting. Single source of truth for "what
+// icon does X look like" across the desktop, taskbar, Filer, Quick
+// Launch, start menu, properties, and quick look.
+//
+// A glyph spec is either:
+//   - string             → single px-icon class (e.g. 'px-folder')
+//   - { base, overlay? } → base px-icon + optional corner overlay
+//                          (the classic Mac "doc with creator badge" look)
+//   - { base, inside? }  → base shape (typically px-folder) + a smaller
+//                          icon centered INSIDE the base. Used for
+//                          Library subfolders so /Home/Library/Mail
+//                          reads as "folder containing the mail app".
+//                          `inside` and `overlay` are independent — a
+//                          spec can carry both.
+//   - { img }            → raster <img> (e.g. /Work, /Projects logos).
+//                          Gets the .cb-blueprint-img class so the
+//                          shared filter in base.css tints it to match
+//                          the chrome — renderers never apply that
+//                          filter themselves.
+//   - { avatarImg }      → raster <img> rendered as-is, no tint filter.
+//                          For full-color portraits / identicons that
+//                          need to keep their own colors (e.g. Buzz
+//                          IM-window icons).
+//   - null               → caller's fallback runs instead
+//
+// Three resolver entry points cover every input shape:
+//
+//   glyphForEntry(entry)    sync — in-hand VFS entry. Most common.
+//                           Aliases are NOT chased; pass entry.target
+//                           to glyphForPath if you want the target's
+//                           glyph instead.
+//   glyphForApp(appId)      sync — registry app id → launcher glyph.
+//   glyphForPath(path)      async — stats the VFS path, chases alias
+//                           chains, returns the resolved entry's glyph.
+//                           Use when you have a path string but no
+//                           entry in hand (Filer titlebar, etc.).
+//
+// paintGlyph(container, spec) stamps the spec into a DOM container.
+
+import { APPS, iconForType } from "./app-registry.ts";
+import { stat as vfsStat, resolveAlias } from "./vfs/index.ts";
+
+// ── Resolvers ─────────────────────────────────────────────────────────
+
+// Cascade for a VFS entry:
+//   1. entry.iconImg → { img } (shortcut-style raster logos)
+//   2. entry.icon    → class string or composed spec set by the entry
+//   3. registry's    → type → fileIcon mapping
+//   4. generic default by type — a folder reads as the plain pixelarticons
+//      folder glyph, every other (or unknown) type as the plain file glyph.
+// A real entry ALWAYS resolves to a glyph; only a missing entry yields null.
+export function glyphForEntry(entry) {
+  if (!entry) return null;
+  if (entry.iconImg) return { img: entry.iconImg };
+  return entry.icon || iconForType(entry.type) || defaultGlyphForType(entry.type);
+}
+
+// The generic glyph when nothing more specific is known. Folders read as a
+// folder; everything else as a plain file. This is the single source of the
+// "unknown thing" icon — there is no anonymous placeholder box anymore.
+const GENERIC_GLYPH = "px-file";
+function defaultGlyphForType(type) {
+  return type === "folder" ? "px-folder" : GENERIC_GLYPH;
+}
+
+// Launcher glyph for a registry app id. Returns null for unknown ids
+// or apps that don't declare an icon.
+export function glyphForApp(appId) {
+  if (!appId) return null;
+  return APPS[appId]?.icon || null;
+}
+
+// Async glyph for a VFS path. Stats the path, follows alias chains, then
+// resolves through glyphForEntry — the ONE resolution core, so a path and an
+// in-hand entry always produce the same glyph. A broken alias chain resolves
+// the alias entry itself (its own icon, else the generic default). Returns
+// null only when the path doesn't resolve to an entry at all.
+export async function glyphForPath(path) {
+  const entry = await vfsStat(path).catch(() => null);
+  if (!entry) return null;
+  if (entry.type === "alias") {
+    const target = await resolveAlias(path).catch(() => null);
+    return glyphForEntry(target || entry);
+  }
+  return glyphForEntry(entry);
+}
+
+// ── Painter ───────────────────────────────────────────────────────────
+
+// Build a glyph wrap div ready to mount. Single source of truth for
+// the icon-container shape used across desktop / Filer / Info /
+// Quick Look / Start menu — see the `.cb-glyph` rules in base.css.
+//
+// Opts:
+//   className   surface-specific size class (cb-filer-glyph, …)
+//   isAlias     true → corner ↗ badge (.cb-alias-glyph)
+//   isShared    true → corner share badge (.cb-shared-glyph)
+//
+// A falsy glyph resolves to the generic file glyph, so every surface always
+// renders a real icon — there is no anonymous placeholder box.
+//
+// Returns the wrap element.
+export function createGlyph(glyph, opts = {}) {
+  const { className, isAlias, isShared } = opts;
+  const el = document.createElement("div");
+  el.className = className ? `cb-glyph ${className}` : "cb-glyph";
+  if (isAlias) el.classList.add("cb-alias-glyph");
+  else if (isShared) el.classList.add("cb-shared-glyph");
+  paintGlyph(el, glyph || GENERIC_GLYPH);
+  return el;
+}
+
+// Progressive upgrade for generic `file` entries: when an entry resolves to
+// the plain px-file glyph (no stored icon, no type mapping), identify its
+// content with libmagic (type-detect.js, async + cached) and repaint the
+// container with the mime-family icon once known. Fire-and-forget — callers
+// paint the generic glyph first, this swaps it in place when detection lands.
+// type-detect is dynamically imported so the WASI host stays out of the
+// desktop's eager boot graph.
+export function upgradeGlyphWhenDetected(container, entry) {
+  if (!entry || entry.type !== "file") return;
+  if (glyphForEntry(entry) !== GENERIC_GLYPH) return; // already specific
+  import("./type-detect.ts")
+    .then(({ detectEntry }) => detectEntry(entry))
+    .then((det) => {
+      if (!det?.icon || !container.isConnected) return;
+      while (container.firstChild) container.removeChild(container.firstChild);
+      paintGlyph(container, det.icon);
+    })
+    .catch(() => {});
+}
+
+export function paintGlyph(container, glyph) {
+  if (!glyph) return false;
+  if (typeof glyph === "string") {
+    const g = document.createElement("span");
+    g.className = "px-icon " + glyph;
+    container.appendChild(g);
+    return true;
+  }
+  if (glyph.img) {
+    const im = document.createElement("img");
+    im.className = "cb-blueprint-img";
+    im.src = glyph.img;
+    im.alt = "";
+    container.appendChild(im);
+    return true;
+  }
+  if (glyph.avatarImg) {
+    const im = document.createElement("img");
+    im.className = "cb-avatar-img";
+    im.src = glyph.avatarImg;
+    im.alt = "";
+    container.appendChild(im);
+    return true;
+  }
+  if (glyph.base) {
+    const b = document.createElement("span");
+    b.className = "px-icon " + glyph.base;
+    container.appendChild(b);
+  }
+  if (glyph.inside) {
+    const i = document.createElement("span");
+    i.className = "cb-glyph-inside px-icon " + glyph.inside;
+    container.appendChild(i);
+  }
+  if (glyph.overlay) {
+    const o = document.createElement("span");
+    o.className = "cb-glyph-overlay px-icon " + glyph.overlay;
+    container.appendChild(o);
+  }
+  return true;
+}

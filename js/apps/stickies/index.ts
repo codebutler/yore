@@ -28,13 +28,13 @@ import {
   renameById as vfsRenameById,
   subscribe as vfsSubscribe,
   isWritablePath,
-} from "../../vfs/index.js";
-import { followById } from "../../follow-by-id.js";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+} from "../../vfs/index.ts";
+import { followById } from "../../follow-by-id.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
-import * as tray from "../../taskbar/tray.js";
+import * as tray from "../../taskbar/tray.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { confirmDialog, promptDialog } from "../../dialog.js";
+import { confirmDialog, promptDialog } from "../../dialog.ts";
 import { buildStickyBody } from "./view.ts";
 import {
   STICKIES_DIR,
@@ -157,7 +157,7 @@ export async function createSticky(
   _parentPath: string | null,
   extras: Record<string, unknown> = {},
 ): Promise<string> {
-  const { openApp } = await import("../../app-registry.js");
+  const { openApp } = await import("../../app-registry.ts");
   const path = await createStickyRecord(extras || {});
   await openApp("stickies", path);
   return path;
@@ -230,7 +230,7 @@ export function create() {
     });
   }
   async function quitStickies(): Promise<void> {
-    const { quitApp } = await import("../../app-registry.js");
+    const { quitApp } = await import("../../app-registry.ts");
     quitApp("stickies");
   }
 

@@ -6,7 +6,7 @@
 // removeEntry(), and FileSystemFileHandle.move().
 
 import { describe, expect, test } from "bun:test";
-import { createHostFs } from "./host-fs.js";
+import { createHostFs } from "./host-fs.ts";
 
 // The record shape hostFS's list()/stat() resolve to (mirrors host-fs.js's
 // dirRecord()/fileRecord() — file-only fields are optional since a folder

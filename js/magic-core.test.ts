@@ -6,7 +6,7 @@
 // sniffer built on the same binary.
 import { test, expect, describe, beforeAll } from "bun:test";
 import { loadFile } from "./kernel/wasi/coreutils.ts";
-import { kindForMime, sniffBatchSync } from "./magic-core.js";
+import { kindForMime, sniffBatchSync } from "./magic-core.ts";
 
 const A = (s) => new TextEncoder().encode(s);
 const PNG = new Uint8Array([

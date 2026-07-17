@@ -22,8 +22,8 @@ import {
   mkdir as vfsMkdir,
   appFolderIcon,
   subscribe as vfsSubscribe,
-} from "../../vfs/index.js";
-import { emit as busEmit, on as busOn } from "../../bus.js";
+} from "../../vfs/index.ts";
+import { emit as busEmit, on as busOn } from "../../bus.ts";
 
 // The canonical task shape — the view imports this type.
 export interface Task {

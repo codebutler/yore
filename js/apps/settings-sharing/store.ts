@@ -4,9 +4,9 @@
 // at module load (the identity / net-fs / VFS modules it imports do their IDB
 // work lazily); the view owns the dialogs, signals, and status copy.
 
-import { getSharedPaths, setSharedPaths } from "../../net-fs/identity.js";
-import { loadOrCreate, setPref } from "../../identity.js";
-import { PERMISSIONS_PREF_KEY } from "../../scripting/permissions.js";
+import { getSharedPaths, setSharedPaths } from "../../net-fs/identity.ts";
+import { loadOrCreate, setPref } from "../../identity.ts";
+import { PERMISSIONS_PREF_KEY } from "../../scripting/permissions.ts";
 
 // Post-pick guard: the picker shows everything, so we refuse these
 // system / owner-private slots after the user picks. Keep paths
@@ -36,8 +36,8 @@ export function isReserved(path: string): boolean {
 // under bun.
 async function announceFolderChange(): Promise<void> {
   const [{ broadcastHello, isStarted }, { invalidate }] = await Promise.all([
-    import("../../net-fs/lobby.js"),
-    import("../../vfs/index.js"),
+    import("../../net-fs/lobby.ts"),
+    import("../../vfs/index.ts"),
   ]);
   if (isStarted()) broadcastHello();
   invalidate("/Home");

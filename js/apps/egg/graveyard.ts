@@ -3,7 +3,7 @@
 // bounded. The LCD's graveyard screen is a tiny ASCII-ish list rendered
 // directly to the canvas via the drawing helpers passed in from render.js.
 
-import { storage } from "../../app-state.js";
+import { storage } from "../../app-state.ts";
 import type { EggState } from "./state.ts";
 
 const STORAGE_KEY = "cb-tama-graveyard";

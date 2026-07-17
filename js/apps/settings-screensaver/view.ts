@@ -23,9 +23,9 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { APPS, eligibleSaverIds } from "../../app-registry.js";
-import { glyphForApp } from "../../icon-glyph.js";
-import { getConfig, setConfig, previewSaver } from "../../screensaver-orchestrator.js";
+import { APPS, eligibleSaverIds } from "../../app-registry.ts";
+import { glyphForApp } from "../../icon-glyph.ts";
+import { getConfig, setConfig, previewSaver } from "../../screensaver-orchestrator.ts";
 
 // The registry/orchestrator are inferred-typed .js modules keyed by dynamic app
 // ids — widen once at the boundary instead of casting at every lookup.

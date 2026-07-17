@@ -9,7 +9,7 @@
 // Ids: 'iso:<key>:<subPath>' — stable for the lifetime of the mount,
 // gone after eject (the disc has no persistent identity).
 
-import { mimeForName as mimeFor } from "../mime.js";
+import { mimeForName as mimeFor } from "../mime.ts";
 import type { IsoNode } from "../iso9660.ts";
 
 const SECTOR = 2048;

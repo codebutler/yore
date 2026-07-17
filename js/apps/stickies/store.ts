@@ -10,8 +10,8 @@ import {
   mkdir as vfsMkdir,
   move as vfsMove,
   patchById,
-} from "../../vfs/index.js";
-import { CELL } from "../../state.js";
+} from "../../vfs/index.ts";
+import { CELL } from "../../state.ts";
 
 export const STICKIES_DIR = "/Home/Library/Stickies";
 export const LEGACY_DIR = "/Home/Documents/Notes";

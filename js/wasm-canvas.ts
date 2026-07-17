@@ -16,7 +16,7 @@
 //     0×0 window. Report the transform-free layout size instead;
 //     left/top stay real for mouse coordinate mapping.
 
-import { WINDOW_SEL } from "./window-manager/window-el.js";
+import { WINDOW_SEL } from "./window-manager/window-el.ts";
 import type { EmscriptenJSEvents } from "./emscripten-types.ts";
 
 // Classic-script emscripten glues (DOOM/ScummVM/TIC-80) land their globals

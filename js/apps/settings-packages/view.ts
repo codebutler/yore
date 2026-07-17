@@ -42,10 +42,10 @@ import {
   listRunningProcesses,
   listActiveServices,
   quitApp,
-} from "../../app-registry.js";
-import { moveToTrash, stat } from "../../vfs/index.js";
+} from "../../app-registry.ts";
+import { moveToTrash, stat } from "../../vfs/index.ts";
 import { ejectBySourceId } from "../../vfs/iso-mount.ts";
-import { confirmDialog } from "../../dialog.js";
+import { confirmDialog } from "../../dialog.ts";
 
 const DISCS_DIR = "/Home/Library/Discs";
 const APP_LABELS = APPS as Record<string, { label?: string } | undefined>;

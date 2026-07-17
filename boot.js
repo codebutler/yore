@@ -42,7 +42,7 @@
   const script = document.currentScript;
   const base = script && script.src ? script.src : document.baseURI;
   const swUrl = new URL("sw.js", base).href;
-  const mainUrl = new URL("./js/main.js", base).href;
+  const mainUrl = new URL("./js/main.ts", base).href;
   const RELOAD_FLAG = "cb.boot.swReloaded";
 
   const fatal = (title, detail) => {

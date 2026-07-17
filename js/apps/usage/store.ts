@@ -64,7 +64,7 @@ export async function scan(rootPath: string): Promise<void> {
   scannedFolders.set(0);
   scanError.set(null);
   try {
-    const vfs = await import("../../vfs/index.js");
+    const vfs = await import("../../vfs/index.ts");
     let folders = 0;
     let blobResolves = 0;
     const resolveSize = async (e: VfsEntry): Promise<number> => {

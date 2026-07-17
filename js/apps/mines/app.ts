@@ -5,8 +5,8 @@
 // a toolkit app — it drives cb-window/toy-shell directly, same shape as the
 // other 7 toy games (see js/lib/toy-shell-types.ts for the shared cast seam).
 
-import { mountWindow, getSingletonWindow } from "../../app-mount.js";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { mountWindow, getSingletonWindow } from "../../app-mount.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import * as ToyShellRaw from "../../lib/toy-shell.ts";
 import type {
   CreateGameFn,
@@ -15,7 +15,7 @@ import type {
   ToyHost,
   ToyShellModule,
 } from "../../lib/toy-shell-types.ts";
-import { importCss } from "../../css-import.js";
+import { importCss } from "../../css-import.ts";
 // The window is isolated (shadow-DOM), so the global `.toy-shell` layout CSS
 // that buildToyShell adopts into `document` doesn't reach the shadow root.
 // Adopt the same sheet into the root via the `styles` manifest field —

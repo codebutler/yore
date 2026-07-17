@@ -6,7 +6,7 @@ import { recordWarning, warningsFor } from "./storage.ts";
 import { sign, verify } from "../../buzz/protocol.ts";
 import type { WarnEnvelope, WarnPayload } from "../../buzz/protocol.ts";
 import { getLobbyActions } from "../../buzz/net.ts";
-import { current as currentIdentity } from "../../identity.js";
+import { current as currentIdentity } from "../../identity.ts";
 
 const HOUR = 3_600_000;
 const DECAY_HOURS = 10;

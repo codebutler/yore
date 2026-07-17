@@ -41,9 +41,9 @@ import {
 import type { Task } from "./store.ts";
 import { toDateStr, addDays, formatDue, dueClass } from "./dates.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
-import { promptDate } from "../../dialog.js";
-import { now } from "../../time.js";
-import { isMobile } from "../../mobile.js";
+import { promptDate } from "../../dialog.ts";
+import { now } from "../../time.ts";
+import { isMobile } from "../../mobile.ts";
 
 type Filter = "all" | "active" | "done";
 const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [

@@ -14,7 +14,7 @@
 // Values crossing the `.hostEl()` boundary arrive as `unknown` and are cast
 // ONCE at entry to their real DOM type.
 
-import { appWindows } from "../../app-registry.js";
+import { appWindows } from "../../app-registry.ts";
 import type { BootProgress } from "./backends/backend-types.ts";
 
 // The VM backend seam (js/apps/machines/backends/*.js — checkJs:false, so the

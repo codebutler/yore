@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { test, expect } from "bun:test";
-import { createBusBridge, BusError } from "./bus-bridge.js";
+import { createBusBridge, BusError } from "./bus-bridge.ts";
 
 // Tiny synchronous bus stub. fn signature matches js/bus.js.
 function makeBus() {

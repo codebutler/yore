@@ -27,7 +27,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { isMobile } from "../../mobile.js";
+import { isMobile } from "../../mobile.ts";
 
 /** Format a byte count in human-friendly SI units (matches the decimal MB the
  *  components page shows). e.g. 4_700_000 → "4.7 MB", 512 → "512 B". */

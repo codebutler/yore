@@ -50,7 +50,7 @@ import {
   scanError,
   scan,
 } from "./store.ts";
-import { now } from "../../time.js";
+import { now } from "../../time.ts";
 
 const MAX_DEPTH = 5;
 

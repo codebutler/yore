@@ -14,11 +14,11 @@
 // opaque, all DOM lives in executor-window.ts / rootless-window.ts.
 
 import { toolkitApp, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
-import { appWindows, quitApp, killApp, openApp, getProc } from "../../app-registry.js";
-import { showWindowGroup } from "../../window-actions.js";
-import * as tray from "../../taskbar/tray.js";
+import { appWindows, quitApp, killApp, openApp, getProc } from "../../app-registry.ts";
+import { showWindowGroup } from "../../window-actions.ts";
+import * as tray from "../../taskbar/tray.ts";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
-import { confirmDialog } from "../../dialog.js";
+import { confirmDialog } from "../../dialog.ts";
 import { buildExecutorView } from "./view.ts";
 import { createExecutorDriver, type ExecutorDriver } from "./executor-window.ts";
 import {

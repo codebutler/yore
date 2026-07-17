@@ -9,17 +9,17 @@
 // launch (the factory-closure rule).
 
 import { mountToolkitInstanceWindow, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
-import { showWindowGroup, hideWindowGroup, requestAttention } from "../../window-actions.js";
-import { toggleAppVisibility, quitApp } from "../../app-registry.js";
-import { on as busOn, emit as busEmit } from "../../bus.js";
-import { alertDialog, confirmDialog, promptDialog } from "../../dialog.js";
-import { add as addTray, remove as removeTray, update as updateTray } from "../../taskbar/tray.js";
+import { showWindowGroup, hideWindowGroup, requestAttention } from "../../window-actions.ts";
+import { toggleAppVisibility, quitApp } from "../../app-registry.ts";
+import { on as busOn, emit as busEmit } from "../../bus.ts";
+import { alertDialog, confirmDialog, promptDialog } from "../../dialog.ts";
+import { add as addTray, remove as removeTray, update as updateTray } from "../../taskbar/tray.ts";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import { activityProp } from "../../activity.ts";
-import { loadOrCreate as loadIdentity, current as currentIdentity } from "../../identity.js";
-import { ensureOnline, networkState, SELF } from "../../network/index.js";
-import { autogenScreenName } from "../../screen-names.js";
-import { screensaverActive } from "../../screensaver-orchestrator.js";
+import { loadOrCreate as loadIdentity, current as currentIdentity } from "../../identity.ts";
+import { ensureOnline, networkState, SELF } from "../../network/index.ts";
+import { autogenScreenName } from "../../screen-names.ts";
+import { screensaverActive } from "../../screensaver-orchestrator.ts";
 import {
   getLobby,
   getLobbyActions,
@@ -187,7 +187,7 @@ export function create() {
       h.setError("Please enter a screen name.");
       return;
     }
-    const { setScreenName } = await import("../../identity.js");
+    const { setScreenName } = await import("../../identity.ts");
     await setScreenName(name);
     h.setError("");
     h.setBusy(true);
@@ -273,7 +273,7 @@ export function create() {
     const card =
       existing ||
       (await ab.upsert({ title: name || "(unnamed)", buddiesPubkey: pubkey, body: "" }));
-    const { loadAppModule } = await import("../../app-registry.js");
+    const { loadAppModule } = await import("../../app-registry.ts");
     // "cards" isn't statically typed on the app-registry seam (loadAppModule
     // resolves any app id), so this stays implicit-any at the dynamic-import
     // boundary — same posture as currentIdentity()'s untyped-JS calls below.

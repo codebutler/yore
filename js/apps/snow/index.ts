@@ -11,8 +11,8 @@
 // the same cell collapse into one render (deduped via a Set), so a tall
 // pile reads as a clean column of pixels instead of a fuzzy stack.
 
-import { registerLayer } from "../../canvas-grid.js";
-import { pushHandler } from "../../keyboard.js";
+import { registerLayer } from "../../canvas-grid.ts";
+import { pushHandler } from "../../keyboard.ts";
 import { getObstacleRects } from "../../desktop-obstacles.ts";
 
 const OBSTACLE_SELECTORS = [".tk-window:not(.minimized)", "cb-taskbar", "cb-desktop-icon"];

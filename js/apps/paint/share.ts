@@ -20,7 +20,7 @@
 import { type Y, type awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
 import { createDocCollab } from "../../collab/doc-collab.ts";
 import { applyStroke, newStrokeId, type StrokeEnvelope } from "./strokes.ts";
-import { current as currentIdentity } from "../../identity.js";
+import { current as currentIdentity } from "../../identity.ts";
 import { cursorColorForPubkey } from "../../cursor-colors.ts";
 
 // Cursor pulses: ~20 fps is smooth enough and keeps the network from being

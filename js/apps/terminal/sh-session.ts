@@ -19,11 +19,11 @@ import {
 } from "../../kernel/wasi/coreutils.ts";
 import { createSab, createServicer, raiseSignal } from "../../kernel/wasi/futex.ts";
 import { createHostCommands } from "../../host-commands.ts";
-import { createModuleWorker } from "../../make-worker.js";
+import { createModuleWorker } from "../../make-worker.ts";
 import { LineDiscipline } from "../../tty/line-discipline.ts";
 import { createReadline } from "../../shell/readline.ts";
 import { tryParse, initParser } from "../../shell/parser.ts";
-import * as vfs from "../../vfs/index.js";
+import * as vfs from "../../vfs/index.ts";
 import { desktop } from "./desktop.ts";
 import { createVfsAdapter } from "./vfs-adapter.ts";
 

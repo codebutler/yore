@@ -12,8 +12,8 @@
 //
 // Action names must fit Trystero's 12-byte limit: evt, hello, freq, fresp, push.
 
-import { ensureOnline, getTrystero, noteActivity } from "../network/index.js";
-import { loadOrCreate, current, bytesToHex } from "../identity.js";
+import { ensureOnline, getTrystero, noteActivity } from "../network/index.ts";
+import { loadOrCreate, current, bytesToHex } from "../identity.ts";
 import {
   makeEvent,
   verifyEvent,
@@ -23,7 +23,7 @@ import {
   parseMentions,
   sanitizeProfile,
 } from "./protocol.ts";
-import { now } from "../time.js";
+import { now } from "../time.ts";
 import {
   putSeen,
   putMyEvent,
@@ -42,7 +42,7 @@ import {
   searchRelay,
 } from "./store.ts";
 import { getBlocks, TOPIC_BLOCKS_CHANGED } from "./lists.ts";
-import { on as busOn } from "../bus.js";
+import { on as busOn } from "../bus.ts";
 import type { ChirpEvent, ProfileEvent, RosterEntry } from "../apps/chirp/store.js";
 import type { MediaRec } from "./store.ts";
 

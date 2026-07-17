@@ -6,11 +6,11 @@
 // files. This replaces the old silent browser-download fallback in
 // file-opener.js — an unknown double-click now asks instead of downloading.
 
-import { APPS } from "./app-registry.js";
-import { customDialog } from "./dialog.js";
-import { openEntryWith, candidateAppsFor } from "./file-opener.js";
-import { paintGlyph } from "./icon-glyph.js";
-import { iconsSheet as sharedIconsSheet } from "./base-sheet.js";
+import { APPS } from "./app-registry.ts";
+import { customDialog } from "./dialog.ts";
+import { openEntryWith, candidateAppsFor } from "./file-opener.ts";
+import { paintGlyph } from "./icon-glyph.ts";
+import { iconsSheet as sharedIconsSheet } from "./base-sheet.ts";
 
 const iconsSheet = sharedIconsSheet();
 
@@ -82,7 +82,7 @@ function entryName(entry: Pick<OpenableEntry, "label" | "origName" | "name">) {
 }
 
 async function saveToDisk(entry: Pick<OpenableEntry, "path" | "origName" | "name">) {
-  const { readURL } = await import("./vfs/index.js");
+  const { readURL } = await import("./vfs/index.ts");
   const url = await readURL(entry.path).catch(() => null);
   if (!url) return;
   const a = document.createElement("a");

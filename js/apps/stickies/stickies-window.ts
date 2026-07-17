@@ -14,10 +14,10 @@
 // index.ts stays DOM-free by passing cb-window handles as opaque `unknown`
 // values; each seam here casts its handle ONCE at entry.
 
-import { getAllInstanceWindows } from "../../app-mount.js";
-import { on as busOn, emit as busEmit } from "../../bus.js";
-import { bringToFront, TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.js";
-import { isMobile } from "../../mobile.js";
+import { getAllInstanceWindows } from "../../app-mount.ts";
+import { on as busOn, emit as busEmit } from "../../bus.ts";
+import { bringToFront, TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
+import { isMobile } from "../../mobile.ts";
 import { TITLEBAR_H, DEFAULT_W, DEFAULT_H } from "./store.ts";
 import { paperPalette, PAPER_LINE } from "./colors.ts";
 

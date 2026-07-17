@@ -4,12 +4,12 @@
 // drags, viz spikes, layout thrash). We just hand the .mid bytes to the
 // SMF player and call playPlayer/stopPlayer/seekPlayer.
 
-import { getAudioCtx, loadScript, loadWorkletModule } from "./audio.js";
+import { getAudioCtx, loadScript, loadWorkletModule } from "./audio.ts";
 
 // SoundFont can be overridden at runtime via localStorage. Read fresh on
 // each init() so a hot backend-swap picks up the new file without a full
 // module re-import.
-import { storage } from "./app-state.js";
+import { storage } from "./app-state.ts";
 
 // storage.get's untyped JS signature infers to `(key, defaultValue?: null)`
 // from its own `= null` default, so a string default doesn't typecheck at

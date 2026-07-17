@@ -16,7 +16,7 @@
 // audioCtx.resume happens in start(), which any keystroke/click can
 // trigger.
 
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.js";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
 import { FluidSynthBackend } from "../../midi-fluidsynth.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.ts";
 

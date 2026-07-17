@@ -8,10 +8,10 @@
 // shared .js services (imported here, unchanged).
 
 import { toolkitApp, mountToolkitWindow } from "../../gui-app.ts";
-import { showWindowGroup, closeWindow } from "../../window-actions.js";
-import { toggleAppVisibility } from "../../app-registry.js";
-import { confirmDialog } from "../../dialog.js";
-import { now } from "../../time.js";
+import { showWindowGroup, closeWindow } from "../../window-actions.ts";
+import { toggleAppVisibility } from "../../app-registry.ts";
+import { confirmDialog } from "../../dialog.ts";
+import { now } from "../../time.ts";
 
 import {
   loadAll,

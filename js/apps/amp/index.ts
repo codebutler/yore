@@ -23,15 +23,15 @@ import {
   showSingleWindow,
   unmaximizeWindow,
   TOPIC_BEFORE_CLOSE,
-} from "../../window-actions.js";
+} from "../../window-actions.ts";
 import {
   onLayout,
   setWindowGeom,
   seedWindowSize,
   reflowCluster,
   TOPIC_WINDOWS_CHANGED,
-} from "../../window-manager/index.js";
-import { on as busOn } from "../../bus.js";
+} from "../../window-manager/index.ts";
+import { on as busOn } from "../../bus.ts";
 import {
   ensureAudio,
   getAudioCtx,
@@ -41,19 +41,19 @@ import {
   setMasterVolume,
   isMuted,
   setMuted,
-} from "../../audio.js";
-import { isTextInput } from "../../keyboard.js";
-import { isMobile } from "../../mobile.js";
-import { pickPath } from "../../file-picker.js";
-import { list as vfsList, stat as vfsStat } from "../../vfs/index.js";
+} from "../../audio.ts";
+import { isTextInput } from "../../keyboard.ts";
+import { isMobile } from "../../mobile.ts";
+import { pickPath } from "../../file-picker.ts";
+import { list as vfsList, stat as vfsStat } from "../../vfs/index.ts";
 import {
   add as addTray,
   remove as removeTray,
   update as updateTray,
   setStyleVars as setTrayStyleVars,
-} from "../../taskbar/tray.js";
+} from "../../taskbar/tray.ts";
 import { openMenu, openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { openApp, toggleAppVisibility, quitApp } from "../../app-registry.js";
+import { openApp, toggleAppVisibility, quitApp } from "../../app-registry.ts";
 import { setMusic, clearMusic } from "../../activity.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.ts";
 import { createBackend } from "./backend.ts";
@@ -808,7 +808,7 @@ export function create() {
     leadWin?.setKeyHandler?.((e) => onPlayerKey(e));
 
     const { restoreClusterDocks, restoreClusterOpenState } =
-      await import("../../window-manager/cluster.js");
+      await import("../../window-manager/cluster.ts");
     restoreClusterDocks("amp");
     restoreClusterOpenState("amp");
 
@@ -980,7 +980,7 @@ export function create() {
       audioEl = createAudioElement();
       store.audioMode.set(true);
     }
-    const { readURL } = await import("../../vfs/index.js");
+    const { readURL } = await import("../../vfs/index.ts");
     let url: string;
     try {
       url = await readURL(path);

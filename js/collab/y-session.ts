@@ -23,9 +23,9 @@ import {
   decoding,
   type Y,
 } from "../../vendor/yjs/yjs.mjs";
-import { ensureOnline, getTrystero, networkState } from "../network/index.js";
-import { installPresenceProtocol } from "../network/presence.js";
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "../identity.js";
+import { ensureOnline, getTrystero, networkState } from "../network/index.ts";
+import { installPresenceProtocol } from "../network/presence.ts";
+import { current as currentIdentity, loadOrCreate as loadIdentity } from "../identity.ts";
 import { signRoomNonce, verifyRoomNonce, randomNonce } from "./invite.ts";
 
 // Connection state surfaced to the app via onStatusChange:

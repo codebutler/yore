@@ -34,22 +34,22 @@
 // shared components this window hosts) are adopted here.
 
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
-import { appWindows } from "../../app-registry.js";
+import { appWindows } from "../../app-registry.ts";
 import {
   subscribe as vfsSubscribe,
   stat as vfsStat,
   moveToTrash as vfsMoveToTrash,
-} from "../../vfs/index.js";
-import { activateWindow } from "../../window-manager/index.js";
-import { showWindowGroup } from "../../window-actions.js";
-import { openEntry as openFileEntry } from "../../file-opener.js";
-import { isTextInput } from "../../keyboard.js";
-import { followById } from "../../follow-by-id.js";
-import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../../quick-look.js";
-import { glyphForPath } from "../../icon-glyph.js";
-import { createFolderView, folderViewSheet } from "../../folder-view.js";
-import { createPathBar } from "../../path-bar.js";
-import { iconTileSheet } from "../../icon-tile.js";
+} from "../../vfs/index.ts";
+import { activateWindow } from "../../window-manager/index.ts";
+import { showWindowGroup } from "../../window-actions.ts";
+import { openEntry as openFileEntry } from "../../file-opener.ts";
+import { isTextInput } from "../../keyboard.ts";
+import { followById } from "../../follow-by-id.ts";
+import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../../quick-look.ts";
+import { glyphForPath } from "../../icon-glyph.ts";
+import { createFolderView, folderViewSheet } from "../../folder-view.ts";
+import { createPathBar } from "../../path-bar.ts";
+import { iconTileSheet } from "../../icon-tile.ts";
 import { effect } from "../../../sdk/gui/toolkit.ts";
 import { buildFilerView, refreshTreeWidget } from "./view.ts";
 import {
@@ -430,7 +430,7 @@ export const moveToTrash = vfsMoveToTrash;
 
 // "Filer.showDesktop()" scripting verb — minimise every visible window.
 export async function showDesktop(): Promise<void> {
-  const { minimizeWindow } = await import("../../window-actions.js");
+  const { minimizeWindow } = await import("../../window-actions.ts");
   const wins = document.querySelectorAll<HTMLElement>(".tk-window:not(.minimized)");
   for (const w of wins) minimizeWindow(w);
 }

@@ -11,13 +11,13 @@
 // auto-connect): first use boots the kernel on demand, later uses share it.
 // Kernel boot + console multiplexing live in js/linux/kernel-service.js.
 
-import { loadAppModule, registerService, quitApp, openApp, APPS } from "../../app-registry.js";
+import { loadAppModule, registerService, quitApp, openApp, APPS } from "../../app-registry.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
-import * as tray from "../../taskbar/tray.js";
-import * as vfs from "../../vfs/index.js";
-import { openEntry } from "../../file-opener.js";
-import { copyText, getClipboardText } from "../../clipboard.js";
-import { notify, notifyProgress } from "../../notify.js";
+import * as tray from "../../taskbar/tray.ts";
+import * as vfs from "../../vfs/index.ts";
+import { openEntry } from "../../file-opener.ts";
+import { copyText, getClipboardText } from "../../clipboard.ts";
+import { notify, notifyProgress } from "../../notify.ts";
 import { createKernelService } from "../../linux/kernel-service.ts";
 import { collectApplications, groupApplications } from "../../linux/desktop-entries.ts";
 import { GUEST_FS_MOUNT } from "../../linux/guest-fs.ts";

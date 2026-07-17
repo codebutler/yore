@@ -7,16 +7,16 @@
 // topics rooms.js emits, and the bridge delivers each payload directly to
 // the handler closure inside the VM.
 
-import { createVM } from "../../../wren/index.js";
-import { current as currentIdentity } from "../../../identity.js";
-import { requestAttention } from "../../../window-actions.js";
-import { beep } from "../../../audio.js";
-import { now } from "../../../time.js";
+import { createVM } from "../../../wren/index.ts";
+import { current as currentIdentity } from "../../../identity.ts";
+import { requestAttention } from "../../../window-actions.ts";
+import { beep } from "../../../audio.ts";
+import { now } from "../../../time.ts";
 import { sendChatMessage, localEcho, roomTopic, setTopic } from "../rooms.ts";
 import { getRoster } from "../../../buzz/presence.ts";
 import { PRELUDE } from "./prelude.ts";
 import { append as consoleAppend } from "./console.ts";
-import { WINDOW_SEL } from "../../../window-manager/window-el.js";
+import { WINDOW_SEL } from "../../../window-manager/window-el.ts";
 
 // Outbound rate limit: cap per-script Chat.msg + Chat.action calls.
 // A runaway script that does Chat.on("text") { Chat.msg(...) } at full
@@ -215,7 +215,7 @@ export async function loadScript(name: string, source: string) {
       // Route through the running app instance's openIm verb (the registry
       // seam) rather than reaching into a view module — the toolkit views own
       // no cross-module entry points.
-      const { loadAppModule } = await import("../../../app-registry.js");
+      const { loadAppModule } = await import("../../../app-registry.ts");
       const buzz = await loadAppModule("buzz");
       buzz.openIm(match.pubkey);
       return "null";

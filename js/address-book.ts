@@ -10,8 +10,8 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   appFolderIcon,
-} from "./vfs/index.js";
-import { emit as busEmit } from "./bus.js";
+} from "./vfs/index.ts";
+import { emit as busEmit } from "./bus.ts";
 
 export const TOPIC_ADDRESS_BOOK_CHANGED = "cb.address-book.changed";
 

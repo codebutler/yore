@@ -3,7 +3,7 @@
 // synthesised since the soundfont collection has no drum kit, only melodic
 // instruments.
 
-import { getAudioCtx, loadScript } from "../../audio.js";
+import { getAudioCtx, loadScript } from "../../audio.ts";
 
 const SOUNDFONT_PLAYER_URL = new URL(
   "../../../vendor/soundfont-player/soundfont-player.js",

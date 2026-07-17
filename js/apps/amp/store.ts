@@ -9,7 +9,7 @@
 // launch (the factory-closure rule).
 
 import { computed, signal, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";
-import { storage as rawStorage } from "../../app-state.js";
+import { storage as rawStorage } from "../../app-state.ts";
 import type { Track } from "./amp-model.ts";
 import { currentBackendKey } from "./amp-model.ts";
 

@@ -3,9 +3,9 @@
 // correlation, RTT pings. Feature modules (library, transfer, lobby,
 // wishlist) plug in via callbacks passed to start().
 
-import { ensureOnline, getTrystero } from "../../network/index.js";
-import { installPresenceProtocol } from "../../network/presence.js";
-import { loadOrCreate as loadIdentity, current as currentIdentity } from "../../identity.js";
+import { ensureOnline, getTrystero } from "../../network/index.ts";
+import { installPresenceProtocol } from "../../network/presence.ts";
+import { loadOrCreate as loadIdentity, current as currentIdentity } from "../../identity.ts";
 
 import * as peerState from "./peer-state.ts";
 import * as library from "./library.ts";

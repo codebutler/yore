@@ -6,8 +6,8 @@
 // uses, so the shell discovers volume types instead of hard-coding them.
 // v1 `open` handles app ids; path-opening is a follow-up.
 
-import { openApp, quitApp, APPS } from "../../app-registry.js";
-import { listMounts, isEjectable, stat } from "../../vfs/index.js";
+import { openApp, quitApp, APPS } from "../../app-registry.ts";
+import { listMounts, isEjectable, stat } from "../../vfs/index.ts";
 import { listMounters, mountByType, mountEntry, ejectVolume } from "../../vfs/mounters.ts";
 
 export const desktop = {

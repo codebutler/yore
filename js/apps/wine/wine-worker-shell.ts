@@ -29,11 +29,11 @@ import {
   minimizeWindow,
   restoreWindow,
   showWindowGroup,
-} from "../../window-actions.js";
-import { alertDialog, confirmDialog } from "../../dialog.js";
-import { pickPath } from "../../file-picker.js";
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.js";
-import { readBlob, write as vfsWrite } from "../../vfs/index.js";
+} from "../../window-actions.ts";
+import { alertDialog, confirmDialog } from "../../dialog.ts";
+import { pickPath } from "../../file-picker.ts";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
+import { readBlob, write as vfsWrite } from "../../vfs/index.ts";
 import { persistMirrorOps } from "../../wasm-fs/index.ts";
 import { buildGuestFrame } from "./view.ts";
 import {

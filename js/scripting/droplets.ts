@@ -41,7 +41,7 @@ import {
   loadAppModule,
   getProc,
 } from "../app-registry.ts";
-import { mountWindow } from "../app-mount.ts";
+import { mountWindow, type WindowManifest } from "../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
 import { createVM } from "../wren/index.ts";
 import {
@@ -52,6 +52,17 @@ import {
   detectHandlers,
 } from "./droplet-manifest.ts";
 
+// The slice of a VFS entry this module reads (list/stat rows and the
+// synthetic {id, name, type} records saveAsDroplet builds).
+type VfsEntryLike = { id?: unknown; name?: string; type?: string; path?: string | null };
+
+// Structural seams over VFS call shapes whose converted signatures are
+// stricter than the runtime contract (single-arg invalidate, event-union
+// subscribe). Pure type adapters — no behavior change.
+const invalidateDir = vfsInvalidate as unknown as (path: string) => void;
+const subscribeDir = vfsSubscribe as unknown as (prefix: string, fn: () => void) => () => void;
+const mkdirDir = vfsMkdir as unknown as (path: string) => Promise<unknown>;
+
 // How often a droplet's Main.onIdle() is polled. AppleScript's stay-open
 // default is 30s; droplets are lighter-weight, so poll a bit faster.
 const IDLE_MS = 5000;
@@ -59,9 +70,9 @@ const IDLE_MS = 5000;
 // id → { inode } for every registered droplet (visible AND hidden
 // ephemeral runs). Keyed by registry id; inode is the VFS record id so
 // renames inside the Droplets folder re-key cleanly on rescan.
-const registered = new Map();
+const registered = new Map<string, { inode: unknown }>();
 
-function inodeRegisteredAs(inode: any) {
+function inodeRegisteredAs(inode: unknown) {
   for (const [id, rec] of registered) {
     if (rec.inode === inode) return id;
   }
@@ -85,14 +96,22 @@ function buildConsoleBody() {
 // One module per droplet id. Follows the standard factory pattern —
 // the registry calls create() lazily on first launch and releases the
 // instance on quit, so VM + console refs are closure-local.
-function makeDropletModule(id: string, stem: string, inode: any) {
+function makeDropletModule(id: string, stem: string, inode: unknown) {
   function create() {
     const proc = getProc(id);
-    let vm: { interpret: any; id?: any; dispose?: () => void; } = null;
-    let runPromise = null;
-    let handlers: { onIdle: any; onRun: any; onOpen: any; onQuit: any; } = null;
-    let conWin: { isConnected: any; dataset: { closed: any; }; classList: { contains: (arg0: string) => any; }; } = null;
-    let conOut: { appendChild: (arg0: HTMLDivElement) => void; scrollTop: any; scrollHeight: any; } = null;
+    let vm: {
+      id: number;
+      interpret: (source: string) => Promise<number>;
+      dispose: () => void;
+    } | null = null;
+    let runPromise: Promise<number> | null = null;
+    let handlers: ReturnType<typeof detectHandlers> | null = null;
+    let conWin: {
+      isConnected?: boolean;
+      dataset: { closed?: string };
+      classList: { contains: (cls: string) => boolean };
+    } | null = null;
+    let conOut: HTMLElement | null = null;
 
     function append(text: string, kind: string) {
       if (!conOut) return;
@@ -115,10 +134,12 @@ function makeDropletModule(id: string, stem: string, inode: any) {
         isolated: true,
         styles: [consoleSheet],
         body: () => buildConsoleBody(),
-        setup: (win: any, root: { querySelector: (arg0: string) => any; }) => {
+        setup: (_win: unknown, root: { querySelector: (sel: string) => HTMLElement | null }) => {
           conOut = root.querySelector(".droplet-console-output");
         },
-      });
+        // `isolated` predates the always-on shadow isolation and is still
+        // passed by a dozen callers; WindowManifest doesn't declare it (yet).
+      } as WindowManifest);
       showWindowGroup(conWin);
     }
 
@@ -127,7 +148,7 @@ function makeDropletModule(id: string, stem: string, inode: any) {
     // like a stay-open AppleScript applet).
     function ensureRun() {
       return (runPromise ||= (async () => {
-        const rec = await readById(inode).catch(() => null);
+        const rec = await readById(inode as string).catch(() => null);
         const source = rec?.body || "";
         handlers = detectHandlers(source);
         append(`// running ${stem}.wren`, "info");
@@ -137,7 +158,7 @@ function makeDropletModule(id: string, stem: string, inode: any) {
             const trimmed = s.replace(/\n$/, "");
             if (trimmed) append(trimmed, "out");
           },
-          onError: (_type: any, module: any, line: any, message: any) => {
+          onError: (_type: number, module: string, line: number, message: string) => {
             append(`${module || "main"}:${line}: ${message}`, "err");
           },
         });
@@ -158,14 +179,14 @@ function makeDropletModule(id: string, stem: string, inode: any) {
         const result = await vm.interpret(call);
         if (result !== 0) append(`// ${call} failed`, "err");
       } catch (e) {
-        append(`// ${call} threw: ${e?.message || e}`, "err");
+        append(`// ${call} threw: ${(e as { message?: unknown } | null)?.message || e}`, "err");
       }
     }
 
     async function show() {
       await ensureConsole();
       const result = await ensureRun();
-      if (result === 0 && handlers.onRun) await dispatch("Main.onRun()");
+      if (result === 0 && handlers?.onRun) await dispatch("Main.onRun()");
     }
 
     function hide() {
@@ -185,12 +206,12 @@ function makeDropletModule(id: string, stem: string, inode: any) {
     // by drag-drop onto the droplet's tile. The droplet's own script
     // double-clicked in Filer arrives as `entry` too — that's a launch,
     // not an onOpen.
-    async function openFile(entry: { id: any; path: any; }) {
+    async function openFile(entry: { id?: unknown; path?: unknown }) {
       if (!entry || entry.id === inode) return show();
       await ensureConsole();
       const result = await ensureRun();
       if (result !== 0) return;
-      if (handlers.onOpen) {
+      if (handlers?.onOpen) {
         await dispatch(`Main.onOpen(${JSON.stringify(entry.path)})`);
       } else {
         append(`// no onOpen(path) handler — ignored ${entry.path}`, "err");
@@ -227,7 +248,7 @@ function makeDropletModule(id: string, stem: string, inode: any) {
 // of the Start menu (category 'shell' has no CATEGORY_PATHS slot) —
 // used for ad-hoc "Run" on scripts outside the Droplets folder.
 // Returns the registry id.
-function registerDropletFile(entry: { id: any; name: any; type?: string; }, { hidden = false } = {}) {
+function registerDropletFile(entry: VfsEntryLike, { hidden = false } = {}) {
   const prior = inodeRegisteredAs(entry.id);
   if (prior) {
     // Upgrade a hidden ad-hoc registration (context-menu Run) to a
@@ -261,23 +282,24 @@ function unregisterDroplet(id: string) {
 async function ensureDropletsDir() {
   for (const p of ["/Home/Library", "/Home/Library/Scripts", DROPLETS_DIR]) {
     try {
-      await vfsMkdir(p);
-    } catch (err) {
-      if (err?.code !== "EEXIST" && err?.code !== "EISDIR") throw err;
+      await mkdirDir(p);
+    } catch (e) {
+      const err = e as { code?: unknown } | null;
+      if (err?.code !== "EEXIST" && err?.code !== "EISDIR") throw e;
     }
   }
 }
 
-let rescanTimer: number = null;
+let rescanTimer: ReturnType<typeof setTimeout> | undefined;
 async function rescan() {
-  let items = [];
+  let items: VfsEntryLike[] = [];
   try {
     items = await vfsList(DROPLETS_DIR);
   } catch {
     return;
   }
-  const wren = items.filter((e: { type: string; name: any; }) => e.type === "wren" || /\.wren$/i.test(e.name || ""));
-  const liveInodes = new Set(wren.map((e: { id: any; }) => e.id));
+  const wren = items.filter((e) => e.type === "wren" || /\.wren$/i.test(e.name || ""));
+  const liveInodes = new Set(wren.map((e) => e.id));
   // Drop registrations whose file left the folder (deleted, trashed,
   // moved out). Hidden ephemeral registrations point outside the folder
   // and are left alone.
@@ -293,7 +315,7 @@ async function rescan() {
     if (id && APPS[id]?.label !== dropletStem(entry.name)) unregisterDroplet(id);
   }
   for (const entry of wren) registerDropletFile(entry);
-  vfsInvalidate(DROPLETS_DIR);
+  invalidateDir(DROPLETS_DIR);
 }
 
 // Boot hook — called from main.js before the Startup folder runs, so a
@@ -303,7 +325,7 @@ async function rescan() {
 export async function restoreDroplets() {
   await ensureDropletsDir();
   await rescan();
-  vfsSubscribe(DROPLETS_DIR, () => {
+  subscribeDir(DROPLETS_DIR, () => {
     clearTimeout(rescanTimer);
     rescanTimer = setTimeout(() => rescan().catch(() => {}), 100);
   });
@@ -315,7 +337,7 @@ export async function restoreDroplets() {
 // through its app id; anything else gets a hidden ad-hoc registration
 // so the run still flows through the standard droplet lifecycle
 // (console window, process record, quit-on-close).
-export async function runWrenEntry(entry: { id: any; }) {
+export async function runWrenEntry(entry: VfsEntryLike) {
   if (!entry) return;
   const id = inodeRegisteredAs(entry.id) || registerDropletFile(entry, { hidden: true });
   await openApp(id);
@@ -323,13 +345,18 @@ export async function runWrenEntry(entry: { id: any; }) {
 
 // Drag-drop onto a droplet tile (the stamped .wren file): route each
 // dropped path to the droplet's openFile → Main.onOpen(path).
-export async function openPathsWithDroplet(tileEntry: { id?: any; appId?: any; type?: string; creator?: any; }, paths: any) {
-  const id = dropletIdForEntry(tileEntry) || inodeRegisteredAs(tileEntry?.id);
+export async function openPathsWithDroplet(
+  tileEntry: { id?: unknown; appId?: unknown; type?: string; creator?: unknown },
+  paths: string[],
+) {
+  const id =
+    dropletIdForEntry(tileEntry as Parameters<typeof dropletIdForEntry>[0]) ||
+    inodeRegisteredAs(tileEntry?.id);
   if (!id || !APPS[id]) return;
   const mod = await loadAppModule(id);
   for (const p of paths) {
     const s = await vfsStat(p).catch(() => null);
-    if (s) await mod.openFile(s);
+    if (s) await mod.openFile!(s); // droplet modules always export openFile
   }
 }
 
@@ -337,16 +364,16 @@ export async function openPathsWithDroplet(tileEntry: { id?: any; appId?: any; t
 // the open editor window follows) into the Droplets folder, stamp its
 // creator with the droplet id so double-click routes to Run instead of
 // Scribe, and register it. Returns the registry id.
-export async function saveAsDroplet(inode: any) {
+export async function saveAsDroplet(inode: string) {
   await ensureDropletsDir();
   const dir = await vfsStat(DROPLETS_DIR);
-  const curPath = await pathFor(inode);
+  const curPath = (await pathFor(inode)) as string | null;
   if (!curPath) throw new Error("saveAsDroplet: record not found");
   let name = curPath.slice(curPath.lastIndexOf("/") + 1);
   if (!/\.wren$/i.test(name)) name += ".wren";
   // Unique name within the folder (skip when already there).
-  const siblings = await vfsList(DROPLETS_DIR).catch(() => []);
-  const taken = new Set(siblings.filter((e: { id: any; }) => e.id !== inode).map((e: { name: any; }) => e.name));
+  const siblings: VfsEntryLike[] = await vfsList(DROPLETS_DIR).catch(() => []);
+  const taken = new Set(siblings.filter((e) => e.id !== inode).map((e) => e.name));
   if (taken.has(name)) {
     const stem = dropletStem(name);
     let n = 2;
@@ -354,12 +381,12 @@ export async function saveAsDroplet(inode: any) {
     name = `${stem} ${n}.wren`;
   }
   if (curPath !== DROPLETS_DIR + "/" + name) {
-    await renameById(inode, { name, parentId: dir.id });
+    await renameById(inode, { name, parentId: dir!.id }); // ensureDropletsDir created it
   }
   const id = registerDropletFile({ id: inode, name, type: "wren" });
   // Stamp creator so the file-opener routes double-click to the droplet.
   const rec = await readById(inode);
   await writeById(inode, { type: "wren", creator: id, body: rec?.body || "" });
-  vfsInvalidate(DROPLETS_DIR);
+  invalidateDir(DROPLETS_DIR);
   return id;
 }

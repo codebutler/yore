@@ -28,7 +28,7 @@ function splitSegments(sub: string) {
 // '/Alice/Documents/foo' → { hostname: 'Alice', remote: '/Documents/foo' }
 // '/Alice'              → { hostname: 'Alice', remote: '/' }
 // '/'                   → { hostname: null,    remote: '/' }
-function splitPeerPath(sub: any) {
+function splitPeerPath(sub: string) {
   const segs = splitSegments(sub);
   if (segs.length === 0) return { hostname: null, remote: "/" };
   return {
@@ -37,7 +37,7 @@ function splitPeerPath(sub: any) {
   };
 }
 
-function resolveHostname(hostname: any) {
+function resolveHostname(hostname: string) {
   const idx = buildNameIndex(getRoster());
   return idx.get(hostname) || null; // { hostname, pubkey, peerId } or null
 }
@@ -49,7 +49,7 @@ function idFor(pubkey: string, remotePath: string) {
 
 // 'netfs:<pubkey>:<remotePath>' → { pubkey, remotePath }
 // 'netfs:'                       → { pubkey: null, remotePath: '/' }
-function parseId(id: string | any[]) {
+function parseId(id: string) {
   if (id === "netfs:" || id === "netfs") return { pubkey: null, remotePath: "/" };
   const rest = id.slice("netfs:".length);
   const colon = rest.indexOf(":");
@@ -62,7 +62,9 @@ function parseId(id: string | any[]) {
 
 // Shape a remote entry as it'd look at sub-path `<hostname>/<remotePath>`.
 // Strips host-supplied id; we stamp our own.
-function shapeRemoteEntry(remoteEntry: { path: string; name: string; }, pubkey: any, hostname: string) {
+type RemoteEntry = { path?: string; name?: string } & Record<string, unknown>;
+
+function shapeRemoteEntry(remoteEntry: RemoteEntry, pubkey: string, hostname: string) {
   const remotePath =
     remoteEntry.path && remoteEntry.path !== "/" ? remoteEntry.path : "/" + remoteEntry.name;
   const localSub = "/" + hostname + (remotePath === "/" ? "" : remotePath);
@@ -73,7 +75,7 @@ function shapeRemoteEntry(remoteEntry: { path: string; name: string; }, pubkey: 
   };
 }
 
-function peerFolderEntry({ hostname, pubkey }) {
+function peerFolderEntry({ hostname, pubkey }: { hostname: string; pubkey: string }) {
   return {
     id: idFor(pubkey, "/"),
     name: hostname,
@@ -97,7 +99,7 @@ export const netFS = {
     return typeof id === "string" && id.startsWith("netfs:");
   },
 
-  isWritablePath(sub: any) {
+  isWritablePath(sub: string) {
     // Any file path at least one segment deep inside a peer's shared
     // folder. The peer host enforces the actual per-folder policy (a
     // non-shared folder simply doesn't appear in listings, so the
@@ -108,7 +110,7 @@ export const netFS = {
     return segs.length >= 2;
   },
 
-  async list(sub: any) {
+  async list(sub: string) {
     const { hostname, remote } = splitPeerPath(sub);
     if (!hostname) {
       // /Network root — one folder per online peer.
@@ -119,16 +121,16 @@ export const netFS = {
     }
     const peer = resolveHostname(hostname);
     if (!peer) return [];
-    let entries;
+    let entries: unknown[];
     try {
       entries = await client.list(peer.pubkey, remote);
     } catch {
       return [];
     }
-    return entries.map((e: any) => shapeRemoteEntry(e, peer.pubkey, hostname));
+    return entries.map((e) => shapeRemoteEntry(e as RemoteEntry, peer.pubkey, hostname));
   },
 
-  async stat(sub: any) {
+  async stat(sub: string) {
     const { hostname, remote } = splitPeerPath(sub);
     if (!hostname) return rootEntry();
     const peer = resolveHostname(hostname);
@@ -137,40 +139,40 @@ export const netFS = {
     // For file/folder entries inside a peer: fetch with body via client.read
     // so that consumers calling vfs.read(path) get the body the same way
     // they would for a local userFS file.
-    let rec;
+    let rec: unknown;
     try {
       rec = await client.read(peer.pubkey, remote);
     } catch (e) {
-      if (e.code === "ENOENT") return null;
+      if ((e as { code?: string }).code === "ENOENT") return null;
       throw e;
     }
     if (!rec) return null;
-    return shapeRemoteEntry(rec, peer.pubkey, hostname);
+    return shapeRemoteEntry(rec as RemoteEntry, peer.pubkey, hostname);
   },
 
   async read(sub: string) {
     const r = await this.stat(sub);
     if (!r) {
-      const err = new Error("ENOENT: " + sub);
+      const err = new Error("ENOENT: " + sub) as Error & { code: string };
       err.code = "ENOENT";
       throw err;
     }
     return r;
   },
 
-  async write(sub: any, record: { type: any; body: any; creator: any; }) {
+  async write(sub: string, record: { type?: string; body?: unknown; creator?: unknown }) {
     const { hostname, remote } = splitPeerPath(sub);
     if (!hostname) throwErofs(sub);
     if (!this.isWritablePath(sub)) throwErofs(sub);
     const peer = resolveHostname(hostname);
     if (!peer) {
-      const err = new Error("EOFFLINE: peer not online");
+      const err = new Error("EOFFLINE: peer not online") as Error & { code: string };
       err.code = "EOFFLINE";
       throw err;
     }
     // The host only accepts `body` (+ optional type/creator). Strip
     // anything else to keep the wire payload predictable.
-    const payload = {
+    const payload: { type: string; body: unknown; creator?: string } = {
       type: record?.type || "page",
       body: record?.body,
     };
@@ -186,26 +188,26 @@ export const netFS = {
     };
   },
 
-  async mkdir(sub: any) {
+  async mkdir(sub: string) {
     // No remote mkdir in v1.
     throwErofs(sub);
   },
 
-  async patch(sub: any) {
+  async patch(sub: string) {
     throwErofs(sub);
   },
 
-  async move(srcSub: any) {
+  async move(srcSub: string) {
     throwErofs(srcSub);
   },
 
-  async remove(sub: any) {
+  async remove(sub: string) {
     throwErofs(sub);
   },
 
   // ── Id-keyed ──────────────────────────────────────────────────────
 
-  async statById(id: any) {
+  async statById(id: string) {
     const parsed = parseId(id);
     if (!parsed) return null;
     if (parsed.pubkey == null) return rootEntry();
@@ -222,7 +224,7 @@ export const netFS = {
   async readById(id: string) {
     const r = await this.statById(id);
     if (!r) {
-      const err = new Error("ENOENT: id " + id);
+      const err = new Error("ENOENT: id " + id) as Error & { code: string };
       err.code = "ENOENT";
       throw err;
     }
@@ -242,7 +244,7 @@ export const netFS = {
     throwErofs("id " + id);
   },
 
-  async pathFor(id: any) {
+  async pathFor(id: string) {
     const parsed = parseId(id);
     if (!parsed) return null;
     if (parsed.pubkey == null) return "/";
@@ -252,8 +254,8 @@ export const netFS = {
   },
 };
 
-function throwErofs(sub: string) {
-  const err = new Error("EROFS: " + sub);
+function throwErofs(sub: string): never {
+  const err = new Error("EROFS: " + sub) as Error & { code: string };
   err.code = "EROFS";
   throw err;
 }

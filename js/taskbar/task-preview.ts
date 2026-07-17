@@ -14,10 +14,10 @@ const HOVER_DELAY = 320;
 const MAX_W = 240;
 const MAX_H = 160;
 
-let popover: HTMLDivElement = null;
-let titleEl: string | Node = null;
-let thumbEl: string | Node = null;
-let hideTimer: number = null;
+let popover: HTMLDivElement | null = null;
+let titleEl: HTMLDivElement | null = null;
+let thumbEl: HTMLCanvasElement | null = null;
+let hideTimer: ReturnType<typeof setTimeout> | undefined;
 
 function ensurePopover() {
   if (popover) return;
@@ -32,7 +32,8 @@ function ensurePopover() {
   document.body.appendChild(popover);
 }
 
-function place(btn: { getBoundingClientRect: () => any; }) {
+function place(btn: Element) {
+  if (!popover) return;
   const r = btn.getBoundingClientRect();
   const pr = popover.getBoundingClientRect();
   let left = r.left + r.width / 2 - pr.width / 2;
@@ -44,7 +45,8 @@ function place(btn: { getBoundingClientRect: () => any; }) {
 }
 
 // Draw the captured window canvas into the thumbnail, fit within MAX bounds.
-function paintThumb(cap: { canvas: any; rect: any; dpr?: any; }) {
+function paintThumb(cap: { canvas: HTMLCanvasElement; rect: { width: number; height: number } }) {
+  if (!thumbEl) return;
   const sw = cap.canvas.width;
   const sh = cap.canvas.height;
   const cssW = cap.rect.width;
@@ -58,13 +60,14 @@ function paintThumb(cap: { canvas: any; rect: any; dpr?: any; }) {
   thumbEl.style.width = `${tw}px`;
   thumbEl.style.height = `${th}px`;
   const ctx = thumbEl.getContext("2d");
+  if (!ctx) return;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(cap.canvas, 0, 0, sw, sh, 0, 0, thumbEl.width, thumbEl.height);
 }
 
 // Capture a window even if it's currently minimized (display:none can't
 // paint, so un-hide it invisibly for the snapshot, then re-hide).
-async function captureMaybeHidden(win: { classList?: any; getBoundingClientRect: any; style?: any; offsetWidth?: any; }) {
+async function captureMaybeHidden(win: HTMLElement) {
   const wasMin = win.classList.contains("minimized");
   if (!wasMin) return captureWindow(win, { rect: win.getBoundingClientRect() });
   win.classList.remove("minimized");
@@ -87,14 +90,14 @@ function hide() {
 // Public: attach hover-preview behavior to a task button. `getWindow` returns
 // the live cb-window the button represents (resolved lazily so it tracks
 // re-renders). Returns nothing; listeners live for the button's lifetime.
-export function attachPreview(btn: { addEventListener: (arg0: string, arg1: { (): void; (): void; (): void; }) => void; getAttribute: (arg0: string) => any; }, getWindow: { (): any; (): any; }) {
+export function attachPreview(btn: HTMLElement, getWindow: () => HTMLElement | null) {
   if (!isSupported()) return;
-  let showTimer: number = null;
+  let showTimer: ReturnType<typeof setTimeout> | undefined;
   let token = 0;
 
   const cancel = () => {
     clearTimeout(showTimer);
-    showTimer = null;
+    showTimer = undefined;
   };
 
   btn.addEventListener("mouseenter", () => {
@@ -107,6 +110,7 @@ export function attachPreview(btn: { addEventListener: (arg0: string, arg1: { ()
       const cap = await captureMaybeHidden(win);
       if (!cap || myToken !== token) return;
       ensurePopover();
+      if (!popover || !titleEl) return;
       titleEl.textContent = btn.getAttribute("label") || win.getAttribute("name") || "Window";
       paintThumb(cap);
       // Suppress the text tooltip while the rich preview is up.

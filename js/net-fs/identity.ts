@@ -24,12 +24,20 @@ export const TOPIC_SHARING_ENABLED = "cb.netfs.enabled";
 export const sharedPathsProp = busProperty(TOPIC_SHARED_PATHS, [DEFAULT_SHARED]);
 export const sharingEnabledProp = busProperty(TOPIC_SHARING_ENABLED, true);
 
-let dbPromise: Promise<unknown> = null;
-let cached: unknown = null;
+export interface NetFsIdentity {
+  pubkey: string;
+  hostname: string;
+  sharedPaths: string[];
+  sharingEnabled: boolean;
+  createdTs?: number;
+}
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+let cached: NetFsIdentity | null = null;
 
 function openDB() {
   if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
+  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -41,9 +49,9 @@ function openDB() {
   return dbPromise;
 }
 
-async function readRecord() {
+async function readRecord(): Promise<NetFsIdentity | null> {
   const db = await openDB();
-  return new Promise((resolve, reject) => {
+  return new Promise<NetFsIdentity | null>((resolve, reject) => {
     const t = db.transaction(STORE, "readonly");
     const r = t.objectStore(STORE).get(KEY);
     r.onsuccess = () => resolve(r.result || null);
@@ -51,9 +59,9 @@ async function readRecord() {
   });
 }
 
-async function writeRecord(rec: unknown) {
+async function writeRecord(rec: NetFsIdentity) {
   const db = await openDB();
-  return new Promise((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     const t = db.transaction(STORE, "readwrite");
     t.objectStore(STORE).put(rec, KEY);
     t.oncomplete = () => resolve();
@@ -113,10 +121,10 @@ export function getIdentitySync() {
 export async function setHostname(name: string) {
   // Mutate the cached record in place so anyone holding a reference
   // (e.g. lobby.js after start()) immediately sees the new hostname.
-  if (!cached) await getIdentity();
-  cached.hostname = name;
-  await writeRecord(cached);
-  return cached;
+  const rec = cached ?? (await getIdentity());
+  rec.hostname = name;
+  await writeRecord(rec);
+  return rec;
 }
 
 // Remote-relative paths (e.g. '/Shared', '/Photos') — no /Home prefix.
@@ -133,11 +141,13 @@ export function getSharedPathsSync() {
   return [...sharedPathsProp.get()];
 }
 
-export async function setSharedPaths(paths: any[]) {
-  if (!cached) await getIdentity();
-  const cleaned = [...new Set((paths || []).map(normalizeSharedPath).filter(Boolean))];
-  cached.sharedPaths = cleaned;
-  await writeRecord(cached);
+export async function setSharedPaths(paths: string[]) {
+  const rec = cached ?? (await getIdentity());
+  const cleaned = [
+    ...new Set((paths || []).map(normalizeSharedPath).filter((p): p is string => !!p)),
+  ];
+  rec.sharedPaths = cleaned;
+  await writeRecord(rec);
   sharedPathsProp.set(cleaned);
   return [...cleaned];
 }
@@ -156,11 +166,11 @@ export function getSharingEnabledSync() {
 }
 
 export async function setSharingEnabled(enabled: boolean) {
-  if (!cached) await getIdentity();
-  cached.sharingEnabled = !!enabled;
-  await writeRecord(cached);
-  sharingEnabledProp.set(cached.sharingEnabled);
-  return cached.sharingEnabled;
+  const rec = cached ?? (await getIdentity());
+  rec.sharingEnabled = !!enabled;
+  await writeRecord(rec);
+  sharingEnabledProp.set(rec.sharingEnabled);
+  return rec.sharingEnabled;
 }
 
 function normalizeSharedPath(p: string) {

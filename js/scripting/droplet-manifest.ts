@@ -13,7 +13,7 @@ export const DROPLET_ID_PREFIX = "droplet:";
 
 // "AutoOrganize.wren" → "AutoOrganize". Non-.wren names pass through
 // unchanged (callers filter on extension before registering).
-export function dropletStem(name: any) {
+export function dropletStem(name: unknown) {
   const base = String(name || "");
   return base.toLowerCase().endsWith(".wren") ? base.slice(0, -5) : base;
 }
@@ -35,18 +35,27 @@ export function isDropletId(id: string) {
 // or a .wren record whose creator was stamped to its droplet id by
 // "Save as Droplet". A plain .wren with creator "scribe" stays an
 // editor document (double-click → Scribe) even inside the Droplets dir.
-export function isDropletEntry(entry: { path?: string; type: any; label?: any; name?: any; appId?: any; creator?: any; }) {
+interface DropletEntry {
+  path?: string;
+  type?: string;
+  label?: string;
+  name?: string;
+  appId?: string;
+  creator?: string;
+}
+
+export function isDropletEntry(entry: DropletEntry) {
   if (!entry) return false;
   if (entry.appId && isDropletId(entry.appId)) return true;
-  if (entry.type === "wren" && isDropletId(entry.creator)) return true;
+  if (entry.type === "wren" && entry.creator && isDropletId(entry.creator)) return true;
   return false;
 }
 
 // The droplet id an entry routes to, or null.
-export function dropletIdForEntry(entry: { appId: any; type: string; creator: any; }) {
+export function dropletIdForEntry(entry: DropletEntry) {
   if (!entry) return null;
   if (entry.appId && isDropletId(entry.appId)) return entry.appId;
-  if (entry.type === "wren" && isDropletId(entry.creator)) return entry.creator;
+  if (entry.type === "wren" && entry.creator && isDropletId(entry.creator)) return entry.creator;
   return null;
 }
 
@@ -61,7 +70,7 @@ const HANDLER_RE = {
   onQuit: /^\s*static\s+onQuit\s*\(\s*\)/m,
 };
 
-export function detectHandlers(source: any) {
+export function detectHandlers(source: unknown) {
   const src = String(source || "");
   const hasMain = /^\s*class\s+Main\b/m.test(src);
   return {

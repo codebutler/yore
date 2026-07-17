@@ -52,7 +52,9 @@ export function createGuestAudioSink(): {
 
   const init = async () => {
     await ensureAudio();
-    const ctx = getAudioCtx();
+    // audio.ts's inferred return types are looser than the real nodes — narrow
+    // locally (the cast stays valid once that module's conversion lands).
+    const ctx = getAudioCtx() as AudioContext | null;
     if (!ctx || closed) return;
     await loadWorkletModule(ctx, WORKLET_URL);
     if (closed) return;
@@ -61,7 +63,7 @@ export function createGuestAudioSink(): {
       numberOfOutputs: 1,
       outputChannelCount: [2],
     });
-    node.connect(getMasterGain() ?? ctx.destination);
+    node.connect((getMasterGain() as GainNode | null) ?? ctx.destination);
     // Flush anything the guest played while the worklet was loading.
     for (const m of preInit) post({ type: "pcm", buf: m.buf, channels: m.channels }, [m.buf]);
     preInit = [];

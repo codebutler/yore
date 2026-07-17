@@ -3,7 +3,21 @@
 // no-op (never block boot/login). Matches the pattern of
 // js/network/sounds.js and js/buddies/sounds.js.
 
-let TonePromise: Promise<any> = null;
+// Minimal structural view of the vendored (untyped) Tone.js surface we use.
+type ToneSynth = {
+  toDestination(): ToneSynth;
+  volume: { value: number };
+  triggerAttackRelease(note: string, duration: number, time: number): void;
+  dispose(): void;
+};
+type ToneModule = {
+  start(): Promise<unknown>;
+  now(): number;
+  Synth: unknown;
+  PolySynth: new (voice: unknown, options: object) => ToneSynth;
+};
+
+let TonePromise: Promise<ToneModule | null> | null = null;
 function getTone() {
   if (TonePromise) return TonePromise;
   // Vendored Tone.js (issue #72) — local bundle, no CDN.

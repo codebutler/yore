@@ -19,7 +19,7 @@ import { confirmDialog } from "./dialog.ts";
 import { showProperties } from "./properties-window.ts";
 import { creatableFiles } from "./app-registry.ts";
 import { candidateAppsFor, openEntryWith } from "./file-opener.ts";
-import { glyphForEntry } from "./icon-glyph.ts";
+import { glyphForEntry, type GlyphSpec } from "./icon-glyph.ts";
 import { createFile } from "./file-creator.ts";
 import { startInlineRename } from "./icon-tile.ts";
 import { openQuickLook } from "./quick-look.ts";
@@ -36,45 +36,24 @@ import { MenuItem } from "../sdk/gui/menu.ts";
 // (part of main.js's pre-swControlled boot graph), so a static import of the
 // .ts engine would break the first uncontrolled page load — see main.js's
 // `swControlled` comment.
-function openContextMenu(x: number, y: number, items: MenuItem[] | ({ label: string; items: { label: string; icon: string; action: () => Promise<any>; }[]; } | {
-        label: string; action: () => any; separator?: undefined;
-        // Host folders can't be renamed — the File System Access API has
-        // no directory move(); files rename fine.
-        disabled?: undefined;
-    } | {
-        separator: boolean; label?: undefined; action?: undefined;
-        // Host folders can't be renamed — the File System Access API has
-        // no directory move(); files rename fine.
-        disabled?: undefined;
-    } | {
-        label: string; action: () => void;
-        // Host folders can't be renamed — the File System Access API has
-        // no directory move(); files rename fine.
-        disabled: boolean; separator?: undefined;
-    })[] | ({
-        label: string; disabled: boolean;
-        // Lazy so each open re-reads the registry — picks up any newly
-        // installed app's `creates:` without a menu rebuild here.
-        items: () => { label: any; icon: any; action: () => Promise<any>; }[]; separator?: undefined; action?: undefined;
-    } | {
-        separator: boolean; label?: undefined;
-        // Host folders can't be renamed — the File System Access API has
-        // no directory move(); files rename fine.
-        disabled?: undefined;
-        // Lazy so each open re-reads the registry — picks up any newly
-        // installed app's `creates:` without a menu rebuild here.
-        items?: undefined; action?: undefined;
-    } | {
-        label: string; action: () => any;
-        // Host folders can't be renamed — the File System Access API has
-        // no directory move(); files rename fine.
-        disabled?: undefined;
-        // Lazy so each open re-reads the registry — picks up any newly
-        // installed app's `creates:` without a menu rebuild here.
-        items?: undefined; separator?: undefined;
-    })[]) {
+function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
 }
+
+// The slice of a VFS entry the icon menus read. Callers (desktop, Filer,
+// places-tree) pass entries of varying shapes; openIconMenu narrows an
+// `unknown` argument to this once. id/type/path are always present on a
+// real entry.
+type IconEntry = {
+  id: string;
+  type: string;
+  path: string;
+  label?: string;
+  name?: string;
+  icon?: GlyphSpec | null;
+  target?: string;
+  writable?: boolean;
+};
 
 const TRASH_PREFIX = "/Home/Trash/";
 function isInTrash(path: string) {
@@ -88,7 +67,7 @@ function isInTrash(path: string) {
 // to type + path checks for callers that synthesize entry objects by
 // hand.
 const WRITABLE_TYPES = new Set(["folder", "note", "page", "alias", "image", "wren"]);
-function isWritableEntry(entry: { type: string; path: any; writable: boolean; }) {
+function isWritableEntry(entry: IconEntry) {
   if (!entry) return false;
   if (!WRITABLE_TYPES.has(entry.type)) return false;
   // System subtrees (/Home/Library, /Home/Trash and below) are read-
@@ -100,17 +79,17 @@ function isWritableEntry(entry: { type: string; path: any; writable: boolean; })
   return isWritablePath(entry.path);
 }
 
-function dirname(path: string | string[]) {
+function dirname(path: string) {
   if (path === "/") return "/";
   const i = path.lastIndexOf("/");
   return i <= 0 ? "/" : path.slice(0, i);
 }
 
-async function uniqueName(parent: any, base: unknown) {
+async function uniqueName(parent: string, base: string) {
   const items = await vfsList(parent);
-  const names = new Set(items.map((e: { name: any; }) => e.name));
+  const names = new Set(items.map((e: { name?: string }) => e.name));
   if (!names.has(base)) return base;
-  const m = base.match(/^(.*?)(\.[^.]+)?$/);
+  const m = base.match(/^(.*?)(\.[^.]+)?$/) as RegExpMatchArray;
   const stem = m[1];
   const ext = m[2] || "";
   let n = 2;
@@ -121,11 +100,12 @@ async function uniqueName(parent: any, base: unknown) {
 // Create an alias to `entry`. Lands in the entry's own folder when that
 // folder is writable; otherwise lands on the desktop so the alias is
 // always somewhere the user can find it.
-async function makeAlias(entry: unknown) {
+async function makeAlias(entry: IconEntry) {
   const parent = dirname(entry.path);
   // Host mounts are writable but alias RECORDS can't live on a real
   // host filesystem — an alias to a host file lands on the desktop.
-  const targetDir = isWritablePath(parent) && !isHostEntryId(entry.id) ? parent : "/Home/Desktop";
+  const targetDir =
+    isWritablePath(parent) && !isHostEntryId(entry.id as string) ? parent : "/Home/Desktop";
   const baseName = (entry.label || entry.name || "Item") + " alias";
   const name = await uniqueName(targetDir, baseName);
   try {
@@ -142,15 +122,15 @@ async function makeAlias(entry: unknown) {
   }
 }
 
-function renameEntry(entry: { path: any; id: any; }, root: any) {
+function renameEntry(entry: IconEntry, root: Node | undefined) {
   // Inline rename — the tile's name label flips to a text input,
   // commit/cancel via Enter/Escape (or blur). Renames by inode id
   // (id stays the same; only `name` changes), so any open editor /
   // Properties window holding this id stays attached. `root` scopes the
   // tile lookup to the right tree (a window's shadow root, or document).
   startInlineRename(entry.path, {
-    root,
-    onCommit: async (next: any) => {
+    root: root as Document | ShadowRoot | undefined,
+    onCommit: async (next: string) => {
       try {
         await vfsRenameById(entry.id, { name: next, parentId: undefined });
       } catch (err) {
@@ -165,7 +145,7 @@ function renameEntry(entry: { path: any; id: any; }, root: any) {
 function newItemsFor(parentPath: string) {
   return creatableFiles().map((spec) => ({
     label: spec.label,
-    icon: spec.icon,
+    icon: spec.icon ?? undefined,
     action: () => createFile(spec, parentPath),
   }));
 }
@@ -186,7 +166,7 @@ const PINNABLE_TYPES = new Set([
 // What an icon menu's "Pin" item would actually pin. For aliases we
 // pin the underlying target so pinning a desktop alias and pinning
 // the app itself end up at the same place in /Home/Library/Launcher.
-function pinTargetFor(entry: { type: string; target: any; path: any; }) {
+function pinTargetFor(entry: IconEntry) {
   if (!entry) return null;
   if (entry.type === "alias") return entry.target || entry.path;
   return entry.path;
@@ -194,13 +174,15 @@ function pinTargetFor(entry: { type: string; target: any; path: any; }) {
 
 // onOpen: callback that opens the entry (caller supplies — usually
 // passes desktop's or Filer's openEntry).
-/**
- * @param {number} x
- * @param {number} y
- * @param {*} entry
- * @param {{ onOpen?: any, root?: any }} [opts]
- */
-export async function openIconMenu(x: number, y: number, entry: any, { onOpen, root }: { onOpen?: any; root?: any; } = {}) {
+export async function openIconMenu(
+  x: number,
+  y: number,
+  entryArg: unknown,
+  { onOpen, root }: { onOpen?: (entry?: unknown) => void; root?: Node } = {},
+) {
+  // Callers pass entries of varying shapes (and places-tree passes an
+  // `unknown` vfsStat result) — narrow once here.
+  const entry = entryArg as IconEntry;
   // Host-mount entries are plain host files/folders — writable whatever
   // their `type`, except the volume root itself (an ejectable mount
   // point is never renamed/trashed; Eject is its verb).
@@ -248,7 +230,7 @@ export async function openIconMenu(x: number, y: number, entry: any, { onOpen, r
         label: "Open With",
         items: candidates.map((c) => ({
           label: c.isDefault ? `${c.label} (default)` : c.label,
-          icon: c.icon,
+          icon: c.icon ?? undefined,
           action: () => openEntryWith(c.id, entry),
         })),
       }
@@ -343,13 +325,12 @@ export async function openIconMenu(x: number, y: number, entry: any, { onOpen, r
 }
 
 // Right-click on the empty area of a folder.
-/**
- * @param {number} x
- * @param {number} y
- * @param {string} folderPath
- * @param {{ onRefresh?: any }} [opts]
- */
-export function openFolderMenu(x: number, y: number, folderPath: string, { onRefresh }: { onRefresh?: any; } = {}) {
+export function openFolderMenu(
+  x: number,
+  y: number,
+  folderPath: string,
+  { onRefresh }: { onRefresh?: () => void } = {},
+) {
   const writable = isWritablePath(folderPath) && !isUserReadOnly(folderPath);
   // Host folders are now mounted from the persistent "Host" node in the
   // places tree (js/places-tree.ts), not a menu item here — so there is no

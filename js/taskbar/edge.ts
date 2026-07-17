@@ -20,8 +20,8 @@ const KEY = "cb.taskbar.edge";
 const VALID = ["bottom", "top", "left", "right"];
 
 let currentEdge = "bottom";
-let releaseStrut: () => void = null;
-let barEl: { dataset: { edge: any; }; offsetWidth: any; offsetHeight: any; } = null;
+let releaseStrut: (() => void) | null = null;
+let barEl: HTMLElement | null = null;
 
 export function isVertical(edge = currentEdge) {
   return edge === "left" || edge === "right";
@@ -37,9 +37,8 @@ export function edgeForPoint(x: number, y: number) {
   const w = window.innerWidth;
   const h = window.innerHeight;
   const dist = { left: x, right: w - x, top: y, bottom: h - y };
-  return /** @type {keyof typeof dist} */ (
-    Object.keys(dist).reduce((a, b) => (dist[b] < dist[a] ? b : a))
-  );
+  const edges = Object.keys(dist) as (keyof typeof dist)[];
+  return edges.reduce((a, b) => (dist[b] < dist[a] ? b : a));
 }
 
 // Stamp the edge onto the DOM, re-reserve the WM strut, optionally
@@ -65,9 +64,11 @@ export function applyEdge(edge: string, { persist = true } = {}) {
 }
 
 // Called once at taskbar init with the live <cb-taskbar> element.
-export function initEdge(bar: Element) {
+export function initEdge(bar: HTMLElement) {
   barEl = bar;
   // Mobile is pinned to the top; desktop restores the saved edge.
-  const saved = isMobile() ? "top" : storage.get(KEY, "bottom");
+  // (storage.get's defaultValue param is typed `null`-only, so apply the
+  // "bottom" fallback with ?? — identical semantics.)
+  const saved = isMobile() ? "top" : (storage.get(KEY) ?? "bottom");
   applyEdge(VALID.includes(saved) ? saved : "bottom", { persist: false });
 }

@@ -40,20 +40,33 @@ const POINTERMOVE_THRESHOLD = 5; // px cumulative before "real" input
 // combo (Cmd+W, Ctrl+Esc) or the contextmenu that trails a right-click.
 const DISMISS_GUARD_MS = 500;
 
-let run = {
+interface SaverRun {
+  active: boolean;
+  activeId: string | null;
+  isPreview: boolean;
+  movedSincePicked: number; // cumulative px for the pointermove threshold
+  keyHandlerOff: (() => void) | null; // keyboard-broker shield unregister fn
+  guardTimer: ReturnType<typeof setTimeout> | null; // delayed teardown of the input shield after dismiss
+  dismissedAt: number; // performance.now() of the last dismiss
+  priorFocus: HTMLElement | null; // element to refocus after dismiss
+  onDismiss: (() => void) | null; // called once when the saver stops (for any reason)
+  pointerListeners: (() => void) | null; // remove fn for the dismiss-on-pointer/wheel/touch set
+}
+
+let run: SaverRun = {
   active: false,
   activeId: null,
   isPreview: false,
-  movedSincePicked: 0, // cumulative px for the pointermove threshold
-  keyHandlerOff: null, // keyboard-broker shield unregister fn
-  guardTimer: null, // delayed teardown of the input shield after dismiss
-  dismissedAt: 0, // performance.now() of the last dismiss
-  priorFocus: null, // element to refocus after dismiss
-  onDismiss: null, // called once when the saver stops (for any reason)
-  pointerListeners: null, // {remove} for the dismiss-on-pointer/wheel/touch set
+  movedSincePicked: 0,
+  keyHandlerOff: null,
+  guardTimer: null,
+  dismissedAt: 0,
+  priorFocus: null,
+  onDismiss: null,
+  pointerListeners: null,
 };
 
-let backdrop: HTMLDivElement = null;
+let backdrop: HTMLDivElement | null = null;
 let contextmenuGuarded = false;
 
 export function isSaverActive() {
@@ -100,7 +113,7 @@ function ensureContextmenuGuard() {
 function installPointerDismiss() {
   if (run.pointerListeners) return;
   const opts = { capture: true, passive: true };
-  const onMove = (e: { movementX: any; movementY: any; }) => {
+  const onMove = (e: PointerEvent) => {
     run.movedSincePicked += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0);
     if (run.movedSincePicked >= POINTERMOVE_THRESHOLD) stopSaver();
   };
@@ -127,7 +140,13 @@ function removePointerDismiss() {
 // runSaver(id, { isPreview, onDismiss }) — take over the screen and run saver
 // `id`. onDismiss fires exactly once when the saver stops (any input, an error,
 // or stopSaver). No-op if a saver is already running or `id` is falsy.
-export async function runSaver(id: string, { isPreview = false, onDismiss = null } = {}) {
+export async function runSaver(
+  id: string,
+  {
+    isPreview = false,
+    onDismiss = null,
+  }: { isPreview?: boolean; onDismiss?: (() => void) | null } = {},
+) {
   if (run.active || !id) return;
 
   // A recent dismiss may have left the input shield installed for its guard
@@ -149,7 +168,7 @@ export async function runSaver(id: string, { isPreview = false, onDismiss = null
 
   run.priorFocus =
     document.activeElement && document.activeElement !== document.body
-      ? document.activeElement
+      ? (document.activeElement as HTMLElement)
       : null;
   run.active = true;
   run.activeId = id;

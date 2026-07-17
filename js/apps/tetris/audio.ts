@@ -39,14 +39,14 @@ let initPromise: Promise<void> | null = null;
 
 async function doInit() {
   ensureAudio();
-  const ctx = getAudioCtx();
+  const ctx = getAudioCtx()!;
   // Don't await ctx.resume() here — autoplay policy may reject it before
   // the user gesture. start() resumes the context once the user toggles
   // music on; init can complete its async work without sound output.
   const gain: GainNode = ctx.createGain();
   dest = gain;
   gain.gain.value = muted ? 0 : 1;
-  gain.connect(getMasterGain());
+  gain.connect(getMasterGain()!);
   const fsBackend = new FluidSynthBackend();
   backend = fsBackend;
   // Run backend.init() and the MIDI fetch in parallel — neither depends
@@ -111,7 +111,7 @@ export async function start() {
     return;
   }
   if (!wantPlaying) return; // cancelled while loading
-  const ctx = getAudioCtx();
+  const ctx = getAudioCtx()!;
   if (ctx.state === "suspended") {
     try {
       await ctx.resume();

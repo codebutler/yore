@@ -124,7 +124,7 @@ async function wipeFolder(folder: string) {
   const existing = await list(folder);
   for (const e of existing) {
     try {
-      await remove(e.path);
+      await remove(e.path!);
     } catch {
       /* keep going */
     }
@@ -238,7 +238,7 @@ async function reconcileDesktop() {
     if (!entry) continue;
     const expectedType = item.kind === "shortcut" ? "shortcut" : "alias";
     if (entry.type !== expectedType) continue;
-    const patches = {};
+    const patches: Record<string, unknown> = {};
     if (entry.icon !== item.icon) patches.icon = item.icon;
     if (entry.target !== item.target) patches.target = item.target;
     if (Object.keys(patches).length === 0) continue;
@@ -410,7 +410,21 @@ web server.*
 // path. User-dropped files alongside the seed are preserved on subsequent
 // boots; user-deleted seed entries get re-added if the seed version is
 // bumped (i.e. the dev shipped a refresh).
-async function seedFromManifest({ url, folder: _folder, versionKey, version, makeRecord }) {
+async function seedFromManifest({
+  url,
+  folder: _folder,
+  versionKey,
+  version,
+  makeRecord,
+}: {
+  url: string;
+  folder: string;
+  versionKey: string;
+  version: number;
+  // Method syntax (bivariant) so each caller's typed row param assigns;
+  // rows come straight from res.json().
+  makeRecord(row: unknown): { path: string; record: Record<string, unknown> };
+}) {
   const stored = parseInt(localStorage.getItem(versionKey) || "0", 10);
   if (stored === version) return;
   let manifest;
@@ -450,7 +464,7 @@ async function seedMusic() {
     for (const e of entries) {
       if (e.type !== "music" || typeof e.file !== "string") continue;
       if (e.file.startsWith("music/")) continue;
-      await patch(e.path, { file: "music/" + e.file });
+      await patch(e.path!, { file: "music/" + e.file });
     }
   } catch (err) {
     console.warn("[system-defaults] music file prefix migration failed:", err);
@@ -460,7 +474,7 @@ async function seedMusic() {
     folder: "/Home/Music",
     versionKey: MUSIC_SEED_VERSION_KEY,
     version: MUSIC_SEED_VERSION,
-    makeRecord: (row: { title: string; file: any; artist: any; duration: any; }) => {
+    makeRecord: (row: { title: string; file?: unknown; artist?: unknown; duration?: unknown }) => {
       const name = row.title + ".mid";
       return {
         path: "/Home/Music/" + name,
@@ -482,7 +496,7 @@ async function seedMovies() {
     folder: "/Home/Movies",
     versionKey: MOVIES_SEED_VERSION_KEY,
     version: MOVIES_SEED_VERSION,
-    makeRecord: (row: { title: string; file: any; credit: any; format: any; }) => ({
+    makeRecord: (row: { title: string; file?: unknown; credit?: unknown; format?: unknown }) => ({
       path: "/Home/Movies/" + row.title,
       record: {
         type: "movie",
@@ -504,7 +518,7 @@ async function seedDocuments() {
     folder: "/Home/Documents",
     versionKey: DOCUMENTS_SEED_VERSION_KEY,
     version: DOCUMENTS_SEED_VERSION,
-    makeRecord: (row: { name: string; mime: any; file: any; icon: any; }) => ({
+    makeRecord: (row: { name: string; mime?: unknown; file?: unknown; icon?: unknown }) => ({
       path: "/Home/Documents/" + row.name,
       record: {
         type: "file",
@@ -530,7 +544,13 @@ async function seedGames() {
     folder: "/Home/Games",
     versionKey: GAMES_SEED_VERSION_KEY,
     version: GAMES_SEED_VERSION,
-    makeRecord: (row: { name: string; kind: string; file: any; title: any; author: any; }) => ({
+    makeRecord: (row: {
+      name: string;
+      kind: string;
+      file?: unknown;
+      title?: unknown;
+      author?: unknown;
+    }) => ({
       path: "/Home/Games/" + row.name,
       record:
         row.kind === "text"
@@ -560,7 +580,7 @@ async function seedGames() {
 async function* walkHome() {
   const stack = ["/Home"];
   while (stack.length) {
-    const dir = stack.pop();
+    const dir = stack.pop()!;
     let entries;
     try {
       entries = await list(dir);
@@ -569,7 +589,7 @@ async function* walkHome() {
     }
     for (const e of entries) {
       yield e;
-      if (e.type === "folder") stack.push(e.path);
+      if (e.type === "folder" && e.path) stack.push(e.path);
     }
   }
 }
@@ -590,15 +610,15 @@ async function migrateTypes() {
     for await (const e of walkHome()) {
       if (e.type === "page") {
         try {
-          await patch(e.path, { type: "webpage" });
+          await patch(e.path!, { type: "webpage" });
         } catch (err) {
           console.warn("[system-defaults] type migration patch failed:", e.path, err);
         }
       } else if (e.type === "doc") {
-        const update = { type: "page" };
+        const update: { type: string; creator?: string } = { type: "page" };
         if (e.creator === "doc") update.creator = "page";
         try {
-          await patch(e.path, update);
+          await patch(e.path!, update);
         } catch (err) {
           console.warn("[system-defaults] type migration patch failed:", e.path, err);
         }

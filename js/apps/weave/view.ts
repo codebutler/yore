@@ -854,7 +854,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     await doSave();
     let pubkey: string | null = null;
     try {
-      pubkey = (await getIdentity()).pubkey;
+      pubkey = ((await getIdentity()) as { pubkey: string }).pubkey;
     } catch {
       /* no identity → no-op */
     }

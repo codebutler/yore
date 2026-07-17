@@ -29,6 +29,7 @@ import {
   subscribe as vfsSubscribe,
   isWritablePath,
 } from "../../vfs/index.ts";
+import type { VfsEntry } from "../../vfs/entries.ts";
 import { followById } from "../../follow-by-id.ts";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
@@ -369,13 +370,15 @@ export function create() {
       },
     });
     entry.unfollow = followById(entry.id, {
-      onPath: (newPath: string) => {
+      onPath: (newPath) => {
+        if (newPath == null) return; // move events always carry `to`
         if (!newPath.startsWith(STICKIES_DIR + "/")) return;
         entry.path = newPath;
         (entry.win as WinHandle).setTitle(pathLabel(newPath));
         applyWritability(entry);
       },
-      onChange: (fresh: { body?: string; color?: string; pinned?: boolean } | null) => {
+      onChange: (raw) => {
+        const fresh = raw as { body?: string; color?: string; pinned?: boolean } | null;
         if (!fresh) return;
         const incoming = fresh.body || "";
         if (incoming !== entry.body.getValue()) {
@@ -399,21 +402,26 @@ export function create() {
     bindLifecycleListeners();
     const entryStat = await vfsStat(path).catch(() => null);
     if (!entryStat) return null;
-    const id = entryStat.id;
-    const rec = await readById(id).catch(() => entryStat);
-    const initialX = Number.isFinite(rec?.x) ? rec.x : snap(PLACEMENT_BASE_X);
-    const initialY = Number.isFinite(rec?.y) ? rec.y : snap(PLACEMENT_BASE_Y);
-    const initialW = Number.isFinite(rec?.w) ? rec.w : DEFAULT_W;
-    const initialH = Number.isFinite(rec?.h) ? rec.h : DEFAULT_H;
+    const id = entryStat.id!;
+    // The sticky record's app-owned payload fields, beyond the base entry.
+    const rec = (await readById(id).catch(() => entryStat)) as
+      | (VfsEntry & { w?: number; h?: number; pinned?: boolean; color?: string })
+      | null;
+    const finiteOr = (v: number | undefined, fallback: number) =>
+      Number.isFinite(v) ? (v as number) : fallback;
+    const initialX = finiteOr(rec?.x, snap(PLACEMENT_BASE_X));
+    const initialY = finiteOr(rec?.y, snap(PLACEMENT_BASE_Y));
+    const initialW = finiteOr(rec?.w, DEFAULT_W);
+    const initialH = finiteOr(rec?.h, DEFAULT_H);
     const pinned = rec?.pinned !== false;
 
-    const readOnly = signal(!isWritablePath(entryStat.path));
+    const readOnly = signal(!isWritablePath(entryStat.path!));
     const { win, value: body } = await mountToolkitInstanceWindow(
       {
         app: "stickies",
         instanceKey: id,
         title: "sticky:" + id,
-        label: pathLabel(entryStat.path),
+        label: pathLabel(entryStat.path!),
         skin: "paper",
         sticky: pinned,
         noTaskButton: pinned,
@@ -425,7 +433,7 @@ export function create() {
         rememberGeom: false,
         onClose: (closedWin: unknown) => confirmDelete(closedWin),
       },
-      (chrome) =>
+      (chrome): ReturnType<typeof buildStickyBody> =>
         buildStickyBody(chrome, {
           readOnly,
           onInput: () => scheduleSave(entryOf(win)),
@@ -449,7 +457,7 @@ export function create() {
         unfollow: null,
         unwireEvents: null,
         id,
-        path: entryStat.path,
+        path: entryStat.path!,
         lastX: initialX,
         lastY: initialY,
         lastW: initialW,
@@ -569,7 +577,7 @@ export function create() {
       lastFocused?: number;
     }> = [];
     try {
-      items = await vfsList(STICKIES_DIR);
+      items = (await vfsList(STICKIES_DIR)) as typeof items;
     } catch {
       items = [];
     }
@@ -668,15 +676,20 @@ export function create() {
   }
 
   async function listStickyRecords(): Promise<Array<{ id: string; path: string; name?: string }>> {
-    const items = await vfsList(STICKIES_DIR).catch(() => []);
-    return items.filter((it: { type?: string }) => it.type !== "folder");
+    const items = (await vfsList(STICKIES_DIR).catch(() => [])) as Array<{
+      id: string;
+      path: string;
+      name?: string;
+      type?: string;
+    }>;
+    return items.filter((it) => it.type !== "folder");
   }
   async function newNote(args: { text?: string } = {}): Promise<string> {
     const path = await createSticky(null);
     const text = typeof args.text === "string" ? args.text : "";
     if (text) {
       const st = await vfsStat(path).catch(() => null);
-      if (st) await patchById(st.id, { body: text });
+      if (st) await patchById(st.id!, { body: text });
     }
     return path;
   }
@@ -694,7 +707,9 @@ export function create() {
       pinned: boolean;
     }> = [];
     for (const it of await listStickyRecords()) {
-      const rec = await readById(it.id).catch(() => null);
+      const rec = (await readById(it.id).catch(() => null)) as
+        | (VfsEntry & { color?: string; pinned?: boolean })
+        | null;
       out.push({
         path: it.path,
         name: it.name,

@@ -1209,12 +1209,10 @@ export async function openShSession(
     // Hide dotfiles unless the user has started typing a leading dot.
     const showHidden = base.startsWith(".");
     const candidates = entries
-      .filter(
-        (e: { name: string }) => e.name.startsWith(base) && (showHidden || !e.name.startsWith(".")),
-      )
+      .filter((e) => !!e.name && e.name.startsWith(base) && (showHidden || !e.name.startsWith(".")))
       // Mark directories with a trailing slash — readline then skips the
       // word-ending space so the next Tab can descend (see Readline._tab).
-      .map((e: { type: string; name: string }) => (e.type === "folder" ? e.name + "/" : e.name))
+      .map((e) => (e.type === "folder" ? e.name + "/" : e.name))
       .sort();
     return { start: cursor - base.length, end: cursor, candidates };
   };

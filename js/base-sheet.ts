@@ -1516,18 +1516,18 @@ export const SCROLLBAR_CSS = `
 }
 `;
 
-function buildSheet(text: string, layerName: undefined) {
+function buildSheet(text: string, layerName?: string) {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(layerName ? `@layer ${layerName} {\n${text}\n}` : text);
   return sheet;
 }
 
-let base = null;
-let icons = null;
-let scrollbar = null;
-const layeredBase = new Map();
-const layeredIcons = new Map();
-const layeredScrollbar = new Map();
+let base: CSSStyleSheet | null = null;
+let icons: CSSStyleSheet | null = null;
+let scrollbar: CSSStyleSheet | null = null;
+const layeredBase = new Map<string, CSSStyleSheet>();
+const layeredIcons = new Map<string, CSSStyleSheet>();
+const layeredScrollbar = new Map<string, CSSStyleSheet>();
 
 // The shared, unlayered base.css / icons.css / scrollbar.css sheets — built
 // once, cached, and safe to adopt by reference into any number of roots (the

@@ -19,11 +19,11 @@ import {
 } from "./vfs/index.ts";
 import { notify } from "./notify.ts";
 
-function basename(path: string | string[]) {
+function basename(path: string) {
   if (!path || path === "/") return "";
   return path.slice(path.lastIndexOf("/") + 1);
 }
-function dirname(path: string | string[]) {
+function dirname(path: string) {
   if (path === "/" || !path) return "/";
   const i = path.lastIndexOf("/");
   return i <= 0 ? "/" : path.slice(0, i);
@@ -52,7 +52,9 @@ export async function dropOnFolder(srcPath: string, targetFolderPath: string) {
   // collision-avoidance is the caller's job (see userFS.move comment).
   let finalName = name;
   if (await vfsStat(dst)) {
-    finalName = await uniqueName(targetFolderPath, name);
+    // uniqueName's param is over-widened to string | string[] upstream; with
+    // a string base it always returns a string.
+    finalName = (await uniqueName(targetFolderPath, name)) as string;
     dst = targetFolderPath === "/" ? "/" + finalName : targetFolderPath + "/" + finalName;
   }
   try {
@@ -60,7 +62,8 @@ export async function dropOnFolder(srcPath: string, targetFolderPath: string) {
     if (finalName !== name) notify(`Renamed to "${finalName}" — "${name}" already exists.`);
     return true;
   } catch (err) {
-    if (err && (err.code === "EXDEV" || err.code === "EROFS")) {
+    const code = (err as { code?: string } | null)?.code;
+    if (err && (code === "EXDEV" || code === "EROFS")) {
       try {
         await vfsCopy(srcPath, dst);
         if (finalName !== name) notify(`Copied as "${finalName}" — "${name}" already exists.`);
@@ -75,7 +78,8 @@ export async function dropOnFolder(srcPath: string, targetFolderPath: string) {
   }
 }
 
-function describe(err: { message: any; code: any; }) {
+function describe(err: unknown) {
   if (!err) return "unknown error";
-  return err.message || err.code || String(err);
+  const e = err as { message?: string; code?: string };
+  return e.message || e.code || String(err);
 }

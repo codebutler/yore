@@ -12,14 +12,24 @@
 // click that triggered it), re-requests. Eject forgets the stored handle.
 
 import { stat, mount, unmount, invalidate } from "./index.ts";
-import { createHostFs } from "./backends/host-fs.ts";
+import { createHostFs, type HostDirHandle } from "./backends/host-fs.ts";
 
 const DB_NAME = "cb-host-mounts";
 const STORE = "handles";
 const VOLUME_ICON = "px-monitor";
 
-/** @type {Map<string, { key: string, handle?: any }>} */
-const active: Map<string, { key: string; handle?: any; }> = new Map(); // mountPath → { key, handle }
+// A picked directory handle: the structural surface host-fs walks, plus
+// the Chromium permission/identity extensions this module drives.
+type HostMountHandle = HostDirHandle & {
+  queryPermission?: (opts: { mode: string }) => Promise<string>;
+  requestPermission?: (opts: { mode: string }) => Promise<string>;
+  isSameEntry?: (other: HostMountHandle) => Promise<boolean>;
+};
+
+// One persisted row of the handles store.
+type RememberedRow = { key: string; name?: string; handle?: HostMountHandle };
+
+const active: Map<string, { key: string; handle?: HostMountHandle }> = new Map(); // mountPath → { key, handle }
 
 export function supportsHostMounts() {
   return typeof window !== "undefined" && "showDirectoryPicker" in window;
@@ -27,7 +37,7 @@ export function supportsHostMounts() {
 
 // ── Remembered handles (IDB) ─────────────────────────────────────────
 
-function openDb() {
+function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 1);
     req.onupgradeneeded = () => {
@@ -38,13 +48,16 @@ function openDb() {
   });
 }
 
-async function idbOp(mode: string, run: { (s: any): any; (s: any): any; (s: any): any; (arg0: any): any; }) {
+async function idbOp<T>(
+  mode: IDBTransactionMode,
+  run: (s: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
   const db = await openDb();
   try {
-    return await new Promise((resolve, reject) => {
+    return await new Promise<T>((resolve, reject) => {
       const tx = db.transaction(STORE, mode);
       const out = run(tx.objectStore(STORE));
-      tx.oncomplete = () => resolve(out.result ?? out);
+      tx.oncomplete = () => resolve((out.result ?? out) as T);
       tx.onerror = () => reject(tx.error);
     });
   } finally {
@@ -52,9 +65,9 @@ async function idbOp(mode: string, run: { (s: any): any; (s: any): any; (s: any)
   }
 }
 
-const rememberHandle = (rec: { key: `${string}-${string}-${string}-${string}-${string}`; name: any; handle: any; }) => idbOp("readwrite", (s: { put: (arg0: any) => any; }) => s.put(rec));
-const forgetHandle = (key: string) => idbOp("readwrite", (s: { delete: (arg0: any) => any; }) => s.delete(key));
-const listRemembered = () => idbOp("readonly", (s: { getAll: () => any; }) => s.getAll());
+const rememberHandle = (rec: RememberedRow) => idbOp("readwrite", (s) => s.put(rec));
+const forgetHandle = (key: string) => idbOp("readwrite", (s) => s.delete(key));
+const listRemembered = (): Promise<RememberedRow[]> => idbOp("readonly", (s) => s.getAll());
 
 // ── Permission ───────────────────────────────────────────────────────
 
@@ -62,7 +75,7 @@ const listRemembered = () => idbOp("readonly", (s: { getAll: () => any; }) => s.
 // silent; request needs a user gesture — backend ops run inside the
 // double-click / menu action that triggered them, so in practice the
 // prompt can show. Denial (or a gesture-less request) throws EACCES.
-async function ensurePermission(handle: { queryPermission: (arg0: { mode: any; }) => any; requestPermission: (arg0: { mode: any; }) => any; }, mode: string) {
+async function ensurePermission(handle: HostMountHandle, mode: string) {
   if (typeof handle.queryPermission !== "function") return; // fakes / OPFS
   let state = await handle.queryPermission({ mode });
   if (state === "prompt" && typeof handle.requestPermission === "function") {
@@ -83,7 +96,7 @@ async function ensurePermission(handle: { queryPermission: (arg0: { mode: any; }
 
 // ── Mounting ─────────────────────────────────────────────────────────
 
-function volumeName(handle: { name: any; }) {
+function volumeName(handle: HostMountHandle) {
   const name = (handle.name || "").trim().replace(/[/\\]/g, "_").slice(0, 64);
   return name || "Host Folder";
 }
@@ -94,7 +107,7 @@ async function freeMountPath(name: string) {
   return candidate;
 }
 
-async function mountHandle(handle: any, key: string) {
+async function mountHandle(handle: HostMountHandle, key: string) {
   const path = await freeMountPath(volumeName(handle));
   const fs = createHostFs({
     root: handle,
@@ -112,16 +125,21 @@ async function mountHandle(handle: any, key: string) {
 // or null when the user cancels the picker. Re-picking an already-
 // mounted folder returns the existing volume path. Pass `handle` to
 // skip the picker (tests use an OPFS directory handle).
-/** @param {{ handle?: any }} [opts] */
-export async function mountHostFolder({ handle }: { handle?: any; } = {}) {
+export async function mountHostFolder({ handle }: { handle?: HostMountHandle } = {}) {
   if (!handle) {
     if (!supportsHostMounts()) {
       throw new Error("This browser can't mount host folders (File System Access API missing)");
     }
     try {
-      handle = await /** @type {any} */ (window).showDirectoryPicker({ mode: "readwrite" });
+      // showDirectoryPicker is a Chromium extension absent from lib.dom;
+      // supportsHostMounts() guarded its presence above.
+      handle = await (
+        window as unknown as {
+          showDirectoryPicker: (opts: { mode: string }) => Promise<HostMountHandle>;
+        }
+      ).showDirectoryPicker({ mode: "readwrite" });
     } catch (err) {
-      if (err?.name === "AbortError") return null; // user cancelled
+      if ((err as { name?: string } | null)?.name === "AbortError") return null; // user cancelled
       throw err;
     }
   }
@@ -144,7 +162,7 @@ export async function mountHostFolder({ handle }: { handle?: any; } = {}) {
 // remembered; Eject is the way to forget one.
 export async function remountRemembered() {
   if (!supportsHostMounts()) return;
-  let rows;
+  let rows: RememberedRow[] | undefined;
   try {
     rows = await listRemembered();
   } catch {

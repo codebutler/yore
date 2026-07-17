@@ -9,7 +9,8 @@
 import { list as vfsList, stat as vfsStat, isSharedPath } from "../vfs/index.ts";
 import { APPS } from "../app-registry.ts";
 import { createGlyph, glyphForEntry } from "../icon-glyph.ts";
-import { openEntry } from "../file-opener.ts";
+import type { GlyphSpec } from "../icon-glyph.ts";
+import { openEntry, type OpenableEntry } from "../file-opener.ts";
 import { workingArea } from "../window-manager/index.ts";
 import { lockScreen } from "../screensaver-orchestrator.ts";
 import { showLogOffDialog } from "../boot-session.ts";
@@ -26,9 +27,50 @@ import {
 } from "./quick-launch.ts";
 import { openRunDialog } from "../run-dialog.ts";
 import { DROPLETS_DIR } from "../scripting/droplet-manifest.ts";
-import { SafeZone } from "../../sdk/gui/menu.ts";
-import { Viewport, RootPlacement, FlyoutPlacement, Point, MenuOpenOpts, MenuHandle, SafeZone, MenuStack } from "../../sdk/gui/menu.ts";
-import { Bounds } from "../../sdk/gui/surface.ts";
+import type { SafeZone, KbRow } from "../../sdk/gui/menu.ts";
+
+// The slice of a VFS entry the start menu reads (vfs list/stat return
+// loosely-typed records — this is the structural shape we rely on).
+interface VfsEntry {
+  type?: string;
+  name?: string;
+  label?: string;
+  path?: string;
+  icon?: string;
+  target?: string;
+  appId?: string;
+}
+
+// One row of the menu (or of a submenu flyout).
+interface StartMenuItem {
+  separator?: boolean;
+  label?: string;
+  icon?: GlyphSpec | null;
+  submenuPath?: string;
+  submenuItems?: () => StartMenuItem[] | Promise<StartMenuItem[]>;
+  openOnClick?: boolean;
+  activate?: () => void;
+  vfsEntry?: VfsEntry;
+}
+
+// The slice of an app-registry entry this module reads. APPS is a huge
+// literal union — index it through this structural view instead.
+interface AppInfo {
+  label?: string;
+  icon?: string;
+  category?: string;
+  kind?: string;
+  subItems?: () => Promise<Array<{ label?: string; icon?: string; onClick?: () => void }>>;
+}
+const appsById = APPS as Record<string, AppInfo | undefined>;
+
+// The start menu root element, carrying the borrowed-Quick-Launch stash
+// expandos used on mobile (see openMenu/closeMenu).
+type StartMenuEl = HTMLElement & {
+  _qlOriginalParent?: Node | null;
+  _qlOriginalNext?: Node | null;
+  _qlEl?: Element;
+};
 
 // Dynamic import: this module is statically imported by main.js (via
 // js/taskbar/index.js — part of the pre-swControlled boot graph), so a
@@ -39,9 +81,10 @@ import { Bounds } from "../../sdk/gui/surface.ts";
 // SEPARATE instance from the engine's own module-scoped one — the start
 // menu manages its own independent submenu stack, mirroring the old
 // module-scoped menu-triangle.js singleton this file used exclusively).
-let menuMod: { wireMenuKeyboard: any; openContextMenu: any; placeRootMenu?: (x: number, y: number, menuW: number, menuH: number, vp: Viewport, margin?: number) => RootPlacement; placeFlyoutMenu?: (parentRect: Bounds, rowRect: Bounds, menuW: number, menuH: number, vp: Viewport, margin?: number) => FlyoutPlacement; clampToViewport?: (left: number, top: number, w: number, h: number, vp: Viewport, margin?: number) => { left: number; top: number; }; pointInTriangle?: (p: Point, a: Point, b: Point, c: Point) => boolean; jumpToLetter?: (labels: ReadonlyArray<string | undefined>, active: number, ch: string) => number | null; closeAllMenus?: () => void; openMenu?: (opts: MenuOpenOpts) => MenuHandle; HOVER_OPEN_DELAY_MS?: 200; SAFE_ZONE_DELAY_MS?: 300; SafeZone?: SafeZone; MenuStack?: MenuStack; } = null;
-let safeZone: SafeZone = null;
-let menuModPromise = null;
+type MenuModule = typeof import("../../sdk/gui/menu.ts");
+let menuMod: MenuModule | null = null;
+let safeZone: SafeZone | null = null;
+let menuModPromise: Promise<MenuModule> | null = null;
 function loadMenuMod() {
   return (menuModPromise ??= import("../../sdk/gui/menu.ts").then((m) => {
     menuMod = m;
@@ -50,8 +93,8 @@ function loadMenuMod() {
   }));
 }
 
-let menuEl: HTMLElement = null;
-let activeUnregister: () => void = null;
+let menuEl: StartMenuEl | null = null;
+let activeUnregister: (() => void) | null = null;
 let _activeOnClose = null;
 
 function closeMenu() {
@@ -60,16 +103,13 @@ function closeMenu() {
     activeUnregister = null;
   }
   if (menuEl) {
-    const el =
-      /** @type {HTMLElement & { _qlOriginalParent?: Node|null, _qlOriginalNext?: Node|null, _qlEl?: Element }} */ (
-        menuEl
-      );
+    const el = menuEl;
     // Restore the borrowed Quick Launch strip to the taskbar before the
     // menu DOM is removed (or all the pin icons would vanish along with
     // it). Same parent + same slot it came from.
     if (el._qlEl && el._qlOriginalParent) {
       el._qlEl.classList.remove("in-start-menu");
-      el._qlOriginalParent.insertBefore(el._qlEl, el._qlOriginalNext);
+      el._qlOriginalParent.insertBefore(el._qlEl, el._qlOriginalNext ?? null);
     }
     menuEl = null;
     el.classList.remove("open");
@@ -83,16 +123,18 @@ function closeMenu() {
   _activeOnClose = null;
 }
 
-function onOutsidePointer(e: { target: { closest: (arg0: string) => any; }; }) {
+function onOutsidePointer(e: PointerEvent) {
   if (!menuEl) return;
-  if (menuEl.contains(e.target)) return;
-  if (submenuStack.some((s) => s.el.contains(e.target))) return;
+  if (!(e.target instanceof Element)) return;
+  const target = e.target;
+  if (menuEl.contains(target)) return;
+  if (submenuStack.some((s) => s.el.contains(target))) return;
   // Click on the start button itself: let its own click handler toggle.
-  if (e.target.closest("cb-start-button")) return;
+  if (target.closest("cb-start-button")) return;
   // The Pin/Unpin context menu overlays the start menu — clicking on
   // it should dismiss only the context menu (its own handler), not the
   // parent start menu underneath.
-  if (e.target.closest(".cb-context-menu")) return;
+  if (target.closest(".cb-context-menu")) return;
   closeMenu();
 }
 
@@ -102,7 +144,7 @@ async function openMenu() {
     return;
   }
 
-  await loadMenuMod();
+  const m = await loadMenuMod();
 
   const startBtn = document.querySelector("cb-start-button");
   if (!startBtn) return;
@@ -117,8 +159,8 @@ async function openMenu() {
   sidebar.className = "cb-start-sidebar";
   const sidebarText = document.createElement("span");
   sidebarText.className = "cb-start-sidebar-text";
-  const id = await getIdentity();
-  sidebarText.textContent = id.hostname;
+  const id = (await getIdentity()) as { hostname?: string };
+  sidebarText.textContent = id.hostname ?? "";
   sidebar.appendChild(sidebarText);
   menuEl.appendChild(sidebar);
 
@@ -138,10 +180,7 @@ async function openMenu() {
       // Stash the original parent + next sibling so we can restore order
       // on close. cb-taskbar appends in a known order; we slot it back at
       // the same spot when the menu dismisses.
-      const stash =
-        /** @type {HTMLElement & { _qlOriginalParent?: Node|null, _qlOriginalNext?: Node|null, _qlEl?: Element }} */ (
-          menuEl
-        );
+      const stash = menuEl;
       stash._qlOriginalParent = ql.parentNode;
       stash._qlOriginalNext = ql.nextSibling;
       stash._qlEl = ql;
@@ -179,7 +218,7 @@ async function openMenu() {
     activate: () => showLogOffDialog(),
   });
 
-  const kbItems = [];
+  const kbItems: KbRow[] = [];
   for (const it of items) {
     const { el, kb } = buildRow(it);
     list.appendChild(el);
@@ -213,7 +252,7 @@ async function openMenu() {
   // Trigger the open animation by adding the class after mount so the
   // transition starts from the pre-state.
   requestAnimationFrame(() => menuEl?.classList.add("open"));
-  activeUnregister = menuMod.wireMenuKeyboard(menuEl, kbItems, closeMenu);
+  activeUnregister = m.wireMenuKeyboard(menuEl, kbItems, closeMenu);
   _activeOnClose = closeMenu;
 
   // Defer the outside-click listener so the same pointerdown that
@@ -228,8 +267,8 @@ async function openMenu() {
 // hovering expands a submenu of its contents (every level open-on-click).
 // Icon comes from the folder's own VFS stat so both items share their
 // look with how the folder appears elsewhere (Filer, desktop).
-async function folderShortcut(path: string, label: string) {
-  const entry = await vfsStat(path).catch(() => null);
+async function folderShortcut(path: string, label: string): Promise<StartMenuItem> {
+  const entry = (await vfsStat(path).catch(() => null)) as VfsEntry | null;
   return {
     label,
     icon: entry?.icon || "px-folder",
@@ -240,7 +279,7 @@ async function folderShortcut(path: string, label: string) {
 }
 
 function hasStartMenuDroplets() {
-  for (const app of Object.values(APPS)) {
+  for (const app of Object.values(appsById)) {
     const cat = app?.category || app?.kind;
     if (cat === "droplet") return true;
   }
@@ -250,21 +289,23 @@ function hasStartMenuDroplets() {
 // `opts.openOnClick` — when true (PC subtree), folder items also carry
 // an `activate` that opens them in Filer, and file entries dispatch
 // through the file-opener instead of being inert.
-async function buildItems(path: string, opts = {}) {
-  const entries = await vfsList(path);
+async function buildItems(
+  path: string,
+  opts: { openOnClick?: boolean } = {},
+): Promise<StartMenuItem[]> {
+  const entries = (await vfsList(path)) as VfsEntry[];
   // Sort: folders first, then files; alphabetical within each group.
   // An app entry with `subItems()` defined behaves as a folder too.
-  entries.sort((a: { type: string; label: any; name: any; }, b: { type: string; label: any; name: any; }) => {
+  entries.sort((a, b) => {
     const af = a.type === "folder" || hasSubItems(a);
     const bf = b.type === "folder" || hasSubItems(b);
     if (af !== bf) return af ? -1 : 1;
-    return (a.label || a.name).localeCompare(b.label || b.name);
+    return (a.label || a.name || "").localeCompare(b.label || b.name || "");
   });
-  /** @type {any[]} */
-  const out: any[] = [];
+  const out: StartMenuItem[] = [];
   for (const e of entries) {
     if (e.type === "folder") {
-      const item = {
+      const item: StartMenuItem = {
         label: e.label || e.name,
         icon: e.icon || "px-folder",
         submenuPath: e.path,
@@ -281,8 +322,9 @@ async function buildItems(path: string, opts = {}) {
     // (entry.icon is unset for plenty of file types — notes, docs,
     // music — and would never resolve through the registry).
     const glyph = glyphForEntry(e);
-    const app = e.appId ? APPS[e.appId] : null;
-    if (app && typeof app.subItems === "function") {
+    const app = e.appId ? appsById[e.appId] : null;
+    const subItems = app?.subItems;
+    if (app && typeof subItems === "function") {
       // Submenu items come from the registry entry's subItems() at the
       // moment the flyout opens (so lazy data loads on demand).
       out.push({
@@ -290,8 +332,8 @@ async function buildItems(path: string, opts = {}) {
         icon: glyph,
         vfsEntry: e,
         submenuItems: async () => {
-          const items = await app.subItems();
-          return items.map((it: { label: any; icon: any; onClick: any; }) => ({
+          const items = await subItems();
+          return items.map((it) => ({
             label: it.label,
             icon: it.icon || glyph,
             activate: it.onClick,
@@ -309,7 +351,7 @@ async function buildItems(path: string, opts = {}) {
         label: e.label || e.name,
         icon: glyph,
         vfsEntry: e,
-        activate: () => openEntry(e),
+        activate: () => openEntry(e as OpenableEntry),
       });
     }
   }
@@ -328,22 +370,22 @@ const PINNABLE_TYPES = new Set([
   "saver",
   "webpage",
 ]);
-function pinTargetForEntry(e: { type: string; target: any; path: any; }) {
-  if (!e) return null;
+function pinTargetForEntry(e: VfsEntry | undefined) {
+  if (!e || !e.type) return null;
   if (!PINNABLE_TYPES.has(e.type)) return null;
   return e.type === "alias" ? e.target || e.path : e.path;
 }
 
-function hasSubItems(entry: { appId: string | number; }) {
+function hasSubItems(entry: VfsEntry) {
   if (!entry.appId) return false;
-  const app = APPS[entry.appId];
+  const app = appsById[entry.appId];
   return app && typeof app.subItems === "function";
 }
 
 // Shared row builder — used by both the top-level menu and every
 // submenu so the interaction (hover-to-expand, click-to-activate,
 // arrow-key nav) stays identical at every depth.
-function buildRow(it: { separator: any; icon: any; vfsEntry: { label: any; name: any; icon: any; }; label: string; submenuPath: any; submenuItems: any; activate: () => void; }) {
+function buildRow(it: StartMenuItem): { el: HTMLElement; kb: KbRow | null } {
   if (it.separator) {
     const sep = document.createElement("div");
     sep.className = "cb-start-separator";
@@ -356,14 +398,14 @@ function buildRow(it: { separator: any; icon: any; vfsEntry: { label: any; name:
     row.appendChild(
       createGlyph(it.icon, {
         className: "cb-start-icon",
-        isAlias: e && (e.type === "alias" || e.type === "shortcut"),
-        isShared: e && e.type === "folder" && isSharedPath(e.path),
+        isAlias: !!e && (e.type === "alias" || e.type === "shortcut"),
+        isShared: !!e && e.type === "folder" && isSharedPath(e.path ?? ""),
       }),
     );
   }
   const label = document.createElement("span");
   label.className = "cb-start-label";
-  label.textContent = it.label;
+  label.textContent = it.label ?? "";
   row.appendChild(label);
   const isFolder = !!(it.submenuPath || it.submenuItems);
   if (isFolder) {
@@ -379,20 +421,20 @@ function buildRow(it: { separator: any; icon: any; vfsEntry: { label: any; name:
     // pointerdown-only — see the activate handler below.
     if (!isMobile()) {
       row.addEventListener("pointerenter", (e) => {
-        safeZone.open(e.clientX, e.clientY, () =>
+        safeZone?.open(e.clientX, e.clientY, () =>
           showSubmenu(row, it, { x: e.clientX, y: e.clientY }),
         );
       });
-      row.addEventListener("pointerleave", () => safeZone.cancelPending());
+      row.addEventListener("pointerleave", () => safeZone?.cancelPending());
     }
   } else if (!isMobile()) {
     // Hovering a leaf dismisses any submenu open at THIS depth or
     // deeper — but respect the triangle safe zone so passing over a
     // leaf en route to the open flyout doesn't dismiss it.
     row.addEventListener("pointerenter", (e) => {
-      safeZone.open(e.clientX, e.clientY, () => removeSubmenusBelowRow(row));
+      safeZone?.open(e.clientX, e.clientY, () => removeSubmenusBelowRow(row));
     });
-    row.addEventListener("pointerleave", () => safeZone.cancelPending());
+    row.addEventListener("pointerleave", () => safeZone?.cancelPending());
   }
   row.addEventListener("pointerdown", (e) => {
     // Right-click is reserved for the Pin/Unpin context menu below; it
@@ -400,7 +442,7 @@ function buildRow(it: { separator: any; icon: any; vfsEntry: { label: any; name:
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    safeZone.cancelPending();
+    safeZone?.cancelPending();
     // On mobile a folder row drills INTO its submenu on tap. Desktop opens
     // the submenu on hover and runs `activate` (open-in-Filer) on click, but
     // touch has no hover — so without this the tap falls through to
@@ -419,8 +461,9 @@ function buildRow(it: { separator: any; icon: any; vfsEntry: { label: any; name:
   // flyout overlaid on the start menu. The start menu stays open; the
   // outside-click handler exempts cb-context-menu so clicks on the
   // overlay don't dismiss the parent.
-  const pinTarget = pinTargetForEntry(it.vfsEntry);
-  if (pinTarget) {
+  const pinEntry = it.vfsEntry;
+  const pinTarget = pinTargetForEntry(pinEntry);
+  if (pinTarget && pinEntry) {
     row.addEventListener("contextmenu", async (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -437,12 +480,12 @@ function buildRow(it: { separator: any; icon: any; vfsEntry: { label: any; name:
             label: "Pin to Taskbar",
             action: () =>
               pinToQuickLaunch({
-                name: it.vfsEntry.label || it.vfsEntry.name,
+                name: pinEntry.label || pinEntry.name,
                 target: pinTarget,
-                icon: it.vfsEntry.icon || null,
+                icon: pinEntry.icon || null,
               }),
           };
-      menuMod.openContextMenu(e.clientX, e.clientY, [action]);
+      (await loadMenuMod()).openContextMenu(e.clientX, e.clientY, [action]);
     });
   }
   return {
@@ -458,7 +501,11 @@ function buildRow(it: { separator: any; icon: any; vfsEntry: { label: any; name:
       },
       // ArrowRight on a folder opens its submenu while leaving the
       // parent visible — the stack model below handles the nesting.
-      expand: isFolder ? () => showSubmenu(row, it) : null,
+      expand: isFolder
+        ? () => {
+            showSubmenu(row, it);
+          }
+        : undefined,
     },
   };
 }
@@ -470,11 +517,11 @@ function buildRow(it: { separator: any; icon: any; vfsEntry: { label: any; name:
 // menu) because the main menu is `transform`ed for the slide
 // animation, which traps `position: fixed` children — submenus would
 // render inside the parent's clip rect otherwise.
-const submenuStack: { el: any; unregister: any; }[] = [];
+const submenuStack: { el: HTMLElement; unregister: (() => void) | undefined }[] = [];
 
 // Depth of the menu/submenu that contains `row`. 0 if it lives in the
 // main menu; otherwise (stack index of its containing submenu) + 1.
-function depthOfRow(row: { closest: (arg0: string) => any; }) {
+function depthOfRow(row: Element) {
   const containingSub = row.closest(".cb-start-submenu");
   if (!containingSub) return 0;
   const idx = submenuStack.findIndex((s) => s.el === containingSub);
@@ -483,14 +530,16 @@ function depthOfRow(row: { closest: (arg0: string) => any; }) {
 
 function removeSubmenusFromDepth(depth: number) {
   while (submenuStack.length > depth) {
-    const { el, unregister } = submenuStack.pop();
+    const top = submenuStack.pop();
+    if (!top) break;
+    const { el, unregister } = top;
     unregister?.();
     el.classList.remove("open");
     el.classList.add("closing");
     setTimeout(() => el.remove(), 140);
   }
   // No live submenu anywhere → safe-zone has nothing to guard.
-  if (submenuStack.length === 0) safeZone.end();
+  if (submenuStack.length === 0) safeZone?.end();
 }
 
 function removeSubmenusBelowRow(row: HTMLDivElement) {
@@ -501,12 +550,16 @@ function removeAllSubmenus() {
   removeSubmenusFromDepth(0);
 }
 
-async function showSubmenu(parentRow: HTMLDivElement, spec: { submenuPath: any; openOnClick: any; submenuItems: () => any; }, cursor = null) {
+async function showSubmenu(
+  parentRow: HTMLDivElement,
+  spec: StartMenuItem,
+  cursor: { x: number; y: number } | null = null,
+) {
   const depth = depthOfRow(parentRow);
   // Close anything at this depth or deeper before opening a sibling.
   removeSubmenusFromDepth(depth);
 
-  let items;
+  let items: StartMenuItem[];
   if (spec.submenuPath) {
     items = await buildItems(spec.submenuPath, { openOnClick: spec.openOnClick });
   } else if (spec.submenuItems) {
@@ -541,7 +594,7 @@ async function showSubmenu(parentRow: HTMLDivElement, spec: { submenuPath: any; 
     sub.appendChild(back);
   }
 
-  const subKbItems = [];
+  const subKbItems: KbRow[] = [];
   if (items.length === 0) {
     const empty = document.createElement("div");
     empty.className = "cb-start-item cb-start-empty";
@@ -563,7 +616,7 @@ async function showSubmenu(parentRow: HTMLDivElement, spec: { submenuPath: any; 
   // the parent menu's keyboard handler resumes via the pushHandler
   // stack once this one unregisters.
   const closeThis = () => removeSubmenusFromDepth(depth);
-  const unregister = menuMod.wireMenuKeyboard(sub, subKbItems, closeThis, { onLeft: closeThis });
+  const unregister = menuMod?.wireMenuKeyboard(sub, subKbItems, closeThis, { onLeft: closeThis });
   submenuStack.push({ el: sub, unregister });
 
   // Position relative to the immediate parent container (main menu or
@@ -591,7 +644,7 @@ async function showSubmenu(parentRow: HTMLDivElement, spec: { submenuPath: any; 
     // would bake the overlap into style.left.
     let left = containerRect.right;
     let top = parentRect.top;
-    let side = "right";
+    let side: "left" | "right" = "right";
     if (left + subRect.width > wa.right - 8) {
       left = Math.max(wa.left + 8, containerRect.left - subRect.width);
       side = "left";
@@ -602,7 +655,7 @@ async function showSubmenu(parentRow: HTMLDivElement, spec: { submenuPath: any; 
     sub.style.left = left + "px";
     sub.style.top = top + "px";
     if (cursor) {
-      safeZone.begin({
+      safeZone?.begin({
         rect: sub.getBoundingClientRect(),
         cursorX: cursor.x,
         cursorY: cursor.y,
@@ -653,7 +706,7 @@ export function initStartMenu() {
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-    const t = /** @type {HTMLElement | null} */ (document.activeElement);
+    const t = document.activeElement as HTMLElement | null;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
     e.preventDefault();
     openMenu();

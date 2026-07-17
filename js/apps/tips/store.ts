@@ -15,7 +15,7 @@ const STARTUP_TARGET = "tips:startup";
 // startup" check — it mirrors boot behavior exactly.
 export async function isStartupEnabled(): Promise<boolean> {
   try {
-    const items = await list(STARTUP_DIR);
+    const items = (await list(STARTUP_DIR)) as Array<{ name: string }>;
     return items.some((it: { name: string }) => it.name === STARTUP_NAME);
   } catch {
     return false;

@@ -20,13 +20,30 @@
 
 import { subscribe as vfsSubscribe, statById } from "./vfs/index.ts";
 
-/**
- * @param {*} id
- * @param {{ onPath?: any, onGone?: any, onChange?: any }} [callbacks]
- */
-export function followById(id: any, { onPath, onGone, onChange }: { onPath?: any; onGone?: any; onChange?: any; } = {}) {
+// The change-event fields this module dispatches on (vfs/index.js stamps
+// them on every invalidate — see its file header).
+interface FollowEvent {
+  id?: string;
+  fromId?: string;
+  toId?: string;
+  kind?: string;
+  to?: string;
+}
+
+export interface FollowCallbacks {
+  onPath?: (newPath: string | undefined) => unknown;
+  onGone?: () => unknown;
+  onChange?: (entry: unknown) => unknown;
+}
+
+export function followById(
+  id: string | null | undefined,
+  { onPath, onGone, onChange }: FollowCallbacks = {},
+) {
   if (!id) return () => {};
-  return vfsSubscribe("/", async (evt: { id: any; fromId: any; toId: any; kind: string; to: any; }) => {
+  // Cast: js/vfs's subscribe still carries a call-site-union handler type
+  // mid-conversion; the handler receives the invalidate event object.
+  const handler = async (evt: FollowEvent) => {
     const eventId = evt.id || evt.fromId || evt.toId;
     if (eventId !== id) return;
     if (evt.kind === "remove") {
@@ -41,5 +58,6 @@ export function followById(id: any, { onPath, onGone, onChange }: { onPath?: any
     }
     // Plain write/patch / mkdir on this id.
     if (onChange) onChange(await statById(id).catch(() => null));
-  });
+  };
+  return vfsSubscribe("/", handler as Parameters<typeof vfsSubscribe>[1]);
 }

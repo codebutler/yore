@@ -50,6 +50,47 @@ import { detectEntry } from "./type-detect.ts";
 import { pushHandler } from "./keyboard.ts";
 import { SCROLLBAR_CSS } from "./base-sheet.ts";
 
+// The slice of a VFS entry Quick Look reads (structural — entries come from
+// stat/list/desktop items with looser shapes than any single record type).
+type QlEntry = {
+  type?: string;
+  id?: string;
+  path?: string | null;
+  name?: string;
+  label?: unknown;
+  icon?: unknown;
+  target?: string;
+  artist?: unknown;
+  duration?: unknown;
+  size?: number;
+  file?: string;
+};
+
+// What libmagic detection hands back (js/type-detect.ts's Detection).
+type QlDetection = { mime: string; description: string; kind: string | null; icon: string | null };
+
+// A mounted body widget — every renderer returns one of these (toolkit
+// widgets satisfy it structurally).
+type QlWidget = { el: HTMLElement; dispose(): void };
+
+type Engine = Awaited<ReturnType<typeof loadEngine>>;
+type Shell = {
+  surface: InstanceType<Engine["Surface"]>;
+  panel: InstanceType<Engine["Box"]>;
+  glyphBox: InstanceType<Engine["Box"]>;
+  title: InstanceType<Engine["Box"]>;
+  sub: InstanceType<Engine["Box"]>;
+  body: InstanceType<Engine["Box"]>;
+  bodyContent: QlWidget | null;
+};
+
+// keyboard.ts's pushHandler signature is over-inferred from its many call
+// sites — retype it structurally at the import seam.
+const pushKeyHandler = pushHandler as unknown as (
+  name: string,
+  handler: (e: KeyboardEvent) => boolean,
+) => () => void;
+
 // The one CSS-only thing inline styles can't express — the dark-mode
 // backdrop tint. Adopted via Surface.rootCss (a Widget escape hatch; see
 // gui-apps.md — this module sits outside js/apps/**, so the toolkit-purity
@@ -68,10 +109,10 @@ const BACKDROP_CSS = `
 const TEXT_PREVIEW_BYTES = 64 * 1024;
 
 let sessionToken = 0;
-let shell: null = null; // { surface, panel, glyphBox, title, sub, body, bodyContent }
-let shellPromise: Promise<{ surface: any; panel: any; glyphBox: any; title: any; sub: any; body: any; bodyContent: any; }> = null; // in-flight/most-recent shell build, guards concurrent double-mount
-let currentEntry: { id: any; path: any; } = null;
-let keyOff: () => void = null;
+let shell: Shell | null = null; // { surface, panel, glyphBox, title, sub, body, bodyContent }
+let shellPromise: Promise<Shell> | null = null; // in-flight/most-recent shell build, guards concurrent double-mount
+let currentEntry: QlEntry | null = null;
+let keyOff: (() => void) | null = null;
 
 export function isQuickLookOpen() {
   return !!shell;
@@ -94,7 +135,7 @@ export function closeQuickLook() {
 // Open (or repaint) Quick Look for `entry`. Re-uses the existing panel
 // when one is up — the body is rebuilt against the new entry without
 // re-running the open animation, which keeps arrow-key flipping snappy.
-export async function openQuickLook(entry: { type: string; name: string; label: string; path: string; icon: string; }) {
+export async function openQuickLook(entry: QlEntry) {
   if (!entry) return;
   currentEntry = entry;
   const myToken = sessionToken;
@@ -111,7 +152,7 @@ export async function openQuickLook(entry: { type: string; name: string; label: 
   }
   if (!shell) {
     shell = s;
-    keyOff = pushHandler("quick-look", (e) => {
+    keyOff = pushKeyHandler("quick-look", (e) => {
       if (e.key === "Escape" || e.key === " " || e.code === "Space") {
         closeQuickLook();
         return true;
@@ -128,7 +169,7 @@ export async function openQuickLook(entry: { type: string; name: string; label: 
   await swapBody(s, entry, tk);
 }
 
-export function toggleQuickLook(entry: { id: any; path: any; }) {
+export function toggleQuickLook(entry: QlEntry) {
   if (
     shell &&
     entry &&
@@ -141,16 +182,19 @@ export function toggleQuickLook(entry: { id: any; path: any; }) {
   openQuickLook(entry);
 }
 
-function teardownShell(s: { bodyContent: { dispose: () => void; }; surface: { dispose: () => void; }; }) {
+function teardownShell(s: Shell) {
   s.bodyContent?.dispose();
   s.surface.dispose();
 }
 
 // ── Engine loading (memoized dynamic import) ────────────────────────────
 
-let enginePromise = null;
+let enginePromise: ReturnType<typeof buildEnginePromise> | null = null;
 function loadEngine() {
-  return (enginePromise ??= Promise.all([
+  return (enginePromise ??= buildEnginePromise());
+}
+function buildEnginePromise() {
+  return Promise.all([
     import("../sdk/gui/toolkit.ts"),
     import("../sdk/gui/surface.ts"),
     import("./app-styles.ts"),
@@ -170,12 +214,12 @@ function loadEngine() {
     bgWindow: tk.bgWindow,
     Surface: surfaceMod.Surface,
     layeredBaseSheets: stylesMod.layeredBaseSheets,
-  })));
+  }));
 }
 
 // ── Shell (Surface + panel chrome) ──────────────────────────────────────
 
-async function buildShell(tk: { Box: any; Surface: any; layeredBaseSheets: any; accent: any; fg: any; bgWindow: any; }) {
+async function buildShell(tk: Engine): Promise<Shell> {
   const { Box, Surface, layeredBaseSheets, accent, fg, bgWindow } = tk;
 
   const surface = new Surface();
@@ -191,7 +235,7 @@ async function buildShell(tk: { Box: any; Surface: any; layeredBaseSheets: any; 
   surface.mountToBody();
   // Dismiss on a click landing directly on the dimmed backdrop (the host's
   // own painted area) — not inside the panel, which is shadow content.
-  se.addEventListener("pointerdown", (e: { target: any; }) => {
+  se.addEventListener("pointerdown", (e) => {
     if (e.target === se) closeQuickLook();
   });
 
@@ -248,7 +292,7 @@ async function buildShell(tk: { Box: any; Surface: any; layeredBaseSheets: any; 
   return { surface, panel, glyphBox, title, sub, body, bodyContent: null };
 }
 
-function paintHeader(s: { glyphBox: { el: any; }; title: { text: (arg0: any) => void; }; sub: { text: (arg0: any) => void; }; }, entry: unknown) {
+function paintHeader(s: Shell, entry: QlEntry) {
   const ge = s.glyphBox.el;
   while (ge.firstChild) ge.removeChild(ge.firstChild);
   if (!paintGlyph(ge, glyphForEntry(entry))) {
@@ -258,17 +302,22 @@ function paintHeader(s: { glyphBox: { el: any; }; title: { text: (arg0: any) => 
   // Generic files upgrade to their libmagic-detected family icon (cached,
   // so this resolves instantly when the body renderer already detected).
   upgradeGlyphWhenDetected(ge, entry);
-  s.title.text(entry.label || entry.name || "");
+  s.title.text((entry.label as string | undefined) || entry.name || "");
   s.sub.text(subtitleFor(entry));
 }
 
-function subtitleFor(entry: { type: string; path: any; target: any; artist: any; duration: any; }) {
+function subtitleFor(entry: QlEntry) {
   if (!entry) return "";
   if (entry.type === "folder") return entry.path || "Folder";
   if (entry.type === "alias") return "Alias → " + (entry.target || "?");
   if (entry.type === "shortcut") return "Shortcut → " + (entry.target || "?");
   if (entry.type === "music")
-    return [entry.artist, formatDuration(entry.duration)].filter(Boolean).join(" · ");
+    return [
+      entry.artist as string | undefined,
+      formatDuration(entry.duration as number | undefined),
+    ]
+      .filter(Boolean)
+      .join(" · ");
   if (entry.type === "app" || entry.type === "game") return "Application";
   if (entry.type === "wallpaper") return "Wallpaper";
   if (entry.type === "saver") return "Screen Saver";
@@ -278,7 +327,7 @@ function subtitleFor(entry: { type: string; path: any; target: any; artist: any;
   return entry.type || "";
 }
 
-function formatDuration(ms: unknown) {
+function formatDuration(ms: number | undefined) {
   if (!ms || !Number.isFinite(ms)) return "";
   const s = Math.round(ms / 1000);
   const m = Math.floor(s / 60);
@@ -307,7 +356,7 @@ function byteSize(body: string) {
   return new TextEncoder().encode(body).length;
 }
 
-function formatSize(bytes: unknown) {
+function formatSize(bytes: number) {
   if (!Number.isFinite(bytes) || bytes < 0) return "";
   if (bytes < 1024) return bytes + " B";
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
@@ -316,7 +365,7 @@ function formatSize(bytes: unknown) {
 
 // ── Body swap (in place, with a stale-render guard) ─────────────────────
 
-async function swapBody(s: any, entry: any, tk: any) {
+async function swapBody(s: Shell, entry: QlEntry, tk: Engine) {
   setBodyContent(s, buildLoadingPlaceholder(tk));
   const startedFor = entry;
   try {
@@ -329,31 +378,32 @@ async function swapBody(s: any, entry: any, tk: any) {
   }
 }
 
-function setBodyContent(s: { bodyContent: { dispose: () => void; }; body: { el: { appendChild: (arg0: any) => void; }; }; }, widget: { el: any; }) {
+function setBodyContent(s: Shell, widget: QlWidget) {
   s.bodyContent?.dispose();
   s.body.el.appendChild(widget.el);
   s.bodyContent = widget;
 }
 
-function buildLoadingPlaceholder(tk: { Box: any; fg: any; }) {
+function buildLoadingPlaceholder(tk: Engine) {
   const { Box, fg } = tk;
   return new Box().align("center").color(fg(0.4)).p(32).size(24).text("…");
 }
 
-function buildErrorWidget(err: { message: any; }, tk: { Box: any; danger: any; }) {
+function buildErrorWidget(err: unknown, tk: Engine) {
   const { Box, danger } = tk;
+  const msg = (err as { message?: string } | null | undefined)?.message || String(err);
   return new Box()
     .p(12)
     .color(danger())
-    .text("Preview unavailable: " + (err?.message || err));
+    .text("Preview unavailable: " + msg);
 }
 
-function buildEmptyBox(tk: { Box: any; fg: any; }, text: string) {
+function buildEmptyBox(tk: Engine, text: string) {
   const { Box, fg } = tk;
   return new Box().align("center").color(fg(0.5)).p(32).italic().text(text);
 }
 
-function buildDocBox(tk: { Box: any; fg: any; }, text: any) {
+function buildDocBox(tk: Engine, text: string) {
   const { Box, fg } = tk;
   const box = new Box();
   box.whiteSpace("pre-wrap");
@@ -367,7 +417,7 @@ function buildDocBox(tk: { Box: any; fg: any; }, text: any) {
 
 const MONO_FONT = "'Geist Mono', 'VT323', monospace";
 
-function buildMetaLine(tk: { Box: any; fg: any; }, text: string) {
+function buildMetaLine(tk: Engine, text: string) {
   const { Box, fg } = tk;
   const meta = new Box();
   meta.el.style.alignSelf = "flex-end";
@@ -378,7 +428,7 @@ function buildMetaLine(tk: { Box: any; fg: any; }, text: string) {
   return meta;
 }
 
-function checkerboardBg(accent: (arg0: number) => any) {
+function checkerboardBg(accent: Engine["accent"]) {
   const c = accent(0.06);
   return (
     `linear-gradient(45deg, ${c} 25%, transparent 25%) 0 0 / 16px 16px,` +
@@ -388,7 +438,7 @@ function checkerboardBg(accent: (arg0: number) => any) {
   );
 }
 
-function buildPreviewImg(tk: { Img: any; accent: any; }, url: any) {
+function buildPreviewImg(tk: Engine, url: string) {
   const { Img, accent } = tk;
   const img = new Img().src(url);
   // Img defaults to fill() (width/height 100%) — override back to the
@@ -403,7 +453,7 @@ function buildPreviewImg(tk: { Img: any; accent: any; }, url: any) {
 
 // ── Per-type renderers ───────────────────────────────────────────────
 
-async function renderForEntry(entry: { type: any; }, tk: any) {
+async function renderForEntry(entry: QlEntry, tk: Engine): Promise<QlWidget> {
   switch (entry.type) {
     case "page":
       return renderDoc(entry, tk);
@@ -427,7 +477,7 @@ async function renderForEntry(entry: { type: any; }, tk: any) {
 // raster images inline, text-ish content as a doc, everything else as a
 // metadata card with the real `file`-style description. Detection works on
 // any backing, including read-only mounts.
-async function renderDetected(entry: any, tk: any) {
+async function renderDetected(entry: QlEntry, tk: Engine) {
   const det = await detectEntry(entry).catch(() => null);
   if (!det) return renderNoPreview(tk);
   if (det.kind === "image" && det.mime !== "image/svg+xml")
@@ -439,26 +489,26 @@ async function renderDetected(entry: any, tk: any) {
 }
 
 // Meta line above a detected preview: the libmagic description + size.
-function detectionMeta(entry: { size: any; }, det: { description: any; }, tk: any) {
+function detectionMeta(entry: QlEntry, det: QlDetection, tk: Engine) {
   return buildMetaLine(
     tk,
     [det.description, entry.size ? formatSize(entry.size) : ""].filter(Boolean).join(" · "),
   );
 }
 
-async function renderDetectedImage(entry: { path: any; }, det: any, tk: { Box: any; }) {
+async function renderDetectedImage(entry: QlEntry, det: QlDetection, tk: Engine) {
   const { Box } = tk;
   const wrap = new Box().flexCol().gap(8);
   wrap.child(detectionMeta(entry, det, tk));
   const box = new Box().flexRow().justify("center").minH(200);
-  box.child(buildPreviewImg(tk, await readURL(entry.path)));
+  box.child(buildPreviewImg(tk, await readURL(entry.path as string)));
   wrap.child(box);
   return wrap;
 }
 
-async function renderDetectedText(entry: { path: any; }, det: any, tk: { Box: any; }) {
+async function renderDetectedText(entry: QlEntry, det: QlDetection, tk: Engine) {
   const { Box } = tk;
-  const blob = await readBlob(entry.path);
+  const blob = await readBlob(entry.path as string);
   const text = await blob.slice(0, TEXT_PREVIEW_BYTES).text();
   const wrap = new Box().flexCol().gap(8);
   wrap.child(detectionMeta(entry, det, tk));
@@ -468,7 +518,7 @@ async function renderDetectedText(entry: { path: any; }, det: any, tk: { Box: an
 
 // No inline preview for this content — show what libmagic learned instead of
 // a bare "No preview": the human description plus the mime + size line.
-function renderDetectionCard(entry: { size: any; }, det: { icon: any; description: any; mime: any; }, tk: { Box: any; Glyph: any; fg: any; }) {
+function renderDetectionCard(entry: QlEntry, det: QlDetection, tk: Engine) {
   const { Box, Glyph, fg } = tk;
   const wrap = new Box()
     .flexCol()
@@ -501,7 +551,7 @@ function renderDetectionCard(entry: { size: any; }, det: { icon: any; descriptio
 // (music, apps, wallpapers, savers, broken aliases, unknown types). The
 // header already carries name + icon + subtitle, so the body just needs a
 // single muted line.
-function renderNoPreview(tk: { Box: any; fg: any; }) {
+function renderNoPreview(tk: Engine) {
   const { Box, fg } = tk;
   return new Box()
     .flexRow()
@@ -513,7 +563,7 @@ function renderNoPreview(tk: { Box: any; fg: any; }) {
     .text("No preview");
 }
 
-async function renderDoc(entry: { id: any; }, tk: { Box: any; }) {
+async function renderDoc(entry: QlEntry, tk: Engine) {
   const { Box } = tk;
   const rec = entry.id ? await readById(entry.id).catch(() => null) : null;
   const body = rec?.body || "";
@@ -530,7 +580,7 @@ async function renderDoc(entry: { id: any; }, tk: { Box: any; }) {
   return wrap;
 }
 
-async function renderImage(entry: { id: any; }, tk: { Box: any; }) {
+async function renderImage(entry: QlEntry, tk: Engine) {
   const { Box } = tk;
   const rec = entry.id ? await readById(entry.id).catch(() => null) : null;
   const body = rec?.body || "";
@@ -558,11 +608,11 @@ function injectQuickLookChrome(html: string) {
     '<link rel="stylesheet" href="css/tokens.css">' + `<style>${SCROLLBAR_CSS}</style>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m: string) => m + inject);
   if (/<html[^>]*>/i.test(html))
-    return html.replace(/<html[^>]*>/i, (m: any) => `${m}<head>${inject}</head>`);
+    return html.replace(/<html[^>]*>/i, (m: string) => `${m}<head>${inject}</head>`);
   return `<head>${inject}</head>${html}`;
 }
 
-async function renderPage(entry: { file: RequestInfo | URL; }, tk: { Box: any; ContentFrame: any; accent: any; fg: any; }) {
+async function renderPage(entry: QlEntry, tk: Engine) {
   const { Box, ContentFrame, accent, fg } = tk;
   const wrap = new Box();
   wrap.w("100%");
@@ -594,7 +644,7 @@ async function renderPage(entry: { file: RequestInfo | URL; }, tk: { Box: any; C
       pre.text(text);
       wrap.child(pre);
     } catch (err) {
-      wrap.text("Cannot load: " + err.message);
+      wrap.text("Cannot load: " + (err as Error).message);
     }
   } else {
     const frame = new ContentFrame();
@@ -619,14 +669,14 @@ async function renderPage(entry: { file: RequestInfo | URL; }, tk: { Box: any; C
   return wrap;
 }
 
-async function renderFolder(entry: { path: string; }, tk: { Box: any; fg: any; }) {
+async function renderFolder(entry: QlEntry, tk: Engine) {
   const { Box, fg } = tk;
   const wrap = new Box().flexRow().justify("center").minH(120);
-  let entries = [];
+  let entries: unknown[] = [];
   try {
-    entries = await vfsList(entry.path);
+    entries = await vfsList(entry.path as string);
   } catch (err) {
-    wrap.text("Cannot list " + entry.path + ": " + err.message);
+    wrap.text("Cannot list " + entry.path + ": " + (err as Error).message);
     return wrap;
   }
   const count = new Box().size(24).color(fg(0.8));
@@ -638,10 +688,10 @@ async function renderFolder(entry: { path: string; }, tk: { Box: any; fg: any; }
 // Aliases: re-dispatch into the resolved entry so the user sees what
 // the alias actually points at (a doc → doc preview, a folder → item
 // count, etc.). A broken alias just reports "No preview".
-async function renderAlias(entry: { path: any; }, tk: any) {
-  let resolved = null;
+async function renderAlias(entry: QlEntry, tk: Engine): Promise<QlWidget> {
+  let resolved: Awaited<ReturnType<typeof resolveAlias>> | null = null;
   try {
-    resolved = await resolveAlias(entry.path);
+    resolved = await resolveAlias(entry.path as string);
   } catch {
     /* broken */
   }

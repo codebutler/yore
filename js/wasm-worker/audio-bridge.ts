@@ -36,7 +36,9 @@ export function createAudioBridge(): { port: MessagePort; stop: () => void } {
 
     await ensureAudio();
     if (closed) return;
-    const ctx = getAudioCtx();
+    // audio.ts's inferred return types are looser than the real nodes — narrow
+    // locally (the cast stays valid once that module's conversion lands).
+    const ctx = getAudioCtx() as AudioContext | null;
     if (!ctx) return;
 
     /** @type {Uint8Array} */
@@ -47,7 +49,7 @@ export function createAudioBridge(): { port: MessagePort; stop: () => void } {
 
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.connect(getMasterGain() ?? ctx.destination);
+    src.connect((getMasterGain() as GainNode | null) ?? ctx.destination);
 
     const now = ctx.currentTime;
     // If we've fallen behind (gap in the stream), restart the cursor with a

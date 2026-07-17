@@ -362,8 +362,8 @@ export function create() {
         body: emptyBodyJson(),
       });
     }
-    const id = entryStat.id;
-    const startPath = entryStat.path;
+    const id = entryStat.id!;
+    const startPath = entryStat.path!;
     let entryRef: SheetEntry | undefined;
     const { win, value: view } = await mountToolkitInstanceWindow(
       {
@@ -407,7 +407,8 @@ export function create() {
       },
     };
     entry.unfollow = followById(entry.id as string, {
-      onPath: (newPath: string) => {
+      onPath: (newPath) => {
+        if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
         entry.win.setTitle(pathLabel(newPath));
         entry.driver?.applyWritability();

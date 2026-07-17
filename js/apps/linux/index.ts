@@ -142,7 +142,7 @@ export function create() {
     try {
       // The live mount is the source of truth — consult it first, and use the
       // kernel state only to word the placeholder when it isn't there.
-      entries = await vfs.list(APPLICATIONS_DIR);
+      entries = (await vfs.list(APPLICATIONS_DIR)) as DesktopFileEntry[];
     } catch {
       return [
         kernel.isBooted()
@@ -207,7 +207,7 @@ export function create() {
   // Open a Terminal window whose first tab runs the Linux shell. Terminal owns
   // the window (app:"terminal") — launcher/tray entry points are just this.
   function openTerminal() {
-    return loadAppModule("terminal").then((terminal) => terminal.openWith({ shell: "linux" }));
+    return loadAppModule("terminal").then((terminal) => terminal.openWith?.({ shell: "linux" }));
   }
 
   // Published intent (Phase 4a): launch a guest Wayland GUI app. Boots the kernel

@@ -109,7 +109,7 @@ export async function broadcastStroke(
     ...stroke,
     strokeId: stroke.strokeId || newStrokeId(),
     fromPubkey: id?.signingPubkey,
-    fromName: id?.screenName,
+    fromName: id?.screenName ?? undefined,
     ts: Date.now(),
   };
   share.ydoc.transact(() => {

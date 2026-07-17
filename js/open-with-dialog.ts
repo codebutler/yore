@@ -8,7 +8,11 @@
 
 import { APPS } from "./app-registry.ts";
 import { customDialog } from "./dialog.ts";
-import { openEntryWith, candidateAppsFor } from "./file-opener.ts";
+import {
+  openEntryWith,
+  candidateAppsFor,
+  type OpenableEntry as FileOpenerEntry,
+} from "./file-opener.ts";
 import { paintGlyph } from "./icon-glyph.ts";
 import { iconsSheet as sharedIconsSheet } from "./base-sheet.ts";
 
@@ -69,16 +73,16 @@ function fileCapableApps() {
 
 // The VFS entry shapes this dialog deals with (file-opener.js is untyped
 // JS) — only the fields this module actually reads.
-interface OpenableEntry {
+// Same shape file-opener consumes (so entries pass straight through to
+// candidateAppsFor/openEntryWith), but `path` is required here — this dialog
+// only opens entries that have a concrete path.
+interface OpenableEntry extends FileOpenerEntry {
   path: string;
-  type?: string;
-  name?: string;
-  origName?: string;
-  label?: string;
 }
 
-function entryName(entry: Pick<OpenableEntry, "label" | "origName" | "name">) {
-  return entry?.label || entry?.origName || entry?.name || "this file";
+function entryName(entry: Pick<OpenableEntry, "label" | "origName" | "name">): string {
+  // `label` is `unknown` on the shared entry shape — coerce to a display string.
+  return String(entry?.label || entry?.origName || entry?.name || "this file");
 }
 
 async function saveToDisk(entry: Pick<OpenableEntry, "path" | "origName" | "name">) {
@@ -174,5 +178,7 @@ export async function openWithDialog(entry: OpenableEntry): Promise<void> {
   });
 
   if (result === "__save") return saveToDisk(entry);
-  if (result === true && selectedId) return openEntryWith(selectedId, entry);
+  if (result === true && selectedId) {
+    await openEntryWith(selectedId, entry);
+  }
 }

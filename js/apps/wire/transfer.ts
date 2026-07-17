@@ -501,7 +501,7 @@ async function finishDownload(dl: DownloadState) {
   const ext = (dl.name.split(".").pop() || "").toLowerCase();
   const mime = mimeFor(ext);
   const dataUrl = "data:" + mime + ";base64," + base64FromBytes(merged);
-  const target = await uniqueName("/Home/Shared", dl.name);
+  const target = (await uniqueName("/Home/Shared", dl.name)) as string;
   const savePath = "/Home/Shared/" + target;
 
   const record = buildRecord(ext, dataUrl, dl);

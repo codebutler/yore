@@ -164,7 +164,7 @@ const FOLDER_VIEW_CSS = `
 }
 `;
 
-let folderSheet: CSSStyleSheet = null;
+let folderSheet: CSSStyleSheet | null = null;
 
 // Lazily constructs (once) and returns the shared CSSStyleSheet — for a
 // shadow-DOM caller to include in its own `styles: [...]` array. Never
@@ -177,23 +177,36 @@ export function folderViewSheet() {
   return folderSheet;
 }
 
-function sortEntries(entries: any[]) {
-  return entries.slice().sort((a: { type: string; label: any; name: any; }, b: { type: string; label: any; name: any; }) => {
+// The slice of a VFS entry this view reads — structural, since entries
+// arrive both from vfsList (VfsEntry) and from a caller-supplied override
+// (Filer's Find results), and only these fields are ever touched here.
+interface FolderEntry {
+  path: string;
+  type: string;
+  label?: string;
+  name?: string;
+  size?: number;
+  modifiedAt?: number;
+  [key: string]: unknown;
+}
+
+function sortEntries(entries: FolderEntry[]) {
+  return entries.slice().sort((a: FolderEntry, b: FolderEntry) => {
     const af = a.type === "folder";
     const bf = b.type === "folder";
     if (af !== bf) return af ? -1 : 1;
-    return (a.label || a.name).localeCompare(b.label || b.name);
+    return ((a.label || a.name) as string).localeCompare((b.label || b.name) as string);
   });
 }
 
-function kindLabel(entry: { type: string; }) {
+function kindLabel(entry: { type: string }) {
   if (entry.type === "folder") return "Folder";
   if (entry.type === "alias") return "Alias";
   if (entry.type === "shortcut") return "Shortcut";
   return entry.type || "File";
 }
 
-function formatBytes(n: string | number) {
+function formatBytes(n: number) {
   if (!n) return "0 B";
   if (n < 1024) return n + " B";
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
@@ -214,25 +227,25 @@ function cssEscape(s: string) {
  *   selectableTypes?: string[] | null,
  *   acceptFolders?: boolean,
  *   readOnly?: boolean,
- *   onOpen?: (entry: any) => void,
+ *   onOpen?: (entry: FolderEntry) => void,
  *   onSelectionChange?: (paths: Set<string>) => void,
- *   onListChange?: (entries: any[]) => void,
- *   entries?: any[] | null,
+ *   onListChange?: (entries: FolderEntry[]) => void,
+ *   entries?: unknown[] | null,
  * }} opts
  */
 export function createFolderView(opts: {
-        path: string;
-        viewMode?: 'icons' | 'list';
-        multi?: boolean;
-        selection?: Set<string> | Iterable<string>;
-        selectableTypes?: string[] | null;
-        acceptFolders?: boolean;
-        readOnly?: boolean;
-        onOpen?: (entry: any) => void;
-        onSelectionChange?: (paths: Set<string>) => void;
-        onListChange?: (entries: any[]) => void;
-        entries?: any[] | null;
-    }) {
+  path: string;
+  viewMode?: "icons" | "list";
+  multi?: boolean;
+  selection?: Set<string> | Iterable<string>;
+  selectableTypes?: string[] | null;
+  acceptFolders?: boolean;
+  readOnly?: boolean;
+  onOpen?: (entry: FolderEntry) => void;
+  onSelectionChange?: (paths: Set<string>) => void;
+  onListChange?: (entries: FolderEntry[]) => void;
+  entries?: unknown[] | null;
+}) {
   let currentPath = opts.path;
   let mode = opts.viewMode === "list" ? "list" : "icons";
   /** @type {Set<string>} */
@@ -254,8 +267,10 @@ export function createFolderView(opts: {
   // calling vfsList(currentPath). Used by Filer's Find to show recursive
   // search results. setEntries() swaps the override and re-renders;
   // pass null to drop back to path-based listing.
-  /** @type {any[] | null} */
-  let entriesOverride: any[] | null = Array.isArray(opts.entries) ? opts.entries : null;
+  /** @type {FolderEntry[] | null} */
+  let entriesOverride: FolderEntry[] | null = Array.isArray(opts.entries)
+    ? (opts.entries as FolderEntry[])
+    : null;
 
   const root = document.createElement("div");
   root.className = "cb-folder-view";
@@ -266,8 +281,8 @@ export function createFolderView(opts: {
   // the latest so doRender (next render) and destroy() can dispose it
   // (unwires its marquee listener, disconnects its rootCss ResizeObserver).
   // null in list mode / before the first icon-mode render.
-  /** @type {any} */
-  let iconGrid: any = null;
+  /** @type {{ dispose: () => void } | null} */
+  let iconGrid: { dispose: () => void } | null = null;
 
   // Fire-and-forget — handle errors locally so callers stay sync.
   function render() {
@@ -287,17 +302,17 @@ export function createFolderView(opts: {
       iconGrid = null;
     }
     while (root.firstChild) root.removeChild(root.firstChild);
-    let entries = [];
-    let listErr = null;
+    let entries: FolderEntry[] = [];
+    let listErr: Error | null = null;
     if (entriesOverride) {
       // Caller-supplied entries (e.g. Filer's Find results). Sort is still
       // applied so folders cluster at the top — matches the listing path.
       entries = entriesOverride;
     } else {
       try {
-        entries = await vfsList(currentPath);
+        entries = (await vfsList(currentPath)) as unknown as FolderEntry[];
       } catch (e) {
-        listErr = /** @type {Error} */ (e);
+        listErr = e as Error;
       }
     }
     entries = sortEntries(entries);
@@ -313,7 +328,7 @@ export function createFolderView(opts: {
     onSelectionChange(new Set(selectionSet));
   }
 
-  async function buildIconBody(entries: any, listErr: { message: string; }) {
+  async function buildIconBody(entries: FolderEntry[], listErr: Error | null) {
     const { IconGrid } = await import("../sdk/gui/toolkit.ts");
     // Keep the historical `.cb-folder-view-tile` class — filer-window.ts
     // queries it directly (`.cb-folder-view-tile.is-selected`) and
@@ -361,10 +376,10 @@ export function createFolderView(opts: {
         onOpen: () => onOpen(entry),
         onContextMenu: (e) =>
           openIconMenu(e.clientX, e.clientY, entry, {
-            onOpen: (en: any) => onOpen(en),
+            onOpen: (en) => onOpen(en as FolderEntry),
             // Scope inline-rename's tile lookup to this view's root (a
             // shadow root when the host app is isolated, e.g. Filer).
-            root: /** @type {any} */ (e.target).getRootNode(),
+            root: (e.target as Node).getRootNode(),
           }),
       });
       // wireTileBehaviors stopPropagation prevents the grid-level click
@@ -382,7 +397,7 @@ export function createFolderView(opts: {
     grid.el.addEventListener("pointerup", () => syncSelectionFromGrid(grid.el));
 
     grid.el.addEventListener("contextmenu", (e) => {
-      const target = /** @type {HTMLElement} */ (e.target);
+      const target = e.target as HTMLElement;
       if (target.closest(".cb-folder-view-tile")) return;
       e.preventDefault();
       // Consume so the event doesn't reach document-level handlers
@@ -397,9 +412,9 @@ export function createFolderView(opts: {
   }
 
   function syncSelectionFromGrid(grid: Element) {
-    const next = new Set();
+    const next = new Set<string>();
     for (const tile of grid.querySelectorAll(".cb-folder-view-tile.is-selected")) {
-      const t = /** @type {HTMLElement} */ (tile);
+      const t = tile as HTMLElement;
       // Skip tiles that can't be a result: filtered-out files
       // (data-selectable=false) and navigate-only folders.
       if (t.dataset.selectable === "false" || t.dataset.navigateOnly === "true") continue;
@@ -410,7 +425,7 @@ export function createFolderView(opts: {
     if (!same) notifySelection();
   }
 
-  function buildTile(entry: { path: string; type: string; label: any; name: any; }, grid: HTMLElement) {
+  function buildTile(entry: FolderEntry, grid: HTMLElement) {
     const tile = document.createElement("div");
     tile.className = "cb-folder-view-tile";
     tile.dataset.path = entry.path;
@@ -444,7 +459,7 @@ export function createFolderView(opts: {
     const name = document.createElement("div");
     name.className = "cb-folder-view-name";
     name.dataset.role = "name";
-    name.textContent = entry.label || entry.name;
+    name.textContent = (entry.label || entry.name) as string;
     tile.appendChild(name);
 
     // Click/dblclick/contextmenu wiring (icon-tile.js's wireTileBehaviors)
@@ -459,8 +474,8 @@ export function createFolderView(opts: {
       getDragPaths: () => {
         if (!tile.classList.contains("is-selected")) return [entry.path];
         const paths = [...grid.querySelectorAll(".cb-folder-view-tile.is-selected")]
-          .map((t) => /** @type {HTMLElement} */ (t).dataset.path)
-          .filter(Boolean);
+          .map((t) => (t as HTMLElement).dataset.path)
+          .filter((p): p is string => Boolean(p));
         return paths.length > 1 ? paths : [entry.path];
       },
       onDragStart: ({ paths }) => {
@@ -484,7 +499,7 @@ export function createFolderView(opts: {
           for (const sp of srcPaths) await dropOnFolder(sp, targetPath);
         },
         {
-          accept: (sps: any[]) => sps.every((sp: any) => sp !== entry.path),
+          accept: (sps) => sps.every((sp) => sp !== entry.path),
           onExternalDrop: async (dt: DataTransfer) => {
             const files = await extractDropFiles(dt);
             if (files.length) await importDropFilesInto(files, targetPath);
@@ -501,13 +516,13 @@ export function createFolderView(opts: {
           const { openPathsWithDroplet } = await import("./scripting/droplets.ts");
           await openPathsWithDroplet(entry, srcPaths);
         },
-        { accept: (sps: any[]) => sps.every((sp: any) => sp !== entry.path) },
+        { accept: (sps) => sps.every((sp) => sp !== entry.path) },
       );
     }
     return tile;
   }
 
-  async function buildListBody(entries: readonly any[], listErr: { message: string; }) {
+  async function buildListBody(entries: readonly FolderEntry[], listErr: Error | null) {
     const { createTableGrid } = await import("../sdk/gui/table-grid.ts");
     const wrap = document.createElement("div");
     wrap.className = "cb-folder-view-list-wrap";
@@ -543,11 +558,11 @@ export function createFolderView(opts: {
     // Row selection. Honors `multi` for range/Cmd; single-pick clears on
     // every plain click. Declared before the grid so its onRowClick/
     // onRowDblClick callbacks (passed at construction) can close over it.
-    const entryPaths = new Set(entries.map((e: { path: any; }) => e.path));
+    const entryPaths = new Set(entries.map((e) => e.path));
     /** @type {Set<string>} */
     const sel: Set<string> = new Set();
     for (const p of selectionSet) if (entryPaths.has(p)) sel.add(p);
-    let anch: string = null;
+    let anch: string | null = null;
     for (const p of sel) {
       anch = p;
       break;
@@ -561,8 +576,8 @@ export function createFolderView(opts: {
     }
 
     const tableHost = document.createElement("div");
-    const grid = createTableGrid(tableHost, {
-      onRowClick: (/** @type {any} */ row: any, index, ev) => {
+    const grid = createTableGrid<FolderEntry>(tableHost, {
+      onRowClick: (row, index, ev) => {
         if (
           row.type === "folder"
             ? !acceptFolders
@@ -644,7 +659,7 @@ export function createFolderView(opts: {
     grid.setRowClass((r) => (sel.has(r.path) ? "is-selected" : null));
 
     grid.host.addEventListener("contextmenu", (e) => {
-      const trEl = /** @type {HTMLElement} */ (e.target).closest("tbody tr");
+      const trEl = (e.target as HTMLElement).closest("tbody tr");
       // Consume so the event doesn't reach document-level handlers
       // (e.g. the desktop's Toys/New menu) when hosted outside a window.
       e.stopPropagation();
@@ -655,14 +670,14 @@ export function createFolderView(opts: {
         });
         return;
       }
-      const idx = Array.prototype.indexOf.call(trEl.parentElement.children, trEl);
+      const idx = Array.prototype.indexOf.call(trEl.parentElement!.children, trEl);
       const rows = grid.getVisibleRows();
       const entry = rows[idx];
       if (!entry) return;
       e.preventDefault();
       openIconMenu(e.clientX, e.clientY, entry, {
-        onOpen: (en: any) => onOpen(en),
-        root: /** @type {any} */ (e.target).getRootNode(),
+        onOpen: (en) => onOpen(en as FolderEntry),
+        root: (e.target as Node).getRootNode(),
       });
     });
 
@@ -677,7 +692,7 @@ export function createFolderView(opts: {
           if (paths.length <= 1) return;
           const pathSet = new Set(paths);
           for (const otherTr of grid.host.querySelectorAll("tbody tr")) {
-            const idx = Array.prototype.indexOf.call(otherTr.parentElement.children, otherTr);
+            const idx = Array.prototype.indexOf.call(otherTr.parentElement!.children, otherTr);
             const rows = grid.getVisibleRows();
             const e = rows[idx];
             if (e && pathSet.has(e.path)) otherTr.classList.add("dragging");
@@ -701,7 +716,7 @@ export function createFolderView(opts: {
             for (const sp of srcPaths) await dropOnFolder(sp, entry.path);
           },
           {
-            accept: (sps: any[]) => sps.every((sp: any) => sp !== entry.path),
+            accept: (sps) => sps.every((sp) => sp !== entry.path),
             onExternalDrop: async (dt: DataTransfer) => {
               const files = await extractDropFiles(dt);
               if (files.length) await importDropFilesInto(files, entry.path);
@@ -724,7 +739,7 @@ export function createFolderView(opts: {
   const arrowNav = arrowKeyTileNav({
     getTiles: () => [...root.querySelectorAll(".cb-folder-view-tile")],
   });
-  function handleArrowKey(e: any) {
+  function handleArrowKey(e: KeyboardEvent) {
     const consumed = arrowNav(e);
     if (consumed) {
       // IconGrid's own container class (see buildIconBody) — the widget no
@@ -770,8 +785,8 @@ export function createFolderView(opts: {
   // Swap the entries override (array of VFS entries) and re-render. Pass
   // null to revert to the path-based listing. Used by Filer's Find to flip
   // the view between recursive search results and the live folder.
-  function setEntries(next: any[]) {
-    entriesOverride = Array.isArray(next) ? next : null;
+  function setEntries(next: unknown[] | null) {
+    entriesOverride = Array.isArray(next) ? (next as FolderEntry[]) : null;
     selectionSet.clear();
     _anchor = null;
     notifySelection();

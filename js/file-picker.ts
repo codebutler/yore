@@ -60,7 +60,8 @@ import { createFolderView, folderViewSheet } from "./folder-view.ts";
 import { createPathBar } from "./path-bar.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
 import { iconTileSheet } from "./icon-tile.ts";
-import { Widget } from "../sdk/gui/toolkit.ts";
+// Type-only — erased at runtime, so the lazy-toolkit boot rule below holds.
+import type { Input as InputWidget } from "../sdk/gui/toolkit.ts";
 
 // NOTE: the toolkit Tree/SplitView/ViewToggle + shared places store (both
 // `.ts`) are imported LAZILY inside pickPath(), not statically here.
@@ -81,7 +82,7 @@ function defaultTitleFor(mode: string) {
   return "Open File";
 }
 
-function basename(p: string | string[]) {
+function basename(p: string) {
   return p ? p.slice(p.lastIndexOf("/") + 1) : "";
 }
 
@@ -89,15 +90,15 @@ function basename(p: string | string[]) {
 // list. Returns an array of type strings to pass as selectableTypes, or null
 // (meaning "no positive filter"). A separate acceptFolders flag handles the
 // 'file' mode case (exclude folders) because selectableTypes is positive-only.
-function selectableTypesFor(mode: string, accept: string | any[]) {
+function selectableTypesFor(mode: string, accept: string[] | undefined) {
   if (accept && accept.length) return accept;
   if (mode === "directory") return ["folder"];
   return null; // 'file' and 'any' with no accept list have no positive filter
 }
 
-function loadView() {
+function loadView(): "list" | "icons" {
   const v = localStorage.getItem(VIEW_KEY);
-  return /** @type {'list' | 'icons'} */ (v === "list" ? "list" : "icons");
+  return v === "list" ? "list" : "icons";
 }
 function saveView(v: string) {
   try {
@@ -105,7 +106,21 @@ function saveView(v: string) {
   } catch {}
 }
 
-/** @param {{ title?: string, mode?: string, startPath?: string, okLabel?: string, accept?: string[], multi?: boolean, defaultName?: string, parent?: any }} [opts] */
+export interface PickPathOpts {
+  title?: string;
+  mode?: string;
+  startPath?: string;
+  okLabel?: string;
+  accept?: string[];
+  multi?: boolean;
+  defaultName?: string;
+  parent?: unknown;
+}
+
+// Overloads: a multi-select picker resolves to an array of paths, every
+// other mode to a single path (or null on cancel).
+export async function pickPath(opts: PickPathOpts & { multi: true }): Promise<string[] | null>;
+export async function pickPath(opts?: PickPathOpts): Promise<string | null>;
 export async function pickPath({
   title,
   mode = "any",
@@ -115,7 +130,7 @@ export async function pickPath({
   multi = false,
   defaultName = "",
   parent,
-}: { title?: string; mode?: string; startPath?: string; okLabel?: string; accept?: string[]; multi?: boolean; defaultName?: string; parent?: any; } = {}) {
+}: PickPathOpts = {}) {
   // Lazily pull in the `.ts` deps (see the import-section note above) — safe
   // here because pickPath only runs on user action, long after sw.js controls
   // the page and transpiles `.ts`.
@@ -127,19 +142,17 @@ export async function pickPath({
 
   let currentPath = startPath || "/";
   const viewModeSig = signal(loadView());
-  let selectedPaths = /** @type {Set<string>} */ (new Set());
-  let lastSelectedEntry = /** @type {any} */ (null);
+  let selectedPaths = new Set<string>();
+  let lastSelectedEntry: { path: string | null } | null = null;
   // In 'save' mode, the typed filename — the OK button keys off this
   // instead of a row selection, and the result is currentPath + name.
-  let nameInput: Widget = /** @type {any} */ (null);
+  let nameInput: InputWidget | null = null;
   // The dialog's primary-button handle (js/dialog.js's `.primary` — see the
   // module comment above). Assigned once `customDialog(...)` is called, at
   // the end of this function; every reference below is inside a closure
   // that only ever RUNS after that point (user interaction post-mount), so
   // the temporarily-null value here is never actually read.
-  let primaryCtl: { setEnabled: (arg0: boolean) => void; accept: () => void; } = /** @type {{ setEnabled: (v: boolean) => void, accept: () => void } | null} */ (
-    null
-  );
+  let primaryCtl: { setEnabled: (v: boolean) => void; accept: () => void } | null = null;
 
   /** @type {string[]} */
   const history: string[] = [currentPath];
@@ -198,7 +211,7 @@ export async function pickPath({
     primaryCtl?.setEnabled(enabled);
   }
 
-  function isEntrySelectable(entry: { type: string; }) {
+  function isEntrySelectable(entry: { type: string }) {
     if (mode === "directory") return entry.type === "folder";
     if (mode === "file") return entry.type !== "folder";
     if (accept && entry.type !== "folder") return accept.includes(entry.type);
@@ -208,7 +221,7 @@ export async function pickPath({
   // Save mode: a filename field below the listing. Navigate folders to
   // pick a destination directory; clicking a file copies its name into
   // the field (for overwrite).
-  let savebar = /** @type {any} */ (null);
+  let savebar: InstanceType<typeof Box> | null = null;
   if (mode === "save") {
     const label = new FieldLabel("Save As:").color(fg(0.85)).flexNone();
     nameInput = new Input({ bare: true })
@@ -308,7 +321,7 @@ export async function pickPath({
     multi: !!multi,
     selectableTypes: selectableTypesFor(mode, accept),
     acceptFolders: mode !== "file",
-    onOpen: (entry: { type: string; path: unknown; }) => {
+    onOpen: (entry: { type: string; path: string }) => {
       if (entry.type === "folder") {
         navigateTo(entry.path);
         return;
@@ -336,12 +349,12 @@ export async function pickPath({
       updatePrimary();
       primaryCtl?.accept();
     },
-    onSelectionChange: (paths: Set<unknown>) => {
+    onSelectionChange: (paths: Set<string>) => {
       selectedPaths = paths;
       if (mode === "save") {
         // Selecting a file copies its name into the field; the chosen
         // directory is just wherever the picker is currently parked.
-        let last = null;
+        let last: string | null = null;
         for (const p of paths) last = p;
         if (last) nameInput?.value(basename(last));
         updatePrimary();
@@ -350,7 +363,7 @@ export async function pickPath({
       // Track the most-recently-added path so single-pick callers get a
       // sensible "the focused row" answer at Enter time.
       if (paths.size > 0) {
-        let last = null;
+        let last: string | null = null;
         for (const p of paths) last = p;
         lastSelectedEntry = { path: last };
       } else {
@@ -414,7 +427,10 @@ export async function pickPath({
   // the keyboard broker BEFORE customDialog opens, so the dialog's own
   // handler (Enter=confirm / Escape=cancel) sits above us and wins those
   // keys; we only claim the arrows it leaves unhandled.
-  const offKeyNav = pushHandler("file-picker-nav", (e: { key: string; }) => {
+  // Cast: js/keyboard.ts's pushHandler still carries a call-site-union
+  // handler type mid-conversion; the real contract is (e: KeyboardEvent) =>
+  // boolean | void, which this handler satisfies.
+  const keyNavHandler = (e: KeyboardEvent) => {
     if (isTextInput(e)) return false;
     if (
       e.key !== "ArrowUp" &&
@@ -424,7 +440,11 @@ export async function pickPath({
     )
       return false;
     return view.handleArrowKey(e);
-  });
+  };
+  const offKeyNav = pushHandler(
+    "file-picker-nav",
+    keyNavHandler as Parameters<typeof pushHandler>[1],
+  );
 
   const dlg = customDialog({
     title: title || defaultTitleFor(mode),
@@ -442,7 +462,11 @@ export async function pickPath({
   // `.primary` is live the instant `customDialog(...)` returns (see
   // js/dialog.js) — every closure above that reads `primaryCtl` only runs
   // later, on user interaction, so this assignment always lands first.
-  primaryCtl = /** @type {any} */ (dlg).primary;
+  // customDialog's returned promise carries the live `.primary` handle
+  // (see the module comment above) — recover it structurally.
+  primaryCtl = (
+    dlg as unknown as { primary: { setEnabled: (v: boolean) => void; accept: () => void } }
+  ).primary;
   const ok = await dlg;
   offKeyNav();
   pathBar.destroy(); // pop the path-edit handler if the dialog closed mid-edit
@@ -460,6 +484,8 @@ export async function pickPath({
   }
   if (selectedPaths.size === 0) return null;
   if (multi) return [...selectedPaths];
-  const last = lastSelectedEntry?.path;
+  // Cast: TS's flow analysis can't see the closure assignments above and
+  // narrows the initial null; the declared type is the truth here.
+  const last = (lastSelectedEntry as { path: string | null } | null)?.path;
   return last || null;
 }

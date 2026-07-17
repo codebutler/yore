@@ -57,7 +57,7 @@ const DOC_MIMES = new Set([
 ]);
 
 /** @param {string} mime @returns {'audio'|'image'|'video'|'doc'|'archive'|null} */
-export function kindForMime(mime: string): 'audio' | 'image' | 'video' | 'doc' | 'archive' | null {
+export function kindForMime(mime: string): "audio" | "image" | "video" | "doc" | "archive" | null {
   if (!mime) return null;
   if (mime.startsWith("audio/")) return "audio";
   if (mime.startsWith("image/")) return "image";
@@ -85,7 +85,10 @@ const NO_INFO_MIMES = new Set(["application/octet-stream", "inode/x-empty"]);
  *   per input: the detection, or null when libmagic learned nothing
  *   (empty file / bare "data").
  */
-export function sniffBatchSync(module: WebAssembly.Module, buffers: Uint8Array[]): Array<{ mime: string; description: string; kind: string | null; } | null> {
+export function sniffBatchSync(
+  module: WebAssembly.Module,
+  buffers: Uint8Array[],
+): Array<{ mime: string; description: string; kind: string | null } | null> {
   const mem = new MemVfs();
   const names = buffers.map((_, i) => `/f${i}`);
   for (let i = 0; i < buffers.length; i++) {

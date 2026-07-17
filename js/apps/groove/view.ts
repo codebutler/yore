@@ -51,7 +51,8 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
     voices: VOICES as unknown as readonly SequencerVoice[],
     getBpm: () => bpm,
     ensureAudio,
-    getAudioCtx,
+    // The sequencer only calls this after ensureAudio(), so the context exists.
+    getAudioCtx: () => getAudioCtx()!,
     getMasterGain,
   });
   const { playing, playhead: currentStep } = seq;

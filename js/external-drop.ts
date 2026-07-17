@@ -47,10 +47,14 @@ export async function extractDropFiles(dataTransfer: DataTransfer) {
       if (item.kind !== "file") continue;
       const file = item.getAsFile();
       if (!file) continue;
-      let handleP = null;
+      let handleP: Promise<FileSystemHandle | null> | null = null;
+      // getAsFileSystemHandle is Chromium-only — not in lib.dom yet.
+      const it = item as DataTransferItem & {
+        getAsFileSystemHandle?: () => Promise<FileSystemHandle | null>;
+      };
       try {
-        if (typeof item.getAsFileSystemHandle === "function") {
-          handleP = item.getAsFileSystemHandle();
+        if (typeof it.getAsFileSystemHandle === "function") {
+          handleP = it.getAsFileSystemHandle();
         }
       } catch {
         handleP = null;
@@ -59,7 +63,7 @@ export async function extractDropFiles(dataTransfer: DataTransfer) {
     }
     const out = [];
     for (const { file, handleP } of pending) {
-      let handle = null;
+      let handle: FileSystemHandle | null = null;
       if (handleP) {
         try {
           const h = await handleP;
@@ -84,14 +88,14 @@ export async function extractDropFiles(dataTransfer: DataTransfer) {
 // fallback for the catch-all `file` type where there's no per-type
 // curated glyph. Image/audio/video/note get their glyphs from
 // icon-glyph.js based on `type`.
-const KIND_ICONS = {
+const KIND_ICONS: Record<string, string> = {
   audio: "px-volume-1",
   video: "px-video",
   image: "px-image",
   doc: "px-file-text",
   archive: "px-archive",
 };
-function iconForKindMime(kind: string | number, mime: string) {
+function iconForKindMime(kind: string | null, mime: string) {
   if (kind && KIND_ICONS[kind]) return KIND_ICONS[kind];
   if (mime === "application/pdf") return "px-file-text";
   return "px-file";
@@ -100,7 +104,7 @@ function iconForKindMime(kind: string | number, mime: string) {
 // Drop the trailing extension off a filename so the entry name reads
 // the way other VFS entries do. Leading dots stay (".env" → ".env"),
 // and an extensionless name is returned unchanged.
-function stripExt(name: string | string[]) {
+function stripExt(name: string) {
   if (!name) return "untitled";
   const dot = name.lastIndexOf(".");
   if (dot <= 0) return name;
@@ -111,7 +115,7 @@ function stripExt(name: string | string[]) {
 // run sniffMagic (real libmagic wants a deeper head than a signature
 // table did; SNIFF_HEAD_BYTES covers offsets like ISO9660's 32 KB).
 // Returns null on read failure or empty file.
-async function readMagicBytes(file: { slice: (arg0: number, arg1: number) => any; size: number; }, n = SNIFF_HEAD_BYTES) {
+async function readMagicBytes(file: Blob, n = SNIFF_HEAD_BYTES) {
   try {
     const slice = file.slice(0, Math.min(n, file.size));
     const buf = await slice.arrayBuffer();
@@ -135,7 +139,7 @@ function readAsDataURL(blob: Blob) {
 // vector content onto its canvas.
 const PAINT_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"]);
 
-function makeBlob(file: { slice: (arg0: number, arg1: any, arg2: any) => any; size: any; }, mime: any) {
+function makeBlob(file: Blob, mime: string) {
   // Slice clones the bytes into a detached Blob — clipping the
   // lifetime to userFS instead of keeping the DataTransferItem alive.
   return file.slice(0, file.size, mime);
@@ -237,7 +241,10 @@ export async function recordForFile(file: File) {
 // type (note / image / music / movie / file). Returns the absolute
 // paths of the successful writes (in input order — gaps for failures,
 // so callers shouldn't index-align with `extracted`).
-export async function importDropFilesInto(extracted: { file: any; handle: any; }[], destFolder: string) {
+export async function importDropFilesInto(
+  extracted: { file: File; handle: FileSystemHandle | null }[],
+  destFolder: string,
+) {
   const paths = [];
   for (const { file, handle } of extracted) {
     let built;
@@ -253,7 +260,7 @@ export async function importDropFilesInto(extracted: { file: any; handle: any; }
     // Handle only helps blob-backed records; text/image converted to
     // editable native records no longer reference the live OS file.
     if (handle && (record.type === "music" || record.type === "movie" || record.type === "file")) {
-      record.handle = handle;
+      (record as { handle?: unknown }).handle = handle;
     }
     try {
       await vfsWrite(dst, record);

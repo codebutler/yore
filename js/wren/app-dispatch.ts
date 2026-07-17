@@ -28,8 +28,59 @@
 // stdlib glue can wrap them in the {__err:{code, message}} envelope every
 // other stdlib host method already uses.
 
+import type { WindowEl } from "../window-manager/window-el.ts";
+
 const _VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 const WINDOWED_KINDS = new Set(["app"]);
+
+// A {app, id} handle as vended to the Wren-side Win proxy (arrives back
+// via JSON, so fields are only trusted after the null checks).
+type WinRef = { app?: string | null; id?: unknown } | null | undefined;
+
+// The injected dependency shapes (method syntax on purpose — the real
+// modules' narrower DOM-typed signatures stay assignable).
+type DispatchAppEntry = {
+  label?: string;
+  kind?: string;
+  category?: string;
+  icon?: string | null;
+  scripting?: () => unknown;
+  verbs?: Record<string, unknown>;
+  events?: Record<string, unknown>;
+  scriptClass?: string;
+};
+type DispatchRegistry = {
+  APPS: Record<string, DispatchAppEntry>;
+  openApp(id: string): unknown;
+  quitApp(id: string): unknown;
+  killApp(id: string): unknown;
+  loadAppModule(id: string): Promise<unknown>;
+  appWindows(id: string): WindowEl[];
+  listRunningProcesses(): Array<{ id: string }>;
+  isAppActive(id: string): boolean;
+};
+type DispatchWm = {
+  activateWindow(win: WindowEl): void;
+  restoreWindow?(win: WindowEl): void;
+  frontmostWindow?(app: string): WindowEl | null | undefined;
+  clampToViewport?(win: WindowEl, left: number, top: number): { left: number; top: number };
+};
+// The slice of a normalized verb declaration the dispatcher reads/relays.
+type VerbDeclLike = { args?: Record<string, unknown>; jsMethod?: string; raises?: boolean };
+type DictionaryLike = {
+  getVerbDecl(
+    apps: Record<string, DispatchAppEntry>,
+    appId: string,
+    verb: string,
+  ): VerbDeclLike | null;
+  validateArgs(decl: VerbDeclLike, args: unknown, ctx?: string): unknown;
+};
+
+// A lazily-loaded scripting module: named verb handlers plus an optional
+// `schemas` table of Zod-like validators.
+type ScriptingModuleLike = {
+  schemas?: Record<string, { safeParse?: unknown } | undefined>;
+} & Record<string, unknown>;
 
 class DispatchError extends Error {
   constructor(code: string, message: string) {
@@ -37,29 +88,33 @@ class DispatchError extends Error {
     this.code = code;
   }
 }
-const fail = (code: string, message: string) => {
+// Explicitly annotated so control-flow analysis treats calls as
+// never-returning (an inferred arrow type doesn't qualify).
+const fail: (code: string, message: string) => never = (code, message) => {
   throw new DispatchError(code, message);
 };
 
 // Format a Zod parse error into a one-line BAD_ARGS message. Duck-typed on the
 // `.issues` shape so we don't import zod here (the scripting module owns it).
-function formatZodIssues(error: { issues: any[]; }) {
-  const issues = error?.issues || [];
+function formatZodIssues(error: unknown) {
+  const issues =
+    (error as { issues?: Array<{ path?: Array<string | number>; message?: string }> })?.issues ||
+    [];
   return (
     issues
-      .map((i: { path: any[]; message: any; }) => (i.path?.length ? `${i.path.join(".")}: ${i.message}` : i.message))
+      .map((i) => (i.path?.length ? `${i.path.join(".")}: ${i.message}` : i.message))
       .join("; ") || "invalid arguments"
   );
 }
 
-function entryOrThrow(registry: { APPS: { [x: string]: any; }; }, id: string | number) {
+function entryOrThrow(registry: DispatchRegistry, id: string) {
   const entry = registry.APPS[id];
   if (!entry) fail("UNKNOWN_APP", `no app "${id}"`);
   return entry;
 }
 
-function assertWindowed(entry: { kind: string; }, id: any, verb: string) {
-  if (!WINDOWED_KINDS.has(entry.kind)) {
+function assertWindowed(entry: DispatchAppEntry, id: string, verb: string) {
+  if (!WINDOWED_KINDS.has(entry.kind || "")) {
     fail("KIND_MISMATCH", `${id} is a ${entry.kind}, "${verb}" requires a windowed app`);
   }
 }
@@ -70,7 +125,7 @@ function assertWindowed(entry: { kind: string; }, id: any, verb: string) {
 // inode); uncached ones (Filer's per-folder, Buzz IM windows) get a
 // fresh `w_<random>` stamped lazily on first snapshot. Stable until the
 // element is removed from the DOM.
-export function ensureWindowId(winEl: { dataset: { instanceKey: any; scriptId: string; }; }) {
+export function ensureWindowId(winEl: WindowEl | null | undefined) {
   if (winEl?.dataset?.instanceKey) return winEl.dataset.instanceKey;
   if (winEl?.dataset?.scriptId) return winEl.dataset.scriptId;
   if (winEl?.dataset) {
@@ -85,7 +140,7 @@ export function ensureWindowId(winEl: { dataset: { instanceKey: any; scriptId: s
 // field falls back to `name` because most windowed apps stamp their
 // title there (per-app fixed) — `label` is only set when the per-instance
 // rename overrides it (Filer folders, document apps).
-function snapshotWindow(winEl: { getBoundingClientRect: () => { left: number; top: number; width: number; height: number; }; getAttribute: (arg0: string) => any; classList: { contains: (arg0: string) => any; }; }) {
+function snapshotWindow(winEl: WindowEl) {
   const r = winEl.getBoundingClientRect?.() || { left: 0, top: 0, width: 0, height: 0 };
   return {
     id: ensureWindowId(winEl),
@@ -104,7 +159,7 @@ function snapshotWindow(winEl: { getBoundingClientRect: () => { left: number; to
 const WINDOW_SETTABLE_PROPS = new Set(["title", "bounds"]);
 const WINDOW_READ_ONLY_PROPS = new Set(["group", "app", "id", "label", "minimized", "focused"]);
 
-export function validateWindowSet(prop: string, value: any[]) {
+export function validateWindowSet(prop: string, value: unknown) {
   if (!WINDOW_SETTABLE_PROPS.has(prop)) {
     if (WINDOW_READ_ONLY_PROPS.has(prop)) {
       fail("WINDOW_PROP_READ_ONLY", `window property "${prop}" is read-only`);
@@ -117,7 +172,7 @@ export function validateWindowSet(prop: string, value: any[]) {
   if (prop === "bounds") {
     const ok = Array.isArray(value) && value.length === 4 && value.every((n) => Number.isFinite(n));
     if (!ok) fail("BAD_ARGS", `bounds must be [x, y, w, h] numbers (got ${JSON.stringify(value)})`);
-    const [, , w, h] = value;
+    const [, , w, h] = value as number[];
     if (w <= 0 || h <= 0) fail("BAD_ARGS", `bounds width/height must be positive (got ${w}x${h})`);
   }
 }
@@ -149,15 +204,6 @@ export function isStandardVerb(verb: string) {
  * the Wren stdlib wires it (js/scripting/permissions.js) — Butler's
  * tell_app tool and in-realm direct callers stay ungated.
  */
-/**
- * @param {{
- *   registry: any,
- *   wm: any,
- *   serialize?: (v: any) => any,
- *   dictionary?: { getVerbDecl: (apps: any, appId: any, verb: any) => any, validateArgs: (decl: any, args: any, ctx?: string) => any } | null,
- *   checkPermission?: ((id: any, verb: any, label: any) => Promise<void>) | null,
- * }} opts
- */
 export function createAppDispatcher({
   registry,
   wm,
@@ -165,13 +211,13 @@ export function createAppDispatcher({
   dictionary = null,
   checkPermission = null,
 }: {
-        registry: any;
-        wm: any;
-        serialize?: (v: any) => any;
-        dictionary?: { getVerbDecl: (apps: any, appId: any, verb: any) => any; validateArgs: (decl: any, args: any, ctx?: string) => any; } | null;
-        checkPermission?: ((id: any, verb: any, label: any) => Promise<void>) | null;
-    }) {
-  async function gate(id: string | number, verb: string) {
+  registry: DispatchRegistry;
+  wm: DispatchWm;
+  serialize?: (v: unknown) => unknown;
+  dictionary?: DictionaryLike | null;
+  checkPermission?: ((id: string, verb: string, label: unknown) => Promise<void>) | null;
+}) {
+  async function gate(id: string, verb: string) {
     if (!checkPermission) return;
     await checkPermission(id, verb, registry.APPS[id]?.label || id);
   }
@@ -181,8 +227,8 @@ export function createAppDispatcher({
   // tell and cached, so a verb's implementation stays out of the create()
   // instance. Intent methods that double as verbs (Mail.openCompose) keep
   // resolving off the instance via the fallback in intentCall.
-  const scriptingModules = new Map();
-  function loadScripting(id: string | number) {
+  const scriptingModules = new Map<string, Promise<unknown>>();
+  function loadScripting(id: string) {
     const thunk = registry.APPS[id]?.scripting;
     if (!thunk) return Promise.resolve(null);
     if (!scriptingModules.has(id)) scriptingModules.set(id, Promise.resolve(thunk()));
@@ -191,13 +237,13 @@ export function createAppDispatcher({
   // ── Window targeting (issue #440) ──────────────────────────────────
   // Un-minimize + raise a window so a verb's effect is visible. restoreWindow
   // already brings to front, so the two branches never double-raise.
-  async function raiseWindow(winEl: { classList: { contains: (arg0: string) => any; }; dataset: { closed: any; }; }) {
+  async function raiseWindow(winEl: WindowEl | null | undefined) {
     if (!winEl) return;
     // dataset.closed covers a hidden window still mid-fade (hideWindowGroup
     // adds .minimized only after the fade-out completes).
     if (winEl.classList?.contains("minimized") || winEl.dataset?.closed) {
       const restore = wm.restoreWindow || (await import("../window-actions.ts")).restoreWindow;
-      restore(winEl);
+      restore(winEl as HTMLElement);
     } else {
       wm.activateWindow(winEl);
     }
@@ -206,20 +252,20 @@ export function createAppDispatcher({
   // The window a windowless tell should show its effect on: focus order
   // when the WM lookup is injected (matches toolkit apps' active()), else
   // the .active window, else the most recently opened.
-  function frontWindowOf(id: any) {
+  function frontWindowOf(id: string) {
     if (wm.frontmostWindow) {
       const w = wm.frontmostWindow(id);
       if (w && !w.dataset?.closed) return w;
     }
     const wins = registry.appWindows(id);
-    return wins.find((w: { classList: { contains: (arg0: string) => any; }; }) => w.classList?.contains("active")) || wins[wins.length - 1] || null;
+    return wins.find((w) => w.classList?.contains("active")) || wins[wins.length - 1] || null;
   }
 
   // Resolve an explicit `opts.window` selector — a stable window id
   // (instanceKey / scriptId, as vended by App.windows / Butler's list_open)
   // or a window title. Throws UNKNOWN_WINDOW listing what IS open so a
   // caller (or LLM) can self-correct.
-  function resolveNamedWindow(id: any, selector: any) {
+  function resolveNamedWindow(id: string, selector: string) {
     const wins = registry.appWindows(id);
     for (const w of wins) {
       if (ensureWindowId(w) === selector) return w;
@@ -229,7 +275,7 @@ export function createAppDispatcher({
       if (title === selector) return w;
     }
     const open = wins
-      .map((w: { getAttribute: (arg0: string) => any; }) => w.getAttribute?.("label") || w.getAttribute?.("name") || ensureWindowId(w))
+      .map((w) => w.getAttribute?.("label") || w.getAttribute?.("name") || ensureWindowId(w))
       .filter(Boolean);
     fail(
       "UNKNOWN_WINDOW",
@@ -239,7 +285,7 @@ export function createAppDispatcher({
 
   // ── Registry queries ───────────────────────────────────────────────
   function listApps() {
-    const running = new Set();
+    const running = new Set<string>();
     for (const row of registry.listRunningProcesses()) running.add(row.id);
     const out = [];
     for (const [id, entry] of Object.entries(registry.APPS)) {
@@ -255,11 +301,11 @@ export function createAppDispatcher({
     return out;
   }
 
-  function exists(id: string | number) {
+  function exists(id: string) {
     return !!registry.APPS[id];
   }
 
-  function isRunning(id: string | number) {
+  function isRunning(id: string) {
     if (!registry.APPS[id]) return false;
     for (const row of registry.listRunningProcesses()) {
       if (row.id === id) return true;
@@ -273,80 +319,83 @@ export function createAppDispatcher({
   // mod.show() (many callers don't care), but scripts need deterministic
   // completion ("App.launch then App.windows" must see the mounted window).
   // For visuals we still go through openApp so mutual exclusion holds.
-  async function launch(id: any) {
+  async function launch(id: string) {
     const entry = entryOrThrow(registry, id);
     await gate(id, "launch");
-    if (WINDOWED_KINDS.has(entry.kind)) {
-      const mod = await registry.loadAppModule(id);
-      if (typeof mod.show !== "function") {
+    if (WINDOWED_KINDS.has(entry.kind || "")) {
+      const mod = (await registry.loadAppModule(id)) as Record<string, unknown>;
+      const showFn = mod.show;
+      if (typeof showFn !== "function") {
         fail("VERB_NOT_IMPLEMENTED", `${id} doesn't export show()`);
       }
-      await mod.show();
+      await showFn();
     } else {
       await registry.openApp(id);
     }
   }
 
-  async function activate(id: any) {
+  async function activate(id: string) {
     const entry = entryOrThrow(registry, id);
     await gate(id, "activate");
     await launch(id);
     // For windowed apps, also bring a window to the front. Visual kinds
     // are already foreground by virtue of starting.
-    if (WINDOWED_KINDS.has(entry.kind)) {
+    if (WINDOWED_KINDS.has(entry.kind || "")) {
       const wins = registry.appWindows(id);
-      const first = wins.find((w: { classList: { contains: (arg0: string) => any; }; }) => !w.classList?.contains("minimized")) || wins[0];
+      const first = wins.find((w) => !w.classList?.contains("minimized")) || wins[0];
       if (first) wm.activateWindow(first);
     }
   }
 
-  async function quit(id: any) {
+  async function quit(id: string) {
     entryOrThrow(registry, id);
     await gate(id, "quit");
     await registry.quitApp(id);
   }
 
-  async function kill(id: any) {
+  async function kill(id: string) {
     entryOrThrow(registry, id);
     await gate(id, "kill");
     registry.killApp(id);
   }
 
-  async function show(id: any) {
+  async function show(id: string) {
     const entry = entryOrThrow(registry, id);
     assertWindowed(entry, id, "show");
     await gate(id, "show");
-    const mod = await registry.loadAppModule(id);
-    if (typeof mod.show !== "function") {
+    const mod = (await registry.loadAppModule(id)) as Record<string, unknown>;
+    const showFn = mod.show;
+    if (typeof showFn !== "function") {
       fail("VERB_NOT_IMPLEMENTED", `${id} doesn't export show()`);
     }
-    await mod.show();
+    await showFn();
   }
 
-  async function hide(id: any) {
+  async function hide(id: string) {
     const entry = entryOrThrow(registry, id);
     assertWindowed(entry, id, "hide");
     await gate(id, "hide");
-    const mod = await registry.loadAppModule(id);
-    if (typeof mod.hide !== "function") {
+    const mod = (await registry.loadAppModule(id)) as Record<string, unknown>;
+    const hideFn = mod.hide;
+    if (typeof hideFn !== "function") {
       fail("VERB_NOT_IMPLEMENTED", `${id} doesn't export hide()`);
     }
-    await mod.hide();
+    await hideFn();
   }
 
-  function isVisible(id: any) {
+  function isVisible(id: string) {
     const entry = entryOrThrow(registry, id);
     assertWindowed(entry, id, "isVisible");
     return registry.isAppActive(id);
   }
 
-  function windows(id: any) {
+  function windows(id: string) {
     const entry = entryOrThrow(registry, id);
     assertWindowed(entry, id, "windows");
     return registry.appWindows(id).map(snapshotWindow);
   }
 
-  function windowCount(id: any) {
+  function windowCount(id: string) {
     return windows(id).length;
   }
 
@@ -356,7 +405,7 @@ export function createAppDispatcher({
   // "this window has been closed since the ref was minted" gracefully:
   // missing → UNKNOWN_WINDOW; the script can wrap in Fiber.try() to
   // tolerate races.
-  function resolveWinRef(ref: { app: any; id: any; }) {
+  function resolveWinRef(ref: WinRef) {
     const app = ref?.app;
     const id = ref?.id;
     if (!app || id == null) {
@@ -370,14 +419,14 @@ export function createAppDispatcher({
     fail("UNKNOWN_WINDOW", `${app}#${id} not found (closed since vended?)`);
   }
 
-  function getWindow(ref: any) {
+  function getWindow(ref: WinRef) {
     const winEl = resolveWinRef(ref);
     return snapshotWindow(winEl);
   }
 
-  async function actOnWindow(ref: { app: any; }, method: any) {
+  async function actOnWindow(ref: WinRef, method: string) {
     const winEl = resolveWinRef(ref);
-    await gate(ref.app, method);
+    await gate(ref?.app || "", method);
     // Lazy-load to dodge a startup cycle: the window-actions module
     // depends on a bunch of UI plumbing we don't want at app-dispatch
     // load time.
@@ -385,16 +434,16 @@ export function createAppDispatcher({
     const wins = await import("../windows.ts");
     switch (method) {
       case "close":
-        await wa.closeWindow(winEl);
+        await wa.closeWindow(winEl as HTMLElement);
         return null;
       case "focus":
-        wins.activateWindow(winEl);
+        wins.activateWindow(winEl as HTMLElement);
         return null;
       case "minimize":
-        wa.minimizeWindow(winEl);
+        wa.minimizeWindow(winEl as HTMLElement);
         return null;
       case "restore":
-        wa.restoreWindow(winEl);
+        wa.restoreWindow(winEl as HTMLElement);
         return null;
       default:
         fail("UNKNOWN_VERB", `window method "${method}" not supported`);
@@ -405,25 +454,26 @@ export function createAppDispatcher({
   // is pure (bun-testable); the bounds clamp goes through the injected
   // wm.clampToViewport (real impl: window-manager's helper) so a script
   // can't strand a window's titlebar off-screen.
-  async function setWindowProp(ref: { app: any; id: any; }, prop: any, value: { map: (arg0: (n: any) => number) => [any, any, any, any]; }) {
+  async function setWindowProp(ref: WinRef, prop: string, value: unknown) {
     validateWindowSet(prop, value);
     const winEl = resolveWinRef(ref);
-    await gate(ref.app, "window.set");
+    await gate(ref?.app || "", "window.set");
     switch (prop) {
       case "title": {
         if (typeof winEl.setTitle !== "function") {
-          fail("WINDOW_PROP_READ_ONLY", `${ref.app}#${ref.id} doesn't support retitling`);
+          fail("WINDOW_PROP_READ_ONLY", `${ref?.app}#${ref?.id} doesn't support retitling`);
         }
-        winEl.setTitle(value);
+        winEl.setTitle(value as string); // validateWindowSet proved string
         break;
       }
       case "bounds": {
-        const [x, y, w, h] = value.map((n: number) => Math.round(n));
+        const [x, y, w, h] = (value as number[]).map((n) => Math.round(n));
         winEl.style.width = w + "px";
         winEl.style.height = h + "px";
         // applyHeight reflows the collapse/body split on cb-window; absent
-        // on test stubs.
-        winEl.applyHeight?.();
+        // on test stubs. (Historically zero-arg — WindowEl's declaration
+        // models the legacy height param, so widen for the bare call.)
+        (winEl.applyHeight as (() => void) | undefined)?.();
         const pos = wm.clampToViewport ? wm.clampToViewport(winEl, x, y) : { left: x, top: y };
         winEl.style.left = pos.left + "px";
         winEl.style.top = pos.top + "px";
@@ -453,10 +503,10 @@ export function createAppDispatcher({
   //     targeting every app already uses picks exactly that window. Omitted →
   //     today's frontmost behavior. Intent verbs only — Standard Suite verbs
   //     are app-level (use the Win proxy's focus/minimize for those).
-  /** @param {any} [opts] */
-  async function tell(id: any, verb: string, args: any, opts: any = null) {
+  async function tell(id: string, verb: string, args: unknown, opts: unknown = null) {
     entryOrThrow(registry, id);
-    const timeout = opts?.timeout ?? null;
+    const o = opts as { timeout?: unknown; window?: unknown } | null | undefined;
+    const timeout = o?.timeout ?? null;
     if (
       timeout != null &&
       (typeof timeout !== "number" || !Number.isFinite(timeout) || timeout <= 0)
@@ -466,7 +516,7 @@ export function createAppDispatcher({
         `opts.timeout must be a positive number of milliseconds (got ${JSON.stringify(timeout)})`,
       );
     }
-    const windowSel = opts?.window ?? null;
+    const windowSel = o?.window ?? null;
     if (windowSel != null && typeof windowSel !== "string") {
       fail(
         "BAD_ARGS",
@@ -485,7 +535,7 @@ export function createAppDispatcher({
         standardCall(id, verb, args)
       : intentCall(id, verb, args, windowSel);
     if (timeout == null) return await call;
-    let timer;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const expiry = new Promise((_, reject) => {
       timer = setTimeout(
         () => reject(new DispatchError("TIMEOUT", `${id}.${verb} exceeded ${timeout}ms`)),
@@ -502,7 +552,12 @@ export function createAppDispatcher({
     }
   }
 
-  async function intentCall(id: any, verb: string | number, args: any, windowSel = null) {
+  async function intentCall(
+    id: string,
+    verb: string,
+    args: unknown,
+    windowSel: string | null = null,
+  ) {
     // Every non-standard tell is a control verb — gate before loading
     // the app module so a denied script doesn't even boot the target.
     await gate(id, verb);
@@ -512,9 +567,10 @@ export function createAppDispatcher({
     // gate so a denied script never mutates window state.
     const targetWin = windowSel != null ? resolveNamedWindow(id, windowSel) : null;
     if (targetWin) await raiseWindow(targetWin);
-    const mod = await registry.loadAppModule(id);
-    const handlers = await loadScripting(id);
-    const pick = (name: string | number) => (typeof handlers?.[name] === "function" ? handlers[name] : mod[name]);
+    const mod = (await registry.loadAppModule(id)) as Record<string, unknown>;
+    const handlers = (await loadScripting(id)) as ScriptingModuleLike | null;
+    const pick = (name: string) =>
+      typeof handlers?.[name] === "function" ? handlers[name] : mod[name];
     const decl = dictionary?.getVerbDecl ? dictionary.getVerbDecl(registry.APPS, id, verb) : null;
     const jsMethod = decl?.jsMethod || verb;
     const fn = pick(jsMethod);
@@ -532,10 +588,14 @@ export function createAppDispatcher({
     const schema = handlers?.schemas?.[verb];
     let validatedArgs = args;
     if (schema && typeof schema.safeParse === "function") {
-      const r = schema.safeParse(args ?? {});
+      const r = schema.safeParse(args ?? {}) as {
+        success: boolean;
+        data?: unknown;
+        error?: unknown;
+      };
       if (!r.success) fail("BAD_ARGS", `${id}.${verb}: ${formatZodIssues(r.error)}`);
       validatedArgs = r.data;
-    } else if (decl) {
+    } else if (decl && dictionary) {
       validatedArgs = dictionary.validateArgs(decl, args, `${id}.${verb}`);
     }
     const result = await fn(validatedArgs);
@@ -556,7 +616,7 @@ export function createAppDispatcher({
     return serialize(result);
   }
 
-  async function standardCall(id: any, verb: any, _args: any) {
+  async function standardCall(id: string, verb: string, _args: unknown) {
     switch (verb) {
       case "launch":
         await launch(id);

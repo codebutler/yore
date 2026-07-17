@@ -242,7 +242,7 @@ export async function start(handlers: WireHandlers = {}) {
   await loadIdentity();
 
   const trystero = getTrystero();
-  room = trystero.joinRoom({ appId: APP_ID }, ROOM);
+  room = trystero.joinRoom({ appId: APP_ID }, ROOM) as unknown as TrysteroRoom;
 
   const [,] = makeAction(ACT_HELLO); // owned by presence; placeholder
   const [sndSrch] = makeAction<SearchQueryPayload>(ACT_SEARCH, handleSearchQuery);
@@ -287,22 +287,25 @@ export async function start(handlers: WireHandlers = {}) {
     pong: (p: PingPongPayload, peerId: string) => sndPong(p, peerId),
   });
 
-  presence = installPresenceProtocol(room, {
-    action: ACT_HELLO,
-    heartbeatMs: HEARTBEAT_MS,
-    build: () => {
-      const id = currentIdentity();
-      if (!id) return null;
-      return {
-        v: PROTOCOL_VERSION,
-        pubkey: id.signingPubkey,
-        screenName: id.screenName || "anon",
-        libCount: library.size(),
-        ts: Date.now(),
-      };
+  presence = installPresenceProtocol(
+    room as unknown as Parameters<typeof installPresenceProtocol>[0],
+    {
+      action: ACT_HELLO,
+      heartbeatMs: HEARTBEAT_MS,
+      build: () => {
+        const id = currentIdentity();
+        if (!id) return null;
+        return {
+          v: PROTOCOL_VERSION,
+          pubkey: id.signingPubkey,
+          screenName: id.screenName || "anon",
+          libCount: library.size(),
+          ts: Date.now(),
+        };
+      },
+      recv: (payload: unknown, peerId: string) => peerState.upsert(peerId, payload as HelloPayload),
     },
-    recv: (payload: HelloPayload, peerId: string) => peerState.upsert(peerId, payload),
-  });
+  );
 
   room?.onPeerLeave?.((peerId: string) => peerState.drop(peerId));
 

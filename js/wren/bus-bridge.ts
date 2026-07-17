@@ -26,12 +26,12 @@
 // right VM.
 
 class BusError extends Error {
-  constructor(code: any, message: string) {
+  constructor(code: string, message: string) {
     super(message);
     this.code = code;
   }
 }
-const fail = (code: string, message: string) => {
+const fail = (code: string, message: string): never => {
   throw new BusError(code, message);
 };
 
@@ -54,20 +54,20 @@ export function createBusBridge({
   sanitize = (v) => v,
   onWarn = (err, topic) => console.warn("[bus-bridge]", topic, err),
 }: {
-        vmInterpret: (src: string) => Promise<number>;
-        bus: {
-            on: (topic: string, fn: (payload: unknown) => void) => () => void;
-            emit: (topic: string, payload: unknown) => void;
-        };
-        isPublic: (topic: string) => boolean;
-        isEmittable: (topic: string) => boolean;
-        sanitize?: (payload: unknown) => unknown;
-        onWarn?: (err: unknown, topic: string) => void;
-    }) {
+  vmInterpret: (src: string) => Promise<number>;
+  bus: {
+    on: (topic: string, fn: (payload: unknown) => void) => () => void;
+    emit: (topic: string, payload: unknown) => void;
+  };
+  isPublic: (topic: string) => boolean;
+  isEmittable: (topic: string) => boolean;
+  sanitize?: (payload: unknown) => unknown;
+  onWarn?: (err: unknown, topic: string) => void;
+}) {
   /** id → { topic, unsub }. id matches the Wren-side handler id. */
-  const subs = new Map();
+  const subs = new Map<number, { topic: string; unsub: () => void }>();
   /** id → unsub for wildcard onAny handlers (no fixed topic). */
-  const anySubs = new Map();
+  const anySubs = new Map<number, { unsub: () => void }>();
   let disposed = false;
 
   // Serialize a payload safely for embedding inside Wren source. The
@@ -85,27 +85,27 @@ export function createBusBridge({
     return JSON.stringify(JSON.stringify(safe == null ? null : safe)).replace(/%/g, "\\%");
   }
 
-  function deliver(id: any, topic: string, payload: unknown) {
+  function deliver(id: number, topic: string, payload: unknown) {
     if (disposed) return;
     const wrenSrc = `BusDispatch_.fire(${id}, ${asWrenStringLiteral(payload)})`;
     // Tail-queued; can't overlap with the current interpret.
     Promise.resolve(vmInterpret(wrenSrc)).catch((e) => onWarn(e, topic));
   }
 
-  function deliverAny(id: any, topic: string, payload: unknown) {
+  function deliverAny(id: number, topic: string, payload: unknown) {
     if (disposed) return;
     const wrenSrc = `BusDispatch_.fireAny(${id}, ${JSON.stringify(topic)}, ${asWrenStringLiteral(payload)})`;
     Promise.resolve(vmInterpret(wrenSrc)).catch((e) => onWarn(e, topic));
   }
 
-  function on(topic: string, id: any) {
+  function on(topic: string, id: number) {
     if (disposed) fail("VM_DISPOSED", "VM disposed");
     if (!isPublic(topic)) fail("UNKNOWN_TOPIC", `no public topic "${topic}"`);
     if (subs.has(id)) {
       // Re-using an id replaces the old subscription. Keeps the Wren-side
       // BusDispatch_.handlers map tidy.
       try {
-        subs.get(id).unsub();
+        subs.get(id)?.unsub();
       } catch {}
       subs.delete(id);
     }
@@ -113,11 +113,11 @@ export function createBusBridge({
     subs.set(id, { topic, unsub });
   }
 
-  function onAny(id: any) {
+  function onAny(id: number) {
     if (disposed) fail("VM_DISPOSED", "VM disposed");
     if (anySubs.has(id)) {
       try {
-        anySubs.get(id).unsub();
+        anySubs.get(id)?.unsub();
       } catch {}
       anySubs.delete(id);
     }
@@ -139,7 +139,7 @@ export function createBusBridge({
     });
   }
 
-  function off(id: any) {
+  function off(id: number) {
     const entry = subs.get(id);
     if (entry) {
       try {
@@ -193,7 +193,7 @@ export function createBusBridge({
 
   // Iterable of public topics — needed for onAny. Pulled lazily so the
   // bridge doesn't import the registry directly (kept dep-light).
-  let publicTopicsIterableImpl: () => any = null;
+  let publicTopicsIterableImpl: (() => Iterable<string>) | null = null;
   function publicTopicsIterable() {
     if (!publicTopicsIterableImpl) {
       // Lazy fallback: empty (no onAny fires). Tests override via setter.
@@ -201,7 +201,7 @@ export function createBusBridge({
     }
     return publicTopicsIterableImpl();
   }
-  function setPublicTopicsIterable(fn: any) {
+  function setPublicTopicsIterable(fn: () => Iterable<string>) {
     publicTopicsIterableImpl = fn;
   }
 
@@ -215,7 +215,7 @@ export function createBusBridge({
     setPublicTopicsIterable,
     // Inspection hooks for tests:
     _subCount: () => subs.size + anySubs.size,
-    _topicForId: (id: any) => subs.get(id)?.topic ?? null,
+    _topicForId: (id: number) => subs.get(id)?.topic ?? null,
   };
 }
 

@@ -16,13 +16,13 @@ export function getWallpaper() {
 // Anything in the wallpaper category can be set — that includes
 // kind:'wallpaper' (ambient) and kind:'game' with category:'wallpaper'
 // (e.g. Snake/Mines as live backgrounds).
-function isWallpaperEligible(id: string | number) {
-  const e = APPS[id];
+function isWallpaperEligible(id: string) {
+  const e = (APPS as Record<string, { category?: string; kind?: string } | undefined>)[id];
   if (!e) return false;
   return (e.category || e.kind) === "wallpaper";
 }
 
-export async function setWallpaper(id: string) {
+export async function setWallpaper(id: string | null) {
   if (id == null) {
     // Clear.
     const cur = storage.get(KEY, null);
@@ -59,7 +59,7 @@ export async function restoreWallpaper() {
 // persisted launchApp() — clear storage so a reload doesn't bring
 // the wallpaper back. Polling at 500ms is below the noise floor of
 // the desktop's other activity; no extra rAF or event plumbing.
-let watcherInterval: number = null;
+let watcherInterval: ReturnType<typeof setInterval> | null = null;
 
 function startActiveCheck() {
   if (watcherInterval) return;

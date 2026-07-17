@@ -11,7 +11,7 @@ import { add as addTray, update as updateTray } from "./tray.ts";
 import { getMasterVolume, setMasterVolume, isMuted, setMuted, audioProp } from "../audio.ts";
 
 import { getEdge } from "./edge.ts";
-import { MenuItem } from "../../sdk/gui/menu.ts";
+import type { MenuItem } from "../../sdk/gui/menu.ts";
 
 // Dynamic import: this module is statically imported by main.js (via
 // js/taskbar/index.js — part of the pre-swControlled boot graph), so a
@@ -21,7 +21,7 @@ function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
 }
 
-let flyoutEl: HTMLDivElement = null;
+let flyoutEl: HTMLDivElement | null = null;
 
 function iconClass() {
   const v = getMasterVolume();
@@ -67,7 +67,7 @@ function makeSlider() {
     e.preventDefault();
     track.setPointerCapture(e.pointerId);
     setFromY(e.clientY);
-    const onMove = (ev: { clientY: any; }) => setFromY(ev.clientY);
+    const onMove = (ev: PointerEvent) => setFromY(ev.clientY);
     const onUp = () => {
       track.removeEventListener("pointermove", onMove);
       track.removeEventListener("pointerup", onUp);
@@ -81,7 +81,7 @@ function makeSlider() {
   return track;
 }
 
-function openFlyout(anchorEl: { getBoundingClientRect: () => any; }) {
+function openFlyout(anchorEl: Element) {
   closeFlyout({ instant: true });
   flyoutEl = document.createElement("div");
   flyoutEl.className = "cb-popup cb-volume-flyout";
@@ -129,7 +129,7 @@ function openFlyout(anchorEl: { getBoundingClientRect: () => any; }) {
   }, 0);
 }
 
-function closeFlyout(opts = {}) {
+function closeFlyout(opts: { instant?: boolean } = {}) {
   document.removeEventListener("pointerdown", onOutside, true);
   if (!flyoutEl) return;
   const el = flyoutEl;
@@ -143,12 +143,13 @@ function closeFlyout(opts = {}) {
   setTimeout(() => el.remove(), 160);
 }
 
-function onOutside(e: { target: { closest: (arg0: string) => any; }; }) {
+function onOutside(e: PointerEvent) {
   if (!flyoutEl) return;
-  if (flyoutEl.contains(e.target)) return;
+  const t = e.target instanceof Element ? e.target : null;
+  if (t && flyoutEl.contains(t)) return;
   // A click on the tray icon itself toggles via the onClick handler;
   // skip the outside-click close so we don't immediately re-close.
-  if (e.target.closest && e.target.closest('cb-tray-icon[data-id="volume"]')) return;
+  if (t?.closest('cb-tray-icon[data-id="volume"]')) return;
   closeFlyout();
 }
 
@@ -157,12 +158,12 @@ export function initVolume() {
     id: "volume",
     label: "Volume",
     icon: iconClass(),
-    onClick: (e: { currentTarget: any; }) => {
+    onClick: (e: MouseEvent) => {
       const icon = e.currentTarget;
       if (flyoutEl) closeFlyout();
-      else openFlyout(icon);
+      else if (icon instanceof Element) openFlyout(icon);
     },
-    onContextMenu: (e: { clientX: any; clientY: any; }) => {
+    onContextMenu: (e: MouseEvent) => {
       closeFlyout();
       openContextMenu(e.clientX, e.clientY, [
         { label: isMuted() ? "Unmute" : "Mute", action: () => setMuted(!isMuted()) },

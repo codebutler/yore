@@ -30,7 +30,7 @@ export function initTaskbar() {
   // other taskbar/quick-launch DOM exists to flash unstyled.
   import("../../sdk/gui/taskbar.ts").then(({ adoptTaskbarStyles }) => adoptTaskbarStyles());
 
-  const bar = /** @type {HTMLElement} */ (document.querySelector("cb-taskbar"));
+  const bar = document.querySelector<HTMLElement>("cb-taskbar");
   if (!bar) return;
 
   // Stamp child layout. Manual rather than a template so the slots stay
@@ -71,7 +71,7 @@ export function initTaskbar() {
   // Click anywhere else closes it. Popover is anchored under the chevron
   // (we compute the right offset live since clock/showDesktop widths
   // depend on locale + content).
-  let trayOpenHandler: { (ev: any): void; (this: Document, ev: PointerEvent): any; (this: Document, ev: PointerEvent): any; (this: Document, ev: PointerEvent): any; } = null;
+  let trayOpenHandler: ((ev: PointerEvent) => void) | null = null;
   trayToggle.addEventListener("click", (e) => {
     e.stopPropagation();
     const open = tray.classList.toggle("mobile-open");
@@ -84,14 +84,16 @@ export function initTaskbar() {
       const chevRect = trayToggle.getBoundingClientRect();
       tray.style.right = barRect.right - chevRect.right + "px";
       tray.style.left = "auto";
-      trayOpenHandler = (ev: { target: Node; }) => {
-        if (tray.contains(ev.target) || trayToggle.contains(ev.target)) return;
+      const openHandler = (ev: PointerEvent) => {
+        const target = ev.target as Node | null;
+        if (tray.contains(target) || trayToggle.contains(target)) return;
         tray.classList.remove("mobile-open");
         trayToggle.classList.remove("open");
-        document.removeEventListener("pointerdown", trayOpenHandler, true);
+        document.removeEventListener("pointerdown", openHandler, true);
         trayOpenHandler = null;
       };
-      setTimeout(() => document.addEventListener("pointerdown", trayOpenHandler, true), 0);
+      trayOpenHandler = openHandler;
+      setTimeout(() => document.addEventListener("pointerdown", openHandler, true), 0);
     } else if (trayOpenHandler) {
       document.removeEventListener("pointerdown", trayOpenHandler, true);
       trayOpenHandler = null;
@@ -124,10 +126,11 @@ export function initTaskbar() {
 // screen edge to re-dock there. The bar follows the cursor's nearest edge
 // live; the final edge is persisted on release. A small movement threshold
 // keeps an ordinary click on empty bar space from triggering a re-dock.
-function initTaskbarDrag(bar: Element) {
-  bar.addEventListener("pointerdown", (e: { button: number; target: any; clientX: any; clientY: any; pointerId: any; }) => {
+function initTaskbarDrag(bar: HTMLElement) {
+  bar.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
-    const t = /** @type {HTMLElement} */ (e.target);
+    if (!(e.target instanceof Element)) return;
+    const t = e.target;
     // Only start from empty bar space — never from an interactive child.
     if (
       t.closest(
@@ -141,7 +144,7 @@ function initTaskbarDrag(bar: Element) {
     let dragging = false;
     bar.setPointerCapture(e.pointerId);
 
-    const onMove = (ev: { clientX: number; clientY: number; }) => {
+    const onMove = (ev: PointerEvent) => {
       if (!dragging) {
         if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 12) return;
         dragging = true;

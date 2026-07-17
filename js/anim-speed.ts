@@ -35,7 +35,7 @@ export function animScale() {
   return scale;
 }
 
-export function setAnimScale(n: any) {
+export function setAnimScale(n: unknown) {
   const v = Math.min(MAX, Math.max(MIN, Number(n) || 1));
   scale = v;
   try {
@@ -71,7 +71,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("blur", () => {
     shiftHeld = false;
   });
-  /** @type {any} */ (window).cbAnim = {
+  (window as typeof window & { cbAnim?: unknown }).cbAnim = {
     get: animScale,
     set: setAnimScale,
     SHIFT_FACTOR,

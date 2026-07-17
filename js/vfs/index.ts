@@ -13,19 +13,78 @@
 // EROFS on mutations that resolve to a read-only path.
 
 import { appsByCategory } from "../app-registry.ts";
-import { userFS } from "./user-fs.ts";
+import { userFS, type VersionListRow, type VersionRow } from "./user-fs.ts";
 import { staticFs } from "./static-fs.ts";
 import { netFS } from "../net-fs/index.ts";
-import { appEntry, wpEntry, saverEntry } from "./entries.ts";
+import { appEntry, wpEntry, saverEntry, type VfsEntry, type VfsFileHandle } from "./entries.ts";
 import { getSharedPathsSync } from "../net-fs/identity.ts";
-import { Geom } from "../apps/stickies/stickies-window.ts";
+
+// ── Types ────────────────────────────────────────────────────────────
+
+type Xattrs = Record<string, unknown>;
+
+// Structural surface of a mounted backend. Declared with method syntax
+// (bivariant params) so the loosely-typed legacy backends still assign;
+// everything beyond list/stat is optional — read-only backends omit the
+// write half, and the dispatcher's typeof/EROFS gates guarantee presence
+// before dispatch (the non-null assertions at those call sites are the
+// type-level restatement of that invariant). Records come back as
+// `object` (each backend keeps its own record type); reshape() is the
+// single place they're widened to VfsEntry.
+type BackendFs = {
+  name?: string;
+  readOnly?: boolean;
+  init?(): Promise<void>;
+  list(sub: string): Promise<Array<object | null>>;
+  stat(sub: string): Promise<object | null | undefined>;
+  read?(sub: string): Promise<object>;
+  readBlob?(sub: string): Promise<Blob>;
+  write?(sub: string, record: object): Promise<object | null>;
+  mkdir?(sub: string, opts?: object): Promise<object | null>;
+  patch?(sub: string, partial: object): Promise<object | null>;
+  remove?(sub: string): Promise<void>;
+  move?(srcSub: string, dstSub: string): Promise<object | null>;
+  isWritablePath?(sub: string): boolean;
+  xattrsFor?(sub: string): Xattrs | null;
+  ownsId?(id: string): boolean;
+  statById?(id: string): Promise<object | null>;
+  readById?(id: string): Promise<object>;
+  writeById?(id: string, record: object): Promise<object | null>;
+  patchById?(id: string, partial: object): Promise<object | null>;
+  removeById?(id: string): Promise<void>;
+  renameById?(
+    id: string,
+    opts?: { name?: string; parentId?: string | null },
+  ): Promise<object | null>;
+  pathFor?(id: string): Promise<string | null>;
+  listVersionsById?(id: string): Promise<VersionListRow[]>;
+  readVersionById?(id: string, vid: number): Promise<VersionRow | null>;
+  restoreVersionById?(id: string, vid: number): Promise<object | null>;
+  deleteVersionById?(id: string, vid: number): Promise<void>;
+};
+
+type Mount = { path: string; fs: BackendFs; xattrs?: Record<string, Xattrs>; removable?: boolean };
+
+// The change events subscribers receive (see notifyChange below).
+type VfsEvent = {
+  path?: string;
+  kind?: string;
+  id?: string;
+  from?: string;
+  to?: string;
+  fromId?: string;
+  toId?: string;
+};
+// Bivariance hack: listeners annotated with narrower event shapes at
+// their own call sites must stay assignable.
+type VfsListener = { fire(evt: VfsEvent): unknown }["fire"];
 
 // Synthesize a stable id for read-only entries that aren't backed by
 // IDB. These ids don't persist anywhere — they're computed once per
 // listing call so apps that expect every entry to have an `id` can
 // trust the field exists, while still routing id-keyed ops only to
 // backend-served entries (via the 'listing:' prefix guard).
-function listingId(path: string) {
+function listingId(path: string | null | undefined) {
   return "listing:" + path;
 }
 
@@ -40,8 +99,7 @@ function listingId(path: string) {
 //     direct `xattrs` map keyed by mount-relative sub-path. The
 //     dispatcher overlays these onto records that don't already declare
 //     the same fields — never overrides an existing xattr.
-/** @type {Array<{ path: string, fs: any, xattrs?: Record<string, any>, removable?: boolean }>} */
-const MOUNTS: Array<{ path: string; fs: any; xattrs?: Record<string, any>; removable?: boolean; }> = [
+const MOUNTS: Mount[] = [
   // ── /Home — the single user home. Everything under /Home is userFS
   //     (IDB). The seeded music/movie library lives here too — see
   //     system-defaults' seedMusic / seedMovies for the boot-time write.
@@ -138,12 +196,11 @@ const MOUNTS: Array<{ path: string; fs: any; xattrs?: Record<string, any>; remov
 // `removable: true` marks the entry ejectable; isEjectable() is the
 // shell's gate for showing an Eject menu item.
 
-/**
- * @param {string} path
- * @param {any} fs
- * @param {{ xattrs?: Record<string, any>, removable?: boolean }} [opts]
- */
-export function mount(path: string, fs: any, { xattrs, removable = true }: { xattrs?: Record<string, any>; removable?: boolean; } = {}) {
+export function mount(
+  path: string,
+  fs: BackendFs,
+  { xattrs, removable = true }: { xattrs?: Record<string, Xattrs>; removable?: boolean } = {},
+) {
   path = normalize(path);
   if (backendFor(path) || mountsUnder(path).length > 0) {
     const err = new Error("EEXIST: mount point busy: " + path);
@@ -179,7 +236,7 @@ const ROOT_XATTRS = { icon: "px-computer" };
 // Folder xattrs for `sub` on `mount`. Checks the mount entry's direct
 // xattrs map first, then falls back to the backend's own xattrsFor() —
 // staticFs exposes one because it owns its subtree configuration.
-function mountXattrs(mount: { path?: string; fs: any; xattrs: any; removable?: boolean; }, sub: string) {
+function mountXattrs(mount: Mount, sub: string) {
   if (mount.xattrs?.[sub]) return mount.xattrs[sub];
   if (typeof mount.fs.xattrsFor === "function") return mount.fs.xattrsFor(sub);
   return null;
@@ -206,9 +263,9 @@ export function listMounts() {
 // the listener. Used by desktop icons (/Home/Desktop), Filer windows
 // (current folder), trash-icon glyph (/Home/Trash), etc.
 
-const subscribers = new Set();
+const subscribers = new Set<{ prefix: string; fn: VfsListener }>();
 
-export function subscribe(prefix: string, fn: { (evt: { path?: string; } | null): Promise<void>; (evt: {}): void; (): void; (evt: { id: any; fromId: any; toId: any; kind: string; to: any; }): Promise<void>; (): Promise<void>; (): void; (evt: { kind: string; path?: string; from?: string; to?: string; }): Promise<void>; (): void; (evt: { path?: string; kind?: string; id?: string; }): Promise<void>; (evt: { path: string; }): void; (evt: { path: string; }): Promise<void>; (): Promise<void>; (): Promise<void>; }) {
+export function subscribe(prefix: string, fn: VfsListener) {
   const entry = { prefix, fn };
   subscribers.add(entry);
   return () => subscribers.delete(entry);
@@ -217,7 +274,7 @@ export function subscribe(prefix: string, fn: { (evt: { path?: string; } | null)
 // External hook for backend-driven changes (e.g. netFS's peer roster
 // gaining/losing entries → /Network's listing changes without any
 // userFS write). Calls every subscriber whose prefix matches.
-export function invalidate(path: string, extra: { kind: string; }) {
+export function invalidate(path: string, extra: VfsEvent = {}) {
   notifyChange(path, extra);
 }
 
@@ -225,7 +282,7 @@ export function invalidate(path: string, extra: { kind: string; }) {
 // event payload so callers can distinguish kinds. Modern subscribers
 // look at `id` (the inode) for rename-tolerant tracking; `kind: 'move'`
 // events carry both fromId/toId (same inode) for legacy bandaid code.
-function notifyChange(path: string, extra: { kind?: string; id?: any; from?: any; to?: any; fromId?: any; toId?: any; }) {
+function notifyChange(path: string, extra: VfsEvent = {}) {
   for (const s of subscribers) {
     if (path.startsWith(s.prefix)) {
       try {
@@ -245,7 +302,7 @@ function notifyChange(path: string, extra: { kind?: string; id?: any; from?: any
 // non-serializable values fall back to strict identity, which is the
 // right answer for our records (binary payloads live behind `blob:`
 // inode refs that are themselves identity-comparable).
-function isNoOpPatch(existing: { [x: string]: any; }, partial: { [x: string]: any; }) {
+function isNoOpPatch(existing: Record<string, unknown>, partial: Record<string, unknown>) {
   if (!existing || !partial) return false;
   for (const k of Object.keys(partial)) {
     const a = existing[k],
@@ -270,13 +327,13 @@ function normalize(path: string) {
   return path.replace(/\/+$/, "") || "/";
 }
 
-function dirname(path: string | string[]) {
+function dirname(path: string) {
   if (path === "/") return "/";
   const i = path.lastIndexOf("/");
   return i <= 0 ? "/" : path.slice(0, i);
 }
 
-function basename(path: string | string[]) {
+function basename(path: string) {
   if (path === "/") return "";
   return path.slice(path.lastIndexOf("/") + 1);
 }
@@ -295,7 +352,7 @@ function backendFor(path: string) {
 // to derive synthetic subfolders.
 function mountsUnder(path: string) {
   const prefix = path === "/" ? "/" : path + "/";
-  const out = [];
+  const out: Mount[] = [];
   for (const m of MOUNTS) {
     if (m.path === path) continue;
     if (m.path.startsWith(prefix)) out.push(m);
@@ -305,7 +362,7 @@ function mountsUnder(path: string) {
 
 function derivedFolders(path: string) {
   const prefix = path === "/" ? "/" : path + "/";
-  const seen = new Map();
+  const seen = new Map<string, VfsEntry>();
   for (const m of mountsUnder(path)) {
     const firstSeg = m.path.slice(prefix.length).split("/")[0];
     if (!seen.has(firstSeg)) {
@@ -323,14 +380,14 @@ function derivedFolders(path: string) {
   return [...seen.values()];
 }
 
-function mergeDerived(path: any, ownChildren: any[]) {
+function mergeDerived(path: string, ownChildren: VfsEntry[]) {
   const subs = derivedFolders(path);
   if (subs.length === 0) return ownChildren;
-  const names = new Set(ownChildren.map((e: { name: any; }) => e.name));
+  const names = new Set(ownChildren.map((e) => e.name));
   return [...ownChildren, ...subs.filter((s) => !names.has(s.name))];
 }
 
-function erofs(op: string, path: string) {
+function erofs(op: string, path: string): never {
   const err = new Error("EROFS: cannot " + op + " " + path + " (read-only mount)");
   err.code = "EROFS";
   throw err;
@@ -339,7 +396,7 @@ function erofs(op: string, path: string) {
 // Resolve a path to its writable backend, or throw EROFS. The shared
 // gate for write/mkdir/patch/remove/move — short-circuits before we hit
 // the backend so error reporting is uniform.
-function writableBackend(op: string, path: any) {
+function writableBackend(op: string, path: string) {
   const backend = backendFor(path);
   if (!backend) erofs(op, path);
   const sub = subPathFor(backend, path);
@@ -360,13 +417,16 @@ function writableBackend(op: string, path: any) {
 // netFS uses this to mark one-segment-deep files inside any peer's
 // shared folder (e.g. `/Network/<peer>/Shared/foo.txt`) as writable
 // while everything else under `/Network` is read-only.
-function reshape(backend: { path: any; fs: any; xattrs?: Record<string, any>; removable?: boolean; }, records: any[]) {
+function reshape(backend: Mount, records: Array<object | null>) {
   if (!Array.isArray(records)) return records;
   const checker =
     backend.fs && typeof backend.fs.isWritablePath === "function"
       ? backend.fs.isWritablePath
       : null;
-  return records.map((r) => {
+  return records.map((r0) => {
+    // Backend records always carry a sub-path (the null in list()'s
+    // element type is a legacy-backend concession, never seen here).
+    const r = r0 as VfsEntry & { path: string };
     const sub = r.path;
     const writable = checker ? !!checker(sub) : true;
     const fullPath = backend.path + (r.path === "/" ? "" : r.path);
@@ -388,8 +448,8 @@ function reshape(backend: { path: any; fs: any; xattrs?: Record<string, any>; re
 // Return only the keys of `overlay` that `r` doesn't already declare —
 // i.e. the xattrs we should fill in from the mount-level config without
 // stomping anything the backend record already stamped.
-function overlayMissing(r: { [x: string]: null; }, overlay: { [x: string]: any; }) {
-  let out = null;
+function overlayMissing(r: VfsEntry, overlay: Xattrs) {
+  let out: Xattrs | null = null;
   for (const k of Object.keys(overlay)) {
     if (r[k] != null) continue;
     if (!out) out = {};
@@ -401,20 +461,20 @@ function overlayMissing(r: { [x: string]: null; }, overlay: { [x: string]: any; 
 // Synthetic / staticFs entries never carry a persistent id — stamp one.
 // They're read-only by definition; set writable:false unless an upstream
 // caller already provided it.
-function withListingId(e: { type?: string; name?: any; path: any; id?: any; }) {
+function withListingId(e: VfsEntry) {
   if (!e) return e;
   const next = e.id ? e : { ...e, id: listingId(e.path) };
   return next.writable === undefined ? { ...next, writable: false } : next;
 }
 
-function subPathFor(backend: { path: any; fs?: any; xattrs?: Record<string, any>; removable?: boolean; }, path: string | any[]) {
+function subPathFor(backend: Mount, path: string) {
   const sub = path.slice(backend.path.length);
   return sub === "" ? "/" : sub;
 }
 
 // ── Public API: read ─────────────────────────────────────────────────
 
-export async function list(path: unknown) {
+export async function list(path: string) {
   path = normalize(path);
   const backend = backendFor(path);
   if (backend) {
@@ -427,7 +487,7 @@ export async function list(path: unknown) {
   return derivedFolders(path).map(withListingId);
 }
 
-export async function stat(path: string) {
+export async function stat(path: string): Promise<VfsEntry | null> {
   path = normalize(path);
   if (path === "/") {
     return {
@@ -499,7 +559,7 @@ export function isUserReadOnly(path: string) {
 // A backend can declare finer-grained policy via `isWritablePath(subPath)`
 // — netFS declares only one-segment-deep files inside a peer's shared
 // folder writable, for example.
-export function isWritablePath(path: string | string[]) {
+export function isWritablePath(path: string) {
   const p = normalize(path);
   const backend = backendFor(p);
   if (!backend) return false;
@@ -531,11 +591,11 @@ export async function read(path: string) {
 
 // ── Public API: write ────────────────────────────────────────────────
 
-export async function write(path: string, record) {
+export async function write(path: string, record: object) {
   path = normalize(path);
   const backend = writableBackend("write", path);
   const sub = subPathFor(backend, path);
-  const result = await backend.fs.write(sub, record);
+  const result = await backend.fs.write!(sub, record);
   const entry = reshape(backend, [result])[0];
   notifyChange(path, { id: entry.id });
   return entry;
@@ -546,20 +606,20 @@ export async function write(path: string, record) {
 // folders that haven't been tagged yet, the dispatcher backfills them
 // so users with pre-existing DBs pick up new icon assignments. An
 // already-set icon is left alone — user customizations win.
-export async function mkdir(path: string, opts: { icon: any; }) {
+export async function mkdir(path: string, opts?: { icon?: unknown }) {
   path = normalize(path);
   const backend = writableBackend("mkdir", path);
   const sub = subPathFor(backend, path);
-  let result = await backend.fs.mkdir(sub, opts);
-  if (opts?.icon && !result.icon) {
-    result = await backend.fs.patch(sub, { icon: opts.icon });
+  let result = await backend.fs.mkdir!(sub, opts);
+  if (opts?.icon && !(result as VfsEntry | null)?.icon) {
+    result = await backend.fs.patch!(sub, { icon: opts.icon });
   }
   const entry = reshape(backend, [result])[0];
   notifyChange(path, { id: entry.id });
   return entry;
 }
 
-export async function patch(path: string, partial: { icon?: any; originalPath?: any; body?: string; ordinal?: number; x?: any; y?: any; file?: string; type?: string; }) {
+export async function patch(path: string, partial: object) {
   path = normalize(path);
   const backend = writableBackend("patch", path);
   const sub = subPathFor(backend, path);
@@ -569,14 +629,17 @@ export async function patch(path: string, partial: { icon?: any; originalPath?: 
   if (backend.fs.read) {
     try {
       const existing = await backend.fs.read(sub);
-      if (existing && isNoOpPatch(existing, partial)) {
+      if (
+        existing &&
+        isNoOpPatch(existing as Record<string, unknown>, partial as Record<string, unknown>)
+      ) {
         return reshape(backend, [existing])[0];
       }
     } catch {
       /* fall through to the write */
     }
   }
-  const result = await backend.fs.patch(sub, partial);
+  const result = await backend.fs.patch!(sub, partial);
   const entry = reshape(backend, [result])[0];
   notifyChange(path, { id: entry.id });
   return entry;
@@ -638,7 +701,7 @@ export async function move(srcPath: string, dstPath: string) {
   }
   const srcSub = subPathFor(srcBackend, srcPath);
   const dstSub = subPathFor(dstBackend, dstPath);
-  const result = await srcBackend.fs.move(srcSub, dstSub);
+  const result = await srcBackend.fs.move!(srcSub, dstSub);
   const entry = reshape(dstBackend, [result])[0];
   // Enriched move event so editor apps can follow the file. id is the
   // *same* inode on both sides (the whole point of the inode model);
@@ -667,7 +730,7 @@ export async function move(srcPath: string, dstPath: string) {
 // mp3. The dispatch is centralized here so apps never reach into
 // record fields directly.
 
-function bodyToBlob(record: { body: string; mime: any; }) {
+function bodyToBlob(record: VfsEntry) {
   const body = record.body || "";
   if (typeof body !== "string") return new Blob([]);
   if (body.startsWith("data:")) {
@@ -697,7 +760,7 @@ function bodyToBlob(record: { body: string; mime: any; }) {
 // Try to read fresh bytes from a FileSystemFileHandle (Chromium drag-
 // import path). Returns null on any failure so callers fall back to
 // the IDB Blob snapshot.
-async function tryHandleRead(handle: { queryPermission: (arg0: { mode: string; }) => any; requestPermission: (arg0: { mode: string; }) => any; getFile: () => any; }) {
+async function tryHandleRead(handle: VfsFileHandle) {
   if (!handle || typeof handle.queryPermission !== "function") return null;
   try {
     let state = await handle.queryPermission({ mode: "read" });
@@ -720,7 +783,7 @@ async function tryHandleRead(handle: { queryPermission: (arg0: { mode: string; }
 // rather than returning stored bytes. The default path
 // below (record → blob/file/body) is unchanged for storage backends, none of
 // which implement fs.readBlob.
-export async function readBlob(path: unknown) {
+export async function readBlob(path: string): Promise<Blob> {
   path = normalize(path);
   const backend = backendFor(path);
   if (backend && typeof backend.fs.readBlob === "function") {
@@ -747,9 +810,9 @@ export async function readBlob(path: unknown) {
 // long enough for a song to play through and short enough that no
 // reasonable workflow holds an URL longer.
 const URL_TTL_MS = 5 * 60 * 1000;
-const liveUrls = new Map(); // id → { url, timer }
+const liveUrls = new Map<string, { url: string; timer: ReturnType<typeof setTimeout> | null }>(); // id → { url, timer }
 
-function scheduleRevoke(id: any) {
+function scheduleRevoke(id: string) {
   const entry = liveUrls.get(id);
   if (!entry) return;
   if (entry.timer) clearTimeout(entry.timer);
@@ -804,9 +867,9 @@ export async function remove(path: string) {
   const backend = writableBackend("remove", path);
   const sub = subPathFor(backend, path);
   // Capture id before delete so subscribers can identify the gone record.
-  const rec = await backend.fs.stat(sub);
+  const rec = (await backend.fs.stat(sub)) as VfsEntry | null;
   const id = rec?.id;
-  await backend.fs.remove(sub);
+  await backend.fs.remove!(sub);
   notifyChange(path, { kind: "remove", id });
 }
 
@@ -827,7 +890,7 @@ function isListingId(id: string) {
 // Find the backend that owns an id. Backends with an `ownsId(id)` method
 // (e.g. netFS — ids prefixed `netfs:`) get first pick; a single backend
 // without `ownsId` (userFS, whose ids are bare UUIDs) is the fallback.
-function backendForId(id: any) {
+function backendForId(id: string) {
   if (isListingId(id)) return null;
   for (const m of MOUNTS) {
     if (!m.fs) continue;
@@ -840,14 +903,14 @@ function backendForId(id: any) {
   return null;
 }
 
-export async function statById(id: string | any[]) {
+export async function statById(id: string) {
   if (isListingId(id)) {
     const path = id.slice("listing:".length);
     return stat(path);
   }
   const backend = backendForId(id);
   if (!backend) return null;
-  const rec = await backend.fs.statById(id);
+  const rec = await backend.fs.statById!(id);
   return rec ? reshape(backend, [rec])[0] : null;
 }
 
@@ -857,17 +920,17 @@ export async function readById(id: string) {
   return r;
 }
 
-export async function writeById(id: unknown, record: { type: string; creator: any; name?: string; body: any; mime?: string; }) {
+export async function writeById(id: string, record: object) {
   if (isListingId(id)) erofs("writeById", id);
   const backend = backendForId(id);
   if (!backend) throw new Error("ENOENT: id " + id);
-  const result = await backend.fs.writeById(id, record);
+  const result = await backend.fs.writeById!(id, record);
   const entry = reshape(backend, [result])[0];
   notifyChange(entry.path, { id });
   return entry;
 }
 
-export async function patchById(id: string, partial: Geom) {
+export async function patchById(id: string, partial: object) {
   if (isListingId(id)) erofs("patchById", id);
   const backend = backendForId(id);
   if (!backend) throw new Error("ENOENT: id " + id);
@@ -878,45 +941,47 @@ export async function patchById(id: string, partial: Geom) {
   if (backend.fs.readById) {
     try {
       const existing = await backend.fs.readById(id);
-      if (existing && isNoOpPatch(existing, partial)) {
+      if (
+        existing &&
+        isNoOpPatch(existing as Record<string, unknown>, partial as Record<string, unknown>)
+      ) {
         return reshape(backend, [existing])[0];
       }
     } catch {
       /* fall through to the write */
     }
   }
-  const result = await backend.fs.patchById(id, partial);
+  const result = await backend.fs.patchById!(id, partial);
   const entry = reshape(backend, [result])[0];
   notifyChange(entry.path, { id });
   return entry;
 }
 
-export async function removeById(id: unknown) {
+export async function removeById(id: string) {
   if (isListingId(id)) erofs("removeById", id);
   const backend = backendForId(id);
   if (!backend) return;
   // Capture path before delete so subscribers know what's gone.
-  const rec = await backend.fs.statById(id);
+  const rec = (await backend.fs.statById!(id)) as VfsEntry | null;
   if (!rec) return;
   const path = backend.path + (rec.path === "/" ? "" : rec.path);
-  await backend.fs.removeById(id);
+  await backend.fs.removeById!(id);
   notifyChange(path, { kind: "remove", id });
 }
 
 // Rename or move within the same backend by id. `name` (and optionally
 // `parentId`) override the existing values. Id stays the same.
-/**
- * @param {any} id
- * @param {{ name?: any, parentId?: any }} [opts]
- */
-export async function renameById(id: any, { name, parentId }: { name?: any; parentId?: any; } = {}) {
+export async function renameById(
+  id: string,
+  { name, parentId }: { name?: string; parentId?: string | null } = {},
+) {
   if (isListingId(id)) erofs("renameById", id);
   const backend = backendForId(id);
   if (!backend) throw new Error("ENOENT: id " + id);
-  const before = await backend.fs.statById(id);
+  const before = (await backend.fs.statById!(id)) as VfsEntry | null;
   if (!before) throw new Error("ENOENT: id " + id);
   const beforePath = backend.path + (before.path === "/" ? "" : before.path);
-  const after = await backend.fs.renameById(id, { name, parentId });
+  const after = await backend.fs.renameById!(id, { name, parentId });
   const entry = reshape(backend, [after])[0];
   const moveEvt = {
     kind: "move",
@@ -948,11 +1013,11 @@ export async function listVersionsById(id: string) {
 export async function listVersions(path: string) {
   const s = await stat(normalize(path));
   if (!s) throw new Error("ENOENT: " + path);
-  return listVersionsById(s.id);
+  return listVersionsById(s.id as string);
 }
 
 // Full version row ({ vid, recordId, ts, size, snapshot }) or null.
-export async function readVersionById(id: any, vid: any) {
+export async function readVersionById(id: string, vid: number) {
   if (isListingId(id)) return null;
   const backend = backendForId(id);
   if (!backend || typeof backend.fs.readVersionById !== "function") return null;
@@ -973,7 +1038,7 @@ export async function restoreVersionById(id: string, vid: number) {
   return entry;
 }
 
-export async function deleteVersionById(id: any, vid: any) {
+export async function deleteVersionById(id: string, vid: number) {
   if (isListingId(id)) erofs("deleteVersion", id);
   const backend = backendForId(id);
   if (!backend || typeof backend.fs.deleteVersionById !== "function") return;
@@ -982,11 +1047,11 @@ export async function deleteVersionById(id: any, vid: any) {
 
 // Path lookup for a held id. Returns the full path (with mount prefix)
 // or null if the id is gone.
-export async function pathFor(id: string | any[]) {
+export async function pathFor(id: string) {
   if (isListingId(id)) return id.slice("listing:".length);
   const backend = backendForId(id);
   if (!backend) return null;
-  const sub = await backend.fs.pathFor(id);
+  const sub = await backend.fs.pathFor!(id);
   if (sub == null) return null;
   return backend.path + (sub === "/" ? "" : sub);
 }
@@ -1004,7 +1069,7 @@ export async function mkAlias(path: string, target: string, extra = {}) {
 export async function resolveAlias(path: string, limit = 8) {
   let cur = await stat(path);
   while (cur && cur.type === "alias" && limit-- > 0) {
-    cur = await stat(cur.target);
+    cur = await stat(cur.target as string);
   }
   return cur;
 }
@@ -1016,7 +1081,7 @@ export async function resolveAlias(path: string, limit = 8) {
 
 const TRASH = "/Home/Trash";
 
-export async function uniqueName(parent: string, base: string | string[]) {
+export async function uniqueName(parent: string, base: string) {
   let candidate = base;
   let n = 1;
   while (await stat(parent + "/" + candidate)) {
@@ -1026,7 +1091,7 @@ export async function uniqueName(parent: string, base: string | string[]) {
   return candidate;
 }
 
-export async function moveToTrash(path: string | string[]) {
+export async function moveToTrash(path: string) {
   path = normalize(path);
   const rec = await read(path);
   const base = basename(path);
@@ -1057,7 +1122,7 @@ export async function moveToTrash(path: string | string[]) {
   return dst;
 }
 
-export async function restoreFromTrash(trashPath: any) {
+export async function restoreFromTrash(trashPath: string) {
   const rec = await read(trashPath);
   const dst = rec.originalPath || "/Home/Desktop/" + basename(trashPath);
   // If something already exists at the original path, restore alongside.
@@ -1077,7 +1142,7 @@ export async function restoreFromTrash(trashPath: any) {
 
 export async function emptyTrash() {
   const items = await list(TRASH);
-  for (const it of items) await remove(it.path);
+  for (const it of items) await remove(it.path as string);
 }
 
 // ── Init / default seed ──────────────────────────────────────────────
@@ -1090,7 +1155,10 @@ export async function emptyTrash() {
 // folders that the dispatcher reports as existing even though the
 // backend has no record for them, leaving subsequent ensureFolder calls
 // on children to ENOENT on the missing parent in the backend.
-async function ensureFolder(path: string, opts: { icon: string | { base: string; inside: any; }; }) {
+async function ensureFolder(
+  path: string,
+  opts?: { icon?: string | { base: string; inside: string } },
+) {
   await mkdir(path, opts);
 }
 

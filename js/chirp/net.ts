@@ -129,6 +129,15 @@ const pendingReq = new Map<string, PendingReq>(); // reqId -> { resolve, events:
 const pendingMedia = new Map<string, PendingMedia>(); // hash -> { resolve, waiters: [] }
 const pendingSearch = new Map<string, PendingSearch>(); // reqId -> { collected, seenIds, onResult } (global search)
 
+// current() is null until loadOrCreate() resolves; the authoring entry
+// points below all run after start() has awaited it, so a missing identity
+// is a programming error worth failing loudly on.
+function requireIdentity() {
+  const c = current();
+  if (!c) throw new Error("identity not loaded");
+  return c;
+}
+
 export function MY_PUBKEY() {
   const c = current();
   return c ? c.signingPubkey : null;
@@ -156,7 +165,7 @@ export async function start(
   relayMode = await getRelayEnabled();
   blocksOff = busOn(TOPIC_BLOCKS_CHANGED, () => refreshBlocks());
   const trystero = getTrystero();
-  room = trystero.joinRoom({ appId: APP_ID }, ROOM);
+  room = trystero.joinRoom({ appId: APP_ID }, ROOM) as unknown as ChirpRoom;
   actions = setupActions(room!);
   started = true;
   broadcastHello();
@@ -494,7 +503,7 @@ export async function post(
   text: string,
   media?: { hash: string; mime: string; w?: number; h?: number },
 ) {
-  const c = current();
+  const c = requireIdentity();
   const fields: { kind: string; author: string; ts: number; text: string; media?: typeof media } = {
     kind: EVENT_KINDS.POST,
     author: c.signingPubkey,
@@ -515,7 +524,7 @@ export async function post(
 // avatar bytes must already be in our media store (the caller stages them
 // like a post image) so peers can fetch them by hash.
 export async function publishProfile(fields: Record<string, unknown>) {
-  const c = current();
+  const c = requireIdentity();
   const body = sanitizeProfile(fields);
   const event = (await makeEvent(
     { kind: EVENT_KINDS.PROFILE, author: c.signingPubkey, ts: now().getTime(), ...body },
@@ -530,7 +539,7 @@ export async function publishProfile(fields: Record<string, unknown>) {
 }
 
 export async function reply(text: string, parentId: string, parentAuthor: string) {
-  const c = current();
+  const c = requireIdentity();
   const event = (await makeEvent(
     {
       kind: EVENT_KINDS.POST,
@@ -545,7 +554,7 @@ export async function reply(text: string, parentId: string, parentAuthor: string
 }
 
 export async function like(target: string, targetAuthor: string) {
-  const c = current();
+  const c = requireIdentity();
   const event = (await makeEvent(
     { kind: EVENT_KINDS.LIKE, author: c.signingPubkey, ts: now().getTime(), target },
     c.signingPrivateKey,
@@ -554,7 +563,7 @@ export async function like(target: string, targetAuthor: string) {
 }
 
 export async function repost(target: string, targetAuthor: string, comment: string) {
-  const c = current();
+  const c = requireIdentity();
   const fields: { kind: string; author: string; ts: number; target: string; comment?: string } = {
     kind: EVENT_KINDS.REPOST,
     author: c.signingPubkey,

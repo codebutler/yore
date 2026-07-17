@@ -113,6 +113,80 @@
 //                 (calc's press/display/clear), while intent methods that
 //                 double as verbs (Mail.openCompose) stay on the instance.
 
+// ── Registry types ───────────────────────────────────────────────────
+// The standardized app-instance surface documented above. Every member
+// is optional because windowed apps carry show/hide/isVisible while
+// visuals carry start/stop/isActive; method syntax keeps the checks
+// bivariant so each app's concrete signatures (typed opts objects,
+// specific entry shapes) stay assignable.
+export interface AppInstance {
+  show?(...args: unknown[]): unknown;
+  hide?(): void;
+  isVisible?(): boolean;
+  start?(...args: unknown[]): unknown;
+  stop?(): void;
+  isActive?(): boolean;
+  openFile?(entry: unknown): unknown;
+  openUrl?(url: string | URL, params?: unknown): unknown;
+  onQuit?(): void;
+  // Published cross-app intent methods — the launch-handoff seam (CLAUDE.md
+  // "Launching/handing off to another app"): a target app exposes a named
+  // method that another app reaches via `loadAppModule("<id>")`, never an
+  // `import()`. Optional here because only the owning app implements each.
+  openIm?(...args: unknown[]): unknown;
+  openCompose?(...args: unknown[]): unknown;
+  openConsole?(...args: unknown[]): unknown;
+  openWith?(...args: unknown[]): unknown;
+}
+
+// What a manifest's `module:` thunk resolves to: either a `create()`
+// factory module (modern) or a legacy module exporting the instance
+// surface directly at the top level.
+export interface AppModule extends AppInstance {
+  create?(): AppInstance;
+}
+
+// One `creates:` entry (desktop "New" submenu). `create` is an optional
+// full override (stickies) — bivariant method syntax so an app's typed
+// signature assigns; callers invoke it via file-creator.js.
+export interface AppCreateSpec {
+  label: string;
+  type?: string;
+  defaultName?: string;
+  defaultRecord?: Record<string, unknown>;
+  create?(parentPath: string, extras: Record<string, unknown>): Promise<string>;
+  icon?: string | null;
+}
+
+// One registry entry — the manifest fields documented in the header
+// comment above. Extra app-specific fields (scriptClass, events, …)
+// ride along untyped via the index signature.
+export interface AppManifest {
+  label: string;
+  kind: string;
+  category?: string;
+  icon?: string;
+  fileIcon?: string;
+  description?: string;
+  keywords?: string[];
+  module: () => Promise<AppModule>;
+  opens?: string[];
+  openMimes?: string[];
+  openExts?: string[];
+  secondaryOpens?: (string | { type?: string; ext?: string[] })[];
+  creates?: AppCreateSpec[];
+  scheme?: string;
+  schemes?: string[];
+  trayIds?: string[];
+  help?: string;
+  packages?: (string | { id: string; optional?: boolean })[];
+  verbs?: Record<string, unknown>;
+  events?: Record<string, unknown>;
+  scripting?: () => Promise<unknown>;
+  scriptClass?: string;
+  _dynamic?: boolean;
+}
+
 // ── Lazy app windows ─────────────────────────────────────────────────
 import { manifest as surfManifest } from "./apps/surf/manifest.ts";
 import { manifest as weaveManifest } from "./apps/weave/manifest.ts";
@@ -222,7 +296,7 @@ import { manifest as starfieldManifest } from "./apps/starfield/manifest.ts";
 import { manifest as pipesManifest } from "./apps/pipes/manifest.ts";
 import { manifest as flyingToastersManifest } from "./apps/flying-toasters/manifest.ts";
 
-export const APPS = {
+export const APPS: Record<string, AppManifest> = {
   surf: surfManifest,
   weave: weaveManifest,
   buzz: buzzManifest,
@@ -339,7 +413,26 @@ export const APPS = {
 // at call time. Callers own VFS invalidation (the registry doesn't know
 // which listing paths an entry surfaces under) and must killApp(id)
 // before unregistering a running app.
-export function registerDynamicApp(id: string, manifest: { label: string; kind: string; category: string; icon: string; fileIcon: string; description: string; module: () => Promise<{ create: () => { show: () => Promise<void>; hide: () => void; isVisible: () => boolean; openFile: (entry: any) => Promise<void>; onQuit: () => void; }; }>; }) {
+export function registerDynamicApp(
+  id: string,
+  manifest: {
+    label: string;
+    kind: string;
+    category: string;
+    icon: string;
+    fileIcon: string;
+    description: string;
+    module: () => Promise<{
+      create: () => {
+        show: () => Promise<void>;
+        hide: () => void;
+        isVisible: () => boolean;
+        openFile(entry: unknown): Promise<void>;
+        onQuit: () => void;
+      };
+    }>;
+  },
+) {
   if (!id || !manifest) throw new Error("registerDynamicApp: id and manifest required");
   if (APPS[id] && !APPS[id]._dynamic) {
     throw new Error("registerDynamicApp: id collides with a static app: " + id);
@@ -348,7 +441,7 @@ export function registerDynamicApp(id: string, manifest: { label: string; kind: 
   notifyProcessesChanged();
 }
 
-export function unregisterDynamicApp(id: string | number) {
+export function unregisterDynamicApp(id: string) {
   const entry = APPS[id];
   if (!entry || !entry._dynamic) return;
   delete APPS[id];
@@ -370,13 +463,41 @@ const VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 // on kill, even if the module's onQuit() is missing, broken, or no-ops.
 
 import { emit as busEmit, on as busOn } from "./bus.ts";
+
+// bus.emit's payload is optional at runtime; js/bus.ts is mid-conversion
+// and its inferred signature demands one — retype locally for the two
+// payload-less signals this module fires.
+const emitSignal = busEmit as (topic: string, payload?: unknown) => void;
 import { TOPIC_WINDOW_CLOSED, closeWindow, SHOW_HIDE_MS } from "./window-actions.ts";
 
 export const TOPIC_PROCESSES_CHANGED = "cb.processes.changed";
 export const TOPIC_SERVICES_CHANGED = "cb.services.changed";
 
+// One tracked addEventListener registration (see getProc().addListener).
+interface TrackedListener {
+  target: EventTarget;
+  type: string;
+  handler: EventListener;
+  opts?: boolean | AddEventListenerOptions;
+}
+
 class ProcessRecord {
-  constructor(id: any, entry: any) {
+  id: string;
+  entry: AppManifest | undefined;
+  module: AppModule | null;
+  instance: AppInstance | null;
+  windows: Set<HTMLElement>;
+  tray: Set<Element>;
+  intervals: Set<number>;
+  timeouts: Set<number>;
+  rafIds: Set<number>;
+  listeners: Set<TrackedListener>;
+  observers: Set<{ disconnect: () => void }>;
+  unsubs: Set<() => void>;
+  teardowns: Set<() => void>;
+  _quitting: boolean;
+
+  constructor(id: string, entry: AppManifest | undefined) {
     this.id = id;
     this.entry = entry;
     this.module = null; // raw module object (lazy import result)
@@ -409,7 +530,7 @@ class ProcessRecord {
     if (this.rafIds.size || this.listeners.size) return true;
     if (this.observers.size || this.unsubs.size) return true;
     if (this.teardowns.size) return true;
-    if (VISUAL_KINDS.has(this.entry?.kind) && this.instance) {
+    if (VISUAL_KINDS.has(this.entry?.kind ?? "") && this.instance) {
       try {
         return !!this.instance.isActive?.();
       } catch {
@@ -428,7 +549,7 @@ class ProcessRecord {
   keepsRunning() {
     if (this.hasLiveWindow()) return true;
     if (this.tray.size) return true;
-    if (VISUAL_KINDS.has(this.entry?.kind) && this.instance) {
+    if (VISUAL_KINDS.has(this.entry?.kind ?? "") && this.instance) {
       try {
         return !!this.instance.isActive?.();
       } catch {
@@ -439,9 +560,9 @@ class ProcessRecord {
   }
 }
 
-const processes = new Map();
+const processes = new Map<string, ProcessRecord>();
 
-function ensureRecord(id: string | number) {
+function ensureRecord(id: string) {
   let rec = processes.get(id);
   if (!rec) {
     rec = new ProcessRecord(id, APPS[id]);
@@ -451,7 +572,7 @@ function ensureRecord(id: string | number) {
 }
 
 function notifyProcessesChanged() {
-  busEmit(TOPIC_PROCESSES_CHANGED);
+  emitSignal(TOPIC_PROCESSES_CHANGED);
 }
 
 // Per-app handle. Apps stash this at module scope and use it for every
@@ -498,7 +619,7 @@ export function getProc(id: string) {
       ensureRecord(id).timeouts.delete(tid);
     },
 
-    rAF(fn: { (now: number): void; (now: number): void; (arg0: number): void; }) {
+    rAF(fn: (now: number) => void) {
       const rec = ensureRecord(id);
       const rid = requestAnimationFrame((t) => {
         rec.rafIds.delete(rid);
@@ -512,7 +633,12 @@ export function getProc(id: string) {
       ensureRecord(id).rafIds.delete(rid);
     },
 
-    addListener(target: Document | (Window & typeof globalThis), type: string, handler: { (): void; (e: Event): void; }, opts: boolean | AddEventListenerOptions) {
+    addListener(
+      target: EventTarget,
+      type: string,
+      handler: EventListener,
+      opts?: boolean | AddEventListenerOptions,
+    ) {
       const rec = ensureRecord(id);
       target.addEventListener(type, handler, opts);
       const entry = { target, type, handler, opts };
@@ -527,12 +653,12 @@ export function getProc(id: string) {
     // IntersectionObserver) so kill() can disconnect it. App still calls
     // observer.observe(target, opts) — wrapping that would hide the
     // target-list, which apps sometimes need.
-    observe(observer: ResizeObserver) {
+    observe<T extends { disconnect: () => void }>(observer: T): T {
       ensureRecord(id).observers.add(observer);
       return observer;
     },
 
-    onBus(topic: any, fn: any) {
+    onBus(topic: string, fn: (payload: unknown) => void) {
       const rec = ensureRecord(id);
       const unsub = busOn(topic, fn);
       const wrapped = () => {
@@ -545,7 +671,7 @@ export function getProc(id: string) {
       return wrapped;
     },
 
-    registerTeardown(fn: { (): void; (): void; (): void; }) {
+    registerTeardown(fn: () => void) {
       const rec = ensureRecord(id);
       rec.teardowns.add(fn);
       return () => rec.teardowns.delete(fn);
@@ -560,7 +686,7 @@ export function registerWindow(id: string, winEl: HTMLElement) {
   ensureRecord(id).windows.add(winEl);
   notifyProcessesChanged();
 }
-export function unregisterWindow(id: any, winEl: any) {
+export function unregisterWindow(id: string, winEl: HTMLElement) {
   const rec = processes.get(id);
   if (!rec) return;
   rec.windows.delete(winEl);
@@ -576,19 +702,19 @@ export function unregisterWindow(id: any, winEl: any) {
 export function appWindows(id: string) {
   const rec = processes.get(id);
   if (!rec) return [];
-  const out = [];
+  const out: HTMLElement[] = [];
   for (const w of rec.windows) {
     if (w.isConnected && !w.dataset.closed) out.push(w);
   }
   return out;
 }
-export function registerTrayIcon(trayId: any, trayEl: Element) {
+export function registerTrayIcon(trayId: string, trayEl: Element) {
   const ownerId = trayOwnerFor(trayId);
   if (!ownerId || !trayEl) return;
   ensureRecord(ownerId).tray.add(trayEl);
   notifyProcessesChanged();
 }
-export function unregisterTrayIcon(trayId: any, trayEl: Element) {
+export function unregisterTrayIcon(trayId: string, trayEl: Element) {
   const ownerId = trayOwnerFor(trayId);
   const rec = ownerId && processes.get(ownerId);
   if (!rec) return;
@@ -596,7 +722,7 @@ export function unregisterTrayIcon(trayId: any, trayEl: Element) {
   notifyProcessesChanged();
 }
 
-function trayOwnerFor(trayId: string | number) {
+function trayOwnerFor(trayId: string) {
   if (APPS[trayId]) return trayId;
   for (const [appId, entry] of Object.entries(APPS)) {
     if (Array.isArray(entry.trayIds) && entry.trayIds.includes(trayId)) {
@@ -606,7 +732,7 @@ function trayOwnerFor(trayId: string | number) {
   return null;
 }
 
-function moduleFor(id: any) {
+function moduleFor(id: string) {
   return processes.get(id)?.module || null;
 }
 function isLoaded(id: string) {
@@ -642,7 +768,7 @@ async function loadApp(id: string) {
 // resource, stop a visual if applicable, and drop the record. Shared by
 // killApp (forceful) and quitApp (after the close flow's prompts have
 // all been confirmed).
-function teardownApp(id: any) {
+function teardownApp(id: string) {
   const rec = processes.get(id);
   if (!rec) return;
   try {
@@ -651,7 +777,7 @@ function teardownApp(id: any) {
     console.error("[registry] onQuit threw:", id, e);
   }
   sweepRecord(rec, id);
-  if (VISUAL_KINDS.has(rec.entry?.kind)) {
+  if (VISUAL_KINDS.has(rec.entry?.kind ?? "")) {
     try {
       rec.instance?.stop?.();
     } catch (e) {
@@ -712,7 +838,7 @@ export async function quitApp(id: string) {
 // Apps that don't define `onQuit()` still get their cb-windows removed
 // here as a safety net, so the DOM doesn't leak; the module-state
 // staleness is on the app to fix.
-export function maybeQuit(id: any) {
+export function maybeQuit(id: string) {
   const rec = processes.get(id);
   if (!rec) return;
   if (rec.keepsRunning()) return;
@@ -736,7 +862,7 @@ export function maybeQuit(id: any) {
 // (forceful — runs even if mod.onQuit() threw). The Sets are
 // intentionally walked individually so one failing teardown doesn't
 // skip the rest.
-function sweepRecord(rec: { windows: any; tray: any; intervals: any; timeouts: any; rafIds: any; listeners: any; observers: any; unsubs: any; teardowns: any; }, id: any) {
+function sweepRecord(rec: ProcessRecord, id: string) {
   for (const winEl of rec.windows) {
     try {
       winEl.remove();
@@ -805,7 +931,7 @@ function unloadVisual(id: string) {
   const rec = processes.get(id);
   if (!rec) return;
   try {
-    if (rec.instance?.isActive?.()) rec.instance.stop();
+    if (rec.instance?.isActive?.()) rec.instance.stop?.();
   } catch (e) {
     console.error("[registry] stop threw:", id, e);
   }
@@ -856,7 +982,7 @@ function unloadVisual(id: string) {
 // cycles. Hidden windows (minimize, or a tray app's onClose) stay
 // connected and remain registered for re-show. Defer maybeQuit one tick so
 // every cluster member is settled before it re-checks.
-busOn(TOPIC_WINDOW_CLOSED, (win: { getAttribute: (arg0: string) => any; isConnected: any; }) => {
+busOn(TOPIC_WINDOW_CLOSED, (win: HTMLElement) => {
   const id = win.getAttribute("app");
   if (!id) return;
   if (!win.isConnected) unregisterWindow(id, win);
@@ -870,13 +996,13 @@ export function listRunningProcesses() {
   const out = [];
   for (const [id, rec] of processes) {
     if (!rec.isAlive()) continue;
-    const entry = rec.entry || {};
+    const entry = rec.entry;
     out.push({
       id,
-      label: entry.label || id,
-      icon: entry.icon || null,
-      kind: entry.kind || "app",
-      isVisual: VISUAL_KINDS.has(entry.kind),
+      label: entry?.label || id,
+      icon: entry?.icon || null,
+      kind: entry?.kind || "app",
+      isVisual: VISUAL_KINDS.has(entry?.kind ?? ""),
       windowCount: [...rec.windows].filter((w) => w.isConnected && !w.dataset.closed).length,
       hasTray: rec.tray.size > 0,
     });
@@ -893,7 +1019,14 @@ export function listRunningProcesses() {
 
 const services = new Map();
 
-export function registerService(id: string, spec: { label?: string; isActive: any; quit?: (() => boolean) | (() => void) | (() => Promise<any>); }) {
+export function registerService(
+  id: string,
+  spec: {
+    label?: string;
+    isActive: () => boolean;
+    quit?: (() => boolean) | (() => void) | (() => Promise<unknown>);
+  },
+) {
   if (!id || typeof spec?.isActive !== "function") return;
   services.set(id, spec);
   notifyServicesChanged();
@@ -915,7 +1048,7 @@ export function listActiveServices() {
 }
 
 export function notifyServicesChanged() {
-  busEmit(TOPIC_SERVICES_CHANGED);
+  emitSignal(TOPIC_SERVICES_CHANGED);
 }
 
 // Public alias — file-opener.js shares this cache so opening a file via
@@ -929,25 +1062,25 @@ export const loadAppModule = loadApp;
 // Quick Launch, file-opener (double-click), taskbar right-click "Open".
 // Tray icons use `toggleAppVisibility` instead (clicking a tray icon
 // for an open app should hide it, since the tray entry persists).
-export async function openApp(id: string, ...args: { url: string; }[]) {
+export async function openApp(id: string, ...args: unknown[]) {
   const entry = APPS[id];
   if (!entry) throw new Error("Unknown app: " + id);
   const mod = await loadApp(id);
   if (entry.kind === "app") {
-    mod.show(...args);
+    mod.show?.(...args);
     return;
   }
   if (VISUAL_KINDS.has(entry.kind)) {
     // Already active → no-op (Start-menu "Wallpaper > X" shouldn't
     // turn off the wallpaper).
-    if (mod.isActive()) return;
+    if (mod.isActive?.()) return;
     for (const [otherId, otherEntry] of Object.entries(APPS)) {
       if (!VISUAL_KINDS.has(otherEntry.kind)) continue;
       if (otherId === id) continue;
       if (!isLoaded(otherId)) continue;
       unloadVisual(otherId);
     }
-    mod.start(...args);
+    mod.start?.(...args);
   }
 }
 
@@ -957,17 +1090,17 @@ export async function openApp(id: string, ...args: { url: string; }[]) {
 // onClick — launchers (Start menu, Run dialog, file open, Quick
 // Launch) must call openApp instead so they never accidentally close
 // an already-running app.
-export async function toggleAppVisibility(id: string, ...args: undefined[]) {
+export async function toggleAppVisibility(id: string, ...args: unknown[]) {
   const entry = APPS[id];
   if (!entry) throw new Error("Unknown app: " + id);
   const mod = await loadApp(id);
   if (entry.kind === "app") {
-    if (mod.isVisible()) mod.hide();
-    else mod.show(...args);
+    if (mod.isVisible?.()) mod.hide?.();
+    else mod.show?.(...args);
     return;
   }
   if (VISUAL_KINDS.has(entry.kind)) {
-    if (mod.isActive()) {
+    if (mod.isActive?.()) {
       unloadVisual(id);
       return;
     }
@@ -979,40 +1112,40 @@ export async function toggleAppVisibility(id: string, ...args: undefined[]) {
       if (!isLoaded(otherId)) continue;
       unloadVisual(otherId);
     }
-    mod.start(...args);
+    mod.start?.(...args);
     return;
   }
 }
 
 // Synchronous "is this app active right now" — used by menus to render
 // checkmarks. False for any app whose instance hasn't been created yet.
-export function isAppActive(id: string | number) {
+export function isAppActive(id: string) {
   const inst = processes.get(id)?.instance;
   if (!inst) return false;
   const entry = APPS[id];
-  if (entry.kind === "app") return inst.isVisible();
-  if (VISUAL_KINDS.has(entry.kind)) return inst.isActive();
+  if (entry?.kind === "app") return !!inst.isVisible?.();
+  if (VISUAL_KINDS.has(entry?.kind ?? "")) return !!inst.isActive?.();
   return false;
 }
 
 // Non-toggling start. Stops any currently-running visual (mutual
 // exclusion) before starting the requested one. Idempotent: if the
 // target is already running, this is a no-op.
-export async function startApp(id: string, ...args: undefined[]) {
+export async function startApp(id: string, ...args: unknown[]) {
   const entry = APPS[id];
   if (!entry) throw new Error("Unknown app: " + id);
   if (!VISUAL_KINDS.has(entry.kind)) {
     throw new Error("startApp only valid for visual kinds (game/wallpaper/saver): " + id);
   }
   const mod = await loadApp(id);
-  if (mod.isActive()) return mod;
+  if (mod.isActive?.()) return mod;
   for (const [otherId, otherEntry] of Object.entries(APPS)) {
     if (!VISUAL_KINDS.has(otherEntry.kind)) continue;
     if (otherId === id) continue;
     if (!isLoaded(otherId)) continue;
     unloadVisual(otherId);
   }
-  mod.start(...args);
+  mod.start?.(...args);
   return mod;
 }
 
@@ -1031,7 +1164,7 @@ export function currentVisualId() {
   for (const [id, entry] of Object.entries(APPS)) {
     if (!VISUAL_KINDS.has(entry.kind)) continue;
     const inst = processes.get(id)?.instance;
-    if (inst && inst.isActive()) return id;
+    if (inst && inst.isActive?.()) return id;
   }
   return null;
 }
@@ -1106,7 +1239,7 @@ export function appsByCategory(category: string) {
  * @param {string} appId
  * @returns {{ id: string, optional: boolean }[]}
  */
-export function appPackages(appId: string): { id: string; optional: boolean; }[] {
+export function appPackages(appId: string): { id: string; optional: boolean }[] {
   const list = APPS[appId]?.packages;
   if (!Array.isArray(list)) return [];
   return list.map((p) =>
@@ -1132,7 +1265,7 @@ export function ownerOfPackage(pkgId: string): string | null {
 // '/Apps/Accessories/Notes.app'). Mirrors the mapping appEntry in
 // vfs/entries.js uses to populate /Apps. Returns null for shells like
 // Filer that don't surface under /Apps at all.
-const CATEGORY_PATHS = {
+const CATEGORY_PATHS: Record<string, string> = {
   app: "/Apps/",
   accessories: "/Apps/Accessories/",
   reference: "/Apps/Reference/",
@@ -1147,7 +1280,7 @@ const CATEGORY_PATHS = {
   desk: "/Apps/Desk/",
   setting: "/System/Settings/",
 };
-export function appPath(id: string | number) {
+export function appPath(id: string) {
   const entry = APPS[id];
   if (!entry) return null;
   const cat = entry.category || entry.kind;
@@ -1189,7 +1322,7 @@ export function creatableFiles() {
 //   icon      — launcher glyph (Start menu, desktop alias).
 //   fileIcon  — explicit file glyph (no composition). Set when the
 //               composed look would be redundant or wrong.
-export function iconForType(type: any) {
+export function iconForType(type: string | null | undefined) {
   if (!type) return null;
   for (const app of Object.values(APPS)) {
     if (!Array.isArray(app.opens) || !app.opens.includes(type)) continue;

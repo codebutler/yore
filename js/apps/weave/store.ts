@@ -138,7 +138,7 @@ export async function ensureSite(): Promise<void> {
   if (!(await vfsStat(indexPath).catch(() => null))) {
     let hostname = "MY-COMPUTER";
     try {
-      hostname = (await getIdentity()).hostname || hostname;
+      hostname = ((await getIdentity()) as { hostname?: string }).hostname || hostname;
     } catch {
       /* keep default */
     }

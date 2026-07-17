@@ -8,6 +8,7 @@
 // host.js and client.js can use them without re-entering Trystero.
 
 import { getTrystero, noteActivity } from "../network/index.ts";
+import type { Room } from "../../vendor/trystero/trystero.mjs";
 import { installPresenceProtocol } from "../network/presence.ts";
 import { getIdentity } from "./identity.ts";
 import { emit as busEmit } from "../bus.ts";
@@ -25,16 +26,32 @@ import {
 // Bus topic for roster changes. Subscribers re-query getRoster().
 export const TOPIC_ROSTER_CHANGED = "cb.netfs.roster-changed";
 
-let room: { makeAction: (arg0: string) => [any, any]; onPeerLeave: (arg0: (peerId: any) => void) => void; leave: () => void; } = null;
-let actions: { sendReq: (payload: any, target: any) => any; recvReq: any; sendResp: (payload: any, target: any) => any; recvResp: any; } = null;
-let staleSweepTimer: number = null;
-let presence: { announce: any; stop: any; } = null; // installPresenceProtocol's handle ({ announce, stop })
-let identity: unknown = null;
+// Action handles shared with host.js / client.js. Declared method-style so
+// the (narrower-typed) real Trystero senders/receivers assign cleanly.
+export interface LobbyActions {
+  sendReq(payload: unknown, target?: unknown): unknown;
+  recvReq<T = unknown>(fn: (payload: T, peerId: string) => void): void;
+  sendResp(payload: unknown, target?: unknown): unknown;
+  recvResp<T = unknown>(fn: (payload: T, peerId: string) => void): void;
+}
+
+interface RosterEntry {
+  peerId: string;
+  hostname: string;
+  pubkey: string;
+  ts: number;
+}
+
+let room: Room | null = null;
+let actions: LobbyActions | null = null;
+let staleSweepTimer: ReturnType<typeof setInterval> | null = null;
+let presence: ReturnType<typeof installPresenceProtocol> | null = null; // installPresenceProtocol's handle ({ announce, stop })
+let _identity: import("./identity.ts").NetFsIdentity | null = null;
 
 // peerId → { hostname, pubkey, peerId, ts }
-const roster = new Map();
+const roster = new Map<string, RosterEntry>();
 // pubkey → peerId (most-recent connection wins on multi-tab)
-const byPubkey = new Map();
+const byPubkey = new Map<string, string>();
 
 function notify() {
   busEmit(TOPIC_ROSTER_CHANGED);
@@ -44,7 +61,7 @@ export function getRoster() {
   return [...roster.values()];
 }
 
-export function findPeerByPubkey(pubkey: any) {
+export function findPeerByPubkey(pubkey: string) {
   return byPubkey.get(pubkey) || null;
 }
 
@@ -58,38 +75,40 @@ export function isStarted() {
 
 export async function start() {
   if (room) return;
-  identity = await getIdentity();
+  const id = await getIdentity();
+  _identity = id;
   const trystero = getTrystero();
-  room = trystero.joinRoom({ appId: APP_ID }, ROOM);
+  const joined = trystero.joinRoom({ appId: APP_ID }, ROOM);
+  room = joined;
 
-  const [sendReq, recvReq] = room.makeAction(ACT_REQ);
-  const [sendResp, recvResp] = room.makeAction(ACT_RESP);
+  const [sendReq, recvReq] = joined.makeAction(ACT_REQ);
+  const [sendResp, recvResp] = joined.makeAction(ACT_RESP);
   actions = {
     sendReq: wrapSend(sendReq),
-    recvReq,
+    recvReq: recvReq as unknown as LobbyActions["recvReq"],
     sendResp: wrapSend(sendResp),
-    recvResp,
+    recvResp: recvResp as unknown as LobbyActions["recvResp"],
   };
 
   // Hello broadcast + heartbeat + on-join retries are all handled by
   // the shared presence protocol. We just supply the payload builder
   // and the recv handler.
-  presence = installPresenceProtocol(room, {
+  presence = installPresenceProtocol(joined, {
     action: ACT_HELLO,
     heartbeatMs: HEARTBEAT_MS,
     build: () => ({
       v: PROTOCOL_VERSION,
-      hostname: identity.hostname,
-      pubkey: identity.pubkey,
+      hostname: id.hostname,
+      pubkey: id.pubkey,
       ts: Date.now(),
     }),
-    recv: (payload: any, peerId: any) => {
+    recv: (payload, peerId) => {
       noteActivity("rx");
       handleHello(payload, peerId);
     },
   });
 
-  room.onPeerLeave((peerId: any) => {
+  joined.onPeerLeave((peerId) => {
     const rec = roster.get(peerId);
     roster.delete(peerId);
     if (rec && byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
@@ -107,7 +126,7 @@ export async function start() {
 // runs our build() callback each time, so this picks up whatever
 // identity holds right now.
 export async function broadcastHello() {
-  identity = await getIdentity(); // refresh in case hostname changed
+  _identity = await getIdentity(); // refresh in case hostname changed
   presence?.announce();
 }
 
@@ -127,28 +146,29 @@ export function stop() {
   }
   room = null;
   actions = null;
-  identity = null;
+  _identity = null;
   roster.clear();
   byPubkey.clear();
   notify();
 }
 
-function handleHello(payload: { v: number; hostname: any; pubkey: any; }, peerId: any) {
+function handleHello(payload: unknown, peerId: string) {
   if (!payload || typeof payload !== "object") return;
-  if (payload.v !== PROTOCOL_VERSION) return;
-  if (typeof payload.hostname !== "string" || typeof payload.pubkey !== "string") return;
+  const p = payload as { v?: unknown; hostname?: unknown; pubkey?: unknown };
+  if (p.v !== PROTOCOL_VERSION) return;
+  if (typeof p.hostname !== "string" || typeof p.pubkey !== "string") return;
   // Ignore our own broadcast if it loops back somehow (Trystero shouldn't,
   // but cheap to guard).
   // (peerId is opaque; identifying self requires comparing pubkey.)
   const prev = roster.get(peerId);
   const rec = {
     peerId,
-    hostname: payload.hostname,
-    pubkey: payload.pubkey,
+    hostname: p.hostname,
+    pubkey: p.pubkey,
     ts: Date.now(),
   };
   roster.set(peerId, rec);
-  byPubkey.set(payload.pubkey, peerId);
+  byPubkey.set(p.pubkey, peerId);
   if (!prev || prev.hostname !== rec.hostname || prev.pubkey !== rec.pubkey) notify();
 }
 
@@ -165,9 +185,9 @@ function sweepStale() {
   if (changed) notify();
 }
 
-function wrapSend(fn: (arg0: any, arg1: any) => any) {
-  return function tracedSend(payload: any, target: any) {
+function wrapSend<A extends unknown[]>(fn: (...args: A) => unknown) {
+  return function tracedSend(...args: A) {
     noteActivity("tx");
-    return fn(payload, target);
+    return fn(...args);
   };
 }

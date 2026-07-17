@@ -16,19 +16,21 @@ import { makeDraggable } from "../drop-targets.ts";
 import { workingArea } from "../window-manager/index.ts";
 import { clampToMain } from "./section-layout.ts";
 
+type DesktopIconEl = HTMLElement & { _persistPosition?: (pos: { x: number; y: number }) => void };
+
 const GRID = 40;
 function snap(v: number) {
   return Math.round(v / GRID) * GRID;
 }
 
-function desktopOf(iconEl: { parentElement: any; }) {
+function desktopOf(iconEl: HTMLElement) {
   return iconEl.parentElement;
 }
 
-function selectedIcons(iconEl: any) {
+function selectedIcons(iconEl: HTMLElement): DesktopIconEl[] {
   const desktop = desktopOf(iconEl);
   if (!desktop) return [];
-  return [...desktop.querySelectorAll("cb-desktop-icon.is-selected")];
+  return [...desktop.querySelectorAll("cb-desktop-icon.is-selected")] as DesktopIconEl[];
 }
 
 // Wire a desktop icon as a drag SOURCE.
@@ -40,19 +42,32 @@ function selectedIcons(iconEl: any) {
 //                  Fires when the drag ends without any target consuming
 //                  it — i.e. dropped on the empty desktop. The caller
 //                  persists the new {x,y} to the VFS or localStorage.
-export function wireDesktopIconDrag(iconEl: HTMLElement, { srcPath, onReposition }: { srcPath: any; onReposition: any; }) {
+export function wireDesktopIconDrag(
+  iconEl: HTMLElement,
+  {
+    srcPath,
+    onReposition,
+  }: { srcPath: string | null; onReposition?: (pos: { x: number; y: number }) => void },
+) {
   if (!onReposition) return;
   // Stash the persist callback on the element so multi-drag can look
   // it up for every selected sibling without each sibling needing to
   // know about every other. Refreshed on each render.
-  iconEl._persistPosition = onReposition;
+  (iconEl as DesktopIconEl)._persistPosition = onReposition;
   // Capture the grab offset + per-icon starting positions at dragstart
   // so dragend can place the icons where the cursor is *relative to the
   // original click point*, applying one delta to the whole selection.
   let grabOffsetX = 0;
   let grabOffsetY = 0;
-  let multiStart: { el: any; persist: any; startRight: number; startTop: number; }[] = null; // null = single drag; otherwise snapshot of selected
-  iconEl.addEventListener("dragstart", (ev: { clientX: number; clientY: number; }) => {
+  let multiStart:
+    | {
+        el: DesktopIconEl;
+        persist: ((pos: { x: number; y: number }) => void) | undefined;
+        startRight: number;
+        startTop: number;
+      }[]
+    | null = null; // null = single drag; otherwise snapshot of selected
+  iconEl.addEventListener("dragstart", (ev) => {
     const r = iconEl.getBoundingClientRect();
     grabOffsetX = ev.clientX - r.left;
     grabOffsetY = ev.clientY - r.top;
@@ -82,7 +97,7 @@ export function wireDesktopIconDrag(iconEl: HTMLElement, { srcPath, onReposition
           if (!iconEl.classList.contains("is-selected")) return [srcPath];
           const paths = selectedIcons(iconEl)
             .map((el) => el.dataset.path)
-            .filter(Boolean);
+            .filter((p): p is string => Boolean(p));
           return paths.length > 1 ? paths : [srcPath];
         }
       : null,

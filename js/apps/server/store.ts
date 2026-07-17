@@ -16,7 +16,7 @@ export interface FileTreeNode {
 export async function buildFileNodes(dir: string): Promise<FileTreeNode[]> {
   let entries: { type: string; path: string; name: string; icon?: string }[] = [];
   try {
-    entries = await vfsList(dir);
+    entries = (await vfsList(dir)) as { type: string; path: string; name: string; icon?: string }[];
   } catch {}
   const folders = entries
     .filter((e) => e.type === "folder")

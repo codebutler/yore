@@ -18,6 +18,7 @@ import { listWindows, setWindowRevealHook, TOPIC_WINDOWS_CHANGED } from "./windo
 import { emit as busEmit } from "./bus.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
 import { isSupported, captureElement } from "./html-canvas.ts";
+import type { WindowEl } from "./window-manager/window-el.ts";
 
 export const NUM_DESKTOPS = 4;
 
@@ -30,7 +31,7 @@ let animating = false;
 // fresh face the instant the cube is primed.
 const faceCache = new Map();
 
-function workspaceOf(win: unknown) {
+function workspaceOf(win: WindowEl) {
   const w = win.dataset.workspace;
   return w == null ? current : parseInt(w, 10) || 0;
 }
@@ -43,7 +44,7 @@ function stampUnassigned() {
   }
 }
 
-export function isOnCurrentWorkspace(win: { hasAttribute: (arg0: string) => any; classList: { contains: (arg0: string) => any; }; dataset: { closed: any; }; getAttribute: (arg0: string) => any; }) {
+export function isOnCurrentWorkspace(win: WindowEl) {
   return workspaceOf(win) === current;
 }
 
@@ -58,7 +59,7 @@ export function currentDesktop() {
 }
 
 // Move a window to another desktop (used by the window context menu / drag).
-export function moveWindowToDesktop(win: { dataset: { workspace: string; }; classList: { add: (arg0: string) => void; }; }, index: number) {
+export function moveWindowToDesktop(win: WindowEl, index: number) {
   win.dataset.workspace = String(index);
   if (index !== current) win.classList.add("cb-ws-hidden");
   busEmit(TOPIC_WINDOWS_CHANGED);
@@ -109,10 +110,10 @@ async function captureDesktopFace() {
   const face = document.createElement("canvas");
   face.width = cap.width;
   face.height = cap.height;
-  const ctx = face.getContext("2d");
+  const ctx = face.getContext("2d") as CanvasRenderingContext2D;
   ctx.fillStyle = getComputedStyle(document.body).backgroundColor || "#222";
   ctx.fillRect(0, 0, face.width, face.height);
-  const grid = /** @type {HTMLCanvasElement | null} */ (document.getElementById("grid"));
+  const grid = document.getElementById("grid") as HTMLCanvasElement | null;
   if (grid && grid.width) ctx.drawImage(grid, 0, 0, face.width, face.height);
   ctx.drawImage(cap, 0, 0, face.width, face.height);
   return face;
@@ -136,14 +137,14 @@ function makeDesktopCover(forIndex: number) {
   c.height = Math.ceil(vh * dpr);
   c.style.cssText =
     "position:fixed;inset:0;width:100vw;height:100vh;margin:0;pointer-events:none;z-index:94999";
-  const ctx = c.getContext("2d");
+  const ctx = c.getContext("2d") as CanvasRenderingContext2D;
   const cached = faceCache.get(forIndex);
   if (cached) {
     ctx.drawImage(cached, 0, 0, c.width, c.height);
   } else {
     ctx.fillStyle = getComputedStyle(document.body).backgroundColor || "#222";
     ctx.fillRect(0, 0, c.width, c.height);
-    const grid = /** @type {HTMLCanvasElement | null} */ (document.getElementById("grid"));
+    const grid = document.getElementById("grid") as HTMLCanvasElement | null;
     if (grid && grid.width) ctx.drawImage(grid, 0, 0, c.width, c.height);
   }
   return c;
@@ -245,7 +246,7 @@ export function prevDesktop() {
 // A 2×2 cell grid in its own taskbar group (next to Show Desktop). Clicking a
 // square switches to that desktop; right-click picks one from a menu.
 function buzzEl() {
-  return /** @type {HTMLElement | null} */ (document.querySelector("cb-taskbar .cb-desktop-buzz"));
+  return document.querySelector<HTMLElement>("cb-taskbar .cb-desktop-buzz");
 }
 
 function renderBuzz() {
@@ -280,7 +281,7 @@ export function initVirtualDesktops() {
   // Activating a window that's parked on another desktop (app re-launch,
   // taskbar, etc.) spins the cube back to that desktop instead of doing
   // nothing. Returns true when a switch was kicked off.
-  setWindowRevealHook((win: any) => {
+  setWindowRevealHook((win: WindowEl) => {
     const ws = workspaceOf(win);
     if (ws === current) return false;
     switchToDesktop(ws);

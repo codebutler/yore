@@ -71,7 +71,7 @@ function ensureXtermCss(el: HTMLElement): void {
 const OPENERS: Record<string, (opts: OpenerOpts) => Promise<ShellSession>> = {
   ash: openShSession,
   js: openSession,
-  linux: async () => (await loadAppModule("linux")).openConsole(),
+  linux: async () => (await loadAppModule("linux")).openConsole?.(),
 } as unknown as Record<string, (opts: OpenerOpts) => Promise<ShellSession>>;
 
 // Ghostty (default) compiles its ~0.6 MB WASM lazily on first use; xterm.js is

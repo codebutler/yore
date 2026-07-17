@@ -81,7 +81,7 @@ export async function listFolder(folder: string) {
   const items = await vfsList(folderPath(folder)).catch(() => []);
   const out = [];
   for (const entry of items) {
-    if (entry.type === "folder") continue;
+    if (entry.type === "folder" || entry.id == null) continue;
     let env = null;
     try {
       const rec = await readById(entry.id);
@@ -106,7 +106,7 @@ export async function writeMessage(folder: string, envelope: MailEnvelope) {
   const name = sanitizeName(envelope.subject);
   const path = await uniquePath(`${folderPath(folder)}/${name}`);
   const entry = await vfsWrite(path, recordFor(envelope));
-  return { id: entry.id, path: entry.path };
+  return { id: entry.id!, path: entry.path }; // fresh write always yields an inode id
 }
 
 export async function readEnvelope(id: string) {

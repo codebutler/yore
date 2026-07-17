@@ -425,7 +425,7 @@ export function create() {
     }
     if (!midi || store.playing.get()) return;
     ensureAudio();
-    const audioCtx = getAudioCtx();
+    const audioCtx = getAudioCtx()!;
     if (audioCtx.state === "suspended") await audioCtx.resume();
 
     if (!backendInitPromise || !backend || !backend.isReady(midi)) driver.setNowPlaying("Loading…");
@@ -630,7 +630,7 @@ export function create() {
     updateTray("amp", { playing: shouldShow });
   }
   const trayEqDecay = [0, 0, 0];
-  let trayEqBuf: Uint8Array | null = null;
+  let trayEqBuf: Uint8Array<ArrayBuffer> | null = null;
   function updateTrayEqBars(): void {
     if (!lastTrayPlaying) return;
     const analyser = getAnalyserFFT();
@@ -674,7 +674,9 @@ export function create() {
   // ── keyboard ────────────────────────────────────────────────────────────
   function onPlayerKey(e: AmpKeyEvent): boolean {
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
-    if (isTextInput(e)) return false;
+    // The driver hands us real KeyboardEvents; AmpKeyEvent is just the
+    // structural subset this handler reads, so widen back for isTextInput.
+    if (isTextInput(e as unknown as Event)) return false;
     switch (e.key) {
       case " ":
         if (store.playing.get()) playerPause();
@@ -951,7 +953,7 @@ export function create() {
     if (!path) return;
     let entry: AmpOpenEntry | undefined;
     try {
-      entry = await vfsStat(path);
+      entry = ((await vfsStat(path)) as AmpOpenEntry | null) ?? undefined;
     } catch (e) {
       console.error("[amp] stat failed for", path, e);
       return;

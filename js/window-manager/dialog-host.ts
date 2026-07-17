@@ -126,7 +126,7 @@ const DIALOG_HOST_CSS = `
 .tk-window.cb-dialog-sheet .tk-window-titlebar { display: none !important; }
 `;
 
-let dialogHostStyleSheet: CSSStyleSheet = null;
+let dialogHostStyleSheet: CSSStyleSheet | null = null;
 function ensureDialogHostStyles() {
   if (dialogHostStyleSheet) return;
   dialogHostStyleSheet = new CSSStyleSheet();
@@ -151,7 +151,7 @@ const slideFor = (ms: number) => `left ${ms}ms ease-out, top ${ms}ms ease-out`;
 // plain cb-window fade when it's unavailable.
 
 function titlebarH(winEl: HTMLElement) {
-  const tb = /** @type {HTMLElement|null} */ (winEl.querySelector("cb-titlebar"));
+  const tb = winEl.querySelector<HTMLElement>("cb-titlebar");
   return tb ? tb.offsetHeight : 0;
 }
 
@@ -169,7 +169,14 @@ function revealSheet(win: HTMLElement) {
 // the genie's origin moves along with the dialog. `duration` matches the
 // concurrent slide. The sheet is kept unpainted until the warp reveals it.
 // Best-effort: on capture failure it just reveals normally.
-async function genieSheetIn(win: HTMLElement, targetFn: () => { left: number; top: any; width: number; height: number; }, winFn: { (): { left: number; top: any; width: number; height: number; }; (): any; }, duration: number) {
+type RectLike = { left: number; top: number; width: number; height: number };
+
+async function genieSheetIn(
+  win: HTMLElement,
+  targetFn: () => RectLike,
+  winFn: () => RectLike,
+  duration: number,
+) {
   const [{ captureWindow }, { runGenie }] = await Promise.all([
     import("../html-canvas.ts"),
     import("../window-effects/genie.ts"),
@@ -197,7 +204,13 @@ async function genieSheetIn(win: HTMLElement, targetFn: () => { left: number; to
 
 // Reverse: collapse the (visible) sheet back into the parent box (both tracked
 // as functions, so the collapse follows the parent sliding home), then `done()`.
-async function genieSheetOut(win: HTMLElement, targetFn: () => { left: number; top: any; width: number; height: number; }, winFn: { (): { left: number; top: any; width: number; height: number; }; (): any; }, duration: number, done: { (): void; (): void; }) {
+async function genieSheetOut(
+  win: HTMLElement,
+  targetFn: () => RectLike,
+  winFn: () => RectLike,
+  duration: number,
+  done: () => void,
+) {
   try {
     const [{ captureWindow }, { runGenie }] = await Promise.all([
       import("../html-canvas.ts"),
@@ -235,7 +248,7 @@ function inertOutsideChildrenOf(host: Element): () => void {
     if (child === host) continue;
     const prev = inertCounts.get(child) || 0;
     inertCounts.set(child, prev + 1);
-    if (prev === 0) /** @type {any} */ (child).inert = true;
+    if (prev === 0) (child as HTMLElement).inert = true;
     touched.push(child);
   }
   return function restore() {
@@ -243,7 +256,7 @@ function inertOutsideChildrenOf(host: Element): () => void {
       const cur = (inertCounts.get(child) || 1) - 1;
       if (cur <= 0) {
         inertCounts.delete(child);
-        /** @type {any} */ (child).inert = false;
+        (child as HTMLElement).inert = false;
       } else {
         inertCounts.set(child, cur);
       }
@@ -256,7 +269,7 @@ const FOCUSABLE_SEL =
   "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), " +
   'textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
-function isVisible(el: Element) {
+function isVisible(el: HTMLElement) {
   return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
 }
 
@@ -268,9 +281,10 @@ function isVisible(el: Element) {
  */
 function collectFocusable(root: Element | ShadowRoot, out: HTMLElement[]) {
   for (const el of Array.from(root.children)) {
-    if (el.matches?.(FOCUSABLE_SEL) && isVisible(el)) out.push(/** @type {HTMLElement} */ (el));
-    if (el.shadowRoot) collectFocusable(el.shadowRoot, out);
-    collectFocusable(el, out);
+    const h = el as HTMLElement;
+    if (h.matches?.(FOCUSABLE_SEL) && isVisible(h)) out.push(h);
+    if (h.shadowRoot) collectFocusable(h.shadowRoot, out);
+    collectFocusable(h, out);
   }
 }
 
@@ -278,8 +292,8 @@ function collectFocusable(root: Element | ShadowRoot, out: HTMLElement[]) {
 // nested shadow-root activeElements to find the real focused element.
 function deepActiveElement() {
   let el = document.activeElement;
-  while (el && /** @type {any} */ (el).shadowRoot?.activeElement) {
-    el = /** @type {any} */ (el).shadowRoot.activeElement;
+  while (el?.shadowRoot?.activeElement) {
+    el = el.shadowRoot.activeElement;
   }
   return el;
 }
@@ -292,7 +306,7 @@ function deepActiveElement() {
 // for free from a plain div, so wrap explicitly.
 /** @param {HTMLElement} host */
 function trapTab(host: HTMLElement) {
-  const onKeydown = (e: { key: string; preventDefault: () => void; shiftKey: any; }) => {
+  const onKeydown = (e: KeyboardEvent) => {
     if (e.key !== "Tab") return;
     /** @type {HTMLElement[]} */
     const focusables: HTMLElement[] = [];
@@ -305,11 +319,11 @@ function trapTab(host: HTMLElement) {
     const last = focusables[focusables.length - 1];
     const active = deepActiveElement();
     if (e.shiftKey) {
-      if (active === first || !focusables.includes(/** @type {any} */ (active))) {
+      if (active === first || !focusables.includes(active as HTMLElement)) {
         e.preventDefault();
         last.focus();
       }
-    } else if (active === last || !focusables.includes(/** @type {any} */ (active))) {
+    } else if (active === last || !focusables.includes(active as HTMLElement)) {
       e.preventDefault();
       first.focus();
     }
@@ -348,7 +362,11 @@ export function createModalHost() {
  * @param {HTMLElement} host
  * @param {{ onDismiss?: () => void }} [opts]
  */
-export function hostModal(win: HTMLElement, host: HTMLElement, { onDismiss }: { onDismiss?: () => void; } = {}) {
+export function hostModal(
+  win: HTMLElement,
+  host: HTMLElement,
+  { onDismiss }: { onDismiss?: () => void } = {},
+) {
   // A system dialog must always be visible — a fullscreen game/video/emulator
   // would otherwise paint over it with no way to reach the dialog underneath.
   if (document.fullscreenElement) {
@@ -396,8 +414,8 @@ export function hostModal(win: HTMLElement, host: HTMLElement, { onDismiss }: { 
   // Backdrop click: a mousedown landing on the host itself or its backdrop
   // child (never on the window, which is a positioned descendant) —
   // mirrors the old click-on-<dialog> behavior.
-  const onDown = (e: { target: any; }) => {
-    const t = /** @type {Element} */ (e.target);
+  const onDown = (e: MouseEvent) => {
+    const t = e.target as Element;
     if (t === host || t.classList?.contains("cb-modal-backdrop")) onDismiss?.();
   };
   host.addEventListener("mousedown", onDown);
@@ -421,11 +439,11 @@ export function hostModal(win: HTMLElement, host: HTMLElement, { onDismiss }: { 
     if (
       previouslyFocused &&
       previouslyFocused !== document.body &&
-      /** @type {any} */ (previouslyFocused).isConnected &&
-      !(/** @type {any} */ (previouslyFocused).inert)
+      previouslyFocused.isConnected &&
+      !(previouslyFocused as HTMLElement).inert
     ) {
       try {
-        /** @type {HTMLElement} */ (previouslyFocused).focus();
+        (previouslyFocused as HTMLElement).focus();
       } catch {}
     }
     host.classList.add("closing");
@@ -453,7 +471,11 @@ export function hostModal(win: HTMLElement, host: HTMLElement, { onDismiss }: { 
  * @param {HTMLElement} parentWin
  * @param {{ onDismiss?: () => void }} [opts]
  */
-export function attachSheet(win: HTMLElement, parentWin: HTMLElement, { onDismiss }: { onDismiss?: () => void; } = {}) {
+export function attachSheet(
+  win: HTMLElement,
+  parentWin: HTMLElement,
+  { onDismiss }: { onDismiss?: () => void } = {},
+) {
   ensureDialogHostStyles();
   const layer = document.getElementById("content") || document.body;
   const dim = document.createElement("div");
@@ -467,8 +489,8 @@ export function attachSheet(win: HTMLElement, parentWin: HTMLElement, { onDismis
   dim.addEventListener("mousedown", () => onDismiss?.());
   win.classList.add("cb-dialog-sheet");
 
-  const cbBody = parentWin.querySelector("cb-body");
-  if (cbBody) /** @type {any} */ (cbBody).inert = true;
+  const cbBody = parentWin.querySelector<HTMLElement>("cb-body");
+  if (cbBody) cbBody.inert = true;
 
   // Genie unfurl when html-in-canvas is available; the plain cb-window fade
   // otherwise. For the genie path we keep the sheet unpainted from the start so
@@ -609,7 +631,7 @@ export function attachSheet(win: HTMLElement, parentWin: HTMLElement, { onDismis
   return function teardownSheet() {
     cancelled = true;
     obs.disconnect();
-    if (cbBody) /** @type {any} */ (cbBody).inert = false;
+    if (cbBody) cbBody.inert = false;
 
     const finish = () => {
       if (raf) cancelAnimationFrame(raf);

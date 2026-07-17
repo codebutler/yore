@@ -18,7 +18,7 @@ export async function issueWarn(targetPubkey: string) {
   if (!targetPubkey) return false;
   const last = recentlyWarned.get(targetPubkey) || 0;
   if (Date.now() - last < HOUR) return false;
-  const id = currentIdentity();
+  const id = currentIdentity()!;
   if (id.signingPubkey === targetPubkey) return false;
   const payload = { targetPubkey, signerPubkey: id.signingPubkey, ts: Date.now() };
   const sig = await sign(payload, id.signingPrivateKey);

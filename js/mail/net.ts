@@ -87,7 +87,7 @@ export async function start() {
   inboxMsgIds = await findInboxMsgIds();
   await ensureOnline();
   const trystero = getTrystero();
-  const joinedRoom: MailRoom = trystero.joinRoom({ appId: APP_ID }, ROOM_ID);
+  const joinedRoom = trystero.joinRoom({ appId: APP_ID }, ROOM_ID) as unknown as MailRoom;
   room = joinedRoom;
 
   const [sendMail, recvMail] = joinedRoom.makeAction<SignedMailEnvelope>("mail");

@@ -77,15 +77,16 @@ function appMethods() {
     checkPermission: createScriptPermissionGate().check,
   });
 
-  const wrap = (fn: { (): Promise<{ id: string; label: any; kind: any; category: any; icon: any; isRunning: boolean; }[]>; (j: any): Promise<boolean>; (j: any): Promise<boolean>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (j: any): Promise<{ id: any; app: any; label: any; group: any; minimized: boolean; focused: boolean; bounds: number[]; }>; (j: any): Promise<any>; (j: any): Promise<{ id: any; app: any; label: any; group: any; minimized: boolean; focused: boolean; bounds: number[]; }>; (arg0: any): any; }) => async (json: any) => {
+  const wrap = (fn: (json: string) => Promise<unknown>) => async (json: string) => {
     try {
       const result = await fn(json);
       return JSON.stringify(result == null ? null : result);
     } catch (e) {
       // Any error with a `.code` string property (DispatchError, BusError,
       // ValidationError) surfaces that code; otherwise UNKNOWN.
-      const code = typeof e?.code === "string" ? e.code : "UNKNOWN";
-      const message = e && e.message ? String(e.message) : String(e);
+      const err = e as { code?: unknown; message?: unknown } | null | undefined;
+      const code = typeof err?.code === "string" ? err.code : "UNKNOWN";
+      const message = err && err.message ? String(err.message) : String(e);
       return JSON.stringify({ __appErr: { code, message } });
     }
   };
@@ -138,7 +139,7 @@ function appMethods() {
   };
 }
 
-let cachedSource: string = null;
+let cachedSource: string | null = null;
 
 export async function loadStdlibSource() {
   if (cachedSource) return cachedSource;
@@ -162,7 +163,16 @@ export async function loadStdlibSource() {
 // Glue between the JS bus-bridge and the host-call envelope. Same
 // wrap/error pattern as appMethods; per-VM cleanup hangs off vmRef.disposers
 // so Bus.on subscriptions get released on vm.dispose().
-function busMethods(vmRef: { vm: { interpret: (arg0: string) => Promise<number>; }; disposers: (() => void)[]; }) {
+// The per-VM handle createVM threads through (vm is filled in after the
+// VM's closures exist — see js/wren/index.ts).
+type VmRefLike = {
+  vm: { interpret: (src: string) => Promise<number> } | null;
+  disposers: Array<() => void>;
+};
+
+function busMethods(
+  vmRef: VmRefLike | undefined,
+): Record<string, (json: string) => Promise<string>> {
   if (!vmRef) {
     // Legacy `stdlibMethods()` callers (none today) won't get the Bus
     // namespace. Bus.on from Wren would fail with UNKNOWN host method,
@@ -172,8 +182,11 @@ function busMethods(vmRef: { vm: { interpret: (arg0: string) => Promise<number>;
   }
 
   const bridge = createBusBridge({
-    vmInterpret: (src) => vmRef.vm.interpret(src),
-    bus: { on: busOn, emit: busEmit },
+    // vmRef.vm is filled in by createVM before any script can run.
+    vmInterpret: (src) => vmRef.vm!.interpret(src),
+    // bus.ts's emit is typed against the union of internal payloads; the
+    // bridge's script-facing payloads are sanitized unknowns.
+    bus: { on: busOn, emit: busEmit as (topic: string, payload: unknown) => void },
     isPublic: isPublicTopic,
     isEmittable: isEmittableByScript,
     sanitize: safeJsonable,
@@ -182,13 +195,14 @@ function busMethods(vmRef: { vm: { interpret: (arg0: string) => Promise<number>;
 
   vmRef.disposers.push(() => bridge.dispose());
 
-  const wrap = (fn: { (j: any): Promise<any>; (j: any): Promise<any>; (): Promise<any>; (j: any): Promise<any>; (j: any): Promise<any>; (arg0: any): any; }) => async (json: any) => {
+  const wrap = (fn: (json: string) => Promise<unknown>) => async (json: string) => {
     try {
       const result = await fn(json);
       return JSON.stringify(result == null ? null : result);
     } catch (e) {
       const code = e instanceof BusError ? e.code : "UNKNOWN";
-      const message = e && e.message ? String(e.message) : String(e);
+      const err = e as { message?: unknown } | null | undefined;
+      const message = err && err.message ? String(err.message) : String(e);
       return JSON.stringify({ __appErr: { code, message } });
     }
   };
@@ -227,7 +241,7 @@ function busMethods(vmRef: { vm: { interpret: (arg0: string) => Promise<number>;
 //
 // `opts.vmRef` is required for the Bus namespace (subscriptions need a
 // per-VM cleanup hook on dispose); appMethods doesn't need it.
-export function stdlibMethods(opts = {}) {
+export function stdlibMethods(opts: { vmRef?: VmRefLike } = {}) {
   return {
     ...appMethods(),
     ...busMethods(opts.vmRef),
@@ -261,7 +275,7 @@ export function stdlibMethods(opts = {}) {
     },
     "vfs.mkdir": async (json: string) => {
       const path = JSON.parse(json);
-      await mkdir(path);
+      await (mkdir as unknown as (path: string) => Promise<unknown>)(path);
       return JSON.stringify(null);
     },
     "vfs.moveToTrash": async (json: string) => {
@@ -282,7 +296,7 @@ export function stdlibMethods(opts = {}) {
     },
     "dialog.prompt": async (json: string) => {
       const { message, default: def, title } = JSON.parse(json);
-      const opts = {};
+      const opts: { defaultValue?: string; title?: string } = {};
       if (def != null) opts.defaultValue = def;
       if (title) opts.title = title;
       const r = await promptDialog(message, Object.keys(opts).length ? opts : undefined);
@@ -308,7 +322,7 @@ export function stdlibMethods(opts = {}) {
   };
 }
 
-const MIME_BY_EXT = {
+const MIME_BY_EXT: Record<string, string> = {
   png: "image/png",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -337,12 +351,12 @@ function mimeForPath(path: string) {
 export function stdlibBinMethods() {
   const td = new TextDecoder();
   return {
-    "vfs.readBlob": async (bytes: AllowSharedBufferSource) => {
+    "vfs.readBlob": async (bytes: Uint8Array) => {
       const path = td.decode(bytes);
       const blob = await readBlob(path);
       return new Uint8Array(await blob.arrayBuffer());
     },
-    "vfs.writeBin": async (bytes: { indexOf: (arg0: number) => any; subarray: (arg0: number, arg1: any) => AllowSharedBufferSource; slice: (arg0: any) => any; }) => {
+    "vfs.writeBin": async (bytes: Uint8Array) => {
       const nl = bytes.indexOf(0x0a);
       if (nl < 0) throw new Error("vfs.writeBin: malformed payload (no header separator)");
       const path = JSON.parse(td.decode(bytes.subarray(0, nl)));

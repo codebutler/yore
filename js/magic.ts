@@ -22,12 +22,19 @@ import { SNIFF_HEAD_BYTES } from "./magic-core.ts";
 const WORKER_URL = new URL("./magic-worker.ts", import.meta.url);
 const MAX_BATCH = 64; // bounds the worker's transient MemVfs (~32 MB worst case)
 
-let worker: Worker = /** @type {Worker | null} */ (null);
+type SniffResult = { kind: string | null; mime: string; description: string };
+
+let worker: Worker | null = null;
 let nextId = 1;
-/** @type {Map<number, { resolve: Function, reject: Function }>} */
-const pending: Map<number, { resolve: Function; reject: Function; }> = new Map();
-/** @type {{ bytes: Uint8Array, resolve: Function, reject: Function }[]} */
-let queue: { bytes: Uint8Array; resolve: Function; reject: Function; }[] = [];
+const pending: Map<
+  number,
+  { resolve: (results: (SniffResult | null)[]) => void; reject: (err: Error) => void }
+> = new Map();
+let queue: {
+  bytes: Uint8Array;
+  resolve: (r: SniffResult | null) => void;
+  reject: (err: unknown) => void;
+}[] = [];
 let flushScheduled = false;
 
 function getWorker() {
@@ -61,7 +68,7 @@ function flush() {
     // Heads were sliced fresh in sniffMagic, so their buffers are ours to
     // transfer — the caller's original bytes are never neutered.
     const buffers = batch.map((r) => r.bytes.buffer);
-    new Promise((resolve, reject) => {
+    new Promise<(SniffResult | null)[]>((resolve, reject) => {
       pending.set(id, { resolve, reject });
       getWorker().postMessage({ id, buffers }, buffers);
     }).then(
@@ -77,7 +84,9 @@ function flush() {
  * @param {Uint8Array | null | undefined} bytes
  * @returns {Promise<{ kind: string|null, mime: string, description: string } | null>}
  */
-export async function sniffMagic(bytes: Uint8Array | null | undefined): Promise<{ kind: string | null; mime: string; description: string; } | null> {
+export async function sniffMagic(
+  bytes: Uint8Array | null | undefined,
+): Promise<SniffResult | null> {
   if (!bytes || bytes.byteLength === 0) return null;
   // slice() (not subarray) so the queued head owns a fresh, transferable
   // buffer and never aliases the caller's.

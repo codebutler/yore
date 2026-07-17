@@ -46,20 +46,20 @@ export function initClipboard() {
     const pasted = e.clipboardData?.getData("text/plain") ?? "";
     const inner = fromExternalLink(pasted.trim());
     if (!inner) return;
-    const el = /** @type {any} */ (e.target);
-    const editable =
-      el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+    const el = e.target;
+    const field = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el : null;
+    const editable = field || (el instanceof HTMLElement && el.isContentEditable);
     if (!editable) return;
     e.preventDefault();
-    if (el.isContentEditable) {
+    if (el instanceof HTMLElement && el.isContentEditable) {
       document.execCommand("insertText", false, inner);
-    } else {
-      const start = el.selectionStart ?? el.value.length;
-      const end = el.selectionEnd ?? el.value.length;
-      el.value = el.value.slice(0, start) + inner + el.value.slice(end);
+    } else if (field) {
+      const start = field.selectionStart ?? field.value.length;
+      const end = field.selectionEnd ?? field.value.length;
+      field.value = field.value.slice(0, start) + inner + field.value.slice(end);
       const caret = start + inner.length;
-      el.setSelectionRange(caret, caret);
-      el.dispatchEvent(new Event("input", { bubbles: true }));
+      field.setSelectionRange(caret, caret);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
     }
   });
 }

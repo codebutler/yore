@@ -3,7 +3,7 @@
 // without exploding. Used as a `serialize:` hook on createAppDispatcher
 // and by Butler's tell_app to keep tool results LLM-friendly.
 
-function jsonReplacer(_key: any, value: { toString: () => any; }) {
+function jsonReplacer(_key: string, value: unknown) {
   if (value == null) return value;
   if (typeof Element !== "undefined" && value instanceof Element) return undefined;
   if (typeof Node !== "undefined" && value instanceof Node) return undefined;
@@ -12,7 +12,7 @@ function jsonReplacer(_key: any, value: { toString: () => any; }) {
   return value;
 }
 
-export function safeJsonable(value: any) {
+export function safeJsonable(value: unknown) {
   try {
     return JSON.parse(JSON.stringify(value, jsonReplacer));
   } catch {

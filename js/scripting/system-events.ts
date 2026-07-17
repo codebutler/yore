@@ -72,14 +72,18 @@ export function isPublicTopic(topic: string) {
 // by an app's `events:` block.
 const SYSTEM_OWNED = new Set(Object.keys(PUBLIC_TOPICS));
 
-export function isEmittableByScript(topic: unknown) {
+export function isEmittableByScript(topic: string) {
   if (SYSTEM_OWNED.has(topic)) return false;
   if (listOwnedTopics(APPS).has(topic)) return false;
   return true;
 }
 
+// The slice of a cb-window element the window.* snapshots read. Handlers
+// receive whatever the internal topics carry, so narrowing is structural.
+type WindowElLike = { getAttribute?: (name: string) => string | null } | null | undefined;
+
 // Snapshot a cb-window into the shape scripts see in window.* payloads.
-function snapshotWindow(winEl: Node) {
+function snapshotWindow(winEl: WindowElLike) {
   return {
     app: winEl?.getAttribute?.("app") || null,
     label: winEl?.getAttribute?.("label") || null,
@@ -87,8 +91,16 @@ function snapshotWindow(winEl: Node) {
   };
 }
 
+// The VFS conversion typed subscribe's callback as the union of every
+// existing subscriber; the runtime contract is "called with the change
+// event (sometimes absent)". Local structural seam.
+const subscribeVfs = vfsSubscribe as unknown as (
+  prefix: string,
+  fn: (evt: { path?: string; id?: unknown; kind?: string } | null | undefined) => void,
+) => () => void;
+
 let installed = false;
-const unsubs: { (): any; (): any; (): void; (): any; (): boolean; }[] = [];
+const unsubs: Array<() => void> = [];
 
 /**
  * Wire internal sources to script-public topics. Idempotent — calling
@@ -100,13 +112,13 @@ export function installScriptingBridges() {
 
   // window.* — wrap the existing cb.window.* topics with sanitized snapshots
   unsubs.push(
-    busOn(TOPIC_WINDOW_CLOSED, (winEl: any) => {
-      busEmit("window.closed", snapshotWindow(winEl));
+    busOn(TOPIC_WINDOW_CLOSED, (winEl: unknown) => {
+      busEmit("window.closed", snapshotWindow(winEl as WindowElLike));
     }),
   );
   unsubs.push(
-    busOn(TOPIC_BEFORE_MINIMIZE, (winEl: any) => {
-      busEmit("window.minimized", snapshotWindow(winEl));
+    busOn(TOPIC_BEFORE_MINIMIZE, (winEl: unknown) => {
+      busEmit("window.minimized", snapshotWindow(winEl as WindowElLike));
     }),
   );
 
@@ -121,7 +133,7 @@ export function installScriptingBridges() {
     const mo = new MutationObserver((records) => {
       for (const rec of records) {
         for (const node of rec.addedNodes) {
-          const el = /** @type {any} */ (node);
+          const el = node as WindowElLike;
           if (isWindowEl(el)) {
             busEmit("window.opened", snapshotWindow(el));
           }
@@ -145,9 +157,9 @@ export function installScriptingBridges() {
   // itemChanged for now, with an extra hint: writes against an existing
   // path arrive as `vfs.itemChanged`; the `vfs.itemAdded` fires when a
   // path's first write completes (heuristic: id wasn't seen before).
-  const seenIds = new Set();
+  const seenIds = new Set<unknown>();
   unsubs.push(
-    vfsSubscribe("/", (evt: {}) => {
+    subscribeVfs("/", (evt) => {
       const { path, id, kind } = evt || {};
       if (kind === "remove") {
         if (id != null) seenIds.delete(id);

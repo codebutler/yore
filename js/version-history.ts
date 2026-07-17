@@ -36,25 +36,28 @@ import {
 } from "./vfs/index.ts";
 import { diffLines, collapseContext } from "./diff-lines.ts";
 
-let toolkitPromise = null;
+type Toolkit = typeof import("../sdk/gui/toolkit.ts");
+type BoxWidget = InstanceType<Toolkit["Box"]>;
+
+let toolkitPromise: Promise<Toolkit> | null = null;
 function loadToolkit() {
   return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
 }
 
-function formatSize(bytes: string | number) {
+function formatSize(bytes: number | undefined) {
   if (!bytes) return "0 B";
   if (bytes < 1024) return bytes + " B";
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
   return (bytes / (1024 * 1024)).toFixed(1) + " MB";
 }
 
-function isImageBody(snapshot: { type: string; body: string; }) {
+function isImageBody(snapshot: { type?: string; body?: string } | null | undefined) {
   if (snapshot?.type === "image") return true;
   return typeof snapshot?.body === "string" && snapshot.body.startsWith("data:image/");
 }
 
 // A dim 13px note line — reproduces `.cb-vh-note` (fg(.6), 2px 0 4px pad).
-function note(tk: { Label: new () => { (): any; new(): any; size: { (arg0: number): { (): any; new(): any; color: { (arg0: any): { (): any; new(): any; padT: { (arg0: number): { (): any; new(): any; padB: { (arg0: number): { (): any; new(): any; text: { (arg0: any): any; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; fg: (arg0: number) => any; }, text: string) {
+function note(tk: Toolkit, text: string) {
   return new tk.Label().size(13).color(tk.fg(0.6)).padT(2).padB(4).text(text);
 }
 
@@ -62,9 +65,10 @@ function note(tk: { Label: new () => { (): any; new(): any; size: { (arg0: numbe
 // widget, already cleared by the caller). Marker glyphs are plain text on
 // a presentational column, not icons — they're diff notation, same as a
 // terminal diff (kept as literal +/− characters, not glyph sprites).
-function renderDiff(tk: { fg?: any; warn?: any; share?: any; Box?: any; Span?: any; CodeBlock?: any; }, panel: { child: (arg0: any) => void; }, versionBody: any, currentBody: string) {
+function renderDiff(tk: Toolkit, panel: BoxWidget, versionBody: string, currentBody: string) {
   const { Box, Span, CodeBlock } = tk;
-  const diff = collapseContext(diffLines(versionBody, currentBody));
+  const lines = diffLines(versionBody, currentBody);
+  const diff = lines && collapseContext(lines);
   if (!diff) {
     panel.child(note(tk, "Too large to diff — showing this version's content."));
     panel.child(new CodeBlock(versionBody).maxH(160).scrollY().size(14).lineHeight(1.25).m(0));
@@ -101,7 +105,7 @@ function renderDiff(tk: { fg?: any; warn?: any; share?: any; Box?: any; Span?: a
   panel.child(box);
 }
 
-async function buildPreview(tk: { Label: new () => { (): any; new(): any; text: { (arg0: string): any; new(): any; }; }; Img: new () => { (): any; new(): any; w: { (arg0: string): { (): any; new(): any; h: { (arg0: string): { (): any; new(): any; maxW: { (arg0: string): { (): any; new(): any; maxH: { (arg0: number): { (): any; new(): any; border: { (arg0: any): { (): any; new(): any; bg: { (arg0: any): any; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; fg: (arg0: number) => any; bgInput: () => any; }, panel: { child: (arg0: any) => void; }, entryId: any, vid: any) {
+async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid: number) {
   const version = await readVersionById(entryId, vid);
   const snapshot = version?.snapshot;
   if (!snapshot) {
@@ -124,7 +128,7 @@ async function buildPreview(tk: { Label: new () => { (): any; new(): any; text: 
     // write (allowed here — this is a system module, not gated app code).
     img.el.style.display = "block";
     img.attr("alt", "Version preview");
-    img.src(snapshot.body);
+    img.src(snapshot.body as string);
     panel.child(img);
     return;
   }
@@ -140,7 +144,7 @@ async function buildPreview(tk: { Label: new () => { (): any; new(): any; text: 
   panel.child(note(tk, "No preview for this file type."));
 }
 
-export async function openVersionHistory(entry: { id: any; label: any; name: any; }) {
+export async function openVersionHistory(entry: { id: string; label?: string; name?: string }) {
   const tk = await loadToolkit();
   const { Box, Label, Button } = tk;
 

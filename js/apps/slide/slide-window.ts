@@ -1023,7 +1023,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
   function scheduleSave(): void {
     // Push live edits to collab peers first (works for fileless peer windows).
     if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
-    if (!isWritablePath(entry.path)) return;
+    if (!isWritablePath(entry.path!)) return;
     markDocumentEdited(entry.win);
     entry.history?.commit();
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
@@ -1035,7 +1035,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
     }
-    if (!isWritablePath(entry.path)) return;
+    if (!isWritablePath(entry.path!)) return;
     writeById(entry.id!, {
       type: "slide",
       creator: "slide",

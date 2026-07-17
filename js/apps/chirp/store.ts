@@ -69,7 +69,7 @@ export interface ChirpStore {
   lastReadTs: Signal<number>;
 
   knownEvents: Map<string, ChirpEvent>;
-  me(): { signingPubkey: string; screenName?: string } | null;
+  me(): { signingPubkey: string; screenName?: string | null } | null;
 
   ingestEvent(ev: ChirpEvent): void;
   ingestProfile(ev: ProfileEvent): void;

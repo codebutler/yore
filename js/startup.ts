@@ -8,7 +8,11 @@
 // the Startup folder.
 
 import { list as vfsList, mkdir as vfsMkdir } from "./vfs/index.ts";
-import { openEntry } from "./file-opener.ts";
+import { openEntry, type OpenableEntry } from "./file-opener.ts";
+
+// js/vfs's mkdir signature is mid-conversion (required opts) — retype to
+// the intended optional-opts contract.
+const mkdir = vfsMkdir as (path: string, opts?: { icon?: unknown }) => Promise<unknown>;
 
 const STARTUP_DIR = "/Home/Library/Startup";
 
@@ -17,20 +21,22 @@ const STARTUP_DIR = "/Home/Library/Startup";
 // intermediate folder too.
 async function ensureStartupFolder() {
   try {
-    await vfsMkdir("/Home/Library");
+    await mkdir("/Home/Library");
   } catch (err) {
-    if (err?.code !== "EEXIST" && err?.code !== "EISDIR") throw err;
+    const code = (err as { code?: string } | null)?.code;
+    if (code !== "EEXIST" && code !== "EISDIR") throw err;
   }
   try {
-    await vfsMkdir(STARTUP_DIR);
+    await mkdir(STARTUP_DIR);
   } catch (err) {
-    if (err?.code !== "EEXIST" && err?.code !== "EISDIR") throw err;
+    const code = (err as { code?: string } | null)?.code;
+    if (code !== "EEXIST" && code !== "EISDIR") throw err;
   }
 }
 
 export async function runStartupItems() {
   await ensureStartupFolder();
-  let items = [];
+  let items: OpenableEntry[] = [];
   try {
     items = await vfsList(STARTUP_DIR);
   } catch {
@@ -39,7 +45,7 @@ export async function runStartupItems() {
   // Sort by name for predictable launch order. Folders / aliases /
   // shortcuts all route through openEntry, which already knows how to
   // dispatch each type — there's nothing startup-specific in here.
-  items.sort((a: { name: any; }, b: { name: any; }) => (a.name || "").localeCompare(b.name || ""));
+  items.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
   for (const entry of items) {
     try {
       await openEntry(entry);

@@ -98,7 +98,7 @@ export function isStarted() {
 export async function start() {
   if (room) return;
   const trystero = getTrystero();
-  room = trystero.joinRoom({ appId: APP_ID }, ROOM) as NetWebRoom;
+  room = trystero.joinRoom({ appId: APP_ID }, ROOM) as unknown as NetWebRoom;
 
   const [sendReq, recvReq] = room.makeAction<WebReqPayload>(ACT_REQ);
   const [sendResp, recvResp] = room.makeAction<WebRespPayload>(ACT_RESP);

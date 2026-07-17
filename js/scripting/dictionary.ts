@@ -41,13 +41,46 @@
 
 const _PRIMITIVE_TYPES = new Set(["string", "int", "num", "bool", "list", "record", "any", "void"]);
 
+// A normalized arg/return type spec (`type` may be absent on malformed
+// manifest input — typeMatches falls through to its default: reject).
+export type TypeSpec = { type?: string; optional?: boolean; default?: unknown };
+type RawSpec = string | TypeSpec;
+
+// The shapes manifests declare (loose: manifest verb/event blocks are
+// `Record<string, unknown>` in the registry, so declarations are narrowed
+// here at the dictionary boundary, not trusted).
+export type VerbDecl = {
+  description?: string;
+  args?: Record<string, RawSpec>;
+  returns?: RawSpec;
+  jsMethod?: string;
+  raises?: boolean;
+};
+export type EventDecl = {
+  description?: string;
+  payload?: Record<string, RawSpec>;
+  topic?: string;
+};
+
+// The slice of a registry app entry this module reads. app-registry's
+// AppManifest is assignable to this (verbs/events ride as unknown there).
+type DictionaryApp = {
+  label?: string;
+  icon?: string | null;
+  description?: string | null;
+  scriptClass?: string;
+  verbs?: Record<string, unknown>;
+  events?: Record<string, unknown>;
+};
+type AppsMap = Record<string, DictionaryApp>;
+
 class ValidationError extends Error {
-  constructor(code: any, message: string) {
+  constructor(code: string, message: string) {
     super(message);
     this.code = code;
   }
 }
-const fail = (code: string, message: string) => {
+const fail = (code: string, message: string): never => {
   throw new ValidationError(code, message);
 };
 
@@ -55,46 +88,48 @@ const fail = (code: string, message: string) => {
 
 // Shorthand "string" → { type: "string" }. Full form { type, optional?,
 // default?, of? } passes through.
-function normalizeSpec(s: unknown) {
+function normalizeSpec(s: unknown): TypeSpec {
   if (typeof s === "string") return { type: s };
-  if (s && typeof s === "object") return { ...s };
+  if (s && typeof s === "object") return { ...(s as TypeSpec) };
   return { type: "any" };
 }
 
 export function normalizeVerb(decl: unknown) {
-  const args = {};
-  for (const [k, v] of Object.entries(decl.args || {})) {
+  const d = decl as VerbDecl;
+  const args: Record<string, TypeSpec> = {};
+  for (const [k, v] of Object.entries(d.args || {})) {
     args[k] = normalizeSpec(v);
   }
   return {
-    description: decl.description || "",
+    description: d.description || "",
     args,
-    returns: decl.returns ? normalizeSpec(decl.returns) : { type: "void" },
-    jsMethod: decl.jsMethod,
-    raises: decl.raises !== false,
+    returns: d.returns ? normalizeSpec(d.returns) : { type: "void" },
+    jsMethod: d.jsMethod,
+    raises: d.raises !== false,
   };
 }
 
 export function normalizeEvent(decl: unknown, defaultTopic: string) {
-  const payload = {};
-  for (const [k, v] of Object.entries(decl.payload || {})) {
+  const d = decl as EventDecl;
+  const payload: Record<string, TypeSpec> = {};
+  for (const [k, v] of Object.entries(d.payload || {})) {
     payload[k] = normalizeSpec(v);
   }
   return {
-    description: decl.description || "",
+    description: d.description || "",
     payload,
-    topic: decl.topic || defaultTopic,
+    topic: d.topic || defaultTopic,
   };
 }
 
 // ── Inspection ──────────────────────────────────────────────────────────
 
-export function getVerbDecl(apps: { [x: string]: { verbs: { [x: string]: any; }; }; }, appId: string | number, verb: string | number) {
+export function getVerbDecl(apps: AppsMap, appId: string, verb: string) {
   const raw = apps[appId]?.verbs?.[verb];
   return raw ? normalizeVerb(raw) : null;
 }
 
-export function getEventDecl(apps: { [x: string]: { events: { [x: string]: any; }; }; }, appId: string | number, eventName: string | number) {
+export function getEventDecl(apps: AppsMap, appId: string, eventName: string) {
   const raw = apps[appId]?.events?.[eventName];
   return raw ? normalizeEvent(raw, `${appId}.${eventName}`) : null;
 }
@@ -103,19 +138,22 @@ export function getEventDecl(apps: { [x: string]: { events: { [x: string]: any; 
  * Set of every topic string declared by any app's `events:` block.
  * Used by Bus.emit's gate (scripts can't forge an app-owned event).
  */
-export function listOwnedTopics(apps: { [s: string]: unknown; } | ArrayLike<unknown>) {
-  const out = new Set();
+export function listOwnedTopics(apps: AppsMap) {
+  const out = new Set<string>();
   for (const [appId, entry] of Object.entries(apps)) {
     for (const [name, raw] of Object.entries(entry.events || {})) {
-      out.add(raw.topic || `${appId}.${name}`);
+      out.add((raw as EventDecl).topic || `${appId}.${name}`);
     }
   }
   return out;
 }
 
 /** {topic: {appId, eventName, decl}} for Dictionary tab + emit lookup. */
-export function listEventTopics(apps: { [s: string]: unknown; } | ArrayLike<unknown>) {
-  const out = new Map();
+export function listEventTopics(apps: AppsMap) {
+  const out = new Map<
+    string,
+    { appId: string; eventName: string; decl: ReturnType<typeof normalizeEvent> }
+  >();
   for (const [appId, entry] of Object.entries(apps)) {
     for (const [name, raw] of Object.entries(entry.events || {})) {
       const decl = normalizeEvent(raw, `${appId}.${name}`);
@@ -127,7 +165,7 @@ export function listEventTopics(apps: { [s: string]: unknown; } | ArrayLike<unkn
 
 // ── Validation ──────────────────────────────────────────────────────────
 
-function typeMatches(spec: unknown, value: unknown) {
+function typeMatches(spec: TypeSpec, value: unknown) {
   if (value == null) return !!spec.optional || spec.type === "any";
   switch (spec.type) {
     case "string":
@@ -158,12 +196,12 @@ function typeMatches(spec: unknown, value: unknown) {
  *
  * @returns the validated/filled args object (a fresh copy).
  */
-export function validateArgs(decl: { args: any; }, args: null, ctx = "") {
-  const provided = args == null ? {} : args;
+export function validateArgs(decl: { args?: Record<string, TypeSpec> }, args: unknown, ctx = "") {
+  const provided = (args == null ? {} : args) as Record<string, unknown>;
   if (typeof provided !== "object" || Array.isArray(provided)) {
     fail("BAD_ARGS", `${ctx}: args must be a record (got ${describeKind(provided)})`);
   }
-  const out = {};
+  const out: Record<string, unknown> = {};
   for (const [name, spec] of Object.entries(decl.args || {})) {
     const has = Object.prototype.hasOwnProperty.call(provided, name);
     if (!has) {
@@ -182,7 +220,7 @@ export function validateArgs(decl: { args: any; }, args: null, ctx = "") {
   return out;
 }
 
-function describeKind(v: null) {
+function describeKind(v: unknown) {
   if (v === null) return "null";
   if (Array.isArray(v)) return "list";
   return typeof v;
@@ -197,7 +235,10 @@ function describeKind(v: null) {
  *   "snake-app" → "SnakeApp"
  *   "settings-screensaver" → "SettingsScreensaver"
  */
-export function pascalCaseLabel(label: any, appId: any) {
+export function pascalCaseLabel(
+  label: string | null | undefined,
+  appId: string | null | undefined,
+) {
   const src = (label || appId || "").toString();
   let out = "";
   let upcaseNext = true;
@@ -214,7 +255,7 @@ export function pascalCaseLabel(label: any, appId: any) {
   return out || "App";
 }
 
-export function scriptClassFor(apps: { [x: string]: any; }, appId: string) {
+export function scriptClassFor(apps: AppsMap, appId: string) {
   const entry = apps[appId];
   if (!entry) return null;
   return entry.scriptClass || pascalCaseLabel(entry.label, appId);
@@ -225,8 +266,8 @@ export function scriptClassFor(apps: { [x: string]: any; }, appId: string) {
  * boot failure beats silent stomp. Apps that genuinely need to share a
  * label set `scriptClass: "Foo"` explicitly.
  */
-export function assertNoClassCollisions(apps: { [x: string]: { verbs: any; }; }) {
-  const claimed = new Map(); // className -> appId
+export function assertNoClassCollisions(apps: AppsMap) {
+  const claimed = new Map<string, string>(); // className -> appId
   for (const appId of Object.keys(apps)) {
     if (!apps[appId].verbs) continue;
     const className = scriptClassFor(apps, appId);
@@ -275,7 +316,7 @@ const STANDARD_SUITE_PROXIES = [
  * with "method already defined." So we filter the proxies against the
  * declared set per app.
  */
-export function synthesizeAppClasses(apps: { [s: string]: unknown; } | ArrayLike<unknown>) {
+export function synthesizeAppClasses(apps: AppsMap) {
   assertNoClassCollisions(apps);
   const parts = [
     "// Auto-generated per-app classes from each manifest's verbs: block.",
@@ -325,14 +366,14 @@ export function synthesizeAppClasses(apps: { [s: string]: unknown; } | ArrayLike
  *   events: Record<string, ReturnType<typeof normalizeEvent>>,
  * }>
  */
-export function listDictionaries(apps: { [s: string]: unknown; } | ArrayLike<unknown>) {
+export function listDictionaries(apps: AppsMap) {
   const out = [];
   for (const [appId, entry] of Object.entries(apps)) {
-    const verbs = {};
+    const verbs: Record<string, ReturnType<typeof normalizeVerb>> = {};
     for (const [name, raw] of Object.entries(entry.verbs || {})) {
       verbs[name] = normalizeVerb(raw);
     }
-    const events = {};
+    const events: Record<string, ReturnType<typeof normalizeEvent>> = {};
     for (const [name, raw] of Object.entries(entry.events || {})) {
       events[name] = normalizeEvent(raw, `${appId}.${name}`);
     }
@@ -358,7 +399,11 @@ export function listDictionaries(apps: { [s: string]: unknown; } | ArrayLike<unk
  * the snippet has args, otherwise at the end. Args appear in
  * declaration order.
  */
-export function verbSnippet(className: string, verb: string, decl) {
+export function verbSnippet(
+  className: string,
+  verb: string,
+  decl: { args?: Record<string, TypeSpec> },
+) {
   const args = Object.entries(decl.args || {});
   if (args.length === 0) return { text: `${className}.${verb}()`, cursorOffset: null };
   const fields = args.map(([name, spec]) => `"${name}": ${argPlaceholder(spec)}`).join(", ");
@@ -372,7 +417,7 @@ export function verbSnippet(className: string, verb: string, decl) {
   };
 }
 
-function argPlaceholder(spec: unknown) {
+function argPlaceholder(spec: TypeSpec) {
   switch (spec.type) {
     case "string":
       return `""`;
@@ -394,7 +439,7 @@ function argPlaceholder(spec: unknown) {
  * Bus.on snippet for an event. Cursor lands inside the handler body
  * so the user can drop their logic in immediately.
  */
-export function eventSnippet(topic: string, decl) {
+export function eventSnippet(topic: string, decl: { payload?: Record<string, TypeSpec> }) {
   const sample = Object.keys(decl.payload || {})[0] || null;
   const handlerBody = sample ? `  System.print(e["${sample}"])` : `  System.print(e)`;
   const text = `Bus.on("${topic}", Fn.new {|e|\n${handlerBody}\n})`;

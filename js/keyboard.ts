@@ -35,12 +35,14 @@
 // dialog on the second — see sdk/gui/surface.ts's header comment for the
 // full z-band + Esc layering picture.
 
-const stack: { name: string; }[] | { name: any; handler: any; }[] = [];
+type KeyHandler = (e: KeyboardEvent) => boolean | void;
+
+const stack: { name: string; handler: KeyHandler }[] = [];
 
 // Push a handler onto the stack. Returns an unregister function — call it
 // when the component closes. The optional `name` is for debugging only
 // (visible in window.__kbStack()).
-export function pushHandler(name: string, handler: { (e: { key: string; }): boolean; (): boolean; (e: any): boolean; (e: any): boolean; (e: { key: string; }): boolean; (e: KeyboardEvent): boolean | void; (e: { key: string; }): boolean; (e: { key: string; }): boolean; (e: { key: string; }): boolean; (e: { key: string; }): boolean; (e: { key: string; }): boolean; (e: { key: string; }): boolean; (e: any): boolean; (e: { key: string; }): boolean; (e: { key: string; }): boolean; (e: { key: string; }): boolean; (e: any): boolean; (e: any): boolean; (e: { key: string; metaKey: any; ctrlKey: any; altKey: any; shiftKey: any; code: string; }): boolean; (e: any): boolean; (e: any): boolean; (e: any): boolean; }) {
+export function pushHandler(name: string, handler: KeyHandler) {
   const entry = { name, handler };
   stack.push(entry);
   return () => {
@@ -59,11 +61,15 @@ export function pushHandler(name: string, handler: { (e: { key: string; }): bool
 // an input/textarea/contenteditable inside the app — including the
 // terminal's contenteditable screen — would look like a non-text element
 // (typing `?` in the terminal used to open the shortcuts overlay).
-export function isTextInput(e) {
-  const t = e.composedPath?.()[0] ?? e.target;
-  if (!t || !t.tagName) return false;
+// Accepts real events AND the synthetic `{ key, … }` objects several
+// callers feed through the broker — anything without composedPath/target
+// simply reports false, same as before the TS conversion.
+export function isTextInput(e: unknown) {
+  const ev = e as Partial<Event>;
+  const t = ev.composedPath?.()[0] ?? ev.target;
+  if (!(t instanceof Element)) return false;
   if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT") return true;
-  if (t.isContentEditable) return true;
+  if (t instanceof HTMLElement && t.isContentEditable) return true;
   return false;
 }
 
@@ -93,5 +99,6 @@ window.addEventListener(
 // Debug hook — `window.__kbStack()` in DevTools lists currently-active
 // handlers from top (first to receive) to bottom.
 if (typeof window !== "undefined") {
-  /** @type {any} */ (window).__kbStack = () => stack.map((s) => s.name).reverse();
+  (window as unknown as { __kbStack: () => string[] }).__kbStack = () =>
+    stack.map((s) => s.name).reverse();
 }

@@ -26,26 +26,40 @@
 // onAny(fn) + snapshotProperties() + debug() are the introspection
 // surface used by the Internals app's Bus tab and window.cbBus in DevTools.
 
-import { CalendarEventRecord } from "./apps/calendar/store";
-import { Task } from "./apps/tasks/store";
+// A structurally-matching object/array with unconstrained member values.
+// Keeps `property(...).set` permissive for callers whose initial value
+// inferred narrow member types (e.g. an `{ music: null }` initial later set
+// to a real record, or a `string[]` initial set from a `(string | null)[]`
+// the caller has already runtime-filtered).
+type Loosened<T> = T extends readonly unknown[]
+  ? readonly unknown[]
+  : T extends object
+    ? { [K in keyof T]: unknown }
+    : T;
 
-const signalHandlers = new Map(); // topic → Set<fn>
-const propertyCells = new Map(); // topic → { value, handlers: Set<fn> }
-const anyHandlers = new Set(); // fn(topic, payload, kind)
+type SignalHandler = (payload: unknown) => void;
+type PropertyHandler = (next: unknown, prev: unknown) => void;
+type AnyHandler = (topic: string, payload: unknown, kind: "signal" | "property") => void;
+
+const signalHandlers = new Map<string, Set<SignalHandler>>(); // topic → Set<fn>
+const propertyCells = new Map<string, { value: unknown; handlers: Set<PropertyHandler> }>(); // topic → { value, handlers: Set<fn> }
+const anyHandlers = new Set<AnyHandler>(); // fn(topic, payload, kind)
 
 // ── Signals ──────────────────────────────────────────────────────────
 
-export function on(topic: string, fn) {
+export function on<T = unknown>(topic: string, fn: (payload: T) => void) {
   let set = signalHandlers.get(topic);
   if (!set) {
     set = new Set();
     signalHandlers.set(topic, set);
   }
-  set.add(fn);
-  return () => set.delete(fn);
+  const handlers = set;
+  const handler = fn as SignalHandler;
+  handlers.add(handler);
+  return () => handlers.delete(handler);
 }
 
-export function emit(topic: string, payload: { app?: any; label?: any; group?: any; path?: any; id?: any; key?: string; chan?: string; nick?: any; text?: string; buddy?: string; envelope?: { receivedAt: number; readAt: any; from: string; to: string; msgId: string; sig: string; fromName?: string; v?: number; toName?: string; subject?: string; body?: string; sentAt?: number; attempts?: number; kind?: string; }; msgId?: string; from?: string; subject?: string; body?: string; kind?: string; event?: CalendarEventRecord; task?: Task | { id: string; text: string; done?: boolean; due?: string | null; createdAt?: number; completedAt?: number | null; }; enabled?: boolean; gateway?: string; cidr?: any; ports?: { id: string; mac: string; attached: boolean; waiting: boolean; }[]; services?: { port: number; label: string; listening: boolean; }[]; leases?: { mac: string; ip: string; hostname: any; }[]; }) {
+export function emit(topic: string, payload?: unknown) {
   const set = signalHandlers.get(topic);
   if (set) {
     for (const fn of set) {
@@ -61,19 +75,20 @@ export function emit(topic: string, payload: { app?: any; label?: any; group?: a
 
 // ── Properties ───────────────────────────────────────────────────────
 
-export function property(topic: string, initial: string | boolean | string[]) {
+export function property<T = unknown>(topic: string, initial: T) {
   // First caller wins the initial value. Later callers get the existing
   // cell so multiple modules importing the same topic see the same state.
-  let cell = propertyCells.get(topic);
-  if (!cell) {
-    cell = { value: initial, handlers: new Set() };
-    propertyCells.set(topic, cell);
+  let found = propertyCells.get(topic);
+  if (!found) {
+    found = { value: initial, handlers: new Set() };
+    propertyCells.set(topic, found);
   }
+  const cell = found;
   return {
     get() {
-      return cell.value;
+      return cell.value as T;
     },
-    set(next: boolean | any[]) {
+    set(next: T | Loosened<T>) {
       const prev = cell.value;
       if (Object.is(prev, next)) return;
       cell.value = next;
@@ -86,16 +101,19 @@ export function property(topic: string, initial: string | boolean | string[]) {
       }
       fireAny(topic, next, "property");
     },
-    on(fn) {
-      cell.handlers.add(fn);
+    // prev is T at the type level for subscriber ergonomics; the immediate
+    // bootstrap fire below passes undefined (documented in the header).
+    on(fn: (next: T, prev: T) => void) {
+      const handler = fn as PropertyHandler;
+      cell.handlers.add(handler);
       // Fire immediately with current value so subscribers don't have
       // to call .get() themselves to bootstrap.
       try {
-        fn(cell.value, undefined);
+        handler(cell.value, undefined);
       } catch (e) {
         console.error("[bus] property handler for", topic, "threw:", e);
       }
-      return () => cell.handlers.delete(fn);
+      return () => cell.handlers.delete(handler);
     },
   };
 }
@@ -106,12 +124,12 @@ export function property(topic: string, initial: string | boolean | string[]) {
 // with (topic, payload, kind: 'signal' | 'property'). Used by the
 // Internals Bus tab to show a live event log without subscribing to
 // each topic.
-export function onAny(fn: unknown) {
+export function onAny(fn: AnyHandler) {
   anyHandlers.add(fn);
   return () => anyHandlers.delete(fn);
 }
 
-function fireAny(topic: any, payload: any, kind: string) {
+function fireAny(topic: string, payload: unknown, kind: "signal" | "property") {
   for (const fn of anyHandlers) {
     try {
       fn(topic, payload, kind);
@@ -124,7 +142,7 @@ function fireAny(topic: any, payload: any, kind: string) {
 // Snapshot of every property's current value, for the property browser.
 // Returns a fresh object each call — safe to mutate.
 export function snapshotProperties() {
-  const out = {};
+  const out: Record<string, unknown> = {};
   for (const [topic, cell] of propertyCells) out[topic] = cell.value;
   return out;
 }
@@ -139,15 +157,15 @@ export function debug() {
     properties: [...propertyCells.keys()].sort(),
     counts: {
       signalSubs: sumSizes(signalHandlers),
-      propertySubs: sumSizes(propertyCells, (c: { handlers: { size: any; }; }) => c.handlers.size),
+      propertySubs: sumSizes(propertyCells, (c) => c.handlers.size),
       anySubs: anyHandlers.size,
     },
   };
 }
 
-function sumSizes(map: any[] | Map<any, any>, sizeOf: { (c: any): any; (arg0: any): any; }) {
+function sumSizes<V>(map: Map<string, V>, sizeOf?: (v: V) => number) {
   let n = 0;
-  for (const v of map.values()) n += sizeOf ? sizeOf(v) : v.size;
+  for (const v of map.values()) n += sizeOf ? sizeOf(v) : (v as { size: number }).size;
   return n;
 }
 

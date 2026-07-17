@@ -2,7 +2,7 @@
 // (iso-fs, host-fs), whose entries have no stored record to carry a
 // mime — the filename is all we have. Pure leaf module, bun-safe.
 
-const MIME_BY_EXT = {
+const MIME_BY_EXT: Record<string, string> = {
   txt: "text/plain",
   md: "text/markdown",
   html: "text/html",
@@ -26,7 +26,7 @@ const MIME_BY_EXT = {
   webm: "video/webm",
 };
 
-export function mimeForName(name: string | string[]) {
+export function mimeForName(name: string) {
   const dot = (name || "").lastIndexOf(".");
   const ext = dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
   return MIME_BY_EXT[ext] || "application/octet-stream";

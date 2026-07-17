@@ -40,7 +40,7 @@ const VISUAL_KINDS = new Set(["game", "wallpaper", "saver"]);
 // RFC 3986 scheme grammar.
 const SCHEME_RE = /^([a-z][a-z0-9+.-]*):/i;
 
-export function parseSchemeUrl(raw: string | any[] | URL) {
+export function parseSchemeUrl(raw: unknown) {
   if (typeof raw !== "string") return null;
   const m = SCHEME_RE.exec(raw);
   if (!m) return null;
@@ -64,7 +64,7 @@ function schemeIndex() {
   const idx = new Map();
   const explicit = new Set();
   for (const [id, entry] of Object.entries(APPS)) {
-    const decls = [].concat(entry.scheme || [], entry.schemes || []);
+    const decls = ([] as string[]).concat(entry.scheme || [], entry.schemes || []);
     for (const s of decls) {
       if (typeof s !== "string" || !s) continue;
       const k = s.toLowerCase();
@@ -149,7 +149,7 @@ export function isInternalUrl(raw: string) {
 // Wrap an internal URL into a portable web link that boots this
 // deployment and then routes the inner URL. Fragment-encoded so the
 // payload never reaches the static server or the relays.
-export function toExternalLink(internalUrl: string | number | boolean) {
+export function toExternalLink(internalUrl: string) {
   const base = location.origin + location.pathname;
   return `${base}#link=${encodeURIComponent(internalUrl)}`;
 }

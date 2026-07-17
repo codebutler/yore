@@ -80,7 +80,7 @@ const TILE_CSS = `
 }
 `;
 
-let tileSheet: CSSStyleSheet = null;
+let tileSheet: CSSStyleSheet | null = null;
 
 // Lazily constructs (once) and returns the shared CSSStyleSheet — for a
 // shadow-DOM caller to include in its own `styles: [...]` array. Never
@@ -103,32 +103,39 @@ export function adoptIconTileStyles() {
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, iconTileSheet()];
 }
 
-/**
- * @param {*} tileEl
- * @param {*} container
- * @param {{ onOpen?: any, onContextMenu?: any, onPointerDown?: any }} [opts]
- */
+// A tile root element carries a stashed open callback so keyboard handlers
+// (Enter on the selected tile) can trigger the same open path.
+type TileEl = HTMLElement & { _tileOpen?: (e?: Event) => void };
+
 export function wireTileBehaviors(
-  tileEl: any,
-  container: any,
-  { onOpen, onContextMenu, onPointerDown }: { onOpen?: any; onContextMenu?: any; onPointerDown?: any; } = {},
+  tileEl: TileEl,
+  container: Element | null,
+  {
+    onOpen,
+    onContextMenu,
+    onPointerDown,
+  }: {
+    onOpen?: (e?: Event) => void;
+    onContextMenu?: (e: MouseEvent) => void;
+    onPointerDown?: (e: PointerEvent) => void;
+  } = {},
 ) {
   function select() {
     if (!container) return;
-    container.querySelectorAll(".is-selected").forEach((el: { classList: { remove: (arg0: string) => void; }; }) => {
+    container.querySelectorAll(".is-selected").forEach((el) => {
       if (el !== tileEl) el.classList.remove("is-selected");
     });
     tileEl.classList.add("is-selected");
   }
 
-  tileEl.addEventListener("click", (e: { stopPropagation: () => void; }) => {
+  tileEl.addEventListener("click", (e) => {
     e.stopPropagation();
     select();
     // Mobile: single tap opens. No double-click on touch. (long-press.js
     // synthesizes contextmenu, so right-click parity is preserved.)
     if (isMobile()) onOpen?.(e);
   });
-  tileEl.addEventListener("dblclick", (e: { preventDefault: () => void; }) => {
+  tileEl.addEventListener("dblclick", (e) => {
     e.preventDefault();
     select();
     onOpen?.(e);
@@ -136,7 +143,7 @@ export function wireTileBehaviors(
   // Stashed so keyboard handlers (Enter on the selected tile) can
   // trigger the same open path without resynthesizing a dblclick event.
   tileEl._tileOpen = onOpen;
-  tileEl.addEventListener("contextmenu", (e: { preventDefault: () => void; stopPropagation: () => void; }) => {
+  tileEl.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     e.stopPropagation();
     select();
@@ -151,9 +158,9 @@ export function wireTileBehaviors(
 // container (not on a tile) clear the selection.
 export function wireGridDeselect(container: HTMLElement, tileSelector: string) {
   if (!container) return;
-  container.addEventListener("click", (e: { target: { closest: (arg0: any) => any; }; }) => {
-    if (e.target.closest(tileSelector)) return;
-    container.querySelectorAll(".is-selected").forEach((el: { classList: { remove: (arg0: string) => any; }; }) => el.classList.remove("is-selected"));
+  container.addEventListener("click", (e) => {
+    if ((e.target as Element).closest(tileSelector)) return;
+    container.querySelectorAll(".is-selected").forEach((el) => el.classList.remove("is-selected"));
   });
 }
 
@@ -201,27 +208,28 @@ function snap(v: number, origin = 0) {
   return Math.round((v - origin) / CELL) * CELL + origin;
 }
 
-function boundsOf(b: { (): any; (): any; getBoundingClientRect: any; clientWidth: any; clientHeight: any; }) {
+type MarqueeBounds = { left: number; top: number; right: number; bottom: number };
+type MarqueeContainment = Element | MarqueeBounds | (() => MarqueeBounds) | null | undefined;
+
+function boundsOf(b: MarqueeContainment): MarqueeBounds | null {
   if (!b) return null;
   if (typeof b === "function") return b();
-  if (b.getBoundingClientRect) {
-    const r = b.getBoundingClientRect();
+  if ((b as Element).getBoundingClientRect) {
+    const el = b as Element;
+    const r = el.getBoundingClientRect();
     // clientWidth/Height exclude any vertical/horizontal scrollbar
     // drawn inside the element's border box — so the marquee stops at
     // the content edge instead of overlapping the scrollbar.
     return {
       left: r.left,
       top: r.top,
-      right: r.left + b.clientWidth,
-      bottom: r.top + b.clientHeight,
+      right: r.left + el.clientWidth,
+      bottom: r.top + el.clientHeight,
     };
   }
-  return b;
+  return b as MarqueeBounds;
 }
 
-/**
- * @param {{ trigger: any, getTiles: any, shouldStart?: any, containment?: any, scrollContainer?: any, appendTo?: any }} opts
- */
 export function wireMarquee({
   trigger,
   getTiles,
@@ -229,20 +237,30 @@ export function wireMarquee({
   containment,
   scrollContainer,
   appendTo,
-}: { trigger: any; getTiles: any; shouldStart?: any; containment?: any; scrollContainer?: any; appendTo?: any; }) {
+}: {
+  trigger: Document | HTMLElement | null;
+  getTiles: () => Element[];
+  shouldStart?: (e: PointerEvent) => boolean;
+  containment?: MarqueeContainment;
+  scrollContainer?: Element | null;
+  appendTo?: Element | null;
+}) {
   adoptIconTileStyles();
   if (!trigger) return () => {};
-  function onDown(e: { button: number; clientX: any; clientY: any; }) {
+  function onDown(ev: Event) {
+    // Registered on a `Document | HTMLElement` union, so typed as the base
+    // Event listener; every pointerdown delivered here is a PointerEvent.
+    const e = ev as PointerEvent;
     if (e.button !== 0) return;
     if (shouldStart && !shouldStart(e)) return;
     const startX = e.clientX;
     const startY = e.clientY;
     let dragging = false;
-    let marquee: HTMLDivElement = null;
-    let lastEv = e;
-    let scrollRaf: number = null;
+    let marquee: HTMLDivElement | null = null;
+    let lastEv: { clientX: number; clientY: number } = e;
+    let scrollRaf: number | null = null;
 
-    function rect(ev: { clientX: number; clientY: number; }) {
+    function rect(ev: { clientX: number; clientY: number }) {
       let x1 = Math.min(startX, ev.clientX);
       let y1 = Math.min(startY, ev.clientY);
       let x2 = Math.max(startX, ev.clientX);
@@ -278,6 +296,7 @@ export function wireMarquee({
     }
 
     function paint() {
+      const m = marquee!; // only invoked while dragging (marquee mounted)
       const { x1, y1, x2, y2 } = rect(lastEv);
       const w = Math.max(0, x2 - x1);
       const h = Math.max(0, y2 - y1);
@@ -286,12 +305,12 @@ export function wireMarquee({
       // case where position:fixed got captured by some ancestor's
       // containing block (transform/filter/contain) and painted the
       // box in the wrong place.
-      const host = marquee.offsetParent || document.body;
+      const host = m.offsetParent || document.body;
       const hostRect = host.getBoundingClientRect();
-      marquee.style.left = x1 - hostRect.left + host.scrollLeft + "px";
-      marquee.style.top = y1 - hostRect.top + host.scrollTop + "px";
-      marquee.style.width = w + "px";
-      marquee.style.height = h + "px";
+      m.style.left = x1 - hostRect.left + host.scrollLeft + "px";
+      m.style.top = y1 - hostRect.top + host.scrollTop + "px";
+      m.style.width = w + "px";
+      m.style.height = h + "px";
       for (const tile of getTiles()) {
         const r = tile.getBoundingClientRect();
         const hit = r.left < x2 && r.right > x1 && r.top < y2 && r.bottom > y1;
@@ -320,7 +339,7 @@ export function wireMarquee({
       scrollRaf = requestAnimationFrame(autoScroll);
     }
 
-    function onMove(ev: { clientX: number; clientY: number; }) {
+    function onMove(ev: PointerEvent) {
       lastEv = ev;
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
@@ -382,14 +401,20 @@ export function wireMarquee({
 //
 // Returns true (consumed) when the key was handled, false otherwise —
 // matches the pushHandler / setKeyHandler contract.
-export function arrowKeyTileNav({ getTiles }) {
-  return function (e: { metaKey: any; ctrlKey: any; altKey: any; shiftKey: any; key: string | number; }) {
+export function arrowKeyTileNav({ getTiles }: { getTiles: () => Element[] }) {
+  return function (e: {
+    metaKey?: boolean;
+    ctrlKey?: boolean;
+    altKey?: boolean;
+    shiftKey?: boolean;
+    key: string;
+  }) {
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
     const dir = ARROW_DIRS[e.key];
     if (!dir) return false;
     const tiles = getTiles();
     if (!tiles.length) return false;
-    const current = tiles.find((t: { classList: { contains: (arg0: string) => any; }; }) => t.classList.contains("is-selected"));
+    const current = tiles.find((t) => t.classList.contains("is-selected"));
     let next;
     if (!current) {
       next = tiles[0];
@@ -405,21 +430,21 @@ export function arrowKeyTileNav({ getTiles }) {
   };
 }
 
-const ARROW_DIRS = {
+const ARROW_DIRS: Record<string, string | undefined> = {
   ArrowLeft: "left",
   ArrowRight: "right",
   ArrowUp: "up",
   ArrowDown: "down",
 };
 
-function centerOf(el: { getBoundingClientRect: () => any; }) {
+function centerOf(el: Element) {
   const r = el.getBoundingClientRect();
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }
 
-function nearestInDirection(current: any, tiles: any, dir: string) {
+function nearestInDirection(current: Element, tiles: Element[], dir: string) {
   const cur = centerOf(current);
-  let best = null;
+  let best: Element | null = null;
   let bestScore = Infinity;
   for (const t of tiles) {
     if (t === current) continue;
@@ -448,11 +473,10 @@ function nearestInDirection(current: any, tiles: any, dir: string) {
 // data-path on the tile root; each tile renderer also tags its label
 // element with data-role="name" so this helper finds it regardless of
 // surface-specific class names (.cb-desktop-name vs .cb-filer-name).
-/**
- * @param {string} entryPath
- * @param {{ onCommit?: any, root?: any }} [opts]
- */
-export function startInlineRename(entryPath: string, { onCommit, root }: { onCommit?: any; root?: any; } = {}) {
+export function startInlineRename(
+  entryPath: string,
+  { onCommit, root }: { onCommit?: (next: string) => void; root?: Document | ShadowRoot } = {},
+) {
   adoptIconTileStyles();
   // `root` is the tile's root node — a ShadowRoot for isolated app windows
   // (where document.querySelector can't reach the tile) or document for
@@ -461,7 +485,9 @@ export function startInlineRename(entryPath: string, { onCommit, root }: { onCom
   if (!tile) return;
   const label = tile.querySelector('[data-role="name"]');
   if (!label) return;
-  const original = label.textContent;
+  // textContent is typed `string | null` for a Node; an Element always
+  // yields a string, so `?? ""` is a type-guard, not a behavior change.
+  const original = label.textContent ?? "";
 
   const input = document.createElement("input");
   input.type = "text";
@@ -495,8 +521,8 @@ export function startInlineRename(entryPath: string, { onCommit, root }: { onCom
     if (done) return;
     done = true;
     const next = (input.value || "").trim();
-    label.textContent = commit && next ? next : original;
-    input.replaceWith(label);
+    label!.textContent = commit && next ? next : original;
+    input.replaceWith(label!);
     if (commit && next && next !== original) {
       try {
         onCommit?.(next);

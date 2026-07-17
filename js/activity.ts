@@ -13,9 +13,26 @@ import { WINDOW_SEL } from "./window-manager/window-el.ts";
 // Bus property holding the current activity snapshot. Subscribers get
 // the full { music, game } object on each change.
 export const TOPIC_ACTIVITY = "cb.activity";
-export const activityProp = busProperty(TOPIC_ACTIVITY, { music: null, game: null });
 
-export function setMusic(track: { title: string }) {
+interface Activity {
+  music: { title: string } | null;
+  game: { id: string; label: string } | null;
+}
+
+// bus.property's cell is untyped mid-conversion — retype it for this
+// topic's payload shape.
+export const activityProp = (
+  busProperty as unknown as (
+    topic: string,
+    initial: Activity,
+  ) => {
+    get: () => Activity;
+    set: (next: Activity) => void;
+    on: (fn: (next: Activity, prev?: Activity) => void) => () => void;
+  }
+)(TOPIC_ACTIVITY, { music: null, game: null });
+
+export function setMusic(track: { title: string } | null) {
   const cur = activityProp.get();
   activityProp.set({ ...cur, music: track || null });
 }

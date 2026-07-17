@@ -7,6 +7,7 @@
 
 import { now } from "../time.ts";
 import { toggleAppVisibility } from "../app-registry.ts";
+import type { ClockEl } from "./elements.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -25,14 +26,11 @@ function fmtDate(d: Date) {
 }
 
 export function initClock() {
-  const el =
-    /** @type {HTMLElement & { setTime?: (s: string) => void, setDate?: (s: string) => void }} */ (
-      document.querySelector("cb-clock")
-    );
+  const el = document.querySelector<ClockEl>("cb-clock");
   if (!el) return;
   el.style.cursor = "var(--cursor-pointer)";
   el.addEventListener("click", () => toggleAppVisibility("clock"));
-  let timer: number = null;
+  let timer: ReturnType<typeof setInterval> | null = null;
   const tick = () => {
     const d = now();
     el.setTime?.(fmtTime(d));

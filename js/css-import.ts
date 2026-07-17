@@ -19,17 +19,20 @@ const cache = new Map();
 // any `scheme:` (data:, blob:, http:, https:), protocol-relative `//`,
 // root-absolute `/`, and `#fragment` (in-document SVG paint/filter refs).
 export function absolutizeUrls(cssText: string, base: string | URL) {
-  return cssText.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (match: any, quote: any, ref: string) => {
-    const target = ref.trim();
-    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#)/i.test(target)) return match;
-    let abs;
-    try {
-      abs = new URL(target, base).href;
-    } catch {
-      return match;
-    }
-    return `url(${quote}${abs}${quote})`;
-  });
+  return cssText.replace(
+    /url\(\s*(['"]?)([^'")]+)\1\s*\)/g,
+    (match: string, quote: string, ref: string) => {
+      const target = ref.trim();
+      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#)/i.test(target)) return match;
+      let abs;
+      try {
+        abs = new URL(target, base).href;
+      } catch {
+        return match;
+      }
+      return `url(${quote}${abs}${quote})`;
+    },
+  );
 }
 
 const textCache = new Map();

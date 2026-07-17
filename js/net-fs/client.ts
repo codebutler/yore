@@ -19,13 +19,24 @@ const LIST_TTL_MS = 5000;
 const STAT_TTL_MS = 5000;
 const READ_CACHE_MAX = 32;
 
+// The correlated response envelope host.js sends back.
+interface NfsResp {
+  ok: boolean;
+  error?: string;
+  data?: unknown;
+  reqId?: unknown;
+}
+
 // reqId → { resolve, timer }
-const pending = new Map();
+const pending = new Map<
+  unknown,
+  { resolve: (resp: NfsResp) => void; timer: ReturnType<typeof setTimeout> }
+>();
 // "${pubkey}|${path}" → { data, ts }
-const listCache = new Map();
-const statCache = new Map();
+const listCache = new Map<string, { data: unknown[]; ts: number }>();
+const statCache = new Map<string, { data: unknown; ts: number }>();
 // LRU. Map preserves insertion order; we delete-and-set on hit.
-const readCache = new Map();
+const readCache = new Map<string, { data: unknown; ts: number }>();
 
 let started = false;
 
@@ -33,13 +44,14 @@ export function start() {
   if (started) return;
   const actions = getActions();
   if (!actions) return;
-  actions.recvResp((payload: { reqId: any; }) => {
+  actions.recvResp((payload) => {
     if (!payload || typeof payload !== "object") return;
-    const entry = pending.get(payload.reqId);
+    const resp = payload as NfsResp;
+    const entry = pending.get(resp.reqId);
     if (!entry) return; // late / unmatched
     clearTimeout(entry.timer);
-    pending.delete(payload.reqId);
-    entry.resolve(payload);
+    pending.delete(resp.reqId);
+    entry.resolve(resp);
   });
   started = true;
 }
@@ -63,7 +75,10 @@ export function evictForPubkey(pubkey: string) {
   for (const k of Array.from(readCache.keys())) if (k.startsWith(prefix)) readCache.delete(k);
 }
 
-function sendAndWait(pubkey: any, body: { kind: string; path: any; payload?: any; }) {
+function sendAndWait(
+  pubkey: string,
+  body: { kind: string; path: string; payload?: unknown },
+): Promise<NfsResp> {
   const peerId = findPeerByPubkey(pubkey);
   if (!peerId) return Promise.resolve({ ok: false, error: "EOFFLINE" });
   const actions = getActions();
@@ -71,7 +86,7 @@ function sendAndWait(pubkey: any, body: { kind: string; path: any; payload?: any
 
   const reqId = newReqId();
   const req = { ...body, v: PROTOCOL_VERSION, reqId };
-  return new Promise((resolve) => {
+  return new Promise<NfsResp>((resolve) => {
     const timer = setTimeout(() => {
       pending.delete(reqId);
       resolve({ ok: false, error: "ETIMEDOUT" });
@@ -130,12 +145,12 @@ export async function read(pubkey: string, remotePath: string) {
   readCache.set(key, { data: resp.data, ts: Date.now() });
   if (readCache.size > READ_CACHE_MAX) {
     const oldest = readCache.keys().next().value;
-    readCache.delete(oldest);
+    if (oldest !== undefined) readCache.delete(oldest);
   }
   return resp.data;
 }
 
-export async function write(pubkey: any, remotePath: string, record: { type: any; body: any; }) {
+export async function write(pubkey: string, remotePath: string, record: Record<string, unknown>) {
   const resp = await sendAndWait(pubkey, {
     kind: KIND_WRITE,
     path: remotePath,
@@ -157,8 +172,8 @@ export function invalidate(pubkey: string, remotePath: string) {
   readCache.delete(key);
 }
 
-function makeErr(code: string, path: string) {
-  const e = new Error((code || "EIO") + ": " + path);
+function makeErr(code: string | undefined, path: string) {
+  const e = new Error((code || "EIO") + ": " + path) as Error & { code: string };
   e.code = code || "EIO";
   return e;
 }

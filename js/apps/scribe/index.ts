@@ -177,7 +177,7 @@ export function create() {
       await ensureParentFolders(target).catch(() => undefined);
       entryStat = await vfsWrite(target, { type: "wren", creator: "scribe", body: "" });
     }
-    const id = entryStat.id;
+    const id = entryStat.id!;
 
     let entry: ScribeEntry | null = null;
     const { win, value: view } = await mountToolkitWindow(
@@ -209,12 +209,12 @@ export function create() {
     // behavior of the raw `mountWindow` instanceKey cache this seam wraps).
     const mountedWin = win as ScribeWin;
     if (!view) return;
-    entry = {
+    const created: ScribeEntry = {
       win: mountedWin,
       view,
       id,
-      path: entryStat.path,
-      creator: entryStat.creator || null,
+      path: entryStat.path!,
+      creator: (entryStat.creator as string | undefined) || null,
       vm: null,
       vmBusy: false,
       replBuffer: "",
@@ -224,9 +224,10 @@ export function create() {
       unfollow: null,
       ready: null,
     };
-    mountedWin._instance = entry;
+    entry = created;
+    mountedWin._instance = created;
     wireCloseCleanup(mountedWin);
-    const opened = entry;
+    const opened = created;
     const ready = wireScribeWindow(opened);
     opened.ready = ready;
     await ready;
@@ -253,7 +254,8 @@ export function create() {
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
 
     entry.unfollow = followById(entry.id, {
-      onPath: (newPath: string) => {
+      onPath: (newPath) => {
+        if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
         entry.win.setTitle(pathLabel(newPath));
         entry.view.setEditorReadOnly(!isWritablePath(newPath));
@@ -267,7 +269,7 @@ export function create() {
 
   async function readFileBody(entry: ScribeEntry): Promise<string> {
     try {
-      const rec = await readById(entry.id);
+      const rec = (await readById(entry.id)) as { creator?: string; body?: string } | null;
       // Remember the record's creator so saves don't clobber it — a script
       // saved as a droplet carries creator "droplet:<stem>" (drives
       // double-click → Run routing) and must keep it.

@@ -8,10 +8,10 @@
 
 import { CELL } from "./state.ts";
 
-const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("grid"));
-const ctx = canvas.getContext("2d");
+const canvas = document.getElementById("grid") as HTMLCanvasElement;
+const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
 
-let W: string | number, H: string | number, cols: number, rows: number;
+let W: number, H: number, cols: number, rows: number;
 let lastDrawTime = 0;
 let dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
 let dpr = window.devicePixelRatio || 1;
@@ -42,7 +42,7 @@ const theme = {
 function t() {
   return dark ? theme.dark : theme.light;
 }
-function rgba(c: any[], a: number) {
+function rgba(c: number[], a: number) {
   return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 }
 
@@ -108,8 +108,20 @@ function draw(now: number) {
 
 // Background layers (e.g. matrix rain, crosshair). Each registered fn is
 // called once per frame with the shared draw state.
-let layers: any[] = [];
-export function registerLayer(fn) {
+type GridDrawState = {
+  ctx: CanvasRenderingContext2D;
+  theme: typeof theme.light;
+  now: number;
+  dt: number;
+  W: number;
+  H: number;
+  CELL: number;
+  oY: number;
+  cols: number;
+  rows: number;
+};
+let layers: ((state: GridDrawState) => void)[] = [];
+export function registerLayer(fn: (state: GridDrawState) => void) {
   layers.push(fn);
   return () => {
     layers = layers.filter((l) => l !== fn);

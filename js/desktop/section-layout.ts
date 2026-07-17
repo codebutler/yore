@@ -30,26 +30,36 @@ export const ICON_H = 80; // icon box height (approx; used for clamping)
 // Top-offset where the trash band begins: one cell above the bottom
 // edge, but never above the top margin (degenerate tiny viewports).
 // Everything from here to the bottom belongs to the trash section.
-export function trashBandTop(area: { height: number; }) {
+export function trashBandTop(area: { height: number }) {
   return Math.max(MARGIN, area.height - MARGIN - ROW_H);
 }
 
 // The Trash icon itself — bottom-right of its band.
-export function trashPosition(area: { top: number; left: number; right: number; bottom: number; width: number; height: number; }) {
+export function trashPosition(area: {
+  top: number;
+  left: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+}) {
   return { x: MARGIN, y: trashBandTop(area) };
 }
 
 // Rows a single main-section column can hold before it must wrap. The
 // column stops at the trash band; always at least one row so a very
 // short viewport still places icons (clamping keeps them on-screen).
-export function mainRows(area: any) {
+export function mainRows(area: { height: number }) {
   return Math.max(1, Math.floor((trashBandTop(area) - MARGIN) / ROW_H));
 }
 
 // Clamp a free / dragged position into the main section: on-screen and
 // above the trash band (so it can never overlap the Trash). Used both
 // when rendering a saved position and when a drag is dropped.
-export function clampToMain({ x, y }: { x: number; y: number; }, area: { top?: number; left?: number; right?: number; bottom?: number; width: any; height?: number; }) {
+export function clampToMain(
+  { x, y }: { x: number; y: number },
+  area: { width: number; height: number },
+) {
   const maxX = Math.max(0, area.width - ICON_W);
   const maxY = Math.max(0, trashBandTop(area) - ICON_H);
   return {
@@ -59,13 +69,13 @@ export function clampToMain({ x, y }: { x: number; y: number; }, area: { top?: n
 }
 
 // Grid cell a position rounds to (for occupancy + auto-flow).
-export function cellOf({ x, y }) {
+export function cellOf({ x, y }: { x: number; y: number }) {
   return {
     col: Math.max(0, Math.round((x - MARGIN) / COL_W)),
     row: Math.max(0, Math.round((y - MARGIN) / ROW_H)),
   };
 }
-export function cellKey(pos: { x: any; y: any; }) {
+export function cellKey(pos: { x: number; y: number }) {
   const { col, row } = cellOf(pos);
   return col + "," + row;
 }
@@ -78,7 +88,7 @@ export function cellPosition(col: number, row: number) {
 // when the current one fills (or reaches the trash band). Falls back to
 // the origin if every cell is taken (accepts overlap, like the old
 // behavior — only happens on an implausibly packed desktop).
-export function nextFreeSlot(occupied: Set<unknown>, area: { width: number; }) {
+export function nextFreeSlot(occupied: Set<unknown>, area: { width: number; height: number }) {
   const rows = mainRows(area);
   const maxCols = Math.max(1, Math.floor((area.width - MARGIN) / COL_W));
   for (let col = 0; col < maxCols; col++) {
@@ -111,13 +121,16 @@ export function nextFreeSlot(occupied: Set<unknown>, area: { width: number; }) {
 // each icon to exactly where the user left it.
 //
 // Returns an array of {x,y} parallel to `items`.
-export function resolvePositions(items: any[], area: { top: number; left: number; right: number; bottom: number; width: number; height: number; }) {
+export function resolvePositions(
+  items: { savedPos?: { x: number; y: number } | null }[],
+  area: { top: number; left: number; right: number; bottom: number; width: number; height: number },
+) {
   const occupied = new Set();
-  const positions = Array.from({ length: items.length });
-  const deferred: any[] = [];
+  const positions = Array.from({ length: items.length }) as { x: number; y: number }[];
+  const deferred: number[] = [];
 
   // Claim `pos`'s cell for item `i` when free; defer the item otherwise.
-  const place = (i: string | number, pos: unknown) => {
+  const place = (i: number, pos: { x: number; y: number }) => {
     const key = cellKey(pos);
     if (occupied.has(key)) {
       deferred.push(i);
@@ -129,8 +142,8 @@ export function resolvePositions(items: any[], area: { top: number; left: number
 
   // Tier 1 — icons already in a valid spot keep it, claiming cells before
   // anything else so a nudged/flowed icon can never bump them.
-  const nudged: any[][] = [];
-  items.forEach((item: { savedPos: { x: any; y: any; }; }, i: any) => {
+  const nudged: [number, { x: number; y: number }][] = [];
+  items.forEach((item: { savedPos?: { x: number; y: number } | null }, i: number) => {
     if (!item.savedPos) {
       deferred.push(i);
       return;

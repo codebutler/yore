@@ -8,7 +8,13 @@
 // null when the changed region exceeds `maxLines` (caller falls back to
 // a non-diff preview rather than freezing on a quadratic DP).
 
-export function diffLines(prevText: any, nextText: any, { maxLines = 2000 } = {}) {
+interface DiffEntry {
+  kind: string;
+  text?: string;
+  count?: number;
+}
+
+export function diffLines(prevText: unknown, nextText: unknown, { maxLines = 2000 } = {}) {
   const a = String(prevText).split("\n");
   const b = String(nextText).split("\n");
 
@@ -62,7 +68,7 @@ export function diffLines(prevText: any, nextText: any, { maxLines = 2000 } = {}
 
 // Collapse long unchanged runs for display: keep `context` same-lines on
 // each side of a change, replace the rest with { kind: 'skip', count }.
-export function collapseContext(diff: string | any[], { context = 2 } = {}) {
+export function collapseContext(diff: DiffEntry[] | null, { context = 2 } = {}) {
   if (!diff) return null;
   const keep = new Set();
   for (let i = 0; i < diff.length; i++) {

@@ -12,10 +12,10 @@ import { property as busProperty } from "./bus.ts";
 
 export const TOPIC_AUDIO = "cb.audio";
 
-let audioCtx: { createGain: () => any; destination: any; createAnalyser: () => any; } = null;
-let masterGain: { gain: { value: number; }; connect: (arg0: any) => void; } = null;
-let analyserFFT: { fftSize: number; smoothingTimeConstant: number; } = null;
-let analyserWave: { fftSize: number; } = null;
+let audioCtx: AudioContext | null = null;
+let masterGain: GainNode | null = null;
+let analyserFFT: AnalyserNode | null = null;
+let analyserWave: AnalyserNode | null = null;
 
 // Volume state lives here so the slider can adjust it before the AudioContext
 // has been created (no audio plays until the user actually clicks ▶, but the
@@ -96,17 +96,19 @@ export function beep({
   freq = 880,
   duration = 0.12,
   volume = 0.05,
-  type = "square",
+  type = "square" as OscillatorType,
   decay = 0,
 } = {}) {
   try {
     ensureAudio();
-    const ctx = /** @type {AudioContext} */ (audioCtx);
+    const ctx = audioCtx;
+    const master = masterGain;
+    if (!ctx || !master) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = /** @type {OscillatorType} */ (type);
+    osc.type = type;
     osc.frequency.value = freq;
-    osc.connect(gain).connect(/** @type {GainNode} */ (masterGain));
+    osc.connect(gain).connect(master);
     if (decay > 0) {
       const t0 = ctx.currentTime;
       const attack = 0.004;
@@ -127,11 +129,12 @@ export function beep({
 
 // Lazy <script> loader for the synth UMD bundles. Cached per URL so a backend
 // can call it freely during init without re-injecting the tag.
-const _loadedScripts = new Map(); // url -> Promise
+const _loadedScripts = new Map<string, Promise<void>>(); // url -> Promise
 
-export function loadScript(url: string) {
-  if (_loadedScripts.has(url)) return _loadedScripts.get(url);
-  const p = new Promise((resolve, reject) => {
+export function loadScript(url: string): Promise<void> {
+  const cached = _loadedScripts.get(url);
+  if (cached) return cached;
+  const p = new Promise<void>((resolve, reject) => {
     const s = document.createElement("script");
     s.src = url;
     s.onload = () => resolve();
@@ -144,14 +147,15 @@ export function loadScript(url: string) {
 
 // audioWorklet.addModule throws if called twice for the same URL on the same
 // context. Cache per (ctx, url) so backends can call it freely during init.
-const _loadedWorkletModules = new WeakMap();
-export function loadWorkletModule(audioCtx: object, url: string) {
+const _loadedWorkletModules = new WeakMap<BaseAudioContext, Map<string, Promise<void>>>();
+export function loadWorkletModule(audioCtx: BaseAudioContext, url: string): Promise<void> {
   let perCtx = _loadedWorkletModules.get(audioCtx);
   if (!perCtx) {
     perCtx = new Map();
     _loadedWorkletModules.set(audioCtx, perCtx);
   }
-  if (perCtx.has(url)) return perCtx.get(url);
+  const cached = perCtx.get(url);
+  if (cached) return cached;
   const p = audioCtx.audioWorklet.addModule(url);
   perCtx.set(url, p);
   return p;

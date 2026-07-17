@@ -53,7 +53,7 @@ const GRID = 40;
 function snap(v: number) {
   return Math.round(v / GRID) * GRID;
 }
-function cursorToAnchor(cursor: { x: any; y: any; }) {
+function cursorToAnchor(cursor: { x: number; y: number }) {
   return clampToMain(
     {
       x: Math.max(0, snap(window.innerWidth - cursor.x)),
@@ -71,17 +71,20 @@ function cursorToAnchor(cursor: { x: any; y: any; }) {
 function newItems() {
   return creatableFiles().map((spec) => ({
     label: spec.label,
-    icon: spec.icon,
+    icon: spec.icon ?? undefined,
     action: () => {
       const at = cursorToAnchor(cursorPosition());
-      return createFile(spec, "/Home/Desktop", { x: at.x, y: at.y });
+      return createFile(spec as unknown as Parameters<typeof createFile>[0], "/Home/Desktop", {
+        x: at.x,
+        y: at.y,
+      });
     },
   }));
 }
 
 export function initDesktopContextMenu() {
   document.addEventListener("contextmenu", (e) => {
-    const tgt = /** @type {HTMLElement} */ (e.target);
+    const tgt = e.target as HTMLElement;
     if (tgt.closest && tgt.closest(DESKTOP_GUARD)) return;
     e.preventDefault();
     const x = e.clientX;

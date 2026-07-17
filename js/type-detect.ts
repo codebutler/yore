@@ -20,7 +20,7 @@ import { SNIFF_HEAD_BYTES } from "./magic-core.ts";
 
 // kind → glyph class, same families external-drop assigns at import time
 // (matches vfs/mime.js's iconForMime, plus the archive family).
-const ICON_BY_KIND = {
+const ICON_BY_KIND: Record<string, string> = {
   image: "px-image",
   audio: "px-volume-1",
   video: "px-video",
@@ -28,19 +28,29 @@ const ICON_BY_KIND = {
   archive: "px-archive",
 };
 
-/** @typedef {{ mime: string, description: string, kind: string|null, icon: string|null }} Detection */
+export type Detection = {
+  mime: string;
+  description: string;
+  kind: string | null;
+  icon: string | null;
+};
 
-/** @type {Map<string, Promise<Detection | null>>} */
+// The slice of a VFS entry (from stat/list) detection reads.
+type DetectableEntry = {
+  id?: string;
+  type?: string;
+  path?: string | null;
+  size?: number;
+} | null;
+
 const cache: Map<string, Promise<Detection | null>> = new Map();
 
 /**
  * Detect the content type of a generic `file` entry. Resolves null for
  * non-file entries, unreadable paths, and content libmagic can't identify.
  * Concurrent calls for the same record share one in-flight detection.
- * @param {any} entry a VFS entry (from stat/list)
- * @returns {Promise<Detection | null>}
  */
-export function detectEntry(entry: any): Promise<Detection | null> {
+export function detectEntry(entry: DetectableEntry): Promise<Detection | null> {
   if (!entry || entry.type !== "file" || !entry.path) return Promise.resolve(null);
   const key = `${entry.id || entry.path}:${entry.size ?? ""}`;
   let hit = cache.get(key);
@@ -53,8 +63,7 @@ export function detectEntry(entry: any): Promise<Detection | null> {
   return hit;
 }
 
-/** @returns {Promise<Detection | null>} */
-async function detect(path: any): Promise<Detection | null> {
+async function detect(path: string): Promise<Detection | null> {
   const blob = await readBlob(path);
   if (!blob || !blob.size) return null;
   const head = new Uint8Array(await blob.slice(0, SNIFF_HEAD_BYTES).arrayBuffer());

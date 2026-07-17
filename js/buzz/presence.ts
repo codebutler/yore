@@ -167,7 +167,7 @@ export async function broadcastPresence(targetPeerId?: string): Promise<void> {
   const payload: PresencePayload = {
     pubkey: id.signingPubkey,
     ecdhPubkey: id.ecdhPubkey,
-    screenName: id.screenName,
+    screenName: id.screenName ?? "",
     status: myStatus,
     awayMsg: myStatus === "away" ? myAwayMsg : "",
     profile: id.profile || "",

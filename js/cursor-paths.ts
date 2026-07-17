@@ -22,22 +22,25 @@
 let done = false;
 
 function absolutize(value: string, base: string | URL) {
-  return value.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (m: any, quote: any, ref: string) => {
-    const target = ref.trim();
-    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#)/i.test(target)) return m;
-    try {
-      return `url(${quote}${new URL(target, base).href}${quote})`;
-    } catch {
-      return m;
-    }
-  });
+  return value.replace(
+    /url\(\s*(['"]?)([^'")]+)\1\s*\)/g,
+    (m: string, quote: string, ref: string) => {
+      const target = ref.trim();
+      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#)/i.test(target)) return m;
+      try {
+        return `url(${quote}${new URL(target, base).href}${quote})`;
+      } catch {
+        return m;
+      }
+    },
+  );
 }
 
 // Locate cursors.css among the document's sheets, descending into the
 // @import children of css/main.css. Guards against cross-origin rule access.
 function findCursorsSheet() {
-  const seen = new Set();
-  const scan = (sheet: unknown) => {
+  const seen = new Set<CSSStyleSheet>();
+  const scan = (sheet: CSSStyleSheet | null): CSSStyleSheet | null => {
     if (!sheet || seen.has(sheet)) return null;
     seen.add(sheet);
     let rules;
@@ -48,7 +51,7 @@ function findCursorsSheet() {
     }
     if (sheet.href && sheet.href.endsWith("css/cursors.css") && rules.length) return sheet;
     for (const rule of rules) {
-      if (rule.styleSheet) {
+      if (rule instanceof CSSImportRule && rule.styleSheet) {
         const found = scan(rule.styleSheet);
         if (found) return found;
       }
@@ -65,7 +68,7 @@ function findCursorsSheet() {
 // Reproduce just the `--cursor-*` declarations of a style rule, with their
 // url()s absolutized. Returns '' for rules that declare none (e.g. the
 // `cursor: var(--cursor-X)` usage rules), so the override stays minimal.
-function cursorDecls(styleRule: { style: any; selectorText: any; }, base: any) {
+function cursorDecls(styleRule: CSSStyleRule, base: string) {
   const style = styleRule.style;
   let body = "";
   for (let i = 0; i < style.length; i++) {
@@ -79,15 +82,19 @@ function cursorDecls(styleRule: { style: any; selectorText: any; }, base: any) {
 function apply() {
   if (done) return true;
   const sheet = findCursorsSheet();
-  if (!sheet) return false;
+  // findCursorsSheet only returns sheets with a truthy href.
+  if (!sheet || !sheet.href) return false;
+  const base = sheet.href;
   let css = "";
   for (const rule of sheet.cssRules) {
-    if (rule.selectorText) {
-      css += cursorDecls(rule, sheet.href);
-    } else if (rule.media) {
+    if (rule instanceof CSSStyleRule) {
+      css += cursorDecls(rule, base);
+    } else if (rule instanceof CSSMediaRule) {
       // prefers-color-scheme: dark variants
       let inner = "";
-      for (const sub of rule.cssRules) if (sub.selectorText) inner += cursorDecls(sub, sheet.href);
+      for (const sub of rule.cssRules) {
+        if (sub instanceof CSSStyleRule) inner += cursorDecls(sub, base);
+      }
       if (inner) css += `@media ${rule.media.mediaText}{${inner}}`;
     }
   }

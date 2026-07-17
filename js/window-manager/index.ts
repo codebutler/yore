@@ -14,7 +14,7 @@
 import { CELL } from "../state.ts";
 import { pushHandler } from "../keyboard.ts";
 import { emit as busEmit } from "../bus.ts";
-import { WINDOW_SEL } from "./window-el.ts";
+import { WINDOW_SEL, type WindowEl } from "./window-el.ts";
 
 // Bus topic for window register/unregister/class-change events.
 // Subscribers re-derive state from listWindows() / classList.
@@ -81,8 +81,8 @@ export function nextAlwaysOnTopZ() {
 // after positioning a cluster's lead. cb-window.js registers the function
 // here at module load — keeps the dependency one-way (cb-window already
 // imports from window-manager) without a circular static import.
-let _reflowCluster: (arg0: any) => void = null;
-export function registerReflowCluster(fn: (groupName: any) => void) {
+let _reflowCluster: ((groupName: string) => void) | null = null;
+export function registerReflowCluster(fn: (groupName: string) => void) {
   _reflowCluster = fn;
 }
 export function reflowCluster(group: string) {
@@ -95,9 +95,10 @@ export function reflowCluster(group: string) {
 // Layout, clamp, and maximize all read from this — no hard-coded
 // TASKBAR_H constants anywhere.
 
-const struts = new Set();
+type Strut = { edge: string; size: number | (() => number) };
+const struts = new Set<Strut>();
 
-export function reserveStrut({ edge, size }) {
+export function reserveStrut({ edge, size }: Strut) {
   const strut = { edge, size };
   struts.add(strut);
   onChrome();
@@ -137,7 +138,7 @@ export const SNAP_REGIONS = [
   "bottom-right",
 ];
 
-export function snapRectFor(region: any, wa = workingArea()) {
+export function snapRectFor(region: string, wa = workingArea()) {
   const halfW = wa.width / 2;
   const halfH = wa.height / 2;
   const midX = wa.left + halfW;
@@ -180,16 +181,16 @@ function onChrome() {
 // and on any classList change that affects visibility/activation
 // (mutation-observed on each registered element).
 
-const windows = new Set();
+const windows = new Set<WindowEl>();
 
-export function registerWindow(win: unknown) {
+export function registerWindow(win: WindowEl) {
   if (windows.has(win)) return;
   windows.add(win);
   observeWindowState(win);
   emitChange();
 }
 
-export function unregisterWindow(win: unknown) {
+export function unregisterWindow(win: WindowEl) {
   if (!windows.has(win)) return;
   windows.delete(win);
   stopObservingWindowState(win);
@@ -210,8 +211,8 @@ function emitChange() {
 // affect what the taskbar shows (`minimized`, `active`, `maximized`).
 // Single shared observer is simpler but a per-window observer with a
 // shared callback is cheap too and survives observer churn cleanly.
-const observers = new WeakMap();
-function observeWindowState(win: object) {
+const observers = new WeakMap<WindowEl, MutationObserver>();
+function observeWindowState(win: WindowEl) {
   const obs = new MutationObserver(emitChange);
   // Watch class (active/minimized/maximized), data-closed (set by
   // window-actions.closeWindow), and title/label (apps like Notes mutate
@@ -223,7 +224,7 @@ function observeWindowState(win: object) {
   });
   observers.set(win, obs);
 }
-function stopObservingWindowState(win: object) {
+function stopObservingWindowState(win: WindowEl) {
   const obs = observers.get(win);
   if (obs) {
     obs.disconnect();
@@ -233,7 +234,7 @@ function stopObservingWindowState(win: object) {
 
 // ── Focus / activation stack ───────────────────────────────────────────
 
-let activeStack: any[] = [];
+let activeStack: WindowEl[] = [];
 
 // Reveal hook — registered by js/virtual-desktops.js. When a window that lives
 // on another virtual desktop is explicitly activated (app re-launch, taskbar,
@@ -241,8 +242,8 @@ let activeStack: any[] = [];
 // doesn't depend on the virtual-desktops module. Only consulted for windows
 // flagged `.cb-ws-hidden` (i.e. parked on a non-current desktop), so ordinary
 // same-desktop focus changes never touch it.
-let revealHook: (arg0: any) => void = null;
-export function setWindowRevealHook(fn: (win: any) => boolean) {
+let revealHook: ((win: WindowEl) => boolean | void) | null = null;
+export function setWindowRevealHook(fn: (win: WindowEl) => boolean | void) {
   revealHook = fn;
 }
 
@@ -252,7 +253,7 @@ const SHADOW_PX = 2;
 // Does `a`'s drop shadow fall onto `b`? The shadow is `a`'s box shifted
 // by (SHADOW_PX, SHADOW_PX); only the strip sticking out past a's right /
 // bottom edge is visible over a neighbour. True ⇒ a must render below b.
-function shadowFallsOn(a: { offsetLeft: number; offsetWidth: any; offsetTop: number; offsetHeight: any; }, b: { offsetLeft: any; offsetTop: any; offsetWidth: any; offsetHeight: any; }) {
+function shadowFallsOn(a: HTMLElement, b: HTMLElement) {
   const aR = a.offsetLeft + a.offsetWidth;
   const aB = a.offsetTop + a.offsetHeight;
   const bL = b.offsetLeft;
@@ -272,32 +273,35 @@ function shadowFallsOn(a: { offsetLeft: number; offsetWidth: any; offsetTop: num
 // pre-sorted by a stable tie-break (left+top); Kahn's algorithm preserves
 // that order among independent nodes. Falls back to input order if a cycle
 // appears (tiled cluster windows don't overlap, so it shouldn't).
-function orderByShadowDependency(members: any[]) {
+function orderByShadowDependency(members: WindowEl[]) {
   if (members.length < 2) return members;
-  const indeg = new Map(members.map((m: any) => [m, 0]));
-  const edges = new Map(members.map((m: any) => [m, []]));
+  const indeg = new Map(members.map((m) => [m, 0]));
+  const edges = new Map<WindowEl, WindowEl[]>(members.map((m) => [m, []]));
   for (const a of members) {
     for (const b of members) {
       if (a !== b && shadowFallsOn(a, b)) {
-        edges.get(a).push(b);
-        indeg.set(b, indeg.get(b) + 1);
+        edges.get(a)?.push(b);
+        indeg.set(b, (indeg.get(b) ?? 0) + 1);
       }
     }
   }
-  const ready = members.filter((m: unknown) => indeg.get(m) === 0);
-  const out = [];
-  while (ready.length) {
-    const m = ready.shift();
+  const ready = members.filter((m) => indeg.get(m) === 0);
+  const out: WindowEl[] = [];
+  for (let m = ready.shift(); m; m = ready.shift()) {
     out.push(m);
-    for (const b of edges.get(m)) {
-      indeg.set(b, indeg.get(b) - 1);
-      if (indeg.get(b) === 0) ready.push(b);
+    for (const b of edges.get(m) ?? []) {
+      const remaining = (indeg.get(b) ?? 0) - 1;
+      indeg.set(b, remaining);
+      if (remaining === 0) ready.push(b);
     }
   }
   return out.length === members.length ? out : members;
 }
 
-export function bringToFront(win: unknown) {
+export function bringToFront(winEl: unknown) {
+  // Callers hand in anything window-shaped (querySelector Elements, apps'
+  // structural window views) — the runtime contract is "a .tk-window div".
+  const win = winEl as WindowEl;
   // If this window is parked on another virtual desktop, switch there first.
   // We still fall through to mark it active so it's focused on arrival.
   if (revealHook && win.classList.contains("cb-ws-hidden")) revealHook(win);
@@ -306,7 +310,7 @@ export function bringToFront(win: unknown) {
   // and marks them all .active so the active styling reads as one cluster.
   const group = win.getAttribute("group");
   const groupMembers = group
-    ? [...document.querySelectorAll(`${WINDOW_SEL}[group="${group}"]`)]
+    ? [...document.querySelectorAll<WindowEl>(`${WINDOW_SEL}[group="${group}"]`)]
     : [win];
 
   // Idempotent class ops: the underlying `set attribute value` step runs
@@ -314,7 +318,7 @@ export function bringToFront(win: unknown) {
   // that's already in the right state still fires our MutationObserver
   // and emits cb.windows.changed. Skip the ones that wouldn't change
   // anything so repeat-clicks on the same window are silent.
-  document.querySelectorAll(`${WINDOW_SEL}.active`).forEach((w) => {
+  document.querySelectorAll<WindowEl>(`${WINDOW_SEL}.active`).forEach((w) => {
     if (!groupMembers.includes(w)) w.classList.remove("active");
   });
 
@@ -329,11 +333,13 @@ export function bringToFront(win: unknown) {
   // instead; tie-break by left+top so independent members stay stable.
   groupMembers.sort((a, b) => a.offsetLeft + a.offsetTop - (b.offsetLeft + b.offsetTop));
   for (const m of orderByShadowDependency(groupMembers)) {
-    m.style.zIndex = m.hasAttribute("sticky")
-      ? nextStickyZ()
-      : m.hasAttribute("always-on-top")
-        ? nextAlwaysOnTopZ()
-        : nextWindowZ();
+    m.style.zIndex = String(
+      m.hasAttribute("sticky")
+        ? nextStickyZ()
+        : m.hasAttribute("always-on-top")
+          ? nextAlwaysOnTopZ()
+          : nextWindowZ(),
+    );
     if (!m.classList.contains("active")) m.classList.add("active");
     // Activating a window dismisses any pending attention pulse — by
     // definition the user is now looking at it.
@@ -359,16 +365,18 @@ export function focusPrevious() {
       return;
     }
   }
-  const visible = /** @type {HTMLElement[]} */ ([
-    ...document.querySelectorAll(`${WINDOW_SEL}:not(.minimized):not([sticky]):not(.cb-ws-hidden)`),
-  ]);
+  const visible = [
+    ...document.querySelectorAll<WindowEl>(
+      `${WINDOW_SEL}:not(.minimized):not([sticky]):not(.cb-ws-hidden)`,
+    ),
+  ];
   if (visible.length) {
     visible.sort((a, b) => (parseInt(b.style.zIndex) || 0) - (parseInt(a.style.zIndex) || 0));
     bringToFront(visible[0]);
   }
 }
 
-export function removeFromActiveStack(win: { getBoundingClientRect?: () => any; dataset?: { animating: string; }; style?: { transformOrigin: string; transition: string; transform: string; }; offsetHeight?: any; classList?: { add: (arg0: string) => void; remove: (arg0: string) => void; }; getAttribute?: (arg0: string) => any; }) {
+export function removeFromActiveStack(win: WindowEl) {
   activeStack = activeStack.filter((w) => w !== win);
   clearAppHandlerIf(win);
 }
@@ -403,8 +411,8 @@ export function frontmostWindow(app: string) {
     const w = activeStack[i];
     if (document.body.contains(w) && w.getAttribute("app") === app) return w;
   }
-  let lastAny = null;
-  let lastVisible = null;
+  let lastAny: WindowEl | null = null;
+  let lastVisible: WindowEl | null = null;
   for (const w of windows) {
     if (!document.body.contains(w) || w.getAttribute("app") !== app) continue;
     if (w.dataset.closed) continue;
@@ -424,15 +432,15 @@ export { bringToFront as activateWindow };
 // via win.setKeyHandler(fn) once; they never have to touch the broker or
 // check "am I visible / active" themselves.
 
-let activeAppHandler: { win: any; unregister: any; } = null;
+let activeAppHandler: { win: WindowEl; unregister: () => void } | null = null;
 
-function syncActiveAppHandler(win: { getAttribute: (arg0: string) => any; }) {
+function syncActiveAppHandler(win: WindowEl) {
   // Group windows share focus — the group lead owns the handler so a click
   // on a subordinate (e.g. Amp's Viz pane) still routes keys to the
   // lead's handler.
   const group = win && win.getAttribute && win.getAttribute("group");
   const lead = group
-    ? document.querySelector(`${WINDOW_SEL}[group="${group}"][group-lead]`) || win
+    ? document.querySelector<WindowEl>(`${WINDOW_SEL}[group="${group}"][group-lead]`) || win
     : win;
   if (activeAppHandler && activeAppHandler.win === lead) return;
   if (activeAppHandler) {
@@ -448,7 +456,7 @@ function syncActiveAppHandler(win: { getAttribute: (arg0: string) => any; }) {
   }
 }
 
-function clearAppHandlerIf(win: any) {
+function clearAppHandlerIf(win: WindowEl) {
   if (activeAppHandler && activeAppHandler.win === win) {
     activeAppHandler.unregister();
     activeAppHandler = null;
@@ -459,7 +467,7 @@ function clearAppHandlerIf(win: any) {
 // group) owns the live handler, drop it. Without this hook, hiding the last
 // visible window would leave its keyHandler on the stack — the user could
 // still trigger app-key actions with no window on screen.
-export function notifyWindowDeactivated(win: { getBoundingClientRect?: () => any; dataset?: { animating: string; }; style?: { transformOrigin: string; transition: string; transform: string; }; offsetHeight?: any; classList?: { add: (arg0: string) => void; remove: (arg0: string) => void; }; getAttribute?: any; }) {
+export function notifyWindowDeactivated(win: WindowEl) {
   if (!activeAppHandler) return;
   const lead = activeAppHandler.win;
   const group = lead && lead.getAttribute && lead.getAttribute("group");
@@ -471,7 +479,7 @@ export function notifyWindowDeactivated(win: { getBoundingClientRect?: () => any
 
 // Called by cb-window.setKeyHandler after the handler is stored on the
 // element. Refreshes the broker stack if this window is currently active.
-export function syncWindowKeyHandler(win: { classList: { contains: (arg0: string) => any; }; }) {
+export function syncWindowKeyHandler(win: WindowEl) {
   if (win.classList.contains("active")) syncActiveAppHandler(win);
 }
 
@@ -484,7 +492,7 @@ export function syncWindowKeyHandler(win: { classList: { contains: (arg0: string
 const MIN_TITLEBAR_VIS_X = 50;
 const MIN_TITLEBAR_VIS_Y = 14;
 
-export function clampToViewport(win: { offsetWidth: number; }, left: number, top: number) {
+export function clampToViewport(win: HTMLElement, left: number, top: number) {
   const winW = win.offsetWidth || 200;
   const wa = workingArea();
   const minL = wa.left - (winW - MIN_TITLEBAR_VIS_X);
@@ -507,9 +515,7 @@ export function clampToViewport(win: { offsetWidth: number; }, left: number, top
 // (titlebar reachable) and overflows off the far edges, which is unavoidable.
 function clampAllWindows() {
   const wa = workingArea();
-  for (const win of /** @type {NodeListOf<HTMLElement>} */ (
-    document.querySelectorAll(`${WINDOW_SEL}:not(.minimized)`)
-  )) {
+  for (const win of document.querySelectorAll<WindowEl>(`${WINDOW_SEL}:not(.minimized)`)) {
     if (win.classList.contains("maximized") || win.classList.contains("snapped")) continue;
     const L = parseFloat(win.style.left);
     const T = parseFloat(win.style.top);
@@ -527,8 +533,8 @@ function clampAllWindows() {
 
 function reapplyMaximized() {
   const wa = workingArea();
-  for (const win of /** @type {NodeListOf<HTMLElement>} */ (
-    document.querySelectorAll(`${WINDOW_SEL}.maximized:not(.minimized)`)
+  for (const win of document.querySelectorAll<WindowEl>(
+    `${WINDOW_SEL}.maximized:not(.minimized)`,
   )) {
     win.style.left = wa.left + "px";
     win.style.top = wa.top + "px";
@@ -536,9 +542,7 @@ function reapplyMaximized() {
     win.style.height = wa.height + "px";
     if (typeof win.applyHeight === "function") win.applyHeight(wa.height);
   }
-  for (const win of /** @type {NodeListOf<HTMLElement>} */ (
-    document.querySelectorAll(`${WINDOW_SEL}.snapped:not(.minimized)`)
-  )) {
+  for (const win of document.querySelectorAll<WindowEl>(`${WINDOW_SEL}.snapped:not(.minimized)`)) {
     const r = snapRectFor(win.dataset.snapRegion || "", wa);
     if (!r) continue;
     win.style.left = r.left + "px";
@@ -571,11 +575,15 @@ export const snap = (v: number) => Math.round(v / CELL) * CELL;
  * @param {{ left?: number, top?: number, width?: number, height?: number }} opts
  * @param {string|null} [group]
  */
-export function setWindowGeom(title: string, opts: { left?: number; top?: number; width?: number; height?: number; }, group: string | null = null) {
+export function setWindowGeom(
+  title: string,
+  opts: { left?: number; top?: number; width?: number; height?: number },
+  group: string | null = null,
+) {
   const sel = group
     ? `${WINDOW_SEL}[name="${title}"][group="${group}"]`
     : `${WINDOW_SEL}[name="${title}"]`;
-  const el = /** @type {HTMLElement | null} */ (document.querySelector(sel));
+  const el = document.querySelector<HTMLElement>(sel);
   if (!el) return;
   // Maximized windows own their rect through reapplyMaximized; the
   // initial-layout pass must not stomp on it (e.g. Amp opens
@@ -612,30 +620,35 @@ export function getWindowsInGroup(groupId: string, { includeDetached = false } =
  * @param {{ width?: number, height?: number }} opts
  * @param {string|null} [group]
  */
-export function seedWindowSize(title: string, opts: { width?: number; height?: number; }, group: string | null = null) {
+export function seedWindowSize(
+  title: string,
+  opts: { width?: number; height?: number },
+  group: string | null = null,
+) {
   const sel = group
     ? `${WINDOW_SEL}[name="${title}"][group="${group}"]`
     : `${WINDOW_SEL}[name="${title}"]`;
-  const el = /** @type {HTMLElement | null} */ (document.querySelector(sel));
+  const el = document.querySelector<HTMLElement>(sel);
   if (!el) return;
   if (opts.width != null && !el.style.width) el.style.width = snap(opts.width) + "px";
   if (opts.height != null && !el.style.height) el.style.height = snap(opts.height) + "px";
 }
 
-const layoutSubscribers = new Set();
+type LayoutFn = (ctx: { wa: ReturnType<typeof workingArea>; snap: typeof snap }) => void;
+const layoutSubscribers = new Set<LayoutFn>();
 // Apps register a fn that runs on every layout pass (boot + viewport
 // resize). Receives { wa, snap } so apps don't have to re-import them.
 // Returns an unsubscribe handle. Late-registering apps are invoked
 // immediately so they land on the right rect without waiting for a
 // viewport change.
-export function onLayout(fn: unknown) {
+export function onLayout(fn: LayoutFn) {
   layoutSubscribers.add(fn);
   if (initialLayoutDone) runLayoutFor(fn);
   return () => layoutSubscribers.delete(fn);
 }
 
 let initialLayoutDone = false;
-function runLayoutFor(fn: unknown) {
+function runLayoutFor(fn: LayoutFn) {
   fn({ wa: workingArea(), snap });
 }
 
@@ -662,6 +675,6 @@ export function init() {
 // .active from all windows. Carve-out grows as new chrome surfaces appear.
 const CHROME_GUARD = `${WINDOW_SEL}, cb-taskbar, cb-start-menu, cb-start-button, cb-task-button, cb-tray, cb-tray-icon, cb-desktop-icon, .cb-context-menu, .cb-popup, dialog.cb-dialog-sheet, .cb-dialog-sheet-dim`;
 document.addEventListener("pointerdown", (e) => {
-  if (/** @type {HTMLElement} */ (e.target).closest(CHROME_GUARD)) return;
+  if ((e.target as HTMLElement).closest(CHROME_GUARD)) return;
   document.querySelectorAll(`${WINDOW_SEL}.active`).forEach((w) => w.classList.remove("active"));
 });

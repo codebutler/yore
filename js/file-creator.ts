@@ -18,12 +18,18 @@ import {
   mkdir as vfsMkdir,
   patch as vfsPatch,
 } from "./vfs/index.ts";
+import type { AppCreateSpec } from "./app-registry.ts";
 
-async function uniqueName(parentPath: any, base: unknown) {
+// js/vfs's mkdir/patch signatures are mid-conversion (required/over-narrow
+// params) — retype to the intended contracts.
+const mkdir = vfsMkdir as (path: string, opts?: { icon?: unknown }) => Promise<unknown>;
+const patch = vfsPatch as (path: string, partial: Record<string, unknown>) => Promise<unknown>;
+
+async function uniqueName(parentPath: string, base: string) {
   const items = await vfsList(parentPath);
-  const names = new Set(items.map((i: { name: any; }) => i.name));
+  const names = new Set(items.map((i) => i.name));
   if (!names.has(base)) return base;
-  const ext = base.includes(".") ? base.match(/(\.[^.]+)?$/)[0] : "";
+  const ext = base.includes(".") ? (base.match(/(\.[^.]+)?$/)?.[0] ?? "") : "";
   const stem = base.replace(/(\.[^.]+)?$/, "");
   let n = 2;
   while (names.has(`${stem} ${n}${ext}`)) n++;
@@ -36,19 +42,24 @@ async function uniqueName(parentPath: any, base: unknown) {
 //               to stamp { x, y } onto items created at the cursor.
 //
 // Returns the full path of the newly-created entry.
-export async function createFile(spec: { create: (arg0: any, arg1: {}) => any; defaultName: any; defaultRecord: { type: any; }; type: string; }, parentPath: string, extras = {}) {
+export async function createFile(
+  spec: AppCreateSpec,
+  parentPath: string,
+  extras: Record<string, unknown> = {},
+) {
   if (typeof spec.create === "function") {
     return spec.create(parentPath, extras);
   }
+
   const name = await uniqueName(parentPath, spec.defaultName || "New File");
   const path = parentPath.replace(/\/+$/, "") + "/" + name;
   const base = spec.defaultRecord || { type: spec.type };
   const record = { ...base, ...extras };
   if (spec.type === "folder") {
-    await vfsMkdir(path);
+    await mkdir(path);
     // mkdir only writes { type:'folder' } — patch in any extras (x/y).
     const extraKeys = Object.keys(extras);
-    if (extraKeys.length) await vfsPatch(path, extras);
+    if (extraKeys.length) await patch(path, extras);
   } else {
     await vfsWrite(path, record);
   }

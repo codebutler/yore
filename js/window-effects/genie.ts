@@ -43,7 +43,9 @@ const FRAG_SRC = `
 `;
 
 function compile(gl: WebGLRenderingContext, type: number, src: string) {
-  const sh = gl.createShader(type);
+  // createShader only returns null on a lost context — the throw below
+  // would fire on the compile-status check in that state anyway.
+  const sh = gl.createShader(type) as WebGLShader;
   gl.shaderSource(sh, src);
   gl.compileShader(sh);
   if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
@@ -53,7 +55,18 @@ function compile(gl: WebGLRenderingContext, type: number, src: string) {
 }
 
 // Lazily-built singleton GL overlay shared across all genie animations.
-let _stage: { canvas: HTMLCanvasElement; gl: WebGLRenderingContext; prog: WebGLProgram; loc: { clip: number; uv: number; alpha: WebGLUniformLocation; }; clipBuf: WebGLBuffer; uvBuf: WebGLBuffer; idxBuf: WebGLBuffer; idxCount: number; uvs: Float32Array<ArrayBuffer>; } = null;
+interface GenieStage {
+  canvas: HTMLCanvasElement;
+  gl: WebGLRenderingContext;
+  prog: WebGLProgram;
+  loc: { clip: number; uv: number; alpha: WebGLUniformLocation };
+  clipBuf: WebGLBuffer;
+  uvBuf: WebGLBuffer;
+  idxBuf: WebGLBuffer;
+  idxCount: number;
+  uvs: Float32Array;
+}
+let _stage: GenieStage | null = null;
 function stage() {
   if (_stage) return _stage;
   const canvas = document.createElement("canvas");
@@ -61,8 +74,14 @@ function stage() {
   canvas.style.cssText =
     "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:90000;display:none";
   document.body.appendChild(canvas);
-  const gl = canvas.getContext("webgl", { premultipliedAlpha: true, alpha: true });
-  const prog = gl.createProgram();
+  // The null branches of getContext/createProgram/createBuffer/
+  // getUniformLocation only fire on a lost context; the original untyped
+  // code proceeded regardless, so keep that behavior with plain casts.
+  const gl = canvas.getContext("webgl", {
+    premultipliedAlpha: true,
+    alpha: true,
+  }) as WebGLRenderingContext;
+  const prog = gl.createProgram() as WebGLProgram;
   gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT_SRC));
   gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, FRAG_SRC));
   gl.linkProgram(prog);
@@ -71,11 +90,11 @@ function stage() {
   const loc = {
     clip: gl.getAttribLocation(prog, "a_clip"),
     uv: gl.getAttribLocation(prog, "a_uv"),
-    alpha: gl.getUniformLocation(prog, "u_alpha"),
+    alpha: gl.getUniformLocation(prog, "u_alpha") as WebGLUniformLocation,
   };
-  const clipBuf = gl.createBuffer();
-  const uvBuf = gl.createBuffer();
-  const idxBuf = gl.createBuffer();
+  const clipBuf = gl.createBuffer() as WebGLBuffer;
+  const uvBuf = gl.createBuffer() as WebGLBuffer;
+  const idxBuf = gl.createBuffer() as WebGLBuffer;
 
   // UVs + index buffer are static; only clip-space positions change per frame.
   const uvs = new Float32Array((COLS + 1) * (ROWS + 1) * 2);
@@ -86,7 +105,7 @@ function stage() {
       uvs[k++] = r / ROWS;
     }
   }
-  const idx = [];
+  const idx: number[] = [];
   const stride = COLS + 1;
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
@@ -109,6 +128,24 @@ function stage() {
   return _stage;
 }
 
+// The rect shape both endpoints use — viewport coordinates. Either endpoint
+// may instead be a zero-arg function returning one (re-read each frame so it
+// can track a moving element — see runGenie's doc comment).
+type RectLike = { left: number; top: number; width: number; height: number };
+
+interface RunGenieOpts {
+  /** The window's own rect (or a live-tracking function of it). */
+  rect?: RectLike | (() => RectLike);
+  /** Pre-captured window texture (see window-actions' genieMinimize). */
+  snapshot?: { canvas: HTMLCanvasElement } | null;
+  /** Overrides animDuration(BASE_DURATION). */
+  duration?: number;
+  /** Which edge leads into the neck: "bottom" (default) | "top". */
+  neck?: string;
+  onPrimed?: () => void;
+  onFinish?: () => void;
+}
+
 function easeInOut(t: number) {
   return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 }
@@ -117,7 +154,15 @@ function easeInOut(t: number) {
 // which edge leads into the neck: the dock is BELOW a minimized window so the
 // bottom leads (default); a sheet's parent is ABOVE it, so the top must lead or
 // the mesh folds back over itself.
-function buildPositions(out: Float32Array<ArrayBuffer> | number[], winRect: { left: any; top: any; width: any; height: any; }, targetRect: { left: any; width: any; top: number; height: number; }, p: number, vw: number, vh: number, topLead: boolean) {
+function buildPositions(
+  out: Float32Array,
+  winRect: RectLike,
+  targetRect: RectLike,
+  p: number,
+  vw: number,
+  vh: number,
+  topLead: boolean,
+) {
   const wx0 = winRect.left;
   const wy0 = winRect.top;
   const ww = winRect.width;
@@ -167,10 +212,19 @@ function buildPositions(out: Float32Array<ArrayBuffer> | number[], winRect: { le
 // hides the live window there, so the overlay covers it with no gap. At the
 // end `opts.onFinish()` fires while the overlay still shows the final frame, so
 // the caller can reveal the live window before the overlay is torn down.
-export async function runGenie(win: { getBoundingClientRect: any; }, targetRect: any, direction = "minimize", opts = {}) {
+export async function runGenie(
+  win: HTMLElement,
+  targetRect: RectLike | (() => RectLike),
+  direction = "minimize",
+  opts: RunGenieOpts = {},
+) {
   const winRectFn = typeof opts.rect === "function" ? opts.rect : null;
   const tgtFn = typeof targetRect === "function" ? targetRect : null;
-  const winRect = winRectFn ? winRectFn() : opts.rect || win.getBoundingClientRect();
+  // When `rect` isn't a function the ternary already excluded it, but TS
+  // can't see that through the winRectFn indirection — hence the cast.
+  const winRect: RectLike = winRectFn
+    ? winRectFn()
+    : (opts.rect as RectLike | undefined) || win.getBoundingClientRect();
   const cap = opts.snapshot || (await captureWindow(win, { rect: winRect }));
   if (!cap) return false;
 
@@ -212,7 +266,7 @@ export async function runGenie(win: { getBoundingClientRect: any; }, targetRect:
   function drawAt(raw: number) {
     const p = direction === "restore" ? 1 - raw : raw;
     const wr = winRectFn ? winRectFn() : winRect;
-    const tr = tgtFn ? tgtFn() : targetRect;
+    const tr = tgtFn ? tgtFn() : (targetRect as RectLike);
     buildPositions(positions, wr, tr, p, vw, vh, topLead);
     gl.bindBuffer(gl.ARRAY_BUFFER, st.clipBuf);
     gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);

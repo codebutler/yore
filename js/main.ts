@@ -123,10 +123,10 @@ async function startSession() {
   // Auto-set window title from inner card-title text for any grid-highlight
   // element that doesn't already have one. Used by the canvas-grid hover label.
   document.querySelectorAll(".grid-highlight").forEach((elem) => {
-    const el = /** @type {HTMLElement} */ (elem);
+    const el = elem as HTMLElement;
     if (!el.title) {
       const t = el.querySelector(".card-title");
-      if (t) el.title = t.textContent;
+      if (t) el.title = t.textContent ?? "";
     }
   });
 
@@ -147,7 +147,7 @@ async function startSession() {
 // app-mount.js), so this gate has to be in place before runBootSession mounts
 // the login window. The 500ms batch reveal then catches any fade-in windows.
 document.fonts.ready.then(() => {
-  document.getElementById("content").classList.add("fonts-loaded");
+  document.getElementById("content")?.classList.add("fonts-loaded");
   setTimeout(() => {
     document.querySelectorAll(`${WINDOW_SEL}.fade-in`).forEach((el) => el.classList.add("visible"));
   }, 500);

@@ -54,6 +54,15 @@ const roster = new Map<string, RosterEntry>(); // peerId -> { peerId, pubkey, sc
 const pubkeyToPeer = new Map<string, string>(); // pubkey -> peerId
 const pendingReq = new Map<string, PendingReq>(); // reqId -> { resolve, events: [] }
 
+// current() is null until loadOrCreate() resolves; the authoring entry
+// points below all run after start() has awaited it, so a missing identity
+// is a programming error worth failing loudly on.
+function requireIdentity() {
+  const c = current();
+  if (!c) throw new Error("identity not loaded");
+  return c;
+}
+
 export function MY_PUBKEY() {
   const c = current();
   return c ? c.signingPubkey : null;
@@ -75,7 +84,7 @@ export async function start(
   await ensureOnline();
   await loadOrCreate();
   const trystero = getTrystero();
-  const joinedRoom: BeaconRoom = trystero.joinRoom({ appId: APP_ID }, ROOM);
+  const joinedRoom = trystero.joinRoom({ appId: APP_ID }, ROOM) as unknown as BeaconRoom;
   room = joinedRoom;
   actions = setupActions(joinedRoom);
   started = true;
@@ -163,7 +172,7 @@ function broadcastHello() {
 // Author a post to YOUR feed: store locally, broadcast to the room, and
 // loop it back so it shows immediately.
 export async function post(title: string, body: string) {
-  const c = current();
+  const c = requireIdentity();
   const event = await makeEvent(
     { kind: EVENT_KINDS.POST, author: c.signingPubkey, ts: now().getTime(), title, body },
     c.signingPrivateKey,

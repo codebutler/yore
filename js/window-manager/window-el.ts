@@ -10,6 +10,41 @@
 // WindowSurface. The union has collapsed to the single `.tk-window` class;
 // this module still exists so callers don't hardcode the class name.
 
+/** Shape of the snapshot js/html-canvas.ts's `captureWindow` resolves —
+ *  declared structurally here (rather than imported) so this leaf module
+ *  stays dependency-free. */
+export interface WindowSnapshot {
+  canvas: HTMLCanvasElement;
+  rect: { left: number; top: number; width: number; height: number };
+  dpr: number;
+}
+
+/** A mounted window's `.tk-window` host element, including the expando
+ *  fields/methods the window-manager layer stamps onto it. The bulk of the
+ *  app-facing expandos (`$root`, `setTitle`, `applyHeight`, `_instance`,
+ *  `_closeAction`, `_closePrompt`, `_geomKey`, …) are already declared on
+ *  the GLOBAL `HTMLElement` augmentation in js/types/globals.d.ts — this
+ *  interface only adds the WM-internal ones missing there. Every member is
+ *  optional, so a plain HTMLElement (querySelector result, registry entry)
+ *  is assignable unchanged. */
+export interface WindowEl extends HTMLElement {
+  /** Raise + focus (taskbar restore path — see js/windows.ts's openWindow). */
+  activate?: () => void;
+  /** Dialog-helper dismiss hook (Esc / backdrop-click routes here). */
+  _onDialogDismiss?: () => void;
+  _modalTeardown?: () => void;
+  _sheetTeardown?: () => void;
+  /** Pending fade-out timer set by the hide paths (window-actions). */
+  _hideTimer?: ReturnType<typeof setTimeout> | null;
+  /** Stashed capture from genie-minimize, poured back out on restore. */
+  _genieSnapshot?: WindowSnapshot | null;
+  /** Inline geometry stashed before maximize/snap, restored after. */
+  _preMaxRect?: { left: string; top: string; width: string; height: string };
+  /** App key handler (WindowSurface's setKeyHandler stores it here; the WM's
+   *  activation path bridges it onto the keyboard broker stack). */
+  _keyHandler?: ((e: KeyboardEvent) => boolean | void) | null;
+}
+
 /** CSS selector fragment matching a `WindowSurface`'s `.tk-window` host div.
  *  Compose with an attribute/class/pseudo-class suffix, e.g.
  *  `` `${WINDOW_SEL}[group="${g}"]` `` or `` `${WINDOW_SEL}.active` ``. */
@@ -19,13 +54,17 @@ export const WINDOW_SEL = ".tk-window";
  *  `.tk-window` div) — the shared replacement for `el.closest(".tk-window")`
  *  used across window-manager/window-actions/apps. Returns null for a
  *  non-element / detached node the same way `Element.closest` would. */
-export function closestWindow(el: unknown) {
-  return el && typeof el.closest === "function" ? el.closest(WINDOW_SEL) : null;
+export function closestWindow(el: unknown): WindowEl | null {
+  const node = el as { closest?: (sel: string) => Element | null } | null | undefined;
+  return node && typeof node.closest === "function"
+    ? (node.closest(WINDOW_SEL) as WindowEl | null)
+    : null;
 }
 
 /** True when `el` itself IS a window element (a WindowSurface's `.tk-window`
  *  div) — the shared replacement for the `el.classList.contains("tk-window")`
  *  fast-path checks scattered through window-actions.js. */
-export function isWindowEl(el: unknown) {
-  return !!el && !!(el.classList && el.classList.contains("tk-window"));
+export function isWindowEl(el: unknown): el is WindowEl {
+  const node = el as { classList?: DOMTokenList } | null | undefined;
+  return !!node && !!(node.classList && node.classList.contains("tk-window"));
 }

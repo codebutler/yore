@@ -13,14 +13,14 @@ import { lockScreen } from "../screensaver-orchestrator.ts";
 import { openApp } from "../app-registry.ts";
 
 function showDesktop() {
-  for (const win of listWindows()) {
+  for (const win of listWindows() as HTMLElement[]) {
     if (!win.classList.contains("minimized") && !win.dataset.closed) {
       minimizeWindow(win);
     }
   }
 }
 
-function openAt(x: any, y: any) {
+function openAt(x: number, y: number) {
   import("../../sdk/gui/menu.ts").then(({ openMenu }) => {
     openMenu({
       x,
@@ -41,14 +41,13 @@ function openAt(x: any, y: any) {
 }
 
 export function initTaskbarContextMenu() {
-  const bar = document.querySelector("cb-taskbar");
+  const bar = document.querySelector<HTMLElement>("cb-taskbar");
   if (!bar) return;
-  bar.addEventListener("contextmenu", (ev) => {
-    const e = /** @type {MouseEvent} */ (ev);
-    const tgt = /** @type {HTMLElement} */ (e.target);
+  bar.addEventListener("contextmenu", (e) => {
+    const tgt = e.target instanceof Element ? e.target : null;
     // Don't intercept right-click on tray icons (they have their own
     // onContextMenu hook).
-    if (tgt.closest("cb-tray-icon")) return;
+    if (tgt?.closest("cb-tray-icon")) return;
     e.preventDefault();
     openAt(e.clientX, e.clientY);
   });

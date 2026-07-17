@@ -57,11 +57,13 @@ function stripExt(name: string) {
 
 // Current path of the document this window shows — resolved live from the
 // inode so it tracks renames/moves (same approach as document-window.js).
-async function currentPath(win: DocWin) {
+async function currentPath(win: DocWin): Promise<string | null> {
   const id = win?.dataset?.instanceKey;
   if (!id) return null;
   try {
-    return await vfsPathFor(id);
+    // Cast: js/vfs's pathFor signature is mid-conversion (junk call-site
+    // union); it resolves to the record's path string, or null.
+    return (await vfsPathFor(id)) as string | null;
   } catch {
     return null;
   }

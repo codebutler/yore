@@ -54,7 +54,8 @@ export function create() {
       backfilled.add(r.pubkey);
       await netBackfillFrom(r.pubkey, store.lastTsForAuthor(r.pubkey));
     }
-    const relay = findRelay(current()?.signingPubkey);
+    const pubkey = current()?.signingPubkey;
+    const relay = pubkey ? findRelay(pubkey) : null;
     if (!relay) return;
     for (const pk of store.followedPubkeys()) {
       if (online.has(pk) || backfilled.has(pk)) continue;

@@ -66,7 +66,7 @@ export function createVfsAdapter(vfs: typeof import("../../vfs/index.ts")) {
   const list = async (path: string) => {
     if (path === DEV_DIR) return [{ name: "null", type: TYPE_FILE }];
     const entries = await vfs.list(path);
-    return entries.map((e: { name: string; type: string }) => ({
+    return entries.map((e) => ({
       name: e.name,
       type: e.type === "folder" ? TYPE_DIR : TYPE_FILE,
     }));
@@ -102,7 +102,9 @@ export function createVfsAdapter(vfs: typeof import("../../vfs/index.ts")) {
       if (typeof vfs.isWritablePath === "function" && !vfs.isWritablePath(path)) {
         throw vfsError("EROFS", path);
       }
-      await vfs.mkdir(path);
+      // vfs/index.ts's inferred mkdir signature requires its (runtime-optional)
+      // opts arg — retype locally until that module's conversion lands.
+      await (vfs.mkdir as unknown as (p: string) => Promise<unknown>)(path);
     },
     async remove(path: string) {
       await vfs.remove(path);

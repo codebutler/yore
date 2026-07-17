@@ -329,8 +329,8 @@ export function create() {
       await ensureParentFolders(target).catch(() => null);
       entryStat = await vfsWrite(target, { type: "image", creator: "paint", body: "" });
     }
-    const id = entryStat.id;
-    const startPath = entryStat.path;
+    const id = entryStat.id!;
+    const startPath = entryStat.path!;
     let entryRef: PaintEntry | undefined;
     const { win, value: view } = await mountToolkitInstanceWindow(
       {
@@ -369,7 +369,7 @@ export function create() {
   function wireOwnerWindow(entry: PaintEntry): void {
     entry.win._history = entry.history;
     entry.win._revert = {
-      enabled: () => !entry.share && isWritablePath(entry.path),
+      enabled: () => !entry.share && isWritablePath(entry.path!),
       flush: () => entry.driver?.flushSave(),
       apply: async () => {
         entry.driver?.pushUndo();
@@ -377,7 +377,8 @@ export function create() {
       },
     };
     entry.unfollow = followById(entry.id as string, {
-      onPath: (newPath: string) => {
+      onPath: (newPath) => {
+        if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
         entry.win.setTitle(pathLabel(newPath));
       },

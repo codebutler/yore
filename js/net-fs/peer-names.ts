@@ -7,10 +7,17 @@
 // On a collision, the second-and-later peers get a "·<short-pubkey>"
 // suffix so their paths remain unique and stable per session.
 
-export function uniqueFolderName(self: { hostname: any; pubkey: any; }, others: any[]) {
+interface Peer {
+  hostname: string;
+  pubkey: string;
+}
+
+export function uniqueFolderName(self: Peer, others: Peer[]) {
   // self: { hostname, pubkey }
   // others: array of { hostname, pubkey } already placed
-  const collision = others.some((o: { hostname: any; pubkey: any; }) => o.hostname === self.hostname && o.pubkey !== self.pubkey);
+  const collision = others.some(
+    (o: Peer) => o.hostname === self.hostname && o.pubkey !== self.pubkey,
+  );
   if (!collision) return self.hostname;
   const short = (self.pubkey || "").slice(0, 4);
   return short ? `${self.hostname}·${short}` : self.hostname;
@@ -18,7 +25,7 @@ export function uniqueFolderName(self: { hostname: any; pubkey: any; }, others: 
 
 // Build a {folderName → pubkey} map from a roster, applying collision
 // suffixes in stable pubkey order so the assignment is deterministic.
-export function buildNameIndex(roster: any[]) {
+export function buildNameIndex(roster: Peer[]) {
   const peers = [...roster].sort((a, b) => (a.pubkey || "").localeCompare(b.pubkey || ""));
   const placed = [];
   const byName = new Map();

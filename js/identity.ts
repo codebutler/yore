@@ -10,12 +10,30 @@
 // Keeping autogen out of this layer prevents identity from reaching
 // into app code for a default value.
 
-import { getIdentity, setIdentity } from "./identity-storage.ts";
+import { getIdentity, setIdentity, type IdentityRecord } from "./identity-storage.ts";
 
-let cached: { screenName: any; profile: any; prefs: any; signingPubkey?: any; ecdhPubkey?: any; signingPublicKey?: CryptoKey; signingPrivateKey?: CryptoKey; ecdhPrivateKey?: CryptoKey; } = null;
-let loadPromise: Promise<{ signingPubkey: any; ecdhPubkey: any; signingPublicKey: CryptoKey; signingPrivateKey: CryptoKey; ecdhPrivateKey: CryptoKey; screenName: any; profile: any; prefs: any; }> = null; // in-flight loadOrCreate(), shared by concurrent callers
+// The rehydrated in-memory identity: pubkeys as hex + live CryptoKey
+// handles for signing/deriving, plus the user-facing metadata.
+export interface Identity {
+  signingPubkey: string;
+  ecdhPubkey: string;
+  signingPublicKey: CryptoKey;
+  signingPrivateKey: CryptoKey;
+  ecdhPrivateKey: CryptoKey;
+  screenName: string | null;
+  profile: string;
+  prefs: Record<string, PrefValue>;
+}
 
-function bytesToHex(bytes: Iterable<unknown> | ArrayLike<unknown>) {
+// A stored preference value. Most prefs are scalar (screen-name-derived flags,
+// the preferred voice), but some apps persist a small object map under one key
+// (settings-sharing's per-app permission gate → { [appId]: PermValue }).
+export type PrefValue = string | boolean | Record<string, unknown>;
+
+let cached: Identity | null = null;
+let loadPromise: Promise<Identity> | null = null; // in-flight loadOrCreate(), shared by concurrent callers
+
+function bytesToHex(bytes: ArrayLike<number>) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -36,12 +54,13 @@ async function exportPkcs8(key: CryptoKey) {
 }
 
 async function generateKeypair() {
-  const signing = /** @type {CryptoKeyPair} */ (
-    await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])
-  );
-  const ecdh = /** @type {CryptoKeyPair} */ (
-    await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"])
-  );
+  const signing = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
+    "sign",
+    "verify",
+  ])) as CryptoKeyPair;
+  const ecdh = (await crypto.subtle.generateKey({ name: "X25519" }, true, [
+    "deriveBits",
+  ])) as CryptoKeyPair;
   const signingPub = await exportRaw(signing.publicKey);
   const signingPriv = await exportPkcs8(signing.privateKey);
   const ecdhPub = await exportRaw(ecdh.publicKey);
@@ -90,7 +109,7 @@ export async function loadOrCreate() {
   return loadPromise;
 }
 
-async function rehydrate(rec: unknown) {
+async function rehydrate(rec: IdentityRecord): Promise<Identity> {
   // Re-import the private keys as CryptoKey objects so we can sign / derive
   // without re-reading IndexedDB on every operation.
   const signingPrivateKey = await crypto.subtle.importKey(
@@ -122,30 +141,36 @@ async function rehydrate(rec: unknown) {
     ecdhPrivateKey,
     screenName: rec.screenName,
     profile: rec.profile || "",
-    prefs: rec.prefs,
+    prefs: rec.prefs ?? { ...DEFAULT_PREFS },
   };
 }
 
-export async function setScreenName(name: string) {
-  if (!cached) await loadOrCreate();
-  cached.screenName = name;
+async function currentRecord(): Promise<IdentityRecord> {
   const rec = await getIdentity();
+  if (!rec) throw new Error("identity record missing"); // loadOrCreate() always writes one first
+  return rec;
+}
+
+export async function setScreenName(name: string) {
+  const cur = cached ?? (await loadOrCreate());
+  cur.screenName = name;
+  const rec = await currentRecord();
   rec.screenName = name;
   await setIdentity(rec);
 }
 
 export async function setProfile(text: string) {
-  if (!cached) await loadOrCreate();
-  cached.profile = text;
-  const rec = await getIdentity();
+  const cur = cached ?? (await loadOrCreate());
+  cur.profile = text;
+  const rec = await currentRecord();
   rec.profile = text;
   await setIdentity(rec);
 }
 
-export async function setPref(key: string, value: string | boolean) {
-  if (!cached) await loadOrCreate();
-  cached.prefs[key] = value;
-  const rec = await getIdentity();
+export async function setPref(key: string, value: PrefValue) {
+  const cur = cached ?? (await loadOrCreate());
+  cur.prefs[key] = value;
+  const rec = await currentRecord();
   rec.prefs = { ...rec.prefs, [key]: value };
   await setIdentity(rec);
 }

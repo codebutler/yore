@@ -17,7 +17,11 @@ const CONTENT_FIELDS = ["body", "blob", "file", "target", "mime"];
 // Strings/primitives compare by value; Blobs by identity — patch flows
 // spread the existing record, so an untouched blob is the same object.
 // (Exact-compare beats hashing here: no async, no false "unchanged".)
-export function contentChanged(prev: unknown, next: { [x: string]: any; versioning?: boolean; }) {
+// The slice of a record the policy inspects — structural (not the full
+// VfsEntry) so this module stays a dependency-free bun-testable leaf.
+type RecordLike = { [key: string]: unknown } | null | undefined;
+
+export function contentChanged(prev: RecordLike, next: RecordLike) {
   for (const k of CONTENT_FIELDS) {
     const a = prev ? prev[k] : undefined;
     const b = next ? next[k] : undefined;
@@ -31,9 +35,10 @@ export function contentChanged(prev: unknown, next: { [x: string]: any; versioni
 // Approximate byte size of a record's content payload. Inline bodies
 // (notes, Paint data: URLs) are ASCII-dominated strings, so length is
 // close enough; blobs report exactly.
-export function payloadSize(record: unknown) {
+export function payloadSize(record: RecordLike) {
   if (!record) return 0;
-  if (record.blob && typeof record.blob.size === "number") return record.blob.size;
+  const blob = record.blob as { size?: unknown } | null | undefined;
+  if (blob && typeof blob.size === "number") return blob.size;
   if (typeof record.body === "string") return record.body.length;
   return 0;
 }
@@ -55,12 +60,17 @@ export const DEFAULT_BYTE_BUDGET = 20 * 1024 * 1024;
 //
 // `versions` is [{ vid, ts, size }] in any order; returns the vids to
 // delete. Pure — `nowTs` is injected so tests control the clock.
-export function pruneVersions(versions: any[], nowTs: number, { byteBudget = DEFAULT_BYTE_BUDGET } = {}) {
+export type VersionMeta = { vid: number; ts: number; size?: number };
+export function pruneVersions(
+  versions: VersionMeta[],
+  nowTs: number,
+  { byteBudget = DEFAULT_BYTE_BUDGET } = {},
+) {
   if (!versions || versions.length === 0) return [];
   // Oldest first; vid (autoIncrement) breaks same-ts ties in insert order.
-  const sorted = versions.slice().sort((a: { ts: number; vid: number; }, b: { ts: number; vid: number; }) => a.ts - b.ts || a.vid - b.vid);
-  const keep = new Set();
-  const seenBuckets = new Set();
+  const sorted = versions.slice().sort((a, b) => a.ts - b.ts || a.vid - b.vid);
+  const keep = new Set<number>();
+  const seenBuckets = new Set<string>();
   for (const v of sorted) {
     const age = nowTs - v.ts;
     if (age < HOUR) {
@@ -76,13 +86,13 @@ export function pruneVersions(versions: any[], nowTs: number, { byteBudget = DEF
   const newest = sorted[sorted.length - 1];
   keep.add(newest.vid);
   // Byte budget: shed oldest kept versions until under budget.
-  const kept = sorted.filter((v: { vid: unknown; }) => keep.has(v.vid));
-  let total = kept.reduce((sum: any, v: { size: any; }) => sum + (v.size || 0), 0);
+  const kept = sorted.filter((v) => keep.has(v.vid));
+  let total = kept.reduce((sum, v) => sum + (v.size || 0), 0);
   for (const v of kept) {
     if (total <= byteBudget) break;
     if (v.vid === newest.vid) break;
     keep.delete(v.vid);
     total -= v.size || 0;
   }
-  return sorted.filter((v: { vid: unknown; }) => !keep.has(v.vid)).map((v: { vid: any; }) => v.vid);
+  return sorted.filter((v) => !keep.has(v.vid)).map((v) => v.vid);
 }

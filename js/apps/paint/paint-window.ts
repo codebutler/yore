@@ -362,7 +362,7 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
     }
-    if (!entry.base || !entry.path) return;
+    if (!entry.base || !entry.path || !entry.id) return;
     if (!isWritablePath(entry.path)) return;
     if (entry.share) return;
     const body = base.toDataURL("image/png");

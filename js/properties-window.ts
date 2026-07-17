@@ -20,8 +20,41 @@ import { restoreFromTrash, isSharedPath, readBlob } from "./vfs/index.ts";
 import { closeWindow } from "./window-actions.ts";
 import { followById } from "./follow-by-id.ts";
 import { createGlyph, glyphForEntry } from "./icon-glyph.ts";
+import type { WindowEl } from "./window-manager/window-el.ts";
 
-let toolkitPromise = null;
+// mountWindow stamps $root/setTitle expandos on the window element; type
+// them locally (WindowEl doesn't declare them).
+type PropsWin = WindowEl & { $root: ShadowRoot; setTitle: (t: string) => void };
+
+// The slice of a VFS entry this window reads (structural — callers pass
+// desktop/Filer entries of varying shapes).
+type PropsEntry = {
+  id?: string;
+  type?: string;
+  path?: string;
+  label?: string;
+  name?: string;
+  size?: number;
+  blob?: { size?: number };
+  body?: unknown;
+  _resolvedSize?: number;
+};
+
+// buildBody reads the core File fields plus a few extra named rows AND
+// iterates every remaining own field for the Metadata section, so it needs
+// an index signature on top of PropsEntry's shape.
+type BuildEntry = PropsEntry & {
+  target?: string;
+  appId?: string;
+  year?: string | number;
+  modifiedAt?: number;
+  originalPath?: string | null;
+  [key: string]: unknown;
+};
+
+type Toolkit = typeof import("../sdk/gui/toolkit.ts");
+
+let toolkitPromise: Promise<Toolkit> | null = null;
 function loadToolkit() {
   return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
 }
@@ -78,7 +111,7 @@ function formatBytes(n: number) {
 // length. Static `file:`-backed entries (bundled PDFs, etc.) carry none of
 // these, so showProperties resolves their size by reading the blob and
 // stashes it on `_resolvedSize` for the row below.
-function entrySize(entry: { _resolvedSize: any; size: any; blob: { size: any; }; body: string | any[]; }) {
+function entrySize(entry: PropsEntry) {
   if (typeof entry._resolvedSize === "number") return entry._resolvedSize;
   if (typeof entry.size === "number") return entry.size;
   if (entry.blob && typeof entry.blob.size === "number") return entry.blob.size;
@@ -95,7 +128,7 @@ function titleCase(key: string) {
   return spaced.replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function formatValue(v: null) {
+function formatValue(v: unknown) {
   if (v == null) return "";
   if (typeof v === "boolean") return v ? "Yes" : "No";
   if (typeof v === "number") return String(v);
@@ -113,23 +146,19 @@ function formatValue(v: null) {
 // `gridCols("max-content 1fr")` Box — no row wrapper needed since the grid
 // itself places children two-per-row in document order, the toolkit
 // equivalent of the classic `.cb-props-row { display: contents }`).
-function addRow(tk: { Label: new () => { (): any; new(): any; align: { (arg0: string): { (): any; new(): any; color: { (arg0: any): { (): any; new(): any; text: { (arg0: any): any; new(): any; }; }; new(): any; }; }; new(): any; }; wordBreak: { (arg0: string): { (): any; new(): any; color: { (arg0: any): { (): any; new(): any; text: { (arg0: any): any; new(): any; }; }; new(): any; }; }; new(): any; }; }; fg: (arg0: number) => any; }, list: { child: (arg0: any) => void; }, label: string, value: string) {
+function addRow(tk: Toolkit, list: InstanceType<Toolkit["Box"]>, label: string, value: string) {
   list.child(new tk.Label().align("right").color(tk.fg(0.55)).text(label));
   list.child(new tk.Label().wordBreak("break-all").color(tk.fg(0.9)).text(value));
 }
 
-function sectionHeading(tk: { SectionHeader: new (arg0: any) => { (): any; new(): any; letterSpacing: { (arg0: number): { (): any; new(): any; padT: { (arg0: number): { (): any; new(): any; borderTop: { (arg0: any): any; new(): any; }; }; new(): any; }; }; new(): any; }; }; accent: (arg0: number) => any; }, text: string) {
+function sectionHeading(tk: Toolkit, text: string) {
   // Reproduces the classic `.cb-props-section`: 12px dim uppercase caption
   // with a top hairline + 4px top padding (SectionHeader's own default is a
   // 0.06em tracking + no border — override to the classic 0.05em + top rule).
   return new tk.SectionHeader(text).letterSpacing(0.05).padT(4).borderTop(tk.accent(0.2));
 }
 
-/**
- * @param {*} entry
- * @param {{ onRestore?: any }} [opts]
- */
-async function buildBody(entry: any, { onRestore }: { onRestore?: any; } = {}) {
+async function buildBody(entry: BuildEntry, { onRestore }: { onRestore?: () => void } = {}) {
   const tk = await loadToolkit();
   const { Box, Label, Button } = tk;
 
@@ -139,7 +168,7 @@ async function buildBody(entry: any, { onRestore }: { onRestore?: any; } = {}) {
   head.adoptEl(
     createGlyph(glyphForEntry(entry), {
       isAlias: entry.type === "alias" || entry.type === "shortcut",
-      isShared: entry.type === "folder" && isSharedPath(entry.path),
+      isShared: entry.type === "folder" && isSharedPath(entry.path as string),
     }),
   );
   head.child(
@@ -152,7 +181,7 @@ async function buildBody(entry: any, { onRestore }: { onRestore?: any; } = {}) {
   );
   root.child(head);
 
-  const inTrash = isInTrash(entry.path);
+  const inTrash = isInTrash(entry.path as string);
 
   const list = new Box().gridCols("max-content 1fr").columnGap(12).rowGap(4);
   if (inTrash && entry.originalPath) {
@@ -167,7 +196,7 @@ async function buildBody(entry: any, { onRestore }: { onRestore?: any; } = {}) {
   }
   if (entry.target) addRow(tk, list, "Target", entry.target);
   if (entry.appId) addRow(tk, list, "App", entry.appId);
-  if (entry.year) addRow(tk, list, "Year", entry.year);
+  if (entry.year) addRow(tk, list, "Year", String(entry.year));
   if (entry.modifiedAt) {
     addRow(tk, list, "Modified", new Date(entry.modifiedAt).toLocaleString());
   }
@@ -208,7 +237,7 @@ async function buildBody(entry: any, { onRestore }: { onRestore?: any; } = {}) {
         .padY(4)
         .bg(tk.accent(0.08))
         .border(tk.accent(0.35))
-        .hover((s: { bg: (arg0: any) => any; }) => s.bg(tk.accent(0.18)))
+        .hover((s) => s.bg(tk.accent(0.18)))
         .onClick(() => onRestore?.()),
     );
     root.child(actions);
@@ -217,7 +246,7 @@ async function buildBody(entry: any, { onRestore }: { onRestore?: any; } = {}) {
   return root.el;
 }
 
-function repaint(win: { $root: any; setTitle: (arg0: any) => void; }, entry: { label: any; name: any; }, opts: { onRestore: any; }) {
+function repaint(win: PropsWin, entry: PropsEntry, opts: { onRestore?: () => void }) {
   const root = win.$root;
   if (!root) return;
   buildBody(entry, opts).then((el) => {
@@ -236,11 +265,11 @@ function repaint(win: { $root: any; setTitle: (arg0: any) => void; }, entry: { l
 // Read the entry's bytes to learn its size when no cheap field carries it.
 // Mutates `entry` in place (caches `_resolvedSize`) so subsequent repaints
 // reuse it. Returns true if a size was resolved (caller repaints).
-async function resolveSize(entry: { type: string; path: any; _resolvedSize: any; }) {
+async function resolveSize(entry: PropsEntry) {
   if (!entry || entry.type === "folder") return false;
   if (entrySize(entry) != null) return false;
   try {
-    const blob = await readBlob(entry.path);
+    const blob = await readBlob(entry.path as string);
     if (blob && typeof blob.size === "number") {
       entry._resolvedSize = blob.size;
       return true;
@@ -251,16 +280,16 @@ async function resolveSize(entry: { type: string; path: any; _resolvedSize: any;
   return false;
 }
 
-export async function showProperties(entry: { id: string; }) {
+export async function showProperties(entry: PropsEntry) {
   let currentEntry = entry;
   const onRestore = async () => {
     try {
-      await restoreFromTrash(currentEntry.path);
+      await restoreFromTrash(currentEntry.path as string);
     } catch (err) {
       console.error("[properties] restore failed:", err);
     }
   };
-  const win = await mountWindow({
+  const win = (await mountWindow({
     app: "properties",
     title: "Info",
     // Utility window: no minimize, no maximize, no task button (it
@@ -274,14 +303,13 @@ export async function showProperties(entry: { id: string; }) {
     minHeight: 240,
     width: 360,
     height: 360,
-    isolated: true,
     // This body is built entirely from sdk/gui toolkit widgets (Button's
     // hover/press wash), so it needs the layered base sheet the same way
     // js/dialog.js's toolkit-widget dialogs do — see that module's
     // `layeredBase` comment for the full rationale.
     layeredBase: true,
     body: () => buildBody(currentEntry, { onRestore }),
-  });
+  })) as PropsWin;
 
   // Resolve the byte size for entries that don't carry it cheaply (static
   // file:-backed bundles), then repaint the now-known Size row.
@@ -294,11 +322,12 @@ export async function showProperties(entry: { id: string; }) {
   }
 
   const unfollow = followById(entry.id, {
-    onChange: async (fresh: any) => {
+    onChange: async (fresh: unknown) => {
       if (!fresh) return;
-      currentEntry = fresh;
-      repaint(win, fresh, { onRestore });
-      if (await resolveSize(fresh)) repaint(win, fresh, { onRestore });
+      const next = fresh as PropsEntry;
+      currentEntry = next;
+      repaint(win, next, { onRestore });
+      if (await resolveSize(next)) repaint(win, next, { onRestore });
     },
     onGone: () => closeWindow(win),
   });

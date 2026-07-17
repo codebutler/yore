@@ -207,7 +207,9 @@ export function createBuzzStore(): BuzzStore {
   const identiconCache = new Map<string, Promise<string>>();
 
   const bump = (s: Signal<number>) => s.set(s.get() + 1);
-  const me = () => current();
+  // identity.ts's Identity types prefs as a generic Record; CurrentIdentity
+  // narrows it to the pref keys Buzz owns (see the interface note above).
+  const me = () => current() as CurrentIdentity | null;
 
   function roster(): RosterRec[] {
     rosterVersion.get();
@@ -693,7 +695,7 @@ export function createBuzzStore(): BuzzStore {
       if (mine)
         byPubkey.set(mine.signingPubkey, {
           pubkey: mine.signingPubkey,
-          screenName: mine.screenName,
+          screenName: mine.screenName ?? undefined,
         });
       for (const m of roomMembers(slug)) byPubkey.set(m.pubkey, m);
       convo.members.set([...byPubkey.values()]);

@@ -16,6 +16,9 @@
 // well after the service worker has taken control.
 
 import { pushHandler, isTextInput } from "./keyboard.ts";
+import type { ListboxHandle } from "../sdk/gui/listbox.ts";
+import type { GlyphSpec, glyphForEntry as glyphForEntryFn } from "./icon-glyph.ts";
+import type { VfsEntry } from "./vfs/entries.ts";
 import { mountWindow } from "./app-mount.ts";
 import { APPS, openApp, loadAppModule } from "./app-registry.ts";
 import { stat as vfsStat, list as vfsList } from "./vfs/index.ts";
@@ -27,11 +30,33 @@ import { importCss } from "./css-import.ts";
 
 const MAX_SUGGESTIONS = 8;
 
+// One autocomplete row: a VFS path match or a windowed-app match.
+type Suggestion =
+  | { kind: "path"; entry: VfsEntry; label?: string; icon: GlyphSpec | null }
+  | { kind?: undefined; id: string; label: string; icon: string | null };
+
+interface RunState {
+  input: HTMLInputElement;
+  suggestions: Suggestion[];
+  selectedIndex: number;
+  showError: (msg: string) => void;
+}
+
 // Lazily loads the toolkit pieces the dialog body AND the suggestion popup
 // need. Cached after first resolution — the module graph is warm for every
 // open after the first (see the header comment for why this can't be a
 // static import).
-let enginePromise = null;
+type ToolkitMod = typeof import("../sdk/gui/toolkit.ts");
+type PopupEngine = {
+  openListbox: (typeof import("../sdk/gui/listbox.ts"))["openListbox"];
+  Box: ToolkitMod["Box"];
+  Span: ToolkitMod["Span"];
+  Input: ToolkitMod["Input"];
+  Button: ToolkitMod["Button"];
+  accent: ToolkitMod["accent"];
+  fg: ToolkitMod["fg"];
+};
+let enginePromise: Promise<PopupEngine> | null = null;
 function loadPopupEngine() {
   return (enginePromise ??= Promise.all([
     import("../sdk/gui/listbox.ts"),
@@ -62,11 +87,15 @@ function loadPopupEngine() {
 // buildSuggestionRow below — not CSS either.)
 const runSheets = [importCss(import.meta.url, "../css/cb-run-dialog.css")];
 
-let activeWin: null = null;
-let activeListbox: { setHighlight: (arg0: number) => void; setItems: (arg0: any[]) => void; contains: (arg0: any) => any; } = null; // ListboxHandle from sdk/gui/listbox.ts, once open
-let activeInput: { focus: () => void; select: () => void; } = null;
-let activeKeyUnregister: () => void = null;
-let activeOutsideListener: { (this: Document, ev: PointerEvent): any; (e: any): void; (this: Document, ev: PointerEvent): any; } = null;
+// The mounted Run window — a .tk-window div plus the window-manager's
+// expando methods this module touches.
+type RunWin = HTMLElement & { activate?: () => void };
+
+let activeWin: RunWin | null = null;
+let activeListbox: ListboxHandle<Suggestion> | null = null; // once open
+let activeInput: HTMLInputElement | null = null;
+let activeKeyUnregister: (() => void) | null = null;
+let activeOutsideListener: ((e: PointerEvent) => void) | null = null;
 
 function close() {
   if (activeKeyUnregister) {
@@ -98,7 +127,7 @@ function closePopup() {
 // static at runtime. kind:'app' matches what launchApp toggles cleanly
 // (excludes wallpapers/savers/games-as-takeovers).
 function appCandidates() {
-  const out = [];
+  const out: { id: string; label: string; icon: string | null }[] = [];
   for (const [id, entry] of Object.entries(APPS)) {
     if (entry.kind !== "app") continue;
     out.push({ id, label: entry.label || id, icon: entry.icon || null });
@@ -131,22 +160,24 @@ async function matchPath(q: string) {
   if (slash < 0) return [];
   const dir = slash === 0 ? "/" : q.slice(0, slash);
   const prefix = q.slice(slash + 1).toLowerCase();
-  let entries;
+  let entries: VfsEntry[];
   try {
     entries = await vfsList(dir);
   } catch {
     return [];
   }
-  const out = [];
+  const out: Suggestion[] = [];
   for (const e of entries) {
+    // VfsEntry carries `label` through its index signature — narrow it.
+    const rawLabel = typeof e.label === "string" ? e.label : "";
     const name = (e.name || "").toLowerCase();
-    const label = (e.label || "").toLowerCase();
+    const label = rawLabel.toLowerCase();
     if (prefix && !name.startsWith(prefix) && !label.startsWith(prefix)) continue;
     out.push({
       kind: "path",
       entry: e,
-      label: e.label || e.name,
-      icon: glyphForEntry(e),
+      label: rawLabel || e.name,
+      icon: glyphForEntry(e as Parameters<typeof glyphForEntryFn>[0]),
     });
     if (out.length >= MAX_SUGGESTIONS) break;
   }
@@ -162,7 +193,7 @@ async function dispatch(raw: string) {
   // 1. http(s) URL → Surf app, always navigate (don't toggle).
   if (/^https?:\/\//i.test(value)) {
     const mod = await loadAppModule("surf");
-    await mod.show({ url: value });
+    await mod.show?.({ url: value });
     return true;
   }
 
@@ -197,13 +228,13 @@ async function dispatch(raw: string) {
 
   // 5. Fallback: treat as a bare URL token. Mirrors Surf's own URL bar.
   const mod = await loadAppModule("surf");
-  await mod.show({ url: "https://" + value });
+  await mod.show?.({ url: "https://" + value });
   return true;
 }
 
 // Selection-aware activation: if there's a highlighted suggestion, use
 // it; otherwise dispatch the raw input string.
-async function activate(state: { input: any; suggestions: any; selectedIndex: any; showError: any; }) {
+async function activate(state: RunState) {
   const selected = state.suggestions[state.selectedIndex];
   if (selected) {
     close();
@@ -254,10 +285,15 @@ export async function openRunDialog(initialValue = "") {
   // base face is what actually painted at rest; only `.cb-run-input:focus`'s
   // border-color + box-shadow (a :focus-qualified class selector beats the
   // base's plain `input:focus`) ever won. "Port what painted", not "fix".
-  const inputWidget = new Input({ bare: true })
-    .w("100%")
-    .focusStyle((s: { border: (arg0: any) => { (): any; new(): any; shadow: { (arg0: string): any; new(): any; }; }; }) => s.border(accent(0.95)).shadow(`0 0 0 1px ${accent(0.35)}`));
-  const input = /** @type {HTMLInputElement} */ (inputWidget.el);
+  const inputWidget = new Input({ bare: true }).w("100%").focusStyle((s) => {
+    // `shadow` isn't in the toolkit's StyleRefinement key list (yet), but
+    // the refinement object IS the widget, so the call captures fine at
+    // runtime — restate that structurally rather than widening the toolkit.
+    (s.border(accent(0.95)) as unknown as { shadow: (v: string) => void }).shadow(
+      `0 0 0 1px ${accent(0.35)}`,
+    );
+  });
+  const input = inputWidget.el as HTMLInputElement;
   input.spellcheck = false;
   input.autocomplete = "off";
   if (initialValue) input.value = initialValue;
@@ -282,7 +318,7 @@ export async function openRunDialog(initialValue = "") {
   const browseWidget = new Button("Browse…").dialog();
   const browse = browseWidget.el;
   browse.style.marginRight = "auto";
-  browse.addEventListener("mousedown", async (e: { preventDefault: () => void; }) => {
+  browse.addEventListener("mousedown", async (e) => {
     e.preventDefault();
     const picked = await pickPath({
       title: "Browse",
@@ -299,14 +335,14 @@ export async function openRunDialog(initialValue = "") {
   btnsBox.child(browseWidget);
   const cancelWidget = new Button("Cancel").dialog();
   const cancel = cancelWidget.el;
-  cancel.addEventListener("mousedown", (e: { preventDefault: () => void; }) => {
+  cancel.addEventListener("mousedown", (e) => {
     e.preventDefault();
     close();
   });
   btnsBox.child(cancelWidget);
   const okWidget = new Button("Run").dialog({ primary: true });
   const ok = okWidget.el;
-  ok.addEventListener("mousedown", (e: { preventDefault: () => void; }) => {
+  ok.addEventListener("mousedown", (e) => {
     e.preventDefault();
     activate(state);
   });
@@ -314,9 +350,9 @@ export async function openRunDialog(initialValue = "") {
 
   // Mutable state passed to helpers so they can update selection / read
   // input without closure-juggling.
-  const state = {
+  const state: RunState = {
     input,
-    suggestions: /** @type {Array<any>} */ ([]),
+    suggestions: [],
     selectedIndex: -1,
     showError(msg: string) {
       error.textContent = msg || "";
@@ -332,7 +368,7 @@ export async function openRunDialog(initialValue = "") {
   // module, so touching `.el` directly (for paintGlyph, which wants a raw
   // DOM container) is fine — the no-DOM/toolkit-purity gates only cover
   // js/apps/**/*.ts.
-  function buildSuggestionRow(s: { icon: string; label: any; kind: string; entry: { path: any; }; }) {
+  function buildSuggestionRow(s: Suggestion) {
     const row = new engine.Box().flexRow().gap(10).padX(10).padY(4).lineHeight("16px");
     const icoBox = new engine.Box()
       .flexNone()
@@ -348,13 +384,13 @@ export async function openRunDialog(initialValue = "") {
       // they're inlined here instead of reaching for a rule that no longer
       // exists. Base .px-icon defaults to 1em (js/base-sheet.js) — force the
       // classic 16px so the glyph doesn't shrink to the ambient font-size.
-      for (const glyphEl of icoBox.el.querySelectorAll(".px-icon")) {
+      for (const glyphEl of icoBox.el.querySelectorAll<HTMLElement>(".px-icon")) {
         glyphEl.style.width = "16px";
         glyphEl.style.height = "16px";
       }
       // The corner-overlay badge (glyph.overlay — the classic "doc with
       // creator badge" look) overrides that to a smaller corner chip.
-      const overlay = icoBox.el.querySelector(".cb-glyph-overlay");
+      const overlay = icoBox.el.querySelector<HTMLElement>(".cb-glyph-overlay");
       if (overlay) {
         overlay.style.position = "absolute";
         overlay.style.right = "-3px";
@@ -395,11 +431,11 @@ export async function openRunDialog(initialValue = "") {
         matchWidth: true,
         className: "cb-run-popup",
         renderRow: buildSuggestionRow,
-        onActivate: (s: any, i: number) => {
+        onActivate: (s, i) => {
           state.selectedIndex = i;
           activate(state);
         },
-        onHover: (s: any, i: number) => {
+        onHover: (s, i) => {
           if (state.selectedIndex !== i) {
             state.selectedIndex = i;
             activeListbox?.setHighlight(i);
@@ -421,7 +457,7 @@ export async function openRunDialog(initialValue = "") {
     state.showError("");
     const raw = input.value;
     const q = raw.trim();
-    let next: string | any[] = [];
+    let next: Suggestion[] = [];
     const schemeMatch = parseSchemeUrl(q);
     if (q.startsWith("/")) {
       next = await matchPath(q);
@@ -441,7 +477,7 @@ export async function openRunDialog(initialValue = "") {
   }
 
   input.addEventListener("input", updateSuggestions);
-  input.addEventListener("keydown", (e: { key: string; preventDefault: () => void; }) => {
+  input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
       activate(state);
@@ -466,7 +502,7 @@ export async function openRunDialog(initialValue = "") {
       const sel = state.suggestions[state.selectedIndex];
       if (!sel) return;
       e.preventDefault();
-      input.value = sel.kind === "path" ? sel.entry.path : sel.label;
+      input.value = (sel.kind === "path" ? sel.entry.path : sel.label) ?? "";
       updateSuggestions();
       return;
     }
@@ -513,9 +549,9 @@ export async function openRunDialog(initialValue = "") {
   // A click outside Run dismisses the autocomplete popup but does NOT close
   // Run itself — Run stays open until Esc / Cancel / Run / a pick. pointerdown
   // capture so we beat any in-app handlers.
-  activeOutsideListener = (e: { target: any; }) => {
-    if (win.contains(e.target)) return;
-    if (activeListbox?.contains(e.target)) return;
+  activeOutsideListener = (e: PointerEvent) => {
+    if (win.contains(e.target as Node | null)) return;
+    if (activeListbox?.contains(e.target as Node)) return;
     // A dialog/sheet is open on top of Run (e.g. the Browse picker): let it
     // own input — don't even close the popup from its dim.
     if (document.querySelector(".cb-dialog, .cb-modal-host, .cb-dialog-sheet-dim")) return;

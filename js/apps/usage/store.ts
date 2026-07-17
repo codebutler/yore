@@ -83,7 +83,7 @@ export async function scan(rootPath: string): Promise<void> {
     const walk = async (path: string, name: string, depth: number): Promise<UsageNode> => {
       let entries: VfsEntry[] = [];
       try {
-        entries = await vfs.list(path);
+        entries = (await vfs.list(path)) as VfsEntry[];
       } catch {
         // Unreadable folder — report it as empty rather than failing the scan.
       }

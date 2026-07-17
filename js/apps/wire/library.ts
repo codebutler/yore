@@ -277,7 +277,7 @@ async function walk(
 
   let entries: VfsListRow[];
   try {
-    entries = await vfsList(path);
+    entries = (await vfsList(path)) as VfsListRow[];
   } catch (e) {
     console.warn("[wire/library] list failed for", path, e);
     return;
@@ -582,7 +582,7 @@ export async function listTree(path: string): Promise<ListEntry[]> {
   }
   let entries: VfsListRow[];
   try {
-    entries = await vfsList(path);
+    entries = (await vfsList(path)) as VfsListRow[];
   } catch {
     const err = new Error("ENOENT");
     err.code = "ENOENT";

@@ -29,26 +29,38 @@ import { isSupported as canPreview } from "../html-canvas.ts";
 import { attachPreview } from "./task-preview.ts";
 import { isOnCurrentWorkspace } from "../virtual-desktops.ts";
 import { wireDragReorder as installDragReorder } from "./drag-reorder.ts";
-import { isWindowEl } from "../window-manager/window-el.ts";
+import { isWindowEl, type WindowEl } from "../window-manager/window-el.ts";
 import { createTaskButton } from "./elements.ts";
+import type { TaskButtonEl } from "./elements.ts";
+
+// A task button element, with the leave-animation guard expando.
+type TaskBtnEl = TaskButtonEl & { _leaving?: boolean };
+
+// Structural view over the app registry for string indexing (APPS is a huge
+// literal union — same pattern as glyphForApp in js/icon-glyph.ts).
+const appsById = APPS as Record<string, { label?: string; icon?: string } | undefined>;
 
 // Dynamic import: this module is statically imported by main.js (via
 // js/taskbar/index.js — part of the pre-swControlled boot graph), so a
 // static import of the .ts engine would break the first uncontrolled page
 // load — see main.js's `swControlled` comment.
-function openContextMenu(x: number, y: number, items: { label?: string; action?: () => unknown; disabled?: boolean; separator?: boolean; }[]) {
+function openContextMenu(
+  x: number,
+  y: number,
+  items: { label?: string; action?: () => unknown; disabled?: boolean; separator?: boolean }[],
+) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
 }
 
-let stripEl: Element = null;
+let stripEl: Element | null = null;
 
 // User-defined order of task buttons by target id. Drag-reorder updates
 // this; rebuild() sorts the live wins by it. In-memory only — task
 // buttons disappear with their windows, so there's no point persisting.
-const userOrder: any[] = [];
+const userOrder: string[] = [];
 const REORDER_MIME = "application/x-cb-task-reorder";
 
-function isLead(win: { hasAttribute: (arg0: string) => any; classList: { contains: (arg0: string) => any; }; dataset: { closed: any; }; getAttribute: (arg0: string) => any; }) {
+function isLead(win: WindowEl) {
   // Tray-only windows (e.g. Egg) opt out of task buttons on desktop —
   // they minimize/restore to/from their tray icon instead. On mobile the
   // switcher is the only path to bring a hidden window back, so include
@@ -70,7 +82,7 @@ function isLead(win: { hasAttribute: (arg0: string) => any; classList: { contain
   return !group || win.hasAttribute("group-lead");
 }
 
-function titleFor(win: { getAttribute: (arg0: string) => any; }) {
+function titleFor(win: WindowEl) {
   // `task-label` overrides just the taskbar button (and mobile switcher),
   // leaving the titlebar text alone. Amp uses this to show the playing
   // track in the taskbar while the titlebar stays "Amp".
@@ -90,47 +102,50 @@ function titleFor(win: { getAttribute: (arg0: string) => any; }) {
 //      navigating between root/folders; apps with shifting identity
 //      over their lifetime use the same hook).
 //   3. App-registry launcher glyph for the owning app id.
-function glyphForWindow(win: { dataset: { iconImg: any; }; getAttribute: (arg0: string) => string; }) {
+function glyphForWindow(win: WindowEl) {
   if (win.dataset.iconImg) return { avatarImg: win.dataset.iconImg };
-  return win.getAttribute("icon") || glyphForApp(win.getAttribute("app"));
+  return win.getAttribute("icon") || glyphForApp(win.getAttribute("app") ?? "");
 }
 
-function targetIdFor(win: unknown) {
+function targetIdFor(win: WindowEl) {
   // Stable, opaque id for the FLIP morph to point at later. Freshly
   // minted UUID stashed on the element on first call; opaque on
   // purpose — never derived from title / app id / any user-visible
   // string, since multi-instance apps share titles and a collision
   // would mean two windows share a single taskbar button.
-  if (!win.dataset.taskId) {
-    win.dataset.taskId = crypto.randomUUID();
+  let id = win.dataset.taskId;
+  if (!id) {
+    id = crypto.randomUUID();
+    win.dataset.taskId = id;
   }
-  return win.dataset.taskId;
+  return id;
 }
 
 function rebuild() {
   if (!stripEl) return;
+  const strip = stripEl;
   if (isMobile()) return rebuildMobile();
-  const rawWins = listWindows().filter(isLead);
+  const rawWins = (listWindows() as WindowEl[]).filter(isLead);
   // Compute target ids up front. targetIdFor stashes a generated id on
   // the element, so subsequent calls are idempotent.
-  const byId = new Map();
+  const byId = new Map<string, WindowEl>();
   for (const win of rawWins) byId.set(targetIdFor(win), win);
   syncUserOrder(byId);
   // Drive iteration by userOrder so user-dragged order wins. New windows
   // were appended to userOrder by syncUserOrder, so they land at the end.
-  const wins = userOrder.map((id) => byId.get(id)).filter(Boolean);
-  const have = new Map();
-  for (const btn of stripEl.querySelectorAll("cb-task-button")) {
+  const wins = userOrder.map((id) => byId.get(id)).filter((w): w is WindowEl => Boolean(w));
+  const have = new Map<string | undefined, TaskBtnEl>();
+  for (const btn of strip.querySelectorAll<TaskBtnEl>("cb-task-button")) {
     have.set(btn.dataset.target, btn);
   }
-  const want = new Set();
+  const want = new Set<string>();
   for (const win of wins) want.add(targetIdFor(win));
   // Flag departures *before* the placement walk so the cursor below
   // recognizes them as fixed slots — otherwise survivors get inserted
   // before the soon-to-leave button and snap past it when its
   // `.leaving` class finally lands.
   for (const [id, btn] of have) {
-    if (want.has(id) || btn._leaving) continue;
+    if ((id !== undefined && want.has(id)) || btn._leaving) continue;
     btn._leaving = true;
     btn.classList.add("leaving");
     setTimeout(() => btn.remove(), 200);
@@ -139,14 +154,15 @@ function rebuild() {
   // spot without disturbing buttons that are currently animating out —
   // those keep their slot so the leave animation reads as collapsing the
   // gap, not as the survivors jumping past them.
-  let cursor = stripEl.firstChild;
+  let cursor: (ChildNode & { _leaving?: boolean }) | null = strip.firstChild;
   for (const win of wins) {
     while (cursor && cursor._leaving) cursor = cursor.nextSibling;
     const id = targetIdFor(win);
     const label = titleFor(win);
     let btn = have.get(id);
     if (!btn) {
-      btn = createTaskButton();
+      const fresh: TaskBtnEl = createTaskButton();
+      btn = fresh;
       btn.dataset.target = id;
       btn.setAttribute("label", label);
       // createTaskButton() no longer stamps its label from the `label`
@@ -160,11 +176,11 @@ function rebuild() {
       // Enter animation: starts at zero width, transitions to natural
       // width on the next frame. CSS owns the actual transition.
       btn.classList.add("entering");
-      stripEl.insertBefore(btn, cursor);
+      strip.insertBefore(btn, cursor);
       btn.setIcon(glyphForWindow(win));
-      requestAnimationFrame(() => btn.classList.remove("entering"));
+      requestAnimationFrame(() => fresh.classList.remove("entering"));
       btn.addEventListener("click", () => clickButton(win));
-      btn.addEventListener("contextmenu", (e: { preventDefault: () => void; stopPropagation: () => void; clientX: any; clientY: any; }) => {
+      btn.addEventListener("contextmenu", (e) => {
         e.preventDefault();
         e.stopPropagation();
         openButtonContextMenu(e.clientX, e.clientY, win);
@@ -175,7 +191,7 @@ function rebuild() {
       btn.setLabel?.(label);
       if (!canPreview()) btn.setAttribute("data-tooltip", label);
       btn.setIcon?.(glyphForWindow(win));
-      if (cursor !== btn) stripEl.insertBefore(btn, cursor);
+      if (cursor !== btn) strip.insertBefore(btn, cursor);
     }
     cursor = btn.nextSibling;
     // State classes mirror window state so CSS can style:
@@ -193,7 +209,7 @@ function rebuild() {
 // Reconcile userOrder with the live set of lead windows: drop ids whose
 // windows have closed, append ids for newly opened windows in their
 // natural insertion order.
-function syncUserOrder(byId: Map<any, any>) {
+function syncUserOrder(byId: Map<string, WindowEl>) {
   for (let i = userOrder.length - 1; i >= 0; i--) {
     if (!byId.has(userOrder[i])) userOrder.splice(i, 1);
   }
@@ -210,12 +226,12 @@ function wireDragReorder(btn: HTMLElement) {
     strip: () => stripEl,
     mime: REORDER_MIME,
     itemSelector: "cb-task-button",
-    getId: (el) => el.dataset.target,
+    getId: (el) => el.dataset.target ?? "",
     onReorder: reorderTask,
   });
 }
 
-function reorderTask(srcId: any, targetId: any, after: any) {
+function reorderTask(srcId: string, targetId: string, after: boolean) {
   const srcIdx = userOrder.indexOf(srcId);
   if (srcIdx < 0) return;
   userOrder.splice(srcIdx, 1);
@@ -230,7 +246,7 @@ function reorderTask(srcId: any, targetId: any, after: any) {
   rebuild();
 }
 
-function clickButton(win: { classList: { contains: (arg0: string) => any; }; }) {
+function clickButton(win: WindowEl) {
   const minimized = win.classList.contains("minimized");
   const active = win.classList.contains("active");
   if (minimized) {
@@ -248,7 +264,7 @@ function clickButton(win: { classList: { contains: (arg0: string) => any; }; }) 
 // non-minimized, non-maximized window). Built as data and handed to the
 // shared openContextMenu helper, which owns animation, keyboard nav,
 // click-outside, and viewport clamping.
-async function openButtonContextMenu(x: any, y: any, win: { classList: { contains: (arg0: string) => any; }; hasAttribute: (arg0: string) => any; getAttribute: (arg0: string) => any; }) {
+async function openButtonContextMenu(x: number, y: number, win: WindowEl) {
   const minimized = win.classList.contains("minimized");
   const maximized = win.classList.contains("maximized");
   const active = win.classList.contains("active");
@@ -263,7 +279,12 @@ async function openButtonContextMenu(x: any, y: any, win: { classList: { contain
   const pinned = pinTarget ? await isQlPinned(pinTarget) : false;
 
   /** @type {Array<{ label?: string, action?: () => unknown, disabled?: boolean, separator?: boolean }>} */
-  const items: Array<{ label?: string; action?: () => unknown; disabled?: boolean; separator?: boolean; }> = [
+  const items: Array<{
+    label?: string;
+    action?: () => unknown;
+    disabled?: boolean;
+    separator?: boolean;
+  }> = [
     {
       label: "Restore",
       action: () => {
@@ -291,8 +312,8 @@ async function openButtonContextMenu(x: any, y: any, win: { classList: { contain
         if (pinned) {
           const pinPath = await findPinByTarget(pinTarget);
           if (pinPath) unpinFromQuickLaunch(pinPath);
-        } else {
-          const entry = APPS[appId];
+        } else if (appId) {
+          const entry = appsById[appId];
           pinToQuickLaunch({
             name: entry?.label || appId,
             target: pinTarget,
@@ -316,28 +337,28 @@ async function openButtonContextMenu(x: any, y: any, win: { classList: { contain
 // row + per-row close. There's no per-window-button enter/leave
 // animation here — the drawer rebuilds wholesale on every change.
 
-let switcherBtn: HTMLElement & { setLabel: (text: string) => void; setIcon: (glyph: unknown) => void; } = null;
-let drawerEl: HTMLDivElement = null;
+let switcherBtn: TaskButtonEl | null = null;
+let drawerEl: HTMLDivElement | null = null;
 let drawerOpen = false;
-let drawerOutsideHandler: { (e: any): void; (this: Document, ev: PointerEvent): any; (this: Document, ev: PointerEvent): any; } = null;
+let drawerOutsideHandler: ((e: PointerEvent) => void) | null = null;
 
-function activeWindow(wins: any[]) {
+function activeWindow(wins: WindowEl[]) {
   // Only return a window that's actually onscreen — when everything is
   // minimized (e.g. just after Show Desktop), the switcher should fall to
   // its empty state and hide, not paint the last visible window's label.
   return (
-    wins.find((w: { classList: { contains: (arg0: string) => any; }; }) => w.classList.contains("active") && !w.classList.contains("minimized")) ||
-    wins.find((w: { classList: { contains: (arg0: string) => any; }; }) => !w.classList.contains("minimized")) ||
+    wins.find((w) => w.classList.contains("active") && !w.classList.contains("minimized")) ||
+    wins.find((w) => !w.classList.contains("minimized")) ||
     null
   );
 }
 
 // Track which window the inline X currently targets so its click handler
 // closes that specific lead even after a presence change.
-let switcherActiveWin: null = null;
+let switcherActiveWin: WindowEl | null = null;
 
 function rebuildMobile() {
-  const wins = listWindows().filter(isLead);
+  const wins = (listWindows() as WindowEl[]).filter(isLead);
   ensureSwitcherButton();
   paintSwitcher(activeWindow(wins), wins.length);
   if (drawerOpen) renderDrawerRows(wins);
@@ -345,6 +366,7 @@ function rebuildMobile() {
 
 function ensureSwitcherButton() {
   if (switcherBtn && switcherBtn.isConnected) return;
+  if (!stripEl) return;
   stripEl.replaceChildren();
   switcherBtn = createTaskButton();
   switcherBtn.classList.add("switcher");
@@ -364,7 +386,7 @@ function ensureSwitcherButton() {
   switcherBtn.appendChild(close);
 }
 
-function paintSwitcher(win: null, totalWins: string | number) {
+function paintSwitcher(win: WindowEl | null, totalWins: number) {
   if (!switcherBtn) return;
   switcherActiveWin = win || null;
   switcherBtn.classList.remove("empty", "all-min");
@@ -400,17 +422,19 @@ function openDrawer() {
     document.querySelector("cb-taskbar")?.appendChild(drawerEl);
   }
   drawerOpen = true;
-  renderDrawerRows(listWindows().filter(isLead));
+  renderDrawerRows((listWindows() as WindowEl[]).filter(isLead));
   drawerEl.classList.add("open");
   switcherBtn?.classList.add("pressed");
   // Close on any outside tap. Capture phase so listeners inside the
   // drawer can stopPropagation if they need to.
-  drawerOutsideHandler = (e: { target: any; }) => {
-    if (drawerEl?.contains(e.target)) return;
-    if (switcherBtn?.contains(e.target)) return;
+  const outsideHandler = (e: PointerEvent) => {
+    const target = e.target as Node | null;
+    if (drawerEl?.contains(target)) return;
+    if (switcherBtn?.contains(target)) return;
     closeDrawer();
   };
-  setTimeout(() => document.addEventListener("pointerdown", drawerOutsideHandler, true), 0);
+  drawerOutsideHandler = outsideHandler;
+  setTimeout(() => document.addEventListener("pointerdown", outsideHandler, true), 0);
 }
 
 function closeDrawer() {
@@ -424,7 +448,7 @@ function closeDrawer() {
   }
 }
 
-function renderDrawerRows(wins: string | any[]) {
+function renderDrawerRows(wins: WindowEl[]) {
   if (!drawerEl) return;
   // Closing the last window from inside the drawer should dismiss the
   // popup rather than leaving an "empty" panel hanging open.
@@ -448,7 +472,7 @@ function renderDrawerRows(wins: string | any[]) {
     sd.appendChild(sdGlyph);
     sd.appendChild(sdLabel);
     sd.addEventListener("click", () => {
-      /** @type {HTMLElement|null} */ (document.querySelector("cb-show-desktop"))?.click();
+      document.querySelector<HTMLElement>("cb-show-desktop")?.click();
       closeDrawer();
     });
     drawerEl.appendChild(sd);
@@ -508,7 +532,7 @@ export function initTaskButtons() {
   // Phase 3b/3c).
   const obs = new MutationObserver((records) => {
     for (const r of records) {
-      const t = /** @type {Element | null} */ (r.target);
+      const t = r.target;
       if (isWindowEl(t)) {
         rebuild();
         return;

@@ -927,7 +927,7 @@ export function createSheetDriver(
 
   // ── writability + status ──────────────────────────────────────────────
   function applyWritability(): void {
-    const writable = isWritablePath(entry.path);
+    const writable = isWritablePath(entry.path!);
     entry.writable = writable;
     view.setBanner(writable ? null : "Read only — this file lives on another machine.");
     view.setEnabled(writable);

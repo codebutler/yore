@@ -26,6 +26,9 @@ export class PermissionError extends Error {
   }
 }
 
+/** Persisted per-app decisions ("always" | "never"). */
+type PermissionsMap = Record<string, string | undefined>;
+
 /**
  * Build a gate from injected persistence + prompt deps (tests pass stubs).
  *
@@ -37,17 +40,26 @@ export class PermissionError extends Error {
  * PermissionError when denied. Concurrent checks for the same app share
  * one prompt.
  */
-export function createPermissionGate({ load, save, ask }) {
-  const onceGrants = new Set(); // appIds granted "Once" for this gate's lifetime
-  const pending = new Map(); // appId → in-flight ask() promise
+export function createPermissionGate({
+  load,
+  save,
+  ask,
+}: {
+  load(): PermissionsMap | undefined | Promise<PermissionsMap | undefined>;
+  save(map: PermissionsMap): unknown;
+  ask(appId: string, label: unknown): unknown;
+}) {
+  const onceGrants = new Set<string>(); // appIds granted "Once" for this gate's lifetime
+  const pending = new Map<string, Promise<unknown>>(); // appId → in-flight ask() promise
 
-  async function persist(appId: any, value: string) {
-    const cur = (await load()) || {};
+  async function persist(appId: string, value: string) {
+    const cur: PermissionsMap = (await load()) || {};
     await save({ ...cur, [appId]: value });
   }
 
-  async function check(appId: unknown, verb: any, label = appId) {
-    const saved = ((await load()) || {})[appId];
+  async function check(appId: string, verb: string, label: unknown = appId) {
+    const map: PermissionsMap = (await load()) || {};
+    const saved = map[appId];
     if (saved === "always") return;
     if (saved === "never") {
       throw new PermissionError(`scripts are not allowed to control ${appId} ("${verb}" denied)`);
@@ -85,13 +97,21 @@ export function createScriptPermissionGate() {
   return createPermissionGate({
     load: async () => {
       const identity = await import("../identity.ts");
-      return (await identity.loadOrCreate()).prefs[PERMISSIONS_PREF_KEY];
+      // The prefs store's declared value type predates object-valued prefs.
+      return (await identity.loadOrCreate()).prefs[PERMISSIONS_PREF_KEY] as unknown as
+        | PermissionsMap
+        | undefined;
     },
-    save: async (map: string | boolean) => {
+    save: async (map: PermissionsMap) => {
       const identity = await import("../identity.ts");
-      await identity.setPref(PERMISSIONS_PREF_KEY, map);
+      await identity.setPref(
+        PERMISSIONS_PREF_KEY,
+        // setPref's value type predates object-valued prefs; the pref store
+        // persists any JSON-able value at runtime.
+        map as unknown as Parameters<typeof identity.setPref>[1],
+      );
     },
-    ask: async (appId: any, label: string) => {
+    ask: async (appId: string, label: string) => {
       const { customDialog } = await import("../dialog.ts");
       const { Box, Bold, Span, Label: TextLabel } = await import("../../sdk/gui/toolkit.ts");
       const body = new Box()

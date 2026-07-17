@@ -30,7 +30,20 @@ import { registerTrayIcon, unregisterTrayIcon } from "../app-registry.ts";
 import { refreshIfShowing as refreshTooltipIfShowing } from "../tooltip.ts";
 import { createTrayIcon } from "./elements.ts";
 
-const icons = new Map(); // id → { label, icon, attention, onClick, onContextMenu }
+export interface TrayIconSpec {
+  id: string;
+  label?: string;
+  /** Pixelarticon class string OR a DOM node used as the glyph. */
+  icon?: string | Node | null;
+  attention?: unknown;
+  playing?: unknown;
+  onClick?: (e: MouseEvent) => void;
+  onContextMenu?: (e: MouseEvent) => void;
+}
+
+type TrayIconEl = HTMLElement & { _clickWired?: boolean; _ctxWired?: boolean };
+
+const icons = new Map<string, TrayIconSpec>(); // id → { label, icon, attention, onClick, onContextMenu }
 
 function trayEl() {
   return document.querySelector("cb-tray");
@@ -46,7 +59,7 @@ function syncEmptyState() {
   tray.classList.toggle("is-empty", !hasAny);
 }
 
-function setGlyph(node, icon) {
+function setGlyph(node: Element, icon: TrayIconSpec["icon"]) {
   // node is the inner cb-tray-glyph span. Replace its content.
   node.textContent = "";
   if (!icon) return;
@@ -59,18 +72,15 @@ function setGlyph(node, icon) {
   }
 }
 
-function render(id) {
+function render(id: string) {
   const tray = trayEl();
   if (!tray) return;
   const spec = icons.get(id);
   if (!spec) return;
-  let el = /** @type {HTMLElement & { _clickWired?: boolean, _ctxWired?: boolean }} */ (
-    tray.querySelector(`cb-tray-icon[data-id="${id}"]`)
-  );
+  let el = tray.querySelector<TrayIconEl>(`cb-tray-icon[data-id="${id}"]`);
   if (!el) {
-    el = /** @type {HTMLElement & { _clickWired?: boolean, _ctxWired?: boolean }} */ (
-      createTrayIcon()
-    );
+    const fresh: TrayIconEl = createTrayIcon();
+    el = fresh;
     el.dataset.id = id;
     // Enter animation: starts collapsed (width 0, opacity 0) and
     // transitions to natural width on the next frame.
@@ -80,7 +90,7 @@ function render(id) {
     // Drop the is-empty class FIRST so the container re-expands in the
     // same frame the icon starts sliding in.
     syncEmptyState();
-    requestAnimationFrame(() => el.classList.remove("entering"));
+    requestAnimationFrame(() => fresh.classList.remove("entering"));
   }
   // data-tooltip drives the custom hover tooltip (see js/tooltip.js).
   // We deliberately do NOT set the `title` attribute — the browser's
@@ -99,29 +109,31 @@ function render(id) {
   const glyph = el.querySelector(".cb-tray-glyph");
   if (glyph) setGlyph(glyph, spec.icon);
 
-  if (spec.onClick && !el._clickWired) {
+  const onClick = spec.onClick;
+  if (onClick && !el._clickWired) {
     el._clickWired = true;
     el.addEventListener("click", (e) => {
       e.preventDefault();
-      spec.onClick(e);
+      onClick(e);
     });
   }
-  if (spec.onContextMenu && !el._ctxWired) {
+  const onContextMenu = spec.onContextMenu;
+  if (onContextMenu && !el._ctxWired) {
     el._ctxWired = true;
     el.addEventListener("contextmenu", (e) => {
       e.preventDefault();
-      spec.onContextMenu(e);
+      onContextMenu(e);
     });
   }
 }
 
-export function add(spec) {
+export function add(spec: TrayIconSpec) {
   if (!spec || !spec.id) throw new Error("tray.add: id required");
   icons.set(spec.id, { ...spec });
   render(spec.id);
 }
 
-export function has(id) {
+export function has(id: string) {
   return icons.has(id);
 }
 
@@ -130,14 +142,12 @@ export function has(id) {
 // arrives. Removes the class, forces a reflow, then re-adds — so the
 // CSS keyframes restart even if the previous flash hasn't finished.
 // No-ops when the icon isn't registered or hasn't rendered yet.
-export function flashActivity(id) {
+export function flashActivity(id: string) {
   const tray = trayEl();
   if (!tray) return;
-  const el = /** @type {HTMLElement | null} */ (
-    tray.querySelector(`cb-tray-icon[data-id="${id}"]`)
-  );
+  const el = tray.querySelector<HTMLElement>(`cb-tray-icon[data-id="${id}"]`);
   if (!el) return;
-  const glyph = /** @type {HTMLElement | null} */ (el.querySelector(".cb-tray-glyph"));
+  const glyph = el.querySelector<HTMLElement>(".cb-tray-glyph");
   if (!glyph) return;
   glyph.classList.remove("is-active");
   void glyph.offsetWidth;
@@ -150,26 +160,24 @@ export function flashActivity(id) {
 // readings each frame). Pass an object of `{ '--prop-name': value }`.
 // No-ops when the icon isn't registered or hasn't rendered yet, so
 // callers can fire-and-forget on every animation tick.
-export function setStyleVars(id, vars) {
+export function setStyleVars(id: string, vars: Record<string, string>) {
   const tray = trayEl();
   if (!tray) return;
-  const el = /** @type {HTMLElement | null} */ (
-    tray.querySelector(`cb-tray-icon[data-id="${id}"]`)
-  );
+  const el = tray.querySelector<HTMLElement>(`cb-tray-icon[data-id="${id}"]`);
   if (!el) return;
   for (const prop in vars) {
     el.style.setProperty(prop, vars[prop]);
   }
 }
 
-export function update(id, patch) {
+export function update(id: string, patch: Partial<TrayIconSpec>) {
   const cur = icons.get(id);
   if (!cur) return;
   icons.set(id, { ...cur, ...patch });
   render(id);
 }
 
-export function remove(id) {
+export function remove(id: string) {
   icons.delete(id);
   const tray = trayEl();
   if (!tray) return;

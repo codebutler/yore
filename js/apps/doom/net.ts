@@ -299,7 +299,10 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
 
   await ensureOnline();
   const trystero = getTrystero();
-  const room: DoomRoom = trystero.joinRoom({ appId: APP_ID }, MATCH_ROOM_PREFIX + matchId);
+  const room: DoomRoom = trystero.joinRoom(
+    { appId: APP_ID },
+    MATCH_ROOM_PREFIX + matchId,
+  ) as unknown as DoomRoom;
 
   const [sendPacket, recvPacket] = room.makeAction<Uint8Array<ArrayBufferLike> | ArrayBuffer>("p");
 
@@ -416,7 +419,7 @@ export async function joinLobby() {
   if (lobby) return lobby;
   await ensureOnline();
   const trystero = getTrystero();
-  const room: DoomRoom = trystero.joinRoom({ appId: APP_ID }, LOBBY_ROOM);
+  const room: DoomRoom = trystero.joinRoom({ appId: APP_ID }, LOBBY_ROOM) as unknown as DoomRoom;
 
   // 'match' action: recv only here; the host installs its own sender
   // via startAnnouncingMatch when entering host mode.

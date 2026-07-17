@@ -13,6 +13,10 @@ import {
 } from "./vfs/index.ts";
 import { emit as busEmit } from "./bus.ts";
 
+// bus.emit's payload is optional at runtime; js/bus.ts is mid-conversion —
+// retype locally for this module's payload-less change signal.
+const emitSignal = busEmit as (topic: string, payload?: unknown) => void;
+
 export const TOPIC_ADDRESS_BOOK_CHANGED = "cb.address-book.changed";
 
 // Canonical card shape — Cards' own `Card` (js/apps/cards/store.ts) mirrors
@@ -126,8 +130,8 @@ async function loadOnce(): Promise<AddressBookCard[]> {
   await ensureFolder();
   const existing = await vfsStat(FILE_PATH).catch(() => null);
   if (existing) {
-    inodeId = existing.id;
-    const rec = await readById(inodeId);
+    inodeId = existing.id ?? null;
+    const rec = await readById(existing.id!);
     snapshot = parseRecord(rec);
     rebuildIndices();
     return snapshot;
@@ -139,7 +143,7 @@ async function loadOnce(): Promise<AddressBookCard[]> {
     mime: "application/json",
     body: JSON.stringify({ cards: initial }),
   });
-  inodeId = created.id;
+  inodeId = created.id ?? null;
   snapshot = initial;
   rebuildIndices();
   return snapshot;
@@ -152,7 +156,8 @@ export function load(): Promise<AddressBookCard[]> {
 
 async function persist() {
   if (!inodeId) await load();
-  await writeById(inodeId, {
+  // load() always leaves inodeId set (either branch of loadOnce assigns it).
+  await writeById(inodeId!, {
     type: "card",
     creator: "cards",
     mime: "application/json",
@@ -165,7 +170,7 @@ export async function save(cards: AddressBookCard[]) {
   snapshot = cards.map((c) => ({ ...c }));
   rebuildIndices();
   await persist();
-  busEmit(TOPIC_ADDRESS_BOOK_CHANGED);
+  emitSignal(TOPIC_ADDRESS_BOOK_CHANGED);
 }
 
 export async function upsert(card: Partial<AddressBookCard>): Promise<AddressBookCard> {
@@ -201,7 +206,7 @@ export async function upsert(card: Partial<AddressBookCard>): Promise<AddressBoo
   }
   rebuildIndices();
   await persist();
-  busEmit(TOPIC_ADDRESS_BOOK_CHANGED);
+  emitSignal(TOPIC_ADDRESS_BOOK_CHANGED);
   return next;
 }
 
@@ -212,7 +217,7 @@ export async function remove(cardId: string) {
   snapshot.splice(idx, 1);
   rebuildIndices();
   await persist();
-  busEmit(TOPIC_ADDRESS_BOOK_CHANGED);
+  emitSignal(TOPIC_ADDRESS_BOOK_CHANGED);
 }
 
 export function getAll(): AddressBookCard[] {

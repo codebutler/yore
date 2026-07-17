@@ -40,6 +40,17 @@
 import { APPS, iconForType } from "./app-registry.ts";
 import { stat as vfsStat, resolveAlias } from "./vfs/index.ts";
 
+// A glyph spec (see header comment): a px-icon class string, a composed
+// base/overlay/inside spec, or a raster img/avatarImg spec.
+export type GlyphSpec =
+  | string
+  | { base?: string; overlay?: string; inside?: string; img?: string; avatarImg?: string };
+
+// The slice of a VFS entry the resolvers read. `icon`/`iconImg` are unknown
+// (VfsEntry stores icon as unknown via its index signature) and narrowed at
+// the read site.
+type GlyphEntry = { iconImg?: unknown; icon?: unknown; type?: string; path?: string | null };
+
 // ── Resolvers ─────────────────────────────────────────────────────────
 
 // Cascade for a VFS entry:
@@ -49,17 +60,21 @@ import { stat as vfsStat, resolveAlias } from "./vfs/index.ts";
 //   4. generic default by type — a folder reads as the plain pixelarticons
 //      folder glyph, every other (or unknown) type as the plain file glyph.
 // A real entry ALWAYS resolves to a glyph; only a missing entry yields null.
-export function glyphForEntry(entry: unknown) {
+export function glyphForEntry(entry: GlyphEntry | null | undefined): GlyphSpec | null {
   if (!entry) return null;
-  if (entry.iconImg) return { img: entry.iconImg };
-  return entry.icon || iconForType(entry.type) || defaultGlyphForType(entry.type);
+  if (entry.iconImg) return { img: entry.iconImg as string };
+  return (
+    (entry.icon as GlyphSpec | undefined) ||
+    iconForType(entry.type) ||
+    defaultGlyphForType(entry.type)
+  );
 }
 
 // The generic glyph when nothing more specific is known. Folders read as a
 // folder; everything else as a plain file. This is the single source of the
 // "unknown thing" icon — there is no anonymous placeholder box anymore.
 const GENERIC_GLYPH = "px-file";
-function defaultGlyphForType(type: string) {
+function defaultGlyphForType(type: string | undefined) {
   return type === "folder" ? "px-folder" : GENERIC_GLYPH;
 }
 
@@ -67,7 +82,7 @@ function defaultGlyphForType(type: string) {
 // or apps that don't declare an icon.
 export function glyphForApp(appId: string) {
   if (!appId) return null;
-  return APPS[appId]?.icon || null;
+  return (APPS as Record<string, { icon?: string } | undefined>)[appId]?.icon || null;
 }
 
 // Async glyph for a VFS path. Stats the path, follows alias chains, then
@@ -100,7 +115,10 @@ export async function glyphForPath(path: string) {
 // renders a real icon — there is no anonymous placeholder box.
 //
 // Returns the wrap element.
-export function createGlyph(glyph: any, opts = {}) {
+export function createGlyph(
+  glyph: GlyphSpec | null | undefined,
+  opts: { className?: string; isAlias?: boolean; isShared?: boolean } = {},
+) {
   const { className, isAlias, isShared } = opts;
   const el = document.createElement("div");
   el.className = className ? `cb-glyph ${className}` : "cb-glyph";
@@ -117,7 +135,10 @@ export function createGlyph(glyph: any, opts = {}) {
 // paint the generic glyph first, this swaps it in place when detection lands.
 // type-detect is dynamically imported so the WASI host stays out of the
 // desktop's eager boot graph.
-export function upgradeGlyphWhenDetected(container: HTMLDivElement, entry: { path?: string; type: any; label?: any; name?: any; }) {
+export function upgradeGlyphWhenDetected(
+  container: HTMLElement,
+  entry: GlyphEntry | null | undefined,
+) {
   if (!entry || entry.type !== "file") return;
   if (glyphForEntry(entry) !== GENERIC_GLYPH) return; // already specific
   import("./type-detect.ts")
@@ -130,7 +151,7 @@ export function upgradeGlyphWhenDetected(container: HTMLDivElement, entry: { pat
     .catch(() => {});
 }
 
-export function paintGlyph(container: HTMLElement, glyph: string) {
+export function paintGlyph(container: HTMLElement, glyph: GlyphSpec | null | undefined) {
   if (!glyph) return false;
   if (typeof glyph === "string") {
     const g = document.createElement("span");

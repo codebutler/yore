@@ -11,14 +11,14 @@
 import { pushHandler, isTextInput } from "./keyboard.ts";
 import { activateWindow } from "./window-manager/index.ts";
 import { minimizeWindow } from "./window-actions.ts";
-import { WINDOW_SEL } from "./window-manager/window-el.ts";
+import { WINDOW_SEL, type WindowEl } from "./window-manager/window-el.ts";
 
 function activeWindow() {
-  return document.querySelector(`${WINDOW_SEL}.active`);
+  return document.querySelector<WindowEl>(`${WINDOW_SEL}.active`);
 }
 
 function visibleWindows() {
-  return [...document.querySelectorAll(WINDOW_SEL)].filter(
+  return [...document.querySelectorAll<WindowEl>(WINDOW_SEL)].filter(
     (w) => !w.classList.contains("minimized"),
   );
 }
@@ -131,9 +131,9 @@ const DARK_CSS = `
 }
 `;
 
-let shell: { surface: any; panel: any; } = null; // { surface, panel }
+let shell: HelpShell | null = null; // { surface, panel }
 let buildToken = 0;
-let helpUnregister: () => void = null;
+let helpUnregister: (() => void) | null = null;
 
 /** @type {Array<[string, Array<[string, string]>]>} */
 const HELP_SECTIONS: Array<[string, Array<[string, string]>]> = [
@@ -200,7 +200,7 @@ function closeHelp() {
   void s.surface.exit({ opacity: "0" }, 120).then(() => teardownShell(s));
 }
 
-function teardownShell(s: { surface: any; panel?: any; }) {
+function teardownShell(s: HelpShell) {
   // panel.dispose() rides surface.own()'s registered disposer (wired in
   // buildShell) — mirrors js/quick-look.js's teardownShell.
   s.surface.dispose();
@@ -239,9 +239,9 @@ async function openHelp() {
 
 // ── Engine loading (memoized dynamic import) ────────────────────────────
 
-let enginePromise = null;
-function loadEngine() {
-  return (enginePromise ??= Promise.all([
+let enginePromise: ReturnType<typeof buildEngine> | null = null;
+function buildEngine() {
+  return Promise.all([
     import("../sdk/gui/toolkit.ts"),
     import("../sdk/gui/surface.ts"),
     import("./app-styles.ts"),
@@ -252,12 +252,17 @@ function loadEngine() {
     bgWindow: tk.bgWindow,
     Surface: surfaceMod.Surface,
     layeredBaseSheets: stylesMod.layeredBaseSheets,
-  })));
+  }));
 }
+function loadEngine() {
+  return (enginePromise ??= buildEngine());
+}
+type Engine = Awaited<ReturnType<typeof buildEngine>>;
+type HelpShell = Awaited<ReturnType<typeof buildShell>>;
 
 // ── Shell (Surface + panel chrome) ──────────────────────────────────────
 
-async function buildShell(tk: { Box: any; Surface: any; layeredBaseSheets: any; accent: any; fg: any; bgWindow: any; }) {
+async function buildShell(tk: Engine) {
   const { Box, Surface, layeredBaseSheets, accent, fg, bgWindow } = tk;
 
   const surface = new Surface();
@@ -338,7 +343,7 @@ async function buildShell(tk: { Box: any; Surface: any; layeredBaseSheets: any; 
   return { surface, panel };
 }
 
-function buildRow(tk: { Box: any; accent: any; fg: any; }, key: string, label: string) {
+function buildRow(tk: Pick<Engine, "Box" | "accent" | "fg">, key: string, label: string) {
   const { Box, accent, fg } = tk;
   const row = new Box().flexRow().gap(12).padY(2).size(15);
   row.items("baseline"); // flexRow() defaults align-items to center

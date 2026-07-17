@@ -31,8 +31,6 @@ import { loadTemplate } from "../template-loader.ts";
 import { dialTones, modemScreech, connectChime, hangupTone, DIAL_BEAT_MS } from "./sounds.ts";
 import { property as busProperty, emit as busEmit } from "../bus.ts";
 import * as trystero from "../../vendor/trystero/trystero.mjs";
-import { CalendarEventRecord } from "../apps/calendar/store.ts";
-import { Task } from "../apps/tasks/store.ts";
 import { MenuItem } from "../../sdk/gui/menu.ts";
 
 // Dynamic import: this module is statically imported by main.js (part of
@@ -68,14 +66,19 @@ export const peerStatsProp = busProperty(TOPIC_NETWORK_PEER_STATS, {
   rxMsgs: 0,
 });
 
-let lastError: { message: any; code: any; } = null;
-let connectPromise: Promise<unknown> = null; // in-flight Promise resolved on 'online' / rejected on 'error' or cancel
-let connectResolve: (value: unknown) => void = null;
-let connectReject: (reason?: any) => void = null;
+interface ConnectError {
+  message: string;
+  code: string;
+}
 
-let trysteroMod: { joinRoom: any; getRelaySockets: any; createEvent?: any; defaultRelayUrls?: any; pauseRelayReconnection?: any; resumeRelayReconnection?: any; selfId?: any; subscribe?: any; all?: any; createRelayManager?: any; createStrategy?: any; decodeBytes?: any; encodeBytes?: any; entries?: any; fromJson?: any; genId?: any; getRelays?: any; hashWith?: any; keys?: any; libName?: any; makeSocket?: any; sha1?: any; socketGetter?: any; strToNum?: any; toHex?: any; toJson?: any; values?: any; } = null;
+let lastError: ConnectError | null = null;
+let connectPromise: Promise<void> | null = null; // in-flight Promise resolved on 'online' / rejected on 'error' or cancel
+let connectResolve: (() => void) | null = null;
+let connectReject: ((reason?: unknown) => void) | null = null;
 
-function setState(next: string | boolean | any[], { error = null } = {}) {
+let trysteroMod: typeof trystero | null = null;
+
+function setState(next: string, { error = null }: { error?: ConnectError | null } = {}) {
   if (state === next) return;
   state = next;
   lastError = error;
@@ -104,7 +107,7 @@ export function getTrystero() {
 // stays intact.
 export const SELF = Symbol("cb.network.self");
 
-function cloneForLoopback(data: any) {
+function cloneForLoopback(data: unknown) {
   try {
     return structuredClone(data);
   } catch {
@@ -122,17 +125,17 @@ function cloneForLoopback(data: any) {
 // (de-duplicated by peerId across all rooms, since one remote peer may
 // be in multiple rooms with us). The tray icon + modal read from here.
 
-let trysteroProxy = null;
+let trysteroProxy: typeof trystero | null = null;
 const trackedRooms = new Map(); // room -> { roomId, joinedAt }
-let peerStatsTimer: number = null;
+let peerStatsTimer: number | null = null;
 
-function makeTrysteroProxy(m: any) {
+function makeTrysteroProxy(m: typeof trystero) {
   // Don't deep-proxy — just replace joinRoom so users get the
   // instrumented rooms, everything else passes straight through.
   return new Proxy(m, {
     get(t, k) {
       if (k === "joinRoom") return instrumentedJoinRoom;
-      return t[k];
+      return (t as Record<string | symbol, unknown>)[k];
     },
   });
 }
@@ -176,19 +179,27 @@ const TURN_SERVERS = [
 // Trystero's joinRoom is (config, roomId, ...). Inject our TURN servers
 // into config.turnConfig unless the caller already set one — apps that
 // want their own TURN setup win.
-function withTurnConfig(args: any[]) {
+type JoinRoomArgs = Parameters<typeof trystero.joinRoom>;
+
+function withTurnConfig(args: JoinRoomArgs): JoinRoomArgs {
   const [config, ...rest] = args;
-  if (config && typeof config === "object" && config.turnConfig == null) {
-    return [{ ...config, turnConfig: TURN_SERVERS }, ...rest];
+  if (
+    config &&
+    typeof config === "object" &&
+    (config as { turnConfig?: unknown }).turnConfig == null
+  ) {
+    return [{ ...config, turnConfig: TURN_SERVERS }, ...rest] as JoinRoomArgs;
   }
   return args;
 }
 
-function instrumentedJoinRoom(...args: any[]) {
+function instrumentedJoinRoom(...args: JoinRoomArgs) {
   // Trystero signature: joinRoom(config, roomId, ...). Stash roomId so
   // the Internals app's Network tab can label connections + messages.
   const roomId = typeof args[1] === "string" ? args[1] : "(unknown)";
-  const room = trysteroMod.joinRoom(...withTurnConfig(args));
+  const mod = trysteroMod;
+  if (!mod) throw new Error("network: not online — call ensureOnline() first");
+  const room = mod.joinRoom(...withTurnConfig(args));
   trackedRooms.set(room, { roomId, joinedAt: Date.now() });
 
   // Trystero's room.onPeerJoin / onPeerLeave are single-handler setters:
@@ -200,11 +211,11 @@ function instrumentedJoinRoom(...args: any[]) {
   // so additional callers append to the set instead of clobbering.
   // Matches trystero's own quirk of firing onPeerJoin immediately for
   // already-active peers when a new subscriber registers.
-  const joinSubs = new Set();
-  const leaveSubs = new Set();
+  const joinSubs = new Set<(peerId: string) => void>();
+  const leaveSubs = new Set<(peerId: string) => void>();
   const realOnPeerJoin = room.onPeerJoin.bind(room);
   const realOnPeerLeave = room.onPeerLeave.bind(room);
-  realOnPeerJoin((peerId: any) => {
+  realOnPeerJoin((peerId: string) => {
     notifyPeerStats();
     for (const fn of joinSubs) {
       try {
@@ -214,7 +225,7 @@ function instrumentedJoinRoom(...args: any[]) {
       }
     }
   });
-  realOnPeerLeave((peerId: any) => {
+  realOnPeerLeave((peerId: string) => {
     notifyPeerStats();
     for (const fn of leaveSubs) {
       try {
@@ -224,7 +235,7 @@ function instrumentedJoinRoom(...args: any[]) {
       }
     }
   });
-  room.onPeerJoin = (fn: unknown) => {
+  room.onPeerJoin = (fn: (peerId: string) => void) => {
     joinSubs.add(fn);
     try {
       for (const peerId of Object.keys(room.getPeers?.() || {})) {
@@ -236,7 +247,7 @@ function instrumentedJoinRoom(...args: any[]) {
       }
     } catch {}
   };
-  room.onPeerLeave = (fn: unknown) => {
+  room.onPeerLeave = (fn: (peerId: string) => void) => {
     leaveSubs.add(fn);
   };
 
@@ -247,19 +258,20 @@ function instrumentedJoinRoom(...args: any[]) {
   // and count inbound bytes when the handler fires.
   const realMakeAction = room.makeAction?.bind(room);
   if (realMakeAction) {
-    room.makeAction = (...mkArgs: any[]) => {
+    room.makeAction = ((...mkArgs: Parameters<typeof realMakeAction>) => {
       const actionName = typeof mkArgs[0] === "string" ? mkArgs[0] : "(unnamed)";
       const [send, recv] = realMakeAction(...mkArgs);
       // Captured so a loopback send (target === SELF) can hand the payload
       // straight to this action's own receive handler.
-      let localHandler: (arg0: any, arg1: typeof SELF, arg2: any) => void = null;
-      const wrappedSend = (data: any, target: typeof SELF, meta: any) => {
+      let localHandler: ((data: unknown, peerId: typeof SELF, meta: unknown) => void) | null = null;
+      const wrappedSend = (data: unknown, target?: unknown, meta?: unknown) => {
         if (target === SELF) {
           if (localHandler) {
+            const handler = localHandler;
             const copy = cloneForLoopback(data);
             queueMicrotask(() => {
               try {
-                localHandler(copy, SELF, meta);
+                handler(copy, SELF, meta);
               } catch (e) {
                 console.error("[network] loopback handler threw:", actionName, e);
               }
@@ -280,11 +292,11 @@ function instrumentedJoinRoom(...args: any[]) {
           payload: data,
           meta: meta ?? null,
         });
-        return send(data, target, meta);
+        return (send as (...sendArgs: unknown[]) => unknown)(data, target, meta);
       };
-      const wrappedRecv = (handler: (arg0: any, arg1: any, arg2: any) => any) => {
+      const wrappedRecv = (handler: (data: unknown, peerId: unknown, meta: unknown) => unknown) => {
         localHandler = handler;
-        return recv((data: any, peerId: any, metadata: any) => {
+        return recv((data, peerId, metadata) => {
           rxMsgs += 1;
           const size = approxByteSize(data);
           rxBytes += size;
@@ -302,13 +314,13 @@ function instrumentedJoinRoom(...args: any[]) {
         });
       };
       return [wrappedSend, wrappedRecv];
-    };
+    }) as unknown as typeof room.makeAction;
   }
 
   // When the app calls room.leave(), drop our tracking.
   const realLeave = room.leave?.bind(room);
   if (realLeave) {
-    room.leave = (...lvArgs: any) => {
+    room.leave = (...lvArgs: Parameters<typeof realLeave>) => {
       trackedRooms.delete(room);
       const r = realLeave(...lvArgs);
       notifyPeerStats();
@@ -370,7 +382,7 @@ let txBytes = 0;
 let rxBytes = 0;
 let txMsgs = 0;
 let rxMsgs = 0;
-function approxByteSize(v: { length: any; byteLength: any; }) {
+function approxByteSize(v: unknown) {
   if (v == null) return 0;
   if (typeof v === "string") return v.length;
   if (v instanceof ArrayBuffer) return v.byteLength;
@@ -394,10 +406,24 @@ function approxByteSize(v: { length: any; byteLength: any; }) {
 // right before a disconnect.
 export const TOPIC_NETWORK_MESSAGE = "cb.network.message";
 const MSG_LOG_CAP = 500;
-const messageLog: any[] = [];
+
+interface MessageEnvelope {
+  direction: "tx" | "rx";
+  action: string;
+  roomId: string;
+  peerId: string | null;
+  target: unknown;
+  size: number;
+  payload: unknown;
+  meta: unknown;
+  id?: number;
+  ts?: number;
+}
+
+const messageLog: MessageEnvelope[] = [];
 let messageSeq = 0;
 
-function recordMessage(envelope: { direction?: string; action?: string; roomId?: string; peerId?: any; target?: any; size?: number; payload?: any; meta?: any; id?: any; ts?: any; app?: any; label?: any; group?: any; path?: any; key?: string; chan?: string; nick?: any; text?: string; buddy?: string; envelope?: { receivedAt: number; readAt: any; from: string; to: string; msgId: string; sig: string; fromName?: string; v?: number; toName?: string; subject?: string; body?: string; sentAt?: number; attempts?: number; kind?: string; }; msgId?: string; from?: string; subject?: string; body?: string; kind?: string; event?: CalendarEventRecord; task?: Task | { id: string; text: string; done?: boolean; due?: string | null; createdAt?: number; completedAt?: number | null; }; enabled?: boolean; gateway?: string; cidr?: any; ports?: { id: string; mac: string; attached: boolean; waiting: boolean; }[]; services?: { port: number; label: string; listening: boolean; }[]; leases?: { mac: string; ip: string; hostname: any; }[]; }) {
+function recordMessage(envelope: MessageEnvelope) {
   envelope.id = ++messageSeq;
   envelope.ts = performance.now();
   messageLog.push(envelope);
@@ -458,11 +484,20 @@ const STUN_URLS = [
   "stun:global.stun.twilio.com:3478",
 ];
 
-function probeOnce(timeoutMs: number, opts: { onHost: any; onSrflx: any; }) {
-  const { onHost, onSrflx } =
-    /** @type {{ onHost?: () => void, onSrflx?: (s: string) => void }} */ (opts || {});
+interface ProbeResult {
+  ok: boolean;
+  reason: string;
+  error?: unknown;
+  candidates?: string[];
+}
+
+function probeOnce(
+  timeoutMs: number,
+  opts: { onHost?: () => void; onSrflx?: (s: string) => void },
+): Promise<ProbeResult> {
+  const { onHost, onSrflx } = opts || {};
   return new Promise((resolve) => {
-    let pc;
+    let pc: RTCPeerConnection;
     try {
       pc = new RTCPeerConnection({ iceServers: STUN_URLS.map((u) => ({ urls: u })) });
     } catch (e) {
@@ -524,16 +559,14 @@ const MOCK_NET = (() => {
   }
 })();
 
-async function probeWebrtc(opts: { onHost: () => void; onSrflx: (cand: any) => void; }) {
+async function probeWebrtc(opts: {
+  timeoutMs?: number;
+  attempts?: number;
+  onHost?: () => void;
+  onSrflx?: (s: string) => void;
+}) {
   if (MOCK_NET) return true;
-  const {
-    timeoutMs = 5000,
-    attempts = 2,
-    onHost,
-    onSrflx,
-  } = /** @type {{ timeoutMs?: number, attempts?: number, onHost?: () => void, onSrflx?: (s: string) => void }} */ (
-    opts || {}
-  );
+  const { timeoutMs = 5000, attempts = 2, onHost, onSrflx } = opts || {};
   for (let i = 0; i < attempts; i++) {
     const result = await probeOnce(timeoutMs, { onHost, onSrflx });
     console.log(
@@ -559,11 +592,11 @@ async function probeWebrtc(opts: { onHost: () => void; onSrflx: (cand: any) => v
 // least one socket to reach OPEN state. Leaves the room as soon as
 // we've seen reachability — no peers, just relays. Random unguessable
 // slug means the probe room is effectively private.
-async function probeRelays(trystero: typeof import("../../vendor/trystero/trystero.mjs"), opts: { onProgress: ({ openCount, total }: { openCount: any; total: any; }) => void; }) {
-  const { timeoutMs = 4000, onProgress } =
-    /** @type {{ timeoutMs?: number, onProgress?: (p: { openCount: number, total: number }) => void }} */ (
-      opts || {}
-    );
+async function probeRelays(
+  trystero: typeof import("../../vendor/trystero/trystero.mjs"),
+  opts: { timeoutMs?: number; onProgress?: (p: { openCount: number; total: number }) => void },
+) {
+  const { timeoutMs = 4000, onProgress } = opts || {};
   if (MOCK_NET) {
     try {
       onProgress?.({ openCount: 3, total: 3 });
@@ -590,7 +623,7 @@ async function probeRelays(trystero: typeof import("../../vendor/trystero/tryste
     let lastOpen = -1;
     let firstSeen = false;
     while (Date.now() - start < timeoutMs) {
-      const sockets = trystero.getRelaySockets() || {};
+      const sockets = (trystero.getRelaySockets() || {}) as Record<string, { readyState?: number }>;
       const all = Object.values(sockets);
       const openCount = all.filter((ws) => ws && ws.readyState === 1).length;
       if (openCount !== lastOpen && all.length > 0) {
@@ -608,7 +641,7 @@ async function probeRelays(trystero: typeof import("../../vendor/trystero/tryste
         // are slow.
         const postFirstStart = Date.now();
         while (Date.now() - postFirstStart < 1500 && Date.now() - start < timeoutMs) {
-          const now = trystero.getRelaySockets() || {};
+          const now = (trystero.getRelaySockets() || {}) as Record<string, { readyState?: number }>;
           const oc = Object.values(now).filter((ws) => ws && ws.readyState === 1).length;
           if (oc !== lastOpen) {
             lastOpen = oc;
@@ -776,20 +809,21 @@ function cancelledConnect() {
   if (reject) reject(Object.assign(new Error("cancelled"), { code: "cancelled" }));
 }
 
-export async function ensureOnline() {
+export async function ensureOnline(): Promise<void> {
   if (state === "online") return;
-  if (state === "connecting") return connectPromise;
+  if (state === "connecting") return connectPromise ?? undefined;
 
   // Build the promise consumers will await.
-  connectPromise = new Promise((resolve, reject) => {
+  const promise = new Promise<void>((resolve, reject) => {
     connectResolve = resolve;
     connectReject = reject;
   });
+  connectPromise = promise;
   setState("connecting");
   showModal();
   // Fire-and-forget the connect sequence; consumers await connectPromise.
   runConnect().catch((e) => console.error("[network] connect threw:", e));
-  return connectPromise;
+  return promise;
 }
 
 export async function disconnect() {
@@ -810,8 +844,7 @@ export async function disconnect() {
 // pulses, broadcast storms) doesn't strobe.
 let lastFlashTs = 0;
 const FLASH_THROTTLE_MS = 100;
-/** @param {string} [_direction] */
-export function noteActivity(_direction: string) {
+export function noteActivity(_direction?: string) {
   if (state !== "online") return;
   const now = Date.now();
   if (now - lastFlashTs < FLASH_THROTTLE_MS) return;
@@ -822,12 +855,12 @@ export function noteActivity(_direction: string) {
 // ── Tray icon ───────────────────────────────────────────────────────────
 
 const TRAY_ID = "network";
-const GLYPH_PER_STATE = {
+const GLYPH_PER_STATE: Record<string, { icon: string; attention: boolean }> = {
   offline: { icon: "px-modem", attention: false },
   connecting: { icon: "px-modem", attention: false },
   // online uses signal-strength based on peer count — see below.
 };
-const LABEL_PER_STATE = {
+const LABEL_PER_STATE: Record<string, string> = {
   offline: "Network — offline",
   connecting: "Network — connecting…",
 };
@@ -874,8 +907,8 @@ function trayClick() {
   }
 }
 
-function trayContext(e: { clientX: any; clientY: any; }) {
-  const items = [];
+function trayContext(e: { clientX: number; clientY: number }) {
+  const items: MenuItem[] = [];
   if (state === "online") {
     items.push({ label: "Disconnect", action: () => disconnect() });
   } else if (state === "connecting") {
@@ -900,9 +933,26 @@ function trayContext(e: { clientX: any; clientY: any; }) {
 
 // ── Dial-up modal ───────────────────────────────────────────────────────
 
-let modalWin: { classList: { contains: (arg0: string) => any; }; } = null;
-let modalEls: { connect: any; retry: any; cancel: any; disconnect: any; status: any; progress: any; error: any; progressWrap: any; stats: any; statPeers: any; statRooms: any; statRelays: any; statTx: any; statRx: any; } = null;
-let modalPromise: Promise<any> = null; // in-flight ensureModal() mount, shared by concurrent callers
+type ModalWin = Awaited<ReturnType<typeof mountWindow>>;
+interface ModalEls {
+  connect: HTMLElement;
+  retry: HTMLElement;
+  cancel: HTMLElement;
+  disconnect: HTMLElement;
+  status: HTMLElement;
+  progress: HTMLElement;
+  error: HTMLElement;
+  progressWrap: HTMLElement;
+  stats: HTMLElement;
+  statPeers: HTMLElement;
+  statRooms: HTMLElement;
+  statRelays: HTMLElement;
+  statTx: HTMLElement;
+  statRx: HTMLElement;
+}
+let modalWin: ModalWin | null = null;
+let modalEls: ModalEls | null = null;
+let modalPromise: Promise<ModalWin> | null = null; // in-flight ensureModal() mount, shared by concurrent callers
 // True when the user explicitly opened the modal (tray click or
 // "Status…" from the context menu). Suppresses the auto-close that
 // fires when ensureOnline()'s auto-opened dialog reaches "Connected!"
@@ -942,22 +992,23 @@ async function ensureModal() {
     // via × leaves the flag stuck true, which then suppresses the auto-close
     // on the next app-triggered (ensureOnline) connect.
     win._closeAction = () => hideModal();
-    const root = /** @type {any} */ (win.$root);
+    const root = win.$root as ShadowRoot;
+    const q = (sel: string) => root.querySelector(sel) as HTMLElement;
     modalEls = {
-      status: root.querySelector(".cb-network-status"),
-      progressWrap: root.querySelector(".cb-network-progress"),
-      progress: root.querySelector(".cb-network-progress-bar"),
-      error: root.querySelector(".cb-network-error"),
-      connect: root.querySelector(".cb-network-connect"),
-      cancel: root.querySelector(".cb-network-cancel"),
-      retry: root.querySelector(".cb-network-retry"),
-      disconnect: root.querySelector(".cb-network-disconnect"),
-      stats: root.querySelector(".cb-network-stats"),
-      statPeers: root.querySelector(".cb-network-stat-peers"),
-      statRooms: root.querySelector(".cb-network-stat-rooms"),
-      statRelays: root.querySelector(".cb-network-stat-relays"),
-      statTx: root.querySelector(".cb-network-stat-tx"),
-      statRx: root.querySelector(".cb-network-stat-rx"),
+      status: q(".cb-network-status"),
+      progressWrap: q(".cb-network-progress"),
+      progress: q(".cb-network-progress-bar"),
+      error: q(".cb-network-error"),
+      connect: q(".cb-network-connect"),
+      cancel: q(".cb-network-cancel"),
+      retry: q(".cb-network-retry"),
+      disconnect: q(".cb-network-disconnect"),
+      stats: q(".cb-network-stats"),
+      statPeers: q(".cb-network-stat-peers"),
+      statRooms: q(".cb-network-stat-rooms"),
+      statRelays: q(".cb-network-stat-relays"),
+      statTx: q(".cb-network-stat-tx"),
+      statRx: q(".cb-network-stat-rx"),
     };
     modalEls.connect.addEventListener("click", () => ensureOnline().catch(() => {}));
     modalEls.retry.addEventListener("click", () => ensureOnline().catch(() => {}));
@@ -995,22 +1046,22 @@ function setProgress(frac: number) {
 
 function updateModalForState() {
   if (!modalEls) return;
-  const hasLastError = state === "offline" && lastError;
+  const lastErr = state === "offline" ? lastError : null;
   // Visibility per button per state. Retry replaces Connect when the
   // previous dial failed; they do the same thing but the label tells
   // the user "you've been here before."
-  modalEls.connect.hidden = state !== "offline" || hasLastError;
-  modalEls.retry.hidden = !hasLastError;
+  modalEls.connect.hidden = state !== "offline" || !!lastErr;
+  modalEls.retry.hidden = !lastErr;
   modalEls.cancel.hidden = state !== "connecting";
   modalEls.disconnect.hidden = state !== "online";
   // Status text + error banner per state
   if (state === "offline") {
     setProgress(0);
-    if (hasLastError) {
+    if (lastErr) {
       setStatus("");
       modalEls.error.hidden = false;
       modalEls.error.textContent =
-        "Last attempt failed: " + (lastError.message || lastError.code || "unknown error");
+        "Last attempt failed: " + (lastErr.message || lastErr.code || "unknown error");
     } else {
       setStatus("Not connected.");
       modalEls.error.hidden = true;
@@ -1034,7 +1085,10 @@ function updateModalForState() {
       const { peerCount, roomCount, txMsgs, rxMsgs } = getPeerStats();
       const relayCount = (() => {
         try {
-          const sockets = trysteroMod?.getRelaySockets?.() || {};
+          const sockets = (trysteroMod?.getRelaySockets?.() || {}) as Record<
+            string,
+            { readyState?: number }
+          >;
           return Object.values(sockets).filter((s) => s && s.readyState === 1).length;
         } catch {
           return 0;

@@ -68,7 +68,7 @@ const DEVICES = ["PC", "COMPUTER", "DESKTOP", "LAPTOP", "MACHINE", "BOX", "RIG",
 // like a magazine ad than a hostname the kid would actually type.
 const NUMBERS = ["2", "3", "4", "99", "00", "01", "02", "03", "04", "05"];
 
-function pick(arr: string | any[]) {
+function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 

@@ -10,15 +10,19 @@
 
 const STORAGE_KEY = "cb.window-geoms";
 
-function readAll() {
+type GeomRecord = { left: number; top: number; width: number; height: number };
+
+function readAll(): Record<string, GeomRecord | undefined> {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+    // JSON.parse("null") → null → {}: same result the untyped
+    // JSON.parse(null) coercion produced for a missing key.
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") || {};
   } catch {
     return {};
   }
 }
 
-function writeAll(all: any) {
+function writeAll(all: Record<string, GeomRecord | undefined>) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
   } catch {
@@ -34,7 +38,7 @@ export function loadGeom(key: string | number) {
   return g;
 }
 
-export function saveGeom(key: string | number, geom: { left: number; top: number; width: number; height: number; }) {
+export function saveGeom(key: string | number, geom: GeomRecord) {
   if (!key) return;
   const all = readAll();
   all[key] = geom;

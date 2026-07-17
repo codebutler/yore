@@ -19,7 +19,21 @@ const KEY = "me";
 const LEGACY_DB_NAME = "cb-chat";
 const LEGACY_STORE = "identity";
 
-let dbPromise: Promise<unknown> = null;
+// The persisted identity record. Written by identity.ts (which owns the
+// shape); this layer only stores/retrieves it. Legacy records may lack
+// the newer optional fields.
+export interface IdentityRecord {
+  signingPubkey: string;
+  signingPrivKey: Uint8Array<ArrayBuffer>;
+  ecdhPubkey: string;
+  ecdhPrivKey: Uint8Array<ArrayBuffer>;
+  screenName: string | null;
+  profile?: string;
+  prefs?: Record<string, string | boolean | Record<string, unknown>>;
+  createdTs?: number;
+}
+
+let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openDb() {
   if (dbPromise) return dbPromise;
@@ -35,7 +49,7 @@ function openDb() {
   return dbPromise;
 }
 
-function reqP(req: { onsuccess: () => void; result: unknown; onerror: () => void; error: any; }) {
+function reqP<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -59,7 +73,7 @@ async function readLegacyIdentity() {
   // user's cb-chat DB is at a higher version, this would fail; the
   // catch below treats that as "no legacy" and we move on.
   try {
-    const db = await new Promise((resolve, reject) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const r = indexedDB.open(LEGACY_DB_NAME, 1);
       r.onsuccess = () => resolve(r.result);
       r.onerror = () => reject(r.error);
@@ -69,7 +83,9 @@ async function readLegacyIdentity() {
       db.close();
       return null;
     }
-    const rec = await reqP(db.transaction(LEGACY_STORE).objectStore(LEGACY_STORE).get(KEY));
+    const rec = await reqP<IdentityRecord | undefined>(
+      db.transaction(LEGACY_STORE).objectStore(LEGACY_STORE).get(KEY),
+    );
     db.close();
     return rec || null;
   } catch (e) {
@@ -78,9 +94,11 @@ async function readLegacyIdentity() {
   }
 }
 
-export async function getIdentity() {
+export async function getIdentity(): Promise<IdentityRecord | null> {
   const db = await openDb();
-  const rec = await reqP(db.transaction(STORE).objectStore(STORE).get(KEY));
+  const rec = await reqP<IdentityRecord | undefined>(
+    db.transaction(STORE).objectStore(STORE).get(KEY),
+  );
   if (rec) return rec;
   // Empty new DB — try the one-time legacy migration.
   const legacy = await readLegacyIdentity();
@@ -91,7 +109,7 @@ export async function getIdentity() {
   return null;
 }
 
-export async function setIdentity(rec: unknown) {
+export async function setIdentity(rec: IdentityRecord) {
   const db = await openDb();
   return reqP(db.transaction(STORE, "readwrite").objectStore(STORE).put(rec, KEY));
 }

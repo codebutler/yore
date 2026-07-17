@@ -16,7 +16,7 @@ import { isVertical } from "./edge.ts";
 
 // Drop the `.drop-before` / `.drop-after` indicator off every item in the
 // strip. `strip` may be null (init order races) — then this is a no-op.
-export function clearDropIndicators(strip: Element, itemSelector: string) {
+export function clearDropIndicators(strip: Element | null, itemSelector: string) {
   if (!strip) return;
   for (const el of strip.querySelectorAll(
     `${itemSelector}.drop-before, ${itemSelector}.drop-after`,
@@ -39,16 +39,20 @@ export function clearDropIndicators(strip: Element, itemSelector: string) {
  *   `itemSelector` matches sibling items for indicator clearing; `getId`
  *   reads an item's stable id; `onReorder` performs the move.
  */
-export function wireDragReorder(el: HTMLElement, opts: {
-        strip: () => Element | null;
-        mime: string;
-        itemSelector: string;
-        getId: (el: HTMLElement) => string;
-        onReorder: (srcId: string, targetId: string, after: boolean) => void;
-    }) {
+export function wireDragReorder(
+  el: HTMLElement,
+  opts: {
+    strip: () => Element | null;
+    mime: string;
+    itemSelector: string;
+    getId: (el: HTMLElement) => string;
+    onReorder: (srcId: string, targetId: string, after: boolean) => void;
+  },
+) {
   const { strip, mime, itemSelector, getId, onReorder } = opts;
   el.draggable = true;
   el.addEventListener("dragstart", (ev) => {
+    if (!ev.dataTransfer) return;
     ev.dataTransfer.setData(mime, getId(el));
     ev.dataTransfer.effectAllowed = "move";
     el.classList.add("dragging");
@@ -58,7 +62,7 @@ export function wireDragReorder(el: HTMLElement, opts: {
     clearDropIndicators(strip(), itemSelector);
   });
   el.addEventListener("dragover", (ev) => {
-    if (!ev.dataTransfer.types.includes(mime)) return;
+    if (!ev.dataTransfer || !ev.dataTransfer.types.includes(mime)) return;
     ev.preventDefault();
     ev.dataTransfer.dropEffect = "move";
     const rect = el.getBoundingClientRect();
@@ -71,11 +75,11 @@ export function wireDragReorder(el: HTMLElement, opts: {
   });
   el.addEventListener("dragleave", (ev) => {
     // Only clear if leaving the item entirely, not entering a child.
-    if (el.contains(/** @type {Node | null} */ (ev.relatedTarget))) return;
+    if (el.contains(ev.relatedTarget as Node | null)) return;
     el.classList.remove("drop-before", "drop-after");
   });
   el.addEventListener("drop", (ev) => {
-    if (!ev.dataTransfer.types.includes(mime)) return;
+    if (!ev.dataTransfer || !ev.dataTransfer.types.includes(mime)) return;
     ev.preventDefault();
     ev.stopPropagation();
     const srcId = ev.dataTransfer.getData(mime);

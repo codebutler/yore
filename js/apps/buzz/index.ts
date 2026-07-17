@@ -278,7 +278,7 @@ export function create() {
     // resolves any app id), so this stays implicit-any at the dynamic-import
     // boundary — same posture as currentIdentity()'s untyped-JS calls below.
     const cardsMod = await loadAppModule("cards");
-    await cardsMod.show({ focusCardId: card.id });
+    await cardsMod.show?.({ focusCardId: card.id });
   }
 
   async function warnAction(pubkey: string): Promise<void> {
@@ -416,8 +416,8 @@ export function create() {
       await alertDialog("That user is missing encryption key.");
       return;
     }
-    const id = currentIdentity();
-    const inner = { roomSlug: slug, fromName: id.screenName, password, ts: Date.now() };
+    const id = currentIdentity()!;
+    const inner = { roomSlug: slug, fromName: id.screenName!, password, ts: Date.now() };
     const envelope = await encryptForPeer(inner, id.ecdhPrivateKey, rec.ecdhPubkey);
     const sig = await sign(envelope, id.signingPrivateKey);
     const actions = getLobbyActions();
@@ -550,15 +550,15 @@ export function create() {
 
   function recordFor(peerId: PeerTarget): { pubkey: string; screenName: string } | null {
     if (peerId === SELF) {
-      const me = currentIdentity();
-      return { pubkey: me.signingPubkey, screenName: me.screenName };
+      const me = currentIdentity()!;
+      return { pubkey: me.signingPubkey, screenName: me.screenName! };
     }
     return getRecord(peerId);
   }
 
   const autoRepliedThisSession = new Set<string>();
   async function maybeAutoReplyAway(targetPubkey: string, peerId: PeerTarget): Promise<void> {
-    const id = currentIdentity();
+    const id = currentIdentity()!;
     const presence = await import("../../buzz/presence.ts");
     if (presence.getStatus() !== "away") return;
     const awayMsg = presence.getAwayMessage();
@@ -608,7 +608,7 @@ export function create() {
         buddy: rec.pubkey,
       });
       // Auto-ack.
-      const id = currentIdentity();
+      const id = currentIdentity()!;
       const ackPayload = { msgId: inner.msgId, ts: Date.now() };
       const ackSig = await sign(ackPayload, id.signingPrivateKey);
       try {
@@ -618,7 +618,7 @@ export function create() {
       const win = imWins.get(rec.pubkey);
       if (!win || isNew) {
         await openImWindow(rec.pubkey, { focus: false, front: false });
-        requestAttention(imWins.get(rec.pubkey));
+        requestAttention(imWins.get(rec.pubkey)!);
       } else if (!(win.classList.contains("active") && !win.classList.contains("minimized"))) {
         requestAttention(win);
       }
@@ -655,7 +655,7 @@ export function create() {
       if (!envelope || typeof envelope !== "object") return;
       const rec = getRecord(peerId);
       if (!rec || !rec.ecdhPubkey) return;
-      const id = currentIdentity();
+      const id = currentIdentity()!;
       let inner: unknown;
       try {
         inner = await decryptFromPeer(envelope as InvitePayload, id.ecdhPrivateKey, rec.ecdhPubkey);
@@ -720,7 +720,7 @@ export function create() {
     const lobby = getLobby();
     if (lobby && !signedOnSetupDone) onActionsReady(lobby);
     signedOnSetupDone = false;
-    console.log("[Buzz] your signing pubkey is:", currentIdentity().signingPubkey);
+    console.log("[Buzz] your signing pubkey is:", currentIdentity()?.signingPubkey);
     await broadcastPresence();
     if (!unsubPresence) unsubPresence = busOn(TOPIC_PRESENCE_CHANGED, onPresenceChanged);
     unsubSaver = screensaverActive.on((active: boolean, prev: boolean | undefined) => {

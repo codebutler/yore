@@ -27,7 +27,23 @@
 const DEFAULT_HEARTBEAT_MS = 15_000;
 const DEFAULT_RETRY_DELAYS = [100, 1500, 5000];
 
-export function installPresenceProtocol(room, opts) {
+// Structural view of the (instrumented) Trystero room — just the two
+// members this protocol touches. Declared as methods so any real room
+// handle satisfies it.
+interface PresenceRoom {
+  makeAction(action: string): readonly unknown[];
+  onPeerJoin(fn: (peerId: string) => void): void;
+}
+
+interface PresenceOpts<P> {
+  action?: string;
+  heartbeatMs?: number;
+  retryDelays?: number[];
+  build: () => unknown;
+  recv?: (payload: P, peerId: string) => void;
+}
+
+export function installPresenceProtocol<P = unknown>(room: PresenceRoom, opts: PresenceOpts<P>) {
   const {
     action = "presence",
     heartbeatMs = DEFAULT_HEARTBEAT_MS,
@@ -38,14 +54,17 @@ export function installPresenceProtocol(room, opts) {
   if (!room) throw new Error("installPresenceProtocol: room is required");
   if (typeof build !== "function") throw new Error("installPresenceProtocol: build is required");
 
-  const [sendPresence, recvPresence] = room.makeAction(action);
+  const [sendPresence, recvPresence] = room.makeAction(action) as [
+    (payload: unknown, target?: unknown) => unknown,
+    (fn: (payload: unknown, peerId: string) => void) => void,
+  ];
 
   // Per-room state. Cleared by stop().
-  const retryTimers = new Set();
-  let heartbeatTimer: number = null;
+  const retryTimers = new Set<ReturnType<typeof setTimeout>>();
+  let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   let stopped = false;
 
-  async function announce(targetPeerId: undefined) {
+  async function announce(targetPeerId?: string) {
     if (stopped) return;
     try {
       const payload = await build();
@@ -60,9 +79,9 @@ export function installPresenceProtocol(room, opts) {
   // handler (e.g. Buzz's chat rooms wiring recvPresence via a central
   // wireActions function) just pass build/no-recv and continue handling
   // incoming presence on their own dispatcher.
-  if (typeof recv === "function") recvPresence(recv);
+  if (typeof recv === "function") recvPresence(recv as (payload: unknown, peerId: string) => void);
 
-  room.onPeerJoin((peerId: any) => {
+  room.onPeerJoin((peerId) => {
     if (stopped) return;
     // Fast path: targeted hello to the peer who just appeared.
     announce(peerId);
@@ -88,7 +107,7 @@ export function installPresenceProtocol(room, opts) {
     // Force an immediate broadcast (or targeted send if a peerId is
     // passed). Useful for "I changed my screen name, push it now"
     // flows that shouldn't wait for the heartbeat.
-    announce(target: undefined) {
+    announce(target?: string) {
       return announce(target);
     },
     stop() {

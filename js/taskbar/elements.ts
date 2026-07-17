@@ -15,6 +15,18 @@
 // `el.setIcon(...)` exactly as before. Nothing else changes.
 
 import { paintGlyph } from "../icon-glyph.ts";
+import type { GlyphSpec } from "../icon-glyph.ts";
+
+// Expando-carrying element types stamped by the factories below — shared by
+// the consumer modules (task-buttons.ts, clock.ts, tray.ts).
+export type TaskButtonEl = HTMLElement & {
+  setLabel: (text: string) => void;
+  setIcon: (glyph: GlyphSpec | null) => void;
+};
+export type ClockEl = HTMLElement & {
+  setTime: (s: string) => void;
+  setDate: (s: string) => void;
+};
 
 // cb-taskbar itself is a pure structural host — no factory needed. It's
 // static markup in index.html; nothing ever calls createElement("cb-taskbar").
@@ -70,16 +82,12 @@ export function createQuickLaunchIcon() {
   return el;
 }
 
-/**
- * @param {string|Record<string, unknown>|null} glyph Accepts any spec
- *   paintGlyph understands: a px-* class string, a { base, overlay? }
- *   composed spec, a { img } blueprint raster, or an { avatarImg } full-color
- *   raster (Buzz identicons). Null/empty clears the slot — it still
- *   occupies its reserved width for layout stability.
- * @param {HTMLElement} el
- */
-function setTaskButtonIcon(el: HTMLElement, glyph: string | Record<string, unknown> | null) {
-  const glyphEl = el.querySelector(".cb-task-glyph");
+// `glyph` accepts any spec paintGlyph understands: a px-* class string, a
+// { base, overlay? } composed spec, a { img } blueprint raster, or an
+// { avatarImg } full-color raster (Buzz identicons). Null/empty clears the
+// slot — it still occupies its reserved width for layout stability.
+function setTaskButtonIcon(el: HTMLElement, glyph: GlyphSpec | null) {
+  const glyphEl = el.querySelector<HTMLElement>(".cb-task-glyph");
   if (!glyphEl) return;
   glyphEl.className = "cb-task-glyph";
   glyphEl.replaceChildren();
@@ -91,11 +99,8 @@ function setTaskButtonIcon(el: HTMLElement, glyph: string | Record<string, unkno
   paintGlyph(glyphEl, glyph);
 }
 
-/**
- * @returns {HTMLElement & { setLabel: (text: string) => void, setIcon: (glyph: unknown) => void }}
- */
-export function createTaskButton(): HTMLElement & { setLabel: (text: string) => void; setIcon: (glyph: unknown) => void; } {
-  const el = /** @type {any} */ (document.createElement("cb-task-button"));
+export function createTaskButton(): TaskButtonEl {
+  const el = document.createElement("cb-task-button") as TaskButtonEl;
   const glyph = document.createElement("span");
   glyph.className = "cb-task-glyph";
   el.appendChild(glyph);
@@ -106,7 +111,7 @@ export function createTaskButton(): HTMLElement & { setLabel: (text: string) => 
     const labelEl = el.querySelector(".cb-task-label");
     if (labelEl) labelEl.textContent = text;
   };
-  el.setIcon = (spec: string | Record<string, unknown>) => setTaskButtonIcon(el, spec);
+  el.setIcon = (spec: GlyphSpec | null) => setTaskButtonIcon(el, spec);
   return el;
 }
 
@@ -130,11 +135,8 @@ export function createTrayIcon() {
   return el;
 }
 
-/**
- * @returns {HTMLElement & { setTime: (s: string) => void, setDate: (s: string) => void }}
- */
-export function createClock(): HTMLElement & { setTime: (s: string) => void; setDate: (s: string) => void; } {
-  const el = /** @type {any} */ (document.createElement("cb-clock"));
+export function createClock(): ClockEl {
+  const el = document.createElement("cb-clock") as ClockEl;
   const time = document.createElement("span");
   time.className = "cb-clock-time";
   const date = document.createElement("span");

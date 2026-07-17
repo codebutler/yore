@@ -419,7 +419,7 @@ export function ensurePackage(pkgId: string): Promise<string | void> {
     await installFilesCore(entry, manifest, {
       store: cacheFileStore(),
       verify: verifyBlob,
-      ui: installer.installerUI(),
+      ui: (installer as unknown as { installerUI: () => InstallDeps["ui"] }).installerUI(),
     });
   })();
   inflightFiles.set(pkgId, work);
@@ -435,14 +435,15 @@ async function wireDeps() {
   const { mountIso, ejectBySourceId } = await import("../vfs/iso-mount.ts");
   const { loadAppModule } = await import("../app-registry.ts");
   const installer = await loadAppModule("installer");
-  /** @type {InstallDeps} */
   const deps: InstallDeps = {
-    stat: vfs.stat,
+    // The vfs module's stat/write return the optional-field VfsEntry;
+    // installed-disc records satisfy DiscRecord's required fields.
+    stat: vfs.stat as InstallDeps["stat"],
     mkdirp: await makeMkdirp(vfs),
-    write: vfs.write,
+    write: vfs.write as InstallDeps["write"],
     mountIso,
     verify: verifyBlob,
-    ui: installer.installerUI(),
+    ui: (installer as unknown as { installerUI: () => InstallDeps["ui"] }).installerUI(),
     unmountExisting: ejectBySourceId,
   };
   return { deps };

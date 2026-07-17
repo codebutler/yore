@@ -290,7 +290,7 @@ function flickView(
 
     try {
       if (kind === "asciimation") await backend.load({ file });
-      else {
+      else if (path != null) {
         const url = await vfsReadURL(path);
         await backend.load({ url });
       }

@@ -161,14 +161,14 @@ export class FluidSynthBackend {
         await this.synth.seekPlayer(0);
       } catch {}
     }
-    this.playStartTime = getAudioCtx().currentTime - fromSec;
+    this.playStartTime = getAudioCtx()!.currentTime - fromSec;
     this.playing = true;
     await this.synth.playPlayer();
   }
 
   pause() {
     if (!this.synth || !this.playing) return;
-    this.pausedAt = Math.max(0, getAudioCtx().currentTime - this.playStartTime);
+    this.pausedAt = Math.max(0, getAudioCtx()!.currentTime - this.playStartTime);
     this.playing = false;
     try {
       this.synth.stopPlayer();
@@ -212,7 +212,7 @@ export class FluidSynthBackend {
       this.synth.seekPlayer(this._secToTick(toSec));
     } catch {}
     if (wasPlaying) {
-      this.playStartTime = getAudioCtx().currentTime - toSec;
+      this.playStartTime = getAudioCtx()!.currentTime - toSec;
       try {
         this.synth.playPlayer();
       } catch {}
@@ -222,7 +222,7 @@ export class FluidSynthBackend {
   }
 
   getPositionSec() {
-    if (this.playing) return Math.max(0, getAudioCtx().currentTime - this.playStartTime);
+    if (this.playing) return Math.max(0, getAudioCtx()!.currentTime - this.playStartTime);
     return this.pausedAt;
   }
 

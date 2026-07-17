@@ -17,6 +17,13 @@
 import { isMobile } from "./mobile.ts";
 import { loadOrCreate, setScreenName, current } from "./identity.ts";
 import { pushHandler } from "./keyboard.ts";
+
+// js/keyboard.ts's pushHandler handler type is mid-conversion (a call-site
+// union) — retype to the real contract: (e) => true consumes the key.
+const pushKeyHandler = pushHandler as unknown as (
+  name: string,
+  handler: (e: { key: string }) => boolean,
+) => () => void;
 import { autogenScreenName } from "./screen-names.ts";
 import { mountWindow } from "./app-mount.ts";
 import { importCss } from "./css-import.ts";
@@ -44,7 +51,8 @@ const bootSheets = [importCss(import.meta.url, "../css/boot-session.css")];
 // TypeScript section). Every panel here mounts only after `runBootSession()`
 // is called from main.js post-swControlled, so a memoized dynamic import is
 // safe — identical dodge to js/dialog.js's `loadToolkit()`.
-let toolkitPromise = null;
+type Toolkit = typeof import("../sdk/gui/toolkit.ts");
+let toolkitPromise: Promise<Toolkit> | null = null;
 function loadToolkit() {
   return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
 }
@@ -56,7 +64,7 @@ const MOBILE_WARN_KEY = "cb.boot.mobileWarningDismissed";
 // pristine, nothing-running login screen rather than a soft re-auth overlay.
 const LOGGED_OUT_KEY = "cb.session.loggedOut";
 
-let bootCurtain: HTMLDivElement = null;
+let bootCurtain: HTMLDivElement | null = null;
 
 function isLoggedOut() {
   try {
@@ -103,7 +111,19 @@ function makeCurtain() {
 // win._modalTeardown. Dismiss hooks (Esc/backdrop/×) route to onDismiss unless
 // null (a required panel can't be dismissed except by its own action). noClose
 // hides the titlebar × button.
-function mountPanel({ title, bodyEl, btns, noClose = false, onDismiss = null }) {
+function mountPanel({
+  title,
+  bodyEl,
+  btns,
+  noClose = false,
+  onDismiss = null,
+}: {
+  title: string;
+  bodyEl: HTMLElement;
+  btns: HTMLElement;
+  noClose?: boolean;
+  onDismiss?: (() => unknown) | null;
+}) {
   return mountWindow({
     app: "boot",
     title,
@@ -136,14 +156,14 @@ function mountPanel({ title, bodyEl, btns, noClose = false, onDismiss = null }) 
 // Reproduces css/cb-dialog.css's `.cb-dialog-body` exactly (16/16/18 padding,
 // 17px, line-height 1.3, pre-wrap) — the shared body-box recipe every panel
 // below starts from, mirroring js/dialog.js's `bodyBox`.
-function dialogBodyBox(Box: new () => { (): any; new(): any; padX: { (arg0: number): { (): any; new(): any; padT: { (arg0: number): { (): any; new(): any; padB: { (arg0: number): { (): any; new(): any; size: { (arg0: number): { (): any; new(): any; lineHeight: { (arg0: number): { (): any; new(): any; preWrap: { (): any; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }) {
+function dialogBodyBox(Box: Toolkit["Box"]) {
   return new Box().padX(16).padT(16).padB(18).size(17).lineHeight(1.3).preWrap();
 }
 
 // Reproduces `.cb-actions.cb-dialog-buttons` exactly (end-aligned flex row,
 // 8px gap, 0/12/12 padding) — the shared button-row recipe, mirroring
 // js/dialog.js's `btnsBox`.
-function dialogButtonsBox(Box: new () => { (): any; new(): any; flexRow: { (): { (): any; new(): any; justify: { (arg0: string): { (): any; new(): any; flexNone: { (): { (): any; new(): any; gap: { (arg0: number): { (): any; new(): any; padX: { (arg0: number): { (): any; new(): any; padB: { (arg0: number): any; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }; new(): any; }; }) {
+function dialogButtonsBox(Box: Toolkit["Box"]) {
   return new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
 }
 
@@ -153,15 +173,18 @@ function dialogButtonsBox(Box: new () => { (): any; new(): any; flexRow: { (): {
 // (Log Off) → Cancel button + dismissable; field pre-filled with the current
 // name. The field is always pre-populated and selected. When called without a
 // curtain (Log Off), creates and tears down its own curtain.
-export function showLogin({ required = true, curtain = null } = {}) {
+export function showLogin({
+  required = true,
+  curtain = null,
+}: { required?: boolean; curtain?: HTMLDivElement | null } = {}) {
   const ownCurtain = !curtain;
   const c = curtain || makeCurtain();
   // Log Off path: play the logoff chime the moment we put the curtain up,
   // BEFORE the relog panel paints. Boot path uses an existing curtain and
   // doesn't trigger logoff audio (nothing is being logged out of).
   if (ownCurtain) logoutChime();
-  return new Promise((resolve) => {
-    loadToolkit().then((tk: { Box: any; FieldLabel: any; Input: any; Button: any; Icon: any; signal: any; }) => {
+  return new Promise<void>((resolve) => {
+    loadToolkit().then((tk) => {
       const { Box, FieldLabel, Input, Button, Icon, signal } = tk;
 
       const bodyBox = dialogBodyBox(Box).cls("boot-login").minW(340);
@@ -264,9 +287,9 @@ export function showLogin({ required = true, curtain = null } = {}) {
         input.selectAll();
       });
 
-      let off: () => void = null;
+      let off: (() => void) | null = null;
       let finished = false;
-      let win: { _modalTeardown: () => void; } = /** @type {any} */ (null);
+      let win: { _modalTeardown?: () => void } | null = null;
       const disposeContent = () => {
         bodyBox.dispose();
         btnsBox.dispose();
@@ -309,9 +332,9 @@ export function showLogin({ required = true, curtain = null } = {}) {
         onDismiss: required ? null : () => finish(false),
       }).then((w) => {
         win = w;
-        off = pushHandler("boot-login", (e: { key: string; }) => {
+        off = pushKeyHandler("boot-login", (e: { key: string }) => {
           if (e.key === "Enter") {
-            if (!logOn.el.disabled) finish(true);
+            if (!(logOn.el as HTMLButtonElement).disabled) finish(true);
             return true;
           }
           if (e.key === "Escape" && !required) {
@@ -336,14 +359,16 @@ async function factoryReset() {
     if (typeof indexedDB.databases === "function") {
       const dbs = await indexedDB.databases();
       await Promise.all(
-        dbs.map(
-          (d) =>
-            d.name &&
-            new Promise((res) => {
-              const r = indexedDB.deleteDatabase(d.name);
+        dbs.map((d) => {
+          const name = d.name;
+          return (
+            name &&
+            new Promise<void>((res) => {
+              const r = indexedDB.deleteDatabase(name);
               r.onsuccess = r.onerror = r.onblocked = () => res();
-            }),
-        ),
+            })
+          );
+        }),
       );
     }
   } catch (e) {
@@ -392,8 +417,8 @@ export function showLogOffDialog() {
   const c = makeCurtain();
   logoutChime();
 
-  return new Promise((resolve) => {
-    loadToolkit().then((tk: { Box: any; Para: any; Select: any; Button: any; fg: any; signal: any; }) => {
+  return new Promise<void>((resolve) => {
+    loadToolkit().then((tk) => {
       const { Box, Para, Select, Button, fg, signal } = tk;
 
       const bodyBox = dialogBodyBox(Box);
@@ -414,7 +439,7 @@ export function showLogOffDialog() {
       bodyBox.child(desc);
 
       const syncDesc = () => {
-        desc.text(ACTIONS[select.getValue()].desc);
+        desc.text(ACTIONS[select.getValue() as keyof typeof ACTIONS].desc);
       };
       syncDesc();
       select.onChange(syncDesc);
@@ -424,9 +449,9 @@ export function showLogOffDialog() {
       const ok = new Button("OK").dialog({ primary: true });
       btnsBox.child(cancel).child(ok);
 
-      let off: () => void = null;
+      let off: (() => void) | null = null;
       let finished = false;
-      let win: { _modalTeardown: () => void; } = /** @type {any} */ (null);
+      let win: { _modalTeardown?: () => void } | null = null;
       const close = () => {
         if (off) off();
         bodyBox.dispose();
@@ -437,7 +462,7 @@ export function showLogOffDialog() {
       const finish = async (commit: boolean) => {
         if (finished) return;
         finished = true;
-        const action = ACTIONS[select.getValue()];
+        const action = ACTIONS[select.getValue() as keyof typeof ACTIONS];
         // Tear the panel + curtain down before running the action: each action
         // mounts its own UI (relog curtain, lock, reset reload) on a clean stage.
         close();
@@ -454,7 +479,7 @@ export function showLogOffDialog() {
         onDismiss: () => finish(false),
       }).then((w) => {
         win = w;
-        off = pushHandler("boot-logoff", (e: { key: string; }) => {
+        off = pushKeyHandler("boot-logoff", (e: { key: string }) => {
           if (e.key === "Enter") {
             finish(true);
             return true;
@@ -482,8 +507,8 @@ function mobileWarningDismissed() {
 // Retro "your display may be too small" notice. Single OK button plus an
 // unchecked "Don't show this again" checkbox that persists suppression.
 function showMobileWarning() {
-  return new Promise((resolve) => {
-    loadToolkit().then((tk: { Box: any; Para: any; Checkbox: any; Button: any; }) => {
+  return new Promise<void>((resolve) => {
+    loadToolkit().then((tk) => {
       const { Box, Para, Checkbox, Button } = tk;
 
       const bodyBox = dialogBodyBox(Box);
@@ -506,9 +531,9 @@ function showMobileWarning() {
       const ok = new Button("OK").dialog({ primary: true });
       btnsBox.child(ok);
 
-      let off: () => void = null;
+      let off: (() => void) | null = null;
       let finished = false;
-      let win: { _modalTeardown: () => void; } = /** @type {any} */ (null);
+      let win: { _modalTeardown?: () => void } | null = null;
       const finish = () => {
         if (finished) return;
         finished = true;
@@ -532,7 +557,7 @@ function showMobileWarning() {
         onDismiss: finish,
       }).then((w) => {
         win = w;
-        off = pushHandler("boot-mobile-warning", (e: { key: string; }) => {
+        off = pushKeyHandler("boot-mobile-warning", (e: { key: string }) => {
           if (e.key === "Enter" || e.key === "Escape") {
             finish();
             return true;

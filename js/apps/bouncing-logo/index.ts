@@ -51,7 +51,7 @@ export function create() {
     flashUntil = 0;
     getIdentity()
       .then((id) => {
-        identity = id;
+        identity = id as { hostname: string };
       })
       .catch(() => {});
     unregister = registerLayer(draw);

@@ -525,7 +525,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     const canvas = vizCanvas;
     const analyserFFT = getAnalyserFFT();
     const analyserWave = getAnalyserWave();
-    if (!canvas || !analyserFFT) return;
+    if (!canvas || !analyserFFT || !analyserWave) return;
     ensureVizCanvas();
     const ctx = canvas.getContext("2d")!;
     const W = canvas.clientWidth;

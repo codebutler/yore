@@ -54,7 +54,7 @@ export interface CalendarEventRecord extends CalEvent {
 
 interface CacheSlot {
   id: string;
-  inodeId: unknown;
+  inodeId: string;
   event: CalendarEventRecord;
 }
 
@@ -122,7 +122,7 @@ export async function loadAll(): Promise<CalendarEventRecord[]> {
     await ensureRoot();
     const items = await vfsList(ROOT).catch(() => []);
     for (const entry of items) {
-      if (entry.type === "folder") continue;
+      if (entry.type === "folder" || entry.id == null) continue;
       try {
         const rec = await readById(entry.id);
         const event = eventFromRecord(rec);
@@ -160,7 +160,7 @@ export async function createEvent(
   const name = sanitizeName(event.title);
   const path = await uniquePath(`${ROOT}/${name}`);
   const entry = await vfsWrite(path, recordFor(event));
-  cache.set(id, { id, inodeId: entry.id, event });
+  cache.set(id, { id, inodeId: entry.id!, event }); // fresh write always yields an inode id
   busEmit(TOPIC_EVENTS_CHANGED, { kind: "create", id, event });
   return event;
 }

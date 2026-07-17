@@ -339,7 +339,10 @@ export function createArchiverStore(): ArchiverStore {
 
     // Extract into a fresh <archive-name>/ subfolder so we never clobber
     // existing files (WinRAR's "extract to <name>\" default).
-    const folderName = await uniqueName(dest as string, baseNameNoExt(archiveName.get()));
+    const folderName = (await uniqueName(
+      dest as string,
+      baseNameNoExt(archiveName.get()),
+    )) as string;
     const root = joinPath(dest as string, folderName);
     try {
       await mkdir(root);

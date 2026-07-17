@@ -213,6 +213,66 @@ import { hostModal, createModalHost, attachSheet } from "./window-manager/dialog
 import { APPS, registerWindow } from "./app-registry.ts";
 import { loadGeom, saveGeom } from "./window-geom-store.ts";
 import { DocumentCfg } from "./document-window.ts";
+import type { WindowEl } from "./window-manager/window-el.ts";
+
+// The manifest shape mountWindow accepts — one field per documented option
+// in the header comment above. Kept permissive (all optional except app +
+// title + body come from real call sites) since legacy .js callers are
+// loosely checked.
+type BodyNode = Node | Node[] | null | undefined;
+export interface WindowManifest {
+  app: string;
+  title: string;
+  label?: string;
+  labelSuffix?: string;
+  minId?: string;
+  minimized?: boolean;
+  noResize?: boolean;
+  resizeY?: boolean;
+  noClose?: boolean;
+  noMinimize?: boolean;
+  noMaximize?: boolean;
+  noTitlebar?: boolean;
+  dragAnywhere?: boolean;
+  noActivate?: boolean;
+  noTaskButton?: boolean;
+  utility?: boolean;
+  skin?: string;
+  sticky?: boolean;
+  alwaysOnTop?: boolean;
+  modal?: boolean;
+  sheet?: HTMLElement | null;
+  layeredBase?: boolean;
+  classNames?: string;
+  trayId?: string;
+  aspectBody?: string;
+  minWidth?: number;
+  minHeight?: number;
+  width?: number | null;
+  height?: number | null;
+  center?: boolean;
+  startClosed?: boolean;
+  userClosed?: boolean;
+  group?: string;
+  groupLead?: boolean;
+  dockTo?: string;
+  dockSide?: "left" | "right" | "top" | "bottom";
+  dockAlign?: "start" | "center" | "end";
+  onClose?: (win?: unknown) => unknown;
+  /** Legacy no-op — shadow isolation is mandatory now, but callers still
+   *  pass the flag. Accepted so those manifests keep type-checking. */
+  isolated?: boolean;
+  document?: DocumentCfg | null;
+  singleton?: boolean;
+  instanceKey?: string | number | null;
+  rememberGeom?: boolean;
+  body?: BodyNode | Promise<BodyNode> | (() => BodyNode | Promise<BodyNode>);
+  styles?: Array<CSSStyleSheet | Promise<CSSStyleSheet>>;
+  // `never` params so any callback shape is accepted — callers type `win`
+  // as their own structural window view (gui-app's CbWindow, document apps'
+  // opaque handles). The mount path invokes it as (WindowEl, ShadowRoot).
+  setup?: (win: never, root: never) => unknown;
+}
 
 // Cascade tracker for lazy-mounted windows. Each new window without an
 // explicit position lands a step down-right from the previous one, so
@@ -250,9 +310,15 @@ function cascadePosition() {
 // one mount). Stale entries (cb-window removed from the DOM by
 // maybeQuit's sweep) are detected via isConnected and rebuilt on
 // the next call.
-const cachedWindows = new Map();
+type CacheEntry = WindowEl | Promise<WindowEl>;
+const cachedWindows = new Map<string, CacheEntry>();
 
-function cacheKey(manifest: { instanceKey: null; app: any; singleton: any; }) {
+// A cache entry is either the live window or the still-pending mount.
+function isPending(entry: CacheEntry): entry is Promise<WindowEl> {
+  return typeof (entry as { then?: unknown }).then === "function";
+}
+
+function cacheKey(manifest: WindowManifest) {
   if (manifest.instanceKey != null) return `${manifest.app}:${manifest.instanceKey}`;
   if (manifest.singleton) return manifest.app;
   return null;
@@ -263,7 +329,7 @@ function cacheKey(manifest: { instanceKey: null; app: any; singleton: any; }) {
 // last user-applied position / size remembered across reloads. Apps with
 // their own storage scheme (Stickies persists into the VFS record so
 // geom syncs across peers) opt out via `rememberGeom: false`.
-function persistKey(manifest: { rememberGeom: boolean; }) {
+function persistKey(manifest: WindowManifest) {
   if (manifest.rememberGeom === false) return null;
   return cacheKey(manifest);
 }
@@ -273,10 +339,10 @@ function persistKey(manifest: { rememberGeom: boolean; }) {
 // the mount is still pending, or the window has been removed from the
 // DOM. Use this when you need to check for an existing instance
 // (e.g. focus-vs-reopen flows) without triggering a fresh mount.
-export function getInstanceWindow(appId: string, instanceKey: null) {
+export function getInstanceWindow(appId: string, instanceKey?: string | number | null) {
   const key = instanceKey != null ? `${appId}:${instanceKey}` : appId;
   const entry = cachedWindows.get(key);
-  if (!entry || typeof entry.then === "function") return null;
+  if (!entry || isPending(entry)) return null;
   return entry.isConnected ? entry : null;
 }
 
@@ -291,7 +357,7 @@ export function getSingletonWindow(appId: string) {
 // initial-folder cache key can outlive its meaning). The next
 // mountWindow with the same key will then mount fresh instead of
 // returning the navigated-away window.
-export function clearInstanceCache(appId: any, instanceKey: null) {
+export function clearInstanceCache(appId: string, instanceKey?: string | number | null) {
   const key = instanceKey != null ? `${appId}:${instanceKey}` : appId;
   cachedWindows.delete(key);
 }
@@ -300,17 +366,17 @@ export function clearInstanceCache(appId: any, instanceKey: null) {
 // pending mounts and detached entries. Used by apps that need to walk
 // every open instance (e.g. flushing all paint canvases on pagehide).
 export function getAllInstanceWindows(appId: string) {
-  const out = [];
+  const out: WindowEl[] = [];
   const prefix = appId + ":";
   for (const [key, entry] of cachedWindows) {
     if (key !== appId && !key.startsWith(prefix)) continue;
-    if (!entry || typeof entry.then === "function") continue;
+    if (!entry || isPending(entry)) continue;
     if (entry.isConnected) out.push(entry);
   }
   return out;
 }
 
-export async function mountWindow(manifest) {
+export async function mountWindow(manifest: WindowManifest) {
   if (!manifest.app) {
     throw new Error(
       "mountWindow: `app` is required (drives taskbar icon, CSS @scope, and process registration)",
@@ -338,7 +404,7 @@ export async function mountWindow(manifest) {
   return doMountWindow(manifest);
 }
 
-async function doMountWindow(manifest: { title: any; label: any; labelSuffix: any; group: any; groupLead: any; minId: any; dockTo: any; dockSide: any; dockAlign: any; noResize: any; resizeY: any; noClose: any; noMinimize: any; noMaximize: any; noTitlebar: any; dragAnywhere: any; noActivate: any; noTaskButton: any; utility: any; skin: any; sticky: any; alwaysOnTop: any; minWidth: any; minHeight: any; aspectBody: any; document: DocumentCfg; minimized: any; app: string; classNames: any; instanceKey: null; trayId: string; startClosed: any; userClosed: any; onClose: any; width: null; height: null; body: () => any; styles: (CSSStyleSheet | Promise<CSSStyleSheet>)[]; layeredBase: any; modal: any; sheet: any; center: any; setup: (arg0: HTMLElement, arg1: any) => any; }) {
+async function doMountWindow(manifest: WindowManifest) {
   // Dynamically imported (never a static top-level import of this .js file)
   // because window-surface.ts is a `.ts` module: a static import would pull
   // it into app-mount.js's eagerly-loaded module graph (app-mount.js is
@@ -395,7 +461,7 @@ async function doMountWindow(manifest: { title: any; label: any; labelSuffix: an
     documentIcon: manifest.document ? manifest.document.fileIcon : undefined,
     minimized: manifest.minimized,
   });
-  const win = surface.el;
+  const win = surface.el as WindowEl;
 
   win.setAttribute("app", manifest.app);
   // Extra CSS classes (e.g. dialog windows tag themselves 'cb-dialog' so the
@@ -442,7 +508,7 @@ async function doMountWindow(manifest: { title: any; label: any; labelSuffix: an
   // must stay an integer multiple of a fixed frame (TIC-80's 256×144),
   // and grid-rounding the height would reintroduce letterbox slivers.
   // The resize handler preserves the ratio from then on.
-  const snapSize = manifest.aspectBody ? (v: any) => v : snap;
+  const snapSize = manifest.aspectBody ? (v: number) => v : snap;
   if (manifest.width != null) win.style.width = snapSize(manifest.width) + "px";
   if (manifest.height != null) win.style.height = snapSize(manifest.height) + "px";
   // Restore persisted geometry before the cascade/center fallback so the
@@ -480,8 +546,11 @@ async function doMountWindow(manifest: { title: any; label: any; labelSuffix: an
   // `mountToContent` attaches the shadow (below), mirroring cb-window's old
   // "append light-DOM children before connect, connectedCallback wraps them
   // in <cb-body>" timing.
-  let bodyNode = typeof manifest.body === "function" ? manifest.body() : manifest.body;
-  if (bodyNode && typeof bodyNode.then === "function") bodyNode = await bodyNode;
+  const rawBody = typeof manifest.body === "function" ? manifest.body() : manifest.body;
+  const bodyNode =
+    rawBody && typeof (rawBody as Promise<BodyNode>).then === "function"
+      ? await (rawBody as Promise<BodyNode>)
+      : (rawBody as BodyNode);
   if (Array.isArray(bodyNode)) {
     for (const n of bodyNode) if (n) surface.appendBodyNode(n);
   } else if (bodyNode) {
@@ -512,17 +581,15 @@ async function doMountWindow(manifest: { title: any; label: any; labelSuffix: an
     // helper) can reach it.
     const host = createModalHost();
     surface.mountToContent(host);
-    const w = /** @type {any} */ (win);
-    w._modalTeardown = hostModal(win, host, { onDismiss: () => w._onDialogDismiss?.() });
+    win._modalTeardown = hostModal(win, host, { onDismiss: () => win._onDialogDismiss?.() });
   } else {
     surface.mountToContent();
     // Sheet: a non-modal window visually attached to a parent window (dim +
     // inert parent body + geometry-follow). Dismiss/teardown wiring mirrors
     // the modal path so the dialog helper handles both uniformly.
     if (manifest.sheet) {
-      const w = /** @type {any} */ (win);
-      w._sheetTeardown = attachSheet(win, manifest.sheet, {
-        onDismiss: () => w._onDialogDismiss?.(),
+      win._sheetTeardown = attachSheet(win, manifest.sheet, {
+        onDismiss: () => win._onDialogDismiss?.(),
       });
     }
   }
@@ -531,15 +598,18 @@ async function doMountWindow(manifest: { title: any; label: any; labelSuffix: an
   // WindowSurface's constructor (before mount), so .cb-title is already in
   // the DOM by this point.
   if (manifest.document) {
+    // Capture the narrowed cfg — the awaited import (and the deferred click
+    // callback below) would otherwise reset TS's property narrowing.
+    const docCfg = manifest.document;
     const {
       installDocumentClose,
       installDocumentRename,
       installDocumentDirtyTracking,
       openDocumentMenu,
     } = await import("./document-window.ts");
-    installDocumentClose(win, manifest.document);
-    installDocumentRename(win, manifest.document);
-    installDocumentDirtyTracking(win, manifest.document);
+    installDocumentClose(win, docCfg);
+    installDocumentRename(win, docCfg);
+    installDocumentDirtyTracking(win, docCfg);
     const titleEl = win.querySelector("cb-titlebar > .cb-title");
     if (titleEl) {
       // Single click → menu. Double click on the label → rename. The
@@ -554,7 +624,7 @@ async function doMountWindow(manifest: { title: any; label: any; labelSuffix: an
         if (win._docClickTimer) clearTimeout(win._docClickTimer);
         win._docClickTimer = setTimeout(() => {
           win._docClickTimer = null;
-          openDocumentMenu(win, manifest.document, titleEl);
+          openDocumentMenu(win, docCfg, titleEl);
         }, 250);
       });
     }
@@ -657,7 +727,11 @@ async function doMountWindow(manifest: { title: any; label: any; labelSuffix: an
     maximizeWindow(win);
   }
   if (typeof manifest.setup === "function") {
-    await manifest.setup(win, win.$root);
+    // Every window body is shadow-isolated, so $root is always a ShadowRoot
+    // by this point (WindowSurface attaches it during mountToContent). The
+    // cast mirrors WindowManifest.setup's never-param declaration.
+    const setup = manifest.setup as (w: WindowEl, root: ShadowRoot) => unknown;
+    await setup(win, win.$root as ShadowRoot);
   }
   return win;
 }
@@ -670,7 +744,7 @@ async function doMountWindow(manifest: { title: any; label: any; labelSuffix: an
 // Task-buttons (and any future window-list renderer) read this via a
 // MutationObserver on the `data-icon-img` attribute, so the taskbar
 // refreshes on every change. Pass null/undefined to clear.
-export function setWindowIcon(win: { dataset: { iconImg: any; }; }, imageUrl: any) {
+export function setWindowIcon(win: WindowEl | null | undefined, imageUrl?: string | null) {
   if (!win) return;
   if (imageUrl) win.dataset.iconImg = imageUrl;
   else delete win.dataset.iconImg;

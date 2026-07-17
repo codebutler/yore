@@ -28,22 +28,31 @@
 
 import { CELL } from "../state.ts";
 import { storage } from "../app-state.ts";
-import { WINDOW_SEL } from "./window-el.ts";
+import { WINDOW_SEL, type WindowEl } from "./window-el.ts";
 import { registerReflowCluster } from "./index.ts";
+
+// app-state.ts's setJson still carries a mechanically-inferred value union
+// from the JSDoc→TS conversion (fixed in its own batch); erase it at this
+// import seam — this module stores plain JSON-able snapshot objects.
+const setJson = storage.setJson as (key: string, value: unknown) => void;
+
+// Every cluster member query returns window elements, not bare Elements.
+function queryMembers(sel: string): WindowEl[] {
+  return [...document.querySelectorAll<WindowEl>(sel)];
+}
 
 // Per-cluster dock topology persistence. After a drag re-attach we
 // snapshot every subordinate's {dockTo, dockSide} keyed by title; on
 // app mount the cluster owner calls restoreClusterDocks(group) to
 // apply it before layout runs. Entries whose dock-to references a
 // missing title are skipped so renames don't orphan windows.
-const DOCKS_KEY = (group: any) => `cb-docks:${group}`;
-function restoreClusterDocks(groupName: any) {
+const DOCKS_KEY = (group: string) => `cb-docks:${group}`;
+type DockSnapshot = Record<string, { dockTo: string; dockSide: string; dockAlign?: string }>;
+function restoreClusterDocks(groupName: string | null | undefined) {
   if (!groupName) return;
-  const snapshot = storage.getJson(DOCKS_KEY(groupName), null);
+  const snapshot = storage.getJson(DOCKS_KEY(groupName), null) as DockSnapshot | null;
   if (!snapshot) return;
-  const members = /** @type {HTMLElement[]} */ ([
-    ...document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]`),
-  ]);
+  const members = queryMembers(`${WINDOW_SEL}[group="${groupName}"]`);
   const byTitle = new Map(members.map((m) => [m.getAttribute("name"), m]));
   for (const [title, entry] of Object.entries(snapshot)) {
     const el = byTitle.get(title);
@@ -60,27 +69,23 @@ function restoreClusterDocks(groupName: any) {
 // the dock-topology persistence above. Restore overrides the mount-time
 // `userClosed` default so a panel the user opened last session comes
 // back open on next launch.
-const OPEN_KEY = (group: any) => `cb-open:${group}`;
-function saveClusterOpenState(groupName: any) {
+const OPEN_KEY = (group: string) => `cb-open:${group}`;
+function saveClusterOpenState(groupName: string | null | undefined) {
   if (!groupName) return;
-  const members = /** @type {NodeListOf<HTMLElement>} */ (
-    document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]`)
-  );
-  const snapshot = {};
+  const members = queryMembers(`${WINDOW_SEL}[group="${groupName}"]`);
+  const snapshot: Record<string, 0 | 1> = {};
   for (const m of members) {
     const title = m.getAttribute("name");
     if (!title || m.hasAttribute("group-lead")) continue;
     snapshot[title] = m.dataset.userClosed ? 1 : 0;
   }
-  storage.setJson(OPEN_KEY(groupName), snapshot);
+  setJson(OPEN_KEY(groupName), snapshot);
 }
-function restoreClusterOpenState(groupName: any) {
+function restoreClusterOpenState(groupName: string | null | undefined) {
   if (!groupName) return;
-  const snapshot = storage.getJson(OPEN_KEY(groupName), null);
+  const snapshot = storage.getJson(OPEN_KEY(groupName), null) as Record<string, number> | null;
   if (!snapshot) return;
-  const members = /** @type {HTMLElement[]} */ ([
-    ...document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]`),
-  ]);
+  const members = queryMembers(`${WINDOW_SEL}[group="${groupName}"]`);
   const byTitle = new Map(members.map((m) => [m.getAttribute("name"), m]));
   for (const [title, closed] of Object.entries(snapshot)) {
     const el = byTitle.get(title);
@@ -134,10 +139,8 @@ function dockTitle(m: Element) {
 // collecting the drag subtree — mirrors cb-window.js's classic
 // `_wireDrag`, which called this so dragging the lead of a freshly-mounted
 // (not-yet-laid-out) cluster still carries its legacy bottom-chain.
-export function ensureDefaultDocks(groupName: any) {
-  const all = /** @type {HTMLElement[]} */ ([
-    ...document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]`),
-  ]);
+export function ensureDefaultDocks(groupName: string) {
+  const all = queryMembers(`${WINDOW_SEL}[group="${groupName}"]`);
   const lead = all.find((m) => m.hasAttribute("group-lead"));
   if (!lead) return;
   const missing = all.filter((m) => m !== lead && !m.dataset.dockTo && !m.dataset.detached);
@@ -145,7 +148,9 @@ export function ensureDefaultDocks(groupName: any) {
   missing.sort((a, b) => (parseFloat(a.style.top) || 0) - (parseFloat(b.style.top) || 0));
   let prev = lead;
   for (const m of missing) {
-    m.dataset.dockTo = dockTitle(prev);
+    // Every mounted window carries a `name` attribute (mountWindow requires
+    // `title`), so the null branch of getAttribute never happens here.
+    m.dataset.dockTo = dockTitle(prev) as string;
     m.dataset.dockSide = "bottom";
     prev = m;
   }
@@ -154,17 +159,17 @@ export function ensureDefaultDocks(groupName: any) {
 // Cycle guard for re-attach: a window can't re-dock onto one of its own
 // descendants without creating an infinite layout loop. Ported verbatim
 // from cb-window.js@74837b40's `isDescendantOf`.
-export function isDescendantOf(candidate: Element, ancestor: { getAttribute: (arg0: string) => any; }) {
+export function isDescendantOf(candidate: HTMLElement, ancestor: HTMLElement) {
   const group = ancestor.getAttribute("group");
   if (!group) return false;
   const ancestorTitle = dockTitle(ancestor);
-  let cur = /** @type {HTMLElement | null} */ (candidate);
-  const seen = new Set();
+  let cur: HTMLElement | null = candidate;
+  const seen = new Set<HTMLElement>();
   while (cur && cur.dataset.dockTo && !seen.has(cur)) {
     if (cur.dataset.dockTo === ancestorTitle) return true;
     seen.add(cur);
-    cur = /** @type {HTMLElement | null} */ (
-      document.querySelector(`${WINDOW_SEL}[group="${group}"][name="${cur.dataset.dockTo}"]`)
+    cur = document.querySelector<HTMLElement>(
+      `${WINDOW_SEL}[group="${group}"][name="${cur.dataset.dockTo}"]`,
     );
   }
   return false;
@@ -179,13 +184,11 @@ export function isDescendantOf(candidate: Element, ancestor: { getAttribute: (ar
 // always included, so dragging a detached window still moves that
 // window. Ported verbatim from cb-window.js@74837b40's
 // `collectDockSubtree`.
-export function collectDockSubtree(node: { getAttribute: (arg0: string) => any; }) {
+export function collectDockSubtree(node: WindowEl) {
   const group = node.getAttribute("group");
   if (!group) return [node];
-  const all = /** @type {HTMLElement[]} */ ([
-    ...document.querySelectorAll(`${WINDOW_SEL}[group="${group}"]`),
-  ]);
-  const out = [node];
+  const all = queryMembers(`${WINDOW_SEL}[group="${group}"]`);
+  const out: WindowEl[] = [node];
   for (let i = 0; i < out.length; i++) {
     const cur = out[i];
     const curTitle = dockTitle(cur);
@@ -204,19 +207,19 @@ export function collectDockSubtree(node: { getAttribute: (arg0: string) => any; 
 // to the right of target). Minimum perpendicular overlap prevents
 // barely-touching corners from registering as a dock. Ported verbatim
 // from cb-window.js@74837b40's `findDockTarget`.
-export function findDockTarget(dragged: Element) {
+export function findDockTarget(dragged: HTMLElement) {
   const groupName = dragged.getAttribute("group");
   if (!groupName) return null;
-  const candidates = /** @type {HTMLElement[]} */ ([
-    ...document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]`),
-  ]).filter((c) => c !== dragged && !c.dataset.detached);
+  const candidates = queryMembers(`${WINDOW_SEL}[group="${groupName}"]`).filter(
+    (c) => c !== dragged && !c.dataset.detached,
+  );
   const threshold = CELL * 2;
   const minOverlap = CELL * 3;
   const myL = parseFloat(dragged.style.left) || 0;
   const myT = parseFloat(dragged.style.top) || 0;
   const myR = myL + dragged.offsetWidth;
   const myB = myT + dragged.offsetHeight;
-  let best: { dist: any; target?: Element; side?: any; } = null;
+  let best: { target: HTMLElement; side: string; dist: number } | null = null;
   for (const c of candidates) {
     if (isDescendantOf(c, dragged)) continue;
     const cL = parseFloat(c.style.left) || 0;
@@ -247,12 +250,10 @@ export function findDockTarget(dragged: Element) {
 // it before layout runs (restoreClusterDocks above reads the same
 // DOCKS_KEY). Ported verbatim from cb-window.js@74837b40's
 // `saveClusterDocks`.
-export function saveClusterDocks(groupName: any) {
+export function saveClusterDocks(groupName: string) {
   if (!groupName) return;
-  const members = /** @type {NodeListOf<HTMLElement>} */ (
-    document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]`)
-  );
-  const snapshot = {};
+  const members = queryMembers(`${WINDOW_SEL}[group="${groupName}"]`);
+  const snapshot: DockSnapshot = {};
   for (const m of members) {
     const title = m.getAttribute("name");
     if (!title) continue;
@@ -264,14 +265,14 @@ export function saveClusterDocks(groupName: any) {
       dockAlign: m.dataset.dockAlign || "start",
     };
   }
-  storage.setJson(DOCKS_KEY(groupName), snapshot);
+  setJson(DOCKS_KEY(groupName), snapshot);
 }
 
 // Read measured size, falling back to inline style when the element is
 // display:none (e.g. a minimized cluster being laid out before its
 // first reveal — offsetWidth/Height are 0 in that state, which would
 // collapse the dock topology onto the lead).
-function dockSize(el: { offsetWidth: any; style: { width: string; height: string; }; offsetHeight: any; }) {
+function dockSize(el: HTMLElement) {
   return {
     w: el.offsetWidth || parseFloat(el.style.width) || 0,
     h: el.offsetHeight || parseFloat(el.style.height) || 0,
@@ -293,7 +294,7 @@ function dockSize(el: { offsetWidth: any; style: { width: string; height: string
 //              (e.g. Butler's speech bubble above its character sprite).
 //   'end'    — align trailing edges (right for top/bottom, bottom for
 //              left/right). Child keeps its own size.
-function placeDocked(child: Element, parent: Element) {
+function placeDocked(child: HTMLElement, parent: HTMLElement) {
   const pL = parseFloat(parent.style.left) || 0;
   const pT = parseFloat(parent.style.top) || 0;
   const p = dockSize(parent);
@@ -336,7 +337,7 @@ function placeDocked(child: Element, parent: Element) {
 // though neither alone spans it. A child wider than its parent (the
 // horizontally-resized Sequencer) is only partly covered, so it keeps its
 // full box. Run as a second pass once every member has been placed.
-function markEdgeCoverage(child: Element, members: Element[]) {
+function markEdgeCoverage(child: HTMLElement, members: HTMLElement[]) {
   const side = child.dataset.dockSide || "bottom";
   const cL = parseFloat(child.style.left) || 0;
   const cT = parseFloat(child.style.top) || 0;
@@ -350,7 +351,7 @@ function markEdgeCoverage(child: Element, members: Element[]) {
   const segEnd = horiz ? cL + c.w : cT + c.h;
   const edge =
     side === "bottom" ? cT : side === "top" ? cT + c.h : side === "right" ? cL : cL + c.w;
-  const intervals = [];
+  const intervals: Array<[number, number]> = [];
   for (const n of members) {
     if (n === child || n.classList.contains("minimized")) continue;
     const nL = parseFloat(n.style.left) || 0;
@@ -390,11 +391,11 @@ function markEdgeCoverage(child: Element, members: Element[]) {
 // first member that UNDERLAPS the panel (crosses its near edge, like the
 // wider Sequencer) or is hidden. Empty when the child doesn't opt in or
 // isn't side-docked.
-function columnMembersFor(child: { getAttribute: (arg0: string) => null; dataset: { dockSide: any; dockTo: any; }; style: { left: string; }; }, members: any[]) {
+function columnMembersFor(child: WindowEl, members: WindowEl[]) {
   if (child.getAttribute("dock-fit-height") == null) return [];
   const side = child.dataset.dockSide;
   if (side !== "left" && side !== "right") return [];
-  const parent = members.find((m: any) => dockTitle(m) === child.dataset.dockTo);
+  const parent = members.find((m) => dockTitle(m) === child.dataset.dockTo);
   if (!parent) return [];
   const cL = parseFloat(child.style.left) || 0;
   // `boundary` is the panel's near edge (left of a right-dock, right of a
@@ -404,7 +405,7 @@ function columnMembersFor(child: { getAttribute: (arg0: string) => null; dataset
   let node = parent;
   for (;;) {
     const next = members.find(
-      (m: { dataset: { dockSide: string; dockTo: any; }; }) => m.dataset.dockSide === "bottom" && m.dataset.dockTo === dockTitle(node),
+      (m) => m.dataset.dockSide === "bottom" && m.dataset.dockTo === dockTitle(node),
     );
     if (!next || next.classList.contains("minimized") || next.dataset.closed) break;
     const nL = parseFloat(next.style.left) || 0;
@@ -417,7 +418,7 @@ function columnMembersFor(child: { getAttribute: (arg0: string) => null; dataset
   return col;
 }
 
-function fitColumnHeight(child: Element, members: Element[]) {
+function fitColumnHeight(child: WindowEl, members: WindowEl[]) {
   const col = columnMembersFor(child, members);
   if (!col.length) return;
   const last = col[col.length - 1];
@@ -429,19 +430,16 @@ function fitColumnHeight(child: Element, members: Element[]) {
 // BFS the dock tree from the lead and re-place every member relative
 // to its parent. Detached members (currently being dragged) are skipped
 // so the in-flight subtree doesn't get yanked underneath the pointer.
-export function reflowCluster(groupName: any) {
+export function reflowCluster(groupName: string | null | undefined) {
   if (!groupName) return;
   ensureDefaultDocks(groupName);
-  const members = /** @type {HTMLElement[]} */ ([
-    ...document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]:not([data-detached])`),
-  ]);
+  const members = queryMembers(`${WINDOW_SEL}[group="${groupName}"]:not([data-detached])`);
   if (!members.length) return;
   const lead = members.find((m) => m.hasAttribute("group-lead"));
   if (!lead) return;
   const placed = new Set([lead]);
   const queue = [lead];
-  while (queue.length) {
-    const parent = queue.shift();
+  for (let parent = queue.shift(); parent; parent = queue.shift()) {
     const parentTitle = dockTitle(parent);
     for (const m of members) {
       if (placed.has(m)) continue;

@@ -98,7 +98,7 @@ async function syncFromVfs() {
   const entries = await vfsList(ROOT).catch(() => []);
   const seen = new Set();
   for (const entry of entries) {
-    if (entry.type === "folder") continue;
+    if (entry.type === "folder" || entry.id == null) continue;
     try {
       const rec = await readById(entry.id);
       const fresh = taskFromRecord(rec);
@@ -172,7 +172,7 @@ export async function createTask(partial: Partial<Task> & { text: string }): Pro
   };
   const path = await uniquePath(`${ROOT}/${fileName(task.text)}`);
   const entry = await vfsWrite(path, recordFor(task));
-  cache.set(id, { id, inodeId: entry.id, task });
+  cache.set(id, { id, inodeId: entry.id!, task }); // fresh write always yields an inode id
   busEmit(TOPIC_TASKS_CHANGED, { kind: "create", id, task });
   return task;
 }

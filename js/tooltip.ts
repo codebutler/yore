@@ -68,9 +68,17 @@ const TOOLTIP_CSS = `
 }
 `;
 
-let tooltipEl: HTMLDivElement = null;
-let tooltipShowTimer = 0;
-let currentTarget: null = null;
+// A tooltip target element, carrying the per-element API's expandos (see
+// tooltip() below). The legacy data-tooltip scraper path leaves them unset.
+type TooltipTarget = HTMLElement & {
+  __cbTooltip?: string | null;
+  __cbTooltipWired?: boolean;
+  __cbTooltipDispose?: () => void;
+};
+
+let tooltipEl: HTMLDivElement | null = null;
+let tooltipShowTimer: ReturnType<typeof setTimeout> | 0 = 0;
+let currentTarget: TooltipTarget | null = null;
 const SHOW_DELAY_MS = 350;
 const GAP_PX = 6;
 
@@ -88,13 +96,13 @@ function ensureEl() {
   return tooltipEl;
 }
 
-function tooltipText(target: { __cbTooltip: null; dataset: { tooltip: any; }; }) {
+function tooltipText(target: TooltipTarget) {
   // The proper API stashes text on the element; the legacy global scraper
   // reads the data-tooltip attribute. Support both from one place.
   return target.__cbTooltip != null ? target.__cbTooltip : target.dataset.tooltip;
 }
 
-function place(target: { isConnected: any; getBoundingClientRect: () => any; }) {
+function place(target: TooltipTarget) {
   if (!target.isConnected) return hideNow();
   const el = ensureEl();
   const text = tooltipText(target);
@@ -132,7 +140,7 @@ function hideNow() {
 // in-place from target.dataset.tooltip. Used by sources whose label
 // changes live (e.g. Amp's now-playing title) so updates don't wait
 // for a re-hover.
-export function refreshIfShowing(target: Element) {
+export function refreshIfShowing(target: TooltipTarget) {
   if (currentTarget !== target || !tooltipEl) return;
   if (!tooltipEl.classList.contains("open")) return;
   tooltipEl.textContent = tooltipText(target) || "";
@@ -150,7 +158,7 @@ export function refreshIfShowing(target: Element) {
 // Idempotent: calling again with new text just updates it. Listeners are
 // attached once per element. The shared popup <div> and placement logic are
 // reused, so styling matches the legacy path exactly.
-export function tooltip(el: HTMLElement, text: string) {
+export function tooltip(el: TooltipTarget, text: string | null) {
   if (!el) return () => {};
   el.__cbTooltip = text == null ? null : String(text);
   if (currentTarget === el) refreshIfShowing(el);
@@ -163,9 +171,9 @@ export function tooltip(el: HTMLElement, text: string) {
     currentTarget = el;
     tooltipShowTimer = setTimeout(() => place(el), SHOW_DELAY_MS);
   };
-  const onLeave = (e: { relatedTarget: any; }) => {
+  const onLeave = (e: PointerEvent) => {
     if (currentTarget !== el) return;
-    if (e.relatedTarget && el.contains(/** @type {Node} */ (e.relatedTarget))) return;
+    if (e.relatedTarget && el.contains(e.relatedTarget as Node)) return;
     hideNow();
   };
   el.addEventListener("pointerenter", onEnter);
@@ -192,8 +200,8 @@ export function installTooltipManager() {
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   document.addEventListener("pointerover", (e) => {
     if (!shouldShow()) return;
-    const tgt = /** @type {HTMLElement | null} */ (e.target);
-    const t = tgt && tgt.closest ? tgt.closest("[data-tooltip]") : null;
+    const tgt = e.target as HTMLElement | null;
+    const t = tgt && tgt.closest ? tgt.closest<HTMLElement>("[data-tooltip]") : null;
     if (!t) return;
     if (t === currentTarget) return;
     hideNow();
@@ -201,12 +209,12 @@ export function installTooltipManager() {
     tooltipShowTimer = setTimeout(() => place(t), SHOW_DELAY_MS);
   });
   document.addEventListener("pointerout", (e) => {
-    const tgt = /** @type {HTMLElement | null} */ (e.target);
-    const t = tgt && tgt.closest ? tgt.closest("[data-tooltip]") : null;
+    const tgt = e.target as HTMLElement | null;
+    const t = tgt && tgt.closest ? tgt.closest<HTMLElement>("[data-tooltip]") : null;
     if (!t || t !== currentTarget) return;
     // Suppress flicker when the pointer crosses between children of the
     // same target (relatedTarget stays inside).
-    if (e.relatedTarget && t.contains(/** @type {Node} */ (e.relatedTarget))) return;
+    if (e.relatedTarget && t.contains(e.relatedTarget as Node)) return;
     hideNow();
   });
   // Any click that dismisses the trigger (drag, menu open, app launch)

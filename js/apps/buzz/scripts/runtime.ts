@@ -217,7 +217,7 @@ export async function loadScript(name: string, source: string) {
       // no cross-module entry points.
       const { loadAppModule } = await import("../../../app-registry.ts");
       const buzz = await loadAppModule("buzz");
-      buzz.openIm(match.pubkey);
+      buzz.openIm?.(match.pubkey);
       return "null";
     },
     "chat.registerTransform": () => {

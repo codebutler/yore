@@ -21,16 +21,22 @@ const DEFAULT_TIMEOUT_SEC = 120;
 const STORAGE_KEY = "cb.saver";
 // ─────────────────────────────────────────────────────────────────────
 
-let state = {
+interface SaverState {
+  timeoutSec: number | null;
+  enabled: Record<string, boolean>; // filled at init from registry
+  idleTimer: ReturnType<typeof setTimeout> | null;
+}
+
+let state: SaverState = {
   timeoutSec: DEFAULT_TIMEOUT_SEC,
-  enabled: {}, // { [saverId]: boolean }; filled at init from registry
+  enabled: {},
   idleTimer: null,
 };
 
 // ── Pool selection ───────────────────────────────────────────────────
 
 function defaultsEnabledMap() {
-  const map = {};
+  const map: Record<string, boolean> = {};
   for (const id of eligibleSaverIds()) map[id] = true;
   return map;
 }
@@ -94,7 +100,8 @@ function armIdleTimer() {
 
 function onIdleFired() {
   state.idleTimer = null;
-  startSaver(pickRandomSaver());
+  const id = pickRandomSaver();
+  if (id) startSaver(id);
 }
 
 // Start a saver via the runner, re-arming the idle timer when it dismisses.
@@ -153,7 +160,10 @@ export function getConfig() {
   };
 }
 
-export function setConfig(partial: { enabled?: any; timeoutSec?: any; }) {
+export function setConfig(partial: {
+  enabled?: Record<string, boolean>;
+  timeoutSec?: number | null;
+}) {
   if (partial.timeoutSec !== undefined) state.timeoutSec = partial.timeoutSec;
   if (partial.enabled) {
     for (const [id, on] of Object.entries(partial.enabled)) state.enabled[id] = on;
@@ -169,7 +179,7 @@ export function previewSaver(id: string) {
 
 // Fire a specific saver as a proper takeover — same chrome as idle-fire and
 // Lock Screen. Used when the user double-clicks a saver entry in the VFS.
-export function activateSaver(id: any) {
+export function activateSaver(id: string) {
   if (isSaverActive()) return;
   startSaver(id);
 }
@@ -178,5 +188,6 @@ export function activateSaver(id: any) {
 // user-triggered. Used by the Start menu and the taskbar context menu.
 export function lockScreen() {
   if (isSaverActive()) return;
-  startSaver(pickRandomSaver());
+  const id = pickRandomSaver();
+  if (id) startSaver(id);
 }

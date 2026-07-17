@@ -47,10 +47,25 @@ export const ERRNO = {
 /** number → code, for decoding a wire status back into a VfsError. */
 export const ERRNO_NAME = Object.fromEntries(Object.entries(ERRNO).map(([k, v]) => [v, k]));
 
+/** The synchronous filesystem interface (see the module comment) — satisfied
+ * by MemVfs here and by the futex bridge's SyncVfsClient (futex.js). */
+export interface SyncVfs {
+  stat(path: string): { type: "file" | "dir"; size: number } | null;
+  list(path: string): Array<{ name: string; type: "file" | "dir" }>;
+  read(path: string, offset: number, length: number): Uint8Array;
+  write(path: string, offset: number, bytes: Uint8Array): number;
+  truncate(path: string, size: number): void;
+  mkdir(path: string): void;
+  remove(path: string): void;
+}
+
 /** A filesystem error carrying a POSIX-style `.code` (e.g. 'ENOENT'). */
 export class VfsError extends Error {
-  /** @param {keyof typeof ERRNO} code @param {string} [path] */
-  constructor(code: keyof typeof ERRNO, path: string) {
+  // `override`: globals.d.ts augments Error with an optional `code?: string`.
+  override code: keyof typeof ERRNO;
+  errno: number;
+  path?: string;
+  constructor(code: keyof typeof ERRNO, path?: string) {
     super(path ? `${code}: ${path}` : code);
     this.name = "VfsError";
     this.code = code;
@@ -74,7 +89,7 @@ export function normPath(path: string) {
 }
 
 /** Split a path into [parentPath, baseName]. */
-export function splitPath(path: any) {
+export function splitPath(path: string): [string, string] {
   const p = normPath(path);
   if (p === "/") return ["/", ""];
   const i = p.lastIndexOf("/");
@@ -87,17 +102,23 @@ export function splitPath(path: any) {
  * by tests and as the async backing (via a trivial promise wrapper) the futex
  * servicer services.
  */
+type MemNode = { type: "file"; data: Uint8Array } | { type: "dir" };
+/** Seed-tree spec for MemVfs.from: string/Uint8Array = file; nested object =
+ * directory. */
+export type MemTree = { [name: string]: string | Uint8Array | MemTree };
+
 export class MemVfs {
+  _nodes: Map<string, MemNode>;
+
   constructor() {
-    /** @type {Map<string, { type: 'file'|'dir', data?: Uint8Array }>} */
     this._nodes = new Map([["/", { type: "dir" }]]);
   }
 
   /** Convenience: seed a tree from a plain object. Values: string/Uint8Array =
    * file; nested object = directory. */
-  static from(tree: any) {
+  static from(tree: MemTree) {
     const fs = new MemVfs();
-    const walk = (base: string, obj: object) => {
+    const walk = (base: string, obj: MemTree) => {
       for (const [name, val] of Object.entries(obj)) {
         const path = normPath(base + "/" + name);
         if (val && typeof val === "object" && !(val instanceof Uint8Array)) {
@@ -113,7 +134,7 @@ export class MemVfs {
     return fs;
   }
 
-  _node(path: any) {
+  _node(path: string) {
     return this._nodes.get(normPath(path)) ?? null;
   }
 
@@ -124,13 +145,13 @@ export class MemVfs {
     if (node.type !== "dir") throw new VfsError("ENOTDIR", parent);
   }
 
-  stat(path: any) {
+  stat(path: string) {
     const n = this._node(path);
     if (!n) return null;
     return { type: n.type, size: n.type === "file" ? n.data.length : 0 };
   }
 
-  list(path: any) {
+  list(path: string) {
     const p = normPath(path);
     const node = this._nodes.get(p);
     if (!node) throw new VfsError("ENOENT", p);
@@ -156,7 +177,7 @@ export class MemVfs {
     return n.data.slice(start, Math.max(start, end));
   }
 
-  write(path: any, offset: number, bytes: string | any[]) {
+  write(path: string, offset: number, bytes: Uint8Array) {
     const p = normPath(path);
     let n = this._nodes.get(p);
     if (n && n.type === "dir") throw new VfsError("EISDIR", p);
@@ -192,7 +213,7 @@ export class MemVfs {
     this._nodes.set(p, { type: "dir" });
   }
 
-  remove(path: any) {
+  remove(path: string) {
     const p = normPath(path);
     const n = this._nodes.get(p);
     if (!n) throw new VfsError("ENOENT", p);
@@ -209,18 +230,18 @@ export class MemVfs {
 /** Wrap a synchronous SyncVfs so every method returns a Promise — the shape
  * the futex servicer awaits. (The real bridge services the actual async VFS;
  * this lets tests drive the servicer over a MemVfs.) */
-export function toAsyncVfs(sync: { [x: string]: (arg0: any) => any; }) {
+export function toAsyncVfs(sync: SyncVfs) {
   const wrap =
-    (name: string) =>
-    async (...args: any) =>
-      sync[name](...args);
+    <A extends unknown[], R>(fn: (...args: A) => R) =>
+    async (...args: A) =>
+      fn(...args);
   return {
-    stat: wrap("stat"),
-    list: wrap("list"),
-    read: wrap("read"),
-    write: wrap("write"),
-    truncate: wrap("truncate"),
-    mkdir: wrap("mkdir"),
-    remove: wrap("remove"),
+    stat: wrap(sync.stat.bind(sync)),
+    list: wrap(sync.list.bind(sync)),
+    read: wrap(sync.read.bind(sync)),
+    write: wrap(sync.write.bind(sync)),
+    truncate: wrap(sync.truncate.bind(sync)),
+    mkdir: wrap(sync.mkdir.bind(sync)),
+    remove: wrap(sync.remove.bind(sync)),
   };
 }

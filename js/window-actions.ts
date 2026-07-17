@@ -38,10 +38,12 @@ import { isMobile } from "./mobile.ts";
 import { emit as busEmit } from "./bus.ts";
 import { isSupported as canHtmlCanvas } from "./html-canvas.ts";
 import { animDuration } from "./anim-speed.ts";
-import { WINDOW_SEL, closestWindow, isWindowEl } from "./window-manager/window-el.ts";
-import { CalendarEventRecord } from "./apps/calendar/store.ts";
-import { Task } from "./apps/tasks/store.ts";
-import { DocWin } from "./document-window.ts";
+import {
+  WINDOW_SEL,
+  closestWindow,
+  isWindowEl,
+  type WindowEl,
+} from "./window-manager/window-el.ts";
 
 const FADE_MS = 150;
 const SHRINK_MS = 300;
@@ -54,18 +56,20 @@ export const TOPIC_WINDOW_CLOSED = "cb.window.closed";
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
-function clusterMembers(win: { getAttribute: (arg0: string) => any; }) {
+function clusterMembers(win: WindowEl): WindowEl[] {
   const group = win.getAttribute("group");
-  return group ? [...document.querySelectorAll(`${WINDOW_SEL}[group="${group}"]`)] : [win];
+  return group
+    ? [...document.querySelectorAll<WindowEl>(`${WINDOW_SEL}[group="${group}"]`)]
+    : [win];
 }
 
-function targetIdFor(win: { dataset: { taskId: any; }; }) {
+function targetIdFor(win: WindowEl) {
   return win.dataset.taskId || null;
 }
 
 // FLIP morph target for this window. Prefers the task button; falls
 // back to the tray icon for tray-only apps (Egg).
-function taskButtonFor(win: { dataset: { trayId: any; }; }) {
+function taskButtonFor(win: WindowEl) {
   const id = targetIdFor(win);
   if (id) {
     const btn = document.querySelector(`cb-task-button[data-target="${id}"]`);
@@ -83,7 +87,9 @@ function taskButtonFor(win: { dataset: { trayId: any; }; }) {
 // the task button's FULL footprint (non-uniform scale on both axes) so the
 // post-morph hide is imperceptible. Restore plays the same morph in reverse.
 
-function flipTransform(winRect: { left: number; width: number; top: number; height: number; }, targetRect: { left: number; width: number; top: number; height: number; }) {
+type RectLike = { left: number; top: number; width: number; height: number };
+
+function flipTransform(winRect: RectLike, targetRect: RectLike) {
   const dx = targetRect.left + targetRect.width / 2 - (winRect.left + winRect.width / 2);
   const dy = targetRect.top + targetRect.height / 2 - (winRect.top + winRect.height / 2);
   const scaleX = winRect.width ? targetRect.width / winRect.width : 0.1;
@@ -91,7 +97,11 @@ function flipTransform(winRect: { left: number; width: number; top: number; heig
   return `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY})`;
 }
 
-function animateToTarget(win: { getBoundingClientRect: () => any; dataset: { animating: string; }; style: { transformOrigin: string; transition: string; transform: string; }; offsetHeight: any; classList: { add: (arg0: string) => void; remove: (arg0: string) => void; }; }, targetRect: any, opts = {}) {
+function animateToTarget(
+  win: WindowEl,
+  targetRect: RectLike,
+  opts: { onComplete?: () => void } = {},
+) {
   const transform = flipTransform(win.getBoundingClientRect(), targetRect);
   const ms = animDuration(SHRINK_MS);
 
@@ -114,7 +124,11 @@ function animateToTarget(win: { getBoundingClientRect: () => any; dataset: { ani
   }, ms);
 }
 
-function animateFromTarget(win: { style: { transformOrigin: string; transition: string; transform: string; }; getBoundingClientRect: () => any; offsetHeight: any; dataset: { animating: any; }; }, targetRect: any, opts = {}) {
+function animateFromTarget(
+  win: WindowEl,
+  targetRect: RectLike,
+  opts: { onComplete?: () => void } = {},
+) {
   const ms = animDuration(SHRINK_MS);
   win.style.transformOrigin = "center";
   win.style.transition = "none";
@@ -146,7 +160,7 @@ function animateFromTarget(win: { style: { transformOrigin: string; transition: 
 // seen. Match the window's fill + corner radius so the cover reads as the
 // window itself momentarily losing its content, not a hole in the screen. Sits
 // just below the genie stage (z 90000) so the warp overlay draws on top of it.
-function makeWindowCover(win: Element, rect: { left: any; top: any; width: any; height: any; }) {
+function makeWindowCover(win: Element, rect: RectLike) {
   const cs = getComputedStyle(win);
   let bg = cs.backgroundColor;
   if (!bg || bg === "transparent" || bg === "rgba(0, 0, 0, 0)") {
@@ -161,7 +175,12 @@ function makeWindowCover(win: Element, rect: { left: any; top: any; width: any; 
   return cover;
 }
 
-async function genieMinimize(win: { getBoundingClientRect: any; _genieSnapshot?: any; }, targetRect: DOMRect, members: any[], onComplete: { (): void; (): void; }) {
+async function genieMinimize(
+  win: WindowEl,
+  targetRect: DOMRect,
+  members: WindowEl[],
+  onComplete: () => void,
+) {
   const { runGenie } = await import("./window-effects/genie.ts");
   const rect = win.getBoundingClientRect();
   // captureWindow detaches the live window into an off-DOM canvas for two
@@ -204,7 +223,12 @@ async function genieMinimize(win: { getBoundingClientRect: any; _genieSnapshot?:
   return true;
 }
 
-async function genieRestore(win: { _genieSnapshot: null; }, targetRect: DOMRect, members: any[], onComplete: { (): void; (): void; }) {
+async function genieRestore(
+  win: WindowEl,
+  targetRect: DOMRect,
+  members: WindowEl[],
+  onComplete: () => void,
+) {
   // Reuse the snapshot captured at minimize — the window is display:none now,
   // and capturing it requires it to be on-screen-visible (which would flash).
   const snapshot = win._genieSnapshot;
@@ -237,7 +261,8 @@ async function genieRestore(win: { _genieSnapshot: null; }, targetRect: DOMRect,
 // background-notification flows (e.g. an incoming IM auto-opens its
 // window without stealing focus from whatever the user is doing; the
 // taskbar button pulses via requestAttention instead).
-export function showWindowGroup(lead: unknown, { bringToFront: doBringToFront = true } = {}) {
+export function showWindowGroup(leadEl: unknown, { bringToFront: doBringToFront = true } = {}) {
+  const lead = leadEl as WindowEl;
   const members = clusterMembers(lead);
   for (const m of members) {
     // Subordinate panels the user explicitly closed (via their own X)
@@ -289,18 +314,18 @@ export function requestAttention(winOrChild: HTMLElement) {
 // (hideWindowGroup / closeWindow) confirm with the user before
 // proceeding when any cluster member carries data-dirty. The close
 // button picks up a red tint via CSS.
-export function setWindowDirty(winOrChild: DocWin, isDirty = true) {
+export function setWindowDirty(winOrChild: unknown, isDirty = true) {
   const win = !winOrChild ? null : isWindowEl(winOrChild) ? winOrChild : closestWindow(winOrChild);
   if (!win) return;
   if (isDirty) win.setAttribute("data-dirty", "1");
   else win.removeAttribute("data-dirty");
 }
 
-function clusterHasDirty(win: any) {
+function clusterHasDirty(win: WindowEl) {
   return clusterMembers(win).some((m) => m.hasAttribute("data-dirty"));
 }
 
-function confirmDiscardChanges(win: { getAttribute: (arg0: string) => any; }) {
+function confirmDiscardChanges(win: WindowEl) {
   const label = win.getAttribute("label") || win.getAttribute("name") || "this window";
   return confirmDialog(`"${label}" has unsaved changes. Close anyway?`, {
     title: "Unsaved changes",
@@ -322,7 +347,8 @@ function confirmDiscardChanges(win: { getAttribute: (arg0: string) => any; }) {
 // `opts.skipDirtyCheck = true` bypasses the unsaved-changes prompt
 // (used by closeWindow which runs the check itself first so the
 // TOPIC_BEFORE_CLOSE listeners don't fire on a cancelled close).
-export function hideWindowGroup(win: unknown, opts = {}) {
+export function hideWindowGroup(winEl: unknown, opts: { skipDirtyCheck?: boolean } = {}) {
+  const win = winEl as WindowEl | null;
   if (!win || win.dataset.animating) return;
   if (!opts.skipDirtyCheck && clusterHasDirty(win)) {
     confirmDiscardChanges(win).then((ok) => {
@@ -373,15 +399,16 @@ export function hideWindowGroup(win: unknown, opts = {}) {
 // The fade (drop .visible) runs first; the actual .remove() and the
 // closed signal are deferred by SHOW_HIDE_MS so the window finishes
 // animating out before it's yanked from the DOM.
-export function destroyWindowGroup(win: unknown) {
+export function destroyWindowGroup(winEl: unknown) {
+  const win = winEl as WindowEl | null;
   if (!win || win.dataset.animating) return;
   // If this is a modal or sheet window, tear down its host chrome (the
   // <dialog> + ::backdrop, or the sheet dim over the parent). Without this,
   // closing by any generic path (× button, closeWindow, killApp) removes the
   // cb-window but leaves the backdrop/dim behind. dialog.js's own buttons call
   // these teardowns directly; this covers every other close path.
-  /** @type {any} */ (win)._modalTeardown?.();
-  /** @type {any} */ (win)._sheetTeardown?.();
+  win._modalTeardown?.();
+  win._sheetTeardown?.();
   const members = clusterMembers(win);
   for (const m of members) {
     m.dataset.closed = "1";
@@ -409,7 +436,7 @@ export function destroyWindowGroup(win: unknown) {
 // "After-window-closed" hook — broadcast over the bus so the registry
 // can install an auto-quit check without window-actions reaching back
 // into app land. Called for the lead of the just-closed cluster.
-function notifyWindowClosed(win: { app?: any; label?: any; group?: any; path?: any; id?: any; key?: string; chan?: string; nick?: any; text?: string; buddy?: string; envelope?: { receivedAt: number; readAt: any; from: string; to: string; msgId: string; sig: string; fromName?: string; v?: number; toName?: string; subject?: string; body?: string; sentAt?: number; attempts?: number; kind?: string; }; msgId?: string; from?: string; subject?: string; body?: string; kind?: string; event?: CalendarEventRecord; task?: Task | { id: string; text: string; done?: boolean; due?: string | null; createdAt?: number; completedAt?: number | null; }; enabled?: boolean; gateway?: string; cidr?: any; ports?: { id: string; mac: string; attached: boolean; waiting: boolean; }[]; services?: { port: number; label: string; listening: boolean; }[]; leases?: { mac: string; ip: string; hostname: any; }[]; }) {
+function notifyWindowClosed(win: WindowEl) {
   busEmit(TOPIC_WINDOW_CLOSED, win);
 }
 
@@ -452,7 +479,11 @@ export function closeWindow(winOrChild: unknown) {
   // draft?"). Skip the generic dirty-cluster discard-changes prompt so
   // the user doesn't get asked twice for the same gesture.
   if (typeof win._closePrompt === "function") {
-    return Promise.resolve(win._closePrompt(win)).then((ok) => {
+    // globals.d.ts declares _closePrompt zero-arg (installers ignore the
+    // argument); this caller passes the window through for the ones that use
+    // it — widen at the call site rather than editing the global declaration.
+    const closePrompt = win._closePrompt as (w: WindowEl) => boolean | Promise<boolean>;
+    return Promise.resolve(closePrompt(win)).then((ok) => {
       if (ok) finish();
       return !!ok;
     });
@@ -470,7 +501,8 @@ export function closeWindow(winOrChild: unknown) {
 // Hide a single window without touching the rest of its cluster. Sets
 // `data-user-closed` so re-show paths (showWindowGroup, restoreWindow)
 // know to skip it.
-export function hideSingleWindow(win) {
+export function hideSingleWindow(winEl: unknown) {
+  const win = winEl as WindowEl | null;
   if (!win) return;
   win.dataset.userClosed = "1";
   win.dataset.closed = "1";
@@ -491,7 +523,8 @@ export function hideSingleWindow(win) {
 
 // Reverse of hideSingleWindow: bring a single member back to visible
 // without disturbing the rest of the cluster.
-export function showSingleWindow(win) {
+export function showSingleWindow(winEl: unknown) {
+  const win = winEl as WindowEl | null;
   if (!win) return;
   if (win._hideTimer) {
     clearTimeout(win._hideTimer);
@@ -536,7 +569,7 @@ export function minimizeWindow(winOrChild: unknown) {
       busEmit(TOPIC_BEFORE_MINIMIZE, win);
       const groupName = win.hasAttribute("group-lead") ? win.getAttribute("group") : null;
       const members = groupName
-        ? [...document.querySelectorAll(`${WINDOW_SEL}[group="${groupName}"]`)]
+        ? [...document.querySelectorAll<WindowEl>(`${WINDOW_SEL}[group="${groupName}"]`)]
         : [win];
       for (const m of members) {
         if (m.dataset.userClosed) continue;
@@ -562,7 +595,9 @@ export function minimizeWindow(winOrChild: unknown) {
   button.setAttribute("morphing", "");
 
   const group = win.hasAttribute("group-lead") ? win.getAttribute("group") : null;
-  const cluster = group ? [...document.querySelectorAll(`${WINDOW_SEL}[group="${group}"]`)] : [win];
+  const cluster = group
+    ? [...document.querySelectorAll<WindowEl>(`${WINDOW_SEL}[group="${group}"]`)]
+    : [win];
 
   // Skip subordinate panels the user already individually closed —
   // they're already display:none, so animating them is wasted work.
@@ -590,7 +625,7 @@ export function minimizeWindow(winOrChild: unknown) {
   flipMinimize(animMembers, targetRect, finishMinimize);
 }
 
-function flipMinimize(animMembers: string | any[], targetRect: DOMRect, onDone: { (): void; (): void; (): void; }) {
+function flipMinimize(animMembers: WindowEl[], targetRect: DOMRect, onDone: () => void) {
   let pending = animMembers.length || 1;
   for (const member of animMembers) {
     animateToTarget(member, targetRect, {
@@ -603,19 +638,21 @@ function flipMinimize(animMembers: string | any[], targetRect: DOMRect, onDone: 
 
 // Restore: reverse FLIP from the task button back to the window's
 // resting position.
-export function restoreWindow(winOrId: HTMLElement) {
-  let win;
+export function restoreWindow(winOrId: unknown) {
+  let win: WindowEl | null;
   if (typeof winOrId === "string") {
-    win = document.querySelector(`${WINDOW_SEL}[data-min-id="${winOrId}"]`);
+    win = document.querySelector<WindowEl>(`${WINDOW_SEL}[data-min-id="${winOrId}"]`);
   } else {
-    win = winOrId;
+    win = winOrId as WindowEl | null;
   }
   if (!win || win.dataset.animating) return;
 
   const button = taskButtonFor(win);
 
   const group = win.hasAttribute("group-lead") ? win.getAttribute("group") : null;
-  const cluster = group ? [...document.querySelectorAll(`${WINDOW_SEL}[group="${group}"]`)] : [win];
+  const cluster = group
+    ? [...document.querySelectorAll<WindowEl>(`${WINDOW_SEL}[group="${group}"]`)]
+    : [win];
 
   for (const m of cluster) {
     if (m.dataset.userClosed) continue; // stay hidden across restore
@@ -661,7 +698,7 @@ export function restoreWindow(winOrId: HTMLElement) {
   flipRestore(animMembers, targetRect, finishRestore);
 }
 
-function flipRestore(animMembers: string | any[], targetRect: DOMRect, onDone: { (): void; (): void; (): void; }) {
+function flipRestore(animMembers: WindowEl[], targetRect: DOMRect, onDone: () => void) {
   let pending = animMembers.length || 1;
   for (const member of animMembers) {
     animateFromTarget(member, targetRect, {
@@ -682,7 +719,7 @@ const MAXIMIZE_MS = 230;
 // (run while the live window is hidden, so it reflows to its final size
 // off-screen). Falls back to an instant apply when html-in-canvas is
 // unavailable or the snapshot can't be taken. Fire-and-forget.
-async function morphResize(win: { getBoundingClientRect: any; dataset?: any; style?: any; }, applyGeometry: { (): void; (): void; (): void; }) {
+async function morphResize(win: WindowEl, applyGeometry: () => void) {
   const { captureWindow } = await import("./html-canvas.ts");
   const fromRect = win.getBoundingClientRect();
   const snap = await captureWindow(win, { rect: fromRect });
@@ -722,7 +759,7 @@ async function morphResize(win: { getBoundingClientRect: any; dataset?: any; sty
   canvas.remove();
 }
 
-export function toggleMaximize(winOrChild: { classList: { contains: (arg0: string) => any; }; hasAttribute: (arg0: string) => any; getAttribute: (arg0: string) => any; }) {
+export function toggleMaximize(winOrChild: unknown) {
   const win = isWindowEl(winOrChild) ? winOrChild : closestWindow(winOrChild);
   if (!win || win.dataset.animating) return;
   if (win.hasAttribute("no-maximize")) return;
@@ -730,7 +767,8 @@ export function toggleMaximize(winOrChild: { classList: { contains: (arg0: strin
   else maximizeWindow(win);
 }
 
-export function maximizeWindow(win: HTMLElement) {
+export function maximizeWindow(winEl: unknown) {
+  const win = winEl as WindowEl;
   if (win.classList.contains("maximized")) return;
   // Preserve the pre-snap rect when maximizing a snapped window — its
   // _preMaxRect already holds the original floating geometry, so don't
@@ -769,7 +807,8 @@ export function maximizeWindow(win: HTMLElement) {
   }
 }
 
-export function unmaximizeWindow(win) {
+export function unmaximizeWindow(winEl: unknown) {
+  const win = winEl as WindowEl;
   if (!win.classList.contains("maximized")) return;
   const apply = () => {
     restoreWindowRect(win);
@@ -787,7 +826,7 @@ export function unmaximizeWindow(win) {
 // The region is recorded in dataset.snapRegion so the window-manager can
 // re-tile it when the working area changes (viewport resize / struts).
 
-export function snapWindow(win: any, region: any) {
+export function snapWindow(win: unknown, region: string) {
   const w = isWindowEl(win) ? win : closestWindow(win);
   if (!w || w.dataset.animating) return;
   if (w.hasAttribute("no-maximize")) return;
@@ -822,8 +861,8 @@ export function snapWindow(win: any, region: any) {
 
 // Restore a window's inline geometry to the rect stashed before it was
 // maximized/snapped. Shared by unmaximizeWindow + snap toggle-off.
-function restoreWindowRect(win: { _preMaxRect: {}; style: { left: any; top: any; width: any; height: any; }; applyHeight: (arg0: any) => void; offsetHeight: any; }) {
-  const r = win._preMaxRect || {};
+function restoreWindowRect(win: WindowEl) {
+  const r: Partial<NonNullable<WindowEl["_preMaxRect"]>> = win._preMaxRect || {};
   win.style.left = r.left || "";
   win.style.top = r.top || "";
   win.style.width = r.width || "";

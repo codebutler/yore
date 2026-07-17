@@ -23,7 +23,7 @@
 // A VFS file record — only the fields the mounters below read (matches
 // js/vfs/iso-mount.ts's MountableEntry, the shape stat()/list() entries
 // carry throughout js/vfs).
-interface VfsFileLike {
+export interface VfsFileLike {
   id?: string;
   type?: string;
   name?: string;

@@ -22,7 +22,7 @@
 // lose their GL context across the brief detach — capture is best-effort and
 // callers fall back to a non-genie path when `isSupported()` is false.
 
-let _supported: boolean = null;
+let _supported: boolean | null = null;
 
 // Feature-detect once. drawElementImage only exists on the 2D context
 // prototype when the flag is on.
@@ -45,7 +45,10 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
 //
 // `opts.rect` overrides the measured bounding box (callers that already have
 // a transform-free rect can pass it to avoid a reflow).
-export async function captureElement(el: string | Node, opts = {}) {
+type CaptureRect = { left: number; top: number; width: number; height: number };
+type CaptureOpts = { rect?: CaptureRect; dpr?: number; zIndex?: number; asContainer?: boolean };
+
+export async function captureElement(el: HTMLElement, opts: CaptureOpts = {}) {
   if (!isSupported() || !el || !el.isConnected) return null;
 
   const rect = opts.rect || el.getBoundingClientRect();
@@ -111,10 +114,14 @@ export async function captureElement(el: string | Node, opts = {}) {
 
     const ctx = canvas.getContext("2d");
     // drawElementImage is experimental (flag-gated) — not in lib.dom yet.
-    /** @type {any} */ (ctx).drawElementImage(el, 0, 0);
+    (
+      ctx as CanvasRenderingContext2D & {
+        drawElementImage(el: Element, x: number, y: number): void;
+      }
+    ).drawElementImage(el, 0, 0);
     return canvas;
   } catch (err) {
-    console.warn("[html-canvas] capture failed:", err.message);
+    console.warn("[html-canvas] capture failed:", (err as Error).message);
     return null;
   } finally {
     // Restore the element to its exact original spot + styling.
@@ -131,7 +138,7 @@ export async function captureElement(el: string | Node, opts = {}) {
 
 // Convenience wrapper that also returns the geometry callers need to place
 // the texture back on screen.
-export async function captureWindow(win: { getBoundingClientRect: () => any; }, opts = {}) {
+export async function captureWindow(win: HTMLElement, opts: CaptureOpts = {}) {
   const rect = opts.rect || win.getBoundingClientRect();
   const canvas = await captureElement(win, { ...opts, rect });
   if (!canvas) return null;

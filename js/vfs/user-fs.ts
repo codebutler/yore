@@ -64,6 +64,40 @@
 // (id: ROOT_ID, parentId: null, name: '') is always inserted first.
 
 import { contentChanged, payloadSize, pruneVersions } from "./versions-policy.ts";
+import type { VfsEntry } from "./entries.ts";
+
+// A stored files-store row: any VfsEntry payload plus the invariants
+// every persisted record carries (see "Record shape" above).
+export type UserRecord = VfsEntry & {
+  id: string;
+  parentId: string | null;
+  name: string;
+  type: string;
+  modifiedAt: number;
+};
+
+// Rows of the `versions` store (vid is IDB-assigned autoIncrement).
+export type VersionRow = {
+  vid: number;
+  recordId: string;
+  ts: number;
+  size: number;
+  snapshot: UserRecord;
+};
+
+// What listVersionsById returns per version (metadata only — the
+// snapshot stays in IDB until readVersionById fetches it).
+export type VersionListRow = { vid: number; ts: number; size: number; type?: string };
+
+// v1 (pre-inode) record shape, seen only inside the upgrade migration.
+type V1Record = {
+  path?: string;
+  parent?: string;
+  name?: string;
+  type?: string;
+  modifiedAt?: number;
+  [key: string]: unknown;
+};
 
 const DB_NAME = "cb-vfs";
 const DB_VERSION = 3;
@@ -85,7 +119,7 @@ function newId() {
   return "r-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
-let dbPromise: Promise<unknown> = null;
+let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openDB() {
   if (dbPromise) return dbPromise;
@@ -99,8 +133,9 @@ function openDB() {
 }
 
 function upgradeFn(e: IDBVersionChangeEvent) {
-  const db = e.target.result;
-  const upgradeTx = e.target.transaction;
+  const req = e.target as IDBOpenDBRequest;
+  const db = req.result;
+  const upgradeTx = req.transaction;
 
   // The v1→v2 keyPath migration only applies when coming from v1 — a v2
   // store also `contains(STORE)`, but its records carry no `path` field,
@@ -110,7 +145,8 @@ function upgradeFn(e: IDBVersionChangeEvent) {
       // v1 store exists with path as keyPath. Read everything first, then
       // tear down + recreate. The chained .onsuccess handlers all run
       // within the same upgrade tx so they complete atomically.
-      const oldStore = upgradeTx.objectStore(STORE);
+      // upgradeTx is always non-null inside onupgradeneeded.
+      const oldStore = upgradeTx!.objectStore(STORE);
       const getAll = oldStore.getAll();
       getAll.onsuccess = () => {
         const oldRecords = getAll.result;
@@ -138,7 +174,7 @@ function upgradeFn(e: IDBVersionChangeEvent) {
   }
 }
 
-function createV2Store(db: { createObjectStore: (arg0: string, arg1: { keyPath: string; }) => any; }) {
+function createV2Store(db: IDBDatabase) {
   const store = db.createObjectStore(STORE, { keyPath: "id" });
   store.createIndex(INDEX_PARENT, "parentId", { unique: false });
   // [parentId, name] should be functionally unique, but we don't enforce
@@ -148,7 +184,7 @@ function createV2Store(db: { createObjectStore: (arg0: string, arg1: { keyPath: 
   return store;
 }
 
-function migrateRecordsInto(store: { add: (arg0: { id: string; parentId: any; name: any; type: any; modifiedAt: any; }) => void; }, oldRecords: any[]) {
+function migrateRecordsInto(store: IDBObjectStore, oldRecords: V1Record[]) {
   // Always seed the root inode first.
   store.add({
     id: ROOT_ID,
@@ -160,9 +196,9 @@ function migrateRecordsInto(store: { add: (arg0: { id: string; parentId: any; na
   if (!oldRecords || oldRecords.length === 0) return;
   // Map sub-path → assigned id. Build it in depth order so parents are
   // resolved before children. Root is '/'.
-  const byPath = new Map();
+  const byPath = new Map<string, string>();
   byPath.set("/", ROOT_ID);
-  const records = oldRecords.slice().sort((a: { path: any; }, b: { path: any; }) => {
+  const records = oldRecords.slice().sort((a, b) => {
     return (a.path || "").split("/").length - (b.path || "").split("/").length;
   });
   for (const r of records) {
@@ -171,7 +207,7 @@ function migrateRecordsInto(store: { add: (arg0: { id: string; parentId: any; na
     byPath.set(r.path, id);
     const parentPath = r.parent || dirname(r.path);
     const parentId = byPath.get(parentPath) || ROOT_ID;
-    const next = {
+    const next: Record<string, unknown> = {
       id,
       parentId,
       name: r.name || basename(r.path),
@@ -197,12 +233,15 @@ function migrateRecordsInto(store: { add: (arg0: { id: string; parentId: any; na
 // it snapshots; `fn` gets the files store plus the tx for reaching the
 // versions store. IMPORTANT: only await IDB requests inside `fn` — any
 // other await yields the event loop and auto-commits the tx.
-async function tx(mode: string, fn: { (store: any): Promise<any>; (store: any): Promise<any>; (store: any, t: any): Promise<any>; (store: any, t: any): Promise<void>; (store: any, t: any): Promise<any>; (store: any): Promise<any>; (store: any, t: any): Promise<any>; (store: any, t: any): Promise<any>; (store: any, t: any): Promise<void>; (store: any): Promise<string>; (store: any, t: any): Promise<any>; (_store: any, t: any): Promise<any>; (_store: any, t: any): Promise<unknown>; (_store: any, t: any): Promise<void>; (arg0: any, arg1: any): any; }) {
+async function tx<T>(
+  mode: IDBTransactionMode,
+  fn: (store: IDBObjectStore, t: IDBTransaction) => Promise<T>,
+): Promise<T> {
   const db = await openDB();
-  return new Promise((resolve, reject) => {
+  return new Promise<T>((resolve, reject) => {
     const t = db.transaction([STORE, VERSIONS], mode);
     const store = t.objectStore(STORE);
-    let result: unknown;
+    let result: T;
     Promise.resolve(fn(store, t))
       .then((r) => {
         result = r;
@@ -214,18 +253,18 @@ async function tx(mode: string, fn: { (store: any): Promise<any>; (store: any): 
   });
 }
 
-function reqAsync(req: { onsuccess: () => void; result: unknown; onerror: () => void; error: any; }) {
+function reqAsync<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-function basename(path: string | string[]) {
+function basename(path: string) {
   if (path === "/" || !path) return "";
   return path.slice(path.lastIndexOf("/") + 1);
 }
-function dirname(path: string | string[]) {
+function dirname(path: string) {
   if (path === "/" || !path) return "/";
   const i = path.lastIndexOf("/");
   return i <= 0 ? "/" : path.slice(0, i);
@@ -240,20 +279,20 @@ function splitPath(subPath: string) {
 
 // Find a record by [parentId, name] using the byParentName index.
 // Returns null if no match.
-function findChildByName(store: { index: (arg0: string) => any; }, parentId: any, name: any) {
+function findChildByName(store: IDBObjectStore, parentId: string | null, name: string) {
   const idx = store.index(INDEX_PARENT_NAME);
-  return reqAsync(idx.get([parentId, name]));
+  return reqAsync<UserRecord | undefined>(idx.get([parentId as string, name]));
 }
 
 // Walk a sub-path down from the root, returning the record at the
 // leaf, or null at any miss along the way. Uses one tx for the whole
 // walk so it's atomic.
-async function resolveSubPath(store: { get: (arg0: string) => any; }, subPath: string) {
+async function resolveSubPath(store: IDBObjectStore, subPath: string) {
   if (!subPath || subPath === "/") {
-    return reqAsync(store.get(ROOT_ID));
+    return reqAsync<UserRecord | undefined>(store.get(ROOT_ID));
   }
   const segs = splitPath(subPath);
-  let cur = await reqAsync(store.get(ROOT_ID));
+  let cur = await reqAsync<UserRecord | undefined>(store.get(ROOT_ID));
   for (const seg of segs) {
     if (!cur) return null;
     cur = await findChildByName(store, cur.id, seg);
@@ -263,13 +302,16 @@ async function resolveSubPath(store: { get: (arg0: string) => any; }, subPath: s
 
 // Build the sub-path of a record by walking up the parent chain.
 // Returns '/' for the root, '/foo/bar' for a depth-2 record.
-async function pathOf(store: { get: (arg0: any) => any; }, record: unknown) {
+async function pathOf(
+  store: IDBObjectStore,
+  record: { id: string; parentId: string | null; name: string } | null | undefined,
+) {
   if (!record) return null;
   if (record.id === ROOT_ID) return "/";
   const segs = [record.name];
-  let cur = record;
+  let cur: { id: string; parentId: string | null; name: string } | undefined = record;
   while (cur && cur.parentId && cur.parentId !== ROOT_ID) {
-    cur = await reqAsync(store.get(cur.parentId));
+    cur = await reqAsync<UserRecord | undefined>(store.get(cur.parentId));
     if (!cur) return null; // orphan
     segs.unshift(cur.name);
   }
@@ -277,7 +319,10 @@ async function pathOf(store: { get: (arg0: any) => any; }, record: unknown) {
 }
 
 // Return the record with `path` populated (sub-path within this mount).
-async function withPath(store: any, record: unknown) {
+async function withPath<T extends { id: string; parentId: string | null; name: string }>(
+  store: IDBObjectStore,
+  record: T | null | undefined,
+) {
   if (!record) return null;
   const path = await pathOf(store, record);
   return { ...record, path };
@@ -288,7 +333,11 @@ async function withPath(store: any, record: unknown) {
 // Snapshot `prior` into the versions store if overwriting it with
 // `next` counts as a content change, then prune per the retention
 // policy. No-op for folders, opted-out records, and metadata writes.
-async function maybeCaptureVersion(t: { objectStore: (arg0: string) => any; }, prior: unknown, next: { versioning: boolean; }) {
+async function maybeCaptureVersion(
+  t: IDBTransaction,
+  prior: UserRecord | null | undefined,
+  next: VfsEntry,
+) {
   if (!prior || prior.type === "folder") return;
   if (prior.versioning === false || next?.versioning === false) return;
   if (!contentChanged(prior, next)) return;
@@ -301,9 +350,9 @@ async function maybeCaptureVersion(t: { objectStore: (arg0: string) => any; }, p
       snapshot: { ...prior },
     }),
   );
-  const all = await reqAsync(versions.index(INDEX_BY_RECORD).getAll(prior.id));
+  const all = await reqAsync<VersionRow[]>(versions.index(INDEX_BY_RECORD).getAll(prior.id));
   const drop = pruneVersions(
-    all.map((v: { vid: any; ts: any; size: any; }) => ({ vid: v.vid, ts: v.ts, size: v.size })),
+    all.map((v) => ({ vid: v.vid, ts: v.ts, size: v.size })),
     Date.now(),
   );
   for (const vid of drop) await reqAsync(versions.delete(vid));
@@ -311,7 +360,7 @@ async function maybeCaptureVersion(t: { objectStore: (arg0: string) => any; }, p
 
 // Drop every version of a record — called wherever the record itself is
 // deleted (remove/removeById and clobbering move/renameById).
-async function purgeVersions(t: { objectStore: (arg0: string) => any; }, recordId: any) {
+async function purgeVersions(t: IDBTransaction, recordId: string) {
   const versions = t.objectStore(VERSIONS);
   const keys = await reqAsync(versions.index(INDEX_BY_RECORD).getAllKeys(recordId));
   for (const k of keys) await reqAsync(versions.delete(k));
@@ -328,23 +377,23 @@ export const userFS = {
 
   // ── Sub-path API (used by the vfs/index.js dispatcher) ──────────
 
-  async list(subPath: any) {
-    return tx("readonly", async (store: { index: (arg0: string) => { (): any; new(): any; getAll: { (arg0: any): any; new(): any; }; }; }) => {
+  async list(subPath: string) {
+    return tx("readonly", async (store) => {
       const parent = await resolveSubPath(store, subPath);
       if (!parent) return [];
-      const children = await reqAsync(store.index(INDEX_PARENT).getAll(parent.id));
+      const children = await reqAsync<UserRecord[]>(store.index(INDEX_PARENT).getAll(parent.id));
       // Decorate each with its full sub-path. parent's sub-path is
       // known; child paths are parent + '/' + name.
       const parentPath = await pathOf(store, parent);
-      return children.map((c: { name: string; }) => ({
+      return children.map((c) => ({
         ...c,
         path: parentPath === "/" ? "/" + c.name : parentPath + "/" + c.name,
       }));
     });
   },
 
-  async stat(subPath: any) {
-    return tx("readonly", async (store: any) => {
+  async stat(subPath: string) {
+    return tx("readonly", async (store) => {
       const rec = await resolveSubPath(store, subPath);
       if (!rec) return null;
       return withPath(store, rec);
@@ -360,8 +409,8 @@ export const userFS = {
   // Write (insert or replace by sub-path). If a record already exists
   // at this sub-path, its id is preserved (this is what makes rename-
   // free saves work). Parent must exist as a folder.
-  async write(subPath: any, record: any) {
-    return tx("readwrite", async (store: { put: (arg0: any) => any; }, t: any) => {
+  async write(subPath: string, record: object) {
+    return tx("readwrite", async (store, t) => {
       const name = basename(subPath);
       const parentPath = dirname(subPath);
       const parent = await resolveSubPath(store, parentPath);
@@ -383,7 +432,7 @@ export const userFS = {
     });
   },
 
-  async mkdir(subPath: string, init: any) {
+  async mkdir(subPath: string, init?: object) {
     const existing = await this.stat(subPath);
     if (existing) {
       if (existing.type === "folder") return existing;
@@ -392,13 +441,13 @@ export const userFS = {
     return this.write(subPath, { type: "folder", ...init });
   },
 
-  async patch(subPath: any, partial: any) {
+  async patch(subPath: string, partial: object) {
     const existing = await this.read(subPath);
     return this.write(subPath, { ...existing, ...partial });
   },
 
-  async remove(subPath: any) {
-    return tx("readwrite", async (store: { delete: (arg0: any) => any; }, t: any) => {
+  async remove(subPath: string) {
+    return tx("readwrite", async (store, t) => {
       const rec = await resolveSubPath(store, subPath);
       if (!rec) return;
       await purgeVersions(t, rec.id);
@@ -410,8 +459,8 @@ export const userFS = {
   // same** — that's the point: any caller holding the id keeps working.
   // For folders, the descendants' paths change implicitly (their stored
   // parentId still points at this folder; the parent's id never moved).
-  async move(srcSubPath: string, dstSubPath: any) {
-    return tx("readwrite", async (store: { delete: (arg0: any) => any; put: (arg0: any) => any; }, t: any) => {
+  async move(srcSubPath: string, dstSubPath: string) {
+    return tx("readwrite", async (store, t) => {
       const rec = await resolveSubPath(store, srcSubPath);
       if (!rec) throw new Error("ENOENT: " + srcSubPath);
       const dstName = basename(dstSubPath);
@@ -440,9 +489,9 @@ export const userFS = {
 
   // ── Id-keyed API (used by editor apps that hold a long-lived ref) ──
 
-  async statById(id: any) {
-    return tx("readonly", async (store: { get: (arg0: any) => any; }) => {
-      const rec = await reqAsync(store.get(id));
+  async statById(id: string) {
+    return tx("readonly", async (store) => {
+      const rec = await reqAsync<UserRecord | undefined>(store.get(id));
       if (!rec) return null;
       return withPath(store, rec);
     });
@@ -456,9 +505,9 @@ export const userFS = {
 
   // Update the record at `id` with `record`'s fields. Keeps the
   // existing parentId/name (use renameById to change those).
-  async writeById(id: string, record: any) {
-    return tx("readwrite", async (store: { get: (arg0: any) => any; put: (arg0: any) => any; }, t: any) => {
-      const existing = await reqAsync(store.get(id));
+  async writeById(id: string, record: object) {
+    return tx("readwrite", async (store, t) => {
+      const existing = await reqAsync<UserRecord | undefined>(store.get(id));
       if (!existing) throw new Error("ENOENT: id " + id);
       const next = {
         ...record,
@@ -473,9 +522,9 @@ export const userFS = {
     });
   },
 
-  async patchById(id: string, partial: any) {
-    return tx("readwrite", async (store: { get: (arg0: any) => any; put: (arg0: any) => any; }, t: any) => {
-      const existing = await reqAsync(store.get(id));
+  async patchById(id: string, partial: object) {
+    return tx("readwrite", async (store, t) => {
+      const existing = await reqAsync<UserRecord | undefined>(store.get(id));
       if (!existing) throw new Error("ENOENT: id " + id);
       const next = { ...existing, ...partial, id, modifiedAt: Date.now() };
       // Ignore parentId/name overrides via patchById — use renameById.
@@ -487,16 +536,16 @@ export const userFS = {
     });
   },
 
-  async removeById(id: any) {
-    return tx("readwrite", async (store: { delete: (arg0: any) => any; }, t: any) => {
+  async removeById(id: string) {
+    return tx("readwrite", async (store, t) => {
       await purgeVersions(t, id);
       await reqAsync(store.delete(id));
     });
   },
 
-  async pathFor(id: any) {
-    return tx("readonly", async (store: { get: (arg0: any) => any; }) => {
-      const rec = await reqAsync(store.get(id));
+  async pathFor(id: string) {
+    return tx("readonly", async (store) => {
+      const rec = await reqAsync<UserRecord | undefined>(store.get(id));
       if (!rec) return null;
       return pathOf(store, rec);
     });
@@ -505,19 +554,18 @@ export const userFS = {
   // Rename within the same parent OR move to a new parent — both
   // expressible as { parentId?, name? }. Defaults preserve the current
   // value.
-  /**
-   * @param {any} id
-   * @param {{ parentId?: any, name?: any }} [opts]
-   */
-  async renameById(id: any, { parentId, name }: { parentId?: any; name?: any; } = {}) {
-    return tx("readwrite", async (store: { get: (arg0: any) => any; delete: (arg0: any) => any; put: (arg0: any) => any; }, t: any) => {
-      const rec = await reqAsync(store.get(id));
+  async renameById(
+    id: string,
+    { parentId, name }: { parentId?: string | null; name?: string } = {},
+  ) {
+    return tx("readwrite", async (store, t) => {
+      const rec = await reqAsync<UserRecord | undefined>(store.get(id));
       if (!rec) throw new Error("ENOENT: id " + id);
       const nextParentId = parentId !== undefined ? parentId : rec.parentId;
       const nextName = name !== undefined ? name : rec.name;
       // Validate destination parent.
       if (nextParentId !== rec.parentId) {
-        const dstParent = await reqAsync(store.get(nextParentId));
+        const dstParent = await reqAsync<UserRecord | undefined>(store.get(nextParentId as string));
         if (!dstParent || dstParent.type !== "folder") {
           throw new Error("ENOENT: dst parent id " + nextParentId);
         }
@@ -543,26 +591,28 @@ export const userFS = {
 
   // Newest-first version metadata for a record. Snapshots stay in IDB —
   // callers fetch one via readVersionById when they need the payload.
-  async listVersionsById(id: any) {
-    return tx("readonly", async (_store: any, t: { objectStore: (arg0: string) => { (): any; new(): any; index: { (arg0: string): { (): any; new(): any; getAll: { (arg0: any): any; new(): any; }; }; new(): any; }; }; }) => {
-      const all = await reqAsync(t.objectStore(VERSIONS).index(INDEX_BY_RECORD).getAll(id));
+  async listVersionsById(id: string): Promise<VersionListRow[]> {
+    return tx("readonly", async (_store, t) => {
+      const all = await reqAsync<VersionRow[]>(
+        t.objectStore(VERSIONS).index(INDEX_BY_RECORD).getAll(id),
+      );
       return all
-        .map((v: { vid: any; ts: any; size: any; snapshot: { type: any; }; }) => ({ vid: v.vid, ts: v.ts, size: v.size, type: v.snapshot?.type }))
-        .sort((a: { ts: number; vid: number; }, b: { ts: number; vid: number; }) => b.ts - a.ts || b.vid - a.vid);
+        .map((v) => ({ vid: v.vid, ts: v.ts, size: v.size, type: v.snapshot?.type }))
+        .sort((a, b) => b.ts - a.ts || b.vid - a.vid);
     });
   },
 
   // Full version row ({ vid, recordId, ts, size, snapshot }) or null.
-  async readVersionById(id: any, vid: any) {
-    return tx("readonly", async (_store: any, t: { objectStore: (arg0: string) => { (): any; new(): any; get: { (arg0: any): any; new(): any; }; }; }) => {
-      const v = await reqAsync(t.objectStore(VERSIONS).get(vid));
+  async readVersionById(id: string, vid: number): Promise<VersionRow | null> {
+    return tx("readonly", async (_store, t) => {
+      const v = await reqAsync<VersionRow | undefined>(t.objectStore(VERSIONS).get(vid));
       return v && v.recordId === id ? v : null;
     });
   },
 
-  async deleteVersionById(id: any, vid: any) {
-    return tx("readwrite", async (_store: any, t: { objectStore: (arg0: string) => { (): any; new(): any; get: { (arg0: any): any; new(): any; }; delete: { (arg0: any): any; new(): any; }; }; }) => {
-      const v = await reqAsync(t.objectStore(VERSIONS).get(vid));
+  async deleteVersionById(id: string, vid: number) {
+    return tx("readwrite", async (_store, t) => {
+      const v = await reqAsync<VersionRow | undefined>(t.objectStore(VERSIONS).get(vid));
       if (v && v.recordId === id) await reqAsync(t.objectStore(VERSIONS).delete(vid));
     });
   },
@@ -571,14 +621,15 @@ export const userFS = {
   // writeById, so the current state is itself captured as a new version
   // first — restore is always undoable. Identity/location fields stay
   // current (restore changes content, not where the file lives).
-  async restoreVersionById(id: string, vid: string) {
+  async restoreVersionById(id: string, vid: number) {
     const version = await this.readVersionById(id, vid);
     if (!version) throw new Error("ENOENT: version " + vid + " of id " + id);
     const cur = await this.readById(id);
-    const next = { ...version.snapshot };
+    const next: Record<string, unknown> = { ...version.snapshot };
     for (const k of ["id", "parentId", "name", "path"]) delete next[k];
+    const curRec = cur as Record<string, unknown>;
     for (const k of ["x", "y", "originalPath"]) {
-      if (cur[k] !== undefined) next[k] = cur[k];
+      if (curRec[k] !== undefined) next[k] = curRec[k];
       else delete next[k];
     }
     return this.writeById(id, next);

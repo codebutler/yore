@@ -120,7 +120,7 @@ export function buildAwayView(
       .placeholder("I am away from my computer right now.");
 
     function refresh(): void {
-      area.value(currentIdentity()?.prefs?.awayMessage || "");
+      area.value(String(currentIdentity()?.prefs?.awayMessage || ""));
     }
     async function confirm(): Promise<void> {
       const msg = area.getValue().trim() || "I am away from my computer right now.";

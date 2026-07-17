@@ -8,14 +8,66 @@
 // Type values mirror the registry's `kind` plus 'folder', 'alias', 'page',
 // 'music', 'movie' (the user-fs.js records).
 
-function basename(label: any, ext: string) {
+// ── Shared record/entry vocabulary ───────────────────────────────────
+// One structural type for the records that flow through the VFS seam:
+// userFS rows, staticFs/read-only listings, and the dispatcher-reshaped
+// entries apps see. The payload vocabulary (folder/alias/note/image/
+// music/movie/file) is documented at the top of js/vfs/user-fs.ts; the
+// index signature carries per-type payload fields not named here.
+// Deliberately a type alias (not an interface) so anonymous backend
+// records get an implicit index signature and stay assignable.
+export type VfsEntry = {
+  id?: string;
+  parentId?: string | null;
+  name?: string;
+  type?: string;
+  path?: string | null;
+  parent?: string | null;
+  modifiedAt?: number;
+  writable?: boolean;
+  versioning?: boolean;
+  icon?: unknown; // 'px-*' class or a { base, inside } composited spec
+  target?: string; // alias
+  body?: string; // note/image inline payload
+  blob?: Blob; // OS-dragged bytes
+  file?: string; // seeded static asset path
+  mime?: string;
+  size?: number;
+  kind?: string;
+  origName?: string;
+  originalPath?: string | null;
+  handle?: VfsFileHandle; // Chromium drag-import live handle
+  x?: number;
+  y?: number;
+  [key: string]: unknown;
+};
+
+// The slice of a FileSystemFileHandle the VFS touches (structural — the
+// permission methods are Chromium extensions absent from lib.dom).
+export type VfsFileHandle = {
+  queryPermission?: (opts: { mode: string }) => Promise<string>;
+  requestPermission?: (opts: { mode: string }) => Promise<string>;
+  getFile: () => Promise<File>;
+};
+
+// One registry row as consumed by the entry mappers below (structural
+// subset of js/app-registry.ts's APPS entries).
+type RegistryRow = {
+  id: string;
+  kind?: string;
+  label: string;
+  icon?: string | null;
+  category?: string;
+};
+
+function basename(label: string, ext: string) {
   // Use the label verbatim — labels are already human-readable. The
   // extension is the "file type" affordance (.app/.wp/.sav).
   return label + ext;
 }
 
 // Where each category's entries live in the VFS tree.
-const CATEGORY_PATHS = {
+const CATEGORY_PATHS: Record<string, string> = {
   app: "/Apps/",
   accessories: "/Apps/Accessories/",
   reference: "/Apps/Reference/",
@@ -35,13 +87,13 @@ const CATEGORY_PATHS = {
   setting: "/System/Settings/",
 };
 
-export function appEntry(row: { category: any; kind: any; label: any; id: any; icon: any; }) {
+export function appEntry(row: RegistryRow) {
   // type carries launch semantics ('app' or 'game'); category controls
   // placement in the VFS tree. Solitaire is type:'app' (windowed) but
   // category:'game-beta' so it lives in /Apps/Games/Beta.
   const cat = row.category || row.kind;
   const name = basename(row.label, ".app");
-  const base = CATEGORY_PATHS[cat] || CATEGORY_PATHS.app;
+  const base = (cat && CATEGORY_PATHS[cat]) || CATEGORY_PATHS.app;
   return {
     type: row.kind,
     name,
@@ -54,7 +106,7 @@ export function appEntry(row: { category: any; kind: any; label: any; id: any; i
   };
 }
 
-export function wpEntry(row: { label: any; id: any; icon: any; }) {
+export function wpEntry(row: RegistryRow) {
   return {
     type: "wallpaper",
     name: basename(row.label, ".wp"),
@@ -66,7 +118,7 @@ export function wpEntry(row: { label: any; id: any; icon: any; }) {
   };
 }
 
-export function saverEntry(row: { label: any; id: any; icon: any; }) {
+export function saverEntry(row: RegistryRow) {
   return {
     type: "saver",
     name: basename(row.label, ".sav"),

@@ -77,7 +77,7 @@ window.addEventListener(
     if (lastNonMetaAt > downAt) return;
     if (blurAt > downAt) return;
     if (e.altKey || e.ctrlKey || e.shiftKey) return;
-    const t = /** @type {HTMLElement | null} */ (document.activeElement);
+    const t = document.activeElement as HTMLElement | null;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
     // Defer briefly to catch a late blur (Cmd+Tab on macOS dispatches
     // the Cmd keyup BEFORE the blur — by ~10ms).

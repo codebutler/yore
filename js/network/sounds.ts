@@ -35,9 +35,14 @@ export const DIAL_BEAT_MS = 450;
 export const HANDSHAKE_DURATION_MS = 6600;
 
 // ── render worker ──────────────────────────────────────────────────────
-let worker: Worker = null;
+interface RenderedAudio {
+  samples: Float32Array<ArrayBuffer>;
+  sampleRate: number;
+}
+
+let worker: Worker | null = null;
 let reqId = 0;
-const pending = new Map();
+const pending = new Map<number, (result: RenderedAudio | null) => void>();
 
 function ensureWorker() {
   if (worker) return worker;
@@ -61,19 +66,19 @@ function ensureWorker() {
   return worker;
 }
 
-function renderInWorker(payload: { what: string; seed?: number; rounds?: number; segMs?: number; }) {
+function renderInWorker(payload: { what: string; seed?: number; rounds?: number; segMs?: number }) {
   const w = ensureWorker();
   if (!w) return Promise.resolve(null);
   const id = ++reqId;
-  return new Promise((resolve) => {
+  return new Promise<RenderedAudio | null>((resolve) => {
     pending.set(id, resolve);
     w.postMessage({ id, ...payload });
   });
 }
 
 // Cache one rendered buffer per kind for the session.
-let dialPromise = null;
-let handshakePromise = null;
+let dialPromise: Promise<RenderedAudio | null> | null = null;
+let handshakePromise: Promise<RenderedAudio | null> | null = null;
 
 function renderDial() {
   return (dialPromise ||= renderInWorker({ what: "dial" }));
@@ -108,7 +113,11 @@ async function ensureCtx() {
 
 // Render (via worker) + play a buffer through the master gain. Resolves to
 // the buffer duration in ms (or the fallback when anything is unavailable).
-async function playRendered(render: { (): any; (): any; (): any; }, fallbackMs: number, gain: number) {
+async function playRendered(
+  render: () => Promise<RenderedAudio | null>,
+  fallbackMs: number,
+  gain: number,
+) {
   const [ctx, rendered] = await Promise.all([ensureCtx(), render()]);
   const master = ctx && getMasterGain();
   if (!ctx || !master || !rendered || !rendered.samples?.length) return fallbackMs;
@@ -147,7 +156,7 @@ export function modemScreech() {
 }
 
 // ── small UI sounds (plain Web Audio — not modem signals) ───────────────
-function playNotes(notes: number[][], type: string, volume: number) {
+function playNotes(notes: number[][], type: OscillatorType, volume: number) {
   ensureCtx().then((ctx) => {
     const master = ctx && getMasterGain();
     if (!ctx || !master) return;

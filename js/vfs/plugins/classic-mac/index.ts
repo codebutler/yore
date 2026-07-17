@@ -178,13 +178,14 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<object
     };
   }
 
-  // 3. StuffIt / BinHex — identify + describe only (unpack in-guest via
-  //    StuffIt Expander; see executor/help.md).
+  // 3. StuffIt / BinHex — identify + describe. StuffIt opens in Archiver
+  //    (which decodes it directly, preserving resource forks); BinHex is
+  //    still an unpack-in-guest job.
   if (name.endsWith(".sit")) {
     return {
       mime: "application/x-stuffit",
       kind: "archive",
-      description: "StuffIt archive — unpack inside Executor with StuffIt Expander",
+      description: "StuffIt archive — open in Archiver to extract (resource forks preserved)",
     };
   }
   if (name.endsWith(".hqx")) {

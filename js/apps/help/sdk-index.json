@@ -2617,6 +2617,24 @@
       ]
     },
     {
+      "id": "js/stuffit",
+      "label": "js/stuffit",
+      "modules": [
+        {
+          "path": "js/stuffit/index.js",
+          "title": "index",
+          "blurb": "StuffIt (.sit) decoder — thin async client over ./worker.js, which hosts the vendored wasm decoder (vendor/stuffit/).",
+          "exports": ["isStuffit", "openStuffit", "macTimeToMillis"]
+        },
+        {
+          "path": "js/stuffit/wasm-abi.js",
+          "title": "wasm-abi",
+          "blurb": "Pure marshalling over the stuffit wasm module's C ABI (see vendor/stuffit/SOURCE.md for the export list).",
+          "exports": ["openWasmArchive"]
+        }
+      ]
+    },
+    {
       "id": "js/system",
       "label": "js/system",
       "modules": [

@@ -48,3 +48,21 @@ test("profile ids are unique", () => {
   const ids = V86_PROFILES.map((p) => p.id);
   expect(new Set(ids).size).toBe(ids.length);
 });
+
+const byId = (id) => V86_PROFILES.find((p) => p.id === id);
+
+test("buildroot guests expose the named virtio-serial guest-agent port (#642)", () => {
+  // These are pc's own paravirtual-device demo guests; the named
+  // org.qemu.guest_agent.0 port lets stock qemu-ga bind its canonical channel.
+  expect(byId("buildroot").config.virtio_serial).toBe(true);
+  expect(byId("buildroot6").config.virtio_serial).toBe(true);
+});
+
+test("Arch mounts pc's VFS as a SECOND 9p device with a distinct tag (#643)", () => {
+  // Arch roots on its own internal 9p fs (tag host9p); pc's VFS is an
+  // additional virtio-9p device, so its tag must differ from the root's.
+  const arch = byId("archlinux-boot");
+  expect(arch.config.filesystem).toBeTruthy(); // internal root fs (host9p)
+  expect(arch.config.pc_vfs_9p_extra).toEqual({ mount_tag: "pcvfs" });
+  expect(arch.config.pc_vfs_9p_extra.mount_tag).not.toBe("host9p");
+});

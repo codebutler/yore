@@ -171,6 +171,9 @@ let offscreen = null;
 // callback.
 const ninepPending = new Map();
 let ninepSeq = 0;
+// The virtio-console port index that carries the org.qemu.guest_agent.0 named
+// data port (#642). Port 0 is the console; port 1 is the agent data port.
+const AGENT_PORT = 1;
 let shipTimer = 0;
 let shipping = false;
 let lastW = 0;
@@ -222,30 +225,48 @@ self.onmessage = async (e) => {
         // "virtio"); default to a ne2k otherwise. We omit any `relay_url`, so
         // v86 builds the NIC but no built-in relay — frames flow over the
         // net0-send/net0-receive bus to the host, which bridges them onto vnet.
-        const { net_device_type, pc_vfs_9p, ...restConfig } = m.config || {};
-        // pc VFS over virtio-9p (#428-B): v86's shipped bundle has a pluggable
-        // 9p device — config `filesystem: { handle9p }` forwards every raw 9P
-        // T-message frame from the guest to the callback, and the reply may
-        // arrive async (the device matches buffers by 9P tag). The callback
-        // can't cross postMessage, so it's constructed HERE and each frame is
-        // relayed to the host, where pc's shared 9P server + VFS live (the
-        // same server behind the TCP :564 export). The guest mounts with
+        const { net_device_type, pc_vfs_9p, pc_vfs_9p_extra, virtio_serial, ...restConfig } =
+          m.config || {};
+        // Forward every raw 9P T-message frame from a guest virtio-9p device to
+        // the host (where pc's shared 9P server + VFS live), tagging it with the
+        // device index `dev` so the host routes it to the right per-device
+        // bridge/cid. The reply arrives async (the device matches buffers by 9P
+        // tag); `id` is unique across devices, so the reply needs no `dev`.
+        const makeHandle9p = (dev) => (bytes, reply) => {
+          const id = ++ninepSeq;
+          ninepPending.set(id, reply);
+          // `bytes` is a fresh copy the device made out of the virtqueue, so
+          // transferring its buffer is safe.
+          self.postMessage({ type: "9p-request", dev, id, bytes }, [bytes.buffer]);
+        };
+        // pc VFS as the PRIMARY virtio-9p device (#428-B): v86's shipped bundle
+        // has a pluggable 9p device — config `filesystem: { handle9p }`. The
+        // guest mounts with
         //   mount -t 9p -o trans=virtio,version=9p2000.L host9p /mnt/pc
-        // ("host9p" is v86's hardcoded mount tag) — no NIC or DHCP needed.
-        // Mutually exclusive with a `filesystem` in the profile config (v86
-        // builds ONE virtio-9p device; fs9p-rooted profiles keep TCP).
-        const fs9pConfig = pc_vfs_9p
-          ? {
-              filesystem: {
-                handle9p: (bytes, reply) => {
-                  const id = ++ninepSeq;
-                  ninepPending.set(id, reply);
-                  // `bytes` is a fresh copy the device made out of the
-                  // virtqueue, so transferring its buffer is safe.
-                  self.postMessage({ type: "9p-request", id, bytes }, [bytes.buffer]);
-                },
-              },
-            }
+        // ("host9p" is the default mount tag) — no NIC or DHCP needed. Mutually
+        // exclusive with a `filesystem` in the profile config (this builds the
+        // one primary virtio-9p device; fs9p-rooted profiles use pc_vfs_9p_extra
+        // below instead).
+        const fs9pConfig = pc_vfs_9p ? { filesystem: { handle9p: makeHandle9p(0) } } : {};
+        // pc VFS as an ADDITIONAL virtio-9p device (#643) for a guest that
+        // already roots on its own 9p filesystem (e.g. Arch's internal fs9p):
+        // our patched libv86 supports multiple virtio-9p devices, each on its
+        // own PCI slot + mount tag. The guest mounts it as a second 9p with a
+        // distinct tag (default "pcvfs"):
+        //   mount -t 9p -o trans=virtio,version=9p2000.L pcvfs /mnt/pc
+        const extraTag = pc_vfs_9p_extra
+          ? (typeof pc_vfs_9p_extra === "object" && pc_vfs_9p_extra.mount_tag) || "pcvfs"
+          : null;
+        const extra9pConfig = extraTag
+          ? { extra_filesystems: [{ handle9p: makeHandle9p(1), mount_tag: extraTag }] }
+          : {};
+        // Multiport virtio-serial with named ports (#642): expose a data port
+        // named `org.qemu.guest_agent.0` (index AGENT_PORT) alongside a console
+        // port, so stock qemu-ga binds its canonical channel
+        // (/dev/virtio-ports/org.qemu.guest_agent.0) with zero UART bridging.
+        // isa-serial COM2 stays emulated as a fallback transport regardless.
+        const virtioConsoleConfig = virtio_serial
+          ? { virtio_console: { ports: [{ console: true }, { name: "org.qemu.guest_agent.0" }] } }
           : {};
         // Restore a saved snapshot via the `initial_state` config option (not a
         // manual `restore_state` after construction). The V86 constructor
@@ -271,6 +292,8 @@ self.onmessage = async (e) => {
           // Last so the deliberate pc_vfs_9p flag wins over any (vestigial)
           // `filesystem` key still in the profile config.
           ...fs9pConfig,
+          ...extra9pConfig,
+          ...virtioConsoleConfig,
         });
         // Forward guest NIC frames to the host (which bridges them onto vnet).
         // COPY the frame instead of transferring its buffer: v86's ne2k hands
@@ -303,6 +326,17 @@ self.onmessage = async (e) => {
                 self.postMessage({ type: "serial-out", uart, data }, [data.buffer]);
               }, 0);
             }
+          });
+        }
+        // Multiport virtio-serial (#642): relay guest→host bytes on the named
+        // org.qemu.guest_agent.0 port to the host as `vserial-out`. Unlike the
+        // per-byte UART event, the virtio-console device delivers a whole
+        // written chunk per event, so no batching is needed — forward each
+        // chunk (copied so transferring its buffer can't detach anything).
+        if (virtio_serial) {
+          emulator.add_listener(`virtio-console${AGENT_PORT}-output-bytes`, (bytes) => {
+            const data = new Uint8Array(bytes);
+            self.postMessage({ type: "vserial-out", port: AGENT_PORT, data }, [data.buffer]);
           });
         }
         // Boot asset-download progress → host (the BootProgress seam, #428-A).
@@ -341,6 +375,10 @@ self.onmessage = async (e) => {
             const dev = emulator?.v86?.cpu?.devices?.virtio_9p;
             if (dev?.handle_fn && !(dev.tag_bufchain instanceof Map)) dev.tag_bufchain = new Map();
           }
+          // Same normalization for any additional pc-VFS 9p devices (#643).
+          for (const dev of emulator?.v86?.cpu?.devices?.virtio_9p_extra || []) {
+            if (dev?.handle_fn && !(dev.tag_bufchain instanceof Map)) dev.tag_bufchain = new Map();
+          }
           self.postMessage({ type: "download-progress", done: true });
         });
         startShipping();
@@ -370,6 +408,10 @@ self.onmessage = async (e) => {
     case "serial-in":
       // Host→guest serial bytes (the qemu-guest-agent channel, #436).
       emulator?.serial_send_bytes(m.uart, m.data);
+      break;
+    case "vserial-in":
+      // Host→guest bytes on a named virtio-serial port (#642).
+      emulator?.bus?.send(`virtio-console${m.port}-input-bytes`, m.data);
       break;
     case "9p-reply": {
       // Host's R-message for a forwarded virtio-9p request (#428-B).

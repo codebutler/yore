@@ -22,7 +22,7 @@ import { getInstalledImage, v86StreamedAssets } from "../image-store.ts";
 import { createKeyTranslator } from "./v86-keymap.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
-import { createSerialBridge } from "./v86-serial-bridge.ts";
+import { createSerialBridge, createVirtioSerialBridge } from "./v86-serial-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.ts";
@@ -75,6 +75,11 @@ interface V86Config {
   fda?: unknown;
   hda?: unknown;
   pc_vfs_9p?: boolean;
+  // pc VFS as an ADDITIONAL virtio-9p device (#643), for a guest that already
+  // roots on its own 9p fs. `true` uses the default "pcvfs" mount tag.
+  pc_vfs_9p_extra?: boolean | { mount_tag?: string };
+  // Multiport virtio-serial with a named org.qemu.guest_agent.0 port (#642).
+  virtio_serial?: boolean;
   [key: string]: unknown;
 }
 
@@ -121,7 +126,8 @@ type WorkerToHost =
   | { type: "frame"; bitmap: ImageBitmap; resized?: boolean }
   | { type: "net-send"; frame: Uint8Array }
   | { type: "serial-out"; uart: number; data: Uint8Array }
-  | { type: "9p-request"; id: number; bytes: Uint8Array }
+  | { type: "vserial-out"; port: number; data: Uint8Array }
+  | { type: "9p-request"; dev: number; id: number; bytes: Uint8Array }
   | SaveResult;
 
 export const v86Backend: Backend = {
@@ -227,9 +233,22 @@ export const v86Backend: Backend = {
     // shim it exposes is handed to createV86NetworkStream below.
     const netBridge = createNetBridge(postToWorker);
     // Serial bridge for UART 1 (COM2 → guest /dev/ttyS1): the qemu-guest-agent
-    // byte channel (#436), surfaced on the VmHandle as serial(uart).
+    // byte channel (#436), surfaced on the VmHandle as serial(uart). Always
+    // present — it's the fallback transport even when virtio-serial is enabled.
     const serialBridge = createSerialBridge(postToWorker, 1);
-    let ninepBridge: ReturnType<typeof createNinePBridge> | null = null;
+    // Multiport virtio-serial (#642): when the profile opts in, the guest-agent
+    // channel rides a named `org.qemu.guest_agent.0` virtio-serial port instead,
+    // so stock qemu-ga binds its canonical channel with no UART bridging. It's
+    // preferred over COM2 by serial(1) below; COM2 remains the fallback.
+    const config = profile.config as V86Config;
+    const AGENT_PORT = 1;
+    const vserialBridge = config.virtio_serial
+      ? createVirtioSerialBridge(postToWorker, AGENT_PORT)
+      : null;
+    // virtio-9p bridges keyed by device index (dev): 0 = the primary pc_vfs_9p
+    // device, 1+ = each additional pc-VFS device (#643). Each gets its own cid
+    // so fid namespaces never collide across devices/transports.
+    const ninepBridges = new Map<number, ReturnType<typeof createNinePBridge>>();
 
     worker.onmessage = (e: MessageEvent) => {
       const m = e.data as WorkerToHost;
@@ -277,9 +296,14 @@ export const v86Backend: Backend = {
         case "serial-out":
           if (m.uart === serialBridge.uart) serialBridge.deliver(m.data);
           break;
+        case "vserial-out":
+          // Guest→host bytes on the named virtio-serial agent port (#642).
+          if (vserialBridge && m.port === vserialBridge.port) vserialBridge.deliver(m.data);
+          break;
         case "9p-request":
-          // A raw 9P T-message from the guest's virtio-9p device (#428-B).
-          ninepBridge?.handleRequest(m.id, m.bytes);
+          // A raw 9P T-message from a guest virtio-9p device (#428-B / #643),
+          // routed to the bridge for that device index.
+          ninepBridges.get(m.dev)?.handleRequest(m.id, m.bytes);
           break;
         case "save-result": {
           const resolve = pendingSaves.get(m.id);
@@ -292,23 +316,30 @@ export const v86Backend: Backend = {
       }
     };
 
-    // virtio-9p pc-VFS bridge (#428-B): profiles that opt in via
-    // `pc_vfs_9p: true` get pc's filesystem as a paravirtual 9p device — the
-    // guest mounts `host9p` with trans=virtio, no NIC/DHCP needed. Frames are
-    // served by the SAME shared 9P server as the TCP :564 export, under a cid
-    // from the shared allocator (fid namespaces must never collide across
+    // virtio-9p pc-VFS bridges (#428-B / #643): profiles opt in via
+    // `pc_vfs_9p: true` (pc's filesystem as the guest's primary 9p device, tag
+    // "host9p") and/or `pc_vfs_9p_extra` (an ADDITIONAL 9p device for a guest
+    // that already roots on its own fs). Each device's frames are served by the
+    // SAME shared 9P server as the TCP :564 export, but under its OWN cid from
+    // the shared allocator (fid namespaces must never collide across devices or
     // transports). Lazy import (guest-services pulls the VFS, which a non-9p
     // boot shouldn't load), placed AFTER worker.onmessage is assigned so the
     // await can't open a gap where early worker messages are dropped.
-    const config = profile.config as V86Config;
-    if (config.pc_vfs_9p) {
+    if (config.pc_vfs_9p || config.pc_vfs_9p_extra) {
       const { getNinePServer, allocCid } = await import("../../../guest-services.ts");
-      ninepBridge = createNinePBridge({
-        server: getNinePServer(),
-        cid: allocCid(),
-        postReply: (id: number, bytes: Uint8Array) =>
-          worker.postMessage({ type: "9p-reply", id, bytes }, [bytes.buffer]),
-      });
+      const server = getNinePServer();
+      const makeBridge = (dev: number) =>
+        ninepBridges.set(
+          dev,
+          createNinePBridge({
+            server,
+            cid: allocCid(),
+            postReply: (id: number, bytes: Uint8Array) =>
+              worker.postMessage({ type: "9p-reply", id, bytes }, [bytes.buffer]),
+          }),
+        );
+      if (config.pc_vfs_9p) makeBridge(0); // primary device
+      if (config.pc_vfs_9p_extra) makeBridge(1); // additional device
     }
 
     const bootConfig: V86Config = { ...config };
@@ -453,9 +484,13 @@ export const v86Backend: Backend = {
         worker.postMessage({ type: "reset" });
       },
       serial(uart) {
-        // Only COM2 is bridged today; other uarts return null (contract:
-        // callers must handle a backend/uart without a channel).
-        return uart === serialBridge.uart ? serialBridge.channel : null;
+        // Channel 1 is the guest-agent transport by contract: prefer the named
+        // virtio-serial port (#642) when the profile enabled it, else fall back
+        // to COM2. Other uarts return null (callers must handle no channel).
+        if (uart === serialBridge.uart) {
+          return vserialBridge ? vserialBridge.channel : serialBridge.channel;
+        }
+        return null;
       },
       insertCd(image) {
         // Hot-insert a CD image (#435). Transfer the ArrayBuffer to the worker
@@ -475,7 +510,8 @@ export const v86Backend: Backend = {
         return new Blob([result.buf as ArrayBuffer]);
       },
       async destroy() {
-        ninepBridge?.close(); // drop late 9P replies once the VM is going away
+        // Drop late 9P replies from every device once the VM is going away.
+        for (const bridge of ninepBridges.values()) bridge.close();
         try {
           netPort?.detach();
         } catch {

@@ -125,6 +125,11 @@ export const V86_PROFILES: Profile[] = [
         "rw apm=off vga=0x344 video=vesafb:ypan,vremap:8 root=host9p rootfstype=9p rootflags=trans=virtio,cache=loose mitigations=off audit=0 init_on_free=on tsc=reliable random.trust_cpu=on nowatchdog init=/usr/bin/init-openrc net.ifnames=0 biosdevname=0",
       bzimage_initrd_from_filesystem: true,
       net_device_type: "virtio",
+      // pc-specific (#643): Arch roots on its own internal 9p fs (tag host9p,
+      // above), so pc's VFS is exposed as a SECOND virtio-9p device with a
+      // distinct mount tag. In the guest: `mount -t 9p -o trans=virtio pcvfs
+      // /mnt/pc`. Needs our patched libv86 (multiple virtio-9p devices).
+      pc_vfs_9p_extra: { mount_tag: "pcvfs" },
     },
   },
   {
@@ -338,6 +343,11 @@ export const V86_PROFILES: Profile[] = [
       // embedded initramfs, so the internal fs9p served nothing). In-guest:
       //   mount -t 9p -o trans=virtio,version=9p2000.L host9p /mnt/pc
       pc_vfs_9p: true,
+      // pc-specific (#642): expose a named org.qemu.guest_agent.0 virtio-serial
+      // port so a guest running stock qemu-ga binds its canonical channel with
+      // no UART bridging. isa-serial COM2 stays the fallback. Needs our patched
+      // libv86 (configurable virtio-console port names).
+      virtio_serial: true,
       cmdline: "tsc=reliable mitigations=off random.trust_cpu=on",
       mouse_disabled_default: true,
       memory_size: 134217728,
@@ -356,6 +366,7 @@ export const V86_PROFILES: Profile[] = [
         async: false,
       },
       pc_vfs_9p: true, // pc VFS over virtio-9p (#428-B) — see buildroot above
+      virtio_serial: true, // named org.qemu.guest_agent.0 port (#642) — see buildroot
       cmdline: "tsc=reliable mitigations=off random.trust_cpu=on",
       memory_size: 134217728,
       vga_memory_size: 8388608,

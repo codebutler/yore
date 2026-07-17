@@ -88,7 +88,7 @@ await page.evaluate(
   async ({ profile }) => {
     const store = await import("/js/apps/machines/store.ts");
     await store.createVm({ name: "E2E Arch", backendId: "qemu", profileId: profile });
-    const reg = await import("/js/app-registry.js");
+    const reg = await import("/js/app-registry.ts");
     await reg.openApp("machines");
   },
   { profile: PROFILE },

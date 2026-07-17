@@ -4,13 +4,13 @@
 
 const SCROLLBACK_CAP = 500;
 
-type ScrollbackEntry = {
-  fromPubkey: any;
-  screenName: any;
-  body: any;
-  ts: any;
+export type ScrollbackEntry = {
+  fromPubkey: string;
+  screenName: string;
+  body: string;
+  ts: number;
   kind: string;
-  peerId?: any;
+  peerId?: string;
 };
 type ScrollbackListener = (scrollback: ScrollbackEntry[]) => void;
 
@@ -37,8 +37,8 @@ function notify() {
 }
 
 export function handleIncoming(
-  payload: { body: string | any[]; fromPubkey: any; screenName: any; ts: any },
-  peerId: any,
+  payload: { body: unknown; fromPubkey: string; screenName?: string; ts?: number },
+  peerId: string,
 ) {
   if (!payload || typeof payload.body !== "string") return;
   const body = payload.body.slice(0, 1000);

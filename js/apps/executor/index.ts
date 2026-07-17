@@ -20,7 +20,11 @@ import * as tray from "../../taskbar/tray.ts";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import { confirmDialog } from "../../dialog.ts";
 import { buildExecutorView } from "./view.ts";
-import { createExecutorDriver, type ExecutorDriver } from "./executor-window.ts";
+import {
+  createExecutorDriver,
+  type ExecutorDriver,
+  type ExecutorInstance,
+} from "./executor-window.ts";
 import {
   executorDecorations,
   setExecutorDecorations,
@@ -233,50 +237,107 @@ function addTrayIcon(): void {
   });
 }
 
-function createFrameless() {
-  // Held in the create() closure (not module-level) so onQuit can tear the
-  // engine down even after the registry drops the record.
-  let driver: ExecutorDriver | null = null;
-  // A double-clicked APPL to launch as the startup app on the next cold boot
-  // (issue #638). Read + cleared once by the driver at boot.
-  let pendingApp: string | null = null;
-  const takeStartupApp = (): string | null => {
-    const a = pendingApp;
-    pendingApp = null;
-    return a;
-  };
+// Sanitize a launch key into an ASCII token safe for the window `group`
+// attribute (taskbar/CSS selectors) and the guest IDBFS path.
+function instanceToken(key: string): string {
+  return key.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "x";
+}
+
+function appNameFromPath(p: string): string {
+  const base = p.slice(p.lastIndexOf("/") + 1);
+  return base || "Mac";
+}
+
+const BROWSER_KEY = "browser";
+
+// Frameless (rootless): the per-instance manager (docs/executor-per-instance-
+// plan.md). Each running Mac app is its OWN Executor engine instance with one
+// taskbar entry (its menubar strip is the primary window). The Browser is just
+// another Mac app — a Start-menu launch runs a Browser instance; a Filer
+// double-click runs that app with NO Browser (the #638 startup-app path, now
+// per instance). Two apps = two engines side by side.
+function createFramelessManager() {
+  interface Instance {
+    driver: ExecutorInstance;
+  }
+  // Keyed by launch id: BROWSER_KEY for the fileless Browser instance, the
+  // app's VFS path for a Filer launch (so relaunching focuses the running one
+  // instead of spawning a duplicate).
+  const instances = new Map<string, Instance>();
+
+  const idbfsDirFor = (key: string): string =>
+    key === BROWSER_KEY
+      ? "/home/web_user/.executor"
+      : "/home/web_user/.executor-" + instanceToken(key);
+
+  function onInstanceExit(key: string): void {
+    const inst = instances.get(key);
+    if (!inst) return;
+    instances.delete(key);
+    void inst.driver.teardown();
+    // Last app out shuts Executor down (drops the tray + registry record).
+    if (instances.size === 0) killApp("executor");
+  }
+
+  // Spawn the instance for `key`, or raise it if already running.
+  function launch(key: string, startupApp: string | null, appLabel: string, appIcon: string): void {
+    const existing = instances.get(key);
+    if (existing) {
+      existing.driver.raise();
+      return;
+    }
+    const wasEmpty = instances.size === 0;
+    const driver = createExecutorDriver(null, {
+      onGuestExit: () => onInstanceExit(key),
+      startupApp: () => startupApp,
+      instanceKey: key,
+      group: "executor-" + instanceToken(key),
+      appLabel,
+      appIcon,
+      idbfsDir: idbfsDirFor(key),
+    });
+    instances.set(key, { driver });
+    if (wasEmpty) addTrayIcon();
+    void driver.boot().catch((err: unknown) => {
+      console.error("[executor] boot failed:", err);
+      onInstanceExit(key);
+    });
+  }
+
+  async function openFileImpl(entry: object): Promise<void> {
+    let result: PlaceResult;
+    try {
+      result = await bringFileToMac(entry as Parameters<typeof bringFileToMac>[0]);
+    } catch (err) {
+      console.warn("[executor] openFile move failed:", err);
+      const { alertDialog } = await import("../../dialog.js");
+      await alertDialog("Couldn’t move the file into the Mac.", { title: "Executor" });
+      return;
+    }
+    if (!result.placed) return; // user cancelled
+    if (result.startupApp) {
+      // A classic application → its own instance (dedup by path).
+      launch(result.startupApp, result.startupApp, appNameFromPath(result.startupApp), "px-apple");
+    } else {
+      // A document / disk image → the Browser (opened from there for now).
+      launch(BROWSER_KEY, null, "Executor", "px-apple");
+    }
+  }
 
   return {
+    // Start-menu launch: the Browser is just another Mac app.
     show(): void {
-      if (!driver) {
-        // detached canvas — no window; guest self-exit quits the pc app.
-        // killApp (forceful): the guest is already gone, so tear down without
-        // a graceful close prompt (and without racing quitApp's async close).
-        driver = createExecutorDriver(null, {
-          onGuestExit: () => killApp("executor"),
-          startupApp: takeStartupApp,
-        });
-        void driver.boot().catch((err: unknown) => console.error("[executor] boot failed:", err));
-        addTrayIcon();
-      } else {
-        // Relaunch while running: raise the Mac's windows.
-        raiseMacWindows();
-      }
+      launch(BROWSER_KEY, null, "Executor", "px-apple");
     },
     hide(): void {
-      /* the guest windows minimize/hide individually */
+      /* per-instance windows minimize/hide individually */
     },
-    isVisible: (): boolean => !!driver,
-    openFile: makeOpenFile(
-      () => !!driver,
-      (p) => {
-        pendingApp = p;
-      },
-    ),
+    isVisible: (): boolean => instances.size > 0,
+    openFile: openFileImpl,
     onQuit(): void {
       tray.remove(TRAY_ID);
-      void driver?.teardown();
-      driver = null;
+      for (const inst of instances.values()) void inst.driver.teardown();
+      instances.clear();
     },
   };
 }
@@ -346,5 +407,9 @@ function createFramed() {
 }
 
 export function create() {
-  return executorDecorations() === "frameless" ? createFrameless() : createFramed();
+  // Frameless (default) runs the per-instance manager — one engine per Mac
+  // app. Framed (the single 640×480 Mac screen) stays a single shared instance:
+  // two whole Mac *screens* would be nonsensical, so per-instance is a
+  // frameless-only model. See docs/executor-per-instance-plan.md.
+  return executorDecorations() === "frameless" ? createFramelessManager() : createFramed();
 }

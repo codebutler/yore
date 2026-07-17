@@ -35,7 +35,7 @@ export const TOPIC_KV_CHANGED = "cb.netweb.kv.changed";
 
 // Loose structural equality — kv values are numbers/short strings, but
 // scripts could store small arrays/objects; JSON covers those.
-function sameValue(a: unknown, b: any) {
+function sameValue(a: unknown, b: unknown) {
   if (a === b) return true;
   try {
     return JSON.stringify(a) === JSON.stringify(b);
@@ -57,7 +57,7 @@ async function captureVersion(key: string, prior: unknown) {
   await idbPut(VERSIONS_STORE, key, list);
 }
 
-export async function kvGet(key: any) {
+export async function kvGet(key: string) {
   return idbGet(STORE, String(key));
 }
 
@@ -121,6 +121,6 @@ export async function kvRestore(key: string, value: unknown) {
 }
 
 // Drop a key's history outright (the only way history goes away).
-export async function kvDeleteVersions(key: any) {
+export async function kvDeleteVersions(key: string) {
   return idbDelete(VERSIONS_STORE, String(key));
 }

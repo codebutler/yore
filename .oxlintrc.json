@@ -40,14 +40,7 @@
         "js/linux/guest-fs.test.ts",
         "js/linux/guest-fs.ts",
         "js/linux/kernel-service.ts",
-        "js/linux/wayland-compositor.ts",
-        "js/net-web/bootstrap.ts",
-        "js/net-web/client.ts",
-        "js/net-web/host.ts",
-        "js/net-web/index.ts",
-        "js/net-web/lobby.ts",
-        "js/net-web/render.ts",
-        "js/net-web/storage.ts"
+        "js/linux/wayland-compositor.ts"
       ],
       "rules": {
         "typescript/no-explicit-any": "off"

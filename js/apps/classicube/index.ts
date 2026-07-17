@@ -10,8 +10,9 @@
 // DOM-typed driver dynamically imported so it stays outside the no-DOM gate —
 // same split as Machines' typed views vs its DOM drivers). index.ts treats
 // the view's `screenHost` as an opaque value and hands it straight to
-// engine.ts, deliberately typed `any` at THIS boundary (engine.ts itself is
-// fully typed, zero `any` — see its own header).
+// engine.ts through the local `ClassicubeEngineModule` structural type below
+// (host typed `unknown`, matching view.ts's opaque `screenHost` — engine.ts
+// itself is fully typed, zero `any` — see its own header).
 //
 // The app holds the shared emscripten emulator slot (only one classic-glue
 // SDL/emscripten engine — DOOM/ScummVM/TIC-80/ClassiCube — can run at a time;
@@ -23,6 +24,16 @@ import { toolkitApp } from "../../gui-app.ts";
 import { alertDialog } from "../../dialog.js";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
 import { buildClassicubeView, type ClassicubeView } from "./view.ts";
+
+// Structural shape of engine.ts as consumed from this DOM-free file — a
+// dynamic `import("./engine.ts")` result can't carry engine.ts's real
+// DOM-typed signatures (HTMLElement isn't a legal type under the no-DOM
+// gate), so `host` is `unknown` here, matching view.ts's opaque `screenHost`.
+interface ClassicubeEngineModule {
+  getInstance(): unknown;
+  bootEngine(opts: { host: unknown; onStatus?: (text: string) => void }): Promise<unknown>;
+  shutdownEngine(): void;
+}
 
 export function create() {
   let view: ClassicubeView | null = null;
@@ -53,9 +64,10 @@ export function create() {
   // exports are untyped here (that's fine — this is the DOM boundary).
   async function boot(): Promise<void> {
     if (!view) return;
-    // engine.ts is the DOM-owning wasm host — untyped at THIS boundary (its
-    // own file is fully DOM-typed; index.ts stays DOM-free per the no-DOM gate).
-    const engine: any = await import("./engine.ts");
+    // engine.ts is the DOM-owning wasm host — cast to the opaque structural
+    // shape above (its own file is fully DOM-typed; index.ts stays DOM-free
+    // per the no-DOM gate).
+    const engine = (await import("./engine.ts")) as unknown as ClassicubeEngineModule;
     if (engine.getInstance()) return; // already running (re-show)
 
     const v = view;

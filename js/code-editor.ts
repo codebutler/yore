@@ -43,6 +43,16 @@ import {
   markdownLanguage,
   htmlLanguage,
 } from "../vendor/codemirror/codemirror.mjs";
+// Type-only imports straight from the real (already-vendored, same-version —
+// see vendor/codemirror/SOURCE.md) npm packages: the vendored bundle's
+// codemirror.d.mts type sibling only re-exports the symbols code-editor.ts
+// imports as VALUES, not every ambient type these signatures need, and
+// pulling the types from the actual packages (already in node_modules,
+// erased at build time — no runtime dependency added) beats hand-rolling
+// duck-typed shapes.
+import type { StreamParser, StringStream } from "@codemirror/language";
+import type { MarkdownParser } from "@lezer/markdown";
+import type { Extension } from "@codemirror/state";
 
 const WREN_KW =
   /^(?:var|if|else|for|while|return|class|static|foreign|construct|import|as|is|in|this|super|break|continue|true|false|null)\b/;
@@ -56,8 +66,8 @@ const wrenDelim = Tag.define();
 // processing-instruction node (e.g. `<?wren var n = 1 ?>` or `<?= n ?>`), so it
 // owns the delimiters too — no host/markdown mode here, the official grammar is
 // the host.
-const wrenStreamParser = {
-  token(stream: { match: (arg0: RegExp) => any; next: () => void }) {
+const wrenStreamParser: StreamParser<unknown> = {
+  token(stream: StringStream) {
     if (stream.match(/^<\?wren\b/) || stream.match(/^<\?=/) || stream.match(/^<\?/)) return "delim";
     if (stream.match(/^\?>/)) return "delim";
     if (stream.match(/^\/\/.*/)) return "comment";
@@ -112,7 +122,7 @@ const mdWren = new LanguageSupport(
     markdownLanguage.data,
     // Typed as the abstract Parser, but at runtime it's a MarkdownParser,
     // which does have .configure.
-    (markdownLanguage.parser as any).configure({ wrap: mdMixedWrap }),
+    (markdownLanguage.parser as MarkdownParser).configure({ wrap: mdMixedWrap }),
     [],
     "markdown",
   ),
@@ -204,7 +214,7 @@ type LangKey = keyof typeof LANGS;
  *   onSelectionChange?: () => void,
  *   onFocus?: () => void,
  *   readOnly?: boolean,
- *   extensions?: any[],
+ *   extensions?: Extension[],
  * }} opts
  */
 export function createCodeEditor({
@@ -226,7 +236,7 @@ export function createCodeEditor({
   onSelectionChange?: () => void;
   onFocus?: () => void;
   readOnly?: boolean;
-  extensions?: any[];
+  extensions?: Extension[];
 }) {
   const langCompartment = new Compartment();
   const roCompartment = new Compartment();
@@ -290,7 +300,13 @@ export function createCodeEditor({
       view.dispatch({ effects: roCompartment.reconfigure(EditorState.readOnly.of(ro)) }),
     setLanguage: (lang: string | null) =>
       view.dispatch({ effects: langCompartment.reconfigure(LANGS[lang as LangKey] || []) }),
-    setCollab: (ext: any) => view.dispatch({ effects: collabCompartment.reconfigure(ext || []) }),
+    // `ext` is the opaque collab extension array a document app's share.js
+    // builds (yCollab + undo keymap) — see the file-level setCollab doc
+    // comment above. Matches the `unknown[] | null` contract the toolkit's
+    // CodeEditor widget and Text's share.ts already declare for this seam;
+    // cast at the one point CodeMirror's own Extension type is required.
+    setCollab: (ext: unknown[] | null) =>
+      view.dispatch({ effects: collabCompartment.reconfigure((ext ?? []) as Extension) }),
     // CM history queries / commands surfaced for the document-window menu
     // (Undo / Redo items) and any app that wants menu-driven history.
     canUndo: () => undoDepth(view.state) > 0,

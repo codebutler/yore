@@ -30,7 +30,7 @@ interface Sample {
   bytes: number;
 }
 
-interface UploadState {
+export interface UploadState {
   reqId: string;
   name: string;
   peerId: string;
@@ -47,7 +47,7 @@ interface UploadState {
   errorCode?: string;
 }
 
-interface DownloadState {
+export interface DownloadState {
   reqId: string;
   name: string;
   sourcePath: string;
@@ -76,14 +76,14 @@ interface PendingUpload {
   path: string;
   offset: number;
   length: number | null;
-  hash: any;
+  hash: string | undefined;
 }
 
 const uploads = new Map<string, UploadState>(); // reqId → upload state
 const downloads = new Map<string, DownloadState>(); // reqId → download state
 // Pending uploads per peer: array of { reqId, path, offset, length, hash }.
-const pendingUploads = new Map<any, PendingUpload[]>(); // peerId → queue
-const activeUploads = new Map<any, number>(); // peerId → count
+const pendingUploads = new Map<string, PendingUpload[]>(); // peerId → queue
+const activeUploads = new Map<string, number>(); // peerId → count
 const subs = new Set<(s: ReturnType<typeof snapshot>) => void>();
 
 function notify() {
@@ -127,7 +127,7 @@ export function speedBps(rec: { samples: Sample[] }) {
 
 // ── Materialize bytes from a VFS record ────────────────────────────
 
-async function materializeBytes(rec: { body: any; file: RequestInfo | URL }) {
+async function materializeBytes(rec: { body?: unknown; file?: unknown }) {
   if (rec.body instanceof ArrayBuffer) return new Uint8Array(rec.body);
   if (ArrayBuffer.isView(rec.body))
     return new Uint8Array(rec.body.buffer, rec.body.byteOffset, rec.body.byteLength);
@@ -158,8 +158,8 @@ async function materializeBytes(rec: { body: any; file: RequestInfo | URL }) {
 // ── Outgoing — handle xfReq from a peer ────────────────────────────
 
 export async function handleIncomingRequest(
-  payload: { reqId: any; path: any; offset: any; length: any; hash: any },
-  peerId: any,
+  payload: { reqId: string; path: string; offset?: number; length?: number; hash?: string },
+  peerId: string,
 ) {
   const reqId = payload?.reqId;
   const path = payload?.path;
@@ -189,7 +189,7 @@ export async function handleIncomingRequest(
   }
 }
 
-function pumpQueue(peerId: any) {
+function pumpQueue(peerId: string) {
   const queue = pendingUploads.get(peerId);
   if (!queue || !queue.length) return;
   const cur = activeUploads.get(peerId) || 0;
@@ -208,12 +208,12 @@ function pumpQueue(peerId: any) {
 }
 
 async function streamUpload(
-  reqId: any,
+  reqId: string,
   peerId: string,
   path: string,
   offset: number,
   length: number | null,
-  expectedHash: string,
+  expectedHash: string | undefined,
 ) {
   let bytes;
   try {
@@ -255,7 +255,7 @@ async function streamUpload(
     reqId,
     name,
     peerId,
-    peerPubkey: peerState.pubkeyFor(peerId),
+    peerPubkey: peerState.pubkeyFor(peerId) ?? undefined,
     peerScreenName: peerState.get(peerId)?.screenName || "anon",
     total,
     sent: 0,
@@ -306,7 +306,7 @@ async function streamUpload(
   notify();
 }
 
-function sendErr(reqId: any, peerId: any, code: string) {
+function sendErr(reqId: string, peerId: string, code: string) {
   try {
     net.send.xfErr({ v: PROTOCOL_VERSION, reqId, error: code }, peerId);
   } catch {}
@@ -370,16 +370,28 @@ function armTimer(dl: DownloadState) {
   dl.timer = setTimeout(() => failDownload(dl.reqId, "ETIMEDOUT"), XF_CHUNK_TIMEOUT_MS);
 }
 
+// The JSON framing that rides alongside a chunk's binary payload.
+interface XfChunkFraming {
+  reqId?: string;
+  seq?: number;
+  total?: number;
+  done?: boolean;
+}
+
+function asFraming(x: unknown): XfChunkFraming {
+  return x && typeof x === "object" ? (x as XfChunkFraming) : {};
+}
+
 // Trystero delivers (payload, peerId, meta) where payload is the binary
 // chunk bytes and meta carries the JSON framing. Older callers passed
 // a single object — accept both for backward compat with any in-flight
 // senders mid-upgrade.
-export function handleIncomingChunk(payload: ArrayBuffer, _peerId: any, meta: any) {
-  const framing = meta ?? payload ?? {};
-  const dl = downloads.get(framing.reqId);
+export function handleIncomingChunk(payload: unknown, _peerId: string, meta: unknown) {
+  const framing = asFraming(meta ?? payload);
+  const dl = framing.reqId ? downloads.get(framing.reqId) : undefined;
   if (!dl || dl.status !== "transferring") return;
-  const seq = framing.seq | 0;
-  const total = framing.total | 0;
+  const seq = (framing.seq ?? 0) | 0;
+  const total = (framing.total ?? 0) | 0;
   const data =
     payload instanceof Uint8Array
       ? payload
@@ -416,7 +428,7 @@ export function handleIncomingChunk(payload: ArrayBuffer, _peerId: any, meta: an
   }
 }
 
-function failDownload(reqId: any, code: string) {
+function failDownload(reqId: string, code: string) {
   const dl = downloads.get(reqId);
   if (!dl) return;
   clearTimeout(dl.timer ?? undefined);
@@ -426,7 +438,7 @@ function failDownload(reqId: any, code: string) {
   notify();
 }
 
-export function handleIncomingError(payload: { reqId: any; error: string }, _peerId: any) {
+export function handleIncomingError(payload: { reqId: string; error: string }, _peerId: string) {
   // Could be a response to either an upload we're streaming or a
   // download we initiated. Look in both maps.
   const dl = downloads.get(payload?.reqId);
@@ -446,7 +458,7 @@ export function handleIncomingError(payload: { reqId: any; error: string }, _pee
   }
 }
 
-export function handleIncomingQueued(payload: { reqId: any; position: number }) {
+export function handleIncomingQueued(payload: { reqId: string; position: number }) {
   const dl = downloads.get(payload?.reqId);
   if (!dl) return;
   if (payload.position > 0) {
@@ -506,7 +518,7 @@ async function finishDownload(dl: DownloadState) {
 function buildRecord(
   ext: string,
   dataUrl: string,
-  dl: { name: string; peerScreenName: any },
+  dl: { name: string; peerScreenName: string },
 ): {
   type: string;
   name?: string;
@@ -514,7 +526,7 @@ function buildRecord(
   file?: string;
   body?: string;
   title?: string;
-  artist?: any;
+  artist?: string;
 } {
   const kind = library.kindForExt(ext);
   if (kind === "audio") {
@@ -693,7 +705,7 @@ function bytesToHex(u8: Uint8Array) {
   return Array.from(u8, (b: number) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function base64FromBytes(u8: Uint8Array<any>) {
+function base64FromBytes(u8: Uint8Array) {
   // Encode in 32 KB slices to avoid arg-count blowups on huge strings.
   const CHUNK = 0x8000;
   let out = "";

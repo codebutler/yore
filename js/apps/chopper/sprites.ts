@@ -3,7 +3,14 @@
 // renders into a 2D context with the given color, one fillRect per
 // filled pixel (small bitmaps, fine on modern GPUs).
 
-function bitmap(w: number, h: number, rows: any[]) {
+// A hand-pixeled 1-bit sprite: w×h, pixels is a w*h Uint8Array (1 = filled).
+export interface Sprite {
+  w: number;
+  h: number;
+  pixels: Uint8Array;
+}
+
+function bitmap(w: number, h: number, rows: string[]): Sprite {
   // rows is an array of strings of length w, '#' = filled, ' ' = empty.
   const pixels = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) {
@@ -71,7 +78,7 @@ export const PARACHUTE = bitmap(16, 14, [
 
 export function drawSprite(
   ctx: CanvasRenderingContext2D,
-  sprite: { w: any; h: any; pixels: any },
+  sprite: Sprite,
   x: number,
   y: number,
   color: string,

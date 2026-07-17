@@ -10,15 +10,27 @@
 import { loadFile } from "./kernel/wasi/coreutils.ts";
 import { sniffBatchSync } from "./magic-core.js";
 
-const scope = self as any;
+// Request/response shapes over the worker boundary (see the protocol
+// comment above). This project's tsconfig has no `webworker` lib, so the
+// ambient `self`/`onmessage`/`postMessage` types resolve to the Window
+// overloads — narrow to the worker-global shape we actually use instead of
+// casting to `any`.
+interface MagicRequest {
+  id: number;
+  buffers: ArrayBuffer[];
+}
+const scope = self as unknown as {
+  onmessage: ((e: MessageEvent<MagicRequest>) => unknown) | null;
+  postMessage(message: unknown): void;
+};
 
-scope.onmessage = async (e: MessageEvent) => {
+scope.onmessage = async (e) => {
   const { id, buffers } = e.data;
   try {
     const pkg = await loadFile(); // compiled module, memoized across requests
     const results = sniffBatchSync(
       pkg.module,
-      buffers.map((b: any) => new Uint8Array(b)),
+      buffers.map((b) => new Uint8Array(b)),
     );
     scope.postMessage({ id, results });
   } catch (err) {

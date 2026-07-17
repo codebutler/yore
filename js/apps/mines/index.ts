@@ -2,16 +2,19 @@
 // minefield. Right-click to flag; capture-phase listeners preempt the
 // desktop's context menu.
 
-import { makeWallpaperHost } from "../../lib/toy-shell.ts";
+import * as ToyShellRaw from "../../lib/toy-shell.ts";
+import type { ToyGameHandle, ToyHost, ToyShellModule } from "../../lib/toy-shell-types.ts";
 import { createGame } from "./game.ts";
 
+const ToyShell = ToyShellRaw as unknown as ToyShellModule;
+
 export function create() {
-  let host: (ReturnType<typeof makeWallpaperHost> & { requestQuit?: () => void }) | null = null;
-  let game: ReturnType<typeof createGame> | null = null;
+  let host: ToyHost | null = null;
+  let game: ToyGameHandle | null = null;
 
   function start() {
     if (game) return;
-    host = makeWallpaperHost({ id: "mines" });
+    host = ToyShell.makeWallpaperHost({ id: "mines" });
     host.requestQuit = stop;
     game = createGame(host);
   }

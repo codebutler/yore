@@ -156,11 +156,11 @@ export function createKernel(
     return p ? p.wait() : Promise.resolve(null);
   }
 
-  function kill(pid: number, sig: any) {
+  function kill(pid: number, sig: string) {
     procs.get(pid)?.signal(sig);
   }
 
-  function killpg(pgid: any, sig: any) {
+  function killpg(pgid: number, sig: string) {
     for (const p of procs.values()) {
       if (p.pgid === pgid) p.signal(sig);
     }

@@ -10,17 +10,26 @@
 // feeds them in via deliver(). Host→guest frames go back as "net-recv". Pure
 // (no DOM / no Worker type) so it's bun-testable against a real network stream.
 
+/** The shim's shape, matching what createV86NetworkStream (vendor/tcpip) reads
+ *  off a real V86 instance: an add_listener/bus.send pair. */
+export interface V86NetShim {
+  add_listener(name: string, cb: (frame: Uint8Array) => void): void;
+  bus: {
+    send(name: string, frame: Uint8Array): void;
+  };
+}
+
 /**
- * @param {{ postMessage: (m: any) => void }} worker  the v86 worker (or any postMessage target)
- * @returns {{ netShim: any, deliver: (frame: Uint8Array) => void }}
+ * @param {{ postMessage: (m: unknown) => void }} worker  the v86 worker (or any postMessage target)
+ * @returns {{ netShim: V86NetShim, deliver: (frame: Uint8Array) => void }}
  */
-export function createNetBridge(worker: { postMessage: (m: any) => void }): {
-  netShim: any;
+export function createNetBridge(worker: { postMessage: (m: unknown) => void }): {
+  netShim: V86NetShim;
   deliver: (frame: Uint8Array) => void;
 } {
   /** @type {((frame: Uint8Array) => void) | null} */
   let onNetSend: ((frame: Uint8Array) => void) | null = null;
-  const netShim = {
+  const netShim: V86NetShim = {
     /** @param {string} name @param {(frame: Uint8Array) => void} cb */
     add_listener(name: string, cb: (frame: Uint8Array) => void) {
       if (name === "net0-send") onNetSend = cb;

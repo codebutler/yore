@@ -14,12 +14,12 @@
 // guest serial console.
 
 /**
- * @param {{ postMessage: (m: any, t?: any[]) => void }} worker the v86 worker (or any postMessage target)
+ * @param {{ postMessage: (m: unknown, t?: Transferable[]) => void }} worker the v86 worker (or any postMessage target)
  * @param {number} uart which COM port (0–3)
  * @returns {{ channel: { write(bytes: Uint8Array): void, onData(cb: (b: Uint8Array) => void): void }, uart: number, deliver: (data: Uint8Array) => void }}
  */
 export function createSerialBridge(
-  worker: { postMessage: (m: any, t?: any[]) => void },
+  worker: { postMessage: (m: unknown, t?: Transferable[]) => void },
   uart: number,
 ): {
   channel: { write(bytes: Uint8Array): void; onData(cb: (b: Uint8Array) => void): void };

@@ -27,8 +27,11 @@ function jsonResp(
   },
   ok = true,
   status = 200,
-) {
-  return { ok, status, json: async () => body } as any;
+): Response {
+  // A fake Response — only `ok`/`status`/`json()` are exercised by
+  // resolvePackageEntry, so the rest of the (large) Response interface is
+  // deliberately unimplemented here.
+  return { ok, status, json: async () => body } as unknown as Response;
 }
 
 test("non-channel package returns the static row unchanged", async () => {

@@ -98,13 +98,15 @@ export function create() {
     drivers.add(inst.driver);
 
     // Close kills the shells; warn first if more than one is running.
-    (win as any)._closePrompt = () => {
+    (win as HTMLElement)._closePrompt = async () => {
       const n = inst.store.count();
       if (n <= 1) return true;
-      return confirmDialog(`Close this terminal? ${n} tabs will be closed.`, {
-        title: "Close Terminal",
-        okLabel: "Close",
-      });
+      return Boolean(
+        await confirmDialog(`Close this terminal? ${n} tabs will be closed.`, {
+          title: "Close Terminal",
+          okLabel: "Close",
+        }),
+      );
     };
     // TOPIC_BEFORE_CLOSE fires while the window is still in the DOM — SIGHUP
     // every shell + dispose its renderer there.
@@ -130,13 +132,13 @@ export function create() {
   }
 
   function hide(): void {
-    for (const w of appWindows("terminal") as any[]) {
+    for (const w of appWindows("terminal")) {
       if (!w.classList.contains("minimized")) hideWindowGroup(w);
     }
   }
 
   function isVisible(): boolean {
-    return (appWindows("terminal") as any[]).some((w) => !w.classList.contains("minimized"));
+    return appWindows("terminal").some((w) => !w.classList.contains("minimized"));
   }
 
   function onQuit(): void {

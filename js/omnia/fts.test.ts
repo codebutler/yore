@@ -44,15 +44,9 @@ test("STOPWORDS contains common words but not content words", () => {
 });
 
 // ── rankDocs ────────────────────────────────────────────────────────────
-function postingsTable(map: {
-  [x: string]: any;
-  war?: { 1: number; 2: number } | { 1: number };
-  roses?: { 1: number };
-  aristotle?: { 1: number; 2: number };
-  x?: { 1: number; 2: number };
-}) {
+function postingsTable(map: Record<string, Record<number, number>>) {
   // map: term → { docId: tf }
-  return (term: string | number) => {
+  return (term: string): Map<number, number> | undefined => {
     const e = map[term];
     return e ? new Map(Object.entries(e).map(([d, tf]) => [Number(d), tf])) : undefined;
   };
@@ -63,7 +57,7 @@ test("rankDocs requires every term (AND) and sums term frequency", () => {
     war: { 1: 2, 2: 5 },
     roses: { 1: 1 }, // only doc 1 has both
   });
-  const titles = { 1: "Wars of the Roses", 2: "World War I" };
+  const titles: Record<number, string> = { 1: "Wars of the Roses", 2: "World War I" };
   const ranked = rankDocs(["war", "roses"], postings, (d) => titles[d]);
   expect(ranked).toEqual([1]); // doc 2 lacks "roses"
 });
@@ -72,7 +66,7 @@ test("rankDocs boosts title hits above body-only mentions", () => {
   const postings = postingsTable({
     aristotle: { 1: 1, 2: 40 }, // doc 2 mentions him 40× in the body
   });
-  const titles = { 1: "Aristotle", 2: "Stagira" };
+  const titles: Record<number, string> = { 1: "Aristotle", 2: "Stagira" };
   const ranked = rankDocs(["aristotle"], postings, (d) => titles[d]);
   // Title hit (doc 1) wins despite far lower term frequency.
   expect(ranked).toEqual([1, 2]);
@@ -86,6 +80,6 @@ test("rankDocs returns empty when a term has no postings", () => {
 
 test("rankDocs ties break alphabetically by title", () => {
   const postings = postingsTable({ x: { 1: 1, 2: 1 } });
-  const titles = { 1: "Zeta", 2: "Alpha" };
+  const titles: Record<number, string> = { 1: "Zeta", 2: "Alpha" };
   expect(rankDocs(["x"], postings, (d) => titles[d])).toEqual([2, 1]);
 });

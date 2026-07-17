@@ -22,7 +22,7 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 
 const isWordChar = (ch: string) => /[A-Za-z0-9_]/.test(ch);
-const commonPrefix = (strs: string | any[]) => {
+const commonPrefix = (strs: string[]) => {
   if (strs.length === 0) return "";
   let p = strs[0];
   for (const s of strs) {
@@ -33,6 +33,18 @@ const commonPrefix = (strs: string | any[]) => {
 };
 
 type CompletionResult = { start: number; end: number; candidates: string[] };
+
+/** Duck-types a thenable the same way the pre-typing code did (`typeof
+ * res.then === "function"`) rather than `instanceof Promise`, so an async
+ * `complete` callback that resolves to a non-native promise still routes
+ * through the async path. */
+function isThenable(
+  v: CompletionResult | Promise<CompletionResult>,
+): v is Promise<CompletionResult> {
+  return (
+    typeof v === "object" && v !== null && typeof (v as { then?: unknown }).then === "function"
+  );
+}
 
 export class Readline {
   _write: (bytes: Uint8Array) => void;
@@ -247,7 +259,7 @@ export class Readline {
     }
   }
 
-  _escSeq(seq: any) {
+  _escSeq(seq: string) {
     switch (seq) {
       case "\x1b[A":
       case "\x1bOA":
@@ -277,7 +289,7 @@ export class Readline {
     this._repaint();
   }
 
-  _insert(str: string | any[]) {
+  _insert(str: string) {
     if (!str) return;
     this._line = this._line.slice(0, this._cursor) + str + this._line.slice(this._cursor);
     this._cursor += str.length;
@@ -364,16 +376,16 @@ export class Readline {
     // the VFS). Keep the sync path fully synchronous; for the async one, snapshot
     // the line and bail if it moved underneath us before the promise resolved.
     const res = this._complete(this._line, this._cursor);
-    if (res && typeof (res as any).then === "function") {
+    if (isThenable(res)) {
       const lineAtCall = this._line;
       const cursorAtCall = this._cursor;
-      void Promise.resolve(res).then((r) => {
+      void res.then((r) => {
         if (this._line !== lineAtCall || this._cursor !== cursorAtCall) return;
         this._applyCompletion(r);
       });
       return;
     }
-    this._applyCompletion(res as any);
+    this._applyCompletion(res);
   }
 
   /** @param {{ start: number, end: number, candidates: string[] }} res */
@@ -398,7 +410,7 @@ export class Readline {
     }
   }
 
-  _replaceRange(start: number, end: number, text: string | any[]) {
+  _replaceRange(start: number, end: number, text: string) {
     this._line = this._line.slice(0, start) + text + this._line.slice(end);
     this._cursor = start + text.length;
     this._repaint();
@@ -468,18 +480,7 @@ export class Readline {
 }
 
 /** Convenience factory. */
-export function createReadline(opts: {
-  write:
-    | ((bytes: Uint8Array) => void)
-    | ((b: any) => number)
-    | ((b: Uint8Array<ArrayBufferLike>) => void)
-    | ((b: any) => void);
-  prompt: string | (() => string) | (() => string);
-  ps2: string;
-  history: any;
-  accept: any;
-  complete: any;
-}) {
+export function createReadline(opts: ConstructorParameters<typeof Readline>[0]) {
   return new Readline(opts);
 }
 

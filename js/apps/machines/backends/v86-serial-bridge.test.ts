@@ -6,9 +6,20 @@ import { expect, test } from "bun:test";
 import { createSerialBridge } from "./v86-serial-bridge.ts";
 import { createQgaClient } from "../../../guest-agent/qga.ts";
 
+// The one message shape createSerialBridge ever posts to its worker (see
+// v86-serial-bridge.ts's "serial-in" send) — narrow at the read site rather
+// than typing postMessage itself to it, so fakeWorker still structurally
+// matches createSerialBridge's generic
+// `{ postMessage: (m: unknown, t?: Transferable[]) => void }` worker.
+interface PostedSerialMessage {
+  type: string;
+  uart: number;
+  data: Uint8Array;
+}
+
 function fakeWorker() {
-  const posted: any[] = [];
-  return { posted, postMessage: (m: any) => posted.push(m) };
+  const posted: PostedSerialMessage[] = [];
+  return { posted, postMessage: (m: unknown) => posted.push(m as PostedSerialMessage) };
 }
 
 test("host→guest: channel.write posts a serial-in message with the uart", () => {

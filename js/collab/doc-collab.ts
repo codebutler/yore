@@ -40,25 +40,47 @@ interface DocBinding {
   unobserve?: () => void;
 }
 
+// The status payload y-session's onStatusChange fires (see y-session.ts's
+// joinSession JSDoc) — forwarded to the app's onStatus hook verbatim except
+// for `role`, which this module pins from the connection descriptor.
+interface DocCollabStatus {
+  state: string;
+  memberCount: number;
+  role: string;
+  hostName: string;
+  hostDocName: string;
+  participants: Array<{ name: string; role: string; isSelf: boolean }>;
+}
+
 interface DocCollabHooks {
   onStart?: (link: string) => void;
   onStop?: () => void;
-  onStatus?: (s: any) => void;
+  onStatus?: (s: DocCollabStatus) => void;
+}
+
+// The minimal shape doc-collab.ts itself needs off an app's window entry —
+// just enough to read the host's document title for peers (`win.getAttribute
+// ("label")`). Not used as a generic constraint on TEntry (every field here
+// is optional, and TS flags a type arg with none of these property names as
+// a likely mistake — "weak type" checking) — instead cast to this shape at
+// the one place doc-collab.ts itself reads off an app's entry.
+interface DocCollabEntryBase {
+  win?: { getAttribute(name: string): string | null } | null;
 }
 
 interface DocCollabSession {
   hooks: DocCollabHooks;
   binding: DocBinding;
-  transport: any;
-  state: any;
-  memberCount: any;
+  transport: { leave: () => Promise<void> } | null;
+  state: string;
+  memberCount: number;
   leaving: boolean;
   awareness: awarenessProtocol.Awareness;
   ydoc: Y.Doc;
-  role?: any;
+  role?: "host" | "peer";
 }
 
-export function createDocCollab({
+export function createDocCollab<TEntry extends object>({
   appId,
   scheme,
   createBinding,
@@ -68,14 +90,14 @@ export function createDocCollab({
   createBinding: (args: {
     ydoc: Y.Doc;
     awareness: awarenessProtocol.Awareness;
-    entry: any;
+    entry: TEntry;
   }) => DocBinding;
 }) {
   // At most one window may collaborate at a time within this app module.
-  let sharedEntry: any = null;
+  let sharedEntry: TEntry | null = null;
   let session: DocCollabSession | null = null;
 
-  function isSharing(entry: any) {
+  function isSharing(entry: TEntry) {
     return sharedEntry === entry && session !== null;
   }
 
@@ -89,7 +111,7 @@ export function createDocCollab({
     });
   }
 
-  async function startHost(entry: any, hooks: DocCollabHooks = {}) {
+  async function startHost(entry: TEntry, hooks: DocCollabHooks = {}) {
     if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
     if (session) await leaveSession();
     await loadIdentity();
@@ -123,8 +145,8 @@ export function createDocCollab({
   }
 
   async function startPeer(
-    entry: any,
-    descriptor: { roomId: any; secret: any; hostPubkey: any },
+    entry: TEntry,
+    descriptor: { roomId: string; secret: string; hostPubkey: string },
     hooks: DocCollabHooks = {},
   ) {
     if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
@@ -149,7 +171,7 @@ export function createDocCollab({
     );
   }
 
-  async function stopSharing(entry: any) {
+  async function stopSharing(entry: TEntry) {
     if (sharedEntry !== entry) return;
     const hooks = session?.hooks;
     await leaveSession();
@@ -171,7 +193,7 @@ export function createDocCollab({
 
   // Forward a local mutation into the shared doc. Called from the app's
   // scheduleSave. No-op unless this entry is the active session.
-  function pushLocal(entry: any) {
+  function pushLocal(entry: TEntry) {
     if (sharedEntry !== entry || !session) return;
     try {
       session.binding.push?.();
@@ -181,8 +203,8 @@ export function createDocCollab({
   }
 
   async function beginSession(
-    entry: any,
-    conn: { roomId: any; password: any; role: any; expectHostPubkey?: any },
+    entry: TEntry,
+    conn: { roomId: string; password: string; role: "host" | "peer"; expectHostPubkey?: string },
     ydoc: Y.Doc,
     awareness: awarenessProtocol.Awareness,
     binding: DocBinding,
@@ -207,11 +229,12 @@ export function createDocCollab({
       password: conn.password,
       role: conn.role,
       expectHostPubkey: conn.expectHostPubkey,
-      docName: conn.role === "host" ? entry.win?.getAttribute("label") || "" : "",
+      docName:
+        conn.role === "host" ? (entry as DocCollabEntryBase).win?.getAttribute("label") || "" : "",
       ydoc,
       awareness,
       hooks: {
-        onStatusChange: (s: { state: any; memberCount: any }) => {
+        onStatusChange: (s: DocCollabStatus) => {
           if (!session) return;
           session.state = s.state;
           session.memberCount = s.memberCount;
@@ -242,7 +265,7 @@ export function createDocCollab({
       session.binding.unobserve?.();
     } catch {}
     try {
-      await session.transport.leave();
+      await session.transport?.leave();
     } catch {}
     try {
       session.awareness.destroy();

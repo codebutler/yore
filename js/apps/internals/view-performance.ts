@@ -17,11 +17,15 @@ import {
   fg,
   type CanvasSize,
 } from "../../../sdk/gui/toolkit.ts";
+import { ditherPattern } from "../../../sdk/gui/dither.ts";
 import { formatBytes, PERF_FRAME_BUF, type PerfSample, type PerfNumbers } from "./store.ts";
 import { startPerfMonitor } from "./sys-driver.ts";
 
 const FRAME_BUF = PERF_FRAME_BUF;
 const CPU_MAX_MS = 50;
+// Fills are Bayer halftones (sdk/gui/dither.ts — the usage-sunburst look);
+// each mark keeps a solid cap line so the reading edge stays crisp.
+const DITHER_DENSITY = 0.5;
 
 type Sample = PerfSample;
 type Numbers = PerfNumbers;
@@ -192,8 +196,12 @@ function drawVMeter(
   const { w, h } = size;
   ctx.clearRect(0, 0, w, h);
   const bh = Math.max(0, Math.min(1, pct)) * h;
-  ctx.fillStyle = color;
+  ctx.fillStyle = ditherPattern(ctx, color, DITHER_DENSITY) ?? color;
   ctx.fillRect(2, h - bh, w - 4, bh);
+  if (bh > 2) {
+    ctx.fillStyle = color;
+    ctx.fillRect(2, h - bh, w - 4, 2);
+  }
   // Tick lines at 25/50/75% — Task Manager style (classic color kept).
   ctx.strokeStyle = "rgba(255, 255, 255, 0.15)";
   ctx.lineWidth = 1;
@@ -225,7 +233,13 @@ function drawSpark(
     const v = arr[idx] ?? 0;
     const r = valueToPct(v);
     const bh = Math.max(0, Math.min(1, r)) * h;
-    ctx.fillStyle = colorFor(v);
-    ctx.fillRect(i * barW, h - bh, Math.max(1, barW - 0.5), bh);
+    const color = colorFor(v);
+    const bw = Math.max(1, barW - 0.5);
+    ctx.fillStyle = ditherPattern(ctx, color, DITHER_DENSITY) ?? color;
+    ctx.fillRect(i * barW, h - bh, bw, bh);
+    if (bh > 1) {
+      ctx.fillStyle = color;
+      ctx.fillRect(i * barW, h - bh, bw, 1);
+    }
   }
 }

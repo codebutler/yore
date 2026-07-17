@@ -17,6 +17,13 @@
 // store.ts (pure, headless-importable); this file is UI only: widget
 // construction, signal wiring, and the render calls that consume store
 // results — see .claude/rules/gui-apps.md "Views are UI-only" (issue #438 W4).
+//
+// The article pane is a WebView (in-process nested shadow root) inside an
+// ordinary scrollY() Box, NOT a sandboxed iframe — Help renders trusted
+// in-app content (repo docs + registry-generated pages, no scripts), and the
+// Box scrolling in the app shadow root picks up the OS custom scrollbar for
+// free (issue #510; omnia's reader is the sibling shape). Links come back as
+// values via WebView.onLink — no contentDocument wiring.
 
 import {
   Window,
@@ -24,7 +31,7 @@ import {
   Label,
   Icon,
   TabbedPane,
-  ContentFrame,
+  WebView,
   Toolbar,
   NavGroup,
   Tree,
@@ -41,9 +48,8 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { APPS as APPS_RAW, loadAppModule } from "../../app-registry.js";
-import { mdToHtml, wrapMarkdownHtml } from "../../markdown.ts";
+import { mdToHtml, MARKDOWN_CSS } from "../../markdown.ts";
 import { linkifyInlineCode } from "./api-doc.ts";
-import { wireFrameLinks } from "./frame-links.ts";
 import {
   TITLE,
   ICON_PAGE,
@@ -100,24 +106,17 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     if (cur != null) tree.value(cur);
   }
 
-  const frame = new ContentFrame()
-    .sandbox("allow-same-origin")
-    .attr("title", "Help content")
-    .grow()
-    .wFull()
-    .h("100%")
-    .borderNone()
-    .bg(bgWindow());
-  let frameEl: unknown = null;
-  frame.hostEl((el) => (frameEl = el));
   // help:// links inside the rendered page route back into the tree; http(s)
-  // links open in the browser (frame-links.js owns the contentDocument side).
-  wireFrameLinks(frameEl as never, {
-    onHelpLink: (value: string) => select(value),
-    onExternalLink: (href: string) => {
+  // links open in the browser. WebView.onLink hands back href VALUES (and
+  // always consumes the click — an in-process <a> must never really navigate).
+  const article = new WebView().css(MARKDOWN_CSS).onLink((href) => {
+    if (href.startsWith("help://")) {
+      select(href.slice("help://".length));
+    } else if (/^https?:\/\//.test(href)) {
       void loadAppModule("surf").then((m) => m?.openUrl?.(href) ?? m?.show?.());
-    },
+    }
   });
+  const articlePane = new Box().grow().minW(0).minH(0).scrollY().bg(bgWindow()).child(article);
 
   async function renderContent(value: string): Promise<void> {
     let md: string;
@@ -128,7 +127,9 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     }
     // Stale-guard: a faster click may have moved on while we awaited.
     if (helpHistory.current() !== value) return;
-    frame.srcdoc(wrapMarkdownHtml(mdToHtml(linkifyInlineCode(md, helpIndex.linkMap()))));
+    const html = mdToHtml(linkifyInlineCode(md, helpIndex.linkMap()));
+    article.loadHtml(`<div class="md-doc">${html}</div>`);
+    articlePane.resetScroll(0);
   }
 
   // Reflect the active topic in the tree, the Index list, the window title,
@@ -240,11 +241,11 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     .child(new Box().grow().scrollY().cls("cb-scroll-thin").child(tree).child(indexList));
 
   // ── Assembly ────────────────────────────────────────────────────────
-  const split = new SplitView(
-    leftPane,
-    new Box().grow().minW(0).flexRow().items("stretch").child(frame),
-    { persistKey: "help.sidebar.w", min: 150, max: 420 },
-  )
+  const split = new SplitView(leftPane, articlePane, {
+    persistKey: "help.sidebar.w",
+    min: 150,
+    max: 420,
+  })
     .grow()
     .minH(0);
 

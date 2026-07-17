@@ -15,15 +15,29 @@ import { emit as busEmit } from "./bus.js";
 
 export const TOPIC_ADDRESS_BOOK_CHANGED = "cb.address-book.changed";
 
+// Canonical card shape — Cards' own `Card` (js/apps/cards/store.ts) mirrors
+// this structurally rather than importing it (apps must not depend on a
+// sibling app's internals, but address-book.ts is the shared service both
+// consume, so this is the source of truth for the shape).
+export interface AddressBookCard {
+  id: string;
+  title: string;
+  body: string;
+  buddiesPubkey?: string;
+  mailPubkey?: string;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
 const FOLDER_PATH = "/Home/Library/Cards";
 const FILE_PATH = "/Home/Library/Cards/Address Book";
 
-let loadPromise: Promise<any> | null = null;
-let inodeId: any = null;
-let snapshot: any[] = [];
-const byBuddies = new Map();
-const byMail = new Map();
-const byId = new Map();
+let loadPromise: Promise<AddressBookCard[]> | null = null;
+let inodeId: string | null = null;
+let snapshot: AddressBookCard[] = [];
+const byBuddies = new Map<string, AddressBookCard>();
+const byMail = new Map<string, AddressBookCard>();
+const byId = new Map<string, AddressBookCard>();
 
 function rebuildIndices() {
   byBuddies.clear();
@@ -40,7 +54,7 @@ function newCardId() {
   return "c_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
 
-function welcomeCard() {
+function welcomeCard(): AddressBookCard {
   return {
     id: newCardId(),
     title: "Welcome to your Address Book",
@@ -61,7 +75,7 @@ Edit, delete, or keep this card around as a reference.`,
   };
 }
 
-function seedDeck() {
+function seedDeck(): AddressBookCard[] {
   const now = Date.now();
   const seeds = [
     {
@@ -92,8 +106,8 @@ function seedDeck() {
   return seeds.map((s) => ({ id: newCardId(), createdAt: now, updatedAt: now, ...s }));
 }
 
-function parseRecord(rec: { body: any }) {
-  if (!rec) return null;
+function parseRecord(rec: { body?: string } | null): AddressBookCard[] {
+  if (!rec) return [];
   try {
     const parsed = JSON.parse(rec.body || '{"cards":[]}');
     return Array.isArray(parsed?.cards) ? parsed.cards : [];
@@ -108,13 +122,13 @@ async function ensureFolder() {
   await vfsMkdir(FOLDER_PATH, { icon: appFolderIcon("px-contact") });
 }
 
-async function loadOnce() {
+async function loadOnce(): Promise<AddressBookCard[]> {
   await ensureFolder();
   const existing = await vfsStat(FILE_PATH).catch(() => null);
   if (existing) {
     inodeId = existing.id;
     const rec = await readById(inodeId);
-    snapshot = parseRecord(rec) || [];
+    snapshot = parseRecord(rec);
     rebuildIndices();
     return snapshot;
   }
@@ -131,7 +145,7 @@ async function loadOnce() {
   return snapshot;
 }
 
-export function load() {
+export function load(): Promise<AddressBookCard[]> {
   if (!loadPromise) loadPromise = loadOnce();
   return loadPromise;
 }
@@ -146,33 +160,40 @@ async function persist() {
   });
 }
 
-export async function save(cards: any[]) {
+export async function save(cards: AddressBookCard[]) {
   await load();
-  snapshot = cards.map((c: any) => ({ ...c }));
+  snapshot = cards.map((c) => ({ ...c }));
   rebuildIndices();
   await persist();
   busEmit(TOPIC_ADDRESS_BOOK_CHANGED);
 }
 
-export async function upsert(card: {
-  title?: string;
-  mailPubkey?: string;
-  id?: any;
-  createdAt?: any;
-}) {
+export async function upsert(card: Partial<AddressBookCard>): Promise<AddressBookCard> {
   await load();
   const now = Date.now();
-  let next;
+  let next: AddressBookCard;
   if (card.id && byId.has(card.id)) {
     const idx = snapshot.findIndex((c) => c.id === card.id);
-    next = { ...snapshot[idx], ...card, updatedAt: now };
+    const prev = snapshot[idx];
+    // Explicit id/title/body pin the merge to AddressBookCard's required
+    // (non-optional) fields — a plain `{ ...prev, ...card }` would widen
+    // their inferred type to `string | undefined` because `card` (a
+    // Partial) spreads its optional versions last.
+    next = {
+      ...prev,
+      ...card,
+      id: prev.id,
+      title: card.title ?? prev.title,
+      body: card.body ?? prev.body,
+      updatedAt: now,
+    };
     snapshot[idx] = next;
   } else {
     next = {
-      id: card.id || newCardId(),
-      title: "",
-      body: "",
       ...card,
+      id: card.id || newCardId(),
+      title: card.title ?? "",
+      body: card.body ?? "",
       createdAt: card.createdAt || now,
       updatedAt: now,
     };
@@ -184,7 +205,7 @@ export async function upsert(card: {
   return next;
 }
 
-export async function remove(cardId: any) {
+export async function remove(cardId: string) {
   await load();
   const idx = snapshot.findIndex((c) => c.id === cardId);
   if (idx < 0) return;
@@ -194,11 +215,11 @@ export async function remove(cardId: any) {
   busEmit(TOPIC_ADDRESS_BOOK_CHANGED);
 }
 
-export function getAll() {
+export function getAll(): AddressBookCard[] {
   return snapshot.slice();
 }
 
-export function findById(id: any) {
+export function findById(id: string): AddressBookCard | null {
   return byId.get(id) || null;
 }
 

@@ -4,23 +4,26 @@
 // but the user-facing UI references long-lived pubkeys (hot list,
 // resume state, etc.).
 
-interface PeerEntry {
-  peerId: any;
-  pubkey: any;
-  screenName: any;
-  libCount: any;
+export interface PeerEntry {
+  peerId: string;
+  pubkey: string;
+  screenName: string;
+  libCount: number;
   lastPing?: number;
   seenAt: number;
 }
 
-const byPeer = new Map<any, PeerEntry>(); // peerId → entry
-const byPubkey = new Map<any, PeerEntry>(); // pubkey → entry (latest peerId for that pubkey)
+const byPeer = new Map<string, PeerEntry>(); // peerId → entry
+const byPubkey = new Map<string, PeerEntry>(); // pubkey → entry (latest peerId for that pubkey)
 const subs = new Set<() => void>();
 
 // entry shape:
 // { peerId, pubkey, screenName, libCount, lastPing, seenAt }
 
-export function upsert(peerId: any, payload: { pubkey: any; screenName: any; libCount: any }) {
+export function upsert(
+  peerId: string,
+  payload: { pubkey: string; screenName?: string; libCount?: number },
+) {
   if (!peerId || !payload?.pubkey) return;
   const existing = byPeer.get(peerId) || ({} as Partial<PeerEntry>);
   const entry: PeerEntry = {
@@ -36,14 +39,14 @@ export function upsert(peerId: any, payload: { pubkey: any; screenName: any; lib
   notify();
 }
 
-export function setPing(peerId: any, rttMs: number) {
+export function setPing(peerId: string, rttMs: number) {
   const e = byPeer.get(peerId);
   if (!e) return;
   e.lastPing = rttMs;
   notify();
 }
 
-export function drop(peerId: any) {
+export function drop(peerId: string) {
   const e = byPeer.get(peerId);
   if (!e) return;
   byPeer.delete(peerId);
@@ -65,10 +68,10 @@ export function peerIdFor(pubkey: string) {
 export function entryForPubkey(pubkey: string) {
   return byPubkey.get(pubkey) || null;
 }
-export function nameFor(pubkey: any) {
+export function nameFor(pubkey: string) {
   return byPubkey.get(pubkey)?.screenName || "anon";
 }
-export function pubkeyFor(peerId: any) {
+export function pubkeyFor(peerId: string) {
   return byPeer.get(peerId)?.pubkey || null;
 }
 

@@ -10,6 +10,13 @@
 //
 // Backed by a Blob (the mounted disc file) via blob.slice range reads, so the
 // 2GB archive is never loaded whole — one fetch per visible tile (~KB each).
+//
+// This module is reached transitively from atlas/index.ts + view.ts (both
+// no-DOM-gated — tsconfig.nodom.json, lib omits "dom") via data-source.ts, so
+// its own types must not name a real DOM type either — plain structural
+// interfaces (VtTile/VtLayer/VtFeature) describe the vendored VectorTile
+// surface instead of relying on its (untyped, minified) inferred shape.
+
 import { PMTiles, VectorTile, Pbf } from "../../../vendor/atlas-tiles/atlas-tiles.mjs";
 
 // A PMTiles byte source backed by a Blob — range reads via slice(), no full load.
@@ -24,7 +31,7 @@ class BlobSource {
   getKey() {
     return this._key;
   }
-  async getBytes(offset: any, length: any) {
+  async getBytes(offset: number, length: number) {
     const data = await this.blob.slice(offset, offset + length).arrayBuffer();
     return { data };
   }
@@ -38,6 +45,30 @@ const lat2ty = (lat: number, z: number) => {
 };
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
+// A decoded lon/lat pair, as toGeoJSON() reprojects tile-local coordinates.
+type LonLat = [number, number];
+
+// Structural view of the vendored @mapbox/vector-tile surface this module
+// reads (vendor/atlas-tiles/atlas-tiles.mjs's VectorTile/VectorTileLayer/
+// VectorTileFeature — untyped/minified, so its own inferred shape isn't
+// useful here). `toGeoJSON`'s geometry.coordinates stays `unknown`: its real
+// depth varies by geometry type (Point vs LineString vs Polygon), narrowed
+// per call site below via the sibling `geometry.type` discriminant.
+interface VtGeoJsonFeature {
+  geometry: { type: string; coordinates: unknown };
+}
+interface VtFeature {
+  properties: Record<string, unknown>;
+  toGeoJSON(x: number, y: number, z: number): VtGeoJsonFeature;
+}
+interface VtLayer {
+  length: number;
+  feature(i: number): VtFeature;
+}
+interface VtTile {
+  layers: Record<string, VtLayer | undefined>;
+}
+
 // Decode one MVT tile into per-layer feature buckets. feature.toGeoJSON(x,y,z)
 // reprojects tile coords back to lon/lat for us. Handles the two archive shapes
 // the app streams:
@@ -45,79 +76,46 @@ const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi 
 //   • terrain disc (detailed water/land): land + water (polygons) + rivers (lines)
 // Any layer the tile lacks just yields an empty bucket, so one decoder serves
 // both archive types.
-function decodeTile(buf: Uint8Array<ArrayBuffer>, z: any, x: any, y: any) {
-  const tile = new VectorTile(new Pbf(buf));
-  const roads: { pts: any; cls: any }[] = [];
-  const places: { lon: any; lat: any; name: any; pop: number }[] = [];
-  const land: any[] = [];
-  const water: any[] = [];
-  const rivers: { pts: any }[] = [];
+function decodeTile(buf: Uint8Array<ArrayBuffer>, z: number, x: number, y: number): DecodedTile {
+  const tile = new VectorTile(new Pbf(buf)) as VtTile;
+  const roads: RoadFeature[] = [];
+  const places: CityFeature[] = [];
+  const land: PolyFeature[] = [];
+  const water: PolyFeature[] = [];
+  const rivers: RiverFeature[] = [];
 
-  const eachFeature = (
-    name: string,
-    fn: {
-      (f: any): void;
-      (f: any): void;
-      (f: any): void;
-      (f: any): void;
-      (f: any): void;
-      (arg0: any): void;
-    },
-  ) => {
+  const eachFeature = (name: string, fn: (f: VtFeature) => void): void => {
     const layer = tile.layers[name];
     if (!layer) return;
     for (let i = 0; i < layer.length; i++) fn(layer.feature(i));
   };
 
   // line layers → { pts:[[lon,lat]…] } (roads also carry a CFCC class)
-  eachFeature(
-    "roads",
-    (f: {
-      toGeoJSON: (arg0: any, arg1: any, arg2: any) => { (): any; new (): any; geometry: any };
-      properties: { cls: any };
-    }) => {
-      const g = f.toGeoJSON(x, y, z).geometry;
-      const cls = f.properties.cls;
-      const lines = g.type === "MultiLineString" ? g.coordinates : [g.coordinates];
-      for (const line of lines) if (line.length > 1) roads.push({ pts: line, cls });
-    },
-  );
-  eachFeature(
-    "rivers",
-    (f: {
-      toGeoJSON: (arg0: any, arg1: any, arg2: any) => { (): any; new (): any; geometry: any };
-    }) => {
-      const g = f.toGeoJSON(x, y, z).geometry;
-      const lines = g.type === "MultiLineString" ? g.coordinates : [g.coordinates];
-      for (const line of lines) if (line.length > 1) rivers.push({ pts: line });
-    },
-  );
+  eachFeature("roads", (f) => {
+    const g = f.toGeoJSON(x, y, z).geometry;
+    const cls = f.properties.cls;
+    const lines = (g.type === "MultiLineString" ? g.coordinates : [g.coordinates]) as LonLat[][];
+    for (const line of lines) if (line.length > 1) roads.push({ pts: line, cls });
+  });
+  eachFeature("rivers", (f) => {
+    const g = f.toGeoJSON(x, y, z).geometry;
+    const lines = (g.type === "MultiLineString" ? g.coordinates : [g.coordinates]) as LonLat[][];
+    for (const line of lines) if (line.length > 1) rivers.push({ pts: line });
+  });
 
   // point layer → { lon, lat, name }
-  eachFeature(
-    "places",
-    (f: {
-      toGeoJSON: (
-        arg0: any,
-        arg1: any,
-        arg2: any,
-      ) => { (): any; new (): any; geometry: { (): any; new (): any; coordinates: [any, any] } };
-      properties: { name: any };
-    }) => {
-      const [lon, lat] = f.toGeoJSON(x, y, z).geometry.coordinates;
-      places.push({ lon, lat, name: f.properties.name, pop: 0 });
-    },
-  );
+  eachFeature("places", (f) => {
+    const [lon, lat] = f.toGeoJSON(x, y, z).geometry.coordinates as LonLat;
+    places.push({ lon, lat, name: f.properties.name, pop: 0 });
+  });
 
   // polygon layers → { rings:[[[lon,lat]…]…] } (rings grouped per polygon so
   // evenodd fill punches holes; matches world.json's shape for drawRings reuse)
   const polys =
-    (bucket: any[]) =>
-    (f: {
-      toGeoJSON: (arg0: any, arg1: any, arg2: any) => { (): any; new (): any; geometry: any };
-    }) => {
+    (bucket: PolyFeature[]) =>
+    (f: VtFeature): void => {
       const g = f.toGeoJSON(x, y, z).geometry;
-      const list = g.type === "MultiPolygon" ? g.coordinates : [g.coordinates];
+      const list = (g.type === "MultiPolygon" ? g.coordinates : [g.coordinates]) as LonLat[][][];
       for (const poly of list) if (poly.length) bucket.push({ rings: poly });
     };
   eachFeature("land", polys(land));
@@ -126,7 +124,31 @@ function decodeTile(buf: Uint8Array<ArrayBuffer>, z: any, x: any, y: any) {
   return { roads, places, land, water, rivers };
 }
 
-const EMPTY_TILE = () => ({ roads: [], places: [], land: [], water: [], rivers: [] });
+interface RoadFeature {
+  pts: LonLat[];
+  cls: unknown;
+}
+interface CityFeature {
+  lon: number;
+  lat: number;
+  name: unknown;
+  pop: number;
+}
+interface PolyFeature {
+  rings: LonLat[][];
+}
+interface RiverFeature {
+  pts: LonLat[];
+}
+interface DecodedTile {
+  roads: RoadFeature[];
+  places: CityFeature[];
+  land: PolyFeature[];
+  water: PolyFeature[];
+  rivers: RiverFeature[];
+}
+
+const EMPTY_TILE = (): DecodedTile => ({ roads: [], places: [], land: [], water: [], rivers: [] });
 
 // Structural view of the vendored PMTiles instance this module reads.
 type PmTilesHandle = {
@@ -144,11 +166,11 @@ export class TiledSource {
   maxZoom: number;
   onLoad: () => void;
   cache: Map<string, TileCacheEntry>;
-  roads: any[];
-  cities: any[];
-  land: any[];
-  water: any[];
-  rivers: any[];
+  roads: RoadFeature[];
+  cities: CityFeature[];
+  land: PolyFeature[];
+  water: PolyFeature[];
+  rivers: RiverFeature[];
   z: number;
 
   constructor(
@@ -169,7 +191,7 @@ export class TiledSource {
   }
 
   // Pick the tile zoom whose resolution matches the screen, from the lon span.
-  zoomFor(W: number, unproject: (arg0: number, arg1: number) => any[]) {
+  zoomFor(W: number, unproject: (x: number, y: number) => LonLat): number {
     const left = unproject(0, 0)[0];
     const right = unproject(W, 0)[0];
     const degPerPx = Math.abs(right - left) / Math.max(1, W);
@@ -180,7 +202,7 @@ export class TiledSource {
   // Recompute the visible tile set for the current view. Synchronous: collects
   // already-loaded tiles into this.roads/this.cities and kicks async loads for
   // the rest (which call onLoad → redraw when they arrive).
-  refresh(W: any, H: any, unproject: (arg0: number, arg1: number) => any[]) {
+  refresh(W: number, H: number, unproject: (x: number, y: number) => LonLat): void {
     const z = this.zoomFor(W, unproject);
     this.z = z;
     const lons = [unproject(0, 0)[0], unproject(W, 0)[0], unproject(0, H)[0], unproject(W, H)[0]];
@@ -196,11 +218,11 @@ export class TiledSource {
       ymax = Math.min(ymax, ymin + 19);
     }
 
-    const roads = [];
-    const cities = [];
-    const land = [];
-    const water = [];
-    const rivers = [];
+    const roads: RoadFeature[] = [];
+    const cities: CityFeature[] = [];
+    const land: PolyFeature[] = [];
+    const water: PolyFeature[] = [];
+    const rivers: RiverFeature[] = [];
     for (let x = xmin; x <= xmax; x++) {
       for (let y = ymin; y <= ymax; y++) {
         const key = `${z}/${x}/${y}`;
@@ -226,7 +248,7 @@ export class TiledSource {
     this.rivers = rivers;
   }
 
-  async _load(z: any, x: any, y: any, key: string) {
+  async _load(z: number, x: number, y: number, key: string): Promise<void> {
     const e = this.cache.get(key);
     if (!e) return;
     try {

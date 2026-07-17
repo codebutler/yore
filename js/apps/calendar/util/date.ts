@@ -65,7 +65,7 @@ export function addMonths(d: string | number | Date, n: number) {
   return out;
 }
 
-export function addWeeks(d: any, n: number) {
+export function addWeeks(d: string | number | Date, n: number) {
   return addDays(d, n * 7);
 }
 

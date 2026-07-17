@@ -1,0 +1,58 @@
+import { describe, test, expect } from "bun:test";
+import { fieldsToConfig, configToFields, type NetFormFields } from "./store.ts";
+
+const fields: NetFormFields = {
+  ip: "10.0.2.1",
+  mask: "255.255.255.0",
+  preferredDns: "10.0.2.1",
+  alternateDns: "0.0.0.0",
+  dhcpStart: "10.0.2.100",
+  dhcpEnd: "10.0.2.200",
+  dnsRecordsText: "gateway.cb=10.0.2.1\nfiler.cb=10.0.2.2",
+};
+
+describe("fieldsToConfig", () => {
+  test("assembles a CIDR gateway and filters empty/placeholder DNS", () => {
+    const cfg = fieldsToConfig(fields);
+    expect(cfg.gatewayCidr).toBe("10.0.2.1/24");
+    expect(cfg.dhcpStart).toBe("10.0.2.100");
+    expect(cfg.dhcpEnd).toBe("10.0.2.200");
+    // "0.0.0.0" placeholder alternate DNS is dropped.
+    expect(cfg.dnsServers).toEqual(["10.0.2.1"]);
+    expect(cfg.dnsRecords).toEqual([
+      { name: "gateway.cb", ip: "10.0.2.1" },
+      { name: "filer.cb", ip: "10.0.2.2" },
+    ]);
+  });
+});
+
+describe("configToFields", () => {
+  test("splits a stored config back into display strings", () => {
+    const f = configToFields({
+      gatewayCidr: "10.0.2.1/24",
+      dhcpStart: "10.0.2.100",
+      dhcpEnd: "10.0.2.200",
+      dnsServers: ["10.0.2.1"],
+      dnsRecords: [{ name: "gateway.cb", ip: "10.0.2.1" }],
+    });
+    expect(f.ip).toBe("10.0.2.1");
+    expect(f.mask).toBe("255.255.255.0");
+    expect(f.preferredDns).toBe("10.0.2.1");
+    expect(f.alternateDns).toBe(""); // no second server → blank
+    expect(f.dnsRecordsText).toBe("gateway.cb=10.0.2.1");
+  });
+
+  test("a malformed gatewayCidr falls back to 0.0.0.0 defaults", () => {
+    const f = configToFields({
+      gatewayCidr: "not-a-cidr",
+      dhcpStart: "",
+      dhcpEnd: "",
+      dnsServers: [],
+      dnsRecords: [],
+    });
+    expect(f.ip).toBe("0.0.0.0");
+    expect(f.mask).toBe("0.0.0.0");
+    expect(f.dhcpStart).toBe("0.0.0.0");
+    expect(f.dnsRecordsText).toBe("");
+  });
+});

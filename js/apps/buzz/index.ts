@@ -3,7 +3,8 @@
 // and per-channel chat-room windows (instance-keyed), the secondary dialogs,
 // the net recv handlers that route incoming actions into store.ts, the manifest
 // bus-event mirroring, the tray icon, and browser online/offline + disconnection
-// detection. Every cb-window handle is opaque `any`; all UI lives in the view
+// detection. Every cb-window handle is the `Element` mountToolkitWindow/
+// mountToolkitInstanceWindow actually hand back; all UI lives in the view
 // files. No module-level mutable state — create() builds a fresh instance per
 // launch (the factory-closure rule).
 
@@ -28,6 +29,7 @@ import {
   sign,
   newMsgId,
 } from "../../buzz/net.ts";
+import type { LobbyRoom, PeerTarget } from "../../buzz/net.ts";
 import {
   start as startPresence,
   stop as stopPresence,
@@ -43,6 +45,18 @@ import {
   TOPIC_PRESENCE_CHANGED,
 } from "../../buzz/presence.ts";
 import { verify, encryptForPeer, decryptFromPeer } from "../../buzz/protocol.ts";
+import type {
+  ImEnvelope,
+  ImPayload,
+  AckEnvelope,
+  AckPayload,
+  ReadEnvelope,
+  ReadPayload,
+  TypingEnvelope,
+  TypingPayload,
+  InvitePayload,
+  InviteInner,
+} from "../../buzz/protocol.ts";
 import { doorOpen, doorSlam } from "../../buzz/sounds.ts";
 import { log, warn, dbg, shortPub } from "../../buzz/debug.ts";
 import { issueWarn, handleIncomingWarn } from "./warnings.ts";
@@ -63,7 +77,20 @@ import {
   buildPrefsView,
 } from "./dialogs.ts";
 
-const g: any = globalThis;
+// A minimal, honest slice of the global window/document surface this file
+// touches (browser online/offline + visibilitychange watchers) — not the DOM
+// lib's `Window`/`Document` types by name, matching this app's DOM-free
+// posture for everything else.
+interface GlobalWithDocument {
+  addEventListener(type: string, listener: () => void): void;
+  removeEventListener(type: string, listener: () => void): void;
+  document: {
+    hidden: boolean;
+    addEventListener(type: string, listener: () => void): void;
+    removeEventListener(type: string, listener: () => void): void;
+  };
+}
+const g = globalThis as GlobalWithDocument;
 
 const SIGNON_PHASE_FLOOR_MS = { contacting: 800, authing: 900, buddyList: 700, done: 400 };
 const ERROR_MESSAGES: Record<string, string> = {
@@ -78,23 +105,26 @@ export function create() {
   const store = createBuzzStore();
   let signedOn = false;
 
-  // Window handles (hand-cached singletons + instance maps).
-  let signonWin: any = null;
+  // Window handles (hand-cached singletons + instance maps). mountToolkitWindow
+  // / mountToolkitInstanceWindow hand back a plain `Element` (the cb-window
+  // node); cast to HTMLElement once at entry since this file (like everywhere
+  // else that touches these handles) reads .dataset/.classList off it.
+  let signonWin: HTMLElement | null = null;
   let signonHandle: SignonHandle | null = null;
   let signonPromise: Promise<void> | null = null;
-  let buddyWin: any = null;
+  let buddyWin: HTMLElement | null = null;
   let buddyHandle: BuddyListHandle | null = null;
   let buddyPromise: Promise<void> | null = null;
-  const imWins = new Map<string, any>();
-  const roomWins = new Map<string, any>();
+  const imWins = new Map<string, HTMLElement>();
+  const roomWins = new Map<string, HTMLElement>();
 
   // Dialog singletons.
-  let prefsWin: any = null;
-  let prefsHandle: any = null;
-  let awayWin: any = null;
-  let awayHandle: any = null;
-  let joinWin: any = null;
-  let joinHandle: any = null;
+  let prefsWin: HTMLElement | null = null;
+  let prefsHandle: ReturnType<typeof buildPrefsView> | null = null;
+  let awayWin: HTMLElement | null = null;
+  let awayHandle: ReturnType<typeof buildAwayView> | null = null;
+  let joinWin: HTMLElement | null = null;
+  let joinHandle: ReturnType<typeof buildJoinChatView> | null = null;
 
   const cleanups: Array<() => void> = [];
 
@@ -112,7 +142,7 @@ export function create() {
       label: trayLabel(),
       icon: "px-users",
       onClick: () => toggleAppVisibility("buzz"),
-      onContextMenu: (e: any) =>
+      onContextMenu: (e: { clientX: number; clientY: number }) =>
         openContextMenu(e.clientX, e.clientY, [{ label: "Quit", action: () => quitApp("buzz") }]),
     });
   }
@@ -137,7 +167,7 @@ export function create() {
         },
         (chrome) => buildSignonView(chrome, { onSignOn: doSignOn, initialName }),
       );
-      signonWin = win;
+      signonWin = win as HTMLElement;
       signonHandle = value as SignonHandle;
     })();
     return signonPromise;
@@ -167,10 +197,7 @@ export function create() {
       h.setStatus("Contacting BuzzNet…");
       await sleep(SIGNON_PHASE_FLOOR_MS.contacting);
       h.setStatus("Authenticating " + name + "…");
-      await Promise.all([
-        joinLobby({ onActionsReady } as any),
-        sleep(SIGNON_PHASE_FLOOR_MS.authing),
-      ]);
+      await Promise.all([joinLobby({ onActionsReady }), sleep(SIGNON_PHASE_FLOOR_MS.authing)]);
       signedOnSetupDone = true;
       h.setStatus("Loading contacts…");
       await sleep(SIGNON_PHASE_FLOOR_MS.buddyList);
@@ -178,10 +205,14 @@ export function create() {
       await sleep(SIGNON_PHASE_FLOOR_MS.done);
       h.setBusy(false);
       await handleSignedOn();
-    } catch (e: any) {
+    } catch (e) {
       h.setBusy(false);
       h.setStatus("");
-      h.setError(ERROR_MESSAGES[e?.code] || "Could not sign on.");
+      // joinLobby/ensureOnline reject with Object.assign(new Error(...), { code })
+      // — an Error with a bolted-on `code` string, same idiom as cards/index.ts's
+      // BAD_ARGS error.
+      const code = e instanceof Error ? (e as Error & { code?: string }).code : undefined;
+      h.setError((code ? ERROR_MESSAGES[code] : undefined) || "Could not sign on.");
     }
   }
 
@@ -205,7 +236,7 @@ export function create() {
         },
         (chrome) => buildBuddyListView(chrome, { store, cb: buddyCallbacks }),
       );
-      buddyWin = win;
+      buddyWin = win as HTMLElement;
       buddyHandle = value as BuddyListHandle;
     })();
     return buddyPromise;
@@ -236,14 +267,17 @@ export function create() {
   };
 
   async function addToAddressBook(pubkey: string, name: string): Promise<void> {
-    const ab: any = await import("../../address-book.ts");
+    const ab = await import("../../address-book.ts");
     await ab.load();
     const existing = ab.findByBuddiesPubkey(pubkey);
     const card =
       existing ||
       (await ab.upsert({ title: name || "(unnamed)", buddiesPubkey: pubkey, body: "" }));
     const { loadAppModule } = await import("../../app-registry.js");
-    const cardsMod: any = await loadAppModule("cards");
+    // "cards" isn't statically typed on the app-registry seam (loadAppModule
+    // resolves any app id), so this stays implicit-any at the dynamic-import
+    // boundary — same posture as currentIdentity()'s untyped-JS calls below.
+    const cardsMod = await loadAppModule("cards");
     await cardsMod.show({ focusCardId: card.id });
   }
 
@@ -284,7 +318,7 @@ export function create() {
   async function openImWindow(
     pubkey: string,
     { focus = true, front = true }: { focus?: boolean; front?: boolean } = {},
-  ): Promise<any> {
+  ): Promise<HTMLElement> {
     const existing = imWins.get(pubkey);
     if (existing) {
       showWindowGroup(existing, { bringToFront: front });
@@ -306,14 +340,15 @@ export function create() {
       },
       (chrome) => buildImView(chrome, { store, pubkey, cb: imCallbacks }),
     );
-    imWins.set(pubkey, win);
-    onWindowClose(win, () => {
+    const winEl = win as HTMLElement;
+    imWins.set(pubkey, winEl);
+    onWindowClose(winEl, () => {
       imWins.delete(pubkey);
       store.dropImConvo(pubkey);
     });
-    showWindowGroup(win, { bringToFront: front });
+    showWindowGroup(winEl, { bringToFront: front });
     if (focus && front) value.focusInput();
-    return win;
+    return winEl;
   }
 
   // ── chat-room windows ────────────────────────────────────────────────────
@@ -323,7 +358,10 @@ export function create() {
     onSendInvite: (pubkey: string) => void sendInvite(pubkey),
   };
 
-  async function openRoomWindow(slug: string, password: string | null = null): Promise<any> {
+  async function openRoomWindow(
+    slug: string,
+    password: string | null = null,
+  ): Promise<HTMLElement> {
     const existing = roomWins.get(slug);
     if (existing) {
       showWindowGroup(existing);
@@ -342,15 +380,16 @@ export function create() {
       },
       (chrome) => buildRoomView(chrome, { store, slug, cb: roomCallbacks }),
     );
-    roomWins.set(slug, win);
-    onWindowClose(win, () => {
+    const winEl = win as HTMLElement;
+    roomWins.set(slug, winEl);
+    onWindowClose(winEl, () => {
       roomWins.delete(slug);
       void store.closeRoom(slug);
     });
     await store.openRoom(slug, password);
-    showWindowGroup(win);
+    showWindowGroup(winEl);
     value.focusInput();
-    return win;
+    return winEl;
   }
 
   async function sendInvite(recipientPubkey: string): Promise<void> {
@@ -406,10 +445,10 @@ export function create() {
         },
         (chrome) => buildPrefsView(chrome, { onClose: () => hideWindowGroup(prefsWin) }),
       );
-      prefsWin = win;
-      prefsHandle = value;
+      prefsWin = win as HTMLElement;
+      prefsHandle = value ?? null;
     }
-    prefsHandle.refresh();
+    prefsHandle?.refresh();
     showWindowGroup(prefsWin);
   }
 
@@ -427,12 +466,12 @@ export function create() {
         },
         (chrome) => buildAwayView(chrome, { onClose: () => hideWindowGroup(awayWin) }),
       );
-      awayWin = win;
-      awayHandle = value;
+      awayWin = win as HTMLElement;
+      awayHandle = value ?? null;
     }
-    awayHandle.refresh();
+    awayHandle?.refresh();
     showWindowGroup(awayWin);
-    awayHandle.focus();
+    awayHandle?.focus();
   }
 
   async function openJoinDialog(): Promise<void> {
@@ -453,11 +492,11 @@ export function create() {
             onClose: () => hideWindowGroup(joinWin),
           }),
       );
-      joinWin = win;
-      joinHandle = value;
+      joinWin = win as HTMLElement;
+      joinHandle = value ?? null;
     }
     showWindowGroup(joinWin);
-    joinHandle.focus();
+    joinHandle?.focus();
   }
 
   async function openGetinfo(pubkey: string): Promise<void> {
@@ -503,13 +542,13 @@ export function create() {
 
   // ── net recv handlers ──────────────────────────────────────────────────────
   let signedOnSetupDone = false;
-  function onActionsReady(room: any): void {
+  function onActionsReady(room: LobbyRoom): void {
     startPresence(room);
     wireLobbyHandlers();
     broadcastPresence();
   }
 
-  function recordFor(peerId: any): any {
+  function recordFor(peerId: PeerTarget): { pubkey: string; screenName: string } | null {
     if (peerId === SELF) {
       const me = currentIdentity();
       return { pubkey: me.signingPubkey, screenName: me.screenName };
@@ -518,9 +557,9 @@ export function create() {
   }
 
   const autoRepliedThisSession = new Set<string>();
-  async function maybeAutoReplyAway(targetPubkey: string, peerId: any): Promise<void> {
+  async function maybeAutoReplyAway(targetPubkey: string, peerId: PeerTarget): Promise<void> {
     const id = currentIdentity();
-    const presence: any = await import("../../buzz/presence.ts");
+    const presence = await import("../../buzz/presence.ts");
     if (presence.getStatus() !== "away") return;
     const awayMsg = presence.getAwayMessage();
     if (!awayMsg) return;
@@ -543,11 +582,13 @@ export function create() {
     const actions = getLobbyActions();
     if (!actions) return;
 
-    actions.recvIm(async (payload: any, peerId: any) => {
-      if (!payload || !payload.sig) return;
+    actions.recvIm(async (payload, peerId) => {
+      if (!payload || typeof payload !== "object") return;
+      const { sig, ...rest } = payload as Partial<ImEnvelope>;
+      if (!sig) return;
       const rec = recordFor(peerId);
       if (!rec) return;
-      const { sig, ...inner } = payload;
+      const inner = rest as ImPayload;
       if (!(await verify(inner, sig, rec.pubkey))) {
         warn("im: signature FAILED from", shortPub(rec.pubkey));
         return;
@@ -581,57 +622,68 @@ export function create() {
       } else if (!(win.classList.contains("active") && !win.classList.contains("minimized"))) {
         requestAttention(win);
       }
-      if (peerId !== SELF) await maybeAutoReplyAway(rec.pubkey, peerId);
+      // net.ts's ActionRecv types peerId as plain `string`, but its own SELF
+      // loopback (network/index.js) really does hand a recv handler the SELF
+      // symbol as peerId for a self-targeted send — hence the PeerTarget cast.
+      if ((peerId as PeerTarget) !== SELF) await maybeAutoReplyAway(rec.pubkey, peerId);
     });
 
-    actions.recvAck(async (payload: any, peerId: any) => {
-      if (!payload || !payload.sig) return;
+    actions.recvAck(async (payload, peerId) => {
+      if (!payload || typeof payload !== "object") return;
+      const { sig, ...rest } = payload as Partial<AckEnvelope>;
+      if (!sig) return;
       const rec = recordFor(peerId);
       if (!rec) return;
-      const { sig, ...inner } = payload;
+      const inner = rest as AckPayload;
       if (!(await verify(inner, sig, rec.pubkey))) return;
       dbg("ack recv:", shortPub(rec.pubkey), "msgId=" + inner.msgId);
       await store.ackIm(rec.pubkey, inner.msgId);
     });
 
-    actions.recvRead(async (payload: any, peerId: any) => {
-      if (!payload || !payload.sig) return;
+    actions.recvRead(async (payload, peerId) => {
+      if (!payload || typeof payload !== "object") return;
+      const { sig, ...rest } = payload as Partial<ReadEnvelope>;
+      if (!sig) return;
       const rec = recordFor(peerId);
       if (!rec) return;
-      const { sig, ...inner } = payload;
+      const inner = rest as ReadPayload;
       if (!(await verify(inner, sig, rec.pubkey))) return;
       await store.readIm(rec.pubkey, inner.msgIds || []);
     });
 
-    actions.recvInvite(async (envelope: any, peerId: any) => {
-      if (!envelope) return;
+    actions.recvInvite(async (envelope, peerId) => {
+      if (!envelope || typeof envelope !== "object") return;
       const rec = getRecord(peerId);
       if (!rec || !rec.ecdhPubkey) return;
       const id = currentIdentity();
-      let inner: any;
+      let inner: unknown;
       try {
-        inner = await decryptFromPeer(envelope, id.ecdhPrivateKey, rec.ecdhPubkey);
+        inner = await decryptFromPeer(envelope as InvitePayload, id.ecdhPrivateKey, rec.ecdhPubkey);
       } catch {
         return;
       }
-      if (!inner || !inner.roomSlug) return;
+      if (!inner || typeof inner !== "object") return;
+      const parsed = inner as Partial<InviteInner>;
+      if (!parsed.roomSlug) return;
       await openInvite({
         fromName: rec.screenName,
-        roomSlug: inner.roomSlug,
-        password: inner.password || null,
+        roomSlug: parsed.roomSlug,
+        password: parsed.password || null,
       });
     });
 
-    actions.recvWarn(async (payload: any) => {
+    actions.recvWarn(async (payload) => {
       await handleIncomingWarn(payload);
       store.refreshRoster();
     });
 
-    actions.recvTyping(async (payload: any, peerId: any) => {
-      if (!payload || !payload.sig) return;
+    actions.recvTyping(async (payload, peerId) => {
+      if (!payload || typeof payload !== "object") return;
+      const { sig, ...rest } = payload as Partial<TypingEnvelope>;
+      if (!sig) return;
       const rec = getRecord(peerId);
       if (!rec) return;
-      const { sig, ...inner } = payload;
+      const inner = rest as TypingPayload;
       if (!(await verify(inner, sig, rec.pubkey))) return;
       store.typingPulse(rec.pubkey, rec.screenName);
     });
@@ -649,7 +701,7 @@ export function create() {
       lastInboundTs = Date.now();
     }
     const myPub = currentIdentity()?.signingPubkey;
-    const currentSet = new Set(roster.map((p: any) => p.pubkey).filter(Boolean));
+    const currentSet = new Set(roster.map((p) => p.pubkey).filter(Boolean));
     for (const pk of currentSet) {
       if (pk === myPub || onlineNow.has(pk)) continue;
       onlineNow.add(pk);
@@ -671,7 +723,7 @@ export function create() {
     console.log("[Buzz] your signing pubkey is:", currentIdentity().signingPubkey);
     await broadcastPresence();
     if (!unsubPresence) unsubPresence = busOn(TOPIC_PRESENCE_CHANGED, onPresenceChanged);
-    unsubSaver = screensaverActive.on((active: boolean, prev: any) => {
+    unsubSaver = screensaverActive.on((active: boolean, prev: boolean | undefined) => {
       if (prev === undefined) return;
       if (active) beginAutoAway("Away from keyboard (screen saver).");
       else endAutoAway();
@@ -735,7 +787,7 @@ export function create() {
   }
 
   // ── disconnection detection + reconnect ────────────────────────────────────
-  let watchdogTimer: any = null;
+  let watchdogTimer: ReturnType<typeof setInterval> | null = null;
   let unsubInbound: (() => void) | null = null;
   let lastInboundTs = 0;
   let everSeenPeer = false;
@@ -824,12 +876,12 @@ export function create() {
       try {
         await ensureOnline();
         await netRejoinLobby({
-          onActionsReady: (room: any) => {
+          onActionsReady: (room: LobbyRoom) => {
             startPresence(room);
             wireLobbyHandlers();
             broadcastPresence();
           },
-        } as any);
+        });
         lastInboundTs = Date.now();
         signedOnAt = Date.now();
         if (!silent) buddyHandle?.showBanner("");
@@ -845,7 +897,7 @@ export function create() {
 
   // ── network state watch ─────────────────────────────────────────────────────
   cleanups.push(
-    networkState.on((next: string, prev: any) => {
+    networkState.on((next: string, prev: string | undefined) => {
       if (prev === undefined) return;
       if (prev === "online" && next !== "online" && signedOn) {
         void handleSignOff({ reason: "Network disconnected. Sign on again to reconnect." });
@@ -855,7 +907,8 @@ export function create() {
 
   // ── public surface ──────────────────────────────────────────────────────────
   function isVisible(): boolean {
-    const shown = (w: any) => w && !w.classList.contains("minimized") && !w.dataset?.closed;
+    const shown = (w: HTMLElement | null): boolean =>
+      !!(w && !w.classList.contains("minimized") && !w.dataset?.closed);
     return shown(signonWin) || shown(buddyWin);
   }
 

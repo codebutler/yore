@@ -6,7 +6,7 @@
 // whenever the window hides/quits — keeps the hardware indicator honest.
 
 import { toolkitApp } from "../../gui-app.ts";
-import { openMenu } from "../../../sdk/gui/menu.ts";
+import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { FILTERS } from "./filters.ts";
 import { buildCamView } from "./view.ts";
 import { createCamDriver, type CamDriver } from "./cam-window.ts";
@@ -28,7 +28,7 @@ export function create() {
       let driver: CamDriver;
 
       function openFilterMenu(bounds: { left: number; bottom: number }): void {
-        const items: any[] = FILTERS.map((f: any, i: number) => ({
+        const items: MenuItem[] = FILTERS.map((f, i) => ({
           label: f.label,
           indicator: "radio",
           current: i === driver.filterIdx(),

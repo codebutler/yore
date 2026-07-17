@@ -7,6 +7,13 @@
 // Windowed-app host: no walls — bullets and bombs pass freely between
 // player ship and aliens with only the four playfield edges to bound them.
 
+import type {
+  ToyHost,
+  CreateGameOpts,
+  ToyGameHandle,
+  ObstacleRect,
+} from "../../lib/toy-shell-types.ts";
+
 // Wallpaper mode narrows obstacles to windows only so the fleet can march
 // across the dock/watermark. The windowed host ignores selectors (always
 // returns empty), so this is a no-op in app mode but reasonable as default.
@@ -84,37 +91,33 @@ const SPRITE_ALIEN_B1 = [
 ];
 const SPRITE_SHIP = ["....X....", "....X....", "..XXXXX..", "XXXXXXXXX", "XXXXXXXXX"];
 
-export function createGame(
-  host: {
-    canvas: any;
-    isWindowed: any;
-    ctx: any;
-    getWidth: any;
-    getHeight: any;
-    onResize: any;
-    getObstacleRects: any;
-    getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>;
-    fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void;
-    registerKeyHandler: any;
-    addPointerListener: any;
-    isDark: any;
-    onQuit?: (fn: any) => void;
-    teardown?: () => void;
-    requestQuit?: any;
-  },
-  opts: { onState?: (state: { score: number; lives: number; phase: string }) => void } = {},
-) {
+type InvadersPlayer = { x: number; lives: number };
+type InvadersAlien = {
+  x: number;
+  y: number;
+  alive: boolean;
+  type: number;
+  dx: number;
+  lastStepT: number;
+  frame: number;
+};
+type InvadersBomb = { x: number; y: number };
+type InvadersBullet = { x: number; y: number };
+type InvadersExplosion = { x: number; y: number; t: number };
+type InvadersState = {
+  score: number;
+  player: InvadersPlayer;
+  phase: string;
+  aliens: InvadersAlien[];
+  bombs: InvadersBomb[];
+  lastBombT: number;
+  bullets: InvadersBullet[];
+  explosions: InvadersExplosion[];
+};
+
+export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHandle {
   const onState = opts.onState || null;
-  let game: {
-    score: any;
-    player: any;
-    phase: any;
-    aliens: any;
-    bombs: any;
-    lastBombT: any;
-    bullets: any;
-    explosions: any;
-  } | null = null;
+  let game: InvadersState | null = null;
   let rafId: number | null = null;
   let lastT = 0;
   let destroyed = false;
@@ -133,13 +136,13 @@ export function createGame(
   }
 
   function rectsOverlap(
-    a: { left: any; right: any; top: any; bottom: any },
-    b: { left: any; right: any; top: any; bottom: any },
+    a: { left: number; right: number; top: number; bottom: number },
+    b: { left: number; right: number; top: number; bottom: number },
   ) {
     return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   }
 
-  function overlapsAnyObstacle(x: number, y: number, obstacles: any) {
+  function overlapsAnyObstacle(x: number, y: number, obstacles: ObstacleRect[]) {
     const ar = { left: x, right: x + ALIEN_W, top: y, bottom: y + ALIEN_H };
     for (const o of obstacles) {
       if (rectsOverlap(ar, o)) return true;
@@ -147,7 +150,7 @@ export function createGame(
     return false;
   }
 
-  function makeFleet() {
+  function makeFleet(): InvadersAlien[] {
     const W = host.getWidth();
     const H = host.getHeight();
     const playerY = H - PLAYER_BOTTOM - PLAYER_H;
@@ -156,9 +159,10 @@ export function createGame(
     const yMax = Math.max(yMin + ALIEN_H, playerY - SPAWN_AVOID_BOTTOM_PX - ALIEN_H);
     const xMin = ALIEN_W;
     const xMax = Math.max(xMin + ALIEN_W, W - 2 * ALIEN_W);
-    const out = [];
+    const out: InvadersAlien[] = [];
     for (let i = 0; i < ALIEN_COUNT; i++) {
-      let x, y;
+      let x = 0,
+        y = 0;
       for (let attempt = 0; attempt < SPAWN_RETRIES; attempt++) {
         x = xMin + Math.random() * (xMax - xMin);
         y = yMin + Math.random() * (yMax - yMin);
@@ -205,7 +209,7 @@ export function createGame(
 
     const obstacles = getObstacles();
 
-    const alive = game.aliens.filter((a: { alive: any }) => a.alive);
+    const alive = game.aliens.filter((a) => a.alive);
     const ratio = alive.length / ALIEN_COUNT;
     const interval =
       ALIEN_MIN_INTERVAL_MS + (ALIEN_BASE_INTERVAL_MS - ALIEN_MIN_INTERVAL_MS) * ratio;
@@ -323,7 +327,7 @@ export function createGame(
     }
   }
 
-  function drawSprite(sprite: string | any[], x: number, y: number, scale: number) {
+  function drawSprite(sprite: string[], x: number, y: number, scale: number) {
     const ctx = host.ctx;
     for (let row = 0; row < sprite.length; row++) {
       const line = sprite[row];
@@ -426,14 +430,16 @@ export function createGame(
     rafId = requestAnimationFrame(loop);
   }
 
-  function onMove(e: any) {
+  function onMove(ev: Event) {
+    const e = ev as MouseEvent;
     if (!game) return;
     const W = host.getWidth();
     const p = pointerToLocal(e);
     game.player.x = Math.max(0, Math.min(W - PLAYER_W, p.x - PLAYER_W / 2));
   }
 
-  function onDown(e: { target: { closest: (arg0: string) => any }; button: number }) {
+  function onDown(ev: Event) {
+    const e = ev as MouseEvent & { target: Element | null };
     if (!game) return;
     if (e.target && e.target.closest && e.target.closest(POINTER_GUARD)) {
       if (e.target !== host.canvas) return;

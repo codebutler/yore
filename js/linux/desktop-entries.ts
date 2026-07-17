@@ -173,8 +173,7 @@ export function collectApplications(
 export function groupApplications(
   apps: ReturnType<typeof collectApplications>,
 ): { category: string; apps: ReturnType<typeof collectApplications> }[] {
-  /** @type {Map<string, any[]>} */
-  const byCat: Map<string, any[]> = new Map();
+  const byCat: Map<string, ReturnType<typeof collectApplications>> = new Map();
   for (const a of apps) {
     let list = byCat.get(a.category);
     if (!list) byCat.set(a.category, (list = []));

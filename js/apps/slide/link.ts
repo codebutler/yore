@@ -10,6 +10,7 @@ export async function executeLink(win: PresentWin, link: SlideLink) {
     win._instance.goto(link.index);
     return;
   }
+  if (!stack) return;
   if (link.kind === "rel") {
     const i = stack.current;
     const target =
@@ -28,9 +29,9 @@ export async function executeLink(win: PresentWin, link: SlideLink) {
   if (link.kind === "script") {
     const { runScript } = await import("./script.ts");
     await runScript(link.src, {
-      go: (i: any) => win._instance.goto(i),
+      go: (i: number) => win._instance.goto(i),
       count: stack.cards.length,
-      current: () => win._instance.stack.current,
+      current: () => win._instance.stack?.current ?? 0,
     });
     return;
   }

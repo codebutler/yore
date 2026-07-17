@@ -16,7 +16,7 @@ import type { BurstObj, BurstDoc } from "./burst-window.ts";
 const ELLIPSE_SEGMENTS = 48; // samples around an ellipse
 
 // Rotate a point about a center by `deg` degrees.
-function rot(px: number, py: number, cx: number, cy: number, deg: number) {
+function rot(px: number, py: number, cx: number, cy: number, deg: number): [number, number] {
   if (!deg) return [px, py];
   const r = (deg * Math.PI) / 180;
   const cos = Math.cos(r);
@@ -26,14 +26,16 @@ function rot(px: number, py: number, cx: number, cy: number, deg: number) {
   return [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos];
 }
 
+export type Ring = [number, number][];
+
 // Flatten an object to a polygon-clipping geometry (array of rings, each a
 // list of [x,y]). Returns null for shapes booleans don't apply to.
-export function flatten(obj: BurstObj) {
+export function flatten(obj: BurstObj): Ring[] | null {
   const b = bbox(obj);
   const cx = b.x + b.w / 2;
   const cy = b.y + b.h / 2;
   const r = obj.rotation || 0;
-  const P = (x: any, y: any) => rot(x, y, cx, cy, r);
+  const P = (x: number, y: number) => rot(x, y, cx, cy, r);
 
   if (obj.kind === "rect") {
     return [
@@ -58,8 +60,8 @@ export function flatten(obj: BurstObj) {
   }
   if (obj.kind === "path") {
     if (obj.subpaths) {
-      return obj.subpaths.map((ring: any[]) => {
-        const out = ring.map((p: { x: any; y: any }) => P(p.x, p.y));
+      return obj.subpaths.map((ring: { x: number; y: number }[]) => {
+        const out = ring.map((p) => P(p.x, p.y));
         if (out.length) out.push(out[0]);
         return out;
       });
@@ -98,10 +100,11 @@ export function booleanOp(doc: BurstDoc, objs: BurstObj[], op: string) {
   const fn = OPS[op];
   if (!fn || objs.length < 2) return null;
   const geoms = objs.map(flatten);
-  if (geoms.some((g: any) => !g)) return null;
+  if (geoms.some((g) => !g)) return null;
+  const nonNullGeoms = geoms as Ring[][];
   let result;
   try {
-    result = fn(geoms[0], ...geoms.slice(1));
+    result = fn(nonNullGeoms[0], ...nonNullGeoms.slice(1));
   } catch {
     return null;
   }

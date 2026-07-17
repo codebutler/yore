@@ -104,7 +104,7 @@ function linearGradient(id: string, stops: string[][], dir = "vertical") {
   return g;
 }
 
-function radialGradientNode(id: string, stops: any) {
+function radialGradientNode(id: string, stops: string[][]) {
   const g = svgEl("radialGradient", { id, cx: "50%", cy: "50%", r: "50%" });
   for (const [offset, color] of stops) {
     g.appendChild(svgEl("stop", { offset, "stop-color": color }));
@@ -228,11 +228,11 @@ function nextPathId() {
 
 function curvedText(
   text: string,
-  pathD: any,
+  pathD: string,
   viewBoxW: number,
-  viewBoxH: any,
-  fill: any,
-  stroke: any,
+  viewBoxH: number,
+  fill: string,
+  stroke: string | null,
   fontSize = 42,
 ) {
   const family = "Impact, Haettenschweiler, sans-serif";
@@ -258,16 +258,8 @@ function curvedText(
 }
 
 function curvedAuto(
-  text: any,
-  pathBuilder: {
-    (w: any): string;
-    (w: any): string;
-    (w: any): string;
-    (w: any): string;
-    (w: any): string;
-    (w: any): string;
-    (arg0: number): any;
-  },
+  text: string,
+  pathBuilder: (w: number) => string,
   fixedH: number,
   fill: string,
   stroke: string,
@@ -289,41 +281,56 @@ const buttonPath = (w: number) => `M 20 ${80} Q ${w / 2} ${20}, ${w - 20} ${80}`
 
 // ── 30 styles ────────────────────────────────────────────────────────
 
-export const FANCY_TEXT_STYLES = [
+/** One preset's renderer: plain text in, a self-contained `<svg>` out. */
+type FancyTextRenderFn = (t: string) => SVGSVGElement;
+
+interface FancyTextStyle {
+  id: number;
+  family: string;
+  name: string;
+  render: FancyTextRenderFn;
+}
+
+export const FANCY_TEXT_STYLES: FancyTextStyle[] = [
   // 1–6 solid + thin outline
-  { id: 1, family: "solid", name: "Solid Red", render: (t: any) => solid(t, "#cc1f1f", "#3a0000") },
+  {
+    id: 1,
+    family: "solid",
+    name: "Solid Red",
+    render: (t: string) => solid(t, "#cc1f1f", "#3a0000"),
+  },
   {
     id: 2,
     family: "solid",
     name: "Solid Blue",
-    render: (t: any) => solid(t, "#1f5ecc", "#001a3a"),
+    render: (t: string) => solid(t, "#1f5ecc", "#001a3a"),
   },
   {
     id: 3,
     family: "solid",
     name: "Solid Purple",
-    render: (t: any) => solid(t, "#7a1fcc", "#1c003a"),
+    render: (t: string) => solid(t, "#7a1fcc", "#1c003a"),
   },
   {
     id: 4,
     family: "solid",
     name: "Solid Green",
-    render: (t: any) => solid(t, "#1f9c2f", "#003a04"),
+    render: (t: string) => solid(t, "#1f9c2f", "#003a04"),
   },
   {
     id: 5,
     family: "solid",
     name: "Solid Gold",
-    render: (t: any) => solid(t, "#e0a020", "#3a2400"),
+    render: (t: string) => solid(t, "#e0a020", "#3a2400"),
   },
-  { id: 6, family: "solid", name: "Solid Black", render: (t: any) => solid(t, "#111111", null) },
+  { id: 6, family: "solid", name: "Solid Black", render: (t: string) => solid(t, "#111111", null) },
 
   // 7–12 gradients
   {
     id: 7,
     family: "gradient",
     name: "Gold→Orange",
-    render: (t: any) =>
+    render: (t: string) =>
       gradientText(
         t,
         [
@@ -338,7 +345,7 @@ export const FANCY_TEXT_STYLES = [
     id: 8,
     family: "gradient",
     name: "Sky→Cyan",
-    render: (t: any) =>
+    render: (t: string) =>
       gradientText(
         t,
         [
@@ -353,7 +360,7 @@ export const FANCY_TEXT_STYLES = [
     id: 9,
     family: "gradient",
     name: "Red→Pink",
-    render: (t: any) =>
+    render: (t: string) =>
       gradientText(
         t,
         [
@@ -368,7 +375,7 @@ export const FANCY_TEXT_STYLES = [
     id: 10,
     family: "gradient",
     name: "Lime→Yellow",
-    render: (t: any) =>
+    render: (t: string) =>
       gradientText(
         t,
         [
@@ -383,7 +390,7 @@ export const FANCY_TEXT_STYLES = [
     id: 11,
     family: "gradient",
     name: "Purple Glow",
-    render: (t: any) =>
+    render: (t: string) =>
       gradientText(
         t,
         [
@@ -398,7 +405,7 @@ export const FANCY_TEXT_STYLES = [
     id: 12,
     family: "gradient",
     name: "Rainbow",
-    render: (t: any) =>
+    render: (t: string) =>
       gradientText(
         t,
         [
@@ -418,31 +425,31 @@ export const FANCY_TEXT_STYLES = [
     id: 13,
     family: "shadow",
     name: "White on Red",
-    render: (t: any) => outlineShadow(t, "#ffffff", "#cc1f1f", "#3a0000"),
+    render: (t: string) => outlineShadow(t, "#ffffff", "#cc1f1f", "#3a0000"),
   },
   {
     id: 14,
     family: "shadow",
     name: "White on Blue",
-    render: (t: any) => outlineShadow(t, "#ffffff", "#1f5ecc", "#001a3a"),
+    render: (t: string) => outlineShadow(t, "#ffffff", "#1f5ecc", "#001a3a"),
   },
   {
     id: 15,
     family: "shadow",
     name: "Black + White Outline",
-    render: (t: any) => outlineShadow(t, "#111111", "#ffffff", "#888888"),
+    render: (t: string) => outlineShadow(t, "#111111", "#ffffff", "#888888"),
   },
   {
     id: 16,
     family: "shadow",
     name: "Yellow Marquee",
-    render: (t: any) => outlineShadow(t, "#ffe600", "#222222", "#000000"),
+    render: (t: string) => outlineShadow(t, "#ffe600", "#222222", "#000000"),
   },
   {
     id: 17,
     family: "shadow",
     name: "Silver Plate",
-    render: (t: any) => {
+    render: (t: string) => {
       const svg = outlineShadow(t, "url(#ft-silver)", "#333", "#222");
       const id = "ft-silver-" + Math.random().toString(36).slice(2, 6);
       const defs = svg.querySelector("defs") || svg.insertBefore(svgEl("defs"), svg.firstChild);
@@ -466,7 +473,7 @@ export const FANCY_TEXT_STYLES = [
     id: 18,
     family: "shadow",
     name: "Cyan / Magenta",
-    render: (t: any) => outlineShadow(t, "#33e8ff", "#cc1f9c", "#1a0033"),
+    render: (t: string) => outlineShadow(t, "#33e8ff", "#cc1f9c", "#1a0033"),
   },
 
   // 19–24 3D extrude
@@ -474,37 +481,37 @@ export const FANCY_TEXT_STYLES = [
     id: 19,
     family: "extrude",
     name: "3D Red",
-    render: (t: any) => extrude3d(t, "#ff4040", "#7a0000", 7),
+    render: (t: string) => extrude3d(t, "#ff4040", "#7a0000", 7),
   },
   {
     id: 20,
     family: "extrude",
     name: "3D Blue",
-    render: (t: any) => extrude3d(t, "#5095ff", "#003070", 7),
+    render: (t: string) => extrude3d(t, "#5095ff", "#003070", 7),
   },
   {
     id: 21,
     family: "extrude",
     name: "3D Green",
-    render: (t: any) => extrude3d(t, "#52d960", "#0a4a14", 7),
+    render: (t: string) => extrude3d(t, "#52d960", "#0a4a14", 7),
   },
   {
     id: 22,
     family: "extrude",
     name: "3D Gold",
-    render: (t: any) => extrude3d(t, "#ffd24a", "#7a4a00", 7),
+    render: (t: string) => extrude3d(t, "#ffd24a", "#7a4a00", 7),
   },
   {
     id: 23,
     family: "extrude",
     name: "3D Black",
-    render: (t: any) => extrude3d(t, "#1c1c1c", "#555555", 7),
+    render: (t: string) => extrude3d(t, "#1c1c1c", "#555555", 7),
   },
   {
     id: 24,
     family: "extrude",
     name: "3D Deep",
-    render: (t: any) => extrude3d(t, "#ffffff", "#3a3a8a", 12),
+    render: (t: string) => extrude3d(t, "#ffffff", "#3a3a8a", 12),
   },
 
   // 25–30 curved / warped
@@ -512,43 +519,43 @@ export const FANCY_TEXT_STYLES = [
     id: 25,
     family: "curved",
     name: "Arch Up",
-    render: (t: any) => curvedAuto(t, archUpPath, 130, "#cc1f1f", "#3a0000"),
+    render: (t: string) => curvedAuto(t, archUpPath, 130, "#cc1f1f", "#3a0000"),
   },
   {
     id: 26,
     family: "curved",
     name: "Arch Down",
-    render: (t: any) => curvedAuto(t, archDownPath, 160, "#1f5ecc", "#001a3a"),
+    render: (t: string) => curvedAuto(t, archDownPath, 160, "#1f5ecc", "#001a3a"),
   },
   {
     id: 27,
     family: "curved",
     name: "Wave",
-    render: (t: any) => curvedAuto(t, wavePath, 110, "#7a1fcc", "#1c003a"),
+    render: (t: string) => curvedAuto(t, wavePath, 110, "#7a1fcc", "#1c003a"),
   },
   {
     id: 28,
     family: "curved",
     name: "Slant Up",
-    render: (t: any) => curvedAuto(t, slantUpPath, 110, "#1f9c2f", "#003a04"),
+    render: (t: string) => curvedAuto(t, slantUpPath, 110, "#1f9c2f", "#003a04"),
   },
   {
     id: 29,
     family: "curved",
     name: "Slant Down",
-    render: (t: any) => curvedAuto(t, slantDnPath, 110, "#e0a020", "#3a2400"),
+    render: (t: string) => curvedAuto(t, slantDnPath, 110, "#e0a020", "#3a2400"),
   },
   {
     id: 30,
     family: "curved",
     name: "Button",
-    render: (t: any) => curvedAuto(t, buttonPath, 110, "#111111", "#dddddd"),
+    render: (t: string) => curvedAuto(t, buttonPath, 110, "#111111", "#dddddd"),
   },
 ];
 
 // ── Public render ────────────────────────────────────────────────────
 
-export function renderFancyText(text: any, styleId: any) {
+export function renderFancyText(text: string, styleId: number | string) {
   const style = FANCY_TEXT_STYLES.find((s) => s.id === Number(styleId));
   if (!style) return null;
   const svg = style.render(text || DEFAULT_TEXT);
@@ -583,12 +590,7 @@ export async function openFancyTextPicker({ initialText = "", initialStyle = nul
   let selectedId = Number(initialStyle) || FANCY_TEXT_STYLES[0].id;
   const tiles = new Map();
 
-  function buildTile(style: {
-    id: any;
-    family?: string;
-    name: any;
-    render?: (t: any) => SVGSVGElement;
-  }) {
+  function buildTile(style: FancyTextStyle) {
     const tile = document.createElement("button");
     tile.type = "button";
     tile.className = "ft-tile";

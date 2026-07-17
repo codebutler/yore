@@ -40,6 +40,44 @@ replace(
     "var findEventTarget=target=>{target=maybeCStringToJsString(target);if((target==='#canvas'||target==='canvas')&&Module['canvas'])return Module['canvas'];var domElement=specialHTMLTargets[target]||globalThis.document?.querySelector(target);return domElement};",
 );
 
+// Guest self-exit crash (Executor's Browser File ▸ Quit → ExitToShell →
+// process exit). Executor runs main()/SDL on a proxied pthread; when it
+// exits, that thread dies but SDL's DOM input listeners stay attached to
+// the canvas. The next mouse/key event then calls
+// emscripten_run_callback_on_thread to proxy the SDL callback onto the dead
+// thread, emscripten_proxy_async fails, and the compiled-in assert aborts
+// (`emscripten_proxy_async failed`, callback.c:42) → RuntimeError:
+// unreachable → desktop BSOD. Emscripten keeps the runtime alive here (the
+// registered event callbacks hold a keepalive), so onExit is never reached
+// to clean the listeners up. Guard every proxied event handler on the
+// target thread still being live (present in PThread.pthreads); once it has
+// exited, the stray input is dropped instead of asserting. Two forms — the
+// mouse handler is braced, the rest (key/wheel/focus/touch/…) are not — and
+// the canvasResized proxy uses a different variable, so it's untouched.
+replace(
+    "proxy-to-dead-thread guard (braced)",
+    "if(targetThread){__emscripten_run_callback_on_thread(",
+    "if(targetThread&&PThread.pthreads[targetThread]){__emscripten_run_callback_on_thread(",
+);
+replace(
+    "proxy-to-dead-thread guard (unbraced)",
+    "if(targetThread)__emscripten_run_callback_on_thread(",
+    "if(targetThread&&PThread.pthreads[targetThread])__emscripten_run_callback_on_thread(",
+);
+
+// Route the guest's own exit to the app so the pc window/tray tear down
+// cleanly (like a Shut Down) instead of leaving a frozen dead Mac. The
+// runtime is kept alive at exit so _proc_exit skips Module.onExit, but it
+// still calls quit_ on the main thread — invoke onExit from there so the
+// driver's onExit hook fires reliably (it's idempotent; the driver latches
+// a one-shot flag). The ExitStatus throw is preserved so the normal unwind
+// is unchanged.
+replace(
+    "guest-exit onExit hook",
+    "var quit_=(status,toThrow)=>{throw toThrow}",
+    "var quit_=(status,toThrow)=>{try{Module['onExit']?.(status)}catch(e){}throw toThrow}",
+);
+
 // jsconfig's checkJs would otherwise deep-check the emitted glue when an app
 // imports it (same reason the bundler vendors use build.json tsNoCheck).
 if (!src.startsWith("// @ts-nocheck")) {

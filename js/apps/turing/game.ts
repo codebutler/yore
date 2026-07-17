@@ -24,26 +24,11 @@ const PRESETS = [
 ];
 
 import { isTextInput } from "../../keyboard.js";
+import type { ToyHost } from "../../lib/toy-shell-types.ts";
 
-export function createGame(host: {
-  canvas: any;
-  isWindowed?: boolean;
-  ctx?: CanvasRenderingContext2D | null;
-  getWidth: any;
-  getHeight: any;
-  onResize: any;
-  getObstacleRects: any;
-  getObstacleCellSet?: (cell: any, selectors: any) => Set<unknown>;
-  fillObstacleMask?: (buf: any, cell: any, cols: any, rows: any, selectors: any) => void;
-  registerKeyHandler: any;
-  addPointerListener: any;
-  isDark: any;
-  onQuit?: (fn: any) => void;
-  teardown?: () => void;
-  requestQuit?: any;
-}) {
+export function createGame(host: ToyHost) {
   let paused = false;
-  let imageData: { data: any } | null = null;
+  let imageData: ImageData | null = null;
   let rafId: number | null = null;
   let destroyed = false;
   let preset = PRESETS[0];
@@ -66,7 +51,7 @@ export function createGame(host: {
     // The DPR transform the host put on the context is meaningless here
     // because we're using the canvas backing buffer directly. Re-fetch
     // a fresh context and reset its transform.
-    const ctx = host.canvas.getContext("2d");
+    const ctx = host.canvas.getContext("2d")!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     imageData = ctx.createImageData(cols, rows);
     const N = cols * rows;
@@ -229,7 +214,7 @@ export function createGame(host: {
     }
     // Re-fetch context — the allocator nuked the previous transform but
     // a host.onResize could have called allocate() since.
-    host.canvas.getContext("2d").putImageData(imageData, 0, 0);
+    host.canvas.getContext("2d")!.putImageData(imageData!, 0, 0);
   }
 
   function loop() {
@@ -283,7 +268,7 @@ export function createGame(host: {
     };
   }
 
-  host.registerKeyHandler("turing", (e: { key: string | number }) => {
+  host.registerKeyHandler("turing", (e: KeyboardEvent) => {
     if (e.key === "Escape") {
       host.requestQuit?.();
       return true;
@@ -309,13 +294,8 @@ export function createGame(host: {
 
   host.addPointerListener(
     "click",
-    (e: {
-      button: number;
-      clientX: number;
-      clientY: number;
-      preventDefault: () => void;
-      stopPropagation: () => void;
-    }) => {
+    (evt: Event) => {
+      const e = evt as MouseEvent;
       if (e.button !== 0) return;
       const p = pointerToLocal(e);
       if (seedAt(p.x, p.y)) {

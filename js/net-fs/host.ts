@@ -30,6 +30,44 @@ import { getSharedPaths, getSharingEnabled } from "./identity.js";
 
 const HOME = "/Home";
 
+// Remote-relative shared-folder paths (getSharedPaths()'s resolved set).
+type SharedPaths = string[];
+
+// The wire request as it arrives from a peer — untrusted until validated
+// field-by-field below, hence the `unknown`s.
+interface ReqPayload {
+  reqId?: unknown;
+  v?: number;
+  path?: unknown;
+  kind?: unknown;
+  payload?: unknown;
+}
+
+type HostResp = { ok: true; data: unknown } | { ok: false; error: string };
+
+// A userFS record as returned by vfs stat/list (see js/vfs/user-fs.js's
+// "Record shape" comment) — only the fields this module reads/forwards.
+interface VfsEntry {
+  name: string;
+  type: string;
+  path: string;
+  modifiedAt: number;
+  icon?: string;
+  creator?: string;
+  body?: unknown;
+  file?: unknown;
+  target?: unknown;
+}
+
+interface SanitizedEntry {
+  name: string;
+  type: string;
+  path: string;
+  modifiedAt: number;
+  icon?: string;
+  creator?: string;
+}
+
 let started = false;
 
 export function start() {
@@ -46,19 +84,12 @@ export function stop() {
   // down the room invalidates the handlers, so we just flip the flag.
 }
 
-async function handleRequest(
-  payload: { reqId: any; v: number; path: any; kind: any; payload: any },
-  peerId: any,
-) {
+async function handleRequest(payload: ReqPayload, peerId: string) {
   const actions = getActions();
   if (!actions) return;
   const reqId = payload && payload.reqId;
   if (!reqId) return;
-  const respond = (
-    resp:
-      | { ok: boolean; data: any; error?: undefined }
-      | { ok: boolean; error: any; data?: undefined },
-  ) => {
+  const respond = (resp: HostResp) => {
     try {
       actions.sendResp({ ...resp, v: PROTOCOL_VERSION, reqId }, peerId);
     } catch (e) {
@@ -98,7 +129,7 @@ async function handleRequest(
 }
 
 // Strip /.. segments, reject leading non-slash. Returns null if invalid.
-function normalizeRemote(p: string) {
+function normalizeRemote(p: unknown) {
   if (typeof p !== "string") return null;
   if (!p.startsWith("/")) return null;
   const out = [];
@@ -115,7 +146,7 @@ function toLocal(remotePath: string) {
 }
 
 // At-or-under one of the shared roots.
-function isVisible(remotePath: string, shared: any) {
+function isVisible(remotePath: string, shared: SharedPaths) {
   for (const sp of shared) {
     if (remotePath === sp || remotePath.startsWith(sp + "/")) return true;
   }
@@ -124,20 +155,17 @@ function isVisible(remotePath: string, shared: any) {
 
 // Inside a shared root (strictly deeper than the shared folder itself).
 // Returns the matching shared root, or null.
-function sharedParentOf(remotePath: string, shared: any) {
+function sharedParentOf(remotePath: string, shared: SharedPaths) {
   for (const sp of shared) {
     if (remotePath.startsWith(sp + "/")) return sp;
   }
   return null;
 }
 
-function sanitizeEntry(
-  e: { name: any; type: any; path: string; modifiedAt: any; icon?: any; creator?: any },
-  prefixLen: number,
-) {
+function sanitizeEntry(e: VfsEntry, prefixLen: number): SanitizedEntry {
   // Strip local-only fields; convert local path back to remote-relative.
   // prefixLen is HOME.length so paths under /Home become /...
-  const out: { name: any; type: any; path: string; modifiedAt: any; icon?: any; creator?: any } = {
+  const out: SanitizedEntry = {
     name: e.name,
     type: e.type,
     path: e.path.slice(prefixLen) || "/",
@@ -148,13 +176,13 @@ function sanitizeEntry(
   return out;
 }
 
-async function doList(remotePath: string, shared: any) {
+async function doList(remotePath: string, shared: SharedPaths): Promise<HostResp> {
   // Root: synthesize a listing from the shared roots themselves.
   if (remotePath === "/") {
-    const out = [];
+    const out: SanitizedEntry[] = [];
     for (const sp of shared) {
       try {
-        const s = await vfsStat(toLocal(sp));
+        const s = (await vfsStat(toLocal(sp))) as VfsEntry | null;
         if (s && s.type === "folder") out.push(sanitizeEntry(s, HOME.length));
       } catch {
         /* skip missing */
@@ -163,23 +191,23 @@ async function doList(remotePath: string, shared: any) {
     return { ok: true, data: out };
   }
   if (!isVisible(remotePath, shared)) return { ok: false, error: "ENOENT" };
-  let entries;
+  let entries: VfsEntry[];
   try {
-    entries = await vfsList(toLocal(remotePath));
+    entries = (await vfsList(toLocal(remotePath))) as VfsEntry[];
   } catch {
     return { ok: false, error: "ENOENT" };
   }
-  return { ok: true, data: entries.map((e: any) => sanitizeEntry(e, HOME.length)) };
+  return { ok: true, data: entries.map((e) => sanitizeEntry(e, HOME.length)) };
 }
 
-async function doStat(remotePath: string, shared: any) {
+async function doStat(remotePath: string, shared: SharedPaths): Promise<HostResp> {
   if (remotePath === "/") {
     return { ok: true, data: { name: "", type: "folder", path: "/", modifiedAt: 0 } };
   }
   if (!isVisible(remotePath, shared)) return { ok: false, error: "ENOENT" };
-  let s;
+  let s: VfsEntry | null;
   try {
-    s = await vfsStat(toLocal(remotePath));
+    s = (await vfsStat(toLocal(remotePath))) as VfsEntry | null;
   } catch {
     return { ok: false, error: "ENOENT" };
   }
@@ -187,11 +215,11 @@ async function doStat(remotePath: string, shared: any) {
   return { ok: true, data: sanitizeEntry(s, HOME.length) };
 }
 
-async function doRead(remotePath: string, shared: any) {
+async function doRead(remotePath: string, shared: SharedPaths): Promise<HostResp> {
   if (!isVisible(remotePath, shared)) return { ok: false, error: "ENOENT" };
-  let s;
+  let s: VfsEntry | null;
   try {
-    s = await vfsStat(toLocal(remotePath));
+    s = (await vfsStat(toLocal(remotePath))) as VfsEntry | null;
   } catch {
     return { ok: false, error: "ENOENT" };
   }
@@ -217,9 +245,9 @@ async function doRead(remotePath: string, shared: any) {
 
 async function doWrite(
   remotePath: string,
-  recordPayload: { body: any; type: any; creator: any },
-  shared: any,
-) {
+  recordPayload: unknown,
+  shared: SharedPaths,
+): Promise<HostResp> {
   // Writes are scoped to <sharedRoot>/<filename>. No subfolders, no
   // overwrite, sanitized basename.
   const parent = sharedParentOf(remotePath, shared);
@@ -235,7 +263,9 @@ async function doWrite(
   if (!recordPayload || typeof recordPayload !== "object") {
     return { ok: false, error: "EINVAL" };
   }
-  const body = recordPayload.body;
+  // Untrusted wire payload — narrow field-by-field rather than trusting shape.
+  const rp = recordPayload as { body?: unknown; type?: unknown; creator?: unknown };
+  const body = rp.body;
   if (typeof body === "string" && body.length > MAX_BYTES) {
     return { ok: false, error: "ETOOBIG" };
   }
@@ -247,11 +277,11 @@ async function doWrite(
     if (existing) return { ok: false, error: "EEXIST" };
   } catch {}
 
-  const record: { type: string; body: any; creator?: string } = {
-    type: typeof recordPayload.type === "string" ? recordPayload.type : "page",
+  const record: { type: string; body: unknown; creator?: string } = {
+    type: typeof rp.type === "string" ? rp.type : "page",
     body: body ?? "",
   };
-  if (typeof recordPayload.creator === "string") record.creator = recordPayload.creator;
+  if (typeof rp.creator === "string") record.creator = rp.creator;
 
   try {
     await vfsWrite(localPath, record);

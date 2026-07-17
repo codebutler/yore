@@ -24,12 +24,15 @@
 import { pickPath } from "./file-picker.js";
 import { alertDialog, confirmDialog } from "./dialog.js";
 import { write as vfsWrite, stat as vfsStat, pathFor as vfsPathFor } from "./vfs/index.js";
+import type { DocWin, DocumentCfg } from "./document-window.ts";
+import type { MenuItem } from "../sdk/gui/menu.ts";
 
 // `record` tells the VFS writer how to store the payload:
 //   'file'  → binary/opaque blob record (PDF, HTML, CSV)
 //   'txt'   → editable plaintext record (Markdown, plain text)
 //   'image' → image record backed by a data: URL (PNG)
-const FORMAT_META: Record<string, { label: string; ext: string; mime: string; record: string }> = {
+type FormatMeta = { label: string; ext: string; mime: string; record: string };
+const FORMAT_META: Record<string, FormatMeta> = {
   pdf: { label: "PDF", ext: "pdf", mime: "application/pdf", record: "file" },
   md: { label: "Markdown", ext: "md", mime: "text/markdown", record: "txt" },
   txt: { label: "Plain Text", ext: "txt", mime: "text/plain", record: "txt" },
@@ -54,7 +57,7 @@ function stripExt(name: string) {
 
 // Current path of the document this window shows — resolved live from the
 // inode so it tracks renames/moves (same approach as document-window.js).
-async function currentPath(win: { dataset: { instanceKey: any } }) {
+async function currentPath(win: DocWin) {
   const id = win?.dataset?.instanceKey;
   if (!id) return null;
   try {
@@ -64,17 +67,17 @@ async function currentPath(win: { dataset: { instanceKey: any } }) {
   }
 }
 
-function formatIds(documentCfg: { exporter: any }, win: any) {
+function formatIds(documentCfg: DocumentCfg, win: DocWin): string[] {
   const ex = documentCfg?.exporter;
   if (!ex) return [];
   const ids = typeof ex.formats === "function" ? ex.formats(win) : ex.formats;
-  return (ids || []).filter((id: string) => FORMAT_META[id]);
+  return (ids || []).filter((id) => FORMAT_META[id]);
 }
 
 // Build the title-menu entry for this window: a single "Export to X…"
 // item when only one format is offered, otherwise an "Export" submenu.
 // Returns null for windows whose app didn't opt in.
-export function buildExportMenuItem(win: any, documentCfg: any) {
+export function buildExportMenuItem(win: DocWin, documentCfg: DocumentCfg): MenuItem | null {
   const ids = formatIds(documentCfg, win);
   if (ids.length === 0) return null;
   if (ids.length === 1) {
@@ -86,7 +89,7 @@ export function buildExportMenuItem(win: any, documentCfg: any) {
   }
   return {
     label: "Export",
-    items: ids.map((id: string) => ({
+    items: ids.map((id) => ({
       label: FORMAT_META[id].label,
       action: () => runExport(win, documentCfg, id),
     })),
@@ -95,14 +98,10 @@ export function buildExportMenuItem(win: any, documentCfg: any) {
 
 // Produce the payload, ask the user where to put it, then write it into
 // the VFS. Errors surface as a dialog rather than failing silently.
-export async function runExport(
-  win: any,
-  documentCfg: { exporter: any; appLabel: any },
-  formatId: string,
-) {
+export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId: string) {
   const meta = FORMAT_META[formatId];
   const ex = documentCfg?.exporter;
-  if (!meta || typeof ex?.build !== "function") return;
+  if (!meta || !ex || typeof ex.build !== "function") return;
 
   const srcPath = await currentPath(win);
   const stem = stripExt(basename(srcPath || "")) || documentCfg.appLabel || "Document";
@@ -136,7 +135,7 @@ export async function runExport(
     /* stat miss → fresh write */
   }
 
-  let content;
+  let content: unknown;
   try {
     content = await ex.build(win, formatId);
   } catch (e) {
@@ -155,7 +154,7 @@ export async function runExport(
 }
 
 // Shape a VFS record for the chosen format from whatever build() returned.
-function recordFor(meta: { record: string; mime: any }, content: any, name: any) {
+function recordFor(meta: FormatMeta, content: unknown, name: string) {
   if (meta.record === "image") {
     return { type: "image", creator: "export", body: String(content) };
   }

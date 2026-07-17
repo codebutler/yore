@@ -23,30 +23,57 @@ import {
 // chain (list_apps → open_app → confirmation) with one to spare.
 export const MAX_TOOL_STEPS = 4;
 
+// The engine dependency is duck-typed against WebLLM's OpenAI-style
+// chat-completions surface, minimal enough that both the real MLCEngine
+// (llm.ts's getRawEngine()) and tool-loop.test.ts's scripted mock satisfy it
+// structurally. `tool_calls`/`tool_call_id` are the native-FC fields
+// (runNativeToolTurn only); the grammar loop (runGrammarToolTurn) never
+// populates them.
+export interface EngineChatMessage {
+  role: string;
+  content: string;
+  tool_calls?: EngineToolCall[];
+  tool_call_id?: string;
+}
+export interface EngineToolCall {
+  id?: string;
+  function?: { name?: string; arguments?: string };
+}
+export interface EngineChatRequest {
+  messages: EngineChatMessage[];
+  response_format?: { type: string; schema?: string };
+  tools?: { type: string; function: { name: string; description: string; parameters: object } }[];
+  tool_choice?: string;
+}
+export interface EngineChatResponse {
+  choices?: { message?: { content?: string; tool_calls?: EngineToolCall[] } }[];
+}
+
 // Merge consecutive same-role turns — the engine's conversation builder is
 // strict about ordering (a failed generation can leave two user turns back to
 // back, and the loop appends tool results as a user turn after the question).
-function appendMerged(into: any[], role: string, content: string) {
+function appendMerged(into: { role: string; content: string }[], role: string, content: string) {
   const prev = into[into.length - 1];
   if (prev && prev.role === role) prev.content += `\n\n${content}`;
   else into.push({ role, content });
 }
 
-const stripThink = (s: any) => (s ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
+const stripThink = (s: string | undefined | null) =>
+  (s ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
 
 /**
  * @typedef {object} ToolTurnDeps
- * @property {{ chat: { completions: { create(req: any): Promise<any> } }, interruptGenerate?: () => void }} engine
+ * @property {{ chat: { completions: { create(req: EngineChatRequest): Promise<EngineChatResponse> } }, interruptGenerate?: () => void }} engine
  * @property {(call: { name: string, arguments: object }) => Promise<{ name: string, result: string }>} execToolCall
  * @property {Array<{ name: string, description: string, parameters: object }>} specs
  * @property {string} [appVerbs]
  * @property {string} [runningApps]
  * @property {object} [extra]   extra_body etc. merged into every create()
- * @property {(msg: string, ...a: any[]) => void} [log]
+ * @property {(msg: string, ...a: unknown[]) => void} [log]
  */
-interface ToolTurnDeps {
+export interface ToolTurnDeps {
   engine: {
-    chat: { completions: { create(req: any): Promise<any> } };
+    chat: { completions: { create(req: EngineChatRequest): Promise<EngineChatResponse> } };
     interruptGenerate?: () => void;
   };
   execToolCall: (call: {
@@ -57,7 +84,7 @@ interface ToolTurnDeps {
   appVerbs?: string;
   runningApps?: string;
   extra?: object;
-  log?: (msg: string, ...a: any[]) => void;
+  log?: (msg: string, ...a: unknown[]) => void;
 }
 
 /**
@@ -87,7 +114,7 @@ export async function runGrammarToolTurn(
       { role: "system", content: buildToolDecisionPrompt(specs, { appVerbs, runningApps }) },
     ];
     for (const m of history) appendMerged(decision, m.role, m.content);
-    const allResults = [];
+    const allResults: { name: string; result: string }[] = [];
     let lastToolResult = null as string | null;
     // Stop only when the model repeats the EXACT SAME whole plan two steps
     // running (a genuine stuck loop). We do NOT dedup individual calls —
@@ -108,7 +135,7 @@ export async function runGrammarToolTurn(
       if (plan === lastPlan) break; // identical plan again → stuck, stop
       lastPlan = plan;
       decision.push({ role: "assistant", content: text });
-      const results = [];
+      const results: { name: string; result: string }[] = [];
       for (const call of calls) {
         const r = await execToolCall(call);
         log("tool:", call.name, call.arguments, "→", r.result);
@@ -151,13 +178,11 @@ export async function runNativeToolTurn(
 ) {
   const { engine, execToolCall, specs, extra = {} } = deps;
   const log = deps.log ?? (() => {});
-  const tools = specs.map((s: { name: any; description: any; parameters: any }) => ({
+  const tools = specs.map((s) => ({
     type: "function",
     function: { name: s.name, description: s.description, parameters: s.parameters },
   }));
-  const messages: { role: string; content: string; tool_calls?: any[]; tool_call_id?: string }[] = [
-    { role: "system", content: persona },
-  ];
+  const messages: EngineChatMessage[] = [{ role: "system", content: persona }];
   for (const m of history) appendMerged(messages, m.role, m.content);
   let lastToolResult = null as string | null;
   const onAbort = () => engine.interruptGenerate?.();
@@ -171,19 +196,22 @@ export async function runNativeToolTurn(
         tool_choice: "auto",
         ...extra,
       });
-      const msg = res?.choices?.[0]?.message ?? {};
+      const msg: { content?: string; tool_calls?: EngineToolCall[] } = res?.choices?.[0]
+        ?.message ?? { content: "" };
       const toolCalls = msg.tool_calls ?? [];
       if (!toolCalls.length) return { text: stripThink(msg.content), lastToolResult };
       messages.push({ role: "assistant", content: msg.content ?? "", tool_calls: toolCalls });
       for (const tc of toolCalls) {
-        let args = {};
+        let args: unknown = {};
         try {
           args = JSON.parse(tc.function?.arguments ?? "{}");
         } catch {
           args = {};
         }
-        const r = await execToolCall({ name: tc.function?.name, arguments: args });
-        log("tool (native):", tc.function?.name, args, "→", r.result);
+        const name = tc.function?.name ?? "";
+        const callArgs = typeof args === "object" && args !== null ? args : {};
+        const r = await execToolCall({ name, arguments: callArgs });
+        log("tool (native):", name, callArgs, "→", r.result);
         lastToolResult = r.result;
         messages.push({ role: "tool", tool_call_id: tc.id, content: r.result });
       }

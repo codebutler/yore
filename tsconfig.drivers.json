@@ -119,7 +119,6 @@
     "js/apps/butler/agent.ts",
     "js/apps/buzz/scripts/console.ts",
     "js/apps/buzz/scripts/runtime.ts",
-    "js/apps/omnia/reader-host.ts",
-    "js/apps/help/frame-links.ts"
+    "js/apps/omnia/reader-host.ts"
   ]
 }

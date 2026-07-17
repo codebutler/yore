@@ -4,11 +4,45 @@
 // pointing into it. v1 stacks (no `backgrounds`) migrate on parse by
 // creating one empty background and assigning every card to it.
 
-import type { SlideStack, SlideCard } from "./slide-window";
+import type { SlideStack, SlideCard, SlideBackground, SlideObj } from "./slide-window";
 
 const DEFAULT_W = 640;
 const DEFAULT_H = 400;
 const rand = () => Math.random().toString(36).slice(2, 10);
+
+// Loose shapes for JSON straight off JSON.parse (genuinely dynamic/untrusted
+// data — every field optional, narrowed with typeof/Array.isArray below
+// before it's trusted as a real Slide{Stack,Card,Background,Obj}).
+interface RawStack {
+  backgrounds?: unknown[];
+  cards?: unknown[];
+  width?: unknown;
+  height?: unknown;
+  current?: unknown;
+}
+interface RawBackground {
+  id?: unknown;
+  paint?: unknown;
+  objects?: unknown[];
+}
+interface RawCard {
+  id?: unknown;
+  bgId?: unknown;
+  transition?: unknown;
+  paint?: unknown;
+  objects?: unknown[];
+}
+interface RawObj {
+  kind?: unknown;
+  x?: unknown;
+  y?: unknown;
+  w?: unknown;
+  h?: unknown;
+}
+
+function isFiniteNumber(v: unknown): v is number {
+  return typeof v === "number" && Number.isFinite(v);
+}
 
 // Card-entry visual effects. Pure data — play/present map these ids to
 // Web Animations in transition.js. Stored per-card as `card.transition`.
@@ -19,19 +53,19 @@ export const TRANSITIONS = [
   { id: "iris", label: "Iris" },
 ];
 const TRANSITION_IDS = new Set(TRANSITIONS.map((t) => t.id));
-export function isTransition(id: string) {
+export function isTransition(id: unknown): id is string {
   return typeof id === "string" && TRANSITION_IDS.has(id);
 }
 
-export function newBackground() {
+export function newBackground(): SlideBackground {
   return { id: "bg-" + rand(), paint: "", objects: [] };
 }
 
-export function newCard(bgId: string | undefined) {
+export function newCard(bgId: string | undefined): SlideCard {
   return { id: "card-" + rand(), bgId, transition: "none", paint: "", objects: [] };
 }
 
-export function newStack() {
+export function newStack(): SlideStack {
   const bg = newBackground();
   return {
     version: 2,
@@ -43,72 +77,71 @@ export function newStack() {
   };
 }
 
-export function parseStack(body: string) {
-  let raw;
+export function parseStack(body: string): SlideStack {
+  let raw: unknown;
   try {
     raw = typeof body === "string" ? JSON.parse(body) : body;
   } catch {
     raw = null;
   }
   if (!raw || typeof raw !== "object") return newStack();
+  const r = raw as RawStack;
 
   // Backgrounds: migrate v1 (no `backgrounds`) by creating one empty bg.
-  let backgrounds =
-    Array.isArray(raw.backgrounds) && raw.backgrounds.length
-      ? raw.backgrounds.map(normalizeBackground)
+  const backgrounds: SlideBackground[] =
+    Array.isArray(r.backgrounds) && r.backgrounds.length
+      ? r.backgrounds.map(normalizeBackground)
       : [newBackground()];
 
   // Cards: every card needs a valid bgId pointing into backgrounds.
   // If missing or stale, fall back to the first bg.
-  const validBgIds = new Set(backgrounds.map((b: { id: any }) => b.id));
+  const validBgIds = new Set(backgrounds.map((b) => b.id));
   const fallbackBgId = backgrounds[0].id;
-  const cards =
-    Array.isArray(raw.cards) && raw.cards.length
-      ? raw.cards.map((c: any) => normalizeCard(c, validBgIds, fallbackBgId))
+  const cards: SlideCard[] =
+    Array.isArray(r.cards) && r.cards.length
+      ? r.cards.map((c) => normalizeCard(c, validBgIds, fallbackBgId))
       : [newCard(fallbackBgId)];
 
   return {
     version: 2,
-    width: Number.isFinite(raw.width) ? raw.width : DEFAULT_W,
-    height: Number.isFinite(raw.height) ? raw.height : DEFAULT_H,
-    current: clamp(raw.current ?? 0, 0, cards.length - 1),
+    width: isFiniteNumber(r.width) ? r.width : DEFAULT_W,
+    height: isFiniteNumber(r.height) ? r.height : DEFAULT_H,
+    current: clamp(r.current ?? 0, 0, cards.length - 1),
     backgrounds,
     cards,
   };
 }
 
-function normalizeBackground(b: { id: any; paint: any; objects: any[] }) {
+function normalizeBackground(b: unknown): SlideBackground {
+  const raw = (b ?? {}) as RawBackground;
   return {
-    id: typeof b?.id === "string" ? b.id : "bg-" + rand(),
-    paint: typeof b?.paint === "string" ? b.paint : "",
-    objects: Array.isArray(b?.objects) ? b.objects.filter(isValidObject) : [],
+    id: typeof raw.id === "string" ? raw.id : "bg-" + rand(),
+    paint: typeof raw.paint === "string" ? raw.paint : "",
+    objects: Array.isArray(raw.objects) ? raw.objects.filter(isValidObject) : [],
   };
 }
 
-function normalizeCard(
-  c: { bgId: any; id: any; transition: any; paint: any; objects: any[] },
-  validBgIds: Set<unknown>,
-  fallbackBgId: any,
-) {
-  const bgId = typeof c?.bgId === "string" && validBgIds.has(c.bgId) ? c.bgId : fallbackBgId;
+function normalizeCard(c: unknown, validBgIds: Set<string>, fallbackBgId: string): SlideCard {
+  const raw = (c ?? {}) as RawCard;
+  const bgId = typeof raw.bgId === "string" && validBgIds.has(raw.bgId) ? raw.bgId : fallbackBgId;
   return {
-    id: typeof c?.id === "string" ? c.id : "card-" + rand(),
+    id: typeof raw.id === "string" ? raw.id : "card-" + rand(),
     bgId,
-    transition: isTransition(c?.transition) ? c.transition : "none",
-    paint: typeof c?.paint === "string" ? c.paint : "",
-    objects: Array.isArray(c?.objects) ? c.objects.filter(isValidObject) : [],
+    transition: isTransition(raw.transition) ? raw.transition : "none",
+    paint: typeof raw.paint === "string" ? raw.paint : "",
+    objects: Array.isArray(raw.objects) ? raw.objects.filter(isValidObject) : [],
   };
 }
 
-function isValidObject(o: { kind: string; x: unknown; y: unknown; w: unknown; h: unknown }) {
+function isValidObject(o: unknown): o is SlideObj {
+  if (!o || typeof o !== "object") return false;
+  const r = o as RawObj;
   return (
-    o &&
-    typeof o === "object" &&
-    (o.kind === "text" || o.kind === "button" || o.kind === "image" || o.kind === "shape") &&
-    Number.isFinite(o.x) &&
-    Number.isFinite(o.y) &&
-    Number.isFinite(o.w) &&
-    Number.isFinite(o.h)
+    (r.kind === "text" || r.kind === "button" || r.kind === "image" || r.kind === "shape") &&
+    isFiniteNumber(r.x) &&
+    isFiniteNumber(r.y) &&
+    isFiniteNumber(r.w) &&
+    isFiniteNumber(r.h)
   );
 }
 
@@ -137,17 +170,13 @@ export function newObject(kind: string, props = {}) {
 
 // Background of the currently-visible card. Always returns a bg
 // (parseStack guarantees at least one bg + every card has a valid bgId).
-export function currentBg(stack: {
-  cards: { [x: string]: any };
-  current: string | number;
-  backgrounds: any[];
-}) {
+export function currentBg(stack: SlideStack): SlideBackground {
   const card = stack.cards[stack.current];
-  return stack.backgrounds.find((b: { id: any }) => b.id === card.bgId) ?? stack.backgrounds[0];
+  return stack.backgrounds.find((b) => b.id === card.bgId) ?? stack.backgrounds[0];
 }
 
-export function bgForCard(stack: SlideStack, card: SlideCard) {
-  return stack.backgrounds.find((b: { id: any }) => b.id === card.bgId) ?? stack.backgrounds[0];
+export function bgForCard(stack: SlideStack, card: SlideCard): SlideBackground {
+  return stack.backgrounds.find((b) => b.id === card.bgId) ?? stack.backgrounds[0];
 }
 
 export function addCardAfter(stack: SlideStack, index: number) {
@@ -179,10 +208,10 @@ export function deleteCard(stack: SlideStack, index: number) {
 
 // Drop any background no card points to. Always preserves at least one
 // background (we still need a target for the surviving card[s]).
-export function cleanupOrphanBgs(stack: { backgrounds: any[]; cards: any[] }) {
+export function cleanupOrphanBgs(stack: SlideStack) {
   if (stack.backgrounds.length <= 1) return;
-  const used = new Set(stack.cards.map((c: { bgId: any }) => c.bgId));
-  stack.backgrounds = stack.backgrounds.filter((b: { id: unknown }) => used.has(b.id));
+  const used = new Set(stack.cards.map((c) => c.bgId));
+  stack.backgrounds = stack.backgrounds.filter((b) => used.has(b.id));
   if (stack.backgrounds.length === 0) {
     // Defensive: should never happen given the early-return above plus
     // the card-list-not-empty invariant, but if it does, recreate one
@@ -199,7 +228,7 @@ export function cleanupOrphanBgs(stack: { backgrounds: any[]; cards: any[] }) {
 export function assignBg(stack: SlideStack, cardIndex: number, bgId: string) {
   const card = stack.cards[cardIndex];
   if (!card) return;
-  if (!stack.backgrounds.some((b: { id: any }) => b.id === bgId)) return;
+  if (!stack.backgrounds.some((b) => b.id === bgId)) return;
   card.bgId = bgId;
   cleanupOrphanBgs(stack);
 }
@@ -211,7 +240,7 @@ export function duplicateCard(stack: SlideStack, index: number) {
     bgId: src.bgId,
     transition: src.transition || "none",
     paint: src.paint,
-    objects: src.objects.map((o: any) => ({ ...o, id: "obj-" + rand() })),
+    objects: src.objects.map((o) => ({ ...o, id: "obj-" + rand() })),
   };
   stack.cards.splice(index + 1, 0, clone);
   stack.current = index + 1;

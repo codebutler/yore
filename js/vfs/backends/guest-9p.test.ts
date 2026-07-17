@@ -13,24 +13,22 @@ import { createNinePClient, createGuest9pFs } from "./guest-9p.ts";
 // A fake stream connection: each write is one request frame → server.handle →
 // the reply is delivered SPLIT INTO TWO CHUNKS to exercise frame reassembly.
 function loopbackConn(server: {
-  handle: any;
+  handle: (bytes: Uint8Array, cid?: number) => Promise<Uint8Array>;
   msize?: number;
   stats?: () => { fids: number; qids: number; conns: number };
 }) {
-  let onData = (_b: any) => {};
+  let onData = (_b: Uint8Array) => {};
   return {
-    onData: (cb: (_b: any) => void) => {
+    onData: (cb: (_b: Uint8Array) => void) => {
       onData = cb;
     },
     onClose: () => {},
-    write: (bytes: any) => {
-      server
-        .handle(bytes)
-        .then((reply: { length: number; subarray: (arg0: number, arg1: number) => any }) => {
-          const mid = Math.max(1, Math.floor(reply.length / 2));
-          onData(reply.subarray(0, mid));
-          onData(reply.subarray(mid));
-        });
+    write: (bytes: Uint8Array) => {
+      server.handle(bytes).then((reply) => {
+        const mid = Math.max(1, Math.floor(reply.length / 2));
+        onData(reply.subarray(0, mid));
+        onData(reply.subarray(mid));
+      });
     },
     close: () => {},
   };
@@ -79,7 +77,7 @@ async function makeWorld(opts = {}) {
 describe("guest9pFS over the vendored 9P server", () => {
   test("stat / is the Linux root folder", async () => {
     const { backend } = await makeWorld();
-    const root = (await backend.stat("/")) as any;
+    const root = (await backend.stat("/")) as { type: string; name: string; icon?: string } | null;
     expect(root?.type).toBe("folder");
     expect(root?.name).toBe("Linux");
     expect(root?.icon).toBe("px-linux");

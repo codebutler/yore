@@ -55,6 +55,14 @@ import {
 import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
 import { createMonitorParser } from "./monitor-text.ts";
+// VmHandle's own fields are plain scalars/Uint8Array/Promise (no DOM) — only
+// Backend.boot's `container: HTMLElement` param makes backend-types.ts a
+// tsconfig.drivers.json file; importing just the type here is the same
+// tolerated pull as boot-progress.ts's BootProgress import (see that file's
+// header + backend-types.ts's "Why this file is a DOM-typed driver" note):
+// the no-DOM gate (scripts/check-app-nodom.mjs) exempts backend-types.ts's
+// own diagnostics since it's listed in tsconfig.drivers.json.
+import type { VmHandle } from "./backends/backend-types.ts";
 
 // How long a clean guest-shutdown gets to halt the guest before the hard stop
 // (snapshot + destroy) proceeds. v86 has no ACPI power-off event to observe,
@@ -67,7 +75,10 @@ const QGA_PROBE_TIMEOUT_MS = 1500;
 export function createMachines() {
   let view: MachinesViewHandle | null = null;
   let catalog: Map<string, Profile> | null = null; // `${backendId}:${profileId}` -> Profile
-  const running = new Map<string, { win: unknown; handle: () => any; powerOff: () => void }>();
+  const running = new Map<
+    string,
+    { win: unknown; handle: () => VmHandle | null; powerOff: () => void }
+  >();
 
   // Resolve every gallery backend's catalog once so the list/details can show
   // each VM's OS icon + specs. Keyed by `${backendId}:${profileId}` so profile
@@ -433,7 +444,7 @@ export function createMachines() {
     if (assets.length && !(await ensureImagesInstalled(assets))) return;
     const savedState = await loadSnapshot(id);
 
-    let handle: any = null;
+    let handle: VmHandle | null = null;
     let paused = false;
 
     const { win, value: vmView } = await mountToolkitInstanceWindow(
@@ -564,14 +575,14 @@ export function createMachines() {
       // vmView.screenHost is Widget.hostEl's opaque `unknown` — cast at this
       // DOM boundary (screen-host.ts), same as filer's pathBarHost/bodyHost
       // casts.
-      handle = await bootGuestScreen(
+      handle = (await bootGuestScreen(
         vmView.screenHost,
         win,
         backend,
         profile,
         savedState,
         onProgress,
-      );
+      )) as VmHandle;
     } catch (err) {
       console.error("[machines] boot failed", err);
       const msg = (err as { message?: string } | undefined)?.message ?? err;

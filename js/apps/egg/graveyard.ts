@@ -4,11 +4,12 @@
 // directly to the canvas via the drawing helpers passed in from render.js.
 
 import { storage } from "../../app-state.js";
+import type { EggState } from "./state.ts";
 
 const STORAGE_KEY = "cb-tama-graveyard";
 const MAX_PETS = 50;
 
-interface PetRecord {
+export interface PetRecord {
   diedAt: number;
   bornAt: number;
   stage: keyof typeof STAGE_LETTER;
@@ -30,14 +31,20 @@ export function pushPet(record: PetRecord) {
 // sprites and drawNumber() for tiny digits. Keeps render.js as the single
 // owner of glyph data — we just orchestrate layout here.
 export function drawGraveyardScreen(
-  ctx: any,
-  _state: any,
+  ctx: CanvasRenderingContext2D,
+  _state: EggState | null,
   {
     blit,
     drawNumber,
   }: {
-    blit: (ctx: any, sprite: any, x: any, y: any, invert?: boolean) => void;
-    drawNumber: (ctx: any, n: any, x: any, y: any) => void;
+    blit: (
+      ctx: CanvasRenderingContext2D,
+      sprite: number[][] | null,
+      x: number,
+      y: number,
+      invert?: boolean,
+    ) => void;
+    drawNumber: (ctx: CanvasRenderingContext2D, n: number, x: number, y: number) => void;
   },
 ) {
   const list = listPets();
@@ -63,7 +70,7 @@ export function drawGraveyardScreen(
 
 // Tiny glyphs (5×5 / 3×5). Each is a 2D 0/1 array compatible with the
 // `blit` helper from render.js.
-function px(rows: any[]) {
+function px(rows: string[]) {
   return rows.map((row: string) => row.split("").map((c: string) => (c === "#" ? 1 : 0)));
 }
 

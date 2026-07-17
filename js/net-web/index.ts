@@ -84,14 +84,14 @@ export function resolveHost(addr: string) {
 
 // Display label for a pubkey: the hostname from the roster (or our own).
 // Returns null when unknown.
-export function hostnameFor(pubkey: any) {
+export function hostnameFor(pubkey: string) {
   const id = getIdentitySync();
   if (id && id.pubkey === pubkey) return id.hostname;
   const peer = getRoster().find((p) => p.pubkey === pubkey);
   return peer ? peer.hostname : null;
 }
 
-export async function fetchInfo(pubkey: any) {
+export async function fetchInfo(pubkey: string) {
   return client.info(pubkey);
 }
 

@@ -10,7 +10,14 @@
 // references.
 
 import { createDocCollab } from "../../collab/doc-collab.ts";
-import { snapshotUnits, pushUnits, readUnits } from "../../collab/model-diff.ts";
+import {
+  snapshotUnits,
+  pushUnits,
+  readUnits,
+  type UnitMap,
+  type ModelUnit,
+} from "../../collab/model-diff.ts";
+import { type Y } from "../../../vendor/yjs/yjs.mjs";
 
 // model-diff.ts's readUnits/pushUnits are typed against a plain array-like
 // (`any[]`) though callers always pass a Y.Map — the yjs `.forEach(value, key)`
@@ -21,24 +28,38 @@ type ReadUnitsMap = Parameters<typeof readUnits>[0];
 type PushUnitsMap = Parameters<typeof pushUnits>[0];
 
 interface SheetMeta {
-  cols?: any;
-  rows?: any;
-  images?: any;
+  cols?: UnitMap;
+  rows?: UnitMap;
+  images?: unknown[];
+}
+
+// Structural slice of SheetEntry (js/apps/sheet/sheet-window.ts) this binding
+// needs. `state`'s fields are kept as the loose model-diff `UnitMap` shape
+// (not the app's real `SheetState` — cells/cols/rows come back off the wire
+// as plain JSON) rather than importing the app's model type here.
+interface SheetShareEntry {
+  state: {
+    cells: UnitMap;
+    cols: UnitMap;
+    rows: UnitMap;
+    images: unknown[];
+  };
+  applyCollab: () => void;
 }
 
 const cloneJson = <T>(v: T): T => JSON.parse(JSON.stringify(v));
-const metaOf = (state: { cols: any; rows: any; images: any }) => ({
+const metaOf = (state: { cols: UnitMap; rows: UnitMap; images: unknown[] }) => ({
   cols: state.cols,
   rows: state.rows,
   images: state.images,
 });
 
-const collab = createDocCollab({
+const collab = createDocCollab<SheetShareEntry>({
   appId: "cb-sheet",
   scheme: "sheet",
   createBinding({ ydoc, entry }) {
-    const yCells = ydoc.getMap("cells");
-    const yMeta = ydoc.getMap("meta");
+    const yCells = ydoc.getMap<ModelUnit>("cells");
+    const yMeta = ydoc.getMap<ModelUnit>("meta");
     let cellsSnap = {};
     let metaSnap = {};
     let applyingRemote = false;
@@ -72,7 +93,7 @@ const collab = createDocCollab({
         applyRemote();
       });
     }
-    const onRemote = (_event: any, transaction: { origin: string }) => {
+    const onRemote = (_event: Y.YMapEvent<ModelUnit>, transaction: { origin: string }) => {
       if (transaction?.origin === "local") return; // ignore our own writes
       queueApply();
     };

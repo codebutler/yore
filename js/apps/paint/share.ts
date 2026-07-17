@@ -1,282 +1,138 @@
-// Paint's sharing surface. Wraps y-session so a Paint window can broadcast
-// every completed stroke to peers in the same board and replay history when
-// joining late. Lazy-loaded only when the user actually clicks Share —
-// Paint stays an offline app until then.
+// Paint's sharing surface. Wraps js/collab/doc-collab.ts (the generic Yjs +
+// Trystero session controller shared with Page/Sheet/Slide) with a stroke-
+// streaming binding: instead of diffing whole document state on a schedule,
+// completed strokes are pushed one at a time into a Y.Array<StrokeEnvelope>
+// as they're drawn (broadcastStroke, called directly by paint-window.ts /
+// index.ts whenever a stroke finishes — Paint never uses doc-collab's
+// generic pushLocal/seed). Late joiners replay the full stroke history
+// because it's all sitting in the CRDT already.
 //
-// One board at a time globally: y-session room is a singleton here, so
-// if a second Paint window tries to share we leave the first board first.
 // Stroke envelopes are NOT signed (matches the "trust within a room"
 // posture used for v1 of the Whiteboard) — they carry `fromPubkey` and
 // `fromName` for display only.
 //
-// Y.Array<stroke> replaces the bespoke makeAction('stroke') + backfill
-// protocol. Sync is handled by y-session; no STROKE_BUFFER_CAP, no
-// bfReq/bfResp actions — full history is in the CRDT.
-//
 // Cursors ride Yjs awareness: broadcastCursor sets the local cursor state,
-// and the rAF loop in startCursorLoop reads from awareness.getStates().
+// and the rAF loop in startCursorLoop reads from awareness.getStates(). The
+// active session's ydoc/yArr/awareness are stashed on `entry.share` (set
+// inside createBinding, cleared on unobserve) so these functions — outside
+// the binding closure — can reach them.
 
-import { Y, awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
-import { joinSession } from "../../collab/y-session.ts";
-import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../collab/invite.ts";
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.js";
+import { type Y, type awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
+import { createDocCollab } from "../../collab/doc-collab.ts";
 import { applyStroke, newStrokeId, type StrokeEnvelope } from "./strokes.ts";
+import { current as currentIdentity } from "../../identity.js";
 import { cursorColorForPubkey } from "../../cursor-colors.ts";
-
-const APP_ID = "cb-board";
 
 // Cursor pulses: ~20 fps is smooth enough and keeps the network from being
 // flooded by hundreds of pointermoves a second.
 const CURSOR_THROTTLE_MS = 50;
 
-interface PaintShareHooks {
-  onStatus?: (status: unknown) => void;
-  onStop?: () => void;
-  onStart?: () => void;
-}
-
 interface PaintShareState {
+  ydoc: Y.Doc;
+  yArr: Y.Array<StrokeEnvelope>;
+  awareness: awarenessProtocol.Awareness;
   lastCursorSentAt: number;
   rafId: number | null;
-  hooks: PaintShareHooks;
 }
 
+// Structural slice of PaintEntry (js/apps/paint/paint-window.ts) this
+// binding needs — kept local (not imported) so this module doesn't reach
+// into the app's DOM-adjacent types. `share` mirrors PaintEntry's own field
+// exactly: `unknown` there too, since paint-window.ts only ever treats it as
+// a truthy/falsy "is this window sharing" marker and never introspects its
+// shape — this module (the one place that DOES know the shape) narrows it
+// via `shareState()` at each point of use, rather than widening the shared
+// field to a concrete type PaintEntry doesn't actually promise.
 interface PaintShareEntry {
-  share?: PaintShareState | null;
-  baseCtx?: CanvasRenderingContext2D;
+  share?: unknown;
+  baseCtx?: CanvasRenderingContext2D | null;
   win?: { getAttribute: (name: string) => string | null } | null;
 }
 
-// At most one Paint window can be sharing at a time. Tracks the entry
-// (Paint window state object) that currently owns the board.
-let sharedEntry: PaintShareEntry | null = null;
-/**
- * @type {{
- *   role: string,
- *   state: string,
- *   ydoc: any,
- *   yArr: any,
- *   awareness: any,
- *   session: { leave: () => Promise<void> },
- *   yArrObserver: any,
- *   memberCount: number,
- *   leaving: boolean,
- * } | null}
- */
-let board: {
-  role: string;
-  state: string;
-  ydoc: any;
-  yArr: any;
-  awareness: any;
-  session: { leave: () => Promise<void> } | null;
-  yArrObserver: any;
-  memberCount: number;
-  leaving: boolean;
-} | null = null;
-
-export function isSharing(entry: PaintShareEntry) {
-  return sharedEntry === entry && board !== null;
+function shareState(entry: PaintShareEntry): PaintShareState | null {
+  return (entry.share as PaintShareState | null | undefined) ?? null;
 }
 
-function setLocalAwarenessUser(awareness: awarenessProtocol.Awareness) {
-  const id = currentIdentity();
-  awareness.setLocalState({
-    user: {
-      pubkey: id?.signingPubkey || "anon",
-      name: id?.screenName || "Anonymous",
-    },
-  });
-}
+const collab = createDocCollab<PaintShareEntry>({
+  appId: "cb-board",
+  scheme: "paint",
+  createBinding({ ydoc, awareness, entry }) {
+    const yArr = ydoc.getArray<StrokeEnvelope>("strokes");
+    entry.share = { ydoc, yArr, awareness, lastCursorSentAt: 0, rafId: null };
 
-// Internal: set up Y.Doc / Y.Array / awareness and join the session.
-// `conn` = { roomId, password, role, expectHostPubkey? }
-async function beginSession(
-  entry: PaintShareEntry,
-  conn: {
-    roomId: string;
-    password: string;
-    role: "host" | "peer";
-    expectHostPubkey?: string;
-  },
-  hooks: PaintShareHooks,
-) {
-  if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
-  if (board) await leaveBoard();
-
-  const ydoc = new Y.Doc();
-  const yArr = ydoc.getArray("strokes");
-  const awareness = new awarenessProtocol.Awareness(ydoc);
-  setLocalAwarenessUser(awareness);
-
-  sharedEntry = entry;
-  entry.share = {
-    lastCursorSentAt: 0,
-    rafId: null,
-    hooks: hooks || {},
-  };
-
-  // Subscribe to remote-origin Y.Array inserts BEFORE joining so the
-  // sync handshake's initial backfill triggers applyStroke for every
-  // historical stroke. Walk the delta: for each `insert` op, iterate
-  // the items and applyStroke.
-  const yArrObserver = (event: { changes: { delta: any[] } }, transaction: { origin: string }) => {
-    if (transaction.origin === "local") return;
-    const delta = event.changes?.delta || [];
-    for (const op of delta) {
-      if (op.insert != null) {
-        const items = Array.isArray(op.insert) ? op.insert : [op.insert];
-        for (const stroke of items) {
-          if (entry.baseCtx) applyStroke(stroke, entry.baseCtx);
+    // Subscribe to remote-origin Y.Array inserts BEFORE joining so the sync
+    // handshake's initial backfill triggers applyStroke for every historical
+    // stroke. Walk the delta: for each `insert` op, iterate the items and
+    // applyStroke.
+    const onRemote = (event: Y.YArrayEvent<StrokeEnvelope>, transaction: { origin: string }) => {
+      if (transaction.origin === "local") return;
+      const delta = event.changes?.delta || [];
+      for (const op of delta) {
+        if (op.insert != null) {
+          const items = (Array.isArray(op.insert) ? op.insert : [op.insert]) as StrokeEnvelope[];
+          for (const stroke of items) {
+            if (entry.baseCtx) applyStroke(stroke, entry.baseCtx);
+          }
         }
+        // retain / delete ops aren't expected (strokes are append-only).
       }
-      // retain / delete ops aren't expected (strokes are append-only).
-    }
-  };
-  yArr.observe(yArrObserver);
+    };
 
-  board = {
-    role: conn.role,
-    state: conn.role === "host" ? "connected" : "connecting",
-    ydoc,
-    yArr,
-    awareness,
-    session: null,
-    yArrObserver,
-    memberCount: 1,
-    leaving: false,
-  };
-
-  const session = await joinSession({
-    roomId: conn.roomId,
-    appId: APP_ID,
-    password: conn.password,
-    role: conn.role,
-    expectHostPubkey: conn.expectHostPubkey,
-    docName: conn.role === "host" ? entry.win?.getAttribute("label") || "" : "",
-    ydoc,
-    awareness,
-    hooks: {
-      onStatusChange: (s: { memberCount: number; state: string }) => {
-        if (!board) return;
-        board.memberCount = s.memberCount;
-        board.state = s.state;
-        // Forward the whole status (participants, hostDocName, …); only
-        // the role is ours to pin.
-        entry.share?.hooks.onStatus?.({ ...s, role: conn.role });
+    return {
+      observe() {
+        yArr.observe(onRemote);
       },
-      onTeardown: () => {
-        if (!board || board.leaving) return;
-        if (sharedEntry === entry) {
-          const h = entry.share?.hooks;
-          leaveBoard().then(() => {
-            // Clear entry.share and sharedEntry before firing onStop so that
-            // scheduleSave (called inside the app's onStop hook) isn't blocked
-            // by the "if (entry.share) return" guard in scheduleSave.
-            entry.share = null;
-            sharedEntry = null;
-            h?.onStop?.();
-          });
-        }
+      unobserve() {
+        try {
+          yArr.unobserve(onRemote);
+        } catch {}
+        entry.share = null;
       },
-    },
-  });
+    };
+  },
+});
 
-  board.session = session;
-  entry.share.hooks.onStart?.();
-}
+export const { isSharing, startHost, startPeer, stopSharing } = collab;
 
-// Host entry point: mint a fresh secret, join as host, return invite URL.
-export async function startHost(entry: PaintShareEntry, hooks: PaintShareHooks) {
-  await loadIdentity();
-  const id = currentIdentity();
-  if (!id?.signingPubkey)
-    throw new Error("[paint/share] identity unavailable — cannot start sharing");
-  const secret = randomSecret();
-  const roomId = await roomIdForSecret(secret);
-  await beginSession(entry, { roomId, password: secret, role: "host" }, hooks);
-  return buildJoinUrl({ scheme: "paint", secret, hostPubkey: id?.signingPubkey });
-}
-
-// Peer entry point: join an existing board via descriptor { roomId, secret, hostPubkey }.
-export async function startPeer(
+// Build the envelope for a local stroke just finished by the user and push
+// it to peers via Y.Array. The transact origin 'local' prevents the
+// binding's own observer from double-painting strokes that the local
+// pointer handler already drew.
+export async function broadcastStroke(
   entry: PaintShareEntry,
-  descriptor: { roomId: string; secret: string; hostPubkey: string },
-  hooks: PaintShareHooks,
-) {
-  await beginSession(
-    entry,
-    {
-      roomId: descriptor.roomId,
-      password: descriptor.secret,
-      role: "peer",
-      expectHostPubkey: descriptor.hostPubkey,
-    },
-    hooks,
-  );
-}
-
-export async function stopSharing(entry: PaintShareEntry) {
-  if (sharedEntry !== entry) return;
-  const hooks = entry.share?.hooks;
-  await leaveBoard();
-  entry.share = null;
-  sharedEntry = null;
-  hooks?.onStop?.();
-}
-
-async function leaveBoard() {
-  if (!board || board.leaving) return;
-  board.leaving = true;
-  try {
-    board.yArr.unobserve(board.yArrObserver);
-  } catch {}
-  try {
-    await board.session?.leave();
-  } catch {}
-  try {
-    board.awareness.destroy();
-  } catch {}
-  try {
-    board.ydoc.destroy();
-  } catch {}
-  board = null;
-}
-
-// Build the envelope for a local stroke just finished by the user and
-// push it to peers via Y.Array. The transact origin 'local' prevents the
-// yArrObserver from double-painting strokes that the local pointer handler
-// already drew.
-export async function broadcastStroke(entry: PaintShareEntry, stroke: StrokeEnvelope) {
-  if (!isSharing(entry) || !board) return;
+  stroke: StrokeEnvelope,
+): Promise<void> {
+  const share = shareState(entry);
+  if (!isSharing(entry) || !share) return;
   const id = currentIdentity();
-  const enriched = {
+  const enriched: StrokeEnvelope = {
     ...stroke,
     strokeId: stroke.strokeId || newStrokeId(),
     fromPubkey: id?.signingPubkey,
     fromName: id?.screenName,
     ts: Date.now(),
   };
-  const b = board;
-  b.ydoc.transact(() => {
-    b.yArr.push([enriched]);
+  share.ydoc.transact(() => {
+    share.yArr.push([enriched]);
   }, "local");
 }
 
-export function broadcastCursor(entry: PaintShareEntry, x: number, y: number) {
-  if (!isSharing(entry) || !board || !entry.share) return;
+export function broadcastCursor(entry: PaintShareEntry, x: number, y: number): void {
+  const share = shareState(entry);
+  if (!isSharing(entry) || !share) return;
   const now = Date.now();
-  if (now - entry.share.lastCursorSentAt < CURSOR_THROTTLE_MS) return;
-  entry.share.lastCursorSentAt = now;
-  const local = board.awareness.getLocalState() || {};
-  board.awareness.setLocalState({
+  if (now - share.lastCursorSentAt < CURSOR_THROTTLE_MS) return;
+  share.lastCursorSentAt = now;
+  const local = share.awareness.getLocalState() || {};
+  share.awareness.setLocalState({
     ...local,
     cursor: { x: x | 0, y: y | 0 },
   });
 }
 
-export function startCursorLoop(entry: PaintShareEntry, cursorCanvas: HTMLCanvasElement) {
-  if (!entry.share || entry.share.rafId) return;
+export function startCursorLoop(entry: PaintShareEntry, cursorCanvas: HTMLCanvasElement): void {
+  const share = shareState(entry);
+  if (!share || share.rafId) return;
   const ctx = cursorCanvas.getContext("2d");
   if (!ctx) return;
   const tick = () => {
@@ -285,16 +141,18 @@ export function startCursorLoop(entry: PaintShareEntry, cursorCanvas: HTMLCanvas
     // `if (entry.share) return` guard lets the post-leave save through),
     // which means stopCursorLoop can't cancel this rAF — so the loop must
     // stop itself once entry.share is gone.
-    if (!entry.share) return;
-    entry.share.rafId = requestAnimationFrame(tick);
+    const s = shareState(entry);
+    if (!s) return;
+    s.rafId = requestAnimationFrame(tick);
     renderCursors(entry, cursorCanvas, ctx);
   };
-  entry.share.rafId = requestAnimationFrame(tick);
+  share.rafId = requestAnimationFrame(tick);
 }
 
-export function stopCursorLoop(entry: PaintShareEntry, cursorCanvas: HTMLCanvasElement) {
-  if (entry.share?.rafId) cancelAnimationFrame(entry.share.rafId);
-  if (entry.share) entry.share.rafId = null;
+export function stopCursorLoop(entry: PaintShareEntry, cursorCanvas: HTMLCanvasElement): void {
+  const share = shareState(entry);
+  if (share?.rafId) cancelAnimationFrame(share.rafId);
+  if (share) share.rafId = null;
   if (cursorCanvas) {
     const ctx = cursorCanvas.getContext("2d");
     ctx?.clearRect(0, 0, cursorCanvas.width, cursorCanvas.height);
@@ -305,11 +163,13 @@ function renderCursors(
   entry: PaintShareEntry,
   canvas: HTMLCanvasElement,
   ctx: CanvasRenderingContext2D,
-) {
+): void {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (!board) return;
-  const localId = board.awareness.clientID;
-  for (const [clientId, st] of board.awareness.getStates()) {
+  const share = shareState(entry);
+  if (!share) return;
+  const awareness = share.awareness;
+  const localId = awareness.clientID;
+  for (const [clientId, st] of awareness.getStates()) {
     if (clientId === localId) continue;
     const cursor = st?.cursor;
     const user = st?.user;

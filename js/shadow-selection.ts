@@ -24,8 +24,15 @@ type SelectionRoot = Document | ShadowRoot;
 
 // The Selection object that owns the editor's ranges. Chromium scopes it to
 // the shadow root; everywhere else the document selection is shared.
+//
+// ShadowRoot.getSelection() is a Chromium-only extension, not part of the
+// standard DOM lib types (only Document declares getSelection) — the cast
+// below narrows just that branch to describe the runtime-only method.
 export function editorSelection(root: SelectionRoot) {
-  const rootGetSel = root && (root as any).getSelection;
+  const rootGetSel =
+    root instanceof ShadowRoot
+      ? (root as ShadowRoot & { getSelection?: () => Selection | null }).getSelection
+      : root.getSelection;
   if (typeof rootGetSel === "function") return rootGetSel.call(root);
   return document.getSelection();
 }
@@ -52,7 +59,9 @@ export function savedRangeWithin(root: SelectionRoot, container: HTMLElement) {
   if (typeof sel.getComposedRanges === "function") {
     let composed;
     try {
-      composed = sel.getComposedRanges(root ? { shadowRoots: [root] } : {});
+      // shadowRoots only accepts actual ShadowRoots — a plain `document`
+      // root has no shadow boundary to cross, so pass none for it.
+      composed = sel.getComposedRanges(root instanceof ShadowRoot ? { shadowRoots: [root] } : {});
     } catch {
       composed = null;
     }
@@ -74,7 +83,7 @@ export function savedRangeWithin(root: SelectionRoot, container: HTMLElement) {
 }
 
 // Re-select a previously saved range. No-op for a null/detached range.
-export function restoreRange(root: SelectionRoot, range: Range) {
+export function restoreRange(root: SelectionRoot, range: Range | null) {
   if (!range) return;
   const sel = editorSelection(root);
   if (!sel) return;

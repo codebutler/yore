@@ -28,6 +28,15 @@ export { showConsole };
 export const SCRIPTS_DIR = "/Home/Library/Buzz/Scripts";
 const DISABLED_KEY = "cb.buzz.disabledScripts";
 
+// vfs.list()'s entries, narrowed to the fields this module actually reads —
+// vfs/index.js is untyped JS, so this is a local, honest interface for that
+// boundary (same posture as surf/store.ts's own VfsEntry).
+interface WrenFileEntry {
+  type: string;
+  name: string;
+  path: string;
+}
+
 function getDisabledSet() {
   try {
     return new Set(JSON.parse(localStorage.getItem(DISABLED_KEY) || "[]"));
@@ -46,12 +55,12 @@ function saveDisabledSet(set: Set<unknown>) {
 
 /** Lists every .wren file in the scripts dir with its loaded/enabled state. */
 export async function listScripts() {
-  const entries = await vfs.list(SCRIPTS_DIR);
+  const entries: WrenFileEntry[] = await vfs.list(SCRIPTS_DIR);
   const disabled = getDisabledSet();
   return entries
-    .filter((e: { type: string; name: string }) => e.type !== "folder" && e.name.endsWith(".wren"))
-    .sort((a: { name: string }, b: { name: any }) => a.name.localeCompare(b.name))
-    .map((e: { name: unknown; path: any }) => ({
+    .filter((e) => e.type !== "folder" && e.name.endsWith(".wren"))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((e) => ({
       name: e.name,
       path: e.path,
       enabled: !disabled.has(e.name),
@@ -134,10 +143,10 @@ async function ensureSeedScripts() {
 }
 
 async function scan() {
-  const entries = await vfs.list(SCRIPTS_DIR);
+  const entries: WrenFileEntry[] = await vfs.list(SCRIPTS_DIR);
   const wrenFiles = entries
-    .filter((e: { type: string; name: string }) => e.type !== "folder" && e.name.endsWith(".wren"))
-    .sort((a: { name: string }, b: { name: any }) => a.name.localeCompare(b.name));
+    .filter((e) => e.type !== "folder" && e.name.endsWith(".wren"))
+    .sort((a, b) => a.name.localeCompare(b.name));
   const disabled = getDisabledSet();
   for (const entry of wrenFiles) {
     if (disabled.has(entry.name)) {

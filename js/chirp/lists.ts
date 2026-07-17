@@ -12,6 +12,14 @@
 import { stat, readBlob, write, mkdir } from "../vfs/index.js";
 import { emit as busEmit } from "../bus.js";
 
+// A single follow/block/mute list entry — a pubkey plus the screen name it
+// was recorded under (so the UI has something to render before a roster
+// lookup resolves). Shared shape for all three local lists below.
+export interface ListMember {
+  pubkey: string;
+  screenName: string;
+}
+
 export const FOLLOWS_PATH = "/Home/Library/Chirp/follows.json";
 const DIR = "/Home/Library/Chirp";
 export const TOPIC_FOLLOWS_CHANGED = "cb.chirp.follows-changed";
@@ -21,18 +29,18 @@ async function ensureDir() {
   if (!existing) await mkdir(DIR);
 }
 
-export async function getFollows() {
+export async function getFollows(): Promise<ListMember[]> {
   try {
     const blob = await readBlob(FOLLOWS_PATH);
     const text = await blob.text();
-    const arr = JSON.parse(text);
-    return Array.isArray(arr) ? arr : [];
+    const arr: unknown = JSON.parse(text);
+    return Array.isArray(arr) ? (arr as ListMember[]) : [];
   } catch {
     return [];
   }
 }
 
-async function save(list: any[]) {
+async function save(list: ListMember[]) {
   await ensureDir();
   const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
   await write(FOLLOWS_PATH, {
@@ -45,7 +53,7 @@ async function save(list: any[]) {
   busEmit(TOPIC_FOLLOWS_CHANGED, null);
 }
 
-export async function isFollowing(pubkey: any) {
+export async function isFollowing(pubkey: string): Promise<boolean> {
   return (await getFollows()).some((f) => f.pubkey === pubkey);
 }
 
@@ -66,17 +74,17 @@ export async function unfollow(pubkey: string) {
 export const BLOCKS_PATH = "/Home/Library/Chirp/blocks.json";
 export const TOPIC_BLOCKS_CHANGED = "cb.chirp.blocks-changed";
 
-export async function getBlocks() {
+export async function getBlocks(): Promise<ListMember[]> {
   try {
     const blob = await readBlob(BLOCKS_PATH);
-    const arr = JSON.parse(await blob.text());
-    return Array.isArray(arr) ? arr : [];
+    const arr: unknown = JSON.parse(await blob.text());
+    return Array.isArray(arr) ? (arr as ListMember[]) : [];
   } catch {
     return [];
   }
 }
 
-async function saveBlocks(list: any[]) {
+async function saveBlocks(list: ListMember[]) {
   await ensureDir();
   const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
   await write(BLOCKS_PATH, {
@@ -89,7 +97,7 @@ async function saveBlocks(list: any[]) {
   busEmit(TOPIC_BLOCKS_CHANGED, null);
 }
 
-export async function isBlocked(pubkey: any) {
+export async function isBlocked(pubkey: string): Promise<boolean> {
   return (await getBlocks()).some((b) => b.pubkey === pubkey);
 }
 
@@ -115,17 +123,17 @@ export async function unblock(pubkey: string) {
 export const MUTES_PATH = "/Home/Library/Chirp/mutes.json";
 export const TOPIC_MUTES_CHANGED = "cb.chirp.mutes-changed";
 
-export async function getMutes() {
+export async function getMutes(): Promise<ListMember[]> {
   try {
     const blob = await readBlob(MUTES_PATH);
-    const arr = JSON.parse(await blob.text());
-    return Array.isArray(arr) ? arr : [];
+    const arr: unknown = JSON.parse(await blob.text());
+    return Array.isArray(arr) ? (arr as ListMember[]) : [];
   } catch {
     return [];
   }
 }
 
-async function saveMutes(list: any[]) {
+async function saveMutes(list: ListMember[]) {
   await ensureDir();
   const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
   await write(MUTES_PATH, {
@@ -138,7 +146,7 @@ async function saveMutes(list: any[]) {
   busEmit(TOPIC_MUTES_CHANGED, null);
 }
 
-export async function isMuted(pubkey: any) {
+export async function isMuted(pubkey: string): Promise<boolean> {
   return (await getMutes()).some((m) => m.pubkey === pubkey);
 }
 
@@ -159,30 +167,39 @@ export async function unmute(pubkey: string) {
 // Named author lists: curated groups of authors you can read as a filtered
 // timeline. Stored locally like the other lists (never broadcast — your
 // curation is private). Shape: [{ id, name, members: [{ pubkey, screenName }] }].
+export interface AuthorList {
+  id: string;
+  name: string;
+  members: ListMember[];
+}
+
 export const LISTS_PATH = "/Home/Library/Chirp/lists.json";
 export const TOPIC_LISTS_CHANGED = "cb.chirp.lists-changed";
 const NAME_MAX = 60;
 
-export async function getLists() {
+export async function getLists(): Promise<AuthorList[]> {
   try {
     const blob = await readBlob(LISTS_PATH);
-    const arr = JSON.parse(await blob.text());
+    const arr: unknown = JSON.parse(await blob.text());
     if (!Array.isArray(arr)) return [];
     // Defend against hand-edited / partial files: every list needs an id and a
     // members array so the UI can render without guards.
-    return arr
-      .filter((l) => l && typeof l.id === "string")
+    return (arr as unknown[])
+      .filter(
+        (l): l is Record<string, unknown> =>
+          !!l && typeof (l as Record<string, unknown>).id === "string",
+      )
       .map((l) => ({
-        id: l.id,
+        id: l.id as string,
         name: typeof l.name === "string" ? l.name : "Untitled",
-        members: Array.isArray(l.members) ? l.members : [],
+        members: Array.isArray(l.members) ? (l.members as ListMember[]) : [],
       }));
   } catch {
     return [];
   }
 }
 
-async function saveLists(list: { id: any; name: any; members: any }[]) {
+async function saveLists(list: AuthorList[]) {
   await ensureDir();
   const blob = new Blob([JSON.stringify(list)], { type: "application/json" });
   await write(LISTS_PATH, {
@@ -195,23 +212,27 @@ async function saveLists(list: { id: any; name: any; members: any }[]) {
   busEmit(TOPIC_LISTS_CHANGED, null);
 }
 
-function cleanName(name: any) {
+function cleanName(name: string): string {
   return String(name || "")
     .trim()
     .slice(0, NAME_MAX);
 }
 
-function newListId(lists: any[]) {
+function newListId(lists: AuthorList[]): string {
   let id: string;
   do {
     id = "l" + Math.random().toString(36).slice(2, 10);
-  } while (lists.some((l: { id: any }) => l.id === id));
+  } while (lists.some((l) => l.id === id));
   return id;
 }
 
-export async function createList(name: string) {
+export async function createList(name: string): Promise<AuthorList> {
   const lists = await getLists();
-  const rec = { id: newListId(lists), name: cleanName(name) || "Untitled", members: [] };
+  const rec: AuthorList = {
+    id: newListId(lists),
+    name: cleanName(name) || "Untitled",
+    members: [],
+  };
   lists.push(rec);
   await saveLists(lists);
   return rec;
@@ -235,17 +256,17 @@ export async function deleteList(id: string) {
 export async function addToList(id: string, pubkey: string, screenName: string) {
   const lists = await getLists();
   const target = lists.find((l) => l.id === id);
-  if (!target || target.members.some((m: { pubkey: any }) => m.pubkey === pubkey)) return;
+  if (!target || target.members.some((m) => m.pubkey === pubkey)) return;
   target.members.push({ pubkey, screenName: screenName || "" });
   await saveLists(lists);
 }
 
-export async function removeFromList(id: any, pubkey: string) {
+export async function removeFromList(id: string, pubkey: string) {
   const lists = await getLists();
   const target = lists.find((l) => l.id === id);
   if (!target) return;
   const before = target.members.length;
-  target.members = target.members.filter((m: { pubkey: any }) => m.pubkey !== pubkey);
+  target.members = target.members.filter((m) => m.pubkey !== pubkey);
   if (target.members.length === before) return;
   await saveLists(lists);
 }

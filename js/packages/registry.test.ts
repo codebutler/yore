@@ -38,7 +38,7 @@ test("butler model manifests match their registry rows", async () => {
       expect(f.sha256).toMatch(/^[0-9a-f]{64}$/);
       expect(f.bytes).toBeGreaterThan(0);
     }
-    expect(m.files.reduce((n: any, f: { bytes: any }) => n + f.bytes, 0)).toBe(m.totalBytes);
+    expect(m.files.reduce((n: number, f: { bytes: number }) => n + f.bytes, 0)).toBe(m.totalBytes);
   }
 });
 

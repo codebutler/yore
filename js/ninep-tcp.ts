@@ -22,7 +22,7 @@
 // registration (`serveNinePTcp`) takes the server via injection so this module
 // stays importable headless.
 
-import { registerService, connSurface } from "./vnet/services.ts";
+import { registerService, connSurface, type TcpConn } from "./vnet/services.ts";
 
 export const NINEP_TCP_PORT = 564; // standard 9pfs port
 
@@ -96,7 +96,7 @@ export function serveNinePTcp(
   return registerService({
     port,
     label: "9P file sharing",
-    onConnection(conn: any) {
+    onConnection(conn: TcpConn) {
       const cid = allocCid();
       const surface = connSurface(conn);
       // Requests are answered strictly in arrival order per connection (a 9P

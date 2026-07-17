@@ -1,15 +1,17 @@
 // Burst — vector + bitmap graphics studio (Fireworks-inspired), on the sdk/gui
 // toolkit. One window per open `burst` file, keyed by VFS inode (survives
 // renames via followById). This file is the DOM-free lifecycle (the no-DOM
-// gate): every cb-window handle is an opaque `any`, the same posture as
-// text/paint/slide. The tool toolbox / symbol banner / statusbar chrome
-// (view.ts) and the Properties/Layers rail (panels.ts) are both toolkit
-// widgets; the SVG canvas, all pointer interaction, the floating text editor,
-// and symbol-edit mode live in the burst-window.ts DOM driver behind two
-// `.hostEl()` hosts. Pure data + geometry is model.js; serialize.js/
-// boolean.js/share.js stay .js — render.ts/export.ts are DOM-typed drivers
-// (issue #554 PR-B3e). Mirrors the document-editor spine (see
-// .claude/rules/gui-apps.md § "Porting a file-backed document editor").
+// gate): every raw cb-window handle is treated through `BurstWinHandle`, a
+// structural (non-DOM) interface listing just the properties this file
+// touches — never a real DOM type, same posture as text/paint/slide. The
+// tool toolbox / symbol banner / statusbar chrome (view.ts) and the
+// Properties/Layers rail (panels.ts) are both toolkit widgets; the SVG
+// canvas, all pointer interaction, the floating text editor, and symbol-edit
+// mode live in the burst-window.ts DOM driver behind two `.hostEl()` hosts.
+// Pure data + geometry is model.js; serialize.js/boolean.js/share.js stay
+// .js — render.ts/export.ts are DOM-typed drivers (issue #554 PR-B3e).
+// Mirrors the document-editor spine (see .claude/rules/gui-apps.md §
+// "Porting a file-backed document editor").
 
 import {
   stat as vfsStat,
@@ -25,7 +27,44 @@ import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts
 import { makeShareInfo } from "../../collab/share-dialogs.ts";
 import { buildJoinUrl } from "../../collab/invite.ts";
 import { buildBurstView, type BurstViewHandle, type BurstViewOpts } from "./view.ts";
-import { createBurstDriver, bindPageHide, type BurstEntry } from "./burst-window.ts";
+import {
+  createBurstDriver,
+  bindPageHide,
+  type BurstEntry,
+  type BurstWin,
+  type BurstShareModule,
+} from "./burst-window.ts";
+import type { BurstShareStatus, BurstShareEntry } from "./share.ts";
+
+// The lazily-loaded share.ts module's exported surface — typed off the real
+// module (erased at compile time; does NOT force an eager import, so Burst
+// stays offline until the user clicks Collab).
+type BurstShareModuleExports = typeof import("./share.ts");
+
+// burst-window.ts's `BurstShareModule`/`BurstEntry` and share.ts's own
+// module-namespace/`BurstShareEntry` are each narrower, independently-typed
+// views of the same runtime objects (one per owning module's needs) — cast
+// at this seam, same posture as panels.ts's asModelArg family.
+function asShareEntry(entry: BurstEntry): BurstShareEntry {
+  return entry as unknown as BurstShareEntry;
+}
+function asShareModule(mod: BurstShareModuleExports): BurstShareModule {
+  return mod as unknown as BurstShareModule;
+}
+
+// Structural view of a cb-window handle for the bookkeeping this DOM-free
+// lifecycle does directly (open/visible checks, close-event filtering,
+// reading/stashing the per-window instance) — the DOM-free counterpart of
+// burst-window.ts's own `BurstWin` (which the driver casts into once an
+// entry exists). Real (DOM-typed) window handles satisfy this structurally
+// at runtime; `newEntry` casts through `unknown` into `BurstWin` at the
+// point a raw handle becomes a BurstEntry.win.
+interface BurstWinHandle {
+  classList: { contains(name: string): boolean };
+  dataset: Record<string, string | undefined>;
+  getAttribute(name: string): string | null;
+  _instance?: BurstEntry;
+}
 
 async function ensureParentFolders(path: string): Promise<void> {
   const parts = path.split("/").slice(1, -1);
@@ -42,10 +81,10 @@ async function ensureParentFolders(path: string): Promise<void> {
   }
 }
 
-function liveBursts(): any[] {
-  return getAllInstanceWindows("burst");
+function liveBursts(): BurstWinHandle[] {
+  return getAllInstanceWindows("burst") as unknown as BurstWinHandle[];
 }
-function isWinVisible(win: any): boolean {
+function isWinVisible(win: BurstWinHandle): boolean {
   return !win.classList.contains("minimized") && !win.dataset.closed;
 }
 
@@ -54,9 +93,9 @@ function pathLabel(path: string): string {
   return base.replace(/\.[^.]+$/, "") || "Burst";
 }
 
-function newEntry(path: string | null, win: any, view: BurstViewHandle): BurstEntry {
+function newEntry(path: string | null, win: BurstWinHandle, view: BurstViewHandle): BurstEntry {
   return {
-    win,
+    win: win as unknown as BurstWin,
     view,
     driver: null,
     root: null,
@@ -115,15 +154,15 @@ export function create() {
     open: (p: string) => show(p),
     exporter: {
       formats: ["png", "svg"],
-      async build(win: any, format: string) {
-        const doc = (win._instance as BurstEntry | undefined)?.driver?.getDoc();
+      async build(win: BurstWinHandle, format: string) {
+        const doc = win._instance?.driver?.getDoc();
         if (!doc) return null;
         const { toPNG, toSVGString } = await import("./export.ts");
         return format === "png" ? toPNG(doc, 2) : toSVGString(doc);
       },
     },
-    extraMenuItems: (win: any) => {
-      const entry = win._instance as BurstEntry | undefined;
+    extraMenuItems: (win: BurstWinHandle) => {
+      const entry = win._instance;
       return [
         { type: "separator" },
         {
@@ -135,8 +174,8 @@ export function create() {
   };
 
   // The sharing module is lazy — the network stack stays offline until Collab.
-  let _share: any = null;
-  async function shareModule(): Promise<any> {
+  let _share: BurstShareModuleExports | null = null;
+  async function shareModule(): Promise<BurstShareModuleExports> {
     if (!_share) _share = await import("./share.ts");
     return _share;
   }
@@ -156,13 +195,13 @@ export function create() {
   // ── Collab ────────────────────────────────────────────────────────────────
   async function onShareClick(entry: BurstEntry): Promise<void> {
     if (entry.share) {
-      (await shareModule()).stopSharing(entry);
+      (await shareModule()).stopSharing(asShareEntry(entry));
       return;
     }
     const mod = await shareModule();
-    entry.shareMod = mod;
-    const link = await mod.startHost(entry, {
-      onStatus: (s: any) => onShareStatus(entry, s),
+    entry.shareMod = asShareModule(mod);
+    const link = await mod.startHost(asShareEntry(entry), {
+      onStatus: (s: BurstShareStatus) => onShareStatus(entry, s),
       onStop: () => onShareStop(entry),
     });
     if (link) {
@@ -179,7 +218,7 @@ export function create() {
 
   // Forward the WHOLE status payload to the chip + info dialog — never
   // destructure-and-rebuild (drops hostDocName/participants).
-  function onShareStatus(entry: BurstEntry, s: any): void {
+  function onShareStatus(entry: BurstEntry, s: BurstShareStatus): void {
     entry.view.setShareStatus(s);
     entry.shareInfo?.update(s);
     if (s.role !== "peer") return;
@@ -208,7 +247,11 @@ export function create() {
 
   // Peer flow: join an existing session in a fresh transient, read-only window
   // (no file, no document cfg) so the user's own files are never touched.
-  async function mountPeerWindow(descriptor: any): Promise<void> {
+  async function mountPeerWindow(descriptor: {
+    roomId: string;
+    secret: string;
+    hostPubkey: string;
+  }): Promise<void> {
     bindLifecycleListeners();
     let entryRef: BurstEntry | undefined;
     const { win, value } = await mountToolkitWindow(
@@ -230,15 +273,16 @@ export function create() {
         ),
     );
     const view = value as BurstViewHandle;
-    const entry = newEntry(null, win, view);
+    const winHandle = win as unknown as BurstWinHandle;
+    const entry = newEntry(null, winHandle, view);
     entry.isPeer = true;
     entry.readOnly = true;
-    (win as any)._instance = entry;
+    winHandle._instance = entry;
     entryRef = entry;
     entry.ready = attachDriver(entry)
       .then(async () => {
         const mod = await shareModule();
-        entry.shareMod = mod;
+        entry.shareMod = asShareModule(mod);
         entry.shareInfo = makeShareInfo({
           app: "burst",
           role: "peer",
@@ -250,8 +294,8 @@ export function create() {
           }),
           onStop: () => entry.shareMod?.stopSharing(entry),
         });
-        await mod.startPeer(entry, descriptor, {
-          onStatus: (s: any) => onShareStatus(entry, s),
+        await mod.startPeer(asShareEntry(entry), descriptor, {
+          onStatus: (s: BurstShareStatus) => onShareStatus(entry, s),
           onStop: () => onShareStop(entry),
           onDoc: (docStr: string) => entry.driver?.applyRemoteDoc(docStr),
         });
@@ -275,8 +319,8 @@ export function create() {
 
   function bindLifecycleListeners(): void {
     if (beforeCloseUnsub) return;
-    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: any) => {
-      const entry = win._instance as BurstEntry | undefined;
+    beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: BurstWinHandle) => {
+      const entry = win._instance;
       if (!entry || win.getAttribute("app") !== "burst") return;
       if (entry.share && entry.shareMod) entry.shareMod.stopSharing(entry);
       entry.driver?.flushSave();
@@ -334,7 +378,7 @@ export function create() {
           burstViewOpts(() => entryRef),
         ),
     );
-    const mountedWin: any = win;
+    const mountedWin = win as unknown as BurstWinHandle;
     if (!mountedWin._instance) {
       const entry = newEntry(startPath, mountedWin, view);
       entry.id = id;
@@ -387,7 +431,7 @@ export function create() {
 
   function onQuit(): void {
     for (const win of liveBursts()) {
-      const entry = win._instance as BurstEntry | undefined;
+      const entry = win._instance;
       if (entry?.share && entry.shareMod) {
         try {
           entry.shareMod.stopSharing(entry);

@@ -42,7 +42,7 @@ export async function ensureAllFolders() {
   for (const f of FOLDERS) await ensureFolder(f);
 }
 
-function sanitizeName(s: any) {
+function sanitizeName(s: string | undefined) {
   const out = String(s || "")
     .replace(/[/\\:*?"<>|\n\r\t]+/g, " ")
     .trim();
@@ -60,7 +60,7 @@ async function uniquePath(path: string) {
   return path;
 }
 
-function recordFor(envelope: any) {
+function recordFor(envelope: MailEnvelope) {
   return {
     type: "mail",
     creator: "mail",
@@ -68,9 +68,9 @@ function recordFor(envelope: any) {
   };
 }
 
-export function envelopeFromRecord(rec: { body: any }) {
+export function envelopeFromRecord(rec: { body?: string } | null | undefined): MailEnvelope | null {
   try {
-    return JSON.parse(rec?.body || "{}");
+    return JSON.parse(rec?.body || "{}") as MailEnvelope;
   } catch {
     return null;
   }
@@ -122,7 +122,7 @@ export async function updateEnvelope(id: string, patch: MailEnvelope) {
   return next;
 }
 
-export async function moveMessage(id: any, toFolder: string) {
+export async function moveMessage(id: string, toFolder: string) {
   await ensureFolder(toFolder);
   const srcPath = await pathFor(id);
   if (!srcPath) return null;
@@ -132,7 +132,7 @@ export async function moveMessage(id: any, toFolder: string) {
   return vfsMove(srcPath, dstPath);
 }
 
-export async function deleteMessage(id: any) {
+export async function deleteMessage(id: string) {
   await removeById(id);
 }
 
@@ -142,10 +142,12 @@ export async function markRead(id: string, ts = Date.now()) {
   return updateEnvelope(id, { readAt: ts });
 }
 
-export async function findInboxMsgIds() {
+export async function findInboxMsgIds(): Promise<Set<string>> {
   const items = await listFolder("Inbox");
-  const set = new Set();
-  for (const item of items) set.add(item.envelope.msgId);
+  const set = new Set<string>();
+  for (const item of items) {
+    if (typeof item.envelope.msgId === "string") set.add(item.envelope.msgId);
+  }
   return set;
 }
 
@@ -157,9 +159,9 @@ export async function findInboxMsgIds() {
 const SEED_FLAG_KEY = "mail.seeded";
 
 export async function seedDefaultsIfNeeded(identity: {
-  signingPubkey: any;
+  signingPubkey: string;
   signingPrivateKey?: CryptoKey;
-  screenName: any;
+  screenName: string;
 }) {
   try {
     if (localStorage.getItem(SEED_FLAG_KEY)) return;

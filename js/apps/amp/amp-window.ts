@@ -11,6 +11,7 @@
 // express: the cluster CHROME (light-DOM host selectors, adopted GLOBALLY) and
 // the surface BODY styles + keyframes (adopted into each window's shadow root).
 
+import { ditherPattern } from "../../../sdk/gui/dither.ts";
 import { getAnalyserFFT, getAnalyserWave } from "../../audio.js";
 import { createSeekBar } from "../../components/seek-bar.ts";
 import * as sequencer from "./sequencer.ts";
@@ -23,31 +24,25 @@ import type { SequencerMidi } from "./sequencer.ts";
 type MidiData = unknown;
 
 // ── CSS: cluster CHROME (global) ─────────────────────────────────────────────
-// Light-DOM host selectors on cb-window — outside every shadow root, so they
-// MUST be adopted into the document (a shadow-adopted sheet can't reach a
-// sibling of its host). Ported verbatim from the classic style.css chrome
-// block: subordinate windows regain their × (the cluster minimizes as a unit
-// but each panel dismisses individually), and the lead gets the same compact
-// titlebar as its subordinates so the cluster reads as one unit.
-// Root selectors are the tag-agnostic `.tk-window` union
-// (Phase 3c's mountWindow cutover — js/window-manager/window-el.js's
-// WINDOW_SEL) so this chrome still matches once Amp's cluster windows mount
-// as WindowSurface `.tk-window` divs instead of `<cb-window>` custom
-// elements. Descendant tags (cb-close/cb-titlebar/cb-minimize/cb-collapse)
-// keep matching unchanged — WindowSurface stamps the same classic tag names.
+// Light-DOM host selectors on the window frame — outside every shadow root, so
+// they MUST be adopted into the document (a shadow-adopted sheet can't reach a
+// sibling of its host). The classic compact-titlebar block that used to live
+// here (14px bar / 8px buttons / 11px title on every cluster member) is GONE:
+// WindowSurface resolves titlebar metrics INLINE at construction, so a
+// stylesheet override of any specificity can never shrink them — the cluster
+// windows now mount with `compact: true` instead (index.ts), which yields the
+// exact same metrics through the surface's own compact mode. What remains is
+// what a mount opt can't express: subordinate windows regain their × (the
+// generic cluster chrome in window-surface.ts's FRAME_CSS hides all
+// subordinate window buttons — the cluster minimizes as a unit through the
+// lead — but each Amp panel dismisses individually; same specificity as the
+// hide rule, this sheet is adopted later so it wins), and the mobile Viz
+// separator tint (overrides window-surface.ts's generic `[group="amp"]`
+// mobile border).
 const CLUSTER_CHROME_CSS = `
 .tk-window[group="amp"]:not([group-lead]) cb-close {
-  display: block; width: 8px; height: 8px;
+  display: block;
 }
-.tk-window[group="amp"]:not([group-lead]) cb-close::before,
-.tk-window[group="amp"]:not([group-lead]) cb-close::after { width: 8px; }
-.tk-window[app="amp"][group-lead] cb-titlebar { height: 14px; font-size: 11px; }
-.tk-window[app="amp"][group-lead] .cb-title {
-  font-size: 11px; height: 12px; line-height: 12px; padding: 0 6px;
-}
-.tk-window[app="amp"][group-lead] cb-close,
-.tk-window[app="amp"][group-lead] cb-minimize,
-.tk-window[app="amp"][group-lead] cb-collapse { width: 8px; height: 8px; }
 html.mobile .tk-window[app="amp"][name="Viz"] {
   border-top-color: rgb(var(--c-accent) / 0.55) !important;
 }
@@ -548,7 +543,9 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       }
       const HOLD_FRAMES = 18;
       const GRAVITY = 0.00045;
-      ctx.fillStyle = fg;
+      // Bayer-dithered bar fills (sdk/gui/dither.ts, cached pattern — cheap
+      // at 60fps); the peak caps below stay solid fg for a crisp edge.
+      const barFill = ditherPattern(ctx, fg, 0.5) ?? fg;
       for (let i = 0; i < N_BARS; i++) {
         const x0 = Math.round((i / N_BARS) * W);
         const x1 = Math.round(((i + 1) / N_BARS) * W);
@@ -559,6 +556,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         for (let b = lo; b <= hi && b < raw.length; b++) if (raw[b] > peak) peak = raw[b];
         const v = peak / 255;
         const barH = v * H;
+        ctx.fillStyle = barFill;
         ctx.fillRect(x0, H - barH, w, barH);
         if (v >= barPeaks[i]) {
           barPeaks[i] = v;
@@ -572,6 +570,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         }
         if (barPeaks[i] > v + 0.02) {
           const peakY = Math.round(H - barPeaks[i] * H);
+          ctx.fillStyle = fg;
           ctx.fillRect(x0, peakY, w, 2);
         }
       }

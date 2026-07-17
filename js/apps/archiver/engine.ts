@@ -40,29 +40,50 @@ export async function openArchive(blob: Blob) {
   return makeHandle(archive);
 }
 
+// Structural view of libarchive.js's CompressedFile handle (the `R` class in
+// vendor/libarchive/libarchive.mjs) — a lazy per-entry accessor whose
+// .extract() pulls the real bytes on demand.
+type ArchiveFileRef = {
+  name: string;
+  size?: number;
+  lastModified?: number;
+  extract: () => Promise<File>;
+};
+
 // Raw per-entry shape returned by libarchive.js's Archive#getFilesArray():
-// `file` is either a placeholder string (directory marker) or a real File.
+// `file` is either a placeholder string (directory marker) or a real
+// CompressedFile ref.
 type ArchiveRawEntry = {
-  file: string | { name: string; size?: number; lastModified?: number };
+  file: string | ArchiveFileRef;
   path?: string;
 };
 
+// One flattened, listable entry list() hands back.
+interface ArchiveEntry {
+  name: string;
+  size: number;
+  mtime: number;
+  dir: string;
+  path: string;
+  ref: ArchiveFileRef | null;
+}
+
 function makeHandle(archive: {
-  getFilesArray: () => any;
-  hasEncryptedData: () => any;
-  usePassword: (arg0: any) => any;
+  getFilesArray: () => Promise<ArchiveRawEntry[]>;
+  hasEncryptedData: () => Promise<boolean>;
+  usePassword: (password: string) => Promise<void>;
   close: () => void;
 }) {
-  let entries: null = null;
+  let entries: ArchiveEntry[] | null = null;
 
   // Flat leaf list: one row per file in the archive. `dir` is the
   // folder path within the archive (no leading slash, trailing slash
   // dropped); `path` is the full archive-relative path; `ref` is the
   // libarchive CompressedFile whose .extract() yields a real File.
-  async function list() {
+  async function list(): Promise<ArchiveEntry[]> {
     if (entries) return entries;
     const raw = await archive.getFilesArray();
-    entries = raw.map(({ file, path }: ArchiveRawEntry) => {
+    entries = raw.map(({ file, path }) => {
       // Normalize the folder path: drop "." segments and a leading "./"
       // (tar archives commonly prefix every entry with "./", which would
       // otherwise surface as a bogus "." root folder), and any leading
@@ -87,12 +108,12 @@ function makeHandle(archive: {
   }
 
   // Extract one listed entry to a real File (bytes pulled on demand).
-  async function extractFile(entry: { ref: { extract: () => any } }) {
+  async function extractFile(entry: { ref: ArchiveFileRef | null }): Promise<File> {
     if (!entry || !entry.ref) throw new Error("Nothing to extract");
     return entry.ref.extract();
   }
 
-  async function hasEncryptedData() {
+  async function hasEncryptedData(): Promise<boolean> {
     try {
       return !!(await archive.hasEncryptedData());
     } catch {
@@ -100,7 +121,7 @@ function makeHandle(archive: {
     }
   }
 
-  async function usePassword(pw: any) {
+  async function usePassword(pw: string): Promise<void> {
     await archive.usePassword(pw);
     entries = null; // re-list once unlocked
   }

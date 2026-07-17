@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { test, expect } from "bun:test";
-import { escapeHtml, mdToHtml, wrapMarkdownHtml } from "./markdown.ts";
+import { escapeHtml, mdToHtml, wrapMarkdownHtml, MARKDOWN_CSS } from "./markdown.ts";
 
 test("escapeHtml neutralizes markup characters", () => {
   expect(escapeHtml("<script>alert(\"x\" & 'y')</script>")).toBe(
@@ -67,4 +67,15 @@ test("wrapMarkdownHtml produces a full document embedding the body", () => {
   expect(doc).toContain("<!doctype html>");
   expect(doc).toContain("<p>hi</p>");
   expect(doc).toContain("css/tokens.css");
+});
+
+// The one copy of the markdown content rules serves both render targets:
+// the iframe document (body carries .md-doc) and an in-process WebView (a
+// wrapper div carries it — Help, issue #510).
+test("MARKDOWN_CSS is container-rooted and composed into the iframe wrapper", () => {
+  expect(MARKDOWN_CSS).toContain(".md-doc {");
+  expect(MARKDOWN_CSS).not.toContain("body {");
+  const doc = wrapMarkdownHtml("<p>hi</p>");
+  expect(doc).toContain('<body class="md-doc">');
+  expect(doc).toContain(MARKDOWN_CSS);
 });

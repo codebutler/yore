@@ -73,6 +73,39 @@ The first cut set ring 1's density at 0.95 — 15 of 16 pixels painted — which
 screenshots revealed to be indistinguishable from a solid fill. Dropping the
 ramp to `0.85 − 0.14·(ring − 1)` made the halftone legible on every ring.
 
+## Follow-up: every chart in the system, same treatment
+
+After the sunburst merged (PR #630), a sweep of the codebase turned up exactly
+two other real data charts — everything else canvas-shaped is a game, a
+screensaver, or a paint tool. Both got the same treatment in a follow-up PR,
+and per the "second consumer → bake it into the toolkit" rule, the helper
+moved to `sdk/gui/dither.ts` (`BAYER4` + a cached `ditherPattern()`), typed
+against a minimal `createPattern` seam so both no-DOM app code and DOM
+drivers can call it:
+
+- **Internals → Performance** — the CPU/heap vertical meters and 60s spark
+  bars fill at 0.5 density, with a solid 1–2px cap line so the reading edge
+  stays crisp.
+- **Amp → spectrum bars** — the 48 FFT bars dither at 0.5; the peak-hold
+  caps stay solid. One cached pattern per color, so the 60fps loop pays a
+  Map lookup.
+
+![Performance panel, flat fills](./assets/dithered-sunburst/before-internals.png)
+
+![Performance panel, dithered fills with solid caps](./assets/dithered-sunburst/after-internals.png)
+
+![Amp spectrum, flat bars](./assets/dithered-sunburst/before-amp.png)
+
+![Amp spectrum, dithered bars](./assets/dithered-sunburst/after-amp.png)
+
+Verifying Amp's bars headless was its own tiny saga: the visualizer only
+animates during *MIDI* playback (the audio-element path never routes through
+WebAudio, so the analyser stays silent — a pre-existing quirk), and
+`vfs.write(path, blob)` with a raw Blob silently stores an empty text record
+— the write API wants a `{ type: "file", blob, mime, size }` record. A
+generated 613-byte format-0 MIDI chord, written properly and opened via
+`readURL`, finally lit the analyser up.
+
 ## Lessons
 
 - **When someone links a library, ask what they actually want from it.** The

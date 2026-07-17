@@ -16,7 +16,13 @@
 //   - cursor rendering (read from awareness.getStates() on rAF)
 //   - at-most-one-session enforcement (the shim is reentrant)
 
-import { syncProtocol, awarenessProtocol, encoding, decoding } from "../../vendor/yjs/yjs.mjs";
+import {
+  syncProtocol,
+  awarenessProtocol,
+  encoding,
+  decoding,
+  type Y,
+} from "../../vendor/yjs/yjs.mjs";
 import { ensureOnline, getTrystero, networkState } from "../network/index.js";
 import { installPresenceProtocol } from "../network/presence.js";
 import { current as currentIdentity, loadOrCreate as loadIdentity } from "../identity.js";
@@ -39,8 +45,8 @@ const CONNECT_TIMEOUT_MS = 8000;
  *   docName?: string,
  *   appId: string,
  *   role?: 'host' | 'peer',
- *   ydoc: any,
- *   awareness: any,
+ *   ydoc: Y.Doc,
+ *   awareness: awarenessProtocol.Awareness,
  *   hooks?: {
  *     onStatusChange?: (s: { state: string, memberCount: number, role: string, hostName: string, hostDocName: string, participants: Array<{ name: string, role: string, isSelf: boolean }> }) => void,
  *     onTeardown?: () => void,
@@ -54,8 +60,8 @@ export async function joinSession(opts: {
   docName?: string;
   appId: string;
   role?: "host" | "peer";
-  ydoc: any;
-  awareness: any;
+  ydoc: Y.Doc;
+  awareness: awarenessProtocol.Awareness;
   hooks?: {
     onStatusChange?: (s: {
       state: string;
@@ -88,10 +94,12 @@ export async function joinSession(opts: {
   const members: Map<string, Member> = new Map(); // peerId → { pubkey, screenName, role, ts }
 
   let stopped = false;
-  let netUnsub: (() => any) | null = null;
-  let presence: { stop: any; announce?: (target: any) => Promise<void> } | null = null;
-  let onYUpdate: ((update: any, origin: any) => void) | null = null;
-  let onAwarenessChange: ((changes: any, origin: any) => void) | null = null;
+  let netUnsub: (() => boolean) | null = null;
+  let presence: { stop: () => void } | null = null;
+  let onYUpdate: ((update: Uint8Array, origin: string) => void) | null = null;
+  let onAwarenessChange:
+    | ((changes: { added: number[]; updated: number[]; removed: number[] }, origin: string) => void)
+    | null = null;
 
   // Peer connection state. Host is fixed at 'connected'; peers start
   // 'connecting' and resolve once host presence is known.
@@ -271,7 +279,7 @@ export async function joinSession(opts: {
   ydoc.on("update", onYUpdate);
 
   // On peer-join, kick the handshake.
-  room.onPeerJoin((peerId: any) => {
+  room.onPeerJoin((peerId: string) => {
     if (stopped) return;
     sendSyncStep1To(peerId);
   });
@@ -317,7 +325,7 @@ export async function joinSession(opts: {
 
   // On peer-join, send our current awareness so the new peer sees us
   // without waiting for our next setLocalState call.
-  room.onPeerJoin((peerId: any) => {
+  room.onPeerJoin((peerId: string) => {
     if (stopped) return;
     const localId = awareness.clientID;
     try {
@@ -345,13 +353,22 @@ export async function joinSession(opts: {
       };
     },
     recv: (
-      payload: { pubkey: any; screenName: any; role: string; docName: any; ts: any },
+      // Wire payload from a remote peer — only `pubkey` is checked before
+      // use, so the rest is treated as optional/untrusted like `docName`/`ts`
+      // already were.
+      payload: {
+        pubkey?: string;
+        screenName?: string;
+        role?: string;
+        docName?: string;
+        ts?: number;
+      },
       peerId: string,
     ) => {
       if (!payload || !payload.pubkey) return;
       members.set(peerId, {
         pubkey: payload.pubkey,
-        screenName: payload.screenName,
+        screenName: payload.screenName || "",
         role: payload.role === "host" ? "host" : "peer",
         docName: payload.docName || "",
         ts: payload.ts || Date.now(),
@@ -376,10 +393,10 @@ export async function joinSession(opts: {
   // signature is over a fresh nonce, so it can't be replayed.
   const [sendChal, recvChal] = room.makeAction("hv-chal"); // peer → host: { nonce }
   const [sendResp, recvResp] = room.makeAction("hv-resp"); // host → peer: sig bytes (top-level)
-  const challenges = new Map(); // peerId → nonce we sent them
+  const challenges: Map<string, string> = new Map(); // peerId → nonce we sent them
 
   if (role === "host") {
-    recvChal(async (msg: { nonce: string }, peerId: any) => {
+    recvChal(async (msg: { nonce: string }, peerId: string) => {
       if (stopped || !msg || typeof msg.nonce !== "string") return;
       const id = currentIdentity();
       if (!id) return;
@@ -408,7 +425,7 @@ export async function joinSession(opts: {
   }
 
   // Challenge any host we learn about (called from the presence recv handler).
-  function maybeChallengeHost(peerId: any, m: Member | undefined) {
+  function maybeChallengeHost(peerId: string, m: Member | undefined) {
     if (role !== "peer" || !expectHostPubkey) return;
     if (!m || m.role !== "host" || challenges.has(peerId)) return;
     const nonce = randomNonce();

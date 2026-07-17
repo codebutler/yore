@@ -17,10 +17,21 @@
 // script is unaffected.
 export type {};
 
-const scope = self as any;
+// Compiled under the root tsconfig's `dom` lib (alongside every other project
+// .ts), where `self` resolves as `Window` and has no `importScripts` — the
+// structural slice this file drives at runtime as a classic dedicated
+// worker (same reasoning/shape as guest-main.ts's own `WorkerScope` cast).
+interface WorkerScope {
+  onmessage: ((e: MessageEvent) => void) | null;
+  onerror: ((e: ErrorEvent) => void) | null;
+  postMessage(msg: { type: "fatal"; message: string }): void;
+  location: { href: string };
+}
 
-let handler: ((arg0: any) => void) | null = null;
-const queue: any[] = [];
+const scope = self as unknown as WorkerScope;
+
+let handler: ((data: unknown) => void) | null = null;
+const queue: unknown[] = [];
 
 scope.onmessage = (e: MessageEvent) => {
   if (handler) handler(e.data);
@@ -32,7 +43,7 @@ scope.onmessage = (e: MessageEvent) => {
 // instead of a silently dead worker.
 scope.onerror = (e: ErrorEvent) => {
   try {
-    scope.postMessage({ type: "fatal", message: String((e && e.message) || e) });
+    scope.postMessage({ type: "fatal", message: String(e.message || e) });
   } catch {
     /* worker already torn down */
   }
@@ -44,6 +55,9 @@ import(new URL("./guest-main.ts", scope.location.href).href)
     handler = h;
     for (const d of queue.splice(0)) h(d);
   })
-  .catch((err) =>
-    scope.postMessage({ type: "fatal", message: String((err && err.message) || err) }),
+  .catch((err: unknown) =>
+    scope.postMessage({
+      type: "fatal",
+      message: err instanceof Error ? err.message : String(err),
+    }),
   );

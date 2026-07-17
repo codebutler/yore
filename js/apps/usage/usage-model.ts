@@ -64,6 +64,16 @@ export function flattenVisible(root: UsageNode, expanded: ReadonlySet<string>): 
   return out;
 }
 
+/** Depth-first lookup of the node at `path` within `node`'s subtree, or null.
+ *  Descends only into the child whose path prefixes `path`. */
+export function findNode(node: UsageNode, path: string): UsageNode | null {
+  if (node.path === path) return node;
+  for (const c of node.children) {
+    if (path === c.path || path.startsWith(c.path + "/")) return findNode(c, path);
+  }
+  return null;
+}
+
 /** Every ancestor path of `path` under `rootPath` (excluding path itself) —
  *  the set to expand so a row is revealed. Paths are plain "/a/b/c". */
 export function ancestorPaths(path: string, rootPath: string): string[] {
@@ -91,16 +101,6 @@ export interface SunburstArc {
   /** Ordered-dither coverage of `color` over the surface, 0..1. */
   density: number;
 }
-
-/** 4×4 Bayer ordered-dither matrix (thresholds 0..15) — the classic
- *  pattern behind the dither-kit / old-Mac halftone look. A pixel at
- *  (x, y) is painted when BAYER4[y][x] / 16 < density. */
-export const BAYER4: readonly (readonly number[])[] = [
-  [0, 8, 2, 10],
-  [12, 4, 14, 6],
-  [3, 11, 1, 9],
-  [15, 7, 13, 5],
-];
 
 /** Dither coverage per ring: dense near the hub, airier outward — depth is
  *  encoded by halftone density instead of the old lightness ramp. */

@@ -52,6 +52,20 @@ function requireParser() {
   return parser;
 }
 
+// The subset of a tree-sitter Node's shape that classifyError's tree walk
+// needs. web-tree-sitter ships no .d.ts (see the module comment above), so
+// its class members infer as implicit `any` — this hand-declared structural
+// type is the boundary. (js/shell/expand.ts's CstNode is the analogous type
+// for the expand/exec side; this one additionally needs endIndex, which
+// expand/exec never read, so it isn't shared.)
+type SyntaxNode = {
+  isMissing: boolean;
+  type: string;
+  endIndex: number;
+  childCount: number;
+  child: (i: number) => SyntaxNode | null;
+};
+
 /**
  * Parse a command line into a tree-sitter tree. Caller owns the returned tree
  * and should `tree.delete()` it when done (the wasm-backed tree isn't GC'd).
@@ -73,12 +87,13 @@ export function parseScript(src: string): object {
  *     `if`) — the user can still finish it on the next line.
  * An ERROR that ends before EOF (e.g. a leading `|`) is a real error.
  */
-function classifyError(root: any, srcLength: number) {
+function classifyError(root: SyntaxNode, srcLength: number) {
   let missing = false;
   let errorAtEnd = false;
-  const stack = [root];
+  const stack: (SyntaxNode | null)[] = [root];
   while (stack.length > 0) {
     const node = stack.pop();
+    if (!node) continue;
     if (node.isMissing) missing = true;
     if (node.type === "ERROR" && node.endIndex >= srcLength) errorAtEnd = true;
     for (let i = 0; i < node.childCount; i++) stack.push(node.child(i));

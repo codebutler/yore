@@ -19,6 +19,7 @@
 // would be a larger feature.)
 
 import { write as vfsWrite, uniqueName } from "./vfs/index.js";
+import { pluginsFoldClaiming, loadPlugin } from "./vfs/plugins.js";
 import { sniffMagic } from "./magic.js";
 import { SNIFF_HEAD_BYTES } from "./magic-core.js";
 
@@ -141,12 +142,44 @@ function makeBlob(file, mime) {
   return file.slice(0, file.size, mime);
 }
 
+// Offer one incoming file to the VFS plugins' ingest fold (a container
+// format — MacBinary etc. — collapsing into one record-with-xattrs; see
+// js/vfs/plugins.js). Cheap name gate first; full bytes only read when a
+// plugin actually claims the name. Returns the plugin's
+// { nameHint, record, noHandle } plan or null (→ normal classify path).
+async function tryPluginFold(file) {
+  const name = file.name || "";
+  const claimants = pluginsFoldClaiming(name);
+  if (!claimants.length) return null;
+  let bytes;
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } catch {
+    return null;
+  }
+  for (const p of claimants) {
+    try {
+      const mod = await loadPlugin(p);
+      const plan = await mod.foldIngest?.(name, bytes);
+      if (plan) return plan;
+    } catch (err) {
+      console.warn("[external-drop] plugin fold failed:", p.id, name, err);
+    }
+  }
+  return null;
+}
+
 // Decide what record to write for one dropped File. Magic bytes drive
 // routing; the result is a proper-type record (never `blob`). Exported
 // because it's the canonical "classify a File into a VFS record" helper
 // — the Archiver app reuses it so extracted files land as the same
 // proper types (image/music/movie/note/file) an OS drop would produce.
 export async function recordForFile(file) {
+  // VFS plugins get first claim — a container format folds into one
+  // record-with-xattrs and skips the generic routing entirely.
+  const folded = await tryPluginFold(file);
+  if (folded) return folded;
+
   const sample = await readMagicBytes(file);
   const sniff = sample ? await sniffMagic(sample) : null;
   // Sniff is authoritative over the browser-supplied MIME.
@@ -247,12 +280,18 @@ export async function importDropFilesInto(extracted, destFolder) {
       console.warn("[external-drop] classify failed for", file?.name, err);
       continue;
     }
-    const { nameHint, record } = built;
+    const { nameHint, record, noHandle } = built;
     const finalName = await uniqueName(destFolder, nameHint);
     const dst = destFolder === "/" ? "/" + finalName : destFolder + "/" + finalName;
     // Handle only helps blob-backed records; text/image converted to
-    // editable native records no longer reference the live OS file.
-    if (handle && (record.type === "music" || record.type === "movie" || record.type === "file")) {
+    // editable native records no longer reference the live OS file, and
+    // plugin-folded records (noHandle) store transformed bytes a handle
+    // refresh would clobber.
+    if (
+      handle &&
+      !noHandle &&
+      (record.type === "music" || record.type === "movie" || record.type === "file")
+    ) {
       record.handle = handle;
     }
     try {

@@ -24,8 +24,73 @@ import { createExecutorDriver, type ExecutorDriver } from "./executor-window.ts"
 import {
   executorDecorations,
   setExecutorDecorations,
+  MAC_DIR,
+  MAC_DISKS_DIR,
   type ExecutorDecorations,
 } from "./settings.ts";
+
+// ── openFile: bring a classic Mac file to the Mac ──
+// The classic-mac VFS plugin routes Mac software here (folded records'
+// creator, detection openWith — see js/vfs/plugins.js). A file already in
+// the Mac folder just boots/raises the Mac. Anything else gets a prompt to
+// MOVE it in (one record — type/creator + forks.rsrc ride the move; move,
+// not copy, so there's no diverging duplicate). Disk images land in Disks/
+// (where the MacVolumes scan mounts them); read-only sources (mounted
+// ISOs, network peers) fall back to copy since a move is impossible there.
+// No in-guest auto-launch (issue #638) — the user opens it from the
+// Browser once the Mac is up.
+
+function isDiskImage(entry: { origName?: string; name?: string }): boolean {
+  return /\.(img|dsk|hfv)$/i.test(String(entry.origName || entry.name || ""));
+}
+
+async function bringFileToMac(entry: {
+  path?: string;
+  name?: string;
+  label?: string;
+  origName?: string;
+}): Promise<boolean> {
+  const path = entry?.path;
+  if (!path) return true; // nothing to place — just launch
+  if (path === MAC_DIR || path.startsWith(MAC_DIR + "/")) return true; // already inside
+
+  const vfs = await import("../../vfs/index.js");
+  const destDir = isDiskImage(entry) ? MAC_DISKS_DIR : MAC_DIR;
+  const movable = vfs.isWritablePath(path) && !vfs.isUserReadOnly(path);
+  const displayName = entry.label || entry.name || "this file";
+  const ok = await confirmDialog(
+    movable
+      ? `Move “${displayName}” into the Mac and open it there?`
+      : `Copy “${displayName}” into the Mac and open it there?`,
+    { title: "Executor", okLabel: movable ? "Move" : "Copy", cancelLabel: "Cancel" },
+  );
+  if (!ok) return false;
+
+  // mkdir has no -p; walk the segments (mkdir returns the existing
+  // folder when it's already there, so re-running is a no-op).
+  const chain = ["/Home/Library", MAC_DIR];
+  if (destDir !== MAC_DIR) chain.push(destDir);
+  for (const dir of chain) await vfs.mkdir(dir).catch(() => {});
+  const finalName = await vfs.uniqueName(destDir, entry.name || "Untitled");
+  const dst = destDir + "/" + finalName;
+  if (movable) await vfs.move(path, dst);
+  else await vfs.copy(path, dst);
+  return true;
+}
+
+async function openMacFile(entry: object): Promise<void> {
+  let placed = false;
+  try {
+    placed = await bringFileToMac(entry as Parameters<typeof bringFileToMac>[0]);
+  } catch (err) {
+    console.warn("[executor] openFile move failed:", err);
+    const { alertDialog } = await import("../../dialog.js");
+    await alertDialog("Couldn’t move the file into the Mac.", { title: "Executor" });
+    return;
+  }
+  if (!placed) return; // user cancelled — don't boot
+  openApp("executor");
+}
 
 const TRAY_ID = "executor";
 
@@ -152,6 +217,7 @@ function createFrameless() {
       /* the guest windows minimize/hide individually */
     },
     isVisible: (): boolean => !!driver,
+    openFile: openMacFile,
     onQuit(): void {
       tray.remove(TRAY_ID);
       void driver?.teardown();
@@ -198,6 +264,7 @@ function createFramed() {
 
   return {
     ...app,
+    openFile: openMacFile,
     onQuit(): void {
       tray.remove(TRAY_ID);
       void driver?.teardown();

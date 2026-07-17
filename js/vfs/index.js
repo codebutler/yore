@@ -478,11 +478,15 @@ const USER_READONLY_PREFIXES = ["/Home/Library", "/Home/Trash"];
 // /Home/Library/Machines holds Machines' downloaded OS disk images
 // (issue #605, js/apps/machines/image-store.ts) — same deal as Discs:
 // deleting an image's folder in Filer uninstalls it.
+// /Home/Library/Mac is Executor's Mac disk (mirrored into the guest as
+// vol:/mac) — the user drops classic Mac software into it via Filer, so
+// it must stay shell-writable even though Library otherwise isn't.
 const USER_WRITABLE_EXCEPTIONS = [
   "/Home/Library/Startup",
   "/Home/Library/Scripts",
   "/Home/Library/Discs",
   "/Home/Library/Machines",
+  "/Home/Library/Mac",
 ];
 export function isUserReadOnly(path) {
   if (typeof path !== "string") return false;
@@ -737,6 +741,17 @@ export async function readBlob(path) {
     return res.blob();
   }
   return bodyToBlob(rec);
+}
+
+// Read a named alternate stream from a record's `forks` bag (see the
+// header of user-fs.js — e.g. the classic Mac resource fork at
+// forks.rsrc). Returns the Blob, or null when the record has no such
+// fork. Generic: the VFS knows only "named byte streams"; what a given
+// fork name means is a VFS plugin's business (js/vfs/plugins.js).
+export async function readFork(path, name) {
+  const rec = await stat(normalize(path));
+  const fork = rec?.forks?.[name];
+  return fork instanceof Blob ? fork : null;
 }
 
 // Cache of live object URLs we've minted for blob-backed records, so
@@ -1163,6 +1178,7 @@ export const vfs = {
   read,
   readBlob,
   readURL,
+  readFork,
   isWritablePath,
   mount,
   unmount,

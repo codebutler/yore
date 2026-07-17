@@ -25,5 +25,10 @@ export const manifest = {
     "apple",
   ],
   help: "js/apps/executor/help.md",
+  // "Open With ▸" candidates: classic Mac software containers and disk
+  // images. Default routing comes from the classic-mac VFS plugin's
+  // detection (openWith) / folded records' creator — this list only
+  // surfaces Executor in the submenu for manual picks.
+  secondaryOpens: [{ ext: ["bin", "sit", "hqx", "img", "dsk", "hfv"] }],
   module: () => import("./index.ts"),
 };

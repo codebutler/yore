@@ -65,14 +65,16 @@ function appForExt(fileName) {
 
 // Content-sniff a `file` entry whose stored mime/extension didn't resolve a
 // handler. The stored mime is often missing or useless — the terminal writes
-// `application/octet-stream` for every `>` redirect — so identify the real
-// bytes with libmagic (type-detect.js, authoritative over extension) to
-// recover a true mime. A plain-text file then re-resolves to Text via its
-// openMimes. Returns the sniffed mime or null (unreadable / unidentified).
-async function sniffEntryMime(entry) {
+// `application/octet-stream` for every `>` redirect — so run the detection
+// chain (type-detect.js: VFS plugins first, then libmagic, authoritative
+// over extension). A plugin may name its opener directly (detection.openWith
+// — e.g. classic-mac routing Mac software to Executor); otherwise the
+// recovered mime re-resolves through openMimes (a plain-text file lands in
+// Text). Returns the full Detection or null (unreadable / unidentified).
+async function sniffEntry(entry) {
   try {
     const { detectEntry } = await import("./type-detect.js");
-    return (await detectEntry(entry))?.mime || null;
+    return await detectEntry(entry);
   } catch {
     return null;
   }
@@ -244,8 +246,9 @@ export async function openEntry(entry) {
     // import time — e.g. Viewer for PDFs), mime, or extension.
     let fileApp = defaultAppFor(entry);
     if (!fileApp) {
-      const sniffed = await sniffEntryMime(entry);
-      if (sniffed) fileApp = appForMime(sniffed);
+      const det = await sniffEntry(entry);
+      if (det?.openWith && APPS[det.openWith]) fileApp = det.openWith;
+      else if (det?.mime) fileApp = appForMime(det.mime);
     }
     if (fileApp) return openViaApp(fileApp, entry);
 

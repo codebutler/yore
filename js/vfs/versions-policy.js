@@ -11,11 +11,16 @@
 // Fields that constitute a record's *content* (vs metadata like name,
 // parentId, icon, x/y, originalPath — none of which warrant a version).
 // `target` counts for aliases; `mime` rides along with byte payloads.
-const CONTENT_FIELDS = ["body", "blob", "file", "target", "mime"];
+// `forks` is the named-alternate-streams bag (e.g. a classic Mac
+// resource fork at forks.rsrc — see user-fs.js) — its bytes are content
+// exactly like `blob`.
+const CONTENT_FIELDS = ["body", "blob", "file", "target", "mime", "forks"];
 
 // True when any content field differs between the prior and next record.
-// Strings/primitives compare by value; Blobs by identity — patch flows
-// spread the existing record, so an untouched blob is the same object.
+// Strings/primitives compare by value; Blobs (and the `forks` bag) by
+// identity — patch flows spread the existing record, so an untouched
+// blob/forks is the same object, and a fork write must install a NEW
+// forks object to register as a content change.
 // (Exact-compare beats hashing here: no async, no false "unchanged".)
 export function contentChanged(prev, next) {
   for (const k of CONTENT_FIELDS) {
@@ -33,9 +38,17 @@ export function contentChanged(prev, next) {
 // close enough; blobs report exactly.
 export function payloadSize(record) {
   if (!record) return 0;
-  if (record.blob && typeof record.blob.size === "number") return record.blob.size;
-  if (typeof record.body === "string") return record.body.length;
-  return 0;
+  let n = 0;
+  if (record.blob && typeof record.blob.size === "number") n += record.blob.size;
+  else if (typeof record.body === "string") n += record.body.length;
+  // Named alternate streams (forks.rsrc etc.) count toward the budget —
+  // they snapshot with the record like any other payload.
+  if (record.forks && typeof record.forks === "object") {
+    for (const f of Object.values(record.forks)) {
+      if (f && typeof (/** @type {any} */ (f).size) === "number") n += /** @type {any} */ (f).size;
+    }
+  }
+  return n;
 }
 
 const HOUR = 60 * 60 * 1000;

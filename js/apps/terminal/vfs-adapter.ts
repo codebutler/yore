@@ -14,7 +14,7 @@
 const TYPE_DIR = "dir";
 const TYPE_FILE = "file";
 
-function vfsError(code: string, path: any) {
+function vfsError(code: string, path: string) {
   const e = new Error(`${code}: ${path}`);
   e.code = code;
   return e;
@@ -30,11 +30,11 @@ const DEV_NULL = "/dev/null";
 
 /** @param {import("../../vfs/index.js")} vfs the js/vfs module */
 export function createVfsAdapter(vfs: typeof import("../../vfs/index.js")) {
-  async function readWhole(path: any) {
+  async function readWhole(path: string) {
     const blob = await vfs.readBlob(path);
     return new Uint8Array(await blob.arrayBuffer());
   }
-  async function readWholeOrEmpty(path: any) {
+  async function readWholeOrEmpty(path: string) {
     if (!(await vfs.stat(path))) return null;
     try {
       return await readWhole(path);
@@ -42,7 +42,7 @@ export function createVfsAdapter(vfs: typeof import("../../vfs/index.js")) {
       return new Uint8Array(0);
     }
   }
-  async function writeWhole(path: any, bytes: Uint8Array) {
+  async function writeWhole(path: string, bytes: Uint8Array) {
     if (typeof vfs.isWritablePath === "function" && !vfs.isWritablePath(path)) {
       throw vfsError("EROFS", path);
     }
@@ -66,7 +66,7 @@ export function createVfsAdapter(vfs: typeof import("../../vfs/index.js")) {
   const list = async (path: string) => {
     if (path === DEV_DIR) return [{ name: "null", type: TYPE_FILE }];
     const entries = await vfs.list(path);
-    return entries.map((e: { name: any; type: string }) => ({
+    return entries.map((e: { name: string; type: string }) => ({
       name: e.name,
       type: e.type === "folder" ? TYPE_DIR : TYPE_FILE,
     }));
@@ -98,13 +98,13 @@ export function createVfsAdapter(vfs: typeof import("../../vfs/index.js")) {
       out.set(cur.subarray(0, size));
       await writeWhole(path, out);
     },
-    async mkdir(path: any) {
+    async mkdir(path: string) {
       if (typeof vfs.isWritablePath === "function" && !vfs.isWritablePath(path)) {
         throw vfsError("EROFS", path);
       }
       await vfs.mkdir(path);
     },
-    async remove(path: any) {
+    async remove(path: string) {
       await vfs.remove(path);
     },
   };

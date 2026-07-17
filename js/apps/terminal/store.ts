@@ -8,7 +8,12 @@
 import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { DEFAULTS_KEY, parseTabDefaults, type TabDefaults } from "./terminal-model.ts";
 
-const g: any = globalThis;
+// No-DOM app code (tsconfig.nodom.json's webworker lib has no `localStorage`),
+// so the global is read through a minimal structural cast — same pattern as
+// executor/wine's settings.ts — rather than `any`.
+const g = globalThis as {
+  localStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void };
+};
 
 export interface TerminalTab {
   id: string;

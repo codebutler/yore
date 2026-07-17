@@ -22,19 +22,26 @@ import { createVfsAdapter } from "./vfs-adapter.ts";
 // and file/libmagic for `file`); install it once (each package's module
 // compile + applet list are cached by its loader). Returns the union of applet
 // names for the shell.
-let installed: Promise<any[]> | null = null;
+let installed: Promise<string[]> | null = null;
 async function ensureBins(
   kernel: ReturnType<typeof getKernel>,
   asyncVfs: ReturnType<typeof createVfsAdapter>["sync"],
 ) {
   if (!installed) {
     installed = Promise.all([loadCoreutils(), loadBusybox(), loadFile()]).then((packages) => {
-      kernel.setWasiRunner!(makeWorkerBinRunner({ packages, asyncVfs }));
+      // makeWorkerBinRunner's ctx type (WasiCtx) is narrower than the
+      // kernel's generic `(ctx: object) => Promise<number>` wasiRunner
+      // signature — the kernel deliberately has no dependency on wasi-
+      // specific ctx shapes, but the ctx it actually builds in spawn()
+      // always satisfies WasiCtx at runtime.
+      kernel.setWasiRunner!(
+        makeWorkerBinRunner({ packages, asyncVfs }) as (ctx: object) => Promise<number>,
+      );
       // Desktop verbs (`open`, `quit`) are kernel JS builtins from the shared
       // host-command registry — resolved by exec.js's normal kernel.spawn
       // path, not shell intrinsics (#106 item 5).
       const hostNames = installHostCommands(
-        kernel as { register: (name: string, fn: Function) => void },
+        kernel as unknown as { register: (name: string, fn: Function) => void },
         desktop,
       );
       return packages.flatMap((pkg) => pkg.applets).concat(hostNames);
@@ -70,15 +77,15 @@ export async function openSession(
     env: { HOME: "/Home", USER: "user" },
     cwd: opts.cwd || "/Home",
     winsize: opts.winsize ?? { cols: 80, rows: 24 },
-    isExternal: (n: any) => applets.includes(n) || Boolean(kernel.hasBuiltin?.(n)),
+    isExternal: (n: string) => applets.includes(n) || Boolean(kernel.hasBuiltin?.(n)),
     commandNames: applets,
     history: [],
   });
 
   return {
-    write: (bytes: any) => input.write(bytes),
-    onData: (cb: any) => output.onData(cb),
-    resize: (cols: any, rows: any) => shell.resize(cols, rows),
+    write: (bytes: Uint8Array) => input.write(bytes),
+    onData: (cb: (bytes: Uint8Array) => void) => output.onData(cb),
+    resize: (cols: number, rows: number) => shell.resize(cols, rows),
     kill: () => shell.stop(),
     shell,
   };

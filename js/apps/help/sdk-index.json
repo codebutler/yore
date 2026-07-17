@@ -462,7 +462,14 @@
           "path": "js/markdown.ts",
           "title": "markdown",
           "blurb": "Markdown → HTML rendering, shared by Surf (file viewer) and Text (live preview panel).",
-          "exports": ["escapeHtml", "mdToHtml", "wrapMarkdownHtml", "isHtmlPath", "wrapPageDoc"]
+          "exports": [
+            "escapeHtml",
+            "mdToHtml",
+            "MARKDOWN_CSS",
+            "wrapMarkdownHtml",
+            "isHtmlPath",
+            "wrapPageDoc"
+          ]
         },
         {
           "path": "js/meta-tracker.js",

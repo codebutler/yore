@@ -260,9 +260,13 @@ view.ts are the counter-examples being unwound.)
   `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the
   scrolling single-select list — cards), `WebView` (an in-process own-content
   HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
-  `.onIntent(fn)`; for NON-UI HTML content you render yourself, as opposed to
-  `ContentFrame`'s sandboxed iframe for foreign/untrusted content — omnia's
-  reader). **Unification-pass primitives (audit #420):** `ListRow` (the one
+  `.onIntent(fn)`/`.onLink(fn)` (delegated `<a href>` click → href value,
+  always consumed — for rendered-markdown links; help's article pane); for
+  NON-UI, script-free HTML content you render yourself, as opposed to
+  `ContentFrame`'s sandboxed iframe for foreign/untrusted content or content
+  that must run its own scripts — omnia's reader and help's articles (#510).
+  Sit it inside an ordinary `scrollY()` Box so the app-shadow custom
+  scrollbar applies for free — no iframe, no injected scrollbar CSS). **Unification-pass primitives (audit #420):** `ListRow` (the one
   selectable-row recipe — leading/trailing slots, baked hover+selected+pointer;
   the ~8-app row hand-roll), `ListDetail` (a `SplitView`-based master/detail
   frame — list pane + detail pane, replaces internals' `detailSplit` and

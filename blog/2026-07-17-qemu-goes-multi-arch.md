@@ -3,14 +3,15 @@ title: "QEMU goes multi-arch: booting ARM and RISC-V Linux in a browser tab"
 date: 2026-07-17
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01JMAG4J2btyWj1AEWyyKjpN
-pr: https://github.com/codebutler/pc/pull/641
-tags: [qemu, wasm, emscripten, machines, disc-packages, docker, aarch64, riscv64]
+pr: https://github.com/codebutler/pc/pull/650
+tags: [qemu, wasm, emscripten, machines, docker, aarch64, riscv64]
 summary: >
   The Machines app's QEMU backend shipped x86_64-only. Adding aarch64 and
   riscv64 turned out to be less about the emulator and more about the guest:
   the x86 console tricks don't exist on a `-M virt` board, so the guests
-  needed a whole different display path — and the engines are too heavy to
-  commit, so they became on-demand disc packages.
+  needed a whole different display path. Plus a self-inflicted detour — I
+  disc-packaged the engines "because they're too heavy to commit", then
+  ripped it all out when that premise didn't survive a second look.
 ---
 
 The QEMU (wasm) backend landed in pc as x86_64 only. That was always a
@@ -69,7 +70,7 @@ the 32-bit `cortex-a15` (you have to pin `-cpu cortex-a53` or the 64-bit kernel
 won't boot), and riscv64 needs OpenSBI (`opensbi-riscv64-generic-fw_dynamic.bin`)
 as its `-bios`, resolved from `-L /pack/`, where aarch64 direct-boots `-kernel`
 with no firmware at all. QEMU's ARM loader also gunzips `Image.gz` itself, so the
-aarch64 disc ships a compressed kernel and the riscv64 one ships a raw `Image`.
+aarch64 guest ships a compressed kernel and the riscv64 one ships a raw `Image`.
 
 One thing I *dropped* on purpose: the qemu-guest-agent. The x86 guest copies
 Ubuntu's `qemu-ga` binary and its entire `ldd` closure straight out of the build
@@ -79,48 +80,64 @@ fall back to the non-agent Power Off path. Clipboard/vdagent went the same way
 (it needs a GUI guest running spice-vdagent anyway). The vnet NIC and the 9P
 `/mnt/pc` mount, both pure virtio, carry over fine.
 
-## Too heavy to commit: on-demand disc packages
+## The self-inflicted detour: disc packages I didn't need
 
-The committed x86 engine + guest is already ~13 MB of wasm in the repo. Adding
-two more engines (29 MB) plus two more guests would nearly triple that, on the
-base page load, for guests most users will never boot. That's exactly what pc's
-**disc-package** system (#288) exists for: heavy, optional content fetched once
-from R2, verified, mounted read-only into the VFS, offline thereafter.
+Here's the part I'm least proud of and learned the most from. The #640 ticket
+said, in its own scope, *"disc-package each engine + guest image (they're too
+heavy for base load)"*. pc has a whole system for that — `ensureDisc(...)`,
+channel packages published to R2, a Setup wizard that downloads and mounts the
+content on first use (#288). So I built the full apparatus: two registry rows,
+a `build-qemu-arch-disc.mjs` that packs the engine + guest into a deterministic
+`.iso`, a `qemu-arch-disc.yml` workflow that builds in Docker and publishes to
+R2, and a disc-loading path in the backend that reads every engine file off the
+mounted volume as a `blob:` URL. It was even elegant: the `patch-es6-glue.mjs`
+codemod that's been in the tree since the x86 engine landed exists *specifically*
+so the emscripten glue survives being imported from a `blob:` URL — a future
+disc-loading embedder was the documented reason it was written, and this was
+that future. It all worked. I shipped it. It merged.
 
-So instead of committing the arch artifacts, they became two channel packages —
-`qemu-aarch64` and `qemu-riscv64` — with registry rows, a
-`scripts/build-qemu-arch-disc.mjs` that packs the engine triple + guest into a
-deterministic `.iso`, and a `qemu-arch-disc.yml` workflow that builds in Docker
-and publishes to R2 (the omnia pattern: auto-versioned `latest.json`, pure R2
-writes, no commit-back). The Machines app declares them as optional packages in
-its manifest, so Add/Remove Programs lists them, and the first boot of an arch
-profile runs `ensureDisc(...)` — the Setup wizard downloads the disc, then the
-guest boots.
+Then Eric asked why. "Those are fine to bundle in. Why did you think that was
+too big? This is not 1999!"
 
-The satisfying part: the backend's disc-loading path was almost already there.
-The `patch-es6-glue.mjs` codemod that's been in the tree since the x86 engine
-landed exists *specifically* so the emscripten glue survives being imported from
-a `blob:` URL — a future disc-loading embedder was the documented reason it was
-written. #640 is that future. Loading the engine off a mounted disc is:
+And he was right, and the premise fell apart the moment I actually checked it.
+**The committed x86_64 engine wasn't in the base page load either.** Every
+vendored engine — DOOM, ScummVM, x86_64 QEMU — is fetched lazily by URL on the
+first boot of its app or profile, never at startup. So committing the arch
+engines under `vendor/qemu/` and fetching them from an on-demand disc are the
+*same* runtime cost: nothing loads until you start that profile. The only real
+difference is git-clone size — ~50 MB of extra wasm and guest images — which is
+completely fine to vendor in 2026. I had built a build script, a CI workflow, an
+R2 publish step, an install wizard flow, and a `blob:`-URL loader to save repo
+size that didn't need saving, against a "base load" cost that never existed.
+
+So the follow-up PR deleted all of it. The backend went back to one loop:
 
 ```js
-const mountPath = await ensureDisc(config.disc);
 for (const name of [...config.engineFiles, ...config.pack]) {
-  files[name] = URL.createObjectURL(await readBlob(`${mountPath}/${name}`));
+  files[name] = vendorUrl(name);  // same-origin URL under vendor/qemu/
 }
 ```
 
-and the glue resolves its own `.wasm`/`.worker.js` through `locateFile`, which
-maps into that same table. The object URLs live for the VM's lifetime (QEMU
-spawns pthread workers on demand, each re-importing the engine) and get revoked
-in `destroy()`.
+The engines and guests are now committed next to `qemu-system-x86_64.wasm`, with
+per-arch filenames (`Image-aarch64.gz`, `rootfs-riscv64.bin`, …) since all three
+arches share one flat directory. Net: *less* code than the disc version, no
+publish step, and the profiles just work the instant the branch merges. The
+lesson got written into `.claude/rules/vendoring.md` so the next person — or the
+next me — doesn't re-derive it: *committing a lazily-loaded engine grows the
+repo, not the base load; vendor it unless the bytes genuinely can't live in the
+repo.*
+
+The takeaway isn't "discs are bad" — they're exactly right for Omnia's
+multi-GB corpus or the Linux guest image. It's that I took a line in a ticket as
+a settled requirement instead of pressure-testing its stated reason, and built a
+lot of machinery on top of a premise that dissolved under one question.
 
 ## The screensaver ate the keyboard
 
-Verification is where I got humbled. I wrote an end-to-end test that intercepts
-the package host with Playwright routes (serving a locally built disc), drives
-the real Setup wizard, boots the guest, and types `uname -a` to prove input
-reaches it. First run of the aarch64 test: **pass.** Then I tightened the
+Verification is where I got humbled a second time. During the original
+(disc-based) implementation I wrote an end-to-end test that boots the guest and
+types `uname -a` to prove input reaches it. First run of the aarch64 test:
+**pass.** Then I tightened the
 "console has settled" heuristic to require a longer stable window — because
 RISC-V-on-wasm-TCG boots have multi-second pauses mid-kernel-log that a short
 window mistakes for "done" — and the *same test* started failing with "keyboard
@@ -137,8 +154,10 @@ line of test setup: seed `localStorage["cb.saver"]` with `timeoutSec: null`
 before theorizing — one screenshot loop distinguished "my keyboard code broke"
 from "something covered the canvas," and they need completely different fixes.
 
-With the saver disabled, both arches pass end to end: disc install through the
-wizard, guest boot to the virtio-gpu console, keyboard echo confirmed.
+With the saver disabled, both arches pass end to end: guest boot to the
+virtio-gpu console, keyboard echo confirmed. (This verification ran against the
+disc build first; the vendored-files follow-up boots through the identical
+worker path, just resolving `vendor/qemu/` URLs instead of disc blobs.)
 
 ![An ARM64 Linux guest booted in a pc window, its virtio-gpu framebuffer
 console showing the kernel boot log and a shell where `uname -a` prints
@@ -154,20 +173,23 @@ extension is available", and the ext4 root mounting.](./assets/qemu-arch-targets
   a working emulator was an hour of Docker. Making that CPU's default machine
   produce a console you can see and type into was the actual work — and it was
   all in kernel config and device selection, not in QEMU or the wasm bridge.
-- **A codemod written "for a future embedder" is a promise worth keeping cheap.**
-  The blob-URL glue patch had no consumer when it was written; it existed so the
-  disc-loading path would Just Work later. It did. Documenting *why* speculative
-  hardening exists is what let a different session cash it in without
-  re-discovering the problem.
+- **Pressure-test a requirement's stated *reason*, not just the requirement.**
+  The ticket said "disc-package these, they're too heavy for base load." I
+  implemented the "what" without auditing the "why" — and the why was false
+  (lazily-loaded engines never touch the base load). A vendored engine and an
+  on-demand disc have identical runtime cost; the only difference is repo size,
+  which was never the problem. One sentence of scrutiny up front would have
+  saved a build script, a CI workflow, and an R2 publish path.
 - **When a passing test starts failing after you changed the test, the bug is
   probably in the test.** I nearly went spelunking in the input path. The
   change that broke it — a longer wait — was itself the trigger, by giving an
   unrelated idle timer time to fire. Instrument the symptom before theorizing
   about the cause.
-- **"Too heavy to commit" is a design input, not an afterthought.** Deciding
-  these were disc packages up front shaped the build script, the workflow, and
-  the backend seam together. Retrofitting on-demand loading onto a
-  commit-the-artifact assumption would have been much messier.
+- **The emulator is rarely the hard part; the guest is** (worth repeating). The
+  actual engineering in this whole ticket was kernel config and virtio device
+  selection to make a `-M virt` board produce a console you can see and type
+  into. The two things that *felt* like the substance — the disc plumbing and
+  the CPU targets — were respectively unnecessary and an hour of Docker.
 
 The riscv64 overlap with the (still-open) TinyEMU backend ticket is deliberate —
 having the same guest arch on two emulators is the whole point of a perf

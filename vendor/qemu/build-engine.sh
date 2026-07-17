@@ -1,9 +1,7 @@
 #!/bin/bash
 # Build one or more QEMU (wasm) system-emulator targets for the Machines qemu
-# backend. Shared by build.sh (the committed x86_64 engine) and
-# scripts/build-qemu-arch-disc.mjs (the disc-packaged aarch64/riscv64 engines,
-# issue #640 — those artifacts are NOT committed; they ship as channel disc
-# packages on R2).
+# backend (#640). Invoked by build.sh with all three committed arches; kept as
+# a separate entrypoint so a single arch can be rebuilt in isolation.
 #
 #   vendor/qemu/build-engine.sh <out-dir> <arch> [arch...]
 #

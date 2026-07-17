@@ -220,39 +220,6 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Hydro",
   },
-  // QEMU (wasm) non-x86 targets for the Machines app (#640): each disc holds
-  // one engine build (qemu-system-<arch>.{js,wasm,worker.js} — the same
-  // ktock/qemu-wasm toolchain as the vendored x86_64 engine) plus its busybox
-  // -M virt guest (kernel + rootfs, and OpenSBI for riscv64). Built by
-  // scripts/build-qemu-arch-disc.mjs, published nationally by the
-  // qemu-arch-disc workflow. Channel packages — bytes/sha256 zeroed until the
-  // first publish (the resolver treats this as "not yet published", same as
-  // the atlas discs); the Machines qemu backend installs one on the first
-  // boot of the matching arch profile.
-  "qemu-aarch64": {
-    pkgId: "qemu-aarch64",
-    title: "QEMU aarch64 System",
-    isoName: "qemu-aarch64.iso",
-    channel: true,
-    url: "https://pc-previews.eric-c6b.workers.dev/packages/qemu-aarch64/1.iso",
-    bytes: 0,
-    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
-    version: 1,
-    volumeName: "QEMU aarch64",
-    icon: "px-monitor",
-  },
-  "qemu-riscv64": {
-    pkgId: "qemu-riscv64",
-    title: "QEMU riscv64 System",
-    isoName: "qemu-riscv64.iso",
-    channel: true,
-    url: "https://pc-previews.eric-c6b.workers.dev/packages/qemu-riscv64/1.iso",
-    bytes: 0,
-    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
-    version: 1,
-    volumeName: "QEMU riscv64",
-    icon: "px-monitor",
-  },
   // Optional companion to "omnia": the EB1911 plate scans (#291). Image-heavy,
   // so it's a separate disc the user opts into (the Omnia manifest lists it as
   // an optional component); the base reference disc stays lean without it.

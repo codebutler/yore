@@ -145,24 +145,27 @@ builds the x86 guest. `DOCKER_BUILD_FLAGS` env is passed to every
 `docker build` (e.g. `--network=host` in sandboxes whose dockerd runs
 without iptables).
 
-## aarch64 / riscv64 targets (#640) — disc-packaged, NOT committed
+## aarch64 / riscv64 targets (#640) — vendored alongside x86_64
 
 The same fork + patches also build `qemu-system-aarch64` and
 `qemu-system-riscv64` (`build-engine.sh <out> <arch>...` — one configure
-covers multiple targets). Those engines and their busybox `-M virt` guests
+covers multiple targets). These engines and their busybox `-M virt` guests
 (`guest-virt/` — mainline v6.1 with a virtio-gpu framebuffer console, virtio
 keyboard/mouse/blk/net/9p; `virt-guest.config` is the fragment applied over
-the arch defconfig) are too heavy for the base load, so they ship as CHANNEL
-disc packages (`qemu-aarch64` / `qemu-riscv64` in `js/packages/registry.ts`),
-built by `scripts/build-qemu-arch-disc.mjs` and published to R2 by the
-`qemu-arch-disc` workflow. The backend loads them off the mounted disc as
-blob: URLs — which is exactly the embedding `patch-es6-glue.mjs` guards
-(see below). Firmware per arch: aarch64 needs none (virt direct-boots
-`-kernel`, QEMU gunzips `Image.gz` itself); riscv64 carries
-`opensbi-riscv64-generic-fw_dynamic.bin` from the fork's `pc-bios/`
-(resolved via `-L /pack/`). The virt guests have no qemu-guest-agent: the
-x86 guest copies Ubuntu's x86_64 binary + ldd closure out of the build
-container, which can't produce arm64/riscv64 binaries.
+the arch defconfig) are **committed here like x86_64, NOT disc-packaged**: the
+engine wasm loads lazily by URL on first boot of a profile, so committing all
+three arches costs repo/clone size only, not base page load (~50 MB of extra
+wasm+guest, fine to vendor — the disc-package apparatus this originally shipped
+with was removed as unwarranted complexity for a size that doesn't hit the base
+load; see `.claude/rules/vendoring.md`). Guest files are **per-arch**
+(`Image-aarch64.gz`/`rootfs-aarch64.bin`, `Image-riscv64`/`rootfs-riscv64.bin`)
+because all three arches share this flat dir and a bare `rootfs.bin`/`Image`
+would collide with x86's. Firmware per arch: aarch64 needs none (virt
+direct-boots `-kernel`, QEMU gunzips `Image.gz` itself); riscv64 carries
+`opensbi-riscv64-generic-fw_dynamic.bin` from the fork's `pc-bios/` (resolved
+via `-L /pack/`). The virt guests have no qemu-guest-agent: the x86 guest
+copies Ubuntu's x86_64 binary + ldd closure out of the build container, which
+can't produce arm64/riscv64 binaries.
 
 Follow-ups tracked on #428: virtio-9p `/mnt/pc` mount (kernel already has 9p)
 — the virt guests reach pc's VFS over 9P `trans=tcp` like the x86 guest.

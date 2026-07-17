@@ -179,36 +179,33 @@ export const QEMU_VENDOR_FILES = [
   "linuxboot_dma.bin",
   "bzImage",
   "rootfs.bin",
+  // aarch64/riscv64 targets (#640). Vendored alongside x86_64 — engine wasm
+  // loads lazily by URL on first boot of a profile, so committing these costs
+  // repo size only, not base load. Guest files are per-arch (all three arches
+  // share this flat dir, so a bare "rootfs.bin"/"Image" would collide).
+  "qemu-system-aarch64.js",
+  "qemu-system-aarch64.wasm",
+  "qemu-system-aarch64.worker.js",
+  "Image-aarch64.gz",
+  "rootfs-aarch64.bin",
+  "qemu-system-riscv64.js",
+  "qemu-system-riscv64.wasm",
+  "qemu-system-riscv64.worker.js",
+  "opensbi-riscv64-generic-fw_dynamic.bin",
+  "Image-riscv64",
+  "rootfs-riscv64.bin",
 ];
 
-// ── Disc-packaged non-x86 targets (#640) ──────────────────────────────────
-// The aarch64/riscv64 engines + guests are too heavy for the base load, so
-// each ships as a CHANNEL disc package (registry rows qemu-aarch64 /
-// qemu-riscv64, published to R2 by the qemu-arch-disc workflow). A profile
-// with `disc` set makes qemu.ts run ensureDisc(disc) on boot and read every
-// engine/pack file off the mounted volume (blob URLs) instead of vendor/qemu/.
-// Single source of truth for what each disc holds — the build script
-// (scripts/build-qemu-arch-disc.mjs) and the catalog test both consume it.
-export const QEMU_ARCH_DISCS: Record<
-  string,
-  { arch: string; volumeName: string; engine: string[]; guest: string[] }
-> = {
-  "qemu-aarch64": {
-    arch: "aarch64",
-    volumeName: "QEMU aarch64",
-    engine: ["qemu-system-aarch64.js", "qemu-system-aarch64.wasm", "qemu-system-aarch64.worker.js"],
-    // -M virt direct-boots -kernel; no firmware. QEMU's arm loader gunzips
-    // Image.gz itself, so the disc carries the compressed kernel.
-    guest: ["Image.gz", "rootfs.bin"],
-  },
-  "qemu-riscv64": {
-    arch: "riscv64",
-    volumeName: "QEMU riscv64",
-    engine: ["qemu-system-riscv64.js", "qemu-system-riscv64.wasm", "qemu-system-riscv64.worker.js"],
-    // -bios default resolves OpenSBI from -L /pack/.
-    guest: ["opensbi-riscv64-generic-fw_dynamic.bin", "Image", "rootfs.bin"],
-  },
-};
+const AARCH64_ENGINE = [
+  "qemu-system-aarch64.js",
+  "qemu-system-aarch64.wasm",
+  "qemu-system-aarch64.worker.js",
+];
+const RISCV64_ENGINE = [
+  "qemu-system-riscv64.js",
+  "qemu-system-riscv64.wasm",
+  "qemu-system-riscv64.worker.js",
+];
 
 // Shared argv tail for the -M virt arch profiles: virtio-gpu framebuffer
 // console (the guest kernels enable fbcon on it), virtio keyboard + RELATIVE
@@ -246,10 +243,11 @@ const ARCH_PROFILES: Profile[] = [
     description: "64-bit ARM Linux — busybox userland, virtio-gpu console",
     icon: "px-linux",
     config: {
-      disc: "qemu-aarch64",
       engineJs: "qemu-system-aarch64.js",
-      engineFiles: QEMU_ARCH_DISCS["qemu-aarch64"].engine,
-      pack: QEMU_ARCH_DISCS["qemu-aarch64"].guest,
+      engineFiles: AARCH64_ENGINE,
+      // -M virt direct-boots -kernel; no firmware. QEMU's arm loader gunzips
+      // Image.gz itself, so the pack carries the compressed kernel.
+      pack: ["Image-aarch64.gz", "rootfs-aarch64.bin"],
       memoryBytes: 512 * MB,
       net: true,
       args: [
@@ -259,9 +257,9 @@ const ARCH_PROFILES: Profile[] = [
         "-cpu",
         "cortex-a53",
         "-drive",
-        "if=virtio,format=raw,file=/pack/rootfs.bin",
+        "if=virtio,format=raw,file=/pack/rootfs-aarch64.bin",
         "-kernel",
-        "/pack/Image.gz",
+        "/pack/Image-aarch64.gz",
         "-append",
         "root=/dev/vda rootwait rw console=tty0",
         ...VIRT_TAIL,
@@ -274,19 +272,19 @@ const ARCH_PROFILES: Profile[] = [
     description: "64-bit RISC-V Linux — busybox userland, virtio-gpu console",
     icon: "px-linux",
     config: {
-      disc: "qemu-riscv64",
       engineJs: "qemu-system-riscv64.js",
-      engineFiles: QEMU_ARCH_DISCS["qemu-riscv64"].engine,
-      pack: QEMU_ARCH_DISCS["qemu-riscv64"].guest,
+      engineFiles: RISCV64_ENGINE,
+      // -bios default resolves OpenSBI from -L /pack/.
+      pack: ["opensbi-riscv64-generic-fw_dynamic.bin", "Image-riscv64", "rootfs-riscv64.bin"],
       memoryBytes: 512 * MB,
       net: true,
       args: [
         "-M",
         "virt",
         "-drive",
-        "if=virtio,format=raw,file=/pack/rootfs.bin",
+        "if=virtio,format=raw,file=/pack/rootfs-riscv64.bin",
         "-kernel",
-        "/pack/Image",
+        "/pack/Image-riscv64",
         "-append",
         "root=/dev/vda rootwait rw console=tty0",
         ...VIRT_TAIL,

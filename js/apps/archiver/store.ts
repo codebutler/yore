@@ -106,6 +106,13 @@ interface ArchiveHandle {
   hasEncryptedData(): Promise<boolean>;
   usePassword(pw: string): Promise<void>;
   close(): void;
+  // StuffIt only: the entry's raw resource-fork bytes (null when none).
+  extractResourceFork?(entry: ArchiveEntry): Promise<Uint8Array<ArrayBuffer> | null>;
+}
+
+// Real OSType? "" (unset) and "????" (Finder placeholder) don't count.
+function isRealOsType(code: string | undefined): boolean {
+  return !!code && code !== "????" && code.trim() !== "";
 }
 
 export interface ArchiverStore {
@@ -315,6 +322,45 @@ export function createArchiverStore(): ArchiverStore {
     return cur;
   }
 
+  // Turn one extracted entry into the VFS record to write. A StuffIt entry
+  // carrying a resource fork becomes a single classic-Mac record (blob = data
+  // fork, forks.rsrc = resource fork, macType/macCreator/finderFlags) — the
+  // PR #648 xattr model, so the fork survives into the VFS and the file opens
+  // in Executor. Everything else classifies exactly like an OS drop
+  // (recordForFile → image/text/audio/…), with Finder type/creator stamped on
+  // when the archive supplied them.
+  async function buildExtractRecord(e: ArchiveEntry, file: File): Promise<object> {
+    const mac = e.mac;
+    if (mac?.rsrcLen && handle?.extractResourceFork) {
+      const rsrc = await handle.extractResourceFork(e);
+      if (rsrc && rsrc.length) {
+        const record: Record<string, unknown> = {
+          type: "file",
+          kind: null,
+          mime: "application/octet-stream",
+          blob: file,
+          size: file.size,
+          origName: e.name,
+          creator: "executor",
+          forks: { rsrc: new Blob([rsrc]) },
+        };
+        if (isRealOsType(mac.type)) record.macType = mac.type;
+        if (isRealOsType(mac.creator)) record.macCreator = mac.creator;
+        if (mac.finderFlags) record.finderFlags = mac.finderFlags;
+        if (mac.type === "APPL") record.icon = "px-apple";
+        return record;
+      }
+    }
+    const { record } = await recordForFile(file);
+    if (mac) {
+      const r = record as Record<string, unknown>;
+      if (isRealOsType(mac.type)) r.macType = mac.type;
+      if (isRealOsType(mac.creator)) r.macCreator = mac.creator;
+      if (mac.finderFlags) r.finderFlags = mac.finderFlags;
+    }
+    return record;
+  }
+
   async function doExtract(): Promise<void> {
     if (!handle) return;
     const sel = selected.get();
@@ -359,7 +405,7 @@ export function createArchiverStore(): ArchiverStore {
       try {
         const file = await unlockedExtract(e);
         const dirAbs = await ensureDirChain(root, segs(e.dir));
-        const { record } = await recordForFile(file);
+        const record = await buildExtractRecord(e, file);
         await vfsWrite(joinPath(dirAbs, e.name), record);
         done += 1;
       } catch (err) {

@@ -6,6 +6,17 @@
 // "src/lib"). These helpers turn that flat list into the WinRAR-style
 // folder navigation the UI renders.
 
+// Classic Mac metadata carried by StuffIt entries (the engine's stuffit
+// path sets it; libarchive entries leave it undefined). When present with a
+// resource fork, the extractor writes a Mac record (forks.rsrc + macType/
+// macCreator) instead of a plain file — see store.ts's doExtract.
+export interface MacForkInfo {
+  type: string; // OSType (may be "" when unset)
+  creator: string;
+  finderFlags: number;
+  rsrcLen: number; // uncompressed resource-fork length
+}
+
 export interface ArchiveEntry {
   name: string;
   size?: number;
@@ -15,6 +26,8 @@ export interface ArchiveEntry {
   // The engine's per-entry extractable ref — opaque here, unused by the
   // pure tree helpers.
   ref?: unknown;
+  // Classic Mac forks/Finder info, when the archive carries them (StuffIt).
+  mac?: MacForkInfo;
 }
 
 export interface FolderRollup {

@@ -161,9 +161,14 @@ export function pileSlotPos(pile: Pile, index: number, _faceUp = true) {
 // Reposition every card in this pile to its computed slot. Called after
 // state changes; uses transform so animations can read FLIP deltas.
 export function relayout(pile: Pile) {
+  // Card elements are siblings of pile.el on the board, which lives inside
+  // the app's shadow root — an unscoped document.querySelector can't see
+  // them (issue #603), so resolve through the pile's own parent.
+  const board = pile.el.parentElement;
+  if (!board) return;
   for (let i = 0; i < pile.cards.length; i++) {
     const card = pile.cards[i];
-    const el = document.querySelector(`.card[data-id="${card.id}"]`) as HTMLElement | null;
+    const el = cardElById(board, card.id) as HTMLElement | null;
     if (!el) continue;
     const { x, y } = pileSlotPos(pile, i, card.faceUp);
     el.style.left = x + "px";
@@ -185,7 +190,8 @@ export function relayoutAll(piles: Record<string, Pile>) {
 export function animateToSlot(pile: Pile, index: number, ms: number) {
   const card = pile.cards[index];
   if (!card) return Promise.resolve();
-  const el = document.querySelector(`.card[data-id="${card.id}"]`) as HTMLElement | null;
+  const board = pile.el.parentElement;
+  const el = board ? (cardElById(board, card.id) as HTMLElement | null) : null;
   if (!el) return Promise.resolve();
   const { x, y } = pileSlotPos(pile, index, card.faceUp);
   el.dataset.pile = pile.id;

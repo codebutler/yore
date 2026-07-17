@@ -741,6 +741,13 @@ export interface WindowSurfaceOptions {
   noActivate?: boolean;
   noTaskButton?: boolean;
   utility?: boolean;
+  /** Compact titlebar metrics (14px bar, 8px buttons, 11px title) WITHOUT
+   *  utility's behavioral semantics (mobile drag/resize allowance, the
+   *  `utility` attribute). For grouped panel clusters like Amp whose classic
+   *  chrome CSS shrank the titlebar via stylesheet overrides — those rules
+   *  can't beat the inline metrics resolved at construction below, so the
+   *  compactness must be requested here instead. */
+  compact?: boolean;
   sticky?: boolean;
   alwaysOnTop?: boolean;
 
@@ -998,7 +1005,7 @@ export class WindowSurface extends Box {
     // paper rules (things that toggle with `.active`, which isn't known at
     // construction time) live in FRAME_CSS below.
     const isPaper = opts.skin === "paper";
-    const compact = opts.utility || isPaper;
+    const compact = opts.utility || isPaper || !!opts.compact;
     if (wantTitlebar) {
       const tb = new Widget("cb-titlebar")
         .cls("tk-window-titlebar")

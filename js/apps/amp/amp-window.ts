@@ -24,31 +24,17 @@ import type { SequencerMidi } from "./sequencer.ts";
 type MidiData = unknown;
 
 // ── CSS: cluster CHROME (global) ─────────────────────────────────────────────
-// Light-DOM host selectors on cb-window — outside every shadow root, so they
-// MUST be adopted into the document (a shadow-adopted sheet can't reach a
-// sibling of its host). Ported verbatim from the classic style.css chrome
-// block: subordinate windows regain their × (the cluster minimizes as a unit
-// but each panel dismisses individually), and the lead gets the same compact
-// titlebar as its subordinates so the cluster reads as one unit.
-// Root selectors are the tag-agnostic `.tk-window` union
-// (Phase 3c's mountWindow cutover — js/window-manager/window-el.js's
-// WINDOW_SEL) so this chrome still matches once Amp's cluster windows mount
-// as WindowSurface `.tk-window` divs instead of `<cb-window>` custom
-// elements. Descendant tags (cb-close/cb-titlebar/cb-minimize/cb-collapse)
-// keep matching unchanged — WindowSurface stamps the same classic tag names.
+// Light-DOM host selectors on the window frame — outside every shadow root, so
+// they MUST be adopted into the document (a shadow-adopted sheet can't reach a
+// sibling of its host). The classic compact-titlebar block that used to live
+// here (14px bar / 8px buttons / 11px title on every cluster member) is GONE:
+// WindowSurface resolves titlebar metrics INLINE at construction, so a
+// stylesheet override of any specificity can never shrink them — the cluster
+// windows now mount with `compact: true` instead (index.ts), which yields the
+// exact same metrics through the surface's own compact mode. Only the rule a
+// mount opt can't express remains: the mobile Viz separator tint (overrides
+// window-surface.ts's generic `[group="amp"]` mobile border).
 const CLUSTER_CHROME_CSS = `
-.tk-window[group="amp"]:not([group-lead]) cb-close {
-  display: block; width: 8px; height: 8px;
-}
-.tk-window[group="amp"]:not([group-lead]) cb-close::before,
-.tk-window[group="amp"]:not([group-lead]) cb-close::after { width: 8px; }
-.tk-window[app="amp"][group-lead] cb-titlebar { height: 14px; font-size: 11px; }
-.tk-window[app="amp"][group-lead] .cb-title {
-  font-size: 11px; height: 12px; line-height: 12px; padding: 0 6px;
-}
-.tk-window[app="amp"][group-lead] cb-close,
-.tk-window[app="amp"][group-lead] cb-minimize,
-.tk-window[app="amp"][group-lead] cb-collapse { width: 8px; height: 8px; }
 html.mobile .tk-window[app="amp"][name="Viz"] {
   border-top-color: rgb(var(--c-accent) / 0.55) !important;
 }

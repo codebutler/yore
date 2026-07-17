@@ -284,7 +284,7 @@ the ISO builder), plus one or two real freeware binaries checked in under
   impossible there. **Decided: no in-guest auto-launch** — landing in the
   booted Mac with the file present (the user opens it in Executor's
   Browser) is the contract; a launch-injection bridge is explicitly out
-  of scope.
+  of scope here — tracked as follow-up in issue #638.
 - **The Mac folder relocates: `/Home/Mac` → `/Home/Library/Mac`**
   (decided). This matches the app-managed-location pattern
   (`/Home/Library/Discs`, `/Home/Library/Machines`): the Mac's disk is
@@ -386,8 +386,9 @@ format, like Mac), XDG `.desktop` launchers, ELF branding, ROM box art.
    (not copy — no diverging duplicate), and the Mac folder itself
    relocates to **`/Home/Library/Mac`** (app-managed-location pattern).
    Read-only sources fall back to copy.
-4. **No in-guest auto-launch** — boot/focus with the file present is the
-   contract; the user opens it from Executor's Browser.
+4. **No in-guest auto-launch in v1** — boot/focus with the file present
+   is the contract; the user opens it from Executor's Browser. Auto-launch
+   is a wanted follow-up, ticketed as issue #638.
 
 ## Open questions
 

@@ -300,13 +300,18 @@ two-representation drift:
   mitigation); any engine change means the per-session emsdk rebuild
   (`.claude/rules/vendoring.md`).
 
-**Plan B (zero engine changes):** mirror-boundary translation to the
-BasiliskII layout Executor already reads natively — inbound, a record
-with `forks.rsrc`/`macType` materializes as `Name` + `.rsrc/Name`
-(raw-byte copy) + `.finf/Name` (small struct encode); outbound, flushes
-touching `.rsrc/`/`.finf/` fold into the owning record instead of
-creating host records. Kept as the fallback if the factory interface
-fights us at the pinned rev.
+**Plan B (zero engine changes) — SHIPPED FIRST (PR #648):**
+mirror-boundary translation to the BasiliskII layout Executor already
+reads natively — inbound, a record with `forks.rsrc`/`macType`
+materializes as `Name` + `.rsrc/Name` (raw-byte copy) + `.finf/Name`
+(16-byte FInfo; format verified against upstream `basilisk.cpp`);
+outbound, guest writes touching `.rsrc/`/`.finf/` fold into the owning
+record instead of creating host records
+(`js/vfs/plugins/classic-mac/basilisk-sidecars.ts` + the driver wiring
+in `executor-window.ts`). The `pcvfs` factory remains the intended end
+state — building it requires the emscripten toolchain, so it ships in
+its own engine-rebuild PR and simply replaces the sidecar translation
+when it lands.
 
 ## Plugin #2: `pe-icons` (`js/vfs/plugins/pe-icons/`)
 

@@ -1,5 +1,12 @@
 # Executor: one engine instance per Mac app — a plan
 
+**Status (2026-07-17):** Phases 1 + 2 shipped (per-instance engines, one taskbar
+entry per app via the menubar-strip-as-primary, per-instance System Folders).
+Phase 3 (cross-app clipboard) is **engine-gated** — it needs the SDL2 vdriver to
+implement `putScrap`/`getScrap` (a C++ change + wasm rebuild), see below. Phase 4
+is polish (real app icons — a JS follow-up; framed-mode is a deliberate
+single-instance non-goal).
+
 Goal: change Executor from **one shared Mac** to **one Mac per app**, matching
 how pc runs Windows programs under Wine. Double-clicking a classic Mac
 application boots its *own* Executor engine running just that app; two apps
@@ -43,8 +50,12 @@ once:
   per-instance — 1–2 apps (the common case) is fine regardless. Not a gate; a
   tuning knob measured live during Phase 1.
 - **No cross-app Mac clipboard by default.** Separate instances = separate Mac
-  Scraps. Bridging each guest's Scrap to the host clipboard is a follow-up, not
-  v1.
+  Scraps. Bridging is **engine-gated**: the SDL2/emscripten front-end doesn't
+  override the vdriver's `putScrap`/`getScrap` (only the base in-memory impl; the
+  clipboard code in `sdl2.cpp` is commented out), so a Scrap↔host-clipboard
+  bridge means implementing those two hooks in the SDL2 vdriver via
+  `SDL_SetClipboardText`/`SDL_GetClipboardText` (SDL2's emscripten port bridges
+  those to the browser clipboard) — a C++ change + wasm rebuild, its own PR.
 - **Per-instance System Folder.** Each engine wants its own `~/.executor`.
   Mitigation: a shared read-only base + a per-instance overlay (see Shared state).
 
@@ -184,12 +195,18 @@ already done and tested; per-instance just stops making it a singleton.
 
 ## Phasing (each lands green + demoable)
 
-1. **De-singleton + per-instance strip-as-primary.** Manager map, per-instance
+1. ✅ **De-singleton + per-instance strip-as-primary.** Manager map, per-instance
    compositor/strip, `group` partitioning, one task button per app, the
-   zero-window menubar-only state. `openFile` spawns/focuses. (User-visible: two
-   Mac apps side by side, each its own taskbar entry; #638 running-case free.)
-   Real concurrent-memory numbers fall out here; add a concurrency cap only if
-   they warrant one.
-2. **System Folder overlay** + per-instance prefs.
-3. **Scrap ↔ host clipboard bridge** (cross-app copy/paste).
-4. **Polish:** real app icons on entries, framed-mode parity.
+   zero-window menubar-only state. `openFile` spawns/focuses. (Shipped — two Mac
+   apps side by side, each its own taskbar entry; #638 running-case free.)
+2. ✅ **Per-instance System Folder.** Every `~/.executor` path is namespaced
+   under the instance's IDBFS dir via ENV overrides, so concurrent engines never
+   share an IndexedDB store. (Shipped alongside Phase 1.) The shared read-only
+   base + overlay remains a *storage* optimization (each instance currently
+   stores its own System Folder copy) — a follow-up, not correctness.
+3. ⛔ **Scrap ↔ host clipboard bridge** (cross-app copy/paste). **Engine-gated** —
+   implement `putScrap`/`getScrap` in the SDL2 vdriver (see costs above); its own
+   engine-rebuild PR.
+4. **Polish:** real app icons on entries (a JS follow-up via `mac-icons.ts` — the
+   apple glyph is the default today; best verified against a real app). Framed
+   mode stays single-instance by design.

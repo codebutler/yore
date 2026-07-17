@@ -20,13 +20,6 @@ export const manifest = {
     "riscv",
     "os",
   ],
-  // The aarch64/riscv64 QEMU targets are disc packages (#640) — optional, so
-  // Add/Remove Programs lists them under Machines; first boot of an arch
-  // profile installs the matching disc via ensureDisc.
-  packages: [
-    { id: "qemu-aarch64", optional: true },
-    { id: "qemu-riscv64", optional: true },
-  ],
   help: "js/apps/machines/help.md",
   module: () => import("./index.ts"),
 };

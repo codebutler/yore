@@ -130,21 +130,57 @@ Type APPL, Creator Psyg, and a 4.0 KB resource fork](assets/classic-mac-files-wi
 ![Quick Look identifies the same file: "Classic Mac application
 (APPL/Psyg)"](assets/classic-mac-files-without-appledouble/mac-quick-look.png)
 
+![Filer painting real extracted icons: a Windows .ico's pixels and a Mac
+app's icl8 resource, both decoded by VFS
+plugins](assets/classic-mac-files-without-appledouble/mac-filer-icons.png)
+
 The Playwright pass drove the real drop path (`importDropFilesInto` with
 a synthetic `Lemmings.bin`), asserted the folded record's fields and
 fork bytes, checked the Info section and Quick Look card, and exercised
 the move-in prompt — cancelling it rather than booting a whole 68k
 engine inside a screenshot test.
 
-## One deliberate hole
+## "Finish all phases"
 
-Phase 1's folded records don't reach the guest yet: the mirror copies
-data-fork bytes only, so a folded APPL is metadata-rich host-side but
-fork-less in the running Mac until phase 3's `pcvfs` factory (or its
-plan-B translation) lands. That's the phasing working as designed —
-metadata and UX first, engine round-trip next — but it's worth saying
-out loud so nobody files "my imported app won't launch in Executor" as
-a bug against this PR.
+Eric's next message was four words — *finish all phases, don't stop* —
+so the session kept going through the rest of the plan:
+
+**Phase 2, real icons.** A resource-map parser (`resource-fork.ts`,
+with its own deterministic builder for fixtures), the icon-family
+decoders (`mac-icons.ts` — ICN#'s 1-bit + mask, icl4/icl8 against the
+documented QuickDraw CLUTs, the 16px ics family), BNDL→FREF resolution
+for an application's own icon, and custom-icon families at id −16455.
+The glyph system grew one spec kind — `{ fileImg }`, rendered
+`image-rendering: pixelated` — and `upgradeGlyphWhenDetected` learned
+that a plugin's raster icon outranks a class glyph. PNG encoding is a
+30-line OffscreenCanvas helper, deliberately *not* a worker: every
+decode is bounded (≤48×48 RGBA), squarely inside the workers rule's
+~50ms carve-out.
+
+**Phase 3, the guest bridge — plan B.** The `pcvfs` engine factory
+needs an emscripten rebuild this sandbox can't do, so the fallback the
+plan kept "as insurance" shipped instead: the Executor driver now
+materializes each record's xattrs as BasiliskII `.finf`/`.rsrc` sidecar
+files when seeding the guest (a WebFetch of upstream's `basilisk.cpp`
+confirmed the exact contract: dotted helper dirs, a raw 16-byte FInfo,
+probe-by-existence, hidden from HFS), swallows guest-side sidecar
+writes before they can become host records, and folds them into the
+owning record's `forks.rsrc`/`macType` instead. Executor boots to a
+mounted guest window with a folded record present — verified headless,
+zero page errors.
+
+**Phase 4, the generality proof.** The pe-icons plugin: a PE parser
+that walks MZ → COFF → optional header → the three-level resource tree
+to `RT_GROUP_ICON`/`RT_ICON`, plus the ICO/DIB decoder (bottom-up BGRA,
+AND masks, the zero-alpha-32bpp repair) shared with standalone `.ico`
+files. Tested against a synthetic PE built byte-by-byte in the test
+file. It uses exactly one of the three plugin capabilities (`inspect`)
+and shares zero code with classic-mac — the architecture held.
+
+One process note for honesty: the only e2e failure of the whole run was
+self-inflicted — a leftover `w32.call(null, 0, 0)` in my *test script*
+zeroed the DIB header I'd just built, and the .ico "failed to decode"
+until I read my own fixture builder instead of suspecting the decoder.
 
 ## Lessons
 

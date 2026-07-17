@@ -14,6 +14,7 @@
 // readers are injected (`io`) — so it imports cleanly under `bun test`.
 
 import { parseMacBinary } from "./macbinary.ts";
+import { resolveMacIcon } from "./mac-icons.ts";
 
 // Finder flag bits (subset we surface).
 const FLAG_INVISIBLE = 0x4000;
@@ -86,6 +87,27 @@ function isHfsImage(head: Uint8Array | null): boolean {
   return (a === 0x42 && b === 0x44) || (a === 0x48 && b === 0x2b);
 }
 
+// The file's REAL icon, decoded from its resource fork: the custom icon
+// family (id −16455) when flagged, or an application's BNDL icon.
+// Returns a { fileImg } glyph spec, or null (caller falls back to a
+// class glyph). Bounded work — see icon-encode.ts's header; the encode
+// helper resolves null under bun (no OffscreenCanvas), keeping this
+// module headless-importable.
+async function forkIconGlyph(
+  fork: Uint8Array | null,
+  opts: { finderFlags?: number; macType?: string },
+): Promise<{ fileImg: string } | null> {
+  if (!fork || !fork.length) return null;
+  const decoded = resolveMacIcon(fork, {
+    hasCustomIcon: !!((opts.finderFlags ?? 0) & FLAG_CUSTOM_ICON),
+    isApp: opts.macType === "APPL",
+  });
+  if (!decoded) return null;
+  const { rgbaToDataUrl } = await import("../icon-encode.ts");
+  const url = await rgbaToDataUrl(decoded.rgba, decoded.size, decoded.size);
+  return url ? { fileImg: url } : null;
+}
+
 /** Provider hook for type-detect.js's chain. */
 export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<object | null> {
   // 1. A folded record — metadata is already on the record; no I/O.
@@ -100,10 +122,15 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<object
       fields["Resource Fork"] = formatBytes(rsrc.size);
     }
     flagFields(entry.finderFlags, fields);
+    let icon: object | string | null = entry.macType === "APPL" ? "px-apple" : null;
+    if (rsrc instanceof Blob && rsrc.size) {
+      const forkBytes = new Uint8Array(await rsrc.arrayBuffer());
+      icon = (await forkIconGlyph(forkBytes, entry)) ?? icon;
+    }
     return {
       mime: "application/octet-stream",
       description: describeMac(entry.macType, entry.macCreator),
-      icon: entry.macType === "APPL" ? "px-apple" : null,
+      icon,
       openWith: "executor",
       section: {
         title: "Classic Mac",
@@ -132,10 +159,20 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<object
       "Resource Fork": formatBytes(header.rsrcLength),
     };
     flagFields(header.finderFlags, fields);
+    let binIcon: object | string | null = header.type === "APPL" ? "px-apple" : null;
+    if (header.rsrcLength > 0) {
+      const forkBlob = blob.slice(header.rsrcOffset, header.rsrcOffset + header.rsrcLength);
+      const forkBytes = new Uint8Array(await forkBlob.arrayBuffer());
+      binIcon =
+        (await forkIconGlyph(forkBytes, {
+          finderFlags: header.finderFlags,
+          macType: header.type,
+        })) ?? binIcon;
+    }
     return {
       mime: "application/x-macbinary",
       description: `MacBinary — ${describeMac(header.type, header.creator)}`,
-      icon: header.type === "APPL" ? "px-apple" : null,
+      icon: binIcon,
       openWith: "executor",
       section: { title: "Classic Mac", fields },
     };

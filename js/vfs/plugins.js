@@ -73,6 +73,14 @@ const PLUGINS = [
     foldClaims: (name) => /\.bin$/i.test(name),
     module: () => import("./plugins/classic-mac/index.ts"),
   },
+  {
+    id: "pe-icons",
+    // Windows executables + standalone icons — pure-inspect (real
+    // embedded icons + header fields); routing stays with Wine's
+    // manifest openExts.
+    claims: (entry) => entryHasExt(entry, ["exe", "dll", "scr", "ico"]),
+    module: () => import("./plugins/pe-icons/index.ts"),
+  },
 ];
 
 const loaded = new Map(); // id → Promise<module>

@@ -33,6 +33,12 @@ import {
 import { installCanvasRefocus } from "../../wasm-canvas.ts";
 import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
 import { executorDecorations, MAC_DIR, MAC_DISKS_DIR } from "./settings.ts";
+import {
+  sidecarPathsFor,
+  sidecarOwnerOf,
+  encodeFInfo,
+  decodeFInfo,
+} from "../../vfs/plugins/classic-mac/basilisk-sidecars.ts";
 
 // Rootless (frameless) window mode — each Mac window becomes a real pc
 // window via the engine's pc-bridge (see rootless-window.ts). The DEFAULT;
@@ -150,14 +156,114 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
   let syncTimer: number | null = null;
   let mirror: ReturnType<typeof createVfsMirror> | null = null;
   let compositor: RootlessCompositor | null = null;
+  let sidecarUnsub: (() => void) | null = null;
+  const sidecarTimers = new Map<string, number>();
 
   function flush(m: ExecutorModule): Promise<void> {
     return new Promise((resolve) => m.FS.syncfs(false, () => resolve()));
   }
 
+  type VfsModule = typeof import("../../vfs/index.js");
+
+  // ── BasiliskII sidecar translation (phase 3 plan B; see
+  //    js/vfs/plugins/classic-mac/basilisk-sidecars.ts) ──
+  // A record's Mac xattrs (macType/macCreator/finderFlags + forks.rsrc)
+  // cross into the guest as `.finf/<Name>` + `.rsrc/<Name>` helper
+  // files, which Executor's local volume reads natively and hides from
+  // the HFS view. Host-side, sidecars never become records: guest
+  // writes to them fold back into the owning record's fields.
+
+  // Walk the Mac folder's records and materialize sidecar seed files
+  // (mirror-relative paths; writeTree creates the implied helper dirs).
+  async function collectSidecarFiles(
+    vfs: VfsModule,
+  ): Promise<{ path: string; bytes: Uint8Array }[]> {
+    const out: { path: string; bytes: Uint8Array }[] = [];
+    const walk = async (dir: string, rel: string): Promise<void> => {
+      const kids = await vfs.list(dir).catch(() => []);
+      for (const k of kids) {
+        const krel = rel ? rel + "/" + k.name : k.name;
+        if (k.type === "folder") {
+          await walk(k.path, krel);
+          continue;
+        }
+        const hasFinf = typeof k.macType === "string" && typeof k.macCreator === "string";
+        const rsrc = k.forks?.rsrc;
+        const hasRsrc = rsrc instanceof Blob && rsrc.size > 0;
+        if (!hasFinf && !hasRsrc) continue;
+        const sc = sidecarPathsFor(krel);
+        if (hasFinf) {
+          out.push({
+            path: sc.finf,
+            bytes: encodeFInfo({
+              macType: k.macType,
+              macCreator: k.macCreator,
+              finderFlags: k.finderFlags ?? 0,
+            }),
+          });
+        }
+        if (hasRsrc) {
+          out.push({ path: sc.rsrc, bytes: new Uint8Array(await rsrc.arrayBuffer()) });
+        }
+      }
+    };
+    await walk(USER_DIR, "");
+    return out;
+  }
+
+  // Debounced per-(owner,kind) fold of a guest-written sidecar into the
+  // owning record. `readSidecar` reads the sidecar's current guest
+  // bytes (null = deleted).
+  function scheduleSidecarFold(
+    vfs: VfsModule,
+    ownerRel: string,
+    kind: "rsrc" | "finf",
+    readSidecar: () => Uint8Array | null,
+  ): void {
+    const key = kind + ":" + ownerRel;
+    const prev = sidecarTimers.get(key);
+    if (prev !== undefined) clearTimeout(prev);
+    sidecarTimers.set(
+      key,
+      window.setTimeout(() => {
+        sidecarTimers.delete(key);
+        void (async () => {
+          const ownerPath = USER_DIR + "/" + ownerRel;
+          const rec = await vfs.stat(ownerPath).catch(() => null);
+          if (!rec || rec.type === "folder") return; // no owner (yet) — skip
+          const bytes = readSidecar();
+          if (kind === "rsrc") {
+            const forks: Record<string, Blob> = {};
+            for (const [name, blob] of Object.entries(rec.forks || {})) {
+              if (blob instanceof Blob) forks[name] = blob;
+            }
+            if (bytes && bytes.length) {
+              // Copy off the (possibly SAB-backed) guest view before
+              // wrapping in a Blob.
+              const copy = new Uint8Array(bytes.length);
+              copy.set(bytes);
+              forks.rsrc = new Blob([copy]);
+            } else {
+              delete forks.rsrc;
+            }
+            await vfs
+              .patch(ownerPath, { forks: Object.keys(forks).length ? forks : null })
+              .catch((e: unknown) => console.warn("[executor] rsrc fold failed:", ownerRel, e));
+          } else {
+            const info = decodeFInfo(bytes);
+            if (!info) return; // deleted/garbled finf — keep prior fields
+            await vfs
+              .patch(ownerPath, info)
+              .catch((e: unknown) => console.warn("[executor] finf fold failed:", ownerRel, e));
+          }
+        })();
+      }, 300),
+    );
+  }
+
   // The shared bridge is FS-root-relative; the mirror wants paths relative
   // to the Mac folder. Confine + remap everything to the /mac subtree.
-  function setupMirror(m: ExecutorModule): void {
+  function setupMirror(m: ExecutorModule, vfs: VfsModule): void {
     const raw = createFsBridge(m.FS, { sysDirs: SYS_DIRS });
     const sub = (rel: string): string => GUEST_PREFIX + rel;
     const strip = (p: string | null | undefined): string | null =>
@@ -176,24 +282,77 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
     });
 
     // Outbound: forward only /mac mutations, re-rooted for the mirror.
+    // Sidecar paths (.rsrc/.finf helper files) never reach the mirror —
+    // they fold into the owning record's xattrs instead, so no `.rsrc`
+    // folder or `%`-style artifact ever becomes a host record.
     interface Change {
       kind: "write" | "delete" | "move";
       path?: string;
       from?: string | null;
       to?: string | null;
     }
+    const routeSidecar = (rel: string, kind: "write" | "delete"): boolean => {
+      const sc = sidecarOwnerOf(rel);
+      if (!sc) return false;
+      if ("owner" in sc) {
+        scheduleSidecarFold(vfs, sc.owner, sc.kind, () =>
+          kind === "delete" ? null : raw.readFile(sub(rel)),
+        );
+      }
+      return true; // sidecar (or the helper dir itself): swallow
+    };
     raw.installTracking((c: Change) => {
       if (c.kind === "move") {
         const from = strip(c.from);
         const to = strip(c.to);
+        // A move touching a sidecar folds both endpoints (delete-at-from,
+        // write-at-to); ordinary moves forward to the mirror.
+        const fromSc = from ? routeSidecar(from, "delete") : false;
+        const toSc = to ? routeSidecar(to, "write") : false;
+        if (fromSc || toSc) return;
         if (from || to) mirror?.onChange({ kind: "move", from, to });
         return;
       }
       const path = strip(c.path);
-      if (path) mirror?.onChange({ kind: c.kind, path });
+      if (!path) return;
+      if (routeSidecar(path, c.kind)) return;
+      mirror?.onChange({ kind: c.kind, path });
     });
 
     mirror.install(); // inbound: Filer-side changes → live FS
+
+    // Inbound sidecars: a Filer/plugin-side change to a record's Mac
+    // xattrs pushes fresh .finf/.rsrc files into the running guest
+    // (bridge writes are suppression-wrapped, so nothing echoes back).
+    const pushSidecars = async (path: string): Promise<void> => {
+      const rel = path.slice(USER_DIR.length + 1);
+      if (!rel || rel.includes("/.")) return;
+      const sc = sidecarPathsFor(rel);
+      const rec = await vfs.stat(path).catch(() => null);
+      if (!rec || rec.type === "folder") {
+        raw.removePath(sub(sc.rsrc));
+        raw.removePath(sub(sc.finf));
+        return;
+      }
+      if (typeof rec.macType === "string" && typeof rec.macCreator === "string") {
+        raw.writeFile(
+          sub(sc.finf),
+          encodeFInfo({
+            macType: rec.macType,
+            macCreator: rec.macCreator,
+            finderFlags: rec.finderFlags ?? 0,
+          }),
+        );
+      }
+      const rsrc = rec.forks?.rsrc;
+      if (rsrc instanceof Blob && rsrc.size > 0) {
+        raw.writeFile(sub(sc.rsrc), new Uint8Array(await rsrc.arrayBuffer()));
+      }
+    };
+    sidecarUnsub = vfs.subscribe(USER_DIR + "/", (evt: { path: string }) => {
+      if (!module) return;
+      void pushSidecars(evt.path).catch(() => {});
+    });
   }
 
   // One-time migration: a pre-#632 install's /Home/Mac moves (inode-
@@ -233,6 +392,14 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
         console.warn("[executor]", USER_DIR, "import failed:", e);
         return [] as { path: string; bytes: Uint8Array }[];
       });
+      // Records carrying Mac xattrs seed .finf/.rsrc sidecars alongside
+      // their data forks, so the guest sees real type/creator + forks.
+      const vfsMod: VfsModule = await import("../../vfs/index.js");
+      const sidecars = await collectSidecarFiles(vfsMod).catch((e: unknown) => {
+        console.warn("[executor] sidecar seed failed:", e);
+        return [] as { path: string; bytes: Uint8Array }[];
+      });
+      userFiles.push(...sidecars);
       // The disk-image drop folder must exist so it's discoverable in Filer
       // and present in the guest for the MacVolumes scan.
       await ensureVfsDir(DISKS_DIR).catch(() => {});
@@ -310,7 +477,7 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
 
       // Live two-way Mac-folder ↔ vol:/mac mirror. Installed after boot so
       // the preRun seed isn't echoed back out as guest writes.
-      setupMirror(module);
+      setupMirror(module, vfsMod);
 
       // Periodic pref flush (cheap: IDBFS diffs mtimes).
       syncTimer = window.setInterval(() => {
@@ -343,6 +510,10 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
 
     compositor?.dispose();
     compositor = null;
+    sidecarUnsub?.();
+    sidecarUnsub = null;
+    for (const t of sidecarTimers.values()) clearTimeout(t);
+    sidecarTimers.clear();
     suppressTeardownErrors(2500);
     // Flush the mirror BEFORE the threads die — capture reads off the live FS.
     const mm = mirror;

@@ -12,11 +12,10 @@ the same design — a **PE resource plugin** that extracts the embedded icon
 from Windows `.exe`/`.dll`/`.scr` files (and standalone `.ico`) so they show
 their real icon in Filer. Same hooks, zero shared code with the Mac plugin.
 
-## The core model decision: xattrs, not sibling files
+## The core model: xattrs — and no AppleDouble anywhere in host code
 
 A classic Mac file is **one VFS record** carrying its Mac metadata as extra
-record fields ("xattrs"), not a data file paired with an AppleDouble
-`%Name` sibling:
+record fields ("xattrs"):
 
 ```
 { id, name, type: "file", blob, mime, …,
@@ -29,18 +28,27 @@ record fields ("xattrs"), not a data file paired with an AppleDouble
   streams; `rsrc` is just the name the Mac plugin uses. This is also what
   macOS itself does — on native filesystems the resource fork *is* an
   xattr (`com.apple.ResourceFork`); AppleDouble only exists for foreign
-  filesystems. Modeling sibling pairs would model the workaround, not the
-  thing.
+  filesystems.
 - userFS records are schemaless IDB objects already (stickies hang
   `x/y/w/h/color` on records; Blobs structured-clone into IDB), so this
   costs the storage layer nothing.
 
+**Decided (Eric): no AppleDouble support in host code, period.** pc never
+parses, emits, pairs, hides, or otherwise understands `%Name`/`._Name`
+sibling files. There is no `appledouble.ts`, no listing decoration, no
+companion hiding, no fold-of-siblings. A file named `%Foo` or `._Foo` that
+finds its way into the VFS is just an ordinary visible file with a funny
+name — exactly what it is today. This works because the one place fork
+bytes must take a file shape — inside Executor's guest filesystem — has a
+simpler native format available (the BasiliskII `.rsrc`/`.finf` layout, see
+the mirror section), and because the canonical way Mac software arrives is
+**HFS disk images**, where forks are intact inside the image and never
+touch the host file model at all.
+
 What the single-record model buys (verified against the code):
 
 - **Mutations are atomic by construction.** Move/copy/rename/trash touch
-  one record — no companion-path loop in the dispatcher, no `%Old`→`%New`
-  rename mapping, no orphaned-fork bugs. (This deletes the largest,
-  riskiest core hook from the first draft of this plan.)
+  one record — no companion machinery anywhere.
 - `copy()` in `js/vfs/index.js` already spreads the whole record minus
   inode fields — fork + type/creator ride a copy with **zero changes**.
 - Version history snapshots the full prior record, so forks are covered.
@@ -48,20 +56,29 @@ What the single-record model buys (verified against the code):
   `js/vfs/versions-policy.js` so a fork-only write *triggers* a snapshot.
 - The Info window (`js/properties-window.js`) auto-renders unknown record
   fields, so the metadata surfaces for free.
-- Nothing to hide in /Home — Filer shows one file because there *is* one.
+- Nothing is ever hidden — Filer shows one file because there *is* one.
 
-**AppleDouble survives only as an interchange codec at four boundaries**
-(detailed below): ingest of files from the wild, the Executor guest
-mirror, export back to the outside world, and read-only mounts whose
-records we can't rewrite.
+What dropping AppleDouble costs (accepted):
+
+- Zips/folders dragged from a modern Mac may contain `._*` entries; their
+  forks are not recovered and the `._` files show as visible clutter
+  (deletable, harmless). Classic software doesn't arrive that way — disk
+  images are the path, and help.md already says so.
+- Legacy `%` pairs already in the Mac folder from prior Executor use stay
+  exactly as they are today: two plain files host-side, still understood
+  as a fork pair *in-guest* (Executor's own AppleDouble handler remains
+  compiled into the engine — "no AppleDouble" is about *our* code, not
+  about ripping it out of Executor). No migration, no special casing.
+- Plain drag-out/zip export doesn't preserve forks (same as copying a Mac
+  file to any foreign filesystem). A "save as MacBinary" exporter is a
+  possible follow-up, not v1.
 
 ## Where we are today (the seams already half-exist)
 
-- **Executor already speaks AppleDouble** — in-guest. A file named `%MyApp`
-  next to `MyApp` is its resource fork; BasiliskII `.rsrc`/`.finf` sibling
-  folders work too (`js/apps/executor/help.md`). The host VFS knows
-  nothing: `%MyApp` shows up in Filer as a meaningless second file, and a
-  host-side rename of one half silently orphans the other.
+- **Executor 2000's local volume has pluggable metadata handlers** — it
+  natively understands both AppleDouble `%` siblings and BasiliskII-style
+  `.rsrc`/`.finf` folders (`js/apps/executor/help.md`,
+  `vendor/executor/SOURCE.md`). The host VFS knows nothing of either.
 - **Type/creator is already pc's open model.** `js/file-opener.js` resolves
   `entry.creator` → `opens`/`openMimes`/`openExts` — the classic Mac model,
   minus actual OSType codes. Wine already claims `.exe`/`.scr`, DOSBox
@@ -73,71 +90,53 @@ records we can't rewrite.
   detection lands. This is exactly the channel plugin metadata needs — it's
   just not pluggable yet (hard-wired to libmagic, and it can only pick from
   five mime-family glyphs, not supply a raster icon).
-- **Per-mount xattr overlay** — `vfs/index.js` mounts already stamp extra
-  fields onto entries (`overlayMissing`). Decoration-at-listing-time
-  precedent.
 - **Pure-leaf parser precedent** — `js/vfs/iso9660.ts` (bun-tested,
-  browser-free) is the template for the AppleDouble/resource-fork/PE
-  parsers.
+  browser-free) is the template for the MacBinary/resource-fork/PE parsers.
 
-So the plan is less "build a plugin system" than "lift two hard-wired
-behaviors into a registry, add one storage convention, then write two
+So the plan is less "build a plugin system" than "lift one hard-wired
+behavior into a registry, add one storage convention, then write two
 registrants."
 
 ## The plugin surface (`js/vfs/plugins.js`)
 
 A tiny registry, VFS-adjacent but format-agnostic. Nothing in it mentions
 Mac, PE, forks-the-format, or icons-the-format — only generic
-capabilities:
+capabilities. Deliberately minimal: capabilities exist only where a real
+registrant needs them (project ethos), and after the no-AppleDouble
+decision only two are needed:
 
 ```js
 registerVfsPlugin({
   id: "classic-mac",
 
-  // ── Sync, cheap, name/shape-based. Runs on every list()/stat(). ──
-
-  // Rewrite a directory listing — used ONLY for read-only mounts (and
-  // not-yet-folded stragglers on writable ones): pair + hide sibling
-  // container files, stamp derived fields onto the survivor. Pure
-  // function of the entry list — no I/O allowed.
-  decorateListing(dirPath, entries) => entries,
-
-  // ── Ingest folding. Runs where foreign files enter the VFS. ──
-
-  // Given a batch of incoming files (names + byte accessors), fold
-  // container/sibling representations into single records-with-xattrs:
-  // returns write plans ({ name, blob, fields, forks }) plus which
-  // inputs were consumed. Used by external drop, archive extraction,
-  // and the guest-mirror flush.
-  foldIngest(batch) => Promise<FoldPlan | null>,
-
-  // ── Async, content-based. Runs through the shared metadata
-  //    channel (lazy, off-thread, session-cached). ──
-
-  // Does this plugin want to look at this entry at all? Cheap gate:
-  // extension / name pattern / stamped fields. No I/O.
+  // Cheap gate: does this plugin want to look at this entry at all?
+  // Extension / stamped-field test. No I/O.
   claims(entry) => boolean,
 
   // Read the record's bytes/forks via the injected reader and return
   // generic metadata: { mime?, kind?, description?, fields?, icon?,
   // openWith? }. `icon` is a glyph spec — including a raster
   // { fileImg: dataUrl }. `fields` is a label→value map for Info.
+  // Runs through the shared metadata channel (lazy, off-thread,
+  // session-cached).
   inspect(entry, io) => Promise<Inspection | null>,
 
-  // ── Export. Runs where records leave the VFS. ──
-
-  // Serialize a record's xattrs/forks back into an interchange shape
-  // (sibling files or a container) for OS drag-out / zipping / the
-  // guest mirror. Inverse of foldIngest.
-  materialize(record) => Promise<[{ name, bytes }]> | null,
+  // Optional: fold a single-file container arriving at an ingest
+  // boundary (external drop, archive extraction) into a record with
+  // xattrs — MacBinary .bin → { blob, fields, forks }. One input file,
+  // one record out; there is NO multi-file/sibling folding.
+  foldIngest(name, bytes) => Promise<FoldPlan | null>,
 })
 ```
 
+(Listing decoration, sibling pairing/hiding, and a `materialize` export
+hook existed in earlier drafts and are **gone** — they only served
+AppleDouble.)
+
 Registration is **lazy in the app-registry style**: what registers at boot
-is a feather-weight manifest — `id`, the `claims`/`decorateListing`
-matchers (pure name tests), and a `() => import("./plugins/<id>/index.ts")`
-thunk for the heavy half (`foldIngest`/`inspect`/`materialize`). Listing
-decoration must not cost a module fetch; parsing may.
+is a feather-weight manifest — `id`, the `claims` matchers (pure name
+tests), and a `() => import("./plugins/<id>/index.ts")` thunk for the
+heavy half (`inspect`/`foldIngest`).
 
 ### Hook points in core (the complete list)
 
@@ -147,20 +146,7 @@ decoration must not cost a module fetch; parsing may.
    `readBlob` so consumers don't reach into record fields (per the storage
    abstraction rule). No dispatcher logic changes — schemaless records
    already carry it through write/copy/patch.
-2. **`list()` / `stat()` in `js/vfs/index.js`** — after
-   `reshape`/`mergeDerived`, run entries through each registered
-   `decorateListing`. The only dispatcher-body change, same shape as the
-   existing xattr overlay. In steady state it only does work on read-only
-   mounts (ISOs, network peers, host folders) — writable records were
-   folded at ingest and have no siblings. `stat()` on a hidden companion
-   still resolves — hiding is a stamped `companionOf` field the shell
-   surfaces filter on, not an ENOENT.
-3. **Ingest seams call `foldIngest`** — `js/external-drop.js` (OS drops),
-   Archiver's extraction path, and the guest-mirror flush
-   (`applyMirrorJob` in `js/wasm-fs/index.ts`, via an opt-in hook the
-   Executor driver enables). Each already batches incoming files; the
-   fold runs on the batch before records are written.
-4. **The metadata channel: generalize `js/type-detect.js`** into a
+2. **The metadata channel: generalize `js/type-detect.js`** into a
    provider chain. `detectEntry(entry)` becomes: for each plugin whose
    `claims()` passes → `inspect()`; libmagic stays as the built-in
    terminal provider. Cache exactly as today (`id:size` key, in-flight
@@ -168,7 +154,11 @@ decoration must not cost a module fetch; parsing may.
    unknown-file card, `upgradeGlyphWhenDetected`, file-opener's sniff
    fallback — inherits plugin results with **no changes to their call
    sites**.
-5. **Icon pipeline, two small changes in `js/icon-glyph.js`**:
+3. **Ingest seams call `foldIngest`** — `js/external-drop.js` (OS drops)
+   and Archiver's extraction path offer each incoming file to the plugins;
+   a fold replaces that one file's write with the plan's record. Single
+   file in, single record out.
+4. **Icon pipeline, two small changes in `js/icon-glyph.js`**:
    - `paintGlyph` grows one glyph kind: `{ fileImg }` — a raster icon
      rendered as-is (like `avatarImg`) plus `image-rendering: pixelated`
      (a 32×32 ICN# or ICO must upscale chunky, not blurry).
@@ -178,44 +168,37 @@ decoration must not cost a module fetch; parsing may.
      three call sites. Loosen its early-exit (today it bails when the
      glyph is already non-generic — a plugin icon should also beat the
      mime-family icon).
-6. **Open routing — no new concept.** Plugins express "open me with X" via
+5. **Open routing — no new concept.** Plugins express "open me with X" via
    the existing model: `inspect()` may return `openWith: "<appId>"`;
    file-opener's sniff fallback (`sniffEntryMime` call site) checks it
    after `appForMime`. The Mac plugin returns `openWith: "executor"` for
    Mac apps/documents; the PE plugin returns nothing (Wine's `openExts`
    already routes `.exe`).
-7. **Export seams call `materialize`** — OS drag-out and Archiver's
-   compression path ask plugins to expand a record before serializing, so
-   forks survive the round trip instead of being silently dropped.
-8. **Info window** — `js/properties-window.js` renders `inspection.fields`
+6. **Info window** — `js/properties-window.js` renders `inspection.fields`
    as its own titled section ("Classic Mac", "Windows Executable") when
    the metadata channel has (or lazily produces) a result for the entry.
    One generic section renderer; labels come from the plugin.
-9. **Quick Look** — nothing new needed for v1: the unknown-file card
+7. **Quick Look** — nothing new needed for v1: the unknown-file card
    already consumes `detectEntry` and will show the plugin's description +
    icon. A richer per-plugin renderer (resource-fork browser) is a later
    opt-in via the existing per-type renderer table.
 
-No mutation hooks at all: writable records are single records, and
-read-only mounts can't mutate — the read-only residual needs only
-decoration.
+No listing hooks, no mutation hooks, no hiding — the dispatcher body is
+untouched except for nothing at all: every hook above lives in the
+metadata/ingest/icon layers around the VFS, not in `vfs/index.js`.
 
 ## Plugin #1: `classic-mac` (`js/vfs/plugins/classic-mac/`)
 
 ### Pure parser leaves (bun-tested, browser-free)
 
-- **`appledouble.ts`** — parse **and emit** the AppleDouble container
-  (magic `0x00051607`, version 2): entry table → **Finder Info**
-  (type/creator OSTypes, Finder flags: `kIsInvisible`, `kHasCustomIcon`)
-  and **Resource Fork** extents. Handles both the `%` (Executor/netatalk)
-  and `._` (macOS-on-foreign-FS) sibling flavors — same container format,
-  different naming. The emitter is what `materialize` and the guest mirror
-  use.
 - **`macbinary.ts`** — MacBinary I/II header sniff + decode (single-file
   container: header carries type/creator, then data + resource forks).
-  `.bin` downloads from Macintosh Garden are this.
+  `.bin` downloads from Macintosh Garden are this. The one container
+  format we parse — it's a genuinely single-file interchange format, so it
+  folds to one record with no sibling semantics.
 - **`resource-fork.ts`** — resource map parser: enumerate types/IDs/names,
-  extract a resource's bytes. (Read-only; no writer.)
+  extract a resource's bytes. Operates on fork *bytes* wherever they live
+  (a record's `forks.rsrc`, a MacBinary segment). Read-only; no writer.
 - **`mac-icons.ts`** — decode the classic icon family: `ICN#` (32×32 1-bit
   + mask), `icl4`/`icl8` (4/8-bit color w/ the standard CLUTs), `ics#`/
   `ics4`/`ics8` (16×16). Resolve an *application's* own icon via
@@ -223,43 +206,26 @@ decoration.
   ID −16455 when `kHasCustomIcon` is set). Output: RGBA pixels + size —
   PNG/data-URL encoding happens host-side (one shared helper; parser
   stays DOM-free).
+- **`finder-info.ts`** — encode/decode the tiny BasiliskII `.finf` Finder
+  info struct (type/creator/flags as a fixed ~16-byte record). Used only
+  by the Executor mirror translation; trivially small.
 
-Test fixtures: tiny hand-built AppleDouble/MacBinary files generated by a
+Test fixtures: tiny hand-built MacBinary/fork files generated by a
 `scripts/build-mac-fixtures.mjs` (we control every byte, same posture as
 the ISO builder), plus one or two real freeware binaries checked in under
 `test-fixtures/` if licensing is clean.
 
 ### Behavior
 
-- **`foldIngest`** — the pairing knowledge, applied once at the boundary:
-  `%Name`/`._Name` + sibling `Name` → one record (`fields` from Finder
-  Info, `forks.rsrc` from the fork extent); `.rsrc`/`.finf` folders fold
-  their per-file contents onto the parent dir's files; `.bin` MacBinary
-  unpacks to one record. Orphan forks (no data sibling) are left alone as
-  plain files — visible, deletable, honest.
-- **`decorateListing`** — the same pairing, virtually, for read-only
-  mounts (a mounted ISO/HFS image full of `._` files, a peer's shared
-  folder) and for legacy `%` pairs on writable mounts. Stamps
-  `hasResourceFork`/`macType` hints on the data entry, `companionOf` on
-  the fork entry. **Decided: existing pairs are never folded in place** —
-  only new ingest produces folded records, so decoration is the permanent
-  representation for legacy pairs, not a transition state.
-  - **Consequence to resolve:** with no fold and no mutation-companion
-    hook, renaming/trashing a legacy pair's data file in Filer would
-    still orphan its hidden `%` fork — the original bug, surviving for
-    exactly the legacy population. Two candidate fixes, decision pending:
-    (a) *fold-on-mutation* — a mutation hitting a decorated pair folds it
-    into one record first, then mutates (no proactive scanning; the pair
-    only converts when the user acts on it); or (b) a shell-level
-    ride-along where Filer/Desktop apply the same op to `companionOf`
-    entries. (a) is less machinery and self-heals the legacy population;
-    (b) keeps sibling files byte-identical forever.
-- **`claims`** — records with `forks.rsrc`/`macType`, entries stamped by
-  decoration, and standalone suspects by extension: `.bin`, `.sit`,
-  `.hqx`, `.img`/`.dsk`/`.hfv` (HFS images — metadata only for now;
-  mounting is a later phase).
-- **`inspect`** — from the record's fields + fork (or, on read-only
-  mounts, the sibling via the injected reader): return
+- **`claims`** — records carrying `forks.rsrc`/`macType`, plus standalone
+  suspects by extension: `.bin` (MacBinary), `.sit`, `.hqx` (identify +
+  describe only), `.img`/`.dsk`/`.hfv` (HFS images — metadata only for
+  now; mounting is a later phase).
+- **`foldIngest`** — MacBinary only: a dropped/extracted `.bin` becomes
+  one record (`blob` = data fork, `fields` from the header,
+  `forks.rsrc`). Nothing else folds; `._`/`%` files in a dropped batch
+  are written through as the plain files they are.
+- **`inspect`** — from the record's fields + fork: return
   - `fields`: Type `APPL`, Creator `MSWD`, kind string, fork sizes, flags;
   - `description`: "Classic Mac application" / "MacWrite document" …;
   - `icon`: custom icon if flagged; else for `APPL` the app's own BNDL
@@ -268,35 +234,49 @@ the ISO builder), plus one or two real freeware binaries checked in under
   - `openWith: "executor"` for `APPL` and for documents (Executor is the
     only thing that can run them).
   Resource parsing runs **in a worker** (below).
-- **`materialize`** — record → `[{ Name, bytes }, { %Name, bytes }]`
-  (AppleDouble emit), used by export and the guest mirror.
-- **Executor mirror translation** (Executor-side code, not VFS core —
-  `executor-window.ts` / a `createVfsMirror` hook): on seed/push into the
-  guest, `materialize` records into `Name` + `%Name` pairs; on flush out,
-  `foldIngest` guest-written `%` files back into the record's
-  `forks.rsrc`. Until this lands, guest-written `%` files simply appear as
-  records and decoration pairs them — graceful degradation, no flag day.
 - **Executor handoff** — Executor's `openFile(entry)` grows a real
   implementation: if the entry isn't in the Mac folder, prompt to **move**
   it in (one record — the fork rides the move; move, not copy, so there's
   no diverging duplicate), then boot/focus the Mac. Entries on read-only
   sources (mounted ISOs, network peers) fall back to copy — a move is
-  impossible there. **Decided: no in-guest auto-launch** — landing in the
-  booted Mac with the file present (the user opens it in Executor's
-  Browser) is the contract; a launch-injection bridge is explicitly out
-  of scope here — tracked as follow-up in issue #638.
+  impossible there. **No in-guest auto-launch in v1** — the user opens it
+  from Executor's Browser; auto-launch is ticketed as issue #638.
 - **The Mac folder relocates: `/Home/Mac` → `/Home/Library/Mac`**
-  (decided). This matches the app-managed-location pattern
-  (`/Home/Library/Discs`, `/Home/Library/Machines`): the Mac's disk is
-  Executor's managed data, not loose home clutter. Mechanics: add
+  (decided). Matches the app-managed-location pattern
+  (`/Home/Library/Discs`, `/Home/Library/Machines`). Mechanics: add
   `/Home/Library/Mac` to `USER_WRITABLE_EXCEPTIONS` in `js/vfs/index.js`
   (drops into it via Filer must keep working), change `USER_DIR` in
   `executor-window.ts` (+ `DISKS_DIR`), one-time boot migration that
   moves an existing `/Home/Mac`'s contents, and update
   `js/apps/executor/help.md`.
-- **Non-goals for v1**: editing type/creator from Info, `.sit`/`.hqx`
-  extraction (Archiver follow-up), mounting HFS images in the *host* VFS
-  (Phase 5 stretch).
+
+### The Executor mirror — forks cross as the BasiliskII layout, not AppleDouble
+
+The guest filesystem is just files, so fork bytes must take *some* file
+shape inside Executor's MEMFS. Executor 2000's local volume supports the
+**BasiliskII `.rsrc`/`.finf` directory layout natively**: `.rsrc/<Name>`
+is the resource fork as **raw bytes** (no container format — zero
+parsing) and `.finf/<Name>` is a small fixed Finder-info struct. So the
+mirror translation (Executor-side code in `executor-window.ts` /
+`createVfsMirror` hooks — not VFS core) is:
+
+- **Inbound (VFS → guest):** a record with `forks.rsrc`/`macType`
+  materializes as `Name` + `.rsrc/Name` (byte-copy) + `.finf/Name`
+  (struct encode). Trivial.
+- **Outbound (guest → VFS):** mirror flushes touching `.rsrc/<Name>` or
+  `.finf/<Name>` fold into the owning `Name` record's `forks.rsrc` /
+  `macType`+`macCreator` fields instead of creating host records. Also
+  trivial — the `.rsrc` bytes ARE the fork.
+- **To verify, likely one small engine patch:** which metadata handler
+  Executor 2000 picks when a Mac app *creates a new* forked file on the
+  volume. If new files default to the AppleDouble handler (`%Name`), flip
+  the default to the BasiliskII handler for our build (we already carry
+  source patches — `vendor/executor/patches/`), so `%` files never come
+  into existence on the mirrored volume at all.
+- **Legacy `%` pairs** already on the volume pass through the mirror
+  byte-for-byte in both directions as the plain files they are; Executor's
+  own AppleDouble handler keeps honoring them in-guest. Host-side they
+  remain two visible files — unchanged from today, no machinery.
 
 ## Plugin #2: `pe-icons` (`js/vfs/plugins/pe-icons/`)
 
@@ -315,15 +295,16 @@ The generality proof, and directly useful — Wine/DOSBox dirs full of
 - **`inspect`**: `icon: { fileImg }`, `fields` (machine, subsystem,
   linker era — fun Info content), no `openWith` (Wine's manifest already
   owns `.exe`/`.scr`).
-- Uses no fold/materialize/decoration at all — a pure-inspect plugin,
-  which is itself a useful data point that the capabilities compose à la
-  carte.
+- A pure-inspect plugin — uses no `foldIngest` at all, a useful data point
+  that the capabilities compose à la carte.
 - Non-goal: `.lnk` parsing, version-info strings — trivial follow-ups on
   the same parser if wanted.
 
 Future registrants this architecture invites (not in scope, listed to
-sanity-check the seams): Amiga `.info` sibling icons (a fold/decorate
-format, like Mac), XDG `.desktop` launchers, ELF branding, ROM box art.
+sanity-check the seams): XDG `.desktop` launchers, ELF branding, ROM box
+art. (Amiga `.info` sibling icons would need a pairing capability we
+deliberately don't have — if that day comes, it gets designed with its
+real caller, not speculatively.)
 
 ## Compute & caching discipline
 
@@ -333,53 +314,50 @@ format, like Mac), XDG `.desktop` launchers, ELF branding, ROM box art.
   and gets `{ id, inspection }` back, transferring pixel buffers. Lazy
   spawn on first `inspect`, macintalk-style death handling. Plugins read
   bounded slices (`readBlob(path).slice(...)`, `readFork(...)`) —
-  AppleDouble headers are tiny; icon resources are KBs; never pull a whole
+  MacBinary headers are tiny; icon resources are KBs; never pull a whole
   `.dsk` onto any thread.
 - **Session cache** exactly as `type-detect.js` today (`id:size`,
   in-flight dedup). **Decided: session-only at ship.** An IDB side-cache
   for extracted icon PNGs keyed by `(id, size)` stays on the shelf as a
   follow-up if cold-boot re-extraction proves noticeably slow — and if it
-  comes, it's deliberately a cache, never a stamp on the record itself
-  (records on read-only mounts can't take writes, and decoration must not
-  tangle with user data).
+  comes, it's deliberately a cache, never a stamp on the record itself.
 
 ## Phasing (each phase lands green + demoable on its own)
 
-1. **Storage convention + ingest folding.** The `forks` record convention
-   (+ the `CONTENT_FIELDS` one-liner, `readFork`); plugin registry with
-   `foldIngest` + `decorateListing`; classic-mac's fold wired into
-   external-drop; decoration pairs/hides legacy `%` pairs and read-only
-   mounts (permanently — no in-place fold, per the decision above);
-   folder-view/desktop honor `companionOf`; whichever legacy-pair
-   mutation fix is chosen (fold-on-mutation vs. shell ride-along). Unit
-   tests for fold/pairing; Playwright: drop a `Name`+`._Name` pair → one
-   Filer entry; a legacy pair renames/trashes without orphaning.
-   *(User-visible: fork clutter disappears and pairs stop getting
-   orphaned.)*
-2. **Metadata channel + Executor handoff.** Provider chain in
-   type-detect; `inspect` worker; AppleDouble + MacBinary parsing;
-   type/creator in Info + Quick Look description; `openWith` fallback
-   routes Mac files to Executor with the move-in prompt; the
-   `/Home/Library/Mac` relocation + migration.
-3. **Icons.** `resource-fork.ts` + `mac-icons.ts`; `{ fileImg }` glyph
+1. **Storage convention + metadata channel.** The `forks` record
+   convention (+ the `CONTENT_FIELDS` one-liner, `readFork`); plugin
+   registry (`claims`/`inspect`/`foldIngest`); provider chain in
+   type-detect; `inspect` worker; MacBinary parsing + `.bin` ingest fold;
+   type/creator in Info + Quick Look description; `openWith` routes Mac
+   files to Executor with the move-in prompt; the `/Home/Library/Mac`
+   relocation + migration. *(User-visible: a `.bin` drop becomes one real
+   Mac file; Info shows Type/Creator; double-click offers to move it into
+   the Mac.)*
+2. **Icons.** `resource-fork.ts` + `mac-icons.ts`; `{ fileImg }` glyph
    kind + pixelated rendering; custom icons and APPL BNDL icons paint in
    Filer/Desktop/Quick Look/file picker.
-4. **Executor round-trip + export.** `materialize` (AppleDouble emit);
-   mirror translation in the Executor driver (guest sees `%` pairs, host
-   sees one record); OS drag-out / Archiver zip preserve forks.
-5. **PE plugin.** `pe-resources.ts`/`ico.ts` + fixtures; `.exe`/`.dll`/
+3. **Executor mirror round-trip.** `.rsrc`/`.finf` ↔ `forks`/`macType`
+   translation in the Executor driver; verify (and if needed patch) the
+   engine's default metadata handler for newly created files so `%` never
+   appears on the mirrored volume. *(User-visible: a file saved by a Mac
+   app is ONE host record with its fork attached — and it round-trips.)*
+4. **PE plugin.** `pe-resources.ts`/`ico.ts` + fixtures; `.exe`/`.dll`/
    `.ico` icons in Filer. Proves no seam grew Mac-shaped.
-6. **Stretch (separate proposals):** host-side HFS volume mounting
+5. **Stretch (separate proposals):** host-side HFS volume mounting
    (`hfs.ts` read-only backend à la `iso9660.ts`, double-click a `.dsk` to
    browse it in Filer with forks intact); a "rebuilt Desktop file" —
    scan installed APPLs' BNDLs to give *documents* their creator's doc
-   icon; resource-fork browser in Quick Look; `.sit`/`.hqx` in Archiver.
+   icon; resource-fork browser in Quick Look; MacBinary *export* ("save as
+   .bin" so forks survive drag-out); `.sit`/`.hqx` in Archiver.
 
 ## Decisions (Eric, 2026-07-17)
 
-1. **Existing `%` pairs are never folded in place** — only new ingest
-   produces folded records; decoration is the legacy pairs' permanent
-   representation.
+1. **No AppleDouble support in host code at all** — no parsing, pairing,
+   hiding, or emitting of `%`/`._` siblings anywhere in pc. They're plain
+   visible files. Forks cross the Executor mirror via the BasiliskII
+   `.rsrc`/`.finf` layout instead (raw bytes — no container format).
+   MacBinary (a single-file format) remains the one Mac container pc
+   parses.
 2. **Icon cache is session-only at ship** — IDB persistence only if
    cold-boot extraction proves slow in practice.
 3. **Opening a Mac file outside the Mac folder: prompt, then MOVE it in**
@@ -390,11 +368,18 @@ format, like Mac), XDG `.desktop` launchers, ELF branding, ROM box art.
    is the contract; the user opens it from Executor's Browser. Auto-launch
    is a wanted follow-up, ticketed as issue #638.
 
+(Superseded from earlier drafts by decision 1: the sibling
+pairing/hiding/decoration machinery, the fold-vs-sweep question for
+legacy pairs, and the legacy-pair mutation-atomicity question — all moot
+now that siblings are just plain files.)
+
 ## Open questions
 
-1. **Legacy-pair mutation atomicity** (consequence of decision 1) —
-   fold-on-mutation vs. a shell-level companion ride-along; see the
-   `decorateListing` bullet for the trade-off.
+1. **Executor's default metadata handler for new files** — verify in the
+   engine source whether a Mac app creating a forked file on the mirrored
+   volume writes AppleDouble `%` or BasiliskII `.rsrc`/`.finf`; if the
+   former, add the small default-flip patch (`vendor/executor/patches/`).
+   Implementation-time check, phase 3.
 2. **net-fs record transit** — verify the peer-share protocol passes whole
    records (so `forks`/`macType` survive a copy from a peer's shared
    folder); if it serializes a fixed field set, add the passthrough.

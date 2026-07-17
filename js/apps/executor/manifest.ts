@@ -30,5 +30,9 @@ export const manifest = {
   // detection (openWith) / folded records' creator — this list only
   // surfaces Executor in the submenu for manual picks.
   secondaryOpens: [{ ext: ["bin", "sit", "hqx", "img", "dsk", "hfv"] }],
+  // Start-menu flyout (retired the app-wide tray icon — per-instance Executor
+  // gives every Mac app its own taskbar entry): open the Browser, the
+  // Compatibility DB, and the window-mode toggle.
+  subItems: () => import("./index.ts").then((m) => m.executorStartMenuItems()),
   module: () => import("./index.ts"),
 };

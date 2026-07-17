@@ -14,10 +14,8 @@
 // opaque, all DOM lives in executor-window.ts / rootless-window.ts.
 
 import { toolkitApp, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
-import { appWindows, quitApp, killApp, openApp, getProc } from "../../app-registry.ts";
+import { quitApp, killApp, openApp, getProc } from "../../app-registry.ts";
 import { showWindowGroup } from "../../window-actions.ts";
-import * as tray from "../../taskbar/tray.ts";
-import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import { confirmDialog } from "../../dialog.ts";
 import { buildExecutorView } from "./view.ts";
 import {
@@ -135,12 +133,10 @@ function makeOpenFile(booted: () => boolean, setStartupApp: (p: string | null) =
   };
 }
 
-const TRAY_ID = "executor";
-
 // ── Compatibility Database window (issue #597) ──
 // ARDI's old Executor Compatibility Database (598 apps, scraped from the
-// archived compat_search.php), opened from the tray menu. Owned by the
-// running executor app (app: "executor"), so Shut Down closes it too. The
+// archived compat_search.php), opened from the Start-menu Executor flyout.
+// Owned by the running executor app (app: "executor"). The
 // in-flight promise IS the cache (the concurrency-safe hand-cache shape from
 // CLAUDE.md); it clears on close so the next open mounts fresh.
 let compatWin: Promise<{ win: unknown }> | null = null;
@@ -182,14 +178,6 @@ function openCompatWindow(): void {
   });
 }
 
-// Bring every Mac window forward (relaunch + tray-click path). Raising the
-// windows focuses the front one, which re-shows the focus-gated system
-// chrome (menubar + Browser launcher band) — the way back in after the
-// chrome hid because another app was focused.
-function raiseMacWindows(): void {
-  for (const w of appWindows("executor")) showWindowGroup(w);
-}
-
 // Switch frameless ↔ framed. The mode is picked in create(), so a switch
 // is a Mac restart: quit (engine teardown) + relaunch under the new mode.
 async function switchDecorations(mode: ExecutorDecorations): Promise<void> {
@@ -209,32 +197,28 @@ async function switchDecorations(mode: ExecutorDecorations): Promise<void> {
   void openApp("executor");
 }
 
-// One tray icon for both modes: click re-fronts the Mac, the context menu
-// carries the mode toggle and Shut Down. Removed in each mode's onQuit
-// (tray icons are owned by the running app).
-function addTrayIcon(): void {
-  tray.add({
-    id: TRAY_ID,
-    label: "Executor — bring Mac windows to front",
-    icon: "px-apple",
-    onClick: raiseMacWindows,
-    onContextMenu: (e: { preventDefault(): void; clientX: number; clientY: number }) => {
-      e.preventDefault();
-      const frameless = executorDecorations() === "frameless";
-      openContextMenu(e.clientX, e.clientY, [
-        { label: "Bring Mac to Front", action: raiseMacWindows },
-        { separator: true },
-        {
-          label: frameless ? "Switch to Single Window…" : "Switch to Frameless Windows…",
-          action: () => void switchDecorations(frameless ? "framed" : "frameless"),
-        },
-        { separator: true },
-        { label: "Compatibility…", action: openCompatWindow },
-        { separator: true },
-        { label: "Shut Down", action: () => void quitApp("executor") },
-      ]);
+// Start-menu flyout for the "Executor" entry (the manifest `subItems` hook).
+// Per instance (docs/executor-per-instance-plan.md) each Mac app has its OWN
+// taskbar entry, so the old app-wide tray icon is retired; app LAUNCHING now
+// happens by double-clicking a Mac app in Filer. What's left are the two
+// system-wide actions the tray menu used to carry — the Compatibility DB and
+// the window-mode toggle — plus a way to open the bare Browser. "Bring to
+// front" (per-app taskbar entries) and "Shut Down all" (each app quits from
+// its own entry) are gone by design.
+export function executorStartMenuItems(): Array<{
+  label?: string;
+  icon?: string;
+  onClick?: () => void;
+}> {
+  const frameless = executorDecorations() === "frameless";
+  return [
+    { label: "Open Executor", onClick: () => void openApp("executor") },
+    {
+      label: frameless ? "Switch to Single Window…" : "Switch to Frameless Windows…",
+      onClick: () => void switchDecorations(frameless ? "framed" : "frameless"),
     },
-  });
+    { label: "Compatibility Database…", onClick: openCompatWindow },
+  ];
 }
 
 // Sanitize a launch key into an ASCII token safe for the window `group`
@@ -307,7 +291,6 @@ function createFramelessManager() {
       existing.driver.raise();
       return;
     }
-    const wasEmpty = instances.size === 0;
     const driver = createExecutorDriver(null, {
       onGuestExit: () => onInstanceExit(key),
       startupApp: () => startupApp,
@@ -318,7 +301,6 @@ function createFramelessManager() {
       idbfsDir: idbfsDirFor(key),
     });
     instances.set(key, { driver });
-    if (wasEmpty) addTrayIcon();
     void driver.boot().catch((err: unknown) => {
       console.error("[executor] boot failed:", err);
       onInstanceExit(key);
@@ -331,7 +313,7 @@ function createFramelessManager() {
       result = await bringFileToMac(entry as Parameters<typeof bringFileToMac>[0]);
     } catch (err) {
       console.warn("[executor] openFile move failed:", err);
-      const { alertDialog } = await import("../../dialog.js");
+      const { alertDialog } = await import("../../dialog.ts");
       await alertDialog("Couldn’t move the file into the Mac.", { title: "Executor" });
       return;
     }
@@ -358,7 +340,6 @@ function createFramelessManager() {
     isVisible: (): boolean => instances.size > 0,
     openFile: openFileImpl,
     onQuit(): void {
-      tray.remove(TRAY_ID);
       for (const inst of instances.values()) void inst.driver.teardown();
       instances.clear();
     },
@@ -401,7 +382,6 @@ function createFramed() {
     },
     {
       onShow: (inst) => {
-        addTrayIcon();
         void inst
           .driver()
           .boot()
@@ -421,7 +401,6 @@ function createFramed() {
       },
     ),
     onQuit(): void {
-      tray.remove(TRAY_ID);
       void driver?.teardown();
       driver = null;
       app.onQuit();

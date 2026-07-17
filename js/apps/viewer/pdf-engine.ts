@@ -29,7 +29,7 @@ declare global {
 // module-eval time, well before the first loadDocument() call.
 if (typeof Map.prototype.getOrInsertComputed !== "function") {
   Object.defineProperty(Map.prototype, "getOrInsertComputed", {
-    value(key: any, callback: (arg0: any) => any) {
+    value(key: unknown, callback: (key: unknown) => unknown) {
       if (this.has(key)) return this.get(key);
       const value = callback(key);
       this.set(key, value);
@@ -65,7 +65,7 @@ export function loadDocument(
   data: Uint8Array,
   { onPassword }: { onPassword?: (update: (pw: string) => void, reason: number) => void } = {},
 ) {
-  const task = getDocument({ data, ...ASSET_URLS }) as any;
+  const task = getDocument({ data, ...ASSET_URLS });
   if (onPassword) task.onPassword = onPassword;
   return task;
 }

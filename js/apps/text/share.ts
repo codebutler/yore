@@ -39,25 +39,11 @@ interface ShareHooks {
 
 // At most one Text window may be sharing globally.
 let sharedEntry: ShareEntry | null = null;
-/**
- * @type {{
- *   ydoc: any,
- *   yText: any,
- *   awareness: any,
- *   undoManager: any,
- *   transport: { leave: () => Promise<void> } | null,
- *   memberCount: number,
- *   state: string,
- *   role: string,
- *   leaving: boolean,
- *   hooks: object,
- * } | null}
- */
 let session: {
-  ydoc: any;
-  yText: any;
-  awareness: any;
-  undoManager: any;
+  ydoc: Y.Doc;
+  yText: Y.Text;
+  awareness: awarenessProtocol.Awareness;
+  undoManager: Y.UndoManager;
   transport: { leave: () => Promise<void> } | null;
   memberCount: number;
   state: string;
@@ -128,7 +114,7 @@ export async function startSharing(entry: ShareEntry, hooks: ShareHooks = {}) {
 // hostPubkey }.
 export async function startPeerSession(
   entry: ShareEntry,
-  descriptor: { roomId: any; secret: any; hostPubkey: any },
+  descriptor: { roomId: string; secret: string; hostPubkey: string },
   hooks: ShareHooks = {},
 ) {
   if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);

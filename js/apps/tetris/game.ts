@@ -7,6 +7,7 @@
 // windows don't steal the keys.
 
 import * as music from "./audio.ts";
+import type { ToyHost, CreateGameOpts } from "../../lib/toy-shell-types.ts";
 
 const COLS = 10;
 const ROWS = 20;
@@ -265,18 +266,7 @@ function dropIntervalMs(level: number) {
   return Math.max(50, 800 - (level - 1) * 60);
 }
 
-export function createGame(
-  host: {
-    getWidth: () => any;
-    getHeight: () => any;
-    ctx: any;
-    isDark: () => any;
-    requestQuit: () => void;
-    onResize: (arg0: () => void) => void;
-    registerKeyHandler: (arg0: string, arg1: (e: any) => boolean) => void;
-  },
-  opts: { onState?: (s: any) => void } = {},
-) {
+export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
   const onState = opts.onState || null;
   let board = new Uint8Array(COLS * ROWS);
   let bag: PieceName[] = [];
@@ -312,7 +302,7 @@ export function createGame(
     return PIECES[name].rots[rot & 3];
   }
 
-  function collides(name: any, rot: number, x: number, y: number) {
+  function collides(name: PieceName, rot: number, x: number, y: number) {
     const cells = cellsFor(name, rot);
     for (const [cx, cy] of cells) {
       const bx = x + cx;
@@ -525,12 +515,8 @@ export function createGame(
   }
 
   function drawBlock(
-    ctx: {
-      globalAlpha: number;
-      fillStyle: string;
-      fillRect: (arg0: number, arg1: number, arg2: number, arg3: number) => void;
-    },
-    color: any,
+    ctx: CanvasRenderingContext2D,
+    color: string,
     px: number,
     py: number,
     size: number,
@@ -550,15 +536,8 @@ export function createGame(
   }
 
   function drawGhostBlock(
-    ctx: {
-      globalAlpha: number;
-      fillStyle: any;
-      fillRect: (arg0: any, arg1: any, arg2: any, arg3: any) => void;
-      strokeStyle: any;
-      lineWidth: number;
-      strokeRect: (arg0: any, arg1: any, arg2: number, arg3: number) => void;
-    },
-    color: any,
+    ctx: CanvasRenderingContext2D,
+    color: string,
     px: number,
     py: number,
     size: number,
@@ -574,7 +553,7 @@ export function createGame(
   }
 
   function drawPiecePreview(
-    ctx: any,
+    ctx: CanvasRenderingContext2D,
     name: PieceName,
     originX: number,
     originY: number,
@@ -683,11 +662,7 @@ export function createGame(
     const previewBoxH = 80;
     const labelGap = 18;
 
-    function drawPanelSection(
-      yTop: number,
-      label: string,
-      drawInside: { (innerY: any): void; (innerY: any): void; (arg0: any): void },
-    ) {
+    function drawPanelSection(yTop: number, label: string, drawInside: (innerY: number) => void) {
       ctx.fillStyle = panelBg;
       ctx.fillRect(panelX, yTop, PANEL_W, previewBoxH + labelGap);
       ctx.strokeStyle = panelBorder;
@@ -701,13 +676,13 @@ export function createGame(
       drawInside(yTop + labelGap);
     }
 
-    drawPanelSection(0, "NEXT", (innerY: any) => {
+    drawPanelSection(0, "NEXT", (innerY: number) => {
       ensureQueue();
       const nextName = queue[0];
       if (nextName) drawPiecePreview(ctx, nextName, panelX, innerY, PANEL_W, previewBoxH);
     });
 
-    drawPanelSection(previewBoxH + labelGap + 8, "HOLD", (innerY: any) => {
+    drawPanelSection(previewBoxH + labelGap + 8, "HOLD", (innerY: number) => {
       if (hold) {
         const a = holdLocked ? 0.4 : 1;
         ctx.globalAlpha = a;
@@ -748,7 +723,7 @@ export function createGame(
   }
 
   // ── Input ────────────────────────────────────────────────────────────
-  function onKey(e: { type: string; key: string }) {
+  function onKey(e: KeyboardEvent) {
     if (e.type !== "keydown") return false;
     if (e.key === "Escape") {
       host.requestQuit?.();

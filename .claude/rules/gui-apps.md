@@ -134,8 +134,10 @@ exists belongs in `store.ts` (per-app state + operations, headless-importable
 per the bun-test rule) or a shared `js/` service: history stacks, URL
 normalization, VFS walks, publish/mirror logic, corpus lookups, persistence.
 The store exposes plain functions/signals; the view consumes them. (Issue
-#438 is the cleanup ledger — weave's mirrorTree and omnia's history living in
-view.ts are the counter-examples being unwound.)
+#438 drove this rule in: weave's mirrorTree, omnia's history, surf's URL
+parsing, and the settings panels' save/uninstall orchestration were all
+unwound into stores — the audit that closed it is the reference for what
+"model code" means here.)
 
 ## State & reactivity
 

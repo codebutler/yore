@@ -1,0 +1,120 @@
+#!/bin/bash
+# Build one or more QEMU (wasm) system-emulator targets for the Machines qemu
+# backend. Shared by build.sh (the committed x86_64 engine) and
+# scripts/build-qemu-arch-disc.mjs (the disc-packaged aarch64/riscv64 engines,
+# issue #640 — those artifacts are NOT committed; they ship as channel disc
+# packages on R2).
+#
+#   vendor/qemu/build-engine.sh <out-dir> <arch> [arch...]
+#
+# arch ∈ x86_64 | aarch64 | riscv64 (a single configure covers all requested
+# targets — common objects are shared, so building two arches is far cheaper
+# than two full builds). Per-arch firmware from the QEMU tree is copied
+# alongside the engine (x86_64: SeaBIOS/VGA roms; riscv64: OpenSBI; aarch64:
+# none — the virt machine direct-boots -kernel without firmware).
+#
+# See SOURCE.md for provenance and the patch inventory.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DIST="${1:?usage: build-engine.sh <out-dir> <arch> [arch...]}"
+shift
+ARCHES=("$@")
+[ "${#ARCHES[@]}" -ge 1 ] || {
+  echo "usage: build-engine.sh <out-dir> <arch> [arch...]" >&2
+  exit 2
+}
+WORK="${QEMU_WASM_WORK:-$(mktemp -d)}"
+QEMU_REPO="https://github.com/ktock/qemu-wasm.git"
+# Pinned fork commit (QEMU 8.2.0 + the wasm TCG backend). Bump deliberately.
+QEMU_COMMIT="0ef7b4e2814b231705d8371dd7997f5b72e70baf"
+IMAGE="qemu-wasm-buildenv"
+CONTAINER="build-qemu-wasm-pc-$(
+  IFS=-
+  echo "${ARCHES[*]}"
+)"
+
+TARGET_LIST="$(
+  IFS=,
+  printf '%s' "${ARCHES[*]/%/-softmmu}"
+)"
+
+mkdir -p "$DIST"
+
+echo "=== 1/4 toolchain image (emsdk + glib/pixman/pcre2 cross-built) ==="
+# DOCKER_BUILD_FLAGS: extra flags for every docker build (e.g. --network=host
+# in sandboxes whose dockerd runs with --iptables=false).
+docker build ${DOCKER_BUILD_FLAGS:-} -t "$IMAGE" -f "$SCRIPT_DIR/buildenv.Dockerfile" "$SCRIPT_DIR"
+
+echo "=== 2/4 qemu-wasm source @ $QEMU_COMMIT + pc patches ==="
+if [ ! -d "$WORK/qemu-wasm/.git" ]; then
+  git clone "$QEMU_REPO" "$WORK/qemu-wasm"
+fi
+git -C "$WORK/qemu-wasm" checkout "$QEMU_COMMIT"
+git -C "$WORK/qemu-wasm" apply --check "$SCRIPT_DIR/wasm-display.patch" 2>/dev/null &&
+  git -C "$WORK/qemu-wasm" apply "$SCRIPT_DIR/wasm-display.patch" ||
+  echo "(patch already applied)"
+
+# meson wrap subprojects can't git-init inside the read-only bind mount, so
+# fetch them on the host at the wrap-pinned revisions (+ packagefiles overlay).
+fetch_subproject() {
+  local name="$1"
+  local dir="$WORK/qemu-wasm/subprojects/$name"
+  [ -d "$dir" ] && return 0
+  local wrap="$WORK/qemu-wasm/subprojects/$name.wrap"
+  local url rev
+  url=$(grep -oP 'url = \K.*' "$wrap")
+  rev=$(grep -oP 'revision = \K.*' "$wrap")
+  git clone "$url" "$dir"
+  git -C "$dir" checkout "$rev"
+  if [ -d "$WORK/qemu-wasm/subprojects/packagefiles/$name" ]; then
+    cp -r "$WORK/qemu-wasm/subprojects/packagefiles/$name/." "$dir/"
+  fi
+}
+fetch_subproject dtc
+fetch_subproject keycodemapdb
+fetch_subproject berkeley-softfloat-3
+fetch_subproject berkeley-testfloat-3
+
+echo "=== 3/4 configure + make ($TARGET_LIST) ==="
+docker rm -f "$CONTAINER" 2>/dev/null || true
+docker run --rm -d --name "$CONTAINER" -v "$WORK/qemu-wasm:/qemu:ro" "$IMAGE"
+trap 'docker rm -f "$CONTAINER" >/dev/null 2>&1 || true' EXIT
+
+# ktock's documented flags (README) minus xterm-pty (we drive a graphical
+# console through the -display wasm patch, not a stdio pty) plus:
+#   ccall in EXPORTED_RUNTIME_METHODS (the backend resolves QKeyCode names)
+#   -g0 (no DWARF; the artifact ships to users)
+EXTRA_CFLAGS="-O3 -g0 -Wno-error=unused-command-line-argument -matomics -mbulk-memory -DNDEBUG -DG_DISABLE_ASSERT -D_GNU_SOURCE -sASYNCIFY=1 -pthread -sPROXY_TO_PTHREAD=1 -sFORCE_FILESYSTEM -sALLOW_TABLE_GROWTH -sTOTAL_MEMORY=2300MB -sWASM_BIGINT -sMALLOC=mimalloc -sEXPORT_ES6=1 -sASYNCIFY_IMPORTS=ffi_call_js"
+# --enable-spice-protocol turns on the stock qemu-vdagent chardev (ui/vdagent.c
+# — the guest clipboard transport); spice-protocol is header-only, baked into
+# $TARGET by buildenv.Dockerfile. pc's clipboard peer is in the ui/wasm.c patch.
+docker exec "$CONTAINER" bash -c "emconfigure /qemu/configure --static --target-list=$TARGET_LIST --cpu=wasm32 --cross-prefix= \
+  --without-default-features --enable-system --with-coroutine=fiber --enable-virtfs --enable-spice-protocol \
+  --extra-cflags='$EXTRA_CFLAGS' --extra-cxxflags='$EXTRA_CFLAGS' \
+  --extra-ldflags='-sEXPORTED_RUNTIME_METHODS=getTempRet0,setTempRet0,addFunction,removeFunction,ccall,TTY,FS'"
+for arch in "${ARCHES[@]}"; do
+  docker exec "$CONTAINER" bash -c "emmake make -j\$(nproc) qemu-system-$arch"
+done
+
+echo "=== 4/4 artifacts + firmware ==="
+for arch in "${ARCHES[@]}"; do
+  docker cp "$CONTAINER:/build/qemu-system-$arch" "$DIST/qemu-system-$arch.js"
+  docker cp "$CONTAINER:/build/qemu-system-$arch.wasm" "$DIST/qemu-system-$arch.wasm"
+  docker cp "$CONTAINER:/build/qemu-system-$arch.worker.js" "$DIST/qemu-system-$arch.worker.js"
+  node "$SCRIPT_DIR/patch-es6-glue.mjs" "$DIST/qemu-system-$arch.js"
+  case "$arch" in
+    x86_64)
+      for f in bios-256k.bin vgabios-stdvga.bin kvmvapic.bin linuxboot_dma.bin; do
+        cp "$WORK/qemu-wasm/pc-bios/$f" "$DIST/"
+      done
+      ;;
+    riscv64)
+      cp "$WORK/qemu-wasm/pc-bios/opensbi-riscv64-generic-fw_dynamic.bin" "$DIST/"
+      ;;
+    aarch64) ;; # virt direct-boots -kernel; no firmware needed
+  esac
+done
+
+ls -la "$DIST"
+echo "done — engine artifacts for: ${ARCHES[*]}"

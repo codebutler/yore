@@ -108,6 +108,10 @@ interface QemuConfig {
   engineFiles: string[];
   pack: string[];
   engineJs: string;
+  /** Disc-packaged target (#640): the channel package holding the engine +
+   *  guest files (qemu-aarch64 / qemu-riscv64). Installed via ensureDisc on
+   *  first boot; files load from the mounted volume instead of vendor/qemu/. */
+  disc?: string;
   args: string[];
   media?: QemuMedia | null;
   net?: boolean;
@@ -146,7 +150,9 @@ type WorkerToHost =
 
 export const qemuBackend: Backend = {
   id: "qemu",
-  label: "QEMU (x86-64 PC)",
+  // Arch-neutral since #640: the catalog spans x86-64 plus the disc-packaged
+  // aarch64/riscv64 virt targets, so the old "(x86-64 PC)" suffix would lie.
+  label: "QEMU",
   exclusive: false,
   catalog(): Profile[] {
     return QEMU_PROFILES;
@@ -178,12 +184,31 @@ export const qemuBackend: Backend = {
   async boot(container, profile, savedState, onProgress): Promise<VmHandle> {
     const config = profile.config as unknown as QemuConfig;
 
-    // Everything the guest needs is vendored — hand the worker same-origin
-    // URLs; it fetches lazily (the engine wasm streams straight into
-    // WebAssembly compilation).
+    // Hand the worker a URL per asset. Vendored profiles resolve against
+    // vendor/qemu/ (same-origin; the worker fetches lazily — the engine wasm
+    // streams straight into WebAssembly compilation). Disc-packaged profiles
+    // (#640) install/mount their channel package first and load every file
+    // off the mounted volume as a blob: URL — the ES6 glue is codemodded for
+    // exactly this embedding (vendor/qemu/patch-es6-glue.mjs), and the glue
+    // resolves its wasm/worker.js through locateFile, which maps into this
+    // same table. The object URLs stay alive for the VM's whole life (QEMU
+    // spawns pthread workers on demand, each importing the engine js) and are
+    // revoked in destroy().
     const files: Record<string, string> = {};
-    for (const name of [...config.engineFiles, ...config.pack]) {
-      files[name] = vendorUrl(name);
+    const objectUrls: string[] = [];
+    if (config.disc) {
+      const { ensureDisc } = await import("../../../packages/install.ts");
+      const { readBlob } = await import("../../../vfs/index.js");
+      const mountPath = await ensureDisc(config.disc);
+      for (const name of [...config.engineFiles, ...config.pack]) {
+        const url = URL.createObjectURL(await readBlob(`${mountPath}/${name}`));
+        objectUrls.push(url);
+        files[name] = url;
+      }
+    } else {
+      for (const name of [...config.engineFiles, ...config.pack]) {
+        files[name] = vendorUrl(name);
+      }
     }
 
     const canvas = document.createElement("canvas");
@@ -608,6 +633,7 @@ export const qemuBackend: Backend = {
         });
         // Terminating this worker also kills QEMU's nested pthread workers.
         worker.terminate();
+        for (const url of objectUrls) URL.revokeObjectURL(url);
         screen.remove();
       },
     };

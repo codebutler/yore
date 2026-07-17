@@ -105,6 +105,10 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   rclone now, NOT wrangler — the national disc is multi-GB and `wrangler r2 object
   put` caps single files at 300 MiB; rclone's S3 multipart carries any size (same
   R2 secrets as preview-base-sync). The Node pin remains for the `node -e` step.
+- `qemu-arch-disc.yml` — `bunx wrangler r2 object put` + `node -e`/`node -pe`
+  steps (QEMU aarch64/riscv64 engine+guest disc packages, #640; builds run in
+  Docker on the lg profile — the discs are ~40–80 MB so wrangler's 300 MiB cap
+  is fine).
 
 No pin needed (no ambient-node step):
 - `deploy.yml` (JS action), `pr-preview.yml` (rclone + JS action),

@@ -181,6 +181,120 @@ export const QEMU_VENDOR_FILES = [
   "rootfs.bin",
 ];
 
+// ── Disc-packaged non-x86 targets (#640) ──────────────────────────────────
+// The aarch64/riscv64 engines + guests are too heavy for the base load, so
+// each ships as a CHANNEL disc package (registry rows qemu-aarch64 /
+// qemu-riscv64, published to R2 by the qemu-arch-disc workflow). A profile
+// with `disc` set makes qemu.ts run ensureDisc(disc) on boot and read every
+// engine/pack file off the mounted volume (blob URLs) instead of vendor/qemu/.
+// Single source of truth for what each disc holds — the build script
+// (scripts/build-qemu-arch-disc.mjs) and the catalog test both consume it.
+export const QEMU_ARCH_DISCS: Record<
+  string,
+  { arch: string; volumeName: string; engine: string[]; guest: string[] }
+> = {
+  "qemu-aarch64": {
+    arch: "aarch64",
+    volumeName: "QEMU aarch64",
+    engine: ["qemu-system-aarch64.js", "qemu-system-aarch64.wasm", "qemu-system-aarch64.worker.js"],
+    // -M virt direct-boots -kernel; no firmware. QEMU's arm loader gunzips
+    // Image.gz itself, so the disc carries the compressed kernel.
+    guest: ["Image.gz", "rootfs.bin"],
+  },
+  "qemu-riscv64": {
+    arch: "riscv64",
+    volumeName: "QEMU riscv64",
+    engine: ["qemu-system-riscv64.js", "qemu-system-riscv64.wasm", "qemu-system-riscv64.worker.js"],
+    // -bios default resolves OpenSBI from -L /pack/.
+    guest: ["opensbi-riscv64-generic-fw_dynamic.bin", "Image", "rootfs.bin"],
+  },
+};
+
+// Shared argv tail for the -M virt arch profiles: virtio-gpu framebuffer
+// console (the guest kernels enable fbcon on it), virtio keyboard + RELATIVE
+// mouse (the input seam speaks PS/2-style deltas — virtio-tablet would need
+// absolute coords), and the same display/monitor shape as BASE_ARGS (which is
+// x86-specific: -M pc + -vga std don't exist on virt machines).
+const VIRT_TAIL = [
+  "-accel",
+  "tcg,tb-size=500",
+  "-L",
+  "/pack/",
+  "-nic",
+  "none",
+  "-device",
+  "virtio-gpu-pci",
+  "-device",
+  "virtio-keyboard-pci",
+  "-device",
+  "virtio-mouse-pci",
+  "-display",
+  "wasm",
+  "-monitor",
+  "none",
+  "-serial",
+  "null",
+  "-parallel",
+  "none",
+];
+
+/** @type {Profile[]} */
+const ARCH_PROFILES: Profile[] = [
+  {
+    id: "qemu-linux-aarch64",
+    name: "Linux (aarch64)",
+    description: "64-bit ARM Linux — busybox userland, virtio-gpu console",
+    icon: "px-linux",
+    config: {
+      disc: "qemu-aarch64",
+      engineJs: "qemu-system-aarch64.js",
+      engineFiles: QEMU_ARCH_DISCS["qemu-aarch64"].engine,
+      pack: QEMU_ARCH_DISCS["qemu-aarch64"].guest,
+      memoryBytes: 512 * MB,
+      net: true,
+      args: [
+        "-M",
+        "virt",
+        // virt's default CPU is the 32-bit cortex-a15 — pin a 64-bit core.
+        "-cpu",
+        "cortex-a53",
+        "-drive",
+        "if=virtio,format=raw,file=/pack/rootfs.bin",
+        "-kernel",
+        "/pack/Image.gz",
+        "-append",
+        "root=/dev/vda rootwait rw console=tty0",
+        ...VIRT_TAIL,
+      ],
+    },
+  },
+  {
+    id: "qemu-linux-riscv64",
+    name: "Linux (riscv64)",
+    description: "64-bit RISC-V Linux — busybox userland, virtio-gpu console",
+    icon: "px-linux",
+    config: {
+      disc: "qemu-riscv64",
+      engineJs: "qemu-system-riscv64.js",
+      engineFiles: QEMU_ARCH_DISCS["qemu-riscv64"].engine,
+      pack: QEMU_ARCH_DISCS["qemu-riscv64"].guest,
+      memoryBytes: 512 * MB,
+      net: true,
+      args: [
+        "-M",
+        "virt",
+        "-drive",
+        "if=virtio,format=raw,file=/pack/rootfs.bin",
+        "-kernel",
+        "/pack/Image",
+        "-append",
+        "root=/dev/vda rootwait rw console=tty0",
+        ...VIRT_TAIL,
+      ],
+    },
+  },
+];
+
 /** @type {Profile[]} */
 const NATIVE_PROFILES: Profile[] = [
   {
@@ -238,5 +352,6 @@ const NATIVE_PROFILES: Profile[] = [
  *  @type {Profile[]} */
 export const QEMU_PROFILES: Profile[] = [
   ...NATIVE_PROFILES,
+  ...ARCH_PROFILES,
   ...deriveQemuX86Profiles(V86_PROFILES),
 ];

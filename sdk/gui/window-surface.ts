@@ -1529,7 +1529,15 @@ export class WindowSurface extends Box {
     const dragAnywhere = !!this.opts.dragAnywhere;
     const wholeWindowSource = !this.titlebarEl || dragAnywhere;
     const handle: Widget = wholeWindowSource ? this : (this.titlebarEl as Widget);
-    const ignoreParts = [".tkw-btn"];
+    // `.tkw-btn` = the close/minimize/collapse squares. `[data-document-title]`
+    // = a document window's title pill, which is a CLICK TARGET (opens the
+    // document menu, wired in app-mount.js) — starting a drag from it swallows
+    // the click (draggable() preventDefaults + captures the pointer on
+    // pointerdown), so the menu never opens. Excluding it here restores the
+    // click while the rest of the titlebar stays a drag handle. On a
+    // non-document window the plain title span carries no such marker, so it
+    // keeps dragging the window as before.
+    const ignoreParts = [".tkw-btn", "[data-document-title]"];
     if (wholeWindowSource) {
       ignoreParts.push(
         "textarea",

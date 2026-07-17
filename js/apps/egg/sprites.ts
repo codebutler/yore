@@ -9,11 +9,13 @@
 //   - Special frames (sleep, sick, happy, tombstone, egg) live alongside.
 //   - Icon strip glyphs are 6×6 each, drawn across the top of the LCD.
 
+import type { EggState } from "./state.ts";
+
 // ── Helper: parse an ASCII-art block into 0/1 rows ─────────────────────
 // "."  → 0 (off / glow color)
 // "#"  → 1 (on / dark ink)
 // Any other char is treated as 0.
-function px(rows: any[]) {
+function px(rows: string[]) {
   return rows.map((row: string) => row.split("").map((c: string) => (c === "#" ? 1 : 0)));
 }
 
@@ -519,18 +521,7 @@ export const ICONS = [
 
 // ── Choose the right sprite for the current creature state ─────────────
 // Returns { a, b } — two frames to alternate.
-export function spriteFor(
-  state: {
-    poops?: any;
-    attention?: any;
-    asleep: any;
-    lightsOn?: any;
-    stage?: any;
-    sickness?: any;
-    species?: any;
-  },
-  _now: number,
-) {
+export function spriteFor(state: EggState, _now: number) {
   if (state.stage === "dead") return { a: SPR_TOMB, b: SPR_TOMB };
   if (state.asleep) return { a: SPR_SLEEP_A, b: SPR_SLEEP_B };
   if (state.sickness) return { a: SPR_SICK, b: SPR_SICK };

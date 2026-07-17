@@ -50,7 +50,7 @@ export function handleButton(label: string) {
   }
 }
 
-function handleIcons(label: string, state: any) {
+function handleIcons(label: string, state: EggState) {
   if (label === "A") {
     menu.cursor = (menu.cursor + 1) % ICONS.length;
     return;
@@ -89,7 +89,7 @@ function handleIcons(label: string, state: any) {
   }
 }
 
-function handleFood(label: string, state: any) {
+function handleFood(label: string, state: EggState) {
   if (label === "A") {
     menu.foodCursor = (menu.foodCursor + 1) % 2;
     return;
@@ -111,7 +111,7 @@ function handleStats(label: string) {
   else menu.screen = "icons";
 }
 
-function handleGraveyard(label: any) {
+function handleGraveyard(label: string) {
   // Any button returns to icons — the graveyard is read-only.
   if (label) menu.screen = "icons";
 }

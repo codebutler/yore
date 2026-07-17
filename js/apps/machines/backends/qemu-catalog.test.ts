@@ -1,7 +1,13 @@
 // @ts-nocheck
 import { describe, expect, test } from "bun:test";
-import { QEMU_PROFILES, QEMU_VENDOR_FILES, deriveQemuX86Profiles } from "./qemu-catalog.ts";
+import {
+  QEMU_ARCH_DISCS,
+  QEMU_PROFILES,
+  QEMU_VENDOR_FILES,
+  deriveQemuX86Profiles,
+} from "./qemu-catalog.ts";
 import { V86_PROFILES } from "./v86-catalog.ts";
+import { getPackage } from "../../../packages/registry.ts";
 
 describe("qemu-catalog", () => {
   test("profiles conform to the Profile shape", () => {
@@ -15,17 +21,53 @@ describe("qemu-catalog", () => {
     }
   });
 
-  test("every file a profile reads is a vendored asset", () => {
-    // The catalog's engineFiles + pack lists must stay within the vendored
-    // layout (vendor/qemu/) — a file named here but not shipped by
-    // vendor/qemu/build.sh would 404 at boot.
+  test("every file a profile reads is a vendored or disc-packaged asset", () => {
+    // A vendored profile's engineFiles + pack lists must stay within the
+    // vendored layout (vendor/qemu/) — a file named here but not shipped by
+    // vendor/qemu/build.sh would 404 at boot. A disc profile (#640) must stay
+    // within its QEMU_ARCH_DISCS file set — the single source of truth the
+    // disc build script packs from.
     for (const p of QEMU_PROFILES) {
       const c = p.config;
+      const allowed = c.disc
+        ? [...QEMU_ARCH_DISCS[c.disc].engine, ...QEMU_ARCH_DISCS[c.disc].guest]
+        : QEMU_VENDOR_FILES;
       for (const name of [...c.engineFiles, ...c.pack]) {
-        expect(QEMU_VENDOR_FILES, `${p.id} references ${name}`).toContain(name);
+        expect(allowed, `${p.id} references ${name}`).toContain(name);
       }
       expect(c.engineFiles).toContain(c.engineJs);
     }
+  });
+
+  test("arch disc profiles (#640): registry rows, virt devices, no agent", () => {
+    for (const [pkgId, disc] of Object.entries(QEMU_ARCH_DISCS)) {
+      // The channel registry row exists and mounts under the volume name the
+      // backend's file reads assume.
+      const row = getPackage(pkgId);
+      expect(row.channel).toBe(true);
+      expect(row.volumeName).toBe(disc.volumeName);
+      const profile = QEMU_PROFILES.find((p) => p.config.disc === pkgId);
+      expect(profile, `${pkgId} has a gallery profile`).toBeTruthy();
+      const argv = profile.config.args.join(" ");
+      // -M virt with the virtio console/input set; relative mouse (the input
+      // seam speaks PS/2-style deltas — tablet would be absolute).
+      expect(argv).toContain("-M virt");
+      expect(argv).toContain("virtio-gpu-pci");
+      expect(argv).toContain("virtio-keyboard-pci");
+      expect(argv).toContain("virtio-mouse-pci");
+      // vnet NIC yes; the x86-only qemu-ga / vdagent channels no (the virt
+      // guests can't carry the Ubuntu x86_64 binary closure).
+      expect(profile.config.net).toBe(true);
+      expect(profile.config.guestAgent).toBeUndefined();
+      expect(profile.config.clipboard).toBeUndefined();
+    }
+    // virt's default CPU is 32-bit — the aarch64 profile must pin a 64-bit core.
+    const a64 = QEMU_PROFILES.find((p) => p.config.disc === "qemu-aarch64");
+    expect(a64.config.args.join(" ")).toContain("-cpu cortex-a53");
+    // riscv64 boots through OpenSBI resolved from -L /pack/.
+    expect(QEMU_ARCH_DISCS["qemu-riscv64"].guest).toContain(
+      "opensbi-riscv64-generic-fw_dynamic.bin",
+    );
   });
 
   test("argv template leaves -m, -incoming, and the NIC to the backend", () => {

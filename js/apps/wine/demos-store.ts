@@ -3,7 +3,7 @@
 // the per-demo install layout is decided here so the Wine app's generic
 // "siblings become C:\" import maps every program correctly.
 //
-// Layout: each demo installs to /Home/Programs/Wine Demos/<label>/ —
+// Layout: each demo installs to /Home/Library/Wine/Programs/<label>/ —
 //   exe / dlls / bare data files → <dir>/<basename>   (guest: c:\<basename>)
 //   {url, vfsPath} data files    → <dir>/<relpath>    (guest: c:\<relpath>)
 // which is exactly the mapping js/apps/wine/index.ts gatherSiblings applies.
@@ -17,7 +17,7 @@ import type { WineDemo } from "./catalog.ts";
 const DEFAULT_BASE = "https://pc-previews.eric-c6b.workers.dev/wine-assembly/";
 const BASE_OVERRIDE_KEY = "cb.wineDemos.base";
 
-export const DEMOS_DIR = "/Home/Programs/Wine Demos";
+export const DEMOS_DIR = "/Home/Library/Wine/Programs";
 
 export function demoBaseUrl(): string {
   const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;

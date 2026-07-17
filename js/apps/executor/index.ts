@@ -248,6 +248,27 @@ function appNameFromPath(p: string): string {
   return base || "Mac";
 }
 
+// Best-effort real Mac app icon for the taskbar entry: the classic-mac plugin
+// extracts the APPL's own icon (mac-icons.ts) through the shared detection
+// channel. Falls back to the Apple glyph when there's no icon or detection
+// fails — the verified launch path never depends on this.
+async function iconForApp(appVfsPath: string): Promise<string> {
+  try {
+    const [{ detectEntry }, vfs] = await Promise.all([
+      import("../../type-detect.ts"),
+      import("../../vfs/index.ts"),
+    ]);
+    const rec = await vfs.stat(appVfsPath).catch(() => null);
+    const det = rec ? await detectEntry(rec) : null;
+    const icon = det?.icon;
+    if (typeof icon === "string") return icon;
+    if (icon && typeof icon === "object" && typeof icon.fileImg === "string") return icon.fileImg;
+  } catch (err) {
+    console.warn("[executor] app icon lookup failed:", err);
+  }
+  return "px-apple";
+}
+
 const BROWSER_KEY = "browser";
 
 // Frameless (rootless): the per-instance manager (docs/executor-per-instance-
@@ -316,8 +337,10 @@ function createFramelessManager() {
     }
     if (!result.placed) return; // user cancelled
     if (result.startupApp) {
-      // A classic application → its own instance (dedup by path).
-      launch(result.startupApp, result.startupApp, appNameFromPath(result.startupApp), "px-apple");
+      // A classic application → its own instance (dedup by path), labelled +
+      // iconned with the app's own name/icon.
+      const appIcon = await iconForApp(result.startupApp);
+      launch(result.startupApp, result.startupApp, appNameFromPath(result.startupApp), appIcon);
     } else {
       // A document / disk image → the Browser (opened from there for now).
       launch(BROWSER_KEY, null, "Executor", "px-apple");

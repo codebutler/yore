@@ -490,8 +490,11 @@ export function createRootlessCompositor(
       const winEl = win as HTMLElement;
       st.winEl = winEl;
       winEl.classList.add("wl-csd");
-      // The app's taskbar glyph (read by the taskbar's glyphForWindow).
-      winEl.setAttribute("icon", appIcon);
+      // The app's taskbar glyph (read by the taskbar's glyphForWindow): a real
+      // extracted Mac icon rides `data-icon-img` (raster), a px-* class rides
+      // the `icon` attribute.
+      if (appIcon.startsWith("data:")) winEl.dataset.iconImg = appIcon;
+      else winEl.setAttribute("icon", appIcon);
       winEl.style.left = "0px";
       winEl.style.top = "0px";
       if (st.canvas) {

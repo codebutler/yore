@@ -26,7 +26,22 @@ const metaOf = (stack: { width: any; height: any; cards: any[] }) => ({
   order: stack.cards.map((c: { id: any }) => c.id),
 });
 
-const collab = createDocCollab({
+// Structural slice of SlideEntry (js/apps/slide/slide-window.ts) this
+// binding needs. `stack`'s card/background lists are kept as `unknown[]`
+// (not the app's real card/background model types) since they round-trip
+// through model-diff's plain-JSON `readUnits`/`pushUnits`.
+interface SlideShareEntry {
+  stack: {
+    cards: unknown[];
+    backgrounds: unknown[];
+    width: number;
+    height: number;
+    current: number;
+  };
+  applyCollab?: () => Promise<void> | void;
+}
+
+const collab = createDocCollab<SlideShareEntry>({
   appId: "cb-slide",
   scheme: "slide",
   createBinding({ ydoc, entry }) {
@@ -59,8 +74,10 @@ const collab = createDocCollab({
           bgList = [newBackground()];
         }
         stack.backgrounds = bgList;
-        if (Number.isFinite(meta.width)) stack.width = meta.width;
-        if (Number.isFinite(meta.height)) stack.height = meta.height;
+        // Number.isFinite(x) doesn't narrow `x` from number|undefined for TS —
+        // it's already excluded undefined (NaN) at runtime.
+        if (Number.isFinite(meta.width)) stack.width = meta.width as number;
+        if (Number.isFinite(meta.height)) stack.height = meta.height as number;
         // `current` is per-viewer — keep ours, just clamp into range.
         stack.current = Math.max(0, Math.min(stack.current, stack.cards.length - 1));
         cardsSnap = snapshotUnits(byId(stack.cards));

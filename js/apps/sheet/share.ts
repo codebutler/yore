@@ -10,7 +10,7 @@
 // references.
 
 import { createDocCollab } from "../../collab/doc-collab.ts";
-import { snapshotUnits, pushUnits, readUnits } from "../../collab/model-diff.ts";
+import { snapshotUnits, pushUnits, readUnits, type UnitMap } from "../../collab/model-diff.ts";
 
 // model-diff.ts's readUnits/pushUnits are typed against a plain array-like
 // (`any[]`) though callers always pass a Y.Map — the yjs `.forEach(value, key)`
@@ -26,6 +26,20 @@ interface SheetMeta {
   images?: any;
 }
 
+// Structural slice of SheetEntry (js/apps/sheet/sheet-window.ts) this binding
+// needs. `state`'s fields are kept as the loose model-diff `UnitMap` shape
+// (not the app's real `SheetState` — cells/cols/rows come back off the wire
+// as plain JSON) rather than importing the app's model type here.
+interface SheetShareEntry {
+  state: {
+    cells: UnitMap;
+    cols: UnitMap;
+    rows: UnitMap;
+    images: unknown[];
+  };
+  applyCollab: () => void;
+}
+
 const cloneJson = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 const metaOf = (state: { cols: any; rows: any; images: any }) => ({
   cols: state.cols,
@@ -33,7 +47,7 @@ const metaOf = (state: { cols: any; rows: any; images: any }) => ({
   images: state.images,
 });
 
-const collab = createDocCollab({
+const collab = createDocCollab<SheetShareEntry>({
   appId: "cb-sheet",
   scheme: "sheet",
   createBinding({ ydoc, entry }) {

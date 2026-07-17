@@ -25,8 +25,16 @@ import { importCss } from "../css-import.js";
 // Adopted into the dialog's shadow root (it's an isolated cb-window now).
 const styleSheet = importCss(import.meta.url, "../../css/cb-shareinfo.css");
 
+// A collab session participant, as reported by y-session's onStatusChange
+// (js/collab/y-session.ts's `participants()`).
+interface Participant {
+  name: string;
+  role: string;
+  isSelf: boolean;
+}
+
 /**
- * @param {{ app: string, role: 'host'|'peer', link: string, parentWin?: any, onStop?: () => void }} opts
+ * @param {{ app: string, role: 'host'|'peer', link: string, parentWin?: unknown, onStop?: () => void }} opts
  */
 interface ShareInfoWin {
   setKeyHandler?: (fn: (e: { key: string }) => boolean) => void;
@@ -43,7 +51,10 @@ export function makeShareInfo({
   app: string;
   role: "host" | "peer";
   link: string;
-  parentWin?: any;
+  // Opaque document-window handle (a `cb-window`/toolkit window instance
+  // from the calling app) — only ever reference-compared against the value
+  // TOPIC_BEFORE_CLOSE fires with, never called upon here.
+  parentWin?: unknown;
   onStop?: () => void;
 }) {
   let win: ShareInfoWin | null = null;
@@ -51,10 +62,10 @@ export function makeShareInfo({
   let headingEl: HTMLElement | null = null;
   let shown = false;
   let opening = false;
-  let participants: any[] = [];
+  let participants: Participant[] = [];
   let state = role === "host" ? "connected" : "connecting";
   let hostName = "";
-  let parentUnsub: (() => any) | null = null; // child-of-parentWin: tear down when it closes
+  let parentUnsub: (() => void) | null = null; // child-of-parentWin: tear down when it closes
 
   // The heading reflects live connection state (so it changes when the
   // host drops), not a fixed string.
@@ -135,7 +146,7 @@ export function makeShareInfo({
     shown = true;
     // Parent/child: the dialog dies with its document window.
     if (parentWin)
-      parentUnsub = busOn(TOPIC_BEFORE_CLOSE, (w: any) => {
+      parentUnsub = busOn(TOPIC_BEFORE_CLOSE, (w: unknown) => {
         if (w === parentWin) destroy();
       });
     let copiedTimer: number | null = null;
@@ -215,7 +226,7 @@ export function makeShareInfo({
       if (shown) hide();
       else await open();
     },
-    update(s: { participants?: any[]; state?: string; hostName?: string } = {}) {
+    update(s: { participants?: Participant[]; state?: string; hostName?: string } = {}) {
       participants = s.participants || [];
       if (s.state) state = s.state;
       if (s.hostName !== undefined) hostName = s.hostName;

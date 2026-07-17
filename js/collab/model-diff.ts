@@ -44,15 +44,24 @@ export function diffSnapshots(prev: SnapshotMap, next: SnapshotMap) {
   return { set, del };
 }
 
+// Structural shape of a Y.Map-like object this module needs — passed in
+// (not imported) so the module stays dependency-free/headless-testable.
+// Matches both a real Yjs Y.Map and the test suite's fakeYMap.
+interface YMapWritable {
+  set(key: string, value: ModelUnit): void;
+  delete(key: string): void;
+  doc?: { transact: (fn: () => void, origin?: string) => void } | null;
+}
+
+interface YMapReadable {
+  forEach(fn: (value: ModelUnit, key: string) => void): void;
+}
+
 // Push the changed units of `units` (a {key:value} map) into `ymap`,
 // diffing against `prevSnap`. Returns the new snapshot to retain. The
 // write runs in a 'local'-origin transaction so the binding's own observer
 // can ignore it. `ymap` is passed in (not imported) to stay headless.
-export function pushUnits(
-  ymap: { set: any; delete: any; forEach?: (fn: any) => void; _map?: Map<any, any>; doc?: any },
-  prevSnap: SnapshotMap,
-  units: UnitMap,
-) {
+export function pushUnits(ymap: YMapWritable, prevSnap: SnapshotMap, units: UnitMap) {
   const curSnap = snapshotUnits(units);
   const { set, del } = diffSnapshots(prevSnap, curSnap);
   if (set.length || del.length) {
@@ -68,7 +77,7 @@ export function pushUnits(
 }
 
 // Read a Y.Map back into a plain {key: value} object.
-export function readUnits(ymap: { forEach: (fn: any) => void }): UnitMap {
+export function readUnits(ymap: YMapReadable): UnitMap {
   const out: UnitMap = {};
   ymap.forEach((v: ModelUnit, k: string) => {
     out[k] = v;

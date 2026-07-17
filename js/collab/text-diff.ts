@@ -27,16 +27,23 @@ export function computeTextDiff(prev: string, next: string) {
   return { start, delLen: endPrev - start, insStr: next.slice(start, endNext) };
 }
 
+// Structural shape of a Y.Text-like object this module needs — passed in
+// (not imported) so the module stays dependency-free/headless-testable.
+// Matches both a real Yjs Y.Text and the test suite's fakeYText.
+interface YTextLike {
+  delete(index: number, length: number): void;
+  insert(index: number, text: string): void;
+  // A real Y.Text's `.doc` is nullable until the type is integrated into a
+  // document — always set by the time a binding calls this, in practice.
+  doc: { transact: (fn: () => void, origin?: string) => void } | null;
+}
+
 // Apply the minimal diff between `prev` and `next` to a Y.Text. `yText` is
 // passed in (not imported) so this module stays dependency-free.
-export function applyTextDiff(
-  yText: { s?: any; delete: any; insert: any; doc?: any },
-  prev: string,
-  next: string,
-) {
+export function applyTextDiff(yText: YTextLike, prev: string, next: string) {
   const d = computeTextDiff(prev, next);
   if (!d) return;
-  yText.doc.transact(() => {
+  yText.doc?.transact(() => {
     if (d.delLen > 0) yText.delete(d.start, d.delLen);
     if (d.insStr) yText.insert(d.start, d.insStr);
   }, "local");

@@ -14,7 +14,7 @@
 // opaque, all DOM lives in executor-window.ts / rootless-window.ts.
 
 import { toolkitApp, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
-import { appWindows, quitApp, openApp, getProc } from "../../app-registry.js";
+import { appWindows, quitApp, killApp, openApp, getProc } from "../../app-registry.js";
 import { showWindowGroup } from "../../window-actions.js";
 import * as tray from "../../taskbar/tray.js";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
@@ -137,7 +137,10 @@ function createFrameless() {
   return {
     show(): void {
       if (!driver) {
-        driver = createExecutorDriver(null); // detached canvas — no window
+        // detached canvas — no window; guest self-exit quits the pc app.
+        // killApp (forceful): the guest is already gone, so tear down without
+        // a graceful close prompt (and without racing quitApp's async close).
+        driver = createExecutorDriver(null, { onGuestExit: () => killApp("executor") });
         void driver.boot().catch((err: unknown) => console.error("[executor] boot failed:", err));
         addTrayIcon();
       } else {
@@ -174,7 +177,9 @@ function createFramed() {
     (chrome) => {
       const view = buildExecutorView(chrome);
       view.withHost((el) => {
-        driver = createExecutorDriver(el);
+        // Guest self-exit (Browser File ▸ Quit) tears the pc app down. See
+        // createFrameless for why killApp rather than quitApp.
+        driver = createExecutorDriver(el, { onGuestExit: () => killApp("executor") });
       });
       return { driver: () => driver! };
     },

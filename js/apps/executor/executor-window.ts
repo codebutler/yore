@@ -120,10 +120,21 @@ function suppressTeardownErrors(ms: number): void {
   }, ms);
 }
 
+/** Options for the driver. `onGuestExit` fires once when the guest OS itself
+ *  quits (e.g. the Browser's File ▸ Quit → ExitToShell → process exit), as
+ *  opposed to a pc-side Shut Down. The app routes it to `killApp` so the pc
+ *  window/tray tear down cleanly. */
+export interface ExecutorDriverOptions {
+  onGuestExit?: () => void;
+}
+
 /** Frameless mode mounts NO screen window: pass hostEl=null and the SDL
  *  canvas stays detached (SDL's software blit + size queries work off-DOM;
  *  input arrives via the bridge ring, never the canvas). */
-export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
+export function createExecutorDriver(
+  hostEl: unknown,
+  opts: ExecutorDriverOptions = {},
+): ExecutorDriver {
   const host = hostEl as HTMLElement | null;
 
   const canvas = document.createElement("canvas");
@@ -147,9 +158,61 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
   let syncTimer: number | null = null;
   let mirror: ReturnType<typeof createVfsMirror> | null = null;
   let compositor: RootlessCompositor | null = null;
+  let liveCanvas = canvas;
+  let exited = false;
 
   function flush(m: ExecutorModule): Promise<void> {
     return new Promise((resolve) => m.FS.syncfs(false, () => resolve()));
+  }
+
+  // SDL registers its DOM mouse/keyboard listeners on the canvas element.
+  // Swapping in a clone drops every one of them in a single node replace.
+  function dropCanvasListeners(): void {
+    if (liveCanvas.parentNode) {
+      const clone = liveCanvas.cloneNode(false);
+      liveCanvas.parentNode.replaceChild(clone, liveCanvas);
+      liveCanvas = clone as HTMLCanvasElement;
+    }
+  }
+
+  // The guest OS exited itself (Browser File ▸ Quit → ExitToShell → the
+  // emscripten runtime's main/SDL pthread ends). The patched glue calls this
+  // via Module.onExit from quit_ on the main thread. The crash itself is
+  // stopped in the glue (proxied input to a dead thread is now dropped, see
+  // vendor/executor/patch-glue.mjs); here we just tear the pc side down so a
+  // dead Mac doesn't linger as a frozen window + tray icon.
+  function handleGuestExit(): void {
+    // Ignore the boot-time exit: with PROXY_TO_PTHREAD the main-thread
+    // callMain stub exits (status 0) DURING the factory call, before
+    // `module` is assigned — the real main() keeps running on its pthread.
+    // A genuine guest quit only fires onExit after boot, when `module` is
+    // set. (Quitting a Mac *app* relaunches the Browser via a C++
+    // ExitToShellException, which never reaches _proc_exit, so it doesn't
+    // hit this path at all.)
+    if (exited || !module) return;
+    exited = true;
+    // Belt-and-suspenders: swallow any straggler glue error during the async
+    // pthread termination so it can't trip the desktop BSOD.
+    suppressTeardownErrors(2500);
+    dropCanvasListeners();
+    if (syncTimer !== null) {
+      clearInterval(syncTimer);
+      syncTimer = null;
+    }
+    compositor?.dispose();
+    compositor = null;
+    // The wasm has exited — do NOT touch the FS (mirror flush / syncfs would
+    // proxy onto the dead thread). Just drop the references; the module is
+    // gone.
+    mirror = null;
+    module = null;
+    bootPromise = null;
+    // Defer out of the wasm exit call stack (we're invoked from inside the
+    // runtime's quit_ unwind), then quit the pc app so its window + tray go
+    // away. The guest is already dead, so a forceful teardown is right — no
+    // graceful close prompt to run.
+    const onExit = opts.onGuestExit;
+    if (onExit) setTimeout(onExit, 0);
   }
 
   // The shared bridge is FS-root-relative; the mirror wants paths relative
@@ -267,6 +330,10 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
         ],
         print: (t: string) => console.log("[executor]", t),
         printErr: (t: string) => console.warn("[executor]", t),
+        // Fires when the guest OS exits itself. The patched glue's quit_
+        // calls Module.onExit on the main thread on any exit; handleGuestExit
+        // filters out the boot-time PROXY_TO_PTHREAD stub exit (see there).
+        onExit: () => handleGuestExit(),
       };
 
       module = await factory.default(config);
@@ -305,6 +372,10 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
     const m = module;
     module = null;
     bootPromise = null;
+    // Also latch `exited` so a late glue quit_ → onExit (from the runtime
+    // finally unwinding) doesn't re-enter handleGuestExit after we've torn
+    // down on the pc side.
+    exited = true;
     if (syncTimer !== null) {
       clearInterval(syncTimer);
       syncTimer = null;
@@ -341,10 +412,7 @@ export function createExecutorDriver(hostEl: unknown): ExecutorDriver {
     }
     // Drop SDL's canvas-side listeners (clone swap; the per-instance
     // window-side listeners die with the instance's scope).
-    if (canvas.parentNode) {
-      const clone = canvas.cloneNode(false);
-      canvas.parentNode.replaceChild(clone, canvas);
-    }
+    dropCanvasListeners();
   }
 
   return { boot, teardown };

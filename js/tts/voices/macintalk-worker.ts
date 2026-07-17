@@ -22,15 +22,26 @@ interface MacinTalkModule {
   HEAPU8: Uint8Array;
 }
 
+// Shape of vendor/macintalk's voices/voices.json manifest — the subset this
+// file reads (applyVoice picks a voice by id and fetches its resources).
+interface MacinTalkVoiceEntry {
+  id: string;
+  ttvd: string;
+  ttvw?: string;
+}
+interface MacinTalkVoicesJson {
+  voices: MacinTalkVoiceEntry[];
+}
+
 let modulePromise: Promise<MacinTalkModule> | null = null;
-let voicesPromise: Promise<any> | null = null;
+let voicesPromise: Promise<MacinTalkVoicesJson> | null = null;
 let currentVoice = "";
 
-function loadVoicesJson() {
+function loadVoicesJson(): Promise<MacinTalkVoicesJson> {
   if (!voicesPromise) {
     voicesPromise = fetch(new URL("voices/voices.json", VENDOR)).then((r) => {
       if (!r.ok) throw new Error(`voices.json ${r.status}`);
-      return r.json();
+      return r.json() as Promise<MacinTalkVoicesJson>;
     });
   }
   return voicesPromise;
@@ -76,7 +87,7 @@ function loadModule() {
 async function applyVoice(m: MacinTalkModule, want: string) {
   if (currentVoice === want) return;
   const { voices } = await loadVoicesJson();
-  const v = voices.find((x: { id: any }) => x.id === want) || voices[0];
+  const v = voices.find((x) => x.id === want) || voices[0];
   const ttvd = `/voices/${v.id}.ttvd`;
   await fetchInto(m, new URL(v.ttvd, VENDOR), ttvd);
   let ttvw = "";
@@ -89,8 +100,13 @@ async function applyVoice(m: MacinTalkModule, want: string) {
   currentVoice = v.id;
 }
 
-// checkJs types `self` as Window; this is a WorkerGlobalScope.
-const scope = self as any;
+// The root tsconfig's lib includes `dom` (for the rest of js/**/*.ts), which
+// types `self` as Window; this file actually runs as a WorkerGlobalScope —
+// same dodge as js/apps/tama/tama-worker.ts's `scope`.
+const scope = self as unknown as {
+  onmessage: ((e: MessageEvent) => void) | null;
+  postMessage(msg: unknown, transfer?: Transferable[]): void;
+};
 
 scope.onmessage = async (e: MessageEvent) => {
   const { id, voice, text } = e.data;

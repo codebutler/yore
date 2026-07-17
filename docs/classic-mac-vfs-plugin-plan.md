@@ -239,11 +239,21 @@ the ISO builder), plus one or two real freeware binaries checked in under
   plain files — visible, deletable, honest.
 - **`decorateListing`** — the same pairing, virtually, for read-only
   mounts (a mounted ISO/HFS image full of `._` files, a peer's shared
-  folder) and for not-yet-folded stragglers on writable mounts: stamp
+  folder) and for legacy `%` pairs on writable mounts. Stamps
   `hasResourceFork`/`macType` hints on the data entry, `companionOf` on
-  the fork entry. This doubles as the migration path — existing `%` pairs
-  in /Home/Mac keep working from day one and can be folded lazily
-  (on open, or by a one-shot sweep).
+  the fork entry. **Decided: existing pairs are never folded in place** —
+  only new ingest produces folded records, so decoration is the permanent
+  representation for legacy pairs, not a transition state.
+  - **Consequence to resolve:** with no fold and no mutation-companion
+    hook, renaming/trashing a legacy pair's data file in Filer would
+    still orphan its hidden `%` fork — the original bug, surviving for
+    exactly the legacy population. Two candidate fixes, decision pending:
+    (a) *fold-on-mutation* — a mutation hitting a decorated pair folds it
+    into one record first, then mutates (no proactive scanning; the pair
+    only converts when the user acts on it); or (b) a shell-level
+    ride-along where Filer/Desktop apply the same op to `companionOf`
+    entries. (a) is less machinery and self-heals the legacy population;
+    (b) keeps sibling files byte-identical forever.
 - **`claims`** — records with `forks.rsrc`/`macType`, entries stamped by
   decoration, and standalone suspects by extension: `.bin`, `.sit`,
   `.hqx`, `.img`/`.dsk`/`.hfv` (HFS images — metadata only for now;
@@ -267,10 +277,23 @@ the ISO builder), plus one or two real freeware binaries checked in under
   `forks.rsrc`. Until this lands, guest-written `%` files simply appear as
   records and decoration pairs them — graceful degradation, no flag day.
 - **Executor handoff** — Executor's `openFile(entry)` grows a real
-  implementation: if the entry isn't under `/Home/Mac`, offer to copy it
-  into `/Home/Mac` (one record — the fork rides the copy), then
-  boot/focus the Mac. In-guest auto-launch of the app is an Executor-side
-  follow-up (out of scope for the VFS work).
+  implementation: if the entry isn't in the Mac folder, prompt to **move**
+  it in (one record — the fork rides the move; move, not copy, so there's
+  no diverging duplicate), then boot/focus the Mac. Entries on read-only
+  sources (mounted ISOs, network peers) fall back to copy — a move is
+  impossible there. **Decided: no in-guest auto-launch** — landing in the
+  booted Mac with the file present (the user opens it in Executor's
+  Browser) is the contract; a launch-injection bridge is explicitly out
+  of scope.
+- **The Mac folder relocates: `/Home/Mac` → `/Home/Library/Mac`**
+  (decided). This matches the app-managed-location pattern
+  (`/Home/Library/Discs`, `/Home/Library/Machines`): the Mac's disk is
+  Executor's managed data, not loose home clutter. Mechanics: add
+  `/Home/Library/Mac` to `USER_WRITABLE_EXCEPTIONS` in `js/vfs/index.js`
+  (drops into it via Filer must keep working), change `USER_DIR` in
+  `executor-window.ts` (+ `DISKS_DIR`), one-time boot migration that
+  moves an existing `/Home/Mac`'s contents, and update
+  `js/apps/executor/help.md`.
 - **Non-goals for v1**: editing type/creator from Info, `.sit`/`.hqx`
   extraction (Archiver follow-up), mounting HFS images in the *host* VFS
   (Phase 5 stretch).
@@ -313,26 +336,31 @@ format, like Mac), XDG `.desktop` launchers, ELF branding, ROM box art.
   AppleDouble headers are tiny; icon resources are KBs; never pull a whole
   `.dsk` onto any thread.
 - **Session cache** exactly as `type-detect.js` today (`id:size`,
-  in-flight dedup). **Phase-2 option**: a small IDB side-cache for
-  extracted icon PNGs keyed by `(id, size)` so icons survive reload
-  without re-parsing — deliberately a cache, never a stamp on the record
-  itself (records on read-only mounts can't take writes, and decoration
-  must not tangle with user data).
+  in-flight dedup). **Decided: session-only at ship.** An IDB side-cache
+  for extracted icon PNGs keyed by `(id, size)` stays on the shelf as a
+  follow-up if cold-boot re-extraction proves noticeably slow — and if it
+  comes, it's deliberately a cache, never a stamp on the record itself
+  (records on read-only mounts can't take writes, and decoration must not
+  tangle with user data).
 
 ## Phasing (each phase lands green + demoable on its own)
 
 1. **Storage convention + ingest folding.** The `forks` record convention
    (+ the `CONTENT_FIELDS` one-liner, `readFork`); plugin registry with
    `foldIngest` + `decorateListing`; classic-mac's fold wired into
-   external-drop; decoration pairs/hides existing `%` pairs and read-only
-   mounts; folder-view/desktop honor `companionOf`. Unit tests for
-   fold/pairing; Playwright: drop a `Name`+`._Name` pair → one Filer
-   entry; existing /Home/Mac pairs rename/trash atomically via their
-   single folded record. *(User-visible: fork clutter disappears and
-   pairs stop getting orphaned.)*
-2. **Metadata channel.** Provider chain in type-detect; `inspect` worker;
-   AppleDouble + MacBinary parsing; type/creator in Info + Quick Look
-   description; `openWith` fallback routes Mac files to Executor.
+   external-drop; decoration pairs/hides legacy `%` pairs and read-only
+   mounts (permanently — no in-place fold, per the decision above);
+   folder-view/desktop honor `companionOf`; whichever legacy-pair
+   mutation fix is chosen (fold-on-mutation vs. shell ride-along). Unit
+   tests for fold/pairing; Playwright: drop a `Name`+`._Name` pair → one
+   Filer entry; a legacy pair renames/trashes without orphaning.
+   *(User-visible: fork clutter disappears and pairs stop getting
+   orphaned.)*
+2. **Metadata channel + Executor handoff.** Provider chain in
+   type-detect; `inspect` worker; AppleDouble + MacBinary parsing;
+   type/creator in Info + Quick Look description; `openWith` fallback
+   routes Mac files to Executor with the move-in prompt; the
+   `/Home/Library/Mac` relocation + migration.
 3. **Icons.** `resource-fork.ts` + `mac-icons.ts`; `{ fileImg }` glyph
    kind + pixelated rendering; custom icons and APPL BNDL icons paint in
    Filer/Desktop/Quick Look/file picker.
@@ -347,18 +375,26 @@ format, like Mac), XDG `.desktop` launchers, ELF branding, ROM box art.
    scan installed APPLs' BNDLs to give *documents* their creator's doc
    icon; resource-fork browser in Quick Look; `.sit`/`.hqx` in Archiver.
 
+## Decisions (Eric, 2026-07-17)
+
+1. **Existing `%` pairs are never folded in place** — only new ingest
+   produces folded records; decoration is the legacy pairs' permanent
+   representation.
+2. **Icon cache is session-only at ship** — IDB persistence only if
+   cold-boot extraction proves slow in practice.
+3. **Opening a Mac file outside the Mac folder: prompt, then MOVE it in**
+   (not copy — no diverging duplicate), and the Mac folder itself
+   relocates to **`/Home/Library/Mac`** (app-managed-location pattern).
+   Read-only sources fall back to copy.
+4. **No in-guest auto-launch** — boot/focus with the file present is the
+   contract; the user opens it from Executor's Browser.
+
 ## Open questions
 
-1. **net-fs record transit** — verify the peer-share protocol passes whole
+1. **Legacy-pair mutation atomicity** (consequence of decision 1) —
+   fold-on-mutation vs. a shell-level companion ride-along; see the
+   `decorateListing` bullet for the trade-off.
+2. **net-fs record transit** — verify the peer-share protocol passes whole
    records (so `forks`/`macType` survive a copy from a peer's shared
    folder); if it serializes a fixed field set, add the passthrough.
-2. **Lazy vs. sweep folding** of existing `%` pairs in /Home/Mac —
-   decoration keeps them working either way; a one-shot boot sweep is
-   simpler to reason about, lazy-on-open avoids touching records the user
-   never looks at.
-3. **Icon persistence** — ship session-only first; is the IDB icon cache
-   worth it immediately (cold-boot Filer full of Mac apps re-extracts
-   every icon once per session)?
-4. **Double-click semantics for a Mac app outside /Home/Mac** — copy-in
-   prompt (planned) vs. silently mirroring a read-only view; and should
-   Executor try to auto-launch the app in-guest once booted?
+   (Implementation-time check, not a design fork.)

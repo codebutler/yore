@@ -41,7 +41,16 @@ listSheet.replaceSync(`
 // APPS' registry-entry shape varies per app (opens/openMimes/openExts/
 // secondaryOpens are declared ad hoc per entry, not a uniform interface) —
 // index it loosely here rather than fighting the giant inferred union.
-const AppsMap: Record<string, any> = APPS;
+interface AppRegistryEntry {
+  kind?: string;
+  label?: string;
+  icon?: string | null;
+  opens?: unknown[];
+  openMimes?: unknown[];
+  openExts?: unknown[];
+  secondaryOpens?: unknown[];
+}
+const AppsMap: Record<string, AppRegistryEntry> = APPS;
 
 // Apps that can structurally open a file — anything declaring a file-handler
 // binding. Self-opening kinds (wallpaper/saver) never open files.
@@ -58,11 +67,21 @@ function fileCapableApps() {
     .map(([id, app]) => ({ id, label: app.label || id, icon: app.icon || null }));
 }
 
-function entryName(entry: { label: any; origName: any; name: any }) {
+// The VFS entry shapes this dialog deals with (file-opener.js is untyped
+// JS) — only the fields this module actually reads.
+interface OpenableEntry {
+  path: string;
+  type?: string;
+  name?: string;
+  origName?: string;
+  label?: string;
+}
+
+function entryName(entry: Pick<OpenableEntry, "label" | "origName" | "name">) {
   return entry?.label || entry?.origName || entry?.name || "this file";
 }
 
-async function saveToDisk(entry: { path: any; origName: any; name: any }) {
+async function saveToDisk(entry: Pick<OpenableEntry, "path" | "origName" | "name">) {
   const { readURL } = await import("./vfs/index.js");
   const url = await readURL(entry.path).catch(() => null);
   if (!url) return;
@@ -79,7 +98,7 @@ async function saveToDisk(entry: { path: any; origName: any; name: any }) {
 // to the top and the first is pre-selected; every other file-capable app
 // follows, alphabetically. OK opens with the selection; "Save to Disk"
 // downloads; Cancel/Escape does nothing.
-export async function openWithDialog(entry: any): Promise<void> {
+export async function openWithDialog(entry: OpenableEntry): Promise<void> {
   if (!entry) return;
 
   // Candidate handlers first (these actually claim the entry), then the rest

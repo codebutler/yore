@@ -64,7 +64,7 @@ export async function identiconSvg(pubkeyHex: string, size = 32) {
   return svg;
 }
 
-export function identiconImg(pubkeyHex: any, size = 32, alt = "") {
+export function identiconImg(pubkeyHex: string, size = 32, alt = "") {
   // Returns an <img> element with the SVG inlined via data URI. Async
   // because the SVG itself is async.
   const img = document.createElement("img");

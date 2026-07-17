@@ -50,7 +50,7 @@ export function needsMore(src: string) {
 // length so brace-depth + ending-operator scans don't get fooled by
 // braces / brackets inside text. Wren strings use double quotes with \"
 // escapes; line comments are //…, block comments are /* … */.
-function stripStringsAndComments(s: string | any[]) {
+function stripStringsAndComments(s: string) {
   let out = "";
   let i = 0;
   while (i < s.length) {
@@ -138,7 +138,7 @@ export function buildInterpretSource(src: string, counter: number) {
  * REPL session but not the window close.
  */
 export function createHistory() {
-  const items: any[] = [];
+  const items: string[] = [];
   let cursor = -1;
   return {
     push(line: string) {

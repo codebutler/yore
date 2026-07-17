@@ -43,6 +43,7 @@ import {
   parentDirs,
   type FsChange,
 } from "./paths.ts";
+import type { EmscriptenFS } from "../emscripten-types.ts";
 
 /** @typedef {import('./paths.ts').FsChange} FsChange */
 type TreeFile = { path: string; bytes: Uint8Array };
@@ -53,6 +54,10 @@ interface MirrorBridge {
   removePath(rel: string): void;
   dirExists(rel: string): boolean;
 }
+// Shape of an entry returned by vfs/index.js's list() — that module is
+// untyped JS, so this is the minimal structural view readVfsTree/the mirror
+// actually touch (path/name for tree-walking, type to tell folder from file).
+type VfsListEntry = { type: string; name: string; path: string };
 
 // mkdir -p for a VFS folder path (each segment statted, created when
 // missing). Mutations only succeed under /Home — the VFS throws EROFS
@@ -76,7 +81,7 @@ export async function ensureVfsDir(path: string) {
  * can advertise their drop folder on first launch); without it a
  * missing folder just yields [].
  * @param {string} vfsPath
- * @param {{ ensure?: boolean, filter?: (rel: string, entry: any) => boolean }} [opts]
+ * @param {{ ensure?: boolean, filter?: (rel: string, entry: VfsListEntry) => boolean }} [opts]
  * @returns {Promise<TreeFile[]>}
  */
 export async function readVfsTree(
@@ -84,13 +89,13 @@ export async function readVfsTree(
   {
     ensure = false,
     filter = null,
-  }: { ensure?: boolean; filter?: ((rel: string, entry: any) => boolean) | null } = {},
+  }: { ensure?: boolean; filter?: ((rel: string, entry: VfsListEntry) => boolean) | null } = {},
 ): Promise<TreeFile[]> {
   if (ensure) await ensureVfsDir(vfsPath);
   /** @type {TreeFile[]} */
   const files: TreeFile[] = [];
   const walk = async (dir: string, prefix: string) => {
-    let entries = [];
+    let entries: VfsListEntry[] = [];
     try {
       entries = await list(dir);
     } catch {
@@ -116,7 +121,7 @@ export async function readVfsTree(
 }
 
 // mkdir -p inside a live emscripten FS for an absolute dir path.
-function fsMkdirp(FS: { mkdir: (arg0: string) => void }, abs: string) {
+function fsMkdirp(FS: EmscriptenFS, abs: string) {
   let cur = "";
   for (const seg of String(abs).split("/")) {
     if (!seg) continue;
@@ -133,11 +138,11 @@ function fsMkdirp(FS: { mkdir: (arg0: string) => void }, abs: string) {
  * Synchronously write a readVfsTree() result into an emscripten FS
  * under `fsRoot`. Safe inside preRun (no awaits) — fetch the tree
  * first, write it the moment the FS exists.
- * @param {any} FS
+ * @param {EmscriptenFS} FS
  * @param {string} fsRoot absolute wasm path, e.g. "/vfs"
  * @param {TreeFile[]} files
  */
-export function writeTree(FS: any, fsRoot: string, files: TreeFile[]) {
+export function writeTree(FS: EmscriptenFS, fsRoot: string, files: TreeFile[]) {
   const root = fsRoot === "/" ? "" : fsRoot.replace(/\/+$/, "");
   fsMkdirp(FS, root || "/");
   for (const f of files) {
@@ -146,16 +151,7 @@ export function writeTree(FS: any, fsRoot: string, files: TreeFile[]) {
   }
 }
 
-function rmrf(
-  FS: {
-    stat: (arg0: any) => any;
-    isDir: (arg0: any) => any;
-    readdir: (arg0: any) => any;
-    rmdir: (arg0: any) => void;
-    unlink: (arg0: any) => void;
-  },
-  abs: string,
-) {
+function rmrf(FS: EmscriptenFS, abs: string) {
   let st;
   try {
     st = FS.stat(abs);
@@ -178,10 +174,13 @@ function rmrf(
  * root. `sysDirs` are top-level engine-owned virtual dirs whose
  * mutations are never user content (never reported by tracking).
  * All paths are FS-root-relative ("GAME/SAVE.DAT").
- * @param {any} FS
+ * @param {EmscriptenFS} FS
  * @param {{ sysDirs?: Set<string> }} [opts]
  */
-export function createFsBridge(FS: any, { sysDirs = new Set() }: { sysDirs?: Set<string> } = {}) {
+export function createFsBridge(
+  FS: EmscriptenFS,
+  { sysDirs = new Set() }: { sysDirs?: Set<string> } = {},
+) {
   let suppressed = false;
 
   return {
@@ -208,16 +207,16 @@ export function createFsBridge(FS: any, { sysDirs = new Set() }: { sysDirs?: Set
         onReadFile: noop,
         willMovePath: noop,
         willDeletePath: noop,
-        onWriteToFile: (p: any) => {
+        onWriteToFile: (p: string) => {
           const r = toRel(p);
           if (isUserPath(r, sysDirs)) emit({ kind: "write", path: r });
         },
         onMakeDirectory: noop, // dirs materialize lazily on the VFS side via writes
-        onDeletePath: (p: any) => {
+        onDeletePath: (p: string) => {
           const r = toRel(p);
           if (isUserPath(r, sysDirs)) emit({ kind: "delete", path: r });
         },
-        onMovePath: (a: any, b: any) => {
+        onMovePath: (a: string, b: string) => {
           const from = toRel(a);
           const to = toRel(b);
           emit({
@@ -437,7 +436,7 @@ export function createVfsMirror({
 
   function install() {
     uninstall();
-    unsubInbound = subscribe(vfsDir, (evt: { path: any }) => {
+    unsubInbound = subscribe(vfsDir, (evt: { path: string }) => {
       const p = evt?.path;
       if (!p || p === vfsDir || selfEcho.has(p)) return;
       inboundPending.add(p);

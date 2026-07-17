@@ -33,6 +33,7 @@ import {
 import { installCanvasRefocus } from "../../wasm-canvas.ts";
 import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
 import { executorDecorations } from "./settings.ts";
+import type { EmscriptenFS } from "../../emscripten-types.ts";
 
 // Rootless (frameless) window mode — each Mac window becomes a real pc
 // window via the engine's pc-bridge (see rootless-window.ts). The DEFAULT;
@@ -62,9 +63,11 @@ const SYNC_INTERVAL_MS = 30_000;
 const SYS_DIRS = new Set(["home", "dev", "proc", "tmp"]);
 
 // Structural types for the emscripten module surface we touch (the module
-// itself is a wasm-glue object; we keep the seam narrow and typed).
-interface EmFS {
-  mkdir(path: string): void;
+// itself is a wasm-glue object; we keep the seam narrow and typed). Extends
+// the shared EmscriptenFS (js/emscripten-types.ts) with the IDBFS-mount
+// members this driver additionally calls — writeTree/createFsBridge
+// (js/wasm-fs/index.ts) take the base EmscriptenFS shape.
+interface EmFS extends EmscriptenFS {
   mount(fs: unknown, opts: object, path: string): void;
   syncfs(populate: boolean, cb: (err: unknown) => void): void;
   filesystems: { IDBFS: unknown };

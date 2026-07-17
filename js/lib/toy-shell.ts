@@ -119,7 +119,7 @@ export function makeWallpaperHost({
   // teardown() → cleanups fire (each cleanup also unregisters from the
   // record). Both paths are idempotent.
   const cleanups: { (): void; (): void; (): void }[] = [];
-  const resizeCbs: any[] = [];
+  const resizeCbs: (() => void)[] = [];
   const onResize = () => {
     sizeCanvas();
     for (const fn of resizeCbs) fn();
@@ -138,7 +138,7 @@ export function makeWallpaperHost({
     getHeight() {
       return window.innerHeight;
     },
-    onResize(fn: any) {
+    onResize(fn: () => void) {
       resizeCbs.push(fn);
     },
     getObstacleRects(selectors: string[]) {
@@ -156,19 +156,23 @@ export function makeWallpaperHost({
     ) {
       fillObstacleMask(buf, cell, cols, rows, selectors);
     },
-    registerKeyHandler(name: any, fn: any) {
+    registerKeyHandler(name: string, fn: (e: KeyboardEvent) => boolean | void) {
       const off = pushHandler(name, fn);
       cleanups.push(off);
       return off;
     },
-    addPointerListener(type: string, fn: any, opts: any) {
+    addPointerListener(
+      type: string,
+      fn: (e: Event) => void,
+      opts?: boolean | AddEventListenerOptions,
+    ) {
       const target = type === "click" || type === "contextmenu" ? document : window;
       const off = proc.addListener(target, type, fn, opts);
       cleanups.push(off);
       return off;
     },
     isDark,
-    onQuit(fn: any) {
+    onQuit(fn: () => void) {
       cleanups.push(fn);
     },
     teardown() {
@@ -198,7 +202,7 @@ export function makeWindowedHost({
   pointerEvents = "auto",
 }: {
   root: { appendChild: (el: Node) => void };
-  win: { setKeyHandler: (fn: unknown) => void };
+  win: { setKeyHandler: (fn: ((e: KeyboardEvent) => void) | null) => void };
   pointerEvents?: string;
 }) {
   const canvas = document.createElement("canvas");
@@ -222,7 +226,7 @@ export function makeWindowedHost({
   sizeCanvas();
 
   const cleanups: { (): void; (): void; (): void }[] = [];
-  const resizeCbs: any[] = [];
+  const resizeCbs: (() => void)[] = [];
   const ro = new ResizeObserver(() => {
     const prevW = widthCss,
       prevH = heightCss;
@@ -246,7 +250,7 @@ export function makeWindowedHost({
     getHeight() {
       return heightCss;
     },
-    onResize(fn: any) {
+    onResize(fn: () => void) {
       resizeCbs.push(fn);
     },
     // No desktop obstacles in windowed mode: empty array / empty set /
@@ -261,7 +265,7 @@ export function makeWindowedHost({
     fillObstacleMask(buf: number[]) {
       buf.fill(0);
     },
-    registerKeyHandler(name: any, fn: any) {
+    registerKeyHandler(name: string, fn: (e: KeyboardEvent) => boolean | void) {
       // cb-window's setKeyHandler auto-pushes/pops on focus, so the
       // game's keys only fire when the window is active.
       win.setKeyHandler(fn);
@@ -272,9 +276,9 @@ export function makeWindowedHost({
       return off;
     },
     addPointerListener(
-      type: any,
-      fn: { (this: HTMLCanvasElement, ev: any): any; (this: HTMLCanvasElement, ev: any): any },
-      opts: boolean | EventListenerOptions,
+      type: string,
+      fn: (e: Event) => void,
+      opts?: boolean | AddEventListenerOptions,
     ) {
       // Scope to the canvas, not document — clicks on the window chrome
       // (titlebar, resize handle) go to cb-window and not the game.
@@ -284,7 +288,7 @@ export function makeWindowedHost({
       return off;
     },
     isDark,
-    onQuit(fn: any) {
+    onQuit(fn: () => void) {
       cleanups.push(fn);
     },
     teardown() {

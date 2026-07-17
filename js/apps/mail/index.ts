@@ -9,6 +9,7 @@
 // mail" intent (loadAppModule("mail").openCompose(...)).
 
 import { toolkitApp, mountToolkitWindow } from "../../gui-app.ts";
+import type { AddressBookCard } from "../../address-book.ts";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
 import { toggleAppVisibility, loadAppModule } from "../../app-registry.js";
 import { on as busOn, emit as busEmit } from "../../bus.js";
@@ -398,9 +399,9 @@ export function create() {
     await ab.load();
     const bookEntries = ab
       .getAll()
-      .filter((c: any) => c.mailPubkey)
-      .sort((a: any, b: any) => (a.title || "").localeCompare(b.title || ""));
-    const bookKeys = new Set(bookEntries.map((c: any) => c.mailPubkey.toLowerCase()));
+      .filter((c): c is AddressBookCard & { mailPubkey: string } => !!c.mailPubkey)
+      .sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+    const bookKeys = new Set(bookEntries.map((c) => c.mailPubkey.toLowerCase()));
     const peers = getKnownPeers()
       .filter((p: any) => !bookKeys.has((p.pubkey || "").toLowerCase()))
       .sort((a: any, b: any) => (b.lastSeen || 0) - (a.lastSeen || 0));

@@ -22,8 +22,19 @@ const stylesPromise = importCss(import.meta.url, "../css/clipart.css").then(
 const MANIFEST_URL = "img/clipart/manifest.json";
 const BUNDLE_BASE = "img/clipart/";
 
-let manifestPromise: Promise<any> | null = null;
-function loadManifest() {
+interface ClipartItem {
+  id: string;
+  file: string;
+  title: string;
+  tags: string[];
+}
+interface ClipartManifest {
+  version: number;
+  items: ClipartItem[];
+}
+
+let manifestPromise: Promise<ClipartManifest> | null = null;
+function loadManifest(): Promise<ClipartManifest> {
   if (!manifestPromise) {
     manifestPromise = fetch(MANIFEST_URL)
       .then((r) => {
@@ -51,7 +62,7 @@ async function svgToDataUrl(file: string) {
   return "data:image/svg+xml;base64," + btoa(bin);
 }
 
-function matches(item: { title: string; tags: any }, q: string) {
+function matches(item: ClipartItem, q: string) {
   if (!q) return true;
   const needle = q.trim().toLowerCase();
   if (!needle) return true;
@@ -65,7 +76,7 @@ function matches(item: { title: string; tags: any }, q: string) {
 // Resolves to { dataUrl, title, id } on insert, or null on cancel.
 export async function openClipartPicker() {
   await stylesPromise;
-  let manifest: { items: any[] };
+  let manifest: ClipartManifest;
   try {
     manifest = await loadManifest();
   } catch (err) {
@@ -118,7 +129,7 @@ export async function openClipartPicker() {
     return tile;
   }
 
-  function selectTile(id: any) {
+  function selectTile(id: string) {
     selectedId = id;
     for (const el of grid.querySelectorAll(".cp-tile")) {
       const t = el as HTMLElement;
@@ -149,7 +160,7 @@ export async function openClipartPicker() {
   const ok = await customDialog({ title: "Insert Clipart", body: wrap });
   if (!ok || !selectedId) return null;
 
-  const item = manifest.items.find((i: { id: any }) => i.id === selectedId);
+  const item = manifest.items.find((i) => i.id === selectedId);
   if (!item) return null;
   try {
     const dataUrl = await svgToDataUrl(item.file);

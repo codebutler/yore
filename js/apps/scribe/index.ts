@@ -14,12 +14,13 @@
 // `mountToolkitWindow` seam (the same `windowChrome()` escape hatch
 // toolkitApp itself is built on — and, per its own doc comment, the exact
 // seam built for Scribe's per-window editor+REPL panes) instead. Per-window
-// close cleanup goes through gui-app.ts's `onWindowClose`. The window
-// handle (`win`) this file holds per entry is an opaque host object — passed
-// only into loosely-typed .js helpers (showWindowGroup, hideWindowGroup,
-// followById, the document-window titlebar menu) and never introspected as
-// a DOM type, which is what keeps this file compiling under the no-DOM gate
-// despite orchestrating real cb-windows.
+// close cleanup goes through gui-app.ts's `onWindowClose`. The window handle
+// (`win`) this file holds per entry is `mountToolkitWindow`'s real (bare)
+// `Element` return, narrowed to the local `ScribeWin` shape (the members this
+// file actually drives — `_instance`/`setTitle`, same posture as
+// paint-window.ts's `PaintWin`) rather than left `any`; it's still never
+// used as a general DOM type beyond that, which is what keeps this file
+// compiling under the no-DOM gate despite orchestrating real cb-windows.
 
 import {
   stat as vfsStat,
@@ -44,10 +45,16 @@ const SAVE_DEBOUNCE_MS = 400;
 type WrenVM = Awaited<ReturnType<typeof createVM>>;
 type History = ReturnType<typeof createHistory>;
 
+// The cb-window handle as Scribe uses it — same posture as
+// paint-window.ts's PaintWin: declared explicitly (not just inherited)
+// so this DOM-free file sees `_instance`/`setTitle` on the opaque handle.
+interface ScribeWin extends HTMLElement {
+  setTitle(label: string): void;
+  _instance?: ScribeEntry;
+}
+
 interface ScribeEntry {
-  // Opaque cb-window handle — see the file header for why `any` is correct
-  // here rather than a stricter (DOM) type.
-  win: any;
+  win: ScribeWin;
   view: ScribeView;
   id: string;
   path: string;
@@ -85,8 +92,8 @@ async function ensureParentFolders(path: string): Promise<void> {
 }
 
 export function create() {
-  function liveScribes(): any[] {
-    return getAllInstanceWindows("scribe");
+  function liveScribes(): ScribeWin[] {
+    return getAllInstanceWindows("scribe") as ScribeWin[];
   }
 
   const scribeDocumentCfg = {
@@ -99,12 +106,12 @@ export function create() {
     // "Save as Droplet" — move the script into /Home/Library/Scripts/
     // Droplets/ and register it as a launchable pseudo-app (issue #60). The
     // move is inode-preserving, so this window follows via followById.
-    extraMenuItems: (win: any) => [
+    extraMenuItems: (win: ScribeWin) => [
       { separator: true },
       {
         label: "Save as Droplet",
         action: async () => {
-          const entry: ScribeEntry | undefined = win._instance;
+          const entry = win._instance;
           if (!entry) return;
           flushSave(entry);
           try {
@@ -126,9 +133,9 @@ export function create() {
   // `show()`). `onWindowClose` is self-idempotent per `win` and fires at
   // most once, right before that window's teardown — the replacement for
   // the old shared TOPIC_BEFORE_CLOSE subscription filtered by app id.
-  function wireCloseCleanup(win: any): void {
-    onWindowClose(win, (closingWin: any) => {
-      const entry: ScribeEntry | undefined = closingWin._instance;
+  function wireCloseCleanup(win: ScribeWin): void {
+    onWindowClose(win, (closingWin) => {
+      const entry = (closingWin as ScribeWin)._instance;
       if (!entry) return;
       flushSave(entry);
       entry.unfollow?.();
@@ -150,10 +157,16 @@ export function create() {
     let target = path;
     if (!target) {
       if (getAllInstanceWindows("scribe").length === 0) {
-        const opened = await restoreDrafts(scribeDocumentCfg);
+        // document-window.ts's inferred param types don't (yet) express the
+        // extraMenuItems item shape scribeDocumentCfg actually uses at
+        // runtime (a real ScribeWin, not the generic DocWin) — cast rather
+        // than widen a shared, out-of-scope file (same as sheet/index.ts).
+        const opened = await restoreDrafts(
+          scribeDocumentCfg as unknown as Parameters<typeof restoreDrafts>[0],
+        );
         if (opened > 0) return;
       }
-      target = await createDraft(scribeDocumentCfg);
+      target = await createDraft(scribeDocumentCfg as unknown as Parameters<typeof createDraft>[0]);
     }
     let entryStat = await vfsStat(target).catch(() => null);
     if (!entryStat) {
@@ -194,7 +207,7 @@ export function create() {
     // a cache hit (same instanceKey already mounted) skips it, so `view` is
     // `undefined` and there's nothing new to wire (matches the pre-toolkit
     // behavior of the raw `mountWindow` instanceKey cache this seam wraps).
-    const mountedWin: any = win;
+    const mountedWin = win as ScribeWin;
     if (!view) return;
     entry = {
       win: mountedWin,

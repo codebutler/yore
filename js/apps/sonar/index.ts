@@ -28,7 +28,7 @@ function raycastRect(
   oy: number,
   dx: number,
   dy: number,
-  rect: { el?: Element; left: any; top: any; right: any; bottom: any },
+  rect: { el?: Element; left: number; top: number; right: number; bottom: number },
 ) {
   let tNear = -Infinity;
   let tFar = Infinity;

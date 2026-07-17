@@ -74,8 +74,20 @@ import {
 const STICKIES_DIR_ICON = appFolderIcon("px-sticker");
 const TRAY_ID = "stickies";
 
+// Minimal, DOM-lib-independent view of the members this DOM-free lifecycle
+// file touches DIRECTLY on a cb-window element (stickies-window.ts's own
+// helpers all take `winEl: unknown` already, so only these direct accesses
+// — dataset/classList/setTitle/the app's own `_instance` stash — need a
+// local structural cast, same posture as page/paint/sheet's WinHandle).
+interface WinHandle {
+  dataset: Record<string, string | undefined>;
+  classList: { contains(name: string): boolean };
+  setTitle(label: string): void;
+  _instance?: StickyEntry;
+}
+
 interface StickyEntry {
-  win: any;
+  win: unknown;
   body: ReturnType<typeof buildStickyBody>;
   readOnly: ReturnType<typeof signal<boolean>>;
   id: string;
@@ -158,8 +170,8 @@ export function create() {
   let syncTimer: ReturnType<typeof setTimeout> | null = null;
   let trayRegistered = false;
 
-  function entryOf(win: any): StickyEntry | undefined {
-    return win._instance;
+  function entryOf(win: unknown): StickyEntry | undefined {
+    return (win as WinHandle)._instance;
   }
 
   function bindLifecycleListeners(): void {
@@ -319,7 +331,7 @@ export function create() {
     }
   }
   function openStickyMenu(entry: StickyEntry, x: number, y: number): void {
-    const current = entry.win.dataset.color || "yellow";
+    const current = (entry.win as WinHandle).dataset.color || "yellow";
     const pinned = isPinned(entry.win);
     const items: MenuItem[] = COLORS.map((c) => ({
       label: c.label,
@@ -360,7 +372,7 @@ export function create() {
       onPath: (newPath: string) => {
         if (!newPath.startsWith(STICKIES_DIR + "/")) return;
         entry.path = newPath;
-        entry.win.setTitle(pathLabel(newPath));
+        (entry.win as WinHandle).setTitle(pathLabel(newPath));
         applyWritability(entry);
       },
       onChange: (fresh: { body?: string; color?: string; pinned?: boolean } | null) => {
@@ -382,7 +394,7 @@ export function create() {
   // Mount-or-focus the sticky at `path`. The record must already exist —
   // every creation flow writes the record first and lets syncAllStickies
   // pick it up.
-  async function openSticky(path: string, opts: { focus?: boolean } = {}): Promise<any> {
+  async function openSticky(path: string, opts: { focus?: boolean } = {}): Promise<unknown> {
     const wantFocus = opts.focus === true;
     bindLifecycleListeners();
     const entryStat = await vfsStat(path).catch(() => null);
@@ -416,11 +428,11 @@ export function create() {
       (chrome) =>
         buildStickyBody(chrome, {
           readOnly,
-          onInput: () => scheduleSave(entryOf(win as any)),
-          onBlur: () => flushSave(entryOf(win as any)),
+          onInput: () => scheduleSave(entryOf(win)),
+          onBlur: () => flushSave(entryOf(win)),
         }),
     );
-    const mountedWin: any = win;
+    const mountedWin = win as unknown as WinHandle;
 
     // First mount only (cache hits skip straight through — win._instance is
     // already set from the earlier mount).
@@ -464,7 +476,7 @@ export function create() {
   }
 
   // ── X-button / delete flow ────────────────────────────────────────────
-  async function confirmDelete(win: any): Promise<void> {
+  async function confirmDelete(win: unknown): Promise<void> {
     const entry = entryOf(win);
     if (!entry) {
       hideWindowGroup(win);
@@ -495,7 +507,7 @@ export function create() {
   }
 
   // ── Teardown / sync ────────────────────────────────────────────────────
-  function tearDownWindow(win: any): void {
+  function tearDownWindow(win: unknown): void {
     const entry = entryOf(win);
     if (entry) {
       flushSave(entry);
@@ -520,7 +532,7 @@ export function create() {
   }
 
   const DETACH_REMOVE_MS = 240;
-  function detachStickyWindow(win: any): void {
+  function detachStickyWindow(win: unknown): void {
     const entry = entryOf(win);
     if (entry?.detached) return;
     if (entry) entry.detached = true;

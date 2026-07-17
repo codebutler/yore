@@ -24,7 +24,7 @@ const FLAKE_ALPHA = 0.95;
 const SPAWN_FALL_VY = 35; // initial downward velocity (px/sec)
 const SPAWN_DRIFT_VX = 10; // initial random horizontal range (px/sec)
 
-function rgba(c: any[], a: number) {
+function rgba(c: number[], a: number) {
   return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 }
 
@@ -38,7 +38,7 @@ function makeWindowBody(cx: number, cy: number, w: number, h: number) {
 }
 
 interface WindowBodyEntry {
-  body: any;
+  body: MatterBody;
   cx: number;
   cy: number;
   prevCx: number;
@@ -53,8 +53,8 @@ export function create() {
   let unregisterKey: (() => void) | null = null;
   let paused = false;
   let engine: MatterEngine | null = null;
-  let world: any = null;
-  let bodies: any[] = [];
+  let world: MatterWorld | null = null;
+  let bodies: MatterBody[] = [];
   const windowBodies = new Map<unknown, WindowBodyEntry>(); // el → { body, cx, cy, prevCx, prevCy, w, h }
 
   function start() {
@@ -121,14 +121,14 @@ export function create() {
       let entry = windowBodies.get(el);
       if (!entry) {
         const body = makeWindowBody(cx, cy, w, h);
-        Matter.Composite.add(world, body);
+        Matter.Composite.add(world!, body);
         entry = { body, cx, cy, prevCx: cx, prevCy: cy, w, h };
         windowBodies.set(el, entry);
       } else {
         if (entry.w !== w || entry.h !== h) {
-          Matter.Composite.remove(world, entry.body);
+          Matter.Composite.remove(world!, entry.body);
           entry.body = makeWindowBody(cx, cy, w, h);
-          Matter.Composite.add(world, entry.body);
+          Matter.Composite.add(world!, entry.body);
           entry.w = w;
           entry.h = h;
         } else {
@@ -150,7 +150,7 @@ export function create() {
     }
     for (const [el, entry] of windowBodies) {
       if (!seen.has(el)) {
-        Matter.Composite.remove(world, entry.body);
+        Matter.Composite.remove(world!, entry.body);
         windowBodies.delete(el);
       }
     }
@@ -158,9 +158,10 @@ export function create() {
 
   function spawnFlake(x: number, y: number, vxPxS: number, vyPxS: number) {
     if (bodies.length >= MAX_BODIES) {
-      // FIFO — drop the oldest body to keep the world bounded.
-      const oldest = bodies.shift();
-      Matter.Composite.remove(world, oldest);
+      // FIFO — drop the oldest body to keep the world bounded (length just
+      // checked >= MAX_BODIES, so shift() always returns a real body here).
+      const oldest = bodies.shift()!;
+      Matter.Composite.remove(world!, oldest);
     }
     const body = Matter.Bodies.rectangle(x, y, FLAKE_SIZE, FLAKE_SIZE, {
       friction: 0.9,
@@ -171,7 +172,7 @@ export function create() {
       slop: 0.01, // tighter contact tolerance helps stable stacking
     });
     Matter.Body.setVelocity(body, { x: vxPxS / 1000, y: vyPxS / 1000 });
-    Matter.Composite.add(world, body);
+    Matter.Composite.add(world!, body);
     bodies.push(body);
   }
 
@@ -214,7 +215,7 @@ export function create() {
     for (let i = bodies.length - 1; i >= 0; i--) {
       const pos = bodies[i].position;
       if (pos.y > H + 20 || pos.x < -20 || pos.x > W + 20 || pos.y < -200) {
-        Matter.Composite.remove(world, bodies[i]);
+        Matter.Composite.remove(world!, bodies[i]);
         bodies.splice(i, 1);
       }
     }

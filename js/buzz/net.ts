@@ -4,36 +4,103 @@
 // and then call network.getTrystero() to join rooms.
 
 import { loadOrCreate as loadIdentity } from "../identity.js";
-import { ensureOnline, getTrystero, noteActivity } from "../network/index.js";
+import { ensureOnline, getTrystero, noteActivity, SELF } from "../network/index.js";
 import { sign, verify, newMsgId } from "./protocol.ts";
+import type {
+  PresenceEnvelope,
+  ImEnvelope,
+  AckEnvelope,
+  ReadEnvelope,
+  InviteEnvelope,
+  WarnEnvelope,
+  TypingEnvelope,
+} from "./protocol.ts";
 import { log, dbg, warn, payloadSize } from "./debug.ts";
 
 const LOBBY_ID = "cb-buzz-lobby";
 const ROOM_PREFIX = "cb-buzz-room-";
 const APP_ID = "cb-buzz";
 
-type LobbyRoom = { leave: () => void; [key: string]: any };
+// Loose structural shape of the Trystero room + its `makeAction` action
+// pairs — this module (and its callers in presence.ts / the buzz app)
+// only ever touch these members, so a narrow local interface (rather
+// than importing Trystero's full generic Room type) is the right level
+// of typing here, same reasoning as js/beacon/net.ts's BeaconRoom.
+// A send target is either a real Trystero peerId or the SELF loopback
+// sentinel (js/network/index.js) that routes a send back to our own
+// recv handler — buzz's own-tab IMs/read-receipts use it.
+export type PeerTarget = string | typeof SELF;
+type ActionPair<T> = [
+  (payload: T, target?: PeerTarget) => Promise<void>,
+  (fn: (payload: T, peerId: string, metadata?: unknown) => void) => void,
+];
+export type LobbyRoom = {
+  leave: () => void;
+  getPeers: () => Record<string, unknown>;
+  makeAction: <T>(name: string) => ActionPair<T>;
+  onPeerJoin: (fn: (peerId: string) => void) => void;
+  onPeerLeave: (fn: (peerId: string) => void) => void;
+};
+// Per-chat-room handle (joinChatRoom). rooms.ts owns the actual message
+// shapes for these actions (chat/topic/kick/backfill/room-meta) and
+// already types its own local RoomActions payloads as `unknown` — this
+// mirrors that rather than inventing a second, conflicting typed view.
+type ChatRoomHandle = {
+  leave: () => void;
+  makeAction: <T>(name: string) => ActionPair<T>;
+  onPeerJoin: (fn: (peerId: string) => void) => void;
+  onPeerLeave: (fn: (peerId: string) => void) => void;
+};
+
+type ActionSend<T> = (payload: T, target?: PeerTarget) => Promise<void>;
+// Incoming data is peer-controlled — callers narrow before trusting it
+// (presence.ts's handleIncomingPresence is the reference: typeof/sig/
+// pubkey checks before touching a field).
+type ActionRecv = (handler: (payload: unknown, peerId: string, metadata?: unknown) => void) => void;
+
 type LobbyActions = {
-  sendPresence: (payload: any, target: any) => any;
-  recvPresence: (handler: any) => any;
-  sendIm: (payload: any, target: any) => any;
-  recvIm: (handler: any) => any;
-  sendAck: (payload: any, target: any) => any;
-  recvAck: (handler: any) => any;
-  sendRead: (payload: any, target: any) => any;
-  recvRead: (handler: any) => any;
-  sendInvite: (payload: any, target: any) => any;
-  recvInvite: (handler: any) => any;
-  sendWarn: (payload: any, target: any) => any;
-  recvWarn: (handler: any) => any;
-  sendTyping: (payload: any, target: any) => any;
-  recvTyping: (handler: any) => any;
+  sendPresence: ActionSend<PresenceEnvelope>;
+  recvPresence: ActionRecv;
+  sendIm: ActionSend<ImEnvelope>;
+  recvIm: ActionRecv;
+  sendAck: ActionSend<AckEnvelope>;
+  recvAck: ActionRecv;
+  sendRead: ActionSend<ReadEnvelope>;
+  recvRead: ActionRecv;
+  sendInvite: ActionSend<InviteEnvelope>;
+  recvInvite: ActionRecv;
+  sendWarn: ActionSend<WarnEnvelope>;
+  recvWarn: ActionRecv;
+  sendTyping: ActionSend<TypingEnvelope>;
+  recvTyping: ActionRecv;
 };
 type OnActionsReady = ((room: LobbyRoom, actions: LobbyActions) => void) | null;
 
+type ChatRoomActions = {
+  sendChat: (payload: unknown) => Promise<void>;
+  recvChat: (fn: (payload: unknown, peerId: string) => void) => void;
+  sendPresence: (payload: unknown) => Promise<void>;
+  recvPresence: (fn: (payload: unknown, peerId: string) => void) => void;
+  sendTopic: (payload: unknown) => Promise<void>;
+  recvTopic: (fn: (payload: unknown) => void) => void;
+  sendKick: (payload: unknown) => Promise<void>;
+  recvKick: (fn: (payload: unknown) => void) => void;
+  sendBackfillReq: (payload: unknown) => Promise<void>;
+  recvBackfillReq: (fn: (payload: unknown, peerId: string) => void) => void;
+  sendBackfillResp: (payload: unknown, target: string) => Promise<void>;
+  recvBackfillResp: (fn: (payload: unknown, peerId: string) => void) => void;
+  sendRoomMeta: (payload: unknown) => Promise<void>;
+  recvRoomMeta: (fn: (payload: unknown) => void) => void;
+};
+export type JoinedRoomEntry = {
+  slug: string;
+  room: ChatRoomHandle;
+  actions: ChatRoomActions;
+};
+
 let lobby: LobbyRoom | null = null;
 let lobbyActions: LobbyActions | null = null;
-const joinedRooms = new Map(); // slug -> { room, actions, listeners }
+const joinedRooms = new Map<string, JoinedRoomEntry>(); // slug -> { room, actions, listeners }
 
 // Join the Buzz lobby. Requires the network service to be online —
 // caller should `await ensureOnline()` (or pass ensureNetwork: true to
@@ -62,7 +129,7 @@ export async function joinLobby({
   }
 
   const trystero = getTrystero();
-  let room;
+  let room: LobbyRoom;
   try {
     room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ID);
   } catch {
@@ -106,7 +173,7 @@ export async function rejoinLobby({
   stopPeerSetPoll();
 
   const trystero = getTrystero();
-  let room;
+  let room: LobbyRoom;
   try {
     room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ID);
   } catch {
@@ -134,7 +201,7 @@ export async function rejoinLobby({
 let peerSetPollTimer: number | null = null;
 let peerSetPollStartedAt = 0;
 const peerSetSeen = new Set<string>();
-function startPeerSetPoll(room: { getPeers: () => any }) {
+function startPeerSetPoll(room: LobbyRoom) {
   stopPeerSetPoll();
   peerSetSeen.clear();
   peerSetPollStartedAt = Date.now();
@@ -186,14 +253,14 @@ export function getLobbyActions() {
   return lobbyActions;
 }
 
-function setupLobbyActions(room: { makeAction: (arg0: string) => [any, any] }) {
-  const [sendPresence, recvPresence] = room.makeAction("presence");
-  const [sendIm, recvIm] = room.makeAction("im");
-  const [sendAck, recvAck] = room.makeAction("ack");
-  const [sendRead, recvRead] = room.makeAction("read");
-  const [sendInvite, recvInvite] = room.makeAction("invite");
-  const [sendWarn, recvWarn] = room.makeAction("warn");
-  const [sendTyping, recvTyping] = room.makeAction("typing");
+function setupLobbyActions(room: LobbyRoom): LobbyActions {
+  const [sendPresence, recvPresence] = room.makeAction<PresenceEnvelope>("presence");
+  const [sendIm, recvIm] = room.makeAction<ImEnvelope>("im");
+  const [sendAck, recvAck] = room.makeAction<AckEnvelope>("ack");
+  const [sendRead, recvRead] = room.makeAction<ReadEnvelope>("read");
+  const [sendInvite, recvInvite] = room.makeAction<InviteEnvelope>("invite");
+  const [sendWarn, recvWarn] = room.makeAction<WarnEnvelope>("warn");
+  const [sendTyping, recvTyping] = room.makeAction<TypingEnvelope>("typing");
   return {
     sendPresence: traceSend("presence", sendPresence),
     recvPresence: traceRecv("presence", recvPresence),
@@ -215,8 +282,8 @@ function setupLobbyActions(room: { makeAction: (arg0: string) => [any, any] }) {
 // traceSend wraps Trystero's send fn so every outbound action lands in
 // the log with target peerId and payload size. Critical for debugging
 // "I sent it, did they receive it?" mysteries.
-function traceSend(name: string | any[], sendFn: (arg0: any, arg1: any) => any) {
-  return function tracedSend(payload: any, target: string | any[]) {
+function traceSend<T>(name: string, sendFn: (payload: T, target?: PeerTarget) => Promise<void>) {
+  return function tracedSend(payload: T, target?: PeerTarget) {
     const size = payloadSize(payload);
     if (target) {
       dbg("→ send", name, "to", target, "(" + size + "b)");
@@ -231,12 +298,12 @@ function traceSend(name: string | any[], sendFn: (arg0: any, arg1: any) => any) 
 // traceRecv wraps Trystero's recv-handler-setter so we log the raw
 // arrival event before any business logic runs. Lets us tell apart
 // "data didn't arrive" from "data arrived but failed verification."
-function traceRecv(
-  name: string | any[],
-  recvFn: (arg0: (payload: any, peerId: any, metadata: any) => any) => any,
+function traceRecv<T>(
+  name: string,
+  recvFn: (handler: (payload: T, peerId: string, metadata?: unknown) => void) => void,
 ) {
-  return function tracedRecv(handler: (arg0: any, arg1: any, arg2: any) => any) {
-    return recvFn((payload: any, peerId: string | any[], metadata: any) => {
+  return function tracedRecv(handler: (payload: T, peerId: string, metadata?: unknown) => void) {
+    return recvFn((payload: T, peerId: string, metadata?: unknown) => {
       const size = payloadSize(payload);
       dbg("← recv", name, "from", peerId, "(" + size + "b)");
       noteActivity();
@@ -246,20 +313,21 @@ function traceRecv(
 }
 
 // Join (or rejoin) a chat room. Returns the room handle + action senders.
-export async function joinChatRoom(slug: string) {
-  if (joinedRooms.has(slug)) return joinedRooms.get(slug);
+export async function joinChatRoom(slug: string): Promise<JoinedRoomEntry> {
+  const existing = joinedRooms.get(slug);
+  if (existing) return existing;
   await ensureOnline();
   const trystero = getTrystero();
-  const room = trystero.joinRoom({ appId: APP_ID }, ROOM_PREFIX + slug);
+  const room: ChatRoomHandle = trystero.joinRoom({ appId: APP_ID }, ROOM_PREFIX + slug);
   console.log("[Buzz] joined room", slug);
-  const [sendChat, recvChat] = room.makeAction("chat");
-  const [sendPresence, recvPresence] = room.makeAction("presence");
-  const [sendTopic, recvTopic] = room.makeAction("topic");
-  const [sendKick, recvKick] = room.makeAction("kick");
-  const [sendBackfillReq, recvBackfillReq] = room.makeAction("bfReq");
-  const [sendBackfillResp, recvBackfillResp] = room.makeAction("bfResp");
-  const [sendRoomMeta, recvRoomMeta] = room.makeAction("rmeta");
-  const entry = {
+  const [sendChat, recvChat] = room.makeAction<unknown>("chat");
+  const [sendPresence, recvPresence] = room.makeAction<unknown>("presence");
+  const [sendTopic, recvTopic] = room.makeAction<unknown>("topic");
+  const [sendKick, recvKick] = room.makeAction<unknown>("kick");
+  const [sendBackfillReq, recvBackfillReq] = room.makeAction<unknown>("bfReq");
+  const [sendBackfillResp, recvBackfillResp] = room.makeAction<unknown>("bfResp");
+  const [sendRoomMeta, recvRoomMeta] = room.makeAction<unknown>("rmeta");
+  const entry: JoinedRoomEntry = {
     slug,
     room,
     actions: {
@@ -296,7 +364,7 @@ export function listJoinedRooms() {
   return [...joinedRooms.keys()];
 }
 
-export function getJoinedRoom(slug: any) {
+export function getJoinedRoom(slug: string) {
   return joinedRooms.get(slug);
 }
 

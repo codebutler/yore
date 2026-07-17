@@ -16,11 +16,6 @@
     // from this list. Burn-down tracked on issue #170's follow-up.
     {
       "files": [
-        "js/buzz/debug.ts",
-        "js/buzz/net.ts",
-        "js/buzz/presence.ts",
-        "js/buzz/protocol.ts",
-        "js/buzz/sounds.ts",
         "js/linux/desktop-entries.ts",
         "js/linux/guest-fs.test.ts",
         "js/linux/guest-fs.ts",

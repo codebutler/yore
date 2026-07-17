@@ -1,0 +1,96 @@
+// settings-network store — pure, DOM-free marshaling between the panel's
+// plain form-field strings and a VnetConfig, plus the validate/save and
+// enable/disable orchestration. No widget or toolkit imports: the view passes
+// plain strings in and reads plain strings out, so this stays reviewable
+// without knowing a widget exists and headless-testable (store.test.ts).
+
+import { getConfig, setConfig, enable, disable, isEnabled, getStatus } from "../../vnet/index.ts";
+import { validateConfig, parseCidr, maskToPrefix, parseDnsRecords } from "../../vnet/config.ts";
+import type { VnetConfig } from "../../vnet/config.ts";
+
+export interface DnsRecord {
+  name: string;
+  ip: string;
+}
+
+/** The panel's raw text fields, decoupled from any widget. */
+export interface NetFormFields {
+  ip: string;
+  mask: string;
+  preferredDns: string;
+  alternateDns: string;
+  dhcpStart: string;
+  dhcpEnd: string;
+  dnsRecordsText: string;
+}
+
+/** Assemble a VnetConfig from raw form-field strings. */
+export function fieldsToConfig(f: NetFormFields): VnetConfig {
+  const prefix = maskToPrefix(f.mask);
+  return {
+    gatewayCidr: `${f.ip}/${prefix}`,
+    dhcpStart: f.dhcpStart,
+    dhcpEnd: f.dhcpEnd,
+    dnsServers: [f.preferredDns, f.alternateDns]
+      .map((s) => s.trim())
+      .filter((s) => s && s !== "0.0.0.0"),
+    dnsRecords: parseDnsRecords(f.dnsRecordsText) as DnsRecord[],
+  };
+}
+
+/** Decompose a stored VnetConfig back into display-ready form-field strings.
+ *  A malformed gatewayCidr falls back to the "0.0.0.0" defaults. */
+export function configToFields(cfg: VnetConfig): NetFormFields {
+  let ip = "0.0.0.0";
+  let mask = "0.0.0.0";
+  try {
+    const parsed = parseCidr(cfg.gatewayCidr) as { ip: string; netmask: string };
+    ip = parsed.ip;
+    mask = parsed.netmask;
+  } catch {
+    // leave defaults
+  }
+  const dns = cfg.dnsServers || [];
+  return {
+    ip,
+    mask,
+    preferredDns: dns[0] || "0.0.0.0",
+    alternateDns: dns[1] || "",
+    dhcpStart: cfg.dhcpStart || "0.0.0.0",
+    dhcpEnd: cfg.dhcpEnd || "0.0.0.0",
+    dnsRecordsText: (cfg.dnsRecords || []).map((r) => `${r.name}=${r.ip}`).join("\n"),
+  };
+}
+
+/** Load the persisted config as display-ready form fields. */
+export function loadFields(): NetFormFields {
+  return configToFields(getConfig() as VnetConfig);
+}
+
+/** Validate + persist a form. Returns the validation/persist error string on
+ *  failure, or null on success. */
+export async function saveFields(f: NetFormFields): Promise<string | null> {
+  const cfg = fieldsToConfig(f);
+  const v = validateConfig(cfg) as { ok: boolean; error?: string };
+  if (!v.ok) return v.error || "Invalid configuration.";
+  try {
+    await setConfig(cfg);
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
+/** Toggle the virtual network on/off; returns an error string on failure,
+ *  else null. The caller rolls back its checkbox on a non-null result. */
+export async function setEnabled(next: boolean): Promise<string | null> {
+  try {
+    if (next) await enable();
+    else await disable();
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
+export { isEnabled, getStatus };

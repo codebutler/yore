@@ -1,0 +1,21 @@
+# Built by ../build.sh, which clones stuffit-rs as a sibling directory so the
+# path dependency below resolves. Not part of the pc workspace — it targets
+# wasm32-unknown-unknown and is compiled standalone.
+[package]
+name = "stuffit-wasm-shim"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+stuffit = { path = "../stuffit-rs", default-features = false }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

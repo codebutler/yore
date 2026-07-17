@@ -35,8 +35,13 @@ once:
 
 - **N full engines.** Each instance is a full wasm engine (~7.5 MB wasm + an
   8-thread pthread pool + memory growth toward 1 GB; `vendor/executor/SOURCE.md`).
-  Three or four apps = three or four engines. This is the real ceiling and the
-  main thing to measure before committing (see Phase 0).
+  Three or four apps = three or four engines. Instances are *already* isolated —
+  the engine is `MODULARIZE`/`EXPORT_ES6` so every boot is a scope-isolated
+  factory instance (that's how relaunch works today), so coexistence is within
+  the existing design, not new ground. If concurrent memory ever bites, the
+  answer is a **concurrency cap / evict backgrounded instances**, not abandoning
+  per-instance — 1–2 apps (the common case) is fine regardless. Not a gate; a
+  tuning knob measured live during Phase 1.
 - **No cross-app Mac clipboard by default.** Separate instances = separate Mac
   Scraps. Bridging each guest's Scrap to the host clipboard is a follow-up, not
   v1.
@@ -163,9 +168,10 @@ already done and tested; per-instance just stops making it a singleton.
 
 ## Open questions
 
-1. **Memory ceiling.** How many concurrent engines is actually usable in a
-   browser tab? Measure two/three engines live (Phase 0) before committing — this
-   is the decision-maker.
+1. **Memory ceiling → concurrency cap.** How many concurrent engines is usable
+   in a browser tab? Not a gate (isolation is already designed-in via
+   `MODULARIZE`); if it bites, cap concurrent instances / evict backgrounded ones.
+   Measured live during Phase 1, not up front.
 2. ~~A persistent Finder?~~ **Resolved:** no always-on Finder. The Browser is
    just another Mac app — a Start-menu "Executor" launch runs a Browser instance;
    a Filer launch runs that app with no Browser. pc's Filer is the everyday file
@@ -178,13 +184,12 @@ already done and tested; per-instance just stops making it a singleton.
 
 ## Phasing (each lands green + demoable)
 
-0. **Spike the cost.** Boot two engines at once behind a throwaway flag; measure
-   memory + responsiveness with two Mac apps live. Go/no-go on the whole plan.
 1. **De-singleton + per-instance strip-as-primary.** Manager map, per-instance
    compositor/strip, `group` partitioning, one task button per app, the
    zero-window menubar-only state. `openFile` spawns/focuses. (User-visible: two
    Mac apps side by side, each its own taskbar entry; #638 running-case free.)
+   Real concurrent-memory numbers fall out here; add a concurrency cap only if
+   they warrant one.
 2. **System Folder overlay** + per-instance prefs.
 3. **Scrap ↔ host clipboard bridge** (cross-app copy/paste).
-4. **Polish:** real app icons on entries, Finder-instance opt-in, framed-mode
-   parity.
+4. **Polish:** real app icons on entries, framed-mode parity.

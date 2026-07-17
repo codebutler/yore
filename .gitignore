@@ -93,3 +93,6 @@ data/atlas/_dist/
 # Built disc-package ISOs (scripts/build-qemu-arch-disc.mjs etc.) — published
 # to R2 by the disc workflows, never committed (like data/*/_dist/).
 /dist/
+
+# in-session build toolchain (emsdk, tinyemu source) — never commit
+/.build/

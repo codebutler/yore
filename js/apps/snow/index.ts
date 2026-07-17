@@ -52,7 +52,7 @@ export function create() {
   let unregister: (() => void) | null = null;
   let unregisterKey: (() => void) | null = null;
   let paused = false;
-  let engine: { world: any } | null = null;
+  let engine: MatterEngine | null = null;
   let world: any = null;
   let bodies: any[] = [];
   const windowBodies = new Map<unknown, WindowBodyEntry>(); // el → { body, cx, cy, prevCx, prevCy, w, h }
@@ -207,7 +207,8 @@ export function create() {
     }
 
     // Step physics. Clamp dt to avoid exploding bodies after a paused tab.
-    Matter.Engine.update(engine, Math.min(dt * 1000, 33));
+    // draw() only runs via the registered layer while active, so engine is set.
+    Matter.Engine.update(engine!, Math.min(dt * 1000, 33));
 
     // Cull off-screen bodies.
     for (let i = bodies.length - 1; i >= 0; i--) {

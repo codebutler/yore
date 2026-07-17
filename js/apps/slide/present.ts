@@ -61,7 +61,7 @@ export function startPresentation(win: PresentWin): void {
 
   function paintCurrent(): void {
     const c = stack!.cards[idx];
-    renderCard(card, c, bgForCard(stack, c) as SlideBackground, {
+    renderCard(card, c, bgForCard(stack!, c) as SlideBackground, {
       mode: "present",
       width: stack!.width,
       height: stack!.height,
@@ -73,7 +73,7 @@ export function startPresentation(win: PresentWin): void {
     idx = Math.max(0, Math.min(i, stack!.cards.length - 1));
     stack!.current = idx;
     paintCurrent();
-    if (idx !== prev) playTransition(card, stack!.cards[idx].transition);
+    if (idx !== prev) playTransition(card, stack!.cards[idx].transition || "none");
   }
 
   // One persistent VM for the whole presentation, so script state (the G

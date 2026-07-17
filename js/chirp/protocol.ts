@@ -52,19 +52,11 @@ function canonicalJSON(value: unknown): string {
   return JSON.stringify(value);
 }
 
-// Canonical JSON over the SIGNED fields (everything but `sig`).
-export function canonicalize(event: {
-  [x: string]: any;
-  kind?: string;
-  author?: string;
-  ts?: number;
-  text?: string;
-  sig?: string;
-  id?: string;
-  media?:
-    | { w: number; mime: string; h: number; hash: string }
-    | { hash: string; h: number; w: number; mime: string };
-}) {
+// Canonical JSON over the SIGNED fields (everything but `sig`). Accepts any
+// event-shaped record — a fresh event under construction (no id/sig yet), a
+// fully-formed one, or a signed-fields-only slice — so it's typed as the
+// loosest honest shape rather than re-declaring each caller's event fields.
+export function canonicalize(event: Record<string, unknown>): string {
   const signed: Record<string, unknown> = {};
   for (const k of Object.keys(event)) {
     if (k === "sig") continue;
@@ -73,7 +65,7 @@ export function canonicalize(event: {
   return canonicalJSON(signed);
 }
 
-export async function eventId(event: any) {
+export async function eventId(event: Record<string, unknown>): Promise<string> {
   const bytes = enc.encode(canonicalize({ ...event, id: undefined }));
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return bytesToHex(new Uint8Array(digest));
@@ -85,7 +77,7 @@ export async function eventId(event: any) {
 export async function makeEvent(
   fields: {
     kind: string;
-    author: any;
+    author: string;
     ts: number;
     text?: string;
     replyTo?: string;
@@ -106,8 +98,8 @@ export async function makeEvent(
   return { ...withId, sig: bytesToHex(new Uint8Array(sigBytes)) };
 }
 
-const verifyKeyCache = new Map();
-async function importVerifyKey(pubkeyHex: any) {
+const verifyKeyCache = new Map<string, CryptoKey>();
+async function importVerifyKey(pubkeyHex: string): Promise<CryptoKey> {
   let key = verifyKeyCache.get(pubkeyHex);
   if (key) return key;
   key = await crypto.subtle.importKey("raw", hexToBytes(pubkeyHex), { name: "Ed25519" }, true, [

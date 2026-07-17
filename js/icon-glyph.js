@@ -21,6 +21,11 @@
 //                          For full-color portraits / identicons that
 //                          need to keep their own colors (e.g. Buzz
 //                          IM-window icons).
+//   - { fileImg }        → raster FILE icon (a real extracted icon —
+//                          classic Mac ICN#/icl8, PE .ico), rendered
+//                          as-is with image-rendering: pixelated so a
+//                          32×32 sprite upscales chunky, not blurry.
+//                          Produced by VFS plugins via type-detect.
 //   - null               → caller's fallback runs instead
 //
 // Three resolver entry points cover every input shape:
@@ -110,20 +115,25 @@ export function createGlyph(glyph, opts = {}) {
   return el;
 }
 
-// Progressive upgrade for generic `file` entries: when an entry resolves to
-// the plain px-file glyph (no stored icon, no type mapping), identify its
-// content with libmagic (type-detect.js, async + cached) and repaint the
-// container with the mime-family icon once known. Fire-and-forget — callers
-// paint the generic glyph first, this swaps it in place when detection lands.
-// type-detect is dynamically imported so the WASI host stays out of the
-// desktop's eager boot graph.
+// Progressive upgrade for `file` entries: identify content through the
+// detection chain (type-detect.js — VFS plugins first, then libmagic; async
+// + cached) and repaint the container once known. Two tiers:
+//   - a plugin's RASTER icon ({ fileImg } — the file's real extracted icon)
+//     beats whatever class glyph is currently painted;
+//   - a class-glyph detection (mime-family icon) only upgrades the plain
+//     generic px-file glyph — it never stomps a stored/curated icon.
+// Fire-and-forget — callers paint the sync glyph first, this swaps it in
+// place when detection lands. type-detect is dynamically imported so the
+// WASI host stays out of the desktop's eager boot graph.
 export function upgradeGlyphWhenDetected(container, entry) {
   if (!entry || entry.type !== "file") return;
-  if (glyphForEntry(entry) !== GENERIC_GLYPH) return; // already specific
+  const isGeneric = glyphForEntry(entry) === GENERIC_GLYPH;
   import("./type-detect.js")
     .then(({ detectEntry }) => detectEntry(entry))
     .then((det) => {
       if (!det?.icon || !container.isConnected) return;
+      const isRaster = typeof det.icon === "object" && det.icon.fileImg;
+      if (!isRaster && !isGeneric) return; // class glyphs don't stomp curated icons
       while (container.firstChild) container.removeChild(container.firstChild);
       paintGlyph(container, det.icon);
     })
@@ -150,6 +160,14 @@ export function paintGlyph(container, glyph) {
     const im = document.createElement("img");
     im.className = "cb-avatar-img";
     im.src = glyph.avatarImg;
+    im.alt = "";
+    container.appendChild(im);
+    return true;
+  }
+  if (glyph.fileImg) {
+    const im = document.createElement("img");
+    im.className = "cb-file-icon-img";
+    im.src = glyph.fileImg;
     im.alt = "";
     container.appendChild(im);
     return true;

@@ -3846,6 +3846,31 @@ export class WebView extends Widget {
     this.disposers.push(() => this.content.removeEventListener("click", handler));
     return this;
   }
+  /** Delegated anchor-click → the raw `href` string of the nearest `<a>`
+   *  ancestor within this content root. ALWAYS consumes the click
+   *  (preventDefault) — this content renders in-process, so a stray `<a>`
+   *  navigating for real would tear down the whole desktop page. The handler
+   *  gets the href VALUE and routes it itself (internal scheme → app
+   *  navigation, http(s) → the browser app); same values-not-elements
+   *  contract as `onIntent`. For markup whose links are plain rendered
+   *  `<a href>`s (markdown output) rather than `data-*`-tagged elements. */
+  onLink(fn: (href: string) => void): this {
+    const handler = (ev: Event): void => {
+      let el = ev.target as Element | null;
+      while (el && el !== this.content.host) {
+        if (el.tagName === "A") {
+          ev.preventDefault();
+          const href = el.getAttribute("href");
+          if (href) fn(href);
+          return;
+        }
+        el = el.parentElement;
+      }
+    };
+    this.content.addEventListener("click", handler);
+    this.disposers.push(() => this.content.removeEventListener("click", handler));
+    return this;
+  }
 }
 
 // A small rounded pill for a count/status readout next to a label (a

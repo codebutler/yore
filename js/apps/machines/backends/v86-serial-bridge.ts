@@ -12,6 +12,13 @@
 // One bridge per UART; v86 emulates COM1–COM4 (uart 0–3). uart 1 (COM2, guest
 // /dev/ttyS1) is the Machines guest-agent channel, leaving COM1 free for a
 // guest serial console.
+//
+// createVirtioSerialBridge (below) is the same shape for a NAMED virtio-serial
+// port (#642): the multiport virtio-console device routes each port's bytes on
+// the `virtio-console<port>-{output,input}-bytes` bus, and the worker relays
+// them as `vserial-out`/`vserial-in`. A port named `org.qemu.guest_agent.0`
+// lets stock qemu-ga bind its canonical channel with no UART bridging; the
+// exposed byte-channel is identical, so js/guest-agent/qga.js binds either.
 
 /**
  * @param {{ postMessage: (m: unknown, t?: Transferable[]) => void }} worker the v86 worker (or any postMessage target)
@@ -42,6 +49,42 @@ export function createSerialBridge(
       },
     },
     /** Feed guest→host bytes (a worker "serial-out" for this uart). */
+    deliver(data) {
+      onData?.(data);
+    },
+  };
+}
+
+/**
+ * Bridge a NAMED virtio-serial port (a virtio-console multiport, #642) to a
+ * host byte channel. Same surface as createSerialBridge, but keyed by virtio
+ * port index instead of a UART, using the `vserial-in`/`vserial-out` worker
+ * messages. Pure (no DOM / no Worker type) so it's bun-testable.
+ *
+ * @param {{ postMessage: (m: unknown, t?: Transferable[]) => void }} worker the v86 worker (or any postMessage target)
+ * @param {number} port which virtio-console port index (the guest-agent data port)
+ */
+export function createVirtioSerialBridge(
+  worker: { postMessage: (m: unknown, t?: Transferable[]) => void },
+  port: number,
+): {
+  channel: { write(bytes: Uint8Array): void; onData(cb: (b: Uint8Array) => void): void };
+  port: number;
+  deliver: (data: Uint8Array) => void;
+} {
+  let onData: ((b: Uint8Array) => void) | null = null;
+  return {
+    port,
+    channel: {
+      write(bytes: Uint8Array) {
+        // Copy: callers may reuse their buffer, and transferring would detach it.
+        worker.postMessage({ type: "vserial-in", port, data: new Uint8Array(bytes) });
+      },
+      onData(cb: (b: Uint8Array) => void) {
+        onData = cb;
+      },
+    },
+    /** Feed guest→host bytes (a worker "vserial-out" for this port). */
     deliver(data) {
       onData?.(data);
     },

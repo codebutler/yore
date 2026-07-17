@@ -138,6 +138,13 @@ function suppressTeardownErrors(ms: number): void {
  *  window/tray tear down cleanly. */
 export interface ExecutorDriverOptions {
   onGuestExit?: () => void;
+  /** Startup-app hook (issue #638): return the VFS path (under MAC_DIR) of a
+   *  classic application to launch as Executor's startup app on THIS boot, or
+   *  null for a normal Browser boot. Called once at boot; the app clears its
+   *  pending launch when read. The seed tree (readVfsTree → writeTree) is
+   *  written before main(), so the app exists guest-side before Executor's
+   *  InitAppFiles resolves it — see boot(). */
+  startupApp?: () => string | null;
 }
 
 /** Frameless mode mounts NO screen window: pass hostEl=null and the SDL
@@ -484,13 +491,30 @@ export function createExecutorDriver(
       const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
       const deskW = Math.max(SCREEN_W, window.innerWidth);
       const deskH = Math.max(SCREEN_H, window.innerHeight - taskH);
+      // Rootless: 32bpp is required — window backing buffers inherit the
+      // screen depth and the JS blitter reads big-endian XRGB.
+      const args = rootless
+        ? ["--size", `${deskW}x${deskH}`, "--bpp", "32"]
+        : ["--size", `${SCREEN_W}x${SCREEN_H}`];
+
+      // Startup-app auto-launch (issue #638): when a double-click on a classic
+      // Mac application is what boots the Mac, hand Executor the app's guest
+      // path as a positional argument. Executor's main() collects it into
+      // remainingArgs → InitAppFiles → executor_main Launch()es the APPL
+      // instead of the Browser (the emulated-Finder "startup document"). The
+      // app was just seeded into /mac by writeTree above, so it resolves via
+      // nativePathToFSSpec at startup. MAC_DIR ↔ /mac, so translate the VFS
+      // path to the guest native path. (A running Mac can't be told to open
+      // in-guest yet — that needs an engine-side pending-launch hook; the
+      // app side only sets this when Executor is cold-booting.)
+      const startVfs = opts.startupApp?.() ?? null;
+      if (startVfs && (startVfs === USER_DIR || startVfs.startsWith(USER_DIR + "/"))) {
+        args.push(GUEST_DIR + startVfs.slice(USER_DIR.length));
+      }
+
       const config = {
         canvas,
-        // Rootless: 32bpp is required — window backing buffers inherit the
-        // screen depth and the JS blitter reads big-endian XRGB.
-        arguments: rootless
-          ? ["--size", `${deskW}x${deskH}`, "--bpp", "32"]
-          : ["--size", `${SCREEN_W}x${SCREEN_H}`],
+        arguments: args,
         preRun: [
           () => {
             const m = config as unknown as ExecutorModule;

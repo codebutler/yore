@@ -64,6 +64,16 @@ export function flattenVisible(root: UsageNode, expanded: ReadonlySet<string>): 
   return out;
 }
 
+/** Depth-first lookup of the node at `path` within `node`'s subtree, or null.
+ *  Descends only into the child whose path prefixes `path`. */
+export function findNode(node: UsageNode, path: string): UsageNode | null {
+  if (node.path === path) return node;
+  for (const c of node.children) {
+    if (path === c.path || path.startsWith(c.path + "/")) return findNode(c, path);
+  }
+  return null;
+}
+
 /** Every ancestor path of `path` under `rootPath` (excluding path itself) —
  *  the set to expand so a row is revealed. Paths are plain "/a/b/c". */
 export function ancestorPaths(path: string, rootPath: string): string[] {

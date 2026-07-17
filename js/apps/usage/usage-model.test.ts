@@ -4,6 +4,7 @@ import {
   formatAge,
   flattenVisible,
   ancestorPaths,
+  findNode,
   layoutSunburst,
   sunburstGeom,
   arcAtPoint,
@@ -92,6 +93,18 @@ describe("flattenVisible", () => {
       "/Home/Music",
       "/Home/readme.txt",
     ]);
+  });
+});
+
+describe("findNode", () => {
+  test("descends to a nested node by path", () => {
+    expect(findNode(tree, "/Home/Downloads/big.iso")?.name).toBe("big.iso");
+    expect(findNode(tree, "/Home/Music")?.name).toBe("Music");
+    expect(findNode(tree, "/Home")).toBe(tree);
+  });
+  test("returns null for a path not in the tree", () => {
+    expect(findNode(tree, "/Home/Nope")).toBeNull();
+    expect(findNode(tree, "/Elsewhere")).toBeNull();
   });
 });
 

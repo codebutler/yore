@@ -9,7 +9,7 @@
 import { Y, awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
 import { joinSession } from "../../collab/y-session.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../collab/invite.ts";
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.js";
+import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.ts";
 
 const APP_ID = "cb-burst";
 

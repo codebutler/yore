@@ -10,8 +10,8 @@ import {
   mkdir as vfsMkdir,
   move as vfsMove,
   patchById,
-} from "../../vfs/index.js";
-import { CELL } from "../../state.js";
+} from "../../vfs/index.ts";
+import { CELL } from "../../state.ts";
 
 export const STICKIES_DIR = "/Home/Library/Stickies";
 export const LEGACY_DIR = "/Home/Documents/Notes";
@@ -125,7 +125,7 @@ export function isUnloved(name: string, body: string): boolean {
 export async function nextStickyName(): Promise<string> {
   let items: Array<{ name: string }> = [];
   try {
-    items = await vfsList(STICKIES_DIR);
+    items = (await vfsList(STICKIES_DIR)) as Array<{ name: string }>;
   } catch {
     /* folder not there yet */
   }

@@ -5,15 +5,15 @@
 //
 // Does NOT auto-dial. Surf calls ensureNetworkForBrowse() when it opens.
 
-import { getState, ensureOnline, networkState } from "../network/index.js";
-import { registerService, notifyServicesChanged } from "../app-registry.js";
-import { emit as busEmit } from "../bus.js";
+import { getState, ensureOnline, networkState } from "../network/index.ts";
+import { registerService, notifyServicesChanged } from "../app-registry.ts";
+import { emit as busEmit } from "../bus.ts";
 import {
   getWebIdentity,
   servingEnabledProp,
   getServingEnabledSync,
   setServingEnabled,
-} from "./config.js";
+} from "./config.ts";
 import * as lobby from "./lobby.ts";
 import { TOPIC_READY } from "./lobby.ts";
 import * as host from "./host.ts";

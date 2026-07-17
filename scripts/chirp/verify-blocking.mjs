@@ -10,7 +10,7 @@ await page.waitForTimeout(800);
 if (await page.$("#bsod")) throw new Error("BSOD on boot");
 
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.js");
+  const reg = await import("/js/app-registry.ts");
   await reg.openApp("chirp");
 });
 await page.waitForSelector('.tk-window[app="chirp"]', { timeout: 5000 });
@@ -27,9 +27,9 @@ const them = await page.evaluate(async () => {
   await store.putSeen(ev);
   return pk;
 });
-await page.evaluate(async () => { (await import("/js/app-registry.js")).killApp("chirp"); });
+await page.evaluate(async () => { (await import("/js/app-registry.ts")).killApp("chirp"); });
 await page.waitForTimeout(250);
-await page.evaluate(async () => { await (await import("/js/app-registry.js")).openApp("chirp"); });
+await page.evaluate(async () => { await (await import("/js/app-registry.ts")).openApp("chirp"); });
 await page.waitForSelector('.tk-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post', { timeout: 5000 });
 const before = await page.locator('.tk-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post').count();
 if (before < 1) throw new Error("foreign post not in firehose before block");

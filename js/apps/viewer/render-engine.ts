@@ -15,9 +15,9 @@
 // DOM-owning pdf.js integration, not app UI code; the pdf.js surface
 // (pdf-engine.js is checkJs:false) is typed structurally below.
 
-import { readBlob, stat } from "../../vfs/index.js";
-import { pickPath } from "../../file-picker.js";
-import { alertDialog, promptDialog } from "../../dialog.js";
+import { readBlob, stat } from "../../vfs/index.ts";
+import { pickPath } from "../../file-picker.ts";
+import { alertDialog, promptDialog } from "../../dialog.ts";
 import { loadDocument, TextLayer } from "./pdf-engine.ts";
 import { clampScale, nextZoom, parsePageInput, findMatches, snippet, formatZoom } from "./store.ts";
 import { accent, fg, type WindowChrome } from "../../../sdk/gui/toolkit.ts";

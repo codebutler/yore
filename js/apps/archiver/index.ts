@@ -10,10 +10,10 @@
 // rather than behind a DOM-boundary module.
 
 import { mountToolkitInstanceWindow, onWindowClose } from "../../gui-app.ts";
-import { appWindows } from "../../app-registry.js";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { activateWindow } from "../../window-manager/index.js";
-import { stat as vfsStat } from "../../vfs/index.js";
+import { appWindows } from "../../app-registry.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
+import { activateWindow } from "../../window-manager/index.ts";
+import { stat as vfsStat } from "../../vfs/index.ts";
 import { createArchiverStore } from "./store.ts";
 import { buildArchiverView } from "./view.ts";
 

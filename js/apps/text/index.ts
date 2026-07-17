@@ -18,12 +18,12 @@ import {
   mkdir as vfsMkdir,
   readBlob as vfsReadBlob,
   isWritablePath,
-} from "../../vfs/index.js";
-import { followById } from "../../follow-by-id.js";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
-import { frontmostWindow } from "../../window-manager/index.js";
-import { on as busOn } from "../../bus.js";
-import { getAllInstanceWindows } from "../../app-mount.js";
+} from "../../vfs/index.ts";
+import { followById } from "../../follow-by-id.ts";
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
+import { frontmostWindow } from "../../window-manager/index.ts";
+import { on as busOn } from "../../bus.ts";
+import { getAllInstanceWindows } from "../../app-mount.ts";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
 import { markDocumentEdited } from "../../document-window.ts";
 import * as share from "./share.ts";
@@ -268,8 +268,8 @@ export function create() {
       await ensureParentFolders(target).catch(() => null);
       entryStat = await vfsWrite(target, { type: "txt", creator: "text", body: "" });
     }
-    const id = entryStat.id;
-    const startPath = entryStat.path;
+    const id = entryStat.id!;
+    const startPath = entryStat.path!;
     // Preview files default to a wider window so the split has room (first mount
     // only; the window is cached by inode after).
     const wide = previewKindForPath(startPath) != null;
@@ -379,7 +379,7 @@ export function create() {
     // is live. setValue suppresses onChange, so applying the restored body
     // doesn't schedule a save of its own (the record already holds it).
     entry.win._revert = {
-      enabled: () => !isSharing(entry) && isWritablePath(entry.path),
+      enabled: () => !isSharing(entry) && isWritablePath(entry.path!),
       flush: () => flushSave(entry),
       apply: async () => {
         const body = await readFileBody(entry.id, entry.path);
@@ -394,7 +394,8 @@ export function create() {
     syncPreview(entry);
 
     entry.unfollow = followById(entry.id as string, {
-      onPath: (newPath: string) => {
+      onPath: (newPath) => {
+        if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
         entry.win.setTitle(pathLabel(newPath));
         applyWritability(entry);
@@ -444,7 +445,7 @@ export function create() {
 
   // ── Writability / banner / status ───────────────────────────────────────
   function applyWritability(entry: TextEntry): void {
-    const writable = isWritablePath(entry.path);
+    const writable = isWritablePath(entry.path!);
     entry.view.editor.readOnly(!writable);
     entry.view.setBanner(writable ? null : "Read only — this file lives on another machine.");
   }
@@ -456,7 +457,7 @@ export function create() {
 
   // ── Save ─────────────────────────────────────────────────────────────────
   function scheduleSave(entry: TextEntry): void {
-    if (!isWritablePath(entry.path)) return;
+    if (!isWritablePath(entry.path!)) return;
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
     entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
   }
@@ -468,11 +469,11 @@ export function create() {
       entry.saveTimer = null;
     }
     if (entry.isPeer) return; // peer windows don't own the file
-    if (!isWritablePath(entry.path)) return;
+    if (!isWritablePath(entry.path!)) return;
     const body = share.currentText(entry) ?? entry.view.editor.getValue();
-    return writeById(entry.id, { type: "txt", creator: "text", body }).catch((e: unknown) => {
+    return writeById(entry.id!, { type: "txt", creator: "text", body }).catch((e: unknown) => {
       console.error("[text] save failed:", e);
-    });
+    }) as Promise<void>;
   }
 
   // Read the file body off VFS so the editor's initial doc is the file's
@@ -480,7 +481,7 @@ export function create() {
   // terminal redirect, drag-in — are generic records whose bytes live in a blob).
   async function readFileBody(id: string | null, path: string | null): Promise<string> {
     try {
-      const rec = await readById(id);
+      const rec = await readById(id!);
       if (rec && typeof rec.body === "string") return rec.body;
       const blob = path ? await vfsReadBlob(path) : null;
       return blob ? await blob.text() : "";
@@ -700,7 +701,7 @@ export function create() {
   // truly no live window.
   function frontEntry(): TextEntry {
     const wins = liveTexts().filter((w) => !w.dataset.closed);
-    const front = frontmostWindow("text");
+    const front = frontmostWindow("text") as WinHandle | null;
     const win =
       (front && wins.includes(front) ? front : null) ||
       wins.find((w) => w.classList.contains("active")) ||
@@ -710,7 +711,7 @@ export function create() {
       err.code = "APP_NOT_RUNNING";
       throw err;
     }
-    return win._instance;
+    return win._instance!;
   }
 
   async function newDoc(args: { text?: string } = {}): Promise<string> {
@@ -737,7 +738,7 @@ export function create() {
   // The frontmost window, verified writable — the target for every editing verb.
   function writableFront(): TextEntry | null {
     const entry = frontEntry();
-    if (!entry.isPeer && !isWritablePath(entry.path)) {
+    if (!entry.isPeer && !isWritablePath(entry.path!)) {
       const err = new Error("the frontmost Text window is read only") as Error & { code?: string };
       err.code = "EROFS";
       throw err;

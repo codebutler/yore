@@ -29,7 +29,7 @@
 // touch the live transport. Runs headless under `bun test` (JSC has
 // Workers + SharedArrayBuffer + Atomics; no COOP/COEP needed).
 
-import { ERRNO, ERRNO_NAME, VfsError } from "./sync-vfs.js";
+import { ERRNO, ERRNO_NAME, VfsError } from "./sync-vfs.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

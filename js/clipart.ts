@@ -8,8 +8,8 @@
 // the openclipart.org curation flow. The picker doesn't care where
 // the SVGs come from; it just reads manifest.json.
 
-import { customDialog } from "./dialog.js";
-import { importCss } from "./css-import.js";
+import { customDialog } from "./dialog.ts";
+import { importCss } from "./css-import.ts";
 
 const stylesPromise = importCss(import.meta.url, "../css/clipart.css").then(
   (sheet: CSSStyleSheet) => {

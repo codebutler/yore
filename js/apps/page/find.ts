@@ -18,7 +18,7 @@
 // `entry` is the shared PageEntry from page-window.ts.
 
 import { editorSelection, savedRangeWithin, restoreRange } from "../../shadow-selection.ts";
-import { tooltip } from "../../tooltip.js";
+import { tooltip } from "../../tooltip.ts";
 import type { PageEntry } from "./page-window.ts";
 
 const PANEL_CLASS = "write-find-panel";

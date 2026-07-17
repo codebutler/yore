@@ -3,8 +3,8 @@
 // probe) live in js/network.js — apps just await network.ensureOnline()
 // and then call network.getTrystero() to join rooms.
 
-import { loadOrCreate as loadIdentity } from "../identity.js";
-import { ensureOnline, getTrystero, noteActivity, SELF } from "../network/index.js";
+import { loadOrCreate as loadIdentity } from "../identity.ts";
+import { ensureOnline, getTrystero, noteActivity, SELF } from "../network/index.ts";
 import { sign, verify, newMsgId } from "./protocol.ts";
 import type {
   PresenceEnvelope,
@@ -131,7 +131,7 @@ export async function joinLobby({
   const trystero = getTrystero();
   let room: LobbyRoom;
   try {
-    room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ID);
+    room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ID) as unknown as LobbyRoom;
   } catch {
     throw Object.assign(new Error("relays-unreachable"), { code: "relays-unreachable" });
   }
@@ -175,7 +175,7 @@ export async function rejoinLobby({
   const trystero = getTrystero();
   let room: LobbyRoom;
   try {
-    room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ID);
+    room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ID) as unknown as LobbyRoom;
   } catch {
     throw Object.assign(new Error("relays-unreachable"), { code: "relays-unreachable" });
   }
@@ -318,7 +318,10 @@ export async function joinChatRoom(slug: string): Promise<JoinedRoomEntry> {
   if (existing) return existing;
   await ensureOnline();
   const trystero = getTrystero();
-  const room: ChatRoomHandle = trystero.joinRoom({ appId: APP_ID }, ROOM_PREFIX + slug);
+  const room = trystero.joinRoom(
+    { appId: APP_ID },
+    ROOM_PREFIX + slug,
+  ) as unknown as ChatRoomHandle;
   console.log("[Buzz] joined room", slug);
   const [sendChat, recvChat] = room.makeAction<unknown>("chat");
   const [sendPresence, recvPresence] = room.makeAction<unknown>("presence");

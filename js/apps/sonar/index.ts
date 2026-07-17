@@ -7,8 +7,8 @@
 // glowing dots. A conic-gradient wake trails the current ray for the
 // "scope" feel.
 
-import { registerLayer } from "../../canvas-grid.js";
-import { pushHandler } from "../../keyboard.js";
+import { registerLayer } from "../../canvas-grid.ts";
+import { pushHandler } from "../../keyboard.ts";
 import { getObstacleRects } from "../../desktop-obstacles.ts";
 
 const SWEEP_PERIOD_S = 4; // seconds per full rotation

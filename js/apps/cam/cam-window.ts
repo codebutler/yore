@@ -11,7 +11,7 @@
 // untouched; segmenter.ts is its own DOM-typed driver (registered
 // independently in tsconfig.drivers.json).
 
-import { write as vfsWrite, stat as vfsStat } from "../../vfs/index.js";
+import { write as vfsWrite, stat as vfsStat } from "../../vfs/index.ts";
 import { FILTERS, applyNoBg } from "./filters.ts";
 import * as seg from "./segmenter.ts";
 

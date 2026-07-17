@@ -34,22 +34,22 @@
 // shared components this window hosts) are adopted here.
 
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
-import { appWindows } from "../../app-registry.js";
+import { appWindows } from "../../app-registry.ts";
 import {
   subscribe as vfsSubscribe,
   stat as vfsStat,
   moveToTrash as vfsMoveToTrash,
-} from "../../vfs/index.js";
-import { activateWindow } from "../../window-manager/index.js";
-import { showWindowGroup } from "../../window-actions.js";
-import { openEntry as openFileEntry } from "../../file-opener.js";
-import { isTextInput } from "../../keyboard.js";
-import { followById } from "../../follow-by-id.js";
-import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../../quick-look.js";
-import { glyphForPath } from "../../icon-glyph.js";
-import { createFolderView, folderViewSheet } from "../../folder-view.js";
-import { createPathBar } from "../../path-bar.js";
-import { iconTileSheet } from "../../icon-tile.js";
+} from "../../vfs/index.ts";
+import { activateWindow } from "../../window-manager/index.ts";
+import { showWindowGroup } from "../../window-actions.ts";
+import { openEntry as openFileEntry } from "../../file-opener.ts";
+import { isTextInput } from "../../keyboard.ts";
+import { followById } from "../../follow-by-id.ts";
+import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../../quick-look.ts";
+import { glyphForPath } from "../../icon-glyph.ts";
+import { createFolderView, folderViewSheet } from "../../folder-view.ts";
+import { createPathBar } from "../../path-bar.ts";
+import { iconTileSheet } from "../../icon-tile.ts";
 import { effect } from "../../../sdk/gui/toolkit.ts";
 import { buildFilerView, refreshTreeWidget } from "./view.ts";
 import {
@@ -85,12 +85,15 @@ function countLabel(n: number, capped: boolean): string {
 export async function openFiler(path = "/"): Promise<unknown> {
   path = normalizePath(path);
   const start = await vfsStat(path).catch(() => null);
-  if (!start || start.type !== "folder") {
+  if (!start || start.type !== "folder" || start.id == null || start.path == null) {
     if (path !== "/") return openFiler("/");
     return null;
   }
+  // Narrowed non-null aliases — a real folder record always carries both.
+  const startId: string = start.id;
+  const startPath: string = start.path;
 
-  const existing = findFilerForId(start.id);
+  const existing = findFilerForId(startId);
   if (existing) {
     if (existing.classList.contains("minimized")) showWindowGroup(existing);
     else activateWindow(existing);
@@ -112,7 +115,8 @@ export async function openFiler(path = "/"): Promise<unknown> {
   function bindFollow(id: string): void {
     unfollow?.();
     unfollow = followById(id, {
-      onPath: (newPath: string) => {
+      onPath: (newPath) => {
+        if (newPath == null) return; // move events always carry `to`
         if (!win) return;
         win._filerCurrentPath = newPath;
         refresh(newPath, win._filerCurrentId ?? undefined);
@@ -121,7 +125,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
     });
   }
 
-  const nav = createNav(start.id, start.path, {
+  const nav = createNav(startId, startPath, {
     onNavigate: (p: string, id: string, changed: boolean) => {
       if (!win) return; // navigate() called before the window finished mounting
       if (changed) {
@@ -135,9 +139,9 @@ export async function openFiler(path = "/"): Promise<unknown> {
   const handle = await mountToolkitInstanceWindow(
     {
       app: "filer",
-      instanceKey: start.id,
+      instanceKey: startId,
       title: "Filer",
-      label: pathLabel(start.path),
+      label: pathLabel(startPath),
       // Roomier default than the classic 420×320 — the detail/list view is a
       // 4-column table (Name/Kind/Size/Modified) that needs width to breathe,
       // and the sidebar tree eats ~1/3 of it; 420 left only the Name column
@@ -160,7 +164,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
         onTreeToggle: (p: string, expand: boolean) => tree.toggle(p, expand),
         onTreeContext: (id: string, x: number, y: number) =>
           void tree.openNodeMenu(x, y, id, (p) => nav.navigate(p)),
-        initialPath: start.path,
+        initialPath: startPath,
       }),
   );
   // Filer, like stickies' index.ts, hangs ad hoc per-window state off the raw
@@ -169,8 +173,8 @@ export async function openFiler(path = "/"): Promise<unknown> {
   win = handle.win as FilerWin;
   view = handle.value;
 
-  win._filerCurrentId = start.id;
-  win._filerCurrentPath = start.path;
+  win._filerCurrentId = startId;
+  win._filerCurrentPath = startPath;
   win._geomKey = `filer:${start.id}`;
 
   function refreshTree(): void {
@@ -430,7 +434,7 @@ export const moveToTrash = vfsMoveToTrash;
 
 // "Filer.showDesktop()" scripting verb — minimise every visible window.
 export async function showDesktop(): Promise<void> {
-  const { minimizeWindow } = await import("../../window-actions.js");
+  const { minimizeWindow } = await import("../../window-actions.ts");
   const wins = document.querySelectorAll<HTMLElement>(".tk-window:not(.minimized)");
   for (const w of wins) minimizeWindow(w);
 }

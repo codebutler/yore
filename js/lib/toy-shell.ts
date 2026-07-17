@@ -47,10 +47,10 @@
 //   teardown()          — called by the host owner (wallpaper stop / app
 //                         quit) to flush listeners & remove the canvas
 
-import { pushHandler } from "../keyboard.js";
+import { pushHandler } from "../keyboard.ts";
 import { getObstacleRects, getObstacleCellSet, fillObstacleMask } from "../desktop-obstacles.ts";
-import { getProc } from "../app-registry.js";
-import { importCss } from "../css-import.js";
+import { getProc } from "../app-registry.ts";
+import { importCss } from "../css-import.ts";
 const shellCss = await importCss(import.meta.url, "./toy-shell.css");
 
 let cssInstalled = false;

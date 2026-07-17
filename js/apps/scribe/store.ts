@@ -4,7 +4,7 @@
 // window mounting stay in index.ts, which owns real I/O and the toolkit's
 // DOM-free window seams — this module is the part that's cheap to unit-test.
 
-import { listDictionaries, verbSnippet, eventSnippet } from "../../scripting/dictionary.js";
+import { listDictionaries, verbSnippet, eventSnippet } from "../../scripting/dictionary.ts";
 
 export const SPLIT_MIN = 0.2;
 export const SPLIT_MAX = 0.85;

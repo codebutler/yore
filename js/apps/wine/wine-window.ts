@@ -46,15 +46,15 @@
 // DOM-typed, zero `any`, registered in tsconfig.drivers.json (which also
 // exempts it from the no-DOM gate).
 
-import { loadScript } from "../../audio.js";
+import { loadScript } from "../../audio.ts";
 import { mountToolkitWindow } from "../../gui-app.ts";
 import {
   closeWindow,
   minimizeWindow,
   restoreWindow,
   showWindowGroup,
-} from "../../window-actions.js";
-import { alertDialog } from "../../dialog.js";
+} from "../../window-actions.ts";
+import { alertDialog } from "../../dialog.ts";
 import { createVfsMirror } from "../../wasm-fs/index.ts";
 import { buildGuestFrame } from "./view.ts";
 import { makeMirrorBridge, wrapVfsForMirror, type GuestFs } from "./mirror.ts";

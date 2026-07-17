@@ -53,11 +53,11 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
-import { isMobile } from "../../mobile.js";
-import { storage } from "../../app-state.js";
+import { isMobile } from "../../mobile.ts";
+import { storage } from "../../app-state.ts";
 import { escapeHtml, wrapPageDoc } from "../../markdown.ts";
 import { getServers, onServersChanged, onReady } from "../../net-web/index.ts";
-import { networkState } from "../../network/index.js";
+import { networkState } from "../../network/index.ts";
 import {
   buildGetFormUrl,
   fileUrlToVfs,

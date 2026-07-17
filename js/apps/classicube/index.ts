@@ -21,7 +21,7 @@
 // can't both boot an engine.
 
 import { toolkitApp } from "../../gui-app.ts";
-import { alertDialog } from "../../dialog.js";
+import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
 import { buildClassicubeView, type ClassicubeView } from "./view.ts";
 

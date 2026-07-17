@@ -6,11 +6,15 @@
 // files. This replaces the old silent browser-download fallback in
 // file-opener.js — an unknown double-click now asks instead of downloading.
 
-import { APPS } from "./app-registry.js";
-import { customDialog } from "./dialog.js";
-import { openEntryWith, candidateAppsFor } from "./file-opener.js";
-import { paintGlyph } from "./icon-glyph.js";
-import { iconsSheet as sharedIconsSheet } from "./base-sheet.js";
+import { APPS } from "./app-registry.ts";
+import { customDialog } from "./dialog.ts";
+import {
+  openEntryWith,
+  candidateAppsFor,
+  type OpenableEntry as FileOpenerEntry,
+} from "./file-opener.ts";
+import { paintGlyph } from "./icon-glyph.ts";
+import { iconsSheet as sharedIconsSheet } from "./base-sheet.ts";
 
 const iconsSheet = sharedIconsSheet();
 
@@ -69,20 +73,20 @@ function fileCapableApps() {
 
 // The VFS entry shapes this dialog deals with (file-opener.js is untyped
 // JS) — only the fields this module actually reads.
-interface OpenableEntry {
+// Same shape file-opener consumes (so entries pass straight through to
+// candidateAppsFor/openEntryWith), but `path` is required here — this dialog
+// only opens entries that have a concrete path.
+interface OpenableEntry extends FileOpenerEntry {
   path: string;
-  type?: string;
-  name?: string;
-  origName?: string;
-  label?: string;
 }
 
-function entryName(entry: Pick<OpenableEntry, "label" | "origName" | "name">) {
-  return entry?.label || entry?.origName || entry?.name || "this file";
+function entryName(entry: Pick<OpenableEntry, "label" | "origName" | "name">): string {
+  // `label` is `unknown` on the shared entry shape — coerce to a display string.
+  return String(entry?.label || entry?.origName || entry?.name || "this file");
 }
 
 async function saveToDisk(entry: Pick<OpenableEntry, "path" | "origName" | "name">) {
-  const { readURL } = await import("./vfs/index.js");
+  const { readURL } = await import("./vfs/index.ts");
   const url = await readURL(entry.path).catch(() => null);
   if (!url) return;
   const a = document.createElement("a");
@@ -98,8 +102,10 @@ async function saveToDisk(entry: Pick<OpenableEntry, "path" | "origName" | "name
 // to the top and the first is pre-selected; every other file-capable app
 // follows, alphabetically. OK opens with the selection; "Save to Disk"
 // downloads; Cancel/Escape does nothing.
-export async function openWithDialog(entry: OpenableEntry): Promise<void> {
-  if (!entry) return;
+export async function openWithDialog(entry: FileOpenerEntry): Promise<void> {
+  if (!entry || entry.path == null) return;
+  // Past the guard, `path` is concrete — narrow to the dialog's local shape.
+  const withPath = entry as OpenableEntry;
 
   // Candidate handlers first (these actually claim the entry), then the rest
   // of the file-capable apps so the user can still force-open with anything.
@@ -173,6 +179,8 @@ export async function openWithDialog(entry: OpenableEntry): Promise<void> {
     // system "which app?" prompt, not a sheet about the active window.
   });
 
-  if (result === "__save") return saveToDisk(entry);
-  if (result === true && selectedId) return openEntryWith(selectedId, entry);
+  if (result === "__save") return saveToDisk(withPath);
+  if (result === true && selectedId) {
+    await openEntryWith(selectedId, entry);
+  }
 }

@@ -4,8 +4,8 @@
 // the playfield when dragged. The simulation wraps torus-style at the
 // viewport edges. Press Escape to stop.
 
-import { registerLayer } from "../../canvas-grid.js";
-import { pushHandler } from "../../keyboard.js";
+import { registerLayer } from "../../canvas-grid.ts";
+import { pushHandler } from "../../keyboard.ts";
 import { fillObstacleMask } from "../../desktop-obstacles.ts";
 
 const STEP_MS = 110; // ~9 generations/sec

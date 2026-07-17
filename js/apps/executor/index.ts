@@ -14,11 +14,11 @@
 // opaque, all DOM lives in executor-window.ts / rootless-window.ts.
 
 import { toolkitApp, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
-import { appWindows, quitApp, killApp, openApp, getProc } from "../../app-registry.js";
-import { showWindowGroup } from "../../window-actions.js";
-import * as tray from "../../taskbar/tray.js";
+import { appWindows, quitApp, killApp, openApp, getProc } from "../../app-registry.ts";
+import { showWindowGroup } from "../../window-actions.ts";
+import * as tray from "../../taskbar/tray.ts";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
-import { confirmDialog } from "../../dialog.js";
+import { confirmDialog } from "../../dialog.ts";
 import { buildExecutorView } from "./view.ts";
 import { createExecutorDriver, type ExecutorDriver } from "./executor-window.ts";
 import {
@@ -70,7 +70,7 @@ async function bringFileToMac(entry: {
   const path = entry?.path;
   if (!path) return { placed: true, startupApp: null }; // nothing to place — just boot
 
-  const vfs = await import("../../vfs/index.js");
+  const vfs = await import("../../vfs/index.ts");
   const diskImage = isDiskImage(entry);
   const inside = path === MAC_DIR || path.startsWith(MAC_DIR + "/");
 
@@ -119,7 +119,7 @@ function makeOpenFile(booted: () => boolean, setStartupApp: (p: string | null) =
       result = await bringFileToMac(entry as Parameters<typeof bringFileToMac>[0]);
     } catch (err) {
       console.warn("[executor] openFile move failed:", err);
-      const { alertDialog } = await import("../../dialog.js");
+      const { alertDialog } = await import("../../dialog.ts");
       await alertDialog("Couldn’t move the file into the Mac.", { title: "Executor" });
       return;
     }

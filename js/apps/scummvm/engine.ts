@@ -28,7 +28,7 @@
 import { GAMES } from "./games.ts";
 import { readVfsTree } from "../../wasm-fs/index.ts";
 import { releaseSlot } from "../../emscripten-slot.ts";
-import { WINDOW_SEL } from "../../window-manager/window-el.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.ts";
 
 const USER_GAMES_DIR = "/Home/Games";
 const WORKER_URL = new URL("./scummvm-worker.ts", import.meta.url);
@@ -179,7 +179,7 @@ export async function bootEngine({
         case "exit":
           // ScummVM quit itself (GMM "Quit") — close the cb-window.
           setTimeout(async () => {
-            const { quitApp } = await import("../../app-registry.js");
+            const { quitApp } = await import("../../app-registry.ts");
             quitApp("scummvm");
           }, 0);
           break;

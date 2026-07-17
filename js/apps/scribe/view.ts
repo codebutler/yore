@@ -46,7 +46,7 @@ import {
   type Snippet,
   type AppsRegistry,
 } from "./store.ts";
-import { APPS } from "../../app-registry.js";
+import { APPS } from "../../app-registry.ts";
 
 export type OutputKind = "in" | "out" | "err" | "info";
 interface OutputLine {

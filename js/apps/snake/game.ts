@@ -5,7 +5,7 @@
 // app wrapper passes a host whose canvas fits its cb-window and reports
 // no obstacles.
 
-import { CELL } from "../../state.js";
+import { CELL } from "../../state.ts";
 import type { ToyHost } from "../../lib/toy-shell-types.ts";
 
 const TICK_MS = 110;

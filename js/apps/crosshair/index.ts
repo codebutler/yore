@@ -8,13 +8,13 @@
 // free). Subscribes to TOPIC_BEFORE_MINIMIZE so a minimizing window stops
 // being the framed target before its FLIP morph kicks off.
 
-import { CELL, getResizingWindow } from "../../state.js";
-import { registerLayer } from "../../canvas-grid.js";
-import { workingArea } from "../../window-manager/index.js";
-import { pushHandler } from "../../keyboard.js";
-import { on as busOn } from "../../bus.js";
-import { TOPIC_BEFORE_MINIMIZE } from "../../window-actions.js";
-import { WINDOW_SEL } from "../../window-manager/window-el.js";
+import { CELL, getResizingWindow } from "../../state.ts";
+import { registerLayer } from "../../canvas-grid.ts";
+import { workingArea } from "../../window-manager/index.ts";
+import { pushHandler } from "../../keyboard.ts";
+import { on as busOn } from "../../bus.ts";
+import { TOPIC_BEFORE_MINIMIZE } from "../../window-actions.ts";
+import { WINDOW_SEL } from "../../window-manager/window-el.ts";
 
 const CHAR_ANIM_MS = 200;
 const SCALE_ANIM_MS = 180;

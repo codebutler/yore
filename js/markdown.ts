@@ -6,7 +6,7 @@
 // execute and no separate sanitizer is needed.
 
 import { marked } from "../vendor/marked/marked.mjs";
-import { SCROLLBAR_CSS } from "./base-sheet.js";
+import { SCROLLBAR_CSS } from "./base-sheet.ts";
 
 const HTML_ESCAPES: Record<string, string> = {
   "&": "&amp;",

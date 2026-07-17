@@ -8,7 +8,7 @@
 //   {url, vfsPath} data files    → <dir>/<relpath>    (guest: c:\<relpath>)
 // which is exactly the mapping js/apps/wine/index.ts gatherSiblings applies.
 
-import { stat, mkdir, write, moveToTrash } from "../../vfs/index.js";
+import { stat, mkdir, write, moveToTrash } from "../../vfs/index.ts";
 import type { WineDemo } from "./catalog.ts";
 
 // The upstream demo site sends neither CORS nor CORP headers, so the page

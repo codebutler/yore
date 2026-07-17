@@ -16,8 +16,8 @@
 // (net.js) live unchanged; this driver only wires them to the DOM + rAF loop.
 // The logic below mirrors the classic index.js wireUp + loop verbatim.
 
-import { getProc } from "../../app-registry.js";
-import { hideWindowGroup } from "../../window-actions.js";
+import { getProc } from "../../app-registry.ts";
+import { hideWindowGroup } from "../../window-actions.ts";
 import { createGame, WORLD_H, WORLD_W } from "./game.ts";
 import { createAI } from "./ai.ts";
 import { renderFrame, readTheme, renderRadar } from "./render.ts";
@@ -37,7 +37,7 @@ import {
   onPeerJoined,
   onPeerLeft,
 } from "./net.ts";
-import { WINDOW_SEL } from "../../window-manager/window-el.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.ts";
 
 const STATE_HZ = 20;
 

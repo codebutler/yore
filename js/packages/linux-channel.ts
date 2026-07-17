@@ -217,7 +217,9 @@ export async function ensureLinuxImage(
   // Load vfs first so its stat is available for the offline fallback in
   // resolveLinuxChannel. Without this, production calls (no args) have
   // deps.stat === undefined and offline boot can never recover.
-  const vfs: LinuxVfs = deps.vfs || (await import("../vfs/index.js"));
+  // The module satisfies LinuxVfs at runtime; the cast bridges the vfs
+  // module's optional-field VfsEntry to the narrower DiscRecord shape.
+  const vfs: LinuxVfs = deps.vfs || ((await import("../vfs/index.ts")) as unknown as LinuxVfs);
   const resolve = deps._resolve || resolveLinuxChannel;
   const fetchImpl = deps.fetchImpl || fetch;
 
@@ -252,7 +254,9 @@ export async function ensureLinuxImage(
   // mount the .iso as a real volume so we can read its three members.
   const installer: LinuxInstaller =
     deps.installer ||
-    (await import("../app-registry.js").then((m) => m.loadAppModule("installer")));
+    ((await import("../app-registry.ts").then((m) =>
+      m.loadAppModule("installer"),
+    )) as unknown as LinuxInstaller); // installer's published instance surface
   const mkdirp = async (dir: string) => {
     const parts = dir.split("/").filter(Boolean);
     let cur = "";

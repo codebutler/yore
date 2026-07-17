@@ -6,15 +6,15 @@
 // place the toolkit meets pc's DOM-bound window machinery; toolkit apps
 // themselves stay DOM-free (the no-DOM gate, tsconfig.nodom.json).
 
-import { mountWindow } from "./app-mount.js";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "./window-actions.js";
-import { on as busOn } from "./bus.js";
-import { appWindows } from "./app-registry.js";
-import { frontmostWindow } from "./window-manager/index.js";
-import { activateWindow } from "./windows.js";
-import { isTextInput } from "./keyboard.js";
-import { tooltip } from "./tooltip.js";
-import { paintGlyph } from "./icon-glyph.js";
+import { mountWindow, type WindowManifest } from "./app-mount.ts";
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "./window-actions.ts";
+import { on as busOn } from "./bus.ts";
+import { appWindows } from "./app-registry.ts";
+import { frontmostWindow } from "./window-manager/index.ts";
+import { activateWindow } from "./windows.ts";
+import { isTextInput } from "./keyboard.ts";
+import { tooltip } from "./tooltip.ts";
+import { paintGlyph } from "./icon-glyph.ts";
 import {
   setTooltipProvider,
   setGlyphProvider,
@@ -92,7 +92,7 @@ export interface ToolkitWindowOpts {
    *  adopts — js/app-styles.js's `cbTableSheet()`). The escape hatch
    *  remains for DOM-owning drivers that host classic shared components
    *  (filer-window.ts's folder-view/path-bar sheets). */
-  styles?: unknown[];
+  styles?: Array<CSSStyleSheet | Promise<CSSStyleSheet>>;
 }
 
 // Per-app lifecycle hooks, each receiving the per-window value `build` returned.
@@ -247,7 +247,7 @@ export interface ToolkitInstanceWindowOpts {
   /** Shadow-adopted sheets (mountWindow's `styles`) — for the rare
    *  instance-window app that still needs real CSS (pseudo-elements a
    *  toolkit widget can't express — Stickies' scrollbar thumb color). */
-  styles?: unknown[];
+  styles?: Array<CSSStyleSheet | Promise<CSSStyleSheet>>;
   /** Override the × button (mountWindow's `onClose`) — e.g. Stickies
    *  routes it through a delete-confirmation flow instead of destroying
    *  the window outright. */
@@ -285,7 +285,9 @@ export async function mountToolkitInstanceWindow<T>(
         instanceValues.set(win as unknown as Element, build(windowChrome(win, mount)));
       }
     },
-  });
+    // `document` is opaque to the toolkit (typed `unknown` above); app-mount
+    // wires the DocumentCfg. Cast past WindowManifest's concrete `document`.
+  } as WindowManifest);
   return {
     win: win as unknown as Element,
     value: instanceValues.get(win as unknown as Element) as T,
@@ -343,6 +345,8 @@ export async function mountToolkitWindow<T>(
       const mount = root.querySelector(".tk-mount");
       if (mount instanceof HTMLElement) value = build(windowChrome(win, mount));
     },
-  });
+    // `manifest` is a caller-supplied Record — app/title/etc. are validated at
+    // the caller. Cast to the concrete WindowManifest the mount expects.
+  } as unknown as WindowManifest);
   return { win: win as unknown as Element, value };
 }

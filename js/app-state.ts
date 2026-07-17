@@ -1,0 +1,87 @@
+// Type-safe wrapper around localStorage. Replaces the scatter of raw
+// localStorage.getItem / parseInt / try-catch / default-value boilerplate
+// across every app. Each accessor takes a defaultValue, returns the
+// correct type, and silently no-ops on quota / private-mode failures.
+//
+//   storage.getBool('cb-muted');                 // false if absent
+//   storage.getNumber('cb-volume', 0.8);         // 0.8 if absent
+//   storage.getJson('cb-hybrid-channels:f', []); // [] if absent
+//   storage.setBool('cb-muted', true);
+//
+// We don't auto-namespace (cb-foo-bar etc.) — the codebase already uses
+// flat cb-* keys consistently and changing them would invalidate the
+// user's saved state for no clear win.
+
+import { PetRecord } from "./apps/egg/graveyard";
+import { EggState } from "./apps/egg/state";
+import { GrooveState } from "./apps/groove/store";
+
+function safeGet(k: string) {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+}
+function safeSet(k: string, v: string) {
+  try {
+    localStorage.setItem(k, v);
+  } catch {
+    /* quota / private mode */
+  }
+}
+function safeRemove(k: string) {
+  try {
+    localStorage.removeItem(k);
+  } catch {}
+}
+
+export const storage = {
+  // Raw string accessors — return defaultValue if the key is absent.
+  get(key: string, defaultValue = null) {
+    const v = safeGet(key);
+    return v === null ? defaultValue : v;
+  },
+  set(key: string, value: string) {
+    safeSet(key, String(value));
+  },
+  remove(key: string) {
+    safeRemove(key);
+  },
+
+  // Boolean — stored as '1' / '0' for compactness; '0' / '' / 'false' all
+  // read as false so legacy data round-trips cleanly.
+  getBool(key: string, defaultValue = false) {
+    const v = safeGet(key);
+    if (v === null) return defaultValue;
+    return v === "1" || v === "true";
+  },
+  setBool(key: string, value: boolean) {
+    safeSet(key, value ? "1" : "0");
+  },
+
+  // Number — defaults if absent or unparseable.
+  getNumber(key: string, defaultValue = 0) {
+    const v = safeGet(key);
+    if (v === null) return defaultValue;
+    const n = parseFloat(v);
+    return Number.isFinite(n) ? n : defaultValue;
+  },
+  setNumber(key: string, value: number) {
+    safeSet(key, String(value));
+  },
+
+  // JSON — defaults if absent or malformed.
+  getJson(key: string, defaultValue = null) {
+    const v = safeGet(key);
+    if (v === null) return defaultValue;
+    try {
+      return JSON.parse(v);
+    } catch {
+      return defaultValue;
+    }
+  },
+  setJson(key: string, value: GrooveState | number[] | EggState | PetRecord[]) {
+    safeSet(key, JSON.stringify(value));
+  },
+};

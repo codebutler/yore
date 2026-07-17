@@ -4,7 +4,7 @@
 // bits that must touch real elements (the adopted path-bar/folder-view
 // modules, followById, geometry).
 
-import { list as vfsList, stat as vfsStat, pathFor, statById } from "../../vfs/index.js";
+import { list as vfsList, stat as vfsStat, pathFor, statById } from "../../vfs/index.ts";
 
 export function normalizePath(p: string | null | undefined): string {
   if (!p) return "/";
@@ -59,8 +59,8 @@ export function createNav(startId: string, startPath: string, hooks: NavHooks): 
   async function navigate(path: string, opts: { replace?: boolean; fromBack?: boolean } = {}) {
     const p = normalizePath(path);
     const stat = await vfsStat(p).catch(() => null);
-    if (!stat) return;
-    const id = stat.id;
+    if (!stat || stat.id == null) return;
+    const id: string = stat.id;
     const changed = id !== curId;
     if (opts.replace) {
       history[index] = id;
@@ -77,7 +77,7 @@ export function createNav(startId: string, startPath: string, hooks: NavHooks): 
     if (index <= 0) return;
     index -= 1;
     const id = history[index];
-    const p = await pathFor(id);
+    const p = (await pathFor(id)) as string | null;
     if (!p) return;
     curId = id;
     curPath = p;
@@ -87,7 +87,7 @@ export function createNav(startId: string, startPath: string, hooks: NavHooks): 
     if (index >= history.length - 1) return;
     index += 1;
     const id = history[index];
-    const p = await pathFor(id);
+    const p = (await pathFor(id)) as string | null;
     if (!p) return;
     curId = id;
     curPath = p;
@@ -203,7 +203,7 @@ export async function walkFind(
 
     let entries: FindEntry[] = [];
     try {
-      entries = await vfsList(path);
+      entries = (await vfsList(path)) as FindEntry[];
     } catch {
       continue;
     }

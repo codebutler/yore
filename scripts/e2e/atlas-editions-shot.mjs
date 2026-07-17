@@ -20,7 +20,7 @@ await page.evaluate(() => {
     String(u).includes("pc-previews.eric-c6b.workers.dev") ? Promise.reject(new Error("offline")) : o(u, x);
 });
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.js");
+  const reg = await import("/js/app-registry.ts");
   await reg.openApp("atlas");
 });
 const win = page.locator('.tk-window[app="atlas"]');
@@ -32,7 +32,7 @@ await page.waitForTimeout(900);
 await page.evaluate(async (base) => {
   const { installCore } = await import("/js/packages/install.ts");
   const { verifyBytes, sha256Hex } = await import("/js/packages/verify.ts");
-  const vfs = await import("/js/vfs/index.js");
+  const vfs = await import("/js/vfs/index.ts");
   const { mountIso, ejectIso } = await import("/js/vfs/iso-mount.ts");
   const buf = new Uint8Array(await (await fetch(base + "/test-fixtures/atlas-1992-ct.iso")).arrayBuffer());
   const entry = {

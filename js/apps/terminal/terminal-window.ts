@@ -12,12 +12,12 @@
 // at the seam below).
 
 import { signal } from "../../../sdk/gui/reactive.ts";
-import { importCss } from "../../css-import.js";
-import { loadAppModule } from "../../app-registry.js";
-import { dispatchUrl, isInternalUrl } from "../../url-schemes.js";
-import { notify } from "../../notify.js";
-import { beep } from "../../audio.js";
-import { tooltip } from "../../tooltip.js";
+import { importCss } from "../../css-import.ts";
+import { loadAppModule } from "../../app-registry.ts";
+import { dispatchUrl, isInternalUrl } from "../../url-schemes.ts";
+import { notify } from "../../notify.ts";
+import { beep } from "../../audio.ts";
+import { tooltip } from "../../tooltip.ts";
 import { createXtermRenderer } from "./renderer-xterm.ts";
 import { openSession } from "./session.ts";
 import { openShSession } from "./sh-session.ts";
@@ -71,7 +71,7 @@ function ensureXtermCss(el: HTMLElement): void {
 const OPENERS: Record<string, (opts: OpenerOpts) => Promise<ShellSession>> = {
   ash: openShSession,
   js: openSession,
-  linux: async () => (await loadAppModule("linux")).openConsole(),
+  linux: async () => (await loadAppModule("linux")).openConsole?.(),
 } as unknown as Record<string, (opts: OpenerOpts) => Promise<ShellSession>>;
 
 // Ghostty (default) compiles its ~0.6 MB WASM lazily on first use; xterm.js is

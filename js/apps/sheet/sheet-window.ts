@@ -16,9 +16,9 @@
 
 import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
-import { readById, writeById, isWritablePath } from "../../vfs/index.js";
+import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
 import { restoreRange } from "../../shadow-selection.ts";
-import { notify } from "../../notify.js";
+import { notify } from "../../notify.ts";
 import { recalc } from "./formula.ts";
 import type { SheetViewHandle } from "./view.ts";
 import {
@@ -927,7 +927,7 @@ export function createSheetDriver(
 
   // ── writability + status ──────────────────────────────────────────────
   function applyWritability(): void {
-    const writable = isWritablePath(entry.path);
+    const writable = isWritablePath(entry.path!);
     entry.writable = writable;
     view.setBanner(writable ? null : "Read only — this file lives on another machine.");
     view.setEnabled(writable);

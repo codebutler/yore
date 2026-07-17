@@ -44,7 +44,7 @@
 
 import { adaptShadowCanvas, installCanvasRefocus } from "../../wasm-canvas.ts";
 import { releaseSlot } from "../../emscripten-slot.ts";
-import { WINDOW_SEL } from "../../window-manager/window-el.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.ts";
 import type { EmscriptenModuleConfig, EmscriptenModuleInstance } from "../../emscripten-types.ts";
 
 // Absolute (base-path-safe) URL of the vendored engine — engine.ts is 3 dirs

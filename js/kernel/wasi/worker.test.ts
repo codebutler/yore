@@ -4,7 +4,7 @@
 // backing. Headless (Bun has Workers + SAB + Atomics; no COOP/COEP needed).
 import { test, expect, describe, beforeAll } from "bun:test";
 import { loadCoreutils, makeWorkerCoreutilsRunner } from "./coreutils.ts";
-import { MemVfs, toAsyncVfs } from "./sync-vfs.js";
+import { MemVfs, toAsyncVfs } from "./sync-vfs.ts";
 import { createKernel } from "../index.ts";
 
 const enc = (s) => new TextEncoder().encode(s);

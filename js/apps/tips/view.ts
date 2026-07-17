@@ -25,7 +25,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { now } from "../../time.js";
+import { now } from "../../time.ts";
 import { TIPS, tipIndexForDate } from "./tips.ts";
 import { isStartupEnabled, setStartupEnabled } from "./store.ts";
 

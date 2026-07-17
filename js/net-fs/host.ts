@@ -16,7 +16,7 @@ import {
   stat as vfsStat,
   write as vfsWrite,
   isWritablePath,
-} from "../vfs/index.js";
+} from "../vfs/index.ts";
 import {
   KIND_LIST,
   KIND_STAT,
@@ -24,9 +24,9 @@ import {
   KIND_WRITE,
   MAX_BYTES,
   PROTOCOL_VERSION,
-} from "./protocol.js";
-import { getActions } from "./lobby.js";
-import { getSharedPaths, getSharingEnabled } from "./identity.js";
+} from "./protocol.ts";
+import { getActions } from "./lobby.ts";
+import { getSharedPaths, getSharingEnabled } from "./identity.ts";
 
 const HOME = "/Home";
 

@@ -9,7 +9,7 @@
 // model and runtime validation of arguments before execute() fires.
 
 import { tool, z } from "../../../vendor/web-llm/web-llm.mjs";
-import { now } from "../../time.js";
+import { now } from "../../time.ts";
 
 export const TOOLS = {
   get_time: tool({
@@ -27,7 +27,7 @@ export const TOOLS = {
       "List every app available on this pc, with id, human label, description, and search keywords. Call this first if you are unsure which id to pass to open_app — match the user's request against the label, description, and keywords (e.g. 'browser' → surf, 'word processor' → doc).",
     inputSchema: z.object({}),
     execute: async () => {
-      const { APPS } = await import("../../app-registry.js");
+      const { APPS } = await import("../../app-registry.ts");
       const entries = Object.entries(APPS)
         .filter(([, m]) => m.kind === "app")
         .map(([id, m]) => ({
@@ -45,8 +45,8 @@ export const TOOLS = {
       "List what is CURRENTLY OPEN on the desktop — each running app with its open windows: {id, title, minimized}. Call this to see the current state before opening or editing something, so you don't open a second window or duplicate work. Pass a window's id or title as tell_app's `window` argument to drive that exact window. Returns [] when nothing is open.",
     inputSchema: z.object({}),
     execute: async () => {
-      const { listRunningProcesses, appWindows } = await import("../../app-registry.js");
-      const { ensureWindowId } = await import("../../wren/app-dispatch.js");
+      const { listRunningProcesses, appWindows } = await import("../../app-registry.ts");
+      const { ensureWindowId } = await import("../../wren/app-dispatch.ts");
       const open = listRunningProcesses()
         .filter((p) => p.id !== "butler" && p.windowCount > 0)
         .map((p) => {
@@ -69,7 +69,7 @@ export const TOOLS = {
       app: z.string().describe("The app id (not the human label). Use list_apps to look up."),
     }),
     execute: async ({ app }) => {
-      const { openApp, APPS } = await import("../../app-registry.js");
+      const { openApp, APPS } = await import("../../app-registry.ts");
       if (!(APPS as Record<string, unknown>)[app])
         return `Error: no such app "${app}". Call list_apps to see valid ids.`;
       try {
@@ -92,8 +92,8 @@ export const TOOLS = {
       "List every app's scriptable surface — declared verbs (with arg schemas) and events. Use this BEFORE tell_app to discover what verbs an app exposes and what args they expect. Also returns the Standard Suite (launch / activate / quit / show / hide / windows) which every app supports via tell_app.",
     inputSchema: z.object({}),
     execute: async () => {
-      const { APPS } = await import("../../app-registry.js");
-      const { listDictionaries } = await import("../../scripting/dictionary.js");
+      const { APPS } = await import("../../app-registry.ts");
+      const { listDictionaries } = await import("../../scripting/dictionary.ts");
       const dicts = listDictionaries(APPS);
       const standardSuite = [
         "launch",
@@ -158,13 +158,13 @@ export const TOOLS = {
         ),
     }),
     execute: async ({ app, verb, args, window: windowSel }) => {
-      const registry = await import("../../app-registry.js");
-      const { activateWindow } = await import("../../windows.js");
-      const { restoreWindow } = await import("../../window-actions.js");
-      const { frontmostWindow } = await import("../../window-manager/index.js");
-      const { createAppDispatcher } = await import("../../wren/app-dispatch.js");
-      const dictionary = await import("../../scripting/dictionary.js");
-      const { safeJsonable } = await import("../../scripting/safe-jsonable.js");
+      const registry = await import("../../app-registry.ts");
+      const { activateWindow } = await import("../../windows.ts");
+      const { restoreWindow } = await import("../../window-actions.ts");
+      const { frontmostWindow } = await import("../../window-manager/index.ts");
+      const { createAppDispatcher } = await import("../../wren/app-dispatch.ts");
+      const dictionary = await import("../../scripting/dictionary.ts");
+      const { safeJsonable } = await import("../../scripting/safe-jsonable.ts");
       const dispatch = createAppDispatcher({
         registry,
         wm: { activateWindow, restoreWindow, frontmostWindow },

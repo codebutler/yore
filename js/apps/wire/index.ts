@@ -10,8 +10,8 @@
 // persist in the background; only quit() tears them down.
 
 import { toolkitApp } from "../../gui-app.ts";
-import * as tray from "../../taskbar/tray.js";
-import { quitApp } from "../../app-registry.js";
+import * as tray from "../../taskbar/tray.ts";
+import { quitApp } from "../../app-registry.ts";
 import { createWireStore } from "./store.ts";
 import { buildWireView, type WireViewHandle } from "./view.ts";
 import * as net from "./net.ts";

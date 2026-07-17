@@ -36,13 +36,13 @@ export async function executeLink(win: PresentWin, link: SlideLink) {
     return;
   }
   if (link.kind === "url" && link.url) {
-    const { dispatchUrl } = await import("../../url-schemes.js");
+    const { dispatchUrl } = await import("../../url-schemes.ts");
     dispatchUrl(link.url);
     return;
   }
   if (link.kind === "file" && link.path) {
-    const { stat } = await import("../../vfs/index.js");
-    const { openEntry } = await import("../../file-opener.js");
+    const { stat } = await import("../../vfs/index.ts");
+    const { openEntry } = await import("../../file-opener.ts");
     const entry = await stat(link.path);
     if (entry) openEntry(entry);
   }

@@ -44,7 +44,7 @@ import {
   wireTileBehaviors,
   arrowKeyTileNav,
   iconTileSheet,
-} from "../../js/icon-tile.js";
+} from "../../js/icon-tile.ts";
 // Type-only — erased at runtime, so CodeMirror is NOT pulled into the shared
 // toolkit bundle. CodeEditor loads js/code-editor.js via dynamic import() at
 // mount time (see #mount), so apps that never use an editor pay nothing.

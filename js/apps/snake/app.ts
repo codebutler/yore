@@ -12,15 +12,15 @@
 // a toolkit app — it drives cb-window/toy-shell directly, same shape as the
 // other 7 toy games (see js/lib/toy-shell-types.ts for the shared cast seam).
 
-import { importCss } from "../../css-import.js";
+import { importCss } from "../../css-import.ts";
 // The toy-shell layout (.toy-shell flex column + .toy-area canvas host)
 // lives in lib/toy-shell.css. toy-shell.js adopts it into the *global*
 // document, which doesn't cross into an isolated window's shadow root —
 // so adopt it into this window's shadow root too via the manifest `styles`.
 const shellSheet = importCss(import.meta.url, "../../lib/toy-shell.css");
 
-import { mountWindow, getSingletonWindow } from "../../app-mount.js";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
+import { mountWindow, getSingletonWindow } from "../../app-mount.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import * as ToyShellRaw from "../../lib/toy-shell.ts";
 import type {
   CreateGameFn,

@@ -8,7 +8,7 @@
 // evident: change any signed field and both the id check and the
 // signature check fail.
 
-import { bytesToHex, hexToBytes } from "../identity.js";
+import { bytesToHex, hexToBytes } from "../identity.ts";
 
 export const ROOM = "cb-beacon";
 export const APP_ID = "cb-beacon";

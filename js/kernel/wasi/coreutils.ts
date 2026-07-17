@@ -12,9 +12,9 @@
 // package load once (cached). Each package's `applets.json` is its `/bin` mount
 // list + the source for `type`/`which`/completion.
 
-import { runWasi } from "./host.js";
+import { runWasi } from "./host.ts";
 import { createSab, createServicer } from "./futex.ts";
-import { createModuleWorker } from "../../make-worker.js";
+import { createModuleWorker } from "../../make-worker.ts";
 
 const enc = new TextEncoder();
 const WORKER_URL = new URL("./wasi-worker.ts", import.meta.url);

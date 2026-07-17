@@ -17,7 +17,7 @@ import { DEFAULT_CONFIG, parseCidr, dhcpServeOptions, validateConfig } from "./c
 import type { VnetConfig } from "./config.ts";
 import { makeSlot } from "./tap-pool.ts";
 import * as services from "./services.ts";
-import { emit } from "../bus.js";
+import { emit } from "../bus.ts";
 
 export { registerService } from "./services.ts";
 

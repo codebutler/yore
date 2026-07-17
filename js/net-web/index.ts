@@ -13,9 +13,9 @@
 
 import * as client from "./client.ts";
 import { getRoster, getActions, TOPIC_ROSTER_CHANGED, TOPIC_READY } from "./lobby.ts";
-import { on as busOn } from "../bus.js";
-import { getIdentitySync } from "../net-fs/identity.js";
-import { getServingEnabledSync } from "./config.js";
+import { on as busOn } from "../bus.ts";
+import { getIdentitySync } from "../net-fs/identity.ts";
+import { getServingEnabledSync } from "./config.ts";
 
 export { TOPIC_ROSTER_CHANGED };
 

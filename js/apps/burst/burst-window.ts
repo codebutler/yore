@@ -79,11 +79,11 @@ import {
 } from "./panels.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
-import { isTextInput } from "../../keyboard.js";
-import { activateWindow } from "../../windows.js";
-import { readById, readBlob, writeById, isWritablePath } from "../../vfs/index.js";
-import { pickPath } from "../../file-picker.js";
-import { promptDialog } from "../../dialog.js";
+import { isTextInput } from "../../keyboard.ts";
+import { activateWindow } from "../../windows.ts";
+import { readById, readBlob, writeById, isWritablePath } from "../../vfs/index.ts";
+import { pickPath } from "../../file-picker.ts";
+import { promptDialog } from "../../dialog.ts";
 import type { BurstViewHandle } from "./view.ts";
 
 export type { BurstId, BurstFill, BurstStroke, BurstEffect, BurstStyle, BurstSlice };
@@ -539,7 +539,7 @@ async function exportSlice(entry: BurstEntry, slice: BurstSlice): Promise<void> 
   try {
     const { toPNGRegion } = await import("./export.ts");
     const body = await toPNGRegion(entry.doc, slice, 2);
-    const { write: vfsWrite } = await import("../../vfs/index.js");
+    const { write: vfsWrite } = await import("../../vfs/index.ts");
     await vfsWrite(target, { type: "image", creator: "burst", body });
   } catch (err) {
     console.error("[burst] slice export failed:", err);

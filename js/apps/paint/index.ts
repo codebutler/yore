@@ -18,14 +18,14 @@ import {
   mkdir as vfsMkdir,
   write as vfsWrite,
   isWritablePath,
-} from "../../vfs/index.js";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
-import { on as busOn } from "../../bus.js";
-import { getAllInstanceWindows } from "../../app-mount.js";
+} from "../../vfs/index.ts";
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
+import { on as busOn } from "../../bus.ts";
+import { getAllInstanceWindows } from "../../app-mount.ts";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
 import { makeShareInfo } from "../../collab/share-dialogs.ts";
 import { buildJoinUrl } from "../../collab/invite.ts";
-import { followById } from "../../follow-by-id.js";
+import { followById } from "../../follow-by-id.ts";
 import { buildPaintView, type PaintViewHandle, type PaintViewOpts } from "./view.ts";
 import { createPaintDriver, bindPageHide, type PaintEntry, type PaintWin } from "./paint-window.ts";
 import { pathLabel } from "./paint-model.ts";
@@ -329,8 +329,8 @@ export function create() {
       await ensureParentFolders(target).catch(() => null);
       entryStat = await vfsWrite(target, { type: "image", creator: "paint", body: "" });
     }
-    const id = entryStat.id;
-    const startPath = entryStat.path;
+    const id = entryStat.id!;
+    const startPath = entryStat.path!;
     let entryRef: PaintEntry | undefined;
     const { win, value: view } = await mountToolkitInstanceWindow(
       {
@@ -369,7 +369,7 @@ export function create() {
   function wireOwnerWindow(entry: PaintEntry): void {
     entry.win._history = entry.history;
     entry.win._revert = {
-      enabled: () => !entry.share && isWritablePath(entry.path),
+      enabled: () => !entry.share && isWritablePath(entry.path!),
       flush: () => entry.driver?.flushSave(),
       apply: async () => {
         entry.driver?.pushUndo();
@@ -377,7 +377,8 @@ export function create() {
       },
     };
     entry.unfollow = followById(entry.id as string, {
-      onPath: (newPath: string) => {
+      onPath: (newPath) => {
+        if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
         entry.win.setTitle(pathLabel(newPath));
       },

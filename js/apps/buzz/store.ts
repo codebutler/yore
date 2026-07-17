@@ -8,11 +8,11 @@
 // builds a fresh instance per launch (the factory-closure rule).
 
 import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/gui/reactive.ts";
-import { current } from "../../identity.js";
+import { current } from "../../identity.ts";
 import { identiconSvg } from "../../identicon.ts";
 import { getStatus, getRoster, getRecord, findPeerByPubkey } from "../../buzz/presence.ts";
 import { getLobbyActions, sign, newMsgId, type PeerTarget } from "../../buzz/net.ts";
-import { SELF } from "../../network/index.js";
+import { SELF } from "../../network/index.ts";
 import { messageDing } from "../../buzz/sounds.ts";
 import {
   addMessage,
@@ -94,7 +94,7 @@ export interface RoomListItem {
   count: number;
 }
 
-// What `../../identity.js`'s `current()` actually returns once loaded — a
+// What `../../identity.ts`'s `current()` actually returns once loaded — a
 // local, honest interface for that untyped-JS boundary (same posture as
 // mail/identity.ts's own MailIdentity). Only store.me()'s exposed surface;
 // internal store.ts code calls current() directly and stays implicit-any,
@@ -207,7 +207,9 @@ export function createBuzzStore(): BuzzStore {
   const identiconCache = new Map<string, Promise<string>>();
 
   const bump = (s: Signal<number>) => s.set(s.get() + 1);
-  const me = () => current();
+  // identity.ts's Identity types prefs as a generic Record; CurrentIdentity
+  // narrows it to the pref keys Buzz owns (see the interface note above).
+  const me = () => current() as CurrentIdentity | null;
 
   function roster(): RosterRec[] {
     rosterVersion.get();
@@ -693,7 +695,7 @@ export function createBuzzStore(): BuzzStore {
       if (mine)
         byPubkey.set(mine.signingPubkey, {
           pubkey: mine.signingPubkey,
-          screenName: mine.screenName,
+          screenName: mine.screenName ?? undefined,
         });
       for (const m of roomMembers(slug)) byPubkey.set(m.pubkey, m);
       convo.members.set([...byPubkey.values()]);

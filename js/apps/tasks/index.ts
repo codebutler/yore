@@ -6,7 +6,7 @@
 // no-DOM gate, tsconfig.nodom.json).
 
 import { toolkitApp } from "../../gui-app.ts";
-import { toggleAppVisibility } from "../../app-registry.js";
+import { toggleAppVisibility } from "../../app-registry.ts";
 import { loadAll, getAllSync, getTask, createTask, setDone } from "./store.ts";
 import { ensureTray } from "./tray.ts";
 import { buildTasksView, type TasksView } from "./view.ts";

@@ -34,7 +34,7 @@
 // The pure helpers (path normalization, change coalescing) live in
 // ./paths.js so they stay bun-testable; this module touches the VFS.
 
-import { readBlob, list, stat, mkdir, write, remove, subscribe } from "../vfs/index.js";
+import { readBlob, list, stat, mkdir, write, remove, subscribe } from "../vfs/index.ts";
 import {
   toRel,
   isUserPath,
@@ -54,10 +54,21 @@ interface MirrorBridge {
   removePath(rel: string): void;
   dirExists(rel: string): boolean;
 }
-// Shape of an entry returned by vfs/index.js's list() — that module is
-// untyped JS, so this is the minimal structural view readVfsTree/the mirror
-// actually touch (path/name for tree-walking, type to tell folder from file).
+// Shape of an entry returned by vfs/index.js's list() — that module's own
+// inferred types are looser (optional/any fields), so this is the minimal
+// structural view readVfsTree/the mirror actually touch (path/name for
+// tree-walking, type to tell folder from file).
 type VfsListEntry = { type: string; name: string; path: string };
+
+// vfs/index.ts's inferred signatures are off for two seams we use: mkdir's
+// `opts` arg is inferred required (it's optional at runtime), and subscribe's
+// handler type is an intersection of every observed callback. Retype locally
+// until that module's own conversion lands.
+const vfsMkdir = mkdir as unknown as (path: string) => Promise<unknown>;
+const vfsSubscribe = subscribe as unknown as (
+  prefix: string,
+  fn: (evt: { path?: string } | null | undefined) => void,
+) => () => void;
 
 // mkdir -p for a VFS folder path (each segment statted, created when
 // missing). Mutations only succeed under /Home — the VFS throws EROFS
@@ -70,7 +81,7 @@ export async function ensureVfsDir(path: string) {
   for (const seg of parts) {
     cur += "/" + seg;
     const e = await stat(cur).catch(() => null);
-    if (!e) await mkdir(cur);
+    if (!e) await vfsMkdir(cur);
   }
 }
 
@@ -97,7 +108,7 @@ export async function readVfsTree(
   const walk = async (dir: string, prefix: string) => {
     let entries: VfsListEntry[] = [];
     try {
-      entries = await list(dir);
+      entries = (await list(dir)) as VfsListEntry[];
     } catch {
       return;
     }
@@ -320,7 +331,7 @@ export async function persistMirrorOps(
       const vp = vfsDir + "/" + dir;
       selfEcho?.add(vp);
       const e = await stat(vp).catch(() => null);
-      if (!e) await mkdir(vp).catch(() => {});
+      if (!e) await vfsMkdir(vp).catch(() => {});
       selfEcho?.delete(vp);
     }
     // Cast: lib.dom's BlobPart wants Uint8Array<ArrayBuffer>, but bytes may be
@@ -436,7 +447,7 @@ export function createVfsMirror({
 
   function install() {
     uninstall();
-    unsubInbound = subscribe(vfsDir, (evt: { path: string }) => {
+    unsubInbound = vfsSubscribe(vfsDir, (evt) => {
       const p = evt?.path;
       if (!p || p === vfsDir || selfEcho.has(p)) return;
       inboundPending.add(p);
@@ -484,7 +495,7 @@ export function createVfsMirror({
 
   // Write one VFS file into the live FS, skipping when bytes already
   // match. Returns true when the FS was actually mutated.
-  async function seedFile(vfsPath: unknown, rel: string) {
+  async function seedFile(vfsPath: string, rel: string) {
     let bytes;
     try {
       bytes = new Uint8Array(await (await readBlob(vfsPath)).arrayBuffer());
@@ -496,7 +507,7 @@ export function createVfsMirror({
     return true;
   }
 
-  async function seedSubtree(vfsPath: unknown, rel: string) {
+  async function seedSubtree(vfsPath: string, rel: string) {
     let changed = !bridge.dirExists(rel); // newly created dir is itself a change
     bridge.mkdir(rel);
     let entries = [];
@@ -506,6 +517,7 @@ export function createVfsMirror({
       return changed;
     }
     for (const e of entries) {
+      if (e.path == null) continue;
       const childRel = rel + "/" + e.name;
       if (e.type === "folder") changed = (await seedSubtree(e.path, childRel)) || changed;
       else changed = (await seedFile(e.path, childRel)) || changed;

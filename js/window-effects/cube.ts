@@ -12,7 +12,7 @@
 // pinhole projection maps it to the overlay. direction +1 spins toward the
 // next desktop, −1 toward the previous.
 
-import { animDuration } from "../anim-speed.js";
+import { animDuration } from "../anim-speed.ts";
 
 const BASE_DURATION = 820;
 

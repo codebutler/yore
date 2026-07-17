@@ -16,10 +16,10 @@ import {
   mkdir,
   write as vfsWrite,
   uniqueName,
-} from "../../vfs/index.js";
-import { pickPath } from "../../file-picker.js";
-import { alertDialog, promptDialog } from "../../dialog.js";
-import { recordForFile } from "../../external-drop.js";
+} from "../../vfs/index.ts";
+import { pickPath } from "../../file-picker.ts";
+import { alertDialog, promptDialog } from "../../dialog.ts";
+import { recordForFile } from "../../external-drop.ts";
 import { openArchive } from "./engine.ts";
 import { childrenOf, segs, summarize, formatSize, typeLabel, type ArchiveEntry } from "./tree.ts";
 
@@ -385,7 +385,10 @@ export function createArchiverStore(): ArchiverStore {
 
     // Extract into a fresh <archive-name>/ subfolder so we never clobber
     // existing files (WinRAR's "extract to <name>\" default).
-    const folderName = await uniqueName(dest as string, baseNameNoExt(archiveName.get()));
+    const folderName = (await uniqueName(
+      dest as string,
+      baseNameNoExt(archiveName.get()),
+    )) as string;
     const root = joinPath(dest as string, folderName);
     try {
       await mkdir(root);

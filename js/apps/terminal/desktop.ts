@@ -6,17 +6,23 @@
 // uses, so the shell discovers volume types instead of hard-coding them.
 // v1 `open` handles app ids; path-opening is a follow-up.
 
-import { openApp, quitApp, APPS } from "../../app-registry.js";
-import { listMounts, isEjectable, stat } from "../../vfs/index.js";
-import { listMounters, mountByType, mountEntry, ejectVolume } from "../../vfs/mounters.ts";
+import { openApp, quitApp, APPS } from "../../app-registry.ts";
+import { listMounts, isEjectable, stat } from "../../vfs/index.ts";
+import {
+  listMounters,
+  mountByType,
+  mountEntry,
+  ejectVolume,
+  type VfsFileLike,
+} from "../../vfs/mounters.ts";
 
 export const desktop = {
   async open(target: string | number) {
-    if ((APPS as Record<string | number, unknown>)[target]) return openApp(target);
+    if ((APPS as Record<string | number, unknown>)[target]) return openApp(target as string);
     throw new Error(`${target}: not an app`);
   },
   async quit(target: string | number) {
-    if ((APPS as Record<string | number, unknown>)[target]) return quitApp(target);
+    if ((APPS as Record<string | number, unknown>)[target]) return quitApp(target as string);
     throw new Error(`${target}: not running`);
   },
 
@@ -45,7 +51,9 @@ export const desktop = {
     const entry = await stat(absPath);
     if (!entry) throw new Error(`${absPath}: no such file`);
     if (entry.type === "folder") throw new Error(`${absPath}: is a folder`);
-    return mountEntry(entry);
+    // stat(absPath) resolved a concrete file, so `path` is present — the loose
+    // VfsEntry types it optional; narrow to the mounter's VfsFileLike.
+    return mountEntry(entry as VfsFileLike);
   },
 
   // Eject a removable volume by mount path, whatever its type.

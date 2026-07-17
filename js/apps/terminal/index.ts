@@ -10,9 +10,9 @@
 // reactive tab metadata is in store.ts; the chrome widgets are in view.ts.
 
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
-import { showWindowGroup, hideWindowGroup, closeWindow } from "../../window-actions.js";
-import { appWindows } from "../../app-registry.js";
-import { confirmDialog } from "../../dialog.js";
+import { showWindowGroup, hideWindowGroup, closeWindow } from "../../window-actions.ts";
+import { appWindows } from "../../app-registry.ts";
+import { confirmDialog } from "../../dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { PROVIDER_META, type TabDefaults } from "./terminal-model.ts";
 import { createTerminalStore, type TerminalStore } from "./store.ts";

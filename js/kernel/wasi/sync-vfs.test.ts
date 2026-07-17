@@ -8,7 +8,7 @@ import {
   normPath,
   splitPath,
   toAsyncVfs,
-} from "./sync-vfs.js";
+} from "./sync-vfs.ts";
 
 const dec = (b) => new TextDecoder().decode(b);
 const enc = (s) => new TextEncoder().encode(s);

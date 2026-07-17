@@ -19,10 +19,10 @@ import {
 } from "../../pixel-draw.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
-import { readById, writeById, isWritablePath } from "../../vfs/index.js";
-import { activateWindow } from "../../windows.js";
-import { tooltip } from "../../tooltip.js";
-import { isTextInput } from "../../keyboard.js";
+import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
+import { activateWindow } from "../../windows.ts";
+import { tooltip } from "../../tooltip.ts";
+import { isTextInput } from "../../keyboard.ts";
 import { newStrokeId } from "./strokes.ts";
 import type { PaintViewHandle } from "./view.ts";
 import {
@@ -362,7 +362,7 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
     }
-    if (!entry.base || !entry.path) return;
+    if (!entry.base || !entry.path || !entry.id) return;
     if (!isWritablePath(entry.path)) return;
     if (entry.share) return;
     const body = base.toDataURL("image/png");
@@ -595,7 +595,7 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
       try {
         entry.win.dataset.closed = "1";
       } catch {}
-      import("../../window-actions.js").then(({ hideWindowGroup }) => hideWindowGroup(entry.win));
+      import("../../window-actions.ts").then(({ hideWindowGroup }) => hideWindowGroup(entry.win));
     } else {
       scheduleSave();
     }

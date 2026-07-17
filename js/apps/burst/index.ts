@@ -18,11 +18,11 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
-} from "../../vfs/index.js";
-import { followById } from "../../follow-by-id.js";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.js";
-import { on as busOn } from "../../bus.js";
-import { getAllInstanceWindows } from "../../app-mount.js";
+} from "../../vfs/index.ts";
+import { followById } from "../../follow-by-id.ts";
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
+import { on as busOn } from "../../bus.ts";
+import { getAllInstanceWindows } from "../../app-mount.ts";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
 import { makeShareInfo } from "../../collab/share-dialogs.ts";
 import { buildJoinUrl } from "../../collab/invite.ts";
@@ -355,8 +355,8 @@ export function create() {
       await ensureParentFolders(target).catch(() => null);
       entryStat = await vfsWrite(target, { type: "burst", creator: "burst", body: "" });
     }
-    const id = entryStat.id;
-    const startPath = entryStat.path;
+    const id = entryStat.id!;
+    const startPath = entryStat.path!;
     let entryRef: BurstEntry | undefined;
     const { win, value: view } = await mountToolkitInstanceWindow(
       {
@@ -396,12 +396,13 @@ export function create() {
   function wireOwnerWindow(entry: BurstEntry): void {
     entry.win._history = entry.driver?.getHistory();
     entry.win._revert = {
-      enabled: () => !entry.share && isWritablePath(entry.path),
+      enabled: () => !entry.share && isWritablePath(entry.path!),
       flush: () => entry.driver?.flushSave(),
       apply: () => entry.driver?.revertApply(),
     };
     entry.unfollow = followById(entry.id as string, {
-      onPath: (newPath: string) => {
+      onPath: (newPath) => {
+        if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
         entry.win.setTitle(pathLabel(newPath));
       },

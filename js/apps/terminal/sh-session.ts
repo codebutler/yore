@@ -19,11 +19,11 @@ import {
 } from "../../kernel/wasi/coreutils.ts";
 import { createSab, createServicer, raiseSignal } from "../../kernel/wasi/futex.ts";
 import { createHostCommands } from "../../host-commands.ts";
-import { createModuleWorker } from "../../make-worker.js";
+import { createModuleWorker } from "../../make-worker.ts";
 import { LineDiscipline } from "../../tty/line-discipline.ts";
 import { createReadline } from "../../shell/readline.ts";
 import { tryParse, initParser } from "../../shell/parser.ts";
-import * as vfs from "../../vfs/index.js";
+import * as vfs from "../../vfs/index.ts";
 import { desktop } from "./desktop.ts";
 import { createVfsAdapter } from "./vfs-adapter.ts";
 
@@ -1209,12 +1209,10 @@ export async function openShSession(
     // Hide dotfiles unless the user has started typing a leading dot.
     const showHidden = base.startsWith(".");
     const candidates = entries
-      .filter(
-        (e: { name: string }) => e.name.startsWith(base) && (showHidden || !e.name.startsWith(".")),
-      )
+      .filter((e) => !!e.name && e.name.startsWith(base) && (showHidden || !e.name.startsWith(".")))
       // Mark directories with a trailing slash — readline then skips the
       // word-ending space so the next Tab can descend (see Readline._tab).
-      .map((e: { type: string; name: string }) => (e.type === "folder" ? e.name + "/" : e.name))
+      .map((e) => (e.type === "folder" ? e.name + "/" : e.name))
       .sort();
     return { start: cursor - base.length, end: cursor, candidates };
   };

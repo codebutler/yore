@@ -5,7 +5,7 @@
 // at the seed dir so the user can drop in / rename / delete files.
 
 import { openMenu, type MenuItem } from "../../../../sdk/gui/menu.ts";
-import { loadAppModule } from "../../../app-registry.js";
+import { loadAppModule } from "../../../app-registry.ts";
 import { showConsole, reload, listScripts, setEnabled, SCRIPTS_DIR } from "./index.ts";
 
 export async function openScriptsMenu(anchor: {

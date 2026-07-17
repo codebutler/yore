@@ -8,7 +8,7 @@
 // filesystem (the user may have deleted the alias in Filer in the meantime).
 
 import { toolkitApp } from "../../gui-app.ts";
-import { quitApp } from "../../app-registry.js";
+import { quitApp } from "../../app-registry.ts";
 import { buildTipsView, type TipsView } from "./view.ts";
 
 export function create() {

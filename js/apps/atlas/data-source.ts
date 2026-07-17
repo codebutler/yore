@@ -20,7 +20,7 @@
 
 import { ensureDisc, CancelError } from "../../packages/install.ts";
 import { readMaybeGzText } from "../../packages/gz.ts";
-import { readBlob, stat as vfsStat } from "../../vfs/index.js";
+import { readBlob, stat as vfsStat } from "../../vfs/index.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";
 
 export { CancelError };

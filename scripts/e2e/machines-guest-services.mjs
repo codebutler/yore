@@ -118,7 +118,7 @@ await page.evaluate(async (imageUrl) => {
   }
   const store = await import("/js/apps/machines/store.ts");
   await store.createVm({ name: "E2E Buildroot", backendId: "v86", profileId: "buildroot6" });
-  const reg = await import("/js/app-registry.js");
+  const reg = await import("/js/app-registry.ts");
   await reg.openApp("machines");
 }, localImage);
 const manager = page.locator('.tk-window[app="machines"][name="Machines"]');
@@ -225,7 +225,7 @@ let virtioText = null;
 const virtioDeadline = Date.now() + 30_000;
 while (Date.now() < virtioDeadline) {
   virtioText = await page.evaluate(async () => {
-    const vfs = await import("/js/vfs/index.js");
+    const vfs = await import("/js/vfs/index.ts");
     const entry = await vfs.stat("/Home/from-virtio.txt");
     if (!entry) return null;
     return (await vfs.readBlob("/Home/from-virtio.txt")).text();
@@ -255,7 +255,7 @@ let clip = "";
 const clipDeadline = Date.now() + 30_000;
 while (Date.now() < clipDeadline) {
   clip = await page.evaluate(async () => {
-    const { getClipboardText } = await import("/js/clipboard.js");
+    const { getClipboardText } = await import("/js/clipboard.ts");
     return getClipboardText();
   });
   if (clip === CLIP_TOKEN) break;
@@ -280,7 +280,7 @@ let fileText = null;
 const fileDeadline = Date.now() + 30_000;
 while (Date.now() < fileDeadline) {
   fileText = await page.evaluate(async () => {
-    const vfs = await import("/js/vfs/index.js");
+    const vfs = await import("/js/vfs/index.ts");
     const entry = await vfs.stat("/Home/from-guest.txt");
     if (!entry) return null;
     return (await vfs.readBlob("/Home/from-guest.txt")).text();
@@ -296,12 +296,12 @@ console.log(`OK: 9P write from guest → /Home/from-guest.txt = ${JSON.stringify
 
 // guest reads a host-created file back
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.js");
+  const vfs = await import("/js/vfs/index.ts");
   await vfs.write("/Home/for-guest.txt", { body: "host-says-hi" });
 });
 await guestRun(`cat /tmp/pc9/Home/for-guest.txt > /tmp/pc9/Home/roundtrip.txt`, 3000);
 const roundtrip = await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.js");
+  const vfs = await import("/js/vfs/index.ts");
   const e = await vfs.stat("/Home/roundtrip.txt");
   return e ? (await vfs.readBlob("/Home/roundtrip.txt")).text() : null;
 });
@@ -316,7 +316,7 @@ let calcOpen = false;
 const calcDeadline = Date.now() + 30_000;
 while (Date.now() < calcDeadline) {
   calcOpen = await page.evaluate(async () => {
-    const reg = await import("/js/app-registry.js");
+    const reg = await import("/js/app-registry.ts");
     return reg.appWindows("calc").length > 0;
   });
   if (calcOpen) break;
@@ -330,7 +330,7 @@ await page.screenshot({ path: `${SHOT_DIR}/desktop-done.png` });
 
 // cleanup guest file records
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.js");
+  const vfs = await import("/js/vfs/index.ts");
   for (const p of [
     "/Home/from-guest.txt",
     "/Home/for-guest.txt",

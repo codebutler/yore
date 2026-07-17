@@ -7,7 +7,7 @@
 // generated to fill the playfield; bricks disappear on hit and the grid
 // refills when cleared). Opt into the synthetic grid with { bricks: true }.
 
-import { getWindowsInGroup } from "../../window-manager/index.js";
+import { getWindowsInGroup } from "../../window-manager/index.ts";
 import type { ToyHost, CreateGameOpts, ToyGameHandle } from "../../lib/toy-shell-types.ts";
 
 // A hit-able desktop window: an HTMLElement carrying WindowSurface's

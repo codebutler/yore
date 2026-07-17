@@ -5,8 +5,8 @@
 // TOPIC_SUBS_CHANGED on the bus after a successful write so the reader
 // re-renders its sidebar.
 
-import { stat, readBlob, write, mkdir } from "../vfs/index.js";
-import { emit as busEmit } from "../bus.js";
+import { stat, readBlob, write, mkdir } from "../vfs/index.ts";
+import { emit as busEmit } from "../bus.ts";
 
 export const SUBS_PATH = "/Home/Library/Beacon/subscriptions.json";
 const DIR = "/Home/Library/Beacon";

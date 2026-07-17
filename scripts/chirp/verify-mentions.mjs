@@ -39,7 +39,7 @@ function fail(msg) {
 // ── boot ──────────────────────────────────────────────────────────────────────
 await page.goto(`http://localhost:${PORT}/?user=Tester&mocknet=1`);
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.js");
+  const reg = await import("/js/app-registry.ts");
   await reg.openApp("chirp");
 });
 const win = page.locator('.tk-window[app="chirp"]');

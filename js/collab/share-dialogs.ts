@@ -17,11 +17,11 @@
 // button and Escape hide it — same as toggling the chip — so it can be
 // reopened from the statusbar; only the session ending tears it down.
 
-import { mountWindow } from "../app-mount.js";
-import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../window-actions.js";
-import { on as busOn } from "../bus.js";
-import { copyText } from "../clipboard.js";
-import { importCss } from "../css-import.js";
+import { mountWindow } from "../app-mount.ts";
+import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../window-actions.ts";
+import { on as busOn } from "../bus.ts";
+import { copyText } from "../clipboard.ts";
+import { importCss } from "../css-import.ts";
 // Adopted into the dialog's shadow root (it's an isolated cb-window now).
 const styleSheet = importCss(import.meta.url, "../../css/cb-shareinfo.css");
 

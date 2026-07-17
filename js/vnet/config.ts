@@ -13,7 +13,7 @@ const toLong = (ip: string) => {
   const p = ip.split(".");
   if (p.length !== 4) throw new Error(`bad ip: ${ip}`);
   return (
-    p.reduce((acc: number, o: any) => {
+    p.reduce((acc: number, o: string) => {
       const n = Number(o);
       if (!Number.isInteger(n) || n < 0 || n > 255) throw new Error(`bad ip: ${ip}`);
       return (acc << 8) + n;
@@ -50,7 +50,7 @@ export function validateConfig(cfg: VnetConfig) {
     const { ip: gw, network, broadcast, netmask } = parseCidr(cfg.gatewayCidr);
     const maskL = toLong(netmask),
       netL = toLong(network);
-    const inSubnet = (ip: any) => (toLong(ip) & maskL) >>> 0 === netL;
+    const inSubnet = (ip: string) => (toLong(ip) & maskL) >>> 0 === netL;
     const usable = (ip: string) => inSubnet(ip) && ip !== network && ip !== broadcast;
     if (!usable(gw)) return { ok: false, error: "gateway is not a usable host in its subnet" };
     if (!usable(cfg.dhcpStart)) return { ok: false, error: "DHCP start is outside the subnet" };

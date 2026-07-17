@@ -21,6 +21,68 @@ import { emit } from "../bus.js";
 
 export { registerService } from "./services.ts";
 
+/** A paired readable/writable of ethernet frames (a tap) or bytes (a TCP conn). */
+type StreamPair = { readable: ReadableStream; writable: WritableStream };
+
+/** A leasable network interface as tcpip.js hands it back (tap or bridge). */
+type TapInterface = StreamPair;
+
+/** Opaque bridge handle — only ever round-tripped back to interfaces.remove(). */
+interface BridgeInterface {
+  readonly type: string;
+}
+
+interface DhcpLease {
+  ip: string;
+  mac: string;
+  expiresAt: number;
+}
+
+interface DhcpServer {
+  leases: Map<string, DhcpLease>;
+}
+
+interface PingSession {
+  ping(): Promise<unknown>;
+  close(): Promise<void>;
+}
+
+/**
+ * The subset of tcpip.js's NetworkStack this module drives. Hand-declared —
+ * tcpip.js is vendored/minified with no shipped .d.ts and `vendor/` is
+ * excluded from the project tsconfig, so this is the source of truth for the
+ * shape actually used here. `interfaces.createBridge` really can resolve to
+ * `undefined` (mirrored from tcpip.js's own inferred signature) — callers
+ * already guard on it (see `disable()`).
+ */
+interface NetworkStack {
+  interfaces: {
+    createTap(opts: { mac: string }): Promise<TapInterface>;
+    createBridge(opts: {
+      ports: TapInterface[];
+      mac: string;
+      ip: string;
+    }): Promise<BridgeInterface | undefined>;
+    remove(iface: BridgeInterface): Promise<void>;
+  };
+  udp: unknown;
+  tcp: {
+    listen(opts: { port: number }): Promise<AsyncIterable<StreamPair>>;
+  };
+  ping: {
+    createSession(opts: { host: string; timeout: number }): Promise<PingSession>;
+  };
+}
+
+/** A registered tap port (addPort's bookkeeping record). */
+interface PortRecord {
+  id: string;
+  stream: StreamPair;
+  mac: string;
+  release: (() => void) | null;
+  waiting: boolean;
+}
+
 export const TOPIC_VNET_STATE = "vnet:state";
 const GW_MAC = "52:54:00:cb:00:01";
 const STORE_KEY = "cb.vnet.config";
@@ -33,16 +95,14 @@ const STORE_KEY = "cb.vnet.config";
 const ENABLED_KEY = "cb.vnet.enabled";
 
 let config = loadConfig();
-// NetworkStack | null (tcpip types not resolvable from project tsconfig — vendor-excluded)
-let stack: any = null;
-// BridgeInterface | null
-let bridge: any = null;
-// DhcpServer | null
-let dhcpServer: any = null;
-// DnsServer | null
-let _dnsServer: any = null;
+let stack: NetworkStack | null = null;
+let bridge: BridgeInterface | null = null;
+let dhcpServer: DhcpServer | null = null;
+// DnsServer handle — never read after creation (dns.serve()'s only role is
+// keeping the server alive), so there's nothing to type beyond "opaque".
+let _dnsServer: unknown = null;
 let enabled = false;
-const ports = new Map();
+const ports = new Map<string, PortRecord>();
 let nextPortId = 1;
 
 // How many guests can be bridged at once. Each pool slot is an lwIP tap netif
@@ -132,30 +192,35 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   if (enabled) return;
   const { ip: gw, prefix } = parseCidr(config.gatewayCidr);
 
-  stack = await createStack();
+  // tcpip.js is vendored/minified with no shipped .d.ts (see the NetworkStack
+  // comment above) — cast once at this boundary, then everything below reads
+  // through our own hand-declared interface.
+  const netStack = (await createStack()) as NetworkStack;
+  stack = netStack;
 
   // The tap pool + bridge, created ONCE for this stack's lifetime (see the
   // TAP POOL note in the header — the live stack never removes an interface).
   tapPool = [];
   for (let i = 0; i < POOL_SIZE; i++) {
-    const tap = await stack.interfaces.createTap({
+    const tap = await netStack.interfaces.createTap({
       mac: `52:54:00:cb:02:${String(i + 1).padStart(2, "0")}`,
     });
     tapPool.push(makeSlot(tap));
   }
-  bridge = await stack.interfaces.createBridge({
-    ports: tapPool.map((s) => s.tap),
-    mac: GW_MAC,
-    ip: `${gw}/${prefix}`,
-  });
+  bridge =
+    (await netStack.interfaces.createBridge({
+      ports: tapPool.map((s) => s.tap),
+      mac: GW_MAC,
+      ip: `${gw}/${prefix}`,
+    })) ?? null;
 
   // DHCP: createDhcp(transport) → { serve(options) }
-  const dhcp = await createDhcp(stack.udp);
-  dhcpServer = await dhcp.serve(dhcpServeOptions(config));
+  const dhcp = await createDhcp(netStack.udp);
+  dhcpServer = (await dhcp.serve(dhcpServeOptions(config))) as DhcpServer;
 
   // DNS: createDns(transport) → { serve(DnsServerOptions), lookup, reverse }
   // serve() takes a `request` callback — no static record map.
-  const dns = await createDns(stack.udp);
+  const dns = await createDns(netStack.udp);
   _dnsServer = await dns.serve({
     request: buildDnsRequestHandler(config),
   });
@@ -174,7 +239,7 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   // dragging the desktop seams (clipboard/notify/vfs) in at load time.
   try {
     await (await import("../guest-services.ts")).ensureGuestServices();
-    await services.attachAll(stack);
+    await services.attachAll(netStack);
   } catch (err) {
     console.warn("vnet: host services failed to attach:", err);
   }
@@ -203,7 +268,7 @@ export async function disable({ persist: persistPref = true }: { persist?: boole
   // DhcpServer and DnsServer have no stop()/close() in the public API —
   // tearing down the stack disposes the underlying UDP sockets.
   try {
-    if (bridge) await stack.interfaces.remove(bridge);
+    if (bridge && stack) await stack.interfaces.remove(bridge);
   } catch {}
 
   stack = null;
@@ -240,9 +305,9 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
  * already a bridge member; the slot's persistent pumps just start forwarding.
  * With the pool exhausted the port is queued (`p.waiting`) instead of being
  * silently dropped, and pumpWaiting() attaches it when a slot frees (#434).
- * @param {any} p port record from addPort
+ * @param {PortRecord} p port record from addPort
  */
-function attachPort(p: any) {
+function attachPort(p: PortRecord) {
   const slot = tapPool.find((s) => !s.leased());
   if (!slot) {
     p.waiting = true;
@@ -255,8 +320,8 @@ function attachPort(p: any) {
   p.release = slot.lease(p.stream);
 }
 
-/** Release a port's slot lease (idempotent). @param {any} p */
-function detachFromSlot(p: any) {
+/** Release a port's slot lease (idempotent). @param {PortRecord} p */
+function detachFromSlot(p: PortRecord) {
   p.release?.();
   p.release = null;
   p.waiting = false;
@@ -352,7 +417,7 @@ export async function ping(
   { timeoutMs = 3000 }: { timeoutMs?: number } = {},
 ): Promise<boolean> {
   if (!enabled || !stack) return false;
-  let session = null;
+  let session: PingSession | null = null;
   try {
     session = await stack.ping.createSession({ host: ip, timeout: timeoutMs });
     const reply = await session.ping();

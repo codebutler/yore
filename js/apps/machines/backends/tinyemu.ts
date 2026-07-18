@@ -20,7 +20,7 @@ import {
   FitAddon as FitAddonCtorUntyped,
 } from "../../../../vendor/xterm/xterm.mjs";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
-import { importCss } from "../../../css-import.js";
+import { importCss } from "../../../css-import.ts";
 import * as vnet from "../../../vnet/index.ts";
 import { TINYEMU_PROFILES, type TinyEmuConfig } from "./tinyemu-catalog.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";

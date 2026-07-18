@@ -100,3 +100,9 @@ data/atlas/_dist/
 # TLS-intercepting-proxy CA materialized by vendor/qemu/build-engine.sh for
 # the toolchain image build (opt-in via $QEMU_BUILD_PROXY_CA); never committed.
 vendor/qemu/proxy-ca.crt
+
+# Clipboard-verification guest (#641): the built rootfs is ~550 MB and built on
+# demand by scripts/e2e/clipboard-guest/build.sh — never committed. Same for the
+# proxy CA that build.sh copies in for apt-over-https in a sandbox.
+vendor/qemu/rootfs-clip.bin
+scripts/e2e/clipboard-guest/ca-bundle.crt

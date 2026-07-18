@@ -1,0 +1,51 @@
+#!/bin/busybox sh
+# PID1 for the clipboard-verification guest (#641, item 4). Brings up a headless
+# X server (Xvfb), the stock SPICE guest agents (spice-vdagentd + spice-vdagent),
+# and parks a known token on the X CLIPBOARD selection so the qemu-wasm backend's
+# guest->browser clipboard path can be observed from the browser. Not a shipped
+# guest — consumed only by scripts/e2e/qemu-clipboard.mjs.
+export PATH=/usr/bin:/usr/sbin:/bin:/sbin HOME=/root
+busybox mount -t proc proc /proc
+busybox mount -t sysfs sysfs /sys
+busybox mount -t devtmpfs dev /dev 2>/dev/null
+busybox mount -t tmpfs tmpfs /tmp
+busybox mount -t tmpfs tmpfs /run
+mkdir -p /tmp/.X11-unix /dev/virtio-ports /run/spice-vdagentd /var/log
+chmod 1777 /tmp/.X11-unix
+
+# No udev in this guest: resolve the SPICE virtio-serial port by its sysfs name
+# and create the canonical /dev/virtio-ports/<name> symlink both agents expect.
+for p in /sys/class/virtio-ports/vport*; do
+  [ "$(cat "$p/name" 2>/dev/null)" = "com.redhat.spice.0" ] &&
+    ln -sf "/dev/$(busybox basename "$p")" /dev/virtio-ports/com.redhat.spice.0
+done
+
+# Headless X (software framebuffer; the guest's real display is the VGA console).
+# -ac disables access control so xclip/vdagent connect with no xauth cookie.
+Xvfb :0 -screen 0 640x480x16 -ac -nolisten tcp -fp /usr/share/fonts/X11/misc >/var/log/xvfb.log 2>&1 &
+export DISPLAY=:0
+i=0
+while [ ! -e /tmp/.X11-unix/X0 ] && [ "$i" -lt 100 ]; do
+  busybox sleep 0.2
+  i=$((i + 1))
+done
+
+# Stock SPICE agents. -X disables consolekit/systemd-logind (no dbus needed);
+# -f -u /dev/null fakes the uinput device (this kernel has no CONFIG_INPUT_UINPUT,
+# and clipboard needs no input injection).
+spice-vdagentd -x -X -f -u /dev/null >/var/log/vdagentd.log 2>&1 &
+busybox sleep 1
+spice-vdagent -x >/var/log/vdagent.log 2>&1 &
+busybox sleep 2
+
+# Guest->browser proof: own the CLIPBOARD selection with a known token. Each
+# grab drives spice-vdagent -> vdagentd -> the com.redhat.spice.0 virtio port ->
+# qemu's clipboard hub -> the browser (navigator.clipboard.writeText). Re-assert
+# for a minute to survive slow TCG boot / late browser reads, then idle as PID1.
+n=0
+while [ "$n" -lt 20 ]; do
+  printf 'PC-CLIP-641-OK' | xclip -selection clipboard -i -display :0 2>/dev/null
+  busybox sleep 3
+  n=$((n + 1))
+done
+while true; do busybox sleep 3600; done

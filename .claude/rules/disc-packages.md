@@ -238,6 +238,18 @@ already dedicated, so the `/packages/<id>/…` URL maps to the bucket key `<id>/
   "Content-Type: application/x-iso9660-image" --s3-chunk-size 64M`. CI: the
   `RCLONE_CONFIG_R2_*` env vars from `R2_ACCESS_KEY_ID`/`R2_SECRET_ACCESS_KEY`
   repo secrets. The tiny `latest.json` still goes via wrangler (well under 300 MiB).
+- **A FIRST publish needs `rclone --no-check-dest` — otherwise it 403s.** `rclone
+  copyto`/`copy` HEADs the destination key before uploading (its skip-if-identical
+  check). R2 returns **403, not 404, for a HeadObject on a MISSING key** when the
+  token lacks bucket-list permission, so the very first upload of a brand-new
+  package (`pc-packages/<id>/1.iso` and its `latest.json`, both absent) dies with
+  `operation error S3: HeadObject … StatusCode: 403 Forbidden` — while
+  RE-publishes of an existing package HEAD 200 and upload fine (this is why omnia/
+  linux/atlas never hit it but `machines-tools-discs.yml`'s first run did, #641).
+  Add `--no-check-dest` to every `rclone copyto` (skip the dest stat, always
+  upload — correct for an immutable versioned `.iso` and an overwrite pointer).
+  `--s3-no-check-bucket` does NOT cover this — it skips the bucket HEAD, not the
+  object HEAD.
 - **The Worker must be deployed from a branch that has the `/packages` route.**
   Deploying from `main` (or a stale checkout) ships a Worker without the route,
   and every package URL 404s. Tell-tale: the 404 body is `"Not found\n"` (the

@@ -128,10 +128,77 @@ infrastructure I don't have keys to or a guest I can't boot in a sandbox:
   `insertCd`. The qemu backend (which is where the 2 GB Windows 2000 image
   actually boots) doesn't hot-swap optical media yet, so the CD menu is inert
   there. Adding qemu CD hot-insert — a monitor `change` command plus getting the
-  bytes into the running worker's MEMFS — is its own follow-up.
+  bytes into the running worker's MEMFS — is its own follow-up. *(Closed later
+  the same session — see below.)*
 
 I'd rather ship the seam that works on v86 today, clearly labeled, than bolt an
 unverified qemu path on next to it.
+
+## Follow-up: closing the qemu gap
+
+With the v86 slice merged, the obvious next bite was the gap I'd just named: make
+the CD menu work on the backend that actually runs Windows. This is where it got
+interesting, because qemu's optical drive doesn't work like v86's.
+
+v86's IDE secondary master is *always* an ATAPI drive — insertCd just hands the
+worker the bytes and calls `set_cdrom`. qemu is stricter: a guest booted with
+`-M pc -drive if=ide,media=disk` has a hard disk and **nothing to insert into**.
+There's no optical drive in the machine at all. So step one wasn't the insert
+path — it was giving the machine a drive to receive media. The x86 disk/CD
+profiles now boot an *empty* ATAPI drive on the secondary IDE master:
+
+```
+-drive if=none,id=toolscd -device ide-cd,drive=toolscd,bus=ide.1,unit=0
+```
+
+The boot disk stays on `ide.0`, so this never shifts the boot order or the
+guest's system disk — it just adds an empty "D:" tray with a stable name,
+`toolscd`, that a monitor command can address later.
+
+Step two is the insert itself, and here qemu has no QMP in this build — only the
+**HMP human monitor**, exposed as a byte channel the Debug Console already
+renders. So a media swap is literally typed at the monitor: the worker writes the
+ISO into MEMFS as `/pack/toolscd-<n>.iso`, then feeds `change toolscd
+/pack/toolscd-1.iso raw\n` into the monitor's guest-bound ring. QEMU parses it
+exactly as if you'd typed it, sends the guest an ATAPI media-change, and Windows
+autoruns the installer. Eject is `eject toolscd`.
+
+One subtlety that looks like a bug and isn't: I unlink the *previous* ISO right
+after issuing `change`, while QEMU may still have it open. That's fine —
+POSIX/MEMFS unlink-while-open keeps the node's bytes alive until the last handle
+closes, so `change` cleanly swaps from the old file to the new and the stale
+bytes are reclaimed on close. A fresh monotonic filename each insert means we
+never overwrite a file QEMU is actively reading.
+
+### Verifying without a Windows guest
+
+The honest problem: I can't boot a Windows guest in the sandbox (the image
+streams from copy.sh, which the sandbox can't reach, and there's no GL). So how
+do you prove a qemu media path against *real* QEMU, not just against your mental
+model of it?
+
+The trick was the **native Linux x86_64 profile** — the one qemu guest whose
+kernel and rootfs are *vendored*, served same-origin, so it boots fully offline.
+It doesn't normally carry the tools drive, but nothing stops a probe from cloning
+its config, splicing in the `toolscd` args, and booting *that*. QEMU 8.2 then
+tells you everything you need over the monitor:
+
+```
+(qemu) info block
+toolscd: [not inserted]
+    Attached to:      /machine/peripheral-anon/device[3]
+    Removable device: not locked, tray closed
+(qemu) change toolscd /pack/toolscd-1.iso raw
+(qemu) eject toolscd
+(qemu)
+```
+
+The drive parses and exists as an empty removable ATAPI device; `change` and
+`eject` both return to a clean prompt with no error. That's the whole mechanism
+proven end-to-end at the qemu layer — the only thing left unverified is a real
+Windows guest mounting the disc, which is a maintainer step, not a code question.
+Booting the *wrong* guest with the *right* hardware turned out to be a perfectly
+good oracle.
 
 ## Lessons
 
@@ -149,4 +216,10 @@ unverified qemu path on next to it.
   disc.
 - **Name the gap.** "The menu is inert on qemu" is more useful in the PR than a
   vaguely-complete feature that quietly does nothing on the backend the user
-  most wants.
+  most wants. And naming it made the follow-up obvious — I closed it an hour
+  later.
+- **Find an oracle for the thing you can't run.** I couldn't boot a Windows
+  guest, but I could boot the one qemu guest whose disk is vendored, splice the
+  new hardware into *its* config, and let real QEMU 8.2 tell me over `info block`
+  whether the drive existed and whether `change`/`eject` errored. The right
+  hardware on the wrong guest beat reasoning about the manual.

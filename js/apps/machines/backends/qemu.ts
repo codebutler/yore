@@ -122,6 +122,10 @@ interface QemuConfig {
   // whose engines predate the ABS handler and run text consoles) keep the
   // relative PS/2 pointer-lock path.
   absPointer?: boolean;
+  // The profile carries the auxiliary `toolscd` ATAPI drive (qemu-catalog's
+  // TOOLS_CD_ARGS) — disk/CD-booting x86 guests. Gates the clickable CD
+  // indicator + insertCd/ejectCd on the VmHandle below.
+  opticalDrive?: boolean;
 }
 
 // ── The worker↔host postMessage protocol (qemu-worker.js stays plain .js;
@@ -416,6 +420,9 @@ export const qemuBackend: Backend = {
         media,
         net: !!config.net,
         chrSlots,
+        // The HMP monitor slot: insertCd/ejectCd drive `change`/`eject toolscd`
+        // by writing into this chardev's guest-bound ring (#641).
+        monitorSlot: monBridge.uart,
         clip: !!config.clipboard,
         args,
         savedState: savedBuf,
@@ -568,8 +575,11 @@ export const qemuBackend: Backend = {
     if (!absPointer) document.addEventListener("pointerlockchange", onPointerLockChange);
 
     return {
-      // The boot medium's indicator (floppy/cdrom/hdd), plus the NIC when the
-      // profile bridges onto the vnet LAN.
+      // The boot medium's indicator (floppy/cdrom/hdd), the auxiliary tools
+      // optical drive when the profile carries it (only when the boot medium
+      // isn't itself a CD — else one cdrom glyph already stands for it), plus
+      // the NIC when the profile bridges onto the vnet LAN. The cdrom glyph is
+      // the one the manager makes clickable for insertCd/ejectCd.
       devices: [
         {
           kind:
@@ -579,6 +589,9 @@ export const qemuBackend: Backend = {
                 ? "cdrom"
                 : "hdd",
         },
+        ...(config.opticalDrive && config.media?.kind !== "cdrom"
+          ? [{ kind: "cdrom" as const }]
+          : []),
         ...(netPort ? [{ kind: "network" as const }] : []),
       ] as MachineDevice[],
       // The qemu-guest-agent byte channel, per the backend-types contract:
@@ -591,6 +604,22 @@ export const qemuBackend: Backend = {
       // for QEMU guests. The manager (vm-view) renders it as an interactive
       // console panel, opened on demand from the toolbar.
       monitor: monBridge.channel,
+      // Removable optical media (#641): hot-swap a CD image into the auxiliary
+      // `toolscd` ATAPI drive while the guest runs, or eject it. Present only
+      // on profiles that boot the tools drive (qemu-catalog's TOOLS_CD_ARGS) —
+      // callers feature-test. The worker writes the bytes into MEMFS and drives
+      // an HMP `change`/`eject toolscd` over the monitor. insertCd takes buffer
+      // ownership (it's transferred to the worker) per the contract.
+      ...(config.opticalDrive
+        ? {
+            insertCd(image: ArrayBuffer) {
+              worker.postMessage({ type: "insert-cd", data: image }, [image]);
+            },
+            ejectCd() {
+              worker.postMessage({ type: "eject-cd" });
+            },
+          }
+        : {}),
       // Verification hook (backend-types contract, optional): does the guest
       // clipboard hub currently show OUR peer as owner — i.e. did a
       // browser→guest clipboard push land? Proves the browser→hub half without

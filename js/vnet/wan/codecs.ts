@@ -3,7 +3,7 @@
 // WebSocket, nothing touched at module load beyond TextEncoder/DataView — so
 // `bun test` imports it directly.
 //
-// PORTED FROM v86 (BSD-2-Clause, © Fabian Hemmer and the v86 contributors),
+// PORTED FROM v86 (BSD-2-Clause, © 2012 The v86 contributors),
 // src/browser/fake_network.js. Behavior is preserved; the port drops the
 // DHCP/DNS/NTP sub-protocol codecs (lwIP owns those on the LAN — see
 // ./PORT.md), converts to strict TypeScript, and renames to camelCase.

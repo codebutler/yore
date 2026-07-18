@@ -7,7 +7,7 @@
 // Pure and headless-safe: no DOM, no WebSocket. `bun test` imports it directly
 // with a fake WanCtx.
 //
-// PORTED FROM v86 (BSD-2-Clause, © Fabian Hemmer and the v86 contributors),
+// PORTED FROM v86 (BSD-2-Clause, © 2012 The v86 contributors),
 // src/browser/fake_network.js — TCPConnection, handle_fake_tcp, arp_whohas.
 // Converted to strict TypeScript. Trimmed vs. upstream: the DHCP/DNS/NTP/echo
 // handlers are gone (lwIP owns the LAN); ICMP is dropped (Wisp carries no

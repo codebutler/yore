@@ -30,8 +30,12 @@ import {
   contentCrop,
   cleanErrorLine,
   cursorTokenForHandle,
+  decideClipboardSync,
   hoverCursorToken,
   isResizeToken,
+  latin1Decode,
+  latin1Encode,
+  normalizeNewlines,
   loadExeBytes,
   importSiblings,
   resolveDllSet,
@@ -225,6 +229,11 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   let missingDlls: string[] = [];
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let exitWatch: ReturnType<typeof setInterval> | null = null;
+  // Clipboard bridge state: what both clipboards last agreed on, and the latest
+  // pc-clipboard text the shell forwarded (clipboard-host). See syncClipboardOnce.
+  let clipWatch: ReturnType<typeof setInterval> | null = null;
+  let clipLastSynced = "";
+  let clipHostText = "";
   const views = new Map<number, View>();
 
   // The dropdown float surface (transferred at boot) + its last narrated
@@ -251,6 +260,54 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   let mirrorTimer: ReturnType<typeof setTimeout> | null = null;
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
+
+  // Clipboard bridge (worker half). The system EDIT control keeps ONE in-guest
+  // plaintext buffer (patches/clipboard-exports.patch exposes it) shared by
+  // Ctrl+C/X/V and the Edit menu's WM_COPY/WM_CUT/WM_PASTE — so syncing that
+  // buffer, not the stubbed Win32 clipboard API, covers every editor
+  // (notepad/wordpad/write/calc/…). A guest copy is posted out
+  // (clipboard-copy → js/clipboard.ts on main); a pc copy the shell forwarded
+  // via clipboard-host is written in. Runs between run slices, so guest memory
+  // is never read mid-mutation.
+  function syncClipboardOnce(): void {
+    const ex = exports();
+    const mem = wine?.memory;
+    if (!ex || !mem) return;
+    const { get_clipboard_ptr, get_clipboard_len, set_clipboard } = ex;
+    const alloc = ex.guest_alloc;
+    const imgBase = ex.get_image_base;
+    const gBase = ex.get_guest_base;
+    // Bridge disabled when the runtime was re-vendored without the patch.
+    if (!get_clipboard_ptr || !get_clipboard_len || !set_clipboard || !alloc || !imgBase || !gBase)
+      return;
+    try {
+      const g2w = (ga: number): number => (ga - imgBase.call(ex) + gBase.call(ex)) >>> 0;
+      let guest = "";
+      const len = get_clipboard_len.call(ex) >>> 0;
+      const ptr = get_clipboard_ptr.call(ex) >>> 0;
+      if (ptr && len) guest = latin1Decode(new Uint8Array(mem.buffer, g2w(ptr), len));
+      const { dir, text } = decideClipboardSync(
+        normalizeNewlines(guest),
+        clipHostText,
+        clipLastSynced,
+      );
+      if (dir === "none") return;
+      if (dir === "toHost") {
+        post({ type: "clipboard-copy", text });
+        clipLastSynced = text;
+        return;
+      }
+      // toGuest: install a fresh guest buffer holding the host text.
+      const enc = latin1Encode(text);
+      const gp = alloc.call(ex, enc.length) >>> 0;
+      if (!gp) return; // guest OOM — leave the in-guest clipboard untouched
+      new Uint8Array(mem.buffer).set(enc, g2w(gp));
+      set_clipboard.call(ex, gp, enc.length);
+      clipLastSynced = text;
+    } catch {
+      // Detached buffer (memory grew) / bad read — skip; next tick re-reads.
+    }
+  }
 
   // ── Guest cursor ──────────────────────────────────────────────────────────
 
@@ -356,6 +413,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     if (exitWatch) {
       clearInterval(exitWatch);
       exitWatch = null;
+    }
+    if (clipWatch) {
+      clearInterval(clipWatch);
+      clipWatch = null;
     }
   }
 
@@ -898,6 +959,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       // slice (infinite guest loop, stuck wasm) stops the beats, and THAT is
       // the shell's watchdog signal. Don't try to be cleverer.
       heartbeat = setInterval(() => post({ type: "heartbeat" }), HEARTBEAT_MS);
+      // Clipboard bridge poll: 250ms is imperceptible for copy→paste and cheap.
+      clipWatch = setInterval(syncClipboardOnce, 250);
 
       exitWatch = setInterval(() => {
         if (!wine) return;
@@ -1001,6 +1064,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         break;
       case "picked-file":
         onPickedFile(msg.reqId, msg.name, msg.bytes);
+        break;
+      case "clipboard-host":
+        // pc's clipboard changed; remember it and reconcile now so a paste
+        // right after a cross-app copy sees the text without waiting a tick.
+        clipHostText = normalizeNewlines(msg.text);
+        syncClipboardOnce();
         break;
       case "debug-hang":
         // TEST ONLY: pin the event loop forever. Heartbeats stop because the

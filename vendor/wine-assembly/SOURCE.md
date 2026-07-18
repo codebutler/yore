@@ -27,6 +27,27 @@ Upstream's `index.html` page shell (desktop icons, debug toolbar, its own
 input wiring) and `lib/recorder.js` (debug session recorder) are NOT vendored
 — pc's `js/apps/wine/` owns the window, canvas input, and lifecycle.
 
+## pc-local patches (`patches/`)
+
+`fetch.sh` curls pristine upstream, then reapplies every `patches/*.patch` on
+top (`git apply`). There is NO separate wasm build — `lib/compile-wat.js`
+compiles the patched `src/*.wat` at runtime — so a patch takes effect on the
+next launch with no rebuild.
+
+- **`clipboard-exports.patch`** (pc issue #659 follow-up) — adds three exports
+  to `src/13-exports.wat` (`get_clipboard_ptr`, `get_clipboard_len`,
+  `set_clipboard`) that expose the system EDIT control's single in-guest
+  plaintext clipboard buffer (`$clipboard_ptr`/`$clipboard_len`, shared by
+  Ctrl+C/X/V and the WM_COPY/WM_CUT/WM_PASTE the Edit menu sends). pc's
+  `js/apps/wine/wine-window.ts` polls these to mirror the buffer to/from pc's
+  clipboard (`js/clipboard.ts`), so copy/paste crosses to pc apps and the
+  browser. Upstream leaves the Win32 clipboard API (`OpenClipboard` /
+  `GetClipboardData` / `SetClipboardData`) stubbed, so syncing this internal
+  buffer — not the API — is what covers every editor app (notepad, wordpad,
+  write, calc, …). Purely additive (three new exports); if the patch ever
+  fails to apply after an upstream change, the accessors are trivial to
+  re-add by hand — see the diff.
+
 ## Refresh
 
 Run `bash fetch.sh` (re-downloads every file above from the live demo site).
@@ -37,4 +58,6 @@ picked up automatically), and the integration points pc relies on
 (overridden), `apiTable` preload, `loadExe`'s fetch (bytes variant
 reimplemented app-side), `_extraArgs` / `set_winver` hooks.
 
-Do not hand-edit files here — re-run `fetch.sh`.
+Do not hand-edit the fetched files here — re-run `fetch.sh`. Intentional local
+changes go through `patches/` (reapplied by `fetch.sh`), never as a raw edit to
+a fetched file, which the next fetch would silently clobber.

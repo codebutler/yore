@@ -115,6 +115,17 @@ export interface WineExports {
   opendlg_refresh_listbox?(dlgHwnd: number): void;
   hittest_sync?(hwnd: number, x: number, y: number): number;
   get_capture_hwnd?(): number;
+  // Clipboard bridge (patches/clipboard-exports.patch). The system EDIT control
+  // keeps one in-guest plaintext buffer shared by Ctrl+C/X/V and the
+  // WM_COPY/WM_CUT/WM_PASTE the Edit menu sends; these read/replace it so pc can
+  // mirror it to js/clipboard.ts. Optional — a runtime re-vendored without the
+  // patch simply disables the bridge.
+  get_clipboard_ptr?(): number;
+  get_clipboard_len?(): number;
+  set_clipboard?(ptr: number, len: number): void;
+  guest_alloc?(size: number): number;
+  get_image_base?(): number;
+  get_guest_base?(): number;
 }
 
 /** HTCLIENT — do_nchittest's "inside the client area" answer. */
@@ -135,6 +146,46 @@ export const HTCLIENT = 1;
 
 /** ctrl_get_class code for EDIT controls (1=Button, 2=Edit, 3=Static). */
 export const CTRL_CLASS_EDIT = 2;
+
+// ── Clipboard bridge helpers (pure) ─────────────────────────────────────────
+// The guest EDIT control stores newlines as bare LF (Enter → 0x0A; see
+// 09c3-controls.wat), which matches the host clipboard — so bytes cross as
+// Latin-1 with only a defensive CR/CRLF→LF pass on inbound host text.
+
+/** Collapse CRLF and lone CR to LF (the guest EDIT control's newline). */
+export function normalizeNewlines(s: string): string {
+  return s.replace(/\r\n?/g, "\n");
+}
+
+/** Decode a guest clipboard byte range as Latin-1 (1 byte = 1 codepoint). */
+export function latin1Decode(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) out += String.fromCharCode(bytes[i]);
+  return out;
+}
+
+/** Encode text to Latin-1 bytes (non-Latin-1 codepoints truncate to low 8
+ *  bits — v1 is ASCII-clean, matching the Executor Scrap bridge). */
+export function latin1Encode(s: string): Uint8Array {
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i) & 0xff;
+  return out;
+}
+
+/** One tick of the bidirectional clipboard sync. `guest`/`host` are the current
+ *  guest-buffer and pc-clipboard texts (both LF-normalized); `lastSynced` is the
+ *  text both sides last agreed on. A non-empty guest change wins (a copy just
+ *  happened in the guest); otherwise a host change flows in. Returning the text
+ *  the caller should propagate keeps the memory/DOM glue out of the decision. */
+export function decideClipboardSync(
+  guest: string,
+  host: string,
+  lastSynced: string,
+): { dir: "toHost" | "toGuest" | "none"; text: string } {
+  if (guest !== lastSynced && guest !== "") return { dir: "toHost", text: guest };
+  if (host !== lastSynced) return { dir: "toGuest", text: host };
+  return { dir: "none", text: lastSynced };
+}
 
 // HT code → sizing token (defwndproc's own WM_SETCURSOR mapping):
 // HTLEFT/HTRIGHT=10/11, HTTOP/HTBOTTOM=12/15, HTTOPLEFT/HTBOTTOMRIGHT=13/17,

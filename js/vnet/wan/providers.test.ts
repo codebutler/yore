@@ -1,0 +1,68 @@
+import { test, expect } from "bun:test";
+import {
+  WAN_PROVIDERS,
+  getProvider,
+  providerIdForUrl,
+  resolvePuter,
+  DEFAULT_PROVIDER_ID,
+  PUTER_API_ORIGIN,
+} from "./providers.ts";
+
+test("the demo providers resolve to their fixed v1 endpoints", async () => {
+  const mercury = await getProvider("demo-mercury")!.resolve();
+  expect(mercury).toEqual({ url: "wss://wisp.mercurywork.shop/", wispVersion: 1 });
+  const anura = await getProvider("demo-anura")!.resolve();
+  expect(anura).toEqual({ url: "wss://anura.pro/", wispVersion: 1 });
+  // Anura is flagged TCP-only for the UI.
+  expect(getProvider("demo-anura")!.udp).toBe(false);
+  expect(getProvider("demo-mercury")!.udp).toBe(true);
+});
+
+test("only Puter requires a credential", () => {
+  expect(WAN_PROVIDERS.filter((p) => p.requiresAuth).map((p) => p.id)).toEqual(["puter"]);
+  expect(getProvider("puter")!.credentialLabel).toBe("Puter API token");
+});
+
+test("providerIdForUrl migrates known legacy endpoints", () => {
+  expect(providerIdForUrl("wss://anura.pro/")).toBe("demo-anura");
+  expect(providerIdForUrl("wss://wisp.mercurywork.shop/")).toBe(DEFAULT_PROVIDER_ID);
+  expect(providerIdForUrl("garbage")).toBe(DEFAULT_PROVIDER_ID);
+});
+
+// A minimal Response-like stub — enough for resolvePuter (ok/status/json).
+function fakeResponse(status: number, body: unknown): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  } as Response;
+}
+
+test("resolvePuter mints a v1 token-in-path URL from the relay-token response", async () => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const fakeFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(url), init });
+    return fakeResponse(200, { token: "JWT123", server: "wss://relay.puter.com/" });
+  }) as typeof fetch;
+
+  const resolved = await resolvePuter("api-token", fakeFetch);
+  // Token-in-path (trailing slash on the relay host is normalized away).
+  expect(resolved).toEqual({ url: "wss://relay.puter.com/JWT123/", wispVersion: 1 });
+
+  // The account token is sent as a Bearer to the relay-token endpoint.
+  expect(calls.length).toBe(1);
+  expect(calls[0].url).toBe(`${PUTER_API_ORIGIN}/wisp/relay-token/create`);
+  const headers = calls[0].init?.headers as Record<string, string>;
+  expect(headers.Authorization).toBe("Bearer api-token");
+});
+
+test("resolvePuter surfaces a friendly error on a rejected token", async () => {
+  const fakeFetch = (async () => fakeResponse(401, {})) as typeof fetch;
+  await expect(resolvePuter("bad", fakeFetch)).rejects.toThrow(/rejected the token/);
+});
+
+test("resolvePuter requires a token and validates the response shape", async () => {
+  await expect(resolvePuter("")).rejects.toThrow(/API token is required/);
+  const missingFields = (async () => fakeResponse(200, { server: "wss://r/" })) as typeof fetch;
+  await expect(resolvePuter("t", missingFields)).rejects.toThrow(/unexpected relay-token/);
+});

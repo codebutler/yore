@@ -27,6 +27,7 @@ import {
   WAN_ROUTER_MAC,
   WAN_DNS_UPSTREAM,
 } from "./wan/config.ts";
+import { getProvider, type ResolvedProvider } from "./wan/providers.ts";
 import { encodeQuery, parseFirstA } from "./wan/dns.ts";
 import { dbg } from "./wan/debug.ts";
 
@@ -115,6 +116,10 @@ let _dnsServer: unknown = null;
 // The wan0 uplink handle, non-null while the (opt-in) Wisp bridge is up. The
 // DNS request handler reads this live to forward unknown names over Wisp UDP.
 let wanHandle: WanHandle | null = null;
+// The last provider-resolve error (e.g. a bad Puter token) — surfaced in
+// getStatus() so the panel can show why the uplink didn't come up. The LAN
+// still comes up when the uplink can't; a failed uplink is non-fatal.
+let wanError: string | null = null;
 let enabled = false;
 const ports = new Map<string, PortRecord>();
 let nextPortId = 1;
@@ -226,11 +231,28 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   // leased to a guest) holding the gateway MAC the DHCP default route points
   // at. When configured, off-LAN guest frames are switched to it and the slirp
   // terminator re-originates them as Wisp streams (see ./wan/). Off by default.
+  //
+  // The provider is resolved HERE (not cached in prefs): a Puter relay token is
+  // short-lived, so we re-mint it on each enable(). A resolve failure (bad token,
+  // provider unreachable) is non-fatal — the LAN comes up without the uplink and
+  // the reason is stashed in wanError for the panel.
   const wanPrefs = loadWanPrefs();
-  const wanTap =
-    wanPrefs.enabled && wanPrefs.url
-      ? await netStack.interfaces.createTap({ mac: WAN_ROUTER_MAC })
-      : null;
+  wanError = null;
+  let wanResolved: ResolvedProvider | null = null;
+  if (wanPrefs.enabled) {
+    const provider = getProvider(wanPrefs.provider);
+    if (!provider) {
+      wanError = `Unknown uplink provider "${wanPrefs.provider}".`;
+    } else {
+      try {
+        wanResolved = await provider.resolve(wanPrefs.credentials);
+      } catch (err) {
+        wanError = err instanceof Error ? err.message : String(err);
+        dbg("wan resolve failed", wanError);
+      }
+    }
+  }
+  const wanTap = wanResolved ? await netStack.interfaces.createTap({ mac: WAN_ROUTER_MAC }) : null;
 
   bridge =
     (await netStack.interfaces.createBridge({
@@ -256,10 +278,12 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   });
 
   // Bring the uplink up now that the tap is a live bridge port.
-  if (wanTap) {
+  if (wanTap && wanResolved) {
     const cidr = parseCidr(config.gatewayCidr);
     wanHandle = enableWan(wanTap, {
-      url: wanPrefs.url,
+      url: wanResolved.url,
+      wispVersion: wanResolved.wispVersion,
+      auth: wanResolved.auth,
       routerMac: macBytes(WAN_ROUTER_MAC),
       routerIp: ipBytes(WAN_ROUTER_IP),
       // The guest LAN — so broadcast/on-LAN traffic (DHCP, mDNS) isn't uplinked.
@@ -314,6 +338,7 @@ export async function disable({ persist: persistPref = true }: { persist?: boole
     wanHandle.disable();
     wanHandle = null;
   }
+  wanError = null;
 
   // Host-service listeners (like the DHCP/DNS servers below) have no close();
   // they die with the stack. Detach so status reflects it.
@@ -475,6 +500,8 @@ export function getStatus() {
     leases: dhcpServer?.leases ? [...dhcpServer.leases.values()].map(leaseShape) : [],
     // The opt-in Wisp uplink, null when not configured/enabled.
     wan: wanHandle ? wanHandle.status() : null,
+    // Why the uplink didn't come up (e.g. a bad Puter token), else null.
+    wanError,
   };
 }
 

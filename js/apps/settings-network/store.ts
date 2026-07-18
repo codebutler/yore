@@ -8,6 +8,7 @@ import { getConfig, setConfig, enable, disable, isEnabled, getStatus } from "../
 import { validateConfig, parseCidr, maskToPrefix, parseDnsRecords } from "../../vnet/config.ts";
 import type { VnetConfig } from "../../vnet/config.ts";
 import { loadWanPrefs, saveWanPrefs, type WanPrefs } from "../../vnet/wan/config.ts";
+import { WAN_PROVIDERS, getProvider, type WanProvider } from "../../vnet/wan/providers.ts";
 
 export interface DnsRecord {
   name: string;
@@ -96,25 +97,19 @@ export async function setEnabled(next: boolean): Promise<string | null> {
 
 // ── Internet uplink (wan0 / Wisp bridge) ──────────────────────────────────
 
-export interface WanProvider {
-  id: string;
-  label: string;
-  url: string;
-}
-
-/** Phase-1 demo gateways (public Wisp servers). Provider auth + Wisp v2 (Puter)
- *  land in a follow-up; these are anonymous v1 servers. */
-export const WAN_PROVIDERS: WanProvider[] = [
-  { id: "demo-mercury", label: "Mercury (demo)", url: "wss://wisp.mercurywork.shop/" },
-  { id: "demo-anura", label: "Anura (demo)", url: "wss://anura.pro/" },
-];
+// The provider registry (demos + Puter) + resolve() live in js/vnet/wan/
+// providers.ts; the panel selects a provider by id and the endpoint is resolved
+// at enable() time. Re-exported so the view has one import surface.
+export { WAN_PROVIDERS, getProvider, type WanProvider };
+export type { WanPrefs };
 
 export function loadWan(): WanPrefs {
   return loadWanPrefs();
 }
 
-/** Persist the uplink prefs; re-cycle the stack (if up) so enable() rebuilds
- *  the wan tap with the new config. Returns an error string or null. */
+/** Persist the uplink prefs; re-cycle the stack (if up) so enable() re-resolves
+ *  the provider and rebuilds the wan tap with the new config. Returns an error
+ *  string or null. */
 export async function saveWan(prefs: WanPrefs): Promise<string | null> {
   saveWanPrefs(prefs);
   if (isEnabled()) {

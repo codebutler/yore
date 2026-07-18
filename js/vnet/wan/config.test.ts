@@ -6,8 +6,8 @@ import {
   ipBytes,
   WAN_ROUTER_IP,
   WAN_ROUTER_MAC,
-  DEFAULT_WISP_URL,
 } from "./config.ts";
+import { DEFAULT_PROVIDER_ID } from "./providers.ts";
 
 // Minimal localStorage stub (bun test has no DOM).
 const store = new Map<string, string>();
@@ -27,16 +27,28 @@ test("macBytes / ipBytes parse the wan addressing", () => {
   expect([...ipBytes(WAN_ROUTER_IP)]).toEqual([10, 0, 2, 2]);
 });
 
-test("loadWanPrefs defaults to disabled + the demo endpoint", () => {
-  expect(loadWanPrefs()).toEqual({ enabled: false, url: DEFAULT_WISP_URL });
+test("loadWanPrefs defaults to disabled + the default provider", () => {
+  expect(loadWanPrefs()).toEqual({ enabled: false, provider: DEFAULT_PROVIDER_ID });
 });
 
-test("saveWanPrefs round-trips", () => {
-  saveWanPrefs({ enabled: true, url: "wss://anura.pro/" });
-  expect(loadWanPrefs()).toEqual({ enabled: true, url: "wss://anura.pro/" });
+test("saveWanPrefs round-trips provider + credentials", () => {
+  saveWanPrefs({
+    enabled: true,
+    provider: "puter",
+    credentials: { username: "", password: "tok" },
+  });
+  expect(loadWanPrefs()).toEqual({
+    enabled: true,
+    provider: "puter",
+    credentials: { username: "", password: "tok" },
+  });
 });
 
-test("loadWanPrefs falls back to the demo URL when a stored url is blank", () => {
-  store.set("cb.vnet.wan", JSON.stringify({ enabled: true, url: "" }));
-  expect(loadWanPrefs()).toEqual({ enabled: true, url: DEFAULT_WISP_URL });
+test("loadWanPrefs migrates the legacy { enabled, url } shape to a provider id", () => {
+  store.set("cb.vnet.wan", JSON.stringify({ enabled: true, url: "wss://anura.pro/" }));
+  expect(loadWanPrefs()).toEqual({ enabled: true, provider: "demo-anura" });
+  store.clear();
+  // An unknown legacy url falls back to the default provider.
+  store.set("cb.vnet.wan", JSON.stringify({ enabled: true, url: "wss://wisp.mercurywork.shop/" }));
+  expect(loadWanPrefs()).toEqual({ enabled: true, provider: DEFAULT_PROVIDER_ID });
 });

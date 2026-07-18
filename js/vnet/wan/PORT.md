@@ -57,10 +57,20 @@ see the plan's "Global Constraints".
   `congested_buffer` and flow-controlled CONNECT; the port gives each stream its
   own queue + window, sends CONNECT unconditionally, and replenishes per-stream
   on CONTINUE.
-- **Stream teardown on socket drop** + a clean stream API + a Wisp **v2**
-  handshake hook (the v1 client ignores PROTOEXT; v2 lands in Phase 2).
+- **Stream teardown on socket drop** + a clean stream API.
+- The whole **Wisp v2 handshake** (net-new; not in v86, which is v1-only) —
+  `wisp-client.ts` implements the INFO/PROTOEXT exchange, the password-auth
+  extension, MOTD, and graceful v1 fallback, per the MercuryWorkshop
+  [v2 spec](https://github.com/MercuryWorkshop/wisp-protocol/tree/v2). Written
+  from the spec, not ported.
 - `dns.ts` — a minimal A-record DNS client so lwIP's DNS server can forward
-  unknown names over Wisp UDP (local `.cb` names stay authoritative).
+  unknown names over Wisp (local `.cb` names stay authoritative).
+- `providers.ts` — the gateway provider registry. The two demo relays are v1;
+  the **Puter** provider exchanges a user-supplied API token for a live relay via
+  Puter's public `POST /wisp/relay-token/create` and connects with the v1
+  token-in-path URL. This CALLS Puter's public HTTP/WS API only — no Puter code is
+  copied or linked (their networking reference is Apache-2.0 in any case), so the
+  BSD-2 "not AGPL puter.js" constraint holds.
 
 Each ported source file carries a short attribution header pointing back here.
 

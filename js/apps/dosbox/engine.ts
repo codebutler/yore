@@ -1,214 +1,294 @@
-// DOSBox engine wrapper — loads vendor/dosbox/js-dos.js (the js-dos 6.22
-// UMD loader, which in turn pulls wdosbox.js + wdosbox.wasm) and binds the
-// emulator to the cb-window's <canvas>.
+// DOSBox engine host — runs the single-threaded `wdosbox` build OFF the main
+// thread, inside a dedicated Web Worker (js/apps/dosbox/dosbox-worker.ts), the
+// DOSBox leg of the sync-VFS substrate (#660). Same shape as ScummVM's host:
+//   - transfers an OffscreenCanvas to the worker (SDL1 renders into it),
+//   - forwards keyboard/mouse to the worker (DOM events don't fire in a worker),
+//   - plays the PCM the worker ships out on a real main-thread AudioContext,
+//     connected to the shared master gain so system volume/mute apply,
+//   - for the persistent drive, runs a sync-VFS servicer: the worker's C:\ is a
+//     live VFSFS view of /Home/Library/DOS (no bulk copy, no two-way mirror),
+//   - owns lifecycle: teardown terminates the worker; relaunch spawns a fresh
+//     one (the wasm can't be re-instantiated in place).
 //
-// js-dos 6.22 exposes a global `Dos(canvas, options)` that resolves with
-// `{ fs, main }`. Its built-in default config runs `mount c .` + `c:`, so
-// `main([])` with no extracted files boots straight to a bare `C:\>`
-// prompt on an (empty) virtual disk — exactly the plain DOS shell we want.
+// This replaces the old main-thread `Dos(canvas,…)` boot + `createVfsMirror`
+// two-way mirror (which can't cross the thread boundary): guest writes to C:\
+// now stream straight through the servicer to pc's VFS, and external changes
+// evict the servicer's read-cache via a vfs.subscribe → invalidatePath wire.
 //
-// FS access: the DosFS handed to ready() wraps the raw emscripten FS as
-// `fs.fs` (full readdir/readFile/writeFile/stat). C: is the emscripten
-// root `/` (the conf's `mount c .` resolves there regardless of chdir);
-// the only non-user entries at root are the fixed virtual dirs in SYS_DIRS.
-// That lets us (a) populate C: from a VFS folder before boot and (b) mirror
-// changes back out via the build's FS.trackingDelegate (event-driven
-// write-through). The tracking/suppression machinery is the shared
-// js/wasm-fs bridge (#201); each boot creates a fresh one on the live
-// FS, exposed as `instance.bridge`. DOSBox reads/writes stay synchronous
-// against the in-memory FS; index.js mirrors mutations out to the async
-// VFS via js/wasm-fs's createVfsMirror.
-//
-// The loader is a classic (non-module) script, like the DOOM glue, so we
-// inject it via a <script> tag and read `window.Dos` once it's parsed.
-// The build is single-threaded (no SharedArrayBuffer), so it runs fine
-// under the page's COOP/COEP cross-origin isolation.
-//
-// DOM-typed driver (js/apps/dosbox/engine.ts): checked with the real `dom`
-// lib by tsconfig.drivers.json (whose `files` list also exempts it from the
-// no-DOM gate), zero `any` — see .claude/rules/gui-apps.md's ".hostEl() host
-// + driver" seam. dosbox-window.ts imports this module's real exported
-// types (`FsBridge`) instead of redeclaring them locally. The js-dos UMD
-// loader itself stays an untyped vendored blackbox — its surface is
-// described here with small structural interfaces, not `any`.
+// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
+// (whose `files` list also exempts it from the no-DOM gate), zero `any` — see
+// .claude/rules/gui-apps.md's ".hostEl() host + driver" seam. dosbox-window.ts
+// imports this module's real exported types (DosProgram/EngineInstance).
 
-import { createFsBridge } from "../../wasm-fs/index.ts";
-import type { EmscriptenFS } from "../../emscripten-types.ts";
+import { ensureVfsDir } from "../../wasm-fs/index.ts";
+import { WINDOW_SEL } from "../../window-manager/window-el.ts";
+import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
+import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
+import * as vfs from "../../vfs/index.ts";
 
-const LOADER_URL = "vendor/dosbox/js-dos.js";
-const WDOSBOX_URL = "vendor/dosbox/wdosbox.js"; // js-dos derives wdosbox.wasm from this
+// The VFS folder that backs the persistent C: drive.
+const DOS_DIR = "/Home/Library/DOS";
+const WORKER_URL = new URL("./dosbox-worker.ts", import.meta.url);
+// Repo-root base the worker fetches vendored assets against (3 dirs deep).
+const BASE = new URL("../../../", import.meta.url).href;
 
-// Fixed emscripten/DOSBox virtual dirs at the C: (FS root) — never user data.
-const SYS_DIRS = new Set(["tmp", "home", "dev", "proc"]);
-
-// ── js-dos 6.22's untyped UMD surface, described structurally ──────────────
-
-interface DosFsApi {
-  fs: EmscriptenFS;
-  extract(zipUrl: string): Promise<void>;
-  createFile(path: string, bytes: Uint8Array): void;
-}
-interface DosCommandInterface {
-  shell?(cmd: string): void;
-  exit?(): void;
-}
-interface DosInstance {
-  ready(cb: (fs: DosFsApi, main: (args: string[]) => Promise<DosCommandInterface>) => void): void;
-}
-interface DosOptions {
-  wdosboxUrl: string;
-  log?: () => void;
-  onerror?: (msg: string) => void;
-}
-type DosFactory = (canvas: HTMLCanvasElement, options: DosOptions) => DosInstance;
-
-interface DosWindowGlobals {
-  Dos?: DosFactory;
-}
-
-let loaderPromise: Promise<DosFactory> | null = null; // in-flight / resolved <script> load of js-dos.js
-
-// The synchronous FS bridge createVfsMirror (and the driver's late-bound
-// delegate) drives against.
-export interface FsBridge {
-  installTracking(
-    onChange: (c: {
-      kind: string;
-      path?: string | null;
-      from?: string | null;
-      to?: string | null;
-    }) => void,
-  ): void;
-  readFile(rel: string): Uint8Array | null;
-  writeFile(rel: string, bytes: Uint8Array): void;
-  mkdir(rel: string): void;
-  removePath(rel: string): void;
-  dirExists(rel: string): boolean;
-}
+/**
+ * A program to boot onto a transient C: (no write-through), instead of the
+ * persistent VFS-backed drive:
+ *   { bytes, name, run? } → write bytes to C:\<name>, then run `run`.
+ *   { zipBytes }          → extract a zip onto C:, land at C:\>.
+ * Omit `program` entirely for the persistent /Home/Library/DOS mount.
+ */
+export type DosProgram =
+  | { bytes: Uint8Array; name: string; run?: string }
+  | { zipBytes: Uint8Array };
 
 export interface EngineInstance {
-  dos: DosInstance;
-  ci: DosCommandInterface;
+  worker: Worker;
   canvas: HTMLCanvasElement;
-  emFs: EmscriptenFS | null;
-  bridge: FsBridge | null;
+  win: HTMLElement | null;
+  persistent: boolean;
+  _cleanups: (() => void)[];
 }
 
-let instance: EngineInstance | null = null; // { dos, ci, canvas, emFs, bridge } once booted
-let bootPromise: Promise<EngineInstance> | null = null; // in-flight boot, dedup'd across callers
-
-// Load the js-dos UMD loader once per session. Resolves with window.Dos.
-function loadLoader(): Promise<DosFactory> {
-  const w = window as unknown as DosWindowGlobals;
-  if (w.Dos) return Promise.resolve(w.Dos);
-  if (loaderPromise) return loaderPromise;
-  loaderPromise = new Promise<DosFactory>((resolve, reject) => {
-    const s = document.createElement("script");
-    s.src = LOADER_URL;
-    s.async = true;
-    s.onload = () =>
-      w.Dos ? resolve(w.Dos) : reject(new Error("dosbox: Dos global missing after load"));
-    s.onerror = () => {
-      loaderPromise = null;
-      reject(new Error("dosbox: loader script failed (" + LOADER_URL + ")"));
-    };
-    document.head.appendChild(s);
-  });
-  return loaderPromise;
-}
+let instance: EngineInstance | null = null; // resolved after bootEngine()
+let bootPromise: Promise<EngineInstance> | null = null; // in-flight boot, dedup'd
 
 export function getInstance(): EngineInstance | null {
   return instance;
 }
 
-/**
- * A program to load onto C: before DOSBox starts.
- *   { bytes, name, run }  → write `bytes` to C:\<name>, then run `run`.
- *   { zipUrl }            → extract a zip (object URL) onto C:, land at C:\>.
- *
- * A persistent mount populates C: from a folder and mirrors writes back.
- *   { files: [{ path, bytes }], onChange? }
- */
-export type DosProgram = { bytes: Uint8Array; name: string; run?: string } | { zipUrl: string };
-export interface DosMount {
-  files: { path: string; bytes: Uint8Array }[];
-  onChange?: (c: {
-    kind: string;
-    path?: string | null;
-    from?: string | null;
-    to?: string | null;
-  }) => void;
-}
-
 export interface BootEngineOptions {
-  canvas?: HTMLCanvasElement;
+  canvas?: HTMLCanvasElement | null;
   program?: DosProgram | null;
-  mount?: DosMount | null;
+  onTitle?: ((title: string) => void) | null;
 }
 
-// Boot DOSBox onto `canvas`. Pass `program` for a transient single-file /
-// zip boot, or `mount` for a persistent folder-backed C: with write-through.
-// Dedup'd: concurrent callers share one boot.
+// Boot DOSBox onto `canvas`. With no `program`, C:\ is the live VFS-backed
+// persistent drive (/Home/Library/DOS); with a `program`, a transient in-memory
+// C: holds just that file/zip. Dedup'd: concurrent callers share one boot.
 export async function bootEngine({
-  canvas,
+  canvas = null,
   program = null,
-  mount = null,
+  onTitle = null,
 }: BootEngineOptions = {}): Promise<EngineInstance> {
   if (instance) return instance;
   if (bootPromise) return bootPromise;
   if (!canvas) throw new Error("bootEngine: canvas is required");
   const bootCanvas = canvas;
+  const persistent = !program;
 
   bootPromise = (async () => {
-    const Dos = await loadLoader();
-
-    const dos = Dos(bootCanvas, {
-      wdosboxUrl: WDOSBOX_URL,
-      // Quiet the loader's verbose console chatter; surface only failures.
-      log: () => {},
-      onerror: (msg: string) => console.warn("[dosbox]", msg),
-    });
-
-    let emFs: EmscriptenFS | null = null;
-    let bridge: FsBridge | null = null;
-    // `.ready((fs, main) => …)` fires once the wasm is instantiated. We
-    // populate C: (the FS root, auto-mounted by js-dos' default conf)
-    // before calling main() — anything written here is on the disk the
-    // moment DOS boots. Extra args passed to main() are appended after
-    // the conf's `mount c .` + `c:`, so `-c "<run>"` executes a program
-    // right after landing on C:\>.
-    const ci = await new Promise<DosCommandInterface>((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error("dosbox: wasm runtime never initialized")),
-        30_000,
+    if (persistent) {
+      await ensureVfsDir(DOS_DIR).catch((e: unknown) =>
+        console.warn("[dosbox] /Home/Library/DOS ensure failed:", e),
       );
-      dos.ready(async (fs, main) => {
-        try {
-          emFs = fs.fs;
-          bridge = createFsBridge(emFs, { sysDirs: SYS_DIRS });
-          let args: string[] = [];
-          if (program && "zipUrl" in program) {
-            await fs.extract(program.zipUrl);
-          } else if (program && "bytes" in program) {
-            fs.createFile("C:/" + program.name, program.bytes);
-            if (program.run) args = ["-c", program.run];
-          } else if (mount) {
-            for (const f of mount.files) fs.createFile("C:/" + f.path, f.bytes);
-            // Register the change mirror AFTER seeding so our own initial
-            // writes aren't echoed back to the VFS.
-            if (mount.onChange) bridge.installTracking(mount.onChange);
-          }
-          clearTimeout(timer);
-          // main() returns a promise resolving to the command interface.
-          Promise.resolve(main(args)).then(resolve, reject);
-        } catch (e) {
-          clearTimeout(timer);
-          reject(e);
-        }
+    }
+
+    const offscreen = bootCanvas.transferControlToOffscreen();
+    const worker = new Worker(WORKER_URL);
+    const cleanups: (() => void)[] = [];
+
+    // ── sync-VFS servicer for the persistent C: drive ─────────────────────────
+    // The worker's VFSFS client blocks on Atomics.wait over this SAB; we service
+    // each request against the async VFS (/Home/Library/DOS) and notify back.
+    // Transient boots need no servicer (files live in MEMFS in the worker).
+    let sab: SharedArrayBuffer | undefined;
+    let servicer: { service: () => Promise<void> } | null = null;
+    if (persistent) {
+      sab = createSab();
+      const backing = vfsSyncBacking(vfs, DOS_DIR);
+      servicer = createServicer(sab, backing);
+      // Evict the read-cache when /Home/Library/DOS changes under us (a file
+      // dropped in Filer); the guest's own writes stay self-consistent.
+      cleanups.push(
+        vfs.subscribe(DOS_DIR, (e) => {
+          if (e.path) backing.invalidatePath(e.path);
+        }),
+      );
+    }
+
+    // ── main-thread audio: schedule the worker's PCM gaplessly on master gain ──
+    let nextAudioTime = 0;
+    const playPCM = (sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void => {
+      void ensureAudio();
+      const ctx = getAudioCtx() as AudioContext | null;
+      if (!ctx) return;
+      if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+      const frames = channels[0]?.length || 0;
+      if (!frames) return;
+      const buf = ctx.createBuffer(channels.length, frames, sampleRate);
+      for (let c = 0; c < channels.length; c++) buf.copyToChannel(channels[c], c);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect((getMasterGain() as GainNode | null) ?? ctx.destination);
+      const now = ctx.currentTime;
+      if (nextAudioTime < now + 0.02) nextAudioTime = now + 0.06; // prime lookahead
+      if (nextAudioTime > now + 0.5) return; // dropped if we ran far ahead
+      src.start(nextAudioTime);
+      nextAudioTime += frames / sampleRate;
+    };
+
+    // ── boot handshake ────────────────────────────────────────────────────────
+    let bootResolve!: () => void;
+    let bootReject!: (e: Error) => void;
+    const ready = new Promise<void>((res, rej) => {
+      bootResolve = res;
+      bootReject = rej;
+      setTimeout(() => rej(new Error("dosbox: worker never became ready")), 60_000);
+    });
+    worker.onmessage = (e: MessageEvent) => {
+      const m = e.data as {
+        type: string;
+        sampleRate?: number;
+        channels?: Float32Array<ArrayBuffer>[];
+        text?: string;
+      };
+      switch (m.type) {
+        case "go":
+          void servicer?.service();
+          break;
+        case "ready":
+          bootResolve();
+          break;
+        case "audio":
+          if (m.sampleRate != null && m.channels) playPCM(m.sampleRate, m.channels);
+          break;
+        case "title":
+          if (m.text) onTitle?.(m.text);
+          break;
+        case "exit":
+          setTimeout(async () => {
+            const { quitApp } = await import("../../app-registry.ts");
+            quitApp("dosbox");
+          }, 0);
+          break;
+        case "err":
+          console.warn("[dosbox]", m.text);
+          if (!instance) bootReject(new Error(m.text || "dosbox boot failed"));
+          break;
+        case "log":
+          console.log("[dosbox]", m.text);
+          break;
+      }
+    };
+    worker.onerror = (ev: ErrorEvent) => console.warn("[dosbox worker]", ev.message);
+
+    const bootMsg: Record<string, unknown> = { type: "boot", canvas: offscreen, base: BASE };
+    if (persistent) bootMsg.sab = sab; // SHARED (not transferred)
+    if (persistent) bootMsg.mount = true;
+    if (program && "zipBytes" in program) bootMsg.program = { zipBytes: program.zipBytes };
+    else if (program)
+      bootMsg.program = { bytes: program.bytes, name: program.name, run: program.run };
+    worker.postMessage(bootMsg, [offscreen]);
+
+    // ── input forwarding: DOM events here → injected into SDL in the worker ────
+    const buttons = [false, false, false]; // left, middle, right
+    const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
+    const frac = (ev: MouseEvent) => {
+      const r = bootCanvas.getBoundingClientRect();
+      return { fx: (ev.clientX - r.left) / r.width, fy: (ev.clientY - r.top) / r.height };
+    };
+    const sendMouse = (kind: string, ev: MouseEvent, button?: number) => {
+      const { fx, fy } = frac(ev);
+      worker.postMessage({
+        type: "input",
+        ev: "mouse",
+        kind,
+        fx,
+        fy,
+        button: button ?? 0,
+        buttons: buttonsMask(),
+        detail: (ev as MouseEvent & { detail?: number }).detail || 0,
+        ctrl: ev.ctrlKey,
+        shift: ev.shiftKey,
+        alt: ev.altKey,
+        meta: ev.metaKey,
       });
+    };
+    const onMove = (ev: MouseEvent) => sendMouse("mousemove", ev);
+    const onDown = (ev: MouseEvent) => {
+      bootCanvas.focus?.();
+      if (ev.button < 3) buttons[ev.button] = true;
+      sendMouse("mousedown", ev, ev.button);
+    };
+    const onUp = (ev: MouseEvent) => {
+      if (ev.button < 3) buttons[ev.button] = false;
+      sendMouse("mouseup", ev, ev.button);
+    };
+    const onWheel = (ev: WheelEvent) => {
+      ev.preventDefault();
+      const { fx, fy } = frac(ev);
+      worker.postMessage({ type: "input", ev: "mouse", kind: "wheel", fx, fy, deltaY: ev.deltaY });
+    };
+    bootCanvas.addEventListener("mousemove", onMove);
+    bootCanvas.addEventListener("mousedown", onDown);
+    window.addEventListener("mouseup", onUp);
+    bootCanvas.addEventListener("wheel", onWheel, { passive: false });
+    const onCtx = (e: Event) => e.preventDefault();
+    bootCanvas.addEventListener("contextmenu", onCtx);
+    cleanups.push(() => {
+      bootCanvas.removeEventListener("mousemove", onMove);
+      bootCanvas.removeEventListener("mousedown", onDown);
+      window.removeEventListener("mouseup", onUp);
+      bootCanvas.removeEventListener("wheel", onWheel);
+      bootCanvas.removeEventListener("contextmenu", onCtx);
     });
 
-    instance = { dos, ci, canvas: bootCanvas, emFs, bridge };
+    // Keyboard: only while the DOSBox canvas holds focus inside its shadow root.
+    const canvasRoot = bootCanvas.getRootNode() as ShadowRoot | Document;
+    const hasFocus = () => bootCanvas.isConnected && canvasRoot.activeElement === bootCanvas;
+    const sendKey = (kind: string, ev: KeyboardEvent) => {
+      if (!hasFocus()) return;
+      ev.preventDefault();
+      worker.postMessage({
+        type: "input",
+        ev: "key",
+        kind,
+        key: ev.key,
+        code: ev.code,
+        keyCode: ev.keyCode,
+        charCode: 0,
+        location: ev.location,
+        repeat: ev.repeat,
+        ctrl: ev.ctrlKey,
+        shift: ev.shiftKey,
+        alt: ev.altKey,
+        meta: ev.metaKey,
+      });
+    };
+    const onKeyDown = (ev: KeyboardEvent) => sendKey("keydown", ev);
+    const onKeyUp = (ev: KeyboardEvent) => sendKey("keyup", ev);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    cleanups.push(() => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+    });
+
+    await ready;
+
+    const rootHost = "host" in canvasRoot ? (canvasRoot.host as Element | null) : null;
+    const win = (rootHost || bootCanvas).closest?.(WINDOW_SEL) as HTMLElement | null;
+    instance = {
+      worker,
+      canvas: bootCanvas,
+      win,
+      persistent,
+      _cleanups: cleanups,
+    };
+
+    // Focus the canvas so keyboard routes here; refocus on pointer activity.
+    bootCanvas.focus?.({ preventScroll: true });
+    if (win) {
+      const refocus = () => {
+        if (bootCanvas.isConnected && canvasRoot.activeElement !== bootCanvas)
+          bootCanvas.focus?.({ preventScroll: true });
+      };
+      win.addEventListener("pointerdown", refocus, true);
+      cleanups.push(() => win.removeEventListener("pointerdown", refocus, true));
+    }
     return instance;
   })().catch((err: unknown) => {
     bootPromise = null; // allow retry after a failed boot
@@ -218,29 +298,40 @@ export async function bootEngine({
   return bootPromise;
 }
 
-// Ask DOSBox to drop its mounted-drive directory cache so externally added
-// files become visible to DIR/open. Queued via the js-dos shell-input seam,
-// so it runs at the next C:\> prompt (immediately if the shell is idle;
-// deferred until a running program exits otherwise).
+// Ask DOSBox to drop its mounted-drive directory cache so externally added files
+// become visible to DIR/open. Runs at the next C:\> prompt.
 export function rescanDrive(): void {
   try {
-    instance?.ci?.shell?.("rescan");
+    instance?.worker.postMessage({ type: "rescan" });
   } catch (e) {
     console.warn("[dosbox] rescan:", e);
   }
 }
 
-// Tear the emulator down so a later bootEngine() starts fresh. js-dos
-// exposes `exit()` on the command interface; fall back to best-effort
-// cleanup if it's absent.
+// Tear the emulator down so a later bootEngine() starts fresh: run cleanups
+// (input listeners + servicer unsubscribe), ask the guest to exit, terminate.
 export function shutdownEngine(): void {
   const inst = instance;
   instance = null;
   bootPromise = null;
   if (!inst) return;
-  try {
-    inst.ci?.exit?.();
-  } catch (e) {
-    console.warn("[dosbox] exit:", e);
+  for (const fn of inst._cleanups) {
+    try {
+      fn();
+    } catch {
+      /* ignore */
+    }
   }
+  try {
+    inst.worker.postMessage({ type: "quit" });
+  } catch {
+    /* ignore */
+  }
+  setTimeout(() => {
+    try {
+      inst.worker.terminate();
+    } catch {
+      /* ignore */
+    }
+  }, 200);
 }

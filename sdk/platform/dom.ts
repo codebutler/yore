@@ -156,6 +156,11 @@ export class El {
     this.raw.addEventListener(event, handler);
     return () => this.raw.removeEventListener(event, handler);
   }
+  /** Synthesize a click (a keyboard Enter/Space forwarding to the element's
+   *  own click handler, so the same path runs whether clicked or key-fired). */
+  click(): void {
+    this.raw.click();
+  }
 
   // ── measurement / layout reads ──
   /** This element's layout box, viewport-relative (getBoundingClientRect). */

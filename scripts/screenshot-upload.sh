@@ -16,8 +16,6 @@
 #
 #     **After:** [screenshot](<url-b>)
 #
-# The pr-body-check CI gate (js/system/lint-pr-body.mjs) fails the PR if a
-# screenshot reference comes out broken (empty-label link, HTML, or fenced).
 # NOTHING is committed to the repo.
 #
 # Objects are content-addressed (sha256 of the bytes) so re-uploading the same
@@ -106,5 +104,5 @@ done
 
 # Print the public URL(s) — one per line, nothing else. In the PR body, wrap
 # each in a labelled Markdown link `[screenshot](url)` (image embeds get
-# stripped by the GitHub write path — see the header + CLAUDE.md).
+# stripped by the GitHub write path — see the header comment + CLAUDE.md).
 for url in "${urls[@]}"; do printf '%s\n' "$url"; done

@@ -658,7 +658,7 @@
           "path": "js/type-detect.ts",
           "title": "type-detect",
           "blurb": "VFS-level file-type detection for entries that carry no useful type/creator metadata (extension-less files, terminal-…",
-          "exports": ["detectEntry"]
+          "exports": ["detectEntry", "detectBytes"]
         },
         {
           "path": "js/undo-history.ts",

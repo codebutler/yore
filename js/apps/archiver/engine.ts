@@ -11,7 +11,7 @@
 
 import { Archive } from "../../../vendor/libarchive/libarchive.mjs";
 import { openStuffit, isStuffit, macTimeToMillis } from "../../stuffit/index.js";
-import type { ArchiveEntry as TreeEntry } from "./tree.ts";
+import { isRealOsType, type ArchiveEntry as TreeEntry } from "./tree.ts";
 
 let inited = false;
 function ensureInit() {
@@ -49,12 +49,6 @@ export async function openArchive(blob: Blob) {
   return makeHandle(archive);
 }
 
-// Real OSType? StuffIt stores "unset" as all-NUL (surfaced as "") or the
-// Finder placeholder "????"; neither means "this is a typed Mac file".
-function isRealOsType(code: string): boolean {
-  return !!code && code !== "????" && code.trim() !== "";
-}
-
 type SitHandle = Awaited<ReturnType<typeof openStuffit>>;
 
 // Adapt a StuffIt handle to the same surface the store consumes from the
@@ -78,7 +72,10 @@ function makeStuffitHandle(sit: SitHandle) {
       const hasMac = meta.rsrcLen > 0 || isRealOsType(meta.macType);
       out.push({
         name,
-        size: meta.dataLen,
+        // Total content size = both forks. Classic Mac files often store all
+        // their bytes in the resource fork (dataLen 0), so using dataLen alone
+        // showed "0 B" for real, non-empty files (apps, images, sounds).
+        size: meta.dataLen + meta.rsrcLen,
         mtime: macTimeToMillis(meta.mtimeMac),
         dir,
         path: dir ? `${dir}/${name}` : name,

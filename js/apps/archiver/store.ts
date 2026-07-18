@@ -26,8 +26,10 @@ import {
   summarize,
   formatSize,
   typeLabel,
+  entryVisual,
   baseNameNoExt,
   type ArchiveEntry,
+  type MacForkInfo,
 } from "./tree.ts";
 import {
   type ArchiveHandle,
@@ -37,6 +39,17 @@ import {
   listWithPassword,
   unlockedExtract,
 } from "./extract.ts";
+
+// A rendered glyph for one entry: a `px-*` class string, or a raster icon
+// decoded from the entry's bytes ({ fileImg } — the same shape paintGlyph / the
+// toolkit Glyph widget accept). Real icons (classic-Mac forks, Windows PE, …)
+// come from the shared VFS detection chain — see resolveEntryIcons.
+export type IconSpec = string | { fileImg: string };
+
+// Don't pull a whole file just to read an icon: a plugin that needs the data
+// fork (Windows PE) reads the entire executable, so cap what we'll extract for
+// icon detection. Resource forks (classic Mac) are small and always extracted.
+const MAX_ICON_DATA_BYTES = 64 * 1024 * 1024;
 
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif"]);
 const AUDIO_EXTS = new Set(["mp3", "wav", "ogg", "oga", "flac", "m4a", "aac"]);
@@ -88,7 +101,8 @@ export function formatDate(ms: number | undefined): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-export { formatSize, typeLabel };
+export { formatSize, typeLabel, entryVisual };
+export type { MacForkInfo };
 
 export type ArcRow =
   | { kind: "up"; name: ".." }
@@ -123,6 +137,9 @@ export interface ArchiverStore {
   canView: ReadSignal<boolean>;
   canGoUp: ReadSignal<boolean>;
   crumbs: ReadSignal<string[]>;
+  /** Bumps as real icons finish decoding, so the view can re-render the entry
+   *  table and swap the placeholder glyph for the icon. */
+  iconVersion: ReadSignal<number>;
 
   loadArchive(path: string): Promise<void>;
   navigate(cwd: string[]): void;
@@ -132,6 +149,9 @@ export interface ArchiverStore {
   closePreview(): void;
   openViaPicker(): Promise<void>;
   doExtract(): Promise<void>;
+  /** The Name-column glyph for a file entry: its real embedded icon (classic-
+   *  Mac fork, Windows PE, …) once resolved, else a type glyph. */
+  iconSpecFor(entry: ArchiveEntry): IconSpec;
   dispose(): void;
 
   /** Register a callback so the loaded archive's name reaches the window
@@ -151,6 +171,13 @@ export function createArchiverStore(): ArchiverStore {
   const rowsSig = signal<ArcRow[]>([]);
   const preview = signal<PreviewState>(EMPTY_PREVIEW);
   const transientStatus = signal<string | null>(null);
+  const iconVersion = signal(0);
+
+  // Decoded real icons (data URLs), keyed by archive-relative path. Filled
+  // lazily after an archive lists (resolveEntryIcons); `iconGen` invalidates
+  // an in-flight decode pass when a new archive loads.
+  const entryIcons = new Map<string, string>();
+  let iconGen = 0;
 
   let previewUrl: string | null = null;
   let onTitle: ((name: string) => void) | null = null;
@@ -174,6 +201,77 @@ export function createArchiverStore(): ArchiverStore {
     for (const e of files)
       rows.push({ kind: "file", name: e.name, size: e.size || 0, mtime: e.mtime || 0, entry: e });
     rowsSig.set(rows);
+  }
+
+  // The Name-column glyph for one file: its real embedded icon once decoded,
+  // otherwise the extension/OSType-derived type glyph (entryVisual).
+  function iconSpecFor(entry: ArchiveEntry): IconSpec {
+    const url = entryIcons.get(entry.path);
+    if (url) return { fileImg: url };
+    return entryVisual(entry).icon;
+  }
+
+  // Ask the shared VFS detection chain for one entry's REAL icon (classic-Mac
+  // fork icon, Windows PE icon, or a mime-family raster) by feeding it the
+  // entry's bytes: its resource fork (extracted up front — small) and a lazy
+  // data-fork reader (only pulled if a plugin like pe-icons actually needs it,
+  // and skipped past the size cap). Returns a data URL, or null when nothing
+  // yields an embedded icon.
+  async function decodeEntryIcon(entry: ArchiveEntry): Promise<string | null> {
+    if (!handle) return null;
+    const mac = entry.mac;
+    let rsrc: Blob | null = null;
+    if (mac && mac.rsrcLen && handle.extractResourceFork) {
+      const forkBytes = await handle.extractResourceFork(entry);
+      if (forkBytes && forkBytes.length) rsrc = new Blob([forkBytes]);
+    }
+    const { detectBytes } = await import("../../type-detect.ts");
+    const det = await detectBytes({
+      name: entry.name,
+      size: entry.size || 0,
+      macType: mac?.type,
+      macCreator: mac?.creator,
+      finderFlags: mac?.finderFlags,
+      rsrc,
+      readData: async () => {
+        if (!handle || (entry.size || 0) > MAX_ICON_DATA_BYTES) return null;
+        return handle.extractFile(entry);
+      },
+    });
+    const icon = det?.icon;
+    return icon && typeof icon === "object" && typeof icon.fileImg === "string"
+      ? icon.fileImg
+      : null;
+  }
+
+  // After an archive lists, resolve the real icon for every entry an icon
+  // plugin claims (Mac forks, Windows PE, …) and bump `iconVersion` so the
+  // table swaps its placeholder glyph. Runs in the background (icons pop in);
+  // a newer archive load cancels it via `iconGen`. Gating on `pluginsClaiming`
+  // keeps this a single codepath — a future icon plugin auto-applies here with
+  // no change to Archiver, and non-claimed entries keep their instant glyph.
+  async function resolveEntryIcons(list: ArchiveEntry[]): Promise<void> {
+    const gen = ++iconGen;
+    const { pluginsClaiming } = await import("../../vfs/plugins.js");
+    for (const e of list) {
+      if (entryIcons.has(e.path)) continue;
+      // The cheap claims gate (name/extension + macType) decides whether any
+      // icon plugin wants this entry, using the SAME registry as the VFS — so
+      // a future plugin auto-applies and unclaimed entries keep their glyph.
+      const claimEntry = { type: "file", name: e.name, origName: e.name, macType: e.mac?.type };
+      if (!pluginsClaiming(claimEntry).length) continue;
+      let url: string | null = null;
+      try {
+        url = await decodeEntryIcon(e);
+      } catch {
+        url = null;
+      }
+      if (gen !== iconGen) return; // a different archive loaded meanwhile
+      if (url) {
+        entryIcons.set(e.path, url);
+        iconVersion.set(iconVersion.get() + 1);
+      }
+    }
   }
 
   function computeStatus(): string {
@@ -229,6 +327,8 @@ export function createArchiverStore(): ArchiverStore {
     if (handle) handle.close();
     handle = null;
     entries = [];
+    entryIcons.clear();
+    iconGen++; // cancel any in-flight decode pass from the previous archive
     cwd.set([]);
     selected.set(null);
     archiveOpen.set(false);
@@ -246,6 +346,9 @@ export function createArchiverStore(): ArchiverStore {
     archiveOpen.set(true);
     transientStatus.set(null);
     navigate([]);
+    // Decode real classic-Mac icons in the background — rows are already up;
+    // each icon swaps in as it resolves.
+    void resolveEntryIcons(entries);
   }
 
   async function openViaPicker(): Promise<void> {
@@ -381,6 +484,7 @@ export function createArchiverStore(): ArchiverStore {
     canView: computed(() => selected.get()?.kind === "file"),
     canGoUp: computed(() => cwd.get().length > 0),
     crumbs: cwd,
+    iconVersion,
     loadArchive,
     navigate,
     goUp,
@@ -389,6 +493,7 @@ export function createArchiverStore(): ArchiverStore {
     closePreview,
     openViaPicker,
     doExtract,
+    iconSpecFor,
     dispose,
     setOnTitle(fn) {
       onTitle = fn;

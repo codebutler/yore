@@ -22,7 +22,7 @@ import {
 import { alertDialog, promptDialog, progressDialog } from "../../dialog.ts";
 import { recordForFile } from "../../external-drop.ts";
 import { openArchive } from "./engine.ts";
-import { segs, topLevelNames, baseNameNoExt, type ArchiveEntry } from "./tree.ts";
+import { segs, topLevelNames, baseNameNoExt, isRealOsType, type ArchiveEntry } from "./tree.ts";
 
 // The handle surface both StuffIt and libarchive expose (see engine.ts).
 export interface ArchiveHandle {
@@ -33,11 +33,6 @@ export interface ArchiveHandle {
   close(): void;
   // StuffIt only: the entry's raw resource-fork bytes (null when none).
   extractResourceFork?(entry: ArchiveEntry): Promise<Uint8Array<ArrayBuffer> | null>;
-}
-
-// Real OSType? "" (unset) and "????" (Finder placeholder) don't count.
-function isRealOsType(code: string | undefined): boolean {
-  return !!code && code !== "????" && code.trim() !== "";
 }
 
 export function joinPath(base: string, name: string): string {

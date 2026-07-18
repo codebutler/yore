@@ -39,6 +39,7 @@ import {
   encodeFInfo,
   decodeFInfo,
 } from "../../vfs/plugins/classic-mac/basilisk-sidecars.ts";
+import { copyText, getClipboardText } from "../../clipboard.ts";
 import type { EmscriptenFS } from "../../emscripten-types.ts";
 
 // Rootless (frameless) window mode — each Mac window becomes a real pc
@@ -610,6 +611,20 @@ export function createExecutorDriver(
         ],
         print: (t: string) => console.log("[executor]", t),
         printErr: (t: string) => console.warn("[executor]", t),
+        // Mac Scrap ↔ pc clipboard bridge (issue #659). The SDL2 vdriver's
+        // putScrap/getScrap (vendor/executor patches) call these on the page's
+        // main thread via MAIN_THREAD_EM_ASM. Bridging the guest Scrap to pc's
+        // central clipboard (not SDL's, which on emscripten is a per-module
+        // in-memory buffer with no browser bridge) is what makes copy/paste
+        // cross per-instance engines AND reach the rest of pc. TEXT only in v1;
+        // the C++ side handles the '\r'↔'\n' and Latin-1 conversions.
+        //   pcPutScrap:     guest copied TEXT → push to pc's clipboard.
+        //   pcGetScrapText: guest pasting → pc's current clipboard text
+        //                   (synchronous mirror; "" when empty → in-memory Scrap).
+        pcPutScrap: (text: string) => {
+          void copyText(text);
+        },
+        pcGetScrapText: () => getClipboardText(),
         // Fires when the guest OS exits itself. The patched glue's quit_
         // calls Module.onExit on the main thread on any exit; handleGuestExit
         // filters out the boot-time PROXY_TO_PTHREAD stub exit (see there).

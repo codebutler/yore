@@ -43,7 +43,7 @@ import {
   orderDllsByDeps,
   type WineExports,
 } from "../wine-common.ts";
-import { wrapVfsWriteThrough, type LiveGuestFs, type LiveFsHandle } from "../live-fs.ts";
+import { wrapLiveFs, type LiveGuestFs, type LiveFsHandle } from "../live-fs.ts";
 import { SyncVfsClient } from "../../../kernel/wasi/futex.ts";
 import { installWorkerShim } from "./shim.ts";
 import { createWorkerAudio } from "./audio.ts";
@@ -118,7 +118,7 @@ interface Renderer {
   } | null;
   repaint(): void;
   invalidate(hwnd: number): void;
-  handleMouseDown(x: number, y: number, button: number): void;
+  handleMouseDown(x: number, y: number, button: number, opts?: { doubleClick?: boolean }): void;
   handleMouseMove(x: number, y: number): void;
   handleMouseUp(x: number, y: number, button: number): void;
   handleWheel(x: number, y: number, deltaY: number): void;
@@ -253,11 +253,11 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     h: 0,
   };
 
-  // #660 write-through: guest C:\ mutations to the exe's folder land in pc's
-  // VFS synchronously through this handle (a SyncVfsClient over msg.sab, blocked
-  // on Atomics.wait while the shell services each op). Null for a read-only exe
-  // location — no persist, transient C:\. `flush()` drains still-open files on
-  // exit/shutdown.
+  // #660 live filesystem: guest C:\ mutations to the exe's folder land in pc's
+  // VFS synchronously (over msg.sab), and the Z:\ drive browses pc's /Home live
+  // (over msg.hostSab) — each a SyncVfsClient blocked on Atomics.wait while the
+  // shell's matching servicer runs the op. `flush()` drains still-open files on
+  // exit/shutdown. See live-fs.ts.
   let liveFs: LiveFsHandle | null = null;
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
@@ -421,14 +421,23 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     }
   }
 
-  // ── Write-through (#660) ────────────────────────────────────────────────────
+  // ── Live filesystem (#660) ──────────────────────────────────────────────────
 
-  /** Wrap the vendored VirtualFS so every guest write/delete/rename to the
-   *  exe's folder persists straight through to pc's VFS over `sab`. The client
-   *  blocks on Atomics.wait; the shell's servicer wakes it. */
-  function setupWriteThrough(vfs: LiveGuestFs, sab: SharedArrayBuffer): void {
-    const client = new SyncVfsClient(sab, { onGo: () => post({ type: "go" }) });
-    liveFs = wrapVfsWriteThrough(vfs, client);
+  /** Wire the guest's two live drives to pc's VFS. `exeSab` (when the exe folder
+   *  is writable) backs C:\ write-through; `hostSab` backs the Z:\ → /Home live
+   *  drive. Each client blocks the worker on Atomics.wait and posts its `drive`
+   *  tag so the shell services the matching servicer's SAB. */
+  function setupLiveDrives(
+    vfs: LiveGuestFs,
+    sabs: { exeSab?: SharedArrayBuffer; hostSab?: SharedArrayBuffer },
+  ): void {
+    const exe = sabs.exeSab
+      ? new SyncVfsClient(sabs.exeSab, { onGo: () => post({ type: "go", drive: "c" }) })
+      : undefined;
+    const host = sabs.hostSab
+      ? new SyncVfsClient(sabs.hostSab, { onGo: () => post({ type: "go", drive: "z" }) })
+      : undefined;
+    liveFs = wrapLiveFs(vfs, { exe, host });
   }
 
   // ── Exit narration (port of wine-window.ts exitReason) ───────────────────
@@ -703,7 +712,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // guest z-order so coordinate hit-testing resolves to it.
         const owner = r.windows[msg.hwnd];
         if (owner) owner.zOrder = ++r._nextZ;
-        r.handleMouseDown(gx, gy, msg.button ?? 0);
+        r.handleMouseDown(gx, gy, msg.button ?? 0, { doubleClick: msg.dbl });
         break;
       }
       case "up":
@@ -877,9 +886,15 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       // #660: the exe's folder IS the guest C:\ (importSiblings bulk-seeds it as
       // a one-shot RO import; the fragile vendored read path — findFirstFile
       // fallbacks, MapViewOfFile — runs on identical data). Wrap the guest FS so
-      // every WRITE persists straight through to pc's VFS, replacing the old
-      // debounced two-way mirror. Only when the folder is writable (sab present).
-      if (msg.mirror && msg.sab && w.hostCtx?.vfs) setupWriteThrough(w.hostCtx.vfs, msg.sab);
+      // every C:\ WRITE persists straight through to pc's VFS (when the folder is
+      // writable, msg.sab present), and mount the Z:\ live drive onto /Home
+      // (msg.hostSab, always present) so guests can browse the host in place.
+      if (w.hostCtx?.vfs && (msg.sab || msg.hostSab)) {
+        setupLiveDrives(w.hostCtx.vfs, {
+          exeSab: msg.mirror ? msg.sab : undefined,
+          hostSab: msg.hostSab,
+        });
+      }
 
       const ex = w.instance!.exports;
       if (msg.winver && ex.set_winver) ex.set_winver(msg.winver);

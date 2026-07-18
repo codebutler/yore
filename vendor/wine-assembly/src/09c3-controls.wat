@@ -1381,7 +1381,7 @@
   (func $opendlg_populate_listbox (param $lb i32) (param $pattern_g i32)
     (local $find_handle i32) (local $fd_g i32) (local $fd_w i32)
     (local $name_g i32) (local $name_w i32) (local $attrs i32)
-    (local $tmp_g i32) (local $tmp_w i32) (local $name_len i32)
+    (local $tmp_g i32) (local $tmp_w i32) (local $name_len i32) (local $cur_w i32)
     ;; Reset listbox first.
     (drop (call $wnd_send_message (local.get $lb) (i32.const 0x0184) (i32.const 0) (i32.const 0)))
     ;; Add ".." entry as the first row so the user can navigate up.
@@ -1391,6 +1391,29 @@
       (then
         (drop (call $wnd_send_message (local.get $lb) (i32.const 0x0180) (i32.const 0)
                 (call $wat_str_to_heap (i32.const 0x217) (i32.const 2))))))
+    ;; pc #660: at a drive root (len 3), offer the SIBLING drive as a navigable
+    ;; "[C:]" / "[Z:]" entry so the user can point-and-click hop between C: (the
+    ;; app folder) and Z: (pc's /Home). C: root shows "[Z:]"; Z: root shows "[C:]".
+    ;; $opendlg_try_navigate routes these to the drive root; the Z: file list is
+    ;; served live by the findFirstFile hydration (js/apps/wine/live-fs.ts).
+    (if (i32.eq (call $strlen (call $g2w (global.get $opendlg_current_dir))) (i32.const 3))
+      (then
+        (local.set $cur_w (call $g2w (global.get $opendlg_current_dir)))
+        ;; Build "[X:]" on the heap (store8 — data-section offsets in this range
+        ;; get clobbered by runtime scratch, so build it live like the "[name]"
+        ;; dir entries below). At C: show "[Z:]"; at Z: show "[C:]".
+        (local.set $tmp_g (call $heap_alloc (i32.const 8)))
+        (local.set $tmp_w (call $g2w (local.get $tmp_g)))
+        (i32.store8          (local.get $tmp_w) (i32.const 0x5B))  ;; '['
+        (i32.store8 offset=1 (local.get $tmp_w)
+          (select (i32.const 0x43) (i32.const 0x5A)                ;; 'C' at Z: root, else 'Z'
+            (i32.eq (i32.or (i32.load8_u (local.get $cur_w)) (i32.const 0x20)) (i32.const 0x7A))))
+        (i32.store8 offset=2 (local.get $tmp_w) (i32.const 0x3A))  ;; ':'
+        (i32.store8 offset=3 (local.get $tmp_w) (i32.const 0x5D))  ;; ']'
+        (i32.store8 offset=4 (local.get $tmp_w) (i32.const 0))
+        (drop (call $wnd_send_message (local.get $lb) (i32.const 0x0180) (i32.const 0)
+                (local.get $tmp_g)))
+        (call $heap_free (local.get $tmp_g))))
     ;; FIND_DATA buffer + tmp string buffer in heap.
     (local.set $fd_g (call $heap_alloc (i32.const 320)))
     (local.set $fd_w (call $g2w (local.get $fd_g)))
@@ -1444,6 +1467,7 @@
     (local $edit_h i32) (local $edit_state i32) (local $edit_sw i32)
     (local $text_len i32) (local $text_src_w i32)
     (local $dst_g i32) (local $dst_w i32) (local $max_len i32)
+    (local $cur_w i32) (local $cur_len i32)
 
     (if (i32.eq (local.get $msg) (i32.const 0x0085))   ;; WM_NCPAINT
       (then (call $defwndproc_do_ncpaint (local.get $hwnd)) (return (i32.const 0))))
@@ -1496,11 +1520,34 @@
                 (if (i32.load (local.get $edit_sw))
                   (then
                     (local.set $text_src_w (call $g2w (i32.load (local.get $edit_sw))))
-                    (if (local.get $text_len)
-                      (then (call $memcpy (local.get $dst_w)
-                                          (local.get $text_src_w)
-                                          (local.get $text_len))))))
-                (i32.store8 (i32.add (local.get $dst_w) (local.get $text_len)) (i32.const 0))))))
+                    ;; A relative name (no "X:" drive at [1]) is prefixed with the
+                    ;; current directory so the returned path names the right drive
+                    ;; — without this a Save on the Z: drive (pc's /Home) would
+                    ;; resolve against the guest CWD (c:\) instead (pc #660).
+                    (if (i32.eq (i32.load8_u offset=1 (local.get $text_src_w)) (i32.const 0x3A)) ;; ':'
+                      (then
+                        ;; Absolute — copy verbatim.
+                        (if (local.get $text_len)
+                          (then (call $memcpy (local.get $dst_w) (local.get $text_src_w)
+                                              (local.get $text_len))))
+                        (i32.store8 (i32.add (local.get $dst_w) (local.get $text_len)) (i32.const 0)))
+                      (else
+                        ;; Relative — prefix "$opendlg_current_dir" (ends in '\').
+                        (local.set $cur_w (call $g2w (global.get $opendlg_current_dir)))
+                        (local.set $cur_len (call $strlen (local.get $cur_w)))
+                        (if (i32.ge_u (i32.add (local.get $cur_len) (local.get $text_len)) (local.get $max_len))
+                          (then (local.set $text_len
+                                  (i32.sub (i32.sub (local.get $max_len) (local.get $cur_len)) (i32.const 1)))))
+                        (call $memcpy (local.get $dst_w) (local.get $cur_w) (local.get $cur_len))
+                        (if (local.get $text_len)
+                          (then (call $memcpy (i32.add (local.get $dst_w) (local.get $cur_len))
+                                              (local.get $text_src_w) (local.get $text_len))))
+                        (i32.store8 (i32.add (local.get $dst_w)
+                                             (i32.add (local.get $cur_len) (local.get $text_len)))
+                                    (i32.const 0)))))
+                  (else
+                    ;; Empty edit — just NUL-terminate.
+                    (i32.store8 (local.get $dst_w) (i32.const 0))))))))
         (call $modal_done (i32.const 1))
         (return (i32.const 0))))
 
@@ -1611,6 +1658,31 @@
         (call $heap_free (local.get $new_g))
         (call $heap_free (local.get $buf_g))
         (return (i32.const 1))))
+    ;; Drive hop (pc #660): "[C:]" / "[Z:]" → jump straight to that drive's root.
+    ;; Must precede the generic "[name]" case since these also start with '['.
+    (if (i32.and (i32.eq (i32.load8_u (local.get $buf_w)) (i32.const 0x5B))            ;; '['
+                 (i32.eq (i32.load8_u offset=2 (local.get $buf_w)) (i32.const 0x3A)))  ;; ':'
+      (then
+        (if (i32.eq (i32.load8_u offset=1 (local.get $buf_w)) (i32.const 0x5A))        ;; 'Z'
+          (then
+            ;; Build "Z:\" on the heap (store8 — see the drive-entry note in
+            ;; $opendlg_populate_listbox); opendlg_set_dir copies it.
+            (local.set $new_g (call $heap_alloc (i32.const 4)))
+            (local.set $new_w (call $g2w (local.get $new_g)))
+            (i32.store8          (local.get $new_w) (i32.const 0x5A))  ;; 'Z'
+            (i32.store8 offset=1 (local.get $new_w) (i32.const 0x3A))  ;; ':'
+            (i32.store8 offset=2 (local.get $new_w) (i32.const 0x5C))  ;; '\'
+            (i32.store8 offset=3 (local.get $new_w) (i32.const 0))
+            (call $opendlg_set_dir (local.get $dlg) (local.get $new_g))
+            (call $heap_free (local.get $new_g))
+            (call $heap_free (local.get $buf_g))
+            (return (i32.const 1))))
+        (if (i32.eq (i32.load8_u offset=1 (local.get $buf_w)) (i32.const 0x43))        ;; 'C'
+          (then
+            (call $opendlg_set_dir (local.get $dlg)
+              (call $wat_str_to_heap (i32.const 0x213) (i32.const 3)))                 ;; "C:\"
+            (call $heap_free (local.get $buf_g))
+            (return (i32.const 1))))))
     ;; Case 2: "[name]" → enter subdir. Strip brackets, append "<name>\\".
     (if (i32.eq (i32.load8_u (local.get $buf_w)) (i32.const 0x5B))
       (then
@@ -1653,7 +1725,7 @@
     (i32.store8 (i32.add (local.get $buf_w) (local.get $len)) (i32.const 0))
     (call $heap_free (global.get $opendlg_current_dir))
     (global.set $opendlg_current_dir (local.get $buf_g))
-    ;; Update path edit
+    ;; Update path edit (shows the current directory).
     (local.set $path_edit (call $ctrl_find_by_id (local.get $dlg) (i32.const 0x440)))
     (if (local.get $path_edit)
       (then (drop (call $wnd_send_message (local.get $path_edit) (i32.const 0x000C)
@@ -1751,7 +1823,9 @@
             (i32.const 12) (i32.const 10) (i32.const 60) (i32.const 16)
             (i32.const 0x50000000)
             (call $wat_str_to_heap (i32.const 0x205) (i32.const 8))))
-    ;; Current directory display (read-only-ish edit at id 0x440)
+    ;; Current directory display (read-only-ish edit at id 0x440). The drive the
+    ;; user is browsing shows here; drive-hopping to pc's /Home (Z:) is offered
+    ;; as a "[Z:]" entry in the file list at the drive root (pc #660).
     (drop (call $ctrl_create_child (local.get $dlg) (i32.const 2) (i32.const 0x440)
             (i32.const 76) (i32.const 8) (i32.const 200) (i32.const 18)
             (i32.const 0x50810000)

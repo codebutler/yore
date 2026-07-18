@@ -48,6 +48,16 @@ next launch with no rebuild.
   fails to apply after an upstream change, the accessors are trivial to
   re-add by hand — see the diff.
 
+- **`drive-hop.patch`** (pc #660 — live Z: host drive) — extends the WAT
+  Open/Save common dialog (`src/09c3-controls.wat`) so the user can point-and-
+  click between drives. `$opendlg_populate_listbox` adds a sibling-drive entry
+  at a drive root ("[Z:]" at C:\, "[C:]" at Z:\); `$opendlg_try_navigate` routes
+  those to the drive root; and the IDOK handler now prefixes the current
+  directory to a relative filename so a Save names the right drive (without it a
+  Save on Z: resolved against the guest CWD, c:\). The Z: drive itself (pc's
+  /Home, live) is served app-side by `js/apps/wine/live-fs.ts`'s findFirstFile
+  hydration — this patch is only the dialog UI. Additive; re-add by hand from
+  the diff if it ever fails to apply after an upstream change.
 - **`edit-menu-enable.patch`** (pc issue #659 follow-up) — makes the standard
   Edit menu commands (Cut/Copy/Paste/Delete/Select All) actually work in a
   plain `CreateWindow("EDIT")` host like Notepad, where upstream left them

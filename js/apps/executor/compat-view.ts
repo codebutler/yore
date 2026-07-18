@@ -6,7 +6,6 @@
 // right. Pure UI: the data + filter logic live in compat-store.ts.
 
 import {
-  Window,
   Box,
   Span,
   Para,
@@ -32,7 +31,6 @@ import {
   warn,
   danger,
   bgWindow,
-  type WindowChrome,
   type SelectEntry,
 } from "../../../sdk/gui/toolkit.ts";
 import {
@@ -44,7 +42,7 @@ import {
 } from "./compat-store.ts";
 
 export interface CompatViewHandle {
-  root: Window;
+  root: Box;
 }
 
 // The original ARDI list page color-coded each row's rating stripe:
@@ -153,7 +151,7 @@ function detailPane(entry: CompatEntry): Box {
   return pane;
 }
 
-export function buildCompatView(chrome: WindowChrome, entries: CompatEntry[]): CompatViewHandle {
+export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
   const query = signal("");
   const category = signal("");
   const rating = signal<CompatRating | "">("");
@@ -257,7 +255,7 @@ export function buildCompatView(chrome: WindowChrome, entries: CompatEntry[]): C
     ),
   );
 
-  const root = new Window(chrome).fill().minH(0);
+  const root = new Box().flexCol().fill().minH(0);
   root.children([bar, split, status]);
   return { root };
 }

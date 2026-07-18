@@ -63,7 +63,7 @@ import { snapWithElastic } from "./drag-math.ts";
 // `El` per element; the core write path (style/class/text/attr/children/events/
 // adopted-sheets) delegates to it. `adoptMicroSheet` moved into platform with
 // the rest of the constructable-sheet capability.
-import { createEl, type El } from "../platform/dom.ts";
+import { createEl, type El, type PointerSample } from "../platform/dom.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
@@ -659,9 +659,7 @@ export class Widget {
   /** Observe the widget's CSS box: `fn(w, h)` fires on layout changes
    *  (ResizeObserver — content-box CSS px), disposed with the widget. */
   onResize(fn: (w: number, h: number) => void): this {
-    const ro = new ResizeObserver(() => fn(this.el.clientWidth, this.el.clientHeight));
-    ro.observe(this.el);
-    this.disposers.push(() => ro.disconnect());
+    this.disposers.push(this.node.observeSize(fn));
     return this;
   }
   /** ESCAPE HATCH: adopt a micro-sheet into the widget's containing shadow
@@ -856,10 +854,10 @@ export class Widget {
   enter(from: Record<string, StyleValue>, ms = 200): this {
     if (prefersReducedMotion()) return this;
     this.transition(Object.keys(from).join(", "), ms);
-    for (const [prop, val] of Object.entries(from)) this.el.style.setProperty(prop, String(val));
-    void this.el.offsetHeight; // force reflow: commit `from` before clearing it next frame
+    for (const [prop, val] of Object.entries(from)) this.node.style(prop, String(val));
+    this.node.reflow(); // commit `from` before clearing it next frame
     requestAnimationFrame(() => {
-      for (const prop of Object.keys(from)) this.el.style.removeProperty(prop);
+      for (const prop of Object.keys(from)) this.node.clearStyle(prop);
     });
     return this;
   }
@@ -872,7 +870,7 @@ export class Widget {
    *  once — the caller always sees the end state, motion or not. */
   exit(to: Record<string, StyleValue>, ms = 200): Promise<void> {
     if (prefersReducedMotion()) {
-      for (const [prop, val] of Object.entries(to)) this.el.style.setProperty(prop, String(val));
+      for (const [prop, val] of Object.entries(to)) this.node.style(prop, String(val));
       return Promise.resolve();
     }
     const props = Object.keys(to);
@@ -880,10 +878,11 @@ export class Widget {
     return new Promise((resolve) => {
       let remaining = props.length;
       let done = false;
+      let offEnd: Dispose = () => {};
       const finish = () => {
         if (done) return;
         done = true;
-        this.el.removeEventListener("transitionend", onEnd);
+        offEnd();
         clearTimeout(timer);
         resolve();
       };
@@ -891,10 +890,10 @@ export class Widget {
         if (!props.includes((e as TransitionEvent).propertyName)) return;
         if (--remaining <= 0) finish();
       };
-      this.el.addEventListener("transitionend", onEnd);
+      offEnd = this.node.on("transitionend", onEnd);
       const timer = setTimeout(finish, ms + 50);
       requestAnimationFrame(() => {
-        for (const [prop, val] of Object.entries(to)) this.el.style.setProperty(prop, String(val));
+        for (const [prop, val] of Object.entries(to)) this.node.style(prop, String(val));
       });
     });
   }
@@ -910,17 +909,18 @@ export class Widget {
     const ease = o.ease ?? "linear";
     const loop = o.loop ?? false;
     if (loop && prefersReducedMotion()) {
-      this.el.style.removeProperty("animation");
+      this.node.clearStyle("animation");
       return this;
     }
     if (!loop) {
+      let offEnd: Dispose = () => {};
       const onEnd = () => {
-        this.el.style.removeProperty("animation");
-        this.el.removeEventListener("animationend", onEnd);
+        this.node.clearStyle("animation");
+        offEnd();
       };
-      this.el.addEventListener("animationend", onEnd);
+      offEnd = this.node.on("animationend", onEnd);
     }
-    this.el.style.setProperty("animation", `${k.name} ${ms}ms ${ease} ${loop ? "infinite" : "1"}`);
+    this.node.style("animation", `${k.name} ${ms}ms ${ease} ${loop ? "infinite" : "1"}`);
     return this;
   }
   outline(v: string): this {
@@ -989,27 +989,27 @@ export class Widget {
   }
   /** Scroll the nearest scrollable ancestor just enough to show this widget. */
   scrollIntoView(): this {
-    this.el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    this.node.scrollIntoViewNearest();
     return this;
   }
   /** Scroll the i-th child into view — index-based, so list/grid keyboard nav
    *  doesn't need to hold references to child widgets (they're owned by the
    *  container; the model index is the address). */
   scrollChildIntoView(i: number): this {
-    this.el.children[i]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    this.node.scrollChildIntoViewNearest(i);
     return this;
   }
   /** Set this widget's own scroll position directly — e.g. snapping a reader
    *  pane back to the top when its content is swapped for something new. */
   resetScroll(top = 0): this {
-    this.el.scrollTop = top;
+    this.node.setScrollTop(top);
     return this;
   }
   /** Live grid column count — reads the RESOLVED tracks, so it stays correct
    *  through window resizes/zoom (keyboard nav's ArrowUp/Down stride). 1 when
    *  the widget isn't a grid. */
   trackCount(): number {
-    const cols = getComputedStyle(this.el).gridTemplateColumns;
+    const cols = this.node.computedStyle("grid-template-columns");
     if (!cols || cols === "none") return 1;
     return Math.max(1, cols.split(" ").filter(Boolean).length);
   }
@@ -1022,7 +1022,7 @@ export class Widget {
   onClick(fn: (e: ClickInfo) => void): this {
     return this.on("click", (ev) => {
       const me = ev as MouseEvent;
-      const r = this.el.getBoundingClientRect();
+      const r = this.node.measure();
       fn({
         x: me.clientX,
         y: me.clientY,
@@ -1040,7 +1040,7 @@ export class Widget {
     return this.on("contextmenu", (ev) => {
       ev.preventDefault();
       const me = ev as MouseEvent;
-      const r = this.el.getBoundingClientRect();
+      const r = this.node.measure();
       fn({
         x: me.clientX,
         y: me.clientY,
@@ -1069,11 +1069,15 @@ export class Widget {
    *  carries plain data, never the raw PointerEvent (apps are DOM-free — the
    *  `ClickInfo` precedent). */
   draggable(opts: DraggableOpts): this {
-    const handleEl = (opts.handle ?? this).el;
+    // The drag SURFACE is the handle widget's node (or this widget's). The
+    // platform primitive owns the DOM mechanics (capture, cursor, ignore-
+    // selector, single-pointer guard) and hands back plain `PointerSample`s;
+    // the axis/snap/delta math is toolkit domain logic and stays here.
+    const surface = (opts.handle ?? this).node;
     const axis = opts.axis ?? "both";
     const cell = opts.snap;
-    let active: { pointerId: number; startX: number; startY: number; prevCursor: string } | null =
-      null;
+    let startX = 0;
+    let startY = 0;
 
     const applyAxis = (dx: number, dy: number): [number, number] => {
       let x = axis === "y" ? 0 : dx;
@@ -1084,64 +1088,32 @@ export class Widget {
       }
       return [x, y];
     };
-    const makeInfo = (ev: PointerEvent, dx: number, dy: number): DragInfo => {
+    const makeInfo = (p: PointerSample, dx: number, dy: number): DragInfo => {
       const [x, y] = applyAxis(dx, dy);
       return {
         dx: x,
         dy: y,
-        x: ev.clientX,
-        y: ev.clientY,
-        shift: ev.shiftKey,
-        alt: ev.altKey,
-        pointerType:
-          ev.pointerType === "touch" || ev.pointerType === "pen" ? ev.pointerType : "mouse",
+        x: p.clientX,
+        y: p.clientY,
+        shift: p.shift,
+        alt: p.alt,
+        pointerType: p.pointerType,
       };
     };
 
-    const onMove = (ev: Event) => {
-      if (!active) return;
-      const pe = ev as PointerEvent;
-      if (pe.pointerId !== active.pointerId) return;
-      opts.onMove(makeInfo(pe, pe.clientX - active.startX, pe.clientY - active.startY));
-    };
-    const onEnd = (ev: Event) => {
-      if (!active) return;
-      const pe = ev as PointerEvent;
-      if (pe.pointerId !== active.pointerId) return;
-      const info = makeInfo(pe, pe.clientX - active.startX, pe.clientY - active.startY);
-      if (handleEl.hasPointerCapture(pe.pointerId)) handleEl.releasePointerCapture(pe.pointerId);
-      if (opts.cursor) handleEl.style.cursor = active.prevCursor;
-      active = null;
-      handleEl.removeEventListener("pointermove", onMove);
-      handleEl.removeEventListener("pointerup", onEnd);
-      handleEl.removeEventListener("pointercancel", onEnd);
-      opts.onEnd?.(info);
-    };
-    const onStart = (ev: Event) => {
-      const pe = ev as PointerEvent;
-      if (pe.button !== 0) return;
-      if (active) return; // already dragging — ignore a second pointerdown
-      if (opts.ignore) {
-        const sel = opts.ignore;
-        if (pe.composedPath().some((el) => el instanceof Element && el.matches(sel))) return;
-      }
-      pe.preventDefault();
-      const prevCursor = handleEl.style.cursor;
-      if (opts.cursor) handleEl.style.cursor = opts.cursor;
-      handleEl.setPointerCapture(pe.pointerId);
-      active = { pointerId: pe.pointerId, startX: pe.clientX, startY: pe.clientY, prevCursor };
-      handleEl.addEventListener("pointermove", onMove);
-      handleEl.addEventListener("pointerup", onEnd);
-      handleEl.addEventListener("pointercancel", onEnd);
-      opts.onStart?.(makeInfo(pe, 0, 0));
-    };
-    handleEl.addEventListener("pointerdown", onStart);
-    this.own(() => {
-      handleEl.removeEventListener("pointerdown", onStart);
-      handleEl.removeEventListener("pointermove", onMove);
-      handleEl.removeEventListener("pointerup", onEnd);
-      handleEl.removeEventListener("pointercancel", onEnd);
-    });
+    this.own(
+      surface.onDrag({
+        ignoreSelector: opts.ignore,
+        cursor: opts.cursor,
+        onStart: (p) => {
+          startX = p.clientX;
+          startY = p.clientY;
+          opts.onStart?.(makeInfo(p, 0, 0));
+        },
+        onMove: (p) => opts.onMove(makeInfo(p, p.clientX - startX, p.clientY - startY)),
+        onEnd: (p) => opts.onEnd?.(makeInfo(p, p.clientX - startX, p.clientY - startY)),
+      }),
+    );
     return this;
   }
 

@@ -145,6 +145,13 @@ export interface ShutdownMessage {
 
 /** TEST ONLY: spin forever inside the worker — proves the freeze watchdog
  *  end-to-end without needing a wedging guest program. */
+/** pc's clipboard changed — worker installs it into the guest EDIT buffer so a
+ *  Ctrl+V / Edit▸Paste inside the guest yields the host text. */
+export interface ClipboardHostMessage {
+  type: "clipboard-host";
+  text: string;
+}
+
 export interface DebugHangMessage {
   type: "debug-hang";
 }
@@ -194,6 +201,7 @@ export type MainToWorker =
   | AudioTimeMessage
   | AudioEndedMessage
   | AudioDecodedMessage
+  | ClipboardHostMessage
   | PickedFileMessage;
 
 // ── worker → main ──────────────────────────────────────────────────────────
@@ -345,6 +353,13 @@ export interface ShutdownDoneMessage {
   type: "shutdown-done";
 }
 
+/** The guest EDIT clipboard changed (a copy happened in the guest) — main
+ *  mirrors it to pc's clipboard (js/clipboard.ts). */
+export interface ClipboardCopyMessage {
+  type: "clipboard-copy";
+  text: string;
+}
+
 /** A microtask-batched run of audio proxy mutations (order-preserving; buffer
  *  channel data rides along as transferables). */
 export interface AudioOpsMessage {
@@ -394,6 +409,7 @@ export type WorkerToMain =
   | ExitedMessage
   | FatalMessage
   | ShutdownDoneMessage
+  | ClipboardCopyMessage
   | AudioOpsMessage
   | AudioDecodeMessage
   | PickFileMessage

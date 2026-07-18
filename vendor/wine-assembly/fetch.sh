@@ -29,4 +29,15 @@ while read -r f; do
   curl -sfS "$BASE/src/$f" -o "src/$f"
 done < /tmp/wat-files.txt
 
+# Reapply pc-local source patches — the curl above overwrites the WAT with
+# pristine upstream, so our tracked patches must go back on top. See patches/
+# + SOURCE.md ("pc-local patches"). Patches are compiled at runtime by
+# lib/compile-wat.js, so there is no separate wasm rebuild step.
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+for p in patches/*.patch; do
+  [ -e "$p" ] || continue
+  echo "Applying $(basename "$p")"
+  git -C "$REPO_ROOT" apply "vendor/wine-assembly/$p"
+done
+
 echo "Vendored $(grep -o "SOURCE_VERSION = '[0-9]*'" host.js). Update SOURCE.md's fetched date/version."

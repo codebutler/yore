@@ -97,6 +97,34 @@ export function adoptMicroSheet(el: Element, css: string): boolean {
   return true;
 }
 
+// ── event delegation ─────────────────────────────────────────────────────
+// The shared seam for "a container listens once and resolves which child the
+// event landed on" — window activation (was it a titlebar button?), a Tree's
+// row context/drag, a table's column-header drag. Resolution walks the
+// event's COMPOSED path, so it pierces shadow boundaries (a Tree row rendered
+// inside an app shadow root still resolves). Callers get DOM-free descriptors
+// and never touch the raw Event/Element.
+
+/** The resolved event target, tested against selectors without naming a DOM
+ *  type. `closest(sel)` mirrors `Element.closest(sel) != null` (does the target
+ *  or any ancestor match?); `dataOf(sel, key)` reads `data-<key>` off the
+ *  nearest matching ancestor (a row's `data-node-id`). */
+export interface DelegatedTarget {
+  closest(selector: string): boolean;
+  dataOf(selector: string, key: string): string | null;
+}
+
+/** A DOM-free view of a delegated pointer/mouse event — coordinates, modifier
+ *  keys, and the two flow controls a delegated handler needs. */
+export interface DelegatedEvent {
+  readonly x: number;
+  readonly y: number;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
+
 // ── the node handle ──────────────────────────────────────────────────────
 export class El {
   /** TRANSITIONAL raw element access — see the module header. Not part of the
@@ -189,6 +217,39 @@ export class El {
   on(event: string, handler: (e: Event) => void): Dispose {
     this.raw.addEventListener(event, handler);
     return () => this.raw.removeEventListener(event, handler);
+  }
+
+  /** Delegated listener: fires the handler with a DOM-free view of the target
+   *  (resolved off the composed path, so shadow content works) and the event.
+   *  `capture` runs the listener in the capture phase (a window's swallow-click
+   *  guard must beat the app's own click handlers). Caller owns the disposer. */
+  onDelegated(
+    event: string,
+    handler: (target: DelegatedTarget, e: DelegatedEvent) => void,
+    opts?: { capture?: boolean },
+  ): Dispose {
+    const listener = (e: Event) => {
+      const path = e.composedPath();
+      const target: DelegatedTarget = {
+        closest: (sel) => path.some((n) => n instanceof Element && n.matches(sel)),
+        dataOf: (sel, key) => {
+          const el = path.find((n) => n instanceof Element && n.matches(sel));
+          return el instanceof HTMLElement ? (el.dataset[key] ?? null) : null;
+        },
+      };
+      const me = e as MouseEvent;
+      handler(target, {
+        x: me.clientX,
+        y: me.clientY,
+        shift: me.shiftKey,
+        alt: me.altKey,
+        preventDefault: () => e.preventDefault(),
+        stopPropagation: () => e.stopPropagation(),
+      });
+    };
+    const capture = !!opts?.capture;
+    this.raw.addEventListener(event, listener, capture);
+    return () => this.raw.removeEventListener(event, listener, capture);
   }
   /** Synthesize a click (a keyboard Enter/Space forwarding to the element's
    *  own click handler, so the same path runs whether clicked or key-fired). */

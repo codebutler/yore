@@ -1113,6 +1113,404 @@ index 0000000000..053bb35683
 +}
 +
 +type_init(register_wasm);
+
+diff --git a/hw/virtio/virtio-vsock-wasm.c b/hw/virtio/virtio-vsock-wasm.c
+new file mode 100644
+index 0000000..41225e6
+--- /dev/null
++++ b/hw/virtio/virtio-vsock-wasm.c
+@@ -0,0 +1,391 @@
++/*
++ * In-QEMU virtio-vsock device for QEMU-wasm (#644) — a host↔guest AF_VSOCK
++ * channel for the pc desktop-control (/Ctl) bridge, at parity with the wasm
++ * Linux guest's vsock transport.
++ *
++ * WHY A NEW DEVICE. Mainline QEMU only ships vsock as vhost-vsock-pci (datapath
++ * in the host kernel's /dev/vhost-vsock) and vhost-user-vsock-pci (datapath in
++ * an external process over a unix socket). Neither exists inside the browser
++ * wasm sandbox. So this is a fresh, self-contained virtio-vsock DEVICE whose
++ * datapath runs in QEMU itself and is bridged to the embedding JS worker — the
++ * SAME shape as the -netdev wasm seam (net/wasm.c), but carrying raw vsock
++ * packets instead of ethernet frames.
++ *
++ * DUMB PIPE. This device does NOT implement the vsock STREAM protocol
++ * (handshake / credit / RW / shutdown). It only runs the guest's three
++ * virtio-vsock virtqueues and shuttles RAW vsock packets (a 44-byte
++ * virtio_vsock_hdr + payload) between the guest and two lock-free rings in wasm
++ * memory. ALL the protocol lives on the host in JS (pc's
++ * js/apps/machines/backends/vsock-mux.ts), exactly mirroring how the wasm Linux
++ * guest's host-side VsockVirtioDevice runs it. Keeping the smarts in JS makes
++ * them unit-testable and shared with pc's existing /Ctl consumer.
++ *
++ *   TX (guest -> JS): the tx virtqueue handler copies each guest packet into the
++ *   tx ring; the embedder polls qemu_wasm_vsock_tx_head(), reads slots
++ *   [tail..head), then publishes the new tail via qemu_wasm_vsock_tx_set_tail().
++ *
++ *   RX (JS -> guest): the embedder checks qemu_wasm_vsock_rx_full(), writes a
++ *   packet at qemu_wasm_vsock_rx_slot(), then qemu_wasm_vsock_rx_push(len); a
++ *   4 ms main-loop timer (and the rx-vq kick) drains the ring into the guest's
++ *   posted rx buffers.
++ *
++ * The exported functions only touch atomics + preallocated memory, so calling
++ * them from the embedder's JS thread while QEMU runs on pthreads is safe — the
++ * same contract as ui/wasm.c's input ring and net/wasm.c's frame rings. The
++ * virtqueue work (virtqueue_pop / _push / virtio_notify) runs on the QEMU main
++ * loop under the BQL, where these callbacks fire.
++ *
++ * Single instance per VM (the embedder boots one). Select with:
++ *   -device virtio-vsock-wasm-pci,guest-cid=3
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/atomic.h"
++#include "qemu/iov.h"
++#include "qemu/timer.h"
++#include "qapi/error.h"
++#include "qom/object.h"
++#include "hw/qdev-properties.h"
++#include "hw/virtio/virtio.h"
++#include "hw/virtio/virtio-pci.h"
++#include "standard-headers/linux/virtio_ids.h"
++#include "standard-headers/linux/virtio_vsock.h"
++
++#include <emscripten.h>
++
++/* CID constants (uapi/linux/vm_sockets.h — not pulled in by the standard
++ * headers, so pinned here). The host is always CID 2; the first guest CID is 3. */
++#define VMADDR_CID_HOST 2
++
++/* A vsock packet is a 44-byte virtio_vsock_hdr + payload. A single guest tx
++ * packet payload is bounded by the guest's segmentation (mainline caps at
++ * VIRTIO_VSOCK_MAX_PKT_BUF_SIZE = 64 KiB), so a slot must hold hdr + 64 KiB.
++ * The rx ring's packets (host -> guest) are far smaller (/Ctl replies, capped
++ * host-side to fit the guest's 4 KiB rx buffer), but both rings share one slot
++ * size for simplicity. 8 slots each way is ample for a low-rate control
++ * channel; JS drains the tx ring every 4 ms. */
++#define WASM_VSOCK_SLOT_SIZE  (64 * 1024 + 64)
++#define WASM_VSOCK_RING_SLOTS 8
++#define WASM_VSOCK_RX_POLL_MS 4
++
++/* Standard virtio-vsock virtqueue order (mainline virtio_transport.c binds
++ * exactly these, in this order). */
++#define VSOCK_VQ_RX    0
++#define VSOCK_VQ_TX    1
++#define VSOCK_VQ_EVENT 2
++#define VSOCK_QUEUE_SIZE 128
++
++typedef struct WasmVsockRing {
++    uint8_t data[WASM_VSOCK_RING_SLOTS][WASM_VSOCK_SLOT_SIZE];
++    uint32_t len[WASM_VSOCK_RING_SLOTS];
++    uint32_t head;
++    uint32_t tail;
++} WasmVsockRing;
++
++static WasmVsockRing wasm_vsock_tx;  /* guest -> JS: C produces, JS consumes */
++static WasmVsockRing wasm_vsock_rx;  /* JS -> guest: JS produces, C consumes */
++
++/* ---- JS-facing exports (mirror net/wasm.c) -------------------------------- */
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_vsock_ring_slots(void)
++{
++    return WASM_VSOCK_RING_SLOTS;
++}
++
++EMSCRIPTEN_KEEPALIVE uint8_t *qemu_wasm_vsock_tx_slot(uint32_t i)
++{
++    return wasm_vsock_tx.data[i % WASM_VSOCK_RING_SLOTS];
++}
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_vsock_tx_len(uint32_t i)
++{
++    return wasm_vsock_tx.len[i % WASM_VSOCK_RING_SLOTS];
++}
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_vsock_tx_head(void)
++{
++    return qatomic_load_acquire(&wasm_vsock_tx.head);
++}
++
++EMSCRIPTEN_KEEPALIVE void qemu_wasm_vsock_tx_set_tail(uint32_t tail)
++{
++    qatomic_store_release(&wasm_vsock_tx.tail, tail % WASM_VSOCK_RING_SLOTS);
++}
++
++EMSCRIPTEN_KEEPALIVE int qemu_wasm_vsock_rx_full(void)
++{
++    uint32_t head = qatomic_read(&wasm_vsock_rx.head);
++    return (head + 1) % WASM_VSOCK_RING_SLOTS ==
++           qatomic_load_acquire(&wasm_vsock_rx.tail);
++}
++
++EMSCRIPTEN_KEEPALIVE uint8_t *qemu_wasm_vsock_rx_slot(void)
++{
++    return wasm_vsock_rx.data[qatomic_read(&wasm_vsock_rx.head)];
++}
++
++EMSCRIPTEN_KEEPALIVE void qemu_wasm_vsock_rx_push(uint32_t len)
++{
++    uint32_t head = qatomic_read(&wasm_vsock_rx.head);
++    if (len > WASM_VSOCK_SLOT_SIZE ||
++        (head + 1) % WASM_VSOCK_RING_SLOTS ==
++            qatomic_load_acquire(&wasm_vsock_rx.tail)) {
++        return;                     /* oversized or full — drop */
++    }
++    wasm_vsock_rx.len[head] = len;
++    qatomic_store_release(&wasm_vsock_rx.head,
++                          (head + 1) % WASM_VSOCK_RING_SLOTS);
++}
++
++/* ---- QEMU device ---------------------------------------------------------- */
++
++#define TYPE_VIRTIO_VSOCK_WASM "virtio-vsock-wasm-device"
++OBJECT_DECLARE_SIMPLE_TYPE(VirtIOVsockWasm, VIRTIO_VSOCK_WASM)
++
++struct VirtIOVsockWasm {
++    VirtIODevice parent_obj;
++    VirtQueue *rx_vq;
++    VirtQueue *tx_vq;
++    VirtQueue *event_vq;
++    uint64_t guest_cid;
++    QEMUTimer *rx_timer;
++};
++
++/* Only one instance is expected (one -device per VM); the rings are global
++ * (like net/wasm.c's), so guard against a stray second device. */
++static bool wasm_vsock_taken;
++
++/* guest -> JS: pull every packet the guest queued on the tx vq into the tx
++ * ring. A full ring drops the packet (an 8-slot ring drained every 4 ms never
++ * fills under /Ctl's request/response traffic); an oversized packet is dropped
++ * too. Both are stream-visible losses the peers recover from, never a hang. */
++static void virtio_vsock_wasm_handle_tx(VirtIODevice *vdev, VirtQueue *vq)
++{
++    VirtQueueElement *elem;
++
++    while ((elem = virtqueue_pop(vq, sizeof(VirtQueueElement)))) {
++        size_t sz = iov_size(elem->out_sg, elem->out_num);
++        uint32_t head = qatomic_read(&wasm_vsock_tx.head);
++        uint32_t next = (head + 1) % WASM_VSOCK_RING_SLOTS;
++
++        if (sz <= WASM_VSOCK_SLOT_SIZE &&
++            next != qatomic_load_acquire(&wasm_vsock_tx.tail)) {
++            size_t n = iov_to_buf(elem->out_sg, elem->out_num, 0,
++                                  wasm_vsock_tx.data[head], sz);
++            wasm_vsock_tx.len[head] = n;
++            qatomic_store_release(&wasm_vsock_tx.head, next);
++        }
++        /* tx buffers are read-only to the device — used length 0. */
++        virtqueue_push(vq, elem, 0);
++        g_free(elem);
++    }
++    virtio_notify(vdev, vq);
++}
++
++/* JS -> guest: drain the rx ring into the guest's posted rx buffers. Each
++ * packet consumes one rx descriptor chain; if none is available we stop and
++ * retry on the next tick / rx-vq kick (leaving the packet queued — backpressure
++ * rather than loss). The host caps a packet at the guest's 4 KiB rx buffer, so
++ * iov_from_buf never truncates. */
++static void virtio_vsock_wasm_flush_rx(VirtIOVsockWasm *s)
++{
++    VirtIODevice *vdev = VIRTIO_DEVICE(s);
++    uint32_t tail = qatomic_read(&wasm_vsock_rx.tail);
++    uint32_t head = qatomic_load_acquire(&wasm_vsock_rx.head);
++    bool notified = false;
++
++    while (tail != head) {
++        VirtQueueElement *elem = virtqueue_pop(s->rx_vq, sizeof(VirtQueueElement));
++        if (!elem) {
++            break;                  /* no guest rx buffer — retry next tick */
++        }
++        uint32_t len = wasm_vsock_rx.len[tail];
++        size_t n = iov_from_buf(elem->in_sg, elem->in_num, 0,
++                                wasm_vsock_rx.data[tail], len);
++        virtqueue_push(s->rx_vq, elem, n);
++        g_free(elem);
++        notified = true;
++        tail = (tail + 1) % WASM_VSOCK_RING_SLOTS;
++    }
++    qatomic_store_release(&wasm_vsock_rx.tail, tail);
++    if (notified) {
++        virtio_notify(vdev, s->rx_vq);
++    }
++}
++
++/* The guest refilled the rx ring with empty buffers — flush anything waiting. */
++static void virtio_vsock_wasm_handle_rx(VirtIODevice *vdev, VirtQueue *vq)
++{
++    virtio_vsock_wasm_flush_rx(VIRTIO_VSOCK_WASM(vdev));
++}
++
++/* The event vq carries device->driver transport-reset events. We never emit
++ * one, so the guest's posted buffers stay parked (do not pop them). */
++static void virtio_vsock_wasm_handle_event(VirtIODevice *vdev, VirtQueue *vq)
++{
++}
++
++static void virtio_vsock_wasm_rx_poll(void *opaque)
++{
++    VirtIOVsockWasm *s = opaque;
++
++    virtio_vsock_wasm_flush_rx(s);
++    timer_mod(s->rx_timer,
++              qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + WASM_VSOCK_RX_POLL_MS);
++}
++
++static uint64_t virtio_vsock_wasm_get_features(VirtIODevice *vdev,
++                                               uint64_t features, Error **errp)
++{
++    /* Accept the transport's features (VIRTIO_F_VERSION_1 is negotiated by the
++     * modern PCI proxy). We offer no optional vsock features (SEQPACKET/DGRAM),
++     * so the guest negotiates plain STREAM — exactly what vsock-mux.ts speaks. */
++    return features;
++}
++
++/* struct virtio_vsock_config { __le64 guest_cid; } — serve the guest CID. */
++static void virtio_vsock_wasm_get_config(VirtIODevice *vdev, uint8_t *config)
++{
++    VirtIOVsockWasm *s = VIRTIO_VSOCK_WASM(vdev);
++    struct virtio_vsock_config vsockcfg = {};
++
++    virtio_stq_p(vdev, &vsockcfg.guest_cid, s->guest_cid);
++    memcpy(config, &vsockcfg, sizeof(vsockcfg));
++}
++
++static void virtio_vsock_wasm_realize(DeviceState *dev, Error **errp)
++{
++    VirtIODevice *vdev = VIRTIO_DEVICE(dev);
++    VirtIOVsockWasm *s = VIRTIO_VSOCK_WASM(dev);
++
++    if (wasm_vsock_taken) {
++        error_setg(errp, "only one virtio-vsock-wasm device is supported");
++        return;
++    }
++    if (s->guest_cid <= VMADDR_CID_HOST) {
++        error_setg(errp, "guest-cid must be greater than %d", VMADDR_CID_HOST);
++        return;
++    }
++    if (s->guest_cid > UINT32_MAX) {
++        error_setg(errp, "guest-cid must be a 32-bit value");
++        return;
++    }
++
++    virtio_init(vdev, VIRTIO_ID_VSOCK, sizeof(struct virtio_vsock_config));
++
++    s->rx_vq = virtio_add_queue(vdev, VSOCK_QUEUE_SIZE,
++                                virtio_vsock_wasm_handle_rx);
++    s->tx_vq = virtio_add_queue(vdev, VSOCK_QUEUE_SIZE,
++                                virtio_vsock_wasm_handle_tx);
++    s->event_vq = virtio_add_queue(vdev, VSOCK_QUEUE_SIZE,
++                                   virtio_vsock_wasm_handle_event);
++
++    s->rx_timer = timer_new_ms(QEMU_CLOCK_VIRTUAL,
++                               virtio_vsock_wasm_rx_poll, s);
++    timer_mod(s->rx_timer,
++              qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + WASM_VSOCK_RX_POLL_MS);
++
++    wasm_vsock_taken = true;
++}
++
++static void virtio_vsock_wasm_unrealize(DeviceState *dev)
++{
++    VirtIODevice *vdev = VIRTIO_DEVICE(dev);
++    VirtIOVsockWasm *s = VIRTIO_VSOCK_WASM(dev);
++
++    if (s->rx_timer) {
++        timer_free(s->rx_timer);
++        s->rx_timer = NULL;
++    }
++    virtio_delete_queue(s->rx_vq);
++    virtio_delete_queue(s->tx_vq);
++    virtio_delete_queue(s->event_vq);
++    virtio_cleanup(vdev);
++    wasm_vsock_taken = false;
++}
++
++static Property virtio_vsock_wasm_properties[] = {
++    /* First guest CID (VMADDR_CID_HOST = 2 is the host). The embedder passes
++     * guest-cid=3 explicitly. */
++    DEFINE_PROP_UINT64("guest-cid", VirtIOVsockWasm, guest_cid, 3),
++    DEFINE_PROP_END_OF_LIST(),
++};
++
++static void virtio_vsock_wasm_class_init(ObjectClass *klass, void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(klass);
++    VirtioDeviceClass *vdc = VIRTIO_DEVICE_CLASS(klass);
++
++    device_class_set_props(dc, virtio_vsock_wasm_properties);
++    set_bit(DEVICE_CATEGORY_MISC, dc->categories);
++
++    vdc->realize = virtio_vsock_wasm_realize;
++    vdc->unrealize = virtio_vsock_wasm_unrealize;
++    vdc->get_features = virtio_vsock_wasm_get_features;
++    vdc->get_config = virtio_vsock_wasm_get_config;
++}
++
++static const TypeInfo virtio_vsock_wasm_info = {
++    .name = TYPE_VIRTIO_VSOCK_WASM,
++    .parent = TYPE_VIRTIO_DEVICE,
++    .instance_size = sizeof(VirtIOVsockWasm),
++    .class_init = virtio_vsock_wasm_class_init,
++};
++
++/* ---- PCI proxy (modern-only, like vhost-vsock-pci) ------------------------ */
++
++#define TYPE_VIRTIO_VSOCK_WASM_PCI "virtio-vsock-wasm-pci-base"
++OBJECT_DECLARE_SIMPLE_TYPE(VirtIOVsockWasmPCI, VIRTIO_VSOCK_WASM_PCI)
++
++struct VirtIOVsockWasmPCI {
++    VirtIOPCIProxy parent_obj;
++    VirtIOVsockWasm vdev;
++};
++
++static void virtio_vsock_wasm_pci_realize(VirtIOPCIProxy *vpci_dev, Error **errp)
++{
++    VirtIOVsockWasmPCI *dev = VIRTIO_VSOCK_WASM_PCI(vpci_dev);
++    DeviceState *vdev = DEVICE(&dev->vdev);
++
++    /* vsock is a virtio-1.0-only device (no transitional/legacy variant). */
++    virtio_pci_force_virtio_1(vpci_dev);
++    qdev_realize(vdev, BUS(&vpci_dev->bus), errp);
++}
++
++static void virtio_vsock_wasm_pci_class_init(ObjectClass *klass, void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(klass);
++    VirtioPCIClass *k = VIRTIO_PCI_CLASS(klass);
++    PCIDeviceClass *pcidev_k = PCI_DEVICE_CLASS(klass);
++
++    k->realize = virtio_vsock_wasm_pci_realize;
++    set_bit(DEVICE_CATEGORY_MISC, dc->categories);
++    /* Modern virtio: the PCI device_id is derived as 0x1040 + VIRTIO_ID_VSOCK
++     * by the virtio-pci core; we set only the class. */
++    pcidev_k->revision = 0x00;
++    pcidev_k->class_id = PCI_CLASS_COMMUNICATION_OTHER;
++}
++
++static void virtio_vsock_wasm_pci_instance_init(Object *obj)
++{
++    VirtIOVsockWasmPCI *dev = VIRTIO_VSOCK_WASM_PCI(obj);
++
++    virtio_instance_init_common(obj, &dev->vdev, sizeof(dev->vdev),
++                                TYPE_VIRTIO_VSOCK_WASM);
++}
++
++static const VirtioPCIDeviceTypeInfo virtio_vsock_wasm_pci_info = {
++    .base_name = TYPE_VIRTIO_VSOCK_WASM_PCI,
++    .generic_name = "virtio-vsock-wasm-pci",
++    .instance_size = sizeof(VirtIOVsockWasmPCI),
++    .instance_init = virtio_vsock_wasm_pci_instance_init,
++    .class_init = virtio_vsock_wasm_pci_class_init,
++};
++
++static void virtio_vsock_wasm_register_types(void)
++{
++    type_register_static(&virtio_vsock_wasm_info);
++    virtio_pci_types_register(&virtio_vsock_wasm_pci_info);
++}
++
++type_init(virtio_vsock_wasm_register_types);
 diff --git a/util/main-loop.c b/util/main-loop.c
 --- a/util/main-loop.c
 +++ b/util/main-loop.c

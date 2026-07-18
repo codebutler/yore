@@ -363,7 +363,7 @@
           "path": "js/guest-services.ts",
           "title": "guest-services",
           "blurb": "the desktop's built-in host services on the virtual LAN.",
-          "exports": ["allocCid", "getNinePServer", "ensureGuestServices"]
+          "exports": ["allocCid", "getNinePServer", "buildGuestCtlSeams", "ensureGuestServices"]
         },
         {
           "path": "js/gui-app.ts",

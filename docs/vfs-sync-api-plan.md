@@ -386,10 +386,18 @@ table cross-thread — `wasmMemory` is already a `SharedArrayBuffer` under pthre
   the worker, and SAB is explicitly excluded from the transfer list
   (`wine-worker-shell.ts:1216`). Moving to a live mount changes the boot handoff:
   the worker gets the SAB + servicer wiring instead of a byte payload.
-- **Classic vs module workers** — Wine and TIC-80 use *classic* workers
-  (`importScripts`); the terminal uses module workers. `SyncVfsClient` must be
-  loadable in a classic-worker context (a built/`importScripts`-able copy), not
-  only as an ES module.
+- **Classic vs module workers** — Wine and TIC-80 spawn *classic* workers
+  (`new Worker(url)`, using `importScripts` for the engine glue); the terminal
+  uses module workers and `import`s `SyncVfsClient` directly. A classic worker
+  can't `import` the ES-module client. **Resolution:** convert the engine worker
+  to a **module worker** (`{ type: "module" }`) and load the classic emscripten
+  glue via `fetch(url).then(t => (0,eval)(t))` instead of `importScripts` (module
+  workers lack `importScripts`; indirect-eval runs the classic script in the
+  worker global, the same trick js-dos already uses). Then `SyncVfsClient`
+  imports normally. Risk to verify in-browser: the vendored glue must not itself
+  call `importScripts` (emscripten output generally doesn't). Alternative if a
+  glue resists eval: build a classic-script bundle of the client — avoided unless
+  forced, to keep one source of truth.
 - **Directory caches** — DOSBox caches its host listing; wire the servicer's
   invalidation to the engine's `rescan()` hook (already the `createVfsMirror`
   contract).
@@ -410,6 +418,34 @@ table cross-thread — `wasmMemory` is already a `SharedArrayBuffer` under pthre
 - **Playwright (headless, `--no-sandbox`)** per engine: real save/load, assert the
   bulk copy is gone (memory stays flat on a big folder), and that an external
   Filer edit becomes visible in the running guest (live invalidation).
+
+## Build status
+
+Landed on `claude/vfs-sync-api-ticket-660` (all unit-tested, four gates green):
+
+- **`js/sync-fs/vfs-backing.ts`** — layer ③, `vfsSyncBacking` over `js/vfs`.
+- **`js/sync-fs/emscripten-vfs-fs.ts`** — the `VFSFS` Strategy-A backend.
+- **`js/sync-fs/route-backing.ts`** — `routeByTopSegment` (TIC-80 config split).
+- **`js/kernel/wasi/futex.ts`** — `OP.MOVE` + `SyncVfsClient.move` + servicer case.
+
+The reusable substrate is complete. Remaining for the **TIC-80 first consumer**
+(one atomic, in-browser-verified pass — the engine must not land half-migrated):
+
+1. Convert `tic80-worker.ts` to a **module worker** and load `tic80.js` via
+   `fetch`+eval (see the classic/module-worker note below).
+2. In the worker: at the persist-dir mount, mount `VFSFS` (over a `SyncVfsClient`)
+   instead of IDBFS; delete `readTree`/`postTree`/`fs-*` message handling.
+3. On the host (`engine.ts`): create the SAB + servicer wired to
+   `routeByTopSegment({ main: vfsSyncBacking(vfs, "/Home/TIC-80"), local:
+   vfsSyncBacking(vfs, "/Home/Library/TIC-80"), localNames: {.local,.tic80config} })`;
+   wire `worker.onmessage 'go' → servicer.service()`; delete the shadow `Map` +
+   `diffSnapshots`.
+4. Remove the mirror wiring in `tic80-window.ts` (`createVfsMirror`, the lazy
+   bridge, `mirror.install`).
+5. **Verify headless** (Playwright, SwiftShader): boot, `SAVE` a cart in the
+   console, confirm the file appears live in `/Home/TIC-80` (not via a re-post),
+   relaunch and confirm it loads, and confirm no bulk copy / shadow remains.
+   Screenshots per CLAUDE.md.
 
 ## Risks & open questions
 

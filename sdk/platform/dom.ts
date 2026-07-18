@@ -470,6 +470,12 @@ export class El {
   setScrollTop(top: number): void {
     this.raw.scrollTop = top;
   }
+  scrollWidth(): number {
+    return this.raw.scrollWidth;
+  }
+  setScrollLeft(left: number): void {
+    this.raw.scrollLeft = left;
+  }
 
   // ── pointer-drag (the one capture loop) ──
   /** pointerdown → pointer capture → per-move samples → pointerup/cancel

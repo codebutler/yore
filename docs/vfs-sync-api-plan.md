@@ -223,9 +223,11 @@ capability staging — every consumer gets full live read+write.
 2. ✅ **TIC-80** (live, this branch) — VFSFS at the persist dir; saves write live
    to `/Home/TIC-80`; config routes to hidden `/Home/Library/TIC-80`; shadow
    `Map` + `fs-snapshot` diff + `createVfsMirror` deleted. Headless-verified.
-3. **ScummVM** — mount `VFSFS` for `/Home/Games` (`/vfs`) in the worker, dropping
-   the `readVfsTree` bulk copy. Decide whether saves also move from IDBFS into the
-   VFS (nice-to-have, not required).
+3. ✅ **ScummVM** (live, this branch) — `/vfs` is a VFSFS mount over `/Home/Games`,
+   dropping the `readVfsTree` bulk copy of the game folder; the SAB servicer runs
+   on the host. Saves stay on IDBFS (`/saves`) — unchanged. Boot verified headless
+   (launcher renders through the mount); the interactive Add-Game→`/vfs` read is a
+   preview spot-check (the read/write mechanism itself is TIC-80-verified).
 4. **Wine** — back `GuestFs` with the client; delete `mirror.ts`'s monkey-patch +
    the outbound `persistMirrorOps` path. Handle the watchdog + SAB boot handoff
    (below).

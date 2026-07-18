@@ -498,7 +498,16 @@ export function createWineWorkerDriver(
     };
 
     const mouse = (kind: InputKind, e: MouseEvent): void => {
-      post({ type: "input", hwnd, kind, ...coords(e.clientX, e.clientY), button: e.button });
+      post({
+        type: "input",
+        hwnd,
+        kind,
+        ...coords(e.clientX, e.clientY),
+        button: e.button,
+        // detail>=2 marks the 2nd click of a double-click — the worker folds it
+        // into WM_LBUTTONDBLCLK (listbox folder navigation, drive [Z:] hop).
+        dbl: kind === "down" && e.detail >= 2,
+      });
     };
 
     // Window-level capture during a button-down drag, exactly like the legacy

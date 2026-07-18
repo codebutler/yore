@@ -125,6 +125,10 @@ export interface InputMessage {
   deltaY?: number;
   vk?: number;
   ch?: number;
+  /** A "down" that is the second click of a double-click (DOM `detail >= 2`).
+   *  The worker folds it into a WM_LBUTTONDBLCLK so listbox folder navigation
+   *  (the Open/Save dialog) works in the worker runner, not just main-thread. */
+  dbl?: boolean;
 }
 
 /** pc titlebar × — ask the guest window to close (WM_CLOSE). */

@@ -118,7 +118,7 @@ interface Renderer {
   } | null;
   repaint(): void;
   invalidate(hwnd: number): void;
-  handleMouseDown(x: number, y: number, button: number): void;
+  handleMouseDown(x: number, y: number, button: number, opts?: { doubleClick?: boolean }): void;
   handleMouseMove(x: number, y: number): void;
   handleMouseUp(x: number, y: number, button: number): void;
   handleWheel(x: number, y: number, deltaY: number): void;
@@ -712,7 +712,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // guest z-order so coordinate hit-testing resolves to it.
         const owner = r.windows[msg.hwnd];
         if (owner) owner.zOrder = ++r._nextZ;
-        r.handleMouseDown(gx, gy, msg.button ?? 0);
+        r.handleMouseDown(gx, gy, msg.button ?? 0, { doubleClick: msg.dbl });
         break;
       }
       case "up":

@@ -215,14 +215,14 @@ Ordered by leverage (shared spine first, then the highest-payoff consumers,
 then the ones needing prerequisite work). This is a *dependency* order, not a
 capability staging — every consumer gets full live read+write.
 
-1. **Shared substrate** — extract the FS-op core into `js/sync-fs/`
-   (`SyncVfs` + `move` + change-signal + `SyncVfsClient` + `createServicer`),
-   add `vfsSyncBacking(rootDir)` (servicer↔`js/vfs` adapter, blob cache, inbound
-   invalidation), and the emscripten `VFSFS` backend. The terminal re-imports the
-   moved core unchanged. All bun-testable over `MemVfs`.
-2. **TIC-80** — highest payoff: delete the main-thread shadow `Map` + the
-   per-save full-tree re-post; mount `VFSFS` at the persist dir in
-   `tic80-worker.ts`. Saves become live writes to `/Home/TIC-80`.
+1. ✅ **Shared substrate** — `js/sync-fs/vfs-backing.ts` (`vfsSyncBacking`),
+   `emscripten-vfs-fs.ts` (`VFSFS`), `route-backing.ts` (`routeByTopSegment`),
+   `OP.MOVE` in the futex transport. All bun-tested over `MemVfs`. (The `SyncVfs`
+   core stays in `js/kernel/wasi/` for now — a physical relocation is deferred to
+   avoid churning the terminal; blob cache + inbound invalidation are follow-ups.)
+2. ✅ **TIC-80** (live, this branch) — VFSFS at the persist dir; saves write live
+   to `/Home/TIC-80`; config routes to hidden `/Home/Library/TIC-80`; shadow
+   `Map` + `fs-snapshot` diff + `createVfsMirror` deleted. Headless-verified.
 3. **ScummVM** — mount `VFSFS` for `/Home/Games` (`/vfs`) in the worker, dropping
    the `readVfsTree` bulk copy. Decide whether saves also move from IDBFS into the
    VFS (nice-to-have, not required).
@@ -428,8 +428,18 @@ Landed on `claude/vfs-sync-api-ticket-660` (all unit-tested, four gates green):
 - **`js/sync-fs/route-backing.ts`** — `routeByTopSegment` (TIC-80 config split).
 - **`js/kernel/wasi/futex.ts`** — `OP.MOVE` + `SyncVfsClient.move` + servicer case.
 
-The reusable substrate is complete. Remaining for the **TIC-80 first consumer**
-(one atomic, in-browser-verified pass — the engine must not land half-migrated):
+**TIC-80 is live on this** (the first consumer): its persist dir is now a VFSFS
+mount, carts save straight through to `/Home/TIC-80`, and engine config
+(`.local`/`.tic80config`) routes to a hidden `/Home/Library/TIC-80` via
+`routeByTopSegment`. The classic worker keeps `importScripts(tic80.js)` and pulls
+`SyncVfsClient`/`createVfsFs` in via **dynamic `import()`** (classic workers
+support it — no module-worker/eval-glue conversion needed after all). The
+shadow-`Map` + `fs-snapshot` diff + `createVfsMirror` wiring are deleted. Verified
+headless (SwiftShader): boot through VFSFS, console `save vfstest` → the cart
+appears live in `/Home/TIC-80`, config lands in the hidden Library folder.
+
+Remaining consumers, each its own atomic in-browser-verified pass (the engine
+must not land half-migrated):
 
 1. Convert `tic80-worker.ts` to a **module worker** and load `tic80.js` via
    `fetch`+eval (see the classic/module-worker note below).

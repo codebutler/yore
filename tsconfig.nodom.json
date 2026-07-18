@@ -353,7 +353,6 @@
     "js/apps/terminal/vfs-adapter.js",
     "js/apps/tetris/audio.js",
     "js/apps/tetris/game.js",
-    "js/apps/tic80/fs-snapshot.js",
     "js/apps/tic80/tic80-worker.js",
     "js/apps/turing/index.js",
     "js/apps/viewer/pdf-engine.js",

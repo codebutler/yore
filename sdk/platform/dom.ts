@@ -142,6 +142,17 @@ export class El {
   setHidden(on: boolean): void {
     this.raw.hidden = on;
   }
+  /** Set a `data-*` attribute via the dataset API — `setData("dockTo", v)`
+   *  writes `data-dock-to` (a window frame stamps its identity/dock hints this
+   *  way; the WM/cluster code reads them back). */
+  setData(key: string, value: string): void {
+    this.raw.dataset[key] = value;
+  }
+  /** Dispatch a bubbling-less CustomEvent by name (a window frame announces
+   *  `cb-window-geom-changed` when its geometry settles). */
+  dispatch(event: string): void {
+    this.raw.dispatchEvent(new CustomEvent(event));
+  }
 
   // ── structure ──
   append(child: El): void {

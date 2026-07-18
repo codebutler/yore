@@ -101,6 +101,8 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   (builds tippecanoe from source — not in apt; worldwide NE-10m terrain disc)
 - `atlas-hydro-disc.yml` — `node -e` pointer step (uploads via rclone, not wrangler —
   national NHD can exceed the 300 MiB single-file cap; builds tippecanoe from source)
+- `machines-tools-discs.yml` — `node -e` version-resolve + pointer steps (mirrors
+  virtio-win + spice-guest-tools into R2; uploads via rclone, not wrangler)
 - `atlas-vintage-disc.yml` — `node -e` pointer step (per-year matrix). Uploads via
   rclone now, NOT wrangler — the national disc is multi-GB and `wrangler r2 object
   put` caps single files at 300 MiB; rclone's S3 multipart carries any size (same

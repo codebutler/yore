@@ -33,6 +33,7 @@ import {
   type Placement,
   type ZBand,
 } from "./surface.ts";
+import { viewport } from "../platform/dom.ts";
 
 interface KeyboardModule {
   pushHandler(name: string, handler: (e: KeyboardEvent) => boolean | void): () => void;
@@ -713,7 +714,7 @@ function mountLevel(opts: MountOpts): void {
 
 function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
   const host = ctrl.surface.el;
-  const vp: Viewport = { width: window.innerWidth, height: window.innerHeight };
+  const vp: Viewport = viewport();
   // offsetWidth/Height are layout-based (transform-free) — the menu starts
   // at scale(0.94) so getBoundingClientRect would report the pre-animation
   // size and clamp against the wrong edge.

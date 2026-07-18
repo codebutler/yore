@@ -162,6 +162,58 @@ export class El {
     this.raw.click();
   }
 
+  // ── form controls ──
+  // The live value/checked properties do NOT reflect to content attributes
+  // (once the user edits, `getAttribute` is stale), so these are genuine
+  // property accessors — the reason a form field can't ride on `attr` alone.
+  // `disabled`/`readonly` DO reflect, so those toggle the content attribute
+  // (behaviorally identical, and it keeps the cast surface minimal).
+  /** The control's current value (input / textarea / select / range). */
+  getValue(): string {
+    return (this.raw as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value;
+  }
+  setValue(v: string): void {
+    (this.raw as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value = v;
+  }
+  /** The live checked state (checkbox / radio). */
+  getChecked(): boolean {
+    return (this.raw as HTMLInputElement).checked;
+  }
+  setChecked(on: boolean): void {
+    (this.raw as HTMLInputElement).checked = on;
+  }
+  setDisabled(on: boolean): void {
+    if (on) this.raw.setAttribute("disabled", "");
+    else this.raw.removeAttribute("disabled");
+  }
+  setReadOnly(on: boolean): void {
+    if (on) this.raw.setAttribute("readonly", "");
+    else this.raw.removeAttribute("readonly");
+  }
+  hasAttr(name: string): boolean {
+    return this.raw.hasAttribute(name);
+  }
+  focus(): void {
+    this.raw.focus();
+  }
+  blur(): void {
+    this.raw.blur();
+  }
+  /** Select the whole value (input / textarea) — the "rename this" affordance. */
+  selectAll(): void {
+    (this.raw as HTMLInputElement | HTMLTextAreaElement).select();
+  }
+  /** Place the selection/caret at [start, end] (input / textarea) — caret-to-end
+   *  after an autofocus. */
+  setSelectionRange(start: number, end: number): void {
+    (this.raw as HTMLInputElement | HTMLTextAreaElement).setSelectionRange(start, end);
+  }
+  /** The rendered content height (textarea auto-grow measures this against a
+   *  max, then sets an explicit height). */
+  scrollHeight(): number {
+    return this.raw.scrollHeight;
+  }
+
   // ── measurement / layout reads ──
   /** This element's layout box, viewport-relative (getBoundingClientRect). */
   measure(): Rect {

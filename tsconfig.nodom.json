@@ -328,6 +328,7 @@
     "js/apps/machines/backends/v86-net-bridge.js",
     "js/apps/machines/backends/v86-serial-bridge.js",
     "js/apps/machines/backends/v86-worker.js",
+    "js/apps/machines/backends/vsock-mux.js",
     "js/apps/mail/tray.js",
     "js/apps/mines/index.js",
     "js/apps/page/share.js",

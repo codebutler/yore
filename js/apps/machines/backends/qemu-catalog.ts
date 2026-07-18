@@ -359,6 +359,13 @@ const NATIVE_PROFILES: Profile[] = [
       // guest's spice-vdagent (com.redhat.spice.0). The vendored ui/wasm.c
       // registers a clipboard peer bridging the hub to the browser clipboard.
       clipboard: true,
+      // #644: `/Ctl` over virtio-vsock — a host↔guest desktop-control socket
+      // independent of the NIC/TCP path (guest runs `pcctl open calc` etc.).
+      // OFF until the engine + guest are rebuilt with the vsock device/driver
+      // (see vendor/qemu/SOURCE.md): the committed engine has no
+      // virtio-vsock-wasm device, so enabling it now would fail QEMU at
+      // construction. Flip to `true` here after that rebuild.
+      // ctlVsock: true,
       // argv sans -m (derived from memoryBytes) and -incoming (derived from
       // savedState). -display wasm is the vendored canvas display backend.
       args: [

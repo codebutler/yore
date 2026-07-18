@@ -36,6 +36,7 @@ import { qcodeForKeyEvent } from "./qemu-keymap.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge } from "./v86-serial-bridge.ts";
+import { VsockMux } from "./vsock-mux.ts";
 import type {
   Backend,
   ImageAsset,
@@ -115,6 +116,10 @@ interface QemuConfig {
   net?: boolean;
   guestAgent?: boolean;
   clipboard?: boolean;
+  /** #644: expose /Ctl over virtio-vsock (host↔guest desktop-control socket,
+   *  independent of the NIC/TCP path). Requires an engine + guest built with
+   *  the vsock device/driver — off by default until that rebuild lands. */
+  ctlVsock?: boolean;
   memoryBytes?: number;
   // Absolute pointing: the profile boots with `-usb -device usb-tablet` (x86
   // GUI guests) so the guest cursor tracks the host 1:1 via WASM_INPUT_MOUSE_ABS
@@ -150,6 +155,7 @@ type WorkerToHost =
   | { type: "frame"; bitmap: ImageBitmap; resized?: boolean }
   | SaveResult
   | { type: "net-send"; frame: Uint8Array }
+  | { type: "vsock-out"; packet: Uint8Array }
   | { type: "disk-error"; message: string }
   | { type: "disk-fetch"; phase: string; url: string }
   | { type: "serial-out"; uart: number; data: Uint8Array }
@@ -242,6 +248,31 @@ export const qemuBackend: Backend = {
     // guest after the fact). An idle monitor emits no bytes, so this is free.
     const monBridge = createSerialBridge(postToWorker, MONITOR_CHR_SLOT);
 
+    // vsock /Ctl (#644): the engine's virtio-vsock-wasm device pipes raw vsock
+    // packets through the worker's tx/rx rings; the whole protocol runs here on
+    // the host in VsockMux, and serveCtlVsock binds the desktop-control seams to
+    // it — the SAME seams the TCP transport uses (guest-services), so /Ctl
+    // behaves identically whether a guest reaches it over the NIC or vsock.
+    // Gated: only profiles whose engine+guest carry the vsock device/driver set
+    // config.ctlVsock, so existing guests are untouched.
+    const vsockMux = config.ctlVsock
+      ? new VsockMux({
+          send: (packet) => worker.postMessage({ type: "vsock-in", packet }, [packet.buffer]),
+        })
+      : null;
+    let stopCtlVsock: (() => void) | null = null;
+    if (vsockMux) {
+      // Bind /Ctl asynchronously (the seams pull in the desktop app graph); the
+      // guest can't open a vsock connection until it's fully booted, well after
+      // this resolves.
+      void Promise.all([
+        import("../../../guest-ctl/vsock.ts"),
+        import("../../../guest-services.ts"),
+      ]).then(([{ serveCtlVsock }, { buildGuestCtlSeams }]) => {
+        stopCtlVsock = serveCtlVsock(vsockMux, buildGuestCtlSeams());
+      });
+    }
+
     let bootResolve!: () => void;
     let bootReject!: (err: Error) => void;
     const booted = new Promise<void>((res, rej) => {
@@ -300,6 +331,9 @@ export const qemuBackend: Backend = {
         }
         case "net-send":
           netBridge?.deliver(m.frame);
+          break;
+        case "vsock-out":
+          vsockMux?.deliver(m.packet);
           break;
         case "disk-error":
           // A lazy-disk part fetch failed (e.g. the image host went away) —
@@ -384,6 +418,11 @@ export const qemuBackend: Backend = {
       ...(config.net
         ? ["-netdev", "wasm,id=n0", "-device", `virtio-net-pci,netdev=n0,mac=${nextMac()},romfile=`]
         : []),
+      // virtio-vsock over the wasm ring seam (#644). guest-cid=3 is the first
+      // guest CID (VMADDR_CID_HOST=2). The device sits on the PCI bus; the
+      // guest's stock virtio-vsock driver binds it and exposes AF_VSOCK, over
+      // which pcctl reaches the host's /Ctl listener on CTL_PORT.
+      ...(config.ctlVsock ? ["-device", "virtio-vsock-wasm-pci,guest-cid=3"] : []),
       ...(savedState ? ["-incoming", "file:/state.bin"] : []),
     ];
     const transfer: ArrayBuffer[] = [];
@@ -419,6 +458,7 @@ export const qemuBackend: Backend = {
         pack: config.pack,
         media,
         net: !!config.net,
+        ctlVsock: !!config.ctlVsock,
         chrSlots,
         // The HMP monitor slot: insertCd/ejectCd drive `change`/`eject toolscd`
         // by writing into this chardev's guest-bound ring (#641).
@@ -652,6 +692,8 @@ export const qemuBackend: Backend = {
       },
       async destroy() {
         clearInterval(watchdog);
+        stopCtlVsock?.();
+        vsockMux?.destroy();
         netPort?.detach();
         if (!absPointer) {
           try {

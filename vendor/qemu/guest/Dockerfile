@@ -36,11 +36,19 @@ RUN apt-get update && apt-get install -y qemu-guest-agent && \
     for so in $(ldd /usr/sbin/qemu-ga | grep -o '/[^ )]*'); do \
       mkdir -p "/rootfs$(dirname "$so")" && cp "$so" "/rootfs$so"; \
     done
+# pcctl — the guest-side /Ctl client over virtio-vsock (pc #644). Statically
+# linked so it needs no shared-lib closure of its own. Gives the guest
+# `pcctl open calc` / `notify` / `clipget` / `clipset` against the host's
+# vsock /Ctl listener, independent of the NIC/TCP path.
+COPY ./pcctl.c /pcctl.c
+RUN mkdir -p /rootfs/usr/bin && \
+    x86_64-linux-gnu-gcc -static -O2 -Wall -o /rootfs/usr/bin/pcctl /pcctl.c
 COPY ./rcS /rootfs/etc/init.d/
 COPY ./inittab /rootfs/etc/inittab
 RUN chmod 700 /rootfs/etc/init.d/rcS
-# 16 MB image: busybox (~1 MB static) + qemu-ga with its glibc/glib closure.
-RUN dd if=/dev/zero of=rootfs.bin bs=4M count=4
+# 20 MB image: busybox (~1 MB static) + qemu-ga with its glibc/glib closure +
+# the static pcctl vsock client (#644).
+RUN dd if=/dev/zero of=rootfs.bin bs=4M count=5
 RUN mke2fs -d /rootfs rootfs.bin
 RUN mkdir /out/ && mv rootfs.bin /out/
 

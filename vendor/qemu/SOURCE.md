@@ -115,6 +115,28 @@ Applied to the fork source before building:
   of overhead — unmeasurable next to TCG. The proper upstream fix would be in
   the emscripten futex/pipe layer or a fork bump; the fork itself documents a
   sibling wedge of this class (the `migrate file:` completion hang above).
+- **`hw/virtio/virtio-vsock-wasm.c` (new, #644)** — an in-QEMU **virtio-vsock**
+  device bridging the guest's AF_VSOCK to the embedding JS worker, for the pc
+  desktop-control (`/Ctl`) bridge at parity with the wasm Linux guest's vsock.
+  Mainline only ships vsock as `vhost-vsock` (host-kernel datapath) /
+  `vhost-user-vsock` (external process) — neither exists in the browser
+  sandbox — so this is a fresh, self-contained virtio-vsock device model whose
+  datapath runs in QEMU and is bridged out through **two lock-free rings**
+  carrying RAW vsock packets (44-byte `virtio_vsock_hdr` + payload), the exact
+  `net/wasm.c` shape. It is a DUMB PIPE: the STREAM protocol
+  (handshake/credit/RW/shutdown) lives on the host in JS
+  (`js/apps/machines/backends/vsock-mux.ts`), mirroring how the wasm Linux
+  guest's host-side `VsockVirtioDevice` runs it. Exports:
+  `qemu_wasm_vsock_ring_slots`, `qemu_wasm_vsock_tx_{slot,len,head,set_tail}`
+  (guest→JS), `qemu_wasm_vsock_rx_{full,slot,push}` (JS→guest). The device is a
+  standard `VirtIODevice` (rx/tx/event vqs, `guest_cid` config space,
+  `VIRTIO_ID_VSOCK`) plus a modern-only PCI proxy `virtio-vsock-wasm-pci`.
+  Select with `-device virtio-vsock-wasm-pci,guest-cid=3`. **Its meson wiring
+  is appended by `build-engine.sh` (not a patch hunk)** — a context hunk for
+  `hw/virtio/meson.build` can't be authored reliably from outside a checkout,
+  and one bad hunk would make `git apply` reject the whole patch; the script
+  adds `specific_ss.add(when: 'CONFIG_VIRTIO_PCI', if_true:
+  files('virtio-vsock-wasm.c'))` under a `cpu == 'wasm32'` guard, idempotently.
 - **`qapi/ui.json`** — the `wasm` member on `DisplayType` (what makes
   `-display wasm` parse).
 - **`ui/meson.build` / `net/meson.build`** — compile `ui/wasm.c` when
@@ -154,8 +176,26 @@ pc-VFS mapping for; best-effort, backgrounded); and starts the **stock Ubuntu
 qemu-guest-agent** (binary + its shared-lib closure copied from the
 `qemu-guest-agent` package — the exact artifact a package-manager install
 gives) on the `org.qemu.guest_agent.0` virtio-serial port. Built entirely in
-Docker (`guest/Dockerfile`), output `bzImage` + `rootfs.bin` (16 MB ext2; grew
-from 4 MB for qemu-ga's glibc/glib closure).
+Docker (`guest/Dockerfile`), output `bzImage` + `rootfs.bin` (20 MB ext2; grew
+from 4 MB for qemu-ga's glibc/glib closure, then again for pcctl).
+
+**vsock `/Ctl` (#644):** the config enables `CONFIG_VSOCKETS` +
+`CONFIG_VIRTIO_VSOCKETS` (built-in), and the rootfs ships a small static
+**`pcctl`** (`guest/pcctl.c`) — the guest-side `/Ctl` client over AF_VSOCK
+(`pcctl open calc` / `notify` / `clipget` / `clipset`), reaching the host's
+vsock listener on `VMADDR_CID_HOST:1024` independent of the NIC/TCP path, at
+parity with the wasm Linux guest's pcctl.
+
+**GATED until this rebuild lands.** The host wiring
+(`js/apps/machines/backends/qemu{,-worker,-mux}.ts`) is behind a per-profile
+`config.ctlVsock` flag that is **off in the catalog** — the currently-committed
+engine has no vsock device and the committed guest has no vsock driver, so
+enabling it before the rebuild would fail QEMU at construction (`-device
+virtio-vsock-wasm-pci` unknown) and regress the native x86_64 profile. **After
+rebuilding both engine and guest, activate it** by setting `ctlVsock: true` on
+the native x86_64 profile in `js/apps/machines/backends/qemu-catalog.ts`. The
+transport-neutral protocol core (`vsock-mux.ts`) is unit-tested
+(`vsock-mux.test.ts`) independent of the engine.
 
 ## Rebuild
 

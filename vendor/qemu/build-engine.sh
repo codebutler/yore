@@ -58,6 +58,25 @@ git -C "$WORK/qemu-wasm" apply --check "$SCRIPT_DIR/wasm-display.patch" 2>/dev/n
   git -C "$WORK/qemu-wasm" apply "$SCRIPT_DIR/wasm-display.patch" ||
   echo "(patch already applied)"
 
+# virtio-vsock-wasm.c registration (#644). The wasm-display.patch adds the
+# SOURCE file (a clean new-file hunk), but its meson wiring is appended here
+# rather than as a context hunk in hw/virtio/meson.build — we can't author a
+# reliably-applying context hunk for that file from outside a checkout, and a
+# single bad hunk would make `git apply` reject the WHOLE patch (silently
+# dropping the display backend too). `specific_ss` is the top-level source set
+# every hw/*/meson.build receives; CONFIG_VIRTIO_PCI gates the pci proxy's
+# symbols (and implies CONFIG_VIRTIO). Idempotent.
+VIRTIO_MESON="$WORK/qemu-wasm/hw/virtio/meson.build"
+if ! grep -q 'virtio-vsock-wasm.c' "$VIRTIO_MESON"; then
+  cat >>"$VIRTIO_MESON" <<'MESON'
+
+# virtio-vsock over the wasm ring seam (pc #644) — wasm target only.
+if cpu == 'wasm32'
+  specific_ss.add(when: 'CONFIG_VIRTIO_PCI', if_true: files('virtio-vsock-wasm.c'))
+endif
+MESON
+fi
+
 # meson wrap subprojects can't git-init inside the read-only bind mount, so
 # fetch them on the host at the wrap-pinned revisions (+ packagefiles overlay).
 fetch_subproject() {

@@ -1,25 +1,39 @@
-// wisp-client.ts — a Wisp v1 client that multiplexes TCP and UDP streams over
-// one WebSocket to a third-party Wisp gateway. Pure byte-exact frame codecs
-// (encode*/parseWispFrame) sit at the top and are headless-testable on their
-// own; the WispClient class wires them to an injectable socket, tracks per-
-// stream flow control (the CONTINUE window), and reconnects on drop.
+// wisp-client.ts — a Wisp client that multiplexes TCP and UDP streams over one
+// WebSocket to a third-party Wisp gateway. Speaks v1 and v2: pure byte-exact
+// frame codecs (encode*/parseWispFrame + the v2 INFO/PROTOEXT codecs) sit at the
+// top and are headless-testable on their own; the WispClient class wires them to
+// an injectable socket, runs the v2 handshake when offered (falling back to v1),
+// tracks per-stream flow control (the CONTINUE window), and reconnects on drop.
 //
 // The WebSocket is the ONLY DOM/network dependency, and it is touched only at
 // runtime (inside the default connect factory / a live client), never at module
 // load — so `bun test` imports this module and drives it with a fake socket.
 //
-// Wisp v1 wire format (https://github.com/MercuryWorkshop/wisp-protocol):
+// Wire format (https://github.com/MercuryWorkshop/wisp-protocol):
 //   every packet = [type u8][streamId u32-le][payload…]
 //     CONNECT  0x01  [streamType u8][port u16-le][hostname bytes]   (streamType TCP 0x01 / UDP 0x02)
 //     DATA     0x02  [bytes]
 //     CONTINUE 0x03  [bufferRemaining u32-le]        server→client flow control
 //     CLOSE    0x04  [reason u8]
-//     PROTOEXT 0x05  …                               v2 upgrade offer (ignored by a v1 client)
+//     PROTOEXT 0x05  [major u8][minor u8][extension…]  v2 INFO packet (see below)
+//
+// Wisp v2 handshake (stream 0, https://github.com/MercuryWorkshop/wisp-protocol/tree/v2):
+//   1. server → INFO (PROTOEXT 0x05): its version + supported extensions.
+//   2. client → INFO: our version + the extensions we support (UDP; the
+//      password-auth extension carrying credentials if the server asks for it).
+//   3. server → CONTINUE on stream 0 (accept, with the initial window) or CLOSE
+//      on stream 0 (reject). If the FIRST frame is a CONTINUE instead of an INFO,
+//      the server is v1 and the handshake is skipped.
+//   v2 is opted into by presenting a (non-empty, value-unspecified)
+//   Sec-WebSocket-Protocol; a v1 server ignores it and just sends CONTINUE first.
+//   Extension entry = [id u8][payloadLen u32-le][payload]; UDP=0x01 (no payload),
+//   password-auth=0x02 (server: [required u8]; client: [userLen u8][user][pass]),
+//   MOTD=0x04 (server: utf-8 string).
 //
 // Framing ported from v86 (BSD-2-Clause) src/browser/wisp_network.js
 // (WispNetworkAdapter). Added over upstream: UDP stream type, correct per-
 // stream flow control (upstream shared one global buffer), a clean stream API,
-// and stream teardown on socket drop. See ./PORT.md.
+// stream teardown on socket drop, and the whole v2 handshake. See ./PORT.md.
 
 import { dbg } from "./debug.ts";
 
@@ -34,6 +48,13 @@ export const WISP_TYPE = {
 export const WISP_STREAM_TYPE = {
   TCP: 0x01,
   UDP: 0x02,
+} as const;
+
+/** Wisp v2 extension IDs (the ones we read/write). */
+export const WISP_EXT = {
+  UDP: 0x01,
+  PASSWORD: 0x02,
+  MOTD: 0x04,
 } as const;
 
 /** CLOSE reason codes we originate (superset lives in the Wisp spec). */
@@ -82,6 +103,68 @@ export function encodeClose(streamId: number, reason: number): Uint8Array {
   view.setUint32(1, streamId, true);
   view.setUint8(5, reason);
   return frame;
+}
+
+// --- v2 INFO / PROTOEXT codecs ---------------------------------------------
+
+export interface WispExtension {
+  id: number;
+  payload: Uint8Array;
+}
+
+export interface WispInfo {
+  major: number;
+  minor: number;
+  extensions: WispExtension[];
+}
+
+/** Encode an INFO (PROTOEXT 0x05) packet on stream 0: version + extensions. */
+export function encodeInfo(major: number, minor: number, extensions: WispExtension[]): Uint8Array {
+  let extLen = 0;
+  for (const e of extensions) extLen += 1 + 4 + e.payload.length;
+  const frame = new Uint8Array(5 + 2 + extLen);
+  const view = new DataView(frame.buffer);
+  view.setUint8(0, WISP_TYPE.PROTOEXT);
+  view.setUint32(1, 0, true); // stream 0
+  view.setUint8(5, major);
+  view.setUint8(6, minor);
+  let off = 7;
+  for (const e of extensions) {
+    view.setUint8(off, e.id);
+    view.setUint32(off + 1, e.payload.length, true);
+    frame.set(e.payload, off + 5);
+    off += 5 + e.payload.length;
+  }
+  return frame;
+}
+
+/** Parse an INFO packet's version + extension list. A truncated trailing entry
+ *  is dropped rather than throwing (defensive against a malformed server). */
+export function parseInfo(frame: Uint8Array): WispInfo {
+  const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
+  const major = view.getUint8(5);
+  const minor = view.getUint8(6);
+  const extensions: WispExtension[] = [];
+  let off = 7;
+  while (off + 5 <= frame.byteLength) {
+    const id = view.getUint8(off);
+    const len = view.getUint32(off + 1, true);
+    if (off + 5 + len > frame.byteLength) break; // truncated entry
+    extensions.push({ id, payload: frame.subarray(off + 5, off + 5 + len) });
+    off += 5 + len;
+  }
+  return { major, minor, extensions };
+}
+
+/** Encode the password-auth extension's client payload: [userLen u8][user][pass]. */
+export function encodePasswordAuth(username: string, password: string): Uint8Array {
+  const user = new TextEncoder().encode(username);
+  const pass = new TextEncoder().encode(password);
+  const payload = new Uint8Array(1 + user.length + pass.length);
+  payload[0] = user.length & 0xff; // username is bounded to 255 bytes by the u8 length
+  payload.set(user, 1);
+  payload.set(pass, 1 + user.length);
+  return payload;
 }
 
 export interface WispIncoming {
@@ -144,15 +227,30 @@ export interface WispTimers {
   clear(handle: ReturnType<typeof setTimeout>): void;
 }
 
+/** Credentials for the v2 password-auth extension. */
+export interface WispAuth {
+  username: string;
+  password: string;
+}
+
 export interface WispClientOptions {
   url: string;
-  /** Socket factory — defaults to a real WebSocket. Injected as a fake in tests. */
-  connect?: (url: string) => WispSocket;
+  /** Socket factory — defaults to a real WebSocket. Injected as a fake in tests.
+   *  `subprotocols` is passed to opt into Wisp v2 (its value is unspecified —
+   *  it only has to be present). */
+  connect?: (url: string, subprotocols?: string[]) => WispSocket;
   reconnectMs?: number;
   initialBuffer?: number;
   timers?: WispTimers;
-  /** Notified when the socket connects (true) or drops (false) — lets the UI
-   *  reflect connection state, which flips asynchronously after open(). */
+  /** 2 → request the v2 handshake (present a subprotocol, expect a server INFO;
+   *  still falls back to v1 if the server sends CONTINUE first). Default 1. */
+  wispVersion?: 1 | 2;
+  /** Credentials sent in the client INFO when the server offers/requires
+   *  password auth (v2 only). */
+  auth?: WispAuth;
+  /** Notified when the uplink is ready (handshake complete, true) or drops
+   *  (false) — lets the UI reflect connection state, which flips asynchronously
+   *  after open(). */
   onReady?: (ready: boolean) => void;
 }
 
@@ -161,8 +259,9 @@ const defaultTimers: WispTimers = {
   clear: (h) => clearTimeout(h),
 };
 
-function browserWebSocket(url: string): WispSocket {
-  const ws = new WebSocket(url.replace(/^wisp:\/\//, "ws://").replace(/^wisps:\/\//, "wss://"));
+function browserWebSocket(url: string, subprotocols?: string[]): WispSocket {
+  const wsUrl = url.replace(/^wisp:\/\//, "ws://").replace(/^wisps:\/\//, "wss://");
+  const ws = subprotocols?.length ? new WebSocket(wsUrl, subprotocols) : new WebSocket(wsUrl);
   ws.binaryType = "arraybuffer";
   const sock: WispSocket = {
     get binaryType() {
@@ -213,16 +312,25 @@ class Stream implements WispStream {
   }
 }
 
+/** The Sec-WebSocket-Protocol offered to opt into v2. The spec leaves the value
+ *  unspecified (it only has to be present), so any non-empty token works. */
+const WISP_V2_SUBPROTOCOL = "wisp-v2";
+
 export class WispClient {
   private url: string;
-  private connectFn: (url: string) => WispSocket;
+  private connectFn: (url: string, subprotocols?: string[]) => WispSocket;
   private reconnectMs: number;
   private initialBuffer: number;
   private timers: WispTimers;
+  private wispVersion: 1 | 2;
+  private auth: WispAuth | null;
 
   private socket: WispSocket | null = null;
-  private ready = false;
-  private outbox: Uint8Array[] = []; // frames queued until the socket opens
+  private ready = false; // handshake complete — CONNECTs may flow
+  private handshakeDone = false; // guards the one-time version detection per socket
+  private negotiated: 1 | 2 | null = null; // actual protocol version once known
+  private motd: string | null = null;
+  private outbox: Uint8Array[] = []; // frames queued until the handshake completes
   private streams = new Map<number, Stream>();
   private lastStream = 1; // stream 0 is the reserved control stream
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -235,12 +343,19 @@ export class WispClient {
     this.reconnectMs = opts.reconnectMs ?? DEFAULT_RECONNECT_MS;
     this.initialBuffer = opts.initialBuffer ?? DEFAULT_INITIAL_BUFFER;
     this.timers = opts.timers ?? defaultTimers;
+    this.wispVersion = opts.wispVersion ?? 1;
+    this.auth = opts.auth ?? null;
     this.onReadyCb = opts.onReady ?? null;
     this.registerSocket();
   }
 
   get connected(): boolean {
     return this.ready;
+  }
+
+  /** The MOTD from a v2 server's INFO, if any. */
+  get serverMotd(): string | null {
+    return this.motd;
   }
 
   /** Open a new multiplexed stream to host:port. CONNECT is sent immediately. */
@@ -296,24 +411,88 @@ export class WispClient {
   // --- internal: socket lifecycle --------------------------------------------
 
   private registerSocket(): void {
-    const socket = this.connectFn(this.url);
+    const subprotocols = this.wispVersion === 2 ? [WISP_V2_SUBPROTOCOL] : undefined;
+    const socket = this.connectFn(this.url, subprotocols);
     socket.binaryType = "arraybuffer";
     this.socket = socket;
     this.ready = false;
+    this.handshakeDone = false;
+    this.negotiated = null;
 
     socket.onopen = () => {
-      this.ready = true;
-      const pending = this.outbox;
-      this.outbox = [];
-      dbg("wisp socket open", this.url, "flushing", pending.length, "queued frame(s)");
-      for (const frame of pending) socket.send(frame);
-      this.onReadyCb?.(true);
+      if (this.wispVersion === 2) {
+        // Await the server's first frame: an INFO drives the v2 handshake; a
+        // CONTINUE means the server is actually v1 (fall back).
+        dbg("wisp socket open (v2 requested)", this.url, "awaiting server INFO");
+        return;
+      }
+      // v1: ready to send immediately (v1 servers accept CONNECT before the
+      // leading stream-0 CONTINUE). This is the proven Phase-1 path.
+      this.negotiated = 1;
+      this.markReady();
     };
     socket.onmessage = (ev) => this.onFrame(new Uint8Array(ev.data));
     socket.onclose = () => this.onSocketClosed();
     socket.onerror = () => {
       // A socket error is followed by a close event; handle teardown there.
     };
+  }
+
+  /** Handshake complete — flush queued CONNECTs and mark the uplink ready. */
+  private markReady(): void {
+    if (this.ready) return;
+    this.ready = true;
+    this.handshakeDone = true;
+    const pending = this.outbox;
+    this.outbox = [];
+    dbg(
+      "wisp ready",
+      this.url,
+      `v${this.negotiated ?? "?"}`,
+      "flushing",
+      pending.length,
+      "queued frame(s)",
+    );
+    for (const frame of pending) this.socket?.send(frame);
+    this.onReadyCb?.(true);
+  }
+
+  /** A v2 server INFO arrived — reply with our INFO (UDP + auth if asked). */
+  private handleServerInfo(frame: Uint8Array): void {
+    const info = parseInfo(frame);
+    this.negotiated = 2;
+    let authRequired = false;
+    for (const ext of info.extensions) {
+      if (ext.id === WISP_EXT.PASSWORD && ext.payload.length >= 1)
+        authRequired = ext.payload[0] === 1;
+      else if (ext.id === WISP_EXT.MOTD) this.motd = new TextDecoder().decode(ext.payload);
+    }
+    dbg(
+      "wisp v2 server INFO",
+      `v${info.major}.${info.minor}`,
+      "exts",
+      info.extensions.map((e) => e.id).join(","),
+      "authRequired?",
+      authRequired,
+    );
+    const exts: WispExtension[] = [{ id: WISP_EXT.UDP, payload: new Uint8Array(0) }];
+    if (authRequired || this.auth) {
+      if (!this.auth) {
+        // Server demands auth but we have no credentials — tearing down the
+        // socket surfaces the failure (and reconnects, unless destroyed).
+        dbg("wisp v2: server requires auth but no credentials — closing");
+        this.socket?.close();
+        return;
+      }
+      exts.push({
+        id: WISP_EXT.PASSWORD,
+        payload: encodePasswordAuth(this.auth.username, this.auth.password),
+      });
+    }
+    // The INFO reply must go out now, before ready is set — send it directly
+    // (the socket is open) rather than through the ready-gated rawSend.
+    this.socket?.send(encodeInfo(2, 0, exts));
+    // Now await the server's stream-0 CONTINUE (accept) or CLOSE (reject).
   }
 
   private teardownSocket(): void {
@@ -367,6 +546,12 @@ export class WispClient {
   private onFrame(frame: Uint8Array): void {
     const msg = parseWispFrame(frame);
     switch (msg.type) {
+      case WISP_TYPE.PROTOEXT: {
+        // A v2 server INFO on stream 0 opens the handshake (only meaningful once,
+        // before it completes).
+        if (msg.streamId === 0 && !this.handshakeDone) this.handleServerInfo(frame);
+        break;
+      }
       case WISP_TYPE.DATA: {
         const stream = this.streams.get(msg.streamId);
         stream?.onData?.(msg.data ?? new Uint8Array(0));
@@ -374,9 +559,15 @@ export class WispClient {
       }
       case WISP_TYPE.CONTINUE: {
         if (msg.streamId === 0) {
-          // The initial window advertised for future streams.
+          // The initial window advertised for future streams. The FIRST stream-0
+          // CONTINUE also completes the handshake: for a v1 server it is the
+          // opening frame; for a v2 server it is the accept after our INFO reply.
           dbg("wisp <- CONTINUE stream 0 (initial window)", msg.bufferRemaining);
           this.initialBuffer = msg.bufferRemaining ?? this.initialBuffer;
+          if (!this.handshakeDone) {
+            this.negotiated = this.negotiated ?? 1;
+            this.markReady();
+          }
         } else {
           const stream = this.streams.get(msg.streamId);
           if (stream) {
@@ -388,6 +579,13 @@ export class WispClient {
       }
       case WISP_TYPE.CLOSE: {
         dbg("wisp <- CLOSE stream", msg.streamId, "reason", msg.reason);
+        if (msg.streamId === 0) {
+          // A stream-0 CLOSE is a connection-level rejection (e.g. bad auth).
+          // Drop the socket; onclose reconnects unless we've been destroyed.
+          dbg("wisp: server rejected connection (stream-0 CLOSE)", "reason", msg.reason);
+          this.socket?.close();
+          break;
+        }
         const stream = this.streams.get(msg.streamId);
         if (stream && !stream.closed) {
           stream.closed = true;
@@ -397,7 +595,6 @@ export class WispClient {
         break;
       }
       default:
-        // PROTOEXT (v2 upgrade offer) is ignored by this v1 client; v2 lands in Phase 2.
         break;
     }
   }

@@ -2895,12 +2895,11 @@
         {
           "path": "js/vnet/wan/config.ts",
           "title": "config",
-          "blurb": "wan0 uplink addressing + Phase-1 persistence.",
+          "blurb": "wan0 uplink addressing + persistence.",
           "exports": [
             "WAN_ROUTER_IP",
             "WAN_ROUTER_MAC",
             "WAN_DNS_UPSTREAM",
-            "DEFAULT_WISP_URL",
             "loadWanPrefs",
             "saveWanPrefs",
             "macBytes",
@@ -2918,6 +2917,19 @@
           "title": "dns",
           "blurb": "a minimal DNS A-record client for forwarding guest lookups over the wan uplink.",
           "exports": ["encodeQuery", "parseFirstA"]
+        },
+        {
+          "path": "js/vnet/wan/providers.ts",
+          "title": "providers",
+          "blurb": "the Wisp gateway provider registry.",
+          "exports": [
+            "PUTER_API_ORIGIN",
+            "resolvePuter",
+            "WAN_PROVIDERS",
+            "DEFAULT_PROVIDER_ID",
+            "getProvider",
+            "providerIdForUrl"
+          ]
         },
         {
           "path": "js/vnet/wan/slirp.ts",
@@ -2953,14 +2965,18 @@
         {
           "path": "js/vnet/wan/wisp-client.ts",
           "title": "wisp-client",
-          "blurb": "a Wisp v1 client that multiplexes TCP and UDP streams over one WebSocket to a third-party Wisp gateway.",
+          "blurb": "a Wisp client that multiplexes TCP and UDP streams over one WebSocket to a third-party Wisp gateway.",
           "exports": [
             "WISP_TYPE",
             "WISP_STREAM_TYPE",
+            "WISP_EXT",
             "WISP_CLOSE",
             "encodeConnect",
             "encodeData",
             "encodeClose",
+            "encodeInfo",
+            "parseInfo",
+            "encodePasswordAuth",
             "parseWispFrame",
             "WispClient"
           ]

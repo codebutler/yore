@@ -160,6 +160,10 @@ export function createWineWorkerDriver(
   // always present. A `go` message names which drive's SAB has the pending op.
   let servicer: { service: () => Promise<void> } | null = null;
   let hostServicer: { service: () => Promise<void> } | null = null;
+  // Unsubscribe the servicers' read-caches from external VFS changes (a file
+  // edited in another app) — called at teardown so the closures don't leak.
+  let unsubExeCache: (() => void) | null = null;
+  let unsubHostCache: (() => void) | null = null;
   let primaryAssigned = false;
   const views = new Map<number, ShellView>();
   let bootSettle: { resolve: () => void; reject: (err: Error) => void } | null = null;
@@ -1211,12 +1215,22 @@ export function createWineWorkerDriver(
       let sab: SharedArrayBuffer | undefined;
       if (input.mirrorDir) {
         sab = createSab();
-        servicer = createServicer(sab, vfsSyncBacking(vfs, input.mirrorDir));
+        const backing = vfsSyncBacking(vfs, input.mirrorDir);
+        servicer = createServicer(sab, backing);
+        // Evict the read-cache when the exe folder changes under us (another app
+        // editing the same file); the guest's own writes stay self-consistent.
+        unsubExeCache = vfs.subscribe(input.mirrorDir, (e) => {
+          if (e.path) backing.invalidatePath(e.path);
+        });
       }
       // The Z:\ drive is a live window onto pc's /Home — always available, even
       // from a read-only exe location, so a guest can Open/Save across the host.
       const hostSab = createSab();
-      hostServicer = createServicer(hostSab, vfsSyncBacking(vfs, "/Home"));
+      const hostBacking = vfsSyncBacking(vfs, "/Home");
+      hostServicer = createServicer(hostSab, hostBacking);
+      unsubHostCache = vfs.subscribe("/Home", (e) => {
+        if (e.path) hostBacking.invalidatePath(e.path);
+      });
 
       // Native mode: the guest screen == the real pc desktop, kept in sync
       // across viewport resizes (future maximizes fill the new size).
@@ -1301,6 +1315,10 @@ export function createWineWorkerDriver(
       clearInterval(clipHostWatch);
       clipHostWatch = null;
     }
+    unsubExeCache?.();
+    unsubExeCache = null;
+    unsubHostCache?.();
+    unsubHostCache = null;
     hangHooks.delete(hangHook);
     releaseAudio();
     if (onResize) {

@@ -13,8 +13,9 @@
 //   - forwards DOM input as canvas-local device px (or absolute pc-desktop
 //     coords in native mode, whose mapping is window-independent) — the guest
 //     mapping, Win32 modal blocking, and z-raise all live worker-side.
-//   - persists the worker's captured guest-C:\ writes (mirror-ops → the
-//     shared persistMirrorOps) and registry/INI write-throughs (storage-set).
+//   - services the worker's synchronous guest-C:\ write-through (#660: the "go"
+//     futex wake → the async-VFS servicer) and registry/INI write-throughs
+//     (storage-set).
 //   - watchdogs the worker's heartbeat — the actual deliverable of #594: a
 //     wedged guest program freezes ITS worker, never the tab, and the shell
 //     offers "End Program" / "Wait" instead of the desktop dying with it.
@@ -34,8 +35,10 @@ import { alertDialog, confirmDialog } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
 import { readBlob, write as vfsWrite } from "../../vfs/index.ts";
+import * as vfs from "../../vfs/index.ts";
+import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
+import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
-import { persistMirrorOps } from "../../wasm-fs/index.ts";
 import { buildGuestFrame } from "./view.ts";
 import {
   keepForBrowser,
@@ -54,7 +57,6 @@ import {
   type ExitedMessage,
   type InputKind,
   type MainToWorker,
-  type MirrorOpsMessage,
   type ViewOpenMessage,
   type WorkerToMain,
 } from "./worker/protocol.ts";
@@ -110,14 +112,6 @@ function desktopSize(): { w: number; h: number } {
   };
 }
 
-// Mirror rel paths come from the worker (untrusted once it runs guest code):
-// confine them to plain descending paths before they touch the VFS — no
-// absolute paths, no backslashes, no "."/".." (or empty) segments.
-function isSafeRel(rel: string): boolean {
-  if (typeof rel !== "string" || !rel || rel.startsWith("/") || rel.includes("\\")) return false;
-  return rel.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
-}
-
 // One pc cb-window presenting one guest top-level window. lastW/lastH are the
 // tracked logical (device-px) canvas size — the ONLY size source after the
 // canvas transfers its control (the element's width/height attrs are frozen
@@ -159,7 +153,11 @@ export function createWineWorkerDriver(
   let exited = false;
   let tornDown = false;
   let exeName = "program.exe";
-  let mirrorDir: string | undefined;
+  // #660: the write-through servicer. When the exe's folder is writable, the
+  // worker's SyncVfsClient blocks on Atomics.wait over a shared SAB while this
+  // services each guest write/delete/rename against the async desktop VFS (no
+  // debounced mirror). null for a read-only location (transient C:\, no persist).
+  let servicer: { service: () => Promise<void> } | null = null;
   let primaryAssigned = false;
   const views = new Map<number, ShellView>();
   let bootSettle: { resolve: () => void; reject: (err: Error) => void } | null = null;
@@ -1021,16 +1019,6 @@ export function createWineWorkerDriver(
     }
   }
 
-  // ── Persistence relays ────────────────────────────────────────────────────
-
-  function onMirrorOps(m: MirrorOpsMessage): void {
-    if (!mirrorDir) return; // read-only location — transient C:\ only
-    const writes = m.writes.filter((wr) => isSafeRel(wr.rel));
-    const deletes = m.deletes.filter(isSafeRel);
-    if (!writes.length && !deletes.length) return;
-    void persistMirrorOps(mirrorDir, { writes, deletes });
-  }
-
   // ── Message dispatch ──────────────────────────────────────────────────────
 
   function dispatch(m: WorkerToMain): void {
@@ -1101,8 +1089,14 @@ export function createWineWorkerDriver(
       case "dropdown":
         onDropdown(m);
         break;
-      case "mirror-ops":
-        onMirrorOps(m); // still handled after teardown — the shutdown flush
+      case "go":
+        // #660: the worker's SyncVfsClient is parked on Atomics.wait for a
+        // write/delete/rename — service it against the async VFS and notify
+        // back. Servicing IS liveness: a worker blocked on FS I/O is making
+        // progress, so reset the watchdog beat so a slow write never looks like
+        // a hang. Stays wired after teardown so the shutdown flush drains.
+        lastBeat = performance.now();
+        void servicer?.service();
         break;
       case "storage-set":
         // Registry/INI write-through — validate the prefix main-side so a
@@ -1168,7 +1162,6 @@ export function createWineWorkerDriver(
     if (booted) return;
     booted = true;
     exeName = input.name;
-    mirrorDir = input.mirrorDir;
     try {
       cb.onStatus("Starting worker…");
       const apiTable = await ensureApiTable();
@@ -1199,6 +1192,17 @@ export function createWineWorkerDriver(
         /* disabled storage — boot with an empty registry */
       }
 
+      // #660 write-through: a writable exe folder gets a live servicer over a
+      // shared SAB; the worker persists guest writes synchronously through it
+      // instead of the old debounced mirror-ops. A read-only location gets no
+      // servicer (transient C:\). The SAB is shared by structured clone, not
+      // transferred (a SharedArrayBuffer isn't transferable).
+      let sab: SharedArrayBuffer | undefined;
+      if (input.mirrorDir) {
+        sab = createSab();
+        servicer = createServicer(sab, vfsSyncBacking(vfs, input.mirrorDir));
+      }
+
       // Native mode: the guest screen == the real pc desktop, kept in sync
       // across viewport resizes (future maximizes fill the new size).
       const screen = native ? desktopSize() : { w: GUEST_W, h: GUEST_H };
@@ -1220,6 +1224,7 @@ export function createWineWorkerDriver(
         winver: input.winver,
         dlls: input.dlls,
         mirror: !!input.mirrorDir,
+        sab,
         mode,
         screen,
         wasmModule: cachedWasmModule,
@@ -1297,9 +1302,10 @@ export function createWineWorkerDriver(
     running = false;
     settleBootResolve(); // never leave a caller awaiting a torn-down boot
     if (worker && !exited) {
-      // Graceful: let the worker flush its mirror (trailing mirror-ops still
-      // dispatch — onmessage stays wired) and reply shutdown-done; terminate
-      // after SHUTDOWN_GRACE_MS either way.
+      // Graceful: let the worker flush any still-open files through the
+      // write-through servicer (its "go" wakes keep dispatching — onmessage
+      // stays wired) and reply shutdown-done; terminate after
+      // SHUTDOWN_GRACE_MS either way.
       post({ type: "shutdown" });
       shutdownTimer = setTimeout(() => {
         shutdownTimer = null;

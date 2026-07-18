@@ -2,12 +2,14 @@
 // vendor/tic80/. Single cb-window that boots straight into the TIC-80 console.
 // This is an sdk/gui toolkit app: index.ts (lifecycle, DOM-free), view.ts
 // (window UI, DOM-free — just the letterboxed stage host), and tic80-window.ts
-// (the DOM-owning wasm host + VFS-mirror driver behind the view's `.hostEl()`
-// host). engine.js / tic80-worker.js / fs-snapshot.js stay `.js` modules.
+// (the DOM-owning wasm host + servicer driver behind the view's `.hostEl()`
+// host). engine.ts (host servicer) + tic80-worker.ts (the engine worker) round
+// it out.
 //
-// The console's filesystem is bridged to the VFS folder /Home/TIC-80 (seeded at
-// boot, mirrored live both ways). Opening a .tic cartridge routes to openFile,
-// which reboots the runtime and loads+runs the cart. The classic-script SDL glue
+// The console's filesystem IS the VFS folder /Home/TIC-80, live: TIC-80's
+// persist dir is a VFSFS mount serviced by engine.ts (#660), so carts read/write
+// straight through. Opening a .tic cartridge routes to openFile, which reboots
+// the runtime and loads+runs the cart. The classic-script SDL glue
 // is shared with DOOM/ScummVM, so boot claims the emscripten slot (see
 // js/emscripten-slot.js) — enforced in the driver's boot().
 

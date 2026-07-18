@@ -229,7 +229,17 @@ function syncSaves(done) {
 }
 
 async function boot(msg) {
-  const { base, args, games, dataFiles, userFiles } = msg;
+  const { base, args, games, dataFiles } = msg;
+  // Live VFSFS mount for /vfs (#660): a classic worker can't static-import, so
+  // dynamic-import the sync-VFS client and build it over the shared SAB. The
+  // client blocks THIS worker on Atomics.wait while the host services the async
+  // VFS — no bulk copy of the game folder.
+  const here = self.location.href;
+  const [{ SyncVfsClient }, { createVfsFs }] = await Promise.all([
+    import(new URL("../../kernel/wasi/futex.ts", here).href),
+    import(new URL("../../sync-fs/emscripten-vfs-fs.ts", here).href),
+  ]);
+  const client = new SyncVfsClient(msg.sab, { onGo: () => self.postMessage({ type: "go" }) });
   offscreen = msg.canvas;
   // SDL looks the canvas up by id ("#canvas"); an OffscreenCanvas has no id and
   // no getBoundingClientRect/style. Stub them so the codemod's
@@ -285,20 +295,11 @@ async function boot(msg) {
       }
       FS.mkdir("/data");
       dataFiles.forEach((name, i) => FS.createDataFile("/data", name, dataBytes[i], true, false));
-      // User games from /Home/Games (read on the host, passed in) → /vfs.
-      if (userFiles && userFiles.length) {
-        FS.mkdir("/vfs");
-        for (const uf of userFiles) {
-          // flat one-level write is enough for the launcher's Add Game browser
-          const parts = uf.path.split("/").filter(Boolean);
-          let dir = "/vfs";
-          for (let i = 0; i < parts.length - 1; i++) {
-            dir += "/" + parts[i];
-            if (!FS.analyzePath(dir).exists) FS.mkdir(dir);
-          }
-          FS.createDataFile(dir, parts[parts.length - 1], uf.bytes, true, false);
-        }
-      }
+      // User games: mount /vfs as a LIVE view of /Home/Games (#660). The host
+      // services reads over the SAB, so game data is read on demand instead of
+      // bulk-copied into MEMFS at boot.
+      FS.mkdir("/vfs");
+      FS.mount(createVfsFs(FS, client), {}, "/vfs");
       // Persistent saves + config: IDBFS at /saves, restored before main runs.
       FS.mkdir("/saves");
       FS.mount(FS.filesystems.IDBFS, {}, "/saves");

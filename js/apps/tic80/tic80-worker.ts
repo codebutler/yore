@@ -263,104 +263,19 @@ async function typeKeys(text) {
   }
 }
 
-// ───────────────────────── filesystem / persist mirror ───────────────────────
+// ───────────────────────── filesystem (live VFSFS, #660) ─────────────────────
+// TIC-80's persist dir is no longer an IDBFS snapshot + a host-side shadow
+// mirror: at the mount point we mount VFSFS (js/sync-fs/emscripten-vfs-fs.ts),
+// whose node_ops/stream_ops call a synchronous SyncVfsClient that blocks on
+// Atomics.wait while the host services the async desktop VFS. So carts save
+// straight through to /Home/TIC-80 (engine.ts routes engine config —
+// .local/.tic80config — to a hidden /Home/Library/TIC-80 instead). No IDBFS,
+// no syncfs tree-posting, no inbound fs-* messages.
 let vmFS = null;
 let persistDir = null;
-let syncing = false;
-const EXCLUDE_TOP = new Set([".local", ".tic80config"]);
-const isHidden = (n) => n.startsWith(".");
-
-function fsMkdirp(dir) {
-  const parts = dir.split("/").filter(Boolean);
-  let cur = "";
-  for (const p of parts) {
-    cur += "/" + p;
-    try {
-      vmFS.stat(cur);
-    } catch {
-      try {
-        vmFS.mkdir(cur);
-      } catch {}
-    }
-  }
-}
-function rmrf(abs) {
-  let st;
-  try {
-    st = vmFS.stat(abs);
-  } catch {
-    return;
-  }
-  if (vmFS.isDir(st.mode)) {
-    for (const n of vmFS.readdir(abs)) {
-      if (n === "." || n === "..") continue;
-      rmrf(abs + "/" + n);
-    }
-    try {
-      vmFS.rmdir(abs);
-    } catch {}
-  } else {
-    try {
-      vmFS.unlink(abs);
-    } catch {}
-  }
-}
-// Walk the persist dir → [ [rel, Uint8Array], ... ] (excludes hidden/engine top).
-function readTree() {
-  const out = [];
-  const walk = (rel) => {
-    const abs = rel ? persistDir + "/" + rel : persistDir;
-    let names;
-    try {
-      names = vmFS.readdir(abs);
-    } catch {
-      return;
-    }
-    for (const name of names) {
-      if (name === "." || name === "..") continue;
-      if (!rel && (isHidden(name) || EXCLUDE_TOP.has(name))) continue;
-      const childRel = rel ? rel + "/" + name : name;
-      let st;
-      try {
-        st = vmFS.stat(persistDir + "/" + childRel);
-      } catch {
-        continue;
-      }
-      if (vmFS.isDir(st.mode)) walk(childRel);
-      else {
-        try {
-          out.push([childRel, vmFS.readFile(persistDir + "/" + childRel)]);
-        } catch {}
-      }
-    }
-  };
-  walk("");
-  return out;
-}
-function postTree(kind) {
-  if (!persistDir) return;
-  const tree = readTree();
-  self.postMessage({ type: kind, tree }, tree.map(([, b]) => b.buffer).filter(Boolean));
-}
-function flushSaves(done) {
-  if (!vmFS || syncing) {
-    done && done();
-    return;
-  }
-  syncing = true;
-  try {
-    vmFS.syncfs(false, () => {
-      syncing = false;
-      done && done();
-    });
-  } catch {
-    syncing = false;
-    done && done();
-  }
-}
 
 // ───────────────────────── boot ───────────────────────────────────────────────
-function boot(msg) {
+async function boot(msg) {
   const base = msg.base;
   offscreen = msg.canvas;
   offscreen.id = "canvas";
@@ -384,6 +299,18 @@ function boot(msg) {
     configurable: true,
   });
 
+  // Dynamic-import the sync-VFS client (ES modules). A classic worker can't
+  // static-`import`, but dynamic import() works — resolve from this worker's URL
+  // (no import.meta in a classic worker). The SW transpiles the .ts on the fly.
+  const here = self.location.href;
+  const [{ SyncVfsClient }, { createVfsFs }] = await Promise.all([
+    import(new URL("../../kernel/wasi/futex.ts", here).href),
+    import(new URL("../../sync-fs/emscripten-vfs-fs.ts", here).href),
+  ]);
+  // The client blocks THIS worker on Atomics.wait; onGo wakes the host servicer
+  // (the main thread services the async VFS and Atomics.notify's us back).
+  const client = new SyncVfsClient(msg.sab, { onGo: () => self.postMessage({ type: "go" }) });
+
   self.Module = {
     canvas: offscreen,
     arguments: [],
@@ -406,6 +333,7 @@ function boot(msg) {
     return;
   }
   vmFS = self.FS;
+  const vfsFs = createVfsFs(vmFS, client);
 
   // Register the OffscreenCanvas with the glue's selector map (no codemod
   // needed — the prebuilt uses specialHTMLTargets; getCanvasElementSize also
@@ -414,36 +342,19 @@ function boot(msg) {
     for (const k of ["#canvas", "canvas", "#tic80-canvas", "tic80-canvas"])
       self.specialHTMLTargets[k] = offscreen;
 
-  // TIC-80's only vmFS.mount is the IDBFS persist dir — capture wherever its C
-  // code points it (an XDG path) instead of hardcoding.
-  const origMount = vmFS.mount.bind(FS);
+  // TIC-80's only vmFS.mount is its persist dir (an XDG path chosen by its C
+  // code). Intercept that one mount and mount VFSFS there instead of IDBFS, so
+  // the persist dir is a LIVE view of the desktop VFS — carts read/write
+  // straight through, no snapshot. syncfs is left untouched: VFSFS defines no
+  // syncfs, so TIC-80's boot syncfs(true) / per-save syncfs(false) find nothing
+  // to flush and call back immediately (the VFS is already the store).
+  const origMount = vmFS.mount.bind(vmFS);
   vmFS.mount = (type, opts, dir) => {
-    if (dir && dir !== "/" && !persistDir) persistDir = String(dir).replace(/\/+$/, "");
-    return origMount(type, opts, dir);
-  };
-  // syncfs(true) hydrates once at startup → post the tree + persist-ready (the
-  // host applies the cart seed via fs-write). syncfs(false) after each save →
-  // post the tree (the host diffs → mirrors changed carts to the VFS).
-  let hydrated = false;
-  const origSyncfs = vmFS.syncfs.bind(FS);
-  vmFS.syncfs = (populate, callback) => {
-    if (typeof populate === "function") {
-      callback = populate;
-      populate = false;
+    if (dir && dir !== "/" && !persistDir) {
+      persistDir = String(dir).replace(/\/+$/, "");
+      return origMount(vfsFs, {}, dir);
     }
-    return origSyncfs(populate, (err) => {
-      try {
-        callback?.(err);
-      } catch (e) {
-        if (e !== "unwind") throw e;
-      } finally {
-        if (err) self.postMessage({ type: "err", text: "syncfs: " + err });
-        else if (populate && !hydrated && persistDir) {
-          hydrated = true;
-          postTree("persist-ready");
-        } else if (!populate && persistDir) postTree("fstree");
-      }
-    });
+    return origMount(type, opts, dir);
   };
 }
 
@@ -451,7 +362,11 @@ self.onmessage = async (e) => {
   const m = e.data;
   switch (m.type) {
     case "boot":
-      boot(m);
+      try {
+        await boot(m);
+      } catch (err) {
+        self.postMessage({ type: "err", text: "BOOT FAILED: " + ((err && err.message) || err) });
+      }
       break;
     case "input":
       try {
@@ -461,25 +376,12 @@ self.onmessage = async (e) => {
     case "keys":
       typeKeys(m.text);
       break;
-    case "fs-write":
-      if (persistDir && m.rel) {
-        try {
-          fsMkdirp((persistDir + "/" + m.rel).split("/").slice(0, -1).join("/"));
-          vmFS.writeFile(persistDir + "/" + m.rel, m.bytes);
-        } catch {}
-      }
-      break;
-    case "fs-remove":
-      if (persistDir && m.rel) rmrf(persistDir + "/" + m.rel);
-      break;
-    case "fs-mkdir":
-      if (persistDir && m.rel) fsMkdirp(persistDir + "/" + m.rel);
-      break;
     case "quit":
+      // Writes are live (VFSFS) — nothing to flush; just stop audio.
       try {
         audioDriver && audioDriver.stop();
       } catch {}
-      flushSaves(() => self.postMessage({ type: "quit-done" }));
+      self.postMessage({ type: "quit-done" });
       break;
   }
 };

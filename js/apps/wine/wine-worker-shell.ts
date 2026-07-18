@@ -153,11 +153,13 @@ export function createWineWorkerDriver(
   let exited = false;
   let tornDown = false;
   let exeName = "program.exe";
-  // #660: the write-through servicer. When the exe's folder is writable, the
-  // worker's SyncVfsClient blocks on Atomics.wait over a shared SAB while this
-  // services each guest write/delete/rename against the async desktop VFS (no
-  // debounced mirror). null for a read-only location (transient C:\, no persist).
+  // #660: the FS servicers the worker's SyncVfsClients block on. `servicer`
+  // (C:\) persists guest writes against the exe's folder — null for a read-only
+  // location (transient C:\, no persist). `hostServicer` (Z:\) serves live
+  // reads+writes against /Home so the guest can browse the host in place; it's
+  // always present. A `go` message names which drive's SAB has the pending op.
   let servicer: { service: () => Promise<void> } | null = null;
+  let hostServicer: { service: () => Promise<void> } | null = null;
   let primaryAssigned = false;
   const views = new Map<number, ShellView>();
   let bootSettle: { resolve: () => void; reject: (err: Error) => void } | null = null;
@@ -496,7 +498,16 @@ export function createWineWorkerDriver(
     };
 
     const mouse = (kind: InputKind, e: MouseEvent): void => {
-      post({ type: "input", hwnd, kind, ...coords(e.clientX, e.clientY), button: e.button });
+      post({
+        type: "input",
+        hwnd,
+        kind,
+        ...coords(e.clientX, e.clientY),
+        button: e.button,
+        // detail>=2 marks the 2nd click of a double-click — the worker folds it
+        // into WM_LBUTTONDBLCLK (listbox folder navigation, drive [Z:] hop).
+        dbl: kind === "down" && e.detail >= 2,
+      });
     };
 
     // Window-level capture during a button-down drag, exactly like the legacy
@@ -1090,13 +1101,13 @@ export function createWineWorkerDriver(
         onDropdown(m);
         break;
       case "go":
-        // #660: the worker's SyncVfsClient is parked on Atomics.wait for a
-        // write/delete/rename — service it against the async VFS and notify
+        // #660: a worker SyncVfsClient is parked on Atomics.wait for an FS op —
+        // service the matching drive's SAB against the async VFS and notify
         // back. Servicing IS liveness: a worker blocked on FS I/O is making
-        // progress, so reset the watchdog beat so a slow write never looks like
-        // a hang. Stays wired after teardown so the shutdown flush drains.
+        // progress, so reset the watchdog beat so a slow op never looks like a
+        // hang. Stays wired after teardown so the shutdown flush drains.
         lastBeat = performance.now();
-        void servicer?.service();
+        void (m.drive === "z" ? hostServicer : servicer)?.service();
         break;
       case "storage-set":
         // Registry/INI write-through — validate the prefix main-side so a
@@ -1195,13 +1206,17 @@ export function createWineWorkerDriver(
       // #660 write-through: a writable exe folder gets a live servicer over a
       // shared SAB; the worker persists guest writes synchronously through it
       // instead of the old debounced mirror-ops. A read-only location gets no
-      // servicer (transient C:\). The SAB is shared by structured clone, not
+      // servicer (transient C:\). SABs are shared by structured clone, not
       // transferred (a SharedArrayBuffer isn't transferable).
       let sab: SharedArrayBuffer | undefined;
       if (input.mirrorDir) {
         sab = createSab();
         servicer = createServicer(sab, vfsSyncBacking(vfs, input.mirrorDir));
       }
+      // The Z:\ drive is a live window onto pc's /Home — always available, even
+      // from a read-only exe location, so a guest can Open/Save across the host.
+      const hostSab = createSab();
+      hostServicer = createServicer(hostSab, vfsSyncBacking(vfs, "/Home"));
 
       // Native mode: the guest screen == the real pc desktop, kept in sync
       // across viewport resizes (future maximizes fill the new size).
@@ -1225,6 +1240,7 @@ export function createWineWorkerDriver(
         dlls: input.dlls,
         mirror: !!input.mirrorDir,
         sab,
+        hostSab,
         mode,
         screen,
         wasmModule: cachedWasmModule,

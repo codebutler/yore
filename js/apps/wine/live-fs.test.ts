@@ -4,7 +4,13 @@
 // so we can assert exactly what lands on the pc side.
 
 import { test, expect } from "bun:test";
-import { wrapVfsWriteThrough, type LiveGuestFs, type WriteThroughClient } from "./live-fs.ts";
+import {
+  wrapVfsWriteThrough,
+  wrapLiveFs,
+  type LiveGuestFs,
+  type WriteThroughClient,
+  type HostFsClient,
+} from "./live-fs.ts";
 
 // ── Faithful mini VirtualFS ──────────────────────────────────────────────────
 function makeVfs(): LiveGuestFs {
@@ -38,12 +44,48 @@ function makeVfs(): LiveGuestFs {
     return s.slice(0, idx);
   };
 
+  const fileName = (p: string): string => {
+    const s = p.length > 3 && p.endsWith("\\") ? p.slice(0, -1) : p;
+    const idx = s.lastIndexOf("\\");
+    return idx >= 0 ? s.slice(idx + 1) : s;
+  };
+
   const vfs = {
     files,
     dirs,
     handles,
     _normPath: norm,
-    _resolvePath: norm, // tests pass absolute c:\ paths already
+    _resolvePath: norm, // tests pass absolute c:\ / z:\ paths already
+    _parentDir: parentDir,
+    _fileName: fileName,
+    // Vendored VirtualFS parity (the read path the Z:\ drive drives).
+    getFileAttributes(path: string): number {
+      const n = norm(path);
+      if (dirs.has(n)) return 0x10;
+      const e = files.get(n);
+      return e ? e.attrs || 0x80 : 0xffffffff;
+    },
+    findFirstFile(pattern: string): { handle: number; entry: unknown } {
+      const n = norm(pattern);
+      const dir = parentDir(n);
+      const pat = fileName(n);
+      const rx = new RegExp(
+        "^" + pat.replace(/\./g, "\\.").replace(/\*/g, ".*").replace(/\?/g, ".") + "$",
+        "i",
+      );
+      const results: Array<{ name: string; size: number; attrs: number }> = [];
+      for (const [p, e] of files) {
+        if (parentDir(p) === dir && rx.test(fileName(p))) {
+          results.push({ name: fileName(p), size: e.data.length, attrs: e.attrs || 0x80 });
+        }
+      }
+      for (const d of dirs) {
+        if (parentDir(d) === dir && d !== dir && rx.test(fileName(d))) {
+          results.push({ name: fileName(d), size: 0, attrs: 0x10 });
+        }
+      }
+      return results.length ? { handle: 1, entry: results[0] } : { handle: 0, entry: null };
+    },
     createFile(path: string, access: number, creation: number): number {
       const n = norm(path);
       const exists = files.has(n);
@@ -322,4 +364,190 @@ test("client errors do not crash the guest op", () => {
   const r = vfs.writeFile(h, new Uint8Array([1]), 1);
   expect(r.ok).toBe(true); // in-memory write succeeded
   expect(() => vfs.closeHandle(h)).not.toThrow(); // flush swallowed the failure
+});
+
+// ── Z:\ (host /Home) live drive ──────────────────────────────────────────────
+// A real-case in-memory VFS behind a HostFsClient, so we can prove case
+// resolution ("Documents" vs the guest's lowercase "documents"), lazy read
+// hydration, and write-through with no exclusions.
+function makeHostClient(capacity = 1024): HostFsClient & {
+  store: Map<string, Uint8Array>;
+  dirSet: Set<string>;
+  seedFile(rel: string, bytes: Uint8Array): void;
+  seedDir(rel: string): void;
+  reads: number;
+} {
+  const store = new Map<string, Uint8Array>(); // real-case rel → bytes
+  const dirSet = new Set<string>();
+  const relOf = (p: string): string => p.replace(/^\/+/, "");
+  const parentOf = (rel: string): string => {
+    const i = rel.lastIndexOf("/");
+    return i < 0 ? "" : rel.slice(0, i);
+  };
+  const childName = (rel: string, dir: string): string => (dir ? rel.slice(dir.length + 1) : rel);
+  const self = {
+    store,
+    dirSet,
+    capacity,
+    reads: 0,
+    seedFile(rel: string, bytes: Uint8Array) {
+      store.set(rel, bytes);
+      for (let p = parentOf(rel); p; p = parentOf(p)) dirSet.add(p);
+    },
+    seedDir(rel: string) {
+      for (let p = rel; p; p = parentOf(p)) dirSet.add(p);
+    },
+    stat(rel: string) {
+      const r = relOf(rel);
+      if (r === "" || dirSet.has(r)) return { type: "dir" as const, size: 0 };
+      const b = store.get(r);
+      return b ? { type: "file" as const, size: b.length } : null;
+    },
+    list(rel: string) {
+      const dir = relOf(rel);
+      const out: Array<{ name: string; type: "file" | "dir" }> = [];
+      for (const f of store.keys())
+        if (parentOf(f) === dir) out.push({ name: childName(f, dir), type: "file" });
+      for (const d of dirSet)
+        if (parentOf(d) === dir) out.push({ name: childName(d, dir), type: "dir" });
+      return out;
+    },
+    read(rel: string, offset: number, length: number) {
+      self.reads++;
+      const b = store.get(relOf(rel)) ?? new Uint8Array(0);
+      return b.slice(offset, Math.min(b.length, offset + length));
+    },
+    write(rel: string, offset: number, bytes: Uint8Array) {
+      const r = relOf(rel);
+      const existing = store.get(r) ?? new Uint8Array(0);
+      const out = new Uint8Array(Math.max(existing.length, offset + bytes.length));
+      out.set(existing);
+      out.set(bytes, offset);
+      store.set(r, out);
+      for (let p = parentOf(r); p; p = parentOf(p)) dirSet.add(p);
+    },
+    truncate(rel: string, size: number) {
+      const r = relOf(rel);
+      const existing = store.get(r) ?? new Uint8Array(0);
+      const out = new Uint8Array(size);
+      out.set(existing.subarray(0, Math.min(existing.length, size)));
+      store.set(r, out);
+    },
+    remove(rel: string) {
+      const r = relOf(rel);
+      store.delete(r);
+      dirSet.delete(r);
+    },
+    mkdir(rel: string) {
+      self.seedDir(relOf(rel));
+    },
+    move(src: string, dst: string) {
+      const s = relOf(src);
+      const d = relOf(dst);
+      const b = store.get(s);
+      if (b) {
+        store.set(d, b);
+        store.delete(s);
+      }
+    },
+  };
+  return self;
+}
+
+// Enumerating Z:\ lists /Home live and injects its entries into the vendored Map.
+test("Z: findFirstFile hydrates /Home into the guest Map", () => {
+  const vfs = makeVfs();
+  const host = makeHostClient();
+  host.seedDir("Documents");
+  host.seedFile("readme.txt", new Uint8Array([1]));
+  wrapLiveFs(vfs, { host });
+
+  const first = vfs.findFirstFile("z:\\*");
+  expect(first.handle).not.toBe(0); // something enumerated
+  // Injected with lowercase keys (guest convention); the drive root is registered.
+  expect(vfs.dirs.has("z:\\documents")).toBe(true);
+  expect(vfs.files.has("z:\\readme.txt")).toBe(true);
+  expect(vfs.dirs.has("z:\\")).toBe(true);
+});
+
+// Opening a Z: file pulls its real bytes in (case-resolved through the client).
+test("Z: OPEN_EXISTING hydrates real bytes with case resolution", () => {
+  const vfs = makeVfs();
+  const host = makeHostClient();
+  host.seedFile("Documents/Report.txt", new Uint8Array([10, 20, 30])); // real case
+  wrapLiveFs(vfs, { host });
+
+  // Guest opens the lowercase path — resolves to /Home/Documents/Report.txt.
+  const h = vfs.createFile("z:\\documents\\report.txt", 0, 3 /* OPEN_EXISTING */);
+  expect(h).not.toBe(0);
+  expect(Array.from(vfs.files.get("z:\\documents\\report.txt")!.data)).toEqual([10, 20, 30]);
+});
+
+// A file larger than one SAB round hydrates via a read loop.
+test("Z: large file hydrates via chunked reads", () => {
+  const vfs = makeVfs();
+  const host = makeHostClient(4); // tiny capacity forces multiple reads
+  const big = new Uint8Array(10);
+  for (let i = 0; i < 10; i++) big[i] = i + 1;
+  host.seedFile("big.bin", big);
+  wrapLiveFs(vfs, { host });
+
+  vfs.createFile("z:\\big.bin", 0, 3);
+  expect(Array.from(vfs.files.get("z:\\big.bin")!.data)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  expect(host.reads).toBeGreaterThan(1); // looped under capacity
+});
+
+// getFileAttributes reports live dir/file existence for un-hydrated Z: paths.
+test("Z: getFileAttributes hydrates existence", () => {
+  const vfs = makeVfs();
+  const host = makeHostClient();
+  host.seedDir("Programs");
+  host.seedFile("note.txt", new Uint8Array([1]));
+  wrapLiveFs(vfs, { host });
+
+  expect(vfs.getFileAttributes("z:\\programs")).toBe(0x10); // directory
+  expect(vfs.getFileAttributes("z:\\note.txt")).not.toBe(0xffffffff); // exists
+  expect(vfs.getFileAttributes("z:\\nope.txt")).toBe(0xffffffff); // absent
+});
+
+// A Z: save persists to /Home under the real parent case, no exclusions.
+test("Z: write-through persists to /Home (real dir case, no exclusions)", () => {
+  const vfs = makeVfs();
+  const host = makeHostClient();
+  host.seedDir("Documents");
+  host.seedDir("windows"); // a real /Home/windows folder (created by the user)
+  wrapLiveFs(vfs, { host });
+
+  // New file in the (real-case) Documents folder.
+  let h = vfs.createFile("z:\\documents\\out.txt", 0, 2 /* CREATE_ALWAYS */);
+  vfs.writeFile(h, new Uint8Array([7, 8, 9]), 3);
+  vfs.closeHandle(h);
+  expect(Array.from(host.store.get("Documents/out.txt")!)).toEqual([7, 8, 9]);
+
+  // A "windows"-named path is NOT excluded on Z: (that MIRROR_EXCLUDE filter is
+  // C:-only — on the host drive it's an ordinary /Home/windows folder).
+  h = vfs.createFile("z:\\windows\\ok.txt", 0, 2);
+  vfs.writeFile(h, new Uint8Array([1]), 1);
+  vfs.closeHandle(h);
+  expect(host.store.has("windows/ok.txt")).toBe(true);
+});
+
+// With both drives, C: and Z: route to their own clients independently.
+test("C: and Z: route to separate clients", () => {
+  const vfs = makeVfs();
+  const exe = makeClient();
+  const host = makeHostClient();
+  wrapLiveFs(vfs, { exe, host });
+
+  let h = vfs.createFile("c:\\prog.cfg", 0, 2);
+  vfs.writeFile(h, new Uint8Array([1]), 1);
+  vfs.closeHandle(h);
+  h = vfs.createFile("z:\\host.cfg", 0, 2);
+  vfs.writeFile(h, new Uint8Array([2]), 1);
+  vfs.closeHandle(h);
+
+  expect(exe.store.has("prog.cfg")).toBe(true);
+  expect(exe.store.has("host.cfg")).toBe(false);
+  expect(host.store.has("host.cfg")).toBe(true);
+  expect(host.store.has("prog.cfg")).toBe(false);
 });

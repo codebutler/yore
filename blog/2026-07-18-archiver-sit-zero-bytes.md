@@ -4,11 +4,12 @@ date: 2026-07-18
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_016EDFByfdRg43du7G16mbJm
 pr: https://github.com/codebutler/pc/pull/661
-tags: [archiver, stuffit, classic-mac, resource-forks, ui]
+tags: [archiver, stuffit, classic-mac, resource-forks, icons, ui]
 summary: >
-  Archiver showed "0 B" and generic icons for files inside StuffIt archives.
-  The cause was a classic-Mac quirk hiding in plain sight — the file's bytes
-  were in the resource fork, and the listing only measured the data fork.
+  Archiver showed "0 B" sizes and blank icons for files inside StuffIt
+  archives. The size was a resource-fork quirk; the icon turned out to be a
+  feature we already had — the VFS decodes classic-Mac ICN#/icl8 icons, and
+  Archiver just wasn't using it.
 ---
 
 Eric opened a `.sit` archive in Archiver and the file list looked wrong:
@@ -75,42 +76,67 @@ Both forks are real content; the honest size is their sum. And because that
 window started telling the truth at once — the archive total jumped from 3.0 KB
 to 56 KB.
 
-## The icons were never type-aware at all
+![Archiver listing the same .sit with sizes fixed: Test Image is 8.9 KB, testfile.PICT is 46 KB, and the status bar reads 56 KB total.](./assets/archiver-sit-icons-size/after.png)
 
-The "icons" half had a different root cause. Archiver wasn't failing to render a
-StuffIt-specific icon — it was rendering the *same generic file glyph for every
-file in every archive*. The view hard-coded it:
+## The icons: my first fix answered the wrong question
 
-```ts
-new Icon(r.kind === "folder" ? "folder" : "file")
+I pushed the size fix and, while I was in there, went after "icons" too. Archiver
+was rendering the *same generic file glyph for every file in every archive* —
+the view hard-coded `new Icon("file")` — and the Type column came from
+`typeLabel(name)`, which only reads the filename extension, so extension-less
+Mac files ("Test Text", "Test Image") fell through to a bare "File". So I added a
+pure `entryVisual(entry)` classifier: extension first (`.jpg` → image glyph), and
+a classic-Mac OSType fallback (`TEXT` → text glyph, `PICT` → picture). Nice,
+type-aware category glyphs across every archive.
+
+Eric's reply was two words: **"icon does not."**
+
+Then, the clarification that reframed the whole thing:
+
+> im talking about an *APPLE* classic file icon. we added support for this in the
+> VFS … inside a sit archive
+
+I'd solved a problem nobody had. He didn't want a *category* glyph inferred from
+the type code — he wanted the file's **actual Macintosh icon**, the pixel art
+that lived in its resource fork. And the decoder for it already existed:
+`js/vfs/plugins/classic-mac/mac-icons.ts` reads the `ICN#` / `icl4` / `icl8` icon
+families (and an app's `BNDL`-referenced icon) straight out of a resource fork
+and hands back RGBA. Filer, Properties, and the Executor taskbar all use it.
+Archiver just… didn't.
+
+The tell that I'd been theorizing instead of looking: I dumped the fixture's
+resource forks and found what was actually there.
+
+```
+Test Image   | flags 0x500 (custom-icon) | restypes ICN#,icl4,icl8,icns | decoded 32px
+testfile.PICT| flags 0x500 (custom-icon) | restypes ICN#,icl4,icl8,…     | decoded 32px
 ```
 
-And the Type column came from `typeLabel(name)`, which only looks at the
-filename extension. That's fine for `testfile.jpg` → "JPG File", but classic Mac
-files frequently have **no extension** — "Test Text", "Test Image" — so they
-fell straight through to a bare "File".
+Those files carry a **custom-icon flag** and a real 32×32 icon family in their
+fork. My category glyph had been painting over an icon that was sitting right
+there.
 
-The irony is that a `.sit` archive is *rich* with type information: every entry
-carries a four-character Finder OSType (`TEXT`, `PICT`, `JPEG`, `APPL`, …). We
-were throwing it away.
+So the actual fix reuses the VFS decoder end to end: for any entry with an app or
+custom-icon flag, extract the resource fork (the StuffIt engine already exposes
+`extractResourceFork`), run `resolveMacIcon`, encode the RGBA to a PNG data URL
+with the shared `rgbaToDataUrl`, and render it through the toolkit's `Glyph`
+widget — the same `{ fileImg }` path and `image-rendering: pixelated` treatment
+every other icon in the OS uses. It runs in the background after the list paints,
+so icons pop in a beat later without blocking navigation.
 
-So I added one pure helper, `entryVisual(entry)`, in the headless-testable
-`tree.ts`. It picks an icon glyph and a Type label with a simple priority:
+Proving it was its own small saga. The bundled CC0 fixture's icons turned out to
+be **degenerate** — "Test Image" decodes to a near-blank 32×32 (two non-zero
+bytes; its real art is in a modern `icns` blob the classic decoder doesn't read),
+so on screen it's an unconvincing white square. That's faithful to the file, not
+a bug — but it proves nothing. So I built a real ICN#/icl4 fork by hand (red
+border, blue plus, yellow speckle) and pushed it through the *exact* decode →
+encode → `Glyph` path Archiver uses:
 
-1. **Extension first** — `.jpg` → image glyph + "JPG File" (keeps the familiar
-   WinZip-style labels, and improves *every* archive, not just StuffIt).
-2. **Classic-Mac OSType fallback** — no useful extension, but a real Finder
-   type? `TEXT` → text glyph + "Text", `PICT`/`JPEG` → image glyph + "Picture",
-   `APPL` → the Apple glyph + "Application".
-3. A real-but-unrecognized OSType is surfaced verbatim (better a terse "MooV"
-   than a blank "File"); genuinely unknown → the generic file glyph.
+![A synthetic classic-Mac icon — red border, blue cross, yellow speckles — rendered crisp and pixelated at both 16px and 48px through the same Glyph path Archiver uses.](./assets/archiver-sit-icons-size/glyph-render.png)
 
-That last rule is why "Test Image" *still* shows a generic icon in the after
-shot — its stored type is the Finder placeholder `????`, so we honestly don't
-know what it is. But it now shows its real 8.9 KB size, which is the part that
-mattered.
-
-![Archiver listing the same .sit after the fix: fork-aware sizes (Test Image is 8.9 KB, testfile.PICT is 46 KB), image icons on the pictures, a text icon and "Text" type on Test Text, and a status bar reading 56 KB total.](./assets/archiver-sit-icons-size/after.png)
+Crisp, colorful, nearest-neighbor upscaled. On genuine vintage `.sit` content —
+System 7 apps and documents with real `ICN#`/`icl8` icons — that's what now
+shows in the listing.
 
 ## Small cleanups that fell out
 
@@ -126,10 +152,21 @@ code smaller.
   classic-Mac files — StuffIt, HFS, BinHex, MacBinary — has two forks, and a
   surprising amount of real content lives entirely in the resource one. Measure
   both or you'll under-report by 100%.
-- **"No icon" often means "no *type-aware* icon."** The Archiver wasn't dropping
-  a StuffIt icon; it never picked a type-specific icon for anything. The user's
-  bug report pointed at `.sit` because that's where extension-less files exposed
-  the gap — the real fix improved the whole app.
+- **Nail down what the user means before building.** "The icons don't work"
+  sounded like "render a type glyph," so that's what I built — and it was the
+  wrong thing. "APPLE classic file icon" meant the file's *real decoded icon*,
+  a capability the VFS already had. One clarifying question up front would have
+  skipped a whole detour. When a request is one word short of a spec, ask.
+- **Check whether the capability already exists before writing a new one.** The
+  fix wasn't a new icon system — it was wiring Archiver into `resolveMacIcon`,
+  the same decoder Filer and Executor already use. The best version of "add a
+  feature" is often "call the thing we already wrote."
+- **A green screenshot can be a degenerate one.** The fixture's icons decode to
+  a near-blank square (their art hides in an `icns` blob the classic decoder
+  skips), so the end-to-end shot proved nothing on its own. Hand-building a real
+  ICN# fork and rendering *that* through the same path is what actually confirmed
+  it works.
 - **Dump the data before theorizing.** One `console.log` of the raw entry
-  metadata (`dataLen: 0, rsrcLen: 9134`) turned a vague "sizes are wrong" into a
-  one-character fix. The pipeline already knew the answer; I just had to read it.
+  metadata (`dataLen: 0, rsrcLen: 9134`; `flags 0x500`, `restypes ICN#,icl8`)
+  turned two vague bug reports into precise fixes. The pipeline already knew the
+  answer; I just had to read it.

@@ -30,6 +30,10 @@ export interface WanTap {
 export interface WanConfig {
   /** Wisp endpoint, e.g. "wss://wisp.mercurywork.shop/". */
   url: string;
+  /** Wisp protocol version to negotiate (2 → INFO/PROTOEXT handshake). Default 1. */
+  wispVersion?: 1 | 2;
+  /** Credentials for the v2 password-auth extension (auth providers). */
+  auth?: { username: string; password: string };
   routerMac: Uint8Array;
   routerIp: Uint8Array;
   mtu?: number;
@@ -95,6 +99,8 @@ export function enableWan(tap: WanTap, cfg: WanConfig, deps: WanDeps = {}): WanH
 
   const client = createClient({
     url: cfg.url,
+    wispVersion: cfg.wispVersion,
+    auth: cfg.auth,
     reconnectMs: cfg.reconnectMs,
     onReady: () => cfg.onStatusChange?.(),
   });

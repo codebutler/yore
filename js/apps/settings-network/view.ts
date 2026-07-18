@@ -52,6 +52,7 @@ import {
   loadWan,
   saveWan,
   WAN_PROVIDERS,
+  getProvider,
   type NetFormFields,
 } from "./store.ts";
 
@@ -86,6 +87,7 @@ interface VnetStatus {
   leases: VnetLease[];
   services: VnetService[];
   wan?: VnetWanStatus | null;
+  wanError?: string | null;
 }
 const readStatus = (): VnetStatus => getStatus() as VnetStatus;
 
@@ -251,9 +253,11 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     enableCheck.checked(isEnabled());
     const wp = loadWan();
     wanEnabled.set(wp.enabled);
-    wanUrl.set(wp.url);
+    wanProvider.set(wp.provider);
+    wanToken.set(wp.credentials?.password ?? "");
     wanCheck.checked(wp.enabled);
-    providerSelect.value(wp.url);
+    providerSelect.value(wp.provider);
+    tokenInput.value(wp.credentials?.password ?? "");
     wanError.set("");
     validation.set("");
     saveStatus.set("");
@@ -541,20 +545,32 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
 
   const wanInit = loadWan();
   const wanEnabled = signal(wanInit.enabled);
-  const wanUrl = signal(wanInit.url);
+  const wanProvider = signal(wanInit.provider);
+  const wanToken = signal(wanInit.credentials?.password ?? "");
   const wanError = signal("");
+
+  const selectedProvider = computed(() => getProvider(wanProvider.get()));
+  const providerNote = computed(() => selectedProvider.get()?.note ?? "");
+  const needsToken = computed(() => !!selectedProvider.get()?.requiresAuth);
 
   const wanCheck = new Checkbox()
     .m(0)
     .checked(wanInit.enabled)
     .onChange((on) => void onToggleWan(on));
-  const providerSelect = new Select(WAN_PROVIDERS.map((p) => ({ value: p.url, label: p.label })))
-    .value(wanInit.url)
-    .onChange((url) => void onSelectProvider(url));
+  const providerSelect = new Select(WAN_PROVIDERS.map((p) => ({ value: p.id, label: p.label })))
+    .value(wanInit.provider)
+    .onChange((id) => void onSelectProvider(id));
+  const tokenInput = new Input()
+    .placeholder("Paste your API token")
+    .value(wanInit.credentials?.password ?? "")
+    .onInput((v) => wanToken.set(v))
+    .onBlur(() => void onEditToken());
 
   const wanStatusText = computed(() => {
-    const w = vstatus.get().wan;
+    const s = vstatus.get();
+    const w = s.wan;
     if (!isEnabled()) return "Enable the virtual network (General tab) to route traffic.";
+    if (s.wanError) return s.wanError;
     if (!w || !w.up) return "Uplink off.";
     const flows = w.tcpFlows + w.udpFlows;
     return w.connected
@@ -562,14 +578,21 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       : "Connecting to the gateway…";
   });
   const wanDotColor = computed(() => {
-    const w = vstatus.get().wan;
+    const s = vstatus.get();
+    if (s.wanError) return accent(0.9);
+    const w = s.wan;
     if (w?.connected) return success(1);
     return w?.up ? accent(0.6) : fg(0.3);
   });
 
   async function persistWan(): Promise<void> {
     wanError.set("");
-    const err = await saveWan({ enabled: wanEnabled.get(), url: wanUrl.get() });
+    const token = wanToken.get().trim();
+    const err = await saveWan({
+      enabled: wanEnabled.get(),
+      provider: wanProvider.get(),
+      credentials: needsToken.get() && token ? { username: "", password: token } : undefined,
+    });
     if (err) wanError.set(err);
     renderStatus();
   }
@@ -577,9 +600,14 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     wanEnabled.set(on);
     await persistWan();
   }
-  async function onSelectProvider(url: string): Promise<void> {
-    wanUrl.set(url);
+  async function onSelectProvider(id: string): Promise<void> {
+    wanProvider.set(id);
+    // Turning on an auth provider with no token yet is inert (resolve fails
+    // cleanly); persist so the choice sticks and any error surfaces.
     if (wanEnabled.get()) await persistWan();
+  }
+  async function onEditToken(): Promise<void> {
+    if (wanEnabled.get() && needsToken.get()) await persistWan();
   }
 
   const internetPanel = new Box()
@@ -603,13 +631,28 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       groupBox("Gateway")
         .child(alignedRows([["Provider:", providerSelect]]))
         .child(
+          // The credential row appears only for a provider that needs a token.
+          new Box()
+            .flexCol()
+            .bindVisible(needsToken)
+            .child(alignedRows([["Token:", tokenInput]])),
+        )
+        .child(
+          new Span()
+            .size(11)
+            .color(fg(0.6))
+            .mT(2)
+            .bindText(providerNote)
+            .bindVisible(computed(() => !!providerNote.get())),
+        )
+        .child(
           new Notice("info")
             .size(11)
             .padY(4)
             .padX(8)
             .mT(2)
             .text(
-              "Off-LAN traffic is terminated locally and re-originated as Wisp streams to the selected public gateway. The relay carries your traffic; end-to-end TLS keeps content encrypted. Demo servers are best-effort.",
+              "Off-LAN traffic is terminated locally and re-originated as Wisp streams to the selected gateway. The relay carries your traffic; end-to-end TLS keeps content encrypted. Demo servers are best-effort.",
             ),
         ),
     )

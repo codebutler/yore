@@ -74,15 +74,16 @@ describe("configToFields", () => {
 });
 
 describe("wan uplink", () => {
-  test("WAN_PROVIDERS lists the demo gateways with wss URLs", () => {
-    expect(WAN_PROVIDERS.map((p) => p.id)).toEqual(["demo-mercury", "demo-anura"]);
-    expect(WAN_PROVIDERS.every((p) => p.url.startsWith("wss://"))).toBe(true);
+  test("WAN_PROVIDERS lists the demo gateways plus Puter", () => {
+    expect(WAN_PROVIDERS.map((p) => p.id)).toEqual(["demo-mercury", "demo-anura", "puter"]);
+    // Only Puter needs a credential; the demos are anonymous.
+    expect(WAN_PROVIDERS.filter((p) => p.requiresAuth).map((p) => p.id)).toEqual(["puter"]);
   });
 
-  test("loadWan defaults to disabled + the first demo endpoint", () => {
+  test("loadWan defaults to disabled + the first (default) provider", () => {
     memStore.clear();
     const prefs = loadWan();
     expect(prefs.enabled).toBe(false);
-    expect(prefs.url).toBe(WAN_PROVIDERS[0].url);
+    expect(prefs.provider).toBe(WAN_PROVIDERS[0].id);
   });
 });

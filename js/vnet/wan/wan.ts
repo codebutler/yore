@@ -34,6 +34,9 @@ export interface WanConfig {
   mtu?: number;
   reconnectMs?: number;
   idleMs?: number;
+  /** Called when the uplink connects/drops so the UI can refresh its status
+   *  (connection state flips asynchronously after enableWan returns). */
+  onStatusChange?: () => void;
 }
 
 /** The subset of WispClient wan.ts drives — swapped for a fake in tests. */
@@ -75,7 +78,11 @@ export function enableWan(tap: WanTap, cfg: WanConfig, deps: WanDeps = {}): WanH
   const setIntervalFn = deps.setInterval ?? ((fn, ms) => setInterval(fn, ms));
   const clearIntervalFn = deps.clearInterval ?? ((h) => clearInterval(h));
 
-  const client = createClient({ url: cfg.url, reconnectMs: cfg.reconnectMs });
+  const client = createClient({
+    url: cfg.url,
+    reconnectMs: cfg.reconnectMs,
+    onReady: () => cfg.onStatusChange?.(),
+  });
 
   const writer = tap.writable.getWriter();
   let up = true;

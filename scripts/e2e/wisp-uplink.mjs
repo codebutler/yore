@@ -1,0 +1,63 @@
+#!/usr/bin/env bun
+// Manual e2e for the wan0 Wisp uplink — drives the REAL Wisp client against a
+// live public demo relay (Mercury by default) and fetches from the real
+// internet: a TCP HTTP request and a UDP DNS query. Proves the wisp-client +
+// dns codec + a real Wisp v1 server end-to-end.
+//
+// NOT a CI test: it hits a third-party server (flaky, unavailable offline), and
+// CI's HTTP proxy doesn't tunnel WebSocket upgrades. Run it by hand from a host
+// with direct egress:
+//
+//   bun scripts/e2e/wisp-uplink.mjs [wss://wisp.mercurywork.shop/]
+//
+// Note: a browser behind an upgrade-blocking proxy (e.g. the CI/agent sandbox)
+// can't open the WebSocket — bun's WebSocket connects directly, which is why
+// this runs under bun rather than Playwright.
+
+import { WispClient } from "../../js/vnet/wan/wisp-client.ts";
+import { encodeQuery, parseFirstA } from "../../js/vnet/wan/dns.ts";
+
+const URL = process.argv[2] || "wss://wisp.mercurywork.shop/";
+const concat = (arr) => {
+  const total = arr.reduce((s, a) => s + a.length, 0);
+  const out = new Uint8Array(total);
+  let i = 0;
+  for (const a of arr) {
+    out.set(a, i);
+    i += a.length;
+  }
+  return out;
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failures = 0;
+const check = (name, ok, detail) => {
+  console.log(`${ok ? "✓" : "✗"} ${name}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) failures++;
+};
+
+console.log(`Connecting to ${URL} …`);
+const client = new WispClient({ url: URL });
+for (let i = 0; i < 50 && !client.connected; i++) await sleep(100);
+check("WebSocket connected to the Wisp relay", client.connected);
+
+// --- TCP: HTTP/1.0 GET to example.com:80 over a Wisp TCP stream ---
+const tcpChunks = [];
+const tcp = client.open("tcp", "example.com", 80);
+tcp.onData = (d) => tcpChunks.push(new Uint8Array(d));
+tcp.send(new TextEncoder().encode("GET / HTTP/1.0\r\nHost: example.com\r\n\r\n"));
+await sleep(5000);
+const httpText = new TextDecoder().decode(concat(tcpChunks));
+check("TCP: real HTTP response received", /^HTTP\/1\.[01] \d{3}/.test(httpText), httpText.split("\r\n")[0]);
+
+// --- UDP: DNS A query for example.com to 1.1.1.1:53 over a Wisp UDP stream ---
+const dnsChunks = [];
+const udp = client.open("udp", "1.1.1.1", 53);
+udp.onData = (d) => dnsChunks.push(new Uint8Array(d));
+udp.send(encodeQuery("example.com"));
+await sleep(3000);
+const answer = dnsChunks.length ? parseFirstA(concat(dnsChunks)) : null;
+check("UDP: DNS A record resolved", !!answer?.ip, answer ? `example.com → ${answer.ip}` : "no reply");
+
+client.destroy();
+console.log(failures ? `\n${failures} check(s) failed.` : "\nAll checks passed.");
+process.exit(failures ? 1 : 0);

@@ -205,6 +205,24 @@ test("a socket drop fails live streams and schedules a reconnect", () => {
   expect(sockets.length).toBe(2); // a fresh socket was created
 });
 
+test("onReady fires true on open and false on an unexpected drop", () => {
+  const sock = new FakeSocket();
+  const { timers } = makeTimers();
+  const events: boolean[] = [];
+  const client = new WispClient({
+    url: "wss://x",
+    connect: () => sock,
+    timers,
+    onReady: (r) => events.push(r),
+  });
+  expect(events).toEqual([]); // not yet open
+  sock.open();
+  expect(events).toEqual([true]);
+  expect(client.connected).toBe(true);
+  sock.drop();
+  expect(events).toEqual([true, false]);
+});
+
 test("destroy() cancels reconnect and closes the socket", () => {
   const sock = new FakeSocket();
   const { timers, pending } = makeTimers();

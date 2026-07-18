@@ -260,6 +260,11 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
       url: wanPrefs.url,
       routerMac: macBytes(WAN_ROUTER_MAC),
       routerIp: ipBytes(WAN_ROUTER_IP),
+      // Re-announce vnet state when the uplink connects/drops so the control
+      // panel's status stops reading "Connecting…" once the socket is up.
+      onStatusChange: () => {
+        if (enabled) announce();
+      },
     });
   }
 

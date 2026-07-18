@@ -149,6 +149,9 @@ export interface WispClientOptions {
   reconnectMs?: number;
   initialBuffer?: number;
   timers?: WispTimers;
+  /** Notified when the socket connects (true) or drops (false) — lets the UI
+   *  reflect connection state, which flips asynchronously after open(). */
+  onReady?: (ready: boolean) => void;
 }
 
 const defaultTimers: WispTimers = {
@@ -222,6 +225,7 @@ export class WispClient {
   private lastStream = 1; // stream 0 is the reserved control stream
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private destroyed = false;
+  private onReadyCb: ((ready: boolean) => void) | null;
 
   constructor(opts: WispClientOptions) {
     this.url = opts.url;
@@ -229,6 +233,7 @@ export class WispClient {
     this.reconnectMs = opts.reconnectMs ?? DEFAULT_RECONNECT_MS;
     this.initialBuffer = opts.initialBuffer ?? DEFAULT_INITIAL_BUFFER;
     this.timers = opts.timers ?? defaultTimers;
+    this.onReadyCb = opts.onReady ?? null;
     this.registerSocket();
   }
 
@@ -298,6 +303,7 @@ export class WispClient {
       const pending = this.outbox;
       this.outbox = [];
       for (const frame of pending) socket.send(frame);
+      this.onReadyCb?.(true);
     };
     socket.onmessage = (ev) => this.onFrame(new Uint8Array(ev.data));
     socket.onclose = () => this.onSocketClosed();
@@ -323,8 +329,10 @@ export class WispClient {
   }
 
   private onSocketClosed(): void {
+    const wasReady = this.ready;
     this.ready = false;
     this.socket = null;
+    if (wasReady) this.onReadyCb?.(false);
     // Every stream is gone server-side — fail them so the terminator resets the
     // matching guest flows, then clear and (unless destroyed) reconnect.
     for (const stream of this.streams.values()) {

@@ -163,6 +163,37 @@ contract, and it now holds in both the default worker runner and the main-thread
 one. Clicking Copy actually copies to pc's clipboard, so the menu path finally
 matches the keyboard path that shipped in #665.
 
+## One more: Paste from outside
+
+Eric tested again: Cut and Copy worked, but Paste wouldn't enable. My headless
+runs all showed Paste lighting up — *after an in-Wine copy*. The case I hadn't
+isolated was the natural one: copy text in a **pc** app, then reach for Paste in
+Wine. There, Paste stayed grey.
+
+`menu_refresh_edit_enable` decides Paste from `$clipboard_len` — the guest's own
+clipboard buffer. Cross-app content only lands there via the [#665](https://github.com/codebutler/pc/pull/665)
+host→guest sync, and that sync had a self-contradicting seed. On launch the
+main-thread runner did:
+
+```js
+clipLastSynced = normalizeNewlines(getClipboardText()); // = the pc clipboard
+```
+
+with a comment promising it "seeds an existing pc clipboard into the guest on
+the first tick." It does the opposite. The sync's rule is *if host changed since
+lastSynced, push host→guest* — and by recording the current pc text **as**
+lastSynced, it declares that text already-synced, so it's never pushed. The
+guest buffer stays empty, `$clipboard_len` is 0, Paste greys out, and Ctrl+V
+pastes nothing either. (The worker runner seeds `""` and was fine — a nice tell
+that the constant, not the logic, was wrong.) One character's worth of fix:
+
+```js
+clipLastSynced = ""; // first tick sees host !== "" → pushes pc text into guest
+```
+
+Now a pre-copied pc text is pasteable in Wine on both runners, exactly as the
+old comment always claimed.
+
 ## Lessons
 
 - **Instrument before theorizing — and count on the instrumentation itself
@@ -179,6 +210,12 @@ matches the keyboard path that shipped in #665.
   `WebAssembly.compile` on the first try and was wrong. The desktop's own rule
   says it best: type-clean ≠ feature works. Reload the browser and reproduce the
   original failure — a greyed menu item — before believing anything.
+- **Test the user's flow, not the one that exercises your code.** All my Paste
+  checks copied inside Wine first, which trivially populated the guest buffer.
+  The failing path — copy in a *different* app, paste into Wine — never got its
+  own isolated run until Eric hit it. And when two runners disagree and only the
+  logic is shared, suspect the *constant*: the worker runner's `""` seed was the
+  correct behavior sitting right next to the main runner's broken one.
 
 The whole change is four `.wat` files and a reapplied patch, no build step, no
 new bytes on the wire. The satisfying part isn't the diff size; it's that a menu

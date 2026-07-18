@@ -11,6 +11,7 @@
 
 import { Slirp, type WanCtx, type TCPConnection, type UdpDatagram } from "./slirp.ts";
 import { UdpConntrack } from "./udp.ts";
+import { dbg } from "./debug.ts";
 import {
   WispClient,
   type WispStream,
@@ -97,6 +98,7 @@ export function enableWan(tap: WanTap, cfg: WanConfig, deps: WanDeps = {}): WanH
       writer.write(frame).catch(() => {});
     },
     onTcpConnect(conn: TCPConnection, destIp, destPort) {
+      dbg("tcp connect", `${destIp.join(".")}:${destPort}`);
       const stream = client.open("tcp", destIp.join("."), destPort);
       // Guest → internet.
       conn.onData = (data) => stream.send(data);
@@ -160,6 +162,7 @@ export function enableWan(tap: WanTap, cfg: WanConfig, deps: WanDeps = {}): WanH
     },
     queryUdp(host, port, payload, { timeoutMs = 5000 }: { timeoutMs?: number } = {}) {
       return new Promise<Uint8Array | null>((resolve) => {
+        dbg("queryUdp open", `${host}:${port}`, "connected?", client.connected);
         const stream = client.open("udp", host, port);
         let done = false;
         let timer: ReturnType<typeof setTimeout> | null = null;
@@ -168,6 +171,7 @@ export function enableWan(tap: WanTap, cfg: WanConfig, deps: WanDeps = {}): WanH
           done = true;
           if (timer !== null) clearTimeout(timer);
           stream.close();
+          dbg("queryUdp done", `${host}:${port}`, result ? `${result.length}B` : "null");
           resolve(result);
         };
         stream.onData = (data) => finish(new Uint8Array(data));

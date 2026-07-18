@@ -28,6 +28,7 @@ import {
   WAN_DNS_UPSTREAM,
 } from "./wan/config.ts";
 import { encodeQuery, parseFirstA } from "./wan/dns.ts";
+import { dbg } from "./wan/debug.ts";
 
 export { registerService } from "./services.ts";
 
@@ -346,19 +347,30 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
     // A only: local records win; anything unknown is forwarded over the uplink
     // when it's up. AAAA falls through to NXDOMAIN so the guest retries with A
     // (egress is IPv4). lwIP keeps owning the local `.cb` namespace.
+    dbg("dns query", name, type, "wanUp?", !!wanHandle);
     if (type !== "A") return undefined;
     const local = aRecords.get(name.toLowerCase());
-    if (local) return { type: "A", ip: local, ttl: 300 };
-    if (wanHandle) {
-      try {
-        const resp = await wanHandle.queryUdp(WAN_DNS_UPSTREAM, 53, encodeQuery(name), {
-          timeoutMs: 5000,
-        });
-        const answer = resp ? parseFirstA(resp) : null;
-        if (answer) return { type: "A", ip: answer.ip, ttl: answer.ttl };
-      } catch {
-        // resolver unreachable — fall through to NXDOMAIN
+    if (local) {
+      dbg("dns local hit", name, "→", local);
+      return { type: "A", ip: local, ttl: 300 };
+    }
+    if (!wanHandle) {
+      dbg("dns no uplink → NXDOMAIN", name);
+      return undefined;
+    }
+    try {
+      dbg("dns forward", name, "→", WAN_DNS_UPSTREAM);
+      const resp = await wanHandle.queryUdp(WAN_DNS_UPSTREAM, 53, encodeQuery(name), {
+        timeoutMs: 5000,
+      });
+      const answer = resp ? parseFirstA(resp) : null;
+      if (answer) {
+        dbg("dns answer", name, "→", answer.ip);
+        return { type: "A", ip: answer.ip, ttl: answer.ttl };
       }
+      dbg("dns forward empty/timeout", name, resp ? "(unparsable answer)" : "(no reply)");
+    } catch (err) {
+      dbg("dns forward error", name, err);
     }
     return undefined;
   };

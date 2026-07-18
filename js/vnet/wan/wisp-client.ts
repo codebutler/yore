@@ -21,6 +21,8 @@
 // stream flow control (upstream shared one global buffer), a clean stream API,
 // and stream teardown on socket drop. See ./PORT.md.
 
+import { dbg } from "./debug.ts";
+
 export const WISP_TYPE = {
   CONNECT: 0x01,
   DATA: 0x02,
@@ -248,6 +250,7 @@ export class WispClient {
     const stream = new Stream(this, id, typeByte, this.initialBuffer);
     this.streams.set(id, stream);
     // CONNECT is not flow-controlled — only DATA is.
+    dbg("wisp CONNECT", streamType, `${host}:${port}`, "stream", id, "ready?", this.ready);
     this.rawSend(encodeConnect(id, typeByte, host, port));
     return stream;
   }
@@ -302,6 +305,7 @@ export class WispClient {
       this.ready = true;
       const pending = this.outbox;
       this.outbox = [];
+      dbg("wisp socket open", this.url, "flushing", pending.length, "queued frame(s)");
       for (const frame of pending) socket.send(frame);
       this.onReadyCb?.(true);
     };
@@ -330,6 +334,7 @@ export class WispClient {
 
   private onSocketClosed(): void {
     const wasReady = this.ready;
+    dbg("wisp socket closed", this.url, "wasReady?", wasReady, "reconnect?", !this.destroyed);
     this.ready = false;
     this.socket = null;
     if (wasReady) this.onReadyCb?.(false);
@@ -370,6 +375,7 @@ export class WispClient {
       case WISP_TYPE.CONTINUE: {
         if (msg.streamId === 0) {
           // The initial window advertised for future streams.
+          dbg("wisp <- CONTINUE stream 0 (initial window)", msg.bufferRemaining);
           this.initialBuffer = msg.bufferRemaining ?? this.initialBuffer;
         } else {
           const stream = this.streams.get(msg.streamId);
@@ -381,6 +387,7 @@ export class WispClient {
         break;
       }
       case WISP_TYPE.CLOSE: {
+        dbg("wisp <- CLOSE stream", msg.streamId, "reason", msg.reason);
         const stream = this.streams.get(msg.streamId);
         if (stream && !stream.closed) {
           stream.closed = true;

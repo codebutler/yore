@@ -1,0 +1,194 @@
+// vfsSyncBacking — the servicer's async backing over the real desktop VFS
+// (layer ③ of docs/vfs-sync-api-plan.md). `createServicer` (the futex bridge,
+// js/kernel/wasi/futex.ts) services each guest FS request against an async,
+// promise-returning object shaped like SyncVfs; this is that object, mapping
+// the seven+one ops onto js/vfs. Because writes land through the ordinary
+// `vfs.write`, version history + trash + the EROFS/read-only policy all keep
+// working with no extra code.
+//
+// Dependency-injected: the `vfs` API is passed in (not imported), so this
+// module loads cleanly headless — a caller in the browser passes the real
+// js/vfs, a `bun test` passes a fake — per the leaf-module rule in CLAUDE.md.
+// (The SyncVfs interface + VfsError/ERRNO still live in js/kernel/wasi/ today;
+// a later cleanup may relocate the transport-neutral core into js/sync-fs/.)
+//
+// Caveats, both deferred to the plan's optimization work, correctness-first here:
+//   • every fd_write is a read-modify-write of the whole file, and each
+//     `vfs.write` snapshots a version — fine for correctness, but a hot writer
+//     wants the servicer-side write coalescing the plan describes.
+//   • `stat` reports `entry.size` when present (the common case — our own writes
+//     stamp it) and only falls back to a full `readBlob` for records that don't
+//     carry a size (notes/images/static assets).
+
+import { VfsError, ERRNO, normPath } from "../kernel/wasi/sync-vfs.ts";
+
+/** The async, promise-returning form of SyncVfs the servicer awaits, plus the
+ * `move` op (a guest rename — the WASI host predates it; wiring it through the
+ * futex transport is a small additive OP.MOVE follow-up). */
+export interface AsyncSyncVfs {
+  stat(path: string): Promise<{ type: "file" | "dir"; size: number } | null>;
+  list(path: string): Promise<Array<{ name: string; type: "file" | "dir" }>>;
+  read(path: string, offset: number, length: number): Promise<Uint8Array>;
+  write(path: string, offset: number, bytes: Uint8Array): Promise<number>;
+  truncate(path: string, size: number): Promise<void>;
+  mkdir(path: string): Promise<void>;
+  remove(path: string): Promise<void>;
+  move(src: string, dst: string): Promise<void>;
+}
+
+/** The slice of js/vfs this adapter drives. `stat` returns the loose VfsEntry
+ * (only `type`/`size` are read here); the rest mirror the real signatures. */
+export interface VfsBackingApi {
+  stat(path: string): Promise<{ type?: string; size?: number } | null>;
+  list(path: string): Promise<Array<{ name?: string; type?: string }>>;
+  readBlob(path: string): Promise<Blob>;
+  write(path: string, record: object): Promise<unknown>;
+  mkdir(path: string): Promise<unknown>;
+  remove(path: string): Promise<void>;
+  move(src: string, dst: string): Promise<unknown>;
+}
+
+/** Re-throw a js/vfs error as a VfsError carrying a POSIX `.code` the servicer
+ * can map to an errno. js/vfs codes that are also SyncVfs errnos (EROFS,
+ * EEXIST, EISDIR, …) pass through; a message-only ENOENT (readBlob throws
+ * `Error("ENOENT: …")` with no `.code`) is recognized; everything else is EIO. */
+function wrap(e: unknown, path: string): never {
+  const code =
+    e && typeof e === "object" && "code" in e ? (e as { code?: unknown }).code : undefined;
+  if (typeof code === "string" && code in ERRNO)
+    throw new VfsError(code as keyof typeof ERRNO, path);
+  if (e instanceof Error && e.message.startsWith("ENOENT")) throw new VfsError("ENOENT", path);
+  throw new VfsError("EIO", path);
+}
+
+const baseName = (p: string) => normPath(p).split("/").pop() || "";
+
+/**
+ * Build an async SyncVfs backing confined to `rootDir` (an absolute VFS path
+ * such as "/Home/Games"). Guest paths are mount-relative; every op joins them
+ * under `rootDir`, and `normPath` collapses any `..` so a guest can never
+ * escape the mount.
+ */
+export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): AsyncSyncVfs {
+  const root = rootDir === "/" ? "" : rootDir.replace(/\/+$/, "");
+  const full = (p: string) => {
+    const sub = normPath(p); // absolute, "/"-anchored, ".." collapsed
+    return sub === "/" ? root || "/" : root + sub;
+  };
+
+  // Current bytes of a file, or throw ENOENT. Used by read/write/truncate.
+  async function readBytes(path: string): Promise<Uint8Array> {
+    let blob: Blob;
+    try {
+      blob = await vfs.readBlob(full(path));
+    } catch (e) {
+      wrap(e, path);
+    }
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+
+  async function writeBytes(path: string, bytes: Uint8Array): Promise<void> {
+    const blob = new Blob([bytes as BlobPart], { type: "application/octet-stream" });
+    try {
+      await vfs.write(full(path), {
+        type: "file",
+        blob,
+        mime: "application/octet-stream",
+        size: bytes.length,
+        origName: baseName(path),
+      });
+    } catch (e) {
+      wrap(e, path);
+    }
+  }
+
+  return {
+    async stat(path) {
+      let entry: { type?: string; size?: number } | null;
+      try {
+        entry = await vfs.stat(full(path));
+      } catch (e) {
+        wrap(e, path);
+      }
+      if (!entry) return null;
+      if (entry.type === "folder") return { type: "dir", size: 0 };
+      // Prefer the stored size; only pay for a blob read when it's absent.
+      if (typeof entry.size === "number") return { type: "file", size: entry.size };
+      try {
+        return { type: "file", size: (await vfs.readBlob(full(path))).size };
+      } catch {
+        return { type: "file", size: 0 };
+      }
+    },
+
+    async list(path) {
+      let items: Array<{ name?: string; type?: string }>;
+      try {
+        items = await vfs.list(full(path));
+      } catch (e) {
+        wrap(e, path);
+      }
+      const out: Array<{ name: string; type: "file" | "dir" }> = [];
+      for (const e of items) {
+        if (typeof e.name !== "string" || e.name.length === 0) continue;
+        out.push({ name: e.name, type: e.type === "folder" ? "dir" : "file" });
+      }
+      return out;
+    },
+
+    async read(path, offset, length) {
+      const all = await readBytes(path);
+      const start = Math.max(0, offset | 0);
+      const end =
+        length === Infinity ? all.length : Math.min(all.length, start + Math.max(0, length | 0));
+      return all.slice(start, Math.max(start, end));
+    },
+
+    async write(path, offset, bytes) {
+      const start = Math.max(0, offset | 0);
+      let existing: Uint8Array;
+      try {
+        existing = await readBytes(path); // read-modify-write; missing → create
+      } catch {
+        existing = new Uint8Array(0);
+      }
+      const out = new Uint8Array(Math.max(existing.length, start + bytes.length));
+      out.set(existing);
+      out.set(bytes, start);
+      await writeBytes(path, out);
+      return bytes.length;
+    },
+
+    async truncate(path, size) {
+      const n = Math.max(0, size | 0);
+      const existing = await readBytes(path); // truncate of a missing file → ENOENT
+      const out = new Uint8Array(n);
+      out.set(existing.subarray(0, Math.min(existing.length, n)));
+      await writeBytes(path, out);
+    },
+
+    async mkdir(path) {
+      try {
+        await vfs.mkdir(full(path));
+      } catch (e) {
+        wrap(e, path);
+      }
+    },
+
+    async remove(path) {
+      try {
+        await vfs.remove(full(path));
+      } catch (e) {
+        wrap(e, path);
+      }
+    },
+
+    async move(src, dst) {
+      try {
+        await vfs.move(full(src), full(dst));
+      } catch (e) {
+        wrap(e, src);
+      }
+    },
+  };
+}

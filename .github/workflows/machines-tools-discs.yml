@@ -131,10 +131,18 @@ jobs:
         run: |
           set -euo pipefail
           # Content-Type is set by the serving Worker from the path extension, so
-          # we don't set it on upload. --s3-no-check-bucket: the R2 token can't
-          # HeadBucket; larger chunks cut the part count on a big .iso.
+          # we don't set it on upload. Flags:
+          #   --s3-no-check-bucket : the R2 token can't HeadBucket.
+          #   --no-check-dest      : skip rclone's pre-copy HeadObject on the
+          #     destination key. On a FIRST publish the key doesn't exist yet,
+          #     and R2 returns 403 (not 404) for a HeadObject on a missing key
+          #     when the token lacks bucket-list permission — so without this the
+          #     first upload of a brand-new package dies with "HeadObject … 403
+          #     Forbidden" (re-publishes of existing keys HEAD 200 and worked).
+          #     Always-upload is exactly right for an immutable versioned .iso.
+          #   --s3-chunk-size      : larger chunks cut the part count on a big .iso.
           rclone copyto disc.iso "r2:pc-packages/${ID}/${VERSION}.iso" \
-            --s3-no-check-bucket --s3-chunk-size 100M -v
+            --s3-no-check-bucket --no-check-dest --s3-chunk-size 100M -v
           echo "Verifying live URL…"
           curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/${ID}/${VERSION}.iso" \
             | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
@@ -149,7 +157,9 @@ jobs:
             fs.writeFileSync("latest.json", JSON.stringify({ version, image: { url, bytes, sha256 } }, null, 2) + "\n");
           '
           cat latest.json
+          # --no-check-dest here too: the pointer key is also absent on a first
+          # publish (same 403-on-missing-HeadObject); always overwrite it.
           rclone copyto latest.json "r2:pc-packages/${ID}/latest.json" \
-            --s3-no-check-bucket -v
+            --s3-no-check-bucket --no-check-dest -v
           echo "Verifying pointer…"
           curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/${ID}/latest.json"

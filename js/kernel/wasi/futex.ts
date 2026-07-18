@@ -72,6 +72,8 @@ export const OP = {
   FORK_PIPELINE: 17, // N forkshell blocks, one per pipeline stage, host-piped (M6b)
   WRITE_STDOUT: 18, // blocking stdout write (fork children: backpressure + ^Z, #180)
   POLL_STDIN_MS: 19, // timed "does stdin become readable within N ms?" (read -t, #182)
+  MOVE: 20, // rename/move src→dst within one backing (VFSFS guest rename; #660).
+  //          src rides the path field, dst the data region (argLen = dst bytes).
 };
 
 /** Default data region: 1 MiB — comfortably larger than any single fd_read
@@ -629,6 +631,13 @@ export class SyncVfsClient {
     this._round(OP.REMOVE, { path }, path);
   }
 
+  /** Rename/move `src`→`dst` (both mount-relative). src rides the path field,
+   * dst the data region. Used by the VFSFS backend's node_ops.rename (#660). */
+  move(src: string, dst: string) {
+    const dstBytes = enc.encode(dst);
+    this._round(OP.MOVE, { path: src, argLen: dstBytes.length, data: dstBytes }, src);
+  }
+
   /** Blocking read of up to `size` bytes from the process's stdin. Returns an
    * empty Uint8Array at EOF. */
   readStdin(size: number) {
@@ -902,6 +911,7 @@ export function createServicer(
     truncate: Function;
     mkdir: Function;
     remove: Function;
+    move?: Function; // present only for backings that support guest rename (#660)
   },
   opts: {
     stdin?: () => Promise<Uint8Array | null>;
@@ -1016,6 +1026,16 @@ export function createServicer(
         case OP.REMOVE:
           await vfs.remove(req.path);
           break;
+        case OP.MOVE: {
+          // src = req.path; dst rides the data region (argLen bytes after it).
+          if (typeof vfs.move !== "function") {
+            result = { status: ERRNO.EPERM };
+            break;
+          }
+          const dst = dec.decode(v.data.slice(v.ctrl[I_REQ_LEN], v.ctrl[I_REQ_LEN] + req.argLen));
+          await vfs.move(req.path, dst);
+          break;
+        }
         case OP.SPAWN: {
           // SPAWN is serviced asynchronously: the worker is parked in
           // Atomics.wait while the applet runs on the main thread. When the

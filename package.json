@@ -2,7 +2,7 @@
   "name": "pc",
   "private": true,
   "scripts": {
-    "typecheck": "tsc -p jsconfig.json && tsc -p tsconfig.json && tsc -p tsconfig.drivers.json && bun scripts/check-app-nodom.mjs && bun scripts/check-appjs-dom.mjs && bun scripts/check-toolkit-purity.mjs && bun scripts/check-widget-docs.mjs && bun scripts/check-ts-import-extensions.mjs",
+    "typecheck": "tsc -p jsconfig.json && tsc -p tsconfig.json && tsc -p tsconfig.drivers.json && bun scripts/check-app-nodom.mjs && bun scripts/check-appjs-dom.mjs && bun scripts/check-toolkit-purity.mjs && bun scripts/check-classic-path.mjs && bun scripts/check-widget-docs.mjs && bun scripts/check-ts-import-extensions.mjs",
     "lint": "oxlint --max-warnings 0 js sdk",
     "lint:fix": "oxlint --fix js sdk",
     "format": "oxfmt --write --threads=1 js && oxfmt --write --threads=1 js",

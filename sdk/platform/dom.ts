@@ -125,6 +125,37 @@ export interface DelegatedEvent {
   stopPropagation(): void;
 }
 
+/** The drag payload/effect controls of an HTML5 drag event, DOM-free (no
+ *  `DataTransfer`). Reads/writes are no-ops when the browser gives no transfer
+ *  (a synthetic or protected event). */
+export interface DragData {
+  getData(mime: string): string;
+  setData(mime: string, value: string): void;
+  setDropEffect(effect: "move" | "copy" | "link" | "none"): void;
+  setEffectAllowed(effect: string): void;
+}
+
+/** A delegated HTML5 drag event (`dragstart`/`dragover`/`dragleave`/`drop`/
+ *  `dragend`) — the pointer view plus the drag payload and a real-leave test. */
+export interface DelegatedDragEvent extends DelegatedEvent {
+  readonly data: DragData;
+  /** True when the drag's relatedTarget is still inside this element — a
+   *  dragleave that fires merely because the pointer crossed onto a CHILD is
+   *  not a real leave. */
+  relatedInside(): boolean;
+}
+
+// Shared target resolution off an event's composed path (pierces shadow roots).
+function resolveDelegatedTarget(path: readonly EventTarget[]): DelegatedTarget {
+  return {
+    closest: (sel) => path.some((n) => n instanceof Element && n.matches(sel)),
+    dataOf: (sel, key) => {
+      const el = path.find((n) => n instanceof Element && n.matches(sel));
+      return el instanceof HTMLElement ? (el.dataset[key] ?? null) : null;
+    },
+  };
+}
+
 // ── the node handle ──────────────────────────────────────────────────────
 export class El {
   /** TRANSITIONAL raw element access — see the module header. Not part of the
@@ -209,6 +240,10 @@ export class El {
   prepend(child: El): void {
     this.raw.insertBefore(child.raw, this.raw.firstChild);
   }
+  /** Remove every child (a Tree rebuilding its rows on each render). */
+  clearChildren(): void {
+    while (this.raw.firstChild) this.raw.removeChild(this.raw.firstChild);
+  }
   remove(): void {
     this.raw.remove();
   }
@@ -229,14 +264,7 @@ export class El {
     opts?: { capture?: boolean },
   ): Dispose {
     const listener = (e: Event) => {
-      const path = e.composedPath();
-      const target: DelegatedTarget = {
-        closest: (sel) => path.some((n) => n instanceof Element && n.matches(sel)),
-        dataOf: (sel, key) => {
-          const el = path.find((n) => n instanceof Element && n.matches(sel));
-          return el instanceof HTMLElement ? (el.dataset[key] ?? null) : null;
-        },
-      };
+      const target = resolveDelegatedTarget(e.composedPath());
       const me = e as MouseEvent;
       handler(target, {
         x: me.clientX,
@@ -250,6 +278,41 @@ export class El {
     const capture = !!opts?.capture;
     this.raw.addEventListener(event, listener, capture);
     return () => this.raw.removeEventListener(event, listener, capture);
+  }
+
+  /** Delegated HTML5 drag listener — like `onDelegated` but the event view
+   *  carries the drag payload (`data`) and a `relatedInside()` real-leave test.
+   *  A Tree's row reorder / a table's column drag ride this. */
+  onDragDelegated(
+    event: string,
+    handler: (target: DelegatedTarget, e: DelegatedDragEvent) => void,
+  ): Dispose {
+    const listener = (e: Event) => {
+      const de = e as DragEvent;
+      const dt = de.dataTransfer;
+      const data: DragData = {
+        getData: (m) => dt?.getData(m) ?? "",
+        setData: (m, v) => dt?.setData(m, v),
+        setDropEffect: (eff) => {
+          if (dt) dt.dropEffect = eff;
+        },
+        setEffectAllowed: (eff) => {
+          if (dt) dt.effectAllowed = eff as DataTransfer["effectAllowed"];
+        },
+      };
+      handler(resolveDelegatedTarget(de.composedPath()), {
+        x: de.clientX,
+        y: de.clientY,
+        shift: de.shiftKey,
+        alt: de.altKey,
+        preventDefault: () => de.preventDefault(),
+        stopPropagation: () => de.stopPropagation(),
+        data,
+        relatedInside: () => this.raw.contains(de.relatedTarget as Node | null),
+      });
+    };
+    this.raw.addEventListener(event, listener);
+    return () => this.raw.removeEventListener(event, listener);
   }
   /** Synthesize a click (a keyboard Enter/Space forwarding to the element's
    *  own click handler, so the same path runs whether clicked or key-fired). */

@@ -111,6 +111,19 @@ interface GuestView {
 export interface RootlessCompositor {
   start(): void;
   dispose(): void;
+  /** Bring this instance's menubar + windows to the front (taskbar click /
+   *  relaunch). Raises the group-lead strip, which raises the whole group. */
+  raise(): void;
+}
+
+/** Per-instance identity for the compositor (docs/executor-per-instance-plan.md):
+ *  every window this compositor mounts shares `group` so it forms ONE taskbar
+ *  entry (the menubar strip is the group-lead), labelled `appLabel` with glyph
+ *  `appIcon` (the running Mac app's name + icon). */
+export interface CompositorOpts {
+  group: string;
+  appLabel: string;
+  appIcon: string;
 }
 
 // Convert guest 32bpp pixels ([X,R,G,B] big-endian XRGB bytes) from a wasm
@@ -151,7 +164,11 @@ function decodeTitle(bytes: Uint8Array): string {
   return s;
 }
 
-export function createRootlessCompositor(mod: RootlessModule): RootlessCompositor {
+export function createRootlessCompositor(
+  mod: RootlessModule,
+  opts: CompositorOpts,
+): RootlessCompositor {
+  const { group, appLabel, appIcon } = opts;
   const tableByte = mod._pc_rootless_table();
   const ringByte = mod._pc_rootless_ring();
   const tableW = tableByte >> 2;
@@ -284,10 +301,12 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
     void mountToolkitWindow(
       {
         app: "executor",
-        // No `group`: every Mac window is first-class — its own taskbar
-        // button, its own z-order, minimizable from the taskbar.
-        // Unique internal window name; the taskbar label comes from label.
-        title: `mac-${hwnd.toString(16)}`,
+        // Per-instance: content windows are SUBORDINATE members of this app's
+        // group (no `group-lead`), so they fold into the app's single taskbar
+        // entry (the menubar strip is the lead) instead of each getting its
+        // own button. Unique internal window name (per group + hwnd).
+        group,
+        title: `mac-${group}-${hwnd.toString(16)}`,
         label: title || "Mac",
         width: w,
         height: h,
@@ -298,7 +317,7 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
         // and its close box posts through the normal guest event path.
         noTitlebar: true,
         // The Browser's launcher band is system chrome, like the menubar
-        // strip — keep it off the taskbar.
+        // strip — keep it off the taskbar. (It's still a group member.)
         ...(shell ? { noTaskButton: true, noMinimize: true } : null),
       },
       (chrome) => {
@@ -429,9 +448,15 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
     void mountToolkitWindow(
       {
         app: "executor",
-        group: "executor",
-        title: "mac-menubar",
-        label: "Menu Bar",
+        // The menubar strip is this app instance's PRIMARY window: the
+        // group-lead (so it carries the app's single taskbar entry, labelled
+        // with the Mac app's name + icon) and the liveness anchor (a live
+        // window keeps the instance running even with zero content windows —
+        // the menubar-only state). See docs/executor-per-instance-plan.md.
+        group,
+        groupLead: true,
+        title: `mac-menubar-${group}`,
+        label: appLabel,
         width: w,
         height: h,
         noResize: true,
@@ -439,8 +464,6 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
         noMinimize: true,
         minimized: true,
         noTitlebar: true,
-        // A system strip, not a document — keep it out of the taskbar.
-        noTaskButton: true,
       },
       (chrome) => {
         const frame = buildExecutorView(chrome);
@@ -467,6 +490,11 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
       const winEl = win as HTMLElement;
       st.winEl = winEl;
       winEl.classList.add("wl-csd");
+      // The app's taskbar glyph (read by the taskbar's glyphForWindow): a real
+      // extracted Mac icon rides `data-icon-img` (raster), a px-* class rides
+      // the `icon` attribute.
+      if (appIcon.startsWith("data:")) winEl.dataset.iconImg = appIcon;
+      else winEl.setAttribute("icon", appIcon);
       winEl.style.left = "0px";
       winEl.style.top = "0px";
       if (st.canvas) {
@@ -511,15 +539,18 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
     strip.ctx.putImageData(strip.image, 0, 0);
   }
 
-  // Focus gating (the Classic behavior): the Platinum bar is present while
-  // an Executor window is active — or while a menu is being tracked.
+  // Focus gating (the Classic behavior): THIS instance's Platinum bar is
+  // present only while one of ITS OWN windows is active (its strip or a
+  // content window in its group) — or while it's tracking a menu. Keying on
+  // the group (not app="executor") is what lets N instances coexist: each
+  // app's menubar shows only when that app is frontmost, exactly like a real
+  // Mac. The strip is always mounted (the app's primary window), so a
+  // windowless app is still reachable via its taskbar entry — no need to
+  // force-show when views is empty.
   function stripVisible(menusOpen: boolean): boolean {
     if (menusOpen) return true;
-    // No guest windows at all → keep the bar reachable (the only way to
-    // talk to a windowless Mac app is its menus).
-    if (views.size === 0) return true;
     const active = document.querySelector(".tk-window.active");
-    return !!active && active.getAttribute("app") === "executor";
+    return active?.getAttribute("group") === group;
   }
 
   // ── the dropdown-menu overlay (full-desktop, while a menu is down) ─────
@@ -799,6 +830,21 @@ export function createRootlessCompositor(mod: RootlessModule): RootlessComposito
     start() {
       if (!raf && !disposed) raf = requestAnimationFrame(tick);
       window.addEventListener("resize", onDesktopResize);
+    },
+    raise() {
+      // Raise the group-lead strip → shows the menubar and (via the group)
+      // the app's frontmost content window. Before the strip mounts, fall
+      // back to any content window so an early raise still surfaces something.
+      if (strip?.winEl) {
+        showWindowGroup(strip.winEl);
+        return;
+      }
+      for (const v of views.values()) {
+        if (v.winEl) {
+          showWindowGroup(v.winEl);
+          return;
+        }
+      }
     },
     dispose() {
       disposed = true;

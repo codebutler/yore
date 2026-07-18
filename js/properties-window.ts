@@ -19,7 +19,7 @@ import { mountWindow } from "./app-mount.ts";
 import { restoreFromTrash, isSharedPath, readBlob } from "./vfs/index.ts";
 import { closeWindow } from "./window-actions.ts";
 import { followById } from "./follow-by-id.ts";
-import { createGlyph, glyphForEntry } from "./icon-glyph.ts";
+import { createGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-glyph.ts";
 import type { WindowEl } from "./window-manager/window-el.ts";
 
 // mountWindow stamps $root/setTitle expandos on the window element; type
@@ -166,12 +166,15 @@ async function buildBody(entry: BuildEntry, { onRestore }: { onRestore?: () => v
   const root = new Box().flexCol().gap(12).p(12).boxBorder().w("100%").h("100%").scrollY();
 
   const head = new Box().flexRow().items("center").gap(10).padB(8).borderBottom(tk.accent(0.35));
-  head.adoptEl(
-    createGlyph(glyphForEntry(entry), {
-      isAlias: entry.type === "alias" || entry.type === "shortcut",
-      isShared: entry.type === "folder" && isSharedPath(entry.path as string),
-    }),
-  );
+  const glyphEl = createGlyph(glyphForEntry(entry), {
+    isAlias: entry.type === "alias" || entry.type === "shortcut",
+    isShared: entry.type === "folder" && isSharedPath(entry.path as string),
+  });
+  head.adoptEl(glyphEl);
+  // A plain file upgrades to its plugin/libmagic-detected icon; an alias
+  // chases its target so an alias to a classic-Mac app / Windows executable
+  // shows the target's real extracted icon (keeping the alias badge).
+  upgradeGlyphWhenDetected(glyphEl, entry);
   head.child(
     new Label()
       .size(16)

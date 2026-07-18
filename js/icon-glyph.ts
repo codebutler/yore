@@ -68,6 +68,7 @@ interface GlyphEntry {
   type?: string;
   icon?: unknown;
   iconImg?: string;
+  path?: string | null;
 }
 
 // ── Resolvers ─────────────────────────────────────────────────────────
@@ -150,6 +151,10 @@ export function createGlyph(
 //     beats whatever class glyph is currently painted;
 //   - a class-glyph detection (mime-family icon) only upgrades the plain
 //     generic px-file glyph — it never stomps a stored/curated icon.
+// Aliases are chased to their target: an alias to a classic-Mac app or a
+// Windows executable shows the TARGET's real extracted icon (the container
+// keeps its own alias badge). Detection runs against the resolved target
+// file, so the alias's own generic px-file glyph is replaced in place.
 // Fire-and-forget — callers paint the sync glyph first, this swaps it in
 // place when detection lands. type-detect is dynamically imported so the
 // WASI host stays out of the desktop's eager boot graph.
@@ -157,12 +162,34 @@ export function upgradeGlyphWhenDetected(
   container: HTMLElement,
   entry: GlyphEntry | null | undefined,
 ) {
-  if (!entry || entry.type !== "file") return;
+  if (!entry) return;
+  if (entry.type === "alias") {
+    if (!entry.path) return;
+    resolveAlias(entry.path)
+      .then((target) => {
+        if (target && target.type === "file") runDetectionUpgrade(container, target);
+      })
+      .catch(() => {});
+    return;
+  }
+  if (entry.type !== "file") return;
+  runDetectionUpgrade(container, entry);
+}
+
+// Run the detection chain against a concrete `file` entry and repaint the
+// container in place when it lands. `isGeneric` is read from the entry's own
+// sync glyph so a mime-family class glyph only replaces the plain px-file
+// default — a raster extracted icon always wins.
+function runDetectionUpgrade(container: HTMLElement, entry: GlyphEntry) {
   const isGeneric = glyphForEntry(entry) === GENERIC_GLYPH;
   import("./type-detect.ts")
     .then(({ detectEntry }) => detectEntry(entry))
     .then((det) => {
-      if (!det?.icon || !container.isConnected) return;
+      // No isConnected gate: callers (e.g. the Info window) build the glyph
+      // detached and connect it a microtask later, so a fast cache/plugin
+      // hit can land before connection — painting the not-yet-mounted node
+      // is correct, and a truly-removed node is simply discarded.
+      if (!det?.icon) return;
       const isRaster = typeof det.icon === "object" && det.icon.fileImg;
       if (!isRaster && !isGeneric) return; // class glyphs don't stomp curated icons
       while (container.firstChild) container.removeChild(container.firstChild);

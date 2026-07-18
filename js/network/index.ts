@@ -15,11 +15,6 @@
 // Modeled on screensaver-orchestrator.js: singleton service initialized
 // once from main.js, exports a small public API, manages its own state.
 
-import { importCss } from "../css-import.ts";
-// Dial-up modal styles are adopted into that window's shadow root (it's
-// isolated like every cb-window), not the global document.
-const styleSheet = importCss(import.meta.url, "./style.css");
-
 import {
   add as addTray,
   update as updateTray,
@@ -27,7 +22,7 @@ import {
 } from "../taskbar/tray.ts";
 import { mountWindow } from "../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
-import { loadTemplate } from "../template-loader.ts";
+import { isMobile } from "../mobile.ts";
 import { dialTones, modemScreech, connectChime, hangupTone, DIAL_BEAT_MS } from "./sounds.ts";
 import { property as busProperty, emit as busEmit } from "../bus.ts";
 import * as trystero from "../../vendor/trystero/trystero.mjs";
@@ -932,6 +927,14 @@ function trayContext(e: { clientX: number; clientY: number }) {
 }
 
 // ── Dial-up modal ───────────────────────────────────────────────────────
+//
+// The modal body is built from sdk/gui toolkit widgets — every visual
+// property is a fluent call, so the app has zero style.css (the classic
+// template.html + style.css + loadTemplate path this module used to ride is
+// retired, epic #420 Phase 4). This module is statically imported by main.ts,
+// so it lazy-loads the toolkit inside ensureModal() (always post-boot, when an
+// app first calls ensureOnline() or the user opens the modal) rather than
+// pulling it into the boot graph — same discipline as js/run-dialog.ts.
 
 type ModalWin = Awaited<ReturnType<typeof mountWindow>>;
 interface ModalEls {
@@ -959,6 +962,192 @@ let modalPromise: Promise<ModalWin> | null = null; // in-flight ensureModal() mo
 // — only auto-close dialogs that the user didn't ask for.
 let userOpenedModal = false;
 
+// Toolkit pieces the modal body needs — imported once, on first mount. Kept
+// out of the static graph (see the section header): network/index.ts is in
+// main.ts's import chain, and run-dialog established the lazy pattern.
+type ToolkitMod = typeof import("../../sdk/gui/toolkit.ts");
+interface DialupKit {
+  Box: ToolkitMod["Box"];
+  Span: ToolkitMod["Span"];
+  Button: ToolkitMod["Button"];
+  accent: ToolkitMod["accent"];
+  fg: ToolkitMod["fg"];
+}
+let kitPromise: Promise<DialupKit> | null = null;
+function loadKit(): Promise<DialupKit> {
+  return (kitPromise ??= import("../../sdk/gui/toolkit.ts").then((m) => ({
+    Box: m.Box,
+    Span: m.Span,
+    Button: m.Button,
+    accent: m.accent,
+    fg: m.fg,
+  })));
+}
+
+// Toolkit widgets set `display` as an inline style (flex/grid/block), which
+// beats the UA `[hidden]{display:none}` rule the classic markup relied on —
+// so show/hide toggles inline `display` explicitly. The natural (shown)
+// display is whatever the widget's fluent calls left inline ("" = let the
+// base sheet's `button`/block default apply).
+const naturalDisplay = new WeakMap<HTMLElement, string>();
+function hideable<T extends { el: HTMLElement }>(w: T): T {
+  naturalDisplay.set(w.el, w.el.style.display);
+  return w;
+}
+function setShown(el: HTMLElement, on: boolean) {
+  el.style.display = on ? (naturalDisplay.get(el) ?? "") : "none";
+}
+
+// Build the dial-up card as toolkit widgets — reproduces the retired
+// js/network/{template.html,style.css} exactly (260px card; accent-tinted
+// modem hero; italic status line; thin progress bar; error banner; connected
+// stats grid; right-aligned action row). Mobile (Windows CE) fills the
+// window: hero grows, body claims the middle, actions stretch to the bottom.
+function buildDialupBody(kit: DialupKit): { root: HTMLElement; els: ModalEls } {
+  const { Box, Span, Button, accent, fg } = kit;
+  const mobile = isMobile();
+
+  // Bare `px-icon px-modem` sprite span — the classic markup used a single
+  // px-icon span (48px tall exactly), NOT the composited Glyph widget (whose
+  // .cb-glyph wrapper is 4px taller); "port what painted".
+  const modem = new Span()
+    .cls("px-icon")
+    .cls("px-modem")
+    .size(mobile ? 96 : 48);
+  modem.el.setAttribute("aria-hidden", "true");
+  const logo = new Box()
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .bg(accent(0.06))
+    .borderBottom(accent(0.3))
+    .color(accent(0.9))
+    .child(modem);
+  if (mobile) logo.flexNone().padT(36).padX(20).padB(28);
+  else logo.padT(18).padX(12).padB(14);
+
+  const status = new Box()
+    .color(accent(0.9))
+    .italic()
+    .minH(17)
+    .size(mobile ? 16 : 13);
+
+  const progress = new Box()
+    .absolute()
+    .left(0)
+    .top(0)
+    .bottom(0)
+    .w("0%")
+    .bg(accent(0.5))
+    .transition("width", 250, "linear");
+  const progressWrap = new Box()
+    .h(6)
+    .bg(accent(0.06))
+    .border(accent(0.3))
+    .clip()
+    .relative()
+    .child(progress);
+
+  const error = new Box()
+    .size(13)
+    .color(fg(0.9))
+    .bg(accent(0.06))
+    .border(accent(0.3))
+    .padY(5)
+    .padX(7);
+
+  const statValue = () => new Box().align("right").tabularNums();
+  const statLabel = (t: string) => new Box().text(t).letterSpacing(0.08).opacity(0.7);
+  const statPeers = statValue();
+  const statRooms = statValue();
+  const statRelays = statValue();
+  const statTx = statValue();
+  const statRx = statValue();
+  const stats = new Box()
+    .gridCols("1fr auto")
+    .gap("2px 12px")
+    .padY(8)
+    .padX(10)
+    .bg(accent(0.04))
+    .border(accent(0.2))
+    .font('"Geist Mono", monospace')
+    .size(12)
+    .color(fg(0.85))
+    .children([
+      statLabel("Peers"),
+      statPeers,
+      statLabel("Rooms"),
+      statRooms,
+      statLabel("Relays"),
+      statRelays,
+      statLabel("TX"),
+      statTx,
+      statLabel("RX"),
+      statRx,
+    ]);
+
+  const body = new Box().flexCol().child(status).child(progressWrap).child(error).child(stats);
+  if (mobile) body.grow().gap(16).padT(20).padX(24).padB(20).size(16);
+  else body.gap(10).padT(14).padX(14).padB(4).minH(70);
+
+  const mkBtn = (label: string) => {
+    // Plain base-sheet button face (content width) — the classic markup's
+    // bare <button>s carried no min-width, so reset the toolkit Button's
+    // 72px command-button minimum ("port what painted").
+    const b = new Button(label).minW(0);
+    if (mobile) b.grow().minH(48).size(15);
+    return b;
+  };
+  const cancel = mkBtn("Cancel");
+  const retry = mkBtn("Retry");
+  const disconnect = mkBtn("Disconnect");
+  const connect = mkBtn("Connect");
+  const actions = new Box()
+    .flexRow()
+    .flexWrap("wrap")
+    .gap(mobile ? 10 : 6)
+    .child(cancel)
+    .child(retry)
+    .child(disconnect)
+    .child(connect);
+  if (mobile) {
+    // Classic used `justify-content: stretch`, which flexbox treats as
+    // flex-start; the buttons fill the row via `.grow()` (flex:1 1 auto)
+    // regardless, so no justify is needed here.
+    actions.padT(14).padX(24).padB(14);
+    // env(safe-area-inset-bottom) can't be expressed as a fluent px call;
+    // this is a system module (not js/apps), so the one raw-style poke is
+    // fine and keeps the notch inset the classic sheet had.
+    actions.el.style.paddingBottom = "calc(14px + env(safe-area-inset-bottom))";
+  } else {
+    actions.justify("end").padT(10).padX(14).padB(14);
+  }
+
+  const root = new Box().flexCol().child(logo).child(body).child(actions);
+  if (mobile) root.w("100%").h("100%");
+  else root.w(260);
+
+  for (const w of [error, stats, progressWrap, connect, retry, cancel, disconnect]) hideable(w);
+
+  const els: ModalEls = {
+    status: status.el,
+    progressWrap: progressWrap.el,
+    progress: progress.el,
+    error: error.el,
+    connect: connect.el,
+    cancel: cancel.el,
+    retry: retry.el,
+    disconnect: disconnect.el,
+    stats: stats.el,
+    statPeers: statPeers.el,
+    statRooms: statRooms.el,
+    statRelays: statRelays.el,
+    statTx: statTx.el,
+    statRx: statRx.el,
+  };
+  return { root: root.el, els };
+}
+
 async function ensureModal() {
   if (modalWin) return modalWin;
   // ensureOnline() fires showModal() and runConnect() WITHOUT awaiting, and
@@ -969,6 +1158,8 @@ async function ensureModal() {
   // the in-flight promise so concurrent callers share a single mount.
   if (modalPromise) return modalPromise;
   modalPromise = (async () => {
+    const kit = await loadKit();
+    const { root: bodyEl, els } = buildDialupBody(kit);
     const win = await mountWindow({
       app: "network",
       title: "Network",
@@ -980,9 +1171,14 @@ async function ensureModal() {
       noResize: true,
       center: true,
       isolated: true,
-      styles: [styleSheet],
-      body: () => loadTemplate("js/network/template.html", "tpl-network-dialup"),
+      // The body is sdk/gui toolkit widgets (Button etc.), so it needs the
+      // layered base sheet — without it, base-sheet.js's unlayered
+      // `button:hover`/`:active` rules outrank the widget's compiled
+      // pseudo-state classes (issue #107; same fix as run-dialog / dialog.js).
+      layeredBase: true,
+      body: [bodyEl],
     });
+    modalEls = els;
     // 'network' isn't in the app registry (it's a system service), so
     // glyphForApp returns null. Pin the modem glyph directly on the window
     // so the switcher's icon slot resolves it via win.getAttribute('icon').
@@ -992,30 +1188,12 @@ async function ensureModal() {
     // via × leaves the flag stuck true, which then suppresses the auto-close
     // on the next app-triggered (ensureOnline) connect.
     win._closeAction = () => hideModal();
-    const root = win.$root as ShadowRoot;
-    const q = (sel: string) => root.querySelector(sel) as HTMLElement;
-    modalEls = {
-      status: q(".cb-network-status"),
-      progressWrap: q(".cb-network-progress"),
-      progress: q(".cb-network-progress-bar"),
-      error: q(".cb-network-error"),
-      connect: q(".cb-network-connect"),
-      cancel: q(".cb-network-cancel"),
-      retry: q(".cb-network-retry"),
-      disconnect: q(".cb-network-disconnect"),
-      stats: q(".cb-network-stats"),
-      statPeers: q(".cb-network-stat-peers"),
-      statRooms: q(".cb-network-stat-rooms"),
-      statRelays: q(".cb-network-stat-relays"),
-      statTx: q(".cb-network-stat-tx"),
-      statRx: q(".cb-network-stat-rx"),
-    };
-    modalEls.connect.addEventListener("click", () => ensureOnline().catch(() => {}));
-    modalEls.retry.addEventListener("click", () => ensureOnline().catch(() => {}));
-    modalEls.cancel.addEventListener("click", () => {
+    els.connect.addEventListener("click", () => ensureOnline().catch(() => {}));
+    els.retry.addEventListener("click", () => ensureOnline().catch(() => {}));
+    els.cancel.addEventListener("click", () => {
       cancelRequested = true;
     });
-    modalEls.disconnect.addEventListener("click", () => disconnect());
+    els.disconnect.addEventListener("click", () => disconnect());
     modalWin = win; // publish only once fully wired
     updateModalForState();
     return win;
@@ -1050,37 +1228,37 @@ function updateModalForState() {
   // Visibility per button per state. Retry replaces Connect when the
   // previous dial failed; they do the same thing but the label tells
   // the user "you've been here before."
-  modalEls.connect.hidden = state !== "offline" || !!lastErr;
-  modalEls.retry.hidden = !lastErr;
-  modalEls.cancel.hidden = state !== "connecting";
-  modalEls.disconnect.hidden = state !== "online";
+  setShown(modalEls.connect, state === "offline" && !lastErr);
+  setShown(modalEls.retry, !!lastErr);
+  setShown(modalEls.cancel, state === "connecting");
+  setShown(modalEls.disconnect, state === "online");
   // Status text + error banner per state
   if (state === "offline") {
     setProgress(0);
     if (lastErr) {
       setStatus("");
-      modalEls.error.hidden = false;
+      setShown(modalEls.error, true);
       modalEls.error.textContent =
         "Last attempt failed: " + (lastErr.message || lastErr.code || "unknown error");
     } else {
       setStatus("Not connected.");
-      modalEls.error.hidden = true;
+      setShown(modalEls.error, false);
     }
   } else if (state === "online") {
     setStatus("Connected.");
     setProgress(1);
-    modalEls.error.hidden = true;
+    setShown(modalEls.error, false);
   }
   // connecting state: status/progress are driven by runConnect()
 
   // Progress bar: only meaningful while the dial-up is in flight.
   // Hidden when offline (not yet dialed / disconnected) and when
   // online (the stats panel takes over).
-  if (modalEls.progressWrap) modalEls.progressWrap.hidden = state !== "connecting";
+  setShown(modalEls.progressWrap, state === "connecting");
 
   // Stats panel: only visible while online.
-  if (modalEls.stats) {
-    modalEls.stats.hidden = state !== "online";
+  {
+    setShown(modalEls.stats, state === "online");
     if (state === "online") {
       const { peerCount, roomCount, txMsgs, rxMsgs } = getPeerStats();
       const relayCount = (() => {

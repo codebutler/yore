@@ -1,8 +1,10 @@
 # sdk/gui toolkit apps — how to write one correctly
 
-**ALL NEW APPS MUST BE BUILT ON THE `sdk/gui/` TOOLKIT, IN TYPESCRIPT.** The
-classic path (template.html + style.css + DOM code) is legacy: existing apps
-stay on it until they're ported, but no new app starts there. Every file of a
+**ALL APPS ARE BUILT ON THE `sdk/gui/` TOOLKIT, IN TYPESCRIPT.** The classic
+path (template.html + style.css + DOM code) is **fully retired** — no app
+remains on it, and the `check-classic-path` gate (wired into `bun run
+typecheck`) fails CI if a `customElements.define`, a per-app template.html/
+style.css, or a `loadTemplate`/template-loader use reappears. Every file of a
 new app is `.ts` — stores, helpers, everything, not just the view (`manifest.js`
 is the one `.js`, a registry-loaded literal). The root `tsconfig.json` strictly
 checks all `.ts` under `js/` automatically, so a breaking change to the toolkit

@@ -118,7 +118,8 @@ lives at the very edge:
   only at runtime, so `bun test` imports it and drives it with a fake socket.
 - **`wan.ts`** — the glue wiring tap ↔ slirp ↔ conntrack ↔ client.
 - **`dns.ts`** — a tiny A-record DNS client so lwIP's resolver can forward unknown
-  names over Wisp UDP while keeping the local `.cb` namespace authoritative.
+  names over Wisp (originally UDP; see the epilogue for why it became TCP) while
+  keeping the local `.cb` namespace authoritative.
 
 Every one has a `*.test.ts`; the suite grew by ~40 tests. A couple of things bit
 along the way:
@@ -159,16 +160,67 @@ note, and a live status LED driven off the vnet bus topic.
 
 ![The same tab with the uplink toggled on: the checkbox is ticked and the status dot reads "Connecting to the gateway…"](./assets/wisp-internet-bridge/internet-tab-on.png)
 
-The honest caveat is right there in that second screenshot. The status says
-"Connecting…" and stays there — because the sandbox can't reach the real demo
-relay (the WebSocket gets `ERR_CONNECTION_RESET`). Real end-to-end egress —
-`nslookup` resolving a live name, a TCP fetch, a QUIC/UDP fetch — can only be
-proven on a PR-preview deploy, not in here. Green CI proves the engine's logic;
-it does not prove the internet works. That test is a deploy step, and the plan
-says so out loud.
+That second screenshot's "Connecting…" hid a bug of its own: the WebSocket
+connects *asynchronously* after the toggle, but nothing re-emitted the status
+event, so the label was read once and never again — a stale UI, not a dead
+socket. (The fix: an `onReady` hook that re-announces vnet state on connect.)
+And the sandbox *browser* genuinely can't open the socket — Playwright's chromium
+routes WebSockets through the agent proxy, which doesn't tunnel upgrades. But
+`bun`'s WebSocket goes direct, so I verified the whole thing end-to-end against
+the live Mercury relay from a script: a TCP stream to `example.com:80` returns a
+real `HTTP/1.1 200 OK`, and a UDP DNS query to `1.1.1.1:53` resolves — proof the
+engine talks to real infrastructure, not just its own fakes. Green CI proves the
+logic; the live relay proves the internet.
+
+## Epilogue: the guest that couldn't resolve
+
+The engine passed every test and connected to the live relay from `bun` — so I
+opened the PR. Then Eric tried it in an actual Linux guest: `ping google.com`,
+nothing. `nslookup google.com`, nothing.
+
+`ping` was a red herring — it's ICMP, and Wisp carries none, so that one can
+never work (documented, by design). But `nslookup` failing was real, and DNS
+gates *everything*: no resolution, no browsing, dead uplink. This is exactly the
+case the project's own debugging rule is written for — *instrument before
+theorizing, especially on the second report* — so instead of guessing I added a
+`cb.vnet.wanDebug` flag that traces the whole path (`[vnet-wan] dns query… →
+forward… → queryUdp done…`) and asked Eric to flip it on and paste the log.
+
+The trace was unambiguous:
+
+```
+[vnet-wan] dns forward google.com → 1.1.1.1
+[vnet-wan] queryUdp open 1.1.1.1:53 connected? true
+[vnet-wan] queryUdp done 1.1.1.1:53 null      ← no reply
+[vnet-wan] wisp CONNECT udp 255.255.255.255:67 stream 1 ready? true
+[vnet-wan] wisp <- CLOSE stream 1 reason 66   ← relay refuses the DHCP broadcast
+```
+
+Two bugs, both invisible to CI and to the bun tests. First: I'd verified DNS
+against Mercury's relay, but Eric had picked **Anura — which is TCP-only.** My
+DNS forwarder used UDP-over-Wisp, so on Anura the query went out and *nothing
+ever came back*. The fix is to forward DNS over a Wisp **TCP** stream with the
+standard DNS-over-TCP 2-byte length prefix; it resolves `google.com` on both
+relays and works on any TCP-capable server. Second: those `255.255.255.255:67`
+lines were the guest's **DHCP broadcasts** being flooded to the wan tap by the
+bridge and dutifully forwarded to the internet, which relays reject
+(`CLOSE reason 0x42`). The slirp now forwards only off-LAN unicast — broadcast,
+multicast, and on-subnet traffic stay local.
+
+The lesson wasn't the bugs; it was the process. I'd have *guessed* "Anura is
+probably fine" and shipped a feature that silently failed for half the providers.
+One instrumented run from the person who could actually reproduce it turned a
+day of back-and-forth into a single log paste.
 
 ## What I'd tell the next person
 
+- **Instrument the real repro instead of guessing — especially the second time.**
+  The DNS bug lived in wiring that no unit test and no CI run could see; it needed
+  a booted guest on a specific relay. A gated trace flag left *in the tree* meant
+  the one person who could reproduce it handed me the answer in one paste.
+- **"Works against one server" is not "works."** Wisp is a protocol with many
+  implementations, and they disagree (UDP support, close-reason codes). Verify
+  against more than the first relay that happens to work.
 - **Grep the vendored bundle before theorizing about its API.** Twice this
   session — the DHCP router option, the tap's stream ownership — reading the
   actual bytes answered in minutes what guessing would have churned on for an

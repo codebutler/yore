@@ -16,6 +16,7 @@
 // Chromium honors `DownloadURL` — Firefox/Safari silently ignore it.
 
 import * as vfs from "./vfs/index.ts";
+import { wrapEl } from "../sdk/platform/dom.ts";
 
 function basename(path: string) {
   const i = path.lastIndexOf("/");
@@ -166,7 +167,8 @@ export function makeDraggable(
     getDragPaths?: (() => string[] | null | undefined) | null;
   } = {},
 ) {
-  el.draggable = true;
+  const item = wrapEl(el);
+  item.attr("draggable", "true");
   // Pre-fetch the file's bytes on pointerdown so dragstart (sync) can
   // attach a DownloadURL entry. The IDB read is sub-ms in practice, so
   // by the time the user actually moves the pointer enough to trigger
@@ -204,41 +206,40 @@ export function makeDraggable(
     // drags. pointerdown is a fallback for users who click without
     // hovering first (keyboard nav + drag, for instance — rare, but
     // still want the entry ready).
-    el.addEventListener("pointerenter", prepareDragOut);
-    el.addEventListener("pointerdown", prepareDragOut);
+    item.on("pointerenter", prepareDragOut);
+    item.on("pointerdown", prepareDragOut);
   }
-  el.addEventListener("dragstart", (ev) => {
-    const dt = ev.dataTransfer as DataTransfer;
+  item.onDragDelegated("dragstart", (_t, e) => {
     // Reset the uncaught flag so a leftover from a previous drag (e.g.
     // a Filer-tile drag with no onDragEnd) doesn't bleed into this
     // drag's dragend reading.
     lastDropWasUncaught = false;
-    el.classList.add("dragging");
+    item.addClass("dragging");
     let paths: string[] = [];
     if (srcPath) {
       paths = getDragPaths ? getDragPaths() || [] : [];
       if (!paths.length) paths = [srcPath];
-      dt.effectAllowed = "copyMove";
-      dt.setData(DRAG_TYPE, paths.join("\n"));
+      e.data.setEffectAllowed("copyMove");
+      e.data.setData(DRAG_TYPE, paths.join("\n"));
       // The string fallback lets other surfaces (e.g. browser address
       // bar) see something legible if they accept text drops.
-      dt.setData("text/plain", paths.join("\n"));
+      e.data.setData("text/plain", paths.join("\n"));
       // Drag-out to host OS (Chromium-only): if hover/pointerdown's
       // prep resolved before the user started dragging, attach the
       // entry. If the read hadn't finished (fast drag), drag-out just
       // doesn't engage this one time — internal drag still works.
-      if (dragOutEntry) dt.setData("DownloadURL", dragOutEntry);
+      if (dragOutEntry) e.data.setData("DownloadURL", dragOutEntry);
     } else {
-      dt.effectAllowed = "move";
-      dt.setData(DRAG_TYPE_ICON, "1");
+      e.data.setEffectAllowed("move");
+      e.data.setData(DRAG_TYPE_ICON, "1");
     }
     if (onDragStart) onDragStart({ paths });
   });
-  el.addEventListener("dragend", (ev) => {
-    el.classList.remove("dragging");
+  item.onDragDelegated("dragend", (_t, e) => {
+    item.removeClass("dragging");
     if (onDragEnd) {
       const uncaught = consumeUncaughtDropFlag();
-      onDragEnd({ uncaught, clientX: ev.clientX, clientY: ev.clientY });
+      onDragEnd({ uncaught, clientX: e.x, clientY: e.y });
     }
     // Hand the host browser time to fetch the blob URL before we drop
     // it. 60s comfortably covers even a slow Finder write of a large
@@ -288,39 +289,41 @@ export function makeFolderDropTarget(
     onExternalDrop?: ((dt: DataTransfer) => void | Promise<void>) | null;
   } = {},
 ) {
-  el.addEventListener("dragover", (ev) => {
-    const types = ev.dataTransfer && ev.dataTransfer.types;
-    if (!types) return;
-    const internal = types.includes(DRAG_TYPE);
-    const external = onExternalDrop && types.includes("Files");
+  const zone = wrapEl(el);
+  zone.onDragDelegated("dragover", (_t, e) => {
+    const internal = e.data.hasType(DRAG_TYPE);
+    const external = onExternalDrop && e.data.hasType("Files");
     if (!internal && !external) return;
-    ev.preventDefault();
-    ev.dataTransfer!.dropEffect = dropEffect;
-    el.classList.add("drop-target");
+    e.preventDefault();
+    e.data.setDropEffect(dropEffect);
+    zone.addClass("drop-target");
   });
-  el.addEventListener("dragleave", (ev) => {
+  zone.onDragDelegated("dragleave", (_t, e) => {
     // dragleave fires when leaving a child too — only clear when the
-    // pointer actually leaves the target. relatedTarget is the element
-    // we're entering; if it's still inside `el`, ignore.
-    if (ev.relatedTarget && el.contains(ev.relatedTarget as Node)) return;
-    el.classList.remove("drop-target");
+    // pointer actually leaves the target (relatedInside() is the shared
+    // "is the pointer still within me" test).
+    if (e.relatedInside()) return;
+    zone.removeClass("drop-target");
   });
-  el.addEventListener("drop", (ev) => {
-    el.classList.remove("drop-target");
-    const types = ev.dataTransfer ? [...ev.dataTransfer.types] : [];
-    if (types.includes(DRAG_TYPE)) {
-      const paths = readDragPaths(ev.dataTransfer);
+  zone.onDragDelegated("drop", (_t, e) => {
+    zone.removeClass("drop-target");
+    if (e.data.hasType(DRAG_TYPE)) {
+      const paths = (e.data.getData(DRAG_TYPE) || "").split("\n").filter(Boolean);
       if (!paths.length) return;
       if (accept && !accept(paths)) return;
-      ev.preventDefault();
-      ev.stopPropagation();
+      e.preventDefault();
+      e.stopPropagation();
       onDrop(paths);
       return;
     }
-    if (onExternalDrop && types.includes("Files")) {
-      ev.preventDefault();
-      ev.stopPropagation();
-      onExternalDrop(ev.dataTransfer!);
+    // OS-file ingest is the one boundary that needs the real DataTransfer
+    // (getAsFileSystemHandle / items) — reach it through the escape hatch.
+    if (onExternalDrop && e.data.hasType("Files")) {
+      const dt = e.data.raw();
+      if (!dt) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onExternalDrop(dt);
     }
   });
 }

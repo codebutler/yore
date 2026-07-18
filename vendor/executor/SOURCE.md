@@ -85,6 +85,23 @@ so the desktop boots from nothing.
     Browser's File ▸ Check For Disk mounts newly-dropped images at runtime
     (the original `futzwithdosdisks` body is host-floppy machinery,
     `#if false`'d upstream).
+- **`executor-scrap.patch`** (issue #659) — the Mac Scrap ↔ pc-clipboard
+  bridge. `sdl2.cpp`/`sdl2.h`: override the vdriver's `putScrap`/`getScrap`
+  for the `'TEXT'` flavor, calling two hooks the page installs on the Module
+  (`pcPutScrap` / `pcGetScrapText`, wired in
+  `js/apps/executor/executor-window.ts`) via `MAIN_THREAD_EM_ASM` — main()
+  runs on a pthread whose JS scope can't see pc's modules, and pc's clipboard
+  mirror is synchronous, so the proxied main-thread call returns a value in
+  time for `getScrap`. Non-TEXT flavors fall through to the base in-memory
+  Scrap. This is what makes copy/paste cross the per-instance engines (each
+  had its OWN Mac Scrap after #656) and reach the rest of pc. NOT via
+  `SDL_SetClipboardText`/`SDL_GetClipboardText`: SDL2's emscripten port
+  doesn't implement those against the browser (they'd hit a per-module
+  in-memory buffer), so the bridge goes straight to pc's clipboard.
+  `CMakeLists.txt`: add `_malloc`/`_free` to `EXPORTED_FUNCTIONS` (the JS
+  side of `getScrap`'s `MAIN_THREAD_EM_ASM` allocates the return buffer, the
+  C++ side frees it). MUST apply AFTER `executor-main.patch` (both edit
+  `sdl2.cpp`/`sdl2.h`/`CMakeLists.txt`).
 
 ## Architecture notes (for the app side)
 

@@ -3,7 +3,7 @@ title: "The greyed Copy: making Wine Notepad's Edit menu real"
 date: 2026-07-18
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_011AsLYAAY7LqVkRyWR4YMzW
-pr: https://github.com/codebutler/pc/pull/667
+pr: https://github.com/codebutler/pc/pull/668
 tags: [wine, emulation, wasm, wat, clipboard, menus, verification, debugging]
 summary: >
   Keyboard copy/paste crossed the Wine boundary in PR #665. Then Eric opened

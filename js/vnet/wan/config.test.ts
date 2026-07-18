@@ -2,6 +2,7 @@ import { test, expect, beforeEach } from "bun:test";
 import {
   loadWanPrefs,
   saveWanPrefs,
+  looksLikeInternetName,
   macBytes,
   ipBytes,
   WAN_ROUTER_IP,
@@ -51,4 +52,19 @@ test("loadWanPrefs migrates the legacy { enabled, url } shape to a provider id",
   // An unknown legacy url falls back to the default provider.
   store.set("cb.vnet.wan", JSON.stringify({ enabled: true, url: "wss://wisp.mercurywork.shop/" }));
   expect(loadWanPrefs()).toEqual({ enabled: true, provider: DEFAULT_PROVIDER_ID });
+});
+
+test("looksLikeInternetName: multi-label public names are internet-bound", () => {
+  expect(looksLikeInternetName("nix-wasm.cachix.org")).toBe(true);
+  expect(looksLikeInternetName("example.com")).toBe(true);
+  expect(looksLikeInternetName("Cache.Nixos.Org.")).toBe(true); // case + trailing dot
+});
+
+test("looksLikeInternetName: LAN / local names never trigger the uplink prompt", () => {
+  expect(looksLikeInternetName("router")).toBe(false); // single-label
+  expect(looksLikeInternetName("")).toBe(false);
+  expect(looksLikeInternetName("server.cb")).toBe(false);
+  expect(looksLikeInternetName("printer.local")).toBe(false);
+  expect(looksLikeInternetName("nas.lan")).toBe(false);
+  expect(looksLikeInternetName("2.0.0.10.in-addr.arpa")).toBe(false); // reverse
 });

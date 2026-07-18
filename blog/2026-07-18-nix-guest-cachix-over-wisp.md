@@ -117,16 +117,29 @@ purpose*, with a privacy note. Silently flipping it on for the Linux guest would
 have quietly undone that.
 
 So it went to Eric as a real choice — force-on, one-time consent, or leave it to
-the control panel — and he picked consent. The result is a prompt on first boot
-when the uplink is off: it explains the relay, lets you pick one, and only routes
-your traffic if you say Connect. Decline and the guest is a machine with no network
-cable — which is, again, *exactly like real NixOS*: no network, no substitution.
+the control panel — and he picked consent. The first cut lived in the Linux app,
+offered at boot. His next note reframed it better: *put it in the network stack,
+and trigger it the first time something tries to reach the internet — not the
+local LAN.* That's an on-demand dial-up, and it belongs to the network, not to any
+one guest.
 
-![The "Connect Linux to the Internet" dialog: a short explanation that Linux installs software from the Nix package cache, a "Relay" dropdown set to Mercury (demo), a note that off-LAN traffic is tunnelled through a third-party gateway and can be changed in Network settings, and "Not now" / "Connect" buttons.](./assets/nix-guest-cachix-over-wisp/uplink-consent.png)
+The trigger fell out cleanly. The vnet's DNS resolver already owns the local `.cb`
+namespace and forwards everything else over the uplink *when it's up*. When it's
+down, an unknown name hits one branch — `if (!wanHandle) return NXDOMAIN`. A lookup
+for an off-LAN name with no uplink **is** the first internet-access attempt, and a
+local name never reaches it. So that branch is where the prompt lives now
+(`js/vnet/wan/consent.ts`, fired from `js/vnet/index.ts`): a multi-label public
+name pops the dialog once; `router`, `printer.local`, `*.cb`, reverse `*.arpa` all
+stay silent. On Connect it flips the saved pref and the stack re-cycles `wan0` up;
+the guest's DNS retry resolves over it. Now *every* guest — Linux, v86, QEMU — gets
+the same on-demand internet, and the Linux app went back to doing nothing special.
+
+![The "Connect to the Internet" dialog: "Something on your computer is trying to reach the internet (nix-wasm.cachix.org). Route off-LAN traffic through a relay?", a "Relay" dropdown set to Mercury (demo), a note that off-LAN traffic is tunnelled through a third-party gateway and can be changed in Network settings, and "Not now" / "Connect" buttons.](./assets/nix-guest-cachix-over-wisp/uplink-consent.png)
 
 It's a one-time prompt — consent (or decline) is remembered — and the TCP/IP panel
 owns the setting afterward. Verified headless: the dialog renders on-brand, Connect
-persists `{enabled, provider}`, and a second call is guarded so it never nags.
+persists `{enabled, provider}`, a second call is guarded so it never nags, and the
+"is this an internet name?" filter is unit-tested.
 
 ## What I'd tell the next person
 

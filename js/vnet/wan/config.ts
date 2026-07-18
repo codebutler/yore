@@ -60,6 +60,23 @@ export function saveWanPrefs(prefs: WanPrefs): void {
   }
 }
 
+// Local suffixes the lwIP resolver owns (or that are never internet names) —
+// used to tell an internet-bound lookup from LAN chatter for the on-demand
+// uplink trigger (js/vnet/index.ts).
+const LOCAL_DNS_SUFFIXES = [".cb", ".local", ".lan", ".home", ".internal", ".arpa"];
+
+/**
+ * Does this DNS name look like an internet destination (vs. a local/LAN name)?
+ * True only for multi-label names that don't end in a known-local suffix, so the
+ * "first internet access" uplink prompt never fires on LAN activity (single-label
+ * NetBIOS/search names, `*.cb`, `*.local`, reverse `*.arpa`, …).
+ */
+export function looksLikeInternetName(name: string): boolean {
+  const n = (name || "").trim().toLowerCase().replace(/\.$/, "");
+  if (!n || !n.includes(".")) return false; // single-label → local
+  return !LOCAL_DNS_SUFFIXES.some((s) => n.endsWith(s));
+}
+
 /** Parse "aa:bb:.." into bytes. */
 export function macBytes(mac: string): Uint8Array {
   return new Uint8Array(mac.split(":").map((x) => parseInt(x, 16)));

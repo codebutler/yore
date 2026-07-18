@@ -21,6 +21,7 @@ import { emit } from "../bus.ts";
 import { enableWan, type WanHandle } from "./wan/wan.ts";
 import {
   loadWanPrefs,
+  looksLikeInternetName,
   macBytes,
   ipBytes,
   WAN_ROUTER_IP,
@@ -359,6 +360,42 @@ export async function disable({ persist: persistPref = true }: { persist?: boole
   announce();
 }
 
+// On-demand dial state (the "connect to the internet?" prompt). Once per session:
+// `egressPrompted` latches after the first prompt so a burst of DNS misses can't
+// re-ask; `egressConsentBusy` guards the async dialog itself.
+let egressConsentBusy = false;
+let egressPrompted = false;
+
+/**
+ * The first off-LAN name lookup while the uplink is off pops a one-time consent
+ * prompt. The consent lives in the network stack (not any one app), so it covers
+ * every guest. On consent, re-cycle the stack so enable() re-resolves the provider
+ * and brings wan0 up (mirrors settings-network's saveWan); the guest's DNS retry
+ * then resolves over it. The DOM prompt is dynamically imported so this module
+ * stays headless-importable.
+ */
+async function maybeOfferUplinkOnEgress(name: string) {
+  if (wanHandle || egressConsentBusy || egressPrompted) return;
+  egressConsentBusy = true;
+  try {
+    const consent = await import("./wan/consent.ts");
+    if (consent.uplinkConsentDecided()) {
+      egressPrompted = true; // already enabled or previously declined
+      return;
+    }
+    egressPrompted = true;
+    const consented = await consent.promptUplinkConsent(name);
+    if (consented && enabled && !wanHandle) {
+      await disable({ persist: false });
+      await enable({ persist: false });
+    }
+  } catch (err) {
+    dbg("uplink consent/bring-up failed", err);
+  } finally {
+    egressConsentBusy = false;
+  }
+}
+
 /**
  * Build a DNS `request` handler from the config's dnsRecords list.
  * Returns undefined for unknown names so the server sends NXDOMAIN.
@@ -384,6 +421,9 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
     }
     if (!wanHandle) {
       dbg("dns no uplink → NXDOMAIN", name);
+      // On-demand dial: the first off-LAN name lookup while the uplink is off is
+      // the first real internet-access attempt — pop the one-time consent prompt.
+      if (looksLikeInternetName(name)) void maybeOfferUplinkOnEgress(name);
       return undefined;
     }
     try {

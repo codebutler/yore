@@ -2255,12 +2255,6 @@
           "exports": ["createKernelService"]
         },
         {
-          "path": "js/linux/uplink-consent.ts",
-          "title": "uplink-consent",
-          "blurb": "the one-time consent prompt offering the Wisp internet uplink to the Linux guest, so in-guest `nix` can install packa…",
-          "exports": ["offerUplinkForNix"]
-        },
-        {
           "path": "js/linux/wayland-compositor.ts",
           "title": "wayland-compositor",
           "blurb": "host-side Greenfield Wayland compositor (Phase 2, sub-step 2a).",
@@ -2908,9 +2902,16 @@
             "WAN_DNS_UPSTREAM",
             "loadWanPrefs",
             "saveWanPrefs",
+            "looksLikeInternetName",
             "macBytes",
             "ipBytes"
           ]
+        },
+        {
+          "path": "js/vnet/wan/consent.ts",
+          "title": "consent",
+          "blurb": "the on-demand \"Connect to the Internet?\" prompt.",
+          "exports": ["uplinkConsentDecided", "promptUplinkConsent"]
         },
         {
           "path": "js/vnet/wan/debug.ts",

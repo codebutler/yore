@@ -170,6 +170,41 @@ function netReceive(frame: Uint8Array) {
   engine._qemu_wasm_net_rx_push(frame.byteLength);
 }
 
+// ── vsock rings (the virtio-vsock-wasm device seam; #644) ──────────────────
+// Same two-ring shape as the net seam, but carrying RAW vsock packets (a
+// 44-byte virtio_vsock_hdr + payload) instead of ethernet frames. The C device
+// (hw/virtio/virtio-vsock-wasm.c) runs the guest's three vsock virtqueues and
+// shuttles packets through these rings; the HOST runs the whole protocol (see
+// vsock-mux.ts). Guest→host packets ship as "vsock-out"; host→guest packets
+// arrive as "vsock-in". Only wired when the profile enables /Ctl-over-vsock.
+let vsockTimer = 0;
+let vsockTxTail = 0;
+
+function pumpVsock() {
+  if (!engine) return;
+  const head = engine._qemu_wasm_vsock_tx_head();
+  if (head === vsockTxTail) return;
+  const heap = engine.HEAPU8; // re-read per pump — growth swaps the buffer
+  const slots = engine._qemu_wasm_vsock_ring_slots();
+  while (vsockTxTail !== head) {
+    const len = engine._qemu_wasm_vsock_tx_len(vsockTxTail);
+    const ptr = engine._qemu_wasm_vsock_tx_slot(vsockTxTail);
+    const packet = new Uint8Array(len);
+    packet.set(heap.subarray(ptr, ptr + len));
+    self.postMessage({ type: "vsock-out", packet }, [packet.buffer]);
+    vsockTxTail = (vsockTxTail + 1) % slots;
+  }
+  engine._qemu_wasm_vsock_tx_set_tail(vsockTxTail);
+}
+
+/** @param {Uint8Array} packet host→guest vsock packet */
+function vsockReceive(packet: Uint8Array) {
+  if (!engine || engine._qemu_wasm_vsock_rx_full()) return; // drop under pressure
+  const ptr = engine._qemu_wasm_vsock_rx_slot();
+  engine.HEAPU8.set(packet, ptr);
+  engine._qemu_wasm_vsock_rx_push(packet.byteLength);
+}
+
 // ── chardev rings (the -chardev wasm seam; chardev/char-wasm.c) ────────────
 // Per-slot byte rings bridging a virtio-serial port to the host. The host
 // picks the slots per boot (init's `chrSlots`): slot 0 is the
@@ -586,6 +621,10 @@ async function boot(m) {
     clipOutSeq = engine._qemu_wasm_clip_out_seq();
     clipTimer = setInterval(pumpClip, 250);
   }
+  // vsock /Ctl (#644): poll the tx ring on the same cadence as net — /Ctl is a
+  // low-rate request/response channel, but a 33ms latency would gate every
+  // round trip, so match the 4ms net poll.
+  if (m.ctlVsock) vsockTimer = setInterval(pumpVsock, 4);
   self.postMessage({ type: "ready" });
 }
 
@@ -638,6 +677,9 @@ self.onmessage = async (e) => {
     case "net-recv":
       netReceive(m.frame);
       break;
+    case "vsock-in":
+      vsockReceive(m.packet);
+      break;
     case "serial-in":
       chrReceive(m.uart, m.data);
       break;
@@ -673,6 +715,8 @@ self.onmessage = async (e) => {
       frameTimer = 0;
       if (netTimer) clearInterval(netTimer);
       netTimer = 0;
+      if (vsockTimer) clearInterval(vsockTimer);
+      vsockTimer = 0;
       if (chrTimer) clearInterval(chrTimer);
       chrTimer = 0;
       if (clipTimer) clearInterval(clipTimer);

@@ -69,7 +69,13 @@ const lazyServer = {
 
 /** /Ctl seams for LAN guests — same contract as the Linux app's vsock seams
  *  (js/guest-ctl/protocol.js CtlSeams), branded "Guest" since any VM on the
- *  bridge may be the caller. */
+ *  bridge may be the caller. Exported as `buildGuestCtlSeams` so the Machines
+ *  QEMU backend's vsock /Ctl transport (#644) binds the SAME desktop seams the
+ *  TCP transport does — one behaviour, two transports. */
+export function buildGuestCtlSeams(): CtlSeams {
+  return buildSeams();
+}
+
 function buildSeams(): CtlSeams {
   return {
     openApp: (id: string) => openApp(id),

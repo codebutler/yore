@@ -141,21 +141,44 @@ otherwise spawn many versions. The servicer debounces `vfs.write` per path (a
 small, *one-directional* coalesce — far simpler than the two-way mirror), and the
 existing time-bucketed retention policy (`versions-policy.ts`) prunes the rest.
 
-### ④ Per-guest adapter (the only part that differs)
+### ④ Per-guest adapter — three strategies (this is where "which thread" bites)
 
-- **Emscripten legacy-FS engines** — a custom backend **`VFSFS`**: a JS object
-  with `mount` + `node_ops` (getattr/setattr/lookup/mknod/rename/unlink/rmdir/
-  readdir) + `stream_ops` (open/read/write/llseek/close) that call
-  `SyncVfsClient` synchronously. Mounted in `preRun` via
-  `FS.mount(VFSFS, { client, root }, guestPath)` — exactly like IDBFS. **No
-  engine rebuild**; needs only `FS` exported (all ours are) and a blockable
-  worker. This *replaces* `readVfsTree`+`writeTree`+`createVfsMirror` for the
-  engine: the guest reads/writes straight through the mount.
-- **Wine** — it has no emscripten FS; it uses a vendored Map-based `VirtualFS`
-  (`js/apps/wine/mirror.ts`, `GuestFs`). Back `GuestFs`'s read/write with the
+The adapter is the only per-guest part, and **which one applies is decided by
+where the guest's FS syscalls actually execute** — because the whole scheme rests
+on `Atomics.wait`, which is legal only *off* the browser-main thread. There are
+three cases, not one:
+
+- **Strategy A — custom emscripten backend (`VFSFS`), for single-threaded
+  emscripten running in a *dedicated worker*.** A JS object with `mount` +
+  `node_ops` (getattr/setattr/lookup/mknod/rename/unlink/rmdir/readdir) +
+  `stream_ops` (open/read/write/llseek/close) that call `SyncVfsClient`
+  synchronously, mounted in `preRun` via `FS.mount(VFSFS, { client, root }, path)`
+  — exactly like IDBFS. **No engine rebuild.** The load-bearing precondition:
+  the module is single-threaded (`ENVIRONMENT_IS_PTHREAD` is false), so the FS
+  singleton and its `node_ops` run *on the worker thread* and can block there.
+  Applies to **ScummVM, TIC-80, and DOSBox (after its worker port).**
+
+- **Strategy B — native volume backend + non-proxied imports, for
+  `PROXY_TO_PTHREAD` engines.** Under `PROXY_TO_PTHREAD` emscripten hardcodes
+  `if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(...)` into *every* FS
+  syscall wrapper, so the legacy `FS` singleton lives on the **browser-main
+  thread** and any `FS.mount` backend's `node_ops` run there — where
+  `Atomics.wait` is illegal. **Strategy A cannot work here.** Instead, take the
+  guest subtree *out* of emscripten's FS and give the engine a native volume
+  backend (C++) that calls new emscripten JS-library imports which are **not**
+  `__proxy`'d — those run on the calling pthread and *can* `Atomics.wait`. This
+  needs a **C++ source patch + an emscripten rebuild.** Applies to **Executor**
+  (see its section). DOOM is technically the same class but has no live FS, so it
+  stays on its one-shot copy.
+
+- **Strategy C — back a non-emscripten guest FS directly.** **Wine** has no
+  emscripten FS; it uses a vendored Map-based `VirtualFS` (`js/apps/wine/mirror.ts`,
+  `GuestFs`) inside its worker. Back `GuestFs`'s read/write with the
   `SyncVfsClient` instead of an in-memory `Map` (lazy-fetch on miss, write-through
   on mutate). The `wrapVfsForMirror` monkey-patch + outbound `persistMirrorOps`
-  path is deleted. Same futex underneath, different adapter.
+  path is deleted. Same futex underneath.
+
+All three share ①–③ verbatim; only the top edge differs.
 
 ## Threading — the universal prerequisite (and where each engine stands)
 
@@ -169,8 +192,8 @@ the `js/vfs` servicer stays on main.** Grounded per-engine status:
 | **TIC-80** | dedicated worker (classic glue) | ✅ | **two-way** via a main-thread *shadow `Map`* + full-tree re-post after every save | mount VFSFS in the worker; delete shadow/diff — **biggest cleanup** |
 | **Wine** | dedicated (classic) worker | ✅ | outbound-only bulk copy + `persistMirrorOps` write-back | back `VirtualFS` with the client; mind the 4 s heartbeat watchdog |
 | **DOOM** | worker pthread (PROXY_TO_PTHREAD) | ✅ | one-shot RO WAD copy, no write-back | low value (read-only, no live mirror to remove) — optional |
-| **Executor** | **proxied to the main runtime thread** | ⚠️ needs rework | two-way `createVfsMirror` + Mac sidecars | **spike:** service FS on a blockable thread while `js/vfs` stays on main |
-| **DOSBox** | **main thread** (single-threaded classic glue, no SAB/worker) | ❌ | two-way `createVfsMirror` `/Home/Library/DOS`→C:\ | **worker-harness port first** (see below); explicit "keep the mirror" record #115 |
+| **Executor** | **proxied to the main runtime thread** (`PROXY_TO_PTHREAD`) | ⚠️ needs rework | two-way `createVfsMirror` + Mac sidecars | **Strategy B**: native `/mac` volume backend + rebuild (see § Executor) |
+| **DOSBox** | **main thread** (single-threaded classic glue, no SAB/worker) | ❌ | two-way `createVfsMirror` `/Home/Library/DOS`→C:\ | worker-harness port → then **Strategy A** (see § DOSBox); supersedes "keep the mirror" record #115 |
 
 Two engines don't get it for free — and both are **in scope**: the solution must
 work for all six. Each gets its own dedicated section below (grounded by spikes).
@@ -206,15 +229,141 @@ capability staging — every consumer gets full live read+write.
 4. **Wine** — back `GuestFs` with the client; delete `mirror.ts`'s monkey-patch +
    the outbound `persistMirrorOps` path. Handle the watchdog + SAB boot handoff
    (below).
-5. **Executor** — after the threading spike resolves: mount `VFSFS` at `vol:/mac`
-   in place of `createVfsMirror`; keep the sidecar (`.finf`/`.rsrc`) translation
-   (it's about Mac xattr encoding, orthogonal to the FS backing — it just reads
-   through the live mount now). **This is what unblocks #660**: with a live
-   read-through FS, mounting an app's *containing* folder — an ISO, `/Network`
-   peer, `/Home/Documents` — as an additional read-only volume is cheap, so a Mac
-   app runs in place with no relocation.
-6. **DOSBox** — worker-harness port (ScummVM template), then mount `VFSFS` at C:\.
-7. **DOOM** — optional; only if we want WADs live rather than one-shot copied.
+5. **DOSBox** — worker-harness port (Strategy A). Two sub-steps: (a) the port to
+   `dosbox-worker.ts` (§ DOSBox), landed + verified as behavior-neutral *first*
+   using a boot-time seed so it's reviewable on its own; (b) swap the seed for a
+   `VFSFS` mount at C:\ and delete `createVfsMirror`. Retires the #115 "keep the
+   mirror" decision.
+6. **Executor** — Strategy B (§ Executor): the `pc_vfs` C++ volume backend +
+   non-proxied `_pc_vfs_*` imports + main-side servicer, replacing
+   `createVfsMirror` for `/mac`; sidecar fold/push moves into the servicer;
+   `~/.executor` untouched. Includes the emscripten rebuild + a
+   `vendor/executor/patches/` source patch. **This is what unblocks #660**: a live
+   read-through `/mac` makes mounting an app's *containing* folder — an ISO,
+   `/Network` peer, `/Home/Documents` — as an extra read-only volume cheap, so a
+   Mac app runs in place with no relocation.
+7. **DOOM** — nothing to fix. Its guest FS is read-only and one-shot (WADs into
+   MEMFS at `preRun`, no write-back, no live mirror), so there is no mirror to
+   remove and no divergence to cure. It's PROXY_TO_PTHREAD (Strategy B class), so
+   a live mount would cost the full C++/rebuild path for zero user benefit —
+   leave the one-shot copy. "Works for all" is satisfied: all six are accounted
+   for; five get the live bridge, DOOM needs none.
+
+## § DOSBox: worker-harness port (prerequisite, then Strategy A)
+
+DOSBox is main-thread-only today: `engine.ts` injects `vendor/dosbox/js-dos.js` as
+a `<script>` and calls `Dos(bootCanvas, …)` on the page canvas. To get a blockable
+FS thread it must move into a dedicated worker — the **exact** move ScummVM already
+made (`js/apps/scummvm/scummvm-worker.ts` + `engine.ts`). It's a harness port, not
+a wasm rebuild (`wdosbox` runs fine single-threaded in a worker). Grounded gap
+list, each tied to its ScummVM analogue:
+
+- **`js/apps/dosbox/dosbox-worker.ts`** (classic worker; `importScripts`). ⟵
+  `scummvm-worker.ts`.
+- **Host handoff**: replace `<script>`+`Dos(canvas,…)` with
+  `bootCanvas.transferControlToOffscreen()` + `new Worker(new URL("./dosbox-worker.ts", …))`
+  + a `{type:"boot", canvas, base}` post. ⟵ `scummvm/engine.ts:118-119,198-210`.
+  (Simpler than ScummVM: wdosbox reaches the canvas as `Module["canvas"]`, no
+  `#canvas` id lookup — so no id shim needed.)
+- **Worker DOM stubs**: `self.window`, `self.document` (real `EventTarget`),
+  `self.screen`. ⟵ `scummvm-worker.ts:34-75`.
+- **OffscreenCanvas shims** for every DOM API wdosbox/js-dos touch that an
+  OffscreenCanvas lacks: `style={}`, `getBoundingClientRect`,
+  `clientWidth/clientHeight`, `requestPointerLock`, `requestFullscreen`,
+  `toDataURL`, `parentElement`. Cleanest is to pass js-dos an `onprogress` so it
+  never builds `DosUi` (which does `canvas.parentElement.replaceChild(...)` + DOM
+  CSS injection). ⟵ `scummvm-worker.ts:237-256` (DOSBox needs the extra
+  pointerlock/fullscreen/toDataURL stubs SDL1 touches).
+- **Audio bridge — different shape from ScummVM.** ScummVM's build uses
+  `createScriptProcessor`; **wdosbox uses `createBufferSource`/`createBuffer`/
+  `destination`/`currentTime`** (AudioBufferSourceNode scheduling). The worker
+  fake-`AudioContext` must polyfill *that* surface and ship filled PCM out;
+  host side **reuse `js/wasm-worker/audio-bridge.ts`** (MessagePort → real
+  `AudioContext` on the shared master gain, so system volume/mute apply) rather
+  than ScummVM's inline `playPCM`. Resume the real context on user gesture
+  (wdosbox's `fixSounds` unlock).
+- **Input forwarding + synthesis** (`MouseEvent`/`KeyboardEvent` aren't
+  constructable in a worker → dispatch decorated generic `Event`s). Note DOSBox
+  binds **all** mouse events *incl. `mouseup`* on the canvas (ScummVM put mouseup
+  on `document`), and keyboard defaults to `document` — or set
+  `Module.keyboardListeningElement = offscreen` and dispatch keys there. Wheel
+  needs `deltaY`/`detail`. ⟵ host `scummvm/engine.ts:212-293`, worker
+  `scummvm-worker.ts:149-202`.
+- **Module load**: `importScripts` the js-dos loader (with the `self.window` stub,
+  since js-dos runs `wdosbox` via `eval.call(window,…)`); set `Module.canvas`,
+  `Module.locateFile`→`wdosbox.wasm.js`. Keeping js-dos preserves its
+  conf/extract/`fs`/`main`/`ci` conveniences `engine.ts:185-209` relies on.
+  ⟵ `scummvm-worker.ts:272-328`.
+- **Command-interface seams over messages**: `rescan` → `{type:"rescan"}` →
+  `ci.shell("rescan")`; teardown → `{type:"quit"}` → `ci.exit()` (both are pure
+  JS↔wasm, zero DOM — they just have to run where the wasm lives). Title routing:
+  replace the DOM-based `vendor/dosbox/patch-glue.mjs` hook
+  (`canvas.getRootNode().host.closest(".tk-window")`) with a `{type:"title"}`
+  message → `chrome.setTitle`. ⟵ `scummvm-worker.ts:349-357`,
+  `scummvm/engine.ts:170-178`.
+- **Relaunch/lifecycle**: `worker.terminate()` + fresh spawn instead of
+  `shutdownEngine()`+`canvas.cloneNode`; keep the `emscripten-slot.ts`
+  single-instance guard.
+
+Once in the worker, DOSBox is a Strategy-A engine: mount `VFSFS` at C:\ (=FS root
+`/`) in the worker's `preRun`, delete `createVfsMirror` + the synchronous
+`FsBridge` (`engine.ts:73-87`) that can no longer cross the thread boundary. The
+`rescan` seam becomes the servicer's invalidation→`{type:"rescan"}` hook.
+
+## § Executor: FS on a blockable thread (Strategy B, needs a rebuild)
+
+Confirmed in the emitted glue: Executor is `PROXY_TO_PTHREAD`, `main()` runs on a
+pool pthread, and **every** FS syscall wrapper begins with
+`if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(...)` — so the legacy `FS`
+singleton and `FS.trackingDelegate` live on the **browser-main thread** (which is
+exactly what makes today's outbound mirror possible). Consequence: a custom
+`FS.mount` backend's `node_ops` would also run on main → `Atomics.wait` illegal.
+**Strategy A is impossible for Executor.** (Emscripten proxies FS because the
+legacy MEMFS is a main-heap JS singleton, not thread-local — there is no
+per-syscall flag to change it.)
+
+The approach that works — take `/mac` out of emscripten's FS:
+
+1. **C++ port**: add a `pc_vfs` volume backend (mirror the existing
+   `vendor/executor/src/wind/pcbridge.{h,cpp}` rootless seam) servicing HFS host
+   ops for `/mac` + `/mac/Disks` by calling new emscripten imports
+   `_pc_vfs_open/read/write/stat/list/unlink/rename/mkdir`. Wire it into
+   `src/file/fileMisc.cpp` (`InitPaths` / `nativePathToFSSpec` / the `MacVolumes`
+   scan) so `/mac` resolves to it instead of MEMFS.
+2. **Glue JS-library (pthread-side)**: implement `_pc_vfs_*` as a `SyncVfsClient`
+   — serialize into a `SharedArrayBuffer`, signal, `Atomics.wait`, read result.
+   These imports must **not** be `__proxy`'d, so they run on the emulator pthread
+   where `Atomics.wait` is legal.
+3. **Servicer (browser-main)**: `executor-window.ts` owns the SAB + drain loop,
+   does `await vfs.*` against `js/vfs`, writes bytes back, `Atomics.notify`s. The
+   **sidecar (`.finf`/`.rsrc`) fold + push logic moves here** — it's already async
+   and already on main; it just no longer rides `FS.trackingDelegate`. Delete the
+   `createVfsMirror`/`createFsBridge` usage for `/mac`.
+4. **`~/.executor` is unchanged** — it stays on emscripten IDBFS, proxied to main
+   (IndexedDB is main-affine anyway; it doesn't need to block). Two FS worlds
+   coexist: main-proxied `~/.executor`, pthread-bridge `/mac`.
+5. **Boot ordering**: stand up the SAB + servicer *before* `main()`'s `InitPaths`
+   `MacVolumes` scan runs, held behind an `addRunDependency` (same pattern as the
+   existing `executor-idbfs` gate) so the first HFS access finds a live servicer.
+
+This reuses the exact SAB+seqlock seam Executor's **rootless compositor already
+proves in-tree** (`rootless-window.ts` reads the guest's shared-heap snapshot
+table cross-thread — `wasmMemory` is already a `SharedArrayBuffer` under pthreads).
+
+**Cost & risks (honest):**
+- **Requires a C++ source patch + emscripten rebuild** (a
+  `vendor/executor/patches/` source patch like pcbridge/executor-main —
+  `patch-glue.mjs` can't express it; toolchain runs in CI/dev per `vendoring.md`,
+  not the container). This is the single largest piece of the whole effort.
+- **Deadlock guard**: the pthread blocks in `Atomics.wait`; the servicer *must* be
+  the browser-main event loop (never synchronously blocked on the pthread). Since
+  `~/.executor` FS ops are *also* synchronous pthread→main proxies, keep the
+  servicer's per-request async work strictly short so a `/mac` wait and a proxied
+  `~/.executor` op can't starve each other.
+- **Teardown**: `terminateAllThreads()` must not leave the pthread parked in
+  `Atomics.wait`; the servicer stops cleanly and wakes any pending wait first
+  (extends the existing `handleGuestExit`/`teardown` "don't touch FS after exit"
+  discipline).
 
 ## What gets deleted when the last consumer migrates
 
@@ -264,13 +413,14 @@ capability staging — every consumer gets full live read+write.
 
 ## Risks & open questions
 
-1. **Executor threading** (highest risk for #660): getting its FS onto a blockable
-   thread while `js/vfs` stays on main. In scope — detailed in
-   **§ Executor: FS on a blockable thread**; the spike grounds the *how*, not
-   *whether*.
-2. **DOSBox worker port** is a self-contained sub-project (ScummVM is the
-   template) — sequence it so it doesn't stall the higher-leverage
-   TIC-80/ScummVM/Wine wins, but it ships.
+1. **Executor rebuild** (largest single piece): the `pc_vfs` C++ volume backend +
+   non-proxied imports + emscripten rebuild (§ Executor). Approach is settled
+   (Strategy B, reusing the proven rootless SAB seam); the residual risk is
+   build-toolchain/CI plumbing and the deadlock/teardown discipline, not
+   feasibility.
+2. **DOSBox worker port** is a self-contained sub-project (ScummVM is the proven
+   template) — land the port as a behavior-neutral step before wiring the VFS
+   bridge, so each half is reviewable on its own.
 3. **Watchdog / long waits (Wine)** — bounded by keeping the servicer fast; design
    a heartbeat-during-wait if profiling shows it.
 4. **Version churn on hot writes** — servicer-side per-path write debounce +

@@ -37,18 +37,6 @@ export function setWineDecorations(mode: WineDecorations): void {
   }
 }
 
-// ── Runner (#594) ───────────────────────────────────────────────────────────
-// Where the interpreter stack runs:
-//
-//   "worker"  — (default) the whole wine-assembly runtime lives in a dedicated
-//               Worker (wine-worker-shell.ts) so a runaway guest program can't
-//               freeze the tab.
-//   "main"    — the legacy main-thread driver (wine-window.ts), kept as an
-//               escape hatch while #594 stabilizes. No UI — flip from the
-//               console: localStorage["cb.wine.runner"] = "main".
-//
-// Same DOM-free localStorage pattern as wineDecorations above.
-
 // ── Cursor-pipeline debug logging ───────────────────────────────────────────
 // localStorage["cb.wine.cursorDebug"] = "1" → both drivers narrate the whole
 // cursor path to the console ([wine-cursor] lines): per-move hit-test codes,
@@ -61,29 +49,5 @@ export function wineCursorDebug(): boolean {
     return ls?.getItem("cb.wine.cursorDebug") === "1";
   } catch {
     return false;
-  }
-}
-
-export type WineRunner = "worker" | "main";
-
-const RUNNER_KEY = "cb.wine.runner";
-const RUNNER_DEFAULT: WineRunner = "worker";
-
-export function wineRunner(): WineRunner {
-  const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
-  try {
-    return ls?.getItem(RUNNER_KEY) === "main" ? "main" : RUNNER_DEFAULT;
-  } catch {
-    return RUNNER_DEFAULT;
-  }
-}
-
-export function setWineRunner(mode: WineRunner): void {
-  const ls = (globalThis as { localStorage?: { setItem(k: string, v: string): void } })
-    .localStorage;
-  try {
-    ls?.setItem(RUNNER_KEY, mode);
-  } catch {
-    /* private mode / disabled storage — falls back to default next read */
   }
 }

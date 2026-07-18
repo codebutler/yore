@@ -4,11 +4,13 @@
 //     downloads them on first run, and has an "Open…" button to run a local
 //     .exe from your files;
 //   • the runner itself — one window per exe (instanceKey by inode), each an
-//     isolated interpreter instance whose guest windows render via the
-//     wine-window.ts driver (managed or native/CSD decorations).
+//     isolated interpreter instance in a dedicated Worker whose guest windows
+//     render via the wine-worker-shell.ts driver (managed or native/CSD
+//     decorations).
 //
 // DOM-free lifecycle (the no-DOM gate): view.ts / catalog-view.ts build the
-// chrome, wine-window.ts (the DOM driver) owns the canvas/engine.
+// chrome, wine-worker-shell.ts (the DOM driver) owns the canvas/engine and
+// drives the guest Worker (worker/guest-main.ts).
 //
 // openFile sniffs the exe header (pe.ts): Win32 PE boots here; a DOS-only MZ
 // (or NE) program hands off to DOSBox's openFile — so ".exe opens the right
@@ -26,10 +28,10 @@ import { alertDialog, confirmDialog, progressDialog } from "../../dialog.ts";
 import { stat as vfsStat, list as vfsList, readBlob, isWritablePath } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
 import { buildWineView } from "./view.ts";
-import { createWineDriver, type WineDriver, type WineBootInput } from "./wine-window.ts";
 import { createWineWorkerDriver } from "./wine-worker-shell.ts";
+import type { WineDriver, WineBootInput } from "./wine-common.ts";
 import { sniffExeKind } from "./pe.ts";
-import { wineDecorations, wineRunner } from "./settings.ts";
+import { wineDecorations } from "./settings.ts";
 import { WINE_DEMOS, WINE_DEMO_GROUPS, type WineDemo } from "./catalog.ts";
 import { installDemo, isInstalled, removeDemo, exePath, demoDlls } from "./demos-store.ts";
 import { buildDemosView, type DemoRow, type DemosViewHandle } from "./catalog-view.ts";
@@ -192,13 +194,12 @@ export function create() {
         if (!native) chrome.setTitle(name + " — Wine");
         const view = buildWineView(chrome, native);
         let driver: WineDriver | undefined;
-        // #594: the guest runs in a dedicated Worker so a runaway program
-        // can't freeze the tab; cb.wine.runner=main is the legacy main-thread
-        // escape hatch while the worker path stabilizes (settings.ts).
-        const makeDriver = wineRunner() === "main" ? createWineDriver : createWineWorkerDriver;
+        // #594: the guest always runs in a dedicated Worker so a runaway program
+        // can't freeze the tab. (The legacy main-thread runner was retired once
+        // the worker path stabilized — its FS couldn't ride the sync-VFS servicer.)
         // hostEl runs synchronously — driver is assigned before build returns.
         view.withHost((el) => {
-          driver = makeDriver(
+          driver = createWineWorkerDriver(
             el,
             {
               onStatus: (m) => loading?.setMessage(m),

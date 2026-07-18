@@ -124,7 +124,8 @@ export async function bootEngine({
     //    over this SAB; we service each request against the async VFS
     //    (/Home/Games) and notify the worker. Saves stay on IDBFS (untouched). ──
     const sab = createSab();
-    const servicer = createServicer(sab, vfsSyncBacking(vfs, USER_GAMES_DIR));
+    const backing = vfsSyncBacking(vfs, USER_GAMES_DIR);
+    const servicer = createServicer(sab, backing);
 
     // ── main-thread audio: schedule the worker's PCM gaplessly ───────────────
     let audioCtx: AudioContext | null = null;
@@ -224,6 +225,13 @@ export async function bootEngine({
 
     // ── input forwarding: DOM events here → injected into SDL in the worker ──
     const cleanups: (() => void)[] = [];
+    // Evict the servicer's read-cache when /Home/Games changes under us (a game
+    // added/removed in Filer while playing), so the guest never reads stale data.
+    cleanups.push(
+      vfs.subscribe(USER_GAMES_DIR, (e) => {
+        if (e.path) backing.invalidatePath(e.path);
+      }),
+    );
     const buttons = [false, false, false]; // left, middle, right
     const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
     const frac = (ev: MouseEvent) => {

@@ -67,11 +67,16 @@ export interface BootMessage {
   /** Write guest C:\ mutations straight through to pc's VFS (the exe's folder
    *  is writable). Paired with `sab` — the write-through servicer's SAB. */
   mirror: boolean;
-  /** #660: shared control/data buffer the worker's SyncVfsClient blocks on for
-   *  synchronous write-through; the shell services each request against the
+  /** #660: shared control/data buffer the worker's C:\ SyncVfsClient blocks on
+   *  for synchronous write-through; the shell services each request against the
    *  async VFS. Absent for a read-only exe location (transient C:\, no persist).
    *  Shared by structured clone (a SharedArrayBuffer isn't transferable). */
   sab?: SharedArrayBuffer;
+  /** #660: the Z:\ (host) drive's SAB — a live window onto pc's /Home, always
+   *  present (browse the host from inside Windows apps). The worker's Z: client
+   *  lists/reads/writes /Home through it; the shell services it against a
+   *  vfsSyncBacking rooted at /Home. */
+  hostSab?: SharedArrayBuffer;
   mode: WineRunMode;
   /** Guest screen size (fixed 640×480 managed; the pc desktop in native). */
   screen: { w: number; h: number };
@@ -229,10 +234,13 @@ export interface RunningMessage {
   type: "running";
 }
 
-/** #660: the worker's SyncVfsClient parked on Atomics.wait for a write-through
- *  request — the shell services it against the async VFS and notifies back. */
+/** #660: a worker SyncVfsClient parked on Atomics.wait for an FS request — the
+ *  shell services it against the async VFS and notifies back. `drive` selects
+ *  which servicer's SAB has the pending request: "c" = the exe folder (C:\
+ *  write-through), "z" = pc's /Home (the Z:\ live drive). Absent ⇒ "c". */
 export interface GoMessage {
   type: "go";
+  drive?: "c" | "z";
 }
 
 export interface HeartbeatMessage {

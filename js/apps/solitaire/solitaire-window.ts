@@ -29,7 +29,7 @@ import {
   recordWin,
   recordLoss,
 } from "../../card-engine/persist.ts";
-import { notify } from "../../notify.js";
+import { notify } from "../../notify.ts";
 import { GAME_ORDER, GAME_LABELS, isGameId, cycleDifficulty, formatStatsValue } from "./store.ts";
 import type { GameCtx, GameHandle, GameModule } from "./games/types.ts";
 

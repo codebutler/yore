@@ -63,7 +63,7 @@ page.on('pageerror', (e) => pageErrors.push({ during: currentLabel, error: Strin
 // of a regression diff, predating that param) we fall back to seeding the
 // screen name via the identity module + reloading.
 await page.addInitScript(() => { try { localStorage.setItem('cb.boot.mobileWarningDismissed', '1'); } catch {} });
-const ready = () => page.waitForFunction(async () => { try { const r = await import('/js/app-registry.js'); return r.appsByKind('app').length > 0; } catch { return false; } }, null, { timeout: 20000 });
+const ready = () => page.waitForFunction(async () => { try { const r = await import('/js/app-registry.ts'); return r.appsByKind('app').length > 0; } catch { return false; } }, null, { timeout: 20000 });
 await page.goto(`${BASE}/?user=${encodeURIComponent(SCREEN_NAME)}`, { waitUntil: 'domcontentloaded' });
 // If the first-run Log On panel shows (revs without ?user support, or any
 // fresh context), dismiss it: the field is pre-filled with a random name;
@@ -185,7 +185,7 @@ async function shootEl(handle, name, { solo = false } = {}) {
     // in the dimmed inactive look (opacity .92, no titlebar stripes).
     await handle.evaluate(async (el) => {
       if (el.tagName === 'CB-WINDOW' && !el.classList.contains('active')) {
-        const wm = await import('/js/window-manager/index.js');
+        const wm = await import('/js/window-manager/index.ts');
         wm.bringToFront(el);
       }
     }).catch(() => {});
@@ -218,7 +218,7 @@ async function shootEl(handle, name, { solo = false } = {}) {
 
 // ── Phase 1: every windowed app ──────────────────────────────────────
 const apps = await page.evaluate(async () => {
-  const r = await import('/js/app-registry.js');
+  const r = await import('/js/app-registry.ts');
   const seen = new Set(); const out = [];
   for (const kind of ['app', 'game']) for (const a of r.appsByKind(kind)) { if (!seen.has(a.id)) { seen.add(a.id); out.push({ id: a.id }); } }
   return out;
@@ -230,7 +230,7 @@ for (const { id } of apps) {
   if (SKIP.has(id)) { errors[id] = 'skipped'; continue; }
   currentLabel = id;
   try {
-    await page.evaluate(async (i) => { const r = await import('/js/app-registry.js'); await r.openApp(i); }, id);
+    await page.evaluate(async (i) => { const r = await import('/js/app-registry.ts'); await r.openApp(i); }, id);
     // 12s: a fresh worktree server means cold module/wasm fetches — tic80's
     // engine takes >7s to first window on an uncached serve.
     await page.waitForSelector(`.tk-window[app="${id}"]:not(.minimized)`, { timeout: 12000 });
@@ -240,7 +240,7 @@ for (const { id } of apps) {
     for (let i = 0; i < handles.length; i++) await shootEl(handles[i], i === 0 ? id : `${id}__${i + 1}`, { solo: true });
   } catch (e) { errors[id] = String(e?.message || e).split('\n')[0]; }
   finally {
-    await page.evaluate(async (i) => { const r = await import('/js/app-registry.js'); try { r.killApp(i); } catch {} }, id).catch(() => {});
+    await page.evaluate(async (i) => { const r = await import('/js/app-registry.ts'); try { r.killApp(i); } catch {} }, id).catch(() => {});
     await page.waitForTimeout(100);
   }
 }
@@ -249,18 +249,18 @@ for (const { id } of apps) {
 // `win:true` → screenshot the newest cb-window (tag-and-diff). `shoot` →
 // screenshot that floater selector. `open` runs in the page with mock args.
 const SCENES = [
-  { name: 'sys-properties', win: true, open: async () => { const v = await import('/js/vfs/index.js'); const p = await import('/js/properties-window.js'); await p.showProperties(await v.stat('/Home/Documents')); } },
+  { name: 'sys-properties', win: true, open: async () => { const v = await import('/js/vfs/index.ts'); const p = await import('/js/properties-window.ts'); await p.showProperties(await v.stat('/Home/Documents')); } },
   // Dialogs + the Run dialog are mountWindow windows now (cb-window.cb-dialog
   // / cb-window.cb-run-dialog), not native <dialog> body floaters.
-  { name: 'sys-run', shoot: '.tk-window.cb-run-dialog', open: async () => { (await import('/js/run-dialog.js')).openRunDialog('https://example.com'); } },
+  { name: 'sys-run', shoot: '.tk-window.cb-run-dialog', open: async () => { (await import('/js/run-dialog.ts')).openRunDialog('https://example.com'); } },
   // The picker is customDialog content — shoot its host cb-window (the inner
   // .cb-file-picker wrap lives in the dialog's shadow; solo-hiding would hide
   // its host and the paint gate correctly rejects the shot).
-  { name: 'sys-file-picker', shoot: '.tk-window.cb-file-picker-dialog', open: async () => { (await import('/js/file-picker.js')).pickPath({ title: 'Choose a file', startPath: '/Home' }); } },
-  { name: 'sys-quick-look', shoot: '.cb-ql-backdrop', open: async () => { const v = await import('/js/vfs/index.js'); const q = await import('/js/quick-look.js'); await q.openQuickLook(await v.stat('/Home/Documents')); } },
-  { name: 'sys-dialog-alert', shoot: '.tk-window.cb-dialog', open: async () => { (await import('/js/dialog.js')).alertDialog('Your changes have been saved.', { title: 'Saved' }); } },
-  { name: 'sys-dialog-confirm', shoot: '.tk-window.cb-dialog', open: async () => { (await import('/js/dialog.js')).confirmDialog('Move this item to the Trash?', { title: 'Confirm' }); } },
-  { name: 'sys-dialog-prompt', shoot: '.tk-window.cb-dialog', open: async () => { (await import('/js/dialog.js')).promptDialog('New name:', { title: 'Rename', defaultValue: 'untitled.txt' }); } },
+  { name: 'sys-file-picker', shoot: '.tk-window.cb-file-picker-dialog', open: async () => { (await import('/js/file-picker.ts')).pickPath({ title: 'Choose a file', startPath: '/Home' }); } },
+  { name: 'sys-quick-look', shoot: '.cb-ql-backdrop', open: async () => { const v = await import('/js/vfs/index.ts'); const q = await import('/js/quick-look.ts'); await q.openQuickLook(await v.stat('/Home/Documents')); } },
+  { name: 'sys-dialog-alert', shoot: '.tk-window.cb-dialog', open: async () => { (await import('/js/dialog.ts')).alertDialog('Your changes have been saved.', { title: 'Saved' }); } },
+  { name: 'sys-dialog-confirm', shoot: '.tk-window.cb-dialog', open: async () => { (await import('/js/dialog.ts')).confirmDialog('Move this item to the Trash?', { title: 'Confirm' }); } },
+  { name: 'sys-dialog-prompt', shoot: '.tk-window.cb-dialog', open: async () => { (await import('/js/dialog.ts')).promptDialog('New name:', { title: 'Rename', defaultValue: 'untitled.txt' }); } },
   { name: 'sys-context-menu', shoot: '.cb-context-menu', open: async () => { (await import('/js/context-menu.js')).openContextMenu(420, 320, [{ label: 'Open' }, { label: 'Get Info' }, { separator: true }, { label: 'Move to Trash' }]); } },
   { name: 'sys-start-menu', shoot: 'cb-start-menu, .cb-start-menu', open: async () => { (document.querySelector('cb-start-button') || document.querySelector('.cb-start-button'))?.click(); } },
   // The Network dial-up modal. ensureOnline() opens it; with no network it
@@ -270,7 +270,7 @@ const SCENES = [
   // case it carries the data-pre-scene tag; clear that so the scene
   // selector captures it (and un-minimize it) regardless.
   { name: 'sys-network-dialup', win: true, open: async () => {
-    const n = await import('/js/network/index.js');
+    const n = await import('/js/network/index.ts');
     n.ensureOnline().catch(() => {});
     await new Promise((r) => setTimeout(r, 350));
     const w = /** @type {any} */ (document.querySelector('.tk-window[app="network"]'));
@@ -283,8 +283,8 @@ const SCENES = [
       q('.cb-network-connect').hidden = false;
     }
   } },
-  { name: 'mail-compose', win: true, open: async () => { const r = await import('/js/app-registry.js'); await r.openApp('mail'); const c = await import('/js/apps/mail/compose.js'); await c.openCompose({ to: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2', toName: 'Ada Lovelace', subject: 'Lunch Thursday?', body: 'Are you free around noon?' }); } },
-  { name: 'calendar-editor', win: true, open: async () => { const r = await import('/js/app-registry.js'); await r.openApp('calendar'); const e = await import('/js/apps/calendar/editor.js'); await e.open({}); } },
+  { name: 'mail-compose', win: true, open: async () => { const r = await import('/js/app-registry.ts'); await r.openApp('mail'); const c = await import('/js/apps/mail/compose.js'); await c.openCompose({ to: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2', toName: 'Ada Lovelace', subject: 'Lunch Thursday?', body: 'Are you free around noon?' }); } },
+  { name: 'calendar-editor', win: true, open: async () => { const r = await import('/js/app-registry.ts'); await r.openApp('calendar'); const e = await import('/js/apps/calendar/editor.js'); await e.open({}); } },
   // The IM app is `buzz` (formerly buddies — same view modules). There is
   // deliberately NO buzz-im scene: an IM window needs a signed-on lobby
   // session (real network — the sign-on ceremony joins Trystero rooms), so

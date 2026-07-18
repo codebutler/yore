@@ -9,8 +9,8 @@
 //   { type: "file", blob: Blob, mime, size, origName }
 // readBlob(path) returns rec.blob when present, which we then call .text() on.
 
-import { stat, readBlob, write, mkdir } from "../vfs/index.js";
-import { emit as busEmit } from "../bus.js";
+import { stat, readBlob, write, mkdir } from "../vfs/index.ts";
+import { emit as busEmit } from "../bus.ts";
 
 // A single follow/block/mute list entry — a pubkey plus the screen name it
 // was recorded under (so the UI has something to render before a roster

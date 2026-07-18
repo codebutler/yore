@@ -80,15 +80,15 @@ import {
   maybeBackfill as maybeBackfillPure,
   refreshAll as refreshAllPure,
 } from "../../beacon/feed-store.ts";
-import { promptDialog, alertDialog, confirmDialog } from "../../dialog.js";
+import { promptDialog, alertDialog, confirmDialog } from "../../dialog.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { mdToHtml, wrapMarkdownHtml } from "../../markdown.ts";
-import { on as busOn } from "../../bus.js";
-import { current } from "../../identity.js";
-import { now } from "../../time.js";
-import { networkState } from "../../network/index.js";
-import { toExternalLink } from "../../url-schemes.js";
-import * as tray from "../../taskbar/tray.js";
+import { on as busOn } from "../../bus.ts";
+import { current } from "../../identity.ts";
+import { now } from "../../time.ts";
+import { networkState } from "../../network/index.ts";
+import { toExternalLink } from "../../url-schemes.ts";
+import * as tray from "../../taskbar/tray.ts";
 
 const TRAY_ID = "beacon";
 

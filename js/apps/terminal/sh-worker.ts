@@ -9,7 +9,7 @@
 //   { t:"out"|"err", b } — stdout/stderr bytes
 //   { t:"exit", code }   — ash exited
 // (main → worker): one start message { module, sab, argv, env, cwd }.
-import { runWasi, BlockingStdin, BlockingStdout, BytesStdin } from "../../kernel/wasi/host.js";
+import { runWasi, BlockingStdin, BlockingStdout, BytesStdin } from "../../kernel/wasi/host.ts";
 import { SyncVfsClient } from "../../kernel/wasi/futex.ts";
 
 // Surface uncaught errors back to the terminal + console. (A failure to *load*

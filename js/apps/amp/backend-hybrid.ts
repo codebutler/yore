@@ -10,8 +10,8 @@
 // mid-song are NOT re-routed — if a "vocal" channel later switches to a piano
 // program, you'll hear it as cat-piano, which is on-brand for this mode.
 
-import { getAudioCtx, loadScript, loadWorkletModule } from "../../audio.js";
-import { storage } from "../../app-state.js";
+import { getAudioCtx, loadScript, loadWorkletModule } from "../../audio.ts";
+import { storage } from "../../app-state.ts";
 
 // Structural view of the vendored js-synthesizer surface this backend uses
 // (window.JSSynth is a UMD global loaded via loadScript).
@@ -359,7 +359,7 @@ export class HybridBackend {
       } catch {}
     }
     this._applyChannelRouting();
-    this.playStartTime = getAudioCtx().currentTime - fromSec;
+    this.playStartTime = getAudioCtx()!.currentTime - fromSec;
     this.playing = true;
     // Start both players as close together as possible. They each schedule on
     // the audio thread from here, so any tiny gap between these two awaits is
@@ -369,7 +369,7 @@ export class HybridBackend {
 
   pause() {
     if (!this.main || !this.cat || !this.playing) return;
-    this.pausedAt = Math.max(0, getAudioCtx().currentTime - this.playStartTime);
+    this.pausedAt = Math.max(0, getAudioCtx()!.currentTime - this.playStartTime);
     this.playing = false;
     for (const s of [this.main, this.cat]) {
       try {
@@ -421,7 +421,7 @@ export class HybridBackend {
     }
     this._applyChannelRouting();
     if (wasPlaying) {
-      this.playStartTime = getAudioCtx().currentTime - toSec;
+      this.playStartTime = getAudioCtx()!.currentTime - toSec;
       try {
         this.main.synth.playPlayer();
       } catch {}
@@ -434,7 +434,7 @@ export class HybridBackend {
   }
 
   getPositionSec() {
-    if (this.playing) return Math.max(0, getAudioCtx().currentTime - this.playStartTime);
+    if (this.playing) return Math.max(0, getAudioCtx()!.currentTime - this.playStartTime);
     return this.pausedAt;
   }
 

@@ -2,7 +2,7 @@
 import { test, expect, describe } from "bun:test";
 import { createShell } from "./index.ts";
 import { createKernel } from "../kernel/index.ts";
-import { MemVfs } from "../kernel/wasi/sync-vfs.js";
+import { MemVfs } from "../kernel/wasi/sync-vfs.ts";
 import { installHostCommands } from "../host-commands.ts";
 
 const enc = (s) => new TextEncoder().encode(s);

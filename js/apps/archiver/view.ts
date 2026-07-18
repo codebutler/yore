@@ -14,6 +14,7 @@ import {
   DataTable,
   StatusBar,
   Icon,
+  Glyph,
   Img,
   AudioPlayer,
   VideoPlayer,
@@ -26,7 +27,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import type { ArchiverStore, ArcRow } from "./store.ts";
-import { formatSize, typeLabel, formatDate } from "./store.ts";
+import { formatSize, entryVisual, formatDate } from "./store.ts";
 
 export interface ArchiverViewHandle {
   root: Window;
@@ -128,6 +129,18 @@ export function buildArchiverView(chrome: WindowChrome, store: ArchiverStore): A
   );
 
   // ── Entry table ──────────────────────────────────────────────────
+  // The Name-column glyph. Files resolve through the store, which serves the
+  // entry's real classic-Mac icon (a { fileImg } raster decoded from its
+  // resource fork) once ready, else a type glyph; ".."/folders are fixed.
+  function rowIcon(r: ArcRow): Icon | Glyph {
+    if (r.kind === "up") return new Icon("arrow-up").w(16).h(16);
+    if (r.kind === "folder") return new Icon("folder").w(16).h(16);
+    const spec = store.iconSpecFor(r.entry);
+    return typeof spec === "string"
+      ? new Icon(spec).w(16).h(16)
+      : new Glyph(spec).inlineFlex().w(16).h(16);
+  }
+
   const table = new DataTable<ArcRow>()
     .persist("archiver.list")
     .columns([
@@ -138,16 +151,7 @@ export function buildArchiverView(chrome: WindowChrome, store: ArchiverStore): A
         sortable: true,
         width: 300,
         cell: (r) =>
-          new Box()
-            .inlineFlex()
-            .items("center")
-            .gap(6)
-            .child(
-              new Icon(r.kind === "up" ? "arrow-up" : r.kind === "folder" ? "folder" : "file")
-                .w(16)
-                .h(16),
-            )
-            .child(new Span(r.name)),
+          new Box().inlineFlex().items("center").gap(6).child(rowIcon(r)).child(new Span(r.name)),
       },
       {
         id: "size",
@@ -162,7 +166,7 @@ export function buildArchiverView(chrome: WindowChrome, store: ArchiverStore): A
         id: "type",
         header: "Type",
         accessor: (r) =>
-          r.kind === "folder" ? "Folder" : r.kind === "up" ? "" : typeLabel(r.name),
+          r.kind === "folder" ? "Folder" : r.kind === "up" ? "" : entryVisual(r.entry).type,
         sortable: true,
         width: 110,
       },
@@ -191,9 +195,12 @@ export function buildArchiverView(chrome: WindowChrome, store: ArchiverStore): A
     });
   // The row-click handler above updates `selected`, but changing selection
   // alone doesn't re-run the table's internal render (only `.data`/`.refresh`
-  // do) — re-assert the `.is-selected` class whenever it moves.
+  // do) — re-assert the `.is-selected` class whenever it moves. `iconVersion`
+  // bumps as real classic-Mac icons finish decoding; refresh re-runs the cells
+  // so `rowIcon` swaps the placeholder glyph for the decoded { fileImg }.
   effect(() => {
     store.selected.get();
+    store.iconVersion.get();
     table.refresh();
   });
 

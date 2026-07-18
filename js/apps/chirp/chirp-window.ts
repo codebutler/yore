@@ -11,8 +11,8 @@
 // gate), zero `any` — the `.hostEl()` textarea arrives as `unknown` and is
 // cast once at entry.
 
-import { alertDialog, customDialog } from "../../dialog.js";
-import { current, setScreenName } from "../../identity.js";
+import { alertDialog, customDialog } from "../../dialog.ts";
+import { current, setScreenName } from "../../identity.ts";
 import { identiconSvg } from "../../identicon.ts";
 import { Box, Input, TextArea, Button, FieldLabel, Widget, fg } from "../../../sdk/gui/toolkit.ts";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "../../chirp/media.ts";

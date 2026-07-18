@@ -31,9 +31,9 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { alertDialog, confirmDialog } from "../../dialog.js";
-import { pickPath } from "../../file-picker.js";
-import { loadAppModule } from "../../app-registry.js";
+import { alertDialog, confirmDialog } from "../../dialog.ts";
+import { pickPath } from "../../file-picker.ts";
+import { loadAppModule } from "../../app-registry.ts";
 import { openBrowse } from "./browse-window.ts";
 import { countLabel, fmtBytes, fmtSpeed, fmtTime, statusLabel } from "./wire-model.ts";
 import type { ContactRow, LobbyLine, SearchRow, TransferRow, WireStore } from "./store.ts";

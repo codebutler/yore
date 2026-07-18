@@ -28,9 +28,9 @@
 // who the packet's from and what it contains. UID 1 = the chocolate-
 // doom server. UID 0 = broadcast.
 
-import { ensureOnline, getTrystero } from "../../network/index.js";
-import { installPresenceProtocol } from "../../network/presence.js";
-import { current as currentIdentity } from "../../identity.js";
+import { ensureOnline, getTrystero } from "../../network/index.ts";
+import { installPresenceProtocol } from "../../network/presence.ts";
+import { current as currentIdentity } from "../../identity.ts";
 import { syncBuzzRoom } from "./buzz-bridge.ts";
 
 const APP_ID = "cb-doom";
@@ -299,7 +299,10 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
 
   await ensureOnline();
   const trystero = getTrystero();
-  const room: DoomRoom = trystero.joinRoom({ appId: APP_ID }, MATCH_ROOM_PREFIX + matchId);
+  const room: DoomRoom = trystero.joinRoom(
+    { appId: APP_ID },
+    MATCH_ROOM_PREFIX + matchId,
+  ) as unknown as DoomRoom;
 
   const [sendPacket, recvPacket] = room.makeAction<Uint8Array<ArrayBufferLike> | ArrayBuffer>("p");
 
@@ -416,7 +419,7 @@ export async function joinLobby() {
   if (lobby) return lobby;
   await ensureOnline();
   const trystero = getTrystero();
-  const room: DoomRoom = trystero.joinRoom({ appId: APP_ID }, LOBBY_ROOM);
+  const room: DoomRoom = trystero.joinRoom({ appId: APP_ID }, LOBBY_ROOM) as unknown as DoomRoom;
 
   // 'match' action: recv only here; the host installs its own sender
   // via startAnnouncingMatch when entering host mode.

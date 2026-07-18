@@ -21,7 +21,7 @@ import {
   OP,
   DATA_OFFSET,
 } from "./futex.ts";
-import { MemVfs, toAsyncVfs, ERRNO } from "./sync-vfs.js";
+import { MemVfs, toAsyncVfs, ERRNO } from "./sync-vfs.ts";
 
 const enc = (s) => new TextEncoder().encode(s);
 const dec = (b) => new TextDecoder().decode(b);
@@ -403,4 +403,36 @@ describe("futex bridge end-to-end (real Worker + SAB + Atomics)", () => {
     expect(mem.stat("/Home/sub")).toEqual({ type: "dir", size: 0 });
     expect(mem.stat("/Home/new.txt")).toBeNull();
   }, 15000);
+});
+
+describe("OP.MOVE (servicer, no worker)", () => {
+  // Drive the servicer directly: encode a MOVE (src in path, dst in the data
+  // region), service it, read back the status.
+  test("routes src/dst to vfs.move and returns ok", async () => {
+    const sab = createSab(1024);
+    const v = viewsOf(sab);
+    const seen = [];
+    const backing = {
+      ...toAsyncVfs(new MemVfs()),
+      move: async (src, dst) => {
+        seen.push([src, dst]);
+      },
+    };
+    const servicer = createServicer(sab, backing);
+    const dst = enc("/b.tic");
+    encodeRequest(v, OP.MOVE, { path: "/a.tic", argLen: dst.length, data: dst });
+    await servicer.service();
+    expect(decodeResponse(v).status).toBe(0);
+    expect(seen).toEqual([["/a.tic", "/b.tic"]]);
+  });
+
+  test("a backing without move reports EPERM", async () => {
+    const sab = createSab(1024);
+    const v = viewsOf(sab);
+    const servicer = createServicer(sab, toAsyncVfs(new MemVfs())); // MemVfs has no move
+    const dst = enc("/b");
+    encodeRequest(v, OP.MOVE, { path: "/a", argLen: dst.length, data: dst });
+    await servicer.service();
+    expect(decodeResponse(v).status).toBe(ERRNO.EPERM);
+  });
 });

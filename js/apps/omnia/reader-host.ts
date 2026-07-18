@@ -9,7 +9,7 @@
 // toolkit view hands it the WebView's host element as an opaque handle;
 // `el.shadowRoot` is the content root to query/mutate/append into.
 
-import { readURL } from "../../vfs/index.js";
+import { readURL } from "../../vfs/index.ts";
 import { CancelError } from "../../packages/install.ts";
 import { corpusBase, imagesBase, imagesInstalled, escapeHtml } from "./sections.ts";
 

@@ -46,6 +46,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
+import { TOOLS_DISCS } from "./tools-discs.ts";
 
 /** One piece of the guest's virtual hardware (mirrors backend-types.ts's
  *  MachineDevice) — rendered as a small VirtualBox-style status-bar glyph. */
@@ -87,6 +88,9 @@ export interface VmViewOpts {
   onReset: () => void;
   onInsertCd: () => void;
   onEjectCd: () => void;
+  /** Fetch a mirrored tools disc (js/apps/machines/tools-discs.ts) and
+   *  hot-insert it — index.ts runs ensurePackageBlob(pkgId) → insertCd. */
+  onInsertToolsDisc: (pkgId: string) => void;
   onPowerOff: () => void;
   /** A line the user entered in the Debug Console — index.ts writes it to the
    *  backend's monitor channel (with a trailing newline). */
@@ -257,6 +261,14 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
         y: e.top,
         items: [
           { label: "Insert CD Image…", icon: "px-cd", action: opts.onInsertCd },
+          // The mirrored upstream tools ISOs (virtio-win / spice-guest-tools)
+          // — a Windows guest installs its qxl/virtio drivers + spice-vdagent
+          // from these. Downloaded on first pick, then hot-inserted (#641).
+          ...TOOLS_DISCS.map((d) => ({
+            label: d.label,
+            icon: "px-download",
+            action: () => opts.onInsertToolsDisc(d.pkgId),
+          })),
           { label: "Eject", icon: "px-eject", action: opts.onEjectCd },
         ],
       });

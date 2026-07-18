@@ -12,9 +12,9 @@
 // the exact original paint sequence without owning any of the decision
 // logic itself.
 
-import { resolveAlias, stat as vfsStat, list as vfsList } from "../../vfs/index.js";
+import { resolveAlias, stat as vfsStat, list as vfsList } from "../../vfs/index.ts";
 import { escapeHtml, isHtmlPath } from "../../markdown.ts";
-import { SCROLLBAR_CSS } from "../../base-sheet.js";
+import { SCROLLBAR_CSS } from "../../base-sheet.ts";
 import {
   resolveHost,
   hostnameFor,

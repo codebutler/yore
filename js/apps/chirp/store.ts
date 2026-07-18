@@ -9,8 +9,8 @@
 // per app launch (the factory-closure rule), so a re-launch starts clean.
 
 import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/gui/reactive.ts";
-import { current } from "../../identity.js";
-import { now } from "../../time.js";
+import { current } from "../../identity.ts";
+import { now } from "../../time.ts";
 import { identiconSvg } from "../../identicon.ts";
 import {
   likedBy,
@@ -69,7 +69,7 @@ export interface ChirpStore {
   lastReadTs: Signal<number>;
 
   knownEvents: Map<string, ChirpEvent>;
-  me(): { signingPubkey: string; screenName?: string } | null;
+  me(): { signingPubkey: string; screenName?: string | null } | null;
 
   ingestEvent(ev: ChirpEvent): void;
   ingestProfile(ev: ProfileEvent): void;

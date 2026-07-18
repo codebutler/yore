@@ -16,8 +16,8 @@
 //    global key listeners are active. It's not a classic SDL/emscripten glue
 //    engine, so it doesn't take the shared emulator slot.
 
-import { readBlob } from "../../vfs/index.js";
-import { pickPath } from "../../file-picker.js";
+import { readBlob } from "../../vfs/index.ts";
+import { pickPath } from "../../file-picker.ts";
 
 // One row of vendor/wasm4/catalog.json.
 interface CatalogGame {

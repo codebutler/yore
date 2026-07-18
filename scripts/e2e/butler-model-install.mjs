@@ -98,7 +98,7 @@ console.log(`offline re-ensure: OK (${ms}ms)`);
 
 // ---- Butler launch → wizard for its (uninstalled) default model; cancel ----
 await page.evaluate(async () => {
-  const { openApp } = await import("/js/app-registry.js");
+  const { openApp } = await import("/js/app-registry.ts");
   await openApp("butler");
 });
 await page.waitForSelector(`${WIN} [data-page="welcome"]:not([hidden])`, { timeout: 30000 });

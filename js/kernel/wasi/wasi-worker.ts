@@ -10,7 +10,7 @@
 // Protocol (worker → main): { t:"go" } a futex request awaits service;
 // { t:"out"|"err", b } stdout/stderr bytes; { t:"exit", code }.
 // (main → worker): one start message { module, sab, argv, env, cwd }.
-import { runWasi, BlockingStdin } from "./host.js";
+import { runWasi, BlockingStdin } from "./host.ts";
 import { SyncVfsClient } from "./futex.ts";
 
 // Surface uncaught worker faults (a COEP-blocked import that fails to *load*

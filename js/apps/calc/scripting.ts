@@ -9,7 +9,7 @@
 // (issue #440).
 
 import { z } from "../../../vendor/zod/zod.mjs";
-import { loadAppModule } from "../../app-registry.js";
+import { loadAppModule } from "../../app-registry.ts";
 import { Engine, dispatchKey } from "./calc.ts";
 
 interface CalcApp {

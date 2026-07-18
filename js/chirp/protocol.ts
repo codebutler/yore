@@ -8,7 +8,7 @@
 // signature check fail.
 
 import { ChirpEvent } from "../apps/chirp/store.js";
-import { bytesToHex, hexToBytes } from "../identity.js";
+import { bytesToHex, hexToBytes } from "../identity.ts";
 
 export const ROOM = "cb-feed";
 export const APP_ID = "cb-chirp";

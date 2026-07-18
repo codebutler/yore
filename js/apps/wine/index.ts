@@ -14,17 +14,17 @@
 // (or NE) program hands off to DOSBox's openFile — so ".exe opens the right
 // machine" regardless of which app the extension routed to.
 
-import { appWindows, loadAppModule } from "../../app-registry.js";
+import { appWindows, loadAppModule } from "../../app-registry.ts";
 import {
   showWindowGroup,
   hideWindowGroup,
   closeWindow,
   destroyWindowGroup,
-} from "../../window-actions.js";
+} from "../../window-actions.ts";
 import { mountToolkitInstanceWindow, onWindowClose } from "../../gui-app.ts";
-import { alertDialog, confirmDialog, progressDialog } from "../../dialog.js";
-import { stat as vfsStat, list as vfsList, readBlob, isWritablePath } from "../../vfs/index.js";
-import { pickPath } from "../../file-picker.js";
+import { alertDialog, confirmDialog, progressDialog } from "../../dialog.ts";
+import { stat as vfsStat, list as vfsList, readBlob, isWritablePath } from "../../vfs/index.ts";
+import { pickPath } from "../../file-picker.ts";
 import { buildWineView } from "./view.ts";
 import { createWineDriver, type WineDriver, type WineBootInput } from "./wine-window.ts";
 import { createWineWorkerDriver } from "./wine-worker-shell.ts";

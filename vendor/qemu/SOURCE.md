@@ -11,7 +11,10 @@ backend — compiled with emscripten to an ES6-module factory
 and the busybox guest (`bzImage` + `rootfs.bin`). The backend loads them
 lazily by URL on first boot — nothing is fetched until a qemu profile starts.
 **Never hand-edit them** — `build.sh` rebuilds everything in Docker and
-refreshes the files in place.
+refreshes the files in place. (Building behind a TLS-intercepting egress
+proxy — cloud sandboxes, corporate CI: point `QEMU_BUILD_PROXY_CA` at the
+proxy's CA bundle, e.g. `/root/.ccr/ca-bundle.crt`, so every in-image fetch
+trusts it; unset = no-op.)
 
 - Upstream fork: <https://github.com/ktock/qemu-wasm> (GPLv2, like the other
   vendored engines — DOOM, ScummVM)
@@ -37,8 +40,14 @@ Applied to the fork source before building:
   (`qemu_wasm_input(type,a,b)`) drained on the display-refresh tick (QEMU main
   loop, BQL held) into `qemu_input_*` — keyboard as QKeyCode values (resolved
   from names via `qemu_wasm_qcode`, since the numeric enum is qapi-generated
-  per build), PS/2-style relative mouse, wheel, plus control commands
-  (pause/resume/reset/save). The JS side (the embedder) is
+  per build), an **absolute pointer** (`WASM_INPUT_MOUSE_ABS` →
+  `qemu_input_queue_abs`, a/b normalized 0..0x7fff) alongside the PS/2-style
+  relative path (`WASM_INPUT_MOUSE_REL`), wheel, and control commands
+  (pause/resume/reset/save). The x86 GUI profiles boot with
+  `-usb -device usb-tablet` and drive the absolute path (`config.absPointer`)
+  so the guest cursor tracks the host 1:1 with no pointer-lock capture (the
+  relative PS/2 mouse never moved GUI guests like Win2K reliably); the `-M virt`
+  arch profiles keep the relative path. The JS side (the embedder) is
   `js/apps/machines/backends/qemu-worker.js`. Same shape as
   ericmigi/pebble-qemu-wasm's canvas path, generalized to variable-resolution
   VGA.
@@ -68,7 +77,12 @@ Applied to the fork source before building:
   contract. OUT: `chr_write` → ring → the embedder polls
   `qemu_wasm_chr_out_{head,tail,buf,set_tail}`; IN: the embedder writes via
   `qemu_wasm_chr_in_{buf,set_head}`, drained into `qemu_chr_be_write` by a
-  10 ms main-loop timer under frontend flow control. pc binds slot 0 to a
+  10 ms main-loop timer under frontend flow control — on **`QEMU_CLOCK_REALTIME`**,
+  deliberately: a virtual-clock timer stops whenever the VM stops (`qmp_stop`,
+  io-error pause, guest wedge), which killed the always-attached monitor in
+  exactly the situations it exists to debug (found root-causing the Win2K
+  freeze). The `net/wasm.c` rx timer is REALTIME for the same reason. pc binds
+  slot 0 to a
   `virtserialport,name=org.qemu.guest_agent.0` — the stock qemu-guest-agent
   in the guest image talks to `js/guest-agent/qga.js` for clean Power Off
   (#436). Registration hunks: `qapi/char.json` (enum member + `ChardevWasm`
@@ -89,6 +103,18 @@ Applied to the fork source before building:
   direction needs a guest running spice-vdagent under a display server (a GUI
   guest); the busybox text guest can't exercise it, so pc's e2e covers only
   the browser→hub half.
+- **`util/main-loop.c` — bounded main-loop poll (freeze mitigation).** Under
+  emscripten's futex/pipe emulation an EventNotifier wakeup can be lost in the
+  check-then-sleep race, leaving `os_host_main_loop_wait`'s `ppoll` parked
+  forever (`timeout < 0` = infinite) — the Machines "guest freeze": main loop +
+  vCPU parked at 0% CPU, heap healthy, every pc-side bridge idle and balanced
+  (diagnosed against Win2K with per-thread CPU sampling, CDP worker probes, a
+  proxied-FS syscall trace, and CTL-ring drain probes; reproduced 4×,
+  non-deterministic onset). The patch clamps the blocking poll to ≤100 ms on
+  `__EMSCRIPTEN__`, degrading a lost wakeup to a ≤100 ms hiccup. ~10 wakeups/s
+  of overhead — unmeasurable next to TCG. The proper upstream fix would be in
+  the emscripten futex/pipe layer or a fork bump; the fork itself documents a
+  sibling wedge of this class (the `migrate file:` completion hang above).
 - **`hw/virtio/virtio-vsock-wasm.c` (new, #644)** — an in-QEMU **virtio-vsock**
   device bridging the guest's AF_VSOCK to the embedding JS worker, for the pc
   desktop-control (`/Ctl`) bridge at parity with the wasm Linux guest's vsock.

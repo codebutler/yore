@@ -11,7 +11,7 @@
 // preserved so future RSVPs reach the right calendar).
 
 import { sendEnvelope } from "../../mail/api.ts";
-import { on as busOn } from "../../bus.js";
+import { on as busOn } from "../../bus.ts";
 import { TOPIC_RECEIVED } from "../../mail/net.ts";
 import type { SignedMailEnvelope } from "../../mail/protocol.ts";
 import {

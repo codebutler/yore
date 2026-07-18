@@ -8,7 +8,7 @@
 // results[i] is { mime, description, kind } or null, 1:1 with buffers.
 
 import { loadFile } from "./kernel/wasi/coreutils.ts";
-import { sniffBatchSync } from "./magic-core.js";
+import { sniffBatchSync } from "./magic-core.ts";
 
 // Request/response shapes over the worker boundary (see the protocol
 // comment above). This project's tsconfig has no `webworker` lib, so the

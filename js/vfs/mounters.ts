@@ -23,7 +23,7 @@
 // A VFS file record — only the fields the mounters below read (matches
 // js/vfs/iso-mount.ts's MountableEntry, the shape stat()/list() entries
 // carry throughout js/vfs).
-interface VfsFileLike {
+export interface VfsFileLike {
   id?: string;
   type?: string;
   name?: string;
@@ -58,8 +58,8 @@ const MOUNTERS: Mounter[] = [
     argForm: "host",
     summary: "pick a folder on the host computer to mount",
     available: () => typeof window !== "undefined" && "showDirectoryPicker" in window,
-    mountDevice: async () => (await import("./host-mount.js")).mountHostFolder(),
-    eject: async (path: string) => (await import("./host-mount.js")).ejectHostMount(path),
+    mountDevice: async () => (await import("./host-mount.ts")).mountHostFolder(),
+    eject: async (path: string) => (await import("./host-mount.ts")).ejectHostMount(path),
   },
 ];
 

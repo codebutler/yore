@@ -5,15 +5,15 @@
 
 import { joinChatRoom, leaveChatRoom, sign, verify, newMsgId } from "../../buzz/net.ts";
 import type { Signed } from "../../buzz/protocol.ts";
-import { current as currentIdentity } from "../../identity.js";
+import { current as currentIdentity } from "../../identity.ts";
 import { addMessage, messagesFor, getRoomMeta, setRoomMeta } from "./storage.ts";
 import { passwordKey, encryptWithKey, decryptWithKey } from "../../buzz/protocol.ts";
 import type { InvitePayload } from "../../buzz/protocol.ts";
 import { isCurated, curatedOwner } from "./curated-rooms.ts";
 import { setRoomList } from "../../buzz/presence.ts";
 import { messageDing } from "../../buzz/sounds.ts";
-import { installPresenceProtocol } from "../../network/presence.js";
-import { emit as busEmit } from "../../bus.js";
+import { installPresenceProtocol } from "../../network/presence.ts";
+import { emit as busEmit } from "../../bus.ts";
 
 type RoomMeta = {
   founderPubkey: string | null;
@@ -66,6 +66,7 @@ type RoomActions = {
 type RoomEntry = {
   slug: string;
   room: {
+    makeAction: (action: string) => readonly unknown[];
     onPeerJoin: (fn: (peerId: string) => void) => void;
     onPeerLeave: (fn: (peerId: string) => void) => void;
   };
@@ -281,7 +282,7 @@ export async function joinRoom(slug: string, password: string | null = null) {
   state.presence = installPresenceProtocol(state.entry.room, {
     action: "presence",
     build: async () => {
-      const id = currentIdentity();
+      const id = currentIdentity()!;
       const payload = {
         pubkey: id.signingPubkey,
         screenName: id.screenName,
@@ -321,7 +322,7 @@ export async function leaveRoom(slug: string) {
 }
 
 async function broadcastRoomPresence(state: RoomState, leaving = false) {
-  const id = currentIdentity();
+  const id = currentIdentity()!;
   const payload = {
     pubkey: id.signingPubkey,
     screenName: id.screenName,
@@ -335,7 +336,7 @@ async function broadcastRoomPresence(state: RoomState, leaving = false) {
 }
 
 async function requestBackfill(state: RoomState) {
-  const id = currentIdentity();
+  const id = currentIdentity()!;
   const sc = scopeFor(state.slug);
   const msgs = await messagesFor(sc, { limit: 1 });
   const sinceTs = msgs.length > 0 ? msgs[msgs.length - 1].ts : 0;
@@ -348,7 +349,7 @@ async function requestBackfill(state: RoomState) {
 
 async function maybeClaimFounder(state: RoomState) {
   if (state.meta.founderPubkey) return; // somebody answered
-  const id = currentIdentity();
+  const id = currentIdentity()!;
   const payload = {
     founderPubkey: id.signingPubkey,
     ops: [id.signingPubkey],
@@ -458,7 +459,7 @@ async function handleKick(state: RoomState, payload: unknown) {
   state.meta.mutedPubkeys = [...new Set([...(state.meta.mutedPubkeys || []), inner.targetPubkey])];
   await setRoomMeta(state.slug, state.meta);
   emit(state, "kick", inner);
-  const id = currentIdentity();
+  const id = currentIdentity()!;
   if (inner.targetPubkey === id.signingPubkey) {
     emit(state, "kicked-self", inner);
   }
@@ -617,7 +618,7 @@ type ChatStyle = {
 export async function sendChatMessage(slug: string, text: string, style: ChatStyle = {}) {
   const state = rooms.get(slug);
   if (!state) return;
-  const id = currentIdentity();
+  const id = currentIdentity()!;
   const body: MessageBody = { text };
   if (style.action) body.action = true;
   if (style.bold) body.style = { ...body.style, bold: true };
@@ -630,7 +631,7 @@ export async function sendChatMessage(slug: string, text: string, style: ChatSty
     msgId,
     ts,
     fromPubkey: id.signingPubkey,
-    screenName: id.screenName,
+    screenName: id.screenName!,
     body,
   };
   const sig = await sign(inner, id.signingPrivateKey);
@@ -646,11 +647,11 @@ export async function sendChatMessage(slug: string, text: string, style: ChatSty
     direction: "out",
     fromPubkey: id.signingPubkey,
     body,
-    screenName: id.screenName,
+    screenName: id.screenName!,
   });
   emit(state, "message", {
     fromPubkey: id.signingPubkey,
-    screenName: id.screenName,
+    screenName: id.screenName!,
     body,
     ts,
     msgId,
@@ -670,7 +671,7 @@ export async function sendChatMessage(slug: string, text: string, style: ChatSty
 export async function localEcho(slug: string, text: string) {
   const state = rooms.get(slug);
   if (!state) return;
-  const id = currentIdentity();
+  const id = currentIdentity()!;
   const body = { text, style: { italic: true } };
   const msgId = newMsgId();
   const ts = Date.now();
@@ -680,12 +681,12 @@ export async function localEcho(slug: string, text: string) {
     direction: "out",
     fromPubkey: id.signingPubkey,
     body,
-    screenName: id.screenName,
+    screenName: id.screenName!,
     local: true,
   });
   emit(state, "message", {
     fromPubkey: id.signingPubkey,
-    screenName: id.screenName,
+    screenName: id.screenName!,
     body,
     ts,
     msgId,
@@ -697,7 +698,7 @@ export async function localEcho(slug: string, text: string) {
 export async function setTopic(slug: string, text: string) {
   const state = rooms.get(slug);
   if (!state) return false;
-  const id = currentIdentity();
+  const id = currentIdentity()!;
   if (!isOwnerOrOp(state.meta, id.signingPubkey)) return false;
   const inner = { text, ts: Date.now(), setterPubkey: id.signingPubkey };
   const sig = await sign(inner, id.signingPrivateKey);
@@ -713,7 +714,7 @@ export async function setTopic(slug: string, text: string) {
 export async function kickFromRoom(slug: string, targetPubkey: string, reason = "") {
   const state = rooms.get(slug);
   if (!state) return false;
-  const id = currentIdentity();
+  const id = currentIdentity()!;
   if (!isOwnerOrOp(state.meta, id.signingPubkey)) return false;
   const inner = { targetPubkey, reason, ts: Date.now(), signerPubkey: id.signingPubkey };
   const sig = await sign(inner, id.signingPrivateKey);

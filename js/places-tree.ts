@@ -22,9 +22,10 @@ import {
   listMounts,
   isEjectable,
   subscribe as vfsSubscribe,
-} from "./vfs/index.js";
-import { glyphForEntry } from "./icon-glyph.js";
-import { supportsHostMounts, mountHostFolder, isHostMount } from "./vfs/host-mount.js";
+} from "./vfs/index.ts";
+import type { VfsEntry } from "./vfs/entries.ts";
+import { glyphForEntry } from "./icon-glyph.ts";
+import { supportsHostMounts, mountHostFolder, isHostMount } from "./vfs/host-mount.ts";
 
 export interface TreeNodeData {
   id: string;
@@ -56,7 +57,7 @@ function pathLeaf(path: string): string {
   return i < 0 ? path : path.slice(i + 1) || path;
 }
 
-function folderIcon(entry: unknown): string {
+function folderIcon(entry: Parameters<typeof glyphForEntry>[0]): string {
   const g = glyphForEntry(entry);
   return typeof g === "string" ? g : "px-folder";
 }
@@ -142,25 +143,25 @@ export function createTreeStore(opts: { onChange: () => void }): TreeStoreContro
   }
 
   async function fetchChildren(path: string): Promise<TreeNodeData[]> {
-    let items: Array<{ type: string; name?: string; path: string }> = [];
+    let items: VfsEntry[] = [];
     try {
       items = await vfsList(path);
     } catch {
       return [];
     }
     const folders = items
-      .filter((e) => e.type === "folder" && !isPromotedFromRoot(e.path))
+      .filter((e) => e.type === "folder" && !isPromotedFromRoot(e.path as string))
       .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
     return Promise.all(
       folders.map(async (e) => {
         const node: TreeNodeData = {
-          id: e.path,
-          label: e.name || pathLeaf(e.path),
+          id: e.path as string,
+          label: e.name || pathLeaf(e.path as string),
           icon: folderIcon(e),
         };
         let hasSub = false;
         try {
-          hasSub = (await vfsList(e.path)).some((c: { type: string }) => c.type === "folder");
+          hasSub = (await vfsList(e.path as string)).some((c) => c.type === "folder");
         } catch {
           /* ignore */
         }
@@ -184,7 +185,7 @@ export function createTreeStore(opts: { onChange: () => void }): TreeStoreContro
     const node: TreeNodeData = { id: path, label, icon };
     let hasSub = false;
     try {
-      hasSub = (await vfsList(path)).some((c: { type: string }) => c.type === "folder");
+      hasSub = (await vfsList(path)).some((c) => c.type === "folder");
     } catch {
       /* ignore */
     }
@@ -319,7 +320,7 @@ export function createTreeStore(opts: { onChange: () => void }): TreeStoreContro
       /* ignore */
     }
     if (!entry) return;
-    const { openIconMenu } = await import("./icon-menu.js");
+    const { openIconMenu } = await import("./icon-menu.ts");
     await openIconMenu(x, y, entry, { onOpen: () => onOpen((entry as { path: string }).path) });
   }
 

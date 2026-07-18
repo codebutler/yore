@@ -12,8 +12,10 @@
 //
 // Display comes from the vendored `-display wasm` backend patch
 // (vendor/qemu/wasm-display.patch): the worker polls the guest framebuffer
-// and ships ImageBitmaps; input goes back as QKeyCode names + PS/2-style
-// relative mouse (pointer lock, VirtualBox-style capture). Save-state rides
+// and ships ImageBitmaps; input goes back as QKeyCode names + a pointer that
+// is ABSOLUTE for x86 GUI guests (usb-tablet: cursor tracks the host 1:1, no
+// pointer-lock capture) and relative-under-pointer-lock for the -M virt arch
+// guests (config.absPointer selects). Save-state rides
 // QEMU file migration (worker "save" round-trip); restore boots with
 // `-incoming`. Snapshots are engine-version-bound — an incompatible snapshot
 // makes QEMU exit during construction, which surfaces as a boot rejection
@@ -119,6 +121,16 @@ interface QemuConfig {
    *  the vsock device/driver — off by default until that rebuild lands. */
   ctlVsock?: boolean;
   memoryBytes?: number;
+  // Absolute pointing: the profile boots with `-usb -device usb-tablet` (x86
+  // GUI guests) so the guest cursor tracks the host 1:1 via WASM_INPUT_MOUSE_ABS
+  // and no pointer-lock capture. Profiles without it (the -M virt arch guests,
+  // whose engines predate the ABS handler and run text consoles) keep the
+  // relative PS/2 pointer-lock path.
+  absPointer?: boolean;
+  // The profile carries the auxiliary `toolscd` ATAPI drive (qemu-catalog's
+  // TOOLS_CD_ARGS) — disk/CD-booting x86 guests. Gates the clickable CD
+  // indicator + insertCd/ejectCd on the VmHandle below.
+  opticalDrive?: boolean;
 }
 
 // ── The worker↔host postMessage protocol (qemu-worker.js stays plain .js;
@@ -448,6 +460,9 @@ export const qemuBackend: Backend = {
         net: !!config.net,
         ctlVsock: !!config.ctlVsock,
         chrSlots,
+        // The HMP monitor slot: insertCd/ejectCd drive `change`/`eject toolscd`
+        // by writing into this chardev's guest-bound ring (#641).
+        monitorSlot: monBridge.uart,
         clip: !!config.clipboard,
         args,
         savedState: savedBuf,
@@ -473,9 +488,21 @@ export const qemuBackend: Backend = {
     }
 
     // ── Input capture (host-side; forwarded to the worker) ──────────────────
-    // PS/2 semantics: relative mouse under pointer lock (first click captures,
-    // Esc releases), QKeyCode-name keyboard events. Same listener shape as
-    // v86.ts.
+    // Two pointer modes, chosen per profile (config.absPointer):
+    //  • ABSOLUTE (x86 GUI guests booted with `-usb -device usb-tablet`): the
+    //    guest cursor tracks the host cursor 1:1 — no pointer-lock capture, no
+    //    relative accumulation. Position is sent as normalized 0..0x7fff canvas
+    //    coordinates (WASM_INPUT_MOUSE_ABS), and the host cursor is hidden over
+    //    the guest screen so only the guest's own cursor shows (a bare `none`
+    //    is intentional — the guest OWNS the cursor here, so the pixelart-
+    //    cursor-var rule doesn't apply).
+    //  • RELATIVE (the -M virt arch guests, whose engines predate the ABS
+    //    handler and run text consoles): the original PS/2-style relative mouse
+    //    under pointer lock — first click captures, click-away releases.
+    // Keyboard is QKeyCode names in both modes; capture is plain focus in
+    // absolute mode, focus-or-pointer-lock in relative mode.
+    const absPointer = !!config.absPointer;
+    if (absPointer) canvas.style.cursor = "none";
     let focused = false;
     let buttonMask = 0;
     const heldKeys = new Set<string>();
@@ -497,7 +524,7 @@ export const qemuBackend: Backend = {
         .catch(() => {});
     };
 
-    const isActive = () => focused || document.pointerLockElement === canvas;
+    const isActive = () => focused || (!absPointer && document.pointerLockElement === canvas);
 
     const onKey = (down: boolean) => (ev: KeyboardEvent) => {
       if (!isActive()) return;
@@ -518,7 +545,25 @@ export const qemuBackend: Backend = {
       heldKeys.clear();
     };
 
+    // Map a pointer event to the guest's framebuffer as normalized 0..0x7fff
+    // (the canvas element IS the displayed guest screen; its rect covers
+    // whatever scaled/letterboxed size it's shown at, so this stays correct
+    // across window resize).
+    const sendAbs = (ev: MouseEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const clamp = (v: number) => Math.max(0, Math.min(0x7fff, Math.round(v * 0x7fff)));
+      worker.postMessage({
+        type: "mouse-abs",
+        x: clamp((ev.clientX - rect.left) / rect.width),
+        y: clamp((ev.clientY - rect.top) / rect.height),
+      });
+    };
     const onMove = (ev: MouseEvent) => {
+      if (absPointer) {
+        sendAbs(ev);
+        return;
+      }
       if (document.pointerLockElement !== canvas) return;
       worker.postMessage({ type: "mouse-delta", dx: ev.movementX, dy: ev.movementY });
     };
@@ -527,20 +572,22 @@ export const qemuBackend: Backend = {
       // This click is a user gesture — a good moment to pull the browser
       // clipboard into the guest so an in-guest paste sees the latest text.
       syncClipboardToGuest();
-      if (document.pointerLockElement !== canvas) {
+      if (absPointer) {
+        sendAbs(ev); // land the button at the current position
+      } else if (document.pointerLockElement !== canvas) {
         canvas.requestPointerLock?.();
-        return;
+        return; // first click just captures; no button event yet
       }
       if (ev.button < 3) buttonMask |= 1 << ev.button;
       worker.postMessage({ type: "mouse-button", mask: buttonMask });
     };
     const onUp = (ev: MouseEvent) => {
-      if (document.pointerLockElement !== canvas) return;
+      if (!absPointer && document.pointerLockElement !== canvas) return;
       if (ev.button < 3) buttonMask &= ~(1 << ev.button);
       worker.postMessage({ type: "mouse-button", mask: buttonMask });
     };
     const onWheel = (ev: WheelEvent) => {
-      if (document.pointerLockElement !== canvas) return;
+      if (absPointer ? !focused : document.pointerLockElement !== canvas) return;
       ev.preventDefault();
       worker.postMessage({ type: "mouse-wheel", delta: ev.deltaY < 0 ? 1 : -1 });
     };
@@ -551,6 +598,7 @@ export const qemuBackend: Backend = {
       focused = false;
       releaseHeldKeys();
     };
+    // Relative mode only: pointer-lock loss (Esc) releases the keyboard too.
     const onPointerLockChange = () => {
       if (document.pointerLockElement !== canvas) releaseHeldKeys();
     };
@@ -564,11 +612,14 @@ export const qemuBackend: Backend = {
     canvas.addEventListener("blur", onBlur);
     window.addEventListener("keydown", kd);
     window.addEventListener("keyup", ku);
-    document.addEventListener("pointerlockchange", onPointerLockChange);
+    if (!absPointer) document.addEventListener("pointerlockchange", onPointerLockChange);
 
     return {
-      // The boot medium's indicator (floppy/cdrom/hdd), plus the NIC when the
-      // profile bridges onto the vnet LAN.
+      // The boot medium's indicator (floppy/cdrom/hdd), the auxiliary tools
+      // optical drive when the profile carries it (only when the boot medium
+      // isn't itself a CD — else one cdrom glyph already stands for it), plus
+      // the NIC when the profile bridges onto the vnet LAN. The cdrom glyph is
+      // the one the manager makes clickable for insertCd/ejectCd.
       devices: [
         {
           kind:
@@ -578,6 +629,9 @@ export const qemuBackend: Backend = {
                 ? "cdrom"
                 : "hdd",
         },
+        ...(config.opticalDrive && config.media?.kind !== "cdrom"
+          ? [{ kind: "cdrom" as const }]
+          : []),
         ...(netPort ? [{ kind: "network" as const }] : []),
       ] as MachineDevice[],
       // The qemu-guest-agent byte channel, per the backend-types contract:
@@ -590,6 +644,22 @@ export const qemuBackend: Backend = {
       // for QEMU guests. The manager (vm-view) renders it as an interactive
       // console panel, opened on demand from the toolbar.
       monitor: monBridge.channel,
+      // Removable optical media (#641): hot-swap a CD image into the auxiliary
+      // `toolscd` ATAPI drive while the guest runs, or eject it. Present only
+      // on profiles that boot the tools drive (qemu-catalog's TOOLS_CD_ARGS) —
+      // callers feature-test. The worker writes the bytes into MEMFS and drives
+      // an HMP `change`/`eject toolscd` over the monitor. insertCd takes buffer
+      // ownership (it's transferred to the worker) per the contract.
+      ...(config.opticalDrive
+        ? {
+            insertCd(image: ArrayBuffer) {
+              worker.postMessage({ type: "insert-cd", data: image }, [image]);
+            },
+            ejectCd() {
+              worker.postMessage({ type: "eject-cd" });
+            },
+          }
+        : {}),
       // Verification hook (backend-types contract, optional): does the guest
       // clipboard hub currently show OUR peer as owner — i.e. did a
       // browser→guest clipboard push land? Proves the browser→hub half without
@@ -625,10 +695,13 @@ export const qemuBackend: Backend = {
         stopCtlVsock?.();
         vsockMux?.destroy();
         netPort?.detach();
-        try {
-          if (document.pointerLockElement === canvas) document.exitPointerLock();
-        } catch {
-          /* ignore */
+        if (!absPointer) {
+          try {
+            if (document.pointerLockElement === canvas) document.exitPointerLock();
+          } catch {
+            /* ignore */
+          }
+          document.removeEventListener("pointerlockchange", onPointerLockChange);
         }
         canvas.removeEventListener("mousemove", onMove);
         canvas.removeEventListener("mousedown", onDown);
@@ -638,7 +711,6 @@ export const qemuBackend: Backend = {
         canvas.removeEventListener("blur", onBlur);
         window.removeEventListener("keydown", kd);
         window.removeEventListener("keyup", ku);
-        document.removeEventListener("pointerlockchange", onPointerLockChange);
         await new Promise<void>((resolve) => {
           const onDestroyed = (e: MessageEvent) => {
             if ((e.data as { type?: string })?.type === "destroyed") {

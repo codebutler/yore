@@ -14,7 +14,7 @@ import { executeLink } from "./link.ts";
 import { bgForCard } from "./model.ts";
 import { playTransition } from "./transition.ts";
 import { createScriptSession } from "./script.ts";
-import { importCss } from "../../css-import.js";
+import { importCss } from "../../css-import.ts";
 import type { SlideEntry, SlideWin, SlideBackground, SlideLink, SlideObj } from "./slide-window.ts";
 
 // The window handle startPresentation actually needs: a mounted Slide

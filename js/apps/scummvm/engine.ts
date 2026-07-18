@@ -26,9 +26,12 @@
 // instead of casting `as unknown as` a local interface.
 
 import { GAMES } from "./games.ts";
-import { readVfsTree } from "../../wasm-fs/index.ts";
+import { ensureVfsDir } from "../../wasm-fs/index.ts";
 import { releaseSlot } from "../../emscripten-slot.ts";
-import { WINDOW_SEL } from "../../window-manager/window-el.js";
+import { WINDOW_SEL } from "../../window-manager/window-el.ts";
+import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
+import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
+import * as vfs from "../../vfs/index.ts";
 
 const USER_GAMES_DIR = "/Home/Games";
 const WORKER_URL = new URL("./scummvm-worker.ts", import.meta.url);
@@ -108,15 +111,20 @@ export async function bootEngine({
   bootPromise = (async () => {
     onProgress?.({ label: "Loading ScummVM…", received: 0, total: 1 });
 
-    // User game data from the VFS, read on this thread (the worker has no VFS
-    // access) and passed in for the worker to write into MEMFS at /vfs.
-    const userFiles = await readVfsTree(USER_GAMES_DIR, { ensure: true }).catch((e: unknown) => {
-      console.warn("[scummvm] /Home/Games import failed:", e);
-      return [];
-    });
+    // Ensure the user games folder exists; the worker mounts it live at /vfs via
+    // VFSFS (no bulk copy — see the servicer below).
+    await ensureVfsDir(USER_GAMES_DIR).catch((e: unknown) =>
+      console.warn("[scummvm] /Home/Games ensure failed:", e),
+    );
 
     const offscreen = bootCanvas.transferControlToOffscreen();
     const worker = new Worker(WORKER_URL);
+
+    // ── VFS servicer: the worker's /vfs VFSFS client blocks on Atomics.wait
+    //    over this SAB; we service each request against the async VFS
+    //    (/Home/Games) and notify the worker. Saves stay on IDBFS (untouched). ──
+    const sab = createSab();
+    const servicer = createServicer(sab, vfsSyncBacking(vfs, USER_GAMES_DIR));
 
     // ── main-thread audio: schedule the worker's PCM gaplessly ───────────────
     let audioCtx: AudioContext | null = null;
@@ -161,6 +169,11 @@ export async function bootEngine({
         text?: string;
       };
       switch (m.type) {
+        case "go":
+          // The worker's /vfs client is parked on Atomics.wait — service the
+          // pending FS request against the async VFS and notify it back.
+          void servicer.service();
+          break;
         case "ready":
           bootResolve();
           break;
@@ -179,7 +192,7 @@ export async function bootEngine({
         case "exit":
           // ScummVM quit itself (GMM "Quit") — close the cb-window.
           setTimeout(async () => {
-            const { quitApp } = await import("../../app-registry.js");
+            const { quitApp } = await import("../../app-registry.ts");
             quitApp("scummvm");
           }, 0);
           break;
@@ -200,10 +213,10 @@ export async function bootEngine({
         type: "boot",
         canvas: offscreen,
         base: BASE,
+        sab, // SHARED (not transferred); the OffscreenCanvas is transferred
         args: ["--savepath=/saves", "--config=/saves/scummvm.ini"],
         games: GAMES.map((g) => ({ id: g.id, files: g.files })),
         dataFiles: DATA_FILES,
-        userFiles,
         defaultIni: defaultIni(),
       },
       [offscreen],

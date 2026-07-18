@@ -5,9 +5,9 @@
 // unchanged. The magic database is baked into the binary, so no magic file is
 // staged in the VFS (vendor/file/SOURCE.md).
 import { test, expect, describe, beforeAll } from "bun:test";
-import { runWasi } from "./host.js";
+import { runWasi } from "./host.ts";
 import { loadFile } from "./coreutils.ts";
-import { MemVfs } from "./sync-vfs.js";
+import { MemVfs } from "./sync-vfs.ts";
 
 const dec = (b) => new TextDecoder().decode(b);
 

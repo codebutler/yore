@@ -16,7 +16,7 @@ import {
   verbSnippet,
   eventSnippet,
   ValidationError,
-} from "./dictionary.js";
+} from "./dictionary.ts";
 
 // ── Normalisation ───────────────────────────────────────────────────────
 

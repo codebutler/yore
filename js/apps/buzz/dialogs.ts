@@ -22,7 +22,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { current as currentIdentity, setScreenName, setProfile, setPref } from "../../identity.js";
+import { current as currentIdentity, setScreenName, setProfile, setPref } from "../../identity.ts";
 import { identiconSvg } from "../../identicon.ts";
 import { broadcastPresence, findPeerByPubkey, getRecord, setStatus } from "../../buzz/presence.ts";
 import { warnLevel } from "./warnings.ts";
@@ -120,7 +120,7 @@ export function buildAwayView(
       .placeholder("I am away from my computer right now.");
 
     function refresh(): void {
-      area.value(currentIdentity()?.prefs?.awayMessage || "");
+      area.value(String(currentIdentity()?.prefs?.awayMessage || ""));
     }
     async function confirm(): Promise<void> {
       const msg = area.getValue().trim() || "I am away from my computer right now.";

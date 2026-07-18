@@ -11,7 +11,7 @@
 // Storage key kept as the historical `cb-tama-state` so existing pets
 // survive the rename.
 
-import { storage } from "../../app-state.js";
+import { storage } from "../../app-state.ts";
 
 export const STATE_KEY = "cb-tama-state";
 

@@ -5,7 +5,7 @@
 // grid so the rendering reads as the same pixel-art idiom as the rest of
 // the desktop.
 
-import { registerLayer } from "../../canvas-grid.js";
+import { registerLayer } from "../../canvas-grid.ts";
 
 const STAR_COUNT = 220;
 const SPEED = 0.45; // depth units / sec (smaller = slower warp)

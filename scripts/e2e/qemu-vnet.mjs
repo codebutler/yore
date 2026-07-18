@@ -65,7 +65,7 @@ if (!svc[564]) fail("9P service not listening on 564");
 await page.evaluate(async () => {
   const store = await import("/js/apps/machines/store.ts");
   await store.createVm({ name: "E2E QemuNet", backendId: "qemu", profileId: "qemu-linux-x86_64" });
-  const reg = await import("/js/app-registry.js");
+  const reg = await import("/js/app-registry.ts");
   await reg.openApp("machines");
 });
 const manager = page.locator('.tk-window[app="machines"][name="Machines"]');
@@ -171,7 +171,7 @@ let text = null;
 const deadline = Date.now() + 40_000;
 while (Date.now() < deadline) {
   text = await page.evaluate(async () => {
-    const vfs = await import("/js/vfs/index.js");
+    const vfs = await import("/js/vfs/index.ts");
     const entry = await vfs.stat("/Home/from-qemu-net.txt");
     if (!entry) return null;
     const blob = await vfs.readBlob("/Home/from-qemu-net.txt");

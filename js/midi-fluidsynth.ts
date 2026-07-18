@@ -4,12 +4,12 @@
 // drags, viz spikes, layout thrash). We just hand the .mid bytes to the
 // SMF player and call playPlayer/stopPlayer/seekPlayer.
 
-import { getAudioCtx, loadScript, loadWorkletModule } from "./audio.js";
+import { getAudioCtx, loadScript, loadWorkletModule } from "./audio.ts";
 
 // SoundFont can be overridden at runtime via localStorage. Read fresh on
 // each init() so a hot backend-swap picks up the new file without a full
 // module re-import.
-import { storage } from "./app-state.js";
+import { storage } from "./app-state.ts";
 
 // storage.get's untyped JS signature infers to `(key, defaultValue?: null)`
 // from its own `= null` default, so a string default doesn't typecheck at
@@ -161,14 +161,14 @@ export class FluidSynthBackend {
         await this.synth.seekPlayer(0);
       } catch {}
     }
-    this.playStartTime = getAudioCtx().currentTime - fromSec;
+    this.playStartTime = getAudioCtx()!.currentTime - fromSec;
     this.playing = true;
     await this.synth.playPlayer();
   }
 
   pause() {
     if (!this.synth || !this.playing) return;
-    this.pausedAt = Math.max(0, getAudioCtx().currentTime - this.playStartTime);
+    this.pausedAt = Math.max(0, getAudioCtx()!.currentTime - this.playStartTime);
     this.playing = false;
     try {
       this.synth.stopPlayer();
@@ -212,7 +212,7 @@ export class FluidSynthBackend {
       this.synth.seekPlayer(this._secToTick(toSec));
     } catch {}
     if (wasPlaying) {
-      this.playStartTime = getAudioCtx().currentTime - toSec;
+      this.playStartTime = getAudioCtx()!.currentTime - toSec;
       try {
         this.synth.playPlayer();
       } catch {}
@@ -222,7 +222,7 @@ export class FluidSynthBackend {
   }
 
   getPositionSec() {
-    if (this.playing) return Math.max(0, getAudioCtx().currentTime - this.playStartTime);
+    if (this.playing) return Math.max(0, getAudioCtx()!.currentTime - this.playStartTime);
     return this.pausedAt;
   }
 

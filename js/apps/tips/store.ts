@@ -2,7 +2,7 @@
 // checkbox. DOM-free (VFS only): headless-importable per the bun-test rule.
 // See .claude/rules/gui-apps.md "Views are UI-only".
 
-import { list, write, remove } from "../../vfs/index.js";
+import { list, write, remove } from "../../vfs/index.ts";
 
 const STARTUP_DIR = "/Home/Library/Startup";
 const STARTUP_NAME = "Tips";
@@ -15,7 +15,7 @@ const STARTUP_TARGET = "tips:startup";
 // startup" check — it mirrors boot behavior exactly.
 export async function isStartupEnabled(): Promise<boolean> {
   try {
-    const items = await list(STARTUP_DIR);
+    const items = (await list(STARTUP_DIR)) as Array<{ name: string }>;
     return items.some((it: { name: string }) => it.name === STARTUP_NAME);
   } catch {
     return false;

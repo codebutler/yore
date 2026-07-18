@@ -30,8 +30,8 @@
 import { Y, awarenessProtocol } from "../../vendor/yjs/yjs.mjs";
 import { joinSession } from "./y-session.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "./invite.ts";
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "../identity.js";
-import { networkState } from "../network/index.js";
+import { current as currentIdentity, loadOrCreate as loadIdentity } from "../identity.ts";
+import { networkState } from "../network/index.ts";
 
 interface DocBinding {
   seed?: () => void;

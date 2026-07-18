@@ -47,7 +47,7 @@ import {
   jumpToLetter,
   navigateId,
 } from "./store.ts";
-import { loadAppModule } from "../../app-registry.js";
+import { loadAppModule } from "../../app-registry.ts";
 
 export interface CardsView {
   focusTitle(): void;
@@ -345,14 +345,14 @@ function cardsView(cx: ViewCx): {
     const card = activeCard.get();
     if (!card?.mailPubkey) return;
     const mod = await loadAppModule("mail");
-    if (!mod.isVisible()) await mod.show();
+    if (!mod.isVisible?.()) await mod.show?.();
     await mod.openCompose?.({ to: card.mailPubkey, toName: card.title || "" });
   }
   async function openChatAction(): Promise<void> {
     const card = activeCard.get();
     if (!card?.buddiesPubkey) return;
     const mod = await loadAppModule("buzz");
-    if (!mod.isVisible()) await mod.show();
+    if (!mod.isVisible?.()) await mod.show?.();
     mod.openIm?.(card.buddiesPubkey);
   }
   async function copyAction(btn: Button, field: "buddiesPubkey" | "mailPubkey"): Promise<void> {

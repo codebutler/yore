@@ -6,8 +6,8 @@
 // motion wins over grid fidelity here because the desktop grid is
 // gone in saver mode anyway.
 
-import { registerLayer } from "../../canvas-grid.js";
-import { getIdentity } from "../../net-fs/identity.js";
+import { registerLayer } from "../../canvas-grid.ts";
+import { getIdentity } from "../../net-fs/identity.ts";
 
 const FONT_PX = 64;
 const SPEED = 80; // px/sec on both axes
@@ -51,7 +51,7 @@ export function create() {
     flashUntil = 0;
     getIdentity()
       .then((id) => {
-        identity = id;
+        identity = id as { hostname: string };
       })
       .catch(() => {});
     unregister = registerLayer(draw);

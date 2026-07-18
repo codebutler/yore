@@ -24,7 +24,7 @@
 // apps that size the bar from their own CSS still work; the fill div lives
 // inside the shadow and is styled by a plain class selector there.
 
-import { importCss } from "../css-import.js";
+import { importCss } from "../css-import.ts";
 
 const sheet = await importCss(import.meta.url, "../../css/cb-seek.css");
 

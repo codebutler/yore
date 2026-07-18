@@ -6,7 +6,7 @@ import { recordWarning, warningsFor } from "./storage.ts";
 import { sign, verify } from "../../buzz/protocol.ts";
 import type { WarnEnvelope, WarnPayload } from "../../buzz/protocol.ts";
 import { getLobbyActions } from "../../buzz/net.ts";
-import { current as currentIdentity } from "../../identity.js";
+import { current as currentIdentity } from "../../identity.ts";
 
 const HOUR = 3_600_000;
 const DECAY_HOURS = 10;
@@ -18,7 +18,7 @@ export async function issueWarn(targetPubkey: string) {
   if (!targetPubkey) return false;
   const last = recentlyWarned.get(targetPubkey) || 0;
   if (Date.now() - last < HOUR) return false;
-  const id = currentIdentity();
+  const id = currentIdentity()!;
   if (id.signingPubkey === targetPubkey) return false;
   const payload = { targetPubkey, signerPubkey: id.signingPubkey, ts: Date.now() };
   const sig = await sign(payload, id.signingPrivateKey);

@@ -39,6 +39,7 @@ import {
   encodeFInfo,
   decodeFInfo,
 } from "../../vfs/plugins/classic-mac/basilisk-sidecars.ts";
+import { copyText, getClipboardText } from "../../clipboard.ts";
 import type { EmscriptenFS } from "../../emscripten-types.ts";
 
 // Rootless (frameless) window mode — each Mac window becomes a real pc
@@ -145,6 +146,25 @@ export interface ExecutorDriverOptions {
    *  written before main(), so the app exists guest-side before Executor's
    *  InitAppFiles resolves it — see boot(). */
   startupApp?: () => string | null;
+  /** Per-instance identity (the per-instance-Executor plan,
+   *  docs/executor-per-instance-plan.md). Each running Mac app is its own
+   *  engine instance; `group` partitions its windows in the taskbar (the
+   *  menubar strip is the group-lead primary window → one task button per
+   *  app), `appLabel`/`appIcon` name that entry, and `idbfsDir` namespaces the
+   *  instance's System Folder so concurrent engines don't share one IDBFS. */
+  instanceKey?: string;
+  group?: string;
+  appLabel?: string;
+  appIcon?: string;
+  idbfsDir?: string;
+}
+
+/** The live handle the manager (index.ts) holds per running Mac app. */
+export interface ExecutorInstance extends ExecutorDriver {
+  /** The window `group` this instance's windows share (taskbar partition). */
+  readonly group: string;
+  /** Bring this instance's windows (and menubar) to the front. */
+  raise(): void;
 }
 
 /** Frameless mode mounts NO screen window: pass hostEl=null and the SDL
@@ -153,8 +173,19 @@ export interface ExecutorDriverOptions {
 export function createExecutorDriver(
   hostEl: unknown,
   opts: ExecutorDriverOptions = {},
-): ExecutorDriver {
+): ExecutorInstance {
   const host = hostEl as HTMLElement | null;
+
+  // Per-instance identity (docs/executor-per-instance-plan.md). The default
+  // ("executor" group, IDBFS_DIR System Folder) reproduces the pre-plan single
+  // instance exactly, so framed mode and the first frameless instance are
+  // unchanged. App instances pass a distinct group + idbfsDir so their windows
+  // form their own taskbar entry and their System Folder never shares an IDBFS
+  // store with another live engine.
+  const group = opts.group ?? "executor";
+  const idbfsDir = opts.idbfsDir ?? IDBFS_DIR;
+  const appLabel = opts.appLabel ?? "Executor";
+  const appIcon = opts.appIcon ?? "px-apple";
 
   const canvas = document.createElement("canvas");
   canvas.id = "canvas";
@@ -186,7 +217,21 @@ export function createExecutorDriver(
     return new Promise((resolve) => m.FS.syncfs(false, () => resolve()));
   }
 
-  type VfsModule = typeof import("../../vfs/index.js");
+  type VfsModule = typeof import("../../vfs/index.ts");
+
+  // A VFS entry carrying classic-Mac xattrs. vfs.list/stat return the loose
+  // VfsEntry (mac fields via its index signature, typed `unknown`); this is
+  // the concrete slice this driver reads. path/name are always present on a
+  // real listing row.
+  interface MacEntry {
+    name: string;
+    path: string;
+    type?: string;
+    macType?: string;
+    macCreator?: string;
+    finderFlags?: number;
+    forks?: { rsrc?: Blob } | null;
+  }
 
   // ── BasiliskII sidecar translation (phase 3 plan B; see
   //    js/vfs/plugins/classic-mac/basilisk-sidecars.ts) ──
@@ -203,7 +248,7 @@ export function createExecutorDriver(
   ): Promise<{ path: string; bytes: Uint8Array }[]> {
     const out: { path: string; bytes: Uint8Array }[] = [];
     const walk = async (dir: string, rel: string): Promise<void> => {
-      const kids = await vfs.list(dir).catch(() => []);
+      const kids = (await vfs.list(dir).catch(() => [])) as MacEntry[];
       for (const k of kids) {
         const krel = rel ? rel + "/" + k.name : k.name;
         if (k.type === "folder") {
@@ -219,8 +264,8 @@ export function createExecutorDriver(
           out.push({
             path: sc.finf,
             bytes: encodeFInfo({
-              macType: k.macType,
-              macCreator: k.macCreator,
+              macType: k.macType!, // guaranteed by hasFinf
+              macCreator: k.macCreator!,
               finderFlags: k.finderFlags ?? 0,
             }),
           });
@@ -401,7 +446,7 @@ export function createExecutorDriver(
       const rel = path.slice(USER_DIR.length + 1);
       if (!rel || rel.includes("/.")) return;
       const sc = sidecarPathsFor(rel);
-      const rec = await vfs.stat(path).catch(() => null);
+      const rec = (await vfs.stat(path).catch(() => null)) as MacEntry | null;
       if (!rec || rec.type === "folder") {
         raw.removePath(sub(sc.rsrc));
         raw.removePath(sub(sc.finf));
@@ -433,7 +478,7 @@ export function createExecutorDriver(
   // already exists (fresh install ran first), children move over
   // individually and the emptied legacy folder is removed.
   async function migrateLegacyMacDir(): Promise<void> {
-    const vfs = await import("../../vfs/index.js");
+    const vfs = await import("../../vfs/index.ts");
     const legacy = await vfs.stat(LEGACY_USER_DIR).catch(() => null);
     if (!legacy || legacy.type !== "folder") return;
     const dest = await vfs.stat(USER_DIR).catch(() => null);
@@ -442,7 +487,7 @@ export function createExecutorDriver(
       await vfs.move(LEGACY_USER_DIR, USER_DIR);
       return;
     }
-    const kids = await vfs.list(LEGACY_USER_DIR).catch(() => []);
+    const kids = (await vfs.list(LEGACY_USER_DIR).catch(() => [])) as MacEntry[];
     for (const k of kids) {
       await vfs
         .move(k.path, USER_DIR + "/" + k.name)
@@ -467,7 +512,7 @@ export function createExecutorDriver(
       });
       // Records carrying Mac xattrs seed .finf/.rsrc sidecars alongside
       // their data forks, so the guest sees real type/creator + forks.
-      const vfsMod: VfsModule = await import("../../vfs/index.js");
+      const vfsMod: VfsModule = await import("../../vfs/index.ts");
       const sidecars = await collectSidecarFiles(vfsMod).catch((e: unknown) => {
         console.warn("[executor] sidecar seed failed:", e);
         return [] as { path: string; bytes: Uint8Array }[];
@@ -525,17 +570,29 @@ export function createExecutorDriver(
             // other apps' keys out of the Mac.
             m.ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = "#canvas";
 
+            // Namespace every ~/.executor path under this instance's IDBFS dir
+            // (InitPaths reads these env overrides — src/file/fileMisc.cpp). Each
+            // engine instance therefore self-extracts + persists its OWN System
+            // Folder in its OWN IndexedDB store (keyed by the mountpoint), so two
+            // live engines never clobber a shared ~/.executor. The default
+            // idbfsDir reproduces the classic single-instance paths exactly.
+            m.ENV.SystemFolder = idbfsDir + "/System Folder";
+            m.ENV.Configuration = idbfsDir + "/Configuration";
+            m.ENV.ExecutorDirectoryMap = idbfsDir + "/cnidmap";
+            m.ENV.OffsetFile = idbfsDir + "/offset_file";
+            m.ENV.PrintersIni = idbfsDir + "/printers.ini";
+            m.ENV.PrintDef = idbfsDir + "/printdef.ini";
             // Mount HFS disk images from the mirrored Disks folder as Mac
-            // volumes (boot scan + the Check For Disk rescan). The default
-            // ~/.executor/images stays first so IDBFS-side images still work.
-            m.ENV.MacVolumes = IDBFS_DIR + "/images:" + GUEST_DISKS;
+            // volumes (boot scan + the Check For Disk rescan). The instance's
+            // own images dir stays first so IDBFS-side images still work.
+            m.ENV.MacVolumes = idbfsDir + "/images:" + GUEST_DISKS;
 
-            // Persist ~/.executor (System Folder, prefs, cnidmap) in IDBFS.
+            // Persist the instance's System Folder / prefs / cnidmap in IDBFS.
             // Restore must complete before main() — hold the runtime on a
             // run dependency until syncfs(true) finishes. On first run the
             // mount is empty and Executor self-extracts its System Folder.
-            m.FS.mkdir(IDBFS_DIR);
-            m.FS.mount(m.FS.filesystems.IDBFS, {}, IDBFS_DIR);
+            m.FS.mkdir(idbfsDir);
+            m.FS.mount(m.FS.filesystems.IDBFS, {}, idbfsDir);
             m.addRunDependency("executor-idbfs");
             m.FS.syncfs(true, (err: unknown) => {
               if (err) console.warn("[executor] IDBFS restore failed:", err);
@@ -554,6 +611,20 @@ export function createExecutorDriver(
         ],
         print: (t: string) => console.log("[executor]", t),
         printErr: (t: string) => console.warn("[executor]", t),
+        // Mac Scrap ↔ pc clipboard bridge (issue #659). The SDL2 vdriver's
+        // putScrap/getScrap (vendor/executor patches) call these on the page's
+        // main thread via MAIN_THREAD_EM_ASM. Bridging the guest Scrap to pc's
+        // central clipboard (not SDL's, which on emscripten is a per-module
+        // in-memory buffer with no browser bridge) is what makes copy/paste
+        // cross per-instance engines AND reach the rest of pc. TEXT only in v1;
+        // the C++ side handles the '\r'↔'\n' and Latin-1 conversions.
+        //   pcPutScrap:     guest copied TEXT → push to pc's clipboard.
+        //   pcGetScrapText: guest pasting → pc's current clipboard text
+        //                   (synchronous mirror; "" when empty → in-memory Scrap).
+        pcPutScrap: (text: string) => {
+          void copyText(text);
+        },
+        pcGetScrapText: () => getClipboardText(),
         // Fires when the guest OS exits itself. The patched glue's quit_
         // calls Module.onExit on the main thread on any exit; handleGuestExit
         // filters out the boot-time PROXY_TO_PTHREAD stub exit (see there).
@@ -563,9 +634,11 @@ export function createExecutorDriver(
       module = await factory.default(config);
 
       // Rootless: start the per-window compositor (mounts one pc window
-      // per Mac window off the engine's snapshot table).
+      // per Mac window off the engine's snapshot table). Per instance: its
+      // windows share this instance's `group` (the menubar strip is the
+      // group-lead → one taskbar entry), labelled by the running Mac app.
       if (rootless) {
-        compositor = createRootlessCompositor(module);
+        compositor = createRootlessCompositor(module, { group, appLabel, appIcon });
         compositor.start();
       }
 
@@ -643,5 +716,13 @@ export function createExecutorDriver(
     dropCanvasListeners();
   }
 
-  return { boot, teardown };
+  // Bring this instance's windows (and its menubar) to the front. Frameless:
+  // the compositor raises its group-lead strip (which surfaces the menubar and
+  // the frontmost content window). Framed: focus the screen canvas.
+  function raise(): void {
+    if (compositor) compositor.raise();
+    else if (liveCanvas.isConnected) liveCanvas.focus();
+  }
+
+  return { boot, teardown, raise, group };
 }

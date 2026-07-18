@@ -23,15 +23,15 @@ import {
   showSingleWindow,
   unmaximizeWindow,
   TOPIC_BEFORE_CLOSE,
-} from "../../window-actions.js";
+} from "../../window-actions.ts";
 import {
   onLayout,
   setWindowGeom,
   seedWindowSize,
   reflowCluster,
   TOPIC_WINDOWS_CHANGED,
-} from "../../window-manager/index.js";
-import { on as busOn } from "../../bus.js";
+} from "../../window-manager/index.ts";
+import { on as busOn } from "../../bus.ts";
 import {
   ensureAudio,
   getAudioCtx,
@@ -41,19 +41,19 @@ import {
   setMasterVolume,
   isMuted,
   setMuted,
-} from "../../audio.js";
-import { isTextInput } from "../../keyboard.js";
-import { isMobile } from "../../mobile.js";
-import { pickPath } from "../../file-picker.js";
-import { list as vfsList, stat as vfsStat } from "../../vfs/index.js";
+} from "../../audio.ts";
+import { isTextInput } from "../../keyboard.ts";
+import { isMobile } from "../../mobile.ts";
+import { pickPath } from "../../file-picker.ts";
+import { list as vfsList, stat as vfsStat } from "../../vfs/index.ts";
 import {
   add as addTray,
   remove as removeTray,
   update as updateTray,
   setStyleVars as setTrayStyleVars,
-} from "../../taskbar/tray.js";
+} from "../../taskbar/tray.ts";
 import { openMenu, openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { openApp, toggleAppVisibility, quitApp } from "../../app-registry.js";
+import { openApp, toggleAppVisibility, quitApp } from "../../app-registry.ts";
 import { setMusic, clearMusic } from "../../activity.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.ts";
 import { createBackend } from "./backend.ts";
@@ -425,7 +425,7 @@ export function create() {
     }
     if (!midi || store.playing.get()) return;
     ensureAudio();
-    const audioCtx = getAudioCtx();
+    const audioCtx = getAudioCtx()!;
     if (audioCtx.state === "suspended") await audioCtx.resume();
 
     if (!backendInitPromise || !backend || !backend.isReady(midi)) driver.setNowPlaying("Loading…");
@@ -630,7 +630,7 @@ export function create() {
     updateTray("amp", { playing: shouldShow });
   }
   const trayEqDecay = [0, 0, 0];
-  let trayEqBuf: Uint8Array | null = null;
+  let trayEqBuf: Uint8Array<ArrayBuffer> | null = null;
   function updateTrayEqBars(): void {
     if (!lastTrayPlaying) return;
     const analyser = getAnalyserFFT();
@@ -674,7 +674,9 @@ export function create() {
   // ── keyboard ────────────────────────────────────────────────────────────
   function onPlayerKey(e: AmpKeyEvent): boolean {
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
-    if (isTextInput(e)) return false;
+    // The driver hands us real KeyboardEvents; AmpKeyEvent is just the
+    // structural subset this handler reads, so widen back for isTextInput.
+    if (isTextInput(e as unknown as Event)) return false;
     switch (e.key) {
       case " ":
         if (store.playing.get()) playerPause();
@@ -812,7 +814,7 @@ export function create() {
     leadWin?.setKeyHandler?.((e) => onPlayerKey(e));
 
     const { restoreClusterDocks, restoreClusterOpenState } =
-      await import("../../window-manager/cluster.js");
+      await import("../../window-manager/cluster.ts");
     restoreClusterDocks("amp");
     restoreClusterOpenState("amp");
 
@@ -955,7 +957,7 @@ export function create() {
     if (!path) return;
     let entry: AmpOpenEntry | undefined;
     try {
-      entry = await vfsStat(path);
+      entry = ((await vfsStat(path)) as AmpOpenEntry | null) ?? undefined;
     } catch (e) {
       console.error("[amp] stat failed for", path, e);
       return;
@@ -984,7 +986,7 @@ export function create() {
       audioEl = createAudioElement();
       store.audioMode.set(true);
     }
-    const { readURL } = await import("../../vfs/index.js");
+    const { readURL } = await import("../../vfs/index.ts");
     let url: string;
     try {
       url = await readURL(path);

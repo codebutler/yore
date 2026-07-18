@@ -14,10 +14,11 @@
 // index.ts stays DOM-free by passing cb-window handles as opaque `unknown`
 // values; each seam here casts its handle ONCE at entry.
 
-import { getAllInstanceWindows } from "../../app-mount.js";
-import { on as busOn, emit as busEmit } from "../../bus.js";
-import { bringToFront, TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.js";
-import { isMobile } from "../../mobile.js";
+import { getAllInstanceWindows } from "../../app-mount.ts";
+import { on as busOn, emit as busEmit } from "../../bus.ts";
+import { bringToFront, TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
+import type { WindowEl } from "../../window-manager/window-el.ts";
+import { isMobile } from "../../mobile.ts";
 import { TITLEBAR_H, DEFAULT_W, DEFAULT_H } from "./store.ts";
 import { paperPalette, PAPER_LINE } from "./colors.ts";
 
@@ -63,7 +64,7 @@ export function liveStickyWindows(): HTMLElement[] {
 }
 
 export function isWinVisible(winEl: unknown): boolean {
-  const win = winEl as HTMLElement;
+  const win = winEl as WindowEl;
   return !win.classList.contains("minimized") && !win.dataset.closed;
 }
 
@@ -90,7 +91,7 @@ export function openStickyPositions(): { x: number; y: number }[] {
 // Places a freshly-mounted sticky window at its stored geometry, applying
 // the mobile width clamp the classic app used.
 export function placeStickyWindow(winEl: unknown, geom: Geom): void {
-  const win = winEl as HTMLElement;
+  const win = winEl as WindowEl;
   let dispX = geom.x;
   if (isMobile()) {
     const m = 8;
@@ -104,7 +105,7 @@ export function placeStickyWindow(winEl: unknown, geom: Geom): void {
 }
 
 export function applyColor(winEl: unknown, color: string | undefined): void {
-  const win = winEl as HTMLElement;
+  const win = winEl as WindowEl;
   if (color) win.dataset.color = color;
   else delete win.dataset.color;
   win.setAttribute("skin", "paper");
@@ -116,7 +117,7 @@ export function isPinned(winEl: unknown): boolean {
 }
 
 export function applyPinned(winEl: unknown, pinned: boolean): void {
-  const win = winEl as HTMLElement;
+  const win = winEl as WindowEl;
   if (pinned) {
     win.setAttribute("sticky", "");
     win.setAttribute("no-task-button", "");
@@ -132,7 +133,7 @@ export function applyPinned(winEl: unknown, pinned: boolean): void {
 // region visible) so the bottom edge + textarea contents stay pinned to
 // their current screen position.
 export function applyActiveOffset(winEl: unknown, isActive: boolean): void {
-  const win = winEl as HTMLElement;
+  const win = winEl as WindowEl;
   const top = parseFloat(win.style.top);
   const h = parseFloat(win.style.height);
   if (Number.isNaN(top) || Number.isNaN(h)) return;
@@ -145,7 +146,7 @@ export function applyActiveOffset(winEl: unknown, isActive: boolean): void {
 // active the window is visually offset upward by TITLEBAR_H, so this
 // un-offsets before returning.
 export function readGeom(winEl: unknown): Geom | null {
-  const win = winEl as HTMLElement;
+  const win = winEl as WindowEl;
   const visualX = parseFloat(win.style.left);
   const visualY = parseFloat(win.style.top);
   const visualW = parseFloat(win.style.width) || win.offsetWidth || DEFAULT_W;
@@ -185,7 +186,7 @@ export interface StickyWindowHandlers {
 // focus/minimize/etc. change) instead of a per-window MutationObserver.
 // Returns an unwire function.
 export function wireStickyWindowEvents(winEl: unknown, handlers: StickyWindowHandlers): () => void {
-  const win = winEl as HTMLElement;
+  const win = winEl as WindowEl;
   const onContextMenu = (e: MouseEvent) => {
     if (!handlers.canOpenMenu()) return;
     e.preventDefault();
@@ -217,5 +218,5 @@ export function bindPageHide(fn: () => void): () => void {
 }
 
 export function bringWindowToFront(winEl: unknown): void {
-  bringToFront(winEl as HTMLElement);
+  bringToFront(winEl as WindowEl);
 }

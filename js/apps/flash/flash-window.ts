@@ -12,11 +12,11 @@
 // Ruffle's window globals). The archive.org search/download plumbing is the
 // DOM-free store.ts.
 
-import { alertDialog } from "../../dialog.js";
-import { pickPath } from "../../file-picker.js";
-import { readBlob, stat } from "../../vfs/index.js";
-import { entryFilename } from "../../file-handlers.js";
-import { WINDOW_SEL } from "../../window-manager/window-el.js";
+import { alertDialog } from "../../dialog.ts";
+import { pickPath } from "../../file-picker.ts";
+import { readBlob, stat } from "../../vfs/index.ts";
+import { entryFilename } from "../../file-handlers.ts";
+import { WINDOW_SEL } from "../../window-manager/window-el.ts";
 import { searchGames, resolveSwf, thumbUrl, type CatalogGame } from "./store.ts";
 
 const MOVIE_EXTS = ["swf", "spl"];

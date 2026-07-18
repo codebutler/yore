@@ -12,8 +12,9 @@
 // canvas replies, setTitle → view-title, style.left/top → view-position, the
 // body-mounted dropdown float → the transferred dropdownCanvas + dropdown
 // messages, localStorage/window.open → storage-set / open-url (via
-// worker/shim.ts), and createVfsMirror's debounced write-back → mirror-ops
-// (the shell persists; we only coalesce + read bytes at capture time).
+// worker/shim.ts), and the old debounced createVfsMirror → a synchronous
+// write-through (#660: wrapVfsWriteThrough over a SyncVfsClient on msg.sab; the
+// shell services each op against the async VFS — see live-fs.ts).
 //
 // Compiled under BOTH the no-DOM gate (webworker lib) and the root tsconfig
 // (dom lib) — hence the structural WorkerScope cast instead of the bare
@@ -30,16 +31,20 @@ import {
   contentCrop,
   cleanErrorLine,
   cursorTokenForHandle,
+  decideClipboardSync,
   hoverCursorToken,
   isResizeToken,
+  latin1Decode,
+  latin1Encode,
+  normalizeNewlines,
   loadExeBytes,
   importSiblings,
   resolveDllSet,
   orderDllsByDeps,
   type WineExports,
 } from "../wine-common.ts";
-import { makeMirrorBridge, wrapVfsForMirror, type GuestFs, type MirrorBridge } from "../mirror.ts";
-import { createPendingOps } from "../../../wasm-fs/paths.ts";
+import { wrapVfsWriteThrough, type LiveGuestFs, type LiveFsHandle } from "../live-fs.ts";
+import { SyncVfsClient } from "../../../kernel/wasi/futex.ts";
 import { installWorkerShim } from "./shim.ts";
 import { createWorkerAudio } from "./audio.ts";
 import {
@@ -129,7 +134,7 @@ interface WineInstance {
   renderer: Renderer | null;
   apiTable: unknown;
   verbose: boolean;
-  hostCtx?: { vfs?: GuestFs; lastUnimplemented?: string };
+  hostCtx?: { vfs?: LiveGuestFs; lastUnimplemented?: string };
   _exeBytes?: Uint8Array;
   _exeName?: string;
   _exeUrl?: string;
@@ -225,6 +230,11 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   let missingDlls: string[] = [];
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let exitWatch: ReturnType<typeof setInterval> | null = null;
+  // Clipboard bridge state: what both clipboards last agreed on, and the latest
+  // pc-clipboard text the shell forwarded (clipboard-host). See syncClipboardOnce.
+  let clipWatch: ReturnType<typeof setInterval> | null = null;
+  let clipLastSynced = "";
+  let clipHostText = "";
   const views = new Map<number, View>();
 
   // The dropdown float surface (transferred at boot) + its last narrated
@@ -243,14 +253,62 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     h: 0,
   };
 
-  // Mirror: guest C:\ mutations coalesce into pendingOps; a 600ms debounce
-  // (matching the shared createVfsMirror cadence) drains them and reads the
-  // CURRENT bytes at capture time — the shell persists mirror-ops to pc VFS.
-  let mirrorPending: ReturnType<typeof createPendingOps> | null = null;
-  let mirrorBridge: MirrorBridge | null = null;
-  let mirrorTimer: ReturnType<typeof setTimeout> | null = null;
+  // #660 write-through: guest C:\ mutations to the exe's folder land in pc's
+  // VFS synchronously through this handle (a SyncVfsClient over msg.sab, blocked
+  // on Atomics.wait while the shell services each op). Null for a read-only exe
+  // location — no persist, transient C:\. `flush()` drains still-open files on
+  // exit/shutdown.
+  let liveFs: LiveFsHandle | null = null;
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
+
+  // Clipboard bridge (worker half). The system EDIT control keeps ONE in-guest
+  // plaintext buffer (patches/clipboard-exports.patch exposes it) shared by
+  // Ctrl+C/X/V and the Edit menu's WM_COPY/WM_CUT/WM_PASTE — so syncing that
+  // buffer, not the stubbed Win32 clipboard API, covers every editor
+  // (notepad/wordpad/write/calc/…). A guest copy is posted out
+  // (clipboard-copy → js/clipboard.ts on main); a pc copy the shell forwarded
+  // via clipboard-host is written in. Runs between run slices, so guest memory
+  // is never read mid-mutation.
+  function syncClipboardOnce(): void {
+    const ex = exports();
+    const mem = wine?.memory;
+    if (!ex || !mem) return;
+    const { get_clipboard_ptr, get_clipboard_len, set_clipboard } = ex;
+    const alloc = ex.guest_alloc;
+    const imgBase = ex.get_image_base;
+    const gBase = ex.get_guest_base;
+    // Bridge disabled when the runtime was re-vendored without the patch.
+    if (!get_clipboard_ptr || !get_clipboard_len || !set_clipboard || !alloc || !imgBase || !gBase)
+      return;
+    try {
+      const g2w = (ga: number): number => (ga - imgBase.call(ex) + gBase.call(ex)) >>> 0;
+      let guest = "";
+      const len = get_clipboard_len.call(ex) >>> 0;
+      const ptr = get_clipboard_ptr.call(ex) >>> 0;
+      if (ptr && len) guest = latin1Decode(new Uint8Array(mem.buffer, g2w(ptr), len));
+      const { dir, text } = decideClipboardSync(
+        normalizeNewlines(guest),
+        clipHostText,
+        clipLastSynced,
+      );
+      if (dir === "none") return;
+      if (dir === "toHost") {
+        post({ type: "clipboard-copy", text });
+        clipLastSynced = text;
+        return;
+      }
+      // toGuest: install a fresh guest buffer holding the host text.
+      const enc = latin1Encode(text);
+      const gp = alloc.call(ex, enc.length) >>> 0;
+      if (!gp) return; // guest OOM — leave the in-guest clipboard untouched
+      new Uint8Array(mem.buffer).set(enc, g2w(gp));
+      set_clipboard.call(ex, gp, enc.length);
+      clipLastSynced = text;
+    } catch {
+      // Detached buffer (memory grew) / bad read — skip; next tick re-reads.
+    }
+  }
 
   // ── Guest cursor ──────────────────────────────────────────────────────────
 
@@ -357,46 +415,20 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       clearInterval(exitWatch);
       exitWatch = null;
     }
+    if (clipWatch) {
+      clearInterval(clipWatch);
+      clipWatch = null;
+    }
   }
 
-  // ── Mirror ────────────────────────────────────────────────────────────────
+  // ── Write-through (#660) ────────────────────────────────────────────────────
 
-  function setupMirror(vfs: GuestFs): void {
-    const pending = createPendingOps();
-    mirrorPending = pending;
-    mirrorBridge = makeMirrorBridge(vfs);
-    wrapVfsForMirror(vfs, (c) => {
-      pending.apply(c);
-      if (mirrorTimer == null) {
-        mirrorTimer = setTimeout(() => {
-          mirrorTimer = null;
-          captureMirrorNow();
-        }, 600);
-      }
-    });
-  }
-
-  /** Drain pending ops + read current bytes → one mirror-ops message.
-   *  (Structured clone copies the bytes — no transfer: the guest FS keeps
-   *  its live buffers.) Also the final flush on shutdown/exit. */
-  function captureMirrorNow(): void {
-    if (mirrorTimer != null) {
-      clearTimeout(mirrorTimer);
-      mirrorTimer = null;
-    }
-    if (!mirrorPending || !mirrorBridge || !mirrorPending.size) return;
-    // drain() comes back untyped (createPendingOps's Sets have no element
-    // type) — every path it ever holds is a rel path string.
-    const { writes, deletes } = mirrorPending.drain() as { writes: string[]; deletes: string[] };
-    const out: Array<{ rel: string; bytes: Uint8Array }> = [];
-    for (const rel of writes) {
-      const bytes = mirrorBridge.readFile(rel);
-      // null = a directory or an already-deleted path; dirs are created by
-      // the shell as parents of file writes.
-      if (bytes) out.push({ rel, bytes });
-    }
-    if (!out.length && !deletes.length) return;
-    post({ type: "mirror-ops", writes: out, deletes });
+  /** Wrap the vendored VirtualFS so every guest write/delete/rename to the
+   *  exe's folder persists straight through to pc's VFS over `sab`. The client
+   *  blocks on Atomics.wait; the shell's servicer wakes it. */
+  function setupWriteThrough(vfs: LiveGuestFs, sab: SharedArrayBuffer): void {
+    const client = new SyncVfsClient(sab, { onGo: () => post({ type: "go" }) });
+    liveFs = wrapVfsWriteThrough(vfs, client);
   }
 
   // ── Exit narration (port of wine-window.ts exitReason) ───────────────────
@@ -842,10 +874,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       loadExeBytes(w, msg.bytes, msg.name);
       importSiblings(w, msg.siblings);
 
-      // Two-way filesystem mirror (DOSBox model): the exe's folder IS the
-      // guest C:\ (importSiblings seeded it); wrap the guest FS so writes
-      // stream back to the shell as mirror-ops.
-      if (msg.mirror && w.hostCtx?.vfs) setupMirror(w.hostCtx.vfs);
+      // #660: the exe's folder IS the guest C:\ (importSiblings bulk-seeds it as
+      // a one-shot RO import; the fragile vendored read path — findFirstFile
+      // fallbacks, MapViewOfFile — runs on identical data). Wrap the guest FS so
+      // every WRITE persists straight through to pc's VFS, replacing the old
+      // debounced two-way mirror. Only when the folder is writable (sab present).
+      if (msg.mirror && msg.sab && w.hostCtx?.vfs) setupWriteThrough(w.hostCtx.vfs, msg.sab);
 
       const ex = w.instance!.exports;
       if (msg.winver && ex.set_winver) ex.set_winver(msg.winver);
@@ -898,14 +932,16 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       // slice (infinite guest loop, stuck wasm) stops the beats, and THAT is
       // the shell's watchdog signal. Don't try to be cleverer.
       heartbeat = setInterval(() => post({ type: "heartbeat" }), HEARTBEAT_MS);
+      // Clipboard bridge poll: 250ms is imperceptible for copy→paste and cheap.
+      clipWatch = setInterval(syncClipboardOnce, 250);
 
       exitWatch = setInterval(() => {
         if (!wine) return;
         if (!wine.running || renderer?._exited) {
           exited = true;
           stopIntervals();
-          // Persist any pending saves the moment the program exits.
-          captureMirrorNow();
+          // Persist any file the program left open the moment it exits.
+          liveFs?.flush();
           post({ type: "exited", reason: buildExitReason(), sawWindow: primaryAssigned });
         }
       }, 1000);
@@ -946,7 +982,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   function doShutdown(): void {
     stopIntervals();
     if (wine) wine.running = false; // stops the setTimeout run loop
-    captureMirrorNow();
+    liveFs?.flush();
     post({ type: "shutdown-done" });
   }
 
@@ -1001,6 +1037,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         break;
       case "picked-file":
         onPickedFile(msg.reqId, msg.name, msg.bytes);
+        break;
+      case "clipboard-host":
+        // pc's clipboard changed; remember it and reconcile now so a paste
+        // right after a cross-app copy sees the text without waiting a tick.
+        clipHostText = normalizeNewlines(msg.text);
+        syncClipboardOnce();
         break;
       case "debug-hang":
         // TEST ONLY: pin the event loop forever. Heartbeats stop because the

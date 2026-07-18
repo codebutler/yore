@@ -11,7 +11,7 @@
 // union.
 
 import type { Body } from "../apps/buzz/store.js";
-import { bytesToHex, hexToBytes } from "../identity.js";
+import { bytesToHex, hexToBytes } from "../identity.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

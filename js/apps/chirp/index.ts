@@ -6,9 +6,9 @@
 // cb-window handle is opaque; all UI lives in view.ts.
 
 import { toolkitApp } from "../../gui-app.ts";
-import { on as busOn } from "../../bus.js";
-import { current } from "../../identity.js";
-import * as tray from "../../taskbar/tray.js";
+import { on as busOn } from "../../bus.ts";
+import { current } from "../../identity.ts";
+import * as tray from "../../taskbar/tray.ts";
 import {
   start as netStart,
   stop as netStop,
@@ -54,7 +54,8 @@ export function create() {
       backfilled.add(r.pubkey);
       await netBackfillFrom(r.pubkey, store.lastTsForAuthor(r.pubkey));
     }
-    const relay = findRelay(current()?.signingPubkey);
+    const pubkey = current()?.signingPubkey;
+    const relay = pubkey ? findRelay(pubkey) : null;
     if (!relay) return;
     for (const pk of store.followedPubkeys()) {
       if (online.has(pk) || backfilled.has(pk)) continue;

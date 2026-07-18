@@ -32,8 +32,8 @@
 // and `current` so the same script behaves correctly from the author window,
 // windowed Play, and fullscreen Present without re-rendering the wrong view.
 
-import { createVM } from "../../wren/index.js";
-import { beep } from "../../audio.js";
+import { createVM } from "../../wren/index.ts";
+import { beep } from "../../audio.ts";
 
 // The `Slide` API authors write against, defined as pure Wren over the VM's
 // generic Host.call(name, arg) bridge — no C, no foreign declarations beyond
@@ -97,16 +97,16 @@ export function createScriptSession(api: {
     beep: () => beep(),
     wait: (seconds: string) => sleep(Number(seconds) * 1000),
     answer: async (message: string) => {
-      const { alertDialog } = await import("../../dialog.js");
+      const { alertDialog } = await import("../../dialog.ts");
       await alertDialog(String(message));
     },
     openUrl: async (url: string) => {
-      const { dispatchUrl } = await import("../../url-schemes.js");
+      const { dispatchUrl } = await import("../../url-schemes.ts");
       dispatchUrl(String(url).trim());
     },
     openFile: async (path: string) => {
-      const { stat } = await import("../../vfs/index.js");
-      const { openEntry } = await import("../../file-opener.js");
+      const { stat } = await import("../../vfs/index.ts");
+      const { openEntry } = await import("../../file-opener.ts");
       const entry = await stat(String(path).trim()).catch(() => null);
       if (entry) openEntry(entry);
     },

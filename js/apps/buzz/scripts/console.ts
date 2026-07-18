@@ -6,9 +6,9 @@
 // went wrong; subsequent errors just append silently. The Scripts menu
 // in step 6 adds a "Show Console" item that calls showConsole() too.
 
-import { mountWindow } from "../../../app-mount.js";
-import { showWindowGroup } from "../../../window-actions.js";
-import { update as updateTray } from "../../../taskbar/tray.js";
+import { mountWindow } from "../../../app-mount.ts";
+import { showWindowGroup } from "../../../window-actions.ts";
+import { update as updateTray } from "../../../taskbar/tray.ts";
 
 const LINE_CAP = 1000;
 const lines: { text: string; isError: boolean }[] = [];

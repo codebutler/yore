@@ -9,7 +9,7 @@
 // seams; the `.hostEl()` element arrives as `unknown` and is cast once.
 
 import { getPreviewRenderer } from "../../mail/preview-renderers.ts";
-import { customDialog } from "../../dialog.js";
+import { customDialog } from "../../dialog.ts";
 import { Box, Input, Checkbox } from "../../../sdk/gui/toolkit.ts";
 
 // The slice of a mail envelope this driver reads (the full protocol shape

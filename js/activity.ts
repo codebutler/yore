@@ -5,17 +5,34 @@
 // Decoupled both ways: Amp never imports Buzz, Buzz never
 // imports Amp. No persistence — activity is ephemeral session state.
 
-import { TOPIC_WINDOWS_CHANGED } from "./window-manager/index.js";
-import { APPS } from "./app-registry.js";
-import { on as busOn, property as busProperty } from "./bus.js";
-import { WINDOW_SEL } from "./window-manager/window-el.js";
+import { TOPIC_WINDOWS_CHANGED } from "./window-manager/index.ts";
+import { APPS } from "./app-registry.ts";
+import { on as busOn, property as busProperty } from "./bus.ts";
+import { WINDOW_SEL } from "./window-manager/window-el.ts";
 
 // Bus property holding the current activity snapshot. Subscribers get
 // the full { music, game } object on each change.
 export const TOPIC_ACTIVITY = "cb.activity";
-export const activityProp = busProperty(TOPIC_ACTIVITY, { music: null, game: null });
 
-export function setMusic(track: { title: string }) {
+interface Activity {
+  music: { title: string } | null;
+  game: { id: string; label: string } | null;
+}
+
+// bus.property's cell is untyped mid-conversion — retype it for this
+// topic's payload shape.
+export const activityProp = (
+  busProperty as unknown as (
+    topic: string,
+    initial: Activity,
+  ) => {
+    get: () => Activity;
+    set: (next: Activity) => void;
+    on: (fn: (next: Activity, prev?: Activity) => void) => () => void;
+  }
+)(TOPIC_ACTIVITY, { music: null, game: null });
+
+export function setMusic(track: { title: string } | null) {
   const cur = activityProp.get();
   activityProp.set({ ...cur, music: track || null });
 }

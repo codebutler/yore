@@ -63,6 +63,7 @@ const CTL_RESUME = 5;
 const CTL_RESET = 6;
 const CTL_SAVE = 7;
 const CTL_CLIP_SET = 8;
+const INPUT_MOUSE_ABS = 9; // a = x, b = y (both 0..0x7fff, normalized)
 
 const SAVE_IDLE = 0;
 const SAVE_DONE = 2;
@@ -215,6 +216,14 @@ function vsockReceive(packet: Uint8Array) {
 // Byte-wise copies are fine — agent/monitor traffic is tiny.
 /** @type {number[]} */
 let chrSlots: number[] = [];
+// The HMP monitor chardev slot (init's `monitorSlot`) — insertCd/ejectCd feed
+// `change`/`eject toolscd` into this ring so the human monitor executes them.
+let monitorSlot = -1;
+// Monotonic tools-CD filename. QEMU keeps the raw block file open while media
+// is inserted, so we NEVER overwrite it in place — each insert writes a fresh
+// /pack/toolscd-<n>.iso, points the drive at it, then unlinks the previous one.
+let toolsCdSeq = 0;
+let toolsCdPath = "";
 
 function pumpChr() {
   if (!engine) return;
@@ -245,6 +254,51 @@ function chrReceive(slot: number, bytes: Uint8Array) {
     heap[base + ((head + i) % chrRingSize)] = bytes[i];
   }
   engine._qemu_wasm_chr_in_set_head(slot, (head + bytes.length) % chrRingSize);
+}
+
+// ── removable optical media (#641) ─────────────────────────────────────────
+// The host has no QMP here — only the HMP monitor chardev — so media swaps go
+// through the human monitor: write a newline-terminated command into its
+// guest-bound ring and the monitor executes it (the echo + reply flow back out
+// to the host's Debug Console, so the action is visible there). Commands are a
+// few dozen bytes, well under the ring, so a single chrReceive delivers each.
+const hmpEnc = new TextEncoder();
+/** @param {string} cmd a single HMP command line (no trailing newline) */
+function monitorCmd(cmd: string) {
+  if (monitorSlot < 0) return;
+  chrReceive(monitorSlot, hmpEnc.encode(cmd + "\n"));
+}
+
+/** Write an ISO into MEMFS and point the `toolscd` drive at it. Takes buffer
+ *  ownership (transferred from the host). @param {ArrayBuffer} buf */
+function insertToolsCd(buf: ArrayBuffer) {
+  if (!engine) return;
+  const prev = toolsCdPath;
+  const path = `/pack/toolscd-${++toolsCdSeq}.iso`;
+  engine.FS.writeFile(path, new Uint8Array(buf));
+  toolsCdPath = path;
+  // `change <drive> <file> <format>`: swap the medium in the empty `toolscd`
+  // ATAPI drive. The guest sees an ATAPI media-change and mounts it (Windows
+  // autoruns). format=raw skips QEMU's probe warning on the raw ISO.
+  monitorCmd(`change toolscd ${path} raw`);
+  // The previous image's block file is now released by `change` — reclaim its
+  // MEMFS bytes. Best-effort: a still-open handle just leaves the file.
+  if (prev) {
+    try {
+      engine.FS.unlink(prev);
+    } catch {}
+  }
+}
+
+function ejectToolsCd() {
+  if (!engine) return;
+  monitorCmd("eject toolscd");
+  if (toolsCdPath) {
+    try {
+      engine.FS.unlink(toolsCdPath);
+    } catch {}
+    toolsCdPath = "";
+  }
 }
 
 // ── clipboard bridge (the qemu-vdagent hub ↔ browser; ui/wasm.c peer) ──────
@@ -613,6 +667,7 @@ async function boot(m) {
   // every TCP round trip; 4ms matches the C side's rx poll.
   if (m.net) netTimer = setInterval(pumpNet, 4);
   chrSlots = m.chrSlots || [];
+  monitorSlot = typeof m.monitorSlot === "number" ? m.monitorSlot : -1;
   if (chrSlots.length) {
     chrRingSize = engine._qemu_wasm_chr_ring_size();
     chrTimer = setInterval(pumpChr, 10);
@@ -668,6 +723,9 @@ self.onmessage = async (e) => {
     case "mouse-delta":
       engine?._qemu_wasm_input(INPUT_MOUSE_REL, m.dx, m.dy);
       break;
+    case "mouse-abs":
+      engine?._qemu_wasm_input(INPUT_MOUSE_ABS, m.x, m.y);
+      break;
     case "mouse-button":
       engine?._qemu_wasm_input(INPUT_MOUSE_BTN, m.mask, 0);
       break;
@@ -682,6 +740,12 @@ self.onmessage = async (e) => {
       break;
     case "serial-in":
       chrReceive(m.uart, m.data);
+      break;
+    case "insert-cd":
+      insertToolsCd(m.data);
+      break;
+    case "eject-cd":
+      ejectToolsCd();
       break;
     case "clip-in":
       clipSet(m.text);

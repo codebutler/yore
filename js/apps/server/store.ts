@@ -3,7 +3,7 @@
 // DOM-free (VFS + net-web storage only): headless-importable per the
 // bun-test rule. See .claude/rules/gui-apps.md "Views are UI-only".
 
-import { list as vfsList } from "../../vfs/index.js";
+import { list as vfsList } from "../../vfs/index.ts";
 import { kvSnapshot, kvVersionedKeys } from "../../net-web/storage.ts";
 
 export interface FileTreeNode {
@@ -16,7 +16,7 @@ export interface FileTreeNode {
 export async function buildFileNodes(dir: string): Promise<FileTreeNode[]> {
   let entries: { type: string; path: string; name: string; icon?: string }[] = [];
   try {
-    entries = await vfsList(dir);
+    entries = (await vfsList(dir)) as { type: string; path: string; name: string; icon?: string }[];
   } catch {}
   const folders = entries
     .filter((e) => e.type === "folder")

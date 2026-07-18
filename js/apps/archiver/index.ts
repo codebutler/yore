@@ -10,10 +10,10 @@
 // rather than behind a DOM-boundary module.
 
 import { mountToolkitInstanceWindow, onWindowClose } from "../../gui-app.ts";
-import { appWindows } from "../../app-registry.js";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.js";
-import { activateWindow } from "../../window-manager/index.js";
-import { stat as vfsStat } from "../../vfs/index.js";
+import { appWindows } from "../../app-registry.ts";
+import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
+import { activateWindow } from "../../window-manager/index.ts";
+import { stat as vfsStat } from "../../vfs/index.ts";
 import { createArchiverStore } from "./store.ts";
 import { buildArchiverView } from "./view.ts";
 
@@ -84,4 +84,21 @@ export function isVisible(): boolean {
 // File-handler entry point (manifest secondaryOpens + file-opener routing).
 export function openFile(entry: { path?: string } | null | undefined): Promise<unknown> {
   return openArchiver(entry?.path);
+}
+
+// File-action plugin hook (manifest `fileActions` → js/file-actions.js).
+// The shell offers these verbs from pure manifest data; this runs only when
+// the user clicks. "extract" does a headless, no-window smart extraction
+// into the archive's own folder — no Archiver window opens.
+export async function runFileAction(
+  id: string,
+  ctx: { entry: { path?: string } | null | undefined },
+): Promise<unknown> {
+  if (id === "extract") {
+    const path = ctx.entry?.path;
+    if (!path) return;
+    const { extractArchiveInPlace } = await import("./extract.ts");
+    return extractArchiveInPlace(path);
+  }
+  console.warn(`[archiver] unknown file action "${id}"`);
 }

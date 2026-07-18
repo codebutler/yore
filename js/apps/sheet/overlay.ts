@@ -25,7 +25,7 @@ import {
   type SheetState,
 } from "./sheet-model.ts";
 import type { SheetEntry } from "./sheet-window.ts";
-import { tooltip } from "../../tooltip.js";
+import { tooltip } from "../../tooltip.ts";
 
 // scheduleSave / recordHistory are exposed on the Sheet `entry` by the
 // sheet-window.ts driver (this module no longer imports index.js).

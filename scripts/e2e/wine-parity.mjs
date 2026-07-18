@@ -76,7 +76,7 @@ async function runOne(runner, prog) {
     const bytes = await readFile(path.join(BIN, f));
     await page.evaluate(
       async ({ b64, name }) => {
-        const vfs = await import("/js/vfs/index.js");
+        const vfs = await import("/js/vfs/index.ts");
         const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
         try {
           await vfs.mkdir("/Home/Programs");
@@ -94,7 +94,7 @@ async function runOne(runner, prog) {
   }
 
   await page.evaluate(async (name) => {
-    const reg = await import("/js/app-registry.js");
+    const reg = await import("/js/app-registry.ts");
     const wine = await reg.loadAppModule("wine");
     await wine.openExe("/Home/Programs/" + name);
   }, prog.exe);

@@ -28,8 +28,8 @@ function vfsError(code: string, path: string) {
 const DEV_DIR = "/dev";
 const DEV_NULL = "/dev/null";
 
-/** @param {import("../../vfs/index.js")} vfs the js/vfs module */
-export function createVfsAdapter(vfs: typeof import("../../vfs/index.js")) {
+/** @param {import("../../vfs/index.ts")} vfs the js/vfs module */
+export function createVfsAdapter(vfs: typeof import("../../vfs/index.ts")) {
   async function readWhole(path: string) {
     const blob = await vfs.readBlob(path);
     return new Uint8Array(await blob.arrayBuffer());
@@ -66,7 +66,7 @@ export function createVfsAdapter(vfs: typeof import("../../vfs/index.js")) {
   const list = async (path: string) => {
     if (path === DEV_DIR) return [{ name: "null", type: TYPE_FILE }];
     const entries = await vfs.list(path);
-    return entries.map((e: { name: string; type: string }) => ({
+    return entries.map((e) => ({
       name: e.name,
       type: e.type === "folder" ? TYPE_DIR : TYPE_FILE,
     }));
@@ -102,7 +102,9 @@ export function createVfsAdapter(vfs: typeof import("../../vfs/index.js")) {
       if (typeof vfs.isWritablePath === "function" && !vfs.isWritablePath(path)) {
         throw vfsError("EROFS", path);
       }
-      await vfs.mkdir(path);
+      // vfs/index.ts's inferred mkdir signature requires its (runtime-optional)
+      // opts arg — retype locally until that module's conversion lands.
+      await (vfs.mkdir as unknown as (p: string) => Promise<unknown>)(path);
     },
     async remove(path: string) {
       await vfs.remove(path);

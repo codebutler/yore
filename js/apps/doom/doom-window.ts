@@ -15,7 +15,7 @@
 // when the user clicks Host/Join (or enters the join sub-screen, which begins
 // scanning). Single-player never touches the network.
 
-import { alertDialog } from "../../dialog.js";
+import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
 import * as net from "./net.ts";
 

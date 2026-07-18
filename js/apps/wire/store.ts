@@ -11,7 +11,7 @@
 // only subscribes to them and disposes those subscriptions on quit.
 
 import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/gui/reactive.ts";
-import { current as currentIdentity } from "../../identity.js";
+import { current as currentIdentity } from "../../identity.ts";
 import * as settings from "./settings.ts";
 import * as library from "./library.ts";
 import * as net from "./net.ts";
@@ -543,10 +543,10 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
   function openSavedFile(path: string): void {
     void (async () => {
       try {
-        const { stat } = await import("../../vfs/index.js");
+        const { stat } = await import("../../vfs/index.ts");
         const entry = await stat(path);
         if (!entry) return;
-        const { openEntry } = await import("../../file-opener.js");
+        const { openEntry } = await import("../../file-opener.ts");
         await openEntry(entry);
       } catch (e) {
         console.warn("[wire] openSavedFile failed", e);

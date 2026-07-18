@@ -12,7 +12,7 @@
 // grid convention — not document.addEventListener('keydown').
 // Mouse events stay on document so motion still flows while locked.
 
-import { isTextInput } from "../../keyboard.js";
+import { isTextInput } from "../../keyboard.ts";
 
 /** @param {any} win
  *  @param {HTMLCanvasElement} canvas

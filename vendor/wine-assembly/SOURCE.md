@@ -27,6 +27,47 @@ Upstream's `index.html` page shell (desktop icons, debug toolbar, its own
 input wiring) and `lib/recorder.js` (debug session recorder) are NOT vendored
 — pc's `js/apps/wine/` owns the window, canvas input, and lifecycle.
 
+## pc-local patches (`patches/`)
+
+`fetch.sh` curls pristine upstream, then reapplies every `patches/*.patch` on
+top (`git apply`). There is NO separate wasm build — `lib/compile-wat.js`
+compiles the patched `src/*.wat` at runtime — so a patch takes effect on the
+next launch with no rebuild.
+
+- **`clipboard-exports.patch`** (pc issue #659 follow-up) — adds three exports
+  to `src/13-exports.wat` (`get_clipboard_ptr`, `get_clipboard_len`,
+  `set_clipboard`) that expose the system EDIT control's single in-guest
+  plaintext clipboard buffer (`$clipboard_ptr`/`$clipboard_len`, shared by
+  Ctrl+C/X/V and the WM_COPY/WM_CUT/WM_PASTE the Edit menu sends). pc's
+  `js/apps/wine/wine-window.ts` polls these to mirror the buffer to/from pc's
+  clipboard (`js/clipboard.ts`), so copy/paste crosses to pc apps and the
+  browser. Upstream leaves the Win32 clipboard API (`OpenClipboard` /
+  `GetClipboardData` / `SetClipboardData`) stubbed, so syncing this internal
+  buffer — not the API — is what covers every editor app (notepad, wordpad,
+  write, calc, …). Purely additive (three new exports); if the patch ever
+  fails to apply after an upstream change, the accessors are trivial to
+  re-add by hand — see the diff.
+
+- **`edit-menu-enable.patch`** (pc issue #659 follow-up) — makes the standard
+  Edit menu commands (Cut/Copy/Paste/Delete/Select All) actually work in a
+  plain `CreateWindow("EDIT")` host like Notepad, where upstream left them
+  permanently greyed and inert. Two upstream gaps: (1) no WM_INITMENUPOPUP
+  enable-state pass, so the items kept whatever grayed flag the template built;
+  (2) `edit_command_target` located the target edit via a WND_RECORDS class
+  scan (`ctrl_table_get_class == 2`) that only finds dialog-registered controls
+  — Notepad's edit isn't one, so menu commands resolved to nothing (Ctrl+C
+  worked only because it routes through `$focus_hwnd` directly). The patch:
+  tracks the last edit to hold focus (`$last_focus_edit`, set in the edit
+  WM_SETFOCUS handler — it survives the focus loss opening the menu bar
+  causes); adds `$resolve_edit_target` (focused edit → last-focused edit →
+  scan) used by both dispatch and a new `$menu_refresh_edit_enable` that
+  reflects live selection/clipboard state onto the grayed bits each time a menu
+  opens (`$menu_blob_set_gray`, the bit1 analog of the existing
+  `$menu_blob_set_check`). Touches `src/{01-header,09c3-controls,09c5-menu,
+  10-helpers}.wat`; disjoint from `clipboard-exports.patch`. NB: an hwnd is not
+  a 0/1 boolean, so guard it with a plain `if`, never `(i32.and hwnd cond)` —
+  an even handle (0x10002 & 1 == 0) silently drops out of a bitwise-and.
+
 ## Refresh
 
 Run `bash fetch.sh` (re-downloads every file above from the live demo site).
@@ -37,4 +78,6 @@ picked up automatically), and the integration points pc relies on
 (overridden), `apiTable` preload, `loadExe`'s fetch (bytes variant
 reimplemented app-side), `_extraArgs` / `set_winver` hooks.
 
-Do not hand-edit files here — re-run `fetch.sh`.
+Do not hand-edit the fetched files here — re-run `fetch.sh`. Intentional local
+changes go through `patches/` (reapplied by `fetch.sh`), never as a raw edit to
+a fetched file, which the next fetch would silently clobber.

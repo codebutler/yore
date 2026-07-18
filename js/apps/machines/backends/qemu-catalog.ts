@@ -69,6 +69,17 @@ const BASE_ARGS = [
   "none",
   "-vga",
   "std",
+  // Absolute pointing device: a USB tablet (needs the UHCI controller that
+  // `-usb` adds). The guest cursor then tracks the host cursor 1:1 with no
+  // pointer-lock capture — the relative PS/2 mouse (still present as the -M pc
+  // default, harmlessly ignored for GUI input) never moved GUI guests
+  // reliably. Win2K and every modern x86 guest ship USB-HID drivers. Profiles
+  // built on BASE_ARGS set config.absPointer so qemu.ts uses the absolute
+  // input path (WASM_INPUT_MOUSE_ABS); the -M virt arch guests (VIRT_TAIL)
+  // don't, and keep the relative pointer-lock path.
+  "-usb",
+  "-device",
+  "usb-tablet",
   "-display",
   "wasm",
   "-monitor",
@@ -105,6 +116,24 @@ const LAZY_MEDIA_ARGS: Record<string, string[]> = {
   hda: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=disk,snapshot=on", "-boot", "c"],
   cdrom: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=cdrom", "-boot", "d"],
 };
+
+// An EMPTY auxiliary ATAPI optical drive on the secondary IDE master (ide.1
+// unit 0 — the classic PC "D:" CD-ROM), stable qdev id `toolscd`. Disk- and
+// CD-booting x86 guests get this so the Machines app's "Insert CD" indicator
+// has a live target to hot-swap an upstream tools ISO (virtio-win /
+// spice-guest-tools, #641) into while the guest runs — qemu.ts's insertCd
+// writes the bytes into MEMFS and drives an HMP `change toolscd …` over the
+// monitor. The boot medium (ide.0) is untouched, so this never shifts the
+// boot order or the guest's system disk. Floppy-only guests (DOS) skip it —
+// no ATAPI, nothing to install from a driver CD. `-drive if=none` (a bare
+// block backend, no media) + an explicit `-device ide-cd` is the
+// version-stable way to name the drive so the monitor command can address it.
+const TOOLS_CD_ARGS = [
+  "-drive",
+  "if=none,id=toolscd",
+  "-device",
+  "ide-cd,drive=toolscd,bus=ide.1,unit=0",
+];
 
 /**
  * Derive QEMU-bootable variants of v86 gallery profiles: entries whose boot
@@ -144,6 +173,10 @@ export function deriveQemuX86Profiles(v86Profiles: Profile[]): Profile[] {
     // Some catalog urls are protocol-relative; pin them to https so the
     // worker's fetch doesn't inherit an http dev-server scheme.
     const url = media.url.startsWith("//") ? `https:${media.url}` : media.url;
+    // Disk/CD guests get the auxiliary tools optical drive (see TOOLS_CD_ARGS);
+    // floppy-only DOS guests don't. `opticalDrive` tells qemu.ts to expose the
+    // clickable CD indicator + insertCd/ejectCd for this profile.
+    const opticalDrive = kind !== "fda";
     out.push({
       id: p.id,
       name: p.name,
@@ -158,7 +191,14 @@ export function deriveQemuX86Profiles(v86Profiles: Profile[]): Profile[] {
         media: lazy
           ? { kind, url, size: media.size, lazy: true, chunkSize: media.fixed_chunk_size }
           : { kind, url, size: media.size },
-        args: [...(lazy ? LAZY_MEDIA_ARGS : MEDIA_ARGS)[kind], ...BASE_ARGS],
+        args: [
+          ...(lazy ? LAZY_MEDIA_ARGS : MEDIA_ARGS)[kind],
+          ...(opticalDrive ? TOOLS_CD_ARGS : []),
+          ...BASE_ARGS,
+        ],
+        // BASE_ARGS carries `-usb -device usb-tablet` → absolute pointer.
+        absPointer: true,
+        opticalDrive,
       },
     });
   }
@@ -348,6 +388,8 @@ const NATIVE_PROFILES: Profile[] = [
         "virtserialport,chardev=vdagent,name=com.redhat.spice.0",
         ...BASE_ARGS,
       ],
+      // BASE_ARGS carries `-usb -device usb-tablet` → absolute pointer.
+      absPointer: true,
     },
   },
 ];

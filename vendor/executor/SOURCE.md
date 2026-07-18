@@ -13,7 +13,8 @@ so the desktop boots from nothing.
   binary GPL-terms in practice, same as vendor/doom).
 - Pinned revision: `27bc5d88d448732e10bd3b988cf71aa329e5571b` (master,
   2026-07) + the submodule SHAs recorded by that revision.
-- Built 2026-07-14 with emscripten 6.0.3, boost 1.86.0, SDL2 port 2.32.10.
+- Built 2026-07-18 with emscripten 6.0.3, boost 1.86.0, SDL2 port 2.32.10
+  (rebuilt for the Scrap ↔ pc-clipboard bridge, issue #659; unchanged toolchain).
 - **This is upstream's first wasm build as far as we know** — no wasm/
   emscripten support exists upstream; everything wasm-specific is in
   `patches/` + the build pipeline here.
@@ -85,6 +86,23 @@ so the desktop boots from nothing.
     Browser's File ▸ Check For Disk mounts newly-dropped images at runtime
     (the original `futzwithdosdisks` body is host-floppy machinery,
     `#if false`'d upstream).
+- **`executor-scrap.patch`** (issue #659) — the Mac Scrap ↔ pc-clipboard
+  bridge. `sdl2.cpp`/`sdl2.h`: override the vdriver's `putScrap`/`getScrap`
+  for the `'TEXT'` flavor, calling two hooks the page installs on the Module
+  (`pcPutScrap` / `pcGetScrapText`, wired in
+  `js/apps/executor/executor-window.ts`) via `MAIN_THREAD_EM_ASM` — main()
+  runs on a pthread whose JS scope can't see pc's modules, and pc's clipboard
+  mirror is synchronous, so the proxied main-thread call returns a value in
+  time for `getScrap`. Non-TEXT flavors fall through to the base in-memory
+  Scrap. This is what makes copy/paste cross the per-instance engines (each
+  had its OWN Mac Scrap after #656) and reach the rest of pc. NOT via
+  `SDL_SetClipboardText`/`SDL_GetClipboardText`: SDL2's emscripten port
+  doesn't implement those against the browser (they'd hit a per-module
+  in-memory buffer), so the bridge goes straight to pc's clipboard.
+  `CMakeLists.txt`: add `_malloc`/`_free` to `EXPORTED_FUNCTIONS` (the JS
+  side of `getScrap`'s `MAIN_THREAD_EM_ASM` allocates the return buffer, the
+  C++ side frees it). MUST apply AFTER `executor-main.patch` (both edit
+  `sdl2.cpp`/`sdl2.h`/`CMakeLists.txt`).
 
 ## Architecture notes (for the app side)
 

@@ -57,7 +57,7 @@ const exeBytes = await readFile(EXE);
 const exeName = path.basename(EXE).toLowerCase();
 await page.evaluate(
   async ({ b64, name }) => {
-    const vfs = await import("/js/vfs/index.js");
+    const vfs = await import("/js/vfs/index.ts");
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     try {
       await vfs.mkdir("/Home/Programs");
@@ -83,7 +83,7 @@ await page.evaluate(
 
 console.log(`[e2e] launching ${exeName}…`);
 await page.evaluate(async (name) => {
-  const reg = await import("/js/app-registry.js");
+  const reg = await import("/js/app-registry.ts");
   const wine = await reg.loadAppModule("wine");
   await wine.openExe("/Home/Programs/" + name);
 }, exeName);
@@ -209,7 +209,7 @@ console.log("[e2e] guest survived the upload round-trip ✓");
 
 // ── Audio bridge sanity: no crash; ctx wired iff the guest emitted ops ─────
 const audioState = await page.evaluate(async () => {
-  const audio = await import("/js/audio.js");
+  const audio = await import("/js/audio.ts");
   const ctx = audio.getAudioCtx();
   return ctx ? ctx.state : null;
 });

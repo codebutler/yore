@@ -13,7 +13,7 @@
 // alias at the boundary.
 
 import { getObstacleRects as getDesktopObstacleRects } from "../../desktop-obstacles.ts";
-import { pushHandler, isTextInput } from "../../keyboard.js";
+import { pushHandler, isTextInput } from "../../keyboard.ts";
 
 const SIM_SCALE = 4; // px per sim cell; Mandelbrot is expensive, so 4 stays under ~80k cells
 const ALPHA_CAP = 200; // a bit higher than Turing — Mandelbrot has large solid interior regions that need contrast to read

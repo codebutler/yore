@@ -9,7 +9,7 @@ import {
   save as saveAddressBook,
   TOPIC_ADDRESS_BOOK_CHANGED,
 } from "../../address-book.ts";
-import { on as busOn } from "../../bus.js";
+import { on as busOn } from "../../bus.ts";
 
 export interface Card {
   id: string;

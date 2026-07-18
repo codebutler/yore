@@ -10,12 +10,14 @@
      range loads. -->
 <meta name="referrer" content="no-referrer">
 <title>PC</title>
-<!-- First script: registers a service worker that adds COOP/COEP so the page
-     is cross-origin isolated (→ SharedArrayBuffer for the Terminal's WASI
-     worker bridge) on GitHub Pages, which can't set those headers. No-op when
-     the headers are already present (dev-server.py). Must be at the site root
-     for SW scope. See vendor/coi-serviceworker/ + issue #72. -->
-<script src="coi-serviceworker.js"></script>
+<!-- First script: the boot bootstrap (issue #625). Registers sw.js — the
+     on-the-fly TypeScript transpiler, which ALSO stamps the COOP/COEP
+     isolation headers GitHub Pages can't send (subsuming the old
+     coi-serviceworker bootstrap) — waits until the page is controlled, then
+     dynamically imports js/main.ts. The whole js/ tree is TypeScript, so no
+     module may load before sw.js controls the page; this classic script is
+     the one piece of app code that stays .js. -->
+<script src="boot.js"></script>
 <link rel="icon" type="image/svg+xml" href="img/icons/pc/computer-favicon.svg" media="(prefers-color-scheme: light)">
 <link rel="icon" type="image/svg+xml" href="img/icons/pc/computer-favicon-dark.svg" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="css/fonts.css">
@@ -44,6 +46,7 @@
   </div>
   <cb-taskbar></cb-taskbar>
 </div>
-<script type="module" src="js/main.js"></script>
+<!-- js/main.ts is imported by boot.js once the page is SW-controlled — a
+     static module tag here would fetch raw TypeScript on the first visit. -->
 </body>
 </html>

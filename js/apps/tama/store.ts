@@ -9,8 +9,8 @@
 // persists to /Home/Library/Tama/ and takes precedence over the bundled ROM.
 
 import { signal } from "../../../sdk/gui/toolkit.ts";
-import { readBlob, mkdir, write } from "../../vfs/index.js";
-import { alertDialog, confirmDialog } from "../../dialog.js";
+import { readBlob, mkdir, write } from "../../vfs/index.ts";
+import { alertDialog, confirmDialog } from "../../dialog.ts";
 import { plausibleRomSize } from "./rom.ts";
 
 const LIB_DIR = "/Home/Library/Tama";
@@ -260,7 +260,7 @@ export class TamaStore {
     if (this.#audio || this.#disposed) return;
     void (async () => {
       try {
-        const audio = (await import("../../audio.js")) as unknown as {
+        const audio = (await import("../../audio.ts")) as unknown as {
           ensureAudio(): void;
           getAudioCtx(): AudioGraph["ctx"];
           getMasterGain(): GainNode;

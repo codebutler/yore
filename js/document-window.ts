@@ -41,13 +41,13 @@ import {
   isWritablePath,
   listVersionsById,
   restoreVersionById,
-} from "./vfs/index.js";
+} from "./vfs/index.ts";
 import { openMenu, type MenuItem } from "../sdk/gui/menu.ts";
-import { confirmDialog, promptDialog, alertDialog } from "./dialog.js";
-import { pickPath } from "./file-picker.js";
-import { destroyWindowGroup, setWindowDirty } from "./window-actions.js";
-import { followById } from "./follow-by-id.js";
-import { getInstanceWindow } from "./app-mount.js";
+import { confirmDialog, promptDialog, alertDialog } from "./dialog.ts";
+import { pickPath } from "./file-picker.ts";
+import { destroyWindowGroup, setWindowDirty } from "./window-actions.ts";
+import { followById } from "./follow-by-id.ts";
+import { getInstanceWindow } from "./app-mount.ts";
 import { buildExportMenuItem } from "./doc-export.ts";
 
 // Shared structural shape of the cb-window/tk-window handle every document
@@ -124,6 +124,13 @@ function dirname(p: string) {
 
 const LIBRARY_ROOT = "/Home/Library";
 
+// js/vfs's mkdir/list/pathFor signatures are still mid-conversion (junk
+// call-site unions, required opts) — retype the ones this module calls
+// to their intended contracts.
+const mkdir = vfsMkdir as (path: string, opts?: { icon?: unknown }) => Promise<unknown>;
+const listDir = vfsList as (path: string) => Promise<VfsListEntry[]>;
+const pathForId = vfsPathFor as (id: string) => Promise<string | null>;
+
 // Minimal shape of a VFS directory-listing row this module reads (js/vfs's
 // list() is an untyped .js export, so the real element type is inferred
 // per call site — see places-tree.ts for the same convention).
@@ -156,7 +163,7 @@ async function ensureDraftsDir(documentCfg: DocumentCfg) {
     if (cur === "/Home") continue;
     const opts = folderIcon && i === iconedIndex ? { icon: appFolderIcon(folderIcon) } : undefined;
     try {
-      await vfsMkdir(cur, opts);
+      await mkdir(cur, opts);
     } catch (err) {
       const code = (err as { code?: string } | undefined)?.code;
       if (code !== "EEXIST" && code !== "EISDIR") throw err;
@@ -173,7 +180,7 @@ export async function nextDraftName(appLabel: string) {
   const dir = draftsDir(appLabel);
   let entries: VfsListEntry[] = [];
   try {
-    entries = await vfsList(dir);
+    entries = await listDir(dir);
   } catch {
     entries = [];
   }
@@ -204,11 +211,11 @@ export async function createDraft(documentCfg: DocumentCfg) {
 // showing. Reads dataset.instanceKey (the inode) and resolves to a
 // path via vfs.pathFor — survives renames/moves without callbacks.
 // Returns null if the window has no instanceKey or the inode is gone.
-export async function currentPath(win: DocWin) {
+export async function currentPath(win: DocWin): Promise<string | null> {
   const id = win?.dataset?.instanceKey;
   if (!id) return null;
   try {
-    return await vfsPathFor(id);
+    return await pathForId(id);
   } catch {
     return null;
   }
@@ -423,8 +430,10 @@ async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
   if (!win.hasAttribute?.("data-dirty")) return;
   try {
     const s = await vfsStat(target);
-    const appId = win.getAttribute?.("app");
-    const newWin = getInstanceWindow(appId, s.id);
+    const appId = win.getAttribute?.("app") ?? "";
+    // s is never null here (the duplicate was just written); the assertion
+    // keeps the pre-conversion throw-into-catch behavior for the impossible case.
+    const newWin = getInstanceWindow(appId, s!.id);
     if (newWin) markDocumentEdited(newWin);
   } catch (e) {
     console.warn("[document] mark duplicate edited failed:", e);
@@ -434,7 +443,7 @@ async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
 // True when `path` lives inside the drafts dir for `documentCfg.appLabel`.
 // A file Moved out of the drafts folder (e.g. into /Home/Documents) is no
 // longer a draft — close goes through the default hide flow.
-export function isDraftPath(documentCfg: DocumentCfg, path: string | null) {
+export function isDraftPath(documentCfg: DocumentCfg, path: string | null): path is string {
   if (!path || !documentCfg?.appLabel) return false;
   const prefix = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts/`;
   return path.startsWith(prefix);
@@ -466,7 +475,7 @@ export async function restoreDrafts(documentCfg: DocumentCfg) {
   const dir = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
   let entries: VfsListEntry[] = [];
   try {
-    entries = await vfsList(dir);
+    entries = await listDir(dir);
   } catch {
     return 0;
   }
@@ -511,7 +520,7 @@ export function installDocumentClose(win: DocWin, documentCfg: DocumentCfg) {
       okLabel: "Delete",
       cancelLabel: "Cancel",
     });
-    return ok;
+    return !!ok;
   };
   win._closeAction = async () => {
     const path = await currentPath(win);
@@ -615,7 +624,7 @@ async function ensureDocumentsDir(documentCfg: DocumentCfg) {
     if (cur === "/Home") continue;
     const opts = folderIcon && i === iconedIndex ? { icon: appFolderIcon(folderIcon) } : undefined;
     try {
-      await vfsMkdir(cur, opts);
+      await mkdir(cur, opts);
     } catch (err) {
       const code = (err as { code?: string } | undefined)?.code;
       if (code !== "EEXIST" && code !== "EISDIR") throw err;
@@ -646,7 +655,8 @@ export function installDocumentRename(win: DocWin, documentCfg: DocumentCfg) {
         clearTimeout(win._docClickTimer);
         win._docClickTimer = null;
       }
-      if (!isWritablePath(await currentPath(win))) return;
+      const renamePath = await currentPath(win);
+      if (!renamePath || !isWritablePath(renamePath)) return;
       beginRename(win, documentCfg, labelEl);
     },
   );

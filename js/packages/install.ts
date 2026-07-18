@@ -355,7 +355,7 @@ export async function installAppCore(
 const inflight: Map<string, Promise<string>> = new Map();
 
 /** Recursive mkdir over the VFS, ignoring already-existing segments. */
-function makeMkdirp(vfs: typeof import("../vfs/index.js")) {
+function makeMkdirp(vfs: typeof import("../vfs/index.ts")) {
   return async (dir: string) => {
     const parts = dir.split("/").filter(Boolean);
     let cur = "";
@@ -414,12 +414,12 @@ export function ensurePackage(pkgId: string): Promise<string | void> {
     const { installFilesCore } = await import("./files-install.ts");
     const { verifyBlob } = await import("./verify.ts");
     const { cacheFileStore } = await import("./file-store.ts");
-    const { loadAppModule } = await import("../app-registry.js");
+    const { loadAppModule } = await import("../app-registry.ts");
     const installer = await loadAppModule("installer");
     await installFilesCore(entry, manifest, {
       store: cacheFileStore(),
       verify: verifyBlob,
-      ui: installer.installerUI(),
+      ui: (installer as unknown as { installerUI: () => InstallDeps["ui"] }).installerUI(),
     });
   })();
   inflightFiles.set(pkgId, work);
@@ -431,18 +431,19 @@ export function ensurePackage(pkgId: string): Promise<string | void> {
 // unit tests inject fakes and never reach this.
 async function wireDeps() {
   const { verifyBlob } = await import("./verify.ts");
-  const vfs = await import("../vfs/index.js");
+  const vfs = await import("../vfs/index.ts");
   const { mountIso, ejectBySourceId } = await import("../vfs/iso-mount.ts");
-  const { loadAppModule } = await import("../app-registry.js");
+  const { loadAppModule } = await import("../app-registry.ts");
   const installer = await loadAppModule("installer");
-  /** @type {InstallDeps} */
   const deps: InstallDeps = {
-    stat: vfs.stat,
+    // The vfs module's stat/write return the optional-field VfsEntry;
+    // installed-disc records satisfy DiscRecord's required fields.
+    stat: vfs.stat as InstallDeps["stat"],
     mkdirp: await makeMkdirp(vfs),
-    write: vfs.write,
+    write: vfs.write as InstallDeps["write"],
     mountIso,
     verify: verifyBlob,
-    ui: installer.installerUI(),
+    ui: (installer as unknown as { installerUI: () => InstallDeps["ui"] }).installerUI(),
     unmountExisting: ejectBySourceId,
   };
   return { deps };
@@ -465,7 +466,7 @@ export function ensureApp(appId: string): Promise<Record<string, string>> {
   }
   const work = (async () => {
     const { resolvePackageEntry } = await import("./channel.ts");
-    const { appPackages, APPS } = await import("../app-registry.js");
+    const { appPackages, APPS } = await import("../app-registry.ts");
     const specs = appPackages(appId);
     if (!specs.length) return {};
 
@@ -523,7 +524,7 @@ export function ensurePackageBlob(pkgId: string): Promise<Blob> {
   if (inflightBlob.has(pkgId)) return inflightBlob.get(pkgId) as Promise<Blob>;
   const work = (async () => {
     const { resolvePackageEntry } = await import("./channel.ts");
-    const vfs = await import("../vfs/index.js");
+    const vfs = await import("../vfs/index.ts");
     const { deps } = await wireDeps();
     const entry = await resolvePackageEntry(pkgId, { stat: deps.stat });
     const path = `${DISCS_DIR}/${entry.isoName}`;

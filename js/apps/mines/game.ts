@@ -6,8 +6,8 @@
 // Windowed-app host: no obstacles, so the playfield is one solid grid
 // filling the window.
 
-import { CELL } from "../../state.js";
-import { isTextInput } from "../../keyboard.js";
+import { CELL } from "../../state.ts";
+import { isTextInput } from "../../keyboard.ts";
 import type { ObstacleRect, ToyHost } from "../../lib/toy-shell-types.ts";
 
 const GCELL = CELL * 4;

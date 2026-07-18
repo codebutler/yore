@@ -8,7 +8,7 @@
 // Items snap to pixel coords on render (sharp pixels, no blur) but
 // motion is at sub-pixel precision so it stays smooth.
 
-import { registerLayer } from "../../canvas-grid.js";
+import { registerLayer } from "../../canvas-grid.ts";
 
 const SPAWN_RATE_HZ = 0.9; // expected items per second
 const MAX_ITEMS = 14;

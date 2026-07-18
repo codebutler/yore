@@ -6,8 +6,8 @@
 // real request, so the host's hit counter ticks once per genuine view.
 
 import { getActions, findPeerByPubkey } from "./lobby.ts";
-import { getIdentitySync } from "../net-fs/identity.js";
-import { SELF } from "../network/index.js";
+import { getIdentitySync } from "../net-fs/identity.ts";
+import { SELF } from "../network/index.ts";
 import {
   KIND_INFO,
   KIND_GET,

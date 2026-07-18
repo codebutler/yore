@@ -23,9 +23,9 @@ import {
   decoding,
   type Y,
 } from "../../vendor/yjs/yjs.mjs";
-import { ensureOnline, getTrystero, networkState } from "../network/index.js";
-import { installPresenceProtocol } from "../network/presence.js";
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "../identity.js";
+import { ensureOnline, getTrystero, networkState } from "../network/index.ts";
+import { installPresenceProtocol } from "../network/presence.ts";
+import { current as currentIdentity, loadOrCreate as loadIdentity } from "../identity.ts";
 import { signRoomNonce, verifyRoomNonce, randomNonce } from "./invite.ts";
 
 // Connection state surfaced to the app via onStatusChange:
@@ -241,7 +241,7 @@ export async function joinSession(opts: {
     }
   }
 
-  recvSync((bytes: Uint8Array<ArrayBufferLike>, peerId: string) => {
+  recvSync((bytes, peerId) => {
     if (stopped || !(bytes instanceof Uint8Array)) return;
     try {
       const decoder = decoding.createDecoder(bytes);
@@ -314,7 +314,7 @@ export async function joinSession(opts: {
   };
   awareness.on("update", onAwarenessChange);
 
-  recvAware((msg: Uint8Array<ArrayBufferLike>) => {
+  recvAware((msg) => {
     if (stopped || !(msg instanceof Uint8Array)) return;
     try {
       awarenessProtocol.applyAwarenessUpdate(awareness, msg, "remote");
@@ -396,12 +396,14 @@ export async function joinSession(opts: {
   const challenges: Map<string, string> = new Map(); // peerId → nonce we sent them
 
   if (role === "host") {
-    recvChal(async (msg: { nonce: string }, peerId: string) => {
-      if (stopped || !msg || typeof msg.nonce !== "string") return;
+    recvChal(async (msg, peerId) => {
+      if (stopped || !msg || typeof msg !== "object") return;
+      const nonce = (msg as { nonce?: unknown }).nonce;
+      if (typeof nonce !== "string") return;
       const id = currentIdentity();
       if (!id) return;
       try {
-        const sig = await signRoomNonce(id.signingPrivateKey, roomId, msg.nonce);
+        const sig = await signRoomNonce(id.signingPrivateKey, roomId, nonce);
         sendResp(sig, peerId);
       } catch (e) {
         console.warn("[y-session] sign challenge failed:", e);
@@ -410,7 +412,7 @@ export async function joinSession(opts: {
   }
 
   if (role === "peer" && expectHostPubkey) {
-    recvResp(async (sig: BufferSource | Uint8Array<ArrayBufferLike>, peerId: string) => {
+    recvResp(async (sig, peerId) => {
       if (stopped || !(sig instanceof Uint8Array)) return;
       const nonce = challenges.get(peerId);
       const m = members.get(peerId);

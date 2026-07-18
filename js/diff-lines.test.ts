@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { describe, test, expect } from "bun:test";
-import { diffLines, collapseContext } from "./diff-lines.js";
+import { diffLines, collapseContext } from "./diff-lines.ts";
 
 describe("diffLines", () => {
   test("identical text is all same", () => {

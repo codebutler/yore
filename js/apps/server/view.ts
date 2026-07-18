@@ -52,18 +52,18 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { openApp } from "../../app-registry.js";
-import { confirmDialog, promptDialog } from "../../dialog.js";
+import { openApp } from "../../app-registry.ts";
+import { confirmDialog, promptDialog } from "../../dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
-import { stat as vfsStat } from "../../vfs/index.js";
-import { on as busOn } from "../../bus.js";
+import { stat as vfsStat } from "../../vfs/index.ts";
+import { on as busOn } from "../../bus.ts";
 import {
   PUBLIC_ROOT,
   getWebIdentity,
   getServingEnabledSync,
   setServingEnabled,
   servingEnabledProp,
-} from "../../net-web/config.js";
+} from "../../net-web/config.ts";
 import {
   kvSet,
   kvDelete,

@@ -13,7 +13,8 @@ so the desktop boots from nothing.
   binary GPL-terms in practice, same as vendor/doom).
 - Pinned revision: `27bc5d88d448732e10bd3b988cf71aa329e5571b` (master,
   2026-07) + the submodule SHAs recorded by that revision.
-- Built 2026-07-14 with emscripten 6.0.3, boost 1.86.0, SDL2 port 2.32.10.
+- Built 2026-07-18 with emscripten 6.0.3, boost 1.86.0, SDL2 port 2.32.10
+  (rebuilt for the Scrap ↔ pc-clipboard bridge, issue #659; unchanged toolchain).
 - **This is upstream's first wasm build as far as we know** — no wasm/
   emscripten support exists upstream; everything wasm-specific is in
   `patches/` + the build pipeline here.

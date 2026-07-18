@@ -134,6 +134,30 @@ describe("qemu-catalog", () => {
     }
   });
 
+  test("disk/CD x86 guests carry the auxiliary tools optical drive; floppies don't (#641)", () => {
+    const derived = deriveQemuX86Profiles(V86_PROFILES);
+    for (const p of derived) {
+      const c = p.config as { media: { kind: string }; args: string[]; opticalDrive?: boolean };
+      const argv = c.args.join(" ");
+      if (c.media.kind === "fda") {
+        // DOS floppies get no tools drive — nothing to install from a driver CD.
+        expect(c.opticalDrive, p.id).toBeFalsy();
+        expect(argv, p.id).not.toContain("id=toolscd");
+      } else {
+        // hda/cdrom guests expose the clickable CD indicator via opticalDrive,
+        // and boot an empty `toolscd` ATAPI drive on the secondary IDE master
+        // (ide.1) as the insertCd/ejectCd target — the boot medium (ide.0) is
+        // untouched.
+        expect(c.opticalDrive, p.id).toBe(true);
+        expect(argv, p.id).toContain("if=none,id=toolscd");
+        expect(argv, p.id).toContain("ide-cd,drive=toolscd,bus=ide.1,unit=0");
+      }
+    }
+    // Windows guests (the whole point) must carry it.
+    const win2k = derived.find((p) => p.id === "windows2000-boot");
+    expect((win2k?.config as { opticalDrive?: boolean } | undefined)?.opticalDrive).toBe(true);
+  });
+
   test("multi-engine ids exist (the gallery grouping has something to group)", () => {
     const qemuIds = new Set(QEMU_PROFILES.map((p) => p.id));
     const shared = V86_PROFILES.filter((p) => qemuIds.has(p.id));

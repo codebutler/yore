@@ -12,6 +12,7 @@ import { bootNixSystem, makeConsoleSession } from "../../vendor/linux-wasm/runti
 import { serveCtlVsock } from "../guest-ctl/vsock.ts";
 import type { CtlSeams } from "../guest-ctl/protocol.ts";
 import { createGuestAudioSink } from "./guest-audio.ts";
+import { offerUplinkForNix } from "./uplink-consent.ts";
 import { serveGuestFs } from "./guest-fs.ts";
 import { getWaylandCompositor, type WaylandCompositor } from "./wayland-compositor.ts";
 import * as vfs from "../vfs/index.ts";
@@ -309,6 +310,27 @@ export function createKernelService(
           console.warn("[linux] vnet attach failed — guest will have no network:", e);
           h.net.setLinkUp(false);
         }
+        // The guest is on the LAN. Off the boot path (never gate the terminal on
+        // a dialog), offer the internet uplink so in-guest `nix` can substitute
+        // from nix-wasm.cachix.org over its own TCP/IP (nix-wasm#82). One-time;
+        // on consent, re-cycle the stack so enable() re-resolves the provider and
+        // brings wan0 up (mirrors settings-network's saveWan). Declining leaves
+        // the guest LAN-only — offline nix, exactly like a real machine with no
+        // network.
+        void (async () => {
+          try {
+            if (!(await offerUplinkForNix())) return;
+            if (vnet.isEnabled() && !vnet.getStatus().wan) {
+              await vnet.disable({ persist: false });
+              await vnet.enable({ persist: false });
+            } else if (!vnet.isEnabled()) {
+              await vnet.enable({ persist: false });
+            }
+            h.net?.setLinkUp(vnet.isEnabled());
+          } catch (e) {
+            console.warn("[linux] uplink offer/bring-up failed:", e);
+          }
+        })();
       }
       return h;
     })();

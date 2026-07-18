@@ -1092,6 +1092,23 @@ export class Widget {
   offsetHeight(): number {
     return this.node.offsetHeight();
   }
+  /** Stamp a `data-*` value (fluent) — `dataAttr("nodeId", id)` writes
+   *  `data-node-id`, which a delegated container resolves back via
+   *  `DelegatedTarget.dataOf`. */
+  dataAttr(key: string, value: string): this {
+    this.node.setData(key, value);
+    return this;
+  }
+  /** Append a child widget WITHOUT the disposer bookkeeping `child()` does — a
+   *  container that clears and rebuilds its children each render owns their
+   *  lifecycle itself (Tree's row list). */
+  protected appendWidget(child: Widget): void {
+    this.node.append(child.node);
+  }
+  /** Remove every child element (a container rebuilding its contents). */
+  protected clearChildren(): void {
+    this.node.clearChildren();
+  }
 
   /** The ONE pointer-drag loop for the toolkit — pointerdown → pointer
    *  capture → per-move deltas → pointerup/cancel release, with the same
@@ -2127,7 +2144,7 @@ export class Tree extends Widget {
   private _value: string | null = null;
   private _dndEnabled = false;
   private _dragId: string | null = null;
-  private _rowEls = new Map<string, HTMLElement>();
+  private _rowEls = new Map<string, Widget>();
   private _selectCbs: Array<(id: string, kind: "branch" | "leaf") => void> = [];
   private _toggleCbs: Array<(id: string, expanded: boolean) => void> = [];
   private _contextCbs: Array<(d: { kind: string; id: string; x: number; y: number }) => void> = [];
@@ -2146,52 +2163,86 @@ export class Tree extends Widget {
       .noSelect()
       .attr("role", "tree")
       .attr("tabindex", "0");
-    this.el.addEventListener("contextmenu", (e) => {
-      const rowEl = this._rowAt(e.target);
-      const node = rowEl ? this._find(rowEl.dataset.nodeId ?? "") : null;
-      e.preventDefault();
-      const me = e as MouseEvent;
-      const detail = {
-        id: node ? node.id : "",
-        node,
-        kind: node ? (Array.isArray(node.children) ? "branch" : "leaf") : "root",
-        x: me.clientX,
-        y: me.clientY,
-      };
-      for (const fn of this._contextCbs) fn(detail);
-    });
-    this.el.addEventListener("dragover", (e) => {
-      if (!this._dndEnabled || this._dragId == null) return;
-      const de = e as DragEvent;
-      const target = this._dropTarget(this._rowAt(de.target));
-      if (target === undefined) return; // invalid → no drop here
-      de.preventDefault();
-      if (de.dataTransfer) de.dataTransfer.dropEffect = "move";
-      this._highlightDrop(target);
-    });
-    this.el.addEventListener("dragleave", (e) => {
-      const de = e as DragEvent;
-      if (de.target === this.el || !this.el.contains(de.relatedTarget as Node | null)) {
+    this.own(
+      this.node.onDelegated("click", (t, e) => {
+        const id = t.dataOf(".tk-tree-row", "nodeId");
+        if (id == null) return;
+        const node = this._find(id);
+        if (!node) return;
+        const isBranch = Array.isArray(node.children);
+        e.stopPropagation();
+        if (isBranch && t.closest("[data-role='twist']")) {
+          this._toggle(node);
+          return;
+        }
+        this.value(node.id);
+        for (const fn of this._selectCbs) fn(node.id, isBranch ? "branch" : "leaf");
+        // Auto-expand a collapsed branch when its label is clicked — the
+        // user's intent is "show me what's in here", same as Finder.
+        if (isBranch && !this._expanded.has(node.id)) this._toggle(node);
+      }),
+    );
+    this.own(
+      this.node.onDelegated("contextmenu", (t, e) => {
+        const id = t.dataOf(".tk-tree-row", "nodeId");
+        const node = id ? this._find(id) : null;
+        e.preventDefault();
+        const detail = {
+          id: node ? node.id : "",
+          node,
+          kind: node ? (Array.isArray(node.children) ? "branch" : "leaf") : "root",
+          x: e.x,
+          y: e.y,
+        };
+        for (const fn of this._contextCbs) fn(detail);
+      }),
+    );
+    // Row drag start/end are delegated to the container (the events bubble) —
+    // the dragged row is resolved from the composed path, no per-row listeners.
+    this.own(
+      this.node.onDragDelegated("dragstart", (t, e) => {
+        if (!this._dndEnabled) return;
+        const id = t.dataOf(".tk-tree-row", "nodeId");
+        if (id == null) return;
+        this._dragId = id;
+        e.data.setEffectAllowed("move");
+        e.data.setData("text/plain", id);
+      }),
+    );
+    this.own(
+      this.node.onDragDelegated("dragend", () => {
+        this._dragId = null;
         this._clearDrop();
-      }
-    });
-    this.el.addEventListener("drop", (e) => {
-      if (!this._dndEnabled || this._dragId == null) return;
-      const de = e as DragEvent;
-      const target = this._dropTarget(this._rowAt(de.target));
-      this._clearDrop();
-      const source = this._dragId;
-      this._dragId = null;
-      if (target === undefined) return;
-      de.preventDefault();
-      for (const fn of this._moveCbs) fn(source, target);
-    });
+      }),
+    );
+    this.own(
+      this.node.onDragDelegated("dragover", (t, e) => {
+        if (!this._dndEnabled || this._dragId == null) return;
+        const target = this._dropTarget(t.dataOf(".tk-tree-row", "nodeId"));
+        if (target === undefined) return; // invalid → no drop here
+        e.preventDefault();
+        e.data.setDropEffect("move");
+        this._highlightDrop(target);
+      }),
+    );
+    this.own(
+      this.node.onDragDelegated("dragleave", (_t, e) => {
+        if (!e.relatedInside()) this._clearDrop();
+      }),
+    );
+    this.own(
+      this.node.onDragDelegated("drop", (t, e) => {
+        if (!this._dndEnabled || this._dragId == null) return;
+        const target = this._dropTarget(t.dataOf(".tk-tree-row", "nodeId"));
+        this._clearDrop();
+        const source = this._dragId;
+        this._dragId = null;
+        if (target === undefined) return;
+        e.preventDefault();
+        for (const fn of this._moveCbs) fn(source, target);
+      }),
+    );
     this._render();
-  }
-
-  private _rowAt(target: EventTarget | null): HTMLElement | null {
-    const el = target as HTMLElement | null;
-    return (el?.closest?.(".tk-tree-row") as HTMLElement | null) ?? null;
   }
 
   private _find(id: string, nodes: TreeNode[] = this._nodes): TreeNode | null {
@@ -2281,9 +2332,8 @@ export class Tree extends Widget {
   // The folder a drop would land in, given the row under the cursor (or
   // null): a branch id, null for the root background, or undefined when
   // invalid (onto a leaf, or onto the dragged node itself / its subtree).
-  private _dropTarget(rowEl: HTMLElement | null): TreeDropTarget {
-    if (!rowEl) return null; // background → root
-    const id = rowEl.dataset.nodeId ?? "";
+  private _dropTarget(id: string | null): TreeDropTarget {
+    if (!id) return null; // background → root
     const node = this._find(id);
     if (!node || !Array.isArray(node.children)) return undefined; // leaf
     if (this._dragId != null && (id === this._dragId || id.startsWith(this._dragId + "/"))) {
@@ -2294,18 +2344,18 @@ export class Tree extends Widget {
   private _highlightDrop(target: TreeDropTarget): void {
     this._clearDrop();
     if (target == null) {
-      this.cls("is-drop-root");
+      this.toggleClass("is-drop-root", true);
       return;
     }
-    this._rowEls.get(target)?.classList.add("is-drop-target");
+    this._rowEls.get(target)?.toggleClass("is-drop-target", true);
   }
   private _clearDrop(): void {
-    this.el.classList.remove("is-drop-root");
-    for (const el of this._rowEls.values()) el.classList.remove("is-drop-target");
+    this.toggleClass("is-drop-root", false);
+    for (const w of this._rowEls.values()) w.toggleClass("is-drop-target", false);
   }
 
   private _render(): void {
-    while (this.el.firstChild) this.el.removeChild(this.el.firstChild);
+    this.clearChildren();
     this._rowEls.clear();
     this._renderNodes(this._nodes, 0);
   }
@@ -2313,8 +2363,8 @@ export class Tree extends Widget {
     for (const node of nodes) {
       const isBranch = Array.isArray(node.children);
       const row = this._buildRow(node, depth, isBranch);
-      this.el.appendChild(row.el);
-      this._rowEls.set(node.id, row.el);
+      this.appendWidget(row);
+      this._rowEls.set(node.id, row);
       if (isBranch && this._expanded.has(node.id)) {
         this._renderNodes(node.children as TreeNode[], depth + 1);
       }
@@ -2336,23 +2386,11 @@ export class Tree extends Widget {
         computed(() => node.id === this._value),
         (s) => s.bg(accent(0.22)),
       );
-    row.el.dataset.nodeId = node.id;
+    row.dataAttr("nodeId", node.id);
     if (isBranch) row.attr("aria-expanded", this._expanded.has(node.id) ? "true" : "false");
-    if (this._dndEnabled) {
-      row.attr("draggable", "true");
-      row.el.addEventListener("dragstart", (e) => {
-        this._dragId = node.id;
-        const de = e as DragEvent;
-        if (de.dataTransfer) {
-          de.dataTransfer.effectAllowed = "move";
-          de.dataTransfer.setData("text/plain", node.id);
-        }
-      });
-      row.el.addEventListener("dragend", () => {
-        this._dragId = null;
-        this._clearDrop();
-      });
-    }
+    // Drag start/end are handled by the container's delegated listeners
+    // (wired in the constructor); the row only opts in via `draggable`.
+    if (this._dndEnabled) row.attr("draggable", "true");
 
     if (isBranch) {
       const isOpen = this._expanded.has(node.id);
@@ -2364,7 +2402,7 @@ export class Tree extends Widget {
         .flex("0 0 14px")
         .opacity(0.7)
         .hover((s) => s.opacity(1));
-      twist.el.dataset.role = "twist";
+      twist.dataAttr("role", "twist");
       row.child(twist);
     } else {
       row.child(new Widget("span").w(14).h(14).flex("0 0 14px"));
@@ -2394,23 +2432,6 @@ export class Tree extends Widget {
           .flex("0 0 auto"),
       );
     }
-
-    row.on("click", (e) => {
-      e.stopPropagation();
-      const target = e.target as HTMLElement | null;
-      const onTwist = target?.dataset?.role === "twist";
-      if (isBranch && onTwist) {
-        this._toggle(node);
-        return;
-      }
-      this.value(node.id);
-      for (const fn of this._selectCbs) fn(node.id, isBranch ? "branch" : "leaf");
-      // Auto-expand a collapsed branch when its label is clicked — the
-      // user's intent is "show me what's in here", same as Finder.
-      if (isBranch && !this._expanded.has(node.id)) {
-        this._toggle(node);
-      }
-    });
 
     return row;
   }

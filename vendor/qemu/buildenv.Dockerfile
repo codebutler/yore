@@ -16,6 +16,23 @@ ARG PIXMAN_VERSION=0.42.2
 ARG FFI_VERSION=adbcf2b247696dde2667ab552cb93e0c79455c84
 
 FROM emscripten/emsdk:$EMSDK_VERSION_QEMU AS build-base
+
+# Optional egress-proxy CA trust: some build environments (cloud sandboxes,
+# corporate CI) route HTTPS through a TLS-intercepting proxy whose CA the
+# image doesn't know — pip/pypi, emsdk downloads, tarball fetches, and git
+# clones all fail cert verification. build-engine.sh materializes proxy-ca.crt
+# from $QEMU_BUILD_PROXY_CA (an EMPTY file when unset, making all of this a
+# no-op — an empty append changes nothing and the env knobs point at the
+# unchanged system bundle, which keeps its real roots).
+COPY proxy-ca.crt /usr/local/share/ca-certificates/proxy-ca.crt
+RUN cat /usr/local/share/ca-certificates/proxy-ca.crt >> /etc/ssl/certs/ca-certificates.crt || true
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+    CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+    GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt \
+    NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt \
+    PIP_CERT=/etc/ssl/certs/ca-certificates.crt
+
 # Porting glib to emscripten inspired by https://github.com/emscripten-core/emscripten/issues/11066
 ENV TARGET=/build/target
 ENV CFLAGS="-O2 -matomics -mbulk-memory -DNDEBUG -sWASM_BIGINT -DWASM_BIGINT -pthread -sMALLOC=mimalloc  -sASYNCIFY=1 "

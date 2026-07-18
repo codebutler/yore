@@ -282,7 +282,12 @@ function pumpClip() {
   const len = engine._qemu_wasm_clip_out_len();
   if (!len) return;
   const ptr = engine._qemu_wasm_clip_out_buf();
-  const text = clipDec.decode(engine.HEAPU8.subarray(ptr, ptr + len));
+  // HEAPU8 is a view over the engine's SharedArrayBuffer (PROXY_TO_PTHREAD +
+  // shared wasm memory); TextDecoder.decode() rejects a shared-backed view, so
+  // copy the staged bytes into a plain (non-shared) buffer first.
+  const bytes = new Uint8Array(len);
+  bytes.set(engine.HEAPU8.subarray(ptr, ptr + len));
+  const text = clipDec.decode(bytes);
   self.postMessage({ type: "clip-out", text });
 }
 

@@ -223,3 +223,107 @@ good oracle.
   new hardware into *its* config, and let real QEMU 8.2 tell me over `info block`
   whether the drive existed and whether `change`/`eject` errored. The right
   hardware on the wrong guest beat reasoning about the manual.
+
+## Follow-up 2: actually verifying the clipboard
+
+Issue #641 had five boxes. Two were plumbing I could build and verify; three
+were "boot a guest and check." Two of those three (a curated Windows profile,
+and installing the virtio-win drivers into it) genuinely need a Windows image,
+which is its own project. But the fifth — *verify the guest→browser clipboard
+end-to-end* — nagged at me, because the whole bridge was already built and the
+only reason it had never been exercised was the absence of a guest running
+`spice-vdagent`. The SOURCE.md even said so, in as many words: "the busybox text
+guest can't exercise it, so pc's e2e covers only the browser→hub half."
+
+So the missing piece wasn't code. It was a guest. And it didn't have to be
+Windows — any Linux guest running `spice-vdagent` under a display server would
+do. The clipboard on Linux is an X11 concept, so the recipe is: a headless X
+server (`Xvfb`), the two stock SPICE agents (`spice-vdagentd` + `spice-vdagent`),
+and something to put a known string on the X CLIPBOARD selection (`xclip`).
+
+### Proving the guest half before building anything
+
+The expensive part of this loop is a full guest boot under TCG-on-wasm — minutes
+per iteration. So before building a rootfs, I validated the entire guest-side
+chain *natively*, in a throwaway container, with the virtio port faked as a PTY I
+could read:
+
+```
+spice-vdagentd: received clipboard grab
+spice-vdagentd: opening vdagent virtio channel
+=== virtio bytes captured: 36 ===
+ 01 00 00 00 1c 00 00 00 01 00 00 00 06 00 00 00   ← VD_AGENT header, msg 06 = CLIPBOARD_GRAB
+```
+
+Setting the X clipboard produced real VD_AGENT protocol bytes out the (faked)
+virtio port. That one container run also taught me the two flags that make the
+agents survive a minimal guest with no udev, no dbus, no uinput: `spice-vdagentd
+-X` (skip consolekit/logind → no dbus) and `-f -u /dev/null` (fake the uinput
+device this kernel doesn't have). By the time I built anything, the only
+*unproven* leg was the wasm peer itself.
+
+### The rootfs, and the memory that wasn't a problem
+
+`spice-vdagent` links GTK+3, whose runtime pulls dlopen'd loaders, GSettings
+schemas, and fonts that `ldd` can't see — so hand-copying a closure the way the
+busybox guest does for qemu-ga would have been a fragile mess. Instead I let
+`apt` resolve the whole thing and packed the real tree into an ext4 image
+(reusing the committed kernel, which already had `EXT4_FS`, `VIRTIO_CONSOLE`, and
+`DEVTMPFS`). That's ~550 MB — heavy, but the engine runs a fixed 2.29 GB shared
+heap, so a half-gig rootfs in MEMFS alongside 512 MB of guest RAM fits with room
+to spare. I check the numbers before I panic about them now.
+
+### The bug the test was born to find
+
+First boot, the guest came up, `spice-vdagent` grabbed the clipboard, and the
+worker's console lit up with the same error on every poll:
+
+```
+TypeError: Failed to execute 'decode' on 'TextDecoder':
+  The provided ArrayBufferView value must not be shared.
+  @ qemu-worker.ts:285
+```
+
+This is the payoff of running a path nobody had run. The engine uses shared wasm
+memory (`PROXY_TO_PTHREAD`), so `engine.HEAPU8` is a view over a
+`SharedArrayBuffer` — and `TextDecoder.decode()` flatly refuses a shared-backed
+view. The guest→browser clipboard had *never* worked, and couldn't have, for any
+GUI guest. The staging, the seq bump, the poll — all correct; the very last step,
+turning the staged bytes into a string, threw. The fix is three lines: copy the
+shared bytes into a plain `Uint8Array` before decoding. With that in, the next
+boot printed the line I'd been chasing:
+
+```
+OK: guest→browser clipboard delivered "PC-CLIP-641-OK" to navigator.clipboard.writeText
+```
+
+`xclip` in the guest → `spice-vdagent` → `spice-vdagentd` → the
+`com.redhat.spice.0` virtio port → QEMU's clipboard hub → the vendored
+`QemuClipboardPeer` → the browser. End to end, on the backend that runs the real
+guests.
+
+The guest is a verification harness, not a shipped profile, so it isn't
+committed — the ~550 MB rootfs builds on demand from a Dockerfile + an init
+script, and `scripts/e2e/qemu-clipboard.mjs` boots it and asserts the token. What
+ships is small: the three-line decode fix, and the recipe to reproduce the proof.
+
+## Lessons, round two
+
+- **The value of a test is the bug it was built to find.** This one existed
+  purely to exercise a path the codebase had explicitly deferred — and it
+  immediately turned up a defect (`TextDecoder` on a `SharedArrayBuffer`) that no
+  amount of reading the code would have surfaced, because the code *looked*
+  right. "Never exercised" is a synonym for "unverified," not "probably fine."
+- **Validate the cheap 80% before paying for the expensive 20%.** Proving the
+  vdagent chain in a 30-second container run — faked virtio port and all — meant
+  that when the slow wasm boot finally ran, a failure could only be in the one
+  leg the container couldn't cover. Front-load certainty onto the fast loop.
+- **Let the package manager assemble closures you don't understand.** GTK's
+  runtime is a web of dlopen'd modules and data files; `apt` knows them and
+  `ldd` doesn't. Packing a real installed tree beat hand-curating a closure I'd
+  have gotten subtly wrong.
+- **"Needs a guest I can't boot" deserves a second look.** I'd filed the
+  clipboard box under the same "needs a real guest" as the Windows driver checks.
+  But it only needed a guest running one daemon under a display server — and that
+  guest could be Linux, and I could build it. Two of the three really are
+  Windows-gated; one just looked that way.

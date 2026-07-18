@@ -18,8 +18,7 @@ import {
   uniqueName,
 } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
-import { alertDialog, promptDialog } from "../../dialog.ts";
-import { recordForFile } from "../../external-drop.ts";
+import { alertDialog } from "../../dialog.ts";
 import { openArchive } from "./engine.ts";
 import {
   childrenOf,
@@ -28,10 +27,18 @@ import {
   formatSize,
   typeLabel,
   entryVisual,
-  isRealOsType,
+  baseNameNoExt,
   type ArchiveEntry,
   type MacForkInfo,
 } from "./tree.ts";
+import {
+  type ArchiveHandle,
+  joinPath,
+  ensureDirChain,
+  buildExtractRecord,
+  listWithPassword,
+  unlockedExtract,
+} from "./extract.ts";
 
 // A rendered glyph for one entry: a `px-*` class string, or a raster icon
 // decoded from the entry's bytes ({ fileImg } — the same shape paintGlyph / the
@@ -86,10 +93,6 @@ function extOf(name: string): string {
   return m ? m[1].toLowerCase() : "";
 }
 
-function baseNameNoExt(name: string): string {
-  return String(name || "archive").replace(/\.[^.]+$/, "") || "archive";
-}
-
 export function formatDate(ms: number | undefined): string {
   if (!ms) return "";
   const d = new Date(ms);
@@ -121,16 +124,6 @@ export interface PreviewState {
 }
 
 const EMPTY_PREVIEW: PreviewState = { kind: "none", name: "", url: null, text: "", size: 0 };
-
-interface ArchiveHandle {
-  list(): Promise<ArchiveEntry[]>;
-  extractFile(entry: ArchiveEntry): Promise<File>;
-  hasEncryptedData(): Promise<boolean>;
-  usePassword(pw: string): Promise<void>;
-  close(): void;
-  // StuffIt only: the entry's raw resource-fork bytes (null when none).
-  extractResourceFork?(entry: ArchiveEntry): Promise<Uint8Array<ArrayBuffer> | null>;
-}
 
 export interface ArchiverStore {
   archiveOpen: ReadSignal<boolean>;
@@ -310,36 +303,6 @@ export function createArchiverStore(): ArchiverStore {
     selected.set(row);
   }
 
-  // List entries, prompting for a password if the archive's headers are
-  // encrypted (so even the file list is locked).
-  async function listWithPassword(h: ArchiveHandle): Promise<ArchiveEntry[]> {
-    try {
-      return await h.list();
-    } catch (err) {
-      if (await h.hasEncryptedData()) {
-        if (await promptForPassword(h)) return h.list();
-      }
-      throw err;
-    }
-  }
-
-  async function promptForPassword(h: ArchiveHandle): Promise<boolean> {
-    for (;;) {
-      const pw = await promptDialog("This archive is password-protected. Enter password:", {
-        title: "Encrypted archive",
-        okLabel: "Unlock",
-      });
-      if (pw == null) return false;
-      try {
-        await h.usePassword(pw);
-        await h.list();
-        return true;
-      } catch {
-        await alertDialog("Wrong password — try again.", { title: "Encrypted archive" });
-      }
-    }
-  }
-
   async function loadArchive(path: string): Promise<void> {
     const entry = await vfsStat(path).catch(() => null);
     if (!entry) {
@@ -398,75 +361,6 @@ export function createArchiverStore(): ArchiverStore {
     if (path) await loadArchive(path as string);
   }
 
-  // Extract one entry, prompting for a password if the bytes are encrypted
-  // and we haven't unlocked yet.
-  async function unlockedExtract(entry: ArchiveEntry): Promise<File> {
-    if (!handle) throw new Error("No archive open");
-    try {
-      return await handle.extractFile(entry);
-    } catch (err) {
-      if (await handle.hasEncryptedData()) {
-        if (await promptForPassword(handle)) return handle.extractFile(entry);
-      }
-      throw err;
-    }
-  }
-
-  function joinPath(base: string, name: string): string {
-    return base === "/" ? "/" + name : base + "/" + name;
-  }
-  async function ensureDirChain(rootAbs: string, segments: string[]): Promise<string> {
-    let cur = rootAbs;
-    for (const seg of segments) {
-      cur = joinPath(cur, seg);
-      try {
-        await mkdir(cur);
-      } catch {
-        /* already exists / race — mkdir is idempotent for folders */
-      }
-    }
-    return cur;
-  }
-
-  // Turn one extracted entry into the VFS record to write. A StuffIt entry
-  // carrying a resource fork becomes a single classic-Mac record (blob = data
-  // fork, forks.rsrc = resource fork, macType/macCreator/finderFlags) — the
-  // PR #648 xattr model, so the fork survives into the VFS and the file opens
-  // in Executor. Everything else classifies exactly like an OS drop
-  // (recordForFile → image/text/audio/…), with Finder type/creator stamped on
-  // when the archive supplied them.
-  async function buildExtractRecord(e: ArchiveEntry, file: File): Promise<object> {
-    const mac = e.mac;
-    if (mac?.rsrcLen && handle?.extractResourceFork) {
-      const rsrc = await handle.extractResourceFork(e);
-      if (rsrc && rsrc.length) {
-        const record: Record<string, unknown> = {
-          type: "file",
-          kind: null,
-          mime: "application/octet-stream",
-          blob: file,
-          size: file.size,
-          origName: e.name,
-          creator: "executor",
-          forks: { rsrc: new Blob([rsrc]) },
-        };
-        if (isRealOsType(mac.type)) record.macType = mac.type;
-        if (isRealOsType(mac.creator)) record.macCreator = mac.creator;
-        if (mac.finderFlags) record.finderFlags = mac.finderFlags;
-        if (mac.type === "APPL") record.icon = "px-apple";
-        return record;
-      }
-    }
-    const { record } = await recordForFile(file);
-    if (mac) {
-      const r = record as Record<string, unknown>;
-      if (isRealOsType(mac.type)) r.macType = mac.type;
-      if (isRealOsType(mac.creator)) r.macCreator = mac.creator;
-      if (mac.finderFlags) r.finderFlags = mac.finderFlags;
-    }
-    return record;
-  }
-
   async function doExtract(): Promise<void> {
     if (!handle) return;
     const sel = selected.get();
@@ -512,9 +406,9 @@ export function createArchiverStore(): ArchiverStore {
     let failed = 0;
     for (const e of toExtract) {
       try {
-        const file = await unlockedExtract(e);
+        const file = await unlockedExtract(handle, e);
         const dirAbs = await ensureDirChain(root, segs(e.dir));
-        const record = await buildExtractRecord(e, file);
+        const record = await buildExtractRecord(handle, e, file);
         await vfsWrite(joinPath(dirAbs, e.name), record);
         done += 1;
       } catch (err) {
@@ -529,10 +423,11 @@ export function createArchiverStore(): ArchiverStore {
   }
 
   async function openView(entry: ArchiveEntry): Promise<void> {
+    if (!handle) return;
     transientStatus.set(`Reading ${entry.name}…`);
     let file: File;
     try {
-      file = await unlockedExtract(entry);
+      file = await unlockedExtract(handle, entry);
     } catch (err) {
       await alertDialog(
         `Can't read "${entry.name}" — ${(err as Error)?.message || "extract failed"}.`,

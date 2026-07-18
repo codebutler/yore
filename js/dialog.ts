@@ -478,12 +478,16 @@ export function customDialog({
 // (no backdrop dim, no inert), so the rest of the desktop stays fully usable
 // while the work runs. Cancel / titlebar-× invoke `onCancel` once and close it;
 // close() is idempotent and does NOT invoke onCancel (it's the success path).
-// The bar is indeterminate (a fresh <progress> with no value → the base sheet's
-// marching hatch). Returns { setMessage(str), close() }.
+// The bar starts indeterminate (a fresh <progress> with no value → the base
+// sheet's marching hatch); call setProgress(frac) to make it a determinate
+// 0..1 bar (setProgress(null) reverts to indeterminate). Returns
+// { setMessage(str), setProgress(frac), close() }.
 /**
  * @param {{ title?: string, message?: string, cancelLabel?: string,
  *           onCancel?: () => void }} [opts]
- * @returns {{ setMessage: (m: string) => void, close: () => void }}
+ * @returns {{ setMessage: (m: string) => void,
+ *             setProgress: (frac: number | null) => void,
+ *             close: () => void }}
  */
 export function progressDialog({
   title,
@@ -495,11 +499,19 @@ export function progressDialog({
   message?: string;
   cancelLabel?: string;
   onCancel?: () => void;
-} = {}): { setMessage: (m: string) => void; close: () => void } {
+} = {}): {
+  setMessage: (m: string) => void;
+  setProgress: (frac: number | null) => void;
+  close: () => void;
+} {
   let settled = false;
   let win: WindowEl | null = null;
   let disposeContent = () => {};
   let labelRef: { text: (s: string) => void } | null = null;
+  let barRef: { value: (v: number | null) => unknown } | null = null;
+  // Buffer a setProgress() call that lands before the async mount resolves,
+  // so an early tick isn't lost (small archives finish fast).
+  let pendingFrac: number | null | undefined;
   // Captured from the dynamic window-actions import (static import would cycle:
   // window-actions.js imports confirmDialog from here). destroyWindowGroup
   // removes the floating window WITHOUT re-entering closeWindow → _closeAction.
@@ -536,8 +548,11 @@ export function progressDialog({
       const label = new Label().text(message);
       labelRef = label;
       // A fresh <progress> carries no `value` → the base sheet's indeterminate
-      // marching hatch (js/base-sheet.js `progress:not([value])`).
+      // marching hatch (js/base-sheet.js `progress:not([value])`). Callers that
+      // know a fraction switch it determinate via setProgress().
       const bar = new Progress().w("100%");
+      barRef = bar;
+      if (pendingFrac !== undefined) bar.value(pendingFrac == null ? null : pendingFrac * 100);
       bodyBox.child(label).child(bar);
 
       const btnsBox = new Box()
@@ -595,6 +610,12 @@ export function progressDialog({
     setMessage(m) {
       message = m;
       labelRef?.text(m);
+    },
+    // Set the bar to a fraction 0..1 (determinate), or null for the
+    // indeterminate marching hatch. Buffered until the async mount resolves.
+    setProgress(frac: number | null) {
+      pendingFrac = frac;
+      barRef?.value(frac == null ? null : frac * 100);
     },
     close() {
       teardown();

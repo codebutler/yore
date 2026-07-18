@@ -5,6 +5,8 @@ import {
   summarize,
   formatSize,
   typeLabel,
+  topLevelNames,
+  baseNameNoExt,
   entryVisual,
   isRealOsType,
   type ArchiveEntry,
@@ -85,6 +87,31 @@ test("typeLabel from extension", () => {
   expect(typeLabel("README.md")).toBe("MD File");
   expect(typeLabel("noext")).toBe("File");
   expect(typeLabel("a.tar.gz")).toBe("GZ File");
+});
+
+test("topLevelNames returns distinct top-level items", () => {
+  // The shared fixture has three top-level items: README.md, src/, docs/.
+  expect(topLevelNames(entries).sort()).toEqual(["README.md", "docs", "src"]);
+});
+
+test("topLevelNames: single wrapping folder → one item (extract alongside)", () => {
+  const oneFolder: ArchiveEntry[] = [
+    { name: "a.js", size: 1, dir: "proj", path: "proj/a.js" },
+    { name: "b.js", size: 1, dir: "proj/lib", path: "proj/lib/b.js" },
+  ];
+  expect(topLevelNames(oneFolder)).toEqual(["proj"]);
+});
+
+test("topLevelNames: single loose file → one item", () => {
+  const oneFile: ArchiveEntry[] = [{ name: "only.txt", size: 1, dir: "", path: "only.txt" }];
+  expect(topLevelNames(oneFile)).toEqual(["only.txt"]);
+});
+
+test("baseNameNoExt strips one extension, defaults to 'archive'", () => {
+  expect(baseNameNoExt("backup.zip")).toBe("backup");
+  expect(baseNameNoExt("archive.tar.gz")).toBe("archive.tar");
+  expect(baseNameNoExt("noext")).toBe("noext");
+  expect(baseNameNoExt("")).toBe("archive");
 });
 
 test("isRealOsType ignores unset and Finder placeholders", () => {

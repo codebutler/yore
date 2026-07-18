@@ -1,5 +1,25 @@
 import { test, expect } from "bun:test";
-import { segs, childrenOf, summarize, formatSize, typeLabel, type ArchiveEntry } from "./tree.ts";
+import {
+  segs,
+  childrenOf,
+  summarize,
+  formatSize,
+  typeLabel,
+  entryVisual,
+  isRealOsType,
+  type ArchiveEntry,
+} from "./tree.ts";
+
+function file(name: string, mac?: Partial<ArchiveEntry["mac"]> & { type?: string }): ArchiveEntry {
+  return {
+    name,
+    dir: "",
+    path: name,
+    mac: mac
+      ? { type: mac.type ?? "", creator: "", finderFlags: 0, rsrcLen: mac.rsrcLen ?? 0 }
+      : undefined,
+  };
+}
 
 // A small archive: README at root, src/main.js, src/lib/util.js,
 // src/lib/deep/x.bin, docs/guide.md
@@ -65,4 +85,42 @@ test("typeLabel from extension", () => {
   expect(typeLabel("README.md")).toBe("MD File");
   expect(typeLabel("noext")).toBe("File");
   expect(typeLabel("a.tar.gz")).toBe("GZ File");
+});
+
+test("isRealOsType ignores unset and Finder placeholders", () => {
+  expect(isRealOsType("TEXT")).toBe(true);
+  expect(isRealOsType("")).toBe(false);
+  expect(isRealOsType("????")).toBe(false);
+  expect(isRealOsType(undefined)).toBe(false);
+});
+
+test("entryVisual picks an icon + label from the extension first", () => {
+  expect(entryVisual(file("photo.jpg"))).toEqual({ icon: "image", type: "JPG File" });
+  expect(entryVisual(file("notes.txt"))).toEqual({ icon: "file-text", type: "TXT File" });
+  expect(entryVisual(file("song.mp3"))).toEqual({ icon: "music", type: "MP3 File" });
+  // Unknown extension → generic glyph, extension-derived label.
+  expect(entryVisual(file("data.bin"))).toEqual({ icon: "file", type: "BIN File" });
+});
+
+test("entryVisual falls back to the classic-Mac OSType when there is no extension", () => {
+  // A StuffIt "Test Text" (TEXT) or resource-fork image with a real type.
+  expect(entryVisual(file("Test Text", { type: "TEXT" }))).toEqual({
+    icon: "file-text",
+    type: "Text",
+  });
+  expect(entryVisual(file("Some Photo", { type: "PICT" }))).toEqual({
+    icon: "image",
+    type: "Picture",
+  });
+  expect(entryVisual(file("SimpleText", { type: "APPL" }))).toEqual({
+    icon: "apple",
+    type: "Application",
+  });
+  // A real but unmapped OSType is surfaced verbatim rather than a bare "File".
+  expect(entryVisual(file("Movie", { type: "SwVd" }))).toEqual({ icon: "file", type: "SwVd" });
+  // No extension, no real type → generic file.
+  expect(entryVisual(file("Test Image", { type: "????", rsrcLen: 9134 }))).toEqual({
+    icon: "file",
+    type: "File",
+  });
 });

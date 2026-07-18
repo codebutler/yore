@@ -21,7 +21,37 @@ import { pickPath } from "../../file-picker.ts";
 import { alertDialog, promptDialog } from "../../dialog.ts";
 import { recordForFile } from "../../external-drop.ts";
 import { openArchive } from "./engine.ts";
-import { childrenOf, segs, summarize, formatSize, typeLabel, type ArchiveEntry } from "./tree.ts";
+import {
+  childrenOf,
+  segs,
+  summarize,
+  formatSize,
+  typeLabel,
+  entryVisual,
+  isRealOsType,
+  type ArchiveEntry,
+  type MacForkInfo,
+} from "./tree.ts";
+
+// A rendered glyph for one entry: a `px-*` class string, or a raster classic-
+// Mac icon decoded from the entry's resource fork ({ fileImg } — the same shape
+// paintGlyph / the toolkit Glyph widget accept).
+export type IconSpec = string | { fileImg: string };
+
+// The Finder "has a custom icon" flag — an entry with it stores its own
+// ICN#/icl8 icon family (id −16455) in its resource fork, so we can decode a
+// real icon even for a plain document.
+const FLAG_CUSTOM_ICON = 0x0400;
+
+// Does this entry carry a decodable classic-Mac icon in its resource fork?
+// resolveMacIcon only yields one for an application (its BNDL icon) or a file
+// flagged with a custom icon — gate on that so we never extract a fork for
+// nothing.
+function hasEmbeddedMacIcon(mac: MacForkInfo | undefined): boolean {
+  return (
+    !!mac && mac.rsrcLen > 0 && (mac.type === "APPL" || (mac.finderFlags & FLAG_CUSTOM_ICON) !== 0)
+  );
+}
 
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif"]);
 const AUDIO_EXTS = new Set(["mp3", "wav", "ogg", "oga", "flac", "m4a", "aac"]);
@@ -77,7 +107,8 @@ export function formatDate(ms: number | undefined): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-export { formatSize, typeLabel };
+export { formatSize, typeLabel, entryVisual };
+export type { MacForkInfo };
 
 export type ArcRow =
   | { kind: "up"; name: ".." }
@@ -110,11 +141,6 @@ interface ArchiveHandle {
   extractResourceFork?(entry: ArchiveEntry): Promise<Uint8Array<ArrayBuffer> | null>;
 }
 
-// Real OSType? "" (unset) and "????" (Finder placeholder) don't count.
-function isRealOsType(code: string | undefined): boolean {
-  return !!code && code !== "????" && code.trim() !== "";
-}
-
 export interface ArchiverStore {
   archiveOpen: ReadSignal<boolean>;
   archiveName: ReadSignal<string>;
@@ -127,6 +153,9 @@ export interface ArchiverStore {
   canView: ReadSignal<boolean>;
   canGoUp: ReadSignal<boolean>;
   crumbs: ReadSignal<string[]>;
+  /** Bumps as real classic-Mac icons finish decoding, so the view can
+   *  re-render the entry table and swap the placeholder glyph for the icon. */
+  iconVersion: ReadSignal<number>;
 
   loadArchive(path: string): Promise<void>;
   navigate(cwd: string[]): void;
@@ -136,6 +165,9 @@ export interface ArchiverStore {
   closePreview(): void;
   openViaPicker(): Promise<void>;
   doExtract(): Promise<void>;
+  /** The Name-column glyph for a file entry: its real classic-Mac icon
+   *  (decoded from the resource fork) once resolved, else a type glyph. */
+  iconSpecFor(entry: ArchiveEntry): IconSpec;
   dispose(): void;
 
   /** Register a callback so the loaded archive's name reaches the window
@@ -155,6 +187,13 @@ export function createArchiverStore(): ArchiverStore {
   const rowsSig = signal<ArcRow[]>([]);
   const preview = signal<PreviewState>(EMPTY_PREVIEW);
   const transientStatus = signal<string | null>(null);
+  const iconVersion = signal(0);
+
+  // Decoded real classic-Mac icons, keyed by archive-relative path. Filled
+  // lazily after an archive lists (resolveEntryIcons); `iconGen` invalidates
+  // an in-flight decode pass when a new archive loads.
+  const macIcons = new Map<string, string>();
+  let iconGen = 0;
 
   let previewUrl: string | null = null;
   let onTitle: ((name: string) => void) | null = null;
@@ -178,6 +217,57 @@ export function createArchiverStore(): ArchiverStore {
     for (const e of files)
       rows.push({ kind: "file", name: e.name, size: e.size || 0, mtime: e.mtime || 0, entry: e });
     rowsSig.set(rows);
+  }
+
+  // The Name-column glyph for one file: its real classic-Mac icon once decoded,
+  // otherwise the extension/OSType-derived type glyph (entryVisual).
+  function iconSpecFor(entry: ArchiveEntry): IconSpec {
+    const url = macIcons.get(entry.path);
+    if (url) return { fileImg: url };
+    return entryVisual(entry).icon;
+  }
+
+  // Decode one entry's embedded classic-Mac icon (custom-icon family or an
+  // app's BNDL icon) from its resource fork, reusing the VFS's classic-mac
+  // decoder + shared RGBA→PNG encoder. Returns a data URL, or null when the
+  // fork carries no usable icon.
+  async function decodeEntryIcon(entry: ArchiveEntry): Promise<string | null> {
+    const mac = entry.mac;
+    if (!handle || !mac || !handle.extractResourceFork) return null;
+    const fork = await handle.extractResourceFork(entry);
+    if (!fork || !fork.length) return null;
+    const [{ resolveMacIcon }, { rgbaToDataUrl }] = await Promise.all([
+      import("../../vfs/plugins/classic-mac/mac-icons.ts"),
+      import("../../vfs/plugins/icon-encode.ts"),
+    ]);
+    const decoded = resolveMacIcon(fork, {
+      hasCustomIcon: (mac.finderFlags & FLAG_CUSTOM_ICON) !== 0,
+      isApp: mac.type === "APPL",
+    });
+    if (!decoded) return null;
+    return rgbaToDataUrl(decoded.rgba, decoded.size, decoded.size);
+  }
+
+  // After an archive lists, decode the real icon for every entry that carries
+  // one and bump `iconVersion` so the table swaps its placeholder glyph. Runs
+  // in the background (icons pop in); a newer archive load cancels it via
+  // `iconGen`.
+  async function resolveEntryIcons(list: ArchiveEntry[]): Promise<void> {
+    const gen = ++iconGen;
+    for (const e of list) {
+      if (!hasEmbeddedMacIcon(e.mac) || macIcons.has(e.path)) continue;
+      let url: string | null = null;
+      try {
+        url = await decodeEntryIcon(e);
+      } catch {
+        url = null;
+      }
+      if (gen !== iconGen) return; // a different archive loaded meanwhile
+      if (url) {
+        macIcons.set(e.path, url);
+        iconVersion.set(iconVersion.get() + 1);
+      }
+    }
   }
 
   function computeStatus(): string {
@@ -263,6 +353,8 @@ export function createArchiverStore(): ArchiverStore {
     if (handle) handle.close();
     handle = null;
     entries = [];
+    macIcons.clear();
+    iconGen++; // cancel any in-flight decode pass from the previous archive
     cwd.set([]);
     selected.set(null);
     archiveOpen.set(false);
@@ -280,6 +372,9 @@ export function createArchiverStore(): ArchiverStore {
     archiveOpen.set(true);
     transientStatus.set(null);
     navigate([]);
+    // Decode real classic-Mac icons in the background — rows are already up;
+    // each icon swaps in as it resolves.
+    void resolveEntryIcons(entries);
   }
 
   async function openViaPicker(): Promise<void> {
@@ -483,6 +578,7 @@ export function createArchiverStore(): ArchiverStore {
     canView: computed(() => selected.get()?.kind === "file"),
     canGoUp: computed(() => cwd.get().length > 0),
     crumbs: cwd,
+    iconVersion,
     loadArchive,
     navigate,
     goUp,
@@ -491,6 +587,7 @@ export function createArchiverStore(): ArchiverStore {
     closePreview,
     openViaPicker,
     doExtract,
+    iconSpecFor,
     dispose,
     setOnTitle(fn) {
       onTitle = fn;

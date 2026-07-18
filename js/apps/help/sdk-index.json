@@ -2635,6 +2635,30 @@
       ]
     },
     {
+      "id": "js/sync-fs",
+      "label": "js/sync-fs",
+      "modules": [
+        {
+          "path": "js/sync-fs/emscripten-vfs-fs.ts",
+          "title": "emscripten-vfs-fs",
+          "blurb": "VFSFS — a custom emscripten filesystem backend whose node_ops/stream_ops call a *synchronous* SyncVfs client (Strateg…",
+          "exports": ["createVfsFs"]
+        },
+        {
+          "path": "js/sync-fs/route-backing.ts",
+          "title": "route-backing",
+          "blurb": "routeByTopSegment — compose two async SyncVfs backings, routing each path by its first path segment.",
+          "exports": ["routeByTopSegment"]
+        },
+        {
+          "path": "js/sync-fs/vfs-backing.ts",
+          "title": "vfs-backing",
+          "blurb": "vfsSyncBacking — the servicer's async backing over the real desktop VFS (layer ③ of docs/vfs-sync-api-plan.md).",
+          "exports": ["vfsSyncBacking"]
+        }
+      ]
+    },
+    {
       "id": "js/system",
       "label": "js/system",
       "modules": [

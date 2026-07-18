@@ -318,6 +318,12 @@
           "exports": ["FANCY_TEXT_STYLES", "renderFancyText", "openFancyTextPicker"]
         },
         {
+          "path": "js/file-actions.ts",
+          "title": "file-actions",
+          "blurb": "File-action plugin host — the seam that lets an app contribute a context-menu verb for matching files WITHOUT the she…",
+          "exports": ["collectFileActions", "runFileAction"]
+        },
+        {
           "path": "js/file-creator.ts",
           "title": "file-creator",
           "blurb": "File creator — the create-side mirror of file-opener.js.",
@@ -327,7 +333,7 @@
           "path": "js/file-handlers.ts",
           "title": "file-handlers",
           "blurb": "Pure matchers for file-handler resolution.",
-          "exports": ["entryFilename", "matchesOpener", "appHandlesAsSecondary"]
+          "exports": ["entryFilename", "matchesOpener", "appHandlesAsSecondary", "appFileActions"]
         },
         {
           "path": "js/file-opener.ts",

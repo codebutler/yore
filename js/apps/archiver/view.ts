@@ -26,7 +26,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import type { ArchiverStore, ArcRow } from "./store.ts";
-import { formatSize, typeLabel, formatDate } from "./store.ts";
+import { formatSize, entryVisual, formatDate } from "./store.ts";
 
 export interface ArchiverViewHandle {
   root: Window;
@@ -143,7 +143,13 @@ export function buildArchiverView(chrome: WindowChrome, store: ArchiverStore): A
             .items("center")
             .gap(6)
             .child(
-              new Icon(r.kind === "up" ? "arrow-up" : r.kind === "folder" ? "folder" : "file")
+              new Icon(
+                r.kind === "up"
+                  ? "arrow-up"
+                  : r.kind === "folder"
+                    ? "folder"
+                    : entryVisual(r.entry).icon,
+              )
                 .w(16)
                 .h(16),
             )
@@ -162,7 +168,7 @@ export function buildArchiverView(chrome: WindowChrome, store: ArchiverStore): A
         id: "type",
         header: "Type",
         accessor: (r) =>
-          r.kind === "folder" ? "Folder" : r.kind === "up" ? "" : typeLabel(r.name),
+          r.kind === "folder" ? "Folder" : r.kind === "up" ? "" : entryVisual(r.entry).type,
         sortable: true,
         width: 110,
       },

@@ -21,7 +21,16 @@ import { pickPath } from "../../file-picker.ts";
 import { alertDialog, promptDialog } from "../../dialog.ts";
 import { recordForFile } from "../../external-drop.ts";
 import { openArchive } from "./engine.ts";
-import { childrenOf, segs, summarize, formatSize, typeLabel, type ArchiveEntry } from "./tree.ts";
+import {
+  childrenOf,
+  segs,
+  summarize,
+  formatSize,
+  typeLabel,
+  entryVisual,
+  isRealOsType,
+  type ArchiveEntry,
+} from "./tree.ts";
 
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif"]);
 const AUDIO_EXTS = new Set(["mp3", "wav", "ogg", "oga", "flac", "m4a", "aac"]);
@@ -77,7 +86,7 @@ export function formatDate(ms: number | undefined): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-export { formatSize, typeLabel };
+export { formatSize, typeLabel, entryVisual };
 
 export type ArcRow =
   | { kind: "up"; name: ".." }
@@ -108,11 +117,6 @@ interface ArchiveHandle {
   close(): void;
   // StuffIt only: the entry's raw resource-fork bytes (null when none).
   extractResourceFork?(entry: ArchiveEntry): Promise<Uint8Array<ArrayBuffer> | null>;
-}
-
-// Real OSType? "" (unset) and "????" (Finder placeholder) don't count.
-function isRealOsType(code: string | undefined): boolean {
-  return !!code && code !== "????" && code.trim() !== "";
 }
 
 export interface ArchiverStore {

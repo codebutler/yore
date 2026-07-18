@@ -178,7 +178,8 @@ interface ClusterModule {
 }
 let clusterPromise: Promise<ClusterModule> | null = null;
 function loadCluster(): Promise<ClusterModule> {
-  return (clusterPromise ??= import("../../js/window-manager/cluster.ts") as Promise<ClusterModule>);
+  return (clusterPromise ??=
+    import("../../js/window-manager/cluster.ts") as Promise<ClusterModule>);
 }
 
 // ── Lazy js/ seam: menu.js (right-click snap menu on the maximize button) ──
@@ -203,8 +204,7 @@ function loadMenu(): Promise<MenuModule> {
 // cb-window.js's copy (not exported, and cb-window.js is Phase 3e's file —
 // out of scope to touch here).
 const SNAP_MENU: Array<
-  | { separator: true }
-  | { separator: false; region: string; label: string; icon: string }
+  { separator: true } | { separator: false; region: string; label: string; icon: string }
 > = [
   { separator: false, region: "left", label: "Tile Window Left", icon: "px-snap-left" },
   { separator: false, region: "right", label: "Tile Window Right", icon: "px-snap-right" },
@@ -929,16 +929,16 @@ export class WindowSurface extends Box {
     this._appSheets = opts.appSheets ?? null;
 
     this.cls("tk-window").cls("fade-in").cls("grid-highlight").rootCss(FRAME_CSS);
-    this.el.dataset.name = opts.name;
-    if (opts.group) this.el.dataset.group = opts.group;
-    if (opts.groupLead) this.el.dataset.groupLead = "1";
-    if (opts.dockTo) this.el.dataset.dockTo = opts.dockTo;
-    if (opts.dockSide) this.el.dataset.dockSide = opts.dockSide;
-    if (opts.dockAlign) this.el.dataset.dockAlign = opts.dockAlign;
-    if (opts.minId) this.el.dataset.minId = opts.minId;
-    if (opts.utility) this.el.dataset.utility = "1";
-    if (opts.document) this.el.dataset.document = "1";
-    if (opts.resizeY) this.el.dataset.resizeY = "1";
+    this.node.setData("name", opts.name);
+    if (opts.group) this.node.setData("group", opts.group);
+    if (opts.groupLead) this.node.setData("groupLead", "1");
+    if (opts.dockTo) this.node.setData("dockTo", opts.dockTo);
+    if (opts.dockSide) this.node.setData("dockSide", opts.dockSide);
+    if (opts.dockAlign) this.node.setData("dockAlign", opts.dockAlign);
+    if (opts.minId) this.node.setData("minId", opts.minId);
+    if (opts.utility) this.node.setData("utility", "1");
+    if (opts.document) this.node.setData("document", "1");
+    if (opts.resizeY) this.node.setData("resizeY", "1");
 
     // ── Bare (non-`data-`) attributes ──
     // cb-window.js's window-manager/window-actions/cluster-dock queries read
@@ -951,11 +951,11 @@ export class WindowSurface extends Box {
     // future-proofing today; nothing constructs one yet. Kept ALONGSIDE the
     // `data-*` mirror above (some callers, e.g. this class's own drag/dock
     // wiring, read the dataset form) rather than replacing it.
-    this.el.setAttribute("name", opts.name);
-    if (opts.group) this.el.setAttribute("group", opts.group);
-    if (opts.groupLead) this.el.setAttribute("group-lead", "");
-    if (opts.minId) this.el.setAttribute("min-id", opts.minId);
-    if (opts.utility) this.el.setAttribute("utility", "");
+    this.node.attr("name", opts.name);
+    if (opts.group) this.node.attr("group", opts.group);
+    if (opts.groupLead) this.node.attr("group-lead", "");
+    if (opts.minId) this.node.attr("min-id", opts.minId);
+    if (opts.utility) this.node.attr("utility", "");
     // `skin` is a REAL (bare) attribute, not `data-skin` — js/app-styles.js's
     // embedded window-body sheet's paper-skin scrollbar rules and this
     // file's own paper-skin FRAME_CSS
@@ -967,20 +967,20 @@ export class WindowSurface extends Box {
     // resolved ONCE, inline, when the titlebar is built — a post-mount
     // `setAttribute` can flip CSS-only rules but can never retroactively
     // change an inline height/padding/color already committed to the DOM.
-    if (opts.skin) this.el.setAttribute("skin", opts.skin);
-    if (opts.document) this.el.setAttribute("document", "");
-    if (opts.resizeY) this.el.setAttribute("resize-y", "");
-    if (opts.sticky) this.el.setAttribute("sticky", "");
-    if (opts.alwaysOnTop) this.el.setAttribute("always-on-top", "");
-    if (opts.noResize) this.el.setAttribute("no-resize", "");
-    if (opts.noClose) this.el.setAttribute("no-close", "");
-    if (opts.noMinimize) this.el.setAttribute("no-minimize", "");
-    if (opts.noMaximize) this.el.setAttribute("no-maximize", "");
-    if (opts.noTitlebar) this.el.setAttribute("no-titlebar", "");
-    if (opts.noActivate) this.el.setAttribute("no-activate", "");
-    if (opts.noTaskButton) this.el.setAttribute("no-task-button", "");
-    if (opts.dragAnywhere) this.el.setAttribute("drag-anywhere", "");
-    this.el.setAttribute("label", opts.label ?? opts.name);
+    if (opts.skin) this.node.attr("skin", opts.skin);
+    if (opts.document) this.node.attr("document", "");
+    if (opts.resizeY) this.node.attr("resize-y", "");
+    if (opts.sticky) this.node.attr("sticky", "");
+    if (opts.alwaysOnTop) this.node.attr("always-on-top", "");
+    if (opts.noResize) this.node.attr("no-resize", "");
+    if (opts.noClose) this.node.attr("no-close", "");
+    if (opts.noMinimize) this.node.attr("no-minimize", "");
+    if (opts.noMaximize) this.node.attr("no-maximize", "");
+    if (opts.noTitlebar) this.node.attr("no-titlebar", "");
+    if (opts.noActivate) this.node.attr("no-activate", "");
+    if (opts.noTaskButton) this.node.attr("no-task-button", "");
+    if (opts.dragAnywhere) this.node.attr("drag-anywhere", "");
+    this.node.attr("label", opts.label ?? opts.name);
 
     this.absolute();
     this.flexCol();
@@ -1138,7 +1138,9 @@ export class WindowSurface extends Box {
       const labelText = new Span(opts.label ?? opts.name).cls("cb-title-label");
       this.titleLabelSpan = labelText;
       if (opts.labelSuffix) {
-        labelText.child(new Span(opts.labelSuffix).cls("cb-title-suffix").cls("tk-window-title-suffix"));
+        labelText.child(
+          new Span(opts.labelSuffix).cls("cb-title-suffix").cls("tk-window-title-suffix"),
+        );
       }
       titleSpan.child(labelText);
       if (opts.document) {
@@ -1242,7 +1244,7 @@ export class WindowSurface extends Box {
   // called on `this` — never on a sibling/child widget, which would need
   // Widget's own (inaccessible-from-here) protected `set()`.
   private setInline(prop: string, value: string): void {
-    this.el.style.setProperty(prop, value);
+    this.node.style(prop, value);
   }
 
   // Fires the SAME event a real cb-window dispatches on drag/resize end
@@ -1253,7 +1255,7 @@ export class WindowSurface extends Box {
   // callback) still fires too, for a caller that already held the
   // `WindowSurface` reference before this event existed.
   private notifyGeomChanged(): void {
-    this.el.dispatchEvent(new CustomEvent("cb-window-geom-changed"));
+    this.node.dispatch("cb-window-geom-changed");
     this.opts.onGeomChanged?.();
   }
 
@@ -1458,7 +1460,9 @@ export class WindowSurface extends Box {
           action: () => wa.toggleMaximize(this.el),
         },
         { separator: true },
-        ...SNAP_MENU.map((m) => snapMenuItem(m, snapRegion, (region) => wa.snapWindow(this.el, region))),
+        ...SNAP_MENU.map((m) =>
+          snapMenuItem(m, snapRegion, (region) => wa.snapWindow(this.el, region)),
+        ),
       ];
       const rect = buttonEl.getBoundingClientRect();
       menu.openMenu({ x: rect.left, y: rect.bottom + 2, items });

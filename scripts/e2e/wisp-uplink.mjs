@@ -8,7 +8,12 @@
 // CI's HTTP proxy doesn't tunnel WebSocket upgrades. Run it by hand from a host
 // with direct egress:
 //
-//   bun scripts/e2e/wisp-uplink.mjs [wss://wisp.mercurywork.shop/]
+//   bun scripts/e2e/wisp-uplink.mjs [--v2] [wss://wisp.mercurywork.shop/]
+//
+// --v2 requests the Wisp v2 handshake (Mercury is v2-capable): it asserts the
+// negotiated version and prints any server MOTD, then runs the same TCP/UDP
+// checks. This is the only place the v2 handshake is validated against a REAL
+// server (the sandbox can't reach one) — the unit tests cover the framing.
 //
 // Note: a browser behind an upgrade-blocking proxy (e.g. the CI/agent sandbox)
 // can't open the WebSocket — bun's WebSocket connects directly, which is why
@@ -17,7 +22,9 @@
 import { WispClient } from "../../js/vnet/wan/wisp-client.ts";
 import { encodeQuery, parseFirstA } from "../../js/vnet/wan/dns.ts";
 
-const URL = process.argv[2] || "wss://wisp.mercurywork.shop/";
+const args = process.argv.slice(2);
+const wantV2 = args.includes("--v2");
+const URL = args.find((a) => !a.startsWith("--")) || "wss://wisp.mercurywork.shop/";
 const concat = (arr) => {
   const total = arr.reduce((s, a) => s + a.length, 0);
   const out = new Uint8Array(total);
@@ -35,10 +42,15 @@ const check = (name, ok, detail) => {
   if (!ok) failures++;
 };
 
-console.log(`Connecting to ${URL} …`);
-const client = new WispClient({ url: URL });
+console.log(`Connecting to ${URL} ${wantV2 ? "(Wisp v2)" : "(Wisp v1)"} …`);
+const client = new WispClient({ url: URL, wispVersion: wantV2 ? 2 : 1 });
 for (let i = 0; i < 50 && !client.connected; i++) await sleep(100);
 check("WebSocket connected to the Wisp relay", client.connected);
+
+if (wantV2) {
+  check("negotiated Wisp v2", client.protocolVersion === 2, `server spoke v${client.protocolVersion ?? "?"}`);
+  if (client.serverMotd) console.log(`  MOTD: ${client.serverMotd}`);
+}
 
 // --- TCP: HTTP/1.0 GET to example.com:80 over a Wisp TCP stream ---
 const tcpChunks = [];

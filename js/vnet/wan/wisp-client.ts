@@ -358,6 +358,11 @@ export class WispClient {
     return this.motd;
   }
 
+  /** The negotiated protocol version once known (null before the first frame). */
+  get protocolVersion(): 1 | 2 | null {
+    return this.negotiated;
+  }
+
   /** Open a new multiplexed stream to host:port. CONNECT is sent immediately. */
   open(streamType: WispStreamType, host: string, port: number): WispStream {
     const id = this.lastStream++;

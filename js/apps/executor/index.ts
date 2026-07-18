@@ -1,17 +1,20 @@
 // Executor — classic Mac OS API reimplementation (Executor 2000, vendored
-// under vendor/executor/) with two decoration modes (settings.ts):
+// under vendor/executor/). Per-instance: one engine per Mac app
+// (docs/executor-per-instance-plan.md). The Start-menu "Executor" entry opens
+// the HUB (hub-view.ts) — a Wine-catalog-style launcher (Installed Apps +
+// Compatibility Database + the window-mode toggle). Launching a Mac app (from
+// the hub or a Filer double-click) spawns its own engine instance, rendered by
+// one of two decoration modes (settings.ts):
 //
-//   frameless (default) — ROOTLESS: no screen window at all. The driver
-//     boots the engine on a detached canvas and every Mac window mounts as
-//     its own chromeless pc window (rootless-window.ts); the Platinum
-//     menubar is a strip at the top of the desktop while Executor is
-//     focused. The app has no window of its own — the guest's windows ARE
-//     the app's windows (registry-tracked via mountToolkitWindow).
-//   framed — the classic single 640×480 screen window (toolkitApp path);
-//     also the fallback for software that draws straight to screen memory.
+//   frameless (default) — ROOTLESS: the engine boots on a detached canvas and
+//     every Mac window mounts as its own chromeless pc window
+//     (rootless-window.ts); the menubar strip is the instance's primary window.
+//   framed — the classic single 640×480 screen window; also the fallback for
+//     software that draws straight to screen memory. Single-instance.
 //
 // index.ts stays lifecycle-only and DOM-free: every window handle is
-// opaque, all DOM lives in executor-window.ts / rootless-window.ts.
+// opaque, all DOM lives in executor-window.ts / rootless-window.ts (and the
+// toolkit hub-view.ts).
 
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { quitApp, maybeQuit, openApp, getProc } from "../../app-registry.ts";

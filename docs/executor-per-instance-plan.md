@@ -1,11 +1,36 @@
 # Executor: one engine instance per Mac app — a plan
 
 **Status (2026-07-17):** Phases 1 + 2 shipped (per-instance engines, one taskbar
-entry per app via the menubar-strip-as-primary, per-instance System Folders).
+entry per app via the menubar-strip-as-primary, per-instance System Folders),
+plus the front-door work below (the tray icon retired for the **Executor hub**).
 Phase 3 (cross-app clipboard) is **engine-gated** — it needs the SDL2 vdriver to
 implement `putScrap`/`getScrap` (a C++ change + wasm rebuild), see below. Phase 4
-is polish (real app icons — a JS follow-up; framed-mode is a deliberate
-single-instance non-goal).
+is polish (real app icons — shipped; framed-mode is now a single-instance mode
+that shares the hub, not a dead end).
+
+## The front door: retire the tray icon, add an "Executor" hub
+
+The old app-wide tray icon existed to be a handle to the otherwise-windowless
+frameless app. Per-instance, every Mac app has its own taskbar entry, so it's
+obsolete — **removed**. Its two app-wide actions move into a hub window:
+
+- **Start-menu "Executor" opens the hub** (`hub-view.ts`), modelled on Wine's
+  catalog: one window, two tabs. **Installed Apps** lists the launchable Mac
+  software (the Browser, plus every APPL in `/Home/Library/Mac`); a row spawns
+  that app's own engine instance. **Compatibility Database** embeds the ARDI
+  compat view (a placeable Box now, not an auto-appending Window). The
+  frameless↔framed **mode toggle** lives in the footer.
+- **Both modes share one manager** (`createManager`, replacing the split
+  frameless/framed factories) so the hub is the front door for each — frameless
+  spawns per-instance rootless engines, framed mounts the single Mac screen.
+  This is also what keeps framed mode reachable (the mode toggle + compat DB are
+  in the hub, not the dead tray).
+- The **Browser instance** is labelled "Browser" (distinct from the hub's
+  "Executor" entry); `onInstanceExit` uses `maybeQuit` so an open hub keeps
+  Executor alive until nothing — hub included — is left.
+
+Filer double-click still spawns an app directly (bypassing the hub); the hub is
+the alternative launcher + the home for system-wide Executor actions.
 
 Goal: change Executor from **one shared Mac** to **one Mac per app**, matching
 how pc runs Windows programs under Wine. Double-clicking a classic Mac
@@ -207,6 +232,9 @@ already done and tested; per-instance just stops making it a singleton.
 3. ⛔ **Scrap ↔ host clipboard bridge** (cross-app copy/paste). **Engine-gated** —
    implement `putScrap`/`getScrap` in the SDL2 vdriver (see costs above); its own
    engine-rebuild PR.
-4. **Polish:** real app icons on entries (a JS follow-up via `mac-icons.ts` — the
-   apple glyph is the default today; best verified against a real app). Framed
-   mode stays single-instance by design.
+4. ✅ **Polish:** real app icons on entries (via `mac-icons.ts`, apple-glyph
+   fallback). Framed mode stays single-instance but now shares the hub as its
+   front door.
+5. ✅ **Front door:** retire the tray icon; the Start-menu "Executor" entry opens
+   the hub (Installed Apps + Compatibility Database + mode toggle); unify both
+   modes under one `createManager`. (See "The front door" above.)

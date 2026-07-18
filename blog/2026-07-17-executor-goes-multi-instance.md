@@ -174,6 +174,31 @@ edits were in function bodies, the rename was in import lines, so they didn't
 even conflict — but it's a reminder to `git fetch` and diff against *current*
 main before opening a long-running branch's PR, not the main you forked from.
 
+## The front door, twice
+
+Two follow-ups from Eric reshaped how you *reach* all this. First: "should we
+kill the tray icon now?" — and yes, the app-wide tray icon only ever existed as
+a handle to the windowless frameless app, which per-instance no longer is. My
+first replacement was a Start-menu submenu on the "Executor" entry. Eric didn't
+want that: "have a single 'Executor' like before, but have it launch a custom
+app just like wine." Exactly right — so the Start-menu entry now opens an
+**Executor hub** modelled on Wine's catalog: one window, two tabs (Installed
+Apps + the Compatibility Database) and the window-mode toggle in the footer.
+Launching a row spawns that app's own engine; Filer double-click still bypasses
+it. That also fixed a gap I'd created killing the tray — framed mode had lost
+every reachable action — because unifying both modes under one `createManager`
+made the hub the shared front door.
+
+The bug hunt on the hub was the most embarrassing of the session: clicking the
+"Browser" row did nothing in my Playwright harness, and I spent a dozen
+diagnostics convinced the wiring was broken — the dev server dying on each
+session-resume and my scripts querying *light* DOM (the app body is in a shadow
+root) threw two false "it's broken" scares along the way. It wasn't broken at
+all: a shadow-dispatched click fired `onLaunch` and booted the engine perfectly.
+Playwright's coordinate `.click()` just doesn't reliably drive shadow-DOM toolkit
+content through the window body. The lesson tax: verify the *test* before
+believing it about the *code*.
+
 ## What didn't ship, honestly
 
 Cross-app clipboard (copy in one Mac app, paste in another) is the one real

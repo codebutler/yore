@@ -637,12 +637,6 @@
           "exports": ["loginChime", "logoutChime"]
         },
         {
-          "path": "js/template-loader.ts",
-          "title": "template-loader",
-          "blurb": "Template loader.",
-          "exports": ["loadTemplate"]
-        },
-        {
           "path": "js/time.ts",
           "title": "time",
           "blurb": "System \"current date\" with the year pinned to 2003 — the site reads as the early-2000s web, so anything that shows a …",

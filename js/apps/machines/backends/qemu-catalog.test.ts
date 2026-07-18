@@ -68,12 +68,25 @@ describe("qemu-catalog", () => {
     }
   });
 
-  test("the native Linux profile bridges onto vnet; derived profiles don't", () => {
+  test("the native Linux profile + legacy-Windows guests bridge onto vnet; other derived guests don't (#641)", () => {
     const linux = QEMU_PROFILES.find((p) => p.id === "qemu-linux-x86_64");
     expect(linux?.config.net).toBe(true);
+    // Windows 9x/2000 get networking via an in-box AMD PCnet NIC (they can't
+    // drive virtio-net); every other derived guest stays networkless.
+    const LEGACY_NIC = new Set(["windows95", "windows98-boot", "windows-me", "windows2000-boot"]);
     for (const p of deriveQemuX86Profiles(V86_PROFILES)) {
-      expect(p.config.net, p.id).toBeUndefined();
+      if (LEGACY_NIC.has(p.id)) {
+        expect(p.config.net, p.id).toBe(true);
+        expect(p.config.nicModel, p.id).toBe("pcnet");
+      } else {
+        expect(p.config.net, p.id).toBeUndefined();
+        expect(p.config.nicModel, p.id).toBeUndefined();
+      }
     }
+    // Windows 2000 specifically must derive with the PCnet NIC bridged on.
+    const win2k = deriveQemuX86Profiles(V86_PROFILES).find((p) => p.id === "windows2000-boot");
+    expect(win2k?.config.net).toBe(true);
+    expect(win2k?.config.nicModel).toBe("pcnet");
   });
 
   test("the native Linux profile carries the qemu-guest-agent channel", () => {

@@ -114,6 +114,11 @@ interface QemuConfig {
   args: string[];
   media?: QemuMedia | null;
   net?: boolean;
+  // Guest-facing NIC device model (default virtio-net-pci). Legacy Windows
+  // guests (9x/2000) can't drive virtio-net but ship an in-box AMD PCnet
+  // driver, so their profiles set `nicModel: "pcnet"` — the -netdev wasm vnet
+  // bridge is model-agnostic (raw Ethernet frames), so any NIC model rides it.
+  nicModel?: string;
   guestAgent?: boolean;
   clipboard?: boolean;
   /** #644: expose /Ctl over virtio-vsock (host↔guest desktop-control socket,
@@ -411,12 +416,19 @@ export const qemuBackend: Backend = {
       "-d",
       "guest_errors",
       // The NIC pair is appended per boot (not in the catalog argv) so each
-      // running guest gets a unique MAC on the shared vnet bridge. romfile=
-      // (empty) suppresses the PXE option ROM — efi-virtio.rom isn't in the
-      // vendored /pack/ set and nothing netboots; without this QEMU exits at
-      // construction ("failed to find romfile").
+      // running guest gets a unique MAC on the shared vnet bridge. The device
+      // model defaults to virtio-net-pci; legacy Windows guests override it
+      // (config.nicModel = "pcnet") to a NIC they have an in-box driver for.
+      // romfile= (empty) suppresses the PXE option ROM (efi-virtio.rom / the
+      // model's PXE ROM aren't in the vendored /pack/ set and nothing netboots;
+      // without this QEMU exits at construction with "failed to find romfile").
       ...(config.net
-        ? ["-netdev", "wasm,id=n0", "-device", `virtio-net-pci,netdev=n0,mac=${nextMac()},romfile=`]
+        ? [
+            "-netdev",
+            "wasm,id=n0",
+            "-device",
+            `${config.nicModel ?? "virtio-net-pci"},netdev=n0,mac=${nextMac()},romfile=`,
+          ]
         : []),
       // virtio-vsock over the wasm ring seam (#644). guest-cid=3 is the first
       // guest CID (VMADDR_CID_HOST=2). The device sits on the PCI bus; the

@@ -57,7 +57,8 @@ const DEMO_ANURA: WanProvider = {
   label: "Anura (demo)",
   udp: false,
   requiresAuth: false,
-  note: "TCP-only relay — UDP/QUIC apps won't work.",
+  // The TCP-only caveat is surfaced structurally via udpCapability() (the `udp`
+  // flag), so `note` is left for provider-specific instructions only.
   resolve: async () => ({ url: "wss://anura.pro/", wispVersion: 1 }),
 };
 
@@ -121,6 +122,16 @@ export const DEFAULT_PROVIDER_ID = DEMO_MERCURY.id;
 
 export function getProvider(id: string): WanProvider | undefined {
   return WAN_PROVIDERS.find((p) => p.id === id);
+}
+
+/** A scannable UDP-capability line for the panel, derived from the `udp` flag.
+ *  A TCP-only relay silently drops guest UDP (the datagram just times out — the
+ *  guest gets no "unsupported" signal), so this is the only place the user learns
+ *  QUIC/UDP apps won't work before hitting that silent failure. */
+export function udpCapability(provider: WanProvider): { ok: boolean; text: string } {
+  return provider.udp
+    ? { ok: true, text: "UDP & TCP supported" }
+    : { ok: false, text: "TCP only — UDP/QUIC apps (QUIC/HTTP3, some games) won't connect" };
 }
 
 /** Map a legacy stored endpoint URL back to a provider id (prefs migration). */

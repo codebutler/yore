@@ -4,6 +4,7 @@ import {
   getProvider,
   providerIdForUrl,
   resolvePuter,
+  udpCapability,
   DEFAULT_PROVIDER_ID,
   PUTER_API_ORIGIN,
 } from "./providers.ts";
@@ -21,6 +22,15 @@ test("the demo providers resolve to their fixed v1 endpoints", async () => {
 test("only Puter requires a credential", () => {
   expect(WAN_PROVIDERS.filter((p) => p.requiresAuth).map((p) => p.id)).toEqual(["puter"]);
   expect(getProvider("puter")!.credentialLabel).toBe("Puter API token");
+});
+
+test("udpCapability derives a scannable line from the udp flag", () => {
+  const mercury = udpCapability(getProvider("demo-mercury")!);
+  expect(mercury.ok).toBe(true);
+  expect(mercury.text).toMatch(/UDP/);
+  const anura = udpCapability(getProvider("demo-anura")!);
+  expect(anura.ok).toBe(false);
+  expect(anura.text).toMatch(/TCP only/);
 });
 
 test("providerIdForUrl migrates known legacy endpoints", () => {

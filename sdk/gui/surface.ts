@@ -45,6 +45,7 @@
 // static module graph has no sdk→js edge and pure bun tests import cleanly.
 
 import { Box, Widget, type ClickInfo } from "./toolkit.ts";
+import { viewport } from "../platform/dom.ts";
 
 // Structural shapes for the two js/ services, so this file needs no DOM/js
 // types statically (loaded via dynamic import at open time).
@@ -450,10 +451,7 @@ export function openPopover(opts: PopoverOpts): PopoverHandle {
       const popW = host.offsetWidth;
       const popH = host.offsetHeight;
       const placement = opts.placement ?? "bottom-start";
-      const { left, top } = computePlacement(anchor, popW, popH, placement, {
-        width: window.innerWidth,
-        height: window.innerHeight,
-      });
+      const { left, top } = computePlacement(anchor, popW, popH, placement, viewport());
       host.style.left = `${left}px`;
       host.style.top = `${top}px`;
       host.style.visibility = "";

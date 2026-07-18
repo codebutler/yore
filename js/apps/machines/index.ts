@@ -471,6 +471,7 @@ export function createMachines() {
           onReset: () => handle?.reset(),
           onInsertCd: () => insertCdImage(),
           onEjectCd: () => handle?.ejectCd?.(),
+          onInsertToolsDisc: (pkgId) => insertToolsDisc(pkgId),
           onPowerOff: () => powerOff(),
           onMonitorCommand: (cmd) => {
             // The QEMU human monitor is line-oriented; append CR (readline's
@@ -508,6 +509,35 @@ export function createMachines() {
         console.error("[machines] insert CD image failed", err);
         const msg = (err as { message?: string } | undefined)?.message ?? err;
         vmView.statusText.set(`${vm.name} — insert CD failed: ${msg}`);
+      }
+    };
+
+    // Insert a mirrored upstream tools disc (virtio-win / spice-guest-tools,
+    // #641): download it on demand via the disc-package system (ensurePackageBlob
+    // runs the Setup wizard → verify → persist, or re-uses an already-installed
+    // copy) and hot-insert the raw .iso bytes into the running guest's optical
+    // drive. A Windows guest then installs its qxl/virtio drivers + spice-vdagent
+    // from it. Same insertCd path as a hand-picked .iso; only the source differs.
+    const insertToolsDisc = async (pkgId: string): Promise<void> => {
+      if (!handle?.insertCd) return;
+      try {
+        const { getPackage } = await import("../../packages/registry.ts");
+        const title = getPackage(pkgId).title;
+        vmView.statusText.set(`${vm.name} — fetching ${title}…`);
+        const { ensurePackageBlob } = await import("../../packages/install.ts");
+        const blob = await ensurePackageBlob(pkgId);
+        handle.insertCd(await blob.arrayBuffer());
+        vmView.statusText.set(`${vm.name} — inserted ${title} (guest: run its installer)`);
+      } catch (err) {
+        // CancelError = the user backed out of the Setup wizard; just restore
+        // the running status rather than flashing a failure.
+        const e = err as { name?: string; message?: string } | undefined;
+        if (e?.name === "CancelError") {
+          vmView.statusText.set(`${vm.name} — running`);
+          return;
+        }
+        console.error("[machines] insert tools disc failed", err);
+        vmView.statusText.set(`${vm.name} — insert failed: ${e?.message ?? err}`);
       }
     };
 

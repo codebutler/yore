@@ -235,6 +235,43 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Omnia Images",
   },
+  // Windows-guest tools ISOs for the Machines app (issue #641), mirrored from
+  // their redistributable upstream into R2 by the "Rebuild Machines tools discs"
+  // workflow. Channel packages (js/packages/channel.js): the live version +
+  // digest come from packages/<id>/latest.json on R2 — bytes/sha256 zeroed here
+  // until the first publish (the "not yet published" state, same as the atlas
+  // overlays). The Machines app offers them from the running VM's "Insert CD"
+  // indicator (js/apps/machines/tools-discs.ts): fetched on first insert via
+  // ensurePackageBlob, then hot-inserted into the guest's optical drive.
+  //   - virtio-win: Red Hat's signed VirtIO Windows drivers (qxl / virtio-net /
+  //     virtio-blk). The older ARCHIVE line (0.1.173) is mirrored — it still
+  //     carries XP/2000-era drivers, matching the TCG-on-wasm guest ceiling.
+  //   - spice-guest-tools: the SPICE guest agent (spice-vdagent) + QXL display
+  //     driver installer, wrapped into an ISO by the workflow.
+  "virtio-win": {
+    pkgId: "virtio-win",
+    title: "VirtIO Windows Drivers",
+    isoName: "virtio-win.iso",
+    channel: true,
+    icon: "px-cd",
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/virtio-win/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "virtio-win",
+  },
+  "spice-guest-tools": {
+    pkgId: "spice-guest-tools",
+    title: "SPICE Guest Tools",
+    isoName: "spice-guest-tools.iso",
+    channel: true,
+    icon: "px-cd",
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/spice-guest-tools/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "SPICE Guest Tools",
+  },
   // Butler's on-device LLM models (WebLLM/MLC builds). "files" packages: no
   // .iso and no mirror — each file downloads straight from the upstream
   // mlc-ai Hugging Face repo (commit-pinned, sha256-verified) into WebLLM's

@@ -78,9 +78,11 @@ export async function bootEngine({ canvas }: BootEngineOptions = {}): Promise<En
     //    Atomics.notify the worker. Config names divert to the hidden Library
     //    folder so they never appear in the user's carts folder. ───────────────
     const sab = createSab();
+    const mainBacking = vfsSyncBacking(vfs, TIC_DIR);
+    const localBacking = vfsSyncBacking(vfs, LIBRARY_DIR);
     const backing = routeByTopSegment({
-      main: vfsSyncBacking(vfs, TIC_DIR),
-      local: vfsSyncBacking(vfs, LIBRARY_DIR),
+      main: mainBacking,
+      local: localBacking,
       localNames: LOCAL_NAMES,
     });
     const servicer = createServicer(sab, backing);
@@ -135,6 +137,20 @@ export async function bootEngine({ canvas }: BootEngineOptions = {}): Promise<En
       },
       _cleanups: [],
     };
+
+    // Evict each servicer read-cache when its VFS subtree changes under us (a
+    // cart added/removed in Filer while playing) so the guest never sees stale
+    // bytes; the guest's own writes stay self-consistent through the cache.
+    inst._cleanups.push(
+      vfs.subscribe(TIC_DIR, (e) => {
+        if (e.path) mainBacking.invalidatePath(e.path);
+      }),
+    );
+    inst._cleanups.push(
+      vfs.subscribe(LIBRARY_DIR, (e) => {
+        if (e.path) localBacking.invalidatePath(e.path);
+      }),
+    );
 
     worker.onmessage = (e: MessageEvent) => {
       const m = e.data as {

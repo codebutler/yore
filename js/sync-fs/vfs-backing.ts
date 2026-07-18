@@ -12,13 +12,25 @@
 // (The SyncVfs interface + VfsError/ERRNO still live in js/kernel/wasi/ today;
 // a later cleanup may relocate the transport-neutral core into js/sync-fs/.)
 //
-// Caveats, both deferred to the plan's optimization work, correctness-first here:
+// A per-file byte read-cache sits in front of the async VFS so a guest that
+// reads one file in many small `read(path, offset, length)` chunks — or writes
+// it via repeated read-modify-writes — pays a single `readBlob` instead of one
+// per request. The cache stays self-consistent for the guest's own mutations
+// (write/truncate repopulate it, remove/move evict it), and `invalidatePath` /
+// `invalidateAll` let the caller evict on EXTERNAL changes — a servicer wires
+// `vfs.subscribe(rootDir, e => backing.invalidatePath(e.path))` so a file edited
+// in another app never serves the guest stale bytes. No self-write flag is
+// needed: `vfs.write` fires `notifyChange` synchronously *inside* the awaited
+// call, so the subscriber's evict runs before `writeBytes`'s post-await
+// `cache.set`, which repopulates with the just-written bytes and wins.
+//
+// Caveats, deferred to the plan's optimization work, correctness-first here:
 //   • every fd_write is a read-modify-write of the whole file, and each
 //     `vfs.write` snapshots a version — fine for correctness, but a hot writer
 //     wants the servicer-side write coalescing the plan describes.
 //   • `stat` reports `entry.size` when present (the common case — our own writes
 //     stamp it) and only falls back to a full `readBlob` for records that don't
-//     carry a size (notes/images/static assets).
+//     carry a size (notes/images/static assets); stat is never cached.
 
 import { VfsError, ERRNO, normPath } from "../kernel/wasi/sync-vfs.ts";
 
@@ -34,6 +46,17 @@ export interface AsyncSyncVfs {
   mkdir(path: string): Promise<void>;
   remove(path: string): Promise<void>;
   move(src: string, dst: string): Promise<void>;
+}
+
+/** `vfsSyncBacking`'s return: the async SyncVfs ops plus read-cache eviction
+ * hooks. `invalidatePath` takes an ABSOLUTE VFS path (what `vfs.subscribe`
+ * delivers) and drops that file's cached bytes — and, for a folder path, every
+ * cached descendant — so an external mutation under `rootDir` doesn't serve the
+ * guest stale bytes. A path outside the mount is ignored. `invalidateAll` drops
+ * the whole cache. */
+export interface VfsSyncBacking extends AsyncSyncVfs {
+  invalidatePath(absPath: string): void;
+  invalidateAll(): void;
 }
 
 /** The slice of js/vfs this adapter drives. `stat` returns the loose VfsEntry
@@ -69,22 +92,56 @@ const baseName = (p: string) => normPath(p).split("/").pop() || "";
  * under `rootDir`, and `normPath` collapses any `..` so a guest can never
  * escape the mount.
  */
-export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): AsyncSyncVfs {
+export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): VfsSyncBacking {
   const root = rootDir === "/" ? "" : rootDir.replace(/\/+$/, "");
   const full = (p: string) => {
     const sub = normPath(p); // absolute, "/"-anchored, ".." collapsed
     return sub === "/" ? root || "/" : root + sub;
   };
 
+  // Read cache: normalized guest key ("/"-anchored, mount-relative) → the file's
+  // current full bytes. `keyFor` matches what `full` joins under `root`, so the
+  // guest-op key and the reverse-mapped `invalidatePath` key always agree.
+  const cache = new Map<string, Uint8Array>();
+  const keyFor = (p: string) => normPath(p);
+
+  // Drop `key`'s cached bytes plus every cached descendant, so evicting a folder
+  // (a rename/remove reported on the folder path) also clears the files under it.
+  function evictUnder(key: string): void {
+    if (key === "/") {
+      cache.clear();
+      return;
+    }
+    cache.delete(key);
+    const prefix = key + "/";
+    for (const k of cache.keys()) if (k.startsWith(prefix)) cache.delete(k);
+  }
+
+  // Map an absolute VFS path (from vfs.subscribe) back to a guest cache key, or
+  // null when it falls outside this mount.
+  function absToKey(absPath: string): string | null {
+    const p = normPath(absPath);
+    if (root === "") return p;
+    if (p === root) return "/";
+    if (p.startsWith(root + "/")) return p.slice(root.length);
+    return null;
+  }
+
   // Current bytes of a file, or throw ENOENT. Used by read/write/truncate.
+  // Cache-first: a hit skips the readBlob entirely.
   async function readBytes(path: string): Promise<Uint8Array> {
+    const key = keyFor(path);
+    const hit = cache.get(key);
+    if (hit) return hit;
     let blob: Blob;
     try {
       blob = await vfs.readBlob(full(path));
     } catch (e) {
       wrap(e, path);
     }
-    return new Uint8Array(await blob.arrayBuffer());
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    cache.set(key, bytes);
+    return bytes;
   }
 
   async function writeBytes(path: string, bytes: Uint8Array): Promise<void> {
@@ -100,6 +157,10 @@ export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): AsyncSyncVf
     } catch (e) {
       wrap(e, path);
     }
+    // Repopulate AFTER the await: vfs.write's synchronous notifyChange already
+    // fired (evicting this key if a subscription is wired), so this set wins and
+    // the cache holds exactly what we just persisted.
+    cache.set(keyFor(path), bytes);
   }
 
   return {
@@ -181,6 +242,7 @@ export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): AsyncSyncVf
       } catch (e) {
         wrap(e, path);
       }
+      evictUnder(keyFor(path));
     },
 
     async move(src, dst) {
@@ -189,6 +251,17 @@ export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): AsyncSyncVf
       } catch (e) {
         wrap(e, src);
       }
+      evictUnder(keyFor(src));
+      evictUnder(keyFor(dst));
+    },
+
+    invalidatePath(absPath) {
+      const key = absToKey(absPath);
+      if (key !== null) evictUnder(key);
+    },
+
+    invalidateAll() {
+      cache.clear();
     },
   };
 }

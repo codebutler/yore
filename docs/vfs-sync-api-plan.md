@@ -116,7 +116,7 @@ adapter** `vfsSyncBacking(rootDir)` that maps the seven+one ops onto the real VF
 |---|---|---|
 | `stat` | `vfs.stat` | type + size |
 | `list` | `vfs.list` | name + type |
-| `read(off,len)` | `vfs.readBlob` → slice | **servicer blob cache** keyed by `(id, mtime)` so range reads of one file don't re-fetch the whole blob |
+| `read(off,len)` | `vfs.readBlob` → slice | **servicer read-cache** (built): per-file byte cache in `vfsSyncBacking`, so range reads / read-modify-writes of one file don't re-fetch the whole blob. Self-consistent for guest ops (write/truncate repopulate, remove/move evict); `invalidatePath`/`invalidateAll` evict on external change |
 | `write(off,bytes)` | read-modify-write via `vfs.write`/`vfs.patch` | version history + trash apply automatically |
 | `truncate` | `vfs.patch` | |
 | `mkdir` | `vfs.mkdir` | |
@@ -128,13 +128,19 @@ Because writes land through the normal VFS API, **version history, trash, and th
 The servicer runs on the main thread's event loop and **never blocks** — it's the
 worker that waits.
 
-**Inbound invalidation (replaces the mirror's inbound seed-push).** The servicer
-`vfs.subscribe(rootDir)`s; on an external (Filer-side) change it posts an
-invalidation `{path|id}` to the worker. The worker drops any cached entry (②b)
-and the guest re-reads on demand → external changes are **live** without ever
-pushing bytes in. Engines with their own directory cache (DOSBox `RESCAN`) get a
-`rescan()` hook fired on invalidation — the same hook `createVfsMirror` already
-exposes.
+**Inbound invalidation (replaces the mirror's inbound seed-push) — built.** Each
+servicer call site `vfs.subscribe(rootDir, e => backing.invalidatePath(e.path))`s;
+on an external (Filer-side) change the servicer's read-cache drops that entry (and,
+for a folder path, its cached descendants) → the guest re-reads on demand, so
+external changes are **live** without ever pushing bytes in. The eviction lives in
+the servicer backing itself (main-thread), not a worker-side cache + post — simpler,
+and the guest's own writes stay self-consistent because `vfs.write` fires
+`notifyChange` synchronously *inside* the awaited call, so the self-eviction runs
+before `writeBytes`'s post-await repopulate, which wins. Wired in
+`wine-worker-shell.ts` (C:\ exe dir + Z:\ `/Home`), `scummvm/engine.ts`
+(`/Home/Games`), and `tic80/engine.ts` (both routed subtrees); unsubscribed at
+teardown. Engines with their own directory cache (DOSBox `RESCAN`) additionally get
+a `rescan()` hook fired on invalidation — the same hook `createVfsMirror` exposes.
 
 **Write coalescing / version churn.** A guest rewriting a file rapidly would
 otherwise spawn many versions. The servicer debounces `vfs.write` per path (a
@@ -455,8 +461,10 @@ table cross-thread — `wasmMemory` is already a `SharedArrayBuffer` under pthre
 
 - **Bun** — the FS core is already headless-testable (JSC has Workers + SAB +
   Atomics). Extend for `move` and the invalidation signal, driven over `MemVfs`.
-  `vfsSyncBacking` gets its own unit tests (blob-cache hits, version-on-write,
-  trash-on-remove, EROFS passthrough).
+  `vfsSyncBacking` has its own unit tests (round-trip, offset write, truncate,
+  EROFS passthrough, mount confinement) plus the read-cache suite (cache hits skip
+  `readBlob`, write repopulates, remove/move evict, `invalidatePath` folder-evicts
+  + ignores out-of-mount paths, `invalidateAll`).
 - **Playwright (headless, `--no-sandbox`)** per engine: real save/load, assert the
   bulk copy is gone (memory stays flat on a big folder), and that an external
   Filer edit becomes visible in the running guest (live invalidation).
@@ -465,7 +473,9 @@ table cross-thread — `wasmMemory` is already a `SharedArrayBuffer` under pthre
 
 Landed on `claude/vfs-sync-api-ticket-660` (all unit-tested, four gates green):
 
-- **`js/sync-fs/vfs-backing.ts`** — layer ③, `vfsSyncBacking` over `js/vfs`.
+- **`js/sync-fs/vfs-backing.ts`** — layer ③, `vfsSyncBacking` over `js/vfs`, now
+  with the per-file read-cache + `invalidatePath`/`invalidateAll` (inbound
+  invalidation wired at every servicer call site via `vfs.subscribe`).
 - **`js/sync-fs/emscripten-vfs-fs.ts`** — the `VFSFS` Strategy-A backend.
 - **`js/sync-fs/route-backing.ts`** — `routeByTopSegment` (TIC-80 config split).
 - **`js/kernel/wasi/futex.ts`** — `OP.MOVE` + `SyncVfsClient.move` + servicer case.

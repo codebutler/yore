@@ -78,6 +78,19 @@ function fakeVfs(seed: Record<string, Node | string> = {}) {
 
 const str = (u: Uint8Array) => new TextDecoder().decode(u);
 
+// Wrap an api so we can count readBlob calls — proves cache hits skip the fetch.
+function counting(api: VfsBackingApi) {
+  let reads = 0;
+  const wrapped: VfsBackingApi = {
+    ...api,
+    async readBlob(p) {
+      reads++;
+      return api.readBlob(p);
+    },
+  };
+  return { api: wrapped, reads: () => reads };
+}
+
 test("mkdir + stat reports a directory", async () => {
   const { api } = fakeVfs();
   const fs = vfsSyncBacking(api, "/Home/Games");
@@ -185,4 +198,105 @@ test("root ('/') mount joins at the mount root itself", async () => {
   const enc = new TextEncoder();
   await fs.write("/top", 0, enc.encode("hi"));
   expect(nodes.has("/top")).toBe(true);
+});
+
+// ── Read cache + invalidation ────────────────────────────────────────
+
+test("a repeated read of the same file is served from cache (one readBlob)", async () => {
+  const { api } = fakeVfs({ "/Home/Games/f": "hello" });
+  const c = counting(api);
+  const fs = vfsSyncBacking(c.api, "/Home/Games");
+  expect(str(await fs.read("/f", 0, Infinity))).toBe("hello");
+  expect(str(await fs.read("/f", 3, 2))).toBe("lo"); // different range, same file
+  expect(c.reads()).toBe(1);
+});
+
+test("invalidatePath evicts so an external change becomes visible", async () => {
+  const { api, nodes } = fakeVfs({ "/Home/Games/f": "hello" });
+  const enc = new TextEncoder();
+  const fs = vfsSyncBacking(api, "/Home/Games");
+  expect(str(await fs.read("/f", 0, Infinity))).toBe("hello");
+  // Something else in pc rewrites the file behind our back.
+  nodes.set("/Home/Games/f", { type: "file", bytes: enc.encode("CHANGED") });
+  expect(str(await fs.read("/f", 0, Infinity))).toBe("hello"); // still the cached copy
+  fs.invalidatePath("/Home/Games/f"); // what vfs.subscribe would deliver
+  expect(str(await fs.read("/f", 0, Infinity))).toBe("CHANGED");
+});
+
+test("a write uses and repopulates the cache without an extra read", async () => {
+  const { api } = fakeVfs({ "/Home/Games/f": "hello" });
+  const c = counting(api);
+  const enc = new TextEncoder();
+  const fs = vfsSyncBacking(c.api, "/Home/Games");
+  await fs.read("/f", 0, Infinity); // 1 readBlob, populates cache
+  await fs.write("/f", 5, enc.encode("!")); // read-modify-write served from cache
+  expect(str(await fs.read("/f", 0, Infinity))).toBe("hello!"); // cache hit
+  expect(c.reads()).toBe(1);
+});
+
+test("remove evicts — a recreated file reads fresh", async () => {
+  const { api, nodes } = fakeVfs({ "/Home/Games/f": "old" });
+  const enc = new TextEncoder();
+  const fs = vfsSyncBacking(api, "/Home/Games");
+  await fs.read("/f", 0, Infinity); // cache "old"
+  await fs.remove("/f");
+  nodes.set("/Home/Games/f", { type: "file", bytes: enc.encode("new") }); // reappears
+  expect(str(await fs.read("/f", 0, Infinity))).toBe("new");
+});
+
+test("move evicts both source and destination", async () => {
+  const { api } = fakeVfs({ "/Home/Games/a": "AAA", "/Home/Games/b": "BBB" });
+  const fs = vfsSyncBacking(api, "/Home/Games");
+  await fs.read("/a", 0, Infinity); // cache a=AAA
+  await fs.read("/b", 0, Infinity); // cache b=BBB (would go stale on move)
+  await fs.move("/a", "/b");
+  expect(str(await fs.read("/b", 0, Infinity))).toBe("AAA");
+  expect(await fs.stat("/a")).toBeNull();
+});
+
+test("invalidatePath on a folder evicts its cached descendants", async () => {
+  const { api, nodes } = fakeVfs({ "/Home/Games/sub/a": "A", "/Home/Games/sub/b": "B" });
+  const enc = new TextEncoder();
+  const fs = vfsSyncBacking(api, "/Home/Games");
+  await fs.read("/sub/a", 0, Infinity);
+  await fs.read("/sub/b", 0, Infinity);
+  nodes.set("/Home/Games/sub/a", { type: "file", bytes: enc.encode("A2") });
+  nodes.set("/Home/Games/sub/b", { type: "file", bytes: enc.encode("B2") });
+  fs.invalidatePath("/Home/Games/sub"); // the folder path, as a rename/remove reports it
+  expect(str(await fs.read("/sub/a", 0, Infinity))).toBe("A2");
+  expect(str(await fs.read("/sub/b", 0, Infinity))).toBe("B2");
+});
+
+test("invalidatePath ignores paths outside the mount (incl. sibling-prefix)", async () => {
+  const { api } = fakeVfs({ "/Home/Games/f": "hello" });
+  const c = counting(api);
+  const fs = vfsSyncBacking(c.api, "/Home/Games");
+  await fs.read("/f", 0, Infinity); // 1 read
+  fs.invalidatePath("/Home/Other/x"); // unrelated subtree
+  fs.invalidatePath("/Home/GamesX/y"); // startsWith("/Home/Games") but NOT under it
+  expect(str(await fs.read("/f", 0, Infinity))).toBe("hello");
+  expect(c.reads()).toBe(1); // never re-fetched
+});
+
+test("invalidateAll clears the whole cache", async () => {
+  const { api } = fakeVfs({ "/Home/Games/a": "A", "/Home/Games/b": "B" });
+  const c = counting(api);
+  const fs = vfsSyncBacking(c.api, "/Home/Games");
+  await fs.read("/a", 0, Infinity);
+  await fs.read("/b", 0, Infinity);
+  expect(c.reads()).toBe(2);
+  fs.invalidateAll();
+  await fs.read("/a", 0, Infinity);
+  await fs.read("/b", 0, Infinity);
+  expect(c.reads()).toBe(4);
+});
+
+test("invalidatePath reverse-maps correctly for a '/' mount", async () => {
+  const { api, nodes } = fakeVfs({ "/top": "hello" });
+  const enc = new TextEncoder();
+  const fs = vfsSyncBacking(api, "/");
+  await fs.read("/top", 0, Infinity);
+  nodes.set("/top", { type: "file", bytes: enc.encode("HELLO") });
+  fs.invalidatePath("/top");
+  expect(str(await fs.read("/top", 0, Infinity))).toBe("HELLO");
 });

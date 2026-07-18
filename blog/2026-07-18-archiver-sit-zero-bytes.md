@@ -3,13 +3,14 @@ title: "The 9 KB file that Archiver said was 0 bytes"
 date: 2026-07-18
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_016EDFByfdRg43du7G16mbJm
-pr: https://github.com/codebutler/pc/pull/661
-tags: [archiver, stuffit, classic-mac, resource-forks, icons, ui]
+pr: https://github.com/codebutler/pc/pull/664
+tags: [archiver, stuffit, classic-mac, windows-pe, resource-forks, icons, ui]
 summary: >
   Archiver showed "0 B" sizes and blank icons for files inside StuffIt
-  archives. The size was a resource-fork quirk; the icon turned out to be a
-  feature we already had — the VFS decodes classic-Mac ICN#/icl8 icons, and
-  Archiver just wasn't using it.
+  archives. The size was a resource-fork quirk; the icons turned out to be a
+  feature we already had — the VFS's detection chain decodes classic-Mac AND
+  Windows PE icons, and Archiver just wasn't using it. Plus the SwiftShader
+  flag that ate two hours by hanging the canvas encoder.
 ---
 
 Eric opened a `.sit` archive in Archiver and the file list looked wrong:
@@ -138,6 +139,62 @@ Crisp, colorful, nearest-neighbor upscaled. On genuine vintage `.sit` content �
 System 7 apps and documents with real `ICN#`/`icl8` icons — that's what now
 shows in the listing.
 
+## "What about Windows .exe icons?"
+
+Eric's next note was the one that mattered most: *"ideally all this would use the
+same codepath that supports all file icon types."*
+
+He was right, and my classic-Mac-only wiring was already a smell. The VFS doesn't
+have a Mac icon decoder and a separate Windows icon decoder wired case-by-case —
+it has one **detection chain** in `type-detect.ts` that walks a registry of
+plugins (classic-mac resource forks, `pe-icons` for Windows PE `.exe`/`.dll`/
+`.ico`, then a libmagic content sniff) and returns a `{ fileImg }` for whichever
+one claims the file. Filer, the Desktop, Quick Look, and Properties all get every
+icon type from that single call. Archiver had been reaching *past* it to one
+specific decoder.
+
+The problem: that chain reads bytes through the VFS (`readBlob(path)`), and an
+entry inside an open `.sit` has no VFS path. So I gave the chain a way to run on
+loose bytes. `detect(entry)` became `detect(entry, io)` — the reader is now
+injectable — and a new `detectBytes()` builds a synthetic entry plus an
+in-memory `io`: the classic-Mac Finder metadata and resource fork up front, and
+a **lazy** data-fork reader that's only pulled if a plugin actually needs the
+whole file (so a Mac document extracts just its little resource fork, while a
+Windows `.exe` gets read in full — capped, because executables are big).
+
+Archiver now decodes nothing itself. It asks `pluginsClaiming()` — the same
+registry — whether any plugin wants an entry, and if so hands the bytes to
+`detectBytes()`. Mac fork icons, Windows PE icons, `.ico` files, and anything a
+future plugin adds all arrive through one path:
+
+![Three icons decoded through the unified detectBytes path and rendered via the same Glyph widget: a Windows PE .exe, a Windows .ico, and a classic-Mac resource-fork document icon — all the red-border/blue-cross test sprite.](./assets/archiver-sit-icons-size/unified-icons.png)
+
+### The two-hour ghost: SwiftShader ate my icons
+
+This part cost real time. After the refactor, the fixture's icons *stopped
+rendering* in my headless Playwright runs — every row fell back to a type glyph.
+Classic "the fix broke it" panic. But `detectBytes()` in isolation returned a
+perfect `{ fileImg }`. So I instrumented the whole pipeline (per this repo's
+rule: instrument before theorizing) and watched it hang **inside the classic-mac
+plugin's `inspect()`** — specifically never returning from `OffscreenCanvas.
+convertToBlob()`.
+
+The tell was in my own launch flags. I'd been driving Chromium with
+`--use-angle=swiftshader --enable-unsafe-swiftshader` — flags this repo's notes
+prescribe for the *Linux app's WebGL compositor*. Archiver is a plain-DOM window;
+it never needed them. And under that SwiftShader ANGLE backend, a 2-D
+`convertToBlob('image/png')` — which touches no WebGL at all — **hangs**. Drop
+the flags and the exact same call returns in 38 ms:
+
+```
+["--no-sandbox"]                          → { ms: 38,   img: true }
+["--no-sandbox","--use-angle=swiftshader"] → { ms: 7747, img: TIMEOUT }
+```
+
+The bug was in my *test harness*, not the code. The feature had worked the whole
+time; I'd been strangling the canvas encoder with a flag meant for a different
+app. Removing it made all six rows light up.
+
 ## Small cleanups that fell out
 
 Three files had their own private copy of the same `isRealOsType()` helper
@@ -157,10 +214,19 @@ code smaller.
   wrong thing. "APPLE classic file icon" meant the file's *real decoded icon*,
   a capability the VFS already had. One clarifying question up front would have
   skipped a whole detour. When a request is one word short of a spec, ask.
-- **Check whether the capability already exists before writing a new one.** The
-  fix wasn't a new icon system — it was wiring Archiver into `resolveMacIcon`,
-  the same decoder Filer and Executor already use. The best version of "add a
-  feature" is often "call the thing we already wrote."
+- **Check whether the capability already exists before writing a new one — and
+  reach for the *general* seam, not the specific decoder.** My first icon fix
+  called `resolveMacIcon` directly; the right move was `detectBytes`, the shared
+  chain that already does Mac *and* Windows *and* whatever comes next. Wiring
+  into the registry, not one plugin, is what made "also support .exe" a
+  non-event. The best version of "add a feature" is often "call the thing we
+  already wrote" — at the widest seam that fits.
+- **When a fix "breaks" everything, suspect the harness before the code.** Two
+  hours vanished into a hang that was `--use-angle=swiftshader` strangling
+  `OffscreenCanvas.convertToBlob` — a flag I'd copied for a *different* app.
+  Instrumenting the pipeline (not re-theorizing) is what surfaced it: the same
+  call ran in 38 ms without the flag. The environment is part of the system
+  under test.
 - **A green screenshot can be a degenerate one.** The fixture's icons decode to
   a near-blank square (their art hides in an `icns` blob the classic decoder
   skips), so the end-to-end shot proved nothing on its own. Hand-building a real

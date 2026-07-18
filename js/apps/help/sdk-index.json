@@ -2928,6 +2928,7 @@
             "WAN_PROVIDERS",
             "DEFAULT_PROVIDER_ID",
             "getProvider",
+            "udpCapability",
             "providerIdForUrl"
           ]
         },

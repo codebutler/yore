@@ -480,6 +480,16 @@ Landed on `claude/vfs-sync-api-ticket-660` (all unit-tested, four gates green):
 - **`js/sync-fs/route-backing.ts`** — `routeByTopSegment` (TIC-80 config split).
 - **`js/kernel/wasi/futex.ts`** — `OP.MOVE` + `SyncVfsClient.move` + servicer case.
 
+**Decision — `sync-vfs.ts` stays in `js/kernel/wasi/`.** An earlier note floated
+relocating the transport-neutral core (`SyncVfs` interface, `VfsError`/`ERRNO`,
+`normPath`, `MemVfs`) into `js/sync-fs/`. The dependency graph vetoes it: the leaf
+is imported by **8 kernel-side files** (`host.ts` codes against `SyncVfs`;
+`futex.ts` marshals its errno over the wire; plus 6 co-located tests) vs. 6
+`js/sync-fs/` adapters. It's the WASI kernel's synchronous FS contract, and the
+sync-fs backings are downstream of it — moving it would make the lower-level kernel
+reach *up* into the adapter layer and worsen more imports than it improves. The
+adapters import *down* into the kernel primitive; that's the correct direction.
+
 **TIC-80 is live on this** (the first consumer): its persist dir is now a VFSFS
 mount, carts save straight through to `/Home/TIC-80`, and engine config
 (`.local`/`.tic80config`) routes to a hidden `/Home/Library/TIC-80` via

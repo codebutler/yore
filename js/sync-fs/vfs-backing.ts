@@ -9,8 +9,13 @@
 // Dependency-injected: the `vfs` API is passed in (not imported), so this
 // module loads cleanly headless — a caller in the browser passes the real
 // js/vfs, a `bun test` passes a fake — per the leaf-module rule in CLAUDE.md.
-// (The SyncVfs interface + VfsError/ERRNO still live in js/kernel/wasi/ today;
-// a later cleanup may relocate the transport-neutral core into js/sync-fs/.)
+// The SyncVfs interface + VfsError/ERRNO it imports live in js/kernel/wasi/
+// (sync-vfs.ts) and stay there: they're the WASI kernel's synchronous FS
+// contract — `host.ts` codes against `SyncVfs`, `futex.ts` marshals its errno
+// over the wire — imported by 8 kernel-side files vs. this handful of sync-fs
+// adapters. Moving the leaf into js/sync-fs/ would make the lower-level kernel
+// reach *up* into the adapter layer, so the adapters import down into it, not
+// the reverse.
 //
 // A per-file byte read-cache sits in front of the async VFS so a guest that
 // reads one file in many small `read(path, offset, length)` chunks — or writes

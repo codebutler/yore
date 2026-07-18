@@ -3,7 +3,7 @@ title: "A CD-ROM for your Windows guest"
 date: 2026-07-18
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01GsSRrjvbzV8yRaujBakBhs
-pr: https://github.com/codebutler/pc/pull/667
+pr: https://github.com/codebutler/pc/pull/671
 tags: [machines, emulation, disc-packages, windows, virtio, spice]
 summary: >
   Wiring the Machines app to hand a running guest the two ISOs a Windows VM

@@ -136,6 +136,12 @@ export interface DragData {
   /** Whether the drag is carrying a payload of this MIME — a per-strip private
    *  type guard (only react to our own drags, not a stray VFS/file drop). */
   hasType(mime: string): boolean;
+  /** ESCAPE HATCH: the underlying `DataTransfer` (null if none) — for the
+   *  OS-file-ingest boundary alone, where the drop handler must reach the
+   *  browser's `DataTransfer.items` / `getAsFileSystemHandle` to pull real
+   *  host files in. Never used by DOM-free consumers; the DnD equivalent of
+   *  `El.raw`. */
+  raw(): DataTransfer | null;
 }
 
 /** A delegated HTML5 drag event (`dragstart`/`dragover`/`dragleave`/`drop`/
@@ -303,6 +309,7 @@ export class El {
           if (dt) dt.effectAllowed = eff as DataTransfer["effectAllowed"];
         },
         hasType: (m) => !!dt && dt.types.includes(m),
+        raw: () => dt,
       };
       handler(resolveDelegatedTarget(de.composedPath()), {
         x: de.clientX,

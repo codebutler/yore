@@ -309,6 +309,11 @@ export function createKernelService(
           console.warn("[linux] vnet attach failed — guest will have no network:", e);
           h.net.setLinkUp(false);
         }
+        // Reaching the internet (nix substituting from nix-wasm.cachix.org over
+        // its own TCP/IP, nix-wasm#82) is handled by the network stack itself:
+        // the first off-LAN name lookup pops a one-time "Connect to the Internet?"
+        // consent prompt and brings wan0 up (js/vnet — on-demand dial, shared by
+        // every guest). Nothing Linux-specific to do here.
       }
       return h;
     })();

@@ -58,37 +58,17 @@ import {
   type Keyframes,
 } from "./style-rule.ts";
 import { snapWithElastic } from "./drag-math.ts";
+// #627 Phase 2: the toolkit's DOM writes route through the platform node
+// handle (`El`) instead of touching `HTMLElement` directly. `Widget` owns one
+// `El` per element; the core write path (style/class/text/attr/children/events/
+// adopted-sheets) delegates to it. `adoptMicroSheet` moved into platform with
+// the rest of the constructable-sheet capability.
+import { createEl, type El } from "../platform/dom.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
 
 type Dispose = () => void;
-
-// Per-root adopted micro-sheets (Widget.rootCss). Keyed by css text; each
-// sheet is constructed once and adopted at most once per shadow root (or the
-// document, for body-mounted floaters).
-const microSheets = new Map<string, CSSStyleSheet>();
-const microAdopted = new WeakMap<Node, Set<string>>();
-// Returns whether the sheet is (now) adopted into the element's root —
-// false while the element hasn't landed in a shadow root / the document yet,
-// so the caller knows to try again later (see rootCss).
-function adoptMicroSheet(el: Element, css: string): boolean {
-  const root = el.getRootNode();
-  if (!(root instanceof ShadowRoot) && root !== document) return false;
-  let seen = microAdopted.get(root);
-  if (!seen) microAdopted.set(root, (seen = new Set()));
-  if (seen.has(css)) return true;
-  seen.add(css);
-  let sheet = microSheets.get(css);
-  if (!sheet) {
-    sheet = new CSSStyleSheet();
-    sheet.replaceSync(css);
-    microSheets.set(css, sheet);
-  }
-  const target = root instanceof ShadowRoot ? root : document;
-  target.adoptedStyleSheets = [...target.adoptedStyleSheets, sheet];
-  return true;
-}
 
 // Same "wait for a real root, then adopt, retry" shape as adoptMicroSheet
 // above, but for IconGrid's marquee/rename micro-sheet specifically — it
@@ -306,7 +286,16 @@ export type StyleRefinement = {
 const GROUP_CLASS = "group";
 
 export class Widget {
-  readonly el: HTMLElement;
+  // The platform node handle backing this widget. All of the base class's DOM
+  // writes go through it (#627 Phase 2). `el` is a TRANSITIONAL raw accessor
+  // (see El's header): widget subclasses that reach the native element, the
+  // toolkit's own intricate DOM bits (the drag loop, getComputedStyle,
+  // getBoundingClientRect), and the boundary files that read `widget.el` still
+  // use it, and it shrinks to zero across the port.
+  protected readonly node: El;
+  get el(): HTMLElement {
+    return this.node.raw;
+  }
   protected disposers: Dispose[] = [];
 
   // Style layers — same shape/capture mechanism as before (a flat prop→value
@@ -338,7 +327,7 @@ export class Widget {
   private _transitionClass: string | null = null;
 
   constructor(tag: string) {
-    this.el = document.createElement(tag);
+    this.node = createEl(tag);
   }
 
   // Run `fn`'s style setters against an overlay layer instead of the base.
@@ -366,8 +355,8 @@ export class Widget {
     if (this._statefulProps.has(prop)) return;
     this._statefulProps.add(prop);
     if (prop in this._base) {
-      this.el.style.removeProperty(prop);
-      this.el.style.setProperty(`--tk-v-${prop}`, this._base[prop]);
+      this.node.clearStyle(prop);
+      this.node.style(`--tk-v-${prop}`, this._base[prop]);
     }
   }
   // Rebuild (or drop) this widget's compiled pseudo-state class from the
@@ -412,18 +401,18 @@ export class Widget {
 
     const cls = styleRule(styleObj);
     if (cls === this._stateClass) return;
-    if (this._stateClass) this.el.classList.remove(this._stateClass);
-    this.el.classList.add(cls);
+    if (this._stateClass) this.node.removeClass(this._stateClass);
+    this.node.addClass(cls);
     this._stateClass = cls;
   }
 
   // ── structure ──
   text(s: string): this {
-    this.el.textContent = s;
+    this.node.text(s);
     return this;
   }
   child(w: Widget): this {
-    this.el.appendChild(w.el);
+    this.node.append(w.node);
     this.disposers.push(() => w.dispose());
     return this;
   }
@@ -432,7 +421,7 @@ export class Widget {
     return this;
   }
   cls(name: string): this {
-    this.el.classList.add(name);
+    this.node.addClass(name);
     return this;
   }
 
@@ -466,9 +455,9 @@ export class Widget {
       // changes, only the var's live value does — this is what makes a
       // later `bindStyle`-driven update (e.g. Dot.bindColor) work exactly
       // like a plain inline write would have, even for a stateful prop.
-      this.el.style.setProperty(`--tk-v-${prop}`, value);
+      this.node.style(`--tk-v-${prop}`, value);
     } else {
-      this.el.style.setProperty(prop, value);
+      this.node.style(prop, value);
     }
     return this;
   }
@@ -483,8 +472,8 @@ export class Widget {
       return this;
     }
     delete this._base[prop];
-    if (this._statefulProps.has(prop)) this.el.style.removeProperty(`--tk-v-${prop}`);
-    else this.el.style.removeProperty(prop);
+    if (this._statefulProps.has(prop)) this.node.clearStyle(`--tk-v-${prop}`);
+    else this.node.clearStyle(prop);
     return this;
   }
   bg(v: string): this {
@@ -692,11 +681,7 @@ export class Widget {
     // they were the first WindowSurface on the page (the mobile-boot
     // warning dialog). Keep observing until the element has landed in a
     // real root and adoption actually succeeded.
-    const ro = new ResizeObserver(() => {
-      if (adoptMicroSheet(this.el, css)) ro.disconnect();
-    });
-    ro.observe(this.el);
-    this.disposers.push(() => ro.disconnect());
+    this.disposers.push(this.node.adoptWhenRooted(css));
     return this;
   }
   /** display:inline-flex + centered items — a button/chip sitting in text
@@ -855,8 +840,8 @@ export class Widget {
   transition(props: string, ms = 200, ease = "ease"): this {
     const cls = styleRule({ transition: transitionValue(props, ms, ease) });
     if (cls === this._transitionClass) return this;
-    if (this._transitionClass) this.el.classList.remove(this._transitionClass);
-    this.el.classList.add(cls);
+    if (this._transitionClass) this.node.removeClass(this._transitionClass);
+    this.node.addClass(cls);
     this._transitionClass = cls;
     return this;
   }
@@ -1031,8 +1016,7 @@ export class Widget {
 
   // ── events (auto-disposed) ──
   on(event: string, handler: (e: Event) => void): this {
-    this.el.addEventListener(event, handler);
-    this.disposers.push(() => this.el.removeEventListener(event, handler));
+    this.disposers.push(this.node.on(event, handler));
     return this;
   }
   onClick(fn: (e: ClickInfo) => void): this {
@@ -1163,7 +1147,7 @@ export class Widget {
 
   /** Set a DOM attribute (ARIA roles/labels, autocomplete, …). */
   attr(name: string, value: string): this {
-    this.el.setAttribute(name, value);
+    this.node.attr(name, value);
     return this;
   }
   /** Reactive attribute: string sets, null removes (disabled/hidden-style
@@ -1172,8 +1156,8 @@ export class Widget {
     this.disposers.push(
       effect(() => {
         const v = src.get();
-        if (v == null) this.el.removeAttribute(name);
-        else this.el.setAttribute(name, v);
+        if (v == null) this.node.removeAttr(name);
+        else this.node.attr(name, v);
       }),
     );
     return this;
@@ -1183,7 +1167,7 @@ export class Widget {
    *  "=" or "%"). In GPUI an id also persists interaction state across
    *  re-renders; here the tree is retained so it's an identity/anchor hook. */
   id(name: string): this {
-    this.el.setAttribute("data-id", name);
+    this.node.attr("data-id", name);
     return this;
   }
   /** Attach a hover tooltip via the host-registered provider (see
@@ -1219,7 +1203,7 @@ export class Widget {
    *  with no shared signal. Pure CSS (`.group:hover <descendant-class>`) —
    *  stamps the literal `group` class, no listeners. */
   group(): this {
-    this.el.classList.add(GROUP_CLASS);
+    this.node.addClass(GROUP_CLASS);
     return this;
   }
   /** Style applied while this widget's nearest `.group()` ancestor is hovered
@@ -1248,7 +1232,7 @@ export class Widget {
     this.capture(this._selected, fn);
     this.disposers.push(
       effect(() => {
-        this.el.classList.toggle("is-selected", src.get());
+        this.node.toggleClass("is-selected", src.get());
       }),
     );
     return this;
@@ -1290,7 +1274,7 @@ export class Widget {
   bindText(src: ReadSignal<string>): this {
     this.disposers.push(
       effect(() => {
-        this.el.textContent = src.get();
+        this.node.text(src.get());
       }),
     );
     return this;
@@ -1300,7 +1284,7 @@ export class Widget {
   bindHidden(src: ReadSignal<boolean>): this {
     this.disposers.push(
       effect(() => {
-        (this.el as HTMLElement).hidden = src.get();
+        this.node.setHidden(src.get());
       }),
     );
     return this;
@@ -1308,7 +1292,7 @@ export class Widget {
   bindClass(name: string, src: ReadSignal<boolean>): this {
     this.disposers.push(
       effect(() => {
-        this.el.classList.toggle(name, src.get());
+        this.node.toggleClass(name, src.get());
       }),
     );
     return this;
@@ -1338,7 +1322,7 @@ export class Widget {
   dispose(): void {
     for (const d of this.disposers) d();
     this.disposers = [];
-    this.el.remove();
+    this.node.remove();
   }
 }
 

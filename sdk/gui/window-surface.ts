@@ -1532,23 +1532,27 @@ export class WindowSurface extends Box {
   // ── Activation (pointerdown → activate, minus cross-window arbitration) ──
   private wireActivation(): void {
     let swallowClick = false;
-    this.el.addEventListener("pointerdown", (e) => {
-      const t = e.target as HTMLElement;
-      if (t.closest(".tkw-btn--close, .tkw-btn--min, .tkw-btn--collapse")) return;
-      const wasInactive = !this.el.classList.contains("active");
-      this.activate();
-      if (wasInactive && !t.closest(".tk-window-titlebar")) swallowClick = true;
-    });
-    this.el.addEventListener(
-      "click",
-      (e) => {
-        if (swallowClick) {
-          e.preventDefault();
-          e.stopPropagation();
-          swallowClick = false;
-        }
-      },
-      true,
+    this.own(
+      this.node.onDelegated("pointerdown", (t) => {
+        if (t.closest(".tkw-btn--close, .tkw-btn--min, .tkw-btn--collapse")) return;
+        const wasInactive = !this.node.hasClass("active");
+        this.activate();
+        if (wasInactive && !t.closest(".tk-window-titlebar")) swallowClick = true;
+      }),
+    );
+    // Capture phase: the swallow guard must beat the app's own click handlers.
+    this.own(
+      this.node.onDelegated(
+        "click",
+        (_t, e) => {
+          if (swallowClick) {
+            e.preventDefault();
+            e.stopPropagation();
+            swallowClick = false;
+          }
+        },
+        { capture: true },
+      ),
     );
   }
 

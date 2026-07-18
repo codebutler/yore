@@ -38,6 +38,16 @@ import { readBlob, write as vfsWrite } from "../../vfs/index.ts";
 import * as vfs from "../../vfs/index.ts";
 import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
+import {
+  createSockServicer,
+  createSockSab,
+  type SockServicer,
+  type NetBackend,
+  type SockStream,
+} from "./worker/winsock.ts";
+import { WispClient, WISP_CLOSE } from "../../vnet/wan/wisp-client.ts";
+import { loadWanPrefs } from "../../vnet/wan/config.ts";
+import { getProvider, DEFAULT_PROVIDER_ID } from "../../vnet/wan/providers.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
 import { buildGuestFrame } from "./view.ts";
 import {
@@ -164,6 +174,11 @@ export function createWineWorkerDriver(
   // edited in another app) — called at teardown so the closures don't leak.
   let unsubExeCache: (() => void) | null = null;
   let unsubHostCache: (() => void) | null = null;
+  // Wine usermode socket egress: the servicer the worker's SyncSockClient blocks
+  // on, driven against a lazily-resolved Wisp uplink. Both null unless the
+  // Internet uplink was enabled when this guest launched.
+  let netServicer: SockServicer | null = null;
+  let wispClient: WispClient | null = null;
   let primaryAssigned = false;
   const views = new Map<number, ShellView>();
   let bootSettle: { resolve: () => void; reject: (err: Error) => void } | null = null;
@@ -1111,7 +1126,9 @@ export function createWineWorkerDriver(
         // progress, so reset the watchdog beat so a slow op never looks like a
         // hang. Stays wired after teardown so the shutdown flush drains.
         lastBeat = performance.now();
-        void (m.drive === "z" ? hostServicer : servicer)?.service();
+        void (
+          m.drive === "z" ? hostServicer : m.drive === "net" ? netServicer : servicer
+        )?.service();
         break;
       case "storage-set":
         // Registry/INI write-through — validate the prefix main-side so a
@@ -1232,6 +1249,17 @@ export function createWineWorkerDriver(
         if (e.path) hostBacking.invalidatePath(e.path);
       });
 
+      // Wine usermode socket egress (winsock → Wisp): wire it only when the
+      // Internet uplink (settings-network) is on. The worker's SyncSockClient
+      // blocks on netSab; we service it against a Wisp client resolved from the
+      // same provider the control panel configures. Off ⇒ no netSab ⇒ guest
+      // sockets fail as before.
+      let netSab: SharedArrayBuffer | undefined;
+      if (loadWanPrefs().enabled) {
+        netSab = createSockSab();
+        netServicer = createSockServicer(netSab, makeWispBackend());
+      }
+
       // Native mode: the guest screen == the real pc desktop, kept in sync
       // across viewport resizes (future maximizes fill the new size).
       const screen = native ? desktopSize() : { w: GUEST_W, h: GUEST_H };
@@ -1255,6 +1283,7 @@ export function createWineWorkerDriver(
         mirror: !!input.mirrorDir,
         sab,
         hostSab,
+        netSab,
         mode,
         screen,
         wasmModule: cachedWasmModule,
@@ -1307,10 +1336,52 @@ export function createWineWorkerDriver(
     return true;
   }
 
+  /** A NetBackend backed by a lazily-resolved Wisp uplink — the SAME provider
+   *  the Internet control panel configures. The WispClient is built on the
+   *  FIRST connect(), so a Puter token / provider resolve only runs when the
+   *  guest actually opens a socket (and a resolve failure surfaces as a connect
+   *  error, not a boot failure). */
+  function makeWispBackend(): NetBackend {
+    let clientReady: Promise<WispClient> | null = null;
+    const getClient = (): Promise<WispClient> =>
+      (clientReady ??= (async () => {
+        const prefs = loadWanPrefs();
+        const provider = getProvider(prefs.provider) ?? getProvider(DEFAULT_PROVIDER_ID)!;
+        const resolved = await provider.resolve(prefs.credentials);
+        wispClient = new WispClient({
+          url: resolved.url,
+          wispVersion: resolved.wispVersion,
+          auth: resolved.auth,
+        });
+        return wispClient;
+      })());
+    return {
+      async connect(host, port) {
+        const client = await getClient();
+        const stream = client.open("tcp", host, port);
+        const s: SockStream = {
+          send: (b) => stream.send(b),
+          close: () => stream.close(),
+          onData: null,
+          onClose: null,
+        };
+        stream.onData = (b) => s.onData?.(b);
+        // A non-voluntary Wisp close is a network reset → surface as error so
+        // the guest's recv returns WSAECONNRESET rather than a clean EOF.
+        stream.onClose = (reason) => s.onClose?.(reason !== WISP_CLOSE.VOLUNTARY);
+        return s;
+      },
+    };
+  }
+
   function teardown(): void {
     if (tornDown) return;
     tornDown = true;
     disarmWatchdog();
+    netServicer?.closeAll();
+    wispClient?.destroy();
+    netServicer = null;
+    wispClient = null;
     if (clipHostWatch) {
       clearInterval(clipHostWatch);
       clipHostWatch = null;

@@ -1299,9 +1299,14 @@ export function createWineDriver(
 
       // Clipboard bridge: mirror the guest EDIT clipboard ↔ pc's clipboard.
       // 250ms is imperceptible for copy→paste and cheap (a couple of export
-      // reads); it seeds an existing pc clipboard into the guest on the first
-      // tick so a pre-copied pc text is immediately pasteable.
-      clipLastSynced = normalizeNewlines(getClipboardText());
+      // reads). Seed lastSynced EMPTY (not the current pc clipboard): with the
+      // pc text recorded as already-synced, decideClipboardSync returns "none"
+      // for it (host === lastSynced) and it never reaches the guest buffer, so
+      // Paste stays greyed and Ctrl+V pastes nothing. Empty means the first
+      // tick sees host !== "" → "toGuest" and pushes a pre-copied pc text into
+      // the guest, so it's immediately pasteable (matches the worker runner,
+      // whose clipLastSynced also starts "").
+      clipLastSynced = "";
       clipWatch = setInterval(syncClipboardOnce, 250);
 
       const exitReason = (): string => {

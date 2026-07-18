@@ -58,6 +58,25 @@ next launch with no rebuild.
   /Home, live) is served app-side by `js/apps/wine/live-fs.ts`'s findFirstFile
   hydration — this patch is only the dialog UI. Additive; re-add by hand from
   the diff if it ever fails to apply after an upstream change.
+- **`edit-menu-enable.patch`** (pc issue #659 follow-up) — makes the standard
+  Edit menu commands (Cut/Copy/Paste/Delete/Select All) actually work in a
+  plain `CreateWindow("EDIT")` host like Notepad, where upstream left them
+  permanently greyed and inert. Two upstream gaps: (1) no WM_INITMENUPOPUP
+  enable-state pass, so the items kept whatever grayed flag the template built;
+  (2) `edit_command_target` located the target edit via a WND_RECORDS class
+  scan (`ctrl_table_get_class == 2`) that only finds dialog-registered controls
+  — Notepad's edit isn't one, so menu commands resolved to nothing (Ctrl+C
+  worked only because it routes through `$focus_hwnd` directly). The patch:
+  tracks the last edit to hold focus (`$last_focus_edit`, set in the edit
+  WM_SETFOCUS handler — it survives the focus loss opening the menu bar
+  causes); adds `$resolve_edit_target` (focused edit → last-focused edit →
+  scan) used by both dispatch and a new `$menu_refresh_edit_enable` that
+  reflects live selection/clipboard state onto the grayed bits each time a menu
+  opens (`$menu_blob_set_gray`, the bit1 analog of the existing
+  `$menu_blob_set_check`). Touches `src/{01-header,09c3-controls,09c5-menu,
+  10-helpers}.wat`; disjoint from `clipboard-exports.patch`. NB: an hwnd is not
+  a 0/1 boolean, so guard it with a plain `if`, never `(i32.and hwnd cond)` —
+  an even handle (0x10002 & 1 == 0) silently drops out of a bitwise-and.
 
 ## Refresh
 

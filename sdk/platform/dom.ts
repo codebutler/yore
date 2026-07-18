@@ -1,0 +1,374 @@
+// sdk/platform/dom.ts — the node-handle primitive (#627 Phase 2, opener).
+//
+// #627's architecture: `sdk/platform/` is the ONLY layer allowed to touch the
+// DOM; `sdk/gui/` (the toolkit) and every program above it compose platform
+// primitives through OPAQUE HANDLES and never name a lib-dom type. This module
+// is the first and most foundational primitive — the one the whole toolkit
+// hangs off, since every widget is ultimately a styled element with children
+// and event handlers.
+//
+// `El` wraps a single DOM element and exposes the exact, closed set of writes
+// the toolkit's `Widget` base performs on it (inventoried from toolkit.ts: a
+// style setter, class/attr/text mutators, child append, an auto-disposing
+// event listener, and adopted-sheet plumbing). The toolkit's ~50 fluent style
+// methods all funnel through `Widget.set()`, so routing that one method through
+// `El.style()` moves the bulk of the toolkit's DOM writes behind this handle in
+// a single move.
+//
+// TRANSITION NOTE (`raw`): the boundary is not enforced yet. `El.raw` exposes
+// the underlying `HTMLElement` for the DOM-boundary code that hasn't migrated —
+// the toolkit's own intricate bits (the pointer-drag loop, `getComputedStyle`,
+// `getBoundingClientRect`), the widget subclasses that reach the native element
+// (`Input`/`Canvas`/…), and the future-platform files (`surface.ts`,
+// `window-surface.ts`, `menu.ts`, `gui-app.ts`) that read `widget.el`. Each of
+// those is migrated in a later phase; `raw` shrinks to zero and is removed when
+// the no-DOM gate flips `sdk/gui/` (Phase 6). Until then, `raw` keeps the tree
+// green while the write path is rerouted through the handle.
+//
+// Named `El` (not `Node`) deliberately: this file compiles with the `dom` lib,
+// where `Node` is a global DOM type — a class named `Node` here would shadow it.
+
+export type Dispose = () => void;
+
+/** A layout rectangle, in CSS pixels relative to the viewport — the DOM-free
+ *  shape of `getBoundingClientRect()`. The toolkit anchors menus/click-info to
+ *  these bounds without ever naming `DOMRect`. */
+export interface Rect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A single pointer observation delivered by `El.onDrag` — plain data, never a
+ *  raw `PointerEvent` (the toolkit and everything above it are DOM-free). */
+export interface PointerSample {
+  readonly pointerId: number;
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly pointerType: "mouse" | "touch" | "pen";
+}
+
+/** Options for `El.onDrag` — the one pointer-capture drag loop. Callbacks
+ *  receive `PointerSample`s; the caller layers axis/snap/delta domain logic on
+ *  top. `ignoreSelector` skips a pointerdown that originates on a matching
+ *  descendant (an interactive control inside a drag surface); `cursor` is
+ *  applied to the drag surface for the gesture's duration. */
+export interface DragMechanics {
+  readonly ignoreSelector?: string;
+  readonly cursor?: string;
+  onStart?(p: PointerSample): void;
+  onMove(p: PointerSample): void;
+  onEnd?(p: PointerSample): void;
+}
+
+// ── adopted micro-sheets ─────────────────────────────────────────────────
+// The few CSS-only features inline styles can't express — `@keyframes`,
+// pseudo-elements, and rules keyed on classes a DOM-owning module toggles.
+// Moved here from toolkit.ts: constructing/adopting a `CSSStyleSheet` is a
+// native capability, so it lives in platform. Keyed by css text; each sheet is
+// constructed once and adopted at most once per shadow root (or the document,
+// for body-mounted floaters).
+const microSheets = new Map<string, CSSStyleSheet>();
+const microAdopted = new WeakMap<Node, Set<string>>();
+
+// Returns whether the sheet is (now) adopted into the element's root — false
+// while the element hasn't landed in a shadow root / the document yet, so the
+// caller knows to try again later (see `El.adoptWhenRooted`).
+export function adoptMicroSheet(el: Element, css: string): boolean {
+  const root = el.getRootNode();
+  if (!(root instanceof ShadowRoot) && root !== document) return false;
+  let seen = microAdopted.get(root);
+  if (!seen) microAdopted.set(root, (seen = new Set()));
+  if (seen.has(css)) return true;
+  seen.add(css);
+  let sheet = microSheets.get(css);
+  if (!sheet) {
+    sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    microSheets.set(css, sheet);
+  }
+  const target = root instanceof ShadowRoot ? root : document;
+  target.adoptedStyleSheets = [...target.adoptedStyleSheets, sheet];
+  return true;
+}
+
+// ── the node handle ──────────────────────────────────────────────────────
+export class El {
+  /** TRANSITIONAL raw element access — see the module header. Not part of the
+   *  DOM-free contract; shrinks to zero across the port. New callers should use
+   *  the methods below, never `raw`. */
+  readonly raw: HTMLElement;
+
+  constructor(tag: string) {
+    this.raw = document.createElement(tag);
+  }
+
+  // ── styling ──
+  /** Set an inline style property (or a `--custom` property — the toolkit's
+   *  `--tk-v-*` state-value indirection sets those through here too). */
+  style(prop: string, value: string): void {
+    this.raw.style.setProperty(prop, value);
+  }
+  clearStyle(prop: string): void {
+    this.raw.style.removeProperty(prop);
+  }
+
+  // ── text / classes / attributes ──
+  text(s: string): void {
+    this.raw.textContent = s;
+  }
+  addClass(c: string): void {
+    this.raw.classList.add(c);
+  }
+  removeClass(c: string): void {
+    this.raw.classList.remove(c);
+  }
+  toggleClass(c: string, on: boolean): void {
+    this.raw.classList.toggle(c, on);
+  }
+  attr(name: string, value: string): void {
+    this.raw.setAttribute(name, value);
+  }
+  removeAttr(name: string): void {
+    this.raw.removeAttribute(name);
+  }
+  /** The `hidden` DOM property (bindHidden) — distinct from `display:none` so a
+   *  later inline `display` can still win, matching the toolkit's intent. */
+  setHidden(on: boolean): void {
+    this.raw.hidden = on;
+  }
+
+  // ── structure ──
+  append(child: El): void {
+    this.raw.appendChild(child.raw);
+  }
+  /** Insert `child` immediately before the existing child `ref` (a reactive
+   *  list that keeps a trailing widget pinned last). */
+  insertBefore(child: El, ref: El): void {
+    this.raw.insertBefore(child.raw, ref.raw);
+  }
+  /** Insert `child` as the first child (a header band pushed above existing
+   *  content). */
+  prepend(child: El): void {
+    this.raw.insertBefore(child.raw, this.raw.firstChild);
+  }
+  remove(): void {
+    this.raw.remove();
+  }
+
+  // ── events (caller owns the returned disposer) ──
+  on(event: string, handler: (e: Event) => void): Dispose {
+    this.raw.addEventListener(event, handler);
+    return () => this.raw.removeEventListener(event, handler);
+  }
+  /** Synthesize a click (a keyboard Enter/Space forwarding to the element's
+   *  own click handler, so the same path runs whether clicked or key-fired). */
+  click(): void {
+    this.raw.click();
+  }
+
+  // ── form controls ──
+  // The live value/checked properties do NOT reflect to content attributes
+  // (once the user edits, `getAttribute` is stale), so these are genuine
+  // property accessors — the reason a form field can't ride on `attr` alone.
+  // `disabled`/`readonly` DO reflect, so those toggle the content attribute
+  // (behaviorally identical, and it keeps the cast surface minimal).
+  /** The control's current value (input / textarea / select / range). */
+  getValue(): string {
+    return (this.raw as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value;
+  }
+  setValue(v: string): void {
+    (this.raw as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value = v;
+  }
+  /** The live checked state (checkbox / radio). */
+  getChecked(): boolean {
+    return (this.raw as HTMLInputElement).checked;
+  }
+  setChecked(on: boolean): void {
+    (this.raw as HTMLInputElement).checked = on;
+  }
+  setDisabled(on: boolean): void {
+    if (on) this.raw.setAttribute("disabled", "");
+    else this.raw.removeAttribute("disabled");
+  }
+  setReadOnly(on: boolean): void {
+    if (on) this.raw.setAttribute("readonly", "");
+    else this.raw.removeAttribute("readonly");
+  }
+  hasAttr(name: string): boolean {
+    return this.raw.hasAttribute(name);
+  }
+  focus(): void {
+    this.raw.focus();
+  }
+  blur(): void {
+    this.raw.blur();
+  }
+  /** Select the whole value (input / textarea) — the "rename this" affordance. */
+  selectAll(): void {
+    (this.raw as HTMLInputElement | HTMLTextAreaElement).select();
+  }
+  /** Place the selection/caret at [start, end] (input / textarea) — caret-to-end
+   *  after an autofocus. */
+  setSelectionRange(start: number, end: number): void {
+    (this.raw as HTMLInputElement | HTMLTextAreaElement).setSelectionRange(start, end);
+  }
+  /** The rendered content height (textarea auto-grow measures this against a
+   *  max, then sets an explicit height). */
+  scrollHeight(): number {
+    return this.raw.scrollHeight;
+  }
+  /** Layout content-box width, in CSS px (a chunky progress bar snapping its
+   *  fill to whole blocks needs the live inner width). */
+  clientWidth(): number {
+    return this.raw.clientWidth;
+  }
+
+  // ── <progress> reads ──
+  // `.value`/`.position` are computed native reads with no attribute mirror
+  // (position is value/max, or -1 when indeterminate), so a progress bar's
+  // state queries go through these rather than `getValue`/`attr`.
+  progressValue(): number {
+    return (this.raw as HTMLProgressElement).value;
+  }
+  progressPosition(): number {
+    return (this.raw as HTMLProgressElement).position;
+  }
+
+  // ── measurement / layout reads ──
+  /** This element's layout box, viewport-relative (getBoundingClientRect). */
+  measure(): Rect {
+    const r = this.raw.getBoundingClientRect();
+    return {
+      left: r.left,
+      top: r.top,
+      right: r.right,
+      bottom: r.bottom,
+      width: r.width,
+      height: r.height,
+    };
+  }
+  /** A resolved computed-style property (e.g. the live `grid-template-columns`
+   *  track list). */
+  computedStyle(prop: string): string {
+    return getComputedStyle(this.raw).getPropertyValue(prop);
+  }
+  /** Force a synchronous layout flush (read `offsetHeight`) so a just-applied
+   *  inline style is committed before the next mutation — the transition
+   *  `from`-state trick. */
+  reflow(): void {
+    void this.raw.offsetHeight;
+  }
+  /** Observe the element's content box; `fn(w, h)` fires on layout changes in
+   *  CSS px. Owns the observer; the returned disposer stops it. */
+  observeSize(fn: (w: number, h: number) => void): Dispose {
+    const ro = new ResizeObserver(() => fn(this.raw.clientWidth, this.raw.clientHeight));
+    ro.observe(this.raw);
+    return () => ro.disconnect();
+  }
+
+  // ── scrolling ──
+  /** Scroll the nearest scrollable ancestor just enough to reveal this element. */
+  scrollIntoViewNearest(): void {
+    this.raw.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  /** Reveal the i-th child — index-based so keyboard nav needn't hold child
+   *  handles (the model index is the address). */
+  scrollChildIntoViewNearest(i: number): void {
+    this.raw.children[i]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  /** Set this element's own vertical scroll offset directly. */
+  setScrollTop(top: number): void {
+    this.raw.scrollTop = top;
+  }
+
+  // ── pointer-drag (the one capture loop) ──
+  /** pointerdown → pointer capture → per-move samples → pointerup/cancel
+   *  release, on THIS element as the drag surface. Capture keeps move/end
+   *  arriving even if the pointer leaves the surface — no document listeners.
+   *  A second pointerdown mid-drag is ignored (single-pointer gestures). The
+   *  caller gets plain `PointerSample`s and layers its own axis/snap/delta
+   *  logic; all the DOM (capture, cursor, ignore-selector, preventDefault)
+   *  lives here. Returns a disposer that detaches everything. */
+  onDrag(opts: DragMechanics): Dispose {
+    let active: { pointerId: number; prevCursor: string } | null = null;
+    const sample = (pe: PointerEvent): PointerSample => ({
+      pointerId: pe.pointerId,
+      clientX: pe.clientX,
+      clientY: pe.clientY,
+      shift: pe.shiftKey,
+      alt: pe.altKey,
+      pointerType:
+        pe.pointerType === "touch" || pe.pointerType === "pen" ? pe.pointerType : "mouse",
+    });
+    const onMove = (ev: Event) => {
+      const pe = ev as PointerEvent;
+      if (!active || pe.pointerId !== active.pointerId) return;
+      opts.onMove(sample(pe));
+    };
+    const onEnd = (ev: Event) => {
+      const pe = ev as PointerEvent;
+      if (!active || pe.pointerId !== active.pointerId) return;
+      const s = sample(pe);
+      if (this.raw.hasPointerCapture(pe.pointerId)) this.raw.releasePointerCapture(pe.pointerId);
+      if (opts.cursor) this.raw.style.cursor = active.prevCursor;
+      active = null;
+      this.raw.removeEventListener("pointermove", onMove);
+      this.raw.removeEventListener("pointerup", onEnd);
+      this.raw.removeEventListener("pointercancel", onEnd);
+      opts.onEnd?.(s);
+    };
+    const onStart = (ev: Event) => {
+      const pe = ev as PointerEvent;
+      if (pe.button !== 0 || active) return;
+      if (opts.ignoreSelector) {
+        const sel = opts.ignoreSelector;
+        if (pe.composedPath().some((el) => el instanceof Element && el.matches(sel))) return;
+      }
+      pe.preventDefault();
+      const prevCursor = this.raw.style.cursor;
+      if (opts.cursor) this.raw.style.cursor = opts.cursor;
+      this.raw.setPointerCapture(pe.pointerId);
+      active = { pointerId: pe.pointerId, prevCursor };
+      this.raw.addEventListener("pointermove", onMove);
+      this.raw.addEventListener("pointerup", onEnd);
+      this.raw.addEventListener("pointercancel", onEnd);
+      opts.onStart?.(sample(pe));
+    };
+    this.raw.addEventListener("pointerdown", onStart);
+    return () => {
+      this.raw.removeEventListener("pointerdown", onStart);
+      this.raw.removeEventListener("pointermove", onMove);
+      this.raw.removeEventListener("pointerup", onEnd);
+      this.raw.removeEventListener("pointercancel", onEnd);
+    };
+  }
+
+  // ── adopted sheets ──
+  /** Adopt a micro-sheet into this element's containing root right now; returns
+   *  false if it hasn't landed in a shadow root / the document yet. */
+  adopt(css: string): boolean {
+    return adoptMicroSheet(this.raw, css);
+  }
+  /** Adopt a micro-sheet as soon as the element lands in a real root, retrying
+   *  until it does (Chromium delivers an initial ResizeObserver callback even
+   *  for a detached element, so a one-shot would miss widgets built detached —
+   *  e.g. a modal built in a fragment then moved into its host). Owns the
+   *  observer; the returned disposer stops it. */
+  adoptWhenRooted(css: string): Dispose {
+    const ro = new ResizeObserver(() => {
+      if (adoptMicroSheet(this.raw, css)) ro.disconnect();
+    });
+    ro.observe(this.raw);
+    return () => ro.disconnect();
+  }
+}
+
+export function createEl(tag: string): El {
+  return new El(tag);
+}

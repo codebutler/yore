@@ -68,13 +68,22 @@ export function validateConfig(cfg: VnetConfig) {
   }
 }
 
-export function dhcpServeOptions(cfg: VnetConfig) {
+/**
+ * DHCP serve options. The `router` (option 3, the guest's default gateway) can
+ * be advertised separately from the DHCP server identity + DNS, which stay at
+ * the lwIP gateway: when the wan uplink is up we point the default route at
+ * wan0 (10.0.2.2) so off-LAN traffic reaches the slirp, while DNS/9P/services
+ * stay at 10.0.2.1. `@tcpip/dhcp` writes option 3 from `router` and option 54
+ * from `serverIdentifier` independently, so this is a plain field override.
+ * @param {{ router?: string }} [opts] override the advertised default gateway
+ */
+export function dhcpServeOptions(cfg: VnetConfig, opts: { router?: string } = {}) {
   const { ip: gw, netmask } = parseCidr(cfg.gatewayCidr);
   return {
     leaseRange: { start: cfg.dhcpStart, end: cfg.dhcpEnd },
     serverIdentifier: gw,
     netmask,
-    router: gw,
+    router: opts.router ?? gw,
     dnsServers: cfg.dnsServers,
   };
 }

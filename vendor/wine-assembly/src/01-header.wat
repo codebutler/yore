@@ -837,6 +837,13 @@
   ;; to have populated client-rect globals before they look at them.
   (global $createwnd_implicit_show (mut i32) (i32.const 0))
   (global $focus_hwnd (mut i32) (i32.const 0))
+  ;; Most-recent EDIT control (class 2) to hold the keyboard focus. Menu
+  ;; commands (Edit▸Cut/Copy/Paste/Delete/Select All) and the popup enable-state
+  ;; refresh route through this: opening a menu bar can move $focus_hwnd off the
+  ;; edit before the command fires, and the WND_RECORDS visibility scan does not
+  ;; rediscover every app's edit (Notepad's is invisible to it), so we remember
+  ;; the edit that WM_SETFOCUS last landed on. Cleared when that window dies.
+  (global $last_focus_edit (mut i32) (i32.const 0))
   (global $clipboard_format_counter (mut i32) (i32.const 0xBFFF))
   (global $guid_counter (mut i32) (i32.const 0))
   ;; waveOut audio state

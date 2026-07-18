@@ -1564,13 +1564,34 @@
       (br $scan)))
     (i32.const 0))
 
+  ;; Resolve the EDIT control (class 2) that clipboard-style commands act on,
+  ;; with NO side effects (safe to call while a menu popup is being painted).
+  ;; Preference order: the focused edit; then the edit that most recently held
+  ;; focus, if it is still a live, visible edit (opening the menu bar moves the
+  ;; real focus off it before the command fires); then a WND_RECORDS visibility
+  ;; scan (which does not rediscover every app's edit — e.g. Notepad's).
+  (func $resolve_edit_target (result i32)
+    ;; NB: guard each hwnd with a plain `if` — an hwnd is not a 0/1 boolean, so
+    ;; `(i32.and hwnd cond)` is a BITWISE and (0x10002 & 1 == 0) and silently
+    ;; drops even-valued handles. Combine the two 0/1 predicates with i32.and.
+    (if (global.get $focus_hwnd)
+      (then
+        (if (i32.eq (call $ctrl_table_get_class (global.get $focus_hwnd)) (i32.const 2))
+          (then (return (global.get $focus_hwnd))))))
+    (if (global.get $last_focus_edit)
+      (then
+        (if (i32.and
+              (i32.eq (call $ctrl_table_get_class (global.get $last_focus_edit)) (i32.const 2))
+              (call $wnd_is_effectively_visible (global.get $last_focus_edit)))
+          (then (return (global.get $last_focus_edit))))))
+    (call $wnd_first_visible_control_class (i32.const 2)))
+
   (func $edit_command_target (result i32)
     (local $target i32)
-    (if (i32.and
-          (global.get $focus_hwnd)
-          (i32.eq (call $ctrl_table_get_class (global.get $focus_hwnd)) (i32.const 2)))
-      (then (return (global.get $focus_hwnd))))
-    (local.set $target (call $wnd_first_visible_control_class (i32.const 2)))
+    (local.set $target (call $resolve_edit_target))
+    ;; Leave the resolved edit focused so the WM_* command lands on an active
+    ;; control (Win32 returns focus to it once the menu closes). $set_focus
+    ;; no-ops when it is already the focus, so this is free in the common case.
     (if (local.get $target) (then (call $set_focus (local.get $target))))
     (local.get $target))
 

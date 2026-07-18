@@ -21,11 +21,11 @@ see the plan's "Global Constraints".
 
 ## What was ported, and into what
 
-| pc file | ported from | notes |
-|---|---|---|
-| `codecs.ts` | `fake_network.js` | `parse_/write_` eth/ipv4/tcp/udp/arp/icmp, `calc_inet_checksum`, `GrowableRingbuffer`, `create_eth_encoder_buf`, `make_packet`. Converted to strict TS + camelCase; **dropped** the DHCP/DNS/NTP sub-protocol codecs. |
-| `slirp.ts` | `fake_network.js` | `TCPConnection` (full state machine), `handle_fake_tcp` → `handleTcp`, `arp_whohas` → `handleArp`. |
-| `wisp-client.ts` | `wisp_network.js` | `WispNetworkAdapter` framing (`send_wisp_frame`/`process_incoming_wisp_frame`), the stream registry + congestion window. |
+| pc file          | ported from       | notes                                                                                                                                                                                                                 |
+| ---------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `codecs.ts`      | `fake_network.js` | `parse_/write_` eth/ipv4/tcp/udp/arp/icmp, `calc_inet_checksum`, `GrowableRingbuffer`, `create_eth_encoder_buf`, `make_packet`. Converted to strict TS + camelCase; **dropped** the DHCP/DNS/NTP sub-protocol codecs. |
+| `slirp.ts`       | `fake_network.js` | `TCPConnection` (full state machine), `handle_fake_tcp` → `handleTcp`, `arp_whohas` → `handleArp`.                                                                                                                    |
+| `wisp-client.ts` | `wisp_network.js` | `WispNetworkAdapter` framing (`send_wisp_frame`/`process_incoming_wisp_frame`), the stream registry + congestion window.                                                                                              |
 
 ## What changed vs. upstream
 

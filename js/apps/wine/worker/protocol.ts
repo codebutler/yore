@@ -77,6 +77,11 @@ export interface BootMessage {
    *  lists/reads/writes /Home through it; the shell services it against a
    *  vfsSyncBacking rooted at /Home. */
   hostSab?: SharedArrayBuffer;
+  /** The winsock→Wisp uplink's SAB (issue: Wine usermode socket egress). The
+   *  worker's SyncSockClient blocks on it for each blocking socket op; the shell
+   *  services it against a Wisp client. Present only when the Internet uplink
+   *  (settings-network) is enabled at launch — absent ⇒ sockets fail as before. */
+  netSab?: SharedArrayBuffer;
   mode: WineRunMode;
   /** Guest screen size (fixed 640×480 managed; the pc desktop in native). */
   screen: { w: number; h: number };
@@ -244,7 +249,7 @@ export interface RunningMessage {
  *  write-through), "z" = pc's /Home (the Z:\ live drive). Absent ⇒ "c". */
 export interface GoMessage {
   type: "go";
-  drive?: "c" | "z";
+  drive?: "c" | "z" | "net";
 }
 
 export interface HeartbeatMessage {

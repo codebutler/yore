@@ -405,6 +405,21 @@
   (import "host" "voice_set_pan" (func $host_voice_set_pan (param i32 i32)))
   (import "host" "voice_set_freq" (func $host_voice_set_freq (param i32 i32)))
 
+  ;; pc-local: winsock (ws2_32) → Wisp usermode socket bridge. Buffer args are
+  ;; $g2w-converted wasm offsets; the JS side (guest-main.ts) blocks the worker
+  ;; on a SharedArrayBuffer + Atomics round to the main-thread Wisp servicer.
+  ;; See patches/winsock-wisp.patch.
+  (import "host" "sock_socket" (func $host_sock_socket (param i32 i32 i32) (result i32)))
+  (import "host" "sock_connect" (func $host_sock_connect (param i32 i32 i32) (result i32)))
+  (import "host" "sock_send" (func $host_sock_send (param i32 i32 i32) (result i32)))
+  (import "host" "sock_recv" (func $host_sock_recv (param i32 i32 i32) (result i32)))
+  (import "host" "sock_close" (func $host_sock_close (param i32) (result i32)))
+  (import "host" "sock_gethostbyname" (func $host_sock_gethostbyname (param i32 i32 i32) (result i32)))
+  (import "host" "sock_inet_addr" (func $host_sock_inet_addr (param i32) (result i32)))
+  (import "host" "sock_ioctl" (func $host_sock_ioctl (param i32 i32 i32) (result i32)))
+  (import "host" "sock_select" (func $host_sock_select (param i32 i32 i32 i32) (result i32)))
+  (import "host" "sock_last_error" (func $host_sock_last_error (result i32)))
+
   (import "host" "memory" (memory 2048 2048 shared))
   (export "memory" (memory 0))
 
@@ -797,6 +812,11 @@
   ;; Heap
   (global $heap_base (mut i32) (i32.const 0))
   (global $heap_ptr (mut i32) (i32.const 0x03D12000))  ;; heap region: 0x03D12000-0x03E12000 (1MB)
+
+  ;; pc-local (winsock-wisp.patch): lazily-allocated static hostent buffer that
+  ;; gethostbyname returns a pointer into (winsock keeps per-thread static
+  ;; storage; a single reused buffer matches that contract). 0 = not yet allocated.
+  (global $winsock_hostent (mut i32) (i32.const 0))
 
   (global $free_list (mut i32) (i32.const 0))  ;; WASM-space head of free list (0 = empty)
   (global $fake_cmdline_addr (mut i32) (i32.const 0))

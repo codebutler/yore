@@ -45,6 +45,7 @@ import {
 } from "../wine-common.ts";
 import { wrapLiveFs, type LiveGuestFs, type LiveFsHandle } from "../live-fs.ts";
 import { SyncVfsClient } from "../../../kernel/wasi/futex.ts";
+import { SyncSockClient, FIONBIO, INVALID_SOCKET, SOCKET_ERROR, dottedToAddr } from "./winsock.ts";
 import { installWorkerShim } from "./shim.ts";
 import { createWorkerAudio } from "./audio.ts";
 import {
@@ -260,6 +261,11 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // exit/shutdown. See live-fs.ts.
   let liveFs: LiveFsHandle | null = null;
 
+  // Wine usermode socket egress: winsock (ws2_32) → Wisp. Present only when the
+  // Internet uplink was enabled at launch; the WAT's sock_* host imports (below)
+  // are ALWAYS installed and fail cleanly when this is null. See winsock.ts.
+  let sockClient: SyncSockClient | null = null;
+
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
 
   // Clipboard bridge (worker half). The system EDIT control keeps ONE in-guest
@@ -438,6 +444,143 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       ? new SyncVfsClient(sabs.hostSab, { onGo: () => post({ type: "go", drive: "z" }) })
       : undefined;
     liveFs = wrapLiveFs(vfs, { exe, host });
+  }
+
+  // ── Winsock → Wisp host imports ─────────────────────────────────────────────
+
+  /** Install the ws2_32 host functions the patched WAT winsock handlers call
+   *  (patches/winsock-wisp.patch). They always exist so the module instantiates;
+   *  each fails cleanly (INVALID_SOCKET / SOCKET_ERROR) when no uplink is wired
+   *  (`sockClient` null). Buffer args are `$g2w`-converted wasm offsets into the
+   *  shared guest memory; we read/write it fresh each call (memory.grow detaches
+   *  a cached view). See winsock.ts for the blocking-recv/heartbeat contract. */
+  function installSocketImports(im: HostImports): void {
+    const u8 = (): Uint8Array => new Uint8Array(wine!.memory!.buffer);
+    const dv = (): DataView => new DataView(wine!.memory!.buffer);
+    // Read a NUL-terminated ASCII string from a wasm offset.
+    const cstr = (wa: number): string => {
+      const mem = u8();
+      let end = wa;
+      while (end < mem.length && mem[end] !== 0) end++;
+      return new TextDecoder().decode(mem.subarray(wa, end));
+    };
+
+    im.host.sock_socket = (af: number, type: number, proto: number): number =>
+      sockClient ? sockClient.socket(af, type, proto) : INVALID_SOCKET;
+
+    im.host.sock_connect = (fd: number, sockaddrWa: number, _namelen: number): number => {
+      if (!sockClient) return SOCKET_ERROR;
+      const mem = u8();
+      // sockaddr_in: sin_port @2 (network order / big-endian), sin_addr @4.
+      const port = (mem[sockaddrWa + 2] << 8) | mem[sockaddrWa + 3];
+      const sAddr =
+        (mem[sockaddrWa + 4] |
+          (mem[sockaddrWa + 5] << 8) |
+          (mem[sockaddrWa + 6] << 16) |
+          (mem[sockaddrWa + 7] << 24)) >>>
+        0;
+      return sockClient.connect(fd, sockClient.hostForAddr(sAddr), port);
+    };
+
+    im.host.sock_send = (fd: number, bufWa: number, len: number): number => {
+      if (!sockClient) return SOCKET_ERROR;
+      return sockClient.send(fd, u8().slice(bufWa, bufWa + len));
+    };
+
+    im.host.sock_recv = (fd: number, bufWa: number, len: number): number => {
+      if (!sockClient) return SOCKET_ERROR;
+      const { status, bytes } = sockClient.recv(fd, len);
+      if (status < 0) return SOCKET_ERROR;
+      if (bytes.length) u8().set(bytes, bufWa);
+      return status; // byte count, 0 = graceful EOF
+    };
+
+    im.host.sock_close = (fd: number): number => {
+      sockClient?.close(fd);
+      return 0;
+    };
+
+    // gethostbyname: JS assigns a synthetic address and fills the hostent the
+    // WAT pre-allocated (bufGuest = its guest address, bufWa = the same as a
+    // wasm offset). Internal pointers are guest addresses (bufGuest + offset).
+    im.host.sock_gethostbyname = (nameWa: number, bufWa: number, bufGuest: number): number => {
+      if (!sockClient) return 0;
+      const name = cstr(nameWa);
+      const sAddr = sockClient.assignAddr(name);
+      if (!sAddr) return 0;
+      const view = dv();
+      const nameBytes = new TextEncoder().encode(name).subarray(0, 190);
+      // hostent (see winsock.ts's layout doc): h_name, h_aliases, h_addrtype(2),
+      // h_length(4), h_addr_list, then addr, addr_list[], aliases[], name.
+      view.setUint32(bufWa + 0, bufGuest + 32, true); // h_name → name copy
+      view.setUint32(bufWa + 4, bufGuest + 28, true); // h_aliases → [NULL]
+      view.setUint16(bufWa + 8, 2, true); // h_addrtype = AF_INET
+      view.setUint16(bufWa + 10, 4, true); // h_length = 4
+      view.setUint32(bufWa + 12, bufGuest + 20, true); // h_addr_list → [&addr, NULL]
+      view.setUint32(bufWa + 16, sAddr, true); // in_addr
+      view.setUint32(bufWa + 20, bufGuest + 16, true); // h_addr_list[0] = &addr
+      view.setUint32(bufWa + 24, 0, true); // h_addr_list[1] = NULL
+      view.setUint32(bufWa + 28, 0, true); // h_aliases[0] = NULL
+      u8().set(nameBytes, bufWa + 32);
+      u8()[bufWa + 32 + nameBytes.length] = 0; // NUL-terminate
+      return 1;
+    };
+
+    im.host.sock_inet_addr = (cpWa: number): number => dottedToAddr(cstr(cpWa));
+
+    im.host.sock_ioctl = (fd: number, cmd: number, argpWa: number): number => {
+      if (!sockClient) return SOCKET_ERROR;
+      // FIONBIO: *argp != 0 → non-blocking. Other commands accepted (no-op).
+      if (cmd >>> 0 === FIONBIO >>> 0)
+        sockClient.setNonblocking(fd, dv().getUint32(argpWa, true) !== 0);
+      return 0;
+    };
+
+    im.host.sock_last_error = (): number => (sockClient ? sockClient.lastError() : 0);
+
+    // select: poll each readfd (a closed socket counts readable so recv returns
+    // EOF); writable sockets are always ready. Blocks up to the timeval (NULL =
+    // forever), yielding without CPU spin via the client's heartbeated idleWait.
+    im.host.sock_select = (
+      readWa: number,
+      writeWa: number,
+      exceptWa: number,
+      timevalWa: number,
+    ): number => {
+      if (!sockClient) return SOCKET_ERROR;
+      const readFds = readWa ? readFdSet(readWa) : [];
+      const writeFds = writeWa ? readFdSet(writeWa) : [];
+      let deadline = Infinity;
+      if (timevalWa) {
+        const t = dv();
+        deadline =
+          performance.now() +
+          t.getInt32(timevalWa, true) * 1000 +
+          t.getInt32(timevalWa + 4, true) / 1000;
+      }
+      for (;;) {
+        const readReady = readFds.filter((fd) => sockClient!.poll(fd) !== 0);
+        if (readReady.length || writeFds.length || performance.now() >= deadline) {
+          if (readWa) writeFdSet(readWa, readReady);
+          if (exceptWa) writeFdSet(exceptWa, []);
+          return readReady.length + writeFds.length;
+        }
+        sockClient.idleWait(50);
+      }
+    };
+
+    function readFdSet(wa: number): number[] {
+      const t = dv();
+      const count = Math.min(t.getUint32(wa, true), 64);
+      const fds: number[] = [];
+      for (let i = 0; i < count; i++) fds.push(t.getUint32(wa + 4 + i * 4, true));
+      return fds;
+    }
+    function writeFdSet(wa: number, fds: number[]): void {
+      const t = dv();
+      t.setUint32(wa, fds.length, true);
+      for (let i = 0; i < fds.length; i++) t.setUint32(wa + 4 + i * 4, fds[i], true);
+    }
   }
 
   // ── Exit narration (port of wine-window.ts exitReason) ───────────────────
@@ -858,6 +1001,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           const bytes = entry.data.slice();
           post({ type: "file-download", name, bytes }, [bytes.buffer]);
         };
+        installSocketImports(im);
         return im;
       };
 
@@ -893,6 +1037,14 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         setupLiveDrives(w.hostCtx.vfs, {
           exeSab: msg.mirror ? msg.sab : undefined,
           hostSab: msg.hostSab,
+        });
+      }
+      // Wine usermode socket egress: wire the winsock→Wisp client when the
+      // Internet uplink was enabled at launch (the shell only sends netSab then).
+      if (msg.netSab) {
+        sockClient = new SyncSockClient(msg.netSab, {
+          onGo: () => post({ type: "go", drive: "net" }),
+          heartbeat: () => post({ type: "heartbeat" }),
         });
       }
 

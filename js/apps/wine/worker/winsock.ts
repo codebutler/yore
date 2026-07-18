@@ -1,0 +1,513 @@
+// winsock.ts — a synchronous BSD/winsock → Wisp bridge for the Wine guest.
+//
+// Wine runs its x86/Win32 interpreter single-threaded inside a Worker, and a
+// guest `recv()` is a BLOCKING call: the interpreter must not return until
+// bytes (or a close) arrive. We get that with the same SharedArrayBuffer +
+// Atomics futex the live-drive VFS uses (js/kernel/wasi/futex.ts): the worker
+// parks on `Atomics.wait` while the main-thread SHELL services the request
+// against a real (async) network — a Wisp client to a third-party gateway.
+//
+//   worker (guest-main.ts)            shell (wine-worker-shell.ts, main thread)
+//   ───────────────────────           ─────────────────────────────────────────
+//   SyncSockClient.recv(fd, n)   ──►  createSockServicer(sab, net).service()
+//     encode request into SAB           read request, drive the WispClient
+//     onGo() → post {go, net}           (recv AWAITS onData/onClose)
+//     Atomics.wait  (parked) ◄────────  encode response, Atomics.notify
+//
+// Unlike the VFS servicer (every op completes synchronously) a blocking `recv`
+// may have NO data yet — its `service()` awaits until the stream delivers data
+// or closes. The worker would then sit in an unbounded `Atomics.wait` and stop
+// heart-beating, so the shell's 4s freeze watchdog would kill the guest. The
+// client therefore parks in a BOUNDED wait loop and posts a heartbeat each
+// slice, keeping the watchdog fed across a long blocking recv (see `_round`).
+//
+// The module is DOM-free (webworker/es2022 libs only — SharedArrayBuffer,
+// Atomics, TextEncoder) so it compiles under the wine no-DOM gate and is
+// headless bun-testable: the servicer takes an injected `NetBackend`, so tests
+// drive it with a fake network and the real SAB codecs (winsock.test.ts). The
+// only live network (a WebSocket via js/vnet/wan/wisp-client.ts) is adapted
+// into a NetBackend on the main thread, never imported here.
+
+// ── Wire constants ──────────────────────────────────────────────────────────
+
+/** Op codes (ctrl[I_OP]). */
+export const SOCK_OP = {
+  SOCKET: 1, // (af,type,proto) → fd | -1
+  CONNECT: 2, // (fd, port) + host bytes → 0 | -wsa
+  SEND: 3, // (fd) + bytes → count | -1
+  RECV: 4, // (fd, maxlen, nonblock) → count(>=0, 0=EOF) | -wsa
+  CLOSE: 5, // (fd) → 0
+  POLL: 6, // (fd) → 0 not-ready | 1 readable | 2 closed/error
+} as const;
+
+/** Winsock error codes we surface (WSAGetLastError). */
+export const WSA = {
+  OK: 0,
+  EINVAL: 10022,
+  EWOULDBLOCK: 10035,
+  ENOTCONN: 10057,
+  ECONNRESET: 10054,
+  ECONNREFUSED: 10061,
+  ENETDOWN: 10050,
+} as const;
+
+export const AF_INET = 2;
+export const SOCK_STREAM = 1;
+export const SOCK_DGRAM = 2;
+export const INVALID_SOCKET = -1;
+export const SOCKET_ERROR = -1;
+/** ioctlsocket FIONBIO command (set/clear non-blocking mode). */
+export const FIONBIO = 0x8004667e;
+/** inet_addr / gethostbyname failure sentinel. */
+export const INADDR_NONE = 0xffffffff;
+
+// SAB layout: an Int32 control header + a byte data region.
+const I_TURN = 0; // 0 = worker owns (writes request); 1 = servicer owns
+const I_OP = 1;
+const I_FD = 2;
+const I_A = 3; // maxlen (RECV) | port (CONNECT) | af (SOCKET)
+const I_B = 4; // nonblock (RECV) | type (SOCKET)
+const I_C = 5; // proto (SOCKET)
+const I_STATUS = 6; // response: op-specific int (fd / count / flag / -wsa)
+const I_LEN = 7; // payload byte length (request host/bytes, response recv bytes)
+const HEADER_SLOTS = 8;
+const DATA_OFFSET = HEADER_SLOTS * 4;
+
+const TURN_WORKER = 0;
+const TURN_SERVICER = 1;
+
+const DEFAULT_DATA_BYTES = 256 * 1024; // per-round send/recv chunk ceiling
+
+/** Synthetic address block handed out by gethostbyname (10.255.0.0/16). These
+ *  never leave the guest — connect() maps them back to the original hostname,
+ *  so the Wisp gateway does the real DNS. s_addr is little-endian as the guest
+ *  reads sin_addr (== the value inet_addr would return). */
+const SYN_PREFIX = [10, 255]; // first two octets
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+/** Allocate the shared buffer both sides map. */
+export function createSockSab(dataBytes = DEFAULT_DATA_BYTES): SharedArrayBuffer {
+  return new SharedArrayBuffer(DATA_OFFSET + dataBytes);
+}
+
+function viewsOf(sab: SharedArrayBuffer) {
+  return {
+    ctrl: new Int32Array(sab, 0, HEADER_SLOTS),
+    data: new Uint8Array(sab, DATA_OFFSET),
+    capacity: sab.byteLength - DATA_OFFSET,
+  };
+}
+
+/** s_addr (little-endian, as the guest stores sin_addr) → "a.b.c.d". */
+export function addrToDotted(sAddr: number): string {
+  const a = sAddr & 0xff;
+  const b = (sAddr >>> 8) & 0xff;
+  const c = (sAddr >>> 16) & 0xff;
+  const d = (sAddr >>> 24) & 0xff;
+  return `${a}.${b}.${c}.${d}`;
+}
+
+/** Parse "a.b.c.d" → s_addr (little-endian), or INADDR_NONE if malformed. */
+export function dottedToAddr(cp: string): number {
+  const parts = cp.trim().split(".");
+  if (parts.length !== 4) return INADDR_NONE;
+  let addr = 0;
+  for (let i = 0; i < 4; i++) {
+    const n = Number(parts[i]);
+    if (!Number.isInteger(n) || n < 0 || n > 255 || !/^\d+$/.test(parts[i])) return INADDR_NONE;
+    addr |= n << (i * 8);
+  }
+  return addr >>> 0;
+}
+
+// ── Worker side: the synchronous client ─────────────────────────────────────
+
+export interface SockClientOptions {
+  /** Post `{ type: "go", drive: "net" }` so the shell services this request. */
+  onGo: () => void;
+  /** Post `{ type: "heartbeat" }` — kept alive during a long blocking recv so
+   *  the shell's freeze watchdog doesn't kill the parked guest. */
+  heartbeat: () => void;
+  /** Atomics.wait slice while parked (ms). Must be < the watchdog timeout so a
+   *  heartbeat lands each slice. Default 250. */
+  waitSliceMs?: number;
+}
+
+/** Result of a recv round: a status (>=0 byte count, 0 = graceful EOF, <0 =
+ *  -WSA error) plus the received bytes when count > 0. */
+export interface RecvResult {
+  status: number;
+  bytes: Uint8Array;
+}
+
+export class SyncSockClient {
+  private ctrl: Int32Array;
+  private data: Uint8Array;
+  private capacity: number;
+  private onGo: () => void;
+  private heartbeat: () => void;
+  private waitSliceMs: number;
+
+  // Worker-local DNS: gethostbyname assigns a synthetic s_addr and remembers
+  // it so a later connect() to that address recovers the real hostname.
+  private synToHost = new Map<number, string>();
+  private hostToSyn = new Map<string, number>();
+  private nextSyn = 1;
+  // Sockets switched to non-blocking via ioctlsocket(FIONBIO).
+  private nonblocking = new Set<number>();
+  private lastErr: number = WSA.OK;
+
+  constructor(sab: SharedArrayBuffer, opts: SockClientOptions) {
+    const v = viewsOf(sab);
+    this.ctrl = v.ctrl;
+    this.data = v.data;
+    this.capacity = v.capacity;
+    this.onGo = opts.onGo;
+    this.heartbeat = opts.heartbeat;
+    this.waitSliceMs = opts.waitSliceMs ?? 250;
+    Atomics.store(this.ctrl, I_TURN, TURN_WORKER);
+  }
+
+  /** WSAGetLastError. */
+  lastError(): number {
+    return this.lastErr;
+  }
+
+  /** gethostbyname: assign (or reuse) a synthetic s_addr for `host`. Returns
+   *  the s_addr the guest stores in sin_addr; 0 for an empty name. */
+  assignAddr(host: string): number {
+    const name = host.trim().toLowerCase();
+    if (!name) return 0;
+    const existing = this.hostToSyn.get(name);
+    if (existing !== undefined) return existing;
+    const n = this.nextSyn++;
+    // 10.255.<hi>.<lo>, little-endian s_addr.
+    const sAddr =
+      (SYN_PREFIX[0] | (SYN_PREFIX[1] << 8) | (((n >> 8) & 0xff) << 16) | ((n & 0xff) << 24)) >>> 0;
+    this.synToHost.set(sAddr, name);
+    this.hostToSyn.set(name, sAddr);
+    return sAddr;
+  }
+
+  /** Recover the hostname for a connect target: a synthetic address maps back
+   *  to its name; any other address is a literal IP the gateway resolves. */
+  hostForAddr(sAddr: number): string {
+    return this.synToHost.get(sAddr >>> 0) ?? addrToDotted(sAddr);
+  }
+
+  isNonblocking(fd: number): boolean {
+    return this.nonblocking.has(fd);
+  }
+  setNonblocking(fd: number, on: boolean): void {
+    if (on) this.nonblocking.add(fd);
+    else this.nonblocking.delete(fd);
+  }
+
+  socket(af: number, type: number, proto: number): number {
+    this.ctrl[I_A] = af;
+    this.ctrl[I_B] = type;
+    this.ctrl[I_C] = proto;
+    this._round(SOCK_OP.SOCKET, 0);
+    const fd = this.ctrl[I_STATUS];
+    if (fd < 0) this.lastErr = WSA.ENETDOWN;
+    return fd;
+  }
+
+  /** connect(fd, host, port). Optimistic: Wisp has no connect-ack, so success
+   *  means the CONNECT stream was opened — an unreachable host surfaces later
+   *  as a reset on the first recv/send. Returns 0 or SOCKET_ERROR. */
+  connect(fd: number, host: string, port: number): number {
+    const hostBytes = enc.encode(host.slice(0, this.capacity));
+    this.ctrl[I_FD] = fd;
+    this.ctrl[I_A] = port & 0xffff;
+    this.data.set(hostBytes, 0);
+    this.ctrl[I_LEN] = hostBytes.length;
+    this._round(SOCK_OP.CONNECT, 0);
+    const st = this.ctrl[I_STATUS];
+    if (st < 0) {
+      this.lastErr = -st;
+      return SOCKET_ERROR;
+    }
+    return 0;
+  }
+
+  /** send(fd, bytes). Returns the count accepted (may be < bytes.length — the
+   *  guest's send loop resends the tail) or SOCKET_ERROR. */
+  send(fd: number, bytes: Uint8Array): number {
+    const n = Math.min(bytes.length, this.capacity);
+    this.ctrl[I_FD] = fd;
+    this.data.set(bytes.subarray(0, n), 0);
+    this.ctrl[I_LEN] = n;
+    this._round(SOCK_OP.SEND, 0);
+    const st = this.ctrl[I_STATUS];
+    if (st < 0) {
+      this.lastErr = WSA.ENOTCONN;
+      return SOCKET_ERROR;
+    }
+    return st;
+  }
+
+  /** recv(fd, maxlen). Blocking unless the socket is non-blocking. */
+  recv(fd: number, maxlen: number): RecvResult {
+    this.ctrl[I_FD] = fd;
+    this.ctrl[I_A] = Math.min(maxlen, this.capacity);
+    this.ctrl[I_B] = this.nonblocking.has(fd) ? 1 : 0;
+    this.ctrl[I_LEN] = 0;
+    this._round(SOCK_OP.RECV, /* deferred */ 1);
+    const st = this.ctrl[I_STATUS];
+    if (st < 0) {
+      this.lastErr = -st;
+      return { status: st, bytes: new Uint8Array(0) };
+    }
+    const len = this.ctrl[I_LEN];
+    return { status: st, bytes: this.data.slice(0, len) };
+  }
+
+  close(fd: number): void {
+    this.ctrl[I_FD] = fd;
+    this._round(SOCK_OP.CLOSE, 0);
+    this.nonblocking.delete(fd);
+  }
+
+  /** poll(fd) → 0 not-ready | 1 readable | 2 closed/error. */
+  poll(fd: number): number {
+    this.ctrl[I_FD] = fd;
+    this._round(SOCK_OP.POLL, 0);
+    return this.ctrl[I_STATUS];
+  }
+
+  /** Yield without a round trip (select's inter-poll idle): a bounded park on
+   *  the already-worker-owned turn cell that always times out, with a heartbeat
+   *  so a long select() keeps the watchdog fed. */
+  idleWait(ms: number): void {
+    const slice = Math.min(ms, this.waitSliceMs);
+    Atomics.wait(this.ctrl, I_TURN, TURN_WORKER, slice);
+    this.heartbeat();
+  }
+
+  /** Hand the request to the servicer and park until it responds. `deferred`
+   *  rounds (recv) may block for a long time, so wait in bounded slices and
+   *  heartbeat each one; fast rounds still exit on the first (immediate) slice. */
+  private _round(op: number, deferred: number): void {
+    this.ctrl[I_OP] = op;
+    Atomics.store(this.ctrl, I_TURN, TURN_SERVICER);
+    this.onGo();
+    // Re-check the turn value (not the wait return): a servicer that finished
+    // before we parked leaves "not-equal", and a spurious wake still loops.
+    while (Atomics.load(this.ctrl, I_TURN) === TURN_SERVICER) {
+      Atomics.wait(this.ctrl, I_TURN, TURN_SERVICER, this.waitSliceMs);
+      if (Atomics.load(this.ctrl, I_TURN) !== TURN_SERVICER) break;
+      if (deferred) this.heartbeat();
+    }
+  }
+}
+
+// ── Main side: the servicer ─────────────────────────────────────────────────
+
+/** One live upstream connection, as the servicer drives it. `onData`/`onClose`
+ *  are assigned by the servicer; the backend calls them. */
+export interface SockStream {
+  send(bytes: Uint8Array): void;
+  close(): void;
+  onData: ((bytes: Uint8Array) => void) | null;
+  onClose: ((error: boolean) => void) | null;
+}
+
+/** The async network the servicer drives (a WispClient adapter on main). */
+export interface NetBackend {
+  /** Open a stream to host:port. May reject (offline / bad provider). */
+  connect(host: string, port: number): Promise<SockStream>;
+}
+
+interface FdState {
+  stream: SockStream | null;
+  rx: Uint8Array[];
+  rxHead: number; // read offset into rx[0]
+  rxLen: number; // total buffered bytes
+  closed: boolean;
+  error: boolean;
+  waiter: (() => void) | null; // resolves a blocked recv when data/close arrives
+}
+
+export interface SockServicer {
+  service(): Promise<void>;
+  /** Close every live stream (guest teardown). */
+  closeAll(): void;
+}
+
+export function createSockServicer(sab: SharedArrayBuffer, net: NetBackend): SockServicer {
+  const { ctrl, data, capacity } = viewsOf(sab);
+  const fds = new Map<number, FdState>();
+  let nextFd = 1;
+
+  function newFd(): FdState {
+    return { stream: null, rx: [], rxHead: 0, rxLen: 0, closed: false, error: false, waiter: null };
+  }
+
+  function wake(s: FdState): void {
+    const w = s.waiter;
+    if (w) {
+      s.waiter = null;
+      w();
+    }
+  }
+
+  function drain(s: FdState, max: number): Uint8Array {
+    const out = new Uint8Array(Math.min(max, s.rxLen));
+    let filled = 0;
+    while (filled < out.length && s.rx.length) {
+      const head = s.rx[0];
+      const avail = head.length - s.rxHead;
+      const take = Math.min(avail, out.length - filled);
+      out.set(head.subarray(s.rxHead, s.rxHead + take), filled);
+      filled += take;
+      s.rxHead += take;
+      if (s.rxHead >= head.length) {
+        s.rx.shift();
+        s.rxHead = 0;
+      }
+    }
+    s.rxLen -= filled;
+    return out;
+  }
+
+  function respondInt(status: number): void {
+    ctrl[I_STATUS] = status;
+    ctrl[I_LEN] = 0;
+    flip();
+  }
+  function respondBytes(bytes: Uint8Array): void {
+    data.set(bytes, 0);
+    ctrl[I_STATUS] = bytes.length;
+    ctrl[I_LEN] = bytes.length;
+    flip();
+  }
+  function flip(): void {
+    Atomics.store(ctrl, I_TURN, TURN_WORKER);
+    Atomics.notify(ctrl, I_TURN);
+  }
+
+  async function service(): Promise<void> {
+    const op = ctrl[I_OP];
+    const fd = ctrl[I_FD];
+    switch (op) {
+      case SOCK_OP.SOCKET: {
+        const id = nextFd++;
+        fds.set(id, newFd());
+        respondInt(id);
+        return;
+      }
+      case SOCK_OP.CONNECT: {
+        const s = fds.get(fd);
+        if (!s) return respondInt(-WSA.EINVAL);
+        const port = ctrl[I_A];
+        const host = dec.decode(data.slice(0, ctrl[I_LEN]));
+        try {
+          const stream = await net.connect(host, port);
+          s.stream = stream;
+          stream.onData = (b) => {
+            s.rx.push(b.slice());
+            s.rxLen += b.length;
+            wake(s);
+          };
+          stream.onClose = (error) => {
+            s.closed = true;
+            s.error = error;
+            s.stream = null;
+            wake(s);
+          };
+          return respondInt(0);
+        } catch {
+          s.closed = true;
+          s.error = true;
+          return respondInt(-WSA.ECONNREFUSED);
+        }
+      }
+      case SOCK_OP.SEND: {
+        const s = fds.get(fd);
+        if (!s || !s.stream || s.closed) return respondInt(-WSA.ENOTCONN);
+        s.stream.send(data.slice(0, ctrl[I_LEN]));
+        respondInt(ctrl[I_LEN]);
+        return;
+      }
+      case SOCK_OP.RECV: {
+        const s = fds.get(fd);
+        if (!s) return respondInt(-WSA.EINVAL);
+        const maxlen = Math.min(ctrl[I_A], capacity);
+        const nonblock = ctrl[I_B] === 1;
+        while (s.rxLen === 0 && !s.closed) {
+          if (nonblock) return respondInt(-WSA.EWOULDBLOCK);
+          await new Promise<void>((res) => {
+            s.waiter = res;
+          });
+        }
+        if (s.rxLen === 0) {
+          // Closed with nothing buffered: graceful EOF (0), or a reset error.
+          return respondInt(s.error ? -WSA.ECONNRESET : 0);
+        }
+        respondBytes(drain(s, maxlen));
+        return;
+      }
+      case SOCK_OP.CLOSE: {
+        const s = fds.get(fd);
+        if (s) {
+          s.stream?.close();
+          fds.delete(fd);
+        }
+        respondInt(0);
+        return;
+      }
+      case SOCK_OP.POLL: {
+        const s = fds.get(fd);
+        respondInt(!s ? 2 : s.rxLen > 0 ? 1 : s.closed ? 2 : 0);
+        return;
+      }
+      default:
+        respondInt(-WSA.EINVAL);
+        return;
+    }
+  }
+
+  function closeAll(): void {
+    for (const s of fds.values()) {
+      s.stream?.close();
+      s.closed = true;
+      wake(s);
+    }
+    fds.clear();
+  }
+
+  return { service, closeAll };
+}
+
+// ── Test helpers ────────────────────────────────────────────────────────────
+// The SAB layout is private; these let winsock.test.ts poke a request and read
+// a response directly against the servicer (the client's own round can't be
+// driven on a single-threaded test main loop — its Atomics.wait would block the
+// microtask that flips the turn). Underscored: not part of the runtime API.
+
+export function _encodeRequest(
+  sab: SharedArrayBuffer,
+  req: { op: number; fd?: number; a?: number; b?: number; c?: number; payload?: Uint8Array },
+): void {
+  const { ctrl, data } = viewsOf(sab);
+  ctrl[I_OP] = req.op;
+  ctrl[I_FD] = req.fd ?? 0;
+  ctrl[I_A] = req.a ?? 0;
+  ctrl[I_B] = req.b ?? 0;
+  ctrl[I_C] = req.c ?? 0;
+  if (req.payload) {
+    data.set(req.payload, 0);
+    ctrl[I_LEN] = req.payload.length;
+  } else {
+    ctrl[I_LEN] = 0;
+  }
+  Atomics.store(ctrl, I_TURN, TURN_SERVICER);
+}
+
+export function _decodeResponse(sab: SharedArrayBuffer): { status: number; bytes: Uint8Array } {
+  const { ctrl, data } = viewsOf(sab);
+  return { status: ctrl[I_STATUS], bytes: data.slice(0, ctrl[I_LEN]) };
+}

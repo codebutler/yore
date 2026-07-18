@@ -3176,39 +3176,42 @@ export class Glyph extends Widget {
 // `.on("click", (e) => e.stopPropagation())` so toggling doesn't double as
 // a row click.
 export class Checkbox extends Widget {
-  private input: HTMLInputElement;
+  // The `<input>` handle. In the bare case it IS the widget root; with a label
+  // it's a child of the `<label>` root (change events bubble up to it, so the
+  // `onChange` listener still fires from the root).
+  private input: El;
   constructor(label?: string) {
     super(label == null ? "input" : "label");
     if (label == null) {
-      this.input = this.el as HTMLInputElement;
+      this.input = this.node;
     } else {
       this.flexRow().gap(6);
-      this.input = document.createElement("input");
-      this.el.appendChild(this.input);
+      this.input = createEl("input");
+      this.node.append(this.input);
       this.child(new Widget("span").text(label));
     }
-    this.input.type = "checkbox";
+    this.input.attr("type", "checkbox");
     this.cursor("pointer");
   }
   checked(on: boolean): this {
-    this.input.checked = on;
+    this.input.setChecked(on);
     return this;
   }
   isChecked(): boolean {
-    return this.input.checked;
+    return this.input.getChecked();
   }
   bindChecked(src: ReadSignal<boolean>): this {
     return this.own(
       effect(() => {
-        this.input.checked = src.get();
+        this.input.setChecked(src.get());
       }),
     );
   }
   onChange(fn: (checked: boolean) => void): this {
-    return this.on("change", () => fn(this.input.checked));
+    return this.on("change", () => fn(this.input.getChecked()));
   }
   disabled(on = true): this {
-    this.input.disabled = on;
+    this.input.setDisabled(on);
     if (on) this.cursor("default");
     return this;
   }
@@ -3220,14 +3223,14 @@ export class Checkbox extends Widget {
 export class Radio extends Widget {
   constructor() {
     super("input");
-    (this.el as HTMLInputElement).type = "radio";
+    this.node.attr("type", "radio");
   }
   checked(on: boolean): this {
-    (this.el as HTMLInputElement).checked = on;
+    this.node.setChecked(on);
     return this;
   }
   disabled(on = true): this {
-    (this.el as HTMLInputElement).disabled = on;
+    this.node.setDisabled(on);
     return this;
   }
 }
@@ -3552,30 +3555,27 @@ export class ToolbarSeparator extends Box {
 export class Slider extends Widget {
   constructor(opts: { min: number; max: number; step?: number } = { min: 0, max: 100 }) {
     super("input");
-    this.field.type = "range";
-    this.field.min = String(opts.min);
-    this.field.max = String(opts.max);
-    if (opts.step != null) this.field.step = String(opts.step);
-  }
-  private get field(): HTMLInputElement {
-    return this.el as HTMLInputElement;
+    this.node.attr("type", "range");
+    this.node.attr("min", String(opts.min));
+    this.node.attr("max", String(opts.max));
+    if (opts.step != null) this.node.attr("step", String(opts.step));
   }
   value(v: number): this {
-    this.field.value = String(v);
+    this.node.setValue(String(v));
     return this;
   }
   getValue(): number {
-    return Number(this.field.value);
+    return Number(this.node.getValue());
   }
   bindValue(src: ReadSignal<number>): this {
     return this.own(
       effect(() => {
-        this.field.value = String(src.get());
+        this.node.setValue(String(src.get()));
       }),
     );
   }
   onInput(fn: (value: number) => void): this {
-    return this.on("input", () => fn(Number(this.field.value)));
+    return this.on("input", () => fn(Number(this.node.getValue())));
   }
 }
 
@@ -4120,37 +4120,37 @@ export class TextArea extends Widget {
     super("textarea");
     this.wFull().boxBorder();
   }
-  private get field(): HTMLTextAreaElement {
-    return this.el as HTMLTextAreaElement;
+  private get field(): El {
+    return this.node;
   }
   rows(n: number): this {
-    this.field.rows = n;
+    this.field.attr("rows", String(n));
     return this;
   }
   placeholder(s: string): this {
-    this.field.placeholder = s;
+    this.field.attr("placeholder", s);
     return this;
   }
   spellcheck(on: boolean): this {
-    this.field.spellcheck = on;
+    this.field.attr("spellcheck", String(on));
     return this;
   }
   value(s: string): this {
-    this.field.value = s;
+    this.field.setValue(s);
     return this;
   }
   getValue(): string {
-    return this.field.value;
+    return this.field.getValue();
   }
   /** Clear the field and collapse any auto-grow height back to one row. */
   clear(): this {
-    this.field.value = "";
-    this.field.style.height = "auto";
-    this.field.style.overflowY = "hidden";
+    this.field.setValue("");
+    this.field.style("height", "auto");
+    this.field.style("overflow-y", "hidden");
     return this;
   }
   onInput(fn: (value: string) => void): this {
-    return this.on("input", () => fn(this.field.value));
+    return this.on("input", () => fn(this.field.getValue()));
   }
   focus(): this {
     this.field.focus();
@@ -4163,13 +4163,13 @@ export class TextArea extends Widget {
     return this.set("resize", mode);
   }
   disabled(on = true): this {
-    this.field.disabled = on;
+    this.field.setDisabled(on);
     return this;
   }
   bindDisabled(src: ReadSignal<boolean>): this {
     return this.own(
       effect(() => {
-        this.field.disabled = src.get();
+        this.field.setDisabled(src.get());
       }),
     );
   }
@@ -4178,7 +4178,7 @@ export class TextArea extends Widget {
   bindReadOnly(src: ReadSignal<boolean>): this {
     return this.own(
       effect(() => {
-        this.field.readOnly = src.get();
+        this.field.setReadOnly(src.get());
       }),
     );
   }
@@ -4195,12 +4195,12 @@ export class TextArea extends Widget {
   autoGrow(maxRows = 5): this {
     const grow = () => {
       const el = this.field;
-      el.style.height = "auto";
-      const line = parseFloat(getComputedStyle(el).lineHeight) || 18;
+      el.style("height", "auto");
+      const line = parseFloat(el.computedStyle("line-height")) || 18;
       const maxPx = line * maxRows + 8;
-      const target = Math.min(el.scrollHeight, maxPx);
-      el.style.height = target + "px";
-      el.style.overflowY = el.scrollHeight > maxPx ? "auto" : "hidden";
+      const scrollH = el.scrollHeight();
+      el.style("height", Math.min(scrollH, maxPx) + "px");
+      el.style("overflow-y", scrollH > maxPx ? "auto" : "hidden");
     };
     this.on("input", grow);
     return this;
@@ -4725,7 +4725,7 @@ export class Input extends Widget {
    *  and each inner input is a chromeless cell. */
   constructor(opts: { bare?: boolean } = {}) {
     super("input");
-    this.field.type = "text";
+    this.field.attr("type", "text");
     if (opts.bare) return;
     this.grow()
       .minW(0)
@@ -4738,15 +4738,15 @@ export class Input extends Widget {
       .size(16)
       .focusStyle((i) => i.outline("none").border(accent(0.8)));
   }
-  private get field(): HTMLInputElement {
-    return this.el as HTMLInputElement;
+  private get field(): El {
+    return this.node;
   }
   placeholder(s: string): this {
-    this.field.placeholder = s;
+    this.field.attr("placeholder", s);
     return this;
   }
   value(s: string): this {
-    this.field.value = s;
+    this.field.setValue(s);
     return this;
   }
   /** Track a reactive value — re-sets the field whenever the signal changes
@@ -4757,29 +4757,29 @@ export class Input extends Widget {
     return this.own(
       effect(() => {
         const v = src.get();
-        if (this.field.value !== v) this.field.value = v;
+        if (this.field.getValue() !== v) this.field.setValue(v);
       }),
     );
   }
   getValue(): string {
-    return this.field.value;
+    return this.field.getValue();
   }
   clear(): this {
-    this.field.value = "";
+    this.field.setValue("");
     return this;
   }
   maxLen(n: number): this {
-    this.field.maxLength = n;
+    this.field.attr("maxlength", String(n));
     return this;
   }
   onInput(fn: (value: string) => void): this {
-    return this.on("input", () => fn(this.field.value));
+    return this.on("input", () => fn(this.field.getValue()));
   }
   onEnter(fn: (value: string) => void): this {
     return this.on("keydown", (e) => {
       if ((e as KeyboardEvent).key === "Enter") {
         e.preventDefault();
-        fn(this.field.value);
+        fn(this.field.getValue());
       }
     });
   }
@@ -4792,7 +4792,7 @@ export class Input extends Widget {
     });
   }
   onBlur(fn: (value: string) => void): this {
-    return this.on("blur", () => fn(this.field.value));
+    return this.on("blur", () => fn(this.field.getValue()));
   }
   /** Raw key hook for editing behaviors the semantic hooks don't cover
    *  (auto-advance on "."). Receives the key string and a preventDefault. */
@@ -4809,14 +4809,14 @@ export class Input extends Widget {
   /** Focus and select the whole value (the "rename this" affordance). */
   selectAll(): this {
     this.field.focus();
-    this.field.select();
+    this.field.selectAll();
     return this;
   }
   /** Focus + caret-to-end on the next microtask (after the element mounts). */
   autofocus(): this {
     queueMicrotask(() => {
       this.field.focus();
-      const v = this.field.value;
+      const v = this.field.getValue();
       this.field.setSelectionRange(v.length, v.length);
     });
     return this;

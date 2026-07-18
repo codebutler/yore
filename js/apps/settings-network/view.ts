@@ -29,11 +29,14 @@ import {
   Icon,
   StatusBar,
   Notice,
+  Select,
+  Dot,
   each,
   signal,
   computed,
   accent,
   fg,
+  success,
   type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -46,6 +49,9 @@ import {
   setEnabled,
   isEnabled,
   getStatus,
+  loadWan,
+  saveWan,
+  WAN_PROVIDERS,
   type NetFormFields,
 } from "./store.ts";
 
@@ -66,12 +72,20 @@ interface VnetService {
   label: string;
   listening: boolean;
 }
+interface VnetWanStatus {
+  up: boolean;
+  endpoint: string;
+  connected: boolean;
+  tcpFlows: number;
+  udpFlows: number;
+}
 interface VnetStatus {
   enabled: boolean;
   gateway: string;
   ports: VnetPort[];
   leases: VnetLease[];
   services: VnetService[];
+  wan?: VnetWanStatus | null;
 }
 const readStatus = (): VnetStatus => getStatus() as VnetStatus;
 
@@ -235,6 +249,12 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   function refresh(): void {
     applyFields(loadFields());
     enableCheck.checked(isEnabled());
+    const wp = loadWan();
+    wanEnabled.set(wp.enabled);
+    wanUrl.set(wp.url);
+    wanCheck.checked(wp.enabled);
+    providerSelect.value(wp.url);
+    wanError.set("");
     validation.set("");
     saveStatus.set("");
     renderStatus();
@@ -517,6 +537,102 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         .child(leasesTable),
     );
 
+  // ── Internet tab (wan0 Wisp uplink) ──
+
+  const wanInit = loadWan();
+  const wanEnabled = signal(wanInit.enabled);
+  const wanUrl = signal(wanInit.url);
+  const wanError = signal("");
+
+  const wanCheck = new Checkbox()
+    .m(0)
+    .checked(wanInit.enabled)
+    .onChange((on) => void onToggleWan(on));
+  const providerSelect = new Select(WAN_PROVIDERS.map((p) => ({ value: p.url, label: p.label })))
+    .value(wanInit.url)
+    .onChange((url) => void onSelectProvider(url));
+
+  const wanStatusText = computed(() => {
+    const w = vstatus.get().wan;
+    if (!isEnabled()) return "Enable the virtual network (General tab) to route traffic.";
+    if (!w || !w.up) return "Uplink off.";
+    const flows = w.tcpFlows + w.udpFlows;
+    return w.connected
+      ? `Connected — ${flows} active flow${flows !== 1 ? "s" : ""}.`
+      : "Connecting to the gateway…";
+  });
+  const wanDotColor = computed(() => {
+    const w = vstatus.get().wan;
+    if (w?.connected) return success(1);
+    return w?.up ? accent(0.6) : fg(0.3);
+  });
+
+  async function persistWan(): Promise<void> {
+    wanError.set("");
+    const err = await saveWan({ enabled: wanEnabled.get(), url: wanUrl.get() });
+    if (err) wanError.set(err);
+    renderStatus();
+  }
+  async function onToggleWan(on: boolean): Promise<void> {
+    wanEnabled.set(on);
+    await persistWan();
+  }
+  async function onSelectProvider(url: string): Promise<void> {
+    wanUrl.set(url);
+    if (wanEnabled.get()) await persistWan();
+  }
+
+  const internetPanel = new Box()
+    .flexCol()
+    .gap(8)
+    .grow()
+    .scrollY()
+    .padT(8)
+    .padX(12)
+    .padB(0)
+    .bindVisible(computed(() => tab.get() === "internet"))
+    .child(
+      new FieldLabel()
+        .flexRow()
+        .gap(7)
+        .cursor("pointer")
+        .child(wanCheck)
+        .child(new Span().text("Route guest traffic to the internet (Wisp uplink)")),
+    )
+    .child(
+      groupBox("Gateway")
+        .child(alignedRows([["Provider:", providerSelect]]))
+        .child(
+          new Notice("info")
+            .size(11)
+            .padY(4)
+            .padX(8)
+            .mT(2)
+            .text(
+              "Off-LAN traffic is terminated locally and re-originated as Wisp streams to the selected public gateway. The relay carries your traffic; end-to-end TLS keeps content encrypted. Demo servers are best-effort.",
+            ),
+        ),
+    )
+    .child(
+      groupBox("Status")
+        .child(
+          new Box()
+            .flexRow()
+            .gap(7)
+            .items("center")
+            .child(new Dot(9).bindColor(wanDotColor))
+            .child(new Span().size(12).color(fg(0.85)).bindText(wanStatusText)),
+        )
+        .child(
+          new Span()
+            .size(11)
+            .color(accent(0.9))
+            .mT(2)
+            .bindText(wanError)
+            .bindVisible(computed(() => !!wanError.get())),
+        ),
+    );
+
   // ── button row + status bar ──
 
   const btnRow = new Box()
@@ -588,6 +704,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         [
           { value: "general", label: "General" },
           { value: "dhcp", label: "DHCP" },
+          { value: "internet", label: "Internet" },
         ],
         tab,
       )
@@ -598,6 +715,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     )
     .child(generalPanel)
     .child(dhcpPanel)
+    .child(internetPanel)
     .child(btnRow)
     .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));
 

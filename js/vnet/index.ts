@@ -18,6 +18,17 @@ import type { VnetConfig } from "./config.ts";
 import { makeSlot } from "./tap-pool.ts";
 import * as services from "./services.ts";
 import { emit } from "../bus.ts";
+import { enableWan, type WanHandle } from "./wan/wan.ts";
+import {
+  loadWanPrefs,
+  macBytes,
+  ipBytes,
+  WAN_ROUTER_IP,
+  WAN_ROUTER_MAC,
+  WAN_DNS_UPSTREAM,
+} from "./wan/config.ts";
+import { encodeQuery, parseFirstA } from "./wan/dns.ts";
+import { dbg } from "./wan/debug.ts";
 
 export { registerService } from "./services.ts";
 
@@ -101,6 +112,9 @@ let dhcpServer: DhcpServer | null = null;
 // DnsServer handle — never read after creation (dns.serve()'s only role is
 // keeping the server alive), so there's nothing to type beyond "opaque".
 let _dnsServer: unknown = null;
+// The wan0 uplink handle, non-null while the (opt-in) Wisp bridge is up. The
+// DNS request handler reads this live to forward unknown names over Wisp UDP.
+let wanHandle: WanHandle | null = null;
 let enabled = false;
 const ports = new Map<string, PortRecord>();
 let nextPortId = 1;
@@ -207,23 +221,56 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
     });
     tapPool.push(makeSlot(tap));
   }
+
+  // The wan0 uplink is an OPT-IN extra bridge port (outside POOL_SIZE, never
+  // leased to a guest) holding the gateway MAC the DHCP default route points
+  // at. When configured, off-LAN guest frames are switched to it and the slirp
+  // terminator re-originates them as Wisp streams (see ./wan/). Off by default.
+  const wanPrefs = loadWanPrefs();
+  const wanTap =
+    wanPrefs.enabled && wanPrefs.url
+      ? await netStack.interfaces.createTap({ mac: WAN_ROUTER_MAC })
+      : null;
+
   bridge =
     (await netStack.interfaces.createBridge({
-      ports: tapPool.map((s) => s.tap),
+      ports: [...tapPool.map((s) => s.tap), ...(wanTap ? [wanTap] : [])],
       mac: GW_MAC,
       ip: `${gw}/${prefix}`,
     })) ?? null;
 
-  // DHCP: createDhcp(transport) → { serve(options) }
+  // DHCP: createDhcp(transport) → { serve(options) }. With the uplink up, the
+  // default route (option 3) points at wan0 (10.0.2.2); the DHCP server
+  // identity + DNS (option 54/6) stay at the lwIP gateway (10.0.2.1).
   const dhcp = await createDhcp(netStack.udp);
-  dhcpServer = (await dhcp.serve(dhcpServeOptions(config))) as DhcpServer;
+  dhcpServer = (await dhcp.serve(
+    dhcpServeOptions(config, wanTap ? { router: WAN_ROUTER_IP } : {}),
+  )) as DhcpServer;
 
   // DNS: createDns(transport) → { serve(DnsServerOptions), lookup, reverse }
-  // serve() takes a `request` callback — no static record map.
+  // serve() takes a `request` callback — no static record map. The handler
+  // reads the live wanHandle to forward unknown names over Wisp UDP.
   const dns = await createDns(netStack.udp);
   _dnsServer = await dns.serve({
     request: buildDnsRequestHandler(config),
   });
+
+  // Bring the uplink up now that the tap is a live bridge port.
+  if (wanTap) {
+    const cidr = parseCidr(config.gatewayCidr);
+    wanHandle = enableWan(wanTap, {
+      url: wanPrefs.url,
+      routerMac: macBytes(WAN_ROUTER_MAC),
+      routerIp: ipBytes(WAN_ROUTER_IP),
+      // The guest LAN — so broadcast/on-LAN traffic (DHCP, mDNS) isn't uplinked.
+      lan: { network: ipBytes(cidr.network), mask: ipBytes(cidr.netmask) },
+      // Re-announce vnet state when the uplink connects/drops so the control
+      // panel's status stops reading "Connecting…" once the socket is up.
+      onStatusChange: () => {
+        if (enabled) announce();
+      },
+    });
+  }
 
   enabled = true;
 
@@ -261,6 +308,13 @@ export async function disable({ persist: persistPref = true }: { persist?: boole
   }
   tapPool = [];
 
+  // Tear down the wan uplink (closes the Wisp socket + conntrack); its tap dies
+  // with the stack below.
+  if (wanHandle) {
+    wanHandle.disable();
+    wanHandle = null;
+  }
+
   // Host-service listeners (like the DHCP/DNS servers below) have no close();
   // they die with the stack. Detach so status reflects it.
   services.detachAll();
@@ -293,10 +347,38 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
     aRecords.set(r.name.toLowerCase(), r.ip);
   }
   return async ({ name, type }: { name: string; type: string }) => {
+    // A only: local records win; anything unknown is forwarded over the uplink
+    // when it's up. AAAA falls through to NXDOMAIN so the guest retries with A
+    // (egress is IPv4). lwIP keeps owning the local `.cb` namespace.
+    dbg("dns query", name, type, "wanUp?", !!wanHandle);
     if (type !== "A") return undefined;
-    const ip = aRecords.get(name.toLowerCase());
-    if (!ip) return undefined;
-    return { type: "A", ip, ttl: 300 };
+    const local = aRecords.get(name.toLowerCase());
+    if (local) {
+      dbg("dns local hit", name, "→", local);
+      return { type: "A", ip: local, ttl: 300 };
+    }
+    if (!wanHandle) {
+      dbg("dns no uplink → NXDOMAIN", name);
+      return undefined;
+    }
+    try {
+      // DNS-over-TCP, not UDP: DNS gates everything, and some public relays
+      // (e.g. Anura) support only TCP, so a UDP forward would silently never
+      // reply. TCP works on every Wisp relay.
+      dbg("dns forward (tcp)", name, "→", WAN_DNS_UPSTREAM);
+      const resp = await wanHandle.queryTcp(WAN_DNS_UPSTREAM, 53, encodeQuery(name), {
+        timeoutMs: 5000,
+      });
+      const answer = resp ? parseFirstA(resp) : null;
+      if (answer) {
+        dbg("dns answer", name, "→", answer.ip);
+        return { type: "A", ip: answer.ip, ttl: answer.ttl };
+      }
+      dbg("dns forward empty/timeout", name, resp ? "(unparsable answer)" : "(no reply)");
+    } catch (err) {
+      dbg("dns forward error", name, err);
+    }
+    return undefined;
   };
 }
 
@@ -391,6 +473,8 @@ export function getStatus() {
     services: services.listServices(),
     // leases is Map<string, DhcpLease> where DhcpLease = { ip, mac, expiresAt }
     leases: dhcpServer?.leases ? [...dhcpServer.leases.values()].map(leaseShape) : [],
+    // The opt-in Wisp uplink, null when not configured/enabled.
+    wan: wanHandle ? wanHandle.status() : null,
   };
 }
 

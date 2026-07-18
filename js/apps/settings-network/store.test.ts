@@ -1,5 +1,21 @@
 import { describe, test, expect } from "bun:test";
-import { fieldsToConfig, configToFields, type NetFormFields } from "./store.ts";
+import {
+  fieldsToConfig,
+  configToFields,
+  WAN_PROVIDERS,
+  loadWan,
+  type NetFormFields,
+} from "./store.ts";
+
+const memStore = new Map<string, string>();
+(globalThis as unknown as { localStorage: Storage }).localStorage = {
+  getItem: (k: string) => memStore.get(k) ?? null,
+  setItem: (k: string, v: string) => void memStore.set(k, v),
+  removeItem: (k: string) => void memStore.delete(k),
+  clear: () => memStore.clear(),
+  key: () => null,
+  length: 0,
+} as Storage;
 
 const fields: NetFormFields = {
   ip: "10.0.2.1",
@@ -54,5 +70,19 @@ describe("configToFields", () => {
     expect(f.mask).toBe("0.0.0.0");
     expect(f.dhcpStart).toBe("0.0.0.0");
     expect(f.dnsRecordsText).toBe("");
+  });
+});
+
+describe("wan uplink", () => {
+  test("WAN_PROVIDERS lists the demo gateways with wss URLs", () => {
+    expect(WAN_PROVIDERS.map((p) => p.id)).toEqual(["demo-mercury", "demo-anura"]);
+    expect(WAN_PROVIDERS.every((p) => p.url.startsWith("wss://"))).toBe(true);
+  });
+
+  test("loadWan defaults to disabled + the first demo endpoint", () => {
+    memStore.clear();
+    const prefs = loadWan();
+    expect(prefs.enabled).toBe(false);
+    expect(prefs.url).toBe(WAN_PROVIDERS[0].url);
   });
 });

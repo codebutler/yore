@@ -2,23 +2,20 @@
 # Upload screenshot(s) to the public `pc-screenshots` R2 bucket and print the
 # ready-to-paste reference(s). See the screenshot rule in CLAUDE.md.
 #
-#   scripts/screenshot-upload.sh shot.png                 # single → ![](url)
-#   scripts/screenshot-upload.sh -w 60 shot.png           # → <img src=… width="60">
-#   scripts/screenshot-upload.sh --table before.png after.png   # before/after <table>
+#   scripts/screenshot-upload.sh shot.png                       # single → ![](url)
+#   scripts/screenshot-upload.sh --table before.png after.png   # before/after table
 #
-# By default it prints `![](https://pub-<hash>.r2.dev/<key>)` markdown; with
-# `-w/--width N` it prints an `<img … width="N">` tag (use when you need to
-# constrain size, e.g. a thin scrollbar); with `--table` it prints a complete
-# Before/After HTML `<table>` (one image per `<td>`) for a side-by-side diff.
-# EVERY form is raw markup that renders inline in a GitHub PR (GitHub proxies
-# the public image) — paste this stdout VERBATIM into the PR body. Do NOT
-# re-type it, HTML-escape it, or wrap it (or ANY part of it) in backticks or a
-# ``` fence: that turns it into literal code and the image will not render
-# (this is the exact bug this flag set exists to prevent). For --table this
-# includes the `<img>` tags INSIDE each `<td>` — a backtick or `&lt;img&gt;`
-# escape around a cell breaks that image just like a fence around the whole
-# block does. Paste the bytes; never rebuild the markup by hand. NOTHING is
-# committed to the repo.
+# Output is ALWAYS bare Markdown — never HTML. By default it prints one
+# `![](https://pub-<hash>.r2.dev/<key>)` per image; with `--table` it prints a
+# GFM pipe table whose cells are `![](url)` images (a side-by-side Before/After
+# diff, still pure Markdown — no `<table>`, no `<img>`). Both forms render
+# inline in a GitHub PR (GitHub proxies the public image) — paste this stdout
+# VERBATIM onto its own line(s) in the PR body. Do NOT re-type it or wrap it
+# (or ANY part of it) in backticks or a ``` fence: that turns it into literal
+# code and the image will not render (the exact bug this output shape exists to
+# prevent). Markdown has no width control — if a shot must be narrow (e.g. a
+# thin scrollbar), crop the PNG before uploading; do not hand-write an
+# `<img width>` tag. NOTHING is committed to the repo.
 #
 # Objects are content-addressed (sha256 of the bytes) so re-uploading the same
 # image is idempotent and never duplicates.
@@ -44,12 +41,10 @@ BUCKET="${R2_SCREENSHOTS_BUCKET:-pc-screenshots}"
 PUBLIC_BASE="${R2_SCREENSHOTS_PUBLIC_BASE:-https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev}"
 ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-ec6b5e4bde396067f6d7982330fc9252}"
 
-WIDTH=""    # -w/--width N → emit <img … width="N"> instead of ![]()
-TABLE=""    # --table → emit a Before/After side-by-side <table>
-LABELS=""   # --labels "A|B|…" → override the <table> column headers
+TABLE=""    # --table → emit a Before/After side-by-side Markdown pipe table
+LABELS=""   # --labels "A|B|…" → override the table column headers
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    -w | --width) WIDTH="$2"; shift 2 ;;
     --table) TABLE=1; shift ;;
     --labels) LABELS="$2"; shift 2 ;;
     --) shift; break ;;
@@ -59,7 +54,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 if [ "$#" -eq 0 ]; then
-  echo "usage: scripts/screenshot-upload.sh [-w N] [--table [--labels 'A|B']] <image> [image …]" >&2
+  echo "usage: scripts/screenshot-upload.sh [--table [--labels 'A|B']] <image> [image …]" >&2
   exit 2
 fi
 
@@ -97,14 +92,9 @@ content_type() {
   esac
 }
 
-# Emit one image reference in the requested form (markdown / <img>).
+# Emit one image reference as bare Markdown (never HTML).
 img_ref() {
-  local url="$1"
-  if [ -n "$WIDTH" ]; then
-    echo "<img src=\"${url}\" width=\"${WIDTH}\">"
-  else
-    echo "![](${url})"
-  fi
+  echo "![](${1})"
 }
 
 urls=()
@@ -121,17 +111,18 @@ for img in "$@"; do
 done
 
 if [ -n "$TABLE" ]; then
-  # Side-by-side Before/After table. Column count = number of images; default
-  # headers Before/After (or Before/After/… for 3+), overridable with --labels.
+  # Side-by-side Before/After as a GFM Markdown pipe table — cells are ![](url)
+  # images, pure Markdown (no <table>, no <img>). Column count = number of
+  # images; default headers Before/After (or Before/After/… for 3+),
+  # overridable with --labels.
   IFS='|' read -r -a labels <<<"${LABELS:-Before|After|Third|Fourth|Fifth}"
-  echo "<table>"
-  printf '<tr>'
-  for i in "${!urls[@]}"; do printf '<th>%s</th>' "${labels[$i]:-}"; done
-  printf '</tr>\n'
-  printf '<tr>'
-  for url in "${urls[@]}"; do printf '<td>%s</td>' "$(img_ref "$url")"; done
-  printf '</tr>\n'
-  echo "</table>"
+  header="|"; sep="|"; row="|"
+  for i in "${!urls[@]}"; do
+    header+=" ${labels[$i]:-} |"
+    sep+=" --- |"
+    row+=" ![](${urls[$i]}) |"
+  done
+  printf '%s\n%s\n%s\n' "$header" "$sep" "$row"
 else
   for url in "${urls[@]}"; do img_ref "$url"; done
 fi

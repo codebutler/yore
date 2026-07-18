@@ -2849,6 +2849,101 @@
       ]
     },
     {
+      "id": "js/vnet/wan",
+      "label": "js/vnet/wan",
+      "modules": [
+        {
+          "path": "js/vnet/wan/codecs.ts",
+          "title": "codecs",
+          "blurb": "Ethernet/IPv4/TCP/UDP/ARP/ICMP frame parse+write, the internet checksum, and a growable ring buffer.",
+          "exports": [
+            "ETHERTYPE_IPV4",
+            "ETHERTYPE_ARP",
+            "ETHERTYPE_IPV6",
+            "IPV4_PROTO_ICMP",
+            "IPV4_PROTO_TCP",
+            "IPV4_PROTO_UDP",
+            "ETH_HEADER_SIZE",
+            "MTU_DEFAULT",
+            "IPV4_HEADER_SIZE",
+            "TCP_HEADER_SIZE",
+            "GrowableRingbuffer",
+            "createEthEncoderBuf",
+            "makePacket",
+            "ipToLong",
+            "parseEthernet"
+          ]
+        },
+        {
+          "path": "js/vnet/wan/config.ts",
+          "title": "config",
+          "blurb": "wan0 uplink addressing + Phase-1 persistence.",
+          "exports": [
+            "WAN_ROUTER_IP",
+            "WAN_ROUTER_MAC",
+            "WAN_DNS_UPSTREAM",
+            "DEFAULT_WISP_URL",
+            "loadWanPrefs",
+            "saveWanPrefs",
+            "macBytes",
+            "ipBytes"
+          ]
+        },
+        {
+          "path": "js/vnet/wan/dns.ts",
+          "title": "dns",
+          "blurb": "a minimal DNS A-record client for forwarding guest lookups over the wan uplink.",
+          "exports": ["encodeQuery", "parseFirstA"]
+        },
+        {
+          "path": "js/vnet/wan/slirp.ts",
+          "title": "slirp",
+          "blurb": "the userspace L4 terminator for the wan0 uplink.",
+          "exports": [
+            "TCP_STATE_CLOSED",
+            "TCP_STATE_SYN_RECEIVED",
+            "TCP_STATE_SYN_SENT",
+            "TCP_STATE_SYN_PROBE",
+            "TCP_STATE_ESTABLISHED",
+            "TCP_STATE_FIN_WAIT_1",
+            "TCP_STATE_CLOSE_WAIT",
+            "TCP_STATE_FIN_WAIT_2",
+            "TCP_STATE_LAST_ACK",
+            "TCP_STATE_CLOSING",
+            "Slirp",
+            "TCPConnection"
+          ]
+        },
+        {
+          "path": "js/vnet/wan/udp.ts",
+          "title": "udp",
+          "blurb": "UDP conntrack for the wan0 uplink.",
+          "exports": ["UdpConntrack"]
+        },
+        {
+          "path": "js/vnet/wan/wan.ts",
+          "title": "wan",
+          "blurb": "the wan0 uplink interface.",
+          "exports": ["enableWan"]
+        },
+        {
+          "path": "js/vnet/wan/wisp-client.ts",
+          "title": "wisp-client",
+          "blurb": "a Wisp v1 client that multiplexes TCP and UDP streams over one WebSocket to a third-party Wisp gateway.",
+          "exports": [
+            "WISP_TYPE",
+            "WISP_STREAM_TYPE",
+            "WISP_CLOSE",
+            "encodeConnect",
+            "encodeData",
+            "encodeClose",
+            "parseWispFrame",
+            "WispClient"
+          ]
+        }
+      ]
+    },
+    {
       "id": "js/window-effects",
       "label": "js/window-effects",
       "modules": [

@@ -2890,6 +2890,12 @@
           ]
         },
         {
+          "path": "js/vnet/wan/debug.ts",
+          "title": "debug",
+          "blurb": "opt-in tracing for the wan0 uplink.",
+          "exports": ["wanDebugEnabled", "dbg"]
+        },
+        {
           "path": "js/vnet/wan/dns.ts",
           "title": "dns",
           "blurb": "a minimal DNS A-record client for forwarding guest lookups over the wan uplink.",

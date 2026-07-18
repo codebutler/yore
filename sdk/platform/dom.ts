@@ -147,6 +147,16 @@ export class El {
   append(child: El): void {
     this.raw.appendChild(child.raw);
   }
+  /** Insert `child` immediately before the existing child `ref` (a reactive
+   *  list that keeps a trailing widget pinned last). */
+  insertBefore(child: El, ref: El): void {
+    this.raw.insertBefore(child.raw, ref.raw);
+  }
+  /** Insert `child` as the first child (a header band pushed above existing
+   *  content). */
+  prepend(child: El): void {
+    this.raw.insertBefore(child.raw, this.raw.firstChild);
+  }
   remove(): void {
     this.raw.remove();
   }
@@ -212,6 +222,22 @@ export class El {
    *  max, then sets an explicit height). */
   scrollHeight(): number {
     return this.raw.scrollHeight;
+  }
+  /** Layout content-box width, in CSS px (a chunky progress bar snapping its
+   *  fill to whole blocks needs the live inner width). */
+  clientWidth(): number {
+    return this.raw.clientWidth;
+  }
+
+  // ── <progress> reads ──
+  // `.value`/`.position` are computed native reads with no attribute mirror
+  // (position is value/max, or -1 when indeterminate), so a progress bar's
+  // state queries go through these rather than `getValue`/`attr`.
+  progressValue(): number {
+    return (this.raw as HTMLProgressElement).value;
+  }
+  progressPosition(): number {
+    return (this.raw as HTMLProgressElement).position;
   }
 
   // ── measurement / layout reads ──

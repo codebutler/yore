@@ -7,6 +7,7 @@
 import { getConfig, setConfig, enable, disable, isEnabled, getStatus } from "../../vnet/index.ts";
 import { validateConfig, parseCidr, maskToPrefix, parseDnsRecords } from "../../vnet/config.ts";
 import type { VnetConfig } from "../../vnet/config.ts";
+import { loadWanPrefs, saveWanPrefs, type WanPrefs } from "../../vnet/wan/config.ts";
 
 export interface DnsRecord {
   name: string;
@@ -91,6 +92,40 @@ export async function setEnabled(next: boolean): Promise<string | null> {
   } catch (err) {
     return err instanceof Error ? err.message : String(err);
   }
+}
+
+// ── Internet uplink (wan0 / Wisp bridge) ──────────────────────────────────
+
+export interface WanProvider {
+  id: string;
+  label: string;
+  url: string;
+}
+
+/** Phase-1 demo gateways (public Wisp servers). Provider auth + Wisp v2 (Puter)
+ *  land in a follow-up; these are anonymous v1 servers. */
+export const WAN_PROVIDERS: WanProvider[] = [
+  { id: "demo-mercury", label: "Mercury (demo)", url: "wss://wisp.mercurywork.shop/" },
+  { id: "demo-anura", label: "Anura (demo)", url: "wss://anura.pro/" },
+];
+
+export function loadWan(): WanPrefs {
+  return loadWanPrefs();
+}
+
+/** Persist the uplink prefs; re-cycle the stack (if up) so enable() rebuilds
+ *  the wan tap with the new config. Returns an error string or null. */
+export async function saveWan(prefs: WanPrefs): Promise<string | null> {
+  saveWanPrefs(prefs);
+  if (isEnabled()) {
+    try {
+      await disable({ persist: false });
+      await enable({ persist: false });
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  }
+  return null;
 }
 
 export { isEnabled, getStatus };

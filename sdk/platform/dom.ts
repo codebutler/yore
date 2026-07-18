@@ -566,3 +566,12 @@ export function createEl(tag: string): El {
 export function wrapEl(el: HTMLElement): El {
   return new El(el);
 }
+
+/** The viewport's inner size in CSS pixels — the DOM-free read of
+ *  `window.innerWidth`/`innerHeight`. Popup/overlay code (menus, the floating
+ *  layer, listbox dropdowns) clamps against this to keep from spilling off the
+ *  edge, and hand-rolling `window.innerWidth` at each of those sites is exactly
+ *  the raw-DOM reach this seam exists to absorb. */
+export function viewport(): { width: number; height: number } {
+  return { width: window.innerWidth, height: window.innerHeight };
+}

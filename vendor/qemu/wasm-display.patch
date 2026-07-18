@@ -158,7 +158,7 @@ index 0000000000..c6b9fb1773
 +    }
 +    qatomic_store_release(&ring->tail, tail);
 +    timer_mod(wc->in_timer,
-+              qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + WASM_CHR_POLL_MS);
++              qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + WASM_CHR_POLL_MS);
 +}
 +
 +static void wasm_chr_open(Chardev *chr, ChardevBackend *backend,
@@ -180,9 +180,9 @@ index 0000000000..c6b9fb1773
 +
 +    WasmChardev *wc = WASM_CHARDEV(chr);
 +    wc->slot = slot;
-+    wc->in_timer = timer_new_ms(QEMU_CLOCK_VIRTUAL, wasm_chr_in_poll, wc);
++    wc->in_timer = timer_new_ms(QEMU_CLOCK_REALTIME, wasm_chr_in_poll, wc);
 +    timer_mod(wc->in_timer,
-+              qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + WASM_CHR_POLL_MS);
++              qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + WASM_CHR_POLL_MS);
 +    *be_opened = true;
 +}
 +
@@ -469,7 +469,7 @@ index 0000000000..a35bfdc82d
 +    }
 +    qatomic_store_release(&wasm_net_rx.tail, tail);
 +    timer_mod(s->rx_timer,
-+              qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + WASM_NET_RX_POLL_MS);
++              qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + WASM_NET_RX_POLL_MS);
 +}
 +
 +static void wasm_netdev_cleanup(NetClientState *nc)
@@ -502,10 +502,10 @@ index 0000000000..a35bfdc82d
 +    nc = qemu_new_net_client(&net_wasm_info, peer, "wasm", name);
 +    qemu_set_info_str(nc, "wasm ring bridge");
 +    wasm_net = DO_UPCAST(WasmNetState, nc, nc);
-+    wasm_net->rx_timer = timer_new_ms(QEMU_CLOCK_VIRTUAL,
++    wasm_net->rx_timer = timer_new_ms(QEMU_CLOCK_REALTIME,
 +                                      wasm_net_rx_poll, wasm_net);
 +    timer_mod(wasm_net->rx_timer,
-+              qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + WASM_NET_RX_POLL_MS);
++              qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + WASM_NET_RX_POLL_MS);
 +    return 0;
 +}
 diff --git a/qapi/char.json b/qapi/char.json
@@ -635,7 +635,7 @@ new file mode 100644
 index 0000000000..053bb35683
 --- /dev/null
 +++ b/ui/wasm.c
-@@ -0,0 +1,466 @@
+@@ -0,0 +1,477 @@
 +/*
 + * Emscripten (browser canvas) display backend for QEMU-wasm.
 + *
@@ -719,6 +719,7 @@ index 0000000000..053bb35683
 +    WASM_CTL_RESET,         /* qemu_system_reset_request       */
 +    WASM_CTL_SAVE,          /* synchronous savevm to /state.bin */
 +    WASM_CTL_CLIP_SET,      /* a = length of text in the clip-in buffer */
++    WASM_INPUT_MOUSE_ABS,   /* a = x, b = y (both 0..0x7fff, normalized) */
 +};
 +
 +/* ---- clipboard bridge (browser <-> guest via the qemu clipboard hub) ------
@@ -907,6 +908,16 @@ index 0000000000..053bb35683
 +            if (ev->b) {
 +                qemu_input_queue_rel(NULL, INPUT_AXIS_Y, ev->b);
 +            }
++            moved = true;
++            break;
++        case WASM_INPUT_MOUSE_ABS:
++            /* Absolute pointer (usb-tablet): a/b are 0..0x7fff, normalized by
++             * qemu_input_queue_abs into the device's axis range. No pointer
++             * lock or relative accumulation — the guest cursor tracks the host
++             * cursor 1:1. Routed to the tablet; the default PS/2 mouse ignores
++             * absolute events. */
++            qemu_input_queue_abs(NULL, INPUT_AXIS_X, ev->a, 0, 0x7fff);
++            qemu_input_queue_abs(NULL, INPUT_AXIS_Y, ev->b, 0, 0x7fff);
 +            moved = true;
 +            break;
 +        case WASM_INPUT_MOUSE_BTN: {
@@ -1102,3 +1113,27 @@ index 0000000000..053bb35683
 +}
 +
 +type_init(register_wasm);
+diff --git a/util/main-loop.c b/util/main-loop.c
+--- a/util/main-loop.c
++++ b/util/main-loop.c
+@@ -305,6 +305,20 @@ static int os_host_main_loop_wait(int64_t timeout)
+     qemu_mutex_unlock_iothread();
+     replay_mutex_unlock();
+ 
++#ifdef __EMSCRIPTEN__
++    /*
++     * pc: bounded main-loop wait. Under emscripten's futex/pipe emulation an
++     * EventNotifier wakeup can be lost in the check-then-sleep race, leaving
++     * this poll parked forever (timeout < 0 = infinite ppoll) — observed as
++     * the Machines "guest freeze": main loop + vCPU parked at 0% CPU, heap
++     * healthy, every pc-side bridge idle (see vendor/qemu/SOURCE.md). Clamp
++     * the block so a lost wakeup degrades to a <=100ms hiccup instead of a
++     * permanent freeze.
++     */
++    if (timeout < 0 || timeout > 100 * SCALE_MS) {
++        timeout = 100 * SCALE_MS;
++    }
++#endif
+     ret = qemu_poll_ns((GPollFD *)gpollfds->data, gpollfds->len, timeout);
+ 
+     replay_mutex_lock();

@@ -69,6 +69,17 @@ const BASE_ARGS = [
   "none",
   "-vga",
   "std",
+  // Absolute pointing device: a USB tablet (needs the UHCI controller that
+  // `-usb` adds). The guest cursor then tracks the host cursor 1:1 with no
+  // pointer-lock capture — the relative PS/2 mouse (still present as the -M pc
+  // default, harmlessly ignored for GUI input) never moved GUI guests
+  // reliably. Win2K and every modern x86 guest ship USB-HID drivers. Profiles
+  // built on BASE_ARGS set config.absPointer so qemu.ts uses the absolute
+  // input path (WASM_INPUT_MOUSE_ABS); the -M virt arch guests (VIRT_TAIL)
+  // don't, and keep the relative pointer-lock path.
+  "-usb",
+  "-device",
+  "usb-tablet",
   "-display",
   "wasm",
   "-monitor",
@@ -159,6 +170,8 @@ export function deriveQemuX86Profiles(v86Profiles: Profile[]): Profile[] {
           ? { kind, url, size: media.size, lazy: true, chunkSize: media.fixed_chunk_size }
           : { kind, url, size: media.size },
         args: [...(lazy ? LAZY_MEDIA_ARGS : MEDIA_ARGS)[kind], ...BASE_ARGS],
+        // BASE_ARGS carries `-usb -device usb-tablet` → absolute pointer.
+        absPointer: true,
       },
     });
   }
@@ -341,6 +354,8 @@ const NATIVE_PROFILES: Profile[] = [
         "virtserialport,chardev=vdagent,name=com.redhat.spice.0",
         ...BASE_ARGS,
       ],
+      // BASE_ARGS carries `-usb -device usb-tablet` → absolute pointer.
+      absPointer: true,
     },
   },
 ];

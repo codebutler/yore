@@ -38,6 +38,7 @@ import { readBlob, write as vfsWrite } from "../../vfs/index.ts";
 import * as vfs from "../../vfs/index.ts";
 import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
+import { copyText, getClipboardText } from "../../clipboard.ts";
 import { buildGuestFrame } from "./view.ts";
 import {
   keepForBrowser,
@@ -46,7 +47,7 @@ import {
   type WineDriver,
 } from "./wine-window.ts";
 import { wineCursorDebug, type WineDecorations } from "./settings.ts";
-import { CURSOR_TOKENS, VENDOR_BASE, GUEST_W, GUEST_H } from "./wine-common.ts";
+import { CURSOR_TOKENS, VENDOR_BASE, GUEST_W, GUEST_H, normalizeNewlines } from "./wine-common.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
   SHUTDOWN_GRACE_MS,
@@ -177,6 +178,20 @@ export function createWineWorkerDriver(
   let watchdogPrompting = false;
 
   let shutdownTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // Clipboard bridge (shell half): pc's clipboard lives on the main thread, the
+  // guest EDIT buffer in the worker. We forward pc→worker on change
+  // (clipboard-host) and apply the worker's guest-copies (clipboard-copy). The
+  // worker owns the sync decision (it holds the guest buffer). `clipHostSent`
+  // is the last text we forwarded, so applying a guest-copy doesn't echo back.
+  let clipHostWatch: ReturnType<typeof setInterval> | null = null;
+  let clipHostSent = "";
+  const pushHostClipboard = (): void => {
+    const h = normalizeNewlines(getClipboardText());
+    if (h === clipHostSent) return;
+    clipHostSent = h;
+    post({ type: "clipboard-host", text: h });
+  };
 
   const post = (m: MainToWorker, transfer?: Transferable[]): void => {
     worker?.postMessage(m, transfer ?? []);
@@ -1017,6 +1032,9 @@ export function createWineWorkerDriver(
       case "running":
         armWatchdog();
         settleBootResolve();
+        // Seed the worker with pc's current clipboard, then poll for changes.
+        pushHostClipboard();
+        clipHostWatch ??= setInterval(pushHostClipboard, 250);
         break;
       case "heartbeat":
         lastBeat = performance.now();
@@ -1114,6 +1132,12 @@ export function createWineWorkerDriver(
         break;
       case "file-download":
         void handleFileDownload(m.name, m.bytes);
+        break;
+      case "clipboard-copy":
+        // A copy happened in the guest — mirror it to pc's clipboard. Record it
+        // as already-sent so the change-poll doesn't bounce it back to the worker.
+        void copyText(m.text);
+        clipHostSent = normalizeNewlines(m.text);
         break;
       case "exited":
         onExited(m);
@@ -1257,6 +1281,10 @@ export function createWineWorkerDriver(
     if (tornDown) return;
     tornDown = true;
     disarmWatchdog();
+    if (clipHostWatch) {
+      clearInterval(clipHostWatch);
+      clipHostWatch = null;
+    }
     hangHooks.delete(hangHook);
     releaseAudio();
     if (onResize) {

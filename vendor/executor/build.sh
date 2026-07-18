@@ -23,7 +23,8 @@
 #   3. executor + submodules cloned at pinned SHAs, our patches applied
 #      (see patches/*.patch — wasm endianness for syn68k/PowerCore, node-run
 #      codegen tools, emscripten link flags, libc++19 char_traits, wasm
-#      exact-signature blitter casts, timer-thread interrupts, misc).
+#      exact-signature blitter casts, timer-thread interrupts, the Mac
+#      Scrap ↔ pc-clipboard bridge (executor-scrap.patch, issue #659), misc).
 #   4. emcmake configure (FRONT_ENDS=sdl2) + ninja. Build-time codegen tools
 #      (syngen, powergenerator, map_to_c, mkseedtables…) are themselves wasm,
 #      run under node via CMAKE_CROSSCOMPILING_EMULATOR (+NODERAWFS).
@@ -121,6 +122,9 @@ if [ ! -d "$SRC" ]; then
     git submodule update --init --depth 1 syn68k PowerCore multiversal cxmon lmdb lmdbxx cmrc tests/googletest
     echo "== applying patches =="
     git apply "$VENDOR_DIR/patches/executor-main.patch"
+    # executor-scrap.patch (issue #659) touches sdl2.cpp/.h + CMakeLists that
+    # executor-main.patch also edits, so it MUST apply after it.
+    git apply "$VENDOR_DIR/patches/executor-scrap.patch"
     git -C syn68k apply "$VENDOR_DIR/patches/executor-syn68k.patch"
     git -C PowerCore apply "$VENDOR_DIR/patches/executor-powercore.patch"
     git -C multiversal apply "$VENDOR_DIR/patches/executor-multiversal.patch"

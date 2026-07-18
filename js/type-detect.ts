@@ -48,12 +48,24 @@ export interface Detection {
   section?: { title: string; fields: Record<string, string>; covers?: string[] };
 }
 
-// The subset of a VFS entry detection reads.
+// The subset of a VFS entry detection reads. Plugins receive the whole entry
+// (they read extra fields like macType/forks off it via `any`), so this only
+// names what the chain itself touches.
 interface DetectEntry {
   type?: string;
   path?: string | null;
   id?: string;
   size?: number;
+}
+
+// The bounded reader surface a plugin's inspect() gets. The default (pluginIo)
+// is backed by the real VFS; detectBytes injects an in-memory one so the SAME
+// chain can identify bytes that aren't a VFS record (e.g. a file inside an
+// archive Archiver has open).
+interface PluginIo {
+  readBlob(path: string): Promise<Blob | null>;
+  readFork(path: string, name: string): Promise<Blob | null>;
+  readHead(path: string, n?: number): Promise<Uint8Array | null>;
 }
 
 const cache: Map<string, Promise<Detection | null>> = new Map();
@@ -79,7 +91,7 @@ export function detectEntry(entry: DetectEntry | null | undefined): Promise<Dete
 
 // The bounded readers handed to plugin inspect() — plugins never import
 // the VFS themselves (keeps them headless-importable for bun tests).
-const pluginIo = {
+const pluginIo: PluginIo = {
   readBlob,
   readFork,
   /** First n bytes of the entry's main stream as a Uint8Array. */
@@ -90,14 +102,14 @@ const pluginIo = {
   },
 };
 
-async function detect(entry: DetectEntry): Promise<Detection | null> {
+async function detect(entry: DetectEntry, io: PluginIo = pluginIo): Promise<Detection | null> {
   if (!entry.path) return null;
   // 1. Plugin providers, in table order. A plugin failure falls through
   //    rather than aborting the chain — libmagic still gets its shot.
   for (const p of pluginsClaiming(entry)) {
     try {
       const mod = await loadPlugin(p);
-      const det = await mod.inspect?.(entry, pluginIo);
+      const det = await mod.inspect?.(entry, io);
       if (det) {
         return {
           mime: det.mime || "application/octet-stream",
@@ -114,9 +126,63 @@ async function detect(entry: DetectEntry): Promise<Detection | null> {
   }
 
   // 2. Terminal fallback: libmagic content sniff.
-  const head = await pluginIo.readHead(entry.path);
+  const head = await io.readHead(entry.path);
   if (!head) return null;
   const sniff = await sniffMagic(head);
   if (!sniff) return null;
   return { ...sniff, icon: (sniff.kind && ICON_BY_KIND[sniff.kind]) || null };
+}
+
+// A file that isn't a VFS record — its bytes come from somewhere else (a file
+// inside an open archive). Everything the detection chain reads, provided
+// in-memory: the classic-Mac Finder metadata + resource fork (folded-record
+// path), and a lazy data-fork reader (the PE-icon / libmagic paths call it, so
+// a big executable is only pulled when a plugin actually claims it).
+export interface DetectBytesSource {
+  name: string;
+  size?: number;
+  macType?: string;
+  macCreator?: string;
+  finderFlags?: number;
+  rsrc?: Blob | null;
+  readData(): Promise<Blob | null>;
+}
+
+/**
+ * Run the SAME plugin/libmagic detection chain used for VFS records against
+ * loose bytes — so a caller with content that isn't a record (Archiver, a file
+ * inside a .sit/.zip) gets identical icons (classic-Mac fork icons, Windows PE
+ * icons, mime-family glyphs) from one codepath. Not cached (no stable record
+ * id); the caller owns any caching.
+ */
+export function detectBytes(src: DetectBytesSource): Promise<Detection | null> {
+  const entry: Record<string, unknown> = {
+    type: "file",
+    // A synthetic path — plugins gate on its extension and read through `io`
+    // (which ignores the path), never the real VFS.
+    path: `mem:/${src.name}`,
+    name: src.name,
+    origName: src.name,
+    size: src.size ?? 0,
+  };
+  if (typeof src.macType === "string") entry.macType = src.macType;
+  if (typeof src.macCreator === "string") entry.macCreator = src.macCreator;
+  if (typeof src.finderFlags === "number") entry.finderFlags = src.finderFlags;
+  if (src.rsrc) entry.forks = { rsrc: src.rsrc };
+
+  let dataBlob: Blob | null | undefined;
+  const loadData = async (): Promise<Blob | null> => {
+    if (dataBlob === undefined) dataBlob = await src.readData();
+    return dataBlob;
+  };
+  const io: PluginIo = {
+    readBlob: () => loadData(),
+    readFork: async (_path, name) => (name === "rsrc" ? (src.rsrc ?? null) : null),
+    async readHead(_path, n = SNIFF_HEAD_BYTES) {
+      const blob = await loadData();
+      if (!blob || !blob.size) return null;
+      return new Uint8Array(await blob.slice(0, n).arrayBuffer());
+    },
+  };
+  return detect(entry as DetectEntry, io);
 }

@@ -3,8 +3,12 @@ import {
   CTRL_CLASS_EDIT,
   CURSOR_TOKENS,
   cursorTokenForHandle,
+  decideClipboardSync,
   hoverCursorToken,
   isResizeToken,
+  latin1Decode,
+  latin1Encode,
+  normalizeNewlines,
 } from "./wine-common.ts";
 
 describe("cursorTokenForHandle", () => {
@@ -79,5 +83,51 @@ describe("isResizeToken", () => {
     for (const t of ["default", "text", "wait", "crosshair", "move", "pointer", "help"]) {
       expect(isResizeToken(t)).toBe(false);
     }
+  });
+});
+
+describe("clipboard bridge helpers", () => {
+  test("normalizeNewlines collapses CRLF and lone CR to LF", () => {
+    expect(normalizeNewlines("a\r\nb\rc\nd")).toBe("a\nb\nc\nd");
+    expect(normalizeNewlines("no breaks")).toBe("no breaks");
+  });
+
+  test("latin1 encode/decode round-trip ASCII + high bytes", () => {
+    const s = "Hello\nWörld\t123"; // ö = 0xF6, in Latin-1
+    expect(latin1Decode(latin1Encode(s))).toBe(s);
+    expect(Array.from(latin1Encode("AB"))).toEqual([65, 66]);
+  });
+
+  test("latin1Encode truncates non-Latin-1 codepoints to low 8 bits", () => {
+    // U+2013 EN DASH (0x2013) → 0x13; matches Executor's ASCII-clean v1.
+    expect(latin1Encode("–")[0]).toBe(0x13);
+  });
+
+  describe("decideClipboardSync", () => {
+    test("a non-empty guest change wins → mirror to host", () => {
+      expect(decideClipboardSync("copied", "", "")).toEqual({ dir: "toHost", text: "copied" });
+      // guest change beats a simultaneous host change (a copy just happened in the guest)
+      expect(decideClipboardSync("g", "h", "old")).toEqual({ dir: "toHost", text: "g" });
+    });
+
+    test("an empty guest never clobbers the host clipboard", () => {
+      expect(decideClipboardSync("", "host-text", "host-text")).toEqual({
+        dir: "none",
+        text: "host-text",
+      });
+      // a fresh host copy still flows into an empty guest
+      expect(decideClipboardSync("", "new", "old")).toEqual({ dir: "toGuest", text: "new" });
+    });
+
+    test("a host change with unchanged guest flows into the guest", () => {
+      expect(decideClipboardSync("same", "fresh", "same")).toEqual({
+        dir: "toGuest",
+        text: "fresh",
+      });
+    });
+
+    test("no-op once both sides agree (no ping-pong)", () => {
+      expect(decideClipboardSync("x", "x", "x")).toEqual({ dir: "none", text: "x" });
+    });
   });
 });

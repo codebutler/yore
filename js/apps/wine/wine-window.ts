@@ -55,6 +55,7 @@ import {
   showWindowGroup,
 } from "../../window-actions.ts";
 import { alertDialog } from "../../dialog.ts";
+import { copyText, getClipboardText } from "../../clipboard.ts";
 import { createVfsMirror } from "../../wasm-fs/index.ts";
 import { buildGuestFrame } from "./view.ts";
 import { makeMirrorBridge, wrapVfsForMirror, type GuestFs } from "./mirror.ts";
@@ -72,8 +73,12 @@ import {
   contentCrop,
   cleanErrorLine,
   cursorTokenForHandle,
+  decideClipboardSync,
   hoverCursorToken,
   isResizeToken,
+  latin1Decode,
+  latin1Encode,
+  normalizeNewlines,
   loadExeBytes,
   importSiblings,
   resolveDllSet,
@@ -390,6 +395,10 @@ export function createWineDriver(
   let wine: WineInstance | null = null;
   let renderer: Renderer | null = null;
   let exitWatch: ReturnType<typeof setInterval> | null = null;
+  let clipWatch: ReturnType<typeof setInterval> | null = null;
+  // Text the guest clipboard and pc's clipboard last agreed on (see
+  // syncClipboardOnce). Empty until the first copy on either side.
+  let clipLastSynced = "";
   let booted = false;
   let exeName = "program.exe";
   let exited = false;
@@ -466,6 +475,52 @@ export function createWineDriver(
   }
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
+
+  // One tick of the clipboard bridge. The system EDIT control keeps a single
+  // in-guest plaintext buffer (patches/clipboard-exports.patch exposes it) that
+  // Ctrl+C/X/V and the Edit menu's WM_COPY/WM_CUT/WM_PASTE all read/write — so
+  // syncing THAT buffer, not the stubbed Win32 clipboard API, covers every
+  // editor (notepad/wordpad/write/calc/…). Runs on the main thread between run
+  // slices, so guest memory is never read mid-mutation.
+  function syncClipboardOnce(): void {
+    const ex = exports();
+    const mem = wine?.memory;
+    if (!ex || !mem) return;
+    const { get_clipboard_ptr, get_clipboard_len, set_clipboard } = ex;
+    const alloc = ex.guest_alloc;
+    const imgBase = ex.get_image_base;
+    const gBase = ex.get_guest_base;
+    // Bridge disabled when the runtime was re-vendored without the patch.
+    if (!get_clipboard_ptr || !get_clipboard_len || !set_clipboard || !alloc || !imgBase || !gBase)
+      return;
+    try {
+      const g2w = (ga: number): number => (ga - imgBase.call(ex) + gBase.call(ex)) >>> 0;
+      // Read the guest clipboard buffer (Latin-1; newlines already LF).
+      let guest = "";
+      const len = get_clipboard_len.call(ex) >>> 0;
+      const ptr = get_clipboard_ptr.call(ex) >>> 0;
+      if (ptr && len) guest = latin1Decode(new Uint8Array(mem.buffer, g2w(ptr), len));
+      const host = normalizeNewlines(getClipboardText());
+
+      const { dir, text } = decideClipboardSync(normalizeNewlines(guest), host, clipLastSynced);
+      if (dir === "none") return;
+      if (dir === "toHost") {
+        void copyText(text);
+        clipLastSynced = text;
+        return;
+      }
+      // toGuest: install a fresh guest buffer holding the host text.
+      const enc = latin1Encode(text);
+      const gp = alloc.call(ex, enc.length) >>> 0;
+      if (!gp) return; // guest OOM — leave the in-guest clipboard untouched
+      new Uint8Array(mem.buffer).set(enc, g2w(gp));
+      set_clipboard.call(ex, gp, enc.length);
+      clipLastSynced = text;
+    } catch {
+      // A detached buffer (memory grew) or a bad read — skip this tick; the
+      // next one re-reads fresh. Never let clipboard sync crash the guest loop.
+    }
+  }
 
   // Host-side hover cursor (see wine-common.ts): hit-test the move like the
   // vendored hover loop does, resolve the control under the pointer, and
@@ -1242,6 +1297,13 @@ export function createWineDriver(
       w.run();
       cb.onStatus(`Starting ${input.name}…`);
 
+      // Clipboard bridge: mirror the guest EDIT clipboard ↔ pc's clipboard.
+      // 250ms is imperceptible for copy→paste and cheap (a couple of export
+      // reads); it seeds an existing pc clipboard into the guest on the first
+      // tick so a pre-copied pc text is immediately pasteable.
+      clipLastSynced = normalizeNewlines(getClipboardText());
+      clipWatch = setInterval(syncClipboardOnce, 250);
+
       const exitReason = (): string => {
         if (missingDlls.length) {
           return `Missing required file${missingDlls.length > 1 ? "s" : ""}: ${missingDlls.join(", ")} — this program can't run without ${missingDlls.length > 1 ? "them" : "it"}.`;
@@ -1269,6 +1331,8 @@ export function createWineDriver(
           for (const view of Array.from(views.values())) destroyView(view);
           if (exitWatch) clearInterval(exitWatch);
           exitWatch = null;
+          if (clipWatch) clearInterval(clipWatch);
+          clipWatch = null;
         }
       }, 1000);
     } catch (err) {
@@ -1313,6 +1377,10 @@ export function createWineDriver(
     if (exitWatch) {
       clearInterval(exitWatch);
       exitWatch = null;
+    }
+    if (clipWatch) {
+      clearInterval(clipWatch);
+      clipWatch = null;
     }
     for (const view of Array.from(views.values())) {
       stopRestoreWatch(view);

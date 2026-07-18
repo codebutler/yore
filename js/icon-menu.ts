@@ -19,6 +19,7 @@ import { confirmDialog } from "./dialog.ts";
 import { showProperties } from "./properties-window.ts";
 import { creatableFiles } from "./app-registry.ts";
 import { candidateAppsFor, openEntryWith } from "./file-opener.ts";
+import { collectFileActions, runFileAction } from "./file-actions.ts";
 import { glyphForEntry, type GlyphSpec } from "./icon-glyph.ts";
 import { createFile } from "./file-creator.ts";
 import { startInlineRename } from "./icon-tile.ts";
@@ -236,6 +237,21 @@ export async function openIconMenu(
       }
     : null;
 
+  // Plugin-contributed file actions (e.g. Archiver's "Extract"). Resolved
+  // from manifest data — the shell never imports the contributing app.
+  // Suppressed for trashed items (their verb is Restore, not "do work on
+  // this file"). Each row loads the owning app lazily on click.
+  const actionItems = inTrash
+    ? []
+    : collectFileActions(entry).map((a) => ({
+        label: a.label,
+        // The contributing app's glyph sits on the FAR RIGHT of the row
+        // (trailing slot) so plugin actions read as distinct from the
+        // shell's own left-icon verbs (Open, Quick Look, …).
+        trailingIcon: a.icon,
+        action: () => runFileAction(a.appId, a.id, entry),
+      }));
+
   // Version history exists only for userFS-backed content records —
   // /Home subtree, real inode id (not a synthesized listing: id), and a
   // type that carries content (folders/aliases never version).
@@ -280,6 +296,7 @@ export async function openIconMenu(
     ...(runItem ? [runItem] : []),
     ...(ejectItem ? [ejectItem] : []),
     ...(openWithItem ? [openWithItem] : []),
+    ...actionItems,
     { label: "Quick Look", action: () => openQuickLook(entry) },
     { separator: true },
     {

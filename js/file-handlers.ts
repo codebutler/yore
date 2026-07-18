@@ -69,3 +69,38 @@ export function appHandlesAsSecondary(
   if (!Array.isArray(list)) return false;
   return list.some((m) => matchesOpener(m, entry));
 }
+
+// ── File-action contributions ─────────────────────────────────────────
+// An app contributes context-menu verbs for matching files via its
+// manifest `fileActions: [...]` field — pure data, so the shell's icon
+// menu can offer the action (e.g. Archiver's "Extract") without ever
+// loading the app's code. The owning app's module is loaded lazily only
+// when the user clicks, via its runFileAction(id, ctx) hook (see
+// js/file-actions.ts). This is the manifest-declared sibling of
+// `secondaryOpens` (which drives the "Open With ▸" submenu); the shared
+// matcher grammar (type / ext) is identical.
+export interface FileActionSpec {
+  // Stable id passed to the app's runFileAction(id, ctx) hook.
+  id: string;
+  // Context-menu label ("Extract").
+  label: string;
+  // Optional pixelarticon glyph class for the menu row.
+  icon?: string;
+  // One matcher, or several (any match wins) — same grammar as
+  // `secondaryOpens` entries.
+  match: OpenerMatcher | OpenerMatcher[];
+}
+
+// The `fileActions` an app contributes that apply to `entry`, in
+// declaration order. Empty when the app declares none or none match.
+export function appFileActions(
+  app: { fileActions?: FileActionSpec[] } | null | undefined,
+  entry: NamedEntry,
+): FileActionSpec[] {
+  const list = app?.fileActions;
+  if (!Array.isArray(list)) return [];
+  return list.filter((spec) => {
+    const matchers = Array.isArray(spec.match) ? spec.match : [spec.match];
+    return matchers.some((m) => matchesOpener(m, entry));
+  });
+}

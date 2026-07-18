@@ -96,3 +96,7 @@ data/atlas/_dist/
 
 # in-session build toolchain (emsdk, tinyemu source) — never commit
 /.build/
+
+# TLS-intercepting-proxy CA materialized by vendor/qemu/build-engine.sh for
+# the toolchain image build (opt-in via $QEMU_BUILD_PROXY_CA); never committed.
+vendor/qemu/proxy-ca.crt

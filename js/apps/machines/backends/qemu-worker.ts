@@ -63,6 +63,7 @@ const CTL_RESUME = 5;
 const CTL_RESET = 6;
 const CTL_SAVE = 7;
 const CTL_CLIP_SET = 8;
+const INPUT_MOUSE_ABS = 9; // a = x, b = y (both 0..0x7fff, normalized)
 
 const SAVE_IDLE = 0;
 const SAVE_DONE = 2;
@@ -628,6 +629,9 @@ self.onmessage = async (e) => {
     }
     case "mouse-delta":
       engine?._qemu_wasm_input(INPUT_MOUSE_REL, m.dx, m.dy);
+      break;
+    case "mouse-abs":
+      engine?._qemu_wasm_input(INPUT_MOUSE_ABS, m.x, m.y);
       break;
     case "mouse-button":
       engine?._qemu_wasm_input(INPUT_MOUSE_BTN, m.mask, 0);

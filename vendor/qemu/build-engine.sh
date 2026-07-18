@@ -39,6 +39,11 @@ TARGET_LIST="$(
 
 mkdir -p "$DIST"
 
+# Optional TLS-intercepting-proxy CA (see buildenv.Dockerfile): materialize it
+# into the image build context for the Dockerfile's COPY — an empty file (var
+# unset) makes the whole trust step a no-op.
+cat "${QEMU_BUILD_PROXY_CA:-/dev/null}" > "$SCRIPT_DIR/proxy-ca.crt"
+
 echo "=== 1/4 toolchain image (emsdk + glib/pixman/pcre2 cross-built) ==="
 # DOCKER_BUILD_FLAGS: extra flags for every docker build (e.g. --network=host
 # in sandboxes whose dockerd runs with --iptables=false).

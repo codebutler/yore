@@ -184,10 +184,27 @@ three cases, not one:
   enumeration — is fragile Win32 emulation, and keeping the seed runs it on
   byte-identical data so it cannot regress (a one-shot RO import is exactly what
   the seed-vs-mirror split sanctions). Making reads lazy over the client too is a
-  possible follow-up, gated on being able to verify the whole Wine game matrix
-  headless. Note this is the **worker runner** (`createWineWorkerDriver`, #594's
-  default); the legacy main-thread runner (`wine-window.ts`, `cb.wine.runner=main`)
-  keeps `createVfsMirror` — its FS can't block, so it can't use the substrate.
+  possible follow-up on `C:\`, gated on being able to verify the whole Wine game
+  matrix headless. Note this is the **worker runner** (`createWineWorkerDriver`,
+  #594's default); the legacy main-thread runner (`wine-window.ts`,
+  `cb.wine.runner=main`) keeps `createVfsMirror` — its FS can't block, so it
+  can't use the substrate.
+
+  ✅ **Live `Z:` host drive (follow-up branch):** a *second* drive maps onto
+  pc's `/Home`, browsable in place (like real Wine's `Z:` → the unix root), and
+  here reads DO go live — the drive is new so nothing depends on the fragile read
+  path. `wrapLiveFs` (`live-fs.ts`) generalizes the write-through to route by
+  drive and adds Z: read-hydration: on demand it `list`/`stat`/`read`s `/Home`
+  through a second client (a servicer rooted at `/Home`; the `go` wake carries a
+  `drive` tag) and injects the results into the vendored Map, so the same read
+  path runs on real bytes. A case map (lowercase guest path → real
+  case-sensitive VFS path) bridges the VirtualFS's lowercasing to pc's
+  case-sensitive VFS. The dialog UI is a vendored-WAT patch
+  (`patches/drive-hop.patch`): a `[Z:]`/`[C:]` drive-hop entry at each drive
+  root, plus a full-path fix in the IDOK handler so a Save names the right drive;
+  and the worker runner learned to forward double-clicks
+  (`WM_LBUTTONDBLCLK`), which it never did before — folder navigation in the file
+  dialog was inert there.
 
 All three share ①–③ verbatim; only the top edge differs.
 

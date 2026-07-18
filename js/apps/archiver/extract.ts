@@ -19,7 +19,7 @@ import {
   stat as vfsStat,
   uniqueName,
 } from "../../vfs/index.ts";
-import { alertDialog, promptDialog } from "../../dialog.ts";
+import { alertDialog, promptDialog, progressDialog } from "../../dialog.ts";
 import { recordForFile } from "../../external-drop.ts";
 import { openArchive } from "./engine.ts";
 import { segs, topLevelNames, baseNameNoExt, type ArchiveEntry } from "./tree.ts";
@@ -171,6 +171,7 @@ export interface ExtractResult {
   wrapped: boolean; // true when a new <name>/ folder was created
   extracted: number;
   failed: number;
+  cancelled: boolean; // true when the user cancelled mid-extraction
 }
 
 // Smart "Extract" for the shell context menu: open the archive at `path`
@@ -250,26 +251,49 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
       topRename = await uniqueName(parent, tops[0]);
     }
 
+    // Progress dialog: a determinate n/total bar that auto-closes when the
+    // extraction finishes, with a Cancel that stops mid-run. Non-modal, so
+    // the desktop stays usable. For a tiny/instant archive the async mount
+    // may resolve after close() has already fired — the dialog then never
+    // paints (its own settled-teardown), so small extracts don't flash.
+    let cancelled = false;
+    const total = entries.length;
+    const prog = progressDialog({
+      title: "Extract",
+      message: `Extracting “${name}”…`,
+      onCancel: () => {
+        cancelled = true;
+      },
+    });
+    prog.setProgress(0);
+
     let done = 0;
     let failed = 0;
-    for (const e of entries) {
-      try {
-        const file = await unlockedExtract(handle, e);
-        const { dirSegs, name: outName } = targetFor(root, e, topRename);
-        const dirAbs = await ensureDirChain(root, dirSegs);
-        const record = await buildExtractRecord(handle, e, file);
-        await vfsWrite(joinPath(dirAbs, outName), record);
-        done += 1;
-      } catch (err) {
-        console.warn("[archiver] extract failed for", e.path, err);
-        failed += 1;
+    try {
+      for (const e of entries) {
+        if (cancelled) break;
+        try {
+          const file = await unlockedExtract(handle, e);
+          const { dirSegs, name: outName } = targetFor(root, e, topRename);
+          const dirAbs = await ensureDirChain(root, dirSegs);
+          const record = await buildExtractRecord(handle, e, file);
+          await vfsWrite(joinPath(dirAbs, outName), record);
+          done += 1;
+        } catch (err) {
+          console.warn("[archiver] extract failed for", e.path, err);
+          failed += 1;
+        }
+        prog.setMessage(`Extracting “${name}”…  ${done + failed}/${total}`);
+        prog.setProgress((done + failed) / total);
       }
+    } finally {
+      prog.close();
     }
 
-    if (failed && !done) {
+    if (!cancelled && failed && !done) {
       await alertDialog(`Couldn't extract "${name}".`, { title: "Extract" });
     }
-    return { destPath: root, wrapped, extracted: done, failed };
+    return { destPath: root, wrapped, extracted: done, failed, cancelled };
   } finally {
     handle.close();
   }

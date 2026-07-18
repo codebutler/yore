@@ -1,10 +1,10 @@
-// Wine body views. Two decoration modes (see wine-window.ts + settings.ts):
+// Wine body views. Two decoration modes (see wine-worker-shell.ts + settings.ts):
 //
 //   native (default) — client-side decorations: the guest's own Win98
 //     titlebar/border are the frame, in a chromeless pc window. The frame
 //     widgets add NO border/background/padding (`bare: true`) so nothing
 //     frames the guest, and the canvas fills edge-to-edge (the wl-csd class
-//     strips the cb-window's own chrome — see wine-window.ts).
+//     strips the cb-window's own chrome — see wine-worker-shell.ts).
 //   managed — the pc window IS the program's frame.
 //
 // The primary window stays HIDDEN while the interpreter compiles + the program

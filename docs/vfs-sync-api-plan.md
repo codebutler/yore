@@ -191,10 +191,11 @@ three cases, not one:
   byte-identical data so it cannot regress (a one-shot RO import is exactly what
   the seed-vs-mirror split sanctions). Making reads lazy over the client too is a
   possible follow-up on `C:\`, gated on being able to verify the whole Wine game
-  matrix headless. Note this is the **worker runner** (`createWineWorkerDriver`,
-  #594's default); the legacy main-thread runner (`wine-window.ts`,
-  `cb.wine.runner=main`) keeps `createVfsMirror` — its FS can't block, so it
-  can't use the substrate.
+  matrix headless. Wine is now **worker-only** (`createWineWorkerDriver`): the
+  legacy main-thread runner (`wine-window.ts`, `cb.wine.runner=main`) was retired
+  once the worker path stabilized — a main-thread FS can't block on `Atomics.wait`,
+  so it could never use the substrate, and keeping it was the last thing pinning
+  `createVfsMirror` outside Executor.
 
   ✅ **Live `Z:` host drive (follow-up branch):** a *second* drive maps onto
   pc's `/Home`, browsable in place (like real Wine's `Z:` → the unix root), and

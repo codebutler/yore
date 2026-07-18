@@ -114,6 +114,7 @@
     "js/apps/wine/worker/shim.ts",
     "js/apps/wine/worker/audio.ts",
     "js/apps/wine/worker/guest-main.ts",
+    "js/apps/wine/worker/winsock.ts",
     "js/apps/wine/pe.ts",
     "js/apps/wine/settings.ts",
     "js/apps/wine/mirror.ts",

@@ -78,6 +78,24 @@ next launch with no rebuild.
   a 0/1 boolean, so guard it with a plain `if`, never `(i32.and hwnd cond)` —
   an even handle (0x10002 & 1 == 0) silently drops out of a bitwise-and.
 
+- **`winsock-wisp.patch`** (pc Wisp internet bridge — Wine usermode socket
+  egress) — turns the hard-stubbed ws2_32 handlers in `src/09a-handlers.wat`
+  (`socket`/`connect`/`send`/`recv`/`closesocket`/`gethostbyname`/`inet_addr`/
+  `select`/`setsockopt`/`ioctlsocket`, all of which upstream fabricates a failure
+  for) into real calls to ten new `(import "host" "sock_*")` functions declared
+  in `src/01-header.wat`. The JS side (`js/apps/wine/worker/{guest-main,winsock}.ts`)
+  blocks the interpreter worker on a SharedArrayBuffer + Atomics round to the
+  main thread, where a Wisp client (`js/vnet/wan/wisp-client.ts`) relays each
+  TCP stream to a third-party gateway — so a Win32 program's blocking sockets
+  reach the internet. `gethostbyname` returns a pointer into a lazily
+  `$heap_alloc`'d static `hostent` (new `$winsock_hostent` global) that JS fills
+  with a synthetic address; `connect` maps that address back to the hostname so
+  the gateway does the real DNS. A `$g2w_or0` helper NULL-guards select's
+  optional fd_set pointers. Additive except the rewritten handler bodies; the
+  bridge is inert (every op returns INVALID_SOCKET/SOCKET_ERROR) unless the
+  Internet uplink is enabled in the TCP/IP control panel when the guest launches.
+  Re-add by hand from the diff if it ever fails to apply after an upstream change.
+
 ## Refresh
 
 Run `bash fetch.sh` (re-downloads every file above from the live demo site).

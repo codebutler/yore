@@ -56,6 +56,16 @@ test("dhcpServeOptions maps to the @tcpip/dhcp shape", () => {
   });
 });
 
+test("dhcpServeOptions advertises a router distinct from the server/DNS (wan uplink)", () => {
+  // SPIKE 1: @tcpip/dhcp writes option 3 (router) from `router` and option 54
+  // (server id) from `serverIdentifier` independently, so the default route can
+  // point at wan0 (10.0.2.2) while DHCP/DNS stay at the lwIP gateway (10.0.2.1).
+  const opts = dhcpServeOptions(DEFAULT_CONFIG, { router: "10.0.2.2" });
+  expect(opts.router).toBe("10.0.2.2");
+  expect(opts.serverIdentifier).toBe("10.0.2.1");
+  expect(opts.dnsServers).toEqual(["10.0.2.1"]);
+});
+
 test("maskToPrefix converts a dotted-quad mask to a prefix length", () => {
   expect(maskToPrefix("255.255.255.0")).toBe(24);
   expect(maskToPrefix("255.255.0.0")).toBe(16);

@@ -2,7 +2,7 @@
 // #594). The whole vendored wine-assembly interpreter stack — wasm run loop,
 // renderer, managed compositor, guest-coordinate input mapping, guest VFS —
 // lives in ONE dedicated Worker (./worker/guest-worker.js); this driver is a
-// thin shell with the legacy wine-window.ts public surface that:
+// thin shell implementing the WineDriver surface (wine-common.ts) that:
 //
 //   - mounts/adopts a pc window per guest top-level window and hands each
 //     one's canvas to the worker via transferControlToOffscreen — the worker
@@ -50,14 +50,17 @@ import { loadWanPrefs } from "../../vnet/wan/config.ts";
 import { getProvider, DEFAULT_PROVIDER_ID } from "../../vnet/wan/providers.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
 import { buildGuestFrame } from "./view.ts";
+import { wineCursorDebug, type WineDecorations } from "./settings.ts";
 import {
-  keepForBrowser,
+  CURSOR_TOKENS,
+  VENDOR_BASE,
+  GUEST_W,
+  GUEST_H,
+  normalizeNewlines,
   type WineBootInput,
   type WineCallbacks,
   type WineDriver,
-} from "./wine-window.ts";
-import { wineCursorDebug, type WineDecorations } from "./settings.ts";
-import { CURSOR_TOKENS, VENDOR_BASE, GUEST_W, GUEST_H, normalizeNewlines } from "./wine-common.ts";
+} from "./wine-common.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
   SHUTDOWN_GRACE_MS,
@@ -70,6 +73,19 @@ import {
   type ViewOpenMessage,
   type WorkerToMain,
 } from "./worker/protocol.ts";
+
+// Keys the browser/OS keeps even while the guest has focus (close tab, reload,
+// devtools, zoom, PrintScreen) — trimmed port of upstream's keepForBrowser.
+function keepForBrowser(e: KeyboardEvent): boolean {
+  const vk = e.keyCode;
+  if (e.metaKey) return true;
+  if (vk === 44 || vk === 116 || vk === 122 || vk === 123) return true; // PrtScr F5 F11 F12
+  if (e.ctrlKey && (vk === 82 || vk === 87 || vk === 84 || vk === 9)) return true; // R W T Tab
+  if (e.ctrlKey && e.shiftKey && (vk === 73 || vk === 74 || vk === 67)) return true; // devtools
+  if (e.ctrlKey && (vk === 187 || vk === 189 || vk === 48)) return true; // zoom
+  if (e.altKey && vk === 115) return true; // Alt+F4
+  return false;
+}
 
 // ── Session caches (module-level: paid once per page, not per launch) ──────
 

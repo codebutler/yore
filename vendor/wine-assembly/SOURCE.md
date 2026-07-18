@@ -39,7 +39,7 @@ next launch with no rebuild.
   `set_clipboard`) that expose the system EDIT control's single in-guest
   plaintext clipboard buffer (`$clipboard_ptr`/`$clipboard_len`, shared by
   Ctrl+C/X/V and the WM_COPY/WM_CUT/WM_PASTE the Edit menu sends). pc's
-  `js/apps/wine/wine-window.ts` polls these to mirror the buffer to/from pc's
+  `js/apps/wine/wine-worker-shell.ts` polls these to mirror the buffer to/from pc's
   clipboard (`js/clipboard.ts`), so copy/paste crosses to pc apps and the
   browser. Upstream leaves the Win32 clipboard API (`OpenClipboard` /
   `GetClipboardData` / `SetClipboardData`) stubbed, so syncing this internal
@@ -102,7 +102,7 @@ Run `bash fetch.sh` (re-downloads every file above from the live demo site).
 Then re-check: `host.js`'s `SOURCE_VERSION`, the `WAT_FILES` list in
 `lib/compile-wat.js` (fetch.sh reads the live list — a new `.wat` file is
 picked up automatically), and the integration points pc relies on
-(documented in `js/apps/wine/wine-window.ts`): `WineAssembly.getWasmModule`
+(documented in `js/apps/wine/worker/guest-main.ts`): `WineAssembly.getWasmModule`
 (overridden), `apiTable` preload, `loadExe`'s fetch (bytes variant
 reimplemented app-side), `_extraArgs` / `set_winver` hooks.
 

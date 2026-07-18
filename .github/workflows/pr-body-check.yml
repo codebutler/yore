@@ -1,13 +1,14 @@
 name: PR description image check
 
-# Screenshot embeds in a PR description must be bare Markdown images
-# (`![](url)`), pasted verbatim from scripts/screenshot-upload.sh — no HTML, no
-# backticks, no fenced/plain-link variants. Agents keep hand-retyping that
-# output and corrupting it a different way each time (PR #679: backticked
-# `<img>` in an HTML table; PR #689: pipe-table cells missing the leading `!`),
-# and the image silently fails to render. This lints the description on every
-# edit and fails a red check (with an actionable sticky comment) when it finds a
-# broken embed. See js/system/lint-pr-body.mjs and the screenshot rule in CLAUDE.md.
+# Screenshots in a PR description must be LABELLED Markdown links —
+# `[screenshot](url)` — not inline images. An agent write to GitHub can't embed
+# an image: the write path strips the `!` from `![](url)` (→ an empty invisible
+# link) and neutralises `<img>`/`<table>` into literal text — a deliberate
+# anti-exfiltration guardrail, not a bug (it hit us as PR #664/#689 stripped `!`
+# and #679/#685 neutralised `<img>`). This lints the description on every edit
+# and fails a red check (with an actionable sticky comment) when a screenshot
+# reference is an empty-label link, an image embed, HTML, or backticked/fenced.
+# See js/system/lint-pr-body.mjs and the screenshot rule in CLAUDE.md.
 #
 # pull_request_target (not pull_request): we lint the description from the event
 # payload and run the TRUSTED linter from main's checkout — no PR code executes,
@@ -42,13 +43,13 @@ jobs:
 
             const marker = "<!-- pc-img-lint -->";
             const body = problems.length
-              ? `${marker}\n### 🖼️ Broken screenshot embed(s) in the PR description\n\n` +
-                `These won't render as images on GitHub. Paste \`scripts/screenshot-upload.sh\` ` +
-                `output **verbatim** — bare Markdown \`![](url)\` (a GFM pipe table for ` +
-                `before/after), no HTML, no backticks:\n\n` +
+              ? `${marker}\n### 🖼️ Broken screenshot reference(s) in the PR description\n\n` +
+                `Reference each screenshot as a **labelled Markdown link** — \`[screenshot](url)\` — ` +
+                `not an inline image. An agent write to GitHub strips the \`!\` from \`![](url)\` and ` +
+                `neutralises \`<img>\`, so a plain link is the only form that survives:\n\n` +
                 problems.map((p) => `- ${p}`).join("\n") +
                 `\n\n<sub>Re-checks automatically when you edit the description.</sub>`
-              : `${marker}\n✅ Screenshot embeds in the description look good.`;
+              : `${marker}\n✅ Screenshot references in the description look good.`;
 
             const { data: comments } = await github.rest.issues.listComments({
               ...context.repo, issue_number: pr.number,

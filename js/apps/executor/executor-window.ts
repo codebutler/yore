@@ -145,6 +145,25 @@ export interface ExecutorDriverOptions {
    *  written before main(), so the app exists guest-side before Executor's
    *  InitAppFiles resolves it — see boot(). */
   startupApp?: () => string | null;
+  /** Per-instance identity (the per-instance-Executor plan,
+   *  docs/executor-per-instance-plan.md). Each running Mac app is its own
+   *  engine instance; `group` partitions its windows in the taskbar (the
+   *  menubar strip is the group-lead primary window → one task button per
+   *  app), `appLabel`/`appIcon` name that entry, and `idbfsDir` namespaces the
+   *  instance's System Folder so concurrent engines don't share one IDBFS. */
+  instanceKey?: string;
+  group?: string;
+  appLabel?: string;
+  appIcon?: string;
+  idbfsDir?: string;
+}
+
+/** The live handle the manager (index.ts) holds per running Mac app. */
+export interface ExecutorInstance extends ExecutorDriver {
+  /** The window `group` this instance's windows share (taskbar partition). */
+  readonly group: string;
+  /** Bring this instance's windows (and menubar) to the front. */
+  raise(): void;
 }
 
 /** Frameless mode mounts NO screen window: pass hostEl=null and the SDL
@@ -153,8 +172,19 @@ export interface ExecutorDriverOptions {
 export function createExecutorDriver(
   hostEl: unknown,
   opts: ExecutorDriverOptions = {},
-): ExecutorDriver {
+): ExecutorInstance {
   const host = hostEl as HTMLElement | null;
+
+  // Per-instance identity (docs/executor-per-instance-plan.md). The default
+  // ("executor" group, IDBFS_DIR System Folder) reproduces the pre-plan single
+  // instance exactly, so framed mode and the first frameless instance are
+  // unchanged. App instances pass a distinct group + idbfsDir so their windows
+  // form their own taskbar entry and their System Folder never shares an IDBFS
+  // store with another live engine.
+  const group = opts.group ?? "executor";
+  const idbfsDir = opts.idbfsDir ?? IDBFS_DIR;
+  const appLabel = opts.appLabel ?? "Executor";
+  const appIcon = opts.appIcon ?? "px-apple";
 
   const canvas = document.createElement("canvas");
   canvas.id = "canvas";
@@ -539,17 +569,29 @@ export function createExecutorDriver(
             // other apps' keys out of the Mac.
             m.ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = "#canvas";
 
+            // Namespace every ~/.executor path under this instance's IDBFS dir
+            // (InitPaths reads these env overrides — src/file/fileMisc.cpp). Each
+            // engine instance therefore self-extracts + persists its OWN System
+            // Folder in its OWN IndexedDB store (keyed by the mountpoint), so two
+            // live engines never clobber a shared ~/.executor. The default
+            // idbfsDir reproduces the classic single-instance paths exactly.
+            m.ENV.SystemFolder = idbfsDir + "/System Folder";
+            m.ENV.Configuration = idbfsDir + "/Configuration";
+            m.ENV.ExecutorDirectoryMap = idbfsDir + "/cnidmap";
+            m.ENV.OffsetFile = idbfsDir + "/offset_file";
+            m.ENV.PrintersIni = idbfsDir + "/printers.ini";
+            m.ENV.PrintDef = idbfsDir + "/printdef.ini";
             // Mount HFS disk images from the mirrored Disks folder as Mac
-            // volumes (boot scan + the Check For Disk rescan). The default
-            // ~/.executor/images stays first so IDBFS-side images still work.
-            m.ENV.MacVolumes = IDBFS_DIR + "/images:" + GUEST_DISKS;
+            // volumes (boot scan + the Check For Disk rescan). The instance's
+            // own images dir stays first so IDBFS-side images still work.
+            m.ENV.MacVolumes = idbfsDir + "/images:" + GUEST_DISKS;
 
-            // Persist ~/.executor (System Folder, prefs, cnidmap) in IDBFS.
+            // Persist the instance's System Folder / prefs / cnidmap in IDBFS.
             // Restore must complete before main() — hold the runtime on a
             // run dependency until syncfs(true) finishes. On first run the
             // mount is empty and Executor self-extracts its System Folder.
-            m.FS.mkdir(IDBFS_DIR);
-            m.FS.mount(m.FS.filesystems.IDBFS, {}, IDBFS_DIR);
+            m.FS.mkdir(idbfsDir);
+            m.FS.mount(m.FS.filesystems.IDBFS, {}, idbfsDir);
             m.addRunDependency("executor-idbfs");
             m.FS.syncfs(true, (err: unknown) => {
               if (err) console.warn("[executor] IDBFS restore failed:", err);
@@ -577,9 +619,11 @@ export function createExecutorDriver(
       module = await factory.default(config);
 
       // Rootless: start the per-window compositor (mounts one pc window
-      // per Mac window off the engine's snapshot table).
+      // per Mac window off the engine's snapshot table). Per instance: its
+      // windows share this instance's `group` (the menubar strip is the
+      // group-lead → one taskbar entry), labelled by the running Mac app.
       if (rootless) {
-        compositor = createRootlessCompositor(module);
+        compositor = createRootlessCompositor(module, { group, appLabel, appIcon });
         compositor.start();
       }
 
@@ -657,5 +701,13 @@ export function createExecutorDriver(
     dropCanvasListeners();
   }
 
-  return { boot, teardown };
+  // Bring this instance's windows (and its menubar) to the front. Frameless:
+  // the compositor raises its group-lead strip (which surfaces the menubar and
+  // the frontmost content window). Framed: focus the screen canvas.
+  function raise(): void {
+    if (compositor) compositor.raise();
+    else if (liveCanvas.isConnected) liveCanvas.focus();
+  }
+
+  return { boot, teardown, raise, group };
 }

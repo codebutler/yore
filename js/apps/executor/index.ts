@@ -1,26 +1,29 @@
 // Executor — classic Mac OS API reimplementation (Executor 2000, vendored
-// under vendor/executor/) with two decoration modes (settings.ts):
+// under vendor/executor/). Per-instance: one engine per Mac app
+// (docs/executor-per-instance-plan.md). The Start-menu "Executor" entry opens
+// the HUB (hub-view.ts) — a Wine-catalog-style launcher (Installed Apps +
+// Compatibility Database + the window-mode toggle). Launching a Mac app (from
+// the hub or a Filer double-click) spawns its own engine instance, rendered by
+// one of two decoration modes (settings.ts):
 //
-//   frameless (default) — ROOTLESS: no screen window at all. The driver
-//     boots the engine on a detached canvas and every Mac window mounts as
-//     its own chromeless pc window (rootless-window.ts); the Platinum
-//     menubar is a strip at the top of the desktop while Executor is
-//     focused. The app has no window of its own — the guest's windows ARE
-//     the app's windows (registry-tracked via mountToolkitWindow).
-//   framed — the classic single 640×480 screen window (toolkitApp path);
-//     also the fallback for software that draws straight to screen memory.
+//   frameless (default) — ROOTLESS: the engine boots on a detached canvas and
+//     every Mac window mounts as its own chromeless pc window
+//     (rootless-window.ts); the menubar strip is the instance's primary window.
+//   framed — the classic single 640×480 screen window; also the fallback for
+//     software that draws straight to screen memory. Single-instance.
 //
 // index.ts stays lifecycle-only and DOM-free: every window handle is
-// opaque, all DOM lives in executor-window.ts / rootless-window.ts.
+// opaque, all DOM lives in executor-window.ts / rootless-window.ts (and the
+// toolkit hub-view.ts).
 
-import { toolkitApp, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
-import { appWindows, quitApp, killApp, openApp, getProc } from "../../app-registry.ts";
+import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
+import { quitApp, maybeQuit, openApp, getProc } from "../../app-registry.ts";
 import { showWindowGroup } from "../../window-actions.ts";
-import * as tray from "../../taskbar/tray.ts";
-import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import { confirmDialog } from "../../dialog.ts";
+import { signal } from "../../../sdk/gui/toolkit.ts";
+import type { HubApp } from "./hub-view.ts";
 import { buildExecutorView } from "./view.ts";
-import { createExecutorDriver, type ExecutorDriver } from "./executor-window.ts";
+import { createExecutorDriver, type ExecutorInstance } from "./executor-window.ts";
 import {
   executorDecorations,
   setExecutorDecorations,
@@ -109,83 +112,6 @@ async function bringFileToMac(entry: {
   return { placed: true, startupApp };
 }
 
-// Build the app's `openFile` handler. `booted` reports whether the Mac is
-// already running (so a startup app only latches on a cold boot), and
-// `setStartupApp` stashes the pending launch for the driver to read at boot.
-function makeOpenFile(booted: () => boolean, setStartupApp: (p: string | null) => void) {
-  return async function openFile(entry: object): Promise<void> {
-    let result: PlaceResult;
-    try {
-      result = await bringFileToMac(entry as Parameters<typeof bringFileToMac>[0]);
-    } catch (err) {
-      console.warn("[executor] openFile move failed:", err);
-      const { alertDialog } = await import("../../dialog.ts");
-      await alertDialog("Couldn’t move the file into the Mac.", { title: "Executor" });
-      return;
-    }
-    if (!result.placed) return; // user cancelled — don't boot
-    // Only a cold boot can auto-launch: latch the startup app so this boot's
-    // driver runs it. If the Mac is already up, we can't inject an open yet.
-    if (result.startupApp && !booted()) setStartupApp(result.startupApp);
-    openApp("executor");
-  };
-}
-
-const TRAY_ID = "executor";
-
-// ── Compatibility Database window (issue #597) ──
-// ARDI's old Executor Compatibility Database (598 apps, scraped from the
-// archived compat_search.php), opened from the tray menu. Owned by the
-// running executor app (app: "executor"), so Shut Down closes it too. The
-// in-flight promise IS the cache (the concurrency-safe hand-cache shape from
-// CLAUDE.md); it clears on close so the next open mounts fresh.
-let compatWin: Promise<{ win: unknown }> | null = null;
-
-async function mountCompatWindow(): Promise<{ win: unknown }> {
-  const [{ loadCompatDb }, { buildCompatView }] = await Promise.all([
-    import("./compat-store.ts"),
-    import("./compat-view.ts"),
-  ]);
-  const entries = await loadCompatDb();
-  const { win } = await mountToolkitWindow(
-    {
-      app: "executor",
-      title: "Executor Compatibility Database",
-      width: 860,
-      height: 540,
-      minWidth: 520,
-      minHeight: 320,
-    },
-    (chrome) => buildCompatView(chrome, entries),
-  );
-  onWindowClose(win, () => {
-    compatWin = null;
-  });
-  return { win };
-}
-
-function openCompatWindow(): void {
-  const cached = compatWin;
-  if (cached) {
-    // Already open — just raise it.
-    void cached.then(({ win }) => showWindowGroup(win));
-    return;
-  }
-  compatWin = mountCompatWindow().catch((err: unknown) => {
-    compatWin = null;
-    console.error("[executor] compatibility db failed to open:", err);
-    throw err;
-  });
-}
-
-// Bring every Mac window forward (relaunch + tray-click path). Raising the
-// windows focuses the front one, which re-shows the focus-gated system
-// chrome (menubar + Browser launcher band) — the way back in after the
-// chrome hid because another app was focused.
-function raiseMacWindows(): void {
-  for (const w of appWindows("executor")) showWindowGroup(w);
-}
-
 // Switch frameless ↔ framed. The mode is picked in create(), so a switch
 // is a Mac restart: quit (engine teardown) + relaunch under the new mode.
 async function switchDecorations(mode: ExecutorDecorations): Promise<void> {
@@ -205,146 +131,267 @@ async function switchDecorations(mode: ExecutorDecorations): Promise<void> {
   void openApp("executor");
 }
 
-// One tray icon for both modes: click re-fronts the Mac, the context menu
-// carries the mode toggle and Shut Down. Removed in each mode's onQuit
-// (tray icons are owned by the running app).
-function addTrayIcon(): void {
-  tray.add({
-    id: TRAY_ID,
-    label: "Executor — bring Mac windows to front",
-    icon: "px-apple",
-    onClick: raiseMacWindows,
-    onContextMenu: (e: { preventDefault(): void; clientX: number; clientY: number }) => {
-      e.preventDefault();
-      const frameless = executorDecorations() === "frameless";
-      openContextMenu(e.clientX, e.clientY, [
-        { label: "Bring Mac to Front", action: raiseMacWindows },
-        { separator: true },
-        {
-          label: frameless ? "Switch to Single Window…" : "Switch to Frameless Windows…",
-          action: () => void switchDecorations(frameless ? "framed" : "frameless"),
-        },
-        { separator: true },
-        { label: "Compatibility…", action: openCompatWindow },
-        { separator: true },
-        { label: "Shut Down", action: () => void quitApp("executor") },
-      ]);
-    },
-  });
+// Sanitize a launch key into an ASCII token safe for the window `group`
+// attribute (taskbar/CSS selectors) and the guest IDBFS path.
+function instanceToken(key: string): string {
+  return key.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "x";
 }
 
-function createFrameless() {
-  // Held in the create() closure (not module-level) so onQuit can tear the
-  // engine down even after the registry drops the record.
-  let driver: ExecutorDriver | null = null;
-  // A double-clicked APPL to launch as the startup app on the next cold boot
-  // (issue #638). Read + cleared once by the driver at boot.
-  let pendingApp: string | null = null;
-  const takeStartupApp = (): string | null => {
-    const a = pendingApp;
-    pendingApp = null;
-    return a;
-  };
+function appNameFromPath(p: string): string {
+  const base = p.slice(p.lastIndexOf("/") + 1);
+  return base || "Mac";
+}
+
+// Best-effort real Mac app icon for the taskbar entry: the classic-mac plugin
+// extracts the APPL's own icon (mac-icons.ts) through the shared detection
+// channel. Falls back to the Apple glyph when there's no icon or detection
+// fails — the verified launch path never depends on this.
+async function iconForApp(appVfsPath: string): Promise<string> {
+  try {
+    const [{ detectEntry }, vfs] = await Promise.all([
+      import("../../type-detect.ts"),
+      import("../../vfs/index.ts"),
+    ]);
+    const rec = await vfs.stat(appVfsPath).catch(() => null);
+    const det = rec ? await detectEntry(rec) : null;
+    const icon = det?.icon;
+    if (typeof icon === "string") return icon;
+    if (icon && typeof icon === "object" && typeof icon.fileImg === "string") return icon.fileImg;
+  } catch (err) {
+    console.warn("[executor] app icon lookup failed:", err);
+  }
+  return "px-apple";
+}
+
+const BROWSER_KEY = "browser";
+
+const FRAMED_KEY = "framed";
+
+// The Executor manager (docs/executor-per-instance-plan.md). Front door for
+// both window modes: the Start-menu launch opens the HUB (a Wine-style catalog
+// window — Installed Apps + Compatibility DB), and launching from it (or a
+// Filer double-click) spawns the app.
+//   • Frameless (default): each Mac app is its OWN rootless engine instance
+//     with its own taskbar entry (its menubar strip is the primary window).
+//     Two apps = two engines side by side.
+//   • Framed: the single 640×480 Mac screen in one window (single-instance —
+//     the legacy fallback for software that draws straight to screen memory).
+function createManager() {
+  interface Instance {
+    driver: ExecutorInstance;
+  }
+  const frameless = executorDecorations() === "frameless";
+  // Keyed by launch id: BROWSER_KEY for the fileless Browser instance, the
+  // app's VFS path for a Filer launch (so relaunching focuses the running one
+  // instead of spawning a duplicate), FRAMED_KEY for the lone framed Mac.
+  const instances = new Map<string, Instance>();
+
+  const idbfsDirFor = (key: string): string =>
+    key === BROWSER_KEY || key === FRAMED_KEY
+      ? "/home/web_user/.executor"
+      : "/home/web_user/.executor-" + instanceToken(key);
+
+  function onInstanceExit(key: string): void {
+    const inst = instances.get(key);
+    if (!inst) return;
+    instances.delete(key);
+    void inst.driver.teardown();
+    // Last engine out: maybeQuit (not killApp) so an open hub window keeps
+    // Executor alive (keepsRunning sees the hub) — the app only fully quits
+    // when nothing, hub included, is left.
+    if (instances.size === 0) maybeQuit("executor");
+  }
+
+  // Launch the app for `key`, or raise it if already running. Frameless:
+  // a rootless per-instance engine. Framed: the single Mac screen — one
+  // instance, so any launch focuses the running Mac (it can't inject a second
+  // app, the same #638 in-guest limit) or cold-boots it with `startupApp`.
+  function launch(key: string, startupApp: string | null, appLabel: string, appIcon: string): void {
+    if (!frameless) {
+      const running = instances.get(FRAMED_KEY);
+      if (running) running.driver.raise();
+      else void mountFramedInstance(startupApp);
+      return;
+    }
+    const existing = instances.get(key);
+    if (existing) {
+      existing.driver.raise();
+      return;
+    }
+    const driver = createExecutorDriver(null, {
+      onGuestExit: () => onInstanceExit(key),
+      startupApp: () => startupApp,
+      instanceKey: key,
+      group: "executor-" + instanceToken(key),
+      appLabel,
+      appIcon,
+      idbfsDir: idbfsDirFor(key),
+    });
+    instances.set(key, { driver });
+    void driver.boot().catch((err: unknown) => {
+      console.error("[executor] boot failed:", err);
+      onInstanceExit(key);
+    });
+  }
+
+  // Framed: mount the single 640×480 Mac-screen window and boot the engine
+  // into its canvas body (host != null → the driver renders framed, not
+  // rootless). One instance; closing the window or a guest quit tears it down.
+  async function mountFramedInstance(startupApp: string | null): Promise<void> {
+    let driver: ExecutorInstance | null = null;
+    const { win } = await mountToolkitWindow(
+      {
+        app: "executor",
+        title: "Executor",
+        // 640×480 Mac screen + 2px borders / 20px titlebar.
+        width: 642,
+        height: 502,
+        noResize: true,
+        noMaximize: true,
+      },
+      (chrome) => {
+        const view = buildExecutorView(chrome);
+        view.withHost((el) => {
+          driver = createExecutorDriver(el, {
+            onGuestExit: () => onInstanceExit(FRAMED_KEY),
+            startupApp: () => startupApp,
+            instanceKey: FRAMED_KEY,
+            group: "executor-framed",
+          });
+        });
+        return null;
+      },
+    );
+    if (!driver) return;
+    instances.set(FRAMED_KEY, { driver });
+    onWindowClose(win, () => onInstanceExit(FRAMED_KEY));
+    void (driver as ExecutorInstance).boot().catch((err: unknown) => {
+      console.error("[executor] boot failed:", err);
+      onInstanceExit(FRAMED_KEY);
+    });
+  }
+
+  // ── The "Executor" hub window (the Start-menu launch target) ──
+  // A single window like Wine's catalog: two tabs — Installed Apps (the
+  // Browser plus every APPL in the Mac folder; a row launches that app's own
+  // instance) and the Compatibility Database — plus the window-mode toggle in
+  // the footer. The in-flight promise IS the singleton cache (CLAUDE.md's
+  // concurrency-safe hand-cache); it clears on close so the next open remounts.
+  let hubWin: Promise<{ win: unknown }> | null = null;
+
+  type VfsMod = typeof import("../../vfs/index.ts");
+  async function scanApps(vfs: VfsMod): Promise<HubApp[]> {
+    const out: HubApp[] = [
+      { key: BROWSER_KEY, name: "Browser", icon: "px-apple", startupApp: null },
+    ];
+    const kids = await vfs.list(MAC_DIR).catch(() => []);
+    const apps: { path: string; name: string }[] = [];
+    for (const k of kids) {
+      if (k.type === "file" && k.macType === "APPL" && k.path) {
+        apps.push({ path: k.path, name: k.name || appNameFromPath(k.path) });
+      }
+    }
+    const icons = await Promise.all(apps.map((a) => iconForApp(a.path)));
+    apps.forEach((a, i) =>
+      out.push({ key: a.path, name: a.name, icon: icons[i], startupApp: a.path }),
+    );
+    return out;
+  }
+
+  async function mountHub(): Promise<{ win: unknown }> {
+    const [{ loadCompatDb }, { buildExecutorHubView }, vfs] = await Promise.all([
+      import("./compat-store.ts"),
+      import("./hub-view.ts"),
+      import("../../vfs/index.ts"),
+    ]);
+    const compatEntries = await loadCompatDb();
+    const apps = signal<HubApp[]>(await scanApps(vfs));
+    // Keep the list live as Mac apps arrive/leave under /Home/Library/Mac.
+    const unsub = vfs.subscribe(MAC_DIR + "/", () => {
+      void scanApps(vfs).then((a) => apps.set(a));
+    });
+    const frameless = executorDecorations() === "frameless";
+    const { win } = await mountToolkitWindow(
+      {
+        app: "executor",
+        title: "Executor",
+        width: 720,
+        height: 520,
+        minWidth: 480,
+        minHeight: 340,
+      },
+      (chrome) =>
+        buildExecutorHubView(chrome, {
+          apps,
+          onLaunch: (a) => launch(a.key, a.startupApp, a.name, a.icon),
+          compatEntries,
+          modeToggleLabel: frameless ? "Switch to Single Window…" : "Switch to Frameless Windows…",
+          onSwitchMode: () => void switchDecorations(frameless ? "framed" : "frameless"),
+        }),
+    );
+    onWindowClose(win, () => {
+      hubWin = null;
+      unsub();
+    });
+    return { win };
+  }
+
+  function openHub(): void {
+    const cached = hubWin;
+    if (cached) {
+      void cached.then(({ win }) => showWindowGroup(win));
+      return;
+    }
+    hubWin = mountHub().catch((err: unknown) => {
+      hubWin = null;
+      console.error("[executor] hub failed to open:", err);
+      throw err;
+    });
+  }
+
+  async function openFileImpl(entry: object): Promise<void> {
+    let result: PlaceResult;
+    try {
+      result = await bringFileToMac(entry as Parameters<typeof bringFileToMac>[0]);
+    } catch (err) {
+      console.warn("[executor] openFile move failed:", err);
+      const { alertDialog } = await import("../../dialog.ts");
+      await alertDialog("Couldn’t move the file into the Mac.", { title: "Executor" });
+      return;
+    }
+    if (!result.placed) return; // user cancelled
+    if (result.startupApp) {
+      // A classic application → its own instance (dedup by path), labelled +
+      // iconned with the app's own name/icon.
+      const appIcon = await iconForApp(result.startupApp);
+      launch(result.startupApp, result.startupApp, appNameFromPath(result.startupApp), appIcon);
+    } else {
+      // A document / disk image → the Browser (opened from there for now).
+      launch(BROWSER_KEY, null, "Browser", "px-apple");
+    }
+  }
 
   return {
+    // Start-menu launch opens the Executor hub (the launcher window), NOT an
+    // engine — you pick what to run from its Installed Apps tab.
     show(): void {
-      if (!driver) {
-        // detached canvas — no window; guest self-exit quits the pc app.
-        // killApp (forceful): the guest is already gone, so tear down without
-        // a graceful close prompt (and without racing quitApp's async close).
-        driver = createExecutorDriver(null, {
-          onGuestExit: () => killApp("executor"),
-          startupApp: takeStartupApp,
-        });
-        void driver.boot().catch((err: unknown) => console.error("[executor] boot failed:", err));
-        addTrayIcon();
-      } else {
-        // Relaunch while running: raise the Mac's windows.
-        raiseMacWindows();
-      }
+      openHub();
     },
     hide(): void {
-      /* the guest windows minimize/hide individually */
+      /* per-instance windows minimize/hide individually */
     },
-    isVisible: (): boolean => !!driver,
-    openFile: makeOpenFile(
-      () => !!driver,
-      (p) => {
-        pendingApp = p;
-      },
-    ),
+    isVisible: (): boolean => instances.size > 0,
+    openFile: openFileImpl,
     onQuit(): void {
-      tray.remove(TRAY_ID);
-      void driver?.teardown();
-      driver = null;
-    },
-  };
-}
-
-function createFramed() {
-  let driver: ExecutorDriver | null = null;
-  // A double-clicked APPL to launch as the startup app on the next cold boot
-  // (issue #638). Read + cleared once by the driver at boot.
-  let pendingApp: string | null = null;
-  const takeStartupApp = (): string | null => {
-    const a = pendingApp;
-    pendingApp = null;
-    return a;
-  };
-
-  const app = toolkitApp<{ driver: () => ExecutorDriver }>(
-    {
-      app: "executor",
-      title: "Executor",
-      singleton: true,
-      // 640×480 Mac screen + 2px borders / 20px titlebar.
-      width: 642,
-      height: 502,
-      noResize: true,
-      noMaximize: true,
-    },
-    (chrome) => {
-      const view = buildExecutorView(chrome);
-      view.withHost((el) => {
-        // Guest self-exit (Browser File ▸ Quit) tears the pc app down. See
-        // createFrameless for why killApp rather than quitApp.
-        driver = createExecutorDriver(el, {
-          onGuestExit: () => killApp("executor"),
-          startupApp: takeStartupApp,
-        });
-      });
-      return { driver: () => driver! };
-    },
-    {
-      onShow: (inst) => {
-        addTrayIcon();
-        void inst
-          .driver()
-          .boot()
-          .catch((err: unknown) => {
-            console.error("[executor] boot failed:", err);
-          });
-      },
-    },
-  );
-
-  return {
-    ...app,
-    openFile: makeOpenFile(
-      () => !!driver,
-      (p) => {
-        pendingApp = p;
-      },
-    ),
-    onQuit(): void {
-      tray.remove(TRAY_ID);
-      void driver?.teardown();
-      driver = null;
-      app.onQuit();
+      for (const inst of instances.values()) void inst.driver.teardown();
+      instances.clear();
     },
   };
 }
 
 export function create() {
-  return executorDecorations() === "frameless" ? createFrameless() : createFramed();
+  // One manager for both window modes (it reads the mode internally). Frameless
+  // spawns per-instance rootless engines; framed mounts the single Mac screen.
+  // See docs/executor-per-instance-plan.md.
+  return createManager();
 }

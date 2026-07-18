@@ -36,6 +36,13 @@ export interface FolderRollup {
   size: number;
 }
 
+// Archive display/base name with its extension stripped ("foo.tar.gz" →
+// "foo.tar"; empty → "archive"). Used to name the wrap folder Extract
+// creates.
+export function baseNameNoExt(name: string): string {
+  return String(name || "archive").replace(/\.[^.]+$/, "") || "archive";
+}
+
 // Split a folder path into clean segments ("" / "/" → []).
 export function segs(dir: string | null | undefined): string[] {
   return String(dir || "")
@@ -80,6 +87,22 @@ export function childrenOf(
     folders: [...folders.values()].sort(byName),
     files: files.sort(byName),
   };
+}
+
+// Distinct top-level item names in the archive — the first path segment
+// of every entry (a root-level file contributes its own name; anything
+// nested contributes its top folder). Drives the "Extract" heuristic:
+// a single top-level item means the archive already provides its own
+// container (a lone file, or one wrapping folder), so it extracts
+// alongside the archive; more than one means wrap them in a new folder
+// named after the archive so extraction never scatters loose files.
+export function topLevelNames(entries: ArchiveEntry[]): string[] {
+  const seen = new Set<string>();
+  for (const e of entries) {
+    const first = e.dir ? segs(e.dir)[0] : e.name;
+    if (first) seen.add(first);
+  }
+  return [...seen];
 }
 
 // Whole-archive rollup for the status bar.

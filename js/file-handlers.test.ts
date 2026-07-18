@@ -1,6 +1,11 @@
 // @ts-nocheck
 import { test, expect } from "bun:test";
-import { entryFilename, matchesOpener, appHandlesAsSecondary } from "./file-handlers.ts";
+import {
+  entryFilename,
+  matchesOpener,
+  appHandlesAsSecondary,
+  appFileActions,
+} from "./file-handlers.ts";
 
 test("entryFilename prefers origName, then name, then label, lowercased", () => {
   expect(entryFilename({ origName: "Game.ZIP", name: "x", label: "y" })).toBe("game.zip");
@@ -53,4 +58,30 @@ test("appHandlesAsSecondary scans the secondaryOpens list", () => {
   expect(appHandlesAsSecondary(dosbox, { type: "file", name: "doom.iso" })).toBe(false);
   expect(appHandlesAsSecondary({}, { type: "file", name: "doom.zip" })).toBe(false);
   expect(appHandlesAsSecondary({ secondaryOpens: ["music"] }, { type: "music" })).toBe(true);
+});
+
+test("appFileActions returns matching file-action specs in declaration order", () => {
+  const archiver = {
+    fileActions: [
+      { id: "extract", label: "Extract", match: { type: "file", ext: ["zip", "rar", "sit"] } },
+    ],
+  };
+  const got = appFileActions(archiver, { type: "file", name: "backup.zip" });
+  expect(got.map((a) => a.id)).toEqual(["extract"]);
+  expect(got[0].label).toBe("Extract");
+  // Non-archive file: no action offered.
+  expect(appFileActions(archiver, { type: "file", name: "notes.txt" })).toEqual([]);
+  // Wrong type (a folder named like an archive) doesn't match.
+  expect(appFileActions(archiver, { type: "folder", name: "backup.zip" })).toEqual([]);
+});
+
+test("appFileActions supports an array of matchers (any match wins) and no field", () => {
+  const app = {
+    fileActions: [{ id: "x", label: "X", match: [{ ext: "zip" }, "music"] }],
+  };
+  expect(appFileActions(app, { type: "file", name: "a.zip" }).map((a) => a.id)).toEqual(["x"]);
+  expect(appFileActions(app, { type: "music", name: "song" }).map((a) => a.id)).toEqual(["x"]);
+  expect(appFileActions(app, { type: "file", name: "a.png" })).toEqual([]);
+  expect(appFileActions({}, { type: "file", name: "a.zip" })).toEqual([]);
+  expect(appFileActions(null, { type: "file", name: "a.zip" })).toEqual([]);
 });

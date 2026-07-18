@@ -137,6 +137,11 @@ export interface AppInstance {
   openCompose?(...args: unknown[]): unknown;
   openConsole?(...args: unknown[]): unknown;
   openWith?(...args: unknown[]): unknown;
+  // File-action plugin hook — runs a context-menu verb the app declared
+  // in its manifest `fileActions` (see js/file-actions.js). `ctx` carries
+  // the VFS entry the menu was opened on. Optional; only contributing
+  // apps implement it (e.g. Archiver's "Extract").
+  runFileAction?(id: string, ctx: { entry: unknown }): unknown;
 }
 
 // What a manifest's `module:` thunk resolves to: either a `create()`
@@ -174,6 +179,11 @@ export interface AppManifest {
   openMimes?: string[];
   openExts?: string[];
   secondaryOpens?: (string | { type?: string; ext?: string[] })[];
+  // Context-menu verbs this app contributes for matching files — pure
+  // data the shell offers without loading the app (see js/file-actions.js
+  // + FileActionSpec in js/file-handlers.js). Executed lazily via the
+  // app's runFileAction hook.
+  fileActions?: FileActionSpec[];
   creates?: AppCreateSpec[];
   scheme?: string;
   schemes?: string[];
@@ -188,6 +198,7 @@ export interface AppManifest {
 }
 
 // ── Lazy app windows ─────────────────────────────────────────────────
+import type { FileActionSpec } from "./file-handlers.ts";
 import { manifest as surfManifest } from "./apps/surf/manifest.ts";
 import { manifest as weaveManifest } from "./apps/weave/manifest.ts";
 import { manifest as buzzManifest } from "./apps/buzz/manifest.ts";

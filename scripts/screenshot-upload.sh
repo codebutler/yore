@@ -1,21 +1,28 @@
 #!/usr/bin/env bash
 # Upload screenshot(s) to the public `pc-screenshots` R2 bucket and print the
-# ready-to-paste reference(s). See the screenshot rule in CLAUDE.md.
+# public URL(s) — ONE per line, nothing else. See the screenshot rule in CLAUDE.md.
 #
-#   scripts/screenshot-upload.sh shot.png                       # single → ![](url)
-#   scripts/screenshot-upload.sh --table before.png after.png   # before/after table
+#   scripts/screenshot-upload.sh shot.png              # → https://pub-<hash>.r2.dev/<key>
+#   scripts/screenshot-upload.sh before.png after.png  # → one URL per line
 #
-# Output is ALWAYS bare Markdown — never HTML. By default it prints one
-# `![](https://pub-<hash>.r2.dev/<key>)` per image; with `--table` it prints a
-# GFM pipe table whose cells are `![](url)` images (a side-by-side Before/After
-# diff, still pure Markdown — no `<table>`, no `<img>`). Both forms render
-# inline in a GitHub PR (GitHub proxies the public image) — paste this stdout
-# VERBATIM onto its own line(s) in the PR body. Do NOT re-type it or wrap it
-# (or ANY part of it) in backticks or a ``` fence: that turns it into literal
-# code and the image will not render (the exact bug this output shape exists to
-# prevent). Markdown has no width control — if a shot must be narrow (e.g. a
-# thin scrollbar), crop the PNG before uploading; do not hand-write an
-# `<img width>` tag. NOTHING is committed to the repo.
+# This prints the URL ONLY — not Markdown. YOU write the embed: wrap each URL in
+# a bare Markdown image — `![](<url>)` — on its own line in the PR body. Never
+# HTML (`<img>`/`<table>`), never inside a code span or a ``` fence, and never a
+# plain `[](url)` link (dropping the leading `!` renders a link, not an image).
+# For before/after, stack two labelled images:
+#
+#     **Before:**
+#
+#     ![](<url-a>)
+#
+#     **After:**
+#
+#     ![](<url-b>)
+#
+# Markdown has no width control — if a shot must be narrow (e.g. a thin
+# scrollbar), crop the PNG before uploading. The pr-body-check CI gate
+# (js/system/lint-pr-body.mjs) fails the PR if an embed comes out broken.
+# NOTHING is committed to the repo.
 #
 # Objects are content-addressed (sha256 of the bytes) so re-uploading the same
 # image is idempotent and never duplicates.
@@ -41,12 +48,8 @@ BUCKET="${R2_SCREENSHOTS_BUCKET:-pc-screenshots}"
 PUBLIC_BASE="${R2_SCREENSHOTS_PUBLIC_BASE:-https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev}"
 ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-ec6b5e4bde396067f6d7982330fc9252}"
 
-TABLE=""    # --table → emit a Before/After side-by-side Markdown pipe table
-LABELS=""   # --labels "A|B|…" → override the table column headers
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --table) TABLE=1; shift ;;
-    --labels) LABELS="$2"; shift 2 ;;
     --) shift; break ;;
     -*) echo "error: unknown option: $1" >&2; exit 2 ;;
     *) break ;;
@@ -54,7 +57,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 if [ "$#" -eq 0 ]; then
-  echo "usage: scripts/screenshot-upload.sh [--table [--labels 'A|B']] <image> [image …]" >&2
+  echo "usage: scripts/screenshot-upload.sh <image> [image …]" >&2
   exit 2
 fi
 
@@ -92,11 +95,6 @@ content_type() {
   esac
 }
 
-# Emit one image reference as bare Markdown (never HTML).
-img_ref() {
-  echo "![](${1})"
-}
-
 urls=()
 for img in "$@"; do
   [ -f "$img" ] || { echo "error: no such file: $img" >&2; exit 1; }
@@ -110,19 +108,6 @@ for img in "$@"; do
   urls+=("${PUBLIC_BASE%/}/${key}")
 done
 
-if [ -n "$TABLE" ]; then
-  # Side-by-side Before/After as a GFM Markdown pipe table — cells are ![](url)
-  # images, pure Markdown (no <table>, no <img>). Column count = number of
-  # images; default headers Before/After (or Before/After/… for 3+),
-  # overridable with --labels.
-  IFS='|' read -r -a labels <<<"${LABELS:-Before|After|Third|Fourth|Fifth}"
-  header="|"; sep="|"; row="|"
-  for i in "${!urls[@]}"; do
-    header+=" ${labels[$i]:-} |"
-    sep+=" --- |"
-    row+=" ![](${urls[$i]}) |"
-  done
-  printf '%s\n%s\n%s\n' "$header" "$sep" "$row"
-else
-  for url in "${urls[@]}"; do img_ref "$url"; done
-fi
+# Print the public URL(s) — one per line, nothing else. Wrap each in a bare
+# Markdown image `![](url)` yourself when you paste into the PR body.
+for url in "${urls[@]}"; do printf '%s\n' "$url"; done

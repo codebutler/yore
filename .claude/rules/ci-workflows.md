@@ -111,7 +111,10 @@ Pinned to Node 22 (have ambient-node `run:` steps):
 No pin needed (no ambient-node step):
 - `deploy.yml` (JS action), `pr-preview.yml` (rclone + JS action),
   `preview-base-sync.yml` (rclone), `busybox-rebuild.yml` (no node),
-  `sync-linux-engine.yml` (git/grep + `peter-evans/create-pull-request` JS action).
+  `sync-linux-engine.yml` (git/grep + `peter-evans/create-pull-request` JS action),
+  `pr-body-check.yml` (`actions/github-script` JS action — imports
+  `js/system/lint-pr-body.mjs` to lint the PR description for broken screenshot
+  embeds; runs on `namespace-profile-xs`).
 
 ## apt-package availability — don't assume; the runner is Ubuntu 22.04 (jammy)
 

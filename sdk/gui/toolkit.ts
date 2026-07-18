@@ -63,7 +63,7 @@ import { snapWithElastic } from "./drag-math.ts";
 // `El` per element; the core write path (style/class/text/attr/children/events/
 // adopted-sheets) delegates to it. `adoptMicroSheet` moved into platform with
 // the rest of the constructable-sheet capability.
-import { createEl, type El, type PointerSample } from "../platform/dom.ts";
+import { createEl, type El, type PointerSample, type Rect } from "../platform/dom.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
@@ -1058,6 +1058,25 @@ export class Widget {
     return this;
   }
 
+  /** Fire the widget's own click programmatically (a keyboard Enter/Space on a
+   *  role="option"/tab forwarding to its click path). */
+  click(): void {
+    this.node.click();
+  }
+  /** This widget's layout box (viewport-relative). Public so a sibling widget
+   *  (a SplitView measuring its panes) can read geometry without reaching into
+   *  another widget's element. */
+  rect(): Rect {
+    return this.node.measure();
+  }
+  /** Imperatively toggle a class — the non-reactive counterpart to
+   *  `bindClass`, for a transient state marker a container flips on a child
+   *  (SplitView's `.is-dragging` on its divider). */
+  toggleClass(name: string, on: boolean): this {
+    this.node.toggleClass(name, on);
+    return this;
+  }
+
   /** The ONE pointer-drag loop for the toolkit — pointerdown → pointer
    *  capture → per-move deltas → pointerup/cancel release, with the same
    *  shape SplitView's divider and cb-window.js's titlebar/resize drag each
@@ -1483,11 +1502,10 @@ export class Grid extends Widget {
 export class Link extends Widget {
   constructor(href: string, text: string, opts: { accented?: boolean } = {}) {
     super("a");
-    const a = this.el as HTMLAnchorElement;
-    a.href = href;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
-    a.textContent = text;
+    this.node.attr("href", href);
+    this.node.attr("target", "_blank");
+    this.node.attr("rel", "noopener noreferrer");
+    this.node.text(text);
     if (!opts.accented) this.color("inherit");
   }
 }
@@ -1498,14 +1516,14 @@ export class Link extends Widget {
 export class Img extends Widget {
   constructor() {
     super("img");
-    (this.el as HTMLImageElement).alt = "";
-    (this.el as HTMLImageElement).loading = "lazy";
+    this.node.attr("alt", "");
+    this.node.attr("loading", "lazy");
     this.fill().pixelated();
     this.set("object-fit", "contain");
   }
   src(url: string | null): this {
-    if (url == null) this.el.removeAttribute("src");
-    else (this.el as HTMLImageElement).src = url;
+    if (url == null) this.node.removeAttr("src");
+    else this.node.attr("src", url);
     return this;
   }
 }
@@ -1516,11 +1534,11 @@ export class Img extends Widget {
 export class AudioPlayer extends Widget {
   constructor() {
     super("audio");
-    (this.el as HTMLAudioElement).controls = true;
+    this.node.attr("controls", "");
   }
   src(url: string | null): this {
-    if (url == null) this.el.removeAttribute("src");
-    else (this.el as HTMLAudioElement).src = url;
+    if (url == null) this.node.removeAttr("src");
+    else this.node.attr("src", url);
     return this;
   }
 }
@@ -1530,13 +1548,13 @@ export class AudioPlayer extends Widget {
 export class VideoPlayer extends Widget {
   constructor() {
     super("video");
-    (this.el as HTMLVideoElement).controls = true;
+    this.node.attr("controls", "");
     this.fill().pixelated();
     this.set("object-fit", "contain");
   }
   src(url: string | null): this {
-    if (url == null) this.el.removeAttribute("src");
-    else (this.el as HTMLVideoElement).src = url;
+    if (url == null) this.node.removeAttr("src");
+    else this.node.attr("src", url);
     return this;
   }
 }
@@ -1568,13 +1586,15 @@ export class Button extends Widget {
     if (label != null) this.text(label);
   }
   disabled(on = true): this {
-    (this.el as HTMLButtonElement).disabled = on;
+    if (on) this.node.attr("disabled", "");
+    else this.node.removeAttr("disabled");
     return this;
   }
   bindDisabled(src: ReadSignal<boolean>): this {
     return this.own(
       effect(() => {
-        (this.el as HTMLButtonElement).disabled = src.get();
+        if (src.get()) this.node.attr("disabled", "");
+        else this.node.removeAttr("disabled");
       }),
     );
   }
@@ -1918,7 +1938,7 @@ function sidebarItem(
         const ke = e as KeyboardEvent;
         if ((ke.key === "Enter" || ke.key === " ") && !ke.repeat) {
           ke.preventDefault();
-          (it.el as HTMLElement).click();
+          it.click();
         }
       });
   }
@@ -2825,15 +2845,15 @@ export class SplitView extends Box {
   }
 
   private paneASize(): number {
-    const r = this.paneA.el.getBoundingClientRect();
+    const r = this.paneA.rect();
     return this.axis === "x" ? r.width : r.height;
   }
   private fixedPaneSize(): number {
-    const r = this.fixedPane().el.getBoundingClientRect();
+    const r = this.fixedPane().rect();
     return this.axis === "x" ? r.width : r.height;
   }
   private ownSize(): number {
-    const r = this.el.getBoundingClientRect();
+    const r = this.rect();
     return this.axis === "x" ? r.width : r.height;
   }
 
@@ -2866,7 +2886,7 @@ export class SplitView extends Box {
       axis: this.axis,
       onStart: () => {
         startSize = this.mode === "px" ? this.fixedPaneSize() : this.paneASize();
-        this.divider.el.classList.add("is-dragging");
+        this.divider.toggleClass("is-dragging", true);
       },
       onMove: (info) => {
         const delta = this.axis === "x" ? info.dx : info.dy;
@@ -2880,7 +2900,7 @@ export class SplitView extends Box {
         }
       },
       onEnd: () => {
-        this.divider.el.classList.remove("is-dragging");
+        this.divider.toggleClass("is-dragging", false);
         this.persist();
       },
     });
@@ -3060,17 +3080,19 @@ export class EmptyState extends Label {
 // into every cb-window shadow root, so the glyph resolves without the app
 // importing it.
 export class Icon extends Widget {
+  // The current `px-<name>` glyph class, tracked so `name()` can swap it
+  // without reading the live class list back out of the DOM.
+  #glyphClass: string;
   constructor(name: string) {
     super("span");
-    this.el.classList.add("px-icon", `px-${name}`);
+    this.#glyphClass = `px-${name}`;
+    this.node.addClass("px-icon");
+    this.node.addClass(this.#glyphClass);
   }
   name(n: string): this {
-    // Array.from snapshots the live DOMTokenList — we remove classes while
-    // iterating (a bare for…of over classList would skip entries).
-    for (const c of Array.from(this.el.classList)) {
-      if (c.startsWith("px-") && c !== "px-icon") this.el.classList.remove(c);
-    }
-    this.el.classList.add(`px-${n}`);
+    this.node.removeClass(this.#glyphClass);
+    this.#glyphClass = `px-${n}`;
+    this.node.addClass(this.#glyphClass);
     return this;
   }
   bindName(src: ReadSignal<string>): this {
@@ -3637,7 +3659,7 @@ class TabItem extends Widget {
         const ke = e as KeyboardEvent;
         if ((ke.key === "Enter" || ke.key === " ") && !ke.repeat) {
           ke.preventDefault();
-          this.el.click();
+          this.click();
         }
       });
     if (trailing) this.child(trailing);
@@ -3708,14 +3730,14 @@ export class ContentFrame extends Widget {
   }
   /** Navigate to a real URL — clears any `srcdoc`. */
   src(url: string): this {
-    this.el.removeAttribute("srcdoc");
-    (this.el as HTMLIFrameElement).src = url;
+    this.node.removeAttr("srcdoc");
+    this.node.attr("src", url);
     return this;
   }
   /** Load inline HTML (no real URL) — clears any `src`. */
   srcdoc(html: string): this {
-    this.el.removeAttribute("src");
-    (this.el as HTMLIFrameElement).srcdoc = html;
+    this.node.removeAttr("src");
+    this.node.attr("srcdoc", html);
     return this;
   }
 }

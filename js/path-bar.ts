@@ -76,7 +76,6 @@ const pushKeyHandler = pushHandler as unknown as (
   name: string,
   handler: (e: KeyboardEvent) => boolean,
 ) => () => void;
-import { tooltip } from "./tooltip.ts";
 
 const MAX_COMPLETIONS = 8;
 
@@ -165,11 +164,9 @@ export async function createPathBar({
   let offEdit: (() => void) | null = null;
   /** @type {InstanceType<typeof Input> | null} */
   let fieldWidget: InstanceType<typeof Input> | null = null;
-  // The current crumb scroller's raw element (recreated on every render).
-  // Kept so the resize observer can re-pin it to the end when the frame
-  // narrows.
-  /** @type {HTMLElement | null} */
-  let scrollEl: HTMLElement | null = null;
+  // The current crumb scroller widget (recreated on every render). Kept so
+  // the resize observer can re-pin it to the end when the frame narrows.
+  let scrollWidget: InstanceType<typeof Box> | null = null;
 
   // Autocomplete state — edit mode only. `completionToken` is the staleness
   // guard for `updateCompletions`' vfsList await (see the header comment).
@@ -183,7 +180,7 @@ export async function createPathBar({
   let completionToken = 0;
 
   function scrollToEnd() {
-    if (scrollEl) scrollEl.scrollLeft = scrollEl.scrollWidth;
+    if (scrollWidget) scrollWidget.setScrollLeft(scrollWidget.scrollWidth());
   }
 
   // ── Widget tree — built once; contents are rebuilt in place on every
@@ -259,7 +256,7 @@ export async function createPathBar({
       .active((s) => s.bg(accent(0.12)));
     if (!isFirst) btn.borderLeft(accent(0.35));
     btn.attr("aria-label", label);
-    tooltip(btn.el, label);
+    btn.tooltip(label);
     if (disabled) {
       btn.disabled(true).opacity(0.4).cursor("default");
     } else if (onClick) {
@@ -276,7 +273,7 @@ export async function createPathBar({
       makeNavBtn("arrow-right", "Forward", goForward, !canGoForward?.(), false),
       makeNavBtn("arrow-up", "Up", goUp, !canGoUp?.(), false),
     ];
-    for (const w of navBtnWidgets) navBox.el.appendChild(w.el);
+    for (const w of navBtnWidgets) navBox.child(w);
   }
 
   // ── Completions popup ──────────────────────────────────────────────────
@@ -314,7 +311,7 @@ export async function createPathBar({
     }
     if (!listbox) {
       listbox = openListbox<{ path: string; label: string }>({
-        anchor: () => fieldWidget!.el.getBoundingClientRect(),
+        anchor: () => fieldWidget!.rect(),
         placement: "bottom-start",
         matchWidth: true,
         className: "cb-path-bar-completions",
@@ -455,9 +452,9 @@ export async function createPathBar({
       .hover((s) => s.bg(accent(0.15)))
       .active((s) => s.bg(accent(0.15)));
     if (!editMode) b.groupHover((s) => s.opacity(1));
-    b.el.style.transform = "translateY(-50%)";
+    b.style("transform", "translateY(-50%)");
     b.attr("aria-label", label);
-    tooltip(b.el, label);
+    b.tooltip(label);
     // Keep the input focused when clicking the toggle (so its blur — which
     // would exit edit mode — doesn't race our click).
     b.on("mousedown", (e) => e.preventDefault());
@@ -488,12 +485,12 @@ export async function createPathBar({
       .items("center")
       .gap(2)
       .rootCss(HIDE_SCROLLBAR_CSS);
-    scroll.el.style.overflowX = "auto";
-    scroll.el.style.overflowY = "hidden";
-    scroll.el.style.scrollbarWidth = "none";
-    crumbsBox.el.appendChild(scroll.el);
+    scroll.style("overflow-x", "auto");
+    scroll.style("overflow-y", "hidden");
+    scroll.style("scrollbar-width", "none");
+    crumbsBox.child(scroll);
     crumbWidgets.push(scroll);
-    scrollEl = scroll.el;
+    scrollWidget = scroll;
 
     if (editMode) {
       // While typing a path the frame reads as a text field.
@@ -510,7 +507,7 @@ export async function createPathBar({
         .bg("transparent")
         .color(fg(0.95))
         .focusStyle((i) => i.outline("none"));
-      field.el.style.letterSpacing = "inherit";
+      field.style("letter-spacing", "inherit");
       field.attr("spellcheck", "false");
       field.attr("autocapitalize", "off");
       field.attr("autocomplete", "off");
@@ -518,17 +515,17 @@ export async function createPathBar({
       field.on("blur", () => exitEdit());
       field.onInput(() => void updateCompletions());
       fieldWidget = field;
-      scroll.el.appendChild(field.el);
+      scroll.child(field);
       crumbWidgets.push(field);
 
       const toggle = makeEditToggle();
-      crumbsBox.el.appendChild(toggle.el);
+      crumbsBox.child(toggle);
       crumbWidgets.push(toggle);
 
       requestAnimationFrame(() => {
-        field.el.focus();
+        field.focus();
         const end = field.getValue().length;
-        (field.el as HTMLInputElement).setSelectionRange(end, end); // cursor at end, no select-all
+        field.setSelectionRange(end, end); // cursor at end, no select-all
       });
       return;
     }
@@ -565,7 +562,7 @@ export async function createPathBar({
     } else {
       rootBtn.cursor("pointer").onClick(() => onNavigate("/"));
     }
-    scroll.el.appendChild(rootBtn.el);
+    scroll.child(rootBtn);
     crumbWidgets.push(rootBtn);
 
     let acc = "";
@@ -574,7 +571,7 @@ export async function createPathBar({
       // already supplies that slash.
       if (i > 0) {
         const sep = new Span("/").flexNone().color(fg(0.45)).padX(1);
-        scroll.el.appendChild(sep.el);
+        scroll.child(sep);
         crumbWidgets.push(sep);
       }
 
@@ -594,12 +591,12 @@ export async function createPathBar({
         const target = acc;
         btn.cursor("pointer").onClick(() => onNavigate(target));
       }
-      scroll.el.appendChild(btn.el);
+      scroll.child(btn);
       crumbWidgets.push(btn);
     });
 
     const toggle = makeEditToggle();
-    crumbsBox.el.appendChild(toggle.el);
+    crumbsBox.child(toggle);
     crumbWidgets.push(toggle);
 
     // Default to the end (deepest crumb), so long paths show where you are.
@@ -616,12 +613,14 @@ export async function createPathBar({
   // the current segment must stay visible rather than scrolling off the
   // right edge. Only re-pins in crumb mode — leave a focused text field's
   // caret position alone.
-  const resizeObs = new ResizeObserver(() => {
+  const offResize = crumbsBox.observeSize(() => {
     if (!editMode) scrollToEnd();
   });
-  resizeObs.observe(crumbsBox.el);
 
   return {
+    // The module's mount handle: hosts append this element (the file picker's
+    // topbar via adoptEl, Filer's window via its DOM host). One deliberate
+    // `.el` boundary — everything else composes through the widget handle.
     el: root.el,
     /** Reflect a host-driven navigation: re-render crumbs + nav disabled state. */
     setPath(next: string) {
@@ -632,7 +631,7 @@ export async function createPathBar({
     /** Pop any pending path-edit keyboard handler, close any open completion
      *  popup, and dispose the widget tree. */
     destroy() {
-      resizeObs.disconnect();
+      offResize();
       closeCompletions();
       if (offEdit) {
         offEdit();

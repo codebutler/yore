@@ -8,7 +8,12 @@ import { getConfig, setConfig, enable, disable, isEnabled, getStatus } from "../
 import { validateConfig, parseCidr, maskToPrefix, parseDnsRecords } from "../../vnet/config.ts";
 import type { VnetConfig } from "../../vnet/config.ts";
 import { loadWanPrefs, saveWanPrefs, type WanPrefs } from "../../vnet/wan/config.ts";
-import { WAN_PROVIDERS, getProvider, type WanProvider } from "../../vnet/wan/providers.ts";
+import {
+  WAN_PROVIDERS,
+  getProvider,
+  udpCapability,
+  type WanProvider,
+} from "../../vnet/wan/providers.ts";
 
 export interface DnsRecord {
   name: string;
@@ -100,7 +105,7 @@ export async function setEnabled(next: boolean): Promise<string | null> {
 // The provider registry (demos + Puter) + resolve() live in js/vnet/wan/
 // providers.ts; the panel selects a provider by id and the endpoint is resolved
 // at enable() time. Re-exported so the view has one import surface.
-export { WAN_PROVIDERS, getProvider, type WanProvider };
+export { WAN_PROVIDERS, getProvider, udpCapability, type WanProvider };
 export type { WanPrefs };
 
 export function loadWan(): WanPrefs {

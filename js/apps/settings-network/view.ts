@@ -37,6 +37,7 @@ import {
   accent,
   fg,
   success,
+  warn,
   type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -53,6 +54,7 @@ import {
   saveWan,
   WAN_PROVIDERS,
   getProvider,
+  udpCapability,
   type NetFormFields,
 } from "./store.ts";
 
@@ -552,6 +554,10 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   const selectedProvider = computed(() => getProvider(wanProvider.get()));
   const providerNote = computed(() => selectedProvider.get()?.note ?? "");
   const needsToken = computed(() => !!selectedProvider.get()?.requiresAuth);
+  const udpCap = computed(() => {
+    const p = selectedProvider.get();
+    return p ? udpCapability(p) : { ok: true, text: "" };
+  });
 
   const wanCheck = new Checkbox()
     .m(0)
@@ -630,6 +636,22 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .child(
       groupBox("Gateway")
         .child(alignedRows([["Provider:", providerSelect]]))
+        .child(
+          // UDP capability — a TCP-only relay silently drops guest UDP, so this
+          // is the only place the user learns QUIC/UDP apps won't work.
+          new Box()
+            .flexRow()
+            .gap(6)
+            .items("center")
+            .mT(2)
+            .child(new Dot(8).bindColor(computed(() => (udpCap.get().ok ? success(1) : warn(1)))))
+            .child(
+              new Span()
+                .size(11)
+                .color(fg(0.7))
+                .bindText(computed(() => udpCap.get().text)),
+            ),
+        )
         .child(
           // The credential row appears only for a provider that needs a token.
           new Box()

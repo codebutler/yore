@@ -133,6 +133,9 @@ export interface DragData {
   setData(mime: string, value: string): void;
   setDropEffect(effect: "move" | "copy" | "link" | "none"): void;
   setEffectAllowed(effect: string): void;
+  /** Whether the drag is carrying a payload of this MIME — a per-strip private
+   *  type guard (only react to our own drags, not a stray VFS/file drop). */
+  hasType(mime: string): boolean;
 }
 
 /** A delegated HTML5 drag event (`dragstart`/`dragover`/`dragleave`/`drop`/
@@ -163,8 +166,8 @@ export class El {
    *  the methods below, never `raw`. */
   readonly raw: HTMLElement;
 
-  constructor(tag: string) {
-    this.raw = document.createElement(tag);
+  constructor(tagOrEl: string | HTMLElement) {
+    this.raw = typeof tagOrEl === "string" ? document.createElement(tagOrEl) : tagOrEl;
   }
 
   // ── styling ──
@@ -299,6 +302,7 @@ export class El {
         setEffectAllowed: (eff) => {
           if (dt) dt.effectAllowed = eff as DataTransfer["effectAllowed"];
         },
+        hasType: (m) => !!dt && dt.types.includes(m),
       };
       handler(resolveDelegatedTarget(de.composedPath()), {
         x: de.clientX,
@@ -544,4 +548,14 @@ export class El {
 
 export function createEl(tag: string): El {
   return new El(tag);
+}
+
+/** Wrap an EXISTING element in an `El` handle — the bridge for `js/` programs
+ *  that already hold a raw element (a taskbar item, a desktop icon) and want to
+ *  drive it through platform primitives (`onDragDelegated`, `measure`, …)
+ *  instead of hand-rolling `addEventListener`/`DataTransfer`. The element the
+ *  caller passes is a lib-dom type, so this is only callable from a dom-typed
+ *  (`js/`) module, never from the DOM-free toolkit. */
+export function wrapEl(el: HTMLElement): El {
+  return new El(el);
 }

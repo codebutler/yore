@@ -30,6 +30,42 @@
 
 export type Dispose = () => void;
 
+/** A layout rectangle, in CSS pixels relative to the viewport — the DOM-free
+ *  shape of `getBoundingClientRect()`. The toolkit anchors menus/click-info to
+ *  these bounds without ever naming `DOMRect`. */
+export interface Rect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A single pointer observation delivered by `El.onDrag` — plain data, never a
+ *  raw `PointerEvent` (the toolkit and everything above it are DOM-free). */
+export interface PointerSample {
+  readonly pointerId: number;
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly pointerType: "mouse" | "touch" | "pen";
+}
+
+/** Options for `El.onDrag` — the one pointer-capture drag loop. Callbacks
+ *  receive `PointerSample`s; the caller layers axis/snap/delta domain logic on
+ *  top. `ignoreSelector` skips a pointerdown that originates on a matching
+ *  descendant (an interactive control inside a drag surface); `cursor` is
+ *  applied to the drag surface for the gesture's duration. */
+export interface DragMechanics {
+  readonly ignoreSelector?: string;
+  readonly cursor?: string;
+  onStart?(p: PointerSample): void;
+  onMove(p: PointerSample): void;
+  onEnd?(p: PointerSample): void;
+}
+
 // ── adopted micro-sheets ─────────────────────────────────────────────────
 // The few CSS-only features inline styles can't express — `@keyframes`,
 // pseudo-elements, and rules keyed on classes a DOM-owning module toggles.
@@ -119,6 +155,115 @@ export class El {
   on(event: string, handler: (e: Event) => void): Dispose {
     this.raw.addEventListener(event, handler);
     return () => this.raw.removeEventListener(event, handler);
+  }
+
+  // ── measurement / layout reads ──
+  /** This element's layout box, viewport-relative (getBoundingClientRect). */
+  measure(): Rect {
+    const r = this.raw.getBoundingClientRect();
+    return {
+      left: r.left,
+      top: r.top,
+      right: r.right,
+      bottom: r.bottom,
+      width: r.width,
+      height: r.height,
+    };
+  }
+  /** A resolved computed-style property (e.g. the live `grid-template-columns`
+   *  track list). */
+  computedStyle(prop: string): string {
+    return getComputedStyle(this.raw).getPropertyValue(prop);
+  }
+  /** Force a synchronous layout flush (read `offsetHeight`) so a just-applied
+   *  inline style is committed before the next mutation — the transition
+   *  `from`-state trick. */
+  reflow(): void {
+    void this.raw.offsetHeight;
+  }
+  /** Observe the element's content box; `fn(w, h)` fires on layout changes in
+   *  CSS px. Owns the observer; the returned disposer stops it. */
+  observeSize(fn: (w: number, h: number) => void): Dispose {
+    const ro = new ResizeObserver(() => fn(this.raw.clientWidth, this.raw.clientHeight));
+    ro.observe(this.raw);
+    return () => ro.disconnect();
+  }
+
+  // ── scrolling ──
+  /** Scroll the nearest scrollable ancestor just enough to reveal this element. */
+  scrollIntoViewNearest(): void {
+    this.raw.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  /** Reveal the i-th child — index-based so keyboard nav needn't hold child
+   *  handles (the model index is the address). */
+  scrollChildIntoViewNearest(i: number): void {
+    this.raw.children[i]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  /** Set this element's own vertical scroll offset directly. */
+  setScrollTop(top: number): void {
+    this.raw.scrollTop = top;
+  }
+
+  // ── pointer-drag (the one capture loop) ──
+  /** pointerdown → pointer capture → per-move samples → pointerup/cancel
+   *  release, on THIS element as the drag surface. Capture keeps move/end
+   *  arriving even if the pointer leaves the surface — no document listeners.
+   *  A second pointerdown mid-drag is ignored (single-pointer gestures). The
+   *  caller gets plain `PointerSample`s and layers its own axis/snap/delta
+   *  logic; all the DOM (capture, cursor, ignore-selector, preventDefault)
+   *  lives here. Returns a disposer that detaches everything. */
+  onDrag(opts: DragMechanics): Dispose {
+    let active: { pointerId: number; prevCursor: string } | null = null;
+    const sample = (pe: PointerEvent): PointerSample => ({
+      pointerId: pe.pointerId,
+      clientX: pe.clientX,
+      clientY: pe.clientY,
+      shift: pe.shiftKey,
+      alt: pe.altKey,
+      pointerType:
+        pe.pointerType === "touch" || pe.pointerType === "pen" ? pe.pointerType : "mouse",
+    });
+    const onMove = (ev: Event) => {
+      const pe = ev as PointerEvent;
+      if (!active || pe.pointerId !== active.pointerId) return;
+      opts.onMove(sample(pe));
+    };
+    const onEnd = (ev: Event) => {
+      const pe = ev as PointerEvent;
+      if (!active || pe.pointerId !== active.pointerId) return;
+      const s = sample(pe);
+      if (this.raw.hasPointerCapture(pe.pointerId)) this.raw.releasePointerCapture(pe.pointerId);
+      if (opts.cursor) this.raw.style.cursor = active.prevCursor;
+      active = null;
+      this.raw.removeEventListener("pointermove", onMove);
+      this.raw.removeEventListener("pointerup", onEnd);
+      this.raw.removeEventListener("pointercancel", onEnd);
+      opts.onEnd?.(s);
+    };
+    const onStart = (ev: Event) => {
+      const pe = ev as PointerEvent;
+      if (pe.button !== 0 || active) return;
+      if (opts.ignoreSelector) {
+        const sel = opts.ignoreSelector;
+        if (pe.composedPath().some((el) => el instanceof Element && el.matches(sel))) return;
+      }
+      pe.preventDefault();
+      const prevCursor = this.raw.style.cursor;
+      if (opts.cursor) this.raw.style.cursor = opts.cursor;
+      this.raw.setPointerCapture(pe.pointerId);
+      active = { pointerId: pe.pointerId, prevCursor };
+      this.raw.addEventListener("pointermove", onMove);
+      this.raw.addEventListener("pointerup", onEnd);
+      this.raw.addEventListener("pointercancel", onEnd);
+      opts.onStart?.(sample(pe));
+    };
+    this.raw.addEventListener("pointerdown", onStart);
+    return () => {
+      this.raw.removeEventListener("pointerdown", onStart);
+      this.raw.removeEventListener("pointermove", onMove);
+      this.raw.removeEventListener("pointerup", onEnd);
+      this.raw.removeEventListener("pointercancel", onEnd);
+    };
   }
 
   // ── adopted sheets ──

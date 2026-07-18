@@ -142,6 +142,32 @@ the file-action rows from `icon` to `trailingIcon` was a one-word change, and it
 reads better: the contributing app's glyph on the right distinguishes a
 *plugin* verb from the shell's own left-icon verbs (Open, Quick Look).
 
+## No window, but still a progress bar
+
+Eric's next question cut to a real gap: *does this show a progress bar at
+all?* It didn't. The headless path extracted silently and only surfaced a
+dialog on error — fine for a five-file zip, poor for a sixty-file one where
+you right-click and stare at nothing.
+
+The in-window Archiver writes `Extracting… 3/57` into its status bar, but the
+context-menu action has no window to host one. So the fix reused the existing
+`progressDialog` primitive — a non-modal floating "please wait" window — with
+one addition: it was indeterminate-only (a marching hatch), and I wanted a
+real n/total bar. The `Progress` widget already had `.value(0..100)`, so
+`progressDialog` gained a `setProgress(frac)` method (fraction in, or `null`
+to go back to indeterminate), and `extractArchiveInPlace` ticks it per entry
+and `close()`s it in a `finally`. Cancel stops the loop mid-run.
+
+The nice accident: `progressDialog` mounts asynchronously (it dynamic-imports
+app-mount + window-actions + the toolkit). A tiny archive finishes extracting
+*before* that mount resolves, so `close()` sets the "settled" flag and the
+window is torn down the instant it would have appeared — it never paints. No
+flash for instant extracts, a real bar for slow ones, and no threshold logic
+to tune. The `setProgress` call is buffered against the same race, so an early
+tick isn't lost if it lands before the mount.
+
+![The Extract progress dialog: an "EXTRACT" window reading "Extracting big.zip… 10/60" with a determinate bar and a Cancel button.](./assets/extract-plugin/extract-progress.png)
+
 ## What I'd tell the next person
 
 - **Look for the manifest before you build a registry.** The best plugin

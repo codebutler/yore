@@ -1076,6 +1076,16 @@ export class Widget {
     this.node.toggleClass(name, on);
     return this;
   }
+  /** Insert `child` before an existing child `ref` (a container pinning a
+   *  trailing widget last — Tabs' trailing slot). Defined on the base so it
+   *  can reach both widgets' handles across subclasses. */
+  protected insertChildBefore(child: Widget, ref: Widget): void {
+    this.node.insertBefore(child.node, ref.node);
+  }
+  /** Insert `child` as the first child (a header band above content — Panel). */
+  protected prependChild(child: Widget): void {
+    this.node.prepend(child.node);
+  }
 
   /** The ONE pointer-drag loop for the toolkit — pointerdown → pointer
    *  capture → per-move deltas → pointerup/cancel release, with the same
@@ -3242,61 +3252,44 @@ export class Radio extends Widget {
 // ::-moz-progress-bar, which inline styles can't reach, so chunky() adopts a
 // tiny shared sheet into the widget's containing shadow root on first layout.
 const CHUNK_PX = 13; // solid block period: 11px block + 2px gap
-let chunkySheet: CSSStyleSheet | null = null;
-const chunkyRoots = new WeakSet<Node>();
-function ensureChunkySheet(el: Element): void {
-  const root = el.getRootNode();
-  if (chunkyRoots.has(root)) return;
-  if (!(root instanceof ShadowRoot) && root !== document) return;
-  if (!chunkySheet) {
-    chunkySheet = new CSSStyleSheet();
-    chunkySheet.replaceSync(
-      `progress.tk-chunky::-webkit-progress-bar{background:var(--bg-input);}
+// The chunky segment fill lives on ::-webkit-progress-value / ::-moz-progress-bar,
+// which inline styles can't reach — so it's a micro-sheet adopted into the
+// widget's containing root on first layout (El.adoptWhenRooted dedups it per
+// root by css text).
+const CHUNKY_CSS = `progress.tk-chunky::-webkit-progress-bar{background:var(--bg-input);}
 progress.tk-chunky::-webkit-progress-value{background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / 0.85) 0 11px, transparent 11px 13px);transition:width 0.2s linear;}
-progress.tk-chunky::-moz-progress-bar{background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / 0.85) 0 11px, transparent 11px 13px);}`,
-    );
-  }
-  chunkyRoots.add(root);
-  const target = root instanceof ShadowRoot ? root : document;
-  target.adoptedStyleSheets = [...target.adoptedStyleSheets, chunkySheet];
-}
+progress.tk-chunky::-moz-progress-bar{background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / 0.85) 0 11px, transparent 11px 13px);}`;
 export class Progress extends Widget {
   constructor() {
     super("progress");
-    (this.el as HTMLProgressElement).max = 100;
+    this.node.attr("max", "100");
   }
   /** Set the value (0..max); null → indeterminate (the marching hatch). */
   value(v: number | null): this {
-    const el = this.el as HTMLProgressElement;
-    if (v == null) el.removeAttribute("value");
-    else el.value = v;
+    if (v == null) this.node.removeAttr("value");
+    else this.node.attr("value", String(v));
     return this;
   }
   /** True while no determinate value is set. */
   isIndeterminate(): boolean {
-    return (this.el as HTMLProgressElement).position < 0;
+    return this.node.progressPosition() < 0;
   }
   currentValue(): number {
-    return (this.el as HTMLProgressElement).value;
+    return this.node.progressValue();
   }
   /** NSIS segmented block fill (18px tall, fg-.4 border, accent blocks). */
   chunky(): this {
-    this.el.classList.add("tk-chunky");
+    this.node.addClass("tk-chunky");
     this.h(18).border(fg(0.4));
     // The containing root isn't known until the widget lands in one — adopt
     // the pseudo-element sheet on first layout (same trick as Canvas sizing).
-    const ro = new ResizeObserver(() => {
-      ensureChunkySheet(this.el);
-      ro.disconnect();
-    });
-    ro.observe(this.el);
-    this.disposers.push(() => ro.disconnect());
+    this.disposers.push(this.node.adoptWhenRooted(CHUNKY_CSS));
     return this;
   }
   /** Set the fill as a fraction 0..1, snapped DOWN to whole chunky blocks so
    *  the bar grows one block at a time (no half-drawn trailing block). */
   fraction(frac: number): this {
-    const inner = (this.el as HTMLElement).clientWidth;
+    const inner = this.node.clientWidth();
     let value = Math.min(1, frac) * 100;
     if (frac < 1 && inner > 0) {
       const blocks = Math.floor((Math.min(1, frac) * inner) / CHUNK_PX);
@@ -3352,8 +3345,7 @@ export class ToolButton extends Widget {
     return this.cls("cb-toolbar-btn--icon").child(new Icon(name));
   }
   disabled(on = true): this {
-    if (on) this.el.setAttribute("disabled", "");
-    else this.el.removeAttribute("disabled");
+    this.node.setDisabled(on);
     return this;
   }
 }
@@ -3482,10 +3474,10 @@ export class MenuButton extends Widget {
       this._handle?.close();
       return;
     }
-    if (this.el.hasAttribute("disabled") || !this._menuFn) return;
+    if (this.node.hasAttr("disabled") || !this._menuFn) return;
     const items = await this._menuFn();
     if (!items || items.length === 0) return;
-    const r = this.el.getBoundingClientRect();
+    const r = this.node.measure();
     const anchor = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
     this._open.set(true);
     // Dynamic import breaks the toolkit↔menu static cycle — same pattern
@@ -3970,7 +3962,7 @@ export class ListRow extends Box {
 
   override child(w: Widget): this {
     if (this._trailing) {
-      this.el.insertBefore(w.el, this._trailing.el);
+      this.insertChildBefore(w, this._trailing);
       this.disposers.push(() => w.dispose());
       return this;
     }
@@ -4061,7 +4053,7 @@ export class Panel extends Box {
       .bg(color)
       .borderBottom(fg(0.12));
     for (const w of Array.isArray(children) ? children : [children]) band.child(w);
-    this.el.insertBefore(band.el, this.el.firstChild);
+    this.prependChild(band);
     this.disposers.push(() => band.dispose());
     return this;
   }
@@ -4472,27 +4464,27 @@ export class ShareStatus extends Widget {
     else text = "Disconnected";
     this.label.text(text);
     // Per-state token palette (mirrors the retired css/cb-share-status.css).
-    const el = this.el as HTMLElement;
+    const el = this.node;
     const disconnected = role === "peer" && state === "disconnected";
     const connecting = role === "peer" && state === "connecting";
     if (disconnected) {
-      el.style.setProperty("--chip-fg", warn());
-      el.style.setProperty("--chip-bg", warn(0.15));
-      el.style.setProperty("--chip-border", warn(0.45));
-      el.style.setProperty("--chip-hover", warn(0.25));
-      el.style.setProperty("--chip-style", "normal");
+      el.style("--chip-fg", warn());
+      el.style("--chip-bg", warn(0.15));
+      el.style("--chip-border", warn(0.45));
+      el.style("--chip-hover", warn(0.25));
+      el.style("--chip-style", "normal");
     } else if (connecting) {
-      el.style.setProperty("--chip-fg", share(0.7));
-      el.style.setProperty("--chip-bg", share(0.08));
-      el.style.setProperty("--chip-border", share(0.25));
-      el.style.setProperty("--chip-hover", share(0.25));
-      el.style.setProperty("--chip-style", "italic");
+      el.style("--chip-fg", share(0.7));
+      el.style("--chip-bg", share(0.08));
+      el.style("--chip-border", share(0.25));
+      el.style("--chip-hover", share(0.25));
+      el.style("--chip-style", "italic");
     } else {
-      el.style.setProperty("--chip-fg", share());
-      el.style.setProperty("--chip-bg", share(0.15));
-      el.style.setProperty("--chip-border", share(0.45));
-      el.style.setProperty("--chip-hover", share(0.25));
-      el.style.setProperty("--chip-style", "normal");
+      el.style("--chip-fg", share());
+      el.style("--chip-bg", share(0.15));
+      el.style("--chip-border", share(0.45));
+      el.style("--chip-hover", share(0.25));
+      el.style("--chip-style", "normal");
     }
     this.set("display", "inline-flex");
     return this;
@@ -4641,10 +4633,10 @@ export class Select extends Widget {
       this._handle?.close();
       return;
     }
-    if (this.el.hasAttribute("disabled")) return;
+    if (this.node.hasAttr("disabled")) return;
     const entries = this._entries.get();
     if (!entries.some(isSelectOption)) return;
-    const r = this.el.getBoundingClientRect();
+    const r = this.node.measure();
     const anchor = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
     this._open.set(true);
     // Dynamic import breaks the toolkit↔menu static cycle (menu.ts

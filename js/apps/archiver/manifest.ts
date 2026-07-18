@@ -66,6 +66,19 @@ export const manifest = {
   // secondaryOpens ("Open With ▸") list below.
   openExts: ARCHIVE_EXTS.filter((ext) => ext !== "iso"),
   secondaryOpens: [{ type: "file", ext: ARCHIVE_EXTS }],
+  // Context-menu plugin: contribute an "Extract" verb for archive files so
+  // right-clicking one in Filer/Desktop can extract it without those shells
+  // knowing Archiver exists (see js/file-actions.js). The action is offered
+  // from this pure manifest data; Archiver's code loads only on click, via
+  // the runFileAction hook in index.ts.
+  fileActions: [
+    {
+      id: "extract",
+      label: "Extract",
+      icon: "px-archive",
+      match: { type: "file", ext: ARCHIVE_EXTS },
+    },
+  ],
   help: "js/apps/archiver/help.md",
   module: () => import("./index.ts"),
 };

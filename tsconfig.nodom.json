@@ -117,6 +117,7 @@
     "js/apps/wine/pe.ts",
     "js/apps/wine/settings.ts",
     "js/apps/wine/mirror.ts",
+    "js/apps/wine/live-fs.ts",
     "js/apps/wine/catalog.ts",
     "js/apps/wine/catalog-view.ts",
     "js/apps/wine/demos-store.ts",

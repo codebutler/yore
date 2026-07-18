@@ -171,12 +171,23 @@ three cases, not one:
   (see its section). DOOM is technically the same class but has no live FS, so it
   stays on its one-shot copy.
 
-- **Strategy C — back a non-emscripten guest FS directly.** **Wine** has no
-  emscripten FS; it uses a vendored Map-based `VirtualFS` (`js/apps/wine/mirror.ts`,
-  `GuestFs`) inside its worker. Back `GuestFs`'s read/write with the
-  `SyncVfsClient` instead of an in-memory `Map` (lazy-fetch on miss, write-through
-  on mutate). The `wrapVfsForMirror` monkey-patch + outbound `persistMirrorOps`
-  path is deleted. Same futex underneath.
+- **Strategy C — synchronous write-through over a non-emscripten guest FS.**
+  **Wine** has no emscripten FS; it uses a vendored Map-based `VirtualFS`
+  (`vendor/wine-assembly/lib/filesystem.js`) inside its worker. ✅ **Shipped
+  (this branch):** every guest mutation writes straight through to pc's VFS via
+  the `SyncVfsClient` (`js/apps/wine/live-fs.ts`'s `wrapVfsWriteThrough`) — the
+  debounced two-way `createVfsMirror`/`mirror-ops`/`persistMirrorOps` apparatus
+  is gone, saves land live/synchronously, same futex substrate underneath.
+  **Reads stay a one-shot boot seed** (`importSiblings`), deliberately: the
+  vendored read path — `findFirstFile`'s basename/8.3/DX-CD fallbacks,
+  `MapViewOfFile` reading `entry.data` directly, the RCT natural-sort
+  enumeration — is fragile Win32 emulation, and keeping the seed runs it on
+  byte-identical data so it cannot regress (a one-shot RO import is exactly what
+  the seed-vs-mirror split sanctions). Making reads lazy over the client too is a
+  possible follow-up, gated on being able to verify the whole Wine game matrix
+  headless. Note this is the **worker runner** (`createWineWorkerDriver`, #594's
+  default); the legacy main-thread runner (`wine-window.ts`, `cb.wine.runner=main`)
+  keeps `createVfsMirror` — its FS can't block, so it can't use the substrate.
 
 All three share ①–③ verbatim; only the top edge differs.
 
@@ -190,7 +201,7 @@ the `js/vfs` servicer stays on main.** Grounded per-engine status:
 |---|---|---|---|---|
 | **ScummVM** | dedicated worker (MODULARIZE) | ✅ | one-shot RO copy `/Home/Games`→`/vfs`; saves in IDBFS | mount VFSFS in the worker; optionally redirect saves into VFS |
 | **TIC-80** | dedicated worker (classic glue) | ✅ | **two-way** via a main-thread *shadow `Map`* + full-tree re-post after every save | mount VFSFS in the worker; delete shadow/diff — **biggest cleanup** |
-| **Wine** | dedicated (classic) worker | ✅ | outbound-only bulk copy + `persistMirrorOps` write-back | back `VirtualFS` with the client; mind the 4 s heartbeat watchdog |
+| **Wine** | dedicated (classic) worker | ✅ | ~~outbound-only bulk copy + `persistMirrorOps` write-back~~ → **live: synchronous write-through (this branch)** | ✅ done — `wrapVfsWriteThrough` over the client; watchdog handled by counting servicing as liveness |
 | **DOOM** | worker pthread (PROXY_TO_PTHREAD) | ✅ | one-shot RO WAD copy, no write-back | low value (read-only, no live mirror to remove) — optional |
 | **Executor** | **proxied to the main runtime thread** (`PROXY_TO_PTHREAD`) | ⚠️ needs rework | two-way `createVfsMirror` + Mac sidecars | **Strategy B**: native `/mac` volume backend + rebuild (see § Executor) |
 | **DOSBox** | **main thread** (single-threaded classic glue, no SAB/worker) | ❌ | two-way `createVfsMirror` `/Home/Library/DOS`→C:\ | worker-harness port → then **Strategy A** (see § DOSBox); supersedes "keep the mirror" record #115 |
@@ -228,9 +239,15 @@ capability staging — every consumer gets full live read+write.
    on the host. Saves stay on IDBFS (`/saves`) — unchanged. Boot verified headless
    (launcher renders through the mount); the interactive Add-Game→`/vfs` read is a
    preview spot-check (the read/write mechanism itself is TIC-80-verified).
-4. **Wine** — back `GuestFs` with the client; delete `mirror.ts`'s monkey-patch +
-   the outbound `persistMirrorOps` path. Handle the watchdog + SAB boot handoff
-   (below).
+4. ✅ **Wine** (live, this branch) — the worker runner writes guest C:\ mutations
+   straight through to the exe's folder via `wrapVfsWriteThrough` over a
+   `SyncVfsClient` on a shared SAB; the shell creates the servicer over
+   `vfsSyncBacking(vfs, exeDir)` and services each `"go"` (counting it as a
+   watchdog heartbeat, so a slow write never reads as a freeze). The debounced
+   `mirror-ops`/`persistMirrorOps` path is deleted. Reads stay the `importSiblings`
+   boot seed (see Strategy C for why). Headless-verified: notepad `File → Save`
+   lands live in `/Home/Programs/note.txt`, read straight back from the pc VFS.
+   The main-thread runner (legacy escape hatch) stays on `createVfsMirror`.
 5. **DOSBox** — worker-harness port (Strategy A). Two sub-steps: (a) the port to
    `dosbox-worker.ts` (§ DOSBox), landed + verified as behavior-neutral *first*
    using a boot-time seed so it's reviewable on its own; (b) swap the seed for a
@@ -369,8 +386,12 @@ table cross-thread — `wasmMemory` is already a `SharedArrayBuffer` under pthre
 
 ## What gets deleted when the last consumer migrates
 
-- `createVfsMirror` (the whole two-way live mirror) — `js/wasm-fs/index.ts`.
-- Wine's `mirror.ts` monkey-patch + outbound `persistMirrorOps` wiring.
+- `createVfsMirror` (the whole two-way live mirror) — `js/wasm-fs/index.ts`
+  (still used by DOSBox/Executor + Wine's legacy main-thread runner until those
+  migrate).
+- ✅ Wine's **worker-runner** `mirror.ts` write-back (the `mirror-ops` protocol +
+  `persistMirrorOps` call) — replaced by `live-fs.ts`'s synchronous write-through
+  (`mirror.ts` itself stays for the legacy main-thread runner).
 - TIC-80's main-thread shadow `Map` + `diffSnapshots` + `postTree` re-walk.
 - Per-engine `readVfsTree`+`writeTree` bulk-copy seeds (kept only where a genuine
   one-shot RO import is still wanted, e.g. bundled assets).
@@ -380,14 +401,16 @@ table cross-thread — `wasmMemory` is already a `SharedArrayBuffer` under pthre
 ## Edge cases & frictions to design around
 
 - **Wine's heartbeat watchdog** (`WATCHDOG_TIMEOUT_MS = 4000`) assumes the worker
-  loop keeps breathing; a futex wait blocks it. IDB round-trips are ms, so waits
-  are short — but keep servicer ops fast (range reads + blob cache) and consider
-  pausing the watchdog for the duration of a wait, or letting the servicer emit a
-  heartbeat on behalf of a blocked worker.
-- **SAB boot handoff (Wine)** — the exe payload is currently *transferred* into
-  the worker, and SAB is explicitly excluded from the transfer list
-  (`wine-worker-shell.ts:1216`). Moving to a live mount changes the boot handoff:
-  the worker gets the SAB + servicer wiring instead of a byte payload.
+  loop keeps breathing; a futex wait blocks it (the `setInterval` heartbeat can't
+  fire while the worker is parked on `Atomics.wait`). ✅ **Resolved:** the shell
+  counts *servicing a `"go"`* as liveness — each serviced FS request resets
+  `lastBeat` — so a worker blocked doing real FS I/O is treated as making
+  progress, and only a true hang (no heartbeat AND no FS activity) trips the
+  watchdog. IDB round-trips are still ms, so waits are short regardless.
+- **SAB boot handoff (Wine)** ✅ — the exe payload still transfers (it's the PE
+  image, not the FS), and the write-through SAB rides the boot message *shared by
+  structured clone* (a `SharedArrayBuffer` isn't transferable, so it's simply not
+  in the transfer list). The worker builds its `SyncVfsClient` from `msg.sab`.
 - **Classic vs module workers** — Wine and TIC-80 spawn *classic* workers
   (`new Worker(url)`, using `importScripts` for the engine glue); the terminal
   uses module workers and `import`s `SyncVfsClient` directly. A classic worker
@@ -439,6 +462,20 @@ support it — no module-worker/eval-glue conversion needed after all). The
 shadow-`Map` + `fs-snapshot` diff + `createVfsMirror` wiring are deleted. Verified
 headless (SwiftShader): boot through VFSFS, console `save vfstest` → the cart
 appears live in `/Home/TIC-80`, config lands in the hidden Library folder.
+
+**ScummVM is live on this** too — `/vfs` is a `VFSFS` mount over `/Home/Games`,
+dropping the game-folder bulk copy (boot-verified headless).
+
+**Wine is live on this** (worker runner): `js/apps/wine/live-fs.ts`'s
+`wrapVfsWriteThrough` wraps the vendored `VirtualFS` so every guest write/delete/
+rename to the exe's folder persists synchronously through a `SyncVfsClient` on a
+shared SAB, serviced by the shell over `vfsSyncBacking(vfs, exeDir)`. The
+debounced `mirror-ops`/`persistMirrorOps` write-back is deleted; reads stay the
+`importSiblings` boot seed (Strategy C explains why the fragile vendored read
+path is left untouched). The watchdog counts servicing as liveness. Verified
+headless (SwiftShader): booted notepad on a seeded file, `File → Save`, and read
+the typed bytes straight back out of the pc VFS. The legacy main-thread runner
+stays on `createVfsMirror`.
 
 Remaining consumers, each its own atomic in-browser-verified pass (the engine
 must not land half-migrated):

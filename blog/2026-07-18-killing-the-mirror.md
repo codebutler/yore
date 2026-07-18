@@ -4,13 +4,14 @@ date: 2026-07-18
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01NEuxSCXGHrwKebdXr2ACbU
 pr: https://github.com/codebutler/pc/pull/667
-tags: [wasm, emscripten, filesystem, workers, atomics, tic80]
+tags: [wasm, emscripten, filesystem, workers, atomics, tic80, scummvm, wine]
 summary: >
   Every emulator on the desktop hand-rolled a bulk-copy "mirror" to bridge our
   async VFS to a guest that needs a synchronous filesystem. It turned out we'd
   already built the real fix once — for the terminal — and just never reused it.
-  The story of generalizing it, and wiring TIC-80 to save straight through to
-  the VFS with no copy.
+  The story of generalizing it, and wiring TIC-80, ScummVM, and Wine to read and
+  write straight through the VFS — and where the tidy "mount it everywhere" story
+  had to bend for Wine's hand-rolled Win32 filesystem.
 ---
 
 Double-click a TIC-80 cartridge sitting in `/Home/Documents` and it runs. Save a
@@ -170,6 +171,64 @@ mount, the Atomics round-trip, the write-through, the config routing.
 
 No shadow `Map`. No `fs-snapshot` diff. No `createVfsMirror`. Deleted.
 
+## ScummVM, then Wine — where the tidy story bends
+
+ScummVM fell next, and cleanly: it's a MODULARIZE'd worker, so `/vfs` became a
+`VFSFS` mount over `/Home/Games` and the whole `readVfsTree` bulk copy of the
+game folder evaporated. Same recipe as TIC-80. Then I opened Wine, and the
+recipe stopped fitting.
+
+Wine doesn't have an emscripten FS to mount a backend into. Its guest filesystem
+is a hand-written 800-line Win32 emulation — `vendor/wine-assembly/lib/
+filesystem.js`'s `VirtualFS`, a `Map<path, {data, attrs}>` plus a `Set` of dirs —
+and the interpreter talks to it through JS host imports. My plan had airily said
+"back `VirtualFS`'s read/write with the client, lazy-fetch on miss." Reading the
+actual code killed that in about ten minutes.
+
+The **read** path is a minefield of load-bearing quirks: `findFirstFile` iterates
+the *entire* Map filtered by parent dir; there's a basename fallback that scans
+every key so DX games can find their data CD on whatever drive letter; an 8.3
+truncation fallback so a Plus!98 screensaver's "Grapple-198" resolves to
+`GRAPPLE.X`; a natural-sort so RollerCoaster Tycoon's `\Scenarios\*.SC4` walk sees
+a Windows-like order; and `MapViewOfFile` reads `entry.data` *directly* out of the
+Map. Making any of that lazy means reworking vendored Win32 emulation I can drive
+a screensaver against but can't verify across the actual game matrix headless. The
+honest move was to *not touch it*: keep `importSiblings` bulk-seeding the folder
+at boot (a one-shot read import — exactly the thing the plan already sanctions),
+so every one of those fragile fallbacks runs on byte-identical data and cannot
+regress. The **write** side is where the mirror actually lived, and that's what I
+replaced: a synchronous write-through (`js/apps/wine/live-fs.ts`) that wraps the
+`VirtualFS` mutators — flush on `closeHandle`, immediate on delete/rename/mkdir —
+and pushes each change through a `SyncVfsClient` over the same SAB. The debounced
+`mirror-ops` → `persistMirrorOps` apparatus is gone; saves land the instant the
+guest closes the handle.
+
+Three things the code taught me that the plan hadn't:
+
+- **The 1 MB SAB capacity vs. Wine's 64 MB file cap.** `SyncVfsClient.write`
+  throws `EMSGSIZE` above capacity, so a whole-file flush has to chunk. And since
+  the backing write is a read-modify-write, a *shrinking* overwrite would leave a
+  stale tail — so the flush stats first and only truncates when the file actually
+  got smaller, which also means a normal new/same-size save is a single write,
+  i.e. one version-history snapshot, not two.
+- **The watchdog would cry wolf.** Wine's #594 watchdog fires if the worker misses
+  a heartbeat for 4 s — and a worker parked on `Atomics.wait` mid-write *can't*
+  post its heartbeat. The fix wasn't to pause the watchdog; it was to notice that
+  **servicing a request IS liveness**. The shell already sees every `"go"` wake, so
+  it resets the heartbeat clock on each one. A worker blocked doing real I/O is
+  making progress; only a worker that's neither beating nor doing FS work is
+  actually hung.
+- **Two runners, one substrate.** Wine has a default worker runner (#594) and a
+  legacy main-thread escape hatch (`cb.wine.runner=main`). The substrate needs a
+  thread that can block, which main can't — so the worker runner gets the
+  write-through and the main-thread runner keeps `createVfsMirror`. Same reason
+  Executor can't use Strategy A. The threading model, again, decides everything.
+
+The proof is the nicest screenshot of the session: Win98 Notepad (the *guest*)
+with "Saved live through the VFS!" typed in, `File → Save`, and pc's own Quick
+Look — a host-side window — reading those exact 27 bytes straight back out of
+`/Home/Programs/note.txt`. Guest write in, host read out, no mirror in between.
+
 ## Lessons
 
 - **Search your own codebase before designing.** The single biggest lever this
@@ -187,5 +246,16 @@ No shadow `Map`. No `fs-snapshot` diff. No `createVfsMirror`. Deleted.
 - **Unit tests prove your model; the browser proves reality.** For anything
   bolted onto a real wasm runtime, the fake-FS test is a first pass, not the
   verdict.
+- **The bravest thing a migration can do is not touch something.** Wine's whole
+  read path *could* have become live too. But I can't verify DX-CD fallbacks and
+  8.3 truncation and RCT enumeration headless, so making them lazy would have been
+  shipping unverifiable risk to look thorough. Keeping the boot seed so the
+  fragile vendored logic runs on identical data — and migrating only the write
+  side, which is where the mirror actually was — is the honest version of "the
+  right way," not the timid one. One mechanism doesn't have to reach every corner
+  of every engine to kill the thing it was aimed at.
 
-Five mirrors to go. But the substrate is built and one of them is already gone.
+Three consumers down — TIC-80, ScummVM, Wine — and DOOM never had a live mirror
+to begin with. DOSBox (a worker-harness port first) and Executor (a C++ backend +
+an emscripten rebuild) are the two that need real prerequisite work. The substrate
+is built; the mirrors are falling one honest pass at a time.

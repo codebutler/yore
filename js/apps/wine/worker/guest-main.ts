@@ -12,8 +12,9 @@
 // canvas replies, setTitle → view-title, style.left/top → view-position, the
 // body-mounted dropdown float → the transferred dropdownCanvas + dropdown
 // messages, localStorage/window.open → storage-set / open-url (via
-// worker/shim.ts), and createVfsMirror's debounced write-back → mirror-ops
-// (the shell persists; we only coalesce + read bytes at capture time).
+// worker/shim.ts), and the old debounced createVfsMirror → a synchronous
+// write-through (#660: wrapVfsWriteThrough over a SyncVfsClient on msg.sab; the
+// shell services each op against the async VFS — see live-fs.ts).
 //
 // Compiled under BOTH the no-DOM gate (webworker lib) and the root tsconfig
 // (dom lib) — hence the structural WorkerScope cast instead of the bare
@@ -38,8 +39,8 @@ import {
   orderDllsByDeps,
   type WineExports,
 } from "../wine-common.ts";
-import { makeMirrorBridge, wrapVfsForMirror, type GuestFs, type MirrorBridge } from "../mirror.ts";
-import { createPendingOps } from "../../../wasm-fs/paths.ts";
+import { wrapVfsWriteThrough, type LiveGuestFs, type LiveFsHandle } from "../live-fs.ts";
+import { SyncVfsClient } from "../../../kernel/wasi/futex.ts";
 import { installWorkerShim } from "./shim.ts";
 import { createWorkerAudio } from "./audio.ts";
 import {
@@ -129,7 +130,7 @@ interface WineInstance {
   renderer: Renderer | null;
   apiTable: unknown;
   verbose: boolean;
-  hostCtx?: { vfs?: GuestFs; lastUnimplemented?: string };
+  hostCtx?: { vfs?: LiveGuestFs; lastUnimplemented?: string };
   _exeBytes?: Uint8Array;
   _exeName?: string;
   _exeUrl?: string;
@@ -243,12 +244,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     h: 0,
   };
 
-  // Mirror: guest C:\ mutations coalesce into pendingOps; a 600ms debounce
-  // (matching the shared createVfsMirror cadence) drains them and reads the
-  // CURRENT bytes at capture time — the shell persists mirror-ops to pc VFS.
-  let mirrorPending: ReturnType<typeof createPendingOps> | null = null;
-  let mirrorBridge: MirrorBridge | null = null;
-  let mirrorTimer: ReturnType<typeof setTimeout> | null = null;
+  // #660 write-through: guest C:\ mutations to the exe's folder land in pc's
+  // VFS synchronously through this handle (a SyncVfsClient over msg.sab, blocked
+  // on Atomics.wait while the shell services each op). Null for a read-only exe
+  // location — no persist, transient C:\. `flush()` drains still-open files on
+  // exit/shutdown.
+  let liveFs: LiveFsHandle | null = null;
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
 
@@ -359,44 +360,14 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     }
   }
 
-  // ── Mirror ────────────────────────────────────────────────────────────────
+  // ── Write-through (#660) ────────────────────────────────────────────────────
 
-  function setupMirror(vfs: GuestFs): void {
-    const pending = createPendingOps();
-    mirrorPending = pending;
-    mirrorBridge = makeMirrorBridge(vfs);
-    wrapVfsForMirror(vfs, (c) => {
-      pending.apply(c);
-      if (mirrorTimer == null) {
-        mirrorTimer = setTimeout(() => {
-          mirrorTimer = null;
-          captureMirrorNow();
-        }, 600);
-      }
-    });
-  }
-
-  /** Drain pending ops + read current bytes → one mirror-ops message.
-   *  (Structured clone copies the bytes — no transfer: the guest FS keeps
-   *  its live buffers.) Also the final flush on shutdown/exit. */
-  function captureMirrorNow(): void {
-    if (mirrorTimer != null) {
-      clearTimeout(mirrorTimer);
-      mirrorTimer = null;
-    }
-    if (!mirrorPending || !mirrorBridge || !mirrorPending.size) return;
-    // drain() comes back untyped (createPendingOps's Sets have no element
-    // type) — every path it ever holds is a rel path string.
-    const { writes, deletes } = mirrorPending.drain() as { writes: string[]; deletes: string[] };
-    const out: Array<{ rel: string; bytes: Uint8Array }> = [];
-    for (const rel of writes) {
-      const bytes = mirrorBridge.readFile(rel);
-      // null = a directory or an already-deleted path; dirs are created by
-      // the shell as parents of file writes.
-      if (bytes) out.push({ rel, bytes });
-    }
-    if (!out.length && !deletes.length) return;
-    post({ type: "mirror-ops", writes: out, deletes });
+  /** Wrap the vendored VirtualFS so every guest write/delete/rename to the
+   *  exe's folder persists straight through to pc's VFS over `sab`. The client
+   *  blocks on Atomics.wait; the shell's servicer wakes it. */
+  function setupWriteThrough(vfs: LiveGuestFs, sab: SharedArrayBuffer): void {
+    const client = new SyncVfsClient(sab, { onGo: () => post({ type: "go" }) });
+    liveFs = wrapVfsWriteThrough(vfs, client);
   }
 
   // ── Exit narration (port of wine-window.ts exitReason) ───────────────────
@@ -842,10 +813,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       loadExeBytes(w, msg.bytes, msg.name);
       importSiblings(w, msg.siblings);
 
-      // Two-way filesystem mirror (DOSBox model): the exe's folder IS the
-      // guest C:\ (importSiblings seeded it); wrap the guest FS so writes
-      // stream back to the shell as mirror-ops.
-      if (msg.mirror && w.hostCtx?.vfs) setupMirror(w.hostCtx.vfs);
+      // #660: the exe's folder IS the guest C:\ (importSiblings bulk-seeds it as
+      // a one-shot RO import; the fragile vendored read path — findFirstFile
+      // fallbacks, MapViewOfFile — runs on identical data). Wrap the guest FS so
+      // every WRITE persists straight through to pc's VFS, replacing the old
+      // debounced two-way mirror. Only when the folder is writable (sab present).
+      if (msg.mirror && msg.sab && w.hostCtx?.vfs) setupWriteThrough(w.hostCtx.vfs, msg.sab);
 
       const ex = w.instance!.exports;
       if (msg.winver && ex.set_winver) ex.set_winver(msg.winver);
@@ -904,8 +877,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         if (!wine.running || renderer?._exited) {
           exited = true;
           stopIntervals();
-          // Persist any pending saves the moment the program exits.
-          captureMirrorNow();
+          // Persist any file the program left open the moment it exits.
+          liveFs?.flush();
           post({ type: "exited", reason: buildExitReason(), sawWindow: primaryAssigned });
         }
       }, 1000);
@@ -946,7 +919,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   function doShutdown(): void {
     stopIntervals();
     if (wine) wine.running = false; // stops the setTimeout run loop
-    captureMirrorNow();
+    liveFs?.flush();
     post({ type: "shutdown-done" });
   }
 

@@ -73,6 +73,8 @@ export interface WanCtx {
   routerMac: Uint8Array;
   routerIp: Uint8Array;
   mtu?: number;
+  /** The guest LAN subnet — traffic to it (or its broadcast) is NOT uplinked. */
+  lan?: { network: Uint8Array; mask: Uint8Array };
   /** Deliver a finished frame back to the guest (write to the tap). */
   receive(frame: Uint8Array): void;
   /**
@@ -127,6 +129,30 @@ export class Slirp {
     this.receive(makePacket(this.ethEncoderBuf, reply));
   }
 
+  /**
+   * True only for off-LAN unicast — the traffic a default gateway forwards.
+   * Drops 0.0.0.0/8, multicast/reserved/limited-broadcast (first octet ≥ 224,
+   * which includes 255.255.255.255), and anything on the guest LAN subnet
+   * (including its directed broadcast). Keeps DHCP/mDNS/link-local local — the
+   * bridge floods those to this tap, but they must not be re-originated over
+   * Wisp (relays refuse a "connection" to a broadcast address anyway).
+   */
+  private isForwardable(ip: Uint8Array): boolean {
+    if (ip[0] === 0 || ip[0] >= 224) return false;
+    const lan = this.ctx.lan;
+    if (lan) {
+      let onLan = true;
+      for (let i = 0; i < 4; i++) {
+        if ((ip[i] & lan.mask[i]) !== (lan.network[i] & lan.mask[i])) {
+          onLan = false;
+          break;
+        }
+      }
+      if (onLan) return false;
+    }
+    return true;
+  }
+
   private handleArp(packet: ParsedPacket): void {
     const arp = packet.arp!;
     // Answer ONLY for our own gateway IP (10.0.2.2). lwIP owns 10.0.2.1 and
@@ -150,6 +176,9 @@ export class Slirp {
 
   private handleUdp(packet: ParsedPacket): void {
     const ip = packet.ipv4!;
+    // Broadcast/multicast/on-LAN UDP (DHCP, mDNS, …) is flooded here by the
+    // bridge but stays local — never uplinked.
+    if (!this.isForwardable(ip.dest)) return;
     const udp = packet.udp!;
     // Copy every field — the parsed subarrays alias the transient tap frame.
     this.ctx.onUdpDatagram({
@@ -164,6 +193,9 @@ export class Slirp {
 
   private handleTcp(packet: ParsedPacket): void {
     const ip = packet.ipv4!;
+    // Defensive: on-LAN TCP is switched directly by the bridge and shouldn't
+    // reach this tap, but never uplink a non-forwardable destination.
+    if (!this.isForwardable(ip.dest)) return;
     const tcp = packet.tcp!;
     const tuple = `${ip.src.join(".")}:${tcp.sport}:${ip.dest.join(".")}:${tcp.dport}`;
 

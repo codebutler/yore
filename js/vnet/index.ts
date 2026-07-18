@@ -257,10 +257,13 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
 
   // Bring the uplink up now that the tap is a live bridge port.
   if (wanTap) {
+    const cidr = parseCidr(config.gatewayCidr);
     wanHandle = enableWan(wanTap, {
       url: wanPrefs.url,
       routerMac: macBytes(WAN_ROUTER_MAC),
       routerIp: ipBytes(WAN_ROUTER_IP),
+      // The guest LAN — so broadcast/on-LAN traffic (DHCP, mDNS) isn't uplinked.
+      lan: { network: ipBytes(cidr.network), mask: ipBytes(cidr.netmask) },
       // Re-announce vnet state when the uplink connects/drops so the control
       // panel's status stops reading "Connecting…" once the socket is up.
       onStatusChange: () => {
@@ -359,8 +362,11 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
       return undefined;
     }
     try {
-      dbg("dns forward", name, "→", WAN_DNS_UPSTREAM);
-      const resp = await wanHandle.queryUdp(WAN_DNS_UPSTREAM, 53, encodeQuery(name), {
+      // DNS-over-TCP, not UDP: DNS gates everything, and some public relays
+      // (e.g. Anura) support only TCP, so a UDP forward would silently never
+      // reply. TCP works on every Wisp relay.
+      dbg("dns forward (tcp)", name, "→", WAN_DNS_UPSTREAM);
+      const resp = await wanHandle.queryTcp(WAN_DNS_UPSTREAM, 53, encodeQuery(name), {
         timeoutMs: 5000,
       });
       const answer = resp ? parseFirstA(resp) : null;

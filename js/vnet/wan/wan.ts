@@ -35,6 +35,8 @@ export interface WanConfig {
   mtu?: number;
   reconnectMs?: number;
   idleMs?: number;
+  /** The guest LAN subnet — traffic to it (or its broadcast) is not uplinked. */
+  lan?: { network: Uint8Array; mask: Uint8Array };
   /** Called when the uplink connects/drops so the UI can refresh its status
    *  (connection state flips asynchronously after enableWan returns). */
   onStatusChange?: () => void;
@@ -65,8 +67,20 @@ export interface WanStatus {
 export interface WanHandle {
   disable(): void;
   status(): WanStatus;
-  /** Host-initiated one-shot UDP request (used for DNS-over-Wisp). */
+  /** Host-initiated one-shot UDP request (needs a UDP-capable relay). */
   queryUdp(
+    host: string,
+    port: number,
+    payload: Uint8Array,
+    opts?: { timeoutMs?: number },
+  ): Promise<Uint8Array | null>;
+  /**
+   * Host-initiated one-shot request over a Wisp TCP stream with DNS-over-TCP
+   * framing (a 2-byte big-endian length prefix on the query and the reply).
+   * Used for DNS forwarding so it works on TCP-only relays (e.g. Anura), where
+   * UDP-over-Wisp isn't supported.
+   */
+  queryTcp(
     host: string,
     port: number,
     payload: Uint8Array,
@@ -92,6 +106,7 @@ export function enableWan(tap: WanTap, cfg: WanConfig, deps: WanDeps = {}): WanH
     routerMac: cfg.routerMac,
     routerIp: cfg.routerIp,
     mtu: cfg.mtu,
+    lan: cfg.lan,
     receive(frame) {
       // Fire-and-forget; small frames paced by TCP acks. Swallow write errors
       // (the tap may be tearing down).
@@ -178,6 +193,54 @@ export function enableWan(tap: WanTap, cfg: WanConfig, deps: WanDeps = {}): WanH
         stream.onClose = () => finish(null);
         timer = setTimeout(() => finish(null), timeoutMs);
         stream.send(payload);
+      });
+    },
+    queryTcp(host, port, payload, { timeoutMs = 5000 }: { timeoutMs?: number } = {}) {
+      return new Promise<Uint8Array | null>((resolve) => {
+        dbg("queryTcp open", `${host}:${port}`, "connected?", client.connected);
+        const stream = client.open("tcp", host, port);
+        let done = false;
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        const chunks: Uint8Array[] = [];
+        let total = 0;
+        let expected = -1; // DNS-over-TCP message length, once the 2-byte prefix is in
+        const finish = (result: Uint8Array | null) => {
+          if (done) return;
+          done = true;
+          if (timer !== null) clearTimeout(timer);
+          stream.close();
+          dbg("queryTcp done", `${host}:${port}`, result ? `${result.length}B` : "null");
+          resolve(result);
+        };
+        const joined = (): Uint8Array => {
+          if (chunks.length === 1) return chunks[0];
+          const out = new Uint8Array(total);
+          let i = 0;
+          for (const c of chunks) {
+            out.set(c, i);
+            i += c.length;
+          }
+          return out;
+        };
+        stream.onData = (data) => {
+          chunks.push(data);
+          total += data.length;
+          if (expected < 0 && total >= 2) {
+            const b = joined();
+            expected = (b[0] << 8) | b[1];
+          }
+          if (expected >= 0 && total >= expected + 2) {
+            finish(joined().subarray(2, 2 + expected));
+          }
+        };
+        stream.onClose = () => finish(null);
+        timer = setTimeout(() => finish(null), timeoutMs);
+        // DNS-over-TCP: prefix the query with its 2-byte big-endian length.
+        const framed = new Uint8Array(2 + payload.length);
+        framed[0] = (payload.length >> 8) & 0xff;
+        framed[1] = payload.length & 0xff;
+        framed.set(payload, 2);
+        stream.send(framed);
       });
     },
   };

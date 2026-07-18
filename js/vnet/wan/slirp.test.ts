@@ -42,6 +42,7 @@ function harness(opts: { autoAccept?: boolean } = {}) {
   const ctx: WanCtx = {
     routerMac: GW_MAC,
     routerIp: GW_IP,
+    lan: { network: ip("10.0.2.0"), mask: ip("255.255.255.0") },
     receive(frame) {
       rx.push(parseEthernet(frame));
     },
@@ -213,6 +214,28 @@ test("UDP datagram is extracted, and a reply is delivered back to the guest", ()
   expect(reply.udp?.dport).toBe(40000); // back to the guest port
   expect([...(reply.udp?.data ?? [])]).toEqual([...answer]);
   expect([...(reply.ipv4?.dest ?? [])]).toEqual([...VM_IP]);
+});
+
+test("broadcast / on-LAN UDP is not uplinked; off-LAN is", () => {
+  const { slirp, events } = harness();
+  const udpTo = (dstIp: Uint8Array, dport: number): Uint8Array => {
+    const spec: PacketSpec = {
+      eth: { ethertype: ETHERTYPE_IPV4, src: VM_MAC, dest: GW_MAC },
+      ipv4: { proto: IPV4_PROTO_UDP, src: VM_IP, dest: dstIp },
+      udp: { sport: 68, dport, data: new Uint8Array([0]) },
+    };
+    return new Uint8Array(makePacket(enc, spec));
+  };
+
+  slirp.handleFrame(udpTo(ip("255.255.255.255"), 67)); // DHCP broadcast
+  slirp.handleFrame(udpTo(ip("10.0.2.255"), 5353)); // subnet broadcast
+  slirp.handleFrame(udpTo(ip("10.0.2.5"), 5353)); // on-LAN unicast
+  slirp.handleFrame(udpTo(ip("224.0.0.251"), 5353)); // multicast (mDNS)
+  expect(events.udp.length).toBe(0);
+
+  slirp.handleFrame(udpTo(DEST_IP, 53)); // off-LAN → forwarded
+  expect(events.udp.length).toBe(1);
+  expect([...events.udp[0].remoteIp]).toEqual([...DEST_IP]);
 });
 
 test("ARP for the gateway IP is answered; other IPs are ignored", () => {

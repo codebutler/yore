@@ -5,23 +5,19 @@
 #   scripts/screenshot-upload.sh shot.png              # → https://pub-<hash>.r2.dev/<key>
 #   scripts/screenshot-upload.sh before.png after.png  # → one URL per line
 #
-# This prints the URL ONLY — not Markdown. YOU write the embed: wrap each URL in
-# a bare Markdown image — `![](<url>)` — on its own line in the PR body. Never
-# HTML (`<img>`/`<table>`), never inside a code span or a ``` fence, and never a
-# plain `[](url)` link (dropping the leading `!` renders a link, not an image).
-# For before/after, stack two labelled images:
+# This prints the URL ONLY — not Markdown. In the PR body, LINK to each URL —
+# `[screenshot](<url>)` on its own line — do NOT try to embed it as an image.
+# Inline images do not survive an agent write to GitHub: the write path strips
+# the `!` from `![](url)` and neutralises `<img>` (a deliberate anti-exfiltration
+# guardrail, not a bug). A labelled plain link is the one form that passes
+# through. For before/after:
 #
-#     **Before:**
+#     **Before:** [screenshot](<url-a>)
 #
-#     ![](<url-a>)
+#     **After:** [screenshot](<url-b>)
 #
-#     **After:**
-#
-#     ![](<url-b>)
-#
-# Markdown has no width control — if a shot must be narrow (e.g. a thin
-# scrollbar), crop the PNG before uploading. The pr-body-check CI gate
-# (js/system/lint-pr-body.mjs) fails the PR if an embed comes out broken.
+# The pr-body-check CI gate (js/system/lint-pr-body.mjs) fails the PR if a
+# screenshot reference comes out broken (empty-label link, HTML, or fenced).
 # NOTHING is committed to the repo.
 #
 # Objects are content-addressed (sha256 of the bytes) so re-uploading the same
@@ -108,6 +104,7 @@ for img in "$@"; do
   urls+=("${PUBLIC_BASE%/}/${key}")
 done
 
-# Print the public URL(s) — one per line, nothing else. Wrap each in a bare
-# Markdown image `![](url)` yourself when you paste into the PR body.
+# Print the public URL(s) — one per line, nothing else. In the PR body, wrap
+# each in a labelled Markdown link `[screenshot](url)` (image embeds get
+# stripped by the GitHub write path — see the header + CLAUDE.md).
 for url in "${urls[@]}"; do printf '%s\n' "$url"; done

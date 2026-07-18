@@ -148,6 +148,19 @@ export class El {
   setData(key: string, value: string): void {
     this.raw.dataset[key] = value;
   }
+  /** Read a `data-*` value (undefined if unset) — the collapse animation
+   *  stashes/restores the pre-collapse outer height here. */
+  getData(key: string): string | undefined {
+    return this.raw.dataset[key];
+  }
+  removeData(key: string): void {
+    delete this.raw.dataset[key];
+  }
+  /** Read an inline style property value ("" if unset) — a window frame checks
+   *  whether it has an explicit inline height before collapsing. */
+  readStyle(prop: string): string {
+    return this.raw.style.getPropertyValue(prop);
+  }
   /** Dispatch a bubbling-less CustomEvent by name (a window frame announces
    *  `cb-window-geom-changed` when its geometry settles). */
   dispatch(event: string): void {
@@ -238,6 +251,31 @@ export class El {
    *  fill to whole blocks needs the live inner width). */
   clientWidth(): number {
     return this.raw.clientWidth;
+  }
+  clientHeight(): number {
+    return this.raw.clientHeight;
+  }
+  /** Border-box width/height, in CSS px — the TRANSFORM-FREE size (a window
+   *  frame carries a fade-in `scale()`, so `getBoundingClientRect` would report
+   *  the scaled size; offset* reports the true layout size the frame's resize
+   *  math needs). */
+  offsetWidth(): number {
+    return this.raw.offsetWidth;
+  }
+  offsetHeight(): number {
+    return this.raw.offsetHeight;
+  }
+  /** Whether the element currently carries class `c` (a window frame branches on
+   *  its own `collapsed`/`maximized`/`active` state marker). */
+  hasClass(c: string): boolean {
+    return this.raw.classList.contains(c);
+  }
+  /** Attach (and return) an open shadow root — the app-isolation host. The
+   *  ShadowRoot is a boundary object: app-mount and the mounted app render
+   *  their own DOM into it, so it's handed back raw (the frame stores it as its
+   *  content root, the same posture as the WM element handoffs). */
+  attachShadow(): ShadowRoot {
+    return this.raw.attachShadow({ mode: "open" });
   }
 
   // ── <progress> reads ──

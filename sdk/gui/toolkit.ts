@@ -1086,6 +1086,12 @@ export class Widget {
   protected prependChild(child: Widget): void {
     this.node.prepend(child.node);
   }
+  /** Transform-free border-box height (a window frame measures its titlebar
+   *  widget this way — `getBoundingClientRect` would be skewed by the frame's
+   *  fade-in scale). */
+  offsetHeight(): number {
+    return this.node.offsetHeight();
+  }
 
   /** The ONE pointer-drag loop for the toolkit — pointerdown → pointer
    *  capture → per-move deltas → pointerup/cancel release, with the same

@@ -64,8 +64,14 @@ export interface BootMessage {
   args?: string;
   winver?: number;
   dlls?: string[];
-  /** Emit mirror-ops for guest C:\ writes (the exe's folder is writable). */
+  /** Write guest C:\ mutations straight through to pc's VFS (the exe's folder
+   *  is writable). Paired with `sab` — the write-through servicer's SAB. */
   mirror: boolean;
+  /** #660: shared control/data buffer the worker's SyncVfsClient blocks on for
+   *  synchronous write-through; the shell services each request against the
+   *  async VFS. Absent for a read-only exe location (transient C:\, no persist).
+   *  Shared by structured clone (a SharedArrayBuffer isn't transferable). */
+  sab?: SharedArrayBuffer;
   mode: WineRunMode;
   /** Guest screen size (fixed 640×480 managed; the pc desktop in native). */
   screen: { w: number; h: number };
@@ -223,6 +229,12 @@ export interface RunningMessage {
   type: "running";
 }
 
+/** #660: the worker's SyncVfsClient parked on Atomics.wait for a write-through
+ *  request — the shell services it against the async VFS and notifies back. */
+export interface GoMessage {
+  type: "go";
+}
+
 export interface HeartbeatMessage {
   type: "heartbeat";
 }
@@ -311,15 +323,6 @@ export interface DropdownMessage {
   h?: number;
 }
 
-/** Debounced, coalesced guest C:\ mutations (bytes read at capture time).
- *  Main persists them under the mirror dir (parent dirs created; rel paths
- *  are validated main-side). */
-export interface MirrorOpsMessage {
-  type: "mirror-ops";
-  writes: Array<{ rel: string; bytes: Uint8Array }>;
-  deletes: string[];
-}
-
 /** Registry/INI write-through (value null = remove). Keys are validated
  *  main-side against the reg:/ini: prefixes. */
 export interface StorageSetMessage {
@@ -403,7 +406,7 @@ export type WorkerToMain =
   | ViewRestoreMessage
   | CursorMessage
   | DropdownMessage
-  | MirrorOpsMessage
+  | GoMessage
   | StorageSetMessage
   | OpenUrlMessage
   | ExitedMessage

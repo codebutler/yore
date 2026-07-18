@@ -10,56 +10,48 @@
 //
 // This host: transfers an OffscreenCanvas (TIC-80 WebGL-renders into it),
 // forwards input, plays the PCM the worker ships out (a worker has no
-// AudioContext), and owns the persist-dir MIRROR. TIC-80's filesystem lives in
-// the worker, but createVfsMirror + index.js expect a SYNCHRONOUS bridge — so we
-// keep a shadow copy of the persist tree here (the worker posts it after every
-// save), serve sync reads from the shadow, and forward writes to the worker.
+// AudioContext), and OWNS THE VFS SERVICER. TIC-80's filesystem is a live VFSFS
+// mount in the worker (#660): its SyncVfsClient blocks the worker on
+// Atomics.wait while THIS thread services the async desktop VFS over the shared
+// SAB — no snapshot, no mirror, no diff. Guest FS ops route through
+// `routeByTopSegment`: carts → /Home/TIC-80, engine config (.local/.tic80config)
+// → a hidden /Home/Library/TIC-80.
 //
 // DOM-typed driver (js/apps/tic80/engine.ts): checked with the real `dom` lib
 // by tsconfig.drivers.json (whose `files` list also exempts it from the
 // no-DOM gate), zero `any` — see .claude/rules/gui-apps.md's ".hostEl() host
-// + driver" seam. tic80-window.ts imports this module's real exported types
-// (`FsBridge`, `EngineInstance`) instead of redeclaring them locally.
+// + driver" seam. tic80-window.ts imports this module's real exported
+// `EngineInstance` type instead of redeclaring it locally.
 
-import { diffSnapshots } from "./fs-snapshot.ts";
 import { releaseSlot } from "../../emscripten-slot.ts";
+import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
+import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
+import { routeByTopSegment } from "../../sync-fs/route-backing.ts";
+import * as vfs from "../../vfs/index.ts";
 
 const WORKER_URL = new URL("./tic80-worker.ts", import.meta.url);
 const BASE = new URL("../../../", import.meta.url).href;
+
+// The VFS folder the guest's carts live in, and the hidden folder its engine
+// config is diverted to (kept out of the user-facing carts folder).
+const TIC_DIR = "/Home/TIC-80";
+const LIBRARY_DIR = "/Home/Library/TIC-80";
+const LOCAL_NAMES = new Set([".local", ".tic80config"]);
 
 // TIC-80's full frame (240×136 screen + built-in border) — the 16:9 aspect the
 // displayed canvas is always fitted to.
 const FRAME_W = 256;
 const FRAME_H = 144;
 
-// The synchronous bridge createVfsMirror (and the driver's onPersistReady
-// seed) drives against — a shadow copy of the worker-owned persist tree.
-export interface FsBridge {
-  readFile(rel: string): Uint8Array | null;
-  writeFile(rel: string, bytes: Uint8Array): void;
-  mkdir(rel: string): void;
-  removePath(rel: string): void;
-  dirExists(rel: string): boolean;
-}
-
 export interface EngineInstance {
-  module: null;
   canvas: HTMLCanvasElement;
   worker: Worker;
-  bridge: FsBridge;
-  readonly snapshot: Map<string, Uint8Array>;
-  resetSnapshot(): void;
-  persistReady: Promise<void>;
   consoleReady: Promise<void>;
   _audio: { close(): void };
   _cleanups: (() => void)[];
 }
 
-type OnPersistReady = (inst: EngineInstance) => void;
-type SnapshotChange = { kind: "write" | "delete"; path: string };
-type OnChanges = (changes: SnapshotChange[]) => void;
-
-let instance: EngineInstance | null = null; // { module, canvas, bridge, snapshot, persistReady, consoleReady, … }
+let instance: EngineInstance | null = null;
 let bootPromise: Promise<EngineInstance> | null = null;
 
 export function getInstance(): EngineInstance | null {
@@ -68,16 +60,10 @@ export function getInstance(): EngineInstance | null {
 
 export interface BootEngineOptions {
   canvas?: HTMLCanvasElement;
-  onPersistReady?: OnPersistReady | null;
-  onChanges?: OnChanges | null;
 }
 
 /** Boot TIC-80 onto `canvas`, off the main thread. */
-export async function bootEngine({
-  canvas,
-  onPersistReady = null,
-  onChanges = null,
-}: BootEngineOptions = {}): Promise<EngineInstance> {
+export async function bootEngine({ canvas }: BootEngineOptions = {}): Promise<EngineInstance> {
   if (instance) return instance;
   if (bootPromise) return bootPromise;
   if (!canvas) throw new Error("bootEngine: canvas is required");
@@ -87,30 +73,17 @@ export async function bootEngine({
     const offscreen = bootCanvas.transferControlToOffscreen();
     const worker = new Worker(WORKER_URL);
 
-    // ── shadow of the persist tree (rel → bytes) backing the sync bridge ─────
-    let shadow = new Map<string, Uint8Array>();
-    const dirExists = (rel: string): boolean => {
-      if (!rel) return true;
-      for (const k of shadow.keys()) if (k === rel || k.startsWith(rel + "/")) return true;
-      return false;
-    };
-    const bridge: FsBridge = {
-      readFile: (rel) => (rel ? (shadow.get(rel) ?? null) : null),
-      writeFile: (rel, bytes) => {
-        if (!rel) return;
-        shadow.set(rel, bytes); // pre-update so the next diff won't echo it back out
-        worker.postMessage({ type: "fs-write", rel, bytes });
-      },
-      mkdir: (rel) => rel && worker.postMessage({ type: "fs-mkdir", rel }),
-      removePath: (rel) => {
-        if (!rel) return;
-        const toDel: string[] = [];
-        for (const k of shadow.keys()) if (k === rel || k.startsWith(rel + "/")) toDel.push(k);
-        for (const k of toDel) shadow.delete(k);
-        worker.postMessage({ type: "fs-remove", rel });
-      },
-      dirExists,
-    };
+    // ── VFS servicer: the worker's VFSFS client blocks on Atomics.wait over
+    //    this SAB; we service each request against the async desktop VFS and
+    //    Atomics.notify the worker. Config names divert to the hidden Library
+    //    folder so they never appear in the user's carts folder. ───────────────
+    const sab = createSab();
+    const backing = routeByTopSegment({
+      main: vfsSyncBacking(vfs, TIC_DIR),
+      local: vfsSyncBacking(vfs, LIBRARY_DIR),
+      localNames: LOCAL_NAMES,
+    });
+    const servicer = createServicer(sab, backing);
 
     // ── main-thread audio: schedule the worker's PCM gaplessly ───────────────
     let audioCtx: AudioContext | null = null;
@@ -137,28 +110,16 @@ export async function bootEngine({
       nextAudioTime += frames / sampleRate;
     };
 
-    // ── boot / persist handshakes ────────────────────────────────────────────
+    // ── boot / console handshakes ────────────────────────────────────────────
     let readyResolve!: () => void;
-    let persistReadyResolve!: () => void;
     let consoleReadyResolve!: () => void;
     const ready = new Promise<void>((res, rej) => {
       readyResolve = res;
       setTimeout(() => rej(new Error("tic80: worker never became ready")), 60_000);
     });
     const inst: EngineInstance = {
-      module: null,
       canvas: bootCanvas,
       worker,
-      bridge,
-      get snapshot() {
-        return shadow;
-      },
-      resetSnapshot() {
-        /* shadow is already baselined from the worker's tree */
-      },
-      persistReady: new Promise((r) => {
-        persistReadyResolve = r;
-      }),
       consoleReady: new Promise((r) => {
         consoleReadyResolve = r;
       }),
@@ -175,50 +136,25 @@ export async function bootEngine({
       _cleanups: [],
     };
 
-    const toMap = (tree: [string, Uint8Array][]) => new Map(tree);
     worker.onmessage = (e: MessageEvent) => {
       const m = e.data as {
         type: string;
-        tree?: [string, Uint8Array][];
         sampleRate?: number;
         channels?: Float32Array<ArrayBuffer>[];
         text?: string;
       };
       switch (m.type) {
+        case "go":
+          // The worker's VFSFS client is parked on Atomics.wait — service the
+          // pending FS request against the async VFS and notify it back.
+          void servicer.service();
+          break;
         case "ready":
           readyResolve();
           break;
         case "console-ready":
           consoleReadyResolve();
           break;
-        case "persist-ready":
-          // Worker hydrated IDBFS + sent the current persist tree. Baseline the
-          // shadow, run the seed reconcile (index.js writes VFS carts in via the
-          // bridge), then resolve persistReady.
-          shadow = toMap(m.tree || []);
-          try {
-            onPersistReady?.(inst);
-          } catch (err) {
-            console.warn("[tic80] persist seed:", err);
-          }
-          persistReadyResolve();
-          break;
-        case "fstree": {
-          // A save happened: diff the new tree against the shadow → mirror the
-          // changes out to the VFS. Inbound writes already updated the shadow,
-          // so they don't echo back.
-          const next = toMap(m.tree || []);
-          const changes = diffSnapshots(shadow, next) as SnapshotChange[];
-          shadow = next;
-          if (changes.length) {
-            try {
-              onChanges?.(changes);
-            } catch (err) {
-              console.warn("[tic80] onChanges:", err);
-            }
-          }
-          break;
-        }
         case "audio":
           if (m.sampleRate != null && m.channels) playPCM(m.sampleRate, m.channels);
           break;
@@ -232,7 +168,8 @@ export async function bootEngine({
     };
     worker.onerror = (e: ErrorEvent) => console.warn("[tic80 worker]", e.message);
 
-    worker.postMessage({ type: "boot", canvas: offscreen, base: BASE }, [offscreen]);
+    // The SAB is SHARED (not transferred); the OffscreenCanvas is transferred.
+    worker.postMessage({ type: "boot", canvas: offscreen, base: BASE, sab }, [offscreen]);
 
     // ── input forwarding ─────────────────────────────────────────────────────
     const buttons = [false, false, false];

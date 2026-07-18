@@ -1,32 +1,33 @@
 // tic80-window.ts — the DOM-owning driver for TIC-80. The toolkit view
 // (view.ts) builds the letterboxed stage host and hands it here via `.hostEl()`;
 // everything that genuinely needs DOM — the emscripten <canvas>, the boot/error
-// overlays, the SDL canvas refocus, and the boot/reboot + two-way VFS-mirror +
-// cartridge-open lifecycle — lives here. Same seam as dosbox/dosbox-window.ts:
-// a typed `.ts` driver reached from index.ts. DOM-typed: checked with the real
-// `dom` lib by tsconfig.drivers.json (whose `files` list also exempts it from
-// the no-DOM gate), zero `any` — the `.hostEl()` element arrives as `unknown`
-// and is cast once. engine.ts is also a DOM-typed driver (its real
-// exported types — FsBridge/EngineInstance — are imported here instead of
-// being redeclared); tic80-worker.js / fs-snapshot.js stay `.js` modules
-// (the worker + snapshot-diff logic).
+// overlays, the SDL canvas refocus, and the boot/reboot + cartridge-open
+// lifecycle — lives here. Same seam as dosbox/dosbox-window.ts: a typed `.ts`
+// driver reached from index.ts. DOM-typed: checked with the real `dom` lib by
+// tsconfig.drivers.json (whose `files` list also exempts it from the no-DOM
+// gate), zero `any` — the `.hostEl()` element arrives as `unknown` and is cast
+// once. engine.ts is also a DOM-typed driver (its exported `EngineInstance` type
+// is imported here); tic80-worker.ts is the classic worker that runs the engine
+// + mounts VFSFS.
 //
-// The console's filesystem is bridged to the VFS folder /Home/TIC-80: its
-// contents are seeded into TIC-80's persist dir at boot (so `dir` lists them),
-// every in-console save is mirrored back out (snapshot diff on the post-save
-// syncfs — see engine.ts), and Filer-side changes are pushed into the live FS
-// (the shared js/wasm-fs createVfsMirror). On first launch ever the bundled
-// cartridges are copied into /Home/TIC-80 (into the VFS, so Filer deletes stick).
+// The console's filesystem IS the VFS folder /Home/TIC-80, live: TIC-80's
+// persist dir is a VFSFS mount serviced by engine.ts (#660), so `dir` lists the
+// folder directly and every in-console save writes straight through — no seed,
+// no snapshot mirror. On first launch ever the bundled cartridges are copied
+// into /Home/TIC-80 (Filer deletes then stick). Engine config is diverted to a
+// hidden /Home/Library/TIC-80 by the servicer's path routing.
 
 import { write, readBlob } from "../../vfs/index.ts";
-import { readVfsTree, ensureVfsDir, createVfsMirror } from "../../wasm-fs/index.ts";
+import { readVfsTree, ensureVfsDir } from "../../wasm-fs/index.ts";
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
 import { WINDOW_SEL } from "../../window-manager/window-el.ts";
-import type { FsBridge, EngineInstance } from "./engine.ts";
+import type { EngineInstance } from "./engine.ts";
 
-// The VFS folder bridged to TIC-80's filesystem.
+// The VFS folder that IS TIC-80's filesystem, and the hidden folder its engine
+// config is diverted to (must exist before boot so config writes have a parent).
 const TIC_DIR = "/Home/TIC-80";
+const LIBRARY_DIR = "/Home/Library/TIC-80";
 
 // Bundled cartridges (vendor/tic80/carts/ — see SOURCE.md there for the
 // per-cart license/provenance table). Copied into /Home/TIC-80 only when that
@@ -95,20 +96,6 @@ export function createTic80Driver(hostEl: unknown): Tic80Driver {
   const host = hostEl as HTMLElement;
   ensureStyles(host);
   host.innerHTML = STAGE_HTML;
-
-  let mirror: ReturnType<typeof createVfsMirror> | null = null; // current session's VFS mirror
-
-  // The engine's fs bridge only exists once the runtime mounts its persist dir;
-  // the mirror is created before boot (so no early write is missed), so hand it
-  // a late-bound delegate. Pre-boot flushes just see nulls. (Same as DOSBox.)
-  const bridgeRef: { current: FsBridge | null } = { current: null };
-  const lazyBridge = {
-    readFile: (rel: string) => bridgeRef.current?.readFile(rel) ?? null,
-    writeFile: (rel: string, bytes: Uint8Array) => bridgeRef.current?.writeFile(rel, bytes),
-    mkdir: (rel: string) => bridgeRef.current?.mkdir(rel),
-    removePath: (rel: string) => bridgeRef.current?.removePath(rel),
-    dirExists: (rel: string) => bridgeRef.current?.dirExists(rel) ?? false,
-  };
 
   // SDL pulls keys off the focused canvas; pointer activity on the chrome would
   // steal focus, so re-grab it. Query the canvas live each time. Attach once to
@@ -188,40 +175,15 @@ export function createTic80Driver(hostEl: unknown): Tic80Driver {
       if (!stage || !canvas) return null;
       stage.setAttribute("data-state", "idle");
 
+      // Ensure both VFS folders exist before boot: the carts folder (seeded
+      // with bundled carts on first launch) and the hidden config folder (so
+      // TIC-80's first config write under it has a parent). The guest reads
+      // both live via the VFSFS mount — no seed-into-FS step.
       await ensureTicDir();
-      // Read the folder up front — onPersistReady is sync-ish inside the
-      // runtime's first syncfs callback, so fetch the bytes beforehand.
-      const seed = await readVfsTree(TIC_DIR);
-
-      mirror?.dispose();
-      mirror = createVfsMirror({
-        vfsDir: TIC_DIR,
-        bridge: lazyBridge,
-        isLive: () => !!bridgeRef.current,
-      });
+      await ensureVfsDir(LIBRARY_DIR).catch(() => {});
 
       try {
-        const inst = await engine.bootEngine({
-          canvas,
-          // IDBFS is hydrated: seed the VFS folder in (VFS is the truth —
-          // overwrite differing bytes, drop mirrored files the VFS no longer
-          // has), then baseline the snapshot and open the inbound (Filer → FS)
-          // half of the mirror.
-          onPersistReady(i: EngineInstance) {
-            bridgeRef.current = i.bridge;
-            i.resetSnapshot();
-            const vfsPaths = new Set(seed.map((f) => f.path));
-            for (const rel of i.snapshot.keys()) {
-              if (!vfsPaths.has(rel)) i.bridge.removePath(rel);
-            }
-            for (const f of seed) i.bridge.writeFile(f.path, f.bytes);
-            mirror?.install();
-          },
-          onChanges(changes: unknown[]) {
-            for (const c of changes)
-              mirror?.onChange(c as Parameters<NonNullable<typeof mirror>["onChange"]>[0]);
-          },
-        });
+        const inst = await engine.bootEngine({ canvas });
         stage.setAttribute("data-state", "ready");
         queueMicrotask(() => canvas.focus({ preventScroll: true }));
         running = true;
@@ -261,33 +223,36 @@ export function createTic80Driver(hostEl: unknown): Tic80Driver {
 
     const engine = await import("./engine.ts");
     if (engine.getInstance()) await teardown();
+    // Write the cart into the carts folder — it's the live guest FS, so the
+    // console sees it immediately (no bridge, no seed).
+    await write(TIC_DIR + "/" + name, {
+      type: "file",
+      blob: new Blob([bytes as BlobPart], { type: "application/octet-stream" }),
+      mime: "application/octet-stream",
+      size: bytes.length,
+      origName: name,
+    }).catch((e) => console.warn("[tic80] cart write failed:", e));
+
     const inst = await boot();
     if (!inst) return;
 
-    // Wait for the persist dir + VFS seed AND the interactive console prompt
-    // (keystrokes typed during the boot animation fall into the void), write the
-    // cart where the console can see it, then type.
-    await inst.persistReady;
+    // Wait for the interactive console prompt (keystrokes typed during the boot
+    // animation fall into the void), then load + run.
     await inst.consoleReady;
-    inst.bridge?.writeFile(name, bytes);
     await new Promise((r) => setTimeout(r, 400));
     engine.typeCommand("load " + name + "\nrun\n");
   }
 
-  // Flush the mirror and tear the wasm down (no-ops when not running).
+  // Tear the wasm down (no-op when not running). Writes are already live in the
+  // VFS, so there's nothing to flush.
   async function teardown(): Promise<void> {
     const engine = await import("./engine.ts").catch(() => null);
-    if (mirror) {
-      await mirror.dispose().catch((e: unknown) => console.warn("[tic80] mirror flush failed:", e));
-      mirror = null;
-    }
     try {
       // shutdownEngine releases the emulator slot internally (see engine.ts).
       engine?.shutdownEngine();
     } catch (e) {
       console.warn("[tic80] teardown failed:", e);
     }
-    bridgeRef.current = null;
   }
 
   return { boot, openFile, teardown };

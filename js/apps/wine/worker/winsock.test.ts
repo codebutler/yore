@@ -104,14 +104,22 @@ describe("worker-side DNS (gethostbyname ⇄ connect)", () => {
     expect(a1).toBe(a2);
     expect(a1).not.toBe(a3);
     expect(addrToDotted(a1).startsWith("10.255.")).toBe(true);
-    // connect() recovers the original hostname from the synthetic address.
+    // connect() recovers the original hostname from the synthetic address; the
+    // host-socket seam (hostConnect) then routes it — a name in pc's local DNS
+    // records resolves on-LAN, any other name is resolved by the Wisp relay.
     expect(c.hostForAddr(a1)).toBe("example.com");
     expect(c.hostForAddr(a3)).toBe("other.net");
   });
 
-  test("an un-assigned address is treated as a literal IP the gateway resolves", () => {
+  test("an un-assigned address passes through as a literal IP for the seam to route", () => {
     const c = mkClient();
+    // Off-LAN literal → the seam sends it out the Wisp uplink…
     expect(c.hostForAddr(dottedToAddr("93.184.216.34"))).toBe("93.184.216.34");
+    // …and an on-LAN literal passes through identically — hostConnect, not
+    // winsock, makes the LAN-vs-uplink decision, so a guest connecting to a peer
+    // by its 10.0.2.x address now reaches it over the bridge (the reachability
+    // the host-socket rewire added). winsock just hands the seam the dotted IP.
+    expect(c.hostForAddr(dottedToAddr("10.0.2.150"))).toBe("10.0.2.150");
   });
 
   test("an empty hostname resolves to 0 (lookup failed)", () => {

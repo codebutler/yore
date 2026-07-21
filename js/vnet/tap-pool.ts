@@ -36,8 +36,12 @@ export function makeSlot(tap: FrameStream): {
   lease: (stream: FrameStream) => () => void;
 } {
   const tapWriter = tap.writable.getWriter();
-  /** @type {{ guestWriter: WritableStreamDefaultWriter } | null} current lease */
-  let current: { guestWriter: WritableStreamDefaultWriter } | null = null;
+  type Lease = {
+    guestWriter: WritableStreamDefaultWriter;
+    guestReader: ReadableStreamDefaultReader;
+  };
+  /** @type {Lease | null} current lease */
+  let current: Lease | null = null;
   let gen = 0;
 
   // The tap's outbound pump: runs for the tap's whole life, forwarding frames
@@ -51,7 +55,7 @@ export function makeSlot(tap: FrameStream): {
       // `current` is still null — the lease assignment happens later at
       // runtime), and const-initializer narrowing re-narrows an annotated
       // binding right back to null. The cast is the CFA escape hatch.
-      const c = current as { guestWriter: WritableStreamDefaultWriter } | null;
+      const c = current as Lease | null;
       if (c && value) c.guestWriter.write(value).catch(() => {});
     }
   })();
@@ -66,31 +70,44 @@ export function makeSlot(tap: FrameStream): {
     lease(stream: FrameStream) {
       if (current) throw new Error("tap slot already leased");
       const myGen = ++gen;
-      const lease = { guestWriter: stream.writable.getWriter() };
+      // Acquire BOTH the guest reader and writer SYNCHRONOUSLY here (not inside
+      // the async pump), and release BOTH synchronously in release(). This is
+      // what makes a lease→release→re-lease of the SAME guest stream (a stack
+      // re-cycle: disable() then enable() re-leases the guest's live port onto a
+      // fresh pool slot) safe: a reader/writer acquired inside the pump's async
+      // IIFE stays locked until its pending read/write settles (i.e. until the
+      // guest next sends a frame), so a prompt re-lease raced `getReader()`
+      // against that lingering lock → `TypeError: ReadableStream is locked`,
+      // silently half-attaching the port (RX alive, TX dead — timing-dependent,
+      // presenting as flaky). releaseLock() frees the lock immediately even with
+      // a pending read/write (the pending op rejects, which the pump swallows),
+      // so synchronous acquire+release removes the race entirely.
+      const guestReader = stream.readable.getReader();
+      const guestWriter = stream.writable.getWriter();
+      const lease: Lease = { guestWriter, guestReader };
       current = lease;
       // Guest → tap pump, generation-guarded so release stops it without
       // touching the tap writer (which must survive for the next lease).
       (async () => {
-        const reader = stream.readable.getReader();
         try {
           for (;;) {
-            const { value, done } = await reader.read();
+            const { value, done } = await guestReader.read();
             if (done || gen !== myGen) break;
             if (value) await tapWriter.write(value);
           }
         } catch {
-          // guest stream torn down — lease is released by the caller
-        } finally {
-          try {
-            reader.releaseLock();
-          } catch {}
+          // guest stream torn down, or the reader lock was released by release()
+          // (its pending read rejects) — either way, stop pumping.
         }
       })();
       return function release() {
         if (gen === myGen) gen++;
         if (current === lease) current = null;
         try {
-          lease.guestWriter.releaseLock();
+          guestReader.releaseLock();
+        } catch {}
+        try {
+          guestWriter.releaseLock();
         } catch {}
       };
     },

@@ -68,12 +68,31 @@ describe("qemu-catalog", () => {
     }
   });
 
-  test("the native Linux profile bridges onto vnet; derived profiles don't", () => {
+  test("the native Linux profile + legacy-Windows guests bridge onto vnet; other derived guests don't (#641)", () => {
     const linux = QEMU_PROFILES.find((p) => p.id === "qemu-linux-x86_64");
     expect(linux?.config.net).toBe(true);
+    // Windows 9x/2000 get networking via an in-box AMD PCnet NIC (they can't
+    // drive virtio-net); every other derived guest stays networkless.
+    const LEGACY_NIC = new Set([
+      "windows95",
+      "windows98-boot",
+      "windows-me",
+      "windows2000-boot",
+      "windowsxp",
+    ]);
     for (const p of deriveQemuX86Profiles(V86_PROFILES)) {
-      expect(p.config.net, p.id).toBeUndefined();
+      if (LEGACY_NIC.has(p.id)) {
+        expect(p.config.net, p.id).toBe(true);
+        expect(p.config.nicModel, p.id).toBe("pcnet");
+      } else {
+        expect(p.config.net, p.id).toBeUndefined();
+        expect(p.config.nicModel, p.id).toBeUndefined();
+      }
     }
+    // Windows 2000 specifically must derive with the PCnet NIC bridged on.
+    const win2k = deriveQemuX86Profiles(V86_PROFILES).find((p) => p.id === "windows2000-boot");
+    expect(win2k?.config.net).toBe(true);
+    expect(win2k?.config.nicModel).toBe("pcnet");
   });
 
   test("the native Linux profile carries the qemu-guest-agent channel", () => {
@@ -92,6 +111,24 @@ describe("qemu-catalog", () => {
     // Stock qemu-vdagent chardev on the canonical spice port name.
     expect(argv).toContain("qemu-vdagent,id=vdagent,name=vdagent,clipboard=on");
     expect(argv).toContain("virtserialport,chardev=vdagent,name=com.redhat.spice.0");
+  });
+
+  test("windowsxp derives on the relative PS/2 pointer with no USB tablet; other GUI guests keep the absolute tablet", () => {
+    // The XP image was prepared under v86 (no USB controller emulated), so
+    // its install can't drive the usb-tablet — it must boot without USB and
+    // use the pointer-lock relative path instead (see RELATIVE_POINTER_GUESTS
+    // in qemu-catalog.ts). Everything else keeps the 1:1 absolute tablet.
+    for (const p of deriveQemuX86Profiles(V86_PROFILES)) {
+      const argv = p.config.args.join(" ");
+      if (p.id === "windowsxp") {
+        expect(p.config.absPointer).toBe(false);
+        expect(argv).not.toContain("usb-tablet");
+        expect(argv).not.toContain("-usb");
+      } else {
+        expect(p.config.absPointer, p.id).toBe(true);
+        expect(argv).toContain("-usb -device usb-tablet");
+      }
+    }
   });
 
   test("derived x86 profiles mirror v86 ids and obey the media rules", () => {

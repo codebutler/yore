@@ -109,6 +109,25 @@ export default {
       // Flattened in the dedicated pc-packages bucket: drop the /packages
       // URL segment → key is <id>/<version>.iso (env.PACKAGES).
       const key = segs.slice(1).join("/");
+      // Byte-range "parts" for a streamed raw disk image (#641): pc's disk
+      // streaming (v86 + the derived qemu profile) fetches copy.sh-style part
+      // URLs <id>/<start>-<end>.img. Synthesize those from ONE stored object
+      // (<id>/disk.img) via an R2 Range read — so a multi-GB guest disk is a
+      // single immutable object, not thousands of pre-split parts. Used to
+      // re-host proprietary images copy.sh doesn't serve (Windows XP; see
+      // mirror-winxp-disc.yml) with the CORP+CORS the COEP page needs.
+      const part = key.match(/^(.+)\/(\d+)-(\d+)\.img$/);
+      if (part) {
+        const offset = Number(part[2]);
+        const length = Number(part[3]) - offset;
+        const ranged = await env.PACKAGES.get(`${part[1]}/disk.img`, { range: { offset, length } });
+        if (!ranged) return withHeaders(`Not found: ${part[1]}/disk.img\n`, { status: 404 }, "x.txt");
+        return withHeaders(ranged.body, { status: 200 }, "x.img", {
+          "Cache-Control": "public, max-age=31536000, immutable",
+          "Access-Control-Allow-Origin": "*",
+          ETag: ranged.httpEtag,
+        });
+      }
       const obj = await env.PACKAGES.get(key);
       if (!obj) return withHeaders(`Not found: ${key}\n`, { status: 404 }, "x.txt");
       // The channel pointer (packages/<id>/latest.json) is MUTABLE — overwritten

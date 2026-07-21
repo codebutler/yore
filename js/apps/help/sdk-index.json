@@ -2085,6 +2085,12 @@
           ]
         },
         {
+          "path": "js/vnet/host-socket.ts",
+          "title": "host-socket",
+          "blurb": "the shared \"pc host-socket\" seam for app runtimes (Wine's winsock, Executor's MacTCP .ipp, the terminal's curl, any p…",
+          "exports": ["classifyDest", "adaptByteStream"]
+        },
+        {
           "path": "js/vnet/index.ts",
           "title": "index",
           "blurb": "the self-contained virtual network service (js/vnet).",
@@ -2096,9 +2102,12 @@
             "setConfig",
             "enable",
             "disable",
+            "dnsQueryOverStack",
             "addPort",
             "getStatus",
-            "ping"
+            "ping",
+            "hostResolve",
+            "hostConnect"
           ]
         },
         {
@@ -2255,6 +2264,12 @@
           "exports": ["createKernelService"]
         },
         {
+          "path": "js/linux/net-debug.ts",
+          "title": "net-debug",
+          "blurb": "frame-level tracing of the Linux guest's virtio-net NIC, at the exact boundary between the guest engine (h.net) and t…",
+          "exports": ["wrapNetForDebug"]
+        },
+        {
           "path": "js/linux/wayland-compositor.ts",
           "title": "wayland-compositor",
           "blurb": "host-side Greenfield Wayland compositor (Phase 2, sub-step 2a).",
@@ -2403,6 +2418,8 @@
             "loadCoreutils",
             "loadBusybox",
             "loadFile",
+            "loadCurl",
+            "loadCaBundle",
             "makeWorkerBinRunner",
             "makeBinRunner",
             "makeWorkerCoreutilsRunner",
@@ -2419,6 +2436,9 @@
             "TURN_WORKER",
             "TURN_SERVICER",
             "OP",
+            "POLL_READABLE",
+            "POLL_CLOSED",
+            "NET_ERR",
             "raiseSignal",
             "createSab",
             "viewsOf",
@@ -2450,6 +2470,18 @@
           "title": "host",
           "blurb": "the WASI host (§13.3 of docs/terminal.md).",
           "exports": ["BytesStdin", "BlockingStdin", "BlockingStdout", "runWasi"]
+        },
+        {
+          "path": "js/kernel/wasi/net-backend.ts",
+          "title": "net-backend",
+          "blurb": "the main-thread NetBackend for the WASI net bridge.",
+          "exports": ["createVnetNetProvider", "getSharedNetProvider"]
+        },
+        {
+          "path": "js/kernel/wasi/net-bridge.ts",
+          "title": "net-bridge",
+          "blurb": "the servicer-side socket table for the WASI net bridge (#91 network utils: curl / wget / nslookup).",
+          "exports": ["createNetBridge"]
         },
         {
           "path": "js/kernel/wasi/sync-vfs.ts",

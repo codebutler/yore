@@ -210,6 +210,11 @@ export class El {
   setHidden(on: boolean): void {
     this.raw.hidden = on;
   }
+  isHidden(): boolean {
+    // `hidden` is an enumerated attribute (`"" | "until-found" | boolean`);
+    // coerce to the shown/hidden boolean, matching a bare `!el.hidden` read.
+    return !!this.raw.hidden;
+  }
   /** Set a `data-*` attribute via the dataset API — `setData("dockTo", v)`
    *  writes `data-dock-to` (a window frame stamps its identity/dock hints this
    *  way; the WM/cluster code reads them back). */
@@ -404,6 +409,17 @@ export class El {
    *  its own `collapsed`/`maximized`/`active` state marker). */
   hasClass(c: string): boolean {
     return this.raw.classList.contains(c);
+  }
+  /** Whether `node` is this element or a descendant of it — a containment
+   *  hit-test (an outside-pointer handler checking whether a click landed
+   *  inside a menu/submenu). */
+  contains(node: Node): boolean {
+    return this.raw.contains(node);
+  }
+  /** Whether `node` IS this element — an identity check (matching a submenu
+   *  stack entry against the flyout a hovered row's `closest()` resolved to). */
+  is(node: Node): boolean {
+    return this.raw === node;
   }
   /** Attach (and return) an open shadow root — the app-isolation host. The
    *  ShadowRoot is a boundary object: app-mount and the mounted app render

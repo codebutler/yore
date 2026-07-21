@@ -222,6 +222,9 @@ function openDialog({
       // this is a plain fluent call on a widget dialog.js already owns).
       if (growBody) bodyBox.flexCol().grow().minH(0);
       if (bodyContent instanceof Widget) bodyBox.child(bodyContent);
+      // Boundary (#627): bodyContent is the caller's raw DOM Node — the
+      // customDialog "hand-rolled body" escape hatch — so this has to append
+      // through the live element, not a Widget API.
       else if (bodyContent) bodyBox.el.appendChild(bodyContent as Node);
       else bodyBox.text(message || "");
 
@@ -300,6 +303,8 @@ function openDialog({
         layeredBase: true,
         styles: styles || [],
         ...(parentWin ? { sheet: parentWin } : { modal: true }),
+        // Boundary (#627): mountWindow's `body` contract is raw DOM nodes —
+        // handing it Widgets isn't an option here.
         body: [bodyBox.el, btnsBox.el],
       }).then((w) => {
         win = w as WindowEl;
@@ -336,10 +341,14 @@ function openDialog({
           return false;
         });
         requestAnimationFrame(() => {
+          // Boundary (#627): the body may be a caller-supplied raw Node (see
+          // above), so the first-field lookup has to be a plain DOM query
+          // over possibly-mixed content — there's no Widget to ask.
           const field = bodyBox.el.querySelector("input, textarea, select") as
             | (HTMLElement & { select?: () => void })
             | null;
-          (field || okBtn.el || win)?.focus?.();
+          if (field) field.focus();
+          else okBtn.focus();
           if (field && field.select) field.select();
         });
       });
@@ -589,6 +598,7 @@ export function progressDialog({
         noResize: true,
         noTaskButton: true,
         layeredBase: true,
+        // Boundary (#627): mountWindow's `body` contract is raw DOM nodes.
         body: [bodyBox.el, btnsBox.el],
       }).then((w) => {
         win = w as WindowEl;
@@ -711,7 +721,7 @@ export async function promptDate(
     .bg("var(--bg-input)")
     .color(fg(1))
     .border(accent(0.5));
-  (input.el as HTMLInputElement).type = "date";
+  input.attr("type", "date");
   if (opts.defaultValue != null) input.value(String(opts.defaultValue));
   body.child(input);
   // openDialog focuses the first input field once the dialog is mounted.

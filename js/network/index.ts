@@ -27,6 +27,7 @@ import { dialTones, modemScreech, connectChime, hangupTone, DIAL_BEAT_MS } from 
 import { property as busProperty, emit as busEmit } from "../bus.ts";
 import * as trystero from "../../vendor/trystero/trystero.mjs";
 import { MenuItem } from "../../sdk/gui/menu.ts";
+import type { Widget } from "../../sdk/gui/toolkit.ts";
 
 // Dynamic import: this module is statically imported by main.js (part of
 // the pre-swControlled boot graph), so a static import of the .ts engine
@@ -937,21 +938,24 @@ function trayContext(e: { clientX: number; clientY: number }) {
 // pulling it into the boot graph — same discipline as js/run-dialog.ts.
 
 type ModalWin = Awaited<ReturnType<typeof mountWindow>>;
+// The modal body's controls, as toolkit WIDGETS (not raw elements) — the
+// controller below drives them entirely through Widget methods
+// (.text/.style/.on/.attr/.setHidden), never `.el`.
 interface ModalEls {
-  connect: HTMLElement;
-  retry: HTMLElement;
-  cancel: HTMLElement;
-  disconnect: HTMLElement;
-  status: HTMLElement;
-  progress: HTMLElement;
-  error: HTMLElement;
-  progressWrap: HTMLElement;
-  stats: HTMLElement;
-  statPeers: HTMLElement;
-  statRooms: HTMLElement;
-  statRelays: HTMLElement;
-  statTx: HTMLElement;
-  statRx: HTMLElement;
+  connect: Widget;
+  retry: Widget;
+  cancel: Widget;
+  disconnect: Widget;
+  status: Widget;
+  progress: Widget;
+  error: Widget;
+  progressWrap: Widget;
+  stats: Widget;
+  statPeers: Widget;
+  statRooms: Widget;
+  statRelays: Widget;
+  statTx: Widget;
+  statRx: Widget;
 }
 let modalWin: ModalWin | null = null;
 let modalEls: ModalEls | null = null;
@@ -986,16 +990,18 @@ function loadKit(): Promise<DialupKit> {
 
 // Toolkit widgets set `display` as an inline style (flex/grid/block), which
 // beats the UA `[hidden]{display:none}` rule the classic markup relied on —
-// so show/hide toggles inline `display` explicitly. The natural (shown)
-// display is whatever the widget's fluent calls left inline ("" = let the
-// base sheet's `button`/block default apply).
-const naturalDisplay = new WeakMap<HTMLElement, string>();
-function hideable<T extends { el: HTMLElement }>(w: T): T {
-  naturalDisplay.set(w.el, w.el.style.display);
+// so `Widget.setHidden` (the `hidden` attribute) is NOT equivalent here and
+// show/hide instead toggles inline `display` explicitly, through
+// `.style()`/`.readStyle()`. The natural (shown) display is whatever the
+// widget's fluent calls left inline ("" = let the base sheet's
+// `button`/block default apply; `stats`'s `.gridCols()` left "grid").
+const naturalDisplay = new WeakMap<Widget, string>();
+function hideable<T extends Widget>(w: T): T {
+  naturalDisplay.set(w, w.readStyle("display"));
   return w;
 }
-function setShown(el: HTMLElement, on: boolean) {
-  el.style.display = on ? (naturalDisplay.get(el) ?? "") : "none";
+function setShown(w: Widget, on: boolean) {
+  w.style("display", on ? (naturalDisplay.get(w) ?? "") : "none");
 }
 
 // Build the dial-up card as toolkit widgets — reproduces the retired
@@ -1014,7 +1020,7 @@ function buildDialupBody(kit: DialupKit): { root: HTMLElement; els: ModalEls } {
     .cls("px-icon")
     .cls("px-modem")
     .size(mobile ? 96 : 48);
-  modem.el.setAttribute("aria-hidden", "true");
+  modem.attr("aria-hidden", "true");
   const logo = new Box()
     .flexCol()
     .items("center")
@@ -1115,10 +1121,10 @@ function buildDialupBody(kit: DialupKit): { root: HTMLElement; els: ModalEls } {
     // flex-start; the buttons fill the row via `.grow()` (flex:1 1 auto)
     // regardless, so no justify is needed here.
     actions.padT(14).padX(24).padB(14);
-    // env(safe-area-inset-bottom) can't be expressed as a fluent px call;
-    // this is a system module (not js/apps), so the one raw-style poke is
-    // fine and keeps the notch inset the classic sheet had.
-    actions.el.style.paddingBottom = "calc(14px + env(safe-area-inset-bottom))";
+    // env(safe-area-inset-bottom) can't be expressed as a fluent px call —
+    // route it through the escape-valve .style() method instead of .el, to
+    // keep the notch inset the classic sheet had.
+    actions.style("padding-bottom", "calc(14px + env(safe-area-inset-bottom))");
   } else {
     actions.justify("end").padT(10).padX(14).padB(14);
   }
@@ -1130,21 +1136,24 @@ function buildDialupBody(kit: DialupKit): { root: HTMLElement; els: ModalEls } {
   for (const w of [error, stats, progressWrap, connect, retry, cancel, disconnect]) hideable(w);
 
   const els: ModalEls = {
-    status: status.el,
-    progressWrap: progressWrap.el,
-    progress: progress.el,
-    error: error.el,
-    connect: connect.el,
-    cancel: cancel.el,
-    retry: retry.el,
-    disconnect: disconnect.el,
-    stats: stats.el,
-    statPeers: statPeers.el,
-    statRooms: statRooms.el,
-    statRelays: statRelays.el,
-    statTx: statTx.el,
-    statRx: statRx.el,
+    status,
+    progressWrap,
+    progress,
+    error,
+    connect,
+    cancel,
+    retry,
+    disconnect,
+    stats,
+    statPeers,
+    statRooms,
+    statRelays,
+    statTx,
+    statRx,
   };
+  // `root.el`: the modal's mount handle, handed to mountWindow's `body`
+  // array — that boundary takes a raw Node, so this is the one legitimate
+  // `.el` read in this function.
   return { root: root.el, els };
 }
 
@@ -1188,12 +1197,12 @@ async function ensureModal() {
     // via × leaves the flag stuck true, which then suppresses the auto-close
     // on the next app-triggered (ensureOnline) connect.
     win._closeAction = () => hideModal();
-    els.connect.addEventListener("click", () => ensureOnline().catch(() => {}));
-    els.retry.addEventListener("click", () => ensureOnline().catch(() => {}));
-    els.cancel.addEventListener("click", () => {
+    els.connect.on("click", () => ensureOnline().catch(() => {}));
+    els.retry.on("click", () => ensureOnline().catch(() => {}));
+    els.cancel.on("click", () => {
       cancelRequested = true;
     });
-    els.disconnect.addEventListener("click", () => disconnect());
+    els.disconnect.on("click", () => disconnect());
     modalWin = win; // publish only once fully wired
     updateModalForState();
     return win;
@@ -1214,12 +1223,12 @@ function hideModal() {
 
 function setStatus(text: string) {
   if (!modalEls) return;
-  modalEls.status.textContent = text || "";
+  modalEls.status.text(text || "");
 }
 
 function setProgress(frac: number) {
   if (!modalEls) return;
-  modalEls.progress.style.width = Math.round(frac * 100) + "%";
+  modalEls.progress.style("width", Math.round(frac * 100) + "%");
 }
 
 function updateModalForState() {
@@ -1238,8 +1247,9 @@ function updateModalForState() {
     if (lastErr) {
       setStatus("");
       setShown(modalEls.error, true);
-      modalEls.error.textContent =
-        "Last attempt failed: " + (lastErr.message || lastErr.code || "unknown error");
+      modalEls.error.text(
+        "Last attempt failed: " + (lastErr.message || lastErr.code || "unknown error"),
+      );
     } else {
       setStatus("Not connected.");
       setShown(modalEls.error, false);
@@ -1272,11 +1282,11 @@ function updateModalForState() {
           return 0;
         }
       })();
-      modalEls.statPeers.textContent = String(peerCount);
-      modalEls.statRooms.textContent = String(roomCount);
-      modalEls.statRelays.textContent = String(relayCount);
-      modalEls.statTx.textContent = String(txMsgs);
-      modalEls.statRx.textContent = String(rxMsgs);
+      modalEls.statPeers.text(String(peerCount));
+      modalEls.statRooms.text(String(roomCount));
+      modalEls.statRelays.text(String(relayCount));
+      modalEls.statTx.text(String(txMsgs));
+      modalEls.statRx.text(String(rxMsgs));
     }
   }
 }

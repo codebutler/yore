@@ -79,7 +79,69 @@ export const OP = {
   POLL_STDIN_MS: 19, // timed "does stdin become readable within N ms?" (read -t, #182)
   MOVE: 20, // rename/move src→dst within one backing (VFSFS guest rename; #660).
   //          src rides the path field, dst the data region (argLen = dst bytes).
+  // ── Net bridge (#91 network utils: curl / wget / nslookup) ────────────────
+  // A wasm32-wasi network program (curl.wasm, busybox wget/nslookup) calls BSD
+  // sockets through its cb_net.c shim; those marshal into these ops, and the
+  // main-thread net servicer drives them over the vnet lwIP stack. Socket fds
+  // are chosen C-side in a high range (SOCK_FD_BASE = 500, < FD_SETSIZE — see
+  // vendor/curl-wasi/wasi-compat/cb_net.c) so they never collide with the WASI
+  // file-fd table; the servicer keys its stream map by that fd. Blocking
+  // recv/poll AWAIT on the servicer (the worker parks in Atomics.wait) exactly
+  // like OP.SPAWN — the terminal worker has no freeze watchdog, so an unbounded
+  // park is fine (same as OP.READ_STDIN).
+  SOCK_CONNECT: 21, // req: argOff=fd, argLen=port, data=host; resp: wrote=0 | -errno
+  SOCK_SEND: 22, //    req: argOff=fd, data=bytes(reqLen); resp: wrote=count | -errno
+  SOCK_RECV: 23, //    req: argOff=fd, argLen=maxlen, wrote=nonblock; resp: data=bytes, wrote=count(0=EOF) | -errno
+  SOCK_CLOSE: 24, //   req: argOff=fd; resp: wrote=0
+  SOCK_POLL: 25, //    req: argOff=fd, argLen=timeoutMs; resp: wrote=bitmask (1=readable, 4=closed/err)
+  RESOLVE: 26, //      req: data=host; resp: data=dotted-ip(resLen) | empty, wrote=0 | -errno
 };
+
+/** Poll result bits (OP.SOCK_POLL response `wrote`). */
+export const POLL_READABLE = 1;
+export const POLL_CLOSED = 4;
+
+/**
+ * Abstract net error codes carried as the NEGATIVE of the SOCK_* `wrote`
+ * result. cb_net.c maps each to the matching wasi-libc `errno` (which differs
+ * from Linux), so callers on both sides agree by NAME, not by number. Keep in
+ * sync with the `cb_neterrno` switch in vendor/curl-wasi/cb_net.c.
+ */
+export const NET_ERR = {
+  EAGAIN: 1, // EWOULDBLOCK — nonblock recv with no data yet
+  ECONNRESET: 2, // peer/relay reset the stream
+  ECONNREFUSED: 3, // connect failed (unreachable / relay rejected)
+  ENOTCONN: 4, // send/recv on a socket with no live stream
+  ENOSYS: 5, // no net backend wired (uplink servicing absent)
+  EINVAL: 6, // bad fd / arguments
+} as const;
+
+/**
+ * The async net backing the servicer drives for the SOCK_* / RESOLVE ops.
+ * Implemented by js/kernel/wasi/net-bridge.ts over an injected vnet NetBackend;
+ * headless-testable with a fake backend. Every method resolves on the main
+ * thread while the worker is parked in Atomics.wait.
+ */
+export interface NetHandlers {
+  /** connect(fd, host, port) → 0 on success, or a negative errno. */
+  connect(fd: number, host: string, port: number): Promise<number>;
+  /** send(fd, bytes) → byte count accepted, or a negative errno. */
+  send(fd: number, bytes: Uint8Array): Promise<number>;
+  /** recv(fd, maxlen, nonblock) → { bytes, status } where status is the byte
+   * count (0 = graceful EOF) or a negative errno (-EWOULDBLOCK when nonblock
+   * and no data yet). */
+  recv(
+    fd: number,
+    maxlen: number,
+    nonblock: boolean,
+  ): Promise<{ bytes: Uint8Array; status: number }>;
+  /** close(fd). */
+  close(fd: number): Promise<void> | void;
+  /** poll(fd, timeoutMs) → a POLL_* bitmask (0 = timed out / not ready). */
+  poll(fd: number, timeoutMs: number): Promise<number>;
+  /** resolve(host) → a dotted IPv4 string, or null on failure. */
+  resolve(host: string): Promise<string | null>;
+}
 
 /** Default data region: 1 MiB — comfortably larger than any single fd_read
  * chunk a WASI program issues. */
@@ -880,6 +942,73 @@ export class SyncVfsClient {
     if (res.status !== 0) return -1;
     return decodeSpawnResult(this._v);
   }
+
+  // ── Net bridge (SOCK_* / RESOLVE) ─────────────────────────────────────────
+  // One blocking round per call, the same park-on-Atomics.wait shape as spawn.
+  // These are driven by the cb.sock_* imports in the WASI worker (which read
+  // buffers out of wasm memory) → the C-side cb_net.c shim → curl/wget/nslookup.
+
+  private _netRound(): void {
+    Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._onGo();
+    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+  }
+
+  /** connect(fd, host, port) → 0 on success, or a negative errno. */
+  sockConnect(fd: number, host: string, port: number): number {
+    encodeRequest(this._v, OP.SOCK_CONNECT, { path: host, offset: fd, argLen: port });
+    this._netRound();
+    return this._v.ctrl[I_WROTE];
+  }
+
+  /** send(fd, bytes) → byte count accepted, or a negative errno. Bytes over
+   * the SAB capacity are sent in a single truncated chunk (the C send loop
+   * resends the tail — the returned count is what the guest advances by). */
+  sockSend(fd: number, bytes: Uint8Array): number {
+    const n = Math.min(bytes.length, this.capacity);
+    encodeRequest(this._v, OP.SOCK_SEND, {
+      offset: fd,
+      argLen: n,
+      data: n === bytes.length ? bytes : bytes.subarray(0, n),
+    });
+    this._netRound();
+    return this._v.ctrl[I_WROTE];
+  }
+
+  /** recv(fd, maxlen, nonblock) → { status, bytes }. status is the byte count
+   * (0 = graceful EOF) or a negative errno (-EWOULDBLOCK when nonblock and no
+   * data is buffered). */
+  sockRecv(fd: number, maxlen: number, nonblock: boolean): { status: number; bytes: Uint8Array } {
+    const want = Math.min(maxlen, this.capacity);
+    encodeRequest(this._v, OP.SOCK_RECV, { offset: fd, argLen: want });
+    // nonblock rides I_WROTE on the REQUEST (free until the response writes it).
+    this._v.ctrl[I_WROTE] = nonblock ? 1 : 0;
+    this._netRound();
+    const status = this._v.ctrl[I_WROTE];
+    if (status <= 0) return { status, bytes: new Uint8Array(0) };
+    return { status, bytes: this._v.data.slice(0, this._v.ctrl[I_RES_LEN]) };
+  }
+
+  /** close(fd). */
+  sockClose(fd: number): void {
+    encodeRequest(this._v, OP.SOCK_CLOSE, { offset: fd });
+    this._netRound();
+  }
+
+  /** poll(fd, timeoutMs) → a POLL_* bitmask (0 = timed out / not ready). */
+  sockPoll(fd: number, timeoutMs: number): number {
+    encodeRequest(this._v, OP.SOCK_POLL, { offset: fd, argLen: timeoutMs });
+    this._netRound();
+    return this._v.ctrl[I_WROTE];
+  }
+
+  /** resolve(host) → a dotted IPv4 string, or "" on failure. */
+  resolve(host: string): string {
+    encodeRequest(this._v, OP.RESOLVE, { path: host });
+    this._netRound();
+    if (this._v.ctrl[I_WROTE] < 0) return "";
+    return dec.decode(this._v.data.slice(0, this._v.ctrl[I_RES_LEN]));
+  }
 }
 
 // ── Servicer side: fulfils requests from an async VFS ───────────────────────
@@ -948,9 +1077,14 @@ export function createServicer(
     // into the guest's shared wasm heap at `_pc_vfs_ring()`); default 0/whole.
     byteOffset?: number;
     byteLength?: number;
+    /** Net bridge for SOCK_* / RESOLVE (curl/wget/nslookup). When absent, those
+     * ops fail with ENOSYS so a net program reports "connection failed" rather
+     * than hanging. */
+    net?: NetHandlers;
   } = {},
 ) {
   const v = viewsOf(sab, opts.byteOffset ?? 0, opts.byteLength);
+  const net = opts.net;
   const readStdin = opts.stdin;
   const getWinsize = opts.winsize;
   const doSpawn = opts.spawn;
@@ -1177,6 +1311,114 @@ export function createServicer(
             }
           }
           encodeSpawnResult(v, plExitCode);
+          Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
+          Atomics.notify(v.ctrl, I_TURN);
+          return;
+        }
+        case OP.SOCK_CONNECT: {
+          // connect(fd, host, port). fd rides argOff, port argLen, host the
+          // path field. Optimistic like the Wine winsock bridge: Wisp has no
+          // connect-ack, so "success" means the stream opened; an unreachable
+          // host surfaces as a reset on the first recv.
+          const fd = v.ctrl[I_ARG_OFF];
+          const port = v.ctrl[I_ARG_LEN];
+          const host = dec.decode(v.data.slice(0, v.ctrl[I_REQ_LEN]));
+          let rc = -NET_ERR.ENOSYS;
+          if (net) {
+            try {
+              rc = await net.connect(fd, host, port);
+            } catch {
+              rc = -NET_ERR.ECONNREFUSED;
+            }
+          }
+          encodeSpawnResult(v, rc); // reuse: I_STATUS=0, I_WROTE=rc, I_RES_LEN=0
+          Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
+          Atomics.notify(v.ctrl, I_TURN);
+          return;
+        }
+        case OP.SOCK_SEND: {
+          const fd = v.ctrl[I_ARG_OFF];
+          const bytes = v.data.slice(0, v.ctrl[I_ARG_LEN]);
+          let rc = -NET_ERR.ENOSYS;
+          if (net) {
+            try {
+              rc = await net.send(fd, bytes);
+            } catch {
+              rc = -NET_ERR.ENOTCONN;
+            }
+          }
+          encodeSpawnResult(v, rc);
+          Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
+          Atomics.notify(v.ctrl, I_TURN);
+          return;
+        }
+        case OP.SOCK_RECV: {
+          const fd = v.ctrl[I_ARG_OFF];
+          const maxlen = v.ctrl[I_ARG_LEN];
+          const nonblock = v.ctrl[I_WROTE] === 1; // request-side flag
+          let out: { bytes: Uint8Array; status: number } = {
+            bytes: new Uint8Array(0),
+            status: -NET_ERR.ENOSYS,
+          };
+          if (net) {
+            try {
+              out = await net.recv(fd, maxlen, nonblock);
+            } catch {
+              out = { bytes: new Uint8Array(0), status: -NET_ERR.ECONNRESET };
+            }
+          }
+          // status (count / 0 EOF / -errno) rides I_WROTE; bytes ride the data
+          // region (I_RES_LEN) when count > 0.
+          const bytes = out.status > 0 ? out.bytes : null;
+          encodeResponse(v, { status: 0, bytes, wrote: out.status });
+          Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
+          Atomics.notify(v.ctrl, I_TURN);
+          return;
+        }
+        case OP.SOCK_CLOSE: {
+          if (net) {
+            try {
+              await net.close(v.ctrl[I_ARG_OFF]);
+            } catch {
+              /* teardown races are benign */
+            }
+          }
+          encodeSpawnResult(v, 0);
+          Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
+          Atomics.notify(v.ctrl, I_TURN);
+          return;
+        }
+        case OP.SOCK_POLL: {
+          const fd = v.ctrl[I_ARG_OFF];
+          const timeoutMs = v.ctrl[I_ARG_LEN];
+          let mask = 0;
+          if (net) {
+            try {
+              mask = await net.poll(fd, timeoutMs);
+            } catch {
+              mask = POLL_CLOSED;
+            }
+          }
+          encodeSpawnResult(v, mask);
+          Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
+          Atomics.notify(v.ctrl, I_TURN);
+          return;
+        }
+        case OP.RESOLVE: {
+          const host = dec.decode(v.data.slice(0, v.ctrl[I_REQ_LEN]));
+          let ip: string | null = null;
+          if (net) {
+            try {
+              ip = await net.resolve(host);
+            } catch {
+              ip = null;
+            }
+          }
+          encodeResponse(v, {
+            status: 0,
+            bytes: ip ? enc.encode(ip) : null,
+            wrote: ip ? 0 : -NET_ERR.ECONNREFUSED,
+          });
           Atomics.store(v.ctrl, I_TURN, TURN_WORKER);
           Atomics.notify(v.ctrl, I_TURN);
           return;

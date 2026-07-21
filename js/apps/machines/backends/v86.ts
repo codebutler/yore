@@ -20,6 +20,7 @@
 import { V86_PROFILES } from "./v86-catalog.ts";
 import { getInstalledImage, v86StreamedAssets } from "../image-store.ts";
 import { createKeyTranslator } from "./v86-keymap.ts";
+import { mouseDbg } from "./mouse-debug.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge, createVirtioSerialBridge } from "./v86-serial-bridge.ts";
@@ -141,7 +142,13 @@ export const v86Backend: Backend = {
     // The profile's part-streamed boot media (the copy.sh scheme) — the
     // manager pre-downloads these into the machines image store (#605); the
     // boot() below swaps each installed one to a local Blob-backed File.
-    return v86StreamedAssets(profile.config as Record<string, unknown>).map((m) => m.asset);
+    // Display name = the guest's name (…/winxp/.img etc. have no basename, so
+    // the URL-derived imageName would show a bare ".img" in the download sheet).
+    const streamed = v86StreamedAssets(profile.config as Record<string, unknown>);
+    return streamed.map((m) => ({
+      ...m.asset,
+      name: streamed.length > 1 ? `${profile.name} (${m.kind})` : profile.name,
+    }));
   },
   settingsFields(profile): SettingsField[] {
     // The v86-native config knobs safe to override per-VM. Keys are passed
@@ -405,7 +412,24 @@ export const v86Backend: Backend = {
     let focused = false;
     const buttons = [false, false, false]; // left, middle, right
 
-    const isActive = () => focused || document.pointerLockElement === canvas;
+    // Pointer-lock state: the canvas lives in the VM window's shadow root, so
+    // the document-level pointerLockElement RETARGETS to the shadow HOST (the
+    // same retargeting as document.activeElement — see CLAUDE.md's shadow
+    // rules; chopper's input.ts hit this first). A bare
+    // `document.pointerLockElement === canvas` is therefore ALWAYS false
+    // here, which silently killed the whole v86 mouse pipeline — read the
+    // lock state off the canvas's own root node instead.
+    const isLocked = () =>
+      ((canvas.getRootNode() as Document | ShadowRoot).pointerLockElement ??
+        document.pointerLockElement) === canvas;
+
+    // Mouse-pipeline debug (CLAUDE.md's instrumentation rule): flip
+    // localStorage["cb.machines.mouseDebug"]="1" and every capture decision
+    // logs with a [machines-mouse] prefix (moves sampled, drops included).
+    const dbg = mouseDbg("v86");
+    let moveCount = 0;
+
+    const isActive = () => focused || isLocked();
 
     const onKey = (down: boolean) => (ev: KeyboardEvent) => {
       if (!isActive()) return;
@@ -424,26 +448,33 @@ export const v86Backend: Backend = {
     };
 
     const onMove = (ev: MouseEvent) => {
-      if (document.pointerLockElement !== canvas) return;
+      if (!isLocked()) {
+        if (++moveCount % 200 === 1) dbg("move dropped (pointer not locked)");
+        return;
+      }
+      if (++moveCount % 200 === 1) dbg("delta", ev.movementX, ev.movementY);
       worker.postMessage({ type: "mouse-delta", dx: ev.movementX, dy: ev.movementY });
     };
     const onDown = (ev: MouseEvent) => {
       canvas.focus();
       // First click captures the pointer (VirtualBox-style); Esc releases it.
-      if (document.pointerLockElement !== canvas) {
+      if (!isLocked()) {
+        dbg("mousedown → requestPointerLock");
         canvas.requestPointerLock?.();
         return;
       }
       if (ev.button < 3) buttons[ev.button] = true;
+      dbg("button down", ev.button);
       worker.postMessage({ type: "mouse-button", buttons: [...buttons] });
     };
     const onUp = (ev: MouseEvent) => {
-      if (document.pointerLockElement !== canvas) return;
+      if (!isLocked()) return;
       if (ev.button < 3) buttons[ev.button] = false;
+      dbg("button up", ev.button);
       worker.postMessage({ type: "mouse-button", buttons: [...buttons] });
     };
     const onWheel = (ev: WheelEvent) => {
-      if (document.pointerLockElement !== canvas) return;
+      if (!isLocked()) return;
       ev.preventDefault();
       worker.postMessage({ type: "mouse-wheel", delta: ev.deltaY < 0 ? 1 : -1 });
     };
@@ -455,7 +486,8 @@ export const v86Backend: Backend = {
       releaseHeldKeys();
     };
     const onPointerLockChange = () => {
-      if (document.pointerLockElement !== canvas) releaseHeldKeys();
+      dbg("pointerlockchange → locked:", isLocked());
+      if (!isLocked()) releaseHeldKeys();
     };
 
     canvas.addEventListener("mousemove", onMove);
@@ -518,7 +550,7 @@ export const v86Backend: Backend = {
           /* ignore */
         }
         try {
-          if (document.pointerLockElement === canvas) document.exitPointerLock();
+          if (isLocked()) document.exitPointerLock();
         } catch {
           /* ignore */
         }

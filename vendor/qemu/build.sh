@@ -23,6 +23,10 @@ DIST="${1:-$SCRIPT_DIR}"
 "$SCRIPT_DIR/build-engine.sh" "$DIST" x86_64 aarch64 riscv64
 
 echo "=== x86 guest (busybox + Linux v6.1, VGA console) ==="
+# Materialize the optional proxy CA into the guest build context (see
+# guest/Dockerfile + build-engine.sh) — empty file when QEMU_BUILD_PROXY_CA is
+# unset, making the Dockerfile's trust step a no-op.
+cat "${QEMU_BUILD_PROXY_CA:-/dev/null}" > "$SCRIPT_DIR/guest/proxy-ca.crt"
 docker build ${DOCKER_BUILD_FLAGS:-} --output=type=local,dest="$DIST" "$SCRIPT_DIR/guest"
 
 # The aarch64/riscv64 `-M virt` guests share one arch-parameterized Dockerfile;

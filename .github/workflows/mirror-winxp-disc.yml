@@ -1,0 +1,81 @@
+# Mirror a Windows XP disk image into the pc-packages R2 bucket so the Machines
+# gallery can boot it (issue #641). Windows XP is proprietary and copy.sh
+# doesn't serve it, and the upstream source (nmrdcool.org) sends no CORS/CORP
+# headers — so the browser can't fetch it cross-origin under pc's COEP
+# require-corp. We re-host the raw image on our own R2, which the preview Worker
+# fronts with CORP + CORS and serves as copy.sh-style byte-range parts
+# (winxp/<start>-<end>.img synthesized from the single winxp/disk.img object via
+# an R2 Range read), so pc's standard async/use_parts streaming — v86 AND the
+# derived qemu profile — works unchanged.
+#
+# Manual dispatch only. The ~1.5 GB raw image uploads via rclone S3 multipart
+# (wrangler caps single files at 300 MiB). No node step → no Node pin needed
+# (see .claude/rules/ci-workflows.md).
+#
+# Required repo secrets: R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY,
+# CLOUDFLARE_ACCOUNT_ID (same as the other disc workflows).
+#
+# NB: this is separate from deploying the Worker — the preview Worker must carry
+# the winxp range-parts route (infra/preview-worker) for the part URLs to
+# resolve. Deploy it (cd infra/preview-worker && bunx wrangler deploy) and merge
+# the catalog change; upload order relative to the deploy doesn't matter.
+
+name: Mirror Windows XP disc
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "Upstream xp.img.gz URL"
+        default: "https://nmrdcool.org/images/xp.img.gz"
+
+# Serialize with other pc-packages writers so two runs can't clobber the object.
+concurrency: mirror-winxp-disc
+
+jobs:
+  mirror:
+    runs-on: namespace-profile-md
+    permissions:
+      contents: read # publishes to R2 only — no commit-back to the repo
+    steps:
+      - name: Fetch + decompress the raw disk image
+        run: |
+          set -euo pipefail
+          curl -fsSL "${{ github.event.inputs.source }}" -o xp.img.gz
+          gunzip xp.img.gz
+          bytes=$(stat -c%s xp.img)
+          echo "raw image: $bytes bytes"
+          # Sanity: a bootable x86 disk starts with an MBR (0x55AA at offset 510).
+          sig=$(dd if=xp.img bs=1 skip=510 count=2 2>/dev/null | od -An -tx1 | tr -d ' \n')
+          [ "$sig" = "55aa" ] || { echo "not an MBR disk image (boot sig=$sig)"; exit 1; }
+          # Parts are full-size ranges only when the image divides evenly by the
+          # 256 KiB chunk the catalog declares; warn (don't fail) if it doesn't.
+          if [ $((bytes % 262144)) -ne 0 ]; then
+            echo "::warning::image size $bytes is not a multiple of 262144; update the catalog fixed_chunk_size or pad the image"
+          fi
+          echo "bytes=$bytes" >> "$GITHUB_ENV"
+          { echo "### Windows XP disc"; echo "raw bytes: \`$bytes\`"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install rclone (S3 multipart → R2)
+        run: curl -fsSL https://rclone.org/install.sh | sudo bash
+
+      - name: Upload to R2 (winxp/disk.img)
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACL: private
+        run: |
+          set -euo pipefail
+          # --no-check-dest: R2 returns 403 (not 404) on a HeadObject for a
+          # missing key when the token can't list, so a first publish 403s
+          # without it. --s3-no-check-bucket skips the bucket HEAD. Larger chunks
+          # cut the part count on the multi-GB multipart upload.
+          rclone copyto xp.img "r2:pc-packages/winxp/disk.img" \
+            --s3-no-check-bucket --no-check-dest --s3-chunk-size 100M -v
+          echo "uploaded:"
+          rclone lsl "r2:pc-packages/winxp/disk.img" --s3-no-check-bucket
+          echo "Once the preview Worker (winxp range-parts route) is deployed, verify a part with:"
+          echo "  curl -fsI https://pc-previews.eric-c6b.workers.dev/packages/winxp/0-262144.img"

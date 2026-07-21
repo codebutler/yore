@@ -35,8 +35,15 @@ type Suggestion =
   | { kind: "path"; entry: VfsEntry; label?: string; icon: GlyphSpec | null }
   | { kind?: undefined; id: string; label: string; icon: string | null };
 
+// The toolkit Input widget — RunState/activeInput hold this widget handle
+// (not a raw <input>) once the popup engine loads. Type-only reference to the
+// (dynamically loaded) toolkit module — erased at transpile time, same
+// pattern as `ToolkitMod` below, so this stays legal in the pre-swControlled
+// static import graph.
+type InputWidget = InstanceType<(typeof import("../sdk/gui/toolkit.ts"))["Input"]>;
+
 interface RunState {
-  input: HTMLInputElement;
+  input: InputWidget;
   suggestions: Suggestion[];
   selectedIndex: number;
   showError: (msg: string) => void;
@@ -93,7 +100,7 @@ type RunWin = HTMLElement & { activate?: () => void };
 
 let activeWin: RunWin | null = null;
 let activeListbox: ListboxHandle<Suggestion> | null = null; // once open
-let activeInput: HTMLInputElement | null = null;
+let activeInput: InputWidget | null = null;
 let activeKeyUnregister: (() => void) | null = null;
 let activeOutsideListener: ((e: PointerEvent) => void) | null = null;
 
@@ -245,7 +252,7 @@ async function activate(state: RunState) {
     }
     return;
   }
-  const value = state.input.value.trim();
+  const value = state.input.getValue().trim();
   if (!value) return;
   const ok = await dispatch(value);
   if (ok) close();
@@ -255,7 +262,7 @@ async function activate(state: RunState) {
 export async function openRunDialog(initialValue = "") {
   if (activeWin) {
     activeInput?.focus();
-    activeInput?.select();
+    activeInput?.selectAll();
     return;
   }
 
@@ -274,6 +281,10 @@ export async function openRunDialog(initialValue = "") {
   // rule won every overlapping property, so only its own declarations ever
   // painted — "port what painted").
   const bodyBox = new Box().padT(10).padX(12).padB(12).size(15);
+  // `.el` boundary: mountWindow's `body:` option (js/app-mount.ts) takes raw
+  // DOM Nodes, not toolkit widgets — this module mounts directly via
+  // mountWindow rather than the toolkitApp lifecycle, so the widget tree's
+  // root elements cross into that DOM-level API here.
   const body = bodyBox.el;
 
   bodyBox.child(new Box().opacity(0.7).size(13).mB(6).text("Type an app name, VFS path, or URL."));
@@ -285,7 +296,7 @@ export async function openRunDialog(initialValue = "") {
   // base face is what actually painted at rest; only `.cb-run-input:focus`'s
   // border-color + box-shadow (a :focus-qualified class selector beats the
   // base's plain `input:focus`) ever won. "Port what painted", not "fix".
-  const inputWidget = new Input({ bare: true }).w("100%").focusStyle((s) => {
+  const input = new Input({ bare: true }).w("100%").focusStyle((s) => {
     // `shadow` isn't in the toolkit's StyleRefinement key list (yet), but
     // the refinement object IS the widget, so the call captures fine at
     // runtime — restate that structurally rather than widening the toolkit.
@@ -293,11 +304,10 @@ export async function openRunDialog(initialValue = "") {
       `0 0 0 1px ${accent(0.35)}`,
     );
   });
-  const input = inputWidget.el as HTMLInputElement;
-  input.spellcheck = false;
-  input.autocomplete = "off";
-  if (initialValue) input.value = initialValue;
-  bodyBox.child(inputWidget);
+  input.attr("spellcheck", "false");
+  input.attr("autocomplete", "off");
+  if (initialValue) input.value(initialValue);
+  bodyBox.child(input);
   activeInput = input;
 
   // Reproduces `.cb-run-error` (6px top margin, 13px, a hardcoded
@@ -306,19 +316,18 @@ export async function openRunDialog(initialValue = "") {
   // fallback is what actually painted in every theme; not a token this
   // module invents, "port what painted"). Hidden unless there's a message.
   const errorWidget = new Box().mT(6).size(13).color("rgb(200 60 60 / 1)");
-  errorWidget.el.style.display = "none";
-  const error = errorWidget.el;
+  errorWidget.setHidden(true);
   bodyBox.child(errorWidget);
 
   const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
+  // `.el` boundary: same mountWindow `body:` reason as `body` above.
   const btns = btnsBox.el;
   // Browse… sits far-left (margin-right:auto) — opens the file picker as a
   // SHEET attached to this Run window (it slides out of Run, dimming it),
   // and fills the input with the chosen path. Run stays open underneath.
   const browseWidget = new Button("Browse…").dialog();
-  const browse = browseWidget.el;
-  browse.style.marginRight = "auto";
-  browse.addEventListener("mousedown", async (e) => {
+  browseWidget.style("margin-right", "auto");
+  browseWidget.on("mousedown", async (e) => {
     e.preventDefault();
     const picked = await pickPath({
       title: "Browse",
@@ -327,22 +336,20 @@ export async function openRunDialog(initialValue = "") {
       parent: activeWin,
     });
     if (picked) {
-      input.value = picked;
+      input.value(picked);
       updateSuggestions();
     }
     input.focus();
   });
   btnsBox.child(browseWidget);
   const cancelWidget = new Button("Cancel").dialog();
-  const cancel = cancelWidget.el;
-  cancel.addEventListener("mousedown", (e) => {
+  cancelWidget.on("mousedown", (e) => {
     e.preventDefault();
     close();
   });
   btnsBox.child(cancelWidget);
   const okWidget = new Button("Run").dialog({ primary: true });
-  const ok = okWidget.el;
-  ok.addEventListener("mousedown", (e) => {
+  okWidget.on("mousedown", (e) => {
     e.preventDefault();
     activate(state);
   });
@@ -355,8 +362,8 @@ export async function openRunDialog(initialValue = "") {
     suggestions: [],
     selectedIndex: -1,
     showError(msg: string) {
-      error.textContent = msg || "";
-      error.style.display = msg ? "block" : "none";
+      errorWidget.text(msg || "");
+      errorWidget.setHidden(!msg);
     },
   };
 
@@ -426,7 +433,7 @@ export async function openRunDialog(initialValue = "") {
         // A function, not a captured rect: Run's window can be dragged while
         // the popup is open, so the anchor is re-measured on every render —
         // matches the classic popup's per-render getBoundingClientRect().
-        anchor: () => input.getBoundingClientRect(),
+        anchor: () => input.rect(),
         placement: "top-start",
         matchWidth: true,
         className: "cb-run-popup",
@@ -455,7 +462,7 @@ export async function openRunDialog(initialValue = "") {
   async function updateSuggestions() {
     const my = ++updateToken;
     state.showError("");
-    const raw = input.value;
+    const raw = input.getValue();
     const q = raw.trim();
     let next: Suggestion[] = [];
     const schemeMatch = parseSchemeUrl(q);
@@ -476,33 +483,33 @@ export async function openRunDialog(initialValue = "") {
     renderSuggestions();
   }
 
-  input.addEventListener("input", updateSuggestions);
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
+  input.onInput(() => updateSuggestions());
+  input.onKey((key, preventDefault) => {
+    if (key === "Enter") {
+      preventDefault();
       activate(state);
       return;
     }
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
+    if (key === "ArrowDown") {
+      preventDefault();
       if (state.suggestions.length === 0) return;
       state.selectedIndex = (state.selectedIndex + 1) % state.suggestions.length;
       updateHighlight();
       return;
     }
-    if (e.key === "ArrowUp") {
-      e.preventDefault();
+    if (key === "ArrowUp") {
+      preventDefault();
       if (state.suggestions.length === 0) return;
       state.selectedIndex =
         (state.selectedIndex - 1 + state.suggestions.length) % state.suggestions.length;
       updateHighlight();
       return;
     }
-    if (e.key === "Tab") {
+    if (key === "Tab") {
       const sel = state.suggestions[state.selectedIndex];
       if (!sel) return;
-      e.preventDefault();
-      input.value = (sel.kind === "path" ? sel.entry.path : sel.label) ?? "";
+      preventDefault();
+      input.value((sel.kind === "path" ? sel.entry.path : sel.label) ?? "");
       updateSuggestions();
       return;
     }
@@ -574,7 +581,7 @@ export async function openRunDialog(initialValue = "") {
 
   requestAnimationFrame(() => {
     input.focus();
-    if (initialValue) input.select();
+    if (initialValue) input.selectAll();
   });
 }
 

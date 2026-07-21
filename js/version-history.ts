@@ -123,10 +123,8 @@ async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid:
     // `<img>` is inline by default — its containing line box stays at least
     // font-line-height tall even with vertical-align, so a 1px-tall preview
     // still reserved ~20px of panel height. The classic `.cb-vh-image` rule
-    // set `display: block` to collapse the panel to the image's own height;
-    // no toolkit fluent method exposes `display`, so this is a direct style
-    // write (allowed here — this is a system module, not gated app code).
-    img.el.style.display = "block";
+    // set `display: block` to collapse the panel to the image's own height.
+    img.style("display", "block");
     img.attr("alt", "Version preview");
     img.src(snapshot.body as string);
     panel.child(img);
@@ -154,7 +152,7 @@ export async function openVersionHistory(entry: { id: string; label?: string; na
   body.child(list).child(status);
 
   function clearList() {
-    while (list.el.firstChild) list.el.removeChild(list.el.firstChild);
+    list.clearChildren();
   }
 
   async function refresh() {
@@ -192,23 +190,23 @@ export async function openVersionHistory(entry: { id: string; label?: string; na
         .padB(8)
         .borderTop(tk.fg(0.2), "dashed")
         .bg(tk.fg(0.04));
-      panel.el.hidden = true;
+      panel.setHidden(true);
 
       const viewBtn = new Button("View").minW(0);
       viewBtn.onClick(async () => {
-        if (!panel.el.hidden) {
-          panel.el.hidden = true;
+        if (!panel.isHidden()) {
+          panel.setHidden(true);
           viewBtn.text("View");
           return;
         }
-        while (panel.el.firstChild) panel.el.removeChild(panel.el.firstChild);
+        panel.clearChildren();
         try {
           await buildPreview(tk, panel, entry.id, v.vid);
         } catch (err) {
           console.error("[version-history] preview failed:", err);
           panel.child(new Label().text("Preview failed."));
         }
-        panel.el.hidden = false;
+        panel.setHidden(false);
         viewBtn.text("Hide");
       });
       const restoreBtn = new Button("Restore").minW(0);

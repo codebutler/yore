@@ -329,7 +329,7 @@ export function createFolderView(opts: {
   }
 
   async function buildIconBody(entries: FolderEntry[], listErr: Error | null) {
-    const { IconGrid } = await import("../sdk/gui/toolkit.ts");
+    const { IconGrid, Box } = await import("../sdk/gui/toolkit.ts");
     // Keep the historical `.cb-folder-view-tile` class — filer-window.ts
     // queries it directly (`.cb-folder-view-tile.is-selected`) and
     // folderViewSheet()'s tile rules still target it (see IconGrid's
@@ -343,7 +343,7 @@ export function createFolderView(opts: {
     const folderWritable =
       !entriesOverride && isWritablePath(currentPath) && !isUserReadOnly(currentPath) && !readOnly;
     if (folderWritable) {
-      grid.el.dataset.folderDropPath = currentPath;
+      grid.setData("folderDropPath", currentPath);
       makeFolderDropTarget(
         grid.el,
         async (srcPaths) => {
@@ -359,10 +359,12 @@ export function createFolderView(opts: {
     }
 
     if (listErr) {
-      const err = document.createElement("div");
-      err.className = "cb-folder-view-error cb-selectable";
-      err.textContent = "Cannot list " + currentPath + ": " + listErr.message;
-      grid.el.appendChild(err);
+      grid.child(
+        new Box()
+          .cls("cb-folder-view-error")
+          .cls("cb-selectable")
+          .text("Cannot list " + currentPath + ": " + listErr.message),
+      );
     }
 
     for (const entry of entries) {
@@ -391,19 +393,20 @@ export function createFolderView(opts: {
     grid.marquee();
 
     // After a marquee or stock click, sync selectionSet from the DOM.
-    grid.el.addEventListener("click", () => syncSelectionFromGrid(grid.el));
+    grid.on("click", () => syncSelectionFromGrid(grid.el));
     // Marquee finishes with pointerup (its synthetic click is swallowed).
     // Sync selection on pointerup so marquee result lands in selectionSet.
-    grid.el.addEventListener("pointerup", () => syncSelectionFromGrid(grid.el));
+    grid.on("pointerup", () => syncSelectionFromGrid(grid.el));
 
-    grid.el.addEventListener("contextmenu", (e) => {
-      const target = e.target as HTMLElement;
+    grid.on("contextmenu", (e) => {
+      const me = e as MouseEvent;
+      const target = me.target as HTMLElement;
       if (target.closest(".cb-folder-view-tile")) return;
-      e.preventDefault();
+      me.preventDefault();
       // Consume so the event doesn't reach document-level handlers
       // (e.g. the desktop's Toys/New menu) when hosted outside a window.
-      e.stopPropagation();
-      openFolderMenu(e.clientX, e.clientY, currentPath, {
+      me.stopPropagation();
+      openFolderMenu(me.clientX, me.clientY, currentPath, {
         onRefresh: () => refresh(),
       });
     });

@@ -39,7 +39,12 @@ const dec = new TextDecoder();
 const HEADER_SLOTS = 9;
 export const DATA_OFFSET = HEADER_SLOTS * 4; // bytes
 
-const I_TURN = 0; // whose turn: TURN_WORKER | TURN_SERVICER (the futex slot)
+// I_TURN + the TURN_* values are exported so a main-side drain loop can park on
+// the futex slot with Atomics.waitAsync (the Executor servicer, #660 Strategy B):
+// waitAsync(ctrl, I_TURN, TURN_WORKER) resolves when the guest pthread flips the
+// slot to TURN_SERVICER and notifies. The terminal drives service() off a worker
+// 'go' message instead, so this is purely additive — no change to that contract.
+export const I_TURN = 0; // whose turn: TURN_WORKER | TURN_SERVICER (the futex slot)
 const I_OP = 1; // OP.*
 const I_STATUS = 2; // 0 ok, else errno number
 const I_REQ_LEN = 3; // request path byte length (in data region)
@@ -49,8 +54,8 @@ const I_ARG_LEN = 6; // op arg: read length / write data length / truncate size
 const I_WROTE = 7; // write result: bytes written
 const I_SIGNAL = 8; // pending-signal cell (#180): host stores a signo, guest polls
 
-const TURN_WORKER = 0;
-const TURN_SERVICER = 1;
+export const TURN_WORKER = 0;
+export const TURN_SERVICER = 1;
 
 export const OP = {
   STAT: 1,

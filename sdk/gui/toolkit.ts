@@ -1159,6 +1159,17 @@ export class Widget {
     this.node.setData(key, value);
     return this;
   }
+  /** Whether `node` is this widget's element or a descendant of it — a
+   *  containment hit-test (an outside-pointer handler checking whether a
+   *  click landed inside this widget), without reaching for `.el.contains`. */
+  contains(node: Node): boolean {
+    return this.node.contains(node);
+  }
+  /** Whether `node` IS this widget's element — an identity check, without
+   *  reaching for `.el === node`. */
+  is(node: Node): boolean {
+    return this.node.is(node);
+  }
 
   /** The ONE pointer-drag loop for the toolkit — pointerdown → pointer
    *  capture → per-move deltas → pointerup/cancel release, with the same

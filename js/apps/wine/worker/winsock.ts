@@ -80,8 +80,10 @@ const DEFAULT_DATA_BYTES = 256 * 1024; // per-round send/recv chunk ceiling
 
 /** Synthetic address block handed out by gethostbyname (10.255.0.0/16). These
  *  never leave the guest — connect() maps them back to the original hostname,
- *  so the Wisp gateway does the real DNS. s_addr is little-endian as the guest
- *  reads sin_addr (== the value inet_addr would return). */
+ *  which the pc host-socket seam (js/vnet hostConnect) then routes: a name in
+ *  pc's local DNS records resolves on-LAN, any other name is resolved by the
+ *  Wisp relay. s_addr is little-endian as the guest reads sin_addr (== the value
+ *  inet_addr would return). */
 const SYN_PREFIX = [10, 255]; // first two octets
 
 const enc = new TextEncoder();
@@ -192,7 +194,9 @@ export class SyncSockClient {
   }
 
   /** Recover the hostname for a connect target: a synthetic address maps back
-   *  to its name; any other address is a literal IP the gateway resolves. */
+   *  to its name; any other address passes through as a literal dotted IP, which
+   *  the host-socket seam routes directly (on-LAN if it's in pc's subnet, else
+   *  out the Wisp uplink). */
   hostForAddr(sAddr: number): string {
     return this.synToHost.get(sAddr >>> 0) ?? addrToDotted(sAddr);
   }

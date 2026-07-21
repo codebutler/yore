@@ -9,9 +9,11 @@ summary: >
   reach the desktop's /Ctl bridge over a socket independent of the NIC. The
   catch: upstream QEMU only does vsock via vhost, which needs a host kernel the
   browser sandbox doesn't have — and the one thing that would prove the whole
-  design (rebuilding a 12 MB engine wasm) can't run in a cloud session. So this
-  is the story of building a feature you can't press "run" on, and how to make
-  that honest instead of hollow.
+  design (rebuilding a 12 MB engine wasm) seemed un-runnable in a cloud session.
+  So this is the story of building a feature you (at first) can't press "run" on
+  and how to make that honest — then an epilogue where Docker turned out to be
+  startable, the C failed its first real compile, and a QEMU guest finally
+  opened Calc over vsock with no NIC in sight.
 ---
 
 Ticket #644 is one line of ambition: give a QEMU guest a `virtio-vsock` channel
@@ -170,8 +172,40 @@ static reasoning alone, and the header says so.
   run yet should be invisible to today's users and one obvious edit away for
   tomorrow's builder.
 
-The honest state: the design is complete and the testable half is proven, but
-nobody has watched a QEMU guest actually run `pcctl open calc` yet, because that
-needs a machine with Docker and emscripten to bake the engine and guest. When
-someone does, the switch is one line. Until then, the ticket stays open — done
-in design, pending in silicon.
+The honest state at the end of that first session: the design was complete and
+the testable half proven, but nobody had watched a QEMU guest actually run
+`pcctl open calc` yet, because that needed a machine with Docker and emscripten
+to bake the engine and guest.
+
+## Epilogue: pressing "run"
+
+A session later, Docker turned out to be startable (`dockerd` was installed, the
+daemon just wasn't running), so the "can't build it here" premise dissolved — and
+building it immediately earned its keep. The first real compile of
+`virtio-vsock-wasm.c` failed on line 252: `virtio_stq_p` used without including
+`hw/virtio/virtio-access.h`, an implicit-function-declaration that emscripten
+turns into a hard error. Exactly the class of bug static reasoning can't catch
+and a compiler catches in one pass. The guest build hit a second, unrelated one:
+its `wget` and `git clone` couldn't verify the sandbox's TLS-intercepting proxy
+CA, because the CA got appended to the system store *before* `apt` installed
+`ca-certificates` and re-generated it — fixed by appending after.
+
+Then the end-to-end test turned into a tour of every ambient desktop behaviour
+that isn't the thing you're testing: the auto-opening Tip-of-the-Day modal
+covering the VM canvas and eating keystrokes; the screensaver kicking in during
+long boot waits; an unsized container collapsing `mountGuestScreen`'s
+`inset:0` to 0×0 so the canvas was invisible *and* unfocusable; and — the best
+one — the emulated PS/2 keyboard deterministically dropping the `n` in "open" so
+every attempt ran `pcctl ope calc`. The keyboard was a dead end, and so was
+`guest-exec` over the guest agent (Ubuntu's qemu-ga wouldn't return a pid). What
+finally worked was the least clever thing: rebuild the rootfs with a one-line
+`pcctl open calc` in `rcS`, boot it, and watch. Eighteen seconds after the
+engine came up, a Calc window opened on the desktop — launched by a process
+inside the VM that reached the host over a socket with no NIC anywhere in the
+path. The ticket's `ctlVsock` flag is now on, the rebuilt engine and guest are
+committed, and the feature is real in silicon, not just in design.
+
+Two more lessons from the epilogue: **verify the environment's limits, don't
+assume them** — "no Docker" was true until I tried to start it. And **when the
+harness fights you, remove the harness** — the reliable test made the guest do
+the work itself instead of puppeteering it from outside.

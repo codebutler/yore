@@ -1145,6 +1145,13 @@ export class Widget {
   isHidden(): boolean {
     return this.node.isHidden();
   }
+  /** Write a `data-*` attribute (kebab-cased) — imperative dataset for a program
+   *  stamping a hint a sibling reads back (folder-view's `folderDropPath`), so it
+   *  never reaches `.el.dataset`. */
+  setData(key: string, value: string): this {
+    this.node.setData(key, value);
+    return this;
+  }
 
   /** The ONE pointer-drag loop for the toolkit — pointerdown → pointer
    *  capture → per-move deltas → pointerup/cancel release, with the same

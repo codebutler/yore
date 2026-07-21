@@ -30,7 +30,7 @@
 
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.ts";
-import { getInstalledImage, imageName } from "../image-store.ts";
+import { getInstalledImage } from "../image-store.ts";
 import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.ts";
 import { qcodeForKeyEvent } from "./qemu-keymap.ts";
 import { mountGuestScreen } from "./screen.ts";
@@ -183,7 +183,10 @@ export const qemuBackend: Backend = {
     // reads via FileReaderSync instead of the sync network-fetch bridge.
     const m = (profile.config as unknown as QemuConfig).media;
     if (!m?.lazy || !m.url || !m.size || !m.chunkSize) return [];
-    return [{ url: m.url, size: m.size, chunkSize: m.chunkSize, name: imageName(m.url) }];
+    // Display name = the guest's name, not the URL basename: the copy.sh part
+    // scheme's dotfile URLs (…/winxp/.img) have no basename, so imageName()
+    // would show a bare ".img" in the download sheet.
+    return [{ url: m.url, size: m.size, chunkSize: m.chunkSize, name: profile.name }];
   },
   settingsFields(profile): SettingsField[] {
     const c = profile.config as unknown as QemuConfig;

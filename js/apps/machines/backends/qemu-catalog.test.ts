@@ -73,7 +73,13 @@ describe("qemu-catalog", () => {
     expect(linux?.config.net).toBe(true);
     // Windows 9x/2000 get networking via an in-box AMD PCnet NIC (they can't
     // drive virtio-net); every other derived guest stays networkless.
-    const LEGACY_NIC = new Set(["windows95", "windows98-boot", "windows-me", "windows2000-boot"]);
+    const LEGACY_NIC = new Set([
+      "windows95",
+      "windows98-boot",
+      "windows-me",
+      "windows2000-boot",
+      "windowsxp",
+    ]);
     for (const p of deriveQemuX86Profiles(V86_PROFILES)) {
       if (LEGACY_NIC.has(p.id)) {
         expect(p.config.net, p.id).toBe(true);

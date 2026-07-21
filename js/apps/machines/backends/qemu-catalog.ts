@@ -149,6 +149,7 @@ const LEGACY_WINDOWS_NIC: Record<string, string> = {
   "windows98-boot": "pcnet",
   "windows-me": "pcnet",
   "windows2000-boot": "pcnet",
+  windowsxp: "pcnet",
 };
 
 /**

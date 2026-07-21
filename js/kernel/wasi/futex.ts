@@ -932,7 +932,7 @@ export class SyncVfsClient {
   // These are driven by the cb.sock_* imports in the WASI worker (which read
   // buffers out of wasm memory) → the C-side cb_net.c shim → curl/wget/nslookup.
 
-  private _netRound(op: number): void {
+  private _netRound(): void {
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
     Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
@@ -941,7 +941,7 @@ export class SyncVfsClient {
   /** connect(fd, host, port) → 0 on success, or a negative errno. */
   sockConnect(fd: number, host: string, port: number): number {
     encodeRequest(this._v, OP.SOCK_CONNECT, { path: host, offset: fd, argLen: port });
-    this._netRound(OP.SOCK_CONNECT);
+    this._netRound();
     return this._v.ctrl[I_WROTE];
   }
 
@@ -955,7 +955,7 @@ export class SyncVfsClient {
       argLen: n,
       data: n === bytes.length ? bytes : bytes.subarray(0, n),
     });
-    this._netRound(OP.SOCK_SEND);
+    this._netRound();
     return this._v.ctrl[I_WROTE];
   }
 
@@ -967,7 +967,7 @@ export class SyncVfsClient {
     encodeRequest(this._v, OP.SOCK_RECV, { offset: fd, argLen: want });
     // nonblock rides I_WROTE on the REQUEST (free until the response writes it).
     this._v.ctrl[I_WROTE] = nonblock ? 1 : 0;
-    this._netRound(OP.SOCK_RECV);
+    this._netRound();
     const status = this._v.ctrl[I_WROTE];
     if (status <= 0) return { status, bytes: new Uint8Array(0) };
     return { status, bytes: this._v.data.slice(0, this._v.ctrl[I_RES_LEN]) };
@@ -976,20 +976,20 @@ export class SyncVfsClient {
   /** close(fd). */
   sockClose(fd: number): void {
     encodeRequest(this._v, OP.SOCK_CLOSE, { offset: fd });
-    this._netRound(OP.SOCK_CLOSE);
+    this._netRound();
   }
 
   /** poll(fd, timeoutMs) → a POLL_* bitmask (0 = timed out / not ready). */
   sockPoll(fd: number, timeoutMs: number): number {
     encodeRequest(this._v, OP.SOCK_POLL, { offset: fd, argLen: timeoutMs });
-    this._netRound(OP.SOCK_POLL);
+    this._netRound();
     return this._v.ctrl[I_WROTE];
   }
 
   /** resolve(host) → a dotted IPv4 string, or "" on failure. */
   resolve(host: string): string {
     encodeRequest(this._v, OP.RESOLVE, { path: host });
-    this._netRound(OP.RESOLVE);
+    this._netRound();
     if (this._v.ctrl[I_WROTE] < 0) return "";
     return dec.decode(this._v.data.slice(0, this._v.ctrl[I_RES_LEN]));
   }

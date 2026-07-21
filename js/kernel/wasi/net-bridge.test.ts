@@ -44,7 +44,7 @@ function makeFakeBackend(opts: { resolveTo?: string | null; failConnect?: boolea
       streams.push(s);
       return s;
     },
-    async resolve(host) {
+    async resolve(_host) {
       return opts.resolveTo === undefined ? `93.184.216.34` : opts.resolveTo;
     },
   };

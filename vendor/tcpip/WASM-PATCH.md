@@ -1,9 +1,12 @@
-# vendor/tcpip.wasm — locally patched (pc#433)
+# vendor/tcpip.wasm — locally patched (pc#433, pc#714)
 
 `vendor/tcpip.wasm` is **NOT** the pristine wasm shipped in the `tcpip` npm
-package. It is rebuilt from upstream source with a fix for a real lwIP bug, the
+package. It is rebuilt from upstream source with fixes for real bugs, the
 same way `vendor/doom` and `vendor/wren` are self-built wasm artifacts. The
 JS bundle (`vendor/tcpip/tcpip.mjs`) is unchanged — only the wasm differs.
+
+Two fixes are baked in: the pc#433 bridge-teardown leak (below) and the pc#714
+TUN-forward headroom fix (further down).
 
 ## The bug (pc#433)
 
@@ -37,6 +40,40 @@ the shim's `remove_bridge_interface`:
 The two source patches are in `wasm-patches/`:
 - `0001-lwip-STABLE-2_2_0-bridge-teardown.patch` (lwIP `bridgeif.c/.h` + `bridgeif_fdb.c`)
 - `0002-shim-remove_bridge_interface-deinit.patch` (tcpip.js `wasm/bridge_interface.c`)
+
+## The second bug (pc#714) — TUN-forward Ethernet-header headroom
+
+The guest internet uplink routes a guest's off-LAN traffic to the lwIP gateway,
+which **forwards** it out an L3 TUN (`wan0`), and forwards the replies back
+through the bridge to the guest (`js/vnet/wan/`, `js/vnet/index.ts`). The
+guest→internet direction worked; the internet→guest **return delivered exactly
+one packet, then silently dropped every subsequent one**.
+
+**Root cause:** the shim's `send_tun_interface` (`wasm/tun_interface.c`) wrapped
+the inbound raw-IP packet in a `pbuf_alloc(PBUF_RAW, length, PBUF_REF)` — a
+`PBUF_REF` whose payload points at external memory with **no headroom**.
+Forwarding that packet out the Ethernet bridge needs `ethernet_output` →
+`pbuf_add_header(p, SIZEOF_ETH_HDR)` to prepend a 14-byte Ethernet header, which
+**fails on a headroom-less PBUF_REF**. The only reason the *first* packet got
+through is that a not-yet-resolved ARP routes it through etharp's pending-queue,
+which **copies** it into a headroom'd pbuf; once ARP is resolved every later
+packet takes the direct-send path and its prepend fails. (Tap-sourced frames
+never hit this: stripping their inbound Ethernet header leaves 14 bytes of
+headroom for a re-prepend, which is why on-LAN and guest→internet worked.)
+Smoking gun: with the guest's gateway ARP pre-resolved, *zero* return packets
+arrived — even the first took the failing direct path.
+
+**The fix** (`0003-shim-tun-forward-headroom.patch`, `wasm/tun_interface.c`):
+allocate at the **LINK layer with `PBUF_RAM` and copy** —
+`pbuf_alloc(PBUF_LINK, length, PBUF_RAM)` + `pbuf_take` — so the packet carries
+the Ethernet-header headroom a downstream forward needs. Proven by
+`js/vnet/wan/integration.test.ts` (a full guest→internet + internet→guest
+round trip on the real stack) and the tap-pool ABI regression.
+
+All three source patches are in `wasm-patches/`:
+- `0001-lwip-STABLE-2_2_0-bridge-teardown.patch` (lwIP)
+- `0002-shim-remove_bridge_interface-deinit.patch` (tcpip.js shim)
+- `0003-shim-tun-forward-headroom.patch` (tcpip.js shim, `wasm/tun_interface.c`)
 
 ## Why not `bun patch`?
 

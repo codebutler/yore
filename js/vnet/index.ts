@@ -73,6 +73,10 @@ interface PingSession {
 interface NetworkStack {
   interfaces: {
     createTap(opts: { mac: string }): Promise<TapInterface>;
+    // An L3 (routed) interface carrying raw IP packets — the wan0 uplink. Given
+    // a non-zero IP with a /0 netmask it becomes lwIP's catch-all default route,
+    // so every off-LAN guest packet is forwarded out its readable (pc#714).
+    createTun(opts: { ip: string }): Promise<TapInterface>;
     createBridge(opts: {
       ports: TapInterface[];
       mac: string;
@@ -231,10 +235,14 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
     tapPool.push(makeSlot(tap));
   }
 
-  // The wan0 uplink is an OPT-IN extra bridge port (outside POOL_SIZE, never
-  // leased to a guest) holding the gateway MAC the DHCP default route points
-  // at. When configured, off-LAN guest frames are switched to it and the slirp
-  // terminator re-originates them as Wisp streams (see ./wan/). Off by default.
+  // The wan0 uplink is an OPT-IN L3 TUN (a routed interface, NOT a bridge port).
+  // With a non-zero IP + /0 netmask it is lwIP's catch-all default route, so
+  // every off-LAN guest packet — which the guest sends to the gateway (10.0.2.1)
+  // per its DHCP default route — is FORWARDED out the TUN as raw IP, where the
+  // slirp terminator re-originates it as a Wisp stream (see ./wan/). Off by
+  // default. This replaces the old bridged-slirp-tap design, which could never
+  // receive guest frames because the vendored tcpip.js bridge doesn't switch
+  // unicast tap→tap (pc#714, proven by js/vnet/bridge-unicast.test.ts).
   //
   // The provider is resolved HERE (not cached in prefs): a Puter relay token is
   // short-lived, so we re-mint it on each enable(). A resolve failure (bad token,
@@ -256,30 +264,29 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
       }
     }
   }
-  const wanTap = wanResolved ? await netStack.interfaces.createTap({ mac: WAN_ROUTER_MAC }) : null;
+  // Create the TUN BEFORE the bridge: lwIP routes to the FIRST netif whose
+  // subnet matches (no longest-prefix), and creating the bridge last puts it
+  // ahead of the /0 TUN in that scan — so on-LAN return traffic (a Wisp reply
+  // written to the TUN, destined for a guest) routes through the bridge to the
+  // guest, while off-LAN traffic falls through to the TUN. Reversing the order
+  // makes the /0 TUN shadow the LAN and the return path dies (pc#714).
+  const wanTun = wanResolved
+    ? await netStack.interfaces.createTun({ ip: `${WAN_ROUTER_IP}/0` })
+    : null;
 
   bridge =
     (await netStack.interfaces.createBridge({
-      ports: [...tapPool.map((s) => s.tap), ...(wanTap ? [wanTap] : [])],
+      ports: tapPool.map((s) => s.tap),
       mac: GW_MAC,
       ip: `${gw}/${prefix}`,
     })) ?? null;
 
-  // DHCP: createDhcp(transport) → { serve(options) }. With the uplink up, the
-  // default route (option 3) points at wan0 (10.0.2.2); the DHCP server
-  // identity + DNS (option 54/6) stay at the lwIP gateway (10.0.2.1).
-  //
-  // NOTE: guest OFF-LAN egress does not actually work yet regardless of this
-  // route — the wan slirp lives on a separate bridged tap, and the vendored
-  // tcpip.js bridge does not switch unicast tap→tap (only broadcast floods +
-  // delivery to the gateway), so the guest's frames to 10.0.2.2's MAC never
-  // reach the slirp (proven by js/vnet/bridge-unicast.test.ts). The wan uplink
-  // must be re-architected to terminate guest egress at the lwIP GATEWAY, which
-  // does receive these frames — the DHCP default route will be revisited there.
+  // DHCP: createDhcp(transport) → { serve(options) }. The default route
+  // (option 3), server identity (54), and DNS (6) all point at the lwIP gateway
+  // (10.0.2.1): the guest sends off-LAN traffic to the gateway, which forwards
+  // it out the wan0 TUN — no separate router address is advertised (pc#714).
   const dhcp = await createDhcp(netStack.udp);
-  dhcpServer = (await dhcp.serve(
-    dhcpServeOptions(config, wanTap ? { router: WAN_ROUTER_IP } : {}),
-  )) as DhcpServer;
+  dhcpServer = (await dhcp.serve(dhcpServeOptions(config))) as DhcpServer;
 
   // DNS: createDns(transport) → { serve(DnsServerOptions), lookup, reverse }
   // serve() takes a `request` callback — no static record map. The handler
@@ -289,10 +296,10 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
     request: buildDnsRequestHandler(config),
   });
 
-  // Bring the uplink up now that the tap is a live bridge port.
-  if (wanTap && wanResolved) {
+  // Bring the uplink up now that the TUN is a live routed interface.
+  if (wanTun && wanResolved) {
     const cidr = parseCidr(config.gatewayCidr);
-    wanHandle = enableWan(wanTap, {
+    wanHandle = enableWan(wanTun, {
       url: wanResolved.url,
       wispVersion: wanResolved.wispVersion,
       auth: wanResolved.auth,

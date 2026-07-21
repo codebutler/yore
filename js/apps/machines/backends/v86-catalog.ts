@@ -1675,6 +1675,32 @@ export const V86_PROFILES: Profile[] = [
     },
   },
   {
+    id: "windowsxp",
+    name: "Windows XP",
+    description: "x86 guest in v86",
+    icon: "px-dosbox",
+    config: {
+      memory_size: 536870912,
+      hda: {
+        // Re-hosted on pc's own R2 (a proprietary image copy.sh doesn't serve;
+        // mirrored by .github/workflows/mirror-winxp-disc.yml). The preview
+        // Worker synthesizes copy.sh-style byte-range parts
+        // (winxp/<start>-<end>.img) from the single winxp/disk.img object, so
+        // this standard async/use_parts streaming — v86 AND the derived qemu
+        // profile — works unchanged, and the bytes come back CORP+CORS so the
+        // COEP-isolated page can load them (copy.sh's images send CORS; this
+        // one couldn't be hotlinked, hence the re-host). Size is exact
+        // (6144 × 262144), so every part is a full-size range.
+        url: "https://pc-previews.eric-c6b.workers.dev/packages/winxp/.img",
+        size: 1610612736,
+        async: true,
+        fixed_chunk_size: 262144,
+        use_parts: true,
+      },
+      vga_memory_size: 8388608,
+    },
+  },
+  {
     id: "windows30-old",
     name: "Windows 3.0",
     description: "x86 guest in v86",

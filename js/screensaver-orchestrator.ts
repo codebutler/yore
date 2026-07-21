@@ -21,6 +21,25 @@ const DEFAULT_TIMEOUT_SEC = 120;
 const STORAGE_KEY = "cb.saver";
 // ─────────────────────────────────────────────────────────────────────
 
+// Headless/automation guard. Playwright/Puppeteer/Selenium set
+// `navigator.webdriver`, so the idle-fire never triggers under a headless
+// browser (visual-regression runs, CI screenshots) where it would otherwise
+// take over the desktop after DEFAULT_TIMEOUT_SEC of no synthetic input.
+// Only the AUTOMATIC path is suppressed — explicit activation (lockScreen /
+// double-click a saver / previewSaver) still works, so a test can exercise the
+// saver deliberately. Escape hatch for a test that wants the real idle timer:
+// `?saver=1` or localStorage["cb.saver.forceIdle"]="1".
+function idleFireSuppressed() {
+  try {
+    if (navigator.webdriver !== true) return false;
+    if (new URLSearchParams(location.search).get("saver") === "1") return false;
+    if (localStorage.getItem("cb.saver.forceIdle") === "1") return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 interface SaverState {
   timeoutSec: number | null;
   enabled: Record<string, boolean>; // filled at init from registry
@@ -92,6 +111,7 @@ function clearIdleTimer() {
 function armIdleTimer() {
   clearIdleTimer();
   if (isSaverActive()) return;
+  if (idleFireSuppressed()) return; // headless/automation — see idleFireSuppressed
   if (state.timeoutSec == null) return; // "Never"
   if (activeEligibleIds().length === 0) return; // empty pool
   if (document.hidden) return; // visibility handler re-arms

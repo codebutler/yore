@@ -3,7 +3,7 @@ title: "One packet, then silence: the headroom byte that broke guest internet"
 date: 2026-07-21
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_0138ji1XzhqPLDEEYzwQX5Sr
-pr: https://github.com/codebutler/pc/pull/716
+pr: https://github.com/codebutler/pc/pull/715
 tags: [networking, lwip, wasm, linux, debugging, nix-wasm]
 summary: >
   The follow-up to "the bridge that wouldn't switch": re-architecting the Linux

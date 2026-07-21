@@ -76,7 +76,11 @@ function classify(f: Uint8Array): string {
         : sp === 67 || dp === 67 || sp === 68 || dp === 68
           ? " DHCP"
           : "";
-    return `${kind}${dns} ${src}:${sp} → ${dst}:${dp} ${f.length}B`;
+    // dst MAC on the TX side tells us where the guest is routing an off-LAN
+    // packet — the wan gateway MAC (52:54:00:cb:00:03) means it's using the
+    // uplink default route.
+    const dmac = Array.from(f.subarray(0, 6), (b) => b.toString(16).padStart(2, "0")).join(":");
+    return `${kind}${dns} ${src}:${sp} → ${dst}:${dp} ${f.length}B dmac ${dmac}`;
   }
   return `IP proto ${proto} ${src} → ${dst} ${f.length}B`;
 }

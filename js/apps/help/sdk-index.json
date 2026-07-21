@@ -2087,7 +2087,7 @@
         {
           "path": "js/vnet/host-socket.ts",
           "title": "host-socket",
-          "blurb": "the shared \"pc host-socket\" seam for app runtimes (Wine's winsock, Executor's MacTCP .ipp, any future pure-JS raw-soc…",
+          "blurb": "the shared \"pc host-socket\" seam for app runtimes (Wine's winsock, Executor's MacTCP .ipp, the terminal's curl, any p…",
           "exports": ["classifyDest", "adaptByteStream"]
         },
         {

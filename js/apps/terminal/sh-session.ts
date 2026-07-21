@@ -15,6 +15,8 @@ import {
   loadCoreutils,
   loadBusybox,
   loadFile,
+  loadCurl,
+  loadCaBundle,
   makeWorkerBinRunner,
 } from "../../kernel/wasi/coreutils.ts";
 import { getSharedNetProvider } from "../../kernel/wasi/net-backend.ts";
@@ -190,11 +192,16 @@ function loadSh() {
   })());
 }
 
-/** Load coreutils+busybox+file packages once; used by the spawn callback. */
+/** Load coreutils+busybox+file+curl packages once; used by the spawn callback. */
 let packagesPromise = null;
 
 function loadPackages() {
-  return (packagesPromise ??= Promise.all([loadCoreutils(), loadBusybox(), loadFile()]));
+  return (packagesPromise ??= Promise.all([
+    loadCoreutils(),
+    loadBusybox(),
+    loadFile(),
+    loadCurl(),
+  ]));
 }
 
 /**
@@ -219,9 +226,14 @@ export async function openShSession(
   // spawn op reports ash's live cwd.
   let lastCwd = _opts.cwd || "/Home";
 
-  // Load applet packages, sh.wasm, and the line parser (readline's PS2
-  // completeness check) in parallel — all cached after first launch.
-  const [packages, shModule] = await Promise.all([loadPackages(), loadSh(), initParser()]);
+  // Load applet packages, the curl CA bundle, sh.wasm, and the line parser
+  // (readline's PS2 completeness check) in parallel — all cached after first launch.
+  const [packages, caBundle, shModule] = await Promise.all([
+    loadPackages(),
+    loadCaBundle(),
+    loadSh(),
+    initParser(),
+  ]);
 
   // Build the runner used by spawnApplet. Each ash tab gets its own runner
   // instance pointing at the same packages + async VFS. Desktop host commands
@@ -234,6 +246,7 @@ export async function openShSession(
     packages,
     asyncVfs: adapter.sync,
     net: getSharedNetProvider().backend,
+    caBundle,
   });
   const runner = (ctx: ShCtx) => {
     // Job-control commands (#180) are session-scoped (they act on THIS tab's

@@ -12,6 +12,7 @@
 // (main → worker): one start message { module, sab, argv, env, cwd }.
 import { runWasi, BlockingStdin } from "./host.ts";
 import { SyncVfsClient } from "./futex.ts";
+import { MemVfs } from "./sync-vfs.ts";
 
 // Surface uncaught worker faults (a COEP-blocked import that fails to *load*
 // this module can't be caught here — it reaches the main thread's
@@ -27,10 +28,15 @@ self.addEventListener("error", (e) => {
 });
 
 self.onmessage = (e) => {
-  const { module, sab, argv, env, cwd, tty } = e.data;
+  const { module, sab, argv, env, cwd, tty, caBundle } = e.data;
   const client = new SyncVfsClient(sab, { onGo: () => postMessage({ t: "go" }) });
   const stdinFd = new BlockingStdin((size) => client.readStdin(size));
   const enc = new TextEncoder();
+  // curl's CA bundle: a read-only in-memory /etc so curl opens /etc/ssl/cert.pem
+  // (its compiled CURL_CA_BUNDLE) without touching the desktop VFS.
+  const extraPreopens = caBundle
+    ? [{ path: "/etc", syncVfs: MemVfs.from({ ssl: { "cert.pem": caBundle } }) }]
+    : undefined;
   // Captured after instantiation so the cb.sock_* net imports can read/write
   // wasm linear memory (host/send/recv buffers pointed at by the C shim).
   let wasmMemory = null;
@@ -43,6 +49,7 @@ self.onmessage = (e) => {
       cwd,
       syncVfs: client,
       stdinFd,
+      extraPreopens,
       stdoutIsTty: tty !== false,
       onStdout: (b) => postMessage({ t: "out", b }),
       onStderr: (b) => postMessage({ t: "err", b }),

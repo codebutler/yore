@@ -25,6 +25,9 @@ const BUSYBOX_WASM = new URL("../../../vendor/busybox/busybox.wasm", import.meta
 const BUSYBOX_APPLETS = new URL("../../../vendor/busybox/applets.json", import.meta.url);
 const FILE_WASM = new URL("../../../vendor/file/file.wasm", import.meta.url);
 const FILE_APPLETS = new URL("../../../vendor/file/applets.json", import.meta.url);
+const CURL_WASM = new URL("../../../vendor/curl-wasi/curl.wasm", import.meta.url);
+const CURL_APPLETS = new URL("../../../vendor/curl-wasi/applets.json", import.meta.url);
+const CURL_CACERT = new URL("../../../vendor/curl-wasi/cacert.pem", import.meta.url);
 
 /** Read bytes from a URL. Works in the browser (relative asset) and under Bun
  * (whose `fetch` handles the `file:` URL `import.meta.url` resolves to). */
@@ -97,6 +100,12 @@ let filePromise: Promise<{
   applets: string[];
   multicall: boolean;
 }> | null = null;
+let curlPromise: Promise<{
+  argv0: string;
+  module: WebAssembly.Module;
+  applets: string[];
+  multicall: boolean;
+}> | null = null;
 
 /** uutils coreutils package (the real ls/cat/cp/…). */
 export function loadCoreutils() {
@@ -112,6 +121,21 @@ export function loadBusybox() {
  * (vendor/file/SOURCE.md). NOT multicall: its only applet is `file`. */
 export function loadFile() {
   return (filePromise ??= loadPackage("file", FILE_WASM, FILE_APPLETS, false));
+}
+
+/** curl package — real curl 8.11.1 + mbedTLS over the cb net bridge
+ * (vendor/curl-wasi/SOURCE.md). NOT multicall: its only applet is `curl`. Its
+ * BSD sockets are bridged to the WISP uplink; HTTPS verifies against the
+ * vendored Mozilla CA bundle, served into the guest at /etc/ssl/cert.pem. */
+export function loadCurl() {
+  return (curlPromise ??= loadPackage("curl", CURL_WASM, CURL_APPLETS, false));
+}
+
+let caBundlePromise: Promise<Uint8Array> | null = null;
+/** The Mozilla CA bundle bytes (cached), mounted read-only in the curl worker
+ * at /etc/ssl/cert.pem (curl's compiled CURL_CA_BUNDLE path). */
+export function loadCaBundle(): Promise<Uint8Array> {
+  return (caBundlePromise ??= loadBytes(CURL_CACERT));
 }
 
 /** applet-name → package, first package wins on a clash. */
@@ -138,6 +162,7 @@ export function makeWorkerBinRunner({
   packages,
   asyncVfs,
   net,
+  caBundle,
   workerUrl = WORKER_URL,
 }: {
   packages: { argv0: string; module: WebAssembly.Module; applets: string[] }[];
@@ -154,6 +179,9 @@ export function makeWorkerBinRunner({
   // ops are serviced so curl / wget / nslookup can reach the internet; when
   // absent those ops fail with ENOSYS (the tools report a connection failure).
   net?: NetBackend;
+  // The Mozilla CA bundle bytes (vendor/curl-wasi/cacert.pem). Mounted
+  // read-only at /etc/ssl/cert.pem for `curl` spawns so HTTPS verifies certs.
+  caBundle?: Uint8Array;
   workerUrl?: URL;
 }): (ctx: WasiCtx) => Promise<number> {
   const map = appletMap(packages);
@@ -218,6 +246,9 @@ export function makeWorkerBinRunner({
         // stdout tty-ness (#182 item 5): pipeline/capture stages pass
         // ctx.tty === false so isatty(1) is truthful in the applet.
         tty: ctx.tty !== false,
+        // curl reads its CA bundle from /etc/ssl/cert.pem — hand the bytes to
+        // the worker to mount there (only for curl; other applets don't need it).
+        caBundle: applet === "curl" ? caBundle : undefined,
       });
     });
   };

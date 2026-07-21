@@ -362,6 +362,95 @@ describe("OP.GET_WINSIZE (servicer, no worker)", () => {
   });
 });
 
+describe("OP.SOCK_* / OP.RESOLVE (servicer marshalling, no worker)", () => {
+  // Drive the servicer directly with a spy `net` handler: encode the SAB
+  // request the SyncVfsClient would, service it, and assert both the response
+  // slots AND the args the handler saw. Proves the futex net wire layer; the
+  // socket-table logic itself is net-bridge.test.ts.
+  function mkServicer(net) {
+    const sab = createSab(4096);
+    const v = viewsOf(sab);
+    const servicer = createServicer(sab, toAsyncVfs(new MemVfs()), { net });
+    return { v, servicer };
+  }
+
+  test("SOCK_CONNECT passes fd/host/port and returns the handler's code", async () => {
+    const seen = {};
+    const { v, servicer } = mkServicer({
+      connect: async (fd, host, port) => (
+        (seen.fd = fd),
+        (seen.host = host),
+        (seen.port = port),
+        0
+      ),
+    });
+    encodeRequest(v, OP.SOCK_CONNECT, { path: "example.com", offset: 0x40000001, argLen: 443 });
+    await servicer.service();
+    expect(seen).toEqual({ fd: 0x40000001, host: "example.com", port: 443 });
+    expect(decodeSpawnResult(v)).toBe(0);
+  });
+
+  test("SOCK_SEND carries the payload and returns the byte count", async () => {
+    let got;
+    const { v, servicer } = mkServicer({
+      send: async (_fd, bytes) => ((got = dec(bytes)), bytes.length),
+    });
+    encodeRequest(v, OP.SOCK_SEND, { offset: 7, argLen: 3, data: enc("abc") });
+    await servicer.service();
+    expect(got).toBe("abc");
+    expect(decodeSpawnResult(v)).toBe(3);
+  });
+
+  test("SOCK_RECV returns bytes in the data region + count in wrote", async () => {
+    const { v, servicer } = mkServicer({
+      recv: async (_fd, _max, nonblock) => ({
+        bytes: enc(nonblock ? "NB" : "hello"),
+        status: nonblock ? 2 : 5,
+      }),
+    });
+    encodeRequest(v, OP.SOCK_RECV, { offset: 2, argLen: 100 });
+    v.ctrl[7] = 0; // I_WROTE request-side nonblock flag = blocking
+    await servicer.service();
+    const res = decodeResponse(v);
+    expect(res.wrote).toBe(5);
+    expect(dec(res.bytes)).toBe("hello");
+  });
+
+  test("SOCK_RECV EOF is wrote=0 with no bytes", async () => {
+    const { v, servicer } = mkServicer({
+      recv: async () => ({ bytes: new Uint8Array(0), status: 0 }),
+    });
+    encodeRequest(v, OP.SOCK_RECV, { offset: 2, argLen: 100 });
+    await servicer.service();
+    expect(decodeResponse(v).wrote).toBe(0);
+  });
+
+  test("SOCK_POLL returns the handler's bitmask", async () => {
+    const { v, servicer } = mkServicer({ poll: async (_fd, ms) => (ms >= 0 ? 1 : 0) });
+    encodeRequest(v, OP.SOCK_POLL, { offset: 3, argLen: 500 });
+    await servicer.service();
+    expect(decodeSpawnResult(v)).toBe(1);
+  });
+
+  test("RESOLVE returns the dotted IP in the data region", async () => {
+    const { v, servicer } = mkServicer({
+      resolve: async (host) => (host === "example.com" ? "93.184.216.34" : null),
+    });
+    encodeRequest(v, OP.RESOLVE, { path: "example.com" });
+    await servicer.service();
+    const res = decodeResponse(v);
+    expect(res.wrote).toBe(0);
+    expect(dec(res.bytes)).toBe("93.184.216.34");
+  });
+
+  test("net ops without a handler fail closed (negative, not a hang)", async () => {
+    const { v, servicer } = mkServicer(undefined);
+    encodeRequest(v, OP.SOCK_CONNECT, { path: "h", offset: 1, argLen: 80 });
+    await servicer.service();
+    expect(decodeSpawnResult(v)).toBeLessThan(0); // -ENOSYS
+  });
+});
+
 describe("futex bridge end-to-end (real Worker + SAB + Atomics)", () => {
   test("a worker drives a live, lazy SyncVfs over the async backing", async () => {
     const sab = createSab(64 * 1024);

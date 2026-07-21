@@ -1,26 +1,29 @@
 // host-socket.ts — the shared "pc host-socket" seam for app runtimes (Wine's
-// winsock, Executor's MacTCP .ipp, any future pure-JS raw-socket app).
+// winsock, Executor's MacTCP .ipp, the terminal's curl, any pure-JS raw-socket
+// app).
 //
-// The model: apps running inside Wine/Executor are treated as pc apps. They do
+// The model: apps running inside those runtimes are treated as pc apps. They do
 // NOT get their own DHCP lease or virtual NIC — their sockets originate from pc
-// itself (the vnet gateway, 10.0.2.1) and route centrally, exactly like a guest
-// frame would but without a guest:
+// itself (the vnet gateway, 10.0.2.1) and route through the ONE lwIP stack,
+// exactly like a guest frame would but without a guest. Every destination is
+// handed to stack.tcp.connect and lwIP decides the route:
 //
-//   • LAN-local destination (inside the gateway subnet) → the connection is
-//     originated from the lwIP gateway node via stack.tcp.connect and switched
-//     across the bridge to the target guest — a same-subnet, on-link connect.
-//   • everything else → handed straight to the Wisp uplink (wanHandle.openTcp),
-//     the same path the DNS forwarder already uses. No lwIP L3 routing needed
-//     (tcpip.js exposes no default-gateway/route primitive), and no per-runtime
-//     lease.
+//   • LAN-local destination (inside the gateway subnet) → switched across the
+//     bridge to the target guest — a same-subnet, on-link connect.
+//   • everything else → forwarded out the wan0 TUN (pc#714's /0 default route)
+//     and re-originated by the slirp terminator as a Wisp stream. There is no
+//     separate Wisp path and no per-runtime lease — the stack is the router and
+//     the wan0 terminator is its single external route.
 //
-// This module owns two things, both headless-testable under `bun test`:
-//   1. classifyDest() — the pure LAN-vs-WAN routing decision (no I/O).
+// This module owns two pure, headless-testable pieces:
+//   1. classifyDest() — decides LAN (resolve to an on-LAN IP) vs WAN (resolve
+//      the name through the gateway resolver first, then connect). No I/O.
 //   2. adaptByteStream() — wraps an lwIP {readable,writable} duplex into the
 //      callback-shaped HostSocket the app servicers consume.
-// The actual routing/connect lives in js/vnet/index.ts's hostConnect(), which
-// has the live `stack` + `wanHandle`; this module stays dependency-light (no
-// tcpip.js / wisp import) so the classifier imports clean headless.
+// The live routing/connect + name resolution live in js/vnet/index.ts's
+// hostConnect()/hostResolve() (which hold the `stack` + `wanHandle`); this
+// module stays dependency-light (no tcpip.js / wisp import) so it imports clean
+// headless.
 
 /**
  * One live upstream connection as an app runtime drives it. Deliberately the
@@ -82,11 +85,10 @@ function inSubnet(ip: string, network: string, netmask: string): boolean {
 
 /**
  * Decide how a destination routes. Pure — no I/O.
- * - A literal IPv4 in the LAN subnet → lan; outside → wan (the relay gets the IP).
+ * - A literal IPv4 in the LAN subnet → lan; outside → wan (carrying the literal).
  * - A name with a local DNS record → resolve it, then classify the result.
- * - Any other name → wan, passing the name through so the Wisp relay resolves it
- *   (matches the old winsock synthetic-DNS contract: real DNS happens at the
- *   gateway, not in the guest).
+ * - Any other name → wan, passing the name through for the gateway resolver
+ *   (hostResolve) to turn into a literal before the stack routes it out wan0.
  */
 export function classifyDest(host: string, c: DestClassifier): Dest {
   const name = host.trim();

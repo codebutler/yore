@@ -8,7 +8,14 @@
 
 import { DEFAULT_PROVIDER_ID, providerIdForUrl } from "./providers.ts";
 
-/** wan0's addresses on the LAN — distinct from the lwIP gateway (10.0.2.1). */
+// wan0 is an L3 TUN (a routed interface), NOT a host on the LAN. These two
+// constants are its internal identity, never advertised to guests (the guest's
+// default route is the lwIP gateway, 10.0.2.1):
+//   • WAN_ROUTER_IP is the TUN's address; index.ts gives it a /0 netmask so it
+//     is lwIP's catch-all default route (every off-LAN packet forwards to it).
+//   • WAN_ROUTER_MAC is the synthetic ethernet source MAC the terminator uses
+//     when wrapping raw IP for the v86 slirp (js/vnet/wan/wan.ts); it never
+//     reaches any wire.
 export const WAN_ROUTER_IP = "10.0.2.2";
 export const WAN_ROUTER_MAC = "52:54:00:cb:00:03";
 

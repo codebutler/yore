@@ -1,14 +1,19 @@
 // @ts-nocheck
 // bridge-unicast.test.ts — does the vendored tcpip.js bridge SWITCH a unicast
-// frame from one tap port to ANOTHER tap port? This is the exact wan0 path:
-// the guest (a pool tap) sends an off-LAN frame to the wan router MAC, and the
-// bridge must deliver it to the wan tap (where the slirp terminator lives).
+// frame from one tap port to ANOTHER tap port? It does NOT: a tap can reach the
+// bridge's own gateway interface but not a sibling tap (proven below). This was
+// the #710 root-cause finding for the original wan design (a slirp on a bridged
+// tap the guest unicast to), and it stays a documented limitation.
 //
-// The live #82 trace shows it does NOT: a guest frame addressed to the wan
-// router MAC (52:54:00:cb:00:03) is caught by the lwIP DNS server at 10.0.2.1
-// instead of reaching the wan tap — no `wan tap rx` line ever fires for it. If
-// this test reproduces that (frame written to tap A never appears on tap B),
-// the wan uplink's guest-egress path is a bridge-switching gap, not a slirp bug.
+// It is NO LONGER on the guest internet-egress path, though (pc#714): egress was
+// re-architected to terminate at the lwIP GATEWAY, not a sibling tap. The wan0
+// uplink is an L3 TUN (a /0 catch-all default route); the guest's off-LAN frame
+// goes to the gateway MAC and lwIP FORWARDS it out the TUN — a tap→CPU→L3 path,
+// never tap→tap. The return direction (TUN→bridge→guest tap) is CPU→tap, which
+// works (see js/vnet/wan/integration.test.ts) once the TUN-forward headroom fix
+// lands (vendor/tcpip/wasm-patches/0003 — a headroom-less PBUF_REF couldn't
+// prepend the Ethernet header on forward). So tap→tap unicast is still broken
+// and this assertion stays `false`; nothing on the egress path depends on it.
 import { test, expect, beforeAll } from "bun:test";
 
 const MAC_A = "52:54:00:cb:02:01"; // "guest" tap
@@ -78,30 +83,29 @@ test("bridge FLOODS a broadcast from tap A to tap B", async () => {
   expect(b.got.length).toBeGreaterThan(0); // baseline: taps ARE bridged for broadcast
 });
 
-// KNOWN LIMITATION — the root cause of nix-wasm#82's dead guest internet egress.
-// The tcpip.js bridge does NOT switch a unicast frame from one tap port to
-// another tap port, even after the destination MAC was announced on that port.
-// A tap can only reach the bridge's OWN interface (the gateway MAC); frames to
-// any other tap's MAC are delivered up to the lwIP stack instead (the DNS server
-// then catches guest UDP:53 to a foreign IP; guest TCP is dropped). So the wan0
-// design — a slirp terminator on a SEPARATE bridged tap at 10.0.2.2, reached by
-// guest unicast — cannot receive guest data frames. The uplink must instead
-// terminate guest egress at the lwIP gateway (like the on-LAN DNS forwarder and
-// Wine's host-socket seam already do). This test asserts the CURRENT (broken)
-// behavior so it's a live record; FLIP the expectation to `true` when the wan
-// egress is re-architected to terminate at the gateway.
-test("bridge does NOT switch tap→tap unicast (wan-egress root cause)", async () => {
+// KNOWN LIMITATION — the tcpip.js bridge does NOT switch a unicast frame from
+// one tap port to another tap port, even after the destination MAC was announced
+// on that port. A tap can only reach the bridge's OWN interface (the gateway
+// MAC); frames to any other tap's MAC are delivered up to the lwIP stack instead.
+// This was #710's root-cause finding for the ORIGINAL wan design (a slirp on a
+// bridged tap the guest unicast to). The egress path no longer relies on it —
+// pc#714 re-architected egress onto the lwIP gateway (guest → gateway MAC → lwIP
+// forwards out an L3 TUN; return is CPU→tap, not tap→tap). So this limitation is
+// still real but off the critical path; the assertion stays `false` as a live
+// record. (Fixing tap→tap unicast — needed for direct guest↔guest traffic — is a
+// separate bridge/FDB change to the vendored wasm, not required for #714.)
+test("bridge does NOT switch tap→tap unicast (documented bridge limitation)", async () => {
   const { a, b } = await makeBridged();
 
-  // Announce MAC_B on tap B (as the slirp does with its ARP reply for 10.0.2.2).
+  // Announce MAC_B on tap B (as a guest would with its own ARP reply).
   await b.inject(ethFrame("52:54:00:cb:00:01", MAC_B, 0x0806)); // src MAC_B
   await sleep(100);
 
-  // tap A (the "guest") sends a unicast frame TO MAC_B — the wan-egress path.
+  // tap A sends a unicast frame TO MAC_B — the tap→tap switching path.
   await a.inject(ethFrame(MAC_B, MAC_A, 0x0800)); // dst MAC_B
   await sleep(200);
 
   const reachedB = b.got.some((f) => dstMacOf(f) === MAC_B.toLowerCase());
   console.log(`unicast → tap B got ${b.got.length}: ${b.got.map(dstMacOf).join(", ") || "(none)"}`);
-  expect(reachedB).toBe(false); // ← the bug: should be true once egress is re-architected
+  expect(reachedB).toBe(false); // still broken; egress no longer depends on it (pc#714)
 });

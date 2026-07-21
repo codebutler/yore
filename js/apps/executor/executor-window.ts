@@ -14,33 +14,33 @@
 // Filesystem: MEMFS. ~/.executor (System Folder, prefs, cnid map) is an
 // IDBFS mount restored before main() runs and flushed periodically + at
 // teardown, so Mac-side prefs and anything saved into the System Folder
-// survive relaunch. /Home/Library/Mac (pc VFS) ↔ vol:/mac is a live two-way
-// (the shared createVfsMirror, same as Wine/DOSBox): seeded before boot,
-// then guest writes flush back into the VFS (version history applies) and
-// Filer-side changes push into the running Mac. AppleDouble "%name"
-// resource-fork siblings ride along untouched (Executor reads them
-// natively). Outbound tracking rides FS.trackingDelegate (-sFS_DEBUG build);
-// under PROXY_TO_PTHREAD the FS syscalls are proxied to the main runtime
-// thread, so the delegate fires in this JS context — verified, not assumed.
+// survive relaunch. The Mac disk (/Home/Library/Mac) and any in-place launch
+// folder are served LIVE from the pc VFS by the sync-VFS servicer (#660
+// Strategy B; the C bridge is vendor/executor/pc_vfs/pc_vfs_bridge.cpp, the
+// host half is mac-volume-servicer.ts) — no bulk seed, no createVfsMirror.
+// Guest reads/writes round-trip to the desktop VFS on the fly (version history
+// applies to writes); Filer-side changes are visible on the guest's next read
+// via cache invalidation. Sidecar (.finf/.rsrc) Mac metadata synthesizes from
+// records in the backing. See startMacServicer() below.
 
-import {
-  readVfsTree,
-  writeTree,
-  createFsBridge,
-  createVfsMirror,
-  ensureVfsDir,
-} from "../../wasm-fs/index.ts";
+import { ensureVfsDir } from "../../wasm-fs/index.ts";
 import { installCanvasRefocus } from "../../wasm-canvas.ts";
 import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
 import { executorDecorations, MAC_DIR, MAC_DISKS_DIR } from "./settings.ts";
 import {
-  sidecarPathsFor,
-  sidecarOwnerOf,
-  encodeFInfo,
-  decodeFInfo,
-} from "../../vfs/plugins/classic-mac/basilisk-sidecars.ts";
+  createMacVolumeServicer,
+  type MacVolumeServicer,
+  type SubscribableMacVfs,
+  type MacMount,
+} from "./mac-volume-servicer.ts";
+import { DATA_OFFSET } from "../../kernel/wasi/futex.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
 import type { EmscriptenFS } from "../../emscripten-types.ts";
+
+// The pc_vfs ring's data region — MUST match PC_VFS_DATA_BYTES in
+// vendor/executor/pc_vfs/pc_vfs_bridge.cpp. The host maps the ring at
+// `_pc_vfs_ring()` for `DATA_OFFSET + PC_VFS_DATA_BYTES` bytes.
+const PC_VFS_DATA_BYTES = 256 * 1024;
 
 // Rootless (frameless) window mode — each Mac window becomes a real pc
 // window via the engine's pc-bridge (see rootless-window.ts). The DEFAULT;
@@ -59,27 +59,20 @@ const SCREEN_H = 480;
 const USER_DIR = MAC_DIR;
 const LEGACY_USER_DIR = "/Home/Mac";
 const GUEST_DIR = "/mac";
-const GUEST_PREFIX = "mac/"; // GUEST_DIR as a bridge-relative prefix
 const IDBFS_DIR = "/home/web_user/.executor";
 // HFS disk images dropped in the Mac folder's Disks/ mount as real Mac volumes:
-// MacVolumes (env override, see fileMisc.cpp InitPaths) points at the
-// mirrored guest twin, so boot mounts what's already there and the
-// Browser's File > Check For Disk (patched to rescan MacVolumes) picks up
+// MacVolumes (env override, see fileMisc.cpp InitPaths) points at the guest
+// /mac/Disks path, which the servicer serves live from /Home/Library/Mac/Disks;
+// the Browser's File > Check For Disk (patched to rescan MacVolumes) picks up
 // images dropped while the Mac is running.
 const DISKS_DIR = MAC_DISKS_DIR;
 const GUEST_DISKS = GUEST_DIR + "/Disks";
 const SYNC_INTERVAL_MS = 30_000;
 
-// Engine-owned top-level dirs whose mutations are never user content
-// (~/.executor prefs churn lives under home/). Only paths under /mac are
-// mirrored; anything else a Mac app writes to vol: stays session-only.
-const SYS_DIRS = new Set(["home", "dev", "proc", "tmp"]);
-
 // Structural types for the emscripten module surface we touch (the module
 // itself is a wasm-glue object; we keep the seam narrow and typed). Extends
 // the shared EmscriptenFS (js/emscripten-types.ts) with the IDBFS-mount
-// members this driver additionally calls — writeTree/createFsBridge
-// (js/wasm-fs/index.ts) take the base EmscriptenFS shape.
+// members this driver additionally calls.
 interface EmFS extends EmscriptenFS {
   mount(fs: unknown, opts: object, path: string): void;
   syncfs(populate: boolean, cb: (err: unknown) => void): void;
@@ -94,6 +87,15 @@ interface ExecutorModule {
   HEAPU32: Uint32Array;
   _pc_rootless_table(): number;
   _pc_rootless_ring(): number;
+  /** pc_vfs bridge (#660 Strategy B): byte address of the futex ring in the
+   * shared wasm heap. The host maps `HEAPU8.buffer` here to service /mac. */
+  _pc_vfs_ring(): number;
+  /** Register/drop a guest mount prefix the bridge routes to the servicer
+   * (#660 run-from-anywhere). Paired with the host servicer's addMount/removeMount. */
+  _pc_vfs_mount(prefixPtr: number): void;
+  _pc_vfs_unmount(prefixPtr: number): void;
+  _malloc(n: number): number;
+  _free(ptr: number): void;
   addRunDependency(id: string): void;
   removeRunDependency(id: string): void;
 }
@@ -157,6 +159,12 @@ export interface ExecutorDriverOptions {
   appLabel?: string;
   appIcon?: string;
   idbfsDir?: string;
+  /** Run-from-anywhere (#660): a READ-ONLY VFS folder to mount as an extra Mac
+   *  volume so a classic app launches IN PLACE (from an ISO, /Network, or
+   *  /Home/Documents) without being copied into the Mac disk first. `rootDir`
+   *  is its absolute VFS path; it appears guest-side at `prefix` (e.g. "/ext"),
+   *  and a `startupApp` under `rootDir` is translated onto it. */
+  externalMount?: { prefix: string; rootDir: string };
 }
 
 /** The live handle the manager (index.ts) holds per running Mac app. */
@@ -206,10 +214,8 @@ export function createExecutorDriver(
   let module: ExecutorModule | null = null;
   let bootPromise: Promise<void> | null = null;
   let syncTimer: number | null = null;
-  let mirror: ReturnType<typeof createVfsMirror> | null = null;
+  let macServicer: MacVolumeServicer | null = null;
   let compositor: RootlessCompositor | null = null;
-  let sidecarUnsub: (() => void) | null = null;
-  const sidecarTimers = new Map<string, number>();
   let liveCanvas = canvas;
   let exited = false;
 
@@ -233,101 +239,12 @@ export function createExecutorDriver(
     forks?: { rsrc?: Blob } | null;
   }
 
-  // ── BasiliskII sidecar translation (phase 3 plan B; see
-  //    js/vfs/plugins/classic-mac/basilisk-sidecars.ts) ──
-  // A record's Mac xattrs (macType/macCreator/finderFlags + forks.rsrc)
-  // cross into the guest as `.finf/<Name>` + `.rsrc/<Name>` helper
-  // files, which Executor's local volume reads natively and hides from
-  // the HFS view. Host-side, sidecars never become records: guest
-  // writes to them fold back into the owning record's fields.
-
-  // Walk the Mac folder's records and materialize sidecar seed files
-  // (mirror-relative paths; writeTree creates the implied helper dirs).
-  async function collectSidecarFiles(
-    vfs: VfsModule,
-  ): Promise<{ path: string; bytes: Uint8Array }[]> {
-    const out: { path: string; bytes: Uint8Array }[] = [];
-    const walk = async (dir: string, rel: string): Promise<void> => {
-      const kids = (await vfs.list(dir).catch(() => [])) as MacEntry[];
-      for (const k of kids) {
-        const krel = rel ? rel + "/" + k.name : k.name;
-        if (k.type === "folder") {
-          await walk(k.path, krel);
-          continue;
-        }
-        const hasFinf = typeof k.macType === "string" && typeof k.macCreator === "string";
-        const rsrc = k.forks?.rsrc;
-        const hasRsrc = rsrc instanceof Blob && rsrc.size > 0;
-        if (!hasFinf && !hasRsrc) continue;
-        const sc = sidecarPathsFor(krel);
-        if (hasFinf) {
-          out.push({
-            path: sc.finf,
-            bytes: encodeFInfo({
-              macType: k.macType!, // guaranteed by hasFinf
-              macCreator: k.macCreator!,
-              finderFlags: k.finderFlags ?? 0,
-            }),
-          });
-        }
-        if (hasRsrc) {
-          out.push({ path: sc.rsrc, bytes: new Uint8Array(await rsrc.arrayBuffer()) });
-        }
-      }
-    };
-    await walk(USER_DIR, "");
-    return out;
-  }
-
-  // Debounced per-(owner,kind) fold of a guest-written sidecar into the
-  // owning record. `readSidecar` reads the sidecar's current guest
-  // bytes (null = deleted).
-  function scheduleSidecarFold(
-    vfs: VfsModule,
-    ownerRel: string,
-    kind: "rsrc" | "finf",
-    readSidecar: () => Uint8Array | null,
-  ): void {
-    const key = kind + ":" + ownerRel;
-    const prev = sidecarTimers.get(key);
-    if (prev !== undefined) clearTimeout(prev);
-    sidecarTimers.set(
-      key,
-      window.setTimeout(() => {
-        sidecarTimers.delete(key);
-        void (async () => {
-          const ownerPath = USER_DIR + "/" + ownerRel;
-          const rec = await vfs.stat(ownerPath).catch(() => null);
-          if (!rec || rec.type === "folder") return; // no owner (yet) — skip
-          const bytes = readSidecar();
-          if (kind === "rsrc") {
-            const forks: Record<string, Blob> = {};
-            for (const [name, blob] of Object.entries(rec.forks || {})) {
-              if (blob instanceof Blob) forks[name] = blob;
-            }
-            if (bytes && bytes.length) {
-              // Copy off the (possibly SAB-backed) guest view before
-              // wrapping in a Blob.
-              const copy = new Uint8Array(bytes.length);
-              copy.set(bytes);
-              forks.rsrc = new Blob([copy]);
-            } else {
-              delete forks.rsrc;
-            }
-            await vfs
-              .patch(ownerPath, { forks: Object.keys(forks).length ? forks : null })
-              .catch((e: unknown) => console.warn("[executor] rsrc fold failed:", ownerRel, e));
-          } else {
-            const info = decodeFInfo(bytes);
-            if (!info) return; // deleted/garbled finf — keep prior fields
-            await vfs
-              .patch(ownerPath, info)
-              .catch((e: unknown) => console.warn("[executor] finf fold failed:", ownerRel, e));
-          }
-        })();
-      }, 300),
-    );
-  }
+  // The BasiliskII sidecar translation — a record's Mac xattrs
+  // (macType/macCreator/finderFlags + forks.rsrc) crossing into the guest as
+  // `.finf/<Name>` + `.rsrc/<Name>` helper files — now lives in the servicer
+  // backing (js/apps/executor/mac-volume-backing.ts), SYNTHESIZED on read and
+  // folded on write. The old host-side seed + push + debounced fold (#660
+  // Strategy B) are gone: the /mac volume reads live through the servicer.
 
   // SDL registers its DOM mouse/keyboard listeners on the canvas element.
   // Swapping in a clone drops every one of them in a single node replace.
@@ -365,10 +282,11 @@ export function createExecutorDriver(
     }
     compositor?.dispose();
     compositor = null;
-    // The wasm has exited — do NOT touch the FS (mirror flush / syncfs would
-    // proxy onto the dead thread). Just drop the references; the module is
-    // gone.
-    mirror = null;
+    // The wasm has exited — do NOT touch the FS (syncfs would proxy onto the
+    // dead thread). Stop the servicer (main-side only, no FS touch) and drop
+    // the references; the module is gone.
+    macServicer?.stop();
+    macServicer = null;
     module = null;
     bootPromise = null;
     // Defer out of the wasm exit call stack (we're invoked from inside the
@@ -379,98 +297,52 @@ export function createExecutorDriver(
     if (onExit) setTimeout(onExit, 0);
   }
 
-  // The shared bridge is FS-root-relative; the mirror wants paths relative
-  // to the Mac folder. Confine + remap everything to the /mac subtree.
-  function setupMirror(m: ExecutorModule, vfs: VfsModule): void {
-    const raw = createFsBridge(m.FS, { sysDirs: SYS_DIRS });
-    const sub = (rel: string): string => GUEST_PREFIX + rel;
-    const strip = (p: string | null | undefined): string | null =>
-      typeof p === "string" && p.startsWith(GUEST_PREFIX) ? p.slice(GUEST_PREFIX.length) : null;
+  // Stand up the /mac sync-VFS servicer on the browser-main thread (#660
+  // Strategy B): it maps the guest's shared wasm heap at `_pc_vfs_ring()` and
+  // services the pthread's `_pc_vfs_*` file calls against the real VFS, live —
+  // replacing the two-way createVfsMirror. `vfs.subscribe` invalidation makes
+  // Filer-side edits visible on the guest's next read; sidecars synthesize
+  // from records in the backing, so there is no push. Started in preRun so it
+  // is live before main()'s MacVolumes scan touches /mac.
+  function startMacServicer(m: ExecutorModule, vfs: VfsModule): void {
+    const ringAddr = m._pc_vfs_ring();
+    // Marshal a JS string into a fresh wasm-heap C string for the mount export
+    // (_malloc/_free are exported; strings can't cross the boundary directly).
+    const withCString = (fn: (ptr: number) => void, s: string): void => {
+      const bytes = new TextEncoder().encode(s + "\0");
+      const ptr = m._malloc(bytes.length);
+      m.HEAPU8.set(bytes, ptr);
+      try {
+        fn(ptr);
+      } finally {
+        m._free(ptr);
+      }
+    };
+    const external = opts.externalMount;
+    const initial: MacMount[] = [{ prefix: GUEST_DIR, rootDir: USER_DIR }];
+    if (external)
+      initial.push({ prefix: external.prefix, rootDir: external.rootDir, readOnly: true });
 
-    mirror = createVfsMirror({
-      vfsDir: USER_DIR,
-      bridge: {
-        readFile: (rel: string) => raw.readFile(sub(rel)),
-        writeFile: (rel: string, bytes: Uint8Array) => raw.writeFile(sub(rel), bytes),
-        mkdir: (rel: string) => raw.mkdir(sub(rel)),
-        removePath: (rel: string) => raw.removePath(sub(rel)),
-        dirExists: (rel: string) => raw.dirExists(sub(rel)),
+    macServicer = createMacVolumeServicer(vfs as unknown as SubscribableMacVfs, {
+      mounts: initial,
+      ring: {
+        buffer: m.HEAPU8.buffer as SharedArrayBuffer,
+        byteOffset: ringAddr,
+        byteLength: DATA_OFFSET + PC_VFS_DATA_BYTES,
       },
-      isLive: () => !!module,
     });
-
-    // Outbound: forward only /mac mutations, re-rooted for the mirror.
-    // Sidecar paths (.rsrc/.finf helper files) never reach the mirror —
-    // they fold into the owning record's xattrs instead, so no `.rsrc`
-    // folder or `%`-style artifact ever becomes a host record.
-    interface Change {
-      kind: "write" | "delete" | "move";
-      path?: string;
-      from?: string | null;
-      to?: string | null;
+    // Tell the guest bridge which prefixes to route, and drop an empty MEMFS
+    // placeholder dir for each so the guest's Browser lists the mount at "/"
+    // (descending into it hits the live bridge). main()'s scan + a startupApp
+    // resolution touch these paths, so register before main() runs.
+    for (const mnt of initial) {
+      withCString((p) => m._pc_vfs_mount(p), mnt.prefix);
+      try {
+        m.FS.mkdir(mnt.prefix);
+      } catch {
+        /* already present */
+      }
     }
-    const routeSidecar = (rel: string, kind: "write" | "delete"): boolean => {
-      const sc = sidecarOwnerOf(rel);
-      if (!sc) return false;
-      if ("owner" in sc) {
-        scheduleSidecarFold(vfs, sc.owner, sc.kind, () =>
-          kind === "delete" ? null : raw.readFile(sub(rel)),
-        );
-      }
-      return true; // sidecar (or the helper dir itself): swallow
-    };
-    raw.installTracking((c: Change) => {
-      if (c.kind === "move") {
-        const from = strip(c.from);
-        const to = strip(c.to);
-        // A move touching a sidecar folds both endpoints (delete-at-from,
-        // write-at-to); ordinary moves forward to the mirror.
-        const fromSc = from ? routeSidecar(from, "delete") : false;
-        const toSc = to ? routeSidecar(to, "write") : false;
-        if (fromSc || toSc) return;
-        if (from || to) mirror?.onChange({ kind: "move", from, to });
-        return;
-      }
-      const path = strip(c.path);
-      if (!path) return;
-      if (routeSidecar(path, c.kind)) return;
-      mirror?.onChange({ kind: c.kind, path });
-    });
-
-    mirror.install(); // inbound: Filer-side changes → live FS
-
-    // Inbound sidecars: a Filer/plugin-side change to a record's Mac
-    // xattrs pushes fresh .finf/.rsrc files into the running guest
-    // (bridge writes are suppression-wrapped, so nothing echoes back).
-    const pushSidecars = async (path: string): Promise<void> => {
-      const rel = path.slice(USER_DIR.length + 1);
-      if (!rel || rel.includes("/.")) return;
-      const sc = sidecarPathsFor(rel);
-      const rec = (await vfs.stat(path).catch(() => null)) as MacEntry | null;
-      if (!rec || rec.type === "folder") {
-        raw.removePath(sub(sc.rsrc));
-        raw.removePath(sub(sc.finf));
-        return;
-      }
-      if (typeof rec.macType === "string" && typeof rec.macCreator === "string") {
-        raw.writeFile(
-          sub(sc.finf),
-          encodeFInfo({
-            macType: rec.macType,
-            macCreator: rec.macCreator,
-            finderFlags: rec.finderFlags ?? 0,
-          }),
-        );
-      }
-      const rsrc = rec.forks?.rsrc;
-      if (rsrc instanceof Blob && rsrc.size > 0) {
-        raw.writeFile(sub(sc.rsrc), new Uint8Array(await rsrc.arrayBuffer()));
-      }
-    };
-    sidecarUnsub = vfs.subscribe(USER_DIR + "/", (evt: { path: string }) => {
-      if (!module) return;
-      void pushSidecars(evt.path).catch(() => {});
-    });
   }
 
   // One-time migration: a pre-#632 install's /Home/Mac moves (inode-
@@ -503,23 +375,12 @@ export function createExecutorDriver(
       await migrateLegacyMacDir().catch((e: unknown) =>
         console.warn("[executor] /Home/Mac migration failed:", e),
       );
-      // Read the user's Mac files up front so preRun can write them
-      // synchronously. ensure:true creates the Mac folder on first launch
-      // so the drop-folder is discoverable in Filer.
-      const userFiles = await readVfsTree(USER_DIR, { ensure: true }).catch((e: unknown) => {
-        console.warn("[executor]", USER_DIR, "import failed:", e);
-        return [] as { path: string; bytes: Uint8Array }[];
-      });
-      // Records carrying Mac xattrs seed .finf/.rsrc sidecars alongside
-      // their data forks, so the guest sees real type/creator + forks.
+      // No bulk seed: the guest reads /mac live through the servicer. Just make
+      // sure the Mac folder + the disk-image drop folder EXIST in the VFS (so
+      // the drop folders are discoverable in Filer and the MacVolumes scan
+      // finds them through the servicer).
       const vfsMod: VfsModule = await import("../../vfs/index.ts");
-      const sidecars = await collectSidecarFiles(vfsMod).catch((e: unknown) => {
-        console.warn("[executor] sidecar seed failed:", e);
-        return [] as { path: string; bytes: Uint8Array }[];
-      });
-      userFiles.push(...sidecars);
-      // The disk-image drop folder must exist so it's discoverable in Filer
-      // and present in the guest for the MacVolumes scan.
+      await ensureVfsDir(USER_DIR).catch(() => {});
       await ensureVfsDir(DISKS_DIR).catch(() => {});
 
       const factory = (await import("../../../vendor/executor/executor.mjs")) as unknown as {
@@ -553,8 +414,17 @@ export function createExecutorDriver(
       // in-guest yet — that needs an engine-side pending-launch hook; the
       // app side only sets this when Executor is cold-booting.)
       const startVfs = opts.startupApp?.() ?? null;
+      const ext = opts.externalMount;
       if (startVfs && (startVfs === USER_DIR || startVfs.startsWith(USER_DIR + "/"))) {
         args.push(GUEST_DIR + startVfs.slice(USER_DIR.length));
+      } else if (
+        startVfs &&
+        ext &&
+        (startVfs === ext.rootDir || startVfs.startsWith(ext.rootDir + "/"))
+      ) {
+        // Run-from-anywhere (#660): a startup app in the external read-only mount
+        // resolves at its guest prefix (e.g. /Home/Documents/Game.app → /ext/Game.app).
+        args.push(ext.prefix + startVfs.slice(ext.rootDir.length));
       }
 
       const config = {
@@ -586,6 +456,15 @@ export function createExecutorDriver(
             // volumes (boot scan + the Check For Disk rescan). The instance's
             // own images dir stays first so IDBFS-side images still work.
             m.ENV.MacVolumes = idbfsDir + "/images:" + GUEST_DISKS;
+            // localStorage["cb.executor.vfsDebug"]="1" → the pc_vfs shim
+            // (vendor/executor/pc_vfs/pc_vfs_bridge.cpp) narrates every /mac
+            // libc call it routes ([pc-vfs] lines), for diagnosing the bridge.
+            try {
+              if (globalThis.localStorage?.getItem("cb.executor.vfsDebug") === "1")
+                m.ENV.PC_VFS_DEBUG = "1";
+            } catch {
+              /* storage disabled */
+            }
 
             // Persist the instance's System Folder / prefs / cnidmap in IDBFS.
             // Restore must complete before main() — hold the runtime on a
@@ -599,14 +478,12 @@ export function createExecutorDriver(
               m.removeRunDependency("executor-idbfs");
             });
 
-            // User files → vol:/mac (Disks/ subtree included — the boot
-            // MacVolumes scan needs the images present before main()).
-            writeTree(m.FS, GUEST_DIR, userFiles);
-            try {
-              m.FS.mkdir(GUEST_DISKS);
-            } catch {
-              /* already exists (seeded above) */
-            }
+            // Stand up the /mac servicer BEFORE main()'s MacVolumes scan (and
+            // any InitPaths /mac access): the guest reads /mac live through
+            // the pc_vfs ring, no bulk seed into MEMFS. The Mac + Disks folders
+            // already exist in the VFS (ensureVfsDir above), so the scan finds
+            // them through the servicer.
+            startMacServicer(m, vfsMod);
           },
         ],
         print: (t: string) => console.log("[executor]", t),
@@ -641,10 +518,6 @@ export function createExecutorDriver(
         compositor = createRootlessCompositor(module, { group, appLabel, appIcon });
         compositor.start();
       }
-
-      // Live two-way Mac-folder ↔ vol:/mac mirror. Installed after boot so
-      // the preRun seed isn't echoed back out as guest writes.
-      setupMirror(module, vfsMod);
 
       // Periodic pref flush (cheap: IDBFS diffs mtimes).
       syncTimer = window.setInterval(() => {
@@ -681,21 +554,12 @@ export function createExecutorDriver(
 
     compositor?.dispose();
     compositor = null;
-    sidecarUnsub?.();
-    sidecarUnsub = null;
-    for (const t of sidecarTimers.values()) clearTimeout(t);
-    sidecarTimers.clear();
     suppressTeardownErrors(2500);
-    // Flush the mirror BEFORE the threads die — capture reads off the live FS.
-    const mm = mirror;
-    mirror = null;
-    if (mm) {
-      try {
-        await mm.dispose();
-      } catch (e) {
-        console.warn("[executor] mirror flush failed:", e);
-      }
-    }
+    // Stop the /mac servicer (main-side: unsubscribe + wake any parked wait so
+    // terminateAllThreads doesn't leave the pthread blocked). Writes already
+    // landed live through the ring — there is no mirror flush to run.
+    macServicer?.stop();
+    macServicer = null;
     try {
       await flush(m); // final pref persist before the threads die
     } catch (e) {

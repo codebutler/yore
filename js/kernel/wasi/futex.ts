@@ -39,7 +39,12 @@ const dec = new TextDecoder();
 const HEADER_SLOTS = 9;
 export const DATA_OFFSET = HEADER_SLOTS * 4; // bytes
 
-const I_TURN = 0; // whose turn: TURN_WORKER | TURN_SERVICER (the futex slot)
+// I_TURN + the TURN_* values are exported so a main-side drain loop can park on
+// the futex slot with Atomics.waitAsync (the Executor servicer, #660 Strategy B):
+// waitAsync(ctrl, I_TURN, TURN_WORKER) resolves when the guest pthread flips the
+// slot to TURN_SERVICER and notifies. The terminal drives service() off a worker
+// 'go' message instead, so this is purely additive — no change to that contract.
+export const I_TURN = 0; // whose turn: TURN_WORKER | TURN_SERVICER (the futex slot)
 const I_OP = 1; // OP.*
 const I_STATUS = 2; // 0 ok, else errno number
 const I_REQ_LEN = 3; // request path byte length (in data region)
@@ -49,8 +54,8 @@ const I_ARG_LEN = 6; // op arg: read length / write data length / truncate size
 const I_WROTE = 7; // write result: bytes written
 const I_SIGNAL = 8; // pending-signal cell (#180): host stores a signo, guest polls
 
-const TURN_WORKER = 0;
-const TURN_SERVICER = 1;
+export const TURN_WORKER = 0;
+export const TURN_SERVICER = 1;
 
 export const OP = {
   STAT: 1,
@@ -162,12 +167,22 @@ export function createSab(dataBytes = DEFAULT_DATA_BYTES) {
   return new SharedArrayBuffer(DATA_OFFSET + dataBytes);
 }
 
-/** Map a (shared or plain) ArrayBuffer to the header + data views. */
-export function viewsOf(buffer: SharedArrayBuffer | ArrayBuffer) {
+/** Map a (shared or plain) ArrayBuffer to the header + data views. `byteOffset`
+ * + `byteLength` carve a ring out of a LARGER buffer — used when the ring lives
+ * inside a guest's shared wasm heap (Executor's `/mac` bridge, #660 Strategy B:
+ * the whole `wasmMemory` is the SharedArrayBuffer, and the ring is a fixed
+ * region at `_pc_vfs_ring()`), rather than a standalone `createSab`. Defaults
+ * reproduce the whole-buffer mapping the terminal uses. `byteOffset` must be
+ * 4-aligned (Int32Array). */
+export function viewsOf(
+  buffer: SharedArrayBuffer | ArrayBuffer,
+  byteOffset = 0,
+  byteLength = buffer.byteLength - byteOffset,
+) {
   return {
-    ctrl: new Int32Array(buffer, 0, HEADER_SLOTS),
-    data: new Uint8Array(buffer, DATA_OFFSET),
-    capacity: buffer.byteLength - DATA_OFFSET,
+    ctrl: new Int32Array(buffer, byteOffset, HEADER_SLOTS),
+    data: new Uint8Array(buffer, byteOffset + DATA_OFFSET, byteLength - DATA_OFFSET),
+    capacity: byteLength - DATA_OFFSET,
   };
 }
 
@@ -1058,13 +1073,17 @@ export function createServicer(
     forkPipeline?: (blocks: Uint8Array[], bg: number) => Promise<number>;
     stdoutWrite?: (bytes: Uint8Array) => void | Promise<void>;
     stdinReadable?: (ms: number) => Promise<boolean>;
+    // Ring carved out of a larger buffer (Executor's /mac bridge maps the ring
+    // into the guest's shared wasm heap at `_pc_vfs_ring()`); default 0/whole.
+    byteOffset?: number;
+    byteLength?: number;
     /** Net bridge for SOCK_* / RESOLVE (curl/wget/nslookup). When absent, those
      * ops fail with ENOSYS so a net program reports "connection failed" rather
      * than hanging. */
     net?: NetHandlers;
   } = {},
 ) {
-  const v = viewsOf(sab);
+  const v = viewsOf(sab, opts.byteOffset ?? 0, opts.byteLength);
   const net = opts.net;
   const readStdin = opts.stdin;
   const getWinsize = opts.winsize;

@@ -283,7 +283,9 @@ capability staging — every consumer gets full live read+write.
    `vendor/executor/patches/` source patch. **This is what unblocks #660**: a live
    read-through `/mac` makes mounting an app's *containing* folder — an ISO,
    `/Network` peer, `/Home/Documents` — as an extra read-only volume cheap, so a
-   Mac app runs in place with no relocation.
+   Mac app runs in place with no relocation. ⏳ **JS half built + tested**
+   (`mac-volume-backing.ts` + `mac-volume-servicer.ts`, see § Executor Status);
+   the C++ backend + rebuild + wire-in + mirror deletion are the remaining half.
 7. **DOOM** — nothing to fix. Its guest FS is read-only and one-shot (WADs into
    MEMFS at `preRun`, no write-back, no live mirror), so there is no mirror to
    remove and no divergence to cure. It's PROXY_TO_PTHREAD (Strategy B class), so
@@ -420,6 +422,35 @@ This reuses the exact SAB+seqlock seam Executor's **rootless compositor already
 proves in-tree** (`rootless-window.ts` reads the guest's shared-heap snapshot
 table cross-thread — `wasmMemory` is already a `SharedArrayBuffer` under pthreads).
 
+**Status — the JS half (step 3) is built + bun-tested; the C++ half (steps 1–2)
++ rebuild remain.** Two new DOM-free modules ship the browser-main servicer, all
+`vfsSyncBacking`/`createServicer`-shaped, ready for the rebuilt engine's `pc_vfs`
+client to drive:
+
+- `js/apps/executor/mac-volume-backing.ts` — the **sidecar-aware backing**. Wraps
+  `vfsSyncBacking(vfs, "/mac")` for ordinary files and SYNTHESIZES the `.finf`
+  (16-byte FInfo) / `.rsrc` (resource fork) helper files Executor's local volume
+  probes, straight off the owning record's Mac xattrs + `forks.rsrc`. Guest writes
+  to a sidecar accumulate (read-modify-write, no close op on the wire) and fold
+  back into the record via `vfs.patch` after a 300ms debounce — exactly the
+  mirror's `scheduleSidecarFold`, now one-directional. **The entire inbound seed
+  (`collectSidecarFiles`) + push (`pushSidecars` + `vfs.subscribe`) machinery of
+  the mirror driver disappears**: a Filer-side xattr edit is simply visible on the
+  guest's next read. Bun-tested (synthesis, read-your-write, chunk-coalesced fold,
+  remove/truncate, and behind the real `createServicer` transport).
+- `js/apps/executor/mac-volume-servicer.ts` — `createMacVolumeServicer(vfs)`: owns
+  the SAB, wires the backing + `createServicer`, drains with `Atomics.waitAsync`
+  (legal on browser-main — never blocks), and `vfs.subscribe`s the mount for
+  read-cache invalidation. `stop()` unsubscribes + wakes any parked waiter
+  (teardown discipline). Exports `serviceOnce()` for the non-waitAsync path/tests.
+
+Both are **NOT yet wired into `executor-window.ts`** — the running engine has no
+`pc_vfs` hooks until the rebuild, so it stays on `createVfsMirror`. Wiring
+`createMacVolumeServicer` in and deleting the `/mac` mirror is the rebuild PR
+(the `I_TURN`/`TURN_WORKER`/`TURN_SERVICER` protocol constants are now exported
+from `futex.ts` for the drain loop). Landing the JS half first keeps each half
+reviewable on its own — the same discipline the DOSBox port followed.
+
 **Cost & risks (honest):**
 - **Requires a C++ source patch + emscripten rebuild** (a
   `vendor/executor/patches/` source patch like pcbridge/executor-main —
@@ -437,9 +468,11 @@ table cross-thread — `wasmMemory` is already a `SharedArrayBuffer` under pthre
 
 ## What gets deleted when the last consumer migrates
 
-- `createVfsMirror` (the whole two-way live mirror) — `js/wasm-fs/index.ts`
-  (still used by DOSBox/Executor + Wine's legacy main-thread runner until those
-  migrate).
+- `createVfsMirror` (the whole two-way live mirror) — `js/wasm-fs/index.ts`.
+  **Executor is now its ONLY remaining consumer** (`executor-window.ts` — DOSBox
+  migrated to Strategy A, Wine's legacy main-thread runner was retired). The
+  Strategy-B servicer that replaces it is built + tested (`mac-volume-*.ts`);
+  deleting `createVfsMirror` happens when the Executor rebuild wires it in.
 - ✅ Wine's **worker-runner** `mirror.ts` write-back (the `mirror-ops` protocol +
   `persistMirrorOps` call) — replaced by `live-fs.ts`'s synchronous write-through
   (`mirror.ts` itself stays for the legacy main-thread runner).

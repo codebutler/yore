@@ -110,8 +110,6 @@
     "js/apps/chopper/lobby.ts",
     "js/apps/egg/alerts.ts",
     "js/apps/egg/sounds.ts",
-    "js/apps/amp/backend-hybrid.ts",
-    "js/apps/amp/backend-soundfont.ts",
     "js/apps/arkanoid/game.ts",
     "js/apps/asteroids/game.ts",
     "js/apps/chopper/render.ts",

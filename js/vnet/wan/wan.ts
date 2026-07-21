@@ -11,7 +11,27 @@
 
 import { Slirp, type WanCtx, type TCPConnection, type UdpDatagram } from "./slirp.ts";
 import { UdpConntrack } from "./udp.ts";
-import { dbg } from "./debug.ts";
+import { dbg, wanDebugEnabled } from "./debug.ts";
+
+/** Cheap L2/L3/L4 summary of a frame the wan tap received (guest → wan). Only
+ *  built when wanDebug is on — traces whether a guest's off-LAN SYN actually
+ *  reaches the slirp (vs. dying in the bridge before it). */
+function wanRxSummary(f: Uint8Array): string {
+  if (f.length < 14) return `${f.length}B`;
+  const dmac = Array.from(f.subarray(0, 6), (b) => b.toString(16).padStart(2, "0")).join(":");
+  const et = (f[12] << 8) | f[13];
+  if (et === 0x0806) return `ARP → dmac ${dmac}`;
+  if (et !== 0x0800) return `0x${et.toString(16)} → dmac ${dmac}`;
+  const proto = f[14 + 9];
+  const dip = `${f[14 + 16]}.${f[14 + 17]}.${f[14 + 18]}.${f[14 + 19]}`;
+  const l4 = 14 + (f[14] & 0x0f) * 4;
+  if (proto === 6 || proto === 17) {
+    const dp = (f[l4 + 2] << 8) | f[l4 + 3];
+    const flags = proto === 6 ? ` flags 0x${f[l4 + 13].toString(16)}` : "";
+    return `${proto === 6 ? "TCP" : "UDP"} → ${dip}:${dp}${flags} dmac ${dmac}`;
+  }
+  return `proto ${proto} → ${dip} dmac ${dmac}`;
+}
 import {
   WispClient,
   WISP_CLOSE,
@@ -163,7 +183,10 @@ export function enableWan(tap: WanTap, cfg: WanConfig, deps: WanDeps = {}): WanH
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
-        if (value) slirp.handleFrame(value);
+        if (value) {
+          if (wanDebugEnabled()) dbg("wan tap rx", wanRxSummary(value));
+          slirp.handleFrame(value);
+        }
       }
     } catch {
       // reader cancelled on disable, or the tap errored — either way, stop.

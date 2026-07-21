@@ -1,35 +1,34 @@
 // dosbox-window.ts — the DOM-owning driver for DOSBox. The toolkit view
 // (view.ts) builds the black stage host and hands it here via `.hostEl()`;
 // everything that genuinely needs DOM — the emulator <canvas>, the boot/error
-// overlays, the SDL canvas refocus, and the boot/reboot + two-way VFS-mirror
-// lifecycle — lives here. Same seam as cam/cam-window.ts + machines/screen-host:
-// a typed `.ts` driver reached from index.ts. DOM-typed: checked with the real
-// `dom` lib by tsconfig.drivers.json (whose `files` list also exempts it from
-// the no-DOM gate), zero `any` — the `.hostEl()` element arrives as `unknown`
-// and is cast once. engine.ts is also a DOM-typed driver (its real
-// exported types — FsBridge/DosProgram/DosMount — are imported here instead
-// of being redeclared).
+// overlays, the SDL canvas refocus, and the boot/reboot lifecycle — lives here.
+// Same seam as cam/cam-window.ts + machines/screen-host: a typed `.ts` driver
+// reached from index.ts. DOM-typed: checked with the real `dom` lib by
+// tsconfig.drivers.json (whose `files` list also exempts it from the no-DOM
+// gate), zero `any` — the `.hostEl()` element arrives as `unknown` and is cast
+// once. The actual emulator lives OFF-thread now: engine.ts spawns the worker,
+// transfers the canvas, and runs the sync-VFS servicer; this driver just owns
+// the window chrome + boot/reboot. It imports engine.ts's real `DosProgram` type.
 //
-// Launched from the Start menu it mounts a persistent C: drive backed by the VFS
-// folder /Home/Library/DOS (seeded at boot, mirrored live both ways via the
-// shared js/wasm-fs createVfsMirror). Opened on a DOS program it instead boots a
-// transient C: with just that file mounted — no write-through. DOSBox's wasm is
-// single-instance, so any (re)boot tears down the live session and starts fresh
-// in the same window (swapping in a clean canvas to drop SDL's old listeners).
+// Launched from the Start menu it mounts a persistent C: drive that is a LIVE
+// VFSFS view of /Home/Library/DOS: the emulator runs in a worker and its guest
+// FS syscalls are serviced synchronously against pc's VFS over a SharedArrayBuffer
+// (js/apps/dosbox/engine.ts), so writes stream straight through — no bulk copy,
+// no two-way mirror. Opened on a DOS program it instead boots a transient C: with
+// just that file mounted — no write-through. DOSBox's wasm is single-instance, so
+// any (re)boot tears down the live session and spawns a fresh worker in the same
+// window (swapping in a clean canvas so the old OffscreenCanvas transfer is gone).
 
 import { readBlob } from "../../vfs/index.ts";
-import { readVfsTree, createVfsMirror } from "../../wasm-fs/index.ts";
 import { WINDOW_SEL } from "../../window-manager/window-el.ts";
-import type { FsBridge, DosProgram as BootProgram, DosMount } from "./engine.ts";
-
-// The VFS folder that backs the persistent C: drive.
-const DOS_DIR = "/Home/Library/DOS";
+import type { DosProgram as BootProgram } from "./engine.ts";
 
 // The classic template.html stage, verbatim (SDL/emscripten looks the canvas up
 // by id; keep it stable).
 const STAGE_HTML = `
   <div class="dosbox-stage" data-state="idle">
-    <canvas class="dosbox-canvas" id="dosbox-canvas" width="640" height="400"></canvas>
+    <canvas class="dosbox-canvas" id="dosbox-canvas" width="640" height="400"
+            tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
     <div class="dosbox-overlay" data-when="idle">
       <span class="px-icon px-computer dosbox-bigicon"></span>
       <p class="dosbox-msg">Booting DOSBox…</p>
@@ -92,24 +91,7 @@ export function createDosboxDriver(
   ensureStyles(host);
   host.innerHTML = STAGE_HTML;
 
-  // Write-through state for the persistent mount. `persistent` gates mirroring
-  // so a transient single-file boot never touches DOS_DIR.
-  let persistent = false;
-  let mirror: ReturnType<typeof createVfsMirror> | null = null; // current session's VFS mirror
-
-  // The engine's fs bridge only exists once a boot completes; the mirror is
-  // created before boot (so no early write is missed), so hand it a late-bound
-  // delegate. Pre-boot flushes just see nulls.
-  const bridgeRef: { current: FsBridge | null } = { current: null };
-  const lazyBridge = {
-    readFile: (rel: string) => bridgeRef.current?.readFile(rel) ?? null,
-    writeFile: (rel: string, bytes: Uint8Array) => bridgeRef.current?.writeFile(rel, bytes),
-    mkdir: (rel: string) => bridgeRef.current?.mkdir(rel),
-    removePath: (rel: string) => bridgeRef.current?.removePath(rel),
-    dirExists: (rel: string) => bridgeRef.current?.dirExists(rel) ?? false,
-  };
-
-  // SDL2 pulls keys off the focused canvas; any pointer activity inside the
+  // SDL pulls keys off the focused canvas; any pointer activity inside the
   // window (titlebar, padding) would steal focus, so re-grab it. Query the
   // canvas live each time — a reboot swaps it. Attach once to the cb-window
   // (found via the shadow host), matching the classic wireUp().
@@ -126,50 +108,33 @@ export function createDosboxDriver(
     win.addEventListener("focusin", refocus, true);
   }
 
-  // (Re)boot the emulator in the window. Exactly one of `program` (transient
-  // single-file/zip) or `mount` (persistent folder) is meaningful.
+  // (Re)boot the emulator in the window. With no `program`, C:\ is the live
+  // VFS-backed persistent drive; with one, a transient in-memory C: holds just
+  // that file/zip. A reboot spawns a fresh worker + a clean canvas (the old
+  // OffscreenCanvas transfer can't be reused).
   async function bootInto({
     program = null,
-    mount = null,
     label,
-  }: {
-    program?: BootProgram | null;
-    mount?: DosMount | null;
-    label?: string;
-  } = {}): Promise<void> {
+  }: { program?: BootProgram | null; label?: string } = {}): Promise<void> {
     const stage = host.querySelector<HTMLElement>(".dosbox-stage");
     let canvas = host.querySelector<HTMLCanvasElement>(".dosbox-canvas");
     if (!stage || !canvas) return;
 
     const engine = await import("./engine.ts");
-    // Flush the outgoing session's pending writes + unhook inbound before the FS
-    // it reads from is torn down.
-    if (mirror) {
-      await mirror.dispose();
-      mirror = null;
-    }
     if (engine.getInstance()) {
       engine.shutdownEngine();
       const fresh = canvas.cloneNode(false) as HTMLCanvasElement;
       canvas.replaceWith(fresh);
       canvas = fresh;
     }
-    bridgeRef.current = null;
-    persistent = !!mount;
-    if (persistent) {
-      mirror = createVfsMirror({
-        vfsDir: DOS_DIR,
-        bridge: lazyBridge,
-        isLive: () => persistent && !!engine.getInstance(),
-        rescan: () => engine.rescanDrive(),
-      });
-    }
     stage.setAttribute("data-state", "idle");
 
     try {
-      await engine.bootEngine({ canvas, program, mount });
-      bridgeRef.current = engine.getInstance()?.bridge ?? null;
-      if (persistent) mirror?.install();
+      await engine.bootEngine({
+        canvas,
+        program,
+        onTitle: (t) => chrome.setTitle("DOSBox — " + t),
+      });
       stage.setAttribute("data-state", "ready");
       chrome.setTitle(label ? "DOSBox — " + label : "DOSBox");
       queueMicrotask(() => canvas.focus({ preventScroll: true }));
@@ -183,21 +148,7 @@ export function createDosboxDriver(
         msg.textContent =
           "DOSBox failed to start: " +
           String((err as { message?: unknown } | null)?.message || err);
-    } finally {
-      if (program && "zipUrl" in program) URL.revokeObjectURL(program.zipUrl);
     }
-  }
-
-  // The persistent-mount payload: /Home/Library/DOS read recursively (created on
-  // first run), with outbound changes routed to whatever mirror the current boot
-  // owns.
-  async function loadMount(): Promise<DosMount> {
-    const files = await readVfsTree(DOS_DIR, { ensure: true });
-    return {
-      files,
-      onChange: (c: unknown) =>
-        mirror?.onChange(c as Parameters<NonNullable<typeof mirror>["onChange"]>[0]),
-    };
   }
 
   async function showDefault(): Promise<void> {
@@ -208,7 +159,7 @@ export function createDosboxDriver(
       queueMicrotask(() => c?.focus({ preventScroll: true }));
       return;
     }
-    await bootInto({ mount: await loadMount() });
+    await bootInto(); // persistent /Home/Library/DOS mount
   }
 
   async function openFile(entryVal: unknown): Promise<void> {
@@ -222,35 +173,28 @@ export function createDosboxDriver(
       blob = await readBlob(entry.path);
     } catch (err) {
       console.warn("[dosbox] read failed:", err);
-      await bootInto({ mount: await loadMount() });
-      return;
-    }
-
-    if (ext === ".zip") {
-      const zipUrl = URL.createObjectURL(blob);
-      await bootInto({ program: { zipUrl }, label: display });
+      await bootInto(); // fall back to the persistent drive
       return;
     }
 
     const bytes = new Uint8Array(await blob.arrayBuffer());
-    const name = toDosName(display);
-    await bootInto({ program: { bytes, name, run: name }, label: display });
+    if (ext === ".zip") {
+      await bootInto({ program: { zipBytes: bytes }, label: display });
+      return;
+    }
+    await bootInto({
+      program: { bytes, name: toDosName(display), run: toDosName(display) },
+      label: display,
+    });
   }
 
   async function teardown(): Promise<void> {
     const engine = await import("./engine.ts").catch(() => null);
-    // Flush pending writes while the FS is still alive, then tear down.
-    if (mirror) {
-      await mirror.dispose().catch((e: unknown) => console.warn("[dosbox] quit flush failed:", e));
-      mirror = null;
-    }
     try {
       engine?.shutdownEngine();
     } catch (e) {
       console.warn("[dosbox] quit teardown failed:", e);
     }
-    bridgeRef.current = null;
-    persistent = false;
   }
 
   return { showDefault, openFile, teardown };

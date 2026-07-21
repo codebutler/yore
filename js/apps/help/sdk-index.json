@@ -2909,9 +2909,16 @@
             "WAN_DNS_UPSTREAM",
             "loadWanPrefs",
             "saveWanPrefs",
+            "looksLikeInternetName",
             "macBytes",
             "ipBytes"
           ]
+        },
+        {
+          "path": "js/vnet/wan/consent.ts",
+          "title": "consent",
+          "blurb": "the on-demand \"Connect to the Internet?\" prompt.",
+          "exports": ["uplinkConsentDecided", "promptUplinkConsent"]
         },
         {
           "path": "js/vnet/wan/debug.ts",

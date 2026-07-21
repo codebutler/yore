@@ -1076,6 +1076,30 @@ export class Widget {
     this.node.toggleClass(name, on);
     return this;
   }
+  /** Imperatively set an inline style property (kebab-case) — the escape valve
+   *  for a `js/` program that needs an ad-hoc property with no fluent method
+   *  (path-bar's `transform`/`overflow`/`scrollbar-width`), so it never reaches
+   *  `.el.style`. Fluent styling is still preferred where a method exists. */
+  style(prop: string, value: string): this {
+    this.node.style(prop, value);
+    return this;
+  }
+  /** Observe this widget's content-box size (ResizeObserver, CSS px); caller
+   *  owns the returned disposer. Lets a program re-pin scroll / re-layout on
+   *  resize without constructing its own observer over `.el`. */
+  observeSize(fn: (w: number, h: number) => void): Dispose {
+    return this.node.observeSize(fn);
+  }
+  /** Horizontal scroll extent / position — the counterpart to the vertical
+   *  scroll already on the handle (path-bar pins its crumb scroller to the
+   *  deepest crumb via `setScrollLeft(scrollWidth())`). */
+  scrollWidth(): number {
+    return this.node.scrollWidth();
+  }
+  setScrollLeft(left: number): this {
+    this.node.setScrollLeft(left);
+    return this;
+  }
   /** Insert `child` before an existing child `ref` (a container pinning a
    *  trailing widget last — Tabs' trailing slot). Defined on the base so it
    *  can reach both widgets' handles across subclasses. */
@@ -1106,8 +1130,27 @@ export class Widget {
     this.node.append(child.node);
   }
   /** Remove every child element (a container rebuilding its contents). */
-  protected clearChildren(): void {
+  /** Remove all children — public so a `js/` program re-rendering a list into a
+   *  toolkit container (version-history's rows/preview panel) never reaches
+   *  `.el.firstChild`/`removeChild`. */
+  clearChildren(): void {
     this.node.clearChildren();
+  }
+  /** The `hidden` DOM property — imperative show/hide for a program toggling a
+   *  panel (the non-reactive counterpart to `bindHidden`). */
+  setHidden(on: boolean): this {
+    this.node.setHidden(on);
+    return this;
+  }
+  isHidden(): boolean {
+    return this.node.isHidden();
+  }
+  /** Write a `data-*` attribute (kebab-cased) — imperative dataset for a program
+   *  stamping a hint a sibling reads back (folder-view's `folderDropPath`), so it
+   *  never reaches `.el.dataset`. */
+  setData(key: string, value: string): this {
+    this.node.setData(key, value);
+    return this;
   }
 
   /** The ONE pointer-drag loop for the toolkit — pointerdown → pointer
@@ -4829,6 +4872,13 @@ export class Input extends Widget {
   selectAll(): this {
     this.field.focus();
     this.field.selectAll();
+    return this;
+  }
+  /** Set the selection/caret range (caret-to-end is `setSelectionRange(n, n)`) —
+   *  the granular counterpart to `selectAll`, for a caller that focuses on its
+   *  own schedule (path-bar's rAF, after the bar attaches). */
+  setSelectionRange(start: number, end: number): this {
+    this.field.setSelectionRange(start, end);
     return this;
   }
   /** Focus + caret-to-end on the next microtask (after the element mounts). */

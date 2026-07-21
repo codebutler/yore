@@ -100,7 +100,6 @@
     "js/apps/wasm4/wasm4-window.ts",
     "js/apps/executor/executor-window.ts",
     "js/apps/executor/rootless-window.ts",
-    "js/apps/wine/wine-window.ts",
     "js/apps/wine/wine-worker-shell.ts",
     "js/apps/wire/browse-window.ts",
     "js/apps/crosshair/index.ts",

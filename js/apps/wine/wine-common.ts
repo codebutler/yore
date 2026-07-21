@@ -1,11 +1,57 @@
-// wine-common.ts — pure, DOM-free helpers shared by BOTH Wine drivers: the
-// legacy main-thread driver (wine-window.ts) and the worker path
-// (worker/guest-main.ts + wine-worker-shell.ts, issue #594). Everything here
-// must stay importable under the no-DOM gate (webworker lib) AND the drivers
-// unit (dom lib): structural types only, no DOM/worker globals at module load.
+// wine-common.ts — pure, DOM-free helpers + shared types for the Wine app's
+// worker runner (worker/guest-main.ts + wine-worker-shell.ts, issue #594) and
+// its DOM-free lifecycle (index.ts). Everything here must stay importable under
+// the no-DOM gate (webworker lib) AND the drivers unit (dom lib): structural
+// types only, no DOM/worker globals at module load.
 
 import type { GuestFs } from "./mirror.ts";
 import type { WineDecorations } from "./settings.ts";
+
+// ── Shared driver surface (formerly in wine-window.ts) ──────────────────────
+// The runner's public types, kept DOM-free so both the worker driver
+// (wine-worker-shell.ts, dom-registered) and the app lifecycle (index.ts,
+// no-DOM) can import them.
+
+export interface WineBootInput {
+  /** Guest-visible exe name, e.g. "calc.exe". */
+  name: string;
+  bytes: Uint8Array;
+  /** The exe's pc-VFS sibling files (rel path from the exe's folder → bytes),
+   *  mapped into the guest as c:\<relpath> for data/DLL lookups. */
+  siblings: Array<{ relPath: string; bytes: Uint8Array }>;
+  /** Extra command line, e.g. "/s" for screensavers. */
+  args?: string;
+  /** GetVersion override some apps need (demo catalog's `winver`). */
+  winver?: number;
+  /** DLL basenames to force-load (beyond import-table detection). */
+  dlls?: string[];
+  /** Writable pc-VFS folder backing the guest C:\ — the program's own folder,
+   *  when writable. Set → live write-through (guest writes/saves land here and
+   *  persist, visible in Filer). Undefined → transient in-memory C:\ only
+   *  (read-only locations, e.g. a mounted disc). */
+  mirrorDir?: string;
+}
+
+export interface WineDriver {
+  boot(input: WineBootInput): Promise<void>;
+  /** pc titlebar × on the primary window. Returns true when translated into
+   *  a guest WM_CLOSE (window stays open until the guest closes); false when
+   *  there's no live guest window and the pc window should just close. */
+  requestClose(): boolean;
+  teardown(): void;
+  isRunning(): boolean;
+}
+
+export interface WineCallbacks {
+  /** Boot-phase status line, shown in the standard progress dialog. */
+  onStatus: (msg: string) => void;
+  /** The first guest window appeared and adopted the primary window — index.ts
+   *  closes the progress dialog and reveals this (until-now hidden) window. */
+  onAdopted: () => void;
+  setTitle: (title: string) => void;
+  /** The primary cb-window element (set by index.ts right after mount). */
+  getPrimaryWin: () => unknown;
+}
 
 export const VENDOR_BASE = "vendor/wine-assembly/";
 

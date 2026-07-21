@@ -135,6 +135,22 @@ const TOOLS_CD_ARGS = [
   "ide-cd,drive=toolscd,bus=ide.1,unit=0",
 ];
 
+// Legacy Windows guests can't drive virtio-net, but Windows 9x/2000 ship an
+// in-box AMD PCnet driver (PCI\VEN_1022&DEV_2000 → "AMD PCNET Family Ethernet
+// Adapter") — the same reason VirtualBox/VMware default old-Windows guests to
+// PCnet. So their derived profiles present `pcnet` instead of virtio-net-pci
+// and enable the vnet bridge; a virtio NIC would just show as an undriven
+// "unknown PCI device". Keyed by the v86/derived profile id. NT4 and older are
+// intentionally omitted — their in-box NIC set differs (DEC 21140 / NE2000) and
+// wants per-guest verification before enabling. Modern guests keep the default
+// virtio-net-pci (they have paravirt drivers).
+const LEGACY_WINDOWS_NIC: Record<string, string> = {
+  windows95: "pcnet",
+  "windows98-boot": "pcnet",
+  "windows-me": "pcnet",
+  "windows2000-boot": "pcnet",
+};
+
 /**
  * Derive QEMU-bootable variants of v86 gallery profiles: entries whose boot
  * medium is exactly ONE image (fda/hda/cdrom) with a direct url+size — no
@@ -177,6 +193,10 @@ export function deriveQemuX86Profiles(v86Profiles: Profile[]): Profile[] {
     // floppy-only DOS guests don't. `opticalDrive` tells qemu.ts to expose the
     // clickable CD indicator + insertCd/ejectCd for this profile.
     const opticalDrive = kind !== "fda";
+    // Old-Windows guests get a NIC they have an in-box driver for (see
+    // LEGACY_WINDOWS_NIC); qemu.ts attaches the -netdev wasm vnet bridge + this
+    // device model when `net` is set. Other derived guests stay networkless.
+    const nicModel = LEGACY_WINDOWS_NIC[p.id];
     out.push({
       id: p.id,
       name: p.name,
@@ -199,6 +219,7 @@ export function deriveQemuX86Profiles(v86Profiles: Profile[]): Profile[] {
         // BASE_ARGS carries `-usb -device usb-tablet` → absolute pointer.
         absPointer: true,
         opticalDrive,
+        ...(nicModel ? { net: true, nicModel } : {}),
       },
     });
   }

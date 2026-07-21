@@ -25,12 +25,14 @@
 // js/app-styles.js are loaded lazily inside loadEngine() instead, cached
 // after first resolution so every call after the very first is instant.
 //
-// The HUD itself is DOM-capable (this file lives at js/, not js/apps/**, so
-// neither the no-DOM gate nor the toolkit-purity gate applies to it) — it
-// builds its chrome from toolkit widgets but freely reaches `.el` for the
-// handful of properties with no fluent setter (custom `--cb-glyph-*`
-// properties, `overflow`, the checkerboard background) instead of routing
-// around the toolkit's `protected set()`.
+// The HUD builds its chrome from toolkit widgets and composes through the
+// widget handle (`.style()` for ad-hoc properties with no fluent setter —
+// custom `--cb-glyph-*` vars, `overflow`, the checkerboard background —
+// `.child()` for appends). It reaches a widget's `.el` in only three
+// deliberate spots, all genuine boundaries: the Surface host (`se`) it
+// attaches its own shadow root to + hit-tests backdrop clicks against, the
+// `shadow.appendChild(panel.el)` mount of the panel INTO that shadow root, and
+// `glyphBox.el` handed to `paintGlyph` (a raw-element DOM service).
 //
 // ── The Surface + shadow + layered-base cascade ──
 // A body-mounted floater built from toolkit widgets loses the cascade
@@ -46,6 +48,10 @@
 
 import { readById, readBlob, readURL, list as vfsList, resolveAlias } from "./vfs/index.ts";
 import { paintGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-glyph.ts";
+// Type-only (erased at compile time — no runtime toolkit import, so the
+// lazy-load boot-graph note above still holds): the render widgets are Widget
+// instances, so setBodyContent can append them through the handle.
+import type { Widget } from "../sdk/gui/toolkit.ts";
 import { detectEntry, type Detection } from "./type-detect.ts";
 import { pushHandler } from "./keyboard.ts";
 import { SCROLLBAR_CSS } from "./base-sheet.ts";
@@ -71,7 +77,7 @@ type QlDetection = Detection;
 
 // A mounted body widget — every renderer returns one of these (toolkit
 // widgets satisfy it structurally).
-type QlWidget = { el: HTMLElement; dispose(): void };
+type QlWidget = Widget;
 
 type Engine = Awaited<ReturnType<typeof loadEngine>>;
 type Shell = {
@@ -226,11 +232,13 @@ async function buildShell(tk: Engine): Promise<Shell> {
   surface.cls("cb-popup"); // hit-test contract — see sdk/gui/menu.ts's header
   surface.cls("cb-ql-backdrop");
   surface.band("modal");
+  surface.style("inset", "0");
+  surface.style("display", "flex");
+  surface.style("align-items", "center");
+  surface.style("justify-content", "center");
+  // Boundary: this module IS a floating-layer host — it attaches its OWN shadow
+  // root to the Surface element and hit-tests backdrop clicks against it.
   const se = surface.el;
-  se.style.inset = "0";
-  se.style.display = "flex";
-  se.style.alignItems = "center";
-  se.style.justifyContent = "center";
   surface.rootCss(BACKDROP_CSS);
   surface.mountToBody();
   // Dismiss on a click landing directly on the dimmed backdrop (the host's
@@ -247,25 +255,24 @@ async function buildShell(tk: Engine): Promise<Shell> {
   panel.color(fg());
   panel.w("min(720px, 80vw)");
   panel.maxH("78vh");
-  panel.el.style.border = `2px solid ${accent()}`;
-  panel.el.style.boxShadow = `0 24px 64px rgb(0 0 0 / 0.25), 8px 8px 0 ${accent(0.18)}`;
+  panel.style("border", `2px solid ${accent()}`);
+  panel.style("box-shadow", `0 24px 64px rgb(0 0 0 / 0.25), 8px 8px 0 ${accent(0.18)}`);
 
   // Structural rules come from .cb-glyph in base.css — only size vars are
   // tuned here (full-bleed 28px icon, larger overlay at -3px), matching the
   // retired css/cb-quick-look.css's `.cb-ql-glyph` block.
   const glyphBox = new Box().cls("cb-glyph");
-  const ge = glyphBox.el;
-  ge.style.setProperty("--cb-glyph-icon", "28px");
-  ge.style.setProperty("--cb-glyph-overlay", "14px");
-  ge.style.setProperty("--cb-glyph-overlay-offset", "-3px");
-  ge.style.setProperty("--cb-glyph-accent", "1");
+  glyphBox.style("--cb-glyph-icon", "28px");
+  glyphBox.style("--cb-glyph-overlay", "14px");
+  glyphBox.style("--cb-glyph-overlay-offset", "-3px");
+  glyphBox.style("--cb-glyph-accent", "1");
 
   const title = new Box().size(18).color(fg()).ellipsis();
   title.lineHeight(1.1);
   const sub = new Box().size(13).color(fg(0.6)).ellipsis();
   sub.lineHeight(1.1);
   const titleWrap = new Box().flexCol();
-  titleWrap.el.style.minWidth = "0";
+  titleWrap.minW(0);
   titleWrap.grow(1);
   titleWrap.children([title, sub]);
 
@@ -283,9 +290,10 @@ async function buildShell(tk: Engine): Promise<Shell> {
   // detect-card wraps), overflowing silently. growAuto() still shrinks
   // (flex-shrink:1) when the panel hits its max-height cap on tall content.
   const body = new Box().p(14).growAuto().minH(120).size(16);
-  body.el.style.overflow = "auto";
+  body.style("overflow", "auto");
 
   panel.children([header, body]);
+  // Boundary: mount the panel INTO the surface's own shadow root.
   shadow.appendChild(panel.el);
   surface.own(() => panel.dispose());
 
@@ -293,6 +301,8 @@ async function buildShell(tk: Engine): Promise<Shell> {
 }
 
 function paintHeader(s: Shell, entry: QlEntry) {
+  // Boundary: paintGlyph / upgradeGlyphWhenDetected are raw-element DOM
+  // services — the glyph box is painted through its element.
   const ge = s.glyphBox.el;
   while (ge.firstChild) ge.removeChild(ge.firstChild);
   if (!paintGlyph(ge, glyphForEntry(entry))) {
@@ -380,7 +390,7 @@ async function swapBody(s: Shell, entry: QlEntry, tk: Engine) {
 
 function setBodyContent(s: Shell, widget: QlWidget) {
   s.bodyContent?.dispose();
-  s.body.el.appendChild(widget.el);
+  s.body.child(widget);
   s.bodyContent = widget;
 }
 
@@ -420,7 +430,7 @@ const MONO_FONT = "'Geist Mono', 'VT323', monospace";
 function buildMetaLine(tk: Engine, text: string) {
   const { Box, fg } = tk;
   const meta = new Box();
-  meta.el.style.alignSelf = "flex-end";
+  meta.style("align-self", "flex-end");
   meta.size(13);
   meta.color(fg(0.55));
   meta.font(MONO_FONT);
@@ -443,11 +453,11 @@ function buildPreviewImg(tk: Engine, url: string) {
   const img = new Img().src(url);
   // Img defaults to fill() (width/height 100%) — override back to the
   // classic "natural size, capped" shape (no forced stretch).
-  img.el.style.width = "auto";
-  img.el.style.height = "auto";
-  img.el.style.maxWidth = "100%";
-  img.el.style.maxHeight = "60vh";
-  img.el.style.background = checkerboardBg(accent);
+  img.style("width", "auto");
+  img.style("height", "auto");
+  img.style("max-width", "100%");
+  img.style("max-height", "60vh");
+  img.style("background", checkerboardBg(accent));
   return img;
 }
 
@@ -530,8 +540,8 @@ function renderDetectionCard(entry: QlEntry, det: QlDetection, tk: Engine) {
     .p(16);
   if (det.icon) {
     const glyph = new Glyph(det.icon).cls("cb-glyph");
-    glyph.el.style.setProperty("--cb-glyph-icon", "40px");
-    glyph.el.style.setProperty("--cb-glyph-accent", "1");
+    glyph.style("--cb-glyph-icon", "40px");
+    glyph.style("--cb-glyph-accent", "1");
     wrap.child(glyph);
   }
   const desc = new Box().size(18).color(fg(0.9)).maxW("60ch");
@@ -617,7 +627,7 @@ async function renderPage(entry: QlEntry, tk: Engine) {
   const wrap = new Box();
   wrap.w("100%");
   wrap.h("60vh");
-  wrap.el.style.display = "flex";
+  wrap.style("display", "flex");
   if (!entry.file) {
     wrap.text("(no source)");
     return wrap;
@@ -639,7 +649,7 @@ async function renderPage(entry: QlEntry, tk: Engine) {
       pre.size(14);
       pre.color(fg(0.92));
       pre.maxH("60vh");
-      pre.el.style.overflow = "auto";
+      pre.style("overflow", "auto");
       pre.w("100%");
       pre.text(text);
       wrap.child(pre);
@@ -655,8 +665,8 @@ async function renderPage(entry: QlEntry, tk: Engine) {
     // src= load if the fetch fails.
     frame.w("100%");
     frame.h("100%");
-    frame.el.style.border = `1px solid ${accent(0.3)}`;
-    frame.el.style.background = "white";
+    frame.style("border", `1px solid ${accent(0.3)}`);
+    frame.style("background", "white");
     try {
       const res = await fetch(entry.file);
       if (!res.ok) throw new Error("HTTP " + res.status);

@@ -24,6 +24,7 @@
 
 import { Box, Widget, accent, bgWindow, type ClickInfo } from "./toolkit.ts";
 import { Surface, computePlacement, type Bounds, type Placement, type ZBand } from "./surface.ts";
+import { viewport } from "../platform/dom.ts";
 
 // Same sdk↔js decoupling seam menu.ts/surface.ts use: reached via runtime
 // dynamic import() so the static module graph has no sdk→js edge.
@@ -141,7 +142,7 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
   surface.mountToBody();
 
   const shadow = surface.el.attachShadow({ mode: "open" });
-  const maxHeight = opts.maxHeight ?? Math.round(window.innerHeight * 0.6);
+  const maxHeight = opts.maxHeight ?? Math.round(viewport().height * 0.6);
   // Border/bg/shadow/font match the classic bordered-floater look every
   // context menu and popup in the OS shares (menu.ts's `mountLevel` container
   // is the identical recipe) — the visual language a listbox floater is
@@ -224,10 +225,7 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
     // getBoundingClientRect, which would report a stale/animated size).
     const w = host.offsetWidth;
     const h = host.offsetHeight;
-    const { left, top } = computePlacement(gapped, w, h, placement, {
-      width: window.innerWidth,
-      height: window.innerHeight,
-    });
+    const { left, top } = computePlacement(gapped, w, h, placement, viewport());
     host.style.left = `${left}px`;
     host.style.top = `${top}px`;
     if (opts.matchWidth) host.style.minWidth = `${anchor.right - anchor.left}px`;

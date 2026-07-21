@@ -210,6 +210,11 @@ export class El {
   setHidden(on: boolean): void {
     this.raw.hidden = on;
   }
+  isHidden(): boolean {
+    // `hidden` is an enumerated attribute (`"" | "until-found" | boolean`);
+    // coerce to the shown/hidden boolean, matching a bare `!el.hidden` read.
+    return !!this.raw.hidden;
+  }
   /** Set a `data-*` attribute via the dataset API — `setData("dockTo", v)`
    *  writes `data-dock-to` (a window frame stamps its identity/dock hints this
    *  way; the WM/cluster code reads them back). */
@@ -470,6 +475,12 @@ export class El {
   setScrollTop(top: number): void {
     this.raw.scrollTop = top;
   }
+  scrollWidth(): number {
+    return this.raw.scrollWidth;
+  }
+  setScrollLeft(left: number): void {
+    this.raw.scrollLeft = left;
+  }
 
   // ── pointer-drag (the one capture loop) ──
   /** pointerdown → pointer capture → per-move samples → pointerup/cancel
@@ -565,4 +576,13 @@ export function createEl(tag: string): El {
  *  (`js/`) module, never from the DOM-free toolkit. */
 export function wrapEl(el: HTMLElement): El {
   return new El(el);
+}
+
+/** The viewport's inner size in CSS pixels — the DOM-free read of
+ *  `window.innerWidth`/`innerHeight`. Popup/overlay code (menus, the floating
+ *  layer, listbox dropdowns) clamps against this to keep from spilling off the
+ *  edge, and hand-rolling `window.innerWidth` at each of those sites is exactly
+ *  the raw-DOM reach this seam exists to absorb. */
+export function viewport(): { width: number; height: number } {
+  return { width: window.innerWidth, height: window.innerHeight };
 }

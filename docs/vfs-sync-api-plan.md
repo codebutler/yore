@@ -191,10 +191,11 @@ three cases, not one:
   byte-identical data so it cannot regress (a one-shot RO import is exactly what
   the seed-vs-mirror split sanctions). Making reads lazy over the client too is a
   possible follow-up on `C:\`, gated on being able to verify the whole Wine game
-  matrix headless. Note this is the **worker runner** (`createWineWorkerDriver`,
-  #594's default); the legacy main-thread runner (`wine-window.ts`,
-  `cb.wine.runner=main`) keeps `createVfsMirror` — its FS can't block, so it
-  can't use the substrate.
+  matrix headless. Wine is now **worker-only** (`createWineWorkerDriver`): the
+  legacy main-thread runner (`wine-window.ts`, `cb.wine.runner=main`) was retired
+  once the worker path stabilized — a main-thread FS can't block on `Atomics.wait`,
+  so it could never use the substrate, and keeping it was the last thing pinning
+  `createVfsMirror` outside Executor.
 
   ✅ **Live `Z:` host drive (follow-up branch):** a *second* drive maps onto
   pc's `/Home`, browsable in place (like real Wine's `Z:` → the unix root), and
@@ -227,7 +228,7 @@ the `js/vfs` servicer stays on main.** Grounded per-engine status:
 | **Wine** | dedicated (classic) worker | ✅ | ~~outbound-only bulk copy + `persistMirrorOps` write-back~~ → **live: synchronous write-through (this branch)** | ✅ done — `wrapVfsWriteThrough` over the client; watchdog handled by counting servicing as liveness |
 | **DOOM** | worker pthread (PROXY_TO_PTHREAD) | ✅ | one-shot RO WAD copy, no write-back | low value (read-only, no live mirror to remove) — optional |
 | **Executor** | **proxied to the main runtime thread** (`PROXY_TO_PTHREAD`) | ⚠️ needs rework | two-way `createVfsMirror` + Mac sidecars | **Strategy B**: native `/mac` volume backend + rebuild (see § Executor) |
-| **DOSBox** | **main thread** (single-threaded classic glue, no SAB/worker) | ❌ | two-way `createVfsMirror` `/Home/Library/DOS`→C:\ | worker-harness port → then **Strategy A** (see § DOSBox); supersedes "keep the mirror" record #115 |
+| **DOSBox** | dedicated worker (js-dos/wdosbox in a Worker) | ✅ | ~~two-way `createVfsMirror` `/Home/Library/DOS`→C:\~~ → **live: VFSFS C:\ over the servicer** | ✅ done — worker-harness port + Strategy A (see § DOSBox); supersedes "keep the mirror" record #115 |
 
 Two engines don't get it for free — and both are **in scope**: the solution must
 work for all six. Each gets its own dedicated section below (grounded by spikes).
@@ -271,11 +272,10 @@ capability staging — every consumer gets full live read+write.
    boot seed (see Strategy C for why). Headless-verified: notepad `File → Save`
    lands live in `/Home/Programs/note.txt`, read straight back from the pc VFS.
    The main-thread runner (legacy escape hatch) stays on `createVfsMirror`.
-5. **DOSBox** — worker-harness port (Strategy A). Two sub-steps: (a) the port to
-   `dosbox-worker.ts` (§ DOSBox), landed + verified as behavior-neutral *first*
-   using a boot-time seed so it's reviewable on its own; (b) swap the seed for a
-   `VFSFS` mount at C:\ and delete `createVfsMirror`. Retires the #115 "keep the
-   mirror" decision.
+5. **DOSBox** — ✅ done (Strategy A). Ported to `dosbox-worker.ts`
+   (`transferControlToOffscreen` + servicer), C:\ remounted onto a `VFSFS` view of
+   `/Home/Library/DOS`, `createVfsMirror` deleted. Retires the #115 "keep the
+   mirror" decision. See § DOSBox for the five worker-specific traps.
 6. **Executor** — Strategy B (§ Executor): the `pc_vfs` C++ volume backend +
    non-proxied `_pc_vfs_*` imports + main-side servicer, replacing
    `createVfsMirror` for `/mac`; sidecar fold/push moves into the servicer;
@@ -291,14 +291,42 @@ capability staging — every consumer gets full live read+write.
    leave the one-shot copy. "Works for all" is satisfied: all six are accounted
    for; five get the live bridge, DOOM needs none.
 
-## § DOSBox: worker-harness port (prerequisite, then Strategy A)
+## § DOSBox: worker-harness port (prerequisite, then Strategy A) — DONE
 
-DOSBox is main-thread-only today: `engine.ts` injects `vendor/dosbox/js-dos.js` as
-a `<script>` and calls `Dos(bootCanvas, …)` on the page canvas. To get a blockable
-FS thread it must move into a dedicated worker — the **exact** move ScummVM already
-made (`js/apps/scummvm/scummvm-worker.ts` + `engine.ts`). It's a harness port, not
-a wasm rebuild (`wdosbox` runs fine single-threaded in a worker). Grounded gap
-list, each tied to its ScummVM analogue:
+**Shipped.** DOSBox now runs off-thread in `js/apps/dosbox/dosbox-worker.ts`;
+`engine.ts` transfers an OffscreenCanvas + spawns the worker + runs the sync-VFS
+servicer; C:\ is a **live VFSFS view of `/Home/Library/DOS`** (no bulk copy, no
+`createVfsMirror` two-way mirror). Verified headless: boots to `C:\>` on the VFS
+drive, and a guest write (`echo … > FILE`) lands in `/Home/Library/DOS` through the
+servicer + read-cache. Five worker-specific traps beyond the ScummVM recipe, each
+cost a headless boot to find:
+
+- **`window` must BE the worker global (`self`), not a stub object.** js-dos evals
+  wdosbox's UMD indirectly (`eval.call(window, src)` → global scope) and the UMD
+  writes its factory to the bare global `exports`, which js-dos reads back as
+  `window.exports.WDOSBOX`. On the main thread `window.exports = {}` makes a global
+  `exports`; a separate `self.window` stub breaks that link → `new WDOSBOX` throws
+  "e is not a constructor". Fix: `self.window = self` + DOM props assigned onto
+  `self`.
+- **The FS-root remount.** js-dos's `main()` hardcodes `-c "mount c ." -c "c:"`
+  (C: = emscripten root `/`, which holds tmp/home/dev/proc — can't remount root).
+  So mount VFSFS at `/vfs` and pass extra args `-c "mount -u c" -c "mount c /vfs
+  -t dir" -c "c:"` that run AFTER, unmounting C: and remounting it onto the VFS
+  drive. No conf hack, no rebuild.
+- **`document.createElement("canvas")` must return a real `OffscreenCanvas`.** SDL1
+  builds intermediate surfaces on created canvases and calls `getContext("2d")`; a
+  fake element with `getContext()→null` crashes `SDL_FillRect` on a null ctx.
+- **The ASYNCIFY `sync_sleep` / setImmediate main-loop use `window.postMessage(msg,
+  "*")` + a same-window "message" echo to yield/resume.** In a worker that throws
+  (2nd arg must be a transfer list). Since `window === self`, intercept the
+  main-thread shape (2nd arg a STRING) and re-dispatch it as a same-context message
+  event with `source === self` — **asynchronously** (`setTimeout 0`): a synchronous
+  echo rewinds ASYNCIFY mid-unwind and hangs.
+- **Synthesize a `keypress` after each printable keydown.** SDL1 reads the character
+  from `savedKeydown.keypressCharCode`, set by the keypress a real browser emits;
+  our synthetic keydown emits none, so letters register no character.
+
+Original gap list (all addressed), each tied to its ScummVM analogue:
 
 - **`js/apps/dosbox/dosbox-worker.ts`** (classic worker; `importScripts`). ⟵
   `scummvm-worker.ts`.

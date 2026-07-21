@@ -1,0 +1,109 @@
+// net-debug.ts — optional frame-level tracing of the Linux guest's virtio-net
+// NIC, at the exact boundary between the guest engine (h.net) and the vnet
+// bridge. Enable with `localStorage["cb.linux.netDebug"] = "1"` (then reboot the
+// Linux app); every ethernet frame in each direction is logged with a compact
+// L2/L3/L4 classification via a `[linux-net]` prefixed dbg() line.
+//
+// Why this exists: nix-wasm#82 hit a "the DNS answer never reaches the guest"
+// symptom that could NOT be reproduced against the vnet stack in isolation (the
+// vnet DNS server demonstrably delivers a correct, txn-id-matched reply to a
+// tap client, on a clean stack AND across a re-cycle — see
+// js/vnet/wan/dns-delivery.test.ts + js/vnet/recycle-delivery.test.ts). That
+// isolates the remaining suspect to the guest RX path (the engine's virtio-net
+// device or the guest kernel), which those headless stream tests can't exercise.
+// This tap makes ONE real boot decisive:
+//   • TX line for a DNS query but NO matching RX line for its answer → the reply
+//     never reaches h.net (a vnet/bridge delivery gap after all).
+//   • RX line for the answer but the guest keeps re-querying → the frame reached
+//     the guest NIC and the drop is in the engine's virtio-net RX or the guest —
+//     outside pc's vnet.
+// Left in-tree (off by default) so Eric can flip it on and paste the trace.
+
+const PREFIX = "[linux-net]";
+
+function debugOn(): boolean {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem("cb.linux.netDebug") === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** A compact one-line classification of an ethernet frame. */
+function classify(f: Uint8Array): string {
+  if (f.length < 14) return `runt ${f.length}B`;
+  const ethertype = (f[12] << 8) | f[13];
+  if (ethertype === 0x0806) {
+    // ARP: opcode at bytes 20-21 (1 = request, 2 = reply); target IP at 38-41.
+    const op = (f[20] << 8) | f[21];
+    const tip = f.length >= 42 ? `${f[38]}.${f[39]}.${f[40]}.${f[41]}` : "?";
+    return `ARP ${op === 1 ? "who-has" : op === 2 ? "reply" : "op" + op} ${tip}`;
+  }
+  if (ethertype !== 0x0800) return `ethertype 0x${ethertype.toString(16)} ${f.length}B`;
+  const ihl = (f[14] & 0x0f) * 4;
+  const proto = f[14 + 9];
+  const src = `${f[14 + 12]}.${f[14 + 13]}.${f[14 + 14]}.${f[14 + 15]}`;
+  const dst = `${f[14 + 16]}.${f[14 + 17]}.${f[14 + 18]}.${f[14 + 19]}`;
+  const l4 = 14 + ihl;
+  if (proto === 1) return `ICMP ${src} → ${dst}`;
+  if (proto === 6 || proto === 17) {
+    const sp = (f[l4] << 8) | f[l4 + 1];
+    const dp = (f[l4 + 2] << 8) | f[l4 + 3];
+    const kind = proto === 6 ? "TCP" : "UDP";
+    const dns =
+      sp === 53 || dp === 53
+        ? " DNS"
+        : sp === 67 || dp === 67 || sp === 68 || dp === 68
+          ? " DHCP"
+          : "";
+    return `${kind}${dns} ${src}:${sp} → ${dst}:${dp} ${f.length}B`;
+  }
+  return `IP proto ${proto} ${src} → ${dst} ${f.length}B`;
+}
+
+/** The subset of the guest NIC device this tap forwards. */
+interface NetDevice {
+  readable: ReadableStream<Uint8Array>;
+  writable: WritableStream<Uint8Array>;
+  setLinkUp(up: boolean): void;
+}
+
+/**
+ * When `cb.linux.netDebug` is set, return a frame-logging wrapper of the guest
+ * NIC to hand to `vnet.addPort` (TX = guest→bridge on the readable, RX =
+ * bridge→guest on the writable). Otherwise return the device unchanged (zero
+ * overhead). `setLinkUp` still targets the real device — call it on the original
+ * handle, not the wrapper.
+ */
+export function wrapNetForDebug(net: NetDevice): NetDevice {
+  if (!debugOn()) return net;
+  let tx = 0;
+  let rx = 0;
+  // Guest → bridge (TX): passthrough that logs each outbound frame.
+  const readable = net.readable.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, ctrl) {
+        tx++;
+        console.debug(`${PREFIX} TX#${tx} ${classify(chunk)}`);
+        ctrl.enqueue(chunk);
+      },
+    }),
+  );
+  // Bridge → guest (RX): a writable that logs then forwards to the real NIC.
+  const netWriter = net.writable.getWriter();
+  const writable = new WritableStream<Uint8Array>({
+    write(chunk) {
+      rx++;
+      console.debug(`${PREFIX} RX#${rx} ${classify(chunk)}`);
+      return netWriter.write(chunk);
+    },
+    close() {
+      return netWriter.close();
+    },
+    abort(reason) {
+      return netWriter.abort(reason);
+    },
+  });
+  console.debug(`${PREFIX} tracing enabled (unset localStorage["cb.linux.netDebug"] to disable)`);
+  return { readable, writable, setLinkUp: (up: boolean) => net.setLinkUp(up) };
+}

@@ -3,13 +3,11 @@
 // leaf coverage of classifyDest + adaptByteStream).
 //
 // What is NOT here: a live LAN round-trip (enable() → hostConnect("10.0.2.1") →
-// a gateway service). tcpip.js constructs its TCP connection's readable via
-// Node's `newReadableStreamFromStreamReadable` interop, which bun's node-stream
-// polyfill doesn't provide (the browser's NATIVE web streams have no such gap),
-// so the connect throws under bun even though it works in the app. That path is
-// verified in the browser / on the PR preview deploy, same as the off-LAN Wisp
-// half (which needs a real relay). The routing decision and the byte-stream
-// adaptation it feeds are both covered headless in host-socket.test.ts.
+// a gateway service). The routing decision and the byte-stream adaptation it
+// feeds are covered headless in host-socket.test.ts; the off-LAN half — a
+// host-originated stack.tcp.connect forwarded out the wan0 TUN to the (fake)
+// Wisp terminator — is proven end to end in js/vnet/wan/integration.test.ts.
+// A real relay hop is verified in the browser / on the PR preview deploy.
 
 import { test, expect, beforeAll } from "bun:test";
 import type * as Vnet from "./index.ts";

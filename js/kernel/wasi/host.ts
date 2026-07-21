@@ -394,6 +394,7 @@ export function runWasi({
   onStdout,
   onStderr,
   extraImports,
+  extraPreopens,
   onInstance,
   onWasi,
 }: {
@@ -412,6 +413,10 @@ export function runWasi({
   onStdout?: (b: Uint8Array) => void;
   onStderr?: (b: Uint8Array) => void;
   extraImports?: Record<string, Record<string, Function>>;
+  // Extra read-only preopens beyond "/" and cwd, each named by its ABSOLUTE
+  // path so wasi-libc's longest-prefix matching routes it (e.g. "/etc" for
+  // curl's CA bundle, a synchronous MemVfs local to the worker — no futex/SAB).
+  extraPreopens?: Array<{ path: string; syncVfs: object }>;
   onInstance?: (inst: WebAssembly.Instance) => void;
   onWasi?: (w: object) => void;
 }): number {
@@ -431,6 +436,13 @@ export function runWasi({
     // "." made libc treat absolute "/Home" as cwd-relative → "/Home/Home").
     new SyncVfsDir(vfs, joinVfs("/", cwd), joinVfs("/", cwd)),
   ];
+  // Extra read-only preopens (e.g. curl's /etc CA bundle). Named by absolute
+  // path so a longer prefix ("/etc") wins over the root preopen ("/").
+  for (const pre of extraPreopens ?? []) {
+    fds.push(
+      new SyncVfsDir(pre.syncVfs as SyncVfs, joinVfs("/", pre.path), joinVfs("/", pre.path)),
+    );
+  }
   const w = new WASI(argv, envPairs, fds, { debug: false });
   onWasi?.(w);
   const imports = { wasi_snapshot_preview1: w.wasiImport, ...extraImports };

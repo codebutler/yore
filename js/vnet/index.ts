@@ -73,6 +73,10 @@ interface PingSession {
 interface NetworkStack {
   interfaces: {
     createTap(opts: { mac: string }): Promise<TapInterface>;
+    // An L3 (routed) interface carrying raw IP packets — the wan0 uplink. Given
+    // a non-zero IP with a /0 netmask it becomes lwIP's catch-all default route,
+    // so every off-LAN guest packet is forwarded out its readable (pc#714).
+    createTun(opts: { ip: string }): Promise<TapInterface>;
     createBridge(opts: {
       ports: TapInterface[];
       mac: string;
@@ -231,10 +235,14 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
     tapPool.push(makeSlot(tap));
   }
 
-  // The wan0 uplink is an OPT-IN extra bridge port (outside POOL_SIZE, never
-  // leased to a guest) holding the gateway MAC the DHCP default route points
-  // at. When configured, off-LAN guest frames are switched to it and the slirp
-  // terminator re-originates them as Wisp streams (see ./wan/). Off by default.
+  // The wan0 uplink is an OPT-IN L3 TUN (a routed interface, NOT a bridge port).
+  // With a non-zero IP + /0 netmask it is lwIP's catch-all default route, so
+  // every off-LAN guest packet — which the guest sends to the gateway (10.0.2.1)
+  // per its DHCP default route — is FORWARDED out the TUN as raw IP, where the
+  // slirp terminator re-originates it as a Wisp stream (see ./wan/). Off by
+  // default. This replaces the old bridged-slirp-tap design, which could never
+  // receive guest frames because the vendored tcpip.js bridge doesn't switch
+  // unicast tap→tap (pc#714, proven by js/vnet/bridge-unicast.test.ts).
   //
   // The provider is resolved HERE (not cached in prefs): a Puter relay token is
   // short-lived, so we re-mint it on each enable(). A resolve failure (bad token,
@@ -256,30 +264,29 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
       }
     }
   }
-  const wanTap = wanResolved ? await netStack.interfaces.createTap({ mac: WAN_ROUTER_MAC }) : null;
+  // Create the TUN BEFORE the bridge: lwIP routes to the FIRST netif whose
+  // subnet matches (no longest-prefix), and creating the bridge last puts it
+  // ahead of the /0 TUN in that scan — so on-LAN return traffic (a Wisp reply
+  // written to the TUN, destined for a guest) routes through the bridge to the
+  // guest, while off-LAN traffic falls through to the TUN. Reversing the order
+  // makes the /0 TUN shadow the LAN and the return path dies (pc#714).
+  const wanTun = wanResolved
+    ? await netStack.interfaces.createTun({ ip: `${WAN_ROUTER_IP}/0` })
+    : null;
 
   bridge =
     (await netStack.interfaces.createBridge({
-      ports: [...tapPool.map((s) => s.tap), ...(wanTap ? [wanTap] : [])],
+      ports: tapPool.map((s) => s.tap),
       mac: GW_MAC,
       ip: `${gw}/${prefix}`,
     })) ?? null;
 
-  // DHCP: createDhcp(transport) → { serve(options) }. With the uplink up, the
-  // default route (option 3) points at wan0 (10.0.2.2); the DHCP server
-  // identity + DNS (option 54/6) stay at the lwIP gateway (10.0.2.1).
-  //
-  // NOTE: guest OFF-LAN egress does not actually work yet regardless of this
-  // route — the wan slirp lives on a separate bridged tap, and the vendored
-  // tcpip.js bridge does not switch unicast tap→tap (only broadcast floods +
-  // delivery to the gateway), so the guest's frames to 10.0.2.2's MAC never
-  // reach the slirp (proven by js/vnet/bridge-unicast.test.ts). The wan uplink
-  // must be re-architected to terminate guest egress at the lwIP GATEWAY, which
-  // does receive these frames — the DHCP default route will be revisited there.
+  // DHCP: createDhcp(transport) → { serve(options) }. The default route
+  // (option 3), server identity (54), and DNS (6) all point at the lwIP gateway
+  // (10.0.2.1): the guest sends off-LAN traffic to the gateway, which forwards
+  // it out the wan0 TUN — no separate router address is advertised (pc#714).
   const dhcp = await createDhcp(netStack.udp);
-  dhcpServer = (await dhcp.serve(
-    dhcpServeOptions(config, wanTap ? { router: WAN_ROUTER_IP } : {}),
-  )) as DhcpServer;
+  dhcpServer = (await dhcp.serve(dhcpServeOptions(config))) as DhcpServer;
 
   // DNS: createDns(transport) → { serve(DnsServerOptions), lookup, reverse }
   // serve() takes a `request` callback — no static record map. The handler
@@ -289,10 +296,10 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
     request: buildDnsRequestHandler(config),
   });
 
-  // Bring the uplink up now that the tap is a live bridge port.
-  if (wanTap && wanResolved) {
+  // Bring the uplink up now that the TUN is a live routed interface.
+  if (wanTun && wanResolved) {
     const cidr = parseCidr(config.gatewayCidr);
-    wanHandle = enableWan(wanTap, {
+    wanHandle = enableWan(wanTun, {
       url: wanResolved.url,
       wispVersion: wanResolved.wispVersion,
       auth: wanResolved.auth,
@@ -408,6 +415,31 @@ async function maybeOfferUplinkOnEgress(name: string) {
 }
 
 /**
+ * The gateway's upstream A-record resolver — the ONE place a name that isn't a
+ * local record leaves for the internet. Forwards the query as DNS-over-TCP over
+ * the wan uplink (the single external Wisp route the wan0 terminator owns): DNS
+ * gates everything and some public relays (e.g. Anura) are TCP-only, so a UDP
+ * forward would silently never reply. Returns { ip, ttl } or null (no uplink /
+ * timeout / unresolvable). Shared by the guest DNS server (buildDnsRequestHandler)
+ * and the host resolver (hostResolve) so every consumer resolves identically.
+ */
+async function forwardUpstream(name: string): Promise<{ ip: string; ttl: number } | null> {
+  if (!wanHandle) return null;
+  try {
+    dbg("dns forward (tcp)", name, "→", WAN_DNS_UPSTREAM);
+    const resp = await wanHandle.queryTcp(WAN_DNS_UPSTREAM, 53, encodeQuery(name), {
+      timeoutMs: 5000,
+    });
+    const answer = resp ? parseFirstA(resp) : null;
+    if (answer) return { ip: answer.ip, ttl: answer.ttl };
+    dbg("dns forward empty/timeout", name, resp ? "(unparsable answer)" : "(no reply)");
+  } catch (err) {
+    dbg("dns forward error", name, err);
+  }
+  return null;
+}
+
+/**
  * Build a DNS `request` handler from the config's dnsRecords list.
  * Returns undefined for unknown names so the server sends NXDOMAIN.
  * @param {typeof DEFAULT_CONFIG} cfg
@@ -437,22 +469,10 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG): Function {
       if (looksLikeInternetName(name)) void maybeOfferUplinkOnEgress(name);
       return undefined;
     }
-    try {
-      // DNS-over-TCP, not UDP: DNS gates everything, and some public relays
-      // (e.g. Anura) support only TCP, so a UDP forward would silently never
-      // reply. TCP works on every Wisp relay.
-      dbg("dns forward (tcp)", name, "→", WAN_DNS_UPSTREAM);
-      const resp = await wanHandle.queryTcp(WAN_DNS_UPSTREAM, 53, encodeQuery(name), {
-        timeoutMs: 5000,
-      });
-      const answer = resp ? parseFirstA(resp) : null;
-      if (answer) {
-        dbg("dns answer", name, "→", answer.ip);
-        return { type: "A", ip: answer.ip, ttl: answer.ttl };
-      }
-      dbg("dns forward empty/timeout", name, resp ? "(unparsable answer)" : "(no reply)");
-    } catch (err) {
-      dbg("dns forward error", name, err);
+    const answer = await forwardUpstream(name);
+    if (answer) {
+      dbg("dns answer", name, "→", answer.ip);
+      return { type: "A", ip: answer.ip, ttl: answer.ttl };
     }
     return undefined;
   };
@@ -601,20 +621,48 @@ function recordMap(cfg: typeof DEFAULT_CONFIG): Map<string, string> {
 }
 
 /**
+ * Resolve a host FROM pc, exactly the way the gateway resolves for a guest — the
+ * one host-side name-resolution seam (curl's getaddrinfo, any pure-JS resolver).
+ * A literal IPv4 or a local `.cb` record answers without leaving; anything else
+ * forwards over the wan uplink (bringing it up on demand). Returns a dotted IPv4
+ * or null (unresolvable / no uplink / declined). Never opens a second Wisp
+ * client — resolution rides the single gateway resolver (forwardUpstream).
+ */
+export async function hostResolve(host: string): Promise<string | null> {
+  if (!enabled || !stack) return null;
+  const cidr = parseCidr(config.gatewayCidr);
+  const dest = classifyDest(host, {
+    lanNetwork: cidr.network,
+    lanNetmask: cidr.netmask,
+    localRecords: recordMap(config),
+  });
+  // A literal IP or a local record is already an address (classifyDest returns
+  // the resolved IP as dest.ip for lan, and passes a literal IP through as
+  // dest.host for an off-LAN literal).
+  if (dest.kind === "lan") return dest.ip;
+  if (ipLiteral(dest.host)) return dest.host;
+  await ensureUplink(dest.host);
+  const answer = await forwardUpstream(dest.host);
+  return answer?.ip ?? null;
+}
+
+/**
  * Open a TCP connection FROM pc (the gateway) to `host:port`, as a pc app would.
  * The one shared "pc host-socket" seam for app runtimes — Wine's winsock,
- * Executor's MacTCP .ipp, any future pure-JS raw-socket app. Apps inside those
- * runtimes are treated as pc apps: their sockets originate from pc's network
- * identity (the gateway, 10.0.2.1), no per-runtime DHCP lease or virtual NIC.
+ * Executor's MacTCP .ipp, the terminal's curl, any pure-JS raw-socket app. Apps
+ * are treated as pc apps: their sockets originate from pc's network identity
+ * (the gateway, 10.0.2.1), no per-runtime DHCP lease or virtual NIC.
  *
- * Routing (js/vnet host-socket.ts classifyDest):
- *   • LAN-local destination → originated from the lwIP gateway via
- *     stack.tcp.connect and switched across the bridge to the target guest.
- *   • everything else → the Wisp uplink (wanHandle.openTcp), the same egress
- *     the DNS forwarder uses; the relay does the real DNS for a hostname.
+ * ONE router: every destination is originated via `stack.tcp.connect` and lwIP
+ * routes it — a LAN destination switches across the bridge to the target guest;
+ * an off-LAN destination is forwarded out the wan0 TUN and re-originated by the
+ * slirp terminator as a Wisp stream (js/vnet/wan/). There is no separate Wisp
+ * path: names resolve through the gateway resolver (hostResolve), the resulting
+ * literal IP is handed to the stack, and the stack decides the route.
  *
- * `host` may be a hostname or a dotted IP. Rejects when the network is down, or
- * when an off-LAN destination is requested with no internet uplink configured.
+ * `host` may be a hostname or a dotted IP. Rejects when the network is down,
+ * when an off-LAN destination has no internet uplink, or when a name can't be
+ * resolved.
  */
 export async function hostConnect(host: string, port: number): Promise<HostSocket> {
   if (!enabled || !stack) throw new Error("vnet: network is down");
@@ -624,20 +672,34 @@ export async function hostConnect(host: string, port: number): Promise<HostSocke
     lanNetmask: cidr.netmask,
     localRecords: recordMap(config),
   });
+  let ip: string;
   if (dest.kind === "lan") {
-    const conn = await stack.tcp.connect({ host: dest.ip, port });
-    return adaptByteStream(conn);
-  }
-  if (!wanHandle) {
+    ip = dest.ip;
+  } else {
     // On-demand dial: an off-LAN connect with the uplink off is a real
     // internet-access attempt, so pop the same one-time cross-guest consent
-    // prompt (#694) the DNS path uses. Wine/Executor resolve names at the relay
-    // and never touch vnet's DNS handler — hostConnect is their first internet
-    // touch — so the offer has to live here too. Already-decided (enabled or
-    // previously declined) resolves without a prompt; a decline leaves wanHandle
-    // null and we surface the same "no uplink" error as before.
-    await maybeOfferUplinkOnEgress(dest.host);
+    // prompt (#694) the DNS path uses. hostConnect is the first internet touch
+    // for a runtime that never hit vnet's DNS handler, so the offer lives here
+    // too. Already-decided (enabled or previously declined) resolves without a
+    // prompt; a decline leaves wanHandle null and we surface "no uplink".
+    await ensureUplink(dest.host);
     if (!wanHandle) throw new Error("vnet: no internet uplink");
+    // Resolve the name to a literal so the stack routes it out wan0 (its own
+    // resolver points at 127.0.0.1 by default and can't reach the gateway DNS).
+    const resolved = ipLiteral(dest.host) ? dest.host : await hostResolve(dest.host);
+    if (!resolved) throw new Error(`vnet: cannot resolve ${dest.host}`);
+    ip = resolved;
   }
-  return wanHandle.openTcp(dest.host, port);
+  return adaptByteStream(await stack.tcp.connect({ host: ip, port }));
+}
+
+/** True for a strict dotted-quad IPv4 literal (each octet ≤ 255). */
+function ipLiteral(host: string): boolean {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host.trim());
+  return !!m && m.slice(1).every((o) => Number(o) <= 255);
+}
+
+/** Bring the wan uplink up on demand (consent + dial), idempotent. */
+async function ensureUplink(name: string): Promise<void> {
+  if (!wanHandle) await maybeOfferUplinkOnEgress(name);
 }

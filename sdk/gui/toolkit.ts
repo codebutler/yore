@@ -1084,6 +1084,13 @@ export class Widget {
     this.node.style(prop, value);
     return this;
   }
+  /** Read back an inline style property value ("" if unset) — the counterpart
+   *  to `style()`, for a `js/` program that captured a widget's fluent-set
+   *  display mode (flex/grid/…) to restore later on show/hide, so it never
+   *  reaches `.el.style`. */
+  readStyle(prop: string): string {
+    return this.node.readStyle(prop);
+  }
   /** Observe this widget's content-box size (ResizeObserver, CSS px); caller
    *  owns the returned disposer. Lets a program re-pin scroll / re-layout on
    *  resize without constructing its own observer over `.el`. */

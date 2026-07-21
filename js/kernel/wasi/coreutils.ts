@@ -14,6 +14,7 @@
 
 import { runWasi } from "./host.ts";
 import { createSab, createServicer } from "./futex.ts";
+import { createNetBridge, type NetBackend } from "./net-bridge.ts";
 import { createModuleWorker } from "../../make-worker.ts";
 
 const enc = new TextEncoder();
@@ -136,6 +137,7 @@ function appletMap(packages: { argv0: string; module: WebAssembly.Module; applet
 export function makeWorkerBinRunner({
   packages,
   asyncVfs,
+  net,
   workerUrl = WORKER_URL,
 }: {
   packages: { argv0: string; module: WebAssembly.Module; applets: string[] }[];
@@ -148,6 +150,10 @@ export function makeWorkerBinRunner({
     mkdir: Function;
     remove: Function;
   }; // async SyncVfs-shaped backing (the real VFS)
+  // Optional net backend (the vnet WISP uplink). When present, SOCK_* / RESOLVE
+  // ops are serviced so curl / wget / nslookup can reach the internet; when
+  // absent those ops fail with ENOSYS (the tools report a connection failure).
+  net?: NetBackend;
   workerUrl?: URL;
 }): (ctx: WasiCtx) => Promise<number> {
   const map = appletMap(packages);
@@ -159,11 +165,15 @@ export function makeWorkerBinRunner({
       return Promise.resolve(127);
     }
     const sab = createSab();
+    // A fresh per-spawn socket table (net programs are one-shot processes); torn
+    // down with the worker so no stream outlives the command.
+    const netBridge = net ? createNetBridge(net) : undefined;
     // ctx.winsize (optional, a () => ({cols, rows}) getter) feeds OP.GET_WINSIZE
     // so a full-screen TUI (vi) sees the LIVE terminal size after a resize (#119).
     const servicer = createServicer(sab, asyncVfs, {
       stdin: () => ctx.stdin.read(),
       winsize: ctx.winsize,
+      net: netBridge,
     });
     const worker = createModuleWorker(workerUrl);
     ctx.proc?.setOnKill?.(() => worker.terminate());
@@ -174,6 +184,7 @@ export function makeWorkerBinRunner({
         if (done) return;
         done = true;
         ctx.signal?.removeEventListener?.("abort", onAbort);
+        netBridge?.closeAll();
         worker.terminate();
         resolve(code);
       };

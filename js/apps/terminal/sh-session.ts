@@ -17,6 +17,7 @@ import {
   loadFile,
   makeWorkerBinRunner,
 } from "../../kernel/wasi/coreutils.ts";
+import { getSharedNetProvider } from "../../kernel/wasi/net-backend.ts";
 import { createSab, createServicer, raiseSignal } from "../../kernel/wasi/futex.ts";
 import { createHostCommands } from "../../host-commands.ts";
 import { createModuleWorker } from "../../make-worker.ts";
@@ -229,7 +230,11 @@ export async function openShSession(
   // the spawn path gives the sandboxed shell desktop reach with no new bridge
   // ops — and it works inside pipelines and `$()`, which a builtin can't.
   const hostCommands = createHostCommands(desktop);
-  const wasmRunner = makeWorkerBinRunner({ packages, asyncVfs: adapter.sync });
+  const wasmRunner = makeWorkerBinRunner({
+    packages,
+    asyncVfs: adapter.sync,
+    net: getSharedNetProvider().backend,
+  });
   const runner = (ctx: ShCtx) => {
     // Job-control commands (#180) are session-scoped (they act on THIS tab's
     // job table), so they resolve before the desktop registry and the wasm

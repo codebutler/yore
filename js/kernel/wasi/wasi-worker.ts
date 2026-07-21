@@ -30,6 +30,10 @@ self.onmessage = (e) => {
   const { module, sab, argv, env, cwd, tty } = e.data;
   const client = new SyncVfsClient(sab, { onGo: () => postMessage({ t: "go" }) });
   const stdinFd = new BlockingStdin((size) => client.readStdin(size));
+  const enc = new TextEncoder();
+  // Captured after instantiation so the cb.sock_* net imports can read/write
+  // wasm linear memory (host/send/recv buffers pointed at by the C shim).
+  let wasmMemory = null;
   let code;
   try {
     code = runWasi({
@@ -42,14 +46,57 @@ self.onmessage = (e) => {
       stdoutIsTty: tty !== false,
       onStdout: (b) => postMessage({ t: "out", b }),
       onStderr: (b) => postMessage({ t: "err", b }),
+      onInstance: (inst) => {
+        wasmMemory = inst.exports.memory;
+      },
       // busybox.wasm's vi shims import cb.poll_stdin for the ESC-lookahead
       // (real buffered-readability, not a timeout guess — #112) and
       // cb.get_winsize for ioctl(TIOCGWINSZ) (live reflow on resize — #119).
-      // Harmless for the other multicall binaries, which don't import them.
+      // The cb.sock_* net bridge (#91 net utils: curl / wget / nslookup) reads
+      // its buffers out of wasm memory and round-trips to the futex net
+      // servicer. All harmless for binaries that don't import them.
       extraImports: {
         cb: {
           poll_stdin: () => client.pollStdin(),
           get_winsize: () => client.getWinsize(),
+          // ── net bridge ────────────────────────────────────────────────────
+          sock_connect: (fd, hostPtr, hostLen, port) => {
+            if (!wasmMemory) return -5; // NET_ERR.ENOSYS
+            const host = new TextDecoder().decode(
+              new Uint8Array(wasmMemory.buffer, hostPtr, hostLen).slice(),
+            );
+            return client.sockConnect(fd, host, port);
+          },
+          sock_send: (fd, bufPtr, len) => {
+            if (!wasmMemory) return -5;
+            const bytes = new Uint8Array(wasmMemory.buffer, bufPtr, len).slice();
+            return client.sockSend(fd, bytes);
+          },
+          sock_recv: (fd, bufPtr, maxlen, nonblock) => {
+            if (!wasmMemory) return -5;
+            const { status, bytes } = client.sockRecv(fd, maxlen, nonblock !== 0);
+            if (status > 0) {
+              new Uint8Array(wasmMemory.buffer, bufPtr, status).set(bytes.subarray(0, status));
+            }
+            return status;
+          },
+          sock_close: (fd) => {
+            client.sockClose(fd);
+            return 0;
+          },
+          sock_poll: (fd, timeoutMs) => client.sockPoll(fd, timeoutMs),
+          sock_resolve: (hostPtr, hostLen, outPtr, outSize) => {
+            if (!wasmMemory) return -5;
+            const host = new TextDecoder().decode(
+              new Uint8Array(wasmMemory.buffer, hostPtr, hostLen).slice(),
+            );
+            const ip = client.resolve(host);
+            if (!ip) return -3; // NET_ERR.ECONNREFUSED
+            const ipBytes = enc.encode(ip);
+            const n = Math.min(ipBytes.length, outSize);
+            new Uint8Array(wasmMemory.buffer, outPtr, n).set(ipBytes.subarray(0, n));
+            return n;
+          },
         },
       },
     });

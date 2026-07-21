@@ -12,6 +12,7 @@ import {
   loadFile,
   makeWorkerBinRunner,
 } from "../../kernel/wasi/coreutils.ts";
+import { getSharedNetProvider } from "../../kernel/wasi/net-backend.ts";
 import * as vfs from "../../vfs/index.ts";
 import { installHostCommands } from "../../host-commands.ts";
 import { desktop } from "./desktop.ts";
@@ -35,7 +36,9 @@ async function ensureBins(
       // specific ctx shapes, but the ctx it actually builds in spawn()
       // always satisfies WasiCtx at runtime.
       kernel.setWasiRunner!(
-        makeWorkerBinRunner({ packages, asyncVfs }) as (ctx: object) => Promise<number>,
+        makeWorkerBinRunner({ packages, asyncVfs, net: getSharedNetProvider().backend }) as (
+          ctx: object,
+        ) => Promise<number>,
       );
       // Desktop verbs (`open`, `quit`) are kernel JS builtins from the shared
       // host-command registry — resolved by exec.js's normal kernel.spawn

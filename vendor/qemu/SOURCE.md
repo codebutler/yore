@@ -186,16 +186,15 @@ from 4 MB for qemu-ga's glibc/glib closure, then again for pcctl).
 vsock listener on `VMADDR_CID_HOST:1024` independent of the NIC/TCP path, at
 parity with the wasm Linux guest's pcctl.
 
-**GATED until this rebuild lands.** The host wiring
-(`js/apps/machines/backends/qemu{,-worker,-mux}.ts`) is behind a per-profile
-`config.ctlVsock` flag that is **off in the catalog** — the currently-committed
-engine has no vsock device and the committed guest has no vsock driver, so
-enabling it before the rebuild would fail QEMU at construction (`-device
-virtio-vsock-wasm-pci` unknown) and regress the native x86_64 profile. **After
-rebuilding both engine and guest, activate it** by setting `ctlVsock: true` on
-the native x86_64 profile in `js/apps/machines/backends/qemu-catalog.ts`. The
-transport-neutral protocol core (`vsock-mux.ts`) is unit-tested
-(`vsock-mux.test.ts`) independent of the engine.
+**LIVE.** The host wiring (`js/apps/machines/backends/qemu{,-worker,-mux}.ts`)
+runs behind a per-profile `config.ctlVsock` flag, **on for the native x86_64
+profile** (`qemu-catalog.ts`): the committed engine carries the
+virtio-vsock-wasm device and the committed guest has the vsock kernel + pcctl,
+so `-device virtio-vsock-wasm-pci,guest-cid=3` constructs and the guest can
+reach the host's `/Ctl` listener over AF_VSOCK. The transport-neutral protocol
+core (`vsock-mux.ts`) is unit-tested (`vsock-mux.test.ts`) independent of the
+engine. (The `ctlVsock` flag stays available so a future guest without vsock —
+e.g. a derived classic-x86 profile — can leave it off.)
 
 ## Rebuild
 

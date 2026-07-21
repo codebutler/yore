@@ -2262,6 +2262,12 @@
           "exports": ["createKernelService"]
         },
         {
+          "path": "js/linux/net-debug.ts",
+          "title": "net-debug",
+          "blurb": "frame-level tracing of the Linux guest's virtio-net NIC, at the exact boundary between the guest engine (h.net) and t…",
+          "exports": ["wrapNetForDebug"]
+        },
+        {
           "path": "js/linux/wayland-compositor.ts",
           "title": "wayland-compositor",
           "blurb": "host-side Greenfield Wayland compositor (Phase 2, sub-step 2a).",

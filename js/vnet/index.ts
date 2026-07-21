@@ -268,6 +268,14 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   // DHCP: createDhcp(transport) → { serve(options) }. With the uplink up, the
   // default route (option 3) points at wan0 (10.0.2.2); the DHCP server
   // identity + DNS (option 54/6) stay at the lwIP gateway (10.0.2.1).
+  //
+  // NOTE: guest OFF-LAN egress does not actually work yet regardless of this
+  // route — the wan slirp lives on a separate bridged tap, and the vendored
+  // tcpip.js bridge does not switch unicast tap→tap (only broadcast floods +
+  // delivery to the gateway), so the guest's frames to 10.0.2.2's MAC never
+  // reach the slirp (proven by js/vnet/bridge-unicast.test.ts). The wan uplink
+  // must be re-architected to terminate guest egress at the lwIP GATEWAY, which
+  // does receive these frames — the DHCP default route will be revisited there.
   const dhcp = await createDhcp(netStack.udp);
   dhcpServer = (await dhcp.serve(
     dhcpServeOptions(config, wanTap ? { router: WAN_ROUTER_IP } : {}),

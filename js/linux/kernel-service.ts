@@ -16,6 +16,7 @@ import { serveGuestFs } from "./guest-fs.ts";
 import { getWaylandCompositor, type WaylandCompositor } from "./wayland-compositor.ts";
 import * as vfs from "../vfs/index.ts";
 import * as vnet from "../vnet/index.ts";
+import { wrapNetForDebug } from "./net-debug.ts";
 import { ensureLinuxImage } from "../packages/linux-channel.ts";
 
 // The vendored engine lives under vendor/linux-wasm/; the guest image
@@ -303,7 +304,10 @@ export function createKernelService(
         // network", never reject bootPromise (which would look like a boot fail).
         try {
           if (!vnet.isEnabled()) await vnet.enable({ persist: false });
-          netPort = vnet.addPort(h.net, { mac: "52:54:00:cb:00:02" });
+          // Optional frame trace at the guest-NIC boundary (off unless
+          // localStorage["cb.linux.netDebug"]="1"); see js/linux/net-debug.ts.
+          // setLinkUp still targets the real device, so call it on h.net below.
+          netPort = vnet.addPort(wrapNetForDebug(h.net), { mac: "52:54:00:cb:00:02" });
           h.net.setLinkUp(vnet.isEnabled());
         } catch (e) {
           console.warn("[linux] vnet attach failed — guest will have no network:", e);

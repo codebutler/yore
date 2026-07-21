@@ -1751,6 +1751,12 @@ export class Button extends Widget {
     }
     return this;
   }
+  /** Programmatic focus (js/dialog.ts falls back to the default action button
+   *  when a dialog's body has no field of its own to focus). */
+  focus(): this {
+    this.node.focus();
+    return this;
+  }
 }
 
 // A chromeless button — transparent face and border, no hover wash. The shape

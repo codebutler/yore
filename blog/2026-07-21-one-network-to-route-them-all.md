@@ -3,7 +3,7 @@ title: "One network to route them all: collapsing three Wisp paths into the stac
 date: 2026-07-21
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01BWwghSyfsKrdKh3G1sc26k
-pr: https://github.com/codebutler/pc/pull/716
+pr: https://github.com/codebutler/pc/pull/717
 tags: [networking, lwip, vnet, wasm, curl, wisp, refactoring]
 summary: >
   Reviewing two networking PRs turned into an architecture decision: pc had

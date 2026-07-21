@@ -32,6 +32,7 @@ import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.ts";
 import { getInstalledImage } from "../image-store.ts";
 import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.ts";
+import { mouseDbg } from "./mouse-debug.ts";
 import { qcodeForKeyEvent } from "./qemu-keymap.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
@@ -522,6 +523,22 @@ export const qemuBackend: Backend = {
     let buttonMask = 0;
     const heldKeys = new Set<string>();
 
+    // Pointer-lock state (relative mode): the canvas lives in the VM window's
+    // shadow root, so the document-level pointerLockElement RETARGETS to the
+    // shadow HOST (same retargeting as document.activeElement — CLAUDE.md's
+    // shadow rules; chopper's input.ts hit this first). A bare
+    // `document.pointerLockElement === canvas` is therefore ALWAYS false
+    // here — read the lock state off the canvas's own root node instead.
+    const isLocked = () =>
+      ((canvas.getRootNode() as Document | ShadowRoot).pointerLockElement ??
+        document.pointerLockElement) === canvas;
+
+    // Mouse-pipeline debug (CLAUDE.md's instrumentation rule): flip
+    // localStorage["cb.machines.mouseDebug"]="1" and every capture decision
+    // logs with a [machines-mouse] prefix (moves sampled, drops included).
+    const dbg = mouseDbg("qemu");
+    let moveCount = 0;
+
     // Browser→guest clipboard: on the canvas-focus click (a user gesture, so
     // readText is permitted) push the current browser clipboard to the guest,
     // deduped against the last value we saw either way. Best-effort.
@@ -539,7 +556,7 @@ export const qemuBackend: Backend = {
         .catch(() => {});
     };
 
-    const isActive = () => focused || (!absPointer && document.pointerLockElement === canvas);
+    const isActive = () => focused || (!absPointer && isLocked());
 
     const onKey = (down: boolean) => (ev: KeyboardEvent) => {
       if (!isActive()) return;
@@ -576,10 +593,15 @@ export const qemuBackend: Backend = {
     };
     const onMove = (ev: MouseEvent) => {
       if (absPointer) {
+        if (++moveCount % 200 === 1) dbg("abs move");
         sendAbs(ev);
         return;
       }
-      if (document.pointerLockElement !== canvas) return;
+      if (!isLocked()) {
+        if (++moveCount % 200 === 1) dbg("move dropped (pointer not locked)");
+        return;
+      }
+      if (++moveCount % 200 === 1) dbg("delta", ev.movementX, ev.movementY);
       worker.postMessage({ type: "mouse-delta", dx: ev.movementX, dy: ev.movementY });
     };
     const onDown = (ev: MouseEvent) => {
@@ -589,20 +611,22 @@ export const qemuBackend: Backend = {
       syncClipboardToGuest();
       if (absPointer) {
         sendAbs(ev); // land the button at the current position
-      } else if (document.pointerLockElement !== canvas) {
+      } else if (!isLocked()) {
+        dbg("mousedown → requestPointerLock");
         canvas.requestPointerLock?.();
         return; // first click just captures; no button event yet
       }
       if (ev.button < 3) buttonMask |= 1 << ev.button;
+      dbg("button down", ev.button);
       worker.postMessage({ type: "mouse-button", mask: buttonMask });
     };
     const onUp = (ev: MouseEvent) => {
-      if (!absPointer && document.pointerLockElement !== canvas) return;
+      if (!absPointer && !isLocked()) return;
       if (ev.button < 3) buttonMask &= ~(1 << ev.button);
       worker.postMessage({ type: "mouse-button", mask: buttonMask });
     };
     const onWheel = (ev: WheelEvent) => {
-      if (absPointer ? !focused : document.pointerLockElement !== canvas) return;
+      if (absPointer ? !focused : !isLocked()) return;
       ev.preventDefault();
       worker.postMessage({ type: "mouse-wheel", delta: ev.deltaY < 0 ? 1 : -1 });
     };
@@ -615,7 +639,8 @@ export const qemuBackend: Backend = {
     };
     // Relative mode only: pointer-lock loss (Esc) releases the keyboard too.
     const onPointerLockChange = () => {
-      if (document.pointerLockElement !== canvas) releaseHeldKeys();
+      dbg("pointerlockchange → locked:", isLocked());
+      if (!isLocked()) releaseHeldKeys();
     };
 
     canvas.addEventListener("mousemove", onMove);
@@ -712,7 +737,7 @@ export const qemuBackend: Backend = {
         netPort?.detach();
         if (!absPointer) {
           try {
-            if (document.pointerLockElement === canvas) document.exitPointerLock();
+            if (isLocked()) document.exitPointerLock();
           } catch {
             /* ignore */
           }

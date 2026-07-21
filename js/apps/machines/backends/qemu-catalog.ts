@@ -57,8 +57,8 @@ const MAX_MEDIA_BYTES = 256 * MB;
 // consoles.
 export const MONITOR_CHR_SLOT = 3;
 
-// Shared argv tail for every profile (the display/input/monitor shape).
-const BASE_ARGS = [
+// Shared argv pieces for every x86 profile (the display/input/monitor shape).
+const BASE_ARGS_HEAD = [
   "-M",
   "pc",
   "-accel",
@@ -69,17 +69,17 @@ const BASE_ARGS = [
   "none",
   "-vga",
   "std",
-  // Absolute pointing device: a USB tablet (needs the UHCI controller that
-  // `-usb` adds). The guest cursor then tracks the host cursor 1:1 with no
-  // pointer-lock capture — the relative PS/2 mouse (still present as the -M pc
-  // default, harmlessly ignored for GUI input) never moved GUI guests
-  // reliably. Win2K and every modern x86 guest ship USB-HID drivers. Profiles
-  // built on BASE_ARGS set config.absPointer so qemu.ts uses the absolute
-  // input path (WASM_INPUT_MOUSE_ABS); the -M virt arch guests (VIRT_TAIL)
-  // don't, and keep the relative pointer-lock path.
-  "-usb",
-  "-device",
-  "usb-tablet",
+];
+// Absolute pointing device: a USB tablet (needs the UHCI controller that
+// `-usb` adds). The guest cursor then tracks the host cursor 1:1 with no
+// pointer-lock capture — the relative PS/2 mouse (still present as the -M pc
+// default, harmlessly ignored for GUI input) never moved GUI guests
+// reliably. Win2K and every modern x86 guest ship USB-HID drivers. Profiles
+// built on BASE_ARGS set config.absPointer so qemu.ts uses the absolute
+// input path (WASM_INPUT_MOUSE_ABS); the -M virt arch guests (VIRT_TAIL)
+// don't, and keep the relative pointer-lock path.
+const USB_TABLET_ARGS = ["-usb", "-device", "usb-tablet"];
+const BASE_ARGS_TAIL = [
   "-display",
   "wasm",
   "-monitor",
@@ -89,6 +89,20 @@ const BASE_ARGS = [
   "-parallel",
   "none",
 ];
+const BASE_ARGS = [...BASE_ARGS_HEAD, ...USB_TABLET_ARGS, ...BASE_ARGS_TAIL];
+
+// Guests whose image cannot drive the USB tablet, kept on the relative
+// PS/2 pointer-lock path instead (`absPointer:false`, no `-usb -device
+// usb-tablet`). The gallery's Windows XP image was prepared under v86 —
+// which emulates NO USB controller — so its XP install can't complete USB
+// enumeration here: every boot pops "Found New Hardware: Universal Serial
+// Bus (USB) Controller" (re-detected each session, since lazy-media writes
+// land in a temporary snapshot overlay) and the tablet never binds, leaving
+// the absolute input path with no consumer — a completely dead mouse. Its
+// PS/2 IntelliMouse works (verified by driving v86's bus directly and via
+// the pointer-lock path under qemu), so relative capture is the reliable
+// seam for this guest. Keyed by derived-profile id.
+const RELATIVE_POINTER_GUESTS = new Set(["windowsxp"]);
 
 const ENGINE_FILES = [
   "qemu-system-x86_64.js",
@@ -198,6 +212,10 @@ export function deriveQemuX86Profiles(v86Profiles: Profile[]): Profile[] {
     // LEGACY_WINDOWS_NIC); qemu.ts attaches the -netdev wasm vnet bridge + this
     // device model when `net` is set. Other derived guests stay networkless.
     const nicModel = LEGACY_WINDOWS_NIC[p.id];
+    // Most GUI guests take the usb-tablet absolute pointer; the
+    // RELATIVE_POINTER_GUESTS exceptions boot without USB entirely and use
+    // the PS/2 pointer-lock path (see the set's comment).
+    const relativePointer = RELATIVE_POINTER_GUESTS.has(p.id);
     out.push({
       id: p.id,
       name: p.name,
@@ -215,10 +233,11 @@ export function deriveQemuX86Profiles(v86Profiles: Profile[]): Profile[] {
         args: [
           ...(lazy ? LAZY_MEDIA_ARGS : MEDIA_ARGS)[kind],
           ...(opticalDrive ? TOOLS_CD_ARGS : []),
-          ...BASE_ARGS,
+          ...(relativePointer ? [...BASE_ARGS_HEAD, ...BASE_ARGS_TAIL] : BASE_ARGS),
         ],
-        // BASE_ARGS carries `-usb -device usb-tablet` → absolute pointer.
-        absPointer: true,
+        // BASE_ARGS carries `-usb -device usb-tablet` → absolute pointer;
+        // the relative-pointer exceptions boot USB-less on pointer lock.
+        absPointer: !relativePointer,
         opticalDrive,
         ...(nicModel ? { net: true, nicModel } : {}),
       },

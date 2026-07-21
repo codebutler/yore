@@ -2085,6 +2085,12 @@
           ]
         },
         {
+          "path": "js/vnet/host-socket.ts",
+          "title": "host-socket",
+          "blurb": "the shared \"pc host-socket\" seam for app runtimes (Wine's winsock, Executor's MacTCP .ipp, any future pure-JS raw-soc…",
+          "exports": ["classifyDest", "adaptByteStream"]
+        },
+        {
           "path": "js/vnet/index.ts",
           "title": "index",
           "blurb": "the self-contained virtual network service (js/vnet).",
@@ -2098,7 +2104,8 @@
             "disable",
             "addPort",
             "getStatus",
-            "ping"
+            "ping",
+            "hostConnect"
           ]
         },
         {

@@ -141,7 +141,13 @@ export const v86Backend: Backend = {
     // The profile's part-streamed boot media (the copy.sh scheme) — the
     // manager pre-downloads these into the machines image store (#605); the
     // boot() below swaps each installed one to a local Blob-backed File.
-    return v86StreamedAssets(profile.config as Record<string, unknown>).map((m) => m.asset);
+    // Display name = the guest's name (…/winxp/.img etc. have no basename, so
+    // the URL-derived imageName would show a bare ".img" in the download sheet).
+    const streamed = v86StreamedAssets(profile.config as Record<string, unknown>);
+    return streamed.map((m) => ({
+      ...m.asset,
+      name: streamed.length > 1 ? `${profile.name} (${m.kind})` : profile.name,
+    }));
   },
   settingsFields(profile): SettingsField[] {
     // The v86-native config knobs safe to override per-VM. Keys are passed

@@ -2416,6 +2416,8 @@
             "loadCoreutils",
             "loadBusybox",
             "loadFile",
+            "loadCurl",
+            "loadCaBundle",
             "makeWorkerBinRunner",
             "makeBinRunner",
             "makeWorkerCoreutilsRunner",
@@ -2429,6 +2431,9 @@
           "exports": [
             "DATA_OFFSET",
             "OP",
+            "POLL_READABLE",
+            "POLL_CLOSED",
+            "NET_ERR",
             "raiseSignal",
             "createSab",
             "viewsOf",
@@ -2460,6 +2465,18 @@
           "title": "host",
           "blurb": "the WASI host (§13.3 of docs/terminal.md).",
           "exports": ["BytesStdin", "BlockingStdin", "BlockingStdout", "runWasi"]
+        },
+        {
+          "path": "js/kernel/wasi/net-backend.ts",
+          "title": "net-backend",
+          "blurb": "the main-thread NetBackend for the WASI net bridge.",
+          "exports": ["createWispNetProvider", "getSharedNetProvider"]
+        },
+        {
+          "path": "js/kernel/wasi/net-bridge.ts",
+          "title": "net-bridge",
+          "blurb": "the servicer-side socket table for the WASI net bridge (#91 network utils: curl / wget / nslookup).",
+          "exports": ["createNetBridge"]
         },
         {
           "path": "js/kernel/wasi/sync-vfs.ts",

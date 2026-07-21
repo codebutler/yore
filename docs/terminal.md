@@ -1758,6 +1758,7 @@ The work spans these PRs off `main`:
 | M8 | **heredocs** (`cb.here_fd` in-memory fd + op-3 external stdin) + **/dev/null** adapter view (#182 items 1–2) | ✅ shipped |
 | M9 | **truthful isatty** for pipeline/capture stages + **real `read -t`** (timed futex poll) + boot smoke + CI rebuild gate (#181, #182 items 3/5) | ✅ shipped |
 | M10 | **ash is the DEFAULT shell** — JS-shell readline fronts ash; §10.0 reversed (§23.7) | ✅ shipped |
+| M11 | **network utils** — the WASI net bridge + real `curl` over the WISP uplink (§23.10) | ✅ curl shipped; busybox `wget`/`nslookup` next (needs a wasi-sdk busybox rebuild) |
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `cb.poll_stdin` (#112); resize-mid-edit reflows live via `cb.get_winsize` + NUL wake-up (#119) |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
@@ -2324,3 +2325,55 @@ coreutils/busybox's `wasi-pwd-chdir.patch`) so `file relative/path` resolves
 against the shell cwd. Full provenance + the WASI gotchas: `vendor/file/SOURCE.md`.
 Headless coverage: `js/kernel/wasi/file-magic.test.js` runs the real `file.wasm`
 over a MemVfs and checks PNG/GIF/PDF/shell/JSON identification.
+
+### 23.10 Network utils — the WASI net bridge + real `curl` (M11)
+
+WASI preview1 has **no sockets**, so a network program (curl, and later busybox
+`wget`/`nslookup`) can't reach the internet on its own. M11 adds a **net bridge**
+that carries BSD-socket calls out of the wasm, over the futex SAB, to the
+main-thread **vnet WISP uplink** (`js/vnet/wan/`) — the same third-party gateway
+the Internet control panel and the Wine guest use. The TLS handshake happens
+*inside* the wasm (mbedTLS), so the relay only ever sees ciphertext.
+
+**The futex ops** (`js/kernel/wasi/futex.js`, alongside the §15 VFS ops and the
+§23.3 spawn ops): `OP.SOCK_CONNECT`/`SEND`/`RECV`/`CLOSE`/`POLL` + `OP.RESOLVE`.
+Blocking `recv`/`poll` **await** on the servicer while the worker parks in
+`Atomics.wait` — exactly like `OP.SPAWN` and `OP.READ_STDIN` (the terminal
+worker has no freeze watchdog, so an unbounded park is fine). The servicer's
+socket-table state machine is a headless module, `js/kernel/wasi/net-bridge.js`
+(`createNetBridge`) — a per-worker `fd → stream` map with optimistic connect
+(Wisp has no connect-ack, so an unreachable host surfaces as a reset on first
+recv — the same model as the Wine winsock bridge), nonblocking recv, and a
+blocking-with-timeout poll for curl's event loop. It's driven by an injected
+async `NetBackend`; the live one (`js/kernel/wasi/net-backend.js`) lazily builds
+a `WispClient` from the configured provider, resolves names via
+DNS-over-TCP-over-Wisp (universal across relays), and fires the on-demand
+"Connect to the Internet?" consent prompt on first use with the uplink off. The
+worker exposes the ops as `cb.sock_*` imports; `makeWorkerBinRunner` wires a
+fresh `NetBridge` per spawn (torn down with the worker).
+
+**`curl`** is real curl 8.11.1 + mbedTLS 3.6.6 compiled to `wasm32-wasi`
+(`vendor/curl-wasi/`, built by `vendor/curl-wasi/build.sh`), its BSD-sockets
+layer redirected to the bridge at link time via `-Wl,--wrap=<fn>` for every
+socket call — the wrappers live in `wasi-compat/cb_net.c` and marshal into the
+`cb.sock_*` imports. Socket fds are chosen C-side in a high range (`≥ 500`, and
+`< FD_SETSIZE`) so they never collide with the WASI file-fd table;
+`close`/`poll`/`fcntl`/`ioctl` route socket-range fds to the bridge and delegate
+everything else to the real libc call. It's a non-multicall package (like
+`file`), loaded by both backends so `curl` works in the JS-shell and ash tabs.
+HTTPS verifies against the vendored Mozilla CA bundle, mounted read-only in the
+worker at `/etc/ssl/cert.pem` (curl's compiled `CURL_CA_BUNDLE`) via a new
+`extraPreopens` in-memory `/etc` — no desktop-VFS mutation. Full provenance +
+the port gotchas (the `POLLPRI`/`POLLOUT` constant collision that made every
+connect "fail", the `--wrap` socket namespace): `vendor/curl-wasi/SOURCE.md`.
+Headless coverage: `scripts/e2e/curl-wasi-mock.mjs` runs the committed
+`curl.wasm` under Node's WASI against a mock `cb.sock_*` network, proving the
+whole `getaddrinfo → connect → send → poll → recv → close` path end-to-end
+without a live relay.
+
+**Next — busybox `wget`/`nslookup`:** the bridge is tool-agnostic, so these need
+only a `cb_net`-shim + `WGET`/`NSLOOKUP` in the busybox config and a rebuilt
+`busybox.wasm`. That rebuild requires the wasi-sdk toolchain (busybox's awk/ash
+use real `setjmp`/`longjmp`, which needs wasi-sdk's `setjmp.h` + sjlj runtime —
+the apt wasi-libc lacks both), so it's deferred to an environment where wasi-sdk
+is reachable.

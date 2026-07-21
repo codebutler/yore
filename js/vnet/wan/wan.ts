@@ -155,18 +155,33 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
       // The slirp emits ethernet; strip the synthetic 14-byte header back to
       // raw IP for the L3 TUN. Fire-and-forget; small frames paced by TCP acks.
       // Swallow write errors (the TUN may be tearing down).
+      // The RETURN direction (wan → guest): every SYN/ACK, data segment, and RST
+      // the slirp sends back, which lwIP then forwards across the bridge to the
+      // guest. Trace it so a guest connect that never completes can be localized
+      // (does the SYN/ACK even leave here?).
+      if (wanDebugEnabled()) dbg("wan tun tx", wanRxSummary(frame.subarray(14)));
       writer.write(frame.subarray(14)).catch(() => {});
     },
     onTcpConnect(conn: TCPConnection, destIp, destPort) {
-      dbg("tcp connect", `${destIp.join(".")}:${destPort}`);
+      const dest = `${destIp.join(".")}:${destPort}`;
+      dbg("tcp connect", dest, "connected?", client.connected);
       const stream = client.open("tcp", destIp.join("."), destPort);
       // Guest → internet.
       conn.onData = (data) => stream.send(data);
       conn.onShutdown = () => stream.close();
       conn.onClose = () => stream.close();
       // Internet → guest.
-      stream.onData = (data) => conn.write(data);
-      stream.onClose = () => conn.close();
+      stream.onData = (data) => {
+        if (wanDebugEnabled()) dbg("wisp→guest", dest, `${data.length}B`);
+        conn.write(data);
+      };
+      stream.onClose = (reason?: unknown) => {
+        // A Wisp close before the guest ever completes its handshake is the
+        // tell-tale for a relay that couldn't reach the destination (the guest
+        // then sees a reset / failed connect).
+        if (wanDebugEnabled()) dbg("wisp closed", dest, "reason", reason);
+        conn.close();
+      };
       // Complete the handshake (registers the conn + sends SYN/ACK).
       conn.accept();
     },

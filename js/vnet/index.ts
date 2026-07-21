@@ -265,12 +265,20 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
       ip: `${gw}/${prefix}`,
     })) ?? null;
 
-  // DHCP: createDhcp(transport) → { serve(options) }. With the uplink up, the
-  // default route (option 3) points at wan0 (10.0.2.2); the DHCP server
-  // identity + DNS (option 54/6) stay at the lwIP gateway (10.0.2.1).
+  // DHCP: createDhcp(transport) → { serve(options) }. The default route
+  // (option 3) ALWAYS points at wan0 (10.0.2.2), even before the uplink is up,
+  // so an on-demand uplink reaches an ALREADY-BOOTED guest without a re-DHCP:
+  // the guest routes off-LAN to 10.0.2.2 from boot, and 10.0.2.2 simply doesn't
+  // answer ARP until the Wisp slirp is running — so off-LAN is unreachable
+  // without an uplink, exactly as before. On-LAN traffic and the DHCP/DNS/
+  // service identity at 10.0.2.1 (option 54/6) are unaffected: on-subnet
+  // destinations never use the default route. Without this, the consent bring-up
+  // brings wan0 up but the guest keeps its boot-time route (the guest does not
+  // re-DHCP mid-session), so off-LAN traffic (e.g. `nslookup … 1.1.1.1`, nix's
+  // connect to the substituter IP) never reaches wan0.
   const dhcp = await createDhcp(netStack.udp);
   dhcpServer = (await dhcp.serve(
-    dhcpServeOptions(config, wanTap ? { router: WAN_ROUTER_IP } : {}),
+    dhcpServeOptions(config, { router: WAN_ROUTER_IP }),
   )) as DhcpServer;
 
   // DNS: createDns(transport) → { serve(DnsServerOptions), lookup, reverse }

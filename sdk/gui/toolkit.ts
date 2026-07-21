@@ -1084,6 +1084,13 @@ export class Widget {
     this.node.style(prop, value);
     return this;
   }
+  /** Read back an inline style property value ("" if unset) — the counterpart
+   *  to `style()`, for a `js/` program that captured a widget's fluent-set
+   *  display mode (flex/grid/…) to restore later on show/hide, so it never
+   *  reaches `.el.style`. */
+  readStyle(prop: string): string {
+    return this.node.readStyle(prop);
+  }
   /** Observe this widget's content-box size (ResizeObserver, CSS px); caller
    *  owns the returned disposer. Lets a program re-pin scroll / re-layout on
    *  resize without constructing its own observer over `.el`. */
@@ -1151,6 +1158,17 @@ export class Widget {
   setData(key: string, value: string): this {
     this.node.setData(key, value);
     return this;
+  }
+  /** Whether `node` is this widget's element or a descendant of it — a
+   *  containment hit-test (an outside-pointer handler checking whether a
+   *  click landed inside this widget), without reaching for `.el.contains`. */
+  contains(node: Node): boolean {
+    return this.node.contains(node);
+  }
+  /** Whether `node` IS this widget's element — an identity check, without
+   *  reaching for `.el === node`. */
+  is(node: Node): boolean {
+    return this.node.is(node);
   }
 
   /** The ONE pointer-drag loop for the toolkit — pointerdown → pointer
@@ -1742,6 +1760,12 @@ export class Button extends Widget {
     if (opts.mobile) {
       this.flex("1 1 auto").minW(0).size(16).padY(12).padX(18).minH(48);
     }
+    return this;
+  }
+  /** Programmatic focus (js/dialog.ts falls back to the default action button
+   *  when a dialog's body has no field of its own to focus). */
+  focus(): this {
+    this.node.focus();
     return this;
   }
 }

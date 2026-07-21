@@ -2105,6 +2105,7 @@
             "addPort",
             "getStatus",
             "ping",
+            "hostResolve",
             "hostConnect"
           ]
         },
@@ -2470,7 +2471,7 @@
           "path": "js/kernel/wasi/net-backend.ts",
           "title": "net-backend",
           "blurb": "the main-thread NetBackend for the WASI net bridge.",
-          "exports": ["createWispNetProvider", "getSharedNetProvider"]
+          "exports": ["createVnetNetProvider", "getSharedNetProvider"]
         },
         {
           "path": "js/kernel/wasi/net-bridge.ts",

@@ -2,10 +2,11 @@
 
 Real **[curl](https://curl.se) 8.11.1** + **[mbedTLS](https://github.com/Mbed-TLS/mbedtls) 3.6.6**
 compiled to `wasm32-wasi`, with curl's BSD-sockets layer redirected at link time
-to the **cb net bridge** so the terminal's `curl` reaches the internet over the
-vnet **WISP uplink** (`js/vnet/wan/`). curl's TLS + HTTP engine runs unmodified
-INSIDE the wasm; only the transport is bridged — the TLS handshake happens
-in-wasm, so the relay only ever sees ciphertext.
+to the **cb net bridge** so the terminal's `curl` reaches the network through the
+**vnet lwIP stack** (`js/vnet/`) — LAN destinations reach Machines guests, off-LAN
+ones egress the wan0 TUN over Wisp, one router for everything. curl's TLS + HTTP
+engine runs unmodified INSIDE the wasm; only the transport is bridged — the TLS
+handshake happens in-wasm, so the relay only ever sees ciphertext.
 
 | | |
 |---|---|
@@ -29,8 +30,10 @@ WASI preview1 has **no sockets**. curl's socket layer (`lib/cf-socket.c`,
 `close`/`getaddrinfo`/…). Each wrapper marshals into a **`cb.sock_*`** wasm
 import, which the WASI worker (`js/kernel/wasi/wasi-worker.ts`) forwards over the
 futex **net bridge** (`OP.SOCK_*` / `OP.RESOLVE` in `js/kernel/wasi/futex.ts`) to
-the main-thread servicer (`js/kernel/wasi/net-bridge.ts`), which drives the WISP
-client (`js/vnet/wan/wisp-client.ts`).
+the main-thread servicer (`js/kernel/wasi/net-bridge.ts`), whose backend
+(`js/kernel/wasi/net-backend.ts`) delegates to the vnet stack — `vnet.hostConnect`
+routes each socket (LAN via the bridge, off-LAN out the wan0 Wisp terminator) and
+`vnet.hostResolve` resolves names via the gateway resolver.
 
 - **Socket fds** are chosen C-side in a high, fixed range (`SOCK_FD_BASE = 500`,
   128 slots) so they never collide with the WASI file-fd table, and stay

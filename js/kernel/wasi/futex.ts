@@ -77,9 +77,10 @@ export const OP = {
   // ── Net bridge (#91 network utils: curl / wget / nslookup) ────────────────
   // A wasm32-wasi network program (curl.wasm, busybox wget/nslookup) calls BSD
   // sockets through its cb_net.c shim; those marshal into these ops, and the
-  // main-thread net servicer drives them over the vnet WISP uplink. Socket fds
-  // are chosen C-side in a high range (≥ 2^30) so they never collide with the
-  // WASI file-fd table; the servicer keys its stream map by that fd. Blocking
+  // main-thread net servicer drives them over the vnet lwIP stack. Socket fds
+  // are chosen C-side in a high range (SOCK_FD_BASE = 500, < FD_SETSIZE — see
+  // vendor/curl-wasi/wasi-compat/cb_net.c) so they never collide with the WASI
+  // file-fd table; the servicer keys its stream map by that fd. Blocking
   // recv/poll AWAIT on the servicer (the worker parks in Atomics.wait) exactly
   // like OP.SPAWN — the terminal worker has no freeze watchdog, so an unbounded
   // park is fine (same as OP.READ_STDIN).
@@ -112,7 +113,7 @@ export const NET_ERR = {
 
 /**
  * The async net backing the servicer drives for the SOCK_* / RESOLVE ops.
- * Implemented by js/kernel/wasi/net-bridge.ts over an injected WISP NetBackend;
+ * Implemented by js/kernel/wasi/net-bridge.ts over an injected vnet NetBackend;
  * headless-testable with a fake backend. Every method resolves on the main
  * thread while the worker is parked in Atomics.wait.
  */

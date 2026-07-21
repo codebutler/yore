@@ -34,12 +34,17 @@ const ip = (s: string) => Uint8Array.from(s.split(".").map((b) => parseInt(b, 10
 const d4 = (a: Uint8Array) => `${a[0]}.${a[1]}.${a[2]}.${a[3]}`;
 
 type Tap = { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
+interface TcpConn {
+  readable: ReadableStream<Uint8Array>;
+  writable: WritableStream<Uint8Array>;
+}
 interface TestStack {
   interfaces: {
     createTap(o: { mac: string }): Promise<Tap>;
     createTun(o: { ip: string }): Promise<Tap>;
     createBridge(o: { ports: Tap[]; mac: string; ip: string }): Promise<unknown>;
   };
+  tcp: { connect(o: { host: string; port: number }): Promise<TcpConn> };
   udp: unknown;
 }
 let tcpip: {
@@ -183,6 +188,46 @@ test("guest off-LAN frame is forwarded to the wan0 TUN and the reply routes back
   );
   expect(seg.length).toBeGreaterThan(0);
   expect([...(seg.at(-1)!.tcp_data ?? [])]).toEqual([...body]);
+
+  wan.disable();
+});
+
+// The unification proof: a HOST-originated connection (Wine/Executor/curl, via
+// vnet.hostConnect → stack.tcp.connect) to an off-LAN IP takes the SAME route a
+// guest frame does — lwIP forwards it out the /0 wan0 TUN, the slirp terminator
+// dials Wisp — with no separate host-socket Wisp path (openTcp is gone, pc#714).
+test("a host-originated stack.tcp.connect to an off-LAN IP egresses the wan0 TUN over Wisp", async () => {
+  const stack = await tcpip.createStack();
+  const wanTun = await stack.interfaces.createTun({ ip: `${WAN_ROUTER_IP}/0` });
+  await stack.interfaces.createBridge({ ports: [], mac: GW_MAC, ip: "10.0.2.1/24" });
+
+  const fc = new FakeClient();
+  const wan = enableWan(
+    wanTun,
+    {
+      url: "wss://demo.example/",
+      routerMac: macBytes(WAN_ROUTER_MAC),
+      routerIp: ipBytes(WAN_ROUTER_IP),
+      lan: { network: ip("10.0.2.0"), mask: ip("255.255.255.0") },
+    },
+    { createClient: () => fc, ...noTimers },
+  );
+  expect(wan.status().up).toBe(true);
+
+  // hostConnect's core move: originate straight into the stack, no Wisp client
+  // of its own. lwIP has no on-LAN match for 1.1.1.1, so it forwards out wan0.
+  const conn = await stack.tcp.connect({ host: "1.1.1.1", port: 443 });
+  await sleep(200);
+
+  // The terminator re-originated it as a Wisp TCP stream to the real dest.
+  expect(fc.opened.length).toBe(1);
+  expect(fc.opened[0]).toMatchObject({ type: "tcp", host: "1.1.1.1", port: 443 });
+
+  // And bytes flow host → TUN → slirp → Wisp.
+  const w = conn.writable.getWriter();
+  await w.write(new TextEncoder().encode("GET / HTTP/1.0\r\n\r\n"));
+  await sleep(120);
+  expect(fc.opened[0].stream.sent.length).toBeGreaterThan(0);
 
   wan.disable();
 });

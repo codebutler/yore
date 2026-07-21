@@ -1,168 +1,78 @@
-// net-backend.ts — the main-thread NetBackend for the WASI net bridge. Turns
-// the abstract connect/resolve the net-bridge socket table needs into live
-// action over the vnet WISP uplink: it lazily builds a WispClient from the SAME
-// provider the Internet control panel configures (js/vnet/wan/), opens a TCP
-// stream per socket, and resolves names via DNS-over-TCP-over-Wisp (universal —
-// works on TCP-only relays like Anura, where UDP DNS wouldn't).
+// net-backend.ts — the main-thread NetBackend for the WASI net bridge. It turns
+// the abstract connect/resolve the net-bridge socket table needs into action on
+// the ONE virtual network: the vnet lwIP stack (js/vnet/). It does NOT open its
+// own Wisp client — every socket a terminal net program (curl, later wget) opens
+// is originated via `vnet.hostConnect`, so lwIP routes it (a LAN destination
+// switches across the bridge to a Machines guest; an off-LAN one is forwarded
+// out the wan0 TUN and re-originated by the slirp terminator as a Wisp stream).
+// Names resolve through `vnet.hostResolve`, the same gateway resolver guests use.
 //
-// Shared per terminal session: the WebSocket opens on the FIRST connect/resolve
-// (so a tab that never runs a net command costs nothing) and stays up for reuse
-// across curl/wget invocations; `dispose()` tears it down on session kill.
+// This is what makes terminal `curl` a first-class citizen of the virtual LAN:
+// `curl http://10.0.2.100/` reaches a running VM, and `curl https://example.com`
+// reaches the internet, over the SAME stack, with the SAME consent + uplink the
+// rest of the desktop uses. The uplink WebSocket is owned by the wan0 terminator
+// alone — there is no second one.
 //
-// First use with the uplink turned OFF fires the same "Connect to the
-// Internet?" consent prompt the vnet DNS handler uses (js/vnet/wan/consent.ts) —
-// dynamically imported so this module stays headless-importable (bun test /
-// no-DOM). If consent is declined the connect rejects, surfacing to the guest
-// as a connection failure.
+// First use with the network off brings the stack up (and, for an off-LAN
+// destination with the uplink off, fires the same "Connect to the Internet?"
+// consent hostConnect/hostResolve already drive). A decline surfaces to the
+// guest as a connection/resolution failure. Kept DOM-free at load: vnet is
+// imported lazily so this module stays headless-importable (bun test / no-DOM).
 
-import { WispClient, WISP_CLOSE, type WispStream } from "../../vnet/wan/wisp-client.ts";
-import { getProvider, DEFAULT_PROVIDER_ID } from "../../vnet/wan/providers.ts";
-import { loadWanPrefs } from "../../vnet/wan/config.ts";
-import { encodeQuery, parseFirstA } from "../../vnet/wan/dns.ts";
 import type { NetBackend, SockStream } from "./net-bridge.ts";
 
-/** Public resolver used for DNS-over-Wisp (A records). Cloudflare; reachable
- *  over TCP:53 through any Wisp relay. */
-const DNS_RESOLVER = "1.1.1.1";
-const DNS_PORT = 53;
-const RESOLVE_TIMEOUT_MS = 6000;
+/** The vnet surface this backend drives — injected so it's headless-testable
+ *  and so the heavy vnet module (which pulls in the tcpip stack) loads lazily. */
+export interface VnetSeam {
+  isEnabled(): boolean;
+  enable(opts?: { persist?: boolean }): Promise<void>;
+  hostConnect(host: string, port: number): Promise<SockStream>;
+  hostResolve(host: string): Promise<string | null>;
+}
 
 export interface NetProvider {
   backend: NetBackend;
-  /** Close the shared WebSocket (session teardown). */
+  /** No-op: the backend holds no socket of its own (the wan0 terminator owns
+   *  the single uplink). Present so callers can dispose uniformly. */
   dispose(): void;
 }
 
+/** The real vnet, dynamically imported once so load stays DOM-free. */
+let vnetSeam: Promise<VnetSeam> | null = null;
+function loadVnet(): Promise<VnetSeam> {
+  return (vnetSeam ??= import("../../vnet/index.ts") as Promise<VnetSeam>);
+}
+
 /**
- * Build the shared WISP-backed NetProvider for a terminal session. `promptConsent`
- * defaults to the real consent dialog (dynamically imported); tests inject a stub.
+ * Build a NetProvider that drives the vnet stack. `vnet` is injected in tests;
+ * production lazily imports js/vnet/index.ts.
  */
-export function createWispNetProvider(
-  promptConsent: (name?: string) => Promise<boolean> = defaultPromptConsent,
-): NetProvider {
-  let client: WispClient | null = null;
-  let clientReady: Promise<WispClient> | null = null;
-
-  /** Lazily resolve the provider + open the WebSocket, once. A disabled uplink
-   *  first asks for consent; a decline rejects so the guest sees a failure. */
-  function getClient(): Promise<WispClient> {
-    return (clientReady ??= (async () => {
-      const prefs = loadWanPrefs();
-      if (!prefs.enabled) {
-        const ok = await promptConsent();
-        if (!ok) {
-          clientReady = null; // let a later attempt re-prompt after the pref flips
-          throw new Error("internet access declined");
-        }
-      }
-      const fresh = loadWanPrefs();
-      const provider = getProvider(fresh.provider) ?? getProvider(DEFAULT_PROVIDER_ID)!;
-      const resolved = await provider.resolve(fresh.credentials);
-      client = new WispClient({
-        url: resolved.url,
-        wispVersion: resolved.wispVersion,
-        auth: resolved.auth,
-      });
-      return client;
-    })());
-  }
-
-  /** One DNS-over-TCP query over a fresh Wisp stream → first A record, or null. */
-  function resolveOverWisp(c: WispClient, host: string): Promise<string | null> {
-    return new Promise((resolve) => {
-      const stream = c.open("tcp", DNS_RESOLVER, DNS_PORT);
-      const chunks: Uint8Array[] = [];
-      let total = 0;
-      let expected = -1;
-      let done = false;
-      let timer: ReturnType<typeof setTimeout> | null = null;
-      const finish = (ip: string | null) => {
-        if (done) return;
-        done = true;
-        if (timer !== null) clearTimeout(timer);
-        stream.close();
-        resolve(ip);
-      };
-      const joined = (): Uint8Array => {
-        if (chunks.length === 1) return chunks[0];
-        const out = new Uint8Array(total);
-        let i = 0;
-        for (const ch of chunks) {
-          out.set(ch, i);
-          i += ch.length;
-        }
-        return out;
-      };
-      stream.onData = (data) => {
-        chunks.push(data);
-        total += data.length;
-        if (expected < 0 && total >= 2) {
-          const b = joined();
-          expected = (b[0] << 8) | b[1];
-        }
-        if (expected >= 0 && total >= expected + 2) {
-          finish(parseFirstA(joined().subarray(2, 2 + expected))?.ip ?? null);
-        }
-      };
-      stream.onClose = () => finish(null);
-      timer = setTimeout(() => finish(null), RESOLVE_TIMEOUT_MS);
-      // DNS-over-TCP: 2-byte big-endian length prefix on the query.
-      const query = encodeQuery(host);
-      const framed = new Uint8Array(2 + query.length);
-      framed[0] = (query.length >> 8) & 0xff;
-      framed[1] = query.length & 0xff;
-      framed.set(query, 2);
-      stream.send(framed);
-    });
+export function createVnetNetProvider(vnet: () => Promise<VnetSeam> = loadVnet): NetProvider {
+  /** Ensure the virtual network is up before any socket work. */
+  async function ready(): Promise<VnetSeam> {
+    const v = await vnet();
+    if (!v.isEnabled()) await v.enable({ persist: false });
+    return v;
   }
 
   const backend: NetBackend = {
+    // hostConnect returns a HostSocket — structurally the SockStream the bridge
+    // drives (send/close/onData/onClose(error)). lwIP does the routing.
     async connect(host, port) {
-      const c = await getClient();
-      const stream: WispStream = c.open("tcp", host, port);
-      const s: SockStream = {
-        send: (b) => stream.send(b),
-        close: () => stream.close(),
-        onData: null,
-        onClose: null,
-      };
-      stream.onData = (b) => s.onData?.(b);
-      // A non-voluntary Wisp close is a network reset → the guest's recv should
-      // see ECONNRESET, not a clean EOF.
-      stream.onClose = (reason) => s.onClose?.(reason !== WISP_CLOSE.VOLUNTARY);
-      return s;
+      const v = await ready();
+      return v.hostConnect(host, port);
     },
     async resolve(host) {
-      const c = await getClient();
-      return resolveOverWisp(c, host);
+      const v = await ready();
+      return v.hostResolve(host);
     },
   };
 
-  return {
-    backend,
-    dispose() {
-      client?.destroy();
-      client = null;
-      clientReady = null;
-    },
-  };
+  return { backend, dispose() {} };
 }
 
-/** Process-wide shared provider — one WebSocket across every terminal tab,
- *  opened lazily on the first net command. The uplink is a desktop-global
- *  singleton (like the vnet stack itself), so tabs don't each hold a socket and
- *  closing one tab doesn't drop another's transfer. */
+/** Process-wide shared provider — one desktop, one virtual network. */
 let shared: NetProvider | null = null;
 export function getSharedNetProvider(): NetProvider {
-  return (shared ??= createWispNetProvider());
-}
-
-/** The real consent prompt, dynamically imported so this module stays DOM-free
- *  at load (bun test / no-DOM gates). */
-async function defaultPromptConsent(name?: string): Promise<boolean> {
-  const { promptUplinkConsent, uplinkConsentDecided } = await import("../../vnet/wan/consent.ts");
-  // If already decided-and-declined, promptUplinkConsent returns false without
-  // showing anything; if enabled, the guard above never calls us.
-  if (uplinkConsentDecided()) return loadWanPrefs().enabled;
-  return promptUplinkConsent(name);
+  return (shared ??= createVnetNetProvider());
 }

@@ -2,21 +2,23 @@
 // (#91 network utils: curl / wget / nslookup). A wasm32-wasi net program calls
 // BSD sockets through its cb_net.c shim; those marshal into the futex SOCK_* /
 // RESOLVE ops (js/kernel/wasi/futex.ts), and THIS module turns each op into an
-// action on the vnet WISP uplink — the SAME third-party gateway the Internet
-// control panel and the Wine guest use.
+// action on the ONE virtual network — the vnet lwIP stack (js/vnet/), which
+// routes a LAN destination across the bridge to a Machines guest and an off-LAN
+// one out the wan0 TUN to the Wisp uplink. Same stack, same uplink, same
+// consent the rest of the desktop uses.
 //
 // Shape mirrors the Wine winsock servicer (js/apps/wine/worker/winsock.ts): a
-// per-process fd → stream map, optimistic connect (Wisp has no connect-ack),
-// nonblocking recv + a blocking-with-timeout poll for curl's event loop. It is
-// DOM-free and headless-testable: the live network is an injected async
-// NetBackend, so net-bridge.test.ts drives it with a fake. The real backend
-// (a lazily-connected WispClient + DNS-over-Wisp) is built on the main thread
-// by net-backend.ts and handed in here.
+// per-process fd → stream map, optimistic connect (the stack has no connect-ack
+// once it's out on Wisp), nonblocking recv + a blocking-with-timeout poll for
+// curl's event loop. It is DOM-free and headless-testable: the live network is
+// an injected async NetBackend, so net-bridge.test.ts drives it with a fake. The
+// real backend (net-backend.ts) delegates to vnet.hostConnect/hostResolve — no
+// socket of its own.
 //
-// Socket fds are chosen C-side in cb_net.c (a high range ≥ 2^30 so they never
-// collide with the WASI file-fd table); this map just keys by whatever fd the
-// guest passes. The whole table is per-worker (one net program per spawn), torn
-// down with the worker.
+// Socket fds are chosen C-side in cb_net.c (SOCK_FD_BASE = 500, < FD_SETSIZE, so
+// they never collide with the WASI file-fd table); this map just keys by
+// whatever fd the guest passes. The whole table is per-worker (one net program
+// per spawn), torn down with the worker.
 
 import { NET_ERR, POLL_READABLE, POLL_CLOSED, type NetHandlers } from "./futex.ts";
 
@@ -30,9 +32,9 @@ export interface SockStream {
   onClose: ((error: boolean) => void) | null;
 }
 
-/** The async network the bridge drives (a WispClient adapter on the main
- *  thread). `connect` may reject (offline / bad provider / consent declined).
- *  `resolve` turns a hostname into a dotted IPv4 via DNS-over-Wisp. */
+/** The async network the bridge drives (a vnet-stack adapter on the main
+ *  thread). `connect` may reject (network down / consent declined / no uplink).
+ *  `resolve` turns a hostname into a dotted IPv4 via the gateway resolver. */
 export interface NetBackend {
   connect(host: string, port: number): Promise<SockStream>;
   resolve(host: string): Promise<string | null>;

@@ -4,8 +4,13 @@
 // packets, which lwIP FORWARDS out the TUN, are terminated and re-originated as
 // Wisp streams to a third-party gateway, and stream data flows back onto the
 // TUN (lwIP routes it back through the bridge to the guest). Also exposes
-// queryUdp()/queryTcp() — one-shot host-initiated requests used by the DNS
-// forwarder, and openTcp() for the pc host-socket seam (Wine/Executor).
+// queryUdp()/queryTcp() — one-shot host-initiated requests the gateway's DNS
+// resolver forwards upstream over this single uplink (js/vnet/index.ts).
+//
+// There is no host-socket egress method here anymore: pc-app sockets
+// (Wine/Executor/curl) DON'T open a Wisp stream directly — they originate via
+// stack.tcp.connect and lwIP forwards them out wan0 like any guest frame, so
+// this terminator is the ONE external Wisp route for every consumer (pc#714).
 //
 // L3↔L2 shim: the TUN carries RAW IP (no ethernet), but the slirp is a v86 port
 // that speaks ethernet frames. Rather than fork its battle-tested TCP state
@@ -51,12 +56,10 @@ function wanRxSummary(ip: Uint8Array): string {
 }
 import {
   WispClient,
-  WISP_CLOSE,
   type WispStream,
   type WispStreamType,
   type WispClientOptions,
 } from "./wisp-client.ts";
-import type { HostSocket } from "../host-socket.ts";
 
 const DEFAULT_REAP_MS = 15000;
 
@@ -130,16 +133,6 @@ export interface WanHandle {
     payload: Uint8Array,
     opts?: { timeoutMs?: number },
   ): Promise<Uint8Array | null>;
-  /**
-   * Open a full-duplex TCP stream to the internet over the Wisp uplink, adapted
-   * to the callback-shaped HostSocket the app runtimes consume. This is the
-   * off-LAN half of the vnet host-socket seam (js/vnet host-socket.ts) —
-   * pc-app sockets (Wine winsock, Executor MacTCP) whose destination isn't on
-   * the LAN land here. `host` may be a name; the relay does the real DNS. Wisp
-   * has no connect-ack, so the stream is "open" optimistically — an unreachable
-   * host surfaces later as onClose(true).
-   */
-  openTcp(host: string, port: number): HostSocket;
 }
 
 /** Wrap a raw IP packet in a synthetic ethernet header for the slirp: the guest
@@ -248,21 +241,6 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
         tcpFlows: slirp.tcpConn.size,
         udpFlows: conntrack.size,
       };
-    },
-    openTcp(host, port): HostSocket {
-      const stream = client.open("tcp", host, port);
-      const sock: HostSocket = {
-        onData: null,
-        onClose: null,
-        send: (bytes) => stream.send(bytes),
-        close: () => stream.close(),
-      };
-      stream.onData = (b) => sock.onData?.(new Uint8Array(b));
-      // A non-voluntary Wisp close is a network reset → surface as error so the
-      // consumer's recv returns a reset (WSAECONNRESET / MacTCP abort) rather
-      // than a clean EOF. (Hoisted verbatim from Wine's old makeWispBackend.)
-      stream.onClose = (reason) => sock.onClose?.(reason !== WISP_CLOSE.VOLUNTARY);
-      return sock;
     },
     queryUdp(host, port, payload, { timeoutMs = 5000 }: { timeoutMs?: number } = {}) {
       return new Promise<Uint8Array | null>((resolve) => {

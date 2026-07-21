@@ -1758,7 +1758,7 @@ The work spans these PRs off `main`:
 | M8 | **heredocs** (`cb.here_fd` in-memory fd + op-3 external stdin) + **/dev/null** adapter view (#182 items 1–2) | ✅ shipped |
 | M9 | **truthful isatty** for pipeline/capture stages + **real `read -t`** (timed futex poll) + boot smoke + CI rebuild gate (#181, #182 items 3/5) | ✅ shipped |
 | M10 | **ash is the DEFAULT shell** — JS-shell readline fronts ash; §10.0 reversed (§23.7) | ✅ shipped |
-| M11 | **network utils** — the WASI net bridge + real `curl` over the WISP uplink (§23.10) | ✅ curl shipped; busybox `wget`/`nslookup` next (needs a wasi-sdk busybox rebuild) |
+| M11 | **network utils** — the WASI net bridge + real `curl`, routed through the vnet lwIP stack (§23.10) | ✅ curl shipped; busybox `wget`/`nslookup` next (needs a wasi-sdk busybox rebuild) |
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `cb.poll_stdin` (#112); resize-mid-edit reflows live via `cb.get_winsize` + NUL wake-up (#119) |
 
 ### 23.0 The multicall-*package* seam (`js/kernel/wasi/coreutils.js`)
@@ -2331,8 +2331,13 @@ over a MemVfs and checks PNG/GIF/PDF/shell/JSON identification.
 WASI preview1 has **no sockets**, so a network program (curl, and later busybox
 `wget`/`nslookup`) can't reach the internet on its own. M11 adds a **net bridge**
 that carries BSD-socket calls out of the wasm, over the futex SAB, to the
-main-thread **vnet WISP uplink** (`js/vnet/wan/`) — the same third-party gateway
-the Internet control panel and the Wine guest use. The TLS handshake happens
+main-thread **vnet lwIP stack** (`js/vnet/`). It is NOT a private uplink: every
+socket is originated via `vnet.hostConnect` — the SAME seam Wine/Executor use —
+so lwIP does the routing. A LAN destination switches across the bridge to a
+running Machines guest (`curl http://10.0.2.100/` reaches a VM); an off-LAN one
+is forwarded out the wan0 TUN and re-originated by the slirp terminator as a
+Wisp stream (`js/vnet/wan/`). One network, one router, one uplink WebSocket — the
+same the Internet control panel and every guest use. The TLS handshake happens
 *inside* the wasm (mbedTLS), so the relay only ever sees ciphertext.
 
 **The futex ops** (`js/kernel/wasi/futex.js`, alongside the §15 VFS ops and the
@@ -2345,12 +2350,14 @@ socket-table state machine is a headless module, `js/kernel/wasi/net-bridge.js`
 (Wisp has no connect-ack, so an unreachable host surfaces as a reset on first
 recv — the same model as the Wine winsock bridge), nonblocking recv, and a
 blocking-with-timeout poll for curl's event loop. It's driven by an injected
-async `NetBackend`; the live one (`js/kernel/wasi/net-backend.js`) lazily builds
-a `WispClient` from the configured provider, resolves names via
-DNS-over-TCP-over-Wisp (universal across relays), and fires the on-demand
-"Connect to the Internet?" consent prompt on first use with the uplink off. The
-worker exposes the ops as `cb.sock_*` imports; `makeWorkerBinRunner` wires a
-fresh `NetBridge` per spawn (torn down with the worker).
+async `NetBackend`; the live one (`js/kernel/wasi/net-backend.js`) holds NO
+socket of its own — it delegates `connect`→`vnet.hostConnect` and
+`resolve`→`vnet.hostResolve` (bringing the stack up on first use), so name
+resolution rides the gateway resolver and the on-demand "Connect to the
+Internet?" consent + uplink dial are the same ones `hostConnect`/`hostResolve`
+already drive for every guest. The worker exposes the ops as `cb.sock_*`
+imports; `makeWorkerBinRunner` wires a fresh `NetBridge` per spawn (torn down
+with the worker).
 
 **`curl`** is real curl 8.11.1 + mbedTLS 3.6.6 compiled to `wasm32-wasi`
 (`vendor/curl-wasi/`, built by `vendor/curl-wasi/build.sh`), its BSD-sockets

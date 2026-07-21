@@ -292,7 +292,16 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   // serve() takes a `request` callback — no static record map. The handler
   // reads the live wanHandle to forward unknown names over Wisp UDP.
   const dns = await createDns(netStack.udp);
+  // Bind to the gateway's OWN address (10.0.2.1), NOT all-addresses. The DNS
+  // server must only answer queries a guest actually addresses TO the gateway;
+  // it must never catch a query a guest sends to a foreign resolver (e.g.
+  // `nslookup … 1.1.1.1`) and reply from 10.0.2.1 — that's DNS hijacking, and a
+  // strict resolver rejects the wrong-source reply anyway. A query to a foreign
+  // resolver falls through to routing instead: it egresses the uplink if UDP
+  // gateway egress is available, otherwise it simply fails and the guest must
+  // use the gateway resolver (10.0.2.1). No hijacking, no source spoofing.
   _dnsServer = await dns.serve({
+    host: gw,
     request: buildDnsRequestHandler(config),
   });
 

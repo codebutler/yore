@@ -589,6 +589,16 @@ export function wrapEl(el: HTMLElement): El {
   return new El(el);
 }
 
+/** Wrap a node handed across an OPAQUE boundary — `.hostEl()` hands app code
+ *  its element as `unknown` precisely so DOM-free files never name a DOM type.
+ *  The unavoidable cast lives HERE, in the platform layer, so a migrated
+ *  driver's entry line is `const host = wrapUnknown(el)` with zero DOM-type
+ *  mentions on the caller's side (which must stay clean under the no-DOM
+ *  gate's es2022+webworker lib). */
+export function wrapUnknown(el: unknown): El {
+  return new El(el as HTMLElement);
+}
+
 /** The viewport's inner size in CSS pixels — the DOM-free read of
  *  `window.innerWidth`/`innerHeight`. Popup/overlay code (menus, the floating
  *  layer, listbox dropdowns) clamps against this to keep from spilling off the

@@ -3,7 +3,7 @@ title: "curl over a phone line: real HTTPS from a wasm terminal"
 date: 2026-07-21
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_016gfMfLxnNS5WQyAVi2DDfS
-pr: https://github.com/codebutler/pc/pull/NNN
+pr: https://github.com/codebutler/pc/pull/713
 tags: [wasm, wasi, curl, mbedtls, networking, terminal, wisp]
 summary: >
   The PC terminal's shell had grep/sed/awk/ash but no way onto the internet.

@@ -28,6 +28,7 @@ so the desktop boots from nothing.
 | `build.sh` | full reproducible pipeline (boost via b2, SDL2 port seed, clone+patch+emcmake+ninja, glue codemod) |
 | `patch-glue.mjs` | post-build glue codemod: shadow-DOM canvas lookup (`findEventTarget('#canvas')` → `Module.canvas`) — required because MODULARIZE hides `specialHTMLTargets` from the app (same approach as `vendor/doom/patch-offthread-glue.mjs`) |
 | `patches/*.patch` | our wasm port, applied on top of the pinned SHAs (below) |
+| `pc_vfs/pc_vfs_bridge.cpp` | the `/mac` live sync-VFS volume (#660 Strategy B); copied into `src/wind/` + registered by `pc_vfs/integrate.py` (see below) |
 
 ## What the patches do (the actual wasm port)
 
@@ -104,6 +105,43 @@ so the desktop boots from nothing.
   C++ side frees it). MUST apply AFTER `executor-main.patch` (both edit
   `sdl2.cpp`/`sdl2.h`/`CMakeLists.txt`).
 
+## The `/mac` live sync-VFS volume (`pc_vfs/`, #660 Strategy B)
+
+`pc_vfs/pc_vfs_bridge.cpp` makes the guest's `/mac` folder read **live** from
+the pc desktop VFS instead of a pre-seeded MEMFS copy — the app-side host,
+servicer, and backing live in `js/apps/executor/mac-volume-{servicer,backing}.ts`
+over the futex protocol in `js/kernel/wasi/futex.ts`. It is NOT a
+`patches/*.patch`: `build.sh` copies the `.cpp` into `src/wind/` and runs
+`pc_vfs/integrate.py` to register it (adds it to `wind_sources`, exports
+`_pc_vfs_ring`, and adds the directory `--wrap` flags) — a string-edit rather
+than a fixed-context diff because it adds a whole file. **Why this shape (learned
+the hard way):**
+
+- Executor is `PROXY_TO_PTHREAD`, so a `/mac` file call issued on the emulator
+  pthread must BLOCK there (`memory.atomic.wait32`) while the browser-main
+  servicer does the async VFS work and wakes it. A `FS.mount` backend can't —
+  its node_ops run on main. So the bridge intercepts the libc file functions
+  and, for `/mac`, round-trips over a futex ring in the SHARED wasm heap
+  (address exported as `_pc_vfs_ring()`, mapped by the host).
+- **The file/metadata ops are STRONG symbol overrides, NOT `-Wl,--wrap`.**
+  Under `PROXY_TO_PTHREAD`, `--wrap` does NOT intercept the pthread's libc
+  syscalls (emscripten routes them below the wrapped symbol — verified in
+  isolation). A strong definition of `open`/`stat`/`read`/… DOES. Non-`/mac`
+  paths forward to the emscripten primitives — `__syscall_*` for path ops,
+  `__wasi_fd_*` for fd ops — **converting the kernel-convention negative-errno
+  return to libc `-1`+errno** (the `sysret` helper; missing this crashed the
+  first-boot System Folder extraction). `readv`/`writev` are overridden too —
+  musl's buffered stdio (what C++ streams use) reads forks through them.
+- **The directory functions ARE `-Wl,--wrap`** (`opendir`/`fdopendir`/`readdir`/
+  `readdir_r`/`closedir`/`rewinddir`): they're pure-musl C wrappers, so `--wrap`
+  DOES intercept them, and `__real_*` forwards a real dir as a genuine musl
+  `DIR` (its `dirfd()`/`*at()` status stay intact). boost::filesystem's real
+  read path is `open(O_DIRECTORY)` → `fdopendir` → `readdir_r`; status is
+  `fstatat` (also overridden). Both `readdir_r` AND `fdopendir` are required —
+  missing either silently breaks listing.
+- Reproduced end-to-end headless: the guest lists `/mac`, stats entries, and
+  reads a file's live bytes off the desktop VFS.
+
 ## Architecture notes (for the app side)
 
 - `-sPROXY_TO_PTHREAD`: `main()` runs on a pthread; the SDL2 event loop
@@ -138,6 +176,12 @@ Bumping the pinned revision: update `EXECUTOR_REF` in build.sh, re-run, fix
 patch conflicts, re-record the submodule SHAs here. If the emitted glue shape
 changes, `patch-glue.mjs` fails loudly — update its match strings. Do not
 hand-edit `executor.mjs`/`executor.wasm`.
+
+The editable source for the `/mac` bridge is `pc_vfs/pc_vfs_bridge.cpp` (+ its
+CMake registration in `pc_vfs/integrate.py`) — edit those and re-run `build.sh`;
+never hand-edit the emitted artifacts. Emscripten (`emcc` on PATH or `$EMSDK`
+set) is required and is NOT in the default container — install per session (see
+`.claude/rules/vendoring.md`).
 
 Submodule SHAs at the pinned revision:
 - syn68k `efdecf34c0ae83a85bc058a8717852c0e15dbfae`

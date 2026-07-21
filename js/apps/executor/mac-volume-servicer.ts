@@ -61,11 +61,25 @@ export interface SubscribableMacVfs extends MacVfsApi {
   subscribe?(prefix: string, cb: (e: { path?: string }) => void): () => void;
 }
 
+/** A futex ring carved out of a larger SharedArrayBuffer — Executor maps the
+ * guest's whole `wasmMemory` here with the fixed byte range at `_pc_vfs_ring()`,
+ * so both the emulator pthread's `_pc_vfs_*` client and this servicer read/write
+ * the same shared bytes without a standalone SAB the pthread can't receive. */
+export interface RingRegion {
+  buffer: SharedArrayBuffer;
+  byteOffset: number;
+  byteLength: number;
+}
+
 export interface MacVolumeServicerOptions {
   /** Absolute VFS path the mount maps to (default "/mac" ↔ /Home/Library/Mac). */
   rootDir?: string;
-  /** SAB data-region size; the read/write chunk cap. Default 256 KiB. */
+  /** SAB data-region size; the read/write chunk cap. Default 256 KiB. Ignored
+   * when `ring` is given (the ring's own length wins). */
   dataBytes?: number;
+  /** Map an existing shared ring (the guest wasm heap) instead of allocating a
+   * standalone SAB. When set, `.sab` returns `ring.buffer`. */
+  ring?: RingRegion;
   /** Start the internal waitAsync drain loop (default true). Pass false to drive
    * `serviceOnce()` yourself — tests do this to run without waitAsync. */
   autoDrain?: boolean;
@@ -76,10 +90,13 @@ export function createMacVolumeServicer(
   opts: MacVolumeServicerOptions = {},
 ): MacVolumeServicer {
   const rootDir = opts.rootDir ?? "/mac";
-  const sab = createSab(opts.dataBytes ?? 256 * 1024);
-  const v = viewsOf(sab);
+  const ring = opts.ring;
+  const sab = ring ? ring.buffer : createSab(opts.dataBytes ?? 256 * 1024);
+  const byteOffset = ring ? ring.byteOffset : 0;
+  const byteLength = ring ? ring.byteLength : undefined;
+  const v = viewsOf(sab, byteOffset, byteLength);
   const backing = macVolumeBacking(vfs, rootDir);
-  const servicer = createServicer(sab, backing);
+  const servicer = createServicer(sab, backing, { byteOffset, byteLength });
 
   // External (Filer-side) changes under the mount evict the plain-file read
   // cache so the guest re-reads live. Sidecars need no push — they synthesize

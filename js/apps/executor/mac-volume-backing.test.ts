@@ -14,6 +14,7 @@ import {
   decodeResponse,
   createServicer,
   OP,
+  DATA_OFFSET,
 } from "../../kernel/wasi/futex.ts";
 import { encodeFInfo, decodeFInfo } from "../../vfs/plugins/classic-mac/basilisk-sidecars.ts";
 
@@ -317,6 +318,38 @@ describe("createMacVolumeServicer — wiring", () => {
     const svc = createMacVolumeServicer(vfs, { autoDrain: false });
     expect(svc.sab).toBeInstanceOf(SharedArrayBuffer);
     const v = viewsOf(svc.sab);
+    encodeRequest(v, OP.STAT, { path: ".finf/App" });
+    await svc.serviceOnce();
+    expect(JSON.parse(dec(decodeResponse(v).bytes))).toEqual({ type: "file", size: 16 });
+    svc.stop();
+  });
+
+  test("maps a ring carved from a larger shared buffer (the wasm heap case)", async () => {
+    // Executor's ring lives inside the guest wasm memory at _pc_vfs_ring(), not
+    // a standalone SAB — drive that path: a big buffer, an aligned nonzero
+    // offset, a bounded ring length.
+    const big = new SharedArrayBuffer(1 << 20);
+    const byteOffset = 4096; // 4-aligned
+    const byteLength = DATA_OFFSET + 64 * 1024;
+    const vfs = makeVfs({
+      "/mac": { type: "folder" },
+      "/mac/App": {
+        type: "file",
+        bytes: enc("d"),
+        macType: "APPL",
+        macCreator: "TEST",
+        finderFlags: 0,
+      },
+    });
+    const svc = createMacVolumeServicer(vfs, {
+      autoDrain: false,
+      ring: { buffer: big, byteOffset, byteLength },
+    });
+    expect(svc.sab).toBe(big);
+    const v = viewsOf(big, byteOffset, byteLength);
+    encodeRequest(v, OP.STAT, { path: ".rsrc/App" }); // no rsrc fork → null
+    await svc.serviceOnce();
+    expect(JSON.parse(dec(decodeResponse(v).bytes))).toBeNull();
     encodeRequest(v, OP.STAT, { path: ".finf/App" });
     await svc.serviceOnce();
     expect(JSON.parse(dec(decodeResponse(v).bytes))).toEqual({ type: "file", size: 16 });

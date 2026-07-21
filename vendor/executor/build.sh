@@ -128,6 +128,13 @@ if [ ! -d "$SRC" ]; then
     git -C syn68k apply "$VENDOR_DIR/patches/executor-syn68k.patch"
     git -C PowerCore apply "$VENDOR_DIR/patches/executor-powercore.patch"
     git -C multiversal apply "$VENDOR_DIR/patches/executor-multiversal.patch"
+    # pc_vfs bridge (#660 Strategy B): the /mac live sync-VFS volume. Added as a
+    # source file + CMake edits (see pc_vfs/integrate.py) rather than a
+    # patches/*.patch — it introduces a whole new .cpp and the string-edit is
+    # more churn-robust than a fixed-context diff.
+    echo "== integrating pc_vfs bridge =="
+    cp "$VENDOR_DIR/pc_vfs/pc_vfs_bridge.cpp" "$SRC/src/wind/pc_vfs_bridge.cpp"
+    python3 "$VENDOR_DIR/pc_vfs/integrate.py" "$SRC/src/CMakeLists.txt"
 fi
 
 # --- 4. configure + build ---

@@ -105,12 +105,22 @@ export function createSab(dataBytes = DEFAULT_DATA_BYTES) {
   return new SharedArrayBuffer(DATA_OFFSET + dataBytes);
 }
 
-/** Map a (shared or plain) ArrayBuffer to the header + data views. */
-export function viewsOf(buffer: SharedArrayBuffer | ArrayBuffer) {
+/** Map a (shared or plain) ArrayBuffer to the header + data views. `byteOffset`
+ * + `byteLength` carve a ring out of a LARGER buffer — used when the ring lives
+ * inside a guest's shared wasm heap (Executor's `/mac` bridge, #660 Strategy B:
+ * the whole `wasmMemory` is the SharedArrayBuffer, and the ring is a fixed
+ * region at `_pc_vfs_ring()`), rather than a standalone `createSab`. Defaults
+ * reproduce the whole-buffer mapping the terminal uses. `byteOffset` must be
+ * 4-aligned (Int32Array). */
+export function viewsOf(
+  buffer: SharedArrayBuffer | ArrayBuffer,
+  byteOffset = 0,
+  byteLength = buffer.byteLength - byteOffset,
+) {
   return {
-    ctrl: new Int32Array(buffer, 0, HEADER_SLOTS),
-    data: new Uint8Array(buffer, DATA_OFFSET),
-    capacity: buffer.byteLength - DATA_OFFSET,
+    ctrl: new Int32Array(buffer, byteOffset, HEADER_SLOTS),
+    data: new Uint8Array(buffer, byteOffset + DATA_OFFSET, byteLength - DATA_OFFSET),
+    capacity: byteLength - DATA_OFFSET,
   };
 }
 
@@ -934,9 +944,13 @@ export function createServicer(
     forkPipeline?: (blocks: Uint8Array[], bg: number) => Promise<number>;
     stdoutWrite?: (bytes: Uint8Array) => void | Promise<void>;
     stdinReadable?: (ms: number) => Promise<boolean>;
+    // Ring carved out of a larger buffer (Executor's /mac bridge maps the ring
+    // into the guest's shared wasm heap at `_pc_vfs_ring()`); default 0/whole.
+    byteOffset?: number;
+    byteLength?: number;
   } = {},
 ) {
-  const v = viewsOf(sab);
+  const v = viewsOf(sab, opts.byteOffset ?? 0, opts.byteLength);
   const readStdin = opts.stdin;
   const getWinsize = opts.winsize;
   const doSpawn = opts.spawn;

@@ -415,21 +415,82 @@ async function maybeOfferUplinkOnEgress(name: string) {
 }
 
 /**
+ * DNS-over-TCP to the upstream resolver, THROUGH the stack. A 2-byte
+ * big-endian length prefix frames the query and the reply (RFC 1035 §4.2.2);
+ * TCP (not UDP) because DNS gates everything and some public relays (e.g. Anura)
+ * are TCP-only, so a UDP forward could silently never reply. Resolves the raw
+ * DNS message (prefix stripped) or null on timeout / disconnect.
+ *
+ * The connection is opened with `hostConnect(WAN_DNS_UPSTREAM, …)`, so the query
+ * is a real IP packet lwIP forwards out the wan0 TUN — not a sidecar Wisp stream.
+ * Every byte, DNS included, rides the one stack. No recursion: WAN_DNS_UPSTREAM
+ * is a literal IP, so hostConnect never re-enters hostResolve → forwardUpstream.
+ */
+export function dnsQueryOverStack(
+  name: string,
+  timeoutMs = 5000,
+  connect: (host: string, port: number) => Promise<HostSocket> = hostConnect,
+): Promise<Uint8Array | null> {
+  return connect(WAN_DNS_UPSTREAM, 53).then(
+    (sock) =>
+      new Promise<Uint8Array | null>((resolve) => {
+        const chunks: Uint8Array[] = [];
+        let total = 0;
+        let expected = -1; // message length, once the 2-byte prefix is in
+        let done = false;
+        const finish = (result: Uint8Array | null) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          sock.close();
+          resolve(result);
+        };
+        const joined = (): Uint8Array => {
+          if (chunks.length === 1) return chunks[0];
+          const out = new Uint8Array(total);
+          let i = 0;
+          for (const c of chunks) {
+            out.set(c, i);
+            i += c.length;
+          }
+          return out;
+        };
+        sock.onData = (data) => {
+          chunks.push(data);
+          total += data.length;
+          if (expected < 0 && total >= 2) {
+            const b = joined();
+            expected = (b[0] << 8) | b[1];
+          }
+          if (expected >= 0 && total >= expected + 2) finish(joined().subarray(2, 2 + expected));
+        };
+        sock.onClose = () => finish(null);
+        const timer = setTimeout(() => finish(null), timeoutMs);
+        // DNS-over-TCP: 2-byte big-endian length prefix on the query.
+        const query = encodeQuery(name);
+        const framed = new Uint8Array(2 + query.length);
+        framed[0] = (query.length >> 8) & 0xff;
+        framed[1] = query.length & 0xff;
+        framed.set(query, 2);
+        sock.send(framed);
+      }),
+    () => null, // hostConnect rejected (network down / no uplink)
+  );
+}
+
+/**
  * The gateway's upstream A-record resolver — the ONE place a name that isn't a
- * local record leaves for the internet. Forwards the query as DNS-over-TCP over
- * the wan uplink (the single external Wisp route the wan0 terminator owns): DNS
- * gates everything and some public relays (e.g. Anura) are TCP-only, so a UDP
- * forward would silently never reply. Returns { ip, ttl } or null (no uplink /
- * timeout / unresolvable). Shared by the guest DNS server (buildDnsRequestHandler)
- * and the host resolver (hostResolve) so every consumer resolves identically.
+ * local record leaves for the internet. Runs DNS-over-TCP through the stack
+ * (dnsQueryOverStack → lwIP → wan0), so DNS egresses exactly like every other
+ * byte. Returns { ip, ttl } or null (no uplink / timeout / unresolvable). Shared
+ * by the guest DNS server (buildDnsRequestHandler) and the host resolver
+ * (hostResolve) so every consumer resolves identically.
  */
 async function forwardUpstream(name: string): Promise<{ ip: string; ttl: number } | null> {
   if (!wanHandle) return null;
   try {
-    dbg("dns forward (tcp)", name, "→", WAN_DNS_UPSTREAM);
-    const resp = await wanHandle.queryTcp(WAN_DNS_UPSTREAM, 53, encodeQuery(name), {
-      timeoutMs: 5000,
-    });
+    dbg("dns forward (tcp, via stack)", name, "→", WAN_DNS_UPSTREAM);
+    const resp = await dnsQueryOverStack(name);
     const answer = resp ? parseFirstA(resp) : null;
     if (answer) return { ip: answer.ip, ttl: answer.ttl };
     dbg("dns forward empty/timeout", name, resp ? "(unparsable answer)" : "(no reply)");

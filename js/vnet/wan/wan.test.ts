@@ -166,48 +166,10 @@ test("guest UDP opens a Wisp UDP stream; the reply reaches the guest", async () 
   wan.disable();
 });
 
-test("queryUdp resolves on the first reply", async () => {
-  const fc = new FakeClient();
-  const { tun } = fakeTun();
-  const wan = enableWan(tun, cfg, { createClient: () => fc, ...noTimers });
-
-  const p = wan.queryUdp("1.1.1.1", 53, new Uint8Array([1, 2, 3]));
-  const q = fc.opened.at(-1)!;
-  expect(q.type).toBe("udp");
-  expect(q.host).toBe("1.1.1.1");
-  expect(q.port).toBe(53);
-  expect([...q.stream.sent[0]]).toEqual([1, 2, 3]);
-
-  q.stream.onData!(new Uint8Array([9, 9]));
-  const answer = await p;
-  expect([...(answer ?? [])]).toEqual([9, 9]);
-  expect(q.stream.closed).toBe(true); // one-shot: stream closed after the reply
-
-  wan.disable();
-});
-
-test("queryTcp frames DNS-over-TCP and unwraps the length-prefixed reply", async () => {
-  const fc = new FakeClient();
-  const { tun } = fakeTun();
-  const wan = enableWan(tun, cfg, { createClient: () => fc, ...noTimers });
-
-  const query = new Uint8Array([0xaa, 0xbb, 0xcc]);
-  const p = wan.queryTcp("1.1.1.1", 53, query);
-  const q = fc.opened.at(-1)!;
-  expect(q.type).toBe("tcp");
-  expect(q.port).toBe(53);
-  // The query is sent with a 2-byte big-endian length prefix.
-  expect([...q.stream.sent[0]]).toEqual([0x00, 0x03, 0xaa, 0xbb, 0xcc]);
-
-  // Reply arrives length-prefixed, split across two DATA frames.
-  const answer = [0x12, 0x34, 0x81, 0x80];
-  q.stream.onData!(new Uint8Array([0x00, answer.length, answer[0]])); // len + first byte
-  q.stream.onData!(new Uint8Array(answer.slice(1))); // the rest
-  const got = await p;
-  expect([...(got ?? [])]).toEqual(answer); // prefix stripped
-
-  wan.disable();
-});
+// queryUdp/queryTcp were removed from WanHandle: the wan terminator no longer
+// exposes host-initiated queries — the DNS forwarder now runs DNS-over-TCP
+// THROUGH the stack (js/vnet/index.ts dnsQueryOverStack → hostConnect → wan0),
+// proven end to end in ./integration.test.ts.
 
 test("disable() is idempotent and reports status down", () => {
   const fc = new FakeClient();

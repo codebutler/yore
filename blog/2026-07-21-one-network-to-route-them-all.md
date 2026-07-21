@@ -158,12 +158,23 @@ internet, and a VM" proof wants a browser or the PR preview. Everything up to
 the Wisp WebSocket — the routing, the resolution, the byte plumbing — is proven
 headless against the real stack.
 
-One deliberate non-change: the gateway DNS forwarder still forwards upstream via
-the wan client's `queryTcp` rather than emitting a UDP:53 packet through the
-stack. It reuses the *single* wan uplink (not a second client), so it's the
-gateway's own resolver service, not a rogue path — but a purist could route even
-that through `stack.udp`. My UDP spike proved it's possible; I left it as a
-follow-up rather than perturb the guest DNS path #715 just stabilized.
+I *tried* to leave one thing out: the gateway DNS forwarder still forwarded
+upstream via the wan client's `queryTcp` — a sidecar on the single uplink, not
+lwIP routing. I framed it as a defensible non-change (same uplink, the gateway's
+own resolver service). Eric's reply was two words: *"literally every byte,
+including dns. how was this unclear?"*
+
+Fair. So the follow-up did exactly that: `forwardUpstream` now runs
+DNS-over-TCP **through `hostConnect`** — `hostConnect(WAN_DNS_UPSTREAM, 53)`,
+which resolves to `stack.tcp.connect` and lwIP forwards the query out `wan0` like
+any other packet. `queryTcp`/`queryUdp` are deleted from the wan handle entirely;
+it now exposes only `disable()`/`status()`. No recursion trap, because the
+upstream resolver is a literal IP (`1.1.1.1`), so `hostConnect` never re-enters
+`hostResolve → forwardUpstream`. Now it really is every byte, DNS included, on
+the one stack — no exceptions, no asterisk.
+
+The remaining caveat is only the relay hop, and it's not something code can
+close from here.
 
 ## Lessons
 

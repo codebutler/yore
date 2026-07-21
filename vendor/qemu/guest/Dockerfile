@@ -14,7 +14,18 @@ ARG BUSYBOX_VERSION=1.36.1
 
 FROM ubuntu:22.04 AS rootfs-dev
 ARG BUSYBOX_VERSION
-RUN apt-get update && apt-get install -y gcc-x86-64-linux-gnu linux-libc-dev-amd64-cross git make gcc bzip2 wget e2fsprogs
+# Optional egress-proxy CA trust (see buildenv.Dockerfile) — no-op when the
+# materialized proxy-ca.crt is empty (QEMU_BUILD_PROXY_CA unset). Needed so the
+# wget (busybox.net) below trusts a TLS-intercepting sandbox proxy. The append
+# runs AFTER apt installs ca-certificates: installing it triggers
+# update-ca-certificates, which would otherwise regenerate the bundle and drop
+# a pre-emptive append (a multi-cert bundle isn't handled as one .crt).
+COPY proxy-ca.crt /proxy-ca.crt
+RUN apt-get update && apt-get install -y gcc-x86-64-linux-gnu linux-libc-dev-amd64-cross git make gcc bzip2 wget e2fsprogs && \
+    cat /proxy-ca.crt >> /etc/ssl/certs/ca-certificates.crt
+ENV GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt \
+    CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 WORKDIR /work
 RUN wget https://busybox.net/downloads/busybox-${BUSYBOX_VERSION}.tar.bz2
 RUN bzip2 -d busybox-${BUSYBOX_VERSION}.tar.bz2
@@ -53,7 +64,15 @@ RUN mke2fs -d /rootfs rootfs.bin
 RUN mkdir /out/ && mv rootfs.bin /out/
 
 FROM ubuntu:22.04 AS kernel-dev
-RUN apt-get update && apt-get install -y gcc-x86-64-linux-gnu linux-libc-dev-amd64-cross git make gperf flex bison bc libelf-dev
+# Optional egress-proxy CA trust — no-op when proxy-ca.crt is empty. Needed so
+# the `git clone` of the Linux tree below trusts a TLS-intercepting proxy.
+# Appended after ca-certificates installs (see the rootfs-dev stage's note).
+COPY proxy-ca.crt /proxy-ca.crt
+RUN apt-get update && apt-get install -y gcc-x86-64-linux-gnu linux-libc-dev-amd64-cross git make gperf flex bison bc libelf-dev && \
+    cat /proxy-ca.crt >> /etc/ssl/certs/ca-certificates.crt
+ENV GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt \
+    CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 RUN mkdir /work-buildlinux
 WORKDIR /work-buildlinux
 RUN git clone -b v6.1 --depth 1 https://github.com/torvalds/linux

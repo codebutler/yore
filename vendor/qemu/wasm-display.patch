@@ -1119,7 +1119,7 @@ new file mode 100644
 index 0000000..41225e6
 --- /dev/null
 +++ b/hw/virtio/virtio-vsock-wasm.c
-@@ -0,0 +1,391 @@
+@@ -0,0 +1,392 @@
 +/*
 + * In-QEMU virtio-vsock device for QEMU-wasm (#644) — a host↔guest AF_VSOCK
 + * channel for the pc desktop-control (/Ctl) bridge, at parity with the wasm
@@ -1169,6 +1169,7 @@ index 0000000..41225e6
 +#include "qom/object.h"
 +#include "hw/qdev-properties.h"
 +#include "hw/virtio/virtio.h"
++#include "hw/virtio/virtio-access.h"
 +#include "hw/virtio/virtio-pci.h"
 +#include "standard-headers/linux/virtio_ids.h"
 +#include "standard-headers/linux/virtio_vsock.h"

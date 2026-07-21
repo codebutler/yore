@@ -1130,8 +1130,20 @@ export class Widget {
     this.node.append(child.node);
   }
   /** Remove every child element (a container rebuilding its contents). */
-  protected clearChildren(): void {
+  /** Remove all children — public so a `js/` program re-rendering a list into a
+   *  toolkit container (version-history's rows/preview panel) never reaches
+   *  `.el.firstChild`/`removeChild`. */
+  clearChildren(): void {
     this.node.clearChildren();
+  }
+  /** The `hidden` DOM property — imperative show/hide for a program toggling a
+   *  panel (the non-reactive counterpart to `bindHidden`). */
+  setHidden(on: boolean): this {
+    this.node.setHidden(on);
+    return this;
+  }
+  isHidden(): boolean {
+    return this.node.isHidden();
   }
 
   /** The ONE pointer-drag loop for the toolkit — pointerdown → pointer

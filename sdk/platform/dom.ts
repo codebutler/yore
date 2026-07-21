@@ -210,6 +210,11 @@ export class El {
   setHidden(on: boolean): void {
     this.raw.hidden = on;
   }
+  isHidden(): boolean {
+    // `hidden` is an enumerated attribute (`"" | "until-found" | boolean`);
+    // coerce to the shown/hidden boolean, matching a bare `!el.hidden` read.
+    return !!this.raw.hidden;
+  }
   /** Set a `data-*` attribute via the dataset API — `setData("dockTo", v)`
    *  writes `data-dock-to` (a window frame stamps its identity/dock hints this
    *  way; the WM/cluster code reads them back). */

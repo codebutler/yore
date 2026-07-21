@@ -2432,6 +2432,9 @@
           "blurb": "the lazy, live SyncVfs bridge (route B, §13.2/§13.5 of docs/terminal.md).",
           "exports": [
             "DATA_OFFSET",
+            "I_TURN",
+            "TURN_WORKER",
+            "TURN_SERVICER",
             "OP",
             "POLL_READABLE",
             "POLL_CLOSED",

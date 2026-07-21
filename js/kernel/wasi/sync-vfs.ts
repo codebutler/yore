@@ -36,6 +36,7 @@ export const ERRNO = {
   ENOMEM: 12,
   EACCES: 13,
   EEXIST: 17,
+  EXDEV: 18, // cross-device link — a guest move across two sync-VFS mounts (#660)
   ENOTDIR: 20,
   EISDIR: 21,
   EINVAL: 22,

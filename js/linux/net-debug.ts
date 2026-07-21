@@ -98,9 +98,9 @@ interface NetDevice {
  */
 export function wrapNetForDebug(net: NetDevice): NetDevice {
   if (logging) {
-    console.debug(`${PREFIX} tracing ON at NIC attach (cbNetDebug(false) to stop)`);
+    console.log(`${PREFIX} tracing ON at NIC attach (cbNetDebug(false) to stop)`);
   } else {
-    console.debug(`${PREFIX} installed (off) — cbNetDebug() to trace this NIC without a reboot`);
+    console.log(`${PREFIX} installed (off) — cbNetDebug() to trace this NIC without a reboot`);
   }
   let tx = 0;
   let rx = 0;
@@ -108,7 +108,7 @@ export function wrapNetForDebug(net: NetDevice): NetDevice {
   const readable = net.readable.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, ctrl) {
-        if (logging) console.debug(`${PREFIX} TX#${++tx} ${classify(chunk)}`);
+        if (logging) console.log(`${PREFIX} TX#${++tx} ${classify(chunk)}`);
         ctrl.enqueue(chunk);
       },
     }),
@@ -117,7 +117,7 @@ export function wrapNetForDebug(net: NetDevice): NetDevice {
   const netWriter = net.writable.getWriter();
   const writable = new WritableStream<Uint8Array>({
     write(chunk) {
-      if (logging) console.debug(`${PREFIX} RX#${++rx} ${classify(chunk)}`);
+      if (logging) console.log(`${PREFIX} RX#${++rx} ${classify(chunk)}`);
       return netWriter.write(chunk);
     },
     close() {

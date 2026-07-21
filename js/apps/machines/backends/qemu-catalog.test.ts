@@ -113,6 +113,24 @@ describe("qemu-catalog", () => {
     expect(argv).toContain("virtserialport,chardev=vdagent,name=com.redhat.spice.0");
   });
 
+  test("windowsxp derives on the relative PS/2 pointer with no USB tablet; other GUI guests keep the absolute tablet", () => {
+    // The XP image was prepared under v86 (no USB controller emulated), so
+    // its install can't drive the usb-tablet — it must boot without USB and
+    // use the pointer-lock relative path instead (see RELATIVE_POINTER_GUESTS
+    // in qemu-catalog.ts). Everything else keeps the 1:1 absolute tablet.
+    for (const p of deriveQemuX86Profiles(V86_PROFILES)) {
+      const argv = p.config.args.join(" ");
+      if (p.id === "windowsxp") {
+        expect(p.config.absPointer).toBe(false);
+        expect(argv).not.toContain("usb-tablet");
+        expect(argv).not.toContain("-usb");
+      } else {
+        expect(p.config.absPointer, p.id).toBe(true);
+        expect(argv).toContain("-usb -device usb-tablet");
+      }
+    }
+  });
+
   test("derived x86 profiles mirror v86 ids and obey the media rules", () => {
     const derived = deriveQemuX86Profiles(V86_PROFILES);
     expect(derived.length).toBeGreaterThan(0);

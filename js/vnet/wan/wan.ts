@@ -3,14 +3,15 @@
 // terminator, the UDP conntrack, and the Wisp client: the guest's off-LAN IP
 // packets, which lwIP FORWARDS out the TUN, are terminated and re-originated as
 // Wisp streams to a third-party gateway, and stream data flows back onto the
-// TUN (lwIP routes it back through the bridge to the guest). Also exposes
-// queryUdp()/queryTcp() — one-shot host-initiated requests the gateway's DNS
-// resolver forwards upstream over this single uplink (js/vnet/index.ts).
+// TUN (lwIP routes it back through the bridge to the guest).
 //
-// There is no host-socket egress method here anymore: pc-app sockets
-// (Wine/Executor/curl) DON'T open a Wisp stream directly — they originate via
-// stack.tcp.connect and lwIP forwards them out wan0 like any guest frame, so
-// this terminator is the ONE external Wisp route for every consumer (pc#714).
+// This handle exposes ONLY disable()/status() — it has no host-initiated query
+// or egress method at all. EVERY byte the desktop sends externally, DNS
+// included, originates as a real IP packet in the stack (stack.tcp.connect /
+// stack.udp.open) that lwIP forwards out wan0 to this terminator; nothing opens
+// a Wisp stream directly. So the terminator is the ONE external Wisp route for
+// every consumer — guests, Wine/Executor/curl host sockets, and the gateway's
+// own DNS forwarder alike (pc#714, and the DNS-through-stack follow-up).
 //
 // L3↔L2 shim: the TUN carries RAW IP (no ethernet), but the slirp is a v86 port
 // that speaks ethernet frames. Rather than fork its battle-tested TCP state
@@ -114,25 +115,6 @@ export interface WanStatus {
 export interface WanHandle {
   disable(): void;
   status(): WanStatus;
-  /** Host-initiated one-shot UDP request (needs a UDP-capable relay). */
-  queryUdp(
-    host: string,
-    port: number,
-    payload: Uint8Array,
-    opts?: { timeoutMs?: number },
-  ): Promise<Uint8Array | null>;
-  /**
-   * Host-initiated one-shot request over a Wisp TCP stream with DNS-over-TCP
-   * framing (a 2-byte big-endian length prefix on the query and the reply).
-   * Used for DNS forwarding so it works on TCP-only relays (e.g. Anura), where
-   * UDP-over-Wisp isn't supported.
-   */
-  queryTcp(
-    host: string,
-    port: number,
-    payload: Uint8Array,
-    opts?: { timeoutMs?: number },
-  ): Promise<Uint8Array | null>;
 }
 
 /** Wrap a raw IP packet in a synthetic ethernet header for the slirp: the guest
@@ -241,74 +223,6 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
         tcpFlows: slirp.tcpConn.size,
         udpFlows: conntrack.size,
       };
-    },
-    queryUdp(host, port, payload, { timeoutMs = 5000 }: { timeoutMs?: number } = {}) {
-      return new Promise<Uint8Array | null>((resolve) => {
-        dbg("queryUdp open", `${host}:${port}`, "connected?", client.connected);
-        const stream = client.open("udp", host, port);
-        let done = false;
-        let timer: ReturnType<typeof setTimeout> | null = null;
-        const finish = (result: Uint8Array | null) => {
-          if (done) return;
-          done = true;
-          if (timer !== null) clearTimeout(timer);
-          stream.close();
-          dbg("queryUdp done", `${host}:${port}`, result ? `${result.length}B` : "null");
-          resolve(result);
-        };
-        stream.onData = (data) => finish(new Uint8Array(data));
-        stream.onClose = () => finish(null);
-        timer = setTimeout(() => finish(null), timeoutMs);
-        stream.send(payload);
-      });
-    },
-    queryTcp(host, port, payload, { timeoutMs = 5000 }: { timeoutMs?: number } = {}) {
-      return new Promise<Uint8Array | null>((resolve) => {
-        dbg("queryTcp open", `${host}:${port}`, "connected?", client.connected);
-        const stream = client.open("tcp", host, port);
-        let done = false;
-        let timer: ReturnType<typeof setTimeout> | null = null;
-        const chunks: Uint8Array[] = [];
-        let total = 0;
-        let expected = -1; // DNS-over-TCP message length, once the 2-byte prefix is in
-        const finish = (result: Uint8Array | null) => {
-          if (done) return;
-          done = true;
-          if (timer !== null) clearTimeout(timer);
-          stream.close();
-          dbg("queryTcp done", `${host}:${port}`, result ? `${result.length}B` : "null");
-          resolve(result);
-        };
-        const joined = (): Uint8Array => {
-          if (chunks.length === 1) return chunks[0];
-          const out = new Uint8Array(total);
-          let i = 0;
-          for (const c of chunks) {
-            out.set(c, i);
-            i += c.length;
-          }
-          return out;
-        };
-        stream.onData = (data) => {
-          chunks.push(data);
-          total += data.length;
-          if (expected < 0 && total >= 2) {
-            const b = joined();
-            expected = (b[0] << 8) | b[1];
-          }
-          if (expected >= 0 && total >= expected + 2) {
-            finish(joined().subarray(2, 2 + expected));
-          }
-        };
-        stream.onClose = () => finish(null);
-        timer = setTimeout(() => finish(null), timeoutMs);
-        // DNS-over-TCP: prefix the query with its 2-byte big-endian length.
-        const framed = new Uint8Array(2 + payload.length);
-        framed[0] = (payload.length >> 8) & 0xff;
-        framed[1] = payload.length & 0xff;
-        framed.set(payload, 2);
-        stream.send(framed);
-      });
     },
   };
 }

@@ -1,18 +1,18 @@
-// createMacVolumeServicer — the browser-main half of Executor's /mac volume
+// createMacVolumeServicer — the browser-main half of Executor's Mac-volume
 // bridge (#660 Strategy B, docs/vfs-sync-api-plan.md § Executor). It owns the
-// SharedArrayBuffer, backs it with the sidecar-aware `macVolumeBacking` over the
-// real desktop VFS, and drains guest FS requests with `Atomics.waitAsync` so the
-// browser-main event loop never blocks — only the guest's emulator pthread ever
-// parks in `Atomics.wait`.
+// SharedArrayBuffer ring, routes guest FS requests to a per-mount sidecar-aware
+// `macVolumeBacking` over the real desktop VFS, and drains them with
+// `Atomics.waitAsync` so the browser-main event loop never blocks — only the
+// guest's emulator pthread ever parks in `Atomics.wait`.
 //
-// This is the servicer + drain loop step 3 of Strategy B. The OTHER half — the
-// guest's native `pc_vfs` volume backend + non-proxied `_pc_vfs_*` emscripten
-// imports that drive this SAB — is a C++ source patch + emscripten rebuild
-// (vendor/executor/patches/), which can't run in the container. So this module
-// ships tested against a driven SAB (the servicer + backing round-trip) but is
-// NOT yet wired into executor-window.ts, which stays on `createVfsMirror` until
-// the rebuilt engine exports the `pc_vfs` hooks. Wiring it in — and deleting the
-// mirror for /mac — is the rebuild PR, verified in-browser end-to-end.
+// MULTI-MOUNT (#660 "run from anywhere"): the guest client (the C bridge,
+// vendor/executor/pc_vfs/pc_vfs_bridge.cpp) sends FULL guest paths, and a mount
+// table dispatches each to the right VFS root. "/mac" ↔ /Home/Library/Mac
+// (the writable Mac disk) is mounted at boot; launching a classic app in place
+// from elsewhere adds a READ-ONLY mount of its containing folder (an ISO,
+// /Network, /Home/Documents) at a fresh guest prefix, so the app runs without
+// being copied into the Mac folder first. `addMount`/`removeMount` are the
+// runtime seam (paired with the C shim's `_pc_vfs_mount`/`_pc_vfs_unmount`).
 //
 // Wake protocol (mirrors the futex transport, js/kernel/wasi/futex.ts): the
 // guest client stores TURN_SERVICER, `Atomics.notify(ctrl, I_TURN)`, then
@@ -32,6 +32,7 @@ import {
   I_TURN,
   TURN_WORKER,
 } from "../../kernel/wasi/futex.ts";
+import { VfsError } from "../../kernel/wasi/sync-vfs.ts";
 import { macVolumeBacking, type MacVfsApi } from "./mac-volume-backing.ts";
 
 /** Minimal Atomics.waitAsync typing (lib.dom doesn't yet declare it everywhere).
@@ -44,6 +45,16 @@ type WaitAsync = (
   | { async: false; value: "not-equal" | "timed-out" }
   | { async: true; value: Promise<"ok" | "timed-out"> };
 
+/** One guest mount: a guest path prefix → an absolute VFS root. */
+export interface MacMount {
+  /** Guest path the mount appears at, e.g. "/mac" or "/ext-0". */
+  prefix: string;
+  /** Absolute VFS path it serves, e.g. "/Home/Library/Mac" or "/Home/Documents". */
+  rootDir: string;
+  /** Reject guest writes with EROFS (in-place launches from ISO/Network/read-only). */
+  readOnly?: boolean;
+}
+
 export interface MacVolumeServicer {
   /** The SharedArrayBuffer the guest client attaches to. */
   readonly sab: SharedArrayBuffer;
@@ -51,8 +62,13 @@ export interface MacVolumeServicer {
    * exposed for tests and for a runtime without waitAsync that pumps it off a
    * pthread message. */
   serviceOnce(): Promise<void>;
-  /** Stop the drain loop, unsubscribe, and wake any parked waiter so teardown
-   * (terminateAllThreads) never leaves the loop or the guest pthread parked. */
+  /** Add a mount at runtime (per-launch external app, #660). No-op if `prefix`
+   * is already mounted. Pair with the C shim's `_pc_vfs_mount(prefix)`. */
+  addMount(mount: MacMount): void;
+  /** Drop a mount (unsubscribes its VFS watch). Pair with `_pc_vfs_unmount`. */
+  removeMount(prefix: string): void;
+  /** Stop the drain loop, unsubscribe all mounts, and wake any parked waiter so
+   * teardown (terminateAllThreads) never leaves the loop or guest pthread parked. */
   stop(): void;
 }
 
@@ -72,8 +88,9 @@ export interface RingRegion {
 }
 
 export interface MacVolumeServicerOptions {
-  /** Absolute VFS path the mount maps to (default "/mac" ↔ /Home/Library/Mac). */
-  rootDir?: string;
+  /** Initial mounts. Default one writable mount [{prefix:"/mac", rootDir:"/mac"}];
+   * Executor passes the real Mac-folder rootDir and adds read-only mounts later. */
+  mounts?: MacMount[];
   /** SAB data-region size; the read/write chunk cap. Default 256 KiB. Ignored
    * when `ring` is given (the ring's own length wins). */
   dataBytes?: number;
@@ -89,23 +106,103 @@ export function createMacVolumeServicer(
   vfs: SubscribableMacVfs,
   opts: MacVolumeServicerOptions = {},
 ): MacVolumeServicer {
-  const rootDir = opts.rootDir ?? "/mac";
   const ring = opts.ring;
   const sab = ring ? ring.buffer : createSab(opts.dataBytes ?? 256 * 1024);
   const byteOffset = ring ? ring.byteOffset : 0;
   const byteLength = ring ? ring.byteLength : undefined;
   const v = viewsOf(sab, byteOffset, byteLength);
-  const backing = macVolumeBacking(vfs, rootDir);
-  const servicer = createServicer(sab, backing, { byteOffset, byteLength });
 
-  // External (Filer-side) changes under the mount evict the plain-file read
-  // cache so the guest re-reads live. Sidecars need no push — they synthesize
-  // from the current record on every read — so the mirror's inbound seed/push
-  // is simply gone.
-  const unsub =
-    vfs.subscribe?.(rootDir === "/" ? "/" : rootDir + "/", (e) => {
-      if (e.path) backing.invalidatePath(e.path);
-    }) ?? (() => {});
+  // ── mount table ──
+  // The C shim sends FULL guest paths; each routes to the mount whose prefix it
+  // falls under. Each mount owns a sidecar-aware backing + a VFS subscription
+  // that evicts its read cache on external (Filer-side) change so the guest
+  // re-reads live. Longest-prefix match so nested mounts resolve unambiguously.
+  interface Live extends MacMount {
+    backing: ReturnType<typeof macVolumeBacking>;
+    unsub: () => void;
+  }
+  const mounts: Live[] = [];
+  const findMount = (p: string): Live | undefined => {
+    let best: Live | undefined;
+    for (const m of mounts)
+      if (
+        (p === m.prefix || p.startsWith(m.prefix + "/")) &&
+        (!best || m.prefix.length > best.prefix.length)
+      )
+        best = m;
+    return best;
+  };
+  const relOf = (p: string, m: Live): string => p.slice(m.prefix.length).replace(/^\/+/, "");
+
+  function addMount(spec: MacMount): void {
+    if (mounts.some((m) => m.prefix === spec.prefix)) return;
+    const backing = macVolumeBacking(vfs, spec.rootDir);
+    const unsub =
+      vfs.subscribe?.(spec.rootDir === "/" ? "/" : spec.rootDir + "/", (e) => {
+        if (e.path) backing.invalidatePath(e.path);
+      }) ?? (() => {});
+    mounts.push({ ...spec, readOnly: !!spec.readOnly, backing, unsub });
+  }
+  function removeMount(prefix: string): void {
+    const i = mounts.findIndex((m) => m.prefix === prefix);
+    if (i >= 0) {
+      mounts[i].unsub();
+      mounts.splice(i, 1);
+    }
+  }
+
+  // Router backing consumed by createServicer: dispatch each full guest path.
+  const enoent = (p: string): never => {
+    throw new VfsError("ENOENT", p);
+  };
+  const router = {
+    stat: (p: string) => {
+      const m = findMount(p);
+      return m ? m.backing.stat(relOf(p, m)) : Promise.resolve(null);
+    },
+    list: (p: string) => {
+      const m = findMount(p);
+      return m ? m.backing.list(relOf(p, m)) : Promise.resolve([]);
+    },
+    read: (p: string, off: number, len: number) => {
+      const m = findMount(p);
+      return m ? m.backing.read(relOf(p, m), off, len) : enoent(p);
+    },
+    write: (p: string, off: number, bytes: Uint8Array) => {
+      const m = findMount(p);
+      if (!m) return enoent(p);
+      if (m.readOnly) throw new VfsError("EROFS", p);
+      return m.backing.write(relOf(p, m), off, bytes);
+    },
+    truncate: (p: string, size: number) => {
+      const m = findMount(p);
+      if (!m) return enoent(p);
+      if (m.readOnly) throw new VfsError("EROFS", p);
+      return m.backing.truncate(relOf(p, m), size);
+    },
+    mkdir: (p: string) => {
+      const m = findMount(p);
+      if (!m) return enoent(p);
+      if (m.readOnly) throw new VfsError("EROFS", p);
+      return m.backing.mkdir(relOf(p, m));
+    },
+    remove: (p: string) => {
+      const m = findMount(p);
+      if (!m) return enoent(p);
+      if (m.readOnly) throw new VfsError("EROFS", p);
+      return m.backing.remove(relOf(p, m));
+    },
+    move: (src: string, dst: string) => {
+      const m = findMount(src);
+      if (!m) return enoent(src);
+      if (m.readOnly) throw new VfsError("EROFS", src);
+      if (findMount(dst) !== m) throw new VfsError("EXDEV", dst); // cross-mount move
+      return m.backing.move(relOf(src, m), relOf(dst, m));
+    },
+  };
+  const servicer = createServicer(sab, router, { byteOffset, byteLength });
+
+  (opts.mounts ?? [{ prefix: "/mac", rootDir: "/mac" }]).forEach(addMount);
 
   let stopped = false;
   const waitAsync = (Atomics as unknown as { waitAsync?: WaitAsync }).waitAsync;
@@ -134,9 +231,11 @@ export function createMacVolumeServicer(
   return {
     sab,
     serviceOnce: () => servicer.service(),
+    addMount,
+    removeMount,
     stop() {
       stopped = true;
-      unsub();
+      for (const m of mounts.splice(0)) m.unsub();
       try {
         Atomics.notify(v.ctrl, I_TURN);
       } catch {

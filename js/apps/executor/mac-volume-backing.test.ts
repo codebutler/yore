@@ -318,7 +318,7 @@ describe("createMacVolumeServicer — wiring", () => {
     const svc = createMacVolumeServicer(vfs, { autoDrain: false });
     expect(svc.sab).toBeInstanceOf(SharedArrayBuffer);
     const v = viewsOf(svc.sab);
-    encodeRequest(v, OP.STAT, { path: ".finf/App" });
+    encodeRequest(v, OP.STAT, { path: "/mac/.finf/App" });
     await svc.serviceOnce();
     expect(JSON.parse(dec(decodeResponse(v).bytes))).toEqual({ type: "file", size: 16 });
     svc.stop();
@@ -347,10 +347,10 @@ describe("createMacVolumeServicer — wiring", () => {
     });
     expect(svc.sab).toBe(big);
     const v = viewsOf(big, byteOffset, byteLength);
-    encodeRequest(v, OP.STAT, { path: ".rsrc/App" }); // no rsrc fork → null
+    encodeRequest(v, OP.STAT, { path: "/mac/.rsrc/App" }); // no rsrc fork → null
     await svc.serviceOnce();
     expect(JSON.parse(dec(decodeResponse(v).bytes))).toBeNull();
-    encodeRequest(v, OP.STAT, { path: ".finf/App" });
+    encodeRequest(v, OP.STAT, { path: "/mac/.finf/App" });
     await svc.serviceOnce();
     expect(JSON.parse(dec(decodeResponse(v).bytes))).toEqual({ type: "file", size: 16 });
     svc.stop();
@@ -372,6 +372,45 @@ describe("createMacVolumeServicer — wiring", () => {
     svc.stop();
   });
 
+  test("routes multiple mounts; read-only mount rejects writes (#660 run-from-anywhere)", async () => {
+    const vfs = makeVfs({
+      "/Home/Library/Mac": { type: "folder" },
+      "/Home/Documents": { type: "folder" },
+      "/Home/Documents/Game.app": { type: "file", bytes: enc("APP-BYTES") },
+    });
+    const svc = createMacVolumeServicer(vfs, {
+      autoDrain: false,
+      mounts: [{ prefix: "/mac", rootDir: "/Home/Library/Mac" }],
+    });
+    svc.addMount({ prefix: "/ext-0", rootDir: "/Home/Documents", readOnly: true });
+    const v = viewsOf(svc.sab);
+    const call = async (op, args) => {
+      encodeRequest(v, op, args);
+      await svc.serviceOnce();
+      return decodeResponse(v);
+    };
+    // The external app reads live through its read-only mount.
+    expect(JSON.parse(dec((await call(OP.STAT, { path: "/ext-0/Game.app" })).bytes))).toEqual({
+      type: "file",
+      size: 9,
+    });
+    expect(
+      dec((await call(OP.READ, { path: "/ext-0/Game.app", offset: 0, argLen: 64 })).bytes),
+    ).toBe("APP-BYTES");
+    // A write to the read-only mount is EROFS; the /mac mount stays writable.
+    expect(
+      (await call(OP.WRITE, { path: "/ext-0/new.txt", offset: 0, argLen: 1, data: enc("x") }))
+        .status,
+    ).toBe(30); // EROFS
+    expect(
+      (await call(OP.WRITE, { path: "/mac/ok.txt", offset: 0, argLen: 2, data: enc("hi") })).wrote,
+    ).toBe(2);
+    // removeMount drops it: the path no longer resolves.
+    svc.removeMount("/ext-0");
+    expect(JSON.parse(dec((await call(OP.STAT, { path: "/ext-0/Game.app" })).bytes))).toBeNull();
+    svc.stop();
+  });
+
   test("an external write evicts the plain-file read cache (live re-read)", async () => {
     const vfs = makeVfs({
       "/mac": { type: "folder" },
@@ -380,7 +419,7 @@ describe("createMacVolumeServicer — wiring", () => {
     const svc = createMacVolumeServicer(vfs, { autoDrain: false });
     const v = viewsOf(svc.sab);
     const read = async () => {
-      encodeRequest(v, OP.READ, { path: "f.txt", offset: 0, argLen: 64 });
+      encodeRequest(v, OP.READ, { path: "/mac/f.txt", offset: 0, argLen: 64 });
       await svc.serviceOnce();
       return dec(decodeResponse(v).bytes);
     };

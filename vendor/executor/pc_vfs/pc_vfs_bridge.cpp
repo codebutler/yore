@@ -159,22 +159,43 @@ static int pc_vfs_call(int op, const char* path, int32_t offset, int32_t arglen,
   return res_len;
 }
 
-// ── path routing ─────────────────────────────────────────────────────────────
-static const char MAC_ROOT[] = "/mac";
-static const int MAC_ROOT_LEN = 4;
+// ── path routing (dynamic mount table) ───────────────────────────────────────
+// The host registers guest mount prefixes it serves live from the VFS via
+// _pc_vfs_mount() — "/mac" (the writable Mac disk) at boot, plus a read-only
+// mount per launched-in-place external app (#660). A path under ANY registered
+// prefix routes to the servicer, which carries the FULL guest path and dispatches
+// it to the right per-mount backing (js/apps/executor/mac-volume-servicer.ts's
+// router). Everything else forwards to the real emscripten FS.
+static const int MAX_MOUNTS = 16;
+static char g_mounts[MAX_MOUNTS][256];
+static int g_mount_count = 0;
 
-static bool is_mac_path(const char* p) {
-  if (!p) return false;
-  if (strncmp(p, MAC_ROOT, MAC_ROOT_LEN) != 0) return false;
-  char c = p[MAC_ROOT_LEN];
-  return c == '\0' || c == '/'; // "/mac" or "/mac/..." but not "/macfoo"
+extern "C" EMSCRIPTEN_KEEPALIVE void pc_vfs_mount(const char* prefix) {
+  if (!prefix || g_mount_count >= MAX_MOUNTS) return;
+  for (int i = 0; i < g_mount_count; i++)
+    if (strcmp(g_mounts[i], prefix) == 0) return; // already mounted
+  strncpy(g_mounts[g_mount_count], prefix, sizeof(g_mounts[0]) - 1);
+  g_mounts[g_mount_count][sizeof(g_mounts[0]) - 1] = '\0';
+  __atomic_store_n(&g_mount_count, g_mount_count + 1, __ATOMIC_SEQ_CST);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void pc_vfs_unmount(const char* prefix) {
+  for (int i = 0; i < g_mount_count; i++)
+    if (strcmp(g_mounts[i], prefix) == 0) {
+      for (int j = i; j + 1 < g_mount_count; j++) strcpy(g_mounts[j], g_mounts[j + 1]);
+      __atomic_store_n(&g_mount_count, g_mount_count - 1, __ATOMIC_SEQ_CST);
+      return;
+    }
 }
 
-// "/mac/Apps/x" -> "Apps/x"; "/mac" or "/mac/" -> "" (the mount root).
-static const char* mac_rel(const char* p) {
-  const char* rel = p + MAC_ROOT_LEN;
-  while (*rel == '/') rel++;
-  return rel;
+// Under any registered mount prefix? "/mac" or "/mac/..." but not "/macfoo".
+static bool is_mounted(const char* p) {
+  if (!p || p[0] != '/') return false;
+  int n = __atomic_load_n(&g_mount_count, __ATOMIC_SEQ_CST);
+  for (int i = 0; i < n; i++) {
+    size_t len = strlen(g_mounts[i]);
+    if (strncmp(p, g_mounts[i], len) == 0 && (p[len] == '\0' || p[len] == '/')) return true;
+  }
+  return false;
 }
 
 // ── synthetic fd + DIR tables ────────────────────────────────────────────────
@@ -313,15 +334,15 @@ static int real_close(int fd) {
 extern "C" {
 
 int stat(const char* path, struct stat* st) {
-  if (!is_mac_path(path)) return sysret(__syscall_stat64(path, st));
+  if (!is_mounted(path)) return sysret(__syscall_stat64(path, st));
   DBG("stat %s", path);
   bool is_dir; int64_t size;
-  if (mac_stat(mac_rel(path), &is_dir, &size) < 0) return -1;
+  if (mac_stat(path, &is_dir, &size) < 0) return -1;
   fill_stat(st, is_dir, size);
   return 0;
 }
 int lstat(const char* path, struct stat* st) {
-  if (!is_mac_path(path)) return sysret(__syscall_lstat64(path, st));
+  if (!is_mounted(path)) return sysret(__syscall_lstat64(path, st));
   return stat(path, st); // no symlinks in the VFS
 }
 int fstat(int fd, struct stat* st) {
@@ -334,14 +355,14 @@ int fstat(int fd, struct stat* st) {
   return 0;
 }
 int access(const char* path, int mode) {
-  if (!is_mac_path(path)) return sysret(__syscall_access(path, mode));
+  if (!is_mounted(path)) return sysret(__syscall_access(path, mode));
   bool is_dir; int64_t size;
-  return mac_stat(mac_rel(path), &is_dir, &size);
+  return mac_stat(path, &is_dir, &size);
 }
 // boost::filesystem's status() uses fstatat(AT_FDCWD, path, ...), not stat — so
 // exists()/is_directory()/is_regular_file() land here for absolute /mac paths.
 int fstatat(int dirfd_, const char* path, struct stat* st, int flags) {
-  if (path && path[0] == '/' && is_mac_path(path)) { return stat(path, st); }
+  if (path && path[0] == '/' && is_mounted(path)) { return stat(path, st); }
   // emscripten's __syscall_newfstatat rejects flags beyond AT_SYMLINK_NOFOLLOW/
   // AT_EMPTY_PATH — boost passes AT_NO_AUTOMOUNT (0x800), which traps the wasm.
   // Strip the unsupported bits (they're no-ops in a browser FS anyway).
@@ -351,8 +372,8 @@ int fstatat(int dirfd_, const char* path, struct stat* st, int flags) {
 int open(const char* path, int flags, ...) {
   va_list ap; va_start(ap, flags);
   int mode = va_arg(ap, int); va_end(ap);
-  if (!is_mac_path(path)) return sysret(__syscall_openat(AT_FDCWD_, path, flags, mode));
-  const char* rel = mac_rel(path);
+  if (!is_mounted(path)) return sysret(__syscall_openat(AT_FDCWD_, path, flags, mode));
+  const char* rel = path;
   bool writable = (flags & (O_WRONLY | O_RDWR)) != 0;
   DBG("open %s flags=0x%x%s", path, flags, writable ? " (w)" : "");
   bool is_dir = false; int64_t size = 0;
@@ -378,7 +399,7 @@ int open(const char* path, int flags, ...) {
 int openat(int dirfd, const char* path, int flags, ...) {
   va_list ap; va_start(ap, flags);
   int mode = va_arg(ap, int); va_end(ap);
-  if (path && path[0] == '/' && is_mac_path(path)) return open(path, flags, mode);
+  if (path && path[0] == '/' && is_mounted(path)) return open(path, flags, mode);
   return sysret(__syscall_openat(dirfd, path, flags, mode));
 }
 int close(int fd) {
@@ -481,32 +502,32 @@ int ftruncate(int fd, off_t len) {
   return pc_vfs_call(OP_TRUNCATE, f->path, 0, (int32_t)len, nullptr, 0, nullptr, 0, nullptr) < 0 ? -1 : 0;
 }
 int truncate(const char* path, off_t len) {
-  if (!is_mac_path(path)) return sysret(__syscall_truncate64(path, len));
-  return pc_vfs_call(OP_TRUNCATE, mac_rel(path), 0, (int32_t)len, nullptr, 0, nullptr, 0, nullptr) < 0 ? -1 : 0;
+  if (!is_mounted(path)) return sysret(__syscall_truncate64(path, len));
+  return pc_vfs_call(OP_TRUNCATE, path, 0, (int32_t)len, nullptr, 0, nullptr, 0, nullptr) < 0 ? -1 : 0;
 }
 
 int mkdir(const char* path, mode_t mode) {
-  if (!is_mac_path(path)) return sysret(__syscall_mkdirat(AT_FDCWD_, path, mode));
+  if (!is_mounted(path)) return sysret(__syscall_mkdirat(AT_FDCWD_, path, mode));
   DBG("mkdir %s", path);
-  return pc_vfs_call(OP_MKDIR, mac_rel(path), 0, 0, nullptr, 0, nullptr, 0, nullptr) < 0 ? -1 : 0;
+  return pc_vfs_call(OP_MKDIR, path, 0, 0, nullptr, 0, nullptr, 0, nullptr) < 0 ? -1 : 0;
 }
 int rmdir(const char* path) {
-  if (!is_mac_path(path)) return sysret(__syscall_rmdir(path));
-  return pc_vfs_call(OP_REMOVE, mac_rel(path), 0, 0, nullptr, 0, nullptr, 0, nullptr) < 0 ? -1 : 0;
+  if (!is_mounted(path)) return sysret(__syscall_rmdir(path));
+  return pc_vfs_call(OP_REMOVE, path, 0, 0, nullptr, 0, nullptr, 0, nullptr) < 0 ? -1 : 0;
 }
 int unlink(const char* path) {
-  if (!is_mac_path(path)) return sysret(__syscall_unlinkat(AT_FDCWD_, path, 0));
+  if (!is_mounted(path)) return sysret(__syscall_unlinkat(AT_FDCWD_, path, 0));
   DBG("unlink %s", path);
-  return pc_vfs_call(OP_REMOVE, mac_rel(path), 0, 0, nullptr, 0, nullptr, 0, nullptr) < 0 ? -1 : 0;
+  return pc_vfs_call(OP_REMOVE, path, 0, 0, nullptr, 0, nullptr, 0, nullptr) < 0 ? -1 : 0;
 }
 int rename(const char* from, const char* to) {
-  bool fm = is_mac_path(from), tm = is_mac_path(to);
+  bool fm = is_mounted(from), tm = is_mounted(to);
   if (!fm && !tm) return sysret(__syscall_renameat(AT_FDCWD_, from, AT_FDCWD_, to));
   if (fm != tm) { errno = EXDEV; return -1; } // cross-device: caller must copy
   DBG("rename %s -> %s", from, to);
-  const char* rto = mac_rel(to);
+  const char* rto = to;
   int dst_len = (int)strlen(rto);
-  return pc_vfs_call(OP_MOVE, mac_rel(from), 0, dst_len, rto, dst_len, nullptr, 0, nullptr) < 0 ? -1 : 0;
+  return pc_vfs_call(OP_MOVE, from, 0, dst_len, rto, dst_len, nullptr, 0, nullptr) < 0 ? -1 : 0;
 }
 
 // -- directory iteration (via --wrap: opendir/readdir/closedir/rewinddir are
@@ -543,9 +564,9 @@ static DIR* build_pc_dir(const char* rel) {
 }
 DIR* __real_opendir(const char*);
 DIR* __wrap_opendir(const char* path) {
-  if (!is_mac_path(path)) return __real_opendir(path);
+  if (!is_mounted(path)) return __real_opendir(path);
   DBG("opendir %s", path);
-  return build_pc_dir(mac_rel(path));
+  return build_pc_dir(path);
 }
 // boost's primary path: open(dir, O_DIRECTORY) then fdopendir(fd). For a /mac
 // dir fd, build the listing from the fd's remembered path and release the fd.

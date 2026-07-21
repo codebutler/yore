@@ -14,14 +14,14 @@
 // Filesystem: MEMFS. ~/.executor (System Folder, prefs, cnid map) is an
 // IDBFS mount restored before main() runs and flushed periodically + at
 // teardown, so Mac-side prefs and anything saved into the System Folder
-// survive relaunch. /Home/Library/Mac (pc VFS) ↔ vol:/mac is a live two-way
-// (the shared createVfsMirror, same as Wine/DOSBox): seeded before boot,
-// then guest writes flush back into the VFS (version history applies) and
-// Filer-side changes push into the running Mac. AppleDouble "%name"
-// resource-fork siblings ride along untouched (Executor reads them
-// natively). Outbound tracking rides FS.trackingDelegate (-sFS_DEBUG build);
-// under PROXY_TO_PTHREAD the FS syscalls are proxied to the main runtime
-// thread, so the delegate fires in this JS context — verified, not assumed.
+// survive relaunch. The Mac disk (/Home/Library/Mac) and any in-place launch
+// folder are served LIVE from the pc VFS by the sync-VFS servicer (#660
+// Strategy B; the C bridge is vendor/executor/pc_vfs/pc_vfs_bridge.cpp, the
+// host half is mac-volume-servicer.ts) — no bulk seed, no createVfsMirror.
+// Guest reads/writes round-trip to the desktop VFS on the fly (version history
+// applies to writes); Filer-side changes are visible on the guest's next read
+// via cache invalidation. Sidecar (.finf/.rsrc) Mac metadata synthesizes from
+// records in the backing. See startMacServicer() below.
 
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
 import { installCanvasRefocus } from "../../wasm-canvas.ts";
@@ -31,6 +31,7 @@ import {
   createMacVolumeServicer,
   type MacVolumeServicer,
   type SubscribableMacVfs,
+  type MacMount,
 } from "./mac-volume-servicer.ts";
 import { DATA_OFFSET } from "../../kernel/wasi/futex.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
@@ -89,6 +90,12 @@ interface ExecutorModule {
   /** pc_vfs bridge (#660 Strategy B): byte address of the futex ring in the
    * shared wasm heap. The host maps `HEAPU8.buffer` here to service /mac. */
   _pc_vfs_ring(): number;
+  /** Register/drop a guest mount prefix the bridge routes to the servicer
+   * (#660 run-from-anywhere). Paired with the host servicer's addMount/removeMount. */
+  _pc_vfs_mount(prefixPtr: number): void;
+  _pc_vfs_unmount(prefixPtr: number): void;
+  _malloc(n: number): number;
+  _free(ptr: number): void;
   addRunDependency(id: string): void;
   removeRunDependency(id: string): void;
 }
@@ -152,6 +159,12 @@ export interface ExecutorDriverOptions {
   appLabel?: string;
   appIcon?: string;
   idbfsDir?: string;
+  /** Run-from-anywhere (#660): a READ-ONLY VFS folder to mount as an extra Mac
+   *  volume so a classic app launches IN PLACE (from an ISO, /Network, or
+   *  /Home/Documents) without being copied into the Mac disk first. `rootDir`
+   *  is its absolute VFS path; it appears guest-side at `prefix` (e.g. "/ext"),
+   *  and a `startupApp` under `rootDir` is translated onto it. */
+  externalMount?: { prefix: string; rootDir: string };
 }
 
 /** The live handle the manager (index.ts) holds per running Mac app. */
@@ -293,20 +306,43 @@ export function createExecutorDriver(
   // is live before main()'s MacVolumes scan touches /mac.
   function startMacServicer(m: ExecutorModule, vfs: VfsModule): void {
     const ringAddr = m._pc_vfs_ring();
-    console.log(
-      "[executor] pc_vfs servicer start: ring=0x" +
-        ringAddr.toString(16) +
-        " shared=" +
-        (m.HEAPU8.buffer instanceof SharedArrayBuffer),
-    );
+    // Marshal a JS string into a fresh wasm-heap C string for the mount export
+    // (_malloc/_free are exported; strings can't cross the boundary directly).
+    const withCString = (fn: (ptr: number) => void, s: string): void => {
+      const bytes = new TextEncoder().encode(s + "\0");
+      const ptr = m._malloc(bytes.length);
+      m.HEAPU8.set(bytes, ptr);
+      try {
+        fn(ptr);
+      } finally {
+        m._free(ptr);
+      }
+    };
+    const external = opts.externalMount;
+    const initial: MacMount[] = [{ prefix: GUEST_DIR, rootDir: USER_DIR }];
+    if (external)
+      initial.push({ prefix: external.prefix, rootDir: external.rootDir, readOnly: true });
+
     macServicer = createMacVolumeServicer(vfs as unknown as SubscribableMacVfs, {
-      rootDir: USER_DIR,
+      mounts: initial,
       ring: {
         buffer: m.HEAPU8.buffer as SharedArrayBuffer,
         byteOffset: ringAddr,
         byteLength: DATA_OFFSET + PC_VFS_DATA_BYTES,
       },
     });
+    // Tell the guest bridge which prefixes to route, and drop an empty MEMFS
+    // placeholder dir for each so the guest's Browser lists the mount at "/"
+    // (descending into it hits the live bridge). main()'s scan + a startupApp
+    // resolution touch these paths, so register before main() runs.
+    for (const mnt of initial) {
+      withCString((p) => m._pc_vfs_mount(p), mnt.prefix);
+      try {
+        m.FS.mkdir(mnt.prefix);
+      } catch {
+        /* already present */
+      }
+    }
   }
 
   // One-time migration: a pre-#632 install's /Home/Mac moves (inode-
@@ -378,8 +414,17 @@ export function createExecutorDriver(
       // in-guest yet — that needs an engine-side pending-launch hook; the
       // app side only sets this when Executor is cold-booting.)
       const startVfs = opts.startupApp?.() ?? null;
+      const ext = opts.externalMount;
       if (startVfs && (startVfs === USER_DIR || startVfs.startsWith(USER_DIR + "/"))) {
         args.push(GUEST_DIR + startVfs.slice(USER_DIR.length));
+      } else if (
+        startVfs &&
+        ext &&
+        (startVfs === ext.rootDir || startVfs.startsWith(ext.rootDir + "/"))
+      ) {
+        // Run-from-anywhere (#660): a startup app in the external read-only mount
+        // resolves at its guest prefix (e.g. /Home/Documents/Game.app → /ext/Game.app).
+        args.push(ext.prefix + startVfs.slice(ext.rootDir.length));
       }
 
       const config = {

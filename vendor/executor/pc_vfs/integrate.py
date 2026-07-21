@@ -20,7 +20,8 @@ if "wind/pc_vfs_bridge.cpp" not in s:
     s = s.replace(SRC_ANCHOR, SRC_NEW, 1)
 
 EXPORTS_OLD = "-sEXPORTED_FUNCTIONS=_main,_pc_rootless_table,_pc_rootless_ring,_malloc,_free"
-EXPORTS_NEW = "-sEXPORTED_FUNCTIONS=_main,_pc_rootless_table,_pc_rootless_ring,_pc_vfs_ring,_malloc,_free"
+EXPORTS_NEW = ("-sEXPORTED_FUNCTIONS=_main,_pc_rootless_table,_pc_rootless_ring,"
+               "_pc_vfs_ring,_pc_vfs_mount,_pc_vfs_unmount,_malloc,_free")
 if "_pc_vfs_ring" not in s:
     if EXPORTS_OLD not in s:
         sys.exit("pc_vfs integrate: EXPORTED_FUNCTIONS anchor not found in " + cmake)

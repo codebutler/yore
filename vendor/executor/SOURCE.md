@@ -139,8 +139,15 @@ the hard way):**
   read path is `open(O_DIRECTORY)` → `fdopendir` → `readdir_r`; status is
   `fstatat` (also overridden). Both `readdir_r` AND `fdopendir` are required —
   missing either silently breaks listing.
-- Reproduced end-to-end headless: the guest lists `/mac`, stats entries, and
-  reads a file's live bytes off the desktop VFS.
+- **Multi-mount (#660 "run from anywhere"):** the bridge carries a dynamic
+  mount table (`_pc_vfs_mount`/`_pc_vfs_unmount` exports; the host servicer's
+  router dispatches full guest paths). "/mac" ↔ /Home/Library/Mac (writable) is
+  mounted at boot; launching a classic app in place adds a READ-ONLY mount of
+  its containing folder (an ISO, /Network, /Home/Documents) at a fresh prefix,
+  so the app runs without being copied into the Mac folder first.
+- Reproduced end-to-end headless: the guest lists `/mac`, stats entries, reads
+  a file's live bytes off the desktop VFS, AND lists + reads a classic app from
+  a read-only external mount (run-from-anywhere).
 
 ## Architecture notes (for the app side)
 

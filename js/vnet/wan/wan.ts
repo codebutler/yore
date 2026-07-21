@@ -14,10 +14,12 @@ import { UdpConntrack } from "./udp.ts";
 import { dbg } from "./debug.ts";
 import {
   WispClient,
+  WISP_CLOSE,
   type WispStream,
   type WispStreamType,
   type WispClientOptions,
 } from "./wisp-client.ts";
+import type { HostSocket } from "../host-socket.ts";
 
 const DEFAULT_REAP_MS = 15000;
 
@@ -90,6 +92,16 @@ export interface WanHandle {
     payload: Uint8Array,
     opts?: { timeoutMs?: number },
   ): Promise<Uint8Array | null>;
+  /**
+   * Open a full-duplex TCP stream to the internet over the Wisp uplink, adapted
+   * to the callback-shaped HostSocket the app runtimes consume. This is the
+   * off-LAN half of the vnet host-socket seam (js/vnet host-socket.ts) —
+   * pc-app sockets (Wine winsock, Executor MacTCP) whose destination isn't on
+   * the LAN land here. `host` may be a name; the relay does the real DNS. Wisp
+   * has no connect-ack, so the stream is "open" optimistically — an unreachable
+   * host surfaces later as onClose(true).
+   */
+  openTcp(host: string, port: number): HostSocket;
 }
 
 export function enableWan(tap: WanTap, cfg: WanConfig, deps: WanDeps = {}): WanHandle {
@@ -180,6 +192,21 @@ export function enableWan(tap: WanTap, cfg: WanConfig, deps: WanDeps = {}): WanH
         tcpFlows: slirp.tcpConn.size,
         udpFlows: conntrack.size,
       };
+    },
+    openTcp(host, port): HostSocket {
+      const stream = client.open("tcp", host, port);
+      const sock: HostSocket = {
+        onData: null,
+        onClose: null,
+        send: (bytes) => stream.send(bytes),
+        close: () => stream.close(),
+      };
+      stream.onData = (b) => sock.onData?.(new Uint8Array(b));
+      // A non-voluntary Wisp close is a network reset → surface as error so the
+      // consumer's recv returns a reset (WSAECONNRESET / MacTCP abort) rather
+      // than a clean EOF. (Hoisted verbatim from Wine's old makeWispBackend.)
+      stream.onClose = (reason) => sock.onClose?.(reason !== WISP_CLOSE.VOLUNTARY);
+      return sock;
     },
     queryUdp(host, port, payload, { timeoutMs = 5000 }: { timeoutMs?: number } = {}) {
       return new Promise<Uint8Array | null>((resolve) => {

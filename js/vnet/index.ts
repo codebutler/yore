@@ -16,6 +16,7 @@ import { createStack, createDhcp, createDns } from "../../vendor/tcpip/tcpip.mjs
 import { DEFAULT_CONFIG, parseCidr, dhcpServeOptions, validateConfig } from "./config.ts";
 import type { VnetConfig } from "./config.ts";
 import { makeSlot } from "./tap-pool.ts";
+import { classifyDest, adaptByteStream, type HostSocket } from "./host-socket.ts";
 import * as services from "./services.ts";
 import { emit } from "../bus.ts";
 import { enableWan, type WanHandle } from "./wan/wan.ts";
@@ -33,6 +34,7 @@ import { encodeQuery, parseFirstA } from "./wan/dns.ts";
 import { dbg } from "./wan/debug.ts";
 
 export { registerService } from "./services.ts";
+export type { HostSocket } from "./host-socket.ts";
 
 /** A paired readable/writable of ethernet frames (a tap) or bytes (a TCP conn). */
 type StreamPair = { readable: ReadableStream; writable: WritableStream };
@@ -81,6 +83,7 @@ interface NetworkStack {
   udp: unknown;
   tcp: {
     listen(opts: { port: number }): Promise<AsyncIterable<StreamPair>>;
+    connect(opts: { host: string; port: number }): Promise<StreamPair>;
   };
   ping: {
     createSession(opts: { host: string; timeout: number }): Promise<PingSession>;
@@ -580,4 +583,53 @@ export async function ping(
       await session?.close();
     } catch {}
   }
+}
+
+/** Local DNS records (name→ip) as a lowercased Map, for classifyDest. */
+function recordMap(cfg: typeof DEFAULT_CONFIG): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const r of cfg.dnsRecords || []) m.set(r.name.toLowerCase(), r.ip);
+  return m;
+}
+
+/**
+ * Open a TCP connection FROM pc (the gateway) to `host:port`, as a pc app would.
+ * The one shared "pc host-socket" seam for app runtimes — Wine's winsock,
+ * Executor's MacTCP .ipp, any future pure-JS raw-socket app. Apps inside those
+ * runtimes are treated as pc apps: their sockets originate from pc's network
+ * identity (the gateway, 10.0.2.1), no per-runtime DHCP lease or virtual NIC.
+ *
+ * Routing (js/vnet host-socket.ts classifyDest):
+ *   • LAN-local destination → originated from the lwIP gateway via
+ *     stack.tcp.connect and switched across the bridge to the target guest.
+ *   • everything else → the Wisp uplink (wanHandle.openTcp), the same egress
+ *     the DNS forwarder uses; the relay does the real DNS for a hostname.
+ *
+ * `host` may be a hostname or a dotted IP. Rejects when the network is down, or
+ * when an off-LAN destination is requested with no internet uplink configured.
+ */
+export async function hostConnect(host: string, port: number): Promise<HostSocket> {
+  if (!enabled || !stack) throw new Error("vnet: network is down");
+  const cidr = parseCidr(config.gatewayCidr);
+  const dest = classifyDest(host, {
+    lanNetwork: cidr.network,
+    lanNetmask: cidr.netmask,
+    localRecords: recordMap(config),
+  });
+  if (dest.kind === "lan") {
+    const conn = await stack.tcp.connect({ host: dest.ip, port });
+    return adaptByteStream(conn);
+  }
+  if (!wanHandle) {
+    // On-demand dial: an off-LAN connect with the uplink off is a real
+    // internet-access attempt, so pop the same one-time cross-guest consent
+    // prompt (#694) the DNS path uses. Wine/Executor resolve names at the relay
+    // and never touch vnet's DNS handler — hostConnect is their first internet
+    // touch — so the offer has to live here too. Already-decided (enabled or
+    // previously declined) resolves without a prompt; a decline leaves wanHandle
+    // null and we surface the same "no uplink" error as before.
+    await maybeOfferUplinkOnEgress(dest.host);
+    if (!wanHandle) throw new Error("vnet: no internet uplink");
+  }
+  return wanHandle.openTcp(dest.host, port);
 }

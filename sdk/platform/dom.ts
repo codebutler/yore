@@ -410,6 +410,17 @@ export class El {
   hasClass(c: string): boolean {
     return this.raw.classList.contains(c);
   }
+  /** Whether `node` is this element or a descendant of it — a containment
+   *  hit-test (an outside-pointer handler checking whether a click landed
+   *  inside a menu/submenu). */
+  contains(node: Node): boolean {
+    return this.raw.contains(node);
+  }
+  /** Whether `node` IS this element — an identity check (matching a submenu
+   *  stack entry against the flyout a hovered row's `closest()` resolved to). */
+  is(node: Node): boolean {
+    return this.raw === node;
+  }
   /** Attach (and return) an open shadow root — the app-isolation host. The
    *  ShadowRoot is a boundary object: app-mount and the mounted app render
    *  their own DOM into it, so it's handed back raw (the frame stores it as its

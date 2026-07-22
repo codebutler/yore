@@ -160,22 +160,34 @@ three cases, not one:
   `stream_ops` (open/read/write/llseek/close) that call `SyncVfsClient`
   synchronously, mounted in `preRun` via `FS.mount(VFSFS, { client, root }, path)`
   — exactly like IDBFS. **No engine rebuild.** The load-bearing precondition:
-  the module is single-threaded (`ENVIRONMENT_IS_PTHREAD` is false), so the FS
-  singleton and its `node_ops` run *on the worker thread* and can block there.
-  Applies to **ScummVM, TIC-80, and DOSBox (after its worker port).**
+  the FS singleton and its `node_ops` run *on a worker thread* that can block.
+  That's true for a single-threaded module in a dedicated worker (ScummVM,
+  TIC-80, DOSBox) — and, it turned out, for a `PROXY_TO_PTHREAD` module
+  *instantiated in* a dedicated worker, whose FS syscalls all proxy to that
+  worker (**Executor**, with a `wasiErrno` translation for its newer glue's
+  WASI errno ABI).
 
 - **Strategy B — native volume backend + non-proxied imports, for
-  `PROXY_TO_PTHREAD` engines.** Under `PROXY_TO_PTHREAD` emscripten hardcodes
+  `PROXY_TO_PTHREAD` engines *instantiated on the page*.** Under
+  `PROXY_TO_PTHREAD` emscripten hardcodes
   `if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(...)` into *every* FS
-  syscall wrapper, so the legacy `FS` singleton lives on the **browser-main
-  thread** and any `FS.mount` backend's `node_ops` run there — where
-  `Atomics.wait` is illegal. **Strategy A cannot work here.** Instead, take the
-  guest subtree *out* of emscripten's FS and give the engine a native volume
-  backend (C++) that calls new emscripten JS-library imports which are **not**
-  `__proxy`'d — those run on the calling pthread and *can* `Atomics.wait`. This
-  needs a **C++ source patch + an emscripten rebuild.** Applies to **Executor**
-  (see its section). DOOM is technically the same class but has no live FS, so it
-  stays on its one-shot copy.
+  syscall wrapper, so the legacy `FS` singleton lives on the **instantiating
+  thread**. Instantiated on the page, that's the browser-main thread and any
+  `FS.mount` backend's `node_ops` run there — where `Atomics.wait` is illegal;
+  Strategy A cannot work *in that configuration*. Instead, take the guest
+  subtree *out* of emscripten's FS and give the engine a native volume backend
+  (C++) that calls new emscripten JS-library imports which are **not**
+  `__proxy`'d — those run on the calling pthread and *can* `Atomics.wait`.
+  Needs a **C++ source patch + an emscripten rebuild** — and interception at
+  the *symbol* layer, which stdio streams' raw syscalls slip under (pc#711's
+  fopen bug class). **Executor shipped this first, then RETIRED it**: hosting
+  the whole module in a dedicated Worker makes the *worker* the main runtime
+  thread — blockable — so plain Strategy A works after all with pthreads kept
+  (see § Executor). The "impossible" was conditional on page-main
+  instantiation, not on `PROXY_TO_PTHREAD` itself. Strategy B remains the
+  documented fallback for a pthreads engine that genuinely must stay
+  page-hosted; nothing uses it today. DOOM is technically the same class but
+  has no live FS, so it stays on its one-shot copy.
 
 - **Strategy C — synchronous write-through over a non-emscripten guest FS.**
   **Wine** has no emscripten FS; it uses a vendored Map-based `VirtualFS`
@@ -227,7 +239,7 @@ the `js/vfs` servicer stays on main.** Grounded per-engine status:
 | **TIC-80** | dedicated worker (classic glue) | ✅ | **two-way** via a main-thread *shadow `Map`* + full-tree re-post after every save | mount VFSFS in the worker; delete shadow/diff — **biggest cleanup** |
 | **Wine** | dedicated (classic) worker | ✅ | ~~outbound-only bulk copy + `persistMirrorOps` write-back~~ → **live: synchronous write-through (this branch)** | ✅ done — `wrapVfsWriteThrough` over the client; watchdog handled by counting servicing as liveness |
 | **DOOM** | worker pthread (PROXY_TO_PTHREAD) | ✅ | one-shot RO WAD copy, no write-back | low value (read-only, no live mirror to remove) — optional |
-| **Executor** | **proxied to the main runtime thread** (`PROXY_TO_PTHREAD`) | ⚠️ needs rework | two-way `createVfsMirror` + Mac sidecars | **Strategy B**: native `/mac` volume backend + rebuild (see § Executor) |
+| **Executor** | dedicated worker hosting the `PROXY_TO_PTHREAD` module (FS proxies to the worker) | ✅ | ~~two-way `createVfsMirror`~~ → ~~Strategy B C bridge~~ → **live: VFSFS `/mac` + `/ext` over the mac-volume servicer** | ✅ done — worker-hosted runtime + Strategy A with `wasiErrno` translation (see § Executor) |
 | **DOSBox** | dedicated worker (js-dos/wdosbox in a Worker) | ✅ | ~~two-way `createVfsMirror` `/Home/Library/DOS`→C:\~~ → **live: VFSFS C:\ over the servicer** | ✅ done — worker-harness port + Strategy A (see § DOSBox); supersedes "keep the mirror" record #115 |
 
 Two engines don't get it for free — and both are **in scope**: the solution must
@@ -239,10 +251,12 @@ work for all six. Each gets its own dedicated section below (grounded by spikes)
   `transferControlToOffscreen`, synthesize input events, bridge audio). **ScummVM
   already did exactly this port** (`js/apps/scummvm/scummvm-worker.ts`), so it's a
   known quantity, just real work. See **§ DOSBox: worker-harness port**.
-- **Executor** runs FS on the proxied main runtime thread, so its VFSFS node_ops
-  would execute on main and can't block. The rework: get Executor's FS onto a
-  blockable thread (its pthread) so the backend blocks there while the servicer
-  runs on the browser main thread. See **§ Executor: FS on a blockable thread**.
+- **Executor** ran FS on the proxied main runtime thread (page-main
+  instantiation), so its VFSFS node_ops would have executed on main and
+  couldn't block. The rework that landed: host the whole module in a
+  **dedicated Worker**, making the worker the main runtime thread — blockable
+  — so plain VFSFS mounts work with `PROXY_TO_PTHREAD` kept. See
+  **§ Executor: FS on a blockable thread**.
 
 ## Per-app migration
 
@@ -382,50 +396,52 @@ Once in the worker, DOSBox is a Strategy-A engine: mount `VFSFS` at C:\ (=FS roo
 `FsBridge` (`engine.ts:73-87`) that can no longer cross the thread boundary. The
 `rescan` seam becomes the servicer's invalidation→`{type:"rescan"}` hook.
 
-## § Executor: FS on a blockable thread (Strategy B, needs a rebuild)
+## § Executor: FS on a blockable thread (DONE — worker-hosted runtime + Strategy A)
 
-Confirmed in the emitted glue: Executor is `PROXY_TO_PTHREAD`, `main()` runs on a
-pool pthread, and **every** FS syscall wrapper begins with
-`if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(...)` — so the legacy `FS`
-singleton and `FS.trackingDelegate` live on the **browser-main thread** (which is
-exactly what makes today's outbound mirror possible). Consequence: a custom
-`FS.mount` backend's `node_ops` would also run on main → `Atomics.wait` illegal.
-**Strategy A is impossible for Executor.** (Emscripten proxies FS because the
-legacy MEMFS is a main-heap JS singleton, not thread-local — there is no
-per-syscall flag to change it.)
+**Shipped (pc#729): Executor's module is instantiated in a dedicated Worker
+(`js/apps/executor/executor-worker.ts`), which makes that worker the "main
+runtime thread" every `PROXY_TO_PTHREAD` FS syscall proxies to. `Atomics.wait`
+is legal there, so `/mac` + `/ext` are plain Strategy-A VFSFS mounts** —
+`createVfsFs` over a futex `SyncVfsClient` on a standalone SAB, serviced on the
+page by `createMacVolumeServicer`. The engine keeps its pthreads (emulator,
+timer, SDL); nothing about the threading model inside the module changed —
+only where it was instantiated.
 
-The approach that works — take `/mac` out of emscripten's FS:
+The history, kept because the reasoning is instructive:
 
-1. **C++ port**: add a `pc_vfs` volume backend (mirror the existing
-   `vendor/executor/src/wind/pcbridge.{h,cpp}` rootless seam) servicing HFS host
-   ops for `/mac` + `/mac/Disks` by calling new emscripten imports
-   `_pc_vfs_open/read/write/stat/list/unlink/rename/mkdir`. Wire it into
-   `src/file/fileMisc.cpp` (`InitPaths` / `nativePathToFSSpec` / the `MacVolumes`
-   scan) so `/mac` resolves to it instead of MEMFS.
-2. **Glue JS-library (pthread-side)**: implement `_pc_vfs_*` as a `SyncVfsClient`
-   — serialize into a `SharedArrayBuffer`, signal, `Atomics.wait`, read result.
-   These imports must **not** be `__proxy`'d, so they run on the emulator pthread
-   where `Atomics.wait` is legal.
-3. **Servicer (browser-main)**: `executor-window.ts` owns the SAB + drain loop,
-   does `await vfs.*` against `js/vfs`, writes bytes back, `Atomics.notify`s. The
-   **sidecar (`.finf`/`.rsrc`) fold + push logic moves here** — it's already async
-   and already on main; it just no longer rides `FS.trackingDelegate`. Delete the
-   `createVfsMirror`/`createFsBridge` usage for `/mac`.
-4. **`~/.executor` is unchanged** — it stays on emscripten IDBFS, proxied to main
-   (IndexedDB is main-affine anyway; it doesn't need to block). Two FS worlds
-   coexist: main-proxied `~/.executor`, pthread-bridge `/mac`.
-5. **Boot ordering**: stand up the SAB + servicer *before* `main()`'s `InitPaths`
-   `MacVolumes` scan runs, held behind an `addRunDependency` (same pattern as the
-   existing `executor-idbfs` gate) so the first HFS access finds a live servicer.
+- The original analysis ("Strategy A is impossible for Executor") observed
+  that every FS syscall wrapper begins with
+  `if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(...)`, so with the
+  factory called on the page the FS singleton lives on browser-main where
+  `Atomics.wait` is illegal. **That impossibility was conditional on page-main
+  instantiation, not on `PROXY_TO_PTHREAD` itself** — moving the factory call
+  into a worker dissolves it.
+- The interim **Strategy B** C bridge (`pc_vfs_bridge.cpp`, strong libc-symbol
+  overrides + dir `--wrap` flags on the pthread) shipped first and worked —
+  until pc#711 showed its structural flaw: symbol-level interception misses
+  the **raw syscalls stdio streams compile down to** (musl's `fopen` calls
+  `__syscall(SYS_openat)` directly, never the public `open()` symbol), so a
+  boost `ifstream` of a synthesized `.finf` sidecar silently read zero bytes
+  and every double-clicked app booted to the Finder. VFSFS intercepts at the
+  FS layer, *below* both, so the whole bug class is gone by construction. The
+  bridge, its `--wrap` flags, its `_pc_vfs_*` exports, and the
+  `executor-pc-vfs-finf.patch` call-site workarounds are all deleted.
+- **errno ABI trap (cost a crash to find):** Executor's emsdk-4.x glue
+  compiles musl with **WASI errno numbering** (ENOENT=44), while
+  `kernel/wasi/sync-vfs.ts`'s ERRNO table (and the three older engines'
+  glues) use classic numbering (ENOENT=2). Untranslated, the guest's first
+  missing-file probe read errno 2 = EACCES, and boost's *throwing*
+  `is_regular_file` overload killed the emulator pthread with an uncaught
+  `filesystem_error`. `createVfsFs` now takes an opt-in `errno` translation
+  hook (`wasiErrno`); the classic engines default to identity. Diagnosed with
+  `localStorage["cb.executor.vfsDebug"]="1"` — the worker-side VFSFS call
+  narration that replaced the C bridge's `PC_VFS_DEBUG`.
+- `~/.executor` stays on emscripten IDBFS (IndexedDB works in the worker);
+  the MacTCP `.IPP` ring (`mactcp_bridge.cpp`, pc#711) still lives at a
+  static address in the wasm SAB and is mapped by the page via the worker's
+  `rings` handshake behind an `addRunDependency`.
 
-This reuses the exact SAB+seqlock seam Executor's **rootless compositor already
-proves in-tree** (`rootless-window.ts` reads the guest's shared-heap snapshot
-table cross-thread — `wasmMemory` is already a `SharedArrayBuffer` under pthreads).
-
-**Status — the JS half (step 3) is built + bun-tested; the C++ half (steps 1–2)
-+ rebuild remain.** Two new DOM-free modules ship the browser-main servicer, all
-`vfsSyncBacking`/`createServicer`-shaped, ready for the rebuilt engine's `pc_vfs`
-client to drive:
+The page-side halves, `vfsSyncBacking`/`createServicer`-shaped and bun-tested:
 
 - `js/apps/executor/mac-volume-backing.ts` — the **sidecar-aware backing**. Wraps
   `vfsSyncBacking(vfs, "/mac")` for ordinary files and SYNTHESIZES the `.finf`
@@ -444,27 +460,20 @@ client to drive:
   read-cache invalidation. `stop()` unsubscribes + wakes any parked waiter
   (teardown discipline). Exports `serviceOnce()` for the non-waitAsync path/tests.
 
-Both are **NOT yet wired into `executor-window.ts`** — the running engine has no
-`pc_vfs` hooks until the rebuild, so it stays on `createVfsMirror`. Wiring
-`createMacVolumeServicer` in and deleting the `/mac` mirror is the rebuild PR
-(the `I_TURN`/`TURN_WORKER`/`TURN_SERVICER` protocol constants are now exported
-from `futex.ts` for the drain loop). Landing the JS half first keeps each half
-reviewable on its own — the same discipline the DOSBox port followed.
+Both are wired into `executor-window.ts`: the servicer + its standalone SAB
+are created *before* the worker spawns (so the mounts are serviceable from
+main()'s first `MacVolumes` scan), and the worker wraps one `SyncVfsClient`
+per mount prefix — full guest paths for the servicer's mount router, writes
+chunked under the ring capacity.
 
-**Cost & risks (honest):**
-- **Requires a C++ source patch + emscripten rebuild** (a
-  `vendor/executor/patches/` source patch like pcbridge/executor-main —
-  `patch-glue.mjs` can't express it; toolchain runs in CI/dev per `vendoring.md`,
-  not the container). This is the single largest piece of the whole effort.
-- **Deadlock guard**: the pthread blocks in `Atomics.wait`; the servicer *must* be
-  the browser-main event loop (never synchronously blocked on the pthread). Since
-  `~/.executor` FS ops are *also* synchronous pthread→main proxies, keep the
-  servicer's per-request async work strictly short so a `/mac` wait and a proxied
-  `~/.executor` op can't starve each other.
-- **Teardown**: `terminateAllThreads()` must not leave the pthread parked in
-  `Atomics.wait`; the servicer stops cleanly and wakes any pending wait first
-  (extends the existing `handleGuestExit`/`teardown` "don't touch FS after exit"
-  discipline).
+**Standing disciplines (unchanged in spirit from the bridge era):**
+- **Deadlock guard**: the worker's runtime thread blocks in `Atomics.wait`;
+  the servicer must stay the browser-main event loop (`Atomics.waitAsync`
+  drain — never synchronously blocked on the guest).
+- **Teardown**: `terminateAllThreads()` must not leave a thread parked in
+  `Atomics.wait`; the quit handshake runs worker-side first, then the page
+  stops the servicer (which wakes any pending wait) and `terminate()`s the
+  worker.
 
 ## What gets deleted when the last consumer migrates
 

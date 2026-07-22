@@ -2678,7 +2678,7 @@
           "path": "js/sync-fs/emscripten-vfs-fs.ts",
           "title": "emscripten-vfs-fs",
           "blurb": "VFSFS — a custom emscripten filesystem backend whose node_ops/stream_ops call a *synchronous* SyncVfs client (Strateg…",
-          "exports": ["createVfsFs"]
+          "exports": ["wasiErrno", "createVfsFs"]
         },
         {
           "path": "js/sync-fs/route-backing.ts",

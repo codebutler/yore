@@ -62,6 +62,38 @@ interface EmFs {
 const SEEK_CUR = 1;
 const SEEK_END = 2;
 
+/** Translate a sync-vfs errno (classic musl numbering — ENOENT=2, see
+ * kernel/wasi/sync-vfs.ts ERRNO) into WASI-preview1 numbering (ENOENT=44).
+ * Newer emscripten glues (emsdk 4.x — Executor) compile musl with WASI errno
+ * values, so an `FS.ErrnoError(2)` surfaces in the guest as EACCES and a
+ * throwing boost::filesystem overload turns the first missing-file probe into
+ * an uncaught C++ exception. The older vendored engines (ScummVM/TIC-80/
+ * DOSBox) predate the switch and take the classic numbers unchanged — so this
+ * is an opt-in `createVfsFs` hook, not the default. */
+const WASI_ERRNO: Record<number, number> = {
+  1: 63, // EPERM
+  2: 44, // ENOENT
+  5: 29, // EIO
+  9: 8, // EBADF
+  12: 48, // ENOMEM
+  13: 2, // EACCES
+  17: 20, // EEXIST
+  18: 75, // EXDEV
+  20: 54, // ENOTDIR
+  21: 31, // EISDIR
+  22: 28, // EINVAL
+  30: 69, // EROFS
+  39: 55, // ENOTEMPTY
+  90: 35, // EMSGSIZE
+};
+export const wasiErrno = (errno: number): number => WASI_ERRNO[errno] ?? 29; // EIO
+
+export interface VfsFsOpts {
+  /** Map sync-vfs errnos onto the target module's ABI numbering (see
+   * `wasiErrno`). Default: identity (classic-numbered glues). */
+  errno?: (errno: number) => number;
+}
+
 const joinRel = (rel: string, name: string) => (rel === "/" ? "/" + name : rel + "/" + name);
 const relOf = (node: EmFsNode) => node.vfsRel ?? "/";
 
@@ -69,12 +101,13 @@ const relOf = (node: EmFsNode) => node.vfsRel ?? "/";
  * Build a VFSFS backend bound to an emscripten `FS` and a synchronous VFS
  * `client`. The returned object is what you hand to `FS.mount`.
  */
-export function createVfsFs(FS: EmFs, client: SyncFsClient) {
+export function createVfsFs(FS: EmFs, client: SyncFsClient, opts: VfsFsOpts = {}) {
+  const toAbi = opts.errno ?? ((e: number) => e);
   // Translate a thrown VfsError (carries a POSIX errno) into the emscripten
   // ErrnoError the FS layer expects. A missing errno falls back to EIO.
   const wrap = (e: unknown): never => {
     const errno = e instanceof VfsError ? e.errno : ERRNO.EIO;
-    throw new FS.ErrnoError(errno);
+    throw new FS.ErrnoError(toAbi(errno));
   };
   const call = <T>(fn: () => T): T => {
     try {
@@ -97,7 +130,7 @@ export function createVfsFs(FS: EmFs, client: SyncFsClient) {
     lookup(parent: EmFsNode, name: string): EmFsNode {
       const rel = joinRel(relOf(parent), name);
       const st = call(() => client.stat(rel));
-      if (!st) throw new FS.ErrnoError(ERRNO.ENOENT);
+      if (!st) throw new FS.ErrnoError(toAbi(ERRNO.ENOENT));
       return makeNode(parent, name, st.type === "dir" ? DIR_MODE : FILE_MODE);
     },
     mknod(parent: EmFsNode, name: string, mode: number, _dev: number): EmFsNode {
@@ -126,7 +159,7 @@ export function createVfsFs(FS: EmFs, client: SyncFsClient) {
       return [".", "..", ...items.map((i) => i.name)];
     },
     symlink(): never {
-      throw new FS.ErrnoError(ERRNO.EPERM);
+      throw new FS.ErrnoError(toAbi(ERRNO.EPERM));
     },
   };
 
@@ -146,7 +179,7 @@ export function createVfsFs(FS: EmFs, client: SyncFsClient) {
       let pos = offset;
       if (whence === SEEK_CUR) pos += stream.position;
       else if (whence === SEEK_END) pos += call(() => client.stat(relOf(stream.node))?.size ?? 0);
-      if (pos < 0) throw new FS.ErrnoError(ERRNO.EINVAL);
+      if (pos < 0) throw new FS.ErrnoError(toAbi(ERRNO.EINVAL));
       return pos;
     },
     read(
@@ -181,7 +214,7 @@ export function createVfsFs(FS: EmFs, client: SyncFsClient) {
       let pos = offset;
       if (whence === SEEK_CUR) pos += stream.position;
       // SEEK_END on a dir is meaningless here; treat as current.
-      if (pos < 0) throw new FS.ErrnoError(ERRNO.EINVAL);
+      if (pos < 0) throw new FS.ErrnoError(toAbi(ERRNO.EINVAL));
       return pos;
     },
   };

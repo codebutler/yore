@@ -64,6 +64,27 @@ interface PlaceResult {
   startupApp: string | null;
 }
 
+// Fold the raw MacBinary container at `path` into a classic-Mac record plan
+// (macType/macCreator/finderFlags + resource fork) via the classic-mac VFS
+// plugin, or null when the bytes aren't MacBinary or can't be read. Used when
+// bringing an app into the Mac from a source that never went through ingest
+// folding — a mounted ISO, a /Network peer share, a terminal-written .bin —
+// where the record carries no Mac xattrs and a plain copy would land an
+// unrecognized, unlaunchable file.
+async function foldRawMacBinary(
+  vfs: typeof import("../../vfs/index.ts"),
+  path: string,
+): Promise<{ record: object } | null> {
+  try {
+    const blob = await vfs.readBlob(path);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const { foldIngest } = await import("../../vfs/plugins/classic-mac/index.ts");
+    return foldIngest(path.slice(path.lastIndexOf("/") + 1), bytes);
+  } catch {
+    return null;
+  }
+}
+
 async function bringFileToMac(entry: {
   path?: string;
   name?: string;
@@ -95,10 +116,35 @@ async function bringFileToMac(entry: {
     const chain = ["/Home/Library", MAC_DIR];
     if (destDir !== MAC_DIR) chain.push(destDir);
     for (const dir of chain) await vfs.mkdir(dir).catch(() => {});
-    const finalName = await vfs.uniqueName(destDir, entry.name || "Untitled");
-    dst = destDir + "/" + finalName;
-    if (movable) await vfs.move(path, dst);
-    else await vfs.copy(path, dst);
+
+    // A raw MacBinary container that never went through ingest folding (an app
+    // on a mounted ISO, a /Network peer, a terminal-written .bin) carries no
+    // macType/forks on its record, so a plain move/copy lands an unrecognized
+    // file the guest Finder can't launch — the "runs from anywhere" promise
+    // silently failing for every non-folded source (#711). Fold it as we bring
+    // it in: parse the MacBinary and write a real Mac record (macType +
+    // resource fork). Disk images, already-folded records (macType present),
+    // and non-MacBinary files fall through to the plain move/copy so their
+    // stored bytes/forks ride along unchanged.
+    const srcRec = (await vfs.stat(path).catch(() => null)) as { macType?: unknown } | null;
+    const foldPlan =
+      diskImage || (srcRec && typeof srcRec.macType === "string")
+        ? null
+        : await foldRawMacBinary(vfs, path);
+    if (foldPlan) {
+      const folded = foldPlan.record as { origName?: string };
+      const finalName = await vfs.uniqueName(destDir, folded.origName || entry.name || "Untitled");
+      dst = destDir + "/" + finalName;
+      await vfs.write(dst, foldPlan.record);
+      // "Move" semantics from a writable source: retire the original container
+      // now that its content lives as a folded Mac record.
+      if (movable) await vfs.moveToTrash(path).catch(() => {});
+    } else {
+      const finalName = await vfs.uniqueName(destDir, entry.name || "Untitled");
+      dst = destDir + "/" + finalName;
+      if (movable) await vfs.move(path, dst);
+      else await vfs.copy(path, dst);
+    }
   }
 
   // Auto-launch only classic applications (v1 APPL-only). Read the placed
@@ -206,17 +252,11 @@ function createManager() {
   // a rootless per-instance engine. Framed: the single Mac screen — one
   // instance, so any launch focuses the running Mac (it can't inject a second
   // app, the same #638 in-guest limit) or cold-boots it with `startupApp`.
-  function launch(
-    key: string,
-    startupApp: string | null,
-    appLabel: string,
-    appIcon: string,
-    externalMount?: { prefix: string; rootDir: string },
-  ): void {
+  function launch(key: string, startupApp: string | null, appLabel: string, appIcon: string): void {
     if (!frameless) {
       const running = instances.get(FRAMED_KEY);
       if (running) running.driver.raise();
-      else void mountFramedInstance(startupApp, externalMount);
+      else void mountFramedInstance(startupApp);
       return;
     }
     const existing = instances.get(key);
@@ -232,7 +272,6 @@ function createManager() {
       appLabel,
       appIcon,
       idbfsDir: idbfsDirFor(key),
-      externalMount,
     });
     instances.set(key, { driver });
     void driver.boot().catch((err: unknown) => {
@@ -244,10 +283,7 @@ function createManager() {
   // Framed: mount the single 640×480 Mac-screen window and boot the engine
   // into its canvas body (host != null → the driver renders framed, not
   // rootless). One instance; closing the window or a guest quit tears it down.
-  async function mountFramedInstance(
-    startupApp: string | null,
-    externalMount?: { prefix: string; rootDir: string },
-  ): Promise<void> {
+  async function mountFramedInstance(startupApp: string | null): Promise<void> {
     let driver: ExecutorInstance | null = null;
     const { win } = await mountToolkitWindow(
       {
@@ -267,7 +303,6 @@ function createManager() {
             startupApp: () => startupApp,
             instanceKey: FRAMED_KEY,
             group: "executor-framed",
-            externalMount,
           });
         });
         return null;
@@ -291,6 +326,45 @@ function createManager() {
   let hubWin: Promise<{ win: unknown }> | null = null;
 
   type VfsMod = typeof import("../../vfs/index.ts");
+
+  // Seed the bundled TeachText (vendor/executor/apps/TeachText.bin — Apple's
+  // System 6 editor, extracted from the System 6.0.8 disk image already
+  // vendored for Mini vMac) into the Mac folder ONE TIME, so the hub's
+  // Installed Apps list offers a real classic app next to the Browser out of
+  // the box. One-shot by localStorage flag: deleting it deletes it — the seed
+  // never resurrects.
+  const SEED_KEY = "cb.executor.defaultAppsSeeded";
+  // localStorage via a structural cast — same DOM-free posture as settings.ts
+  // (the no-DOM gate's webworker lib has no localStorage on globalThis).
+  type MaybeStorage = {
+    localStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void };
+  };
+  async function seedDefaultApps(vfs: VfsMod): Promise<void> {
+    const ls = (globalThis as MaybeStorage).localStorage;
+    try {
+      if (ls?.getItem(SEED_KEY) === "1") return;
+    } catch {
+      return; // storage disabled — skip rather than re-seed every open
+    }
+    try {
+      const dst = MAC_DIR + "/TeachText";
+      if (!(await vfs.stat(dst).catch(() => null))) {
+        const url = new URL("../../../vendor/executor/apps/TeachText.bin", import.meta.url);
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`fetch ${res.status}`);
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        const { foldIngest } = await import("../../vfs/plugins/classic-mac/index.ts");
+        const plan = foldIngest("TeachText", bytes);
+        if (!plan) throw new Error("not MacBinary");
+        for (const dir of ["/Home/Library", MAC_DIR]) await vfs.mkdir(dir).catch(() => {});
+        await vfs.write(dst, plan.record);
+      }
+      ls?.setItem(SEED_KEY, "1");
+    } catch (e) {
+      console.warn("[executor] TeachText seed failed:", e);
+    }
+  }
+
   async function scanApps(vfs: VfsMod): Promise<HubApp[]> {
     const out: HubApp[] = [
       { key: BROWSER_KEY, name: "Browser", icon: "px-apple", startupApp: null },
@@ -316,6 +390,7 @@ function createManager() {
       import("../../vfs/index.ts"),
     ]);
     const compatEntries = await loadCompatDb();
+    await seedDefaultApps(vfs);
     const apps = signal<HubApp[]>(await scanApps(vfs));
     // Keep the list live as Mac apps arrive/leave under /Home/Library/Mac.
     const unsub = vfs.subscribe(MAC_DIR + "/", () => {
@@ -362,10 +437,11 @@ function createManager() {
 
   async function openFileImpl(entry: object): Promise<void> {
     // Run-from-anywhere (#660): a classic APPLICATION living OUTSIDE the Mac
-    // folder runs IN PLACE — mount its containing folder read-only as an extra
-    // Mac volume and launch from there, no forced copy/move into the Mac disk.
-    // (Documents + disk images still take the organize-into-Mac path below, and
-    // "Move to Mac" stays available as an explicit choice.)
+    // folder runs IN PLACE. The guest sees the WHOLE pc VFS at /pc (one root
+    // mount — see executor-window.ts), so any path is directly launchable; no
+    // extra mount, no forced copy/move into the Mac disk. (Documents + disk
+    // images still take the organize-into-Mac path below, and "Move to Mac"
+    // stays available as an explicit choice.)
     const e = entry as { path?: string; name?: string };
     const path = e?.path;
     const inside = !path || path === MAC_DIR || path.startsWith(MAC_DIR + "/");
@@ -373,12 +449,10 @@ function createManager() {
       const vfs = await import("../../vfs/index.ts");
       const rec = await vfs.stat(path).catch(() => null);
       if (rec && (rec as { macType?: string }).macType === "APPL") {
-        const dir = path.slice(0, path.lastIndexOf("/")) || "/";
         const appIcon = await iconForApp(path);
-        // The instance key is the source path (dedup); its external mount serves
-        // the app's folder read-only at /ext, and startupApp is the VFS path
-        // (the driver translates it onto the mount).
-        launch(path, path, appNameFromPath(path), appIcon, { prefix: "/ext", rootDir: dir });
+        // The instance key is the source path (dedup); startupApp is the VFS
+        // path (the driver translates it onto the /pc root mount).
+        launch(path, path, appNameFromPath(path), appIcon);
         return;
       }
     }

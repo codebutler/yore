@@ -37,6 +37,7 @@ import { qcodeForKeyEvent } from "./qemu-keymap.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge } from "./v86-serial-bridge.ts";
+import { createAudioBridge, type QemuAudioBridge } from "./qemu-audio-bridge.ts";
 import { VsockMux } from "./vsock-mux.ts";
 import type {
   Backend,
@@ -126,6 +127,10 @@ interface QemuConfig {
    *  independent of the NIC/TCP path). Requires an engine + guest built with
    *  the vsock device/driver — off by default until that rebuild lands. */
   ctlVsock?: boolean;
+  /** #727: guest sound via the `wasm` audiodev (audio/wasm.c) + an AC97 card.
+   *  The worker drains the PCM ring and the host plays it on the shared
+   *  AudioContext. Set on the x86 profiles (their BASE_ARGS carry the device). */
+  audio?: boolean;
   memoryBytes?: number;
   // Absolute pointing: the profile boots with `-usb -device usb-tablet` (x86
   // GUI guests) so the guest cursor tracks the host 1:1 via WASM_INPUT_MOUSE_ABS
@@ -166,7 +171,8 @@ type WorkerToHost =
   | { type: "disk-fetch"; phase: string; url: string }
   | { type: "serial-out"; uart: number; data: Uint8Array }
   | { type: "clip-out"; text?: string }
-  | { type: "clip-owns"; id: number; owns: boolean };
+  | { type: "clip-owns"; id: number; owns: boolean }
+  | { type: "audio"; pcm: Int16Array; freq: number; channels: number };
 
 export const qemuBackend: Backend = {
   id: "qemu",
@@ -256,6 +262,9 @@ export const qemuBackend: Backend = {
     // inspected on the spot (you can't attach a monitor to an already-frozen
     // guest after the fact). An idle monitor emits no bytes, so this is free.
     const monBridge = createSerialBridge(postToWorker, MONITOR_CHR_SLOT);
+    // Audio (#727): the worker drains the wasm audiodev PCM ring and posts
+    // chunks here; the bridge schedules them on the shared AudioContext.
+    const audioBridge: QemuAudioBridge | null = config.audio ? createAudioBridge() : null;
 
     // vsock /Ctl (#644): the engine's virtio-vsock-wasm device pipes raw vsock
     // packets through the worker's tx/rx rings; the whole protocol runs here on
@@ -385,6 +394,10 @@ export const qemuBackend: Backend = {
           }
           break;
         }
+        case "audio":
+          // Guest PCM chunk from the wasm audiodev ring (#727).
+          audioBridge?.deliver(m.pcm, m.freq, m.channels);
+          break;
       }
     };
 
@@ -480,6 +493,7 @@ export const qemuBackend: Backend = {
         // by writing into this chardev's guest-bound ring (#641).
         monitorSlot: monBridge.uart,
         clip: !!config.clipboard,
+        audio: !!config.audio,
         args,
         savedState: savedBuf,
       },
@@ -673,6 +687,7 @@ export const qemuBackend: Backend = {
           ? [{ kind: "cdrom" as const }]
           : []),
         ...(netPort ? [{ kind: "network" as const }] : []),
+        ...(config.audio ? [{ kind: "audio" as const, label: "AC97 (wasm audio)" }] : []),
       ] as MachineDevice[],
       // The qemu-guest-agent byte channel, per the backend-types contract:
       // channel 1 is the QGA transport (v86 bridges COM2/ttyS1 there; here
@@ -734,6 +749,7 @@ export const qemuBackend: Backend = {
         clearInterval(watchdog);
         stopCtlVsock?.();
         vsockMux?.destroy();
+        audioBridge?.destroy();
         netPort?.detach();
         if (!absPointer) {
           try {

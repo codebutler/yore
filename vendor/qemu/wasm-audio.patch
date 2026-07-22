@@ -1,0 +1,289 @@
+diff --git a/audio/wasm.c b/audio/wasm.c
+new file mode 100644
+index 0000000000..5dacee3368
+--- /dev/null
++++ b/audio/wasm.c
+@@ -0,0 +1,236 @@
++/*
++ * Emscripten audio backend for QEMU-wasm — bridges the guest's mixed PCM
++ * output to the embedding JS worker through a lock-free ring in wasm memory,
++ * mirroring the -chardev wasm / -netdev wasm seams (chardev/char-wasm.c,
++ * net/wasm.c). pc plays it on the browser's shared AudioContext (pc #727).
++ *
++ *   OUT (guest -> JS): the audio mixer calls wasm_write with the already-mixed
++ *   PCM (fixed to s16 stereo via the audiodev's out.format/out.channels opts);
++ *   we copy it into the out ring, paced to real time (audio_rate_get_bytes,
++ *   like noaudio) so the ring fills at playback rate. The embedder polls
++ *   qemu_wasm_audio_out_head(), reads [tail..head) from
++ *   qemu_wasm_audio_out_buf() (two chunks on wraparound), converts to float,
++ *   and schedules it; then publishes the new tail via
++ *   qemu_wasm_audio_out_set_tail(). A full ring drops samples (a brief audio
++ *   glitch beats blocking the guest's iothread).
++ *
++ * Capture (IN) is stubbed as silence — pc has no guest microphone, but a guest
++ * that opens a record voice must not fail.
++ *
++ * The exported functions only touch atomics + preallocated memory, safe from
++ * the embedder's JS thread while QEMU runs on pthreads (the ui/wasm.c
++ * contract). Ring size is a power of two so head/tail wrap with a mask.
++ *
++ * Select with:  -audiodev wasm,id=snd,out.frequency=48000,out.channels=2,out.format=s16
++ *               -device AC97,audiodev=snd   (and/or -machine pcspk-audiodev=snd)
++ *
++ * NB: a new -audiodev driver also needs (a) the enum entry + union branch in
++ * qapi/audio.json, and (b) a case in BOTH driver switches — audio_create_pdos()
++ * in audio.c and audio_get_pdo_<dir>() in audio_template.h — else the generic
++ * option structs are never allocated and the first pdo deref aborts at parse
++ * time. See wasm-audio.patch.
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/host-utils.h"
++#include "qemu/module.h"
++#include "qemu/atomic.h"
++#include "audio.h"
++#include "qemu/timer.h"
++
++#define AUDIO_CAP "wasm"
++#include "audio_int.h"
++
++#include <emscripten.h>
++
++/* 256 KiB — ~1.3s of s16 stereo @ 48 kHz; power of two for mask wrap. */
++#define WASM_AUDIO_RING_BYTES (1u << 18)
++#define WASM_AUDIO_RING_MASK  (WASM_AUDIO_RING_BYTES - 1u)
++
++static uint8_t  wasm_audio_out_ring[WASM_AUDIO_RING_BYTES];
++static uint32_t wasm_audio_out_head;      /* producer (qemu iothread) */
++static uint32_t wasm_audio_out_tail;      /* consumer (embedder JS)   */
++static uint32_t wasm_audio_out_freq;      /* negotiated sample rate    */
++static uint32_t wasm_audio_out_channels;  /* negotiated channel count  */
++static uint32_t wasm_audio_out_fmtbytes;  /* bytes per sample per chan */
++
++/* ---- JS-facing exports (mirror char-wasm's naming) ------------------------ */
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_audio_ring_size(void)
++{
++    return WASM_AUDIO_RING_BYTES;
++}
++
++EMSCRIPTEN_KEEPALIVE uint8_t *qemu_wasm_audio_out_buf(void)
++{
++    return wasm_audio_out_ring;
++}
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_audio_out_head(void)
++{
++    return qatomic_load_acquire(&wasm_audio_out_head);
++}
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_audio_out_tail(void)
++{
++    return qatomic_read(&wasm_audio_out_tail);
++}
++
++EMSCRIPTEN_KEEPALIVE void qemu_wasm_audio_out_set_tail(uint32_t tail)
++{
++    qatomic_store_release(&wasm_audio_out_tail, tail & WASM_AUDIO_RING_MASK);
++}
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_audio_out_freq(void)
++{
++    return wasm_audio_out_freq;
++}
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_audio_out_channels(void)
++{
++    return wasm_audio_out_channels;
++}
++
++EMSCRIPTEN_KEEPALIVE uint32_t qemu_wasm_audio_out_fmtbytes(void)
++{
++    return wasm_audio_out_fmtbytes;
++}
++
++/* ---- QEMU side ------------------------------------------------------------ */
++
++typedef struct WasmVoiceOut {
++    HWVoiceOut hw;
++    RateCtl rate;
++} WasmVoiceOut;
++
++typedef struct WasmVoiceIn {
++    HWVoiceIn hw;
++    RateCtl rate;
++} WasmVoiceIn;
++
++/* guest -> JS: pace to real time (like noaudio), then copy into the out ring,
++ * dropping whatever doesn't fit (a glitch beats blocking the iothread). We
++ * still return the full paced count so the mixer advances correctly. */
++static size_t wasm_write(HWVoiceOut *hw, void *buf, size_t len)
++{
++    WasmVoiceOut *w = (WasmVoiceOut *) hw;
++    size_t paced = audio_rate_get_bytes(&w->rate, &hw->info, len);
++
++    uint32_t head = qatomic_read(&wasm_audio_out_head);
++    uint32_t tail = qatomic_load_acquire(&wasm_audio_out_tail);
++    uint32_t used = (head - tail) & WASM_AUDIO_RING_MASK;
++    uint32_t freeb = WASM_AUDIO_RING_MASK - used; /* keep one byte sentinel */
++    size_t n = paced < freeb ? paced : freeb;
++
++    for (size_t i = 0; i < n; i++) {
++        wasm_audio_out_ring[(head + i) & WASM_AUDIO_RING_MASK] = ((uint8_t *) buf)[i];
++    }
++    qatomic_store_release(&wasm_audio_out_head, (head + n) & WASM_AUDIO_RING_MASK);
++    return paced;
++}
++
++static int wasm_init_out(HWVoiceOut *hw, struct audsettings *as, void *drv_opaque)
++{
++    WasmVoiceOut *w = (WasmVoiceOut *) hw;
++
++    audio_pcm_init_info(&hw->info, as);
++    hw->samples = 1024;
++    wasm_audio_out_freq = as->freq;
++    wasm_audio_out_channels = as->nchannels;
++    wasm_audio_out_fmtbytes =
++        hw->info.bytes_per_frame / (as->nchannels ? as->nchannels : 1);
++    /* fresh voice → reset the ring so stale bytes never play */
++    qatomic_store_release(&wasm_audio_out_tail, qatomic_read(&wasm_audio_out_head));
++    audio_rate_start(&w->rate);
++    return 0;
++}
++
++static void wasm_fini_out(HWVoiceOut *hw)
++{
++    (void) hw;
++}
++
++static void wasm_enable_out(HWVoiceOut *hw, bool enable)
++{
++    WasmVoiceOut *w = (WasmVoiceOut *) hw;
++
++    if (enable) {
++        audio_rate_start(&w->rate);
++    }
++}
++
++static int wasm_init_in(HWVoiceIn *hw, struct audsettings *as, void *drv_opaque)
++{
++    WasmVoiceIn *w = (WasmVoiceIn *) hw;
++
++    audio_pcm_init_info(&hw->info, as);
++    hw->samples = 1024;
++    audio_rate_start(&w->rate);
++    return 0;
++}
++
++static void wasm_fini_in(HWVoiceIn *hw)
++{
++    (void) hw;
++}
++
++static size_t wasm_read(HWVoiceIn *hw, void *buf, size_t size)
++{
++    WasmVoiceIn *w = (WasmVoiceIn *) hw;
++    int64_t bytes = audio_rate_get_bytes(&w->rate, &hw->info, size);
++
++    audio_pcm_info_clear_buf(&hw->info, buf, bytes / hw->info.bytes_per_frame);
++    return bytes;
++}
++
++static void wasm_enable_in(HWVoiceIn *hw, bool enable)
++{
++    WasmVoiceIn *w = (WasmVoiceIn *) hw;
++
++    if (enable) {
++        audio_rate_start(&w->rate);
++    }
++}
++
++static void *wasm_audio_init(Audiodev *dev, Error **errp)
++{
++    return &wasm_audio_init; /* non-NULL success sentinel (see noaudio) */
++}
++
++static void wasm_audio_fini(void *opaque)
++{
++    (void) opaque;
++}
++
++static struct audio_pcm_ops wasm_pcm_ops = {
++    .init_out = wasm_init_out,
++    .fini_out = wasm_fini_out,
++    .write    = wasm_write,
++    .buffer_get_free = audio_generic_buffer_get_free,
++    .run_buffer_out = audio_generic_run_buffer_out,
++    .enable_out = wasm_enable_out,
++
++    .init_in  = wasm_init_in,
++    .fini_in  = wasm_fini_in,
++    .read     = wasm_read,
++    .run_buffer_in = audio_generic_run_buffer_in,
++    .enable_in = wasm_enable_in,
++};
++
++static struct audio_driver wasm_audio_driver = {
++    .name           = "wasm",
++    .descr          = "Emscripten ring audio for QEMU-wasm (pc #727)",
++    .init           = wasm_audio_init,
++    .fini           = wasm_audio_fini,
++    .pcm_ops        = &wasm_pcm_ops,
++    .max_voices_out = 1,
++    .max_voices_in  = 1,
++    .voice_size_out = sizeof(WasmVoiceOut),
++    .voice_size_in  = sizeof(WasmVoiceIn),
++};
++
++static void register_audio_wasm(void)
++{
++    audio_driver_register(&wasm_audio_driver);
++}
++type_init(register_audio_wasm);
+diff --git a/audio/audio.c b/audio/audio.c
+index 8d1e4ad922..9ae75b0bf7 100644
+--- a/audio/audio.c
++++ b/audio/audio.c
+@@ -2003,6 +2003,7 @@ void audio_create_pdos(Audiodev *dev)
+         break
+ 
+         CASE(NONE, none, );
++        CASE(WASM, wasm, );
+ #ifdef CONFIG_AUDIO_ALSA
+         CASE(ALSA, alsa, Alsa);
+ #endif
+diff --git a/audio/audio_template.h b/audio/audio_template.h
+index 7ccfec0116..e73210543d 100644
+--- a/audio/audio_template.h
++++ b/audio/audio_template.h
+@@ -340,6 +340,8 @@ AudiodevPerDirectionOptions *glue(audio_get_pdo_, TYPE)(Audiodev *dev)
+     switch (dev->driver) {
+     case AUDIODEV_DRIVER_NONE:
+         return dev->u.none.TYPE;
++    case AUDIODEV_DRIVER_WASM:
++        return dev->u.wasm.TYPE;
+ #ifdef CONFIG_AUDIO_ALSA
+     case AUDIODEV_DRIVER_ALSA:
+         return qapi_AudiodevAlsaPerDirectionOptions_base(dev->u.alsa.TYPE);
+diff --git a/qapi/audio.json b/qapi/audio.json
+index 519697c0cd..32a0f6f85b 100644
+--- a/qapi/audio.json
++++ b/qapi/audio.json
+@@ -462,7 +462,8 @@
+             { 'name': 'sdl', 'if': 'CONFIG_AUDIO_SDL' },
+             { 'name': 'sndio', 'if': 'CONFIG_AUDIO_SNDIO' },
+             { 'name': 'spice', 'if': 'CONFIG_SPICE' },
+-            'wav' ] }
++            'wav',
++            'wasm' ] }
+ 
+ ##
+ # @Audiodev:
+@@ -486,6 +487,7 @@
+   'discriminator': 'driver',
+   'data': {
+     'none':      'AudiodevGenericOptions',
++    'wasm':      'AudiodevGenericOptions',
+     'alsa':      { 'type': 'AudiodevAlsaOptions',
+                    'if': 'CONFIG_AUDIO_ALSA' },
+     'coreaudio': { 'type': 'AudiodevCoreaudioOptions',

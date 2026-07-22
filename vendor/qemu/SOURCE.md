@@ -137,6 +137,25 @@ Applied to the fork source before building:
   and one bad hunk would make `git apply` reject the whole patch; the script
   adds `specific_ss.add(when: 'CONFIG_VIRTIO_PCI', if_true:
   files('virtio-vsock-wasm.c'))` under a `cpu == 'wasm32'` guard, idempotently.
+- **`audio/wasm.c` (new, #727)** — a `-audiodev wasm` backend, the audio
+  counterpart of `net/wasm.c` / `char-wasm.c`: it copies the guest's mixed PCM
+  (fixed to s16 stereo 48 kHz via the audiodev's `out.*` opts) into ONE
+  lock-free out ring, paced to real time like `noaudio`. The embedder
+  (qemu-worker) drains it and the host plays it on the shared AudioContext. An
+  AC97 card feeds it (`-device AC97,audiodev=snd`); the PC speaker is also
+  routed in via `-machine pcspk-audiodev=snd` (DOS beeps / console bell, no
+  guest sound driver needed). **This lives in a SEPARATE patch,
+  `wasm-audio.patch`** (kept apart from the hand-authored display patch so it
+  can be regenerated freely), applied by `build-engine.sh` after
+  `wasm-display.patch`, plus an `audio/meson.build` append (same rationale as
+  the vsock meson append). The patch touches **four** files, and the last two
+  are the non-obvious part: a new `-audiodev` driver needs a case in BOTH
+  `dev->driver` switches — `audio_create_pdos()` in `audio/audio.c` and
+  `audio_get_pdo_<dir>()` in `audio/audio_template.h` — or the generic option
+  structs are never allocated and the first `audio_get_pdo_out()` deref
+  `abort()`s at parse time (before the driver's `.init` even runs). It also
+  adds the `wasm` enum entry + union branch to `qapi/audio.json` so the CLI
+  accepts `driver=wasm`.
 - **`qapi/ui.json`** — the `wasm` member on `DisplayType` (what makes
   `-display wasm` parse).
 - **`ui/meson.build` / `net/meson.build`** — compile `ui/wasm.c` when

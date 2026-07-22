@@ -119,5 +119,15 @@ TCP/IP control panel for its IP) offers services any guest OS can use:
   printf 'CLIPGET 0\n' | nc <gateway> 1024       # read the clipboard
   ```
 
+  Desktop control is **also available over virtio-vsock** — no NIC or DHCP
+  needed — on guests whose kernel has vsock (the Buildroot Linux machine
+  does). The same verbs, addressed to the host at CID 2, port 1024; the
+  bundled `pcctl` client is the easy way:
+
+  ```
+  pcctl open calc         # open the Calculator (over vsock, network-free)
+  pcctl clipset "hello"   # set the desktop clipboard
+  ```
+
 Guests can also reach each other — every running machine (and the Linux
 app's guest) sits on the same LAN.

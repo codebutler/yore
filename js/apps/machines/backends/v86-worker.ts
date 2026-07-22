@@ -225,8 +225,14 @@ self.onmessage = async (e) => {
         // "virtio"); default to a ne2k otherwise. We omit any `relay_url`, so
         // v86 builds the NIC but no built-in relay — frames flow over the
         // net0-send/net0-receive bus to the host, which bridges them onto vnet.
-        const { net_device_type, pc_vfs_9p, pc_vfs_9p_extra, virtio_serial, ...restConfig } =
-          m.config || {};
+        const {
+          net_device_type,
+          pc_vfs_9p,
+          pc_vfs_9p_extra,
+          virtio_serial,
+          ctlVsock,
+          ...restConfig
+        } = m.config || {};
         // Forward every raw 9P T-message frame from a guest virtio-9p device to
         // the host (where pc's shared 9P server + VFS live), tagging it with the
         // device index `dev` so the host routes it to the right per-device
@@ -268,6 +274,10 @@ self.onmessage = async (e) => {
         const virtioConsoleConfig = virtio_serial
           ? { virtio_console: { ports: [{ console: true }, { name: "org.qemu.guest_agent.0" }] } }
           : {};
+        // virtio-vsock /Ctl (#708): the patched libv86's VirtioVsock is a dumb
+        // packet pipe (guest cid 3); the whole STREAM protocol runs host-side
+        // in VsockMux — the same split as the qemu backend's C device.
+        const vsockConfig = ctlVsock ? { virtio_vsock: true } : {};
         // Restore a saved snapshot via the `initial_state` config option (not a
         // manual `restore_state` after construction). The V86 constructor
         // instantiates its wasm ASYNCHRONOUSLY — `emulator.v86` isn't set until
@@ -294,6 +304,7 @@ self.onmessage = async (e) => {
           ...fs9pConfig,
           ...extra9pConfig,
           ...virtioConsoleConfig,
+          ...vsockConfig,
         });
         // Forward guest NIC frames to the host (which bridges them onto vnet).
         // COPY the frame instead of transferring its buffer: v86's ne2k hands
@@ -328,6 +339,13 @@ self.onmessage = async (e) => {
           "pcspeaker-update",
         ]) {
           emulator.add_listener(ev, (data) => self.postMessage({ type: "audio", ev, data }));
+        }
+        // Guest→host raw vsock packets (#708). The device copies each packet
+        // out of the virtqueue into a fresh Uint8Array — transfer is safe.
+        if (ctlVsock) {
+          emulator.add_listener("virtio-vsock-tx", (packet) => {
+            self.postMessage({ type: "vsock-out", packet }, [packet.buffer]);
+          });
         }
         // Expose UART 1 (COM2, guest /dev/ttyS1) to the host as a byte channel
         // — the qemu-guest-agent transport (#436). v86 raises one bus event
@@ -439,6 +457,10 @@ self.onmessage = async (e) => {
       // Host audio bridge → emulator bus (#727): the SpeakerAdapter handshake
       // ("speaker-has-initialized") and the SB16 DMA pump ("dac-request-data").
       emulator?.bus?.send(m.ev, m.data);
+      break;
+    case "vsock-in":
+      // Host→guest raw vsock packet from the VsockMux (#708).
+      emulator?.bus?.send("virtio-vsock-rx", m.packet);
       break;
     case "9p-reply": {
       // Host's R-message for a forwarded virtio-9p request (#428-B).

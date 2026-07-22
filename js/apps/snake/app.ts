@@ -13,6 +13,7 @@
 // other 7 toy games (see js/lib/toy-shell-types.ts for the shared cast seam).
 
 import { importCss } from "../../css-import.ts";
+import { createEl, wrapEl, wrapUnknown, type El } from "../../../sdk/platform/dom.ts";
 // The toy-shell layout (.toy-shell flex column + .toy-area canvas host)
 // lives in lib/toy-shell.css. toy-shell.js adopts it into the *global*
 // document, which doesn't cross into an isolated window's shadow root —
@@ -38,26 +39,26 @@ const TITLE = "Snake";
 const APP_ID = "snake-app";
 
 export function create() {
-  let win: HTMLElement | null = null;
+  let win: El | null = null;
   let host: ToyHost | null = null;
   let game: ToyGameHandle | null = null;
-  let scoreEl: HTMLElement | null = null;
-  let pauseBtn: HTMLButtonElement | null = null;
+  let scoreEl: El | null = null;
+  let pauseBtn: El | null = null;
   let mountPromise: Promise<void> | null = null;
 
   function isVisible(): boolean {
-    const w = getSingletonWindow(APP_ID) as unknown as HTMLElement | null;
-    return !!(w && !w.classList.contains("minimized"));
+    const w = getSingletonWindow(APP_ID);
+    return !!(w && !wrapUnknown(w).hasClass("minimized"));
   }
 
   async function show(): Promise<void> {
     await ensureMounted();
-    showWindowGroup(win);
+    showWindowGroup(win?.raw);
     if (!game) startGame();
   }
 
   function hide(): void {
-    if (win) hideWindowGroup(win);
+    if (win) hideWindowGroup(win.raw);
   }
 
   function onQuit(): void {
@@ -76,9 +77,9 @@ export function create() {
   }
 
   function applyState(state: ToyGameState): void {
-    if (scoreEl) scoreEl.textContent = "SCORE " + state.score;
+    if (scoreEl) scoreEl.text("SCORE " + state.score);
     if (pauseBtn) {
-      pauseBtn.textContent = state.dead ? "New Game" : state.paused ? "Resume" : "Pause";
+      pauseBtn.text(state.dead ? "New Game" : state.paused ? "Resume" : "Pause");
     }
   }
 
@@ -96,19 +97,20 @@ export function create() {
   async function buildWindow(): Promise<void> {
     const { wrapper, toolbar, area, statusbar } = ToyShell.buildToyShell();
 
-    const restartBtn = document.createElement("button");
-    restartBtn.className = "cb-toolbar-btn";
-    restartBtn.textContent = "New Game";
-    pauseBtn = document.createElement("button");
-    pauseBtn.className = "cb-toolbar-btn";
-    pauseBtn.textContent = "Pause";
-    toolbar.append(restartBtn, pauseBtn);
+    const restartBtn = createEl("button");
+    restartBtn.addClass("cb-toolbar-btn");
+    restartBtn.text("New Game");
+    pauseBtn = createEl("button");
+    pauseBtn.addClass("cb-toolbar-btn");
+    pauseBtn.text("Pause");
+    wrapEl(toolbar).append(restartBtn);
+    wrapEl(toolbar).append(pauseBtn);
 
-    scoreEl = document.createElement("span");
-    scoreEl.textContent = "SCORE 0";
-    statusbar.appendChild(scoreEl);
+    scoreEl = createEl("span");
+    scoreEl.text("SCORE 0");
+    wrapEl(statusbar).append(scoreEl);
 
-    win = (await mountWindow({
+    const mountedEl = await mountWindow({
       app: APP_ID,
       title: TITLE,
       singleton: true,
@@ -120,14 +122,16 @@ export function create() {
       width: 640,
       height: 480,
       body: wrapper,
-    })) as unknown as HTMLElement;
+    });
     // Default size: roomy enough for a fun playfield without dominating
     // the desktop. Eric's grid has 10px cells, so 640×480 = 64×48 cells.
 
-    restartBtn.addEventListener("click", () => game?.restart());
-    pauseBtn.addEventListener("click", () => game?.togglePause?.());
+    win = wrapUnknown(mountedEl);
 
-    host = ToyShell.makeWindowedHost({ root: area, win, pointerEvents: "none" });
+    restartBtn.on("click", () => game?.restart());
+    pauseBtn.on("click", () => game?.togglePause?.());
+
+    host = ToyShell.makeWindowedHost({ root: area, win: win.raw, pointerEvents: "none" });
   }
 
   return { show, hide, isVisible, onQuit };

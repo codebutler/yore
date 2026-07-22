@@ -5,6 +5,8 @@
 // DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
 // (whose `files` list also exempts it from the no-DOM gate), zero `any`.
 
+import { wrapUnknown } from "../../../../sdk/platform/dom.ts";
+import { createCanvas } from "../../../../sdk/platform/canvas.ts";
 import { mountGuestScreen } from "./screen.ts";
 import type { Backend, VmHandle } from "./backend-types.ts";
 
@@ -23,18 +25,19 @@ export const mockBackend: Backend = {
       },
     ];
   },
-  async boot(container, profile): Promise<VmHandle> {
-    const canvas = document.createElement("canvas");
-    canvas.width = 320;
-    canvas.height = 200;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("mock backend: 2d canvas context unavailable");
+  async boot(container: unknown, profile): Promise<VmHandle> {
+    const host = wrapUnknown(container);
+    const cv = createCanvas();
+    cv.setBacking(320, 200);
+
+    const ctx = cv.ctx();
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, 320, 200);
     ctx.fillStyle = "#3f6";
     ctx.font = "16px monospace";
     ctx.fillText(`MOCK VM: ${profile.name}`, 12, 30);
-    const screen = mountGuestScreen(container, canvas);
+
+    const screen = mountGuestScreen(host.raw as HTMLElement, cv.el.raw as HTMLCanvasElement);
     let paused = false;
     return {
       devices: [{ kind: "hdd" }, { kind: "cdrom" }],
@@ -50,11 +53,11 @@ export const mockBackend: Backend = {
       },
       pause() {
         paused = true;
-        canvas.style.opacity = "0.5";
+        cv.el.style("opacity", "0.5");
       },
       resume() {
         paused = false;
-        canvas.style.opacity = "1";
+        cv.el.style("opacity", "1");
       },
       reset() {
         ctx.fillStyle = "#000";

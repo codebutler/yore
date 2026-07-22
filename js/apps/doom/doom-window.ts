@@ -17,6 +17,7 @@
 
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
+import { createEl, wrapUnknown, type El } from "../../../sdk/platform/dom.ts";
 import * as net from "./net.ts";
 
 // One lobby match row (net.js is checkJs:false — typed at the seam).
@@ -29,42 +30,8 @@ interface LobbyMatch {
   maxPlayers?: number | null;
 }
 
-// The classic template.html stage, verbatim (canvas id "canvas" is load-bearing
-// for the off-thread build — see the file header). Scoped to this shadow root.
-const STAGE_HTML = `
-  <div class="doom-stage">
-    <canvas class="doom-canvas" id="canvas" width="640" height="480"
-            tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
-
-    <div class="doom-placeholder" data-state="empty">
-      <div class="doom-placeholder-title">DOOM</div>
-      <div class="doom-placeholder-line">Engine artifacts not vendored.</div>
-      <div class="doom-placeholder-line doom-placeholder-hint">See <code>vendor/doom/README.md</code></div>
-    </div>
-
-    <div class="doom-placeholder doom-modes" data-state="pick" data-modes-state="root">
-      <div class="doom-placeholder-title">DOOM</div>
-
-      <div class="doom-modes-buttons" data-when="root">
-        <button class="doom-btn doom-btn--primary" data-action="sp">Single Player</button>
-        <button class="doom-btn"                    data-action="mp-menu">Multi Player</button>
-      </div>
-
-      <div class="doom-modes-buttons" data-when="mp">
-        <button class="doom-btn doom-btn--primary" data-action="host">Host Game</button>
-        <button class="doom-btn"                    data-action="join-menu">Join Game</button>
-        <button class="doom-btn doom-btn--secondary" data-action="back-root">Back</button>
-      </div>
-
-      <div class="doom-modes-buttons" data-when="join">
-        <div class="doom-modes-label" data-status="connecting">Connecting…</div>
-        <ul class="doom-modes-matches">
-          <li class="doom-modes-empty">No matches yet…</li>
-        </ul>
-        <button class="doom-btn doom-btn--secondary" data-action="back-mp">Back</button>
-      </div>
-    </div>
-  </div>`;
+// Note: Stage DOM structure is now built programmatically using El APIs
+// instead of innerHTML from an HTML template string.
 
 // The classic style.css, verbatim (bare selectors — the shadow is the scope).
 const STAGE_CSS = `
@@ -133,14 +100,18 @@ cb-body { padding: 0; }
 .doom-btn--secondary { background: transparent; border-color: rgb(255 255 255 / 0.25); opacity: 0.75; }
 .doom-btn--secondary:hover:not(:disabled) { background: rgb(255 255 255 / 0.08); opacity: 1; }`;
 
-const styledRoots = new WeakSet<Node>();
-function ensureStyles(host: HTMLElement): void {
-  const root = host.getRootNode() as ShadowRoot | Document | null;
-  if (!root || styledRoots.has(root)) return;
+const styledRoots = new WeakSet();
+function ensureStyles(host: El): void {
+  const root = host.raw.getRootNode();
+  // Check if root is valid (a ShadowRoot or the document)
+  if (root == null || typeof root !== "object") return;
+  if (!("adoptedStyleSheets" in root)) return;
+  if (styledRoots.has(root)) return;
   styledRoots.add(root);
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(STAGE_CSS);
-  root.adoptedStyleSheets = [...(root.adoptedStyleSheets || []), sheet];
+  const rootWithSheets = root as unknown as { adoptedStyleSheets: CSSStyleSheet[] };
+  rootWithSheets.adoptedStyleSheets = [...(rootWithSheets.adoptedStyleSheets || []), sheet];
 }
 
 export interface DoomDriver {
@@ -150,9 +121,129 @@ export interface DoomDriver {
 }
 
 export function createDoomDriver(hostEl: unknown): DoomDriver {
-  const host = hostEl as HTMLElement;
+  const host = wrapUnknown(hostEl);
   ensureStyles(host);
-  host.innerHTML = STAGE_HTML;
+
+  // Build the stage structure from HTML
+  const stage = createEl("div");
+  stage.addClass("doom-stage");
+
+  // Canvas
+  const canvas = createEl("canvas");
+  canvas.addClass("doom-canvas");
+  canvas.attr("id", "canvas");
+  canvas.attr("width", "640");
+  canvas.attr("height", "480");
+  canvas.attr("tabindex", "-1");
+  // The original stage markup carried oncontextmenu="event.preventDefault()" —
+  // without it, right-click over the engine canvas pops the browser menu.
+  canvas.on("contextmenu", (e) => e.preventDefault());
+  stage.append(canvas);
+
+  // Placeholder (empty state)
+  const placeholderEmpty = createEl("div");
+  placeholderEmpty.addClass("doom-placeholder");
+  placeholderEmpty.setData("state", "empty");
+  const titleEmpty = createEl("div");
+  titleEmpty.addClass("doom-placeholder-title");
+  titleEmpty.text("DOOM");
+  const lineEmpty = createEl("div");
+  lineEmpty.addClass("doom-placeholder-line");
+  lineEmpty.text("Engine artifacts not vendored.");
+  const hintEmpty = createEl("div");
+  hintEmpty.addClass("doom-placeholder-line");
+  hintEmpty.addClass("doom-placeholder-hint");
+  const codeEmpty = createEl("code");
+  codeEmpty.text("vendor/doom/README.md");
+  hintEmpty.text("See ");
+  hintEmpty.append(codeEmpty);
+  placeholderEmpty.append(titleEmpty);
+  placeholderEmpty.append(lineEmpty);
+  placeholderEmpty.append(hintEmpty);
+  stage.append(placeholderEmpty);
+
+  // Modes placeholder
+  const modesPlaceholder = createEl("div");
+  modesPlaceholder.addClass("doom-placeholder");
+  modesPlaceholder.addClass("doom-modes");
+  modesPlaceholder.setData("state", "pick");
+  modesPlaceholder.setData("modesState", "root");
+
+  const titleModes = createEl("div");
+  titleModes.addClass("doom-placeholder-title");
+  titleModes.text("DOOM");
+  modesPlaceholder.append(titleModes);
+
+  // Root mode buttons
+  const rootButtons = createEl("div");
+  rootButtons.addClass("doom-modes-buttons");
+  rootButtons.setData("when", "root");
+  const spBtn = createEl("button");
+  spBtn.addClass("doom-btn");
+  spBtn.addClass("doom-btn--primary");
+  spBtn.setData("action", "sp");
+  spBtn.text("Single Player");
+  const mpBtn = createEl("button");
+  mpBtn.addClass("doom-btn");
+  mpBtn.setData("action", "mp-menu");
+  mpBtn.text("Multi Player");
+  rootButtons.append(spBtn);
+  rootButtons.append(mpBtn);
+  modesPlaceholder.append(rootButtons);
+
+  // MP mode buttons
+  const mpButtons = createEl("div");
+  mpButtons.addClass("doom-modes-buttons");
+  mpButtons.setData("when", "mp");
+  const hostBtn = createEl("button");
+  hostBtn.addClass("doom-btn");
+  hostBtn.addClass("doom-btn--primary");
+  hostBtn.setData("action", "host");
+  hostBtn.text("Host Game");
+  const joinMenuBtn = createEl("button");
+  joinMenuBtn.addClass("doom-btn");
+  joinMenuBtn.setData("action", "join-menu");
+  joinMenuBtn.text("Join Game");
+  const backRootBtn = createEl("button");
+  backRootBtn.addClass("doom-btn");
+  backRootBtn.addClass("doom-btn--secondary");
+  backRootBtn.setData("action", "back-root");
+  backRootBtn.text("Back");
+  mpButtons.append(hostBtn);
+  mpButtons.append(joinMenuBtn);
+  mpButtons.append(backRootBtn);
+  modesPlaceholder.append(mpButtons);
+
+  // Join mode buttons
+  const joinButtons = createEl("div");
+  joinButtons.addClass("doom-modes-buttons");
+  joinButtons.setData("when", "join");
+  const status = createEl("div");
+  status.addClass("doom-modes-label");
+  status.setData("status", "connecting");
+  status.text("Connecting…");
+  const matchesUl = createEl("ul");
+  matchesUl.addClass("doom-modes-matches");
+  const emptyLi = createEl("li");
+  emptyLi.addClass("doom-modes-empty");
+  emptyLi.text("No matches yet…");
+  matchesUl.append(emptyLi);
+  const backMpBtn = createEl("button");
+  backMpBtn.addClass("doom-btn");
+  backMpBtn.addClass("doom-btn--secondary");
+  backMpBtn.setData("action", "back-mp");
+  backMpBtn.text("Back");
+  joinButtons.append(status);
+  joinButtons.append(matchesUl);
+  joinButtons.append(backMpBtn);
+  modesPlaceholder.append(joinButtons);
+
+  stage.append(modesPlaceholder);
+  host.append(stage);
+
+  // Keep references for event scanning and boot
+  const stageRef = stage;
+  const canvasRef = canvas;
 
   // Mode lock — first caller wins; the wasm can't be re-instantiated in place.
   // Reset by teardown().
@@ -162,30 +253,54 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
   let joinScanStop: (() => void) | null = null;
 
   // Listen on the host (all picker buttons + match list live inside it).
-  host.addEventListener("click", (e: MouseEvent) => {
-    const target = e.target as HTMLElement | null;
-    const btn = target?.closest<HTMLButtonElement>(".doom-btn");
-    if (btn && !btn.disabled) return void onPickerButton(btn.dataset.action!);
-    const matchLi = target?.closest<HTMLElement>(".doom-modes-matches li:not(.doom-modes-empty)");
-    if (matchLi) return void onJoinPick(matchLi);
+  const clickListener = host.on("click", (e: Event) => {
+    // Work with EventTarget properties that are universally available
+    if (e.target == null) return;
+
+    // Check if target has closest method (Element interface)
+    const target = e.target as unknown as {
+      closest?(selector: string): unknown;
+      getAttribute?(attr: string): string | null;
+      disabled?: boolean;
+      dataset?: Record<string, string>;
+    };
+
+    if (target.closest) {
+      // Check for button clicks
+      const btnTarget = target.closest(".doom-btn");
+      if (
+        btnTarget &&
+        typeof btnTarget === "object" &&
+        "disabled" in btnTarget &&
+        "getAttribute" in btnTarget
+      ) {
+        const btn = btnTarget as { disabled: boolean; getAttribute(attr: string): string | null };
+        if (!btn.disabled) {
+          const action = btn.getAttribute("data-action");
+          if (action) onPickerButton(action);
+        }
+      }
+
+      // Check for match list item clicks
+      const matchLiTarget = target.closest(".doom-modes-matches li:not(.doom-modes-empty)");
+      if (matchLiTarget && typeof matchLiTarget === "object" && "dataset" in matchLiTarget) {
+        const li = matchLiTarget as { dataset: Record<string, string> };
+        onJoinPick(li);
+      }
+    }
   });
 
   // Dev hooks — useful for devtools testing without going through the UI.
   window.doomHost = (matchId?: string) => hostMatch(matchId);
   window.doomJoin = (matchId: string, routerPubkey?: string) => joinMatch(matchId, routerPubkey);
 
-  function stage(): HTMLElement | null {
-    return host.querySelector<HTMLElement>(".doom-stage");
-  }
-
   function setModesState(modesState: string): void {
-    host.querySelector(".doom-modes")?.setAttribute("data-modes-state", modesState);
+    modesPlaceholder.setData("modesState", modesState);
   }
 
   // Reveal the picker on (re)show when nothing has booted yet.
   function showPicker(): void {
-    const s = stage();
-    if (s && !bootStarted) s.setAttribute("data-mode", "pick");
+    if (stage && !bootStarted) stage.setData("mode", "pick");
   }
 
   async function onPickerButton(action: string): Promise<void> {
@@ -219,9 +334,9 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
     }
   }
 
-  async function onJoinPick(li: HTMLElement): Promise<void> {
-    const matchId = li.dataset.matchId;
-    const hostPub = li.dataset.hostPubkey || null;
+  async function onJoinPick(liData: { dataset: Record<string, string> }): Promise<void> {
+    const matchId = liData.dataset.matchId;
+    const hostPub = liData.dataset.hostPubkey || null;
     if (!matchId) return;
     stopJoinScan();
     await joinMatch(matchId, hostPub);
@@ -262,29 +377,23 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
   // out (stopJoinScan) without ever joining anything.
   async function startJoinScan(): Promise<void> {
     stopJoinScan();
-    const status = host.querySelector<HTMLElement>(
-      '.doom-modes [data-when="join"] .doom-modes-label',
-    );
-    const matchesUl = host.querySelector<HTMLElement>(
-      '.doom-modes [data-when="join"] .doom-modes-matches',
-    );
     if (!status || !matchesUl) return;
 
-    status.textContent = "Connecting…";
-    status.setAttribute("data-status", "connecting");
+    status.text("Connecting…");
+    status.setData("status", "connecting");
 
     let lobbyState: { matches: Map<string, LobbyMatch> } | null;
     try {
       lobbyState = (await net.joinLobby()) as { matches: Map<string, LobbyMatch> } | null;
     } catch (err) {
       const e = err as { code?: string; message?: string } | null;
-      status.textContent = "Offline (" + (e?.code || e?.message || "error") + ")";
-      status.setAttribute("data-status", "error");
+      status.text("Offline (" + (e?.code || e?.message || "error") + ")");
+      status.setData("status", "error");
       return;
     }
 
-    status.textContent = "Online — scanning for matches";
-    status.setAttribute("data-status", "online");
+    status.text("Online — scanning for matches");
+    status.setData("status", "online");
 
     let lastKey = "";
     let alive = true;
@@ -292,7 +401,7 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
       alive = false;
     };
     const tick = () => {
-      if (!alive || !host.isConnected) return;
+      if (!alive || !host.raw.isConnected) return;
       const matches = lobbyState ? [...lobbyState.matches.values()] : [];
       const key = matches.map((m) => m.matchId + ":" + m.hostPeerId).join("|");
       if (key !== lastKey) {
@@ -311,24 +420,25 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
     }
   }
 
-  function renderMatches(ul: HTMLElement, matches: LobbyMatch[]): void {
-    ul.replaceChildren();
+  function renderMatches(ul: El, matches: LobbyMatch[]): void {
+    ul.clearChildren();
     if (matches.length === 0) {
-      const empty = document.createElement("li");
-      empty.className = "doom-modes-empty";
-      empty.textContent = "No matches yet…";
-      ul.appendChild(empty);
+      const empty = createEl("li");
+      empty.addClass("doom-modes-empty");
+      empty.text("No matches yet…");
+      ul.append(empty);
       return;
     }
     for (const m of matches) {
-      const li = document.createElement("li");
-      li.dataset.matchId = m.matchId;
-      if (m.hostPubkey) li.dataset.hostPubkey = m.hostPubkey;
-      li.textContent = m.label || "match " + m.matchId;
+      const li = createEl("li");
+      li.setData("matchId", m.matchId);
+      if (m.hostPubkey) li.setData("hostPubkey", m.hostPubkey);
+      let text = m.label || "match " + m.matchId;
       if (m.currentPlayers != null) {
-        li.textContent += "  (" + m.currentPlayers + (m.maxPlayers ? "/" + m.maxPlayers : "") + ")";
+        text += "  (" + m.currentPlayers + (m.maxPlayers ? "/" + m.maxPlayers : "") + ")";
       }
-      ul.appendChild(li);
+      li.text(text);
+      ul.append(li);
     }
   }
 
@@ -359,9 +469,7 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
     try {
       stopJoinScan();
 
-      const s = stage();
-      const canvas = host.querySelector<HTMLCanvasElement>(".doom-canvas");
-      if (!s || !canvas) return;
+      if (!stageRef) return;
 
       let probe: Response;
       try {
@@ -380,10 +488,15 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
       const engine = await import("./engine.ts");
       // User WADs from /Home/Games only in single-player — netplay peers must
       // agree on game data, so MP always boots the shareware WAD.
-      await engine.bootEngine({ canvas, stage: s, extraArgs, useUserWads: mode === "sp" });
-      s.setAttribute("data-engine", "ready");
+      await engine.bootEngine({
+        canvas: canvasRef.raw as HTMLCanvasElement,
+        stage: stageRef.raw as HTMLElement,
+        extraArgs,
+        useUserWads: mode === "sp",
+      });
+      stageRef.setData("engine", "ready");
       // Pull focus to the canvas so SDL2 sees the very next keydown.
-      queueMicrotask(() => canvas.focus({ preventScroll: true }));
+      queueMicrotask(() => canvasRef.focus({ preventScroll: true }));
       running = true;
     } finally {
       if (!running) {
@@ -396,6 +509,8 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
 
   async function teardown(): Promise<void> {
     stopJoinScan();
+    // Dispose of event listeners
+    if (clickListener) clickListener();
     try {
       // shutdownEngine releases the emulator slot internally (see engine.ts).
       const { shutdownEngine } = await import("./engine.ts");

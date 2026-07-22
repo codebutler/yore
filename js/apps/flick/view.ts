@@ -282,7 +282,6 @@ function flickView(
     backend =
       kind === "asciimation"
         ? createAsciimationBackend({
-            stage: stageEl as never,
             screen: screenEl as never,
             callbacks,
           })

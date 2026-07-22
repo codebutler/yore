@@ -5,10 +5,10 @@
 // Mirrors the tetris app shape: mount once, keep host/game across show/hide,
 // drop everything on quit.
 //
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any`. Not
-// a toolkit app — it drives cb-window/toy-shell directly, same shape as the
-// other 7 toy games (see js/lib/toy-shell-types.ts for the shared cast seam).
+// Platform El driver: all DOM operations routed through the platform handle
+// (sdk/platform/dom.ts), zero lib-dom types. Not a toolkit app — it drives
+// cb-window/toy-shell directly, same shape as the other 7 toy games (see
+// js/lib/toy-shell-types.ts for the shared cast seam).
 
 import { mountWindow, getSingletonWindow } from "../../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
@@ -21,6 +21,7 @@ import type {
   ToyShellModule,
 } from "../../lib/toy-shell-types.ts";
 import { importCss } from "../../css-import.ts";
+import { createEl, wrapEl, type El } from "../../../sdk/platform/dom.ts";
 import { createGame as createGameRaw } from "./game.ts";
 
 const ToyShell = ToyShellRaw as unknown as ToyShellModule;
@@ -39,15 +40,15 @@ export function create() {
   let win: HTMLElement | null = null;
   let host: ToyHost | null = null;
   let game: ToyGameHandle | null = null;
-  let scoreEl: HTMLElement | null = null;
-  let livesEl: HTMLElement | null = null;
-  let levelEl: HTMLElement | null = null;
-  let pauseBtn: HTMLButtonElement | null = null;
+  let scoreEl: El | null = null;
+  let livesEl: El | null = null;
+  let levelEl: El | null = null;
+  let pauseBtn: El | null = null;
   let mountPromise: Promise<void> | null = null;
 
   function isVisible(): boolean {
-    const w = getSingletonWindow(APP_ID) as unknown as HTMLElement | null;
-    return !!(w && !w.classList.contains("minimized"));
+    const w = getSingletonWindow(APP_ID) as HTMLElement | null;
+    return !!(w && !wrapEl(w).hasClass("minimized"));
   }
 
   async function show(): Promise<void> {
@@ -78,12 +79,13 @@ export function create() {
   }
 
   function applyState(state: ToyGameState): void {
-    if (scoreEl) scoreEl.textContent = "SCORE " + String(state.score).padStart(5, "0");
-    if (livesEl) livesEl.textContent = "LIVES " + state.lives;
-    if (levelEl) levelEl.textContent = "LEVEL " + state.level;
+    if (scoreEl) scoreEl.text("SCORE " + String(state.score).padStart(5, "0"));
+    if (livesEl) livesEl.text("LIVES " + state.lives);
+    if (levelEl) levelEl.text("LEVEL " + state.level);
     if (pauseBtn) {
-      pauseBtn.textContent =
-        state.phase === "gameover" ? "New Game" : state.phase === "paused" ? "Resume" : "Pause";
+      pauseBtn.text(
+        state.phase === "gameover" ? "New Game" : state.phase === "paused" ? "Resume" : "Pause",
+      );
     }
   }
 
@@ -95,26 +97,26 @@ export function create() {
   async function buildWindow(): Promise<void> {
     const { wrapper, toolbar, area, statusbar } = ToyShell.buildToyShell();
 
-    const restartBtn = document.createElement("button");
-    restartBtn.className = "cb-toolbar-btn";
-    restartBtn.textContent = "New Game";
-    pauseBtn = document.createElement("button");
-    pauseBtn.className = "cb-toolbar-btn";
-    pauseBtn.textContent = "Pause";
-    pauseBtn.title = "Pause (P)";
-    toolbar.append(restartBtn, pauseBtn);
+    const restartBtn = createEl("button");
+    restartBtn.addClass("cb-toolbar-btn");
+    restartBtn.text("New Game");
+    pauseBtn = createEl("button");
+    pauseBtn.addClass("cb-toolbar-btn");
+    pauseBtn.text("Pause");
+    pauseBtn.attr("title", "Pause (P)");
+    toolbar.append(restartBtn.raw, pauseBtn.raw);
 
-    scoreEl = document.createElement("span");
-    scoreEl.textContent = "SCORE 00000";
-    livesEl = document.createElement("span");
-    livesEl.textContent = "LIVES 3";
-    levelEl = document.createElement("span");
-    levelEl.textContent = "LEVEL 1";
-    const spacer = document.createElement("span");
-    spacer.className = "spacer";
-    statusbar.append(scoreEl, livesEl, spacer, levelEl);
+    scoreEl = createEl("span");
+    scoreEl.text("SCORE 00000");
+    livesEl = createEl("span");
+    livesEl.text("LIVES 3");
+    levelEl = createEl("span");
+    levelEl.text("LEVEL 1");
+    const spacer = createEl("span");
+    spacer.addClass("spacer");
+    statusbar.append(scoreEl.raw, livesEl.raw, spacer.raw, levelEl.raw);
 
-    win = (await mountWindow({
+    const windowEl = (await mountWindow({
       app: APP_ID,
       title: TITLE,
       singleton: true,
@@ -127,11 +129,12 @@ export function create() {
       height: 480,
       body: wrapper,
     })) as unknown as HTMLElement;
+    win = windowEl;
 
-    restartBtn.addEventListener("click", () => game?.restart());
-    pauseBtn.addEventListener("click", () => game?.togglePause?.());
+    restartBtn.on("click", () => game?.restart());
+    pauseBtn.on("click", () => game?.togglePause?.());
 
-    host = ToyShell.makeWindowedHost({ root: area, win, pointerEvents: "auto" });
+    host = ToyShell.makeWindowedHost({ root: area, win: windowEl, pointerEvents: "auto" });
   }
 
   return { show, hide, isVisible, onQuit };

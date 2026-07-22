@@ -165,6 +165,12 @@ function resolveDelegatedTarget(path: readonly EventTarget[]): DelegatedTarget {
   };
 }
 
+// CSS property names for setProperty/getPropertyValue are kebab-case;
+// custom properties (`--x`) are case-sensitive and pass through untouched.
+function normalizeStyleProp(prop: string): string {
+  return prop.startsWith("--") ? prop : prop.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase());
+}
+
 // ── the node handle ──────────────────────────────────────────────────────
 export class El {
   /** TRANSITIONAL raw element access — see the module header. Not part of the
@@ -178,12 +184,16 @@ export class El {
 
   // ── styling ──
   /** Set an inline style property (or a `--custom` property — the toolkit's
-   *  `--tk-v-*` state-value indirection sets those through here too). */
+   *  `--tk-v-*` state-value indirection sets those through here too).
+   *  Accepts camelCase too: `setProperty` only understands kebab-case, and a
+   *  caller ported off `el.style.alignItems = …` (the IDL spelling) would
+   *  otherwise silently no-op — a class of invisible layout regression the
+   *  P3 driver reviews actually caught in the wild (machines' screen host). */
   style(prop: string, value: string): void {
-    this.raw.style.setProperty(prop, value);
+    this.raw.style.setProperty(normalizeStyleProp(prop), value);
   }
   clearStyle(prop: string): void {
-    this.raw.style.removeProperty(prop);
+    this.raw.style.removeProperty(normalizeStyleProp(prop));
   }
 
   // ── text / classes / attributes ──
@@ -232,7 +242,7 @@ export class El {
   /** Read an inline style property value ("" if unset) — a window frame checks
    *  whether it has an explicit inline height before collapsing. */
   readStyle(prop: string): string {
-    return this.raw.style.getPropertyValue(prop);
+    return this.raw.style.getPropertyValue(normalizeStyleProp(prop));
   }
   /** Dispatch a bubbling-less CustomEvent by name (a window frame announces
    *  `cb-window-geom-changed` when its geometry settles). */
@@ -367,8 +377,12 @@ export class El {
   hasAttr(name: string): boolean {
     return this.raw.hasAttribute(name);
   }
-  focus(): void {
-    this.raw.focus();
+  /** `preventScroll` matters when grabbing focus into a freshly-mounted engine
+   *  canvas — without it the browser scrolls the container to reveal the
+   *  focused element (the DOOM boot focus-grab regression the P3 reviews
+   *  caught when a migration dropped the flag). */
+  focus(opts?: { preventScroll?: boolean }): void {
+    this.raw.focus(opts);
   }
   blur(): void {
     this.raw.blur();
@@ -456,7 +470,7 @@ export class El {
   /** A resolved computed-style property (e.g. the live `grid-template-columns`
    *  track list). */
   computedStyle(prop: string): string {
-    return getComputedStyle(this.raw).getPropertyValue(prop);
+    return getComputedStyle(this.raw).getPropertyValue(normalizeStyleProp(prop));
   }
   /** Force a synchronous layout flush (read `offsetHeight`) so a just-applied
    *  inline style is committed before the next mutation — the transition
@@ -587,6 +601,16 @@ export function createEl(tag: string): El {
  *  (`js/`) module, never from the DOM-free toolkit. */
 export function wrapEl(el: HTMLElement): El {
   return new El(el);
+}
+
+/** Wrap a node handed across an OPAQUE boundary — `.hostEl()` hands app code
+ *  its element as `unknown` precisely so DOM-free files never name a DOM type.
+ *  The unavoidable cast lives HERE, in the platform layer, so a migrated
+ *  driver's entry line is `const host = wrapUnknown(el)` with zero DOM-type
+ *  mentions on the caller's side (which must stay clean under the no-DOM
+ *  gate's es2022+webworker lib). */
+export function wrapUnknown(el: unknown): El {
+  return new El(el as HTMLElement);
 }
 
 /** The viewport's inner size in CSS pixels — the DOM-free read of

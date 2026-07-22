@@ -12,6 +12,7 @@
 // ./render.js, ./menu.js, ./sprites.js, ./state.js — index.ts owns the sim +
 // alerts + tray services; this driver only owns the device DOM + render loop.
 
+import { createEl, wrapEl, type El } from "../../../sdk/platform/dom.ts";
 import { drawLCD, startRenderLoop, stopRenderLoop } from "./render.ts";
 import { handleButton } from "./menu.ts";
 import { getState } from "./state.ts";
@@ -124,12 +125,11 @@ const DEVICE_CSS = `
 `;
 
 const styledRoots = new WeakSet<Node>();
-function ensureStyles(rootNode: ShadowRoot | Document | null): void {
+function ensureStyles(host: El): void {
+  const rootNode = host.raw.getRootNode();
   if (!rootNode || styledRoots.has(rootNode)) return;
   styledRoots.add(rootNode);
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(DEVICE_CSS);
-  rootNode.adoptedStyleSheets = [...(rootNode.adoptedStyleSheets || []), sheet];
+  host.adopt(DEVICE_CSS);
 }
 
 export interface EggKey {
@@ -154,51 +154,57 @@ export interface EggDriver {
 }
 
 export function createEggDriver(host: unknown, sink: EggSink): EggDriver {
-  const body = host as HTMLElement;
-  ensureStyles(body.getRootNode() as ShadowRoot | Document | null);
-  body.className = "tama-body";
+  const body = wrapEl(host as HTMLElement);
+  ensureStyles(body);
+  body.attr("class", "tama-body");
 
-  const device = document.createElement("div");
-  device.className = "tama-device";
+  const device = createEl("div");
+  device.addClass("tama-device");
 
-  const bezel = document.createElement("div");
-  bezel.className = "tama-screen-bezel";
-  const glow = document.createElement("div");
-  glow.className = "tama-screen-glow";
-  const canvas = document.createElement("canvas");
-  canvas.className = "tama-lcd";
-  canvas.id = "tama-lcd";
-  canvas.width = 48;
-  canvas.height = 32;
-  bezel.appendChild(glow);
-  bezel.appendChild(canvas);
+  const bezel = createEl("div");
+  bezel.addClass("tama-screen-bezel");
 
-  const buttons = document.createElement("div");
-  buttons.className = "tama-buttons";
+  const glow = createEl("div");
+  glow.addClass("tama-screen-glow");
+
+  const canvas = createEl("canvas");
+  canvas.addClass("tama-lcd");
+  canvas.attr("id", "tama-lcd");
+
+  // Set canvas dimensions as attributes
+  (canvas.raw as HTMLCanvasElement).width = 48;
+  (canvas.raw as HTMLCanvasElement).height = 32;
+
+  bezel.append(glow);
+  bezel.append(canvas);
+
+  const buttons = createEl("div");
+  buttons.addClass("tama-buttons");
+
   for (const label of ["A", "B", "C"]) {
-    const btn = document.createElement("button");
-    btn.className = "tama-btn";
-    btn.id = `tama-btn-${label.toLowerCase()}`;
-    btn.setAttribute("data-btn", label);
-    btn.setAttribute("aria-label", label);
-    btn.textContent = label;
-    btn.addEventListener("click", () => onButton(label));
-    buttons.appendChild(btn);
+    const btn = createEl("button");
+    btn.addClass("tama-btn");
+    btn.attr("id", `tama-btn-${label.toLowerCase()}`);
+    btn.attr("data-btn", label);
+    btn.attr("aria-label", label);
+    btn.text(label);
+    btn.on("click", () => onButton(label));
+    buttons.append(btn);
   }
 
-  const brand = document.createElement("div");
-  brand.className = "tama-brand";
-  brand.textContent = "tama-cb";
+  const brand = createEl("div");
+  brand.addClass("tama-brand");
+  brand.text("tama-cb");
 
-  device.appendChild(bezel);
-  device.appendChild(buttons);
-  device.appendChild(brand);
-  body.appendChild(device);
+  device.append(bezel);
+  device.append(buttons);
+  device.append(brand);
+  body.append(device);
 
   function onButton(label: string): void {
     sink.activate();
     handleButton(label);
-    drawLCD(canvas, getState());
+    drawLCD(canvas.raw as HTMLCanvasElement, getState());
   }
 
   function onKey(e: EggKey): boolean {
@@ -223,13 +229,13 @@ export function createEggDriver(host: unknown, sink: EggSink): EggDriver {
   return {
     onKey,
     startRender(): void {
-      startRenderLoop(canvas);
+      startRenderLoop(canvas.raw as HTMLCanvasElement);
     },
     stopRender(): void {
       stopRenderLoop();
     },
     paint(): void {
-      drawLCD(canvas, getState());
+      drawLCD(canvas.raw as HTMLCanvasElement, getState());
     },
   };
 }

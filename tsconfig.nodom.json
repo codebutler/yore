@@ -307,6 +307,7 @@
     "js/apps/machines/backends/qemu-worker.ts",
     "js/apps/machines/backends/registry.ts",
     "js/apps/machines/backends/v86-9p-bridge.ts",
+    "js/apps/machines/backends/v86-abs-pointer.ts",
     "js/apps/machines/backends/v86-catalog.ts",
     "js/apps/machines/backends/v86-keymap.ts",
     "js/apps/machines/backends/v86-net-bridge.ts",

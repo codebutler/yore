@@ -1,5 +1,46 @@
+diff --git a/src/file/localvolume/appledouble.cpp b/src/file/localvolume/appledouble.cpp
+index 01532cbe..145cecb9 100644
+--- a/src/file/localvolume/appledouble.cpp
++++ b/src/file/localvolume/appledouble.cpp
+@@ -2,9 +2,27 @@
+ #include "plain.h"
+ 
+ #include <algorithm>
++#include <fcntl.h>
++#include <unistd.h>
++#include <rsys/unixio.h>
+ 
+ using namespace Executor;
+ 
++// Read the first `n` bytes of `p` via POSIX open/read, NOT fs::ifstream — under
++// the pc_vfs bridge only the public libc symbols are intercepted, and C++ stdio
++// streams reach the syscalls below them (see basilisk.cpp). Detection-only here
++// (pc uses .rsrc/.finf sidecars, not AppleDouble), but kept POSIX so a mounted
++// path is never read through a stream that silently returns zero bytes.
++static void ad_read_head(const fs::path& p, void* buf, size_t n)
++{
++    int fd = ::open(p.string().c_str(), O_RDONLY | O_BINARY, 0644);
++    if(fd >= 0)
++    {
++        [[maybe_unused]] ssize_t got = ::read(fd, buf, n);
++        ::close(fd);
++    }
++}
++
+ static fs::path makeADPath(AppleDoubleScheme scheme, const fs::path& p)
+ {
+     switch(scheme)
+@@ -120,7 +138,7 @@ ItemPtr AppleSingleItemFactory::createItemForDirEntry(ItemCache& itemcache, CNID
+     if(!fs::is_regular_file(e.path()))
+         return nullptr;
+     GUEST<uint64_t> magic = 0;
+-    fs::ifstream(e.path(), std::ios::binary).read((char*)&magic, 8);
++    ad_read_head(e.path(), (char*)&magic, 8);
+ 
+     if(magic == 0x0005160000020000)
+         return std::make_shared<AppleSingleFileItem>(itemcache, parID, cnid, e.path(), macname);
 diff --git a/src/file/localvolume/basilisk.cpp b/src/file/localvolume/basilisk.cpp
-index 00d9a18f..a1ff41de 100644
+index 00d9a18f..d53241e7 100644
 --- a/src/file/localvolume/basilisk.cpp
 +++ b/src/file/localvolume/basilisk.cpp
 @@ -1,5 +1,10 @@
@@ -13,7 +54,7 @@ index 00d9a18f..a1ff41de 100644
  
  using namespace Executor;
  
-@@ -20,7 +25,7 @@ ItemPtr BasiliskItemFactory::createItemForDirEntry(ItemCache& itemcache, CNID pa
+@@ -20,26 +25,43 @@ ItemPtr BasiliskItemFactory::createItemForDirEntry(ItemCache& itemcache, CNID pa
      {
          fs::path rsrc = e.path().parent_path() / ".rsrc" / e.path().filename();
          fs::path finf = e.path().parent_path() / ".finf" / e.path().filename();
@@ -22,7 +63,46 @@ index 00d9a18f..a1ff41de 100644
          if(fs::is_regular_file(rsrc) || fs::is_regular_file(finf))
              return std::make_shared<BasiliskFileItem>(itemcache, parID, cnid, e.path(), macname);
      }
-@@ -57,7 +62,19 @@ ItemInfo BasiliskFileItem::getInfo()
+     return nullptr;
+ }
+ 
++// Create the (empty) data file, its .rsrc/.finf helper dirs, and empty
++// sidecars via POSIX open/write — NOT fs::ofstream. See BasiliskFileItem::
++// getInfo() for the reason: the pc_vfs bridge intercepts only the public libc
++// symbols (open/read/write/mkdir/…), and C++ stdio streams reach the syscalls
++// below them, so an ofstream create of a /mac|/ext sidecar never reaches the
++// host servicer and a guest-created file would lose its resource fork / Finder
++// info. (create_directory maps to the bridge's mkdir override, so it's fine.)
++static void basilisk_touch(const fs::path& p, const void* data, size_t n)
++{
++    int fd = ::open(p.string().c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0644);
++    if(fd >= 0)
++    {
++        if(n) { [[maybe_unused]] ssize_t w = ::write(fd, data, n); }
++        ::close(fd);
++    }
++}
++
+ void BasiliskItemFactory::createFile(const fs::path& newPath)
+ {
+     fs::path parentPath = newPath.parent_path();
+     fs::path fn = newPath.filename();
+ 
+-    fs::ofstream(parentPath / fn);
++    basilisk_touch(parentPath / fn, nullptr, 0);
+ 
+     fs::create_directory(parentPath / ".rsrc");
+     fs::create_directory(parentPath / ".finf");
+ 
+-    fs::ofstream(parentPath / ".rsrc" / fn, std::ios::binary);
++    basilisk_touch(parentPath / ".rsrc" / fn, nullptr, 0);
+     FInfo info = {};
+-    fs::ofstream(parentPath / ".finf" / fn, std::ios::binary).write((char*)&info, sizeof(info));
++    basilisk_touch(parentPath / ".finf" / fn, &info, sizeof(info));
+ }
+ 
+ std::unique_ptr<OpenFile> BasiliskFileItem::open(int8_t permission)
+@@ -57,7 +79,19 @@ ItemInfo BasiliskFileItem::getInfo()
      fs::path finf = path().parent_path() / ".finf" / path().filename();
  
      ItemInfo info = FileItem::getInfo();
@@ -43,7 +123,7 @@ index 00d9a18f..a1ff41de 100644
  
      return info;
  }
-@@ -67,7 +84,14 @@ void BasiliskFileItem::setInfo(ItemInfo info)
+@@ -67,7 +101,14 @@ void BasiliskFileItem::setInfo(ItemInfo info)
      fs::path finf = path().parent_path() / ".finf" / path().filename();
  
      FileItem::setInfo(info);

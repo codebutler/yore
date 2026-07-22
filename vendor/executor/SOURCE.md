@@ -105,17 +105,28 @@ so the desktop boots from nothing.
   side of `getScrap`'s `MAIN_THREAD_EM_ASM` allocates the return buffer, the
   C++ side frees it). MUST apply AFTER `executor-main.patch` (both edit
   `sdl2.cpp`/`sdl2.h`/`CMakeLists.txt`).
-- **`executor-pc-vfs-finf.patch`** (#711 follow-up) — `basilisk.cpp`: read and
-  write the `.finf` Finder-info sidecar with POSIX `::open`/`::read`/`::write`
-  instead of `boost::filesystem::ifstream`/`ofstream`. The `pc_vfs` bridge
-  (below) intercepts only the POSIX file syscalls on the pthread, so a boost
-  stream open of a synthesized `/mac`|`/ext` `.finf` sidecar slips past it and
-  reads **zero bytes** — leaving a double-clicked app's Finder type `0x00000000`,
-  so `executor_main` never sees `'APPL'` and boots to the Browser/Finder instead
-  of launching the app (the "run Mac apps from anywhere" / #638 startup-app
-  launch failing for every app, from anywhere). The resource fork already read
-  correctly because `PlainDataFork` uses POSIX `::open`; this makes `.finf`
-  match. Touches only `basilisk.cpp`, which no other patch edits.
+- **`executor-pc-vfs-finf.patch`** (#711 follow-up) — `basilisk.cpp` +
+  `appledouble.cpp`: do every local-volume file read/write with POSIX
+  `::open`/`::read`/`::write`, never `boost::filesystem::ifstream`/`ofstream`.
+  The `pc_vfs` bridge (below) intercepts by **strong-overriding the public libc
+  symbols** (`open`/`read`/`write`/`stat`/`mkdir`/…) — the only mechanism that
+  works under `PROXY_TO_PTHREAD` (`--wrap`/syscall interception does NOT fire on
+  the pthread; see the bridge's header note). Its contract is that LocalVolume
+  touches `/mac`|`/ext` through those public symbols. C++ stdio streams
+  (`ifstream`/`ofstream` → `fopen`) reach musl's **raw internal syscalls below
+  those symbols**, so a stream open of a *synthesized* sidecar slips past the
+  bridge and reads/writes **zero bytes** — nothing an in-bridge fix can catch,
+  because there's nothing for it to override. The visible symptom: `getInfo`
+  read the `.finf` Finder-info sidecar via `ifstream`, so a double-clicked app's
+  Finder type came back `0x00000000`, `executor_main` never saw `'APPL'`, and
+  every app booted to the Browser/Finder instead of launching ("run Mac apps
+  from anywhere" / the #638 startup-app launch, broken for every app from
+  anywhere). The patch converts all four call sites that violated the contract:
+  `getInfo`/`setInfo` (`.finf` read/write), `createFile` (empty data +
+  `.rsrc`/`.finf` sidecar creation — so a *guest-created* file keeps its
+  resource fork / Finder info), and `appledouble.cpp`'s header-magic probe.
+  Fork data already worked because `PlainDataFork` uses POSIX `::open`. Touches
+  only `basilisk.cpp` + `appledouble.cpp`, which no other patch edits.
 
 ## The `/mac` live sync-VFS volume (`pc_vfs/`, #660 Strategy B)
 

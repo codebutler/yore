@@ -18,6 +18,7 @@ import type {
 } from "../../lib/toy-shell-types.ts";
 import { importCss } from "../../css-import.ts";
 import { createGame as createGameRaw } from "./game.ts";
+import { createEl, wrapEl, type El } from "../../../sdk/platform/dom.ts";
 
 const ToyShell = ToyShellRaw as unknown as ToyShellModule;
 const createGame = createGameRaw as unknown as CreateGameFn;
@@ -32,16 +33,18 @@ const TITLE = "Chomp";
 const APP_ID = "chomp-app";
 
 export function create() {
-  let win: HTMLElement | null = null;
+  let win: unknown = null;
   let host: ToyHost | null = null;
   let game: ToyGameHandle | null = null;
-  let scoreEl: HTMLElement | null = null;
-  let pauseBtn: HTMLButtonElement | null = null;
+  let scoreEl: El | null = null;
+  let pauseBtn: El | null = null;
   let mountPromise: Promise<void> | null = null;
 
   function isVisible(): boolean {
-    const w = getSingletonWindow(APP_ID) as unknown as HTMLElement | null;
-    return !!(w && !w.classList.contains("minimized"));
+    const w = getSingletonWindow(APP_ID) as unknown;
+    if (!w) return false;
+    const winEl = wrapEl(w as HTMLElement);
+    return !winEl.hasClass("minimized");
   }
 
   async function show(): Promise<void> {
@@ -73,16 +76,17 @@ export function create() {
   }
 
   function applyState(state: ToyGameState): void {
-    if (scoreEl) scoreEl.textContent = state.score + " / " + state.total;
+    if (scoreEl) scoreEl.text(state.score + " / " + state.total);
     if (pauseBtn) {
-      pauseBtn.textContent =
+      pauseBtn.text(
         state.phase === "won"
           ? "Play Again"
           : state.phase === "gameover"
             ? "New Game"
             : state.paused
               ? "Resume"
-              : "Pause";
+              : "Pause",
+      );
     }
   }
 
@@ -94,19 +98,20 @@ export function create() {
   async function buildWindow(): Promise<void> {
     const { wrapper, toolbar, area, statusbar } = ToyShell.buildToyShell();
 
-    const restartBtn = document.createElement("button");
-    restartBtn.className = "cb-toolbar-btn";
-    restartBtn.textContent = "New Game";
-    pauseBtn = document.createElement("button");
-    pauseBtn.className = "cb-toolbar-btn";
-    pauseBtn.textContent = "Pause";
-    toolbar.append(restartBtn, pauseBtn);
+    const restartBtn = createEl("button");
+    restartBtn.addClass("cb-toolbar-btn");
+    restartBtn.text("New Game");
+    pauseBtn = createEl("button");
+    pauseBtn.addClass("cb-toolbar-btn");
+    pauseBtn.text("Pause");
+    wrapEl(toolbar).append(restartBtn);
+    wrapEl(toolbar).append(pauseBtn);
 
-    scoreEl = document.createElement("span");
-    scoreEl.textContent = "0 / 0";
-    statusbar.appendChild(scoreEl);
+    scoreEl = createEl("span");
+    scoreEl.text("0 / 0");
+    wrapEl(statusbar).append(scoreEl);
 
-    win = (await mountWindow({
+    win = await mountWindow({
       app: APP_ID,
       title: TITLE,
       singleton: true,
@@ -118,13 +123,17 @@ export function create() {
       width: 640,
       height: 480,
       body: wrapper,
-    })) as unknown as HTMLElement;
+    });
     // Game cells are 40px — 640×480 gives a 16×12 playfield.
 
-    restartBtn.addEventListener("click", () => game?.restart());
-    pauseBtn.addEventListener("click", () => game?.togglePause?.());
+    restartBtn.on("click", () => game?.restart());
+    pauseBtn.on("click", () => game?.togglePause?.());
 
-    host = ToyShell.makeWindowedHost({ root: area, win, pointerEvents: "none" });
+    host = ToyShell.makeWindowedHost({
+      root: area,
+      win: win as HTMLElement,
+      pointerEvents: "none",
+    });
   }
 
   return { show, hide, isVisible, onQuit };

@@ -325,7 +325,13 @@ function injectKey(d) {
   // (case-correct) character; SDL2's text path reads its charCode. Synthetic
   // keydowns generate none, so emit it for printable keys (dosbox/scummvm do
   // the same).
-  if (d.kind === "keydown" && typeof d.key === "string" && d.key.length === 1 && !d.ctrl && !d.meta) {
+  if (
+    d.kind === "keydown" &&
+    typeof d.key === "string" &&
+    d.key.length === 1 &&
+    !d.ctrl &&
+    !d.meta
+  ) {
     canvas.dispatchEvent(makeKeyEvent("keypress", d, d.key.charCodeAt(0)));
   }
 }

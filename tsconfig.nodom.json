@@ -138,6 +138,8 @@
     "js/apps/wasm4/view.ts",
     "js/apps/doom/index.ts",
     "js/apps/doom/view.ts",
+    "js/apps/doom/doom-window.ts",
+    "js/apps/doom/engine.ts",
     "js/apps/scummvm/index.ts",
     "js/apps/scummvm/view.ts",
     "js/apps/tic80/index.ts",

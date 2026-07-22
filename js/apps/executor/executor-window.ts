@@ -1,27 +1,32 @@
-// executor-window.ts — the DOM-owning driver for Executor. The toolkit view
+// executor-window.ts — the page-side driver for Executor. The toolkit view
 // hands the stage host here via `.hostEl()`; everything that genuinely needs
-// DOM — the SDL <canvas> (id "canvas"; the glue's patched findEventTarget
-// resolves '#canvas' to Module.canvas inside the shadow root), boot, focus
-// routing, and teardown — lives here. DOM-typed, zero `any`: registered in
-// tsconfig.drivers.json (which also exempts it from the no-DOM gate).
+// DOM — the framed screen <canvas>, the rootless compositor's cb-windows,
+// input listeners, audio playback, clipboard — lives here. DOM-typed, zero
+// `any`: registered in tsconfig.drivers.json (which also exempts it from the
+// no-DOM gate).
 //
 // Engine model (see vendor/executor/SOURCE.md): MODULARIZE + EXPORT_ES6 +
-// PROXY_TO_PTHREAD. Each boot dynamic-imports the ES-module factory and
-// creates a fresh, scope-isolated instance — no shared classic-script
-// globals, so no emscripten-slot claim is needed (DOOM/ScummVM/TIC-80 share
-// the classic glue; Executor doesn't).
+// PROXY_TO_PTHREAD, hosted in a DEDICATED WORKER (js/apps/executor/
+// executor-worker.ts). The worker instantiates the module, so the worker is
+// the engine's "main runtime thread": every proxied FS syscall and SDL canvas
+// op lands there instead of on the desktop's main thread, and — because
+// Atomics.wait is legal on a worker — the FS can block synchronously against
+// the pc VFS (docs/vfs-sync-api-plan.md § Executor). This page half never
+// touches the module object; it talks to the worker over messages and reads
+// the engine's SharedArrayBuffer heap directly (rootless snapshot table,
+// input ring, futex rings) — the same cross-thread SAB seams as before, just
+// with the module's home moved off the page.
 //
-// Filesystem: MEMFS. ~/.executor (System Folder, prefs, cnid map) is an
-// IDBFS mount restored before main() runs and flushed periodically + at
-// teardown, so Mac-side prefs and anything saved into the System Folder
-// survive relaunch. The Mac disk (/Home/Library/Mac) and any in-place launch
-// folder are served LIVE from the pc VFS by the sync-VFS servicer (#660
-// Strategy B; the C bridge is vendor/executor/pc_vfs/pc_vfs_bridge.cpp, the
-// host half is mac-volume-servicer.ts) — no bulk seed, no createVfsMirror.
-// Guest reads/writes round-trip to the desktop VFS on the fly (version history
-// applies to writes); Filer-side changes are visible on the guest's next read
-// via cache invalidation. Sidecar (.finf/.rsrc) Mac metadata synthesizes from
-// records in the backing. See startMacServicer() below.
+// Filesystem: MEMFS in the worker. ~/.executor (System Folder, prefs, cnid
+// map) is an IDBFS mount restored before main() runs and flushed periodically
+// + at teardown (IndexedDB works in a worker). The Mac disk
+// (/Home/Library/Mac) and any in-place launch folder are served LIVE from the
+// pc VFS by the sync-VFS servicer on THIS thread (#660; the C bridge is
+// vendor/executor/pc_vfs/pc_vfs_bridge.cpp, the host half is
+// mac-volume-servicer.ts): the guest's pthread parks in Atomics.wait on a
+// futex ring inside the wasm SAB, and the servicer answers against the async
+// VFS without ever blocking the page. Sidecar (.finf/.rsrc) Mac metadata
+// synthesizes from records in the backing.
 
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
 import { installCanvasRefocus } from "../../wasm-canvas.ts";
@@ -37,11 +42,11 @@ import { createMacTcpServicer, type MacTcpServicer } from "./mactcp-servicer.ts"
 import { getSharedNetProvider } from "../../kernel/wasi/net-backend.ts";
 import { DATA_OFFSET } from "../../kernel/wasi/futex.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
-import type { EmscriptenFS } from "../../emscripten-types.ts";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
 
 // The pc_vfs ring's data region — MUST match PC_VFS_DATA_BYTES in
-// vendor/executor/pc_vfs/pc_vfs_bridge.cpp. The host maps the ring at
-// `_pc_vfs_ring()` for `DATA_OFFSET + PC_VFS_DATA_BYTES` bytes.
+// vendor/executor/pc_vfs/pc_vfs_bridge.cpp. The host maps the ring at the
+// worker-reported address for `DATA_OFFSET + PC_VFS_DATA_BYTES` bytes.
 const PC_VFS_DATA_BYTES = 256 * 1024;
 
 // The pc_mactcp ring's data region (#711) — MUST match PC_MACTCP_DATA_BYTES in
@@ -74,76 +79,43 @@ const IDBFS_DIR = "/home/web_user/.executor";
 // images dropped while the Mac is running.
 const DISKS_DIR = MAC_DISKS_DIR;
 const GUEST_DISKS = GUEST_DIR + "/Disks";
-const SYNC_INTERVAL_MS = 30_000;
 
-// Structural types for the emscripten module surface we touch (the module
-// itself is a wasm-glue object; we keep the seam narrow and typed). Extends
-// the shared EmscriptenFS (js/emscripten-types.ts) with the IDBFS-mount
-// members this driver additionally calls.
-interface EmFS extends EmscriptenFS {
-  mount(fs: unknown, opts: object, path: string): void;
-  syncfs(populate: boolean, cb: (err: unknown) => void): void;
-  filesystems: { IDBFS: unknown };
+// ── worker message protocol (must match executor-worker.ts) ───────────────
+interface RingsMsg {
+  type: "rings";
+  sab: SharedArrayBuffer;
+  vfsRing: number;
+  tcpRing: number;
 }
-interface ExecutorModule {
-  FS: EmFS;
-  ENV: Record<string, string>;
-  PThread?: { terminateAllThreads?: () => void };
-  SDL2?: { audioContext?: AudioContext };
-  HEAPU8: Uint8Array;
-  HEAPU32: Uint32Array;
-  _pc_rootless_table(): number;
-  _pc_rootless_ring(): number;
-  /** pc_vfs bridge (#660 Strategy B): byte address of the futex ring in the
-   * shared wasm heap. The host maps `HEAPU8.buffer` here to service /mac. */
-  _pc_vfs_ring(): number;
-  /** Register/drop a guest mount prefix the bridge routes to the servicer
-   * (#660 run-from-anywhere). Paired with the host servicer's addMount/removeMount. */
-  _pc_vfs_mount(prefixPtr: number): void;
-  _pc_vfs_unmount(prefixPtr: number): void;
-  /** MacTCP `.IPP` networking veneer (#711): byte address of the net futex ring
-   * in the shared wasm heap. OPTIONAL — present only in a wasm rebuilt with
-   * mactcp_bridge.cpp; the driver feature-detects it so an older wasm still boots. */
-  _pc_mactcp_ring?(): number;
-  _malloc(n: number): number;
-  _free(ptr: number): void;
-  addRunDependency(id: string): void;
-  removeRunDependency(id: string): void;
+interface ReadyMsg {
+  type: "ready";
+  sab: SharedArrayBuffer;
+  table: number;
+  inputRing: number;
 }
-type ExecutorFactory = (config: object) => Promise<ExecutorModule>;
+interface SabMsg {
+  type: "sab";
+  sab: SharedArrayBuffer;
+}
+interface AudioMsg {
+  type: "audio";
+  sampleRate: number;
+  bufferSize: number;
+  channels: Float32Array<ArrayBuffer>[];
+}
+interface TextMsg {
+  type: "scrap-put" | "err" | "log";
+  text: string;
+}
+interface PlainMsg {
+  type: "exit" | "quit-done";
+}
+type WorkerMsg = RingsMsg | ReadyMsg | SabMsg | AudioMsg | TextMsg | PlainMsg;
 
 export interface ExecutorDriver {
   /** Boot the engine (no-op if already booted / booting). */
   boot(): Promise<void>;
   teardown(): Promise<void>;
-}
-
-// Swallow glue-originated errors for `ms` after teardown begins — pthread
-// termination is async and a straggler worker op must not trip the desktop
-// BSOD (same guard as DOOM's suppressEngineTeardownErrors).
-function suppressTeardownErrors(ms: number): void {
-  const fromExecutor = (stack?: string, filename?: string): boolean =>
-    (typeof stack === "string" && stack.includes("executor")) ||
-    (typeof filename === "string" && filename.includes("executor.mjs"));
-  const onError = (e: ErrorEvent): void => {
-    if (fromExecutor(e.error?.stack, e.filename)) {
-      e.stopImmediatePropagation();
-      e.preventDefault();
-    }
-  };
-  const onReject = (e: PromiseRejectionEvent): void => {
-    const reason = e.reason as { stack?: string } | undefined;
-    if (fromExecutor(reason?.stack)) {
-      e.stopImmediatePropagation();
-      e.preventDefault();
-    }
-  };
-  window.addEventListener("error", onError, true);
-  window.addEventListener("unhandledrejection", onReject, true);
-  setTimeout(() => {
-    window.removeEventListener("error", onError, true);
-    window.removeEventListener("unhandledrejection", onReject, true);
-  }, ms);
 }
 
 /** Options for the driver. `onGuestExit` fires once when the guest OS itself
@@ -155,9 +127,7 @@ export interface ExecutorDriverOptions {
   /** Startup-app hook (issue #638): return the VFS path (under MAC_DIR) of a
    *  classic application to launch as Executor's startup app on THIS boot, or
    *  null for a normal Browser boot. Called once at boot; the app clears its
-   *  pending launch when read. The seed tree (readVfsTree → writeTree) is
-   *  written before main(), so the app exists guest-side before Executor's
-   *  InitAppFiles resolves it — see boot(). */
+   *  pending launch when read. */
   startupApp?: () => string | null;
   /** Per-instance identity (the per-instance-Executor plan,
    *  docs/executor-per-instance-plan.md). Each running Mac app is its own
@@ -186,9 +156,9 @@ export interface ExecutorInstance extends ExecutorDriver {
   raise(): void;
 }
 
-/** Frameless mode mounts NO screen window: pass hostEl=null and the SDL
- *  canvas stays detached (SDL's software blit + size queries work off-DOM;
- *  input arrives via the bridge ring, never the canvas). */
+/** Frameless mode mounts NO screen window: pass hostEl=null and no page-side
+ *  canvas exists at all (the SDL screen canvas is a dummy OffscreenCanvas in
+ *  the worker; input arrives via the bridge ring, never a canvas). */
 export function createExecutorDriver(
   hostEl: unknown,
   opts: ExecutorDriverOptions = {},
@@ -206,14 +176,19 @@ export function createExecutorDriver(
   const appLabel = opts.appLabel ?? "Executor";
   const appIcon = opts.appIcon ?? "px-apple";
 
-  const canvas = document.createElement("canvas");
-  canvas.id = "canvas";
-  canvas.width = SCREEN_W;
-  canvas.height = SCREEN_H;
-  canvas.tabIndex = -1;
-  canvas.style.cssText = `display:block;width:${SCREEN_W}px;height:${SCREEN_H}px;background:#000;outline:0`;
-  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  // Framed mode only: the visible screen canvas. Its rendering control is
+  // transferred to the worker at boot (SDL's software blit paints it from
+  // there); this element keeps the page jobs — focus, and the input listeners
+  // that forward into the worker.
+  let canvas: HTMLCanvasElement | null = null;
   if (host) {
+    canvas = document.createElement("canvas");
+    canvas.id = "canvas";
+    canvas.width = SCREEN_W;
+    canvas.height = SCREEN_H;
+    canvas.tabIndex = -1;
+    canvas.style.cssText = `display:block;width:${SCREEN_W}px;height:${SCREEN_H}px;background:#000;outline:0`;
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     host.innerHTML = "";
     const stage = document.createElement("div");
     stage.style.cssText =
@@ -222,18 +197,14 @@ export function createExecutorDriver(
     host.appendChild(stage);
   }
 
-  let module: ExecutorModule | null = null;
+  let worker: Worker | null = null;
   let bootPromise: Promise<void> | null = null;
-  let syncTimer: number | null = null;
   let macServicer: MacVolumeServicer | null = null;
   let macTcpServicer: MacTcpServicer | null = null;
   let compositor: RootlessCompositor | null = null;
-  let liveCanvas = canvas;
+  let scrapTimer: number | null = null;
   let exited = false;
-
-  function flush(m: ExecutorModule): Promise<void> {
-    return new Promise((resolve) => m.FS.syncfs(false, () => resolve()));
-  }
+  const cleanups: (() => void)[] = [];
 
   type VfsModule = typeof import("../../vfs/index.ts");
 
@@ -253,129 +224,204 @@ export function createExecutorDriver(
 
   // The BasiliskII sidecar translation — a record's Mac xattrs
   // (macType/macCreator/finderFlags + forks.rsrc) crossing into the guest as
-  // `.finf/<Name>` + `.rsrc/<Name>` helper files — now lives in the servicer
+  // `.finf/<Name>` + `.rsrc/<Name>` helper files — lives in the servicer
   // backing (js/apps/executor/mac-volume-backing.ts), SYNTHESIZED on read and
-  // folded on write. The old host-side seed + push + debounced fold (#660
-  // Strategy B) are gone: the /mac volume reads live through the servicer.
+  // folded on write.
 
-  // SDL registers its DOM mouse/keyboard listeners on the canvas element.
-  // Swapping in a clone drops every one of them in a single node replace.
-  function dropCanvasListeners(): void {
-    if (liveCanvas.parentNode) {
-      const clone = liveCanvas.cloneNode(false);
-      liveCanvas.parentNode.replaceChild(clone, liveCanvas);
-      liveCanvas = clone as HTMLCanvasElement;
-    }
-  }
-
-  // The guest OS exited itself (Browser File ▸ Quit → ExitToShell → the
-  // emscripten runtime's main/SDL pthread ends). The patched glue calls this
-  // via Module.onExit from quit_ on the main thread. The crash itself is
-  // stopped in the glue (proxied input to a dead thread is now dropped, see
-  // vendor/executor/patch-glue.mjs); here we just tear the pc side down so a
-  // dead Mac doesn't linger as a frozen window + tray icon.
-  function handleGuestExit(): void {
-    // Ignore the boot-time exit: with PROXY_TO_PTHREAD the main-thread
-    // callMain stub exits (status 0) DURING the factory call, before
-    // `module` is assigned — the real main() keeps running on its pthread.
-    // A genuine guest quit only fires onExit after boot, when `module` is
-    // set. (Quitting a Mac *app* relaunches the Browser via a C++
-    // ExitToShellException, which never reaches _proc_exit, so it doesn't
-    // hit this path at all.)
-    if (exited || !module) return;
-    exited = true;
-    // Belt-and-suspenders: swallow any straggler glue error during the async
-    // pthread termination so it can't trip the desktop BSOD.
-    suppressTeardownErrors(2500);
-    dropCanvasListeners();
-    if (syncTimer !== null) {
-      clearInterval(syncTimer);
-      syncTimer = null;
-    }
-    compositor?.dispose();
-    compositor = null;
-    // The wasm has exited — do NOT touch the FS (syncfs would proxy onto the
-    // dead thread). Stop the servicer (main-side only, no FS touch) and drop
-    // the references; the module is gone.
-    macServicer?.stop();
-    macServicer = null;
-    macTcpServicer?.stop();
-    macTcpServicer = null;
-    module = null;
-    bootPromise = null;
-    // Defer out of the wasm exit call stack (we're invoked from inside the
-    // runtime's quit_ unwind), then quit the pc app so its window + tray go
-    // away. The guest is already dead, so a forceful teardown is right — no
-    // graceful close prompt to run.
-    const onExit = opts.onGuestExit;
-    if (onExit) setTimeout(onExit, 0);
-  }
-
-  // Stand up the /mac sync-VFS servicer on the browser-main thread (#660
-  // Strategy B): it maps the guest's shared wasm heap at `_pc_vfs_ring()` and
-  // services the pthread's `_pc_vfs_*` file calls against the real VFS, live —
-  // replacing the two-way createVfsMirror. `vfs.subscribe` invalidation makes
-  // Filer-side edits visible on the guest's next read; sidecars synthesize
-  // from records in the backing, so there is no push. Started in preRun so it
-  // is live before main()'s MacVolumes scan touches /mac.
-  function startMacServicer(m: ExecutorModule, vfs: VfsModule): void {
-    const ringAddr = m._pc_vfs_ring();
-    // Marshal a JS string into a fresh wasm-heap C string for the mount export
-    // (_malloc/_free are exported; strings can't cross the boundary directly).
-    const withCString = (fn: (ptr: number) => void, s: string): void => {
-      const bytes = new TextEncoder().encode(s + "\0");
-      const ptr = m._malloc(bytes.length);
-      m.HEAPU8.set(bytes, ptr);
-      try {
-        fn(ptr);
-      } finally {
-        m._free(ptr);
-      }
+  // ── SAB views for the rootless compositor ────────────────────────────────
+  // The compositor reads the engine's snapshot table + writes its input ring
+  // through this adapter, which satisfies rootless-window.ts's RootlessModule
+  // shape over the worker-posted SharedArrayBuffer. Memory growth mints a NEW
+  // SAB object (the worker re-posts it, {type:"sab"}); the static table/ring
+  // addresses are valid in every generation, only malloc'd window backing
+  // buffers can live beyond an old buffer's length.
+  function makeSabModule(initial: SharedArrayBuffer, table: number, inputRing: number) {
+    let u8 = new Uint8Array(initial);
+    let u32 = new Uint32Array(initial);
+    return {
+      setBuffer(b: SharedArrayBuffer): void {
+        u8 = new Uint8Array(b);
+        u32 = new Uint32Array(b);
+      },
+      get HEAPU8(): Uint8Array {
+        return u8;
+      },
+      get HEAPU32(): Uint32Array {
+        return u32;
+      },
+      _pc_rootless_table: () => table,
+      _pc_rootless_ring: () => inputRing,
     };
+  }
+  let sabModule: ReturnType<typeof makeSabModule> | null = null;
+
+  // ── audio: schedule the worker's PCM gaplessly on the master gain ────────
+  let nextAudioTime = 0;
+  function playPCM(sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void {
+    void ensureAudio();
+    const ctx = getAudioCtx() as AudioContext | null;
+    if (!ctx) return;
+    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+    const frames = channels[0]?.length || 0;
+    if (!frames) return;
+    const buf = ctx.createBuffer(channels.length, frames, sampleRate);
+    for (let c = 0; c < channels.length; c++) buf.copyToChannel(channels[c], c);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect((getMasterGain() as GainNode | null) ?? ctx.destination);
+    const now = ctx.currentTime;
+    if (nextAudioTime < now + 0.02) nextAudioTime = now + 0.06; // prime lookahead
+    if (nextAudioTime > now + 0.5) return; // dropped if we ran far ahead
+    src.start(nextAudioTime);
+    nextAudioTime += frames / sampleRate;
+  }
+
+  // ── servicers (page main thread; never block — Atomics.waitAsync drain) ──
+  function startMacServicer(vfs: VfsModule, sab: SharedArrayBuffer, ringAddr: number): void {
     const external = opts.externalMount;
     const initial: MacMount[] = [{ prefix: GUEST_DIR, rootDir: USER_DIR }];
     if (external)
       initial.push({ prefix: external.prefix, rootDir: external.rootDir, readOnly: true });
-
     macServicer = createMacVolumeServicer(vfs as unknown as SubscribableMacVfs, {
       mounts: initial,
       ring: {
-        buffer: m.HEAPU8.buffer as SharedArrayBuffer,
+        buffer: sab,
         byteOffset: ringAddr,
         byteLength: DATA_OFFSET + PC_VFS_DATA_BYTES,
       },
     });
-    // Tell the guest bridge which prefixes to route, and drop an empty MEMFS
-    // placeholder dir for each so the guest's Browser lists the mount at "/"
-    // (descending into it hits the live bridge). main()'s scan + a startupApp
-    // resolution touch these paths, so register before main() runs.
-    for (const mnt of initial) {
-      withCString((p) => m._pc_vfs_mount(p), mnt.prefix);
-      try {
-        m.FS.mkdir(mnt.prefix);
-      } catch {
-        /* already present */
-      }
-    }
   }
 
-  // Stand up the MacTCP `.IPP` net servicer (#711) on the browser-main thread:
-  // it maps the guest's shared wasm heap at `_pc_mactcp_ring()` and drives every
-  // socket the guest opens through the shared vnet host-socket seam (hostConnect)
-  // — so an Executor app's socket comes out of pc's own IP, exactly like Wine's
-  // winsock. Feature-detected: only a wasm rebuilt with mactcp_bridge.cpp exports
-  // the ring, so an older engine simply has no networking (the app still boots).
-  function startMacTcpServicer(m: ExecutorModule): void {
-    if (typeof m._pc_mactcp_ring !== "function") return; // wasm predates #711
-    const ringAddr = m._pc_mactcp_ring();
-    if (!ringAddr) return;
+  function startMacTcpServicer(sab: SharedArrayBuffer, ringAddr: number): void {
+    if (!ringAddr) return; // wasm predates #711
     macTcpServicer = createMacTcpServicer(getSharedNetProvider().backend, {
       ring: {
-        buffer: m.HEAPU8.buffer as SharedArrayBuffer,
+        buffer: sab,
         byteOffset: ringAddr,
         byteLength: DATA_OFFSET + PC_MACTCP_DATA_BYTES,
       },
     });
+  }
+
+  // The guest bridge routes these prefixes through the ring (worker side
+  // registers them with _pc_vfs_mount before main() runs).
+  function mountPrefixes(): string[] {
+    const prefixes = [GUEST_DIR];
+    if (opts.externalMount) prefixes.push(opts.externalMount.prefix);
+    return prefixes;
+  }
+
+  // ── framed-mode input forwarding (page DOM → worker injection) ───────────
+  // SDL's listeners now live on the worker's stub canvas; the page forwards
+  // real events with fractional coords (dosbox/scummvm pattern).
+  function wireFramedInput(cv: HTMLCanvasElement, w: Worker): void {
+    const buttons = [false, false, false];
+    const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
+    const frac = (ev: MouseEvent) => {
+      const r = cv.getBoundingClientRect();
+      return { fx: (ev.clientX - r.left) / r.width, fy: (ev.clientY - r.top) / r.height };
+    };
+    const sendMouse = (kind: string, ev: MouseEvent, button?: number) => {
+      const { fx, fy } = frac(ev);
+      w.postMessage({
+        type: "input",
+        ev: "mouse",
+        kind,
+        fx,
+        fy,
+        button: button ?? 0,
+        buttons: buttonsMask(),
+        detail: ev.detail || 0,
+        ctrl: ev.ctrlKey,
+        shift: ev.shiftKey,
+        alt: ev.altKey,
+        meta: ev.metaKey,
+      });
+    };
+    const onMove = (ev: MouseEvent) => sendMouse("mousemove", ev);
+    const onDown = (ev: MouseEvent) => {
+      cv.focus();
+      if (ev.button < 3) buttons[ev.button] = true;
+      sendMouse("mousedown", ev, ev.button);
+    };
+    const onUp = (ev: MouseEvent) => {
+      if (ev.button < 3) buttons[ev.button] = false;
+      sendMouse("mouseup", ev, ev.button);
+    };
+    cv.addEventListener("mousemove", onMove);
+    cv.addEventListener("mousedown", onDown);
+    window.addEventListener("mouseup", onUp);
+    cleanups.push(() => {
+      cv.removeEventListener("mousemove", onMove);
+      cv.removeEventListener("mousedown", onDown);
+      window.removeEventListener("mouseup", onUp);
+    });
+
+    // Keyboard: only while the Mac screen canvas holds focus in its shadow root.
+    const canvasRoot = cv.getRootNode() as ShadowRoot | Document;
+    const hasFocus = () => cv.isConnected && canvasRoot.activeElement === cv;
+    const sendKey = (kind: string, ev: KeyboardEvent) => {
+      if (!hasFocus()) return;
+      ev.preventDefault();
+      w.postMessage({
+        type: "input",
+        ev: "key",
+        kind,
+        key: ev.key,
+        code: ev.code,
+        keyCode: ev.keyCode,
+        location: ev.location,
+        repeat: ev.repeat,
+        ctrl: ev.ctrlKey,
+        shift: ev.shiftKey,
+        alt: ev.altKey,
+        meta: ev.metaKey,
+      });
+    };
+    const onKeyDown = (ev: KeyboardEvent) => sendKey("keydown", ev);
+    const onKeyUp = (ev: KeyboardEvent) => sendKey("keyup", ev);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    cleanups.push(() => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+    });
+  }
+
+  // The guest OS exited itself (Browser File ▸ Quit → ExitToShell). The
+  // worker filters the boot-time PROXY_TO_PTHREAD stub exit and posts
+  // {type:"exit"} only for a genuine post-boot quit; here we tear the pc side
+  // down so a dead Mac doesn't linger as a frozen window + tray icon.
+  function handleGuestExit(): void {
+    if (exited) return;
+    exited = true;
+    const w = worker;
+    worker = null;
+    bootPromise = null;
+    pageTeardown();
+    // The wasm already exited; give any straggler glue unwind a beat, then
+    // kill the worker (and with it any leftover pthread workers).
+    setTimeout(() => w?.terminate(), 500);
+    const onExit = opts.onGuestExit;
+    if (onExit) setTimeout(onExit, 0);
+  }
+
+  // Page-side teardown common to guest-exit and pc-side Shut Down: listeners,
+  // compositor, servicers, timers. (Servicer stop also wakes any parked
+  // guest wait so a blocked pthread never outlives the servicer.)
+  function pageTeardown(): void {
+    if (scrapTimer !== null) {
+      clearInterval(scrapTimer);
+      scrapTimer = null;
+    }
+    while (cleanups.length) cleanups.pop()?.();
+    compositor?.dispose();
+    compositor = null;
+    macServicer?.stop();
+    macServicer = null;
+    macTcpServicer?.stop();
+    macTcpServicer = null;
+    sabModule = null;
   }
 
   // One-time migration: a pre-#632 install's /Home/Mac moves (inode-
@@ -402,8 +448,55 @@ export function createExecutorDriver(
     if (left && left.length === 0) await vfs.remove(LEGACY_USER_DIR).catch(() => {});
   }
 
+  // The env the engine reads at InitPaths (worker applies it onto Module.ENV
+  // in preRun). Built page-side: localStorage isn't reachable in a worker.
+  function buildEnv(rootless: boolean): Record<string, string> {
+    const env: Record<string, string> = {};
+    if (rootless) env.PC_ROOTLESS_WINDOWS = "1";
+    // SDL2's emscripten backend attaches keyboard listeners to the element
+    // this hint names — '#canvas' (resolved to Module.canvas by the patched
+    // glue), the worker's stub canvas our injected events dispatch on.
+    env.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = "#canvas";
+    // Namespace every ~/.executor path under this instance's IDBFS dir
+    // (InitPaths reads these env overrides — src/file/fileMisc.cpp). Each
+    // engine instance therefore self-extracts + persists its OWN System
+    // Folder in its OWN IndexedDB store (keyed by the mountpoint), so two
+    // live engines never clobber a shared ~/.executor.
+    env.SystemFolder = idbfsDir + "/System Folder";
+    env.Configuration = idbfsDir + "/Configuration";
+    env.ExecutorDirectoryMap = idbfsDir + "/cnidmap";
+    env.OffsetFile = idbfsDir + "/offset_file";
+    env.PrintersIni = idbfsDir + "/printers.ini";
+    env.PrintDef = idbfsDir + "/printdef.ini";
+    // Mount HFS disk images from the mirrored Disks folder as Mac volumes
+    // (boot scan + the Check For Disk rescan). The instance's own images dir
+    // stays first so IDBFS-side images still work.
+    env.MacVolumes = idbfsDir + "/images:" + GUEST_DISKS;
+    try {
+      // localStorage["cb.executor.vfsDebug"]="1" → the pc_vfs shim narrates
+      // every /mac libc call it routes ([pc-vfs] lines).
+      if (globalThis.localStorage?.getItem("cb.executor.vfsDebug") === "1") env.PC_VFS_DEBUG = "1";
+      // localStorage["cb.executor.netDebug"]="1" → the MacTCP `.IPP` driver
+      // narrates every socket call it services ([mactcp] lines, #711).
+      if (globalThis.localStorage?.getItem("cb.executor.netDebug") === "1")
+        env.PC_MACTCP_DEBUG = "1";
+      // localStorage["cb.executor.netSelfTest"]="<host>:<port>:<msg>" → the
+      // in-engine MacTCP boot self-test (#711). Test harness only.
+      const selftest = globalThis.localStorage?.getItem("cb.executor.netSelfTest");
+      if (selftest) {
+        const [sHost, sPort, ...sMsg] = selftest.split(":");
+        env.PC_MACTCP_SELFTEST_HOST = sHost || "10.0.2.1";
+        env.PC_MACTCP_SELFTEST_PORT = sPort || "7";
+        if (sMsg.length) env.PC_MACTCP_SELFTEST_MSG = sMsg.join(":");
+      }
+    } catch {
+      /* storage disabled */
+    }
+    return env;
+  }
+
   async function boot(): Promise<void> {
-    if (module || bootPromise) return bootPromise ?? undefined;
+    if (worker || bootPromise) return bootPromise ?? undefined;
     bootPromise = (async () => {
       await migrateLegacyMacDir().catch((e: unknown) =>
         console.warn("[executor] /Home/Mac migration failed:", e),
@@ -416,12 +509,6 @@ export function createExecutorDriver(
       await ensureVfsDir(USER_DIR).catch(() => {});
       await ensureVfsDir(DISKS_DIR).catch(() => {});
 
-      const factory = (await import("../../../vendor/executor/executor.mjs")) as unknown as {
-        default: ExecutorFactory;
-      };
-
-      // The factory mutates `config` into the live Module, so the preRun
-      // closure reads runtime pieces (FS, ENV, run dependencies) off it.
       const rootless = rootlessEnabled();
       // Rootless: the guest screen IS the pc desktop (identity coordinate
       // map) — size it to the viewport minus the taskbar so maximize/drag
@@ -440,12 +527,8 @@ export function createExecutorDriver(
       // Mac application is what boots the Mac, hand Executor the app's guest
       // path as a positional argument. Executor's main() collects it into
       // remainingArgs → InitAppFiles → executor_main Launch()es the APPL
-      // instead of the Browser (the emulated-Finder "startup document"). The
-      // app was just seeded into /mac by writeTree above, so it resolves via
-      // nativePathToFSSpec at startup. MAC_DIR ↔ /mac, so translate the VFS
-      // path to the guest native path. (A running Mac can't be told to open
-      // in-guest yet — that needs an engine-side pending-launch hook; the
-      // app side only sets this when Executor is cold-booting.)
+      // instead of the Browser. MAC_DIR ↔ /mac, so translate the VFS path to
+      // the guest native path.
       const startVfs = opts.startupApp?.() ?? null;
       const ext = opts.externalMount;
       if (startVfs && (startVfs === USER_DIR || startVfs.startsWith(USER_DIR + "/"))) {
@@ -460,131 +543,99 @@ export function createExecutorDriver(
         args.push(ext.prefix + startVfs.slice(ext.rootDir.length));
       }
 
-      const config = {
-        canvas,
-        arguments: args,
-        preRun: [
-          () => {
-            const m = config as unknown as ExecutorModule;
-            if (rootless) m.ENV.PC_ROOTLESS_WINDOWS = "1";
-            // SDL2's emscripten backend attaches keyboard listeners to the
-            // element this hint names — '#canvas' (resolved to Module.canvas
-            // by the patched glue) keeps Executor's keys off the desktop and
-            // other apps' keys out of the Mac.
-            m.ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = "#canvas";
+      const w = new Worker(new URL("./executor-worker.ts", import.meta.url));
+      worker = w;
 
-            // Namespace every ~/.executor path under this instance's IDBFS dir
-            // (InitPaths reads these env overrides — src/file/fileMisc.cpp). Each
-            // engine instance therefore self-extracts + persists its OWN System
-            // Folder in its OWN IndexedDB store (keyed by the mountpoint), so two
-            // live engines never clobber a shared ~/.executor. The default
-            // idbfsDir reproduces the classic single-instance paths exactly.
-            m.ENV.SystemFolder = idbfsDir + "/System Folder";
-            m.ENV.Configuration = idbfsDir + "/Configuration";
-            m.ENV.ExecutorDirectoryMap = idbfsDir + "/cnidmap";
-            m.ENV.OffsetFile = idbfsDir + "/offset_file";
-            m.ENV.PrintersIni = idbfsDir + "/printers.ini";
-            m.ENV.PrintDef = idbfsDir + "/printdef.ini";
-            // Mount HFS disk images from the mirrored Disks folder as Mac
-            // volumes (boot scan + the Check For Disk rescan). The instance's
-            // own images dir stays first so IDBFS-side images still work.
-            m.ENV.MacVolumes = idbfsDir + "/images:" + GUEST_DISKS;
-            // localStorage["cb.executor.vfsDebug"]="1" → the pc_vfs shim
-            // (vendor/executor/pc_vfs/pc_vfs_bridge.cpp) narrates every /mac
-            // libc call it routes ([pc-vfs] lines), for diagnosing the bridge.
-            try {
-              if (globalThis.localStorage?.getItem("cb.executor.vfsDebug") === "1")
-                m.ENV.PC_VFS_DEBUG = "1";
-              // localStorage["cb.executor.netDebug"]="1" → the MacTCP `.IPP`
-              // driver (mactcp_bridge.cpp) narrates every socket call it services
-              // ([mactcp] lines), for diagnosing the net veneer (#711).
-              if (globalThis.localStorage?.getItem("cb.executor.netDebug") === "1")
-                m.ENV.PC_MACTCP_DEBUG = "1";
-              // localStorage["cb.executor.netSelfTest"]="<host>:<port>:<msg>" →
-              // the in-engine MacTCP self-test (#711): at boot the driver does a
-              // real OpenDriver/TCPCreate/ActiveOpen/Send/Rcv round-trip to a
-              // gateway echo service, logging SELFTEST PASS/FAIL. Test harness
-              // only — never set in normal use.
-              const selftest = globalThis.localStorage?.getItem("cb.executor.netSelfTest");
-              if (selftest) {
-                const [sHost, sPort, ...sMsg] = selftest.split(":");
-                m.ENV.PC_MACTCP_SELFTEST_HOST = sHost || "10.0.2.1";
-                m.ENV.PC_MACTCP_SELFTEST_PORT = sPort || "7";
-                if (sMsg.length) m.ENV.PC_MACTCP_SELFTEST_MSG = sMsg.join(":");
-              }
-            } catch {
-              /* storage disabled */
+      let bootResolve!: () => void;
+      let bootReject!: (e: Error) => void;
+      const ready = new Promise<void>((res, rej) => {
+        bootResolve = res;
+        bootReject = rej;
+        // First boot self-extracts a System Folder — generous timeout.
+        setTimeout(() => rej(new Error("executor: worker never became ready")), 120_000);
+      });
+
+      w.onmessage = (e: MessageEvent) => {
+        const m = e.data as WorkerMsg;
+        switch (m.type) {
+          case "rings":
+            // preRun handshake: map the futex rings, stand up the servicers,
+            // then release main() (it must not scan /mac before they're live).
+            startMacServicer(vfsMod, m.sab, m.vfsRing);
+            startMacTcpServicer(m.sab, m.tcpRing);
+            w.postMessage({ type: "servicers-ready" });
+            break;
+          case "ready":
+            if (rootless) {
+              sabModule = makeSabModule(m.sab, m.table, m.inputRing);
+              compositor = createRootlessCompositor(sabModule, { group, appLabel, appIcon });
+              compositor.start();
             }
-
-            // Persist the instance's System Folder / prefs / cnidmap in IDBFS.
-            // Restore must complete before main() — hold the runtime on a
-            // run dependency until syncfs(true) finishes. On first run the
-            // mount is empty and Executor self-extracts its System Folder.
-            m.FS.mkdir(idbfsDir);
-            m.FS.mount(m.FS.filesystems.IDBFS, {}, idbfsDir);
-            m.addRunDependency("executor-idbfs");
-            m.FS.syncfs(true, (err: unknown) => {
-              if (err) console.warn("[executor] IDBFS restore failed:", err);
-              m.removeRunDependency("executor-idbfs");
-            });
-
-            // Stand up the /mac servicer BEFORE main()'s MacVolumes scan (and
-            // any InitPaths /mac access): the guest reads /mac live through
-            // the pc_vfs ring, no bulk seed into MEMFS. The Mac + Disks folders
-            // already exist in the VFS (ensureVfsDir above), so the scan finds
-            // them through the servicer.
-            startMacServicer(m, vfsMod);
-            // MacTCP net servicer (#711): the guest's `.IPP` driver isn't touched
-            // until an app opens a socket, but the ring must be mapped before the
-            // driver's first call, so stand it up here alongside the /mac ring.
-            startMacTcpServicer(m);
-          },
-        ],
-        print: (t: string) => console.log("[executor]", t),
-        printErr: (t: string) => console.warn("[executor]", t),
-        // Mac Scrap ↔ pc clipboard bridge (issue #659). The SDL2 vdriver's
-        // putScrap/getScrap (vendor/executor patches) call these on the page's
-        // main thread via MAIN_THREAD_EM_ASM. Bridging the guest Scrap to pc's
-        // central clipboard (not SDL's, which on emscripten is a per-module
-        // in-memory buffer with no browser bridge) is what makes copy/paste
-        // cross per-instance engines AND reach the rest of pc. TEXT only in v1;
-        // the C++ side handles the '\r'↔'\n' and Latin-1 conversions.
-        //   pcPutScrap:     guest copied TEXT → push to pc's clipboard.
-        //   pcGetScrapText: guest pasting → pc's current clipboard text
-        //                   (synchronous mirror; "" when empty → in-memory Scrap).
-        pcPutScrap: (text: string) => {
-          void copyText(text);
-        },
-        pcGetScrapText: () => getClipboardText(),
-        // Fires when the guest OS exits itself. The patched glue's quit_
-        // calls Module.onExit on the main thread on any exit; handleGuestExit
-        // filters out the boot-time PROXY_TO_PTHREAD stub exit (see there).
-        onExit: () => handleGuestExit(),
+            bootResolve();
+            break;
+          case "sab":
+            sabModule?.setBuffer(m.sab);
+            break;
+          case "audio":
+            playPCM(m.sampleRate, m.channels);
+            break;
+          case "scrap-put":
+            void copyText(m.text);
+            break;
+          case "exit":
+            handleGuestExit();
+            break;
+          case "err":
+            console.warn("[executor]", m.text);
+            bootReject(new Error(m.text || "executor boot failed"));
+            break;
+          case "log":
+            console.log("[executor]", m.text);
+            break;
+        }
+      };
+      // Contain glue errors: without preventDefault a worker error bubbles to
+      // the page's global handler → desktop BSOD over a recoverable engine.
+      w.onerror = (ev: ErrorEvent) => {
+        ev.preventDefault();
+        console.warn("[executor worker]", ev.message);
       };
 
-      module = await factory.default(config);
-
-      // Rootless: start the per-window compositor (mounts one pc window
-      // per Mac window off the engine's snapshot table). Per instance: its
-      // windows share this instance's `group` (the menubar strip is the
-      // group-lead → one taskbar entry), labelled by the running Mac app.
-      if (rootless) {
-        compositor = createRootlessCompositor(module, { group, appLabel, appIcon });
-        compositor.start();
+      const bootMsg: Record<string, unknown> = {
+        type: "boot",
+        rootless,
+        args,
+        idbfsDir,
+        env: buildEnv(rootless),
+        mounts: mountPrefixes(),
+        scrapText: getClipboardText(),
+      };
+      const transfer: Transferable[] = [];
+      if (canvas) {
+        const offscreen = canvas.transferControlToOffscreen();
+        bootMsg.canvas = offscreen;
+        transfer.push(offscreen);
       }
+      w.postMessage(bootMsg, transfer);
 
-      // Periodic pref flush (cheap: IDBFS diffs mtimes).
-      syncTimer = window.setInterval(() => {
-        if (module) void flush(module);
-      }, SYNC_INTERVAL_MS);
+      // pc clipboard → guest Scrap mirror: the guest's paste reads the
+      // worker-cached text synchronously, so push it whenever it changes.
+      let lastScrap = getClipboardText();
+      scrapTimer = window.setInterval(() => {
+        const t = getClipboardText();
+        if (t !== lastScrap) {
+          lastScrap = t;
+          worker?.postMessage({ type: "scrap", text: t });
+        }
+      }, 1000);
 
-      // SDL pulls keys off the focused canvas; window-chrome clicks steal
-      // focus. The shared helper re-grabs it while the engine is live.
-      // (Framed mode only — frameless injects input via the bridge ring.)
-      if (host) {
+      if (canvas) {
+        wireFramedInput(canvas, w);
         canvas.focus();
-        installCanvasRefocus(canvas, { isLive: () => !!module });
+        installCanvasRefocus(canvas, { isLive: () => !!worker });
       }
+
+      await ready;
     })().catch((err: unknown) => {
       bootPromise = null;
       throw err;
@@ -593,47 +644,33 @@ export function createExecutorDriver(
   }
 
   async function teardown(): Promise<void> {
-    const m = module;
-    module = null;
+    const w = worker;
+    worker = null;
     bootPromise = null;
-    // Also latch `exited` so a late glue quit_ → onExit (from the runtime
-    // finally unwinding) doesn't re-enter handleGuestExit after we've torn
-    // down on the pc side.
+    // Latch `exited` so a late guest-exit message can't re-enter
+    // handleGuestExit after we've torn down.
     exited = true;
-    if (syncTimer !== null) {
-      clearInterval(syncTimer);
-      syncTimer = null;
+    if (!w) {
+      pageTeardown();
+      return;
     }
-    if (!m) return;
-
-    compositor?.dispose();
-    compositor = null;
-    suppressTeardownErrors(2500);
-    // Stop the /mac servicer (main-side: unsubscribe + wake any parked wait so
-    // terminateAllThreads doesn't leave the pthread blocked). Writes already
-    // landed live through the ring — there is no mirror flush to run.
-    macServicer?.stop();
-    macServicer = null;
-    macTcpServicer?.stop();
-    macTcpServicer = null;
-    try {
-      await flush(m); // final pref persist before the threads die
-    } catch (e) {
-      console.warn("[executor] final syncfs failed:", e);
-    }
-    try {
-      m.SDL2?.audioContext?.close();
-    } catch {
-      /* already closed */
-    }
-    try {
-      m.PThread?.terminateAllThreads?.();
-    } catch (e) {
-      console.warn("[executor] terminateAllThreads:", e);
-    }
-    // Drop SDL's canvas-side listeners (clone swap; the per-instance
-    // window-side listeners die with the instance's scope).
-    dropCanvasListeners();
+    // Ask the worker to flush IDBFS + terminate its pthreads; hard-kill it if
+    // it never answers (wedged engine).
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, 3000);
+      const onMsg = (e: MessageEvent) => {
+        if ((e.data as WorkerMsg).type === "quit-done") {
+          clearTimeout(timer);
+          resolve();
+        }
+      };
+      w.addEventListener("message", onMsg);
+      w.postMessage({ type: "quit" });
+    });
+    // Servicers stop AFTER the worker quit (a guest FS call mid-flight keeps
+    // getting answered until the threads are dead).
+    pageTeardown();
+    w.terminate();
   }
 
   // Bring this instance's windows (and its menubar) to the front. Frameless:
@@ -641,7 +678,7 @@ export function createExecutorDriver(
   // the frontmost content window). Framed: focus the screen canvas.
   function raise(): void {
     if (compositor) compositor.raise();
-    else if (liveCanvas.isConnected) liveCanvas.focus();
+    else if (canvas?.isConnected) canvas.focus();
   }
 
   return { boot, teardown, raise, group };

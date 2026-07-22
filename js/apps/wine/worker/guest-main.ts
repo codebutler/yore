@@ -457,12 +457,17 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   function installSocketImports(im: HostImports): void {
     const u8 = (): Uint8Array => new Uint8Array(wine!.memory!.buffer);
     const dv = (): DataView => new DataView(wine!.memory!.buffer);
-    // Read a NUL-terminated ASCII string from a wasm offset.
+    // Read a NUL-terminated ASCII string from a wasm offset. `.slice` (a copy),
+    // NOT `.subarray`: guest memory is a SharedArrayBuffer and TextDecoder
+    // rejects a shared-backed view ("must not be shared") — so a real EXE
+    // calling inet_addr/gethostbyname would otherwise fail to start (#711; the
+    // winsock WAN half was only ever proven at the servicer level, so no real
+    // guest string ever reached this decode before).
     const cstr = (wa: number): string => {
       const mem = u8();
       let end = wa;
       while (end < mem.length && mem[end] !== 0) end++;
-      return new TextDecoder().decode(mem.subarray(wa, end));
+      return new TextDecoder().decode(mem.slice(wa, end));
     };
 
     im.host.sock_socket = (af: number, type: number, proto: number): number =>

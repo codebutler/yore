@@ -28,6 +28,14 @@ Starting a machine opens its screen in a window, where the guest OS runs as
 if on real hardware. Each machine keeps its own state separate from the
 desktop.
 
+**Mouse.** Click the screen to give the machine your keyboard and mouse; by
+default the classic x86 machines capture the pointer (click to grab, Esc to
+release), the way VirtualBox does. A guest that runs a VMware-compatible mouse
+driver (the Linux `vmmouse`/`xf86-input-vmmouse`, or VMware/VirtualBox guest
+additions on Windows) is detected automatically and switches to **seamless
+tracking** — the desktop cursor and the guest cursor line up 1:1 with no
+capture step, exactly like the QEMU machines' USB tablet.
+
 Virtual machines are demanding to run, so performance depends on your
 computer.
 
@@ -128,8 +136,14 @@ TCP/IP control panel for its IP) offers services any guest OS can use:
 
   ```
   pcctl open calc         # open the Calculator (over vsock, network-free)
-  pcctl clipset "hello"   # set the desktop clipboard
+  pcctl clipset "hello"   # set the desktop clipboard   (guest → desktop)
+  pcctl clipget           # print the desktop clipboard (desktop → guest)
   ```
+
+  The clipboard works **both ways** — `clipset` copies from the guest to the
+  desktop, `clipget` reads the desktop's clipboard into the guest — so a shell
+  one-liner or a small resident agent can keep a graphical guest's clipboard in
+  sync with the desktop.
 
 Guests can also reach each other — every running machine (and the Linux
 app's guest) sits on the same LAN.

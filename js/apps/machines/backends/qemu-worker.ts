@@ -76,6 +76,7 @@ let netTxTail = 0;
 let chrTimer = 0;
 let chrRingSize = 0;
 let clipTimer = 0;
+let audioTimer = 0;
 let clipOutSeq = 0;
 let lastSeq = -1;
 let lastW = 0;
@@ -204,6 +205,34 @@ function vsockReceive(packet: Uint8Array) {
   const ptr = engine._qemu_wasm_vsock_rx_slot();
   engine.HEAPU8.set(packet, ptr);
   engine._qemu_wasm_vsock_rx_push(packet.byteLength);
+}
+
+// ── audio ring (the -audiodev wasm seam; audio/wasm.c, #727) ───────────────
+// The engine's wasm audiodev writes the guest's mixed PCM (fixed s16 stereo
+// 48 kHz via the audiodev opts) into one lock-free out ring. We drain
+// [tail..head) each pump and ship the interleaved int16 frames to the host,
+// which schedules them on the shared AudioContext. Frame-aligned so a stereo
+// pair never splits across posts.
+let audioRingSize = 0;
+let audioChannels = 2;
+let audioFreq = 48000;
+
+function pumpAudio() {
+  if (!engine) return;
+  const head = engine._qemu_wasm_audio_out_head();
+  const tail = engine._qemu_wasm_audio_out_tail();
+  if (head === tail) return;
+  const avail = (head - tail + audioRingSize) % audioRingSize;
+  const frameBytes = audioChannels * 2; // s16
+  const n = avail - (avail % frameBytes); // keep whole frames; rest waits
+  if (n <= 0) return;
+  const base = engine._qemu_wasm_audio_out_buf();
+  const heap = engine.HEAPU8;
+  const bytes = new Uint8Array(n);
+  for (let i = 0; i < n; i++) bytes[i] = heap[base + ((tail + i) % audioRingSize)];
+  engine._qemu_wasm_audio_out_set_tail((tail + n) % audioRingSize);
+  const pcm = new Int16Array(bytes.buffer, 0, n >> 1);
+  self.postMessage({ type: "audio", pcm, freq: audioFreq, channels: audioChannels }, [pcm.buffer]);
 }
 
 // ── chardev rings (the -chardev wasm seam; chardev/char-wasm.c) ────────────
@@ -681,6 +710,15 @@ async function boot(m) {
     clipOutSeq = engine._qemu_wasm_clip_out_seq();
     clipTimer = setInterval(pumpClip, 250);
   }
+  // Audio (#727): drain the PCM ring at ~20ms — each pump ships ~that much
+  // audio, well under the ring's ~1.3s depth, keeping latency low without
+  // spinning. The ring's format is fixed by the audiodev opts.
+  if (m.audio) {
+    audioRingSize = engine._qemu_wasm_audio_ring_size();
+    audioFreq = engine._qemu_wasm_audio_out_freq() || 48000;
+    audioChannels = engine._qemu_wasm_audio_out_channels() || 2;
+    audioTimer = setInterval(pumpAudio, 20);
+  }
   // vsock /Ctl (#644): poll the tx ring on the same cadence as net — /Ctl is a
   // low-rate request/response channel, but a 33ms latency would gate every
   // round trip, so match the 4ms net poll.
@@ -790,6 +828,8 @@ self.onmessage = async (e) => {
       chrTimer = 0;
       if (clipTimer) clearInterval(clipTimer);
       clipTimer = 0;
+      if (audioTimer) clearInterval(audioTimer);
+      audioTimer = 0;
       try {
         engine?._qemu_wasm_input(CTL_PAUSE, 0, 0);
       } catch {}

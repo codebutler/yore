@@ -77,6 +77,7 @@ jobs:
               - *shared
               - 'scripts/e2e/machines-guest-services.mjs'
               - 'scripts/e2e/qemu-vnet.mjs'
+              - 'scripts/e2e/qemu-audio.mjs'
               - 'scripts/e2e/tinyemu-9p.mjs'
               - 'scripts/e2e/v86-audio.mjs'
               - 'scripts/e2e/v86-vsock.mjs'
@@ -204,6 +205,10 @@ jobs:
       # under vendor/qemu/), so no image cache/fetch step is needed.
       - name: Run qemu vnet e2e
         run: SHOT_DIR=shots node scripts/e2e/qemu-vnet.mjs 8931
+      # QEMU wasm audio (#727): guest PC speaker → -audiodev wasm ring → host
+      # bridge (fully vendored; the guest programs the PIT via /dev/port).
+      - name: Run qemu audio e2e
+        run: SHOT_DIR=shots node scripts/e2e/qemu-audio.mjs 8931
       # TinyEMU native virtio-9p → pc VFS + DHCP lease (#658) — fully vendored
       # (engine + riscv64 guest under vendor/tinyemu/), no cache/fetch needed.
       - name: Run tinyemu 9p e2e

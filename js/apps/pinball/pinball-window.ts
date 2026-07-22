@@ -16,6 +16,9 @@
 // sub-stepped 6× per frame so the ball can't tunnel; ball speed is clamped after
 // each sub-step.
 
+import { createEl, wrapUnknown, type El } from "../../../sdk/platform/dom.ts";
+import { asCanvas } from "../../../sdk/platform/canvas.ts";
+
 // ── Geometry / tuning ──────────────────────────────────────────────
 const PF_W = 360;
 const PF_H = 600;
@@ -173,13 +176,11 @@ const STAGE_CSS = `
 }
 `;
 
-const styledRoots = new WeakSet<Node>();
-function ensureStyles(rootNode: ShadowRoot | Document | null): void {
-  if (!rootNode || styledRoots.has(rootNode)) return;
-  styledRoots.add(rootNode);
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(STAGE_CSS);
-  rootNode.adoptedStyleSheets = [...(rootNode.adoptedStyleSheets || []), sheet];
+const styledRoots = new WeakSet<El>();
+function ensureStyles(el: El): void {
+  if (styledRoots.has(el)) return;
+  styledRoots.add(el);
+  el.adopt(STAGE_CSS);
 }
 
 interface Palette {
@@ -214,19 +215,20 @@ export interface PinballDriver {
 }
 
 export function createPinballDriver(host: unknown, sink: PinballSink): PinballDriver {
-  const stage = host as HTMLElement;
-  ensureStyles(stage.getRootNode() as ShadowRoot | Document | null);
-  stage.className = "pinball-stage";
+  const stage = wrapUnknown(host);
+  ensureStyles(stage);
+  stage.addClass("pinball-stage");
 
-  const canvas = document.createElement("canvas");
-  canvas.className = "pinball-canvas";
-  canvas.width = PF_W;
-  canvas.height = PF_H;
-  const overlayEl = document.createElement("div");
-  overlayEl.className = "pinball-overlay";
-  stage.appendChild(canvas);
-  stage.appendChild(overlayEl);
-  const ctx = canvas.getContext("2d");
+  const canvas = createEl("canvas");
+  canvas.addClass("pinball-canvas");
+  stage.append(canvas);
+  const canvasEl = asCanvas(canvas);
+  canvasEl.setBacking(PF_W, PF_H);
+
+  const overlayEl = createEl("div");
+  overlayEl.addClass("pinball-overlay");
+  stage.append(overlayEl);
+  let ctx: OffscreenCanvasRenderingContext2D | null = null;
 
   let rafId: number | null = null;
   let lastT = 0;
@@ -375,20 +377,20 @@ export function createPinballDriver(host: unknown, sink: PinballSink): PinballDr
   }
 
   function setOverlay(on: boolean): void {
-    while (overlayEl.firstChild) overlayEl.removeChild(overlayEl.firstChild);
+    overlayEl.clearChildren();
     if (!on) {
-      overlayEl.classList.remove("is-visible");
+      overlayEl.removeClass("is-visible");
       return;
     }
-    const title = document.createElement("div");
-    title.className = "pinball-overlay-title";
-    title.textContent = "GAME OVER";
-    const sub = document.createElement("div");
-    sub.className = "pinball-overlay-sub";
-    sub.textContent = "Click to play again";
-    overlayEl.appendChild(title);
-    overlayEl.appendChild(sub);
-    overlayEl.classList.add("is-visible");
+    const title = createEl("div");
+    title.addClass("pinball-overlay-title");
+    title.text("GAME OVER");
+    const sub = createEl("div");
+    sub.addClass("pinball-overlay-sub");
+    sub.text("Click to play again");
+    overlayEl.append(title);
+    overlayEl.append(sub);
+    overlayEl.addClass("is-visible");
   }
 
   function updateScore(): void {
@@ -490,9 +492,8 @@ export function createPinballDriver(host: unknown, sink: PinballSink): PinballDr
   // ── Render ─────────────────────────────────────────────────────────
 
   function readPalette(): Palette {
-    const cs = getComputedStyle(stage);
-    const accent = cs.getPropertyValue("--c-accent").trim() || "180 180 200";
-    const fg = cs.getPropertyValue("--c-fg").trim() || "230 230 230";
+    const accent = (stage.computedStyle("--c-accent") || "180 180 200").trim();
+    const fg = (stage.computedStyle("--c-fg") || "230 230 230").trim();
     return {
       accent: `rgb(${accent})`,
       accentDim: `rgb(${accent} / 0.35)`,
@@ -504,7 +505,7 @@ export function createPinballDriver(host: unknown, sink: PinballSink): PinballDr
   }
 
   function render(): void {
-    if (!ctx) return;
+    if (!ctx) ctx = canvasEl.ctx();
     if (!palette) palette = readPalette();
     const p = palette;
 
@@ -639,7 +640,7 @@ export function createPinballDriver(host: unknown, sink: PinballSink): PinballDr
     }
   }
 
-  overlayEl.addEventListener("click", () => {
+  overlayEl.on("click", () => {
     if (state.phase === "gameover") startNewGame();
   });
 

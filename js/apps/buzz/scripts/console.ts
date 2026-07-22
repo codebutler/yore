@@ -6,27 +6,46 @@
 // went wrong; subsequent errors just append silently. The Scripts menu
 // in step 6 adds a "Show Console" item that calls showConsole() too.
 
+import { createEl, wrapUnknown, type El } from "../../../../sdk/platform/dom.ts";
 import { mountWindow } from "../../../app-mount.ts";
 import { showWindowGroup } from "../../../window-actions.ts";
 import { update as updateTray } from "../../../taskbar/tray.ts";
 
 const LINE_CAP = 1000;
 const lines: { text: string; isError: boolean }[] = [];
-let logEl: HTMLPreElement | null = null;
-let statsEl: HTMLElement | null = null;
+let logEl: El | null = null;
+let statsEl: El | null = null;
 let scriptCount = 0;
 let errorCount = 0;
 let autoShownThisSession = false;
 
 function buildBody() {
-  const root = document.createElement("div");
-  root.style.cssText =
-    "display:flex;flex-direction:column;height:100%;background:var(--bg-window);";
-  root.innerHTML = `
-    <pre class="buzz-console-log" style="flex:1;margin:0;padding:8px;overflow:auto;font-family:'VT323',monospace;font-size:14px;white-space:pre-wrap;color:rgb(var(--c-fg));"></pre>
-    <cb-statusbar><span class="buzz-console-stats"></span></cb-statusbar>
-  `;
-  return root;
+  const root = createEl("div");
+  root.style("display", "flex");
+  root.style("flex-direction", "column");
+  root.style("height", "100%");
+  root.style("background", "var(--bg-window)");
+
+  const log = createEl("pre");
+  log.addClass("buzz-console-log");
+  log.style("flex", "1");
+  log.style("margin", "0");
+  log.style("padding", "8px");
+  log.style("overflow", "auto");
+  log.style("font-family", "'VT323',monospace");
+  log.style("font-size", "14px");
+  log.style("white-space", "pre-wrap");
+  log.style("color", "rgb(var(--c-fg))");
+
+  const statusbar = createEl("cb-statusbar");
+  const stats = createEl("span");
+  stats.addClass("buzz-console-stats");
+  statusbar.append(stats);
+
+  root.append(log);
+  root.append(statusbar);
+
+  return root.raw;
 }
 
 function timeStr() {
@@ -40,20 +59,22 @@ function renderStats() {
   if (!statsEl) return;
   const s = `${scriptCount} script${scriptCount === 1 ? "" : "s"} loaded`;
   const e = errorCount > 0 ? ` · ${errorCount} error${errorCount === 1 ? "" : "s"}` : "";
-  statsEl.textContent = s + e;
+  statsEl.text(s + e);
 }
 
 function appendDom(text: string, isError: boolean) {
   if (!logEl) return;
   if (isError) {
-    const span = document.createElement("span");
-    span.style.color = "rgb(var(--c-fg-error, 220 60 60))";
-    span.textContent = text + "\n";
-    logEl.appendChild(span);
+    const span = createEl("span");
+    span.style("color", "rgb(var(--c-fg-error, 220 60 60))");
+    span.text(text + "\n");
+    logEl.append(span);
   } else {
-    logEl.appendChild(document.createTextNode(text + "\n"));
+    const textNode = createEl("span");
+    textNode.text(text + "\n");
+    logEl.append(textNode);
   }
-  logEl.scrollTop = logEl.scrollHeight;
+  logEl.setScrollTop(logEl.scrollHeight());
 }
 
 export function append(scriptName: string, line: string, isError = false) {
@@ -100,10 +121,12 @@ export async function showConsole() {
     height: 360,
     body: buildBody,
     setup: (_win: unknown, root: ParentNode) => {
-      logEl = root.querySelector(".buzz-console-log") as HTMLPreElement | null;
-      statsEl = root.querySelector(".buzz-console-stats") as HTMLElement | null;
+      const logQuery = (root as unknown as Element).querySelector(".buzz-console-log");
+      const statsQuery = (root as unknown as Element).querySelector(".buzz-console-stats");
+      logEl = logQuery ? wrapUnknown(logQuery) : null;
+      statsEl = statsQuery ? wrapUnknown(statsQuery) : null;
       // Replay buffer into the freshly-mounted DOM.
-      if (logEl) logEl.textContent = "";
+      if (logEl) logEl.text("");
       for (const { text, isError } of lines) appendDom(text, isError);
       renderStats();
     },

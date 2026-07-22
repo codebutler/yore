@@ -11,13 +11,16 @@
 // on every exit path (host, join, cancel).
 
 import { joinLobby, getLobbySnapshot } from "./net.ts";
+import { createEl, wrapEl } from "../../../sdk/platform/dom.ts";
 
 export type LobbyResult = { kind: "host" } | { kind: "join"; matchId: string } | { kind: "cancel" };
 
 export async function openLobby(rootEl: HTMLElement, statusEl: HTMLElement): Promise<LobbyResult> {
-  rootEl.classList.add("is-visible");
-  rootEl.hidden = false;
-  statusEl.textContent = "Connecting…";
+  const root = wrapEl(rootEl);
+  const status = wrapEl(statusEl);
+  root.addClass("is-visible");
+  root.setHidden(false);
+  status.text("Connecting…");
 
   // ensureOnline() / joinRoom may throw (user cancels the dial-up modal,
   // network is genuinely unreachable). Surface the failure in the status
@@ -27,18 +30,18 @@ export async function openLobby(rootEl: HTMLElement, statusEl: HTMLElement): Pro
     await joinLobby();
   } catch (e) {
     console.warn("[chopper-lobby] joinLobby failed:", e);
-    statusEl.textContent = "Network unavailable";
+    status.text("Network unavailable");
     // Give the user a moment to read the message before bouncing back.
     await new Promise((res) => setTimeout(res, 1200));
-    rootEl.classList.remove("is-visible");
-    rootEl.hidden = true;
+    root.removeClass("is-visible");
+    root.setHidden(true);
     return { kind: "cancel" };
   }
 
-  statusEl.textContent = "Waiting for players…";
+  status.text("Waiting for players…");
 
-  const peersUl = rootEl.querySelector(".chopper-lobby-peers")!;
-  const matchesUl = rootEl.querySelector(".chopper-lobby-matches")!;
+  const peersUl = wrapEl(rootEl.querySelector(".chopper-lobby-peers")! as HTMLElement);
+  const matchesUl = wrapEl(rootEl.querySelector(".chopper-lobby-matches")! as HTMLElement);
 
   let interval: number | null = null;
   let resolveFn: (r: LobbyResult) => void = () => {};
@@ -51,31 +54,33 @@ export async function openLobby(rootEl: HTMLElement, statusEl: HTMLElement): Pro
     // textContent + appendChild only — peer screen names are user-
     // controlled and must never reach innerHTML. The escapeHtml() helper
     // below is kept for any future call sites that need it.
-    peersUl.replaceChildren();
+    peersUl.clearChildren();
     for (const p of snap.peers) {
-      const li = document.createElement("li");
-      const name = document.createElement("span");
-      const tag = document.createElement("span");
-      name.textContent = p.screenName || "(anon)";
-      tag.textContent = p.inMatch ? "— in match" : "";
-      li.append(name, tag);
-      peersUl.appendChild(li);
+      const li = createEl("li");
+      const name = createEl("span");
+      const tag = createEl("span");
+      name.text(p.screenName || "(anon)");
+      tag.text(p.inMatch ? "— in match" : "");
+      li.append(name);
+      li.append(tag);
+      peersUl.append(li);
     }
-    matchesUl.replaceChildren();
+    matchesUl.clearChildren();
     for (const m of snap.matches) {
-      const li = document.createElement("li");
-      const label = document.createElement("span");
+      const li = createEl("li");
+      const label = createEl("span");
       // Match labels are derived from a peer's screen name — same
       // story. textContent guards against angle brackets etc.
-      label.textContent = m.label || m.matchId;
-      const join = document.createElement("button");
-      join.textContent = "Join";
-      join.addEventListener("click", () => {
+      label.text(m.label || m.matchId);
+      const join = createEl("button");
+      join.text("Join");
+      join.on("click", () => {
         cleanup();
         resolveFn({ kind: "join", matchId: m.matchId });
       });
-      li.append(label, join);
-      matchesUl.appendChild(li);
+      li.append(label);
+      li.append(join);
+      matchesUl.append(li);
     }
   }
 
@@ -85,30 +90,30 @@ export async function openLobby(rootEl: HTMLElement, statusEl: HTMLElement): Pro
   // { once: true } so each button can only resolve the Promise a single
   // time. cleanup() also cancels the refresh interval and hides the
   // overlay before the caller takes over.
-  rootEl.querySelector('[data-act="host"]')!.addEventListener(
-    "click",
-    () => {
-      cleanup();
-      resolveFn({ kind: "host" });
-    },
-    { once: true },
-  );
-  rootEl.querySelector('[data-act="leave"]')!.addEventListener(
-    "click",
-    () => {
-      cleanup();
-      resolveFn({ kind: "cancel" });
-    },
-    { once: true },
-  );
+  const hostBtn = wrapEl(rootEl.querySelector('[data-act="host"]')! as HTMLElement);
+  const leaveBtn = wrapEl(rootEl.querySelector('[data-act="leave"]')! as HTMLElement);
+  let hostClicked = false;
+  let leaveClicked = false;
+  hostBtn.on("click", () => {
+    if (hostClicked) return;
+    hostClicked = true;
+    cleanup();
+    resolveFn({ kind: "host" });
+  });
+  leaveBtn.on("click", () => {
+    if (leaveClicked) return;
+    leaveClicked = true;
+    cleanup();
+    resolveFn({ kind: "cancel" });
+  });
 
   function cleanup() {
     if (interval !== null) {
       clearInterval(interval);
       interval = null;
     }
-    rootEl.classList.remove("is-visible");
-    rootEl.hidden = true;
+    root.removeClass("is-visible");
+    root.setHidden(true);
   }
 
   return result;

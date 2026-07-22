@@ -22,13 +22,36 @@
 // read it directly rather than keeping a second copy of the list in sync.
 
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const driversConfig = JSON.parse(readFileSync(new URL("../tsconfig.drivers.json", import.meta.url)));
 const driverFiles = new Set(driversConfig.files);
 
+// A missing `files` entry makes tsc bail with TS6053 BEFORE the semantic
+// check, so every "error line under js/apps/" filter below would see nothing
+// and the gate would pass VACUOUSLY. That exact failure mode hid ~160 real
+// DOM references for months (files converted .js→.ts without updating the
+// list). Refuse to run against a rotted list, in either config.
+const nodomConfig = JSON.parse(readFileSync(new URL("../tsconfig.nodom.json", import.meta.url)));
+for (const [name, files] of [
+  ["tsconfig.nodom.json", nodomConfig.files],
+  ["tsconfig.drivers.json", driversConfig.files],
+]) {
+  const missing = files.filter((f) => !existsSync(new URL(`../${f}`, import.meta.url)));
+  if (missing.length) {
+    console.error(`✗ no-DOM gate: ${name} lists ${missing.length} nonexistent file(s) — fix the list:`);
+    for (const f of missing) console.error("  " + f);
+    process.exit(1);
+  }
+}
+
 const r = spawnSync("bunx", ["tsc", "-p", "tsconfig.nodom.json"], { encoding: "utf8" });
 const out = `${r.stdout || ""}${r.stderr || ""}`;
+if (/error TS6053|error TS5083|error TS18003/.test(out)) {
+  console.error("✗ no-DOM gate: tsc reported a config/file-resolution error — the semantic check did not run:\n");
+  console.error(out.split("\n").slice(0, 20).join("\n"));
+  process.exit(1);
+}
 const appErrors = out
   .split("\n")
   .filter((l) => /^js\/apps\/.*error TS/.test(l))

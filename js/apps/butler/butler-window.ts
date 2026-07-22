@@ -17,6 +17,7 @@ import { splitStageDirections } from "./butler-model.ts";
 import { effect } from "../../../sdk/gui/reactive.ts";
 import type { ButlerStore } from "./store.ts";
 import { WINDOW_SEL } from "../../window-manager/window-el.ts";
+import { wrapEl } from "../../../sdk/platform/dom.ts";
 
 // The character surface CSS the toolkit can't express: the mask sprite, the
 // mouth cut-out geometry, the asleep/thought chrome, and the gesture keyframes
@@ -174,9 +175,10 @@ export function createButlerDriver(
   // The cb-window element (light DOM) — reached across the shadow boundary for
   // MoveTo's window glide. getRootNode().host is cb-body; its closest cb-window
   // is the frame agent.moveTo repositions.
-  function getWindow(): HTMLElement | null {
+  function getWindow() {
     const host = (face.getRootNode() as ShadowRoot | null)?.host;
-    return host?.closest?.(WINDOW_SEL) ?? null;
+    const win = host?.closest?.(WINDOW_SEL);
+    return win ? wrapEl(win as HTMLElement) : null;
   }
 
   // ── robot mouth (waveform) ──────────────────────────────────────────────
@@ -375,7 +377,7 @@ export function createButlerDriver(
 
   // ── Microsoft Agent character controller ─────────────────────────────────
   const agent = createAgent({
-    face,
+    face: wrapEl(face),
     getWindow,
     speak: (t: string) => revealAndSpeak(t),
     think: (t: string) => renderThought(t),

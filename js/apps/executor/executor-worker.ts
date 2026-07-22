@@ -287,7 +287,11 @@ function injectMouse(d) {
     preventDefault: __noop,
     stopPropagation: __noop,
   });
-  canvas.dispatchEvent(ev);
+  // SDL2 listens for move/down/wheel on the canvas but UP on document (drag
+  // release outside the window) — and stub events can't bubble between the
+  // two, so route explicitly (same split as scummvm-worker.ts).
+  const target = d.kind === "mouseup" ? self.document : canvas;
+  target.dispatchEvent(ev);
 }
 function injectKey(d) {
   if (!canvas) return;

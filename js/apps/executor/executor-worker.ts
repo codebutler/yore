@@ -318,6 +318,10 @@ function makeKeyEvent(kind, d, charCode) {
 }
 function injectKey(d) {
   if (!canvas) return;
+  self.postMessage({
+    type: "log",
+    text: `INJKEY ${d.kind} key=${JSON.stringify(d.key)} code=${d.code} kc=${d.keyCode} loc=${d.location} shift=${!!d.shift}`,
+  });
   // SDL2 registers keyboard on the element SDL_EMSCRIPTEN_KEYBOARD_ELEMENT
   // names — the canvas.
   canvas.dispatchEvent(makeKeyEvent(d.kind, d));

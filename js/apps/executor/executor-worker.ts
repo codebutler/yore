@@ -26,14 +26,16 @@
 // that SAB or talks to this worker over messages.
 //
 // Message protocol (page ⇄ worker):
-//   →  { type:"boot", rootless, args, idbfsDir, env, mounts, canvas?, scrapText }
+//   →  { type:"boot", rootless, args, idbfsDir, env, mounts, vfsSab, canvas?, scrapText }
 //        canvas: OffscreenCanvas, TRANSFERRED (framed mode only; frameless
 //        uses an internal dummy — SDL's screen blit stays worker-side).
-//   →  { type:"servicers-ready" }   page mapped the futex rings; releases main()
+//        vfsSab: the mac-volume servicer's standalone futex ring (SHARED) —
+//        this worker's VFSFS mounts block on it, the page services it.
+//   →  { type:"servicers-ready" }   page mapped the MacTCP ring; releases main()
 //   →  { type:"input", ev:"mouse"|"key", ... }   framed-mode input injection
 //   →  { type:"scrap", text }       pc clipboard mirror push (guest paste reads it)
 //   →  { type:"quit" }              flush + terminate threads + close
-//   ←  { type:"rings", sab, vfsRing, tcpRing }   preRun: map the bridge rings
+//   ←  { type:"rings", sab, tcpRing }            preRun: map the MacTCP ring
 //   ←  { type:"ready", sab, table, inputRing }   factory resolved (boot done)
 //   ←  { type:"sab", sab }          wasm memory grew — fresh buffer for readers
 //   ←  { type:"audio", sampleRate, bufferSize, channels }   PCM out (transfer)
@@ -353,9 +355,78 @@ async function boot(msg) {
   scrapText = msg.scrapText || "";
   canvas = wrapCanvas(msg.canvas || new OffscreenCanvas(640, 480));
 
-  const factory = (
-    await import(new URL("../../../vendor/executor/executor.mjs", self.location.href).href)
-  ).default;
+  // The sync-VFS substrate (Strategy A, docs/vfs-sync-api-plan.md): /mac and
+  // /ext are REAL emscripten filesystems (VFSFS mounts) whose node_ops call a
+  // futex SyncVfsClient. Every FS syscall — including the raw ones fopen /
+  // boost streams compile down to — proxies to THIS thread (the main runtime
+  // thread), blocks in Atomics.wait, and is answered by the page-side
+  // mac-volume servicer over `msg.vfsSab`. This replaces the retired pc_vfs C
+  // bridge (strong libc-symbol overrides), whose symbol-level interception is
+  // exactly what stdio streams slipped under (#711).
+  const [futex, vfsfs, factoryMod] = await Promise.all([
+    import(new URL("../../kernel/wasi/futex.ts", self.location.href).href),
+    import(new URL("../../sync-fs/emscripten-vfs-fs.ts", self.location.href).href),
+    import(new URL("../../../vendor/executor/executor.mjs", self.location.href).href),
+  ]);
+  const factory = factoryMod.default;
+
+  // One futex client serves every mount; a per-mount wrapper turns VFSFS's
+  // mount-relative paths back into the full guest paths ("/mac/...", "/ext/...")
+  // the servicer's mount router dispatches on. The wake is a plain
+  // Atomics.notify on the ring's turn slot — the servicer's waitAsync drain
+  // parks there (mac-volume-servicer.ts "Wake protocol").
+  const vfsCtrl = new Int32Array(msg.vfsSab, 0, 9 /* HEADER_SLOTS */);
+  const vfsClient = new futex.SyncVfsClient(msg.vfsSab, {
+    onGo: () => Atomics.notify(vfsCtrl, futex.I_TURN),
+  });
+  // localStorage["cb.executor.vfsDebug"]="1" (page-read, passed in the boot
+  // msg) → narrate every VFSFS client round + its result/errno ([pc-vfs]
+  // lines) — the successor of the retired C bridge's PC_VFS_DEBUG, kept
+  // in-tree per the instrument-before-theorizing rule.
+  const rawClient = msg.vfsDebug
+    ? (() => {
+        const wrapped = {};
+        for (const op of ["stat", "list", "read", "write", "truncate", "mkdir", "remove", "move"]) {
+          wrapped[op] = (...a) => {
+            try {
+              const r = vfsClient[op](...a);
+              console.log(
+                `[pc-vfs] ${op} ${a[0]} -> ${op === "stat" ? JSON.stringify(r) : op === "list" ? (r?.length ?? 0) + " items" : op === "read" ? (r?.length ?? 0) + "b" : "ok"}`,
+              );
+              return r;
+            } catch (e) {
+              console.warn(`[pc-vfs] ${op} ${a[0]} !! ${(e && (e.code || e.errno)) ?? e}`);
+              throw e;
+            }
+          };
+        }
+        return wrapped;
+      })()
+    : vfsClient;
+  const prefixedClient = (prefix) => {
+    const full = (rel) => prefix + (rel === "/" ? "" : rel);
+    return {
+      stat: (p) => rawClient.stat(full(p)),
+      list: (p) => rawClient.list(full(p)),
+      read: (p, off, len) => rawClient.read(full(p), off, len),
+      // Chunk under the ring's data capacity: a single guest write() can be
+      // arbitrarily large, but one futex round carries at most `capacity`
+      // bytes (SyncVfsClient.write throws EMSGSIZE over it).
+      write: (p, off, bytes) => {
+        const cap = Math.max(1, vfsClient.capacity);
+        if (bytes.length <= cap) {
+          rawClient.write(full(p), off, bytes);
+          return;
+        }
+        for (let i = 0; i < bytes.length; i += cap)
+          rawClient.write(full(p), off + i, bytes.subarray(i, Math.min(i + cap, bytes.length)));
+      },
+      truncate: (p, size) => rawClient.truncate(full(p), size),
+      mkdir: (p) => rawClient.mkdir(full(p)),
+      remove: (p) => rawClient.remove(full(p)),
+      move: (s, d) => rawClient.move(full(s), full(d)),
+    };
+  };
 
   const idbfsDir = msg.idbfsDir;
   const config = {
@@ -379,40 +450,37 @@ async function boot(msg) {
           m.removeRunDependency("executor-idbfs");
         });
 
-        // The pc_vfs + MacTCP futex rings live at static addresses inside the
-        // wasm SAB. The page maps them and stands up the servicers; main()
-        // must not scan /mac before they're live, so hold the runtime on a
-        // run dependency until the page acks. (Static C data sits well below
-        // the initial memory size, so the boot-time SAB stays valid for the
-        // rings even after memory growth.)
+        // Mount /mac (+ the run-from-anywhere /ext) as live VFSFS views of the
+        // desktop VFS. The page's servicer was created BEFORE this worker
+        // spawned, so the mounts are serviceable the moment main()'s
+        // MacVolumes scan touches them — no handshake needed for the FS.
+        // errno: Executor's glue is emsdk 4.x, whose musl uses WASI errno
+        // numbering (ENOENT=44) — translate sync-vfs's classic numbers or the
+        // guest's first missing-file probe reads as EACCES and boost's
+        // throwing is_regular_file overload kills the emulator pthread with
+        // an uncaught filesystem_error (found via cb.executor.vfsDebug).
+        for (const prefix of msg.mounts || []) {
+          m.FS.mkdir(prefix);
+          m.FS.mount(
+            vfsfs.createVfsFs(m.FS, prefixedClient(prefix), { errno: vfsfs.wasiErrno }),
+            {},
+            prefix,
+          );
+        }
+
+        // The MacTCP futex ring still lives at a static address inside the
+        // wasm SAB (mactcp_bridge.cpp, #711). The page maps it and stands up
+        // the net servicer; hold the runtime on a run dependency until it
+        // acks so the guest driver's first socket call can't beat it. (Static
+        // C data sits well below the initial memory size, so the boot-time
+        // SAB stays valid for the ring even after memory growth.)
         m.addRunDependency("pc-servicers");
         servicersReady = () => m.removeRunDependency("pc-servicers");
         self.postMessage({
           type: "rings",
           sab: m.HEAPU8.buffer,
-          vfsRing: m._pc_vfs_ring(),
           tcpRing: typeof m._pc_mactcp_ring === "function" ? m._pc_mactcp_ring() : 0,
         });
-
-        // Tell the guest bridge which prefixes to route, and drop an empty
-        // MEMFS placeholder dir for each so the guest's Browser lists the
-        // mount at "/" (descending into it hits the live bridge).
-        const enc = new TextEncoder();
-        for (const prefix of msg.mounts || []) {
-          const bytes = enc.encode(prefix + "\0");
-          const ptr = m._malloc(bytes.length);
-          m.HEAPU8.set(bytes, ptr);
-          try {
-            m._pc_vfs_mount(ptr);
-          } finally {
-            m._free(ptr);
-          }
-          try {
-            m.FS.mkdir(prefix);
-          } catch {
-            /* already present */
-          }
-        }
       },
     ],
     print: (t) => console.log("[executor]", t),

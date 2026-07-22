@@ -44,9 +44,9 @@ import { DATA_OFFSET } from "../../kernel/wasi/futex.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
 
-// The pc_vfs ring's data region — MUST match PC_VFS_DATA_BYTES in
-// vendor/executor/pc_vfs/pc_vfs_bridge.cpp. The host maps the ring at the
-// worker-reported address for `DATA_OFFSET + PC_VFS_DATA_BYTES` bytes.
+// The /mac futex ring's data region — the per-round read/write chunk cap for
+// the standalone SAB the worker's VFSFS mounts block on (the worker chunks
+// larger writes under it).
 const PC_VFS_DATA_BYTES = 256 * 1024;
 
 // The pc_mactcp ring's data region (#711) — MUST match PC_MACTCP_DATA_BYTES in
@@ -84,7 +84,6 @@ const GUEST_DISKS = GUEST_DIR + "/Disks";
 interface RingsMsg {
   type: "rings";
   sab: SharedArrayBuffer;
-  vfsRing: number;
   tcpRing: number;
 }
 interface ReadyMsg {
@@ -277,19 +276,21 @@ export function createExecutorDriver(
   }
 
   // ── servicers (page main thread; never block — Atomics.waitAsync drain) ──
-  function startMacServicer(vfs: VfsModule, sab: SharedArrayBuffer, ringAddr: number): void {
+  // The /mac servicer owns a STANDALONE SAB (created here, shared to the
+  // worker in the boot message): the worker's VFSFS node_ops park in
+  // Atomics.wait on it while this thread answers against the async VFS.
+  // Created BEFORE the worker spawns, so the mounts are serviceable the
+  // moment main()'s MacVolumes scan touches them.
+  function startMacServicer(vfs: VfsModule): SharedArrayBuffer {
     const external = opts.externalMount;
     const initial: MacMount[] = [{ prefix: GUEST_DIR, rootDir: USER_DIR }];
     if (external)
       initial.push({ prefix: external.prefix, rootDir: external.rootDir, readOnly: true });
     macServicer = createMacVolumeServicer(vfs as unknown as SubscribableMacVfs, {
       mounts: initial,
-      ring: {
-        buffer: sab,
-        byteOffset: ringAddr,
-        byteLength: DATA_OFFSET + PC_VFS_DATA_BYTES,
-      },
+      dataBytes: PC_VFS_DATA_BYTES,
     });
+    return macServicer.sab;
   }
 
   function startMacTcpServicer(sab: SharedArrayBuffer, ringAddr: number): void {
@@ -473,9 +474,6 @@ export function createExecutorDriver(
     // stays first so IDBFS-side images still work.
     env.MacVolumes = idbfsDir + "/images:" + GUEST_DISKS;
     try {
-      // localStorage["cb.executor.vfsDebug"]="1" → the pc_vfs shim narrates
-      // every /mac libc call it routes ([pc-vfs] lines).
-      if (globalThis.localStorage?.getItem("cb.executor.vfsDebug") === "1") env.PC_VFS_DEBUG = "1";
       // localStorage["cb.executor.netDebug"]="1" → the MacTCP `.IPP` driver
       // narrates every socket call it services ([mactcp] lines, #711).
       if (globalThis.localStorage?.getItem("cb.executor.netDebug") === "1")
@@ -543,6 +541,11 @@ export function createExecutorDriver(
         args.push(ext.prefix + startVfs.slice(ext.rootDir.length));
       }
 
+      // Stand up the /mac servicer + its standalone futex SAB BEFORE the
+      // worker exists — the worker's VFSFS mounts are serviceable from their
+      // first syscall, no handshake needed for the FS.
+      const vfsSab = startMacServicer(vfsMod);
+
       const w = new Worker(new URL("./executor-worker.ts", import.meta.url));
       worker = w;
 
@@ -559,9 +562,8 @@ export function createExecutorDriver(
         const m = e.data as WorkerMsg;
         switch (m.type) {
           case "rings":
-            // preRun handshake: map the futex rings, stand up the servicers,
-            // then release main() (it must not scan /mac before they're live).
-            startMacServicer(vfsMod, m.sab, m.vfsRing);
+            // preRun handshake: map the MacTCP futex ring (the /mac servicer
+            // was created before the worker spawned), then release main().
             startMacTcpServicer(m.sab, m.tcpRing);
             w.postMessage({ type: "servicers-ready" });
             break;
@@ -608,6 +610,14 @@ export function createExecutorDriver(
         idbfsDir,
         env: buildEnv(rootless),
         mounts: mountPrefixes(),
+        vfsSab, // SHARED (a SharedArrayBuffer structured-clones, not transfers)
+        vfsDebug: (() => {
+          try {
+            return globalThis.localStorage?.getItem("cb.executor.vfsDebug") === "1";
+          } catch {
+            return false;
+          }
+        })(),
         scrapText: getClipboardText(),
       };
       const transfer: Transferable[] = [];

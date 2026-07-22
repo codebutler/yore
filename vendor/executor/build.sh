@@ -122,27 +122,19 @@ if [ ! -d "$SRC" ]; then
     git submodule update --init --depth 1 syn68k PowerCore multiversal cxmon lmdb lmdbxx cmrc tests/googletest
     echo "== applying patches =="
     git apply "$VENDOR_DIR/patches/executor-main.patch"
-    # pc_vfs .finf read/write via POSIX (#711 follow-up): under the pc_vfs
-    # bridge, boost fs::ifstream/ofstream of a synthesized .finf sidecar reads
-    # zero bytes, so a double-clicked app's Finder type came back 0 and it
-    # booted to the Finder instead of launching. Reads/writes the sidecar with
-    # POSIX open/read/write (which the bridge intercepts) instead.
-    git apply "$VENDOR_DIR/patches/executor-pc-vfs-finf.patch"
     # executor-scrap.patch (issue #659) touches sdl2.cpp/.h + CMakeLists that
     # executor-main.patch also edits, so it MUST apply after it.
     git apply "$VENDOR_DIR/patches/executor-scrap.patch"
     git -C syn68k apply "$VENDOR_DIR/patches/executor-syn68k.patch"
     git -C PowerCore apply "$VENDOR_DIR/patches/executor-powercore.patch"
     git -C multiversal apply "$VENDOR_DIR/patches/executor-multiversal.patch"
-    # pc_vfs bridge (#660 Strategy B): the /mac live sync-VFS volume. Added as a
-    # source file + CMake edits (see pc_vfs/integrate.py) rather than a
-    # patches/*.patch — it introduces a whole new .cpp and the string-edit is
-    # more churn-robust than a fixed-context diff.
-    echo "== integrating pc_vfs + mactcp bridges =="
-    cp "$VENDOR_DIR/pc_vfs/pc_vfs_bridge.cpp" "$SRC/src/wind/pc_vfs_bridge.cpp"
-    # MacTCP `.IPP` networking veneer (#711): the second host-socket-seam
-    # consumer. Same integration shape as pc_vfs — a source file + CMake/main
-    # string-edits registered by integrate.py.
+    # MacTCP `.IPP` networking veneer (#711): a source file + CMake/main
+    # string-edits registered by integrate.py rather than a patches/*.patch —
+    # it introduces a whole new .cpp and the string-edit is more churn-robust
+    # than a fixed-context diff. (The pc_vfs FILE bridge that used to be
+    # integrated alongside it is retired — /mac and /ext are VFSFS emscripten
+    # mounts made by the worker host now; see executor-worker.ts.)
+    echo "== integrating mactcp bridge =="
     cp "$VENDOR_DIR/pc_vfs/mactcp_bridge.cpp" "$SRC/src/wind/mactcp_bridge.cpp"
     python3 "$VENDOR_DIR/pc_vfs/integrate.py" "$SRC/src"
 fi

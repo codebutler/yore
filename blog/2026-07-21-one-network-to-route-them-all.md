@@ -4,7 +4,7 @@ date: 2026-07-21
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01BWwghSyfsKrdKh3G1sc26k
 pr: https://github.com/codebutler/pc/pull/717
-tags: [networking, lwip, vnet, wasm, curl, wisp, refactoring]
+tags: [networking, lwip, vnet, wasm, curl, wisp, refactoring, debugging, checksums]
 summary: >
   Reviewing two networking PRs turned into an architecture decision: pc had
   grown three different ways to reach the internet, and Eric wanted exactly one.
@@ -176,6 +176,81 @@ the one stack — no exceptions, no asterisk.
 The remaining caveat is only the relay hop, and it's not something code can
 close from here.
 
+## Coda: then we booted a real guest
+
+That "only the relay hop is left" line didn't survive contact with an actual
+VM. Eric booted Windows XP in Machines, it got a DHCP lease cleanly — and then
+`wget` hung forever, DNS reporting "non-authoritative." Meanwhile the pc shell's
+`curl` had the whole internet. So the unified *host* path worked end to end, but
+a *guest* still couldn't get out. The relay hop wasn't the last problem; it was
+just the last one I could see from the sandbox.
+
+Two lwIP forward-path bugs were hiding behind it, and both lived in the vendored
+`tcpip.wasm` — not in any JS I could `bun patch`.
+
+**First: guest UDP was being eaten, not forwarded.** A guest DNS query to
+`1.1.1.1:53` produced *zero* packets on the `wan0` TUN, while the equivalent TCP
+SYN produced one. A protocol-specific asymmetry like that points straight at the
+input path, and the culprit was one line in `lwipopts.h`:
+`#define LWIP_IP_ACCEPT_UDP_PORT(dst_port) (1)`. lwIP consults that hook for a
+*not-for-us* UDP packet; returning true means "accept it locally" instead of
+forwarding. It exists so a DHCP client can catch an offer before it has an IP —
+but defined to `(1)` it swallowed **every** off-LAN guest UDP datagram into
+`udp_input`, where it died for want of a listener. Restricting the hook to the
+DHCP ports (`67`/`68`) and rebuilding the wasm ([#721](https://github.com/codebutler/pc/pull/721))
+sent guest UDP out `wan0` like TCP.
+
+**Then TCP still didn't complete** — and this one was a proper hunt. The guest
+sent a SYN, the slirp dialed Wisp and replied with a SYN/ACK, the trace showed
+that SYN/ACK leaving toward the guest… and the guest just kept re-sending its
+SYN. It received the frame and *rejected* it. A guest that silently drops a frame
+and re-SYNs is almost always telling you one thing: **bad checksum.**
+
+The maddening part was that every headless test passed. So I captured the actual
+bytes of the SYN/ACK the guest receives, off the real stack, and validated the
+checksums by hand:
+
+```
+[SLIRP-EMIT] TCP ipckField=0xd8fc ipckValid=true
+SYN/ACK ttl=31 ipChecksumOK=false tcpChecksumOK=false
+SYN/ACK hex: 4500002c000040001f06 0000 …01bb8992… 0000 020405b4
+```
+
+The slirp *emitted* a valid checksum. The guest *received* `0x0000` — both the
+IP and the TCP field. Something between the two zeroed them. TTL had gone 32→31,
+so the packet had been through `ip4_forward()`. That's where I found it, in lwIP
+`STABLE-2_2_0`, right after the incremental IP-checksum update:
+
+```c
+/* Take care of setting checksums to 0 for checksum offload netifs */
+if (CHECKSUM_GEN_IP || NETIF_CHECKSUM_ENABLED(inp, NETIF_CHECKSUM_GEN_IP)) {
+  IPH_CHKSUM_SET(iphdr, 0);
+}
+```
+
+lwIP zeroes a forwarded packet's checksums when it expects the *hardware* NIC to
+recompute them on transmit — a real optimization on real silicon. But our
+`lwipopts.h` sets `CHECKSUM_GEN_IP/TCP = 1` with per-netif control off, so
+`NETIF_CHECKSUM_ENABLED(...)` is a compile-time `0` and the guard collapses to
+`if (1)`: it zeroes on *every* forward. And this wasm has **no hardware NIC** —
+the tcpip.js `linkoutput` just ships the bytes. It was zeroing checksums for an
+offload engine that doesn't exist, and nothing ever filled them back in. (The
+local-output path zeroes *then* recomputes via `inet_chksum` a few lines later;
+the forward path never got that second half.)
+
+The fix ([#722](https://github.com/codebutler/pc/pull/722)) is a deletion: drop
+the offload-zeroing block entirely. The incremental update just above already
+keeps the IP header valid across the TTL decrement, and forwarding touches
+neither the L4 payload nor the pseudo-header, so the TCP checksum was correct all
+along — right up until lwIP helpfully erased it.
+
+The real indictment, though, was my own test. `integration.test.ts` asserted a
+SYN/ACK *arrived* at the guest — and it did, faithfully, with a zero checksum. A
+fake guest doesn't validate checksums, so the test was green while every real
+guest on earth would drop the frame. The new `forward-checksum.test.ts` validates
+the actual checksum bytes; run against the pre-fix wasm it fails with both fields
+`0x0000`, which is exactly the guard that was missing.
+
 ## Lessons
 
 - **A twenty-minute spike is worth a day of debate.** "Can the host originate
@@ -192,3 +267,16 @@ close from here.
 - **Review the system, not the PR.** Each PR was individually correct. The
   defect only existed *between* them — three roads to the same relay. You can't
   see that reading one diff.
+- **"A frame arrived" is not "the frame is valid."** A test that checks for
+  delivery but not correctness is a false green — mine asserted the SYN/ACK
+  reached the guest and stayed green while the guest dropped every one for a
+  zero checksum. When you assert receipt, assert well-formedness too; a fake
+  peer that doesn't validate is exactly as forgiving as your test is blind.
+- **A protocol-specific asymmetry names the layer.** UDP failing while TCP
+  worked (and later: the guest receiving a frame but rejecting it) each pointed
+  at a specific place — the UDP input hook, then the forward-path checksum —
+  faster than any amount of staring at the routing would have.
+- **"Optimizations for hardware that isn't there" are a whole bug class in a
+  software stack.** lwIP zeroing checksums for a NIC to refill is correct on
+  silicon and catastrophic in wasm. Porting a stack means auditing every place
+  it assumes a device underneath it.

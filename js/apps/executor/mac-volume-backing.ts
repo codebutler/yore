@@ -1,10 +1,10 @@
 // macVolumeBacking — the sidecar-aware SyncVfs backing behind Executor's /mac
-// volume (#660 Strategy B, docs/vfs-sync-api-plan.md § Executor). It is the
-// per-guest half of the servicer's layer ③: the guest's native `pc_vfs` volume
-// backend (a C++ port + emscripten rebuild, the OTHER half of Strategy B) issues
-// synchronous FS ops over the futex transport; this object services them against
-// the real desktop VFS, synthesizing the BasiliskII sidecar helper files the
-// classic-Mac local volume reads natively.
+// volume (docs/vfs-sync-api-plan.md § Executor). It is the per-guest half of
+// the servicer's layer ③: the worker-hosted engine's VFSFS mounts (Strategy A
+// — createVfsFs over a futex SyncVfsClient, js/apps/executor/
+// executor-worker.ts) issue synchronous FS ops over the futex transport; this
+// object services them against the real desktop VFS, synthesizing the
+// BasiliskII sidecar helper files the classic-Mac local volume reads natively.
 //
 // It wraps `vfsSyncBacking(vfs, "/mac")` for ordinary files/dirs and overlays the
 // two virtual helper dirs Executor's local volume probes per record

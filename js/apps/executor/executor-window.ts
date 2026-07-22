@@ -20,13 +20,14 @@
 // Filesystem: MEMFS in the worker. ~/.executor (System Folder, prefs, cnid
 // map) is an IDBFS mount restored before main() runs and flushed periodically
 // + at teardown (IndexedDB works in a worker). The Mac disk
-// (/Home/Library/Mac) and any in-place launch folder are served LIVE from the
-// pc VFS by the sync-VFS servicer on THIS thread (#660; the C bridge is
-// vendor/executor/pc_vfs/pc_vfs_bridge.cpp, the host half is
-// mac-volume-servicer.ts): the guest's pthread parks in Atomics.wait on a
-// futex ring inside the wasm SAB, and the servicer answers against the async
-// VFS without ever blocking the page. Sidecar (.finf/.rsrc) Mac metadata
-// synthesizes from records in the backing.
+// (/Home/Library/Mac) and any in-place launch folder are VFSFS mounts in the
+// worker (Strategy A, #660/#711 — the worker's createVfsFs node_ops park in
+// Atomics.wait on a standalone futex SAB) serviced on THIS thread by
+// mac-volume-servicer.ts against the async VFS without ever blocking the
+// page. Every guest FS path — raw fopen/boost-stream syscalls included — is
+// caught at the FS layer; the old pc_vfs C bridge (libc-symbol overrides)
+// is retired. Sidecar (.finf/.rsrc) Mac metadata synthesizes from records
+// in the backing.
 
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
 import { installCanvasRefocus } from "../../wasm-canvas.ts";

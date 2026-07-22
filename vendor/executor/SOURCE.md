@@ -28,8 +28,7 @@ so the desktop boots from nothing.
 | `build.sh` | full reproducible pipeline (boost via b2, SDL2 port seed, clone+patch+emcmake+ninja, glue codemod) |
 | `patch-glue.mjs` | post-build glue codemod: shadow-DOM canvas lookup (`findEventTarget('#canvas')` → `Module.canvas`) — required because MODULARIZE hides `specialHTMLTargets` from the app (same approach as `vendor/doom/patch-offthread-glue.mjs`) |
 | `patches/*.patch` | our wasm port, applied on top of the pinned SHAs (below) |
-| `pc_vfs/pc_vfs_bridge.cpp` | the `/mac` live sync-VFS volume (#660 Strategy B); copied into `src/wind/` + registered by `pc_vfs/integrate.py` (see below) |
-| `pc_vfs/mactcp_bridge.cpp` | the MacTCP `.IPP` networking veneer (#711); copied into `src/wind/` + registered by `pc_vfs/integrate.py` (see below) |
+| `pc_vfs/mactcp_bridge.cpp` | the MacTCP `.IPP` networking veneer (#711); copied into `src/wind/` + registered by `pc_vfs/integrate.py` (see below). (The `/mac` FILE bridge that used to live beside it is retired — `/mac`/`/ext` are VFSFS mounts made by the worker host now; see "The `/mac` live sync-VFS volumes" below) |
 
 ## What the patches do (the actual wasm port)
 
@@ -105,72 +104,48 @@ so the desktop boots from nothing.
   side of `getScrap`'s `MAIN_THREAD_EM_ASM` allocates the return buffer, the
   C++ side frees it). MUST apply AFTER `executor-main.patch` (both edit
   `sdl2.cpp`/`sdl2.h`/`CMakeLists.txt`).
-- **`executor-pc-vfs-finf.patch`** (#711 follow-up) — `basilisk.cpp` +
-  `appledouble.cpp`: do every local-volume file read/write with POSIX
-  `::open`/`::read`/`::write`, never `boost::filesystem::ifstream`/`ofstream`.
-  The `pc_vfs` bridge (below) intercepts by **strong-overriding the public libc
-  symbols** (`open`/`read`/`write`/`stat`/`mkdir`/…) — the only mechanism that
-  works under `PROXY_TO_PTHREAD` (`--wrap`/syscall interception does NOT fire on
-  the pthread; see the bridge's header note). Its contract is that LocalVolume
-  touches `/mac`|`/ext` through those public symbols. C++ stdio streams
-  (`ifstream`/`ofstream` → `fopen`) reach musl's **raw internal syscalls below
-  those symbols**, so a stream open of a *synthesized* sidecar slips past the
-  bridge and reads/writes **zero bytes** — nothing an in-bridge fix can catch,
-  because there's nothing for it to override. The visible symptom: `getInfo`
-  read the `.finf` Finder-info sidecar via `ifstream`, so a double-clicked app's
-  Finder type came back `0x00000000`, `executor_main` never saw `'APPL'`, and
-  every app booted to the Browser/Finder instead of launching ("run Mac apps
-  from anywhere" / the #638 startup-app launch, broken for every app from
-  anywhere). The patch converts all four call sites that violated the contract:
-  `getInfo`/`setInfo` (`.finf` read/write), `createFile` (empty data +
-  `.rsrc`/`.finf` sidecar creation — so a *guest-created* file keeps its
-  resource fork / Finder info), and `appledouble.cpp`'s header-magic probe.
-  Fork data already worked because `PlainDataFork` uses POSIX `::open`. Touches
-  only `basilisk.cpp` + `appledouble.cpp`, which no other patch edits.
+## The `/mac` live sync-VFS volumes (VFSFS in the worker host — no engine code)
 
-## The `/mac` live sync-VFS volume (`pc_vfs/`, #660 Strategy B)
+The guest's `/mac` + `/ext` folders read **live** from the pc desktop VFS with
+**zero engine-side code**: the module is instantiated in a dedicated Worker
+(`js/apps/executor/executor-worker.ts`), which makes that worker the "main
+runtime thread" every `PROXY_TO_PTHREAD` FS syscall proxies to — a thread
+where `Atomics.wait` is legal — so the worker simply `FS.mount`s the shared
+VFSFS backend (`js/sync-fs/emscripten-vfs-fs.ts`, Strategy A of
+`docs/vfs-sync-api-plan.md`) at each prefix in `preRun`. Every FS path — the
+raw syscalls `fopen`/boost streams compile down to included — hits the FS
+layer and blocks on a futex `SyncVfsClient` over a standalone SAB; the page's
+`createMacVolumeServicer` (`js/apps/executor/mac-volume-{servicer,backing}.ts`)
+services it against the real VFS, synthesizing the BasiliskII `.finf`/`.rsrc`
+sidecars from record xattrs.
 
-`pc_vfs/pc_vfs_bridge.cpp` makes the guest's `/mac` folder read **live** from
-the pc desktop VFS instead of a pre-seeded MEMFS copy — the app-side host,
-servicer, and backing live in `js/apps/executor/mac-volume-{servicer,backing}.ts`
-over the futex protocol in `js/kernel/wasi/futex.ts`. It is NOT a
-`patches/*.patch`: `build.sh` copies the `.cpp` into `src/wind/` and runs
-`pc_vfs/integrate.py` to register it (adds it to `wind_sources`, exports
-`_pc_vfs_ring`, and adds the directory `--wrap` flags) — a string-edit rather
-than a fixed-context diff because it adds a whole file. **Why this shape (learned
-the hard way):**
-
-- Executor is `PROXY_TO_PTHREAD`, so a `/mac` file call issued on the emulator
-  pthread must BLOCK there (`memory.atomic.wait32`) while the browser-main
-  servicer does the async VFS work and wakes it. A `FS.mount` backend can't —
-  its node_ops run on main. So the bridge intercepts the libc file functions
-  and, for `/mac`, round-trips over a futex ring in the SHARED wasm heap
-  (address exported as `_pc_vfs_ring()`, mapped by the host).
-- **The file/metadata ops are STRONG symbol overrides, NOT `-Wl,--wrap`.**
-  Under `PROXY_TO_PTHREAD`, `--wrap` does NOT intercept the pthread's libc
-  syscalls (emscripten routes them below the wrapped symbol — verified in
-  isolation). A strong definition of `open`/`stat`/`read`/… DOES. Non-`/mac`
-  paths forward to the emscripten primitives — `__syscall_*` for path ops,
-  `__wasi_fd_*` for fd ops — **converting the kernel-convention negative-errno
-  return to libc `-1`+errno** (the `sysret` helper; missing this crashed the
-  first-boot System Folder extraction). `readv`/`writev` are overridden too —
-  musl's buffered stdio (what C++ streams use) reads forks through them.
-- **The directory functions ARE `-Wl,--wrap`** (`opendir`/`fdopendir`/`readdir`/
-  `readdir_r`/`closedir`/`rewinddir`): they're pure-musl C wrappers, so `--wrap`
-  DOES intercept them, and `__real_*` forwards a real dir as a genuine musl
-  `DIR` (its `dirfd()`/`*at()` status stay intact). boost::filesystem's real
-  read path is `open(O_DIRECTORY)` → `fdopendir` → `readdir_r`; status is
-  `fstatat` (also overridden). Both `readdir_r` AND `fdopendir` are required —
-  missing either silently breaks listing.
-- **Multi-mount (#660 "run from anywhere"):** the bridge carries a dynamic
-  mount table (`_pc_vfs_mount`/`_pc_vfs_unmount` exports; the host servicer's
-  router dispatches full guest paths). "/mac" ↔ /Home/Library/Mac (writable) is
-  mounted at boot; launching a classic app in place adds a READ-ONLY mount of
-  its containing folder (an ISO, /Network, /Home/Documents) at a fresh prefix,
-  so the app runs without being copied into the Mac folder first.
-- Reproduced end-to-end headless: the guest lists `/mac`, stats entries, reads
-  a file's live bytes off the desktop VFS, AND lists + reads a classic app from
-  a read-only external mount (run-from-anywhere).
+History (why there's no C bridge anymore): the first live-`/mac`
+implementation was a **Strategy-B C bridge** (`pc_vfs_bridge.cpp` — strong
+overrides of the public libc symbols + dir `--wrap` flags, blocking the
+emulator pthread on an in-heap futex ring), needed because the module was
+then instantiated on the *page*, whose main thread cannot block. Its
+structural flaw surfaced as pc#711: stdio streams reach musl's **raw internal
+syscalls below the public symbols** (musl's `fopen` calls
+`__syscall(SYS_openat)` directly, never the `open()` function), so a boost
+`ifstream` of a synthesized `.finf` sidecar read zero bytes → every
+double-clicked app's Finder type came back 0 → the Browser booted instead of
+the app. An interim source patch (`executor-pc-vfs-finf.patch`) converted the
+stream call sites to POSIX; the worker migration made both the bridge and the
+patch unnecessary and they were **deleted** (the pristine upstream stream
+code now works unmodified). Two operational notes that outlived the bridge:
+- **errno ABI**: this emsdk-4.x glue compiles musl with **WASI errno
+  numbering** (ENOENT=44). The worker passes `wasiErrno` to `createVfsFs` —
+  without it the first missing-file probe surfaced as EACCES and boost's
+  throwing `is_regular_file` overload killed the emulator pthread.
+- **Debug**: `localStorage["cb.executor.vfsDebug"]="1"` narrates every VFSFS
+  client round in the worker (`[pc-vfs]` lines) — the successor of the
+  bridge's `PC_VFS_DEBUG` env flag.
+- **Multi-mount (#660 "run from anywhere"):** one `SyncVfsClient`, one
+  per-prefix wrapper each mounted at its own emscripten path; the servicer's
+  router dispatches full guest paths. "/mac" ↔ /Home/Library/Mac (writable)
+  is mounted at boot; launching a classic app in place adds a READ-ONLY mount
+  of its containing folder (an ISO, /Network, /Home/Documents) at a fresh
+  prefix, so the app runs without being copied into the Mac folder first.
 
 ## The MacTCP `.IPP` networking veneer (`pc_vfs/mactcp_bridge.cpp`, #711)
 
@@ -221,8 +196,8 @@ no per-runtime DHCP lease or virtual NIC (#711).
   against a peer that never replies would park the boot thread). The
   browser-side driver is `js/apps/executor/mactcp-servicer.ts`.
 
-Registered into the build by `pc_vfs/integrate.py` alongside the `/mac` bridge:
-the source file is added to `wind_sources`, `_pc_mactcp_ring` to
+Registered into the build by `pc_vfs/integrate.py`: the source file is added
+to `wind_sources`, `_pc_mactcp_ring` to
 `EXPORTED_FUNCTIONS`, and a `pc_mactcp_init()` call is injected into `main.cpp`
 right after `InitResources()` (System file current → the `'dnrp'` `AddResource`
 lands where `GetIndResource` finds it; `RegisterDriver` runs before any app
@@ -263,7 +238,7 @@ patch conflicts, re-record the submodule SHAs here. If the emitted glue shape
 changes, `patch-glue.mjs` fails loudly — update its match strings. Do not
 hand-edit `executor.mjs`/`executor.wasm`.
 
-The editable source for the `/mac` bridge is `pc_vfs/pc_vfs_bridge.cpp` (+ its
+The editable source for the MacTCP veneer is `pc_vfs/mactcp_bridge.cpp` (+ its
 CMake registration in `pc_vfs/integrate.py`) — edit those and re-run `build.sh`;
 never hand-edit the emitted artifacts. Emscripten (`emcc` on PATH or `$EMSDK`
 set) is required and is NOT in the default container — install per session (see

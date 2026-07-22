@@ -1,18 +1,18 @@
 // createMacVolumeServicer — the browser-main half of Executor's Mac-volume
-// bridge (#660 Strategy B, docs/vfs-sync-api-plan.md § Executor). It owns the
+// sync-VFS (docs/vfs-sync-api-plan.md § Executor). It owns the
 // SharedArrayBuffer ring, routes guest FS requests to a per-mount sidecar-aware
 // `macVolumeBacking` over the real desktop VFS, and drains them with
 // `Atomics.waitAsync` so the browser-main event loop never blocks — only the
-// guest's emulator pthread ever parks in `Atomics.wait`.
+// engine worker's runtime thread ever parks in `Atomics.wait`.
 //
-// MULTI-MOUNT (#660 "run from anywhere"): the guest client (the C bridge,
-// vendor/executor/pc_vfs/pc_vfs_bridge.cpp) sends FULL guest paths, and a mount
-// table dispatches each to the right VFS root. "/mac" ↔ /Home/Library/Mac
-// (the writable Mac disk) is mounted at boot; launching a classic app in place
-// from elsewhere adds a READ-ONLY mount of its containing folder (an ISO,
-// /Network, /Home/Documents) at a fresh guest prefix, so the app runs without
-// being copied into the Mac folder first. `addMount`/`removeMount` are the
-// runtime seam (paired with the C shim's `_pc_vfs_mount`/`_pc_vfs_unmount`).
+// MULTI-MOUNT (#660 "run from anywhere"): the guest client (the worker's
+// per-mount VFSFS wrapper, js/apps/executor/executor-worker.ts) sends FULL
+// guest paths, and a mount table dispatches each to the right VFS root.
+// "/mac" ↔ /Home/Library/Mac (the writable Mac disk) is mounted at boot;
+// launching a classic app in place from elsewhere adds a READ-ONLY mount of
+// its containing folder (an ISO, /Network, /Home/Documents) at a fresh guest
+// prefix, so the app runs without being copied into the Mac folder first.
+// `addMount`/`removeMount` are the runtime seam.
 //
 // Wake protocol (mirrors the futex transport, js/kernel/wasi/futex.ts): the
 // guest client stores TURN_SERVICER, `Atomics.notify(ctrl, I_TURN)`, then

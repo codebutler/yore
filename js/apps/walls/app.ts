@@ -26,6 +26,7 @@ import type {
   ToyShellModule,
 } from "../../lib/toy-shell-types.ts";
 import { createGame as createGameRaw } from "./game.ts";
+import { createEl, wrapEl, type El } from "../../../sdk/platform/dom.ts";
 
 const ToyShell = ToyShellRaw as unknown as ToyShellModule;
 const createGame = createGameRaw as unknown as CreateGameFn;
@@ -34,23 +35,23 @@ const TITLE = "Walls";
 const APP_ID = "walls-app";
 
 export function create() {
-  let win: HTMLElement | null = null;
+  let win: El | null = null;
   let host: ToyHost | null = null;
   let game: ToyGameHandle | null = null;
-  let levelEl: HTMLElement | null = null;
-  let coverageEl: HTMLElement | null = null;
-  let livesEl: HTMLElement | null = null;
-  let dirBtn: HTMLButtonElement | null = null;
+  let levelEl: El | null = null;
+  let coverageEl: El | null = null;
+  let livesEl: El | null = null;
+  let dirBtn: El | null = null;
   let mountPromise: Promise<void> | null = null;
 
   function isVisible(): boolean {
-    const w = getSingletonWindow(APP_ID) as unknown as HTMLElement | null;
-    return !!(w && !w.classList.contains("minimized"));
+    const w = getSingletonWindow(APP_ID) as HTMLElement | null;
+    return !!(w && !wrapEl(w).hasClass("minimized"));
   }
 
   async function show(): Promise<void> {
     await ensureMounted();
-    showWindowGroup(win);
+    showWindowGroup(win!.raw);
     if (!game && host) {
       game = createGame(host, { onState: applyState });
       host.requestQuit = () => hide();
@@ -58,7 +59,7 @@ export function create() {
   }
 
   function hide(): void {
-    if (win) hideWindowGroup(win);
+    if (win) hideWindowGroup(win.raw);
   }
 
   function onQuit(): void {
@@ -76,10 +77,10 @@ export function create() {
   }
 
   function applyState(state: ToyGameState): void {
-    if (levelEl) levelEl.textContent = "LV " + state.level;
-    if (coverageEl) coverageEl.textContent = state.coveragePct + "% / " + state.targetPct + "%";
-    if (livesEl) livesEl.textContent = "LIVES " + state.lives;
-    if (dirBtn) dirBtn.textContent = state.direction === "v" ? "DIR ↕" : "DIR ↔";
+    if (levelEl) levelEl.text("LV " + state.level);
+    if (coverageEl) coverageEl.text(state.coveragePct + "% / " + state.targetPct + "%");
+    if (livesEl) livesEl.text("LIVES " + state.lives);
+    if (dirBtn) dirBtn.text(state.direction === "v" ? "DIR ↕" : "DIR ↔");
   }
 
   function ensureMounted(): Promise<void> {
@@ -90,43 +91,45 @@ export function create() {
   async function buildWindow(): Promise<void> {
     const { wrapper, toolbar, area, statusbar } = ToyShell.buildToyShell();
 
-    const restartBtn = document.createElement("button");
-    restartBtn.className = "cb-toolbar-btn";
-    restartBtn.textContent = "New Game";
-    dirBtn = document.createElement("button");
-    dirBtn.className = "cb-toolbar-btn";
-    tooltip(dirBtn, "Toggle wall direction (Space)");
-    dirBtn.textContent = "DIR ↕";
-    toolbar.append(restartBtn, dirBtn);
+    const restartBtn = createEl("button");
+    restartBtn.addClass("cb-toolbar-btn");
+    restartBtn.text("New Game");
+    dirBtn = createEl("button");
+    dirBtn.addClass("cb-toolbar-btn");
+    tooltip(dirBtn.raw, "Toggle wall direction (Space)");
+    dirBtn.text("DIR ↕");
+    toolbar.append(restartBtn.raw, dirBtn.raw);
 
-    levelEl = document.createElement("span");
-    levelEl.textContent = "LV 1";
-    coverageEl = document.createElement("span");
-    coverageEl.textContent = "0% / 75%";
-    livesEl = document.createElement("span");
-    livesEl.textContent = "LIVES 3";
-    const spacer = document.createElement("span");
-    spacer.className = "spacer";
-    statusbar.append(levelEl, coverageEl, spacer, livesEl);
+    levelEl = createEl("span");
+    levelEl.text("LV 1");
+    coverageEl = createEl("span");
+    coverageEl.text("0% / 75%");
+    livesEl = createEl("span");
+    livesEl.text("LIVES 3");
+    const spacer = createEl("span");
+    spacer.addClass("spacer");
+    statusbar.append(levelEl.raw, coverageEl.raw, spacer.raw, livesEl.raw);
 
-    win = (await mountWindow({
-      app: APP_ID,
-      title: TITLE,
-      singleton: true,
-      minimized: true,
-      isolated: true,
-      styles: [shellSheet],
-      minWidth: 360,
-      minHeight: 320,
-      width: 640,
-      height: 480,
-      body: wrapper,
-    })) as unknown as HTMLElement;
+    win = wrapEl(
+      (await mountWindow({
+        app: APP_ID,
+        title: TITLE,
+        singleton: true,
+        minimized: true,
+        isolated: true,
+        styles: [shellSheet],
+        minWidth: 360,
+        minHeight: 320,
+        width: 640,
+        height: 480,
+        body: wrapper,
+      })) as HTMLElement,
+    );
 
-    restartBtn.addEventListener("click", () => game?.restart());
-    dirBtn.addEventListener("click", () => game?.toggleDirection?.());
+    restartBtn.on("click", () => game?.restart());
+    dirBtn.on("click", () => game?.toggleDirection?.());
 
-    host = ToyShell.makeWindowedHost({ root: area, win, pointerEvents: "auto" });
+    host = ToyShell.makeWindowedHost({ root: area, win: win!.raw, pointerEvents: "auto" });
   }
 
   return { show, hide, isVisible, onQuit };

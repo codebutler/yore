@@ -2,17 +2,9 @@
 // growing walls and ball collisions, letting walls lean against window
 // edges.
 
-import * as ToyShellRaw from "../../lib/toy-shell.ts";
-import type {
-  CreateGameFn,
-  ToyGameHandle,
-  ToyHost,
-  ToyShellModule,
-} from "../../lib/toy-shell-types.ts";
-import { createGame as createGameRaw } from "./game.ts";
-
-const ToyShell = ToyShellRaw as unknown as ToyShellModule;
-const createGame = createGameRaw as unknown as CreateGameFn;
+import { makeWallpaperHost } from "../../lib/toy-shell.ts";
+import type { ToyGameHandle, ToyHost } from "../../lib/toy-shell-types.ts";
+import { createGame } from "./game.ts";
 
 export function create() {
   let host: ToyHost | null = null;
@@ -20,7 +12,7 @@ export function create() {
 
   function start() {
     if (game) return;
-    host = ToyShell.makeWallpaperHost({ id: "walls" });
+    host = makeWallpaperHost({ id: "walls" });
     host.requestQuit = stop;
     game = createGame(host);
   }

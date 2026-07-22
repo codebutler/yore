@@ -1,4 +1,4 @@
-// Snake — pure game logic. Built on top of a host (see lib/toy-shell.js):
+// Snake — pure game logic. Built on top of a host (see lib/toy-shell.ts):
 // the host owns the canvas, dimensions, obstacle source, and key
 // registration. The wallpaper wrapper passes a host that draws fullscreen
 // over the desktop and treats visible windows as obstacles; the windowed
@@ -7,6 +7,7 @@
 
 import { CELL } from "../../state.ts";
 import type { ToyHost } from "../../lib/toy-shell-types.ts";
+import type { KeySample } from "../../../sdk/platform/dom.ts";
 
 const TICK_MS = 110;
 
@@ -141,7 +142,7 @@ export function createGame(
   }
 
   function draw(showDead = false) {
-    const ctx = host.ctx;
+    const ctx = host.surface.ctx();
     const W = host.getWidth();
     const H = host.getHeight();
     const dark = host.isDark();
@@ -166,7 +167,7 @@ export function createGame(
     });
 
     // Score panel is only drawn in wallpaper mode — windowed mode shows
-    // it in the surrounding cb-statusbar instead (see app.js).
+    // it in the surrounding cb-statusbar instead (see app.ts).
     if (!host.isWindowed) {
       ctx.fillStyle = dark ? "rgba(20, 30, 50, 0.85)" : "rgba(242, 246, 250, 0.9)";
       ctx.fillRect(20, 20, 180, 36);
@@ -202,19 +203,19 @@ export function createGame(
     }
   }
 
-  host.registerKeyHandler("snake", (e: { key: string }) => {
-    if (e.key === "Escape") {
+  host.registerKeyHandler("snake", (k: KeySample) => {
+    if (k.key === "Escape") {
       host.requestQuit?.();
       return true;
     }
-    if (dead && (e.key === " " || e.key === "Enter")) {
+    if (dead && (k.key === " " || k.key === "Enter")) {
       reset();
       publishState();
       draw();
       return true;
     }
     if (dead) return false;
-    if (e.key === " ") {
+    if (k.key === " ") {
       paused = !paused;
       publishState();
       draw();
@@ -222,19 +223,19 @@ export function createGame(
     }
     if (paused) return false;
     const d = dir;
-    if (e.key === "ArrowUp" && d[1] === 0) {
+    if (k.key === "ArrowUp" && d[1] === 0) {
       nextDir = [0, -1];
       return true;
     }
-    if (e.key === "ArrowDown" && d[1] === 0) {
+    if (k.key === "ArrowDown" && d[1] === 0) {
       nextDir = [0, 1];
       return true;
     }
-    if (e.key === "ArrowLeft" && d[0] === 0) {
+    if (k.key === "ArrowLeft" && d[0] === 0) {
       nextDir = [-1, 0];
       return true;
     }
-    if (e.key === "ArrowRight" && d[0] === 0) {
+    if (k.key === "ArrowRight" && d[0] === 0) {
       nextDir = [1, 0];
       return true;
     }

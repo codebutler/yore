@@ -47,7 +47,7 @@ interface ChompState {
   obstacles: ObstacleRect[];
   pellets: Set<string>;
   ghosts: ChompEntity[];
-  prevObs?: Map<Element, ObsSnapshot>;
+  prevObs?: Map<string, ObsSnapshot>;
   cols?: number;
   rows?: number;
 }
@@ -379,7 +379,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     const s = state!;
     if (!s.prevObs) s.prevObs = new Map();
     for (const o of s.obstacles) {
-      const prev = s.prevObs.get(o.el);
+      const prev = s.prevObs.get(o.id);
       if (prev) {
         const prevCL = Math.floor(prev.left / GCELL);
         const prevCT = Math.floor(prev.top / GCELL);
@@ -395,7 +395,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     }
     s.prevObs.clear();
     for (const o of s.obstacles) {
-      s.prevObs.set(o.el, { left: o.left, top: o.top, right: o.right, bottom: o.bottom });
+      s.prevObs.set(o.id, { left: o.left, top: o.top, right: o.right, bottom: o.bottom });
     }
   }
 
@@ -434,7 +434,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
 
   function render() {
     if (!state) return;
-    const ctx = host.ctx;
+    const ctx = host.surface.ctx();
     const W = host.getWidth();
     const H = host.getHeight();
     const dark = host.isDark();

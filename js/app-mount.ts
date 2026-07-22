@@ -220,12 +220,16 @@ import { APPS, registerWindow } from "./app-registry.ts";
 import { loadGeom, saveGeom } from "./window-geom-store.ts";
 import { DocumentCfg } from "./document-window.ts";
 import type { WindowEl } from "./window-manager/window-el.ts";
+import { El } from "../sdk/platform/dom.ts";
 
 // The manifest shape mountWindow accepts — one field per documented option
 // in the header comment above. Kept permissive (all optional except app +
 // title + body come from real call sites) since legacy .js callers are
-// loosely checked.
-type BodyNode = Node | Node[] | null | undefined;
+// loosely checked. `El` is accepted alongside a raw `Node` so a DOM-free
+// composer (js/lib/toy-shell.ts's `buildToyShell()`) can hand its wrapper
+// through opaquely — the `.raw` unwrap happens here, at the DOM boundary,
+// never in the caller (#627 Phase 3 §2).
+type BodyNode = Node | Node[] | El | null | undefined;
 export interface WindowManifest {
   app: string;
   title: string;
@@ -555,10 +559,11 @@ async function doMountWindow(manifest: WindowManifest) {
   // "append light-DOM children before connect, connectedCallback wraps them
   // in <cb-body>" timing.
   const rawBody = typeof manifest.body === "function" ? manifest.body() : manifest.body;
-  const bodyNode =
+  const resolvedBody =
     rawBody && typeof (rawBody as Promise<BodyNode>).then === "function"
       ? await (rawBody as Promise<BodyNode>)
       : (rawBody as BodyNode);
+  const bodyNode = resolvedBody instanceof El ? resolvedBody.raw : resolvedBody;
   if (Array.isArray(bodyNode)) {
     for (const n of bodyNode) if (n) surface.appendBodyNode(n);
   } else if (bodyNode) {

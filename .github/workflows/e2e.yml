@@ -83,6 +83,7 @@ jobs:
               - 'scripts/e2e/v86-vsock.mjs'
               - 'scripts/e2e/v86-mouse-abs.mjs'
               - 'scripts/e2e/vmmouse-enable.c'
+              - 'scripts/e2e/v86-clipboard.mjs'
               - 'vendor/v86/**'
               - 'js/apps/machines/**'
               - 'js/wasm-worker/**'
@@ -234,6 +235,10 @@ jobs:
       # a host pointer move round-trips into the guest's absolute queue.
       - name: Run v86 mouse-abs e2e
         run: SHOT_DIR=shots node scripts/e2e/v86-mouse-abs.mjs 8931
+      # v86 bidirectional guest↔browser clipboard over vsock (#727): guest→browser
+      # (clipset) AND browser→guest (clipget), no NIC. Reuses the pcctl built above.
+      - name: Run v86 clipboard e2e
+        run: SHOT_DIR=shots node scripts/e2e/v86-clipboard.mjs 8931
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4

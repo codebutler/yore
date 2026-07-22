@@ -136,8 +136,14 @@ TCP/IP control panel for its IP) offers services any guest OS can use:
 
   ```
   pcctl open calc         # open the Calculator (over vsock, network-free)
-  pcctl clipset "hello"   # set the desktop clipboard
+  pcctl clipset "hello"   # set the desktop clipboard   (guest → desktop)
+  pcctl clipget           # print the desktop clipboard (desktop → guest)
   ```
+
+  The clipboard works **both ways** — `clipset` copies from the guest to the
+  desktop, `clipget` reads the desktop's clipboard into the guest — so a shell
+  one-liner or a small resident agent can keep a graphical guest's clipboard in
+  sync with the desktop.
 
 Guests can also reach each other — every running machine (and the Linux
 app's guest) sits on the same LAN.

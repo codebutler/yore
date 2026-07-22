@@ -351,7 +351,7 @@ export function createFolderView(opts: {
         },
         {
           onExternalDrop: async (dt: DataTransfer) => {
-            const files = await extractDropFiles(dt);
+            const files = extractDropFiles(dt);
             if (files.length) await importDropFilesInto(files, currentPath);
           },
         },
@@ -504,7 +504,7 @@ export function createFolderView(opts: {
         {
           accept: (sps) => sps.every((sp) => sp !== entry.path),
           onExternalDrop: async (dt: DataTransfer) => {
-            const files = await extractDropFiles(dt);
+            const files = extractDropFiles(dt);
             if (files.length) await importDropFilesInto(files, targetPath);
           },
         },
@@ -543,7 +543,7 @@ export function createFolderView(opts: {
         },
         {
           onExternalDrop: async (dt: DataTransfer) => {
-            const files = await extractDropFiles(dt);
+            const files = extractDropFiles(dt);
             if (files.length) await importDropFilesInto(files, currentPath);
           },
         },
@@ -721,7 +721,7 @@ export function createFolderView(opts: {
           {
             accept: (sps) => sps.every((sp) => sp !== entry.path),
             onExternalDrop: async (dt: DataTransfer) => {
-              const files = await extractDropFiles(dt);
+              const files = extractDropFiles(dt);
               if (files.length) await importDropFilesInto(files, entry.path);
             },
           },

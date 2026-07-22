@@ -1252,12 +1252,15 @@ export function createWineWorkerDriver(
           if (e.path) backing.invalidatePath(e.path);
         });
       }
-      // The Z:\ drive is a live window onto pc's /Home — always available, even
-      // from a read-only exe location, so a guest can Open/Save across the host.
+      // The Z:\ drive is a live window onto pc's WHOLE VFS (like real Wine's
+      // Z: → the unix root) — always available, even from a read-only exe
+      // location, so a guest can Open/Save anywhere a native pc app could.
+      // No keyhole: write policy is the VFS's own (EROFS outside /Home + its
+      // carve-outs), which the backing forwards as real errnos.
       const hostSab = createSab();
-      const hostBacking = vfsSyncBacking(vfs, "/Home");
+      const hostBacking = vfsSyncBacking(vfs, "/");
       hostServicer = createServicer(hostSab, hostBacking);
-      unsubHostCache = vfs.subscribe("/Home", (e) => {
+      unsubHostCache = vfs.subscribe("/", (e) => {
         if (e.path) hostBacking.invalidatePath(e.path);
       });
 

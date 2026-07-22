@@ -252,17 +252,11 @@ function createManager() {
   // a rootless per-instance engine. Framed: the single Mac screen — one
   // instance, so any launch focuses the running Mac (it can't inject a second
   // app, the same #638 in-guest limit) or cold-boots it with `startupApp`.
-  function launch(
-    key: string,
-    startupApp: string | null,
-    appLabel: string,
-    appIcon: string,
-    externalMount?: { prefix: string; rootDir: string },
-  ): void {
+  function launch(key: string, startupApp: string | null, appLabel: string, appIcon: string): void {
     if (!frameless) {
       const running = instances.get(FRAMED_KEY);
       if (running) running.driver.raise();
-      else void mountFramedInstance(startupApp, externalMount);
+      else void mountFramedInstance(startupApp);
       return;
     }
     const existing = instances.get(key);
@@ -278,7 +272,6 @@ function createManager() {
       appLabel,
       appIcon,
       idbfsDir: idbfsDirFor(key),
-      externalMount,
     });
     instances.set(key, { driver });
     void driver.boot().catch((err: unknown) => {
@@ -290,10 +283,7 @@ function createManager() {
   // Framed: mount the single 640×480 Mac-screen window and boot the engine
   // into its canvas body (host != null → the driver renders framed, not
   // rootless). One instance; closing the window or a guest quit tears it down.
-  async function mountFramedInstance(
-    startupApp: string | null,
-    externalMount?: { prefix: string; rootDir: string },
-  ): Promise<void> {
+  async function mountFramedInstance(startupApp: string | null): Promise<void> {
     let driver: ExecutorInstance | null = null;
     const { win } = await mountToolkitWindow(
       {
@@ -313,7 +303,6 @@ function createManager() {
             startupApp: () => startupApp,
             instanceKey: FRAMED_KEY,
             group: "executor-framed",
-            externalMount,
           });
         });
         return null;
@@ -448,10 +437,11 @@ function createManager() {
 
   async function openFileImpl(entry: object): Promise<void> {
     // Run-from-anywhere (#660): a classic APPLICATION living OUTSIDE the Mac
-    // folder runs IN PLACE — mount its containing folder read-only as an extra
-    // Mac volume and launch from there, no forced copy/move into the Mac disk.
-    // (Documents + disk images still take the organize-into-Mac path below, and
-    // "Move to Mac" stays available as an explicit choice.)
+    // folder runs IN PLACE. The guest sees the WHOLE pc VFS at /pc (one root
+    // mount — see executor-window.ts), so any path is directly launchable; no
+    // extra mount, no forced copy/move into the Mac disk. (Documents + disk
+    // images still take the organize-into-Mac path below, and "Move to Mac"
+    // stays available as an explicit choice.)
     const e = entry as { path?: string; name?: string };
     const path = e?.path;
     const inside = !path || path === MAC_DIR || path.startsWith(MAC_DIR + "/");
@@ -459,12 +449,10 @@ function createManager() {
       const vfs = await import("../../vfs/index.ts");
       const rec = await vfs.stat(path).catch(() => null);
       if (rec && (rec as { macType?: string }).macType === "APPL") {
-        const dir = path.slice(0, path.lastIndexOf("/")) || "/";
         const appIcon = await iconForApp(path);
-        // The instance key is the source path (dedup); its external mount serves
-        // the app's folder read-only at /ext, and startupApp is the VFS path
-        // (the driver translates it onto the mount).
-        launch(path, path, appNameFromPath(path), appIcon, { prefix: "/ext", rootDir: dir });
+        // The instance key is the source path (dedup); startupApp is the VFS
+        // path (the driver translates it onto the /pc root mount).
+        launch(path, path, appNameFromPath(path), appIcon);
         return;
       }
     }

@@ -19,15 +19,15 @@
 //
 // Filesystem: MEMFS in the worker. ~/.executor (System Folder, prefs, cnid
 // map) is an IDBFS mount restored before main() runs and flushed periodically
-// + at teardown (IndexedDB works in a worker). The Mac disk
-// (/Home/Library/Mac) and any in-place launch folder are VFSFS mounts in the
-// worker (Strategy A, #660/#711 — the worker's createVfsFs node_ops park in
-// Atomics.wait on a standalone futex SAB) serviced on THIS thread by
-// mac-volume-servicer.ts against the async VFS without ever blocking the
-// page. Every guest FS path — raw fopen/boost-stream syscalls included — is
-// caught at the FS layer; the old pc_vfs C bridge (libc-symbol overrides)
-// is retired. Sidecar (.finf/.rsrc) Mac metadata synthesizes from records
-// in the backing.
+// + at teardown (IndexedDB works in a worker). Pc's ENTIRE VFS appears to the
+// guest at /pc — ONE VFSFS root mount in the worker (Strategy A, #660/#711 —
+// the worker's createVfsFs node_ops park in Atomics.wait on a standalone
+// futex SAB) serviced on THIS thread by mac-volume-servicer.ts against the
+// async VFS without ever blocking the page. A Mac app reads/writes exactly
+// where a native pc app can (the VFS's own EROFS policy applies); every guest
+// FS path — raw fopen/boost-stream syscalls included — is caught at the FS
+// layer; the old pc_vfs C bridge (libc-symbol overrides) is retired. Sidecar
+// (.finf/.rsrc) Mac metadata synthesizes from records in the backing.
 
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
 import { installCanvasRefocus } from "../../wasm-canvas.ts";
@@ -45,14 +45,14 @@ import { DATA_OFFSET } from "../../kernel/wasi/futex.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
 
-// The /mac futex ring's data region — the per-round read/write chunk cap for
-// the standalone SAB the worker's VFSFS mounts block on (the worker chunks
-// larger writes under it).
+// The /pc futex ring's data region — the per-round read/write chunk cap for
+// the standalone SAB the worker's VFSFS root mount blocks on (the worker
+// chunks larger writes under it).
 const PC_VFS_DATA_BYTES = 256 * 1024;
 
 // The pc_mactcp ring's data region (#711) — MUST match PC_MACTCP_DATA_BYTES in
-// vendor/executor/pc_vfs/mactcp_bridge.cpp. A SEPARATE ring from /mac so a
-// blocking TCPRcv parked on the net futex never stalls a /mac file call.
+// vendor/executor/pc_vfs/mactcp_bridge.cpp. A SEPARATE ring from /pc so a
+// blocking TCPRcv parked on the net futex never stalls a guest file call.
 const PC_MACTCP_DATA_BYTES = 64 * 1024;
 
 // Rootless (frameless) window mode — each Mac window becomes a real pc
@@ -71,15 +71,20 @@ const SCREEN_H = 480;
 // moves it on boot.
 const USER_DIR = MAC_DIR;
 const LEGACY_USER_DIR = "/Home/Mac";
-const GUEST_DIR = "/mac";
+// The ONE guest mount: pc's ENTIRE VFS appears at /pc (a VFSFS root mount).
+// No keyhole — a Mac app reads and writes exactly where a native pc app can,
+// and the VFS's own policy decides writability (EROFS outside /Home + its
+// carve-outs), forwarded to the guest as real errnos. This replaced the old
+// /mac (Mac-disk-only) + read-only /ext (run-from-anywhere) mount pair.
+const GUEST_ROOT = "/pc";
 const IDBFS_DIR = "/home/web_user/.executor";
 // HFS disk images dropped in the Mac folder's Disks/ mount as real Mac volumes:
 // MacVolumes (env override, see fileMisc.cpp InitPaths) points at the guest
-// /mac/Disks path, which the servicer serves live from /Home/Library/Mac/Disks;
-// the Browser's File > Check For Disk (patched to rescan MacVolumes) picks up
-// images dropped while the Mac is running.
+// path of /Home/Library/Mac/Disks under the root mount; the Browser's File >
+// Check For Disk (patched to rescan MacVolumes) picks up images dropped while
+// the Mac is running.
 const DISKS_DIR = MAC_DISKS_DIR;
-const GUEST_DISKS = GUEST_DIR + "/Disks";
+const GUEST_DISKS = GUEST_ROOT + MAC_DISKS_DIR;
 
 // ── worker message protocol (must match executor-worker.ts) ───────────────
 interface RingsMsg {
@@ -124,10 +129,10 @@ export interface ExecutorDriver {
  *  window/tray tear down cleanly. */
 export interface ExecutorDriverOptions {
   onGuestExit?: () => void;
-  /** Startup-app hook (issue #638): return the VFS path (under MAC_DIR) of a
-   *  classic application to launch as Executor's startup app on THIS boot, or
-   *  null for a normal Browser boot. Called once at boot; the app clears its
-   *  pending launch when read. */
+  /** Startup-app hook (issue #638): return the VFS path (anywhere — the guest
+   *  sees the whole VFS at /pc) of a classic application to launch as
+   *  Executor's startup app on THIS boot, or null for a normal Browser boot.
+   *  Called once at boot; the app clears its pending launch when read. */
   startupApp?: () => string | null;
   /** Per-instance identity (the per-instance-Executor plan,
    *  docs/executor-per-instance-plan.md). Each running Mac app is its own
@@ -140,12 +145,6 @@ export interface ExecutorDriverOptions {
   appLabel?: string;
   appIcon?: string;
   idbfsDir?: string;
-  /** Run-from-anywhere (#660): a READ-ONLY VFS folder to mount as an extra Mac
-   *  volume so a classic app launches IN PLACE (from an ISO, /Network, or
-   *  /Home/Documents) without being copied into the Mac disk first. `rootDir`
-   *  is its absolute VFS path; it appears guest-side at `prefix` (e.g. "/ext"),
-   *  and a `startupApp` under `rootDir` is translated onto it. */
-  externalMount?: { prefix: string; rootDir: string };
 }
 
 /** The live handle the manager (index.ts) holds per running Mac app. */
@@ -277,16 +276,13 @@ export function createExecutorDriver(
   }
 
   // ── servicers (page main thread; never block — Atomics.waitAsync drain) ──
-  // The /mac servicer owns a STANDALONE SAB (created here, shared to the
+  // The /pc servicer owns a STANDALONE SAB (created here, shared to the
   // worker in the boot message): the worker's VFSFS node_ops park in
   // Atomics.wait on it while this thread answers against the async VFS.
   // Created BEFORE the worker spawns, so the mounts are serviceable the
   // moment main()'s MacVolumes scan touches them.
   function startMacServicer(vfs: VfsModule): SharedArrayBuffer {
-    const external = opts.externalMount;
-    const initial: MacMount[] = [{ prefix: GUEST_DIR, rootDir: USER_DIR }];
-    if (external)
-      initial.push({ prefix: external.prefix, rootDir: external.rootDir, readOnly: true });
+    const initial: MacMount[] = [{ prefix: GUEST_ROOT, rootDir: "/" }];
     macServicer = createMacVolumeServicer(vfs as unknown as SubscribableMacVfs, {
       mounts: initial,
       dataBytes: PC_VFS_DATA_BYTES,
@@ -305,12 +301,9 @@ export function createExecutorDriver(
     });
   }
 
-  // The guest bridge routes these prefixes through the ring (worker side
-  // registers them with _pc_vfs_mount before main() runs).
+  // The worker FS.mounts a VFSFS at each of these guest prefixes in preRun.
   function mountPrefixes(): string[] {
-    const prefixes = [GUEST_DIR];
-    if (opts.externalMount) prefixes.push(opts.externalMount.prefix);
-    return prefixes;
+    return [GUEST_ROOT];
   }
 
   // ── framed-mode input forwarding (page DOM → worker injection) ───────────
@@ -500,7 +493,7 @@ export function createExecutorDriver(
       await migrateLegacyMacDir().catch((e: unknown) =>
         console.warn("[executor] /Home/Mac migration failed:", e),
       );
-      // No bulk seed: the guest reads /mac live through the servicer. Just make
+      // No bulk seed: the guest reads the VFS live through the servicer. Just make
       // sure the Mac folder + the disk-image drop folder EXIST in the VFS (so
       // the drop folders are discoverable in Filer and the MacVolumes scan
       // finds them through the servicer).
@@ -526,23 +519,13 @@ export function createExecutorDriver(
       // Mac application is what boots the Mac, hand Executor the app's guest
       // path as a positional argument. Executor's main() collects it into
       // remainingArgs → InitAppFiles → executor_main Launch()es the APPL
-      // instead of the Browser. MAC_DIR ↔ /mac, so translate the VFS path to
-      // the guest native path.
+      // instead of the Browser. The whole VFS is the /pc root mount, so ANY
+      // VFS path translates uniformly (run-from-anywhere is not a special
+      // case: /Home/Documents/Game.app → /pc/Home/Documents/Game.app).
       const startVfs = opts.startupApp?.() ?? null;
-      const ext = opts.externalMount;
-      if (startVfs && (startVfs === USER_DIR || startVfs.startsWith(USER_DIR + "/"))) {
-        args.push(GUEST_DIR + startVfs.slice(USER_DIR.length));
-      } else if (
-        startVfs &&
-        ext &&
-        (startVfs === ext.rootDir || startVfs.startsWith(ext.rootDir + "/"))
-      ) {
-        // Run-from-anywhere (#660): a startup app in the external read-only mount
-        // resolves at its guest prefix (e.g. /Home/Documents/Game.app → /ext/Game.app).
-        args.push(ext.prefix + startVfs.slice(ext.rootDir.length));
-      }
+      if (startVfs) args.push(GUEST_ROOT + startVfs);
 
-      // Stand up the /mac servicer + its standalone futex SAB BEFORE the
+      // Stand up the /pc servicer + its standalone futex SAB BEFORE the
       // worker exists — the worker's VFSFS mounts are serviceable from their
       // first syscall, no handshake needed for the FS.
       const vfsSab = startMacServicer(vfsMod);
@@ -563,7 +546,7 @@ export function createExecutorDriver(
         const m = e.data as WorkerMsg;
         switch (m.type) {
           case "rings":
-            // preRun handshake: map the MacTCP futex ring (the /mac servicer
+            // preRun handshake: map the MacTCP futex ring (the /pc servicer
             // was created before the worker spawned), then release main().
             startMacTcpServicer(m.sab, m.tcpRing);
             w.postMessage({ type: "servicers-ready" });

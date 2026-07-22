@@ -5,9 +5,10 @@ package. It is rebuilt from upstream source with fixes for real bugs, the
 same way `vendor/doom` and `vendor/wren` are self-built wasm artifacts. The
 JS bundle (`vendor/tcpip/tcpip.mjs`) is unchanged — only the wasm differs.
 
-Three fixes are baked in: the pc#433 bridge-teardown leak (below), and two pc#714
-guest-egress fixes (further down) — the TUN-forward Ethernet headroom, and the
-`LWIP_IP_ACCEPT_UDP_PORT` guest-UDP-forwarding fix.
+Four fixes are baked in: the pc#433 bridge-teardown leak (below), and three pc#714
+guest-egress fixes (further down) — the TUN-forward Ethernet headroom, the
+`LWIP_IP_ACCEPT_UDP_PORT` guest-UDP-forwarding fix, and the forwarded-checksum
+zeroing fix.
 
 ## The bug (pc#433)
 
@@ -97,11 +98,53 @@ forwards out `wan0` like TCP. Proven by `js/vnet/wan/udp-egress.test.ts` (a gues
 UDP datagram forwards out the TUN and the Wisp reply routes back) + the full vnet
 suite unchanged.
 
-All four source patches are in `wasm-patches/`:
+## The fourth bug (pc#714) — forwarded checksums zeroed for a NIC that isn't there
+
+With the headroom + UDP-forward fixes in place, guest→internet SYNs reached the
+slirp and it dialed Wisp, but the guest's TCP handshake **never completed**: a
+real guest (Windows XP, Linux) received the SYN/ACK and immediately re-SYN'd
+instead of ACKing. Captured raw, the SYN/ACK the guest received had its **IP
+checksum field AND its TCP checksum field both `0x0000`** — a guest silently
+drops a bad-checksum frame, so it looked like the SYN/ACK never arrived. (The
+`js/vnet/wan/integration.test.ts` proof only asserted a SYN/ACK *arrived*, not
+that it was well-formed, so it stayed green while every real guest failed.)
+
+**Root cause:** lwIP `STABLE-2_2_0`'s `ip4_forward()` (`src/core/ipv4/ip4.c`),
+right after the incremental IP-checksum update for the TTL decrement, does:
+
+```c
+/* Take care of setting checksums to 0 for checksum offload netifs */
+if (CHECKSUM_GEN_IP || NETIF_CHECKSUM_ENABLED(inp, NETIF_CHECKSUM_GEN_IP)) {
+  IPH_CHKSUM_SET(iphdr, 0);
+}
+switch (IPH_PROTO(iphdr)) { /* … same for TCP/UDP/ICMP … */ }
+```
+
+It zeroes the forwarded packet's IP + L4 checksums, assuming a hardware
+checksum-offload NIC will refill them on TX. But our `lwipopts.h` sets
+`CHECKSUM_GEN_IP/TCP/UDP = 1` and leaves `LWIP_CHECKSUM_CTRL_PER_NETIF` off, so
+`NETIF_CHECKSUM_ENABLED(...)` is a compile-time `0` and the guard collapses to
+`if (1)` — it zeroes on **every** forward. This wasm build has **no** hardware
+offload: the tcpip.js `linkoutput` just ships bytes, nothing recomputes the
+checksum, so the zeroed SYN/ACK went out `0x0000` and the guest dropped it.
+(Unlike the LOCAL-output path, `ip4_output_if`, which zeroes **then** recomputes
+via `inet_chksum` a few lines later — the forward path never recomputes.)
+
+**The fix** (`0005-lwip-forward-checksum-no-offload.patch`, lwIP `ip4.c`): delete
+the offload-zeroing block (the IP `if` + the TCP/UDP/ICMP `switch`). The
+incremental IP-checksum update just above already keeps the IP header valid
+across the TTL decrement, and forwarding changes neither the L4 payload nor the
+TCP/UDP pseudo-header (src/dst IP are unchanged), so the L4 checksum stays valid
+untouched. Proven by `js/vnet/wan/forward-checksum.test.ts` (validates the actual
+IP + TCP checksum bytes of the forwarded SYN/ACK the guest receives; it fails
+against the pre-0005 wasm with both fields `0x0000`).
+
+All five source patches are in `wasm-patches/`:
 - `0001-lwip-STABLE-2_2_0-bridge-teardown.patch` (lwIP)
 - `0002-shim-remove_bridge_interface-deinit.patch` (tcpip.js shim)
 - `0003-shim-tun-forward-headroom.patch` (tcpip.js shim, `wasm/tun_interface.c`)
 - `0004-lwip-accept-udp-port-dhcp-only.patch` (tcpip.js shim, `wasm/include/lwipopts.h`)
+- `0005-lwip-forward-checksum-no-offload.patch` (lwIP `src/core/ipv4/ip4.c`)
 
 ## Why not `bun patch`?
 
@@ -134,6 +177,6 @@ Linux TCP handshake through the vendored `.mjs` + this wasm.
 
 Bumping the `tcpip` dependency regenerates `tcpip.mjs` but **not** this wasm
 (build.json no longer copies it). You MUST re-run `build-wasm.sh` against the new
-version's matching upstream rev, re-check the two patches still apply (or
+version's matching upstream rev, re-check the five patches still apply (or
 re-derive them), and re-run the regression gate — otherwise the committed wasm
 is stale relative to the bundled `.mjs`.

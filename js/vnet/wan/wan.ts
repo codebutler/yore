@@ -32,7 +32,7 @@
 
 import { Slirp, type WanCtx, type TCPConnection, type UdpDatagram } from "./slirp.ts";
 import { UdpConntrack } from "./udp.ts";
-import { dbg, wanDebugEnabled } from "./debug.ts";
+import { dbg, wanDebugEnabled, tcpSynDetail } from "./debug.ts";
 
 // The synthetic guest source MAC for the L3→L2 wrap (see the header note). It
 // never reaches the wire — the slirp echoes it into replies, which are then
@@ -159,7 +159,15 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
       // the slirp sends back, which lwIP then forwards across the bridge to the
       // guest. Trace it so a guest connect that never completes can be localized
       // (does the SYN/ACK even leave here?).
-      if (wanDebugEnabled()) dbg("wan tun tx", wanRxSummary(frame.subarray(14)));
+      if (wanDebugEnabled()) {
+        const ip = frame.subarray(14);
+        dbg("wan tun tx", wanRxSummary(ip));
+        // A SYN/ACK is the frame a guest connect hinges on; dump its checksums +
+        // seq/ack so a rejected-handshake (e.g. the pc#714 zeroed-checksum bug)
+        // can be diagnosed offline from one capture.
+        const syn = tcpSynDetail(ip);
+        if (syn) dbg("wan tun tx", syn);
+      }
       writer.write(frame.subarray(14)).catch(() => {});
     },
     onTcpConnect(conn: TCPConnection, destIp, destPort) {

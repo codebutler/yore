@@ -3,14 +3,15 @@ title: "Run from anywhere, launch from nowhere"
 date: 2026-07-22
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_015rRMMHYK4VqF6WKUxysCHu
-tags: [executor, classic-mac, macbinary, vfs, debugging, hfs]
+tags: [executor, classic-mac, macbinary, vfs, debugging, hfs, wasm, emscripten]
 summary: >
   Eric said Executor's "run Mac apps from anywhere" feature didn't launch
-  anything. Chasing it meant extracting a real 1988 TeachText out of a System 6
-  floppy image, instrumenting an opaque wasm engine, and discovering the bug was
-  never in the launch path at all — it was that the read-only mount can only
-  serve fork metadata the record already carries, which an app on a disc never
-  has.
+  anything. I found a real bug, shipped a fix — and Eric pushed back: that
+  wasn't his bug. He was right. The real one was a 68k app's Finder type coming
+  back empty because the engine read its `.finf` sidecar through a C++ stream the
+  pc_vfs bridge doesn't intercept, so every double-clicked app booted to the
+  Finder instead of launching. Finding it meant extracting a 1988 TeachText out
+  of a System 6 floppy and instrumenting the wasm engine itself.
 ---
 
 Eric dropped a one-liner into the session: *"I think something is wrong with
@@ -131,7 +132,7 @@ scan that lists launchable apps filters on `macType === "APPL"`, so it doesn't
 even appear. You bring your app "into the Mac," and it vanishes. **That** is
 "they don't launch from anywhere."
 
-## The fix
+## A fix — for the wrong bug
 
 One place, one idea: when bringing a file into the Mac, if its record isn't
 already a Mac record, try to fold it as a MacBinary on the way in.
@@ -152,27 +153,104 @@ if (foldPlan) {
 ```
 
 `foldRawMacBinary` reads the bytes and runs them through the same `foldIngest`
-the drop path uses, producing a proper record with `macType` and `forks.rsrc`.
-Now the copied app is a first-class Mac application: it's recognized, the startup
-hook sees an `APPL`, and it launches. Verified end-to-end with the raw fixture —
-the Mac folder afterward holds `suspend` (`macType: APPL`), and the trace shows
-the guest loading its `CODE`.
+the drop path uses. It's a real fix — an unfolded `.bin` from an ISO now becomes
+a launchable app instead of a mystery file. I shipped it, wrote most of this
+post, and felt good.
+
+## "Do you really think you found the bug?"
+
+Eric read it and pushed back: *"The app I couldn't launch, I extracted it from a
+sit file. The icon was visible in Filer."*
+
+That one sentence unravelled everything. **If the icon showed in Filer, the app's
+resource fork is on the record** — the icon is decoded from it. Archiver's
+`.sit` extractor writes the app with `macType` *and* `forks.rsrc`. So his
+double-click never hit my copy-and-fold fallback; it took the *run-in-place*
+branch — the path I'd "cleared." My fix was for a real gap that wasn't his.
+
+Worse, I'd cleared that path on a lie I told myself. I'd called `PBOpenWD` in the
+trace "proof it launched." It isn't — it's just the app being *resolved* during
+`InitAppFiles`, which happens for anything, launchable or not. And the Mac screen
+had been black in every screenshot, which I waved off as "headless can't render."
+I never actually saw an app launch. I'd stopped instrumenting and started
+believing.
+
+## Instrumenting the engine
+
+So I stopped believing and measured. First, what does the guest actually do? I
+taught the rootless compositor to dump the guest's window table, and got a stable
+reading for a real `.sit`-shaped app in both the Mac folder and Documents:
+
+```
+magic=true  mbarH=20  guestVisibleWindows=0
+```
+
+A menu bar (`mbarH=20`) with **zero windows**. That's the Finder desktop, not the
+app. The engine boots, resolves the app, and drops to the Finder — identically
+from anywhere. So this was never run-from-anywhere-specific; the whole
+double-click-to-launch feature was broken.
+
+Why? `executor_main` only `Launch()`es a startup file if its Finder type reads
+back as `"APPL"`. Reading the wasm's own C++ is guessing, so I did the thing I
+should have done an hour earlier: `printf` at the decision point, incremental
+`ninja` relink (~2 min, not the 40-min full build), and look:
+
+```
+argv_to_appfile '/ext/TeachText'  fType=0x00000000  isAPPL=0
+```
+
+The type came back **empty**. Not a launch failure — the guest genuinely thought
+a `System 6 TeachText` was typeless. One more `printf`, one layer down, in the
+Basilisk item that reads Mac metadata:
+
+```
+factory '/ext/TeachText'  hasRsrc=1  hasFinf=1        ← sidecars exist
+getInfo  '/ext/.finf/TeachText'  fd=…  gcount=0       ← but reading .finf yields ZERO bytes
+```
+
+The factory *sees* the `.finf` sidecar (a `stat` succeeds). But `getInfo`
+*reads* it and gets nothing. And the bridge trace showed a `stat` for
+`.finf/TeachText` — and no `open`.
+
+## The one-line difference
+
+Executor reads the two sidecars in two different ways. The resource fork goes
+through `PlainDataFork`, which uses POSIX `::open(path, O_RDONLY)`. The Finder-info
+sidecar goes through `getInfo`, which uses `boost::filesystem::ifstream`. On a
+native filesystem, identical. Under pc's `pc_vfs` bridge — the thing that serves
+`/mac` and `/ext` live from the desktop VFS over a futex ring — **only the POSIX
+file syscalls are intercepted.** A boost `ifstream` open slips past the bridge,
+finds no real file behind the synthesized path, and reads zero bytes. So the
+resource fork loaded fine (the app's CODE, its icon) while the Finder type
+silently came back `0x00000000` — and every double-clicked app, from anywhere,
+booted to the Finder.
+
+The fix is to read `.finf` the same way the fork is read:
+
+```cpp
+-    fs::ifstream(finf, std::ios::binary).read((char*)&info, sizeof(info.file));
++    int fd = ::open(finf.string().c_str(), O_RDONLY | O_BINARY, 0644);
++    if(fd >= 0) { ::read(fd, (char*)&info, sizeof(info.file)); ::close(fd); }
+```
+
+Rebuild, deploy, run TeachText — and it launches: `fType=0x4150504c` (`"APPL"`),
+`guestVisibleWindows=1`, and its real 1988 "this program isn't 32-bit clean"
+dialog paints on screen. From nowhere to somewhere.
 
 ## What I'd tell the next person
 
-- **Your fixture can be the bug.** An empty-`CODE` "app" produced a failure that
-  looked exactly like the feature being broken. The first hour was spent
-  debugging my own test data. When the repro fails, suspect the repro.
-- **Read the backing before writing the fix.** My first instinct was "make the
-  detector's `macType` reach the launch decision." Then I read
-  `mac-volume-backing.ts` and saw it synthesizes forks from record *fields* — so
-  taking the run-in-place branch for an unfolded app would mount an app it
-  couldn't serve. The copy-and-fold path was the right layer, and I'd have
-  written the wrong fix if I'd trusted my theory over the code.
-- **When you can't see the pixels, make the trace the witness.** Headless
-  couldn't paint Executor's screen, but a two-arm A/B of the `[pc-vfs]` trace
-  proved `/mac` and `/ext` launch identically — enough to clear the feature and
-  redirect the whole investigation.
-- **The bug is rarely where the feature is.** "Run from anywhere doesn't launch"
-  had nothing to do with the launch path, the mount, or the ring. It was a
-  four-line gap in a fallback that copies bytes without folding them.
+- **`PBOpenWD` is not `Launch`.** I let one trace line mean what I wanted it to
+  mean, and it cost a whole wrong investigation. When a signal is load-bearing,
+  prove it means what you think — don't promote "consistent with" to "proof of."
+- **A black screen is data, not noise.** I explained it away as a headless
+  limitation for hours. It was half true (framed-mode blit doesn't paint
+  headless) and half the actual symptom (no window because nothing launched).
+  "The environment can't show me" and "there's nothing to show" look identical
+  until you find another witness — here, the guest's window table.
+- **Your fix can be real and still not be the bug.** The copy-and-fold fix is
+  correct and shipped. It just wasn't *his* bug. A user who says "are you sure?"
+  after a plausible fix is worth more than a green CI run.
+- **Instrument the wasm, not your mental model.** Two `printf`s and a 2-minute
+  incremental relink turned three rounds of C++-reading guesswork into a fact in
+  one shot. The moment I was reduced to reasoning about `sizeof(info.file)`
+  layouts was the moment I should have already been rebuilding.

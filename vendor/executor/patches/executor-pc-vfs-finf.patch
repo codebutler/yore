@@ -1,0 +1,61 @@
+diff --git a/src/file/localvolume/basilisk.cpp b/src/file/localvolume/basilisk.cpp
+index 00d9a18f..a1ff41de 100644
+--- a/src/file/localvolume/basilisk.cpp
++++ b/src/file/localvolume/basilisk.cpp
+@@ -1,5 +1,10 @@
+ #include "basilisk.h"
+ #include "plain.h"
++#include <sys/types.h>
++#include <sys/stat.h>
++#include <fcntl.h>
++#include <unistd.h>
++#include <rsys/unixio.h>
+ 
+ using namespace Executor;
+ 
+@@ -20,7 +25,7 @@ ItemPtr BasiliskItemFactory::createItemForDirEntry(ItemCache& itemcache, CNID pa
+     {
+         fs::path rsrc = e.path().parent_path() / ".rsrc" / e.path().filename();
+         fs::path finf = e.path().parent_path() / ".finf" / e.path().filename();
+-        
++
+         if(fs::is_regular_file(rsrc) || fs::is_regular_file(finf))
+             return std::make_shared<BasiliskFileItem>(itemcache, parID, cnid, e.path(), macname);
+     }
+@@ -57,7 +62,19 @@ ItemInfo BasiliskFileItem::getInfo()
+     fs::path finf = path().parent_path() / ".finf" / path().filename();
+ 
+     ItemInfo info = FileItem::getInfo();
+-    fs::ifstream(finf, std::ios::binary).read((char*)&info, sizeof(info.file));
++    // Read the Finder-info sidecar via POSIX open/read, NOT boost's
++    // fs::ifstream: under Executor's pc_vfs bridge (#660) only the POSIX file
++    // syscalls are intercepted and routed to the host servicer, so a boost
++    // ifstream open of a synthesized /ext|/mac ".finf" sidecar silently reads
++    // zero bytes — leaving fdType=0 and every double-clicked app booting to the
++    // Finder instead of launching. PlainDataFork reads the ".rsrc" fork with
++    // POSIX open for the same reason.
++    int fd = ::open(finf.string().c_str(), O_RDONLY | O_BINARY, 0644);
++    if(fd >= 0)
++    {
++        [[maybe_unused]] ssize_t n = ::read(fd, (char*)&info, sizeof(info.file));
++        ::close(fd);
++    }
+ 
+     return info;
+ }
+@@ -67,7 +84,14 @@ void BasiliskFileItem::setInfo(ItemInfo info)
+     fs::path finf = path().parent_path() / ".finf" / path().filename();
+ 
+     FileItem::setInfo(info);
+-    fs::ofstream(finf, std::ios::binary).write((char*)&info, sizeof(info.file));
++    // POSIX write, not fs::ofstream — see getInfo() for why (the pc_vfs bridge
++    // only intercepts the POSIX file syscalls).
++    int fd = ::open(finf.string().c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0644);
++    if(fd >= 0)
++    {
++        [[maybe_unused]] ssize_t n = ::write(fd, (char*)&info, sizeof(info.file));
++        ::close(fd);
++    }
+ }
+ 
+ void BasiliskFileItem::deleteItem()

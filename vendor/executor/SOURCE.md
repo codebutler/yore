@@ -105,6 +105,17 @@ so the desktop boots from nothing.
   side of `getScrap`'s `MAIN_THREAD_EM_ASM` allocates the return buffer, the
   C++ side frees it). MUST apply AFTER `executor-main.patch` (both edit
   `sdl2.cpp`/`sdl2.h`/`CMakeLists.txt`).
+- **`executor-pc-vfs-finf.patch`** (#711 follow-up) — `basilisk.cpp`: read and
+  write the `.finf` Finder-info sidecar with POSIX `::open`/`::read`/`::write`
+  instead of `boost::filesystem::ifstream`/`ofstream`. The `pc_vfs` bridge
+  (below) intercepts only the POSIX file syscalls on the pthread, so a boost
+  stream open of a synthesized `/mac`|`/ext` `.finf` sidecar slips past it and
+  reads **zero bytes** — leaving a double-clicked app's Finder type `0x00000000`,
+  so `executor_main` never sees `'APPL'` and boots to the Browser/Finder instead
+  of launching the app (the "run Mac apps from anywhere" / #638 startup-app
+  launch failing for every app, from anywhere). The resource fork already read
+  correctly because `PlainDataFork` uses POSIX `::open`; this makes `.finf`
+  match. Touches only `basilisk.cpp`, which no other patch edits.
 
 ## The `/mac` live sync-VFS volume (`pc_vfs/`, #660 Strategy B)
 

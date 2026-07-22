@@ -122,6 +122,12 @@ if [ ! -d "$SRC" ]; then
     git submodule update --init --depth 1 syn68k PowerCore multiversal cxmon lmdb lmdbxx cmrc tests/googletest
     echo "== applying patches =="
     git apply "$VENDOR_DIR/patches/executor-main.patch"
+    # pc_vfs .finf read/write via POSIX (#711 follow-up): under the pc_vfs
+    # bridge, boost fs::ifstream/ofstream of a synthesized .finf sidecar reads
+    # zero bytes, so a double-clicked app's Finder type came back 0 and it
+    # booted to the Finder instead of launching. Reads/writes the sidecar with
+    # POSIX open/read/write (which the bridge intercepts) instead.
+    git apply "$VENDOR_DIR/patches/executor-pc-vfs-finf.patch"
     # executor-scrap.patch (issue #659) touches sdl2.cpp/.h + CMakeLists that
     # executor-main.patch also edits, so it MUST apply after it.
     git apply "$VENDOR_DIR/patches/executor-scrap.patch"

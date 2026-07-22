@@ -227,7 +227,7 @@ function safeName(name: string): string {
 export function foldIngest(
   name: string,
   bytes: Uint8Array<ArrayBuffer>,
-): { nameHint: string; record: object; noHandle: true } | null {
+): { nameHint: string; record: object } | null {
   const header = parseMacBinary(bytes, bytes.length);
   if (!header) return null;
   const data = bytes.subarray(header.dataOffset, header.dataOffset + header.dataLength);
@@ -248,5 +248,5 @@ export function foldIngest(
   };
   if (header.rsrcLength > 0) record.forks = { rsrc: new Blob([rsrc]) };
   if (header.type === "APPL") record.icon = "px-apple";
-  return { nameHint: safeName(header.name), record, noHandle: true };
+  return { nameHint: safeName(header.name), record };
 }

@@ -3,17 +3,19 @@
 // classified by magic-byte sniff so the extension is never the source
 // of truth.
 //
+// A drop is a FULL, one-time COPY: every dropped file's bytes are
+// snapshotted into userFS (Blobs structured-clone into IDB) with no
+// reference back to the original on disk, so the browser never re-prompts
+// for disk access on a later read. To work against live host files
+// instead, mount the host folder (js/vfs/host-mount.ts).
+//
 // Storage backing varies by type — apps don't see it, they go through
 // vfs.readURL/readBlob:
-//   text   → type='note',  body: string                (editable in Notes)
-//   image  → type='image', body: data URL              (editable in Paint)
-//   audio  → type='music', blob: Blob + handle?        (played by Amp)
-//   video  → type='movie', blob: Blob + handle?        (played by Flick)
-//   other  → type='file',  blob: Blob + handle?        (object URL in new tab)
-//
-// FileSystemFileHandle (Chromium-only) is preserved on blob-backed
-// records so a future refresh can pick up changes to the OS file with
-// permission. The Blob snapshot is the always-on fallback.
+//   text   → type='note',  body: string     (editable in Notes)
+//   image  → type='image', body: data URL   (editable in Paint)
+//   audio  → type='music', blob: Blob       (played by Amp)
+//   video  → type='movie', blob: Blob       (played by Flick)
+//   other  → type='file',  blob: Blob       (object URL in new tab)
 //
 // Directories are skipped — only files land. (DirectoryHandle recursion
 // would be a larger feature.)
@@ -31,56 +33,24 @@ export function dataTransferHasFiles(dt: { types?: ArrayLike<string> } | null | 
   return false;
 }
 
-// Walk a DataTransfer's items list, pairing each file with an optional
-// FileSystemFileHandle. Async because getAsFileSystemHandle is async.
-// Returns [{ file: File, handle: FileSystemFileHandle|null }, ...].
-export async function extractDropFiles(dataTransfer: DataTransfer) {
+// Walk a DataTransfer's items list and return the dropped File objects.
+// The bytes are copied into userFS at import time, so no live OS handle
+// is retained (see the module header). Returns File[].
+export function extractDropFiles(dataTransfer: DataTransfer): File[] {
   if (!dataTransfer) return [];
+  const out: File[] = [];
   const items = dataTransfer.items;
-  // DataTransferItem references are only valid during the synchronous
-  // portion of the drop event handler. After the first `await`, items
-  // are detached and item.getAsFile() returns null. So pull the File
-  // and kick off the getAsFileSystemHandle() promise synchronously
-  // first, then await the handles afterwards.
   if (items && items.length) {
-    const pending = [];
     for (const item of items) {
       if (item.kind !== "file") continue;
       const file = item.getAsFile();
-      if (!file) continue;
-      // getAsFileSystemHandle is a Chromium extension absent from lib.dom.
-      const fsItem = item as DataTransferItem & {
-        getAsFileSystemHandle?: () => Promise<FileSystemHandle | null>;
-      };
-      let handleP = null;
-      try {
-        if (typeof fsItem.getAsFileSystemHandle === "function") {
-          handleP = fsItem.getAsFileSystemHandle();
-        }
-      } catch {
-        handleP = null;
-      }
-      pending.push({ file, handleP });
-    }
-    const out = [];
-    for (const { file, handleP } of pending) {
-      let handle = null;
-      if (handleP) {
-        try {
-          const h = await handleP;
-          if (h && h.kind === "file") handle = h;
-        } catch {
-          handle = null;
-        }
-      }
-      out.push({ file, handle });
+      if (file) out.push(file);
     }
     return out;
   }
-  // Fallback for legacy DataTransfer.files (no handles available here).
-  const out = [];
+  // Fallback for legacy DataTransfer.files.
   if (dataTransfer.files) {
-    for (const file of dataTransfer.files) out.push({ file, handle: null });
+    for (const file of dataTransfer.files) out.push(file);
   }
   return out;
 }
@@ -150,7 +120,7 @@ function makeBlob(file: Blob, mime: string) {
 // format — MacBinary etc. — collapsing into one record-with-xattrs; see
 // js/vfs/plugins.js). Cheap name gate first; full bytes only read when a
 // plugin actually claims the name. Returns the plugin's
-// { nameHint, record, noHandle } plan or null (→ normal classify path).
+// { nameHint, record } plan or null (→ normal classify path).
 async function tryPluginFold(file: File) {
   const name = file.name || "";
   const claimants = pluginsFoldClaiming(name);
@@ -274,12 +244,9 @@ export async function recordForFile(file: File) {
 // type (note / image / music / movie / file). Returns the absolute
 // paths of the successful writes (in input order — gaps for failures,
 // so callers shouldn't index-align with `extracted`).
-export async function importDropFilesInto(
-  extracted: { file: File; handle: FileSystemHandle | null }[],
-  destFolder: string,
-) {
+export async function importDropFilesInto(files: File[], destFolder: string) {
   const paths = [];
-  for (const { file, handle } of extracted) {
+  for (const file of files) {
     let built;
     try {
       built = await recordForFile(file);
@@ -287,20 +254,9 @@ export async function importDropFilesInto(
       console.warn("[external-drop] classify failed for", file?.name, err);
       continue;
     }
-    const { nameHint, record, noHandle } = built;
+    const { nameHint, record } = built;
     const finalName = await uniqueName(destFolder, nameHint);
     const dst = destFolder === "/" ? "/" + finalName : destFolder + "/" + finalName;
-    // Handle only helps blob-backed records; text/image converted to
-    // editable native records no longer reference the live OS file, and
-    // plugin-folded records (noHandle) store transformed bytes a handle
-    // refresh would clobber.
-    if (
-      handle &&
-      !noHandle &&
-      (record.type === "music" || record.type === "movie" || record.type === "file")
-    ) {
-      record.handle = handle;
-    }
     try {
       await vfsWrite(dst, record);
       paths.push(dst);

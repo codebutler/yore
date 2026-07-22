@@ -43,12 +43,12 @@
 //   image:   { body: string }                        (data: URL — PNG bytes)
 //   music:   { file: 'music/x.mid' }                 (seeded MIDI — fetched), OR
 //            { blob: Blob, mime, size, kind:'audio', (OS-dragged mp3/wav/…)
-//              title, origName, handle? }
+//              title, origName }
 //   movie:   { file: 'movies/x' }                    (seeded asciimation), OR
 //            { blob: Blob, mime, size, kind:'video', (OS-dragged mp4/webm/…)
-//              title, origName, handle? }
+//              title, origName }
 //   file:    { blob: Blob, mime, size, kind?,        (catch-all for OS drops
-//              origName, icon, handle? }              that don't fit a real
+//              origName, icon }                       that don't fit a real
 //                                                     editor — PDF, .zip, etc.)
 //
 // ── Named alternate streams (`forks`) ────────────────────────────

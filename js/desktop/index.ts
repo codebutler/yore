@@ -387,7 +387,7 @@ function renderDesktopIcon(spec: IconSpec) {
       {
         accept: (sps: string[]) => sps.every((sp) => sp !== spec.id),
         onExternalDrop: async (dt: DataTransfer) => {
-          const files = await extractDropFiles(dt);
+          const files = extractDropFiles(dt);
           if (files.length) await importDropFilesInto(files, spec.folderDropPath!);
         },
       },
@@ -751,7 +751,7 @@ export async function initDesktop() {
     ev.preventDefault();
     ev.stopPropagation();
     (async () => {
-      const files = await extractDropFiles(ev.dataTransfer!);
+      const files = extractDropFiles(ev.dataTransfer!);
       if (!files.length) return;
       const dstPaths = await importDropFilesInto(files, "/Home/Desktop");
       for (let i = 0; i < dstPaths.length; i++) {

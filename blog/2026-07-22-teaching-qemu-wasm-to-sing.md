@@ -3,7 +3,7 @@ title: "Teaching QEMU-wasm to Sing (and the Switch That Wasn't There)"
 date: 2026-07-22
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_011NPiHZ9LPwXAZHfTxLE5Qv
-pr: https://github.com/codebutler/pc/pull/TBD
+pr: https://github.com/codebutler/pc/pull/731
 tags: [machines, qemu, wasm, audio, emscripten, debugging]
 summary: >
   Giving the Machines app's QEMU guests real sound meant writing a new QEMU

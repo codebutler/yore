@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-# Register the pc bridges into the executor source tree's CMake + main.cpp,
-# idempotently. Called by build.sh AFTER the patches/*.patch are applied. Not
-# itself a patch/*.patch because it ADDS whole source files + small CMake/main
-# edits, and a string-edit survives upstream churn around the patch context
-# better than a fixed-offset diff.
+# Register the pc MacTCP bridge into the executor source tree's CMake +
+# main.cpp, idempotently. Called by build.sh AFTER the patches/*.patch are
+# applied. Not itself a patch/*.patch because it ADDS a whole source file +
+# small CMake/main edits, and a string-edit survives upstream churn around the
+# patch context better than a fixed-offset diff.
 #
-# Two bridges are integrated here:
-#   • wind/pc_vfs_bridge.cpp — the /mac live sync-VFS volume (#660 Strategy B).
+# One bridge is integrated here:
 #   • wind/mactcp_bridge.cpp — the MacTCP `.IPP` networking veneer (#711).
 #
+# (The pc_vfs file bridge that used to be integrated alongside it — #660
+# Strategy B's libc-symbol overrides + dir --wrap flags — is RETIRED: the /mac
+# and /ext volumes are now VFSFS emscripten mounts made by the worker host
+# (js/apps/executor/executor-worker.ts), which catch every FS path — stdio
+# streams included — at the FS layer instead of the symbol layer. See
+# docs/vfs-sync-api-plan.md § Executor.)
+#
 # Argument: the executor `src` directory (build.sh passes "$SRC/src"). Edits:
-#   1. add both bridge sources to the wind_sources list;
-#   2. export _pc_vfs_ring/_pc_mactcp_ring (+ the mount fns) and add the libc
-#      directory --wrap flags on the final executable link;
+#   1. add the bridge source to the wind_sources list;
+#   2. export _pc_mactcp_ring on the final executable link;
 #   3. call pc_mactcp_init() from main.cpp right after InitResources() (System
 #      file is the current res file there, so the 'dnrp' AddResource lands where
 #      GetIndResource finds it, and RegisterDriver runs before any app launches).
@@ -28,55 +33,28 @@ else:
     cmake = os.path.join(src_dir, "CMakeLists.txt")
 main_cpp = os.path.join(src_dir, "main.cpp")
 
-# ── 1 + 2. CMakeLists.txt: sources + exports + dir --wrap flags ──────────────
+
+# ── 1 + 2. CMakeLists.txt: sources + exports ─────────────────────────────────
 s = open(cmake).read()
 
 SRC_ANCHOR = "    wind/pcbridge.h wind/pcbridge.cpp)"
 SRC_NEW = ("    wind/pcbridge.h wind/pcbridge.cpp\n"
-           "    wind/pc_vfs_bridge.cpp\n"
            "    wind/mactcp_bridge.cpp)")
 if "wind/mactcp_bridge.cpp" not in s:
-    # The pc_vfs edit may already have run in an earlier integrate; handle both
-    # the pristine anchor and the pc_vfs-only intermediate form.
-    if SRC_ANCHOR in s:
-        s = s.replace(SRC_ANCHOR, SRC_NEW, 1)
-    elif "    wind/pcbridge.h wind/pcbridge.cpp\n    wind/pc_vfs_bridge.cpp)" in s:
-        s = s.replace("    wind/pc_vfs_bridge.cpp)",
-                      "    wind/pc_vfs_bridge.cpp\n    wind/mactcp_bridge.cpp)", 1)
-    else:
+    if SRC_ANCHOR not in s:
         sys.exit("integrate: wind_sources anchor not found in " + cmake)
+    s = s.replace(SRC_ANCHOR, SRC_NEW, 1)
 
 EXPORTS_OLD = "-sEXPORTED_FUNCTIONS=_main,_pc_rootless_table,_pc_rootless_ring,_malloc,_free"
 EXPORTS_NEW = ("-sEXPORTED_FUNCTIONS=_main,_pc_rootless_table,_pc_rootless_ring,"
-               "_pc_vfs_ring,_pc_vfs_mount,_pc_vfs_unmount,_pc_mactcp_ring,_malloc,_free")
+               "_pc_mactcp_ring,_malloc,_free")
 if "_pc_mactcp_ring" not in s:
-    # Either the pristine exports line or the pc_vfs-only one.
-    pcvfs_exports = ("-sEXPORTED_FUNCTIONS=_main,_pc_rootless_table,_pc_rootless_ring,"
-                     "_pc_vfs_ring,_pc_vfs_mount,_pc_vfs_unmount,_malloc,_free")
-    if EXPORTS_OLD in s:
-        s = s.replace(EXPORTS_OLD, EXPORTS_NEW, 1)
-    elif pcvfs_exports in s:
-        s = s.replace(pcvfs_exports, EXPORTS_NEW, 1)
-    else:
+    if EXPORTS_OLD not in s:
         sys.exit("integrate: EXPORTED_FUNCTIONS anchor not found in " + cmake)
-
-WRAP_ANCHOR = "            -lidbfs.js"
-WRAP_BLOCK = (
-    "            # pc_vfs bridge (#660 Strategy B, wind/pc_vfs_bridge.cpp): the\n"
-    "            # libc file-op overrides are STRONG symbols (no flag needed —\n"
-    "            # --wrap does NOT intercept them under PROXY_TO_PTHREAD). The\n"
-    "            # directory functions ARE pure musl C wrappers, so --wrap works\n"
-    "            # for them and __real_* forwards a real dir as a genuine musl DIR.\n"
-    "            -Wl,--wrap=opendir -Wl,--wrap=fdopendir -Wl,--wrap=readdir\n"
-    "            -Wl,--wrap=readdir_r -Wl,--wrap=closedir -Wl,--wrap=rewinddir\n"
-    "            -lidbfs.js"
-)
-if "--wrap=fdopendir" not in s:
-    if WRAP_ANCHOR not in s:
-        sys.exit("integrate: -lidbfs.js anchor not found in " + cmake)
-    s = s.replace(WRAP_ANCHOR, WRAP_BLOCK, 1)
+    s = s.replace(EXPORTS_OLD, EXPORTS_NEW, 1)
 
 open(cmake, "w").write(s)
+
 
 # ── 3. main.cpp: call pc_mactcp_init() after InitResources() ─────────────────
 m = open(main_cpp).read()
@@ -103,4 +81,4 @@ if "pc_mactcp_init" not in m:
     m = m.replace(CALL_ANCHOR, CALL_NEW, 1)
     open(main_cpp, "w").write(m)
 
-print("integrate: registered pc_vfs + mactcp bridges (sources, exports, --wrap, pc_mactcp_init)")
+print("integrate: registered mactcp bridge (source, export, pc_mactcp_init)")

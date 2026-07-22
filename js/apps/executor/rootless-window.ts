@@ -185,6 +185,25 @@ export function createRootlessCompositor(
   const u32 = () => mod.HEAPU32;
   const u8 = () => mod.HEAPU8;
 
+  // Gated diagnostics (CLAUDE.md's instrument-before-theorizing rule):
+  // localStorage["cb.executor.rootlessDebug"]="1" makes the poll loop narrate
+  // what the guest's window-snapshot table publishes each ~second — the
+  // magic/ABI handshake, the menubar height, and how many VISIBLE windows the
+  // guest reports vs how many pc windows the compositor has mounted. Left
+  // in-tree so a "nothing appears / black screen" report can be diagnosed from
+  // a real session (flip the flag, relaunch, paste the [executor-rootless]
+  // lines): the loop runs on the page rAF, so it ticks even when the guest's
+  // screen blit isn't painting — separating "guest opened no window (app never
+  // launched)" from "compositor isn't mirroring a window the guest did open".
+  const rootlessDebug = (() => {
+    try {
+      return globalThis.localStorage?.getItem("cb.executor.rootlessDebug") === "1";
+    } catch {
+      return false;
+    }
+  })();
+  let dbgTicks = 0;
+
   // ── input ring (SPSC: we write head, engine reads tail) ────────────────
 
   function pushInput(type: number, x: number, y: number, aux: number): void {
@@ -702,6 +721,22 @@ export function createRootlessCompositor(
     if (disposed) return;
     raf = requestAnimationFrame(tick);
     const U = u32();
+    if (rootlessDebug && ++dbgTicks % 60 === 0) {
+      const magicOk = U[tableW + H_MAGIC] === PC_MAGIC;
+      const verOk = U[tableW + H_VERSION] === PC_VERSION;
+      let vis = 0;
+      if (magicOk && verOk) {
+        for (let i = 0; i < MAX_WINS; i++) {
+          const sw = tableW + HDR_WORDS + i * SLOT_WORDS;
+          if (U[sw + S_HWND] && U[sw + S_FLAGS] & 1) vis++;
+        }
+      }
+      console.log(
+        `[executor-rootless] tick#${dbgTicks} magic=${magicOk} ver=${verOk} ` +
+          `mbarH=${U[tableW + H_MBAR] | 0} menus=${U[tableW + H_MENUCOUNT] | 0} ` +
+          `front=${U[tableW + H_FRONT]} guestVisibleWindows=${vis} pcWindows=${views.size}`,
+      );
+    }
     if (U[tableW + H_MAGIC] !== PC_MAGIC) return; // engine not up yet
     if (U[tableW + H_VERSION] !== PC_VERSION) return; // ABI mismatch
 

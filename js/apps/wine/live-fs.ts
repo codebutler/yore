@@ -13,11 +13,14 @@
 //     across the whole game matrix headless. Seeding runs it on byte-identical
 //     data, so it can't regress; only the OUTBOUND mirror is replaced.
 //
-//   • Z:\  = pc's /Home, browsable LIVE (like real Wine's Z: → the unix root).
-//     This drive is NEW — no shipped game depends on it — so live reads are safe
-//     here: on demand the adapter lists / stats / reads through the client and
-//     injects the results into the vendored Map, so that same fragile read path
-//     runs against real bytes. Writes persist to /Home. Because pc's VFS is
+//   • Z:\  = pc's WHOLE VFS root, browsable LIVE (like real Wine's Z: → the
+//     unix root). This drive is NEW — no shipped game depends on it — so live
+//     reads are safe here: on demand the adapter lists / stats / reads through
+//     the client and injects the results into the vendored Map, so that same
+//     fragile read path runs against real bytes. Writes persist through the
+//     VFS, whose own policy decides writability (EROFS outside /Home + its
+//     carve-outs) — a guest is no more and no less restricted than a native
+//     pc app. Because pc's VFS is
 //     CASE-SENSITIVE ("/Home/Documents") while the VirtualFS lowercases every
 //     path, a case map (lowercase guest path → real VFS rel path) is built during
 //     enumeration and consulted for every stat/read/write.
@@ -112,7 +115,7 @@ export function wrapLiveFs(
   };
 
   // ── Z:\ (host) drive: live reads + a case map ──────────────────────────────
-  // The Z: drive maps onto /Home, which is case-sensitive, so every guest path
+  // The Z: drive maps onto pc's VFS root, which is case-sensitive, so every guest path
   // (lowercased by the VirtualFS) resolves to its real-case VFS rel through
   // `caseMap`, populated as directories are listed. Seeded with the drive root.
   const hostDrive = host ? makeHostDrive(vfs, host) : null;

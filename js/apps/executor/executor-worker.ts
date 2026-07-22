@@ -151,6 +151,14 @@ function wrapCanvas(oc) {
   oc.ownerDocument = self.document;
   oc.requestPointerLock = __noop;
   oc.requestFullscreen = () => Promise.resolve();
+  // SDL's custom-cursor path (SDL_CreateColorCursor → emscripten mouse code)
+  // draws the cursor on a document.createElement("canvas") and reads it back
+  // with toDataURL to build a CSS `cursor: url(...)`. OffscreenCanvas has no
+  // sync toDataURL, and the style it would land on is a stub anyway (rootless
+  // renders cursors from the pcbridge cursor block; framed shows the page
+  // cursor) — return an empty data URL so the call is harmless instead of a
+  // fatal TypeError on the runtime thread.
+  oc.toDataURL = () => "data:,";
   return oc;
 }
 
